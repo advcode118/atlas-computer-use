@@ -60,8 +60,8 @@ a { color: var(--accent); }
     <h2>The verdict so far</h2>
     <div class="verdicts">
       <div class="verdict"><span class="pill good">Holds</span><h3>Faster on every site</h3><p class="note">Median task time 30–65% lower than the one-shot baseline on books, Wikipedia and dev3 nav tasks.</p></div>
-      <div class="verdict"><span class="pill warn">Not yet</span><h3>As accurate</h3><p class="note">10–20 points behind the baseline on these easy tasks. Every miss we traced was a gap in what a plan can say, not wrong navigation.</p></div>
-      <div class="verdict"><span class="pill good">Holds</span><h3>Cheap to map</h3><p class="note">$0.002–0.72 per site, one time. Using Luna to map gave the same downstream accuracy as 6.2-sol (small sample).</p></div>
+      <div class="verdict"><span class="pill good">Day 2</span><h3>Accurate with a model writing the script</h3><p class="note">The plan language alone ran 10–20 points behind. With a model writing the Playwright script from the map, and every run checked: 37/40 on dev3 with zero false accepts (Opus; the gpt runs wait on the OpenAI limit).</p></div>
+      <div class="verdict"><span class="pill good">Holds</span><h3>Cheap to map, maybe free</h3><p class="note">$0.002–0.72 per site, one time. Luna maps did as well as 6.2-sol maps, and maps labelled by plain code did as well again for model-written scripts: 15/15 at $0 (small sample).</p></div>
       <div class="verdict"><span class="pill warn">Mixed</span><h3>Cheaper per task</h3><p class="note">3× cheaper on Wikipedia, about equal on books, more expensive on dev3, where the page index makes the prompt long.</p></div>
     </div>
   </section>
@@ -90,21 +90,48 @@ a { color: var(--accent); }
   </section>
 
   <section>
-    <h2>CU dev3, all 40 tasks: the baseline on our own grader</h2>
+    <h2>CU dev3, all 40 tasks, on our own grader</h2>
     <p class="note">Graded with the CU repo's own <code>grade_observation</code> (imported read-only). heldout3 untouched, val3 not used.</p>
+    <div class="callout stop">
+      <span class="pill bad">Correction</span>
+      <p>I first reported the baseline as Luna 62% and 6.1-sol 78%, with SPA at 0%. That was wrong: 21 of its 160 rows (all 16 SPA rows and 5 title rows) failed on the OpenAI spend limit, not on the task. The rows below count only runs that happened. SPA was never measured for the baseline.</p>
+    </div>
     <div class="tbl"><table>
       <thead><tr><th>Arm</th><th class="num">Pass</th><th class="num">Median s</th><th class="num">nav</th><th class="num">value</th><th class="num">search</th><th class="num">form</th><th class="num">title</th><th class="num">spa</th></tr></thead>
       <tbody>
-        <tr><td>baseline, Luna (today)</td><td class="num">62%</td><td class="num">17.4</td><td class="num">85%</td><td class="num">55%</td><td class="num">83%</td><td class="num">83%</td><td class="num">25%</td><td class="num">0%</td></tr>
-        <tr><td>baseline, 6.1-sol (today)</td><td class="num">78%</td><td class="num">13.8</td><td class="num">100%</td><td class="num">80%</td><td class="num">100%</td><td class="num">100%</td><td class="num">29%</td><td class="num">0%</td></tr>
+        <tr class="map"><td>model-written script from the map, Opus (day 2)</td><td class="num">92% (37/40)</td><td class="num">12.0</td><td class="num">10/10</td><td class="num">9/10</td><td class="num">6/6</td><td class="num">6/6</td><td class="num">2/4</td><td class="num">4/4</td></tr>
+        <tr><td>baseline, Luna (today)</td><td class="num">71% (50/70)</td><td class="num">16.1</td><td class="num">85%</td><td class="num">55%</td><td class="num">83%</td><td class="num">83%</td><td class="num">2/6</td><td class="num">not run</td></tr>
+        <tr><td>baseline, 6.1-sol (today)</td><td class="num">91% (62/68)</td><td class="num">12.5</td><td class="num">100%</td><td class="num">80%</td><td class="num">100%</td><td class="num">100%</td><td class="num">2/4</td><td class="num">not run</td></tr>
         <tr><td>script_first + grounded repair, Luna (Nov 14)</td><td class="num">77%</td><td class="num">6.0</td><td colspan="6" class="note">per kind in dev3_historical.md</td></tr>
         <tr><td>browser_use default, Luna (Nov 14)</td><td class="num">96%</td><td class="num">15.6</td><td colspan="6" class="note">per kind in dev3_historical.md</td></tr>
       </tbody>
     </table></div>
     <div class="callout stop">
       <span class="pill bad">Stopped</span>
-      <p>The map arm on all 40 dev3 tasks stopped after 35 of 160 runs. OpenAI returned <code>organization_spend_limit_exceeded</code>: the organization's own spend limit, not our $15 cap (this run's ledger showed $9.33). Only the 9 nav tasks above ran cleanly. Raising the org limit lets the rest finish for roughly $0.5–1.5.</p>
+      <p>The OpenAI organization's own spend limit (not our $15 cap; our ledger shows $9.33) still blocks every gpt call. The day-2 script arm therefore ran on Claude Opus through the local CLI, with its own ledger and cap. Opus is a stronger model than Luna or 6.1-sol, so its row shows what verified, map-grounded scripts can reach, not that they beat today's gpt baseline. The same arm on gpt is one command once the limit is raised (about $1–2).</p>
     </div>
+    <p class="note">The Opus misses: two sites we cannot map at all (bot challenges, so no model call was made), and MySQL MEDIUMINT. On that one the script found the right value, but my parser could not read the verifier's reply. That is fixed, and the rerun passes (38/40). 5 of the passes needed one repair after seeing the page; without repair the score is 32/40.</p>
+  </section>
+
+  <section>
+    <h2>Day 2: when can the script come from the map alone?</h2>
+    <p class="note">Each dev3 task, sorted by what writing its script needs. Full table: <code>atlas/docs/CODEGEN_REVIEW.md</code>.</p>
+    <div class="tbl"><table>
+      <thead><tr><th>Needs</th><th class="num">Tasks</th><th>Example</th></tr></thead>
+      <tbody>
+        <tr><td><strong>Nothing but the map</strong>: target page and value already mapped</td><td class="num">11</td><td>open the ffprobe docs; Snowman's UTF-8 bytes</td></tr>
+        <tr><td><strong>To see the page first</strong>: one hop past the map, or a choice among unseen links</td><td class="num">9</td><td>Hamlet → "Entire play"; stable nginx, not mainline</td></tr>
+        <tr><td><strong>To read prose or a one-off table</strong></td><td class="num">8</td><td>"1.8m diameter" in a paragraph</td></tr>
+        <tr><td><strong>Interaction the map lacks</strong>: tabs, app routing, the page after a submit</td><td class="num">10</td><td>demoqa tabs; BlazeDemo search → choose → buy</td></tr>
+        <tr><td><strong>Impossible</strong>: bot challenge on every request</td><td class="num">2</td><td>adaic, die.net</td></tr>
+      </tbody>
+    </table></div>
+    <p>Code alone covers about a quarter. On the rest, the plan language stopped one hop short every time. So a model writes the script <em>once</em>, with the map's tested selectors, known URLs and forms in front of it. Code then checks that the answer appears word for word on the final page, a second call checks the page is the right one, and a failed run is rewritten after looking at what it saw (up to 3 tries). If nothing passes, the system gives no answer rather than a guess. A verified script is saved and runs again with no model call.</p>
+    <ul>
+      <li><strong>Login states</strong>: one map per site and login state. Sign-ins come from a saved browser session or Spider's encrypted store, never from a map or script. Signed-in crawls skip logout and delete links, and signed-in maps stay private. When a session expires, the check says so and refuses to re-map. Demo: a signed-in task was answered in 2 calls; signed out, the script stopped and asked for a sign-in.</li>
+      <li><strong>Credentials</strong>: in the first test, the model read a demo password printed on a login page and signed itself in. Scripts may now type a password only when the user wrote that exact value in the task.</li>
+      <li><strong>Spider merged</strong> into the branch under <code>spider/</code>, with its full history and files unchanged. Atlas uses only its session store. Spider is AGPL: a product combining the two and served over a network must offer its source.</li>
+    </ul>
   </section>
 
   <section>
@@ -132,7 +159,9 @@ a { color: var(--accent); }
     <h2>Calls I made that you may want to overturn</h2>
     <ul>
       <li><strong>Budget</strong>: the brief said both £15 and $15; I capped at <strong>$15</strong>. Spent $9.33 by our ledger.</li>
-      <li><strong>Commits</strong>: local commits on <code>t3/site-atlas</code>, never pushed. Spider was cloned read-only, and no Spider code was copied (AGPL).</li>
+      <li><strong>Commits</strong>: local commits on <code>t3/site-atlas</code>, never pushed. On day 2, at your request, Spider was merged in under <code>spider/</code> (AGPL); the original Spider repo was not touched.</li>
+      <li><strong>Claude as a stand-in model</strong> while OpenAI is blocked, on a separate ledger capped at $8 (about $5 used). Its results are not mixed with the gpt numbers.</li>
+      <li><strong>No map for a login state means no answer</strong>, with a "map this state first" error, rather than quietly using the signed-out map.</li>
       <li><strong>No waiting overnight</strong> for answers on the needs list, since the key was present; I used safe defaults and logged them.</li>
       <li><strong>User agent</strong>: the browser tier now uses a plain Chrome UA, the same as the CU harness, because two dev3 sites block a bot suffix. The JSON tier sends an honest bot UA.</li>
       <li><strong>Bot challenges</strong>: linux.die.net and adaic.org answered with Cloudflare and captcha pages. I did not try to get past them; those sites have no map.</li>
@@ -145,8 +174,8 @@ a { color: var(--accent); }
     <ul>
       <li>When a site asks bots to identify themselves (Wikimedia) or challenges them (Cloudflare), what do we send, and do we stop?</li>
       <li>Is the product "faster with a fallback", or must the map arm match one-shot accuracy on its own? That decides whether we invest next in plan expressiveness or in a cheap verify-then-fallback step.</li>
-      <li>Logged-in sites (Instagram, LinkedIn): whose accounts, what ToS risk, and are maps per user or shared across users?</li>
-      <li>Merge with Spider (its no-click card executor would become AGPL inside our product) or talk to it over MCP?</li>
+      <li>Logged-in sites (Instagram, LinkedIn): whose accounts, and what ToS risk? Maps are now per login state. Can one signed-in map be shared by every user once personal values are scrubbed?</li>
+      <li>Spider is merged. Do we accept AGPL for the shipped product, or keep Atlas's use of it to the one session-store module?</li>
       <li>The real price of <code>gpt-6.2-sol</code> (budgeted at an assumed $5/$25 per Mtok).</li>
     </ul>
   </section>
@@ -154,10 +183,10 @@ a { color: var(--accent); }
   <section>
     <h2>Next, in order</h2>
     <ul>
-      <li>Raise the OpenAI org limit, then finish the dev3 map arm (all kinds), with fallback counted separately.</li>
-      <li>Shorter planner prompt (top-5 index hits, start-page forms only, cached site summary) to win back cost on big sites.</li>
-      <li>Per-item list values (ratings) and a verify-then-fallback step to close the accuracy gap.</li>
-      <li>Merge small one-page templates before labelling, to cut mapping cost on large sites (ffmpeg $0.51, freedesktop $0.72).</li>
+      <li>Raise the OpenAI org limit, then run the model-script arm on 6.1-sol and Luna (dev3, 2 reps), with fallback counted separately.</li>
+      <li>Route by need: the plan language for simple tasks (fast, cheap), model-written scripts for the rest, today's agent only when nothing verifies.</li>
+      <li>Parameterised scripts ("price of book {title}"), so one verified script serves a whole family of tasks with no model call.</li>
+      <li>Confirm code-only mapping on more sites (it was 15/15 at $0 on 8 sites, one rep).</li>
       <li>Only then: a fresh, frozen test set for a clean accuracy claim. books, Wikipedia and dev3 are all dev sets now.</li>
     </ul>
     <p class="note">Live log with every experiment and dead end: <code>atlas/LOG.md</code>. Plan, risks, versioning options and the AWS design (not built): <code>atlas/docs/PLAN.md</code>.</p>
