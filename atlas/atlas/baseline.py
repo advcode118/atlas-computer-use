@@ -13,6 +13,7 @@ from pathlib import Path
 from playwright.sync_api import sync_playwright
 
 from . import llm
+from .auth import ctx_kwargs
 from .crawl import UA, Recorder, visit
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -77,7 +78,7 @@ class _Browser:
         return self
 
     def digest(self, url: str) -> str:
-        ctx = self.browser.new_context(user_agent=UA, viewport={"width": 1280, "height": 900})
+        ctx = self.browser.new_context(user_agent=UA, viewport={"width": 1280, "height": 900}, **ctx_kwargs())
         try:
             page = ctx.new_page()
             return compact_digest(visit(page, Recorder(page), url), all_forms=self.all_forms)

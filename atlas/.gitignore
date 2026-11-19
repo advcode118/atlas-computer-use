@@ -2,3 +2,5 @@ data/test_*
 data/*.db
 __pycache__/
 data/crawl_*.json
+data/auth/
+maps_private/

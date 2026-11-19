@@ -58,7 +58,7 @@ def classify(m: dict, url: str):
     from urllib.parse import unquote, urlparse
     p = urlparse(url)
     path = unquote(p.path) or "/"
-    if p.netloc and p.netloc.lower() != m["site"].lower():
+    if p.netloc and p.netloc.lower() != m["site"].split("#")[0].lower():
         path = "//" + p.netloc.lower() + path
     s = path + (f"?{p.query}" if p.query else "")
     for t in m["templates"]:
@@ -88,7 +88,7 @@ def generate(m: dict, plan: dict, task_text: str = "", start_url: str | None = N
                 url = build_url(m, t, st.get("params") or {})
             else:
                 url = m["base_url"].rstrip("/") + next(p for p in t["patterns"] if "{" not in p)
-            lines += [f"    goto(page, {url!r})", f"    expect_page(page, {t['regexes']!r}, {t['id']!r}, {m['site']!r})", "    r.append(page.url)"]
+            lines += [f"    goto(page, {url!r})", f"    expect_page(page, {t['regexes']!r}, {t['id']!r}, {m['site'].split('#')[0]!r})", "    r.append(page.url)"]
             cur = t["id"]
         elif do == "follow":
             c = _conn(m, st.get("connector"))
@@ -103,7 +103,7 @@ def generate(m: dict, plan: dict, task_text: str = "", start_url: str | None = N
                     raise PlanError(f"step {i}: follow {c['id']} needs 'match'")
                 lines.append(f"    follow(page, {c['link_sel']!r}, {str(match)!r}, {c.get('match_by', 'text')!r}, next_sel={nxt['link_sel'] if nxt else None!r})")
             tt = _t(m, c["to"])
-            lines += [f"    expect_page(page, {tt['regexes']!r}, {tt['id']!r}, {m['site']!r})", "    r.append(page.url)"]
+            lines += [f"    expect_page(page, {tt['regexes']!r}, {tt['id']!r}, {m['site'].split('#')[0]!r})", "    r.append(page.url)"]
             cur = c["to"]
         elif do == "read":
             t = _t(m, st.get("template") or cur)

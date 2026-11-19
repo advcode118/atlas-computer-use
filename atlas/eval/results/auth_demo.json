@@ -1,0 +1,48 @@
+{
+ "anon_kinds": [
+  "accessibility_issues_demo /accessibility_issues",
+  "advanced_iframes_demo /iframes_advanced",
+  "autocomplete_demo /autocomplete",
+  "examples_index_home /",
+  "login_page /login",
+  "shadow_dom_advanced_demo /shadowdom_advanced",
+  "simple_content_page /{p}"
+ ],
+ "member_kinds": [
+  "accessibility_issues_demo /accessibility_issues",
+  "advanced_iframes_demo /iframes_advanced",
+  "autocomplete_demo /autocomplete",
+  "examples_index_home /",
+  "secure_area /secure",
+  "shadow_dom_advanced /shadowdom_advanced",
+  "simple_content_page /{p}"
+ ],
+ "member_map_private": {
+  "private": true,
+  "state": "member"
+ },
+ "task_member": {
+  "answer": "Welcome to the Secure Area. When you are done click logout below.",
+  "verified": true,
+  "needs_sign_in": null,
+  "llm_calls": 2,
+  "usd": 0.01942,
+  "latency_s": 11.34,
+  "errors": [],
+  "final_url": "https://the-internet.herokuapp.com/secure"
+ },
+ "task_anon": {
+  "answer": null,
+  "verified": false,
+  "needs_sign_in": true,
+  "llm_calls": 1,
+  "usd": 0.014311,
+  "latency_s": 9.36,
+  "errors": [
+   "shot 1: needs a signed-in state; map and run with auth_state (no repair)"
+  ],
+  "final_url": "https://the-internet.herokuapp.com/login"
+ },
+ "expired_check": "auth_expired",
+ "expired_heal": null
+}

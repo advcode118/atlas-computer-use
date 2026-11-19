@@ -6,6 +6,7 @@ import re
 
 from playwright.sync_api import sync_playwright
 
+from .auth import ctx_kwargs
 from .crawl import UA
 from .rt import KV_JS, LINKS_JS, LIST_JS, READ_JS
 
@@ -102,7 +103,7 @@ def verify_template(t: dict, label: dict, connectors: list[dict], shown: list[st
     res = {"fields": [], "lists": [], "kv": [], "connectors": []}
     with sync_playwright() as pw:
         browser = pw.chromium.launch(headless=True)
-        ctx = browser.new_context(user_agent=UA)
+        ctx = browser.new_context(user_agent=UA, **ctx_kwargs())
         from . import simulate
         simulate.install(ctx)  # no-op unless ATLAS_SIMULATE is set (redesign demos)
         pages = []

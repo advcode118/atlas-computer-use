@@ -92,7 +92,15 @@ def _f(x, d=1):
     return "-" if x is None else f"{x:.{d}f}"
 
 
+def not_run(r: dict) -> bool:
+    """A row that never ran because the provider refused the call (org spend limit / quota): not a task failure."""
+    t = json.dumps(r.get("errors") or []) + json.dumps(r.get("map_errors") or []) + str(r.get("arm_error") or "")
+    return "spend limit" in t or "organization_spend_limit" in t or "insufficient_quota" in t
+
+
 def summarize(rows: list[dict], maps: dict) -> str:
+    skipped = [r for r in rows if not_run(r)]
+    rows = [r for r in rows if not not_run(r)]
     groups = {}
     for r in rows:
         groups.setdefault((r["arm"], r["model"]), []).append(r)
@@ -103,6 +111,8 @@ def summarize(rows: list[dict], maps: dict) -> str:
          "arm's planner prompt says the map was built in advance. Grader: the CU harness's own `grade_observation` "
          "(final URL + CU-style page text + answer; see eval/dev3.py). False accept = the script ran and returned an "
          "answer, but the grade failed.", "",
+         *([f"**{len(skipped)} rows never ran** (the provider refused the call: org spend limit) and are left out "
+            "of every number below, not counted as failures.", ""] if skipped else []),
          "## Per task, with a pre-built map for the map arm", "",
          "| arm | model | n | accuracy | ungraded (no_text) | false accepts | run errors | mean lat s | median lat s | "
          "p90 lat s | mean LLM calls | mean shots | total $ | $ / task |",

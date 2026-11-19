@@ -9,7 +9,8 @@ from pathlib import Path
 
 from playwright.sync_api import sync_playwright
 
-from . import simulate, store
+from . import auth, simulate, store
+from .auth import ctx_kwargs
 from .codegen import classify
 from .crawl import DIGEST_JS, UA, json_shape, visit, Recorder
 from .rt import KV_JS, LINKS_JS, LIST_JS, READ_JS, http_json
@@ -103,14 +104,26 @@ def check_endpoints(m) -> list[dict]:
 
 
 def check(site: str, templates: list[str] | None = None, log=print) -> dict:
+    with auth.signed_in(site):
+        return _check(site, templates, log)
+
+
+def _check(site: str, templates: list[str] | None = None, log=print) -> dict:
     m = store.get(site)
     t0 = time.perf_counter()
     res = []
     with sync_playwright() as pw:
         browser = pw.chromium.launch(headless=True)
-        ctx = browser.new_context(user_agent=UA)
+        ctx = browser.new_context(user_agent=UA, **ctx_kwargs())
         sim = simulate.install(ctx)
         page = ctx.new_page()
+        if auth.split(site)[1] != auth.ANON:
+            page.goto(m["base_url"], wait_until="domcontentloaded")
+            if auth.logged_out(page):
+                browser.close()
+                log(f"  {site}: signed out at {page.url}: auth_expired (sign in again; the map is not touched)")
+                return {"site": site, "version": m["version"], "status": "auth_expired", "templates": [], "endpoints": [],
+                        "took_s": round(time.perf_counter() - t0, 1)}
         for t in m["templates"]:
             if templates and t["id"] not in templates:
                 continue
@@ -130,9 +143,17 @@ def check(site: str, templates: list[str] | None = None, log=print) -> dict:
 
 
 def heal(site: str, report: dict, model: str = "gpt-6.1-sol", log=print) -> dict | None:
+    with auth.signed_in(site):
+        return _heal(site, report, model, log)
+
+
+def _heal(site: str, report: dict, model: str = "gpt-6.1-sol", log=print) -> dict | None:
     """Re-map only broken templates: re-visit their pages (under the same conditions), keep the rest of the
     cached crawl, label + verify only those templates, save as a new version with parent = current."""
     m = store.get(site)
+    if report.get("status") == "auth_expired":
+        log("signed out: no heal (healing now would map signed-out pages under a signed-in key)")
+        return None
     broken = [t["template"] for t in report["templates"] if t["status"] == "broken"]
     if not broken:
         log("nothing broken: no re-map")
@@ -146,7 +167,7 @@ def heal(site: str, report: dict, model: str = "gpt-6.1-sol", log=print) -> dict
         browser = pw.chromium.launch(headless=True)
         for p in cached["pages"]:
             if p["url"] in redo:
-                ctx = browser.new_context(user_agent=UA)
+                ctx = browser.new_context(user_agent=UA, **ctx_kwargs())
                 simulate.install(ctx)
                 pg = ctx.new_page()
                 rec = Recorder(pg)

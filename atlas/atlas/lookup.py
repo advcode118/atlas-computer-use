@@ -37,7 +37,7 @@ def template_for(site: str, url: str) -> tuple[str | None, dict, float]:
     v = store.active_version(site)
     p = urlparse(url)
     path = unquote(p.path) or "/"
-    if p.netloc and p.netloc.lower() != site.lower():
+    if p.netloc and p.netloc.lower() != site.split("#")[0].lower():
         path = "//" + p.netloc.lower() + path
     s = path + (f"?{p.query}" if p.query else "")
     for tid, rxs in _compiled(site, v):

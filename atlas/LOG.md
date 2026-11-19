@@ -371,3 +371,59 @@ write passed. Re-running the same task reused the verified script: 0 model calls
 was a **false accept** caused by my prompt. It asked for "the shortest sentence" while the task wanted the bare
 value, and the page says both "1.8-metre" and "1.8m diameter". **Fix (after seeing the task, so dev-set tuning):** both
 prompts now ask for the bare value as written, and for the mention whose wording best matches the task.
+
+**EXP: dev3, model-written scripts (Opus), all 40 tasks, 1 rep: 37/40 (92%), 0 false accepts.** Mean 2.1 model
+calls, 1.1 script writes, median 12 s, ~$0.10/task (Opus prices, Claude ledger). 5 passes needed a repair driven by
+what the script saw; without repair it would be 32/40. Misses:
+- adaic and die.net: no map (bot challenge), 0 calls.
+- MySQL MEDIUMINT: **my bug.** The verifier said pass, but it escaped `'` as `\'` in its JSON, my parser rejected that,
+  and an unreadable verdict counted as a fail. Fixed: the parser accepts it, and an unreadable verdict is asked again.
+  Rerun: pass, 3 calls.
+
+**Not like for like:** Opus is stronger than gpt-6-luna and 6.1-sol. This shows what verified, map-grounded scripts can
+reach. The same arm on gpt is one command away once the org limit is raised.
+
+**CORRECTION (important): the dev3 baseline I called "complete" was not.** 21 of 160 rows (all 16 SPA rows, 5 title
+rows) failed on the OpenAI quota, not on the task. On the rows that ran: **Luna 71% (50/70), Sol 91% (62/68 graded)**,
+not the 62% / 78% I reported. "SPA 0%" was an artefact: SPA was never measured. The summariser now drops quota rows
+and says how many (`eval/results/dev3_baseline.md` regenerated).
+
+**REVIEW: where deterministic generation works** (`docs/CODEGEN_REVIEW.md`). dev3 sorted by what the script needs:
+
+| Category | Tasks |
+|---|---|
+| A: deterministic | 11 |
+| O: must see the page first (one hop past the map, choosing among unseen links) | 9 |
+| X: value in prose or an unmapped table | 8 |
+| I: interaction the map lacks (tabs, SPA routing, post-submit pages) | 10 |
+| B: unmappable (bot challenge) | 2 |
+
+The DSL can only do A, and on O it stopped one hop short every time. **Verdict:** a model writes the script once;
+code checks the run plus a verifier call; the verified script is reused with 0 calls.
+
+**DONE: Spider merged** into t3/site-atlas under `spider/` with `git subtree`. Its full upstream history (177 commits,
+fd83ecd) is kept and its files are unmodified. The original Spider clone was not touched. **AGPL impact:** the branch now
+contains AGPL-3.0 code. Atlas imports Spider only in `atlas/auth.py` (its session store). If a product built from this
+branch is offered to users over a network, they are entitled to the source of the combined work. Decide before
+shipping.
+
+**DONE: one map per login state** (`atlas/auth.py`):
+- Maps are keyed `<site>#<state>`. Cookies come from a Playwright storage-state file or Spider's encrypted session store,
+  passed through a temporary file only.
+- Signed-in crawls never follow logout, login or destructive links.
+- Signed-in maps go to `maps_private/` (gitignored).
+- An expired session is reported as `auth_expired`, and the map is not healed.
+
+Demo on the-internet.herokuapp.com (public demo login):
+- The signed-in map has its own `secure_area` page kind.
+- The task was answered signed in (2 calls).
+- Signed out, the script raised `SIGN_IN_REQUIRED` after 1 call.
+- With an expired session the check said `auth_expired` and the heal was refused.
+
+**INTERESTING (and a fix):** in the first demo run the model read the demo password printed on the login page and
+signed itself in. Scripts now must never enter credentials unless the user wrote that exact value in the task.
+Detecting a login form and raising is allowed. The first version of this guard was too blunt: it also rejected
+detection. Fixed, and the Guru99 registration task (a user-given password) still passes.
+
+**DECISION (overturnable):** with no map for a login state, a task fails with "map this state first". It does not
+silently use the signed-out map.

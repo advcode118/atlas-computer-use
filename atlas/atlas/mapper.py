@@ -8,7 +8,7 @@ import time
 from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
 
-from . import agents, cluster, llm, store
+from . import auth, agents, cluster, llm, store
 from .crawl import crawl
 from .sites import SITES
 
@@ -93,6 +93,7 @@ def map_site(site: str, model: str = "gpt-6.1-sol", recrawl: bool = False, only:
     # Sum this run's own calls (a ledger delta would include other processes running at the same time).
     cost = sum(labels[t["id"]]["usd"] for t in todo) + sa.get("usd", 0.0)
     m = {"schema": "atlas/0.1", "site": site, "base_url": cfg["base_url"], "created_at": store.now(),
+         **({"auth": {"state": auth.split(site)[1], "private": True}} if auth.SEP in site else {}),
          "mapper": {"model": model, "crawl_pages": len(crawl_data["pages"]), "cost_usd": round(cost, 4),
                     "timing_s": {"crawl": round(t_crawl, 1), "label": round(t_label, 1), "verify": round(t_verify, 1)},
                     "partial": only or None},
@@ -211,3 +212,13 @@ def migrate_forms(site, log=print):
     v = store.save(site, m2, v0, ["migration: per-page forms, global form ids"], 0.0)
     store.activate(site, v, reason="schema migration (forms)")
     return v
+
+
+def map_signed_in(site: str, state: str, model: str = "gpt-6.1-sol", cfg_over: dict | None = None, **kw) -> dict:
+    """A separate map for a login state (signed-in pages differ). Stored under "<site>#<state>", crawled,
+    verified and later run with that state's cookies; logout/destructive links are never followed.
+    cfg_over: e.g. {"base_url": ".../dashboard", "seeds": [...]} when the signed-in start page differs."""
+    key = auth.keyed(site, state)
+    SITES[key] = {**auth.state_config(SITES[site]), **(cfg_over or {})}
+    with auth.signed_in(key):
+        return map_site(key, model=model, **kw)

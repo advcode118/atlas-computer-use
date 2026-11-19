@@ -2,6 +2,7 @@
 A second planner call happens only if the plan doesn't fit the map or the script fails."""
 from __future__ import annotations
 
+import contextlib
 import json
 import os
 import subprocess
@@ -9,7 +10,7 @@ import sys
 import time
 from urllib.parse import urlparse
 
-from . import llm, lookup, store
+from . import auth, llm, lookup, store
 from .actions import catalog
 from .codegen import PlanError, generate
 
@@ -95,7 +96,14 @@ def pages_summary(site: str, task_text: str) -> str:
         f"- {h['url']}  [{'visited' if h['visited'] else 'link'}] {h['label'][:90]}" for h in hits)
 
 
-def run_script(path: str, timeout=90) -> dict:
+def run_script(path: str, timeout=90, key: str | None = None) -> dict:
+    """key = map key ("<site>" or "<site>#<state>"): a signed-in state's cookies are handed to the script via a
+    temporary file named in ATLAS_STORAGE_STATE (never written into the script)."""
+    with auth.signed_in(key) if key else contextlib.nullcontext():
+        return _run_script(path, timeout)
+
+
+def _run_script(path: str, timeout=90) -> dict:
     t0 = time.perf_counter()
     try:
         env = {**os.environ, "PYTHONIOENCODING": "utf-8"}
@@ -114,7 +122,8 @@ def run_script(path: str, timeout=90) -> dict:
 
 
 def site_of(task: dict) -> str:
-    return task.get("site") or urlparse(task["start_url"]).netloc
+    """Map key for a task: the site, plus the login state when the task runs signed in (one map per state)."""
+    return auth.keyed(task.get("site") or urlparse(task["start_url"]).netloc, task.get("auth_state"))
 
 
 def solve(task: dict, model: str, max_calls: int = 2) -> dict:
@@ -124,7 +133,8 @@ def solve(task: dict, model: str, max_calls: int = 2) -> dict:
     out = {"arm": "map", "model": model, "answer": None, "shots": 0, "llm_calls": 0, "usd": 0.0, "llm_s": 0.0,
            "ok_run": False, "scripts": [], "errors": [], "map_version": m and m.get("version")}
     if not m:
-        out["errors"].append(f"no active map for {site}")
+        out["errors"].append(f"no active map for {site}" + (" (map this login state first: python -m atlas map "
+                             f"{auth.split(site)[0]} --state {auth.split(site)[1]})" if auth.SEP in site else ""))
         out["latency_s"] = round(time.perf_counter() - t0, 2)
         return out
     hits, ms = lookup.search(site, task["task"])
@@ -147,7 +157,7 @@ def solve(task: dict, model: str, max_calls: int = 2) -> dict:
             continue
         out["scripts"].append(path)
         out["shots"] += 1
-        res = run_script(path)
+        res = run_script(path, key=site)
         out["last_run"] = res
         if res.get("answer") not in (None, "", "None", "[]") and not res.get("error"):
             out["answer"], out["ok_run"] = res["answer"], True

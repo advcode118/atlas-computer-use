@@ -1,0 +1,345 @@
+# Atlas model-written script (shot 1). Task: obs test
+# --- Atlas runtime helpers (inlined verbatim into generated scripts; no Atlas import needed) ---
+import json
+import re
+import sys
+import time
+import urllib.parse
+import urllib.request
+
+UA = "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Safari/537.36"  # browser tier = plain Chrome UA, same as the CU harness
+
+READ_JS = r"""([sel, attr, scope]) => {
+  const root = scope ? document.querySelector(scope) : document;
+  if (!root) return null;
+  const el = root.querySelector(sel);
+  if (!el) return null;
+  if (attr === 'text') return (el.innerText || el.textContent || '').replace(/\s+/g, ' ').trim();
+  if (attr === 'href') return el.href || el.getAttribute('href');
+  if (attr === 'class') return el.className;
+  return el.getAttribute(attr);
+}"""
+
+LIST_JS = r"""([itemSel, fields, limit]) => {
+  const val = (el, attr) => !el ? null : attr === 'text' ? (el.innerText || el.textContent || '').replace(/\s+/g, ' ').trim()
+    : attr === 'href' ? (el.href || el.getAttribute('href')) : attr === 'class' ? el.className : el.getAttribute(attr);
+  return [...document.querySelectorAll(itemSel)].slice(0, limit).map((it) => {
+    const o = {};
+    for (const f of fields) { const el = f.rel ? it.querySelector(f.rel) : it; o[f.name] = val(el, f.attr); }
+    return o;
+  });
+}"""
+
+KV_JS = r"""([sel]) => {
+  const t = document.querySelector(sel);
+  if (!t) return null;
+  const out = {};
+  const txt = (e) => (e.innerText || e.textContent || '').replace(/\s+/g, ' ').trim();
+  if (t.tagName === 'DL') { for (const dt of t.querySelectorAll(':scope > dt')) if (dt.nextElementSibling) out[txt(dt)] = txt(dt.nextElementSibling); return out; }
+  for (const tr of t.querySelectorAll('tr')) {
+    const th = tr.querySelector(':scope > th'), td = tr.querySelector(':scope > td');
+    if (th && td && txt(th) && !(txt(th) in out)) out[txt(th)] = txt(td);
+  }
+  return out;
+}"""
+
+LINKS_JS = r"""([sel]) => [...document.querySelectorAll(sel)].map((a) => ({
+  href: a.href, text: (a.innerText || a.textContent || '').replace(/\s+/g, ' ').trim(), title: a.getAttribute('title') || '' }))"""
+
+
+def ev(page, js, arg=None):
+    """page.evaluate that survives a navigation in flight (SPAs, submit redirects): settle, then retry once."""
+    for attempt in range(3):
+        try:
+            return page.evaluate(js, arg) if arg is not None else page.evaluate(js)
+        except Exception as e:  # noqa: BLE001
+            if attempt == 2 or not re.search(r"context was destroyed|navigat|Target closed", str(e)):
+                raise
+            try:
+                page.wait_for_load_state("domcontentloaded", timeout=10000)
+            except Exception:
+                pass
+            page.wait_for_timeout(700)
+
+
+def norm(s):
+    return re.sub(r"[^a-z0-9]+", " ", str(s or "").lower()).strip()
+
+
+def goto(page, url):
+    page.goto(url, wait_until="domcontentloaded", timeout=30000)
+
+
+def expect_page(page, regexes, label, base_host=None):
+    """Fail loudly (PAGE_MISMATCH) if navigation landed on a page the map doesn't expect: a staleness signal."""
+    path = urllib.parse.urlparse(page.url)
+    p = urllib.parse.unquote(path.path) or "/"
+    if base_host and path.netloc.lower() != base_host.lower():
+        p = "//" + path.netloc.lower() + p
+    s = p + (("?" + path.query) if path.query else "")
+    if regexes and not any(re.match(rx, s) for rx in regexes):
+        raise RuntimeError(f"PAGE_MISMATCH: expected {label}, got {page.url}")
+
+
+def read_field(page, selector, attr="text"):
+    v = ev(page, READ_JS, [selector, attr, None])
+    if v is None:
+        raise RuntimeError(f"SELECTOR_MISSING: {selector}")
+    return v
+
+
+def read_list(page, item_selector, fields, limit=100):
+    items = ev(page, LIST_JS, [item_selector, fields, limit])
+    if not items:
+        raise RuntimeError(f"SELECTOR_MISSING: list {item_selector}")
+    return items
+
+
+def read_kv(page, selector, key=None):
+    kv = ev(page, KV_JS, [selector])
+    if kv is None:
+        raise RuntimeError(f"SELECTOR_MISSING: {selector}")
+    if key is None:
+        return kv
+    k = norm(key)
+    for name, v in kv.items():  # exact, then contains
+        if norm(name) == k:
+            return v
+    for name, v in kv.items():
+        if k and (k in norm(name) or norm(name) in k):
+            return v
+    raise RuntimeError(f"KEY_MISSING: {key!r} not in {list(kv)[:15]}")
+
+
+def follow(page, link_sel, match, match_by="text", next_sel=None, max_pages=25):
+    """Open the link in a link group whose text/title matches; page through `next_sel` if not on this page."""
+    m = norm(match)
+    for _ in range(max_pages):
+        links = ev(page, LINKS_JS, [link_sel])
+        best = None
+        for a in links:  # exact match first (text or title), then prefix/contains
+            for cand in (a["title"], a["text"]) if match_by == "title" else (a["text"], a["title"]):
+                if cand and norm(cand) == m:
+                    best = a; break
+            if best:
+                break
+        if not best:
+            for a in links:
+                c = norm(a["title"] or a["text"]) + " | " + norm(a["text"])
+                if m and m in c:
+                    best = a; break
+        if best:
+            goto(page, best["href"])
+            return best["href"]
+        if not next_sel:
+            break
+        nxt = ev(page, LINKS_JS, [next_sel])
+        if not nxt:
+            break
+        goto(page, nxt[0]["href"])
+    raise RuntimeError(f"LINK_NOT_FOUND: {match!r} in {link_sel}")
+
+
+def http_json(url, items_path=None, fields=None):
+    """No-browser tier: call the JSON endpoint the map found under the page."""
+    # Non-browser requests identify themselves honestly (no browser UA); add contact info via ATLAS_CONTACT.
+    contact = __import__("os").environ.get("ATLAS_CONTACT", "")
+    bot_ua = "atlas-prototype/0.1 (research" + (f"; contact: {contact}" if contact else "") + ")"
+    req = urllib.request.Request(url, headers={"User-Agent": bot_ua, "Accept": "application/json"})
+    with urllib.request.urlopen(req, timeout=20) as r:
+        data = json.loads(r.read())
+    items = data.get(items_path, []) if items_path else data
+    if fields:
+        items = [{k: it.get(v) for k, v in fields.items()} for it in items]
+    return items
+
+
+def search_form(page, input_selector, query):
+    page.click(input_selector, timeout=10000)
+    page.wait_for_timeout(400)  # some sites swap the input for a widget on focus
+    page.keyboard.type(query, delay=20)
+    page.keyboard.press("Enter")
+    page.wait_for_load_state("domcontentloaded", timeout=20000)
+    try:
+        page.wait_for_load_state("networkidle", timeout=6000)  # SPA results render after the URL changes
+    except Exception:
+        pass
+
+
+def _num(v):
+    m = re.search(r"-?\d[\d,]*\.?\d*", str(v or ""))
+    return float(m.group(0).replace(",", "")) if m else float("inf")
+
+
+def answer(results, spec):
+    """Pick the answer from step results: get | first | find | count | min_by | max_by | join."""
+    v = results[spec.get("from", len(results) - 1)]
+    op, field = spec.get("op", "get"), spec.get("field")
+    if op == "count":
+        return str(len(v))
+    if op == "count_where":  # items whose match_field equals/contains `equals`
+        want = norm(spec.get("equals"))
+        return str(sum(1 for it in v if want and (norm(it.get(spec.get("match_field"))) == want or want in norm(it.get(spec.get("match_field"))).split())))
+    if op == "sum":
+        total = sum(_num(it.get(field)) for it in v if _num(it.get(field)) != float("inf"))
+        return f"{total:.2f}".rstrip("0").rstrip(".") if total != int(total) else str(int(total))
+    if op in ("min_by", "max_by"):
+        by = spec.get("by") or field
+        v = (min if op == "min_by" else max)(v, key=lambda it: _num(it.get(by)))
+        return str(v.get(field) if field else v)
+    if op == "find":  # the item whose `match_field` equals/contains `equals`
+        want = norm(spec.get("equals"))
+        mf = spec.get("match_field")
+        hit = next((it for it in v if norm(it.get(mf)) == want), None) or next((it for it in v if want and want in norm(it.get(mf))), None)
+        if hit is None:
+            raise RuntimeError(f"NOT_FOUND: no item with {mf} = {spec.get('equals')!r}")
+        v = hit
+    if op == "first":
+        v = v[0]
+    if op == "join":
+        return "; ".join(str(it.get(field) if field else it) for it in v)
+    if isinstance(v, dict) and field:
+        return str(v.get(field))
+    return str(v)
+
+
+FIND_JS = r"""([phrase, scope]) => {
+  const want = phrase.toLowerCase().replace(/\s+/g, ' ').trim();
+  const txt = (e) => (e.innerText || e.textContent || '').replace(/\s+/g, ' ').trim();
+  const order = ['tr', 'li', 'dt', 'dd', 'p', 'h1', 'h2', 'h3', 'h4', 'td', 'th', 'pre', 'code', 'div', 'section'];
+  const out = [];
+  for (const tag of order) {
+    for (const e of document.querySelectorAll(tag)) {
+      const t = txt(e);
+      if (t && t.length < 600 && t.toLowerCase().includes(want)) {
+        let s = t;
+        if (tag === 'dt' && e.nextElementSibling) s = t + ' : ' + txt(e.nextElementSibling);
+        if (/^h[1-4]$/.test(tag) && e.nextElementSibling) s = t + ' : ' + txt(e.nextElementSibling).slice(0, 300);
+        out.push(s);
+        if (out.length >= 5) return out;
+      }
+    }
+    if (out.length) return out;
+  }
+  return out;
+}"""
+
+
+def find_text(page, phrase):
+    """Smallest block (table row, list item, definition, paragraph...) containing `phrase`. Returns the best one."""
+    hits = ev(page, FIND_JS, [str(phrase), None])
+    if not hits:
+        raise RuntimeError(f"TEXT_NOT_FOUND: {phrase!r}")
+    return hits[0]
+
+
+def page_title(page):
+    h = ev(page, "() => { const h = document.querySelector('h1'); return h ? (h.innerText || '').trim() : ''; }")
+    return h or page.title()
+
+
+def fill_form(page, fields, values, submit_sel=None):
+    """fields: {key: {selector, type, options?, label}}; values: {key: value}. Writes happen only here, at run time."""
+    for key, val in values.items():
+        f = fields.get(key)
+        if not f:
+            raise RuntimeError(f"FIELD_UNKNOWN: {key!r}; known {list(fields)[:20]}")
+        sel, typ = f["selector"], f.get("type", "text")
+        loc = page.locator(sel).first
+        if typ == "select-one" or typ == "select":
+            try:
+                loc.select_option(label=str(val), timeout=5000)
+            except Exception:
+                loc.select_option(str(val), timeout=5000)
+        elif typ in ("checkbox", "radio"):
+            if str(val).lower() not in ("false", "0", "no", "off", ""):
+                try:
+                    loc.check(timeout=5000, force=True)
+                except Exception:
+                    loc.click(timeout=5000, force=True)
+        else:
+            loc.fill(str(val), timeout=8000)
+    if submit_sel:
+        page.locator(submit_sel).first.click(timeout=10000)
+        try:
+            page.wait_for_load_state("domcontentloaded", timeout=10000)
+        except Exception:
+            pass
+        page.wait_for_timeout(800)
+    return page.url
+
+
+PAGE_TEXT_JS = r"""() => {
+  const root = document.querySelector("main") || document.body;
+  const raw = root ? (root.innerText || root.textContent || "") : "";
+  return {
+    text: raw.slice(0, 8000),
+    headings: Array.from(document.querySelectorAll("h1, h2, h3, h4, h5, h6")).slice(0, 400).map((node) => {
+      return (node.innerText || node.textContent || "").replace(/\s+/g, " ").trim().slice(0, 160);
+    }).filter(Boolean)
+  };
+}"""
+
+
+def main(run):
+    from playwright.sync_api import sync_playwright
+    t0 = time.perf_counter()
+    out = {"answer": None, "error": None, "final_url": None}
+    with sync_playwright() as pw:
+        browser = pw.chromium.launch(headless=True)
+        ctx = browser.new_context(user_agent=UA)
+        sim = [tuple(x.split("=", 1)) for x in __import__("os").environ.get("ATLAS_SIMULATE", "").split(";") if "=" in x]
+        if sim:  # simulated redesign (demo only): rename class/id tokens in HTML documents
+            def _h(route):
+                if route.request.resource_type != "document":
+                    return route.continue_()
+                resp = route.fetch()
+                body = resp.text()
+                for a, b in sim:
+                    body = re.sub(r"(?<=[\s\"'.#-])" + re.escape(a) + r"(?=[\s\"'])", b, body)
+                route.fulfill(response=resp, body=body)
+            ctx.route("**/*", _h)
+        page = ctx.new_page()
+        try:
+            out["answer"] = run(page)
+        except Exception as e:  # noqa: BLE001
+            out["error"] = f"{type(e).__name__}: {str(e)[:400]}"
+        out["final_url"] = page.url
+        try:
+            # Same page read as the CU harness (headings first, then main||body innerText, 8000 chars) so both
+            # arms are graded on identical text.
+            d = page.evaluate(PAGE_TEXT_JS)
+            NL = chr(10)
+            heads = NL.join(" ".join(h.split()) for h in d.get("headings") or [] if h.strip())
+            body = d.get("text", "")
+            out["final_text"] = ((heads + NL + body) if heads and body.strip() else (heads or body))[:8000]
+            out["final_title"] = page.title()
+        except Exception:
+            out["final_text"] = ""
+        browser.close()
+    out["run_s"] = round(time.perf_counter() - t0, 2)
+    print("ATLAS_RESULT " + json.dumps(out))
+# --- end helpers ---
+
+
+def run(page):
+    goto(page,'https://books.toscrape.com/catalogue/a-light-in-the-attic_1000/index.html')
+    return page_title(page)
+
+
+_OBS_JS = '() => {\n  const root = document.querySelector("main, [role=main], #content, article") || document.body;\n  const vis = (e) => { const r = e.getBoundingClientRect(); return r.width > 0 && r.height > 0; };\n  const all = [...document.querySelectorAll("a[href]")].filter(vis);  // links in the main area first, then the rest\n  const ordered = [...all.filter((a) => root.contains(a)), ...all.filter((a) => !root.contains(a))];\n  const links = ordered.map((a) => [(a.innerText || "").replace(/\\s+/g, " ").trim().slice(0, 80), a.href]).filter(([t]) => t);\n  const ctl = [...document.querySelectorAll("button, [role=tab], [role=button], summary")].filter(vis)\n    .map((b) => (b.innerText || b.getAttribute("aria-label") || "").replace(/\\s+/g, " ").trim().slice(0, 60)).filter(Boolean);\n  return {links: links.slice(0, 80), controls: [...new Set(ctl)].slice(0, 30)};\n}'
+
+def _run_obs(page):
+    try:
+        return run(page)
+    finally:
+        try:
+            o = page.evaluate(_OBS_JS)
+            print("ATLAS_OBS " + json.dumps(o))
+        except Exception:
+            pass
+
+
+if __name__ == "__main__":
+    main(_run_obs)
+

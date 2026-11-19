@@ -14,6 +14,7 @@ from pathlib import Path
 
 DB = Path(os.environ.get("ATLAS_DB", Path(__file__).resolve().parent.parent / "data" / "atlas.db"))
 EXPORT = Path(os.environ.get("ATLAS_EXPORT", Path(__file__).resolve().parent.parent / "maps"))
+EXPORT_PRIVATE = Path(os.environ.get("ATLAS_EXPORT_PRIVATE", Path(__file__).resolve().parent.parent / "maps_private"))
 
 SCHEMA = """
 CREATE TABLE IF NOT EXISTS versions(
@@ -78,8 +79,9 @@ def save(site: str, m: dict, parent: int | None, notes: list[str], cost: float, 
                json.dumps(notes), json.dumps(diff), cost))
     _event(c, site, v, "saved", status)
     c.commit()
-    EXPORT.joinpath(site).mkdir(parents=True, exist_ok=True)
-    EXPORT.joinpath(site, f"v{v}.json").write_text(json.dumps(m, indent=1), encoding="utf-8")
+    out = EXPORT_PRIVATE if "#" in site else EXPORT  # signed-in maps hold personal data: never in maps/
+    out.joinpath(site).mkdir(parents=True, exist_ok=True)
+    out.joinpath(site, f"v{v}.json").write_text(json.dumps(m, indent=1), encoding="utf-8")
     return v
 
 

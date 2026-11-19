@@ -57,6 +57,8 @@ Rules:
 - Prefer map selectors and known URLs. When a needed element is not in the map, locate it by visible text or role
   (page.get_by_role("link", name=..., exact=True), page.get_by_text(...)); after clicks that change content, wait
   (wait_for_load_state("networkidle") or wait_for_selector).
+- Never sign in, never type a password or any credential, even one shown on the page: signing in is not your job.
+  If the page needs a sign-in, raise RuntimeError("SIGN_IN_REQUIRED").
 - Stay on the site. No other imports, no files, no network calls besides the page. Under 40 lines. Raise
   RuntimeError("why") if the page is not what you expected instead of returning a guess."""
 
@@ -91,7 +93,11 @@ class GuardError(Exception):
     pass
 
 
-def guard(code: str) -> None:
+ENTER = {"fill", "type", "press_sequentially", "insert_text", "press"}  # calls that put a value into a field
+CREDENTIAL = re.compile(r"(?i)pass(word|wd|code)?\b|type=.?password|credential|secret")
+
+
+def guard(code: str, task_text: str = "") -> None:
     """Static checks on model code before it runs: one run(page), no file/process/network escape hatches."""
     try:
         tree = ast.parse(code)
@@ -101,6 +107,18 @@ def guard(code: str) -> None:
     if not any(f.name == "run" and len(f.args.args) == 1 for f in funcs):
         raise GuardError("must define exactly `def run(page):` at top level")
     for n in ast.walk(tree):
+        # Entering credentials is banned; detecting a sign-in form (count(), is_visible()) and raising is fine.
+        if isinstance(n, ast.Call) and isinstance(n.func, ast.Attribute) and n.func.attr in ENTER:
+            if n.func.attr in ("type", "insert_text") and isinstance(n.func.value, ast.Attribute) and n.func.value.attr == "keyboard":
+                raise GuardError("scripts never type with the raw keyboard (credentials risk); use fill() on a known field")
+            if any(isinstance(c, ast.Constant) and isinstance(c.value, str) and CREDENTIAL.search(c.value) for c in ast.walk(n)):
+                # Allowed only when the value is a literal the USER wrote in the task (e.g. "register with password
+                # Demo1234"); never one read from the page, invented, or held in a variable.
+                vals = [k.value for k in n.keywords if k.arg in ("value", "text")] or n.args[-1:]
+                v = vals[0] if vals else None
+                if not (isinstance(v, ast.Constant) and isinstance(v.value, str) and v.value and v.value in task_text):
+                    raise GuardError("scripts never enter passwords or credentials unless the task itself gives the "
+                                     "value (raise SIGN_IN_REQUIRED instead)")
         if isinstance(n, (ast.Import, ast.ImportFrom)):
             mods = [a.name.split(".")[0] for a in n.names] if isinstance(n, ast.Import) else [(n.module or "").split(".")[0]]
             if any(mo not in ALLOWED_IMPORTS for mo in mods):
@@ -217,8 +235,8 @@ if __name__ == "__main__":
 '''
 
 
-def execute(path: Path, timeout: int = 90) -> dict:
-    return run_script(str(path), timeout=timeout)
+def execute(path: Path, timeout: int = 90, key: str | None = None) -> dict:
+    return run_script(str(path), timeout=timeout, key=key)
 
 
 def solve_script(task: dict, model: str, max_writes: int = 3, verify_model: str | None = None, reuse: bool = False) -> dict:
@@ -241,7 +259,7 @@ def solve_script(task: dict, model: str, max_writes: int = 3, verify_model: str 
     if reuse:
         hit = store.verified_script(site, task["task"])
         if hit and Path(hit).exists():
-            res = execute(Path(hit))
+            res = execute(Path(hit), key=site)
             if grounding(res, site) is None:
                 out.update(answer=res["answer"], ok_run=True, verified=True, reused=hit, last_run=res, shots=1)
                 out["scripts"].append(hit)
@@ -257,7 +275,7 @@ def solve_script(task: dict, model: str, max_writes: int = 3, verify_model: str 
         spend(r)
         code = (r["json"] or {}).get("code") or ""
         try:
-            guard(code)
+            guard(code, task["task"])
         except GuardError as e:
             out["errors"].append(f"guard: {e}")
             feedback = f"\n\nYour previous code was rejected before running: {e}. Return corrected code."
@@ -265,15 +283,24 @@ def solve_script(task: dict, model: str, max_writes: int = 3, verify_model: str 
         path = write_file(site, task["task"], code, shot)
         out["scripts"].append(str(path))
         out["shots"] += 1
-        res = execute(path)
+        res = execute(path, key=site)
         out["last_run"] = res
         why = grounding(res, site)
+        if "SIGN_IN_REQUIRED" in str(res.get("error") or ""):
+            out["errors"].append(f"shot {shot}: needs a signed-in state; map and run with auth_state (no repair)")
+            out["needs_sign_in"] = True
+            break
         if why is None:
-            v = llm.call(verify_model or model, VERIFIER, f"Task: {task['task']}\n" +
-                         (f"Answer format: {task['answer_format']}\n" if task.get("answer_format") else "") + observe_text(res),
-                         max_out=800, tag=f"verify:{task.get('id', '')}")
-            spend(v)
-            vj = v["json"] or {}
+            vin = (f"Task: {task['task']}\n" + (f"Answer format: {task['answer_format']}\n" if task.get("answer_format") else "")
+                   + observe_text(res))
+            vj = {}
+            for _ in range(2):  # an unreadable verdict is asked again, never counted as a "fail"
+                v = llm.call(verify_model or model, VERIFIER, vin, max_out=800, tag=f"verify:{task.get('id', '')}")
+                spend(v)
+                vj = v["json"] if isinstance(v["json"], dict) and v["json"].get("verdict") in ("pass", "fail") else {}
+                if vj:
+                    break
+                out["errors"].append(f"shot {shot}: unreadable verdict: {(v.get('text') or '')[:200]!r}")
             out.setdefault("verdicts", []).append(vj)
             span = (vj.get("answer_span") or "").strip()
             if vj.get("verdict") == "pass":

@@ -10,6 +10,9 @@ def main():
     ap = argparse.ArgumentParser(prog="atlas")
     sub = ap.add_subparsers(dest="cmd", required=True)
     a = sub.add_parser("map"); a.add_argument("site"); a.add_argument("--model", default="gpt-6.1-sol"); a.add_argument("--recrawl", action="store_true")
+    a.add_argument("--state", default="anon", help="login state: anon (default) or a signed-in state saved with `auth save`")
+    a = sub.add_parser("auth"); a.add_argument("action", choices=["save", "list"]); a.add_argument("site", nargs="?"); a.add_argument("state", nargs="?")
+    a.add_argument("--url", help="login page to open (default: the site's home page)")
     a = sub.add_parser("show"); a.add_argument("site"); a.add_argument("--version", type=int)
     a = sub.add_parser("lookup"); a.add_argument("site"); a.add_argument("text"); a.add_argument("--url")
     a = sub.add_parser("gen"); a.add_argument("site"); a.add_argument("task"); a.add_argument("--model", default="gpt-6-luna"); a.add_argument("--start-url")
@@ -20,8 +23,18 @@ def main():
     args = ap.parse_args()
     from . import llm, lookup, store
     if args.cmd == "map":
-        from .mapper import map_site
-        map_site(args.site, model=args.model, recrawl=args.recrawl)
+        from .mapper import map_signed_in, map_site
+        if args.state == "anon":
+            map_site(args.site, model=args.model, recrawl=args.recrawl)
+        else:
+            map_signed_in(args.site, args.state, model=args.model, recrawl=args.recrawl)
+    elif args.cmd == "auth":
+        from . import auth
+        if args.action == "save":
+            print(f"saved sign-in to {auth.save_interactive(args.site, args.state, args.url)} (gitignored)")
+        else:
+            for f in sorted(auth.AUTH_DIR.glob("*/*.json")):
+                print(f"{f.parent.name}  state {f.stem}")
     elif args.cmd == "show":
         m = store.get(args.site, args.version)
         print(f"{m['site']} v{m['version']} (parent {m.get('parent')}), mapper {m['mapper']}")

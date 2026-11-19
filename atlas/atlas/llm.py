@@ -230,9 +230,11 @@ def claude_call(model: str, system: str, user: str, *, tag: str = "", json_mode:
         t = text.strip()
         m = re.search(r"\{.*\}", t, re.S)
         if m:
-            try:
-                js = json.loads(m.group(0))
-            except Exception:
-                js = None
+            for cand in (m.group(0), m.group(0).replace("\\'", "'")):  # models sometimes escape ' as \', not valid JSON
+                try:
+                    js = json.loads(cand)
+                    break
+                except Exception:
+                    js = None
     return {"text": text, "json": js, "usd": usd, "latency_s": round(dt, 3), "usage": env.get("usage"), "model": model,
             "billing": "claude-cli"}

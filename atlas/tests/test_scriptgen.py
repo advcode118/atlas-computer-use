@@ -56,3 +56,26 @@ def test_verified_script_cache_is_tied_to_active_version(tmp_path, monkeypatch):
     c.execute("UPDATE active SET version=4 WHERE site='s.org'")  # re-map / heal -> old scripts are not reused
     c.commit()
     assert store.verified_script("s.org", "open the docs") is None
+
+
+@pytest.mark.parametrize("code", [
+    "def run(page):\n    page.fill('input#password', 'x')\n    return 1",
+    "def run(page):\n    page.locator('input[type=password]').fill(v)\n    return 1",
+    "def run(page):\n    page.get_by_label('Password').fill(pwd)\n    return 1",
+    "def run(page):\n    page.click('#password')\n    page.keyboard.type(p)\n    return 1",
+])
+def test_guard_rejects_scripts_that_sign_in(code):
+    with pytest.raises(GuardError, match="credentials|keyboard"):
+        guard(code)
+
+
+def test_guard_allows_detecting_a_sign_in_form():
+    guard("def run(page):\n    if page.locator('input[type=password]').count():\n"
+          "        raise RuntimeError('SIGN_IN_REQUIRED: password form shown')\n    return page_title(page)")
+
+
+def test_guard_allows_a_password_the_user_gave_in_the_task():
+    task = "Register with user name alexexample and password Demo1234, then report the confirmation."
+    guard("def run(page):\n    page.fill('input[name=password]', 'Demo1234')\n    return 1", task)
+    with pytest.raises(GuardError):  # same field, value not from the task
+        guard("def run(page):\n    page.fill('input[name=password]', 'hunter2')\n    return 1", task)

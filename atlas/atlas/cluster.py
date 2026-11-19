@@ -104,7 +104,7 @@ def name_for(pattern: str, used: set) -> str:
 
 def build(crawl: dict) -> dict:
     global BASE_HOST
-    BASE_HOST = crawl["site"].lower()
+    BASE_HOST = crawl["site"].split("#")[0].lower()  # "<site>#<state>" keys: the host is the site
     pages = [p for p in crawl["pages"] if p.get("status") == 200]
     sk = [set(p["skeleton"]) for p in pages]
     # 1. Split by URL shape, then by DOM skeleton inside each shape.

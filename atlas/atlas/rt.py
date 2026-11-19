@@ -286,7 +286,8 @@ def main(run):
     out = {"answer": None, "error": None, "final_url": None}
     with sync_playwright() as pw:
         browser = pw.chromium.launch(headless=True)
-        ctx = browser.new_context(user_agent=UA)
+        _ss = __import__("os").environ.get("ATLAS_STORAGE_STATE")  # signed-in runs: cookies from a temp file
+        ctx = browser.new_context(user_agent=UA, **({"storage_state": _ss} if _ss else {}))
         sim = [tuple(x.split("=", 1)) for x in __import__("os").environ.get("ATLAS_SIMULATE", "").split(";") if "=" in x]
         if sim:  # simulated redesign (demo only): rename class/id tokens in HTML documents
             def _h(route):

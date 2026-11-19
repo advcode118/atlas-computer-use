@@ -10,6 +10,8 @@ from urllib.parse import urldefrag, urlparse, parse_qsl, unquote
 
 from playwright.sync_api import sync_playwright
 
+from .auth import ctx_kwargs, logged_out
+
 DIGEST_JS = (Path(__file__).parent / "digest.js").read_text(encoding="utf-8")
 UA = "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Safari/537.36"  # browser tier = plain Chrome UA, same as the CU harness
 
@@ -154,7 +156,7 @@ def crawl(site: str, cfg: dict, log=print) -> dict:
             # Fresh context per page: session state (e.g. "recently viewed" strips) must not leak into the map.
             if ctx:
                 ctx.close()
-            ctx = browser.new_context(user_agent=UA, viewport={"width": 1280, "height": 900})
+            ctx = browser.new_context(user_agent=UA, viewport={"width": 1280, "height": 900}, **ctx_kwargs())
             page = ctx.new_page()
             rec = Recorder(page)
             # Prefer the URL whose shape we've seen least: spreads the crawl over page kinds.
@@ -169,6 +171,9 @@ def crawl(site: str, cfg: dict, log=print) -> dict:
                 log(f"  ! {url}: {str(e)[:120]}")
                 continue
             final = urldefrag(d["url"])[0]
+            if cfg.get("signed_in") and logged_out(page, requested=url):
+                # Never map signed-out pages under a signed-in key: the sign-in expired or the link logs out.
+                raise RuntimeError(f"SIGNED_OUT during signed-in crawl at {final} (sign in again, then re-map)")
             if final != url and final in seen_urls:
                 continue
             seen_urls.add(final)
@@ -190,7 +195,7 @@ def crawl(site: str, cfg: dict, log=print) -> dict:
             u = pr.get("landed_url")
             if u and u not in seen_urls:
                 ctx.close()
-                ctx = browser.new_context(user_agent=UA, viewport={"width": 1280, "height": 900})
+                ctx = browser.new_context(user_agent=UA, viewport={"width": 1280, "height": 900}, **ctx_kwargs())
                 page = ctx.new_page(); rec = Recorder(page)
                 try:
                     d = visit(page, rec, u); d["via_probe"] = pr["term"]

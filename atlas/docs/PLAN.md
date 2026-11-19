@@ -21,10 +21,15 @@ re-mapped, into a new version you can roll back.
 | (1) Staleness via DOM/network | **Built + demoed** (fresh / drift / broken per template, fingerprint + selector + endpoint-shape checks, simulated redesign) | `stale.py`, `simulate.py` |
 | (1) Versioning, rollback, flagged uncertainty | **Built (option A)**: immutable versions, candidate→active after verify, rollback, per-template diffs, `uncertain[]` notes; also used for a no-model schema migration | `store.py` |
 | (2) Fast lookup | **Built**: FTS5 actions + pages/links ≈ 1–7 ms; URL→template regex ≈ 2 ms | `lookup.py` |
-| (3) Playwright generation from maps | **Built**: deterministic codegen, standalone scripts, plan validated before running | `codegen.py`, `rt.py`, `generated/` |
+| (3) Playwright generation from maps | **Built, two ways.** Deterministic codegen (plan DSL; covers ~28% of dev3 by construction) and **model-written scripts** grounded in the map, checked in code and by a verifier, repaired ≤ 3×, reused with 0 calls once verified. Opus: 37/40 on dev3, 0 false accepts. See `docs/CODEGEN_REVIEW.md` | `codegen.py`, `scriptgen.py`, `rt.py`, `generated/` |
 | (4) Sub-agents per chunk | **Built**: one model call per template in parallel; code-enforced grounding | `agents.py` |
 | (5) Co-founder log | **Kept live** | `LOG.md` |
 | Two sites, real outputs | **Done**: books.toscrape.com, en.wikipedia.org, then 30 CU dev3 sites | `maps/` |
+| Login states (day 2) | **Built + demoed**: one map per (site, login state), cookies from a storage-state file or Spider's session store, safe signed-in crawl, private export, `auth_expired` instead of heal | `auth.py`, `eval/auth_demo.py` |
+| Merge with Spider (day 2) | **Done**: `spider/` via git subtree (full history, files unmodified); Atlas imports only its session store | `spider/`, `auth.py` |
+
+**Correction (day 2):** the dev3 baseline was not complete. 21/160 rows failed on the OpenAI quota. On the rows that
+ran: Luna 71%, Sol 91%; SPA was never measured (not "0%").
 
 Claude subagents used during the run (Opus, with the user's OK): (a) the eval harness (tasks, independent truth,
 baseline arm, runner); (b) the dev3 bridge (CU grader import, historical numbers). Both worked inside this worktree only.
@@ -150,16 +155,18 @@ SPECULATIVE because none of it has been load-tested. It's sized from the prototy
 
 ## 9. License note (AGPL)
 
-Spider is AGPL-3.0. Copying its code into our repo, or running a modified Spider as a network service, would
-require us to offer our source under AGPL to its users. Atlas copies **no** Spider code. It takes design ideas
-only, and ideas aren't covered by copyright. If we later merge with Spider (for example, using its card executor
-as the `http_json` tier), that part, and anything combined with it into a single program, becomes AGPL. Using
-Spider as a separate process behind its MCP gateway is the usual way to keep the boundary clean. **Not legal
-advice; check before we ship.**
+**Day 2: merged on request.** Spider (AGPL-3.0) now lives in this branch under `spider/`, with its history and
+licence intact and its files unmodified. Atlas imports one Spider module (`spider.store.sessions`, in `atlas/auth.py`).
+Impact: a program that combines Atlas with Spider code is a work based on Spider. If it is offered to users over a
+network, those users are entitled to its complete source under AGPL-3.0, Atlas included. Ways to limit that, if we
+want to: keep the import boundary at that one module (or replace it with a small session reader of our own), or
+run Spider as a separate process behind its MCP gateway. The CU repo's other code is unaffected until it is combined
+with Spider into one program. **Not legal advice; check before we ship.**
 
 ## 10. Open questions for founders
 1. Logged-in sites (Instagram, LinkedIn): do we accept the ToS risk, and whose accounts? This decides most of R5 and R7.
-2. Are maps per user, per site or per site+locale? Logged-in pages differ per user.
-3. Do we merge with Spider (and accept AGPL for that part) or keep Atlas separate and talk to Spider over MCP?
+2. ~~Are maps per user?~~ Day 2: **one map per login state** is built. Still open: can a signed-in map be shared by
+   every user in that state once personal values are scrubbed (not built), and do roles (admin/member) need their own states?
+3. ~~Merge with Spider?~~ Day 2: **merged** (§9). Still open: do we accept AGPL for the shipped product, or keep the import boundary narrow?
 4. Map sharing: if one customer's agent maps a site, can another customer reuse the map? It's a big cost win, but has privacy and contract implications.
 5. Price of `gpt-6.2-sol` (unconfirmed, budgeted at an assumed $5/$25 per Mtok).
