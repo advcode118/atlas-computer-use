@@ -28,7 +28,8 @@ SITES = {
         "deny": r"/wiki/(Special|Talk|User|User_talk|Wikipedia|Wikipedia_talk|File|File_talk|Help|Help_talk|Template|Template_talk|Portal|Portal_talk|Module|Draft|MediaWiki|Category_talk|TimedText)[:]|[?&](action|oldid|diff|printable)=",
         "max_pages": 30,
         "per_shape": 12,
-        "probe_terms": ["Alan Turing"],
+        # one exact title (redirects to the article) + two free-text queries (land on a results page)
+        "probe_terms": ["Alan Turing", "history of chess openings", "largest desert lakes"],
         "delay_s": 1.0,
     },
 }

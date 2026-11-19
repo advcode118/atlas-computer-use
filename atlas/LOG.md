@@ -103,3 +103,31 @@ side in parallel.
 
 **DECISION: models.** You asked for 6.1 Luna and Sol. **This key has no `gpt-6.1-luna`** (Luna options are
 `gpt-6-luna` and `gpt-5.6-luna`). I'm testing `gpt-6-luna`, `gpt-6.1-sol` and `gpt-6.2-sol`, all at effort `medium`.
+
+**DONE: end-to-end mapping of both sites (real runs, `gpt-6.1-sol` sub-agents).**
+
+| Site | Pages crawled | Templates | Elements kept | Connectors (labelled) | Site actions | Map cost | Wall time |
+|---|---|---|---|---|---|---|---|
+| books.toscrape.com (v3) | 27 | 2 (catalogue, book detail) | 12 | 11 (7) | 0 (site has no search) | $0.024 | ~70 s crawl + ~25 s label + verify |
+| en.wikipedia.org (v1) | 30 | 4 (main page, category, article, "…_Day" variant) | ~30 | 51 (20) | 2: **search API** (no browser) + search form | ~$0.04 | ~75 s crawl + ~40 s label + verify |
+
+Maps: `atlas/maps/<site>/v<N>.json` (also in SQLite `atlas/data/atlas.db`).
+
+**INTERESTING: verification + relaxation is what makes maps tolerant (the Instagram question), with numbers.**
+The sub-agent saw only 2 article instances and picked `table.infobox.biography` (a person's infobox). On the 8
+crawled articles it worked on **12%**. Code relaxed it to `table.infobox`, which works on **100%**. Lists the
+sub-agent picked from one article's generated ids were **dropped at 0%** instead of being stored. Without
+held-out checks, the map would have looked fine and failed on the next article.
+
+**INTERESTING: a third kind of over-specification: the value is inside the selector.** Book ratings are
+`class="star-rating Three"`. The sub-agent stored `p.star-rating.Three`, and it "verified" at 100% because other
+pages show *some* 3-star book in their recently-viewed strip, so it read the wrong book. Fix in code: class
+tokens that differ across instances at the same position are values, so they're dropped (`Three`) and the selector is
+anchored under the page's main block → `div.col-sm-6.product_main p.star-rating`.
+
+**EXP: first runtime tasks (books, `gpt-6-luna` planner).** After two fixes, each task takes **1 model call,
+~4–6 s end to end (most of it browser), ~$0.0002, lookup 1.3 ms**. The fixes: the planner may start "where the user
+is", and answers over lists need `find`/`min_by`/`count`, enforced in code before anything runs. Correct:
+"Sharp Objects in Mystery = £47.82", "Poetry has 19 books", "A Light in the Attic = Three stars", "UPC of
+Soumission". Plans that don't fit the map are rejected *before* running (wrong page kind, unknown field, `get` on
+a list), and the error goes back for one repair call.

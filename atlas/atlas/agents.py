@@ -58,7 +58,9 @@ def build_chunk(t: dict, pages_by_url: dict, connectors: list[dict]) -> tuple[st
     def seen(kind, sel, rel=None):
         k = 0
         for p in inst:
-            if kind == "group" and any(g["item_sel"] == sel for g in p["item_groups"]):
+            if kind == "group" and any(g["item_sel"] == sel for g in p["item_groups"] + p.get("heading_groups", [])):
+                k += 1
+            elif kind == "field" and rel is None and any(g["item_sel"] == sel for g in p.get("heading_groups", [])):
                 k += 1
             elif kind == "field" and any(g["item_sel"] == sel and any(f["rel"] == rel for f in g["fields"]) for g in p["item_groups"]):
                 k += 1
@@ -88,6 +90,11 @@ def build_chunk(t: dict, pages_by_url: dict, connectors: list[dict]) -> tuple[st
                 fi = sid("field", g["item_sel"], f["rel"], group=gi)
                 bits = [f"text=\"{_cut(f['text'], 40)}\""] + [f"{a}=\"{_cut(str(f[a]), 40)}\"" for a in ("title", "href", "cls") if f.get(a)]
                 lines.append(f"    [{fi}] field of {gi} <{f['tag']}> " + " ".join(bits))
+        for hg in p.get("heading_groups", [])[:2]:
+            gi = sid("group", hg["item_sel"], count=hg["count"])
+            fi = sid("field", hg["item_sel"], None, group=gi)
+            lines.append(f"[{gi}] LIST of {hg['count']} section headings: {hg['samples']}")
+            lines.append(f"    [{fi}] field of {gi}: the heading text itself")
         for kv in p["kv_tables"][:3]:
             ki = sid("kv", kv["sel"], rows=kv["n_rows"])
             lines.append(f"[{ki}] KEY-VALUE table, {kv['n_rows']} rows (seen {cands[ki]['seen']}): " +

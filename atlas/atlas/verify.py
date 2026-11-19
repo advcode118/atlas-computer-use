@@ -103,6 +103,8 @@ def verify_template(t: dict, label: dict, connectors: list[dict], shown: list[st
     with sync_playwright() as pw:
         browser = pw.chromium.launch(headless=True)
         ctx = browser.new_context(user_agent=UA)
+        from . import simulate
+        simulate.install(ctx)  # no-op unless ATLAS_SIMULATE is set (redesign demos)
         pages = []
         for u in urls:
             p = ctx.new_page()

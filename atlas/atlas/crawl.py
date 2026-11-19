@@ -109,7 +109,14 @@ def probe_forms(page, rec: Recorder, digest: dict, terms: list[str]) -> list[dic
         if not text_inputs or not terms:
             continue
         inp = text_inputs[0]
-        term = terms[0]
+        for term in terms:
+            probes.append(_probe_one(page, rec, digest, form, inp, term))
+        break  # one search form is enough
+    return probes
+
+
+def _probe_one(page, rec, digest, form, inp, term):
+    if True:
         try:
             page.goto(digest["url"], wait_until="domcontentloaded", timeout=30000)
             rec.drain()
@@ -122,12 +129,11 @@ def probe_forms(page, rec: Recorder, digest: dict, terms: list[str]) -> list[dic
             page.keyboard.press("Enter")
             page.wait_for_load_state("domcontentloaded", timeout=15000)
             page.wait_for_timeout(800)
-            probes.append({"form_sel": form["sel"], "input_sel": inp["sel"], "input_name": inp["name"],
-                           "action": form["action"], "term": term, "focused_after_click": focused, "typing_requests": typing,
-                           "landed_url": page.url, "submit_requests": rec.drain()})
+            return {"form_sel": form["sel"], "input_sel": inp["sel"], "input_name": inp["name"],
+                    "action": form["action"], "term": term, "focused_after_click": focused, "typing_requests": typing,
+                    "landed_url": page.url, "submit_requests": rec.drain()}
         except Exception as e:
-            probes.append({"form_sel": form["sel"], "input_sel": inp["sel"], "error": str(e)[:200]})
-    return probes
+            return {"form_sel": form["sel"], "input_sel": inp["sel"], "term": term, "error": str(e)[:200]}
 
 
 def crawl(site: str, cfg: dict, log=print) -> dict:
@@ -175,5 +181,19 @@ def crawl(site: str, cfg: dict, log=print) -> dict:
                 for p in probes:
                     log(f"  probe {p.get('input_sel')}: {len(p.get('typing_requests', []))} requests while typing, landed {p.get('landed_url', p.get('error'))}")
             time.sleep(cfg.get("delay_s", 1.0))
+        # Where search lands is a page kind too (results page), even if the crawl's allow/deny rules exclude it.
+        for pr in probes:
+            u = pr.get("landed_url")
+            if u and u not in seen_urls:
+                ctx.close()
+                ctx = browser.new_context(user_agent=UA, viewport={"width": 1280, "height": 900})
+                page = ctx.new_page(); rec = Recorder(page)
+                try:
+                    d = visit(page, rec, u); d["via_probe"] = pr["term"]
+                    pages.append(d); seen_urls.add(u)
+                    log(f"  [probe] {d['status']} {u[:100]}")
+                except Exception as e:
+                    log(f"  ! probe landing {u}: {str(e)[:80]}")
+                time.sleep(cfg.get("delay_s", 1.0))
         browser.close()
     return {"site": site, "pages": pages, "probes": probes, "crawl_s": round(time.perf_counter() - t0, 1)}

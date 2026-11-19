@@ -123,7 +123,10 @@ def follow(page, link_sel, match, match_by="text", next_sel=None, max_pages=25):
 
 def http_json(url, items_path=None, fields=None):
     """No-browser tier: call the JSON endpoint the map found under the page."""
-    req = urllib.request.Request(url, headers={"User-Agent": UA, "Accept": "application/json"})
+    # Non-browser requests identify themselves honestly (no browser UA); add contact info via ATLAS_CONTACT.
+    contact = __import__("os").environ.get("ATLAS_CONTACT", "")
+    bot_ua = "atlas-prototype/0.1 (research" + (f"; contact: {contact}" if contact else "") + ")"
+    req = urllib.request.Request(url, headers={"User-Agent": bot_ua, "Accept": "application/json"})
     with urllib.request.urlopen(req, timeout=20) as r:
         data = json.loads(r.read())
     items = data.get(items_path, []) if items_path else data
@@ -177,7 +180,19 @@ def main(run):
     out = {"answer": None, "error": None, "final_url": None}
     with sync_playwright() as pw:
         browser = pw.chromium.launch(headless=True)
-        page = browser.new_context(user_agent=UA).new_page()
+        ctx = browser.new_context(user_agent=UA)
+        sim = [tuple(x.split("=", 1)) for x in __import__("os").environ.get("ATLAS_SIMULATE", "").split(";") if "=" in x]
+        if sim:  # simulated redesign (demo only): rename class/id tokens in HTML documents
+            def _h(route):
+                if route.request.resource_type != "document":
+                    return route.continue_()
+                resp = route.fetch()
+                body = resp.text()
+                for a, b in sim:
+                    body = re.sub(r"(?<=[\s\"'.#-])" + re.escape(a) + r"(?=[\s\"'])", b, body)
+                route.fulfill(response=resp, body=body)
+            ctx.route("**/*", _h)
+        page = ctx.new_page()
         try:
             out["answer"] = run(page)
         except Exception as e:  # noqa: BLE001

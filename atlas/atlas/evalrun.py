@@ -53,13 +53,15 @@ def summarize(rows: list[dict]) -> str:
     for (arm, model), rs in sorted(groups.items()):
         n = len(rs)
         lat = [r["latency_s"] for r in rs if r.get("latency_s") is not None]
-        correct = sum(bool(r.get("correct")) for r in rs)
-        fa = sum(1 for r in rs if r.get("ok_run") and not r.get("correct"))
+        graded = [r for r in rs if r.get("correct") is not None]  # rows without a truth are not scored
+        g = len(graded)
+        correct = sum(bool(r["correct"]) for r in graded)
+        fa = sum(1 for r in graded if r.get("ok_run") and not r["correct"])
         errs = sum(1 for r in rs if r.get("arm_error"))
         usd = sum(r.get("usd") or 0 for r in rs)
         f = lambda x: "-" if x is None else f"{x:.1f}"
         lines.append(
-            f"| {arm} | {model} | {n} | {correct}/{n} ({100 * correct / n:.0f}%) | {fa} | {errs} | "
+            f"| {arm} | {model} | {n} | {correct}/{g} ({100 * correct / g if g else 0:.0f}%){'' if g == n else f' [{n - g} ungraded]'} | {fa} | {errs} | "
             f"{f(statistics.mean(lat) if lat else None)} | {f(statistics.median(lat) if lat else None)} | {f(_pct(lat, 0.9))} | "
             f"{statistics.mean(r.get('llm_calls') or 0 for r in rs):.2f} | {statistics.mean(r.get('shots') or 0 for r in rs):.2f} | "
             f"{usd:.4f} | {usd / n:.4f} |")

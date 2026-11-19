@@ -25,7 +25,36 @@ PRICES = {
     "gpt-6-luna": {"in": 0.10, "cached": 0.01, "out": 0.50},
 }
 
-_lock = threading.Lock()
+class _Lock:
+    """Cross-process + cross-thread lock (lock file created with O_EXCL), so parallel runs can't lose ledger
+    entries or both pass the cap check."""
+    _t = threading.RLock()
+
+    def __enter__(self):
+        self._t.acquire()
+        path = str(LEDGER) + ".lock"
+        t0 = time.time()
+        while True:
+            try:
+                self.fd = os.open(path, os.O_CREAT | os.O_EXCL | os.O_WRONLY)
+                return self
+            except FileExistsError:
+                try:
+                    if time.time() - os.path.getmtime(path) > 60:  # stale lock from a killed process
+                        os.remove(path)
+                except OSError:
+                    pass
+                if time.time() - t0 > 120:
+                    raise TimeoutError("ledger lock")
+                time.sleep(0.05)
+
+    def __exit__(self, *a):
+        os.close(self.fd)
+        os.remove(str(LEDGER) + ".lock")
+        self._t.release()
+
+
+_lock = _Lock()
 
 
 class BudgetExceeded(RuntimeError):

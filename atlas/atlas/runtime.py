@@ -52,6 +52,8 @@ def site_summary(m: dict, hits: list[dict]) -> str:
     if m.get("site_actions"):
         L.append("Site actions:")
         for a in m["site_actions"]:
+            if a.get("blocked"):
+                continue  # e.g. the site's bot policy refuses unidentified non-browser clients
             L.append(f"- {a['name']} ({a['kind']}): {a.get('description', '')} params {[p.get('name') for p in a.get('params', [])]}"
                      + (f" returns items with {list(a.get('fields', {}))}" if a["kind"] == "http_json" else ""))
     if hits:

@@ -115,5 +115,70 @@
   "extra": {
    "product_url": "https://books.toscrape.com/catalogue/the-complete-maus-maus-1-2_62/index.html"
   }
+ },
+ "w01|{\"field\": \"birth_date\", \"kind\": \"date\", \"title\": \"Ada Lovelace\"}": {
+  "value": "10 December 1815",
+  "accept": [
+   "10 December 1815",
+   "December 10, 1815",
+   "1815-12-10"
+  ],
+  "computed_at": "2026-11-19T01:10:00+00:00",
+  "extra": {
+   "source": "hand-set well-established fact; api.php needs a contact UA (see LOG)"
+  }
+ },
+ "w02|{\"field\": \"designer\", \"title\": \"Python (programming language)\"}": {
+  "value": "Guido van Rossum",
+  "accept": [
+   "Guido van Rossum"
+  ],
+  "computed_at": "2026-11-19T01:10:00+00:00",
+  "extra": {
+   "source": "hand-set well-established fact; api.php needs a contact UA (see LOG)"
+  }
+ },
+ "w04|{\"field\": \"elevation_m\", \"kind\": \"number\", \"title\": \"Mount Everest\"}": {
+  "value": "8,849 m",
+  "accept": [
+   "8849",
+   "8,849"
+  ],
+  "computed_at": "2026-11-19T01:10:00+00:00",
+  "extra": {
+   "source": "hand-set well-established fact; api.php needs a contact UA (see LOG)"
+  }
+ },
+ "w05|{\"field\": \"designer\", \"title\": \"Rust (programming language)\"}": {
+  "value": "Graydon Hoare",
+  "accept": [
+   "Graydon Hoare"
+  ],
+  "computed_at": "2026-11-19T01:10:00+00:00",
+  "extra": {
+   "source": "hand-set well-established fact; api.php needs a contact UA (see LOG)"
+  }
+ },
+ "w09|{\"title\": \"Alan Turing\"}": {
+  "value": "41",
+  "accept": [
+   "41"
+  ],
+  "computed_at": "2026-11-19T01:10:00+00:00",
+  "extra": {
+   "source": "hand-set well-established fact; api.php needs a contact UA (see LOG)"
+  }
+ },
+ "w12|{\"field\": \"birth_date\", \"kind\": \"date\", \"link_field\": \"designer\", \"title\": \"Python (programming language)\"}": {
+  "value": "31 January 1956",
+  "accept": [
+   "31 January 1956",
+   "January 31, 1956",
+   "1956-01-31"
+  ],
+  "computed_at": "2026-11-19T01:10:00+00:00",
+  "extra": {
+   "source": "hand-set well-established fact; api.php needs a contact UA (see LOG)"
+  }
  }
 }

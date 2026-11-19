@@ -54,6 +54,10 @@
   }
   out.skeleton = [...sk].slice(0, 1500);
 
+  // Heading groups: "the sections of this page" as a list candidate (selector general across instances).
+  const mainSel = main === document.body ? 'body' : one(main);
+  out.heading_groups = ['h2', 'h3'].map((h) => ({ item_sel: mainSel + ' ' + h, count: count(mainSel + ' ' + h),
+    samples: [...main.querySelectorAll(h)].slice(0, 6).map((e) => cut(txt(e), 40)) })).filter((g) => g.count >= 2);
   out.headings = [...main.querySelectorAll('h1, h2, h3')].slice(0, 14).map((h) => ({ sel: uniq(h), tag: h.tagName.toLowerCase(), text: cut(txt(h), 80) }));
 
   // Repeated item groups (lists of products, results, links).
