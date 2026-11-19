@@ -1,0 +1,1904 @@
+{
+ "base_url": "https://exiftool.org/",
+ "connectors": [
+  {
+   "description": "Open linked tag documentation such as Nikon ast, Google Device, or DJI XMP tags.",
+   "from": "xmp_tag_reference",
+   "id": "C6",
+   "labelled": true,
+   "link_sel": "table.inner a",
+   "links_per_page": 14.0,
+   "match_by": "text",
+   "name": "open_related_tag_reference",
+   "presence": 1.0,
+   "role": "navigate",
+   "sample_texts": [
+    "Nikon ast Tags",
+    "Google Device Tags",
+    "DJI XMP Tags",
+    "Google GAudio Tags"
+   ],
+   "share": 1.0,
+   "to": "metadata_tag_reference",
+   "verified_presence": 1.0
+  },
+  {
+   "description": "Open linked tag documentation such as DarwinCore, Google GCamera, or Google GCreations tags.",
+   "from": "xmp_tag_reference",
+   "id": "C7",
+   "labelled": true,
+   "link_sel": "tr.b a",
+   "links_per_page": 13.0,
+   "match_by": "text",
+   "name": "open_additional_tag_reference",
+   "presence": 1.0,
+   "role": "navigate",
+   "sample_texts": [
+    "DarwinCore Tags",
+    "Google GCamera Tags",
+    "Google GCreations Tags",
+    "Google GImage Tags"
+   ],
+   "share": 1.0,
+   "to": "metadata_tag_reference",
+   "verified_presence": 1.0
+  },
+  {
+   "description": "Open linked DICOM or PLUS XMP tag documentation.",
+   "from": "xmp_tag_reference",
+   "id": "C8",
+   "labelled": true,
+   "link_sel": "body a",
+   "links_per_page": 2.0,
+   "match_by": "text",
+   "name": "open_standard_tag_documentation",
+   "presence": 1.0,
+   "role": "navigate",
+   "sample_texts": [
+    "DICOM Tags documentation",
+    "PLUS XMP Tags"
+   ],
+   "share": 1.0,
+   "to": "metadata_tag_reference",
+   "verified_presence": 1.0
+  },
+  {
+   "description": "Return to the ExifTool Tag Names index.",
+   "from": "xmp_tag_reference",
+   "id": "C9",
+   "labelled": true,
+   "link_sel": "p.lf a",
+   "links_per_page": 1.0,
+   "match_by": "text",
+   "name": "open_tag_names_index",
+   "presence": 1.0,
+   "role": "navigate",
+   "sample_texts": [
+    "<-- ExifTool Tag Names"
+   ],
+   "share": 1.0,
+   "to": "metadata_tag_reference",
+   "verified_presence": 1.0
+  },
+  {
+   "description": "Return to the ExifTool tag names index.",
+   "from": "metadata_tag_reference",
+   "id": "C2",
+   "labelled": true,
+   "link_sel": "p.lf a",
+   "links_per_page": 1.0,
+   "match_by": "text",
+   "name": "open_tag_names_index",
+   "presence": 1.0,
+   "role": "navigate",
+   "sample_texts": [
+    "<-- ExifTool Tag Names",
+    "<-- ExifTool Tag Names",
+    "<-- ExifTool Tag Names",
+    "<-- ExifTool Tag Names"
+   ],
+   "share": 1.0,
+   "to": "metadata_tag_reference",
+   "verified_presence": 1.0
+  },
+  {
+   "description": "Open a linked reference for another metadata tag group.",
+   "from": "manufacturer_metadata_tags",
+   "id": "C3",
+   "labelled": true,
+   "link_sel": "tr.b a",
+   "links_per_page": 8.7,
+   "match_by": "text",
+   "name": "open_related_tag_reference",
+   "presence": 1.0,
+   "role": "navigate",
+   "sample_texts": [
+    "NikonCapture Tags",
+    "NikonCapture Tags",
+    "IPTC Tags",
+    "XMP Tags"
+   ],
+   "share": 0.96,
+   "to": "metadata_tag_reference",
+   "verified_presence": 1.0
+  },
+  {
+   "description": "Open another linked tag reference, such as manufacturer settings, PrintIM, or ICC profile tags.",
+   "from": "manufacturer_metadata_tags",
+   "id": "C4",
+   "labelled": true,
+   "link_sel": "table.inner a",
+   "links_per_page": 8.0,
+   "match_by": "text",
+   "name": "open_additional_tag_reference",
+   "presence": 1.0,
+   "role": "navigate",
+   "sample_texts": [
+    "NikonSettings Tags",
+    "PrintIM Tags",
+    "ICC_Profile Tags",
+    "NikonCustom SettingsD90 Tags"
+   ],
+   "share": 1.0,
+   "to": "metadata_tag_reference",
+   "verified_presence": 1.0
+  },
+  {
+   "description": "Return to the ExifTool Tag Names index.",
+   "from": "manufacturer_metadata_tags",
+   "id": "C5",
+   "labelled": true,
+   "link_sel": "p.lf a",
+   "links_per_page": 1.0,
+   "match_by": "text",
+   "name": "open_tag_names_index",
+   "presence": 1.0,
+   "role": "navigate",
+   "sample_texts": [
+    "<-- ExifTool Tag Names",
+    "<-- ExifTool Tag Names",
+    "<-- ExifTool Tag Names"
+   ],
+   "share": 1.0,
+   "to": "metadata_tag_reference",
+   "verified_presence": 1.0
+  },
+  {
+   "description": "Return from a tag-family reference page to the ExifTool Tag Names index.",
+   "from": "exiftool_tag_reference",
+   "id": "C1",
+   "labelled": true,
+   "link_sel": "p.lf a",
+   "links_per_page": 1.0,
+   "match_by": "text",
+   "name": "open_tag_names_index",
+   "presence": 1.0,
+   "role": "navigate",
+   "sample_texts": [
+    "<-- ExifTool Tag Names",
+    "<-- ExifTool Tag Names",
+    "<-- ExifTool Tag Names",
+    "<-- ExifTool Tag Names"
+   ],
+   "share": 1.0,
+   "to": "metadata_tag_reference",
+   "verified_presence": 1.0
+  }
+ ],
+ "created_at": "2026-11-19T01:46:17",
+ "links": [
+  {
+   "texts": [
+    "Scalado",
+    "Scalado Tags"
+   ],
+   "url": "https://exiftool.org/TagNames/Scalado.html"
+  },
+  {
+   "texts": [
+    "Qualcomm",
+    "Qualcomm Tags",
+    "Qualcomm DualCamera Tags"
+   ],
+   "url": "https://exiftool.org/TagNames/Qualcomm.html"
+  },
+  {
+   "texts": [
+    "Jpeg2000",
+    "Jpeg2000 Tags"
+   ],
+   "url": "https://exiftool.org/TagNames/Jpeg2000.html"
+  },
+  {
+   "texts": [
+    "APP12",
+    "APP12 PictureInfo Tags",
+    "APP12 Ducky Tags"
+   ],
+   "url": "https://exiftool.org/TagNames/APP12.html"
+  },
+  {
+   "texts": [
+    "AFCP",
+    "AFCP Tags"
+   ],
+   "url": "https://exiftool.org/TagNames/AFCP.html"
+  },
+  {
+   "texts": [
+    "DarwinCore",
+    "DarwinCore Tags"
+   ],
+   "url": "https://exiftool.org/TagNames/DarwinCore.html"
+  },
+  {
+   "texts": [
+    "FotoStation",
+    "FotoStation Tags"
+   ],
+   "url": "https://exiftool.org/TagNames/FotoStation.html"
+  },
+  {
+   "texts": [
+    "PhotoMechanic",
+    "PhotoMechanic Tags",
+    "PhotoMechanic XMP Tags"
+   ],
+   "url": "https://exiftool.org/TagNames/PhotoMechanic.html"
+  },
+  {
+   "texts": [
+    "Microsoft",
+    "Microsoft Stitch Tags",
+    "Microsoft MP Tags"
+   ],
+   "url": "https://exiftool.org/TagNames/Microsoft.html"
+  },
+  {
+   "texts": [
+    "GIMP"
+   ],
+   "url": "https://exiftool.org/TagNames/GIMP.html"
+  },
+  {
+   "texts": [
+    "MIE",
+    "MIE Tags"
+   ],
+   "url": "https://exiftool.org/TagNames/MIE.html"
+  },
+  {
+   "texts": [
+    "Trailer",
+    "Trailer Vivo Tags",
+    "Trailer OnePlus Tags"
+   ],
+   "url": "https://exiftool.org/TagNames/Trailer.html"
+  },
+  {
+   "texts": [
+    "GIF"
+   ],
+   "url": "https://exiftool.org/TagNames/GIF.html"
+  },
+  {
+   "texts": [
+    "BMP"
+   ],
+   "url": "https://exiftool.org/TagNames/BMP.html"
+  },
+  {
+   "texts": [
+    "BPG"
+   ],
+   "url": "https://exiftool.org/TagNames/BPG.html"
+  },
+  {
+   "texts": [
+    "WPG"
+   ],
+   "url": "https://exiftool.org/TagNames/WPG.html"
+  },
+  {
+   "texts": [
+    "ICO"
+   ],
+   "url": "https://exiftool.org/TagNames/ICO.html"
+  },
+  {
+   "texts": [
+    "PICT"
+   ],
+   "url": "https://exiftool.org/TagNames/PICT.html"
+  },
+  {
+   "texts": [
+    "PNG"
+   ],
+   "url": "https://exiftool.org/TagNames/PNG.html"
+  },
+  {
+   "texts": [
+    "MNG"
+   ],
+   "url": "https://exiftool.org/TagNames/MNG.html"
+  },
+  {
+   "texts": [
+    "FLIF"
+   ],
+   "url": "https://exiftool.org/TagNames/FLIF.html"
+  },
+  {
+   "texts": [
+    "Unknown",
+    "PrintConv",
+    "NoMandatory"
+   ],
+   "url": "https://exiftool.org/ExifTool.html"
+  },
+  {
+   "texts": [
+    "Composite"
+   ],
+   "url": "https://exiftool.org/TagNames/Composite.html"
+  },
+  {
+   "texts": [
+    "Extra"
+   ],
+   "url": "https://exiftool.org/TagNames/Extra.html"
+  },
+  {
+   "texts": [
+    "<-- Back to ExifTool home page"
+   ],
+   "url": "https://exiftool.org/index.html"
+  },
+  {
+   "texts": [
+    "<-- ExifTool Tag Names"
+   ],
+   "url": "https://exiftool.org/TagNames/index.html"
+  },
+  {
+   "texts": [
+    "faq.html#Q5"
+   ],
+   "url": "https://exiftool.org/faq.html"
+  },
+  {
+   "texts": [
+    "struct.html",
+    "the Field Name section of the Structured Informati\u2026"
+   ],
+   "url": "https://exiftool.org/struct.html"
+  },
+  {
+   "texts": [
+    "ExifTool config file",
+    "sample config file"
+   ],
+   "url": "https://exiftool.org/config.html"
+  },
+  {
+   "texts": [
+    "DICOM Tags documentation"
+   ],
+   "url": "https://exiftool.org/TagNames/DICOM.html"
+  },
+  {
+   "texts": [
+    "MWG Collections Tags",
+    "MWG Regions Tags",
+    "MWG Keywords Tags"
+   ],
+   "url": "https://exiftool.org/TagNames/MWG.html"
+  },
+  {
+   "texts": [
+    "forum/index.php?topic=4898.msg23972#msg23972"
+   ],
+   "url": "https://exiftool.org/forum/index.php?topic=4898.msg23972"
+  },
+  {
+   "texts": [
+    "canon_raw.html"
+   ],
+   "url": "https://exiftool.org/canon_raw.html"
+  }
+ ],
+ "mapper": {
+  "cost_usd": 0.0528,
+  "crawl_pages": 60,
+  "migration": "per-page forms + global form ids (no model call)",
+  "model": "gpt-6.1-sol",
+  "partial": null,
+  "timing_s": {
+   "crawl": 119.2,
+   "label": 21.2,
+   "verify": 5.5
+  }
+ },
+ "pages": [
+  {
+   "forms": [],
+   "h1": "",
+   "headings": [
+    "ExifTool Tag Names"
+   ],
+   "template": null,
+   "title": "ExifTool Tag Names",
+   "url": "https://exiftool.org/TagNames/"
+  },
+  {
+   "forms": [],
+   "h1": "",
+   "headings": [
+    "JPEG Tags",
+    "JPEG AVI1 Tags",
+    "JPEG Ocad Tags",
+    "JPEG JPS Tags",
+    "JPEG EPPIM Tags",
+    "JPEG NITF Tags",
+    "JPEG SPIFF Tags",
+    "JPEG MediaJukebox Tags",
+    "JPEG HDRGainInfo Tags",
+    "JPEG HDR Tags"
+   ],
+   "template": "metadata_tag_reference",
+   "title": "JPEG Tags",
+   "url": "https://exiftool.org/TagNames/JPEG.html"
+  },
+  {
+   "forms": [],
+   "h1": "",
+   "headings": [
+    "EXIF Tags",
+    "EXIF Compression Values",
+    "EXIF LightSource Values",
+    "EXIF Flash Values",
+    "EXIF Orientation Values"
+   ],
+   "template": "metadata_tag_reference",
+   "title": "EXIF Tags",
+   "url": "https://exiftool.org/TagNames/EXIF.html"
+  },
+  {
+   "forms": [],
+   "h1": "",
+   "headings": [
+    "IPTC Tags",
+    "IPTC EnvelopeRecord Tags",
+    "IPTC ApplicationRecord Tags",
+    "IPTC NewsPhoto Tags",
+    "IPTC PreObjectData Tags",
+    "IPTC ObjectData Tags",
+    "IPTC PostObjectData Tags",
+    "IPTC FotoStation Tags"
+   ],
+   "template": "metadata_tag_reference",
+   "title": "IPTC Tags",
+   "url": "https://exiftool.org/TagNames/IPTC.html"
+  },
+  {
+   "forms": [],
+   "h1": "",
+   "headings": [
+    "XMP Tags",
+    "XMP aas Tags",
+    "XMP acdsee Tags",
+    "XMP ACDSeeRegions Tags",
+    "XMP ACDSeeRegionInfo Struct",
+    "XMP ACDSeeDimensions Struct",
+    "XMP ACDSeeRegion Struct",
+    "XMP ACDSeeArea Struct",
+    "XMP Album Tags",
+    "XMP apdi Tags"
+   ],
+   "template": "xmp_tag_reference",
+   "title": "XMP Tags",
+   "url": "https://exiftool.org/TagNames/XMP.html"
+  },
+  {
+   "forms": [],
+   "h1": "",
+   "headings": [
+    "GPS Tags"
+   ],
+   "template": "metadata_tag_reference",
+   "title": "GPS Tags",
+   "url": "https://exiftool.org/TagNames/GPS.html"
+  },
+  {
+   "forms": [],
+   "h1": "",
+   "headings": [
+    "GeoTiff Tags",
+    "GeoTiff Units Values",
+    "GeoTiff VerticalCS Values"
+   ],
+   "template": "metadata_tag_reference",
+   "title": "GeoTiff Tags",
+   "url": "https://exiftool.org/TagNames/GeoTiff.html"
+  },
+  {
+   "forms": [],
+   "h1": "",
+   "headings": [
+    "PLUS XMP Tags",
+    "PLUS MediaMatrix Values"
+   ],
+   "template": "metadata_tag_reference",
+   "title": "PLUS Tags",
+   "url": "https://exiftool.org/TagNames/PLUS.html"
+  },
+  {
+   "forms": [],
+   "h1": "",
+   "headings": [
+    "ICC_Profile Tags",
+    "ICC_Profile Header Tags",
+    "ICC_Profile ManuSig Values",
+    "ICC_Profile Chromaticity Tags",
+    "ICC_Profile ColorRep Tags",
+    "ICC_Profile ColorantTable Tags",
+    "ICC_Profile Measurement Tags",
+    "ICC_Profile Metadata Tags",
+    "ICC_Profile ViewingConditions Tags"
+   ],
+   "template": "metadata_tag_reference",
+   "title": "ICC_Profile Tags",
+   "url": "https://exiftool.org/TagNames/ICC_Profile.html"
+  },
+  {
+   "forms": [],
+   "h1": "",
+   "headings": [
+    "PrintIM Tags"
+   ],
+   "template": "metadata_tag_reference",
+   "title": "PrintIM Tags",
+   "url": "https://exiftool.org/TagNames/PrintIM.html"
+  },
+  {
+   "forms": [],
+   "h1": "",
+   "headings": [
+    "Photoshop Tags",
+    "Photoshop Resolution Tags",
+    "Photoshop JPEG_Quality Tags",
+    "Photoshop SliceInfo Tags",
+    "Photoshop VersionInfo Tags",
+    "Photoshop PrintScaleInfo Tags",
+    "Photoshop PixelInfo Tags",
+    "Photoshop ChannelOptions Tags",
+    "Photoshop DocumentData Tags",
+    "Photoshop Layers Tags"
+   ],
+   "template": "metadata_tag_reference",
+   "title": "Photoshop Tags",
+   "url": "https://exiftool.org/TagNames/Photoshop.html"
+  },
+  {
+   "forms": [],
+   "h1": "",
+   "headings": [
+    "Apple Tags",
+    "Apple RunTime Tags"
+   ],
+   "template": "metadata_tag_reference",
+   "title": "Apple Tags",
+   "url": "https://exiftool.org/TagNames/Apple.html"
+  },
+  {
+   "forms": [],
+   "h1": "",
+   "headings": [
+    "Canon Tags",
+    "Canon CanonModelID Values",
+    "Canon PictureStyle Values",
+    "Canon CameraSettings Tags",
+    "Canon LensType Values",
+    "Canon FocalLength Tags",
+    "Canon ShotInfo Tags",
+    "Canon WhiteBalance Values",
+    "Canon Panorama Tags",
+    "Canon UnknownD30 Tags"
+   ],
+   "template": "metadata_tag_reference",
+   "title": "Canon Tags",
+   "url": "https://exiftool.org/TagNames/Canon.html"
+  },
+  {
+   "forms": [],
+   "h1": "",
+   "headings": [
+    "CanonCustom Functions1D Tags",
+    "CanonCustom Functions5D Tags",
+    "CanonCustom Functions10D Tags",
+    "CanonCustom Functions20D Tags",
+    "CanonCustom Functions30D Tags",
+    "CanonCustom Functions350D Tags",
+    "CanonCustom Functions400D Tags",
+    "CanonCustom FunctionsD30 Tags",
+    "CanonCustom FuncsUnknown Tags",
+    "CanonCustom PersonalFuncs Tags"
+   ],
+   "template": "metadata_tag_reference",
+   "title": "CanonCustom Tags",
+   "url": "https://exiftool.org/TagNames/CanonCustom.html"
+  },
+  {
+   "forms": [],
+   "h1": "",
+   "headings": [
+    "CanonVRD Tags",
+    "CanonVRD Edit Tags",
+    "CanonVRD Ver1 Tags",
+    "CanonVRD StampTool Tags",
+    "CanonVRD Ver2 Tags",
+    "CanonVRD DLOInfo Tags",
+    "CanonVRD IHL Tags",
+    "CanonVRD Edit4 Tags",
+    "CanonVRD DR4 Tags",
+    "CanonVRD DR4Header Tags"
+   ],
+   "template": "metadata_tag_reference",
+   "title": "CanonVRD Tags",
+   "url": "https://exiftool.org/TagNames/CanonVRD.html"
+  },
+  {
+   "forms": [],
+   "h1": "",
+   "headings": [
+    "Casio Tags",
+    "Casio Type2 Tags",
+    "Casio FaceInfo1 Tags",
+    "Casio FaceInfo2 Tags",
+    "Casio QVCI Tags",
+    "Casio AVI Tags"
+   ],
+   "template": "metadata_tag_reference",
+   "title": "Casio Tags",
+   "url": "https://exiftool.org/TagNames/Casio.html"
+  },
+  {
+   "forms": [],
+   "h1": "",
+   "headings": [
+    "DJI Tags",
+    "DJI XMP Tags",
+    "DJI Info Tags",
+    "DJI ThermalParams Tags",
+    "DJI ThermalParams2 Tags",
+    "DJI ThermalParams3 Tags",
+    "DJI Protobuf Tags",
+    "DJI FrameInfo Tags",
+    "DJI DroneInfo Tags",
+    "DJI GPSInfo Tags"
+   ],
+   "template": "metadata_tag_reference",
+   "title": "DJI Tags",
+   "url": "https://exiftool.org/TagNames/DJI.html"
+  },
+  {
+   "forms": [],
+   "h1": "",
+   "headings": [
+    "FLIR Tags",
+    "FLIR FFF Tags",
+    "FLIR Header Tags",
+    "FLIR RawData Tags",
+    "FLIR GainDeadData Tags",
+    "FLIR CoarseData Tags",
+    "FLIR EmbeddedImage Tags",
+    "FLIR CameraInfo Tags",
+    "FLIR MeasInfo Tags",
+    "FLIR PaletteInfo Tags"
+   ],
+   "template": "metadata_tag_reference",
+   "title": "FLIR Tags",
+   "url": "https://exiftool.org/TagNames/FLIR.html"
+  },
+  {
+   "forms": [],
+   "h1": "",
+   "headings": [
+    "FujiFilm Tags",
+    "FujiFilm PrioritySettings Tags",
+    "FujiFilm FocusSettings Tags",
+    "FujiFilm AFCSettings Tags",
+    "FujiFilm DriveSettings Tags",
+    "FujiFilm FaceRecInfo Tags",
+    "FujiFilm RAFHeader Tags",
+    "FujiFilm RAF Tags",
+    "FujiFilm RAFData Tags",
+    "FujiFilm IFD Tags"
+   ],
+   "template": "metadata_tag_reference",
+   "title": "FujiFilm Tags",
+   "url": "https://exiftool.org/TagNames/FujiFilm.html"
+  },
+  {
+   "forms": [],
+   "h1": "",
+   "headings": [
+    "GE Tags"
+   ],
+   "template": "metadata_tag_reference",
+   "title": "GE Tags",
+   "url": "https://exiftool.org/TagNames/GE.html"
+  },
+  {
+   "forms": [],
+   "h1": "",
+   "headings": [
+    "Google Device Tags",
+    "Google AppInfo Struct",
+    "Google DeviceCameras Struct",
+    "Google DeviceCamera Struct",
+    "Google DeviceDepthMap Struct",
+    "Google DeviceImage Struct",
+    "Google DeviceImagingModel Struct",
+    "Google DeviceLightEstimate Struct",
+    "Google DevicePointCloud Struct",
+    "Google Pose Struct"
+   ],
+   "template": "metadata_tag_reference",
+   "title": "Google Tags",
+   "url": "https://exiftool.org/TagNames/Google.html"
+  },
+  {
+   "forms": [],
+   "h1": "",
+   "headings": [
+    "GoPro GPMF Tags",
+    "GoPro GLPI Tags",
+    "GoPro GPRI Tags",
+    "GoPro GPS5 Tags",
+    "GoPro GPS9 Tags",
+    "GoPro KBAT Tags",
+    "GoPro fdsc Tags"
+   ],
+   "template": "metadata_tag_reference",
+   "title": "GoPro Tags",
+   "url": "https://exiftool.org/TagNames/GoPro.html"
+  },
+  {
+   "forms": [],
+   "h1": "",
+   "headings": [
+    "HP Tags",
+    "HP Type2 Tags",
+    "HP Type4 Tags",
+    "HP Type6 Tags",
+    "HP TDHD Tags"
+   ],
+   "template": "metadata_tag_reference",
+   "title": "HP Tags",
+   "url": "https://exiftool.org/TagNames/HP.html"
+  },
+  {
+   "forms": [],
+   "h1": "",
+   "headings": [
+    "JVC Tags",
+    "JVC Text Tags"
+   ],
+   "template": "metadata_tag_reference",
+   "title": "JVC Tags",
+   "url": "https://exiftool.org/TagNames/JVC.html"
+  },
+  {
+   "forms": [],
+   "h1": "",
+   "headings": [
+    "Kodak Tags",
+    "Kodak IFD Tags",
+    "Kodak TextualInfo Tags",
+    "Kodak Processing Tags",
+    "Kodak Type2 Tags",
+    "Kodak Type3 Tags",
+    "Kodak Type4 Tags",
+    "Kodak Type5 Tags",
+    "Kodak Type6 Tags",
+    "Kodak Type7 Tags"
+   ],
+   "template": "metadata_tag_reference",
+   "title": "Kodak Tags",
+   "url": "https://exiftool.org/TagNames/Kodak.html"
+  },
+  {
+   "forms": [],
+   "h1": "",
+   "headings": [
+    "Leaf Tags",
+    "Leaf CameraProfile Tags",
+    "Leaf CaptureProfile Tags",
+    "Leaf ImageProfile Tags",
+    "Leaf ShootSetup Tags",
+    "Leaf CameraSetup Tags",
+    "Leaf CaptureSetup Tags",
+    "Leaf Neutrals Tags",
+    "Leaf Selection Tags",
+    "Leaf Sharpness Tags"
+   ],
+   "template": "metadata_tag_reference",
+   "title": "Leaf Tags",
+   "url": "https://exiftool.org/TagNames/Leaf.html"
+  },
+  {
+   "forms": [],
+   "h1": "",
+   "headings": [
+    "Lytro Tags"
+   ],
+   "template": "metadata_tag_reference",
+   "title": "Lytro Tags",
+   "url": "https://exiftool.org/TagNames/Lytro.html"
+  },
+  {
+   "forms": [],
+   "h1": "",
+   "headings": [
+    "Minolta Tags",
+    "Minolta LensType Values",
+    "Minolta CameraSettings Tags",
+    "Minolta CameraSettings7D Tags",
+    "Minolta CameraInfoA100 Tags",
+    "Minolta ISInfoA100 Tags",
+    "Minolta WBInfoA100 Tags",
+    "Minolta CameraSettings5D Tags",
+    "Minolta CameraSettingsA100 Tags",
+    "Minolta ExposureIndicator Values"
+   ],
+   "template": "metadata_tag_reference",
+   "title": "Minolta Tags",
+   "url": "https://exiftool.org/TagNames/Minolta.html"
+  },
+  {
+   "forms": [],
+   "h1": "",
+   "headings": [
+    "Motorola Tags"
+   ],
+   "template": "metadata_tag_reference",
+   "title": "Motorola Tags",
+   "url": "https://exiftool.org/TagNames/Motorola.html"
+  },
+  {
+   "forms": [],
+   "h1": "",
+   "headings": [
+    "Nikon Tags",
+    "Nikon NEFCompression Values",
+    "Nikon ast Tags",
+    "Nikon nine Tags",
+    "Nikon NineEdits Tags",
+    "Nikon sdc Tags",
+    "Nikon PreviewIFD Tags",
+    "Nikon ColorBalanceA Tags",
+    "Nikon ColorBalanceB Tags",
+    "Nikon ColorBalanceC Tags"
+   ],
+   "template": "metadata_tag_reference",
+   "title": "Nikon Tags",
+   "url": "https://exiftool.org/TagNames/Nikon.html"
+  },
+  {
+   "forms": [],
+   "h1": "",
+   "headings": [
+    "NikonCapture Tags",
+    "NikonCapture HighlightData Tags",
+    "NikonCapture CropData Tags",
+    "NikonCapture PictureCtrl Tags",
+    "NikonCapture RedEyeData Tags",
+    "NikonCapture Exposure Tags",
+    "NikonCapture Brightness Tags",
+    "NikonCapture DLightingHQ Tags",
+    "NikonCapture NoiseReduction Tags",
+    "NikonCapture PhotoEffects Tags"
+   ],
+   "template": "metadata_tag_reference",
+   "title": "NikonCapture Tags",
+   "url": "https://exiftool.org/TagNames/NikonCapture.html"
+  },
+  {
+   "forms": [],
+   "h1": "",
+   "headings": [
+    "NikonCustom Tags",
+    "NikonCustom SettingsD40 Tags",
+    "NikonCustom SettingsD80 Tags",
+    "NikonCustom SettingsD90 Tags",
+    "NikonCustom SettingsD3 Tags",
+    "NikonCustom SettingsD700 Tags",
+    "NikonCustom SettingsD800 Tags",
+    "NikonCustom SettingsD810 Tags",
+    "NikonCustom SettingsD850 Tags",
+    "NikonCustom SettingsD5000 Tags"
+   ],
+   "template": "metadata_tag_reference",
+   "title": "NikonCustom Tags",
+   "url": "https://exiftool.org/TagNames/NikonCustom.html"
+  },
+  {
+   "forms": [],
+   "h1": "",
+   "headings": [
+    "NikonSettings Tags"
+   ],
+   "template": "metadata_tag_reference",
+   "title": "NikonSettings Tags",
+   "url": "https://exiftool.org/TagNames/NikonSettings.html"
+  },
+  {
+   "forms": [],
+   "h1": "",
+   "headings": [
+    "Nintendo Tags",
+    "Nintendo CameraInfo Tags"
+   ],
+   "template": "metadata_tag_reference",
+   "title": "Nintendo Tags",
+   "url": "https://exiftool.org/TagNames/Nintendo.html"
+  },
+  {
+   "forms": [],
+   "h1": "",
+   "headings": [
+    "Olympus Tags",
+    "Olympus CameraType Values",
+    "Olympus TextInfo Tags",
+    "Olympus Equipment Tags",
+    "Olympus LensType Values",
+    "Olympus CameraSettings Tags",
+    "Olympus AFTargetInfo Tags",
+    "Olympus SubjectDetectInfo Tags",
+    "Olympus RawDevelopment Tags",
+    "Olympus RawDevelopment2 Tags"
+   ],
+   "template": "metadata_tag_reference",
+   "title": "Olympus Tags",
+   "url": "https://exiftool.org/TagNames/Olympus.html"
+  },
+  {
+   "forms": [],
+   "h1": "",
+   "headings": [
+    "Panasonic Tags",
+    "Panasonic DSA Tags",
+    "Panasonic FaceDetInfo Tags",
+    "Panasonic FaceRecInfo Tags",
+    "Panasonic TimeInfo Tags",
+    "Panasonic Leica2 Tags",
+    "Panasonic LensType Values",
+    "Panasonic Leica3 Tags",
+    "Panasonic SerialInfo Tags",
+    "Panasonic Leica4 Tags"
+   ],
+   "template": "metadata_tag_reference",
+   "title": "Panasonic Tags",
+   "url": "https://exiftool.org/TagNames/Panasonic.html"
+  },
+  {
+   "forms": [],
+   "h1": "",
+   "headings": [
+    "Pentax Tags",
+    "Pentax PentaxModelID Values",
+    "Pentax City Values",
+    "Pentax LensRec Tags",
+    "Pentax LensType Values",
+    "Pentax SRInfo Tags",
+    "Pentax SRInfo2 Tags",
+    "Pentax FaceInfo Tags",
+    "Pentax AWBInfo Tags",
+    "Pentax TimeInfo Tags"
+   ],
+   "template": "metadata_tag_reference",
+   "title": "Pentax Tags",
+   "url": "https://exiftool.org/TagNames/Pentax.html"
+  },
+  {
+   "forms": [],
+   "h1": "",
+   "headings": [
+    "PhaseOne Tags",
+    "PhaseOne SensorCalibration Tags"
+   ],
+   "template": "metadata_tag_reference",
+   "title": "PhaseOne Tags",
+   "url": "https://exiftool.org/TagNames/PhaseOne.html"
+  },
+  {
+   "forms": [],
+   "h1": "",
+   "headings": [
+    "Reconyx HyperFire Tags",
+    "Reconyx UltraFire Tags",
+    "Reconyx HyperFire2 Tags",
+    "Reconyx MicroFire Tags",
+    "Reconyx HyperFire4K Tags"
+   ],
+   "template": "metadata_tag_reference",
+   "title": "Reconyx Tags",
+   "url": "https://exiftool.org/TagNames/Reconyx.html"
+  },
+  {
+   "forms": [],
+   "h1": "",
+   "headings": [
+    "Ricoh Tags",
+    "Ricoh ImageInfo Tags",
+    "Ricoh Subdir Tags",
+    "Ricoh FaceInfo Tags",
+    "Ricoh FirmwareInfo Tags",
+    "Ricoh SerialInfo Tags",
+    "Ricoh ThetaSubdir Tags",
+    "Ricoh Type2 Tags",
+    "Ricoh Text Tags",
+    "Ricoh RMETA Tags"
+   ],
+   "template": "metadata_tag_reference",
+   "title": "Ricoh Tags",
+   "url": "https://exiftool.org/TagNames/Ricoh.html"
+  },
+  {
+   "forms": [],
+   "h1": "",
+   "headings": [
+    "Samsung Tags",
+    "Samsung IFD Tags",
+    "Samsung Type2 Tags",
+    "Samsung OrientationInfo Tags",
+    "Samsung PictureWizard Tags",
+    "Samsung APP5 Tags",
+    "Samsung Trailer Tags",
+    "Samsung DualShotExtra Tags",
+    "Samsung PEgInfo Tags",
+    "Samsung ReEditData Tags"
+   ],
+   "template": "metadata_tag_reference",
+   "title": "Samsung Tags",
+   "url": "https://exiftool.org/TagNames/Samsung.html"
+  },
+  {
+   "forms": [],
+   "h1": "",
+   "headings": [
+    "Sanyo Tags",
+    "Sanyo FaceInfo Tags",
+    "Sanyo MOV Tags",
+    "Sanyo MP4 Tags",
+    "Sanyo Thumbnail Tags"
+   ],
+   "template": "metadata_tag_reference",
+   "title": "Sanyo Tags",
+   "url": "https://exiftool.org/TagNames/Sanyo.html"
+  },
+  {
+   "forms": [],
+   "h1": "",
+   "headings": [
+    "Sigma Tags",
+    "Sigma LensType Values",
+    "Sigma WBSettings Tags",
+    "Sigma WBSettings2 Tags"
+   ],
+   "template": "metadata_tag_reference",
+   "title": "Sigma Tags",
+   "url": "https://exiftool.org/TagNames/Sigma.html"
+  },
+  {
+   "forms": [],
+   "h1": "",
+   "headings": [
+    "Sony Tags",
+    "Sony LensType Values",
+    "Sony CameraInfo Tags",
+    "Sony CameraInfo2 Tags",
+    "Sony CameraInfo3 Tags",
+    "Sony AFStatus15 Tags",
+    "Sony CameraInfoUnknown Tags",
+    "Sony FocusInfo Tags",
+    "Sony ExposureProgram Values",
+    "Sony MoreInfo Tags"
+   ],
+   "template": "metadata_tag_reference",
+   "title": "Sony Tags",
+   "url": "https://exiftool.org/TagNames/Sony.html"
+  },
+  {
+   "forms": [],
+   "h1": "",
+   "headings": [
+    "SonyIDC Tags"
+   ],
+   "template": "metadata_tag_reference",
+   "title": "SonyIDC Tags",
+   "url": "https://exiftool.org/TagNames/SonyIDC.html"
+  },
+  {
+   "forms": [],
+   "h1": "",
+   "headings": [
+    "Unknown Tags"
+   ],
+   "template": "metadata_tag_reference",
+   "title": "Unknown Tags",
+   "url": "https://exiftool.org/TagNames/Unknown.html"
+  },
+  {
+   "forms": [],
+   "h1": "",
+   "headings": [
+    "DNG Tags",
+    "DNG AdobeData Tags",
+    "DNG OriginalRaw Tags",
+    "DNG ImageSeq Tags",
+    "DNG ProfileDynamicRange Tags"
+   ],
+   "template": "metadata_tag_reference",
+   "title": "DNG Tags",
+   "url": "https://exiftool.org/TagNames/DNG.html"
+  },
+  {
+   "forms": [],
+   "h1": "",
+   "headings": [
+    "JSON Tags"
+   ],
+   "template": "metadata_tag_reference",
+   "title": "JSON Tags",
+   "url": "https://exiftool.org/TagNames/JSON.html"
+  },
+  {
+   "forms": [],
+   "h1": "",
+   "headings": [
+    "CBOR Tags"
+   ],
+   "template": "metadata_tag_reference",
+   "title": "CBOR Tags",
+   "url": "https://exiftool.org/TagNames/CBOR.html"
+  },
+  {
+   "forms": [],
+   "h1": "",
+   "headings": [
+    "PLIST Tags"
+   ],
+   "template": "metadata_tag_reference",
+   "title": "PLIST Tags",
+   "url": "https://exiftool.org/TagNames/PLIST.html"
+  },
+  {
+   "forms": [],
+   "h1": "",
+   "headings": [
+    "CanonRaw Tags",
+    "CanonRaw MakeModel Tags",
+    "CanonRaw WhiteSample Tags",
+    "CanonRaw RawJpgInfo Tags",
+    "CanonRaw ImageFormat Tags",
+    "CanonRaw TimeStamp Tags",
+    "CanonRaw ImageInfo Tags",
+    "CanonRaw FlashInfo Tags",
+    "CanonRaw ExposureInfo Tags",
+    "CanonRaw DecoderTable Tags"
+   ],
+   "template": "metadata_tag_reference",
+   "title": "CanonRaw Tags",
+   "url": "https://exiftool.org/TagNames/CanonRaw.html"
+  },
+  {
+   "forms": [],
+   "h1": "",
+   "headings": [
+    "KyoceraRaw Tags"
+   ],
+   "template": "metadata_tag_reference",
+   "title": "KyoceraRaw Tags",
+   "url": "https://exiftool.org/TagNames/KyoceraRaw.html"
+  },
+  {
+   "forms": [],
+   "h1": "",
+   "headings": [
+    "MinoltaRaw Tags",
+    "MinoltaRaw PRD Tags",
+    "MinoltaRaw RIF Tags",
+    "MinoltaRaw WBG Tags"
+   ],
+   "template": "metadata_tag_reference",
+   "title": "MinoltaRaw Tags",
+   "url": "https://exiftool.org/TagNames/MinoltaRaw.html"
+  },
+  {
+   "forms": [],
+   "h1": "",
+   "headings": [
+    "PanasonicRaw Tags",
+    "PanasonicRaw CameraIFD Tags",
+    "PanasonicRaw WhiteBalance Values",
+    "PanasonicRaw WBInfo Tags",
+    "PanasonicRaw WBInfo2 Tags",
+    "PanasonicRaw DistortionInfo Tags"
+   ],
+   "template": "metadata_tag_reference",
+   "title": "PanasonicRaw Tags",
+   "url": "https://exiftool.org/TagNames/PanasonicRaw.html"
+  },
+  {
+   "forms": [],
+   "h1": "",
+   "headings": [
+    "SigmaRaw Tags",
+    "SigmaRaw Header Tags",
+    "SigmaRaw Header4 Tags",
+    "SigmaRaw HeaderExt Tags",
+    "SigmaRaw Properties Tags"
+   ],
+   "template": "metadata_tag_reference",
+   "title": "SigmaRaw Tags",
+   "url": "https://exiftool.org/TagNames/SigmaRaw.html"
+  },
+  {
+   "forms": [],
+   "h1": "",
+   "headings": [
+    "JFIF Tags",
+    "JFIF Extension Tags"
+   ],
+   "template": "metadata_tag_reference",
+   "title": "JFIF Tags",
+   "url": "https://exiftool.org/TagNames/JFIF.html"
+  },
+  {
+   "forms": [],
+   "h1": "",
+   "headings": [
+    "FlashPix Tags",
+    "FlashPix CompObj Tags",
+    "FlashPix AudioInfo Tags",
+    "FlashPix DataObject Tags",
+    "FlashPix DocumentInfo Tags",
+    "FlashPix Extensions Tags",
+    "FlashPix GlobalInfo Tags",
+    "FlashPix Image Tags",
+    "FlashPix ImageInfo Tags",
+    "FlashPix Operation Tags"
+   ],
+   "template": "metadata_tag_reference",
+   "title": "FlashPix Tags",
+   "url": "https://exiftool.org/TagNames/FlashPix.html"
+  },
+  {
+   "forms": [],
+   "h1": "",
+   "headings": [
+    "MPF Tags",
+    "MPF MPImage Tags"
+   ],
+   "template": "metadata_tag_reference",
+   "title": "MPF Tags",
+   "url": "https://exiftool.org/TagNames/MPF.html"
+  },
+  {
+   "forms": [],
+   "h1": "",
+   "headings": [
+    "InfiRay Version Tags",
+    "InfiRay Factory Tags",
+    "InfiRay Picture Tags",
+    "InfiRay MixMode Tags",
+    "InfiRay OpMode Tags",
+    "InfiRay Isothermal Tags",
+    "InfiRay Sensor Tags"
+   ],
+   "template": "metadata_tag_reference",
+   "title": "InfiRay Tags",
+   "url": "https://exiftool.org/TagNames/InfiRay.html"
+  },
+  {
+   "forms": [],
+   "h1": "",
+   "headings": [
+    "Stim Tags",
+    "Stim CropX Tags",
+    "Stim CropY Tags"
+   ],
+   "template": "metadata_tag_reference",
+   "title": "Stim Tags",
+   "url": "https://exiftool.org/TagNames/Stim.html"
+  }
+ ],
+ "probes": [],
+ "schema": "atlas/0.1",
+ "site": "exiftool.org",
+ "site_actions": [],
+ "templates": [
+  {
+   "cluster_id": "xmp_html",
+   "examples": [
+    "https://exiftool.org/TagNames/XMP.html"
+   ],
+   "fields": [
+    {
+     "attr": "text",
+     "description": "The page title.",
+     "name": "title",
+     "optional": false,
+     "seen": "1/1",
+     "selector": "h2.top",
+     "stability": 1.0
+    }
+   ],
+   "fingerprint": {
+    "endpoints": [],
+    "n_tokens": 7,
+    "optional_tokens": [],
+    "stable_tokens": [
+     "h2.top",
+     "table.cols",
+     "table.frame",
+     "table.inner",
+     "td.c",
+     "tr.b",
+     "tr.h"
+    ]
+   },
+   "forms": [],
+   "held_out": 0,
+   "id": "xmp_tag_reference",
+   "kv": [],
+   "labelled_by": "gpt-6.1-sol",
+   "lists": [
+    {
+     "description": "The first group of XMP namespace entries and links to their tag documentation.",
+     "fields": [
+      {
+       "attr": "text",
+       "name": "tag_group_name",
+       "rel": "a"
+      },
+      {
+       "attr": "href",
+       "name": "tag_group_url",
+       "rel": "a"
+      }
+     ],
+     "item_selector": "table.frame table.inner tbody > tr",
+     "name": "namespace_groups_first",
+     "optional": false,
+     "seen": "1/1",
+     "stability": 1.0
+    },
+    {
+     "description": "The second group of XMP namespace entries and links to their tag documentation.",
+     "fields": [
+      {
+       "attr": "text",
+       "name": "tag_group_name",
+       "rel": "a"
+      },
+      {
+       "attr": "href",
+       "name": "tag_group_url",
+       "rel": "a"
+      }
+     ],
+     "item_selector": "table.frame table.inner tbody > tr.b",
+     "name": "namespace_groups_second",
+     "optional": false,
+     "seen": "1/1",
+     "stability": 1.0
+    },
+    {
+     "description": "Headings identifying the documented XMP tag groups and structures.",
+     "fields": [
+      {
+       "attr": "text",
+       "name": "heading",
+       "rel": null
+      }
+     ],
+     "item_selector": "body h2",
+     "name": "reference_sections",
+     "optional": false,
+     "seen": "1/1",
+     "stability": 1.0
+    }
+   ],
+   "n_instances": 1,
+   "name": "xmp_tag_reference",
+   "patterns": [
+    "/TagNames/XMP.html"
+   ],
+   "purpose": "An ExifTool reference page describing XMP namespaces, tag groups, structures, and supported metadata values.",
+   "regexes": [
+    "^/TagNames/XMP\\.html(\\?.*)?$"
+   ],
+   "rejected": [],
+   "uncertain": [
+    "only 1 instance seen: selectors may be over-specified",
+    "URL /TagNames/XMP.html matches ['tagnames_item_2', 'tagnames_item_3', 'tagnames_item']: resolved by specificity (first wins)",
+    "sub-agent: The supplied candidates do not expose complete tag-table rows or descriptions, so the full tag definitions cannot be mapped reliably.",
+    "sub-agent: S11 and S12 lack child-field candidates and tag associations; their complete structure is uncertain.",
+    "sub-agent: The five-list limit prevents separately including the writable-type and structure-reference lists S2 and S3.",
+    "no held-out instance: verified only on pages the sub-agent saw",
+    "list mode_value_definitions dropped: works on 0% of instances",
+    "list image_type_value_definitions dropped: works on 0% of instances"
+   ],
+   "url_params": [],
+   "verified_on": 1
+  },
+  {
+   "cluster_id": "tagnames_item_2",
+   "examples": [
+    "https://exiftool.org/TagNames/JPEG.html",
+    "https://exiftool.org/TagNames/EXIF.html",
+    "https://exiftool.org/TagNames/IPTC.html",
+    "https://exiftool.org/TagNames/GeoTiff.html",
+    "https://exiftool.org/TagNames/ICC_Profile.html",
+    "https://exiftool.org/TagNames/Photoshop.html",
+    "https://exiftool.org/TagNames/PLUS.html",
+    "https://exiftool.org/TagNames/Canon.html",
+    "https://exiftool.org/TagNames/CanonCustom.html",
+    "https://exiftool.org/TagNames/CanonVRD.html",
+    "https://exiftool.org/TagNames/Casio.html",
+    "https://exiftool.org/TagNames/DJI.html",
+    "https://exiftool.org/TagNames/FLIR.html",
+    "https://exiftool.org/TagNames/FujiFilm.html",
+    "https://exiftool.org/TagNames/Kodak.html",
+    "https://exiftool.org/TagNames/Minolta.html",
+    "https://exiftool.org/TagNames/NikonCapture.html",
+    "https://exiftool.org/TagNames/NikonCustom.html",
+    "https://exiftool.org/TagNames/Olympus.html",
+    "https://exiftool.org/TagNames/Panasonic.html",
+    "https://exiftool.org/TagNames/Reconyx.html",
+    "https://exiftool.org/TagNames/Ricoh.html",
+    "https://exiftool.org/TagNames/Samsung.html",
+    "https://exiftool.org/TagNames/Sanyo.html",
+    "https://exiftool.org/TagNames/Sigma.html",
+    "https://exiftool.org/TagNames/KyoceraRaw.html",
+    "https://exiftool.org/TagNames/MinoltaRaw.html",
+    "https://exiftool.org/TagNames/PanasonicRaw.html",
+    "https://exiftool.org/TagNames/SigmaRaw.html",
+    "https://exiftool.org/TagNames/FlashPix.html",
+    "https://exiftool.org/TagNames/MPF.html"
+   ],
+   "fields": [
+    {
+     "attr": "text",
+     "description": "The metadata format or tag family documented on the page.",
+     "name": "title",
+     "optional": false,
+     "seen": "31/31",
+     "selector": "h2.top",
+     "stability": 1.0
+    }
+   ],
+   "fingerprint": {
+    "endpoints": [],
+    "n_tokens": 9,
+    "optional_tokens": [
+     "table.sep",
+     "td.b"
+    ],
+    "stable_tokens": [
+     "h2.top",
+     "p.lf",
+     "table.cols",
+     "table.frame",
+     "table.inner",
+     "td.c",
+     "td.r",
+     "tr.b",
+     "tr.h"
+    ]
+   },
+   "forms": [],
+   "held_out": 7,
+   "id": "metadata_tag_reference",
+   "kv": [],
+   "labelled_by": "gpt-6.1-sol",
+   "lists": [
+    {
+     "description": "One alternating set of tag-table rows, containing tag identifiers, names, writability indicators, values, notes, and related-table references where provided.",
+     "fields": [
+      {
+       "attr": "text",
+       "name": "writable",
+       "rel": "td.c"
+      }
+     ],
+     "item_selector": "table.frame table.inner tbody > tr",
+     "name": "tag_rows_primary",
+     "optional": false,
+     "seen": "31/31",
+     "stability": 1.0
+    },
+    {
+     "description": "The other alternating set of tag-table rows; combine with the primary rows for complete tag coverage.",
+     "fields": [
+      {
+       "attr": "text",
+       "name": "writable",
+       "rel": "td.c"
+      },
+      {
+       "attr": "text",
+       "name": "notes",
+       "rel": "span.n"
+      }
+     ],
+     "item_selector": "table.frame table.inner tbody > tr.b",
+     "name": "tag_rows_alternate",
+     "optional": false,
+     "seen": "31/31",
+     "stability": 1.0
+    },
+    {
+     "description": "Headings identifying the main tag family and its subsidiary tag tables.",
+     "fields": [
+      {
+       "attr": "text",
+       "name": "heading",
+       "rel": null
+      }
+     ],
+     "item_selector": "body h2",
+     "name": "section_headings",
+     "optional": false,
+     "seen": "30/31",
+     "stability": 1.0
+    }
+   ],
+   "n_instances": 31,
+   "name": "metadata_tag_reference",
+   "patterns": [
+    "/TagNames/{p}.html"
+   ],
+   "purpose": "Reference documentation for a metadata format's tags, including tag identifiers, names, writability, notes, and related tag tables.",
+   "regexes": [
+    "^/TagNames/(?P<p>[^/:]+)\\.html(\\?.*)?$"
+   ],
+   "rejected": [],
+   "uncertain": [
+    "URL /TagNames/JPEG.html matches ['tagnames_item_2', 'tagnames_item_3', 'tagnames_item']: resolved by specificity (first wins)",
+    "URL /TagNames/EXIF.html matches ['tagnames_item_2', 'tagnames_item_3', 'tagnames_item']: resolved by specificity (first wins)",
+    "URL /TagNames/IPTC.html matches ['tagnames_item_2', 'tagnames_item_3', 'tagnames_item']: resolved by specificity (first wins)",
+    "URL /TagNames/GeoTiff.html matches ['tagnames_item_2', 'tagnames_item_3', 'tagnames_item']: resolved by specificity (first wins)",
+    "URL /TagNames/ICC_Profile.html matches ['tagnames_item_2', 'tagnames_item_3', 'tagnames_item']: resolved by specificity (first wins)",
+    "URL /TagNames/Photoshop.html matches ['tagnames_item_2', 'tagnames_item_3', 'tagnames_item']: resolved by specificity (first wins)",
+    "URL /TagNames/PLUS.html matches ['tagnames_item_2', 'tagnames_item_3', 'tagnames_item']: resolved by specificity (first wins)",
+    "URL /TagNames/Canon.html matches ['tagnames_item_2', 'tagnames_item_3', 'tagnames_item']: resolved by specificity (first wins)",
+    "URL /TagNames/CanonCustom.html matches ['tagnames_item_2', 'tagnames_item_3', 'tagnames_item']: resolved by specificity (first wins)",
+    "URL /TagNames/CanonVRD.html matches ['tagnames_item_2', 'tagnames_item_3', 'tagnames_item']: resolved by specificity (first wins)",
+    "URL /TagNames/Casio.html matches ['tagnames_item_2', 'tagnames_item_3', 'tagnames_item']: resolved by specificity (first wins)",
+    "URL /TagNames/DJI.html matches ['tagnames_item_2', 'tagnames_item_3', 'tagnames_item']: resolved by specificity (first wins)",
+    "URL /TagNames/FLIR.html matches ['tagnames_item_2', 'tagnames_item_3', 'tagnames_item']: resolved by specificity (first wins)",
+    "URL /TagNames/FujiFilm.html matches ['tagnames_item_2', 'tagnames_item_3', 'tagnames_item']: resolved by specificity (first wins)",
+    "URL /TagNames/Kodak.html matches ['tagnames_item_2', 'tagnames_item_3', 'tagnames_item']: resolved by specificity (first wins)",
+    "URL /TagNames/Minolta.html matches ['tagnames_item_2', 'tagnames_item_3', 'tagnames_item']: resolved by specificity (first wins)",
+    "URL /TagNames/NikonCapture.html matches ['tagnames_item_2', 'tagnames_item_3', 'tagnames_item']: resolved by specificity (first wins)",
+    "URL /TagNames/NikonCustom.html matches ['tagnames_item_2', 'tagnames_item_3', 'tagnames_item']: resolved by specificity (first wins)",
+    "URL /TagNames/Olympus.html matches ['tagnames_item_2', 'tagnames_item_3', 'tagnames_item']: resolved by specificity (first wins)",
+    "URL /TagNames/Panasonic.html matches ['tagnames_item_2', 'tagnames_item_3', 'tagnames_item']: resolved by specificity (first wins)",
+    "URL /TagNames/Reconyx.html matches ['tagnames_item_2', 'tagnames_item_3', 'tagnames_item']: resolved by specificity (first wins)",
+    "URL /TagNames/Ricoh.html matches ['tagnames_item_2', 'tagnames_item_3', 'tagnames_item']: resolved by specificity (first wins)",
+    "URL /TagNames/Samsung.html matches ['tagnames_item_2', 'tagnames_item_3', 'tagnames_item']: resolved by specificity (first wins)",
+    "URL /TagNames/Sanyo.html matches ['tagnames_item_2', 'tagnames_item_3', 'tagnames_item']: resolved by specificity (first wins)",
+    "URL /TagNames/Sigma.html matches ['tagnames_item_2', 'tagnames_item_3', 'tagnames_item']: resolved by specificity (first wins)",
+    "URL /TagNames/KyoceraRaw.html matches ['tagnames_item_2', 'tagnames_item_3', 'tagnames_item']: resolved by specificity (first wins)",
+    "URL /TagNames/MinoltaRaw.html matches ['tagnames_item_2', 'tagnames_item_3', 'tagnames_item']: resolved by specificity (first wins)",
+    "URL /TagNames/PanasonicRaw.html matches ['tagnames_item_2', 'tagnames_item_3', 'tagnames_item']: resolved by specificity (first wins)",
+    "URL /TagNames/SigmaRaw.html matches ['tagnames_item_2', 'tagnames_item_3', 'tagnames_item']: resolved by specificity (first wins)",
+    "URL /TagNames/FlashPix.html matches ['tagnames_item_2', 'tagnames_item_3', 'tagnames_item']: resolved by specificity (first wins)",
+    "URL /TagNames/MPF.html matches ['tagnames_item_2', 'tagnames_item_3', 'tagnames_item']: resolved by specificity (first wins)",
+    "sub-agent: Dedicated tag-identifier and tag-name fields were not supplied within the row candidate groups; their content is represented by the row lists.",
+    "sub-agent: S14 and S15 appear to be writability cells, but their meaning should be checked against the table column headings.",
+    "sub-agent: The introduction and individual row subfields are optional and may not occur on every page.",
+    "sub-agent: URL parameter capitalization must match the site's canonical format name.",
+    "field introduction dropped: works on 0% of instances",
+    "list table_column_headings dropped: works on 0% of instances"
+   ],
+   "url_params": [
+    {
+     "derivable": true,
+     "meaning": "The documented metadata format or tag-family name, preserving its canonical capitalization, such as JPEG, EXIF, IPTC, or",
+     "slot": "p",
+     "transform": "none"
+    }
+   ],
+   "verified_on": 8
+  },
+  {
+   "cluster_id": "tagnames_item_3",
+   "examples": [
+    "https://exiftool.org/TagNames/Nikon.html",
+    "https://exiftool.org/TagNames/Pentax.html",
+    "https://exiftool.org/TagNames/Sony.html"
+   ],
+   "fields": [
+    {
+     "attr": "text",
+     "description": "Page title identifying the manufacturer and tag reference.",
+     "name": "title",
+     "optional": false,
+     "seen": "3/3",
+     "selector": "h2.top",
+     "stability": 1.0
+    }
+   ],
+   "fingerprint": {
+    "endpoints": [],
+    "n_tokens": 10,
+    "optional_tokens": [],
+    "stable_tokens": [
+     "h2.top",
+     "table.cols",
+     "table.frame",
+     "table.inner",
+     "table.sep",
+     "td.b",
+     "td.c",
+     "td.r",
+     "tr.b",
+     "tr.h"
+    ]
+   },
+   "forms": [],
+   "held_out": 1,
+   "id": "manufacturer_metadata_tags",
+   "kv": [],
+   "labelled_by": "gpt-6.1-sol",
+   "lists": [
+    {
+     "description": "One set of tag-table rows, containing tag IDs, names, data types, and any descriptions, value definitions, or subtable references.",
+     "fields": [
+      {
+       "attr": "text",
+       "name": "data_type",
+       "rel": "td.c"
+      }
+     ],
+     "item_selector": "table.frame table.inner tbody > tr",
+     "name": "tag_rows_primary",
+     "optional": false,
+     "seen": "3/3",
+     "stability": 1.0
+    },
+    {
+     "description": "The complementary set of tag-table rows; read together with the primary rows for the complete table.",
+     "fields": [
+      {
+       "attr": "text",
+       "name": "data_type",
+       "rel": "td.c"
+      }
+     ],
+     "item_selector": "table.frame table.inner tbody > tr.b",
+     "name": "tag_rows_complementary",
+     "optional": false,
+     "seen": "3/3",
+     "stability": 1.0
+    },
+    {
+     "description": "Headings identifying the main tag reference, specialized tag groups, and value-definition sections.",
+     "fields": [
+      {
+       "attr": "text",
+       "name": "heading",
+       "rel": null
+      }
+     ],
+     "item_selector": "body h2",
+     "name": "sections",
+     "optional": false,
+     "seen": "3/3",
+     "stability": 1.0
+    }
+   ],
+   "n_instances": 3,
+   "name": "manufacturer_metadata_tags",
+   "patterns": [
+    "/TagNames/{p}.html"
+   ],
+   "purpose": "An ExifTool reference page documenting a manufacturer's metadata tags, data types, tag groups, and encoded values.",
+   "regexes": [
+    "^/TagNames/(?P<p>[^/:]+)\\.html(\\?.*)?$"
+   ],
+   "rejected": [
+    "kv encoded_value_definitions: S9 is not a key-value candidate",
+    "kv level_value_definitions: S10 is not a key-value candidate"
+   ],
+   "uncertain": [
+    "URL /TagNames/Nikon.html matches ['tagnames_item_2', 'tagnames_item_3', 'tagnames_item']: resolved by specificity (first wins)",
+    "URL /TagNames/Pentax.html matches ['tagnames_item_2', 'tagnames_item_3', 'tagnames_item']: resolved by specificity (first wins)",
+    "URL /TagNames/Sony.html matches ['tagnames_item_2', 'tagnames_item_3', 'tagnames_item']: resolved by specificity (first wins)",
+    "sub-agent: S2 is shown for Nikon but not in the Sony sample, so its availability on every instance is unclear.",
+    "sub-agent: S9 and S10 appear to be nested value-definition layouts; their scope across all tag sections is not established.",
+    "sub-agent: The candidates do not establish whether S1 and S3 cover specialized section tables as well as the main tag table.",
+    "list subtable_references dropped: works on 0% of instances"
+   ],
+   "url_params": [
+    {
+     "derivable": true,
+     "meaning": "Manufacturer or tag-reference name, using the site's capitalization, such as Nikon, Pentax, or Sony.",
+     "slot": "p",
+     "transform": "none"
+    }
+   ],
+   "verified_on": 3
+  },
+  {
+   "cluster_id": "tagnames_item",
+   "examples": [
+    "https://exiftool.org/TagNames/",
+    "https://exiftool.org/TagNames/GPS.html",
+    "https://exiftool.org/TagNames/PrintIM.html",
+    "https://exiftool.org/TagNames/Apple.html",
+    "https://exiftool.org/TagNames/GE.html",
+    "https://exiftool.org/TagNames/Google.html",
+    "https://exiftool.org/TagNames/GoPro.html",
+    "https://exiftool.org/TagNames/HP.html",
+    "https://exiftool.org/TagNames/JVC.html",
+    "https://exiftool.org/TagNames/Leaf.html",
+    "https://exiftool.org/TagNames/Lytro.html",
+    "https://exiftool.org/TagNames/Motorola.html",
+    "https://exiftool.org/TagNames/NikonSettings.html",
+    "https://exiftool.org/TagNames/Nintendo.html",
+    "https://exiftool.org/TagNames/PhaseOne.html",
+    "https://exiftool.org/TagNames/SonyIDC.html",
+    "https://exiftool.org/TagNames/Unknown.html",
+    "https://exiftool.org/TagNames/DNG.html",
+    "https://exiftool.org/TagNames/JSON.html",
+    "https://exiftool.org/TagNames/CBOR.html",
+    "https://exiftool.org/TagNames/PLIST.html",
+    "https://exiftool.org/TagNames/CanonRaw.html",
+    "https://exiftool.org/TagNames/JFIF.html",
+    "https://exiftool.org/TagNames/InfiRay.html",
+    "https://exiftool.org/TagNames/Stim.html"
+   ],
+   "fields": [
+    {
+     "attr": "text",
+     "description": "The page title identifying the tag family or the overall tag-name reference.",
+     "name": "title",
+     "optional": false,
+     "seen": "25/25",
+     "selector": "h2.top",
+     "stability": 1.0
+    }
+   ],
+   "fingerprint": {
+    "endpoints": [],
+    "n_tokens": 7,
+    "optional_tokens": [
+     "td.r"
+    ],
+    "stable_tokens": [
+     "h2.top",
+     "p.lf",
+     "table.frame",
+     "table.inner",
+     "td.c",
+     "tr.b",
+     "tr.h"
+    ]
+   },
+   "forms": [],
+   "held_out": 7,
+   "id": "exiftool_tag_reference",
+   "kv": [],
+   "labelled_by": "gpt-6.1-sol",
+   "lists": [
+    {
+     "description": "One group of tag-table rows, containing tag identifiers, names, writability, and any documented values or notes.",
+     "fields": [
+      {
+       "attr": "text",
+       "name": "writable",
+       "rel": "td.c"
+      }
+     ],
+     "item_selector": "table.frame table.inner tbody > tr",
+     "name": "tag_rows_primary",
+     "optional": false,
+     "seen": "14/25",
+     "stability": 0.88
+    },
+    {
+     "description": "A complementary group of tag-table rows, containing tag identifiers, names, writability, and any documented values or notes.",
+     "fields": [
+      {
+       "attr": "text",
+       "name": "writable",
+       "rel": "td.c"
+      }
+     ],
+     "item_selector": "table.frame table.inner tbody > tr",
+     "name": "tag_rows_alternate",
+     "optional": false,
+     "seen": "12/25",
+     "stability": 0.88
+    },
+    {
+     "description": "Headings identifying the tag tables and subfamilies documented on the page.",
+     "fields": [
+      {
+       "attr": "text",
+       "name": "heading",
+       "rel": null
+      }
+     ],
+     "item_selector": "body h2",
+     "name": "sections",
+     "optional": false,
+     "seen": "13/25",
+     "stability": 1.0
+    }
+   ],
+   "n_instances": 25,
+   "name": "exiftool_tag_reference",
+   "patterns": [
+    "/TagNames/{p}"
+   ],
+   "purpose": "An ExifTool metadata tag reference page containing a tag-family index or tables documenting tags and their supported values.",
+   "regexes": [
+    "^/TagNames/(?P<p>[^/:]+)(\\?.*)?$"
+   ],
+   "rejected": [],
+   "uncertain": [
+    "URL /TagNames/GPS.html matches ['tagnames_item_2', 'tagnames_item_3', 'tagnames_item']: resolved by specificity (first wins)",
+    "URL /TagNames/PrintIM.html matches ['tagnames_item_2', 'tagnames_item_3', 'tagnames_item']: resolved by specificity (first wins)",
+    "URL /TagNames/Apple.html matches ['tagnames_item_2', 'tagnames_item_3', 'tagnames_item']: resolved by specificity (first wins)",
+    "URL /TagNames/GE.html matches ['tagnames_item_2', 'tagnames_item_3', 'tagnames_item']: resolved by specificity (first wins)",
+    "URL /TagNames/Google.html matches ['tagnames_item_2', 'tagnames_item_3', 'tagnames_item']: resolved by specificity (first wins)",
+    "URL /TagNames/GoPro.html matches ['tagnames_item_2', 'tagnames_item_3', 'tagnames_item']: resolved by specificity (first wins)",
+    "URL /TagNames/HP.html matches ['tagnames_item_2', 'tagnames_item_3', 'tagnames_item']: resolved by specificity (first wins)",
+    "URL /TagNames/JVC.html matches ['tagnames_item_2', 'tagnames_item_3', 'tagnames_item']: resolved by specificity (first wins)",
+    "URL /TagNames/Leaf.html matches ['tagnames_item_2', 'tagnames_item_3', 'tagnames_item']: resolved by specificity (first wins)",
+    "URL /TagNames/Lytro.html matches ['tagnames_item_2', 'tagnames_item_3', 'tagnames_item']: resolved by specificity (first wins)",
+    "URL /TagNames/Motorola.html matches ['tagnames_item_2', 'tagnames_item_3', 'tagnames_item']: resolved by specificity (first wins)",
+    "URL /TagNames/NikonSettings.html matches ['tagnames_item_2', 'tagnames_item_3', 'tagnames_item']: resolved by specificity (first wins)",
+    "URL /TagNames/Nintendo.html matches ['tagnames_item_2', 'tagnames_item_3', 'tagnames_item']: resolved by specificity (first wins)",
+    "URL /TagNames/PhaseOne.html matches ['tagnames_item_2', 'tagnames_item_3', 'tagnames_item']: resolved by specificity (first wins)",
+    "URL /TagNames/SonyIDC.html matches ['tagnames_item_2', 'tagnames_item_3', 'tagnames_item']: resolved by specificity (first wins)",
+    "URL /TagNames/Unknown.html matches ['tagnames_item_2', 'tagnames_item_3', 'tagnames_item']: resolved by specificity (first wins)",
+    "URL /TagNames/DNG.html matches ['tagnames_item_2', 'tagnames_item_3', 'tagnames_item']: resolved by specificity (first wins)",
+    "URL /TagNames/JSON.html matches ['tagnames_item_2', 'tagnames_item_3', 'tagnames_item']: resolved by specificity (first wins)",
+    "URL /TagNames/CBOR.html matches ['tagnames_item_2', 'tagnames_item_3', 'tagnames_item']: resolved by specificity (first wins)",
+    "URL /TagNames/PLIST.html matches ['tagnames_item_2', 'tagnames_item_3', 'tagnames_item']: resolved by specificity (first wins)",
+    "URL /TagNames/CanonRaw.html matches ['tagnames_item_2', 'tagnames_item_3', 'tagnames_item']: resolved by specificity (first wins)",
+    "URL /TagNames/JFIF.html matches ['tagnames_item_2', 'tagnames_item_3', 'tagnames_item']: resolved by specificity (first wins)",
+    "URL /TagNames/InfiRay.html matches ['tagnames_item_2', 'tagnames_item_3', 'tagnames_item']: resolved by specificity (first wins)",
+    "URL /TagNames/Stim.html matches ['tagnames_item_2', 'tagnames_item_3', 'tagnames_item']: resolved by specificity (first wins)",
+    "sub-agent: S9 and S11 appear to represent complementary table-row groups; their exact division is not confirmed.",
+    "sub-agent: Separate field candidates for tag identifiers, tag names, and value descriptions were not supplied within the row groups.",
+    "sub-agent: S2 and S3 are specific to the index instance and are not expected on individual tag-family pages.",
+    "sub-agent: The exact filename and capitalization for an arbitrary tag family should be obtained from a link rather than inferred.",
+    "field description dropped: works on 0% of instances",
+    "list tag_rows_alternate: relaxed 'table.frame table.inner tbody > tr.b' \u2192 'table.frame table.inner tbody > tr' (75% \u2192 88%)",
+    "list tag_families dropped: works on 0% of instances",
+    "list column_definitions dropped: works on 0% of instances"
+   ],
+   "url_params": [
+    {
+     "derivable": false,
+     "meaning": "The tag-reference HTML filename, such as GPS.html or PrintIM.html; empty for the index.",
+     "slot": "p",
+     "transform": "none"
+    }
+   ],
+   "verified_on": 8
+  }
+ ],
+ "version": 3,
+ "parent": 2
+}

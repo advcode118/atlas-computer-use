@@ -90,7 +90,12 @@ def main(argv=None):
     ap.add_argument("--tasks", default="all")
     ap.add_argument("--out", required=True)
     ap.add_argument("--summary-only", action="store_true")
+    ap.add_argument("--set", default="atlas", help="atlas (books/wiki, default) | dev3 (CU benchmark dev set, "
+                                                   "see atlas/evalrun_dev3.py)")
     a = ap.parse_args(argv)
+    if a.set == "dev3":
+        from . import evalrun_dev3
+        return evalrun_dev3.main(a)
 
     out = Path(a.out)
     out.parent.mkdir(parents=True, exist_ok=True)

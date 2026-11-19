@@ -72,14 +72,19 @@ def site_summary(m: dict, hits: list[dict]) -> str:
 
 
 def forms_summary(m: dict, start_url: str) -> str:
-    from .codegen import classify
-    t = classify(m, start_url) if start_url else None
-    L = []
-    for tt in ([t] if t else []):
-        for f in tt.get("forms", []):
-            fl = ", ".join(f"{k!r} ({v['type']}{': ' + str(v['options'][:6]) if v.get('options') else ''})" for k, v in f["fields"].items())
-            L.append(f"Form {f['id']} on {tt['id']} (submit button {f.get('submit_text')!r}): fields {fl}")
-    return "\n".join(L)
+    """Forms on the start page first, then forms on other known pages (multi-page flows: search → choose → buy)."""
+    pages = sorted(m.get("pages", []), key=lambda p: p["url"].rstrip("/") != (start_url or "").rstrip("/"))
+    L, seen = [], set()
+    for p in pages:
+        for f in p.get("forms", []):
+            if f["id"] in seen or len(L) >= 14:
+                continue
+            seen.add(f["id"])
+            fl = ", ".join(f"{k!r} ({v['type']}{': ' + str(v['options'][:6]) if v.get('options') else ''})" for k, v in list(f["fields"].items())[:14])
+            here = " (START PAGE)" if p["url"].rstrip("/") == (start_url or "").rstrip("/") else ""
+            L.append(f"Form {f['id']} on {p['url']}{here} (submit {f.get('submit_text')!r}): fields {fl}")
+    head = "Forms (form ids are site-wide; fill a form while on its page; after a submit you are on the next page):"
+    return chr(10).join([head] + L) if L else ""
 
 
 def pages_summary(site: str, task_text: str) -> str:
@@ -122,7 +127,8 @@ def solve(task: dict, model: str, max_calls: int = 2) -> dict:
     out["lookup_ms"] = round(ms, 2)
     extra = "\n".join(x for x in (pages_summary(site, task["task"]), forms_summary(m, task.get("start_url"))) if x)
     base = site_summary(m, hits) + ("\n" + extra if extra else "") + \
-        f"\n\nTask: {task['task']}\nThe user is on: {task.get('start_url', m['base_url'])}"
+        f"\n\nTask: {task['task']}\nThe user is on: {task.get('start_url', m['base_url'])}" + \
+        (f"\nAnswer format: {task['answer_format']}" if task.get("answer_format") else "")
     feedback = ""
     while out["llm_calls"] < max_calls:
         r = llm.call(model, PLANNER, base + feedback, max_out=2500, tag=f"plan:{task.get('id', '')}")

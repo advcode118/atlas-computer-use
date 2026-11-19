@@ -59,7 +59,7 @@ def derive_pattern(urls: list[str]) -> tuple[str, str]:
         suf = suf[min([suf.find(c) for c in "_-." if c in suf] or [len(suf)]):] if suf and many else ""
         mids = [v[len(pre): len(v) - len(suf) if suf else None] for v in vals]
         numeric = all(m.isdigit() for m in mids)
-        name = "n" if numeric else ("p" if slot == 0 else f"p{slot}")
+        name = ("n" if numeric else "p") + (str(slot) if slot else "")  # unique group names per pattern
         slot += 1
         pat.append(f"{pre}{{{name}}}{suf}")
         body = r"\d+" if numeric else (r"[^/:]+" if not pre.endswith(":") else r"[^/]+")

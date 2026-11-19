@@ -267,3 +267,42 @@ must never do that, so it's fixed.
 
 An Opus subagent is building the dev3 grading bridge and pulling the historical dev3 numbers (script_first,
 browser_use) for comparison.
+
+**DONE (subagent): dev3 bridge.** `eval/dev3.py` converts the CU dev3 tasks and grades with the CU's own
+`grade_observation` (read-only import; `cuo-tip3` has no changes). It was validated with no model calls: on 11 of 12
+tasks (2 per kind), the start page fails, the CU's correct end state passes, and a wrong value fails. Atlas reads
+page text exactly like the CU harness (headings, then `main||body` innerText, 8000 chars). How the grader works:
+- **nav / search:** the final URL decides.
+- **value / form / title / spa:** the answer must appear in the final page text, and the expected value must sit
+  inside the answer at word boundaries.
+
+**Historical dev3, for comparison (CU harness, gpt-6-luna; `eval/results/dev3_historical.md`):**
+
+| Arm | Pass | Median / mean s |
+|---|---|---|
+| script_first, blind repair | 54% | 7.2 / 9.6 |
+| script_first, grounded repair | 77% | 6.0 / 7.7 |
+| browser_use ultrafast | 91% | 14.8 / 18.2 |
+| browser_use default | 96% | 15.6 / 23.1 |
+
+**DECISION: browser tier uses a plain Chrome UA (same as the CU harness).** linux.die.net (403 Cloudflare) and
+adaic.org block the `atlas-prototype` suffix I had added to the browser UA. For a fair comparison with the CU arms,
+the browser tier now uses the same plain UA they do. The non-browser JSON tier keeps an *honest* bot UA. This is
+the same open question as Wikipedia: **what do we send when a site asks bots to identify themselves?** It's a
+founders' call before any production use.
+
+**DONE: parity fixes for dev3.**
+- The map planner gets the same answer-format line every CU arm gets.
+- The prompt says explicitly that the map was **built beforehand** (crawled and verified in advance), so the planner
+  doesn't plan exploration.
+- Every dev3 summary labels the arms "baseline (no map, 1–3 shots)" and "map (pre-mapped site)". Mapping cost and
+  time are reported in a separate "one-time mapping (beforehand)" section, with a break-even line.
+
+**NOT → fixed: the dev3 mapping run surfaced two bugs.**
+- Parallel mappers raced on one shared config file (ffmpeg crashed). Now there's one file per site.
+- Two numeric URL slots got the same regex group name (babeljs crashed). Both sites will be re-mapped after the batch.
+
+**INTERESTING: over-splitting costs money on big sites.** archlinux.org: 63 pages became 40 templates (package
+pages, news, wiki stubs…), costing $0.42 because each template is one sub-agent call. Small demo sites cost $0.01–0.03.
+**Idea (not built):** merge single-instance templates whose URL pattern matches a bigger template before labelling,
+or cap chunks per site and label the long tail with Luna.

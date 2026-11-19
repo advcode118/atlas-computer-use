@@ -100,9 +100,7 @@ def map_site(site: str, model: str = "gpt-6.1-sol", recrawl: bool = False, only:
          "probes": [{"input": p.get("input_sel"), "landed": p.get("landed_url"),
                      "endpoints": [r["url"] for r in p.get("typing_requests", []) if "shape" in r]} for p in crawl_data.get("probes", [])]}
     m["pages"], m["links"] = page_index(crawl_data, cfg, final)
-    for t in final:  # forms from the template's first instance (code only; never submitted while mapping)
-        if "forms" not in t:
-            t["forms"] = template_forms(pages_by_url.get(t["examples"][0]))
+    assign_forms(m, pages_by_url)
     notes += [f"site action rejected: {x}" for x in sa["rejected"]]
     # Gate: every template must have something usable (an element or a connector) to be activated.
     empty = [t["id"] for t in final if not (t["fields"] or t["lists"] or t["kv"]) and not any(c["from"] == t["id"] and c.get("labelled") for c in conns)]
@@ -164,8 +162,52 @@ def template_forms(digest):
             while k in used:
                 k, n = f"{key} #{n}", n + 1
             used.add(k)
-            fields[k] = {"selector": inp["sel"], "type": inp["type"], "name": inp.get("name"), "options": inp.get("options")}
+            # [name=...] is unique where the digest's class chain is not (two selects with the same classes)
+            sel = f'{f["sel"]} [name="{inp["name"]}"]' if inp.get("name") and inp["type"] not in ("radio",) else inp["sel"]
+            if inp["type"] == "radio" and inp.get("name") and inp.get("value"):
+                sel = f'{f["sel"]} [name="{inp["name"]}"][value="{inp["value"]}"]'
+            fields[k] = {"selector": sel, "type": inp["type"], "name": inp.get("name"), "options": inp.get("options")}
         if fields:
             out.append({"id": f"F{i + 1}", "selector": f["sel"], "method": f["method"], "action": f["action"],
                         "fields": fields, "submit": f.get("submit"), "submit_text": f.get("submit_text")})
     return out
+
+
+def assign_forms(m, pages_by_url):
+    """Forms per PAGE (pages of one template can carry different forms on small sites) and per template (union),
+    with site-wide unique ids F1..Fn. Code only; forms are never submitted while mapping."""
+    n, by_sig = 0, {}
+
+    def ident(f):
+        nonlocal n
+        sig = (f["selector"], tuple(sorted(f["fields"])))
+        if sig not in by_sig:
+            n += 1
+            by_sig[sig] = f"F{n}"
+        return {**f, "id": by_sig[sig]}
+
+    for p in m.get("pages", []):
+        p["forms"] = [ident(f) for f in template_forms(pages_by_url.get(p["url"]))]
+    for t in m["templates"]:
+        seen, forms = set(), []
+        for u in t["examples"]:
+            for f in template_forms(pages_by_url.get(u)):
+                f = ident(f)
+                if f["id"] not in seen:
+                    seen.add(f["id"]); forms.append(f)
+        t["forms"] = forms
+
+
+def migrate_forms(site, log=print):
+    """Schema migration for maps built before per-page forms: no model call, new version, same parent chain."""
+    import copy
+    m = store.get(site)
+    crawl_data = json.loads((DATA / f"crawl_{site}.json").read_text(encoding="utf-8"))
+    pages_by_url = {p["url"]: p for p in crawl_data["pages"]}
+    m2 = copy.deepcopy(m)
+    v0 = m2.pop("version"); m2.pop("parent", None)
+    assign_forms(m2, pages_by_url)
+    m2["mapper"] = {**m2["mapper"], "migration": "per-page forms + global form ids (no model call)"}
+    v = store.save(site, m2, v0, ["migration: per-page forms, global form ids"], 0.0)
+    store.activate(site, v, reason="schema migration (forms)")
+    return v

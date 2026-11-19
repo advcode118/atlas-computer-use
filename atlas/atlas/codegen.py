@@ -96,7 +96,7 @@ def generate(m: dict, plan: dict, task_text: str = "", start_url: str | None = N
                 raise PlanError(f"step {i}: connector {c['id']} starts at {c['from']!r} but the page is {cur!r}")
             nxt = next((x for x in m["connectors"] if x["from"] == c["from"] and x["to"] == c["from"] and x.get("role") == "next_page"), None)
             if c.get("role") == "next_page":
-                lines.append(f"    goto(page, page.evaluate(LINKS_JS, [{c['link_sel']!r}])[0]['href'])")
+                lines.append(f"    goto(page, ev(page, LINKS_JS, [{c['link_sel']!r}])[0]['href'])")
             else:
                 match = st.get("match")
                 if not match:
@@ -134,7 +134,7 @@ def generate(m: dict, plan: dict, task_text: str = "", start_url: str | None = N
                 lines.append(f"    items = read_list(page, {l['item_selector']!r}, {fields!r}, {limit})")
                 if nxt:
                     lines += ["    for _ in range(50):",
-                              f"        nx = page.evaluate(LINKS_JS, [{nxt['link_sel']!r}])",
+                              f"        nx = ev(page, LINKS_JS, [{nxt['link_sel']!r}])",
                               "        if not nx or len(items) >= " + str(limit) + ": break",
                               "        goto(page, nx[0]['href'])",
                               f"        items += read_list(page, {l['item_selector']!r}, {fields!r}, {limit})"]
@@ -186,10 +186,10 @@ def generate(m: dict, plan: dict, task_text: str = "", start_url: str | None = N
         elif do == "page_title":
             lines.append("    r.append(page_title(page))")
         elif do == "fill_form":
-            forms = [f for t in m["templates"] if (cur is None or t["id"] == cur) for f in t.get("forms", [])]
+            forms = [f for p in m.get("pages", []) for f in p.get("forms", [])] + [f for t in m["templates"] for f in t.get("forms", [])]
             f = next((x for x in forms if x["id"] == st.get("form")), None)
             if not f:
-                raise PlanError(f"step {i}: unknown form {st.get('form')!r} on page kind {cur!r}; known {[x['id'] for x in forms]}")
+                raise PlanError(f"step {i}: unknown form {st.get('form')!r}; known {sorted({x['id'] for x in forms})[:20]}")
             vals = st.get("values") or {}
             bad = [k for k in vals if k not in f["fields"]]
             if bad:

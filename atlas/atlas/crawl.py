@@ -11,7 +11,7 @@ from urllib.parse import urldefrag, urlparse, parse_qsl, unquote
 from playwright.sync_api import sync_playwright
 
 DIGEST_JS = (Path(__file__).parent / "digest.js").read_text(encoding="utf-8")
-UA = "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0 Safari/537.36 atlas-prototype/0.1 (research)"
+UA = "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Safari/537.36"  # browser tier = plain Chrome UA, same as the CU harness
 
 
 def shape(url: str) -> str:

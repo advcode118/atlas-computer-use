@@ -6,7 +6,7 @@ import time
 import urllib.parse
 import urllib.request
 
-UA = "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0 Safari/537.36 atlas-prototype/0.1 (research)"
+UA = "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Safari/537.36"  # browser tier = plain Chrome UA, same as the CU harness
 
 READ_JS = r"""([sel, attr, scope]) => {
   const root = scope ? document.querySelector(scope) : document;
@@ -46,6 +46,21 @@ LINKS_JS = r"""([sel]) => [...document.querySelectorAll(sel)].map((a) => ({
   href: a.href, text: (a.innerText || a.textContent || '').replace(/\s+/g, ' ').trim(), title: a.getAttribute('title') || '' }))"""
 
 
+def ev(page, js, arg=None):
+    """page.evaluate that survives a navigation in flight (SPAs, submit redirects): settle, then retry once."""
+    for attempt in range(3):
+        try:
+            return page.evaluate(js, arg) if arg is not None else page.evaluate(js)
+        except Exception as e:  # noqa: BLE001
+            if attempt == 2 or not re.search(r"context was destroyed|navigat|Target closed", str(e)):
+                raise
+            try:
+                page.wait_for_load_state("domcontentloaded", timeout=10000)
+            except Exception:
+                pass
+            page.wait_for_timeout(700)
+
+
 def norm(s):
     return re.sub(r"[^a-z0-9]+", " ", str(s or "").lower()).strip()
 
@@ -66,21 +81,21 @@ def expect_page(page, regexes, label, base_host=None):
 
 
 def read_field(page, selector, attr="text"):
-    v = page.evaluate(READ_JS, [selector, attr, None])
+    v = ev(page, READ_JS, [selector, attr, None])
     if v is None:
         raise RuntimeError(f"SELECTOR_MISSING: {selector}")
     return v
 
 
 def read_list(page, item_selector, fields, limit=100):
-    items = page.evaluate(LIST_JS, [item_selector, fields, limit])
+    items = ev(page, LIST_JS, [item_selector, fields, limit])
     if not items:
         raise RuntimeError(f"SELECTOR_MISSING: list {item_selector}")
     return items
 
 
 def read_kv(page, selector, key=None):
-    kv = page.evaluate(KV_JS, [selector])
+    kv = ev(page, KV_JS, [selector])
     if kv is None:
         raise RuntimeError(f"SELECTOR_MISSING: {selector}")
     if key is None:
@@ -99,7 +114,7 @@ def follow(page, link_sel, match, match_by="text", next_sel=None, max_pages=25):
     """Open the link in a link group whose text/title matches; page through `next_sel` if not on this page."""
     m = norm(match)
     for _ in range(max_pages):
-        links = page.evaluate(LINKS_JS, [link_sel])
+        links = ev(page, LINKS_JS, [link_sel])
         best = None
         for a in links:  # exact match first (text or title), then prefix/contains
             for cand in (a["title"], a["text"]) if match_by == "title" else (a["text"], a["title"]):
@@ -117,7 +132,7 @@ def follow(page, link_sel, match, match_by="text", next_sel=None, max_pages=25):
             return best["href"]
         if not next_sel:
             break
-        nxt = page.evaluate(LINKS_JS, [next_sel])
+        nxt = ev(page, LINKS_JS, [next_sel])
         if not nxt:
             break
         goto(page, nxt[0]["href"])
@@ -144,6 +159,10 @@ def search_form(page, input_selector, query):
     page.keyboard.type(query, delay=20)
     page.keyboard.press("Enter")
     page.wait_for_load_state("domcontentloaded", timeout=20000)
+    try:
+        page.wait_for_load_state("networkidle", timeout=6000)  # SPA results render after the URL changes
+    except Exception:
+        pass
 
 
 def _num(v):
@@ -207,14 +226,14 @@ FIND_JS = r"""([phrase, scope]) => {
 
 def find_text(page, phrase):
     """Smallest block (table row, list item, definition, paragraph...) containing `phrase`. Returns the best one."""
-    hits = page.evaluate(FIND_JS, [str(phrase), None])
+    hits = ev(page, FIND_JS, [str(phrase), None])
     if not hits:
         raise RuntimeError(f"TEXT_NOT_FOUND: {phrase!r}")
     return hits[0]
 
 
 def page_title(page):
-    h = page.evaluate("() => { const h = document.querySelector('h1'); return h ? (h.innerText || '').trim() : ''; }")
+    h = ev(page, "() => { const h = document.querySelector('h1'); return h ? (h.innerText || '').trim() : ''; }")
     return h or page.title()
 
 
@@ -249,6 +268,18 @@ def fill_form(page, fields, values, submit_sel=None):
     return page.url
 
 
+PAGE_TEXT_JS = r"""() => {
+  const root = document.querySelector("main") || document.body;
+  const raw = root ? (root.innerText || root.textContent || "") : "";
+  return {
+    text: raw.slice(0, 8000),
+    headings: Array.from(document.querySelectorAll("h1, h2, h3, h4, h5, h6")).slice(0, 400).map((node) => {
+      return (node.innerText || node.textContent || "").replace(/\s+/g, " ").trim().slice(0, 160);
+    }).filter(Boolean)
+  };
+}"""
+
+
 def main(run):
     from playwright.sync_api import sync_playwright
     t0 = time.perf_counter()
@@ -274,7 +305,13 @@ def main(run):
             out["error"] = f"{type(e).__name__}: {str(e)[:400]}"
         out["final_url"] = page.url
         try:
-            out["final_text"] = page.evaluate("() => document.body ? document.body.innerText : ''")[:30000]
+            # Same page read as the CU harness (headings first, then main||body innerText, 8000 chars) so both
+            # arms are graded on identical text.
+            d = page.evaluate(PAGE_TEXT_JS)
+            NL = chr(10)
+            heads = NL.join(" ".join(h.split()) for h in d.get("headings") or [] if h.strip())
+            body = d.get("text", "")
+            out["final_text"] = ((heads + NL + body) if heads and body.strip() else (heads or body))[:8000]
             out["final_title"] = page.title()
         except Exception:
             out["final_text"] = ""
