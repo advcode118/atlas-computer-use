@@ -8,7 +8,7 @@
     && !/^[a-z]{1,3}-[A-Za-z0-9]{5,}$/.test(c);
   // Generated ids (e.g. Parsoid's mwAQ, mwDHw) differ per page: a short lowercase prefix + a short mixed-case tail.
   const genId = (id) => /^[a-z]{0,3}[A-Za-z0-9]{1,6}$/.test(id) && /[A-Z0-9]/.test(id.replace(/^[a-z]{0,3}/, '')) && !/^[a-z]+$/.test(id);
-  const okId = (id) => id && id.length < 50 && !/\d{3,}|^[0-9]|[:.]/.test(id) && !genId(id);
+  const okId = (id) => id && id.length < 50 && (id.length >= 5 || /[-_]/.test(id)) && !/\d{3,}|^[0-9]|[:.]/.test(id) && !genId(id);
   const vis = (el) => { const r = el.getBoundingClientRect(); const cs = getComputedStyle(el); return r.width > 0 && r.height > 0 && cs.visibility !== 'hidden' && cs.display !== 'none'; };
   const chrome = (el) => !!el.closest('nav, [role=navigation], [aria-hidden=true], .vector-menu, .vector-dropdown, .mw-portlet, form, label');
   const esc = (s) => (window.CSS && CSS.escape ? CSS.escape(s) : s);
@@ -143,19 +143,25 @@
     submit: (() => { const b = f.querySelector('button[type=submit], input[type=submit], button:not([type])'); return b ? uniq(b) : null; })(),
   }));
 
-  // Link groups: links bucketed by their nearest identifiable container. Used for connectors (no LLM).
+  // Link groups: links bucketed by a GENERAL container selector (same on every instance of a template),
+  // e.g. "div.mw-category-group a" or "article.product_pod a". Used for connectors (no LLM).
   const lg = {};
+  const box = (c) => {
+    const tag = c.tagName.toLowerCase();
+    if (okId(c.id)) return tag + '#' + esc(c.id);
+    const cls = [...c.classList].filter(okClass).slice(0, 2).map((x) => '.' + esc(x)).join('');
+    return cls ? tag + cls : null;
+  };
   for (const a of document.querySelectorAll('a[href]')) {
     const href = a.href;
-    if (!href || href.startsWith('javascript:') || href.includes('#') && href.split('#')[0] === location.href.split('#')[0]) continue;
-    let c = a.parentElement;
-    while (c && c !== document.body && !(okId(c.id) || [...c.classList].some(okClass) || ['nav', 'ul', 'ol', 'article', 'header', 'footer', 'aside'].includes(c.tagName.toLowerCase()))) c = c.parentElement;
-    const cs = c && c !== document.body ? uniq(c) : 'body';
-    const linkSel = cs + ' ' + one(a);
+    if (!href || href.startsWith('javascript:') || (href.includes('#') && href.split('#')[0] === location.href.split('#')[0])) continue;
+    let c = a.parentElement, cs = null;
+    while (c && c !== document.body && !(cs = box(c))) c = c.parentElement;
+    const linkSel = (cs || 'body') + ' ' + one(a);
     const g = (lg[linkSel] = lg[linkSel] || { sel: linkSel, hrefs: [], texts: [] });
-    if (g.hrefs.length < 60) { g.hrefs.push(href); g.texts.push(cut(txt(a) || a.getAttribute('title') || '', 50)); }
+    if (g.hrefs.length < 80) { g.hrefs.push(href); g.texts.push(cut(txt(a) || a.getAttribute('title') || '', 50)); }
   }
-  out.link_groups = Object.values(lg).filter((g) => count(g.sel) > 0).slice(0, 60);
+  out.link_groups = Object.values(lg).filter((g) => count(g.sel) > 0).sort((a, b) => b.hrefs.length - a.hrefs.length).slice(0, 120);
   out.buttons = [...main.querySelectorAll('button, [role=button]')].slice(0, 10).map((b) => ({ sel: uniq(b), text: cut(txt(b), 40) }));
   return out;
 }

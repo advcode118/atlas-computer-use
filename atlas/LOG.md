@@ -67,3 +67,39 @@ defence.
 **NOT: first probe attempt.** Wikipedia replaces its search `<input>` with a Vue widget on focus, so typing into the
 original selector timed out. Fixed by typing into whatever has focus after the click. Expect this on other
 modern sites.
+
+**DONE: clustering into templates (no model).** `atlas/cluster.py`. Pages are grouped by URL shape, then split by
+DOM skeleton. A URL pattern is derived per template (`/catalogue/{p}/index.html`, `/wiki/Category:{p}`). Selectors
+present on ≥80% of instances become the template fingerprint. **Connectors** (A→B link groups) come from the link
+graph, with no model involved. Result: books, 27 pages → 2 templates (listing, product), 9 connectors. Wikipedia,
+30 pages → 4 templates (main page, category, article, plus a "…_Day" variant), 30 connectors.
+
+**EXP: how to decide "same template" (the over/under-specification knob).** Measured on 30 Wikipedia pages:
+- Raw skeleton Jaccard can't separate the main page from an unusual article: worst article-article 0.36, main-article 0.37.
+- **Containment** works: does the page hold ≥90% of the tokens that 70% of the template's pages share? Articles
+  score 0.92–1.0, the main page 0.87, a disambiguation page 0.76.
+- A second rule handles **optional sections**: a page also stays if ≥92% of *its* tokens are in the core, i.e. it
+  only lacks optional parts.
+
+**INTERESTING: optional sections are the Instagram problem in miniature.** On books.toscrape.com some product
+pages have a server-rendered "Products you recently viewed" strip and others don't. Without the subset rule, the
+one clean product page split off as its own template (over-specified). I first blamed my crawler's session state.
+**That was wrong**: raw `curl` shows the variation is in the site. I kept the fresh-context-per-page fix anyway,
+since it's correct hygiene.
+
+**INTERESTING: URL patterns can be over-specified too.** Two pages ending `_Day` produced a template `/wiki/{p}_Day`.
+Fix: shared prefixes and suffixes generalise only with ≥3 examples (namespace colons like `Category:` excepted). With
+3 "Day" pages (a crawl bias from the main page's "On this day" box), it still learns `{p}_Day`. **Flagged, not
+solved**: the honest answer is that 30 pages can't tell a layout variant from a URL family. Production should
+classify by URL *and then* confirm by DOM (designed in `stale.py`).
+
+**NOT: crawl prioritisation bugs (fixed).** Treating titles with dots (`W._S._Gilbert`) as filenames, and titles
+with colons (`Elon_Musk:_…`) as namespaces, made the crawl chase "novel" URL shapes instead of the seeds.
+
+**DECISION: Opus subagent for the eval harness.** (You OK'd subagents.) It writes 24 tasks with ground truth from an
+*independent* channel (raw-HTML regex for books, MediaWiki API for Wikipedia), the one-shot/2-3-shot baseline arm
+and the runner. It writes the tasks without seeing any map, to limit overfitting (risk R10). I build the mapper
+side in parallel.
+
+**DECISION: models.** You asked for 6.1 Luna and Sol. **This key has no `gpt-6.1-luna`** (Luna options are
+`gpt-6-luna` and `gpt-5.6-luna`). I'm testing `gpt-6-luna`, `gpt-6.1-sol` and `gpt-6.2-sol`, all at effort `medium`.

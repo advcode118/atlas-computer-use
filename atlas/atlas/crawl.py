@@ -6,7 +6,7 @@ import re
 import time
 from collections import Counter
 from pathlib import Path
-from urllib.parse import urldefrag, urlparse, parse_qsl
+from urllib.parse import urldefrag, urlparse, parse_qsl, unquote
 
 from playwright.sync_api import sync_playwright
 
@@ -20,8 +20,9 @@ def shape(url: str) -> str:
     segs = [s for s in p.path.split("/") if s]
     first = segs[0] if segs else ""
     last = segs[-1] if segs else ""
-    ns = last.split(":", 1)[0] + ":" if ":" in last else ""
-    fname = re.sub(r"\d+", "0", last) if "." in last else ""
+    m = re.match(r"^([A-Za-z]+):(?!_)", unquote(last))  # namespace (Category:X), not a title with a colon
+    ns = m.group(1) + ":" if m else ""
+    fname = re.sub(r"\d+", "0", last) if re.search(r"\.(html?|php|aspx?|jsp)$", last) else ""
     fname = re.sub(r"^[a-z0-9-]+(?=-0\.html$)", "w", fname)
     q = ",".join(sorted(k for k, _ in parse_qsl(p.query)))
     return f"{first}|{len(segs)}|{ns}|{fname}|{q}"
@@ -138,10 +139,14 @@ def crawl(site: str, cfg: dict, log=print) -> dict:
     t0 = time.perf_counter()
     with sync_playwright() as pw:
         browser = pw.chromium.launch(headless=True)
-        ctx = browser.new_context(user_agent=UA, viewport={"width": 1280, "height": 900})
-        page = ctx.new_page()
-        rec = Recorder(page)
+        ctx = page = None
         while queue and len(pages) < max_pages:
+            # Fresh context per page: session state (e.g. "recently viewed" strips) must not leak into the map.
+            if ctx:
+                ctx.close()
+            ctx = browser.new_context(user_agent=UA, viewport={"width": 1280, "height": 900})
+            page = ctx.new_page()
+            rec = Recorder(page)
             # Prefer the URL whose shape we've seen least: spreads the crawl over page kinds.
             queue.sort(key=lambda u: shape_n[shape(u)])
             url = queue.pop(0)

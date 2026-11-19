@@ -1,0 +1,3 @@
+data/test_*
+data/*.db
+__pycache__/
