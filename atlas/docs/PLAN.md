@@ -13,6 +13,22 @@ call to fill in parameters, **generate** a Playwright script from the map (no mo
 changes, a cheap **staleness check** (DOM + network fingerprints) catches it, and only the broken templates are
 re-mapped, into a new version you can roll back.
 
+## 1b. Status after the overnight run (19 Nov 2026)
+
+| Brief item | Status | Where |
+|---|---|---|
+| (1) Mapping, not over/under-specified | **Built + measured.** URL shape × DOM-containment clustering, optional-section rule, held-out verification, selector relaxation (`table.infobox.biography`→`table.infobox`: 12%→100%), value-token stripping (`p.star-rating.Three`), field uniqueness | `cluster.py`, `verify.py` |
+| (1) Staleness via DOM/network | **Built + demoed** (fresh / drift / broken per template, fingerprint + selector + endpoint-shape checks, simulated redesign) | `stale.py`, `simulate.py` |
+| (1) Versioning, rollback, flagged uncertainty | **Built (option A)**: immutable versions, candidate→active after verify, rollback, per-template diffs, `uncertain[]` notes; also used for a no-model schema migration | `store.py` |
+| (2) Fast lookup | **Built**: FTS5 actions + pages/links ≈ 1–7 ms; URL→template regex ≈ 2 ms | `lookup.py` |
+| (3) Playwright generation from maps | **Built**: deterministic codegen, standalone scripts, plan validated before running | `codegen.py`, `rt.py`, `generated/` |
+| (4) Sub-agents per chunk | **Built**: one model call per template in parallel; code-enforced grounding | `agents.py` |
+| (5) Co-founder log | **Kept live** | `LOG.md` |
+| Two sites, real outputs | **Done**: books.toscrape.com, en.wikipedia.org, then 30 CU dev3 sites | `maps/` |
+
+Claude subagents used during the run (Opus, with the user's OK): (a) the eval harness (tasks, independent truth,
+baseline arm, runner); (b) the dev3 bridge (CU grader import, historical numbers). Both worked inside this worktree only.
+
 ## 2. Risks (before architecture)
 
 | # | Risk | Likelihood / impact | Mitigation in this prototype |

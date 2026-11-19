@@ -345,3 +345,5 @@ static site summary.
 
 **NOT run (blocked by the quota):** the rest of dev3's map arm; re-mapping books with the list-field value fix (b10
 needs per-book ratings in the list); a second rep of the mapping-model ablation.
+
+**DONE: shareable report page** (private until shared): https://claude.ai/artifact/HD6oYSoUzP77XHWiEbFvhD — source `atlas/docs/report.html`.
