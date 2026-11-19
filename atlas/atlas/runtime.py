@@ -103,6 +103,10 @@ def run_script(path: str, timeout=90) -> dict:
                            timeout=timeout, env=env)
         line = next((l for l in p.stdout.splitlines() if l.startswith("ATLAS_RESULT ")), None)
         res = json.loads(line[len("ATLAS_RESULT "):]) if line else {"answer": None, "error": (p.stderr or "no result")[-400:]}
+        obs = next((l for l in p.stdout.splitlines() if l.startswith("ATLAS_OBS ")), None)
+        if obs:  # model-written scripts also report the final page's links and buttons
+            o = json.loads(obs[len("ATLAS_OBS "):])
+            res["final_links"], res["final_controls"] = o.get("links"), o.get("controls")
     except subprocess.TimeoutExpired:
         res = {"answer": None, "error": f"TIMEOUT after {timeout}s"}
     res["wall_s"] = round(time.perf_counter() - t0, 2)

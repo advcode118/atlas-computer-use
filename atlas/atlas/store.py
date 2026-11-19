@@ -23,6 +23,8 @@ CREATE TABLE IF NOT EXISTS active(site TEXT PRIMARY KEY, version INTEGER, change
 CREATE TABLE IF NOT EXISTS events(ts TEXT, site TEXT, version INTEGER, event TEXT, detail TEXT);
 CREATE VIRTUAL TABLE IF NOT EXISTS action_fts USING fts5(site UNINDEXED, version UNINDEXED, action UNINDEXED, doc);
 CREATE VIRTUAL TABLE IF NOT EXISTS page_fts USING fts5(site UNINDEXED, url UNINDEXED, visited UNINDEXED, label UNINDEXED, doc);
+CREATE TABLE IF NOT EXISTS scripts(site TEXT, task_key TEXT, path TEXT, map_version INTEGER, verified_at TEXT,
+  PRIMARY KEY(site, task_key));
 """
 
 
@@ -151,3 +153,23 @@ def reindex(site: str, version: int):
         words = " ".join(_re.split(r"[/_.\-]+", _uq(l["url"].split("://", 1)[-1])))
         c.execute("INSERT INTO page_fts VALUES(?,?,?,?,?)", (site, l["url"], 0, " / ".join(l["texts"]), " ".join(l["texts"]) + " " + words))
     c.commit()
+
+
+def _task_key(task_text: str) -> str:
+    return " ".join(task_text.lower().split())
+
+
+def save_verified_script(site: str, task_text: str, path: str) -> None:
+    """A model-written script that passed grounding + verification; the same task can re-run it with no model call."""
+    c = conn()
+    v = c.execute("SELECT version FROM active WHERE site=?", (site,)).fetchone()
+    c.execute("INSERT OR REPLACE INTO scripts VALUES (?,?,?,?,?)", (site, _task_key(task_text), path, v and v[0], now()))
+    c.commit()
+
+
+def verified_script(site: str, task_text: str) -> str | None:
+    """Only scripts verified against the currently active map version are reused (a re-map invalidates them)."""
+    c = conn()
+    r = c.execute("SELECT s.path FROM scripts s JOIN active a ON a.site=s.site AND a.version=s.map_version "
+                  "WHERE s.site=? AND s.task_key=?", (site, _task_key(task_text))).fetchone()
+    return r and r[0]

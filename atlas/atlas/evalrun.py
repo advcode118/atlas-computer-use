@@ -32,6 +32,9 @@ def run_arm(arm: str, task: dict, model: str) -> dict:
     if arm == "map":
         from .runtime import solve  # built by the lead; imported lazily so baseline-only runs work
         return solve(task, model)
+    if arm == "script":  # model-written script grounded in the pre-built map, verified before answering
+        from .scriptgen import solve_script
+        return solve_script(task, model)
     raise ValueError(f"unknown arm {arm}")
 
 

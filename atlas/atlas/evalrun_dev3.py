@@ -20,7 +20,8 @@ from . import llm
 
 ROOT = Path(__file__).resolve().parents[1]
 DEV3_MAPS = ROOT / "eval" / "results" / "dev3_maps.jsonl"
-ARM_LABEL = {"baseline": "baseline (no map, 1-3 shots)", "map": "map (pre-mapped site)", "map+fallback": "map (pre-mapped) + fallback to baseline"}
+ARM_LABEL = {"baseline": "baseline (no map, 1-3 shots)", "map": "map (pre-mapped site)", "map+fallback": "map (pre-mapped) + fallback to baseline",
+             "script": "model script (pre-mapped, verified)", "script+fallback": "model script (pre-mapped, verified) + fallback"}
 KINDS = ("nav", "value", "search", "form", "title", "spa")
 _dev3 = None
 
@@ -50,6 +51,16 @@ def run_arm(arm: str, task: dict, model: str) -> dict:
             return {**r, "arm": "map+fallback", "fallback_used": False}
         b = run_baseline(task, model, system=dev3().baseline_system(), all_forms=True)
         return {**b, "arm": "map+fallback", "fallback_used": True, "map_errors": r.get("errors"),
+                "llm_calls": r.get("llm_calls", 0) + b.get("llm_calls", 0), "usd": round(r.get("usd", 0) + b.get("usd", 0), 6),
+                "latency_s": round(r.get("latency_s", 0) + b.get("latency_s", 0), 2), "map_latency_s": r.get("latency_s")}
+    if arm in ("script", "script+fallback"):  # model writes the Playwright script from the pre-built map; verified
+        from .baseline import run_baseline
+        from .scriptgen import solve_script
+        r = solve_script(task, model)
+        if arm == "script" or r.get("verified"):
+            return {**r, "arm": arm, "fallback_used": False}
+        b = run_baseline(task, model, system=dev3().baseline_system(), all_forms=True)
+        return {**b, "arm": arm, "fallback_used": True, "map_errors": r.get("errors"),
                 "llm_calls": r.get("llm_calls", 0) + b.get("llm_calls", 0), "usd": round(r.get("usd", 0) + b.get("usd", 0), 6),
                 "latency_s": round(r.get("latency_s", 0) + b.get("latency_s", 0), 2), "map_latency_s": r.get("latency_s")}
     raise ValueError(f"unknown arm {arm}")

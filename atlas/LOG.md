@@ -347,3 +347,27 @@ static site summary.
 needs per-book ratings in the list); a second rep of the mapping-model ablation.
 
 **DONE: shareable report page** (private until shared): https://claude.ai/artifact/HD6oYSoUzP77XHWiEbFvhD — source `atlas/docs/report.html`.
+
+---
+
+## 19 Nov, day session: can we always generate Playwright from the map? (review + model-written scripts)
+
+**DECISION (user):** "it's likely we need some sort of model for these scripts — use a model and make it extremely
+accurate." Built `atlas/scriptgen.py`: a model writes the Playwright `run(page)` from the map's verified selectors,
+URLs and forms; code checks every run; a separate verifier call checks the final page; up to 3 writes; abstain if
+never verified. Full review: `docs/CODEGEN_REVIEW.md`.
+
+**DISAGREE / surfaced, not silently resolved:** the OpenAI org limit still returns 429 (checked at the start of this
+session). To test the model path anyway, I added a second backend that calls the local `claude` CLI headless with no
+tools (Opus), with its **own ledger and own $8 cap** (`~/.cu-optimisation/claude-spend-atlas.json`), never mixed with
+the OpenAI $15 budget. These results answer "can a strong model write accurate scripts from our maps?". They are **not**
+a like-for-like comparison with the gpt-6 baseline (different, stronger model; CLI start-up adds ~1–2 s per call).
+
+**EXP: fake-model end-to-end (no spend).** A write with `import os` was rejected by the static guard, and a made-up
+answer ("The answer is 51.77") was rejected by the grounding check because it isn't verbatim on the page. The third
+write passed. Re-running the same task reused the verified script: 0 model calls, 1.8 s.
+
+**EXP: 3-task Opus pilot.** commonmark nav (DSL 0/4) ✓, demoqa tabs SPA (baseline 0/4) ✓, ESO value ✗. The ESO miss
+was a **false accept** caused by my prompt. It asked for "the shortest sentence" while the task wanted the bare
+value, and the page says both "1.8-metre" and "1.8m diameter". **Fix (after seeing the task, so dev-set tuning):** both
+prompts now ask for the bare value as written, and for the mention whose wording best matches the task.

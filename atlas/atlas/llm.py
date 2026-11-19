@@ -86,6 +86,8 @@ def cost(model: str, usage: dict) -> float:
 def call(model: str, system: str, user: str, *, max_out: int = 6000, effort: str = "medium",
          tag: str = "", json_mode: bool = True, retries: int = 2) -> dict:
     """One Responses call. Returns {text, json, usd, latency_s, usage, model}."""
+    if model.startswith("claude-"):
+        return claude_call(model, system, user, tag=tag, json_mode=json_mode)
     if model not in PRICES:
         raise ValueError(f"unknown model {model}")
     est_in = (len(system) + len(user)) / 3.2  # chars per token, deliberately low (overestimates tokens)
@@ -173,3 +175,64 @@ def summary() -> dict:
         b["calls"] += 1
         b["usd"] = round(b["usd"] + c["usd"], 5)
     return {"spent_usd": spent(), "cap_usd": CAP_USD, "by_model": by}
+
+
+# --- Claude backend (stand-in while the OpenAI org limit blocks calls) -------------------------------------------
+# Runs the local `claude` CLI headless with NO tools, no MCP and no settings: a plain model call. Its spend is kept
+# in a separate ledger with its own cap and never counts against (or is hidden inside) the OpenAI budget above.
+CLAUDE_LEDGER = Path(os.environ.get("ATLAS_CLAUDE_LEDGER", Path.home() / ".cu-optimisation" / "claude-spend-atlas.json"))
+CLAUDE_CAP_USD = float(os.environ.get("ATLAS_CLAUDE_CAP_USD", "8"))
+CLAUDE_MODELS = {"claude-opus": "opus", "claude-sonnet": "sonnet"}
+
+
+def claude_spent() -> float:
+    try:
+        return json.loads(CLAUDE_LEDGER.read_text())["usd"]
+    except Exception:
+        return 0.0
+
+
+def claude_call(model: str, system: str, user: str, *, tag: str = "", json_mode: bool = True, timeout: int = 300) -> dict:
+    import shutil
+    import subprocess
+    if model not in CLAUDE_MODELS:
+        raise ValueError(f"unknown model {model}")
+    if claude_spent() >= CLAUDE_CAP_USD:
+        raise BudgetExceeded(f"Claude ledger ${claude_spent():.4f} reached cap ${CLAUDE_CAP_USD}")
+    exe = shutil.which("claude")
+    if not exe:
+        raise RuntimeError("claude CLI not found")
+    prompt = user + (chr(10) * 2 + "Answer with one JSON object only, no prose, no code fences." if json_mode else "")
+    t0 = time.perf_counter()
+    p = subprocess.run([exe, "-p", "--model", CLAUDE_MODELS[model], "--tools", "", "--output-format", "json",
+                        "--no-session-persistence", "--strict-mcp-config", "--setting-sources", "",
+                        "--system-prompt", system], input=prompt, capture_output=True, text=True, encoding="utf-8",
+                       timeout=timeout, cwd=str(Path.home()))
+    dt = time.perf_counter() - t0
+    try:
+        env = json.loads(p.stdout)
+    except Exception:
+        raise RuntimeError(f"claude CLI failed: {(p.stderr or p.stdout)[-300:]}")
+    text = env.get("result") or ""
+    usd = float(env.get("total_cost_usd") or 0.0)
+    with _lock:
+        led = {"usd": 0.0, "calls": 0}
+        try:
+            led = json.loads(CLAUDE_LEDGER.read_text())
+        except Exception:
+            pass
+        led["usd"] = round(led["usd"] + usd, 6)
+        led["calls"] += 1
+        CLAUDE_LEDGER.parent.mkdir(parents=True, exist_ok=True)
+        CLAUDE_LEDGER.write_text(json.dumps(led))
+    js = None
+    if json_mode:
+        t = text.strip()
+        m = re.search(r"\{.*\}", t, re.S)
+        if m:
+            try:
+                js = json.loads(m.group(0))
+            except Exception:
+                js = None
+    return {"text": text, "json": js, "usd": usd, "latency_s": round(dt, 3), "usage": env.get("usage"), "model": model,
+            "billing": "claude-cli"}
