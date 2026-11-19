@@ -124,7 +124,7 @@
     if (el.closest('table')) continue;
     const t = txt(el);
     const classOnly = !t && typeof el.className === 'string' && el.classList.length >= 2 && el.children.length <= 6;
-    if ((!t && !classOnly) || t.length > 160 || el.children.length > 6) continue;
+    if ((!t && !classOnly) || (t.length > 160 && tag !== 'p') || t.length > 3000 || el.children.length > 6) continue;
     const sel = uniq(el);
     if (lseen.has(sel)) continue;
     const c = count(sel);

@@ -238,8 +238,8 @@ def build_connectors(pages, templates) -> list[dict]:
                     "sample_texts": s["texts"]}
             score = presence * share * min(10, cand["links_per_page"])
             out.setdefault((t["id"], to), []).append((score, cand))
-    # Keep the 3 best link groups per (from, to): e.g. listing→listing has both "next page" and the category menu.
-    conns = [c for cands in out.values() for _, c in sorted(cands, key=lambda x: -x[0])[:3]]
+    # Keep up to 6 link groups per (from, to): listing→listing has "next page", the category menu, breadcrumbs...
+    conns = [c for cands in out.values() for _, c in sorted(cands, key=lambda x: -x[0])[:6]]
     for i, c in enumerate(sorted(conns, key=lambda c: (c["from"], c["to"]))):
         c["id"] = f"C{i + 1}"
     return sorted(conns, key=lambda c: c["id"])

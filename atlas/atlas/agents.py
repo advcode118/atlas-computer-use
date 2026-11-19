@@ -10,7 +10,8 @@ from . import llm
 
 SYSTEM_TEMPLATE = """You label one page template of a website for a browser-automation map.
 You are given candidate elements with ids (S1, S2, ...). You may ONLY refer to elements by these ids; never write CSS.
-Pick what a user task would want to read on this kind of page. Prefer elements present on all instances
+Be generous: include EVERY value a user might ask about on this kind of page (titles, prices, ratings, counts,
+dates, availability, descriptions, categories, summaries), and every list and key-value table with real content. Prefer elements present on all instances
 ("seen" = k/n): an element seen on only one instance may be specific to that page and will break on others.
 Do not pick page chrome (menus, toolbars, footers, language lists) unless it is the page's purpose.
 Return JSON:
@@ -26,7 +27,8 @@ Return JSON:
                  "transform": "none|spaces_to_underscores|lowercase_hyphens"}],
  "uncertain": ["anything you are unsure about"]}
 Rules: list fields' sids must be listed under that list's candidate group. A "class" attr is for values held in
-a class name (e.g. star ratings). Use at most 10 fields, 4 lists, 3 kv. Connectors: only ids given. A url slot is
+a class name (e.g. star ratings shown as class="star-rating Three"). Prefer the page's own element over one inside
+an optional strip (e.g. "recently viewed"): check "seen" counts. Use at most 14 fields, 5 lists, 3 kv. Connectors: only ids given. A url slot is
 derivable only if a user could construct it from plain words (e.g. an article title), not opaque ids/slugs."""
 
 SYSTEM_SITE = """You define entry-point actions for a website map: searches and data endpoints.
