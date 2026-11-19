@@ -54,10 +54,13 @@ def goto(page, url):
     page.goto(url, wait_until="domcontentloaded", timeout=30000)
 
 
-def expect_page(page, regexes, label):
+def expect_page(page, regexes, label, base_host=None):
     """Fail loudly (PAGE_MISMATCH) if navigation landed on a page the map doesn't expect: a staleness signal."""
     path = urllib.parse.urlparse(page.url)
-    s = urllib.parse.unquote(path.path) + (("?" + path.query) if path.query else "")
+    p = urllib.parse.unquote(path.path) or "/"
+    if base_host and path.netloc.lower() != base_host.lower():
+        p = "//" + path.netloc.lower() + p
+    s = p + (("?" + path.query) if path.query else "")
     if regexes and not any(re.match(rx, s) for rx in regexes):
         raise RuntimeError(f"PAGE_MISMATCH: expected {label}, got {page.url}")
 
@@ -154,6 +157,12 @@ def answer(results, spec):
     op, field = spec.get("op", "get"), spec.get("field")
     if op == "count":
         return str(len(v))
+    if op == "count_where":  # items whose match_field equals/contains `equals`
+        want = norm(spec.get("equals"))
+        return str(sum(1 for it in v if want and (norm(it.get(spec.get("match_field"))) == want or want in norm(it.get(spec.get("match_field"))).split())))
+    if op == "sum":
+        total = sum(_num(it.get(field)) for it in v if _num(it.get(field)) != float("inf"))
+        return f"{total:.2f}".rstrip("0").rstrip(".") if total != int(total) else str(int(total))
     if op in ("min_by", "max_by"):
         by = spec.get("by") or field
         v = (min if op == "min_by" else max)(v, key=lambda it: _num(it.get(by)))
@@ -172,6 +181,72 @@ def answer(results, spec):
     if isinstance(v, dict) and field:
         return str(v.get(field))
     return str(v)
+
+
+FIND_JS = r"""([phrase, scope]) => {
+  const want = phrase.toLowerCase().replace(/\s+/g, ' ').trim();
+  const txt = (e) => (e.innerText || e.textContent || '').replace(/\s+/g, ' ').trim();
+  const order = ['tr', 'li', 'dt', 'dd', 'p', 'h1', 'h2', 'h3', 'h4', 'td', 'th', 'pre', 'code', 'div', 'section'];
+  const out = [];
+  for (const tag of order) {
+    for (const e of document.querySelectorAll(tag)) {
+      const t = txt(e);
+      if (t && t.length < 600 && t.toLowerCase().includes(want)) {
+        let s = t;
+        if (tag === 'dt' && e.nextElementSibling) s = t + ' : ' + txt(e.nextElementSibling);
+        if (/^h[1-4]$/.test(tag) && e.nextElementSibling) s = t + ' : ' + txt(e.nextElementSibling).slice(0, 300);
+        out.push(s);
+        if (out.length >= 5) return out;
+      }
+    }
+    if (out.length) return out;
+  }
+  return out;
+}"""
+
+
+def find_text(page, phrase):
+    """Smallest block (table row, list item, definition, paragraph...) containing `phrase`. Returns the best one."""
+    hits = page.evaluate(FIND_JS, [str(phrase), None])
+    if not hits:
+        raise RuntimeError(f"TEXT_NOT_FOUND: {phrase!r}")
+    return hits[0]
+
+
+def page_title(page):
+    h = page.evaluate("() => { const h = document.querySelector('h1'); return h ? (h.innerText || '').trim() : ''; }")
+    return h or page.title()
+
+
+def fill_form(page, fields, values, submit_sel=None):
+    """fields: {key: {selector, type, options?, label}}; values: {key: value}. Writes happen only here, at run time."""
+    for key, val in values.items():
+        f = fields.get(key)
+        if not f:
+            raise RuntimeError(f"FIELD_UNKNOWN: {key!r}; known {list(fields)[:20]}")
+        sel, typ = f["selector"], f.get("type", "text")
+        loc = page.locator(sel).first
+        if typ == "select-one" or typ == "select":
+            try:
+                loc.select_option(label=str(val), timeout=5000)
+            except Exception:
+                loc.select_option(str(val), timeout=5000)
+        elif typ in ("checkbox", "radio"):
+            if str(val).lower() not in ("false", "0", "no", "off", ""):
+                try:
+                    loc.check(timeout=5000, force=True)
+                except Exception:
+                    loc.click(timeout=5000, force=True)
+        else:
+            loc.fill(str(val), timeout=8000)
+    if submit_sel:
+        page.locator(submit_sel).first.click(timeout=10000)
+        try:
+            page.wait_for_load_state("domcontentloaded", timeout=10000)
+        except Exception:
+            pass
+        page.wait_for_timeout(800)
+    return page.url
 
 
 def main(run):
@@ -198,6 +273,11 @@ def main(run):
         except Exception as e:  # noqa: BLE001
             out["error"] = f"{type(e).__name__}: {str(e)[:400]}"
         out["final_url"] = page.url
+        try:
+            out["final_text"] = page.evaluate("() => document.body ? document.body.innerText : ''")[:30000]
+            out["final_title"] = page.title()
+        except Exception:
+            out["final_text"] = ""
         browser.close()
     out["run_s"] = round(time.perf_counter() - t0, 2)
     print("ATLAS_RESULT " + json.dumps(out))

@@ -38,8 +38,8 @@ def _cut(s, n):
     return s if len(s) <= n else s[:n] + "…"
 
 
-def compact_digest(d: dict, max_chars: int = MAX_DIGEST_CHARS) -> str:
-    """Trim a crawl digest to what a script writer needs."""
+def compact_digest(d: dict, max_chars: int = MAX_DIGEST_CHARS, all_forms: bool = False) -> str:
+    """Trim a crawl digest to what a script writer needs. GET forms only, unless all_forms (form-filling tasks)."""
     def build(k):  # k shrinks the lists when the result is too long
         return {
             "url": d.get("url"), "title": d.get("title"),
@@ -53,7 +53,7 @@ def compact_digest(d: dict, max_chars: int = MAX_DIGEST_CHARS) -> str:
             "text_leaves": [f"{x['sel']} :: {x['text']}" for x in d.get("text_leaves", [])[:int(25 * k) or 5]],
             "forms": [{"sel": f["sel"], "action": f["action"], "submit": f.get("submit"),
                        "inputs": [{x: i[x] for x in ("sel", "name", "type", "placeholder") if i.get(x)} for i in f["inputs"][:4]]}
-                      for f in d.get("forms", []) if f.get("method") == "get"][:3],
+                      for f in d.get("forms", []) if all_forms or f.get("method") == "get"][:3],
             "link_groups": [{"sel": g["sel"], "n": len(g["hrefs"]),
                              "samples": [[_cut(t, 40), _cut(h, 90)] for t, h in list(zip(g["texts"], g["hrefs"]))[:int(4 * k) or 2]]}
                             for g in d.get("link_groups", [])[:int(16 * k) or 4]],
@@ -68,6 +68,9 @@ def compact_digest(d: dict, max_chars: int = MAX_DIGEST_CHARS) -> str:
 class _Browser:
     """One headless browser per baseline run, only for digests (the script itself runs in a subprocess)."""
 
+    def __init__(self, all_forms: bool = False):
+        self.all_forms = all_forms
+
     def __enter__(self):
         self.pw = sync_playwright().start()
         self.browser = self.pw.chromium.launch(headless=True)
@@ -77,7 +80,7 @@ class _Browser:
         ctx = self.browser.new_context(user_agent=UA, viewport={"width": 1280, "height": 900})
         try:
             page = ctx.new_page()
-            return compact_digest(visit(page, Recorder(page), url))
+            return compact_digest(visit(page, Recorder(page), url), all_forms=self.all_forms)
         except Exception as e:
             return json.dumps({"url": url, "digest_error": str(e)[:300]})
         finally:
@@ -112,11 +115,11 @@ def execute(script: Path) -> dict:
         else:
             os.killpg(p.pid, 9)
         p.communicate()
-        return {"answer": None, "final_url": None, "error": f"timeout after {RUN_TIMEOUT_S}s"}
+        return {"answer": None, "final_url": None, "final_text": None, "error": f"timeout after {RUN_TIMEOUT_S}s"}
     for line in reversed(out.splitlines()):
         if line.startswith("__ATLAS_RESULT__"):
             return json.loads(line[len("__ATLAS_RESULT__"):])
-    return {"answer": None, "final_url": None, "error": f"runner crashed (exit {p.returncode}): {err.strip()[-800:]}"}
+    return {"answer": None, "final_url": None, "final_text": None, "error": f"runner crashed (exit {p.returncode}): {err.strip()[-800:]}"}
 
 
 def _prompt(task: dict, digest: str) -> str:
@@ -136,19 +139,23 @@ def _repair_prompt(task: dict, start_digest: str, code: str, res: dict, end_dige
     return s + 'Fix the script. Return JSON {"code": "..."} with the full script.'
 
 
-def run_baseline(task: dict, model: str, max_shots: int = 3) -> dict:
+def run_baseline(task: dict, model: str, max_shots: int = 3, system: str = SYSTEM, all_forms: bool = False) -> dict:
+    """final_url / final_text / run_error describe the page the LAST executed script left (for page-state graders
+    such as the CU dev3 one). `system` and `all_forms` let a task set change the rules (e.g. dev3 allows demo-form
+    submits); the defaults are the books/wiki behaviour."""
     t0 = time.perf_counter()
     out = {"arm": "baseline", "model": model, "answer": None, "shots": 0, "llm_calls": 0, "usd": 0.0,
-           "latency_s": None, "llm_s": 0.0, "ok_run": False, "scripts": [], "errors": []}
+           "latency_s": None, "llm_s": 0.0, "ok_run": False, "scripts": [], "errors": [],
+           "final_url": None, "final_text": None, "run_error": None}
     GEN.mkdir(parents=True, exist_ok=True)
     stamp = time.strftime("%Y%m%d-%H%M%S")
-    with _Browser() as br:
+    with _Browser(all_forms) as br:
         start_digest = br.digest(task["start_url"])
         prompt = _prompt(task, start_digest)
         for shot in range(1, max_shots + 1):
             out["shots"] = shot
             try:
-                resp = llm.call(model, SYSTEM, prompt, max_out=8000, effort="medium", json_mode=True,
+                resp = llm.call(model, system, prompt, max_out=8000, effort="medium", json_mode=True,
                                 tag=f"baseline:{task.get('id')}:s{shot}")
             except llm.BudgetExceeded:
                 raise
@@ -169,6 +176,7 @@ def run_baseline(task: dict, model: str, max_shots: int = 3) -> dict:
             path.write_text(f"# task: {task['task']}\n# start_url: {task['start_url']}\n{code}\n", encoding="utf-8")
             out["scripts"].append(str(path))
             res = execute(path)
+            out["final_url"], out["final_text"], out["run_error"] = res.get("final_url"), res.get("final_text"), res.get("error")
             ans = (res.get("answer") or "").strip()
             if ans and not res.get("error"):
                 out["answer"], out["ok_run"] = ans, True

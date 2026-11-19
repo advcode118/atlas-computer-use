@@ -131,3 +131,139 @@ is", and answers over lists need `find`/`min_by`/`count`, enforced in code befor
 "Sharp Objects in Mystery = £47.82", "Poetry has 19 books", "A Light in the Attic = Three stars", "UPC of
 Soumission". Plans that don't fit the map are rejected *before* running (wrong page kind, unknown field, `get` on
 a list), and the error goes back for one repair call.
+
+**DONE: staleness, heal, versioning and rollback, shown end to end on books (simulated redesign).**
+1. The check on the real site: `book_catalogue` fresh; `book_detail` **drift** (conf 0.6: the optional strip is
+   missing on the fresh instance, a cosmetic change only).
+2. A simulated redesign (Playwright `route()` renames `product_main`→`product-summary` and
+   `table-striped`→`table-info` on product pages): `book_detail` **broken** (price, availability, rating and the
+   info table are missing). `book_catalogue` stays **fresh**.
+3. `--heal` re-mapped **only `book_detail`** ($0.011, ~20 s). It verified under the redesign and was saved as **v4**
+   (parent v3), with this per-template diff: `price: div.col-sm-6.product_main p.price_color → div.col-sm-6.product-summary
+   p.price_color`, `product_information: table.table.table-striped → table.table.table-info`, …
+4. The same generated v3 script: real site → `90fa61229261140a` ✓. Redesign → **fails loudly** with
+   `SELECTOR_MISSING: table.table.table-striped` (no wrong answer). The v4 map under the redesign gives the right
+   answer in 1 call.
+5. `rollback books.toscrape.com 3`: v3 active again (v4 marked `rolled_back`), because the real site wasn't redesigned.
+
+**NOT: my first "old script fails" demo was invalid.** The script was generated before I added the redesign hook to
+the runtime, so it ran against the real site and "passed". I caught this and redid it with a fresh v3 script.
+
+**NOT → fixed: staleness false alarm.** The first check called the real site *broken* because the optional
+"recently viewed" strip (on 80% of pages) counted as required. A false "broken" triggers a paid re-map, so only
+elements on ≥95% of instances can now make a template broken.
+
+**DISAGREE (surfaced, not silently resolved): Wikipedia's bot policy.** The eval subagent found that Wikimedia
+returns 403 "please respect our robot policy" to scripted clients without contact info in the User-Agent. It
+refused to work around this, which was right. I checked further:
+- `api.php` (the Action API) **requires contact info**.
+- The REST search endpoint the map found **accepts an honest bot UA** (`atlas-prototype/0.1 (research)`).
+- My crawler and both eval arms use a real headless browser with a browser UA plus an `atlas-prototype`
+  suffix and no contact. That is *what every browser agent does* (our whole product category), but it's arguably
+  not what Wikimedia's policy wants from bots.
+
+What I did:
+- The no-browser JSON tier now always sends an honest bot UA. Contact info is added only if you set `ATLAS_CONTACT`.
+- If that gets a 403, the action is flagged `blocked` in a new map version and the planner stops seeing it.
+- The browser traffic stays small: about 33 pages crawled at ≤1/s, and the eval is 1–2 reps.
+- Wikipedia ground truth for the 6 stable-fact tasks is **hand-set** from well-established facts (Lovelace's birth
+  date, Python's designer, Everest 8,849 m, Rust's designer, Turing's age at death, van Rossum's birth date). The 6
+  live-data tasks (search results, today's featured article, category count, Reykjavík population, Tokyo section)
+  are reported **ungraded**.
+
+**Founder decision needed:** give a contact string (team email or project URL) for `ATLAS_CONTACT`, or stop using
+Wikipedia. More broadly, *what is our policy on sites that ask bots to identify themselves?* This is risk R5 in
+practice.
+
+**DONE: map gaps found by the sanity run, fixed generically.**
+- Search probing now uses 3 terms (one exact title, two free-text), and the crawler also visits where the search
+  box lands. Wikipedia gained a `wikipedia_search_results` page kind with a results list.
+- Section headings are now candidates, so articles gained `section_headings` / `subsection_headings`.
+- Wikipedia **v3**: 5 templates, 40 elements, 2 site actions, $0.11. (v1 actually cost **$0.096**, not the ~$0.04 I
+  estimated earlier.)
+
+**EXP (running): main eval.** 24 tasks (12 books, 12 Wikipedia, 6 of them graded), baseline vs map ×
+{gpt-6-luna, gpt-6.1-sol, gpt-6.2-sol} × 2 reps. Baseline = an LLM writes a Playwright script from the task + start
+page digest, with up to 3 shots (today's approach). Map = lookup + 1 planner call + generated script (+1 repair call
+if needed). The runner pre-imports `re/json/time/urllib` for the baseline so it doesn't lose shots to trivial
+missing imports (a fairness fix from the subagent).
+
+**EXP: which model should do the mapping? (same crawl, labelled 3 ways; costs from the ledger's tagged calls)**
+
+| Mapping model | books cost | Wikipedia cost | Elements kept (books / wiki) | Rejected by code | Dropped in verify (wiki) | Relaxed in verify (wiki) | Slowest chunk |
+|---|---|---|---|---|---|---|---|
+| gpt-6-luna | **$0.002** | **$0.0065** | 7 / 32 | 5 | 5 | 6 | 33 s |
+| gpt-6.1-sol | $0.021 | $0.078 | 9 / 41 | 7 | 9 | 8 | 28 s |
+| gpt-6.2-sol (price assumed) | $0.079 | $0.285 | **15 / 53** | 4 | 10 | 11 | **21 s** |
+
+- Bigger models label *more* (6.2-sol keeps about twice Luna's elements on books) and are *faster per chunk* (Luna
+  spends more reasoning tokens). Every model's picks still need code checks: each model had selectors dropped or
+  relaxed on held-out pages.
+- A whole site costs **< $0.01 with Luna and < $0.30 with 6.2-sol**. Mapping cost is small next to per-task costs
+  at any real volume.
+- Whether more elements means better *answers* is being measured now: the map arm with each map, planner fixed at
+  6.1-sol, on the 18 graded tasks.
+
+**NOT → fixed: my map-cost numbers were wrong under concurrency.** `cost_usd` was a ledger delta, so while the
+eval ran in parallel it absorbed other processes' spend (Luna books showed $0.06; the real figure is $0.002).
+The mapper now sums its own calls. The earlier sequential numbers (books v3 $0.024, wiki v1 $0.096, v3 $0.11) were
+unaffected.
+
+**NOT → fixed (after the ablation, so the comparison stays fair): fields that are really list values.** In books v3 the
+sub-agent picked `three_star_rating` / `two_star_rating` / `one_star_rating` leaves. After value-stripping they all
+became `…article.product_pod p.star-rating`, which matches 20 books, so each would read the first book's rating.
+Verification now requires a *field* to match exactly one element (after anchoring), and drops duplicates. The live
+books v3 used by the running eval still has these three junk fields. I left it frozen to keep the eval consistent.
+
+**EXP: main eval done (books 12 tasks + Wikipedia 6 graded / 12 total; ×3 models ×2 reps).** Maps were built
+**beforehand** (one-time: books $0.024, Wikipedia $0.11). The map-arm numbers below are *per task with a pre-built map*.
+
+| Site | Arm | Luna | 6.1-sol | 6.2-sol | Median s (Luna/6.1/6.2) | $/task (Luna/6.1/6.2) | Mean model calls |
+|---|---|---|---|---|---|---|---|
+| books | baseline (no map, 1–3 shots) | 96% | 100% | 100% | 11.8 / 8.6 / 8.3 | .0004 / .0035 / .0104 | 1.04–1.21 |
+| books | **map (pre-mapped)** | 83% | 83% | 83% | **6.1 / 5.3 / 6.2** | .0004 / .0035 / .0132 | 1.08–1.12 |
+| wiki (graded) | baseline | 100% | 92% | 100% | 9.1 / 12.8 / 7.1 | .0005 / .0142 / .0157 | 1.00–1.67 |
+| wiki (graded) | **map (pre-mapped)** | 58% | 75% | 83% | **5.2 / 4.8 / 4.2** | .0004 / **.0045** / .0121 | 1.17–1.29 |
+
+**What this says (honestly):**
+- **Speed: the map wins.** Median time is 30–60% lower, because there's no page-reading step and the scripts go
+  straight to the target.
+- **Accuracy: the baseline wins on these tasks.** These sites are *easy* for a one-shot script writer: static HTML,
+  simple pages, and the start page holds most of what's needed. The baseline rarely needed a second shot (1.0–1.2
+  calls). That is a weaker baseline problem than the CU heldout sets, where one-shot was ~31–63%.
+- **Cost: a wash on books, 3× cheaper on Wikipedia with Sol.** A Wikipedia page digest is much bigger than the map
+  summary; book pages are tiny.
+- **Every map-arm miss is an expressiveness gap, not wrong navigation**, and the planner says so instead of
+  guessing:
+  - b09: "total price" needs a `sum` op.
+  - b10: "count 5-star books" needs per-item ratings in the list plus `count_where`.
+  - w05: Rust's designer is in the article text, not the infobox, so it needs `find_text`.
+  - w02: Luna planned "first search result" instead of opening the article.
+  All three gaps are now fixed in code (`sum`, `count_where`, `find_text`, `page_title`, `open_url`). **These fixes
+  came after seeing these tasks**, so books and Wikipedia are now *dev* sets. The fixes are scored on dev3 next.
+
+**NOT: my hand-set ground truth was wrong for w04.** I set Everest = "8,849 m"; the page states **8,848.86 m**, and
+every arm answered that. It's corrected and re-graded (it's in the table above). This is a good argument for an
+independent truth channel (the API) over hand-set facts.
+
+**EXP: the mapping model doesn't change downstream accuracy (small n, 1 rep).** The map arm with planner fixed at
+6.1-sol scored 10/12 books and 5/6 Wikipedia on **each** of the Luna, 6.1-sol and 6.2-sol maps. Combined with the
+mapping costs above: **map with Luna ($0.002–0.007 per site), plan with Sol.** **SPECULATIVE** until tested on more
+sites (dev3 is the next test).
+
+**IN PROGRESS: the CU dev3 set (you asked to try our earlier tests).** 40 tasks on 30 real sites (nav, value,
+search, form, title, SPA), graded with the CU repo's own `grade_observation` (read-only import, no changes to
+cuo-tip3). heldout3 is untouched (frozen) and val3 aggregate-only, per our earlier rules. All 30 sites are being
+**mapped beforehand** (up to 60 pages each, `gpt-6.1-sol` sub-agents). Configs come from the tasks' *start URLs
+only*; probe terms are neutral ("getting started", "install", "test"), never task text. New map features for these
+sites:
+- a page and link index (deep pages reachable in one `open_url`)
+- forms (mapped, never submitted while mapping)
+- multi-host sites (commonmark.org → spec.commonmark.org)
+- search probes limited to search-like inputs
+
+The last one comes from a trial run, where the probe typed into demoqa's *username* field. Read-only mapping
+must never do that, so it's fixed.
+
+An Opus subagent is building the dev3 grading bridge and pulling the historical dev3 numbers (script_first,
+browser_use) for comparison.

@@ -57,7 +57,10 @@ def build_url(m, t, params):
 def classify(m: dict, url: str):
     from urllib.parse import unquote, urlparse
     p = urlparse(url)
-    s = unquote(p.path) + (f"?{p.query}" if p.query else "")
+    path = unquote(p.path) or "/"
+    if p.netloc and p.netloc.lower() != m["site"].lower():
+        path = "//" + p.netloc.lower() + path
+    s = path + (f"?{p.query}" if p.query else "")
     for t in m["templates"]:
         if any(re.match(rx, s) for rx in t["regexes"]):
             return t
@@ -70,7 +73,7 @@ def generate(m: dict, plan: dict, task_text: str = "", start_url: str | None = N
     steps = plan.get("steps") or []
     if not steps:
         raise PlanError("plan has no steps")
-    if steps[0].get("do") not in ("open", "api", "search"):
+    if steps[0].get("do") not in ("open", "api", "open_url"):
         # The plan starts "where the user is": load the start page and infer its page kind from the map.
         start_url = start_url or m["base_url"]
         st_t = classify(m, start_url)
@@ -85,7 +88,7 @@ def generate(m: dict, plan: dict, task_text: str = "", start_url: str | None = N
                 url = build_url(m, t, st.get("params") or {})
             else:
                 url = m["base_url"].rstrip("/") + next(p for p in t["patterns"] if "{" not in p)
-            lines += [f"    goto(page, {url!r})", f"    expect_page(page, {t['regexes']!r}, {t['id']!r})", "    r.append(page.url)"]
+            lines += [f"    goto(page, {url!r})", f"    expect_page(page, {t['regexes']!r}, {t['id']!r}, {m['site']!r})", "    r.append(page.url)"]
             cur = t["id"]
         elif do == "follow":
             c = _conn(m, st.get("connector"))
@@ -100,7 +103,7 @@ def generate(m: dict, plan: dict, task_text: str = "", start_url: str | None = N
                     raise PlanError(f"step {i}: follow {c['id']} needs 'match'")
                 lines.append(f"    follow(page, {c['link_sel']!r}, {str(match)!r}, {c.get('match_by', 'text')!r}, next_sel={nxt['link_sel'] if nxt else None!r})")
             tt = _t(m, c["to"])
-            lines += [f"    expect_page(page, {tt['regexes']!r}, {tt['id']!r})", "    r.append(page.url)"]
+            lines += [f"    expect_page(page, {tt['regexes']!r}, {tt['id']!r}, {m['site']!r})", "    r.append(page.url)"]
             cur = c["to"]
         elif do == "read":
             t = _t(m, st.get("template") or cur)
@@ -168,17 +171,46 @@ def generate(m: dict, plan: dict, task_text: str = "", start_url: str | None = N
                 lines.append(f"    goto(page, {m['base_url']!r})")
             lines += [f"    search_form(page, {a['input_selector']!r}, {str(q)!r})", "    r.append(page.url)"]
             cur = None  # landing page kind is decided by the site (exact title match → article)
+        elif do == "open_url":
+            url = str(st.get("url") or "")
+            known = {p["url"] for p in m.get("pages", [])} | {l["url"] for l in m.get("links", [])}
+            if url not in known and url.rstrip("/") not in {k.rstrip("/") for k in known}:
+                raise PlanError(f"step {i}: open_url {url!r} is not in the map's page/link index (copy a URL exactly from 'Known pages')")
+            t = classify(m, url)
+            lines += [f"    goto(page, {url!r})", "    r.append(page.url)"]
+            cur = t["id"] if t else None
+        elif do == "find_text":
+            if not st.get("contains"):
+                raise PlanError(f"step {i}: find_text needs 'contains'")
+            lines.append(f"    r.append(find_text(page, {str(st['contains'])!r}))")
+        elif do == "page_title":
+            lines.append("    r.append(page_title(page))")
+        elif do == "fill_form":
+            forms = [f for t in m["templates"] if (cur is None or t["id"] == cur) for f in t.get("forms", [])]
+            f = next((x for x in forms if x["id"] == st.get("form")), None)
+            if not f:
+                raise PlanError(f"step {i}: unknown form {st.get('form')!r} on page kind {cur!r}; known {[x['id'] for x in forms]}")
+            vals = st.get("values") or {}
+            bad = [k for k in vals if k not in f["fields"]]
+            if bad:
+                raise PlanError(f"step {i}: unknown form fields {bad}; fields are {list(f['fields'])}")
+            fields = {k: {"selector": v["selector"], "type": v["type"]} for k, v in f["fields"].items() if k in vals}
+            sub = f.get("submit") if st.get("submit", True) else None
+            lines.append(f"    r.append(fill_form(page, {fields!r}, {vals!r}, {sub!r}))")
+            if sub:
+                cur = None
         else:
             raise PlanError(f"step {i}: unknown op {do!r}")
     spec = plan.get("answer") or {}
     if not isinstance(spec.get("from", -1), int) or not -len(steps) <= spec.get("from", -1) < len(steps):
         raise PlanError(f"answer.from must be a step index 0..{len(steps) - 1}")
-    kinds = {"open": "url", "follow": "url", "search": "url", "read": "record", "kv": "value", "list": "list", "api": "list"}
+    kinds = {"open": "url", "follow": "url", "search": "url", "read": "record", "kv": "value", "list": "list", "api": "list",
+             "open_url": "url", "find_text": "value", "page_title": "value", "fill_form": "url"}
     src_kind = kinds.get(steps[spec.get("from", -1)].get("do"))
     op = spec.get("op", "get")
     if src_kind == "list" and op == "get":
-        raise PlanError("answer: step result is a LIST; use op first|find|count|min_by|max_by|join (find needs match_field + equals)")
-    if src_kind != "list" and op in ("first", "find", "count", "min_by", "max_by", "join"):
+        raise PlanError("answer: step result is a LIST; use op first|find|count|count_where|sum|min_by|max_by|join (find/count_where need match_field + equals)")
+    if src_kind != "list" and op in ("first", "find", "count", "count_where", "sum", "min_by", "max_by", "join"):
         raise PlanError(f"answer: op {op} needs a list, but step {spec.get('from')} returns a {src_kind}")
     if op == "find" and not (spec.get("match_field") and spec.get("equals")):
         raise PlanError("answer: op find needs match_field and equals")

@@ -115,7 +115,8 @@ def verify_template(t: dict, label: dict, connectors: list[dict], shown: list[st
                 notes.append(f"could not load {u}: {str(e)[:80]}")
 
         def score_field(sel, attr):
-            hits = sum(1 for p in pages if (lambda r: r[0] >= 1 and r[1] not in (None, ""))(_field_ok(p, sel, attr)))
+            # a FIELD must match exactly one element; several matches = a per-item value that belongs in a list
+            hits = sum(1 for p in pages if (lambda r: r[0] == 1 and r[1] not in (None, ""))(_field_ok(p, sel, attr)))
             return hits / max(1, len(pages))
 
         # ancestors used by the template's fields (e.g. "div.col-sm-6.product_main"), for anchoring
@@ -127,6 +128,7 @@ def verify_template(t: dict, label: dict, connectors: list[dict], shown: list[st
                 dv2 = anchor(dv, anchors, pages)
                 notes.append(f"field {f['name']}: {values} in {sel!r} vary across instances (values, not structure) → {dv2!r}")
                 sel = dv2
+            sel = anchor(sel, anchors, pages)
             st = score_field(sel, f["attr"])
             if st < 1.0:  # try more general selectors that stay unique (count == 1) on each page
                 best = (st, sel)
@@ -142,6 +144,9 @@ def verify_template(t: dict, label: dict, connectors: list[dict], shown: list[st
                 st, sel = best
             if st < KEEP:
                 notes.append(f"field {f['name']} dropped: works on {st:.0%} of instances")
+                continue
+            if any(x["selector"] == sel and x["attr"] == f["attr"] for x in res["fields"]):
+                notes.append(f"field {f['name']} dropped: same element as another field ({sel!r})")
                 continue
             res["fields"].append({**f, "selector": sel, "stability": round(st, 2), "optional": st < SOLID})
 

@@ -139,14 +139,17 @@
   }
  },
  "w04|{\"field\": \"elevation_m\", \"kind\": \"number\", \"title\": \"Mount Everest\"}": {
-  "value": "8,849 m",
+  "value": "8,848.86 m",
   "accept": [
-   "8849",
-   "8,849"
+   "8,848.86",
+   "8848.86",
+   "8,849",
+   "8849"
   ],
   "computed_at": "2026-11-19T01:10:00+00:00",
   "extra": {
-   "source": "hand-set well-established fact; api.php needs a contact UA (see LOG)"
+   "source": "hand-set well-established fact; api.php needs a contact UA (see LOG)",
+   "note": "corrected 01:55: page states 8,848.86 m (hand-set 8,849 was a rounding)"
   }
  },
  "w05|{\"field\": \"designer\", \"title\": \"Rust (programming language)\"}": {

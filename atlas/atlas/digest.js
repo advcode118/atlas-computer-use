@@ -139,12 +139,20 @@
   out.text_leaves = leaves;
 
   // Forms (GET forms are safe to probe; POST forms are never submitted by the mapper).
-  out.forms = [...document.querySelectorAll('form')].slice(0, 6).map((f) => ({
+  // Forms. Many demo/SPA pages put inputs in a <div>, not a <form>: treat main as a pseudo-form if it has 2+ inputs outside forms.
+  const formEls = [...document.querySelectorAll('form')].filter((f) => vis(f));
+  const loose = [...main.querySelectorAll('input, select, textarea')].filter((i) => !i.closest('form') && i.type !== 'hidden' && vis(i));
+  if (loose.length >= 2) formEls.push(main);
+  out.forms = formEls.slice(0, 6).map((f) => ({
     sel: uniq(f), method: (f.getAttribute('method') || 'get').toLowerCase(), action: f.getAttribute('action') || '',
-    inputs: [...f.querySelectorAll('input, select, textarea')].filter((i) => i.type !== 'hidden').slice(0, 8).map((i) => ({
-      sel: uniq(i), visible: vis(i), name: i.name || '', type: i.type || i.tagName.toLowerCase(), placeholder: i.placeholder || '', aria: i.getAttribute('aria-label') || '' })),
+    inputs: [...f.querySelectorAll('input, select, textarea')].filter((i) => i.type !== 'hidden').slice(0, 24).map((i) => ({
+      sel: uniq(i), visible: vis(i), name: i.name || '', id: i.id || '', type: i.type || i.tagName.toLowerCase(), placeholder: i.placeholder || '', aria: i.getAttribute('aria-label') || '',
+      label: cut(((i.labels && i.labels[0] && txt(i.labels[0])) || (i.closest('label') && txt(i.closest('label'))) || ''), 50),
+      value: (i.type === 'radio' || i.type === 'checkbox') ? (i.value || '') : '',
+      options: i.tagName === 'SELECT' ? [...i.options].slice(0, 15).map((o) => cut(o.text, 30)) : undefined })),
     hidden: [...f.querySelectorAll('input[type=hidden]')].slice(0, 6).map((i) => [i.name, cut(i.value || '', 30)]),
-    submit: (() => { const b = f.querySelector('button[type=submit], input[type=submit], button:not([type])'); return b ? uniq(b) : null; })(),
+    submit: (() => { const b = f.querySelector('button[type=submit], input[type=submit], button:not([type]), button, input[type=button]'); return b ? uniq(b) : null; })(),
+    submit_text: (() => { const b = f.querySelector('button[type=submit], input[type=submit], button:not([type]), button, input[type=button]'); return b ? cut(txt(b) || b.value || '', 30) : null; })(),
   }));
 
   // Link groups: links bucketed by a GENERAL container selector (same on every instance of a template),

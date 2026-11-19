@@ -1,0 +1,595 @@
+{
+ "schema": "atlas/0.1",
+ "site": "books.toscrape.com",
+ "base_url": "https://books.toscrape.com/",
+ "created_at": "2026-11-19T01:12:46",
+ "mapper": {
+  "model": "gpt-6.1-sol",
+  "crawl_pages": 27,
+  "cost_usd": 0.0446,
+  "timing_s": {
+   "crawl": 0.0,
+   "label": 23.5,
+   "verify": 4.4
+  },
+  "partial": null
+ },
+ "templates": [
+  {
+   "id": "book_catalogue",
+   "cluster_id": "page",
+   "name": "book_catalogue",
+   "purpose": "Displays a paginated catalogue of books, either across all products or within a selected category.",
+   "patterns": [
+    "/index.html",
+    "/catalogue/page-{n}.html",
+    "/catalogue/category/books_1/{p}.html",
+    "/catalogue/category/books/{p}/{p1}.html"
+   ],
+   "regexes": [
+    "^/index\\.html(\\?.*)?$",
+    "^/catalogue/page\\-(?P<n>\\d+)\\.html(\\?.*)?$",
+    "^/catalogue/category/books_1/(?P<p>[^/:]+)\\.html(\\?.*)?$",
+    "^/catalogue/category/books/(?P<p>[^/:]+)/(?P<p1>[^/:]+)\\.html(\\?.*)?$"
+   ],
+   "examples": [
+    "https://books.toscrape.com/index.html",
+    "https://books.toscrape.com/catalogue/category/books_1/index.html",
+    "https://books.toscrape.com/catalogue/category/books/travel_2/index.html",
+    "https://books.toscrape.com/catalogue/category/books/mystery_3/index.html",
+    "https://books.toscrape.com/catalogue/category/books/historical-fiction_4/index.html",
+    "https://books.toscrape.com/catalogue/category/books/sequential-art_5/index.html",
+    "https://books.toscrape.com/catalogue/category/books/classics_6/index.html",
+    "https://books.toscrape.com/catalogue/page-2.html",
+    "https://books.toscrape.com/catalogue/page-1.html",
+    "https://books.toscrape.com/catalogue/page-3.html",
+    "https://books.toscrape.com/catalogue/page-4.html",
+    "https://books.toscrape.com/catalogue/page-5.html",
+    "https://books.toscrape.com/catalogue/category/books_1/page-2.html",
+    "https://books.toscrape.com/catalogue/category/books_1/page-1.html",
+    "https://books.toscrape.com/catalogue/category/books_1/page-3.html",
+    "https://books.toscrape.com/catalogue/category/books_1/page-4.html",
+    "https://books.toscrape.com/catalogue/category/books_1/page-5.html",
+    "https://books.toscrape.com/catalogue/category/books/mystery_3/page-2.html",
+    "https://books.toscrape.com/catalogue/category/books/mystery_3/page-1.html",
+    "https://books.toscrape.com/catalogue/category/books/historical-fiction_4/page-2.html",
+    "https://books.toscrape.com/catalogue/category/books/historical-fiction_4/page-1.html",
+    "https://books.toscrape.com/catalogue/category/books/sequential-art_5/page-2.html"
+   ],
+   "n_instances": 22,
+   "fingerprint": {
+    "stable_tokens": [
+     "article.product_pod",
+     "aside.col-md-3",
+     "aside.col-sm-4",
+     "aside.sidebar",
+     "button.btn",
+     "div#messages",
+     "div#promotions",
+     "div#promotions_left",
+     "div.action",
+     "div.alert",
+     "div.alert-warning",
+     "div.col-md-9",
+     "div.col-sm-8",
+     "div.container-fluid",
+     "div.h1",
+     "div.image_container",
+     "div.page",
+     "div.page-header",
+     "div.page_inner",
+     "div.product_price",
+     "div.row",
+     "div.side_categories",
+     "footer.container-fluid",
+     "footer.footer",
+     "form.form-horizontal",
+     "header.container-fluid",
+     "header.header",
+     "img.thumbnail",
+     "li.col-lg-3",
+     "li.col-md-3",
+     "li.col-sm-4",
+     "li.col-xs-6",
+     "li.next",
+     "ol.row",
+     "p.Five",
+     "p.Four",
+     "p.One",
+     "p.Three",
+     "p.Two",
+     "p.availability",
+     "p.instock",
+     "p.price_color",
+     "p.star-rating",
+     "ul.breadcrumb",
+     "ul.nav",
+     "ul.nav-list",
+     "ul.pager"
+    ],
+    "n_tokens": 47,
+    "optional_tokens": [
+     "li.previous"
+    ],
+    "endpoints": []
+   },
+   "fields": [
+    {
+     "name": "catalogue_title",
+     "selector": "h1",
+     "attr": "text",
+     "description": "The selected category name or All products.",
+     "seen": "22/22",
+     "stability": 1.0,
+     "optional": false
+    },
+    {
+     "name": "demo_warning",
+     "selector": "div.alert.alert-warning",
+     "attr": "text",
+     "description": "Disclaimer about the demonstration website and its prices and ratings.",
+     "seen": "22/22",
+     "stability": 1.0,
+     "optional": false
+    }
+   ],
+   "lists": [
+    {
+     "name": "books",
+     "item_selector": "ol.row > li.col-xs-6.col-sm-4",
+     "description": "Books displayed on the current catalogue page.",
+     "fields": [
+      {
+       "name": "title",
+       "rel": "img.thumbnail",
+       "attr": "alt"
+      },
+      {
+       "name": "displayed_title",
+       "rel": "h3",
+       "attr": "text",
+       "truncated": true
+      },
+      {
+       "name": "price",
+       "rel": "p.price_color",
+       "attr": "text"
+      },
+      {
+       "name": "availability",
+       "rel": "p.instock.availability",
+       "attr": "text"
+      }
+     ],
+     "seen": "22/22",
+     "stability": 1.0,
+     "optional": false
+    }
+   ],
+   "kv": [],
+   "url_params": [
+    {
+     "slot": "n",
+     "meaning": "Page number in the main catalogue's page-{n}.html URL.",
+     "derivable": true,
+     "transform": "none"
+    },
+    {
+     "slot": "p",
+     "meaning": "Category path segment containing a name and opaque numeric identifier, or the catalogue filename in the books_1 pattern.",
+     "derivable": false,
+     "transform": "none"
+    },
+    {
+     "slot": "p1",
+     "meaning": "Filename within a category, such as index.html or page-2.html; discover through catalogue links.",
+     "derivable": false,
+     "transform": "none"
+    }
+   ],
+   "uncertain": [
+    "sub-agent: Per-book ratings cannot be mapped reliably: S14, S15, and S18 are not provided as fields within the books list.",
+    "sub-agent: The image alt attribute is expected to contain the full book title, while the visible heading may be truncated; alt values were not shown in the candidate samples.",
+    "sub-agent: No candidates were supplied for total result counts or the current pagination summary."
+   ],
+   "verified_on": 8,
+   "held_out": 7,
+   "labelled_by": "gpt-6.1-sol",
+   "rejected": []
+  },
+  {
+   "id": "book_detail",
+   "cluster_id": "catalogue_item",
+   "name": "book_detail",
+   "purpose": "Displays a book's title, price, stock status, rating, and product information.",
+   "patterns": [
+    "/catalogue/{p}/index.html"
+   ],
+   "regexes": [
+    "^/catalogue/(?P<p>[^/:]+)/index\\.html(\\?.*)?$"
+   ],
+   "examples": [
+    "https://books.toscrape.com/catalogue/a-light-in-the-attic_1000/index.html",
+    "https://books.toscrape.com/catalogue/tipping-the-velvet_999/index.html",
+    "https://books.toscrape.com/catalogue/soumission_998/index.html",
+    "https://books.toscrape.com/catalogue/sharp-objects_997/index.html",
+    "https://books.toscrape.com/catalogue/sapiens-a-brief-history-of-humankind_996/index.html"
+   ],
+   "n_instances": 5,
+   "fingerprint": {
+    "stable_tokens": [
+     "article.product_page",
+     "article.product_pod",
+     "button.btn",
+     "div#content_inner",
+     "div#messages",
+     "div#product_description",
+     "div#product_gallery",
+     "div#promotions",
+     "div#reviews",
+     "div.alert",
+     "div.alert-warning",
+     "div.carousel",
+     "div.carousel-inner",
+     "div.col-sm-6",
+     "div.col-sm-8",
+     "div.container-fluid",
+     "div.content",
+     "div.h1",
+     "div.image_container",
+     "div.item",
+     "div.page",
+     "div.page_inner",
+     "div.product_main",
+     "div.product_price",
+     "div.row",
+     "div.thumbnail",
+     "footer.container-fluid",
+     "footer.footer",
+     "header.container-fluid",
+     "header.header",
+     "img.thumbnail",
+     "li.col-lg-3",
+     "li.col-md-3",
+     "li.col-sm-4",
+     "li.col-xs-6",
+     "p.One",
+     "p.Three",
+     "p.availability",
+     "p.instock",
+     "p.price_color",
+     "p.star-rating",
+     "table.table",
+     "table.table-striped",
+     "ul.breadcrumb",
+     "ul.row"
+    ],
+    "n_tokens": 45,
+    "optional_tokens": [
+     "p.Five",
+     "p.Four"
+    ],
+    "endpoints": []
+   },
+   "fields": [
+    {
+     "name": "title",
+     "selector": "h1",
+     "attr": "text",
+     "description": "Book title.",
+     "seen": "5/5",
+     "stability": 1.0,
+     "optional": false
+    },
+    {
+     "name": "price",
+     "selector": "div.col-sm-6.product_main p.price_color",
+     "attr": "text",
+     "description": "Displayed book price, including currency; also available in the product information table.",
+     "seen": "4/5",
+     "stability": 1.0,
+     "optional": false
+    },
+    {
+     "name": "availability",
+     "selector": "div.col-sm-6.product_main p.instock.availability",
+     "attr": "text",
+     "description": "Stock status and available quantity; also available in the product information table.",
+     "seen": "4/5",
+     "stability": 1.0,
+     "optional": false
+    },
+    {
+     "name": "rating",
+     "selector": "div.col-sm-6.product_main p.star-rating",
+     "attr": "class",
+     "description": "Star rating encoded as a word in the element's class.",
+     "seen": "5/5",
+     "stability": 1.0,
+     "optional": false
+    }
+   ],
+   "lists": [
+    {
+     "name": "recently_viewed_books",
+     "item_selector": "ul.row > li.col-xs-6.col-sm-4",
+     "description": "Optional list of recently viewed books.",
+     "fields": [
+      {
+       "name": "title",
+       "rel": "h3",
+       "attr": "text"
+      },
+      {
+       "name": "image_description",
+       "rel": "img.thumbnail",
+       "attr": "alt"
+      },
+      {
+       "name": "price",
+       "rel": "p.price_color",
+       "attr": "text"
+      },
+      {
+       "name": "availability",
+       "rel": "p.instock.availability",
+       "attr": "text"
+      }
+     ],
+     "seen": "2/5",
+     "stability": 0.8,
+     "optional": false
+    }
+   ],
+   "kv": [
+    {
+     "name": "product_information",
+     "selector": "table.table.table-striped",
+     "description": "Complete product attributes, including identifier, prices, tax, stock quantity, and review count.",
+     "example_keys": [
+      "UPC",
+      "Product Type",
+      "Price (excl. tax)",
+      "Price (incl. tax)",
+      "Tax",
+      "Availability",
+      "Number of reviews"
+     ],
+     "seen": "5/5",
+     "stability": 1.0,
+     "optional": false
+    }
+   ],
+   "url_params": [
+    {
+     "slot": "p",
+     "meaning": "Book-specific URL segment combining a title slug and an opaque numeric identifier.",
+     "derivable": false,
+     "transform": "none"
+    }
+   ],
+   "uncertain": [
+    "sub-agent: S20 and S21 occur on four of five instances; use S4 for prices and availability when these fields are absent.",
+    "sub-agent: S8 is reported on all instances, but its Three rating may belong to a recently viewed book on some pages rather than the current book.",
+    "sub-agent: No candidate exposes the actual product description or the current book's category value; S10 is only the description heading.",
+    "sub-agent: The recently viewed list is optional and was seen on only two of five instances.",
+    "field rating: ['Three'] in 'p.star-rating.Three' vary across instances (values, not structure) \u2192 'div.col-sm-6.product_main p.star-rating'"
+   ],
+   "verified_on": 5,
+   "held_out": 3,
+   "labelled_by": "gpt-6.1-sol",
+   "rejected": []
+  }
+ ],
+ "connectors": [
+  {
+   "from": "book_catalogue",
+   "to": "book_catalogue",
+   "link_sel": "li.next a",
+   "share": 1.0,
+   "presence": 0.82,
+   "links_per_page": 1.0,
+   "sample_texts": [
+    "next",
+    "next",
+    "next",
+    "next"
+   ],
+   "id": "C10",
+   "name": "next_page",
+   "description": "Open the next page of the current catalogue when available.",
+   "role": "next_page",
+   "match_by": "text",
+   "verified_presence": 0.75,
+   "labelled": true
+  },
+  {
+   "from": "book_catalogue",
+   "to": "book_catalogue",
+   "link_sel": "li.previous a",
+   "share": 1.0,
+   "presence": 0.5,
+   "links_per_page": 1.0,
+   "sample_texts": [
+    "previous",
+    "previous",
+    "previous",
+    "previous"
+   ],
+   "id": "C11",
+   "name": "previous_page",
+   "description": "Open the previous page of the current catalogue when available.",
+   "role": "navigate",
+   "match_by": "text",
+   "verified_presence": 0.12,
+   "labelled": true
+  },
+  {
+   "from": "book_catalogue",
+   "to": "book_detail",
+   "link_sel": "div.image_container a",
+   "share": 1.0,
+   "presence": 1.0,
+   "links_per_page": 18.5,
+   "sample_texts": [],
+   "id": "C5",
+   "verified_presence": 1.0,
+   "labelled": false
+  },
+  {
+   "from": "book_catalogue",
+   "to": "book_detail",
+   "link_sel": "article.product_pod a",
+   "share": 1.0,
+   "presence": 1.0,
+   "links_per_page": 18.5,
+   "sample_texts": [
+    "A Light in the ...",
+    "Tipping the Velvet",
+    "Soumission",
+    "Sharp Objects"
+   ],
+   "id": "C6",
+   "name": "open_book",
+   "description": "Open a book's detail page using its displayed title.",
+   "role": "navigate",
+   "match_by": "text",
+   "verified_presence": 1.0,
+   "labelled": true
+  },
+  {
+   "from": "book_catalogue",
+   "to": "book_catalogue",
+   "link_sel": "ul.nav.nav-list a",
+   "share": 1.0,
+   "presence": 1.0,
+   "links_per_page": 51.0,
+   "sample_texts": [
+    "Books",
+    "Travel",
+    "Mystery",
+    "Historical Fiction"
+   ],
+   "id": "C7",
+   "name": "browse_category",
+   "description": "Open the complete Books catalogue or a named book category.",
+   "role": "navigate",
+   "match_by": "text",
+   "verified_presence": 1.0,
+   "labelled": true
+  },
+  {
+   "from": "book_catalogue",
+   "to": "book_catalogue",
+   "link_sel": "ul.breadcrumb a",
+   "share": 1.0,
+   "presence": 1.0,
+   "links_per_page": 1.5,
+   "sample_texts": [
+    "Home",
+    "Home",
+    "Home",
+    "Books"
+   ],
+   "id": "C8",
+   "name": "open_parent_catalogue",
+   "description": "Follow a breadcrumb such as Home or Books to a parent catalogue.",
+   "role": "navigate",
+   "match_by": "text",
+   "verified_presence": 1.0,
+   "labelled": true
+  },
+  {
+   "from": "book_catalogue",
+   "to": "book_catalogue",
+   "link_sel": "div.col-sm-8.h1 a",
+   "share": 1.0,
+   "presence": 1.0,
+   "links_per_page": 1.0,
+   "sample_texts": [
+    "Books to Scrape",
+    "Books to Scrape",
+    "Books to Scrape",
+    "Books to Scrape"
+   ],
+   "id": "C9",
+   "verified_presence": 1.0,
+   "labelled": false
+  },
+  {
+   "from": "book_detail",
+   "to": "book_detail",
+   "link_sel": "div.image_container a",
+   "share": 1.0,
+   "presence": 0.8,
+   "links_per_page": 2.5,
+   "sample_texts": [],
+   "id": "C1",
+   "verified_presence": 0.8,
+   "labelled": false
+  },
+  {
+   "from": "book_detail",
+   "to": "book_detail",
+   "link_sel": "article.product_pod a",
+   "share": 1.0,
+   "presence": 0.8,
+   "links_per_page": 2.5,
+   "sample_texts": [
+    "A Light in the ...",
+    "Tipping the Velvet",
+    "A Light in the ...",
+    "Soumission"
+   ],
+   "id": "C2",
+   "name": "open_recently_viewed_book",
+   "description": "Open a book through its title in the recently viewed list.",
+   "role": "navigate",
+   "match_by": "text",
+   "verified_presence": 0.8,
+   "labelled": true
+  },
+  {
+   "from": "book_detail",
+   "to": "book_catalogue",
+   "link_sel": "ul.breadcrumb a",
+   "share": 1.0,
+   "presence": 1.0,
+   "links_per_page": 3.0,
+   "sample_texts": [
+    "Home",
+    "Books",
+    "Poetry",
+    "Home"
+   ],
+   "id": "C3",
+   "name": "browse_book_category",
+   "description": "Navigate to the book's category or a parent catalogue page through breadcrumb links.",
+   "role": "navigate",
+   "match_by": "text",
+   "verified_presence": 1.0,
+   "labelled": true
+  },
+  {
+   "from": "book_detail",
+   "to": "book_catalogue",
+   "link_sel": "div.col-sm-8.h1 a",
+   "share": 1.0,
+   "presence": 1.0,
+   "links_per_page": 1.0,
+   "sample_texts": [
+    "Books to Scrape",
+    "Books to Scrape",
+    "Books to Scrape",
+    "Books to Scrape"
+   ],
+   "id": "C4",
+   "verified_presence": 1.0,
+   "labelled": false
+  }
+ ],
+ "site_actions": [],
+ "probes": [],
+ "version": 1,
+ "parent": null
+}

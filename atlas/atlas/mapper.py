@@ -90,7 +90,8 @@ def map_site(site: str, model: str = "gpt-6.1-sol", recrawl: bool = False, only:
         if c["from"] in {rename[t["id"]] for t in keep if t["id"] in rename}:
             conns.append(c)
     final.sort(key=lambda t: -max(cluster.specificity(p) for p in t["patterns"]))
-    cost = llm.spent() - spent0
+    # Sum this run's own calls (a ledger delta would include other processes running at the same time).
+    cost = sum(labels[t["id"]]["usd"] for t in todo) + sa.get("usd", 0.0)
     m = {"schema": "atlas/0.1", "site": site, "base_url": cfg["base_url"], "created_at": store.now(),
          "mapper": {"model": model, "crawl_pages": len(crawl_data["pages"]), "cost_usd": round(cost, 4),
                     "timing_s": {"crawl": round(t_crawl, 1), "label": round(t_label, 1), "verify": round(t_verify, 1)},
@@ -98,6 +99,10 @@ def map_site(site: str, model: str = "gpt-6.1-sol", recrawl: bool = False, only:
          "templates": final, "connectors": conns, "site_actions": sa["actions"],
          "probes": [{"input": p.get("input_sel"), "landed": p.get("landed_url"),
                      "endpoints": [r["url"] for r in p.get("typing_requests", []) if "shape" in r]} for p in crawl_data.get("probes", [])]}
+    m["pages"], m["links"] = page_index(crawl_data, cfg, final)
+    for t in final:  # forms from the template's first instance (code only; never submitted while mapping)
+        if "forms" not in t:
+            t["forms"] = template_forms(pages_by_url.get(t["examples"][0]))
     notes += [f"site action rejected: {x}" for x in sa["rejected"]]
     # Gate: every template must have something usable (an element or a connector) to be activated.
     empty = [t["id"] for t in final if not (t["fields"] or t["lists"] or t["kv"]) and not any(c["from"] == t["id"] and c.get("labelled") for c in conns)]
@@ -111,3 +116,56 @@ def map_site(site: str, model: str = "gpt-6.1-sol", recrawl: bool = False, only:
         f"{sum(len(t['fields']) + len(t['lists']) + len(t['kv']) for t in final)} elements, {len(conns)} connectors, "
         f"{len(m['site_actions'])} site actions, ${cost:.4f}, {len(notes)} notes")
     return {"version": v, "map": m, "notes": notes, "cost": cost, "active": activate and ok}
+
+
+def page_index(crawl_data, cfg, templates):
+    """Instance-level index: every crawled page (title, h1, headings) and every in-site link seen (anchor texts),
+    even pages never visited. This is what lets a nav task open a deep page in one shot."""
+    import re as _re
+    from .codegen import classify
+    allow, deny = _re.compile(cfg["allow"]), _re.compile(cfg["deny"])
+    m_stub = {"site": crawl_data["site"], "templates": templates}
+    pages, seen = [], set()
+    for p in crawl_data["pages"]:
+        if p.get("status") != 200:
+            continue
+        t = classify(m_stub, p["url"])
+        pages.append({"url": p["url"], "title": p.get("title", "")[:120],
+                      "h1": next((h["text"] for h in p.get("headings", []) if h["tag"] == "h1"), "")[:120],
+                      "headings": [h["text"][:60] for h in p.get("headings", [])[:10]],
+                      "template": t["id"] if t else None})
+        seen.add(p["url"])
+    links = {}
+    for p in crawl_data["pages"]:
+        for g in p.get("link_groups", []):
+            for h, txt in zip(g["hrefs"], g["texts"]):
+                h = h.split("#")[0]
+                if h in seen or not allow.search(h) or deny.search(h):
+                    continue
+                e = links.setdefault(h, {"url": h, "texts": []})
+                if txt and txt not in e["texts"] and len(e["texts"]) < 3:
+                    e["texts"].append(txt[:60])
+    return pages, list(links.values())[:5000]
+
+
+def template_forms(digest):
+    if not digest:
+        return []
+    out = []
+    for i, f in enumerate(digest.get("forms", [])):
+        fields, used = {}, set()
+        for inp in f["inputs"]:
+            if inp["type"] in ("submit", "button", "image", "reset"):
+                continue
+            key = (inp.get("label") or inp.get("placeholder") or inp.get("aria") or inp.get("name") or inp.get("id") or inp["type"]).strip()[:40]
+            if inp["type"] in ("radio", "checkbox") and inp.get("value"):
+                key = f"{key} [{inp['value']}]" if inp.get("label") != inp.get("value") else key
+            k, n = key, 2
+            while k in used:
+                k, n = f"{key} #{n}", n + 1
+            used.add(k)
+            fields[k] = {"selector": inp["sel"], "type": inp["type"], "name": inp.get("name"), "options": inp.get("options")}
+        if fields:
+            out.append({"id": f"F{i + 1}", "selector": f["sel"], "method": f["method"], "action": f["action"],
+                        "fields": fields, "submit": f.get("submit"), "submit_text": f.get("submit_text")})
+    return out

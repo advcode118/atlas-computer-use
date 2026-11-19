@@ -24,9 +24,15 @@ def core(skel_sets: list[set], share=0.5) -> set:
     return {t for t, n in c.items() if n >= need}
 
 
+BASE_HOST = None  # set by build(): URLs on other hosts of the same site get a "//host" prefix in their key
+
+
 def _path(url):
     p = urlparse(url)
-    return unquote(p.path), p.query
+    path = unquote(p.path) or "/"
+    if BASE_HOST and p.netloc and p.netloc.lower() != BASE_HOST:
+        path = "//" + p.netloc.lower() + path
+    return path, p.query
 
 
 def derive_pattern(urls: list[str]) -> tuple[str, str]:
@@ -97,6 +103,8 @@ def name_for(pattern: str, used: set) -> str:
 
 
 def build(crawl: dict) -> dict:
+    global BASE_HOST
+    BASE_HOST = crawl["site"].lower()
     pages = [p for p in crawl["pages"] if p.get("status") == 200]
     sk = [set(p["skeleton"]) for p in pages]
     # 1. Split by URL shape, then by DOM skeleton inside each shape.

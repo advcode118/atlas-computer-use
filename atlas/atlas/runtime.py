@@ -14,6 +14,8 @@ from .actions import catalog
 from .codegen import PlanError, generate
 
 PLANNER = """You plan browser tasks on ONE website using its stored map. You never write code or CSS.
+The map was built BEFOREHAND: the site was crawled, its page kinds, links, forms and search were recorded and
+verified in advance. Trust it; do not plan exploration. Pick known pages, connectors and actions directly.
 Return JSON {"steps": [...], "answer": {...}} where steps use ONLY these ops:
  {"do":"open","template":T,"params":{slot: value}}      open a page kind (only kinds marked OPENABLE; give url params if listed)
  {"do":"follow","connector":"C7","match":"link text"}  follow a connector FROM the current page kind (it pages through results by itself);
@@ -23,11 +25,19 @@ Return JSON {"steps": [...], "answer": {...}} where steps use ONLY these ops:
  {"do":"kv","template":T,"kv":"infobox","key":"Born"}  read one labelled row of a key-value table
  {"do":"api","action":"name","params":{...}}            call a site JSON action (no browser; fastest)
  {"do":"search","action":"name","params":{"query":"..."}}  use the site's search box
-"answer": {"from": step_index, "op": "get|first|find|count|min_by|max_by|join", "field": "name", "by": "numeric field for min/max",
+ {"do":"open_url","url":"..."}                         open a page from 'Known pages' (copy the URL exactly; fastest way to reach a deep page)
+ {"do":"find_text","contains":"phrase"}                return the table row / list item / paragraph on the current page containing the phrase
+ {"do":"page_title"}                                    return the current page's main heading (h1) or title
+ {"do":"fill_form","form":"F1","values":{"field key": "value"},"submit":true}   fill a form on the current page (keys exactly as listed)
+"answer": {"from": step_index, "op": "get|first|find|count|count_where|sum|min_by|max_by|join", "field": "name", "by": "numeric field for min/max",
            "match_field": "for find: item field to match", "equals": "for find: value to match"}
- get = a field of a read record (or the kv value); list results need first/find/count/min_by/max_by/join.
+ get = a field of a read record (or the kv value); list results need first/find/count/count_where/sum/min_by/max_by/join.
+ sum adds a numeric field over all items; count_where counts items whose match_field equals `equals`.
 Rules: each read/list/kv must run on the page kind the previous open/follow landed on. Prefer api actions and
-direct opens over clicking through. Use exact names from the map. Use the fewest steps."""
+direct opens over clicking through. Use exact names from the map. Use the fewest steps.
+To reach a specific page, prefer open_url with a matching known page. If the value is not a mapped field, use
+find_text with the key phrase from the task. For tasks that end on a page ("open the page about X"), finish with
+page_title as the answer. Search actions land on the site's results page; read its list next."""
 
 
 def site_summary(m: dict, hits: list[dict]) -> str:
@@ -61,6 +71,25 @@ def site_summary(m: dict, hits: list[dict]) -> str:
     return "\n".join(L)
 
 
+def forms_summary(m: dict, start_url: str) -> str:
+    from .codegen import classify
+    t = classify(m, start_url) if start_url else None
+    L = []
+    for tt in ([t] if t else []):
+        for f in tt.get("forms", []):
+            fl = ", ".join(f"{k!r} ({v['type']}{': ' + str(v['options'][:6]) if v.get('options') else ''})" for k, v in f["fields"].items())
+            L.append(f"Form {f['id']} on {tt['id']} (submit button {f.get('submit_text')!r}): fields {fl}")
+    return "\n".join(L)
+
+
+def pages_summary(site: str, task_text: str) -> str:
+    hits, _ = lookup.search_pages(site, task_text, k=14)
+    if not hits:
+        return ""
+    return "Known pages (from the map's index; visited = crawled, else seen as a link):\n" + "\n".join(
+        f"- {h['url']}  [{'visited' if h['visited'] else 'link'}] {h['label'][:90]}" for h in hits)
+
+
 def run_script(path: str, timeout=90) -> dict:
     t0 = time.perf_counter()
     try:
@@ -91,7 +120,9 @@ def solve(task: dict, model: str, max_calls: int = 2) -> dict:
         return out
     hits, ms = lookup.search(site, task["task"])
     out["lookup_ms"] = round(ms, 2)
-    base = site_summary(m, hits) + f"\n\nTask: {task['task']}\nThe user is on: {task.get('start_url', m['base_url'])}"
+    extra = "\n".join(x for x in (pages_summary(site, task["task"]), forms_summary(m, task.get("start_url"))) if x)
+    base = site_summary(m, hits) + ("\n" + extra if extra else "") + \
+        f"\n\nTask: {task['task']}\nThe user is on: {task.get('start_url', m['base_url'])}"
     feedback = ""
     while out["llm_calls"] < max_calls:
         r = llm.call(model, PLANNER, base + feedback, max_out=2500, tag=f"plan:{task.get('id', '')}")

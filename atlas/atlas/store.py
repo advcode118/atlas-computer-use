@@ -13,7 +13,7 @@ import time
 from pathlib import Path
 
 DB = Path(os.environ.get("ATLAS_DB", Path(__file__).resolve().parent.parent / "data" / "atlas.db"))
-EXPORT = Path(__file__).resolve().parent.parent / "maps"
+EXPORT = Path(os.environ.get("ATLAS_EXPORT", Path(__file__).resolve().parent.parent / "maps"))
 
 SCHEMA = """
 CREATE TABLE IF NOT EXISTS versions(
@@ -22,6 +22,7 @@ CREATE TABLE IF NOT EXISTS versions(
 CREATE TABLE IF NOT EXISTS active(site TEXT PRIMARY KEY, version INTEGER, changed_at TEXT, reason TEXT);
 CREATE TABLE IF NOT EXISTS events(ts TEXT, site TEXT, version INTEGER, event TEXT, detail TEXT);
 CREATE VIRTUAL TABLE IF NOT EXISTS action_fts USING fts5(site UNINDEXED, version UNINDEXED, action UNINDEXED, doc);
+CREATE VIRTUAL TABLE IF NOT EXISTS page_fts USING fts5(site UNINDEXED, url UNINDEXED, visited UNINDEXED, label UNINDEXED, doc);
 """
 
 
@@ -136,6 +137,17 @@ def reindex(site: str, version: int):
     from .actions import catalog
     c = conn()
     c.execute("DELETE FROM action_fts WHERE site=?", (site,))
-    for a in catalog(get(site, version)):
+    m = get(site, version)
+    for a in catalog(m):
         c.execute("INSERT INTO action_fts VALUES(?,?,?,?)", (site, version, a["name"], a["doc"]))
+    c.execute("DELETE FROM page_fts WHERE site=?", (site,))
+    import re as _re
+    from urllib.parse import unquote as _uq
+    for p in m.get("pages", []):
+        words = " ".join(_re.split(r"[/_.\-]+", _uq(p["url"].split("://", 1)[-1])))
+        c.execute("INSERT INTO page_fts VALUES(?,?,?,?,?)", (site, p["url"], 1, p["h1"] or p["title"],
+                  " ".join([p["title"], p["h1"], " ".join(p["headings"]), words])))
+    for l in m.get("links", []):
+        words = " ".join(_re.split(r"[/_.\-]+", _uq(l["url"].split("://", 1)[-1])))
+        c.execute("INSERT INTO page_fts VALUES(?,?,?,?,?)", (site, l["url"], 0, " / ".join(l["texts"]), " ".join(l["texts"]) + " " + words))
     c.commit()

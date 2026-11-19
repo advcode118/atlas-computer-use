@@ -105,7 +105,11 @@ def probe_forms(page, rec: Recorder, digest: dict, terms: list[str]) -> list[dic
     for form in digest.get("forms", []):
         if form["method"] != "get":
             continue
-        text_inputs = [i for i in form["inputs"] if i["type"] in ("text", "search") and i.get("visible")]
+        # Only SEARCH-like inputs are probed (type=search, or named/labelled search/query/find). Typing into a
+        # username or email field and pressing Enter would submit someone's form: mapping stays read-only.
+        searchy = lambda i: i["type"] == "search" or re.search(r"(?i)search|query|^q$|find|keyword", " ".join(
+            str(i.get(k) or "") for k in ("name", "id", "placeholder", "aria", "label")))
+        text_inputs = [i for i in form["inputs"] if i["type"] in ("text", "search") and i.get("visible") and searchy(i)]
         if not text_inputs or not terms:
             continue
         inp = text_inputs[0]
