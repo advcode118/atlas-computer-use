@@ -10,6 +10,7 @@ def main():
     ap = argparse.ArgumentParser(prog="atlas")
     sub = ap.add_subparsers(dest="cmd", required=True)
     a = sub.add_parser("map"); a.add_argument("site"); a.add_argument("--model", default="gpt-6.1-sol"); a.add_argument("--recrawl", action="store_true")
+    a.add_argument("--no-model", action="store_true", help="label page kinds by code (nollm_map.py): $0 mapping")
     a.add_argument("--state", default="anon", help="login state: anon (default) or a signed-in state saved with `auth save`")
     a = sub.add_parser("auth"); a.add_argument("action", choices=["save", "list"]); a.add_argument("site", nargs="?"); a.add_argument("state", nargs="?")
     a.add_argument("--url", help="login page to open (default: the site's home page)")
@@ -24,7 +25,10 @@ def main():
     from . import llm, lookup, store
     if args.cmd == "map":
         from .mapper import map_signed_in, map_site
-        if args.state == "anon":
+        if args.no_model and args.state == "anon":
+            from .nollm_map import map_site_nollm
+            map_site_nollm(args.site)
+        elif args.state == "anon":
             map_site(args.site, model=args.model, recrawl=args.recrawl)
         else:
             map_signed_in(args.site, args.state, model=args.model, recrawl=args.recrawl)

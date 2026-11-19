@@ -26,6 +26,7 @@ re-mapped, into a new version you can roll back.
 | (5) Co-founder log | **Kept live** | `LOG.md` |
 | Two sites, real outputs | **Done**: books.toscrape.com, en.wikipedia.org, then 30 CU dev3 sites | `maps/` |
 | Login states (day 2) | **Built + demoed**: one map per (site, login state), cookies from a storage-state file or Spider's session store, safe signed-in crawl, private export, `auth_expired` instead of heal | `auth.py`, `eval/auth_demo.py` |
+| Zero-model mapping (day 2, subagent) | **Built + measured (SPECULATIVE, n=15):** code-only labels, 15/15 vs 14/15 for the script arm, $0 vs $1.74 | `nollm_map.py`, `eval/results/nollm_experiment.md` |
 | Merge with Spider (day 2) | **Done**: `spider/` via git subtree (full history, files unmodified); Atlas imports only its session store | `spider/`, `auth.py` |
 
 **Correction (day 2):** the dev3 baseline was not complete. 21/160 rows failed on the OpenAI quota. On the rows that

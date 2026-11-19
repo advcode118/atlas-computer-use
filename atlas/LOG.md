@@ -427,3 +427,24 @@ detection. Fixed, and the Guru99 registration task (a user-given password) still
 
 **DECISION (overturnable):** with no map for a login state, a task fails with "map this state first". It does not
 silently use the signed-out map.
+
+**EXP (subagent, Opus): mapping with NO model, for the script arm.** I judged map-time labelling the approach least
+worth its cost: the ablation showed the mapping model made no difference, and the script writer reads raw selectors
+anyway. A subagent built `atlas/nollm_map.py`, which labels templates and site actions by code. It mapped 8 dev3 sites
+and ran their 15 tasks with Opus scripts:
+
+| | Normal maps (gpt-6.1-sol labels) | Code-labelled maps |
+|---|---|---|
+| Pass | 14/15 | **15/15** |
+| False accepts | 0 | 0 |
+| Mapping cost | $1.74 | **$0** |
+| Label + verify time | 639 s | 201 s |
+| Calls per task | 2.40 | 2.13 |
+| Map part of the prompt | 9.2k chars | 11.9k chars (+30%) |
+
+The one difference (MySQL MEDIUMINT) was the verifier parse bug, not the map. **SPECULATIVE:** one rep, 15 tasks, and
+the code changed under both runs mid-way. It says nothing about the DSL arm, which sees only names and probably still
+needs model labels.
+**Decision (overturnable):** for the script path, code-only maps are the default candidate (`python -m atlas map <site>
+--no-model`). The subagent's function-swapping was fragile; it is replaced by `labeller=` / `actions=` parameters on
+`map_site`.

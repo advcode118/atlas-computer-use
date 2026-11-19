@@ -21,7 +21,11 @@ def _shown(t, pages_by_url):
 
 
 def map_site(site: str, model: str = "gpt-6.1-sol", recrawl: bool = False, only: list[str] | None = None,
-             parent: int | None = None, activate: bool = True, crawl_data: dict | None = None, log=print) -> dict:
+             parent: int | None = None, activate: bool = True, crawl_data: dict | None = None, log=print,
+             labeller=None, actions=None) -> dict:
+    """labeller/actions: swap the two model steps (default agents.label_templates / agents.site_actions), e.g. the
+    code-only versions in nollm_map.py, which map a site with zero model calls."""
+    labeller, actions = labeller or agents.label_templates, actions or agents.site_actions
     cfg = SITES[site]
     t_start = time.perf_counter()
     spent0 = llm.spent()
@@ -46,8 +50,8 @@ def map_site(site: str, model: str = "gpt-6.1-sol", recrawl: bool = False, only:
     keep = [t for t in templates if t not in todo]
 
     t0 = time.perf_counter()
-    labels = agents.label_templates(todo, pages_by_url, connectors, model=model, log=log)
-    sa = agents.site_actions(crawl_data, templates, model=model, log=log) if not only else {"actions": (old or {}).get("site_actions", []), "usd": 0, "rejected": []}
+    labels = labeller(todo, pages_by_url, connectors, model=model, log=log)
+    sa = actions(crawl_data, templates, model=model, log=log) if not only else {"actions": (old or {}).get("site_actions", []), "usd": 0, "rejected": []}
     t_label = time.perf_counter() - t0
 
     t0 = time.perf_counter()

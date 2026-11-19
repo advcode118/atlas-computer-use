@@ -131,6 +131,13 @@ DSL = deterministic map arm, baseline = today's one-shot driver; cells are passe
 | spa_letcode_total | spa | I | – | – | pass (2 calls) |
 | spa_demoqa_origin | spa | I | – | – | pass (2 calls) |
 
+### Does the map itself still need a model?
+
+Probably not, for this path (SPECULATIVE: 15 tasks, 1 rep). A subagent built a code-only labeller (`nollm_map.py`)
+and mapped 8 dev3 sites: **15/15 vs 14/15** with the model-labelled maps (the one difference was the verifier parse
+bug), **$0 vs $1.74** mapping cost, 3× faster labelling, with a 30% larger prompt. The script writer leans on the
+page/link index and raw selectors, which code builds. The DSL path, which sees only names, is untested this way.
+
 ## 4. Login states (one map per state)
 
 Signed-in pages are different page kinds (`secure_area` replaces `login_page` in the demo), so each login state
