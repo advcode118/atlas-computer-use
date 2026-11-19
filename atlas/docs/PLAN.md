@@ -1,0 +1,149 @@
+# Atlas: durable site maps, one-shot Playwright from a map
+
+Status: prototype, local only. Live progress: [../LOG.md](../LOG.md).
+Tags: **SPECULATIVE** = not measured yet; the reason is given next to it.
+
+## 1. Goal in one paragraph
+
+Today an agent drives a site with one LLM-written script (one-shot), and falls back to 2–3 shots. Each shot pays
+for page context and a model call. Atlas pays once per site: the first visit builds a **map** (page templates,
+connectors between them, actions with grounded selectors and any JSON endpoint under the page), stores it as a
+versioned record, and reuses it. A later task becomes: **look up** the relevant actions (no model), one small model
+call to fill in parameters, **generate** a Playwright script from the map (no model), and run it. When the site
+changes, a cheap **staleness check** (DOM + network fingerprints) catches it, and only the broken templates are
+re-mapped, into a new version you can roll back.
+
+## 2. Risks (before architecture)
+
+| # | Risk | Likelihood / impact | Mitigation in this prototype |
+|---|---|---|---|
+| R1 | **Over-specified maps**: the map stores one post's or product's exact DOM, so it fails on the next one (the Instagram problem). | High / high | Templates come from **several instances**. A selector is stored only if it matches on ≥80% of the sampled instances, and it is re-checked on a **held-out instance** the model never saw. |
+| R2 | **Under-specified maps**: `/wiki/{x}` lumps articles, categories and special pages together, so actions misfire. | High / high | Clustering uses the URL shape **and** the DOM skeleton. Namespace-style prefixes (`Category:`) stay literal. Any URL that matches more than one template is flagged as ambiguous. |
+| R3 | **Silent staleness**: the site changes, the script still "runs" and returns wrong data. | Medium / very high (a wrong answer is worse than none) | Every action checks its **expectations** (selector counts, non-empty values) at run time. The staleness check compares fingerprints, and a broken selector means *broken*, not a guess. |
+| R4 | **LLM-invented selectors.** | High / high | Sub-agents may only choose from **candidate selectors the browser produced**. Code rejects anything else, then each surviving selector is executed on a held-out page. |
+| R5 | **ToS, robots and bot blocking** on real sites (Instagram, LinkedIn, Amazon). | High / high for the business | Prototype uses books.toscrape.com and Wikipedia only, at ≤1 request/s, honouring robots. Logged-in sites need a legal and product answer first (see Open questions). |
+| R6 | **Writes during mapping** (forms that buy, post or follow). | Medium / very high | Mapping is **read-only**: no POST forms are submitted, and only GET forms and typing in search boxes are probed. Spider's "hold the committing request back" idea is the path for writes later. |
+| R7 | **Personal data inside maps** (sample text from logged-in pages). | Medium (once logins exist) / high | Maps store selectors, shapes and short samples from public pages only. Logged-in maps would need sample redaction. **SPECULATIVE**: no logged-in sites were tested. |
+| R8 | **Cost of mapping larger than the savings** on rarely-used sites. | Medium / medium | Measured in the eval: mapping cost versus per-task saving gives a break-even task count. |
+| R9 | **AGPL contamination** if Spider code is copied. | Low (we don't copy) / high | Ideas only. See §9. |
+| R10 | **Eval overfitting**: tasks written by the same person (me) who built the mapper. | High / medium | Tasks are written before the eval runs, ground truth comes from an independent channel (MediaWiki API, raw HTML regex), and the results are reported with that caveat. |
+
+## 3. Architecture
+
+```
+            first visit (once per site, or per broken template)
+ ┌────────────┐   ┌──────────────┐   ┌──────────────────┐   ┌───────────────┐   ┌─────────────┐
+ │ crawl      │──▶│ cluster into │──▶│ sub-agent per    │──▶│ verify on     │──▶│ store as    │
+ │ (Playwright│   │ templates    │   │ chunk (LLM names │   │ held-out page │   │ version N   │
+ │ DOM+network│   │ URL × DOM    │   │ + picks from     │   │ (code, no LLM)│   │ (SQLite)    │
+ │ + GET-form │   │ skeleton     │   │ candidates)      │   │               │   │ + FTS index │
+ │ probes)    │   └──────────────┘   └──────────────────┘   └───────────────┘   └─────────────┘
+ └────────────┘          connectors between templates come from the link graph (no LLM)
+
+            every task
+ task ─▶ lookup (FTS5 + URL→template regex, ~ms) ─▶ 1 small LLM call: pick actions + params
+      ─▶ codegen (deterministic Python Playwright) ─▶ run ─▶ answer
+                                           └─ on failure: staleness check ─▶ partial re-map ─▶ new version
+```
+
+Modules (`atlas/`): `crawl.py` (DOM digest + network capture), `cluster.py` (templates, fingerprints),
+`agents.py` (per-chunk sub-agents, validation), `verify.py` (held-out checks), `store.py` (SQLite versions,
+FTS5, rollback), `lookup.py`, `codegen.py`, `stale.py`, `llm.py` (OpenAI and hard-capped ledger),
+`evalrun.py` (map arm vs one-shot baseline), `cli.py`.
+
+### Map schema (atlas/0.1, per version)
+- `templates[]`: `id`, `pattern` (e.g. `/catalogue/{slug}_{id}/index.html`), `regex`, `examples[]`, `purpose`,
+  `fingerprint` {`stable_selectors`, `endpoints` (method, URL pattern, JSON key shape)},
+  `elements` {name → selector, kind, `stability` = share of instances it matched}, `actions[]`, `uncertain[]`.
+- `connectors[]`: `from` template, `to` template, link selector, share of links that land on `to`.
+- `site_actions[]`: entry points like search, with a browser form path **and** an `http_json` path when an
+  endpoint was seen under the page (Spider's idea: no-click JSON is the fast tier).
+- Actions are a small step language (`goto`, `fill`, `press`, `click`, `wait`, `extract`, `extract_list`,
+  `follow`, `http_json`), so Playwright code is **generated by code, not by a model**.
+
+## 4. Sub-agents (per chunk)
+
+A **chunk** = one template cluster: its URL pattern, 2–3 instance digests and the endpoints seen on it. Each
+chunk goes to its own model call in parallel (thread pool), so a 30-template site maps in about the time of one
+call. Roles:
+
+| Sub-agent | Model | Input | Output (checked in code) |
+|---|---|---|---|
+| Template labeller | `gpt-6.1-sol` (default) / `gpt-6-luna` (cheap arm) / `gpt-6.2-sol` (quality arm) | one chunk | purpose, named elements, read actions, uncertainties |
+| Site-action writer | `gpt-6.1-sol` | forms + probed endpoints | entry actions (search), both a browser path and an `http_json` path |
+| Task planner (runtime) | `gpt-6-luna` | task + top-k actions from lookup | a plan: ordered action calls with parameters |
+
+Only names, purposes and choices come from models. Selectors, connectors, URL patterns and fingerprints come
+from code. (Same rule as Spider's flowmap: "the LLM only names things".)
+
+## 5. Staleness (beneath-page inspection)
+
+Per template, `stale.py` loads a **fresh instance** (not one used to build the map) and computes:
+1. **Action selectors**: does each stored selector still match, with the expected count? Any miss means `broken`.
+2. **DOM fingerprint**: Jaccard similarity of stable selector sets. Below 0.8 with no action misses means `drift`
+   (cosmetic change, keep the map but flag it).
+3. **Network shape**: the same endpoint patterns with the same JSON key sets. A missing endpoint or a changed shape
+   means `broken` for actions that use it.
+
+Result per template: `fresh | drift | broken`, plus a confidence value. A `broken` template is re-mapped alone, and
+the other templates are copied into the new version unchanged.
+
+Demo without waiting for a real redesign: Playwright `route()` rewrites the HTML on the fly (renaming classes) to
+simulate a redesign. **SPECULATIVE**: real redesigns also change URLs and flows. This only covers selector-level
+change.
+
+## 6. Versioning and rollback: options
+
+| Option | How | Pros | Cons |
+|---|---|---|---|
+| **A. Immutable whole-site versions + active pointer** (built) | Every map or re-map writes version N+1 with `parent`, a status (`candidate`, `active`, `retired`, `rolled_back`) and uncertainty flags. A candidate becomes active only when verification passes. | Simple, atomic rollback (move the pointer), easy to audit | Stores duplicate unchanged templates (small: a map is ~20–60 KB) |
+| B. Per-template versions | Each template carries its own version, and the site map is a manifest of template versions. | Partial re-maps are cheap, and rollback can be per template | Mixed manifests can combine templates that were never verified together |
+| C. Event log / diffs (git-like) | Store patches between maps. | Smallest, full history | Rebuilding means replaying, and diffs of JSON maps are hard to review |
+| D. Shadow + canary | Run the old and new versions side by side for some traffic, and promote the one with better success. | Safest at scale | Needs traffic, so it's a production feature, not a prototype one |
+
+Built: **A**, with per-template diffs reported on each new version (borrowing B's readability). Every version
+carries `uncertain[]` (e.g. "selector matched 2/3 instances", "URL matches two templates"). Recommended for
+production: **A + D**. **SPECULATIVE** because there's no traffic yet to tune promotion thresholds.
+
+## 7. Demo (what you can run)
+
+```bash
+cd atlas && python -m atlas map books.toscrape.com          # crawl, cluster, sub-agents, verify, store v1
+python -m atlas show books.toscrape.com                      # templates, actions, versions
+python -m atlas lookup books.toscrape.com "price of a book"  # ranked actions, timing in ms
+python -m atlas gen books.toscrape.com "In Mystery, what does 'Sharp Objects' cost?"   # writes a .py
+python atlas/generated/<file>.py                             # runs it
+python -m atlas stale books.toscrape.com --simulate-redesign # fresh / drift / broken per template
+python -m atlas versions books.toscrape.com ; python -m atlas rollback books.toscrape.com 1
+python -m atlas eval books.toscrape.com                      # map arm vs one-shot baseline
+```
+
+## 8. AWS-global design (design only, NOT built, all SPECULATIVE)
+
+SPECULATIVE because none of it has been load-tested. It's sized from the prototype's map sizes and lookup timings.
+- **Map registry**: DynamoDB global table, key `site#template`, version items, an active pointer per site. Maps are
+  small (KB), so they replicate to every region and lookups are local reads (single-digit ms).
+- **Search index for lookup**: an in-process FTS index per worker, built from the registry and refreshed on
+  version change (via DynamoDB Streams → SNS fan-out). No OpenSearch until there are more than ~10k sites.
+- **Mapping workers**: an SQS queue → ECS Fargate tasks with Playwright, in the region closest to the site's
+  hosting (some sites geo-block or geo-vary content). Per-site locks stop two workers re-mapping the same site.
+- **Staleness**: on-failure checks (cheap, triggered by runtime errors) plus a low-rate scheduled sweep
+  (EventBridge) over popular templates.
+- **Geo-varied sites**: a map can depend on locale (Amazon UK vs US), so the key should probably be
+  `site#locale#template`. **Open question.**
+
+## 9. License note (AGPL)
+
+Spider is AGPL-3.0. Copying its code into our repo, or running a modified Spider as a network service, would
+require us to offer our source under AGPL to its users. Atlas copies **no** Spider code. It takes design ideas
+only, and ideas aren't covered by copyright. If we later merge with Spider (for example, using its card executor
+as the `http_json` tier), that part, and anything combined with it into a single program, becomes AGPL. Using
+Spider as a separate process behind its MCP gateway is the usual way to keep the boundary clean. **Not legal
+advice; check before we ship.**
+
+## 10. Open questions for founders
+1. Logged-in sites (Instagram, LinkedIn): do we accept the ToS risk, and whose accounts? This decides most of R5 and R7.
+2. Are maps per user, per site or per site+locale? Logged-in pages differ per user.
+3. Do we merge with Spider (and accept AGPL for that part) or keep Atlas separate and talk to Spider over MCP?
+4. Map sharing: if one customer's agent maps a site, can another customer reuse the map? It's a big cost win, but has privacy and contract implications.
+5. Price of `gpt-6.2-sol` (unconfirmed, budgeted at an assumed $5/$25 per Mtok).

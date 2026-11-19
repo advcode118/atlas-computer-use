@@ -1,0 +1,3863 @@
+{
+ "site": "en.wikipedia.org",
+ "pages": [
+  {
+   "url": "https://en.wikipedia.org/wiki/Ada_Lovelace",
+   "title": "Ada Lovelace - Wikipedia",
+   "lang": "en",
+   "body_classes": [
+    "mediawiki",
+    "ltr",
+    "sitedir-ltr",
+    "mw-hide-empty-elt",
+    "action-view",
+    "ns-0",
+    "page-Ada_Lovelace",
+    "rootpage-Ada_Lovelace",
+    "skin--responsive",
+    "skin-vector",
+    "skin-vector-search-vue",
+    "uls-dialog-sticky-hide"
+   ],
+   "skeleton": [
+    "div#mw-aria-live-region",
+    "div.mw-aria-live-region",
+    "a.mw-jump-link",
+    "div.vector-header-container",
+    "header.vector-header",
+    "header.no-font-mode-scale",
+    "div.vector-header-start",
+    "nav.vector-main-menu-landmark",
+    "div#vector-main-menu-dropdown",
+    "div.vector-dropdown",
+    "div.vector-main-menu-dropdown",
+    "div.vector-button-flush-left",
+    "div.vector-button-flush-right",
+    "input#vector-main-menu-dropdown-checkbox",
+    "input.vector-dropdown-checkbox",
+    "label#vector-main-menu-dropdown-label",
+    "label.vector-dropdown-label",
+    "label.cdx-button--fake-button",
+    "label.cdx-button--fake-button--enabled",
+    "label.cdx-button--weight-quiet",
+    "label.cdx-button--icon-only",
+    "div.vector-dropdown-content",
+    "div#vector-main-menu-unpinned-container",
+    "div.vector-unpinned-container",
+    "div#vector-main-menu",
+    "div.vector-main-menu",
+    "div.vector-pinnable-element",
+    "div.vector-pinnable-header",
+    "div.vector-main-menu-pinnable-header",
+    "div.vector-pinnable-header-unpinned",
+    "div.vector-pinnable-header-label",
+    "button.vector-pinnable-header-toggle-button",
+    "button.vector-pinnable-header-pin-button",
+    "button.vector-pinnable-header-unpin-button",
+    "div#p-navigation",
+    "div.vector-menu",
+    "div.mw-portlet-navigation",
+    "div.vector-menu-heading",
+    "div.vector-menu-content",
+    "ul.vector-menu-content-list",
+    "li#n-mainpage-description",
+    "li.mw-list-item",
+    "li#n-contents",
+    "li#n-currentevents",
+    "li#n-randompage",
+    "li#n-aboutsite",
+    "li#n-contactpage",
+    "div#p-interaction",
+    "div.mw-portlet-interaction",
+    "li#n-help",
+    "li#n-introduction",
+    "li#n-portal",
+    "li#n-recentchanges",
+    "li#n-upload",
+    "li#n-specialpages",
+    "a.mw-logo",
+    "img.mw-logo-icon",
+    "img.mw-logo-wordmark",
+    "img.mw-logo-tagline",
+    "div.vector-header-end",
+    "div#p-search",
+    "div.vector-search-box-vue",
+    "div.vector-search-box-collapses",
+    "div.vector-search-box-show-thumbnail",
+    "div.vector-search-box-auto-expand-width",
+    "div.vector-search-box",
+    "a.cdx-button--fake-button",
+    "a.cdx-button--fake-button--enabled",
+    "a.cdx-button--weight-quiet",
+    "a.cdx-button--icon-only",
+    "a.search-toggle",
+    "div.vector-typeahead-search-container",
+    "div.cdx-typeahead-search",
+    "div.cdx-typeahead-search--show-thumbnail",
+    "div.cdx-typeahead-search--auto-expand-width",
+    "form#searchform",
+    "form.cdx-search-input",
+    "form.cdx-search-input--has-end-button",
+    "div#simpleSearch",
+    "div.cdx-search-input__input-wrapper",
+    "div.cdx-text-input",
+    "div.cdx-text-input--has-start-icon",
+    "input#searchInput",
+    "input.cdx-text-input__input",
+    "button.cdx-search-input__end-button",
+    "nav.vector-user-links",
+    "nav.vector-user-links-wide",
+    "div.vector-user-links-main",
+    "div#p-vector-user-menu-preferences",
+    "div.emptyPortlet",
+    "div#p-vector-user-menu-userpage",
+    "nav.vector-appearance-landmark",
+    "div#vector-appearance-dropdown",
+    "input#vector-appearance-dropdown-checkbox",
+    "label#vector-appearance-dropdown-label",
+    "div#vector-appearance-unpinned-container",
+    "div#p-vector-user-menu-notifications",
+    "div#p-vector-user-menu-overflow",
+    "li#pt-sitesupport-2",
+    "li.vector-menu-item--collapsible",
+    "li#pt-createaccount-2",
+    "li#pt-login-2",
+    "div#vector-user-links-dropdown",
+    "div.vector-user-menu",
+    "div.vector-user-menu-logged-out",
+    "div.vector-user-links-dropdown--collapsible",
+    "input#vector-user-links-dropdown-checkbox",
+    "label#vector-user-links-dropdown-label",
+    "div#p-personal",
+    "div.mw-portlet-personal",
+    "li#pt-sitesupport",
+    "li#pt-createaccount",
+    "li#pt-login",
+    "div.mw-page-container",
+    "div.mw-page-container-inner",
+    "div.vector-sitenotice-container",
+    "div#siteNotice",
+    "div#centralNotice",
+    "div.vector-column-start",
+    "div.vector-main-menu-container",
+    "div#mw-navigation",
+    "nav#mw-panel",
+    "div#vector-main-menu-pinned-container",
+    "div.vector-pinned-container",
+    "div.vector-sticky-pinned-container",
+    "nav#mw-panel-toc",
+    "nav.mw-table-of-contents-container",
+    "nav.vector-toc-landmark",
+    "div#vector-toc-pinned-container",
+    "div#vector-toc",
+    "div.vector-toc",
+    "div.vector-toc-pinnable-header",
+    "div.vector-pinnable-header-pinned",
+    "h2.vector-pinnable-header-label",
+    "ul#mw-panel-toc-list",
+    "ul.vector-toc-contents",
+    "li#toc-mw-content-text",
+    "li.vector-toc-list-item",
+    "li.vector-toc-level-1",
+    "li.vector-toc-level-1-active",
+    "li.vector-toc-list-item-active",
+    "a.vector-toc-link",
+    "div.vector-toc-text",
+    "li#toc-Biography",
+    "button.cdx-button--weight-quiet",
+    "button.cdx-button--icon-only",
+    "button.vector-toc-toggle",
+    "ul#toc-Biography-sublist",
+    "ul.vector-toc-list",
+    "li#toc-Childhood",
+    "li.vector-toc-level-2",
+    "ul#toc-Childhood-sublist",
+    "li#toc-Adult_years",
+    "ul#toc-Adult_years-sublist",
+    "li#toc-Education",
+    "ul#toc-Education-sublist",
+    "li#toc-Death",
+    "ul#toc-Death-sublist",
+    "li#toc-Work",
+    "ul#toc-Work-sublist",
+    "li#toc-Babbage's_preface",
+    "ul#toc-Babbage's_preface-sublist",
+    "li#toc-First_published_computer_program",
+    "ul#toc-First_published_computer_program-sublist",
+    "li#toc-Controversy_over_contribution",
+    "li.vector-toc-level-3",
+    "ul#toc-Controversy_over_contribution-sublist",
+    "li#toc-Insight_into_potential_of_computing_devices",
+    "li#toc-Commemoration",
+    "ul#toc-Commemoration-sublist",
+    "li#toc-In_popular_culture",
+    "ul#toc-In_popular_culture-sublist",
+    "li#toc-Novels,_plays_and_poetry",
+    "ul#toc-Novels,_plays_and_poetry-sublist",
+    "li#toc-Film_and_television",
+    "ul#toc-Film_and_television-sublist",
+    "li#toc-Games",
+    "ul#toc-Games-sublist",
+    "li#toc-Computing_and_STEM",
+    "ul#toc-Computing_and_STEM-sublist",
+    "li#toc-Other",
+    "ul#toc-Other-sublist",
+    "li#toc-Publications",
+    "ul#toc-Publications-sublist",
+    "li#toc-Publication_history",
+    "ul#toc-Publication_history-sublist",
+    "li#toc-See_also",
+    "ul#toc-See_also-sublist",
+    "li#toc-Explanatory_notes",
+    "ul#toc-Explanatory_notes-sublist",
+    "li#toc-References",
+    "ul#toc-References-sublist",
+    "li#toc-Citations",
+    "ul#toc-Citations-sublist",
+    "li#toc-General_and_cited_sources",
+    "ul#toc-General_and_cited_sources-sublist",
+    "li#toc-Further_reading",
+    "ul#toc-Further_reading-sublist",
+    "li#toc-External_links",
+    "ul#toc-External_links-sublist",
+    "div.mw-content-container",
+    "main#content",
+    "main.mw-body",
+    "header.mw-body-header",
+    "header.vector-page-titlebar",
+    "div#vector-page-titlebar-toc",
+    "div.vector-page-titlebar-toc",
+    "input#vector-page-titlebar-toc-checkbox",
+    "label#vector-page-titlebar-toc-label",
+    "div#vector-page-titlebar-toc-unpinned-container",
+    "h1#firstHeading",
+    "h1.firstHeading",
+    "h1.mw-first-heading",
+    "div#p-lang-btn",
+    "div.mw-portlet-lang",
+    "input#p-lang-btn-checkbox",
+    "input.mw-interlanguage-selector",
+    "label#p-lang-btn-label",
+    "label.cdx-button--action-progressive",
+    "label.mw-portlet-lang-heading-113",
+    "li.interlanguage-link",
+    "li.interwiki-af",
+    "a.interlanguage-link-target",
+    "li.interwiki-als",
+    "li.interwiki-an",
+    "li.interwiki-ar",
+    "li.interwiki-arz",
+    "li.interwiki-as",
+    "li.interwiki-ast",
+    "li.interwiki-az",
+    "li.interwiki-ba",
+    "li.interwiki-ban",
+    "li.interwiki-bcl",
+    "li.interwiki-be",
+    "li.interwiki-bg",
+    "li.interwiki-bn",
+    "li.interwiki-bs",
+    "li.interwiki-ca",
+    "li.interwiki-ckb",
+    "li.interwiki-cs",
+    "li.interwiki-cv",
+    "li.interwiki-cy",
+    "li.interwiki-da",
+    "li.interwiki-de",
+    "li.interwiki-el",
+    "li.interwiki-eo",
+    "li.interwiki-es",
+    "li.interwiki-et",
+    "li.interwiki-eu",
+    "li.interwiki-ext",
+    "li.interwiki-fa",
+    "li.interwiki-fi",
+    "li.badge-featuredarticle",
+    "li.interwiki-fr",
+    "li.interwiki-frr",
+    "li.interwiki-ga",
+    "li.interwiki-gl",
+    "li.interwiki-gv",
+    "li.interwiki-ha",
+    "li.interwiki-he",
+    "li.interwiki-hi",
+    "li.interwiki-hr",
+    "li.interwiki-ht",
+    "li.interwiki-hu",
+    "li.interwiki-hy",
+    "li.interwiki-ia",
+    "li.interwiki-id",
+    "li.interwiki-ig",
+    "li.interwiki-is",
+    "li.interwiki-it",
+    "li.interwiki-ja",
+    "li.interwiki-jbo",
+    "li.interwiki-ka",
+    "li.interwiki-kk",
+    "li.interwiki-kn",
+    "li.interwiki-knc",
+    "li.interwiki-ko",
+    "li.interwiki-kw",
+    "li.interwiki-ky",
+    "li.interwiki-la",
+    "li.interwiki-lb",
+    "li.interwiki-lmo",
+    "li.interwiki-lt",
+    "li.interwiki-lv",
+    "li.interwiki-mai",
+    "li.interwiki-mg",
+    "li.interwiki-mk",
+    "li.interwiki-ml",
+    "li.interwiki-mr",
+    "li.interwiki-ms",
+    "li.interwiki-mt",
+    "li.interwiki-ne",
+    "li.interwiki-nl",
+    "li.interwiki-nn",
+    "li.interwiki-no",
+    "li.interwiki-oc",
+    "li.interwiki-olo",
+    "li.interwiki-or",
+    "li.interwiki-pa",
+    "li.interwiki-pl",
+    "li.interwiki-pms",
+    "li.interwiki-ps",
+    "li.interwiki-pt",
+    "li.interwiki-ro",
+    "li.interwiki-ru",
+    "li.interwiki-sah",
+    "li.interwiki-sat",
+    "li.interwiki-scn",
+    "li.interwiki-sco",
+    "li.interwiki-sh",
+    "li.interwiki-simple",
+    "li.interwiki-sk",
+    "li.interwiki-skr",
+    "li.interwiki-sl",
+    "li.interwiki-sq",
+    "li.interwiki-sr",
+    "li.interwiki-sv",
+    "li.badge-goodarticle",
+    "li.interwiki-sw",
+    "li.interwiki-ta",
+    "li.interwiki-te",
+    "li.interwiki-tg",
+    "li.interwiki-th",
+    "li.interwiki-tl",
+    "li.interwiki-tr",
+    "li.interwiki-tt",
+    "li.interwiki-tyv",
+    "li.interwiki-uk",
+    "li.interwiki-ur",
+    "li.interwiki-vi",
+    "li.interwiki-war",
+    "li.interwiki-wuu",
+    "li.interwiki-xmf",
+    "li.interwiki-yo",
+    "li.interwiki-zh-min-nan",
+    "li.interwiki-zh-yue",
+    "li.interwiki-zh",
+    "div.after-portlet",
+    "div.after-portlet-lang",
+    "div.vector-page-toolbar",
+    "div.vector-page-toolbar-container",
+    "div#left-navigation",
+    "div#p-associated-pages",
+    "div.vector-menu-tabs",
+    "div.mw-portlet-associated-pages",
+    "li#ca-nstab-main",
+    "li.vector-tab-noicon",
+    "li#ca-talk",
+    "div#vector-variants-dropdown",
+    "input#vector-variants-dropdown-checkbox",
+    "label#vector-variants-dropdown-label",
+    "div#p-variants",
+    "div.mw-portlet-variants",
+    "div#right-navigation",
+    "div.vector-collapsible",
+    "div#p-views",
+    "div.mw-portlet-views",
+    "li#ca-view",
+    "li#ca-viewsource",
+    "li#ca-history",
+    "li#ca-bookmark",
+    "li.mw-pulsating-dot",
+    "a.reading-lists-bookmark",
+    "nav.vector-page-tools-landmark",
+    "div#vector-page-tools-dropdown",
+    "div.vector-page-tools-dropdown",
+    "input#vector-page-tools-dropdown-checkbox",
+    "label#vector-page-tools-dropdown-label",
+    "div#vector-page-tools-unpinned-container",
+    "div#vector-page-tools",
+    "div.vector-page-tools",
+    "div.vector-page-tools-pinnable-header",
+    "div#p-cactions",
+    "div.mw-portlet-cactions",
+    "div.vector-has-collapsible-items",
+    "li#ca-view-more",
+    "li#ca-viewsource-more",
+    "li#ca-history-more",
+    "li#ca-bookmark-more",
+    "div#p-tb",
+    "div.mw-portlet-tb",
+    "li#t-whatlinkshere",
+    "li#t-recentchangeslinked",
+    "li#t-upload",
+    "li#t-permalink",
+    "li#t-info",
+    "li#t-cite",
+    "li#t-urlshortener",
+    "li#parsermigration-switch-to-legacy",
+    "li#t-collapsible-toggle-all",
+    "li.mw-list-item-js",
+    "li#wbc-editpage",
+    "div#p-coll-print_export",
+    "div.mw-portlet-coll-print_export",
+    "li#coll-download-as-rl",
+    "li#t-print",
+    "div#p-wikibase-otherprojects",
+    "div.mw-portlet-wikibase-otherprojects",
+    "li.wb-otherproject-link",
+    "li.wb-otherproject-commons",
+    "li.wb-otherproject-wikiquote",
+    "li.wb-otherproject-wikisource",
+    "li#t-wikibase",
+    "li.wb-otherproject-wikibase-dataitem",
+    "div.vector-column-end",
+    "div.no-font-mode-scale",
+    "div#vector-page-tools-pinned-container",
+    "div#vector-appearance-pinned-container",
+    "div#vector-appearance",
+    "div.vector-appearance",
+    "div.vector-appearance-pinnable-header",
+    "div#skin-client-prefs-vector-feature-custom-font-size",
+    "input.cdx-radio__input",
+    "label.cdx-radio__label",
+    "div#skin-client-prefs-vector-feature-limited-width",
+    "div#skin-client-prefs-skin-theme",
+    "div.mw-portlet-skin-client-prefs-skin-theme",
+    "input#skin-client-pref-skin-theme-value-os",
+    "input#skin-client-pref-skin-theme-value-day",
+    "input#skin-client-pref-skin-theme-value-night",
+    "div#bodyContent",
+    "div.vector-body",
+    "div.vector-body-before-content",
+    "div#mw-indicator-pp-default",
+    "div.mw-parser-output",
+    "img.mw-file-element",
+    "div.noprint",
+    "div#contentSub",
+    "div#mw-content-subtitle",
+    "div#mw-content-text",
+    "div.mw-body-content",
+    "div.mw-content-ltr",
+    "div.shortdescription",
+    "div.nomobile",
+    "div.noexcerpt",
+    "div.searchaux",
+    "div.hatnote",
+    "div.navigation-not-searchable",
+    "p.mw-empty-elt",
+    "table.infobox",
+    "table.biography",
+    "table.vcard",
+    "th.infobox-above",
+    "div.honorific-prefix",
+    "div.fn",
+    "td.infobox-image",
+    "a.mw-file-description",
+    "img.mw-file-upright",
+    "div.infobox-caption",
+    "sup#cite_ref-1",
+    "sup.mw-ref",
+    "sup.reference",
+    "th.infobox-label",
+    "td.infobox-data",
+    "div.nickname",
+    "div.birthplace",
+    "div.deathplace",
+    "td.label",
+    "div.marriage-display-inline",
+    "div.marriage-line-margin2px",
+    "div.plainlist",
+    "th.infobox-header",
+    "td.infobox-full-data",
+    "sup#cite_ref-2",
+    "sup#cite_ref-3",
+    "sup#cite_ref-6",
+    "a.extiw",
+    "sup#cite_ref-ABCL_8-0",
+    "h2#Biography",
+    "h3#Childhood",
+    "a#mwaw",
+    "a#mwbw",
+    "figure#mwcw",
+    "figure.mw-default-size",
+    "figcaption#mwdg",
+    "p#mwdw",
+    "figure.mw-halign-left",
+    "a#mwig",
+    "img#mwiw",
+    "a#mwjg",
+    "p#mwjw",
+    "img#mwng",
+    "figcaption#mwnw",
+    "blockquote#mwpw",
+    "blockquote.templatequote",
+    "sup#cite_ref-ABCL_8-1",
+    "a#mwsg",
+    "a#mwsw",
+    "h3#Adult_years",
+    "a#mwug",
+    "img#mwuw",
+    "figure#mwvg",
+    "a#mwvw",
+    "abbr#mwwg",
+    "a#mwxg",
+    "a#mwyg",
+    "a#mwyw",
+    "a#mwzg",
+    "a#mwzw",
+    "sup#cite_ref-26",
+    "sup#cite_ref-27",
+    "a#mw-g",
+    "a#mw-w",
+    "sup#cite_ref-28",
+    "a#mw_A",
+    "sup#cite_ref-35",
+    "h3#Education",
+    "sup#cite_ref-williamkings_40-0",
+    "sup#cite_ref-41",
+    "sup#cite_ref-45",
+    "sup#cite_ref-47",
+    "sup#cite_ref-Number_58-0",
+    "sup#cite_ref-enchantress_59-0",
+    "sup#cite_ref-Number_58-1",
+    "sup#cite_ref-60",
+    "sup#cite_ref-61",
+    "sup#cite_ref-63",
+    "h3#Babbage's_preface",
+    "h3#First_published_computer_program",
+    "sup#cite_ref-adaslegacy_69-0",
+    "sup#cite_ref-72",
+    "sup#cite_ref-74",
+    "sup#cite_ref-adaslegacy_69-1",
+    "h4#Controversy_over_contribution",
+    "sup#cite_ref-75",
+    "sup#cite_ref-76",
+    "sup#cite_ref-77",
+    "sup#cite_ref-78",
+    "sup#cite_ref-79",
+    "sup#cite_ref-80",
+    "sup#cite_ref-81",
+    "sup#cite_ref-82",
+    "sup#cite_ref-83",
+    "sup#cite_ref-85",
+    "sup#cite_ref-Wolfram_86-0",
+    "h3#Insight_into_potential_of_computing_devices",
+    "sup#cite_ref-88",
+    "sup#cite_ref-89",
+    "sup#cite_ref-Isaacson_90-0",
+    "sup#cite_ref-93",
+    "sup#cite_ref-95",
+    "sup.nowrap",
+    "h2#Commemoration",
+    "sup#cite_ref-98",
+    "sup#cite_ref-99",
+    "sup.plainlinks",
+    "sup.noexcerpt",
+    "sup.noprint",
+    "sup.asof-tag",
+    "sup.update",
+    "a.external",
+    "a.text",
+    "a#mwA-E",
+    "a#mwA-U",
+    "p#mwA-k",
+    "a#mwA-o",
+    "a#mwA-s",
+    "a#mwA-8",
+    "a#mwA_A",
+    "a#mwA_E",
+    "a#mwA_I",
+    "section#mwA_Y",
+    "h2#In_popular_culture",
+    "figure#mwA_c",
+    "a#mwA_g",
+    "img#mwA_k",
+    "figcaption#mwA_o",
+    "a#mwA_s",
+    "a#mwA_w",
+    "section#mwA_0",
+    "h3#Novels,_plays_and_poetry",
+    "p#mwA_4",
+    "a#mwA_8",
+    "h3#Film_and_television",
+    "h3#Computing_and_STEM",
+    "figure.mw-halign-right",
+    "h2#Publications",
+    "cite.citation",
+    "cite.book",
+    "cite.cs1",
+    "h3#Publication_history",
+    "h2#See_also",
+    "div.div-col",
+    "h2#Explanatory_notes",
+    "div.mw-references-wrap",
+    "ol.references",
+    "li#cite_note-williamkings-40",
+    "li#cite_note-enchantress-59",
+    "h2#References",
+    "h3#Citations",
+    "div.mw-references-columns",
+    "li#cite_note-1",
+    "cite.web",
+    "li#cite_note-2",
+    "li#cite_note-3",
+    "cite.cs2",
+    "a.mw-selflink-fragment",
+    "li#cite_note-6",
+    "li#cite_note-ABCL-8",
+    "li#cite_note-26",
+    "li#cite_note-27",
+    "li#cite_note-28",
+    "cite.news",
+    "li#cite_note-35",
+    "cite#CITEREFSchaffer",
+    "li#cite_note-41",
+    "li#cite_note-45",
+    "li#cite_note-47",
+    "cite.magazine",
+    "li#cite_note-Number-58",
+    "cite.journal",
+    "li#cite_note-60",
+    "li#cite_note-61",
+    "li#cite_note-63",
+    "li#cite_note-adaslegacy-69",
+    "li#cite_note-72",
+    "li#cite_note-74",
+    "li#cite_note-75",
+    "li#cite_note-76",
+    "li#cite_note-77",
+    "li#cite_note-78",
+    "li#cite_note-79",
+    "li#cite_note-80",
+    "li#cite_note-81",
+    "li#cite_note-82",
+    "a#mwB-Q",
+    "link#mwB-Y",
+    "a#mwB-c",
+    "li#cite_note-83",
+    "a#mwB-0",
+    "link#mwB-8",
+    "a#mwB_A",
+    "a#mwB_E",
+    "a#mwB_Y",
+    "a#mwB_g",
+    "bdi#mwB_k",
+    "a#mwB_o",
+    "a#mwB_4",
+    "li#cite_note-85",
+    "cite.speech",
+    "li#cite_note-Wolfram-86",
+    "li#cite_note-88",
+    "li#cite_note-89",
+    "li#cite_note-Isaacson-90",
+    "li#cite_note-93",
+    "cite.cs1-prop-unfit",
+    "li#cite_note-95",
+    "code.cs1-code",
+    "li#cite_note-98",
+    "li#cite_note-99",
+    "cite.cs1-prop-foreign-lang-source",
+    "cite.report",
+    "cite#CITEREFRigby",
+    "cite#CITEREFHurwitt",
+    "cite.audio-visual",
+    "cite#CITEREFUniversity",
+    "a#mwC-A",
+    "link#mwC-I",
+    "cite#mwC-M",
+    "a#mwC-Q",
+    "a#mwC-o",
+    "link#mwC-w",
+    "cite#mwC-0",
+    "a#mwC-4",
+    "a#mwC_I",
+    "link#mwC_Q",
+    "cite#mwC_U",
+    "a#mwC_Y",
+    "a#mwC_k",
+    "link#mwC_s",
+    "cite#mwC_w",
+    "a#mwC_0",
+    "h3#General_and_cited_sources",
+    "div.refbegin",
+    "div.refbegin-columns",
+    "div.references-column-width",
+    "h2#Further_reading",
+    "h2#External_links",
+    "div.side-box",
+    "div.side-box-right",
+    "div.plainlinks",
+    "div.sistersitebox",
+    "div.side-box-flex",
+    "div.side-box-image",
+    "div.side-box-text",
+    "cite#CITEREFO'ConnorRobertson",
+    "div.navbox-styles",
+    "div.navbox",
+    "table.nowraplinks",
+    "table.hlist",
+    "table.autocollapse",
+    "table.navbox-inner",
+    "table.mw-made-collapsible",
+    "th.navbox-title",
+    "button.mw-collapsible-toggle",
+    "button.mw-collapsible-toggle-default",
+    "button.mw-collapsible-toggle-collapsed",
+    "div.navbar",
+    "div.hlist",
+    "div.navbar-mini",
+    "li.nv-view",
+    "li.nv-talk",
+    "li.nv-edit",
+    "th.navbox-group",
+    "td.navbox-list-with-group",
+    "td.navbox-list",
+    "td.navbox-odd",
+    "td.navbox-even",
+    "a.selflink",
+    "a.new",
+    "td.navbox-abovebelow",
+    "td.hlist",
+    "div.portal-bar",
+    "div.metadata",
+    "div.noviewer",
+    "div.portal-bar-bordered",
+    "ul.portal-bar-content",
+    "li.portal-bar-item",
+    "div.authority-control"
+   ],
+   "headings": [
+    {
+     "sel": "h1#firstHeading",
+     "tag": "h1",
+     "text": "Ada Lovelace"
+    },
+    {
+     "sel": "h2#Biography",
+     "tag": "h2",
+     "text": "Biography"
+    },
+    {
+     "sel": "h3#Childhood",
+     "tag": "h3",
+     "text": "Childhood"
+    },
+    {
+     "sel": "h3#Adult_years",
+     "tag": "h3",
+     "text": "Adult years"
+    },
+    {
+     "sel": "h3#Education",
+     "tag": "h3",
+     "text": "Education"
+    },
+    {
+     "sel": "div#mw-content-text div.mw-content-ltr.mw-parser-output section section h3",
+     "tag": "h3",
+     "text": "Death"
+    },
+    {
+     "sel": "div#mw-content-text div.mw-content-ltr.mw-parser-output section h2",
+     "tag": "h2",
+     "text": "Work"
+    },
+    {
+     "sel": "div#mw-content-text div.mw-content-ltr.mw-parser-output section section h3",
+     "tag": "h3",
+     "text": "Babbage's lecture, Menabrea's French transcription, Lovelace's translation and N\u2026"
+    },
+    {
+     "sel": "h3#Babbage\\'s_preface",
+     "tag": "h3",
+     "text": "Babbage's preface"
+    },
+    {
+     "sel": "h3#First_published_computer_program",
+     "tag": "h3",
+     "text": "First published computer program"
+    },
+    {
+     "sel": "h3#Insight_into_potential_of_computing_devices",
+     "tag": "h3",
+     "text": "Insight into potential of computing devices"
+    },
+    {
+     "sel": "div#mw-content-text div.mw-content-ltr.mw-parser-output section section h3",
+     "tag": "h3",
+     "text": "Distinction between mechanism and logical structure"
+    },
+    {
+     "sel": "h2#Commemoration",
+     "tag": "h2",
+     "text": "Commemoration"
+    },
+    {
+     "sel": "div#mw-content-text div.mw-content-ltr.mw-parser-output section section h3",
+     "tag": "h3",
+     "text": "Bicentenary (2015)"
+    }
+   ],
+   "item_groups": [
+    {
+     "item_sel": "div.mw-content-ltr.mw-parser-output > section",
+     "count": 10,
+     "sample_text": "For the computer microarchitecture, see Ada Lovelace (microarchitecture). The Right Honourable The C\u2026",
+     "second_text": "Biography Childhood Lord Byron expected his child to be a \"g\u2026",
+     "fields": [
+      {
+       "rel": "div.shortdescription.nomobile",
+       "tag": "div",
+       "text": "English mathematician (1815\u20131852)",
+       "title": null,
+       "href": null,
+       "cls": "shortdescription nomobile noexcerpt nopr\u2026"
+      },
+      {
+       "rel": "div.hatnote.navigation-not-searchable",
+       "tag": "div",
+       "text": "For the computer microarchitecture, see Ada Lovelace (microa\u2026",
+       "title": null,
+       "href": null,
+       "cls": "hatnote navigation-not-searchable"
+      },
+      {
+       "rel": "table.infobox.biography",
+       "tag": "table",
+       "text": "The Right Honourable The Countess of Lovelace Daguerreotype \u2026",
+       "title": null,
+       "href": null,
+       "cls": "infobox biography vcard"
+      },
+      {
+       "rel": "th.infobox-above",
+       "tag": "th",
+       "text": "The Right Honourable The Countess of Lovelace",
+       "title": null,
+       "href": null,
+       "cls": "infobox-above"
+      },
+      {
+       "rel": "div.honorific-prefix",
+       "tag": "div",
+       "text": "The Right Honourable",
+       "title": null,
+       "href": null,
+       "cls": "honorific-prefix"
+      },
+      {
+       "rel": "div.fn",
+       "tag": "div",
+       "text": "The Countess of Lovelace",
+       "title": null,
+       "href": null,
+       "cls": "fn"
+      },
+      {
+       "rel": "td.infobox-image",
+       "tag": "td",
+       "text": "Daguerreotype of Lovelace (c. 1843)[1]",
+       "title": null,
+       "href": null,
+       "cls": "infobox-image"
+      },
+      {
+       "rel": "span.mw-default-size",
+       "tag": "span",
+       "text": "",
+       "title": null,
+       "href": null,
+       "cls": "mw-default-size"
+      },
+      {
+       "rel": "img.mw-file-element.mw-file-upright",
+       "tag": "img",
+       "text": "",
+       "title": null,
+       "href": null,
+       "cls": "mw-file-element mw-file-upright"
+      },
+      {
+       "rel": "sup#cite_ref-1",
+       "tag": "sup",
+       "text": "[1]",
+       "title": null,
+       "href": null,
+       "cls": "mw-ref reference"
+      }
+     ]
+    },
+    {
+     "item_sel": "div#mw-content-text div.mw-content-ltr.mw-parser-output section > p",
+     "count": 5,
+     "sample_text": "Augusta Ada King, Countess of Lovelace (n\u00e9e Byron; 10 December 1815 \u2013 27 November 1852), also known \u2026",
+     "second_text": "Lovelace was the only legitimate child of poet Lord Byron an\u2026",
+     "fields": [
+      {
+       "rel": "span",
+       "tag": "span",
+       "text": "n\u00e9e Byron",
+       "title": "Name at birth",
+       "href": null,
+       "cls": null
+      }
+     ]
+    },
+    {
+     "item_sel": "table.infobox.biography tbody > tr",
+     "count": 11,
+     "sample_text": "The Right Honourable The Countess of Lovelace",
+     "second_text": "Daguerreotype of Lovelace (c. 1843)[1]",
+     "fields": [
+      {
+       "rel": "th.infobox-above",
+       "tag": "th",
+       "text": "The Right Honourable The Countess of Lovelace",
+       "title": null,
+       "href": null,
+       "cls": "infobox-above"
+      },
+      {
+       "rel": "div.honorific-prefix",
+       "tag": "div",
+       "text": "The Right Honourable",
+       "title": null,
+       "href": null,
+       "cls": "honorific-prefix"
+      },
+      {
+       "rel": "a",
+       "tag": "a",
+       "text": "The Right Honourable",
+       "title": "The Right Honourable",
+       "href": "https://en.wikipedia.org/wiki/The_Right_Honourable",
+       "cls": null
+      },
+      {
+       "rel": "div.fn",
+       "tag": "div",
+       "text": "The Countess of Lovelace",
+       "title": null,
+       "href": null,
+       "cls": "fn"
+      }
+     ]
+    },
+    {
+     "item_sel": "div.mw-content-ltr.mw-parser-output section table.infobox.biography td.infobox-data > span",
+     "count": 3,
+     "sample_text": "(1852-11-27)",
+     "second_text": "",
+     "fields": []
+    },
+    {
+     "item_sel": "table.infobox.biography td.infobox-data div.plainlist ul > li",
+     "count": 3,
+     "sample_text": "Byron King-Noel, Viscount Ockham",
+     "second_text": "Anne Blunt, 15th Baroness Wentworth",
+     "fields": [
+      {
+       "rel": "a",
+       "tag": "a",
+       "text": "Byron King-Noel, Viscount Ockham",
+       "title": "Byron King-Noel, Viscount Ockham",
+       "href": "https://en.wikipedia.org/wiki/Byron_King-Noel,_Viscount_Ockham",
+       "cls": null
+      }
+     ]
+    },
+    {
+     "item_sel": "div#mw-content-text div.mw-content-ltr.mw-parser-output section p > a",
+     "count": 6,
+     "sample_text": "mathematician",
+     "second_text": "writer",
+     "fields": []
+    },
+    {
+     "item_sel": "div#mw-content-text div.mw-content-ltr.mw-parser-output section > section",
+     "count": 4,
+     "sample_text": "Childhood Lord Byron expected his child to be a \"glorious boy\" and was disappointed when Lady Byron \u2026",
+     "second_text": "Adult years Watercolor portrait of Ada Byron, by Alfred Edwa\u2026",
+     "fields": [
+      {
+       "rel": "div",
+       "tag": "div",
+       "text": "Childhood",
+       "title": null,
+       "href": null,
+       "cls": "mw-heading mw-heading3"
+      },
+      {
+       "rel": "h3#Childhood",
+       "tag": "h3",
+       "text": "Childhood",
+       "title": null,
+       "href": null,
+       "cls": null
+      },
+      {
+       "rel": "span#mwag",
+       "tag": "span",
+       "text": "]",
+       "title": null,
+       "href": null,
+       "cls": "cite-bracket"
+      },
+      {
+       "rel": "a#mwaw",
+       "tag": "a",
+       "text": "[11]",
+       "title": null,
+       "href": "#cite_note-FOOTNOTEStein198516-11",
+       "cls": null
+      },
+      {
+       "rel": "span#mwbg",
+       "tag": "span",
+       "text": "]",
+       "title": null,
+       "href": null,
+       "cls": "cite-bracket"
+      },
+      {
+       "rel": "a#mwbw",
+       "tag": "a",
+       "text": "[12]",
+       "title": null,
+       "href": "#cite_note-FOOTNOTEWoolley199980-12",
+       "cls": null
+      },
+      {
+       "rel": "span#mwcg",
+       "tag": "span",
+       "text": "]",
+       "title": null,
+       "href": null,
+       "cls": "cite-bracket"
+      },
+      {
+       "rel": "figure#mwcw",
+       "tag": "figure",
+       "text": "Ada Byron, aged four",
+       "title": null,
+       "href": null,
+       "cls": "mw-default-size"
+      },
+      {
+       "rel": "figcaption#mwdg",
+       "tag": "figcaption",
+       "text": "Ada Byron, aged four",
+       "title": null,
+       "href": null,
+       "cls": null
+      },
+      {
+       "rel": "span#mweg",
+       "tag": "span",
+       "text": "[13]",
+       "title": null,
+       "href": null,
+       "cls": "mw-reflink-text"
+      }
+     ]
+    },
+    {
+     "item_sel": "div#mw-content-text div.mw-content-ltr.mw-parser-output section section > p",
+     "count": 3,
+     "sample_text": "Lord Byron expected his child to be a \"glorious boy\" and was disappointed when Lady Byron gave birth\u2026",
+     "second_text": "Lovelace was often ill, beginning in early childhood. At the\u2026",
+     "fields": [
+      {
+       "rel": "span#mwag",
+       "tag": "span",
+       "text": "]",
+       "title": null,
+       "href": null,
+       "cls": "cite-bracket"
+      },
+      {
+       "rel": "a#mwaw",
+       "tag": "a",
+       "text": "[11]",
+       "title": null,
+       "href": "#cite_note-FOOTNOTEStein198516-11",
+       "cls": null
+      },
+      {
+       "rel": "span#mwbg",
+       "tag": "span",
+       "text": "]",
+       "title": null,
+       "href": null,
+       "cls": "cite-bracket"
+      },
+      {
+       "rel": "a#mwbw",
+       "tag": "a",
+       "text": "[12]",
+       "title": null,
+       "href": "#cite_note-FOOTNOTEWoolley199980-12",
+       "cls": null
+      },
+      {
+       "rel": "span#mwcg",
+       "tag": "span",
+       "text": "]",
+       "title": null,
+       "href": null,
+       "cls": "cite-bracket"
+      }
+     ]
+    },
+    {
+     "item_sel": "div#mw-content-text div.mw-content-ltr.mw-parser-output section section p > a",
+     "count": 4,
+     "sample_text": "Lord Byron",
+     "second_text": "Lady Byron",
+     "fields": []
+    },
+    {
+     "item_sel": "div#mw-content-text div.mw-content-ltr.mw-parser-output section section p > sup.mw-ref.reference",
+     "count": 5,
+     "sample_text": "[9]",
+     "second_text": "[10]",
+     "fields": [
+      {
+       "rel": "a",
+       "tag": "a",
+       "text": "[9]",
+       "title": null,
+       "href": "#cite_note-FOOTNOTETurney197235-9",
+       "cls": null
+      },
+      {
+       "rel": "span.mw-reflink-text",
+       "tag": "span",
+       "text": "[9]",
+       "title": null,
+       "href": null,
+       "cls": "mw-reflink-text"
+      }
+     ]
+    },
+    {
+     "item_sel": "p#mwdw > sup.mw-ref.reference",
+     "count": 4,
+     "sample_text": "[13]",
+     "second_text": "[14]",
+     "fields": [
+      {
+       "rel": "a",
+       "tag": "a",
+       "text": "[13]",
+       "title": null,
+       "href": "#cite_note-FOOTNOTETurney197236\u201338-13",
+       "cls": null
+      },
+      {
+       "rel": "span#mweg",
+       "tag": "span",
+       "text": "[13]",
+       "title": null,
+       "href": null,
+       "cls": "mw-reflink-text"
+      },
+      {
+       "rel": "span#mwew",
+       "tag": "span",
+       "text": "[",
+       "title": null,
+       "href": null,
+       "cls": "cite-bracket"
+      }
+     ]
+    },
+    {
+     "item_sel": "p#mwjw > sup.mw-ref.reference",
+     "count": 3,
+     "sample_text": "[17]",
+     "second_text": "[18]",
+     "fields": [
+      {
+       "rel": "a",
+       "tag": "a",
+       "text": "[17]",
+       "title": null,
+       "href": "#cite_note-FOOTNOTEWoolley199985\u201387-17",
+       "cls": null
+      },
+      {
+       "rel": "span.mw-reflink-text",
+       "tag": "span",
+       "text": "[17]",
+       "title": null,
+       "href": null,
+       "cls": "mw-reflink-text"
+      },
+      {
+       "rel": "span#mwkg",
+       "tag": "span",
+       "text": "[",
+       "title": null,
+       "href": null,
+       "cls": "cite-bracket"
+      },
+      {
+       "rel": "span#mwkw",
+       "tag": "span",
+       "text": "]",
+       "title": null,
+       "href": null,
+       "cls": "cite-bracket"
+      }
+     ]
+    }
+   ],
+   "kv_tables": [
+    {
+     "sel": "table.infobox.biography",
+     "rows": [
+      [
+       "Born",
+       "Augusta Ada Byron 10 December 1815 London, England"
+      ],
+      [
+       "Died",
+       "27 November 1852 (aged 36) Marylebone, London, England"
+      ],
+      [
+       "Resting place",
+       "Church of St Mary Magdalene, Hucknall, Nottingham, England"
+      ],
+      [
+       "Known for",
+       "Mathematics, computing"
+      ],
+      [
+       "Spouse",
+       "William King-Noel, 1st Earl of Lovelace \u200b \u200b(m. 1835)\u200b"
+      ],
+      [
+       "Children",
+       "Byron King-Noel, Viscount Ockham Anne Blunt, 15th Baroness W\u2026"
+      ],
+      [
+       "Parents",
+       "George Byron, 6th Baron Byron (father) Anne Isabella Milbank\u2026"
+      ]
+     ],
+     "n_rows": 7
+    },
+    {
+     "sel": "div#mw-content-text div.mw-content-ltr.mw-parser-output section div.navbox table.nowraplinks.hlist",
+     "rows": [
+      [
+       "Topics",
+       "Barony of Byron Byronic hero Early life Newstead Abbey Timel\u2026"
+      ],
+      [
+       "People",
+       "Anne Isabella, Lady Byron (wife) Ada Lovelace (daughter) All\u2026"
+      ],
+      [
+       "Longerpoetry",
+       "Hours of Idleness (1807) English Bards and Scotch Reviewers \u2026"
+      ],
+      [
+       "Plays",
+       "Manfred (1817) Marino Faliero (1820) Sardanapalus (1821) The\u2026"
+      ],
+      [
+       "Shorterpoetry",
+       "\"Lachin y Gair\" (1807) \"Epitaph to a Dog\" (1808) \"Maid of At\u2026"
+      ],
+      [
+       "Prose",
+       "Fragment of a Novel (1819) Letters Memoirs"
+      ],
+      [
+       "Portrayals",
+       "Byron (1908 play) A Prince of Lovers (1922 silent film) Beau\u2026"
+      ],
+      [
+       "Related",
+       "Villa Diodati"
+      ]
+     ],
+     "n_rows": 8
+    },
+    {
+     "sel": "div#mw-content-text div.mw-content-ltr.mw-parser-output section div.navbox table.nowraplinks.autocollapse",
+     "rows": [
+      [
+       "Computing",
+       "Before 1950 1950\u20131979 1980s 1990s 2000s 2010s 2020s Scientif\u2026"
+      ],
+      [
+       "Computerscience",
+       "Algorithms Artificial intelligence Binary prefixes Cryptogra\u2026"
+      ],
+      [
+       "Software",
+       "Free and open-source software Hypertext technology Operating\u2026"
+      ],
+      [
+       "Internet",
+       "Internet conflicts Web browsers Web search engines"
+      ],
+      [
+       "Notablepeople",
+       "Kathleen Antonelli John Vincent Atanasoff Charles Babbage Jo\u2026"
+      ]
+     ],
+     "n_rows": 5
+    },
+    {
+     "sel": "div.navbox.authority-control table.nowraplinks.hlist",
+     "rows": [
+      [
+       "International",
+       "ISNIVIAFGNDFASTWorldCat"
+      ],
+      [
+       "National",
+       "United StatesFranceBnF dataJapanCzech RepublicSpain2Netherla\u2026"
+      ],
+      [
+       "Academics",
+       "zbMATHMathSciNet"
+      ],
+      [
+       "People",
+       "Deutsche BiographieDDB"
+      ],
+      [
+       "Other",
+       "IdRefOpen LibrarySNAC2Yale LUX"
+      ]
+     ],
+     "n_rows": 5
+    }
+   ],
+   "text_leaves": [
+    {
+     "sel": "h1#firstHeading",
+     "text": "Ada Lovelace",
+     "count": 1,
+     "cls": "firstHeading mw-first-heading"
+    },
+    {
+     "sel": "h1#firstHeading span.mw-page-title-main",
+     "text": "Ada Lovelace",
+     "count": 1,
+     "cls": "mw-page-title-main"
+    },
+    {
+     "sel": "div.vector-page-toolbar",
+     "text": "Article Talk Read View source View history Save Tools",
+     "count": 1,
+     "cls": "vector-page-toolbar"
+    },
+    {
+     "sel": "div.vector-page-toolbar-container",
+     "text": "Article Talk Read View source View history Save Tools",
+     "count": 1,
+     "cls": "vector-page-toolbar-container"
+    },
+    {
+     "sel": "div#left-navigation",
+     "text": "Article Talk",
+     "count": 1,
+     "cls": ""
+    },
+    {
+     "sel": "div#right-navigation",
+     "text": "Read View source View history Save Tools",
+     "count": 1,
+     "cls": "vector-collapsible"
+    },
+    {
+     "sel": "div.vector-column-end.no-font-mode-scale",
+     "text": "Appearance hide Text Small Standard Large Width Standard Wide Color Automatic Li\u2026",
+     "count": 1,
+     "cls": "vector-column-end no-font-mode-scale"
+    },
+    {
+     "sel": "div.vector-column-end.no-font-mode-scale div.vector-sticky-pinned-container",
+     "text": "Appearance hide Text Small Standard Large Width Standard Wide Color Automatic Li\u2026",
+     "count": 1,
+     "cls": "vector-sticky-pinned-container"
+    },
+    {
+     "sel": "div.vector-body-before-content",
+     "text": "From Wikipedia, the free encyclopedia",
+     "count": 1,
+     "cls": "vector-body-before-content"
+    },
+    {
+     "sel": "div.vector-body-before-content div.noprint",
+     "text": "From Wikipedia, the free encyclopedia",
+     "count": 1,
+     "cls": "noprint"
+    },
+    {
+     "sel": "div#mw-content-text div.mw-content-ltr.mw-parser-output section div.hatnote.navigation-not-searchable",
+     "text": "For the computer microarchitecture, see Ada Lovelace (microarchitecture).",
+     "count": 2,
+     "cls": "hatnote navigation-not-searchable"
+    },
+    {
+     "sel": "sup#cite_ref-2",
+     "text": "[2]",
+     "count": 1,
+     "cls": "mw-ref reference"
+    },
+    {
+     "sel": "sup#cite_ref-2 span.mw-reflink-text",
+     "text": "[2]",
+     "count": 1,
+     "cls": "mw-reflink-text"
+    },
+    {
+     "sel": "sup#cite_ref-2 span.mw-reflink-text span.cite-bracket",
+     "text": "[",
+     "count": 2,
+     "cls": "cite-bracket"
+    },
+    {
+     "sel": "sup#cite_ref-3",
+     "text": "[3]",
+     "count": 1,
+     "cls": "mw-ref reference"
+    },
+    {
+     "sel": "sup#cite_ref-3 span.mw-reflink-text",
+     "text": "[3]",
+     "count": 1,
+     "cls": "mw-reflink-text"
+    },
+    {
+     "sel": "sup#cite_ref-3 span.mw-reflink-text span.cite-bracket",
+     "text": "[",
+     "count": 2,
+     "cls": "cite-bracket"
+    },
+    {
+     "sel": "sup#cite_ref-6",
+     "text": "[6]",
+     "count": 1,
+     "cls": "mw-ref reference"
+    },
+    {
+     "sel": "sup#cite_ref-6 span.mw-reflink-text",
+     "text": "[6]",
+     "count": 1,
+     "cls": "mw-reflink-text"
+    },
+    {
+     "sel": "sup#cite_ref-6 span.mw-reflink-text span.cite-bracket",
+     "text": "[",
+     "count": 2,
+     "cls": "cite-bracket"
+    },
+    {
+     "sel": "sup#cite_ref-ABCL_8-0",
+     "text": "[8]",
+     "count": 1,
+     "cls": "mw-ref reference"
+    },
+    {
+     "sel": "sup#cite_ref-ABCL_8-0 span.mw-reflink-text",
+     "text": "[8]",
+     "count": 1,
+     "cls": "mw-reflink-text"
+    },
+    {
+     "sel": "sup#cite_ref-ABCL_8-0 span.mw-reflink-text span.cite-bracket",
+     "text": "[",
+     "count": 2,
+     "cls": "cite-bracket"
+    },
+    {
+     "sel": "h2#Biography",
+     "text": "Biography",
+     "count": 1,
+     "cls": ""
+    },
+    {
+     "sel": "h3#Childhood",
+     "text": "Childhood",
+     "count": 1,
+     "cls": ""
+    },
+    {
+     "sel": "span#mwag",
+     "text": "]",
+     "count": 1,
+     "cls": "cite-bracket"
+    },
+    {
+     "sel": "a#mwaw span.mw-reflink-text",
+     "text": "[11]",
+     "count": 1,
+     "cls": "mw-reflink-text"
+    },
+    {
+     "sel": "a#mwaw span.mw-reflink-text span.cite-bracket",
+     "text": "[",
+     "count": 2,
+     "cls": "cite-bracket"
+    },
+    {
+     "sel": "span#mwbg",
+     "text": "]",
+     "count": 1,
+     "cls": "cite-bracket"
+    },
+    {
+     "sel": "a#mwbw span.mw-reflink-text",
+     "text": "[12]",
+     "count": 1,
+     "cls": "mw-reflink-text"
+    },
+    {
+     "sel": "a#mwbw span.mw-reflink-text span.cite-bracket",
+     "text": "[",
+     "count": 2,
+     "cls": "cite-bracket"
+    },
+    {
+     "sel": "span#mwcg",
+     "text": "]",
+     "count": 1,
+     "cls": "cite-bracket"
+    },
+    {
+     "sel": "figure#mwcw",
+     "text": "Ada Byron, aged four",
+     "count": 1,
+     "cls": "mw-default-size"
+    },
+    {
+     "sel": "figcaption#mwdg",
+     "text": "Ada Byron, aged four",
+     "count": 1,
+     "cls": ""
+    },
+    {
+     "sel": "span#mweg",
+     "text": "[13]",
+     "count": 1,
+     "cls": "mw-reflink-text"
+    },
+    {
+     "sel": "span#mwew",
+     "text": "[",
+     "count": 1,
+     "cls": "cite-bracket"
+    },
+    {
+     "sel": "span#mweg span.cite-bracket",
+     "text": "]",
+     "count": 2,
+     "cls": "cite-bracket"
+    },
+    {
+     "sel": "span#mwfg",
+     "text": "[14]",
+     "count": 1,
+     "cls": "mw-reflink-text"
+    },
+    {
+     "sel": "span#mwfw",
+     "text": "[",
+     "count": 1,
+     "cls": "cite-bracket"
+    },
+    {
+     "sel": "span#mwfg span.cite-bracket",
+     "text": "]",
+     "count": 2,
+     "cls": "cite-bracket"
+    }
+   ],
+   "forms": [
+    {
+     "sel": "form#searchform",
+     "method": "get",
+     "action": "/w/index.php",
+     "inputs": [
+      {
+       "sel": "input#searchInput",
+       "visible": true,
+       "name": "search",
+       "type": "search",
+       "placeholder": "Search Wikipedia",
+       "aria": "Search Wikipedia"
+      }
+     ],
+     "hidden": [
+      [
+       "title",
+       "Special:Search"
+      ]
+     ],
+     "submit": "form#searchform button.cdx-search-input__end-button"
+    },
+    {
+     "sel": "div#skin-client-prefs-vector-feature-custom-font-size div.vector-menu-content ul.vector-menu-content-list li.mw-list-item.mw-list-item-js form",
+     "method": "get",
+     "action": "",
+     "inputs": [
+      {
+       "sel": "ul.vector-menu-content-list li.mw-list-item.mw-list-item-js form input.cdx-radio__input",
+       "visible": true,
+       "name": "skin-client-pref-vector-feature-custom-font-size-group",
+       "type": "radio",
+       "placeholder": "",
+       "aria": ""
+      },
+      {
+       "sel": "ul.vector-menu-content-list li.mw-list-item.mw-list-item-js form input.cdx-radio__input",
+       "visible": true,
+       "name": "skin-client-pref-vector-feature-custom-font-size-group",
+       "type": "radio",
+       "placeholder": "",
+       "aria": ""
+      },
+      {
+       "sel": "ul.vector-menu-content-list li.mw-list-item.mw-list-item-js form input.cdx-radio__input",
+       "visible": true,
+       "name": "skin-client-pref-vector-feature-custom-font-size-group",
+       "type": "radio",
+       "placeholder": "",
+       "aria": ""
+      }
+     ],
+     "hidden": [],
+     "submit": null
+    },
+    {
+     "sel": "div#skin-client-prefs-vector-feature-limited-width div.vector-menu-content ul.vector-menu-content-list li.mw-list-item.mw-list-item-js form",
+     "method": "get",
+     "action": "",
+     "inputs": [
+      {
+       "sel": "ul.vector-menu-content-list li.mw-list-item.mw-list-item-js form input.cdx-radio__input",
+       "visible": true,
+       "name": "skin-client-pref-vector-feature-limited-width-group",
+       "type": "radio",
+       "placeholder": "",
+       "aria": ""
+      },
+      {
+       "sel": "ul.vector-menu-content-list li.mw-list-item.mw-list-item-js form input.cdx-radio__input",
+       "visible": true,
+       "name": "skin-client-pref-vector-feature-limited-width-group",
+       "type": "radio",
+       "placeholder": "",
+       "aria": ""
+      }
+     ],
+     "hidden": [],
+     "submit": null
+    },
+    {
+     "sel": "div#skin-client-prefs-skin-theme div.vector-menu-content ul.vector-menu-content-list li.mw-list-item.mw-list-item-js form",
+     "method": "get",
+     "action": "",
+     "inputs": [
+      {
+       "sel": "input#skin-client-pref-skin-theme-value-os",
+       "visible": true,
+       "name": "skin-client-pref-skin-theme-group",
+       "type": "radio",
+       "placeholder": "",
+       "aria": ""
+      },
+      {
+       "sel": "input#skin-client-pref-skin-theme-value-day",
+       "visible": true,
+       "name": "skin-client-pref-skin-theme-group",
+       "type": "radio",
+       "placeholder": "",
+       "aria": ""
+      },
+      {
+       "sel": "input#skin-client-pref-skin-theme-value-night",
+       "visible": true,
+       "name": "skin-client-pref-skin-theme-group",
+       "type": "radio",
+       "placeholder": "",
+       "aria": ""
+      }
+     ],
+     "hidden": [],
+     "submit": null
+    },
+    {
+     "sel": "form#vector-sticky-search-form",
+     "method": "get",
+     "action": "/w/index.php",
+     "inputs": [
+      {
+       "sel": "form#vector-sticky-search-form div.cdx-search-input__input-wrapper div.cdx-text-input.cdx-text-input--has-start-icon input.cdx-text-input__input",
+       "visible": false,
+       "name": "search",
+       "type": "search",
+       "placeholder": "Search Wikipedia",
+       "aria": ""
+      }
+     ],
+     "hidden": [
+      [
+       "title",
+       "Special:Search"
+      ]
+     ],
+     "submit": "form#vector-sticky-search-form button.cdx-search-input__end-button"
+    }
+   ],
+   "link_groups": [
+    {
+     "sel": "li#n-mainpage-description a",
+     "hrefs": [
+      "https://en.wikipedia.org/wiki/Main_Page"
+     ],
+     "texts": [
+      "Main page"
+     ]
+    },
+    {
+     "sel": "li#n-contents a",
+     "hrefs": [
+      "https://en.wikipedia.org/wiki/Wikipedia:Contents"
+     ],
+     "texts": [
+      "Contents"
+     ]
+    },
+    {
+     "sel": "li#n-currentevents a",
+     "hrefs": [
+      "https://en.wikipedia.org/wiki/Portal:Current_events"
+     ],
+     "texts": [
+      "Current events"
+     ]
+    },
+    {
+     "sel": "li#n-randompage a",
+     "hrefs": [
+      "https://en.wikipedia.org/wiki/Special:Random"
+     ],
+     "texts": [
+      "Random article"
+     ]
+    },
+    {
+     "sel": "li#n-aboutsite a",
+     "hrefs": [
+      "https://en.wikipedia.org/wiki/Wikipedia:About"
+     ],
+     "texts": [
+      "About Wikipedia"
+     ]
+    },
+    {
+     "sel": "li#n-contactpage a",
+     "hrefs": [
+      "https://en.wikipedia.org/wiki/Wikipedia:Contact_us"
+     ],
+     "texts": [
+      "Contact us"
+     ]
+    },
+    {
+     "sel": "li#n-help a",
+     "hrefs": [
+      "https://en.wikipedia.org/wiki/Help:Contents"
+     ],
+     "texts": [
+      "Help"
+     ]
+    },
+    {
+     "sel": "li#n-introduction a",
+     "hrefs": [
+      "https://en.wikipedia.org/wiki/Help:Introduction"
+     ],
+     "texts": [
+      "Learn to edit"
+     ]
+    },
+    {
+     "sel": "li#n-portal a",
+     "hrefs": [
+      "https://en.wikipedia.org/wiki/Wikipedia:Community_portal"
+     ],
+     "texts": [
+      "Community portal"
+     ]
+    },
+    {
+     "sel": "li#n-recentchanges a",
+     "hrefs": [
+      "https://en.wikipedia.org/wiki/Special:RecentChanges"
+     ],
+     "texts": [
+      "Recent changes"
+     ]
+    },
+    {
+     "sel": "li#n-upload a",
+     "hrefs": [
+      "https://en.wikipedia.org/wiki/Wikipedia:File_upload_wizard"
+     ],
+     "texts": [
+      "Upload file"
+     ]
+    },
+    {
+     "sel": "li#n-specialpages a",
+     "hrefs": [
+      "https://en.wikipedia.org/wiki/Special:SpecialPages"
+     ],
+     "texts": [
+      "Special pages"
+     ]
+    },
+    {
+     "sel": "div.vector-header-start a.mw-logo",
+     "hrefs": [
+      "https://en.wikipedia.org/wiki/Main_Page"
+     ],
+     "texts": [
+      ""
+     ]
+    },
+    {
+     "sel": "div#p-search a.cdx-button--fake-button.cdx-button--fake-button--enabled",
+     "hrefs": [
+      "https://en.wikipedia.org/wiki/Special:Search"
+     ],
+     "texts": [
+      "Search"
+     ]
+    },
+    {
+     "sel": "li#pt-sitesupport-2 a",
+     "hrefs": [
+      "https://donate.wikimedia.org/?wmf_source=donate&wmf_medium=sidebar&wmf_campaign=en.wikipedia.org&uselang=en"
+     ],
+     "texts": [
+      "Donate"
+     ]
+    },
+    {
+     "sel": "li#pt-createaccount-2 a",
+     "hrefs": [
+      "https://en.wikipedia.org/w/index.php?title=Special:CreateAccount&returnto=Ada+Lovelace"
+     ],
+     "texts": [
+      "Create account"
+     ]
+    },
+    {
+     "sel": "li#pt-login-2 a",
+     "hrefs": [
+      "https://en.wikipedia.org/w/index.php?title=Special:UserLogin&returnto=Ada+Lovelace"
+     ],
+     "texts": [
+      "Log in"
+     ]
+    },
+    {
+     "sel": "li#pt-sitesupport a",
+     "hrefs": [
+      "https://donate.wikimedia.org/?wmf_source=donate&wmf_medium=sidebar&wmf_campaign=en.wikipedia.org&uselang=en"
+     ],
+     "texts": [
+      "Donate"
+     ]
+    },
+    {
+     "sel": "li#pt-createaccount a",
+     "hrefs": [
+      "https://en.wikipedia.org/w/index.php?title=Special:CreateAccount&returnto=Ada+Lovelace"
+     ],
+     "texts": [
+      "Create account"
+     ]
+    },
+    {
+     "sel": "li#pt-login a",
+     "hrefs": [
+      "https://en.wikipedia.org/w/index.php?title=Special:UserLogin&returnto=Ada+Lovelace"
+     ],
+     "texts": [
+      "Log in"
+     ]
+    },
+    {
+     "sel": "li.interlanguage-link.interwiki-af a.interlanguage-link-target",
+     "hrefs": [
+      "https://af.wikipedia.org/wiki/Ada_Lovelace"
+     ],
+     "texts": [
+      "Afrikaans"
+     ]
+    },
+    {
+     "sel": "li.interlanguage-link.interwiki-als a.interlanguage-link-target",
+     "hrefs": [
+      "https://als.wikipedia.org/wiki/Ada_Lovelace"
+     ],
+     "texts": [
+      "Alemannisch"
+     ]
+    },
+    {
+     "sel": "li.interlanguage-link.interwiki-an a.interlanguage-link-target",
+     "hrefs": [
+      "https://an.wikipedia.org/wiki/Ada_Lovelace"
+     ],
+     "texts": [
+      "Aragon\u00e9s"
+     ]
+    },
+    {
+     "sel": "li.interlanguage-link.interwiki-ar a.interlanguage-link-target",
+     "hrefs": [
+      "https://ar.wikipedia.org/wiki/%D8%A2%D8%AF%D8%A7_%D9%84%D9%88%D9%81%D9%84%D8%A7%D9%8A%D8%B3"
+     ],
+     "texts": [
+      "\u0627\u0644\u0639\u0631\u0628\u064a\u0629"
+     ]
+    },
+    {
+     "sel": "li.interlanguage-link.interwiki-arz a.interlanguage-link-target",
+     "hrefs": [
+      "https://arz.wikipedia.org/wiki/%D8%A2%D8%AF%D8%A7_%D9%84%D9%88%D9%81%D9%84%D8%A7%D9%8A%D8%B3"
+     ],
+     "texts": [
+      "\u0645\u0635\u0631\u0649"
+     ]
+    },
+    {
+     "sel": "li.interlanguage-link.interwiki-as a.interlanguage-link-target",
+     "hrefs": [
+      "https://as.wikipedia.org/wiki/%E0%A6%86%E0%A6%A1%E0%A6%BE_%E0%A6%B2%E0%A6%BE%E0%A6%AD%E0%A6%B2%E0%A7%87%E0%A6%9B"
+     ],
+     "texts": [
+      "\u0985\u09b8\u09ae\u09c0\u09af\u09bc\u09be"
+     ]
+    },
+    {
+     "sel": "li.interlanguage-link.interwiki-ast a.interlanguage-link-target",
+     "hrefs": [
+      "https://ast.wikipedia.org/wiki/Ada_Lovelace"
+     ],
+     "texts": [
+      "Asturianu"
+     ]
+    },
+    {
+     "sel": "li.interlanguage-link.interwiki-az a.interlanguage-link-target",
+     "hrefs": [
+      "https://az.wikipedia.org/wiki/Ada_Lavleys"
+     ],
+     "texts": [
+      "Az\u0259rbaycanca"
+     ]
+    },
+    {
+     "sel": "li.interlanguage-link.interwiki-ba a.interlanguage-link-target",
+     "hrefs": [
+      "https://ba.wikipedia.org/wiki/%D0%90%D0%B4%D0%B0_%D0%9B%D0%B0%D0%B2%D0%BB%D0%B5%D0%B9%D1%81"
+     ],
+     "texts": [
+      "\u0411\u0430\u0448\u04a1\u043e\u0440\u0442\u0441\u0430"
+     ]
+    },
+    {
+     "sel": "li.interlanguage-link.interwiki-ban a.interlanguage-link-target",
+     "hrefs": [
+      "https://ban.wikipedia.org/wiki/Ada_Lovelace"
+     ],
+     "texts": [
+      "Basa Bali"
+     ]
+    },
+    {
+     "sel": "li.interlanguage-link.interwiki-bcl a.interlanguage-link-target",
+     "hrefs": [
+      "https://bcl.wikipedia.org/wiki/Ada_Lovelace"
+     ],
+     "texts": [
+      "Bikol Central"
+     ]
+    },
+    {
+     "sel": "li.interlanguage-link.interwiki-be a.interlanguage-link-target",
+     "hrefs": [
+      "https://be.wikipedia.org/wiki/%D0%90%D0%B4%D0%B0_%D0%9B%D0%B0%D1%9E%D0%BB%D0%B5%D0%B9%D1%81"
+     ],
+     "texts": [
+      "\u0411\u0435\u043b\u0430\u0440\u0443\u0441\u043a\u0430\u044f"
+     ]
+    },
+    {
+     "sel": "li.interlanguage-link.interwiki-bg a.interlanguage-link-target",
+     "hrefs": [
+      "https://bg.wikipedia.org/wiki/%D0%90%D0%B4%D0%B0_%D0%9B%D1%8A%D0%B2%D0%BB%D0%B5%D0%B9%D1%81"
+     ],
+     "texts": [
+      "\u0411\u044a\u043b\u0433\u0430\u0440\u0441\u043a\u0438"
+     ]
+    },
+    {
+     "sel": "li.interlanguage-link.interwiki-bn a.interlanguage-link-target",
+     "hrefs": [
+      "https://bn.wikipedia.org/wiki/%E0%A6%85%E0%A7%8D%E0%A6%AF%E0%A6%BE%E0%A6%A1%E0%A6%BE_%E0%A6%B2%E0%A6%BE%E0%A6%AD%E0%A6%B2%E0%A7%87%E0%A6%B8"
+     ],
+     "texts": [
+      "\u09ac\u09be\u0982\u09b2\u09be"
+     ]
+    },
+    {
+     "sel": "li.interlanguage-link.interwiki-bs a.interlanguage-link-target",
+     "hrefs": [
+      "https://bs.wikipedia.org/wiki/Ada_Lovelace"
+     ],
+     "texts": [
+      "Bosanski"
+     ]
+    },
+    {
+     "sel": "li.interlanguage-link.interwiki-ca a.interlanguage-link-target",
+     "hrefs": [
+      "https://ca.wikipedia.org/wiki/Ada_Lovelace"
+     ],
+     "texts": [
+      "Catal\u00e0"
+     ]
+    },
+    {
+     "sel": "li.interlanguage-link.interwiki-ckb a.interlanguage-link-target",
+     "hrefs": [
+      "https://ckb.wikipedia.org/wiki/%D8%A6%DB%95%DB%8C%D8%AF%D8%A7_%D9%84%DB%95%DA%A4%D9%84%DB%95%D8%B3"
+     ],
+     "texts": [
+      "\u06a9\u0648\u0631\u062f\u06cc"
+     ]
+    },
+    {
+     "sel": "li.interlanguage-link.interwiki-cs a.interlanguage-link-target",
+     "hrefs": [
+      "https://cs.wikipedia.org/wiki/Ada_Lovelace"
+     ],
+     "texts": [
+      "\u010ce\u0161tina"
+     ]
+    },
+    {
+     "sel": "li.interlanguage-link.interwiki-cv a.interlanguage-link-target",
+     "hrefs": [
+      "https://cv.wikipedia.org/wiki/%D0%90%D0%B4%D0%B0_%D0%9B%D0%B0%D0%B2%D0%BB%D0%B5%D0%B9%D1%81"
+     ],
+     "texts": [
+      "\u0427\u04d1\u0432\u0430\u0448\u043b\u0430"
+     ]
+    },
+    {
+     "sel": "li.interlanguage-link.interwiki-cy a.interlanguage-link-target",
+     "hrefs": [
+      "https://cy.wikipedia.org/wiki/Ada_Lovelace"
+     ],
+     "texts": [
+      "Cymraeg"
+     ]
+    },
+    {
+     "sel": "li.interlanguage-link.interwiki-da a.interlanguage-link-target",
+     "hrefs": [
+      "https://da.wikipedia.org/wiki/Ada_Lovelace"
+     ],
+     "texts": [
+      "Dansk"
+     ]
+    },
+    {
+     "sel": "li.interlanguage-link.interwiki-de a.interlanguage-link-target",
+     "hrefs": [
+      "https://de.wikipedia.org/wiki/Ada_Lovelace"
+     ],
+     "texts": [
+      "Deutsch"
+     ]
+    },
+    {
+     "sel": "li.interlanguage-link.interwiki-el a.interlanguage-link-target",
+     "hrefs": [
+      "https://el.wikipedia.org/wiki/%CE%86%CE%BD%CF%84%CE%B1_%CE%9B%CE%AC%CE%B2%CE%BB%CE%B5%CF%8A%CF%82"
+     ],
+     "texts": [
+      "\u0395\u03bb\u03bb\u03b7\u03bd\u03b9\u03ba\u03ac"
+     ]
+    },
+    {
+     "sel": "li.interlanguage-link.interwiki-eo a.interlanguage-link-target",
+     "hrefs": [
+      "https://eo.wikipedia.org/wiki/Ada_Lovelace"
+     ],
+     "texts": [
+      "Esperanto"
+     ]
+    },
+    {
+     "sel": "li.interlanguage-link.interwiki-es a.interlanguage-link-target",
+     "hrefs": [
+      "https://es.wikipedia.org/wiki/Ada_Lovelace"
+     ],
+     "texts": [
+      "Espa\u00f1ol"
+     ]
+    },
+    {
+     "sel": "li.interlanguage-link.interwiki-et a.interlanguage-link-target",
+     "hrefs": [
+      "https://et.wikipedia.org/wiki/Ada_Lovelace"
+     ],
+     "texts": [
+      "Eesti"
+     ]
+    },
+    {
+     "sel": "li.interlanguage-link.interwiki-eu a.interlanguage-link-target",
+     "hrefs": [
+      "https://eu.wikipedia.org/wiki/Ada_Lovelace"
+     ],
+     "texts": [
+      "Euskara"
+     ]
+    },
+    {
+     "sel": "li.interlanguage-link.interwiki-ext a.interlanguage-link-target",
+     "hrefs": [
+      "https://ext.wikipedia.org/wiki/Ada_Lovelace"
+     ],
+     "texts": [
+      "Estreme\u00f1u"
+     ]
+    },
+    {
+     "sel": "li.interlanguage-link.interwiki-fa a.interlanguage-link-target",
+     "hrefs": [
+      "https://fa.wikipedia.org/wiki/%D8%A7%DB%8C%D8%AF%D8%A7_%D9%84%D8%A7%D9%88%D9%84%DB%8C%D8%B3"
+     ],
+     "texts": [
+      "\u0641\u0627\u0631\u0633\u06cc"
+     ]
+    },
+    {
+     "sel": "li.interlanguage-link.interwiki-fi a.interlanguage-link-target",
+     "hrefs": [
+      "https://fi.wikipedia.org/wiki/Ada_Lovelace"
+     ],
+     "texts": [
+      "Suomi"
+     ]
+    },
+    {
+     "sel": "li.interlanguage-link.interwiki-fr a.interlanguage-link-target",
+     "hrefs": [
+      "https://fr.wikipedia.org/wiki/Ada_Lovelace"
+     ],
+     "texts": [
+      "Fran\u00e7ais"
+     ]
+    },
+    {
+     "sel": "li.interlanguage-link.interwiki-frr a.interlanguage-link-target",
+     "hrefs": [
+      "https://frr.wikipedia.org/wiki/Ada_Lovelace"
+     ],
+     "texts": [
+      "Nordfriisk"
+     ]
+    },
+    {
+     "sel": "li.interlanguage-link.interwiki-ga a.interlanguage-link-target",
+     "hrefs": [
+      "https://ga.wikipedia.org/wiki/Ada_Lovelace"
+     ],
+     "texts": [
+      "Gaeilge"
+     ]
+    },
+    {
+     "sel": "li.interlanguage-link.interwiki-gl a.interlanguage-link-target",
+     "hrefs": [
+      "https://gl.wikipedia.org/wiki/Ada_Lovelace"
+     ],
+     "texts": [
+      "Galego"
+     ]
+    },
+    {
+     "sel": "li.interlanguage-link.interwiki-gv a.interlanguage-link-target",
+     "hrefs": [
+      "https://gv.wikipedia.org/wiki/Ada_Lovelace"
+     ],
+     "texts": [
+      "Gaelg"
+     ]
+    },
+    {
+     "sel": "li.interlanguage-link.interwiki-ha a.interlanguage-link-target",
+     "hrefs": [
+      "https://ha.wikipedia.org/wiki/Ada_Lovelace"
+     ],
+     "texts": [
+      "Hausa"
+     ]
+    },
+    {
+     "sel": "li.interlanguage-link.interwiki-he a.interlanguage-link-target",
+     "hrefs": [
+      "https://he.wikipedia.org/wiki/%D7%A2%D7%93%D7%94_%D7%9C%D7%90%D7%91%D7%9C%D7%99%D7%99%D7%A1"
+     ],
+     "texts": [
+      "\u05e2\u05d1\u05e8\u05d9\u05ea"
+     ]
+    },
+    {
+     "sel": "li.interlanguage-link.interwiki-hi a.interlanguage-link-target",
+     "hrefs": [
+      "https://hi.wikipedia.org/wiki/%E0%A4%8F%E0%A4%A1%E0%A4%BE_%E0%A4%B2%E0%A4%B5%E0%A4%B2%E0%A5%87%E0%A4%B8"
+     ],
+     "texts": [
+      "\u0939\u093f\u0928\u094d\u0926\u0940"
+     ]
+    },
+    {
+     "sel": "li.interlanguage-link.interwiki-hr a.interlanguage-link-target",
+     "hrefs": [
+      "https://hr.wikipedia.org/wiki/Ada_Lovelace"
+     ],
+     "texts": [
+      "Hrvatski"
+     ]
+    },
+    {
+     "sel": "li.interlanguage-link.interwiki-ht a.interlanguage-link-target",
+     "hrefs": [
+      "https://ht.wikipedia.org/wiki/Ada_Lovelace"
+     ],
+     "texts": [
+      "Krey\u00f2l ayisyen"
+     ]
+    }
+   ],
+   "buttons": [
+    {
+     "sel": "input#vector-page-titlebar-toc-checkbox",
+     "text": ""
+    },
+    {
+     "sel": "input#p-lang-btn-checkbox",
+     "text": ""
+    },
+    {
+     "sel": "input#vector-variants-dropdown-checkbox",
+     "text": ""
+    },
+    {
+     "sel": "input#vector-page-tools-dropdown-checkbox",
+     "text": ""
+    },
+    {
+     "sel": "div.vector-pinnable-header.vector-page-tools-pinnable-header button.vector-pinnable-header-toggle-button.vector-pinnable-header-pin-button",
+     "text": "move to sidebar"
+    },
+    {
+     "sel": "div.vector-pinnable-header.vector-page-tools-pinnable-header button.vector-pinnable-header-toggle-button.vector-pinnable-header-unpin-button",
+     "text": "hide"
+    },
+    {
+     "sel": "li#t-collapsible-toggle-all a",
+     "text": "Expand all"
+    },
+    {
+     "sel": "div.vector-pinnable-header.vector-appearance-pinnable-header button.vector-pinnable-header-toggle-button.vector-pinnable-header-pin-button",
+     "text": "move to sidebar"
+    },
+    {
+     "sel": "div.vector-pinnable-header.vector-appearance-pinnable-header button.vector-pinnable-header-toggle-button.vector-pinnable-header-unpin-button",
+     "text": "hide"
+    },
+    {
+     "sel": "div.navbox table.nowraplinks.hlist th.navbox-title button.mw-collapsible-toggle.mw-collapsible-toggle-default",
+     "text": "show"
+    }
+   ],
+   "status": 200,
+   "requested_url": "https://en.wikipedia.org/wiki/Ada_Lovelace",
+   "load_s": 1.33,
+   "network": [],
+   "shape": "wiki|2|||"
+  },
+  {
+   "url": "https://en.wikipedia.org/wiki/Category:English_mathematicians",
+   "title": "Category:English mathematicians - Wikipedia",
+   "lang": "en",
+   "body_classes": [
+    "mediawiki",
+    "ltr",
+    "sitedir-ltr",
+    "mw-hide-empty-elt",
+    "action-view",
+    "ns-14",
+    "page-Category_English_mathematicians",
+    "skin--responsive",
+    "skin-vector",
+    "skin-vector-search-vue",
+    "uls-dialog-sticky-hide"
+   ],
+   "skeleton": [
+    "div#mw-aria-live-region",
+    "div.mw-aria-live-region",
+    "a.mw-jump-link",
+    "div.vector-header-container",
+    "header.vector-header",
+    "header.no-font-mode-scale",
+    "div.vector-header-start",
+    "nav.vector-main-menu-landmark",
+    "div#vector-main-menu-dropdown",
+    "div.vector-dropdown",
+    "div.vector-main-menu-dropdown",
+    "div.vector-button-flush-left",
+    "div.vector-button-flush-right",
+    "input#vector-main-menu-dropdown-checkbox",
+    "input.vector-dropdown-checkbox",
+    "label#vector-main-menu-dropdown-label",
+    "label.vector-dropdown-label",
+    "label.cdx-button--fake-button",
+    "label.cdx-button--fake-button--enabled",
+    "label.cdx-button--weight-quiet",
+    "label.cdx-button--icon-only",
+    "div.vector-dropdown-content",
+    "div#vector-main-menu-unpinned-container",
+    "div.vector-unpinned-container",
+    "div#vector-main-menu",
+    "div.vector-main-menu",
+    "div.vector-pinnable-element",
+    "div.vector-pinnable-header",
+    "div.vector-main-menu-pinnable-header",
+    "div.vector-pinnable-header-unpinned",
+    "div.vector-pinnable-header-label",
+    "button.vector-pinnable-header-toggle-button",
+    "button.vector-pinnable-header-pin-button",
+    "button.vector-pinnable-header-unpin-button",
+    "div#p-navigation",
+    "div.vector-menu",
+    "div.mw-portlet-navigation",
+    "div.vector-menu-heading",
+    "div.vector-menu-content",
+    "ul.vector-menu-content-list",
+    "li#n-mainpage-description",
+    "li.mw-list-item",
+    "li#n-contents",
+    "li#n-currentevents",
+    "li#n-randompage",
+    "li#n-aboutsite",
+    "li#n-contactpage",
+    "div#p-interaction",
+    "div.mw-portlet-interaction",
+    "li#n-help",
+    "li#n-introduction",
+    "li#n-portal",
+    "li#n-recentchanges",
+    "li#n-upload",
+    "li#n-specialpages",
+    "a.mw-logo",
+    "img.mw-logo-icon",
+    "img.mw-logo-wordmark",
+    "img.mw-logo-tagline",
+    "div.vector-header-end",
+    "div#p-search",
+    "div.vector-search-box-vue",
+    "div.vector-search-box-collapses",
+    "div.vector-search-box-show-thumbnail",
+    "div.vector-search-box-auto-expand-width",
+    "div.vector-search-box",
+    "a.cdx-button--fake-button",
+    "a.cdx-button--fake-button--enabled",
+    "a.cdx-button--weight-quiet",
+    "a.cdx-button--icon-only",
+    "a.search-toggle",
+    "div.vector-typeahead-search-container",
+    "div.cdx-typeahead-search",
+    "div.cdx-typeahead-search--show-thumbnail",
+    "div.cdx-typeahead-search--auto-expand-width",
+    "form#searchform",
+    "form.cdx-search-input",
+    "form.cdx-search-input--has-end-button",
+    "div#simpleSearch",
+    "div.cdx-search-input__input-wrapper",
+    "div.cdx-text-input",
+    "div.cdx-text-input--has-start-icon",
+    "input#searchInput",
+    "input.cdx-text-input__input",
+    "button.cdx-search-input__end-button",
+    "nav.vector-user-links",
+    "nav.vector-user-links-wide",
+    "div.vector-user-links-main",
+    "div#p-vector-user-menu-preferences",
+    "div.emptyPortlet",
+    "div#p-vector-user-menu-userpage",
+    "nav.vector-appearance-landmark",
+    "div#vector-appearance-dropdown",
+    "input#vector-appearance-dropdown-checkbox",
+    "label#vector-appearance-dropdown-label",
+    "div#vector-appearance-unpinned-container",
+    "div#p-vector-user-menu-notifications",
+    "div#p-vector-user-menu-overflow",
+    "li#pt-sitesupport-2",
+    "li.vector-menu-item--collapsible",
+    "li#pt-createaccount-2",
+    "li#pt-login-2",
+    "div#vector-user-links-dropdown",
+    "div.vector-user-menu",
+    "div.vector-user-menu-logged-out",
+    "div.vector-user-links-dropdown--collapsible",
+    "input#vector-user-links-dropdown-checkbox",
+    "label#vector-user-links-dropdown-label",
+    "div#p-personal",
+    "div.mw-portlet-personal",
+    "li#pt-sitesupport",
+    "li#pt-createaccount",
+    "li#pt-login",
+    "div.mw-page-container",
+    "div.mw-page-container-inner",
+    "div.vector-sitenotice-container",
+    "div#siteNotice",
+    "div#centralNotice",
+    "div.vector-column-start",
+    "div.vector-main-menu-container",
+    "div#mw-navigation",
+    "nav#mw-panel",
+    "div#vector-main-menu-pinned-container",
+    "div.vector-pinned-container",
+    "div.mw-content-container",
+    "main#content",
+    "main.mw-body",
+    "header.mw-body-header",
+    "header.vector-page-titlebar",
+    "h1#firstHeading",
+    "h1.firstHeading",
+    "h1.mw-first-heading",
+    "div#p-lang-btn",
+    "div.mw-portlet-lang",
+    "input#p-lang-btn-checkbox",
+    "input.mw-interlanguage-selector",
+    "label#p-lang-btn-label",
+    "label.cdx-button--action-progressive",
+    "label.mw-portlet-lang-heading-72",
+    "li.interlanguage-link",
+    "li.interwiki-af",
+    "a.interlanguage-link-target",
+    "li.interwiki-an",
+    "li.interwiki-ar",
+    "li.interwiki-ast",
+    "li.interwiki-az",
+    "li.interwiki-azb",
+    "li.interwiki-be-x-old",
+    "li.interwiki-bg",
+    "li.interwiki-blk",
+    "li.interwiki-bn",
+    "li.interwiki-br",
+    "li.interwiki-bs",
+    "li.interwiki-ca",
+    "li.interwiki-cs",
+    "li.interwiki-cy",
+    "li.interwiki-da",
+    "li.interwiki-el",
+    "li.interwiki-eo",
+    "li.interwiki-es",
+    "li.interwiki-fa",
+    "li.interwiki-fi",
+    "li.interwiki-fiu-vro",
+    "li.interwiki-fr",
+    "li.interwiki-fy",
+    "li.interwiki-ga",
+    "li.interwiki-gl",
+    "li.interwiki-gv",
+    "li.interwiki-he",
+    "li.interwiki-hr",
+    "li.interwiki-ht",
+    "li.interwiki-hu",
+    "li.interwiki-hy",
+    "li.interwiki-id",
+    "li.interwiki-ja",
+    "li.interwiki-jv",
+    "li.interwiki-ka",
+    "li.interwiki-kk",
+    "li.interwiki-ko",
+    "li.interwiki-lb",
+    "li.interwiki-lt",
+    "li.interwiki-lv",
+    "li.interwiki-mk",
+    "li.interwiki-ml",
+    "li.interwiki-mn",
+    "li.interwiki-ms",
+    "li.interwiki-mwl",
+    "li.interwiki-my",
+    "li.interwiki-no",
+    "li.interwiki-pl",
+    "li.interwiki-pt",
+    "li.interwiki-ro",
+    "li.interwiki-ru",
+    "li.interwiki-sco",
+    "li.interwiki-sh",
+    "li.interwiki-si",
+    "li.interwiki-simple",
+    "li.interwiki-sk",
+    "li.interwiki-sl",
+    "li.interwiki-sq",
+    "li.interwiki-sr",
+    "li.interwiki-sv",
+    "li.interwiki-ta",
+    "li.interwiki-th",
+    "li.interwiki-tl",
+    "li.interwiki-tr",
+    "li.interwiki-uk",
+    "li.interwiki-ur",
+    "li.interwiki-vi",
+    "li.interwiki-vo",
+    "li.interwiki-wuu",
+    "li.interwiki-zh-yue",
+    "li.interwiki-zh",
+    "div.after-portlet",
+    "div.after-portlet-lang",
+    "div.vector-page-toolbar",
+    "div.vector-page-toolbar-container",
+    "div#left-navigation",
+    "div#p-associated-pages",
+    "div.vector-menu-tabs",
+    "div.mw-portlet-associated-pages",
+    "li#ca-nstab-category",
+    "li.vector-tab-noicon",
+    "li#ca-talk",
+    "div#vector-variants-dropdown",
+    "input#vector-variants-dropdown-checkbox",
+    "label#vector-variants-dropdown-label",
+    "div#p-variants",
+    "div.mw-portlet-variants",
+    "div#right-navigation",
+    "div.vector-collapsible",
+    "div#p-views",
+    "div.mw-portlet-views",
+    "li#ca-view",
+    "li#ca-edit",
+    "li#ca-history",
+    "nav.vector-page-tools-landmark",
+    "div#vector-page-tools-dropdown",
+    "div.vector-page-tools-dropdown",
+    "input#vector-page-tools-dropdown-checkbox",
+    "label#vector-page-tools-dropdown-label",
+    "div#vector-page-tools-unpinned-container",
+    "div#vector-page-tools",
+    "div.vector-page-tools",
+    "div.vector-page-tools-pinnable-header",
+    "div#p-cactions",
+    "div.mw-portlet-cactions",
+    "div.vector-has-collapsible-items",
+    "li#ca-view-more",
+    "li#ca-edit-more",
+    "li#ca-history-more",
+    "div#p-tb",
+    "div.mw-portlet-tb",
+    "li#t-whatlinkshere",
+    "li#t-recentchangeslinked",
+    "li#t-upload",
+    "li#t-permalink",
+    "li#t-info",
+    "li#t-urlshortener",
+    "li#parsermigration-switch-to-legacy",
+    "li#wbc-editpage",
+    "li.mw-list-item-js",
+    "div#p-coll-print_export",
+    "div.mw-portlet-coll-print_export",
+    "li#coll-download-as-rl",
+    "li#t-print",
+    "div#p-wikibase-otherprojects",
+    "div.mw-portlet-wikibase-otherprojects",
+    "li.wb-otherproject-link",
+    "li.wb-otherproject-commons",
+    "li.wb-otherproject-wikiquote",
+    "li#t-wikibase",
+    "li.wb-otherproject-wikibase-dataitem",
+    "div.vector-column-end",
+    "div.no-font-mode-scale",
+    "div.vector-sticky-pinned-container",
+    "div#vector-page-tools-pinned-container",
+    "div#vector-appearance-pinned-container",
+    "div#vector-appearance",
+    "div.vector-appearance",
+    "div.vector-appearance-pinnable-header",
+    "div.vector-pinnable-header-pinned",
+    "div#skin-client-prefs-vector-feature-custom-font-size",
+    "input.cdx-radio__input",
+    "label.cdx-radio__label",
+    "p.exclusion-notice",
+    "div#skin-client-prefs-vector-feature-limited-width",
+    "div#skin-client-prefs-skin-theme",
+    "div.mw-portlet-skin-client-prefs-skin-theme",
+    "input#skin-client-pref-skin-theme-value-os",
+    "input#skin-client-pref-skin-theme-value-day",
+    "input#skin-client-pref-skin-theme-value-night",
+    "div#bodyContent",
+    "div.vector-body",
+    "div.vector-body-before-content",
+    "div#mw-indicator-mw-helplink",
+    "div.noprint",
+    "div#contentSub",
+    "div#mw-content-subtitle",
+    "div#mw-content-text",
+    "div.mw-body-content",
+    "div.mw-content-ltr",
+    "div.mw-parser-output",
+    "ul.noprint",
+    "ul.portalbox",
+    "ul.portalborder",
+    "ul.portalright",
+    "li.portalbox-entry",
+    "img.mw-file-element",
+    "a.mw-file-description",
+    "div.side-box",
+    "div.side-box-right",
+    "div.plainlinks",
+    "div.sistersitebox",
+    "div.side-box-flex",
+    "div.side-box-image",
+    "div.side-box-text",
+    "div.plainlist",
+    "a.extiw",
+    "div.hatnote",
+    "div.navigation-not-searchable",
+    "div#toc",
+    "div.toc",
+    "div.toc-top",
+    "div.toc-top-left",
+    "div.toctitle",
+    "h2#toc-title-text",
+    "h2.mw-html-heading",
+    "div.hlist",
+    "a.external",
+    "a.text",
+    "div.mw-category-generated",
+    "div#mw-subcategories",
+    "div.mw-category-columns",
+    "div.mw-category-group",
+    "div.CategoryTreeSection",
+    "div.CategoryTreeItem",
+    "a.CategoryTreeToggle",
+    "div.CategoryTreeChildren",
+    "div#mw-pages",
+    "div.printfooter",
+    "div#catlinks",
+    "div.catlinks",
+    "div#mw-normal-catlinks",
+    "div.mw-normal-catlinks",
+    "div#mw-hidden-catlinks",
+    "div.mw-hidden-catlinks",
+    "div.mw-hidden-cats-ns-shown",
+    "div.mw-footer-container",
+    "footer#footer",
+    "ul#footer-info",
+    "ul.mw-portlet-footer-info",
+    "li#footer-info-lastmod",
+    "li#footer-info-renderedwith",
+    "li#footer-info-copyright",
+    "ul#footer-places",
+    "ul.mw-portlet-footer-places",
+    "li#footer-places-privacy",
+    "li#footer-places-about",
+    "li#footer-places-disclaimers",
+    "li#footer-places-contact",
+    "li#footer-places-legal-safety-contacts",
+    "li#footer-places-wm-codeofconduct",
+    "li#footer-places-developers",
+    "li#footer-places-statslink",
+    "li#footer-places-cookiestatement",
+    "li#footer-places-mobileview",
+    "a.noprint",
+    "a.stopMobileRedirectToggle",
+    "ul#footer-icons",
+    "ul.mw-portlet-footer-icons",
+    "li#footer-copyrightico",
+    "a.cdx-button--size-large",
+    "li#footer-poweredbyico",
+    "div.vector-sticky-header-container",
+    "div#vector-sticky-header",
+    "div.vector-sticky-header",
+    "div.vector-sticky-header-start",
+    "div.vector-sticky-header-icon-start",
+    "button.cdx-button--weight-quiet",
+    "button.cdx-button--icon-only",
+    "button.vector-sticky-header-search-toggle",
+    "form#vector-sticky-search-form",
+    "div.vector-sticky-header-context-bar",
+    "div.vector-sticky-header-end",
+    "div.vector-sticky-header-icons",
+    "a#ca-talk-sticky-header",
+    "a#ca-subject-sticky-header",
+    "a#ca-history-sticky-header",
+    "a#ca-watchstar-sticky-header",
+    "a#ca-edit-sticky-header",
+    "a#ca-ve-edit-sticky-header",
+    "a#ca-viewsource-sticky-header",
+    "div.vector-sticky-header-buttons",
+    "button#p-lang-btn-sticky-header",
+    "button.mw-interlanguage-selector",
+    "a#ca-addsection-sticky-header",
+    "a.cdx-button--action-progressive",
+    "div.vector-sticky-header-icon-end",
+    "div.vector-user-links",
+    "div#p-dock-bottom",
+    "div.mw-portlet-dock-bottom",
+    "div#mw-teleport-target",
+    "a.oo-ui-element-hidden"
+   ],
+   "headings": [
+    {
+     "sel": "h1#firstHeading",
+     "tag": "h1",
+     "text": "Category:English mathematicians"
+    },
+    {
+     "sel": "h2#toc-title-text",
+     "tag": "h2",
+     "text": "Contents"
+    },
+    {
+     "sel": "div#mw-subcategories h2",
+     "tag": "h2",
+     "text": "Subcategories"
+    },
+    {
+     "sel": "div#mw-subcategories div.mw-content-ltr div.mw-category-columns div.mw-category-group h3",
+     "tag": "h3",
+     "text": ""
+    },
+    {
+     "sel": "div#mw-subcategories div.mw-content-ltr div.mw-category-columns div.mw-category-group h3",
+     "tag": "h3",
+     "text": "-"
+    },
+    {
+     "sel": "div#mw-subcategories div.mw-content-ltr div.mw-category-columns div.mw-category-group h3",
+     "tag": "h3",
+     "text": "D"
+    },
+    {
+     "sel": "div#mw-subcategories div.mw-content-ltr div.mw-category-columns div.mw-category-group h3",
+     "tag": "h3",
+     "text": "L"
+    },
+    {
+     "sel": "div#mw-subcategories div.mw-content-ltr div.mw-category-columns div.mw-category-group h3",
+     "tag": "h3",
+     "text": "M"
+    },
+    {
+     "sel": "div#mw-subcategories div.mw-content-ltr div.mw-category-columns div.mw-category-group h3",
+     "tag": "h3",
+     "text": "S"
+    },
+    {
+     "sel": "div#mw-pages h2",
+     "tag": "h2",
+     "text": "Pages in category \"English mathematicians\""
+    },
+    {
+     "sel": "div#mw-pages div.mw-content-ltr div.mw-category-columns div.mw-category-group h3",
+     "tag": "h3",
+     "text": "A"
+    },
+    {
+     "sel": "div#mw-pages div.mw-content-ltr div.mw-category-columns div.mw-category-group h3",
+     "tag": "h3",
+     "text": "B"
+    },
+    {
+     "sel": "div#mw-pages div.mw-content-ltr div.mw-category-columns div.mw-category-group h3",
+     "tag": "h3",
+     "text": "C"
+    },
+    {
+     "sel": "div#mw-pages div.mw-content-ltr div.mw-category-columns div.mw-category-group h3",
+     "tag": "h3",
+     "text": "D"
+    }
+   ],
+   "item_groups": [
+    {
+     "item_sel": "section > span.mw-empty-elt",
+     "count": 3,
+     "sample_text": ".mw-parser-output .side-box{margin:4px 0;box-sizing:border-box;border:1px solid var(--border-color-b\u2026",
+     "second_text": ".mw-parser-output .hatnote{font-style:italic}.mw-parser-outp\u2026",
+     "fields": []
+    },
+    {
+     "item_sel": "div.hatnote.navigation-not-searchable > a",
+     "count": 3,
+     "sample_text": "category",
+     "second_text": "mathematicians",
+     "fields": []
+    },
+    {
+     "item_sel": "div#mw-subcategories div.mw-content-ltr div.mw-category-columns > div.mw-category-group",
+     "count": 6,
+     "sample_text": "English mathematicians by century (9 C)",
+     "second_text": "- Mathematicians from Cambridge (7 P) Mathematicians from Ki\u2026",
+     "fields": [
+      {
+       "rel": "ul",
+       "tag": "ul",
+       "text": "English mathematicians by century (9 C)",
+       "title": null,
+       "href": null,
+       "cls": null
+      },
+      {
+       "rel": "li",
+       "tag": "li",
+       "text": "English mathematicians by century (9 C)",
+       "title": null,
+       "href": null,
+       "cls": null
+      },
+      {
+       "rel": "div.CategoryTreeSection",
+       "tag": "div",
+       "text": "English mathematicians by century (9 C)",
+       "title": null,
+       "href": null,
+       "cls": "CategoryTreeSection"
+      },
+      {
+       "rel": "span.CategoryTreeBullet",
+       "tag": "span",
+       "text": "",
+       "title": null,
+       "href": null,
+       "cls": "CategoryTreeBullet"
+      },
+      {
+       "rel": "a.CategoryTreeToggle",
+       "tag": "a",
+       "text": "",
+       "title": "expand",
+       "href": null,
+       "cls": "CategoryTreeToggle"
+      },
+      {
+       "rel": "bdi",
+       "tag": "bdi",
+       "text": "English mathematicians by century",
+       "title": null,
+       "href": null,
+       "cls": null
+      },
+      {
+       "rel": "div.CategoryTreeChildren",
+       "tag": "div",
+       "text": "",
+       "title": null,
+       "href": null,
+       "cls": "CategoryTreeChildren"
+      }
+     ]
+    },
+    {
+     "item_sel": "div#mw-subcategories div.mw-content-ltr div.mw-category-columns div.mw-category-group ul > li",
+     "count": 3,
+     "sample_text": "Mathematicians from Cambridge (7 P)",
+     "second_text": "Mathematicians from Kingston upon Hull (6 P)",
+     "fields": [
+      {
+       "rel": "div.CategoryTreeSection",
+       "tag": "div",
+       "text": "Mathematicians from Cambridge (7 P)",
+       "title": null,
+       "href": null,
+       "cls": "CategoryTreeSection"
+      },
+      {
+       "rel": "span.CategoryTreeEmptyBullet",
+       "tag": "span",
+       "text": "",
+       "title": null,
+       "href": null,
+       "cls": "CategoryTreeEmptyBullet"
+      },
+      {
+       "rel": "bdi",
+       "tag": "bdi",
+       "text": "Mathematicians from Cambridge",
+       "title": null,
+       "href": null,
+       "cls": null
+      },
+      {
+       "rel": "a",
+       "tag": "a",
+       "text": "Mathematicians from Cambridge",
+       "title": "Category:Mathematicians from Cambridge",
+       "href": "/wiki/Category:Mathematicians_from_Cambridge",
+       "cls": null
+      },
+      {
+       "rel": "div.CategoryTreeChildren",
+       "tag": "div",
+       "text": "",
+       "title": null,
+       "href": null,
+       "cls": "CategoryTreeChildren"
+      }
+     ]
+    },
+    {
+     "item_sel": "div#mw-pages div.mw-content-ltr div.mw-category-columns > div.mw-category-group",
+     "count": 19,
+     "sample_text": "A Frank Adams Graham Allan Herbert Douglas Anthony",
+     "second_text": "B Dennis Babbage Leonard Bairstow Keith Martin Ball Alex Bar\u2026",
+     "fields": [
+      {
+       "rel": "h3",
+       "tag": "h3",
+       "text": "A",
+       "title": null,
+       "href": null,
+       "cls": null
+      }
+     ]
+    },
+    {
+     "item_sel": "div#mw-pages div.mw-content-ltr div.mw-category-columns div.mw-category-group ul > li",
+     "count": 3,
+     "sample_text": "Frank Adams",
+     "second_text": "Graham Allan",
+     "fields": [
+      {
+       "rel": "a",
+       "tag": "a",
+       "text": "Frank Adams",
+       "title": "Frank Adams",
+       "href": "/wiki/Frank_Adams",
+       "cls": null
+      }
+     ]
+    }
+   ],
+   "kv_tables": [],
+   "text_leaves": [
+    {
+     "sel": "h1#firstHeading",
+     "text": "Category:English mathematicians",
+     "count": 1,
+     "cls": "firstHeading mw-first-heading"
+    },
+    {
+     "sel": "h1#firstHeading span.mw-page-title-namespace",
+     "text": "Category",
+     "count": 1,
+     "cls": "mw-page-title-namespace"
+    },
+    {
+     "sel": "h1#firstHeading span.mw-page-title-separator",
+     "text": ":",
+     "count": 1,
+     "cls": "mw-page-title-separator"
+    },
+    {
+     "sel": "h1#firstHeading span.mw-page-title-main",
+     "text": "English mathematicians",
+     "count": 1,
+     "cls": "mw-page-title-main"
+    },
+    {
+     "sel": "div.vector-page-toolbar",
+     "text": "Category Talk Read Edit View history Tools",
+     "count": 1,
+     "cls": "vector-page-toolbar"
+    },
+    {
+     "sel": "div.vector-page-toolbar-container",
+     "text": "Category Talk Read Edit View history Tools",
+     "count": 1,
+     "cls": "vector-page-toolbar-container"
+    },
+    {
+     "sel": "div#left-navigation",
+     "text": "Category Talk",
+     "count": 1,
+     "cls": ""
+    },
+    {
+     "sel": "div#right-navigation",
+     "text": "Read Edit View history Tools",
+     "count": 1,
+     "cls": "vector-collapsible"
+    },
+    {
+     "sel": "div.vector-column-end.no-font-mode-scale",
+     "text": "Appearance hide Text Small Standard Large This page always uses small font size \u2026",
+     "count": 1,
+     "cls": "vector-column-end no-font-mode-scale"
+    },
+    {
+     "sel": "div.vector-sticky-pinned-container",
+     "text": "Appearance hide Text Small Standard Large This page always uses small font size \u2026",
+     "count": 1,
+     "cls": "vector-sticky-pinned-container"
+    },
+    {
+     "sel": "div.vector-body-before-content",
+     "text": "Help From Wikipedia, the free encyclopedia",
+     "count": 1,
+     "cls": "vector-body-before-content"
+    },
+    {
+     "sel": "div#mw-indicator-mw-helplink",
+     "text": "Help",
+     "count": 1,
+     "cls": "mw-indicator"
+    },
+    {
+     "sel": "div.noprint",
+     "text": "From Wikipedia, the free encyclopedia",
+     "count": 1,
+     "cls": "noprint"
+    },
+    {
+     "sel": "div.side-box.side-box-right",
+     "text": "Wikimedia Commons has media related to Mathematicians from England.",
+     "count": 1,
+     "cls": "side-box side-box-right plainlinks siste\u2026"
+    },
+    {
+     "sel": "div.side-box-flex",
+     "text": "Wikimedia Commons has media related to Mathematicians from England.",
+     "count": 1,
+     "cls": "side-box-flex"
+    },
+    {
+     "sel": "span.noviewer.sister-project-logo",
+     "text": "",
+     "count": 1,
+     "cls": "noviewer sister-project-logo"
+    },
+    {
+     "sel": "div.side-box-text.plainlist",
+     "text": "Wikimedia Commons has media related to Mathematicians from England.",
+     "count": 1,
+     "cls": "side-box-text plainlist"
+    },
+    {
+     "sel": "div.hatnote.navigation-not-searchable",
+     "text": "This category is for articles about mathematicians from England.",
+     "count": 1,
+     "cls": "hatnote navigation-not-searchable"
+    },
+    {
+     "sel": "div#mw-subcategories h2",
+     "text": "Subcategories",
+     "count": 1,
+     "cls": ""
+    },
+    {
+     "sel": "div#mw-subcategories p",
+     "text": "This category has the following 8 subcategories, out of 8 total.",
+     "count": 1,
+     "cls": ""
+    },
+    {
+     "sel": "div#mw-pages h2",
+     "text": "Pages in category \"English mathematicians\"",
+     "count": 1,
+     "cls": ""
+    },
+    {
+     "sel": "div#mw-pages p",
+     "text": "The following 136 pages are in this category, out of 136 total. This list may no\u2026",
+     "count": 1,
+     "cls": ""
+    },
+    {
+     "sel": "div#mw-normal-catlinks",
+     "text": "Categories: British mathematiciansEnglish scientists",
+     "count": 1,
+     "cls": "mw-normal-catlinks"
+    },
+    {
+     "sel": "div#mw-hidden-catlinks",
+     "text": "Hidden categories: Commons category link is on WikidataAutomatic category TOC ge\u2026",
+     "count": 1,
+     "cls": "mw-hidden-catlinks mw-hidden-cats-ns-sho\u2026"
+    }
+   ],
+   "forms": [
+    {
+     "sel": "form#searchform",
+     "method": "get",
+     "action": "/w/index.php",
+     "inputs": [
+      {
+       "sel": "input#searchInput",
+       "visible": true,
+       "name": "search",
+       "type": "search",
+       "placeholder": "Search Wikipedia",
+       "aria": "Search Wikipedia"
+      }
+     ],
+     "hidden": [
+      [
+       "title",
+       "Special:Search"
+      ]
+     ],
+     "submit": "form#searchform button.cdx-search-input__end-button"
+    },
+    {
+     "sel": "div#skin-client-prefs-vector-feature-custom-font-size div.vector-menu-content ul.vector-menu-content-list li.mw-list-item.mw-list-item-js form",
+     "method": "get",
+     "action": "",
+     "inputs": [
+      {
+       "sel": "ul.vector-menu-content-list li.mw-list-item.mw-list-item-js form input.cdx-radio__input",
+       "visible": true,
+       "name": "skin-client-pref-vector-feature-custom-font-size-group",
+       "type": "radio",
+       "placeholder": "",
+       "aria": ""
+      },
+      {
+       "sel": "ul.vector-menu-content-list li.mw-list-item.mw-list-item-js form input.cdx-radio__input",
+       "visible": true,
+       "name": "skin-client-pref-vector-feature-custom-font-size-group",
+       "type": "radio",
+       "placeholder": "",
+       "aria": ""
+      },
+      {
+       "sel": "ul.vector-menu-content-list li.mw-list-item.mw-list-item-js form input.cdx-radio__input",
+       "visible": true,
+       "name": "skin-client-pref-vector-feature-custom-font-size-group",
+       "type": "radio",
+       "placeholder": "",
+       "aria": ""
+      }
+     ],
+     "hidden": [],
+     "submit": null
+    },
+    {
+     "sel": "div#skin-client-prefs-vector-feature-limited-width div.vector-menu-content ul.vector-menu-content-list li.mw-list-item.mw-list-item-js form",
+     "method": "get",
+     "action": "",
+     "inputs": [
+      {
+       "sel": "ul.vector-menu-content-list li.mw-list-item.mw-list-item-js form input.cdx-radio__input",
+       "visible": true,
+       "name": "skin-client-pref-vector-feature-limited-width-group",
+       "type": "radio",
+       "placeholder": "",
+       "aria": ""
+      },
+      {
+       "sel": "ul.vector-menu-content-list li.mw-list-item.mw-list-item-js form input.cdx-radio__input",
+       "visible": true,
+       "name": "skin-client-pref-vector-feature-limited-width-group",
+       "type": "radio",
+       "placeholder": "",
+       "aria": ""
+      }
+     ],
+     "hidden": [],
+     "submit": null
+    },
+    {
+     "sel": "div#skin-client-prefs-skin-theme div.vector-menu-content ul.vector-menu-content-list li.mw-list-item.mw-list-item-js form",
+     "method": "get",
+     "action": "",
+     "inputs": [
+      {
+       "sel": "input#skin-client-pref-skin-theme-value-os",
+       "visible": true,
+       "name": "skin-client-pref-skin-theme-group",
+       "type": "radio",
+       "placeholder": "",
+       "aria": ""
+      },
+      {
+       "sel": "input#skin-client-pref-skin-theme-value-day",
+       "visible": true,
+       "name": "skin-client-pref-skin-theme-group",
+       "type": "radio",
+       "placeholder": "",
+       "aria": ""
+      },
+      {
+       "sel": "input#skin-client-pref-skin-theme-value-night",
+       "visible": true,
+       "name": "skin-client-pref-skin-theme-group",
+       "type": "radio",
+       "placeholder": "",
+       "aria": ""
+      }
+     ],
+     "hidden": [],
+     "submit": null
+    },
+    {
+     "sel": "form#vector-sticky-search-form",
+     "method": "get",
+     "action": "/w/index.php",
+     "inputs": [
+      {
+       "sel": "form#vector-sticky-search-form div.cdx-search-input__input-wrapper div.cdx-text-input.cdx-text-input--has-start-icon input.cdx-text-input__input",
+       "visible": false,
+       "name": "search",
+       "type": "search",
+       "placeholder": "Search Wikipedia",
+       "aria": ""
+      }
+     ],
+     "hidden": [
+      [
+       "title",
+       "Special:Search"
+      ]
+     ],
+     "submit": "form#vector-sticky-search-form button.cdx-search-input__end-button"
+    }
+   ],
+   "link_groups": [
+    {
+     "sel": "li#n-mainpage-description a",
+     "hrefs": [
+      "https://en.wikipedia.org/wiki/Main_Page"
+     ],
+     "texts": [
+      "Main page"
+     ]
+    },
+    {
+     "sel": "li#n-contents a",
+     "hrefs": [
+      "https://en.wikipedia.org/wiki/Wikipedia:Contents"
+     ],
+     "texts": [
+      "Contents"
+     ]
+    },
+    {
+     "sel": "li#n-currentevents a",
+     "hrefs": [
+      "https://en.wikipedia.org/wiki/Portal:Current_events"
+     ],
+     "texts": [
+      "Current events"
+     ]
+    },
+    {
+     "sel": "li#n-randompage a",
+     "hrefs": [
+      "https://en.wikipedia.org/wiki/Special:Random"
+     ],
+     "texts": [
+      "Random article"
+     ]
+    },
+    {
+     "sel": "li#n-aboutsite a",
+     "hrefs": [
+      "https://en.wikipedia.org/wiki/Wikipedia:About"
+     ],
+     "texts": [
+      "About Wikipedia"
+     ]
+    },
+    {
+     "sel": "li#n-contactpage a",
+     "hrefs": [
+      "https://en.wikipedia.org/wiki/Wikipedia:Contact_us"
+     ],
+     "texts": [
+      "Contact us"
+     ]
+    },
+    {
+     "sel": "li#n-help a",
+     "hrefs": [
+      "https://en.wikipedia.org/wiki/Help:Contents"
+     ],
+     "texts": [
+      "Help"
+     ]
+    },
+    {
+     "sel": "li#n-introduction a",
+     "hrefs": [
+      "https://en.wikipedia.org/wiki/Help:Introduction"
+     ],
+     "texts": [
+      "Learn to edit"
+     ]
+    },
+    {
+     "sel": "li#n-portal a",
+     "hrefs": [
+      "https://en.wikipedia.org/wiki/Wikipedia:Community_portal"
+     ],
+     "texts": [
+      "Community portal"
+     ]
+    },
+    {
+     "sel": "li#n-recentchanges a",
+     "hrefs": [
+      "https://en.wikipedia.org/wiki/Special:RecentChanges"
+     ],
+     "texts": [
+      "Recent changes"
+     ]
+    },
+    {
+     "sel": "li#n-upload a",
+     "hrefs": [
+      "https://en.wikipedia.org/wiki/Wikipedia:File_upload_wizard"
+     ],
+     "texts": [
+      "Upload file"
+     ]
+    },
+    {
+     "sel": "li#n-specialpages a",
+     "hrefs": [
+      "https://en.wikipedia.org/wiki/Special:SpecialPages"
+     ],
+     "texts": [
+      "Special pages"
+     ]
+    },
+    {
+     "sel": "div.vector-header-start a.mw-logo",
+     "hrefs": [
+      "https://en.wikipedia.org/wiki/Main_Page"
+     ],
+     "texts": [
+      ""
+     ]
+    },
+    {
+     "sel": "div#p-search a.cdx-button--fake-button.cdx-button--fake-button--enabled",
+     "hrefs": [
+      "https://en.wikipedia.org/wiki/Special:Search"
+     ],
+     "texts": [
+      "Search"
+     ]
+    },
+    {
+     "sel": "li#pt-sitesupport-2 a",
+     "hrefs": [
+      "https://donate.wikimedia.org/?wmf_source=donate&wmf_medium=sidebar&wmf_campaign=en.wikipedia.org&uselang=en"
+     ],
+     "texts": [
+      "Donate"
+     ]
+    },
+    {
+     "sel": "li#pt-createaccount-2 a",
+     "hrefs": [
+      "https://en.wikipedia.org/w/index.php?title=Special:CreateAccount&returnto=Category%3AEnglish+mathematicians"
+     ],
+     "texts": [
+      "Create account"
+     ]
+    },
+    {
+     "sel": "li#pt-login-2 a",
+     "hrefs": [
+      "https://en.wikipedia.org/w/index.php?title=Special:UserLogin&returnto=Category%3AEnglish+mathematicians"
+     ],
+     "texts": [
+      "Log in"
+     ]
+    },
+    {
+     "sel": "li#pt-sitesupport a",
+     "hrefs": [
+      "https://donate.wikimedia.org/?wmf_source=donate&wmf_medium=sidebar&wmf_campaign=en.wikipedia.org&uselang=en"
+     ],
+     "texts": [
+      "Donate"
+     ]
+    },
+    {
+     "sel": "li#pt-createaccount a",
+     "hrefs": [
+      "https://en.wikipedia.org/w/index.php?title=Special:CreateAccount&returnto=Category%3AEnglish+mathematicians"
+     ],
+     "texts": [
+      "Create account"
+     ]
+    },
+    {
+     "sel": "li#pt-login a",
+     "hrefs": [
+      "https://en.wikipedia.org/w/index.php?title=Special:UserLogin&returnto=Category%3AEnglish+mathematicians"
+     ],
+     "texts": [
+      "Log in"
+     ]
+    },
+    {
+     "sel": "li.interlanguage-link.interwiki-af a.interlanguage-link-target",
+     "hrefs": [
+      "https://af.wikipedia.org/wiki/Kategorie:Engelse_wiskundiges"
+     ],
+     "texts": [
+      "Afrikaans"
+     ]
+    },
+    {
+     "sel": "li.interlanguage-link.interwiki-an a.interlanguage-link-target",
+     "hrefs": [
+      "https://an.wikipedia.org/wiki/Categor%C3%ADa:Matematicos_d%27Anglaterra"
+     ],
+     "texts": [
+      "Aragon\u00e9s"
+     ]
+    },
+    {
+     "sel": "li.interlanguage-link.interwiki-ar a.interlanguage-link-target",
+     "hrefs": [
+      "https://ar.wikipedia.org/wiki/%D8%AA%D8%B5%D9%86%D9%8A%D9%81:%D8%B1%D9%8A%D8%A7%D8%B6%D9%8A%D8%A7%D8%AA%D9%8A%D9%88%D9%86_%D8%A5%D9%86%D8%AC%D9%84%D9%8A%D8%B2"
+     ],
+     "texts": [
+      "\u0627\u0644\u0639\u0631\u0628\u064a\u0629"
+     ]
+    },
+    {
+     "sel": "li.interlanguage-link.interwiki-ast a.interlanguage-link-target",
+     "hrefs": [
+      "https://ast.wikipedia.org/wiki/Categor%C3%ADa:Matem%C3%A1ticos_y_matem%C3%A1tiques_d%27Inglaterra"
+     ],
+     "texts": [
+      "Asturianu"
+     ]
+    },
+    {
+     "sel": "li.interlanguage-link.interwiki-az a.interlanguage-link-target",
+     "hrefs": [
+      "https://az.wikipedia.org/wiki/Kateqoriya:%C4%B0ngilt%C9%99r%C9%99_riyaziyyat%C3%A7%C4%B1lar%C4%B1"
+     ],
+     "texts": [
+      "Az\u0259rbaycanca"
+     ]
+    },
+    {
+     "sel": "li.interlanguage-link.interwiki-azb a.interlanguage-link-target",
+     "hrefs": [
+      "https://azb.wikipedia.org/wiki/%D8%A8%D8%A4%D9%84%D9%85%D9%87:%D8%A7%DB%8C%D9%86%DA%AF%DB%8C%D9%84%DB%8C%D8%B3_%D8%B1%DB%8C%D8%A7%D8%B6%DB%8C%D8%A7%D8%AA%DA%86%DB%8C%D9%84%D8%A7%D8%B1"
+     ],
+     "texts": [
+      "\u062a\u06c6\u0631\u06a9\u062c\u0647"
+     ]
+    },
+    {
+     "sel": "li.interlanguage-link.interwiki-be-x-old a.interlanguage-link-target",
+     "hrefs": [
+      "https://be-tarask.wikipedia.org/wiki/%D0%9A%D0%B0%D1%82%D1%8D%D0%B3%D0%BE%D1%80%D1%8B%D1%8F:%D0%90%D0%BD%D0%B3%D0%B5%D0%BB%D1%8C%D1%81%D0%BA%D1%96%D1%8F_%D0%BC%D0%B0%D1%82%D1%8D%D0%BC%D0%B0%D1%82%D1%8B%D0%BA%D1%96"
+     ],
+     "texts": [
+      "\u0411\u0435\u043b\u0430\u0440\u0443\u0441\u043a\u0430\u044f (\u0442\u0430\u0440\u0430\u0448\u043a\u0435\u0432\u0456\u0446\u0430)"
+     ]
+    },
+    {
+     "sel": "li.interlanguage-link.interwiki-bg a.interlanguage-link-target",
+     "hrefs": [
+      "https://bg.wikipedia.org/wiki/%D0%9A%D0%B0%D1%82%D0%B5%D0%B3%D0%BE%D1%80%D0%B8%D1%8F:%D0%90%D0%BD%D0%B3%D0%BB%D0%B8%D0%B9%D1%81%D0%BA%D0%B8_%D0%BC%D0%B0%D1%82%D0%B5%D0%BC%D0%B0%D1%82%D0%B8%D1%86%D0%B8"
+     ],
+     "texts": [
+      "\u0411\u044a\u043b\u0433\u0430\u0440\u0441\u043a\u0438"
+     ]
+    },
+    {
+     "sel": "li.interlanguage-link.interwiki-blk a.interlanguage-link-target",
+     "hrefs": [
+      "https://blk.wikipedia.org/wiki/%E1%80%80%E1%80%8F%E1%80%B9%E1%80%8D:%E1%80%A1%E1%80%AD%E1%80%94%E1%80%BA%E1%80%B8%E1%80%80%E1%80%9C%E1%80%B1%E1%80%90%E1%80%BA_%E1%80%9E%E1%80%84%E1%80%BA%E1%80%B9%E1%80%81%E1%80%BB%E1%80%AC%E1%80%95%E1%80%8A%E1%80%AC%E1%82%8F%E1%80%9E%E1%80%BB%E1%80%84%E1%80%BA%E1%82%8F"
+     ],
+     "texts": [
+      "\u1015\u1021\u102d\u102f\u101d\u103a\u108f\u1018\u102c\u108f\u101e\u102c\u108f"
+     ]
+    },
+    {
+     "sel": "li.interlanguage-link.interwiki-bn a.interlanguage-link-target",
+     "hrefs": [
+      "https://bn.wikipedia.org/wiki/%E0%A6%AC%E0%A6%BF%E0%A6%B7%E0%A6%AF%E0%A6%BC%E0%A6%B6%E0%A7%8D%E0%A6%B0%E0%A7%87%E0%A6%A3%E0%A7%80:%E0%A6%87%E0%A6%82%E0%A6%B0%E0%A7%87%E0%A6%9C_%E0%A6%97%E0%A6%A3%E0%A6%BF%E0%A6%A4%E0%A6%AC%E0%A6%BF%E0%A6%A6"
+     ],
+     "texts": [
+      "\u09ac\u09be\u0982\u09b2\u09be"
+     ]
+    },
+    {
+     "sel": "li.interlanguage-link.interwiki-br a.interlanguage-link-target",
+     "hrefs": [
+      "https://br.wikipedia.org/wiki/Rummad:Matematikourien_Bro-Saoz"
+     ],
+     "texts": [
+      "Brezhoneg"
+     ]
+    },
+    {
+     "sel": "li.interlanguage-link.interwiki-bs a.interlanguage-link-target",
+     "hrefs": [
+      "https://bs.wikipedia.org/wiki/Kategorija:Engleski_matemati%C4%8Dari"
+     ],
+     "texts": [
+      "Bosanski"
+     ]
+    },
+    {
+     "sel": "li.interlanguage-link.interwiki-ca a.interlanguage-link-target",
+     "hrefs": [
+      "https://ca.wikipedia.org/wiki/Categoria:Matem%C3%A0tics_anglesos"
+     ],
+     "texts": [
+      "Catal\u00e0"
+     ]
+    },
+    {
+     "sel": "li.interlanguage-link.interwiki-cs a.interlanguage-link-target",
+     "hrefs": [
+      "https://cs.wikipedia.org/wiki/Kategorie:Angli%C4%8Dt%C3%AD_matematici"
+     ],
+     "texts": [
+      "\u010ce\u0161tina"
+     ]
+    },
+    {
+     "sel": "li.interlanguage-link.interwiki-cy a.interlanguage-link-target",
+     "hrefs": [
+      "https://cy.wikipedia.org/wiki/Categori:Mathemategwyr_o_Loegr"
+     ],
+     "texts": [
+      "Cymraeg"
+     ]
+    },
+    {
+     "sel": "li.interlanguage-link.interwiki-da a.interlanguage-link-target",
+     "hrefs": [
+      "https://da.wikipedia.org/wiki/Kategori:Matematikere_fra_England"
+     ],
+     "texts": [
+      "Dansk"
+     ]
+    },
+    {
+     "sel": "li.interlanguage-link.interwiki-el a.interlanguage-link-target",
+     "hrefs": [
+      "https://el.wikipedia.org/wiki/%CE%9A%CE%B1%CF%84%CE%B7%CE%B3%CE%BF%CF%81%CE%AF%CE%B1:%CE%86%CE%B3%CE%B3%CE%BB%CE%BF%CE%B9_%CE%BC%CE%B1%CE%B8%CE%B7%CE%BC%CE%B1%CF%84%CE%B9%CE%BA%CE%BF%CE%AF"
+     ],
+     "texts": [
+      "\u0395\u03bb\u03bb\u03b7\u03bd\u03b9\u03ba\u03ac"
+     ]
+    },
+    {
+     "sel": "li.interlanguage-link.interwiki-eo a.interlanguage-link-target",
+     "hrefs": [
+      "https://eo.wikipedia.org/wiki/Kategorio:Anglaj_matematikistoj"
+     ],
+     "texts": [
+      "Esperanto"
+     ]
+    },
+    {
+     "sel": "li.interlanguage-link.interwiki-es a.interlanguage-link-target",
+     "hrefs": [
+      "https://es.wikipedia.org/wiki/Categor%C3%ADa:Matem%C3%A1ticos_de_Inglaterra"
+     ],
+     "texts": [
+      "Espa\u00f1ol"
+     ]
+    },
+    {
+     "sel": "li.interlanguage-link.interwiki-fa a.interlanguage-link-target",
+     "hrefs": [
+      "https://fa.wikipedia.org/wiki/%D8%B1%D8%AF%D9%87:%D8%B1%DB%8C%D8%A7%D8%B6%DB%8C%E2%80%8C%D8%AF%D8%A7%D9%86%D8%A7%D9%86_%D8%A7%D9%87%D9%84_%D8%A7%D9%86%DA%AF%D9%84%D8%B3%D8%AA%D8%A7%D9%86"
+     ],
+     "texts": [
+      "\u0641\u0627\u0631\u0633\u06cc"
+     ]
+    },
+    {
+     "sel": "li.interlanguage-link.interwiki-fi a.interlanguage-link-target",
+     "hrefs": [
+      "https://fi.wikipedia.org/wiki/Luokka:Englantilaiset_matemaatikot"
+     ],
+     "texts": [
+      "Suomi"
+     ]
+    },
+    {
+     "sel": "li.interlanguage-link.interwiki-fiu-vro a.interlanguage-link-target",
+     "hrefs": [
+      "https://fiu-vro.wikipedia.org/wiki/Kat%C3%B5gooria:Ingl%C3%BCsmaa_mat%C3%B5maatiguq"
+     ],
+     "texts": [
+      "V\u00f5ro"
+     ]
+    },
+    {
+     "sel": "li.interlanguage-link.interwiki-fr a.interlanguage-link-target",
+     "hrefs": [
+      "https://fr.wikipedia.org/wiki/Cat%C3%A9gorie:Math%C3%A9maticien_anglais"
+     ],
+     "texts": [
+      "Fran\u00e7ais"
+     ]
+    },
+    {
+     "sel": "li.interlanguage-link.interwiki-fy a.interlanguage-link-target",
+     "hrefs": [
+      "https://fy.wikipedia.org/wiki/Kategory:Ingelsk_wiskundige"
+     ],
+     "texts": [
+      "Frysk"
+     ]
+    },
+    {
+     "sel": "li.interlanguage-link.interwiki-ga a.interlanguage-link-target",
+     "hrefs": [
+      "https://ga.wikipedia.org/wiki/Catag%C3%B3ir:Matamaiticeoir%C3%AD_Sasanacha"
+     ],
+     "texts": [
+      "Gaeilge"
+     ]
+    },
+    {
+     "sel": "li.interlanguage-link.interwiki-gl a.interlanguage-link-target",
+     "hrefs": [
+      "https://gl.wikipedia.org/wiki/Categor%C3%ADa:Matem%C3%A1ticos_de_Inglaterra"
+     ],
+     "texts": [
+      "Galego"
+     ]
+    },
+    {
+     "sel": "li.interlanguage-link.interwiki-gv a.interlanguage-link-target",
+     "hrefs": [
+      "https://gv.wikipedia.org/wiki/Ronney:Maddaghteyryn_Sostynagh"
+     ],
+     "texts": [
+      "Gaelg"
+     ]
+    },
+    {
+     "sel": "li.interlanguage-link.interwiki-he a.interlanguage-link-target",
+     "hrefs": [
+      "https://he.wikipedia.org/wiki/%D7%A7%D7%98%D7%92%D7%95%D7%A8%D7%99%D7%94:%D7%9E%D7%AA%D7%9E%D7%98%D7%99%D7%A7%D7%90%D7%99%D7%9D_%D7%90%D7%A0%D7%92%D7%9C%D7%99%D7%9D"
+     ],
+     "texts": [
+      "\u05e2\u05d1\u05e8\u05d9\u05ea"
+     ]
+    },
+    {
+     "sel": "li.interlanguage-link.interwiki-hr a.interlanguage-link-target",
+     "hrefs": [
+      "https://hr.wikipedia.org/wiki/Kategorija:Engleski_matemati%C4%8Dari"
+     ],
+     "texts": [
+      "Hrvatski"
+     ]
+    },
+    {
+     "sel": "li.interlanguage-link.interwiki-ht a.interlanguage-link-target",
+     "hrefs": [
+      "https://ht.wikipedia.org/wiki/Kategori:Matematisyen_angle"
+     ],
+     "texts": [
+      "Krey\u00f2l ayisyen"
+     ]
+    },
+    {
+     "sel": "li.interlanguage-link.interwiki-hu a.interlanguage-link-target",
+     "hrefs": [
+      "https://hu.wikipedia.org/wiki/Kateg%C3%B3ria:Angol_matematikusok"
+     ],
+     "texts": [
+      "Magyar"
+     ]
+    },
+    {
+     "sel": "li.interlanguage-link.interwiki-hy a.interlanguage-link-target",
+     "hrefs": [
+      "https://hy.wikipedia.org/wiki/%D4%BF%D5%A1%D5%BF%D5%A5%D5%A3%D5%B8%D6%80%D5%AB%D5%A1:%D4%B1%D5%B6%D5%A3%D5%AC%D5%AB%D5%A1%D6%81%D5%AB_%D5%B4%D5%A1%D5%A9%D5%A5%D5%B4%D5%A1%D5%BF%D5%AB%D5%AF%D5%B8%D5%BD%D5%B6%D5%A5%D6%80"
+     ],
+     "texts": [
+      "\u0540\u0561\u0575\u0565\u0580\u0565\u0576"
+     ]
+    },
+    {
+     "sel": "li.interlanguage-link.interwiki-id a.interlanguage-link-target",
+     "hrefs": [
+      "https://id.wikipedia.org/wiki/Kategori:Matematikawan_Inggris"
+     ],
+     "texts": [
+      "Bahasa Indonesia"
+     ]
+    },
+    {
+     "sel": "li.interlanguage-link.interwiki-ja a.interlanguage-link-target",
+     "hrefs": [
+      "https://ja.wikipedia.org/wiki/Category:%E3%82%A4%E3%83%B3%E3%82%B0%E3%83%A9%E3%83%B3%E3%83%89%E3%81%AE%E6%95%B0%E5%AD%A6%E8%80%85"
+     ],
+     "texts": [
+      "\u65e5\u672c\u8a9e"
+     ]
+    },
+    {
+     "sel": "li.interlanguage-link.interwiki-jv a.interlanguage-link-target",
+     "hrefs": [
+      "https://jv.wikipedia.org/wiki/Kategori:Matematikawan_Inggris"
+     ],
+     "texts": [
+      "Jawa"
+     ]
+    },
+    {
+     "sel": "li.interlanguage-link.interwiki-ka a.interlanguage-link-target",
+     "hrefs": [
+      "https://ka.wikipedia.org/wiki/%E1%83%99%E1%83%90%E1%83%A2%E1%83%94%E1%83%92%E1%83%9D%E1%83%A0%E1%83%98%E1%83%90:%E1%83%98%E1%83%9C%E1%83%92%E1%83%9A%E1%83%98%E1%83%A1%E1%83%94%E1%83%9A%E1%83%98_%E1%83%9B%E1%83%90%E1%83%97%E1%83%94%E1%83%9B%E1%83%90%E1%83%A2%E1%83%98%E1%83%99%E1%83%9D%E1%83%A1%E1%83%94%E1%83%91%E1%83%98"
+     ],
+     "texts": [
+      "\u10e5\u10d0\u10e0\u10d7\u10e3\u10da\u10d8"
+     ]
+    },
+    {
+     "sel": "li.interlanguage-link.interwiki-kk a.interlanguage-link-target",
+     "hrefs": [
+      "https://kk.wikipedia.org/wiki/%D0%A1%D0%B0%D0%BD%D0%B0%D1%82:%D0%90%D0%BD%D0%B3%D0%BB%D0%B8%D1%8F_%D0%BC%D0%B0%D1%82%D0%B5%D0%BC%D0%B0%D1%82%D0%B8%D0%BA%D1%82%D0%B5%D1%80%D1%96"
+     ],
+     "texts": [
+      "\u049a\u0430\u0437\u0430\u049b\u0448\u0430"
+     ]
+    },
+    {
+     "sel": "li.interlanguage-link.interwiki-ko a.interlanguage-link-target",
+     "hrefs": [
+      "https://ko.wikipedia.org/wiki/%EB%B6%84%EB%A5%98:%EC%9E%89%EA%B8%80%EB%9E%9C%EB%93%9C%EC%9D%98_%EC%88%98%ED%95%99%EC%9E%90"
+     ],
+     "texts": [
+      "\ud55c\uad6d\uc5b4"
+     ]
+    },
+    {
+     "sel": "li.interlanguage-link.interwiki-lb a.interlanguage-link-target",
+     "hrefs": [
+      "https://lb.wikipedia.org/wiki/Kategorie:Englesch_Mathematiker"
+     ],
+     "texts": [
+      "L\u00ebtzebuergesch"
+     ]
+    },
+    {
+     "sel": "li.interlanguage-link.interwiki-lt a.interlanguage-link-target",
+     "hrefs": [
+      "https://lt.wikipedia.org/wiki/Kategorija:Anglijos_matematikai"
+     ],
+     "texts": [
+      "Lietuvi\u0173"
+     ]
+    }
+   ],
+   "buttons": [
+    {
+     "sel": "input#p-lang-btn-checkbox",
+     "text": ""
+    },
+    {
+     "sel": "input#vector-variants-dropdown-checkbox",
+     "text": ""
+    },
+    {
+     "sel": "input#vector-page-tools-dropdown-checkbox",
+     "text": ""
+    },
+    {
+     "sel": "div.vector-pinnable-header.vector-page-tools-pinnable-header button.vector-pinnable-header-toggle-button.vector-pinnable-header-pin-button",
+     "text": "move to sidebar"
+    },
+    {
+     "sel": "div.vector-pinnable-header.vector-page-tools-pinnable-header button.vector-pinnable-header-toggle-button.vector-pinnable-header-unpin-button",
+     "text": "hide"
+    },
+    {
+     "sel": "div.vector-pinnable-header.vector-appearance-pinnable-header button.vector-pinnable-header-toggle-button.vector-pinnable-header-pin-button",
+     "text": "move to sidebar"
+    },
+    {
+     "sel": "div.vector-pinnable-header.vector-appearance-pinnable-header button.vector-pinnable-header-toggle-button.vector-pinnable-header-unpin-button",
+     "text": "hide"
+    },
+    {
+     "sel": "ul div.CategoryTreeSection div.CategoryTreeItem span.CategoryTreeBullet a.CategoryTreeToggle",
+     "text": ""
+    },
+    {
+     "sel": "ul div.CategoryTreeSection div.CategoryTreeItem span.CategoryTreeBullet a.CategoryTreeToggle",
+     "text": ""
+    },
+    {
+     "sel": "ul div.CategoryTreeSection div.CategoryTreeItem span.CategoryTreeBullet a.CategoryTreeToggle",
+     "text": ""
+    }
+   ],
+   "status": 200,
+   "requested_url": "https://en.wikipedia.org/wiki/Category:English_mathematicians",
+   "load_s": 0.81,
+   "network": [],
+   "shape": "wiki|2|Category:||"
+  }
+ ],
+ "probes": [
+  {
+   "form_sel": "form#searchform",
+   "input_sel": "input#searchInput",
+   "error": "Page.press: Timeout 30000ms exceeded.\nCall log:\n  - waiting for locator(\"input#searchInput\")\n"
+  }
+ ],
+ "crawl_s": 38.3
+}

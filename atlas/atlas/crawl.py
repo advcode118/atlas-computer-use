@@ -1,0 +1,174 @@
+"""First-visit crawl: DOM digests, network traffic under each page, and GET-form probes. No model calls."""
+from __future__ import annotations
+
+import json
+import re
+import time
+from collections import Counter
+from pathlib import Path
+from urllib.parse import urldefrag, urlparse, parse_qsl
+
+from playwright.sync_api import sync_playwright
+
+DIGEST_JS = (Path(__file__).parent / "digest.js").read_text(encoding="utf-8")
+UA = "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0 Safari/537.36 atlas-prototype/0.1 (research)"
+
+
+def shape(url: str) -> str:
+    """Coarse URL shape used to spread the crawl over different kinds of page."""
+    p = urlparse(url)
+    segs = [s for s in p.path.split("/") if s]
+    first = segs[0] if segs else ""
+    last = segs[-1] if segs else ""
+    ns = last.split(":", 1)[0] + ":" if ":" in last else ""
+    fname = re.sub(r"\d+", "0", last) if "." in last else ""
+    fname = re.sub(r"^[a-z0-9-]+(?=-0\.html$)", "w", fname)
+    q = ",".join(sorted(k for k, _ in parse_qsl(p.query)))
+    return f"{first}|{len(segs)}|{ns}|{fname}|{q}"
+
+
+def json_shape(obj, depth=0):
+    """Key structure of a JSON value (for network fingerprints)."""
+    if depth > 2:
+        return type(obj).__name__
+    if isinstance(obj, dict):
+        return {k: json_shape(v, depth + 1) for k, v in list(obj.items())[:25]}
+    if isinstance(obj, list):
+        return [json_shape(obj[0], depth + 1)] if obj else []
+    return type(obj).__name__
+
+
+def _sample(obj, depth=0):
+    """Small sample of a JSON value so a sub-agent can name fields."""
+    if isinstance(obj, dict):
+        return {k: _sample(v, depth + 1) for k, v in list(obj.items())[:12]} if depth < 3 else "{…}"
+    if isinstance(obj, list):
+        return [_sample(x, depth + 1) for x in obj[:2]]
+    if isinstance(obj, str):
+        return obj[:60]
+    return obj
+
+
+class Recorder:
+    """Collects JSON/XHR responses for one page load."""
+
+    def __init__(self, page):
+        self.items = []
+        page.on("response", self._on)
+
+    def _on(self, resp):
+        try:
+            req = resp.request
+            ct = resp.headers.get("content-type", "")
+            if req.resource_type in ("xhr", "fetch") or "json" in ct:
+                self.items.append((req.method, resp.url, resp.status, ct, resp))
+        except Exception:
+            pass
+
+    def drain(self):
+        out = []
+        for method, url, status, ct, resp in self.items:
+            rec = {"method": method, "url": url, "status": status, "ctype": ct.split(";")[0]}
+            if "json" in ct and status == 200:
+                try:
+                    body = json.loads(resp.body())
+                    rec["shape"] = json_shape(body)
+                    rec["sample"] = _sample(body)
+                except Exception:
+                    pass
+            out.append(rec)
+        self.items = []
+        return out
+
+
+def visit(page, rec: Recorder, url: str) -> dict:
+    t0 = time.perf_counter()
+    resp = page.goto(url, wait_until="domcontentloaded", timeout=30000)
+    try:
+        page.wait_for_load_state("networkidle", timeout=4000)
+    except Exception:
+        pass
+    d = page.evaluate(DIGEST_JS)
+    d["status"] = resp.status if resp else None
+    d["requested_url"] = url
+    d["load_s"] = round(time.perf_counter() - t0, 2)
+    d["network"] = rec.drain()
+    d["shape"] = shape(d["url"])
+    return d
+
+
+def probe_forms(page, rec: Recorder, digest: dict, terms: list[str]) -> list[dict]:
+    """Type into GET search forms to see the requests fired under the page (autocomplete) and where submit lands.
+    POST forms are never touched (mapping is read-only)."""
+    probes = []
+    for form in digest.get("forms", []):
+        if form["method"] != "get":
+            continue
+        text_inputs = [i for i in form["inputs"] if i["type"] in ("text", "search") and i.get("visible")]
+        if not text_inputs or not terms:
+            continue
+        inp = text_inputs[0]
+        term = terms[0]
+        try:
+            page.goto(digest["url"], wait_until="domcontentloaded", timeout=30000)
+            rec.drain()
+            page.click(inp["sel"], timeout=5000)
+            page.wait_for_timeout(600)  # some sites swap the input for a widget on focus; type into whatever has focus
+            page.keyboard.type(term, delay=90)
+            page.wait_for_timeout(1800)
+            typing = rec.drain()
+            focused = page.evaluate(r"() => { const a = document.activeElement; return a ? a.tagName.toLowerCase() + (a.id ? '#' + a.id : '') + (a.className && typeof a.className === 'string' ? '.' + a.className.trim().split(/\s+/).join('.') : '') : null; }")
+            page.keyboard.press("Enter")
+            page.wait_for_load_state("domcontentloaded", timeout=15000)
+            page.wait_for_timeout(800)
+            probes.append({"form_sel": form["sel"], "input_sel": inp["sel"], "input_name": inp["name"],
+                           "action": form["action"], "term": term, "focused_after_click": focused, "typing_requests": typing,
+                           "landed_url": page.url, "submit_requests": rec.drain()})
+        except Exception as e:
+            probes.append({"form_sel": form["sel"], "input_sel": inp["sel"], "error": str(e)[:200]})
+    return probes
+
+
+def crawl(site: str, cfg: dict, log=print) -> dict:
+    allow, deny = re.compile(cfg["allow"]), re.compile(cfg["deny"])
+    max_pages, per_shape = cfg["max_pages"], cfg["per_shape"]
+    queue = list(cfg["seeds"])
+    seen_urls, shape_n = set(), Counter()
+    pages, probes = [], []
+    t0 = time.perf_counter()
+    with sync_playwright() as pw:
+        browser = pw.chromium.launch(headless=True)
+        ctx = browser.new_context(user_agent=UA, viewport={"width": 1280, "height": 900})
+        page = ctx.new_page()
+        rec = Recorder(page)
+        while queue and len(pages) < max_pages:
+            # Prefer the URL whose shape we've seen least: spreads the crawl over page kinds.
+            queue.sort(key=lambda u: shape_n[shape(u)])
+            url = queue.pop(0)
+            if url in seen_urls or shape_n[shape(url)] >= per_shape:
+                continue
+            seen_urls.add(url)
+            try:
+                d = visit(page, rec, url)
+            except Exception as e:
+                log(f"  ! {url}: {str(e)[:120]}")
+                continue
+            final = urldefrag(d["url"])[0]
+            if final != url and final in seen_urls:
+                continue
+            seen_urls.add(final)
+            shape_n[d["shape"]] += 1
+            pages.append(d)
+            log(f"  [{len(pages):>2}] {d['status']} {d['load_s']:>4}s {final[:100]}")
+            for g in d["link_groups"]:
+                for h in g["hrefs"]:
+                    h = urldefrag(h)[0]
+                    if allow.search(h) and not deny.search(h) and h not in seen_urls and h not in queue:
+                        queue.append(h)
+            if cfg.get("probe_terms") and not probes and d.get("forms"):
+                probes = probe_forms(page, rec, d, cfg["probe_terms"])
+                for p in probes:
+                    log(f"  probe {p.get('input_sel')}: {len(p.get('typing_requests', []))} requests while typing, landed {p.get('landed_url', p.get('error'))}")
+            time.sleep(cfg.get("delay_s", 1.0))
+        browser.close()
+    return {"site": site, "pages": pages, "probes": probes, "crawl_s": round(time.perf_counter() - t0, 1)}
