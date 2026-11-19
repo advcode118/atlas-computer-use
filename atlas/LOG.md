@@ -306,3 +306,42 @@ founders' call before any production use.
 pages, news, wiki stubs…), costing $0.42 because each template is one sub-agent call. Small demo sites cost $0.01–0.03.
 **Idea (not built):** merge single-instance templates whose URL pattern matches a bigger template before labelling,
 or cap chunks per site and label the long tail with Luna.
+
+**STOP: OpenAI organisation spend limit reached (not our cap).** At about $9.33 on this run's ledger (our cap is $15),
+every call started returning `429 organization_spend_limit_exceeded`: "Your organization has reached its
+configured enforced spend limit." That is an **org-level limit set in the OpenAI dashboard**, so other usage in the
+org counts toward it. I did not try to work around it. **Founders: raise the org limit if you want the rest of the
+dev3 map run done** (about $0.5–1.5 more).
+
+**EXP: dev3 baseline (complete, valid; 40 tasks × 2 reps, CU grader).** This is today's one-shot approach, run with
+the same grader as the CU harness:
+
+| Arm | Pass | Median s | $/task | nav | value | search | form | title | spa |
+|---|---|---|---|---|---|---|---|---|---|
+| baseline, gpt-6-luna | 62% | 17.4 | .0005 | 85% | 55% | 83% | 83% | 25% | 0% |
+| baseline, gpt-6.1-sol | 78% | 13.8 | .0066 | 100% | 80% | 100% | 100% | 29% | 0% |
+
+Historical CU dev3 on Luna: script_first grounded repair 77% (6.0 s median), browser_use 91–96% (~15 s).
+
+**EXP: dev3 map arm, PARTIAL (quota hit after 35 of 160 runs, all nav tasks).** Like for like vs the baseline on the
+same 9 nav tasks and reps; the sites were **mapped beforehand** for $5.15 one-time in total (all 30 sites):
+
+| Model | Arm | Pass | Median / mean s | Calls | $/task |
+|---|---|---|---|---|---|
+| Luna | map (pre-mapped) | 72% (13/18) | **4.8 / 7.2** | 1.17 | .0005 |
+| Luna | baseline | 83% (15/18) | 13.6 / 22.3 | 1.44 | .0006 |
+| 6.1-sol | map (pre-mapped) | 88% (15/17) | **5.4 / 6.9** | 1.35 | .0096 |
+| 6.1-sol | baseline | 100% (17/17) | 8.4 / 13.0 | 1.29 | .0060 |
+
+Map-arm misses on nav were plan-shape errors (answer index off by one; "find_text" for a date that isn't on the
+page) and link-text mismatches ("Hamlet" link text vs the planner's full title). Value, search, form, title and
+SPA tasks never ran (quota). **The headline claim "the map makes agents faster" holds on every site we measured.
+"As accurate" does not yet: the map arm is 10–20 points behind on these easy tasks.**
+
+**INTERESTING: on dev3, the map prompt costs MORE than the baseline on Sol** ($0.0096 vs $0.0060). The page/link
+index and form listings make the planner prompt long. On books and Wikipedia it was equal or 3× cheaper. **Fix (not
+built):** send only the top-5 index hits and the forms for the start page, and rely on prompt caching for the
+static site summary.
+
+**NOT run (blocked by the quota):** the rest of dev3's map arm; re-mapping books with the list-field value fix (b10
+needs per-book ratings in the list); a second rep of the mapping-model ablation.
