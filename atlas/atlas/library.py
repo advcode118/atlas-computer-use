@@ -21,13 +21,17 @@ from . import llm, store
 
 PROPOSER = """You prepare a library of reusable browser scripts for ONE website before any user arrives. You see
 the site's map: page kinds, the fields and lists found on them, site search and forms, and real page titles and
-link texts from a crawl. Propose the question kinds users of this site most likely ask, each answerable on one
-kind of page. Return JSON {"shapes": [{"shape": "...", "example_task": "...", "params": {"slot": "value"}}]}.
+link texts from a crawl. Propose the question kinds users of this site most likely ask. Return JSON
+{"shapes": [{"shape": "...", "example_task": "...", "params": {"slot": "value"}}]}.
+Each question kind must have ONE short answer or ONE target page:
+- either "return ONE value copied from the page" (a name, number, date, version, code, price, size), or
+  "open ONE page and end on it". Never lists, outlines, summaries, checklists or "all X".
+- It has a slot that picks ONE item among many items of the same kind (a page, entry, product, command, section,
+  character, search term), so the same script serves other items. Prefer page kinds with many pages.
 - shape: one line with slots in braces, e.g. "price of the book {title} on its product page".
-- example_task: a concrete task a user could type, using real values from the map (titles, link texts, names).
-  Say what to return or which page to end on. One site only; no sign-in; never submit a form that buys or posts.
+- example_task: a concrete task a user could type, using a real item from the map. One site only; no sign-in;
+  never submit a form that buys or posts.
 - params: the slot values used in example_task, each copied verbatim from it AND present in the map.
-- Prefer kinds that cover many pages (one per page kind with fields, plus search and navigation by name).
 - At most K shapes, the most useful first."""
 
 

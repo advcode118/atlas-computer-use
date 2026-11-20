@@ -535,3 +535,45 @@ page load. 30 s Playwright timeouts: at least 4 in 80 rows (~7-10% of all time).
   use, a disagreement disables the row. books: 0.55 s. Wikipedia answers 403 to plain HTTP, so it stays browser.
 - `eval/replay_bench.py`: the four runtimes on the same saved scripts, rotated order, 0 model calls (a model
   call fails the row), answers compared with the old runtime.
+
+---
+
+## 20 Nov, night: run 2, replay speed, slot fill by pattern, and a failed library
+
+**EXP: Sol run 2 (slot fix), 151 rows, $1.49, 47 min. 0 false accepts in every phase.**
+
+| phase | pass | exact / shape / write | median s | mean s | $/task |
+|---|---|---|---|---|---|
+| A first write (empty library) | 36/40 (36/38 mappable) | 0 / 0 / 38 | 19.1 | 28.7 | .012 |
+| B reworded | 37/38 | 0 / 32 / 6 | 8.7 | 18.0 | .010 |
+| C new value | 32/33 | 0 / 16 / 17 | 13.1 | 18.4 | .015 |
+| D exact repeat | 36/40 | 33 / 2 / 3 | 3.0 | 9.8 | .003 |
+
+Per path: shape reuse ~10 s (match 2.7, run 4.2, verify 3.2); write ~30 s (write 16, run 10, verify 3.5).
+Misses: Guru99 (the no-credentials rule; correct to refuse), devdocs SPA, Macbeth new value; adaic/die.net unmapped.
+Sol now matches Opus (37/40 on 19 Nov) on first writes. Writes got cheaper than run 1 ($.023 -> $.012): OpenAI
+prompt caching on the static prompt prefix (not something I changed).
+
+**EXP: replay speed (`eval/replay_bench.py`, 37 tasks x 2 rounds, rotated, 0 calls, $0).**
+
+| runtime | pass | median s | mean s | p90 s |
+|---|---|---|---|---|
+| cold, media loaded (before) | 70/70 | 2.20 | 4.07 | 6.72 |
+| cold, media blocked | 70/70 | 2.09 | 2.91 | 5.30 |
+| warm worker | 70/70 | 0.94 | 1.68 | 3.61 |
+| warm + HTTP replay | 70/70 | 0.73 | 1.61 | 3.58 |
+
+74/74 paired rows gave the same answer and grade as the old runtime. HTTP compiled for 10/37 tasks (0.46 s median
+on those). **DECISION:** worker, media blocking and HTTP replay are on by default (`ATLAS_WORKER/BLOCK_MEDIA/HTTP=0`
+turns each off).
+
+**BUILT: slot fill by pattern.** When a task keeps a shape's example wording with other values, slots are read
+by a regex, not a model call (saves the 2.7 s match). Offline on run 2: 12/71 B/C rows hit; 11 chose the same
+shape and values as the model; the 12th would be checked by the verifier like any reuse.
+
+**NOT (negative result, $1.51): a library built at mapping time, first attempt.** Sol, shown only the map,
+proposed broad requests ("return an outline of the filters", "summarize the guidance", "list the sections"),
+not the one-value / one-page questions users ask. 12/26 verified, ~$0.06 per write (long outputs, repairs), and
+my bench built every library before running any task, so the budget stopped it before a single task ran.
+Fixed: the proposer now asks for one value or one page with a slot that picks one item among many; the bench
+keeps 40% of its budget for the tasks. Two-site pilot running ($0.4 cap).

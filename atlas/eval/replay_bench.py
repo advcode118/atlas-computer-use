@@ -128,7 +128,10 @@ def main() -> None:
     ap.add_argument("--rounds", type=int, default=2)
     ap.add_argument("--tasks", default="")
     ap.add_argument("--configs", default=",".join(CONFIGS))
+    ap.add_argument("--tag", default="")
     a = ap.parse_args()
+    global OUT
+    OUT = OUT.with_name(f"replay_bench{a.tag}.jsonl")
     llm.call = _no_model
     sg.llm.call = _no_model
     tasks = prepare()

@@ -58,8 +58,8 @@ def main() -> None:
               f"${rep.get('usd')}", flush=True)
         for r in rep.get("rows", []):
             print(f"    {'OK ' if r['verified'] else 'no '} {r['reuse'] or 'write'} {r['s']}s  {r['task'][:90]}", flush=True)
-        if llm.spent() - spent0 > a.max_usd:
-            print("STOP: budget", flush=True)
+        if llm.spent() - spent0 > a.max_usd * 0.6:  # keep 40% of the budget for the tasks
+            print("STOP building: 60% of the budget is reserved-for-build limit", flush=True)
             break
     rows = []
     for phase, ts in (("A", [t | {"base_id": t["id"], "variant": "original"} for t in load_tasks()]),
