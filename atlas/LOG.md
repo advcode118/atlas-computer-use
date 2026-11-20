@@ -506,3 +506,32 @@ with truth read from the live pages (`eval/tasks/dev3_shape.json`).
 
 **BLOCKED:** Sol still returns 429 `organization_spend_limit_exceeded` (checked 3 times today, same key). The
 eval (`python -m eval.shape_eval --model gpt-6.1-sol --fresh`) runs as soon as that clears.
+
+---
+
+## 20 Nov, later: Sol run 1, the slot-check bug, and three speedups
+
+**EXP: Sol run 1 (phases A + D, $1.01, 23 min).** A (first write, empty library): 33/40, 0 false accepts, median
+20.5 s, 2.62 calls, $0.023/task. D (same tasks again): 36/40, 31/40 exact replays at 0 calls, median 2.7 s.
+Opus on 19 Nov: 37/40. Sol baseline (no map): 91% on the rows that ran.
+
+**NOT → fixed: my slot check cost 4 of the 7 A misses.** It rejected scripts whose short slot value also appeared
+in a selector (`suit`, `total`, `JSON`), or that declared slots and never read them (Guru99). A slot problem now
+FIXES the slot to its value (stored with the shape, always passed) instead of rejecting the script: only
+reusability is lost, never the answer. Also: icon glyphs at the edge of answers (`GDScript reference`)
+are stripped, and `goto` resolves relative URLs. Rerun of all four phases is in progress.
+
+**Where time goes (run 1, mean per first write, 36 rows):** write call 16.3 s, script run 9.8 s, verifier
+3.6 s, lookup + map context + store < 0.1 s. Per exact replay: 4.0 s, almost all Python + Chromium start-up and
+page load. 30 s Playwright timeouts: at least 4 in 80 rows (~7-10% of all time).
+
+**BUILT (all off by default until measured):**
+- `ATLAS_WORKER=1`, warm worker (`atlas/worker.py`): one Chromium kept open in its own process, a fresh context
+  per script, killed and respawned on timeout or crash. books live check: 2.3 s cold to 1.1 s warm, same answers.
+- `ATLAS_BLOCK_MEDIA=1`: images, media and fonts aborted (CSS kept: innerText depends on it).
+- `ATLAS_HTTP=1`, HTTP replay of exact repeats (`atlas/compiled.py`): compiled offline from a verified browser run
+  only for read-only scripts (no fill/press/submit), only when the GET page text has the answer and one element's
+  whole text is exactly the answer. Replay = one GET + parse + the same reuse checks; a browser canary every 10th
+  use, a disagreement disables the row. books: 0.55 s. Wikipedia answers 403 to plain HTTP, so it stays browser.
+- `eval/replay_bench.py`: the four runtimes on the same saved scripts, rotated order, 0 model calls (a model
+  call fails the row), answers compared with the old runtime.
