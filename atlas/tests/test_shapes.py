@@ -1,0 +1,148 @@
+"""Offline checks for reuse by task shape: slot checks, answer-form checks on replay, shape store, and the
+exact -> shape -> write order in solve_script (fake model, fake browser; no spend, no network)."""
+from pathlib import Path
+
+import pytest
+
+from atlas import scriptgen as sg
+from atlas import store
+from atlas.scriptgen import GuardError, answer_fix, answer_sig, check_params, reuse_check, sig_mismatch
+
+TASK = "What does the book 'Sharp Objects' cost?"
+
+
+def test_params_must_be_verbatim_from_the_task():
+    code = "def run(page, params):\n    return params['title']"
+    assert check_params(code, {"title": "Sharp Objects"}, TASK) == {"title": "Sharp Objects"}
+    with pytest.raises(GuardError, match="verbatim"):
+        check_params(code, {"title": "Sharp Object (novel)"}, TASK)
+
+
+def test_params_must_not_be_hard_coded():
+    code = "def run(page, params):\n    t = params['title']\n    return find_text(page, 'Sharp Objects')"
+    with pytest.raises(GuardError, match="hard-coded"):
+        check_params(code, {"title": "Sharp Objects"}, TASK)
+
+
+def test_params_must_be_read():
+    with pytest.raises(GuardError, match="never reads params"):
+        check_params("def run(page, params):\n    return 1", {"title": "Sharp Objects"}, TASK)
+
+
+def test_no_params_is_fine():
+    assert check_params("def run(page, params):\n    return 1", {}, TASK) == {}
+    assert check_params("def run(page, params):\n    return 1", None, TASK) == {}
+
+
+def test_guard_accepts_params_signature():
+    sg.guard("def run(page, params):\n    return params['x']")
+
+
+def test_colorhexa_replay_is_refused():
+    """Replay 2 on dev3: the verified answer was '#ff6666' (verifier quote), the script itself returns 'ff6666'.
+    Without the verifier on replay, the bare value passed the on-page check and graded wrong."""
+    sig = {**answer_sig("#ff6666"), "fix": {"wrap": None, "verify_always": True}}
+    assert sig_mismatch(sig, "ff6666", exact=True)
+
+
+def test_wrap_learned_from_the_verified_run_is_reapplied():
+    fix = answer_fix("ff6666", "#ff6666")
+    assert fix == {"wrap": ["#", ""], "verify_always": False}
+    entry = {"template": None, "answer_sig": {**answer_sig("#ff6666"), "fix": fix}}
+    res = {"answer": "ff6666", "final_url": "https://www.colorhexa.com/ff6666",
+           "final_text": "Color #ff6666 hex is a light shade of red"}
+    assert reuse_check(res, "colorhexa.com", None, entry, exact=True) is None
+    assert res["answer"] == "#ff6666"
+
+
+def test_tighter_verifier_quote_forces_verify_on_reuse():
+    assert answer_fix("1.8m diameter mirror", "1.8m")["verify_always"] is True
+
+
+@pytest.mark.parametrize("verified,new,exact,bad", [
+    ("£51.77", "£12.30", False, False),
+    ("£51.77", "51.77", False, True),        # currency sign lost
+    ("3 bytes", "MEDIUMINT", False, False),  # digits vs text is allowed for a new value
+    ("1024", "unknown", False, True),        # number vs text never
+    ("v3.2.1", "v3.2.1 released on 4 May 2021 with many changes to the parser and docs", True, True),
+])
+def test_answer_form(verified, new, exact, bad):
+    assert bool(sig_mismatch(answer_sig(verified), new, exact)) is bad
+
+
+def test_shape_store_cycle_is_tied_to_active_version(tmp_path, monkeypatch):
+    monkeypatch.setattr(store, "DB", tmp_path / "t.db")
+    c = store.conn()
+    c.execute("INSERT INTO active VALUES ('s.org', 3, 'now', 'test')")
+    c.commit()
+    k = store.save_shape("s.org", "price of the book {title}", "book", {"title": "Sharp Objects"}, "/x.py",
+                         answer_sig("£47.82"), TASK)
+    assert [s["key"] for s in store.shapes_for("s.org")] == [k]
+    store.index_task("s.org", TASK, k, {"title": "Sharp Objects"}, answer_sig("£47.82"))
+    ix = store.indexed_task("s.org", "what does the book 'sharp objects'  cost?")
+    assert ix["params"] == {"title": "Sharp Objects"} and ix["path"] == "/x.py"
+    store.shape_used("s.org", k, True)
+    assert store.shapes_for("s.org")[0]["uses"] == 1
+    c.execute("UPDATE active SET version=4 WHERE site='s.org'")  # re-map -> shapes and index are not reused
+    c.commit()
+    assert store.shapes_for("s.org") == [] and store.indexed_task("s.org", TASK) is None
+
+
+class Fake:
+    """Scripted model replies by prompt kind, and a fake browser keyed by the slot value."""
+
+    def __init__(self, pages):
+        self.pages, self.calls = pages, []
+
+    def call(self, model, system, user, **kw):
+        kind = "match" if system is sg.MATCHER else "verify" if system is sg.VERIFIER else "write"
+        self.calls.append(kind)
+        if kind == "write":
+            j = {"shape": "price of the book {title}", "params": {"title": "Sharp Objects"},
+                 "code": "def run(page, params):\n    return find_text(page, params['title'])"}
+        elif kind == "match":
+            j = {"key": self.key, "params": {"title": self.title}}
+        else:
+            j = {"verdict": "pass", "answer_span": ""}
+        return {"json": j, "text": "", "usd": 0.001, "latency_s": 0.01}
+
+    def execute(self, path, key=None, params=None, timeout=90):
+        title = (params or {}).get("title")
+        ans, text = self.pages[title]
+        return {"answer": ans, "final_url": "https://books.toscrape.com/catalogue/x/index.html", "final_text": text,
+                "error": None, "run_s": 0.5}
+
+
+def test_solve_script_exact_then_shape(tmp_path, monkeypatch):
+    monkeypatch.setattr(store, "DB", tmp_path / "t.db")
+    monkeypatch.setattr(sg, "OUT", tmp_path / "gen")
+    m = {"site": "books.toscrape.com", "base_url": "https://books.toscrape.com/", "version": 1, "templates": [],
+         "connectors": [], "site_actions": [], "pages": [], "links": []}
+    monkeypatch.setattr(store, "get", lambda site: m)
+    monkeypatch.setattr(sg, "map_context", lambda *a: "MAP")
+    monkeypatch.setattr(sg, "final_template", lambda m, url: "book")
+    c = store.conn()
+    c.execute("INSERT INTO active VALUES ('books.toscrape.com', 1, 'now', 'test')")
+    c.commit()
+    fake = Fake({"Sharp Objects": ("£47.82", "Sharp Objects £47.82 In stock"),
+                 "Tipping the Velvet": ("£53.74", "Tipping the Velvet £53.74 In stock")})
+    monkeypatch.setattr(sg.llm, "call", fake.call)
+    monkeypatch.setattr(sg, "execute", fake.execute)
+    task = {"id": "t1", "site": "books.toscrape.com", "start_url": "https://books.toscrape.com/", "task": TASK}
+
+    first = sg.solve_script(task, "fake", reuse=True)
+    assert first["verified"] and first["reuse"] is None and fake.calls == ["write", "verify"]
+    assert set(first["timing_s"]) >= {"write_llm", "verify_llm", "exec", "browser_run", "store", "total"}
+
+    fake.calls.clear()
+    again = sg.solve_script(task, "fake", reuse=True)
+    assert again["reuse"] == "exact" and again["llm_calls"] == 0 and again["answer"] == "£47.82"
+
+    fake.key, fake.title = first["shape_key"], "Tipping the Velvet"
+    other = {**task, "id": "t2", "task": "What does the book 'Tipping the Velvet' cost?"}
+    got = sg.solve_script(other, "fake", reuse=True)
+    assert got["reuse"] == "shape" and fake.calls == ["match", "verify"] and got["answer"] == "£53.74"
+    assert Path(got["scripts"][0]) == Path(first["scripts"][0])  # the same script file, new slot value
+
+    fake.calls.clear()  # the new task is now an exact repeat too
+    assert sg.solve_script(other, "fake", reuse=True)["reuse"] == "exact" and fake.calls == []

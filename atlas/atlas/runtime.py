@@ -96,17 +96,18 @@ def pages_summary(site: str, task_text: str) -> str:
         f"- {h['url']}  [{'visited' if h['visited'] else 'link'}] {h['label'][:90]}" for h in hits)
 
 
-def run_script(path: str, timeout=90, key: str | None = None) -> dict:
+def run_script(path: str, timeout=90, key: str | None = None, params: dict | None = None) -> dict:
     """key = map key ("<site>" or "<site>#<state>"): a signed-in state's cookies are handed to the script via a
-    temporary file named in ATLAS_STORAGE_STATE (never written into the script)."""
+    temporary file named in ATLAS_STORAGE_STATE (never written into the script). params = slot values for a
+    parameterised script, passed as JSON in ATLAS_PARAMS."""
     with auth.signed_in(key) if key else contextlib.nullcontext():
-        return _run_script(path, timeout)
+        return _run_script(path, timeout, params)
 
 
-def _run_script(path: str, timeout=90) -> dict:
+def _run_script(path: str, timeout=90, params: dict | None = None) -> dict:
     t0 = time.perf_counter()
     try:
-        env = {**os.environ, "PYTHONIOENCODING": "utf-8"}
+        env = {**os.environ, "PYTHONIOENCODING": "utf-8", "ATLAS_PARAMS": json.dumps(params or {})}
         p = subprocess.run([sys.executable, "-I", path], capture_output=True, text=True, encoding="utf-8",
                            timeout=timeout, env=env)
         line = next((l for l in p.stdout.splitlines() if l.startswith("ATLAS_RESULT ")), None)

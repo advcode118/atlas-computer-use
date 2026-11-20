@@ -470,3 +470,39 @@ Visit 1 is the earlier Opus write (MEDIUMINT uses the fixed rerun, 15.3s, not th
 A different plan does not reuse the other task's script. Its first run is a full write. Its second run is its own replay.
 Two replays failed: ColorHexa returned `ff6666` without the required `#`, and Hex search raised "plug not found".
 adaic.org and die.net still have no script (bot block). Rows: `eval/results/dev3_replay_visit.jsonl`.
+
+---
+
+## 20 Nov: reuse by task shape, and safe replay (Sol only, no ablation)
+
+**DECISION (user):** the map stays; no map ablation; Sol (gpt-6.1-sol, medium) writes the scripts; no Luna.
+
+**NOT → fixed: replay was not safe.** The 19 Nov replay ran the on-page check, but ColorHexa still came back
+wrong: the verified answer was the verifier's quote `#ff6666`, the script itself returns `ff6666`, a replay has no
+verifier, and `ff6666` is on the page too. "The answer is on the page" cannot tell the right value from another
+one. Now every reuse (no fresh write) also checks:
+- the final page's template is the one the verified run ended on;
+- the answer has the verified answer's form (punctuation around it, number vs text, size);
+- the verified run's correction is re-applied in code when it was a pure wrap (`ff6666` -> `#ff6666`, only if
+  that is verbatim on the page). When the verifier's quote was tighter than the script's return, every reuse of
+  that script calls the verifier.
+
+**BUILT: reuse by task shape** (`scriptgen.py`, `store.py`). The writer now returns `run(page, params)`, a
+`shape` ("price of the book {title} on its product page") and the slot values, each checked in code to be
+verbatim from the task and read from `params`, never hard-coded. A verified script is filed by map key
+(site#login state), final page template, shape and slot names. `solve_script(reuse=True)`:
+1. exact repeat (task index): run with the stored values, code checks, 0 model calls;
+2. same shape: 1 small match call picks the shape and fills slots (checked in code), run, code checks, then the
+   verifier (a new value was never verified);
+3. otherwise write; a refused shape run is handed to the writer as its first observation.
+Re-mapping a site still invalidates all its scripts. Every run now reports seconds per step (`timing_s`: lookup,
+match, map context, write, exec, browser, verify, store, other).
+
+**Checked, no spend:** 76 tests pass (15 new). One real generated script on books.toscrape.com returned
+£51.77 and £53.74 for two slot values (2.3 s wall each). `eval/shape_eval.py` dry-ran end to end with a fake model.
+
+**Test tasks:** an Opus subagent is writing reworded + new-value variants of the dev3 tasks blind to this code,
+with truth read from the live pages (`eval/tasks/dev3_shape.json`).
+
+**BLOCKED:** Sol still returns 429 `organization_spend_limit_exceeded` (checked 3 times today, same key). The
+eval (`python -m eval.shape_eval --model gpt-6.1-sol --fresh`) runs as soon as that clears.

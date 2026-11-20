@@ -14,7 +14,13 @@ Accuracy levers, in order of how much they matter:
   3. A separate verifier call sees the final URL, headings, links and page text, and must quote the answer span
      from the page; code checks the quote. It can say "continue: click X", which fixes "stopped one hop short".
   4. Repairs get that observation, so the second script is written with eyes open.
-A verified script is saved; the same task on the same site can re-run it with no model call (reuse=True).
+A verified script is saved by task SHAPE (site#state, page template, question kind) with named slots
+(params), so a later task of the same shape reuses it with new slot values (reuse=True):
+  exact repeat  -> run with the stored values, code checks only, 0 model calls
+  same shape    -> 1 small match call fills the slots -> run -> code checks -> verifier (1 call) -> accept
+  anything else -> write as above (a failed shape run is handed to the writer as a first observation)
+Every reuse also checks the final page's template and the answer's form against the verified run, because
+"the answer is on the page" alone does not catch a stale script reading the wrong value.
 """
 from __future__ import annotations
 
@@ -36,9 +42,16 @@ ROOT = Path(__file__).resolve().parent.parent
 RT = (Path(__file__).parent / "rt.py").read_text(encoding="utf-8")
 OUT = ROOT / "generated"
 
-WRITER = """You write ONE Python function `run(page)` that completes a browser task on ONE website with Playwright
-(sync API). The site was mapped BEFOREHAND: page kinds, verified CSS selectors, real URLs, links and forms are
-listed below. Use them; do not explore. Return JSON {"reasoning": "<=3 short lines", "code": "def run(page):\\n ..."}.
+WRITER = """You write ONE Python function `run(page, params)` that completes a browser task on ONE website with
+Playwright (sync API). The site was mapped BEFOREHAND: page kinds, verified CSS selectors, real URLs, links and forms
+are listed below. Use them; do not explore. Return JSON {"reasoning": "<=3 short lines", "shape": "...",
+"params": {"name": "value"}, "code": "def run(page, params):\\n ..."}.
+The script is REUSED later for tasks of the same shape with other values, so:
+- params: every task-specific detail a similar task would change (the book title, package, colour, command, section,
+  search term, form values), each copied VERBATIM from the task. {} if nothing varies.
+- In the code read them as params["name"]; never hard-code those values.
+- shape: one line naming the question kind with the slots in braces, e.g. "price of the book {title} on its product
+  page". It must not contain the slot values.
 
 Available without import (already defined): goto(page, url); read_field(page, sel, attr="text");
 read_list(page, item_sel, {"name": ("rel_sel", "text"|"href"|attr)}, limit); read_kv(page, table_sel, key=None);
@@ -73,6 +86,13 @@ Return JSON {"verdict": "pass"|"fail", "answer_span": "...", "reason": "...", "n
 - fail: say in `next` exactly what to do instead (e.g. "click the link 'Entire play' on this page", "open URL ...",
   "the value is on the page linked 'Older releases'"), using links you can see."""
 
+MATCHER = """You match a new task on one website to saved, verified scripts. Each saved script answers one kind of
+question (its shape) and takes slot values. Return JSON {"key": "<shape key or empty>", "params": {"slot": "value"},
+"reason": "<one line>"}.
+- Pick a shape only if it answers exactly the kind of question the task asks, on the same kind of page, and needs
+  nothing the task does not give. A similar topic is not enough. If none fits exactly, return key "".
+- Fill every slot of the chosen shape with text copied VERBATIM from the new task (no rewording, no translation)."""
+
 OBS_JS = r"""() => {
   const root = document.querySelector("main, [role=main], #content, article") || document.body;
   const vis = (e) => { const r = e.getBoundingClientRect(); return r.width > 0 && r.height > 0; };
@@ -104,8 +124,8 @@ def guard(code: str, task_text: str = "") -> None:
     except SyntaxError as e:
         raise GuardError(f"syntax error line {e.lineno}: {e.msg}")
     funcs = [n for n in tree.body if isinstance(n, ast.FunctionDef)]
-    if not any(f.name == "run" and len(f.args.args) == 1 for f in funcs):
-        raise GuardError("must define exactly `def run(page):` at top level")
+    if not any(f.name == "run" and len(f.args.args) in (1, 2) for f in funcs):  # 1 arg: scripts saved before params
+        raise GuardError("must define exactly `def run(page, params):` at top level")
     for n in ast.walk(tree):
         # Entering credentials is banned; detecting a sign-in form (count(), is_visible()) and raising is fine.
         if isinstance(n, ast.Call) and isinstance(n.func, ast.Attribute) and n.func.attr in ENTER:
@@ -205,6 +225,88 @@ def grounding(res: dict, site: str) -> str | None:
     return None
 
 
+def check_params(code: str, params, task_text: str) -> dict:
+    """Slots must be verbatim pieces of the task, and the code must read them from params instead of hard-coding
+    them (otherwise reuse with another value would silently answer the old question). Returns the clean params."""
+    if params in (None, ""):
+        params = {}
+    if not isinstance(params, dict) or not all(isinstance(k, str) and isinstance(v, str) for k, v in params.items()):
+        raise GuardError("params must be an object of string slot values")
+    params = {k.strip(): v.strip() for k, v in params.items() if k.strip() and v.strip()}
+    for k, v in params.items():
+        if fold(v) not in fold(task_text):
+            raise GuardError(f"param {k}={v!r} is not copied verbatim from the task")
+    if not params:
+        return params
+    tree = ast.parse(code)
+    if "params" not in {n.id for n in ast.walk(tree) if isinstance(n, ast.Name)}:
+        raise GuardError("the code never reads params; read each slot as params[\"name\"]")
+    consts = [fold(n.value) for n in ast.walk(tree) if isinstance(n, ast.Constant) and isinstance(n.value, str)]
+    for k, v in params.items():
+        if len(v) >= 3 and any(fold(v) in c for c in consts if c != fold(k)):
+            raise GuardError(f"the value of param {k} ({v!r}) is hard-coded; read it as params[{k!r}]")
+    return params
+
+
+def answer_sig(ans) -> dict:
+    """The form of an accepted answer: punctuation around it, whether it is a number, its size. Compared on reuse."""
+    a = " ".join(str(ans or "").split())
+    kind = "number" if re.fullmatch(r"[\d.,]+", a) else "digits" if re.search(r"\d", a) else "text"
+    return {"lead": re.match(r"^[^\w\s]*", a).group(0), "trail": re.search(r"[^\w\s]*$", a).group(0),
+            "kind": kind, "len": len(a), "words": len(a.split())}
+
+
+def answer_fix(script_answer, accepted) -> dict:
+    """How the verified answer relates to what the script returned. The verifier's quote can be tighter or wider
+    than the script's return (ColorHexa: script 'ff6666', page and answer '#ff6666'). A replay has no verifier, so
+    a pure wrap is re-applied in code; anything else means every reuse must be verified."""
+    a, b = str(script_answer or "").strip(), str(accepted or "").strip()
+    if a == b:
+        return {"wrap": ["", ""], "verify_always": False}
+    i = b.find(a) if a else -1
+    if i >= 0 and re.fullmatch(r"[^\w]*", b[:i]) and re.fullmatch(r"[^\w]*", b[i + len(a):]):
+        return {"wrap": [b[:i], b[i + len(a):]], "verify_always": False}
+    return {"wrap": None, "verify_always": True}
+
+
+def sig_mismatch(sig: dict, ans, exact: bool) -> str | None:
+    """None if the answer has the verified answer's form. exact = same task again (tight), else a new slot value."""
+    if not sig or "kind" not in sig:
+        return None
+    s = answer_sig(ans)
+    if (s["lead"], s["trail"]) != (sig["lead"], sig["trail"]):
+        return f"answer form changed: {s['lead']!r}..{s['trail']!r} vs verified {sig['lead']!r}..{sig['trail']!r}"
+    if (exact and s["kind"] != sig["kind"]) or {s["kind"], sig["kind"]} == {"number", "text"}:
+        return f"answer kind changed: {s['kind']} vs verified {sig['kind']}"
+    lo, hi = (0.5 * sig["len"], 2 * sig["len"] + 8) if exact else (0.25 * sig["len"], 4 * sig["len"] + 20)
+    if not lo <= s["len"] <= hi:
+        return f"answer length {s['len']} outside {lo:.0f}-{hi:.0f} (verified {sig['len']})"
+    return None
+
+
+def final_template(m: dict | None, url: str | None) -> str | None:
+    return (classify(m, url) or {}).get("id") if m and url else None
+
+
+def reuse_check(res: dict, site: str, m: dict | None, entry: dict, exact: bool) -> str | None:
+    """Code checks for a script run WITHOUT a fresh write: grounding, same final page template, same answer form.
+    Applies the verified run's wrap first (so the answer matches what was accepted then). None = accept."""
+    fix = (entry.get("answer_sig") or {}).get("fix") or {}
+    if res.get("answer") not in (None, "") and fix.get("wrap"):
+        pre, suf = fix["wrap"]
+        wrapped = f"{pre}{str(res['answer']).strip()}{suf}"
+        if (pre or suf) and fold(wrapped) in fold(res.get("final_text")):
+            res["answer"] = wrapped
+    why = grounding(res, site)
+    if why:
+        return why
+    want = entry.get("template")
+    got = final_template(m, res.get("final_url"))
+    if want and got != want:
+        return f"ended on page kind {got} instead of {want}"
+    return sig_mismatch(entry.get("answer_sig") or {}, res.get("answer"), exact)
+
+
 def write_file(site: str, task_text: str, code: str, shot: int) -> Path:
     h = hashlib.sha1(f"{site}|{task_text}|{shot}|{code}".encode()).hexdigest()[:8]
     slug = re.sub(r"[^a-z0-9]+", "_", task_text.lower())[:40].strip("_")
@@ -219,9 +321,12 @@ def write_file(site: str, task_text: str, code: str, shot: int) -> Path:
 
 # The model scripts also report what was on the final page (links, buttons) so a repair is written with eyes open.
 OBS_MAIN = '''
+PARAMS = json.loads(__import__("os").environ.get("ATLAS_PARAMS") or "{}")
+
+
 def _run_obs(page):
     try:
-        return run(page)
+        return run(page, PARAMS) if run.__code__.co_argcount >= 2 else run(page)
     finally:
         try:
             o = page.evaluate(_OBS_JS)
@@ -235,47 +340,174 @@ if __name__ == "__main__":
 '''
 
 
-def execute(path: Path, timeout: int = 90, key: str | None = None) -> dict:
-    return run_script(str(path), timeout=timeout, key=key)
+def execute(path: Path, timeout: int = 90, key: str | None = None, params: dict | None = None) -> dict:
+    return run_script(str(path), timeout=timeout, key=key, params=params)
 
 
-def solve_script(task: dict, model: str, max_writes: int = 3, verify_model: str | None = None, reuse: bool = False) -> dict:
+def _verify(task: dict, res: dict, model: str, spend, out: dict, label: str) -> dict:
+    """Verifier call(s) on a finished run; an unreadable verdict is asked again, never counted as a fail."""
+    vin = (f"Task: {task['task']}\n" + (f"Answer format: {task['answer_format']}\n" if task.get("answer_format") else "")
+           + observe_text(res))
+    vj = {}
+    for _ in range(2):
+        v = llm.call(model, VERIFIER, vin, max_out=800, tag=f"verify:{task.get('id', '')}")
+        spend(v, "verify_llm")
+        vj = v["json"] if isinstance(v["json"], dict) and v["json"].get("verdict") in ("pass", "fail") else {}
+        if vj:
+            break
+        out["errors"].append(f"{label}: unreadable verdict: {(v.get('text') or '')[:200]!r}")
+    out.setdefault("verdicts", []).append(vj)
+    return vj
+
+
+def _match(task: dict, shapes: list[dict], model: str, spend) -> tuple[dict | None, dict, str]:
+    """One small call: which saved shape answers this task, with which slot values. Checked in code."""
+    listing = "\n".join(f"- key {s['key']}: {s['shape']} | slots {json.dumps(s['slots'], ensure_ascii=False)} | "
+                        f"example task: {s['example_task'][:160]}" for s in shapes[:20])
+    r = llm.call(model, MATCHER, f"New task: {task['task']}\n\nSaved scripts:\n{listing}", max_out=600,
+                 tag=f"match:{task.get('id', '')}")
+    spend(r, "match_llm")
+    j = r["json"] if isinstance(r["json"], dict) else {}
+    hit = next((s for s in shapes if s["key"] == (j.get("key") or "").strip()), None)
+    if not hit:
+        return None, {}, j.get("reason") or "no saved shape fits"
+    params = j.get("params") if isinstance(j.get("params"), dict) else {}
+    if set(params) != set(hit["slots"]):
+        return None, {}, f"slots {sorted(params)} do not match shape slots {sorted(hit['slots'])}"
+    bad = [k for k, v in params.items() if not isinstance(v, str) or not v.strip() or fold(v) not in fold(task["task"])]
+    if bad:
+        return None, {}, f"slot values not verbatim in the task: {bad}"
+    return hit, {k: v.strip() for k, v in params.items()}, j.get("reason") or ""
+
+
+def _code_of(path: str) -> str:
+    """The model-written part of a saved script (between the helpers and the observation footer)."""
+    src = Path(path).read_text(encoding="utf-8")
+    return src.split("# --- end helpers ---")[-1].split("_OBS_JS =")[0].strip()
+
+
+def solve_script(task: dict, model: str, max_writes: int = 3, verify_model: str | None = None, reuse: bool = False,
+                 legacy: bool = True) -> dict:
+    """reuse=True: exact repeat (0 calls) -> same shape (match + verify) -> write. legacy=False skips scripts saved
+    before shapes existed (keyed by task text only). out["timing_s"] has seconds per phase."""
     t0 = time.perf_counter()
     site = site_of(task)
     m = store.get(site)
     start = task.get("start_url") or (m and m["base_url"])
+    timing: dict[str, float] = {}
     out = {"arm": "script", "model": model, "answer": None, "shots": 0, "llm_calls": 0, "usd": 0.0, "llm_s": 0.0,
-           "ok_run": False, "verified": False, "scripts": [], "errors": [], "map_version": m and m.get("version")}
-    if not m:
-        out["errors"].append(f"no active map for {site}")
-        out["latency_s"] = round(time.perf_counter() - t0, 2)
-        return out
+           "ok_run": False, "verified": False, "scripts": [], "errors": [], "map_version": m and m.get("version"),
+           "reuse": None, "timing_s": timing}
 
-    def spend(r):
+    def tick(phase, since):
+        timing[phase] = round(timing.get(phase, 0.0) + time.perf_counter() - since, 3)
+
+    def spend(r, phase):
         out["llm_calls"] += 1
         out["usd"] += r["usd"]
         out["llm_s"] += r["latency_s"]
+        timing[phase] = round(timing.get(phase, 0.0) + r["latency_s"], 3)
 
+    def run(path, params=None):
+        t = time.perf_counter()
+        res = execute(Path(path), key=site, params=params)
+        tick("exec", t)
+        timing["browser_run"] = round(timing.get("browser_run", 0.0) + (res.get("run_s") or 0.0), 3)
+        out["last_run"] = res
+        return res
+
+    def done():
+        if not out["verified"] and out.get("last_run"):
+            # Abstain: an unverified answer is never returned (the caller falls back), and graders see no answer.
+            out["last_run"] = {**out["last_run"], "unverified_answer": out["last_run"].get("answer"), "answer": None,
+                               "error": "UNVERIFIED: " + (out["errors"][-1] if out["errors"] else "")}
+        out["usd"] = round(out["usd"], 6)
+        out["llm_s"] = round(out["llm_s"], 3)
+        out["latency_s"] = round(time.perf_counter() - t0, 2)
+        timing["total"] = out["latency_s"]
+        # browser_run is inside exec (time in the browser vs. process start-up), so it is not summed again
+        timing["other"] = round(out["latency_s"] - sum(v for k, v in timing.items()
+                                                       if k not in ("total", "other", "browser_run")), 3)
+        return out
+
+    if not m:
+        out["errors"].append(f"no active map for {site}")
+        return done()
+
+    def accept(res, how, entry=None, params=None):
+        t = time.perf_counter()
+        out.update(answer=res["answer"], ok_run=True, verified=True, reuse=how)
+        if entry:
+            out.update(shape_key=entry["key"], shape=entry["shape"], params=params)
+            if how:
+                store.shape_used(site, entry["key"], True)
+            store.index_task(site, task["task"], entry["key"], params or {}, entry.get("answer_sig") or {})
+        tick("store", t)
+        return done()
+
+    feedback = ""
     if reuse:
-        hit = store.verified_script(site, task["task"])
-        if hit and Path(hit).exists():
-            res = execute(Path(hit), key=site)
-            if grounding(res, site) is None:
-                out.update(answer=res["answer"], ok_run=True, verified=True, reused=hit, last_run=res, shots=1)
+        t = time.perf_counter()
+        ix = store.indexed_task(site, task["task"])
+        tick("reuse_lookup", t)
+        if ix and Path(ix["path"]).exists():  # exact repeat: stored slot values, code checks only
+            res = run(ix["path"], ix["params"])
+            out["scripts"].append(ix["path"])
+            why = reuse_check(res, site, m, ix, exact=True)
+            if why is None and (ix["answer_sig"].get("fix") or {}).get("verify_always"):
+                vj = _verify(task, res, verify_model or model, spend, out, "exact")
+                why = None if vj.get("verdict") == "pass" else f"verifier: {vj.get('reason', 'fail')}"
+            if why is None:
+                return accept(res, "exact", ix, ix["params"])
+            store.shape_used(site, ix["key"], False)
+            out["errors"].append(f"exact replay refused: {why}")
+        elif legacy:
+            hit = store.verified_script(site, task["task"])
+            if hit and Path(hit).exists():
+                res = run(hit)
                 out["scripts"].append(hit)
-                out["latency_s"] = round(time.perf_counter() - t0, 2)
-                return out
-            out["errors"].append(f"cached script failed: {grounding(res, site)}")
+                if grounding(res, site) is None:
+                    out.update(shots=1, reused=hit, answer=res["answer"], ok_run=True, verified=True, reuse="legacy")
+                    return done()
+                out["errors"].append(f"cached script failed: {grounding(res, site)}")
+        t = time.perf_counter()
+        shapes = [s for s in store.shapes_for(site) if Path(s["path"]).exists()]
+        tick("reuse_lookup", t)
+        out["shapes_seen"] = len(shapes)
+        if shapes:
+            hit, params, why = _match(task, shapes, model, spend)
+            out["match"] = {"key": hit and hit["key"], "params": params, "reason": why}
+            if hit:
+                res = run(hit["path"], params)
+                out["scripts"].append(hit["path"])
+                why = reuse_check(res, site, m, hit, exact=False)
+                if why is None:  # this slot value was never verified: the verifier checks this run
+                    vj = _verify(task, res, verify_model or model, spend, out, "shape")
+                    span = (vj.get("answer_span") or "").strip()
+                    if vj.get("verdict") == "pass":
+                        if span and fold(span) in fold(res.get("final_text")):
+                            res["answer"] = span
+                        return accept(res, "shape", hit, params)
+                    why = f"verifier: {vj.get('reason', 'fail')}. Next: {vj.get('next', '')}"
+                store.shape_used(site, hit["key"], False)
+                out["errors"].append(f"shape {hit['key']} refused: {why}")
+                feedback = (f"\n\nA saved script for a similar task ({hit['shape']}) was run with params "
+                            f"{json.dumps(params, ensure_ascii=False)} and did not finish this task: {why}\n"
+                            f"Its code:\n{_code_of(hit['path'])[:3000]}\nWhat it saw at the end:\n"
+                            f"{observe_text(res, 3000)}\nWrite code for THIS task (reuse what worked).")
 
+    t = time.perf_counter()
     ctx = map_context(m, task["task"], start) + f"\n\nTask: {task['task']}" + \
         (f"\nAnswer format: {task['answer_format']}" if task.get("answer_format") else "")
-    feedback = ""
+    tick("map_context", t)
     for shot in range(1, max_writes + 1):
         r = llm.call(model, WRITER, ctx + feedback, max_out=3000, tag=f"script:{task.get('id', '')}")
-        spend(r)
-        code = (r["json"] or {}).get("code") or ""
+        spend(r, "write_llm")
+        j = r["json"] if isinstance(r["json"], dict) else {}
+        code = j.get("code") or ""
         try:
             guard(code, task["task"])
+            params = check_params(code, j.get("params"), task["task"])
         except GuardError as e:
             out["errors"].append(f"guard: {e}")
             feedback = f"\n\nYour previous code was rejected before running: {e}. Return corrected code."
@@ -283,42 +515,31 @@ def solve_script(task: dict, model: str, max_writes: int = 3, verify_model: str 
         path = write_file(site, task["task"], code, shot)
         out["scripts"].append(str(path))
         out["shots"] += 1
-        res = execute(path, key=site)
-        out["last_run"] = res
+        res = run(path, params)
         why = grounding(res, site)
         if "SIGN_IN_REQUIRED" in str(res.get("error") or ""):
             out["errors"].append(f"shot {shot}: needs a signed-in state; map and run with auth_state (no repair)")
             out["needs_sign_in"] = True
             break
         if why is None:
-            vin = (f"Task: {task['task']}\n" + (f"Answer format: {task['answer_format']}\n" if task.get("answer_format") else "")
-                   + observe_text(res))
-            vj = {}
-            for _ in range(2):  # an unreadable verdict is asked again, never counted as a "fail"
-                v = llm.call(verify_model or model, VERIFIER, vin, max_out=800, tag=f"verify:{task.get('id', '')}")
-                spend(v)
-                vj = v["json"] if isinstance(v["json"], dict) and v["json"].get("verdict") in ("pass", "fail") else {}
-                if vj:
-                    break
-                out["errors"].append(f"shot {shot}: unreadable verdict: {(v.get('text') or '')[:200]!r}")
-            out.setdefault("verdicts", []).append(vj)
+            script_answer = res["answer"]
+            vj = _verify(task, res, verify_model or model, spend, out, f"shot {shot}")
             span = (vj.get("answer_span") or "").strip()
             if vj.get("verdict") == "pass":
                 # The verifier's quote is the answer when it is verbatim on the page (tighter than what the script
                 # returned); otherwise keep the script's grounded answer.
                 if span and fold(span) in fold(res.get("final_text")):
                     res["answer"] = span
-                out.update(answer=res["answer"], ok_run=True, verified=True)
-                store.save_verified_script(site, task["task"], str(path))
-                break
+                t = time.perf_counter()
+                shape = " ".join(str(j.get("shape") or task["task"]).split())[:240]
+                sig = {**answer_sig(res["answer"]), "fix": answer_fix(script_answer, res["answer"])}
+                tmpl = final_template(m, res.get("final_url"))
+                k = store.save_shape(site, shape, tmpl, params, str(path), sig, task["task"])
+                tick("store", t)
+                out["shape_template"] = tmpl
+                return accept(res, None, {"key": k, "shape": shape, "answer_sig": sig}, params)
             why = f"verifier: {vj.get('reason', 'fail')}. Next: {vj.get('next', '')}"
         out["errors"].append(f"shot {shot}: {why}")
         feedback = (f"\n\nYour previous code:\n{code}\nIt did not finish the task: {why}\n"
                     f"What the script saw at the end:\n{observe_text(res, 4000)}\nWrite corrected code.")
-    if not out["verified"] and out.get("last_run"):
-        # Abstain: an unverified answer is never returned (the caller falls back), and graders see no answer.
-        out["last_run"] = {**out["last_run"], "unverified_answer": out["last_run"].get("answer"), "answer": None,
-                           "error": "UNVERIFIED: " + (out["errors"][-1] if out["errors"] else "")}
-    out["usd"] = round(out["usd"], 6)
-    out["latency_s"] = round(time.perf_counter() - t0, 2)
-    return out
+    return done()

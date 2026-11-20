@@ -26,6 +26,14 @@ CREATE VIRTUAL TABLE IF NOT EXISTS action_fts USING fts5(site UNINDEXED, version
 CREATE VIRTUAL TABLE IF NOT EXISTS page_fts USING fts5(site UNINDEXED, url UNINDEXED, visited UNINDEXED, label UNINDEXED, doc);
 CREATE TABLE IF NOT EXISTS scripts(site TEXT, task_key TEXT, path TEXT, map_version INTEGER, verified_at TEXT,
   PRIMARY KEY(site, task_key));
+-- Reuse by task SHAPE: one verified script per (map key = site#login state, page template, question kind), with
+-- named slots for the details. A task is matched to a shape and its slots filled; the script runs with those values.
+CREATE TABLE IF NOT EXISTS shapes(site TEXT, shape_key TEXT, shape TEXT, template TEXT, slots_json TEXT, path TEXT,
+  map_version INTEGER, answer_sig_json TEXT, example_task TEXT, verified_at TEXT, uses INTEGER DEFAULT 0,
+  fails INTEGER DEFAULT 0, PRIMARY KEY(site, shape_key));
+-- Tasks already answered by a shape (exact text -> shape + slot values): an exact repeat needs no model call.
+CREATE TABLE IF NOT EXISTS task_index(site TEXT, task_key TEXT, shape_key TEXT, params_json TEXT, map_version INTEGER,
+  answer_sig_json TEXT, verified_at TEXT, PRIMARY KEY(site, task_key));
 """
 
 
@@ -175,3 +183,60 @@ def verified_script(site: str, task_text: str) -> str | None:
     r = c.execute("SELECT s.path FROM scripts s JOIN active a ON a.site=s.site AND a.version=s.map_version "
                   "WHERE s.site=? AND s.task_key=?", (site, _task_key(task_text))).fetchone()
     return r and r[0]
+
+
+# --- reuse by task shape -------------------------------------------------------------------------------------------
+
+def shape_key(shape: str, template: str | None, slots) -> str:
+    """Same question kind on the same page template with the same slot names is one shape."""
+    norm = " ".join((shape or "").lower().split())
+    return hashlib.sha1(f"{template or ''}|{norm}|{','.join(sorted(slots))}".encode()).hexdigest()[:12]
+
+
+def save_shape(site: str, shape: str, template: str | None, slots: dict, path: str, answer_sig: dict,
+               task_text: str) -> str:
+    """A verified, parameterised script. slots = {name: example value from the task that verified it}."""
+    c = conn()
+    k = shape_key(shape, template, slots)
+    c.execute("INSERT OR REPLACE INTO shapes(site, shape_key, shape, template, slots_json, path, map_version, "
+              "answer_sig_json, example_task, verified_at, uses, fails) VALUES (?,?,?,?,?,?,?,?,?,?,0,0)",
+              (site, k, shape, template, json.dumps(slots), path, active_version(site), json.dumps(answer_sig),
+               task_text, now()))
+    c.commit()
+    return k
+
+
+def shapes_for(site: str) -> list[dict]:
+    """Shapes verified against the ACTIVE map version (a re-map invalidates them, like exact-task scripts)."""
+    c = conn()
+    rows = c.execute("SELECT s.shape_key, s.shape, s.template, s.slots_json, s.path, s.answer_sig_json, s.example_task, "
+                     "s.uses, s.fails FROM shapes s JOIN active a ON a.site=s.site AND a.version=s.map_version "
+                     "WHERE s.site=? ORDER BY s.uses DESC, s.verified_at DESC", (site,)).fetchall()
+    return [{"key": r[0], "shape": r[1], "template": r[2], "slots": json.loads(r[3]), "path": r[4],
+             "answer_sig": json.loads(r[5] or "{}"), "example_task": r[6], "uses": r[7], "fails": r[8]} for r in rows]
+
+
+def shape_used(site: str, key: str, ok: bool) -> None:
+    c = conn()
+    c.execute(f"UPDATE shapes SET {'uses' if ok else 'fails'} = {'uses' if ok else 'fails'} + 1 "
+              "WHERE site=? AND shape_key=?", (site, key))
+    c.commit()
+
+
+def index_task(site: str, task_text: str, key: str, params: dict, answer_sig: dict) -> None:
+    c = conn()
+    c.execute("INSERT OR REPLACE INTO task_index VALUES (?,?,?,?,?,?,?)",
+              (site, _task_key(task_text), key, json.dumps(params), active_version(site), json.dumps(answer_sig), now()))
+    c.commit()
+
+
+def indexed_task(site: str, task_text: str) -> dict | None:
+    """Exact repeat of a task answered before, on the active map version: its shape and slot values."""
+    c = conn()
+    r = c.execute("SELECT t.shape_key, t.params_json, t.answer_sig_json FROM task_index t JOIN active a "
+                  "ON a.site=t.site AND a.version=t.map_version WHERE t.site=? AND t.task_key=?",
+                  (site, _task_key(task_text))).fetchone()
+    if not r:
+        return None
+    sh = next((s for s in shapes_for(site) if s["key"] == r[0]), None)
+    return sh and {**sh, "params": json.loads(r[1]), "answer_sig": json.loads(r[2] or "{}") or sh["answer_sig"]}
