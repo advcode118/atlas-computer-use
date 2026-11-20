@@ -407,7 +407,7 @@ def _match(task: dict, shapes: list[dict], model: str, spend) -> tuple[dict | No
 
 
 def HTTP_ON() -> bool:
-    return os.environ.get("ATLAS_HTTP", "0") == "1"
+    return os.environ.get("ATLAS_HTTP", "1") == "1"  # on: replay_bench 20 Nov, 10/37 compiled, same answers
 
 
 COMPILE_THREADS: list[threading.Thread] = []

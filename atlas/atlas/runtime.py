@@ -163,7 +163,7 @@ atexit.register(WORKER.kill)
 
 def _run_script(path: str, timeout=90, params: dict | None = None) -> dict:
     t0 = time.perf_counter()
-    if os.environ.get("ATLAS_WORKER", "0") == "1":
+    if os.environ.get("ATLAS_WORKER", "1") == "1":  # on: replay_bench 20 Nov, median 2.2 s -> 0.94 s, same answers
         env = {k: os.environ.get(k) for k in WORKER_ENV} | {"ATLAS_PARAMS": json.dumps(params or {})}
         res = WORKER.run(str(Path(path).resolve()), env, timeout)
         if res is not None:

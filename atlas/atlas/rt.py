@@ -303,7 +303,7 @@ def run_in_browser(browser, run):
     ss = env.get("ATLAS_STORAGE_STATE")  # signed-in runs: cookies from a temp file
     ctx = browser.new_context(user_agent=UA, **({"storage_state": ss} if ss else {}))
     try:
-        if env.get("ATLAS_BLOCK_MEDIA", "0") == "1":  # off until replay_bench shows it is safe
+        if env.get("ATLAS_BLOCK_MEDIA", "1") == "1":  # on: replay_bench 20 Nov, 74/74 same answers
             ctx.route("**/*", lambda route: route.abort() if route.request.resource_type in BLOCK_TYPES
                       else route.fallback())
         sim = [tuple(x.split("=", 1)) for x in env.get("ATLAS_SIMULATE", "").split(";") if "=" in x]
