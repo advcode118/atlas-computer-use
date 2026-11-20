@@ -282,19 +282,35 @@ PAGE_TEXT_JS = r"""() => {
 }"""
 
 
+BLOCK_TYPES = {"image", "media", "font"}  # never needed to read a page; CSS stays (innerText depends on it)
+
+
 def main(run):
     from playwright.sync_api import sync_playwright
     t0 = time.perf_counter()
-    out = {"answer": None, "error": None, "final_url": None}
     with sync_playwright() as pw:
         browser = pw.chromium.launch(headless=True)
-        _ss = __import__("os").environ.get("ATLAS_STORAGE_STATE")  # signed-in runs: cookies from a temp file
-        ctx = browser.new_context(user_agent=UA, **({"storage_state": _ss} if _ss else {}))
-        sim = [tuple(x.split("=", 1)) for x in __import__("os").environ.get("ATLAS_SIMULATE", "").split(";") if "=" in x]
+        out = run_in_browser(browser, run)
+        browser.close()
+    out["run_s"] = round(time.perf_counter() - t0, 2)
+    print("ATLAS_RESULT " + json.dumps(out))
+
+
+def run_in_browser(browser, run):
+    """One task in a fresh context of an open browser (used by main() and by the warm worker, atlas/worker.py)."""
+    env = __import__("os").environ
+    out = {"answer": None, "error": None, "final_url": None}
+    ss = env.get("ATLAS_STORAGE_STATE")  # signed-in runs: cookies from a temp file
+    ctx = browser.new_context(user_agent=UA, **({"storage_state": ss} if ss else {}))
+    try:
+        if env.get("ATLAS_BLOCK_MEDIA", "0") == "1":  # off until replay_bench shows it is safe
+            ctx.route("**/*", lambda route: route.abort() if route.request.resource_type in BLOCK_TYPES
+                      else route.fallback())
+        sim = [tuple(x.split("=", 1)) for x in env.get("ATLAS_SIMULATE", "").split(";") if "=" in x]
         if sim:  # simulated redesign (demo only): rename class/id tokens in HTML documents
             def _h(route):
                 if route.request.resource_type != "document":
-                    return route.continue_()
+                    return route.fallback()
                 resp = route.fetch()
                 body = resp.text()
                 for a, b in sim:
@@ -318,7 +334,7 @@ def main(run):
             out["final_title"] = page.title()
         except Exception:
             out["final_text"] = ""
-        browser.close()
-    out["run_s"] = round(time.perf_counter() - t0, 2)
-    print("ATLAS_RESULT " + json.dumps(out))
+    finally:
+        ctx.close()
+    return out
 # --- end helpers ---

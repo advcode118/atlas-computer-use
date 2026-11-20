@@ -32,6 +32,10 @@ CREATE TABLE IF NOT EXISTS shapes(site TEXT, shape_key TEXT, shape TEXT, templat
   map_version INTEGER, answer_sig_json TEXT, example_task TEXT, verified_at TEXT, uses INTEGER DEFAULT 0,
   fails INTEGER DEFAULT 0, PRIMARY KEY(site, shape_key));
 -- Tasks already answered by a shape (exact text -> shape + slot values): an exact repeat needs no model call.
+-- HTTP replays compiled from a verified browser run of an indexed task (atlas/compiled.py).
+CREATE TABLE IF NOT EXISTS compiled(site TEXT, task_key TEXT, entry_json TEXT, map_version INTEGER, made_at TEXT,
+  uses INTEGER DEFAULT 0, canary_ok INTEGER DEFAULT 0, canary_fail INTEGER DEFAULT 0, disabled INTEGER DEFAULT 0,
+  PRIMARY KEY(site, task_key));
 CREATE TABLE IF NOT EXISTS task_index(site TEXT, task_key TEXT, shape_key TEXT, params_json TEXT, map_version INTEGER,
   answer_sig_json TEXT, verified_at TEXT, PRIMARY KEY(site, task_key));
 """
@@ -246,3 +250,27 @@ def indexed_task(site: str, task_text: str) -> dict | None:
         return None
     sh = next((s for s in shapes_for(site) if s["key"] == r[0]), None)
     return sh and {**sh, "params": json.loads(r[1]), "answer_sig": json.loads(r[2] or "{}") or sh["answer_sig"]}
+
+
+def save_compiled(site: str, task_text: str, entry: dict) -> None:
+    c = conn()
+    c.execute("INSERT OR REPLACE INTO compiled(site, task_key, entry_json, map_version, made_at) VALUES (?,?,?,?,?)",
+              (site, _task_key(task_text), json.dumps(entry, ensure_ascii=False), active_version(site), now()))
+    c.commit()
+
+
+def compiled_for(site: str, task_text: str) -> dict | None:
+    """An enabled HTTP replay for this exact task on the active map version."""
+    c = conn()
+    r = c.execute("SELECT x.entry_json, x.uses FROM compiled x JOIN active a ON a.site=x.site AND a.version=x.map_version "
+                  "WHERE x.site=? AND x.task_key=? AND x.disabled=0", (site, _task_key(task_text))).fetchone()
+    return r and {**json.loads(r[0]), "uses": r[1]}
+
+
+def compiled_used(site: str, task_text: str, canary: bool | None = None) -> None:
+    """canary None = plain use; True = canary agreed; False = canary disagreed (disables the row)."""
+    col = {None: "uses = uses + 1", True: "uses = uses + 1, canary_ok = canary_ok + 1",
+           False: "canary_fail = canary_fail + 1, disabled = 1"}[canary]
+    c = conn()
+    c.execute(f"UPDATE compiled SET {col} WHERE site=? AND task_key=?", (site, _task_key(task_text)))
+    c.commit()

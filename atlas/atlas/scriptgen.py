@@ -27,13 +27,15 @@ from __future__ import annotations
 import ast
 import hashlib
 import json
+import os
 import re
+import threading
 import time
 import unicodedata
 from pathlib import Path
 from urllib.parse import urlparse
 
-from . import llm, lookup, store
+from . import compiled, llm, lookup, store
 from .actions import catalog
 from .codegen import classify
 from .runtime import forms_summary, run_script, site_of
@@ -404,6 +406,54 @@ def _match(task: dict, shapes: list[dict], model: str, spend) -> tuple[dict | No
     return hit, {k: v.strip() for k, v in params.items()}, j.get("reason") or ""
 
 
+def HTTP_ON() -> bool:
+    return os.environ.get("ATLAS_HTTP", "0") == "1"
+
+
+COMPILE_THREADS: list[threading.Thread] = []
+
+
+def maybe_compile(site: str, task_text: str, path: str, res: dict, wait: bool = False) -> None:
+    """After a browser run that passed the reuse checks: try to compile an HTTP replay, off the task's clock."""
+    if store.compiled_for(site, task_text):
+        return
+
+    def work():
+        try:
+            entry, why = compiled.build(_code_of(path), res.get("final_url") or "", str(res.get("answer") or ""))
+            if entry:
+                store.save_compiled(site, task_text, entry)
+        except Exception:  # noqa: BLE001 - compiling is an optimisation; a failure leaves the browser path
+            pass
+    th = threading.Thread(target=work)
+    th.start()
+    COMPILE_THREADS.append(th)
+    if wait:
+        th.join()
+
+
+def _http_replay(task, site, m, ix, out, tick):
+    """Exact repeat over plain HTTP. Returns an accepted result, or None (browser path follows). Every
+    CANARY_EVERY-th use also runs the browser: out["canary"] is set and the caller compares the answers."""
+    cx = store.compiled_for(site, task["task"])
+    if not cx:
+        return None
+    t = time.perf_counter()
+    res = compiled.replay(cx)
+    tick("http", t)
+    res["answer"] = clean_answer(res.get("answer"))
+    why = res.get("error") or reuse_check(res, site, m, ix, exact=True)
+    if why:
+        out["errors"].append(f"http replay refused: {why}")
+        return None
+    if (cx["uses"] + 1) % compiled.CANARY_EVERY == 0:
+        out["canary"], out["canary_answer"] = False, res["answer"]
+        return None
+    store.compiled_used(site, task["task"])
+    out["last_run"] = res
+    return res
+
+
 def _code_of(path: str) -> str:
     """The model-written part of a saved script (between the helpers and the observation footer)."""
     src = Path(path).read_text(encoding="utf-8")
@@ -476,13 +526,23 @@ def solve_script(task: dict, model: str, max_writes: int = 3, verify_model: str 
         ix = store.indexed_task(site, task["task"])
         tick("reuse_lookup", t)
         if ix and Path(ix["path"]).exists():  # exact repeat: stored slot values, code checks only
+            always_verify = (ix["answer_sig"].get("fix") or {}).get("verify_always")
+            hres = _http_replay(task, site, m, ix, out, tick) if HTTP_ON() and not always_verify else None
+            if hres is not None:
+                return accept(hres, "exact_http", ix, ix["params"])
             res = run(ix["path"], ix["params"])
             out["scripts"].append(ix["path"])
             why = reuse_check(res, site, m, ix, exact=True)
-            if why is None and (ix["answer_sig"].get("fix") or {}).get("verify_always"):
+            if why is None and always_verify:
                 vj = _verify(task, res, verify_model or model, spend, out, "exact")
                 why = None if vj.get("verdict") == "pass" else f"verifier: {vj.get('reason', 'fail')}"
             if why is None:
+                if out.get("canary") is not None:  # the browser checked a compiled HTTP replay
+                    agree = compiled.same_answer(out.pop("canary_answer"), res["answer"])
+                    store.compiled_used(site, task["task"], agree)
+                    out["canary"] = agree
+                elif HTTP_ON() and not always_verify:
+                    maybe_compile(site, task["task"], ix["path"], res)
                 return accept(res, "exact", ix, ix["params"])
             store.shape_used(site, ix["key"], False)
             out["errors"].append(f"exact replay refused: {why}")

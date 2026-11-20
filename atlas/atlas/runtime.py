@@ -2,12 +2,16 @@
 A second planner call happens only if the plan doesn't fit the map or the script fails."""
 from __future__ import annotations
 
+import atexit
 import contextlib
 import json
 import os
+import queue
 import subprocess
 import sys
+import threading
 import time
+from pathlib import Path
 from urllib.parse import urlparse
 
 from . import auth, llm, lookup, store
@@ -104,8 +108,68 @@ def run_script(path: str, timeout=90, key: str | None = None, params: dict | Non
         return _run_script(path, timeout, params)
 
 
+WORKER_ENV = ("ATLAS_STORAGE_STATE", "ATLAS_SIMULATE", "ATLAS_BLOCK_MEDIA", "ATLAS_CONTACT")
+
+
+class _Worker:
+    """Client for atlas/worker.py (a warm Chromium in its own process). Killed and respawned on timeout/crash."""
+
+    def __init__(self):
+        self.p = None
+        self.q = None
+        self.lock = threading.Lock()
+
+    def _start(self):
+        self.p = subprocess.Popen([sys.executable, "-I", str(Path(__file__).with_name("worker.py"))],
+                                  stdin=subprocess.PIPE, stdout=subprocess.PIPE, stderr=subprocess.DEVNULL,
+                                  text=True, encoding="utf-8", env={**os.environ, "PYTHONIOENCODING": "utf-8"})
+        self.q = queue.Queue()
+        threading.Thread(target=lambda p=self.p, q=self.q: [q.put(l) for l in p.stdout] + [q.put(None)],
+                         daemon=True).start()
+        ready = self.q.get(timeout=60)
+        if not ready or not json.loads(ready).get("ready"):
+            raise RuntimeError("worker did not start")
+
+    def kill(self):
+        if self.p:
+            with contextlib.suppress(Exception):
+                self.p.kill()
+        self.p = None
+
+    def run(self, path: str, env: dict, timeout: float) -> dict | None:
+        """Result dict, or None when the script must use the cold path (saved before the worker existed)."""
+        with self.lock:
+            if not self.p or self.p.poll() is not None:
+                self._start()
+            self.p.stdin.write(json.dumps({"path": path, "env": env}) + "\n")
+            self.p.stdin.flush()
+            try:
+                line = self.q.get(timeout=timeout)
+            except queue.Empty:
+                self.kill()
+                return {"answer": None, "error": f"TIMEOUT after {timeout}s"}
+            if line is None:
+                self.kill()
+                return {"answer": None, "error": "worker crashed"}
+            reply = json.loads(line)
+            if reply.get("cold"):
+                return None
+            return reply["result"] if reply.get("ok") else {"answer": None, "error": reply.get("error")}
+
+
+WORKER = _Worker()
+atexit.register(WORKER.kill)
+
+
 def _run_script(path: str, timeout=90, params: dict | None = None) -> dict:
     t0 = time.perf_counter()
+    if os.environ.get("ATLAS_WORKER", "0") == "1":
+        env = {k: os.environ.get(k) for k in WORKER_ENV} | {"ATLAS_PARAMS": json.dumps(params or {})}
+        res = WORKER.run(str(Path(path).resolve()), env, timeout)
+        if res is not None:
+            res["wall_s"] = round(time.perf_counter() - t0, 2)
+            res["warm"] = True
+            return res
     try:
         env = {**os.environ, "PYTHONIOENCODING": "utf-8", "ATLAS_PARAMS": json.dumps(params or {})}
         p = subprocess.run([sys.executable, "-I", path], capture_output=True, text=True, encoding="utf-8",
