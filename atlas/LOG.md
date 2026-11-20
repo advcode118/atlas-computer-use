@@ -551,8 +551,9 @@ page load. 30 s Playwright timeouts: at least 4 in 80 rows (~7-10% of all time).
 
 Per path: shape reuse ~10 s (match 2.7, run 4.2, verify 3.2); write ~30 s (write 16, run 10, verify 3.5).
 Misses: Guru99 (the no-credentials rule; correct to refuse), devdocs SPA, Macbeth new value; adaic/die.net unmapped.
-Sol now matches Opus (37/40 on 19 Nov) on first writes. Writes got cheaper than run 1 ($.023 -> $.012): OpenAI
-prompt caching on the static prompt prefix (not something I changed).
+Sol is close to Opus (37/40 on 19 Nov) on first writes. A tasks got cheaper than run 1 ($.023 -> $.012): fewer
+repairs (2.62 -> 2.52 calls) plus OpenAI prompt caching (run 2 write calls: 1.1k of 3.7k input tokens cached on
+average; not something I changed).
 
 **EXP: replay speed (`eval/replay_bench.py`, 37 tasks x 2 rounds, rotated, 0 calls, $0).**
 
