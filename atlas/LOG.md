@@ -448,3 +448,25 @@ needs model labels.
 **Decision (overturnable):** for the script path, code-only maps are the default candidate (`python -m atlas map <site>
 --no-model`). The subagent's function-swapping was fragile; it is replaced by `labeller=` / `actions=` parameters on
 `map_site`.
+
+---
+
+## 19 Nov, later: second visit, and a different plan on the same site
+
+**FIX:** the MEDIUMINT parser bug is in the shared JSON parser now (`parse_json`), not only the Claude caller.
+A reply that escapes `'` as `\'`, or wraps the object in a fence, parses. Unit test covers both.
+
+**EXP: replay, no Sol, no new model calls.** `eval/replay_visit.py` ran the 38 saved scripts on the live sites.
+Visit 1 is the earlier Opus write (MEDIUMINT uses the fixed rerun, 15.3s, not the 77s bug failure).
+
+| | Pass | Median | Calls |
+|---|---|---|---|
+| Same plan, 1st (write) | 38/40 | 12.1s | 2.1 |
+| Same plan, 2nd (replay today) | 36/38 | 3.1s | 0 |
+| Different plan, 1st (19 tasks that share a site) | 19/19 | 11.8s | ~2 |
+| Different plan, 2nd | 19/19 | 2.9s | 0 |
+| browser-use default, every visit (Luna, 13 Nov) | 77/80 | 15.6s | ~6.9 steps |
+
+A different plan does not reuse the other task's script. Its first run is a full write. Its second run is its own replay.
+Two replays failed: ColorHexa returned `ff6666` without the required `#`, and Hex search raised "plug not found".
+adaic.org and die.net still have no script (bot block). Rows: `eval/results/dev3_replay_visit.jsonl`.

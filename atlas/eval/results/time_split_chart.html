@@ -1,0 +1,64 @@
+<!DOCTYPE html>
+<html>
+<head>
+<meta charset="utf-8" />
+<style>
+  body { margin: 0; }
+  .wrap { font-family: var(--font-sans); color: var(--foreground); }
+  .note { margin: 0 0 10px; font-size: 13px; line-height: 1.4; color: var(--muted-foreground); }
+  .legend { display: flex; gap: 14px; margin: 0 0 12px; font-size: 12px; }
+  .legend span { display: inline-flex; align-items: center; gap: 6px; }
+  .sw { width: 10px; height: 10px; border-radius: 2px; display: inline-block; }
+  .chart { height: 232px; display: flex; flex-direction: column; justify-content: space-between; }
+  .row { display: grid; grid-template-columns: 158px 1fr 78px; gap: 10px; align-items: center; }
+  .lab { font-size: 13px; line-height: 1.2; }
+  .lab small { display: block; color: var(--muted-foreground); font-size: 11px; }
+  .track { height: 22px; border-radius: var(--radius); background: var(--secondary); display: flex; overflow: hidden; }
+  .seg { height: 22px; }
+  .val { font-family: var(--font-mono); font-size: 13px; text-align: right; }
+</style>
+</head>
+<body>
+<div class="wrap">
+  <p class="note">Median seconds. Bar length is the median total. Coloured parts are the median of that part, so they add to about the total. The map is already built. browser-use stored only the whole visit.</p>
+  <div class="legend">
+    <span><i class="sw" style="background: var(--chart-1)"></i>Model</span>
+    <span><i class="sw" style="background: var(--chart-2)"></i>Browser</span>
+    <span><i class="sw" style="background: var(--chart-4)"></i>Not recorded separately</span>
+  </div>
+  <div class="chart">
+    <div class="row">
+      <div class="lab">browser-use<small>every visit</small></div>
+      <div class="track"><div class="seg" style="width:100%; background: var(--chart-4)"></div></div>
+      <div class="val">15.6s</div>
+    </div>
+    <div class="row">
+      <div class="lab">Same plan, 1st<small>write, then run</small></div>
+      <div class="track">
+        <div class="seg" style="width:57.8%; background: var(--chart-1)"></div>
+        <div class="seg" style="width:18.6%; background: var(--chart-2)"></div>
+      </div>
+      <div class="val">12.1s</div>
+    </div>
+    <div class="row">
+      <div class="lab">Same plan, 2nd<small>replay only</small></div>
+      <div class="track"><div class="seg" style="width:19.9%; background: var(--chart-2)"></div></div>
+      <div class="val">3.1s</div>
+    </div>
+    <div class="row">
+      <div class="lab">Different plan, 1st<small>new script, same map</small></div>
+      <div class="track">
+        <div class="seg" style="width:57.8%; background: var(--chart-1)"></div>
+        <div class="seg" style="width:18.5%; background: var(--chart-2)"></div>
+      </div>
+      <div class="val">11.8s</div>
+    </div>
+    <div class="row">
+      <div class="lab">Different plan, 2nd<small>replay of that task</small></div>
+      <div class="track"><div class="seg" style="width:18.3%; background: var(--chart-2)"></div></div>
+      <div class="val">2.9s</div>
+    </div>
+  </div>
+</div>
+</body>
+</html>

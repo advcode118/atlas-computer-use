@@ -155,15 +155,29 @@ def call(model: str, system: str, user: str, *, max_out: int = 6000, effort: str
 
 
 def parse_json(text: str):
-    try:
-        return json.loads(text)
-    except Exception:
-        m = re.search(r"\{.*\}", text, re.S)
-        if m:
-            try:
-                return json.loads(m.group(0))
-            except Exception:
-                return None
+    """Pull one JSON object out of a model reply.
+
+    Models sometimes wrap the object in prose or a fence, and sometimes escape an apostrophe as \\'
+    (invalid JSON). The MySQL MEDIUMINT miss was that second case: the verifier had said pass, the parser
+    returned nothing, and the unreadable reply was counted as a fail.
+    """
+    t = text.strip()
+    t = re.sub(r"^```(?:json)?\s*", "", t)
+    t = re.sub(r"\s*```$", "", t)
+    candidates = [t]
+    m = re.search(r"\{.*\}", t, re.S)
+    if m:
+        candidates.append(m.group(0))
+    for cand in list(candidates):
+        if "\\'" in cand:
+            candidates.append(cand.replace("\\'", "'"))
+    for cand in candidates:
+        try:
+            got = json.loads(cand)
+        except Exception:
+            continue
+        if isinstance(got, (dict, list)):
+            return got
     return None
 
 
@@ -225,16 +239,6 @@ def claude_call(model: str, system: str, user: str, *, tag: str = "", json_mode:
         led["calls"] += 1
         CLAUDE_LEDGER.parent.mkdir(parents=True, exist_ok=True)
         CLAUDE_LEDGER.write_text(json.dumps(led))
-    js = None
-    if json_mode:
-        t = text.strip()
-        m = re.search(r"\{.*\}", t, re.S)
-        if m:
-            for cand in (m.group(0), m.group(0).replace("\\'", "'")):  # models sometimes escape ' as \', not valid JSON
-                try:
-                    js = json.loads(cand)
-                    break
-                except Exception:
-                    js = None
+    js = parse_json(text) if json_mode or (text or "").strip().startswith("{") else None
     return {"text": text, "json": js, "usd": usd, "latency_s": round(dt, 3), "usage": env.get("usage"), "model": model,
             "billing": "claude-cli"}
