@@ -66,6 +66,8 @@ def norm(s):
 
 
 def goto(page, url):
+    if page.url.startswith("http") and not urllib.parse.urlparse(url).scheme:  # "/hamlet/" relative to the page
+        url = urllib.parse.urljoin(page.url, url)
     page.goto(url, wait_until="domcontentloaded", timeout=30000)
 
 

@@ -6,32 +6,53 @@ import pytest
 
 from atlas import scriptgen as sg
 from atlas import store
-from atlas.scriptgen import GuardError, answer_fix, answer_sig, check_params, reuse_check, sig_mismatch
+from atlas.scriptgen import answer_fix, answer_sig, check_params, clean_answer, fix_shape, reuse_check, sig_mismatch
 
 TASK = "What does the book 'Sharp Objects' cost?"
 
 
-def test_params_must_be_verbatim_from_the_task():
+def test_slot_kept_when_verbatim_and_read():
     code = "def run(page, params):\n    return params['title']"
-    assert check_params(code, {"title": "Sharp Objects"}, TASK) == {"title": "Sharp Objects"}
-    with pytest.raises(GuardError, match="verbatim"):
-        check_params(code, {"title": "Sharp Object (novel)"}, TASK)
+    assert check_params(code, {"title": "Sharp Objects"}, TASK) == ({"title": "Sharp Objects"}, {})
+    code = "def run(page, params):\n    return params.get('title')"
+    assert check_params(code, {"title": "Sharp Objects"}, TASK) == ({"title": "Sharp Objects"}, {})
 
 
-def test_params_must_not_be_hard_coded():
-    code = "def run(page, params):\n    t = params['title']\n    return find_text(page, 'Sharp Objects')"
-    with pytest.raises(GuardError, match="hard-coded"):
-        check_params(code, {"title": "Sharp Objects"}, TASK)
+def test_slot_not_verbatim_is_fixed_not_rejected():
+    code = "def run(page, params):\n    return params['title']"
+    assert check_params(code, {"title": "Sharp Object (novel)"}, TASK) == ({}, {"title": "Sharp Object (novel)"})
 
 
-def test_params_must_be_read():
-    with pytest.raises(GuardError, match="never reads params"):
-        check_params("def run(page, params):\n    return 1", {"title": "Sharp Objects"}, TASK)
+def test_slot_never_read_is_fixed_not_rejected():
+    """Guru99 on 20 Nov: slots declared, code never read them; the script was right for its own task."""
+    assert check_params("def run(page, params):\n    return 1", {"title": "Sharp Objects"}, TASK) == \
+        ({}, {"title": "Sharp Objects"})
+
+
+def test_value_also_used_as_a_literal_is_kept():
+    """fileformat 'suit', letcode 'total': a short slot value also appears in a selector. Not a reason to reject."""
+    code = "def run(page, params):\n    t = params['kind']\n    return read_field(page, '.suit')"
+    assert check_params(code, {"kind": "suit"}, "Find the heart suit symbol") == ({"kind": "suit"}, {})
 
 
 def test_no_params_is_fine():
-    assert check_params("def run(page, params):\n    return 1", {}, TASK) == {}
-    assert check_params("def run(page, params):\n    return 1", None, TASK) == {}
+    assert check_params("def run(page, params):\n    return 1", {}, TASK) == ({}, {})
+    assert check_params("def run(page, params):\n    return 1", None, TASK) == ({}, {})
+
+
+def test_fixed_slots_are_written_into_the_shape():
+    assert fix_shape("price of the book {title} in {genre}", {"genre": "Mystery"}) == "price of the book {title} in Mystery"
+
+
+@pytest.mark.parametrize("raw,clean", [
+    ("GDScript reference", "GDScript reference"),
+    ("Using signals ¶", "Using signals"),
+    ("​#ff6666", "#ff6666"),
+    ("#ff6666", "#ff6666"),
+    (None, None),
+])
+def test_clean_answer(raw, clean):
+    assert clean_answer(raw) == clean
 
 
 def test_guard_accepts_params_signature():
@@ -146,3 +167,33 @@ def test_solve_script_exact_then_shape(tmp_path, monkeypatch):
 
     fake.calls.clear()  # the new task is now an exact repeat too
     assert sg.solve_script(other, "fake", reuse=True)["reuse"] == "exact" and fake.calls == []
+
+
+def test_fixed_slot_is_still_passed_to_the_script(tmp_path, monkeypatch):
+    """A slot the writer named but that is not reusable (not verbatim in the task) still reaches the script."""
+    monkeypatch.setattr(store, "DB", tmp_path / "t.db")
+    monkeypatch.setattr(sg, "OUT", tmp_path / "gen")
+    m = {"site": "books.toscrape.com", "base_url": "https://books.toscrape.com/", "version": 1, "templates": []}
+    monkeypatch.setattr(store, "get", lambda site: m)
+    monkeypatch.setattr(sg, "map_context", lambda *a: "MAP")
+    monkeypatch.setattr(sg, "final_template", lambda m, url: "book")
+    c = store.conn()
+    c.execute("INSERT INTO active VALUES ('books.toscrape.com', 1, 'now', 'test')")
+    c.commit()
+    fake = Fake({"Sharp Objects (novel)": ("£47.82", "Sharp Objects £47.82 In stock")})
+    real_call = fake.call
+
+    def call(model, system, user, **kw):
+        r = real_call(model, system, user, **kw)
+        if system is sg.WRITER:
+            r["json"]["params"] = {"title": "Sharp Objects (novel)"}
+        return r
+    monkeypatch.setattr(sg.llm, "call", call)
+    monkeypatch.setattr(sg, "execute", fake.execute)
+    task = {"id": "t1", "site": "books.toscrape.com", "start_url": "https://books.toscrape.com/", "task": TASK}
+    got = sg.solve_script(task, "fake", reuse=True)
+    assert got["verified"] and got["params"] == {"title": "Sharp Objects (novel)"}
+    sh = store.shapes_for("books.toscrape.com")[0]
+    assert sh["slots"] == {} and sh["fixed"] == {"title": "Sharp Objects (novel)"}
+    assert "{title}" not in sh["shape"]
+    assert sg.solve_script(task, "fake", reuse=True)["reuse"] == "exact"

@@ -41,6 +41,10 @@ def conn():
     DB.parent.mkdir(parents=True, exist_ok=True)
     c = sqlite3.connect(DB)
     c.executescript(SCHEMA)
+    try:  # 20 Nov: slots fixed to one value (not reusable) are stored with the shape
+        c.execute("ALTER TABLE shapes ADD COLUMN fixed_json TEXT")
+    except sqlite3.OperationalError:
+        pass
     return c
 
 
@@ -194,14 +198,15 @@ def shape_key(shape: str, template: str | None, slots) -> str:
 
 
 def save_shape(site: str, shape: str, template: str | None, slots: dict, path: str, answer_sig: dict,
-               task_text: str) -> str:
-    """A verified, parameterised script. slots = {name: example value from the task that verified it}."""
+               task_text: str, fixed: dict | None = None) -> str:
+    """A verified, parameterised script. slots = {name: example value from the task that verified it};
+    fixed = slots the script reads but that are not reusable, always passed with these values."""
     c = conn()
     k = shape_key(shape, template, slots)
     c.execute("INSERT OR REPLACE INTO shapes(site, shape_key, shape, template, slots_json, path, map_version, "
-              "answer_sig_json, example_task, verified_at, uses, fails) VALUES (?,?,?,?,?,?,?,?,?,?,0,0)",
+              "answer_sig_json, example_task, verified_at, uses, fails, fixed_json) VALUES (?,?,?,?,?,?,?,?,?,?,0,0,?)",
               (site, k, shape, template, json.dumps(slots), path, active_version(site), json.dumps(answer_sig),
-               task_text, now()))
+               task_text, now(), json.dumps(fixed or {})))
     c.commit()
     return k
 
@@ -210,10 +215,11 @@ def shapes_for(site: str) -> list[dict]:
     """Shapes verified against the ACTIVE map version (a re-map invalidates them, like exact-task scripts)."""
     c = conn()
     rows = c.execute("SELECT s.shape_key, s.shape, s.template, s.slots_json, s.path, s.answer_sig_json, s.example_task, "
-                     "s.uses, s.fails FROM shapes s JOIN active a ON a.site=s.site AND a.version=s.map_version "
+                     "s.uses, s.fails, s.fixed_json FROM shapes s JOIN active a ON a.site=s.site AND a.version=s.map_version "
                      "WHERE s.site=? ORDER BY s.uses DESC, s.verified_at DESC", (site,)).fetchall()
     return [{"key": r[0], "shape": r[1], "template": r[2], "slots": json.loads(r[3]), "path": r[4],
-             "answer_sig": json.loads(r[5] or "{}"), "example_task": r[6], "uses": r[7], "fails": r[8]} for r in rows]
+             "answer_sig": json.loads(r[5] or "{}"), "example_task": r[6], "uses": r[7], "fails": r[8],
+             "fixed": json.loads(r[9] or "{}")} for r in rows]
 
 
 def shape_used(site: str, key: str, ok: bool) -> None:

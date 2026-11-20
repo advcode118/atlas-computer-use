@@ -29,6 +29,7 @@ import hashlib
 import json
 import re
 import time
+import unicodedata
 from pathlib import Path
 from urllib.parse import urlparse
 
@@ -225,27 +226,50 @@ def grounding(res: dict, site: str) -> str | None:
     return None
 
 
-def check_params(code: str, params, task_text: str) -> dict:
-    """Slots must be verbatim pieces of the task, and the code must read them from params instead of hard-coding
-    them (otherwise reuse with another value would silently answer the old question). Returns the clean params."""
-    if params in (None, ""):
-        params = {}
-    if not isinstance(params, dict) or not all(isinstance(k, str) and isinstance(v, str) for k, v in params.items()):
-        raise GuardError("params must be an object of string slot values")
-    params = {k.strip(): v.strip() for k, v in params.items() if k.strip() and v.strip()}
-    for k, v in params.items():
-        if fold(v) not in fold(task_text):
-            raise GuardError(f"param {k}={v!r} is not copied verbatim from the task")
-    if not params:
-        return params
-    tree = ast.parse(code)
-    if "params" not in {n.id for n in ast.walk(tree) if isinstance(n, ast.Name)}:
-        raise GuardError("the code never reads params; read each slot as params[\"name\"]")
-    consts = [fold(n.value) for n in ast.walk(tree) if isinstance(n, ast.Constant) and isinstance(n.value, str)]
-    for k, v in params.items():
-        if len(v) >= 3 and any(fold(v) in c for c in consts if c != fold(k)):
-            raise GuardError(f"the value of param {k} ({v!r}) is hard-coded; read it as params[{k!r}]")
-    return params
+def check_params(code: str, params, task_text: str) -> tuple[dict, dict]:
+    """Split the writer's slots into (kept, fixed). A slot is kept only if its value is verbatim in the task AND the
+    code reads it by name (params["k"] / params.get("k")). Anything else is FIXED: the script still answers this
+    task, it just is not reusable for other values of that slot. Slot problems never reject a script (on 20 Nov
+    rejecting them cost 4 of 40 dev3 tasks); a reused slot value is always checked by the verifier anyway."""
+    if not isinstance(params, dict):
+        return {}, {}
+    clean = {k.strip(): v.strip() for k, v in params.items() if isinstance(k, str) and isinstance(v, str)
+             and k.strip() and v.strip()}
+    read = set()
+    for n in ast.walk(ast.parse(code)):
+        if (isinstance(n, ast.Subscript) and isinstance(n.value, ast.Name) and n.value.id == "params"
+                and isinstance(n.slice, ast.Constant)):
+            read.add(n.slice.value)
+        if (isinstance(n, ast.Call) and isinstance(n.func, ast.Attribute) and n.func.attr == "get"
+                and isinstance(n.func.value, ast.Name) and n.func.value.id == "params" and n.args
+                and isinstance(n.args[0], ast.Constant)):
+            read.add(n.args[0].value)
+    kept = {k: v for k, v in clean.items() if k in read and fold(v) in fold(task_text)}
+    return kept, {k: v for k, v in clean.items() if k not in kept}
+
+
+def fix_shape(shape: str, fixed: dict) -> str:
+    """Write fixed slot values into the shape so the matcher never offers this script for other values."""
+    for k, v in fixed.items():
+        shape = shape.replace("{" + k + "}", v)
+    return shape
+
+
+EDGE_JUNK = re.compile(r"^[\s¶§]+|[\s¶§]+$")
+
+
+def clean_answer(ans):
+    """Strip icon glyphs and pilcrows at the edges ('GDScript reference\\uf0c1'): private-use and format characters
+    are not part of any value. The result is still a verbatim piece of the page."""
+    if not isinstance(ans, str):
+        return ans
+    a = ans
+    while a and (unicodedata.category(a[0]) in ("Co", "Cf") or unicodedata.category(a[-1]) in ("Co", "Cf")
+                 or EDGE_JUNK.search(a)):
+        a = EDGE_JUNK.sub("", a)
+        a = a[1:] if a and unicodedata.category(a[0]) in ("Co", "Cf") else a
+        a = a[:-1] if a and unicodedata.category(a[-1]) in ("Co", "Cf") else a
+    return a
 
 
 def answer_sig(ans) -> dict:
@@ -411,6 +435,7 @@ def solve_script(task: dict, model: str, max_writes: int = 3, verify_model: str 
     def run(path, params=None):
         t = time.perf_counter()
         res = execute(Path(path), key=site, params=params)
+        res["answer"] = clean_answer(res.get("answer"))
         tick("exec", t)
         timing["browser_run"] = round(timing.get("browser_run", 0.0) + (res.get("run_s") or 0.0), 3)
         out["last_run"] = res
@@ -478,6 +503,7 @@ def solve_script(task: dict, model: str, max_writes: int = 3, verify_model: str 
             hit, params, why = _match(task, shapes, model, spend)
             out["match"] = {"key": hit and hit["key"], "params": params, "reason": why}
             if hit:
+                params = {**hit.get("fixed", {}), **params}
                 res = run(hit["path"], params)
                 out["scripts"].append(hit["path"])
                 why = reuse_check(res, site, m, hit, exact=False)
@@ -507,7 +533,7 @@ def solve_script(task: dict, model: str, max_writes: int = 3, verify_model: str 
         code = j.get("code") or ""
         try:
             guard(code, task["task"])
-            params = check_params(code, j.get("params"), task["task"])
+            params, fixed = check_params(code, j.get("params"), task["task"])
         except GuardError as e:
             out["errors"].append(f"guard: {e}")
             feedback = f"\n\nYour previous code was rejected before running: {e}. Return corrected code."
@@ -515,7 +541,7 @@ def solve_script(task: dict, model: str, max_writes: int = 3, verify_model: str 
         path = write_file(site, task["task"], code, shot)
         out["scripts"].append(str(path))
         out["shots"] += 1
-        res = run(path, params)
+        res = run(path, {**fixed, **params})
         why = grounding(res, site)
         if "SIGN_IN_REQUIRED" in str(res.get("error") or ""):
             out["errors"].append(f"shot {shot}: needs a signed-in state; map and run with auth_state (no repair)")
@@ -531,13 +557,13 @@ def solve_script(task: dict, model: str, max_writes: int = 3, verify_model: str 
                 if span and fold(span) in fold(res.get("final_text")):
                     res["answer"] = span
                 t = time.perf_counter()
-                shape = " ".join(str(j.get("shape") or task["task"]).split())[:240]
+                shape = fix_shape(" ".join(str(j.get("shape") or task["task"]).split()), fixed)[:240]
                 sig = {**answer_sig(res["answer"]), "fix": answer_fix(script_answer, res["answer"])}
                 tmpl = final_template(m, res.get("final_url"))
-                k = store.save_shape(site, shape, tmpl, params, str(path), sig, task["task"])
+                k = store.save_shape(site, shape, tmpl, params, str(path), sig, task["task"], fixed)
                 tick("store", t)
                 out["shape_template"] = tmpl
-                return accept(res, None, {"key": k, "shape": shape, "answer_sig": sig}, params)
+                return accept(res, None, {"key": k, "shape": shape, "answer_sig": sig}, {**fixed, **params})
             why = f"verifier: {vj.get('reason', 'fail')}. Next: {vj.get('next', '')}"
         out["errors"].append(f"shot {shot}: {why}")
         feedback = (f"\n\nYour previous code:\n{code}\nIt did not finish the task: {why}\n"
