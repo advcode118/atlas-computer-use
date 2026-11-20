@@ -162,7 +162,9 @@ def test_solve_script_exact_then_shape(tmp_path, monkeypatch):
     fake.key, fake.title = first["shape_key"], "Tipping the Velvet"
     other = {**task, "id": "t2", "task": "What does the book 'Tipping the Velvet' cost?"}
     got = sg.solve_script(other, "fake", reuse=True)
-    assert got["reuse"] == "shape" and fake.calls == ["match", "verify"] and got["answer"] == "£53.74"
+    # same wording as the verified task, other title: slots filled by pattern, no match call; verifier still runs
+    assert got["reuse"] == "shape" and fake.calls == ["verify"] and got["answer"] == "£53.74"
+    assert got["match"]["by"] == "template"
     assert Path(got["scripts"][0]) == Path(first["scripts"][0])  # the same script file, new slot value
 
     fake.calls.clear()  # the new task is now an exact repeat too
@@ -197,3 +199,19 @@ def test_fixed_slot_is_still_passed_to_the_script(tmp_path, monkeypatch):
     assert sh["slots"] == {} and sh["fixed"] == {"title": "Sharp Objects (novel)"}
     assert "{title}" not in sh["shape"]
     assert sg.solve_script(task, "fake", reuse=True)["reuse"] == "exact"
+
+
+def test_template_fill_matches_same_wording_with_other_values():
+    from atlas.scriptgen import template_fill
+    shapes = [{"key": "k1", "slots": {"title": "Sharp Objects"}, "example_task": TASK},
+              {"key": "k2", "slots": {"pkg": "nginx"}, "example_task": "Search the packages for nginx and open it."}]
+    hit, p = template_fill("What does the book  'Tipping the Velvet' cost?", shapes)
+    assert hit["key"] == "k1" and p == {"title": "Tipping the Velvet"}
+    assert template_fill("How much is 'Tipping the Velvet'?", shapes) == (None, {})  # reworded: the model matches
+
+
+def test_template_fill_refuses_ambiguous_hits():
+    from atlas.scriptgen import template_fill
+    shapes = [{"key": "a", "slots": {"t": "Sharp Objects"}, "example_task": TASK},
+              {"key": "b", "slots": {"t": "Sharp Objects"}, "example_task": TASK}]
+    assert template_fill("What does the book 'X' cost?", shapes) == (None, {})

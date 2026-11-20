@@ -386,6 +386,41 @@ def _verify(task: dict, res: dict, model: str, spend, out: dict, label: str) -> 
     return vj
 
 
+def _slot_regex(example: str, slots: dict) -> re.Pattern | None:
+    """The example task with each slot value replaced by a group: 'What does {title} cost?' style wording."""
+    ex = " ".join(example.split())
+    spans = []
+    for k, v in slots.items():
+        i = ex.casefold().find(" ".join(v.split()).casefold())
+        if i < 0:
+            return None
+        spans.append((i, i + len(" ".join(v.split())), k))
+    spans.sort()
+    if any(a[1] > b[0] for a, b in zip(spans, spans[1:])):
+        return None
+    pat, last = "", 0
+    for i, j, k in spans:
+        pat += re.escape(ex[last:i]).replace(r"\ ", r"\s+") + f"(?P<{re.sub(r'[^A-Za-z0-9_]', '_', k)}>.+?)"
+        last = j
+    pat += re.escape(ex[last:]).replace(r"\ ", r"\s+")
+    return re.compile(r"\s*" + pat + r"\s*", re.I | re.S)
+
+
+def template_fill(task_text: str, shapes: list[dict]) -> tuple[dict | None, dict]:
+    """No-model match: the task has the example task's wording with other slot values. Only an unambiguous single
+    hit counts; values are pieces of the task by construction. The verifier still checks the run."""
+    hits = []
+    for s in shapes:
+        if not s.get("slots"):
+            continue
+        rx = _slot_regex(s["example_task"], s["slots"])
+        m = rx.fullmatch(task_text) if rx else None
+        if m:
+            names = {re.sub(r"[^A-Za-z0-9_]", "_", k): k for k in s["slots"]}
+            hits.append((s, {names[g]: v.strip() for g, v in m.groupdict().items()}))
+    return hits[0] if len(hits) == 1 else (None, {})
+
+
 def _match(task: dict, shapes: list[dict], model: str, spend) -> tuple[dict | None, dict, str]:
     """One small call: which saved shape answers this task, with which slot values. Checked in code."""
     listing = "\n".join(f"- key {s['key']}: {s['shape']} | slots {json.dumps(s['slots'], ensure_ascii=False)} | "
@@ -560,8 +595,14 @@ def solve_script(task: dict, model: str, max_writes: int = 3, verify_model: str 
         tick("reuse_lookup", t)
         out["shapes_seen"] = len(shapes)
         if shapes:
-            hit, params, why = _match(task, shapes, model, spend)
-            out["match"] = {"key": hit and hit["key"], "params": params, "reason": why}
+            t = time.perf_counter()
+            hit, params = template_fill(task["task"], shapes)  # same wording, other values: no model call
+            tick("template_match", t)
+            why, by = "same wording as the shape's example task", "template"
+            if not hit:
+                hit, params, why = _match(task, shapes, model, spend)
+                by = "model"
+            out["match"] = {"key": hit and hit["key"], "params": params, "reason": why, "by": by}
             if hit:
                 params = {**hit.get("fixed", {}), **params}
                 res = run(hit["path"], params)
