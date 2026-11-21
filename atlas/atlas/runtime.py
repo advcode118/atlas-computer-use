@@ -103,9 +103,10 @@ def pages_summary(site: str, task_text: str) -> str:
 def run_script(path: str, timeout=90, key: str | None = None, params: dict | None = None) -> dict:
     """key = map key ("<site>" or "<site>#<state>"): a signed-in state's cookies are handed to the script via a
     temporary file named in ATLAS_STORAGE_STATE (never written into the script). params = slot values for a
-    parameterised script, passed as JSON in ATLAS_PARAMS."""
-    with auth.signed_in(key) if key else contextlib.nullcontext():
-        return _run_script(path, timeout, params)
+    parameterised script, passed as JSON in ATLAS_PARAMS. Safe to call from several threads (atlas/batch.py):
+    the state file goes in the script's own env, not os.environ."""
+    with auth.state_file(key) if key else contextlib.nullcontext(os.environ.get("ATLAS_STORAGE_STATE")) as ss:
+        return _run_script(path, timeout, params, ss)
 
 
 WORKER_ENV = ("ATLAS_STORAGE_STATE", "ATLAS_SIMULATE", "ATLAS_BLOCK_MEDIA", "ATLAS_CONTACT")
@@ -114,13 +115,14 @@ WORKER_ENV = ("ATLAS_STORAGE_STATE", "ATLAS_SIMULATE", "ATLAS_BLOCK_MEDIA", "ATL
 class _Worker:
     """Client for atlas/worker.py (a warm Chromium in its own process). Killed and respawned on timeout/crash."""
 
-    def __init__(self):
+    def __init__(self, script: str | None = None):
+        self.script = script or str(Path(__file__).with_name("worker.py"))
         self.p = None
         self.q = None
         self.lock = threading.Lock()
 
     def _start(self):
-        self.p = subprocess.Popen([sys.executable, "-I", str(Path(__file__).with_name("worker.py"))],
+        self.p = subprocess.Popen([sys.executable, "-I", self.script],
                                   stdin=subprocess.PIPE, stdout=subprocess.PIPE, stderr=subprocess.DEVNULL,
                                   text=True, encoding="utf-8", env={**os.environ, "PYTHONIOENCODING": "utf-8"})
         self.q = queue.Queue()
@@ -157,21 +159,54 @@ class _Worker:
             return reply["result"] if reply.get("ok") else {"answer": None, "error": reply.get("error")}
 
 
-WORKER = _Worker()
+class _Pool:
+    """ATLAS_WORKERS=N warm workers (default 1: one Chromium, as before). A run takes a free worker (started on
+    first need, up to N) and hands it back; each worker is still killed and respawned on its own timeout/crash.
+    Separate processes, not one browser with N contexts: worker.py sets the script's env vars process-wide while
+    it runs (ATLAS_PARAMS, cookies), and a timeout kills the whole process, which must not take other tasks down."""
+
+    def __init__(self, factory=_Worker):
+        self.factory = factory
+        self.workers: list = []
+        self.free: queue.Queue = queue.Queue()
+        self.lock = threading.Lock()
+
+    def take(self):
+        with self.lock:
+            if self.free.empty() and len(self.workers) < max(1, int(os.environ.get("ATLAS_WORKERS") or 1)):
+                self.workers.append(self.factory())
+                return self.workers[-1]
+        return self.free.get()
+
+    def run(self, path: str, env: dict, timeout: float) -> dict | None:
+        w = self.take()
+        try:
+            return w.run(path, env, timeout)
+        finally:
+            self.free.put(w)
+
+    def kill(self):
+        for w in self.workers:
+            w.kill()
+
+
+WORKER = _Pool()
 atexit.register(WORKER.kill)
 
 
-def _run_script(path: str, timeout=90, params: dict | None = None) -> dict:
+def _run_script(path: str, timeout=90, params: dict | None = None, state: str | None = None) -> dict:
     t0 = time.perf_counter()
     if os.environ.get("ATLAS_WORKER", "1") == "1":  # on: replay_bench 20 Nov, median 2.2 s -> 0.94 s, same answers
-        env = {k: os.environ.get(k) for k in WORKER_ENV} | {"ATLAS_PARAMS": json.dumps(params or {})}
+        env = {k: os.environ.get(k) for k in WORKER_ENV} | {"ATLAS_PARAMS": json.dumps(params or {}),
+                                                            "ATLAS_STORAGE_STATE": state or ""}
         res = WORKER.run(str(Path(path).resolve()), env, timeout)
         if res is not None:
             res["wall_s"] = round(time.perf_counter() - t0, 2)
             res["warm"] = True
             return res
     try:
-        env = {**os.environ, "PYTHONIOENCODING": "utf-8", "ATLAS_PARAMS": json.dumps(params or {})}
+        env = {**os.environ, "PYTHONIOENCODING": "utf-8", "ATLAS_PARAMS": json.dumps(params or {}),
+               "ATLAS_STORAGE_STATE": state or ""}
         p = subprocess.run([sys.executable, "-I", path], capture_output=True, text=True, encoding="utf-8",
                            timeout=timeout, env=env)
         line = next((l for l in p.stdout.splitlines() if l.startswith("ATLAS_RESULT ")), None)
