@@ -28,7 +28,13 @@ def _crawl_block(site: str) -> str | None:
     p = DATA / f"crawl_{site}.json"
     if not p.exists():
         return None
-    pages = json.loads(p.read_text(encoding="utf-8")).get("pages", [])
+    crawl = json.loads(p.read_text(encoding="utf-8"))
+    pages = crawl.get("pages", [])
+    if not pages and crawl.get("errors"):
+        # Nothing loaded in the browser while a plain GET of the start URL worked (checked before crawling): the site
+        # refuses the browser (e.g. adaic.org resets HTTP/2 for headless Chromium). Not bypassed.
+        e = crawl["errors"][0]
+        return f"browser_blocked: {e['error'][:160]} (plain HTTP gets the page; not bypassed)"
     bad = []
     for pg in pages:
         v = siteprobe.verdict(pg.get("status"), pg.get("title") or "")

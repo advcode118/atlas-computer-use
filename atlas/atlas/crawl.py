@@ -147,6 +147,7 @@ def crawl(site: str, cfg: dict, log=print) -> dict:
     max_pages, per_shape = cfg["max_pages"], cfg["per_shape"]
     queue = list(cfg["seeds"])
     seen_urls, shape_n = set(), Counter()
+    errors: list[dict] = []  # pages that failed to load (kept so "no map" can say why)
     pages, probes = [], []
     t0 = time.perf_counter()
     with sync_playwright() as pw:
@@ -169,6 +170,7 @@ def crawl(site: str, cfg: dict, log=print) -> dict:
                 d = visit(page, rec, url)
             except Exception as e:
                 log(f"  ! {url}: {str(e)[:120]}")
+                errors.append({"url": url, "error": str(e).splitlines()[0][:200]})
                 continue
             final = urldefrag(d["url"])[0]
             if cfg.get("signed_in") and logged_out(page, requested=url):
@@ -205,4 +207,4 @@ def crawl(site: str, cfg: dict, log=print) -> dict:
                     log(f"  ! probe landing {u}: {str(e)[:80]}")
                 time.sleep(cfg.get("delay_s", 1.0))
         browser.close()
-    return {"site": site, "pages": pages, "probes": probes, "crawl_s": round(time.perf_counter() - t0, 1)}
+    return {"site": site, "pages": pages, "probes": probes, "errors": errors, "crawl_s": round(time.perf_counter() - t0, 1)}

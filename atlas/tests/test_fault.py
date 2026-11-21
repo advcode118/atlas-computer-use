@@ -129,3 +129,11 @@ def test_solve_script_maps_an_unmapped_site_before_writing(tmp_path, monkeypatch
     got = sg.solve_script({"id": "t", "site": "new.example", "start_url": "https://new.example/x", "task": "x"}, "fake")
     assert seen == [("new.example", "https://new.example/x")] and got["external"].startswith("bot_challenge")
     assert got["llm_calls"] == 0
+
+
+def test_crawl_with_no_pages_and_load_errors_is_browser_blocked(tmp_path, monkeypatch):
+    from atlas import mapper
+    monkeypatch.setattr(mapper, "DATA", tmp_path)
+    (tmp_path / "crawl_h2.example.json").write_text(json.dumps({"pages": [], "errors": [
+        {"url": "https://h2.example/", "error": "Page.goto: net::ERR_HTTP2_PROTOCOL_ERROR at https://h2.example/"}]}))
+    assert automap._crawl_block("h2.example").startswith("browser_blocked: Page.goto: net::ERR_HTTP2_PROTOCOL_ERROR")
