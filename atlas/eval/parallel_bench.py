@@ -9,6 +9,8 @@
 
 python -m eval.parallel_bench replay [--rounds 2]
 python -m eval.parallel_bench paid [--max-usd 0.8]
+python -m eval.parallel_bench waves      empty library on 4 sites, 5 (original, new value) pairs of the same shape,
+                                         interleaved: reuse-aware solve_batch vs naive (every task in wave 1)
 """
 from __future__ import annotations
 
@@ -60,7 +62,8 @@ def run_arm(tasks: list[dict], arm: str, model: str, grade) -> tuple[list[dict],
             rs.append(_solve(t, model))
             rs[-1]["batch"] = {"start_s": round(s, 3), "end_s": round(time.perf_counter() - t0, 3), "role": "seq"}
     else:
-        rs = batch.solve_batch(tasks, model, concurrency=4, per_site=2, solve=lambda t: _solve(t, model))
+        naive = {"reusable": lambda t: True} if arm == "naive" else {}  # everything in wave 1, nothing waits
+        rs = batch.solve_batch(tasks, model, concurrency=4, per_site=2, solve=lambda t: _solve(t, model), **naive)
     wall = time.perf_counter() - t0
     rows = []
     for t, r in zip(tasks, rs):
@@ -165,13 +168,53 @@ def paid(max_usd: float) -> tuple[list[dict], dict]:
     return rows, walls
 
 
+WAVE_PAIRS = ("dev3_nav_commonmark_030", "dev3_value_commonmark_028", "dev3_nav_erlang_getting_started",
+              "dev3_value_ffmpeg_codename", "dev3_value_exif_gpsaltref")  # A and C share a skeleton; both passed in run 2
+
+
+def waves() -> tuple[list[dict], dict]:
+    from eval.dev3 import grade
+    from eval.shape_eval import tasks_for
+    a = {t["id"]: t for t in tasks_for("A", None)}
+    c = {t["base_id"]: t for t in tasks_for("C", None)}
+    tasks = [x for b in WAVE_PAIRS for x in (a[b], c[b])]
+    sites = sorted({t["site"] for t in tasks})
+    rb.prepare()
+    lib = ROOT / "data" / "atlas_par_wavelib.db"
+    copy_db(rb.BENCH_DB, lib)
+    con = sqlite3.connect(lib)
+    for site in sites:  # empty script library on these sites (maps kept)
+        for tb in ("shapes", "task_index", "compiled"):
+            con.execute(f"DELETE FROM {tb} WHERE site=?", (site,))
+    con.commit()
+    con.close()
+    sg.OUT = ROOT / "generated"
+    print(f"{len(tasks)} tasks on {sites}", flush=True)
+    rows, walls = [], {}
+    for arm in ("par", "naive"):  # reuse-aware first: prompt-cache warmth from the earlier arm favours naive
+        db = ROOT / "data" / f"atlas_par_w{arm}.db"
+        copy_db(lib, db)
+        store.DB = db
+        rs, wall = run_arm(tasks, arm, "gpt-6.1-sol", grade)
+        for r in rs:
+            r["round"] = 0
+        rows += rs
+        walls[(arm, 0)] = wall
+        print(f"  {arm}: {wall:.1f}s, pass {sum(r['correct'] is True for r in rs)}/{len(rs)}, "
+              f"FA {sum(r['false_accept'] for r in rs)}, ${sum(r['usd'] for r in rs):.4f}", flush=True)
+        for r in rs:
+            print(f"    {r['task_id']:<40} {r['role']:<8} {r['path']:<6} {r['correct']} {r['llm_calls']}c "
+                  f"{r['latency_s']:.1f}s [{r['start_s']:.0f}-{r['end_s']:.0f}] {str(r['answer'])[:40]!r}", flush=True)
+    return rows, walls
+
+
 def main() -> None:
     ap = argparse.ArgumentParser()
-    ap.add_argument("mode", choices=["replay", "paid"])
+    ap.add_argument("mode", choices=["replay", "paid", "waves"])
     ap.add_argument("--rounds", type=int, default=2)
     ap.add_argument("--max-usd", type=float, default=0.8)
     a = ap.parse_args()
-    rows, walls = replay(a.rounds) if a.mode == "replay" else paid(a.max_usd)
+    rows, walls = replay(a.rounds) if a.mode == "replay" else paid(a.max_usd) if a.mode == "paid" else waves()
     out = RESULTS / f"parallel_bench_{a.mode}.jsonl"
     out.write_text("".join(json.dumps(r, ensure_ascii=False) + "\n" for r in rows), encoding="utf-8")
     md = summarize(rows, walls)
