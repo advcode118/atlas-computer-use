@@ -80,7 +80,9 @@ Rules:
   exactly that value, written as a string literal in the code (not via params). If the page needs a sign-in the
   task gives no credentials for, raise RuntimeError("SIGN_IN_REQUIRED").
 - Menus and sidebars often hold hidden copies of the same link: use page.get_by_role(...) or add :visible to CSS
-  locators. After typing into a search box, submit it and wait for the results before reading them.
+  locators. For a search box use search_form(page, input_sel, query), not fill() + press("Enter"): many sites open
+  a search pop-up when the box is focused (e.g. Read the Docs), and a value fill()ed into the original box is lost.
+  Results may then be in the pop-up: page.locator(...) finds links there too.
 - Stay on the site. No other imports, no files, no network calls besides the page. Under 40 lines. Raise
   RuntimeError("why") if the page is not what you expected instead of returning a guess."""
 
