@@ -43,7 +43,8 @@ CREATE TABLE IF NOT EXISTS task_index(site TEXT, task_key TEXT, shape_key TEXT, 
 
 def conn():
     DB.parent.mkdir(parents=True, exist_ok=True)
-    c = sqlite3.connect(DB)
+    c = sqlite3.connect(DB, timeout=30)  # busy_timeout 30 s + WAL: concurrent tasks (atlas/batch.py) write safely
+    c.execute("PRAGMA journal_mode=WAL")
     c.executescript(SCHEMA)
     try:  # 20 Nov: slots fixed to one value (not reusable) are stored with the shape
         c.execute("ALTER TABLE shapes ADD COLUMN fixed_json TEXT")

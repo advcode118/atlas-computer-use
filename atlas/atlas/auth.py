@@ -90,28 +90,41 @@ def storage_state(site: str, state: str) -> dict | None:
 
 
 @contextlib.contextmanager
-def signed_in(key: str):
-    """Within this block every Atlas browser context (crawl, verify, stale check, generated scripts) uses the
-    state's cookies. The temporary file is deleted afterwards."""
+def state_file(key: str):
+    """The state's cookies in a temporary file (path, or None when anonymous), deleted afterwards. Touches no
+    environment variable, so concurrent runs (atlas/batch.py) cannot hand one site's cookies to another."""
     site, state = split(key)
     st = storage_state(site, state)
     if st is None:
         yield None
         return
     fd, path = tempfile.mkstemp(prefix="atlas-auth-", suffix=".json")
-    old = os.environ.get("ATLAS_STORAGE_STATE")
     try:
         with os.fdopen(fd, "w", encoding="utf-8") as fh:
             json.dump(st, fh)
-        os.environ["ATLAS_STORAGE_STATE"] = path
         yield path
     finally:
-        if old is None:
-            os.environ.pop("ATLAS_STORAGE_STATE", None)
-        else:
-            os.environ["ATLAS_STORAGE_STATE"] = old
         with contextlib.suppress(OSError):
             os.remove(path)
+
+
+@contextlib.contextmanager
+def signed_in(key: str):
+    """Within this block every Atlas browser context (crawl, verify, stale check, generated scripts) uses the
+    state's cookies. The temporary file is deleted afterwards."""
+    with state_file(key) as path:
+        if path is None:
+            yield None
+            return
+        old = os.environ.get("ATLAS_STORAGE_STATE")
+        try:
+            os.environ["ATLAS_STORAGE_STATE"] = path
+            yield path
+        finally:
+            if old is None:
+                os.environ.pop("ATLAS_STORAGE_STATE", None)
+            else:
+                os.environ["ATLAS_STORAGE_STATE"] = old
 
 
 def ctx_kwargs() -> dict:
