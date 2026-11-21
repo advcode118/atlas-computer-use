@@ -143,7 +143,8 @@ def main() -> None:
             rows.append(row)
             with out.open("a", encoding="utf-8") as fh:
                 fh.write(json.dumps(row, ensure_ascii=False) + "\n")
-            mark = {True: "OK ", False: "BAD", None: " --"}[row["correct"]] + ("  FALSE-ACCEPT" if row["false_accept"] else "")
+            store.log_run_opt_in(row)  # ATLAS_RUN_TAG=<tag>: also a row in the store's runs table
+            mark ={True: "OK ", False: "BAD", None: " --"}[row["correct"]] + ("  FALSE-ACCEPT" if row["false_accept"] else "")
             print(f"  {ph} {mark} {t['id']:<40} {row['path']:<6} {row['llm_calls']} calls ${row['usd']:.4f} "
                   f"{row['latency_s']}s {str(row['answer'])[:40]!r}", flush=True)
         else:

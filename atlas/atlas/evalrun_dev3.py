@@ -16,7 +16,7 @@ import time
 import traceback
 from pathlib import Path
 
-from . import llm
+from . import llm, store
 
 ROOT = Path(__file__).resolve().parents[1]
 DEV3_MAPS = ROOT / "eval" / "results" / "dev3_maps.jsonl"
@@ -218,7 +218,8 @@ def main(a) -> None:
                    "ts": time.strftime("%Y-%m-%dT%H:%M:%S")}
             with out.open("a", encoding="utf-8") as fh:
                 fh.write(json.dumps(row, ensure_ascii=False) + "\n")
-            mark = {True: "OK ", False: "BAD", None: "?? "}[g["pass"]]
+            store.log_run_opt_in(row)  # ATLAS_RUN_TAG=<tag>: also a row in the store's runs table
+            mark ={True: "OK ", False: "BAD", None: "?? "}[g["pass"]]
             print(f"  {mark} {t['id']:<36} {arm:<8} {model:<12} {g['answer'][:40]!r:<44} {g['reason'][:60]!r} "
                   f"calls={r.get('llm_calls')} ${r.get('usd', 0):.4f} {r.get('latency_s')}s", flush=True)
     write_summary(out)

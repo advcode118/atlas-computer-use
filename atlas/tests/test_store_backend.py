@@ -1,0 +1,284 @@
+"""Store backends: the same checks on SQLite (always) and on Postgres (when ATLAS_TEST_PG_URL names a server the tests
+may create throwaway databases on, e.g. postgresql://atlas@127.0.0.1:55432/postgres; skipped otherwise). Offline."""
+import json
+import os
+import sqlite3
+import threading
+import uuid
+
+import pytest
+
+from atlas import lookup, migrate, store
+
+PG_ADMIN = os.environ.get("ATLAS_TEST_PG_URL")
+
+MAP = {"site": "s.org", "base_url": "https://s.org/", "site_actions": [],
+       "templates": [
+           {"id": "home", "name": "Home", "purpose": "front page", "patterns": ["/index.html"],
+            "regexes": [r"^/index\.html$"], "fields": [], "kv": [], "url_params": [],
+            "lists": [{"name": "books", "item_selector": "li.book", "description": "books in the catalogue",
+                       "fields": [{"name": "title", "rel": "a", "attr": "text"}]}]},
+           {"id": "book", "name": "Book page", "purpose": "one book", "patterns": ["/book/{p}"],
+            "regexes": [r"^/book/(?P<p>[^/]+)$"], "lists": [], "kv": [], "url_params": [],
+            "fields": [{"name": "price", "selector": "p.price", "attr": "text", "description": "price in pounds"}]}],
+       "connectors": [{"id": "C1", "from": "home", "to": "book", "link_sel": "li.book a", "labelled": True,
+                       "name": "open_book", "role": "navigate", "match_by": "text"}],
+       "pages": [{"url": "https://s.org/book/sharp-objects", "title": "Sharp Objects", "h1": "Sharp Objects",
+                  "headings": ["Product Description"]}],
+       "links": [{"url": "https://s.org/category/poetry_23/index.html", "texts": ["Poetry"]}]}
+
+
+def _pg_available():
+    if not PG_ADMIN:
+        return "set ATLAS_TEST_PG_URL to run the Postgres variant"
+    try:
+        import psycopg  # noqa: F401
+    except ImportError as e:
+        return f"psycopg not importable: {e}"
+    return None
+
+
+@pytest.fixture(params=["sqlite", "pg"])
+def backend(request, tmp_path, monkeypatch):
+    monkeypatch.setattr(store, "EXPORT", tmp_path / "maps")
+    monkeypatch.setattr(store, "EXPORT_PRIVATE", tmp_path / "private")
+    monkeypatch.setattr(store, "SCRIPT_CACHE", tmp_path / "cache")
+    if request.param == "sqlite":
+        monkeypatch.setattr(store, "DB", tmp_path / "t.db")
+        monkeypatch.setattr(store, "DB_URL", None)
+        yield "sqlite"
+        return
+    why = _pg_available()
+    if why:
+        pytest.skip(why)
+    import psycopg
+    name = f"atlas_t_{uuid.uuid4().hex[:10]}"
+    with psycopg.connect(PG_ADMIN, autocommit=True) as a:
+        a.execute(f"CREATE DATABASE {name}")
+    url = PG_ADMIN.rsplit("/", 1)[0] + "/" + name
+    monkeypatch.setattr(store, "DB", store._CODE_DB)  # nothing re-pointed: ATLAS_DB_URL is used
+    monkeypatch.setattr(store, "DB_URL", url)
+    yield "pg"
+    for c in store._local.__dict__.get("pg", {}).values():
+        c.close()
+    store._local.__dict__.get("pg", {}).clear()
+    with psycopg.connect(PG_ADMIN, autocommit=True) as a:
+        a.execute(f"DROP DATABASE IF EXISTS {name} WITH (FORCE)")
+
+
+def test_backend_is_the_one_asked_for(backend):
+    assert isinstance(store.conn(), store.PG) == (backend == "pg")
+
+
+def test_versions_activate_rollback_events_and_search(backend):
+    v1 = store.save("s.org", MAP, None, ["note"], 0.5)
+    store.activate("s.org", v1)
+    v2 = store.save("s.org", {**MAP, "templates": MAP["templates"][:1]}, v1, [], 0.1)
+    assert (v1, v2) == (1, 2) and store.get("s.org", v2)["parent"] == 1
+    store.activate("s.org", v2)
+    assert store.active_version("s.org") == 2
+    assert [v["status"] for v in store.versions("s.org")] == ["retired", "active"]
+    assert store.versions("s.org")[1]["diff"]["removed"] == ["book"]
+    store.rollback("s.org", v1, "test")
+    assert store.active_version("s.org") == 1 and store.get("s.org")["version"] == 1
+    assert store.notes("s.org", 1) == ["note"]
+    hits, _ = lookup.search("s.org", "what is the price of the book")
+    assert hits and hits[0]["action"] == "read_book" and hits[0]["score"] > 0
+    pages, _ = lookup.search_pages("s.org", "books in poetry category")
+    assert {p["url"] for p in pages} >= {"https://s.org/category/poetry_23/index.html"}
+    assert any(p["visited"] for p in lookup.search_pages("s.org", "sharp objects")[0])
+    assert lookup.search("s.org", "the of a")[0] == []
+    ev = [r[0] for r in store.conn().execute("SELECT event FROM events WHERE site=? ORDER BY ts", ("s.org",)).fetchall()]
+    assert ev.count("saved") == 2 and "rollback" in ev
+    store.log_event("s.org", 1, "stale_check", "{}")
+    assert store.conn().execute("SELECT COUNT(*) FROM events WHERE event='stale_check'").fetchone()[0] == 1
+
+
+def _activate(site="s.org", v=3):
+    c = store.conn()
+    c.execute("INSERT INTO active VALUES (?, ?, 'now', 'test')", (site, v))
+    c.commit()
+
+
+def test_shape_code_is_stored_and_runs_where_the_file_is_gone(backend, tmp_path):
+    _activate()
+    f = tmp_path / "gen" / "price_1234.py"
+    f.parent.mkdir()
+    f.write_text("def run(page, params):\n    return 'x'\n", encoding="utf-8")
+    k = store.save_shape("s.org", "price of {title}", "book", {"title": "A"}, str(f), {"kind": "money"}, "Price of A?",
+                         {"cur": "GBP"})
+    store.index_task("s.org", "Price of A?", k, {"title": "A"}, {"kind": "money"})
+    assert store.shapes_for("s.org")[0]["path"] == str(f)  # file here: its own path
+    f.unlink()  # another machine: the stored path does not exist there
+    sh = store.shapes_for("s.org")[0]
+    assert sh["path"] != str(f) and sh["path"].startswith(str(tmp_path / "cache"))
+    assert open(sh["path"], encoding="utf-8").read() == "def run(page, params):\n    return 'x'\n"
+    assert sh["fixed"] == {"cur": "GBP"}
+    ix = store.indexed_task("s.org", "price of a?")
+    assert ix["path"] == sh["path"] and ix["params"] == {"title": "A"}
+    store.shape_used("s.org", k, True)
+    store.shape_used("s.org", k, False)
+    assert (store.shapes_for("s.org")[0]["uses"], store.shapes_for("s.org")[0]["fails"]) == (1, 1)
+    store.save_shape("s.org", "price of {title}", "book", {"title": "B"}, str(f), {}, "Price of B?")  # re-verify
+    assert store.shapes_for("s.org")[0]["uses"] == 0  # replaced, like INSERT OR REPLACE
+
+
+def test_script_without_source_keeps_old_behaviour(backend):
+    _activate()
+    store.save_verified_script("s.org", "Open  the Docs", "/x.py")  # no such file, no source
+    assert store.verified_script("s.org", "open the docs") == "/x.py"
+    c = store.conn()
+    c.execute("UPDATE active SET version=4 WHERE site='s.org'")
+    c.commit()
+    assert store.verified_script("s.org", "open the docs") is None
+
+
+def test_verified_script_materialises(backend, tmp_path):
+    _activate()
+    f = tmp_path / "s.py"
+    f.write_text("print(1)\n", encoding="utf-8")
+    store.save_verified_script("s.org", "Open the docs", str(f))
+    f.unlink()
+    p = store.verified_script("s.org", "open the docs")
+    assert p != str(f) and open(p, encoding="utf-8").read() == "print(1)\n"
+
+
+def test_compiled_upsert_counters_and_canary(backend):
+    _activate()
+    store.save_compiled("s.org", "Task", {"steps": [1]})
+    store.compiled_used("s.org", "task")
+    store.compiled_used("s.org", "task", True)
+    assert store.compiled_for("s.org", "task") == {"steps": [1], "uses": 2}
+    store.save_compiled("s.org", "Task", {"steps": [2]})  # rebuilt: counters back to zero
+    assert store.compiled_for("s.org", "task") == {"steps": [2], "uses": 0}
+    store.compiled_used("s.org", "task", False)
+    assert store.compiled_for("s.org", "task") is None
+
+
+def test_runs_rows(backend, monkeypatch):
+    store.log_run("t1", {"task_id": "a", "correct": True, "latency_s": 1.5, "ts": "2026-11-21T10:00:00"})
+    store.log_run("t1", {"id": "b", "answer": "£3", "nested": {"x": [1, 2]}})
+    store.log_run("t2", {"task_id": "c"})
+    rows = store.runs("t1")
+    assert [r.get("task_id") or r.get("id") for r in rows] == ["a", "b"] and rows[1]["nested"] == {"x": [1, 2]}
+    monkeypatch.delenv("ATLAS_RUN_TAG", raising=False)
+    store.log_run_opt_in({"task_id": "d"})  # off: nothing written
+    monkeypatch.setenv("ATLAS_RUN_TAG", "t2")
+    store.log_run_opt_in({"task_id": "e"})
+    assert [r["task_id"] for r in store.runs("t2")] == ["c", "e"]
+
+
+def test_parallel_writers_lose_nothing(backend):
+    _activate()
+    k = store.save_shape("s.org", "q {x}", None, {"x": "1"}, "/x.py", {}, "q 1")
+    errs = []
+
+    def work():
+        try:
+            for _ in range(10):
+                store.shape_used("s.org", k, True)
+                store.log_run("par", {"task_id": "t"})
+        except Exception as e:  # noqa: BLE001
+            errs.append(e)
+    ts = [threading.Thread(target=work) for _ in range(6)]
+    for t in ts:
+        t.start()
+    for t in ts:
+        t.join()
+    assert not errs
+    assert store.shapes_for("s.org")[0]["uses"] == 60 and len(store.runs("par")) == 60
+
+
+def test_migrate_sqlite_to_backend(backend, tmp_path, monkeypatch):
+    """Build a source SQLite store with every table filled, migrate it into the backend under test, read it back."""
+    src = tmp_path / "src.db"
+    f = tmp_path / "gen" / "shape.py"
+    f.parent.mkdir()
+    f.write_text("def run(page, params):\n    return 2\n", encoding="utf-8")
+    target = store.DB_URL if backend == "pg" else str(tmp_path / "dst.db")
+    with monkeypatch.context() as m:
+        m.setattr(store, "DB", src)
+        m.setattr(store, "DB_URL", None)
+        v = store.save("s.org", MAP, None, [], 0.2)
+        store.activate("s.org", v)
+        k = store.save_shape("s.org", "price of {title}", "book", {"title": "A"}, str(f), {}, "Price of A?")
+        store.index_task("s.org", "Price of A?", k, {"title": "A"}, {})
+        store.save_compiled("s.org", "Price of A?", {"url": "https://s.org/book/a"})
+        store.save_verified_script("s.org", "old task", str(f))
+        store.log_run("bench", {"task_id": "x"})
+        legacy = sqlite3.connect(src)  # a row from before the code column existed
+        legacy.execute("UPDATE shapes SET code=NULL")
+        legacy.commit()
+        legacy.close()
+    rep = migrate.migrate(src, target, log=lambda *_: None)
+    assert rep["versions"] == 1 and rep["shapes"] == 1 and rep["scripts_without_code"] == 0
+    assert rep["runs_added"] == 1 and rep["events_added"] == 2
+    again = migrate.migrate(src, target, log=lambda *_: None)  # re-run: nothing doubled
+    assert again["events_added"] == 0 and again["runs_added"] == 0
+    f.unlink()
+    if backend == "sqlite":
+        monkeypatch.setattr(store, "DB", tmp_path / "dst.db")
+    assert store.active_version("s.org") == 1
+    sh = store.shapes_for("s.org")
+    assert len(sh) == 1 and open(sh[0]["path"], encoding="utf-8").read().endswith("return 2\n")
+    assert store.indexed_task("s.org", "price of a?")["key"] == k
+    assert store.compiled_for("s.org", "price of a?")["url"] == "https://s.org/book/a"
+    assert lookup.search("s.org", "price of the book")[0][0]["action"] == "read_book"
+    assert len(store.conn().execute("SELECT * FROM page_fts").fetchall()) == 2
+    assert [r["task_id"] for r in store.runs("bench")] == ["x"]
+
+
+def test_migrate_dry_run_writes_nothing(tmp_path, monkeypatch):
+    monkeypatch.setattr(store, "DB", tmp_path / "src.db")
+    monkeypatch.setattr(store, "DB_URL", None)
+    store.log_run("bench", {"task_id": "x"})
+    rep = migrate.migrate(tmp_path / "src.db", str(tmp_path / "never.db"), dry_run=True, log=lambda *_: None)
+    assert rep["runs"] == 1 and not (tmp_path / "never.db").exists()
+
+
+def test_file_named_in_code_beats_the_url(tmp_path, monkeypatch):
+    """A bench re-pointing store.DB at a copy must never write the shared database."""
+    monkeypatch.setattr(store, "DB_URL", "postgresql://nobody@127.0.0.1:1/none")
+    monkeypatch.setattr(store, "DB", tmp_path / "copy.db")
+    assert not store.use_pg() and isinstance(store.conn(), sqlite3.Connection)
+    monkeypatch.setattr(store, "DB", store._CODE_DB)
+    assert store.use_pg()
+
+
+def test_sqlite_is_wal_with_busy_timeout(tmp_path, monkeypatch):
+    monkeypatch.setattr(store, "DB", tmp_path / "t.db")
+    monkeypatch.setattr(store, "DB_URL", None)
+    c = store.conn()
+    assert c.execute("PRAGMA journal_mode").fetchone()[0] == "wal"
+    assert c.execute("PRAGMA busy_timeout").fetchone()[0] == 10000
+
+
+def test_write_retries_on_lock(monkeypatch):
+    monkeypatch.setattr(store.time, "sleep", lambda s: None)
+    calls = []
+
+    @store._retry
+    def w():
+        calls.append(1)
+        if len(calls) < 3:
+            raise sqlite3.OperationalError("database is locked")
+        return "ok"
+    assert w() == "ok" and len(calls) == 3
+
+    @store._retry
+    def bad():
+        raise sqlite3.OperationalError("no such table: x")
+    with pytest.raises(sqlite3.OperationalError):
+        bad()
+
+
+def test_pg_placeholder_translation():
+    assert store.PG.sql("SELECT * FROM t WHERE a=? AND b LIKE 'x%'") == "SELECT * FROM t WHERE a=%s AND b LIKE 'x%%'"
+
+
+def test_local_script_names_windows_paths_on_any_os(tmp_path, monkeypatch):
+    monkeypatch.setattr(store, "SCRIPT_CACHE", tmp_path)
+    p = store.local_script(r"C:\Users\x\generated\site\model\task_ab12.py", "print(2)\n")
+    assert p.endswith("_task_ab12.py") and open(p, encoding="utf-8").read() == "print(2)\n"
+    assert store.local_script(r"C:\nope.py", "print(2)\n") != p  # other name, same content: its own file
+    assert store.local_script(None, "x") is None and store.local_script("/gone.py", None) == "/gone.py"

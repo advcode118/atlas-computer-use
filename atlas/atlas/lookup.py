@@ -1,4 +1,4 @@
-"""Fast map lookup: task text → ranked actions (SQLite FTS5 / BM25), URL → template (compiled regexes)."""
+"""Fast map lookup: task text → ranked actions (SQLite FTS5 / BM25, or Postgres tsvector), URL → template (compiled regexes)."""
 from __future__ import annotations
 
 import re
@@ -19,9 +19,7 @@ def _query(text: str) -> str:
 
 def search(site: str, text: str, k: int = 8) -> tuple[list[dict], float]:
     t0 = time.perf_counter()
-    c = store.conn()
-    rows = c.execute("SELECT action, bm25(action_fts) FROM action_fts WHERE site=? AND action_fts MATCH ? "
-                     "ORDER BY bm25(action_fts) LIMIT ?", (site, _query(text), k)).fetchall()
+    rows = store.fts_search("action_fts", "action", site, _query(text), k)
     ms = (time.perf_counter() - t0) * 1000
     return [{"action": a, "score": round(-s, 3)} for a, s in rows], ms
 
@@ -51,6 +49,5 @@ def template_for(site: str, url: str) -> tuple[str | None, dict, float]:
 def search_pages(site: str, text: str, k: int = 12) -> tuple[list[dict], float]:
     """Task text → known pages/links (crawled or only seen as links), BM25 over titles, headings, anchor texts, URL words."""
     t0 = time.perf_counter()
-    rows = store.conn().execute("SELECT url, visited, label, bm25(page_fts) FROM page_fts WHERE site=? AND page_fts MATCH ? "
-                                "ORDER BY bm25(page_fts) LIMIT ?", (site, _query(text), k)).fetchall()
+    rows = store.fts_search("page_fts", "url, visited, label", site, _query(text), k)
     return [{"url": u, "visited": bool(v), "label": l, "score": round(-s, 2)} for u, v, l, s in rows], (time.perf_counter() - t0) * 1000

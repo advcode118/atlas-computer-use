@@ -137,8 +137,7 @@ def _check(site: str, templates: list[str] | None = None, log=print) -> dict:
         log(f"  endpoint {e['action']:<20} {e['status']}")
     out = {"site": site, "version": m["version"], "simulated": sim, "templates": res, "endpoints": eps,
            "took_s": round(time.perf_counter() - t0, 1)}
-    store.conn().execute("INSERT INTO events VALUES(?,?,?,?,?)", (store.now(), site, m["version"], "stale_check",
-                         json.dumps({t["template"]: t["status"] for t in res})))
+    store.log_event(site, m["version"], "stale_check", json.dumps({t["template"]: t["status"] for t in res}))
     return out
 
 
