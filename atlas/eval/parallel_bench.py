@@ -75,7 +75,8 @@ def run_arm(tasks: list[dict], arm: str, model: str, grade) -> tuple[list[dict],
                      "verified": bool(r.get("verified")), "correct": g.get("pass"),
                      "false_accept": bool(r.get("verified")) and g.get("pass") is False,
                      "needs_model": bool(r.get("needs_model")), "llm_calls": r.get("llm_calls", 0),
-                     "usd": r.get("usd", 0.0), "answer": r.get("answer"), "errors": (r.get("errors") or [])[-2:]})
+                     "usd": r.get("usd", 0.0), "answer": r.get("answer"),
+                     "match_by": (r.get("match") or {}).get("by"), "spec": r.get("spec"), "errors": (r.get("errors") or [])[-2:]})
     return rows, wall
 
 

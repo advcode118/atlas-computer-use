@@ -77,9 +77,7 @@ def solve_batch(tasks: list[dict], model: str, concurrency: int = 4, per_site: i
 
         def solve(t):
             return solve_script(t, model, reuse=True, legacy=False)
-        prematch = _prematcher(tasks, model)
-    else:
-        prematch = None
+    prematch = _prematcher(tasks, model)  # None unless ATLAS_MATCH_BATCH=1
 
     plan = plan_waves(tasks, reusable)
     wave1_left: dict[str, int] = {}
