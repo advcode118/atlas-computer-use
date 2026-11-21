@@ -152,7 +152,7 @@ def main() -> None:
             res = sg.execute(Path(ix["path"]), key=site, params=ix["params"])
             res["answer"] = sg.clean_answer(res.get("answer"))
             if sg.reuse_check(res, site, store.get(site), ix, exact=True) is None:
-                sg.maybe_compile(site, t["task"], ix["path"], res, wait=True)
+                sg.maybe_compile(site, t["task"], ix["path"], res, wait=True, params=ix["params"])
                 made += bool(store.compiled_for(site, t["task"]))
         print(f"compiled {made}/{len(tasks)} HTTP replays in {time.perf_counter() - t0:.0f}s", flush=True)
     OUT.unlink(missing_ok=True)

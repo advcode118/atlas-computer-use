@@ -11,12 +11,26 @@ At replay: GET, same selector, then the same code checks as every reuse (answer 
 Any miss returns None and the caller uses the browser. Every CANARY_EVERY-th replay also runs the browser and
 compares; a mismatch disables the compiled row. The page text here is an innerText approximation (scripts, styles,
 hidden elements dropped), so the canary is what keeps it honest.
+
+ATLAS_HTTP_WIDE=1 (default off) adds two rules, each with the same replay checks and canary:
+  * context: the answer is one exact piece of a short element's text. Stored: the element's selector and a regex of
+    literal text on both sides (>= 12 chars, or the element's edge) around the answer's character shape; it must
+    match exactly once across the selector's elements. When a task slot value is in that element, the context must
+    include it, so the piece is keyed on the task, as the script was.
+  * search: the script's only action is ONE typed query (plus Enter / a select) and the query went out in a GET
+    URL. Replay GETs that results URL, requires the final URL to be linked from it, then reads the final page.
+  Under WIDE no run compiles if it was signed in or sent a non-GET request that carries a slot value or goes to
+  the answer's host (rt.run_in_browser logs requests). Real forms (2+ typed values, fill_form, checks, uploads,
+  keys other than Enter, actions in loops) and action scripts without a request log stay on the browser.
 """
 from __future__ import annotations
 
 import ast
 import json
+import os
+import re
 import time
+import urllib.parse
 from html.parser import HTMLParser
 
 import httpx
@@ -29,6 +43,14 @@ BLOCK = {"p", "div", "li", "tr", "td", "th", "h1", "h2", "h3", "h4", "h5", "h6",
 ACTION_CALLS = {"fill", "type", "press", "press_sequentially", "insert_text", "check", "uncheck", "set_checked",
                 "select_option", "set_input_files", "fill_form", "search_form", "dispatch_event", "tap"}
 CANARY_EVERY = 10
+TYPE_CALLS = {"fill", "type", "press_sequentially", "insert_text", "search_form"}  # calls that send typed text
+SEARCH_CALLS = TYPE_CALLS | {"press", "select_option"}  # the only actions a GET search may use
+READ_METHODS = {"GET", "HEAD", "OPTIONS"}
+CONTEXT_K = (12, 24, 48, 72)  # literal context tried on each side of the answer, shortest first
+
+
+def WIDE_ON() -> bool:
+    return os.environ.get("ATLAS_HTTP_WIDE", "0") == "1"  # off until the bench shows identical answers
 
 
 class Node:
@@ -146,6 +168,73 @@ def is_action_script(code: str) -> bool:
     return False
 
 
+def _call_name(f) -> str:
+    return f.attr if isinstance(f, ast.Attribute) else f.id if isinstance(f, ast.Name) else ""
+
+
+def search_refusal(code: str) -> str | None:
+    """None if the script's only action is one typed query (Enter or a select may follow), else why not."""
+    tree = ast.parse(code)
+    for loop in (n for n in ast.walk(tree) if isinstance(n, (ast.For, ast.While, ast.comprehension))):
+        if any(isinstance(c, ast.Call) and _call_name(c.func) in ACTION_CALLS for c in ast.walk(loop)):
+            return "an action inside a loop"
+    typed = 0
+    for n in ast.walk(tree):
+        if not isinstance(n, ast.Call):
+            continue
+        name = _call_name(n.func)
+        if isinstance(n.func, ast.Attribute) and n.func.attr == "keyboard":
+            return "raw keyboard call"
+        if name in ACTION_CALLS and name not in SEARCH_CALLS:
+            return f"action {name}"
+        if name == "press":
+            key = n.args[-1] if n.args else None
+            if not (isinstance(key, ast.Constant) and key.value == "Enter"):
+                return "a key press other than Enter"
+        typed += name in TYPE_CALLS
+    return None if typed == 1 else f"{typed} typed values (a search types exactly one)"
+
+
+def _same_url(a: str, b: str) -> bool:
+    def k(u):
+        return urllib.parse.urldefrag(u)[0].rstrip("/")
+    return k(a) == k(b)
+
+
+def links_to(root: Node, base: str, target: str) -> bool:
+    return any(_same_url(urllib.parse.urljoin(base, n.attrs["href"]), target)
+               for n in walk(root) if n.tag == "a" and n.attrs.get("href"))
+
+
+def write_refusal(requests, final_url: str) -> str | None:
+    """A non-GET request that sends a slot value (anywhere) or goes to the answer's host is a possible write.
+    Background beacons to other hosts that carry no slot value are not. Rows without the flag count as writes."""
+    host = urllib.parse.urlsplit(final_url).netloc.lower()
+    for m, u, nav, *sent in requests or []:
+        if m not in READ_METHODS and (not sent or sent[0] or urllib.parse.urlsplit(u).netloc.lower() == host):
+            return f"run sent a {m} request to {urllib.parse.urlsplit(u).netloc}"
+    return None
+
+
+def search_hop(code: str, requests, params: dict | None, final_url: str) -> tuple[str | None, str]:
+    """(results URL, "ok") if the run was a read-only GET search with one typed query, else (None, why)."""
+    why = search_refusal(code)
+    if why:
+        return None, f"script performs an action ({why})"
+    if requests is None:
+        return None, "script performs an action and the run has no request log"
+    why = write_refusal(requests, final_url)
+    if why:
+        return None, why
+    vals = [str(v).casefold() for v in (params or {}).values() if str(v).strip()]
+    navs = [u for m, u, nav, *_ in requests if nav and not _same_url(u, final_url)]
+    hits = [u for u in navs
+            if any(v in urllib.parse.unquote_plus(urllib.parse.urlsplit(u).query).casefold() for v in vals)]
+    if not hits:
+        return None, "the query did not go out in a GET URL"
+    return hits[-1], "ok"
+
+
 def fetch(url: str, timeout: float = 15.0) -> tuple[str, str, int]:
     r = httpx.get(url, headers={"User-Agent": UA, "Accept-Language": "en-US,en;q=0.9"}, timeout=timeout,
                   follow_redirects=True)
@@ -153,10 +242,82 @@ def fetch(url: str, timeout: float = 15.0) -> tuple[str, str, int]:
     return (r.text if "html" in ctype else ""), str(r.url), r.status_code
 
 
-def build(code: str, final_url: str, answer: str) -> tuple[dict | None, str]:
-    """Compile one verified run. Returns (entry, reason)."""
+def _shape(ans: str) -> str:
+    """Regex of the answer's character runs: digits, letters, single spaces; other characters literally."""
+    out = []
+    for m in re.finditer(r"\d+|[^\W\d_]+|\s+|.", ans):
+        t = m.group(0)
+        out.append(r"\d+" if t.isdigit() else r"[^\W\d_]+" if t.isalpha() else " " if t.isspace() else re.escape(t))
+    return "".join(out)
+
+
+def extract(root: Node, entry: dict) -> tuple[str | None, int]:
+    """(answer, hits): the whole text of the one selected element, or the one match of the context regex."""
+    got = select(root, entry["selector"])
+    if not entry.get("context"):
+        return (norm(text_of(got[0])) if len(got) == 1 else None), len(got)
+    rx = re.compile(entry["context"])
+    hits = [m.group(1) for g in got for m in rx.finditer(norm(text_of(g)))]
+    return (hits[0] if len(hits) == 1 else None), len(hits)
+
+
+def context_rule(root: Node, want: str, params: dict | None) -> tuple[dict, str] | None:
+    """(selector, regex) for the smallest element holding the answer once, with the shortest literal context that
+    picks it out alone across all elements the selector matches; None if there is none."""
+    vals = [norm(str(v)) for v in (params or {}).values() if norm(str(v))]
+    cands = []
+    for n in walk(root):
+        if n.tag in SKIP or n.tag == "#root":
+            continue
+        t = norm(text_of(n))
+        if t.count(want) == 1 and len(t) <= 2000:
+            cands.append((len(t), n, t))
+    cands.sort(key=lambda x: x[0])
+    for _, n, t in cands[:40]:
+        i = t.index(want)
+        j = i + len(want)
+        sel = selector_for(n)
+        if not any(g is n for g in select(root, sel)):
+            continue
+        need = [v for v in vals if v in t[:i] + "\0" + t[j:]]  # slot values next to the answer must be in context
+        for k in CONTEXT_K:
+            left, right = t[max(0, i - k):i], t[j:j + k]
+            if need and not any(v in left or v in right for v in need):
+                continue
+            if len(re.findall(r"\w", left + right)) < 3:  # the answer's shape alone must never pick the piece
+                continue
+            rx = (("^" if i <= k else "") + re.escape(left) + "(" + _shape(want) + ")" + re.escape(right)
+                  + ("$" if j + k >= len(t) else ""))
+            if extract(root, {"selector": sel, "context": rx}) == (want, 1):
+                return sel, rx
+    return None
+
+
+def build(code: str, final_url: str, answer: str, requests=None, params: dict | None = None,
+          wide: bool | None = None) -> tuple[dict | None, str]:
+    """Compile one verified run. Returns (entry, reason). requests = the run's [method, url, main-frame nav] log;
+    wide=None reads ATLAS_HTTP_WIDE."""
+    wide = WIDE_ON() if wide is None else wide
+    hops = []
+    if wide and os.environ.get("ATLAS_STORAGE_STATE"):
+        return None, "signed-in run"
+    if wide and requests is not None and write_refusal(requests, final_url):
+        return None, write_refusal(requests, final_url)
     if is_action_script(code):
-        return None, "script performs an action (fill/press/submit)"
+        if not wide:
+            return None, "script performs an action (fill/press/submit)"
+        hop, why = search_hop(code, requests, params, final_url)
+        if not hop:
+            return None, why
+        try:
+            html, url, status = fetch(hop)
+        except Exception as e:  # noqa: BLE001
+            return None, f"search fetch failed: {type(e).__name__}"
+        if status != 200 or not html or not links_to(parse(html), url, final_url):
+            return None, f"GET search results ({status}) do not link the final page"
+        hops = [hop]
+    if not norm(answer):
+        return None, "empty answer"
     try:
         html, url, status = fetch(final_url)
     except Exception as e:  # noqa: BLE001
@@ -167,30 +328,40 @@ def build(code: str, final_url: str, answer: str) -> tuple[dict | None, str]:
     want = norm(answer)
     if want.casefold() not in page_text(root).casefold():
         return None, "answer not in the GET page text (needs JS or the browser)"
+    base = {"url": final_url, "final_url": url, "answer": answer, **({"hops": hops} if hops else {})}
     hits = [n for n in walk(root) if n.tag not in SKIP and norm(text_of(n)) == want]
     for n in sorted(hits, key=lambda n: -len(list(walk(n)))):  # outermost element with exactly this text
         sel = selector_for(n)
         got = select(root, sel)
         if len(got) == 1 and norm(text_of(got[0])) == want:
-            return {"url": final_url, "final_url": url, "selector": sel, "answer": answer}, "ok"
+            return {**base, "selector": sel}, "ok"
+    cx = context_rule(root, want, params) if wide else None
+    if cx:
+        return {**base, "selector": cx[0], "context": cx[1]}, "ok"
     return None, "no element whose whole text is the answer, with a unique selector"
 
 
 def replay(entry: dict) -> dict:
     """Same result shape as a browser run (answer, final_url, final_text, error, run_s)."""
     t0 = time.perf_counter()
+    if (entry.get("context") or entry.get("hops")) and not WIDE_ON():
+        return {"answer": None, "error": "compiled by a wide rule while ATLAS_HTTP_WIDE=0", "run_s": 0.0}
     try:
+        for hop in entry.get("hops") or []:  # the search results must still link the final page
+            html, url, status = fetch(hop)
+            if not html or not links_to(parse(html), url, entry["url"]):
+                return {"answer": None, "error": f"search hop no longer links the final page (status {status})",
+                        "run_s": round(time.perf_counter() - t0, 3)}
         html, url, status = fetch(entry["url"])
     except Exception as e:  # noqa: BLE001
         return {"answer": None, "error": f"fetch: {type(e).__name__}", "run_s": round(time.perf_counter() - t0, 3)}
     root = parse(html) if html else None
-    got = select(root, entry["selector"]) if root else []
-    ans = norm(text_of(got[0])) if len(got) == 1 else None
+    ans, hits = extract(root, entry) if root else (None, 0)
     title = next((norm(text_of(n)) for n in walk(root) if n.tag == "title"), "") if root else ""
     return {"answer": ans, "final_url": url, "final_text": page_text(root) if root else "", "final_title": title,
-            "error": None if ans else f"selector matched {len(got)} elements (status {status})",
+            "error": None if ans else f"selector matched {hits} {'pieces' if entry.get('context') else 'elements'} "
+                                      f"(status {status})",
             "run_s": round(time.perf_counter() - t0, 3), "http": True}
-
 
 def same_answer(a, b) -> bool:
     return norm(str(a or "")).casefold() == norm(str(b or "")).casefold()

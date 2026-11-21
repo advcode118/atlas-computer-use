@@ -448,14 +448,16 @@ def HTTP_ON() -> bool:
 COMPILE_THREADS: list[threading.Thread] = []
 
 
-def maybe_compile(site: str, task_text: str, path: str, res: dict, wait: bool = False) -> None:
+def maybe_compile(site: str, task_text: str, path: str, res: dict, wait: bool = False,
+                  params: dict | None = None) -> None:
     """After a browser run that passed the reuse checks: try to compile an HTTP replay, off the task's clock."""
     if store.compiled_for(site, task_text):
         return
 
     def work():
         try:
-            entry, why = compiled.build(_code_of(path), res.get("final_url") or "", str(res.get("answer") or ""))
+            entry, why = compiled.build(_code_of(path), res.get("final_url") or "", str(res.get("answer") or ""),
+                                        requests=res.get("requests"), params=params)
             if entry:
                 store.save_compiled(site, task_text, entry)
         except Exception:  # noqa: BLE001 - compiling is an optimisation; a failure leaves the browser path
@@ -577,7 +579,7 @@ def solve_script(task: dict, model: str, max_writes: int = 3, verify_model: str 
                     store.compiled_used(site, task["task"], agree)
                     out["canary"] = agree
                 elif HTTP_ON() and not always_verify:
-                    maybe_compile(site, task["task"], ix["path"], res)
+                    maybe_compile(site, task["task"], ix["path"], res, params=ix["params"])
                 return accept(res, "exact", ix, ix["params"])
             store.shape_used(site, ix["key"], False)
             out["errors"].append(f"exact replay refused: {why}")
