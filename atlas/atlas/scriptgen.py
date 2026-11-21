@@ -25,6 +25,7 @@ Every reuse also checks the final page's template and the answer's form against 
 from __future__ import annotations
 
 import ast
+import contextlib
 import hashlib
 import json
 import os
@@ -32,6 +33,7 @@ import re
 import threading
 import time
 import unicodedata
+from concurrent.futures import FIRST_COMPLETED, Future, ThreadPoolExecutor, wait
 from pathlib import Path
 from urllib.parse import urlparse
 
@@ -386,6 +388,48 @@ def _verify(task: dict, res: dict, model: str, spend, out: dict, label: str) -> 
     return vj
 
 
+VERIFIER_BATCH = VERIFIER.replace(
+    'Return JSON {"verdict": "pass"|"fail", "answer_span": "...", "reason": "...", "next": "..."}.',
+    'You get SEVERAL finished runs, numbered; judge each one only on its own task and its own final page.\n'
+    'Return JSON {"runs": [{"run": <number>, "verdict": "pass"|"fail", "answer_span": "...", "reason": "...", '
+    '"next": "..."}]}, one entry per run.')
+
+
+def verify_batch(items: list[tuple[dict, dict]], model: str, spend=None, limit: int = 3000) -> list[dict]:
+    """OFFLINE DESIGN (21 Nov, not wired into solve_script): one verifier call for several finished runs, e.g. the
+    shape reuses of a per-site batch. Stricter than _verify, because a mix-up between runs must never pass:
+    a run passes only if its own entry says pass AND its answer_span is verbatim on ITS final page AND the span
+    and the script's answer overlap; a missing or unreadable entry is a fail (the caller re-verifies it alone)."""
+    if not items:
+        return []
+    body = "\n\n".join(f"=== Run {i} ===\nTask: {t['task']}\n" +
+                       (f"Answer format: {t['answer_format']}\n" if t.get("answer_format") else "") +
+                       observe_text(res, limit) for i, (t, res) in enumerate(items, 1))
+    r = llm.call(model, VERIFIER_BATCH, body, max_out=300 + 250 * len(items), tag=f"verify_batch:{len(items)}")
+    if spend:
+        spend(r, "verify_llm")
+    got = (r["json"] or {}).get("runs") if isinstance(r["json"], dict) else None
+    by = {}
+    for x in got if isinstance(got, list) else []:
+        if isinstance(x, dict) and str(x.get("run", "")).strip().isdigit():
+            by.setdefault(int(str(x["run"]).strip()), x)
+    out = []
+    for i, (t, res) in enumerate(items, 1):
+        v = by.get(i)
+        if not v or v.get("verdict") not in ("pass", "fail"):
+            out.append({"verdict": "fail", "reason": "no readable entry for this run", "retry_alone": True})
+            continue
+        span = (v.get("answer_span") or "").strip()
+        ans = fold(res.get("answer"))
+        if v["verdict"] == "pass" and not (span and fold(span) in fold(res.get("final_text"))
+                                           and (fold(span) in ans or ans in fold(span))):
+            out.append({**v, "verdict": "fail", "reason": f"span {span[:60]!r} not this run's answer on its page",
+                        "retry_alone": True})
+            continue
+        out.append(v)
+    return out
+
+
 def _slot_regex(example: str, slots: dict) -> re.Pattern | None:
     """The example task with each slot value replaced by a group: 'What does {title} cost?' style wording."""
     ex = " ".join(example.split())
@@ -421,14 +465,79 @@ def template_fill(task_text: str, shapes: list[dict]) -> tuple[dict | None, dict
     return hits[0] if len(hits) == 1 else (None, {})
 
 
+def _listing(shapes: list[dict]) -> str:
+    return "\n".join(f"- key {s['key']}: {s['shape']} | slots {json.dumps(s['slots'], ensure_ascii=False)} | "
+                     f"example task: {s['example_task'][:160]}" for s in shapes[:20])
+
+
 def _match(task: dict, shapes: list[dict], model: str, spend) -> tuple[dict | None, dict, str]:
     """One small call: which saved shape answers this task, with which slot values. Checked in code."""
-    listing = "\n".join(f"- key {s['key']}: {s['shape']} | slots {json.dumps(s['slots'], ensure_ascii=False)} | "
-                        f"example task: {s['example_task'][:160]}" for s in shapes[:20])
-    r = llm.call(model, MATCHER, f"New task: {task['task']}\n\nSaved scripts:\n{listing}", max_out=600,
+    r = llm.call(model, MATCHER, f"New task: {task['task']}\n\nSaved scripts:\n{_listing(shapes)}", max_out=600,
                  tag=f"match:{task.get('id', '')}")
     spend(r, "match_llm")
-    j = r["json"] if isinstance(r["json"], dict) else {}
+    return _check_match(task, shapes, r["json"] if isinstance(r["json"], dict) else {})
+
+
+MATCHER_BATCH = MATCHER.replace(
+    'Return JSON {"key": "<shape key or empty>", "params": {"slot": "value"},\n"reason": "<one line>"}.',
+    'You get SEVERAL new tasks, numbered; judge each one on its own.\nReturn JSON {"matches": [{"task": <number>, '
+    '"key": "<shape key or empty>", "params": {"slot": "value"}, "reason": "<one line>"}]}, one entry per task.')
+
+
+def match_batch(tasks: list[dict], shapes: list[dict], model: str, spend=None) -> list[tuple[dict | None, dict, str]]:
+    """ONE call matches several tasks of the same site to saved shapes (ATLAS_MATCH_BATCH, via prematch). Every
+    answer gets exactly _match's code checks (slot names equal, values verbatim in ITS task); a task the reply
+    leaves out is a miss, never a guess."""
+    if not tasks:
+        return []
+    body = "\n".join(f"{i}. {t['task']}" for i, t in enumerate(tasks, 1))
+    r = llm.call(model, MATCHER_BATCH, f"New tasks:\n{body}\n\nSaved scripts:\n{_listing(shapes)}",
+                 max_out=300 + 250 * len(tasks), tag=f"match_batch:{tasks[0].get('site', '')}:{len(tasks)}")
+    if spend:
+        spend(r, "match_llm")
+    ms = (r["json"] or {}).get("matches") if isinstance(r["json"], dict) else None
+    by = {}
+    for x in ms if isinstance(ms, list) else []:
+        if isinstance(x, dict) and str(x.get("task", "")).strip().isdigit():
+            by.setdefault(int(str(x["task"]).strip()), x)
+    out = [_check_match(t, shapes, by.get(i, {"reason": "batch reply has no entry for this task"}))
+           for i, t in enumerate(tasks, 1)]
+    return out
+
+
+PREMATCHED: dict[tuple[str, str], dict] = {}
+
+
+def MATCH_BATCH_ON() -> bool:
+    return os.environ.get("ATLAS_MATCH_BATCH", "0") == "1"
+
+
+def prematch(tasks: list[dict], model: str) -> dict:
+    """Batch-match a run's tasks before solving them: one call per site for the tasks template_fill cannot fill.
+    solve_script(reuse=True) uses the stored result instead of its own match call when ATLAS_MATCH_BATCH=1 (and
+    the shape still exists). Each task is charged an equal share of its batch call. Returns {site: n tasks}."""
+    groups: dict[str, list[dict]] = {}
+    for t in tasks:
+        groups.setdefault(site_of(t), []).append(t)
+    done = {}
+    for site, ts in groups.items():
+        shapes = [s for s in store.shapes_for(site) if Path(s["path"]).exists()]
+        ts = [t for t in ts if shapes and not template_fill(t["task"], shapes)[0]]
+        if not ts:
+            continue
+        got = []
+        res = match_batch(ts, shapes, model, lambda r, phase: got.append(r))
+        r = got[0]
+        for t, (hit, params, why) in zip(ts, res):
+            PREMATCHED[(site, fold(t["task"]))] = {"key": hit and hit["key"], "params": params, "reason": why,
+                                                   "usd": r["usd"] / len(ts), "latency_s": r["latency_s"] / len(ts),
+                                                   "n": len(ts)}
+        done[site] = len(ts)
+    return done
+
+
+def _check_match(task: dict, shapes: list[dict], j: dict) -> tuple[dict | None, dict, str]:
+    """Code checks on a matcher answer: a known shape key, exactly its slot names, values verbatim in the task."""
     hit = next((s for s in shapes if s["key"] == (j.get("key") or "").strip()), None)
     if not hit:
         return None, {}, j.get("reason") or "no saved shape fits"
@@ -495,6 +604,87 @@ def _code_of(path: str) -> str:
     return src.split("# --- end helpers ---")[-1].split("_OBS_JS =")[0].strip()
 
 
+# --- overlap and parallel writes (21 Nov experiment; all off by default) ------------------------------------------
+
+def SPEC_ON() -> bool:
+    return os.environ.get("ATLAS_SPEC", "0") == "1"
+
+
+def SPEC_WRITE_ON() -> bool:
+    return SPEC_ON() and os.environ.get("ATLAS_SPEC_WRITE", "0") == "1"
+
+
+def WRITES_PARALLEL() -> int:
+    return max(1, int(os.environ.get("ATLAS_WRITES_PARALLEL", "1") or 1))
+
+
+_POOL: ThreadPoolExecutor | None = None
+BACKGROUND: list[Future] = []  # model calls whose result was not needed; a bench waits on these to count their $
+
+
+def _pool() -> ThreadPoolExecutor:
+    global _POOL
+    if _POOL is None:
+        _POOL = ThreadPoolExecutor(max_workers=4, thread_name_prefix="atlas-spec")
+    return _POOL
+
+
+STOP = {"the", "a", "an", "of", "to", "and", "on", "in", "what", "is", "for", "page", "its", "it", "from", "at",
+        "with", "which", "go", "open", "find"}
+
+
+def _words(s: str) -> set[str]:
+    return set(re.findall(r"[a-z0-9]+", s.lower())) - STOP
+
+
+def spec_guess(task_text: str, shapes: list[dict], min_score: float = 0.3) -> tuple[dict | None, dict]:
+    """A guess at what the matcher will return, made in code so the browser can start during the match call: the
+    lexically closest shape whose example slot values ALL appear verbatim in the new task (a reworded task asks
+    for the same item), with those values as the task writes them. Only a guess: the run is used only if the
+    matcher returns exactly this shape and these values, and then gets the same checks and verifier as ever."""
+    tw, best = _words(task_text), (0.0, None, {})
+    for s in shapes:
+        params = {}
+        for k, v in (s.get("slots") or {}).items():
+            pat = r"\s+".join(map(re.escape, v.split()))
+            mt = re.search(pat, task_text, re.I) if pat else None
+            if not mt:
+                break
+            params[k] = mt.group(0)
+        else:
+            sc = len(tw & _words(s["example_task"] + " " + s["shape"])) / max(1, len(tw | _words(s["example_task"])))
+            if sc > best[0]:
+                best = (sc, s, params)
+    return (best[1], best[2]) if best[0] >= min_score else (None, {})
+
+
+def _norm_params(p: dict) -> dict:
+    return {k: " ".join(str(v).split()) for k, v in (p or {}).items()}
+
+
+def _charge_late(fut: Future, out: dict, spend) -> None:
+    """A model call nobody waits for any more still costs money: count it in the row when it lands."""
+    def cb(f):
+        if not f.exception():
+            spend(f.result(), "wasted_llm_bg")
+            out["wasted_usd"] = round(out.get("wasted_usd", 0.0) + f.result()["usd"], 6)
+    BACKGROUND.append(fut)
+    fut.add_done_callback(cb)
+
+
+def wait_background(timeout: float = 300) -> None:
+    """Bench helper: let ignored model calls finish so their $ is in the rows (not counted in latency)."""
+    for f in list(BACKGROUND):
+        with contextlib.suppress(Exception):
+            f.result(timeout=timeout)
+    BACKGROUND.clear()
+
+
+DIVERSE = ("\n\nYou are one of two writers working on this task at the same time, independently. Where the task "
+           "can be done two reasonable ways (a known URL straight to the page vs. following links or search; a map "
+           "selector vs. visible text), take the way the other writer is LESS likely to pick.")
+
+
 def solve_script(task: dict, model: str, max_writes: int = 3, verify_model: str | None = None, reuse: bool = False,
                  legacy: bool = True) -> dict:
     """reuse=True: exact repeat (0 calls) -> same shape (match + verify) -> write. legacy=False skips scripts saved
@@ -517,11 +707,18 @@ def solve_script(task: dict, model: str, max_writes: int = 3, verify_model: str 
         out["llm_s"] += r["latency_s"]
         timing[phase] = round(timing.get(phase, 0.0) + r["latency_s"], 3)
 
-    def run(path, params=None):
+    pending_runs: list[Future] = []  # speculative browser runs; any other run waits for them (one browser at a time)
+
+    def run(path, params=None, fut=None):
         t = time.perf_counter()
-        res = execute(Path(path), key=site, params=params)
+        for f in pending_runs:
+            if f is not fut:
+                with contextlib.suppress(Exception):
+                    f.result()
+        pending_runs.clear()
+        res = fut.result() if fut else execute(Path(path), key=site, params=params)
         res["answer"] = clean_answer(res.get("answer"))
-        tick("exec", t)
+        tick("exec", t)  # for a speculative run: only the time still spent waiting for it
         timing["browser_run"] = round(timing.get("browser_run", 0.0) + (res.get("run_s") or 0.0), 3)
         out["last_run"] = res
         return res
@@ -535,9 +732,11 @@ def solve_script(task: dict, model: str, max_writes: int = 3, verify_model: str 
         out["llm_s"] = round(out["llm_s"], 3)
         out["latency_s"] = round(time.perf_counter() - t0, 2)
         timing["total"] = out["latency_s"]
-        # browser_run is inside exec (time in the browser vs. process start-up), so it is not summed again
+        # browser_run is inside exec (time in the browser vs. process start-up), so it is not summed again;
+        # *_bg = model time that ran in parallel with something else (its wall time is in write_wait or overlapped)
         timing["other"] = round(out["latency_s"] - sum(v for k, v in timing.items()
-                                                       if k not in ("total", "other", "browser_run")), 3)
+                                                       if k not in ("total", "other", "browser_run")
+                                                       and not k.endswith("_bg")), 3)
         return out
 
     if not m:
@@ -555,7 +754,21 @@ def solve_script(task: dict, model: str, max_writes: int = 3, verify_model: str 
         tick("store", t)
         return done()
 
+    ctx_box: list[str] = []
+
+    def write_ctx() -> str:
+        if not ctx_box:
+            t = time.perf_counter()
+            ctx_box.append(map_context(m, task["task"], start) + f"\n\nTask: {task['task']}" +
+                           (f"\nAnswer format: {task['answer_format']}" if task.get("answer_format") else ""))
+            tick("map_context", t)
+        return ctx_box[0]
+
+    def write_call(extra: str = "", tag: str = ""):
+        return llm.call(model, WRITER, write_ctx() + extra, max_out=3000, tag=f"script:{task.get('id', '')}{tag}")
+
     feedback = ""
+    spec_write: Future | None = None
     if reuse:
         t = time.perf_counter()
         ix = store.indexed_task(site, task["task"])
@@ -599,13 +812,38 @@ def solve_script(task: dict, model: str, max_writes: int = 3, verify_model: str 
             hit, params = template_fill(task["task"], shapes)  # same wording, other values: no model call
             tick("template_match", t)
             why, by = "same wording as the shape's example task", "template"
+            spec_run = None
             if not hit:
-                hit, params, why = _match(task, shapes, model, spend)
-                by = "model"
+                pre = PREMATCHED.pop((site, fold(task["task"])), None) if MATCH_BATCH_ON() else None
+                if pre and (not pre["key"] or any(s["key"] == pre["key"] for s in shapes)):
+                    hit = next((s for s in shapes if s["key"] == pre["key"]), None)
+                    params, why, by = pre["params"], pre["reason"], "batch"
+                    out["usd"] += pre["usd"]  # this task's share of its site's batch match call
+                    out["llm_calls"] += round(1 / pre["n"], 3)
+                else:
+                    if SPEC_ON():  # overlap: start browser work (or the write) while the match call runs
+                        g, gp = spec_guess(task["task"], shapes)
+                        if g:
+                            gp = {**g.get("fixed", {}), **gp}
+                            f = _pool().submit(execute, Path(g["path"]), key=site, params=gp)
+                            pending_runs.append(f)
+                            spec_run = (g["key"], gp, f)
+                            out["spec"] = {"run": g["key"]}
+                        elif SPEC_WRITE_ON():
+                            write_ctx()
+                            spec_write = _pool().submit(write_call, "", ":spec")
+                            out["spec"] = {"write": True}
+                    hit, params, why = _match(task, shapes, model, spend)
+                    by = "model"
             out["match"] = {"key": hit and hit["key"], "params": params, "reason": why, "by": by}
             if hit:
                 params = {**hit.get("fixed", {}), **params}
-                res = run(hit["path"], params)
+                use = None
+                if spec_run:
+                    same = spec_run[0] == hit["key"] and _norm_params(spec_run[1]) == _norm_params(params)
+                    out["spec"]["run_used"] = same
+                    use = spec_run[2] if same else None
+                res = run(hit["path"], params, use)
                 out["scripts"].append(hit["path"])
                 why = reuse_check(res, site, m, hit, exact=False)
                 if why is None:  # this slot value was never verified: the verifier checks this run
@@ -614,6 +852,9 @@ def solve_script(task: dict, model: str, max_writes: int = 3, verify_model: str 
                     if vj.get("verdict") == "pass":
                         if span and fold(span) in fold(res.get("final_text")):
                             res["answer"] = span
+                        if spec_write is not None:
+                            out["spec"]["write_used"] = False
+                            _charge_late(spec_write, out, spend)
                         return accept(res, "shape", hit, params)
                     why = f"verifier: {vj.get('reason', 'fail')}. Next: {vj.get('next', '')}"
                 store.shape_used(site, hit["key"], False)
@@ -622,14 +863,11 @@ def solve_script(task: dict, model: str, max_writes: int = 3, verify_model: str 
                             f"{json.dumps(params, ensure_ascii=False)} and did not finish this task: {why}\n"
                             f"Its code:\n{_code_of(hit['path'])[:3000]}\nWhat it saw at the end:\n"
                             f"{observe_text(res, 3000)}\nWrite code for THIS task (reuse what worked).")
+            elif spec_run:
+                out["spec"]["run_used"] = False
 
-    t = time.perf_counter()
-    ctx = map_context(m, task["task"], start) + f"\n\nTask: {task['task']}" + \
-        (f"\nAnswer format: {task['answer_format']}" if task.get("answer_format") else "")
-    tick("map_context", t)
-    for shot in range(1, max_writes + 1):
-        r = llm.call(model, WRITER, ctx + feedback, max_out=3000, tag=f"script:{task.get('id', '')}")
-        spend(r, "write_llm")
+    def attempt(r, shot):
+        """One written script: guard -> run -> grounding -> verifier. Returns (verdict, accepted out | feedback)."""
         j = r["json"] if isinstance(r["json"], dict) else {}
         code = j.get("code") or ""
         try:
@@ -637,8 +875,7 @@ def solve_script(task: dict, model: str, max_writes: int = 3, verify_model: str 
             params, fixed = check_params(code, j.get("params"), task["task"])
         except GuardError as e:
             out["errors"].append(f"guard: {e}")
-            feedback = f"\n\nYour previous code was rejected before running: {e}. Return corrected code."
-            continue
+            return "fail", f"\n\nYour previous code was rejected before running: {e}. Return corrected code."
         path = write_file(site, task["task"], code, shot)
         out["scripts"].append(str(path))
         out["shots"] += 1
@@ -647,7 +884,7 @@ def solve_script(task: dict, model: str, max_writes: int = 3, verify_model: str 
         if "SIGN_IN_REQUIRED" in str(res.get("error") or ""):
             out["errors"].append(f"shot {shot}: needs a signed-in state; map and run with auth_state (no repair)")
             out["needs_sign_in"] = True
-            break
+            return "stop", ""
         if why is None:
             script_answer = res["answer"]
             vj = _verify(task, res, verify_model or model, spend, out, f"shot {shot}")
@@ -664,9 +901,47 @@ def solve_script(task: dict, model: str, max_writes: int = 3, verify_model: str 
                 k = store.save_shape(site, shape, tmpl, params, str(path), sig, task["task"], fixed)
                 tick("store", t)
                 out["shape_template"] = tmpl
-                return accept(res, None, {"key": k, "shape": shape, "answer_sig": sig}, {**fixed, **params})
+                return "accept", accept(res, None, {"key": k, "shape": shape, "answer_sig": sig}, {**fixed, **params})
             why = f"verifier: {vj.get('reason', 'fail')}. Next: {vj.get('next', '')}"
         out["errors"].append(f"shot {shot}: {why}")
-        feedback = (f"\n\nYour previous code:\n{code}\nIt did not finish the task: {why}\n"
-                    f"What the script saw at the end:\n{observe_text(res, 4000)}\nWrite corrected code.")
+        return "fail", (f"\n\nYour previous code:\n{code}\nIt did not finish the task: {why}\n"
+                        f"What the script saw at the end:\n{observe_text(res, 4000)}\nWrite corrected code.")
+
+    write_ctx()
+    first: list[tuple[Future, str]] = []  # writer calls already in flight, taken in the order they land
+    if spec_write is not None:
+        if feedback:  # a shape run was tried and refused: the writer must see it, so the early write is not used
+            out["spec"]["write_used"] = False
+            _charge_late(spec_write, out, spend)
+        else:
+            out["spec"]["write_used"] = True
+            first = [(spec_write, "write_llm")]
+    elif WRITES_PARALLEL() > 1 and not feedback:  # first write: N writers at once, first verified one wins
+        n = min(WRITES_PARALLEL(), max_writes)
+        first = [(_pool().submit(write_call, DIVERSE if i else "", f":p{i + 1}"), "write_llm_bg") for i in range(n)]
+        out["parallel_writes"] = n
+    shot = 0
+    while shot < max_writes:
+        if first:
+            t = time.perf_counter()
+            landed, _ = wait([f for f, _ in first], return_when=FIRST_COMPLETED)
+            f, phase = next((f, ph) for f, ph in first if f in landed)
+            first = [(g, ph) for g, ph in first if g is not f]
+            if phase.endswith("_bg"):
+                tick("write_wait", t)
+            r = f.result()
+        else:
+            r, phase = write_call(feedback), "write_llm"
+        shot += 1
+        spend(r, phase)
+        verdict, got = attempt(r, shot)
+        if verdict == "accept":
+            for g, _ in first:  # the other writer's script is not needed; its call still costs money
+                _charge_late(g, out, spend)
+            return got
+        if verdict == "stop":
+            break
+        feedback = got
+    for g, _ in first:
+        _charge_late(g, out, spend)
     return done()
