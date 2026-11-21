@@ -1,0 +1,395 @@
+{
+ "common_set": 38,
+ "external_tasks": [
+  "dev3_search_fileformat_heart",
+  "dev3_value_fileformat_snowman"
+ ],
+ "runs": [
+  {
+   "label": "browser-use ultrafast, Luna",
+   "date": "2026-11-13",
+   "model": "gpt-6-luna",
+   "family": "browser-use",
+   "note": "browser-use 1.0.3, mode ultrafast",
+   "n": 38,
+   "pass": 33,
+   "wrong": 5,
+   "median_s": 15.4,
+   "mean_s": 19.6,
+   "p90_s": 28.5,
+   "usd_task": 0.0011,
+   "external": {
+    "n": 2,
+    "pass": 2
+   }
+  },
+  {
+   "label": "browser-use default, Luna",
+   "date": "2026-11-13",
+   "model": "gpt-6-luna",
+   "family": "browser-use",
+   "note": "browser-use 1.0.3, mode default",
+   "n": 38,
+   "pass": 37,
+   "wrong": 1,
+   "median_s": 16.8,
+   "mean_s": 23.7,
+   "p90_s": 41.4,
+   "usd_task": 0.0016,
+   "external": {
+    "n": 2,
+    "pass": 2
+   }
+  },
+  {
+   "label": "browser-use ultrafast, Luna",
+   "date": "2026-11-13",
+   "model": "gpt-6-luna",
+   "family": "browser-use",
+   "note": "browser-use 1.0.3, mode ultrafast",
+   "n": 38,
+   "pass": 36,
+   "wrong": 2,
+   "median_s": 13.9,
+   "mean_s": 15.5,
+   "p90_s": 24.6,
+   "usd_task": 0.0011,
+   "external": {
+    "n": 2,
+    "pass": 2
+   }
+  },
+  {
+   "label": "browser-use default, Luna",
+   "date": "2026-11-13",
+   "model": "gpt-6-luna",
+   "family": "browser-use",
+   "note": "browser-use 1.0.3, mode default",
+   "n": 38,
+   "pass": 36,
+   "wrong": 1,
+   "median_s": 15.6,
+   "mean_s": 21.6,
+   "p90_s": 30.3,
+   "usd_task": 0.0016,
+   "external": {
+    "n": 2,
+    "pass": 2
+   }
+  },
+  {
+   "label": "browser-use default, Sol",
+   "date": "2026-11-21",
+   "model": "gpt-6.1-sol",
+   "family": "browser-use",
+   "note": "",
+   "n": 38,
+   "pass": 37,
+   "wrong": 0,
+   "median_s": 13.4,
+   "mean_s": 14.8,
+   "p90_s": 23.3,
+   "usd_task": 0.0156,
+   "external": {
+    "n": 2,
+    "pass": 0
+   }
+  },
+  {
+   "label": "one-shot script, Sol (rep 1)",
+   "date": "2026-11-19",
+   "model": "gpt-6.1-sol",
+   "family": "one-shot",
+   "note": "rows stopped by the spend limit removed",
+   "n": 33,
+   "pass": 29,
+   "wrong": 2,
+   "median_s": 13.8,
+   "mean_s": 23.0,
+   "p90_s": 35.0,
+   "usd_task": 0.0093,
+   "external": {
+    "n": 2,
+    "pass": 2
+   }
+  },
+  {
+   "label": "one-shot script, Sol (rep 2)",
+   "date": "2026-11-19",
+   "model": "gpt-6.1-sol",
+   "family": "one-shot",
+   "note": "rows stopped by the spend limit removed",
+   "n": 32,
+   "pass": 29,
+   "wrong": 2,
+   "median_s": 12.2,
+   "mean_s": 17.3,
+   "p90_s": 30.3,
+   "usd_task": 0.0057,
+   "external": {
+    "n": 2,
+    "pass": 2
+   }
+  },
+  {
+   "label": "script_first (earlier), Luna",
+   "date": "2026-11-14",
+   "model": "gpt-6-luna",
+   "family": "script_first",
+   "note": "",
+   "n": 38,
+   "pass": 32,
+   "wrong": 4,
+   "median_s": 7.0,
+   "mean_s": 8.7,
+   "p90_s": 15.1,
+   "usd_task": 0.0006,
+   "external": {
+    "n": 2,
+    "pass": 2
+   }
+  },
+  {
+   "label": "script_first (earlier), Luna",
+   "date": "2026-11-14",
+   "model": "gpt-6-luna",
+   "family": "script_first",
+   "note": "",
+   "n": 38,
+   "pass": 36,
+   "wrong": 0,
+   "median_s": 6.9,
+   "mean_s": 8.2,
+   "p90_s": 17.1,
+   "usd_task": 0.0004,
+   "external": {
+    "n": 2,
+    "pass": 1
+   }
+  },
+  {
+   "label": "script_first (earlier), Luna",
+   "date": "2026-11-14",
+   "model": "gpt-6-luna",
+   "family": "script_first",
+   "note": "",
+   "n": 38,
+   "pass": 30,
+   "wrong": 4,
+   "median_s": 7.2,
+   "mean_s": 9.2,
+   "p90_s": 17.5,
+   "usd_task": 0.0007,
+   "external": {
+    "n": 2,
+    "pass": 2
+   }
+  },
+  {
+   "label": "Atlas, Opus scripts",
+   "date": "2026-11-19",
+   "model": "claude-opus",
+   "family": "atlas",
+   "note": "Opus via the Claude subscription: $ not comparable",
+   "n": 38,
+   "pass": 35,
+   "wrong": 0,
+   "median_s": 11.9,
+   "mean_s": 15.6,
+   "p90_s": 20.6,
+   "usd_task": null,
+   "external": {
+    "n": 2,
+    "pass": 2
+   }
+  },
+  {
+   "label": "Atlas, Sol run 1",
+   "date": "2026-11-20",
+   "model": "gpt-6.1-sol",
+   "family": "atlas",
+   "note": "",
+   "n": 38,
+   "pass": 32,
+   "wrong": 0,
+   "median_s": 20.3,
+   "mean_s": 28.5,
+   "p90_s": 54.9,
+   "usd_task": 0.0227,
+   "external": {
+    "n": 2,
+    "pass": 1
+   }
+  },
+  {
+   "label": "Atlas, Sol run 2",
+   "date": "2026-11-20",
+   "model": "gpt-6.1-sol",
+   "family": "atlas",
+   "note": "",
+   "n": 38,
+   "pass": 34,
+   "wrong": 0,
+   "median_s": 19.1,
+   "mean_s": 27.1,
+   "p90_s": 55.6,
+   "usd_task": 0.0118,
+   "external": {
+    "n": 2,
+    "pass": 2
+   }
+  },
+  {
+   "label": "Atlas speed branch, seq",
+   "date": "2026-11-21",
+   "model": "gpt-6.1-sol",
+   "family": "atlas",
+   "note": "",
+   "n": 38,
+   "pass": 33,
+   "wrong": 0,
+   "median_s": 16.6,
+   "mean_s": 22.5,
+   "p90_s": 48.4,
+   "usd_task": 0.014,
+   "external": {
+    "n": 2,
+    "pass": 0
+   }
+  },
+  {
+   "label": "Atlas speed branch, fast",
+   "date": "2026-11-21",
+   "model": "gpt-6.1-sol",
+   "family": "atlas",
+   "note": "",
+   "n": 38,
+   "pass": 34,
+   "wrong": 0,
+   "median_s": 16.1,
+   "mean_s": 20.7,
+   "p90_s": 40.8,
+   "usd_task": 0.0219,
+   "external": {
+    "n": 2,
+    "pass": 0
+   }
+  },
+  {
+   "label": "Atlas, all fixes (fast)",
+   "date": "2026-11-21",
+   "model": "gpt-6.1-sol",
+   "family": "atlas",
+   "note": "",
+   "n": 38,
+   "pass": 36,
+   "wrong": 0,
+   "median_s": 14.9,
+   "mean_s": 15.6,
+   "p90_s": 21.3,
+   "usd_task": 0.0182,
+   "external": {
+    "n": 2,
+    "pass": 0
+   }
+  }
+ ],
+ "atlas_reuse": [
+  {
+   "label": "first visit",
+   "date": "2026-11-21",
+   "model": "gpt-6.1-sol",
+   "family": "atlas",
+   "note": "",
+   "n": 38,
+   "pass": 36,
+   "wrong": 0,
+   "median_s": 14.9,
+   "mean_s": 15.6,
+   "p90_s": 21.3,
+   "usd_task": 0.0182,
+   "external": {
+    "n": 2,
+    "pass": 0
+   },
+   "phase": "A"
+  },
+  {
+   "label": "reworded",
+   "date": "2026-11-21",
+   "model": "gpt-6.1-sol",
+   "family": "atlas",
+   "note": "",
+   "n": 36,
+   "pass": 36,
+   "wrong": 0,
+   "median_s": 4.1,
+   "mean_s": 6.7,
+   "p90_s": 13.9,
+   "usd_task": 0.0087,
+   "external": {
+    "n": 2,
+    "pass": 0
+   },
+   "phase": "B"
+  },
+  {
+   "label": "new value",
+   "date": "2026-11-21",
+   "model": "gpt-6.1-sol",
+   "family": "atlas",
+   "note": "",
+   "n": 31,
+   "pass": 30,
+   "wrong": 0,
+   "median_s": 7.7,
+   "mean_s": 12.6,
+   "p90_s": 22.0,
+   "usd_task": 0.0155,
+   "external": {
+    "n": 2,
+    "pass": 0
+   },
+   "phase": "C"
+  },
+  {
+   "label": "exact repeat",
+   "date": "2026-11-21",
+   "model": "gpt-6.1-sol",
+   "family": "atlas",
+   "note": "",
+   "n": 38,
+   "pass": 35,
+   "wrong": 1,
+   "median_s": 1.4,
+   "mean_s": 2.8,
+   "p90_s": 6.0,
+   "usd_task": 0.001,
+   "external": {
+    "n": 2,
+    "pass": 0
+   },
+   "phase": "D"
+  }
+ ],
+ "phase_wall_s": {
+  "fast_fixed": {
+   "A": 175,
+   "B": 90,
+   "C": 121,
+   "D": 45
+  },
+  "fast": {
+   "A": 301,
+   "B": 161,
+   "C": 184,
+   "D": 149
+  },
+  "seq": {
+   "A": 1040,
+   "B": 588,
+   "C": 645,
+   "D": 357
+  }
+ }
+}
