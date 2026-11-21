@@ -127,7 +127,7 @@ def test_store_conn_uses_wal(tmp_path, monkeypatch):
     monkeypatch.setattr(store, "DB", tmp_path / "x.db")
     c = store.conn()
     assert c.execute("PRAGMA journal_mode").fetchone()[0] == "wal"
-    assert c.execute("PRAGMA busy_timeout").fetchone()[0] == 30000
+    assert c.execute("PRAGMA busy_timeout").fetchone()[0] >= 10000  # store: 10 s per try plus write retries
     c.close()
 
 
