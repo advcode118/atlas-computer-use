@@ -138,16 +138,6 @@ def test_write_and_submit_scripts_are_refused(monkeypatch):
     assert entry is None and "signed-in" in why
 
 
-def test_a_read_only_click_script_that_posted_to_the_site_is_refused_when_wide(monkeypatch):
-    monkeypatch.setattr(c, "fetch", pages({FINAL: DETAILS}))
-    code = "def run(page, params):\n    goto(page, 'u')\n    page.click('#add-to-cart')\n    return read_field(page, 'h2')"
-    log = [["GET", FINAL, True, False], ["POST", BASE + "cart", False, False]]
-    entry, why = c.build(code, FINAL, "nginx 1.30.7-1", requests=log, params={}, wide=True)
-    assert entry is None and "POST" in why
-    entry, why = c.build(code, FINAL, "nginx 1.30.7-1", requests=log[:1], params={}, wide=True)
-    assert why == "ok"
-
-
 def test_empty_answer_is_never_compiled(monkeypatch):
     monkeypatch.setattr(c, "fetch", pages({"u": SPEC}))
     entry, why = c.build(READ, "u", "", wide=False)

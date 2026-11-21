@@ -17,11 +17,12 @@ ATLAS_HTTP_WIDE=1 (default off) adds two rules, each with the same replay checks
     literal text on both sides (>= 12 chars, or the element's edge) around the answer's character shape; it must
     match exactly once across the selector's elements. When a task slot value is in that element, the context must
     include it, so the piece is keyed on the task, as the script was.
-  * search: the script's only action is ONE typed query (plus Enter / a select) and the query went out in a GET
-    URL. Replay GETs that results URL, requires the final URL to be linked from it, then reads the final page.
-  Under WIDE no run compiles if it was signed in or sent a non-GET request that carries a slot value or goes to
-  the answer's host (rt.run_in_browser logs requests). Real forms (2+ typed values, fill_form, checks, uploads,
-  keys other than Enter, actions in loops) and action scripts without a request log stay on the browser.
+  * search: the script's only action is ONE typed query (plus Enter / a select), the query went out in a GET URL,
+    and the run (rt.run_in_browser logs requests) sent no non-GET request that carries a slot value or goes to
+    the answer's host. Replay GETs that results URL, requires the final URL to be linked from it, then reads the
+    final page. Real forms (2+ typed values, fill_form, checks, uploads, keys other than Enter, actions in loops),
+    signed-in runs and action scripts without a request log stay on the browser. Scripts without actions are
+    judged as before (clicks and goto only pick the URL); the request log is not applied to them.
 """
 from __future__ import annotations
 
@@ -299,13 +300,11 @@ def build(code: str, final_url: str, answer: str, requests=None, params: dict | 
     wide=None reads ATLAS_HTTP_WIDE."""
     wide = WIDE_ON() if wide is None else wide
     hops = []
-    if wide and os.environ.get("ATLAS_STORAGE_STATE"):
-        return None, "signed-in run"
-    if wide and requests is not None and write_refusal(requests, final_url):
-        return None, write_refusal(requests, final_url)
     if is_action_script(code):
         if not wide:
             return None, "script performs an action (fill/press/submit)"
+        if os.environ.get("ATLAS_STORAGE_STATE"):
+            return None, "signed-in run"
         hop, why = search_hop(code, requests, params, final_url)
         if not hop:
             return None, why
