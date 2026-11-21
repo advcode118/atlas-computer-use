@@ -270,3 +270,24 @@ def test_defaults_are_sequential(world):
     _bad_for_writer_1(world)
     got = sg.solve_script(world.task(EX), "fake", reuse=True)
     assert "parallel_writes" not in got and world.calls[0] == "write" and not sg.BACKGROUND
+
+
+# --- 4. batch verify (offline design only) ------------------------------------------------------------------------
+
+def test_verify_batch_never_passes_a_mixed_up_or_missing_entry(monkeypatch):
+    runs = [({"task": "Price of 'Sharp Objects'?"}, {"answer": "£47.82", "final_url": "u", "final_text": "Sharp £47.82"}),
+            ({"task": "Price of 'Soumission'?"}, {"answer": "£50.10", "final_url": "u", "final_text": "Soumission £50.10"}),
+            ({"task": "Price of 'Velvet'?"}, {"answer": "£53.74", "final_url": "u", "final_text": "Velvet £53.74"}),
+            ({"task": "UPC of 'Velvet'?"}, {"answer": "abc", "final_url": "u", "final_text": "Velvet abc"})]
+    seen = []
+
+    def call(model, system, user, **kw):
+        seen.append(user)
+        return r({"runs": [{"run": 1, "verdict": "pass", "answer_span": "£47.82"},
+                           {"run": 2, "verdict": "pass", "answer_span": "£47.82"},   # span from run 1: refused
+                           {"run": 3, "verdict": "fail", "answer_span": "", "next": "x"}]})  # run 4 missing
+    monkeypatch.setattr(sg.llm, "call", call)
+    got = sg.verify_batch(runs, "fake")
+    assert len(seen) == 1 and "=== Run 4 ===" in seen[0]
+    assert [g["verdict"] for g in got] == ["pass", "fail", "fail", "fail"]
+    assert got[1]["retry_alone"] and got[3]["retry_alone"] and "retry_alone" not in got[2]

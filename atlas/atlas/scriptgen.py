@@ -388,6 +388,48 @@ def _verify(task: dict, res: dict, model: str, spend, out: dict, label: str) -> 
     return vj
 
 
+VERIFIER_BATCH = VERIFIER.replace(
+    'Return JSON {"verdict": "pass"|"fail", "answer_span": "...", "reason": "...", "next": "..."}.',
+    'You get SEVERAL finished runs, numbered; judge each one only on its own task and its own final page.\n'
+    'Return JSON {"runs": [{"run": <number>, "verdict": "pass"|"fail", "answer_span": "...", "reason": "...", '
+    '"next": "..."}]}, one entry per run.')
+
+
+def verify_batch(items: list[tuple[dict, dict]], model: str, spend=None, limit: int = 3000) -> list[dict]:
+    """OFFLINE DESIGN (21 Nov, not wired into solve_script): one verifier call for several finished runs, e.g. the
+    shape reuses of a per-site batch. Stricter than _verify, because a mix-up between runs must never pass:
+    a run passes only if its own entry says pass AND its answer_span is verbatim on ITS final page AND the span
+    and the script's answer overlap; a missing or unreadable entry is a fail (the caller re-verifies it alone)."""
+    if not items:
+        return []
+    body = "\n\n".join(f"=== Run {i} ===\nTask: {t['task']}\n" +
+                       (f"Answer format: {t['answer_format']}\n" if t.get("answer_format") else "") +
+                       observe_text(res, limit) for i, (t, res) in enumerate(items, 1))
+    r = llm.call(model, VERIFIER_BATCH, body, max_out=300 + 250 * len(items), tag=f"verify_batch:{len(items)}")
+    if spend:
+        spend(r, "verify_llm")
+    got = (r["json"] or {}).get("runs") if isinstance(r["json"], dict) else None
+    by = {}
+    for x in got if isinstance(got, list) else []:
+        if isinstance(x, dict) and str(x.get("run", "")).strip().isdigit():
+            by.setdefault(int(str(x["run"]).strip()), x)
+    out = []
+    for i, (t, res) in enumerate(items, 1):
+        v = by.get(i)
+        if not v or v.get("verdict") not in ("pass", "fail"):
+            out.append({"verdict": "fail", "reason": "no readable entry for this run", "retry_alone": True})
+            continue
+        span = (v.get("answer_span") or "").strip()
+        ans = fold(res.get("answer"))
+        if v["verdict"] == "pass" and not (span and fold(span) in fold(res.get("final_text"))
+                                           and (fold(span) in ans or ans in fold(span))):
+            out.append({**v, "verdict": "fail", "reason": f"span {span[:60]!r} not this run's answer on its page",
+                        "retry_alone": True})
+            continue
+        out.append(v)
+    return out
+
+
 def _slot_regex(example: str, slots: dict) -> re.Pattern | None:
     """The example task with each slot value replaced by a group: 'What does {title} cost?' style wording."""
     ex = " ".join(example.split())
