@@ -812,6 +812,11 @@ def solve_script(task: dict, model: str, max_writes: int = 3, verify_model: str 
             if why is None and always_verify:
                 vj = _verify(task, res, verify_model or model, spend, out, "exact")
                 why = None if vj.get("verdict") == "pass" else f"verifier: {vj.get('reason', 'fail')}"
+                span = (vj.get("answer_span") or "").strip()
+                if why is None and span and fold(span) in fold(res.get("final_text")):
+                    # As on a first write and a shape reuse: the verifier's verbatim quote is the answer. Without
+                    # this an exact repeat returned the script's raw '1.8-metre' where the verified run gave '1.8m'.
+                    res["answer"] = span
             if why is None:
                 if out.get("canary") is not None:  # the browser checked a compiled HTTP replay
                     agree = compiled.same_answer(out.pop("canary_answer"), res["answer"])

@@ -144,3 +144,33 @@ def test_off_site_urls_catch_a_typo_host():
     assert sg.off_site_urls(code, "docs.godotengine.org") == ["https://docs.godengine.org/en/stable/"]
     assert sg.off_site_urls("goto(page, 'https://www.godotengine.org/')", "docs.godotengine.org") == []
 
+
+
+def test_verified_exact_repeat_returns_the_verifier_quote(tmp_path, monkeypatch):
+    """ESO VLT, 21 Nov: the first run's verifier tightened '1.8-metre' to '1.8m' (not a wrap, so verify_always);
+    the exact repeat re-verified but returned the script's raw '1.8-metre' (graded wrong)."""
+    from pathlib import Path
+    monkeypatch.setattr(store, "DB", tmp_path / "t.db")
+    monkeypatch.setattr(sg, "OUT", tmp_path / "gen")
+    site, task_text = "www.eso.org", "Report the diameter of the Auxiliary Telescopes."
+    m = {"site": site, "base_url": "https://www.eso.org/", "version": 1, "templates": []}
+    monkeypatch.setattr(store, "get", lambda s: m)
+    monkeypatch.setattr(sg, "final_template", lambda m, url: "vlt")
+    c = store.conn()
+    c.execute("INSERT INTO active VALUES (?, 1, 'now', 'test')", (site,))
+    c.commit()
+    script = tmp_path / "s.py"
+    script.write_text("x")
+    sig = {**sg.answer_sig("1.8m"), "fix": sg.answer_fix("1.8-metre", "1.8m")}
+    assert sig["fix"]["verify_always"]
+    k = store.save_shape(site, "diameter of the Auxiliary Telescopes", "vlt", {}, str(script), sig, task_text)
+    store.index_task(site, task_text, k, {}, sig)
+    text = "The movable 1.8-metre Auxiliary Telescopes ... four ATs with 1.8m diameter mirrors"
+    monkeypatch.setattr(sg, "execute", lambda path, **kw: {"answer": "1.8-metre", "final_url": "https://www.eso.org/vlt/",
+                                                         "final_text": text, "error": None, "run_s": 0.1})
+    monkeypatch.setattr(sg.llm, "call", lambda *a, **k: {"json": {"verdict": "pass", "answer_span": "1.8m"},
+                                                          "text": "", "usd": 0.0, "latency_s": 0.0})
+    monkeypatch.setattr(sg, "sig_mismatch", lambda *a, **k: None)
+    got = sg.solve_script({"id": "t", "site": site, "start_url": "https://www.eso.org/", "task": task_text}, "fake",
+                          reuse=True, legacy=False)
+    assert got["reuse"] == "exact" and got["answer"] == "1.8m"
