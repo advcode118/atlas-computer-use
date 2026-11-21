@@ -1,0 +1,150 @@
+{
+ "dev3_search_archlinux_nginx": {
+  "narrow": "script performs an action (fill/press/submit)",
+  "wide": "ok"
+ },
+ "dev3_form_aito_contact": {
+  "narrow": "script performs an action (fill/press/submit)",
+  "wide": "run sent a POST request to automationintesting.online"
+ },
+ "dev3_title_babel_typescript": {
+  "narrow": "ok",
+  "wide": "ok"
+ },
+ "dev3_form_blazedemo_purchase": {
+  "narrow": "script performs an action (fill/press/submit)",
+  "wide": "run sent a POST request to blazedemo.com"
+ },
+ "dev3_nav_commonmark_030": {
+  "narrow": "ok",
+  "wide": "ok"
+ },
+ "dev3_value_commonmark_028": {
+  "narrow": "no element whose whole text is the answer, with a unique selector",
+  "wide": "ok"
+ },
+ "dev3_form_demoqa_practice": {
+  "narrow": "script performs an action (fill/press/submit)",
+  "wide": "script performs an action (3 typed values (a search types exactly one))"
+ },
+ "dev3_spa_demoqa_origin": {
+  "narrow": "answer not in the GET page text (needs JS or the browser)",
+  "wide": "answer not in the GET page text (needs JS or the browser)"
+ },
+ "dev3_form_demoqa_textbox": {
+  "narrow": "script performs an action (fill/press/submit)",
+  "wide": "script performs an action (2 typed values (a search types exactly one))"
+ },
+ "dev3_value_mysql_mediumint": {
+  "narrow": "GET returned 403 / not HTML",
+  "wide": "GET returned 403 / not HTML"
+ },
+ "dev3_nav_mysql_json": {
+  "narrow": "browser run failed the reuse checks",
+  "wide": "browser run failed"
+ },
+ "dev3_spa_devdocs_flat": {
+  "narrow": "script performs an action (fill/press/submit)",
+  "wide": "script performs an action (a key press other than Enter)"
+ },
+ "dev3_nav_godot_gdscript": {
+  "narrow": "ok",
+  "wide": "ok"
+ },
+ "dev3_search_godot_signals": {
+  "narrow": "browser run failed the reuse checks",
+  "wide": "browser run failed"
+ },
+ "dev3_value_exif_gpsaltref": {
+  "narrow": "no element whose whole text is the answer, with a unique selector",
+  "wide": "ok"
+ },
+ "dev3_nav_express_middleware": {
+  "narrow": "ok",
+  "wide": "run sent a POST request to expressjs.com"
+ },
+ "dev3_nav_ffmpeg_ffprobe": {
+  "narrow": "ok",
+  "wide": "ok"
+ },
+ "dev3_value_ffmpeg_codename": {
+  "narrow": "no element whose whole text is the answer, with a unique selector",
+  "wide": "ok"
+ },
+ "dev3_nav_fish_tutorial": {
+  "narrow": "ok",
+  "wide": "ok"
+ },
+ "dev3_form_formy_complete": {
+  "narrow": "script performs an action (fill/press/submit)",
+  "wide": "script performs an action (3 typed values (a search types exactly one))"
+ },
+ "dev3_search_hex_plug": {
+  "narrow": "script performs an action (fill/press/submit)",
+  "wide": "run sent a POST request to s.hex.pm"
+ },
+ "dev3_nav_mslearn_keywords": {
+  "narrow": "ok",
+  "wide": "ok"
+ },
+ "dev3_value_mslearn_decimal": {
+  "narrow": "no element whose whole text is the answer, with a unique selector",
+  "wide": "ok"
+ },
+ "dev3_spa_letcode_total": {
+  "narrow": "answer not in the GET page text (needs JS or the browser)",
+  "wide": "answer not in the GET page text (needs JS or the browser)"
+ },
+ "dev3_search_metacpan_moose": {
+  "narrow": "script performs an action (fill/press/submit)",
+  "wide": "run sent a POST request to metacpan.org"
+ },
+ "dev3_spa_elm_repeat": {
+  "narrow": "GET returned 200 / not HTML",
+  "wide": "GET returned 200 / not HTML"
+ },
+ "dev3_nav_mit_hamlet": {
+  "narrow": "no element whose whole text is the answer, with a unique selector",
+  "wide": "ok"
+ },
+ "dev3_title_mit_romeo": {
+  "narrow": "ok",
+  "wide": "ok"
+ },
+ "dev3_nav_freedesktop_desktop_entry": {
+  "narrow": "ok",
+  "wide": "ok"
+ },
+ "dev3_value_colorhexa_websafe": {
+  "narrow": "GET returned 403 / not HTML",
+  "wide": "run sent a POST request to www.google-analytics.com"
+ },
+ "dev3_value_crummy_bs3": {
+  "narrow": "no element whose whole text is the answer, with a unique selector",
+  "wide": "no element whose whole text is the answer, with a unique selector"
+ },
+ "dev3_nav_erlang_getting_started": {
+  "narrow": "ok",
+  "wide": "ok"
+ },
+ "dev3_search_erlang_lists": {
+  "narrow": "script performs an action (fill/press/submit)",
+  "wide": "run sent a POST request to luytu1j2mb-dsn.algolia.net"
+ },
+ "dev3_value_eso_vlt_at": {
+  "narrow": "no element whose whole text is the answer, with a unique selector",
+  "wide": "ok"
+ },
+ "dev3_value_fileformat_snowman": {
+  "narrow": "browser run failed the reuse checks",
+  "wide": "browser run failed"
+ },
+ "dev3_search_fileformat_heart": {
+  "narrow": "browser run failed the reuse checks",
+  "wide": "browser run failed"
+ },
+ "dev3_value_khronos_gl46": {
+  "narrow": "no element whose whole text is the answer, with a unique selector",
+  "wide": "run sent a POST request to region1.google-analytics.com"
+ }
+}

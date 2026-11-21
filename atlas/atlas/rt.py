@@ -318,6 +318,24 @@ def run_in_browser(browser, run):
                 route.fulfill(response=resp, body=body)
             ctx.route("**/*", _h)
         page = ctx.new_page()
+        # [method, url, main-frame navigation, sends a slot value]: read-only evidence for HTTP replay (compiled.py)
+        reqs = out["requests"] = []
+        vals = [str(v).casefold() for v in json.loads(env.get("ATLAS_PARAMS") or "{}").values() if str(v).strip()]
+
+        def _req(r):
+            try:
+                nav = r.is_navigation_request() and r.frame.parent_frame is None
+                write = r.method not in ("GET", "HEAD", "OPTIONS")
+                if (nav or write) and len(reqs) < 300:
+                    try:
+                        body = (r.post_data or "") if write else ""
+                    except Exception:  # noqa: BLE001 - binary body: count it as sending the value
+                        body = "\0".join(vals)
+                    sent = urllib.parse.unquote_plus(r.url + " " + body).casefold() if write else ""
+                    reqs.append([r.method, r.url, nav, any(v in sent for v in vals)])
+            except Exception:  # noqa: BLE001
+                pass
+        ctx.on("request", _req)
         try:
             out["answer"] = run(page)
         except Exception as e:  # noqa: BLE001
