@@ -77,6 +77,9 @@ def solve_batch(tasks: list[dict], model: str, concurrency: int = 4, per_site: i
 
         def solve(t):
             return solve_script(t, model, reuse=True, legacy=False)
+        prematch = _prematcher(tasks, model)
+    else:
+        prematch = None
 
     plan = plan_waves(tasks, reusable)
     wave1_left: dict[str, int] = {}
@@ -116,6 +119,8 @@ def solve_batch(tasks: list[dict], model: str, concurrency: int = 4, per_site: i
                 running[p["site"]] = running.get(p["site"], 0) + 1
             start = time.perf_counter() - t0
             try:
+                if prematch:
+                    prematch(plan, i)
                 r = solve(tasks[i])
             except Exception as e:  # noqa: BLE001 - one crashed task is recorded, the batch goes on
                 r = {"answer": None, "verified": False, "errors": [f"{type(e).__name__}: {e}"], "llm_calls": 0,
@@ -134,3 +139,24 @@ def solve_batch(tasks: list[dict], model: str, concurrency: int = 4, per_site: i
     for th in threads:
         th.join()
     return results  # type: ignore[return-value]
+
+
+def _prematcher(tasks: list[dict], model: str):
+    """ATLAS_MATCH_BATCH=1: one match call per (site, wave), made by the first task of that wave to start, so a
+    wave-2 batch sees the shapes wave 1 just saved (a match made before wave 1 would say "no shape" and write)."""
+    from .scriptgen import MATCH_BATCH_ON, prematch
+    if not MATCH_BATCH_ON():
+        return None
+    locks: dict[tuple[str, int], threading.Lock] = {}
+    done: set[tuple[str, int]] = set()
+    guard = threading.Lock()
+
+    def run(plan: list[dict], i: int) -> None:
+        k = (plan[i]["site"], plan[i]["wave"])
+        with guard:
+            lock = locks.setdefault(k, threading.Lock())
+        with lock:
+            if k not in done:
+                prematch([t for t, p in zip(tasks, plan) if (p["site"], p["wave"]) == k], model)
+                done.add(k)
+    return run

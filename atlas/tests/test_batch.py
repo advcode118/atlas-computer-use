@@ -137,3 +137,18 @@ def test_run_script_passes_state_in_env_not_os_environ(monkeypatch):
     monkeypatch.delenv("ATLAS_STORAGE_STATE", raising=False)
     runtime.run_script("x.py", key="a.com")  # anonymous key: no cookies
     assert seen["ss"] is None and "ATLAS_STORAGE_STATE" not in __import__("os").environ
+
+
+def test_batch_match_runs_once_per_site_and_wave_after_wave_one(monkeypatch):
+    """ATLAS_MATCH_BATCH=1: wave 2's batch match is made after wave 1 finished, so it can see the new shapes."""
+    from atlas import scriptgen as sg
+    log = []
+    monkeypatch.setenv("ATLAS_MATCH_BATCH", "1")
+    monkeypatch.setattr(sg, "prematch", lambda ts, model: log.append(("match", [t["id"] for t in ts])))
+    monkeypatch.setattr(sg, "solve_script", lambda t, *a, **k: log.append(("solve", t["id"])) or {"verified": True})
+    tasks = [_task("a.com", "What does the book 'X' cost?", 0), _task("a.com", "What does the book 'Y' cost?", 1),
+             _task("a.com", "What does the book 'Z' cost?", 2)]
+    batch.solve_batch(tasks, "m", concurrency=2, per_site=2, reusable=lambda t: False)
+    assert log == [("match", ["t0"]), ("solve", "t0"), ("match", ["t1", "t2"]), ("solve", "t1"), ("solve", "t2")] \
+        or log[:3] == [("match", ["t0"]), ("solve", "t0"), ("match", ["t1", "t2"])]
+    assert sum(1 for e in log if e[0] == "match") == 2
