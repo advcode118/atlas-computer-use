@@ -234,6 +234,16 @@ def grounding(res: dict, site: str) -> str | None:
     return None
 
 
+URL_LIT = re.compile(r"https?://[^\s'\"\)]+")
+
+
+def off_site_urls(code: str, site: str) -> list[str]:
+    """Absolute URLs in the code that are not on the task's site (a typo'd host, e.g. docs.godengine.org on 21 Nov,
+    fails DNS after a 30 s wait). Checked before running."""
+    want = registrable(urlparse("https://" + site.split("#")[0]).netloc)
+    return [u for u in URL_LIT.findall(code) if registrable(urlparse(u).netloc.lower()) != want]
+
+
 def check_params(code: str, params, task_text: str) -> tuple[dict, dict]:
     """Split the writer's slots into (kept, fixed). A slot is kept only if its value is verbatim in the task AND the
     code reads it by name (params["k"] / params.get("k")). Anything else is FIXED: the script still answers this
@@ -888,6 +898,9 @@ def solve_script(task: dict, model: str, max_writes: int = 3, verify_model: str 
         code = j.get("code") or ""
         try:
             guard(code, task["task"])
+            off = off_site_urls(code, site)
+            if off:
+                raise GuardError(f"URL(s) not on {site}: {off[:3]} (check the host spelling; stay on the site)")
             params, fixed = check_params(code, j.get("params"), task["task"])
         except GuardError as e:
             out["errors"].append(f"guard: {e}")

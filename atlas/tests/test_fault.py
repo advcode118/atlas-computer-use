@@ -137,3 +137,10 @@ def test_crawl_with_no_pages_and_load_errors_is_browser_blocked(tmp_path, monkey
     (tmp_path / "crawl_h2.example.json").write_text(json.dumps({"pages": [], "errors": [
         {"url": "https://h2.example/", "error": "Page.goto: net::ERR_HTTP2_PROTOCOL_ERROR at https://h2.example/"}]}))
     assert automap._crawl_block("h2.example").startswith("browser_blocked: Page.goto: net::ERR_HTTP2_PROTOCOL_ERROR")
+
+
+def test_off_site_urls_catch_a_typo_host():
+    code = "def run(page, params):\n    goto(page, 'https://docs.godengine.org/en/stable/')\n    goto(page, \"https://docs.godotengine.org/x\")"
+    assert sg.off_site_urls(code, "docs.godotengine.org") == ["https://docs.godengine.org/en/stable/"]
+    assert sg.off_site_urls("goto(page, 'https://www.godotengine.org/')", "docs.godotengine.org") == []
+
