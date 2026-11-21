@@ -17,6 +17,7 @@ import json
 import shutil
 import statistics
 import sys
+import threading
 import time
 from pathlib import Path
 
@@ -119,7 +120,13 @@ def main() -> None:
     ap.add_argument("--max-usd", type=float, default=4.0, help="stop when this run has spent this much")
     ap.add_argument("--fresh", action="store_true", help="new store copy and a new results file")
     ap.add_argument("--tag", default="")
+    ap.add_argument("--batch", type=int, default=0, help="N > 0: each phase runs through atlas.batch.solve_batch "
+                    "with concurrency N (set ATLAS_WORKERS to N too); 0 = one task after another")
+    ap.add_argument("--db", default="", help="store copy for this run (default data/atlas_shape_eval.db)")
     a = ap.parse_args()
+    global EVAL_DB
+    if a.db:
+        EVAL_DB = Path(a.db).resolve()
     out = RESULTS / f"dev3_shape_{a.model}{a.tag}.jsonl"
     if a.fresh or not EVAL_DB.exists():
         fresh_store()
@@ -131,7 +138,32 @@ def main() -> None:
     start_spent = llm.spent()
     t_run = time.perf_counter()
     print(f"spent before ${start_spent:.4f} (cap ${llm.CAP_USD}); run cap ${a.max_usd}", flush=True)
-    for ph in a.phases.split(","):
+    walls = {}
+    lock = threading.Lock()
+
+    def record(row):
+        with lock:
+            rows.append(row)
+            with out.open("a", encoding="utf-8") as fh:
+                fh.write(json.dumps(row, ensure_ascii=False) + "\n")
+            store.log_run_opt_in(row)
+            mark = {True: "OK ", False: "BAD", None: " --"}[row["correct"]] + ("  FALSE-ACCEPT" if row["false_accept"] else "")
+            print(f"  {row['phase']} {mark} {row['task_id']:<40} {row['path']:<6} {row['llm_calls']} calls "
+                  f"${row['usd']:.4f} {row['latency_s']}s {str(row['answer'])[:40]!r}", flush=True)
+        return row
+
+    for ph in (a.phases.split(",") if a.batch else []):
+        todo = [t for t in tasks_for(ph, ids) if (ph, t["id"]) not in done]
+        if llm.spent() - start_spent >= a.max_usd:
+            print(f"STOP: run spent ${llm.spent() - start_spent:.4f} >= ${a.max_usd}", flush=True)
+            break
+        from atlas import batch
+        t_ph = time.perf_counter()
+        batch.solve_batch(todo, a.model, concurrency=a.batch, per_site=2,
+                          solve=lambda t, ph=ph: record(run_one(t, ph, a.model)))
+        walls[ph] = round(time.perf_counter() - t_ph, 1)
+        print(f"phase {ph} done in {walls[ph]:.0f}s", flush=True)
+    for ph in ([] if a.batch else a.phases.split(",")):
         t_ph = time.perf_counter()
         for t in tasks_for(ph, ids):
             if (ph, t["id"]) in done:
@@ -148,12 +180,16 @@ def main() -> None:
             print(f"  {ph} {mark} {t['id']:<40} {row['path']:<6} {row['llm_calls']} calls ${row['usd']:.4f} "
                   f"{row['latency_s']}s {str(row['answer'])[:40]!r}", flush=True)
         else:
-            print(f"phase {ph} done in {time.perf_counter() - t_ph:.0f}s", flush=True)
+            walls[ph] = round(time.perf_counter() - t_ph, 1)
+            print(f"phase {ph} done in {walls[ph]:.0f}s", flush=True)
             continue
         break
     print(f"run wall {time.perf_counter() - t_run:.0f}s, spent ${llm.spent() - start_spent:.4f}", flush=True)
     md = RESULTS / f"dev3_shape_{a.model}{a.tag}.md"
-    md.write_text(f"# dev3 reuse by task shape, {a.model}\n\n{summarize(rows)}\n", encoding="utf-8")
+    wl = ", ".join(f"{k} {v:.0f} s" for k, v in walls.items())
+    mode = f"batch {a.batch}" if a.batch else "sequential"
+    md.write_text(f"# dev3 reuse by task shape, {a.model}\n\n{mode}; phase wall time (this invocation): {wl}\n\n"
+                  f"{summarize(rows)}\n", encoding="utf-8")
     print(summarize(rows))
 
 
