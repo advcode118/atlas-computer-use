@@ -145,12 +145,13 @@ def _no_model(*a, **k):
     raise RuntimeError("model call during zero-model mapping")
 
 
-def map_site_nollm(site: str, log=print) -> dict:
+def map_site_nollm(site: str, log=print, recrawl: bool = False) -> dict:
     """mapper.map_site with the two model steps replaced by code; any model call is an error."""
     saved = (llm.call, llm.claude_call)
     llm.call = llm.claude_call = _no_model  # belt and braces: prove $0
     try:
-        return mapper.map_site(site, model=MODEL_TAG, log=log, labeller=label_templates, actions=site_actions)
+        return mapper.map_site(site, model=MODEL_TAG, log=log, labeller=label_templates, actions=site_actions,
+                               recrawl=recrawl)
     finally:
         llm.call, llm.claude_call = saved
 

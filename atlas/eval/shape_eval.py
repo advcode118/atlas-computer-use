@@ -64,6 +64,8 @@ def run_one(task: dict, phase: str, model: str) -> dict:
     except Exception as e:  # noqa: BLE001 - a crashed row is recorded, the run goes on
         r = {"errors": [f"{type(e).__name__}: {e}"], "verified": False, "llm_calls": 0, "usd": 0.0, "timing_s": {}}
     g = grade(task, r) if r.get("last_run") or r.get("answer") else {"pass": False, "verdict": "no_run"}
+    from eval.fault import fault_of
+    fault, external = fault_of(task, r, g.get("pass"))
     return {"phase": phase, "variant": task["variant"], "task_id": task["id"], "base_id": task["base_id"],
             "kind": task["kind"], "site": task["site"], "model": model,
             "path": r.get("reuse") or ("write" if r.get("shots") else "none"),
@@ -73,7 +75,8 @@ def run_one(task: dict, phase: str, model: str) -> dict:
             "usd": r.get("usd", 0.0), "latency_s": round(time.perf_counter() - t0, 2), "timing_s": r.get("timing_s"),
             "shape_key": r.get("shape_key"), "shape": r.get("shape"), "params": r.get("params"),
             "match": r.get("match"), "shapes_seen": r.get("shapes_seen"), "errors": (r.get("errors") or [])[-4:],
-            "grade_reason": g.get("reason"), "ts": time.strftime("%Y-%m-%dT%H:%M:%S")}
+            "grade_reason": g.get("reason"), "fault": fault, "external": external,
+            "ts": time.strftime("%Y-%m-%dT%H:%M:%S")}
 
 
 def _pct(xs, q):
@@ -82,18 +85,23 @@ def _pct(xs, q):
 
 
 def summarize(rows: list[dict]) -> str:
-    L = ["| phase | n | pass | false accepts | abstain | exact / shape / write | calls/task | $/task | "
-         "median s | mean s | p90 s |", "|---|---|---|---|---|---|---|---|---|---|---|"]
+    from eval.fault import classify_rows
+    classify_rows(rows)  # rows from before 21 Nov have no fault field: probe the site now
+    L = ["Pass counts only tasks the site let us attempt: rows that failed because the site was down or challenged "
+         "us (external) are left out of n. Every other failure is ours.", "",
+         "| phase | n (ours) | pass | ours failed | external | false accepts | exact / shape / write | calls/task | "
+         "$/task | median s | mean s | p90 s |", "|---|---|---|---|---|---|---|---|---|---|---|---|"]
     tim = {}
     for ph in PHASES:
         rs = [r for r in rows if r["phase"] == ph]
         if not rs:
             continue
-        n = len(rs)
+        ext = sum(r.get("fault") == "external" for r in rs)
+        n = len(rs) - ext
         lat = [r["latency_s"] for r in rs]
-        paths = [sum(r["path"] == p for r in rs) for p in ("exact", "shape", "write")]
+        paths = [sum(r["path"].startswith(p) for r in rs) for p in ("exact", "shape", "write")]
         L.append(f"| {ph} {PHASES[ph]} | {n} | {sum(r['correct'] is True for r in rs)}/{n} | "
-                 f"{sum(r['false_accept'] for r in rs)} | {sum(not r['verified'] for r in rs)} | "
+                 f"{sum(r.get('fault') == 'ours' for r in rs)} | {ext} | {sum(r['false_accept'] for r in rs)} | "
                  f"{' / '.join(map(str, paths))} | {statistics.mean(r['llm_calls'] for r in rs):.2f} | "
                  f"{statistics.mean(r['usd'] for r in rs):.4f} | {statistics.median(lat):.1f} | "
                  f"{statistics.mean(lat):.1f} | {_pct(lat, 0.9):.1f} |")

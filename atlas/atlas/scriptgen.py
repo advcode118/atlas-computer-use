@@ -37,7 +37,7 @@ from concurrent.futures import FIRST_COMPLETED, Future, ThreadPoolExecutor, wait
 from pathlib import Path
 from urllib.parse import urlparse
 
-from . import compiled, llm, lookup, store
+from . import compiled, llm, lookup, siteprobe, store
 from .actions import catalog
 from .codegen import classify
 from .runtime import forms_summary, run_script, site_of
@@ -75,8 +75,12 @@ Rules:
 - Prefer map selectors and known URLs. When a needed element is not in the map, locate it by visible text or role
   (page.get_by_role("link", name=..., exact=True), page.get_by_text(...)); after clicks that change content, wait
   (wait_for_load_state("networkidle") or wait_for_selector).
-- Never sign in, never type a password or any credential, even one shown on the page: signing in is not your job.
-  If the page needs a sign-in, raise RuntimeError("SIGN_IN_REQUIRED").
+- Never type a password or credential that the task does not spell out (not one shown on the page, not an
+  invented one). When the TASK itself gives one (e.g. "register with user name x and password Demo1234"), type
+  exactly that value, written as a string literal in the code (not via params). If the page needs a sign-in the
+  task gives no credentials for, raise RuntimeError("SIGN_IN_REQUIRED").
+- Menus and sidebars often hold hidden copies of the same link: use page.get_by_role(...) or add :visible to CSS
+  locators. After typing into a search box, submit it and wait for the results before reading them.
 - Stay on the site. No other imports, no files, no network calls besides the page. Under 40 lines. Raise
   RuntimeError("why") if the page is not what you expected instead of returning a guess."""
 
@@ -225,7 +229,7 @@ def grounding(res: dict, site: str) -> str | None:
     host = urlparse(res.get("final_url") or "").netloc
     if not host or registrable(host) != registrable(urlparse("https://" + site).netloc or site):
         return f"ended off-site at {res.get('final_url')}"
-    if fold(ans) not in fold(res.get("final_text")):
+    if fold(ans) not in fold(res.get("final_text")) and fold(ans) != fold(res.get("final_title")):
         return f"answer {str(ans)[:120]!r} is not verbatim on the final page"
     return None
 
@@ -742,8 +746,18 @@ def solve_script(task: dict, model: str, max_writes: int = 3, verify_model: str 
         return out
 
     if not m:
-        out["errors"].append(f"no active map for {site}")
-        return done()
+        from . import automap
+        t = time.perf_counter()
+        m, info = automap.ensure_map(site, start)
+        tick("automap", t)
+        out["automap"] = info
+        if not m:
+            if info.get("external"):
+                out["external"] = info["external"]
+            out["errors"].append(f"no active map for {site}: {info.get('external') or info.get('error')}")
+            return done()
+        out["map_version"] = m.get("version")
+        start = start or m["base_url"]
 
     def accept(res, how, entry=None, params=None):
         t = time.perf_counter()
@@ -887,6 +901,12 @@ def solve_script(task: dict, model: str, max_writes: int = 3, verify_model: str 
             out["errors"].append(f"shot {shot}: needs a signed-in state; map and run with auth_state (no repair)")
             out["needs_sign_in"] = True
             return "stop", ""
+        if why is not None and start:  # did the script fail, or is the site down / challenging us?
+            ext = siteprobe.external_reason(siteprobe.probe(start))
+            if ext:
+                out["errors"].append(f"shot {shot}: {why}; site check: {ext} (no repair)")
+                out["external"] = ext
+                return "stop", ""
         if why is None:
             script_answer = res["answer"]
             vj = _verify(task, res, verify_model or model, spend, out, f"shot {shot}")
