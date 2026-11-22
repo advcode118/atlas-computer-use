@@ -168,6 +168,7 @@ def test_spec_guess_needs_every_example_value_in_the_task():
 
 def test_spec_run_is_used_when_the_matcher_agrees(world, monkeypatch):
     monkeypatch.setenv("ATLAS_SPEC", "1")
+    monkeypatch.setenv("ATLAS_INTENT", "0")  # spec is the mechanism under test; intent is tested in test_drift
     world.seed()
     k1 = next(s["key"] for s in store.shapes_for(SITE) if s["shape"].startswith("price"))
     world.match = {"key": k1, "params": {"title": "Sharp Objects"}}
@@ -180,6 +181,7 @@ def test_spec_run_is_used_when_the_matcher_agrees(world, monkeypatch):
 def test_spec_run_is_thrown_away_when_the_matcher_disagrees(world, monkeypatch):
     """The matcher, not the guess, decides: a different slot value means the script runs again with the matcher's."""
     monkeypatch.setenv("ATLAS_SPEC", "1")
+    monkeypatch.setenv("ATLAS_INTENT", "0")  # spec is the mechanism under test; intent is tested in test_drift
     world.seed()
     k1 = next(s["key"] for s in store.shapes_for(SITE) if s["shape"].startswith("price"))
     world.match = {"key": k1, "params": {"title": "Tipping the Velvet"}}

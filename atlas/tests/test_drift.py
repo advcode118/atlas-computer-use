@@ -113,7 +113,8 @@ class World:
                 "run_s": 0.01}
 
     def seed(self, shape=SHAPE, slots=None, site=SITE, task=EX, fingerprint=None, code=None):
-        path = self.tmp / f"{site.replace('.', '_')}.py"
+        self._seed_n = getattr(self, "_seed_n", 0) + 1
+        path = self.tmp / f"{self._seed_n}_{site.replace('.', '_')}.py"
         path.write_text("# --- end helpers ---\n" + (code or CODE) + "\n_OBS_JS = 'x'", encoding="utf-8")
         key = store.save_shape(site, shape, "book", slots or {"title": "Sharp Objects"}, str(path),
                                sg.answer_sig("£47.82"), task, fingerprint=fingerprint)
@@ -231,7 +232,7 @@ def test_patch_cannot_sneak_a_credential_fill(world):
     world.fail_runs = 1
     world.patch = {"edits": [{"op": "prepend", "code": "page.fill('input[name=password]', 'hunter2')"}]}
     got = sg.solve_script(world.task(EX), "fake", reuse=True)
-    assert "write" in world.calls and got.get("patched") is not True
+    assert "patch rejected" in "; ".join(got["errors"]) and got.get("patched") is not True
     assert not any("hunter2" in Path(p).read_text() for p, _, _ in world.runs)
 
 
@@ -245,6 +246,18 @@ def test_reworded_task_finds_the_script_with_no_match_call(world):
     got = sg.solve_script(world.task("How much does 'Sharp Objects' cost?"), "fake", reuse=True)
     assert got["verified"] and got["answer"] == "£47.82" and got["reuse"] == "intent"
     assert "match" not in world.calls and world.calls == ["verify"]
+
+
+def test_intent_picks_the_asked_item_when_two_are_named(world):
+    """"What does 'A' cost, now that 'B' sold out?" — the slot value is the item in the slot's position,
+    not the example's value merely mentioned in passing. (The verbatim-fill version of this test returned
+    the passing book's price.)"""
+    html = (FIX / "book_v1.html").read_text()
+    world.seed(fingerprint=drift.skeleton_tokens(html))
+    world.fetched["https://books.toscrape.com/catalogue/sharp-objects_331/index.html"] = html
+    got = sg.solve_script(world.task("What does the book 'Tipping the Velvet' cost, "
+                                     "now that 'Sharp Objects' is sold out?"), "fake", reuse=True)
+    assert got["verified"] and got["answer"] == "£53.74" and got["params"]["title"] == "Tipping the Velvet"
 
 
 def test_preflight_blocks_a_changed_entry_page(world):
@@ -289,7 +302,8 @@ def test_moved_domain_wrong_match_falls_through(world):
     assert not got.get("verified")
 
 
-def test_intent_lookup_unit():
+def test_intent_lookup_unit(monkeypatch):
+    monkeypatch.setattr(store, "all_indexed", lambda: [])
     shapes = [{"key": "k1", "shape": "price of the book {title}", "slots": {"title": "Sharp Objects"},
                "example_task": "What does the book 'Sharp Objects' cost?"},
               {"key": "k2", "shape": "UPC of the book {title}", "slots": {"title": "Sharp Objects"},
@@ -299,6 +313,40 @@ def test_intent_lookup_unit():
     assert hit["key"] == "k1" and params == {"title": "Sharp Objects"} and mode == "reword"
     hit, _, _, _ = drift.intent_candidate({"task": "Who wrote 'Sharp Objects'?", "site": SITE}, SITE, shapes)
     assert hit is None  # different question kind: not an intent match
+
+
+# --- globe: the zero-call drift sweep --------------------------------------------------------------------------------
+
+def test_globe_sweep_counts(world, monkeypatch):
+    """Three saved scripts: one clean replay (pass), one that still answers on a moved page kind
+    (drift -> healed), one that fails its checks (broken). The drifted shape gets the new
+    fingerprint saved."""
+    world.seed()
+    k2 = world.seed(shape="UPC of the book {title}", slots={"title": "Sharp Objects"},
+                    task="Give the UPC of 'Sharp Objects'.",
+                    code="def run(page, params):\n    goto(page, 'https://books.toscrape.com/x')\n    return read_field(page, 'td.upc')")
+    world.seed(shape="category of the book {title}", slots={"title": "Sharp Objects"},
+               task="Which category is 'Sharp Objects' in?",
+               code="def run(page, params):\n    goto(page, 'https://books.toscrape.com/x')\n    return read_field(page, 'a.crumb')")
+    monkeypatch.setattr(sg, "final_template", lambda m, url: "book_v2" if "v2" in url else "book")
+
+    def run(path, params, site):
+        src = Path(path).read_text()
+        if "a.crumb" in src:
+            return {"answer": None, "final_url": f"https://{site}/x", "final_text": "oops", "error": "TimeoutError"}
+        if "td.upc" in src:
+            return {"answer": "£53.74", "final_url": f"https://{site}/v2/p", "final_text": "now £53.74", "error": None}
+        return {"answer": "£47.82", "final_url": f"https://{site}/p", "final_text": "it costs £47.82", "error": None}
+
+    def check(res, entry, site):
+        return sg.reuse_check(res, site, world.maps.get(site), entry, exact=True)
+
+    rep = drift.sweep(run, check)
+    assert rep["counts"] == {"pass": 1, "drift": 1, "broken": 1, "healed": 1}
+    sh2 = next(s for s in store.shapes_for(SITE) if s["key"] == k2)
+    assert sh2["template"] == "book_v2"      # healed: the new fingerprint is saved
+    rep = drift.sweep(run, check)
+    assert rep["counts"]["pass"] == 2 and rep["counts"]["drift"] == 0  # next sweep is clean
 
 
 # --- fingerprint helpers (offline, fixture HTML) -------------------------------------------------------------------

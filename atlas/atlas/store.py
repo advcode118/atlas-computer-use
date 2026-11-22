@@ -82,7 +82,7 @@ CREATE TABLE IF NOT EXISTS scripts(site TEXT, task_key TEXT, path TEXT, map_vers
   code TEXT, PRIMARY KEY(site, task_key));
 CREATE TABLE IF NOT EXISTS shapes(site TEXT, shape_key TEXT, shape TEXT, template TEXT, slots_json TEXT, path TEXT,
   map_version INTEGER, answer_sig_json TEXT, example_task TEXT, verified_at TEXT, uses INTEGER DEFAULT 0,
-  fails INTEGER DEFAULT 0, fixed_json TEXT, code TEXT, PRIMARY KEY(site, shape_key));
+  fails INTEGER DEFAULT 0, fixed_json TEXT, code TEXT, fingerprint_json TEXT, PRIMARY KEY(site, shape_key));
 CREATE TABLE IF NOT EXISTS compiled(site TEXT, task_key TEXT, entry_json TEXT, map_version INTEGER, made_at TEXT,
   uses INTEGER DEFAULT 0, canary_ok INTEGER DEFAULT 0, canary_fail INTEGER DEFAULT 0, disabled INTEGER DEFAULT 0,
   PRIMARY KEY(site, task_key));
@@ -101,7 +101,7 @@ COLS = {t: tuple(v.split()) for t, v in {
     "action_fts": "site version action doc", "page_fts": "site url visited label doc",
     "scripts": "site task_key path map_version verified_at code",
     "shapes": "site shape_key shape template slots_json path map_version answer_sig_json example_task verified_at "
-              "uses fails fixed_json code",
+              "uses fails fixed_json code fingerprint_json",
     "compiled": "site task_key entry_json map_version made_at uses canary_ok canary_fail disabled",
     "task_index": "site task_key shape_key params_json map_version answer_sig_json verified_at",
     "runs": "tag ts task_id row_json"}.items()}
@@ -171,7 +171,7 @@ def _sqlite(path: Path) -> sqlite3.Connection:
     c.executescript(SCHEMA)
     # 20 Nov: slots fixed to one value (not reusable) are stored with the shape; 21 Nov: script source in the DB
     for q in ("ALTER TABLE shapes ADD COLUMN fixed_json TEXT", "ALTER TABLE shapes ADD COLUMN code TEXT",
-              "ALTER TABLE scripts ADD COLUMN code TEXT"):
+              "ALTER TABLE scripts ADD COLUMN code TEXT", "ALTER TABLE shapes ADD COLUMN fingerprint_json TEXT"):
         try:
             c.execute(q)
         except sqlite3.OperationalError:
@@ -467,29 +467,38 @@ def shape_key(shape: str, template: str | None, slots) -> str:
 
 @_retry
 def save_shape(site: str, shape: str, template: str | None, slots: dict, path: str, answer_sig: dict,
-               task_text: str, fixed: dict | None = None) -> str:
+               task_text: str, fixed: dict | None = None, fingerprint=None,
+               live_verified: bool = False) -> str:
     """A verified, parameterised script. slots = {name: example value from the task that verified it};
-    fixed = slots the script reads but that are not reusable, always passed with these values."""
+    fixed = slots the script reads but that are not reusable, always passed with these values.
+    fingerprint = DOM skeleton tokens of the script's entry page (drift preflight). live_verified =
+    verified against the live site with no map (a moved host before any map exists): stored with a NULL
+    map_version, so a later re-map does not invalidate it."""
     k = shape_key(shape, template, slots)
     with tx() as c:
         upsert(c, "shapes", {"site": site, "shape_key": k, "shape": shape, "template": template,
-                             "slots_json": json.dumps(slots), "path": path, "map_version": active_version(site),
+                             "slots_json": json.dumps(slots), "path": path,
+                             "map_version": None if live_verified else active_version(site),
                              "answer_sig_json": json.dumps(answer_sig), "example_task": task_text,
                              "verified_at": now(), "uses": 0, "fails": 0, "fixed_json": json.dumps(fixed or {}),
-                             "code": read_code(path)})
+                             "code": read_code(path),
+                             "fingerprint_json": json.dumps(sorted(fingerprint)) if fingerprint else None})
     return k
 
 
 def shapes_for(site: str) -> list[dict]:
-    """Shapes verified against the ACTIVE map version (a re-map invalidates them, like exact-task scripts).
+    """Shapes verified against the ACTIVE map version (a re-map invalidates them, like exact-task scripts),
+    plus shapes verified on the live site with no map (map_version IS NULL: moved-host saves).
     "path" is a local file (materialised from the stored source when the saved path is not on this machine)."""
     c = conn()
     rows = c.execute("SELECT s.shape_key, s.shape, s.template, s.slots_json, s.path, s.answer_sig_json, s.example_task, "
-                     "s.uses, s.fails, s.fixed_json FROM shapes s JOIN active a ON a.site=s.site AND "
-                     "a.version=s.map_version WHERE s.site=? ORDER BY s.uses DESC, s.verified_at DESC", (site,)).fetchall()
+                     "s.uses, s.fails, s.fixed_json, s.fingerprint_json FROM shapes s LEFT JOIN active a "
+                     "ON a.site=s.site AND a.version=s.map_version WHERE s.site=? AND "
+                     "(s.map_version IS NULL OR a.version IS NOT NULL) ORDER BY s.uses DESC, s.verified_at DESC",
+                     (site,)).fetchall()
     out = [{"key": r[0], "shape": r[1], "template": r[2], "slots": json.loads(r[3]), "path": r[4],
             "answer_sig": json.loads(r[5] or "{}"), "example_task": r[6], "uses": r[7], "fails": r[8],
-            "fixed": json.loads(r[9] or "{}")} for r in rows]
+            "fixed": json.loads(r[9] or "{}"), "fingerprint": json.loads(r[10] or "null") or []} for r in rows]
     for s in out:  # the source crosses the network only for scripts whose file is not on this machine
         if s["path"] and not Path(s["path"]).exists():
             r = c.execute("SELECT code FROM shapes WHERE site=? AND shape_key=?", (site, s["key"])).fetchone()
@@ -513,15 +522,40 @@ def index_task(site: str, task_text: str, key: str, params: dict, answer_sig: di
 
 
 def indexed_task(site: str, task_text: str) -> dict | None:
-    """Exact repeat of a task answered before, on the active map version: its shape and slot values."""
-    c = conn()
-    r = c.execute("SELECT t.shape_key, t.params_json, t.answer_sig_json FROM task_index t JOIN active a "
-                  "ON a.site=t.site AND a.version=t.map_version WHERE t.site=? AND t.task_key=?",
-                  (site, _task_key(task_text))).fetchone()
+    """Exact repeat of a task answered before: its shape and slot values. Version validity is the
+    shape's job (shapes_for): stale map-version shapes drop out, NULL-version (live-verified) ones
+    survive a re-map."""
+    r = conn().execute("SELECT shape_key, params_json, answer_sig_json FROM task_index "
+                       "WHERE site=? AND task_key=?", (site, _task_key(task_text))).fetchone()
     if not r:
         return None
     sh = next((s for s in shapes_for(site) if s["key"] == r[0]), None)
     return sh and {**sh, "params": json.loads(r[1]), "answer_sig": json.loads(r[2] or "{}") or sh["answer_sig"]}
+
+
+def all_indexed() -> list[dict]:
+    """Every indexed task on every site — the pool the cross-host intent lookup searches (drift.py)."""
+    rows = conn().execute("SELECT site, task_key, shape_key, params_json FROM task_index").fetchall()
+    return [{"site": r[0], "task_key": r[1], "shape_key": r[2], "params": json.loads(r[3] or "{}")}
+            for r in rows]
+
+
+@_retry
+def update_shape_template(site: str, key: str, template: str) -> None:
+    """Fix 1: a verified replay landed on a different page kind — save the new fingerprint instead of
+    re-flagging it as drift on every later replay."""
+    with tx() as c:
+        c.execute("UPDATE shapes SET template=? WHERE site=? AND shape_key=?", (template, site, key))
+        _event(c, site, None, "fingerprint_drift", json.dumps({"shape": key, "template": template}))
+
+
+@_retry
+def update_shape_script(site: str, key: str, path: str) -> None:
+    """Fix 3: a verified patch replaced the saved script body."""
+    with tx() as c:
+        c.execute("UPDATE shapes SET path=?, code=?, verified_at=? WHERE site=? AND shape_key=?",
+                  (path, read_code(path), now(), site, key))
+        _event(c, site, None, "script_patched", json.dumps({"shape": key, "path": path}))
 
 
 @_retry

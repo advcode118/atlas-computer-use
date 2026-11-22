@@ -37,7 +37,7 @@ from concurrent.futures import FIRST_COMPLETED, Future, ThreadPoolExecutor, wait
 from pathlib import Path
 from urllib.parse import urlparse
 
-from . import compiled, llm, lookup, siteprobe, store
+from . import compiled, drift, llm, lookup, siteprobe, store
 from .actions import catalog
 from .codegen import classify
 from .runtime import forms_summary, run_script, site_of
@@ -103,6 +103,17 @@ question (its shape) and takes slot values. Return JSON {"key": "<shape key or e
 - Pick a shape only if it answers exactly the kind of question the task asks, on the same kind of page, and needs
   nothing the task does not give. A similar topic is not enough. If none fits exactly, return key "".
 - Fill every slot of the chosen shape with text copied VERBATIM from the new task (no rewording, no translation)."""
+
+PATCHER = """A saved browser script no longer finishes its task — the site changed around it. You get the script's
+numbered steps (the body of run(page, params)), the failure, and what the page showed at the end. Repair it
+with the fewest edits. Each edit:
+  {"op": "replace", "step": <1-based step>, "code": "<replacement lines>"}
+  {"op": "insert_before"|"insert_after", "step": <1-based step>, "code": "<new lines>"}
+  {"op": "prepend"|"append", "code": "<new lines>"}   -- before the first / after the last step, no step number
+A newly inserted screen (cookie banner, age gate, interstitial) usually needs prepend: dismiss it before the
+old steps run. Code uses the same helpers the script already uses (goto, click, fill, read_field, page,
+params). Answer verbatim page text only; never enter credentials; never buy/pay/delete/send/confirm.
+Return JSON {"edits": [...], "reason": "<one line>"} — or {"edits": [], "reason": "<why no step edit fixes it>"}."""
 
 OBS_JS = r"""() => {
   const root = document.querySelector("main, [role=main], #content, article") || document.body;
@@ -347,7 +358,10 @@ def reuse_check(res: dict, site: str, m: dict | None, entry: dict, exact: bool) 
     want = entry.get("template")
     got = final_template(m, res.get("final_url"))
     if want and got != want:
-        return f"ended on page kind {got} instead of {want}"
+        # Fix 1: the page fingerprint moved (A/B variant, new banner, new copy) while the answer is still
+        # grounded and in the right form. Not a refusal: drift is recorded and the new fingerprint is
+        # saved when the run is accepted.
+        res["drift"] = {"template_want": want, "template_got": got}
     return sig_mismatch(entry.get("answer_sig") or {}, res.get("answer"), exact)
 
 
@@ -356,7 +370,7 @@ def write_file(site: str, task_text: str, code: str, shot: int) -> Path:
     slug = re.sub(r"[^a-z0-9]+", "_", task_text.lower())[:40].strip("_")
     d = OUT / site / "model"
     d.mkdir(parents=True, exist_ok=True)
-    hdr = "# Atlas model-written script (shot %d). Task: %s\n" % (shot, " ".join(task_text[:200].split()))
+    hdr = "# Atlas model-written script (shot %s). Task: %s\n" % (shot, " ".join(task_text[:200].split()))
     src = hdr + RT + "\n\n" + code.strip() + "\n\n\n" + f"_OBS_JS = {OBS_JS!r}\n" + OBS_MAIN + "\n"
     p = d / f"{slug}_{h}.py"
     p.write_text(src, encoding="utf-8")
@@ -757,8 +771,135 @@ def solve_script(task: dict, model: str, max_writes: int = 3, verify_model: str 
                                                        and not k.endswith("_bg")), 3)
         return out
 
+    def accept(res, how, entry=None, params=None):
+        t = time.perf_counter()
+        out.update(answer=res["answer"], ok_run=True, verified=True, reuse=how)
+        if res.get("drift"):
+            out["drift"] = res["drift"]
+        if entry:
+            out.update(shape_key=entry["key"], shape=entry["shape"], params=params)
+            if how:
+                store.shape_used(site, entry["key"], True)
+            if res.get("drift"):  # Fix 1: keep the pass, save the page kind actually seen
+                store.update_shape_template(site, entry["key"], res["drift"]["template_got"])
+            store.index_task(site, task["task"], entry["key"], params or {}, entry.get("answer_sig") or {})
+        tick("store", t)
+        return done()
+
+    patched = [False]  # one repair call per task, whichever replay is refused first
+
+    def try_patch(entry, params, res, why):
+        """Fix 3: a refused replay gets ONE repair call whose edits may replace, insert or prepend steps
+        in the saved script (a new cookie banner heals by prepending a dismissal). The patched code goes
+        through guard() and off-site checks like a write, then the same reuse checks and the verifier."""
+        if not drift.PATCH_ON() or patched[0] or not entry or not Path(entry["path"]).exists():
+            return None
+        patched[0] = True
+        code = _code_of(entry["path"])
+        if not code.strip():
+            return None
+        try:
+            steps = drift.numbered_steps(code)
+        except drift.PatchError as e:
+            out["errors"].append(f"patch: {e}")
+            return None
+        r = llm.call(model, PATCHER,
+                     f"Task: {task['task']}\n\nScript steps:\n{steps}\n\nReplay failure: {why}\n\n"
+                     f"What it saw at the end:\n{observe_text(res, 3000)}",
+                     max_out=2500, tag=f"patch:{task.get('id', '')}")
+        spend(r, "patch_llm")
+        j = r["json"] if isinstance(r["json"], dict) else {}
+        edits = j.get("edits")
+        if not edits:
+            out["errors"].append(f"patch: {j.get('reason') or 'no edits'}")
+            return None
+        try:
+            new_code = drift.apply_patch(code, edits)
+            guard(new_code, task["task"])
+            off = off_site_urls(new_code, site)
+            if off:
+                raise GuardError(f"URL(s) not on {site}: {off[:3]}")
+        except (drift.PatchError, GuardError) as e:
+            out["errors"].append(f"patch rejected: {e}")
+            return None
+        path = write_file(site, task["task"], new_code, "patch")
+        out["scripts"].append(str(path))
+        res2 = run(path, {**entry.get("fixed", {}), **params})
+        why2 = reuse_check(res2, site, m, entry, exact=True)
+        if why2 is not None:
+            out["errors"].append(f"patched run: {why2}")
+            return None
+        vj = _verify(task, res2, verify_model or model, spend, out, "patch")
+        span = (vj.get("answer_span") or "").strip()
+        if vj.get("verdict") != "pass":
+            out["errors"].append(f"patched run: verifier: {vj.get('reason', 'fail')}")
+            return None
+        if span and fold(span) in fold(res2.get("final_text")):
+            res2["answer"] = span
+        store.update_shape_script(site, entry["key"], str(path))
+        out["patched"] = True
+        return accept(res2, "patched", entry, {**entry.get("fixed", {}), **params})
+
+    def try_intent(scope: str, shapes: list[dict] | None = None):
+        """Fix 2: intent lookup with no match call. scope "site": a reworded task on this site; "host":
+        the same task indexed on another site (a moved domain). A cheap preflight — load the script's
+        entry page and compare DOM fingerprints — gates the replay, and the same reuse checks and the
+        verifier still decide: a wrong match falls through, it never returns a wrong answer."""
+        if not drift.INTENT_ON():
+            return None
+        t = time.perf_counter()
+        entry, params, mode, src = drift.intent_candidate(task, site, shapes if scope == "site" else None)
+        tick("intent_lookup", t)
+        if entry is None:
+            return None
+        code = _code_of(entry["path"])
+        if not code.strip():
+            return None
+        t = time.perf_counter()
+        ok, sk, why = drift.preflight(task, entry, code, site, mode, src)
+        tick("preflight", t)
+        if not ok:
+            out["errors"].append(f"intent {entry['key']}: {why}")
+            return None
+        path = entry["path"]
+        if mode == "host":
+            try:
+                new_code = drift.retarget(code, src, site)
+                guard(new_code, task["task"])
+            except GuardError as e:
+                out["errors"].append(f"intent {entry['key']} retarget: {e}")
+                return None
+            entry = {**entry, "template": None}  # the source map's page kind means nothing here
+            path = str(write_file(site, task["task"], new_code, "intent"))
+        params = {**entry.get("fixed", {}), **params}
+        out["match"] = {"key": entry["key"], "params": params, "reason": f"intent ({mode})", "by": "intent"}
+        res = run(path, params)
+        out["scripts"].append(path)
+        why = reuse_check(res, site, m, entry, exact=(mode == "host"))
+        if why is None:
+            vj = _verify(task, res, verify_model or model, spend, out, f"intent {mode}")
+            span = (vj.get("answer_span") or "").strip()
+            if vj.get("verdict") == "pass":
+                if span and fold(span) in fold(res.get("final_text")):
+                    res["answer"] = span
+                if mode == "host":  # retargeted + verified: save it under the new host, alive across re-maps
+                    sig = {**answer_sig(res["answer"]), "fix": {}}
+                    k = store.save_shape(site, entry["shape"], final_template(m, res.get("final_url")),
+                                         params, path, sig, task["task"], entry.get("fixed"),
+                                         fingerprint=sorted(sk) if sk else None, live_verified=not m)
+                    entry = {"key": k, "shape": entry["shape"], "answer_sig": sig}
+                return accept(res, "intent" if mode == "reword" else "intent_host", entry, params)
+            why = f"verifier: {vj.get('reason', 'fail')}. Next: {vj.get('next', '')}"
+        store.shape_used(site, entry["key"], False)
+        out["errors"].append(f"intent {entry['key']} refused: {why}")
+        return None
+
     if not m:
         from . import automap
+        if reuse:
+            got = try_intent("host")  # a moved domain may already have this task's script on the old host
+            if got is not None:
+                return got
         t = time.perf_counter()
         m, info = automap.ensure_map(site, start)
         tick("automap", t)
@@ -770,17 +911,6 @@ def solve_script(task: dict, model: str, max_writes: int = 3, verify_model: str 
             return done()
         out["map_version"] = m.get("version")
         start = start or m["base_url"]
-
-    def accept(res, how, entry=None, params=None):
-        t = time.perf_counter()
-        out.update(answer=res["answer"], ok_run=True, verified=True, reuse=how)
-        if entry:
-            out.update(shape_key=entry["key"], shape=entry["shape"], params=params)
-            if how:
-                store.shape_used(site, entry["key"], True)
-            store.index_task(site, task["task"], entry["key"], params or {}, entry.get("answer_sig") or {})
-        tick("store", t)
-        return done()
 
     ctx_box: list[str] = []
 
@@ -827,6 +957,9 @@ def solve_script(task: dict, model: str, max_writes: int = 3, verify_model: str 
                 return accept(res, "exact", ix, ix["params"])
             store.shape_used(site, ix["key"], False)
             out["errors"].append(f"exact replay refused: {why}")
+            got = try_patch(ix, ix["params"], res, why)
+            if got is not None:
+                return got
         elif legacy:
             hit = store.verified_script(site, task["task"])
             if hit and Path(hit).exists():
@@ -847,6 +980,9 @@ def solve_script(task: dict, model: str, max_writes: int = 3, verify_model: str 
             why, by = "same wording as the shape's example task", "template"
             spec_run = None
             if not hit:
+                got = try_intent("site", shapes)  # reworded task, same slot values: no model call either
+                if got is not None:
+                    return got
                 pre = PREMATCHED.pop((site, fold(task["task"])), None) if MATCH_BATCH_ON() else None
                 if pre and (not pre["key"] or any(s["key"] == pre["key"] for s in shapes)):
                     hit = next((s for s in shapes if s["key"] == pre["key"]), None)
@@ -892,6 +1028,9 @@ def solve_script(task: dict, model: str, max_writes: int = 3, verify_model: str 
                     why = f"verifier: {vj.get('reason', 'fail')}. Next: {vj.get('next', '')}"
                 store.shape_used(site, hit["key"], False)
                 out["errors"].append(f"shape {hit['key']} refused: {why}")
+                got = try_patch(hit, params, res, why)
+                if got is not None:
+                    return got
                 feedback = (f"\n\nA saved script for a similar task ({hit['shape']}) was run with params "
                             f"{json.dumps(params, ensure_ascii=False)} and did not finish this task: {why}\n"
                             f"Its code:\n{_code_of(hit['path'])[:3000]}\nWhat it saw at the end:\n"
@@ -940,7 +1079,9 @@ def solve_script(task: dict, model: str, max_writes: int = 3, verify_model: str 
                 shape = fix_shape(" ".join(str(j.get("shape") or task["task"]).split()), fixed)[:240]
                 sig = {**answer_sig(res["answer"]), "fix": answer_fix(script_answer, res["answer"])}
                 tmpl = final_template(m, res.get("final_url"))
-                k = store.save_shape(site, shape, tmpl, params, str(path), sig, task["task"], fixed)
+                fp = drift.entry_fingerprint(code, start)  # entry page skeleton, for later preflight
+                k = store.save_shape(site, shape, tmpl, params, str(path), sig, task["task"], fixed,
+                                     fingerprint=fp)
                 tick("store", t)
                 out["shape_template"] = tmpl
                 return "accept", accept(res, None, {"key": k, "shape": shape, "answer_sig": sig}, {**fixed, **params})
