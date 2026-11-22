@@ -1,30 +1,30 @@
 import type { Metadata } from "next";
 import type { ReactNode } from "react";
-import { Chakra_Petch, IBM_Plex_Mono } from "next/font/google";
+import { Archivo, Martian_Mono } from "next/font/google";
 import "./globals.css";
 
-const display = Chakra_Petch({
+const archivo = Archivo({
   subsets: ["latin"],
-  weight: ["500", "600", "700"],
-  variable: "--font-chakra",
+  axes: ["wdth"],
+  variable: "--font-archivo",
 });
 
-const mono = IBM_Plex_Mono({
+const martian = Martian_Mono({
   subsets: ["latin"],
-  weight: ["400", "500"],
-  variable: "--font-plex",
+  axes: ["wdth"],
+  variable: "--font-martian",
 });
 
 export const metadata: Metadata = {
-  title: "Atlas — map the site once",
+  title: "Atlas — the numbers",
   description:
-    "Atlas pays once per site: the first visit builds a versioned map of page templates, connectors and grounded-selector actions. Later tasks are a millisecond lookup, one small planner call, and generated Playwright.",
+    "Measured results for Atlas on gpt-6.1-sol: every task on the dev3 benchmark, the reuse ladder, replay latency, batching and mapping cost.",
 };
 
 export default function RootLayout({ children }: { children: ReactNode }) {
   return (
-    <html lang="en" className={`${display.variable} ${mono.variable}`}>
-      <body className="font-mono antialiased">{children}</body>
+    <html lang="en" className={`${archivo.variable} ${martian.variable}`}>
+      <body>{children}</body>
     </html>
   );
 }
