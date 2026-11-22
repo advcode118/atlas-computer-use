@@ -5,8 +5,9 @@ signed-in state is stored under the key "<site>#<state>" and is built, verified,
 with that state's cookies. Where cookies come from (first hit wins):
   1. a Playwright storage-state file  data/auth/<site>/<state>.json  (gitignored; `python -m atlas auth save`
      opens a real browser window so a person signs in, then saves it), or
-  2. Spider's encrypted session store (spider/src/spider/store/sessions.py) for states named "<user>@<provider>",
-     when SPIDER_SESSION_DB and SPIDER_SESSION_KEY are set. Same sign-ins Spider's MCP tools already use.
+  2. Spider's encrypted session store (spider/src/spider/store/sessions.py, vendored or installed) for states
+     named "<user>@<provider>", when SPIDER_SESSION_DB and SPIDER_SESSION_KEY are set. Same sign-ins Spider's
+     MCP tools already use.
 Cookies never go into a map, a generated script or a log: every browser context reads them from the file named in
 ATLAS_STORAGE_STATE, which exists only while a crawl/check/script runs.
 
@@ -58,9 +59,12 @@ def _spider_cookies(site: str, state: str) -> dict | None:
     if "@" not in state or not db or not key:
         return None
     src = ROOT.parent / "spider" / "src"
-    if str(src) not in sys.path:
-        sys.path.append(str(src))
-    from spider.store.sessions import EncryptedSessionStore  # AGPL code, merged under spider/
+    try:
+        if src.is_dir() and str(src) not in sys.path:
+            sys.path.append(str(src))
+        from spider.store.sessions import EncryptedSessionStore  # AGPL code, if spider/ is vendored or installed
+    except ImportError:
+        return None  # spider/ is not vendored in this tree
     from .sites import registrable
     user, provider = state.split("@", 1)
     store = EncryptedSessionStore(db, key)

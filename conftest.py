@@ -1,23 +1,6 @@
-"""Suite-wide isolation. The shared spend ledger is never the developer's file."""
+"""Suite-wide path setup: `import atlas.<mod>` resolves to the package in atlas/atlas/."""
 
-from __future__ import annotations
+import sys
+from pathlib import Path
 
-import pytest
-
-from bench.budget import SpendLedger
-
-
-@pytest.fixture(autouse=True)
-def isolated_spend_ledger(tmp_path, monkeypatch):
-    path = tmp_path / "cu-spend.json"
-    ledger = SpendLedger.seed(path)
-    ledger.save()
-    monkeypatch.setenv("CU_SPEND_LEDGER", str(path))
-    return path
-
-
-@pytest.fixture(autouse=True)
-def isolated_openai_spend_ledger(tmp_path, monkeypatch):
-    path = tmp_path / "openai-spend-20261117.json"
-    monkeypatch.setenv("CU_OPENAI_SPEND_LEDGER", str(path))
-    return path
+sys.path.insert(0, str(Path(__file__).resolve().parent / "atlas"))

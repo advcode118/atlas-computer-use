@@ -10,6 +10,8 @@ This block is written and re-added by `next dev` — verify at `node_modules/nex
 
 ## Computer-use project: read first
 
+**22 Nov 2026 — Atlas pivot.** The product is now `atlas/` (see `atlas/docs/PLAN.md` and `atlas/LOG.md`). The old stack — `bench/`, `tests/`, `proxy/`, `tools/`, `site/` and the `spider/` subtree — was deleted; it remains in git history and in the `cuo-tip3` worktree, which atlas evals import read-only via `ATLAS_CU_ROOT`. The test suite is `pytest -q atlas/tests`.
+
 Every agent working here reads `docs/HISTORY.md`, `docs/TEST_RESULTS.md` (the current scoreboard) and `NOTES.md` before changing anything. The slim cascade stack (frozen grader, cascade arm, extdev control; PRs #84–#89) is merged, so `main` is the tip: branch from `main` and open PRs against it. The `t3/*` branches and PRs #45–#83 are older and contained; do not stack on them (`docs/PR_DISPOSITION.md` records each one).
 
 - **Product direction:** a cascade. script_first (one script, at most one grounded repair, a precision-first self-check) hands off to browser_use when the self-check is not a confident PASS. See `docs/CASCADE.md` for the selectable arm, timing and offline precision. Baselines: browser_use, playwright_mcp, stagehand. Specialists, segments, observe-first, the proxy arms and the old `loop/` browser loop were deleted; find them in git history, not in the tree. `proxy/` keeps only the script parser, settling and ignore counting that `bench/` imports.
