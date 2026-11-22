@@ -18,11 +18,26 @@ export type Failure = {
   reason: string;
 };
 
+export type Baseline = {
+  arm: string;
+  label: string;
+  pass: number;
+  total: number;
+  median: number;
+  mean: number;
+  p90: number;
+  usd: number;
+  wrong: number;
+  note: string;
+};
+
 export const ROWS = rowsJson as unknown as {
   source: Record<string, string>;
   sol: Row[];
   n15: Row[];
+  bu: Row[];
   failures: Failure[];
+  baselines: Baseline[];
 };
 
 export const PHASE_LABEL: Record<string, string> = {

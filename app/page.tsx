@@ -1,8 +1,9 @@
 import { SiteFooter, SiteHeader } from "./chrome";
-import { Dumbbell, LadderChart, MappingTable, Matrix, Outcomes, ReplayChart, SplitBar, Swarm, TipLayer } from "./charts";
+import { ArmsChart, Dumbbell, LadderChart, MappingTable, Matrix, Outcomes, ReplayChart, SplitBar, Swarm, TipLayer } from "./charts";
 import { LADDER, MAPPING, NEW15, PARALLEL, REPLAY, ROWS } from "@/data/atlas";
 
 const sol = ROWS.sol;
+const bu = ROWS.baselines.find((a) => a.arm === "bu")!;
 const ours = sol.filter((r) => !r[4]);
 const passOurs = ours.filter((r) => r[3]).length;
 const fa = sol.filter((r) => r[5]).length;
@@ -36,22 +37,26 @@ export default function HomePage() {
                   $0.0012
                 </div>
                 <div className="lab">median time · mean cost per task, first write → exact repeat</div>
+                <div className="lab">browser_use on the same tasks: {bu.median} s and ${bu.usd.toFixed(4)}, every time</div>
               </div>
             </div>
             <div className="panel">
               <div className="phead">
                 <div>
                   <h2>Time per task, by how Atlas answered it</h2>
-                  <p className="sub">Log scale. Filled dots passed, hollow dots failed, and grey dots were external (site down or blocked).</p>
+                  <p className="sub">
+                    Log scale. Filled dots passed, hollow dots failed, and grey dots were external (site down or blocked). The bottom row is browser_use on Sol for the same 40 tasks (21 Nov). It has no memory, so it pays the full time on every ask. The dashed line marks its median.
+                  </p>
                 </div>
                 <div className="legend">
                   <span className="key"><span className="sw" style={{ background: "var(--first)" }} />wrote a new script</span>
                   <span className="key"><span className="sw" style={{ background: "var(--reuse)" }} />reused a saved script</span>
                   <span className="key"><span className="sw ring" />failed</span>
                   <span className="key"><span className="sw" style={{ background: "var(--external)" }} />external</span>
+                  <span className="key"><span className="sw" style={{ background: "var(--muted)" }} />browser_use</span>
                 </div>
               </div>
-              <Swarm rows={sol} />
+              <Swarm rows={[...sol, ...ROWS.bu]} />
             </div>
           </section>
 
@@ -88,6 +93,43 @@ export default function HomePage() {
             </div>
           </section>
 
+          <section className="panel" aria-labelledby="vs-h" style={{ marginBottom: 16 }}>
+            <div className="phead">
+              <div>
+                <h2 id="vs-h">Against the baselines, same 40 tasks, same model</h2>
+                <p className="sub">
+                  Every arm runs gpt-6.1-sol at medium effort on the dev3 tasks. On a first visit Atlas is about as fast as browser_use and just behind it on accuracy. It pulls away once a task repeats.
+                </p>
+              </div>
+              <div className="legend">
+                <span className="key"><span className="sw" style={{ background: "var(--muted)" }} />baseline</span>
+                <span className="key"><span className="sw" style={{ background: "var(--first)" }} />Atlas, first visit</span>
+                <span className="key"><span className="sw" style={{ background: "var(--reuse)" }} />Atlas, repeat</span>
+              </div>
+            </div>
+            <ArmsChart arms={ROWS.baselines} />
+            <div className="tw" style={{ marginTop: 12 }}>
+              <table aria-label="Arms compared">
+                <thead>
+                  <tr><th>arm</th><th>pass</th><th>median s</th><th>mean s</th><th>p90 s</th><th>$ / task</th><th>wrong answers</th></tr>
+                </thead>
+                <tbody>
+                  {ROWS.baselines.map((a) => (
+                    <tr key={a.arm}>
+                      <td>{a.label}</td>
+                      <td>{a.pass}/{a.total} · {((a.pass / a.total) * 100).toFixed(0)}%</td>
+                      <td>{a.median}</td><td>{a.mean}</td><td>{a.p90}</td><td>${a.usd.toFixed(4)}</td><td>{a.wrong}</td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            </div>
+            <p className="sub" style={{ marginTop: 12 }}>
+              Pass counts are raw, with site-down rows included for every arm. browser_use got past the two bot walls that block Atlas&apos;s headless Chromium (adaic.org, linux.die.net). That&apos;s its accuracy edge here.
+              playwright_mcp and stagehand haven&apos;t been run on this set. Their last run was the 11 Nov heldout set on Sol, where browser_use scored 82% and playwright_mcp 76%.
+            </p>
+          </section>
+
           <div className="grid">
             <section className="panel c7" aria-labelledby="ladder-h">
               <div className="phead">
@@ -96,7 +138,7 @@ export default function HomePage() {
                   <p className="sub">Median (solid) and p90 (faded) seconds per phase. The same 40 base tasks, asked four ways.</p>
                 </div>
               </div>
-              <LadderChart data={LADDER} />
+              <LadderChart data={LADDER} refLine={{ label: `browser_use median ${bu.median} s`, value: bu.median }} />
               <div className="tw" style={{ marginTop: 12 }}>
                 <table aria-label="Reuse ladder detail">
                   <thead>

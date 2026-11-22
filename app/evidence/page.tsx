@@ -31,6 +31,26 @@ export default function EvidencePage() {
             <FailureTable rows={ROWS.failures} />
           </section>
 
+          <section className="panel" style={{ marginBottom: 16 }} aria-labelledby="base-h">
+            <h2 id="base-h">Baselines on the same 40 dev3 tasks</h2>
+            <p className="sub" style={{ marginBottom: 12 }}>
+              All arms ran gpt-6.1-sol at medium effort. Sources: {ROWS.source.bu}, {ROWS.source.nomap}, {ROWS.source.sol}.
+            </p>
+            <div className="tw">
+              <table>
+                <thead><tr><th>arm</th><th>pass</th><th>median s</th><th>mean s</th><th>p90 s</th><th>$ / task</th><th>wrong</th><th>notes</th></tr></thead>
+                <tbody>
+                  {ROWS.baselines.map((a) => (
+                    <tr key={a.arm}>
+                      <td>{a.label}</td><td>{a.pass}/{a.total}</td><td>{a.median}</td><td>{a.mean}</td><td>{a.p90}</td><td>${a.usd.toFixed(4)}</td><td>{a.wrong}</td>
+                      <td className="wrapcell">{a.note}</td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            </div>
+          </section>
+
           <div className="grid">
             <section className="panel c7" aria-labelledby="lad-h">
               <h2 id="lad-h">Reuse ladder</h2>

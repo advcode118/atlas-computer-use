@@ -105,7 +105,8 @@ function Ticks({ ticks, x, y, h, fmt }: { ticks: number[]; x: (v: number) => num
 
 /* ───────── hero beeswarm ───────── */
 
-const PH: Record<string, string> = { A: "A · first write", B: "B · reworded", C: "C · new value", D: "D · exact repeat" };
+const PH: Record<string, string> = { A: "A · first write", B: "B · reworded", C: "C · new value", D: "D · exact repeat", BU: "browser_use · every time" };
+const LANES = ["A", "B", "C", "D", "BU"];
 
 export function Swarm({ rows }: { rows: Row[] }) {
   const [ref, W] = useWidth<HTMLDivElement>(1180);
@@ -115,7 +116,7 @@ export function Swarm({ rows }: { rows: Row[] }) {
   const left = narrow ? 8 : 132;
   const right = 12;
   const rowH = narrow ? 96 : 84;
-  const H = rowH * 4 + 30;
+  const H = rowH * LANES.length + 30;
   const r = narrow ? 3.6 : 4.6;
   const lo = Math.log10(0.25);
   const hi = Math.log10(80);
@@ -123,7 +124,7 @@ export function Swarm({ rows }: { rows: Row[] }) {
 
   const lanes = useMemo(() => {
     if (!W) return [];
-    return ["A", "B", "C", "D"].map((ph) => {
+    return LANES.map((ph) => {
       const pts = rows
         .filter((d) => d[0] === ph)
         .map((d) => ({ d, px: x(d[2]), dy: 0 }))
@@ -167,7 +168,10 @@ export function Swarm({ rows }: { rows: Row[] }) {
     <div className="chart" ref={ref}>
       {W > 0 && (
         <svg ref={svgRef} viewBox={`0 0 ${W} ${H}`} height={H} role="img" aria-label="Seconds per task for each phase, one dot per task">
-          <Ticks ticks={[0.3, 1, 3, 10, 30]} x={x} y={H - 8} h={rowH * 4} fmt={(t) => `${t} s`} />
+          <Ticks ticks={[0.3, 1, 3, 10, 30]} x={x} y={H - 8} h={rowH * LANES.length} fmt={(t) => `${t} s`} />
+          {lanes.length === LANES.length && (
+            <line x1={x(lanes[4].med)} x2={x(lanes[4].med)} y1={4} y2={rowH * 4} stroke="var(--muted)" strokeDasharray="3 4" opacity={0.7} />
+          )}
           {lanes.map(({ ph, pts, med }, li) => {
             const cy = rowH * li + rowH / 2;
             return (
@@ -182,10 +186,11 @@ export function Swarm({ rows }: { rows: Row[] }) {
                 </text>
                 {pts.map(({ d, px, dy }, i) => {
                   const [, site, lat, ok, ext, fa, path, usd, calls] = d;
+                  const bu = ph === "BU";
                   const reuse = !(path === "write" || path === "none");
-                  const col = ext ? "var(--external)" : reuse ? "var(--reuse)" : "var(--first)";
+                  const col = bu ? "var(--muted)" : ext ? "var(--external)" : reuse ? "var(--reuse)" : "var(--first)";
                   const filled = ok || ext;
-                  const status = ext ? "external (site down / blocked)" : fa ? "false accept" : ok ? "passed" : "failed (abstained)";
+                  const status = ext ? "external (site down / blocked)" : fa ? "false accept" : ok ? "passed" : bu ? "failed (said so)" : "failed (abstained)";
                   return (
                     <Tip
                       key={i}
@@ -193,8 +198,8 @@ export function Swarm({ rows }: { rows: Row[] }) {
                       rows={[
                         ["phase", PH[ph]],
                         ["time", `${lat.toFixed(2)} s`],
-                        ["how", path === "write" ? "wrote new script" : path === "none" ? "no script" : `reused (${path})`],
-                        ["model calls", calls],
+                        ["how", bu ? "browser_use, no memory" : path === "write" ? "wrote new script" : path === "none" ? "no script" : `reused (${path})`],
+                        [bu ? "agent steps" : "model calls", calls],
                         ["cost", `$${usd.toFixed(4)}`],
                         ["result", status],
                       ]}
@@ -226,7 +231,7 @@ export function Swarm({ rows }: { rows: Row[] }) {
 
 type Ladder = { phase: string; pass: string; median: number; p90: number; calls: number; usd: number; reused: string };
 
-export function LadderChart({ data }: { data: Ladder[] }) {
+export function LadderChart({ data, refLine }: { data: Ladder[]; refLine?: { label: string; value: number } }) {
   const [ref, W] = useWidth<HTMLDivElement>(640);
   const left = W < 520 ? 104 : 124;
   const right = 64;
@@ -236,8 +241,16 @@ export function LadderChart({ data }: { data: Ladder[] }) {
   return (
     <div className="chart" ref={ref}>
       {W > 0 && (
-        <svg viewBox={`0 0 ${W} ${H}`} height={H} role="img" aria-label="Median and p90 seconds per phase">
+        <svg viewBox={`0 -18 ${W} ${H + 18}`} height={H + 18} role="img" aria-label="Median and p90 seconds per phase">
           <Ticks ticks={[0, 5, 10, 15, 20, 25]} x={x} y={H - 6} h={rh * data.length} fmt={(t) => `${t} s`} />
+          {refLine && (
+            <g>
+              <line x1={x(refLine.value)} x2={x(refLine.value)} y1={-6} y2={rh * data.length} stroke="var(--text)" strokeDasharray="3 4" opacity={0.6} />
+              <text x={x(refLine.value) + 5} y={-8} fill="var(--muted)" fontSize={10}>
+                {refLine.label}
+              </text>
+            </g>
+          )}
           {data.map((d, i) => {
             const y = i * rh + rh / 2;
             const col = i === 3 ? "var(--reuse)" : i === 0 ? "var(--first)" : "var(--muted)";
@@ -568,5 +581,50 @@ export function FailureTable({ rows }: { rows: Failure[] }) {
         { label: "why", get: (r) => r.reason, wrap: true },
       ]}
     />
+  );
+}
+
+/* ───────── against the baselines ───────── */
+
+export type Arm = { arm: string; label: string; pass: number; total: number; median: number; mean: number; p90: number; usd: number; wrong: number; note: string };
+
+const ARM_COLOR: Record<string, string> = { bu: "var(--muted)", nomap: "var(--muted)", atlasA: "var(--first)", atlasD: "var(--reuse)" };
+
+export function ArmsChart({ arms }: { arms: Arm[] }) {
+  const [ref, W] = useWidth<HTMLDivElement>(1180);
+  const narrow = W < 640;
+  const left = narrow ? 0 : 190;
+  const rh = narrow ? 58 : 44;
+  const H = rh * arms.length + 28;
+  const lo = Math.log10(0.5);
+  const hi = Math.log10(50);
+  const x = (v: number) => left + ((Math.log10(Math.max(v, 0.5)) - lo) / (hi - lo)) * (W - left - 70);
+  return (
+    <div className="chart" ref={ref}>
+      <svg viewBox={`0 0 ${W} ${H}`} height={H} role="img" aria-label="Median to p90 seconds per task for each arm">
+        <Ticks ticks={[1, 3, 10, 30]} x={x} y={H - 6} h={rh * arms.length} fmt={(t) => `${t} s`} />
+        {arms.map((a, i) => {
+          const y = i * rh + (narrow ? 38 : rh / 2);
+          const col = ARM_COLOR[a.arm] ?? "var(--muted)";
+          return (
+            <Tip
+              key={a.arm}
+              title={a.label}
+              rows={[["pass", `${a.pass}/${a.total}`], ["median", `${a.median} s`], ["mean", `${a.mean} s`], ["p90", `${a.p90} s`], ["$ / task", `$${a.usd.toFixed(4)}`], ["wrong answers", a.wrong]]}
+            >
+              <rect x={0} y={i * rh} width={W} height={rh} fill="transparent" />
+              <text x={0} y={narrow ? i * rh + 16 : y + 4} fill="var(--text)" fontSize={11.5}>
+                {a.label}
+              </text>
+              <rect x={x(a.median)} y={y - 4} width={Math.max(0, x(a.p90) - x(a.median))} height={8} rx={4} fill={col} opacity={0.35} />
+              <circle cx={x(a.median)} cy={y} r={7} fill={col} stroke="var(--surface)" strokeWidth={2} />
+              <text x={x(a.p90) + 8} y={y + 4} fill="var(--muted)" fontSize={10.5}>
+                {a.median} s
+              </text>
+            </Tip>
+          );
+        })}
+      </svg>
+    </div>
   );
 }
