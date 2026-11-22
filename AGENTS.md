@@ -21,3 +21,8 @@ Every agent working here reads `docs/HISTORY.md`, `docs/TEST_RESULTS.md` (the cu
 - **Claim sets:** heldout3 is retired as a claim set (inspected during development). Any accuracy claim needs a fresh pre-registered external set.
 - Never merge into or push to `main`, never force-push, never delete branches, never close or comment on PRs without the user's go. One task per branch and worktree, draft PRs on GitHub, push often.
 - Offline tests: Python 3.11+, `pip install -e '.[dev]'`, `playwright install chromium`, `node` on PATH; `pytest -q bench/test_harness.py tests`.
+
+## Design System
+Read DESIGN.md before visual or UI work: it defines the fonts, colors, spacing, and
+aesthetic direction. Ask the user before departing from it. When reviewing or QA-ing
+UI, flag code that doesn't match DESIGN.md.
