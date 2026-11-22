@@ -18,7 +18,10 @@ from pathlib import Path
 
 from eval.dev3 import _cu, kind_of, site_key
 
-TASKS_FILE = Path(__file__).resolve().parent / "tasks" / "dev3_shape.json"
+import os
+
+# ATLAS_SHAPE_TASKS: another task file in the same schema (e.g. eval/tasks/new15.json, new sites).
+TASKS_FILE = Path(os.environ.get("ATLAS_SHAPE_TASKS") or Path(__file__).resolve().parent / "tasks" / "dev3_shape.json")
 VARIANTS = ("reworded", "new_value")
 NV_SKIPPED = {
     "dev3_value_khronos_gl46": "the OpenGL page states one spec release date only (4.6 and GLSL 4.60 share it); the "

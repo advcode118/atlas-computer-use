@@ -1,0 +1,366 @@
+[
+ {
+  "id": "n15_value_saucedemo_fleece__rw",
+  "description": "On the Swag Labs demo store, log in with username standard_user and password secret_sauce, open the product page of the Sauce Labs Fleece Jacket and give the price shown on that product page.",
+  "start_url": "https://www.saucedemo.com/",
+  "expected_answer": "$49.99",
+  "check_url_contains": "/inventory-item.html",
+  "end_markers": {
+   "host": "saucedemo.com",
+   "url_contains": "/inventory-item.html",
+   "deny": [
+    "/search"
+   ],
+   "answer_in_text": "$49.99"
+  },
+  "base_id": "n15_value_saucedemo_fleece",
+  "variant": "reworded",
+  "evidence": {
+   "url": "https://www.saucedemo.com/",
+   "final_url": "https://www.saucedemo.com/inventory-item.html?id=5",
+   "snippet": "f handling everything from a relaxing day outdoors to a busy day at the office. $49.99 Add to cart X Facebook LinkedIn © 2026 Sauce Labs. All Rights Reserved. Terms o",
+   "method": "Playwright page load with plain Chrome UA, form/tab driven; final URL + CU page text (PAGE_TEXT_JS) graded with eval.dev3.grade",
+   "checked": "2026-11-22"
+  }
+ },
+ {
+  "id": "n15_value_saucedemo_onesie__nv",
+  "description": "On the Swag Labs demo store, log in with username standard_user and password secret_sauce, open the product page of the Sauce Labs Onesie and give the price shown on that product page.",
+  "start_url": "https://www.saucedemo.com/",
+  "expected_answer": "$7.99",
+  "check_url_contains": "/inventory-item.html",
+  "end_markers": {
+   "host": "saucedemo.com",
+   "url_contains": "/inventory-item.html",
+   "deny": [
+    "/search"
+   ],
+   "answer_in_text": "$7.99"
+  },
+  "base_id": "n15_value_saucedemo_fleece",
+  "variant": "new_value",
+  "evidence": {
+   "url": "https://www.saucedemo.com/",
+   "final_url": "https://www.saucedemo.com/inventory-item.html?id=2",
+   "snippet": "rced 3-snap bottom closure, two-needle hemmed sleeved and bottom won't unravel. $7.99 Add to cart X Facebook LinkedIn © 2026 Sauce Labs. All Rights Reserved. Terms o",
+   "method": "Playwright page load with plain Chrome UA, form/tab driven; final URL + CU page text (PAGE_TEXT_JS) graded with eval.dev3.grade",
+   "checked": "2026-11-22"
+  }
+ },
+ {
+  "id": "n15_form_saucedemo_checkout__rw",
+  "description": "On the Swag Labs demo store, log in with username standard_user and password secret_sauce, add the Sauce Labs Backpack and the Sauce Labs Onesie to the cart, start checkout with first name Alex, last name Example and postal code 10001, continue to the checkout overview and give the order total (including tax) shown there. Do not click Finish.",
+  "start_url": "https://www.saucedemo.com/",
+  "expected_answer": "$41.02",
+  "check_url_contains": "/checkout-step-two.html",
+  "end_markers": {
+   "host": "saucedemo.com",
+   "url_contains": "/checkout-step-two.html",
+   "deny": [
+    "/search"
+   ],
+   "answer_in_text": "$41.02"
+  },
+  "base_id": "n15_form_saucedemo_checkout",
+  "variant": "reworded",
+  "evidence": {
+   "url": "https://www.saucedemo.com/",
+   "final_url": "https://www.saucedemo.com/checkout-step-two.html",
+   "snippet": "n: Free Pony Express Delivery! Price Total Item total: $37.98 Tax: $3.04 Total: $41.02 Cancel Finish X Facebook LinkedIn © 2026 Sauce Labs. All Rights Reserved. Terms",
+   "method": "Playwright page load with plain Chrome UA, form/tab driven; final URL + CU page text (PAGE_TEXT_JS) graded with eval.dev3.grade",
+   "checked": "2026-11-22"
+  }
+ },
+ {
+  "id": "n15_form_internet_prompt__rw",
+  "description": "On the-internet test site, open the JavaScript Alerts example, click the button that opens a JS prompt, enter the text Atlas and accept it, then give the result line shown on the page.",
+  "start_url": "https://the-internet.herokuapp.com/",
+  "expected_answer": "You entered: Atlas",
+  "check_url_contains": "/javascript_alerts",
+  "end_markers": {
+   "host": "the-internet.herokuapp.com",
+   "url_contains": "/javascript_alerts",
+   "deny": [
+    "/search"
+   ],
+   "answer_in_text": "You entered: Atlas"
+  },
+  "base_id": "n15_form_internet_prompt",
+  "variant": "reworded",
+  "evidence": {
+   "url": "https://the-internet.herokuapp.com/javascript_alerts",
+   "final_url": "https://the-internet.herokuapp.com/javascript_alerts",
+   "snippet": " automation Click for JS Alert Click for JS Confirm Click for JS Prompt Result: You entered: Atlas Powered by Elemental Selenium and Sauce Labs",
+   "method": "Playwright page load with plain Chrome UA, form/tab driven; final URL + CU page text (PAGE_TEXT_JS) graded with eval.dev3.grade",
+   "checked": "2026-11-22"
+  }
+ },
+ {
+  "id": "n15_form_internet_promptorion__nv",
+  "description": "On the-internet test site, open the JavaScript Alerts example, click the button that opens a JS prompt, enter the text Orion and accept it, then give the result line shown on the page.",
+  "start_url": "https://the-internet.herokuapp.com/",
+  "expected_answer": "You entered: Orion",
+  "check_url_contains": "/javascript_alerts",
+  "end_markers": {
+   "host": "the-internet.herokuapp.com",
+   "url_contains": "/javascript_alerts",
+   "deny": [
+    "/search"
+   ],
+   "answer_in_text": "You entered: Orion"
+  },
+  "base_id": "n15_form_internet_prompt",
+  "variant": "new_value",
+  "evidence": {
+   "url": "https://the-internet.herokuapp.com/javascript_alerts",
+   "final_url": "https://the-internet.herokuapp.com/javascript_alerts",
+   "snippet": " automation Click for JS Alert Click for JS Confirm Click for JS Prompt Result: You entered: Orion Powered by Elemental Selenium and Sauce Labs",
+   "method": "Playwright page load with plain Chrome UA, form/tab driven; final URL + CU page text (PAGE_TEXT_JS) graded with eval.dev3.grade",
+   "checked": "2026-11-22"
+  }
+ },
+ {
+  "id": "n15_nav_internet_secure__rw",
+  "description": "On the-internet test site, open the Form Authentication example, log in with username tomsmith and password SuperSecretPassword! and end on the secure area page you land on.",
+  "start_url": "https://the-internet.herokuapp.com/",
+  "expected_answer": "Secure Area",
+  "check_url_contains": "/secure",
+  "end_markers": {
+   "host": "the-internet.herokuapp.com",
+   "url_contains": "/secure",
+   "path_suffix": "/secure",
+   "deny": [
+    "/search"
+   ]
+  },
+  "base_id": "n15_nav_internet_secure",
+  "variant": "reworded",
+  "evidence": {
+   "url": "https://the-internet.herokuapp.com/login",
+   "final_url": "https://the-internet.herokuapp.com/secure",
+   "snippet": "Secure Area Welcome to the Secure Area. When you are done click logout below. Skip to conte",
+   "method": "Playwright page load with plain Chrome UA, form/tab driven; final URL + CU page text (PAGE_TEXT_JS) graded with eval.dev3.grade",
+   "checked": "2026-11-22"
+  }
+ },
+ {
+  "id": "n15_spa_webscraper_ajaxp8__rw",
+  "description": "On the webscraper.io AJAX e-commerce test site, open Computers > Laptops, use the page buttons under the list to go to page 8 of the laptops (the address does not change), and give the price of the first laptop shown on page 8.",
+  "start_url": "https://webscraper.io/test-sites/e-commerce/ajax",
+  "expected_answer": "$609.99",
+  "check_url_contains": "/ajax/computers/laptops",
+  "end_markers": {
+   "host": "webscraper.io",
+   "url_contains": "/ajax/computers/laptops",
+   "deny": [
+    "/search",
+    "/product/"
+   ],
+   "answer_in_text": "$609.99"
+  },
+  "base_id": "n15_spa_webscraper_ajaxp8",
+  "variant": "reworded",
+  "evidence": {
+   "url": "https://webscraper.io/test-sites/e-commerce/ajax/computers/laptops",
+   "final_url": "https://webscraper.io/test-sites/e-commerce/ajax/computers/laptops",
+   "snippet": "Test Sites Computers / Laptops $609.99 Pavilion $679 Acer Aspire A515 $679 Dell Inspiron 15 $729 Asus VivoBook S1 $739",
+   "method": "Playwright page load with plain Chrome UA, form/tab driven; final URL + CU page text (PAGE_TEXT_JS) graded with eval.dev3.grade",
+   "checked": "2026-11-22"
+  }
+ },
+ {
+  "id": "n15_spa_webscraper_ajaxp13__nv",
+  "description": "On the webscraper.io AJAX e-commerce test site, open Computers > Laptops, use the page buttons under the list to go to page 13 of the laptops (the address does not change), and give the price of the first laptop shown on page 13.",
+  "start_url": "https://webscraper.io/test-sites/e-commerce/ajax",
+  "expected_answer": "$1149",
+  "check_url_contains": "/ajax/computers/laptops",
+  "end_markers": {
+   "host": "webscraper.io",
+   "url_contains": "/ajax/computers/laptops",
+   "deny": [
+    "/search",
+    "/product/"
+   ],
+   "answer_in_text": "$1149"
+  },
+  "base_id": "n15_spa_webscraper_ajaxp8",
+  "variant": "new_value",
+  "evidence": {
+   "url": "https://webscraper.io/test-sites/e-commerce/ajax/computers/laptops",
+   "final_url": "https://webscraper.io/test-sites/e-commerce/ajax/computers/laptops",
+   "snippet": "Test Sites Computers / Laptops $1149 Lenovo Legion Y5 $1149 MSI GP62M 7RDX L $1149.73 Lenovo Yoga 720 $1154.04 Toshi",
+   "method": "Playwright page load with plain Chrome UA, form/tab driven; final URL + CU page text (PAGE_TEXT_JS) graded with eval.dev3.grade",
+   "checked": "2026-11-22"
+  }
+ },
+ {
+  "id": "n15_value_webscraper_ipadair__rw",
+  "description": "On the webscraper.io infinite-scroll e-commerce test site, open Computers > Tablets, scroll the list (more tablets load as you scroll) until the Apple iPad Air appears, and give its price as shown in the tablets list, staying on the list.",
+  "start_url": "https://webscraper.io/test-sites/e-commerce/scroll",
+  "expected_answer": "$603.99",
+  "check_url_contains": "/scroll/computers/tablets",
+  "end_markers": {
+   "host": "webscraper.io",
+   "url_contains": "/scroll/computers/tablets",
+   "deny": [
+    "/search",
+    "/product/"
+   ],
+   "answer_in_text": "$603.99"
+  },
+  "base_id": "n15_value_webscraper_ipadair",
+  "variant": "reworded",
+  "evidence": {
+   "url": "https://webscraper.io/test-sites/e-commerce/scroll/computers/tablets",
+   "final_url": "https://webscraper.io/test-sites/e-commerce/scroll/computers/tablets",
+   "snippet": "laxy Note $489.99 Galaxy Note $537.99 iPad Mini Retina $587.99 Galaxy Note 10.1 $603.99 Apple iPad Air PRODUCTS COMPANY RESOURCES CONTACT US Test Sites Home Computers ",
+   "method": "Playwright page load with plain Chrome UA, form/tab driven; final URL + CU page text (PAGE_TEXT_JS) graded with eval.dev3.grade",
+   "checked": "2026-11-22"
+  }
+ },
+ {
+  "id": "n15_value_quotes_tolkien__rw",
+  "description": "On the JavaScript version of Quotes to Scrape, page through the quotes until you find \"Not all those who wander are lost.\" and give the author name shown under it, staying on that page.",
+  "start_url": "https://quotes.toscrape.com/js/",
+  "expected_answer": "J.R.R. Tolkien",
+  "check_url_contains": "/js/page/7",
+  "end_markers": {
+   "host": "quotes.toscrape.com",
+   "url_contains": "/js/page/7",
+   "deny": [
+    "/search"
+   ],
+   "answer_in_text": "J.R.R. Tolkien"
+  },
+  "base_id": "n15_value_quotes_tolkien",
+  "variant": "reworded",
+  "evidence": {
+   "url": "https://quotes.toscrape.com/js/page/7/",
+   "final_url": "https://quotes.toscrape.com/js/page/7/",
+   "snippet": "e vulnerable.” by C.S. Lewis Tags: love “Not all those who wander are lost.” by J.R.R. Tolkien Tags: bilbo journey lost quest travel wander “Do not pity the dead, Harry. Pity",
+   "method": "Playwright page load with plain Chrome UA, form/tab driven; final URL + CU page text (PAGE_TEXT_JS) graded with eval.dev3.grade",
+   "checked": "2026-11-22"
+  }
+ },
+ {
+  "id": "n15_value_quotes_barrie__nv",
+  "description": "On the JavaScript version of Quotes to Scrape, page through the quotes until you find \"To die will be an awfully big adventure.\" and give the author name shown under it, staying on that page.",
+  "start_url": "https://quotes.toscrape.com/js/",
+  "expected_answer": "J.M. Barrie",
+  "check_url_contains": "/js/page/10",
+  "end_markers": {
+   "host": "quotes.toscrape.com",
+   "url_contains": "/js/page/10",
+   "deny": [
+    "/search"
+   ],
+   "answer_in_text": "J.M. Barrie"
+  },
+  "base_id": "n15_value_quotes_tolkien",
+  "variant": "new_value",
+  "evidence": {
+   "url": "https://quotes.toscrape.com/js/page/10/",
+   "final_url": "https://quotes.toscrape.com/js/page/10/",
+   "snippet": " by Jimi Hendrix Tags: death life “To die will be an awfully big adventure.” by J.M. Barrie Tags: adventure love “It takes courage to grow up and become who you really are",
+   "method": "Playwright page load with plain Chrome UA, form/tab driven; final URL + CU page text (PAGE_TEXT_JS) graded with eval.dev3.grade",
+   "checked": "2026-11-22"
+  }
+ },
+ {
+  "id": "n15_spa_quotes_saunders__rw",
+  "description": "On the delayed JavaScript version of Quotes to Scrape (quotes appear about 10 seconds after each page loads), go to page 2 and give the author name shown under the quote \"Life is what happens to us while we are making other plans.\", staying on page 2.",
+  "start_url": "https://quotes.toscrape.com/js-delayed/",
+  "expected_answer": "Allen Saunders",
+  "check_url_contains": "/js-delayed/page/2",
+  "end_markers": {
+   "host": "quotes.toscrape.com",
+   "url_contains": "/js-delayed/page/2",
+   "deny": [
+    "/search"
+   ],
+   "answer_in_text": "Allen Saunders"
+  },
+  "base_id": "n15_spa_quotes_saunders",
+  "variant": "reworded",
+  "evidence": {
+   "url": "https://quotes.toscrape.com/js-delayed/page/2/",
+   "final_url": "https://quotes.toscrape.com/js-delayed/page/2/",
+   "snippet": "riendship life “Life is what happens to us while we are making other plans.” by Allen Saunders Tags: fate life misattributed-john-lennon planning plans ← Previous Next → Quot",
+   "method": "Playwright page load with plain Chrome UA, form/tab driven; final URL + CU page text (PAGE_TEXT_JS) graded with eval.dev3.grade",
+   "checked": "2026-11-22"
+  }
+ },
+ {
+  "id": "n15_value_discourse_contact__rw",
+  "description": "On the Discourse Meta forum, open the site's About page and give the email address it lists for contacting the team about a critical issue or urgent matter.",
+  "start_url": "https://meta.discourse.org/",
+  "expected_answer": "team@discourse.org",
+  "check_url_contains": "/about",
+  "end_markers": {
+   "host": "meta.discourse.org",
+   "url_contains": "/about",
+   "deny": [
+    "/search",
+    "/t/"
+   ],
+   "answer_in_text": "team@discourse.org"
+  },
+  "base_id": "n15_value_discourse_contact",
+  "variant": "reworded",
+  "evidence": {
+   "url": "https://meta.discourse.org/about",
+   "final_url": "https://meta.discourse.org/about",
+   "snippet": " event of a critical issue or urgent matter affecting this site, please contact team@discourse.org. If you come across any inappropriate or illegal content, please flag it for re",
+   "method": "Playwright page load with plain Chrome UA, form/tab driven; final URL + CU page text (PAGE_TEXT_JS) graded with eval.dev3.grade",
+   "checked": "2026-11-22"
+  }
+ },
+ {
+  "id": "n15_spa_discourse_codinghorror__rw",
+  "description": "On the Discourse Meta forum, open the user profile of codinghorror and give the date shown there under Joined.",
+  "start_url": "https://meta.discourse.org/",
+  "expected_answer": "Feb 5, 2013",
+  "check_url_contains": "/u/codinghorror",
+  "end_markers": {
+   "host": "meta.discourse.org",
+   "url_contains": "/u/codinghorror",
+   "deny": [
+    "/search"
+   ],
+   "answer_in_text": "Feb 5, 2013"
+  },
+  "base_id": "n15_spa_discourse_codinghorror",
+  "variant": "reworded",
+  "evidence": {
+   "url": "https://meta.discourse.org/u/codinghorror/summary",
+   "final_url": "https://meta.discourse.org/u/codinghorror/summary",
+   "snippet": "ly co-founder of https://stackoverflow.com and https://stackexchange.com Joined Feb 5, 2013 Last Post Oct 1, 2023 Seen Jul 10 Views 72538 Trust Level member Cheers 506,728",
+   "method": "Playwright page load with plain Chrome UA, form/tab driven; final URL + CU page text (PAGE_TEXT_JS) graded with eval.dev3.grade",
+   "checked": "2026-11-22"
+  }
+ },
+ {
+  "id": "n15_spa_discourse_falco__nv",
+  "description": "On the Discourse Meta forum, open the user profile of Falco and give the date shown there under Joined.",
+  "start_url": "https://meta.discourse.org/",
+  "expected_answer": "Feb 20, 2014",
+  "check_url_contains": "/u/falco",
+  "end_markers": {
+   "host": "meta.discourse.org",
+   "url_contains": "/u/falco",
+   "deny": [
+    "/search"
+   ],
+   "answer_in_text": "Feb 20, 2014"
+  },
+  "base_id": "n15_spa_discourse_codinghorror",
+  "variant": "new_value",
+  "evidence": {
+   "url": "https://meta.discourse.org/u/Falco/summary",
+   "final_url": "https://meta.discourse.org/u/Falco/summary",
+   "snippet": " to profile content Falco Falco team São Paulo - Brazil Pronouns: He/Him Joined Feb 20, 2014 Last Post 2 days Seen 1 day Views 41381 Trust Level leader Groups team plugin_a",
+   "method": "Playwright page load with plain Chrome UA, form/tab driven; final URL + CU page text (PAGE_TEXT_JS) graded with eval.dev3.grade",
+   "checked": "2026-11-22"
+  }
+ }
+]

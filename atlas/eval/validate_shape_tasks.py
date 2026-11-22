@@ -95,6 +95,73 @@ DRIVERS = {"dev3_form_demoqa_textbox": drive_textbox, "dev3_form_demoqa_practice
            "dev3_form_formy_complete": drive_formy, "dev3_form_blazedemo_purchase": drive_blazedemo,
            "dev3_form_aito_contact": drive_aito, "dev3_form_guru99_register": drive_guru99,
            "dev3_spa_demoqa_origin": drive_origin_tab}
+
+
+# new15_interactive.json (ATLAS_SHAPE_TASKS=eval/tasks/new15_interactive.json): login, dialogs, AJAX paging, scroll.
+def _sauce_login(page):
+    page.fill("#user-name", "standard_user"); page.fill("#password", "secret_sauce"); page.click("#login-button")
+    page.wait_for_url("**/inventory.html"); page.wait_for_selector(".inventory_item_name")
+
+
+def drive_sauce_product(page, v):
+    _sauce_login(page)
+    page.locator(".inventory_item_name").filter(has_text=v["product"]).first.click()
+    page.wait_for_url("**/inventory-item.html*"); page.wait_for_selector(".inventory_details_price")
+
+
+def drive_sauce_checkout(page, v):
+    _sauce_login(page)
+    page.click("#add-to-cart-sauce-labs-backpack"); page.click("#add-to-cart-sauce-labs-onesie")
+    page.click(".shopping_cart_link"); page.wait_for_url("**/cart.html"); page.click("#checkout")
+    page.fill("#first-name", "Alex"); page.fill("#last-name", "Example"); page.fill("#postal-code", "10001")
+    page.click("#continue"); page.wait_for_url("**/checkout-step-two.html"); page.wait_for_selector(".summary_total_label")
+
+
+def drive_js_prompt(page, v):
+    page.once("dialog", lambda d: d.accept(v["text"]))
+    page.click("button:has-text('Click for JS Prompt')"); page.wait_for_selector("#result:has-text('You entered')")
+
+
+def drive_form_auth(page, v):
+    page.fill("#username", "tomsmith"); page.fill("#password", "SuperSecretPassword!"); page.click("button[type=submit]")
+    page.wait_for_url("**/secure"); page.wait_for_selector("text=Logged in as tomsmith")
+
+
+def drive_ajax_page(page, v):
+    page.wait_for_selector(".pagination button.page")
+    page.click(f".pagination button.page[data-id='{v['page']}']")
+    page.wait_for_selector(f".pagination button.page.active[data-id='{v['page']}']"); page.wait_for_timeout(2500)
+
+
+def drive_infinite_scroll(page, v):
+    for _ in range(20):
+        if page.get_by_text(v["item"], exact=True).count():
+            break
+        page.mouse.wheel(0, 20000); page.wait_for_timeout(1500)
+    page.get_by_text(v["item"], exact=True).first.wait_for()
+
+
+def drive_wait_quotes(page, v):
+    page.wait_for_selector(".quote .author", timeout=25000)
+
+
+def drive_wait_text(page, v):
+    page.wait_for_selector(f"text={v['text']}", timeout=25000)
+
+
+DRIVERS.update({"n15_value_saucedemo_fleece": drive_sauce_product, "n15_form_saucedemo_checkout": drive_sauce_checkout,
+                "n15_form_internet_prompt": drive_js_prompt, "n15_nav_internet_secure": drive_form_auth,
+                "n15_spa_webscraper_ajaxp8": drive_ajax_page, "n15_value_webscraper_ipadair": drive_infinite_scroll,
+                "n15_value_quotes_tolkien": drive_wait_quotes, "n15_spa_quotes_saunders": drive_wait_quotes,
+                "n15_value_discourse_contact": drive_wait_text, "n15_spa_discourse_codinghorror": drive_wait_text})
+INPUTS.update({"n15_value_saucedemo_fleece__rw": {"product": "Sauce Labs Fleece Jacket"},
+               "n15_value_saucedemo_onesie__nv": {"product": "Sauce Labs Onesie"},
+               "n15_form_internet_prompt__rw": {"text": "Atlas"}, "n15_form_internet_promptorion__nv": {"text": "Orion"},
+               "n15_spa_webscraper_ajaxp8__rw": {"page": 8}, "n15_spa_webscraper_ajaxp13__nv": {"page": 13},
+               "n15_value_webscraper_ipadair__rw": {"item": "Apple iPad Air"},
+               "n15_value_discourse_contact__rw": {"text": "team@discourse.org"},
+               "n15_spa_discourse_codinghorror__rw": {"text": "Feb 5, 2013"},
+               "n15_spa_discourse_falco__nv": {"text": "Feb 20, 2014"}})
 SETTLE_MS = {"devdocs.io": 5000, "package.elm-lang.org": 2500, "letcode.in": 2500}
 
 

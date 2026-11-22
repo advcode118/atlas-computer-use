@@ -13,6 +13,7 @@ python -m eval.shape_eval --model gpt-6.1-sol [--phases A,B,C,D] [--tasks ids] [
 from __future__ import annotations
 
 import argparse
+import os
 import json
 import shutil
 import statistics
@@ -45,7 +46,10 @@ def fresh_store() -> None:
 
 def tasks_for(phase: str, ids: set[str] | None) -> list[dict]:
     from eval.dev3 import load_tasks
-    if phase in ("A", "D"):
+    if os.environ.get("ATLAS_SHAPE_TASKS"):  # a non-dev3 set: A/D run its __rw rows, C its __nv rows
+        from eval.dev3_shape import load_shape_tasks
+        ts = load_shape_tasks("new_value" if phase == "C" else "reworded")
+    elif phase in ("A", "D"):
         ts = [{**t, "base_id": t["id"], "variant": "original"} for t in load_tasks()]
     else:
         from eval.dev3_shape import load_shape_tasks

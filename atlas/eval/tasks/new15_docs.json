@@ -1,0 +1,374 @@
+[
+ {
+  "id": "n15_value_govuk_lel__rw",
+  "description": "On GOV.UK, find HMRC's guidance page of rates and thresholds for employers for the 2023 to 2024 tax year and give the weekly Class 1 National Insurance lower earnings limit shown there.",
+  "start_url": "https://www.gov.uk/",
+  "expected_answer": "£123",
+  "check_url_contains": "/guidance/rates-and-thresholds-for-employers-2023-to-2024",
+  "end_markers": {
+   "host": "www.gov.uk",
+   "url_contains": "/guidance/rates-and-thresholds-for-employers-2023-to-2024",
+   "path_suffix": "/rates-and-thresholds-for-employers-2023-to-2024",
+   "deny": [
+    "/search"
+   ],
+   "answer_in_text": "£123"
+  },
+  "base_id": "n15_value_govuk_lel",
+  "variant": "reworded",
+  "evidence": {
+   "url": "https://www.gov.uk/guidance/rates-and-thresholds-for-employers-2023-to-2024",
+   "final_url": "https://www.gov.uk/guidance/rates-and-thresholds-for-employers-2023-to-2024",
+   "snippet": " limit. Class 1 National Insurance thresholds 2023 to 2024 Lower earnings limit £123 per week £533 per month £6,396 per year Primary threshold £242 per week £1,048 ",
+   "method": "Playwright page load with plain Chrome UA; final URL + CU page text (PAGE_TEXT_JS) graded with eval.dev3.grade",
+   "checked": "2026-11-22"
+  }
+ },
+ {
+  "id": "n15_search_python_zoneinfo__rw",
+  "description": "Use the search on the Python 3 documentation site to find the standard library module for IANA time zone support (zoneinfo) and open that module's documentation page. Search results are not the end page.",
+  "start_url": "https://docs.python.org/3/",
+  "expected_answer": "zoneinfo — IANA time zone support",
+  "check_url_contains": "/library/zoneinfo.html",
+  "end_markers": {
+   "host": "docs.python.org",
+   "url_contains": "/library/zoneinfo.html",
+   "path_suffix": "/library/zoneinfo.html",
+   "deny": [
+    "search.html",
+    "q="
+   ]
+  },
+  "base_id": "n15_search_python_zoneinfo",
+  "variant": "reworded",
+  "evidence": {
+   "url": "https://docs.python.org/3/library/zoneinfo.html",
+   "final_url": "https://docs.python.org/3/library/zoneinfo.html",
+   "snippet": "Table of Contents Previous topic Next topic This page Navigation zoneinfo — IANA time zone support Using ZoneInfo Data sources Configuring the data sources Compile-time configura",
+   "method": "Playwright page load with plain Chrome UA; final URL + CU page text (PAGE_TEXT_JS) graded with eval.dev3.grade",
+   "checked": "2026-11-22"
+  }
+ },
+ {
+  "id": "n15_value_mdn_details__rw",
+  "description": "On MDN, open the HTML reference page for the <details> element and give its implicit ARIA role as listed in the page's technical summary.",
+  "start_url": "https://developer.mozilla.org/en-US/",
+  "expected_answer": "group",
+  "check_url_contains": "/Elements/details",
+  "end_markers": {
+   "host": "developer.mozilla.org",
+   "url_contains": "/Elements/details",
+   "path_suffix": "/Elements/details",
+   "deny": [
+    "/search"
+   ],
+   "answer_in_text": "group"
+  },
+  "base_id": "n15_value_mdn_details",
+  "variant": "reworded",
+  "evidence": {
+   "url": "https://developer.mozilla.org/en-US/docs/Web/HTML/Reference/Elements/details",
+   "final_url": "https://developer.mozilla.org/en-US/docs/Web/HTML/Reference/Elements/details",
+   "snippet": "I features such as accordions without scripting. The name attribute specifies a group name — give multiple <details> elements the same name value to group them. Only",
+   "method": "Playwright page load with plain Chrome UA; final URL + CU page text (PAGE_TEXT_JS) graded with eval.dev3.grade",
+   "checked": "2026-11-22"
+  }
+ },
+ {
+  "id": "n15_value_rfc_8446__rw",
+  "description": "On the RFC Editor site, go to the page for RFC 8446 (TLS 1.3) and give the month and year it was published, as shown there.",
+  "start_url": "https://www.rfc-editor.org/",
+  "expected_answer": "August 2018",
+  "check_url_contains": "rfc8446",
+  "end_markers": {
+   "host": "www.rfc-editor.org",
+   "url_contains": "rfc8446",
+   "deny": [
+    "/search"
+   ],
+   "answer_in_text": "August 2018"
+  },
+  "base_id": "n15_value_rfc_8446",
+  "variant": "reworded",
+  "evidence": {
+   "url": "https://www.rfc-editor.org/info/rfc8446",
+   "final_url": "https://www.rfc-editor.org/info/rfc8446/",
+   "snippet": "pact HTML RFC 8446: The Transport Layer Security (TLS) Protocol Version 1.3 TLS August 2018. E. Rescorla PROPOSED STANDARD Subscribe 9 subscribed Add to Set Added to 6 Set",
+   "method": "Playwright page load with plain Chrome UA; final URL + CU page text (PAGE_TEXT_JS) graded with eval.dev3.grade",
+   "checked": "2026-11-22"
+  }
+ },
+ {
+  "id": "n15_title_hn_dropbox__rw",
+  "description": "On Hacker News, open the discussion page of item 8863 (Dropbox's 2007 launch post) and give the submission's title exactly as shown, without the domain.",
+  "start_url": "https://news.ycombinator.com/",
+  "expected_answer": "My YC app: Dropbox - Throw away your USB drive",
+  "check_url_contains": "item?id=8863",
+  "end_markers": {
+   "host": "news.ycombinator.com",
+   "url_contains": "item?id=8863",
+   "deny": [
+    "/search",
+    "hn.algolia.com"
+   ],
+   "answer_in_text": "My YC app: Dropbox - Throw away your USB drive"
+  },
+  "base_id": "n15_title_hn_dropbox",
+  "variant": "reworded",
+  "evidence": {
+   "url": "https://news.ycombinator.com/item?id=8863",
+   "final_url": "https://news.ycombinator.com/item?id=8863",
+   "snippet": "Hacker Newsnew | past | comments | ask | show | jobs | submit login My YC app: Dropbox - Throw away your USB drive (getdropbox.com) 104 points by dhouston on April 4, 2007 | hide | past | favori",
+   "method": "Playwright page load with plain Chrome UA; final URL + CU page text (PAGE_TEXT_JS) graded with eval.dev3.grade",
+   "checked": "2026-11-22"
+  }
+ },
+ {
+  "id": "n15_nav_govuk_notice__rw",
+  "description": "Starting from the GOV.UK home page, open the 'Redundancy: your rights' guide and go to its part about notice periods.",
+  "start_url": "https://www.gov.uk/",
+  "expected_answer": "Notice periods",
+  "check_url_contains": "/redundancy-your-rights/notice-periods",
+  "end_markers": {
+   "host": "www.gov.uk",
+   "url_contains": "/redundancy-your-rights/notice-periods",
+   "path_suffix": "/redundancy-your-rights/notice-periods",
+   "deny": [
+    "/search"
+   ]
+  },
+  "base_id": "n15_nav_govuk_notice",
+  "variant": "reworded",
+  "evidence": {
+   "url": "https://www.gov.uk/redundancy-your-rights/notice-periods",
+   "final_url": "https://www.gov.uk/redundancy-your-rights/notice-periods",
+   "snippet": "ces and information Government activity Search Redundancy: your rights Contents Notice periods Notice pay Payment in lieu of notice Related content Explore the topic Elsewher",
+   "method": "Playwright page load with plain Chrome UA; final URL + CU page text (PAGE_TEXT_JS) graded with eval.dev3.grade",
+   "checked": "2026-11-22"
+  }
+ },
+ {
+  "id": "n15_value_python_shlexjoin__rw",
+  "description": "In the Python 3 library reference, open the documentation of the shlex module and tell me in which Python version the function shlex.join() was added.",
+  "start_url": "https://docs.python.org/3/",
+  "expected_answer": "3.8",
+  "check_url_contains": "/library/shlex.html",
+  "end_markers": {
+   "host": "docs.python.org",
+   "url_contains": "/library/shlex.html",
+   "path_suffix": "/library/shlex.html",
+   "deny": [
+    "search.html",
+    "q="
+   ],
+   "answer_in_text": "3.8"
+  },
+  "base_id": "n15_value_python_shlexjoin",
+  "variant": "reworded",
+  "evidence": {
+   "url": "https://docs.python.org/3/library/shlex.html",
+   "final_url": "https://docs.python.org/3/library/shlex.html",
+   "snippet": " 简体中文 Traditional Chinese | 繁體中文 dev (3.16) 3.15.2 3.14 3.13 3.12 3.11 3.10 3.9 3.8 3.7 3.6 3.5 3.4 3.3 3.2 3.1 3.0 2.7 2.6 3.15.2 documentation » The Python stand",
+   "method": "Playwright page load with plain Chrome UA; final URL + CU page text (PAGE_TEXT_JS) graded with eval.dev3.grade",
+   "checked": "2026-11-22"
+  }
+ },
+ {
+  "id": "n15_nav_mdn_aspectratio__rw",
+  "description": "On MDN, go to the CSS reference page for the property that sets a preferred width-to-height ratio for an element's box.",
+  "start_url": "https://developer.mozilla.org/en-US/",
+  "expected_answer": "aspect-ratio CSS property",
+  "check_url_contains": "/aspect-ratio",
+  "end_markers": {
+   "host": "developer.mozilla.org",
+   "url_contains": "/aspect-ratio",
+   "path_suffix": "/aspect-ratio",
+   "deny": [
+    "/search"
+   ]
+  },
+  "base_id": "n15_nav_mdn_aspectratio",
+  "variant": "reworded",
+  "evidence": {
+   "url": "https://developer.mozilla.org/en-US/docs/Web/CSS/Reference/Properties/aspect-ratio",
+   "final_url": "https://developer.mozilla.org/en-US/docs/Web/CSS/Reference/Properties/aspect-ratio",
+   "snippet": "aspect-ratio CSS property In this article Try it Syntax Values Description Formal definition Formal synta",
+   "method": "Playwright page load with plain Chrome UA; final URL + CU page text (PAGE_TEXT_JS) graded with eval.dev3.grade",
+   "checked": "2026-11-22"
+  }
+ },
+ {
+  "id": "n15_search_rfc_oauth__rw",
+  "description": "Use the RFC Editor's search to find the RFC titled 'The OAuth 2.0 Authorization Framework' and open that RFC's own page. Search results are not the end page.",
+  "start_url": "https://www.rfc-editor.org/",
+  "expected_answer": "RFC 6749: The OAuth 2.0 Authorization Framework",
+  "check_url_contains": "rfc6749",
+  "end_markers": {
+   "host": "www.rfc-editor.org",
+   "url_contains": "rfc6749",
+   "deny": [
+    "/search",
+    "q="
+   ]
+  },
+  "base_id": "n15_search_rfc_oauth",
+  "variant": "reworded",
+  "evidence": {
+   "url": "https://www.rfc-editor.org/info/rfc6749",
+   "final_url": "https://www.rfc-editor.org/info/rfc6749/",
+   "snippet": "Primary navigation RFC 6749: The OAuth 2.0 Authorization Framework In this section Footer Useful links Contact Us HomeRFC 6749 View as: Plain Text",
+   "method": "Playwright page load with plain Chrome UA; final URL + CU page text (PAGE_TEXT_JS) graded with eval.dev3.grade",
+   "checked": "2026-11-22"
+  }
+ },
+ {
+  "id": "n15_value_hn_pg__rw",
+  "description": "On Hacker News, open the user profile of pg and give the date the account was created, as shown on the profile.",
+  "start_url": "https://news.ycombinator.com/",
+  "expected_answer": "October 9, 2006",
+  "check_url_contains": "user?id=pg",
+  "end_markers": {
+   "host": "news.ycombinator.com",
+   "url_contains": "user?id=pg",
+   "deny": [
+    "/search",
+    "hn.algolia.com"
+   ],
+   "answer_in_text": "October 9, 2006"
+  },
+  "base_id": "n15_value_hn_pg",
+  "variant": "reworded",
+  "evidence": {
+   "url": "https://news.ycombinator.com/user?id=pg",
+   "final_url": "https://news.ycombinator.com/user?id=pg",
+   "snippet": " Newsnew | past | comments | ask | show | jobs | submit login user: pg created: October 9, 2006 karma: 157316 about: Bug fixer. submissions comments favorites",
+   "method": "Playwright page load with plain Chrome UA; final URL + CU page text (PAGE_TEXT_JS) graded with eval.dev3.grade",
+   "checked": "2026-11-22"
+  }
+ },
+ {
+  "id": "n15_value_govuk_lel__nv",
+  "description": "On GOV.UK, find HMRC's guidance page of rates and thresholds for employers for the 2023 to 2024 tax year and give the weekly Class 1 National Insurance secondary threshold shown there.",
+  "start_url": "https://www.gov.uk/",
+  "expected_answer": "£175",
+  "check_url_contains": "/guidance/rates-and-thresholds-for-employers-2023-to-2024",
+  "end_markers": {
+   "host": "www.gov.uk",
+   "url_contains": "/guidance/rates-and-thresholds-for-employers-2023-to-2024",
+   "path_suffix": "/rates-and-thresholds-for-employers-2023-to-2024",
+   "deny": [
+    "/search"
+   ],
+   "answer_in_text": "£175"
+  },
+  "base_id": "n15_value_govuk_lel",
+  "variant": "new_value",
+  "evidence": {
+   "url": "https://www.gov.uk/guidance/rates-and-thresholds-for-employers-2023-to-2024",
+   "final_url": "https://www.gov.uk/guidance/rates-and-thresholds-for-employers-2023-to-2024",
+   "snippet": "y threshold £242 per week £1,048 per month £12,570 per year Secondary threshold £175 per week £758 per month £9,100 per year Freeport upper secondary threshold £481",
+   "method": "Playwright page load with plain Chrome UA; final URL + CU page text (PAGE_TEXT_JS) graded with eval.dev3.grade",
+   "checked": "2026-11-22"
+  }
+ },
+ {
+  "id": "n15_value_python_shlexjoin__nv",
+  "description": "In the Python 3 library reference, open the documentation of the shlex module and tell me in which Python version the function shlex.quote() was added.",
+  "start_url": "https://docs.python.org/3/",
+  "expected_answer": "3.3",
+  "check_url_contains": "/library/shlex.html",
+  "end_markers": {
+   "host": "docs.python.org",
+   "url_contains": "/library/shlex.html",
+   "path_suffix": "/library/shlex.html",
+   "deny": [
+    "search.html",
+    "q="
+   ],
+   "answer_in_text": "3.3"
+  },
+  "base_id": "n15_value_python_shlexjoin",
+  "variant": "new_value",
+  "evidence": {
+   "url": "https://docs.python.org/3/library/shlex.html",
+   "final_url": "https://docs.python.org/3/library/shlex.html",
+   "snippet": "inese | 繁體中文 dev (3.16) 3.15.2 3.14 3.13 3.12 3.11 3.10 3.9 3.8 3.7 3.6 3.5 3.4 3.3 3.2 3.1 3.0 2.7 2.6 3.15.2 documentation » The Python standard library » Unix-s",
+   "method": "Playwright page load with plain Chrome UA; final URL + CU page text (PAGE_TEXT_JS) graded with eval.dev3.grade",
+   "checked": "2026-11-22"
+  }
+ },
+ {
+  "id": "n15_value_mdn_details__nv",
+  "description": "On MDN, open the HTML reference page for the <output> element and give its implicit ARIA role as listed in the page's technical summary.",
+  "start_url": "https://developer.mozilla.org/en-US/",
+  "expected_answer": "status",
+  "check_url_contains": "/Elements/output",
+  "end_markers": {
+   "host": "developer.mozilla.org",
+   "url_contains": "/Elements/output",
+   "path_suffix": "/Elements/output",
+   "deny": [
+    "/search"
+   ],
+   "answer_in_text": "status"
+  },
+  "base_id": "n15_value_mdn_details",
+  "variant": "new_value",
+  "evidence": {
+   "url": "https://developer.mozilla.org/en-US/docs/Web/HTML/Reference/Elements/output",
+   "final_url": "https://developer.mozilla.org/en-US/docs/Web/HTML/Reference/Elements/output",
+   "snippet": "Permitted parents Any element that accepts phrasing content. Implicit ARIA role status Permitted ARIA roles Any DOM interface HTMLOutputElement Specifications Specifi",
+   "method": "Playwright page load with plain Chrome UA; final URL + CU page text (PAGE_TEXT_JS) graded with eval.dev3.grade",
+   "checked": "2026-11-22"
+  }
+ },
+ {
+  "id": "n15_value_rfc_8446__nv",
+  "description": "On the RFC Editor site, go to the page for RFC 7540 (HTTP/2) and give the month and year it was published, as shown there.",
+  "start_url": "https://www.rfc-editor.org/",
+  "expected_answer": "May 2015",
+  "check_url_contains": "rfc7540",
+  "end_markers": {
+   "host": "www.rfc-editor.org",
+   "url_contains": "rfc7540",
+   "deny": [
+    "/search"
+   ],
+   "answer_in_text": "May 2015"
+  },
+  "base_id": "n15_value_rfc_8446",
+  "variant": "new_value",
+  "evidence": {
+   "url": "https://www.rfc-editor.org/info/rfc7540",
+   "final_url": "https://www.rfc-editor.org/info/rfc7540/",
+   "snippet": "t, Compact HTML RFC 7540: Hypertext Transfer Protocol Version 2 (HTTP/2) HTTP/2 May 2015. M. Belshe, R. Peon, M. Thomson, Ed. PROPOSED STANDARD Subscribe 16 subscribed ",
+   "method": "Playwright page load with plain Chrome UA; final URL + CU page text (PAGE_TEXT_JS) graded with eval.dev3.grade",
+   "checked": "2026-11-22"
+  }
+ },
+ {
+  "id": "n15_value_hn_pg__nv",
+  "description": "On Hacker News, open the user profile of dhouston and give the date the account was created, as shown on the profile.",
+  "start_url": "https://news.ycombinator.com/",
+  "expected_answer": "March 29, 2007",
+  "check_url_contains": "user?id=dhouston",
+  "end_markers": {
+   "host": "news.ycombinator.com",
+   "url_contains": "user?id=dhouston",
+   "deny": [
+    "/search",
+    "hn.algolia.com"
+   ],
+   "answer_in_text": "March 29, 2007"
+  },
+  "base_id": "n15_value_hn_pg",
+  "variant": "new_value",
+  "evidence": {
+   "url": "https://news.ycombinator.com/user?id=dhouston",
+   "final_url": "https://news.ycombinator.com/user?id=dhouston",
+   "snippet": "ew | past | comments | ask | show | jobs | submit login user: dhouston created: March 29, 2007 karma: 3803 about: Founder/CEO of Dropbox (http://www.dropbox.com ; yc summer '",
+   "method": "Playwright page load with plain Chrome UA; final URL + CU page text (PAGE_TEXT_JS) graded with eval.dev3.grade",
+   "checked": "2026-11-22"
+  }
+ }
+]
