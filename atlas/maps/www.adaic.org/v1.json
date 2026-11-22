@@ -1,0 +1,25 @@
+{
+ "schema": "atlas/0.1",
+ "site": "www.adaic.org",
+ "base_url": "https://www.adaic.org/",
+ "created_at": "2026-11-19T02:01:49",
+ "mapper": {
+  "model": "gpt-6.1-sol",
+  "crawl_pages": 1,
+  "cost_usd": 0.0,
+  "timing_s": {
+   "crawl": 3.4,
+   "label": 0.0,
+   "verify": 0.0
+  },
+  "partial": null
+ },
+ "templates": [],
+ "connectors": [],
+ "site_actions": [],
+ "probes": [],
+ "pages": [],
+ "links": [],
+ "version": 1,
+ "parent": null
+}

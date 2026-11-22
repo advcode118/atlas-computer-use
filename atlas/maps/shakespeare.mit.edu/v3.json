@@ -1,0 +1,6365 @@
+{
+ "base_url": "https://shakespeare.mit.edu/",
+ "connectors": [
+  {
+   "description": "Open a sonnet using its number and opening line.",
+   "from": "sonnet_index",
+   "id": "C3",
+   "labelled": true,
+   "link_sel": "body a",
+   "links_per_page": 79.0,
+   "match_by": "text",
+   "name": "open_sonnet",
+   "presence": 1.0,
+   "role": "navigate",
+   "sample_texts": [
+    "I. FROM fairest creatures we desire increase,",
+    "II. When forty winters shall beseige thy brow,",
+    "III. Look in thy glass, and tell the face thou vie\u2026",
+    "IV. Unthrifty loveliness, why dost thou spend"
+   ],
+   "share": 1.0,
+   "to": "shakespeare_works",
+   "verified_presence": 1.0
+  },
+  {
+   "description": "Open a work by matching its linked title.",
+   "from": "shakespeare_works",
+   "id": "C1",
+   "labelled": true,
+   "link_sel": "body a",
+   "links_per_page": 22.5,
+   "match_by": "text",
+   "name": "open_work",
+   "presence": 0.72,
+   "role": "navigate",
+   "sample_texts": [
+    "Older news items",
+    "All's Well That Ends Well",
+    "As You Like It",
+    "The Comedy of Errors"
+   ],
+   "share": 0.99,
+   "to": "shakespeare_works",
+   "verified_presence": 1.0
+  },
+  {
+   "from": "shakespeare_works",
+   "id": "C2",
+   "labelled": false,
+   "link_sel": "td.nav a",
+   "links_per_page": 1.4,
+   "presence": 1.0,
+   "sample_texts": [
+    "Shakespeare homepage",
+    "Shakespeare homepage",
+    "Shakespeare homepage",
+    "Shakespeare homepage"
+   ],
+   "share": 1.0,
+   "to": "shakespeare_works",
+   "verified_presence": 1.0
+  }
+ ],
+ "created_at": "2026-11-19T02:02:22",
+ "links": [
+  {
+   "texts": [
+    "The Tech"
+   ],
+   "url": "http://tech.mit.edu/"
+  },
+  {
+   "texts": [
+    "MIT Accessibility"
+   ],
+   "url": "https://accessibility.mit.edu/"
+  },
+  {
+   "texts": [
+    "Paris. The KING's palace.",
+    "Next scene"
+   ],
+   "url": "https://shakespeare.mit.edu/allswell/allswell.1.2.html"
+  },
+  {
+   "texts": [
+    "Rousillon. The COUNT's palace."
+   ],
+   "url": "https://shakespeare.mit.edu/allswell/allswell.1.3.html"
+  },
+  {
+   "texts": [
+    "Paris. The KING's palace."
+   ],
+   "url": "https://shakespeare.mit.edu/allswell/allswell.2.1.html"
+  },
+  {
+   "texts": [
+    "Rousillon. The COUNT's palace."
+   ],
+   "url": "https://shakespeare.mit.edu/allswell/allswell.2.2.html"
+  },
+  {
+   "texts": [
+    "Paris. The KING's palace."
+   ],
+   "url": "https://shakespeare.mit.edu/allswell/allswell.2.3.html"
+  },
+  {
+   "texts": [
+    "Paris. The KING's palace."
+   ],
+   "url": "https://shakespeare.mit.edu/allswell/allswell.2.4.html"
+  },
+  {
+   "texts": [
+    "Paris. The KING's palace."
+   ],
+   "url": "https://shakespeare.mit.edu/allswell/allswell.2.5.html"
+  },
+  {
+   "texts": [
+    "Florence. The DUKE's palace."
+   ],
+   "url": "https://shakespeare.mit.edu/allswell/allswell.3.1.html"
+  },
+  {
+   "texts": [
+    "Rousillon. The COUNT's palace."
+   ],
+   "url": "https://shakespeare.mit.edu/allswell/allswell.3.2.html"
+  },
+  {
+   "texts": [
+    "Florence. Before the DUKE's palace."
+   ],
+   "url": "https://shakespeare.mit.edu/allswell/allswell.3.3.html"
+  },
+  {
+   "texts": [
+    "Rousillon. The COUNT's palace."
+   ],
+   "url": "https://shakespeare.mit.edu/allswell/allswell.3.4.html"
+  },
+  {
+   "texts": [
+    "Florence. Without the walls. A tucket afar off."
+   ],
+   "url": "https://shakespeare.mit.edu/allswell/allswell.3.5.html"
+  },
+  {
+   "texts": [
+    "Camp before Florence."
+   ],
+   "url": "https://shakespeare.mit.edu/allswell/allswell.3.6.html"
+  },
+  {
+   "texts": [
+    "Florence. The Widow's house."
+   ],
+   "url": "https://shakespeare.mit.edu/allswell/allswell.3.7.html"
+  },
+  {
+   "texts": [
+    "Without the Florentine camp."
+   ],
+   "url": "https://shakespeare.mit.edu/allswell/allswell.4.1.html"
+  },
+  {
+   "texts": [
+    "Florence. The Widow's house."
+   ],
+   "url": "https://shakespeare.mit.edu/allswell/allswell.4.2.html"
+  },
+  {
+   "texts": [
+    "The Florentine camp."
+   ],
+   "url": "https://shakespeare.mit.edu/allswell/allswell.4.3.html"
+  },
+  {
+   "texts": [
+    "Florence. The Widow's house."
+   ],
+   "url": "https://shakespeare.mit.edu/allswell/allswell.4.4.html"
+  },
+  {
+   "texts": [
+    "Rousillon. The COUNT's palace."
+   ],
+   "url": "https://shakespeare.mit.edu/allswell/allswell.4.5.html"
+  },
+  {
+   "texts": [
+    "Marseilles. A street."
+   ],
+   "url": "https://shakespeare.mit.edu/allswell/allswell.5.1.html"
+  },
+  {
+   "texts": [
+    "Rousillon. Before the COUNT's palace."
+   ],
+   "url": "https://shakespeare.mit.edu/allswell/allswell.5.2.html"
+  },
+  {
+   "texts": [
+    "Rousillon. The COUNT's palace."
+   ],
+   "url": "https://shakespeare.mit.edu/allswell/allswell.5.3.html"
+  },
+  {
+   "texts": [
+    "Shakespeare homepage"
+   ],
+   "url": "https://shakespeare.mit.edu/Shakespeare"
+  },
+  {
+   "texts": [
+    "Lawn before the Duke's palace.",
+    "Next scene"
+   ],
+   "url": "https://shakespeare.mit.edu/asyoulikeit/asyoulikeit.1.2.html"
+  },
+  {
+   "texts": [
+    "A room in the palace."
+   ],
+   "url": "https://shakespeare.mit.edu/asyoulikeit/asyoulikeit.1.3.html"
+  },
+  {
+   "texts": [
+    "The Forest of Arden."
+   ],
+   "url": "https://shakespeare.mit.edu/asyoulikeit/asyoulikeit.2.1.html"
+  },
+  {
+   "texts": [
+    "A room in the palace."
+   ],
+   "url": "https://shakespeare.mit.edu/asyoulikeit/asyoulikeit.2.2.html"
+  },
+  {
+   "texts": [
+    "Before OLIVER'S house."
+   ],
+   "url": "https://shakespeare.mit.edu/asyoulikeit/asyoulikeit.2.3.html"
+  },
+  {
+   "texts": [
+    "The Forest of Arden."
+   ],
+   "url": "https://shakespeare.mit.edu/asyoulikeit/asyoulikeit.2.4.html"
+  },
+  {
+   "texts": [
+    "The Forest."
+   ],
+   "url": "https://shakespeare.mit.edu/asyoulikeit/asyoulikeit.2.5.html"
+  },
+  {
+   "texts": [
+    "The forest."
+   ],
+   "url": "https://shakespeare.mit.edu/asyoulikeit/asyoulikeit.2.6.html"
+  },
+  {
+   "texts": [
+    "The forest."
+   ],
+   "url": "https://shakespeare.mit.edu/asyoulikeit/asyoulikeit.2.7.html"
+  },
+  {
+   "texts": [
+    "A room in the palace."
+   ],
+   "url": "https://shakespeare.mit.edu/asyoulikeit/asyoulikeit.3.1.html"
+  },
+  {
+   "texts": [
+    "The forest."
+   ],
+   "url": "https://shakespeare.mit.edu/asyoulikeit/asyoulikeit.3.2.html"
+  },
+  {
+   "texts": [
+    "The forest."
+   ],
+   "url": "https://shakespeare.mit.edu/asyoulikeit/asyoulikeit.3.3.html"
+  },
+  {
+   "texts": [
+    "The forest."
+   ],
+   "url": "https://shakespeare.mit.edu/asyoulikeit/asyoulikeit.3.4.html"
+  },
+  {
+   "texts": [
+    "Another part of the forest."
+   ],
+   "url": "https://shakespeare.mit.edu/asyoulikeit/asyoulikeit.3.5.html"
+  },
+  {
+   "texts": [
+    "The forest."
+   ],
+   "url": "https://shakespeare.mit.edu/asyoulikeit/asyoulikeit.4.1.html"
+  },
+  {
+   "texts": [
+    "The forest."
+   ],
+   "url": "https://shakespeare.mit.edu/asyoulikeit/asyoulikeit.4.2.html"
+  },
+  {
+   "texts": [
+    "The forest."
+   ],
+   "url": "https://shakespeare.mit.edu/asyoulikeit/asyoulikeit.4.3.html"
+  },
+  {
+   "texts": [
+    "The forest."
+   ],
+   "url": "https://shakespeare.mit.edu/asyoulikeit/asyoulikeit.5.1.html"
+  },
+  {
+   "texts": [
+    "The forest."
+   ],
+   "url": "https://shakespeare.mit.edu/asyoulikeit/asyoulikeit.5.2.html"
+  },
+  {
+   "texts": [
+    "The forest."
+   ],
+   "url": "https://shakespeare.mit.edu/asyoulikeit/asyoulikeit.5.3.html"
+  },
+  {
+   "texts": [
+    "The forest."
+   ],
+   "url": "https://shakespeare.mit.edu/asyoulikeit/asyoulikeit.5.4.html"
+  },
+  {
+   "texts": [
+    "The Mart.",
+    "Next scene"
+   ],
+   "url": "https://shakespeare.mit.edu/comedy_errors/comedy_errors.1.2.html"
+  },
+  {
+   "texts": [
+    "The house of ANTIPHOLUS of Ephesus."
+   ],
+   "url": "https://shakespeare.mit.edu/comedy_errors/comedy_errors.2.1.html"
+  },
+  {
+   "texts": [
+    "A public place."
+   ],
+   "url": "https://shakespeare.mit.edu/comedy_errors/comedy_errors.2.2.html"
+  },
+  {
+   "texts": [
+    "Before the house of ANTIPHOLUS of Ephesus."
+   ],
+   "url": "https://shakespeare.mit.edu/comedy_errors/comedy_errors.3.1.html"
+  },
+  {
+   "texts": [
+    "The same."
+   ],
+   "url": "https://shakespeare.mit.edu/comedy_errors/comedy_errors.3.2.html"
+  },
+  {
+   "texts": [
+    "A public place."
+   ],
+   "url": "https://shakespeare.mit.edu/comedy_errors/comedy_errors.4.1.html"
+  },
+  {
+   "texts": [
+    "The house of ANTIPHOLUS of Ephesus."
+   ],
+   "url": "https://shakespeare.mit.edu/comedy_errors/comedy_errors.4.2.html"
+  },
+  {
+   "texts": [
+    "A public place."
+   ],
+   "url": "https://shakespeare.mit.edu/comedy_errors/comedy_errors.4.3.html"
+  },
+  {
+   "texts": [
+    "A street."
+   ],
+   "url": "https://shakespeare.mit.edu/comedy_errors/comedy_errors.4.4.html"
+  },
+  {
+   "texts": [
+    "A street before a Priory."
+   ],
+   "url": "https://shakespeare.mit.edu/comedy_errors/comedy_errors.5.1.html"
+  },
+  {
+   "texts": [
+    "The same. A public place.",
+    "Next scene"
+   ],
+   "url": "https://shakespeare.mit.edu/cymbeline/cymbeline.1.2.html"
+  },
+  {
+   "texts": [
+    "A room in Cymbeline's palace."
+   ],
+   "url": "https://shakespeare.mit.edu/cymbeline/cymbeline.1.3.html"
+  },
+  {
+   "texts": [
+    "Rome. Philario's house."
+   ],
+   "url": "https://shakespeare.mit.edu/cymbeline/cymbeline.1.4.html"
+  },
+  {
+   "texts": [
+    "Britain. A room in Cymbeline's palace."
+   ],
+   "url": "https://shakespeare.mit.edu/cymbeline/cymbeline.1.5.html"
+  },
+  {
+   "texts": [
+    "The same. Another room in the palace."
+   ],
+   "url": "https://shakespeare.mit.edu/cymbeline/cymbeline.1.6.html"
+  },
+  {
+   "texts": [
+    "Britain. Before Cymbeline's palace."
+   ],
+   "url": "https://shakespeare.mit.edu/cymbeline/cymbeline.2.1.html"
+  },
+  {
+   "texts": [
+    "Imogen's bedchamber in Cymbeline's palace:"
+   ],
+   "url": "https://shakespeare.mit.edu/cymbeline/cymbeline.2.2.html"
+  },
+  {
+   "texts": [
+    "Rome. Philario's house."
+   ],
+   "url": "https://shakespeare.mit.edu/cymbeline/cymbeline.2.4.html"
+  },
+  {
+   "texts": [
+    "Another room in Philario's house."
+   ],
+   "url": "https://shakespeare.mit.edu/cymbeline/cymbeline.2.5.html"
+  },
+  {
+   "texts": [
+    "Britain. A hall in Cymbeline's palace."
+   ],
+   "url": "https://shakespeare.mit.edu/cymbeline/cymbeline.3.1.html"
+  },
+  {
+   "texts": [
+    "Another room in the palace."
+   ],
+   "url": "https://shakespeare.mit.edu/cymbeline/cymbeline.3.2.html"
+  },
+  {
+   "texts": [
+    "Wales: a mountainous country with a cave."
+   ],
+   "url": "https://shakespeare.mit.edu/cymbeline/cymbeline.3.3.html"
+  },
+  {
+   "texts": [
+    "Country near Milford-Haven."
+   ],
+   "url": "https://shakespeare.mit.edu/cymbeline/cymbeline.3.4.html"
+  },
+  {
+   "texts": [
+    "A room in Cymbeline's palace."
+   ],
+   "url": "https://shakespeare.mit.edu/cymbeline/cymbeline.3.5.html"
+  },
+  {
+   "texts": [
+    "Wales. Before the cave of Belarius."
+   ],
+   "url": "https://shakespeare.mit.edu/cymbeline/cymbeline.3.6.html"
+  },
+  {
+   "texts": [
+    "Rome. A public place."
+   ],
+   "url": "https://shakespeare.mit.edu/cymbeline/cymbeline.3.7.html"
+  },
+  {
+   "texts": [
+    "Wales: near the cave of Belarius."
+   ],
+   "url": "https://shakespeare.mit.edu/cymbeline/cymbeline.4.1.html"
+  },
+  {
+   "texts": [
+    "Before the cave of Belarius."
+   ],
+   "url": "https://shakespeare.mit.edu/cymbeline/cymbeline.4.2.html"
+  },
+  {
+   "texts": [
+    "A room in Cymbeline's palace."
+   ],
+   "url": "https://shakespeare.mit.edu/cymbeline/cymbeline.4.3.html"
+  },
+  {
+   "texts": [
+    "Wales: before the cave of Belarius."
+   ],
+   "url": "https://shakespeare.mit.edu/cymbeline/cymbeline.4.4.html"
+  },
+  {
+   "texts": [
+    "Britain. The Roman camp."
+   ],
+   "url": "https://shakespeare.mit.edu/cymbeline/cymbeline.5.1.html"
+  },
+  {
+   "texts": [
+    "Field of battle between the British and Roman camp\u2026"
+   ],
+   "url": "https://shakespeare.mit.edu/cymbeline/cymbeline.5.2.html"
+  },
+  {
+   "texts": [
+    "Another part of the field."
+   ],
+   "url": "https://shakespeare.mit.edu/cymbeline/cymbeline.5.3.html"
+  },
+  {
+   "texts": [
+    "A British prison."
+   ],
+   "url": "https://shakespeare.mit.edu/cymbeline/cymbeline.5.4.html"
+  },
+  {
+   "texts": [
+    "Cymbeline's tent."
+   ],
+   "url": "https://shakespeare.mit.edu/cymbeline/cymbeline.5.5.html"
+  },
+  {
+   "texts": [
+    "The same.",
+    "Next scene"
+   ],
+   "url": "https://shakespeare.mit.edu/lll/lll.1.2.html"
+  },
+  {
+   "texts": [
+    "The same."
+   ],
+   "url": "https://shakespeare.mit.edu/lll/lll.2.1.html"
+  },
+  {
+   "texts": [
+    "The same."
+   ],
+   "url": "https://shakespeare.mit.edu/lll/lll.3.1.html"
+  },
+  {
+   "texts": [
+    "The same."
+   ],
+   "url": "https://shakespeare.mit.edu/lll/lll.4.1.html"
+  },
+  {
+   "texts": [
+    "The same."
+   ],
+   "url": "https://shakespeare.mit.edu/lll/lll.4.2.html"
+  },
+  {
+   "texts": [
+    "The same."
+   ],
+   "url": "https://shakespeare.mit.edu/lll/lll.4.3.html"
+  },
+  {
+   "texts": [
+    "The same."
+   ],
+   "url": "https://shakespeare.mit.edu/lll/lll.5.1.html"
+  },
+  {
+   "texts": [
+    "The same."
+   ],
+   "url": "https://shakespeare.mit.edu/lll/lll.5.2.html"
+  },
+  {
+   "texts": [
+    "A Street.",
+    "Next scene"
+   ],
+   "url": "https://shakespeare.mit.edu/measure/measure.1.2.html"
+  },
+  {
+   "texts": [
+    "A monastery."
+   ],
+   "url": "https://shakespeare.mit.edu/measure/measure.1.3.html"
+  },
+  {
+   "texts": [
+    "A nunnery."
+   ],
+   "url": "https://shakespeare.mit.edu/measure/measure.1.4.html"
+  },
+  {
+   "texts": [
+    "A hall In ANGELO's house."
+   ],
+   "url": "https://shakespeare.mit.edu/measure/measure.2.1.html"
+  },
+  {
+   "texts": [
+    "Another room in the same."
+   ],
+   "url": "https://shakespeare.mit.edu/measure/measure.2.2.html"
+  },
+  {
+   "texts": [
+    "A room in a prison."
+   ],
+   "url": "https://shakespeare.mit.edu/measure/measure.2.3.html"
+  },
+  {
+   "texts": [
+    "A room in ANGELO's house."
+   ],
+   "url": "https://shakespeare.mit.edu/measure/measure.2.4.html"
+  },
+  {
+   "texts": [
+    "A room in the prison."
+   ],
+   "url": "https://shakespeare.mit.edu/measure/measure.3.1.html"
+  },
+  {
+   "texts": [
+    "The street before the prison."
+   ],
+   "url": "https://shakespeare.mit.edu/measure/measure.3.2.html"
+  },
+  {
+   "texts": [
+    "The moated grange at ST. LUKE's."
+   ],
+   "url": "https://shakespeare.mit.edu/measure/measure.4.1.html"
+  },
+  {
+   "texts": [
+    "A room in the prison."
+   ],
+   "url": "https://shakespeare.mit.edu/measure/measure.4.2.html"
+  },
+  {
+   "texts": [
+    "Another room in the same."
+   ],
+   "url": "https://shakespeare.mit.edu/measure/measure.4.3.html"
+  },
+  {
+   "texts": [
+    "A room in ANGELO's house."
+   ],
+   "url": "https://shakespeare.mit.edu/measure/measure.4.4.html"
+  },
+  {
+   "texts": [
+    "Fields without the town."
+   ],
+   "url": "https://shakespeare.mit.edu/measure/measure.4.5.html"
+  },
+  {
+   "texts": [
+    "Street near the city gate."
+   ],
+   "url": "https://shakespeare.mit.edu/measure/measure.4.6.html"
+  },
+  {
+   "texts": [
+    "The city gate."
+   ],
+   "url": "https://shakespeare.mit.edu/measure/measure.5.1.html"
+  },
+  {
+   "texts": [
+    "The same.",
+    "Next scene"
+   ],
+   "url": "https://shakespeare.mit.edu/merry_wives/merry_wives.1.2.html"
+  },
+  {
+   "texts": [
+    "A room in the Garter Inn."
+   ],
+   "url": "https://shakespeare.mit.edu/merry_wives/merry_wives.1.3.html"
+  },
+  {
+   "texts": [
+    "A room in DOCTOR CAIUS' house."
+   ],
+   "url": "https://shakespeare.mit.edu/merry_wives/merry_wives.1.4.html"
+  },
+  {
+   "texts": [
+    "Before PAGE'S house."
+   ],
+   "url": "https://shakespeare.mit.edu/merry_wives/merry_wives.2.1.html"
+  },
+  {
+   "texts": [
+    "A room in the Garter Inn."
+   ],
+   "url": "https://shakespeare.mit.edu/merry_wives/merry_wives.2.2.html"
+  },
+  {
+   "texts": [
+    "A field near Windsor."
+   ],
+   "url": "https://shakespeare.mit.edu/merry_wives/merry_wives.2.3.html"
+  },
+  {
+   "texts": [
+    "A field near Frogmore."
+   ],
+   "url": "https://shakespeare.mit.edu/merry_wives/merry_wives.3.1.html"
+  },
+  {
+   "texts": [
+    "A street."
+   ],
+   "url": "https://shakespeare.mit.edu/merry_wives/merry_wives.3.2.html"
+  },
+  {
+   "texts": [
+    "A room in FORD'S house."
+   ],
+   "url": "https://shakespeare.mit.edu/merry_wives/merry_wives.3.3.html"
+  },
+  {
+   "texts": [
+    "A room in PAGE'S house."
+   ],
+   "url": "https://shakespeare.mit.edu/merry_wives/merry_wives.3.4.html"
+  },
+  {
+   "texts": [
+    "A room in the Garter Inn."
+   ],
+   "url": "https://shakespeare.mit.edu/merry_wives/merry_wives.3.5.html"
+  },
+  {
+   "texts": [
+    "A street."
+   ],
+   "url": "https://shakespeare.mit.edu/merry_wives/merry_wives.4.1.html"
+  },
+  {
+   "texts": [
+    "A room in FORD'S house."
+   ],
+   "url": "https://shakespeare.mit.edu/merry_wives/merry_wives.4.2.html"
+  },
+  {
+   "texts": [
+    "A room in the Garter Inn."
+   ],
+   "url": "https://shakespeare.mit.edu/merry_wives/merry_wives.4.3.html"
+  },
+  {
+   "texts": [
+    "A room in FORD'S house."
+   ],
+   "url": "https://shakespeare.mit.edu/merry_wives/merry_wives.4.4.html"
+  },
+  {
+   "texts": [
+    "A room in the Garter Inn."
+   ],
+   "url": "https://shakespeare.mit.edu/merry_wives/merry_wives.4.5.html"
+  },
+  {
+   "texts": [
+    "Another room in the Garter Inn."
+   ],
+   "url": "https://shakespeare.mit.edu/merry_wives/merry_wives.4.6.html"
+  },
+  {
+   "texts": [
+    "A room in the Garter Inn."
+   ],
+   "url": "https://shakespeare.mit.edu/merry_wives/merry_wives.5.1.html"
+  },
+  {
+   "texts": [
+    "Windsor Park."
+   ],
+   "url": "https://shakespeare.mit.edu/merry_wives/merry_wives.5.2.html"
+  },
+  {
+   "texts": [
+    "A street leading to the Park."
+   ],
+   "url": "https://shakespeare.mit.edu/merry_wives/merry_wives.5.3.html"
+  },
+  {
+   "texts": [
+    "Windsor Park."
+   ],
+   "url": "https://shakespeare.mit.edu/merry_wives/merry_wives.5.4.html"
+  },
+  {
+   "texts": [
+    "Another part of the Park."
+   ],
+   "url": "https://shakespeare.mit.edu/merry_wives/merry_wives.5.5.html"
+  },
+  {
+   "texts": [
+    "Venice. A street."
+   ],
+   "url": "https://shakespeare.mit.edu/merchant/merchant.1.1.html"
+  },
+  {
+   "texts": [
+    "Belmont. A room in PORTIA'S house."
+   ],
+   "url": "https://shakespeare.mit.edu/merchant/merchant.1.2.html"
+  },
+  {
+   "texts": [
+    "Venice. A public place."
+   ],
+   "url": "https://shakespeare.mit.edu/merchant/merchant.1.3.html"
+  },
+  {
+   "texts": [
+    "Belmont. A room in PORTIA'S house."
+   ],
+   "url": "https://shakespeare.mit.edu/merchant/merchant.2.1.html"
+  },
+  {
+   "texts": [
+    "Venice. A street."
+   ],
+   "url": "https://shakespeare.mit.edu/merchant/merchant.2.2.html"
+  },
+  {
+   "texts": [
+    "The same. A room in SHYLOCK'S house."
+   ],
+   "url": "https://shakespeare.mit.edu/merchant/merchant.2.3.html"
+  },
+  {
+   "texts": [
+    "The same. A street."
+   ],
+   "url": "https://shakespeare.mit.edu/merchant/merchant.2.4.html"
+  },
+  {
+   "texts": [
+    "The same. Before SHYLOCK'S house."
+   ],
+   "url": "https://shakespeare.mit.edu/merchant/merchant.2.5.html"
+  },
+  {
+   "texts": [
+    "The same."
+   ],
+   "url": "https://shakespeare.mit.edu/merchant/merchant.2.6.html"
+  },
+  {
+   "texts": [
+    "Belmont. A room in PORTIA'S house."
+   ],
+   "url": "https://shakespeare.mit.edu/merchant/merchant.2.7.html"
+  },
+  {
+   "texts": [
+    "Venice. A street."
+   ],
+   "url": "https://shakespeare.mit.edu/merchant/merchant.2.8.html"
+  },
+  {
+   "texts": [
+    "Belmont. A room in PORTIA'S house."
+   ],
+   "url": "https://shakespeare.mit.edu/merchant/merchant.2.9.html"
+  },
+  {
+   "texts": [
+    "Venice. A street."
+   ],
+   "url": "https://shakespeare.mit.edu/merchant/merchant.3.1.html"
+  },
+  {
+   "texts": [
+    "Belmont. A room in PORTIA'S house."
+   ],
+   "url": "https://shakespeare.mit.edu/merchant/merchant.3.2.html"
+  },
+  {
+   "texts": [
+    "Venice. A street."
+   ],
+   "url": "https://shakespeare.mit.edu/merchant/merchant.3.3.html"
+  },
+  {
+   "texts": [
+    "Belmont. A room in PORTIA'S house."
+   ],
+   "url": "https://shakespeare.mit.edu/merchant/merchant.3.4.html"
+  },
+  {
+   "texts": [
+    "The same. A garden."
+   ],
+   "url": "https://shakespeare.mit.edu/merchant/merchant.3.5.html"
+  },
+  {
+   "texts": [
+    "Venice. A court of justice."
+   ],
+   "url": "https://shakespeare.mit.edu/merchant/merchant.4.1.html"
+  },
+  {
+   "texts": [
+    "The same. A street."
+   ],
+   "url": "https://shakespeare.mit.edu/merchant/merchant.4.2.html"
+  },
+  {
+   "texts": [
+    "Belmont. Avenue to PORTIA'S house."
+   ],
+   "url": "https://shakespeare.mit.edu/merchant/merchant.5.1.html"
+  },
+  {
+   "texts": [
+    "Entire play"
+   ],
+   "url": "https://shakespeare.mit.edu/midsummer/full.html"
+  },
+  {
+   "texts": [
+    "Athens. The palace of THESEUS."
+   ],
+   "url": "https://shakespeare.mit.edu/midsummer/midsummer.1.1.html"
+  },
+  {
+   "texts": [
+    "Athens. QUINCE'S house."
+   ],
+   "url": "https://shakespeare.mit.edu/midsummer/midsummer.1.2.html"
+  },
+  {
+   "texts": [
+    "A wood near Athens."
+   ],
+   "url": "https://shakespeare.mit.edu/midsummer/midsummer.2.1.html"
+  },
+  {
+   "texts": [
+    "Another part of the wood."
+   ],
+   "url": "https://shakespeare.mit.edu/midsummer/midsummer.2.2.html"
+  },
+  {
+   "texts": [
+    "The wood. TITANIA lying asleep."
+   ],
+   "url": "https://shakespeare.mit.edu/midsummer/midsummer.3.1.html"
+  },
+  {
+   "texts": [
+    "Another part of the wood."
+   ],
+   "url": "https://shakespeare.mit.edu/midsummer/midsummer.3.2.html"
+  },
+  {
+   "texts": [
+    "The same. LYSANDER, DEMETRIUS, HELENA, and HERMIA"
+   ],
+   "url": "https://shakespeare.mit.edu/midsummer/midsummer.4.1.html"
+  },
+  {
+   "texts": [
+    "Athens. QUINCE'S house."
+   ],
+   "url": "https://shakespeare.mit.edu/midsummer/midsummer.4.2.html"
+  },
+  {
+   "texts": [
+    "Athens. The palace of THESEUS."
+   ],
+   "url": "https://shakespeare.mit.edu/midsummer/midsummer.5.1.html"
+  },
+  {
+   "texts": [
+    "Entire play"
+   ],
+   "url": "https://shakespeare.mit.edu/much_ado/full.html"
+  },
+  {
+   "texts": [
+    "Before LEONATO'S house."
+   ],
+   "url": "https://shakespeare.mit.edu/much_ado/much_ado.1.1.html"
+  },
+  {
+   "texts": [
+    "A room in LEONATO's house."
+   ],
+   "url": "https://shakespeare.mit.edu/much_ado/much_ado.1.2.html"
+  },
+  {
+   "texts": [
+    "The same."
+   ],
+   "url": "https://shakespeare.mit.edu/much_ado/much_ado.1.3.html"
+  },
+  {
+   "texts": [
+    "A hall in LEONATO'S house."
+   ],
+   "url": "https://shakespeare.mit.edu/much_ado/much_ado.2.1.html"
+  },
+  {
+   "texts": [
+    "The same."
+   ],
+   "url": "https://shakespeare.mit.edu/much_ado/much_ado.2.2.html"
+  },
+  {
+   "texts": [
+    "LEONATO'S orchard."
+   ],
+   "url": "https://shakespeare.mit.edu/much_ado/much_ado.2.3.html"
+  },
+  {
+   "texts": [
+    "LEONATO'S garden."
+   ],
+   "url": "https://shakespeare.mit.edu/much_ado/much_ado.3.1.html"
+  },
+  {
+   "texts": [
+    "A room in LEONATO'S house"
+   ],
+   "url": "https://shakespeare.mit.edu/much_ado/much_ado.3.2.html"
+  },
+  {
+   "texts": [
+    "A street."
+   ],
+   "url": "https://shakespeare.mit.edu/much_ado/much_ado.3.3.html"
+  },
+  {
+   "texts": [
+    "HERO's apartment."
+   ],
+   "url": "https://shakespeare.mit.edu/much_ado/much_ado.3.4.html"
+  },
+  {
+   "texts": [
+    "Another room in LEONATO'S house."
+   ],
+   "url": "https://shakespeare.mit.edu/much_ado/much_ado.3.5.html"
+  },
+  {
+   "texts": [
+    "A church."
+   ],
+   "url": "https://shakespeare.mit.edu/much_ado/much_ado.4.1.html"
+  },
+  {
+   "texts": [
+    "A prison."
+   ],
+   "url": "https://shakespeare.mit.edu/much_ado/much_ado.4.2.html"
+  },
+  {
+   "texts": [
+    "Before LEONATO'S house."
+   ],
+   "url": "https://shakespeare.mit.edu/much_ado/much_ado.5.1.html"
+  },
+  {
+   "texts": [
+    "LEONATO'S garden."
+   ],
+   "url": "https://shakespeare.mit.edu/much_ado/much_ado.5.2.html"
+  },
+  {
+   "texts": [
+    "A church."
+   ],
+   "url": "https://shakespeare.mit.edu/much_ado/much_ado.5.3.html"
+  },
+  {
+   "texts": [
+    "A room in LEONATO'S house."
+   ],
+   "url": "https://shakespeare.mit.edu/much_ado/much_ado.5.4.html"
+  },
+  {
+   "texts": [
+    "Entire play"
+   ],
+   "url": "https://shakespeare.mit.edu/pericles/full.html"
+  },
+  {
+   "texts": [
+    "PROLOGUE"
+   ],
+   "url": "https://shakespeare.mit.edu/pericles/pericles.1.0.html"
+  },
+  {
+   "texts": [
+    "Antioch. A room in the palace."
+   ],
+   "url": "https://shakespeare.mit.edu/pericles/pericles.1.1.html"
+  },
+  {
+   "texts": [
+    "Tyre. A room in the palace."
+   ],
+   "url": "https://shakespeare.mit.edu/pericles/pericles.1.2.html"
+  },
+  {
+   "texts": [
+    "Tyre. An ante-chamber in the palace."
+   ],
+   "url": "https://shakespeare.mit.edu/pericles/pericles.1.3.html"
+  },
+  {
+   "texts": [
+    "Tarsus. A room in the Governor's house."
+   ],
+   "url": "https://shakespeare.mit.edu/pericles/pericles.1.4.html"
+  },
+  {
+   "texts": [
+    "Pentapolis. An open place by the sea-side."
+   ],
+   "url": "https://shakespeare.mit.edu/pericles/pericles.2.1.html"
+  },
+  {
+   "texts": [
+    "The same. A public way or platform leading to the"
+   ],
+   "url": "https://shakespeare.mit.edu/pericles/pericles.2.2.html"
+  },
+  {
+   "texts": [
+    "The same. A hall of state: a banquet prepared."
+   ],
+   "url": "https://shakespeare.mit.edu/pericles/pericles.2.3.html"
+  },
+  {
+   "texts": [
+    "Tyre. A room in the Governor's house."
+   ],
+   "url": "https://shakespeare.mit.edu/pericles/pericles.2.4.html"
+  },
+  {
+   "texts": [
+    "Pentapolis. A room in the palace."
+   ],
+   "url": "https://shakespeare.mit.edu/pericles/pericles.2.5.html"
+  },
+  {
+   "texts": [
+    "Ephesus. A room in CERIMON's house."
+   ],
+   "url": "https://shakespeare.mit.edu/pericles/pericles.3.2.html"
+  },
+  {
+   "texts": [
+    "Tarsus. A room in CLEON's house."
+   ],
+   "url": "https://shakespeare.mit.edu/pericles/pericles.3.3.html"
+  },
+  {
+   "texts": [
+    "Ephesus. A room in CERIMON's house."
+   ],
+   "url": "https://shakespeare.mit.edu/pericles/pericles.3.4.html"
+  },
+  {
+   "texts": [
+    "Tarsus. An open place near the sea-shore."
+   ],
+   "url": "https://shakespeare.mit.edu/pericles/pericles.4.1.html"
+  },
+  {
+   "texts": [
+    "Mytilene. A room in a brothel."
+   ],
+   "url": "https://shakespeare.mit.edu/pericles/pericles.4.2.html"
+  },
+  {
+   "texts": [
+    "Tarsus. A room in CLEON's house."
+   ],
+   "url": "https://shakespeare.mit.edu/pericles/pericles.4.3.html"
+  },
+  {
+   "texts": [
+    "Mytilene. A street before the brothel."
+   ],
+   "url": "https://shakespeare.mit.edu/pericles/pericles.4.5.html"
+  },
+  {
+   "texts": [
+    "The same. A room in the brothel."
+   ],
+   "url": "https://shakespeare.mit.edu/pericles/pericles.4.6.html"
+  },
+  {
+   "texts": [
+    "On board PERICLES' ship, off Mytilene. A close"
+   ],
+   "url": "https://shakespeare.mit.edu/pericles/pericles.5.1.html"
+  },
+  {
+   "texts": [
+    "The temple of Diana at Ephesus; THAISA standing"
+   ],
+   "url": "https://shakespeare.mit.edu/pericles/pericles.5.3.html"
+  },
+  {
+   "texts": [
+    "Entire play"
+   ],
+   "url": "https://shakespeare.mit.edu/taming_shrew/full.html"
+  },
+  {
+   "texts": [
+    "Before an alehouse on a heath."
+   ],
+   "url": "https://shakespeare.mit.edu/taming_shrew/taming_shrew.0.1.html"
+  },
+  {
+   "texts": [
+    "A bedchamber in the Lord's house."
+   ],
+   "url": "https://shakespeare.mit.edu/taming_shrew/taming_shrew.0.2.html"
+  },
+  {
+   "texts": [
+    "Padua. A public place."
+   ],
+   "url": "https://shakespeare.mit.edu/taming_shrew/taming_shrew.1.1.html"
+  },
+  {
+   "texts": [
+    "Padua. Before HORTENSIO'S house."
+   ],
+   "url": "https://shakespeare.mit.edu/taming_shrew/taming_shrew.1.2.html"
+  },
+  {
+   "texts": [
+    "Padua. A room in BAPTISTA'S house."
+   ],
+   "url": "https://shakespeare.mit.edu/taming_shrew/taming_shrew.2.1.html"
+  },
+  {
+   "texts": [
+    "Padua. BAPTISTA'S house."
+   ],
+   "url": "https://shakespeare.mit.edu/taming_shrew/taming_shrew.3.1.html"
+  },
+  {
+   "texts": [
+    "Padua. Before BAPTISTA'S house."
+   ],
+   "url": "https://shakespeare.mit.edu/taming_shrew/taming_shrew.3.2.html"
+  },
+  {
+   "texts": [
+    "PETRUCHIO'S country house."
+   ],
+   "url": "https://shakespeare.mit.edu/taming_shrew/taming_shrew.4.1.html"
+  },
+  {
+   "texts": [
+    "Padua. Before BAPTISTA'S house."
+   ],
+   "url": "https://shakespeare.mit.edu/taming_shrew/taming_shrew.4.2.html"
+  },
+  {
+   "texts": [
+    "A room in PETRUCHIO'S house."
+   ],
+   "url": "https://shakespeare.mit.edu/taming_shrew/taming_shrew.4.3.html"
+  },
+  {
+   "texts": [
+    "Padua. Before BAPTISTA'S house."
+   ],
+   "url": "https://shakespeare.mit.edu/taming_shrew/taming_shrew.4.4.html"
+  },
+  {
+   "texts": [
+    "A public road."
+   ],
+   "url": "https://shakespeare.mit.edu/taming_shrew/taming_shrew.4.5.html"
+  },
+  {
+   "texts": [
+    "Padua. Before LUCENTIO'S house."
+   ],
+   "url": "https://shakespeare.mit.edu/taming_shrew/taming_shrew.5.1.html"
+  },
+  {
+   "texts": [
+    "Padua. LUCENTIO'S house."
+   ],
+   "url": "https://shakespeare.mit.edu/taming_shrew/taming_shrew.5.2.html"
+  },
+  {
+   "texts": [
+    "Entire play"
+   ],
+   "url": "https://shakespeare.mit.edu/tempest/full.html"
+  },
+  {
+   "texts": [
+    "On a ship at sea: a tempestuous noise"
+   ],
+   "url": "https://shakespeare.mit.edu/tempest/tempest.1.1.html"
+  },
+  {
+   "texts": [
+    "The island. Before PROSPERO'S cell."
+   ],
+   "url": "https://shakespeare.mit.edu/tempest/tempest.1.2.html"
+  },
+  {
+   "texts": [
+    "Another part of the island."
+   ],
+   "url": "https://shakespeare.mit.edu/tempest/tempest.2.1.html"
+  },
+  {
+   "texts": [
+    "Another part of the island."
+   ],
+   "url": "https://shakespeare.mit.edu/tempest/tempest.2.2.html"
+  },
+  {
+   "texts": [
+    "Before PROSPERO'S Cell."
+   ],
+   "url": "https://shakespeare.mit.edu/tempest/tempest.3.1.html"
+  },
+  {
+   "texts": [
+    "Another part of the island."
+   ],
+   "url": "https://shakespeare.mit.edu/tempest/tempest.3.2.html"
+  },
+  {
+   "texts": [
+    "Another part of the island."
+   ],
+   "url": "https://shakespeare.mit.edu/tempest/tempest.3.3.html"
+  },
+  {
+   "texts": [
+    "Before PROSPERO'S cell."
+   ],
+   "url": "https://shakespeare.mit.edu/tempest/tempest.4.1.html"
+  },
+  {
+   "texts": [
+    "Before PROSPERO'S cell."
+   ],
+   "url": "https://shakespeare.mit.edu/tempest/tempest.5.1.html"
+  },
+  {
+   "texts": [
+    "Entire play"
+   ],
+   "url": "https://shakespeare.mit.edu/troilus_cressida/full.html"
+  },
+  {
+   "texts": [
+    "Troy. Before Priam's palace."
+   ],
+   "url": "https://shakespeare.mit.edu/troilus_cressida/troilus_cressida.1.1.html"
+  },
+  {
+   "texts": [
+    "The Same. A street."
+   ],
+   "url": "https://shakespeare.mit.edu/troilus_cressida/troilus_cressida.1.2.html"
+  },
+  {
+   "texts": [
+    "The Grecian camp. Before Agamemnon's tent."
+   ],
+   "url": "https://shakespeare.mit.edu/troilus_cressida/troilus_cressida.1.3.html"
+  },
+  {
+   "texts": [
+    "A part of the Grecian camp."
+   ],
+   "url": "https://shakespeare.mit.edu/troilus_cressida/troilus_cressida.2.1.html"
+  },
+  {
+   "texts": [
+    "Troy. A room in Priam's palace."
+   ],
+   "url": "https://shakespeare.mit.edu/troilus_cressida/troilus_cressida.2.2.html"
+  },
+  {
+   "texts": [
+    "The Grecian camp. Before Achilles' tent."
+   ],
+   "url": "https://shakespeare.mit.edu/troilus_cressida/troilus_cressida.2.3.html"
+  },
+  {
+   "texts": [
+    "Troy. Priam's palace."
+   ],
+   "url": "https://shakespeare.mit.edu/troilus_cressida/troilus_cressida.3.1.html"
+  },
+  {
+   "texts": [
+    "The same. Pandarus' orchard."
+   ],
+   "url": "https://shakespeare.mit.edu/troilus_cressida/troilus_cressida.3.2.html"
+  },
+  {
+   "texts": [
+    "The Grecian camp. Before Achilles' tent."
+   ],
+   "url": "https://shakespeare.mit.edu/troilus_cressida/troilus_cressida.3.3.html"
+  },
+  {
+   "texts": [
+    "Troy. A street."
+   ],
+   "url": "https://shakespeare.mit.edu/troilus_cressida/troilus_cressida.4.1.html"
+  },
+  {
+   "texts": [
+    "The same. Court of Pandarus' house."
+   ],
+   "url": "https://shakespeare.mit.edu/troilus_cressida/troilus_cressida.4.2.html"
+  },
+  {
+   "texts": [
+    "The same. Street before Pandarus' house."
+   ],
+   "url": "https://shakespeare.mit.edu/troilus_cressida/troilus_cressida.4.3.html"
+  },
+  {
+   "texts": [
+    "The same. Pandarus' house."
+   ],
+   "url": "https://shakespeare.mit.edu/troilus_cressida/troilus_cressida.4.4.html"
+  },
+  {
+   "texts": [
+    "The Grecian camp. Lists set out."
+   ],
+   "url": "https://shakespeare.mit.edu/troilus_cressida/troilus_cressida.4.5.html"
+  },
+  {
+   "texts": [
+    "The Grecian camp. Before Achilles' tent."
+   ],
+   "url": "https://shakespeare.mit.edu/troilus_cressida/troilus_cressida.5.1.html"
+  },
+  {
+   "texts": [
+    "The same. Before Calchas' tent."
+   ],
+   "url": "https://shakespeare.mit.edu/troilus_cressida/troilus_cressida.5.2.html"
+  },
+  {
+   "texts": [
+    "Troy. Before Priam's palace."
+   ],
+   "url": "https://shakespeare.mit.edu/troilus_cressida/troilus_cressida.5.3.html"
+  },
+  {
+   "texts": [
+    "Plains between Troy and the Grecian camp."
+   ],
+   "url": "https://shakespeare.mit.edu/troilus_cressida/troilus_cressida.5.4.html"
+  },
+  {
+   "texts": [
+    "Another part of the plains."
+   ],
+   "url": "https://shakespeare.mit.edu/troilus_cressida/troilus_cressida.5.5.html"
+  },
+  {
+   "texts": [
+    "Another part of the plains."
+   ],
+   "url": "https://shakespeare.mit.edu/troilus_cressida/troilus_cressida.5.6.html"
+  },
+  {
+   "texts": [
+    "Another part of the plains."
+   ],
+   "url": "https://shakespeare.mit.edu/troilus_cressida/troilus_cressida.5.7.html"
+  },
+  {
+   "texts": [
+    "Another part of the plains."
+   ],
+   "url": "https://shakespeare.mit.edu/troilus_cressida/troilus_cressida.5.8.html"
+  },
+  {
+   "texts": [
+    "Another part of the plains."
+   ],
+   "url": "https://shakespeare.mit.edu/troilus_cressida/troilus_cressida.5.9.html"
+  },
+  {
+   "texts": [
+    "Another part of the plains."
+   ],
+   "url": "https://shakespeare.mit.edu/troilus_cressida/troilus_cressida.5.10.html"
+  },
+  {
+   "texts": [
+    "Entire play"
+   ],
+   "url": "https://shakespeare.mit.edu/twelfth_night/full.html"
+  },
+  {
+   "texts": [
+    "DUKE ORSINO's palace."
+   ],
+   "url": "https://shakespeare.mit.edu/twelfth_night/twelfth_night.1.1.html"
+  },
+  {
+   "texts": [
+    "The sea-coast."
+   ],
+   "url": "https://shakespeare.mit.edu/twelfth_night/twelfth_night.1.2.html"
+  },
+  {
+   "texts": [
+    "OLIVIA'S house."
+   ],
+   "url": "https://shakespeare.mit.edu/twelfth_night/twelfth_night.1.3.html"
+  },
+  {
+   "texts": [
+    "DUKE ORSINO's palace."
+   ],
+   "url": "https://shakespeare.mit.edu/twelfth_night/twelfth_night.1.4.html"
+  },
+  {
+   "texts": [
+    "OLIVIA'S house."
+   ],
+   "url": "https://shakespeare.mit.edu/twelfth_night/twelfth_night.1.5.html"
+  },
+  {
+   "texts": [
+    "The sea-coast."
+   ],
+   "url": "https://shakespeare.mit.edu/twelfth_night/twelfth_night.2.1.html"
+  },
+  {
+   "texts": [
+    "A street."
+   ],
+   "url": "https://shakespeare.mit.edu/twelfth_night/twelfth_night.2.2.html"
+  },
+  {
+   "texts": [
+    "OLIVIA's house."
+   ],
+   "url": "https://shakespeare.mit.edu/twelfth_night/twelfth_night.2.3.html"
+  },
+  {
+   "texts": [
+    "DUKE ORSINO's palace."
+   ],
+   "url": "https://shakespeare.mit.edu/twelfth_night/twelfth_night.2.4.html"
+  },
+  {
+   "texts": [
+    "OLIVIA's garden."
+   ],
+   "url": "https://shakespeare.mit.edu/twelfth_night/twelfth_night.2.5.html"
+  },
+  {
+   "texts": [
+    "OLIVIA's garden."
+   ],
+   "url": "https://shakespeare.mit.edu/twelfth_night/twelfth_night.3.1.html"
+  },
+  {
+   "texts": [
+    "OLIVIA's house."
+   ],
+   "url": "https://shakespeare.mit.edu/twelfth_night/twelfth_night.3.2.html"
+  },
+  {
+   "texts": [
+    "A street."
+   ],
+   "url": "https://shakespeare.mit.edu/twelfth_night/twelfth_night.3.3.html"
+  },
+  {
+   "texts": [
+    "OLIVIA's garden."
+   ],
+   "url": "https://shakespeare.mit.edu/twelfth_night/twelfth_night.3.4.html"
+  },
+  {
+   "texts": [
+    "Before OLIVIA's house."
+   ],
+   "url": "https://shakespeare.mit.edu/twelfth_night/twelfth_night.4.1.html"
+  },
+  {
+   "texts": [
+    "OLIVIA's house."
+   ],
+   "url": "https://shakespeare.mit.edu/twelfth_night/twelfth_night.4.2.html"
+  },
+  {
+   "texts": [
+    "OLIVIA's garden."
+   ],
+   "url": "https://shakespeare.mit.edu/twelfth_night/twelfth_night.4.3.html"
+  },
+  {
+   "texts": [
+    "Before OLIVIA's house."
+   ],
+   "url": "https://shakespeare.mit.edu/twelfth_night/twelfth_night.5.1.html"
+  },
+  {
+   "texts": [
+    "Entire play"
+   ],
+   "url": "https://shakespeare.mit.edu/two_gentlemen/full.html"
+  },
+  {
+   "texts": [
+    "Verona. An open place."
+   ],
+   "url": "https://shakespeare.mit.edu/two_gentlemen/two_gentlemen.1.1.html"
+  },
+  {
+   "texts": [
+    "The same. Garden of JULIA's house."
+   ],
+   "url": "https://shakespeare.mit.edu/two_gentlemen/two_gentlemen.1.2.html"
+  },
+  {
+   "texts": [
+    "The same. ANTONIO's house."
+   ],
+   "url": "https://shakespeare.mit.edu/two_gentlemen/two_gentlemen.1.3.html"
+  },
+  {
+   "texts": [
+    "Milan. The DUKE's palace."
+   ],
+   "url": "https://shakespeare.mit.edu/two_gentlemen/two_gentlemen.2.1.html"
+  },
+  {
+   "texts": [
+    "Verona. JULIA'S house."
+   ],
+   "url": "https://shakespeare.mit.edu/two_gentlemen/two_gentlemen.2.2.html"
+  },
+  {
+   "texts": [
+    "The same. A street."
+   ],
+   "url": "https://shakespeare.mit.edu/two_gentlemen/two_gentlemen.2.3.html"
+  },
+  {
+   "texts": [
+    "Milan. The DUKE's palace."
+   ],
+   "url": "https://shakespeare.mit.edu/two_gentlemen/two_gentlemen.2.4.html"
+  },
+  {
+   "texts": [
+    "The same. A street."
+   ],
+   "url": "https://shakespeare.mit.edu/two_gentlemen/two_gentlemen.2.5.html"
+  },
+  {
+   "texts": [
+    "The same. The DUKE'S palace."
+   ],
+   "url": "https://shakespeare.mit.edu/two_gentlemen/two_gentlemen.2.6.html"
+  },
+  {
+   "texts": [
+    "Verona. JULIA'S house."
+   ],
+   "url": "https://shakespeare.mit.edu/two_gentlemen/two_gentlemen.2.7.html"
+  },
+  {
+   "texts": [
+    "Milan. The DUKE's palace."
+   ],
+   "url": "https://shakespeare.mit.edu/two_gentlemen/two_gentlemen.3.1.html"
+  },
+  {
+   "texts": [
+    "The same. The DUKE's palace."
+   ],
+   "url": "https://shakespeare.mit.edu/two_gentlemen/two_gentlemen.3.2.html"
+  },
+  {
+   "texts": [
+    "The frontiers of Mantua. A forest."
+   ],
+   "url": "https://shakespeare.mit.edu/two_gentlemen/two_gentlemen.4.1.html"
+  },
+  {
+   "texts": [
+    "Milan. Outside the DUKE's palace, under SILVIA's c\u2026"
+   ],
+   "url": "https://shakespeare.mit.edu/two_gentlemen/two_gentlemen.4.2.html"
+  },
+  {
+   "texts": [
+    "The same."
+   ],
+   "url": "https://shakespeare.mit.edu/two_gentlemen/two_gentlemen.4.3.html"
+  },
+  {
+   "texts": [
+    "The same."
+   ],
+   "url": "https://shakespeare.mit.edu/two_gentlemen/two_gentlemen.4.4.html"
+  },
+  {
+   "texts": [
+    "Milan. An abbey."
+   ],
+   "url": "https://shakespeare.mit.edu/two_gentlemen/two_gentlemen.5.1.html"
+  },
+  {
+   "texts": [
+    "The same. The DUKE's palace."
+   ],
+   "url": "https://shakespeare.mit.edu/two_gentlemen/two_gentlemen.5.2.html"
+  },
+  {
+   "texts": [
+    "The frontiers of Mantua. The forest."
+   ],
+   "url": "https://shakespeare.mit.edu/two_gentlemen/two_gentlemen.5.3.html"
+  },
+  {
+   "texts": [
+    "Another part of the forest."
+   ],
+   "url": "https://shakespeare.mit.edu/two_gentlemen/two_gentlemen.5.4.html"
+  },
+  {
+   "texts": [
+    "Entire play"
+   ],
+   "url": "https://shakespeare.mit.edu/winters_tale/full.html"
+  },
+  {
+   "texts": [
+    "Antechamber in LEONTES' palace."
+   ],
+   "url": "https://shakespeare.mit.edu/winters_tale/winters_tale.1.1.html"
+  },
+  {
+   "texts": [
+    "A room of state in the same."
+   ],
+   "url": "https://shakespeare.mit.edu/winters_tale/winters_tale.1.2.html"
+  },
+  {
+   "texts": [
+    "A room in LEONTES' palace."
+   ],
+   "url": "https://shakespeare.mit.edu/winters_tale/winters_tale.2.1.html"
+  },
+  {
+   "texts": [
+    "A prison."
+   ],
+   "url": "https://shakespeare.mit.edu/winters_tale/winters_tale.2.2.html"
+  },
+  {
+   "texts": [
+    "A room in LEONTES' palace."
+   ],
+   "url": "https://shakespeare.mit.edu/winters_tale/winters_tale.2.3.html"
+  },
+  {
+   "texts": [
+    "A sea-port in Sicilia."
+   ],
+   "url": "https://shakespeare.mit.edu/winters_tale/winters_tale.3.1.html"
+  },
+  {
+   "texts": [
+    "A court of Justice."
+   ],
+   "url": "https://shakespeare.mit.edu/winters_tale/winters_tale.3.2.html"
+  },
+  {
+   "texts": [
+    "Bohemia. A desert country near the sea."
+   ],
+   "url": "https://shakespeare.mit.edu/winters_tale/winters_tale.3.3.html"
+  },
+  {
+   "texts": [
+    "Bohemia. The palace of POLIXENES."
+   ],
+   "url": "https://shakespeare.mit.edu/winters_tale/winters_tale.4.2.html"
+  },
+  {
+   "texts": [
+    "A road near the Shepherd's cottage."
+   ],
+   "url": "https://shakespeare.mit.edu/winters_tale/winters_tale.4.3.html"
+  },
+  {
+   "texts": [
+    "The Shepherd's cottage."
+   ],
+   "url": "https://shakespeare.mit.edu/winters_tale/winters_tale.4.4.html"
+  },
+  {
+   "texts": [
+    "A room in LEONTES' palace."
+   ],
+   "url": "https://shakespeare.mit.edu/winters_tale/winters_tale.5.1.html"
+  },
+  {
+   "texts": [
+    "Before LEONTES' palace."
+   ],
+   "url": "https://shakespeare.mit.edu/winters_tale/winters_tale.5.2.html"
+  },
+  {
+   "texts": [
+    "A chapel in PAULINA'S house."
+   ],
+   "url": "https://shakespeare.mit.edu/winters_tale/winters_tale.5.3.html"
+  },
+  {
+   "texts": [
+    "Entire play"
+   ],
+   "url": "https://shakespeare.mit.edu/1henryiv/full.html"
+  },
+  {
+   "texts": [
+    "London. The palace."
+   ],
+   "url": "https://shakespeare.mit.edu/1henryiv/1henryiv.1.1.html"
+  },
+  {
+   "texts": [
+    "London. An apartment of the Prince's."
+   ],
+   "url": "https://shakespeare.mit.edu/1henryiv/1henryiv.1.2.html"
+  },
+  {
+   "texts": [
+    "London. The palace."
+   ],
+   "url": "https://shakespeare.mit.edu/1henryiv/1henryiv.1.3.html"
+  },
+  {
+   "texts": [
+    "Rochester. An inn yard."
+   ],
+   "url": "https://shakespeare.mit.edu/1henryiv/1henryiv.2.1.html"
+  },
+  {
+   "texts": [
+    "The highway, near Gadshill."
+   ],
+   "url": "https://shakespeare.mit.edu/1henryiv/1henryiv.2.2.html"
+  },
+  {
+   "texts": [
+    "Warkworth castle"
+   ],
+   "url": "https://shakespeare.mit.edu/1henryiv/1henryiv.2.3.html"
+  },
+  {
+   "texts": [
+    "The Boar's-Head Tavern, Eastcheap."
+   ],
+   "url": "https://shakespeare.mit.edu/1henryiv/1henryiv.2.4.html"
+  },
+  {
+   "texts": [
+    "Bangor. The Archdeacon's house."
+   ],
+   "url": "https://shakespeare.mit.edu/1henryiv/1henryiv.3.1.html"
+  },
+  {
+   "texts": [
+    "London. The palace."
+   ],
+   "url": "https://shakespeare.mit.edu/1henryiv/1henryiv.3.2.html"
+  },
+  {
+   "texts": [
+    "The rebel camp near Shrewsbury."
+   ],
+   "url": "https://shakespeare.mit.edu/1henryiv/1henryiv.4.1.html"
+  },
+  {
+   "texts": [
+    "A public road near Coventry."
+   ],
+   "url": "https://shakespeare.mit.edu/1henryiv/1henryiv.4.2.html"
+  },
+  {
+   "texts": [
+    "The rebel camp near Shrewsbury."
+   ],
+   "url": "https://shakespeare.mit.edu/1henryiv/1henryiv.4.3.html"
+  },
+  {
+   "texts": [
+    "York. The ARCHBISHOP'S palace."
+   ],
+   "url": "https://shakespeare.mit.edu/1henryiv/1henryiv.4.4.html"
+  },
+  {
+   "texts": [
+    "KING HENRY IV's camp near Shrewsbury."
+   ],
+   "url": "https://shakespeare.mit.edu/1henryiv/1henryiv.5.1.html"
+  },
+  {
+   "texts": [
+    "The rebel camp."
+   ],
+   "url": "https://shakespeare.mit.edu/1henryiv/1henryiv.5.2.html"
+  },
+  {
+   "texts": [
+    "Plain between the camps."
+   ],
+   "url": "https://shakespeare.mit.edu/1henryiv/1henryiv.5.3.html"
+  },
+  {
+   "texts": [
+    "Another part of the field."
+   ],
+   "url": "https://shakespeare.mit.edu/1henryiv/1henryiv.5.4.html"
+  },
+  {
+   "texts": [
+    "Another part of the field."
+   ],
+   "url": "https://shakespeare.mit.edu/1henryiv/1henryiv.5.5.html"
+  },
+  {
+   "texts": [
+    "Entire play"
+   ],
+   "url": "https://shakespeare.mit.edu/2henryiv/full.html"
+  },
+  {
+   "texts": [
+    "Induction"
+   ],
+   "url": "https://shakespeare.mit.edu/2henryiv/2henryiv.0.0.html"
+  },
+  {
+   "texts": [
+    "The same."
+   ],
+   "url": "https://shakespeare.mit.edu/2henryiv/2henryiv.1.1.html"
+  },
+  {
+   "texts": [
+    "London. A street."
+   ],
+   "url": "https://shakespeare.mit.edu/2henryiv/2henryiv.1.2.html"
+  },
+  {
+   "texts": [
+    "York. The Archbishop's palace."
+   ],
+   "url": "https://shakespeare.mit.edu/2henryiv/2henryiv.1.3.html"
+  },
+  {
+   "texts": [
+    "London. A street."
+   ],
+   "url": "https://shakespeare.mit.edu/2henryiv/2henryiv.2.1.html"
+  },
+  {
+   "texts": [
+    "London. Another street."
+   ],
+   "url": "https://shakespeare.mit.edu/2henryiv/2henryiv.2.2.html"
+  },
+  {
+   "texts": [
+    "Warkworth. Before the castle."
+   ],
+   "url": "https://shakespeare.mit.edu/2henryiv/2henryiv.2.3.html"
+  },
+  {
+   "texts": [
+    "London. The Boar's-head Tavern in Eastcheap."
+   ],
+   "url": "https://shakespeare.mit.edu/2henryiv/2henryiv.2.4.html"
+  },
+  {
+   "texts": [
+    "Westminster. The palace."
+   ],
+   "url": "https://shakespeare.mit.edu/2henryiv/2henryiv.3.1.html"
+  },
+  {
+   "texts": [
+    "Gloucestershire. Before SHALLOW'S house."
+   ],
+   "url": "https://shakespeare.mit.edu/2henryiv/2henryiv.3.2.html"
+  },
+  {
+   "texts": [
+    "Yorkshire. Gaultree Forest."
+   ],
+   "url": "https://shakespeare.mit.edu/2henryiv/2henryiv.4.1.html"
+  },
+  {
+   "texts": [
+    "Another part of the forest."
+   ],
+   "url": "https://shakespeare.mit.edu/2henryiv/2henryiv.4.2.html"
+  },
+  {
+   "texts": [
+    "Another part of the forest."
+   ],
+   "url": "https://shakespeare.mit.edu/2henryiv/2henryiv.4.3.html"
+  },
+  {
+   "texts": [
+    "Westminster. The Jerusalem Chamber."
+   ],
+   "url": "https://shakespeare.mit.edu/2henryiv/2henryiv.4.4.html"
+  },
+  {
+   "texts": [
+    "Another chamber."
+   ],
+   "url": "https://shakespeare.mit.edu/2henryiv/2henryiv.4.5.html"
+  },
+  {
+   "texts": [
+    "Gloucestershire. SHALLOW'S house."
+   ],
+   "url": "https://shakespeare.mit.edu/2henryiv/2henryiv.5.1.html"
+  },
+  {
+   "texts": [
+    "Westminster. The palace."
+   ],
+   "url": "https://shakespeare.mit.edu/2henryiv/2henryiv.5.2.html"
+  },
+  {
+   "texts": [
+    "Gloucestershire. SHALLOW'S orchard."
+   ],
+   "url": "https://shakespeare.mit.edu/2henryiv/2henryiv.5.3.html"
+  },
+  {
+   "texts": [
+    "London. A street."
+   ],
+   "url": "https://shakespeare.mit.edu/2henryiv/2henryiv.5.4.html"
+  },
+  {
+   "texts": [
+    "A public place near Westminster Abbey."
+   ],
+   "url": "https://shakespeare.mit.edu/2henryiv/2henryiv.5.5.html"
+  },
+  {
+   "texts": [
+    "Entire play"
+   ],
+   "url": "https://shakespeare.mit.edu/henryv/full.html"
+  },
+  {
+   "texts": [
+    "PROLOGUE"
+   ],
+   "url": "https://shakespeare.mit.edu/henryv/henryv.1.0.html"
+  },
+  {
+   "texts": [
+    "London. An ante-chamber in the KING'S palace."
+   ],
+   "url": "https://shakespeare.mit.edu/henryv/henryv.1.1.html"
+  },
+  {
+   "texts": [
+    "The same. The Presence chamber."
+   ],
+   "url": "https://shakespeare.mit.edu/henryv/henryv.1.2.html"
+  },
+  {
+   "texts": [
+    "PROLOGUE"
+   ],
+   "url": "https://shakespeare.mit.edu/henryv/henryv.2.0.html"
+  },
+  {
+   "texts": [
+    "London. A street."
+   ],
+   "url": "https://shakespeare.mit.edu/henryv/henryv.2.1.html"
+  },
+  {
+   "texts": [
+    "Southampton. A council-chamber."
+   ],
+   "url": "https://shakespeare.mit.edu/henryv/henryv.2.2.html"
+  },
+  {
+   "texts": [
+    "London. Before a tavern."
+   ],
+   "url": "https://shakespeare.mit.edu/henryv/henryv.2.3.html"
+  },
+  {
+   "texts": [
+    "France. The KING'S palace."
+   ],
+   "url": "https://shakespeare.mit.edu/henryv/henryv.2.4.html"
+  },
+  {
+   "texts": [
+    "PROLOGUE"
+   ],
+   "url": "https://shakespeare.mit.edu/henryv/henryv.3.0.html"
+  },
+  {
+   "texts": [
+    "France. Before Harfleur."
+   ],
+   "url": "https://shakespeare.mit.edu/henryv/henryv.3.1.html"
+  },
+  {
+   "texts": [
+    "The same."
+   ],
+   "url": "https://shakespeare.mit.edu/henryv/henryv.3.2.html"
+  },
+  {
+   "texts": [
+    "The same. Before the gates."
+   ],
+   "url": "https://shakespeare.mit.edu/henryv/henryv.3.3.html"
+  },
+  {
+   "texts": [
+    "The FRENCH KING's palace."
+   ],
+   "url": "https://shakespeare.mit.edu/henryv/henryv.3.4.html"
+  },
+  {
+   "texts": [
+    "The same."
+   ],
+   "url": "https://shakespeare.mit.edu/henryv/henryv.3.5.html"
+  },
+  {
+   "texts": [
+    "The English camp in Picardy."
+   ],
+   "url": "https://shakespeare.mit.edu/henryv/henryv.3.6.html"
+  },
+  {
+   "texts": [
+    "The French camp, near Agincourt:"
+   ],
+   "url": "https://shakespeare.mit.edu/henryv/henryv.3.7.html"
+  },
+  {
+   "texts": [
+    "PROLOGUE"
+   ],
+   "url": "https://shakespeare.mit.edu/henryv/henryv.4.0.html"
+  },
+  {
+   "texts": [
+    "The English camp at Agincourt."
+   ],
+   "url": "https://shakespeare.mit.edu/henryv/henryv.4.1.html"
+  },
+  {
+   "texts": [
+    "The French camp."
+   ],
+   "url": "https://shakespeare.mit.edu/henryv/henryv.4.2.html"
+  },
+  {
+   "texts": [
+    "The English camp."
+   ],
+   "url": "https://shakespeare.mit.edu/henryv/henryv.4.3.html"
+  },
+  {
+   "texts": [
+    "The field of battle."
+   ],
+   "url": "https://shakespeare.mit.edu/henryv/henryv.4.4.html"
+  },
+  {
+   "texts": [
+    "Another part of the field."
+   ],
+   "url": "https://shakespeare.mit.edu/henryv/henryv.4.5.html"
+  },
+  {
+   "texts": [
+    "Another part of the field."
+   ],
+   "url": "https://shakespeare.mit.edu/henryv/henryv.4.6.html"
+  },
+  {
+   "texts": [
+    "Another part of the field."
+   ],
+   "url": "https://shakespeare.mit.edu/henryv/henryv.4.7.html"
+  },
+  {
+   "texts": [
+    "Before KING HENRY'S pavilion."
+   ],
+   "url": "https://shakespeare.mit.edu/henryv/henryv.4.8.html"
+  },
+  {
+   "texts": [
+    "PROLOGUE"
+   ],
+   "url": "https://shakespeare.mit.edu/henryv/henryv.5.0.html"
+  },
+  {
+   "texts": [
+    "France. The English camp."
+   ],
+   "url": "https://shakespeare.mit.edu/henryv/henryv.5.1.html"
+  },
+  {
+   "texts": [
+    "France. A royal palace."
+   ],
+   "url": "https://shakespeare.mit.edu/henryv/henryv.5.2.html"
+  },
+  {
+   "texts": [
+    "Entire play"
+   ],
+   "url": "https://shakespeare.mit.edu/1henryvi/full.html"
+  },
+  {
+   "texts": [
+    "Westminster Abbey."
+   ],
+   "url": "https://shakespeare.mit.edu/1henryvi/1henryvi.1.1.html"
+  },
+  {
+   "texts": [
+    "France. Before Orleans."
+   ],
+   "url": "https://shakespeare.mit.edu/1henryvi/1henryvi.1.2.html"
+  },
+  {
+   "texts": [
+    "London. Before the Tower."
+   ],
+   "url": "https://shakespeare.mit.edu/1henryvi/1henryvi.1.3.html"
+  },
+  {
+   "texts": [
+    "Orleans."
+   ],
+   "url": "https://shakespeare.mit.edu/1henryvi/1henryvi.1.4.html"
+  },
+  {
+   "texts": [
+    "The same."
+   ],
+   "url": "https://shakespeare.mit.edu/1henryvi/1henryvi.1.5.html"
+  },
+  {
+   "texts": [
+    "The same."
+   ],
+   "url": "https://shakespeare.mit.edu/1henryvi/1henryvi.1.6.html"
+  },
+  {
+   "texts": [
+    "Before Orleans."
+   ],
+   "url": "https://shakespeare.mit.edu/1henryvi/1henryvi.2.1.html"
+  },
+  {
+   "texts": [
+    "Orleans. Within the town."
+   ],
+   "url": "https://shakespeare.mit.edu/1henryvi/1henryvi.2.2.html"
+  },
+  {
+   "texts": [
+    "Auvergne. The COUNTESS's castle."
+   ],
+   "url": "https://shakespeare.mit.edu/1henryvi/1henryvi.2.3.html"
+  },
+  {
+   "texts": [
+    "London. The Temple-garden."
+   ],
+   "url": "https://shakespeare.mit.edu/1henryvi/1henryvi.2.4.html"
+  },
+  {
+   "texts": [
+    "The Tower of London."
+   ],
+   "url": "https://shakespeare.mit.edu/1henryvi/1henryvi.2.5.html"
+  },
+  {
+   "texts": [
+    "London. The Parliament-house."
+   ],
+   "url": "https://shakespeare.mit.edu/1henryvi/1henryvi.3.1.html"
+  },
+  {
+   "texts": [
+    "France. Before Rouen."
+   ],
+   "url": "https://shakespeare.mit.edu/1henryvi/1henryvi.3.2.html"
+  },
+  {
+   "texts": [
+    "The plains near Rouen."
+   ],
+   "url": "https://shakespeare.mit.edu/1henryvi/1henryvi.3.3.html"
+  },
+  {
+   "texts": [
+    "Paris. The palace."
+   ],
+   "url": "https://shakespeare.mit.edu/1henryvi/1henryvi.3.4.html"
+  },
+  {
+   "texts": [
+    "Paris. A hall of state."
+   ],
+   "url": "https://shakespeare.mit.edu/1henryvi/1henryvi.4.1.html"
+  },
+  {
+   "texts": [
+    "Before Bourdeaux."
+   ],
+   "url": "https://shakespeare.mit.edu/1henryvi/1henryvi.4.2.html"
+  },
+  {
+   "texts": [
+    "Plains in Gascony."
+   ],
+   "url": "https://shakespeare.mit.edu/1henryvi/1henryvi.4.3.html"
+  },
+  {
+   "texts": [
+    "Other plains in Gascony."
+   ],
+   "url": "https://shakespeare.mit.edu/1henryvi/1henryvi.4.4.html"
+  },
+  {
+   "texts": [
+    "The English camp near Bourdeaux."
+   ],
+   "url": "https://shakespeare.mit.edu/1henryvi/1henryvi.4.5.html"
+  },
+  {
+   "texts": [
+    "A field of battle."
+   ],
+   "url": "https://shakespeare.mit.edu/1henryvi/1henryvi.4.6.html"
+  },
+  {
+   "texts": [
+    "Another part of the field."
+   ],
+   "url": "https://shakespeare.mit.edu/1henryvi/1henryvi.4.7.html"
+  },
+  {
+   "texts": [
+    "London. The palace."
+   ],
+   "url": "https://shakespeare.mit.edu/1henryvi/1henryvi.5.1.html"
+  },
+  {
+   "texts": [
+    "France. Plains in Anjou."
+   ],
+   "url": "https://shakespeare.mit.edu/1henryvi/1henryvi.5.2.html"
+  },
+  {
+   "texts": [
+    "Before Angiers."
+   ],
+   "url": "https://shakespeare.mit.edu/1henryvi/1henryvi.5.3.html"
+  },
+  {
+   "texts": [
+    "Camp of the YORK in Anjou."
+   ],
+   "url": "https://shakespeare.mit.edu/1henryvi/1henryvi.5.4.html"
+  },
+  {
+   "texts": [
+    "London. The palace."
+   ],
+   "url": "https://shakespeare.mit.edu/1henryvi/1henryvi.5.5.html"
+  },
+  {
+   "texts": [
+    "Entire play"
+   ],
+   "url": "https://shakespeare.mit.edu/2henryvi/full.html"
+  },
+  {
+   "texts": [
+    "London. The palace."
+   ],
+   "url": "https://shakespeare.mit.edu/2henryvi/2henryvi.1.1.html"
+  },
+  {
+   "texts": [
+    "GLOUCESTER'S house."
+   ],
+   "url": "https://shakespeare.mit.edu/2henryvi/2henryvi.1.2.html"
+  },
+  {
+   "texts": [
+    "The palace."
+   ],
+   "url": "https://shakespeare.mit.edu/2henryvi/2henryvi.1.3.html"
+  },
+  {
+   "texts": [
+    "GLOUCESTER's garden."
+   ],
+   "url": "https://shakespeare.mit.edu/2henryvi/2henryvi.1.4.html"
+  },
+  {
+   "texts": [
+    "Saint Alban's."
+   ],
+   "url": "https://shakespeare.mit.edu/2henryvi/2henryvi.2.1.html"
+  },
+  {
+   "texts": [
+    "London. YORK'S garden."
+   ],
+   "url": "https://shakespeare.mit.edu/2henryvi/2henryvi.2.2.html"
+  },
+  {
+   "texts": [
+    "A hall of justice."
+   ],
+   "url": "https://shakespeare.mit.edu/2henryvi/2henryvi.2.3.html"
+  },
+  {
+   "texts": [
+    "A street."
+   ],
+   "url": "https://shakespeare.mit.edu/2henryvi/2henryvi.2.4.html"
+  },
+  {
+   "texts": [
+    "The Abbey at Bury St. Edmund's."
+   ],
+   "url": "https://shakespeare.mit.edu/2henryvi/2henryvi.3.1.html"
+  },
+  {
+   "texts": [
+    "Bury St. Edmund's. A room of state."
+   ],
+   "url": "https://shakespeare.mit.edu/2henryvi/2henryvi.3.2.html"
+  },
+  {
+   "texts": [
+    "A bedchamber."
+   ],
+   "url": "https://shakespeare.mit.edu/2henryvi/2henryvi.3.3.html"
+  },
+  {
+   "texts": [
+    "The coast of Kent."
+   ],
+   "url": "https://shakespeare.mit.edu/2henryvi/2henryvi.4.1.html"
+  },
+  {
+   "texts": [
+    "Blackheath."
+   ],
+   "url": "https://shakespeare.mit.edu/2henryvi/2henryvi.4.2.html"
+  },
+  {
+   "texts": [
+    "Another part of Blackheath."
+   ],
+   "url": "https://shakespeare.mit.edu/2henryvi/2henryvi.4.3.html"
+  },
+  {
+   "texts": [
+    "London. The palace."
+   ],
+   "url": "https://shakespeare.mit.edu/2henryvi/2henryvi.4.4.html"
+  },
+  {
+   "texts": [
+    "London. The Tower."
+   ],
+   "url": "https://shakespeare.mit.edu/2henryvi/2henryvi.4.5.html"
+  },
+  {
+   "texts": [
+    "London. Cannon Street."
+   ],
+   "url": "https://shakespeare.mit.edu/2henryvi/2henryvi.4.6.html"
+  },
+  {
+   "texts": [
+    "London. Smithfield."
+   ],
+   "url": "https://shakespeare.mit.edu/2henryvi/2henryvi.4.7.html"
+  },
+  {
+   "texts": [
+    "Southwark."
+   ],
+   "url": "https://shakespeare.mit.edu/2henryvi/2henryvi.4.8.html"
+  },
+  {
+   "texts": [
+    "Kenilworth Castle."
+   ],
+   "url": "https://shakespeare.mit.edu/2henryvi/2henryvi.4.9.html"
+  },
+  {
+   "texts": [
+    "Kent. IDEN's garden."
+   ],
+   "url": "https://shakespeare.mit.edu/2henryvi/2henryvi.4.10.html"
+  },
+  {
+   "texts": [
+    "Fields between Dartford and Blackheath."
+   ],
+   "url": "https://shakespeare.mit.edu/2henryvi/2henryvi.5.1.html"
+  },
+  {
+   "texts": [
+    "Saint Alban's."
+   ],
+   "url": "https://shakespeare.mit.edu/2henryvi/2henryvi.5.2.html"
+  },
+  {
+   "texts": [
+    "Fields near St. Alban's."
+   ],
+   "url": "https://shakespeare.mit.edu/2henryvi/2henryvi.5.3.html"
+  },
+  {
+   "texts": [
+    "Entire play"
+   ],
+   "url": "https://shakespeare.mit.edu/3henryvi/full.html"
+  },
+  {
+   "texts": [
+    "London. The Parliament-house."
+   ],
+   "url": "https://shakespeare.mit.edu/3henryvi/3henryvi.1.1.html"
+  },
+  {
+   "texts": [
+    "Sandal Castle."
+   ],
+   "url": "https://shakespeare.mit.edu/3henryvi/3henryvi.1.2.html"
+  },
+  {
+   "texts": [
+    "Field of battle betwixt Sandal Castle and Wakefiel\u2026"
+   ],
+   "url": "https://shakespeare.mit.edu/3henryvi/3henryvi.1.3.html"
+  },
+  {
+   "texts": [
+    "Another part of the field."
+   ],
+   "url": "https://shakespeare.mit.edu/3henryvi/3henryvi.1.4.html"
+  },
+  {
+   "texts": [
+    "A plain near Mortimer's Cross in Herefordshire."
+   ],
+   "url": "https://shakespeare.mit.edu/3henryvi/3henryvi.2.1.html"
+  },
+  {
+   "texts": [
+    "Before York."
+   ],
+   "url": "https://shakespeare.mit.edu/3henryvi/3henryvi.2.2.html"
+  },
+  {
+   "texts": [
+    "A field of battle between Towton and Saxton, in"
+   ],
+   "url": "https://shakespeare.mit.edu/3henryvi/3henryvi.2.3.html"
+  },
+  {
+   "texts": [
+    "Another part of the field."
+   ],
+   "url": "https://shakespeare.mit.edu/3henryvi/3henryvi.2.4.html"
+  },
+  {
+   "texts": [
+    "Another part of the field."
+   ],
+   "url": "https://shakespeare.mit.edu/3henryvi/3henryvi.2.5.html"
+  },
+  {
+   "texts": [
+    "Another part of the field."
+   ],
+   "url": "https://shakespeare.mit.edu/3henryvi/3henryvi.2.6.html"
+  },
+  {
+   "texts": [
+    "A forest in the north of England."
+   ],
+   "url": "https://shakespeare.mit.edu/3henryvi/3henryvi.3.1.html"
+  },
+  {
+   "texts": [
+    "London. The palace."
+   ],
+   "url": "https://shakespeare.mit.edu/3henryvi/3henryvi.3.2.html"
+  },
+  {
+   "texts": [
+    "France. KING LEWIS XI's palace."
+   ],
+   "url": "https://shakespeare.mit.edu/3henryvi/3henryvi.3.3.html"
+  },
+  {
+   "texts": [
+    "London. The palace."
+   ],
+   "url": "https://shakespeare.mit.edu/3henryvi/3henryvi.4.1.html"
+  },
+  {
+   "texts": [
+    "A plain in Warwickshire."
+   ],
+   "url": "https://shakespeare.mit.edu/3henryvi/3henryvi.4.2.html"
+  },
+  {
+   "texts": [
+    "Edward's camp, near Warwick."
+   ],
+   "url": "https://shakespeare.mit.edu/3henryvi/3henryvi.4.3.html"
+  },
+  {
+   "texts": [
+    "London. The palace."
+   ],
+   "url": "https://shakespeare.mit.edu/3henryvi/3henryvi.4.4.html"
+  },
+  {
+   "texts": [
+    "A park near Middleham Castle In Yorkshire."
+   ],
+   "url": "https://shakespeare.mit.edu/3henryvi/3henryvi.4.5.html"
+  },
+  {
+   "texts": [
+    "London. The Tower."
+   ],
+   "url": "https://shakespeare.mit.edu/3henryvi/3henryvi.4.6.html"
+  },
+  {
+   "texts": [
+    "Before York."
+   ],
+   "url": "https://shakespeare.mit.edu/3henryvi/3henryvi.4.7.html"
+  },
+  {
+   "texts": [
+    "London. The palace."
+   ],
+   "url": "https://shakespeare.mit.edu/3henryvi/3henryvi.4.8.html"
+  },
+  {
+   "texts": [
+    "Coventry."
+   ],
+   "url": "https://shakespeare.mit.edu/3henryvi/3henryvi.5.1.html"
+  },
+  {
+   "texts": [
+    "A field of battle near Barnet."
+   ],
+   "url": "https://shakespeare.mit.edu/3henryvi/3henryvi.5.2.html"
+  },
+  {
+   "texts": [
+    "Another part of the field."
+   ],
+   "url": "https://shakespeare.mit.edu/3henryvi/3henryvi.5.3.html"
+  },
+  {
+   "texts": [
+    "Plains near Tewksbury."
+   ],
+   "url": "https://shakespeare.mit.edu/3henryvi/3henryvi.5.4.html"
+  },
+  {
+   "texts": [
+    "Another part of the field."
+   ],
+   "url": "https://shakespeare.mit.edu/3henryvi/3henryvi.5.5.html"
+  },
+  {
+   "texts": [
+    "London. The Tower."
+   ],
+   "url": "https://shakespeare.mit.edu/3henryvi/3henryvi.5.6.html"
+  },
+  {
+   "texts": [
+    "London. The palace."
+   ],
+   "url": "https://shakespeare.mit.edu/3henryvi/3henryvi.5.7.html"
+  },
+  {
+   "texts": [
+    "Entire play"
+   ],
+   "url": "https://shakespeare.mit.edu/henryviii/full.html"
+  },
+  {
+   "texts": [
+    "PROLOGUE"
+   ],
+   "url": "https://shakespeare.mit.edu/henryviii/henryviii.1.0.html"
+  },
+  {
+   "texts": [
+    "London. An ante-chamber in the palace."
+   ],
+   "url": "https://shakespeare.mit.edu/henryviii/henryviii.1.1.html"
+  },
+  {
+   "texts": [
+    "The same. The council-chamber."
+   ],
+   "url": "https://shakespeare.mit.edu/henryviii/henryviii.1.2.html"
+  },
+  {
+   "texts": [
+    "An ante-chamber in the palace."
+   ],
+   "url": "https://shakespeare.mit.edu/henryviii/henryviii.1.3.html"
+  },
+  {
+   "texts": [
+    "A Hall in York Place."
+   ],
+   "url": "https://shakespeare.mit.edu/henryviii/henryviii.1.4.html"
+  },
+  {
+   "texts": [
+    "Westminster. A street."
+   ],
+   "url": "https://shakespeare.mit.edu/henryviii/henryviii.2.1.html"
+  },
+  {
+   "texts": [
+    "An ante-chamber in the palace."
+   ],
+   "url": "https://shakespeare.mit.edu/henryviii/henryviii.2.2.html"
+  },
+  {
+   "texts": [
+    "An ante-chamber of the QUEEN'S apartments."
+   ],
+   "url": "https://shakespeare.mit.edu/henryviii/henryviii.2.3.html"
+  },
+  {
+   "texts": [
+    "A hall in Black-Friars."
+   ],
+   "url": "https://shakespeare.mit.edu/henryviii/henryviii.2.4.html"
+  },
+  {
+   "texts": [
+    "London. QUEEN KATHARINE's apartments."
+   ],
+   "url": "https://shakespeare.mit.edu/henryviii/henryviii.3.1.html"
+  },
+  {
+   "texts": [
+    "Ante-chamber to KING HENRY VIII's apartment."
+   ],
+   "url": "https://shakespeare.mit.edu/henryviii/henryviii.3.2.html"
+  },
+  {
+   "texts": [
+    "A street in Westminster."
+   ],
+   "url": "https://shakespeare.mit.edu/henryviii/henryviii.4.1.html"
+  },
+  {
+   "texts": [
+    "Kimbolton."
+   ],
+   "url": "https://shakespeare.mit.edu/henryviii/henryviii.4.2.html"
+  },
+  {
+   "texts": [
+    "London. A gallery in the palace."
+   ],
+   "url": "https://shakespeare.mit.edu/henryviii/henryviii.5.1.html"
+  },
+  {
+   "texts": [
+    "Before the council-chamber. Pursuivants, Pages, & \u2026"
+   ],
+   "url": "https://shakespeare.mit.edu/henryviii/henryviii.5.2.html"
+  },
+  {
+   "texts": [
+    "The Council-Chamber."
+   ],
+   "url": "https://shakespeare.mit.edu/henryviii/henryviii.5.3.html"
+  },
+  {
+   "texts": [
+    "The palace yard."
+   ],
+   "url": "https://shakespeare.mit.edu/henryviii/henryviii.5.4.html"
+  },
+  {
+   "texts": [
+    "The palace."
+   ],
+   "url": "https://shakespeare.mit.edu/henryviii/henryviii.5.5.html"
+  },
+  {
+   "texts": [
+    "Entire play"
+   ],
+   "url": "https://shakespeare.mit.edu/john/full.html"
+  },
+  {
+   "texts": [
+    "KING JOHN'S palace."
+   ],
+   "url": "https://shakespeare.mit.edu/john/john.1.1.html"
+  },
+  {
+   "texts": [
+    "France. Before Angiers."
+   ],
+   "url": "https://shakespeare.mit.edu/john/john.2.1.html"
+  },
+  {
+   "texts": [
+    "The French King's pavilion."
+   ],
+   "url": "https://shakespeare.mit.edu/john/john.3.1.html"
+  },
+  {
+   "texts": [
+    "The same. Plains near Angiers."
+   ],
+   "url": "https://shakespeare.mit.edu/john/john.3.2.html"
+  },
+  {
+   "texts": [
+    "The same."
+   ],
+   "url": "https://shakespeare.mit.edu/john/john.3.3.html"
+  },
+  {
+   "texts": [
+    "The same. KING PHILIP'S tent."
+   ],
+   "url": "https://shakespeare.mit.edu/john/john.3.4.html"
+  },
+  {
+   "texts": [
+    "A room in a castle."
+   ],
+   "url": "https://shakespeare.mit.edu/john/john.4.1.html"
+  },
+  {
+   "texts": [
+    "KING JOHN'S palace."
+   ],
+   "url": "https://shakespeare.mit.edu/john/john.4.2.html"
+  },
+  {
+   "texts": [
+    "Before the castle."
+   ],
+   "url": "https://shakespeare.mit.edu/john/john.4.3.html"
+  },
+  {
+   "texts": [
+    "KING JOHN'S palace."
+   ],
+   "url": "https://shakespeare.mit.edu/john/john.5.1.html"
+  },
+  {
+   "texts": [
+    "LEWIS's camp at St. Edmundsbury."
+   ],
+   "url": "https://shakespeare.mit.edu/john/john.5.2.html"
+  },
+  {
+   "texts": [
+    "The field of battle."
+   ],
+   "url": "https://shakespeare.mit.edu/john/john.5.3.html"
+  },
+  {
+   "texts": [
+    "Another part of the field."
+   ],
+   "url": "https://shakespeare.mit.edu/john/john.5.4.html"
+  },
+  {
+   "texts": [
+    "The French camp."
+   ],
+   "url": "https://shakespeare.mit.edu/john/john.5.5.html"
+  },
+  {
+   "texts": [
+    "An open place in the neighbourhood of Swinstead Ab\u2026"
+   ],
+   "url": "https://shakespeare.mit.edu/john/john.5.6.html"
+  },
+  {
+   "texts": [
+    "The orchard in Swinstead Abbey."
+   ],
+   "url": "https://shakespeare.mit.edu/john/john.5.7.html"
+  },
+  {
+   "texts": [
+    "Entire play"
+   ],
+   "url": "https://shakespeare.mit.edu/richardii/full.html"
+  },
+  {
+   "texts": [
+    "London. KING RICHARD II's palace."
+   ],
+   "url": "https://shakespeare.mit.edu/richardii/richardii.1.1.html"
+  },
+  {
+   "texts": [
+    "The DUKE OF LANCASTER'S palace."
+   ],
+   "url": "https://shakespeare.mit.edu/richardii/richardii.1.2.html"
+  },
+  {
+   "texts": [
+    "The lists at Coventry."
+   ],
+   "url": "https://shakespeare.mit.edu/richardii/richardii.1.3.html"
+  },
+  {
+   "texts": [
+    "The court."
+   ],
+   "url": "https://shakespeare.mit.edu/richardii/richardii.1.4.html"
+  },
+  {
+   "texts": [
+    "Ely House."
+   ],
+   "url": "https://shakespeare.mit.edu/richardii/richardii.2.1.html"
+  },
+  {
+   "texts": [
+    "The palace."
+   ],
+   "url": "https://shakespeare.mit.edu/richardii/richardii.2.2.html"
+  },
+  {
+   "texts": [
+    "Wilds in Gloucestershire."
+   ],
+   "url": "https://shakespeare.mit.edu/richardii/richardii.2.3.html"
+  },
+  {
+   "texts": [
+    "A camp in Wales."
+   ],
+   "url": "https://shakespeare.mit.edu/richardii/richardii.2.4.html"
+  },
+  {
+   "texts": [
+    "Bristol. Before the castle."
+   ],
+   "url": "https://shakespeare.mit.edu/richardii/richardii.3.1.html"
+  },
+  {
+   "texts": [
+    "The coast of Wales. A castle in view."
+   ],
+   "url": "https://shakespeare.mit.edu/richardii/richardii.3.2.html"
+  },
+  {
+   "texts": [
+    "Wales. Before Flint castle."
+   ],
+   "url": "https://shakespeare.mit.edu/richardii/richardii.3.3.html"
+  },
+  {
+   "texts": [
+    "LANGLEY. The DUKE OF YORK's garden."
+   ],
+   "url": "https://shakespeare.mit.edu/richardii/richardii.3.4.html"
+  },
+  {
+   "texts": [
+    "Westminster Hall."
+   ],
+   "url": "https://shakespeare.mit.edu/richardii/richardii.4.1.html"
+  },
+  {
+   "texts": [
+    "London. A street leading to the Tower."
+   ],
+   "url": "https://shakespeare.mit.edu/richardii/richardii.5.1.html"
+  },
+  {
+   "texts": [
+    "The DUKE OF YORK's palace."
+   ],
+   "url": "https://shakespeare.mit.edu/richardii/richardii.5.2.html"
+  },
+  {
+   "texts": [
+    "A royal palace."
+   ],
+   "url": "https://shakespeare.mit.edu/richardii/richardii.5.3.html"
+  },
+  {
+   "texts": [
+    "The same."
+   ],
+   "url": "https://shakespeare.mit.edu/richardii/richardii.5.4.html"
+  },
+  {
+   "texts": [
+    "Pomfret castle."
+   ],
+   "url": "https://shakespeare.mit.edu/richardii/richardii.5.5.html"
+  },
+  {
+   "texts": [
+    "Windsor castle."
+   ],
+   "url": "https://shakespeare.mit.edu/richardii/richardii.5.6.html"
+  },
+  {
+   "texts": [
+    "Entire play"
+   ],
+   "url": "https://shakespeare.mit.edu/richardiii/full.html"
+  },
+  {
+   "texts": [
+    "London. A street."
+   ],
+   "url": "https://shakespeare.mit.edu/richardiii/richardiii.1.1.html"
+  },
+  {
+   "texts": [
+    "The same. Another street."
+   ],
+   "url": "https://shakespeare.mit.edu/richardiii/richardiii.1.2.html"
+  },
+  {
+   "texts": [
+    "The palace."
+   ],
+   "url": "https://shakespeare.mit.edu/richardiii/richardiii.1.3.html"
+  },
+  {
+   "texts": [
+    "London. The Tower."
+   ],
+   "url": "https://shakespeare.mit.edu/richardiii/richardiii.1.4.html"
+  },
+  {
+   "texts": [
+    "London. The palace."
+   ],
+   "url": "https://shakespeare.mit.edu/richardiii/richardiii.2.1.html"
+  },
+  {
+   "texts": [
+    "The palace."
+   ],
+   "url": "https://shakespeare.mit.edu/richardiii/richardiii.2.2.html"
+  },
+  {
+   "texts": [
+    "London. A street."
+   ],
+   "url": "https://shakespeare.mit.edu/richardiii/richardiii.2.3.html"
+  },
+  {
+   "texts": [
+    "London. The palace."
+   ],
+   "url": "https://shakespeare.mit.edu/richardiii/richardiii.2.4.html"
+  },
+  {
+   "texts": [
+    "London. A street."
+   ],
+   "url": "https://shakespeare.mit.edu/richardiii/richardiii.3.1.html"
+  },
+  {
+   "texts": [
+    "Before Lord Hastings' house."
+   ],
+   "url": "https://shakespeare.mit.edu/richardiii/richardiii.3.2.html"
+  },
+  {
+   "texts": [
+    "Pomfret Castle."
+   ],
+   "url": "https://shakespeare.mit.edu/richardiii/richardiii.3.3.html"
+  },
+  {
+   "texts": [
+    "The Tower of London."
+   ],
+   "url": "https://shakespeare.mit.edu/richardiii/richardiii.3.4.html"
+  },
+  {
+   "texts": [
+    "The Tower-walls."
+   ],
+   "url": "https://shakespeare.mit.edu/richardiii/richardiii.3.5.html"
+  },
+  {
+   "texts": [
+    "The same."
+   ],
+   "url": "https://shakespeare.mit.edu/richardiii/richardiii.3.6.html"
+  },
+  {
+   "texts": [
+    "Baynard's Castle."
+   ],
+   "url": "https://shakespeare.mit.edu/richardiii/richardiii.3.7.html"
+  },
+  {
+   "texts": [
+    "Before the Tower."
+   ],
+   "url": "https://shakespeare.mit.edu/richardiii/richardiii.4.1.html"
+  },
+  {
+   "texts": [
+    "London. The palace."
+   ],
+   "url": "https://shakespeare.mit.edu/richardiii/richardiii.4.2.html"
+  },
+  {
+   "texts": [
+    "The same."
+   ],
+   "url": "https://shakespeare.mit.edu/richardiii/richardiii.4.3.html"
+  },
+  {
+   "texts": [
+    "Before the palace."
+   ],
+   "url": "https://shakespeare.mit.edu/richardiii/richardiii.4.4.html"
+  },
+  {
+   "texts": [
+    "Lord Derby's house."
+   ],
+   "url": "https://shakespeare.mit.edu/richardiii/richardiii.4.5.html"
+  },
+  {
+   "texts": [
+    "Salisbury. An open place."
+   ],
+   "url": "https://shakespeare.mit.edu/richardiii/richardiii.5.1.html"
+  },
+  {
+   "texts": [
+    "The camp near Tamworth."
+   ],
+   "url": "https://shakespeare.mit.edu/richardiii/richardiii.5.2.html"
+  },
+  {
+   "texts": [
+    "Bosworth Field."
+   ],
+   "url": "https://shakespeare.mit.edu/richardiii/richardiii.5.3.html"
+  },
+  {
+   "texts": [
+    "Another part of the field."
+   ],
+   "url": "https://shakespeare.mit.edu/richardiii/richardiii.5.4.html"
+  },
+  {
+   "texts": [
+    "Another part of the field."
+   ],
+   "url": "https://shakespeare.mit.edu/richardiii/richardiii.5.5.html"
+  },
+  {
+   "texts": [
+    "Entire play"
+   ],
+   "url": "https://shakespeare.mit.edu/cleopatra/full.html"
+  },
+  {
+   "texts": [
+    "Alexandria. A room in CLEOPATRA's palace."
+   ],
+   "url": "https://shakespeare.mit.edu/cleopatra/cleopatra.1.1.html"
+  },
+  {
+   "texts": [
+    "The same. Another room."
+   ],
+   "url": "https://shakespeare.mit.edu/cleopatra/cleopatra.1.2.html"
+  },
+  {
+   "texts": [
+    "The same. Another room."
+   ],
+   "url": "https://shakespeare.mit.edu/cleopatra/cleopatra.1.3.html"
+  },
+  {
+   "texts": [
+    "Rome. OCTAVIUS CAESAR's house."
+   ],
+   "url": "https://shakespeare.mit.edu/cleopatra/cleopatra.1.4.html"
+  },
+  {
+   "texts": [
+    "Alexandria. CLEOPATRA's palace."
+   ],
+   "url": "https://shakespeare.mit.edu/cleopatra/cleopatra.1.5.html"
+  },
+  {
+   "texts": [
+    "Messina. POMPEY's house."
+   ],
+   "url": "https://shakespeare.mit.edu/cleopatra/cleopatra.2.1.html"
+  },
+  {
+   "texts": [
+    "Rome. The house of LEPIDUS."
+   ],
+   "url": "https://shakespeare.mit.edu/cleopatra/cleopatra.2.2.html"
+  },
+  {
+   "texts": [
+    "The same. OCTAVIUS CAESAR's house."
+   ],
+   "url": "https://shakespeare.mit.edu/cleopatra/cleopatra.2.3.html"
+  },
+  {
+   "texts": [
+    "The same. A street."
+   ],
+   "url": "https://shakespeare.mit.edu/cleopatra/cleopatra.2.4.html"
+  },
+  {
+   "texts": [
+    "Alexandria. CLEOPATRA's palace."
+   ],
+   "url": "https://shakespeare.mit.edu/cleopatra/cleopatra.2.5.html"
+  },
+  {
+   "texts": [
+    "Near Misenum."
+   ],
+   "url": "https://shakespeare.mit.edu/cleopatra/cleopatra.2.6.html"
+  },
+  {
+   "texts": [
+    "On board POMPEY's galley, off Misenum."
+   ],
+   "url": "https://shakespeare.mit.edu/cleopatra/cleopatra.2.7.html"
+  },
+  {
+   "texts": [
+    "A plain in Syria."
+   ],
+   "url": "https://shakespeare.mit.edu/cleopatra/cleopatra.3.1.html"
+  },
+  {
+   "texts": [
+    "Rome. An ante-chamber in OCTAVIUS CAESAR's house."
+   ],
+   "url": "https://shakespeare.mit.edu/cleopatra/cleopatra.3.2.html"
+  },
+  {
+   "texts": [
+    "Alexandria. CLEOPATRA's palace."
+   ],
+   "url": "https://shakespeare.mit.edu/cleopatra/cleopatra.3.3.html"
+  },
+  {
+   "texts": [
+    "Athens. A room in MARK ANTONY's house."
+   ],
+   "url": "https://shakespeare.mit.edu/cleopatra/cleopatra.3.4.html"
+  },
+  {
+   "texts": [
+    "The same. Another room."
+   ],
+   "url": "https://shakespeare.mit.edu/cleopatra/cleopatra.3.5.html"
+  },
+  {
+   "texts": [
+    "Rome. OCTAVIUS CAESAR's house."
+   ],
+   "url": "https://shakespeare.mit.edu/cleopatra/cleopatra.3.6.html"
+  },
+  {
+   "texts": [
+    "Near Actium. MARK ANTONY's camp."
+   ],
+   "url": "https://shakespeare.mit.edu/cleopatra/cleopatra.3.7.html"
+  },
+  {
+   "texts": [
+    "A plain near Actium."
+   ],
+   "url": "https://shakespeare.mit.edu/cleopatra/cleopatra.3.8.html"
+  },
+  {
+   "texts": [
+    "Another part of the plain."
+   ],
+   "url": "https://shakespeare.mit.edu/cleopatra/cleopatra.3.9.html"
+  },
+  {
+   "texts": [
+    "Another part of the plain."
+   ],
+   "url": "https://shakespeare.mit.edu/cleopatra/cleopatra.3.10.html"
+  },
+  {
+   "texts": [
+    "Alexandria. CLEOPATRA's palace."
+   ],
+   "url": "https://shakespeare.mit.edu/cleopatra/cleopatra.3.11.html"
+  },
+  {
+   "texts": [
+    "Egypt. OCTAVIUS CAESAR's camp."
+   ],
+   "url": "https://shakespeare.mit.edu/cleopatra/cleopatra.3.12.html"
+  },
+  {
+   "texts": [
+    "Alexandria. CLEOPATRA's palace."
+   ],
+   "url": "https://shakespeare.mit.edu/cleopatra/cleopatra.3.13.html"
+  },
+  {
+   "texts": [
+    "Before Alexandria. OCTAVIUS CAESAR's camp."
+   ],
+   "url": "https://shakespeare.mit.edu/cleopatra/cleopatra.4.1.html"
+  },
+  {
+   "texts": [
+    "Alexandria. CLEOPATRA's palace."
+   ],
+   "url": "https://shakespeare.mit.edu/cleopatra/cleopatra.4.2.html"
+  },
+  {
+   "texts": [
+    "The same. Before the palace."
+   ],
+   "url": "https://shakespeare.mit.edu/cleopatra/cleopatra.4.3.html"
+  },
+  {
+   "texts": [
+    "The same. A room in the palace."
+   ],
+   "url": "https://shakespeare.mit.edu/cleopatra/cleopatra.4.4.html"
+  },
+  {
+   "texts": [
+    "Alexandria. MARK ANTONY's camp."
+   ],
+   "url": "https://shakespeare.mit.edu/cleopatra/cleopatra.4.5.html"
+  },
+  {
+   "texts": [
+    "Alexandria. OCTAVIUS CAESAR's camp."
+   ],
+   "url": "https://shakespeare.mit.edu/cleopatra/cleopatra.4.6.html"
+  },
+  {
+   "texts": [
+    "Field of battle between the camps."
+   ],
+   "url": "https://shakespeare.mit.edu/cleopatra/cleopatra.4.7.html"
+  },
+  {
+   "texts": [
+    "Under the walls of Alexandria."
+   ],
+   "url": "https://shakespeare.mit.edu/cleopatra/cleopatra.4.8.html"
+  },
+  {
+   "texts": [
+    "OCTAVIUS CAESAR's camp."
+   ],
+   "url": "https://shakespeare.mit.edu/cleopatra/cleopatra.4.9.html"
+  },
+  {
+   "texts": [
+    "Between the two camps."
+   ],
+   "url": "https://shakespeare.mit.edu/cleopatra/cleopatra.4.10.html"
+  },
+  {
+   "texts": [
+    "Another part of the same."
+   ],
+   "url": "https://shakespeare.mit.edu/cleopatra/cleopatra.4.11.html"
+  },
+  {
+   "texts": [
+    "Another part of the same."
+   ],
+   "url": "https://shakespeare.mit.edu/cleopatra/cleopatra.4.12.html"
+  },
+  {
+   "texts": [
+    "Alexandria. Cleopatra's palace."
+   ],
+   "url": "https://shakespeare.mit.edu/cleopatra/cleopatra.4.13.html"
+  },
+  {
+   "texts": [
+    "The same. Another room."
+   ],
+   "url": "https://shakespeare.mit.edu/cleopatra/cleopatra.4.14.html"
+  },
+  {
+   "texts": [
+    "The same. A monument."
+   ],
+   "url": "https://shakespeare.mit.edu/cleopatra/cleopatra.4.15.html"
+  },
+  {
+   "texts": [
+    "Alexandria. OCTAVIUS CAESAR's camp."
+   ],
+   "url": "https://shakespeare.mit.edu/cleopatra/cleopatra.5.1.html"
+  },
+  {
+   "texts": [
+    "Alexandria. A room in the monument."
+   ],
+   "url": "https://shakespeare.mit.edu/cleopatra/cleopatra.5.2.html"
+  },
+  {
+   "texts": [
+    "Entire play"
+   ],
+   "url": "https://shakespeare.mit.edu/coriolanus/full.html"
+  },
+  {
+   "texts": [
+    "Rome. A street."
+   ],
+   "url": "https://shakespeare.mit.edu/coriolanus/coriolanus.1.1.html"
+  },
+  {
+   "texts": [
+    "Corioli. The Senate-house."
+   ],
+   "url": "https://shakespeare.mit.edu/coriolanus/coriolanus.1.2.html"
+  },
+  {
+   "texts": [
+    "Rome. A room in Marcius' house."
+   ],
+   "url": "https://shakespeare.mit.edu/coriolanus/coriolanus.1.3.html"
+  },
+  {
+   "texts": [
+    "Before Corioli."
+   ],
+   "url": "https://shakespeare.mit.edu/coriolanus/coriolanus.1.4.html"
+  },
+  {
+   "texts": [
+    "Corioli. A street."
+   ],
+   "url": "https://shakespeare.mit.edu/coriolanus/coriolanus.1.5.html"
+  },
+  {
+   "texts": [
+    "Near the camp of Cominius."
+   ],
+   "url": "https://shakespeare.mit.edu/coriolanus/coriolanus.1.6.html"
+  },
+  {
+   "texts": [
+    "The gates of Corioli."
+   ],
+   "url": "https://shakespeare.mit.edu/coriolanus/coriolanus.1.7.html"
+  },
+  {
+   "texts": [
+    "A field of battle."
+   ],
+   "url": "https://shakespeare.mit.edu/coriolanus/coriolanus.1.8.html"
+  },
+  {
+   "texts": [
+    "The Roman camp."
+   ],
+   "url": "https://shakespeare.mit.edu/coriolanus/coriolanus.1.9.html"
+  },
+  {
+   "texts": [
+    "The camp of the Volsces."
+   ],
+   "url": "https://shakespeare.mit.edu/coriolanus/coriolanus.1.10.html"
+  },
+  {
+   "texts": [
+    "Rome. A public place."
+   ],
+   "url": "https://shakespeare.mit.edu/coriolanus/coriolanus.2.1.html"
+  },
+  {
+   "texts": [
+    "The same. The Capitol."
+   ],
+   "url": "https://shakespeare.mit.edu/coriolanus/coriolanus.2.2.html"
+  },
+  {
+   "texts": [
+    "The same. The Forum."
+   ],
+   "url": "https://shakespeare.mit.edu/coriolanus/coriolanus.2.3.html"
+  },
+  {
+   "texts": [
+    "Rome. A street."
+   ],
+   "url": "https://shakespeare.mit.edu/coriolanus/coriolanus.3.1.html"
+  },
+  {
+   "texts": [
+    "A room in CORIOLANUS'S house."
+   ],
+   "url": "https://shakespeare.mit.edu/coriolanus/coriolanus.3.2.html"
+  },
+  {
+   "texts": [
+    "The same. The Forum."
+   ],
+   "url": "https://shakespeare.mit.edu/coriolanus/coriolanus.3.3.html"
+  },
+  {
+   "texts": [
+    "Rome. Before a gate of the city."
+   ],
+   "url": "https://shakespeare.mit.edu/coriolanus/coriolanus.4.1.html"
+  },
+  {
+   "texts": [
+    "The same. A street near the gate."
+   ],
+   "url": "https://shakespeare.mit.edu/coriolanus/coriolanus.4.2.html"
+  },
+  {
+   "texts": [
+    "A highway between Rome and Antium."
+   ],
+   "url": "https://shakespeare.mit.edu/coriolanus/coriolanus.4.3.html"
+  },
+  {
+   "texts": [
+    "Antium. Before Aufidius's house."
+   ],
+   "url": "https://shakespeare.mit.edu/coriolanus/coriolanus.4.4.html"
+  },
+  {
+   "texts": [
+    "The same. A hall in Aufidius's house."
+   ],
+   "url": "https://shakespeare.mit.edu/coriolanus/coriolanus.4.5.html"
+  },
+  {
+   "texts": [
+    "Rome. A public place."
+   ],
+   "url": "https://shakespeare.mit.edu/coriolanus/coriolanus.4.6.html"
+  },
+  {
+   "texts": [
+    "A camp, at a small distance from Rome."
+   ],
+   "url": "https://shakespeare.mit.edu/coriolanus/coriolanus.4.7.html"
+  },
+  {
+   "texts": [
+    "Rome. A public place."
+   ],
+   "url": "https://shakespeare.mit.edu/coriolanus/coriolanus.5.1.html"
+  },
+  {
+   "texts": [
+    "Entrance of the Volscian camp before Rome."
+   ],
+   "url": "https://shakespeare.mit.edu/coriolanus/coriolanus.5.2.html"
+  },
+  {
+   "texts": [
+    "The tent of Coriolanus."
+   ],
+   "url": "https://shakespeare.mit.edu/coriolanus/coriolanus.5.3.html"
+  },
+  {
+   "texts": [
+    "Rome. A public place."
+   ],
+   "url": "https://shakespeare.mit.edu/coriolanus/coriolanus.5.4.html"
+  },
+  {
+   "texts": [
+    "The same. A street near the gate."
+   ],
+   "url": "https://shakespeare.mit.edu/coriolanus/coriolanus.5.5.html"
+  },
+  {
+   "texts": [
+    "Antium. A public place."
+   ],
+   "url": "https://shakespeare.mit.edu/coriolanus/coriolanus.5.6.html"
+  },
+  {
+   "texts": [
+    "Entire play"
+   ],
+   "url": "https://shakespeare.mit.edu/hamlet/full.html"
+  },
+  {
+   "texts": [
+    "Elsinore. A platform before the castle."
+   ],
+   "url": "https://shakespeare.mit.edu/hamlet/hamlet.1.1.html"
+  },
+  {
+   "texts": [
+    "A room of state in the castle."
+   ],
+   "url": "https://shakespeare.mit.edu/hamlet/hamlet.1.2.html"
+  },
+  {
+   "texts": [
+    "A room in Polonius' house."
+   ],
+   "url": "https://shakespeare.mit.edu/hamlet/hamlet.1.3.html"
+  },
+  {
+   "texts": [
+    "The platform."
+   ],
+   "url": "https://shakespeare.mit.edu/hamlet/hamlet.1.4.html"
+  },
+  {
+   "texts": [
+    "Another part of the platform."
+   ],
+   "url": "https://shakespeare.mit.edu/hamlet/hamlet.1.5.html"
+  },
+  {
+   "texts": [
+    "A room in POLONIUS' house."
+   ],
+   "url": "https://shakespeare.mit.edu/hamlet/hamlet.2.1.html"
+  },
+  {
+   "texts": [
+    "A room in the castle."
+   ],
+   "url": "https://shakespeare.mit.edu/hamlet/hamlet.2.2.html"
+  },
+  {
+   "texts": [
+    "A room in the castle."
+   ],
+   "url": "https://shakespeare.mit.edu/hamlet/hamlet.3.1.html"
+  },
+  {
+   "texts": [
+    "A hall in the castle."
+   ],
+   "url": "https://shakespeare.mit.edu/hamlet/hamlet.3.2.html"
+  },
+  {
+   "texts": [
+    "A room in the castle."
+   ],
+   "url": "https://shakespeare.mit.edu/hamlet/hamlet.3.3.html"
+  },
+  {
+   "texts": [
+    "The Queen's closet."
+   ],
+   "url": "https://shakespeare.mit.edu/hamlet/hamlet.3.4.html"
+  },
+  {
+   "texts": [
+    "A room in the castle."
+   ],
+   "url": "https://shakespeare.mit.edu/hamlet/hamlet.4.1.html"
+  },
+  {
+   "texts": [
+    "Another room in the castle."
+   ],
+   "url": "https://shakespeare.mit.edu/hamlet/hamlet.4.2.html"
+  },
+  {
+   "texts": [
+    "Another room in the castle."
+   ],
+   "url": "https://shakespeare.mit.edu/hamlet/hamlet.4.3.html"
+  },
+  {
+   "texts": [
+    "A plain in Denmark."
+   ],
+   "url": "https://shakespeare.mit.edu/hamlet/hamlet.4.4.html"
+  },
+  {
+   "texts": [
+    "Elsinore. A room in the castle."
+   ],
+   "url": "https://shakespeare.mit.edu/hamlet/hamlet.4.5.html"
+  },
+  {
+   "texts": [
+    "Another room in the castle."
+   ],
+   "url": "https://shakespeare.mit.edu/hamlet/hamlet.4.6.html"
+  },
+  {
+   "texts": [
+    "Another room in the castle."
+   ],
+   "url": "https://shakespeare.mit.edu/hamlet/hamlet.4.7.html"
+  },
+  {
+   "texts": [
+    "A churchyard."
+   ],
+   "url": "https://shakespeare.mit.edu/hamlet/hamlet.5.1.html"
+  },
+  {
+   "texts": [
+    "A hall in the castle."
+   ],
+   "url": "https://shakespeare.mit.edu/hamlet/hamlet.5.2.html"
+  },
+  {
+   "texts": [
+    "Entire play"
+   ],
+   "url": "https://shakespeare.mit.edu/julius_caesar/full.html"
+  },
+  {
+   "texts": [
+    "Rome. A street."
+   ],
+   "url": "https://shakespeare.mit.edu/julius_caesar/julius_caesar.1.1.html"
+  },
+  {
+   "texts": [
+    "A public place."
+   ],
+   "url": "https://shakespeare.mit.edu/julius_caesar/julius_caesar.1.2.html"
+  },
+  {
+   "texts": [
+    "The same. A street."
+   ],
+   "url": "https://shakespeare.mit.edu/julius_caesar/julius_caesar.1.3.html"
+  },
+  {
+   "texts": [
+    "Rome. BRUTUS's orchard."
+   ],
+   "url": "https://shakespeare.mit.edu/julius_caesar/julius_caesar.2.1.html"
+  },
+  {
+   "texts": [
+    "CAESAR's house."
+   ],
+   "url": "https://shakespeare.mit.edu/julius_caesar/julius_caesar.2.2.html"
+  },
+  {
+   "texts": [
+    "A street near the Capitol."
+   ],
+   "url": "https://shakespeare.mit.edu/julius_caesar/julius_caesar.2.3.html"
+  },
+  {
+   "texts": [
+    "Another part of the same street, before the house \u2026"
+   ],
+   "url": "https://shakespeare.mit.edu/julius_caesar/julius_caesar.2.4.html"
+  },
+  {
+   "texts": [
+    "Rome. Before the Capitol; the Senate sitting above\u2026"
+   ],
+   "url": "https://shakespeare.mit.edu/julius_caesar/julius_caesar.3.1.html"
+  },
+  {
+   "texts": [
+    "The Forum."
+   ],
+   "url": "https://shakespeare.mit.edu/julius_caesar/julius_caesar.3.2.html"
+  },
+  {
+   "texts": [
+    "A street."
+   ],
+   "url": "https://shakespeare.mit.edu/julius_caesar/julius_caesar.3.3.html"
+  },
+  {
+   "texts": [
+    "A house in Rome."
+   ],
+   "url": "https://shakespeare.mit.edu/julius_caesar/julius_caesar.4.1.html"
+  },
+  {
+   "texts": [
+    "Camp near Sardis. Before BRUTUS's tent."
+   ],
+   "url": "https://shakespeare.mit.edu/julius_caesar/julius_caesar.4.2.html"
+  },
+  {
+   "texts": [
+    "Brutus's tent."
+   ],
+   "url": "https://shakespeare.mit.edu/julius_caesar/julius_caesar.4.3.html"
+  },
+  {
+   "texts": [
+    "The plains of Philippi."
+   ],
+   "url": "https://shakespeare.mit.edu/julius_caesar/julius_caesar.5.1.html"
+  },
+  {
+   "texts": [
+    "The same. The field of battle."
+   ],
+   "url": "https://shakespeare.mit.edu/julius_caesar/julius_caesar.5.2.html"
+  },
+  {
+   "texts": [
+    "Another part of the field."
+   ],
+   "url": "https://shakespeare.mit.edu/julius_caesar/julius_caesar.5.3.html"
+  },
+  {
+   "texts": [
+    "Another part of the field."
+   ],
+   "url": "https://shakespeare.mit.edu/julius_caesar/julius_caesar.5.4.html"
+  },
+  {
+   "texts": [
+    "Another part of the field."
+   ],
+   "url": "https://shakespeare.mit.edu/julius_caesar/julius_caesar.5.5.html"
+  },
+  {
+   "texts": [
+    "Entire play"
+   ],
+   "url": "https://shakespeare.mit.edu/lear/full.html"
+  },
+  {
+   "texts": [
+    "King Lear's palace."
+   ],
+   "url": "https://shakespeare.mit.edu/lear/lear.1.1.html"
+  },
+  {
+   "texts": [
+    "The Earl of Gloucester's castle."
+   ],
+   "url": "https://shakespeare.mit.edu/lear/lear.1.2.html"
+  },
+  {
+   "texts": [
+    "The Duke of Albany's palace."
+   ],
+   "url": "https://shakespeare.mit.edu/lear/lear.1.3.html"
+  },
+  {
+   "texts": [
+    "A hall in the same."
+   ],
+   "url": "https://shakespeare.mit.edu/lear/lear.1.4.html"
+  },
+  {
+   "texts": [
+    "Court before the same."
+   ],
+   "url": "https://shakespeare.mit.edu/lear/lear.1.5.html"
+  },
+  {
+   "texts": [
+    "GLOUCESTER's castle."
+   ],
+   "url": "https://shakespeare.mit.edu/lear/lear.2.1.html"
+  },
+  {
+   "texts": [
+    "Before Gloucester's castle."
+   ],
+   "url": "https://shakespeare.mit.edu/lear/lear.2.2.html"
+  },
+  {
+   "texts": [
+    "A wood."
+   ],
+   "url": "https://shakespeare.mit.edu/lear/lear.2.3.html"
+  },
+  {
+   "texts": [
+    "Before GLOUCESTER's castle. KENT in the stocks."
+   ],
+   "url": "https://shakespeare.mit.edu/lear/lear.2.4.html"
+  },
+  {
+   "texts": [
+    "A heath."
+   ],
+   "url": "https://shakespeare.mit.edu/lear/lear.3.1.html"
+  },
+  {
+   "texts": [
+    "Another part of the heath. Storm still."
+   ],
+   "url": "https://shakespeare.mit.edu/lear/lear.3.2.html"
+  },
+  {
+   "texts": [
+    "Gloucester's castle."
+   ],
+   "url": "https://shakespeare.mit.edu/lear/lear.3.3.html"
+  },
+  {
+   "texts": [
+    "The heath. Before a hovel."
+   ],
+   "url": "https://shakespeare.mit.edu/lear/lear.3.4.html"
+  },
+  {
+   "texts": [
+    "Gloucester's castle."
+   ],
+   "url": "https://shakespeare.mit.edu/lear/lear.3.5.html"
+  },
+  {
+   "texts": [
+    "A chamber in a farmhouse adjoining the castle."
+   ],
+   "url": "https://shakespeare.mit.edu/lear/lear.3.6.html"
+  },
+  {
+   "texts": [
+    "Gloucester's castle."
+   ],
+   "url": "https://shakespeare.mit.edu/lear/lear.3.7.html"
+  },
+  {
+   "texts": [
+    "The heath."
+   ],
+   "url": "https://shakespeare.mit.edu/lear/lear.4.1.html"
+  },
+  {
+   "texts": [
+    "Before ALBANY's palace."
+   ],
+   "url": "https://shakespeare.mit.edu/lear/lear.4.2.html"
+  },
+  {
+   "texts": [
+    "The French camp near Dover."
+   ],
+   "url": "https://shakespeare.mit.edu/lear/lear.4.3.html"
+  },
+  {
+   "texts": [
+    "The same. A tent."
+   ],
+   "url": "https://shakespeare.mit.edu/lear/lear.4.4.html"
+  },
+  {
+   "texts": [
+    "Gloucester's castle."
+   ],
+   "url": "https://shakespeare.mit.edu/lear/lear.4.5.html"
+  },
+  {
+   "texts": [
+    "Fields near Dover."
+   ],
+   "url": "https://shakespeare.mit.edu/lear/lear.4.6.html"
+  },
+  {
+   "texts": [
+    "A tent in the French camp. LEAR on a bed asleep,"
+   ],
+   "url": "https://shakespeare.mit.edu/lear/lear.4.7.html"
+  },
+  {
+   "texts": [
+    "The British camp, near Dover."
+   ],
+   "url": "https://shakespeare.mit.edu/lear/lear.5.1.html"
+  },
+  {
+   "texts": [
+    "A field between the two camps."
+   ],
+   "url": "https://shakespeare.mit.edu/lear/lear.5.2.html"
+  },
+  {
+   "texts": [
+    "The British camp near Dover."
+   ],
+   "url": "https://shakespeare.mit.edu/lear/lear.5.3.html"
+  },
+  {
+   "texts": [
+    "Entire play"
+   ],
+   "url": "https://shakespeare.mit.edu/macbeth/full.html"
+  },
+  {
+   "texts": [
+    "A desert place."
+   ],
+   "url": "https://shakespeare.mit.edu/macbeth/macbeth.1.1.html"
+  },
+  {
+   "texts": [
+    "A camp near Forres."
+   ],
+   "url": "https://shakespeare.mit.edu/macbeth/macbeth.1.2.html"
+  },
+  {
+   "texts": [
+    "A heath near Forres."
+   ],
+   "url": "https://shakespeare.mit.edu/macbeth/macbeth.1.3.html"
+  },
+  {
+   "texts": [
+    "Forres. The palace."
+   ],
+   "url": "https://shakespeare.mit.edu/macbeth/macbeth.1.4.html"
+  },
+  {
+   "texts": [
+    "Inverness. Macbeth's castle."
+   ],
+   "url": "https://shakespeare.mit.edu/macbeth/macbeth.1.5.html"
+  },
+  {
+   "texts": [
+    "Before Macbeth's castle."
+   ],
+   "url": "https://shakespeare.mit.edu/macbeth/macbeth.1.6.html"
+  },
+  {
+   "texts": [
+    "Macbeth's castle."
+   ],
+   "url": "https://shakespeare.mit.edu/macbeth/macbeth.1.7.html"
+  },
+  {
+   "texts": [
+    "Court of Macbeth's castle."
+   ],
+   "url": "https://shakespeare.mit.edu/macbeth/macbeth.2.1.html"
+  },
+  {
+   "texts": [
+    "The same."
+   ],
+   "url": "https://shakespeare.mit.edu/macbeth/macbeth.2.2.html"
+  },
+  {
+   "texts": [
+    "The same."
+   ],
+   "url": "https://shakespeare.mit.edu/macbeth/macbeth.2.3.html"
+  },
+  {
+   "texts": [
+    "Outside Macbeth's castle."
+   ],
+   "url": "https://shakespeare.mit.edu/macbeth/macbeth.2.4.html"
+  },
+  {
+   "texts": [
+    "Forres. The palace."
+   ],
+   "url": "https://shakespeare.mit.edu/macbeth/macbeth.3.1.html"
+  },
+  {
+   "texts": [
+    "The palace."
+   ],
+   "url": "https://shakespeare.mit.edu/macbeth/macbeth.3.2.html"
+  },
+  {
+   "texts": [
+    "A park near the palace."
+   ],
+   "url": "https://shakespeare.mit.edu/macbeth/macbeth.3.3.html"
+  },
+  {
+   "texts": [
+    "The same. Hall in the palace."
+   ],
+   "url": "https://shakespeare.mit.edu/macbeth/macbeth.3.4.html"
+  },
+  {
+   "texts": [
+    "A Heath."
+   ],
+   "url": "https://shakespeare.mit.edu/macbeth/macbeth.3.5.html"
+  },
+  {
+   "texts": [
+    "Forres. The palace."
+   ],
+   "url": "https://shakespeare.mit.edu/macbeth/macbeth.3.6.html"
+  },
+  {
+   "texts": [
+    "A cavern. In the middle, a boiling cauldron."
+   ],
+   "url": "https://shakespeare.mit.edu/macbeth/macbeth.4.1.html"
+  },
+  {
+   "texts": [
+    "Fife. Macduff's castle."
+   ],
+   "url": "https://shakespeare.mit.edu/macbeth/macbeth.4.2.html"
+  },
+  {
+   "texts": [
+    "England. Before the King's palace."
+   ],
+   "url": "https://shakespeare.mit.edu/macbeth/macbeth.4.3.html"
+  },
+  {
+   "texts": [
+    "Dunsinane. Ante-room in the castle."
+   ],
+   "url": "https://shakespeare.mit.edu/macbeth/macbeth.5.1.html"
+  },
+  {
+   "texts": [
+    "The country near Dunsinane."
+   ],
+   "url": "https://shakespeare.mit.edu/macbeth/macbeth.5.2.html"
+  },
+  {
+   "texts": [
+    "Dunsinane. A room in the castle."
+   ],
+   "url": "https://shakespeare.mit.edu/macbeth/macbeth.5.3.html"
+  },
+  {
+   "texts": [
+    "Country near Birnam wood."
+   ],
+   "url": "https://shakespeare.mit.edu/macbeth/macbeth.5.4.html"
+  },
+  {
+   "texts": [
+    "Dunsinane. Within the castle."
+   ],
+   "url": "https://shakespeare.mit.edu/macbeth/macbeth.5.5.html"
+  },
+  {
+   "texts": [
+    "Dunsinane. Before the castle."
+   ],
+   "url": "https://shakespeare.mit.edu/macbeth/macbeth.5.6.html"
+  },
+  {
+   "texts": [
+    "Another part of the field."
+   ],
+   "url": "https://shakespeare.mit.edu/macbeth/macbeth.5.7.html"
+  },
+  {
+   "texts": [
+    "Another part of the field."
+   ],
+   "url": "https://shakespeare.mit.edu/macbeth/macbeth.5.8.html"
+  },
+  {
+   "texts": [
+    "Entire play"
+   ],
+   "url": "https://shakespeare.mit.edu/othello/full.html"
+  },
+  {
+   "texts": [
+    "Venice. A street."
+   ],
+   "url": "https://shakespeare.mit.edu/othello/othello.1.1.html"
+  },
+  {
+   "texts": [
+    "Another street."
+   ],
+   "url": "https://shakespeare.mit.edu/othello/othello.1.2.html"
+  },
+  {
+   "texts": [
+    "A council-chamber."
+   ],
+   "url": "https://shakespeare.mit.edu/othello/othello.1.3.html"
+  },
+  {
+   "texts": [
+    "A Sea-port in Cyprus. An open place near the quay."
+   ],
+   "url": "https://shakespeare.mit.edu/othello/othello.2.1.html"
+  },
+  {
+   "texts": [
+    "A street."
+   ],
+   "url": "https://shakespeare.mit.edu/othello/othello.2.2.html"
+  },
+  {
+   "texts": [
+    "A hall in the castle."
+   ],
+   "url": "https://shakespeare.mit.edu/othello/othello.2.3.html"
+  },
+  {
+   "texts": [
+    "Before the castle."
+   ],
+   "url": "https://shakespeare.mit.edu/othello/othello.3.1.html"
+  },
+  {
+   "texts": [
+    "A room in the castle."
+   ],
+   "url": "https://shakespeare.mit.edu/othello/othello.3.2.html"
+  },
+  {
+   "texts": [
+    "The garden of the castle."
+   ],
+   "url": "https://shakespeare.mit.edu/othello/othello.3.3.html"
+  },
+  {
+   "texts": [
+    "Before the castle."
+   ],
+   "url": "https://shakespeare.mit.edu/othello/othello.3.4.html"
+  },
+  {
+   "texts": [
+    "Cyprus. Before the castle."
+   ],
+   "url": "https://shakespeare.mit.edu/othello/othello.4.1.html"
+  },
+  {
+   "texts": [
+    "A room in the castle."
+   ],
+   "url": "https://shakespeare.mit.edu/othello/othello.4.2.html"
+  },
+  {
+   "texts": [
+    "Another room In the castle."
+   ],
+   "url": "https://shakespeare.mit.edu/othello/othello.4.3.html"
+  },
+  {
+   "texts": [
+    "Cyprus. A street."
+   ],
+   "url": "https://shakespeare.mit.edu/othello/othello.5.1.html"
+  },
+  {
+   "texts": [
+    "A bedchamber in the castle: DESDEMONA in bed aslee\u2026"
+   ],
+   "url": "https://shakespeare.mit.edu/othello/othello.5.2.html"
+  },
+  {
+   "texts": [
+    "Entire play"
+   ],
+   "url": "https://shakespeare.mit.edu/romeo_juliet/full.html"
+  },
+  {
+   "texts": [
+    "PROLOGUE"
+   ],
+   "url": "https://shakespeare.mit.edu/romeo_juliet/romeo_juliet.1.0.html"
+  },
+  {
+   "texts": [
+    "Verona. A public place."
+   ],
+   "url": "https://shakespeare.mit.edu/romeo_juliet/romeo_juliet.1.1.html"
+  },
+  {
+   "texts": [
+    "A street."
+   ],
+   "url": "https://shakespeare.mit.edu/romeo_juliet/romeo_juliet.1.2.html"
+  },
+  {
+   "texts": [
+    "A room in Capulet's house."
+   ],
+   "url": "https://shakespeare.mit.edu/romeo_juliet/romeo_juliet.1.3.html"
+  },
+  {
+   "texts": [
+    "A street."
+   ],
+   "url": "https://shakespeare.mit.edu/romeo_juliet/romeo_juliet.1.4.html"
+  },
+  {
+   "texts": [
+    "A hall in Capulet's house."
+   ],
+   "url": "https://shakespeare.mit.edu/romeo_juliet/romeo_juliet.1.5.html"
+  },
+  {
+   "texts": [
+    "PROLOGUE"
+   ],
+   "url": "https://shakespeare.mit.edu/romeo_juliet/romeo_juliet.2.0.html"
+  },
+  {
+   "texts": [
+    "A lane by the wall of Capulet's orchard."
+   ],
+   "url": "https://shakespeare.mit.edu/romeo_juliet/romeo_juliet.2.1.html"
+  },
+  {
+   "texts": [
+    "Capulet's orchard."
+   ],
+   "url": "https://shakespeare.mit.edu/romeo_juliet/romeo_juliet.2.2.html"
+  },
+  {
+   "texts": [
+    "Friar Laurence's cell."
+   ],
+   "url": "https://shakespeare.mit.edu/romeo_juliet/romeo_juliet.2.3.html"
+  },
+  {
+   "texts": [
+    "A street."
+   ],
+   "url": "https://shakespeare.mit.edu/romeo_juliet/romeo_juliet.2.4.html"
+  },
+  {
+   "texts": [
+    "Capulet's orchard."
+   ],
+   "url": "https://shakespeare.mit.edu/romeo_juliet/romeo_juliet.2.5.html"
+  },
+  {
+   "texts": [
+    "Friar Laurence's cell."
+   ],
+   "url": "https://shakespeare.mit.edu/romeo_juliet/romeo_juliet.2.6.html"
+  },
+  {
+   "texts": [
+    "A public place."
+   ],
+   "url": "https://shakespeare.mit.edu/romeo_juliet/romeo_juliet.3.1.html"
+  },
+  {
+   "texts": [
+    "Capulet's orchard."
+   ],
+   "url": "https://shakespeare.mit.edu/romeo_juliet/romeo_juliet.3.2.html"
+  },
+  {
+   "texts": [
+    "Friar Laurence's cell."
+   ],
+   "url": "https://shakespeare.mit.edu/romeo_juliet/romeo_juliet.3.3.html"
+  },
+  {
+   "texts": [
+    "A room in Capulet's house."
+   ],
+   "url": "https://shakespeare.mit.edu/romeo_juliet/romeo_juliet.3.4.html"
+  },
+  {
+   "texts": [
+    "Capulet's orchard."
+   ],
+   "url": "https://shakespeare.mit.edu/romeo_juliet/romeo_juliet.3.5.html"
+  },
+  {
+   "texts": [
+    "Friar Laurence's cell."
+   ],
+   "url": "https://shakespeare.mit.edu/romeo_juliet/romeo_juliet.4.1.html"
+  },
+  {
+   "texts": [
+    "Hall in Capulet's house."
+   ],
+   "url": "https://shakespeare.mit.edu/romeo_juliet/romeo_juliet.4.2.html"
+  },
+  {
+   "texts": [
+    "Juliet's chamber."
+   ],
+   "url": "https://shakespeare.mit.edu/romeo_juliet/romeo_juliet.4.3.html"
+  },
+  {
+   "texts": [
+    "Hall in Capulet's house."
+   ],
+   "url": "https://shakespeare.mit.edu/romeo_juliet/romeo_juliet.4.4.html"
+  },
+  {
+   "texts": [
+    "Juliet's chamber."
+   ],
+   "url": "https://shakespeare.mit.edu/romeo_juliet/romeo_juliet.4.5.html"
+  },
+  {
+   "texts": [
+    "Mantua. A street."
+   ],
+   "url": "https://shakespeare.mit.edu/romeo_juliet/romeo_juliet.5.1.html"
+  },
+  {
+   "texts": [
+    "Friar Laurence's cell."
+   ],
+   "url": "https://shakespeare.mit.edu/romeo_juliet/romeo_juliet.5.2.html"
+  },
+  {
+   "texts": [
+    "A churchyard; in it a tomb belonging to the Capule\u2026"
+   ],
+   "url": "https://shakespeare.mit.edu/romeo_juliet/romeo_juliet.5.3.html"
+  },
+  {
+   "texts": [
+    "Entire play"
+   ],
+   "url": "https://shakespeare.mit.edu/timon/full.html"
+  },
+  {
+   "texts": [
+    "Athens. A hall in Timon's house."
+   ],
+   "url": "https://shakespeare.mit.edu/timon/timon.1.1.html"
+  },
+  {
+   "texts": [
+    "A banqueting-room in Timon's house."
+   ],
+   "url": "https://shakespeare.mit.edu/timon/timon.1.2.html"
+  },
+  {
+   "texts": [
+    "A Senator's house."
+   ],
+   "url": "https://shakespeare.mit.edu/timon/timon.2.1.html"
+  },
+  {
+   "texts": [
+    "The same. A hall in Timon's house."
+   ],
+   "url": "https://shakespeare.mit.edu/timon/timon.2.2.html"
+  },
+  {
+   "texts": [
+    "A room in Lucullus' house."
+   ],
+   "url": "https://shakespeare.mit.edu/timon/timon.3.1.html"
+  },
+  {
+   "texts": [
+    "A public place."
+   ],
+   "url": "https://shakespeare.mit.edu/timon/timon.3.2.html"
+  },
+  {
+   "texts": [
+    "A room in Sempronius' house."
+   ],
+   "url": "https://shakespeare.mit.edu/timon/timon.3.3.html"
+  },
+  {
+   "texts": [
+    "The same. A hall in Timon's house."
+   ],
+   "url": "https://shakespeare.mit.edu/timon/timon.3.4.html"
+  },
+  {
+   "texts": [
+    "The same. The senate-house. The Senate sitting."
+   ],
+   "url": "https://shakespeare.mit.edu/timon/timon.3.5.html"
+  },
+  {
+   "texts": [
+    "The same. A banqueting-room in Timon's house."
+   ],
+   "url": "https://shakespeare.mit.edu/timon/timon.3.6.html"
+  },
+  {
+   "texts": [
+    "Without the walls of Athens."
+   ],
+   "url": "https://shakespeare.mit.edu/timon/timon.4.1.html"
+  },
+  {
+   "texts": [
+    "Athens. A room in Timon's house."
+   ],
+   "url": "https://shakespeare.mit.edu/timon/timon.4.2.html"
+  },
+  {
+   "texts": [
+    "Woods and cave, near the seashore."
+   ],
+   "url": "https://shakespeare.mit.edu/timon/timon.4.3.html"
+  },
+  {
+   "texts": [
+    "The woods. Before Timon's cave."
+   ],
+   "url": "https://shakespeare.mit.edu/timon/timon.5.1.html"
+  },
+  {
+   "texts": [
+    "Before the walls of Athens."
+   ],
+   "url": "https://shakespeare.mit.edu/timon/timon.5.2.html"
+  },
+  {
+   "texts": [
+    "The woods. Timon's cave, and a rude tomb seen."
+   ],
+   "url": "https://shakespeare.mit.edu/timon/timon.5.3.html"
+  },
+  {
+   "texts": [
+    "Before the walls of Athens."
+   ],
+   "url": "https://shakespeare.mit.edu/timon/timon.5.4.html"
+  },
+  {
+   "texts": [
+    "Entire play"
+   ],
+   "url": "https://shakespeare.mit.edu/titus/full.html"
+  },
+  {
+   "texts": [
+    "Rome. Before the Capitol."
+   ],
+   "url": "https://shakespeare.mit.edu/titus/titus.1.1.html"
+  },
+  {
+   "texts": [
+    "Rome. Before the Palace."
+   ],
+   "url": "https://shakespeare.mit.edu/titus/titus.2.1.html"
+  },
+  {
+   "texts": [
+    "A forest near Rome. Horns and cry of hounds heard."
+   ],
+   "url": "https://shakespeare.mit.edu/titus/titus.2.2.html"
+  },
+  {
+   "texts": [
+    "A lonely part of the forest."
+   ],
+   "url": "https://shakespeare.mit.edu/titus/titus.2.3.html"
+  },
+  {
+   "texts": [
+    "Another part of the forest."
+   ],
+   "url": "https://shakespeare.mit.edu/titus/titus.2.4.html"
+  },
+  {
+   "texts": [
+    "Rome. A street."
+   ],
+   "url": "https://shakespeare.mit.edu/titus/titus.3.1.html"
+  },
+  {
+   "texts": [
+    "A room in Titus's house. A banquet set out."
+   ],
+   "url": "https://shakespeare.mit.edu/titus/titus.3.2.html"
+  },
+  {
+   "texts": [
+    "Rome. Titus's garden."
+   ],
+   "url": "https://shakespeare.mit.edu/titus/titus.4.1.html"
+  },
+  {
+   "texts": [
+    "The same. A room in the palace."
+   ],
+   "url": "https://shakespeare.mit.edu/titus/titus.4.2.html"
+  },
+  {
+   "texts": [
+    "The same. A public place."
+   ],
+   "url": "https://shakespeare.mit.edu/titus/titus.4.3.html"
+  },
+  {
+   "texts": [
+    "The same. Before the palace."
+   ],
+   "url": "https://shakespeare.mit.edu/titus/titus.4.4.html"
+  },
+  {
+   "texts": [
+    "Plains near Rome."
+   ],
+   "url": "https://shakespeare.mit.edu/titus/titus.5.1.html"
+  },
+  {
+   "texts": [
+    "Rome. Before TITUS's house."
+   ],
+   "url": "https://shakespeare.mit.edu/titus/titus.5.2.html"
+  },
+  {
+   "texts": [
+    "Court of TITUS's house. A banquet set out."
+   ],
+   "url": "https://shakespeare.mit.edu/titus/titus.5.3.html"
+  },
+  {
+   "texts": [
+    "I. FROM fairest creatures we desire increase,"
+   ],
+   "url": "https://shakespeare.mit.edu/Poetry/sonnet.I.html"
+  },
+  {
+   "texts": [
+    "II. When forty winters shall beseige thy brow,"
+   ],
+   "url": "https://shakespeare.mit.edu/Poetry/sonnet.II.html"
+  },
+  {
+   "texts": [
+    "III. Look in thy glass, and tell the face thou vie\u2026"
+   ],
+   "url": "https://shakespeare.mit.edu/Poetry/sonnet.III.html"
+  },
+  {
+   "texts": [
+    "IV. Unthrifty loveliness, why dost thou spend"
+   ],
+   "url": "https://shakespeare.mit.edu/Poetry/sonnet.IV.html"
+  },
+  {
+   "texts": [
+    "V. Those hours, that with gentle work did frame"
+   ],
+   "url": "https://shakespeare.mit.edu/Poetry/sonnet.V.html"
+  },
+  {
+   "texts": [
+    "VI. Then let not winter's ragged hand deface"
+   ],
+   "url": "https://shakespeare.mit.edu/Poetry/sonnet.VI.html"
+  },
+  {
+   "texts": [
+    "VII. Lo! in the orient when the gracious light"
+   ],
+   "url": "https://shakespeare.mit.edu/Poetry/sonnet.VII.html"
+  },
+  {
+   "texts": [
+    "VIII. Music to hear, why hear'st thou music sadly?"
+   ],
+   "url": "https://shakespeare.mit.edu/Poetry/sonnet.VIII.html"
+  },
+  {
+   "texts": [
+    "IX. Is it for fear to wet a widow's eye"
+   ],
+   "url": "https://shakespeare.mit.edu/Poetry/sonnet.IX.html"
+  },
+  {
+   "texts": [
+    "X. For shame! deny that thou bear'st love to any,"
+   ],
+   "url": "https://shakespeare.mit.edu/Poetry/sonnet.X.html"
+  },
+  {
+   "texts": [
+    "XI. As fast as thou shalt wane, so fast thou growe\u2026"
+   ],
+   "url": "https://shakespeare.mit.edu/Poetry/sonnet.XI.html"
+  },
+  {
+   "texts": [
+    "XII. When I do count the clock that tells the time\u2026"
+   ],
+   "url": "https://shakespeare.mit.edu/Poetry/sonnet.XII.html"
+  },
+  {
+   "texts": [
+    "XIII. O, that you were yourself! but, love, you ar\u2026"
+   ],
+   "url": "https://shakespeare.mit.edu/Poetry/sonnet.XIII.html"
+  },
+  {
+   "texts": [
+    "XIV. Not from the stars do I my judgment pluck;"
+   ],
+   "url": "https://shakespeare.mit.edu/Poetry/sonnet.XIV.html"
+  },
+  {
+   "texts": [
+    "XV. When I consider every thing that grows"
+   ],
+   "url": "https://shakespeare.mit.edu/Poetry/sonnet.XV.html"
+  },
+  {
+   "texts": [
+    "XVI. But wherefore do not you a mightier way"
+   ],
+   "url": "https://shakespeare.mit.edu/Poetry/sonnet.XVI.html"
+  },
+  {
+   "texts": [
+    "XVII. Who will believe my verse in time to come,"
+   ],
+   "url": "https://shakespeare.mit.edu/Poetry/sonnet.XVII.html"
+  },
+  {
+   "texts": [
+    "XVIII. Shall I compare thee to a summer's day?"
+   ],
+   "url": "https://shakespeare.mit.edu/Poetry/sonnet.XVIII.html"
+  },
+  {
+   "texts": [
+    "XIX. Devouring Time, blunt thou the lion's paws,"
+   ],
+   "url": "https://shakespeare.mit.edu/Poetry/sonnet.XIX.html"
+  },
+  {
+   "texts": [
+    "XX. A woman's face with Nature's own hand painted"
+   ],
+   "url": "https://shakespeare.mit.edu/Poetry/sonnet.XX.html"
+  },
+  {
+   "texts": [
+    "XXI. So is it not with me as with that Muse"
+   ],
+   "url": "https://shakespeare.mit.edu/Poetry/sonnet.XXI.html"
+  },
+  {
+   "texts": [
+    "XXII. My glass shall not persuade me I am old,"
+   ],
+   "url": "https://shakespeare.mit.edu/Poetry/sonnet.XXII.html"
+  },
+  {
+   "texts": [
+    "XXIII. As an unperfect actor on the stage"
+   ],
+   "url": "https://shakespeare.mit.edu/Poetry/sonnet.XXIII.html"
+  },
+  {
+   "texts": [
+    "XXIV. Mine eye hath play'd the painter and hath st\u2026"
+   ],
+   "url": "https://shakespeare.mit.edu/Poetry/sonnet.XXIV.html"
+  },
+  {
+   "texts": [
+    "XXV. Let those who are in favour with their stars"
+   ],
+   "url": "https://shakespeare.mit.edu/Poetry/sonnet.XXV.html"
+  },
+  {
+   "texts": [
+    "XXVI. Lord of my love, to whom in vassalage"
+   ],
+   "url": "https://shakespeare.mit.edu/Poetry/sonnet.XXVI.html"
+  },
+  {
+   "texts": [
+    "XXVII. Weary with toil, I haste me to my bed,"
+   ],
+   "url": "https://shakespeare.mit.edu/Poetry/sonnet.XXVII.html"
+  },
+  {
+   "texts": [
+    "XXVIII. How can I then return in happy plight,"
+   ],
+   "url": "https://shakespeare.mit.edu/Poetry/sonnet.XXVIII.html"
+  },
+  {
+   "texts": [
+    "XXIX. When, in disgrace with fortune and men's eye\u2026"
+   ],
+   "url": "https://shakespeare.mit.edu/Poetry/sonnet.XXIX.html"
+  },
+  {
+   "texts": [
+    "XXX. When to the sessions of sweet silent thought"
+   ],
+   "url": "https://shakespeare.mit.edu/Poetry/sonnet.XXX.html"
+  },
+  {
+   "texts": [
+    "XXXI. Thy bosom is endeared with all hearts,"
+   ],
+   "url": "https://shakespeare.mit.edu/Poetry/sonnet.XXXI.html"
+  },
+  {
+   "texts": [
+    "XXXII. If thou survive my well-contented day,"
+   ],
+   "url": "https://shakespeare.mit.edu/Poetry/sonnet.XXXII.html"
+  },
+  {
+   "texts": [
+    "XXXIII. Full many a glorious morning have I seen"
+   ],
+   "url": "https://shakespeare.mit.edu/Poetry/sonnet.XXXIII.html"
+  },
+  {
+   "texts": [
+    "XXXIV. Why didst thou promise such a beauteous day\u2026"
+   ],
+   "url": "https://shakespeare.mit.edu/Poetry/sonnet.XXXIV.html"
+  },
+  {
+   "texts": [
+    "XXXV. No more be grieved at that which thou hast d\u2026"
+   ],
+   "url": "https://shakespeare.mit.edu/Poetry/sonnet.XXXV.html"
+  },
+  {
+   "texts": [
+    "XXXVI. Let me confess that we two must be twain,"
+   ],
+   "url": "https://shakespeare.mit.edu/Poetry/sonnet.XXXVI.html"
+  },
+  {
+   "texts": [
+    "XXXVII. As a decrepit father takes delight"
+   ],
+   "url": "https://shakespeare.mit.edu/Poetry/sonnet.XXXVII.html"
+  },
+  {
+   "texts": [
+    "XXXVIII. How can my Muse want subject to invent,"
+   ],
+   "url": "https://shakespeare.mit.edu/Poetry/sonnet.XXXVIII.html"
+  },
+  {
+   "texts": [
+    "XXXIX. O, how thy worth with manners may I sing,"
+   ],
+   "url": "https://shakespeare.mit.edu/Poetry/sonnet.XXXIX.html"
+  },
+  {
+   "texts": [
+    "XL. Take all my loves, my love, yea, take them all\u2026"
+   ],
+   "url": "https://shakespeare.mit.edu/Poetry/sonnet.XL.html"
+  },
+  {
+   "texts": [
+    "XLI. Those petty wrongs that liberty commits,"
+   ],
+   "url": "https://shakespeare.mit.edu/Poetry/sonnet.XLI.html"
+  },
+  {
+   "texts": [
+    "XLII. That thou hast her, it is not all my grief,"
+   ],
+   "url": "https://shakespeare.mit.edu/Poetry/sonnet.XLII.html"
+  },
+  {
+   "texts": [
+    "XLIII. When most I wink, then do mine eyes best se\u2026"
+   ],
+   "url": "https://shakespeare.mit.edu/Poetry/sonnet.XLIII.html"
+  },
+  {
+   "texts": [
+    "XLIV. If the dull substance of my flesh were thoug\u2026"
+   ],
+   "url": "https://shakespeare.mit.edu/Poetry/sonnet.XLIV.html"
+  },
+  {
+   "texts": [
+    "XLV. The other two, slight air and purging fire,"
+   ],
+   "url": "https://shakespeare.mit.edu/Poetry/sonnet.XLV.html"
+  },
+  {
+   "texts": [
+    "XLVI. Mine eye and heart are at a mortal war"
+   ],
+   "url": "https://shakespeare.mit.edu/Poetry/sonnet.XLVI.html"
+  },
+  {
+   "texts": [
+    "XLVII. Betwixt mine eye and heart a league is took\u2026"
+   ],
+   "url": "https://shakespeare.mit.edu/Poetry/sonnet.XLVII.html"
+  },
+  {
+   "texts": [
+    "XLVIII. How careful was I, when I took my way,"
+   ],
+   "url": "https://shakespeare.mit.edu/Poetry/sonnet.XLVIII.html"
+  },
+  {
+   "texts": [
+    "XLIX. Against that time, if ever that time come,"
+   ],
+   "url": "https://shakespeare.mit.edu/Poetry/sonnet.XLIX.html"
+  },
+  {
+   "texts": [
+    "L. How heavy do I journey on the way,"
+   ],
+   "url": "https://shakespeare.mit.edu/Poetry/sonnet.L.html"
+  },
+  {
+   "texts": [
+    "LI. Thus can my love excuse the slow offence"
+   ],
+   "url": "https://shakespeare.mit.edu/Poetry/sonnet.LI.html"
+  },
+  {
+   "texts": [
+    "LII. So am I as the rich, whose blessed key"
+   ],
+   "url": "https://shakespeare.mit.edu/Poetry/sonnet.LII.html"
+  },
+  {
+   "texts": [
+    "LIII. What is your substance, whereof are you made\u2026"
+   ],
+   "url": "https://shakespeare.mit.edu/Poetry/sonnet.LIII.html"
+  },
+  {
+   "texts": [
+    "LIV. O, how much more doth beauty beauteous seem"
+   ],
+   "url": "https://shakespeare.mit.edu/Poetry/sonnet.LIV.html"
+  },
+  {
+   "texts": [
+    "LV. Not marble, nor the gilded monuments"
+   ],
+   "url": "https://shakespeare.mit.edu/Poetry/sonnet.LV.html"
+  },
+  {
+   "texts": [
+    "LVI. Sweet love, renew thy force; be it not said"
+   ],
+   "url": "https://shakespeare.mit.edu/Poetry/sonnet.LVI.html"
+  },
+  {
+   "texts": [
+    "LVII. Being your slave, what should I do but tend"
+   ],
+   "url": "https://shakespeare.mit.edu/Poetry/sonnet.LVII.html"
+  },
+  {
+   "texts": [
+    "LVIII. That god forbid that made me first your sla\u2026"
+   ],
+   "url": "https://shakespeare.mit.edu/Poetry/sonnet.LVIII.html"
+  },
+  {
+   "texts": [
+    "LIX. If there be nothing new, but that which is"
+   ],
+   "url": "https://shakespeare.mit.edu/Poetry/sonnet.LIX.html"
+  },
+  {
+   "texts": [
+    "LX. Like as the waves make towards the pebbled sho\u2026"
+   ],
+   "url": "https://shakespeare.mit.edu/Poetry/sonnet.LX.html"
+  },
+  {
+   "texts": [
+    "LXI. Is it thy will thy image should keep open"
+   ],
+   "url": "https://shakespeare.mit.edu/Poetry/sonnet.LXI.html"
+  },
+  {
+   "texts": [
+    "LXII. Sin of self-love possesseth all mine eye"
+   ],
+   "url": "https://shakespeare.mit.edu/Poetry/sonnet.LXII.html"
+  },
+  {
+   "texts": [
+    "LXIII. Against my love shall be, as I am now,"
+   ],
+   "url": "https://shakespeare.mit.edu/Poetry/sonnet.LXIII.html"
+  },
+  {
+   "texts": [
+    "LXIV. When I have seen by Time's fell hand defaced"
+   ],
+   "url": "https://shakespeare.mit.edu/Poetry/sonnet.LXIV.html"
+  },
+  {
+   "texts": [
+    "LXV. Since brass, nor stone, nor earth, nor boundl\u2026"
+   ],
+   "url": "https://shakespeare.mit.edu/Poetry/sonnet.LXV.html"
+  },
+  {
+   "texts": [
+    "LXVI. Tired with all these, for restful death I cr\u2026"
+   ],
+   "url": "https://shakespeare.mit.edu/Poetry/sonnet.LXVI.html"
+  },
+  {
+   "texts": [
+    "LXVII. Ah! wherefore with infection should he live\u2026"
+   ],
+   "url": "https://shakespeare.mit.edu/Poetry/sonnet.LXVII.html"
+  },
+  {
+   "texts": [
+    "LXVIII. Thus is his cheek the map of days outworn,"
+   ],
+   "url": "https://shakespeare.mit.edu/Poetry/sonnet.LXVIII.html"
+  },
+  {
+   "texts": [
+    "LXIX. Those parts of thee that the world's eye dot\u2026"
+   ],
+   "url": "https://shakespeare.mit.edu/Poetry/sonnet.LXIX.html"
+  },
+  {
+   "texts": [
+    "LXX. That thou art blamed shall not be thy defect,"
+   ],
+   "url": "https://shakespeare.mit.edu/Poetry/sonnet.LXX.html"
+  },
+  {
+   "texts": [
+    "LXXI. No longer mourn for me when I am dead"
+   ],
+   "url": "https://shakespeare.mit.edu/Poetry/sonnet.LXXI.html"
+  },
+  {
+   "texts": [
+    "LXXII. O, lest the world should task you to recite"
+   ],
+   "url": "https://shakespeare.mit.edu/Poetry/sonnet.LXXII.html"
+  },
+  {
+   "texts": [
+    "LXXIII. That time of year thou mayst in me behold"
+   ],
+   "url": "https://shakespeare.mit.edu/Poetry/sonnet.LXXIII.html"
+  },
+  {
+   "texts": [
+    "LXXIV. But be contented: when that fell arrest"
+   ],
+   "url": "https://shakespeare.mit.edu/Poetry/sonnet.LXXIV.html"
+  },
+  {
+   "texts": [
+    "LXXV. So are you to my thoughts as food to life,"
+   ],
+   "url": "https://shakespeare.mit.edu/Poetry/sonnet.LXXV.html"
+  },
+  {
+   "texts": [
+    "LXXVI. Why is my verse so barren of new pride,"
+   ],
+   "url": "https://shakespeare.mit.edu/Poetry/sonnet.LXXVI.html"
+  },
+  {
+   "texts": [
+    "LXXVII. Thy glass will show thee how thy beauties \u2026"
+   ],
+   "url": "https://shakespeare.mit.edu/Poetry/sonnet.LXXVII.html"
+  },
+  {
+   "texts": [
+    "LXXVIII. So oft have I invoked thee for my Muse"
+   ],
+   "url": "https://shakespeare.mit.edu/Poetry/sonnet.LXXVIII.html"
+  },
+  {
+   "texts": [
+    "LXXIX. Whilst I alone did call upon thy aid,"
+   ],
+   "url": "https://shakespeare.mit.edu/Poetry/sonnet.LXXIX.html"
+  },
+  {
+   "texts": [
+    "All's Well That Ends Well"
+   ],
+   "url": "https://shakespeare.mit.edu/Shakespeare/allswell"
+  },
+  {
+   "texts": [
+    "All's Well That Ends Well"
+   ],
+   "url": "https://shakespeare.mit.edu/Shakespeare/allswell/"
+  },
+  {
+   "texts": [
+    "As You Like It"
+   ],
+   "url": "https://shakespeare.mit.edu/asyoulikeit/"
+  },
+  {
+   "texts": [
+    "As You Like It"
+   ],
+   "url": "https://shakespeare.mit.edu/Shakespeare/asyoulikeit/"
+  },
+  {
+   "texts": [
+    "Comedy of Errors"
+   ],
+   "url": "https://shakespeare.mit.edu/comedy_errors/"
+  },
+  {
+   "texts": [
+    "Comedy of Errors"
+   ],
+   "url": "https://shakespeare.mit.edu/Shakespeare/comedy_errors/"
+  },
+  {
+   "texts": [
+    "Cymbeline"
+   ],
+   "url": "https://shakespeare.mit.edu/cymbeline/"
+  },
+  {
+   "texts": [
+    "Cymbeline"
+   ],
+   "url": "https://shakespeare.mit.edu/Shakespeare/cymbeline/"
+  },
+  {
+   "texts": [
+    "Love's Labour's Lost"
+   ],
+   "url": "https://shakespeare.mit.edu/lll/"
+  },
+  {
+   "texts": [
+    "Love's Labour's Lost"
+   ],
+   "url": "https://shakespeare.mit.edu/Shakespeare/lll/"
+  },
+  {
+   "texts": [
+    "Measure for Measure"
+   ],
+   "url": "https://shakespeare.mit.edu/measure/"
+  },
+  {
+   "texts": [
+    "Measure for Measure"
+   ],
+   "url": "https://shakespeare.mit.edu/Shakespeare/measure/"
+  },
+  {
+   "texts": [
+    "Merry Wives of Windsor"
+   ],
+   "url": "https://shakespeare.mit.edu/merry_wives/"
+  },
+  {
+   "texts": [
+    "Merry Wives of Windsor"
+   ],
+   "url": "https://shakespeare.mit.edu/Shakespeare/merry_wives/"
+  },
+  {
+   "texts": [
+    "Merchant of Venice"
+   ],
+   "url": "https://shakespeare.mit.edu/merchant/"
+  }
+ ],
+ "mapper": {
+  "cost_usd": 0.0338,
+  "crawl_pages": 60,
+  "migration": "per-page forms + global form ids (no model call)",
+  "model": "gpt-6.1-sol",
+  "partial": null,
+  "timing_s": {
+   "crawl": 224.3,
+   "label": 18.9,
+   "verify": 7.7
+  }
+ },
+ "pages": [
+  {
+   "forms": [],
+   "h1": "",
+   "headings": [
+    "Comedy",
+    "History",
+    "Tragedy",
+    "Poetry"
+   ],
+   "template": null,
+   "title": "The Complete Works of William Shakespeare",
+   "url": "https://shakespeare.mit.edu/"
+  },
+  {
+   "forms": [],
+   "h1": "",
+   "headings": [],
+   "template": "shakespeare_news",
+   "title": "Shakespeare homepage news",
+   "url": "https://shakespeare.mit.edu/news.html"
+  },
+  {
+   "forms": [],
+   "h1": "",
+   "headings": [],
+   "template": "shakespeare_works",
+   "title": "All's Well That Ends Well: List of Scenes",
+   "url": "https://shakespeare.mit.edu/allswell/index.html"
+  },
+  {
+   "forms": [],
+   "h1": "",
+   "headings": [],
+   "template": "shakespeare_works",
+   "title": "As You Like It: List of Scenes",
+   "url": "https://shakespeare.mit.edu/asyoulikeit/index.html"
+  },
+  {
+   "forms": [],
+   "h1": "",
+   "headings": [],
+   "template": "shakespeare_works",
+   "title": "Comedy of Errors: List of Scenes",
+   "url": "https://shakespeare.mit.edu/comedy_errors/index.html"
+  },
+  {
+   "forms": [],
+   "h1": "",
+   "headings": [],
+   "template": "shakespeare_works",
+   "title": "Cymbeline: List of Scenes",
+   "url": "https://shakespeare.mit.edu/cymbeline/index.html"
+  },
+  {
+   "forms": [],
+   "h1": "",
+   "headings": [],
+   "template": "shakespeare_works",
+   "title": "Love's Labour's Lost: List of Scenes",
+   "url": "https://shakespeare.mit.edu/lll/index.html"
+  },
+  {
+   "forms": [],
+   "h1": "",
+   "headings": [],
+   "template": "shakespeare_works",
+   "title": "Measure for Measure: List of Scenes",
+   "url": "https://shakespeare.mit.edu/measure/index.html"
+  },
+  {
+   "forms": [],
+   "h1": "",
+   "headings": [],
+   "template": "shakespeare_works",
+   "title": "Merry Wives of Windsor: List of Scenes",
+   "url": "https://shakespeare.mit.edu/merry_wives/index.html"
+  },
+  {
+   "forms": [],
+   "h1": "",
+   "headings": [],
+   "template": "shakespeare_works",
+   "title": "Merchant of Venice: List of Scenes",
+   "url": "https://shakespeare.mit.edu/merchant/index.html"
+  },
+  {
+   "forms": [],
+   "h1": "",
+   "headings": [],
+   "template": "shakespeare_works",
+   "title": "Midsummer Night's Dream: List of Scenes",
+   "url": "https://shakespeare.mit.edu/midsummer/index.html"
+  },
+  {
+   "forms": [],
+   "h1": "",
+   "headings": [],
+   "template": "shakespeare_works",
+   "title": "Much Ado About Nothing: List of Scenes",
+   "url": "https://shakespeare.mit.edu/much_ado/index.html"
+  },
+  {
+   "forms": [],
+   "h1": "",
+   "headings": [],
+   "template": "shakespeare_works",
+   "title": "Pericles: List of Scenes",
+   "url": "https://shakespeare.mit.edu/pericles/index.html"
+  },
+  {
+   "forms": [],
+   "h1": "",
+   "headings": [],
+   "template": "shakespeare_works",
+   "title": "Taming of the Shrew: List of Scenes",
+   "url": "https://shakespeare.mit.edu/taming_shrew/index.html"
+  },
+  {
+   "forms": [],
+   "h1": "",
+   "headings": [],
+   "template": "shakespeare_works",
+   "title": "The Tempest: List of Scenes",
+   "url": "https://shakespeare.mit.edu/tempest/index.html"
+  },
+  {
+   "forms": [],
+   "h1": "",
+   "headings": [],
+   "template": "shakespeare_works",
+   "title": "Troiles and Cressida: List of Scenes",
+   "url": "https://shakespeare.mit.edu/troilus_cressida/index.html"
+  },
+  {
+   "forms": [],
+   "h1": "",
+   "headings": [],
+   "template": "shakespeare_works",
+   "title": "Twelfth Night: List of Scenes",
+   "url": "https://shakespeare.mit.edu/twelfth_night/index.html"
+  },
+  {
+   "forms": [],
+   "h1": "",
+   "headings": [],
+   "template": "shakespeare_works",
+   "title": "Two Gentlemen of Verona: List of Scenes",
+   "url": "https://shakespeare.mit.edu/two_gentlemen/index.html"
+  },
+  {
+   "forms": [],
+   "h1": "",
+   "headings": [],
+   "template": "shakespeare_works",
+   "title": "Winter's Tale: List of Scenes",
+   "url": "https://shakespeare.mit.edu/winters_tale/index.html"
+  },
+  {
+   "forms": [],
+   "h1": "",
+   "headings": [],
+   "template": "shakespeare_works",
+   "title": "Henry IV, part 1: List of Scenes",
+   "url": "https://shakespeare.mit.edu/1henryiv/index.html"
+  },
+  {
+   "forms": [],
+   "h1": "",
+   "headings": [],
+   "template": "shakespeare_works",
+   "title": "Henry IV, part 2: List of Scenes",
+   "url": "https://shakespeare.mit.edu/2henryiv/index.html"
+  },
+  {
+   "forms": [],
+   "h1": "",
+   "headings": [],
+   "template": "shakespeare_works",
+   "title": "Henry V: List of Scenes",
+   "url": "https://shakespeare.mit.edu/henryv/index.html"
+  },
+  {
+   "forms": [],
+   "h1": "",
+   "headings": [],
+   "template": "shakespeare_works",
+   "title": "Henry VI, part 1: List of Scenes",
+   "url": "https://shakespeare.mit.edu/1henryvi/index.html"
+  },
+  {
+   "forms": [],
+   "h1": "",
+   "headings": [],
+   "template": "shakespeare_works",
+   "title": "Henry VI, part 2: List of Scenes",
+   "url": "https://shakespeare.mit.edu/2henryvi/index.html"
+  },
+  {
+   "forms": [],
+   "h1": "",
+   "headings": [],
+   "template": "shakespeare_works",
+   "title": "Henry VI, part 3: List of Scenes",
+   "url": "https://shakespeare.mit.edu/3henryvi/index.html"
+  },
+  {
+   "forms": [],
+   "h1": "",
+   "headings": [],
+   "template": "shakespeare_works",
+   "title": "Henry VIII: List of Scenes",
+   "url": "https://shakespeare.mit.edu/henryviii/index.html"
+  },
+  {
+   "forms": [],
+   "h1": "",
+   "headings": [],
+   "template": "shakespeare_works",
+   "title": "King John: List of Scenes",
+   "url": "https://shakespeare.mit.edu/john/index.html"
+  },
+  {
+   "forms": [],
+   "h1": "",
+   "headings": [],
+   "template": "shakespeare_works",
+   "title": "Richard II: List of Scenes",
+   "url": "https://shakespeare.mit.edu/richardii/index.html"
+  },
+  {
+   "forms": [],
+   "h1": "",
+   "headings": [],
+   "template": "shakespeare_works",
+   "title": "Richard III: List of Scenes",
+   "url": "https://shakespeare.mit.edu/richardiii/index.html"
+  },
+  {
+   "forms": [],
+   "h1": "",
+   "headings": [],
+   "template": "shakespeare_works",
+   "title": "Antony and Cleopatra: List of Scenes",
+   "url": "https://shakespeare.mit.edu/cleopatra/index.html"
+  },
+  {
+   "forms": [],
+   "h1": "",
+   "headings": [],
+   "template": "shakespeare_works",
+   "title": "Coriolanus: List of Scenes",
+   "url": "https://shakespeare.mit.edu/coriolanus/index.html"
+  },
+  {
+   "forms": [],
+   "h1": "",
+   "headings": [],
+   "template": "shakespeare_works",
+   "title": "Hamlet: List of Scenes",
+   "url": "https://shakespeare.mit.edu/hamlet/index.html"
+  },
+  {
+   "forms": [],
+   "h1": "",
+   "headings": [],
+   "template": "shakespeare_works",
+   "title": "Julius Caesar: List of Scenes",
+   "url": "https://shakespeare.mit.edu/julius_caesar/index.html"
+  },
+  {
+   "forms": [],
+   "h1": "",
+   "headings": [],
+   "template": "shakespeare_works",
+   "title": "King Lear: List of Scenes",
+   "url": "https://shakespeare.mit.edu/lear/index.html"
+  },
+  {
+   "forms": [],
+   "h1": "",
+   "headings": [],
+   "template": "shakespeare_works",
+   "title": "Macbeth: List of Scenes",
+   "url": "https://shakespeare.mit.edu/macbeth/index.html"
+  },
+  {
+   "forms": [],
+   "h1": "",
+   "headings": [],
+   "template": "shakespeare_works",
+   "title": "Othello: List of Scenes",
+   "url": "https://shakespeare.mit.edu/othello/index.html"
+  },
+  {
+   "forms": [],
+   "h1": "",
+   "headings": [],
+   "template": "shakespeare_works",
+   "title": "Romeo and Juliet: List of Scenes",
+   "url": "https://shakespeare.mit.edu/romeo_juliet/index.html"
+  },
+  {
+   "forms": [],
+   "h1": "",
+   "headings": [],
+   "template": "shakespeare_works",
+   "title": "Timon of Athens: List of Scenes",
+   "url": "https://shakespeare.mit.edu/timon/index.html"
+  },
+  {
+   "forms": [],
+   "h1": "",
+   "headings": [],
+   "template": "shakespeare_works",
+   "title": "Titus Andronicus: List of Scenes",
+   "url": "https://shakespeare.mit.edu/titus/index.html"
+  },
+  {
+   "forms": [],
+   "h1": "The Sonnets",
+   "headings": [
+    "The Sonnets"
+   ],
+   "template": "sonnet_index",
+   "title": "The Sonnets",
+   "url": "https://shakespeare.mit.edu/Poetry/sonnets.html"
+  },
+  {
+   "forms": [],
+   "h1": "A Lover's Complaint",
+   "headings": [
+    "A Lover's Complaint"
+   ],
+   "template": "poem",
+   "title": "A Lover's Complaint",
+   "url": "https://shakespeare.mit.edu/Poetry/LoversComplaint.html"
+  },
+  {
+   "forms": [],
+   "h1": "The Rape of Lucrece",
+   "headings": [
+    "The Rape of Lucrece",
+    "The Argument"
+   ],
+   "template": "poem_3",
+   "title": "THE RAPE OF LUCRECE",
+   "url": "https://shakespeare.mit.edu/Poetry/RapeOfLucrece.html"
+  },
+  {
+   "forms": [],
+   "h1": "Venus and Adonis",
+   "headings": [
+    "Venus and Adonis"
+   ],
+   "template": "poem_2",
+   "title": "Venus and Adonis",
+   "url": "https://shakespeare.mit.edu/Poetry/VenusAndAdonis.html"
+  },
+  {
+   "forms": [],
+   "h1": "A FUNERAL ELEGY.",
+   "headings": [
+    "TO MASTER JOHN PETER of Bowhay in Devon, Esquire.",
+    "A FUNERAL ELEGY."
+   ],
+   "template": "poetry_text",
+   "title": "A Funeral Elegy for Master William Peter",
+   "url": "https://shakespeare.mit.edu/Poetry/elegy.html"
+  },
+  {
+   "forms": [],
+   "h1": "",
+   "headings": [
+    "ACT I",
+    "SCENE I. Rousillon. The COUNT's palace.",
+    "SCENE II. Paris. The KING's palace.",
+    "SCENE III. Rousillon. The COUNT's palace.",
+    "ACT II",
+    "SCENE I. Paris. The KING's palace.",
+    "SCENE II. Rousillon. The COUNT's palace.",
+    "SCENE III. Paris. The KING's palace.",
+    "SCENE IV. Paris. The KING's palace.",
+    "SCENE V. Paris. The KING's palace."
+   ],
+   "template": "shakespeare_works",
+   "title": "All's Well That Ends Well: Entire Play",
+   "url": "https://shakespeare.mit.edu/allswell/full.html"
+  },
+  {
+   "forms": [],
+   "h1": "",
+   "headings": [
+    "SCENE I. Rousillon. The COUNT's palace."
+   ],
+   "template": "shakespeare_works",
+   "title": "SCENE I. Rousillon. The COUNT's palace.",
+   "url": "https://shakespeare.mit.edu/allswell/allswell.1.1.html"
+  },
+  {
+   "forms": [],
+   "h1": "",
+   "headings": [
+    "Comedy",
+    "History",
+    "Tragedy",
+    "Poetry"
+   ],
+   "template": "shakespeare_works",
+   "title": "The Complete Works of William Shakespeare",
+   "url": "https://shakespeare.mit.edu/index.html"
+  },
+  {
+   "forms": [],
+   "h1": "",
+   "headings": [
+    "ACT I",
+    "SCENE I. Orchard of Oliver's house.",
+    "SCENE II. Lawn before the Duke's palace.",
+    "SCENE III. A room in the palace.",
+    "ACT II",
+    "SCENE I. The Forest of Arden.",
+    "SCENE II. A room in the palace.",
+    "SCENE III. Before OLIVER'S house.",
+    "SCENE IV. The Forest of Arden.",
+    "SCENE V. The Forest."
+   ],
+   "template": "shakespeare_works",
+   "title": "As You Like It: Entire Play",
+   "url": "https://shakespeare.mit.edu/asyoulikeit/full.html"
+  },
+  {
+   "forms": [],
+   "h1": "",
+   "headings": [
+    "SCENE I. Orchard of Oliver's house."
+   ],
+   "template": "shakespeare_works",
+   "title": "SCENE I. Orchard of Oliver's house.",
+   "url": "https://shakespeare.mit.edu/asyoulikeit/asyoulikeit.1.1.html"
+  },
+  {
+   "forms": [],
+   "h1": "",
+   "headings": [
+    "ACT I",
+    "SCENE I. A hall in DUKE SOLINUS'S palace.",
+    "SCENE II. The Mart.",
+    "ACT II",
+    "SCENE I. The house of ANTIPHOLUS of Ephesus.",
+    "SCENE II. A public place.",
+    "ACT III",
+    "SCENE I. Before the house of ANTIPHOLUS of Ephesus.",
+    "SCENE II. The same.",
+    "ACT IV"
+   ],
+   "template": "shakespeare_works",
+   "title": "Comedy of Errors: Entire Play",
+   "url": "https://shakespeare.mit.edu/comedy_errors/full.html"
+  },
+  {
+   "forms": [],
+   "h1": "",
+   "headings": [
+    "SCENE I. A hall in DUKE SOLINUS'S palace."
+   ],
+   "template": "shakespeare_works",
+   "title": "SCENE I. A hall in DUKE SOLINUS'S palace.",
+   "url": "https://shakespeare.mit.edu/comedy_errors/comedy_errors.1.1.html"
+  },
+  {
+   "forms": [],
+   "h1": "",
+   "headings": [
+    "ACT I",
+    "SCENE I. Britain. The garden of Cymbeline's palace.",
+    "SCENE II. The same. A public place.",
+    "SCENE III. A room in Cymbeline's palace.",
+    "SCENE IV. Rome. Philario's house.",
+    "SCENE V. Britain. A room in Cymbeline's palace.",
+    "SCENE VI. The same. Another room in the palace.",
+    "ACT II",
+    "SCENE I. Britain. Before Cymbeline's palace.",
+    "SCENE II. Imogen's bedchamber in Cymbeline's palace:"
+   ],
+   "template": "shakespeare_works",
+   "title": "Cymbeline: Entire Play",
+   "url": "https://shakespeare.mit.edu/cymbeline/full.html"
+  },
+  {
+   "forms": [],
+   "h1": "",
+   "headings": [
+    "SCENE I. Britain. The garden of Cymbeline's palace."
+   ],
+   "template": "shakespeare_works",
+   "title": "SCENE I. Britain. The garden of Cymbeline's palace.",
+   "url": "https://shakespeare.mit.edu/cymbeline/cymbeline.1.1.html"
+  },
+  {
+   "forms": [],
+   "h1": "",
+   "headings": [
+    "ACT I",
+    "SCENE I. The king of Navarre's park.",
+    "SCENE II. The same.",
+    "ACT II",
+    "SCENE I. The same.",
+    "ACT III",
+    "SCENE I. The same.",
+    "ACT IV",
+    "SCENE I. The same.",
+    "SCENE II. The same."
+   ],
+   "template": "shakespeare_works",
+   "title": "Love's Labour's Lost: Entire Play",
+   "url": "https://shakespeare.mit.edu/lll/full.html"
+  },
+  {
+   "forms": [],
+   "h1": "",
+   "headings": [
+    "SCENE I. The king of Navarre's park."
+   ],
+   "template": "shakespeare_works",
+   "title": "SCENE I. The king of Navarre's park.",
+   "url": "https://shakespeare.mit.edu/lll/lll.1.1.html"
+  },
+  {
+   "forms": [],
+   "h1": "",
+   "headings": [
+    "ACT I",
+    "SCENE I. An apartment in the DUKE'S palace.",
+    "SCENE II. A Street.",
+    "SCENE III. A monastery.",
+    "SCENE IV. A nunnery.",
+    "ACT II",
+    "SCENE I. A hall In ANGELO's house.",
+    "SCENE II. Another room in the same.",
+    "SCENE III. A room in a prison.",
+    "SCENE IV. A room in ANGELO's house."
+   ],
+   "template": "shakespeare_works",
+   "title": "Measure for Measure: Entire Play",
+   "url": "https://shakespeare.mit.edu/measure/full.html"
+  },
+  {
+   "forms": [],
+   "h1": "",
+   "headings": [
+    "SCENE I. An apartment in the DUKE'S palace."
+   ],
+   "template": "shakespeare_works",
+   "title": "SCENE I. An apartment in the DUKE'S palace.",
+   "url": "https://shakespeare.mit.edu/measure/measure.1.1.html"
+  },
+  {
+   "forms": [],
+   "h1": "",
+   "headings": [
+    "ACT I",
+    "SCENE I. Windsor. Before PAGE's house.",
+    "SCENE II. The same.",
+    "SCENE III. A room in the Garter Inn.",
+    "SCENE IV. A room in DOCTOR CAIUS' house.",
+    "ACT II",
+    "SCENE I. Before PAGE'S house.",
+    "SCENE II. A room in the Garter Inn.",
+    "SCENE III. A field near Windsor.",
+    "ACT III"
+   ],
+   "template": "shakespeare_works",
+   "title": "Merry Wives of Windsor: Entire Play",
+   "url": "https://shakespeare.mit.edu/merry_wives/full.html"
+  },
+  {
+   "forms": [],
+   "h1": "",
+   "headings": [
+    "SCENE I. Windsor. Before PAGE's house."
+   ],
+   "template": "shakespeare_works",
+   "title": "SCENE I. Windsor. Before PAGE's house.",
+   "url": "https://shakespeare.mit.edu/merry_wives/merry_wives.1.1.html"
+  },
+  {
+   "forms": [],
+   "h1": "",
+   "headings": [
+    "ACT I",
+    "SCENE I. Venice. A street.",
+    "SCENE III. Venice. A public place.",
+    "ACT II",
+    "SCENE I. Belmont. A room in PORTIA'S house.",
+    "SCENE II. Venice. A street.",
+    "SCENE III. The same. A room in SHYLOCK'S house.",
+    "SCENE IV. The same. A street.",
+    "SCENE V. The same. Before SHYLOCK'S house.",
+    "SCENE VI. The same."
+   ],
+   "template": "shakespeare_works",
+   "title": "Merchant of Venice: Entire Play",
+   "url": "https://shakespeare.mit.edu/merchant/full.html"
+  }
+ ],
+ "probes": [],
+ "schema": "atlas/0.1",
+ "site": "shakespeare.mit.edu",
+ "site_actions": [],
+ "templates": [
+  {
+   "cluster_id": "loverscomplaint_html",
+   "examples": [
+    "https://shakespeare.mit.edu/Poetry/LoversComplaint.html"
+   ],
+   "fields": [
+    {
+     "attr": "text",
+     "description": "The title of the poem.",
+     "name": "title",
+     "optional": false,
+     "seen": "1/1",
+     "selector": "h1",
+     "stability": 1.0
+    }
+   ],
+   "fingerprint": {
+    "endpoints": [],
+    "n_tokens": 0,
+    "optional_tokens": [],
+    "stable_tokens": []
+   },
+   "forms": [],
+   "held_out": 0,
+   "id": "poem",
+   "kv": [],
+   "labelled_by": "gpt-6.1-sol",
+   "lists": [],
+   "n_instances": 1,
+   "name": "poem",
+   "patterns": [
+    "/Poetry/LoversComplaint.html"
+   ],
+   "purpose": "A literary work page presenting Shakespeare's A Lover's Complaint.",
+   "regexes": [
+    "^/Poetry/LoversComplaint\\.html(\\?.*)?$"
+   ],
+   "rejected": [],
+   "uncertain": [
+    "only 1 instance seen: selectors may be over-specified",
+    "sub-agent: No candidate elements were provided for the poem's body text.",
+    "no held-out instance: verified only on pages the sub-agent saw"
+   ],
+   "url_params": [],
+   "verified_on": 1
+  },
+  {
+   "cluster_id": "venusandadonis_html",
+   "examples": [
+    "https://shakespeare.mit.edu/Poetry/VenusAndAdonis.html"
+   ],
+   "fields": [
+    {
+     "attr": "text",
+     "description": "The title of the poem.",
+     "name": "title",
+     "optional": false,
+     "seen": "1/1",
+     "selector": "h1",
+     "stability": 1.0
+    }
+   ],
+   "fingerprint": {
+    "endpoints": [],
+    "n_tokens": 0,
+    "optional_tokens": [],
+    "stable_tokens": []
+   },
+   "forms": [],
+   "held_out": 0,
+   "id": "poem_2",
+   "kv": [],
+   "labelled_by": "gpt-6.1-sol",
+   "lists": [],
+   "n_instances": 1,
+   "name": "poem",
+   "patterns": [
+    "/Poetry/VenusAndAdonis.html"
+   ],
+   "purpose": "Presents a Shakespeare poem and its introductory dedication.",
+   "regexes": [
+    "^/Poetry/VenusAndAdonis\\.html(\\?.*)?$"
+   ],
+   "rejected": [],
+   "uncertain": [
+    "only 1 instance seen: selectors may be over-specified",
+    "sub-agent: The supplied preview does not establish whether S2 contains only the dedication or also the poem's full text.",
+    "no held-out instance: verified only on pages the sub-agent saw",
+    "field dedication dropped: works on 0% of instances"
+   ],
+   "url_params": [],
+   "verified_on": 1
+  },
+  {
+   "cluster_id": "rapeoflucrece_html",
+   "examples": [
+    "https://shakespeare.mit.edu/Poetry/RapeOfLucrece.html"
+   ],
+   "fields": [
+    {
+     "attr": "text",
+     "description": "The title of the poem.",
+     "name": "title",
+     "optional": false,
+     "seen": "1/1",
+     "selector": "h1",
+     "stability": 1.0
+    },
+    {
+     "attr": "text",
+     "description": "The heading of the introductory argument section.",
+     "name": "argument_heading",
+     "optional": false,
+     "seen": "1/1",
+     "selector": "h2",
+     "stability": 1.0
+    }
+   ],
+   "fingerprint": {
+    "endpoints": [],
+    "n_tokens": 0,
+    "optional_tokens": [],
+    "stable_tokens": []
+   },
+   "forms": [],
+   "held_out": 0,
+   "id": "poem_3",
+   "kv": [],
+   "labelled_by": "gpt-6.1-sol",
+   "lists": [],
+   "n_instances": 1,
+   "name": "poem",
+   "patterns": [
+    "/Poetry/RapeOfLucrece.html"
+   ],
+   "purpose": "A literary text page presenting The Rape of Lucrece and its introductory argument.",
+   "regexes": [
+    "^/Poetry/RapeOfLucrece\\.html(\\?.*)?$"
+   ],
+   "rejected": [],
+   "uncertain": [
+    "only 1 instance seen: selectors may be over-specified",
+    "sub-agent: No candidate elements were supplied for the argument text or the poem body.",
+    "no held-out instance: verified only on pages the sub-agent saw"
+   ],
+   "url_params": [],
+   "verified_on": 1
+  },
+  {
+   "cluster_id": "sonnets_html",
+   "examples": [
+    "https://shakespeare.mit.edu/Poetry/sonnets.html"
+   ],
+   "fields": [
+    {
+     "attr": "text",
+     "description": "The title of the sonnet collection.",
+     "name": "title",
+     "optional": false,
+     "seen": "1/1",
+     "selector": "h1",
+     "stability": 1.0
+    }
+   ],
+   "fingerprint": {
+    "endpoints": [],
+    "n_tokens": 0,
+    "optional_tokens": [],
+    "stable_tokens": []
+   },
+   "forms": [],
+   "held_out": 0,
+   "id": "sonnet_index",
+   "kv": [],
+   "labelled_by": "gpt-6.1-sol",
+   "lists": [
+    {
+     "description": "The complete list of sonnets, identified by Roman numeral and opening line.",
+     "fields": [
+      {
+       "attr": "text",
+       "name": "number_and_opening_line",
+       "rel": "a"
+      },
+      {
+       "attr": "href",
+       "name": "url",
+       "rel": "a"
+      }
+     ],
+     "item_selector": "dl > dt",
+     "name": "sonnets",
+     "optional": false,
+     "seen": "1/1",
+     "stability": 1.0
+    }
+   ],
+   "n_instances": 1,
+   "name": "sonnet_index",
+   "patterns": [
+    "/Poetry/sonnets.html"
+   ],
+   "purpose": "An index of Shakespeare's 154 sonnets, linking each sonnet by its number and opening line.",
+   "regexes": [
+    "^/Poetry/sonnets\\.html(\\?.*)?$"
+   ],
+   "rejected": [],
+   "uncertain": [
+    "only 1 instance seen: selectors may be over-specified",
+    "sub-agent: S3 appears to misinterpret adjacent sonnet links as key-value pairs; the actual content is captured by S1.",
+    "sub-agent: S5 is a promotional purchase note rather than collection content and is omitted.",
+    "no held-out instance: verified only on pages the sub-agent saw"
+   ],
+   "url_params": [],
+   "verified_on": 1
+  },
+  {
+   "cluster_id": "elegy_html",
+   "examples": [
+    "https://shakespeare.mit.edu/Poetry/elegy.html"
+   ],
+   "fields": [
+    {
+     "attr": "text",
+     "description": "Dedication naming the poem's recipient.",
+     "name": "dedication",
+     "optional": false,
+     "seen": "1/1",
+     "selector": "h2",
+     "stability": 1.0
+    },
+    {
+     "attr": "text",
+     "description": "Heading introducing the poem.",
+     "name": "poem_heading",
+     "optional": false,
+     "seen": "1/1",
+     "selector": "h1",
+     "stability": 1.0
+    }
+   ],
+   "fingerprint": {
+    "endpoints": [],
+    "n_tokens": 0,
+    "optional_tokens": [],
+    "stable_tokens": []
+   },
+   "forms": [],
+   "held_out": 0,
+   "id": "poetry_text",
+   "kv": [],
+   "labelled_by": "gpt-6.1-sol",
+   "lists": [],
+   "n_instances": 1,
+   "name": "poetry_text",
+   "patterns": [
+    "/Poetry/elegy.html"
+   ],
+   "purpose": "Presents a poem with its attribution, dedication, heading, and full text.",
+   "regexes": [
+    "^/Poetry/elegy\\.html(\\?.*)?$"
+   ],
+   "rejected": [],
+   "uncertain": [
+    "only 1 instance seen: selectors may be over-specified",
+    "sub-agent: Only one page was crawled, so applicability to other poetry pages is unverified.",
+    "sub-agent: No child-element candidates were supplied for individual poem lines.",
+    "no held-out instance: verified only on pages the sub-agent saw",
+    "field attribution dropped: works on 0% of instances",
+    "list poem_lines dropped: works on 0% of instances"
+   ],
+   "url_params": [],
+   "verified_on": 1
+  },
+  {
+   "cluster_id": "news_html",
+   "examples": [
+    "https://shakespeare.mit.edu/news.html"
+   ],
+   "fields": [],
+   "fingerprint": {
+    "endpoints": [],
+    "n_tokens": 1,
+    "optional_tokens": [],
+    "stable_tokens": [
+     "td.play"
+    ]
+   },
+   "forms": [],
+   "held_out": 0,
+   "id": "shakespeare_news",
+   "kv": [],
+   "labelled_by": "gpt-6.1-sol",
+   "lists": [],
+   "n_instances": 1,
+   "name": "shakespeare_news",
+   "patterns": [
+    "/news.html"
+   ],
+   "purpose": "A news page for the Shakespeare website.",
+   "regexes": [
+    "^/news\\.html(\\?.*)?$"
+   ],
+   "rejected": [],
+   "uncertain": [
+    "only 1 instance seen: selectors may be over-specified",
+    "sub-agent: No item-level candidates were provided for extracting individual play titles or links.",
+    "no held-out instance: verified only on pages the sub-agent saw",
+    "list listed_plays dropped: works on 0% of instances"
+   ],
+   "url_params": [],
+   "verified_on": 1
+  },
+  {
+   "cluster_id": "item",
+   "examples": [
+    "https://shakespeare.mit.edu/",
+    "https://shakespeare.mit.edu/allswell/index.html",
+    "https://shakespeare.mit.edu/asyoulikeit/index.html",
+    "https://shakespeare.mit.edu/comedy_errors/index.html",
+    "https://shakespeare.mit.edu/cymbeline/index.html",
+    "https://shakespeare.mit.edu/lll/index.html",
+    "https://shakespeare.mit.edu/measure/index.html",
+    "https://shakespeare.mit.edu/merry_wives/index.html",
+    "https://shakespeare.mit.edu/merchant/index.html",
+    "https://shakespeare.mit.edu/midsummer/index.html",
+    "https://shakespeare.mit.edu/much_ado/index.html",
+    "https://shakespeare.mit.edu/pericles/index.html",
+    "https://shakespeare.mit.edu/taming_shrew/index.html",
+    "https://shakespeare.mit.edu/tempest/index.html",
+    "https://shakespeare.mit.edu/troilus_cressida/index.html",
+    "https://shakespeare.mit.edu/twelfth_night/index.html",
+    "https://shakespeare.mit.edu/two_gentlemen/index.html",
+    "https://shakespeare.mit.edu/winters_tale/index.html",
+    "https://shakespeare.mit.edu/1henryiv/index.html",
+    "https://shakespeare.mit.edu/2henryiv/index.html",
+    "https://shakespeare.mit.edu/henryv/index.html",
+    "https://shakespeare.mit.edu/1henryvi/index.html",
+    "https://shakespeare.mit.edu/2henryvi/index.html",
+    "https://shakespeare.mit.edu/3henryvi/index.html",
+    "https://shakespeare.mit.edu/henryviii/index.html",
+    "https://shakespeare.mit.edu/john/index.html",
+    "https://shakespeare.mit.edu/richardii/index.html",
+    "https://shakespeare.mit.edu/richardiii/index.html",
+    "https://shakespeare.mit.edu/cleopatra/index.html",
+    "https://shakespeare.mit.edu/coriolanus/index.html",
+    "https://shakespeare.mit.edu/hamlet/index.html",
+    "https://shakespeare.mit.edu/julius_caesar/index.html",
+    "https://shakespeare.mit.edu/lear/index.html",
+    "https://shakespeare.mit.edu/macbeth/index.html",
+    "https://shakespeare.mit.edu/othello/index.html",
+    "https://shakespeare.mit.edu/romeo_juliet/index.html",
+    "https://shakespeare.mit.edu/timon/index.html",
+    "https://shakespeare.mit.edu/titus/index.html",
+    "https://shakespeare.mit.edu/allswell/full.html",
+    "https://shakespeare.mit.edu/allswell/allswell.1.1.html",
+    "https://shakespeare.mit.edu/index.html",
+    "https://shakespeare.mit.edu/asyoulikeit/full.html",
+    "https://shakespeare.mit.edu/asyoulikeit/asyoulikeit.1.1.html",
+    "https://shakespeare.mit.edu/comedy_errors/full.html",
+    "https://shakespeare.mit.edu/comedy_errors/comedy_errors.1.1.html",
+    "https://shakespeare.mit.edu/cymbeline/full.html",
+    "https://shakespeare.mit.edu/cymbeline/cymbeline.1.1.html",
+    "https://shakespeare.mit.edu/lll/full.html",
+    "https://shakespeare.mit.edu/lll/lll.1.1.html",
+    "https://shakespeare.mit.edu/measure/full.html",
+    "https://shakespeare.mit.edu/measure/measure.1.1.html",
+    "https://shakespeare.mit.edu/merry_wives/full.html",
+    "https://shakespeare.mit.edu/merry_wives/merry_wives.1.1.html",
+    "https://shakespeare.mit.edu/merchant/full.html"
+   ],
+   "fields": [],
+   "fingerprint": {
+    "endpoints": [],
+    "n_tokens": 2,
+    "optional_tokens": [],
+    "stable_tokens": [
+     "td.nav",
+     "td.play"
+    ]
+   },
+   "forms": [],
+   "held_out": 7,
+   "id": "shakespeare_works",
+   "kv": [],
+   "labelled_by": "gpt-6.1-sol",
+   "lists": [],
+   "n_instances": 54,
+   "name": "shakespeare_works",
+   "patterns": [
+    "/{p}",
+    "/{p}/{p1}.html"
+   ],
+   "purpose": "Presents Shakespeare's works by genre or displays the text of an entire play organized into acts and scenes.",
+   "regexes": [
+    "^/(?P<p>[^/:]+)(\\?.*)?$",
+    "^/(?P<p>[^/:]+)/(?P<p1>[^/:]+)\\.html(\\?.*)?$"
+   ],
+   "rejected": [],
+   "uncertain": [
+    "sub-agent: This template groups the works directory and entire-play pages; their content lists are not present on every instance.",
+    "sub-agent: No candidate identifies the page title or a complete play-text container.",
+    "sub-agent: S5 and S13 have no supplied child-field candidates, so their item titles and dialogue cannot be mapped to separate fields.",
+    "sub-agent: S1 represents resource notes on one instance and stage directions on another, so it was omitted.",
+    "sub-agent: C1 also includes unrelated links such as Older news items; match a specific work title.",
+    "list genres dropped: works on 12% of instances",
+    "list plays dropped: works on 0% of instances",
+    "list poems dropped: works on 12% of instances",
+    "list acts_and_scenes dropped: works on 0% of instances",
+    "list play_text_lines dropped: works on 0% of instances"
+   ],
+   "url_params": [
+    {
+     "derivable": false,
+     "meaning": "Site directory identifying a work or collection; directory names use site-specific abbreviations.",
+     "slot": "p",
+     "transform": "none"
+    },
+    {
+     "derivable": false,
+     "meaning": "Document basename within the directory, such as index or full, before the .html extension.",
+     "slot": "p1",
+     "transform": "none"
+    }
+   ],
+   "verified_on": 8
+  }
+ ],
+ "version": 3,
+ "parent": 2
+}

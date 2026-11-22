@@ -1,0 +1,187 @@
+{
+ "b01|{\"field\": \"price\", \"product_url\": \"https://books.toscrape.com/catalogue/a-light-in-the-attic_1000/index.html\", \"title\": \"A Light in the Attic\"}": {
+  "value": "51.77",
+  "accept": [
+   "51.77"
+  ],
+  "computed_at": "2026-11-19T00:54:57+00:00",
+  "extra": {
+   "product_url": "https://books.toscrape.com/catalogue/a-light-in-the-attic_1000/index.html"
+  }
+ },
+ "b02|{\"category\": \"Mystery\", \"field\": \"price\", \"title\": \"Sharp Objects\"}": {
+  "value": "47.82",
+  "accept": [
+   "47.82"
+  ],
+  "computed_at": "2026-11-19T00:54:59+00:00",
+  "extra": {
+   "product_url": "https://books.toscrape.com/catalogue/sharp-objects_997/index.html"
+  }
+ },
+ "b03|{\"category\": \"Mystery\", \"field\": \"price\", \"title\": \"The Girl You Lost\"}": {
+  "value": "12.29",
+  "accept": [
+   "12.29"
+  ],
+  "computed_at": "2026-11-19T00:55:03+00:00",
+  "extra": {
+   "product_url": "https://books.toscrape.com/catalogue/the-girl-you-lost_66/index.html"
+  }
+ },
+ "b04|{\"category\": \"Historical Fiction\", \"field\": \"upc\", \"title\": \"Tipping the Velvet\"}": {
+  "value": "90fa61229261140a",
+  "accept": [
+   "90fa61229261140a"
+  ],
+  "computed_at": "2026-11-19T00:55:06+00:00",
+  "extra": {
+   "product_url": "https://books.toscrape.com/catalogue/tipping-the-velvet_999/index.html"
+  }
+ },
+ "b05|{\"category\": \"Fantasy\", \"field\": \"availability\", \"title\": \"Myriad (Prentor #1)\"}": {
+  "value": "1",
+  "accept": [
+   "1"
+  ],
+  "computed_at": "2026-11-19T00:55:11+00:00",
+  "extra": {
+   "product_url": "https://books.toscrape.com/catalogue/myriad-prentor-1_36/index.html"
+  }
+ },
+ "b06|{\"category\": \"Poetry\"}": {
+  "value": "19",
+  "accept": [
+   "19"
+  ],
+  "computed_at": "2026-11-19T00:55:13+00:00"
+ },
+ "b07|{\"category\": \"Travel\"}": {
+  "value": "It's Only the Himalayas",
+  "accept": [
+   "It's Only the Himalayas"
+  ],
+  "computed_at": "2026-11-19T00:55:15+00:00"
+ },
+ "b08|{\"all_pages\": false, \"category\": \"Historical Fiction\"}": {
+  "value": "The Constant Princess (The Tudor Court #1)",
+  "accept": [
+   "The Constant Princess (The Tudor Court #1)",
+   "The Constant Princess"
+  ],
+  "computed_at": "2026-11-19T00:55:17+00:00",
+  "extra": {
+   "price": "16.62"
+  }
+ },
+ "b09|{\"all_pages\": true, \"category\": \"Science\"}": {
+  "value": "463.24",
+  "accept": [
+   "463.24"
+  ],
+  "computed_at": "2026-11-19T00:55:19+00:00",
+  "extra": {
+   "n_books": 14
+  }
+ },
+ "b10|{\"list_url\": \"https://books.toscrape.com/index.html\", \"rating\": 5}": {
+  "value": "4",
+  "accept": [
+   "4",
+   "four"
+  ],
+  "computed_at": "2026-11-19T00:55:20+00:00",
+  "extra": {
+   "n_on_page": 20
+  }
+ },
+ "b11|{\"field\": \"category\", \"list_url\": \"https://books.toscrape.com/index.html\", \"title\": \"The Requiem Red\"}": {
+  "value": "Young Adult",
+  "accept": [
+   "Young Adult"
+  ],
+  "computed_at": "2026-11-19T00:55:21+00:00",
+  "extra": {
+   "product_url": "https://books.toscrape.com/catalogue/the-requiem-red_995/index.html"
+  }
+ },
+ "b12|{\"category\": \"Sequential Art\", \"field\": \"rating\", \"title\": \"The Complete Maus (Maus #1-2)\"}": {
+  "value": 3,
+  "accept": [
+   "3",
+   "three"
+  ],
+  "computed_at": "2026-11-19T00:55:27+00:00",
+  "extra": {
+   "product_url": "https://books.toscrape.com/catalogue/the-complete-maus-maus-1-2_62/index.html"
+  }
+ },
+ "w01|{\"field\": \"birth_date\", \"kind\": \"date\", \"title\": \"Ada Lovelace\"}": {
+  "value": "10 December 1815",
+  "accept": [
+   "10 December 1815",
+   "December 10, 1815",
+   "1815-12-10"
+  ],
+  "computed_at": "2026-11-19T01:10:00+00:00",
+  "extra": {
+   "source": "hand-set well-established fact; api.php needs a contact UA (see LOG)"
+  }
+ },
+ "w02|{\"field\": \"designer\", \"title\": \"Python (programming language)\"}": {
+  "value": "Guido van Rossum",
+  "accept": [
+   "Guido van Rossum"
+  ],
+  "computed_at": "2026-11-19T01:10:00+00:00",
+  "extra": {
+   "source": "hand-set well-established fact; api.php needs a contact UA (see LOG)"
+  }
+ },
+ "w04|{\"field\": \"elevation_m\", \"kind\": \"number\", \"title\": \"Mount Everest\"}": {
+  "value": "8,848.86 m",
+  "accept": [
+   "8,848.86",
+   "8848.86",
+   "8,849",
+   "8849"
+  ],
+  "computed_at": "2026-11-19T01:10:00+00:00",
+  "extra": {
+   "source": "hand-set well-established fact; api.php needs a contact UA (see LOG)",
+   "note": "corrected 01:55: page states 8,848.86 m (hand-set 8,849 was a rounding)"
+  }
+ },
+ "w05|{\"field\": \"designer\", \"title\": \"Rust (programming language)\"}": {
+  "value": "Graydon Hoare",
+  "accept": [
+   "Graydon Hoare"
+  ],
+  "computed_at": "2026-11-19T01:10:00+00:00",
+  "extra": {
+   "source": "hand-set well-established fact; api.php needs a contact UA (see LOG)"
+  }
+ },
+ "w09|{\"title\": \"Alan Turing\"}": {
+  "value": "41",
+  "accept": [
+   "41"
+  ],
+  "computed_at": "2026-11-19T01:10:00+00:00",
+  "extra": {
+   "source": "hand-set well-established fact; api.php needs a contact UA (see LOG)"
+  }
+ },
+ "w12|{\"field\": \"birth_date\", \"kind\": \"date\", \"link_field\": \"designer\", \"title\": \"Python (programming language)\"}": {
+  "value": "31 January 1956",
+  "accept": [
+   "31 January 1956",
+   "January 31, 1956",
+   "1956-01-31"
+  ],
+  "computed_at": "2026-11-19T01:10:00+00:00",
+  "extra": {
+   "source": "hand-set well-established fact; api.php needs a contact UA (see LOG)"
+  }
+ }
+}

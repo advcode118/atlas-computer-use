@@ -1,0 +1,1147 @@
+"""Model-written Playwright scripts, grounded in the stored map, checked against what the script actually saw.
+
+Why this exists (docs/CODEGEN_REVIEW.md): the plan DSL + deterministic codegen is fast and cheap but blind. It
+cannot click tabs or widgets, read a value out of prose, pick between near-identical links it has never seen, or
+read a page that only exists after a submit. Here a model writes the script body instead, using the map's verified
+selectors, URLs and forms, and every run is checked before an answer is returned:
+
+  write (1 call) -> static guard -> run -> grounding checks in code -> verifier (1 call) -> accept
+                                                                  +-> repair with the observation (<= 2 more writes)
+
+Accuracy levers, in order of how much they matter:
+  1. The writer sees verified selectors, real URLs and form fields, so it rarely guesses.
+  2. Code rejects answers that are not verbatim on the final page, wrong-host endings and crashed runs (no model).
+  3. A separate verifier call sees the final URL, headings, links and page text, and must quote the answer span
+     from the page; code checks the quote. It can say "continue: click X", which fixes "stopped one hop short".
+  4. Repairs get that observation, so the second script is written with eyes open.
+A verified script is saved by task SHAPE (site#state, page template, question kind) with named slots
+(params), so a later task of the same shape reuses it with new slot values (reuse=True):
+  exact repeat  -> run with the stored values, code checks only, 0 model calls
+  same shape    -> 1 small match call fills the slots -> run -> code checks -> verifier (1 call) -> accept
+  anything else -> write as above (a failed shape run is handed to the writer as a first observation)
+Every reuse also checks the final page's template and the answer's form against the verified run, because
+"the answer is on the page" alone does not catch a stale script reading the wrong value.
+"""
+from __future__ import annotations
+
+import ast
+import contextlib
+import hashlib
+import json
+import os
+import re
+import threading
+import time
+import unicodedata
+from concurrent.futures import FIRST_COMPLETED, Future, ThreadPoolExecutor, wait
+from pathlib import Path
+from urllib.parse import urlparse
+
+from . import compiled, drift, llm, lookup, siteprobe, store
+from .actions import catalog
+from .codegen import classify
+from .runtime import forms_summary, run_script, site_of
+from .sites import registrable
+
+ROOT = Path(__file__).resolve().parent.parent
+RT = (Path(__file__).parent / "rt.py").read_text(encoding="utf-8")
+OUT = ROOT / "generated"
+
+WRITER = """You write ONE Python function `run(page, params)` that completes a browser task on ONE website with
+Playwright (sync API). The site was mapped BEFOREHAND: page kinds, verified CSS selectors, real URLs, links and forms
+are listed below. Use them; do not explore. Return JSON {"reasoning": "<=3 short lines", "shape": "...",
+"params": {"name": "value"}, "code": "def run(page, params):\\n ..."}.
+The script is REUSED later for tasks of the same shape with other values, so:
+- params: every task-specific detail a similar task would change (the book title, package, colour, command, section,
+  search term, form values), each copied VERBATIM from the task. {} if nothing varies.
+- In the code read them as params["name"]; never hard-code those values.
+- shape: one line naming the question kind with the slots in braces, e.g. "price of the book {title} on its product
+  page". It must not contain the slot values.
+
+Available without import (already defined): goto(page, url); read_field(page, sel, attr="text");
+read_list(page, item_sel, {"name": ("rel_sel", "text"|"href"|attr)}, limit); read_kv(page, table_sel, key=None);
+follow(page, link_sel, match_text); search_form(page, input_sel, query); find_text(page, phrase) -> str of the
+row/item/paragraph containing phrase; page_title(page); fill_form(page, {selector: value}, submit_sel);
+re, json, time. Anything else via the Playwright `page` object (page.get_by_role, page.get_by_text, page.locator,
+.click(), .fill(), page.wait_for_load_state("networkidle"), page.wait_for_selector, page.url).
+
+Rules:
+- Start with goto(page, START_URL) unless a known page URL takes you straight to the target (prefer that: fewer steps).
+- END ON THE PAGE THAT SHOWS THE ANSWER (or the page the task asks to open). Never navigate away after reading.
+- Return the answer as a str copied VERBATIM from that page. Follow the task's answer format; by default return just
+  the value as written (e.g. "1.8m", "0xE2 0x98 0x83", "v3.2.1"), not a sentence. Never compose, reformat, convert or
+  translate it. If the page states the value more than once, use the mention whose wording best matches the task.
+  For "open page X" tasks return page_title(page).
+- Prefer map selectors and known URLs. When a needed element is not in the map, locate it by visible text or role
+  (page.get_by_role("link", name=..., exact=True), page.get_by_text(...)); after clicks that change content, wait
+  (wait_for_load_state("networkidle") or wait_for_selector).
+- Never type a password or credential that the task does not spell out (not one shown on the page, not an
+  invented one). When the TASK itself gives one (e.g. "register with user name x and password Demo1234"), type
+  exactly that value, written as a string literal in the code (not via params). If the page needs a sign-in the
+  task gives no credentials for, raise RuntimeError("SIGN_IN_REQUIRED").
+- Menus and sidebars often hold hidden copies of the same link: use page.get_by_role(...) or add :visible to CSS
+  locators. For a search box use search_form(page, input_sel, query), not fill() + press("Enter"): many sites open
+  a search pop-up when the box is focused (e.g. Read the Docs), and a value fill()ed into the original box is lost.
+  Results may then be in the pop-up: page.locator(...) finds links there too.
+- Stay on the site. No other imports, no files, no network calls besides the page. Under 40 lines. Raise
+  RuntimeError("why") if the page is not what you expected instead of returning a guess."""
+
+VERIFIER = """You check whether a browser script finished a task. You see the task, the script's answer, and what
+was on the final page (URL, headings, links, text). Be strict: a wrong "pass" is much worse than a "fail".
+Return JSON {"verdict": "pass"|"fail", "answer_span": "...", "reason": "...", "next": "..."}.
+- pass only if the final page is the page the task asks for AND it shows the requested value.
+- answer_span: copy, character for character from the page text, exactly the requested value as written there,
+  following the task's answer format (default: the bare value such as "1.8m", not a sentence; for "open page"
+  tasks: the page's main heading). If the page states it more than once in different forms, pick the mention whose
+  wording best matches the task. Empty if the value is not on the page.
+- fail: say in `next` exactly what to do instead (e.g. "click the link 'Entire play' on this page", "open URL ...",
+  "the value is on the page linked 'Older releases'"), using links you can see."""
+
+MATCHER = """You match a new task on one website to saved, verified scripts. Each saved script answers one kind of
+question (its shape) and takes slot values. Return JSON {"key": "<shape key or empty>", "params": {"slot": "value"},
+"reason": "<one line>"}.
+- Pick a shape only if it answers exactly the kind of question the task asks, on the same kind of page, and needs
+  nothing the task does not give. A similar topic is not enough. If none fits exactly, return key "".
+- Fill every slot of the chosen shape with text copied VERBATIM from the new task (no rewording, no translation)."""
+
+PATCHER = """A saved browser script no longer finishes its task — the site changed around it. You get the script's
+numbered steps (the body of run(page, params)), the failure, and what the page showed at the end. Repair it
+with the fewest edits. Each edit:
+  {"op": "replace", "step": <1-based step>, "code": "<replacement lines>"}
+  {"op": "insert_before"|"insert_after", "step": <1-based step>, "code": "<new lines>"}
+  {"op": "prepend"|"append", "code": "<new lines>"}   -- before the first / after the last step, no step number
+A newly inserted screen (cookie banner, age gate, interstitial) usually needs prepend: dismiss it before the
+old steps run. Code uses the same helpers the script already uses (goto, click, fill, read_field, page,
+params). Answer verbatim page text only; never enter credentials; never buy/pay/delete/send/confirm.
+Return JSON {"edits": [...], "reason": "<one line>"} — or {"edits": [], "reason": "<why no step edit fixes it>"}."""
+
+OBS_JS = r"""() => {
+  const root = document.querySelector("main, [role=main], #content, article") || document.body;
+  const vis = (e) => { const r = e.getBoundingClientRect(); return r.width > 0 && r.height > 0; };
+  const all = [...document.querySelectorAll("a[href]")].filter(vis);  // links in the main area first, then the rest
+  const ordered = [...all.filter((a) => root.contains(a)), ...all.filter((a) => !root.contains(a))];
+  const links = ordered.map((a) => [(a.innerText || "").replace(/\s+/g, " ").trim().slice(0, 80), a.href]).filter(([t]) => t);
+  const ctl = [...document.querySelectorAll("button, [role=tab], [role=button], summary")].filter(vis)
+    .map((b) => (b.innerText || b.getAttribute("aria-label") || "").replace(/\s+/g, " ").trim().slice(0, 60)).filter(Boolean);
+  return {links: links.slice(0, 80), controls: [...new Set(ctl)].slice(0, 30)};
+}"""
+
+ALLOWED_IMPORTS = {"re", "json", "time", "math"}
+BANNED_NAMES = {"open", "exec", "eval", "compile", "__import__", "globals", "locals", "vars", "input", "breakpoint",
+                "os", "sys", "subprocess", "socket", "shutil", "pathlib", "requests", "httpx", "urllib"}
+
+
+class GuardError(Exception):
+    pass
+
+
+ENTER = {"fill", "type", "press_sequentially", "insert_text", "press"}  # calls that put a value into a field
+CREDENTIAL = re.compile(r"(?i)pass(word|wd|code)?\b|type=.?password|credential|secret")
+
+
+def guard(code: str, task_text: str = "") -> None:
+    """Static checks on model code before it runs: one run(page), no file/process/network escape hatches."""
+    try:
+        tree = ast.parse(code)
+    except SyntaxError as e:
+        raise GuardError(f"syntax error line {e.lineno}: {e.msg}")
+    funcs = [n for n in tree.body if isinstance(n, ast.FunctionDef)]
+    if not any(f.name == "run" and len(f.args.args) in (1, 2) for f in funcs):  # 1 arg: scripts saved before params
+        raise GuardError("must define exactly `def run(page, params):` at top level")
+    for n in ast.walk(tree):
+        # Entering credentials is banned; detecting a sign-in form (count(), is_visible()) and raising is fine.
+        if isinstance(n, ast.Call) and isinstance(n.func, ast.Attribute) and n.func.attr in ENTER:
+            if n.func.attr in ("type", "insert_text") and isinstance(n.func.value, ast.Attribute) and n.func.value.attr == "keyboard":
+                raise GuardError("scripts never type with the raw keyboard (credentials risk); use fill() on a known field")
+            if any(isinstance(c, ast.Constant) and isinstance(c.value, str) and CREDENTIAL.search(c.value) for c in ast.walk(n)):
+                # Allowed only when the value is a literal the USER wrote in the task (e.g. "register with password
+                # Demo1234"); never one read from the page, invented, or held in a variable.
+                vals = [k.value for k in n.keywords if k.arg in ("value", "text")] or n.args[-1:]
+                v = vals[0] if vals else None
+                if not (isinstance(v, ast.Constant) and isinstance(v.value, str) and v.value and v.value in task_text):
+                    raise GuardError("scripts never enter passwords or credentials unless the task itself gives the "
+                                     "value (raise SIGN_IN_REQUIRED instead)")
+        if isinstance(n, (ast.Import, ast.ImportFrom)):
+            mods = [a.name.split(".")[0] for a in n.names] if isinstance(n, ast.Import) else [(n.module or "").split(".")[0]]
+            if any(mo not in ALLOWED_IMPORTS for mo in mods):
+                raise GuardError(f"import not allowed: {mods}")
+        if isinstance(n, ast.Name) and n.id in BANNED_NAMES:
+            raise GuardError(f"name not allowed: {n.id}")
+        if isinstance(n, ast.Attribute) and n.attr.startswith("__"):
+            raise GuardError(f"dunder attribute not allowed: {n.attr}")
+        if isinstance(n, ast.Attribute) and n.attr in ("new_page", "new_context", "set_input_files", "route", "expose_function"):
+            raise GuardError(f"page method not allowed: {n.attr}")
+
+
+def map_context(m: dict, task_text: str, start_url: str) -> str:
+    """The map, with selectors, for a script writer (the DSL planner only sees names)."""
+    L = [f"Site {m['site']} (base {m['base_url']}). START_URL = {start_url}", "Page kinds (URL regex; verified selectors with stability on unseen pages):"]
+    hits, _ = lookup.search(m["site"], task_text, k=8)
+    cat = {a["name"]: a for a in catalog(m)}
+    hot = {cat[h["action"]].get("template") for h in hits if h["action"] in cat} | {(classify(m, start_url) or {}).get("id")}
+    for t in m["templates"]:
+        L.append(f"- {t['id']}: {t.get('purpose', '')[:110]} URL {t['patterns'][0]}")
+        if t["id"] not in hot and len(m["templates"]) > 12:
+            continue  # keep the prompt short on big sites: selectors only for page kinds the lookup ranked
+        for f in t["fields"][:10]:
+            L.append(f"    field {f['name']}: {f['selector']!r} attr={f.get('attr', 'text')} stab={f.get('stability')}")
+        for li in t["lists"][:4]:
+            fl = ", ".join(f"{f['name']}={f['rel']!r}/{f.get('attr', 'text')}" for f in li["fields"][:6])
+            L.append(f"    list {li['name']}: items {li['item_selector']!r} -> {fl}")
+        for k in t["kv"][:3]:
+            L.append(f"    kv {k['name']}: {k['selector']!r} keys {k.get('example_keys', [])[:8]}")
+        for c in m["connectors"]:
+            if c["from"] == t["id"] and c.get("labelled"):
+                L.append(f"    links {c['name']} -> {c['to']}: {c['link_sel']!r} e.g. {c.get('sample_texts', [])[:3]}")
+    acts = [a for a in m.get("site_actions", []) if not a.get("blocked")]
+    if acts:
+        L.append("Site search/actions:")
+        for a in acts:
+            L.append(f"- {a['name']} ({a['kind']}): {a.get('description', '')[:90]} "
+                     + (f"input {a.get('input_selector')!r} form {a.get('form_selector')!r} lands on {a.get('lands_on')}" if a["kind"] == "form"
+                        else f"url {a.get('url_template') or a.get('url')}"))
+    pages, _ = lookup.search_pages(m["site"], task_text, k=20)
+    if pages:
+        L.append("Known pages ranked for this task (visited = crawled; link = seen as a link, text in brackets):")
+        L += [f"- {p['url']} [{'visited' if p['visited'] else 'link'}] {p['label'][:100]}" for p in pages]
+    fs = forms_summary(m, start_url)
+    if fs:
+        L.append(fs)
+        sel = []  # field selectors for forms on the start page / ranked pages (fill_form needs selectors)
+        want = {start_url.rstrip("/")} | {p["url"].rstrip("/") for p in pages[:5]}
+        for p in m.get("pages", []):
+            if p["url"].rstrip("/") in want:
+                for f in p.get("forms", []):
+                    flds = "; ".join(f"{k!r}: {v['selector']!r}" for k, v in list(f["fields"].items())[:14])
+                    sel.append(f"  {f['id']} @ {p['url']}: form {f.get('selector')!r}, submit {f.get('submit')!r}; fields {flds}")
+        if sel:
+            L.append("Form field selectors:")
+            L += sel[:8]
+    return "\n".join(L)
+
+
+def observe_text(res: dict, limit: int = 6000) -> str:
+    links = "\n".join(f"  [{t}] {h}" for t, h in (res.get("final_links") or [])[:60])
+    ctl = ", ".join(res.get("final_controls") or [])
+    return (f"Final URL: {res.get('final_url')}\nTitle: {res.get('final_title')}\nError: {res.get('error')}\n"
+            f"Answer returned: {res.get('answer')!r}\nLinks on the page:\n{links}\nButtons/tabs: {ctl}\n"
+            f"Page text (headings first):\n{(res.get('final_text') or '')[:limit]}")
+
+
+def fold(s) -> str:
+    return " ".join(str(s or "").split()).casefold()
+
+
+def grounding(res: dict, site: str) -> str | None:
+    """Code checks that need no model. Returns a failure reason or None."""
+    if res.get("error"):
+        return f"script error: {res['error']}"
+    ans = res.get("answer")
+    if ans in (None, "", "None", "[]") or not str(ans).strip():
+        return "empty answer"
+    host = urlparse(res.get("final_url") or "").netloc
+    if not host or registrable(host) != registrable(urlparse("https://" + site).netloc or site):
+        return f"ended off-site at {res.get('final_url')}"
+    if fold(ans) not in fold(res.get("final_text")) and fold(ans) != fold(res.get("final_title")):
+        return f"answer {str(ans)[:120]!r} is not verbatim on the final page"
+    return None
+
+
+URL_LIT = re.compile(r"https?://[^\s'\"\)]+")
+
+
+def off_site_urls(code: str, site: str) -> list[str]:
+    """Absolute URLs in the code that are not on the task's site (a typo'd host, e.g. docs.godengine.org on 21 Nov,
+    fails DNS after a 30 s wait). Checked before running."""
+    want = registrable(urlparse("https://" + site.split("#")[0]).netloc)
+    return [u for u in URL_LIT.findall(code) if registrable(urlparse(u).netloc.lower()) != want]
+
+
+def check_params(code: str, params, task_text: str) -> tuple[dict, dict]:
+    """Split the writer's slots into (kept, fixed). A slot is kept only if its value is verbatim in the task AND the
+    code reads it by name (params["k"] / params.get("k")). Anything else is FIXED: the script still answers this
+    task, it just is not reusable for other values of that slot. Slot problems never reject a script (on 20 Nov
+    rejecting them cost 4 of 40 dev3 tasks); a reused slot value is always checked by the verifier anyway."""
+    if not isinstance(params, dict):
+        return {}, {}
+    clean = {k.strip(): v.strip() for k, v in params.items() if isinstance(k, str) and isinstance(v, str)
+             and k.strip() and v.strip()}
+    read = set()
+    for n in ast.walk(ast.parse(code)):
+        if (isinstance(n, ast.Subscript) and isinstance(n.value, ast.Name) and n.value.id == "params"
+                and isinstance(n.slice, ast.Constant)):
+            read.add(n.slice.value)
+        if (isinstance(n, ast.Call) and isinstance(n.func, ast.Attribute) and n.func.attr == "get"
+                and isinstance(n.func.value, ast.Name) and n.func.value.id == "params" and n.args
+                and isinstance(n.args[0], ast.Constant)):
+            read.add(n.args[0].value)
+    kept = {k: v for k, v in clean.items() if k in read and fold(v) in fold(task_text)}
+    return kept, {k: v for k, v in clean.items() if k not in kept}
+
+
+def fix_shape(shape: str, fixed: dict) -> str:
+    """Write fixed slot values into the shape so the matcher never offers this script for other values."""
+    for k, v in fixed.items():
+        shape = shape.replace("{" + k + "}", v)
+    return shape
+
+
+EDGE_JUNK = re.compile(r"^[\s¶§]+|[\s¶§]+$")
+
+
+def clean_answer(ans):
+    """Strip icon glyphs and pilcrows at the edges ('GDScript reference\\uf0c1'): private-use and format characters
+    are not part of any value. The result is still a verbatim piece of the page."""
+    if not isinstance(ans, str):
+        return ans
+    a = ans
+    while a and (unicodedata.category(a[0]) in ("Co", "Cf") or unicodedata.category(a[-1]) in ("Co", "Cf")
+                 or EDGE_JUNK.search(a)):
+        a = EDGE_JUNK.sub("", a)
+        a = a[1:] if a and unicodedata.category(a[0]) in ("Co", "Cf") else a
+        a = a[:-1] if a and unicodedata.category(a[-1]) in ("Co", "Cf") else a
+    return a
+
+
+def answer_sig(ans) -> dict:
+    """The form of an accepted answer: punctuation around it, whether it is a number, its size. Compared on reuse."""
+    a = " ".join(str(ans or "").split())
+    kind = "number" if re.fullmatch(r"[\d.,]+", a) else "digits" if re.search(r"\d", a) else "text"
+    return {"lead": re.match(r"^[^\w\s]*", a).group(0), "trail": re.search(r"[^\w\s]*$", a).group(0),
+            "kind": kind, "len": len(a), "words": len(a.split())}
+
+
+def answer_fix(script_answer, accepted) -> dict:
+    """How the verified answer relates to what the script returned. The verifier's quote can be tighter or wider
+    than the script's return (ColorHexa: script 'ff6666', page and answer '#ff6666'). A replay has no verifier, so
+    a pure wrap is re-applied in code; anything else means every reuse must be verified."""
+    a, b = str(script_answer or "").strip(), str(accepted or "").strip()
+    if a == b:
+        return {"wrap": ["", ""], "verify_always": False}
+    i = b.find(a) if a else -1
+    if i >= 0 and re.fullmatch(r"[^\w]*", b[:i]) and re.fullmatch(r"[^\w]*", b[i + len(a):]):
+        return {"wrap": [b[:i], b[i + len(a):]], "verify_always": False}
+    return {"wrap": None, "verify_always": True}
+
+
+def sig_mismatch(sig: dict, ans, exact: bool) -> str | None:
+    """None if the answer has the verified answer's form. exact = same task again (tight), else a new slot value."""
+    if not sig or "kind" not in sig:
+        return None
+    s = answer_sig(ans)
+    if (s["lead"], s["trail"]) != (sig["lead"], sig["trail"]):
+        return f"answer form changed: {s['lead']!r}..{s['trail']!r} vs verified {sig['lead']!r}..{sig['trail']!r}"
+    if (exact and s["kind"] != sig["kind"]) or {s["kind"], sig["kind"]} == {"number", "text"}:
+        return f"answer kind changed: {s['kind']} vs verified {sig['kind']}"
+    lo, hi = (0.5 * sig["len"], 2 * sig["len"] + 8) if exact else (0.25 * sig["len"], 4 * sig["len"] + 20)
+    if not lo <= s["len"] <= hi:
+        return f"answer length {s['len']} outside {lo:.0f}-{hi:.0f} (verified {sig['len']})"
+    return None
+
+
+def final_template(m: dict | None, url: str | None) -> str | None:
+    return (classify(m, url) or {}).get("id") if m and url else None
+
+
+def reuse_check(res: dict, site: str, m: dict | None, entry: dict, exact: bool) -> str | None:
+    """Code checks for a script run WITHOUT a fresh write: grounding, same final page template, same answer form.
+    Applies the verified run's wrap first (so the answer matches what was accepted then). None = accept."""
+    fix = (entry.get("answer_sig") or {}).get("fix") or {}
+    if res.get("answer") not in (None, "") and fix.get("wrap"):
+        pre, suf = fix["wrap"]
+        wrapped = f"{pre}{str(res['answer']).strip()}{suf}"
+        if (pre or suf) and fold(wrapped) in fold(res.get("final_text")):
+            res["answer"] = wrapped
+    why = grounding(res, site)
+    if why:
+        return why
+    want = entry.get("template")
+    got = final_template(m, res.get("final_url"))
+    if want and got != want:
+        # Fix 1: the page fingerprint moved (A/B variant, new banner, new copy) while the answer is still
+        # grounded and in the right form. Not a refusal: drift is recorded and the new fingerprint is
+        # saved when the run is accepted.
+        res["drift"] = {"template_want": want, "template_got": got}
+    return sig_mismatch(entry.get("answer_sig") or {}, res.get("answer"), exact)
+
+
+def write_file(site: str, task_text: str, code: str, shot: int) -> Path:
+    h = hashlib.sha1(f"{site}|{task_text}|{shot}|{code}".encode()).hexdigest()[:8]
+    slug = re.sub(r"[^a-z0-9]+", "_", task_text.lower())[:40].strip("_")
+    d = OUT / site / "model"
+    d.mkdir(parents=True, exist_ok=True)
+    hdr = "# Atlas model-written script (shot %s). Task: %s\n" % (shot, " ".join(task_text[:200].split()))
+    src = hdr + RT + "\n\n" + code.strip() + "\n\n\n" + f"_OBS_JS = {OBS_JS!r}\n" + OBS_MAIN + "\n"
+    p = d / f"{slug}_{h}.py"
+    p.write_text(src, encoding="utf-8")
+    return p
+
+
+# The model scripts also report what was on the final page (links, buttons) so a repair is written with eyes open.
+OBS_MAIN = '''
+PARAMS = json.loads(__import__("os").environ.get("ATLAS_PARAMS") or "{}")
+
+
+def _run_obs(page):
+    try:
+        return run(page, PARAMS) if run.__code__.co_argcount >= 2 else run(page)
+    finally:
+        try:
+            o = page.evaluate(_OBS_JS)
+            print("ATLAS_OBS " + json.dumps(o))
+        except Exception:
+            pass
+
+
+if __name__ == "__main__":
+    main(_run_obs)
+'''
+
+
+def execute(path: Path, timeout: int = 90, key: str | None = None, params: dict | None = None) -> dict:
+    return run_script(str(path), timeout=timeout, key=key, params=params)
+
+
+def _verify(task: dict, res: dict, model: str, spend, out: dict, label: str) -> dict:
+    """Verifier call(s) on a finished run; an unreadable verdict is asked again, never counted as a fail."""
+    vin = (f"Task: {task['task']}\n" + (f"Answer format: {task['answer_format']}\n" if task.get("answer_format") else "")
+           + observe_text(res))
+    vj = {}
+    for _ in range(2):
+        v = llm.call(model, VERIFIER, vin, max_out=800, tag=f"verify:{task.get('id', '')}")
+        spend(v, "verify_llm")
+        vj = v["json"] if isinstance(v["json"], dict) and v["json"].get("verdict") in ("pass", "fail") else {}
+        if vj:
+            break
+        out["errors"].append(f"{label}: unreadable verdict: {(v.get('text') or '')[:200]!r}")
+    out.setdefault("verdicts", []).append(vj)
+    return vj
+
+
+VERIFIER_BATCH = VERIFIER.replace(
+    'Return JSON {"verdict": "pass"|"fail", "answer_span": "...", "reason": "...", "next": "..."}.',
+    'You get SEVERAL finished runs, numbered; judge each one only on its own task and its own final page.\n'
+    'Return JSON {"runs": [{"run": <number>, "verdict": "pass"|"fail", "answer_span": "...", "reason": "...", '
+    '"next": "..."}]}, one entry per run.')
+
+
+def verify_batch(items: list[tuple[dict, dict]], model: str, spend=None, limit: int = 3000) -> list[dict]:
+    """OFFLINE DESIGN (21 Nov, not wired into solve_script): one verifier call for several finished runs, e.g. the
+    shape reuses of a per-site batch. Stricter than _verify, because a mix-up between runs must never pass:
+    a run passes only if its own entry says pass AND its answer_span is verbatim on ITS final page AND the span
+    and the script's answer overlap; a missing or unreadable entry is a fail (the caller re-verifies it alone)."""
+    if not items:
+        return []
+    body = "\n\n".join(f"=== Run {i} ===\nTask: {t['task']}\n" +
+                       (f"Answer format: {t['answer_format']}\n" if t.get("answer_format") else "") +
+                       observe_text(res, limit) for i, (t, res) in enumerate(items, 1))
+    r = llm.call(model, VERIFIER_BATCH, body, max_out=300 + 250 * len(items), tag=f"verify_batch:{len(items)}")
+    if spend:
+        spend(r, "verify_llm")
+    got = (r["json"] or {}).get("runs") if isinstance(r["json"], dict) else None
+    by = {}
+    for x in got if isinstance(got, list) else []:
+        if isinstance(x, dict) and str(x.get("run", "")).strip().isdigit():
+            by.setdefault(int(str(x["run"]).strip()), x)
+    out = []
+    for i, (t, res) in enumerate(items, 1):
+        v = by.get(i)
+        if not v or v.get("verdict") not in ("pass", "fail"):
+            out.append({"verdict": "fail", "reason": "no readable entry for this run", "retry_alone": True})
+            continue
+        span = (v.get("answer_span") or "").strip()
+        ans = fold(res.get("answer"))
+        if v["verdict"] == "pass" and not (span and fold(span) in fold(res.get("final_text"))
+                                           and (fold(span) in ans or ans in fold(span))):
+            out.append({**v, "verdict": "fail", "reason": f"span {span[:60]!r} not this run's answer on its page",
+                        "retry_alone": True})
+            continue
+        out.append(v)
+    return out
+
+
+def _slot_regex(example: str, slots: dict) -> re.Pattern | None:
+    """The example task with each slot value replaced by a group: 'What does {title} cost?' style wording."""
+    ex = " ".join(example.split())
+    spans = []
+    for k, v in slots.items():
+        i = ex.casefold().find(" ".join(v.split()).casefold())
+        if i < 0:
+            return None
+        spans.append((i, i + len(" ".join(v.split())), k))
+    spans.sort()
+    if any(a[1] > b[0] for a, b in zip(spans, spans[1:])):
+        return None
+    pat, last = "", 0
+    for i, j, k in spans:
+        pat += re.escape(ex[last:i]).replace(r"\ ", r"\s+") + f"(?P<{re.sub(r'[^A-Za-z0-9_]', '_', k)}>.+?)"
+        last = j
+    pat += re.escape(ex[last:]).replace(r"\ ", r"\s+")
+    return re.compile(r"\s*" + pat + r"\s*", re.I | re.S)
+
+
+def template_fill(task_text: str, shapes: list[dict]) -> tuple[dict | None, dict]:
+    """No-model match: the task has the example task's wording with other slot values. Only an unambiguous single
+    hit counts; values are pieces of the task by construction. The verifier still checks the run."""
+    hits = []
+    for s in shapes:
+        if not s.get("slots"):
+            continue
+        rx = _slot_regex(s["example_task"], s["slots"])
+        m = rx.fullmatch(task_text) if rx else None
+        if m:
+            names = {re.sub(r"[^A-Za-z0-9_]", "_", k): k for k in s["slots"]}
+            hits.append((s, {names[g]: v.strip() for g, v in m.groupdict().items()}))
+    return hits[0] if len(hits) == 1 else (None, {})
+
+
+def _listing(shapes: list[dict]) -> str:
+    return "\n".join(f"- key {s['key']}: {s['shape']} | slots {json.dumps(s['slots'], ensure_ascii=False)} | "
+                     f"example task: {s['example_task'][:160]}" for s in shapes[:20])
+
+
+def _match(task: dict, shapes: list[dict], model: str, spend) -> tuple[dict | None, dict, str]:
+    """One small call: which saved shape answers this task, with which slot values. Checked in code."""
+    r = llm.call(model, MATCHER, f"New task: {task['task']}\n\nSaved scripts:\n{_listing(shapes)}", max_out=600,
+                 tag=f"match:{task.get('id', '')}")
+    spend(r, "match_llm")
+    return _check_match(task, shapes, r["json"] if isinstance(r["json"], dict) else {})
+
+
+MATCHER_BATCH = MATCHER.replace(
+    'Return JSON {"key": "<shape key or empty>", "params": {"slot": "value"},\n"reason": "<one line>"}.',
+    'You get SEVERAL new tasks, numbered; judge each one on its own.\nReturn JSON {"matches": [{"task": <number>, '
+    '"key": "<shape key or empty>", "params": {"slot": "value"}, "reason": "<one line>"}]}, one entry per task.')
+
+
+def match_batch(tasks: list[dict], shapes: list[dict], model: str, spend=None) -> list[tuple[dict | None, dict, str]]:
+    """ONE call matches several tasks of the same site to saved shapes (ATLAS_MATCH_BATCH, via prematch). Every
+    answer gets exactly _match's code checks (slot names equal, values verbatim in ITS task); a task the reply
+    leaves out is a miss, never a guess."""
+    if not tasks:
+        return []
+    body = "\n".join(f"{i}. {t['task']}" for i, t in enumerate(tasks, 1))
+    r = llm.call(model, MATCHER_BATCH, f"New tasks:\n{body}\n\nSaved scripts:\n{_listing(shapes)}",
+                 max_out=300 + 250 * len(tasks), tag=f"match_batch:{tasks[0].get('site', '')}:{len(tasks)}")
+    if spend:
+        spend(r, "match_llm")
+    ms = (r["json"] or {}).get("matches") if isinstance(r["json"], dict) else None
+    by = {}
+    for x in ms if isinstance(ms, list) else []:
+        if isinstance(x, dict) and str(x.get("task", "")).strip().isdigit():
+            by.setdefault(int(str(x["task"]).strip()), x)
+    out = [_check_match(t, shapes, by.get(i, {"reason": "batch reply has no entry for this task"}))
+           for i, t in enumerate(tasks, 1)]
+    return out
+
+
+PREMATCHED: dict[tuple[str, str], dict] = {}
+
+
+def MATCH_BATCH_ON() -> bool:
+    return os.environ.get("ATLAS_MATCH_BATCH", "0") == "1"
+
+
+def prematch(tasks: list[dict], model: str) -> dict:
+    """Batch-match a run's tasks before solving them: one call per site for the tasks template_fill cannot fill.
+    solve_script(reuse=True) uses the stored result instead of its own match call when ATLAS_MATCH_BATCH=1 (and
+    the shape still exists). Each task is charged an equal share of its batch call. Returns {site: n tasks}."""
+    groups: dict[str, list[dict]] = {}
+    for t in tasks:
+        groups.setdefault(site_of(t), []).append(t)
+    done = {}
+    for site, ts in groups.items():
+        shapes = [s for s in store.shapes_for(site) if Path(s["path"]).exists()]
+        ts = [t for t in ts if shapes and not template_fill(t["task"], shapes)[0]]
+        if not ts:
+            continue
+        got = []
+        res = match_batch(ts, shapes, model, lambda r, phase: got.append(r))
+        r = got[0]
+        for t, (hit, params, why) in zip(ts, res):
+            PREMATCHED[(site, fold(t["task"]))] = {"key": hit and hit["key"], "params": params, "reason": why,
+                                                   "usd": r["usd"] / len(ts), "latency_s": r["latency_s"] / len(ts),
+                                                   "n": len(ts)}
+        done[site] = len(ts)
+    return done
+
+
+def _check_match(task: dict, shapes: list[dict], j: dict) -> tuple[dict | None, dict, str]:
+    """Code checks on a matcher answer: a known shape key, exactly its slot names, values verbatim in the task."""
+    hit = next((s for s in shapes if s["key"] == (j.get("key") or "").strip()), None)
+    if not hit:
+        return None, {}, j.get("reason") or "no saved shape fits"
+    params = j.get("params") if isinstance(j.get("params"), dict) else {}
+    if set(params) != set(hit["slots"]):
+        return None, {}, f"slots {sorted(params)} do not match shape slots {sorted(hit['slots'])}"
+    bad = [k for k, v in params.items() if not isinstance(v, str) or not v.strip() or fold(v) not in fold(task["task"])]
+    if bad:
+        return None, {}, f"slot values not verbatim in the task: {bad}"
+    return hit, {k: v.strip() for k, v in params.items()}, j.get("reason") or ""
+
+
+def HTTP_ON() -> bool:
+    return os.environ.get("ATLAS_HTTP", "1") == "1"  # on: replay_bench 20 Nov, 10/37 compiled, same answers
+
+
+COMPILE_THREADS: list[threading.Thread] = []
+
+
+def maybe_compile(site: str, task_text: str, path: str, res: dict, wait: bool = False,
+                  params: dict | None = None) -> None:
+    """After a browser run that passed the reuse checks: try to compile an HTTP replay, off the task's clock."""
+    if store.compiled_for(site, task_text):
+        return
+
+    def work():
+        try:
+            entry, why = compiled.build(_code_of(path), res.get("final_url") or "", str(res.get("answer") or ""),
+                                        requests=res.get("requests"), params=params)
+            if entry:
+                store.save_compiled(site, task_text, entry)
+        except Exception:  # noqa: BLE001 - compiling is an optimisation; a failure leaves the browser path
+            pass
+    th = threading.Thread(target=work)
+    th.start()
+    COMPILE_THREADS.append(th)
+    if wait:
+        th.join()
+
+
+def _http_replay(task, site, m, ix, out, tick):
+    """Exact repeat over plain HTTP. Returns an accepted result, or None (browser path follows). Every
+    CANARY_EVERY-th use also runs the browser: out["canary"] is set and the caller compares the answers."""
+    cx = store.compiled_for(site, task["task"])
+    if not cx:
+        return None
+    t = time.perf_counter()
+    res = compiled.replay(cx)
+    tick("http", t)
+    res["answer"] = clean_answer(res.get("answer"))
+    why = res.get("error") or reuse_check(res, site, m, ix, exact=True)
+    if why:
+        out["errors"].append(f"http replay refused: {why}")
+        return None
+    if (cx["uses"] + 1) % compiled.CANARY_EVERY == 0:
+        out["canary"], out["canary_answer"] = False, res["answer"]
+        return None
+    store.compiled_used(site, task["task"])
+    out["last_run"] = res
+    return res
+
+
+def _code_of(path: str) -> str:
+    """The model-written part of a saved script (between the helpers and the observation footer)."""
+    src = Path(path).read_text(encoding="utf-8")
+    return src.split("# --- end helpers ---")[-1].split("_OBS_JS =")[0].strip()
+
+
+# --- overlap and parallel writes (21 Nov experiment; all off by default) ------------------------------------------
+
+def SPEC_ON() -> bool:
+    return os.environ.get("ATLAS_SPEC", "0") == "1"
+
+
+def SPEC_WRITE_ON() -> bool:
+    return SPEC_ON() and os.environ.get("ATLAS_SPEC_WRITE", "0") == "1"
+
+
+def WRITES_PARALLEL() -> int:
+    return max(1, int(os.environ.get("ATLAS_WRITES_PARALLEL", "1") or 1))
+
+
+_POOL: ThreadPoolExecutor | None = None
+BACKGROUND: list[Future] = []  # model calls whose result was not needed; a bench waits on these to count their $
+
+
+def _pool() -> ThreadPoolExecutor:
+    global _POOL
+    if _POOL is None:
+        _POOL = ThreadPoolExecutor(max_workers=4, thread_name_prefix="atlas-spec")
+    return _POOL
+
+
+STOP = {"the", "a", "an", "of", "to", "and", "on", "in", "what", "is", "for", "page", "its", "it", "from", "at",
+        "with", "which", "go", "open", "find"}
+
+
+def _words(s: str) -> set[str]:
+    return set(re.findall(r"[a-z0-9]+", s.lower())) - STOP
+
+
+def spec_guess(task_text: str, shapes: list[dict], min_score: float = 0.3) -> tuple[dict | None, dict]:
+    """A guess at what the matcher will return, made in code so the browser can start during the match call: the
+    lexically closest shape whose example slot values ALL appear verbatim in the new task (a reworded task asks
+    for the same item), with those values as the task writes them. Only a guess: the run is used only if the
+    matcher returns exactly this shape and these values, and then gets the same checks and verifier as ever."""
+    tw, best = _words(task_text), (0.0, None, {})
+    for s in shapes:
+        params = {}
+        for k, v in (s.get("slots") or {}).items():
+            pat = r"\s+".join(map(re.escape, v.split()))
+            mt = re.search(pat, task_text, re.I) if pat else None
+            if not mt:
+                break
+            params[k] = mt.group(0)
+        else:
+            sc = len(tw & _words(s["example_task"] + " " + s["shape"])) / max(1, len(tw | _words(s["example_task"])))
+            if sc > best[0]:
+                best = (sc, s, params)
+    return (best[1], best[2]) if best[0] >= min_score else (None, {})
+
+
+def _norm_params(p: dict) -> dict:
+    return {k: " ".join(str(v).split()) for k, v in (p or {}).items()}
+
+
+def _charge_late(fut: Future, out: dict, spend) -> None:
+    """A model call nobody waits for any more still costs money: count it in the row when it lands."""
+    def cb(f):
+        if not f.exception():
+            spend(f.result(), "wasted_llm_bg")
+            out["wasted_usd"] = round(out.get("wasted_usd", 0.0) + f.result()["usd"], 6)
+    BACKGROUND.append(fut)
+    fut.add_done_callback(cb)
+
+
+def wait_background(timeout: float = 300) -> None:
+    """Bench helper: let ignored model calls finish so their $ is in the rows (not counted in latency)."""
+    for f in list(BACKGROUND):
+        with contextlib.suppress(Exception):
+            f.result(timeout=timeout)
+    BACKGROUND.clear()
+
+
+def patch_repair(task: dict, site: str, m: dict | None, entry: dict, params: dict, res: dict, why: str,
+                 model: str, verify_model: str | None, spend, run_fn=None, errors: list | None = None,
+                 label: str = "patch") -> tuple | None:
+    """ONE repair call on a refused replay: the PATCHER may replace, insert or prepend steps; the patched
+    code goes through guard() and off-site checks like a write, then the same reuse checks and the verifier.
+    On a verified run the saved script body is replaced (update_shape_script) — the script heals itself.
+    Returns (path, res) when healed, else None. Callers enforce the one-patch-per-task limit themselves."""
+    errs = errors if errors is not None else []
+    code = _code_of(entry["path"])
+    if not code.strip():
+        return None
+    try:
+        steps = drift.numbered_steps(code)
+    except drift.PatchError as e:
+        errs.append(f"patch: {e}")
+        return None
+    r = llm.call(model, PATCHER,
+                 f"Task: {task['task']}\n\nScript steps:\n{steps}\n\nReplay failure: {why}\n\n"
+                 f"What it saw at the end:\n{observe_text(res, 3000)}",
+                 max_out=2500, tag=f"patch:{task.get('id', '')}")
+    spend(r, "patch_llm")
+    j = r["json"] if isinstance(r["json"], dict) else {}
+    edits = j.get("edits")
+    if not edits:
+        errs.append(f"patch: {j.get('reason') or 'no edits'}")
+        return None
+    try:
+        new_code = drift.apply_patch(code, edits)
+        guard(new_code, task["task"])
+        off = off_site_urls(new_code, site)
+        if off:
+            raise GuardError(f"URL(s) not on {site}: {off[:3]}")
+    except (drift.PatchError, GuardError) as e:
+        errs.append(f"patch rejected: {e}")
+        return None
+    path = write_file(site, task["task"], new_code, "patch")
+    run = run_fn or (lambda p, pa: execute(Path(p), key=site, params=pa))
+    res2 = run(path, {**entry.get("fixed", {}), **params})
+    res2["answer"] = clean_answer(res2.get("answer"))
+    why2 = reuse_check(res2, site, m, entry, exact=True)
+    if why2 is not None:
+        errs.append(f"patched run: {why2}")
+        return None
+    vj = _verify(task, res2, verify_model or model, spend, {}, label)
+    span = (vj.get("answer_span") or "").strip()
+    if vj.get("verdict") != "pass":
+        errs.append(f"patched run: verifier: {vj.get('reason', 'fail')}")
+        return None
+    if span and fold(span) in fold(res2.get("final_text")):
+        res2["answer"] = span
+    store.update_shape_script(site, entry["key"], str(path))
+    return path, res2
+
+
+DIVERSE = ("\n\nYou are one of two writers working on this task at the same time, independently. Where the task "
+           "can be done two reasonable ways (a known URL straight to the page vs. following links or search; a map "
+           "selector vs. visible text), take the way the other writer is LESS likely to pick.")
+
+
+def solve_script(task: dict, model: str, max_writes: int = 3, verify_model: str | None = None, reuse: bool = False,
+                 legacy: bool = True) -> dict:
+    """reuse=True: exact repeat (0 calls) -> same shape (match + verify) -> write. legacy=False skips scripts saved
+    before shapes existed (keyed by task text only). out["timing_s"] has seconds per phase."""
+    t0 = time.perf_counter()
+    site = site_of(task)
+    m = store.get(site)
+    start = task.get("start_url") or (m and m["base_url"])
+    timing: dict[str, float] = {}
+    out = {"arm": "script", "model": model, "answer": None, "shots": 0, "llm_calls": 0, "usd": 0.0, "llm_s": 0.0,
+           "ok_run": False, "verified": False, "scripts": [], "errors": [], "map_version": m and m.get("version"),
+           "reuse": None, "timing_s": timing}
+
+    def tick(phase, since):
+        timing[phase] = round(timing.get(phase, 0.0) + time.perf_counter() - since, 3)
+
+    def spend(r, phase):
+        out["llm_calls"] += 1
+        out["usd"] += r["usd"]
+        out["llm_s"] += r["latency_s"]
+        timing[phase] = round(timing.get(phase, 0.0) + r["latency_s"], 3)
+
+    pending_runs: list[Future] = []  # speculative browser runs; any other run waits for them (one browser at a time)
+
+    def run(path, params=None, fut=None):
+        t = time.perf_counter()
+        for f in pending_runs:
+            if f is not fut:
+                with contextlib.suppress(Exception):
+                    f.result()
+        pending_runs.clear()
+        res = fut.result() if fut else execute(Path(path), key=site, params=params)
+        res["answer"] = clean_answer(res.get("answer"))
+        tick("exec", t)  # for a speculative run: only the time still spent waiting for it
+        timing["browser_run"] = round(timing.get("browser_run", 0.0) + (res.get("run_s") or 0.0), 3)
+        out["last_run"] = res
+        return res
+
+    def done():
+        if not out["verified"] and out.get("last_run"):
+            # Abstain: an unverified answer is never returned (the caller falls back), and graders see no answer.
+            out["last_run"] = {**out["last_run"], "unverified_answer": out["last_run"].get("answer"), "answer": None,
+                               "error": "UNVERIFIED: " + (out["errors"][-1] if out["errors"] else "")}
+        out["usd"] = round(out["usd"], 6)
+        out["llm_s"] = round(out["llm_s"], 3)
+        out["latency_s"] = round(time.perf_counter() - t0, 2)
+        timing["total"] = out["latency_s"]
+        # browser_run is inside exec (time in the browser vs. process start-up), so it is not summed again;
+        # *_bg = model time that ran in parallel with something else (its wall time is in write_wait or overlapped)
+        timing["other"] = round(out["latency_s"] - sum(v for k, v in timing.items()
+                                                       if k not in ("total", "other", "browser_run")
+                                                       and not k.endswith("_bg")), 3)
+        return out
+
+    def accept(res, how, entry=None, params=None):
+        t = time.perf_counter()
+        out.update(answer=res["answer"], ok_run=True, verified=True, reuse=how)
+        if res.get("drift"):
+            out["drift"] = res["drift"]
+        if entry:
+            out.update(shape_key=entry["key"], shape=entry["shape"], params=params)
+            if how:
+                store.shape_used(site, entry["key"], True)
+            if res.get("drift"):  # Fix 1: keep the pass, save the page kind actually seen
+                store.update_shape_template(site, entry["key"], res["drift"]["template_got"])
+            store.index_task(site, task["task"], entry["key"], params or {}, entry.get("answer_sig") or {})
+        tick("store", t)
+        return done()
+
+    patched = [False]  # one repair call per task, whichever replay is refused first
+
+    def try_patch(entry, params, res, why):
+        """Fix 3: a refused replay gets ONE repair call whose edits may replace, insert or prepend steps
+        in the saved script (a new cookie banner heals by prepending a dismissal). One call per task."""
+        if not drift.PATCH_ON() or patched[0] or not entry or not Path(entry["path"]).exists():
+            return None
+        patched[0] = True
+        got = patch_repair(task, site, m, entry, params, res, why, model, verify_model, spend,
+                           run_fn=lambda p, pa: run(p, pa), errors=out["errors"])
+        if not got:
+            return None
+        path, res2 = got
+        out["scripts"].append(str(path))
+        out["patched"] = True
+        return accept(res2, "patched", entry, {**entry.get("fixed", {}), **params})
+
+    def try_intent(scope: str, shapes: list[dict] | None = None):
+        """Fix 2: intent lookup with no match call. scope "site": a reworded task on this site; "host":
+        the same task indexed on another site (a moved domain). A cheap preflight — load the script's
+        entry page and compare DOM fingerprints — gates the replay, and the same reuse checks and the
+        verifier still decide: a wrong match falls through, it never returns a wrong answer."""
+        if not drift.INTENT_ON():
+            return None
+        t = time.perf_counter()
+        entry, params, mode, src = drift.intent_candidate(task, site, shapes if scope == "site" else None)
+        tick("intent_lookup", t)
+        if entry is None:
+            return None
+        code = _code_of(entry["path"])
+        if not code.strip():
+            return None
+        t = time.perf_counter()
+        ok, sk, why = drift.preflight(task, entry, code, site, mode, src)
+        tick("preflight", t)
+        if not ok:
+            out["errors"].append(f"intent {entry['key']}: {why}")
+            return None
+        path = entry["path"]
+        if mode == "host":
+            try:
+                new_code = drift.retarget(code, src, site)
+                guard(new_code, task["task"])
+            except GuardError as e:
+                out["errors"].append(f"intent {entry['key']} retarget: {e}")
+                return None
+            entry = {**entry, "template": None}  # the source map's page kind means nothing here
+            path = str(write_file(site, task["task"], new_code, "intent"))
+        params = {**entry.get("fixed", {}), **params}
+        out["match"] = {"key": entry["key"], "params": params, "reason": f"intent ({mode})", "by": "intent"}
+        res = run(path, params)
+        out["scripts"].append(path)
+        why = reuse_check(res, site, m, entry, exact=(mode == "host"))
+        if why is None:
+            vj = _verify(task, res, verify_model or model, spend, out, f"intent {mode}")
+            span = (vj.get("answer_span") or "").strip()
+            if vj.get("verdict") == "pass":
+                if span and fold(span) in fold(res.get("final_text")):
+                    res["answer"] = span
+                if mode == "host":  # retargeted + verified: save it under the new host, alive across re-maps
+                    sig = {**answer_sig(res["answer"]), "fix": {}}
+                    k = store.save_shape(site, entry["shape"], final_template(m, res.get("final_url")),
+                                         params, path, sig, task["task"], entry.get("fixed"),
+                                         fingerprint=sorted(sk) if sk else None, live_verified=not m)
+                    entry = {"key": k, "shape": entry["shape"], "answer_sig": sig}
+                return accept(res, "intent" if mode == "reword" else "intent_host", entry, params)
+            why = f"verifier: {vj.get('reason', 'fail')}. Next: {vj.get('next', '')}"
+        store.shape_used(site, entry["key"], False)
+        out["errors"].append(f"intent {entry['key']} refused: {why}")
+        return None
+
+    if not m:
+        from . import automap
+        if reuse:
+            got = try_intent("host")  # a moved domain may already have this task's script on the old host
+            if got is not None:
+                return got
+        t = time.perf_counter()
+        m, info = automap.ensure_map(site, start)
+        tick("automap", t)
+        out["automap"] = info
+        if not m:
+            if info.get("external"):
+                out["external"] = info["external"]
+            out["errors"].append(f"no active map for {site}: {info.get('external') or info.get('error')}")
+            return done()
+        out["map_version"] = m.get("version")
+        start = start or m["base_url"]
+
+    ctx_box: list[str] = []
+
+    def write_ctx() -> str:
+        if not ctx_box:
+            t = time.perf_counter()
+            ctx_box.append(map_context(m, task["task"], start) + f"\n\nTask: {task['task']}" +
+                           (f"\nAnswer format: {task['answer_format']}" if task.get("answer_format") else ""))
+            tick("map_context", t)
+        return ctx_box[0]
+
+    def write_call(extra: str = "", tag: str = ""):
+        return llm.call(model, WRITER, write_ctx() + extra, max_out=3000, tag=f"script:{task.get('id', '')}{tag}")
+
+    feedback = ""
+    spec_write: Future | None = None
+    if reuse:
+        t = time.perf_counter()
+        ix = store.indexed_task(site, task["task"])
+        tick("reuse_lookup", t)
+        if ix and Path(ix["path"]).exists():  # exact repeat: stored slot values, code checks only
+            always_verify = (ix["answer_sig"].get("fix") or {}).get("verify_always")
+            hres = _http_replay(task, site, m, ix, out, tick) if HTTP_ON() and not always_verify else None
+            if hres is not None:
+                return accept(hres, "exact_http", ix, ix["params"])
+            res = run(ix["path"], ix["params"])
+            out["scripts"].append(ix["path"])
+            why = reuse_check(res, site, m, ix, exact=True)
+            if why is None and always_verify:
+                vj = _verify(task, res, verify_model or model, spend, out, "exact")
+                why = None if vj.get("verdict") == "pass" else f"verifier: {vj.get('reason', 'fail')}"
+                span = (vj.get("answer_span") or "").strip()
+                if why is None and span and fold(span) in fold(res.get("final_text")):
+                    # As on a first write and a shape reuse: the verifier's verbatim quote is the answer. Without
+                    # this an exact repeat returned the script's raw '1.8-metre' where the verified run gave '1.8m'.
+                    res["answer"] = span
+            if why is None:
+                if out.get("canary") is not None:  # the browser checked a compiled HTTP replay
+                    agree = compiled.same_answer(out.pop("canary_answer"), res["answer"])
+                    store.compiled_used(site, task["task"], agree)
+                    out["canary"] = agree
+                elif HTTP_ON() and not always_verify:
+                    maybe_compile(site, task["task"], ix["path"], res, params=ix["params"])
+                return accept(res, "exact", ix, ix["params"])
+            store.shape_used(site, ix["key"], False)
+            out["errors"].append(f"exact replay refused: {why}")
+            got = try_patch(ix, ix["params"], res, why)
+            if got is not None:
+                return got
+        elif legacy:
+            hit = store.verified_script(site, task["task"])
+            if hit and Path(hit).exists():
+                res = run(hit)
+                out["scripts"].append(hit)
+                if grounding(res, site) is None:
+                    out.update(shots=1, reused=hit, answer=res["answer"], ok_run=True, verified=True, reuse="legacy")
+                    return done()
+                out["errors"].append(f"cached script failed: {grounding(res, site)}")
+        t = time.perf_counter()
+        shapes = [s for s in store.shapes_for(site) if Path(s["path"]).exists()]
+        tick("reuse_lookup", t)
+        out["shapes_seen"] = len(shapes)
+        if shapes:
+            t = time.perf_counter()
+            hit, params = template_fill(task["task"], shapes)  # same wording, other values: no model call
+            tick("template_match", t)
+            why, by = "same wording as the shape's example task", "template"
+            spec_run = None
+            if not hit:
+                got = try_intent("site", shapes)  # reworded task, same slot values: no model call either
+                if got is not None:
+                    return got
+                pre = PREMATCHED.pop((site, fold(task["task"])), None) if MATCH_BATCH_ON() else None
+                if pre and (not pre["key"] or any(s["key"] == pre["key"] for s in shapes)):
+                    hit = next((s for s in shapes if s["key"] == pre["key"]), None)
+                    params, why, by = pre["params"], pre["reason"], "batch"
+                    out["usd"] += pre["usd"]  # this task's share of its site's batch match call
+                    out["llm_calls"] += round(1 / pre["n"], 3)
+                else:
+                    if SPEC_ON():  # overlap: start browser work (or the write) while the match call runs
+                        g, gp = spec_guess(task["task"], shapes)
+                        if g:
+                            gp = {**g.get("fixed", {}), **gp}
+                            f = _pool().submit(execute, Path(g["path"]), key=site, params=gp)
+                            pending_runs.append(f)
+                            spec_run = (g["key"], gp, f)
+                            out["spec"] = {"run": g["key"]}
+                        elif SPEC_WRITE_ON():
+                            write_ctx()
+                            spec_write = _pool().submit(write_call, "", ":spec")
+                            out["spec"] = {"write": True}
+                    hit, params, why = _match(task, shapes, model, spend)
+                    by = "model"
+            out["match"] = {"key": hit and hit["key"], "params": params, "reason": why, "by": by}
+            if hit:
+                params = {**hit.get("fixed", {}), **params}
+                use = None
+                if spec_run:
+                    same = spec_run[0] == hit["key"] and _norm_params(spec_run[1]) == _norm_params(params)
+                    out["spec"]["run_used"] = same
+                    use = spec_run[2] if same else None
+                res = run(hit["path"], params, use)
+                out["scripts"].append(hit["path"])
+                why = reuse_check(res, site, m, hit, exact=False)
+                if why is None:  # this slot value was never verified: the verifier checks this run
+                    vj = _verify(task, res, verify_model or model, spend, out, "shape")
+                    span = (vj.get("answer_span") or "").strip()
+                    if vj.get("verdict") == "pass":
+                        if span and fold(span) in fold(res.get("final_text")):
+                            res["answer"] = span
+                        if spec_write is not None:
+                            out["spec"]["write_used"] = False
+                            _charge_late(spec_write, out, spend)
+                        return accept(res, "shape", hit, params)
+                    why = f"verifier: {vj.get('reason', 'fail')}. Next: {vj.get('next', '')}"
+                store.shape_used(site, hit["key"], False)
+                out["errors"].append(f"shape {hit['key']} refused: {why}")
+                got = try_patch(hit, params, res, why)
+                if got is not None:
+                    return got
+                feedback = (f"\n\nA saved script for a similar task ({hit['shape']}) was run with params "
+                            f"{json.dumps(params, ensure_ascii=False)} and did not finish this task: {why}\n"
+                            f"Its code:\n{_code_of(hit['path'])[:3000]}\nWhat it saw at the end:\n"
+                            f"{observe_text(res, 3000)}\nWrite code for THIS task (reuse what worked).")
+            elif spec_run:
+                out["spec"]["run_used"] = False
+
+    def attempt(r, shot):
+        """One written script: guard -> run -> grounding -> verifier. Returns (verdict, accepted out | feedback)."""
+        j = r["json"] if isinstance(r["json"], dict) else {}
+        code = j.get("code") or ""
+        try:
+            guard(code, task["task"])
+            off = off_site_urls(code, site)
+            if off:
+                raise GuardError(f"URL(s) not on {site}: {off[:3]} (check the host spelling; stay on the site)")
+            params, fixed = check_params(code, j.get("params"), task["task"])
+        except GuardError as e:
+            out["errors"].append(f"guard: {e}")
+            return "fail", f"\n\nYour previous code was rejected before running: {e}. Return corrected code."
+        path = write_file(site, task["task"], code, shot)
+        out["scripts"].append(str(path))
+        out["shots"] += 1
+        res = run(path, {**fixed, **params})
+        why = grounding(res, site)
+        if "SIGN_IN_REQUIRED" in str(res.get("error") or ""):
+            out["errors"].append(f"shot {shot}: needs a signed-in state; map and run with auth_state (no repair)")
+            out["needs_sign_in"] = True
+            return "stop", ""
+        if why is not None and start:  # did the script fail, or is the site down / challenging us?
+            ext = siteprobe.external_reason(siteprobe.probe(start))
+            if ext:
+                out["errors"].append(f"shot {shot}: {why}; site check: {ext} (no repair)")
+                out["external"] = ext
+                return "stop", ""
+        if why is None:
+            script_answer = res["answer"]
+            vj = _verify(task, res, verify_model or model, spend, out, f"shot {shot}")
+            span = (vj.get("answer_span") or "").strip()
+            if vj.get("verdict") == "pass":
+                # The verifier's quote is the answer when it is verbatim on the page (tighter than what the script
+                # returned); otherwise keep the script's grounded answer.
+                if span and fold(span) in fold(res.get("final_text")):
+                    res["answer"] = span
+                t = time.perf_counter()
+                shape = fix_shape(" ".join(str(j.get("shape") or task["task"]).split()), fixed)[:240]
+                sig = {**answer_sig(res["answer"]), "fix": answer_fix(script_answer, res["answer"])}
+                tmpl = final_template(m, res.get("final_url"))
+                fp = drift.entry_fingerprint(code, start)  # entry page skeleton, for later preflight
+                k = store.save_shape(site, shape, tmpl, params, str(path), sig, task["task"], fixed,
+                                     fingerprint=fp)
+                tick("store", t)
+                out["shape_template"] = tmpl
+                return "accept", accept(res, None, {"key": k, "shape": shape, "answer_sig": sig}, {**fixed, **params})
+            why = f"verifier: {vj.get('reason', 'fail')}. Next: {vj.get('next', '')}"
+        out["errors"].append(f"shot {shot}: {why}")
+        return "fail", (f"\n\nYour previous code:\n{code}\nIt did not finish the task: {why}\n"
+                        f"What the script saw at the end:\n{observe_text(res, 4000)}\nWrite corrected code.")
+
+    write_ctx()
+    first: list[tuple[Future, str]] = []  # writer calls already in flight, taken in the order they land
+    if spec_write is not None:
+        if feedback:  # a shape run was tried and refused: the writer must see it, so the early write is not used
+            out["spec"]["write_used"] = False
+            _charge_late(spec_write, out, spend)
+        else:
+            out["spec"]["write_used"] = True
+            first = [(spec_write, "write_llm")]
+    elif WRITES_PARALLEL() > 1 and not feedback:  # first write: N writers at once, first verified one wins
+        n = min(WRITES_PARALLEL(), max_writes)
+        first = [(_pool().submit(write_call, DIVERSE if i else "", f":p{i + 1}"), "write_llm_bg") for i in range(n)]
+        out["parallel_writes"] = n
+    shot = 0
+    while shot < max_writes:
+        if first:
+            t = time.perf_counter()
+            landed, _ = wait([f for f, _ in first], return_when=FIRST_COMPLETED)
+            f, phase = next((f, ph) for f, ph in first if f in landed)
+            first = [(g, ph) for g, ph in first if g is not f]
+            if phase.endswith("_bg"):
+                tick("write_wait", t)
+            r = f.result()
+        else:
+            r, phase = write_call(feedback), "write_llm"
+        shot += 1
+        spend(r, phase)
+        verdict, got = attempt(r, shot)
+        if verdict == "accept":
+            for g, _ in first:  # the other writer's script is not needed; its call still costs money
+                _charge_late(g, out, spend)
+            return got
+        if verdict == "stop":
+            break
+        feedback = got
+    for g, _ in first:
+        _charge_late(g, out, spend)
+    return done()

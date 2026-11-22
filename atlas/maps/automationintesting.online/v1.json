@@ -1,0 +1,755 @@
+{
+ "schema": "atlas/0.1",
+ "site": "automationintesting.online",
+ "base_url": "https://automationintesting.online/",
+ "created_at": "2026-11-19T01:33:32",
+ "mapper": {
+  "model": "gpt-6.1-sol",
+  "crawl_pages": 6,
+  "cost_usd": 0.0303,
+  "timing_s": {
+   "crawl": 10.9,
+   "label": 21.4,
+   "verify": 1.8
+  },
+  "partial": null
+ },
+ "templates": [
+  {
+   "id": "room_reservation",
+   "cluster_id": "reservation_item",
+   "name": "room_reservation",
+   "purpose": "A reservation page for a selected room and check-in and check-out dates.",
+   "patterns": [
+    "/reservation/{n}?checkin=2026-11-19&checkout=2026-11-20"
+   ],
+   "regexes": [
+    "^/reservation/(?P<n>\\d+)\\?.*$"
+   ],
+   "examples": [
+    "https://automationintesting.online/reservation/1?checkin=2026-11-19&checkout=2026-11-20",
+    "https://automationintesting.online/reservation/2?checkin=2026-11-19&checkout=2026-11-20",
+    "https://automationintesting.online/reservation/3?checkin=2026-11-19&checkout=2026-11-20"
+   ],
+   "n_instances": 3,
+   "fingerprint": {
+    "stable_tokens": [
+     "div#root-container",
+     "div.container-fluid",
+     "div.p-5",
+     "div.spinner-border",
+     "div.text-center"
+    ],
+    "n_tokens": 5,
+    "optional_tokens": [],
+    "endpoints": [
+     {
+      "method": "GET",
+      "pattern": "https://automationintesting.online/api/branding",
+      "shape": {
+       "address": {
+        "county": "str",
+        "line1": "str",
+        "line2": "str",
+        "postCode": "str",
+        "postTown": "str"
+       },
+       "contact": {
+        "email": "str",
+        "name": "str",
+        "phone": "str"
+       },
+       "description": "str",
+       "directions": "str",
+       "logoUrl": "str",
+       "map": {
+        "latitude": "float",
+        "longitude": "float"
+       },
+       "name": "str"
+      },
+      "seen_on": 3
+     }
+    ]
+   },
+   "fields": [],
+   "lists": [],
+   "kv": [],
+   "url_params": [
+    {
+     "slot": "n",
+     "meaning": "Room identifier for the reservation.",
+     "derivable": false,
+     "transform": "none"
+    }
+   ],
+   "uncertain": [
+    "sub-agent: No candidate elements or connectors were provided, so reservation details and available actions cannot be mapped.",
+    "sub-agent: The page purpose and room identifier meaning are inferred from the reservation URLs."
+   ],
+   "verified_on": 3,
+   "held_out": 1,
+   "labelled_by": "gpt-6.1-sol",
+   "rejected": [],
+   "forms": []
+  },
+  {
+   "id": "bed_and_breakfast_home",
+   "cluster_id": "page",
+   "name": "bed_and_breakfast_home",
+   "purpose": "A bed-and-breakfast homepage presenting the property, rooms, nightly pricing, booking entry points, location, and contact details.",
+   "patterns": [
+    "/"
+   ],
+   "regexes": [
+    "^/(\\?.*)?$"
+   ],
+   "examples": [
+    "https://automationintesting.online/"
+   ],
+   "n_instances": 1,
+   "fingerprint": {
+    "stable_tokens": [
+     "a.align-items-center",
+     "a.btn",
+     "a.btn-lg",
+     "a.btn-outline-light",
+     "a.btn-sm",
+     "a.d-flex",
+     "a.nav-link",
+     "a.navbar-brand",
+     "a.rounded-circle",
+     "a.text-decoration-none",
+     "a.text-white",
+     "button.btn",
+     "button.navbar-toggler",
+     "button.py-2",
+     "button.w-100",
+     "div#root-container",
+     "div.align-items-center",
+     "div.booking-card",
+     "div.card",
+     "div.card-body",
+     "div.card-footer",
+     "div.card-text",
+     "div.col-2",
+     "div.col-8",
+     "div.col-lg-4",
+     "div.col-lg-6",
+     "div.col-lg-8",
+     "div.col-md-4",
+     "div.col-md-6",
+     "div.collapse",
+     "div.container",
+     "div.d-flex",
+     "div.d-grid",
+     "div.dateWrapper",
+     "div.flex-wrap",
+     "div.fs-5",
+     "div.fw-bold",
+     "div.g-3",
+     "div.g-4",
+     "div.gap-2",
+     "div.gap-3",
+     "div.h-100",
+     "div.hero-content",
+     "div.justify-content-between",
+     "div.justify-content-center",
+     "div.mb-3",
+     "div.mb-4",
+     "div.mb-5",
+     "div.me-3",
+     "div.mt-4",
+     "div.navbar-collapse",
+     "div.p-0",
+     "div.p-4",
+     "div.pigeon-attribution",
+     "div.pigeon-click-block",
+     "div.pigeon-overlays",
+     "div.pigeon-tiles",
+     "div.pigeon-tiles-box",
+     "div.py-5",
+     "div.react-datepicker-wrapper",
+     "div.react-datepicker__input-container",
+     "div.room-card",
+     "div.room-image",
+     "div.row",
+     "div.shadow",
+     "div.shadow-sm",
+     "div.text-center",
+     "div.text-lg-start",
+     "div.text-primary",
+     "footer.bg-dark",
+     "footer.py-5",
+     "footer.text-white",
+     "h1.display-4",
+     "h1.fw-bold",
+     "h1.mb-4",
+     "h2.display-5",
+     "h3.card-title",
+     "h3.h4",
+     "h3.mb-4",
+     "h3.text-center",
+     "h4.h5",
+     "h4.mb-3",
+     "h5.card-title",
+     "h5.mb-3",
+     "hr.my-4",
+     "img.card-img-top",
+     "input#email",
+     "input#phone",
+     "input#subject",
+     "input.form-control",
+     "label.form-label",
+     "li.mb-2",
+     "li.nav-item",
+     "nav.navbar",
+     "nav.navbar-expand-lg",
+     "nav.navbar-light",
+     "nav.shadow-sm",
+     "nav.sticky-top",
+     "p.card-text",
+     "p.lead",
+     "p.mb-0",
+     "p.mb-3",
+     "p.mb-4",
+     "p.text-muted",
+     "section#booking",
+     "section#contact",
+     "section#location",
+     "section#rooms",
+     "section.hero",
+     "section.py-3",
+     "section.py-5",
+     "section.section-divider",
+     "small.text-muted",
+     "textarea#description",
+     "textarea.form-control",
+     "ul.list-unstyled",
+     "ul.mb-0",
+     "ul.ms-auto",
+     "ul.navbar-nav"
+    ],
+    "n_tokens": 119,
+    "optional_tokens": [],
+    "endpoints": [
+     {
+      "method": "GET",
+      "pattern": "https://automationintesting.online/api/branding",
+      "shape": {
+       "address": {
+        "county": "str",
+        "line1": "str",
+        "line2": "str",
+        "postCode": "str",
+        "postTown": "str"
+       },
+       "contact": {
+        "email": "str",
+        "name": "str",
+        "phone": "str"
+       },
+       "description": "str",
+       "directions": "str",
+       "logoUrl": "str",
+       "map": {
+        "latitude": "float",
+        "longitude": "float"
+       },
+       "name": "str"
+      },
+      "seen_on": 1
+     },
+     {
+      "method": "GET",
+      "pattern": "https://automationintesting.online/api/room",
+      "shape": {
+       "rooms": [
+        {
+         "accessible": "bool",
+         "description": "str",
+         "features": "list",
+         "image": "str",
+         "roomName": "str",
+         "roomPrice": "int",
+         "roomid": "int",
+         "type": "str"
+        }
+       ]
+      },
+      "seen_on": 1
+     }
+    ]
+   },
+   "fields": [
+    {
+     "name": "rooms_summary",
+     "selector": "section#rooms div.container div.text-center.mb-5 p.lead.text-muted",
+     "attr": "text",
+     "description": "Summary of the accommodation and breakfast offering.",
+     "seen": "1/1",
+     "stability": 1.0,
+     "optional": false
+    },
+    {
+     "name": "location_summary",
+     "selector": "section#location div.container div.text-center.mb-5 p.lead.text-muted",
+     "attr": "text",
+     "description": "Description of the property's location and surroundings.",
+     "seen": "1/1",
+     "stability": 1.0,
+     "optional": false
+    }
+   ],
+   "lists": [
+    {
+     "name": "rooms",
+     "item_selector": "section#rooms div.container div.row.g-4 > div.col-md-6.col-lg-4",
+     "description": "Available room offerings with room types, descriptions, and amenities.",
+     "fields": [
+      {
+       "name": "room_type",
+       "rel": "h5.card-title",
+       "attr": "text"
+      },
+      {
+       "name": "description",
+       "rel": "p.card-text",
+       "attr": "text"
+      },
+      {
+       "name": "amenities",
+       "rel": "div.card-text",
+       "attr": "text"
+      }
+     ],
+     "seen": "1/1",
+     "stability": 1.0,
+     "optional": false
+    },
+    {
+     "name": "contact_details",
+     "item_selector": "section#location div.container div.row.g-4 div.col-lg-6 div.card.shadow-sm div.card-body > div.d-flex.mb-4",
+     "description": "Labeled property contact information, including the address and phone number.",
+     "fields": [
+      {
+       "name": "label",
+       "rel": "h5",
+       "attr": "text"
+      },
+      {
+       "name": "value",
+       "rel": "p.mb-0",
+       "attr": "text"
+      }
+     ],
+     "seen": "1/1",
+     "stability": 1.0,
+     "optional": false
+    }
+   ],
+   "kv": [],
+   "url_params": [],
+   "uncertain": [
+    "only 1 instance seen: selectors may be over-specified",
+    "sub-agent: Room prices are not exposed among the room list's candidate fields; S41 captures only the first room's displayed nightly price.",
+    "sub-agent: The candidates do not expose check-in or check-out input values, availability results, or message-form values.",
+    "sub-agent: All booking links share the text Book now, so selecting a particular room requires its surrounding room context.",
+    "no held-out instance: verified only on pages the sub-agent saw",
+    "field welcome_title dropped: works on 0% of instances",
+    "field property_description dropped: works on 0% of instances",
+    "field first_room_nightly_price dropped: works on 0% of instances"
+   ],
+   "verified_on": 1,
+   "held_out": 0,
+   "labelled_by": "gpt-6.1-sol",
+   "rejected": [],
+   "forms": [
+    {
+     "id": "F1",
+     "selector": "section#booking div.container div.card.shadow div.card-body.p-4 form",
+     "method": "get",
+     "action": "",
+     "fields": {
+      "text": {
+       "selector": "form div.row.g-3 div.col-md-6 div.react-datepicker-wrapper.dateWrapper div.react-datepicker__input-container input.form-control",
+       "type": "text",
+       "name": "",
+       "options": null
+      },
+      "text #2": {
+       "selector": "form div.row.g-3 div.col-md-6 div.react-datepicker-wrapper.dateWrapper div.react-datepicker__input-container input.form-control",
+       "type": "text",
+       "name": "",
+       "options": null
+      }
+     },
+     "submit": "button.btn.w-100",
+     "submit_text": "Check Availability"
+    },
+    {
+     "id": "F2",
+     "selector": "div.col-lg-8 div.card.shadow div.card-body.p-4 form",
+     "method": "get",
+     "action": "",
+     "fields": {
+      "Name": {
+       "selector": "div.col-lg-8 div.card.shadow div.card-body.p-4 form div.mb-3 input.form-control",
+       "type": "text",
+       "name": "",
+       "options": null
+      },
+      "Email": {
+       "selector": "input#email",
+       "type": "email",
+       "name": "",
+       "options": null
+      },
+      "Phone": {
+       "selector": "input#phone",
+       "type": "tel",
+       "name": "",
+       "options": null
+      },
+      "Subject": {
+       "selector": "input#subject",
+       "type": "text",
+       "name": "",
+       "options": null
+      },
+      "description": {
+       "selector": "textarea#description",
+       "type": "textarea",
+       "name": "",
+       "options": null
+      }
+     },
+     "submit": "div.d-grid button.btn",
+     "submit_text": "Submit"
+    }
+   ]
+  },
+  {
+   "id": "policy_page",
+   "cluster_id": "item",
+   "name": "policy_page",
+   "purpose": "Displays a website policy, including explanatory sections, definitions, rights, and applicable cookie-use information.",
+   "patterns": [
+    "/{p}"
+   ],
+   "regexes": [
+    "^/(?P<p>[^/:]+)(\\?.*)?$"
+   ],
+   "examples": [
+    "https://automationintesting.online/cookie",
+    "https://automationintesting.online/privacy"
+   ],
+   "n_instances": 2,
+   "fingerprint": {
+    "stable_tokens": [
+     "a.btn",
+     "a.btn-outline-light",
+     "a.btn-sm",
+     "a.rounded-circle",
+     "a.text-decoration-none",
+     "a.text-white",
+     "div#root-container",
+     "div.col-md-4",
+     "div.col-sm-12",
+     "div.container",
+     "div.d-flex",
+     "div.g-4",
+     "div.gap-2",
+     "div.row",
+     "div.text-center",
+     "footer.bg-dark",
+     "footer.py-5",
+     "footer.text-white",
+     "h5.mb-3",
+     "hr.my-4",
+     "li.mb-2",
+     "p.mb-3",
+     "ul.list-unstyled",
+     "ul.mb-0"
+    ],
+    "n_tokens": 24,
+    "optional_tokens": [
+     "table.table",
+     "table.table-bordered"
+    ],
+    "endpoints": [
+     {
+      "method": "GET",
+      "pattern": "https://automationintesting.online/api/branding",
+      "shape": {
+       "address": {
+        "county": "str",
+        "line1": "str",
+        "line2": "str",
+        "postCode": "str",
+        "postTown": "str"
+       },
+       "contact": {
+        "email": "str",
+        "name": "str",
+        "phone": "str"
+       },
+       "description": "str",
+       "directions": "str",
+       "logoUrl": "str",
+       "map": {
+        "latitude": "float",
+        "longitude": "float"
+       },
+       "name": "str"
+      },
+      "seen_on": 2
+     }
+    ]
+   },
+   "fields": [
+    {
+     "name": "policy_title",
+     "selector": "h1",
+     "attr": "text",
+     "description": "The title of the policy.",
+     "seen": "2/2",
+     "stability": 0.5,
+     "optional": true
+    }
+   ],
+   "lists": [
+    {
+     "name": "section_headings",
+     "item_selector": "body h2",
+     "description": "Main policy section headings.",
+     "fields": [
+      {
+       "name": "heading",
+       "rel": null,
+       "attr": "text"
+      }
+     ],
+     "seen": "2/2",
+     "stability": 0.5,
+     "optional": true
+    },
+    {
+     "name": "third_party_cookie_providers",
+     "item_selector": "div.col-sm-12 ul > li",
+     "description": "Third-party cookie providers and links to their policies.",
+     "fields": [
+      {
+       "name": "provider_name",
+       "rel": "a",
+       "attr": "text"
+      },
+      {
+       "name": "policy_url",
+       "rel": "a",
+       "attr": "href"
+      }
+     ],
+     "seen": "1/2",
+     "stability": 0.5,
+     "optional": true
+    }
+   ],
+   "kv": [],
+   "url_params": [
+    {
+     "slot": "p",
+     "meaning": "Policy type, such as cookie or privacy.",
+     "derivable": true,
+     "transform": "none"
+    }
+   ],
+   "uncertain": [
+    "sub-agent: Third-party providers and cookie-use categories appear only on the cookie policy.",
+    "sub-agent: Policy detail lists and additional subsection headings appear only on the privacy policy.",
+    "no held-out instance: verified only on pages the sub-agent saw",
+    "list policy_paragraphs dropped: works on 0% of instances",
+    "list subsection_headings dropped: works on 0% of instances",
+    "list policy_detail_lists dropped: works on 0% of instances"
+   ],
+   "verified_on": 2,
+   "held_out": 0,
+   "labelled_by": "gpt-6.1-sol",
+   "rejected": [
+    "kv cookie_use_categories: S3 is not a key-value candidate"
+   ],
+   "forms": []
+  }
+ ],
+ "connectors": [
+  {
+   "from": "bed_and_breakfast_home",
+   "to": "policy_page",
+   "link_sel": "div.text-center a",
+   "share": 1.0,
+   "presence": 1.0,
+   "links_per_page": 3.0,
+   "sample_texts": [
+    "Cookie-Policy",
+    "Privacy-Policy",
+    "Admin panel"
+   ],
+   "id": "C3",
+   "verified_presence": 1.0,
+   "labelled": false
+  },
+  {
+   "from": "bed_and_breakfast_home",
+   "to": "policy_page",
+   "link_sel": "li.nav-item a.nav-link",
+   "share": 1.0,
+   "presence": 1.0,
+   "links_per_page": 1.0,
+   "sample_texts": [
+    "Admin"
+   ],
+   "id": "C4",
+   "verified_presence": 1.0,
+   "labelled": false
+  },
+  {
+   "from": "bed_and_breakfast_home",
+   "to": "bed_and_breakfast_home",
+   "link_sel": "div.container a.navbar-brand.d-flex",
+   "share": 1.0,
+   "presence": 1.0,
+   "links_per_page": 1.0,
+   "sample_texts": [
+    "Shady Meadows B&B"
+   ],
+   "id": "C5",
+   "verified_presence": 1.0,
+   "labelled": false
+  },
+  {
+   "from": "bed_and_breakfast_home",
+   "to": "room_reservation",
+   "link_sel": "div.card-footer.d-flex a.btn",
+   "share": 1.0,
+   "presence": 1.0,
+   "links_per_page": 3.0,
+   "sample_texts": [
+    "Book now",
+    "Book now",
+    "Book now"
+   ],
+   "id": "C6",
+   "name": "book_room",
+   "description": "Open the reservation page for the room associated with a Book now link.",
+   "role": "navigate",
+   "match_by": "text",
+   "verified_presence": 1.0,
+   "labelled": true
+  },
+  {
+   "from": "policy_page",
+   "to": "policy_page",
+   "link_sel": "div.text-center a",
+   "share": 1.0,
+   "presence": 1.0,
+   "links_per_page": 3.0,
+   "sample_texts": [
+    "Cookie-Policy",
+    "Privacy-Policy",
+    "Admin panel",
+    "Cookie-Policy"
+   ],
+   "id": "C1",
+   "verified_presence": 1.0,
+   "labelled": false
+  },
+  {
+   "from": "policy_page",
+   "to": "policy_page",
+   "link_sel": "div.col-sm-12 a",
+   "share": 1.0,
+   "presence": 1.0,
+   "links_per_page": 0.5,
+   "sample_texts": [
+    "Cookie-Policy"
+   ],
+   "id": "C2",
+   "verified_presence": 1.0,
+   "labelled": false
+  }
+ ],
+ "site_actions": [],
+ "probes": [],
+ "pages": [
+  {
+   "url": "https://automationintesting.online/",
+   "title": "Restful-booker-platform demo",
+   "h1": "Welcome to Shady Meadows B&B",
+   "headings": [
+    "Welcome to Shady Meadows B&B",
+    "Check Availability & Book Your Stay",
+    "Our Rooms",
+    "Our Location",
+    "Contact Information",
+    "Send Us a Message"
+   ],
+   "template": "bed_and_breakfast_home"
+  },
+  {
+   "url": "https://automationintesting.online/cookie",
+   "title": "Restful-booker-platform demo",
+   "h1": "Cookie Policy",
+   "headings": [
+    "Cookie Policy",
+    "What is a cookie?",
+    "What do cookies do?",
+    "How does \u200bAutomation in Testing Online use cookies?",
+    "What third-party cookies does \u200bAutomation in Testing Online ",
+    "What should you do if you don't want cookies to be set?"
+   ],
+   "template": "policy_page"
+  },
+  {
+   "url": "https://automationintesting.online/privacy",
+   "title": "Restful-booker-platform demo",
+   "h1": "Privacy Policy Notice",
+   "headings": [
+    "Privacy Policy Notice",
+    "Processing of your personal data",
+    "Information we collect automatically",
+    "Your Use Of Our Services:",
+    "Device And Connection Information:",
+    "Cookies And Other Tracking Technologies:",
+    "Your individual rights",
+    "Internet cookies",
+    "Data security and protection",
+    "Transparent Privacy Explanations"
+   ],
+   "template": "policy_page"
+  },
+  {
+   "url": "https://automationintesting.online/reservation/1?checkin=2026-11-19&checkout=2026-11-20",
+   "title": "Restful-booker-platform demo",
+   "h1": "",
+   "headings": [],
+   "template": "room_reservation"
+  },
+  {
+   "url": "https://automationintesting.online/reservation/2?checkin=2026-11-19&checkout=2026-11-20",
+   "title": "Restful-booker-platform demo",
+   "h1": "",
+   "headings": [],
+   "template": "room_reservation"
+  },
+  {
+   "url": "https://automationintesting.online/reservation/3?checkin=2026-11-19&checkout=2026-11-20",
+   "title": "Restful-booker-platform demo",
+   "h1": "",
+   "headings": [],
+   "template": "room_reservation"
+  }
+ ],
+ "links": [],
+ "version": 1,
+ "parent": null
+}

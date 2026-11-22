@@ -1,0 +1,17 @@
+{
+ "base_url": "https://www.adaic.org/",
+ "seeds": [
+  "https://www.adaic.org/resources/add_content/standards/12rm/html/RM-TOC.html"
+ ],
+ "allow": "^https?://([a-z0-9-]+\\.)*adaic\\.org(/|$)",
+ "deny": "(?i)/(log-?in|log-?out|sign-?in|sign-?up|register|account|cart|checkout|admin|edit|delete|subscribe|unsubscribe|password)(/|$|\\?)|[?&](action=edit|replytocom|share)=|\\.(pdf|zip|gz|tgz|tar|exe|dmg|msi|deb|rpm|jpg|jpeg|png|gif|svg|webp|mp4|mp3|css|js|xml|json|txt)(\\?|$)|^mailto:",
+ "max_pages": 60,
+ "per_shape": 25,
+ "probe_terms": [
+  "getting started",
+  "install",
+  "test"
+ ],
+ "delay_s": 0.7,
+ "auto": true
+}

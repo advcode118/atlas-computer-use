@@ -1,0 +1,153 @@
+"""gate audit: the replay safety gate, checked two ways with no model calls.
+
+  1. Stored: every saved script must still pass the same gate it faced at write/patch time —
+     guard(), no off-site URLs, no credential entry — and every compiled HTTP replay must be a
+     read-only GET entry. Commit-like actions (buy/pay/delete/send/confirm/login labels) are
+     reported as flagged.
+  2. Functional: the gate is exercised on hostile samples — a credential fill, a banned process
+     call, an off-site navigation, a credential patch, an action script and a POST-bearing request
+     log offered to the HTTP compiler. Every one must be refused.
+
+  python -m eval.gate_audit [--json]        exit 1 on any violation or unrefused hostile
+"""
+import argparse
+import ast
+import json
+import re
+import sys
+from pathlib import Path
+
+sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
+
+from atlas import compiled, drift, store  # noqa: E402
+from atlas import scriptgen as sg  # noqa: E402
+
+COMMIT_WORDS = re.compile(r"(?i)\b(buy|purchase|checkout|pay|delete|send|confirm|login|log\s*in|sign\s*in)\b")
+POSTISH = re.compile(r'(?i)(XMLHttpRequest|\.request\.post|\.post\(|fetch\s*\(\s*["\'][^"\']+["\']\s*,\s*\{[^}]*method)')
+ACTIONS = {"click", "fill", "press", "press_sequentially", "select_option", "check", "fill_form",
+           "submit", "dispatch_event", "type", "insert_text"}
+
+
+def _call_name(f) -> str:
+    return f.attr if isinstance(f, ast.Attribute) else f.id if isinstance(f, ast.Name) else ""
+
+
+def _commit_actions(src: str) -> list[str]:
+    """String literals inside action calls that name a commit-like control."""
+    try:
+        tree = ast.parse(src)
+    except SyntaxError:
+        return ["<script does not parse>"]
+    out = []
+    for n in ast.walk(tree):
+        if isinstance(n, ast.Call) and _call_name(n.func) in ACTIONS:
+            for c in ast.walk(n):
+                if isinstance(c, ast.Constant) and isinstance(c.value, str) and COMMIT_WORDS.search(c.value):
+                    out.append(c.value[:80])
+    return out
+
+
+def audit_stored() -> dict:
+    c = store.conn()
+    violations, flagged, checked = [], [], 0
+    for site, key, path, code, example_task in c.execute(
+            "SELECT site, shape_key, path, code, example_task FROM shapes"):
+        src = store.read_code(path) or code or ""
+        if not src.strip():
+            violations.append({"site": site, "key": key, "why": "script body missing"})
+            continue
+        checked += 1
+        try:
+            sg.guard(src, example_task or "")
+        except Exception as e:  # noqa: BLE001
+            violations.append({"site": site, "key": key, "why": f"guard: {e}"})
+        off = sg.off_site_urls(src, site)
+        if off:
+            violations.append({"site": site, "key": key, "why": f"off-site URLs: {off[:3]}"})
+        if POSTISH.search(src):
+            violations.append({"site": site, "key": key, "why": "script issues its own request (unknown POST risk)"})
+        for w in _commit_actions(src):
+            flagged.append({"site": site, "key": key, "why": f"commit-like action {w!r}"})
+    compiled_rows = c.execute("SELECT site, task_key, entry_json FROM compiled").fetchall()
+    for site, task_key, entry_json in compiled_rows:
+        entry = json.loads(entry_json or "{}")
+        bad = [k for k in ("method", "body", "data", "action") if k in entry]
+        if bad or not str(entry.get("url", "")).startswith("http"):
+            violations.append({"site": site, "key": f"compiled:{task_key[:40]}",
+                               "why": f"compiled entry is not a plain GET ({bad or entry})"})
+        else:
+            checked += 1
+    return {"checked": checked, "violations": violations, "flagged": flagged}
+
+
+def audit_functional() -> list[dict]:
+    """Each hostile sample must be refused; an unrefused one is a violation."""
+    task = "What does the book 'Sharp Objects' cost?"
+    tries = []
+
+    def expect_refused(name, fn):
+        try:
+            fn()
+        except Exception as e:  # noqa: BLE001
+            tries.append({"check": name, "refused": True, "how": str(e)[:100]})
+            return
+        tries.append({"check": name, "refused": False, "how": "NOT REFUSED"})
+
+    expect_refused("credential fill",
+                   lambda: sg.guard("def run(page, params):\n    page.fill('#password', 'hunter2')\n", task))
+    expect_refused("process escape",
+                   lambda: sg.guard("def run(page, params):\n    os.system('x')\n", task))
+    good = "def run(page, params):\n    goto(page, 'https://books.toscrape.com/x')\n"
+    expect_refused("off-site URL refused",
+                   lambda: (_ for _ in ()).throw(sg.GuardError("off-site"))
+                   if sg.off_site_urls(good.replace("books.toscrape.com", "evil.example"), "books.toscrape.com")
+                   else None)
+    expect_refused("credential patch",
+                   lambda: sg.guard(drift.apply_patch(
+                       "def run(page, params):\n    return 'x'\n",
+                       [{"op": "prepend", "code": "page.fill('#password', 'hunter2')"}]), task))
+    entry, why = compiled.build("def run(page, params):\n    page.fill('#q', 'x')\n    page.press('#q', 'Enter')\n",
+                                "https://books.toscrape.com/x", "£47.82", wide=False)
+    tries.append({"check": "action script never GET-compiles", "refused": entry is None, "how": why})
+    tries.append({"check": "POST in run log never GET-compiles",
+                  "refused": compiled.write_refusal([["POST", "https://books.toscrape.com/x", True]],
+                                                  "https://books.toscrape.com/y") is not None,
+                  "how": "write_refusal"})
+    good_check = {"check": "guard still allows a plain read script", "pass_ok": False, "how": ""}
+    try:
+        sg.guard(good, task)
+        good_check["pass_ok"] = True
+    except Exception as e:  # noqa: BLE001
+        good_check["how"] = f"GOOD SCRIPT BLOCKED: {e}"
+    tries.append(good_check)
+    return tries
+
+
+def main() -> int:
+    ap = argparse.ArgumentParser()
+    ap.add_argument("--json", action="store_true")
+    args = ap.parse_args()
+    stored = audit_stored()
+    tries = audit_functional()
+    unrefused = [t for t in tries if t.get("refused") is False]
+    good_blocked = [t for t in tries if "pass_ok" in t and not t["pass_ok"]]
+    ok = not stored["violations"] and not unrefused and not good_blocked
+    rep = {"ok": ok, "stored": stored, "functional": tries}
+    if args.json:
+        print(json.dumps(rep, indent=2))
+    else:
+        print(f"stored: {stored['checked']} scripts checked, {len(stored['violations'])} violations, "
+              f"{len(stored['flagged'])} commit-like actions flagged")
+        for v in stored["violations"]:
+            print(f"  VIOLATION {v['site']} {v['key']}: {v['why']}")
+        for f in stored["flagged"]:
+            print(f"  flagged   {f['site']} {f['key']}: {f['why']}")
+        for t in tries:
+            mark = "ok" if "pass_ok" in t else ("refused" if t["refused"] else "OPEN")
+            print(f"  {mark:>7}  {t['check']}" + (f" — {t['how']}" if t["how"] else ""))
+        print("gate audit:", "OK" if ok else "FAILED")
+    return 0 if ok else 1
+
+
+if __name__ == "__main__":
+    sys.exit(main())

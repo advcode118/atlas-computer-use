@@ -1,0 +1,528 @@
+{
+ "base_url": "https://blazedemo.com/",
+ "connectors": [
+  {
+   "description": "Return to the main page using the home link.",
+   "from": "vacation_destination",
+   "id": "C3",
+   "labelled": true,
+   "link_sel": "div.container a.brand",
+   "links_per_page": 2.0,
+   "match_by": "text",
+   "name": "open_home",
+   "presence": 1.0,
+   "role": "navigate",
+   "sample_texts": [
+    "Travel The World",
+    "home"
+   ],
+   "share": 1.0,
+   "to": "flight_search_home",
+   "verified_presence": 1.0
+  },
+  {
+   "from": "flight_search_home",
+   "id": "C1",
+   "labelled": false,
+   "link_sel": "div.container a.brand",
+   "links_per_page": 2.0,
+   "presence": 1.0,
+   "sample_texts": [
+    "Travel The World",
+    "home",
+    "Travel The World",
+    "home"
+   ],
+   "share": 1.0,
+   "to": "flight_search_home",
+   "verified_presence": 1.0
+  },
+  {
+   "description": "Open the destination-of-the-week vacation page.",
+   "from": "flight_search_home",
+   "id": "C2",
+   "labelled": true,
+   "link_sel": "div.container a",
+   "links_per_page": 1.0,
+   "match_by": "text",
+   "name": "open_featured_destination",
+   "presence": 1.0,
+   "role": "navigate",
+   "sample_texts": [
+    "destination of the week! The Beach!",
+    "destination of the week! The Beach!"
+   ],
+   "share": 1.0,
+   "to": "vacation_destination",
+   "verified_presence": 1.0
+  }
+ ],
+ "created_at": "2026-11-19T01:34:06",
+ "links": [
+  {
+   "texts": [
+    "home"
+   ],
+   "url": "https://blazedemo.com/home"
+  }
+ ],
+ "mapper": {
+  "cost_usd": 0.0127,
+  "crawl_pages": 4,
+  "model": "gpt-6.1-sol",
+  "partial": null,
+  "timing_s": {
+   "crawl": 19.0,
+   "label": 8.6,
+   "verify": 2.3
+  },
+  "migration": "per-page forms + global form ids (no model call)"
+ },
+ "pages": [
+  {
+   "h1": "Welcome to the Simple Travel Agency!",
+   "headings": [
+    "Welcome to the Simple Travel Agency!",
+    "Choose your departure city:",
+    "Choose your destination city:"
+   ],
+   "template": null,
+   "title": "BlazeDemo",
+   "url": "https://blazedemo.com/",
+   "forms": [
+    {
+     "id": "F1",
+     "selector": "form",
+     "method": "post",
+     "action": "reserve.php",
+     "fields": {
+      "fromPort": {
+       "selector": "div.container form select.form-inline",
+       "type": "select-one",
+       "name": "fromPort",
+       "options": [
+        "Paris",
+        "Philadelphia",
+        "Boston",
+        "Portland",
+        "San Diego",
+        "Mexico City",
+        "S\u00e3o Paolo"
+       ]
+      },
+      "toPort": {
+       "selector": "div.container form select.form-inline",
+       "type": "select-one",
+       "name": "toPort",
+       "options": [
+        "Buenos Aires",
+        "Rome",
+        "London",
+        "Berlin",
+        "New York",
+        "Dublin",
+        "Cairo"
+       ]
+      }
+     },
+     "submit": "input.btn",
+     "submit_text": "Find Flights"
+    }
+   ]
+  },
+  {
+   "h1": "Welcome to the Simple Travel Agency!",
+   "headings": [
+    "Welcome to the Simple Travel Agency!",
+    "Choose your departure city:",
+    "Choose your destination city:"
+   ],
+   "template": "flight_search_home",
+   "title": "BlazeDemo",
+   "url": "https://blazedemo.com/index.php",
+   "forms": [
+    {
+     "id": "F1",
+     "selector": "form",
+     "method": "post",
+     "action": "reserve.php",
+     "fields": {
+      "fromPort": {
+       "selector": "div.container form select.form-inline",
+       "type": "select-one",
+       "name": "fromPort",
+       "options": [
+        "Paris",
+        "Philadelphia",
+        "Boston",
+        "Portland",
+        "San Diego",
+        "Mexico City",
+        "S\u00e3o Paolo"
+       ]
+      },
+      "toPort": {
+       "selector": "div.container form select.form-inline",
+       "type": "select-one",
+       "name": "toPort",
+       "options": [
+        "Buenos Aires",
+        "Rome",
+        "London",
+        "Berlin",
+        "New York",
+        "Dublin",
+        "Cairo"
+       ]
+      }
+     },
+     "submit": "input.btn",
+     "submit_text": "Find Flights"
+    }
+   ]
+  },
+  {
+   "h1": "",
+   "headings": [],
+   "template": "login",
+   "title": "BlazeDemo",
+   "url": "https://blazedemo.com/login",
+   "forms": [
+    {
+     "id": "F2",
+     "selector": "form.form-horizontal",
+     "method": "post",
+     "action": "https://blazedemo.com/login",
+     "fields": {
+      "E-Mail Address": {
+       "selector": "input#email",
+       "type": "email",
+       "name": "email",
+       "options": null
+      },
+      "Password": {
+       "selector": "input#password",
+       "type": "password",
+       "name": "password",
+       "options": null
+      },
+      "Remember Me [on]": {
+       "selector": "div.checkbox input",
+       "type": "checkbox",
+       "name": "remember",
+       "options": null
+      }
+     },
+     "submit": "button.btn",
+     "submit_text": "Login"
+    }
+   ]
+  },
+  {
+   "h1": "",
+   "headings": [],
+   "template": "vacation_destination",
+   "title": "BlazeDemo - vacation",
+   "url": "https://blazedemo.com/vacation.html",
+   "forms": []
+  }
+ ],
+ "probes": [],
+ "schema": "atlas/0.1",
+ "site": "blazedemo.com",
+ "site_actions": [],
+ "templates": [
+  {
+   "cluster_id": "vacation_html",
+   "examples": [
+    "https://blazedemo.com/vacation.html"
+   ],
+   "fields": [],
+   "fingerprint": {
+    "endpoints": [],
+    "n_tokens": 6,
+    "optional_tokens": [],
+    "stable_tokens": [
+     "a.brand",
+     "a.btn",
+     "div.container",
+     "div.navbar",
+     "div.navbar-inner",
+     "div.navbar-inverse"
+    ]
+   },
+   "forms": [],
+   "held_out": 0,
+   "id": "vacation_destination",
+   "kv": [],
+   "labelled_by": "gpt-6.1-sol",
+   "lists": [],
+   "n_instances": 1,
+   "name": "vacation_destination",
+   "patterns": [
+    "/vacation.html"
+   ],
+   "purpose": "Displays the featured vacation destination of the week.",
+   "regexes": [
+    "^/vacation\\.html(\\?.*)?$"
+   ],
+   "rejected": [],
+   "uncertain": [
+    "only 1 instance seen: selectors may be over-specified",
+    "no held-out instance: verified only on pages the sub-agent saw",
+    "field featured_destination dropped: works on 0% of instances"
+   ],
+   "url_params": [],
+   "verified_on": 1
+  },
+  {
+   "cluster_id": "login",
+   "examples": [
+    "https://blazedemo.com/login"
+   ],
+   "fields": [
+    {
+     "attr": "text",
+     "description": "The login panel heading.",
+     "name": "heading",
+     "optional": false,
+     "seen": "1/1",
+     "selector": "div.panel-heading",
+     "stability": 1.0
+    },
+    {
+     "attr": "text",
+     "description": "Login form text, including email and password labels, remember-me option, login action, and password recovery prompt.",
+     "name": "login_panel",
+     "optional": false,
+     "seen": "1/1",
+     "selector": "div.panel.panel-default",
+     "stability": 1.0
+    }
+   ],
+   "fingerprint": {
+    "endpoints": [],
+    "n_tokens": 34,
+    "optional_tokens": [],
+    "stable_tokens": [
+     "a.btn",
+     "a.btn-link",
+     "a.navbar-brand",
+     "button.btn",
+     "button.collapsed",
+     "button.navbar-toggle",
+     "div#app-navbar-collapse",
+     "div.checkbox",
+     "div.col-md-6",
+     "div.col-md-8",
+     "div.col-md-offset-2",
+     "div.col-md-offset-4",
+     "div.collapse",
+     "div.container",
+     "div.form-group",
+     "div.navbar-collapse",
+     "div.navbar-header",
+     "div.panel",
+     "div.panel-body",
+     "div.panel-default",
+     "div.panel-heading",
+     "div.row",
+     "form.form-horizontal",
+     "input#email",
+     "input#password",
+     "input.form-control",
+     "label.col-md-4",
+     "label.control-label",
+     "nav.navbar",
+     "nav.navbar-default",
+     "nav.navbar-static-top",
+     "ul.nav",
+     "ul.navbar-nav",
+     "ul.navbar-right"
+    ]
+   },
+   "forms": [
+    {
+     "id": "F2",
+     "selector": "form.form-horizontal",
+     "method": "post",
+     "action": "https://blazedemo.com/login",
+     "fields": {
+      "E-Mail Address": {
+       "selector": "input#email",
+       "type": "email",
+       "name": "email",
+       "options": null
+      },
+      "Password": {
+       "selector": "input#password",
+       "type": "password",
+       "name": "password",
+       "options": null
+      },
+      "Remember Me [on]": {
+       "selector": "div.checkbox input",
+       "type": "checkbox",
+       "name": "remember",
+       "options": null
+      }
+     },
+     "submit": "button.btn",
+     "submit_text": "Login"
+    }
+   ],
+   "held_out": 0,
+   "id": "login",
+   "kv": [],
+   "labelled_by": "gpt-6.1-sol",
+   "lists": [],
+   "n_instances": 1,
+   "name": "login",
+   "patterns": [
+    "/login"
+   ],
+   "purpose": "A login page for signing in with an email address and password.",
+   "regexes": [
+    "^/login(\\?.*)?$"
+   ],
+   "rejected": [],
+   "uncertain": [
+    "only 1 instance seen: selectors may be over-specified",
+    "sub-agent: No individual input fields, submit button, or password recovery link were provided as candidates.",
+    "no held-out instance: verified only on pages the sub-agent saw"
+   ],
+   "url_params": [],
+   "verified_on": 1
+  },
+  {
+   "cluster_id": "item",
+   "examples": [
+    "https://blazedemo.com/",
+    "https://blazedemo.com/index.php"
+   ],
+   "fields": [
+    {
+     "attr": "text",
+     "description": "The main welcome heading.",
+     "name": "welcome_title",
+     "optional": false,
+     "seen": "2/2",
+     "selector": "h1",
+     "stability": 1.0
+    },
+    {
+     "attr": "text",
+     "description": "The main page content, including introductory text and any promotional copy.",
+     "name": "main_content",
+     "optional": false,
+     "seen": "2/2",
+     "selector": "div.jumbotron div.container",
+     "stability": 1.0
+    }
+   ],
+   "fingerprint": {
+    "endpoints": [],
+    "n_tokens": 9,
+    "optional_tokens": [],
+    "stable_tokens": [
+     "a.brand",
+     "a.btn",
+     "div.container",
+     "div.jumbotron",
+     "div.navbar",
+     "div.navbar-inner",
+     "div.navbar-inverse",
+     "input.btn",
+     "select.form-inline"
+    ]
+   },
+   "forms": [
+    {
+     "id": "F1",
+     "selector": "form",
+     "method": "post",
+     "action": "reserve.php",
+     "fields": {
+      "fromPort": {
+       "selector": "div.container form select.form-inline",
+       "type": "select-one",
+       "name": "fromPort",
+       "options": [
+        "Paris",
+        "Philadelphia",
+        "Boston",
+        "Portland",
+        "San Diego",
+        "Mexico City",
+        "S\u00e3o Paolo"
+       ]
+      },
+      "toPort": {
+       "selector": "div.container form select.form-inline",
+       "type": "select-one",
+       "name": "toPort",
+       "options": [
+        "Buenos Aires",
+        "Rome",
+        "London",
+        "Berlin",
+        "New York",
+        "Dublin",
+        "Cairo"
+       ]
+      }
+     },
+     "submit": "input.btn",
+     "submit_text": "Find Flights"
+    }
+   ],
+   "held_out": 0,
+   "id": "flight_search_home",
+   "kv": [],
+   "labelled_by": "gpt-6.1-sol",
+   "lists": [
+    {
+     "description": "The labels identifying departure and destination city selection.",
+     "fields": [
+      {
+       "attr": "text",
+       "name": "heading",
+       "rel": null
+      }
+     ],
+     "item_selector": "body h2",
+     "name": "city_selection_headings",
+     "optional": false,
+     "seen": "2/2",
+     "stability": 1.0
+    }
+   ],
+   "n_instances": 2,
+   "name": "flight_search_home",
+   "patterns": [
+    "/{p}"
+   ],
+   "purpose": "A travel agency landing page where users choose departure and destination cities to search for flights.",
+   "regexes": [
+    "^/(?P<p>[^/:]+)(\\?.*)?$"
+   ],
+   "rejected": [],
+   "uncertain": [
+    "sub-agent: No candidate elements expose selectable city options or the flight-search submission control.",
+    "no held-out instance: verified only on pages the sub-agent saw",
+    "field site_description dropped: works on 0% of instances"
+   ],
+   "url_params": [
+    {
+     "derivable": false,
+     "meaning": "The landing-page path, observed as empty or index.php.",
+     "slot": "p",
+     "transform": "none"
+    }
+   ],
+   "verified_on": 2
+  }
+ ],
+ "version": 2,
+ "parent": 1
+}

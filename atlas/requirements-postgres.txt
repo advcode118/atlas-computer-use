@@ -1,0 +1,2 @@
+# Optional: only for ATLAS_DB_URL=postgresql://... (atlas/store.py). SQLite needs nothing extra.
+psycopg[binary]>=3.2

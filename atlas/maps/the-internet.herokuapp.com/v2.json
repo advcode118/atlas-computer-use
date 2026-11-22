@@ -1,0 +1,1407 @@
+{
+ "schema": "atlas/0.1",
+ "site": "the-internet.herokuapp.com",
+ "base_url": "https://the-internet.herokuapp.com/",
+ "created_at": "2026-11-19T09:20:53",
+ "mapper": {
+  "model": "claude-sonnet",
+  "crawl_pages": 10,
+  "cost_usd": 0.0465,
+  "timing_s": {
+   "crawl": 32.8,
+   "label": 6.2,
+   "verify": 8.4
+  },
+  "partial": null
+ },
+ "templates": [
+  {
+   "id": "simple_content_page",
+   "cluster_id": "item",
+   "name": "simple_content_page",
+   "purpose": "A simple example page on The Internet test site showing a heading and short descriptive content, such as A/B Test or Broken Images.",
+   "patterns": [
+    "/{p}",
+    "/add_remove_elements/"
+   ],
+   "regexes": [
+    "^/(?P<p>[^/:]+)(\\?.*)?$",
+    "^/add_remove_elements/(\\?.*)?$"
+   ],
+   "examples": [
+    "https://the-internet.herokuapp.com/abtest",
+    "https://the-internet.herokuapp.com/add_remove_elements/",
+    "https://the-internet.herokuapp.com/broken_images"
+   ],
+   "n_instances": 3,
+   "fingerprint": {
+    "stable_tokens": [
+     "a.home-link",
+     "a.skip-link",
+     "div#content",
+     "div#flash-messages",
+     "div#page-footer",
+     "div.columns",
+     "div.example",
+     "div.large-12",
+     "div.large-6",
+     "div.large-centered",
+     "div.row"
+    ],
+    "n_tokens": 11,
+    "optional_tokens": [
+     "div#elements"
+    ],
+    "endpoints": []
+   },
+   "fields": [
+    {
+     "name": "page_heading",
+     "selector": "h3",
+     "attr": "text",
+     "description": "Main heading of the page (e.g. 'A/B Test Variation 1', 'Broken Images')",
+     "seen": "3/3",
+     "stability": 1.0,
+     "optional": false
+    },
+    {
+     "name": "description",
+     "selector": "p",
+     "attr": "text",
+     "description": "Descriptive paragraph text explaining the page's topic (present only on some pages)",
+     "seen": "1/3",
+     "stability": 0.33,
+     "optional": true
+    }
+   ],
+   "lists": [],
+   "kv": [],
+   "url_params": [
+    {
+     "slot": "p",
+     "meaning": "Path slug of the example page (e.g. abtest, broken_images)",
+     "derivable": false,
+     "transform": "none"
+    }
+   ],
+   "uncertain": [
+    "sub-agent: S2 seen on only 1 of 3 instances, so it may not exist on all pages",
+    "sub-agent: The /add_remove_elements/ instance had no candidate elements listed",
+    "sub-agent: Slug values like 'abtest' are not plain words, so they can't reliably be derived from user input"
+   ],
+   "verified_on": 3,
+   "held_out": 1,
+   "labelled_by": "claude-sonnet",
+   "rejected": [],
+   "forms": []
+  },
+  {
+   "id": "accessibility_issues_demo",
+   "cluster_id": "accessibility_issues",
+   "name": "accessibility_issues_demo",
+   "purpose": "A demo page showing various deliberate web accessibility issues, with a table of axe rule violations and sample problematic elements.",
+   "patterns": [
+    "/accessibility_issues"
+   ],
+   "regexes": [
+    "^/accessibility_issues(\\?.*)?$"
+   ],
+   "examples": [
+    "https://the-internet.herokuapp.com/accessibility_issues"
+   ],
+   "n_instances": 1,
+   "fingerprint": {
+    "stable_tokens": [
+     "a#icon-link",
+     "a.home-link",
+     "a.skip-link",
+     "button#icon-button",
+     "button.button",
+     "div#bad-role",
+     "div#content",
+     "div#flash-messages",
+     "div#page-footer",
+     "div#widgets",
+     "div.columns",
+     "div.example",
+     "div.large-12",
+     "div.large-6",
+     "div.large-centered",
+     "div.row",
+     "h6#skipped-heading",
+     "img#profile-image",
+     "input#search-input",
+     "p#faint-text",
+     "select#size-select",
+     "table#known-issues"
+    ],
+    "n_tokens": 22,
+    "optional_tokens": [],
+    "endpoints": []
+   },
+   "fields": [
+    {
+     "name": "page_heading",
+     "selector": "h3",
+     "attr": "text",
+     "description": "Main page heading",
+     "seen": "1/1",
+     "stability": 1.0,
+     "optional": false
+    },
+    {
+     "name": "low_contrast_text",
+     "selector": "p#faint-text",
+     "attr": "text",
+     "description": "Sample text with poor contrast",
+     "seen": "1/1",
+     "stability": 1.0,
+     "optional": false
+    },
+    {
+     "name": "div_button_text",
+     "selector": "div#bad-role",
+     "attr": "text",
+     "description": "Text of a div acting as a button",
+     "seen": "1/1",
+     "stability": 1.0,
+     "optional": false
+    },
+    {
+     "name": "skipped_heading_text",
+     "selector": "h6#skipped-heading",
+     "attr": "text",
+     "description": "Heading that skips levels",
+     "seen": "1/1",
+     "stability": 1.0,
+     "optional": false
+    }
+   ],
+   "lists": [],
+   "kv": [],
+   "url_params": [],
+   "uncertain": [
+    "only 1 instance seen: selectors may be over-specified",
+    "sub-agent: List item child elements were not given, so list fields are empty",
+    "sub-agent: S1 appears to be a table header row (axe rule / Element) and was not included",
+    "sub-agent: C2 and C3 have no text and unclear purpose",
+    "no held-out instance: verified only on pages the sub-agent saw",
+    "list issues dropped: works on 0% of instances",
+    "list axe_rule_rows dropped: works on 0% of instances",
+    "list form_controls dropped: works on 0% of instances"
+   ],
+   "verified_on": 1,
+   "held_out": 0,
+   "labelled_by": "claude-sonnet",
+   "rejected": [],
+   "forms": [
+    {
+     "id": "F2",
+     "selector": "div#content",
+     "method": "get",
+     "action": "",
+     "fields": {
+      "search-input": {
+       "selector": "input#search-input",
+       "type": "text",
+       "name": "",
+       "options": null
+      },
+      "size-select": {
+       "selector": "select#size-select",
+       "type": "select-one",
+       "name": "",
+       "options": [
+        "Small",
+        "Large"
+       ]
+      }
+     },
+     "submit": "button#icon-button",
+     "submit_text": ""
+    }
+   ]
+  },
+  {
+   "id": "shadow_dom_advanced_demo",
+   "cluster_id": "shadowdom_advanced",
+   "name": "shadow_dom_advanced_demo",
+   "purpose": "A demo page showcasing advanced Shadow DOM scenarios such as nested open shadow roots and closed shadow roots, with a button click status and light DOM content.",
+   "patterns": [
+    "/shadowdom_advanced"
+   ],
+   "regexes": [
+    "^/shadowdom_advanced(\\?.*)?$"
+   ],
+   "examples": [
+    "https://the-internet.herokuapp.com/shadowdom_advanced"
+   ],
+   "n_instances": 1,
+   "fingerprint": {
+    "stable_tokens": [
+     "a.home-link",
+     "a.skip-link",
+     "button.button",
+     "closed-card#closed-card",
+     "div#content",
+     "div#flash-messages",
+     "div#page-footer",
+     "div.columns",
+     "div.example",
+     "div.large-12",
+     "div.large-6",
+     "div.large-centered",
+     "div.row",
+     "form#rating-form",
+     "outer-card#outer-card",
+     "p#form-result",
+     "p#nested-result",
+     "slot-card#slot-card",
+     "star-rating#rating"
+    ],
+    "n_tokens": 19,
+    "optional_tokens": [],
+    "endpoints": []
+   },
+   "fields": [
+    {
+     "name": "page_heading",
+     "selector": "h3",
+     "attr": "text",
+     "description": "Main heading of the page",
+     "seen": "1/1",
+     "stability": 1.0,
+     "optional": false
+    },
+    {
+     "name": "button_click_status",
+     "selector": "p#nested-result",
+     "attr": "text",
+     "description": "Status message showing whether the button has been clicked",
+     "seen": "1/1",
+     "stability": 1.0,
+     "optional": false
+    },
+    {
+     "name": "light_dom_content",
+     "selector": "slot-card#slot-card",
+     "attr": "text",
+     "description": "Title and body text from the light DOM",
+     "seen": "1/1",
+     "stability": 1.0,
+     "optional": false
+    }
+   ],
+   "lists": [],
+   "kv": [],
+   "url_params": [],
+   "uncertain": [
+    "only 1 instance seen: selectors may be over-specified",
+    "sub-agent: Connector C10 links to a generic 'page' template with no example links, so it was not included as a connector.",
+    "sub-agent: The S1 list has no child element ids available, so list item fields could not be specified.",
+    "sub-agent: Page is a static demo; content may be rendered inside shadow roots, which could make selectors unreliable.",
+    "no held-out instance: verified only on pages the sub-agent saw",
+    "list shadow_dom_scenarios dropped: works on 0% of instances"
+   ],
+   "verified_on": 1,
+   "held_out": 0,
+   "labelled_by": "claude-sonnet",
+   "rejected": [],
+   "forms": [
+    {
+     "id": "F3",
+     "selector": "form#rating-form",
+     "method": "get",
+     "action": "",
+     "fields": {
+      "Name": {
+       "selector": "form#rating-form [name=\"name\"]",
+       "type": "text",
+       "name": "name",
+       "options": null
+      }
+     },
+     "submit": "button.button",
+     "submit_text": "Submit"
+    }
+   ]
+  },
+  {
+   "id": "advanced_iframes_demo",
+   "cluster_id": "iframes_advanced",
+   "name": "advanced_iframes_demo",
+   "purpose": "A demo page showcasing advanced iframe types (sandboxed, srcdoc, etc.) for browser-automation testing.",
+   "patterns": [
+    "/iframes_advanced"
+   ],
+   "regexes": [
+    "^/iframes_advanced(\\?.*)?$"
+   ],
+   "examples": [
+    "https://the-internet.herokuapp.com/iframes_advanced"
+   ],
+   "n_instances": 1,
+   "fingerprint": {
+    "stable_tokens": [
+     "a.home-link",
+     "a.skip-link",
+     "div#content",
+     "div#flash-messages",
+     "div#page-footer",
+     "div.columns",
+     "div.example",
+     "div.large-12",
+     "div.large-6",
+     "div.large-centered",
+     "div.row",
+     "frame-host#frame-host",
+     "iframe#sandboxed-frame",
+     "iframe#srcdoc-frame",
+     "p#message-log",
+     "p#parent-access"
+    ],
+    "n_tokens": 16,
+    "optional_tokens": [],
+    "endpoints": []
+   },
+   "fields": [
+    {
+     "name": "page_heading",
+     "selector": "h3",
+     "attr": "text",
+     "description": "Main heading of the page",
+     "seen": "1/1",
+     "stability": 1.0,
+     "optional": false
+    },
+    {
+     "name": "sandbox_read_status",
+     "selector": "p#parent-access",
+     "attr": "text",
+     "description": "Status text about whether the page can read the sandboxed frame",
+     "seen": "1/1",
+     "stability": 1.0,
+     "optional": false
+    },
+    {
+     "name": "message_status",
+     "selector": "p#message-log",
+     "attr": "text",
+     "description": "Message received status (e.g. 'No message yet')",
+     "seen": "1/1",
+     "stability": 1.0,
+     "optional": false
+    }
+   ],
+   "lists": [],
+   "kv": [],
+   "url_params": [],
+   "uncertain": [
+    "only 1 instance seen: selectors may be over-specified",
+    "sub-agent: List item fields were not provided so lists have no sub-fields",
+    "sub-agent: C5 link text is unknown",
+    "sub-agent: Content is seen on only 1 instance so may be specific to this page",
+    "no held-out instance: verified only on pages the sub-agent saw",
+    "field sandboxed_iframe_title dropped: works on 0% of instances",
+    "list intro_notes dropped: works on 0% of instances",
+    "list iframe_types dropped: works on 0% of instances"
+   ],
+   "verified_on": 1,
+   "held_out": 0,
+   "labelled_by": "claude-sonnet",
+   "rejected": [],
+   "forms": []
+  },
+  {
+   "id": "autocomplete_demo",
+   "cluster_id": "autocomplete",
+   "name": "autocomplete_demo",
+   "purpose": "A demo page with a fruit autocomplete input whose suggestions come from a server, showing the currently selected value.",
+   "patterns": [
+    "/autocomplete"
+   ],
+   "regexes": [
+    "^/autocomplete(\\?.*)?$"
+   ],
+   "examples": [
+    "https://the-internet.herokuapp.com/autocomplete"
+   ],
+   "n_instances": 1,
+   "fingerprint": {
+    "stable_tokens": [
+     "a.home-link",
+     "a.skip-link",
+     "div#autocomplete-box",
+     "div#content",
+     "div#flash-messages",
+     "div#page-footer",
+     "div.columns",
+     "div.example",
+     "div.large-12",
+     "div.large-6",
+     "div.large-centered",
+     "div.row",
+     "input#autocomplete",
+     "p#selected",
+     "p#status",
+     "ul#suggestions"
+    ],
+    "n_tokens": 16,
+    "optional_tokens": [],
+    "endpoints": []
+   },
+   "fields": [
+    {
+     "name": "heading",
+     "selector": "h3",
+     "attr": "text",
+     "description": "Page heading",
+     "seen": "1/1",
+     "stability": 1.0,
+     "optional": false
+    },
+    {
+     "name": "input_label",
+     "selector": "div#autocomplete-box",
+     "attr": "text",
+     "description": "Label of the autocomplete input (Fruit)",
+     "seen": "1/1",
+     "stability": 1.0,
+     "optional": false
+    },
+    {
+     "name": "selection_status",
+     "selector": "p#selected",
+     "attr": "text",
+     "description": "Currently selected value, or 'Nothing selected'",
+     "seen": "1/1",
+     "stability": 1.0,
+     "optional": false
+    }
+   ],
+   "lists": [],
+   "kv": [],
+   "url_params": [],
+   "uncertain": [
+    "only 1 instance seen: selectors may be over-specified",
+    "sub-agent: Suggestion list items are not among the candidates, so they are not captured",
+    "sub-agent: Connector C4 has no example links and is likely page chrome, so it was omitted",
+    "no held-out instance: verified only on pages the sub-agent saw",
+    "field instructions dropped: works on 0% of instances"
+   ],
+   "verified_on": 1,
+   "held_out": 0,
+   "labelled_by": "claude-sonnet",
+   "rejected": [],
+   "forms": []
+  },
+  {
+   "id": "login_page",
+   "cluster_id": "login",
+   "name": "login_page",
+   "purpose": "A login page with a username and password form for authenticating into the site.",
+   "patterns": [
+    "/login"
+   ],
+   "regexes": [
+    "^/login(\\?.*)?$"
+   ],
+   "examples": [
+    "https://the-internet.herokuapp.com/login"
+   ],
+   "n_instances": 1,
+   "fingerprint": {
+    "stable_tokens": [
+     "a.close",
+     "a.home-link",
+     "a.skip-link",
+     "button.radius",
+     "div#content",
+     "div#flash",
+     "div#flash-messages",
+     "div#page-footer",
+     "div.columns",
+     "div.error",
+     "div.example",
+     "div.flash",
+     "div.large-12",
+     "div.large-6",
+     "div.large-centered",
+     "div.row",
+     "div.small-12",
+     "form#login",
+     "h4.subheader",
+     "input#password",
+     "input#username"
+    ],
+    "n_tokens": 21,
+    "optional_tokens": [],
+    "endpoints": []
+   },
+   "fields": [
+    {
+     "name": "page_heading",
+     "selector": "h2",
+     "attr": "text",
+     "description": "Heading of the login page",
+     "seen": "1/1",
+     "stability": 1.0,
+     "optional": false
+    }
+   ],
+   "lists": [],
+   "kv": [],
+   "url_params": [],
+   "uncertain": [
+    "only 1 instance seen: selectors may be over-specified",
+    "sub-agent: Connector C7 has no example target or link text, so it was not included as a connector.",
+    "sub-agent: Form inputs (username, password, login button) were not offered as candidate elements.",
+    "no held-out instance: verified only on pages the sub-agent saw"
+   ],
+   "verified_on": 1,
+   "held_out": 0,
+   "labelled_by": "claude-sonnet",
+   "rejected": [],
+   "forms": [
+    {
+     "id": "F1",
+     "selector": "form#login",
+     "method": "post",
+     "action": "/authenticate",
+     "fields": {
+      "Username": {
+       "selector": "form#login [name=\"username\"]",
+       "type": "text",
+       "name": "username",
+       "options": null
+      },
+      "Password": {
+       "selector": "form#login [name=\"password\"]",
+       "type": "password",
+       "name": "password",
+       "options": null
+      }
+     },
+     "submit": "button.radius",
+     "submit_text": "Login"
+    }
+   ]
+  },
+  {
+   "id": "examples_index_home",
+   "cluster_id": "page",
+   "name": "examples_index_home",
+   "purpose": "Home page of the-internet listing available example pages for testing browser automation.",
+   "patterns": [
+    "/"
+   ],
+   "regexes": [
+    "^/(\\?.*)?$"
+   ],
+   "examples": [
+    "https://the-internet.herokuapp.com/"
+   ],
+   "n_instances": 1,
+   "fingerprint": {
+    "stable_tokens": [
+     "a.home-link",
+     "a.skip-link",
+     "div#content",
+     "div#example-filter-box",
+     "div#flash-messages",
+     "div#page-footer",
+     "div.columns",
+     "div.large-12",
+     "div.large-6",
+     "div.large-centered",
+     "div.row",
+     "h1.heading",
+     "input#example-filter",
+     "p#example-filter-empty"
+    ],
+    "n_tokens": 14,
+    "optional_tokens": [],
+    "endpoints": []
+   },
+   "fields": [
+    {
+     "name": "page_heading",
+     "selector": "h1.heading",
+     "attr": "text",
+     "description": "Main welcome heading",
+     "seen": "1/1",
+     "stability": 1.0,
+     "optional": false
+    },
+    {
+     "name": "examples_heading",
+     "selector": "h2",
+     "attr": "text",
+     "description": "Heading of the examples section",
+     "seen": "1/1",
+     "stability": 1.0,
+     "optional": false
+    }
+   ],
+   "lists": [
+    {
+     "name": "examples",
+     "item_selector": "ul > li",
+     "description": "Available example pages, each linking to its own page",
+     "fields": [
+      {
+       "name": "example_name",
+       "rel": "a",
+       "attr": "text"
+      },
+      {
+       "name": "example_link",
+       "rel": "a",
+       "attr": "href"
+      }
+     ],
+     "seen": "1/1",
+     "stability": 1.0,
+     "optional": false
+    }
+   ],
+   "kv": [],
+   "url_params": [],
+   "uncertain": [
+    "only 1 instance seen: selectors may be over-specified",
+    "sub-agent: C9 is a link to a generic 'page' template with no example text, so it was not included",
+    "sub-agent: S5 'Filter examples' is a filter label and was not included as a field",
+    "no held-out instance: verified only on pages the sub-agent saw"
+   ],
+   "verified_on": 1,
+   "held_out": 0,
+   "labelled_by": "claude-sonnet",
+   "rejected": [],
+   "forms": []
+  }
+ ],
+ "connectors": [
+  {
+   "from": "simple_content_page",
+   "to": "examples_index_home",
+   "link_sel": "body a.home-link",
+   "share": 1.0,
+   "presence": 1.0,
+   "links_per_page": 1.0,
+   "sample_texts": [],
+   "id": "C6",
+   "name": "open_page",
+   "description": "Navigate to another example page on the site",
+   "role": "navigate",
+   "match_by": "text",
+   "verified_presence": 1.0,
+   "labelled": true
+  },
+  {
+   "from": "accessibility_issues_demo",
+   "to": "simple_content_page",
+   "link_sel": "div.example a",
+   "share": 1.0,
+   "presence": 1.0,
+   "links_per_page": 1.0,
+   "sample_texts": [
+    "Show the fixed page"
+   ],
+   "id": "C1",
+   "name": "show_fixed_page",
+   "description": "Open the fixed version of the page",
+   "role": "navigate",
+   "match_by": "text",
+   "verified_presence": 1.0,
+   "labelled": true
+  },
+  {
+   "from": "accessibility_issues_demo",
+   "to": "simple_content_page",
+   "link_sel": "div#widgets a#icon-link",
+   "share": 1.0,
+   "presence": 1.0,
+   "links_per_page": 1.0,
+   "sample_texts": [],
+   "id": "C2",
+   "verified_presence": 1.0,
+   "labelled": false
+  },
+  {
+   "from": "accessibility_issues_demo",
+   "to": "examples_index_home",
+   "link_sel": "body a.home-link",
+   "share": 1.0,
+   "presence": 1.0,
+   "links_per_page": 1.0,
+   "sample_texts": [],
+   "id": "C3",
+   "verified_presence": 1.0,
+   "labelled": false
+  },
+  {
+   "from": "shadow_dom_advanced_demo",
+   "to": "examples_index_home",
+   "link_sel": "body a.home-link",
+   "share": 1.0,
+   "presence": 1.0,
+   "links_per_page": 1.0,
+   "sample_texts": [],
+   "id": "C10",
+   "verified_presence": 1.0,
+   "labelled": false
+  },
+  {
+   "from": "advanced_iframes_demo",
+   "to": "examples_index_home",
+   "link_sel": "body a.home-link",
+   "share": 1.0,
+   "presence": 1.0,
+   "links_per_page": 1.0,
+   "sample_texts": [],
+   "id": "C5",
+   "name": "open_linked_page",
+   "description": "Follow the outgoing link to another page",
+   "role": "navigate",
+   "match_by": "text",
+   "verified_presence": 1.0,
+   "labelled": true
+  },
+  {
+   "from": "autocomplete_demo",
+   "to": "examples_index_home",
+   "link_sel": "body a.home-link",
+   "share": 1.0,
+   "presence": 1.0,
+   "links_per_page": 1.0,
+   "sample_texts": [],
+   "id": "C4",
+   "verified_presence": 1.0,
+   "labelled": false
+  },
+  {
+   "from": "login_page",
+   "to": "examples_index_home",
+   "link_sel": "body a.home-link",
+   "share": 1.0,
+   "presence": 1.0,
+   "links_per_page": 1.0,
+   "sample_texts": [],
+   "id": "C7",
+   "verified_presence": 1.0,
+   "labelled": false
+  },
+  {
+   "from": "examples_index_home",
+   "to": "simple_content_page",
+   "link_sel": "div#content a",
+   "share": 1.0,
+   "presence": 1.0,
+   "links_per_page": 75.0,
+   "sample_texts": [
+    "A/B Testing",
+    "Accessibility Issues",
+    "Add/Remove Elements",
+    "Advanced Iframes"
+   ],
+   "id": "C8",
+   "name": "open_example",
+   "description": "Open an example page from the list by its name",
+   "role": "navigate",
+   "match_by": "text",
+   "verified_presence": 1.0,
+   "labelled": true
+  },
+  {
+   "from": "examples_index_home",
+   "to": "examples_index_home",
+   "link_sel": "body a.home-link",
+   "share": 1.0,
+   "presence": 1.0,
+   "links_per_page": 1.0,
+   "sample_texts": [],
+   "id": "C9",
+   "verified_presence": 1.0,
+   "labelled": false
+  }
+ ],
+ "site_actions": [],
+ "probes": [],
+ "pages": [
+  {
+   "url": "https://the-internet.herokuapp.com/",
+   "title": "The Internet",
+   "h1": "Welcome to the-internet",
+   "headings": [
+    "Welcome to the-internet",
+    "Available Examples"
+   ],
+   "template": "examples_index_home",
+   "forms": []
+  },
+  {
+   "url": "https://the-internet.herokuapp.com/login",
+   "title": "The Internet",
+   "h1": "",
+   "headings": [
+    "Login Page"
+   ],
+   "template": "simple_content_page",
+   "forms": [
+    {
+     "id": "F1",
+     "selector": "form#login",
+     "method": "post",
+     "action": "/authenticate",
+     "fields": {
+      "Username": {
+       "selector": "form#login [name=\"username\"]",
+       "type": "text",
+       "name": "username",
+       "options": null
+      },
+      "Password": {
+       "selector": "form#login [name=\"password\"]",
+       "type": "password",
+       "name": "password",
+       "options": null
+      }
+     },
+     "submit": "button.radius",
+     "submit_text": "Login"
+    }
+   ]
+  },
+  {
+   "url": "https://the-internet.herokuapp.com/abtest",
+   "title": "The Internet",
+   "h1": "",
+   "headings": [
+    "A/B Test Variation 1"
+   ],
+   "template": "simple_content_page",
+   "forms": []
+  },
+  {
+   "url": "https://the-internet.herokuapp.com/accessibility_issues",
+   "title": "The Internet",
+   "h1": "",
+   "headings": [
+    "Accessibility Issues"
+   ],
+   "template": "simple_content_page",
+   "forms": [
+    {
+     "id": "F2",
+     "selector": "div#content",
+     "method": "get",
+     "action": "",
+     "fields": {
+      "search-input": {
+       "selector": "input#search-input",
+       "type": "text",
+       "name": "",
+       "options": null
+      },
+      "size-select": {
+       "selector": "select#size-select",
+       "type": "select-one",
+       "name": "",
+       "options": [
+        "Small",
+        "Large"
+       ]
+      }
+     },
+     "submit": "button#icon-button",
+     "submit_text": ""
+    }
+   ]
+  },
+  {
+   "url": "https://the-internet.herokuapp.com/add_remove_elements/",
+   "title": "The Internet",
+   "h1": "",
+   "headings": [
+    "Add/Remove Elements"
+   ],
+   "template": "simple_content_page",
+   "forms": []
+  },
+  {
+   "url": "https://the-internet.herokuapp.com/iframes_advanced",
+   "title": "The Internet",
+   "h1": "",
+   "headings": [
+    "Advanced Iframes"
+   ],
+   "template": "simple_content_page",
+   "forms": []
+  },
+  {
+   "url": "https://the-internet.herokuapp.com/shadowdom_advanced",
+   "title": "The Internet",
+   "h1": "",
+   "headings": [
+    "Advanced Shadow DOM"
+   ],
+   "template": "simple_content_page",
+   "forms": [
+    {
+     "id": "F3",
+     "selector": "form#rating-form",
+     "method": "get",
+     "action": "",
+     "fields": {
+      "Name": {
+       "selector": "form#rating-form [name=\"name\"]",
+       "type": "text",
+       "name": "name",
+       "options": null
+      }
+     },
+     "submit": "button.button",
+     "submit_text": "Submit"
+    }
+   ]
+  },
+  {
+   "url": "https://the-internet.herokuapp.com/autocomplete",
+   "title": "The Internet",
+   "h1": "",
+   "headings": [
+    "Autocomplete"
+   ],
+   "template": "simple_content_page",
+   "forms": []
+  },
+  {
+   "url": "https://the-internet.herokuapp.com/broken_images",
+   "title": "The Internet",
+   "h1": "",
+   "headings": [
+    "Broken Images"
+   ],
+   "template": "simple_content_page",
+   "forms": []
+  }
+ ],
+ "links": [
+  {
+   "url": "https://the-internet.herokuapp.com/basic_auth",
+   "texts": [
+    "Basic Auth"
+   ]
+  },
+  {
+   "url": "https://the-internet.herokuapp.com/permissions",
+   "texts": [
+    "Browser Permissions"
+   ]
+  },
+  {
+   "url": "https://the-internet.herokuapp.com/canvas",
+   "texts": [
+    "Canvas"
+   ]
+  },
+  {
+   "url": "https://the-internet.herokuapp.com/challenging_dom",
+   "texts": [
+    "Challenging DOM"
+   ]
+  },
+  {
+   "url": "https://the-internet.herokuapp.com/chat",
+   "texts": [
+    "Chat"
+   ]
+  },
+  {
+   "url": "https://the-internet.herokuapp.com/checkboxes",
+   "texts": [
+    "Checkboxes"
+   ]
+  },
+  {
+   "url": "https://the-internet.herokuapp.com/context_menu",
+   "texts": [
+    "Context Menu"
+   ]
+  },
+  {
+   "url": "https://the-internet.herokuapp.com/cookie_consent",
+   "texts": [
+    "Cookie Consent"
+   ]
+  },
+  {
+   "url": "https://the-internet.herokuapp.com/custom_dropdown",
+   "texts": [
+    "Custom Dropdown"
+   ]
+  },
+  {
+   "url": "https://the-internet.herokuapp.com/date_pickers",
+   "texts": [
+    "Date & Time Pickers"
+   ]
+  },
+  {
+   "url": "https://the-internet.herokuapp.com/digest_auth",
+   "texts": [
+    "Digest Authentication"
+   ]
+  },
+  {
+   "url": "https://the-internet.herokuapp.com/disappearing_elements",
+   "texts": [
+    "Disappearing Elements"
+   ]
+  },
+  {
+   "url": "https://the-internet.herokuapp.com/drag_and_drop",
+   "texts": [
+    "Drag and Drop"
+   ]
+  },
+  {
+   "url": "https://the-internet.herokuapp.com/dropdown",
+   "texts": [
+    "Dropdown"
+   ]
+  },
+  {
+   "url": "https://the-internet.herokuapp.com/dynamic_content",
+   "texts": [
+    "Dynamic Content"
+   ]
+  },
+  {
+   "url": "https://the-internet.herokuapp.com/dynamic_controls",
+   "texts": [
+    "Dynamic Controls"
+   ]
+  },
+  {
+   "url": "https://the-internet.herokuapp.com/dynamic_loading",
+   "texts": [
+    "Dynamic Loading"
+   ]
+  },
+  {
+   "url": "https://the-internet.herokuapp.com/entry_ad",
+   "texts": [
+    "Entry Ad"
+   ]
+  },
+  {
+   "url": "https://the-internet.herokuapp.com/exit_intent",
+   "texts": [
+    "Exit Intent"
+   ]
+  },
+  {
+   "url": "https://the-internet.herokuapp.com/download",
+   "texts": [
+    "File Download"
+   ]
+  },
+  {
+   "url": "https://the-internet.herokuapp.com/upload",
+   "texts": [
+    "File Upload"
+   ]
+  },
+  {
+   "url": "https://the-internet.herokuapp.com/floating_menu",
+   "texts": [
+    "Floating Menu"
+   ]
+  },
+  {
+   "url": "https://the-internet.herokuapp.com/forgot_password",
+   "texts": [
+    "Forgot Password"
+   ]
+  },
+  {
+   "url": "https://the-internet.herokuapp.com/form_validation",
+   "texts": [
+    "Form Validation"
+   ]
+  },
+  {
+   "url": "https://the-internet.herokuapp.com/frames",
+   "texts": [
+    "Frames"
+   ]
+  },
+  {
+   "url": "https://the-internet.herokuapp.com/geolocation",
+   "texts": [
+    "Geolocation"
+   ]
+  },
+  {
+   "url": "https://the-internet.herokuapp.com/horizontal_slider",
+   "texts": [
+    "Horizontal Slider"
+   ]
+  },
+  {
+   "url": "https://the-internet.herokuapp.com/hovers",
+   "texts": [
+    "Hovers"
+   ]
+  },
+  {
+   "url": "https://the-internet.herokuapp.com/infinite_scroll",
+   "texts": [
+    "Infinite Scroll"
+   ]
+  },
+  {
+   "url": "https://the-internet.herokuapp.com/inputs",
+   "texts": [
+    "Inputs"
+   ]
+  },
+  {
+   "url": "https://the-internet.herokuapp.com/jqueryui/menu",
+   "texts": [
+    "JQuery UI Menus"
+   ]
+  },
+  {
+   "url": "https://the-internet.herokuapp.com/javascript_alerts",
+   "texts": [
+    "JavaScript Alerts"
+   ]
+  },
+  {
+   "url": "https://the-internet.herokuapp.com/javascript_error",
+   "texts": [
+    "JavaScript onload event error"
+   ]
+  },
+  {
+   "url": "https://the-internet.herokuapp.com/key_presses",
+   "texts": [
+    "Key Presses"
+   ]
+  },
+  {
+   "url": "https://the-internet.herokuapp.com/large",
+   "texts": [
+    "Large & Deep DOM"
+   ]
+  },
+  {
+   "url": "https://the-internet.herokuapp.com/large_form",
+   "texts": [
+    "Large Form"
+   ]
+  },
+  {
+   "url": "https://the-internet.herokuapp.com/live_updates",
+   "texts": [
+    "Live Updates"
+   ]
+  },
+  {
+   "url": "https://the-internet.herokuapp.com/locale",
+   "texts": [
+    "Locale & Time Zone"
+   ]
+  },
+  {
+   "url": "https://the-internet.herokuapp.com/download_modern",
+   "texts": [
+    "Modern File Download"
+   ]
+  },
+  {
+   "url": "https://the-internet.herokuapp.com/multiple_dropdown",
+   "texts": [
+    "Multiple Select Dropdown"
+   ]
+  },
+  {
+   "url": "https://the-internet.herokuapp.com/windows",
+   "texts": [
+    "Multiple Windows"
+   ]
+  },
+  {
+   "url": "https://the-internet.herokuapp.com/dialog",
+   "texts": [
+    "Native Dialog"
+   ]
+  },
+  {
+   "url": "https://the-internet.herokuapp.com/nested_frames",
+   "texts": [
+    "Nested Frames"
+   ]
+  },
+  {
+   "url": "https://the-internet.herokuapp.com/network_console",
+   "texts": [
+    "Network & Console"
+   ]
+  },
+  {
+   "url": "https://the-internet.herokuapp.com/notification_message",
+   "texts": [
+    "Notification Messages"
+   ]
+  },
+  {
+   "url": "https://the-internet.herokuapp.com/pointer_events",
+   "texts": [
+    "Pointer Events"
+   ]
+  },
+  {
+   "url": "https://the-internet.herokuapp.com/radio_buttons",
+   "texts": [
+    "Radio Buttons"
+   ]
+  },
+  {
+   "url": "https://the-internet.herokuapp.com/readonly",
+   "texts": [
+    "Read-only Inputs"
+   ]
+  },
+  {
+   "url": "https://the-internet.herokuapp.com/redirector",
+   "texts": [
+    "Redirect Link"
+   ]
+  },
+  {
+   "url": "https://the-internet.herokuapp.com/responsive",
+   "texts": [
+    "Responsive Layout"
+   ]
+  },
+  {
+   "url": "https://the-internet.herokuapp.com/spa",
+   "texts": [
+    "SPA Routing"
+   ]
+  },
+  {
+   "url": "https://the-internet.herokuapp.com/svg",
+   "texts": [
+    "SVG"
+   ]
+  },
+  {
+   "url": "https://the-internet.herokuapp.com/download_secure",
+   "texts": [
+    "Secure File Download"
+   ]
+  },
+  {
+   "url": "https://the-internet.herokuapp.com/shadowdom",
+   "texts": [
+    "Shadow DOM"
+   ]
+  },
+  {
+   "url": "https://the-internet.herokuapp.com/shifting_content",
+   "texts": [
+    "Shifting Content"
+   ]
+  },
+  {
+   "url": "https://the-internet.herokuapp.com/slow_api",
+   "texts": [
+    "Slow & Failing API"
+   ]
+  },
+  {
+   "url": "https://the-internet.herokuapp.com/slow",
+   "texts": [
+    "Slow Resources"
+   ]
+  },
+  {
+   "url": "https://the-internet.herokuapp.com/tables",
+   "texts": [
+    "Sortable Data Tables"
+   ]
+  },
+  {
+   "url": "https://the-internet.herokuapp.com/stale_element",
+   "texts": [
+    "Stale Element"
+   ]
+  },
+  {
+   "url": "https://the-internet.herokuapp.com/status_codes",
+   "texts": [
+    "Status Codes"
+   ]
+  },
+  {
+   "url": "https://the-internet.herokuapp.com/subdirectories",
+   "texts": [
+    "Subdirectories"
+   ]
+  },
+  {
+   "url": "https://the-internet.herokuapp.com/toasts",
+   "texts": [
+    "Toasts"
+   ]
+  },
+  {
+   "url": "https://the-internet.herokuapp.com/two_factor",
+   "texts": [
+    "Two-Factor Login"
+   ]
+  },
+  {
+   "url": "https://the-internet.herokuapp.com/typos",
+   "texts": [
+    "Typos"
+   ]
+  },
+  {
+   "url": "https://the-internet.herokuapp.com/virtual_list",
+   "texts": [
+    "Virtualized List"
+   ]
+  },
+  {
+   "url": "https://the-internet.herokuapp.com/visual_diff",
+   "texts": [
+    "Visual Differences"
+   ]
+  },
+  {
+   "url": "https://the-internet.herokuapp.com/tinymce",
+   "texts": [
+    "WYSIWYG Editor"
+   ]
+  },
+  {
+   "url": "https://the-internet.herokuapp.com/websocket",
+   "texts": [
+    "WebSocket"
+   ]
+  },
+  {
+   "url": "https://the-internet.herokuapp.com/accessibility_issues?fixed=true",
+   "texts": [
+    "Show the fixed page"
+   ]
+  }
+ ],
+ "version": 2,
+ "parent": null
+}

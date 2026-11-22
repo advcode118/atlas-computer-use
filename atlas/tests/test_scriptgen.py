@@ -1,0 +1,90 @@
+"""Offline checks for the model-written script path: static guard, grounding checks, verified-script cache."""
+import pytest
+
+from atlas import store
+from atlas.llm import parse_json
+from atlas.scriptgen import GuardError, grounding, guard
+
+
+@pytest.mark.parametrize("code", [
+    "import os\ndef run(page):\n    return 1",
+    "def run(page):\n    return open('x').read()",
+    "def run(page):\n    return page.__class__",
+    "def run(page):\n    p = page.context.new_page()\n    return 1",
+    "def helper(page):\n    return 1",
+    "def run(page:\n",
+])
+def test_guard_rejects(code):
+    with pytest.raises(GuardError):
+        guard(code)
+
+
+def test_parse_json_accepts_an_escaped_apostrophe():
+    # The verifier said pass and escaped the apostrophe. Strict JSON rejects that, so the task was failed.
+    raw = '{"verdict": "pass", "answer_span": "it\\\'s 3 bytes", "reason": "shown on the page", "next": ""}'
+    assert parse_json(raw)["verdict"] == "pass"
+    fenced = '```json\n{"verdict": "fail", "answer_span": "", "reason": "wrong page", "next": "open the manual"}\n```'
+    assert parse_json(fenced)["verdict"] == "fail"
+
+
+def test_guard_accepts_plain_playwright():
+    guard("import re\ndef run(page):\n    goto(page, 'https://x.org/')\n"
+          "    page.get_by_role('link', name='Docs', exact=True).click()\n    return page_title(page)")
+
+
+def _res(**k):
+    base = {"answer": "1.8m", "error": None, "final_url": "https://www.eso.org/public/vlt/", "final_text": "four movable 1.8m diameter ATs"}
+    return {**base, **k}
+
+
+def test_grounding_passes_verbatim_answer_on_site():
+    assert grounding(_res(), "www.eso.org") is None
+
+
+@pytest.mark.parametrize("res,needle", [
+    (_res(answer="1.8 metres"), "not verbatim"),
+    (_res(answer=""), "empty"),
+    (_res(error="RuntimeError: x"), "script error"),
+    (_res(final_url="https://evil.example.com/"), "off-site"),
+])
+def test_grounding_rejects(res, needle):
+    assert needle in grounding(res, "www.eso.org")
+
+
+def test_grounding_allows_subdomain_of_same_site():
+    assert grounding(_res(final_url="https://spec.commonmark.org/0.30/", answer="x", final_text="x"), "commonmark.org") is None
+
+
+def test_verified_script_cache_is_tied_to_active_version(tmp_path, monkeypatch):
+    monkeypatch.setattr(store, "DB", tmp_path / "t.db")
+    c = store.conn()
+    c.execute("INSERT INTO active VALUES ('s.org', 3, 'now', 'test')")
+    c.commit()
+    store.save_verified_script("s.org", "Open  the Docs", "/x.py")
+    assert store.verified_script("s.org", "open the docs") == "/x.py"
+    c.execute("UPDATE active SET version=4 WHERE site='s.org'")  # re-map / heal -> old scripts are not reused
+    c.commit()
+    assert store.verified_script("s.org", "open the docs") is None
+
+
+@pytest.mark.parametrize("code", [
+    "def run(page):\n    page.fill('input#password', 'x')\n    return 1",
+    "def run(page):\n    page.locator('input[type=password]').fill(v)\n    return 1",
+    "def run(page):\n    page.get_by_label('Password').fill(pwd)\n    return 1",
+    "def run(page):\n    page.click('#password')\n    page.keyboard.type(p)\n    return 1",
+])
+def test_guard_rejects_scripts_that_sign_in(code):
+    with pytest.raises(GuardError, match="credentials|keyboard"):
+        guard(code)
+
+
+def test_guard_allows_detecting_a_sign_in_form():
+    guard("def run(page):\n    if page.locator('input[type=password]').count():\n"
+          "        raise RuntimeError('SIGN_IN_REQUIRED: password form shown')\n    return page_title(page)")
+
+
+def test_guard_allows_a_password_the_user_gave_in_the_task():
+    task = "Register with user name alexexample and password Demo1234, then report the confirmation."
+    guard("def run(page):\n    page.fill('input[name=password]', 'Demo1234')\n    return 1", task)
+    with pytest.raises(GuardError):  # same field, value not from the task
+        guard("def run(page):\n    page.fill('input[name=password]', 'hunter2')\n    return 1", task)

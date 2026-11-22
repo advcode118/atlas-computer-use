@@ -1,0 +1,1749 @@
+[
+ {
+  "id": "dev3_nav_ffmpeg_ffprobe__rw",
+  "description": "Starting at the FFmpeg documentation index, go to the docs page of the FFmpeg command-line program that analyses multimedia streams and prints details about them.",
+  "start_url": "https://ffmpeg.org/documentation.html",
+  "expected_answer": "ffprobe Documentation",
+  "check_url_contains": "/ffprobe.html",
+  "end_markers": {
+   "host": "ffmpeg.org",
+   "url_contains": "/ffprobe.html",
+   "path_suffix": "/ffprobe.html",
+   "deny": [
+    "/search"
+   ]
+  },
+  "base_id": "dev3_nav_ffmpeg_ffprobe",
+  "variant": "reworded",
+  "evidence": {
+   "url": "https://ffmpeg.org/ffprobe.html",
+   "final_url": "https://ffmpeg.org/ffprobe.html",
+   "snippet": "ffprobe Documentation Table of Contents 1 Synopsis # TOC 2 Description # TOC 3 Options # TOC 3.1 Stre",
+   "method": "Playwright page load with plain Chrome UA; final URL + CU page text (PAGE_TEXT_JS) graded with eval.dev3.grade",
+   "checked": "2026-11-20"
+  }
+ },
+ {
+  "id": "dev3_nav_ffmpeg_ffprobe__nv",
+  "description": "From the FFmpeg documentation index, open the documentation page for FFmpeg's simple command-line media player.",
+  "start_url": "https://ffmpeg.org/documentation.html",
+  "expected_answer": "ffplay Documentation",
+  "check_url_contains": "/ffplay.html",
+  "end_markers": {
+   "host": "ffmpeg.org",
+   "url_contains": "/ffplay.html",
+   "path_suffix": "/ffplay.html",
+   "deny": [
+    "/search"
+   ]
+  },
+  "base_id": "dev3_nav_ffmpeg_ffprobe",
+  "variant": "new_value",
+  "evidence": {
+   "url": "https://ffmpeg.org/ffplay.html",
+   "final_url": "https://ffmpeg.org/ffplay.html",
+   "snippet": "ffplay Documentation Table of Contents 1 Synopsis # TOC 2 Description # TOC 3 Options # TOC 3.1 Stre",
+   "method": "Playwright page load with plain Chrome UA; final URL + CU page text (PAGE_TEXT_JS) graded with eval.dev3.grade",
+   "checked": "2026-11-20"
+  }
+ },
+ {
+  "id": "dev3_nav_mit_hamlet__rw",
+  "description": "Using MIT's Complete Works of William Shakespeare site, show the full text of the tragedy of the Prince of Denmark on a single page.",
+  "start_url": "https://shakespeare.mit.edu/",
+  "expected_answer": "Hamlet: Entire Play",
+  "check_url_contains": "/hamlet/full.html",
+  "end_markers": {
+   "host": "shakespeare.mit.edu",
+   "url_contains": "/hamlet/full.html",
+   "path_suffix": "/hamlet/full.html",
+   "deny": [
+    "/search"
+   ]
+  },
+  "base_id": "dev3_nav_mit_hamlet",
+  "variant": "reworded",
+  "evidence": {
+   "url": "https://shakespeare.mit.edu/hamlet/full.html",
+   "final_url": "https://shakespeare.mit.edu/hamlet/full.html",
+   "snippet": "<title>Hamlet: Entire Play</title>",
+   "method": "Playwright page load with plain Chrome UA; final URL + CU page text (PAGE_TEXT_JS) graded with eval.dev3.grade",
+   "checked": "2026-11-20"
+  }
+ },
+ {
+  "id": "dev3_nav_mit_hamlet__nv",
+  "description": "On MIT's Complete Works of William Shakespeare site, open the whole text of the tragedy about the Scottish thane who murders King Duncan as one single page.",
+  "start_url": "https://shakespeare.mit.edu/",
+  "expected_answer": "Macbeth: Entire Play",
+  "check_url_contains": "/macbeth/full.html",
+  "end_markers": {
+   "host": "shakespeare.mit.edu",
+   "url_contains": "/macbeth/full.html",
+   "path_suffix": "/macbeth/full.html",
+   "deny": [
+    "/search"
+   ]
+  },
+  "base_id": "dev3_nav_mit_hamlet",
+  "variant": "new_value",
+  "evidence": {
+   "url": "https://shakespeare.mit.edu/macbeth/full.html",
+   "final_url": "https://shakespeare.mit.edu/macbeth/full.html",
+   "snippet": "<title>Macbeth: Entire Play</title>",
+   "method": "Playwright page load with plain Chrome UA; final URL + CU page text (PAGE_TEXT_JS) graded with eval.dev3.grade",
+   "checked": "2026-11-20"
+  }
+ },
+ {
+  "id": "dev3_nav_fish_tutorial__rw",
+  "description": "Starting from the fish shell home page, go to the beginner's introductory guide in the current docs.",
+  "start_url": "https://fishshell.com/",
+  "expected_answer": "Tutorial",
+  "check_url_contains": "/docs/current/tutorial.html",
+  "end_markers": {
+   "host": "fishshell.com",
+   "url_contains": "/docs/current/tutorial.html",
+   "path_suffix": "/docs/current/tutorial.html",
+   "deny": [
+    "/search"
+   ]
+  },
+  "base_id": "dev3_nav_fish_tutorial",
+  "variant": "reworded",
+  "evidence": {
+   "url": "https://fishshell.com/docs/current/tutorial.html",
+   "final_url": "https://fishshell.com/docs/current/tutorial.html",
+   "snippet": "Navigation Documents Quick search Sections Tutorial Why fish? Getting started Learning fish Running Commands Getting Help Syntax Hi",
+   "method": "Playwright page load with plain Chrome UA; final URL + CU page text (PAGE_TEXT_JS) graded with eval.dev3.grade",
+   "checked": "2026-11-20"
+  }
+ },
+ {
+  "id": "dev3_nav_fish_tutorial__nv",
+  "description": "From the fish shell home page, open the frequently asked questions page in the current documentation.",
+  "start_url": "https://fishshell.com/",
+  "expected_answer": "Frequently asked questions",
+  "check_url_contains": "/docs/current/faq.html",
+  "end_markers": {
+   "host": "fishshell.com",
+   "url_contains": "/docs/current/faq.html",
+   "path_suffix": "/docs/current/faq.html",
+   "deny": [
+    "/search"
+   ]
+  },
+  "base_id": "dev3_nav_fish_tutorial",
+  "variant": "new_value",
+  "evidence": {
+   "url": "https://fishshell.com/docs/current/faq.html",
+   "final_url": "https://fishshell.com/docs/current/faq.html",
+   "snippet": "Navigation Documents Quick search Sections Frequently asked questions What is the equivalent to this thing from bash (or other shells)? How do I set ",
+   "method": "Playwright page load with plain Chrome UA; final URL + CU page text (PAGE_TEXT_JS) graded with eval.dev3.grade",
+   "checked": "2026-11-20"
+  }
+ },
+ {
+  "id": "dev3_nav_godot_gdscript__rw",
+  "description": "Starting at the Godot Engine docs home, go to the primary GDScript language reference page.",
+  "start_url": "https://docs.godotengine.org/en/stable/",
+  "expected_answer": "GDScript reference",
+  "check_url_contains": "/tutorials/scripting/gdscript/gdscript_basics.html",
+  "end_markers": {
+   "host": "docs.godotengine.org",
+   "url_contains": "/tutorials/scripting/gdscript/gdscript_basics.html",
+   "path_suffix": "/gdscript/gdscript_basics.html",
+   "deny": [
+    "/search"
+   ]
+  },
+  "base_id": "dev3_nav_godot_gdscript",
+  "variant": "reworded",
+  "evidence": {
+   "url": "https://docs.godotengine.org/en/stable/tutorials/scripting/gdscript/gdscript_basics.html",
+   "final_url": "https://docs.godotengine.org/en/stable/tutorials/scripting/gdscript/gdscript_basics.html",
+   "snippet": "GDScript reference History Example of GDScript Identifiers Keywords Operators Literals Anno",
+   "method": "Playwright page load with plain Chrome UA; final URL + CU page text (PAGE_TEXT_JS) graded with eval.dev3.grade",
+   "checked": "2026-11-20"
+  }
+ },
+ {
+  "id": "dev3_nav_godot_gdscript__nv",
+  "description": "From the Godot Engine documentation home, open the basics page for scripting in C#.",
+  "start_url": "https://docs.godotengine.org/en/stable/",
+  "expected_answer": "C# basics",
+  "check_url_contains": "/tutorials/scripting/c_sharp/c_sharp_basics.html",
+  "end_markers": {
+   "host": "docs.godotengine.org",
+   "url_contains": "/tutorials/scripting/c_sharp/c_sharp_basics.html",
+   "path_suffix": "/c_sharp/c_sharp_basics.html",
+   "deny": [
+    "/search"
+   ]
+  },
+  "base_id": "dev3_nav_godot_gdscript",
+  "variant": "new_value",
+  "evidence": {
+   "url": "https://docs.godotengine.org/en/stable/tutorials/scripting/c_sharp/c_sharp_basics.html",
+   "final_url": "https://docs.godotengine.org/en/stable/tutorials/scripting/c_sharp/c_sharp_basics.html",
+   "snippet": "C# basics Introduction Prerequisites Configuring an external editor JetBrains Rider ",
+   "method": "Playwright page load with plain Chrome UA; final URL + CU page text (PAGE_TEXT_JS) graded with eval.dev3.grade",
+   "checked": "2026-11-20"
+  }
+ },
+ {
+  "id": "dev3_nav_mysql_json__rw",
+  "description": "Go to the section of the MySQL 8.4 Reference Manual that covers the data type used to store JSON documents.",
+  "start_url": "https://dev.mysql.com/doc/refman/8.4/en/",
+  "expected_answer": "The JSON Data Type",
+  "check_url_contains": "/doc/refman/8.4/en/json.html",
+  "end_markers": {
+   "host": "dev.mysql.com",
+   "url_contains": "/doc/refman/8.4/en/json.html",
+   "path_suffix": "/en/json.html",
+   "deny": [
+    "/search"
+   ]
+  },
+  "base_id": "dev3_nav_mysql_json",
+  "variant": "reworded",
+  "evidence": {
+   "url": "https://dev.mysql.com/doc/refman/8.4/en/json.html",
+   "final_url": "https://dev.mysql.com/doc/refman/8.4/en/json.html",
+   "snippet": "13.5 The JSON Data Type Partial Updates of JSON Values Creating JSON Values Normalization, Merging, and",
+   "method": "Playwright page load with plain Chrome UA; final URL + CU page text (PAGE_TEXT_JS) graded with eval.dev3.grade",
+   "checked": "2026-11-20"
+  }
+ },
+ {
+  "id": "dev3_nav_mysql_json__nv",
+  "description": "In the MySQL 8.4 Reference Manual, open the section that describes the ENUM string data type.",
+  "start_url": "https://dev.mysql.com/doc/refman/8.4/en/",
+  "expected_answer": "The ENUM Type",
+  "check_url_contains": "/doc/refman/8.4/en/enum.html",
+  "end_markers": {
+   "host": "dev.mysql.com",
+   "url_contains": "/doc/refman/8.4/en/enum.html",
+   "path_suffix": "/en/enum.html",
+   "deny": [
+    "/search"
+   ]
+  },
+  "base_id": "dev3_nav_mysql_json",
+  "variant": "new_value",
+  "evidence": {
+   "url": "https://dev.mysql.com/doc/refman/8.4/en/enum.html",
+   "final_url": "https://dev.mysql.com/doc/refman/8.4/en/enum.html",
+   "snippet": "13.3.5 The ENUM Type Creating and Using ENUM Columns Index Values for Enumeration Literals Handling ",
+   "method": "Playwright page load with plain Chrome UA; final URL + CU page text (PAGE_TEXT_JS) graded with eval.dev3.grade",
+   "checked": "2026-11-20"
+  }
+ },
+ {
+  "id": "dev3_nav_commonmark_030__rw",
+  "description": "Starting at the CommonMark home page, go to the CommonMark spec version released in June 2021.",
+  "start_url": "https://commonmark.org/",
+  "expected_answer": "Version 0.30 (2021-06-19)",
+  "check_url_contains": "/0.30/",
+  "end_markers": {
+   "host": "spec.commonmark.org",
+   "url_contains": "/0.30/",
+   "path_suffix": "/0.30/",
+   "deny": [
+    "/search"
+   ]
+  },
+  "base_id": "dev3_nav_commonmark_030",
+  "variant": "reworded",
+  "evidence": {
+   "url": "https://spec.commonmark.org/0.30/",
+   "final_url": "https://spec.commonmark.org/0.30/",
+   "snippet": "sted emphasis and links look for link or image process emphasis CommonMark Spec Version 0.30 (2021-06-19) John MacFarlane This is an older version of the spec. For the most recent versi",
+   "method": "Playwright page load with plain Chrome UA; final URL + CU page text (PAGE_TEXT_JS) graded with eval.dev3.grade",
+   "checked": "2026-11-20"
+  }
+ },
+ {
+  "id": "dev3_nav_commonmark_030__nv",
+  "description": "From the CommonMark home page, open the version of the CommonMark specification that was published in April 2019.",
+  "start_url": "https://commonmark.org/",
+  "expected_answer": "Version 0.29 (2019-04-06)",
+  "check_url_contains": "/0.29/",
+  "end_markers": {
+   "host": "spec.commonmark.org",
+   "url_contains": "/0.29/",
+   "path_suffix": "/0.29/",
+   "deny": [
+    "/search"
+   ]
+  },
+  "base_id": "dev3_nav_commonmark_030",
+  "variant": "new_value",
+  "evidence": {
+   "url": "https://spec.commonmark.org/0.29/",
+   "final_url": "https://spec.commonmark.org/0.29/",
+   "snippet": "sted emphasis and links look for link or image process emphasis CommonMark Spec Version 0.29 (2019-04-06) John MacFarlane This is an older version of the spec. For the most recent versi",
+   "method": "Playwright page load with plain Chrome UA; final URL + CU page text (PAGE_TEXT_JS) graded with eval.dev3.grade",
+   "checked": "2026-11-20"
+  }
+ },
+ {
+  "id": "dev3_nav_freedesktop_desktop_entry__rw",
+  "description": "Starting at the freedesktop.org specifications index, go to the newest version of the spec that defines .desktop application launcher files.",
+  "start_url": "https://specifications.freedesktop.org/",
+  "expected_answer": "Desktop Entry Specification",
+  "check_url_contains": "/desktop-entry/latest/",
+  "end_markers": {
+   "host": "specifications.freedesktop.org",
+   "url_contains": "/desktop-entry/latest/",
+   "path_suffix": "/desktop-entry/latest/",
+   "deny": [
+    "/search"
+   ]
+  },
+  "base_id": "dev3_nav_freedesktop_desktop_entry",
+  "variant": "reworded",
+  "evidence": {
+   "url": "https://specifications.freedesktop.org/desktop-entry/latest/",
+   "final_url": "https://specifications.freedesktop.org/desktop-entry/latest/",
+   "snippet": "Desktop Entry Specification # 1 Introduction # Jump to content Jump to page navigation: previous page [acce",
+   "method": "Playwright page load with plain Chrome UA; final URL + CU page text (PAGE_TEXT_JS) graded with eval.dev3.grade",
+   "checked": "2026-11-20"
+  }
+ },
+ {
+  "id": "dev3_nav_freedesktop_desktop_entry__nv",
+  "description": "From the freedesktop.org specifications index, open the latest version of the specification for icon themes.",
+  "start_url": "https://specifications.freedesktop.org/",
+  "expected_answer": "Icon Theme Specification",
+  "check_url_contains": "/icon-theme/latest/",
+  "end_markers": {
+   "host": "specifications.freedesktop.org",
+   "url_contains": "/icon-theme/latest/",
+   "path_suffix": "/icon-theme/latest/",
+   "deny": [
+    "/search"
+   ]
+  },
+  "base_id": "dev3_nav_freedesktop_desktop_entry",
+  "variant": "new_value",
+  "evidence": {
+   "url": "https://specifications.freedesktop.org/icon-theme/latest/",
+   "final_url": "https://specifications.freedesktop.org/icon-theme/latest/",
+   "snippet": "Icon Theme Specification # 1 Overview # 2 Definitions # 3 Directory Layout # 4 File Formats # TABLE 1: S",
+   "method": "Playwright page load with plain Chrome UA; final URL + CU page text (PAGE_TEXT_JS) graded with eval.dev3.grade",
+   "checked": "2026-11-20"
+  }
+ },
+ {
+  "id": "dev3_nav_erlang_getting_started__rw",
+  "description": "In the Erlang/OTP docs, go to the opening page of the Getting Started With Erlang user's guide.",
+  "start_url": "https://www.erlang.org/doc/",
+  "expected_answer": "Introduction",
+  "check_url_contains": "/doc/system/getting_started.html",
+  "end_markers": {
+   "host": "www.erlang.org",
+   "url_contains": "/doc/system/getting_started.html",
+   "path_suffix": "/system/getting_started.html",
+   "deny": [
+    "/search"
+   ]
+  },
+  "base_id": "dev3_nav_erlang_getting_started",
+  "variant": "reworded",
+  "evidence": {
+   "url": "https://www.erlang.org/doc/system/getting_started.html",
+   "final_url": "https://www.erlang.org/doc/system/getting_started.html",
+   "snippet": "Introduction Prerequisites Omitted Topics Search documentation of Erlang System Documentatio",
+   "method": "Playwright page load with plain Chrome UA; final URL + CU page text (PAGE_TEXT_JS) graded with eval.dev3.grade",
+   "checked": "2026-11-20"
+  }
+ },
+ {
+  "id": "dev3_nav_erlang_getting_started__nv",
+  "description": "From the Erlang/OTP documentation, open the first page of the Efficiency Guide user's guide.",
+  "start_url": "https://www.erlang.org/doc/",
+  "expected_answer": "Introduction",
+  "check_url_contains": "/doc/system/efficiency_guide.html",
+  "end_markers": {
+   "host": "www.erlang.org",
+   "url_contains": "/doc/system/efficiency_guide.html",
+   "path_suffix": "/system/efficiency_guide.html",
+   "deny": [
+    "/search"
+   ]
+  },
+  "base_id": "dev3_nav_erlang_getting_started",
+  "variant": "new_value",
+  "evidence": {
+   "url": "https://www.erlang.org/doc/system/efficiency_guide.html",
+   "final_url": "https://www.erlang.org/doc/system/efficiency_guide.html",
+   "snippet": "Introduction Purpose Prerequisites Search documentation of Erlang System Documentation Setti",
+   "method": "Playwright page load with plain Chrome UA; final URL + CU page text (PAGE_TEXT_JS) graded with eval.dev3.grade",
+   "checked": "2026-11-20"
+  }
+ },
+ {
+  "id": "dev3_nav_mslearn_keywords__rw",
+  "description": "Starting at Microsoft Learn's C# documentation home, go to the language reference page listing every reserved and contextual C# keyword.",
+  "start_url": "https://learn.microsoft.com/en-us/dotnet/csharp/",
+  "expected_answer": "C# keywords",
+  "check_url_contains": "/dotnet/csharp/language-reference/keywords/",
+  "end_markers": {
+   "host": "learn.microsoft.com",
+   "url_contains": "/dotnet/csharp/language-reference/keywords/",
+   "path_suffix": "/language-reference/keywords/",
+   "deny": [
+    "/search"
+   ]
+  },
+  "base_id": "dev3_nav_mslearn_keywords",
+  "variant": "reworded",
+  "evidence": {
+   "url": "https://learn.microsoft.com/en-us/dotnet/csharp/language-reference/keywords/",
+   "final_url": "https://learn.microsoft.com/en-us/dotnet/csharp/language-reference/keywords/",
+   "snippet": "Microsoft Ignite C# keywords In this article Contextual keywords Feedback Additional resources In this artic",
+   "method": "Playwright page load with plain Chrome UA; final URL + CU page text (PAGE_TEXT_JS) graded with eval.dev3.grade",
+   "checked": "2026-11-20"
+  }
+ },
+ {
+  "id": "dev3_nav_mslearn_keywords__nv",
+  "description": "From Microsoft Learn's C# documentation home, open the language reference page that gives an overview of all of C#'s operators and expressions.",
+  "start_url": "https://learn.microsoft.com/en-us/dotnet/csharp/",
+  "expected_answer": "C# operators and expressions",
+  "check_url_contains": "/dotnet/csharp/language-reference/operators/",
+  "end_markers": {
+   "host": "learn.microsoft.com",
+   "url_contains": "/dotnet/csharp/language-reference/operators/",
+   "path_suffix": "/language-reference/operators/",
+   "deny": [
+    "/search"
+   ]
+  },
+  "base_id": "dev3_nav_mslearn_keywords",
+  "variant": "new_value",
+  "evidence": {
+   "url": "https://learn.microsoft.com/en-us/dotnet/csharp/language-reference/operators/",
+   "final_url": "https://learn.microsoft.com/en-us/dotnet/csharp/language-reference/operators/",
+   "snippet": "Microsoft Ignite C# operators and expressions In this article Operator precedence Operator associativity Operand evaluation C",
+   "method": "Playwright page load with plain Chrome UA; final URL + CU page text (PAGE_TEXT_JS) graded with eval.dev3.grade",
+   "checked": "2026-11-20"
+  }
+ },
+ {
+  "id": "dev3_nav_express_middleware__rw",
+  "description": "Starting at the Express.js home page, go to the guide that shows how to use middleware in an Express application.",
+  "start_url": "https://expressjs.com/",
+  "expected_answer": "Using middleware",
+  "check_url_contains": "/guide/using-middleware",
+  "end_markers": {
+   "host": "expressjs.com",
+   "url_contains": "/guide/using-middleware",
+   "path_suffix": "/guide/using-middleware/",
+   "deny": [
+    "/search"
+   ]
+  },
+  "base_id": "dev3_nav_express_middleware",
+  "variant": "reworded",
+  "evidence": {
+   "url": "https://expressjs.com/en/guide/using-middleware/",
+   "final_url": "https://expressjs.com/en/guide/using-middleware/",
+   "snippet": " Migration guides Advanced topics express() Application Request Response Router Using middleware Application-level middleware Middleware without a mount path Middleware mounted",
+   "method": "Playwright page load with plain Chrome UA; final URL + CU page text (PAGE_TEXT_JS) graded with eval.dev3.grade",
+   "checked": "2026-11-20"
+  }
+ },
+ {
+  "id": "dev3_nav_express_middleware__nv",
+  "description": "From the Express.js home page, open the guide page that explains routing in an Express app.",
+  "start_url": "https://expressjs.com/",
+  "expected_answer": "Routing",
+  "check_url_contains": "/guide/routing",
+  "end_markers": {
+   "host": "expressjs.com",
+   "url_contains": "/guide/routing",
+   "path_suffix": "/guide/routing/",
+   "deny": [
+    "/search"
+   ]
+  },
+  "base_id": "dev3_nav_express_middleware",
+  "variant": "new_value",
+  "evidence": {
+   "url": "https://expressjs.com/en/guide/routing/",
+   "final_url": "https://expressjs.com/en/guide/routing/",
+   "snippet": " Migration guides Advanced topics express() Application Request Response Router Routing Route methods Route paths Note String paths Warning Caution Regular expressions",
+   "method": "Playwright page load with plain Chrome UA; final URL + CU page text (PAGE_TEXT_JS) graded with eval.dev3.grade",
+   "checked": "2026-11-20"
+  }
+ },
+ {
+  "id": "dev3_value_commonmark_028__rw",
+  "description": "On the CommonMark site, locate the page listing every version of the spec and give the release date shown there for version 0.28.",
+  "start_url": "https://commonmark.org/",
+  "expected_answer": "2017-08-01",
+  "check_url_contains": "spec.commonmark.org",
+  "end_markers": {
+   "host": "spec.commonmark.org",
+   "url_contains": "spec.commonmark.org",
+   "deny": [
+    "/search"
+   ],
+   "answer_in_text": "2017-08-01"
+  },
+  "base_id": "dev3_value_commonmark_028",
+  "variant": "reworded",
+  "evidence": {
+   "url": "https://spec.commonmark.org/",
+   "final_url": "https://spec.commonmark.org/",
+   "snippet": "(view changes | test cases) 0.29 (2019-04-06) (view changes | test cases) 0.28 (2017-08-01) (view changes | test cases) 0.27 (2016-11-18) (view changes | test cases) 0.26",
+   "method": "Playwright page load with plain Chrome UA; final URL + CU page text (PAGE_TEXT_JS) graded with eval.dev3.grade",
+   "checked": "2026-11-20"
+  }
+ },
+ {
+  "id": "dev3_value_commonmark_028__nv",
+  "description": "On the CommonMark site, find the list of all versions of the specification and report the release date of version 0.27, as written there.",
+  "start_url": "https://commonmark.org/",
+  "expected_answer": "2016-11-18",
+  "check_url_contains": "spec.commonmark.org",
+  "end_markers": {
+   "host": "spec.commonmark.org",
+   "url_contains": "spec.commonmark.org",
+   "deny": [
+    "/search"
+   ],
+   "answer_in_text": "2016-11-18"
+  },
+  "base_id": "dev3_value_commonmark_028",
+  "variant": "new_value",
+  "evidence": {
+   "url": "https://spec.commonmark.org/",
+   "final_url": "https://spec.commonmark.org/",
+   "snippet": "(view changes | test cases) 0.28 (2017-08-01) (view changes | test cases) 0.27 (2016-11-18) (view changes | test cases) 0.26 (2016-07-15) (view changes | test cases) 0.25",
+   "method": "Playwright page load with plain Chrome UA; final URL + CU page text (PAGE_TEXT_JS) graded with eval.dev3.grade",
+   "checked": "2026-11-20"
+  }
+ },
+ {
+  "id": "dev3_value_ffmpeg_codename__rw",
+  "description": "In the FFmpeg download pages, locate the older releases list and give the codename of the FFmpeg 5.0 release line.",
+  "start_url": "https://ffmpeg.org/download.html",
+  "expected_answer": "Lorentz",
+  "check_url_contains": "/olddownload.html",
+  "end_markers": {
+   "host": "ffmpeg.org",
+   "url_contains": "/olddownload.html",
+   "path_suffix": "/olddownload.html",
+   "deny": [
+    "/search"
+   ],
+   "answer_in_text": "Lorentz"
+  },
+  "base_id": "dev3_value_ffmpeg_codename",
+  "variant": "reworded",
+  "evidence": {
+   "url": "https://ffmpeg.org/olddownload.html",
+   "final_url": "https://ffmpeg.org/olddownload.html",
+   "snippet": "Old releases FFmpeg 7.0.3 \"Dijkstra\" FFmpeg 6.0.1 \"Von Neumann\" FFmpeg 5.0.3 \"Lorentz\" FFmpeg 4.3.9 \"4:3\" FFmpeg 4.2.11 \"Ada\" FFmpeg 4.1.11 \"al-Khwarizmi\" FFmpeg 4.0",
+   "method": "Playwright page load with plain Chrome UA; final URL + CU page text (PAGE_TEXT_JS) graded with eval.dev3.grade",
+   "checked": "2026-11-20"
+  }
+ },
+ {
+  "id": "dev3_value_ffmpeg_codename__nv",
+  "description": "On the FFmpeg download pages, find the list of older releases and report the codename of the FFmpeg 3.4 release line.",
+  "start_url": "https://ffmpeg.org/download.html",
+  "expected_answer": "Cantor",
+  "check_url_contains": "/olddownload.html",
+  "end_markers": {
+   "host": "ffmpeg.org",
+   "url_contains": "/olddownload.html",
+   "path_suffix": "/olddownload.html",
+   "deny": [
+    "/search"
+   ],
+   "answer_in_text": "Cantor"
+  },
+  "base_id": "dev3_value_ffmpeg_codename",
+  "variant": "new_value",
+  "evidence": {
+   "url": "https://ffmpeg.org/olddownload.html",
+   "final_url": "https://ffmpeg.org/olddownload.html",
+   "snippet": "mpeg 4.2.11 \"Ada\" FFmpeg 4.1.11 \"al-Khwarizmi\" FFmpeg 4.0.6 \"Wu\" FFmpeg 3.4.14 \"Cantor\" FFmpeg 3.3.9 \"Hilbert\" FFmpeg 3.2.19 \"Hypatia\" FFmpeg 3.1.11 \"Laplace\" FFmpeg ",
+   "method": "Playwright page load with plain Chrome UA; final URL + CU page text (PAGE_TEXT_JS) graded with eval.dev3.grade",
+   "checked": "2026-11-20"
+  }
+ },
+ {
+  "id": "dev3_value_mysql_mediumint__rw",
+  "description": "Using the MySQL 8.4 Reference Manual, locate the data type storage requirements and give the storage a MEDIUMINT column requires.",
+  "start_url": "https://dev.mysql.com/doc/refman/8.4/en/",
+  "expected_answer": "3 bytes",
+  "check_url_contains": "/doc/refman/8.4/en/storage-requirements.html",
+  "end_markers": {
+   "host": "dev.mysql.com",
+   "url_contains": "/doc/refman/8.4/en/storage-requirements.html",
+   "path_suffix": "/storage-requirements.html",
+   "deny": [
+    "/search"
+   ],
+   "answer_in_text": "3 bytes"
+  },
+  "base_id": "dev3_value_mysql_mediumint",
+  "variant": "reworded",
+  "evidence": {
+   "url": "https://dev.mysql.com/doc/refman/8.4/en/storage-requirements.html",
+   "final_url": "https://dev.mysql.com/doc/refman/8.4/en/storage-requirements.html",
+   "snippet": "quirements Data Type Storage Required TINYINT 1 byte SMALLINT 2 bytes MEDIUMINT 3 bytes INT, INTEGER 4 bytes BIGINT 8 bytes FLOAT(p) 4 bytes if 0 <= p <= 24, 8 bytes i",
+   "method": "Playwright page load with plain Chrome UA; final URL + CU page text (PAGE_TEXT_JS) graded with eval.dev3.grade",
+   "checked": "2026-11-20"
+  }
+ },
+ {
+  "id": "dev3_value_mysql_mediumint__nv",
+  "description": "In the MySQL 8.4 Reference Manual, find the data type storage requirements and report how much storage a BIGINT column needs.",
+  "start_url": "https://dev.mysql.com/doc/refman/8.4/en/",
+  "expected_answer": "8 bytes",
+  "check_url_contains": "/doc/refman/8.4/en/storage-requirements.html",
+  "end_markers": {
+   "host": "dev.mysql.com",
+   "url_contains": "/doc/refman/8.4/en/storage-requirements.html",
+   "path_suffix": "/storage-requirements.html",
+   "deny": [
+    "/search"
+   ],
+   "answer_in_text": "8 bytes"
+  },
+  "base_id": "dev3_value_mysql_mediumint",
+  "variant": "new_value",
+  "evidence": {
+   "url": "https://dev.mysql.com/doc/refman/8.4/en/storage-requirements.html",
+   "final_url": "https://dev.mysql.com/doc/refman/8.4/en/storage-requirements.html",
+   "snippet": "ter table is defined with more than 32 NULL columns up to 64 NULL columns, then 8 bytes per row are reserved.) Every table using the NDB storage engine requires a prim",
+   "method": "Playwright page load with plain Chrome UA; final URL + CU page text (PAGE_TEXT_JS) graded with eval.dev3.grade",
+   "checked": "2026-11-20"
+  }
+ },
+ {
+  "id": "dev3_value_colorhexa_websafe__rw",
+  "description": "Look up hex color ff7f50 on ColorHexa and give the closest web safe color listed for it, including the leading hash sign.",
+  "start_url": "https://www.colorhexa.com/",
+  "expected_answer": "#ff6666",
+  "check_url_contains": "/ff7f50",
+  "end_markers": {
+   "host": "www.colorhexa.com",
+   "url_contains": "/ff7f50",
+   "path_suffix": "/ff7f50",
+   "deny": [
+    "/search"
+   ],
+   "answer_in_text": "#ff6666"
+  },
+  "base_id": "dev3_value_colorhexa_websafe",
+  "variant": "reworded",
+  "evidence": {
+   "url": "https://www.colorhexa.com/ff7f50",
+   "final_url": "https://www.colorhexa.com/ff7f50",
+   "snippet": "x could be obtained by blending #fffea0 with #ff0000. Closest websafe color is: #ff6666. Browse Art Prints R 100 G 50 B 31 RGB color chart C 0 M 50 Y 69 K 0 CMYK color",
+   "method": "Playwright page load with plain Chrome UA; final URL + CU page text (PAGE_TEXT_JS) graded with eval.dev3.grade",
+   "checked": "2026-11-20"
+  }
+ },
+ {
+  "id": "dev3_value_colorhexa_websafe__nv",
+  "description": "On ColorHexa, look up the hex color 6495ed and report the closest web safe color it gives, with the leading hash sign.",
+  "start_url": "https://www.colorhexa.com/",
+  "expected_answer": "#6699ff",
+  "check_url_contains": "/6495ed",
+  "end_markers": {
+   "host": "www.colorhexa.com",
+   "url_contains": "/6495ed",
+   "path_suffix": "/6495ed",
+   "deny": [
+    "/search"
+   ],
+   "answer_in_text": "#6699ff"
+  },
+  "base_id": "dev3_value_colorhexa_websafe",
+  "variant": "new_value",
+  "evidence": {
+   "url": "https://www.colorhexa.com/6495ed",
+   "final_url": "https://www.colorhexa.com/6495ed",
+   "snippet": "x could be obtained by blending #c8ffff with #002bdb. Closest websafe color is: #6699ff. Browse Art Prints R 39 G 58 B 93 RGB color chart C 58 M 37 Y 0 K 7 CMYK color ",
+   "method": "Playwright page load with plain Chrome UA; final URL + CU page text (PAGE_TEXT_JS) graded with eval.dev3.grade",
+   "checked": "2026-11-20"
+  }
+ },
+ {
+  "id": "dev3_value_fileformat_snowman__rw",
+  "description": "Using FileFormat.Info, go to the Unicode character page for SNOWMAN (U+2603) and give its UTF-8 hex encoding, with the 0x prefixes as shown on the page.",
+  "start_url": "https://www.fileformat.info/info/unicode/",
+  "expected_answer": "0xE2 0x98 0x83",
+  "check_url_contains": "/info/unicode/char/2603/",
+  "end_markers": {
+   "host": "www.fileformat.info",
+   "url_contains": "/info/unicode/char/2603/",
+   "path_suffix": "/char/2603/index.htm",
+   "deny": [
+    "/search",
+    "search.htm"
+   ],
+   "answer_in_text": "0xE2 0x98 0x83"
+  },
+  "base_id": "dev3_value_fileformat_snowman",
+  "variant": "reworded",
+  "evidence": {
+   "url": "https://www.fileformat.info/info/unicode/char/2603/index.htm",
+   "final_url": "https://www.fileformat.info/info/unicode/char/2603/index.htm",
+   "snippet": "ML Entity (hex) &#x2603; How to type in Microsoft Windows Alt +2603 UTF-8 (hex) 0xE2 0x98 0x83 (e29883) UTF-8 (binary) 11100010:10011000:10000011 UTF-16 (hex) 0x2603 (2603) U",
+   "method": "Playwright page load with plain Chrome UA; final URL + CU page text (PAGE_TEXT_JS) graded with eval.dev3.grade",
+   "checked": "2026-11-20"
+  }
+ },
+ {
+  "id": "dev3_value_fileformat_snowman__nv",
+  "description": "On FileFormat.Info, open the Unicode character page for UMBRELLA (U+2602) and report its UTF-8 encoding in hex, written with 0x prefixes as on the page.",
+  "start_url": "https://www.fileformat.info/info/unicode/",
+  "expected_answer": "0xE2 0x98 0x82",
+  "check_url_contains": "/info/unicode/char/2602/",
+  "end_markers": {
+   "host": "www.fileformat.info",
+   "url_contains": "/info/unicode/char/2602/",
+   "path_suffix": "/char/2602/index.htm",
+   "deny": [
+    "/search",
+    "search.htm"
+   ],
+   "answer_in_text": "0xE2 0x98 0x82"
+  },
+  "base_id": "dev3_value_fileformat_snowman",
+  "variant": "new_value",
+  "evidence": {
+   "url": "https://www.fileformat.info/info/unicode/char/2602/index.htm",
+   "final_url": "https://www.fileformat.info/info/unicode/char/2602/index.htm",
+   "snippet": "ML Entity (hex) &#x2602; How to type in Microsoft Windows Alt +2602 UTF-8 (hex) 0xE2 0x98 0x82 (e29882) UTF-8 (binary) 11100010:10011000:10000010 UTF-16 (hex) 0x2602 (2602) U",
+   "method": "Playwright page load with plain Chrome UA; final URL + CU page text (PAGE_TEXT_JS) graded with eval.dev3.grade",
+   "checked": "2026-11-20"
+  }
+ },
+ {
+  "id": "dev3_value_exif_gpsaltref__rw",
+  "description": "Using ExifTool's tag name docs, go to the table of GPS tags and give the hex tag ID listed for GPSAltitudeRef.",
+  "start_url": "https://exiftool.org/TagNames/",
+  "expected_answer": "0x0005",
+  "check_url_contains": "/TagNames/GPS.html",
+  "end_markers": {
+   "host": "exiftool.org",
+   "url_contains": "/TagNames/GPS.html",
+   "path_suffix": "/TagNames/GPS.html",
+   "deny": [
+    "/search"
+   ],
+   "answer_in_text": "0x0005"
+  },
+  "base_id": "dev3_value_exif_gpsaltref",
+  "variant": "reworded",
+  "evidence": {
+   "url": "https://exiftool.org/TagNames/GPS.html",
+   "final_url": "https://exiftool.org/TagNames/GPS.html",
+   "snippet": "ng E, East, W or West) 'E' = East 'W' = West 0x0004 GPSLongitude rational64u[3] 0x0005 GPSAltitudeRef int8u (ExifTool will also accept number when writing this tag wi",
+   "method": "Playwright page load with plain Chrome UA; final URL + CU page text (PAGE_TEXT_JS) graded with eval.dev3.grade",
+   "checked": "2026-11-20"
+  }
+ },
+ {
+  "id": "dev3_value_exif_gpsaltref__nv",
+  "description": "In ExifTool's tag name documentation, open the GPS tags table and report the hexadecimal tag ID of GPSSpeedRef.",
+  "start_url": "https://exiftool.org/TagNames/",
+  "expected_answer": "0x000c",
+  "check_url_contains": "/TagNames/GPS.html",
+  "end_markers": {
+   "host": "exiftool.org",
+   "url_contains": "/TagNames/GPS.html",
+   "path_suffix": "/TagNames/GPS.html",
+   "deny": [
+    "/search"
+   ],
+   "answer_in_text": "0x000c"
+  },
+  "base_id": "dev3_value_exif_gpsaltref",
+  "variant": "new_value",
+  "evidence": {
+   "url": "https://exiftool.org/TagNames/GPS.html",
+   "final_url": "https://exiftool.org/TagNames/GPS.html",
+   "snippet": "Dimensional Measurement 3 = 3-Dimensional Measurement 0x000b GPSDOP rational64u 0x000c GPSSpeedRef string[2] 'K' = km/h 'M' = mph 'N' = knots 0x000d GPSSpeed rational",
+   "method": "Playwright page load with plain Chrome UA; final URL + CU page text (PAGE_TEXT_JS) graded with eval.dev3.grade",
+   "checked": "2026-11-20"
+  }
+ },
+ {
+  "id": "dev3_value_crummy_bs3__rw",
+  "description": "Starting at crummy.com, go to the Beautiful Soup project page and give the version number of the last Beautiful Soup 3 release.",
+  "start_url": "https://www.crummy.com/",
+  "expected_answer": "3.2.2",
+  "check_url_contains": "/software/BeautifulSoup/",
+  "end_markers": {
+   "host": "www.crummy.com",
+   "url_contains": "/software/BeautifulSoup/",
+   "path_suffix": "/software/BeautifulSoup/",
+   "deny": [
+    "/search"
+   ],
+   "answer_in_text": "3.2.2"
+  },
+  "base_id": "dev3_value_crummy_bs3",
+  "variant": "reworded",
+  "evidence": {
+   "url": "https://www.crummy.com/software/BeautifulSoup/",
+   "final_url": "https://www.crummy.com/software/BeautifulSoup/",
+   "snippet": "3 documentation. The current and hopefully final release of Beautiful Soup 3 is 3.2.2 (October 5, 2019). It's the BeautifulSoup package on pip. It's also available a",
+   "method": "Playwright page load with plain Chrome UA; final URL + CU page text (PAGE_TEXT_JS) graded with eval.dev3.grade",
+   "checked": "2026-11-20"
+  }
+ },
+ {
+  "id": "dev3_value_crummy_bs3__nv",
+  "description": "From crummy.com, go to the Beautiful Soup project page and report the version number of the current Beautiful Soup 4 release.",
+  "start_url": "https://www.crummy.com/",
+  "expected_answer": "4.14.3",
+  "check_url_contains": "/software/BeautifulSoup/",
+  "end_markers": {
+   "host": "www.crummy.com",
+   "url_contains": "/software/BeautifulSoup/",
+   "path_suffix": "/software/BeautifulSoup/",
+   "deny": [
+    "/search"
+   ],
+   "answer_in_text": "4.14.3"
+  },
+  "base_id": "dev3_value_crummy_bs3",
+  "variant": "new_value",
+  "evidence": {
+   "url": "https://www.crummy.com/software/BeautifulSoup/",
+   "final_url": "https://www.crummy.com/software/BeautifulSoup/",
+   "snippet": "ful Soup. Thanks! Download Beautiful Soup The current release is Beautiful Soup 4.14.3 (November 30, 2025). You can install Beautiful Soup 4 with pip install beautifu",
+   "method": "Playwright page load with plain Chrome UA; final URL + CU page text (PAGE_TEXT_JS) graded with eval.dev3.grade",
+   "checked": "2026-11-20"
+  }
+ },
+ {
+  "id": "dev3_value_eso_vlt_at__rw",
+  "description": "On ESO's public site, go to the Very Large Telescope page and give the diameter of the movable Auxiliary Telescopes.",
+  "start_url": "https://www.eso.org/public/",
+  "expected_answer": "1.8m",
+  "check_url_contains": "/teles-instr/paranal-observatory/vlt/",
+  "end_markers": {
+   "host": "www.eso.org",
+   "url_contains": "/teles-instr/paranal-observatory/vlt/",
+   "path_suffix": "/paranal-observatory/vlt/",
+   "deny": [
+    "/search"
+   ],
+   "answer_in_text": "1.8m"
+  },
+  "base_id": "dev3_value_eso_vlt_at",
+  "variant": "reworded",
+  "evidence": {
+   "url": "https://www.eso.org/public/teles-instr/paranal-observatory/vlt/",
+   "final_url": "https://www.eso.org/public/teles-instr/paranal-observatory/vlt/",
+   "snippet": "ing of four Unit Telescopes with main mirrors of 8.2m diameter and four movable 1.8m diameter Auxiliary Telescopes. The telescopes can work together, to form a gian",
+   "method": "Playwright page load with plain Chrome UA; final URL + CU page text (PAGE_TEXT_JS) graded with eval.dev3.grade",
+   "checked": "2026-11-20"
+  }
+ },
+ {
+  "id": "dev3_value_eso_vlt_at__nv",
+  "description": "On ESO's public website, open the page about the Very Large Telescope and report the diameter of the main mirrors of its Unit Telescopes.",
+  "start_url": "https://www.eso.org/public/",
+  "expected_answer": "8.2m",
+  "check_url_contains": "/teles-instr/paranal-observatory/vlt/",
+  "end_markers": {
+   "host": "www.eso.org",
+   "url_contains": "/teles-instr/paranal-observatory/vlt/",
+   "path_suffix": "/paranal-observatory/vlt/",
+   "deny": [
+    "/search"
+   ],
+   "answer_in_text": "8.2m"
+  },
+  "base_id": "dev3_value_eso_vlt_at",
+  "variant": "new_value",
+  "evidence": {
+   "url": "https://www.eso.org/public/teles-instr/paranal-observatory/vlt/",
+   "final_url": "https://www.eso.org/public/teles-instr/paranal-observatory/vlt/",
+   "snippet": "ced optical telescopes, consisting of four Unit Telescopes with main mirrors of 8.2m diameter and four movable 1.8m diameter Auxiliary Telescopes. The telescopes ca",
+   "method": "Playwright page load with plain Chrome UA; final URL + CU page text (PAGE_TEXT_JS) graded with eval.dev3.grade",
+   "checked": "2026-11-20"
+  }
+ },
+ {
+  "id": "dev3_value_khronos_gl46__rw",
+  "description": "On the Khronos Group site, go to the OpenGL page and give the date the OpenGL 4.6 specifications were released.",
+  "start_url": "https://www.khronos.org/",
+  "expected_answer": "July 31, 2017",
+  "check_url_contains": "/opengl/",
+  "end_markers": {
+   "host": "www.khronos.org",
+   "url_contains": "/opengl/",
+   "path_suffix": "/opengl/",
+   "deny": [
+    "/search"
+   ],
+   "answer_in_text": "July 31, 2017"
+  },
+  "base_id": "dev3_value_khronos_gl46",
+  "variant": "reworded",
+  "evidence": {
+   "url": "https://www.khronos.org/opengl/",
+   "final_url": "https://www.khronos.org/opengl/",
+   "snippet": "The OpenGL 4.6 and OpenGL Shading Language 4.60 Specifications were released on July 31, 2017. New features of OpenGL 4.6 include: GL_ARB_gl_spirv and GL_ARB_spirv_extension",
+   "method": "Playwright page load with plain Chrome UA; final URL + CU page text (PAGE_TEXT_JS) graded with eval.dev3.grade",
+   "checked": "2026-11-20"
+  }
+ },
+ {
+  "id": "dev3_value_mslearn_decimal__rw",
+  "description": "Using Microsoft Learn's C# language reference, locate the floating-point numeric types and give the precision shown for decimal.",
+  "start_url": "https://learn.microsoft.com/en-us/dotnet/csharp/",
+  "expected_answer": "28-29 digits",
+  "check_url_contains": "/builtin-types/floating-point-numeric-types",
+  "end_markers": {
+   "host": "learn.microsoft.com",
+   "url_contains": "/builtin-types/floating-point-numeric-types",
+   "path_suffix": "/floating-point-numeric-types",
+   "deny": [
+    "/search"
+   ],
+   "answer_in_text": "28-29 digits"
+  },
+  "base_id": "dev3_value_mslearn_decimal",
+  "variant": "reworded",
+  "evidence": {
+   "url": "https://learn.microsoft.com/en-us/dotnet/csharp/language-reference/builtin-types/floating-point-numeric-types",
+   "final_url": "https://learn.microsoft.com/en-us/dotnet/csharp/language-reference/builtin-types/floating-point-numeric-types",
+   "snippet": "0308 ~15-17 digits 8 bytes System.Double decimal ±1.0 x 10-28 to ±7.9228 x 1028 28-29 digits 16 bytes System.Decimal In the preceding table, each C# type keyword from the l",
+   "method": "Playwright page load with plain Chrome UA; final URL + CU page text (PAGE_TEXT_JS) graded with eval.dev3.grade",
+   "checked": "2026-11-20"
+  }
+ },
+ {
+  "id": "dev3_value_mslearn_decimal__nv",
+  "description": "In Microsoft Learn's C# language reference, find the floating-point numeric types and report the precision listed for double.",
+  "start_url": "https://learn.microsoft.com/en-us/dotnet/csharp/",
+  "expected_answer": "15-17 digits",
+  "check_url_contains": "/builtin-types/floating-point-numeric-types",
+  "end_markers": {
+   "host": "learn.microsoft.com",
+   "url_contains": "/builtin-types/floating-point-numeric-types",
+   "path_suffix": "/floating-point-numeric-types",
+   "deny": [
+    "/search"
+   ],
+   "answer_in_text": "15-17 digits"
+  },
+  "base_id": "dev3_value_mslearn_decimal",
+  "variant": "new_value",
+  "evidence": {
+   "url": "https://learn.microsoft.com/en-us/dotnet/csharp/language-reference/builtin-types/floating-point-numeric-types",
+   "final_url": "https://learn.microsoft.com/en-us/dotnet/csharp/language-reference/builtin-types/floating-point-numeric-types",
+   "snippet": " x 1038 ~6-9 digits 4 bytes System.Single double ±5.0 × 10−324 to ±1.7 × 10308 ~15-17 digits 8 bytes System.Double decimal ±1.0 x 10-28 to ±7.9228 x 1028 28-29 digits 16 by",
+   "method": "Playwright page load with plain Chrome UA; final URL + CU page text (PAGE_TEXT_JS) graded with eval.dev3.grade",
+   "checked": "2026-11-20"
+  }
+ },
+ {
+  "id": "dev3_search_metacpan_moose__rw",
+  "description": "Search MetaCPAN with its search box for Moose, the Perl object system, and go to its documentation page. Search results are not the end page.",
+  "start_url": "https://metacpan.org/",
+  "expected_answer": "Moose - A postmodern object system for Perl 5",
+  "check_url_contains": "/pod/Moose",
+  "end_markers": {
+   "host": "metacpan.org",
+   "url_contains": "/pod/Moose",
+   "path_suffix": "/pod/Moose",
+   "deny": [
+    "/search",
+    "q="
+   ]
+  },
+  "base_id": "dev3_search_metacpan_moose",
+  "variant": "reworded",
+  "evidence": {
+   "url": "https://metacpan.org/pod/Moose",
+   "final_url": "https://metacpan.org/pod/Moose",
+   "snippet": "ers BUGS FEATURE REQUESTS CABAL CONTRIBUTORS AUTHORS COPYRIGHT AND LICENSE NAME Moose - A postmodern object system for Perl 5 VERSION version 2.4001 SYNOPSIS package Point; use Moose; # automatically turns",
+   "method": "Playwright page load with plain Chrome UA; final URL + CU page text (PAGE_TEXT_JS) graded with eval.dev3.grade",
+   "checked": "2026-11-20"
+  }
+ },
+ {
+  "id": "dev3_search_metacpan_moose__nv",
+  "description": "Use MetaCPAN's search box to find DBI, the database independent interface for Perl, and open its documentation page. Do not stop at search results.",
+  "start_url": "https://metacpan.org/",
+  "expected_answer": "DBI - Database independent interface for Perl",
+  "check_url_contains": "/pod/DBI",
+  "end_markers": {
+   "host": "metacpan.org",
+   "url_contains": "/pod/DBI",
+   "path_suffix": "/pod/DBI",
+   "deny": [
+    "/search",
+    "q="
+   ]
+  },
+  "base_id": "dev3_search_metacpan_moose",
+  "variant": "new_value",
+  "evidence": {
+   "url": "https://metacpan.org/pod/DBI",
+   "final_url": "https://metacpan.org/pod/DBI",
+   "snippet": " patch TRANSLATIONS OTHER RELATED WORK AND PERL MODULES TODO Documentation NAME DBI - Database independent interface for Perl SYNOPSIS use DBI; @driver_names = DBI->available_drivers; %drivers = DBI->insta",
+   "method": "Playwright page load with plain Chrome UA; final URL + CU page text (PAGE_TEXT_JS) graded with eval.dev3.grade",
+   "checked": "2026-11-20"
+  }
+ },
+ {
+  "id": "dev3_search_hex_plug__rw",
+  "description": "Search Hex packages for the Elixir package called plug and go to its package page. Search results are not the end page.",
+  "start_url": "https://hex.pm/",
+  "expected_answer": "Compose web applications with functions",
+  "check_url_contains": "/packages/plug",
+  "end_markers": {
+   "host": "hex.pm",
+   "url_contains": "/packages/plug",
+   "path_suffix": "/packages/plug",
+   "deny": [
+    "/search",
+    "search="
+   ]
+  },
+  "base_id": "dev3_search_hex_plug",
+  "variant": "reworded",
+  "evidence": {
+   "url": "https://hex.pm/packages/plug",
+   "final_url": "https://hex.pm/packages/plug",
+   "snippet": "endency Config Package Details Links Owners Search filters Packages plug 1.20.4 Compose web applications with functions HexDocs Report package Documentation 139 Versions 3 Dependencies 1360 Dependant",
+   "method": "Playwright page load with plain Chrome UA; final URL + CU page text (PAGE_TEXT_JS) graded with eval.dev3.grade",
+   "checked": "2026-11-20"
+  }
+ },
+ {
+  "id": "dev3_search_hex_plug__nv",
+  "description": "Use the Hex package search to find the Elixir package named phoenix and open its package page. Do not stop at search results.",
+  "start_url": "https://hex.pm/",
+  "expected_answer": "Peace of mind from prototype to production",
+  "check_url_contains": "/packages/phoenix",
+  "end_markers": {
+   "host": "hex.pm",
+   "url_contains": "/packages/phoenix",
+   "path_suffix": "/packages/phoenix",
+   "deny": [
+    "/search",
+    "search="
+   ]
+  },
+  "base_id": "dev3_search_hex_plug",
+  "variant": "new_value",
+  "evidence": {
+   "url": "https://hex.pm/packages/phoenix",
+   "final_url": "https://hex.pm/packages/phoenix",
+   "snippet": "ency Config Package Details Links Owners Search filters Packages phoenix 1.8.16 Peace of mind from prototype to production HexDocs Report package Documentation 183 Versions 10 Dependencies 745 Dependant",
+   "method": "Playwright page load with plain Chrome UA; final URL + CU page text (PAGE_TEXT_JS) graded with eval.dev3.grade",
+   "checked": "2026-11-20"
+  }
+ },
+ {
+  "id": "dev3_search_archlinux_nginx__rw",
+  "description": "Search the Arch Linux packages for the nginx web server in the extra repository (the stable package, not mainline) and go to its package details page. Search results are not the end page.",
+  "start_url": "https://archlinux.org/packages/",
+  "expected_answer": "Package Details: nginx",
+  "check_url_contains": "/packages/extra/x86_64/nginx/",
+  "end_markers": {
+   "host": "archlinux.org",
+   "url_contains": "/packages/extra/x86_64/nginx/",
+   "path_suffix": "/packages/extra/x86_64/nginx/",
+   "deny": [
+    "/search",
+    "q="
+   ]
+  },
+  "base_id": "dev3_search_archlinux_nginx",
+  "variant": "reworded",
+  "evidence": {
+   "url": "https://archlinux.org/packages/extra/x86_64/nginx/",
+   "final_url": "https://archlinux.org/packages/extra/x86_64/nginx/",
+   "snippet": null,
+   "method": "Playwright page load with plain Chrome UA; final URL + CU page text (PAGE_TEXT_JS) graded with eval.dev3.grade; nav/search task: expected answer not found in page text (URL decides)",
+   "checked": "2026-11-20"
+  }
+ },
+ {
+  "id": "dev3_search_archlinux_nginx__nv",
+  "description": "Use the Arch Linux package search to find the apache web server package (the Apache HTTP Server) in the extra repository and open its package details page. Do not stop at search results.",
+  "start_url": "https://archlinux.org/packages/",
+  "expected_answer": "apache",
+  "check_url_contains": "/packages/extra/x86_64/apache/",
+  "end_markers": {
+   "host": "archlinux.org",
+   "url_contains": "/packages/extra/x86_64/apache/",
+   "path_suffix": "/packages/extra/x86_64/apache/",
+   "deny": [
+    "/search",
+    "q="
+   ]
+  },
+  "base_id": "dev3_search_archlinux_nginx",
+  "variant": "new_value",
+  "evidence": {
+   "url": "https://archlinux.org/packages/extra/x86_64/apache/",
+   "final_url": "https://archlinux.org/packages/extra/x86_64/apache/",
+   "snippet": "apache 2.4.71-1 Package Actions Dependencies (23) Required By (21) Package Contents Li",
+   "method": "Playwright page load with plain Chrome UA; final URL + CU page text (PAGE_TEXT_JS) graded with eval.dev3.grade",
+   "checked": "2026-11-20"
+  }
+ },
+ {
+  "id": "dev3_search_godot_signals__rw",
+  "description": "Search the Godot docs with the search box for signals, then go to the step-by-step getting-started page that shows how to connect and use them. Search results are not the end page.",
+  "start_url": "https://docs.godotengine.org/en/stable/",
+  "expected_answer": "Using signals",
+  "check_url_contains": "/getting_started/step_by_step/signals.html",
+  "end_markers": {
+   "host": "docs.godotengine.org",
+   "url_contains": "/getting_started/step_by_step/signals.html",
+   "path_suffix": "/step_by_step/signals.html",
+   "deny": [
+    "/search",
+    "search.html"
+   ]
+  },
+  "base_id": "dev3_search_godot_signals",
+  "variant": "reworded",
+  "evidence": {
+   "url": "https://docs.godotengine.org/en/stable/getting_started/step_by_step/signals.html",
+   "final_url": "https://docs.godotengine.org/en/stable/getting_started/step_by_step/signals.html",
+   "snippet": "Using signals Scene setup Connecting a signal in the editor Connecting a signal via code ",
+   "method": "Playwright page load with plain Chrome UA; final URL + CU page text (PAGE_TEXT_JS) graded with eval.dev3.grade",
+   "checked": "2026-11-20"
+  }
+ },
+ {
+  "id": "dev3_search_godot_signals__nv",
+  "description": "Use the Godot documentation's search box to look up nodes and scenes, then open the step-by-step getting-started page that introduces them. Do not stop at search results.",
+  "start_url": "https://docs.godotengine.org/en/stable/",
+  "expected_answer": "Nodes and Scenes",
+  "check_url_contains": "/getting_started/step_by_step/nodes_and_scenes.html",
+  "end_markers": {
+   "host": "docs.godotengine.org",
+   "url_contains": "/getting_started/step_by_step/nodes_and_scenes.html",
+   "path_suffix": "/step_by_step/nodes_and_scenes.html",
+   "deny": [
+    "/search",
+    "search.html"
+   ]
+  },
+  "base_id": "dev3_search_godot_signals",
+  "variant": "new_value",
+  "evidence": {
+   "url": "https://docs.godotengine.org/en/stable/getting_started/step_by_step/nodes_and_scenes.html",
+   "final_url": "https://docs.godotengine.org/en/stable/getting_started/step_by_step/nodes_and_scenes.html",
+   "snippet": "Nodes and Scenes Nodes Scenes Creating your first scene Changing a node's properties Runnin",
+   "method": "Playwright page load with plain Chrome UA; final URL + CU page text (PAGE_TEXT_JS) graded with eval.dev3.grade",
+   "checked": "2026-11-20"
+  }
+ },
+ {
+  "id": "dev3_search_fileformat_heart__rw",
+  "description": "Search FileFormat.Info's Unicode characters for the heart suit from playing cards (not the heavy heart) and go to its character page. Search results are not the end page.",
+  "start_url": "https://www.fileformat.info/info/unicode/char/search.htm",
+  "expected_answer": "Unicode Character 'BLACK HEART SUIT' (U+2665)",
+  "check_url_contains": "/info/unicode/char/2665/",
+  "end_markers": {
+   "host": "www.fileformat.info",
+   "url_contains": "/info/unicode/char/2665/",
+   "path_suffix": "/char/2665/index.htm",
+   "deny": [
+    "/search",
+    "search.htm"
+   ]
+  },
+  "base_id": "dev3_search_fileformat_heart",
+  "variant": "reworded",
+  "evidence": {
+   "url": "https://www.fileformat.info/info/unicode/char/2665/index.htm",
+   "final_url": "https://www.fileformat.info/info/unicode/char/2665/index.htm",
+   "snippet": "Unicode Character 'BLACK HEART SUIT' (U+2665) U+2665 browser display Raster image of U+2665 Unicode Data Encodings This site ",
+   "method": "Playwright page load with plain Chrome UA; final URL + CU page text (PAGE_TEXT_JS) graded with eval.dev3.grade",
+   "checked": "2026-11-20"
+  }
+ },
+ {
+  "id": "dev3_search_fileformat_heart__nv",
+  "description": "Use FileFormat.Info's Unicode character search to find the playing-card spade symbol (the black suit, not the white one) and open its character page. Do not stop at search results.",
+  "start_url": "https://www.fileformat.info/info/unicode/char/search.htm",
+  "expected_answer": "Unicode Character 'BLACK SPADE SUIT' (U+2660)",
+  "check_url_contains": "/info/unicode/char/2660/",
+  "end_markers": {
+   "host": "www.fileformat.info",
+   "url_contains": "/info/unicode/char/2660/",
+   "path_suffix": "/char/2660/index.htm",
+   "deny": [
+    "/search",
+    "search.htm"
+   ]
+  },
+  "base_id": "dev3_search_fileformat_heart",
+  "variant": "new_value",
+  "evidence": {
+   "url": "https://www.fileformat.info/info/unicode/char/2660/index.htm",
+   "final_url": "https://www.fileformat.info/info/unicode/char/2660/index.htm",
+   "snippet": "Unicode Character 'BLACK SPADE SUIT' (U+2660) U+2660 browser display Raster image of U+2660 Unicode Data Encodings This site ",
+   "method": "Playwright page load with plain Chrome UA; final URL + CU page text (PAGE_TEXT_JS) graded with eval.dev3.grade",
+   "checked": "2026-11-20"
+  }
+ },
+ {
+  "id": "dev3_search_erlang_lists__rw",
+  "description": "Search the Erlang/OTP docs for the standard library module that processes lists and go to its reference page. Search results are not the end page.",
+  "start_url": "https://www.erlang.org/doc/",
+  "expected_answer": "lists",
+  "check_url_contains": "/doc/apps/stdlib/lists.html",
+  "end_markers": {
+   "host": "www.erlang.org",
+   "url_contains": "/doc/apps/stdlib/lists.html",
+   "path_suffix": "/stdlib/lists.html",
+   "deny": [
+    "/search",
+    "search.html"
+   ]
+  },
+  "base_id": "dev3_search_erlang_lists",
+  "variant": "reworded",
+  "evidence": {
+   "url": "https://www.erlang.org/doc/apps/stdlib/lists.html",
+   "final_url": "https://www.erlang.org/doc/apps/stdlib/lists.html",
+   "snippet": "lists Summary Functions Functions all(Pred, List) Examples any(Pred, List) Examples a",
+   "method": "Playwright page load with plain Chrome UA; final URL + CU page text (PAGE_TEXT_JS) graded with eval.dev3.grade",
+   "checked": "2026-11-20"
+  }
+ },
+ {
+  "id": "dev3_search_erlang_lists__nv",
+  "description": "Use the Erlang/OTP documentation's search to find the standard library module for working with maps and open its reference page. Do not stop at search results.",
+  "start_url": "https://www.erlang.org/doc/",
+  "expected_answer": "maps",
+  "check_url_contains": "/doc/apps/stdlib/maps.html",
+  "end_markers": {
+   "host": "www.erlang.org",
+   "url_contains": "/doc/apps/stdlib/maps.html",
+   "path_suffix": "/stdlib/maps.html",
+   "deny": [
+    "/search",
+    "search.html"
+   ]
+  },
+  "base_id": "dev3_search_erlang_lists",
+  "variant": "new_value",
+  "evidence": {
+   "url": "https://www.erlang.org/doc/apps/stdlib/maps.html",
+   "final_url": "https://www.erlang.org/doc/apps/stdlib/maps.html",
+   "snippet": "maps Summary Types Functions Types iterator() iterator(Map, Order) iterator_order() ",
+   "method": "Playwright page load with plain Chrome UA; final URL + CU page text (PAGE_TEXT_JS) graded with eval.dev3.grade",
+   "checked": "2026-11-20"
+  }
+ },
+ {
+  "id": "dev3_form_demoqa_textbox__rw",
+  "description": "Using the DemoQA text box demo, type the full name Alex Example and the email alex@example.com, submit, and give the name line from the output.",
+  "start_url": "https://demoqa.com/text-box",
+  "expected_answer": "Name:Alex Example",
+  "check_url_contains": "/text-box",
+  "end_markers": {
+   "host": "demoqa.com",
+   "url_contains": "/text-box",
+   "deny": [
+    "/search"
+   ],
+   "answer_in_text": "Name:Alex Example"
+  },
+  "base_id": "dev3_form_demoqa_textbox",
+  "variant": "reworded",
+  "evidence": {
+   "url": "https://demoqa.com/text-box",
+   "final_url": "https://demoqa.com/text-box",
+   "snippet": "e Application Text Box Full Name Email Current Address Permanent Address Submit Name:Alex Example Email:alex@example.com © 2013-2026 TOOLSQA.COM | ALL RIGHTS RESERVED.",
+   "method": "Playwright page load with plain Chrome UA, form/tab driven; final URL + CU page text (PAGE_TEXT_JS) graded with eval.dev3.grade",
+   "checked": "2026-11-20"
+  }
+ },
+ {
+  "id": "dev3_form_demoqa_textbox__nv",
+  "description": "On the DemoQA text box demo, enter the full name Sam Tester and the email sam@example.com, submit, and report the name line shown in the output.",
+  "start_url": "https://demoqa.com/text-box",
+  "expected_answer": "Name:Sam Tester",
+  "check_url_contains": "/text-box",
+  "end_markers": {
+   "host": "demoqa.com",
+   "url_contains": "/text-box",
+   "deny": [
+    "/search"
+   ],
+   "answer_in_text": "Name:Sam Tester"
+  },
+  "base_id": "dev3_form_demoqa_textbox",
+  "variant": "new_value",
+  "evidence": {
+   "url": "https://demoqa.com/text-box",
+   "final_url": "https://demoqa.com/text-box",
+   "snippet": "e Application Text Box Full Name Email Current Address Permanent Address Submit Name:Sam Tester Email:sam@example.com © 2013-2026 TOOLSQA.COM | ALL RIGHTS RESERVED.",
+   "method": "Playwright page load with plain Chrome UA, form/tab driven; final URL + CU page text (PAGE_TEXT_JS) graded with eval.dev3.grade",
+   "checked": "2026-11-20"
+  }
+ },
+ {
+  "id": "dev3_form_demoqa_practice__rw",
+  "description": "Using DemoQA's student registration practice form, enter first name Alex, last name Example, gender Other and mobile number 0123456789, submit, and give the heading of the confirmation dialog.",
+  "start_url": "https://demoqa.com/automation-practice-form",
+  "expected_answer": "Thanks for submitting the form",
+  "check_url_contains": "/automation-practice-form",
+  "end_markers": {
+   "host": "demoqa.com",
+   "url_contains": "/automation-practice-form",
+   "deny": [
+    "/search"
+   ],
+   "answer_in_text": "Thanks for submitting the form"
+  },
+  "base_id": "dev3_form_demoqa_practice",
+  "variant": "reworded",
+  "evidence": {
+   "url": "https://demoqa.com/automation-practice-form",
+   "final_url": "https://demoqa.com/automation-practice-form",
+   "snippet": " Select State Select City Submit © 2013-2026 TOOLSQA.COM | ALL RIGHTS RESERVED. Thanks for submitting the form Label Values Student Name Alex Example Student Email Gender Other Mobile 012345",
+   "method": "Playwright page load with plain Chrome UA, form/tab driven; final URL + CU page text (PAGE_TEXT_JS) graded with eval.dev3.grade",
+   "checked": "2026-11-20"
+  }
+ },
+ {
+  "id": "dev3_form_formy_complete__rw",
+  "description": "Fill out the Formy web form with first name Alex, last name Example and job title Tester, submit, and give the success message that appears afterwards.",
+  "start_url": "https://formy-project.herokuapp.com/form",
+  "expected_answer": "The form was successfully submitted!",
+  "check_url_contains": "/thanks",
+  "end_markers": {
+   "host": "formy-project.herokuapp.com",
+   "url_contains": "/thanks",
+   "path_suffix": "/thanks",
+   "deny": [
+    "/search"
+   ],
+   "answer_in_text": "The form was successfully submitted!"
+  },
+  "base_id": "dev3_form_formy_complete",
+  "variant": "reworded",
+  "evidence": {
+   "url": "https://formy-project.herokuapp.com/form",
+   "final_url": "https://formy-project.herokuapp.com/thanks",
+   "snippet": " for submitting your form FORMY Form Components Thanks for submitting your form The form was successfully submitted!",
+   "method": "Playwright page load with plain Chrome UA, form/tab driven; final URL + CU page text (PAGE_TEXT_JS) graded with eval.dev3.grade",
+   "checked": "2026-11-20"
+  }
+ },
+ {
+  "id": "dev3_form_blazedemo_purchase__rw",
+  "description": "On BlazeDemo, search flights from Boston to London, pick any flight, fill in the purchase form with the name Alex Example, and give the thank-you heading on the confirmation page.",
+  "start_url": "https://blazedemo.com/",
+  "expected_answer": "Thank you for your purchase today!",
+  "check_url_contains": "/confirmation.php",
+  "end_markers": {
+   "host": "blazedemo.com",
+   "url_contains": "/confirmation.php",
+   "path_suffix": "/confirmation.php",
+   "deny": [
+    "/search"
+   ],
+   "answer_in_text": "Thank you for your purchase today!"
+  },
+  "base_id": "dev3_form_blazedemo_purchase",
+  "variant": "reworded",
+  "evidence": {
+   "url": "https://blazedemo.com/",
+   "final_url": "https://blazedemo.com/confirmation.php",
+   "snippet": "Thank you for your purchase today! Travel The World home Thank you for your purchase today! Id 1795137636439 Statu",
+   "method": "Playwright page load with plain Chrome UA, form/tab driven; final URL + CU page text (PAGE_TEXT_JS) graded with eval.dev3.grade",
+   "checked": "2026-11-20"
+  }
+ },
+ {
+  "id": "dev3_form_aito_contact__rw",
+  "description": "Using the Shady Meadows B&B demo site, submit the contact form with name Alex Example, email alex@example.com, phone 01234567890, subject Booking enquiry and a message at least twenty characters long. Give the thank-you heading shown.",
+  "start_url": "https://automationintesting.online/",
+  "expected_answer": "Thanks for getting in touch Alex Example!",
+  "check_url_contains": "automationintesting.online/",
+  "end_markers": {
+   "host": "automationintesting.online",
+   "url_contains": "automationintesting.online/",
+   "deny": [
+    "/search"
+   ],
+   "answer_in_text": "Thanks for getting in touch Alex Example!"
+  },
+  "base_id": "dev3_form_aito_contact",
+  "variant": "reworded",
+  "evidence": {
+   "url": "https://automationintesting.online/",
+   "final_url": "https://automationintesting.online/",
+   "snippet": " Double Suite Our Location Contact Information Address Phone Email Getting Here Thanks for getting in touch Alex Example! Shady Meadows B&B Contact Us Quick Links Shady Meadows B&B Rooms Booking Amenit",
+   "method": "Playwright page load with plain Chrome UA, form/tab driven; final URL + CU page text (PAGE_TEXT_JS) graded with eval.dev3.grade",
+   "checked": "2026-11-20"
+  }
+ },
+ {
+  "id": "dev3_form_aito_contact__nv",
+  "description": "On the Shady Meadows B&B demo site, send the contact form with name Sam Tester, email sam@example.com, phone 09876543210, subject Room question, and a message of at least twenty characters. Report the thank-you heading that appears.",
+  "start_url": "https://automationintesting.online/",
+  "expected_answer": "Thanks for getting in touch Sam Tester!",
+  "check_url_contains": "automationintesting.online/",
+  "end_markers": {
+   "host": "automationintesting.online",
+   "url_contains": "automationintesting.online/",
+   "deny": [
+    "/search"
+   ],
+   "answer_in_text": "Thanks for getting in touch Sam Tester!"
+  },
+  "base_id": "dev3_form_aito_contact",
+  "variant": "new_value",
+  "evidence": {
+   "url": "https://automationintesting.online/",
+   "final_url": "https://automationintesting.online/",
+   "snippet": " Double Suite Our Location Contact Information Address Phone Email Getting Here Thanks for getting in touch Sam Tester! Shady Meadows B&B Contact Us Quick Links Shady Meadows B&B Rooms Booking Amenit",
+   "method": "Playwright page load with plain Chrome UA, form/tab driven; final URL + CU page text (PAGE_TEXT_JS) graded with eval.dev3.grade",
+   "checked": "2026-11-20"
+  }
+ },
+ {
+  "id": "dev3_form_guru99_register__rw",
+  "description": "Using the Guru99 Mercury Tours demo, register with first name Alex, last name Example, user name alexexample and password Demo1234, then give the sentence thanking you for registering.",
+  "start_url": "https://demo.guru99.com/test/newtours/register.php",
+  "expected_answer": "Thank you for registering.",
+  "check_url_contains": "/test/newtours/register",
+  "end_markers": {
+   "host": "demo.guru99.com",
+   "url_contains": "/test/newtours/register",
+   "deny": [
+    "/search"
+   ],
+   "answer_in_text": "Thank you for registering."
+  },
+  "base_id": "dev3_form_guru99_register",
+  "variant": "reworded",
+  "evidence": {
+   "url": "https://demo.guru99.com/test/newtours/register.php",
+   "final_url": "https://demo.guru99.com/test/newtours/register_sucess.php",
+   "snippet": "Vacations Use Java Version SIGN-OFF REGISTER SUPPORT CONTACT Dear Alex Example, Thank you for registering. You may now sign-in using the user name and password you've just entered. Note:",
+   "method": "Playwright page load with plain Chrome UA, form/tab driven; final URL + CU page text (PAGE_TEXT_JS) graded with eval.dev3.grade",
+   "checked": "2026-11-20"
+  }
+ },
+ {
+  "id": "dev3_title_mit_romeo__rw",
+  "description": "Using MIT's Shakespeare site, go to Romeo and Juliet, Act 2, Scene 2 (the balcony scene) and give the scene heading exactly as written.",
+  "start_url": "https://shakespeare.mit.edu/",
+  "expected_answer": "SCENE II. Capulet's orchard.",
+  "check_url_contains": "/romeo_juliet/romeo_juliet.2.2.html",
+  "end_markers": {
+   "host": "shakespeare.mit.edu",
+   "url_contains": "/romeo_juliet/romeo_juliet.2.2.html",
+   "path_suffix": "/romeo_juliet.2.2.html",
+   "deny": [
+    "/search"
+   ],
+   "answer_in_text": "SCENE II. Capulet's orchard."
+  },
+  "base_id": "dev3_title_mit_romeo",
+  "variant": "reworded",
+  "evidence": {
+   "url": "https://shakespeare.mit.edu/romeo_juliet/romeo_juliet.2.2.html",
+   "final_url": "https://shakespeare.mit.edu/romeo_juliet/romeo_juliet.2.2.html",
+   "snippet": "SCENE II. Capulet's orchard. Romeo and Juliet Shakespeare homepage | Romeo and Juliet | Act 2, Scene 2 Previ",
+   "method": "Playwright page load with plain Chrome UA; final URL + CU page text (PAGE_TEXT_JS) graded with eval.dev3.grade",
+   "checked": "2026-11-20"
+  }
+ },
+ {
+  "id": "dev3_title_mit_romeo__nv",
+  "description": "On MIT's Shakespeare site, open Act 3, Scene 1 of Romeo and Juliet (the scene where Mercutio is killed) and report the scene heading exactly as shown.",
+  "start_url": "https://shakespeare.mit.edu/",
+  "expected_answer": "SCENE I. A public place.",
+  "check_url_contains": "/romeo_juliet/romeo_juliet.3.1.html",
+  "end_markers": {
+   "host": "shakespeare.mit.edu",
+   "url_contains": "/romeo_juliet/romeo_juliet.3.1.html",
+   "path_suffix": "/romeo_juliet.3.1.html",
+   "deny": [
+    "/search"
+   ],
+   "answer_in_text": "SCENE I. A public place."
+  },
+  "base_id": "dev3_title_mit_romeo",
+  "variant": "new_value",
+  "evidence": {
+   "url": "https://shakespeare.mit.edu/romeo_juliet/romeo_juliet.3.1.html",
+   "final_url": "https://shakespeare.mit.edu/romeo_juliet/romeo_juliet.3.1.html",
+   "snippet": "SCENE I. A public place. Romeo and Juliet Shakespeare homepage | Romeo and Juliet | Act 3, Scene 1 Previ",
+   "method": "Playwright page load with plain Chrome UA; final URL + CU page text (PAGE_TEXT_JS) graded with eval.dev3.grade",
+   "checked": "2026-11-20"
+  }
+ },
+ {
+  "id": "dev3_title_babel_typescript__rw",
+  "description": "Using the Babel docs, go to the page of the preset that removes TypeScript type annotations and give the page's main heading.",
+  "start_url": "https://babeljs.io/docs/",
+  "expected_answer": "@babel/preset-typescript",
+  "check_url_contains": "/docs/babel-preset-typescript",
+  "end_markers": {
+   "host": "babeljs.io",
+   "url_contains": "/docs/babel-preset-typescript",
+   "path_suffix": "/docs/babel-preset-typescript",
+   "deny": [
+    "/search"
+   ],
+   "answer_in_text": "@babel/preset-typescript"
+  },
+  "base_id": "dev3_title_babel_typescript",
+  "variant": "reworded",
+  "evidence": {
+   "url": "https://babeljs.io/docs/babel-preset-typescript",
+   "final_url": "https://babeljs.io/docs/babel-preset-typescript",
+   "snippet": "@babel/preset-typescript Example​ Installation​ Usage​ With a configuration file (Recommended)​ Via CLI​",
+   "method": "Playwright page load with plain Chrome UA; final URL + CU page text (PAGE_TEXT_JS) graded with eval.dev3.grade",
+   "checked": "2026-11-20"
+  }
+ },
+ {
+  "id": "dev3_title_babel_typescript__nv",
+  "description": "In the Babel documentation, open the page for the preset that transforms React JSX and report the page's main heading.",
+  "start_url": "https://babeljs.io/docs/",
+  "expected_answer": "@babel/preset-react",
+  "check_url_contains": "/docs/babel-preset-react",
+  "end_markers": {
+   "host": "babeljs.io",
+   "url_contains": "/docs/babel-preset-react",
+   "path_suffix": "/docs/babel-preset-react",
+   "deny": [
+    "/search"
+   ],
+   "answer_in_text": "@babel/preset-react"
+  },
+  "base_id": "dev3_title_babel_typescript",
+  "variant": "new_value",
+  "evidence": {
+   "url": "https://babeljs.io/docs/babel-preset-react",
+   "final_url": "https://babeljs.io/docs/babel-preset-react",
+   "snippet": "@babel/preset-react Installation​ Usage​ With a configuration file (Recommended)​ Via CLI​ Via Node",
+   "method": "Playwright page load with plain Chrome UA; final URL + CU page text (PAGE_TEXT_JS) graded with eval.dev3.grade",
+   "checked": "2026-11-20"
+  }
+ },
+ {
+  "id": "dev3_spa_devdocs_flat__rw",
+  "description": "Using DevDocs, go to the JavaScript reference entry for the array method that flattens nested sub-arrays into a new array, and give the entry's title.",
+  "start_url": "https://devdocs.io/",
+  "expected_answer": "Array.prototype.flat()",
+  "check_url_contains": "/javascript/global_objects/array/flat",
+  "end_markers": {
+   "host": "devdocs.io",
+   "url_contains": "/javascript/global_objects/array/flat",
+   "path_suffix": "/global_objects/array/flat",
+   "deny": [
+    "/search"
+   ],
+   "answer_in_text": "Array.prototype.flat()"
+  },
+  "base_id": "dev3_spa_devdocs_flat",
+  "variant": "reworded",
+  "evidence": {
+   "url": "https://devdocs.io/javascript/global_objects/array/flat",
+   "final_url": "https://devdocs.io/javascript/global_objects/array/flat",
+   "snippet": "DevDocs Array.prototype.flat() Try it Syntax Parameters Return value Description Examples Flattening nested ar",
+   "method": "Playwright page load with plain Chrome UA; final URL + CU page text (PAGE_TEXT_JS) graded with eval.dev3.grade",
+   "checked": "2026-11-20"
+  }
+ },
+ {
+  "id": "dev3_spa_devdocs_flat__nv",
+  "description": "On DevDocs, open the JavaScript reference entry for the array method that determines whether an array contains a given value, and report the entry's title.",
+  "start_url": "https://devdocs.io/",
+  "expected_answer": "Array.prototype.includes()",
+  "check_url_contains": "/javascript/global_objects/array/includes",
+  "end_markers": {
+   "host": "devdocs.io",
+   "url_contains": "/javascript/global_objects/array/includes",
+   "path_suffix": "/global_objects/array/includes",
+   "deny": [
+    "/search"
+   ],
+   "answer_in_text": "Array.prototype.includes()"
+  },
+  "base_id": "dev3_spa_devdocs_flat",
+  "variant": "new_value",
+  "evidence": {
+   "url": "https://devdocs.io/javascript/global_objects/array/includes",
+   "final_url": "https://devdocs.io/javascript/global_objects/array/includes",
+   "snippet": "DevDocs Array.prototype.includes() Try it Syntax Parameters Return value Description Examples Using includes() fro",
+   "method": "Playwright page load with plain Chrome UA; final URL + CU page text (PAGE_TEXT_JS) graded with eval.dev3.grade",
+   "checked": "2026-11-20"
+  }
+ },
+ {
+  "id": "dev3_spa_elm_repeat__rw",
+  "description": "Using the Elm package site, go to the List module docs of elm/core version 1.0.5 and give the complete type signature line of the repeat function.",
+  "start_url": "https://package.elm-lang.org/",
+  "expected_answer": "repeat : Int -> a -> List a",
+  "check_url_contains": "/packages/elm/core/1.0.5/List",
+  "end_markers": {
+   "host": "package.elm-lang.org",
+   "url_contains": "/packages/elm/core/1.0.5/List",
+   "path_suffix": "/core/1.0.5/List",
+   "deny": [
+    "/search"
+   ],
+   "answer_in_text": "repeat : Int -> a -> List a"
+  },
+  "base_id": "dev3_spa_elm_repeat",
+  "variant": "reworded",
+  "evidence": {
+   "url": "https://package.elm-lang.org/packages/elm/core/1.0.5/List",
+   "final_url": "https://package.elm-lang.org/packages/elm/core/1.0.5/List",
+   "snippet": "a list with only one element: singleton 1234 == [1234] singleton \"hi\" == [\"hi\"] repeat : Int -> a -> List a Create a list with n copies of a value: repeat 3 (0,0) == [(0,0),(0,0),(0,0)] r",
+   "method": "Playwright page load with plain Chrome UA; final URL + CU page text (PAGE_TEXT_JS) graded with eval.dev3.grade",
+   "checked": "2026-11-20"
+  }
+ },
+ {
+  "id": "dev3_spa_elm_repeat__nv",
+  "description": "On the Elm package site, open the List module docs for elm/core version 1.0.5 and report the full type signature line of the range function.",
+  "start_url": "https://package.elm-lang.org/",
+  "expected_answer": "range : Int -> Int -> List Int",
+  "check_url_contains": "/packages/elm/core/1.0.5/List",
+  "end_markers": {
+   "host": "package.elm-lang.org",
+   "url_contains": "/packages/elm/core/1.0.5/List",
+   "path_suffix": "/core/1.0.5/List",
+   "deny": [
+    "/search"
+   ],
+   "answer_in_text": "range : Int -> Int -> List Int"
+  },
+  "base_id": "dev3_spa_elm_repeat",
+  "variant": "new_value",
+  "evidence": {
+   "url": "https://package.elm-lang.org/packages/elm/core/1.0.5/List",
+   "final_url": "https://package.elm-lang.org/packages/elm/core/1.0.5/List",
+   "snippet": "a Create a list with n copies of a value: repeat 3 (0,0) == [(0,0),(0,0),(0,0)] range : Int -> Int -> List Int Create a list of numbers, every element increasing by one. You give the lowest ",
+   "method": "Playwright page load with plain Chrome UA; final URL + CU page text (PAGE_TEXT_JS) graded with eval.dev3.grade",
+   "checked": "2026-11-20"
+  }
+ },
+ {
+  "id": "dev3_spa_letcode_total__rw",
+  "description": "Using LetCode's practice workspace, go to the table practice page and give the total shown at the bottom of the shopping list.",
+  "start_url": "https://letcode.in/test",
+  "expected_answer": "858",
+  "check_url_contains": "/table",
+  "end_markers": {
+   "host": "letcode.in",
+   "url_contains": "/table",
+   "path_suffix": "/table",
+   "deny": [
+    "/search"
+   ],
+   "answer_in_text": "858"
+  },
+  "base_id": "dev3_spa_letcode_total",
+  "variant": "reworded",
+  "evidence": {
+   "url": "https://letcode.in/table",
+   "final_url": "https://letcode.in/table",
+   "snippet": "the total is correct Items Price Chocolate 150 Apple 180 Eggs 48 Corn 480 Total 858 Let's handle it😉 ~ Mark Raj as present First name Last name Email address Prese",
+   "method": "Playwright page load with plain Chrome UA; final URL + CU page text (PAGE_TEXT_JS) graded with eval.dev3.grade",
+   "checked": "2026-11-20"
+  }
+ },
+ {
+  "id": "dev3_spa_letcode_total__nv",
+  "description": "On LetCode's practice workspace, open the table practice page and report the price shown for Corn in the shopping list.",
+  "start_url": "https://letcode.in/test",
+  "expected_answer": "480",
+  "check_url_contains": "/table",
+  "end_markers": {
+   "host": "letcode.in",
+   "url_contains": "/table",
+   "path_suffix": "/table",
+   "deny": [
+    "/search"
+   ],
+   "answer_in_text": "480"
+  },
+  "base_id": "dev3_spa_letcode_total",
+  "variant": "new_value",
+  "evidence": {
+   "url": "https://letcode.in/table",
+   "final_url": "https://letcode.in/table",
+   "snippet": " check if the total is correct Items Price Chocolate 150 Apple 180 Eggs 48 Corn 480 Total 858 Let's handle it😉 ~ Mark Raj as present First name Last name Email add",
+   "method": "Playwright page load with plain Chrome UA; final URL + CU page text (PAGE_TEXT_JS) graded with eval.dev3.grade",
+   "checked": "2026-11-20"
+  }
+ },
+ {
+  "id": "dev3_spa_demoqa_origin__rw",
+  "description": "Using DemoQA's tabs demo, switch to the Origin tab and give the name of the college the Latin professor mentioned there worked at.",
+  "start_url": "https://demoqa.com/tabs",
+  "expected_answer": "Hampden-Sydney College",
+  "check_url_contains": "/tabs",
+  "end_markers": {
+   "host": "demoqa.com",
+   "url_contains": "/tabs",
+   "deny": [
+    "/search"
+   ],
+   "answer_in_text": "Hampden-Sydney College"
+  },
+  "base_id": "dev3_spa_demoqa_origin",
+  "variant": "reworded",
+  "evidence": {
+   "url": "https://demoqa.com/tabs",
+   "final_url": "https://demoqa.com/tabs",
+   "snippet": " 45 BC, making it over 2000 years old. Richard McClintock, a Latin professor at Hampden-Sydney College in Virginia, looked up one of the more obscure Latin words, consectetur, from a",
+   "method": "Playwright page load with plain Chrome UA, form/tab driven; final URL + CU page text (PAGE_TEXT_JS) graded with eval.dev3.grade",
+   "checked": "2026-11-20"
+  }
+ },
+ {
+  "id": "dev3_spa_demoqa_origin__nv",
+  "description": "On DemoQA's tabs demo, open the Origin tab and report the name of the translator of the 1914 English version mentioned there.",
+  "start_url": "https://demoqa.com/tabs",
+  "expected_answer": "H. Rackham",
+  "check_url_contains": "/tabs",
+  "end_markers": {
+   "host": "demoqa.com",
+   "url_contains": "/tabs",
+   "deny": [
+    "/search"
+   ],
+   "answer_in_text": "H. Rackham"
+  },
+  "base_id": "dev3_spa_demoqa_origin",
+  "variant": "new_value",
+  "evidence": {
+   "url": "https://demoqa.com/tabs",
+   "final_url": "https://demoqa.com/tabs",
+   "snippet": "act original form, accompanied by English versions from the 1914 translation by H. Rackham. © 2013-2026 TOOLSQA.COM | ALL RIGHTS RESERVED.",
+   "method": "Playwright page load with plain Chrome UA, form/tab driven; final URL + CU page text (PAGE_TEXT_JS) graded with eval.dev3.grade",
+   "checked": "2026-11-20"
+  }
+ }
+]

@@ -1,0 +1,58 @@
+<!DOCTYPE html>
+<html>
+<head>
+<meta charset="utf-8" />
+<style>
+  body { margin: 0; }
+  .wrap { font-family: var(--font-sans); color: var(--foreground); }
+  .note { margin: 0 0 10px; font-size: 13px; line-height: 1.4; color: var(--muted-foreground); }
+  .legend { display: flex; flex-wrap: wrap; gap: 12px; margin: 0 0 12px; font-size: 12px; }
+  .legend span { display: inline-flex; align-items: center; gap: 6px; }
+  .sw { width: 10px; height: 10px; border-radius: 2px; display: inline-block; }
+  .chart { height: 168px; display: flex; flex-direction: column; justify-content: space-between; }
+  .row { display: grid; grid-template-columns: 176px 1fr 64px; gap: 10px; align-items: center; }
+  .lab { font-size: 13px; line-height: 1.2; }
+  .lab small { display: block; color: var(--muted-foreground); font-size: 11px; }
+  .track { height: 22px; border-radius: var(--radius); background: var(--secondary); display: flex; overflow: hidden; }
+  .seg { height: 22px; }
+  .val { font-family: var(--font-mono); font-size: 13px; text-align: right; }
+</style>
+</head>
+<body>
+<div class="wrap">
+  <p class="note">Same-plan replay. The 3.1s bar is the median of all 38 cold runs. The inner slices are the median of 8 of those scripts, timed with one browser left open. Startup is what is left of the 3.1s after those slices.</p>
+  <div class="legend">
+    <span><i class="sw" style="background: var(--chart-4)"></i>Start Python and Chrome</span>
+    <span><i class="sw" style="background: var(--chart-2)"></i>Load the page and do the task</span>
+    <span><i class="sw" style="background: var(--chart-1)"></i>Open a tab</span>
+  </div>
+  <div class="chart">
+    <div class="row">
+      <div class="lab">Replay today<small>new Chrome every task</small></div>
+      <div class="track">
+        <div class="seg" style="width:35.5%; background: var(--chart-4)"></div>
+        <div class="seg" style="width:2.9%; background: var(--chart-1)"></div>
+        <div class="seg" style="width:60.6%; background: var(--chart-2)"></div>
+      </div>
+      <div class="val">3.1s</div>
+    </div>
+    <div class="row">
+      <div class="lab">Keep Chrome open<small>measured, same 8 tasks</small></div>
+      <div class="track">
+        <div class="seg" style="width:2.9%; background: var(--chart-1)"></div>
+        <div class="seg" style="width:60.6%; background: var(--chart-2)"></div>
+      </div>
+      <div class="val">2.0s</div>
+    </div>
+    <div class="row">
+      <div class="lab">Also skip images<small>fonts and video too</small></div>
+      <div class="track">
+        <div class="seg" style="width:2.9%; background: var(--chart-1)"></div>
+        <div class="seg" style="width:33.9%; background: var(--chart-2)"></div>
+      </div>
+      <div class="val">1.2s</div>
+    </div>
+  </div>
+</div>
+</body>
+</html>

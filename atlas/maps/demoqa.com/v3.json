@@ -1,0 +1,5009 @@
+{
+ "base_url": "https://demoqa.com/",
+ "connectors": [
+  {
+   "from": "student_registration_form",
+   "id": "C10",
+   "labelled": false,
+   "link_sel": "body a",
+   "links_per_page": 1.0,
+   "presence": 1.0,
+   "sample_texts": [],
+   "share": 1.0,
+   "to": "demo_category_home",
+   "verified_presence": 1.0
+  },
+  {
+   "from": "student_registration_form",
+   "id": "C6",
+   "labelled": false,
+   "link_sel": "li#item-2 a.router-link",
+   "links_per_page": 5.0,
+   "presence": 1.0,
+   "sample_texts": [
+    "Radio Button",
+    "Frames",
+    "Date Picker",
+    "Resizable"
+   ],
+   "share": 0.8,
+   "to": "ui_demo",
+   "verified_presence": 1.0
+  },
+  {
+   "from": "student_registration_form",
+   "id": "C7",
+   "labelled": false,
+   "link_sel": "li#item-4 a.router-link",
+   "links_per_page": 5.0,
+   "presence": 1.0,
+   "sample_texts": [
+    "Buttons",
+    "Modal Dialogs",
+    "Progress Bar",
+    "Dragabble"
+   ],
+   "share": 0.6,
+   "to": "ui_demo",
+   "verified_presence": 1.0
+  },
+  {
+   "from": "student_registration_form",
+   "id": "C8",
+   "labelled": false,
+   "link_sel": "li#item-6 a.router-link",
+   "links_per_page": 2.0,
+   "presence": 1.0,
+   "sample_texts": [
+    "Broken Links - Images",
+    "Tool Tips"
+   ],
+   "share": 1.0,
+   "to": "ui_demo",
+   "verified_presence": 1.0
+  },
+  {
+   "from": "student_registration_form",
+   "id": "C9",
+   "labelled": false,
+   "link_sel": "li#item-7 a.router-link",
+   "links_per_page": 2.0,
+   "presence": 1.0,
+   "sample_texts": [
+    "Upload and Download",
+    "Menu"
+   ],
+   "share": 1.0,
+   "to": "ui_demo",
+   "verified_presence": 1.0
+  },
+  {
+   "from": "color_auto_complete",
+   "id": "C1",
+   "labelled": false,
+   "link_sel": "li#item-2 a.router-link",
+   "links_per_page": 5.0,
+   "presence": 1.0,
+   "sample_texts": [
+    "Radio Button",
+    "Frames",
+    "Date Picker",
+    "Resizable"
+   ],
+   "share": 0.8,
+   "to": "ui_demo",
+   "verified_presence": 1.0
+  },
+  {
+   "from": "color_auto_complete",
+   "id": "C2",
+   "labelled": false,
+   "link_sel": "li#item-4 a.router-link",
+   "links_per_page": 5.0,
+   "presence": 1.0,
+   "sample_texts": [
+    "Buttons",
+    "Modal Dialogs",
+    "Progress Bar",
+    "Dragabble"
+   ],
+   "share": 0.6,
+   "to": "ui_demo",
+   "verified_presence": 1.0
+  },
+  {
+   "from": "color_auto_complete",
+   "id": "C3",
+   "labelled": false,
+   "link_sel": "li#item-6 a.router-link",
+   "links_per_page": 2.0,
+   "presence": 1.0,
+   "sample_texts": [
+    "Broken Links - Images",
+    "Tool Tips"
+   ],
+   "share": 1.0,
+   "to": "ui_demo",
+   "verified_presence": 1.0
+  },
+  {
+   "from": "color_auto_complete",
+   "id": "C4",
+   "labelled": false,
+   "link_sel": "li#item-7 a.router-link",
+   "links_per_page": 2.0,
+   "presence": 1.0,
+   "sample_texts": [
+    "Upload and Download",
+    "Menu"
+   ],
+   "share": 1.0,
+   "to": "ui_demo",
+   "verified_presence": 1.0
+  },
+  {
+   "from": "color_auto_complete",
+   "id": "C5",
+   "labelled": false,
+   "link_sel": "body a",
+   "links_per_page": 1.0,
+   "presence": 1.0,
+   "sample_texts": [],
+   "share": 1.0,
+   "to": "demo_category_home",
+   "verified_presence": 1.0
+  },
+  {
+   "from": "book_details",
+   "id": "C37",
+   "labelled": false,
+   "link_sel": "li#item-2 a.router-link",
+   "links_per_page": 5.0,
+   "presence": 1.0,
+   "sample_texts": [
+    "Radio Button",
+    "Frames",
+    "Date Picker",
+    "Resizable"
+   ],
+   "share": 0.8,
+   "to": "ui_demo",
+   "verified_presence": 1.0
+  },
+  {
+   "from": "book_details",
+   "id": "C38",
+   "labelled": false,
+   "link_sel": "li#item-4 a.router-link",
+   "links_per_page": 5.0,
+   "presence": 1.0,
+   "sample_texts": [
+    "Buttons",
+    "Modal Dialogs",
+    "Progress Bar",
+    "Dragabble"
+   ],
+   "share": 0.6,
+   "to": "ui_demo",
+   "verified_presence": 1.0
+  },
+  {
+   "from": "book_details",
+   "id": "C39",
+   "labelled": false,
+   "link_sel": "li#item-6 a.router-link",
+   "links_per_page": 2.0,
+   "presence": 1.0,
+   "sample_texts": [
+    "Broken Links - Images",
+    "Tool Tips",
+    "Broken Links - Images",
+    "Tool Tips"
+   ],
+   "share": 1.0,
+   "to": "ui_demo",
+   "verified_presence": 1.0
+  },
+  {
+   "from": "book_details",
+   "id": "C40",
+   "labelled": false,
+   "link_sel": "li#item-7 a.router-link",
+   "links_per_page": 2.0,
+   "presence": 1.0,
+   "sample_texts": [
+    "Upload and Download",
+    "Menu",
+    "Upload and Download",
+    "Menu"
+   ],
+   "share": 1.0,
+   "to": "ui_demo",
+   "verified_presence": 1.0
+  },
+  {
+   "from": "book_details",
+   "id": "C41",
+   "labelled": false,
+   "link_sel": "body a",
+   "links_per_page": 1.0,
+   "presence": 1.0,
+   "sample_texts": [],
+   "share": 1.0,
+   "to": "demo_category_home",
+   "verified_presence": 1.0
+  },
+  {
+   "from": "select_menu_demo",
+   "id": "C44",
+   "labelled": false,
+   "link_sel": "li#item-2 a.router-link",
+   "links_per_page": 5.0,
+   "presence": 1.0,
+   "sample_texts": [
+    "Radio Button",
+    "Frames",
+    "Date Picker",
+    "Resizable"
+   ],
+   "share": 0.8,
+   "to": "ui_demo",
+   "verified_presence": 1.0
+  },
+  {
+   "from": "select_menu_demo",
+   "id": "C45",
+   "labelled": false,
+   "link_sel": "li#item-4 a.router-link",
+   "links_per_page": 5.0,
+   "presence": 1.0,
+   "sample_texts": [
+    "Buttons",
+    "Modal Dialogs",
+    "Progress Bar",
+    "Dragabble"
+   ],
+   "share": 0.6,
+   "to": "ui_demo",
+   "verified_presence": 1.0
+  },
+  {
+   "from": "select_menu_demo",
+   "id": "C46",
+   "labelled": false,
+   "link_sel": "li#item-6 a.router-link",
+   "links_per_page": 2.0,
+   "presence": 1.0,
+   "sample_texts": [
+    "Broken Links - Images",
+    "Tool Tips"
+   ],
+   "share": 1.0,
+   "to": "ui_demo",
+   "verified_presence": 1.0
+  },
+  {
+   "from": "select_menu_demo",
+   "id": "C47",
+   "labelled": false,
+   "link_sel": "li#item-7 a.router-link",
+   "links_per_page": 2.0,
+   "presence": 1.0,
+   "sample_texts": [
+    "Upload and Download",
+    "Menu"
+   ],
+   "share": 1.0,
+   "to": "ui_demo",
+   "verified_presence": 1.0
+  },
+  {
+   "from": "select_menu_demo",
+   "id": "C48",
+   "labelled": false,
+   "link_sel": "body a",
+   "links_per_page": 1.0,
+   "presence": 1.0,
+   "sample_texts": [],
+   "share": 1.0,
+   "to": "demo_category_home",
+   "verified_presence": 1.0
+  },
+  {
+   "from": "selectable_demo",
+   "id": "C49",
+   "labelled": false,
+   "link_sel": "li#item-2 a.router-link",
+   "links_per_page": 5.0,
+   "presence": 1.0,
+   "sample_texts": [
+    "Radio Button",
+    "Frames",
+    "Date Picker",
+    "Resizable"
+   ],
+   "share": 0.8,
+   "to": "ui_demo",
+   "verified_presence": 1.0
+  },
+  {
+   "from": "selectable_demo",
+   "id": "C50",
+   "labelled": false,
+   "link_sel": "li#item-4 a.router-link",
+   "links_per_page": 5.0,
+   "presence": 1.0,
+   "sample_texts": [
+    "Buttons",
+    "Modal Dialogs",
+    "Progress Bar",
+    "Dragabble"
+   ],
+   "share": 0.6,
+   "to": "ui_demo",
+   "verified_presence": 1.0
+  },
+  {
+   "from": "selectable_demo",
+   "id": "C51",
+   "labelled": false,
+   "link_sel": "li#item-6 a.router-link",
+   "links_per_page": 2.0,
+   "presence": 1.0,
+   "sample_texts": [
+    "Broken Links - Images",
+    "Tool Tips"
+   ],
+   "share": 1.0,
+   "to": "ui_demo",
+   "verified_presence": 1.0
+  },
+  {
+   "from": "selectable_demo",
+   "id": "C52",
+   "labelled": false,
+   "link_sel": "li#item-7 a.router-link",
+   "links_per_page": 2.0,
+   "presence": 1.0,
+   "sample_texts": [
+    "Upload and Download",
+    "Menu"
+   ],
+   "share": 1.0,
+   "to": "ui_demo",
+   "verified_presence": 1.0
+  },
+  {
+   "from": "selectable_demo",
+   "id": "C53",
+   "labelled": false,
+   "link_sel": "body a",
+   "links_per_page": 1.0,
+   "presence": 1.0,
+   "sample_texts": [],
+   "share": 1.0,
+   "to": "demo_category_home",
+   "verified_presence": 1.0
+  },
+  {
+   "from": "web_tables",
+   "id": "C75",
+   "labelled": false,
+   "link_sel": "li#item-2 a.router-link",
+   "links_per_page": 5.0,
+   "presence": 1.0,
+   "sample_texts": [
+    "Radio Button",
+    "Frames",
+    "Date Picker",
+    "Resizable"
+   ],
+   "share": 0.8,
+   "to": "ui_demo",
+   "verified_presence": 1.0
+  },
+  {
+   "from": "web_tables",
+   "id": "C76",
+   "labelled": false,
+   "link_sel": "li#item-4 a.router-link",
+   "links_per_page": 5.0,
+   "presence": 1.0,
+   "sample_texts": [
+    "Buttons",
+    "Modal Dialogs",
+    "Progress Bar",
+    "Dragabble"
+   ],
+   "share": 0.6,
+   "to": "ui_demo",
+   "verified_presence": 1.0
+  },
+  {
+   "from": "web_tables",
+   "id": "C77",
+   "labelled": false,
+   "link_sel": "li#item-6 a.router-link",
+   "links_per_page": 2.0,
+   "presence": 1.0,
+   "sample_texts": [
+    "Broken Links - Images",
+    "Tool Tips"
+   ],
+   "share": 1.0,
+   "to": "ui_demo",
+   "verified_presence": 1.0
+  },
+  {
+   "from": "web_tables",
+   "id": "C78",
+   "labelled": false,
+   "link_sel": "li#item-7 a.router-link",
+   "links_per_page": 2.0,
+   "presence": 1.0,
+   "sample_texts": [
+    "Upload and Download",
+    "Menu"
+   ],
+   "share": 1.0,
+   "to": "ui_demo",
+   "verified_presence": 1.0
+  },
+  {
+   "from": "web_tables",
+   "id": "C79",
+   "labelled": false,
+   "link_sel": "body a",
+   "links_per_page": 1.0,
+   "presence": 1.0,
+   "sample_texts": [],
+   "share": 1.0,
+   "to": "demo_category_home",
+   "verified_presence": 1.0
+  },
+  {
+   "from": "droppable_demo",
+   "id": "C27",
+   "labelled": false,
+   "link_sel": "li#item-2 a.router-link",
+   "links_per_page": 5.0,
+   "presence": 1.0,
+   "sample_texts": [
+    "Radio Button",
+    "Frames",
+    "Date Picker",
+    "Resizable"
+   ],
+   "share": 0.8,
+   "to": "ui_demo",
+   "verified_presence": 1.0
+  },
+  {
+   "from": "droppable_demo",
+   "id": "C28",
+   "labelled": false,
+   "link_sel": "li#item-4 a.router-link",
+   "links_per_page": 5.0,
+   "presence": 1.0,
+   "sample_texts": [
+    "Buttons",
+    "Modal Dialogs",
+    "Progress Bar",
+    "Dragabble"
+   ],
+   "share": 0.6,
+   "to": "ui_demo",
+   "verified_presence": 1.0
+  },
+  {
+   "from": "droppable_demo",
+   "id": "C29",
+   "labelled": false,
+   "link_sel": "li#item-6 a.router-link",
+   "links_per_page": 2.0,
+   "presence": 1.0,
+   "sample_texts": [
+    "Broken Links - Images",
+    "Tool Tips"
+   ],
+   "share": 1.0,
+   "to": "ui_demo",
+   "verified_presence": 1.0
+  },
+  {
+   "from": "droppable_demo",
+   "id": "C30",
+   "labelled": false,
+   "link_sel": "li#item-7 a.router-link",
+   "links_per_page": 2.0,
+   "presence": 1.0,
+   "sample_texts": [
+    "Upload and Download",
+    "Menu"
+   ],
+   "share": 1.0,
+   "to": "ui_demo",
+   "verified_presence": 1.0
+  },
+  {
+   "from": "droppable_demo",
+   "id": "C31",
+   "labelled": false,
+   "link_sel": "body a",
+   "links_per_page": 1.0,
+   "presence": 1.0,
+   "sample_texts": [],
+   "share": 1.0,
+   "to": "demo_category_home",
+   "verified_presence": 1.0
+  },
+  {
+   "from": "draggable_demo",
+   "id": "C22",
+   "labelled": false,
+   "link_sel": "li#item-2 a.router-link",
+   "links_per_page": 5.0,
+   "presence": 1.0,
+   "sample_texts": [
+    "Radio Button",
+    "Frames",
+    "Date Picker",
+    "Resizable"
+   ],
+   "share": 0.8,
+   "to": "ui_demo",
+   "verified_presence": 1.0
+  },
+  {
+   "from": "draggable_demo",
+   "id": "C23",
+   "labelled": false,
+   "link_sel": "li#item-4 a.router-link",
+   "links_per_page": 5.0,
+   "presence": 1.0,
+   "sample_texts": [
+    "Buttons",
+    "Modal Dialogs",
+    "Progress Bar",
+    "Dragabble"
+   ],
+   "share": 0.6,
+   "to": "ui_demo",
+   "verified_presence": 1.0
+  },
+  {
+   "from": "draggable_demo",
+   "id": "C24",
+   "labelled": false,
+   "link_sel": "li#item-6 a.router-link",
+   "links_per_page": 2.0,
+   "presence": 1.0,
+   "sample_texts": [
+    "Broken Links - Images",
+    "Tool Tips"
+   ],
+   "share": 1.0,
+   "to": "ui_demo",
+   "verified_presence": 1.0
+  },
+  {
+   "from": "draggable_demo",
+   "id": "C25",
+   "labelled": false,
+   "link_sel": "li#item-7 a.router-link",
+   "links_per_page": 2.0,
+   "presence": 1.0,
+   "sample_texts": [
+    "Upload and Download",
+    "Menu"
+   ],
+   "share": 1.0,
+   "to": "ui_demo",
+   "verified_presence": 1.0
+  },
+  {
+   "from": "draggable_demo",
+   "id": "C26",
+   "labelled": false,
+   "link_sel": "body a",
+   "links_per_page": 1.0,
+   "presence": 1.0,
+   "sample_texts": [],
+   "share": 1.0,
+   "to": "demo_category_home",
+   "verified_presence": 1.0
+  },
+  {
+   "from": "text_box_form",
+   "id": "C70",
+   "labelled": false,
+   "link_sel": "li#item-2 a.router-link",
+   "links_per_page": 5.0,
+   "presence": 1.0,
+   "sample_texts": [
+    "Radio Button",
+    "Frames",
+    "Date Picker",
+    "Resizable"
+   ],
+   "share": 0.8,
+   "to": "ui_demo",
+   "verified_presence": 1.0
+  },
+  {
+   "from": "text_box_form",
+   "id": "C71",
+   "labelled": false,
+   "link_sel": "li#item-4 a.router-link",
+   "links_per_page": 5.0,
+   "presence": 1.0,
+   "sample_texts": [
+    "Buttons",
+    "Modal Dialogs",
+    "Progress Bar",
+    "Dragabble"
+   ],
+   "share": 0.6,
+   "to": "ui_demo",
+   "verified_presence": 1.0
+  },
+  {
+   "from": "text_box_form",
+   "id": "C72",
+   "labelled": false,
+   "link_sel": "li#item-6 a.router-link",
+   "links_per_page": 2.0,
+   "presence": 1.0,
+   "sample_texts": [
+    "Broken Links - Images",
+    "Tool Tips"
+   ],
+   "share": 1.0,
+   "to": "ui_demo",
+   "verified_presence": 1.0
+  },
+  {
+   "from": "text_box_form",
+   "id": "C73",
+   "labelled": false,
+   "link_sel": "li#item-7 a.router-link",
+   "links_per_page": 2.0,
+   "presence": 1.0,
+   "sample_texts": [
+    "Upload and Download",
+    "Menu"
+   ],
+   "share": 1.0,
+   "to": "ui_demo",
+   "verified_presence": 1.0
+  },
+  {
+   "from": "text_box_form",
+   "id": "C74",
+   "labelled": false,
+   "link_sel": "body a",
+   "links_per_page": 1.0,
+   "presence": 1.0,
+   "sample_texts": [],
+   "share": 1.0,
+   "to": "demo_category_home",
+   "verified_presence": 1.0
+  },
+  {
+   "from": "sortable_demo",
+   "id": "C59",
+   "labelled": false,
+   "link_sel": "li#item-2 a.router-link",
+   "links_per_page": 5.0,
+   "presence": 1.0,
+   "sample_texts": [
+    "Radio Button",
+    "Frames",
+    "Date Picker",
+    "Resizable"
+   ],
+   "share": 0.8,
+   "to": "ui_demo",
+   "verified_presence": 1.0
+  },
+  {
+   "from": "sortable_demo",
+   "id": "C60",
+   "labelled": false,
+   "link_sel": "li#item-4 a.router-link",
+   "links_per_page": 5.0,
+   "presence": 1.0,
+   "sample_texts": [
+    "Buttons",
+    "Modal Dialogs",
+    "Progress Bar",
+    "Dragabble"
+   ],
+   "share": 0.6,
+   "to": "ui_demo",
+   "verified_presence": 1.0
+  },
+  {
+   "from": "sortable_demo",
+   "id": "C61",
+   "labelled": false,
+   "link_sel": "li#item-6 a.router-link",
+   "links_per_page": 2.0,
+   "presence": 1.0,
+   "sample_texts": [
+    "Broken Links - Images",
+    "Tool Tips"
+   ],
+   "share": 1.0,
+   "to": "ui_demo",
+   "verified_presence": 1.0
+  },
+  {
+   "from": "sortable_demo",
+   "id": "C62",
+   "labelled": false,
+   "link_sel": "li#item-7 a.router-link",
+   "links_per_page": 2.0,
+   "presence": 1.0,
+   "sample_texts": [
+    "Upload and Download",
+    "Menu"
+   ],
+   "share": 1.0,
+   "to": "ui_demo",
+   "verified_presence": 1.0
+  },
+  {
+   "from": "sortable_demo",
+   "id": "C63",
+   "labelled": false,
+   "link_sel": "body a",
+   "links_per_page": 1.0,
+   "presence": 1.0,
+   "sample_texts": [],
+   "share": 1.0,
+   "to": "demo_category_home",
+   "verified_presence": 1.0
+  },
+  {
+   "description": "Open the API terms of service.",
+   "from": "swagger_api_documentation",
+   "id": "C64",
+   "labelled": true,
+   "link_sel": "div.info__tos a.link",
+   "links_per_page": 1.0,
+   "match_by": "text",
+   "name": "open_terms_of_service",
+   "presence": 1.0,
+   "role": "navigate",
+   "sample_texts": [
+    "Terms of service"
+   ],
+   "share": 1.0,
+   "to": "unknown_page",
+   "verified_presence": 1.0
+  },
+  {
+   "from": "slider_demo",
+   "id": "C54",
+   "labelled": false,
+   "link_sel": "li#item-2 a.router-link",
+   "links_per_page": 5.0,
+   "presence": 1.0,
+   "sample_texts": [
+    "Radio Button",
+    "Frames",
+    "Date Picker",
+    "Resizable"
+   ],
+   "share": 0.8,
+   "to": "ui_demo",
+   "verified_presence": 1.0
+  },
+  {
+   "from": "slider_demo",
+   "id": "C55",
+   "labelled": false,
+   "link_sel": "li#item-4 a.router-link",
+   "links_per_page": 5.0,
+   "presence": 1.0,
+   "sample_texts": [
+    "Buttons",
+    "Modal Dialogs",
+    "Progress Bar",
+    "Dragabble"
+   ],
+   "share": 0.6,
+   "to": "ui_demo",
+   "verified_presence": 1.0
+  },
+  {
+   "from": "slider_demo",
+   "id": "C56",
+   "labelled": false,
+   "link_sel": "li#item-6 a.router-link",
+   "links_per_page": 2.0,
+   "presence": 1.0,
+   "sample_texts": [
+    "Broken Links - Images",
+    "Tool Tips"
+   ],
+   "share": 1.0,
+   "to": "ui_demo",
+   "verified_presence": 1.0
+  },
+  {
+   "from": "slider_demo",
+   "id": "C57",
+   "labelled": false,
+   "link_sel": "li#item-7 a.router-link",
+   "links_per_page": 2.0,
+   "presence": 1.0,
+   "sample_texts": [
+    "Upload and Download",
+    "Menu"
+   ],
+   "share": 1.0,
+   "to": "ui_demo",
+   "verified_presence": 1.0
+  },
+  {
+   "from": "slider_demo",
+   "id": "C58",
+   "labelled": false,
+   "link_sel": "body a",
+   "links_per_page": 1.0,
+   "presence": 1.0,
+   "sample_texts": [],
+   "share": 1.0,
+   "to": "demo_category_home",
+   "verified_presence": 1.0
+  },
+  {
+   "from": "book_catalog",
+   "id": "C11",
+   "labelled": false,
+   "link_sel": "li#item-2 a.router-link",
+   "links_per_page": 5.0,
+   "presence": 1.0,
+   "sample_texts": [
+    "Radio Button",
+    "Frames",
+    "Date Picker",
+    "Resizable"
+   ],
+   "share": 0.8,
+   "to": "ui_demo",
+   "verified_presence": 1.0
+  },
+  {
+   "from": "book_catalog",
+   "id": "C12",
+   "labelled": false,
+   "link_sel": "li#item-4 a.router-link",
+   "links_per_page": 5.0,
+   "presence": 1.0,
+   "sample_texts": [
+    "Buttons",
+    "Modal Dialogs",
+    "Progress Bar",
+    "Dragabble"
+   ],
+   "share": 0.6,
+   "to": "ui_demo",
+   "verified_presence": 1.0
+  },
+  {
+   "from": "book_catalog",
+   "id": "C13",
+   "labelled": false,
+   "link_sel": "li#item-6 a.router-link",
+   "links_per_page": 2.0,
+   "presence": 1.0,
+   "sample_texts": [
+    "Broken Links - Images",
+    "Tool Tips"
+   ],
+   "share": 1.0,
+   "to": "ui_demo",
+   "verified_presence": 1.0
+  },
+  {
+   "from": "book_catalog",
+   "id": "C14",
+   "labelled": false,
+   "link_sel": "li#item-7 a.router-link",
+   "links_per_page": 2.0,
+   "presence": 1.0,
+   "sample_texts": [
+    "Upload and Download",
+    "Menu"
+   ],
+   "share": 1.0,
+   "to": "ui_demo",
+   "verified_presence": 1.0
+  },
+  {
+   "description": "Open the details for Git Pocket Guide.",
+   "from": "book_catalog",
+   "id": "C15",
+   "labelled": true,
+   "link_sel": "span#see-book-Git\\ Pocket\\ Guide a",
+   "links_per_page": 1.0,
+   "match_by": "text",
+   "name": "open_git_pocket_guide",
+   "presence": 1.0,
+   "role": "navigate",
+   "sample_texts": [
+    "Git Pocket Guide"
+   ],
+   "share": 1.0,
+   "to": "book_details",
+   "verified_presence": 0.0
+  },
+  {
+   "description": "Open the details for Learning JavaScript Design Patterns.",
+   "from": "book_catalog",
+   "id": "C16",
+   "labelled": true,
+   "link_sel": "span#see-book-Learning\\ JavaScript\\ Design\\ Patterns a",
+   "links_per_page": 1.0,
+   "match_by": "text",
+   "name": "open_learning_javascript_design_patterns",
+   "presence": 1.0,
+   "role": "navigate",
+   "sample_texts": [
+    "Learning JavaScript Design Patterns"
+   ],
+   "share": 1.0,
+   "to": "book_details",
+   "verified_presence": 0.0
+  },
+  {
+   "description": "Open the details for Designing Evolvable Web APIs with ASP.NET.",
+   "from": "book_catalog",
+   "id": "C17",
+   "labelled": true,
+   "link_sel": "span.mr-2 a",
+   "links_per_page": 1.0,
+   "match_by": "text",
+   "name": "open_designing_evolvable_web_apis",
+   "presence": 1.0,
+   "role": "navigate",
+   "sample_texts": [
+    "Designing Evolvable Web APIs with ASP.NET"
+   ],
+   "share": 1.0,
+   "to": "book_details",
+   "verified_presence": 0.0
+  },
+  {
+   "description": "Open the details for Speaking JavaScript.",
+   "from": "book_catalog",
+   "id": "C18",
+   "labelled": true,
+   "link_sel": "span#see-book-Speaking\\ JavaScript a",
+   "links_per_page": 1.0,
+   "match_by": "text",
+   "name": "open_speaking_javascript",
+   "presence": 1.0,
+   "role": "navigate",
+   "sample_texts": [
+    "Speaking JavaScript"
+   ],
+   "share": 1.0,
+   "to": "book_details",
+   "verified_presence": 0.0
+  },
+  {
+   "description": "Open the details for You Don't Know JS.",
+   "from": "book_catalog",
+   "id": "C19",
+   "labelled": true,
+   "link_sel": "span#see-book-You\\ Don\\'t\\ Know\\ JS a",
+   "links_per_page": 1.0,
+   "match_by": "text",
+   "name": "open_you_dont_know_js",
+   "presence": 1.0,
+   "role": "navigate",
+   "sample_texts": [
+    "You Don't Know JS"
+   ],
+   "share": 1.0,
+   "to": "book_details",
+   "verified_presence": 0.0
+  },
+  {
+   "description": "Open the details for Programming JavaScript Applications.",
+   "from": "book_catalog",
+   "id": "C20",
+   "labelled": true,
+   "link_sel": "span#see-book-Programming\\ JavaScript\\ Applications a",
+   "links_per_page": 1.0,
+   "match_by": "text",
+   "name": "open_programming_javascript_applications",
+   "presence": 1.0,
+   "role": "navigate",
+   "sample_texts": [
+    "Programming JavaScript Applications"
+   ],
+   "share": 1.0,
+   "to": "book_details",
+   "verified_presence": 0.0
+  },
+  {
+   "from": "book_catalog",
+   "id": "C21",
+   "labelled": false,
+   "link_sel": "body a",
+   "links_per_page": 1.0,
+   "presence": 1.0,
+   "sample_texts": [],
+   "share": 1.0,
+   "to": "demo_category_home",
+   "verified_presence": 1.0
+  },
+  {
+   "from": "tabs_demo",
+   "id": "C65",
+   "labelled": false,
+   "link_sel": "li#item-2 a.router-link",
+   "links_per_page": 5.0,
+   "presence": 1.0,
+   "sample_texts": [
+    "Radio Button",
+    "Frames",
+    "Date Picker",
+    "Resizable"
+   ],
+   "share": 0.8,
+   "to": "ui_demo",
+   "verified_presence": 1.0
+  },
+  {
+   "from": "tabs_demo",
+   "id": "C66",
+   "labelled": false,
+   "link_sel": "li#item-4 a.router-link",
+   "links_per_page": 5.0,
+   "presence": 1.0,
+   "sample_texts": [
+    "Buttons",
+    "Modal Dialogs",
+    "Progress Bar",
+    "Dragabble"
+   ],
+   "share": 0.6,
+   "to": "ui_demo",
+   "verified_presence": 1.0
+  },
+  {
+   "from": "tabs_demo",
+   "id": "C67",
+   "labelled": false,
+   "link_sel": "li#item-6 a.router-link",
+   "links_per_page": 2.0,
+   "presence": 1.0,
+   "sample_texts": [
+    "Broken Links - Images",
+    "Tool Tips"
+   ],
+   "share": 1.0,
+   "to": "ui_demo",
+   "verified_presence": 1.0
+  },
+  {
+   "from": "tabs_demo",
+   "id": "C68",
+   "labelled": false,
+   "link_sel": "li#item-7 a.router-link",
+   "links_per_page": 2.0,
+   "presence": 1.0,
+   "sample_texts": [
+    "Upload and Download",
+    "Menu"
+   ],
+   "share": 1.0,
+   "to": "ui_demo",
+   "verified_presence": 1.0
+  },
+  {
+   "from": "tabs_demo",
+   "id": "C69",
+   "labelled": false,
+   "link_sel": "body a",
+   "links_per_page": 1.0,
+   "presence": 1.0,
+   "sample_texts": [],
+   "share": 1.0,
+   "to": "demo_category_home",
+   "verified_presence": 1.0
+  },
+  {
+   "description": "Open a linked demonstration such as Radio Button, Frames, or Date Picker.",
+   "from": "ui_demo",
+   "id": "C32",
+   "labelled": true,
+   "link_sel": "li#item-2 a.router-link",
+   "links_per_page": 5.0,
+   "match_by": "text",
+   "name": "open_demo",
+   "presence": 1.0,
+   "role": "navigate",
+   "sample_texts": [
+    "Radio Button",
+    "Frames",
+    "Date Picker",
+    "Resizable"
+   ],
+   "share": 0.8,
+   "to": "ui_demo",
+   "verified_presence": 1.0
+  },
+  {
+   "description": "Open a linked demonstration such as Buttons, Modal Dialogs, or Progress Bar.",
+   "from": "ui_demo",
+   "id": "C33",
+   "labelled": true,
+   "link_sel": "li#item-4 a.router-link",
+   "links_per_page": 5.0,
+   "match_by": "text",
+   "name": "open_interactive_demo",
+   "presence": 1.0,
+   "role": "navigate",
+   "sample_texts": [
+    "Buttons",
+    "Modal Dialogs",
+    "Progress Bar",
+    "Dragabble"
+   ],
+   "share": 0.6,
+   "to": "ui_demo",
+   "verified_presence": 1.0
+  },
+  {
+   "description": "Open a linked demonstration such as Broken Links - Images or Tool Tips.",
+   "from": "ui_demo",
+   "id": "C34",
+   "labelled": true,
+   "link_sel": "li#item-6 a.router-link",
+   "links_per_page": 2.0,
+   "match_by": "text",
+   "name": "open_links_or_tooltips_demo",
+   "presence": 1.0,
+   "role": "navigate",
+   "sample_texts": [
+    "Broken Links - Images",
+    "Tool Tips",
+    "Broken Links - Images",
+    "Tool Tips"
+   ],
+   "share": 1.0,
+   "to": "ui_demo",
+   "verified_presence": 1.0
+  },
+  {
+   "description": "Open a linked demonstration such as Upload and Download or Menu.",
+   "from": "ui_demo",
+   "id": "C35",
+   "labelled": true,
+   "link_sel": "li#item-7 a.router-link",
+   "links_per_page": 2.0,
+   "match_by": "text",
+   "name": "open_files_or_menu_demo",
+   "presence": 1.0,
+   "role": "navigate",
+   "sample_texts": [
+    "Upload and Download",
+    "Menu",
+    "Upload and Download",
+    "Menu"
+   ],
+   "share": 1.0,
+   "to": "ui_demo",
+   "verified_presence": 1.0
+  },
+  {
+   "description": "Navigate to another page; the destination and link label are not supplied.",
+   "from": "ui_demo",
+   "id": "C36",
+   "labelled": true,
+   "link_sel": "body a",
+   "links_per_page": 1.0,
+   "match_by": "text",
+   "name": "open_linked_page",
+   "presence": 1.0,
+   "role": "navigate",
+   "sample_texts": [],
+   "share": 1.0,
+   "to": "demo_category_home",
+   "verified_presence": 1.0
+  },
+  {
+   "description": "Open a demo category by its displayed name.",
+   "from": "demo_category_home",
+   "id": "C42",
+   "labelled": true,
+   "link_sel": "div.category-cards a",
+   "links_per_page": 6.0,
+   "match_by": "text",
+   "name": "open_category",
+   "presence": 1.0,
+   "role": "navigate",
+   "sample_texts": [
+    "Elements",
+    "Forms",
+    "Alerts, Frame & Windows",
+    "Widgets"
+   ],
+   "share": 0.83,
+   "to": "ui_demo",
+   "verified_presence": 1.0
+  },
+  {
+   "from": "demo_category_home",
+   "id": "C43",
+   "labelled": false,
+   "link_sel": "body a",
+   "links_per_page": 1.0,
+   "presence": 1.0,
+   "sample_texts": [],
+   "share": 1.0,
+   "to": "demo_category_home",
+   "verified_presence": 1.0
+  }
+ ],
+ "created_at": "2026-11-19T01:40:36",
+ "links": [
+  {
+   "texts": [
+    "Click Here for Valid Link"
+   ],
+   "url": "http://demoqa.com/"
+  }
+ ],
+ "mapper": {
+  "cost_usd": 0.1105,
+  "crawl_pages": 47,
+  "model": "gpt-6.1-sol",
+  "partial": null,
+  "timing_s": {
+   "crawl": 160.2,
+   "label": 24.4,
+   "verify": 14.3
+  },
+  "migration": "per-page forms + global form ids (no model call)"
+ },
+ "pages": [
+  {
+   "h1": "Text Box",
+   "headings": [
+    "Text Box"
+   ],
+   "template": "text_box_form",
+   "title": "demosite",
+   "url": "https://demoqa.com/text-box",
+   "forms": [
+    {
+     "id": "F1",
+     "selector": "form",
+     "method": "get",
+     "action": "",
+     "fields": {
+      "Full Name": {
+       "selector": "div#userName-wrapper div.col-md-9.col-sm-12 input.mr-sm-2.form-control",
+       "type": "text",
+       "name": "",
+       "options": null
+      },
+      "name@example.com": {
+       "selector": "div#userEmail-wrapper div.col-md-9.col-sm-12 input.mr-sm-2.form-control",
+       "type": "email",
+       "name": "",
+       "options": null
+      },
+      "Current Address": {
+       "selector": "textarea#currentAddress",
+       "type": "textarea",
+       "name": "",
+       "options": null
+      },
+      "permanentAddress": {
+       "selector": "textarea#permanentAddress",
+       "type": "textarea",
+       "name": "",
+       "options": null
+      }
+     },
+     "submit": "button#submit",
+     "submit_text": "Submit"
+    }
+   ]
+  },
+  {
+   "h1": "Practice Form",
+   "headings": [
+    "Practice Form"
+   ],
+   "template": "student_registration_form",
+   "title": "demosite",
+   "url": "https://demoqa.com/automation-practice-form",
+   "forms": [
+    {
+     "id": "F2",
+     "selector": "form",
+     "method": "get",
+     "action": "",
+     "fields": {
+      "First Name": {
+       "selector": "div#userName-wrapper div.col-md-4.col-sm-6 input.mr-sm-2.form-control",
+       "type": "text",
+       "name": "",
+       "options": null
+      },
+      "Last Name": {
+       "selector": "div#userName-wrapper div.col-md-4.col-sm-6 input.mr-sm-2.form-control",
+       "type": "text",
+       "name": "",
+       "options": null
+      },
+      "name@example.com": {
+       "selector": "div#userEmail-wrapper div.col-md-9.col-sm-12 input.mr-sm-2.form-control",
+       "type": "text",
+       "name": "",
+       "options": null
+      },
+      "Male": {
+       "selector": "input#gender-radio-1",
+       "type": "radio",
+       "name": "gender",
+       "options": null
+      },
+      "Female": {
+       "selector": "input#gender-radio-2",
+       "type": "radio",
+       "name": "gender",
+       "options": null
+      },
+      "Other": {
+       "selector": "input#gender-radio-3",
+       "type": "radio",
+       "name": "gender",
+       "options": null
+      },
+      "Mobile Number": {
+       "selector": "input#userNumber",
+       "type": "text",
+       "name": "",
+       "options": null
+      },
+      "dateOfBirthInput": {
+       "selector": "input#dateOfBirthInput",
+       "type": "text",
+       "name": "",
+       "options": null
+      },
+      "subjectsInput": {
+       "selector": "input#subjectsInput",
+       "type": "text",
+       "name": "",
+       "options": null
+      },
+      "Sports [1]": {
+       "selector": "input#hobbies-checkbox-1",
+       "type": "checkbox",
+       "name": "",
+       "options": null
+      },
+      "Reading [2]": {
+       "selector": "input#hobbies-checkbox-2",
+       "type": "checkbox",
+       "name": "",
+       "options": null
+      },
+      "Music [3]": {
+       "selector": "input#hobbies-checkbox-3",
+       "type": "checkbox",
+       "name": "",
+       "options": null
+      },
+      "uploadPicture": {
+       "selector": "input#uploadPicture",
+       "type": "file",
+       "name": "",
+       "options": null
+      },
+      "Current Address": {
+       "selector": "textarea#currentAddress",
+       "type": "textarea",
+       "name": "",
+       "options": null
+      },
+      "react-select-3-input": {
+       "selector": "input#react-select-3-input",
+       "type": "text",
+       "name": "",
+       "options": null
+      },
+      "react-select-4-input": {
+       "selector": "input#react-select-4-input",
+       "type": "text",
+       "name": "",
+       "options": null
+      }
+     },
+     "submit": "button#submit",
+     "submit_text": "Submit"
+    }
+   ]
+  },
+  {
+   "h1": "Tabs",
+   "headings": [
+    "Tabs"
+   ],
+   "template": "tabs_demo",
+   "title": "demosite",
+   "url": "https://demoqa.com/tabs",
+   "forms": []
+  },
+  {
+   "h1": "Browser Windows",
+   "headings": [
+    "Browser Windows"
+   ],
+   "template": "ui_demo",
+   "title": "demosite",
+   "url": "https://demoqa.com/browser-windows",
+   "forms": []
+  },
+  {
+   "h1": "Accordian",
+   "headings": [
+    "Accordian",
+    "What is Lorem Ipsum?",
+    "Where does it come from?",
+    "Why do we use it?"
+   ],
+   "template": "ui_demo",
+   "title": "demosite",
+   "url": "https://demoqa.com/accordian",
+   "forms": []
+  },
+  {
+   "h1": "Sortable",
+   "headings": [
+    "Sortable"
+   ],
+   "template": "sortable_demo",
+   "title": "demosite",
+   "url": "https://demoqa.com/sortable",
+   "forms": []
+  },
+  {
+   "h1": "Radio Button",
+   "headings": [
+    "Radio Button"
+   ],
+   "template": "ui_demo",
+   "title": "demosite",
+   "url": "https://demoqa.com/radio-button",
+   "forms": [
+    {
+     "id": "F3",
+     "selector": "body",
+     "method": "get",
+     "action": "",
+     "fields": {
+      "Yes [on]": {
+       "selector": "div.col-12.mt-4 div.container-fluid div.row div.col-auto.form-check input.form-check-input",
+       "type": "radio",
+       "name": "like",
+       "options": null
+      },
+      "Impressive [on]": {
+       "selector": "input#impressiveRadio",
+       "type": "radio",
+       "name": "like",
+       "options": null
+      },
+      "No [on]": {
+       "selector": "input.form-check-input.disabled",
+       "type": "radio",
+       "name": "like",
+       "options": null
+      }
+     },
+     "submit": "button.navbar-toggler",
+     "submit_text": ""
+    }
+   ]
+  },
+  {
+   "h1": "Frames",
+   "headings": [
+    "Frames"
+   ],
+   "template": "ui_demo",
+   "title": "demosite",
+   "url": "https://demoqa.com/frames",
+   "forms": []
+  },
+  {
+   "h1": "Date Picker",
+   "headings": [
+    "Date Picker"
+   ],
+   "template": "ui_demo",
+   "title": "demosite",
+   "url": "https://demoqa.com/date-picker",
+   "forms": [
+    {
+     "id": "F4",
+     "selector": "body",
+     "method": "get",
+     "action": "",
+     "fields": {
+      "datePickerMonthYearInput": {
+       "selector": "input#datePickerMonthYearInput",
+       "type": "text",
+       "name": "",
+       "options": null
+      },
+      "dateAndTimePickerInput": {
+       "selector": "input#dateAndTimePickerInput",
+       "type": "text",
+       "name": "",
+       "options": null
+      }
+     },
+     "submit": "button.navbar-toggler",
+     "submit_text": ""
+    }
+   ]
+  },
+  {
+   "h1": "Resizable",
+   "headings": [
+    "Resizable"
+   ],
+   "template": "ui_demo",
+   "title": "demosite",
+   "url": "https://demoqa.com/resizable",
+   "forms": []
+  },
+  {
+   "h1": "",
+   "headings": [],
+   "template": "book_catalog",
+   "title": "demosite",
+   "url": "https://demoqa.com/books",
+   "forms": []
+  },
+  {
+   "h1": "Web Tables",
+   "headings": [
+    "Web Tables"
+   ],
+   "template": "web_tables",
+   "title": "demosite",
+   "url": "https://demoqa.com/webtables",
+   "forms": [
+    {
+     "id": "F5",
+     "selector": "body",
+     "method": "get",
+     "action": "",
+     "fields": {
+      "Type to search": {
+       "selector": "input.form-control",
+       "type": "text",
+       "name": "",
+       "options": null
+      },
+      "select-one": {
+       "selector": "select.form-control",
+       "type": "select-one",
+       "name": "",
+       "options": [
+        "Show 10",
+        "Show 20",
+        "Show 30",
+        "Show 40",
+        "Show 50"
+       ]
+      }
+     },
+     "submit": "button.navbar-toggler",
+     "submit_text": ""
+    }
+   ]
+  },
+  {
+   "h1": "Nested Frames",
+   "headings": [
+    "Nested Frames"
+   ],
+   "template": "ui_demo",
+   "title": "demosite",
+   "url": "https://demoqa.com/nestedframes",
+   "forms": []
+  },
+  {
+   "h1": "Slider",
+   "headings": [
+    "Slider"
+   ],
+   "template": "slider_demo",
+   "title": "demosite",
+   "url": "https://demoqa.com/slider",
+   "forms": [
+    {
+     "id": "F6",
+     "selector": "form",
+     "method": "get",
+     "action": "",
+     "fields": {
+      "slider": {
+       "selector": "input#slider",
+       "type": "range",
+       "name": "",
+       "options": null
+      },
+      "sliderValue": {
+       "selector": "input#sliderValue",
+       "type": "text",
+       "name": "",
+       "options": null
+      }
+     },
+     "submit": null,
+     "submit_text": null
+    }
+   ]
+  },
+  {
+   "h1": "Droppable",
+   "headings": [
+    "Droppable"
+   ],
+   "template": "droppable_demo",
+   "title": "demosite",
+   "url": "https://demoqa.com/droppable",
+   "forms": []
+  },
+  {
+   "h1": "",
+   "headings": [],
+   "template": "ui_demo",
+   "title": "demosite",
+   "url": "https://demoqa.com/profile",
+   "forms": []
+  },
+  {
+   "h1": "Buttons",
+   "headings": [
+    "Buttons"
+   ],
+   "template": "ui_demo",
+   "title": "demosite",
+   "url": "https://demoqa.com/buttons",
+   "forms": []
+  },
+  {
+   "h1": "Modal Dialogs",
+   "headings": [
+    "Modal Dialogs"
+   ],
+   "template": "ui_demo",
+   "title": "demosite",
+   "url": "https://demoqa.com/modal-dialogs",
+   "forms": []
+  },
+  {
+   "h1": "Progress Bar",
+   "headings": [
+    "Progress Bar"
+   ],
+   "template": "ui_demo",
+   "title": "demosite",
+   "url": "https://demoqa.com/progress-bar",
+   "forms": []
+  },
+  {
+   "h1": "Dragabble",
+   "headings": [
+    "Dragabble"
+   ],
+   "template": "draggable_demo",
+   "title": "demosite",
+   "url": "https://demoqa.com/dragabble",
+   "forms": []
+  },
+  {
+   "h1": "Book Store API v1 OAS 2.0",
+   "headings": [
+    "Book Store API v1 OAS 2.0",
+    "Account",
+    "BookStore"
+   ],
+   "template": "swagger_api_documentation",
+   "title": "Swagger UI",
+   "url": "https://demoqa.com/swagger",
+   "forms": []
+  },
+  {
+   "h1": "Check Box",
+   "headings": [
+    "Check Box"
+   ],
+   "template": "ui_demo",
+   "title": "demosite",
+   "url": "https://demoqa.com/checkbox",
+   "forms": []
+  },
+  {
+   "h1": "Alerts",
+   "headings": [
+    "Alerts"
+   ],
+   "template": "ui_demo",
+   "title": "demosite",
+   "url": "https://demoqa.com/alerts",
+   "forms": []
+  },
+  {
+   "h1": "Auto Complete",
+   "headings": [
+    "Auto Complete"
+   ],
+   "template": "color_auto_complete",
+   "title": "demosite",
+   "url": "https://demoqa.com/auto-complete",
+   "forms": [
+    {
+     "id": "F7",
+     "selector": "body",
+     "method": "get",
+     "action": "",
+     "fields": {
+      "autoCompleteMultipleInput": {
+       "selector": "input#autoCompleteMultipleInput",
+       "type": "text",
+       "name": "",
+       "options": null
+      },
+      "autoCompleteSingleInput": {
+       "selector": "input#autoCompleteSingleInput",
+       "type": "text",
+       "name": "",
+       "options": null
+      }
+     },
+     "submit": "button.navbar-toggler",
+     "submit_text": ""
+    }
+   ]
+  },
+  {
+   "h1": "Selectable",
+   "headings": [
+    "Selectable"
+   ],
+   "template": "selectable_demo",
+   "title": "demosite",
+   "url": "https://demoqa.com/selectable",
+   "forms": []
+  },
+  {
+   "h1": "Links",
+   "headings": [
+    "Links"
+   ],
+   "template": "ui_demo",
+   "title": "demosite",
+   "url": "https://demoqa.com/links",
+   "forms": []
+  },
+  {
+   "h1": "Broken Links - Images",
+   "headings": [
+    "Broken Links - Images"
+   ],
+   "template": "ui_demo",
+   "title": "demosite",
+   "url": "https://demoqa.com/broken",
+   "forms": []
+  },
+  {
+   "h1": "Tool Tips",
+   "headings": [
+    "Tool Tips"
+   ],
+   "template": "ui_demo",
+   "title": "demosite",
+   "url": "https://demoqa.com/tool-tips",
+   "forms": []
+  },
+  {
+   "h1": "Upload and Download",
+   "headings": [
+    "Upload and Download"
+   ],
+   "template": "ui_demo",
+   "title": "demosite",
+   "url": "https://demoqa.com/upload-download",
+   "forms": [
+    {
+     "id": "F8",
+     "selector": "form",
+     "method": "get",
+     "action": "",
+     "fields": {
+      "uploadFile": {
+       "selector": "input#uploadFile",
+       "type": "file",
+       "name": "",
+       "options": null
+      }
+     },
+     "submit": null,
+     "submit_text": null
+    }
+   ]
+  },
+  {
+   "h1": "Menu",
+   "headings": [
+    "Menu"
+   ],
+   "template": "ui_demo",
+   "title": "demosite",
+   "url": "https://demoqa.com/menu",
+   "forms": []
+  },
+  {
+   "h1": "Dynamic Properties",
+   "headings": [
+    "Dynamic Properties"
+   ],
+   "template": "ui_demo",
+   "title": "demosite",
+   "url": "https://demoqa.com/dynamic-properties",
+   "forms": []
+  },
+  {
+   "h1": "Select Menu",
+   "headings": [
+    "Select Menu"
+   ],
+   "template": "select_menu_demo",
+   "title": "demosite",
+   "url": "https://demoqa.com/select-menu",
+   "forms": [
+    {
+     "id": "F9",
+     "selector": "body",
+     "method": "get",
+     "action": "",
+     "fields": {
+      "react-select-2-input": {
+       "selector": "input#react-select-2-input",
+       "type": "text",
+       "name": "",
+       "options": null
+      },
+      "react-select-3-input": {
+       "selector": "input#react-select-3-input",
+       "type": "text",
+       "name": "",
+       "options": null
+      },
+      "oldSelectMenu": {
+       "selector": "select#oldSelectMenu",
+       "type": "select-one",
+       "name": "",
+       "options": [
+        "Red",
+        "Blue",
+        "Green",
+        "Yellow",
+        "Purple",
+        "Black",
+        "White",
+        "Voilet",
+        "Indigo",
+        "Magenta",
+        "Aqua"
+       ]
+      },
+      "react-select-4-input": {
+       "selector": "input#react-select-4-input",
+       "type": "text",
+       "name": "",
+       "options": null
+      },
+      "cars": {
+       "selector": "div#selectMenuContainer div.row div.col-md-6.col-sm-12 select",
+       "type": "select-multiple",
+       "name": "cars",
+       "options": [
+        "Volvo",
+        "Saab",
+        "Opel",
+        "Audi"
+       ]
+      }
+     },
+     "submit": "button.navbar-toggler",
+     "submit_text": ""
+    }
+   ]
+  },
+  {
+   "h1": "",
+   "headings": [],
+   "template": "demo_category_home",
+   "title": "demosite",
+   "url": "https://demoqa.com/",
+   "forms": []
+  },
+  {
+   "h1": "Book Store",
+   "headings": [
+    "Book Store"
+   ],
+   "template": "book_details",
+   "title": "demosite",
+   "url": "https://demoqa.com/books?search=9781449325862",
+   "forms": []
+  },
+  {
+   "h1": "",
+   "headings": [],
+   "template": "unknown_page",
+   "title": "demosite",
+   "url": "https://demoqa.com/None",
+   "forms": []
+  },
+  {
+   "h1": "",
+   "headings": [],
+   "template": "ui_demo",
+   "title": "demosite",
+   "url": "https://demoqa.com/elements",
+   "forms": []
+  },
+  {
+   "h1": "",
+   "headings": [],
+   "template": "ui_demo",
+   "title": "demosite",
+   "url": "https://demoqa.com/forms",
+   "forms": []
+  },
+  {
+   "h1": "",
+   "headings": [],
+   "template": "ui_demo",
+   "title": "demosite",
+   "url": "https://demoqa.com/alertsWindows",
+   "forms": []
+  },
+  {
+   "h1": "",
+   "headings": [],
+   "template": "ui_demo",
+   "title": "demosite",
+   "url": "https://demoqa.com/widgets",
+   "forms": []
+  },
+  {
+   "h1": "",
+   "headings": [],
+   "template": "ui_demo",
+   "title": "demosite",
+   "url": "https://demoqa.com/interaction",
+   "forms": []
+  },
+  {
+   "h1": "Book Store",
+   "headings": [
+    "Book Store"
+   ],
+   "template": "book_details",
+   "title": "demosite",
+   "url": "https://demoqa.com/books?search=9781449331818",
+   "forms": []
+  },
+  {
+   "h1": "Book Store",
+   "headings": [
+    "Book Store"
+   ],
+   "template": "book_details",
+   "title": "demosite",
+   "url": "https://demoqa.com/books?search=9781449337711",
+   "forms": []
+  },
+  {
+   "h1": "Book Store",
+   "headings": [
+    "Book Store"
+   ],
+   "template": "book_details",
+   "title": "demosite",
+   "url": "https://demoqa.com/books?search=9781449365035",
+   "forms": []
+  },
+  {
+   "h1": "Book Store",
+   "headings": [
+    "Book Store"
+   ],
+   "template": "book_details",
+   "title": "demosite",
+   "url": "https://demoqa.com/books?search=9781491904244",
+   "forms": []
+  },
+  {
+   "h1": "Book Store",
+   "headings": [
+    "Book Store"
+   ],
+   "template": "book_details",
+   "title": "demosite",
+   "url": "https://demoqa.com/books?search=9781491950296",
+   "forms": []
+  },
+  {
+   "h1": "Book Store",
+   "headings": [
+    "Book Store"
+   ],
+   "template": "book_details",
+   "title": "demosite",
+   "url": "https://demoqa.com/books?search=9781593275846",
+   "forms": []
+  },
+  {
+   "h1": "Book Store",
+   "headings": [
+    "Book Store"
+   ],
+   "template": "book_details",
+   "title": "demosite",
+   "url": "https://demoqa.com/books?search=9781593277574",
+   "forms": []
+  }
+ ],
+ "probes": [
+  {
+   "endpoints": [
+    "https://ep1.adtrafficquality.google/getconfig/sodar?sv=200&tid=gpt&tv=m202611120201&st=env&sjk=6044656422673179"
+   ],
+   "input": "input.form-control",
+   "landed": "https://demoqa.com/webtables"
+  },
+  {
+   "endpoints": [
+    "https://ep1.adtrafficquality.google/getconfig/sodar?sv=200&tid=gpt&tv=m202611120201&st=env&sjk=2279299103330198"
+   ],
+   "input": "input.form-control",
+   "landed": "https://demoqa.com/webtables"
+  },
+  {
+   "endpoints": [
+    "https://ep1.adtrafficquality.google/getconfig/sodar?sv=200&tid=gpt&tv=m202611120201&st=env&sjk=567955654515780"
+   ],
+   "input": "input.form-control",
+   "landed": "https://demoqa.com/webtables"
+  }
+ ],
+ "schema": "atlas/0.1",
+ "site": "demoqa.com",
+ "site_actions": [],
+ "templates": [
+  {
+   "cluster_id": "automation_practice_form",
+   "examples": [
+    "https://demoqa.com/automation-practice-form"
+   ],
+   "fields": [
+    {
+     "attr": "text",
+     "description": "The page heading, such as Practice Form.",
+     "name": "page_title",
+     "optional": false,
+     "seen": "1/1",
+     "selector": "h1.text-center",
+     "stability": 1.0
+    }
+   ],
+   "fingerprint": {
+    "endpoints": [
+     {
+      "method": "GET",
+      "pattern": "https://ep1.adtrafficquality.google/getconfig/sodar?sv={sv}&tid={tid}&tv={tv}&st={st}&sjk={sjk}",
+      "seen_on": 1,
+      "shape": {
+       "bg_binary": "str",
+       "bg_hash_basename": "str",
+       "bg_snapshot_delay_ms": "str",
+       "injector_basename": "str",
+       "is_gen_204": "str",
+       "rc_enable": "str",
+       "sodar_query_id": "str"
+      }
+     }
+    ],
+    "n_tokens": 126,
+    "optional_tokens": [],
+    "stable_tokens": [
+     "a.router-link",
+     "button#submit",
+     "button.btn",
+     "button.navbar-toggler",
+     "div#currentAddress-wrapper",
+     "div#dateOfBirth",
+     "div#dateOfBirth-wrapper",
+     "div#genterWrapper",
+     "div#hobbiesWrapper",
+     "div#react-select-2-placeholder",
+     "div#react-select-3-placeholder",
+     "div#react-select-4-placeholder",
+     "div#state",
+     "div#stateCity-wrapper",
+     "div#subjectsContainer",
+     "div#subjectsWrapper",
+     "div#userEmail-wrapper",
+     "div#userName-wrapper",
+     "div#userNumber-wrapper",
+     "div.Advertisement-Section",
+     "div.Google-Ad",
+     "div.accordion",
+     "div.accordion-collapse",
+     "div.align-items-center",
+     "div.body-height",
+     "div.col-12",
+     "div.col-md-1",
+     "div.col-md-2",
+     "div.col-md-3",
+     "div.col-md-4",
+     "div.col-md-6",
+     "div.col-md-9",
+     "div.col-sm-12",
+     "div.col-sm-6",
+     "div.col-xl-2",
+     "div.col-xl-3",
+     "div.col-xl-7",
+     "div.collapse",
+     "div.container",
+     "div.css-13cymwt-control",
+     "div.css-16xfy0z-control",
+     "div.css-1jqq78o-placeholder",
+     "div.css-1xc3v61-indicatorContainer",
+     "div.css-3iigni-container",
+     "div.css-b62m3t-container",
+     "div.d-flex",
+     "div.element-group",
+     "div.element-list",
+     "div.form-check",
+     "div.form-check-inline",
+     "div.header-right",
+     "div.header-text",
+     "div.header-wrapper",
+     "div.icon",
+     "div.justify-content-center",
+     "div.justify-content-end",
+     "div.left-pannel",
+     "div.mt-2",
+     "div.mt-4",
+     "div.pattern-backgound",
+     "div.playgound-body",
+     "div.practice-form-wrapper",
+     "div.react-datepicker-wrapper",
+     "div.react-datepicker__input-container",
+     "div.row",
+     "div.separator",
+     "div.shadow",
+     "div.show",
+     "div.sidebar-content",
+     "div.subjects-auto-complete__control",
+     "div.subjects-auto-complete__indicators",
+     "div.subjects-auto-complete__input-container",
+     "div.subjects-auto-complete__placeholder",
+     "div.subjects-auto-complete__value-container",
+     "div.text-right",
+     "div.widget-divider-off",
+     "h1.text-center",
+     "iframe#google_ads_top_frame",
+     "input#dateOfBirthInput",
+     "input#gender-radio-1",
+     "input#gender-radio-2",
+     "input#gender-radio-3",
+     "input#hobbies-checkbox-1",
+     "input#hobbies-checkbox-2",
+     "input#hobbies-checkbox-3",
+     "input#react-select-3-input",
+     "input#react-select-4-input",
+     "input#subjectsInput",
+     "input#uploadPicture",
+     "input#userNumber",
+     "input.form-check-input",
+     "input.form-control",
+     "input.mr-sm-2",
+     "input.subjects-auto-complete__input",
+     "label#currentAddress-label",
+     "label#dateOfBirth-label",
+     "label#stateCity-label",
+     "label#subjects-label",
+     "label#userEmail-label",
+     "label#userName-label",
+     "label#userNumber-label",
+     "label.col",
+     "label.col-form-label",
+     "label.col-form-label-sm",
+     "label.form-check-label",
+     "label.form-label",
+     "li#item-0",
+     "li#item-1",
+     "li#item-2",
+     "li#item-3",
+     "li#item-4",
+     "li#item-5",
+     "li#item-6",
+     "li#item-7",
+     "li#item-8",
+     "li.btn",
+     "nav.bg-dark",
+     "nav.left-menu-nav-bar",
+     "nav.navbar",
+     "nav.navbar-dark",
+     "section#RightSide_Advertisement",
+     "section.widget",
+     "section.widget_text",
+     "textarea#currentAddress",
+     "textarea.form-control",
+     "ul.menu-list"
+    ]
+   },
+   "forms": [
+    {
+     "id": "F2",
+     "selector": "form",
+     "method": "get",
+     "action": "",
+     "fields": {
+      "First Name": {
+       "selector": "div#userName-wrapper div.col-md-4.col-sm-6 input.mr-sm-2.form-control",
+       "type": "text",
+       "name": "",
+       "options": null
+      },
+      "Last Name": {
+       "selector": "div#userName-wrapper div.col-md-4.col-sm-6 input.mr-sm-2.form-control",
+       "type": "text",
+       "name": "",
+       "options": null
+      },
+      "name@example.com": {
+       "selector": "div#userEmail-wrapper div.col-md-9.col-sm-12 input.mr-sm-2.form-control",
+       "type": "text",
+       "name": "",
+       "options": null
+      },
+      "Male": {
+       "selector": "input#gender-radio-1",
+       "type": "radio",
+       "name": "gender",
+       "options": null
+      },
+      "Female": {
+       "selector": "input#gender-radio-2",
+       "type": "radio",
+       "name": "gender",
+       "options": null
+      },
+      "Other": {
+       "selector": "input#gender-radio-3",
+       "type": "radio",
+       "name": "gender",
+       "options": null
+      },
+      "Mobile Number": {
+       "selector": "input#userNumber",
+       "type": "text",
+       "name": "",
+       "options": null
+      },
+      "dateOfBirthInput": {
+       "selector": "input#dateOfBirthInput",
+       "type": "text",
+       "name": "",
+       "options": null
+      },
+      "subjectsInput": {
+       "selector": "input#subjectsInput",
+       "type": "text",
+       "name": "",
+       "options": null
+      },
+      "Sports [1]": {
+       "selector": "input#hobbies-checkbox-1",
+       "type": "checkbox",
+       "name": "",
+       "options": null
+      },
+      "Reading [2]": {
+       "selector": "input#hobbies-checkbox-2",
+       "type": "checkbox",
+       "name": "",
+       "options": null
+      },
+      "Music [3]": {
+       "selector": "input#hobbies-checkbox-3",
+       "type": "checkbox",
+       "name": "",
+       "options": null
+      },
+      "uploadPicture": {
+       "selector": "input#uploadPicture",
+       "type": "file",
+       "name": "",
+       "options": null
+      },
+      "Current Address": {
+       "selector": "textarea#currentAddress",
+       "type": "textarea",
+       "name": "",
+       "options": null
+      },
+      "react-select-3-input": {
+       "selector": "input#react-select-3-input",
+       "type": "text",
+       "name": "",
+       "options": null
+      },
+      "react-select-4-input": {
+       "selector": "input#react-select-4-input",
+       "type": "text",
+       "name": "",
+       "options": null
+      }
+     },
+     "submit": "button#submit",
+     "submit_text": "Submit"
+    }
+   ],
+   "held_out": 0,
+   "id": "student_registration_form",
+   "kv": [],
+   "labelled_by": "gpt-6.1-sol",
+   "lists": [],
+   "n_instances": 1,
+   "name": "student_registration_form",
+   "patterns": [
+    "/automation-practice-form"
+   ],
+   "purpose": "A practice page containing a student registration form.",
+   "regexes": [
+    "^/automation\\-practice\\-form(\\?.*)?$"
+   ],
+   "rejected": [],
+   "uncertain": [
+    "only 1 instance seen: selectors may be over-specified",
+    "sub-agent: The candidate elements do not expose the registration form's individual labels, inputs, options, or submit control.",
+    "sub-agent: S1 includes form content but groups it with page layout and navigation, so it is not a reliable content list.",
+    "no held-out instance: verified only on pages the sub-agent saw"
+   ],
+   "url_params": [],
+   "verified_on": 1
+  },
+  {
+   "cluster_id": "auto_complete",
+   "examples": [
+    "https://demoqa.com/auto-complete"
+   ],
+   "fields": [
+    {
+     "attr": "text",
+     "description": "The page heading.",
+     "name": "title",
+     "optional": false,
+     "seen": "1/1",
+     "selector": "h1.text-center",
+     "stability": 1.0
+    },
+    {
+     "attr": "text",
+     "description": "Instructions for the multiple-color autocomplete.",
+     "name": "multiple_colors_label",
+     "optional": false,
+     "seen": "1/1",
+     "selector": "div#autoCompleteMultiple",
+     "stability": 1.0
+    },
+    {
+     "attr": "text",
+     "description": "Instructions for the single-color autocomplete.",
+     "name": "single_color_label",
+     "optional": false,
+     "seen": "1/1",
+     "selector": "div#autoCompleteSingle",
+     "stability": 1.0
+    }
+   ],
+   "fingerprint": {
+    "endpoints": [
+     {
+      "method": "GET",
+      "pattern": "https://ep1.adtrafficquality.google/getconfig/sodar?sv={sv}&tid={tid}&tv={tv}&st={st}&sjk={sjk}",
+      "seen_on": 1,
+      "shape": {
+       "bg_binary": "str",
+       "bg_hash_basename": "str",
+       "bg_snapshot_delay_ms": "str",
+       "injector_basename": "str",
+       "is_gen_204": "str",
+       "rc_enable": "str",
+       "sodar_query_id": "str"
+      }
+     }
+    ],
+    "n_tokens": 72,
+    "optional_tokens": [],
+    "stable_tokens": [
+     "a.router-link",
+     "button.navbar-toggler",
+     "div#autoCompleteContainer",
+     "div#autoCompleteMultiple",
+     "div#autoCompleteMultipleContainer",
+     "div#autoCompleteSingle",
+     "div#autoCompleteSingleContainer",
+     "div#react-select-2-placeholder",
+     "div#react-select-3-placeholder",
+     "div.Advertisement-Section",
+     "div.Google-Ad",
+     "div.accordion",
+     "div.accordion-collapse",
+     "div.auto-complete-container",
+     "div.auto-complete__control",
+     "div.auto-complete__indicators",
+     "div.auto-complete__input-container",
+     "div.auto-complete__placeholder",
+     "div.auto-complete__value-container",
+     "div.body-height",
+     "div.col-12",
+     "div.col-lg-6",
+     "div.col-md-3",
+     "div.col-md-6",
+     "div.col-xl-2",
+     "div.col-xl-3",
+     "div.col-xl-7",
+     "div.collapse",
+     "div.container",
+     "div.css-13cymwt-control",
+     "div.css-1jqq78o-placeholder",
+     "div.css-b62m3t-container",
+     "div.d-flex",
+     "div.element-group",
+     "div.element-list",
+     "div.header-right",
+     "div.header-text",
+     "div.header-wrapper",
+     "div.icon",
+     "div.justify-content-center",
+     "div.left-pannel",
+     "div.mt-4",
+     "div.pattern-backgound",
+     "div.playgound-body",
+     "div.row",
+     "div.separator",
+     "div.shadow",
+     "div.show",
+     "div.sidebar-content",
+     "div.widget-divider-off",
+     "h1.text-center",
+     "input#autoCompleteMultipleInput",
+     "input#autoCompleteSingleInput",
+     "input.auto-complete__input",
+     "li#item-0",
+     "li#item-1",
+     "li#item-2",
+     "li#item-3",
+     "li#item-4",
+     "li#item-5",
+     "li#item-6",
+     "li#item-7",
+     "li#item-8",
+     "li.btn",
+     "nav.bg-dark",
+     "nav.left-menu-nav-bar",
+     "nav.navbar",
+     "nav.navbar-dark",
+     "section#RightSide_Advertisement",
+     "section.widget",
+     "section.widget_text",
+     "ul.menu-list"
+    ]
+   },
+   "forms": [
+    {
+     "id": "F7",
+     "selector": "body",
+     "method": "get",
+     "action": "",
+     "fields": {
+      "autoCompleteMultipleInput": {
+       "selector": "input#autoCompleteMultipleInput",
+       "type": "text",
+       "name": "",
+       "options": null
+      },
+      "autoCompleteSingleInput": {
+       "selector": "input#autoCompleteSingleInput",
+       "type": "text",
+       "name": "",
+       "options": null
+      }
+     },
+     "submit": "button.navbar-toggler",
+     "submit_text": ""
+    }
+   ],
+   "held_out": 0,
+   "id": "color_auto_complete",
+   "kv": [],
+   "labelled_by": "gpt-6.1-sol",
+   "lists": [],
+   "n_instances": 1,
+   "name": "color_auto_complete",
+   "patterns": [
+    "/auto-complete"
+   ],
+   "purpose": "An interactive autocomplete demonstration for selecting multiple color names or a single color name.",
+   "regexes": [
+    "^/auto\\-complete(\\?.*)?$"
+   ],
+   "rejected": [],
+   "uncertain": [
+    "only 1 instance seen: selectors may be over-specified",
+    "sub-agent: Autocomplete inputs and suggestion options were not supplied as candidates.",
+    "sub-agent: Selection containers are initially empty; their populated text could not be verified.",
+    "no held-out instance: verified only on pages the sub-agent saw",
+    "field multiple_colors_selection dropped: works on 0% of instances",
+    "field single_color_selection dropped: works on 0% of instances"
+   ],
+   "url_params": [],
+   "verified_on": 1
+  },
+  {
+   "cluster_id": "item_2",
+   "examples": [
+    "https://demoqa.com/books?search=9781449325862",
+    "https://demoqa.com/books?search=9781449331818",
+    "https://demoqa.com/books?search=9781449337711",
+    "https://demoqa.com/books?search=9781449365035",
+    "https://demoqa.com/books?search=9781491904244",
+    "https://demoqa.com/books?search=9781491950296",
+    "https://demoqa.com/books?search=9781593275846",
+    "https://demoqa.com/books?search=9781593277574"
+   ],
+   "fields": [
+    {
+     "attr": "text",
+     "description": "Page heading identifying the Book Store.",
+     "name": "page_heading",
+     "optional": false,
+     "seen": "8/8",
+     "selector": "h1.text-center",
+     "stability": 1.0
+    },
+    {
+     "attr": "text",
+     "description": "Book ISBN, including its label.",
+     "name": "isbn",
+     "optional": false,
+     "seen": "8/8",
+     "selector": "div#ISBN-wrapper",
+     "stability": 1.0
+    },
+    {
+     "attr": "text",
+     "description": "Book title, including its label.",
+     "name": "title",
+     "optional": false,
+     "seen": "8/8",
+     "selector": "div#title-wrapper",
+     "stability": 1.0
+    },
+    {
+     "attr": "text",
+     "description": "Book subtitle, including its label.",
+     "name": "subtitle",
+     "optional": false,
+     "seen": "8/8",
+     "selector": "div#subtitle-wrapper",
+     "stability": 1.0
+    },
+    {
+     "attr": "text",
+     "description": "Book author, including its label.",
+     "name": "author",
+     "optional": false,
+     "seen": "8/8",
+     "selector": "div#author-wrapper",
+     "stability": 1.0
+    },
+    {
+     "attr": "text",
+     "description": "Book publisher, including its label.",
+     "name": "publisher",
+     "optional": false,
+     "seen": "8/8",
+     "selector": "div#publisher-wrapper",
+     "stability": 1.0
+    },
+    {
+     "attr": "text",
+     "description": "Book page count, including its label.",
+     "name": "total_pages",
+     "optional": false,
+     "seen": "8/8",
+     "selector": "div#pages-wrapper",
+     "stability": 1.0
+    },
+    {
+     "attr": "text",
+     "description": "Related book website URL, including its label.",
+     "name": "website",
+     "optional": false,
+     "seen": "8/8",
+     "selector": "div#website-wrapper",
+     "stability": 1.0
+    }
+   ],
+   "fingerprint": {
+    "endpoints": [
+     {
+      "method": "GET",
+      "pattern": "https://demoqa.com/BookStore/v1/Book?ISBN={ISBN}",
+      "seen_on": 8,
+      "shape": {
+       "author": "str",
+       "description": "str",
+       "isbn": "str",
+       "pages": "int",
+       "publish_date": "str",
+       "publisher": "str",
+       "subTitle": "str",
+       "title": "str",
+       "website": "str"
+      }
+     },
+     {
+      "method": "GET",
+      "pattern": "https://ep1.adtrafficquality.google/getconfig/sodar?sv={sv}&tid={tid}&tv={tv}&st={st}&sjk={sjk}",
+      "seen_on": 8,
+      "shape": {
+       "bg_binary": "str",
+       "bg_hash_basename": "str",
+       "bg_snapshot_delay_ms": "str",
+       "injector_basename": "str",
+       "is_gen_204": "str",
+       "rc_enable": "str",
+       "sodar_query_id": "str"
+      }
+     }
+    ],
+    "n_tokens": 86,
+    "optional_tokens": [
+     "iframe#google_ads_top_frame"
+    ],
+    "stable_tokens": [
+     "a.router-link",
+     "button#addNewRecordButton",
+     "button#login",
+     "button.btn",
+     "button.navbar-toggler",
+     "div#ISBN-wrapper",
+     "div#author-wrapper",
+     "div#description-wrapper",
+     "div#login-wrapper",
+     "div#pages-wrapper",
+     "div#publisher-wrapper",
+     "div#subtitle-wrapper",
+     "div#title-wrapper",
+     "div#website-wrapper",
+     "div.Advertisement-Section",
+     "div.Google-Ad",
+     "div.accordion",
+     "div.accordion-collapse",
+     "div.body-height",
+     "div.books-wrapper",
+     "div.col-12",
+     "div.col-md-2",
+     "div.col-md-3",
+     "div.col-md-6",
+     "div.col-md-9",
+     "div.col-sm-12",
+     "div.col-xl-2",
+     "div.col-xl-3",
+     "div.col-xl-7",
+     "div.collapse",
+     "div.container",
+     "div.d-flex",
+     "div.element-group",
+     "div.element-list",
+     "div.fullButton",
+     "div.fullButtonWrap",
+     "div.header-right",
+     "div.header-text",
+     "div.header-wrapper",
+     "div.icon",
+     "div.justify-content-center",
+     "div.justify-content-end",
+     "div.left-pannel",
+     "div.mt-2",
+     "div.mt-4",
+     "div.pattern-backgound",
+     "div.playgound-body",
+     "div.profile-wrapper",
+     "div.row",
+     "div.separator",
+     "div.shadow",
+     "div.show",
+     "div.sidebar-content",
+     "div.text-left",
+     "div.text-right",
+     "div.widget-divider-off",
+     "h1.text-center",
+     "label#author-label",
+     "label#description-label",
+     "label#pages-label",
+     "label#publisher-label",
+     "label#subtitle-label",
+     "label#title-label",
+     "label#userName-value",
+     "label.col",
+     "label.col-form-label",
+     "label.col-form-label-sm",
+     "label.form-label",
+     "li#item-0",
+     "li#item-1",
+     "li#item-2",
+     "li#item-3",
+     "li#item-4",
+     "li#item-5",
+     "li#item-6",
+     "li#item-7",
+     "li#item-8",
+     "li.btn",
+     "nav.bg-dark",
+     "nav.left-menu-nav-bar",
+     "nav.navbar",
+     "nav.navbar-dark",
+     "section#RightSide_Advertisement",
+     "section.widget",
+     "section.widget_text",
+     "ul.menu-list"
+    ]
+   },
+   "forms": [],
+   "held_out": 6,
+   "id": "book_details",
+   "kv": [],
+   "labelled_by": "gpt-6.1-sol",
+   "lists": [],
+   "n_instances": 8,
+   "name": "book_details",
+   "patterns": [
+    "/books?search={search}"
+   ],
+   "purpose": "Displays bibliographic details and a related website for a single book.",
+   "regexes": [
+    "^/books\\?.*$"
+   ],
+   "rejected": [],
+   "uncertain": [],
+   "url_params": [
+    {
+     "derivable": false,
+     "meaning": "ISBN identifying the book to display; observed values are identifiers rather than title-based search terms.",
+     "slot": "search",
+     "transform": "none"
+    }
+   ],
+   "verified_on": 8
+  },
+  {
+   "cluster_id": "select_menu",
+   "examples": [
+    "https://demoqa.com/select-menu"
+   ],
+   "fields": [
+    {
+     "attr": "text",
+     "description": "The main page heading.",
+     "name": "page_title",
+     "optional": false,
+     "seen": "1/1",
+     "selector": "h1.text-center",
+     "stability": 1.0
+    },
+    {
+     "attr": "text",
+     "description": "Current displayed value or placeholder of the Select Value dropdown.",
+     "name": "select_value_display",
+     "optional": false,
+     "seen": "1/1",
+     "selector": "div#withOptGroup",
+     "stability": 1.0
+    }
+   ],
+   "fingerprint": {
+    "endpoints": [
+     {
+      "method": "GET",
+      "pattern": "https://ep1.adtrafficquality.google/getconfig/sodar?sv={sv}&tid={tid}&tv={tv}&st={st}&sjk={sjk}",
+      "seen_on": 1,
+      "shape": {
+       "bg_binary": "str",
+       "bg_hash_basename": "str",
+       "bg_snapshot_delay_ms": "str",
+       "injector_basename": "str",
+       "is_gen_204": "str",
+       "rc_enable": "str",
+       "sodar_query_id": "str"
+      }
+     }
+    ],
+    "n_tokens": 68,
+    "optional_tokens": [],
+    "stable_tokens": [
+     "a.router-link",
+     "button.navbar-toggler",
+     "div#react-select-2-placeholder",
+     "div#react-select-3-placeholder",
+     "div#react-select-4-placeholder",
+     "div#selectMenuContainer",
+     "div#withOptGroup",
+     "div.Advertisement-Section",
+     "div.Google-Ad",
+     "div.accordion",
+     "div.accordion-collapse",
+     "div.body-height",
+     "div.col-12",
+     "div.col-md-3",
+     "div.col-md-6",
+     "div.col-sm-12",
+     "div.col-xl-2",
+     "div.col-xl-3",
+     "div.col-xl-7",
+     "div.collapse",
+     "div.container",
+     "div.css-13cymwt-control",
+     "div.css-1jqq78o-placeholder",
+     "div.css-1xc3v61-indicatorContainer",
+     "div.css-b62m3t-container",
+     "div.d-flex",
+     "div.element-group",
+     "div.element-list",
+     "div.header-right",
+     "div.header-text",
+     "div.header-wrapper",
+     "div.icon",
+     "div.justify-content-center",
+     "div.left-pannel",
+     "div.mt-2",
+     "div.mt-4",
+     "div.pattern-backgound",
+     "div.playgound-body",
+     "div.row",
+     "div.select-menu-container",
+     "div.separator",
+     "div.shadow",
+     "div.show",
+     "div.sidebar-content",
+     "div.widget-divider-off",
+     "h1.text-center",
+     "input#react-select-2-input",
+     "input#react-select-3-input",
+     "input#react-select-4-input",
+     "li#item-0",
+     "li#item-1",
+     "li#item-2",
+     "li#item-3",
+     "li#item-4",
+     "li#item-5",
+     "li#item-6",
+     "li#item-7",
+     "li#item-8",
+     "li.btn",
+     "nav.bg-dark",
+     "nav.left-menu-nav-bar",
+     "nav.navbar",
+     "nav.navbar-dark",
+     "section#RightSide_Advertisement",
+     "section.widget",
+     "section.widget_text",
+     "select#oldSelectMenu",
+     "ul.menu-list"
+    ]
+   },
+   "forms": [
+    {
+     "id": "F9",
+     "selector": "body",
+     "method": "get",
+     "action": "",
+     "fields": {
+      "react-select-2-input": {
+       "selector": "input#react-select-2-input",
+       "type": "text",
+       "name": "",
+       "options": null
+      },
+      "react-select-3-input": {
+       "selector": "input#react-select-3-input",
+       "type": "text",
+       "name": "",
+       "options": null
+      },
+      "oldSelectMenu": {
+       "selector": "select#oldSelectMenu",
+       "type": "select-one",
+       "name": "",
+       "options": [
+        "Red",
+        "Blue",
+        "Green",
+        "Yellow",
+        "Purple",
+        "Black",
+        "White",
+        "Voilet",
+        "Indigo",
+        "Magenta",
+        "Aqua"
+       ]
+      },
+      "react-select-4-input": {
+       "selector": "input#react-select-4-input",
+       "type": "text",
+       "name": "",
+       "options": null
+      },
+      "cars": {
+       "selector": "div#selectMenuContainer div.row div.col-md-6.col-sm-12 select",
+       "type": "select-multiple",
+       "name": "cars",
+       "options": [
+        "Volvo",
+        "Saab",
+        "Opel",
+        "Audi"
+       ]
+      }
+     },
+     "submit": "button.navbar-toggler",
+     "submit_text": ""
+    }
+   ],
+   "held_out": 0,
+   "id": "select_menu_demo",
+   "kv": [],
+   "labelled_by": "gpt-6.1-sol",
+   "lists": [
+    {
+     "description": "Selection-control sections with their visible labels and any displayed content.",
+     "fields": [
+      {
+       "attr": "text",
+       "name": "section_text",
+       "rel": "div.col-md-6.col-sm-12"
+      }
+     ],
+     "item_selector": "div#selectMenuContainer > div.row",
+     "name": "selection_sections",
+     "optional": false,
+     "seen": "1/1",
+     "stability": 1.0
+    },
+    {
+     "description": "Custom dropdown controls and their currently displayed values or placeholders.",
+     "fields": [
+      {
+       "attr": "text",
+       "name": "display_text",
+       "rel": "div.css-13cymwt-control"
+      }
+     ],
+     "item_selector": "div#selectMenuContainer > div.mt-2.row",
+     "name": "custom_dropdowns",
+     "optional": false,
+     "seen": "1/1",
+     "stability": 1.0
+    }
+   ],
+   "n_instances": 1,
+   "name": "select_menu_demo",
+   "patterns": [
+    "/select-menu"
+   ],
+   "purpose": "A demonstration page for single-select and multiselect dropdown controls, including color and vehicle option lists.",
+   "regexes": [
+    "^/select\\-menu(\\?.*)?$"
+   ],
+   "rejected": [],
+   "uncertain": [
+    "only 1 instance seen: selectors may be over-specified",
+    "sub-agent: No candidate child fields were supplied for the color and vehicle option lists.",
+    "sub-agent: Options in the custom dropdowns are not exposed in the supplied candidates; their visible text may initially be placeholders rather than selected values.",
+    "no held-out instance: verified only on pages the sub-agent saw",
+    "field select_one_label dropped: works on 0% of instances",
+    "field select_one_display dropped: works on 0% of instances",
+    "field multiselect_label dropped: works on 0% of instances",
+    "field multiselect_display dropped: works on 0% of instances",
+    "list color_options dropped: works on 0% of instances",
+    "list vehicle_options dropped: works on 0% of instances"
+   ],
+   "url_params": [],
+   "verified_on": 1
+  },
+  {
+   "cluster_id": "selectable",
+   "examples": [
+    "https://demoqa.com/selectable"
+   ],
+   "fields": [
+    {
+     "attr": "text",
+     "description": "The demonstration title.",
+     "name": "title",
+     "optional": false,
+     "seen": "1/1",
+     "selector": "h1.text-center",
+     "stability": 1.0
+    },
+    {
+     "attr": "text",
+     "description": "The demonstration content, including layout labels and selectable item text.",
+     "name": "demo_content",
+     "optional": false,
+     "seen": "1/1",
+     "selector": "div#listContainer",
+     "stability": 1.0
+    }
+   ],
+   "fingerprint": {
+    "endpoints": [
+     {
+      "method": "GET",
+      "pattern": "https://ep1.adtrafficquality.google/getconfig/sodar?sv={sv}&tid={tid}&tv={tv}&st={st}&sjk={sjk}",
+      "seen_on": 1,
+      "shape": {
+       "bg_binary": "str",
+       "bg_hash_basename": "str",
+       "bg_snapshot_delay_ms": "str",
+       "injector_basename": "str",
+       "is_gen_204": "str",
+       "rc_enable": "str",
+       "sodar_query_id": "str"
+      }
+     }
+    ],
+    "n_tokens": 76,
+    "optional_tokens": [],
+    "stable_tokens": [
+     "a.router-link",
+     "button#demo-tab-grid",
+     "button#demo-tab-list",
+     "button.nav-link",
+     "button.navbar-toggler",
+     "div#demo-tabpane-grid",
+     "div#demo-tabpane-list",
+     "div#gridContainer",
+     "div#listContainer",
+     "div.Advertisement-Section",
+     "div.Google-Ad",
+     "div.accordion",
+     "div.accordion-collapse",
+     "div.body-height",
+     "div.col-12",
+     "div.col-md-3",
+     "div.col-md-6",
+     "div.col-xl-2",
+     "div.col-xl-3",
+     "div.col-xl-7",
+     "div.collapse",
+     "div.container",
+     "div.d-flex",
+     "div.element-group",
+     "div.element-list",
+     "div.fade",
+     "div.grid-container",
+     "div.header-right",
+     "div.header-text",
+     "div.header-wrapper",
+     "div.icon",
+     "div.justify-content-center",
+     "div.left-pannel",
+     "div.list-container",
+     "div.list-group",
+     "div.list-group-horizontal-sm",
+     "div.mt-4",
+     "div.pattern-backgound",
+     "div.playgound-body",
+     "div.row",
+     "div.separator",
+     "div.shadow",
+     "div.show",
+     "div.sidebar-content",
+     "div.tab-pane",
+     "div.widget-divider-off",
+     "h1.text-center",
+     "iframe#google_ads_top_frame",
+     "li#item-0",
+     "li#item-1",
+     "li#item-2",
+     "li#item-3",
+     "li#item-4",
+     "li#item-5",
+     "li#item-6",
+     "li#item-7",
+     "li#item-8",
+     "li.btn",
+     "li.list-group-item",
+     "li.list-group-item-action",
+     "li.mt-2",
+     "li.nav-item",
+     "nav.bg-dark",
+     "nav.left-menu-nav-bar",
+     "nav.navbar",
+     "nav.navbar-dark",
+     "section#RightSide_Advertisement",
+     "section.widget",
+     "section.widget_text",
+     "ul#verticalListContainer",
+     "ul.list-group",
+     "ul.menu-list",
+     "ul.mt-4",
+     "ul.nav",
+     "ul.nav-tabs",
+     "ul.vertical-list-container"
+    ]
+   },
+   "forms": [],
+   "held_out": 0,
+   "id": "selectable_demo",
+   "kv": [],
+   "labelled_by": "gpt-6.1-sol",
+   "lists": [],
+   "n_instances": 1,
+   "name": "selectable_demo",
+   "patterns": [
+    "/selectable"
+   ],
+   "purpose": "An interactive demonstration of selecting items in list and grid layouts.",
+   "regexes": [
+    "^/selectable(\\?.*)?$"
+   ],
+   "rejected": [],
+   "uncertain": [
+    "only 1 instance seen: selectors may be over-specified",
+    "sub-agent: No item-level field candidates were supplied for S15, so individual item text and selection state cannot be mapped separately.",
+    "sub-agent: The Grid layout is mentioned in the content, but no separate grid item candidates or layout-switch connectors were supplied.",
+    "no held-out instance: verified only on pages the sub-agent saw",
+    "list selectable_items dropped: works on 0% of instances"
+   ],
+   "url_params": [],
+   "verified_on": 1
+  },
+  {
+   "cluster_id": "webtables",
+   "examples": [
+    "https://demoqa.com/webtables"
+   ],
+   "fields": [
+    {
+     "attr": "text",
+     "description": "The page heading, Web Tables.",
+     "name": "page_title",
+     "optional": false,
+     "seen": "1/1",
+     "selector": "h1.text-center",
+     "stability": 1.0
+    }
+   ],
+   "fingerprint": {
+    "endpoints": [
+     {
+      "method": "GET",
+      "pattern": "https://ep1.adtrafficquality.google/getconfig/sodar?sv={sv}&tid={tid}&tv={tv}&st={st}&sjk={sjk}",
+      "seen_on": 1,
+      "shape": {
+       "bg_binary": "str",
+       "bg_hash_basename": "str",
+       "bg_snapshot_delay_ms": "str",
+       "injector_basename": "str",
+       "is_gen_204": "str",
+       "rc_enable": "str",
+       "sodar_query_id": "str"
+      }
+     }
+    ],
+    "n_tokens": 82,
+    "optional_tokens": [],
+    "stable_tokens": [
+     "a.router-link",
+     "button#addNewRecordButton",
+     "button#basic-addon2",
+     "button.btn",
+     "button.btn-outline-secondary",
+     "button.mr-2",
+     "button.navbar-toggler",
+     "div.Advertisement-Section",
+     "div.Google-Ad",
+     "div.accordion",
+     "div.accordion-collapse",
+     "div.action-buttons",
+     "div.align-items-center",
+     "div.body-height",
+     "div.col",
+     "div.col-12",
+     "div.col-auto",
+     "div.col-md-3",
+     "div.col-md-6",
+     "div.col-md-7",
+     "div.col-xl-2",
+     "div.col-xl-3",
+     "div.col-xl-7",
+     "div.collapse",
+     "div.container",
+     "div.container-fluid",
+     "div.d-flex",
+     "div.element-group",
+     "div.element-list",
+     "div.flex-grow-1",
+     "div.header-right",
+     "div.header-text",
+     "div.header-wrapper",
+     "div.icon",
+     "div.input-group",
+     "div.justify-content-between",
+     "div.justify-content-center",
+     "div.justify-content-end",
+     "div.left-pannel",
+     "div.mb-3",
+     "div.mt-2",
+     "div.mt-3",
+     "div.mt-4",
+     "div.pagination",
+     "div.pattern-backgound",
+     "div.playgound-body",
+     "div.row",
+     "div.separator",
+     "div.shadow",
+     "div.show",
+     "div.sidebar-content",
+     "div.table-form-wrapper",
+     "div.web-tables-wrapper",
+     "div.widget-divider-off",
+     "h1.text-center",
+     "iframe#google_ads_top_frame",
+     "input.form-control",
+     "li#item-0",
+     "li#item-1",
+     "li#item-2",
+     "li#item-3",
+     "li#item-4",
+     "li#item-5",
+     "li#item-6",
+     "li#item-7",
+     "li#item-8",
+     "li.btn",
+     "nav.bg-dark",
+     "nav.left-menu-nav-bar",
+     "nav.navbar",
+     "nav.navbar-dark",
+     "section#RightSide_Advertisement",
+     "section.widget",
+     "section.widget_text",
+     "select.form-control",
+     "table.-highlight",
+     "table.-striped",
+     "table.table",
+     "table.table-bordered",
+     "table.table-hover",
+     "table.table-striped",
+     "ul.menu-list"
+    ]
+   },
+   "forms": [
+    {
+     "id": "F5",
+     "selector": "body",
+     "method": "get",
+     "action": "",
+     "fields": {
+      "Type to search": {
+       "selector": "input.form-control",
+       "type": "text",
+       "name": "",
+       "options": null
+      },
+      "select-one": {
+       "selector": "select.form-control",
+       "type": "select-one",
+       "name": "",
+       "options": [
+        "Show 10",
+        "Show 20",
+        "Show 30",
+        "Show 40",
+        "Show 50"
+       ]
+      }
+     },
+     "submit": "button.navbar-toggler",
+     "submit_text": ""
+    }
+   ],
+   "held_out": 0,
+   "id": "web_tables",
+   "kv": [],
+   "labelled_by": "gpt-6.1-sol",
+   "lists": [],
+   "n_instances": 1,
+   "name": "web_tables",
+   "patterns": [
+    "/webtables"
+   ],
+   "purpose": "An interactive employee table showing names, ages, email addresses, salaries, and departments.",
+   "regexes": [
+    "^/webtables(\\?.*)?$"
+   ],
+   "rejected": [],
+   "uncertain": [
+    "only 1 instance seen: selectors may be over-specified",
+    "sub-agent: No individual employee data-cell fields are available within the employee-record candidate group, so records must be read from each row's text.",
+    "no held-out instance: verified only on pages the sub-agent saw",
+    "field pagination_summary dropped: works on 0% of instances",
+    "list column_headers dropped: works on 0% of instances",
+    "list employee_records dropped: works on 0% of instances"
+   ],
+   "url_params": [],
+   "verified_on": 1
+  },
+  {
+   "cluster_id": "droppable",
+   "examples": [
+    "https://demoqa.com/droppable"
+   ],
+   "fields": [
+    {
+     "attr": "text",
+     "description": "The demonstration page title.",
+     "name": "title",
+     "optional": false,
+     "seen": "1/1",
+     "selector": "h1.text-center",
+     "stability": 1.0
+    },
+    {
+     "attr": "text",
+     "description": "The text displayed on the draggable item.",
+     "name": "drag_label",
+     "optional": false,
+     "seen": "1/1",
+     "selector": "div#draggable",
+     "stability": 1.0
+    }
+   ],
+   "fingerprint": {
+    "endpoints": [
+     {
+      "method": "GET",
+      "pattern": "https://ep1.adtrafficquality.google/getconfig/sodar?sv={sv}&tid={tid}&tv={tv}&st={st}&sjk={sjk}",
+      "seen_on": 1,
+      "shape": {
+       "bg_binary": "str",
+       "bg_hash_basename": "str",
+       "bg_snapshot_delay_ms": "str",
+       "injector_basename": "str",
+       "is_gen_204": "str",
+       "rc_enable": "str",
+       "sodar_query_id": "str"
+      }
+     }
+    ],
+    "n_tokens": 90,
+    "optional_tokens": [],
+    "stable_tokens": [
+     "a.router-link",
+     "button#droppableExample-tab-accept",
+     "button#droppableExample-tab-preventPropogation",
+     "button#droppableExample-tab-revertable",
+     "button#droppableExample-tab-simple",
+     "button.nav-link",
+     "button.navbar-toggler",
+     "div#acceptDropContainer",
+     "div#acceptable",
+     "div#draggable",
+     "div#droppable",
+     "div#droppableContainer",
+     "div#droppableExample-tabpane-accept",
+     "div#droppableExample-tabpane-preventPropogation",
+     "div#droppableExample-tabpane-revertable",
+     "div#droppableExample-tabpane-simple",
+     "div#greedyDropBox",
+     "div#greedyDropBoxInner",
+     "div#notGreedyDropBox",
+     "div#notGreedyInnerDropBox",
+     "div#notRevertable",
+     "div#ppDropContainer",
+     "div#revertable",
+     "div#revertableDropContainer",
+     "div#simpleDropContainer",
+     "div.Advertisement-Section",
+     "div.Google-Ad",
+     "div.accept-drop-container",
+     "div.accordion",
+     "div.accordion-collapse",
+     "div.body-height",
+     "div.col-12",
+     "div.col-md-3",
+     "div.col-md-6",
+     "div.col-xl-2",
+     "div.col-xl-3",
+     "div.col-xl-7",
+     "div.collapse",
+     "div.container",
+     "div.d-flex",
+     "div.drag-box",
+     "div.drop-box",
+     "div.drop-box-outer",
+     "div.droppable-container",
+     "div.element-group",
+     "div.element-list",
+     "div.fade",
+     "div.header-right",
+     "div.header-text",
+     "div.header-wrapper",
+     "div.icon",
+     "div.justify-content-center",
+     "div.left-pannel",
+     "div.mt-4",
+     "div.pattern-backgound",
+     "div.playgound-body",
+     "div.pp-drop-container",
+     "div.revertable-drop-container",
+     "div.row",
+     "div.separator",
+     "div.shadow",
+     "div.show",
+     "div.sidebar-content",
+     "div.simple-drop-container",
+     "div.tab-pane",
+     "div.ui-draggable-handle",
+     "div.widget-divider-off",
+     "h1.text-center",
+     "li#item-0",
+     "li#item-1",
+     "li#item-2",
+     "li#item-3",
+     "li#item-4",
+     "li#item-5",
+     "li#item-6",
+     "li#item-7",
+     "li#item-8",
+     "li.btn",
+     "li.nav-item",
+     "nav.bg-dark",
+     "nav.left-menu-nav-bar",
+     "nav.navbar",
+     "nav.navbar-dark",
+     "section#RightSide_Advertisement",
+     "section.widget",
+     "section.widget_text",
+     "ul#droppableExample",
+     "ul.menu-list",
+     "ul.nav",
+     "ul.nav-tabs"
+    ]
+   },
+   "forms": [],
+   "held_out": 0,
+   "id": "droppable_demo",
+   "kv": [],
+   "labelled_by": "gpt-6.1-sol",
+   "lists": [],
+   "n_instances": 1,
+   "name": "droppable_demo",
+   "patterns": [
+    "/droppable"
+   ],
+   "purpose": "An interactive drag-and-drop demonstration with tabs for different drop behaviors.",
+   "regexes": [
+    "^/droppable(\\?.*)?$"
+   ],
+   "rejected": [],
+   "uncertain": [
+    "only 1 instance seen: selectors may be over-specified",
+    "sub-agent: Only the initially visible Simple tab was captured; draggable items and drop targets in other tabs are not represented by the supplied candidates.",
+    "no held-out instance: verified only on pages the sub-agent saw",
+    "field drop_target_status dropped: works on 0% of instances",
+    "list demo_tabs dropped: works on 0% of instances"
+   ],
+   "url_params": [],
+   "verified_on": 1
+  },
+  {
+   "cluster_id": "dragabble",
+   "examples": [
+    "https://demoqa.com/dragabble"
+   ],
+   "fields": [
+    {
+     "attr": "text",
+     "description": "The heading of the draggable demonstration.",
+     "name": "title",
+     "optional": false,
+     "seen": "1/1",
+     "selector": "h1.text-center",
+     "stability": 1.0
+    },
+    {
+     "attr": "text",
+     "description": "The text displayed on the draggable box in the initially visible mode.",
+     "name": "draggable_label",
+     "optional": false,
+     "seen": "1/1",
+     "selector": "div#draggableExample-tabpane-simple div.ui-draggable-handle",
+     "stability": 1.0
+    }
+   ],
+   "fingerprint": {
+    "endpoints": [
+     {
+      "method": "GET",
+      "pattern": "https://ep1.adtrafficquality.google/getconfig/sodar?sv={sv}&tid={tid}&tv={tv}&st={st}&sjk={sjk}",
+      "seen_on": 1,
+      "shape": {
+       "bg_binary": "str",
+       "bg_hash_basename": "str",
+       "bg_snapshot_delay_ms": "str",
+       "injector_basename": "str",
+       "is_gen_204": "str",
+       "rc_enable": "str",
+       "sodar_query_id": "str"
+      }
+     }
+    ],
+    "n_tokens": 84,
+    "optional_tokens": [],
+    "stable_tokens": [
+     "a.router-link",
+     "button#draggableExample-tab-axisRestriction",
+     "button#draggableExample-tab-containerRestriction",
+     "button#draggableExample-tab-cursorStyle",
+     "button#draggableExample-tab-simple",
+     "button.nav-link",
+     "button.navbar-toggler",
+     "div#containmentWrapper",
+     "div#cursorBottom",
+     "div#cursorCenter",
+     "div#cursorTopLeft",
+     "div#draggableExample-tabpane-axisRestriction",
+     "div#draggableExample-tabpane-containerRestriction",
+     "div#draggableExample-tabpane-cursorStyle",
+     "div#draggableExample-tabpane-simple",
+     "div#restrictedX",
+     "div#restrictedY",
+     "div.Advertisement-Section",
+     "div.Google-Ad",
+     "div.accordion",
+     "div.accordion-collapse",
+     "div.axis-restriction-container",
+     "div.body-height",
+     "div.col-12",
+     "div.col-md-3",
+     "div.col-md-6",
+     "div.col-xl-2",
+     "div.col-xl-3",
+     "div.col-xl-7",
+     "div.collapse",
+     "div.container",
+     "div.containment-wrapper",
+     "div.cursor-style-container",
+     "div.d-flex",
+     "div.drag-box",
+     "div.dragable-container",
+     "div.draggable",
+     "div.element-group",
+     "div.element-list",
+     "div.fade",
+     "div.header-right",
+     "div.header-text",
+     "div.header-wrapper",
+     "div.icon",
+     "div.justify-content-center",
+     "div.left-pannel",
+     "div.m-3",
+     "div.m-4",
+     "div.mt-4",
+     "div.pattern-backgound",
+     "div.playgound-body",
+     "div.row",
+     "div.separator",
+     "div.shadow",
+     "div.show",
+     "div.sidebar-content",
+     "div.tab-pane",
+     "div.ui-draggable-handle",
+     "div.ui-widget-content",
+     "div.widget-divider-off",
+     "h1.text-center",
+     "iframe#google_ads_top_frame",
+     "li#item-0",
+     "li#item-1",
+     "li#item-2",
+     "li#item-3",
+     "li#item-4",
+     "li#item-5",
+     "li#item-6",
+     "li#item-7",
+     "li#item-8",
+     "li.btn",
+     "li.nav-item",
+     "nav.bg-dark",
+     "nav.left-menu-nav-bar",
+     "nav.navbar",
+     "nav.navbar-dark",
+     "section#RightSide_Advertisement",
+     "section.widget",
+     "section.widget_text",
+     "ul#draggableExample",
+     "ul.menu-list",
+     "ul.nav",
+     "ul.nav-tabs"
+    ]
+   },
+   "forms": [],
+   "held_out": 0,
+   "id": "draggable_demo",
+   "kv": [],
+   "labelled_by": "gpt-6.1-sol",
+   "lists": [],
+   "n_instances": 1,
+   "name": "draggable_demo",
+   "patterns": [
+    "/dragabble"
+   ],
+   "purpose": "An interactive demonstration of draggable elements with simple, axis-restricted, container-restricted, and cursor-style modes.",
+   "regexes": [
+    "^/dragabble(\\?.*)?$"
+   ],
+   "rejected": [],
+   "uncertain": [
+    "only 1 instance seen: selectors may be over-specified",
+    "sub-agent: Only the initially visible Simple mode was captured; draggable elements and constraints in other modes are not represented by the supplied candidates.",
+    "no held-out instance: verified only on pages the sub-agent saw",
+    "field draggable_label: relaxed 'div#draggableExample-tabpane-simple div.drag-box.ui-draggable-handle' \u2192 'div#draggableExample-tabpane-simple div.ui-draggable-handle' (0% \u2192 100% of instances)",
+    "list demo_modes dropped: works on 0% of instances"
+   ],
+   "url_params": [],
+   "verified_on": 1
+  },
+  {
+   "cluster_id": "text_box",
+   "examples": [
+    "https://demoqa.com/text-box"
+   ],
+   "fields": [
+    {
+     "attr": "text",
+     "description": "The page heading.",
+     "name": "title",
+     "optional": false,
+     "seen": "1/1",
+     "selector": "h1.text-center",
+     "stability": 1.0
+    }
+   ],
+   "fingerprint": {
+    "endpoints": [
+     {
+      "method": "GET",
+      "pattern": "https://ep1.adtrafficquality.google/getconfig/sodar?sv={sv}&tid={tid}&tv={tv}&st={st}&sjk={sjk}",
+      "seen_on": 1,
+      "shape": {
+       "bg_binary": "str",
+       "bg_hash_basename": "str",
+       "bg_snapshot_delay_ms": "str",
+       "injector_basename": "str",
+       "is_gen_204": "str",
+       "rc_enable": "str",
+       "sodar_query_id": "str"
+      }
+     }
+    ],
+    "n_tokens": 79,
+    "optional_tokens": [],
+    "stable_tokens": [
+     "a.router-link",
+     "button#submit",
+     "button.btn",
+     "button.navbar-toggler",
+     "div#currentAddress-wrapper",
+     "div#output",
+     "div#permanentAddress-wrapper",
+     "div#userEmail-wrapper",
+     "div#userName-wrapper",
+     "div.Advertisement-Section",
+     "div.Google-Ad",
+     "div.accordion",
+     "div.accordion-collapse",
+     "div.body-height",
+     "div.col-12",
+     "div.col-md-12",
+     "div.col-md-2",
+     "div.col-md-3",
+     "div.col-md-6",
+     "div.col-md-9",
+     "div.col-sm-12",
+     "div.col-xl-2",
+     "div.col-xl-3",
+     "div.col-xl-7",
+     "div.collapse",
+     "div.container",
+     "div.d-flex",
+     "div.element-group",
+     "div.element-list",
+     "div.header-right",
+     "div.header-text",
+     "div.header-wrapper",
+     "div.icon",
+     "div.justify-content-center",
+     "div.justify-content-end",
+     "div.left-pannel",
+     "div.mt-2",
+     "div.mt-4",
+     "div.pattern-backgound",
+     "div.playgound-body",
+     "div.row",
+     "div.separator",
+     "div.shadow",
+     "div.show",
+     "div.sidebar-content",
+     "div.text-field-container",
+     "div.text-right",
+     "div.undefined",
+     "div.widget-divider-off",
+     "h1.text-center",
+     "iframe#google_ads_top_frame",
+     "input.form-control",
+     "input.mr-sm-2",
+     "label#currentAddress-label",
+     "label#permanentAddress-label",
+     "label#userEmail-label",
+     "label#userName-label",
+     "label.form-label",
+     "li#item-0",
+     "li#item-1",
+     "li#item-2",
+     "li#item-3",
+     "li#item-4",
+     "li#item-5",
+     "li#item-6",
+     "li#item-7",
+     "li#item-8",
+     "li.btn",
+     "nav.bg-dark",
+     "nav.left-menu-nav-bar",
+     "nav.navbar",
+     "nav.navbar-dark",
+     "section#RightSide_Advertisement",
+     "section.widget",
+     "section.widget_text",
+     "textarea#currentAddress",
+     "textarea#permanentAddress",
+     "textarea.form-control",
+     "ul.menu-list"
+    ]
+   },
+   "forms": [
+    {
+     "id": "F1",
+     "selector": "form",
+     "method": "get",
+     "action": "",
+     "fields": {
+      "Full Name": {
+       "selector": "div#userName-wrapper div.col-md-9.col-sm-12 input.mr-sm-2.form-control",
+       "type": "text",
+       "name": "",
+       "options": null
+      },
+      "name@example.com": {
+       "selector": "div#userEmail-wrapper div.col-md-9.col-sm-12 input.mr-sm-2.form-control",
+       "type": "email",
+       "name": "",
+       "options": null
+      },
+      "Current Address": {
+       "selector": "textarea#currentAddress",
+       "type": "textarea",
+       "name": "",
+       "options": null
+      },
+      "permanentAddress": {
+       "selector": "textarea#permanentAddress",
+       "type": "textarea",
+       "name": "",
+       "options": null
+      }
+     },
+     "submit": "button#submit",
+     "submit_text": "Submit"
+    }
+   ],
+   "held_out": 0,
+   "id": "text_box_form",
+   "kv": [],
+   "labelled_by": "gpt-6.1-sol",
+   "lists": [],
+   "n_instances": 1,
+   "name": "text_box_form",
+   "patterns": [
+    "/text-box"
+   ],
+   "purpose": "A text-box demonstration page with a form for entering a full name, email, current address, and permanent address.",
+   "regexes": [
+    "^/text\\-box(\\?.*)?$"
+   ],
+   "rejected": [],
+   "uncertain": [
+    "only 1 instance seen: selectors may be over-specified",
+    "sub-agent: No candidates identify individual form inputs, their entered values, or submitted output.",
+    "sub-agent: The available lists and outgoing connectors represent site navigation rather than the text-box form.",
+    "no held-out instance: verified only on pages the sub-agent saw",
+    "field form_content dropped: works on 0% of instances"
+   ],
+   "url_params": [],
+   "verified_on": 1
+  },
+  {
+   "cluster_id": "sortable",
+   "examples": [
+    "https://demoqa.com/sortable"
+   ],
+   "fields": [
+    {
+     "attr": "text",
+     "description": "The demonstration title.",
+     "name": "title",
+     "optional": false,
+     "seen": "1/1",
+     "selector": "h1.text-center",
+     "stability": 1.0
+    },
+    {
+     "attr": "text",
+     "description": "The demonstration heading, view labels, and visible sortable item values.",
+     "name": "demo_content",
+     "optional": false,
+     "seen": "1/1",
+     "selector": "div#sortableContainer",
+     "stability": 1.0
+    },
+    {
+     "attr": "text",
+     "description": "The sortable list's visible values in their current order.",
+     "name": "list_values",
+     "optional": false,
+     "seen": "1/1",
+     "selector": "div.list-group",
+     "stability": 1.0
+    }
+   ],
+   "fingerprint": {
+    "endpoints": [
+     {
+      "method": "GET",
+      "pattern": "https://ep1.adtrafficquality.google/getconfig/sodar?sv={sv}&tid={tid}&tv={tv}&st={st}&sjk={sjk}",
+      "seen_on": 1,
+      "shape": {
+       "bg_binary": "str",
+       "bg_hash_basename": "str",
+       "bg_snapshot_delay_ms": "str",
+       "injector_basename": "str",
+       "is_gen_204": "str",
+       "rc_enable": "str",
+       "sodar_query_id": "str"
+      }
+     }
+    ],
+    "n_tokens": 70,
+    "optional_tokens": [],
+    "stable_tokens": [
+     "a.router-link",
+     "button#demo-tab-grid",
+     "button#demo-tab-list",
+     "button.nav-link",
+     "button.navbar-toggler",
+     "div#demo-tabpane-grid",
+     "div#demo-tabpane-list",
+     "div#sortableContainer",
+     "div.Advertisement-Section",
+     "div.Google-Ad",
+     "div.accordion",
+     "div.accordion-collapse",
+     "div.body-height",
+     "div.col-12",
+     "div.col-md-3",
+     "div.col-md-6",
+     "div.col-xl-2",
+     "div.col-xl-3",
+     "div.col-xl-7",
+     "div.collapse",
+     "div.container",
+     "div.create-grid",
+     "div.d-flex",
+     "div.element-group",
+     "div.element-list",
+     "div.fade",
+     "div.grid-container",
+     "div.header-right",
+     "div.header-text",
+     "div.header-wrapper",
+     "div.icon",
+     "div.justify-content-center",
+     "div.left-pannel",
+     "div.list-group",
+     "div.list-group-item",
+     "div.list-group-item-action",
+     "div.mt-4",
+     "div.pattern-backgound",
+     "div.playgound-body",
+     "div.row",
+     "div.separator",
+     "div.shadow",
+     "div.show",
+     "div.sidebar-content",
+     "div.sortable-container",
+     "div.tab-pane",
+     "div.vertical-list-container",
+     "div.widget-divider-off",
+     "h1.text-center",
+     "li#item-0",
+     "li#item-1",
+     "li#item-2",
+     "li#item-3",
+     "li#item-4",
+     "li#item-5",
+     "li#item-6",
+     "li#item-7",
+     "li#item-8",
+     "li.btn",
+     "li.nav-item",
+     "nav.bg-dark",
+     "nav.left-menu-nav-bar",
+     "nav.navbar",
+     "nav.navbar-dark",
+     "section#RightSide_Advertisement",
+     "section.widget",
+     "section.widget_text",
+     "ul.menu-list",
+     "ul.nav",
+     "ul.nav-tabs"
+    ]
+   },
+   "forms": [],
+   "held_out": 0,
+   "id": "sortable_demo",
+   "kv": [],
+   "labelled_by": "gpt-6.1-sol",
+   "lists": [],
+   "n_instances": 1,
+   "name": "sortable_demo",
+   "patterns": [
+    "/sortable"
+   ],
+   "purpose": "An interactive sortable demonstration with list and grid views of draggable items.",
+   "regexes": [
+    "^/sortable(\\?.*)?$"
+   ],
+   "rejected": [],
+   "uncertain": [
+    "only 1 instance seen: selectors may be over-specified",
+    "sub-agent: No item-level field candidates were supplied for S15.",
+    "sub-agent: Grid-view contents and tab controls were not separately identified in the supplied candidates.",
+    "no held-out instance: verified only on pages the sub-agent saw",
+    "list sortable_items dropped: works on 0% of instances"
+   ],
+   "url_params": [],
+   "verified_on": 1
+  },
+  {
+   "cluster_id": "swagger",
+   "examples": [
+    "https://demoqa.com/swagger"
+   ],
+   "fields": [
+    {
+     "attr": "text",
+     "description": "API documentation title, including displayed version labels.",
+     "name": "title",
+     "optional": false,
+     "seen": "1/1",
+     "selector": "h1.title",
+     "stability": 1.0
+    },
+    {
+     "attr": "text",
+     "description": "OpenAPI specification version.",
+     "name": "specification_version",
+     "optional": false,
+     "seen": "1/1",
+     "selector": "small.version-stamp",
+     "stability": 1.0
+    },
+    {
+     "attr": "text",
+     "description": "Brief description of the API.",
+     "name": "description",
+     "optional": false,
+     "seen": "1/1",
+     "selector": "p",
+     "stability": 1.0
+    }
+   ],
+   "fingerprint": {
+    "endpoints": [],
+    "n_tokens": 99,
+    "optional_tokens": [],
+    "stable_tokens": [
+     "a.link",
+     "a.nostyle",
+     "button.authorization__btn",
+     "button.authorize",
+     "button.btn",
+     "button.button",
+     "button.download-url-button",
+     "button.expand-operation",
+     "button.model-box-control",
+     "button.models-control",
+     "button.opblock-control-arrow",
+     "button.opblock-summary-control",
+     "button.unlocked",
+     "clippath#logo_small_svg__clip-SW_TM-logo-on-dark",
+     "div#model-AddListOfBooks",
+     "div#model-AllBooksModal",
+     "div#model-BookModal",
+     "div#model-BooksResult",
+     "div#model-CollectionOfIsbn",
+     "div#model-CreateUserResult",
+     "div#model-GetUserResult",
+     "div#model-LoginViewModel",
+     "div#model-MessageModal",
+     "div#model-RegisterViewModel",
+     "div#model-ReplaceIsbn",
+     "div#model-StringObject",
+     "div#model-TokenViewModel",
+     "div#model-UserBooksResult",
+     "div#operations-Account-AccountV1AuthorizedPost",
+     "div#operations-Account-AccountV1GenerateTokenPost",
+     "div#operations-Account-AccountV1UserByUserIdDelete",
+     "div#operations-Account-AccountV1UserByUserIdGet",
+     "div#operations-Account-AccountV1UserPost",
+     "div#operations-BookStore-BookStoreV1BookDelete",
+     "div#operations-BookStore-BookStoreV1BookGet",
+     "div#operations-BookStore-BookStoreV1BooksByISBNPut",
+     "div#operations-BookStore-BookStoreV1BooksDelete",
+     "div#operations-BookStore-BookStoreV1BooksGet",
+     "div#operations-BookStore-BookStoreV1BooksPost",
+     "div#swagger-ui",
+     "div.auth-wrapper",
+     "div.copy-to-clipboard",
+     "div.description",
+     "div.info",
+     "div.info__tos",
+     "div.information-container",
+     "div.is-open",
+     "div.markdown",
+     "div.model-container",
+     "div.opblock",
+     "div.opblock-delete",
+     "div.opblock-get",
+     "div.opblock-post",
+     "div.opblock-put",
+     "div.opblock-summary",
+     "div.opblock-summary-delete",
+     "div.opblock-summary-description",
+     "div.opblock-summary-get",
+     "div.opblock-summary-post",
+     "div.opblock-summary-put",
+     "div.opblock-tag-section",
+     "div.operation-tag-content",
+     "div.scheme-container",
+     "div.swagger-ui",
+     "div.topbar",
+     "div.topbar-wrapper",
+     "div.view-line-link",
+     "div.wrapper",
+     "form.download-url-wrapper",
+     "g#logo_small_svg__SW_In-Product",
+     "g#logo_small_svg__SW_TM-logo-on-dark",
+     "h1.title",
+     "h3#operations-tag-Account",
+     "h3#operations-tag-BookStore",
+     "h3.no-desc",
+     "h3.opblock-tag",
+     "hgroup.main",
+     "input#download-url-input",
+     "input.download-url-input",
+     "pre.version",
+     "section.block",
+     "section.block-desktop",
+     "section.col-12",
+     "section.col-12-desktop",
+     "section.is-open",
+     "section.models",
+     "section.schemes",
+     "section.swagger-container",
+     "section.swagger-ui",
+     "section.wrapper",
+     "small.version-stamp",
+     "symbol#close",
+     "symbol#expand",
+     "symbol#jump-to",
+     "symbol#large-arrow",
+     "symbol#large-arrow-down",
+     "symbol#large-arrow-up",
+     "symbol#locked",
+     "symbol#unlocked"
+    ]
+   },
+   "forms": [],
+   "held_out": 0,
+   "id": "swagger_api_documentation",
+   "kv": [],
+   "labelled_by": "gpt-6.1-sol",
+   "lists": [
+    {
+     "description": "Documented endpoint operations with their HTTP methods and paths.",
+     "fields": [
+      {
+       "attr": "text",
+       "name": "summary",
+       "rel": "div#operations-Account-AccountV1AuthorizedPost"
+      },
+      {
+       "attr": "text",
+       "name": "http_method",
+       "rel": "span.opblock-summary-method"
+      },
+      {
+       "attr": "text",
+       "name": "path",
+       "rel": "span.opblock-summary-path"
+      },
+      {
+       "attr": "href",
+       "name": "operation_link",
+       "rel": "a.nostyle"
+      },
+      {
+       "attr": "text",
+       "name": "description",
+       "rel": "div.opblock-summary-description"
+      }
+     ],
+     "item_selector": "section.block.col-12 div.opblock-tag-section.is-open div.operation-tag-content > span",
+     "name": "operations",
+     "optional": false,
+     "seen": "1/1",
+     "stability": 1.0
+    },
+    {
+     "description": "API operation categories, such as Account and BookStore.",
+     "fields": [
+      {
+       "attr": "text",
+       "name": "name",
+       "rel": null
+      }
+     ],
+     "item_selector": "body h3",
+     "name": "api_sections",
+     "optional": false,
+     "seen": "1/1",
+     "stability": 1.0
+    }
+   ],
+   "n_instances": 1,
+   "name": "swagger_api_documentation",
+   "patterns": [
+    "/swagger"
+   ],
+   "purpose": "Interactive Swagger documentation for the Book Store API, organized into API sections and endpoint operations.",
+   "regexes": [
+    "^/swagger(\\?.*)?$"
+   ],
+   "rejected": [],
+   "uncertain": [
+    "only 1 instance seen: selectors may be over-specified",
+    "sub-agent: Operation descriptions are empty in the observed collapsed view.",
+    "sub-agent: The operations list reports five items; coverage of all API sections is not established.",
+    "sub-agent: Expanded operation details such as parameters, request bodies, and responses were not provided.",
+    "no held-out instance: verified only on pages the sub-agent saw",
+    "field api_version dropped: works on 0% of instances"
+   ],
+   "url_params": [],
+   "verified_on": 1
+  },
+  {
+   "cluster_id": "slider",
+   "examples": [
+    "https://demoqa.com/slider"
+   ],
+   "fields": [],
+   "fingerprint": {
+    "endpoints": [
+     {
+      "method": "GET",
+      "pattern": "https://ep1.adtrafficquality.google/getconfig/sodar?sv={sv}&tid={tid}&tv={tv}&st={st}&sjk={sjk}",
+      "seen_on": 1,
+      "shape": {
+       "bg_binary": "str",
+       "bg_hash_basename": "str",
+       "bg_snapshot_delay_ms": "str",
+       "injector_basename": "str",
+       "is_gen_204": "str",
+       "rc_enable": "str",
+       "sodar_query_id": "str"
+      }
+     }
+    ],
+    "n_tokens": 66,
+    "optional_tokens": [],
+    "stable_tokens": [
+     "a.router-link",
+     "button.navbar-toggler",
+     "div#sliderContainer",
+     "div.Advertisement-Section",
+     "div.Google-Ad",
+     "div.accordion",
+     "div.accordion-collapse",
+     "div.body-height",
+     "div.col-12",
+     "div.col-3",
+     "div.col-9",
+     "div.col-md-3",
+     "div.col-md-6",
+     "div.col-xl-2",
+     "div.col-xl-3",
+     "div.col-xl-7",
+     "div.collapse",
+     "div.container",
+     "div.d-flex",
+     "div.element-group",
+     "div.element-list",
+     "div.header-right",
+     "div.header-text",
+     "div.header-wrapper",
+     "div.icon",
+     "div.justify-content-center",
+     "div.left-pannel",
+     "div.mt-4",
+     "div.pattern-backgound",
+     "div.playgound-body",
+     "div.range-slider__tooltip",
+     "div.range-slider__tooltip--auto",
+     "div.range-slider__tooltip--bottom",
+     "div.range-slider__tooltip__caret",
+     "div.range-slider__tooltip__label",
+     "div.row",
+     "div.separator",
+     "div.shadow",
+     "div.show",
+     "div.sidebar-content",
+     "div.widget-divider-off",
+     "h1.text-center",
+     "iframe#google_ads_top_frame",
+     "input#slider",
+     "input#sliderValue",
+     "input.form-control",
+     "input.range-slider",
+     "input.range-slider--primary",
+     "li#item-0",
+     "li#item-1",
+     "li#item-2",
+     "li#item-3",
+     "li#item-4",
+     "li#item-5",
+     "li#item-6",
+     "li#item-7",
+     "li#item-8",
+     "li.btn",
+     "nav.bg-dark",
+     "nav.left-menu-nav-bar",
+     "nav.navbar",
+     "nav.navbar-dark",
+     "section#RightSide_Advertisement",
+     "section.widget",
+     "section.widget_text",
+     "ul.menu-list"
+    ]
+   },
+   "forms": [
+    {
+     "id": "F6",
+     "selector": "form",
+     "method": "get",
+     "action": "",
+     "fields": {
+      "slider": {
+       "selector": "input#slider",
+       "type": "range",
+       "name": "",
+       "options": null
+      },
+      "sliderValue": {
+       "selector": "input#sliderValue",
+       "type": "text",
+       "name": "",
+       "options": null
+      }
+     },
+     "submit": null,
+     "submit_text": null
+    }
+   ],
+   "held_out": 0,
+   "id": "slider_demo",
+   "kv": [],
+   "labelled_by": "gpt-6.1-sol",
+   "lists": [],
+   "n_instances": 1,
+   "name": "slider_demo",
+   "patterns": [
+    "/slider"
+   ],
+   "purpose": "An interactive slider demonstration page displaying the slider's current numeric value.",
+   "regexes": [
+    "^/slider(\\?.*)?$"
+   ],
+   "rejected": [],
+   "uncertain": [
+    "only 1 instance seen: selectors may be over-specified",
+    "sub-agent: No separate candidate is provided for the slider control or its numeric value; S19 contains the heading and value together.",
+    "no held-out instance: verified only on pages the sub-agent saw",
+    "field slider_content dropped: works on 0% of instances"
+   ],
+   "url_params": [],
+   "verified_on": 1
+  },
+  {
+   "cluster_id": "books",
+   "examples": [
+    "https://demoqa.com/books"
+   ],
+   "fields": [],
+   "fingerprint": {
+    "endpoints": [
+     {
+      "method": "GET",
+      "pattern": "https://demoqa.com/BookStore/v1/Books",
+      "seen_on": 1,
+      "shape": {
+       "books": [
+        {
+         "author": "str",
+         "description": "str",
+         "isbn": "str",
+         "pages": "int",
+         "publish_date": "str",
+         "publisher": "str",
+         "subTitle": "str",
+         "title": "str",
+         "website": "str"
+        }
+       ]
+      }
+     },
+     {
+      "method": "GET",
+      "pattern": "https://ep1.adtrafficquality.google/getconfig/sodar?sv={sv}&tid={tid}&tv={tv}&st={st}&sjk={sjk}",
+      "seen_on": 1,
+      "shape": {
+       "bg_binary": "str",
+       "bg_hash_basename": "str",
+       "bg_snapshot_delay_ms": "str",
+       "injector_basename": "str",
+       "is_gen_204": "str",
+       "rc_enable": "str",
+       "sodar_query_id": "str"
+      }
+     }
+    ],
+    "n_tokens": 67,
+    "optional_tokens": [],
+    "stable_tokens": [
+     "a.router-link",
+     "button#login",
+     "button.btn",
+     "button.btn-outline-secondary",
+     "button.navbar-toggler",
+     "div#searchBox-wrapper",
+     "div.Advertisement-Section",
+     "div.Google-Ad",
+     "div.accordion",
+     "div.accordion-collapse",
+     "div.action-buttons",
+     "div.body-height",
+     "div.books-wrapper",
+     "div.col-12",
+     "div.col-md-3",
+     "div.col-md-4",
+     "div.col-md-6",
+     "div.col-md-8",
+     "div.col-sm-12",
+     "div.col-xl-2",
+     "div.col-xl-3",
+     "div.col-xl-7",
+     "div.collapse",
+     "div.container",
+     "div.d-flex",
+     "div.element-group",
+     "div.element-list",
+     "div.flex-row",
+     "div.header-right",
+     "div.header-text",
+     "div.header-wrapper",
+     "div.icon",
+     "div.input-group",
+     "div.justify-content-center",
+     "div.justify-content-end",
+     "div.left-pannel",
+     "div.mb-3",
+     "div.mt-2",
+     "div.mt-4",
+     "div.pattern-backgound",
+     "div.playgound-body",
+     "div.row",
+     "div.separator",
+     "div.shadow",
+     "div.show",
+     "div.sidebar-content",
+     "div.text-left",
+     "div.widget-divider-off",
+     "input.form-control",
+     "li#item-0",
+     "li#item-1",
+     "li#item-2",
+     "li#item-3",
+     "li#item-4",
+     "li#item-5",
+     "li#item-6",
+     "li#item-7",
+     "li#item-8",
+     "li.btn",
+     "nav.bg-dark",
+     "nav.left-menu-nav-bar",
+     "nav.navbar",
+     "nav.navbar-dark",
+     "section#RightSide_Advertisement",
+     "section.widget",
+     "section.widget_text",
+     "ul.menu-list"
+    ]
+   },
+   "forms": [],
+   "held_out": 0,
+   "id": "book_catalog",
+   "kv": [],
+   "labelled_by": "gpt-6.1-sol",
+   "lists": [],
+   "n_instances": 1,
+   "name": "book_catalog",
+   "patterns": [
+    "/books"
+   ],
+   "purpose": "A bookstore catalog listing books with their titles, authors, publishers, and links to book details.",
+   "regexes": [
+    "^/books(\\?.*)?$"
+   ],
+   "rejected": [
+    "field catalog_text: S17 is not a text candidate"
+   ],
+   "uncertain": [
+    "only 1 instance seen: selectors may be over-specified",
+    "sub-agent: Author and publisher values are present in the book rows, but no separate candidate elements were supplied for them.",
+    "sub-agent: Eight books are listed, but only six identified book-detail connectors were supplied.",
+    "sub-agent: The destination and purpose of C21 are unspecified, so it is omitted.",
+    "no held-out instance: verified only on pages the sub-agent saw",
+    "list books dropped: works on 0% of instances"
+   ],
+   "url_params": [],
+   "verified_on": 1
+  },
+  {
+   "cluster_id": "tabs",
+   "examples": [
+    "https://demoqa.com/tabs"
+   ],
+   "fields": [
+    {
+     "attr": "text",
+     "description": "The page heading.",
+     "name": "title",
+     "optional": false,
+     "seen": "1/1",
+     "selector": "h1.text-center",
+     "stability": 1.0
+    },
+    {
+     "attr": "text",
+     "description": "The introductory description of the tabbed content.",
+     "name": "description",
+     "optional": false,
+     "seen": "1/1",
+     "selector": "div.mb-3",
+     "stability": 1.0
+    },
+    {
+     "attr": "text",
+     "description": "The text displayed in the currently visible tab panel.",
+     "name": "tab_content",
+     "optional": false,
+     "seen": "1/1",
+     "selector": "div#demo-tabpane-what p.mt-3",
+     "stability": 1.0
+    }
+   ],
+   "fingerprint": {
+    "endpoints": [
+     {
+      "method": "GET",
+      "pattern": "https://ep1.adtrafficquality.google/getconfig/sodar?sv={sv}&tid={tid}&tv={tv}&st={st}&sjk={sjk}",
+      "seen_on": 1,
+      "shape": {
+       "bg_binary": "str",
+       "bg_hash_basename": "str",
+       "bg_snapshot_delay_ms": "str",
+       "injector_basename": "str",
+       "is_gen_204": "str",
+       "rc_enable": "str",
+       "sodar_query_id": "str"
+      }
+     }
+    ],
+    "n_tokens": 70,
+    "optional_tokens": [],
+    "stable_tokens": [
+     "a.router-link",
+     "button#demo-tab-more",
+     "button#demo-tab-origin",
+     "button#demo-tab-use",
+     "button#demo-tab-what",
+     "button.disabled",
+     "button.nav-link",
+     "button.navbar-toggler",
+     "div#demo-tabpane-more",
+     "div#demo-tabpane-origin",
+     "div#demo-tabpane-use",
+     "div#demo-tabpane-what",
+     "div#tabsContainer",
+     "div.Advertisement-Section",
+     "div.Google-Ad",
+     "div.accordion",
+     "div.accordion-collapse",
+     "div.body-height",
+     "div.col-12",
+     "div.col-md-3",
+     "div.col-md-6",
+     "div.col-xl-2",
+     "div.col-xl-3",
+     "div.col-xl-7",
+     "div.collapse",
+     "div.container",
+     "div.d-flex",
+     "div.element-group",
+     "div.element-list",
+     "div.fade",
+     "div.header-right",
+     "div.header-text",
+     "div.header-wrapper",
+     "div.icon",
+     "div.justify-content-center",
+     "div.left-pannel",
+     "div.mb-3",
+     "div.mt-4",
+     "div.pattern-backgound",
+     "div.playgound-body",
+     "div.row",
+     "div.separator",
+     "div.shadow",
+     "div.show",
+     "div.sidebar-content",
+     "div.tab-pane",
+     "div.widget-divider-off",
+     "h1.text-center",
+     "li#item-0",
+     "li#item-1",
+     "li#item-2",
+     "li#item-3",
+     "li#item-4",
+     "li#item-5",
+     "li#item-6",
+     "li#item-7",
+     "li#item-8",
+     "li.btn",
+     "li.nav-item",
+     "nav.bg-dark",
+     "nav.left-menu-nav-bar",
+     "nav.navbar",
+     "nav.navbar-dark",
+     "p.mt-3",
+     "section#RightSide_Advertisement",
+     "section.widget",
+     "section.widget_text",
+     "ul.menu-list",
+     "ul.nav",
+     "ul.nav-tabs"
+    ]
+   },
+   "forms": [],
+   "held_out": 0,
+   "id": "tabs_demo",
+   "kv": [],
+   "labelled_by": "gpt-6.1-sol",
+   "lists": [],
+   "n_instances": 1,
+   "name": "tabs_demo",
+   "patterns": [
+    "/tabs"
+   ],
+   "purpose": "A tabbed interface demonstration displaying information about Lorem Ipsum.",
+   "regexes": [
+    "^/tabs(\\?.*)?$"
+   ],
+   "rejected": [],
+   "uncertain": [
+    "only 1 instance seen: selectors may be over-specified",
+    "sub-agent: Only the initially visible tab content was observed; content changes after selecting other tabs are not represented.",
+    "sub-agent: Tab classes may indicate active or disabled states, but only the active class was shown in the candidate sample.",
+    "no held-out instance: verified only on pages the sub-agent saw",
+    "list tabs dropped: works on 0% of instances"
+   ],
+   "url_params": [],
+   "verified_on": 1
+  },
+  {
+   "cluster_id": "none",
+   "examples": [
+    "https://demoqa.com/None"
+   ],
+   "fields": [],
+   "fingerprint": {
+    "endpoints": [],
+    "n_tokens": 0,
+    "optional_tokens": [],
+    "stable_tokens": []
+   },
+   "forms": [],
+   "held_out": 0,
+   "id": "unknown_page",
+   "kv": [],
+   "labelled_by": "gpt-6.1-sol",
+   "lists": [],
+   "n_instances": 1,
+   "name": "unknown_page",
+   "patterns": [
+    "/None"
+   ],
+   "purpose": "A page at /None with no identifiable content or candidate elements in the supplied crawl.",
+   "regexes": [
+    "^/None(\\?.*)?$"
+   ],
+   "rejected": [],
+   "uncertain": [
+    "only 1 instance seen: selectors may be over-specified",
+    "sub-agent: No candidate elements or connectors were provided, so the page's purpose and extractable content cannot be determined.",
+    "sub-agent: Only one instance was crawled; /None may be an invalid or placeholder route.",
+    "no held-out instance: verified only on pages the sub-agent saw"
+   ],
+   "url_params": [],
+   "verified_on": 1
+  },
+  {
+   "cluster_id": "item",
+   "examples": [
+    "https://demoqa.com/browser-windows",
+    "https://demoqa.com/frames",
+    "https://demoqa.com/nestedframes",
+    "https://demoqa.com/accordian",
+    "https://demoqa.com/radio-button",
+    "https://demoqa.com/date-picker",
+    "https://demoqa.com/resizable",
+    "https://demoqa.com/profile",
+    "https://demoqa.com/buttons",
+    "https://demoqa.com/modal-dialogs",
+    "https://demoqa.com/progress-bar",
+    "https://demoqa.com/checkbox",
+    "https://demoqa.com/alerts",
+    "https://demoqa.com/links",
+    "https://demoqa.com/broken",
+    "https://demoqa.com/tool-tips",
+    "https://demoqa.com/upload-download",
+    "https://demoqa.com/menu",
+    "https://demoqa.com/dynamic-properties",
+    "https://demoqa.com/elements",
+    "https://demoqa.com/forms",
+    "https://demoqa.com/alertsWindows",
+    "https://demoqa.com/widgets",
+    "https://demoqa.com/interaction"
+   ],
+   "fields": [
+    {
+     "attr": "text",
+     "description": "The title of the current demonstration, when present.",
+     "name": "page_title",
+     "optional": false,
+     "seen": "18/24",
+     "selector": "h1.text-center",
+     "stability": 0.88
+    }
+   ],
+   "fingerprint": {
+    "endpoints": [
+     {
+      "method": "GET",
+      "pattern": "https://ep1.adtrafficquality.google/getconfig/sodar?sv={sv}&tid={tid}&tv={tv}&st={st}&sjk={sjk}",
+      "seen_on": 24,
+      "shape": {
+       "bg_binary": "str",
+       "bg_hash_basename": "str",
+       "bg_snapshot_delay_ms": "str",
+       "injector_basename": "str",
+       "is_gen_204": "str",
+       "rc_enable": "str",
+       "sodar_query_id": "str"
+      }
+     }
+    ],
+    "n_tokens": 51,
+    "optional_tokens": [
+     "button.btn",
+     "h1.text-center",
+     "iframe#google_ads_top_frame"
+    ],
+    "stable_tokens": [
+     "a.router-link",
+     "button.navbar-toggler",
+     "div.Advertisement-Section",
+     "div.Google-Ad",
+     "div.accordion",
+     "div.accordion-collapse",
+     "div.body-height",
+     "div.col-12",
+     "div.col-md-3",
+     "div.col-md-6",
+     "div.col-xl-2",
+     "div.col-xl-3",
+     "div.col-xl-7",
+     "div.collapse",
+     "div.container",
+     "div.d-flex",
+     "div.element-group",
+     "div.element-list",
+     "div.header-right",
+     "div.header-text",
+     "div.header-wrapper",
+     "div.icon",
+     "div.justify-content-center",
+     "div.left-pannel",
+     "div.mt-4",
+     "div.pattern-backgound",
+     "div.playgound-body",
+     "div.row",
+     "div.separator",
+     "div.shadow",
+     "div.show",
+     "div.sidebar-content",
+     "div.widget-divider-off",
+     "li#item-0",
+     "li#item-1",
+     "li#item-2",
+     "li#item-3",
+     "li#item-4",
+     "li#item-5",
+     "li#item-6",
+     "li#item-7",
+     "li#item-8",
+     "li.btn",
+     "nav.bg-dark",
+     "nav.left-menu-nav-bar",
+     "nav.navbar",
+     "nav.navbar-dark",
+     "section#RightSide_Advertisement",
+     "section.widget",
+     "section.widget_text",
+     "ul.menu-list"
+    ]
+   },
+   "forms": [
+    {
+     "id": "F3",
+     "selector": "body",
+     "method": "get",
+     "action": "",
+     "fields": {
+      "Yes [on]": {
+       "selector": "div.col-12.mt-4 div.container-fluid div.row div.col-auto.form-check input.form-check-input",
+       "type": "radio",
+       "name": "like",
+       "options": null
+      },
+      "Impressive [on]": {
+       "selector": "input#impressiveRadio",
+       "type": "radio",
+       "name": "like",
+       "options": null
+      },
+      "No [on]": {
+       "selector": "input.form-check-input.disabled",
+       "type": "radio",
+       "name": "like",
+       "options": null
+      }
+     },
+     "submit": "button.navbar-toggler",
+     "submit_text": ""
+    },
+    {
+     "id": "F4",
+     "selector": "body",
+     "method": "get",
+     "action": "",
+     "fields": {
+      "datePickerMonthYearInput": {
+       "selector": "input#datePickerMonthYearInput",
+       "type": "text",
+       "name": "",
+       "options": null
+      },
+      "dateAndTimePickerInput": {
+       "selector": "input#dateAndTimePickerInput",
+       "type": "text",
+       "name": "",
+       "options": null
+      }
+     },
+     "submit": "button.navbar-toggler",
+     "submit_text": ""
+    },
+    {
+     "id": "F8",
+     "selector": "form",
+     "method": "get",
+     "action": "",
+     "fields": {
+      "uploadFile": {
+       "selector": "input#uploadFile",
+       "type": "file",
+       "name": "",
+       "options": null
+      }
+     },
+     "submit": null,
+     "submit_text": null
+    }
+   ],
+   "held_out": 7,
+   "id": "ui_demo",
+   "kv": [],
+   "labelled_by": "gpt-6.1-sol",
+   "lists": [],
+   "n_instances": 24,
+   "name": "ui_demo",
+   "patterns": [
+    "/{p}"
+   ],
+   "purpose": "An interactive UI demonstration page or category landing page for browser automation practice.",
+   "regexes": [
+    "^/(?P<p>[^/:]+)(\\?.*)?$"
+   ],
+   "rejected": [],
+   "uncertain": [
+    "sub-agent: This template groups heterogeneous demonstrations and category landing pages; page_title appears on only 18 of 24 instances.",
+    "sub-agent: S17 appears on only one instance and may not provide demonstration content on other routes.",
+    "sub-agent: Route naming is inconsistent, including browser-windows, nestedframes, and accordian, so routes cannot reliably be constructed from plain titles.",
+    "sub-agent: No meaningful content lists or key-value tables are exposed among the candidates; the supplied lists are navigation or layout containers.",
+    "field demo_content dropped: works on 12% of instances"
+   ],
+   "url_params": [
+    {
+     "derivable": false,
+     "meaning": "The route identifying a demonstration or category page.",
+     "slot": "p",
+     "transform": "none"
+    }
+   ],
+   "verified_on": 8
+  },
+  {
+   "cluster_id": "page",
+   "examples": [
+    "https://demoqa.com/"
+   ],
+   "fields": [],
+   "fingerprint": {
+    "endpoints": [],
+    "n_tokens": 14,
+    "optional_tokens": [],
+    "stable_tokens": [
+     "div.avatar",
+     "div.body-height",
+     "div.card",
+     "div.card-body",
+     "div.card-up",
+     "div.category-cards",
+     "div.home-banner",
+     "div.home-body",
+     "div.home-content",
+     "div.mt-4",
+     "div.mx-auto",
+     "div.top-card",
+     "div.white",
+     "img.banner-image"
+    ]
+   },
+   "forms": [],
+   "held_out": 0,
+   "id": "demo_category_home",
+   "kv": [],
+   "labelled_by": "gpt-6.1-sol",
+   "lists": [
+    {
+     "description": "The six available categories of interactive demos.",
+     "fields": [
+      {
+       "attr": "text",
+       "name": "name",
+       "rel": "h5"
+      }
+     ],
+     "item_selector": "div.category-cards > a",
+     "name": "categories",
+     "optional": false,
+     "seen": "1/1",
+     "stability": 1.0
+    }
+   ],
+   "n_instances": 1,
+   "name": "demo_category_home",
+   "patterns": [
+    "/"
+   ],
+   "purpose": "The homepage of a browser-testing demo site, presenting categories of interactive examples.",
+   "regexes": [
+    "^/(\\?.*)?$"
+   ],
+   "rejected": [],
+   "uncertain": [
+    "only 1 instance seen: selectors may be over-specified",
+    "sub-agent: C43 has no visible link label or destination details, so its purpose cannot be determined.",
+    "no held-out instance: verified only on pages the sub-agent saw"
+   ],
+   "url_params": [],
+   "verified_on": 1
+  }
+ ],
+ "version": 3,
+ "parent": 2
+}

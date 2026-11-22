@@ -1,0 +1,2169 @@
+{
+ "schema": "atlas/0.1",
+ "site": "formy-project.herokuapp.com",
+ "base_url": "https://formy-project.herokuapp.com/",
+ "created_at": "2026-11-19T01:47:48",
+ "mapper": {
+  "model": "gpt-6.1-sol",
+  "crawl_pages": 17,
+  "cost_usd": 0.0497,
+  "timing_s": {
+   "crawl": 33.9,
+   "label": 13.0,
+   "verify": 10.8
+  },
+  "partial": null
+ },
+ "templates": [
+  {
+   "id": "switch_window",
+   "cluster_id": "switch_window",
+   "name": "switch_window",
+   "purpose": "A browser interaction demo for opening a new tab and triggering an alert.",
+   "patterns": [
+    "/switch-window"
+   ],
+   "regexes": [
+    "^/switch\\-window(\\?.*)?$"
+   ],
+   "examples": [
+    "https://formy-project.herokuapp.com/switch-window"
+   ],
+   "n_instances": 1,
+   "fingerprint": {
+    "stable_tokens": [
+     "a#navbarDropdownMenuLink",
+     "a.dropdown-item",
+     "a.dropdown-toggle",
+     "a.nav-link",
+     "a.navbar-brand",
+     "button#alert-button",
+     "button#new-tab-button",
+     "button.btn",
+     "button.navbar-toggler",
+     "div#navbarNavDropdown",
+     "div.col-sm-8",
+     "div.collapse",
+     "div.container",
+     "div.dropdown-menu",
+     "div.form-group",
+     "div.navbar-collapse",
+     "div.row",
+     "li.dropdown",
+     "li.nav-item",
+     "nav.navbar",
+     "nav.navbar-expand-lg",
+     "ul.navbar-nav"
+    ],
+    "n_tokens": 22,
+    "optional_tokens": [],
+    "endpoints": []
+   },
+   "fields": [
+    {
+     "name": "page_title",
+     "selector": "h1",
+     "attr": "text",
+     "description": "The page heading, Switch Window.",
+     "seen": "1/1",
+     "stability": 1.0,
+     "optional": false
+    }
+   ],
+   "lists": [],
+   "kv": [],
+   "url_params": [],
+   "uncertain": [
+    "only 1 instance seen: selectors may be over-specified",
+    "sub-agent: The Open new tab and Open alert controls have no individual candidate ids or connectors, so they cannot be mapped.",
+    "no held-out instance: verified only on pages the sub-agent saw"
+   ],
+   "verified_on": 1,
+   "held_out": 0,
+   "labelled_by": "gpt-6.1-sol",
+   "rejected": [],
+   "forms": []
+  },
+  {
+   "id": "address_autocomplete",
+   "cluster_id": "autocomplete",
+   "name": "address_autocomplete",
+   "purpose": "A demonstration page for an autocomplete form.",
+   "patterns": [
+    "/autocomplete"
+   ],
+   "regexes": [
+    "^/autocomplete(\\?.*)?$"
+   ],
+   "examples": [
+    "https://formy-project.herokuapp.com/autocomplete"
+   ],
+   "n_instances": 1,
+   "fingerprint": {
+    "stable_tokens": [
+     "a#navbarDropdownMenuLink",
+     "a.dropdown-item",
+     "a.dropdown-toggle",
+     "a.nav-link",
+     "a.navbar-brand",
+     "button.navbar-toggler",
+     "div#navbarNavDropdown",
+     "div.col-sm-4",
+     "div.col-sm-8",
+     "div.col-sm-offset-2",
+     "div.collapse",
+     "div.container",
+     "div.dropdown-menu",
+     "div.form-group",
+     "div.navbar-collapse",
+     "div.pac-logo",
+     "input#administrative_area_level_1",
+     "input#autocomplete",
+     "input#country",
+     "input#locality",
+     "input#postal_code",
+     "input#route",
+     "input#street_number",
+     "input.form-control",
+     "input.pac-target-input",
+     "li.dropdown",
+     "li.nav-item",
+     "nav.navbar",
+     "nav.navbar-expand-lg",
+     "ul.navbar-nav"
+    ],
+    "n_tokens": 30,
+    "optional_tokens": [],
+    "endpoints": [
+     {
+      "method": "GET",
+      "pattern": "https://maps.googleapis.com/maps/api/mapsjs/gen_204?csp_test={csp_test}",
+      "shape": {},
+      "seen_on": 1
+     }
+    ]
+   },
+   "fields": [
+    {
+     "name": "title",
+     "selector": "h1",
+     "attr": "text",
+     "description": "The page heading.",
+     "seen": "1/1",
+     "stability": 1.0,
+     "optional": false
+    }
+   ],
+   "lists": [],
+   "kv": [],
+   "url_params": [],
+   "uncertain": [
+    "only 1 instance seen: selectors may be over-specified",
+    "sub-agent: No autocomplete input or suggestion elements were provided, so the form's behavior and values cannot be mapped.",
+    "no held-out instance: verified only on pages the sub-agent saw"
+   ],
+   "verified_on": 1,
+   "held_out": 0,
+   "labelled_by": "gpt-6.1-sol",
+   "rejected": [],
+   "forms": [
+    {
+     "id": "F1",
+     "selector": "form",
+     "method": "get",
+     "action": "",
+     "fields": {
+      "Address": {
+       "selector": "input#autocomplete",
+       "type": "text",
+       "name": "",
+       "options": null
+      },
+      "Street address": {
+       "selector": "input#street_number",
+       "type": "text",
+       "name": "",
+       "options": null
+      },
+      "Street address 2": {
+       "selector": "input#route",
+       "type": "text",
+       "name": "",
+       "options": null
+      },
+      "City": {
+       "selector": "input#locality",
+       "type": "text",
+       "name": "",
+       "options": null
+      },
+      "State": {
+       "selector": "input#administrative_area_level_1",
+       "type": "text",
+       "name": "",
+       "options": null
+      },
+      "Zip code": {
+       "selector": "input#postal_code",
+       "type": "text",
+       "name": "",
+       "options": null
+      },
+      "Country": {
+       "selector": "input#country",
+       "type": "text",
+       "name": "",
+       "options": null
+      }
+     },
+     "submit": null,
+     "submit_text": null
+    }
+   ]
+  },
+  {
+   "id": "radio_buttons",
+   "cluster_id": "radiobutton",
+   "name": "radio_buttons",
+   "purpose": "A demonstration page presenting three radio-button options.",
+   "patterns": [
+    "/radiobutton"
+   ],
+   "regexes": [
+    "^/radiobutton(\\?.*)?$"
+   ],
+   "examples": [
+    "https://formy-project.herokuapp.com/radiobutton"
+   ],
+   "n_instances": 1,
+   "fingerprint": {
+    "stable_tokens": [
+     "a#navbarDropdownMenuLink",
+     "a.dropdown-item",
+     "a.dropdown-toggle",
+     "a.nav-link",
+     "a.navbar-brand",
+     "button.navbar-toggler",
+     "div#navbarNavDropdown",
+     "div.collapse",
+     "div.container",
+     "div.dropdown-menu",
+     "div.form-check",
+     "div.navbar-collapse",
+     "input#radio-button-1",
+     "input.form-check-input",
+     "label.form-check-label",
+     "li.dropdown",
+     "li.nav-item",
+     "nav.navbar",
+     "nav.navbar-expand-lg",
+     "ul.navbar-nav"
+    ],
+    "n_tokens": 20,
+    "optional_tokens": [],
+    "endpoints": []
+   },
+   "fields": [
+    {
+     "name": "title",
+     "selector": "h1",
+     "attr": "text",
+     "description": "The page heading.",
+     "seen": "1/1",
+     "stability": 1.0,
+     "optional": false
+    }
+   ],
+   "lists": [
+    {
+     "name": "radio_options",
+     "item_selector": "div.container > div.form-check",
+     "description": "The available radio-button options.",
+     "fields": [
+      {
+       "name": "label",
+       "rel": "label.form-check-label",
+       "attr": "text"
+      }
+     ],
+     "seen": "1/1",
+     "stability": 1.0,
+     "optional": false
+    }
+   ],
+   "kv": [],
+   "url_params": [],
+   "uncertain": [
+    "only 1 instance seen: selectors may be over-specified",
+    "sub-agent: The available attributes do not expose the radio inputs' values or checked states.",
+    "no held-out instance: verified only on pages the sub-agent saw"
+   ],
+   "verified_on": 1,
+   "held_out": 0,
+   "labelled_by": "gpt-6.1-sol",
+   "rejected": [],
+   "forms": [
+    {
+     "id": "F1",
+     "selector": "body",
+     "method": "get",
+     "action": "",
+     "fields": {
+      "Radio button 1 [option1]": {
+       "selector": "input#radio-button-1",
+       "type": "radio",
+       "name": "exampleRadios",
+       "options": null
+      },
+      "exampleRadios [option2]": {
+       "selector": "div.container div.form-check input.form-check-input",
+       "type": "radio",
+       "name": "exampleRadios",
+       "options": null
+      },
+      "exampleRadios [option3]": {
+       "selector": "div.container div.form-check input.form-check-input",
+       "type": "radio",
+       "name": "exampleRadios",
+       "options": null
+      }
+     },
+     "submit": "button.navbar-toggler",
+     "submit_text": ""
+    }
+   ]
+  },
+  {
+   "id": "datepicker",
+   "cluster_id": "datepicker",
+   "name": "datepicker",
+   "purpose": "A datepicker demonstration page for selecting a date.",
+   "patterns": [
+    "/datepicker"
+   ],
+   "regexes": [
+    "^/datepicker(\\?.*)?$"
+   ],
+   "examples": [
+    "https://formy-project.herokuapp.com/datepicker"
+   ],
+   "n_instances": 1,
+   "fingerprint": {
+    "stable_tokens": [
+     "a#navbarDropdownMenuLink",
+     "a.dropdown-item",
+     "a.dropdown-toggle",
+     "a.nav-link",
+     "a.navbar-brand",
+     "button.navbar-toggler",
+     "div#navbarNavDropdown",
+     "div.col-sm-4",
+     "div.collapse",
+     "div.container",
+     "div.dropdown-menu",
+     "div.input-group",
+     "div.navbar-collapse",
+     "div.row",
+     "input#datepicker",
+     "input.form-control",
+     "li.dropdown",
+     "li.nav-item",
+     "nav.navbar",
+     "nav.navbar-expand-lg",
+     "ul.navbar-nav"
+    ],
+    "n_tokens": 21,
+    "optional_tokens": [],
+    "endpoints": []
+   },
+   "fields": [
+    {
+     "name": "title",
+     "selector": "h1",
+     "attr": "text",
+     "description": "The page heading identifying the datepicker component.",
+     "seen": "1/1",
+     "stability": 1.0,
+     "optional": false
+    }
+   ],
+   "lists": [],
+   "kv": [],
+   "url_params": [],
+   "uncertain": [
+    "only 1 instance seen: selectors may be over-specified",
+    "sub-agent: No candidate was provided for the date input, selected date, or calendar controls.",
+    "no held-out instance: verified only on pages the sub-agent saw"
+   ],
+   "verified_on": 1,
+   "held_out": 0,
+   "labelled_by": "gpt-6.1-sol",
+   "rejected": [],
+   "forms": []
+  },
+  {
+   "id": "file_upload",
+   "cluster_id": "fileupload",
+   "name": "file_upload",
+   "purpose": "A file-upload component demo where users can choose a file and reset the selection.",
+   "patterns": [
+    "/fileupload"
+   ],
+   "regexes": [
+    "^/fileupload(\\?.*)?$"
+   ],
+   "examples": [
+    "https://formy-project.herokuapp.com/fileupload"
+   ],
+   "n_instances": 1,
+   "fingerprint": {
+    "stable_tokens": [
+     "a#navbarDropdownMenuLink",
+     "a.dropdown-item",
+     "a.dropdown-toggle",
+     "a.nav-link",
+     "a.navbar-brand",
+     "button.btn",
+     "button.navbar-toggler",
+     "div#navbarNavDropdown",
+     "div.col-sm-4",
+     "div.collapse",
+     "div.container",
+     "div.dropdown-menu",
+     "div.form-group",
+     "div.input-file",
+     "div.input-group",
+     "div.navbar-collapse",
+     "input#file-upload-field",
+     "input.form-control",
+     "input.input-ghost",
+     "li.dropdown",
+     "li.nav-item",
+     "nav.navbar",
+     "nav.navbar-expand-lg",
+     "ul.navbar-nav"
+    ],
+    "n_tokens": 24,
+    "optional_tokens": [],
+    "endpoints": []
+   },
+   "fields": [
+    {
+     "name": "page_title",
+     "selector": "h1",
+     "attr": "text",
+     "description": "The heading identifying the file-upload demo.",
+     "seen": "1/1",
+     "stability": 1.0,
+     "optional": false
+    }
+   ],
+   "lists": [],
+   "kv": [],
+   "url_params": [],
+   "uncertain": [
+    "only 1 instance seen: selectors may be over-specified",
+    "sub-agent: The Choose and Reset controls appear in the container text but have no individual candidate ids, so they cannot be mapped separately.",
+    "no held-out instance: verified only on pages the sub-agent saw"
+   ],
+   "verified_on": 1,
+   "held_out": 0,
+   "labelled_by": "gpt-6.1-sol",
+   "rejected": [],
+   "forms": [
+    {
+     "id": "F1",
+     "selector": "form",
+     "method": "post",
+     "action": "",
+     "fields": {
+      "file": {
+       "selector": "input.input-ghost",
+       "type": "file",
+       "name": "",
+       "options": null
+      },
+      "Choose a file...": {
+       "selector": "input#file-upload-field",
+       "type": "text",
+       "name": "",
+       "options": null
+      }
+     },
+     "submit": "div.container form div.form-group div.input-group.input-file span.input-group-btn button.btn",
+     "submit_text": "Choose"
+    }
+   ]
+  },
+  {
+   "id": "checkbox_demo",
+   "cluster_id": "checkbox",
+   "name": "checkbox_demo",
+   "purpose": "A demonstration page presenting three labeled checkboxes.",
+   "patterns": [
+    "/checkbox"
+   ],
+   "regexes": [
+    "^/checkbox(\\?.*)?$"
+   ],
+   "examples": [
+    "https://formy-project.herokuapp.com/checkbox"
+   ],
+   "n_instances": 1,
+   "fingerprint": {
+    "stable_tokens": [
+     "a#navbarDropdownMenuLink",
+     "a.dropdown-item",
+     "a.dropdown-toggle",
+     "a.nav-link",
+     "a.navbar-brand",
+     "button.navbar-toggler",
+     "div#navbarNavDropdown",
+     "div.col-sm-8",
+     "div.col-sm-offset-2",
+     "div.collapse",
+     "div.container",
+     "div.dropdown-menu",
+     "div.input-group",
+     "div.navbar-collapse",
+     "div.row",
+     "input#checkbox-1",
+     "input#checkbox-2",
+     "input#checkbox-3",
+     "li.dropdown",
+     "li.nav-item",
+     "nav.navbar",
+     "nav.navbar-expand-lg",
+     "ul.navbar-nav"
+    ],
+    "n_tokens": 23,
+    "optional_tokens": [],
+    "endpoints": []
+   },
+   "fields": [
+    {
+     "name": "title",
+     "selector": "h1",
+     "attr": "text",
+     "description": "The page heading.",
+     "seen": "1/1",
+     "stability": 1.0,
+     "optional": false
+    }
+   ],
+   "lists": [
+    {
+     "name": "checkbox_options",
+     "item_selector": "div.container > div.row",
+     "description": "The three checkbox options displayed on the page.",
+     "fields": [
+      {
+       "name": "label",
+       "rel": "div.col-sm-8",
+       "attr": "text"
+      }
+     ],
+     "seen": "1/1",
+     "stability": 1.0,
+     "optional": false
+    }
+   ],
+   "kv": [],
+   "url_params": [],
+   "uncertain": [
+    "only 1 instance seen: selectors may be over-specified",
+    "sub-agent: Checkbox input elements and their checked states are not exposed by the supplied candidates.",
+    "no held-out instance: verified only on pages the sub-agent saw"
+   ],
+   "verified_on": 1,
+   "held_out": 0,
+   "labelled_by": "gpt-6.1-sol",
+   "rejected": [],
+   "forms": [
+    {
+     "id": "F1",
+     "selector": "body",
+     "method": "get",
+     "action": "",
+     "fields": {
+      "checkbox [checkbox-1]": {
+       "selector": "input#checkbox-1",
+       "type": "checkbox",
+       "name": "",
+       "options": null
+      },
+      "checkbox [checkbox-2]": {
+       "selector": "input#checkbox-2",
+       "type": "checkbox",
+       "name": "",
+       "options": null
+      },
+      "checkbox [checkbox-3]": {
+       "selector": "input#checkbox-3",
+       "type": "checkbox",
+       "name": "",
+       "options": null
+      }
+     },
+     "submit": "button.navbar-toggler",
+     "submit_text": ""
+    }
+   ]
+  },
+  {
+   "id": "drag_drop",
+   "cluster_id": "dragdrop",
+   "name": "drag_drop",
+   "purpose": "An interactive demonstration where users drag an image into a drop target.",
+   "patterns": [
+    "/dragdrop"
+   ],
+   "regexes": [
+    "^/dragdrop(\\?.*)?$"
+   ],
+   "examples": [
+    "https://formy-project.herokuapp.com/dragdrop"
+   ],
+   "n_instances": 1,
+   "fingerprint": {
+    "stable_tokens": [
+     "a#navbarDropdownMenuLink",
+     "a.dropdown-item",
+     "a.dropdown-toggle",
+     "a.nav-link",
+     "a.navbar-brand",
+     "button.navbar-toggler",
+     "div#image",
+     "div#navbarNavDropdown",
+     "div.collapse",
+     "div.container",
+     "div.dropdown-menu",
+     "div.navbar-collapse",
+     "div.ui-draggable-handle",
+     "div.ui-widget-content",
+     "div.ui-widget-header",
+     "li.dropdown",
+     "li.nav-item",
+     "nav.navbar",
+     "nav.navbar-expand-lg",
+     "ul.navbar-nav"
+    ],
+    "n_tokens": 20,
+    "optional_tokens": [],
+    "endpoints": []
+   },
+   "fields": [
+    {
+     "name": "instruction",
+     "selector": "h1",
+     "attr": "text",
+     "description": "The instruction describing the drag-and-drop task.",
+     "seen": "1/1",
+     "stability": 1.0,
+     "optional": false
+    },
+    {
+     "name": "drop_target_label",
+     "selector": "p",
+     "attr": "text",
+     "description": "The text identifying the drop target.",
+     "seen": "1/1",
+     "stability": 1.0,
+     "optional": false
+    }
+   ],
+   "lists": [],
+   "kv": [],
+   "url_params": [],
+   "uncertain": [
+    "only 1 instance seen: selectors may be over-specified",
+    "sub-agent: No candidate elements identify the draggable image or expose the drop interaction.",
+    "no held-out instance: verified only on pages the sub-agent saw"
+   ],
+   "verified_on": 1,
+   "held_out": 0,
+   "labelled_by": "gpt-6.1-sol",
+   "rejected": [],
+   "forms": []
+  },
+  {
+   "id": "dropdown_demo",
+   "cluster_id": "dropdown",
+   "name": "dropdown_demo",
+   "purpose": "A demonstration page for interacting with a dropdown component.",
+   "patterns": [
+    "/dropdown"
+   ],
+   "regexes": [
+    "^/dropdown(\\?.*)?$"
+   ],
+   "examples": [
+    "https://formy-project.herokuapp.com/dropdown"
+   ],
+   "n_instances": 1,
+   "fingerprint": {
+    "stable_tokens": [
+     "a#autocomplete",
+     "a#navbarDropdownMenuLink",
+     "a.dropdown-item",
+     "a.dropdown-toggle",
+     "a.nav-link",
+     "a.navbar-brand",
+     "button#dropdownMenuButton",
+     "button.btn",
+     "button.dropdown-toggle",
+     "button.navbar-toggler",
+     "div#navbarNavDropdown",
+     "div.collapse",
+     "div.container",
+     "div.dropdown",
+     "div.dropdown-menu",
+     "div.navbar-collapse",
+     "li.dropdown",
+     "li.nav-item",
+     "nav.navbar",
+     "nav.navbar-expand-lg",
+     "ul.navbar-nav"
+    ],
+    "n_tokens": 21,
+    "optional_tokens": [],
+    "endpoints": []
+   },
+   "fields": [
+    {
+     "name": "title",
+     "selector": "h1",
+     "attr": "text",
+     "description": "The page heading.",
+     "seen": "1/1",
+     "stability": 1.0,
+     "optional": false
+    },
+    {
+     "name": "dropdown_label",
+     "selector": "div.dropdown",
+     "attr": "text",
+     "description": "The visible text of the dropdown component.",
+     "seen": "1/1",
+     "stability": 1.0,
+     "optional": false
+    }
+   ],
+   "lists": [],
+   "kv": [],
+   "url_params": [],
+   "uncertain": [
+    "only 1 instance seen: selectors may be over-specified",
+    "sub-agent: No expanded dropdown options or dropdown interaction connector were provided; the available outgoing links may belong to page navigation.",
+    "no held-out instance: verified only on pages the sub-agent saw"
+   ],
+   "verified_on": 1,
+   "held_out": 0,
+   "labelled_by": "gpt-6.1-sol",
+   "rejected": [],
+   "forms": []
+  },
+  {
+   "id": "keyboard_mouse_input",
+   "cluster_id": "keypress",
+   "name": "keyboard_mouse_input",
+   "purpose": "A demonstration page for interacting with a full-name input and a button using keyboard and mouse actions.",
+   "patterns": [
+    "/keypress"
+   ],
+   "regexes": [
+    "^/keypress(\\?.*)?$"
+   ],
+   "examples": [
+    "https://formy-project.herokuapp.com/keypress"
+   ],
+   "n_instances": 1,
+   "fingerprint": {
+    "stable_tokens": [
+     "a#navbarDropdownMenuLink",
+     "a.dropdown-item",
+     "a.dropdown-toggle",
+     "a.nav-link",
+     "a.navbar-brand",
+     "button#button",
+     "button.btn",
+     "button.btn-lg",
+     "button.navbar-toggler",
+     "div#navbarNavDropdown",
+     "div.col-sm-4",
+     "div.collapse",
+     "div.container",
+     "div.dropdown-menu",
+     "div.form-group",
+     "div.navbar-collapse",
+     "div.row",
+     "input.form-control",
+     "li.dropdown",
+     "li.nav-item",
+     "nav.navbar",
+     "nav.navbar-expand-lg",
+     "ul.navbar-nav"
+    ],
+    "n_tokens": 23,
+    "optional_tokens": [],
+    "endpoints": []
+   },
+   "fields": [
+    {
+     "name": "page_title",
+     "selector": "h1",
+     "attr": "text",
+     "description": "The page heading identifying the keyboard and mouse input demonstration.",
+     "seen": "1/1",
+     "stability": 1.0,
+     "optional": false
+    }
+   ],
+   "lists": [],
+   "kv": [],
+   "url_params": [],
+   "uncertain": [
+    "only 1 instance seen: selectors may be over-specified",
+    "sub-agent: The full-name input and button appear in the container text but have no dedicated candidate ids, so they cannot be individually mapped.",
+    "no held-out instance: verified only on pages the sub-agent saw"
+   ],
+   "verified_on": 1,
+   "held_out": 0,
+   "labelled_by": "gpt-6.1-sol",
+   "rejected": [],
+   "forms": [
+    {
+     "id": "F1",
+     "selector": "form",
+     "method": "get",
+     "action": "",
+     "fields": {
+      "Full name": {
+       "selector": "input.form-control",
+       "type": "text",
+       "name": "",
+       "options": null
+      }
+     },
+     "submit": "button#button",
+     "submit_text": "Button"
+    }
+   ]
+  },
+  {
+   "id": "button_examples",
+   "cluster_id": "buttons",
+   "name": "button_examples",
+   "purpose": "A demonstration page showing button styles and grouped button controls.",
+   "patterns": [
+    "/buttons"
+   ],
+   "regexes": [
+    "^/buttons(\\?.*)?$"
+   ],
+   "examples": [
+    "https://formy-project.herokuapp.com/buttons"
+   ],
+   "n_instances": 1,
+   "fingerprint": {
+    "stable_tokens": [
+     "a#navbarDropdownMenuLink",
+     "a.dropdown-item",
+     "a.dropdown-toggle",
+     "a.nav-link",
+     "a.navbar-brand",
+     "button#btnGroupDrop1",
+     "button.btn",
+     "button.btn-info",
+     "button.btn-lg",
+     "button.btn-link",
+     "button.dropdown-toggle",
+     "button.navbar-toggler",
+     "div#navbarNavDropdown",
+     "div.col-sm-8",
+     "div.collapse",
+     "div.container",
+     "div.dropdown-menu",
+     "div.form-group",
+     "div.input-group",
+     "div.navbar-collapse",
+     "div.row",
+     "li.dropdown",
+     "li.nav-item",
+     "nav.navbar",
+     "nav.navbar-expand-lg",
+     "ul.navbar-nav"
+    ],
+    "n_tokens": 26,
+    "optional_tokens": [],
+    "endpoints": []
+   },
+   "fields": [
+    {
+     "name": "page_content",
+     "selector": "div.container",
+     "attr": "text",
+     "description": "The page's button labels and demonstration content, including primary, success, info, warning, danger, link, and grouped controls; also includes navigation text",
+     "seen": "1/1",
+     "stability": 1.0,
+     "optional": false
+    }
+   ],
+   "lists": [],
+   "kv": [],
+   "url_params": [],
+   "uncertain": [
+    "only 1 instance seen: selectors may be over-specified",
+    "sub-agent: Only the encompassing container is available, so individual button labels, groups, and interactions cannot be mapped separately.",
+    "no held-out instance: verified only on pages the sub-agent saw"
+   ],
+   "verified_on": 1,
+   "held_out": 0,
+   "labelled_by": "gpt-6.1-sol",
+   "rejected": [],
+   "forms": []
+  },
+  {
+   "id": "enabled_disabled_elements",
+   "cluster_id": "enabled",
+   "name": "enabled_disabled_elements",
+   "purpose": "A demonstration page for enabled and disabled form elements.",
+   "patterns": [
+    "/enabled"
+   ],
+   "regexes": [
+    "^/enabled(\\?.*)?$"
+   ],
+   "examples": [
+    "https://formy-project.herokuapp.com/enabled"
+   ],
+   "n_instances": 1,
+   "fingerprint": {
+    "stable_tokens": [
+     "a#navbarDropdownMenuLink",
+     "a.dropdown-item",
+     "a.dropdown-toggle",
+     "a.nav-link",
+     "a.navbar-brand",
+     "button.navbar-toggler",
+     "div#navbarNavDropdown",
+     "div.col-sm-4",
+     "div.col-sm-offset-2",
+     "div.collapse",
+     "div.container",
+     "div.dropdown-menu",
+     "div.form-group",
+     "div.navbar-collapse",
+     "div.row",
+     "input#disabledInput",
+     "input#input",
+     "input.form-control",
+     "li.dropdown",
+     "li.nav-item",
+     "nav.navbar",
+     "nav.navbar-expand-lg",
+     "ul.navbar-nav"
+    ],
+    "n_tokens": 23,
+    "optional_tokens": [],
+    "endpoints": []
+   },
+   "fields": [
+    {
+     "name": "page_title",
+     "selector": "h1",
+     "attr": "text",
+     "description": "The heading identifying the enabled and disabled elements demonstration.",
+     "seen": "1/1",
+     "stability": 1.0,
+     "optional": false
+    }
+   ],
+   "lists": [],
+   "kv": [],
+   "url_params": [],
+   "uncertain": [
+    "only 1 instance seen: selectors may be over-specified",
+    "sub-agent: No candidate elements were provided for the form controls, their values, or their enabled and disabled states.",
+    "no held-out instance: verified only on pages the sub-agent saw"
+   ],
+   "verified_on": 1,
+   "held_out": 0,
+   "labelled_by": "gpt-6.1-sol",
+   "rejected": [],
+   "forms": [
+    {
+     "id": "F1",
+     "selector": "form",
+     "method": "get",
+     "action": "",
+     "fields": {
+      "Disabled input here...": {
+       "selector": "input#disabledInput",
+       "type": "text",
+       "name": "",
+       "options": null
+      },
+      "Input here...": {
+       "selector": "input#input",
+       "type": "text",
+       "name": "",
+       "options": null
+      }
+     },
+     "submit": null,
+     "submit_text": null
+    }
+   ]
+  },
+  {
+   "id": "scroll_demo",
+   "cluster_id": "scroll",
+   "name": "scroll_demo",
+   "purpose": "A large-content demonstration page for practicing browser scrolling.",
+   "patterns": [
+    "/scroll"
+   ],
+   "regexes": [
+    "^/scroll(\\?.*)?$"
+   ],
+   "examples": [
+    "https://formy-project.herokuapp.com/scroll"
+   ],
+   "n_instances": 1,
+   "fingerprint": {
+    "stable_tokens": [
+     "a#navbarDropdownMenuLink",
+     "a.dropdown-item",
+     "a.dropdown-toggle",
+     "a.nav-link",
+     "a.navbar-brand",
+     "button.navbar-toggler",
+     "div#navbarNavDropdown",
+     "div.col-sm-12",
+     "div.col-sm-6",
+     "div.collapse",
+     "div.container",
+     "div.dropdown-menu",
+     "div.form-group",
+     "div.navbar-collapse",
+     "div.row",
+     "input.form-control",
+     "li.dropdown",
+     "li.nav-item",
+     "nav.navbar",
+     "nav.navbar-expand-lg",
+     "ul.navbar-nav"
+    ],
+    "n_tokens": 21,
+    "optional_tokens": [],
+    "endpoints": []
+   },
+   "fields": [
+    {
+     "name": "heading",
+     "selector": "h1",
+     "attr": "text",
+     "description": "The main page heading.",
+     "seen": "1/1",
+     "stability": 1.0,
+     "optional": false
+    }
+   ],
+   "lists": [],
+   "kv": [],
+   "url_params": [],
+   "uncertain": [
+    "only 1 instance seen: selectors may be over-specified",
+    "no held-out instance: verified only on pages the sub-agent saw"
+   ],
+   "verified_on": 1,
+   "held_out": 0,
+   "labelled_by": "gpt-6.1-sol",
+   "rejected": [],
+   "forms": [
+    {
+     "id": "F1",
+     "selector": "form",
+     "method": "get",
+     "action": "",
+     "fields": {
+      "Full name": {
+       "selector": "div.container form div.form-group.row div.col-sm-6 input.form-control",
+       "type": "text",
+       "name": "",
+       "options": null
+      },
+      "MM/DD/YYYY": {
+       "selector": "div.container form div.form-group.row div.col-sm-6 input.form-control",
+       "type": "text",
+       "name": "",
+       "options": null
+      }
+     },
+     "submit": null,
+     "submit_text": null
+    }
+   ]
+  },
+  {
+   "id": "form_submission_confirmation",
+   "cluster_id": "thanks",
+   "name": "form_submission_confirmation",
+   "purpose": "Confirms that a form was successfully submitted.",
+   "patterns": [
+    "/thanks"
+   ],
+   "regexes": [
+    "^/thanks(\\?.*)?$"
+   ],
+   "examples": [
+    "https://formy-project.herokuapp.com/thanks"
+   ],
+   "n_instances": 1,
+   "fingerprint": {
+    "stable_tokens": [
+     "a#navbarDropdownMenuLink",
+     "a.dropdown-item",
+     "a.dropdown-toggle",
+     "a.nav-link",
+     "a.navbar-brand",
+     "button.navbar-toggler",
+     "div#navbarNavDropdown",
+     "div.alert",
+     "div.alert-success",
+     "div.collapse",
+     "div.container",
+     "div.dropdown-menu",
+     "div.navbar-collapse",
+     "li.dropdown",
+     "li.nav-item",
+     "nav.navbar",
+     "nav.navbar-expand-lg",
+     "ul.navbar-nav"
+    ],
+    "n_tokens": 18,
+    "optional_tokens": [],
+    "endpoints": []
+   },
+   "fields": [
+    {
+     "name": "confirmation_heading",
+     "selector": "h1",
+     "attr": "text",
+     "description": "The heading thanking the user for submitting the form.",
+     "seen": "1/1",
+     "stability": 1.0,
+     "optional": false
+    },
+    {
+     "name": "submission_status",
+     "selector": "div.alert.alert-success",
+     "attr": "text",
+     "description": "The message confirming successful form submission.",
+     "seen": "1/1",
+     "stability": 1.0,
+     "optional": false
+    }
+   ],
+   "lists": [],
+   "kv": [],
+   "url_params": [],
+   "uncertain": [
+    "only 1 instance seen: selectors may be over-specified",
+    "no held-out instance: verified only on pages the sub-agent saw"
+   ],
+   "verified_on": 1,
+   "held_out": 0,
+   "labelled_by": "gpt-6.1-sol",
+   "rejected": [],
+   "forms": []
+  },
+  {
+   "id": "modal_demo",
+   "cluster_id": "modal",
+   "name": "modal_demo",
+   "purpose": "A demonstration page for opening a modal dialog.",
+   "patterns": [
+    "/modal"
+   ],
+   "regexes": [
+    "^/modal(\\?.*)?$"
+   ],
+   "examples": [
+    "https://formy-project.herokuapp.com/modal"
+   ],
+   "n_instances": 1,
+   "fingerprint": {
+    "stable_tokens": [
+     "a#navbarDropdownMenuLink",
+     "a.dropdown-item",
+     "a.dropdown-toggle",
+     "a.nav-link",
+     "a.navbar-brand",
+     "button#close-button",
+     "button#modal-button",
+     "button#ok-button",
+     "button.btn",
+     "button.btn-info",
+     "button.close",
+     "button.navbar-toggler",
+     "div#exampleModal",
+     "div#navbarNavDropdown",
+     "div.collapse",
+     "div.container",
+     "div.dropdown-menu",
+     "div.fade",
+     "div.modal",
+     "div.modal-body",
+     "div.modal-content",
+     "div.modal-dialog",
+     "div.modal-footer",
+     "div.modal-header",
+     "div.navbar-collapse",
+     "h5#exampleModalLabel",
+     "h5.modal-title",
+     "li.dropdown",
+     "li.nav-item",
+     "nav.navbar",
+     "nav.navbar-expand-lg",
+     "ul.navbar-nav"
+    ],
+    "n_tokens": 32,
+    "optional_tokens": [],
+    "endpoints": []
+   },
+   "fields": [
+    {
+     "name": "page_title",
+     "selector": "h1",
+     "attr": "text",
+     "description": "The page heading identifying the modal demonstration.",
+     "seen": "1/1",
+     "stability": 1.0,
+     "optional": false
+    }
+   ],
+   "lists": [],
+   "kv": [],
+   "url_params": [],
+   "uncertain": [
+    "only 1 instance seen: selectors may be over-specified",
+    "sub-agent: No candidate element or connector was provided for the Open modal control or the dialog contents.",
+    "no held-out instance: verified only on pages the sub-agent saw"
+   ],
+   "verified_on": 1,
+   "held_out": 0,
+   "labelled_by": "gpt-6.1-sol",
+   "rejected": [],
+   "forms": []
+  },
+  {
+   "id": "web_form",
+   "cluster_id": "form",
+   "name": "web_form",
+   "purpose": "A page for completing and submitting a web form.",
+   "patterns": [
+    "/form"
+   ],
+   "regexes": [
+    "^/form(\\?.*)?$"
+   ],
+   "examples": [
+    "https://formy-project.herokuapp.com/form"
+   ],
+   "n_instances": 1,
+   "fingerprint": {
+    "stable_tokens": [
+     "a#navbarDropdownMenuLink",
+     "a.btn",
+     "a.btn-lg",
+     "a.dropdown-item",
+     "a.dropdown-toggle",
+     "a.nav-link",
+     "a.navbar-brand",
+     "button.navbar-toggler",
+     "div#navbarNavDropdown",
+     "div.col-sm-4",
+     "div.col-sm-8",
+     "div.col-sm-offset-2",
+     "div.collapse",
+     "div.container",
+     "div.dropdown-menu",
+     "div.form-group",
+     "div.input-group",
+     "div.navbar-collapse",
+     "input#checkbox-1",
+     "input#checkbox-2",
+     "input#checkbox-3",
+     "input#datepicker",
+     "input#first-name",
+     "input#job-title",
+     "input#last-name",
+     "input#radio-button-1",
+     "input#radio-button-2",
+     "input#radio-button-3",
+     "input.form-control",
+     "li.dropdown",
+     "li.nav-item",
+     "nav.navbar",
+     "nav.navbar-expand-lg",
+     "select#select-menu",
+     "select.form-control",
+     "ul.navbar-nav"
+    ],
+    "n_tokens": 36,
+    "optional_tokens": [],
+    "endpoints": []
+   },
+   "fields": [
+    {
+     "name": "title",
+     "selector": "h1",
+     "attr": "text",
+     "description": "The form's heading.",
+     "seen": "1/1",
+     "stability": 1.0,
+     "optional": false
+    }
+   ],
+   "lists": [],
+   "kv": [],
+   "url_params": [],
+   "uncertain": [
+    "only 1 instance seen: selectors may be over-specified",
+    "sub-agent: No form input candidates were provided, so form fields cannot be mapped.",
+    "no held-out instance: verified only on pages the sub-agent saw"
+   ],
+   "verified_on": 1,
+   "held_out": 0,
+   "labelled_by": "gpt-6.1-sol",
+   "rejected": [],
+   "forms": [
+    {
+     "id": "F1",
+     "selector": "form",
+     "method": "get",
+     "action": "",
+     "fields": {
+      "First name": {
+       "selector": "input#first-name",
+       "type": "text",
+       "name": "",
+       "options": null
+      },
+      "Last name": {
+       "selector": "input#last-name",
+       "type": "text",
+       "name": "",
+       "options": null
+      },
+      "Job title": {
+       "selector": "input#job-title",
+       "type": "text",
+       "name": "",
+       "options": null
+      },
+      "Radio button [radio-button-1]": {
+       "selector": "input#radio-button-1",
+       "type": "radio",
+       "name": "",
+       "options": null
+      },
+      "Radio button [radio-button-2]": {
+       "selector": "input#radio-button-2",
+       "type": "radio",
+       "name": "",
+       "options": null
+      },
+      "Radio button [radio-button-3]": {
+       "selector": "input#radio-button-3",
+       "type": "radio",
+       "name": "",
+       "options": null
+      },
+      "checkbox [checkbox-1]": {
+       "selector": "input#checkbox-1",
+       "type": "checkbox",
+       "name": "",
+       "options": null
+      },
+      "checkbox [checkbox-2]": {
+       "selector": "input#checkbox-2",
+       "type": "checkbox",
+       "name": "",
+       "options": null
+      },
+      "checkbox [checkbox-3]": {
+       "selector": "input#checkbox-3",
+       "type": "checkbox",
+       "name": "",
+       "options": null
+      },
+      "Years of experience:": {
+       "selector": "select#select-menu",
+       "type": "select-one",
+       "name": "",
+       "options": [
+        "Select an option",
+        "0-1",
+        "2-4",
+        "5-9",
+        "10+"
+       ]
+      },
+      "mm/dd/yyyy": {
+       "selector": "input#datepicker",
+       "type": "text",
+       "name": "",
+       "options": null
+      }
+     },
+     "submit": null,
+     "submit_text": null
+    }
+   ]
+  },
+  {
+   "id": "component_directory",
+   "cluster_id": "page",
+   "name": "component_directory",
+   "purpose": "The Formy homepage introduces the site and lists form components available for testing.",
+   "patterns": [
+    "/"
+   ],
+   "regexes": [
+    "^/(\\?.*)?$"
+   ],
+   "examples": [
+    "https://formy-project.herokuapp.com/"
+   ],
+   "n_instances": 1,
+   "fingerprint": {
+    "stable_tokens": [
+     "a#navbarDropdownMenuLink",
+     "a.btn",
+     "a.btn-lg",
+     "a.dropdown-item",
+     "a.dropdown-toggle",
+     "a.nav-link",
+     "a.navbar-brand",
+     "button.navbar-toggler",
+     "div#navbarNavDropdown",
+     "div.collapse",
+     "div.container",
+     "div.dropdown-menu",
+     "div.jumbotron-fluid",
+     "div.navbar-collapse",
+     "h1.display-3",
+     "hr.my-4",
+     "li.dropdown",
+     "li.nav-item",
+     "nav.navbar",
+     "nav.navbar-expand-lg",
+     "p.lead",
+     "ul.navbar-nav"
+    ],
+    "n_tokens": 22,
+    "optional_tokens": [],
+    "endpoints": []
+   },
+   "fields": [
+    {
+     "name": "title",
+     "selector": "h1.display-3",
+     "attr": "text",
+     "description": "The welcome heading.",
+     "seen": "1/1",
+     "stability": 1.0,
+     "optional": false
+    },
+    {
+     "name": "description",
+     "selector": "p.lead",
+     "attr": "text",
+     "description": "An introduction explaining the site's purpose.",
+     "seen": "1/1",
+     "stability": 1.0,
+     "optional": false
+    }
+   ],
+   "lists": [
+    {
+     "name": "components",
+     "item_selector": "div.jumbotron-fluid > li",
+     "description": "Available form components and links to their demonstration pages.",
+     "fields": [
+      {
+       "name": "name",
+       "rel": "a.btn.btn-lg",
+       "attr": "text"
+      },
+      {
+       "name": "url",
+       "rel": "a.btn.btn-lg",
+       "attr": "href"
+      }
+     ],
+     "seen": "1/1",
+     "stability": 1.0,
+     "optional": false
+    }
+   ],
+   "kv": [],
+   "url_params": [],
+   "uncertain": [
+    "only 1 instance seen: selectors may be over-specified",
+    "no held-out instance: verified only on pages the sub-agent saw",
+    "field components_introduction dropped: works on 0% of instances"
+   ],
+   "verified_on": 1,
+   "held_out": 0,
+   "labelled_by": "gpt-6.1-sol",
+   "rejected": [],
+   "forms": []
+  }
+ ],
+ "connectors": [
+  {
+   "from": "switch_window",
+   "to": "web_form",
+   "link_sel": "li.nav-item a.nav-link",
+   "share": 1.0,
+   "presence": 1.0,
+   "links_per_page": 1.0,
+   "sample_texts": [
+    "Form"
+   ],
+   "id": "C31",
+   "verified_presence": 1.0,
+   "labelled": false
+  },
+  {
+   "from": "switch_window",
+   "to": "component_directory",
+   "link_sel": "nav.navbar.navbar-expand-lg a.navbar-brand",
+   "share": 1.0,
+   "presence": 1.0,
+   "links_per_page": 1.0,
+   "sample_texts": [
+    "FORMY"
+   ],
+   "id": "C32",
+   "verified_presence": 1.0,
+   "labelled": false
+  },
+  {
+   "from": "address_autocomplete",
+   "to": "web_form",
+   "link_sel": "li.nav-item a.nav-link",
+   "share": 1.0,
+   "presence": 1.0,
+   "links_per_page": 1.0,
+   "sample_texts": [
+    "Form"
+   ],
+   "id": "C1",
+   "verified_presence": 1.0,
+   "labelled": false
+  },
+  {
+   "from": "address_autocomplete",
+   "to": "component_directory",
+   "link_sel": "nav.navbar.navbar-expand-lg a.navbar-brand",
+   "share": 1.0,
+   "presence": 1.0,
+   "links_per_page": 1.0,
+   "sample_texts": [
+    "FORMY"
+   ],
+   "id": "C2",
+   "verified_presence": 1.0,
+   "labelled": false
+  },
+  {
+   "from": "radio_buttons",
+   "to": "web_form",
+   "link_sel": "li.nav-item a.nav-link",
+   "share": 1.0,
+   "presence": 1.0,
+   "links_per_page": 1.0,
+   "sample_texts": [
+    "Form"
+   ],
+   "id": "C27",
+   "verified_presence": 1.0,
+   "labelled": false
+  },
+  {
+   "from": "radio_buttons",
+   "to": "component_directory",
+   "link_sel": "nav.navbar.navbar-expand-lg a.navbar-brand",
+   "share": 1.0,
+   "presence": 1.0,
+   "links_per_page": 1.0,
+   "sample_texts": [
+    "FORMY"
+   ],
+   "id": "C28",
+   "verified_presence": 1.0,
+   "labelled": false
+  },
+  {
+   "from": "datepicker",
+   "to": "web_form",
+   "link_sel": "li.nav-item a.nav-link",
+   "share": 1.0,
+   "presence": 1.0,
+   "links_per_page": 1.0,
+   "sample_texts": [
+    "Form"
+   ],
+   "id": "C7",
+   "verified_presence": 1.0,
+   "labelled": false
+  },
+  {
+   "from": "datepicker",
+   "to": "component_directory",
+   "link_sel": "nav.navbar.navbar-expand-lg a.navbar-brand",
+   "share": 1.0,
+   "presence": 1.0,
+   "links_per_page": 1.0,
+   "sample_texts": [
+    "FORMY"
+   ],
+   "id": "C8",
+   "verified_presence": 1.0,
+   "labelled": false
+  },
+  {
+   "from": "file_upload",
+   "to": "web_form",
+   "link_sel": "li.nav-item a.nav-link",
+   "share": 1.0,
+   "presence": 1.0,
+   "links_per_page": 1.0,
+   "sample_texts": [
+    "Form"
+   ],
+   "id": "C16",
+   "verified_presence": 1.0,
+   "labelled": false
+  },
+  {
+   "from": "file_upload",
+   "to": "component_directory",
+   "link_sel": "nav.navbar.navbar-expand-lg a.navbar-brand",
+   "share": 1.0,
+   "presence": 1.0,
+   "links_per_page": 1.0,
+   "sample_texts": [
+    "FORMY"
+   ],
+   "id": "C17",
+   "verified_presence": 1.0,
+   "labelled": false
+  },
+  {
+   "from": "checkbox_demo",
+   "to": "web_form",
+   "link_sel": "li.nav-item a.nav-link",
+   "share": 1.0,
+   "presence": 1.0,
+   "links_per_page": 1.0,
+   "sample_texts": [
+    "Form"
+   ],
+   "id": "C5",
+   "verified_presence": 1.0,
+   "labelled": false
+  },
+  {
+   "from": "checkbox_demo",
+   "to": "component_directory",
+   "link_sel": "nav.navbar.navbar-expand-lg a.navbar-brand",
+   "share": 1.0,
+   "presence": 1.0,
+   "links_per_page": 1.0,
+   "sample_texts": [
+    "FORMY"
+   ],
+   "id": "C6",
+   "verified_presence": 1.0,
+   "labelled": false
+  },
+  {
+   "from": "drag_drop",
+   "to": "component_directory",
+   "link_sel": "nav.navbar.navbar-expand-lg a.navbar-brand",
+   "share": 1.0,
+   "presence": 1.0,
+   "links_per_page": 1.0,
+   "sample_texts": [
+    "FORMY"
+   ],
+   "id": "C10",
+   "verified_presence": 1.0,
+   "labelled": false
+  },
+  {
+   "from": "drag_drop",
+   "to": "web_form",
+   "link_sel": "li.nav-item a.nav-link",
+   "share": 1.0,
+   "presence": 1.0,
+   "links_per_page": 1.0,
+   "sample_texts": [
+    "Form"
+   ],
+   "id": "C9",
+   "verified_presence": 1.0,
+   "labelled": false
+  },
+  {
+   "from": "dropdown_demo",
+   "to": "address_autocomplete",
+   "link_sel": "div.dropdown-menu a#autocomplete",
+   "share": 1.0,
+   "presence": 1.0,
+   "links_per_page": 1.0,
+   "sample_texts": [
+    "Autocomplete"
+   ],
+   "id": "C11",
+   "verified_presence": 1.0,
+   "labelled": false
+  },
+  {
+   "from": "dropdown_demo",
+   "to": "web_form",
+   "link_sel": "li.nav-item a.nav-link",
+   "share": 1.0,
+   "presence": 1.0,
+   "links_per_page": 1.0,
+   "sample_texts": [
+    "Form"
+   ],
+   "id": "C12",
+   "verified_presence": 1.0,
+   "labelled": false
+  },
+  {
+   "from": "dropdown_demo",
+   "to": "component_directory",
+   "link_sel": "nav.navbar.navbar-expand-lg a.navbar-brand",
+   "share": 1.0,
+   "presence": 1.0,
+   "links_per_page": 1.0,
+   "sample_texts": [
+    "FORMY"
+   ],
+   "id": "C13",
+   "verified_presence": 1.0,
+   "labelled": false
+  },
+  {
+   "from": "keyboard_mouse_input",
+   "to": "web_form",
+   "link_sel": "li.nav-item a.nav-link",
+   "share": 1.0,
+   "presence": 1.0,
+   "links_per_page": 1.0,
+   "sample_texts": [
+    "Form"
+   ],
+   "id": "C21",
+   "verified_presence": 1.0,
+   "labelled": false
+  },
+  {
+   "from": "keyboard_mouse_input",
+   "to": "component_directory",
+   "link_sel": "nav.navbar.navbar-expand-lg a.navbar-brand",
+   "share": 1.0,
+   "presence": 1.0,
+   "links_per_page": 1.0,
+   "sample_texts": [
+    "FORMY"
+   ],
+   "id": "C22",
+   "verified_presence": 1.0,
+   "labelled": false
+  },
+  {
+   "from": "button_examples",
+   "to": "web_form",
+   "link_sel": "li.nav-item a.nav-link",
+   "share": 1.0,
+   "presence": 1.0,
+   "links_per_page": 1.0,
+   "sample_texts": [
+    "Form"
+   ],
+   "id": "C3",
+   "verified_presence": 1.0,
+   "labelled": false
+  },
+  {
+   "from": "button_examples",
+   "to": "component_directory",
+   "link_sel": "nav.navbar.navbar-expand-lg a.navbar-brand",
+   "share": 1.0,
+   "presence": 1.0,
+   "links_per_page": 1.0,
+   "sample_texts": [
+    "FORMY"
+   ],
+   "id": "C4",
+   "verified_presence": 1.0,
+   "labelled": false
+  },
+  {
+   "from": "enabled_disabled_elements",
+   "to": "web_form",
+   "link_sel": "li.nav-item a.nav-link",
+   "share": 1.0,
+   "presence": 1.0,
+   "links_per_page": 1.0,
+   "sample_texts": [
+    "Form"
+   ],
+   "id": "C14",
+   "verified_presence": 1.0,
+   "labelled": false
+  },
+  {
+   "from": "enabled_disabled_elements",
+   "to": "component_directory",
+   "link_sel": "nav.navbar.navbar-expand-lg a.navbar-brand",
+   "share": 1.0,
+   "presence": 1.0,
+   "links_per_page": 1.0,
+   "sample_texts": [
+    "FORMY"
+   ],
+   "id": "C15",
+   "verified_presence": 1.0,
+   "labelled": false
+  },
+  {
+   "from": "scroll_demo",
+   "to": "web_form",
+   "link_sel": "li.nav-item a.nav-link",
+   "share": 1.0,
+   "presence": 1.0,
+   "links_per_page": 1.0,
+   "sample_texts": [
+    "Form"
+   ],
+   "id": "C29",
+   "verified_presence": 1.0,
+   "labelled": false
+  },
+  {
+   "from": "scroll_demo",
+   "to": "component_directory",
+   "link_sel": "nav.navbar.navbar-expand-lg a.navbar-brand",
+   "share": 1.0,
+   "presence": 1.0,
+   "links_per_page": 1.0,
+   "sample_texts": [
+    "FORMY"
+   ],
+   "id": "C30",
+   "verified_presence": 1.0,
+   "labelled": false
+  },
+  {
+   "from": "form_submission_confirmation",
+   "to": "web_form",
+   "link_sel": "li.nav-item a.nav-link",
+   "share": 1.0,
+   "presence": 1.0,
+   "links_per_page": 1.0,
+   "sample_texts": [
+    "Form"
+   ],
+   "id": "C33",
+   "verified_presence": 1.0,
+   "labelled": false
+  },
+  {
+   "from": "form_submission_confirmation",
+   "to": "component_directory",
+   "link_sel": "nav.navbar.navbar-expand-lg a.navbar-brand",
+   "share": 1.0,
+   "presence": 1.0,
+   "links_per_page": 1.0,
+   "sample_texts": [
+    "FORMY"
+   ],
+   "id": "C34",
+   "verified_presence": 1.0,
+   "labelled": false
+  },
+  {
+   "from": "modal_demo",
+   "to": "web_form",
+   "link_sel": "li.nav-item a.nav-link",
+   "share": 1.0,
+   "presence": 1.0,
+   "links_per_page": 1.0,
+   "sample_texts": [
+    "Form"
+   ],
+   "id": "C23",
+   "verified_presence": 1.0,
+   "labelled": false
+  },
+  {
+   "from": "modal_demo",
+   "to": "component_directory",
+   "link_sel": "nav.navbar.navbar-expand-lg a.navbar-brand",
+   "share": 1.0,
+   "presence": 1.0,
+   "links_per_page": 1.0,
+   "sample_texts": [
+    "FORMY"
+   ],
+   "id": "C24",
+   "verified_presence": 1.0,
+   "labelled": false
+  },
+  {
+   "from": "web_form",
+   "to": "web_form",
+   "link_sel": "li.nav-item a.nav-link",
+   "share": 1.0,
+   "presence": 1.0,
+   "links_per_page": 1.0,
+   "sample_texts": [
+    "Form"
+   ],
+   "id": "C18",
+   "verified_presence": 1.0,
+   "labelled": false
+  },
+  {
+   "from": "web_form",
+   "to": "component_directory",
+   "link_sel": "nav.navbar.navbar-expand-lg a.navbar-brand",
+   "share": 1.0,
+   "presence": 1.0,
+   "links_per_page": 1.0,
+   "sample_texts": [
+    "FORMY"
+   ],
+   "id": "C19",
+   "verified_presence": 1.0,
+   "labelled": false
+  },
+  {
+   "from": "web_form",
+   "to": "form_submission_confirmation",
+   "link_sel": "div.col-sm-4.col-sm-offset-2 a.btn.btn-lg",
+   "share": 1.0,
+   "presence": 1.0,
+   "links_per_page": 1.0,
+   "sample_texts": [
+    "Submit"
+   ],
+   "id": "C20",
+   "name": "submit_form",
+   "description": "Submit the form and navigate to the confirmation page.",
+   "role": "navigate",
+   "match_by": "text",
+   "verified_presence": 1.0,
+   "labelled": true
+  },
+  {
+   "from": "component_directory",
+   "to": "web_form",
+   "link_sel": "li.nav-item a.nav-link",
+   "share": 1.0,
+   "presence": 1.0,
+   "links_per_page": 1.0,
+   "sample_texts": [
+    "Form"
+   ],
+   "id": "C25",
+   "name": "open_form",
+   "description": "Open the Form demonstration page.",
+   "role": "navigate",
+   "match_by": "text",
+   "verified_presence": 1.0,
+   "labelled": true
+  },
+  {
+   "from": "component_directory",
+   "to": "component_directory",
+   "link_sel": "nav.navbar.navbar-expand-lg a.navbar-brand",
+   "share": 1.0,
+   "presence": 1.0,
+   "links_per_page": 1.0,
+   "sample_texts": [
+    "FORMY"
+   ],
+   "id": "C26",
+   "verified_presence": 1.0,
+   "labelled": false
+  }
+ ],
+ "site_actions": [],
+ "probes": [],
+ "pages": [
+  {
+   "url": "https://formy-project.herokuapp.com/form",
+   "title": "Formy",
+   "h1": "Complete Web Form",
+   "headings": [
+    "Complete Web Form"
+   ],
+   "template": "web_form"
+  },
+  {
+   "url": "https://formy-project.herokuapp.com/autocomplete",
+   "title": "Formy",
+   "h1": "Autocomplete",
+   "headings": [
+    "Autocomplete"
+   ],
+   "template": "address_autocomplete"
+  },
+  {
+   "url": "https://formy-project.herokuapp.com/buttons",
+   "title": "Formy",
+   "h1": "",
+   "headings": [],
+   "template": "button_examples"
+  },
+  {
+   "url": "https://formy-project.herokuapp.com/checkbox",
+   "title": "Formy",
+   "h1": "Checkboxes",
+   "headings": [
+    "Checkboxes"
+   ],
+   "template": "checkbox_demo"
+  },
+  {
+   "url": "https://formy-project.herokuapp.com/datepicker",
+   "title": "Formy",
+   "h1": "Datepicker",
+   "headings": [
+    "Datepicker"
+   ],
+   "template": "datepicker"
+  },
+  {
+   "url": "https://formy-project.herokuapp.com/dragdrop",
+   "title": "Formy",
+   "h1": "Drag the image into the box",
+   "headings": [
+    "Drag the image into the box"
+   ],
+   "template": "drag_drop"
+  },
+  {
+   "url": "https://formy-project.herokuapp.com/dropdown",
+   "title": "Formy",
+   "h1": "Dropdown",
+   "headings": [
+    "Dropdown"
+   ],
+   "template": "dropdown_demo"
+  },
+  {
+   "url": "https://formy-project.herokuapp.com/enabled",
+   "title": "Formy",
+   "h1": "Enabled and Disabled elements",
+   "headings": [
+    "Enabled and Disabled elements"
+   ],
+   "template": "enabled_disabled_elements"
+  },
+  {
+   "url": "https://formy-project.herokuapp.com/fileupload",
+   "title": "Formy",
+   "h1": "File upload",
+   "headings": [
+    "File upload"
+   ],
+   "template": "file_upload"
+  },
+  {
+   "url": "https://formy-project.herokuapp.com/keypress",
+   "title": "Formy",
+   "h1": "Keyboard and Mouse Input",
+   "headings": [
+    "Keyboard and Mouse Input"
+   ],
+   "template": "keyboard_mouse_input"
+  },
+  {
+   "url": "https://formy-project.herokuapp.com/modal",
+   "title": "Formy",
+   "h1": "Modal",
+   "headings": [
+    "Modal"
+   ],
+   "template": "modal_demo"
+  },
+  {
+   "url": "https://formy-project.herokuapp.com/scroll",
+   "title": "Formy",
+   "h1": "Large page content",
+   "headings": [
+    "Large page content"
+   ],
+   "template": "scroll_demo"
+  },
+  {
+   "url": "https://formy-project.herokuapp.com/radiobutton",
+   "title": "Formy",
+   "h1": "Radio buttons",
+   "headings": [
+    "Radio buttons"
+   ],
+   "template": "radio_buttons"
+  },
+  {
+   "url": "https://formy-project.herokuapp.com/switch-window",
+   "title": "Formy",
+   "h1": "Switch Window",
+   "headings": [
+    "Switch Window"
+   ],
+   "template": "switch_window"
+  },
+  {
+   "url": "https://formy-project.herokuapp.com/",
+   "title": "Formy",
+   "h1": "Welcome to Formy",
+   "headings": [
+    "Welcome to Formy"
+   ],
+   "template": "component_directory"
+  },
+  {
+   "url": "https://formy-project.herokuapp.com/thanks",
+   "title": "Formy",
+   "h1": "Thanks for submitting your form",
+   "headings": [
+    "Thanks for submitting your form"
+   ],
+   "template": "form_submission_confirmation"
+  }
+ ],
+ "links": [
+  {
+   "url": "https://formy-project.herokuapp.com/filedownload",
+   "texts": [
+    "File Download"
+   ]
+  }
+ ],
+ "version": 1,
+ "parent": null
+}

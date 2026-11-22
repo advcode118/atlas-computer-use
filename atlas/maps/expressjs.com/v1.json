@@ -1,0 +1,3411 @@
+{
+ "schema": "atlas/0.1",
+ "site": "expressjs.com",
+ "base_url": "https://expressjs.com/",
+ "created_at": "2026-11-19T01:46:47",
+ "mapper": {
+  "model": "gpt-6.1-sol",
+  "crawl_pages": 55,
+  "cost_usd": 0.0665,
+  "timing_s": {
+   "crawl": 109.3,
+   "label": 23.1,
+   "verify": 5.7
+  },
+  "partial": null
+ },
+ "templates": [
+  {
+   "id": "express_application_api",
+   "cluster_id": "application",
+   "name": "express_application_api",
+   "purpose": "Reference documentation for the Express.js application object, including its properties, events, methods, types, and code examples.",
+   "patterns": [
+    "/en/5x/api/application/"
+   ],
+   "regexes": [
+    "^/en/5x/api/application/(\\?.*)?$"
+   ],
+   "examples": [
+    "https://expressjs.com/en/5x/api/application/"
+   ],
+   "n_instances": 1,
+   "fingerprint": {
+    "stable_tokens": [
+     "a.body",
+     "a.breadcrumb-link",
+     "a.btn",
+     "a.btn--size-sm",
+     "a.btn--variant-secondary",
+     "a.logo-link",
+     "a.sidebar-nav-item",
+     "a.sidebar-nav-item--active",
+     "a.sidebar-nav-item--nested",
+     "a.skip-link",
+     "a.sr-only",
+     "a.text",
+     "a.text--color-primary",
+     "a.text--no-v-margin",
+     "aside#sidebar",
+     "aside.sidebar",
+     "button#menuToggle",
+     "button#theme-toggle-button",
+     "button.hamburger",
+     "button.search-trigger",
+     "button.select-button",
+     "button.select-button--size-md",
+     "button.select-button--variant-default",
+     "button.select-button--variant-icon",
+     "button.select-button--with-icon",
+     "button.select-option",
+     "button.sidebar-nav-back",
+     "button.sidebar-nav-item",
+     "button.sidebar-nav-item--active",
+     "button.sidebar-nav-item--nested",
+     "button.sidebar-nav-item--root-submenu",
+     "button.sidebar-nav-item--submenu",
+     "button.sidebar-toggle-nested",
+     "button.tabs__tab",
+     "button.tabs__tab--active",
+     "button.toggle",
+     "code.param__name",
+     "code.param__value",
+     "code.type-tag",
+     "code.type-tag--runtime",
+     "div#select-cnav9ykgq",
+     "div#select-v9u84v3xs",
+     "div#select-xjqmed89f",
+     "div#sidebarBackdrop",
+     "div.alert",
+     "div.alert--alert",
+     "div.alert--info",
+     "div.alert--warning",
+     "div.alert__description",
+     "div.code",
+     "div.code-tabs",
+     "div.code-tabs__panel",
+     "div.columns-2",
+     "div.container",
+     "div.copy",
+     "div.ec-line",
+     "div.expressive-code",
+     "div.flex",
+     "div.flex--align-center",
+     "div.flex--column",
+     "div.flex--gap-2",
+     "div.flex--gap-3",
+     "div.flex--gap-4",
+     "div.flex--justify-between",
+     "div.flex--justify-center",
+     "div.flex--row",
+     "div.flex-item--grow-1",
+     "div.h-full",
+     "div.highlight",
+     "div.ins",
+     "div.layout-content",
+     "div.layout-wrapper",
+     "div.page-topbar",
+     "div.param",
+     "div.param__body",
+     "div.param__desc",
+     "div.param__head",
+     "div.param__meta",
+     "div.search-trigger-content",
+     "div.search-trigger-icon",
+     "div.search-trigger-shortcut",
+     "div.select-container",
+     "div.select-container--full-width",
+     "div.select-dropdown",
+     "div.select-dropdown--align-left",
+     "div.select-dropdown--align-right",
+     "div.select-icon",
+     "div.sidebar-backdrop",
+     "div.sidebar-column",
+     "div.sidebar-container",
+     "div.sidebar-nav-content",
+     "div.sidebar-nav-icon",
+     "div.sidebar-nav-panel",
+     "div.sidebar-nav-panel--active",
+     "div.sidebar-nested",
+     "div.sidebar-nested-column",
+     "div.sidebar-nested-inner",
+     "div.sidebar-root-column",
+     "div.sidebar-section",
+     "div.sidebar-version-switcher",
+     "div.sidebar-version-switcher--hidden",
+     "div.signature__attributes",
+     "div.signature__footer",
+     "div.signature__params",
+     "div.tabs",
+     "div.toggle-icon",
+     "div.version-switcher",
+     "figcaption.header",
+     "figure.frame",
+     "h1#overview",
+     "h2#events",
+     "h2#methods",
+     "h2#properties",
+     "h2#sidebar-title",
+     "h2.sr-only",
+     "h3#appall",
+     "h3#appdelete",
+     "h3#appdisable",
+     "h3#appdisabled",
+     "h3#appenable",
+     "h3#appenabled",
+     "h3#appengine",
+     "h3#appget",
+     "h3#appgetname",
+     "h3#applisten",
+     "h3#applocals",
+     "h3#appmethod",
+     "h3#appmountpath",
+     "h3#apponmount",
+     "h3#appparam",
+     "h3#apppath",
+     "h3#apppost",
+     "h3#appput",
+     "h3#appquery",
+     "h3#apprender",
+     "h3#approute",
+     "h3#approuter",
+     "h3#appset",
+     "h3.body",
+     "h3.text",
+     "h3.text--color-primary",
+     "h3.text--no-v-margin",
+     "h3.text--weight-bold",
+     "h4#application-settings",
+     "h4#example",
+     "h4#example-1",
+     "h4#example-2",
+     "h4#example-3",
+     "h4#example-4",
+     "h4#examples",
+     "h4#routing-methods",
+     "h4.signature__attributes-title",
+     "header.header",
+     "img.logo",
+     "img.logo-kawaii",
+     "li.flex",
+     "li.gap-3",
+     "li.items-center",
+     "li.sidebar-logo-item",
+     "li.sidebar-section",
+     "main#main-content",
+     "nav.sidebar-nav",
+     "ol.breadcrumbs",
+     "p.body",
+     "p.breadcrumb-item",
+     "p.signature__line",
+     "p.signature__line--runtime",
+     "p.text",
+     "p.text--color-primary",
+     "p.text--no-v-margin",
+     "section.signature",
+     "ul.sidebar-nav-list",
+     "ul.sidebar-section-list"
+    ],
+    "n_tokens": 173,
+    "optional_tokens": [],
+    "endpoints": []
+   },
+   "fields": [
+    {
+     "name": "title",
+     "selector": "h1#overview",
+     "attr": "text",
+     "description": "The API reference page title.",
+     "seen": "1/1",
+     "stability": 1.0,
+     "optional": false
+    },
+    {
+     "name": "properties_heading",
+     "selector": "h2#properties",
+     "attr": "text",
+     "description": "Heading identifying the application properties category.",
+     "seen": "1/1",
+     "stability": 1.0,
+     "optional": false
+    },
+    {
+     "name": "events_heading",
+     "selector": "h2#events",
+     "attr": "text",
+     "description": "Heading identifying the application events category.",
+     "seen": "1/1",
+     "stability": 1.0,
+     "optional": false
+    },
+    {
+     "name": "methods_heading",
+     "selector": "h2#methods",
+     "attr": "text",
+     "description": "Heading identifying the application methods category.",
+     "seen": "1/1",
+     "stability": 1.0,
+     "optional": false
+    }
+   ],
+   "lists": [
+    {
+     "name": "code_examples",
+     "item_selector": "article > div.code-tabs",
+     "description": "Code example containers, including example source text and any language or module-format tabs.",
+     "fields": [
+      {
+       "name": "module_format",
+       "rel": "button.tabs__tab.tabs__tab--active",
+       "attr": "text"
+      }
+     ],
+     "seen": "1/1",
+     "stability": 1.0,
+     "optional": false
+    },
+    {
+     "name": "notes",
+     "item_selector": "article > div.alert.alert--info",
+     "description": "Informational callouts explaining API behavior and usage considerations.",
+     "fields": [
+      {
+       "name": "label",
+       "rel": "h3.text.body",
+       "attr": "text"
+      },
+      {
+       "name": "description",
+       "rel": "div.alert__description",
+       "attr": "text"
+      }
+     ],
+     "seen": "1/1",
+     "stability": 1.0,
+     "optional": false
+    },
+    {
+     "name": "warnings",
+     "item_selector": "article > div.alert.alert--warning",
+     "description": "Warning callouts, including security concerns and unsafe usage patterns.",
+     "fields": [
+      {
+       "name": "label",
+       "rel": "h3.text.body",
+       "attr": "text"
+      },
+      {
+       "name": "description",
+       "rel": "div.alert__description",
+       "attr": "text"
+      }
+     ],
+     "seen": "1/1",
+     "stability": 1.0,
+     "optional": false
+    },
+    {
+     "name": "api_section_headings",
+     "item_selector": "main#main-content h3",
+     "description": "Headings identifying documented properties, events, methods, and nested callouts.",
+     "fields": [
+      {
+       "name": "heading",
+       "rel": null,
+       "attr": "text"
+      }
+     ],
+     "seen": "1/1",
+     "stability": 1.0,
+     "optional": false
+    }
+   ],
+   "kv": [],
+   "url_params": [],
+   "uncertain": [
+    "only 1 instance seen: selectors may be over-specified",
+    "sub-agent: Only one instance was available, so cross-page stability could not be verified.",
+    "sub-agent: Code example containers may include inactive tab contents; the available candidates do not provide a common source-code child field for every example.",
+    "sub-agent: The supplied candidates do not expose a repeated section container associating each API heading with its descriptions, types, and examples.",
+    "no held-out instance: verified only on pages the sub-agent saw",
+    "list documentation_paragraphs dropped: works on 0% of instances"
+   ],
+   "verified_on": 1,
+   "held_out": 0,
+   "labelled_by": "gpt-6.1-sol",
+   "rejected": [
+    "kv signature_types: S13 is not a key-value candidate"
+   ],
+   "forms": []
+  },
+  {
+   "id": "express_blog",
+   "cluster_id": "blog",
+   "name": "express_blog",
+   "purpose": "An Express blog article or paginated blog index showing posts, categories, authors, and publication dates.",
+   "patterns": [
+    "/en/blog/{p}/"
+   ],
+   "regexes": [
+    "^/en/blog/(?P<p>[^/:]+)/(\\?.*)?$"
+   ],
+   "examples": [
+    "https://expressjs.com/en/blog/2026-09-09-joining-the-openjs-cna-security-break/",
+    "https://expressjs.com/en/blog/2/"
+   ],
+   "n_instances": 2,
+   "fingerprint": {
+    "stable_tokens": [
+     "a.btn",
+     "a.btn--size-md",
+     "a.btn--variant-secondary",
+     "a.logo-link",
+     "a.post-card__link",
+     "a.sidebar-nav-item",
+     "a.sidebar-nav-item--nested",
+     "a.skip-link",
+     "a.sr-only",
+     "article.post-card",
+     "aside#sidebar",
+     "aside.sidebar",
+     "button#kawaiiToggle",
+     "button#menuToggle",
+     "button#theme-toggle-button",
+     "button.btn",
+     "button.btn--ghost",
+     "button.btn--size-xs",
+     "button.btn--variant-secondary",
+     "button.hamburger",
+     "button.kawaii-toggle",
+     "button.search-trigger",
+     "button.select-button",
+     "button.select-button--size-md",
+     "button.select-button--variant-default",
+     "button.select-button--variant-icon",
+     "button.select-button--with-icon",
+     "button.select-option",
+     "button.sidebar-nav-back",
+     "button.sidebar-nav-item",
+     "button.sidebar-nav-item--nested",
+     "button.sidebar-nav-item--root-submenu",
+     "button.sidebar-nav-item--submenu",
+     "button.sidebar-toggle-nested",
+     "button.toggle",
+     "div#sidebarBackdrop",
+     "div.avatar--md",
+     "div.avatar__content",
+     "div.avatar__images",
+     "div.col",
+     "div.col-lg-6",
+     "div.col-md-6",
+     "div.col-xs-12",
+     "div.container",
+     "div.flex",
+     "div.flex--align-center",
+     "div.flex--column",
+     "div.flex--gap-2",
+     "div.flex--gap-3",
+     "div.flex--gap-4",
+     "div.flex--justify-between",
+     "div.flex--justify-center",
+     "div.flex--row",
+     "div.flex-item--grow-1",
+     "div.footer-bottom",
+     "div.footer-top",
+     "div.grid",
+     "div.grid--align-center",
+     "div.grid--gap-2",
+     "div.h-full",
+     "div.layout-content",
+     "div.layout-wrapper",
+     "div.post-card__labels",
+     "div.search-trigger-content",
+     "div.search-trigger-icon",
+     "div.search-trigger-shortcut",
+     "div.select-container",
+     "div.select-container--full-width",
+     "div.select-dropdown",
+     "div.select-dropdown--align-left",
+     "div.select-dropdown--align-right",
+     "div.select-icon",
+     "div.sidebar-backdrop",
+     "div.sidebar-column",
+     "div.sidebar-container",
+     "div.sidebar-nav-content",
+     "div.sidebar-nav-icon",
+     "div.sidebar-nav-panel",
+     "div.sidebar-nested",
+     "div.sidebar-nested-column",
+     "div.sidebar-nested-inner",
+     "div.sidebar-root-column",
+     "div.sidebar-section",
+     "div.sidebar-version-switcher",
+     "div.sidebar-version-switcher--hidden",
+     "div.toggle-icon",
+     "div.version-switcher",
+     "footer.footer",
+     "h1.h1",
+     "h1.text",
+     "h1.text--color-primary",
+     "h1.text--no-v-margin",
+     "h2#sidebar-title",
+     "h2.h3",
+     "h2.post-card__title",
+     "h2.sr-only",
+     "h2.text",
+     "h2.text--color-primary",
+     "h2.text--no-v-margin",
+     "h3.body",
+     "h3.text",
+     "h3.text--color-primary",
+     "h3.text--weight-bold",
+     "header.header",
+     "img.avatar__image",
+     "img.footer-logo-dark",
+     "img.footer-logo-light",
+     "img.logo",
+     "img.logo-kawaii",
+     "img.post-card__cover",
+     "li.sidebar-logo-item",
+     "li.sidebar-section",
+     "main#main-content",
+     "nav.sidebar-nav",
+     "p.body-md",
+     "p.text",
+     "p.text--color-secondary",
+     "p.text-center",
+     "ul.footer__links",
+     "ul.footer__logo",
+     "ul.footer__socials",
+     "ul.sidebar-nav-list",
+     "ul.sidebar-section-list"
+    ],
+    "n_tokens": 123,
+    "optional_tokens": [
+     "a.body",
+     "a.breadcrumb-link",
+     "a.btn--size-sm",
+     "a.btn--variant-primary",
+     "a.post-header__share-btn",
+     "a.text",
+     "a.text--color-primary",
+     "a.text--no-v-margin",
+     "a.toc__link",
+     "a.toc__link--active",
+     "button.post-header__copy-btn",
+     "button.post-header__share-btn",
+     "button.tabs__tab",
+     "button.tabs__tab--active",
+     "details.toc__details",
+     "div#select-2rjgk4awu",
+     "div#select-cwx4ka6vb",
+     "div#select-melyu6rke",
+     "div#select-scsbweifp",
+     "div#select-x1mnw1c2v",
+     "div.blog-post-body",
+     "div.blog-post-content",
+     "div.col-lg-4",
+     "div.flex--gap-6",
+     "div.flex--wrap",
+     "div.grid--align-stretch",
+     "div.grid--gap-4",
+     "div.page-head",
+     "div.page-topbar",
+     "div.pagination",
+     "div.post-header",
+     "div.post-header__cover",
+     "div.post-header__share",
+     "div.related-content__grid",
+     "div.tabs",
+     "div.write-banner",
+     "h1#overview",
+     "h1.post-header__title",
+     "h2#what-this-means-for-express",
+     "h2.h2",
+     "h3.h3",
+     "h3.text--no-v-margin",
+     "li.flex",
+     "li.gap-3",
+     "li.items-center",
+     "li.toc__item",
+     "li.toc__item--h2",
+     "nav.blog-post-toc",
+     "nav.toc",
+     "ol.breadcrumbs",
+     "ol.toc__list",
+     "p.body",
+     "p.page-head__description",
+     "p.text--color-primary",
+     "p.text--no-v-margin",
+     "p.toc__heading",
+     "section.related-content",
+     "summary.toc__summary"
+    ],
+    "endpoints": []
+   },
+   "fields": [
+    {
+     "name": "article_title",
+     "selector": "h1#overview",
+     "attr": "text",
+     "description": "Main title on an individual blog article.",
+     "seen": "1/2",
+     "stability": 0.5,
+     "optional": true
+    },
+    {
+     "name": "article_category",
+     "selector": "div.post-header div.flex.flex--row span.tag",
+     "attr": "text",
+     "description": "Category label for the current article.",
+     "seen": "1/2",
+     "stability": 0.5,
+     "optional": true
+    },
+    {
+     "name": "article_author",
+     "selector": "div.post-header div.flex.flex--row div.avatar__content span.text.body-md",
+     "attr": "text",
+     "description": "Author or team credited with the article.",
+     "seen": "1/2",
+     "stability": 0.5,
+     "optional": true
+    },
+    {
+     "name": "article_publication_date",
+     "selector": "div.post-header div.flex.flex--row div.avatar__content span.text.body-sm",
+     "attr": "text",
+     "description": "Publication date of the current article.",
+     "seen": "1/2",
+     "stability": 0.5,
+     "optional": true
+    },
+    {
+     "name": "index_title",
+     "selector": "h1.text.h1",
+     "attr": "text",
+     "description": "Heading of the paginated blog index.",
+     "seen": "1/2",
+     "stability": 1.0,
+     "optional": false
+    },
+    {
+     "name": "index_description",
+     "selector": "div.container div.flex.flex--column p.text.body",
+     "attr": "text",
+     "description": "Introductory description of the blog.",
+     "seen": "1/2",
+     "stability": 0.5,
+     "optional": true
+    },
+    {
+     "name": "pagination_status",
+     "selector": "div.container div.flex.flex--row p.text.body",
+     "attr": "text",
+     "description": "Current page number and total number of index pages.",
+     "seen": "1/2",
+     "stability": 0.5,
+     "optional": true
+    }
+   ],
+   "lists": [
+    {
+     "name": "related_posts",
+     "item_selector": "div > article.post-card",
+     "description": "Posts recommended in the article's More from Express section.",
+     "fields": [
+      {
+       "name": "title",
+       "rel": "h2.text.h3",
+       "attr": "text"
+      },
+      {
+       "name": "url",
+       "rel": "a.post-card__link",
+       "attr": "href"
+      },
+      {
+       "name": "categories",
+       "rel": "div.post-card__labels",
+       "attr": "text"
+      },
+      {
+       "name": "author_and_publication_date",
+       "rel": "div.flex.flex--row",
+       "attr": "text"
+      },
+      {
+       "name": "cover_alt",
+       "rel": "img.post-card__cover",
+       "attr": "alt"
+      }
+     ],
+     "seen": "1/2",
+     "stability": 1.0,
+     "optional": false
+    },
+    {
+     "name": "posts",
+     "item_selector": "div.grid.grid--gap-4 > div.col.col-xs-12",
+     "description": "Blog posts on the current index page.",
+     "fields": [
+      {
+       "name": "title",
+       "rel": "h2.text.h3",
+       "attr": "text"
+      },
+      {
+       "name": "url",
+       "rel": "a.post-card__link",
+       "attr": "href"
+      },
+      {
+       "name": "categories",
+       "rel": "div.post-card__labels",
+       "attr": "text"
+      },
+      {
+       "name": "author_and_publication_date",
+       "rel": "div.flex.flex--row",
+       "attr": "text"
+      },
+      {
+       "name": "cover_alt",
+       "rel": "img.post-card__cover",
+       "attr": "alt"
+      }
+     ],
+     "seen": "1/2",
+     "stability": 0.5,
+     "optional": true
+    },
+    {
+     "name": "section_headings",
+     "item_selector": "main#main-content h2",
+     "description": "Content headings, including article subsections and post titles.",
+     "fields": [
+      {
+       "name": "heading",
+       "rel": null,
+       "attr": "text"
+      }
+     ],
+     "seen": "2/2",
+     "stability": 1.0,
+     "optional": false
+    }
+   ],
+   "kv": [],
+   "url_params": [
+    {
+     "slot": "p",
+     "meaning": "Either a numeric blog index page or a dated article slug.",
+     "derivable": false,
+     "transform": "none"
+    }
+   ],
+   "uncertain": [
+    "URL /en/blog/2026-09-09-joining-the-openjs-cna-security-break/ matches ['blog', 'en']: resolved by specificity (first wins)",
+    "URL /en/blog/2/ matches ['blog', 'en']: resolved by specificity (first wins)",
+    "sub-agent: The URL pattern combines two different layouts: individual articles and paginated indexes. Most fields and lists are therefore conditional on the layout.",
+    "sub-agent: No child field candidates were supplied for S1 or S2.",
+    "sub-agent: Post authors and publication dates are available together within card fields, rather than as separate list-field candidates.",
+    "sub-agent: The p slot is directly usable for a known page number, but article slugs cannot reliably be constructed from a title alone.",
+    "sub-agent: The supplied outgoing connectors do not identify article-opening or pagination actions and were omitted.",
+    "no held-out instance: verified only on pages the sub-agent saw",
+    "list article_content_blocks dropped: works on 0% of instances",
+    "list article_bullet_points dropped: works on 0% of instances",
+    "list related_posts: relaxed 'div.related-content__grid > article.post-card' \u2192 'div > article.post-card' (50% \u2192 100%)"
+   ],
+   "verified_on": 2,
+   "held_out": 0,
+   "labelled_by": "gpt-6.1-sol",
+   "rejected": [],
+   "forms": []
+  },
+  {
+   "id": "blog_index",
+   "cluster_id": "blog_2",
+   "name": "blog_index",
+   "purpose": "Lists Express blog posts with categories, titles, author and publication details, and links to individual posts.",
+   "patterns": [
+    "/en/blog/"
+   ],
+   "regexes": [
+    "^/en/blog/(\\?.*)?$"
+   ],
+   "examples": [
+    "https://expressjs.com/en/blog/"
+   ],
+   "n_instances": 1,
+   "fingerprint": {
+    "stable_tokens": [
+     "a.btn",
+     "a.btn--size-md",
+     "a.btn--variant-secondary",
+     "a.logo-link",
+     "a.post-card__link",
+     "a.sidebar-nav-item",
+     "a.sidebar-nav-item--active",
+     "a.sidebar-nav-item--nested",
+     "a.skip-link",
+     "a.sr-only",
+     "article.post-card",
+     "aside#sidebar",
+     "aside.sidebar",
+     "button#kawaiiToggle",
+     "button#menuToggle",
+     "button#theme-toggle-button",
+     "button.btn",
+     "button.btn--ghost",
+     "button.btn--size-md",
+     "button.btn--size-xs",
+     "button.btn--variant-secondary",
+     "button.hamburger",
+     "button.kawaii-toggle",
+     "button.search-trigger",
+     "button.select-button",
+     "button.select-button--size-md",
+     "button.select-button--variant-default",
+     "button.select-button--variant-icon",
+     "button.select-button--with-icon",
+     "button.select-option",
+     "button.sidebar-nav-back",
+     "button.sidebar-nav-item",
+     "button.sidebar-nav-item--nested",
+     "button.sidebar-nav-item--root-submenu",
+     "button.sidebar-nav-item--submenu",
+     "button.sidebar-toggle-nested",
+     "button.tabs__tab",
+     "button.tabs__tab--active",
+     "button.toggle",
+     "div#select-cdx0x4lrb",
+     "div#select-tuokis0cz",
+     "div#select-xlz0gk12x",
+     "div#sidebarBackdrop",
+     "div.avatar--md",
+     "div.avatar__content",
+     "div.avatar__images",
+     "div.col",
+     "div.col-lg-4",
+     "div.col-lg-6",
+     "div.col-md-6",
+     "div.col-xs-12",
+     "div.container",
+     "div.flex",
+     "div.flex--align-center",
+     "div.flex--column",
+     "div.flex--gap-2",
+     "div.flex--gap-3",
+     "div.flex--gap-4",
+     "div.flex--gap-6",
+     "div.flex--justify-between",
+     "div.flex--justify-center",
+     "div.flex--row",
+     "div.flex-item--grow-1",
+     "div.footer-bottom",
+     "div.footer-top",
+     "div.grid",
+     "div.grid--align-center",
+     "div.grid--align-stretch",
+     "div.grid--gap-2",
+     "div.grid--gap-4",
+     "div.h-full",
+     "div.layout-content",
+     "div.layout-wrapper",
+     "div.page-head",
+     "div.pagination",
+     "div.post-card__labels",
+     "div.search-trigger-content",
+     "div.search-trigger-icon",
+     "div.search-trigger-shortcut",
+     "div.select-container",
+     "div.select-container--full-width",
+     "div.select-dropdown",
+     "div.select-dropdown--align-left",
+     "div.select-dropdown--align-right",
+     "div.select-icon",
+     "div.sidebar-backdrop",
+     "div.sidebar-column",
+     "div.sidebar-container",
+     "div.sidebar-nav-content",
+     "div.sidebar-nav-icon",
+     "div.sidebar-nav-panel",
+     "div.sidebar-nested",
+     "div.sidebar-nested-column",
+     "div.sidebar-nested-inner",
+     "div.sidebar-root-column",
+     "div.sidebar-section",
+     "div.sidebar-version-switcher",
+     "div.sidebar-version-switcher--hidden",
+     "div.tabs",
+     "div.toggle-icon",
+     "div.version-switcher",
+     "footer.footer",
+     "h1.h1",
+     "h1.text",
+     "h1.text--color-primary",
+     "h1.text--no-v-margin",
+     "h2#sidebar-title",
+     "h2.h3",
+     "h2.post-card__title",
+     "h2.sr-only",
+     "h2.text",
+     "h2.text--color-primary",
+     "h2.text--no-v-margin",
+     "h3.body",
+     "h3.text",
+     "h3.text--color-primary",
+     "h3.text--weight-bold",
+     "header.header",
+     "img.avatar__image",
+     "img.footer-logo-dark",
+     "img.footer-logo-light",
+     "img.logo",
+     "img.logo-kawaii",
+     "img.post-card__cover",
+     "li.sidebar-logo-item",
+     "li.sidebar-section",
+     "main#main-content",
+     "nav.sidebar-nav",
+     "p.body",
+     "p.body-md",
+     "p.page-head__description",
+     "p.text",
+     "p.text--color-primary",
+     "p.text--color-secondary",
+     "p.text--no-v-margin",
+     "p.text-center",
+     "ul.footer__links",
+     "ul.footer__logo",
+     "ul.footer__socials",
+     "ul.sidebar-nav-list",
+     "ul.sidebar-section-list"
+    ],
+    "n_tokens": 141,
+    "optional_tokens": [],
+    "endpoints": []
+   },
+   "fields": [
+    {
+     "name": "page_title",
+     "selector": "h1.text.h1",
+     "attr": "text",
+     "description": "The blog index heading.",
+     "seen": "1/1",
+     "stability": 1.0,
+     "optional": false
+    },
+    {
+     "name": "introduction",
+     "selector": "div.container div.flex.flex--column p.text.body",
+     "attr": "text",
+     "description": "Introductory description of the blog and its coverage.",
+     "seen": "1/1",
+     "stability": 1.0,
+     "optional": false
+    },
+    {
+     "name": "pagination_status",
+     "selector": "div.container div.flex.flex--row p.text.body",
+     "attr": "text",
+     "description": "Current page number and total number of pages.",
+     "seen": "1/1",
+     "stability": 1.0,
+     "optional": false
+    }
+   ],
+   "lists": [
+    {
+     "name": "blog_posts",
+     "item_selector": "div.grid.grid--gap-4 > div.col.col-xs-12",
+     "description": "Blog post cards displayed on the current page.",
+     "fields": [
+      {
+       "name": "title",
+       "rel": "h2.text.h3",
+       "attr": "text"
+      },
+      {
+       "name": "url",
+       "rel": "a.post-card__link",
+       "attr": "href"
+      },
+      {
+       "name": "categories",
+       "rel": "div.post-card__labels",
+       "attr": "text"
+      },
+      {
+       "name": "author_and_publication_date",
+       "rel": "div.flex.flex--row",
+       "attr": "text"
+      },
+      {
+       "name": "cover_image_alt",
+       "rel": "img.post-card__cover",
+       "attr": "alt"
+      },
+      {
+       "name": "card_text",
+       "rel": "article.post-card",
+       "attr": "text"
+      }
+     ],
+     "seen": "1/1",
+     "stability": 1.0,
+     "optional": false
+    }
+   ],
+   "kv": [],
+   "url_params": [],
+   "uncertain": [
+    "only 1 instance seen: selectors may be over-specified",
+    "sub-agent: Author and publication date are available together in S8; separate elements were not supplied.",
+    "sub-agent: No supplied connector is clearly identified as opening a blog post or advancing pagination.",
+    "no held-out instance: verified only on pages the sub-agent saw"
+   ],
+   "verified_on": 1,
+   "held_out": 0,
+   "labelled_by": "gpt-6.1-sol",
+   "rejected": [],
+   "forms": []
+  },
+  {
+   "id": "express_documentation",
+   "cluster_id": "en",
+   "name": "express_documentation",
+   "purpose": "An Express.js documentation page containing installation instructions, guides, or API reference material.",
+   "patterns": [
+    "/en/{p}/",
+    "/en/{p}/{p1}/",
+    "/en/{p}/{p1}/{p2}/"
+   ],
+   "regexes": [
+    "^/en/(?P<p>[^/:]+)/(\\?.*)?$",
+    "^/en/(?P<p>[^/:]+)/(?P<p1>[^/:]+)/(\\?.*)?$",
+    "^/en/(?P<p>[^/:]+)/(?P<p1>[^/:]+)/(?P<p2>[^/:]+)/(\\?.*)?$"
+   ],
+   "examples": [
+    "https://expressjs.com/en/5x/starter/installing/",
+    "https://expressjs.com/en/5x/starter/hello-world/",
+    "https://expressjs.com/en/5x/starter/generator/",
+    "https://expressjs.com/en/5x/starter/basic-routing/",
+    "https://expressjs.com/en/5x/starter/static-files/",
+    "https://expressjs.com/en/5x/starter/examples/",
+    "https://expressjs.com/en/5x/starter/faq/",
+    "https://expressjs.com/en/5x/guide/routing/",
+    "https://expressjs.com/en/5x/guide/writing-middleware/",
+    "https://expressjs.com/en/5x/guide/using-middleware/",
+    "https://expressjs.com/en/5x/guide/using-template-engines/",
+    "https://expressjs.com/en/5x/guide/error-handling/",
+    "https://expressjs.com/en/5x/guide/debugging/",
+    "https://expressjs.com/en/5x/guide/behind-proxies/",
+    "https://expressjs.com/en/5x/guide/overriding-express-api/",
+    "https://expressjs.com/en/5x/advanced/developing-template-engines/",
+    "https://expressjs.com/en/5x/api/express/",
+    "https://expressjs.com/en/5x/api/request/",
+    "https://expressjs.com/en/5x/api/response/",
+    "https://expressjs.com/en/5x/api/router/",
+    "https://expressjs.com/en/resources/middleware/body-parser/",
+    "https://expressjs.com/en/resources/middleware/compression/",
+    "https://expressjs.com/en/resources/middleware/cookie-parser/",
+    "https://expressjs.com/en/resources/middleware/cookie-session/",
+    "https://expressjs.com/en/guide/database-integration/",
+    "https://expressjs.com/en/guide/migrating-4/",
+    "https://expressjs.com/en/guide/migrating-5/",
+    "https://expressjs.com/en/advanced/best-practice-performance/",
+    "https://expressjs.com/en/advanced/best-practice-security/",
+    "https://expressjs.com/en/advanced/healthcheck-graceful-shutdown/",
+    "https://expressjs.com/en/advanced/security-updates/",
+    "https://expressjs.com/en/5x/api/",
+    "https://expressjs.com/en/resources/community/",
+    "https://expressjs.com/en/resources/glossary/",
+    "https://expressjs.com/en/resources/contributing/",
+    "https://expressjs.com/en/resources/utils/",
+    "https://expressjs.com/en/resources/middleware/",
+    "https://expressjs.com/en/blog/2026-11-17-express-tracing-channels/",
+    "https://expressjs.com/en/guide/error-handling/",
+    "https://expressjs.com/en/guide/behind-proxies/",
+    "https://expressjs.com/en/guide/overriding-express-api/",
+    "https://expressjs.com/en/api/router/",
+    "https://expressjs.com/en/blog/2026-10-31-security-releases/",
+    "https://expressjs.com/en/blog/2026-10-28-cve-2026-111181/",
+    "https://expressjs.com/en/blog/2026-09-30-security-releases/",
+    "https://expressjs.com/en/blog/2026-08-31-security-releases/",
+    "https://expressjs.com/en/advanced/developing-template-engines/",
+    "https://expressjs.com/en/resources/",
+    "https://expressjs.com/en/support/",
+    "https://expressjs.com/en/api/"
+   ],
+   "n_instances": 50,
+   "fingerprint": {
+    "stable_tokens": [
+     "a.body",
+     "a.breadcrumb-link",
+     "a.btn",
+     "a.btn--ghost",
+     "a.btn--size-md",
+     "a.btn--size-sm",
+     "a.btn--variant-secondary",
+     "a.doc-nav__link",
+     "a.doc-nav__link--next",
+     "a.doc-nav__link--prev",
+     "a.logo-link",
+     "a.sidebar-nav-item",
+     "a.sidebar-nav-item--nested",
+     "a.skip-link",
+     "a.sr-only",
+     "a.text",
+     "a.text--color-primary",
+     "a.text--no-v-margin",
+     "aside#sidebar",
+     "aside.sidebar",
+     "button#kawaiiToggle",
+     "button#menuToggle",
+     "button#theme-toggle-button",
+     "button.btn",
+     "button.btn--ghost",
+     "button.btn--size-xs",
+     "button.btn--variant-secondary",
+     "button.hamburger",
+     "button.kawaii-toggle",
+     "button.search-trigger",
+     "button.select-button",
+     "button.select-button--size-md",
+     "button.select-button--variant-default",
+     "button.select-button--variant-icon",
+     "button.select-button--with-icon",
+     "button.select-option",
+     "button.sidebar-nav-back",
+     "button.sidebar-nav-item",
+     "button.sidebar-nav-item--nested",
+     "button.sidebar-nav-item--root-submenu",
+     "button.sidebar-nav-item--submenu",
+     "button.sidebar-toggle-nested",
+     "button.toggle",
+     "div#sidebarBackdrop",
+     "div.code",
+     "div.col",
+     "div.col-lg-6",
+     "div.col-md-6",
+     "div.col-xs-12",
+     "div.container",
+     "div.copy",
+     "div.ec-line",
+     "div.expressive-code",
+     "div.flex",
+     "div.flex--align-center",
+     "div.flex--column",
+     "div.flex--gap-2",
+     "div.flex--gap-3",
+     "div.flex--gap-4",
+     "div.flex--justify-between",
+     "div.flex--justify-center",
+     "div.flex--row",
+     "div.flex-item--grow-1",
+     "div.footer-bottom",
+     "div.footer-top",
+     "div.grid",
+     "div.grid--align-center",
+     "div.grid--gap-2",
+     "div.h-full",
+     "div.layout-content",
+     "div.layout-wrapper",
+     "div.page-topbar",
+     "div.search-trigger-content",
+     "div.search-trigger-icon",
+     "div.search-trigger-shortcut",
+     "div.select-container",
+     "div.select-container--full-width",
+     "div.select-dropdown",
+     "div.select-dropdown--align-left",
+     "div.select-dropdown--align-right",
+     "div.select-icon",
+     "div.sidebar-backdrop",
+     "div.sidebar-column",
+     "div.sidebar-container",
+     "div.sidebar-nav-content",
+     "div.sidebar-nav-icon",
+     "div.sidebar-nav-panel",
+     "div.sidebar-nested",
+     "div.sidebar-nested-column",
+     "div.sidebar-nested-inner",
+     "div.sidebar-root-column",
+     "div.sidebar-section",
+     "div.sidebar-version-switcher",
+     "div.sidebar-version-switcher--hidden",
+     "div.toggle-icon",
+     "div.version-switcher",
+     "figcaption.header",
+     "figure.frame",
+     "footer.footer",
+     "h1#overview",
+     "h2#sidebar-title",
+     "h2.sr-only",
+     "h3.body",
+     "h3.text",
+     "h3.text--color-primary",
+     "h3.text--no-v-margin",
+     "h3.text--weight-bold",
+     "header.header",
+     "img.footer-logo-dark",
+     "img.footer-logo-light",
+     "img.logo",
+     "img.logo-kawaii",
+     "li.flex",
+     "li.gap-3",
+     "li.items-center",
+     "li.sidebar-logo-item",
+     "li.sidebar-section",
+     "main#main-content",
+     "nav.doc-nav",
+     "nav.sidebar-nav",
+     "ol.breadcrumbs",
+     "p.body",
+     "p.body-md",
+     "p.breadcrumb-item",
+     "p.text",
+     "p.text--color-primary",
+     "p.text--color-secondary",
+     "p.text--no-v-margin",
+     "p.text-center",
+     "ul.footer__links",
+     "ul.footer__logo",
+     "ul.footer__socials",
+     "ul.sidebar-nav-list",
+     "ul.sidebar-section-list"
+    ],
+    "n_tokens": 134,
+    "optional_tokens": [
+     "a.sidebar-nav-item--active",
+     "a.toc__link",
+     "a.toc__link--active",
+     "button.sidebar-nav-item--active",
+     "button.tabs__tab",
+     "button.tabs__tab--active",
+     "details.toc__details",
+     "div.alert",
+     "div.alert--info",
+     "div.alert--warning",
+     "div.alert__description",
+     "div.code-tabs",
+     "div.code-tabs__panel",
+     "div.sidebar-nav-panel--active",
+     "div.tabs",
+     "li.toc__item",
+     "li.toc__item--h2",
+     "li.toc__item--h3",
+     "nav.doc-toc",
+     "nav.toc",
+     "ol.toc__list",
+     "p.toc__heading",
+     "summary.toc__summary"
+    ],
+    "endpoints": []
+   },
+   "fields": [
+    {
+     "name": "title",
+     "selector": "h1#overview",
+     "attr": "text",
+     "description": "The documentation page title.",
+     "seen": "50/50",
+     "stability": 1.0,
+     "optional": false
+    },
+    {
+     "name": "typescript_runtime_note",
+     "selector": "div.alert.alert--info div.alert__description p",
+     "attr": "text",
+     "description": "Optional runtime requirements for running TypeScript files directly.",
+     "seen": "9/50",
+     "stability": 0.5,
+     "optional": true
+    },
+    {
+     "name": "node_version_requirement",
+     "selector": "div.alert__description p",
+     "attr": "text",
+     "description": "Optional statement of the Node.js version required by Express.",
+     "seen": "18/50",
+     "stability": 0.38,
+     "optional": true
+    }
+   ],
+   "lists": [
+    {
+     "name": "code_examples",
+     "item_selector": "div.expressive-code",
+     "description": "Code blocks and terminal command examples.",
+     "fields": [
+      {
+       "name": "caption",
+       "rel": "figcaption.header",
+       "attr": "text"
+      },
+      {
+       "name": "code",
+       "rel": "pre",
+       "attr": "text"
+      }
+     ],
+     "seen": "19/50",
+     "stability": 0.88,
+     "optional": false
+    },
+    {
+     "name": "named_code_examples",
+     "item_selector": "div.code-tabs > div.code-tabs__panel",
+     "description": "Additional filename-labelled code examples, including module-system variants where present.",
+     "fields": [
+      {
+       "name": "filename",
+       "rel": "span.title",
+       "attr": "text"
+      },
+      {
+       "name": "code",
+       "rel": "pre",
+       "attr": "text"
+      }
+     ],
+     "seen": "4/50",
+     "stability": 0.62,
+     "optional": true
+    },
+    {
+     "name": "section_headings",
+     "item_selector": "main#main-content h3",
+     "description": "Section headings within the documentation, including API topics and callout headings.",
+     "fields": [
+      {
+       "name": "heading",
+       "rel": null,
+       "attr": "text"
+      }
+     ],
+     "seen": "35/50",
+     "stability": 0.88,
+     "optional": false
+    }
+   ],
+   "kv": [],
+   "url_params": [
+    {
+     "slot": "p",
+     "meaning": "Top-level documentation route, such as a version branch or the API overview.",
+     "derivable": false,
+     "transform": "none"
+    },
+    {
+     "slot": "p1",
+     "meaning": "Documentation category within a version branch, when present.",
+     "derivable": false,
+     "transform": "none"
+    },
+    {
+     "slot": "p2",
+     "meaning": "Documentation topic route within a category, when present.",
+     "derivable": false,
+     "transform": "none"
+    }
+   ],
+   "uncertain": [
+    "URL /en/blog/2026-11-17-express-tracing-channels/ matches ['blog', 'en']: resolved by specificity (first wins)",
+    "URL /en/blog/2026-10-31-security-releases/ matches ['blog', 'en']: resolved by specificity (first wins)",
+    "URL /en/blog/2026-10-28-cve-2026-111181/ matches ['blog', 'en']: resolved by specificity (first wins)",
+    "URL /en/blog/2026-09-30-security-releases/ matches ['blog', 'en']: resolved by specificity (first wins)",
+    "URL /en/blog/2026-08-31-security-releases/ matches ['blog', 'en']: resolved by specificity (first wins)",
+    "sub-agent: No single full-article body candidate is supplied; prose coverage depends on the instruction paragraph list.",
+    "sub-agent: Code-example groups may overlap or represent different rendering variants.",
+    "sub-agent: Optional note fields and reference cards are absent from many pages.",
+    "sub-agent: Topic routes resemble lowercase hyphenated titles in the examples, but title-to-route derivation is not established across all instances.",
+    "field middleware_types_note dropped: works on 25% of instances",
+    "list instruction_paragraphs dropped: works on 25% of instances",
+    "list code_examples: relaxed 'article > div.expressive-code' \u2192 'div.expressive-code' (75% \u2192 88%)",
+    "list reference_topic_summaries dropped: works on 0% of instances"
+   ],
+   "verified_on": 8,
+   "held_out": 7,
+   "labelled_by": "gpt-6.1-sol",
+   "rejected": [],
+   "forms": []
+  },
+  {
+   "id": "framework_homepage",
+   "cluster_id": "page",
+   "name": "framework_homepage",
+   "purpose": "Introduces the Express.js framework with its current version, installation command, code example, and core capabilities.",
+   "patterns": [
+    "/"
+   ],
+   "regexes": [
+    "^/(\\?.*)?$"
+   ],
+   "examples": [
+    "https://expressjs.com/"
+   ],
+   "n_instances": 1,
+   "fingerprint": {
+    "stable_tokens": [
+     "a.btn",
+     "a.btn--size-md",
+     "a.btn--variant-primary",
+     "a.logo-link",
+     "a.sidebar-nav-item",
+     "a.sidebar-nav-item--nested",
+     "a.skip-link",
+     "a.sr-only",
+     "aside#sidebar",
+     "aside.sidebar",
+     "button#kawaiiToggle",
+     "button#menuToggle",
+     "button#theme-toggle-button",
+     "button.btn",
+     "button.btn--ghost",
+     "button.btn--size-xs",
+     "button.btn--variant-secondary",
+     "button.hamburger",
+     "button.kawaii-toggle",
+     "button.search-trigger",
+     "button.select-button",
+     "button.select-button--size-md",
+     "button.select-button--variant-default",
+     "button.select-button--variant-icon",
+     "button.select-button--with-icon",
+     "button.select-option",
+     "button.sidebar-nav-back",
+     "button.sidebar-nav-item",
+     "button.sidebar-nav-item--nested",
+     "button.sidebar-nav-item--root-submenu",
+     "button.sidebar-nav-item--submenu",
+     "button.sidebar-toggle-nested",
+     "button.toggle",
+     "canvas.hero__canvas",
+     "div#select-0n43q42ym",
+     "div#select-41xvb60vp",
+     "div#select-h1rc4z3ce",
+     "div#sidebarBackdrop",
+     "div.banner",
+     "div.banner--info",
+     "div.card",
+     "div.code",
+     "div.col",
+     "div.col-lg-4",
+     "div.col-lg-6",
+     "div.col-lg-8",
+     "div.col-md-6",
+     "div.col-xs-12",
+     "div.container",
+     "div.copy",
+     "div.ec-line",
+     "div.expressive-code",
+     "div.features__card-col",
+     "div.features__cards",
+     "div.features__header",
+     "div.flex",
+     "div.flex--align-center",
+     "div.flex--align-end",
+     "div.flex--column",
+     "div.flex--gap-2",
+     "div.flex--gap-3",
+     "div.flex--gap-4",
+     "div.flex--justify-between",
+     "div.flex--justify-center",
+     "div.flex--row",
+     "div.flex-item--grow-1",
+     "div.footer-bottom",
+     "div.footer-top",
+     "div.grid",
+     "div.grid--align-center",
+     "div.grid--gap-0",
+     "div.grid--gap-2",
+     "div.h-full",
+     "div.hero__bg-container",
+     "div.hero__code",
+     "div.hero__content",
+     "div.hero__cta",
+     "div.hero__example-code",
+     "div.hero__logo",
+     "div.hero__text-content",
+     "div.hero__video-overlay",
+     "div.layout-content",
+     "div.layout-wrapper",
+     "div.search-trigger-content",
+     "div.search-trigger-icon",
+     "div.search-trigger-shortcut",
+     "div.select-container",
+     "div.select-container--full-width",
+     "div.select-dropdown",
+     "div.select-dropdown--align-left",
+     "div.select-dropdown--align-right",
+     "div.select-icon",
+     "div.sidebar-backdrop",
+     "div.sidebar-column",
+     "div.sidebar-container",
+     "div.sidebar-nav-content",
+     "div.sidebar-nav-icon",
+     "div.sidebar-nav-panel",
+     "div.sidebar-nested",
+     "div.sidebar-nested-column",
+     "div.sidebar-nested-inner",
+     "div.sidebar-root-column",
+     "div.sidebar-section",
+     "div.sidebar-version-switcher",
+     "div.sidebar-version-switcher--hidden",
+     "div.toggle-icon",
+     "div.version-switcher",
+     "figcaption.header",
+     "figure.frame",
+     "footer.footer",
+     "h1.h1",
+     "h1.text",
+     "h1.text--color-primary",
+     "h1.text--no-v-margin",
+     "h2#sidebar-title",
+     "h2.h2",
+     "h2.sr-only",
+     "h2.text",
+     "h2.text--color-primary",
+     "h3.body",
+     "h3.h3",
+     "h3.text",
+     "h3.text--color-primary",
+     "h3.text--no-v-margin",
+     "h3.text--weight-bold",
+     "header.header",
+     "img.footer-logo-dark",
+     "img.footer-logo-light",
+     "img.hero__logo-kawaii",
+     "img.logo",
+     "img.logo-kawaii",
+     "li.sidebar-logo-item",
+     "li.sidebar-section",
+     "main#main-content",
+     "nav.sidebar-nav",
+     "p.body",
+     "p.body-md",
+     "p.text",
+     "p.text--color-primary",
+     "p.text--color-secondary",
+     "p.text-center",
+     "section.features",
+     "section.hero",
+     "ul.footer__links",
+     "ul.footer__logo",
+     "ul.footer__socials",
+     "ul.sidebar-nav-list",
+     "ul.sidebar-section-list"
+    ],
+    "n_tokens": 148,
+    "optional_tokens": [],
+    "endpoints": []
+   },
+   "fields": [
+    {
+     "name": "announcement",
+     "selector": "div.container div.flex.flex--row h3.text.body",
+     "attr": "text",
+     "description": "Featured announcement about Express observability.",
+     "seen": "1/1",
+     "stability": 1.0,
+     "optional": false
+    },
+    {
+     "name": "version",
+     "selector": "div.hero__content div.flex.flex--row span.text.body-md",
+     "attr": "text",
+     "description": "Displayed Express release version.",
+     "seen": "1/1",
+     "stability": 1.0,
+     "optional": false
+    },
+    {
+     "name": "headline",
+     "selector": "h1.text.h1",
+     "attr": "text",
+     "description": "Main description of the framework.",
+     "seen": "1/1",
+     "stability": 1.0,
+     "optional": false
+    },
+    {
+     "name": "installation_command",
+     "selector": "div.hero__cta div.hero__code div.expressive-code",
+     "attr": "text",
+     "description": "Command to install Express using npm.",
+     "seen": "1/1",
+     "stability": 1.0,
+     "optional": false
+    },
+    {
+     "name": "section_tagline",
+     "selector": "h2.text.h2",
+     "attr": "text",
+     "description": "Tagline introducing the framework's capabilities.",
+     "seen": "1/1",
+     "stability": 1.0,
+     "optional": false
+    }
+   ],
+   "lists": [
+    {
+     "name": "capabilities",
+     "item_selector": "div.grid.grid--gap-0 > div.col.col-xs-12",
+     "description": "Core framework capabilities and their explanatory descriptions.",
+     "fields": [
+      {
+       "name": "title",
+       "rel": "h3.text.h3",
+       "attr": "text"
+      },
+      {
+       "name": "description",
+       "rel": "p.text.body",
+       "attr": "text"
+      }
+     ],
+     "seen": "1/1",
+     "stability": 1.0,
+     "optional": false
+    }
+   ],
+   "kv": [],
+   "url_params": [],
+   "uncertain": [
+    "only 1 instance seen: selectors may be over-specified",
+    "sub-agent: S1 is identified as a list of code lines, but no item-level field candidates are supplied; it is captured as aggregate code text.",
+    "sub-agent: C22 and C23 have no supplied link labels or destination details, so their purposes cannot be reliably named.",
+    "no held-out instance: verified only on pages the sub-agent saw"
+   ],
+   "verified_on": 1,
+   "held_out": 0,
+   "labelled_by": "gpt-6.1-sol",
+   "rejected": [
+    "field code_example: S1 is not a text candidate"
+   ],
+   "forms": []
+  }
+ ],
+ "connectors": [
+  {
+   "from": "express_application_api",
+   "to": "express_documentation",
+   "link_sel": "div.container a",
+   "share": 1.0,
+   "presence": 1.0,
+   "links_per_page": 19.0,
+   "sample_texts": [
+    "res.render",
+    "res.locals",
+    "req.app",
+    "baseUrl"
+   ],
+   "id": "C1",
+   "name": "open_related_api",
+   "description": "Follow a named API cross-reference such as res.render, res.locals, or req.app.",
+   "role": "navigate",
+   "match_by": "text",
+   "verified_presence": 1.0,
+   "labelled": true
+  },
+  {
+   "from": "express_application_api",
+   "to": "express_documentation",
+   "link_sel": "ul.sidebar-section-list a.sidebar-nav-item.sidebar-nav-item--nested",
+   "share": 1.0,
+   "presence": 1.0,
+   "links_per_page": 3.0,
+   "sample_texts": [
+    "Overview",
+    "Overview",
+    "Overview"
+   ],
+   "id": "C2",
+   "verified_presence": 1.0,
+   "labelled": false
+  },
+  {
+   "from": "express_application_api",
+   "to": "express_documentation",
+   "link_sel": "div.alert__description a",
+   "share": 1.0,
+   "presence": 1.0,
+   "links_per_page": 2.0,
+   "sample_texts": [
+    "request object",
+    "response object"
+   ],
+   "id": "C3",
+   "name": "open_related_object",
+   "description": "Open the request object or response object reference.",
+   "role": "navigate",
+   "match_by": "text",
+   "verified_presence": 1.0,
+   "labelled": true
+  },
+  {
+   "from": "express_application_api",
+   "to": "express_documentation",
+   "link_sel": "nav.doc-nav a.btn.btn--size-md",
+   "share": 1.0,
+   "presence": 1.0,
+   "links_per_page": 1.0,
+   "sample_texts": [
+    "Previous express()"
+   ],
+   "id": "C4",
+   "name": "open_previous_reference",
+   "description": "Open the preceding express() API reference.",
+   "role": "navigate",
+   "match_by": "text",
+   "verified_presence": 1.0,
+   "labelled": true
+  },
+  {
+   "from": "express_application_api",
+   "to": "framework_homepage",
+   "link_sel": "li.flex.items-center a.text.body",
+   "share": 1.0,
+   "presence": 1.0,
+   "links_per_page": 1.0,
+   "sample_texts": [],
+   "id": "C5",
+   "verified_presence": 1.0,
+   "labelled": false
+  },
+  {
+   "from": "express_application_api",
+   "to": "framework_homepage",
+   "link_sel": "div.flex.flex--row a.logo-link",
+   "share": 1.0,
+   "presence": 1.0,
+   "links_per_page": 1.0,
+   "sample_texts": [],
+   "id": "C6",
+   "verified_presence": 1.0,
+   "labelled": false
+  },
+  {
+   "from": "express_application_api",
+   "to": "framework_homepage",
+   "link_sel": "li.sidebar-logo-item a.logo-link.sidebar-nav-item",
+   "share": 1.0,
+   "presence": 1.0,
+   "links_per_page": 1.0,
+   "sample_texts": [],
+   "id": "C7",
+   "verified_presence": 1.0,
+   "labelled": false
+  },
+  {
+   "from": "express_blog",
+   "to": "framework_homepage",
+   "link_sel": "li.sidebar-logo-item a.logo-link.sidebar-nav-item",
+   "share": 1.0,
+   "presence": 1.0,
+   "links_per_page": 1.0,
+   "sample_texts": [],
+   "id": "C10",
+   "verified_presence": 1.0,
+   "labelled": false
+  },
+  {
+   "from": "express_blog",
+   "to": "framework_homepage",
+   "link_sel": "li.flex.items-center a.text.body",
+   "share": 1.0,
+   "presence": 0.5,
+   "links_per_page": 1.0,
+   "sample_texts": [],
+   "id": "C11",
+   "verified_presence": 0.5,
+   "labelled": false
+  },
+  {
+   "from": "express_blog",
+   "to": "express_documentation",
+   "link_sel": "ul.sidebar-section-list a.sidebar-nav-item.sidebar-nav-item--nested",
+   "share": 1.0,
+   "presence": 1.0,
+   "links_per_page": 3.0,
+   "sample_texts": [
+    "Overview",
+    "Overview",
+    "Overview",
+    "Overview"
+   ],
+   "id": "C8",
+   "verified_presence": 1.0,
+   "labelled": false
+  },
+  {
+   "from": "express_blog",
+   "to": "framework_homepage",
+   "link_sel": "div.flex.flex--row a.logo-link",
+   "share": 1.0,
+   "presence": 1.0,
+   "links_per_page": 1.0,
+   "sample_texts": [],
+   "id": "C9",
+   "verified_presence": 1.0,
+   "labelled": false
+  },
+  {
+   "from": "blog_index",
+   "to": "express_documentation",
+   "link_sel": "ul.sidebar-section-list a.sidebar-nav-item.sidebar-nav-item--nested",
+   "share": 1.0,
+   "presence": 1.0,
+   "links_per_page": 3.0,
+   "sample_texts": [
+    "Overview",
+    "Overview",
+    "Overview"
+   ],
+   "id": "C12",
+   "verified_presence": 1.0,
+   "labelled": false
+  },
+  {
+   "from": "blog_index",
+   "to": "framework_homepage",
+   "link_sel": "div.flex.flex--row a.logo-link",
+   "share": 1.0,
+   "presence": 1.0,
+   "links_per_page": 1.0,
+   "sample_texts": [],
+   "id": "C13",
+   "verified_presence": 1.0,
+   "labelled": false
+  },
+  {
+   "from": "blog_index",
+   "to": "framework_homepage",
+   "link_sel": "li.sidebar-logo-item a.logo-link.sidebar-nav-item",
+   "share": 1.0,
+   "presence": 1.0,
+   "links_per_page": 1.0,
+   "sample_texts": [],
+   "id": "C14",
+   "verified_presence": 1.0,
+   "labelled": false
+  },
+  {
+   "from": "express_documentation",
+   "to": "express_documentation",
+   "link_sel": "ul.sidebar-section-list a.sidebar-nav-item.sidebar-nav-item--nested",
+   "share": 1.0,
+   "presence": 1.0,
+   "links_per_page": 3.0,
+   "sample_texts": [
+    "Overview",
+    "Overview",
+    "Overview",
+    "Overview"
+   ],
+   "id": "C15",
+   "verified_presence": 1.0,
+   "labelled": false
+  },
+  {
+   "from": "express_documentation",
+   "to": "express_documentation",
+   "link_sel": "div.container a",
+   "share": 0.74,
+   "presence": 0.8,
+   "links_per_page": 2.7,
+   "sample_texts": [
+    "request",
+    "response",
+    "installation guide",
+    "express.static"
+   ],
+   "id": "C16",
+   "name": "open_related_documentation",
+   "description": "Follow an in-content documentation link, such as a request, response, or installation reference.",
+   "role": "navigate",
+   "match_by": "text",
+   "verified_presence": 1.0,
+   "labelled": true
+  },
+  {
+   "from": "express_documentation",
+   "to": "express_documentation",
+   "link_sel": "nav.doc-nav a.btn.btn--size-md",
+   "share": 1.0,
+   "presence": 0.88,
+   "links_per_page": 0.2,
+   "sample_texts": [
+    "Next Overview",
+    "Previous Overview",
+    "Next express()",
+    "Previous Overview"
+   ],
+   "id": "C17",
+   "name": "open_adjacent_documentation",
+   "description": "Open the next or previous documentation page using its labelled link.",
+   "role": "navigate",
+   "match_by": "text",
+   "verified_presence": 1.0,
+   "labelled": true
+  },
+  {
+   "from": "express_documentation",
+   "to": "framework_homepage",
+   "link_sel": "div.flex.flex--row a.logo-link",
+   "share": 1.0,
+   "presence": 1.0,
+   "links_per_page": 1.0,
+   "sample_texts": [],
+   "id": "C18",
+   "verified_presence": 1.0,
+   "labelled": false
+  },
+  {
+   "from": "express_documentation",
+   "to": "framework_homepage",
+   "link_sel": "li.sidebar-logo-item a.logo-link.sidebar-nav-item",
+   "share": 1.0,
+   "presence": 1.0,
+   "links_per_page": 1.0,
+   "sample_texts": [],
+   "id": "C19",
+   "verified_presence": 1.0,
+   "labelled": false
+  },
+  {
+   "from": "express_documentation",
+   "to": "framework_homepage",
+   "link_sel": "li.flex.items-center a.text.body",
+   "share": 1.0,
+   "presence": 1.0,
+   "links_per_page": 1.0,
+   "sample_texts": [],
+   "id": "C20",
+   "verified_presence": 1.0,
+   "labelled": false
+  },
+  {
+   "from": "framework_homepage",
+   "to": "express_documentation",
+   "link_sel": "ul.sidebar-section-list a.sidebar-nav-item.sidebar-nav-item--nested",
+   "share": 1.0,
+   "presence": 1.0,
+   "links_per_page": 3.0,
+   "sample_texts": [
+    "Overview",
+    "Overview",
+    "Overview"
+   ],
+   "id": "C21",
+   "name": "open_overview",
+   "description": "Open the linked Express overview.",
+   "role": "navigate",
+   "match_by": "text",
+   "verified_presence": 1.0,
+   "labelled": true
+  },
+  {
+   "from": "framework_homepage",
+   "to": "framework_homepage",
+   "link_sel": "div.flex.flex--row a.logo-link",
+   "share": 1.0,
+   "presence": 1.0,
+   "links_per_page": 1.0,
+   "sample_texts": [],
+   "id": "C22",
+   "verified_presence": 1.0,
+   "labelled": false
+  },
+  {
+   "from": "framework_homepage",
+   "to": "framework_homepage",
+   "link_sel": "li.sidebar-logo-item a.logo-link.sidebar-nav-item",
+   "share": 1.0,
+   "presence": 1.0,
+   "links_per_page": 1.0,
+   "sample_texts": [],
+   "id": "C23",
+   "verified_presence": 1.0,
+   "labelled": false
+  }
+ ],
+ "site_actions": [],
+ "probes": [],
+ "pages": [
+  {
+   "url": "https://expressjs.com/",
+   "title": "Express.js \u00b7 Node.js web application framework",
+   "h1": "Fast, unopinionated, minimalist web framework for Node.js",
+   "headings": [
+    "Express is now observable by design",
+    "Fast, unopinionated, minimalist web framework for Node.js",
+    "Clarity over complexity. For every developer.",
+    "Web Applications",
+    "APIs",
+    "Performance",
+    "Middleware"
+   ],
+   "template": "framework_homepage"
+  },
+  {
+   "url": "https://expressjs.com/en/5x/starter/installing/",
+   "title": "Installing \u00b7 Express.js 5.x",
+   "h1": "Installing",
+   "headings": [
+    "Installing",
+    "TypeScript",
+    "Warning",
+    "Note"
+   ],
+   "template": "express_documentation"
+  },
+  {
+   "url": "https://expressjs.com/en/guide/database-integration/",
+   "title": "Database integration \u00b7 Express.js",
+   "h1": "Database integration",
+   "headings": [
+    "Database integration",
+    "SQLite",
+    "Example",
+    "Other databases",
+    "ORMs and query builders",
+    "Best practices",
+    "Create connections once and reuse them",
+    "Use parameterized queries",
+    "Keep credentials out of your code",
+    "Handle database errors"
+   ],
+   "template": "express_documentation"
+  },
+  {
+   "url": "https://expressjs.com/en/resources/",
+   "title": "Resources \u00b7 Express.js",
+   "h1": "Resources",
+   "headings": [
+    "Resources",
+    "Community",
+    "Contributing to Express",
+    "Glossary",
+    "Utilities",
+    "Middleware"
+   ],
+   "template": "express_documentation"
+  },
+  {
+   "url": "https://expressjs.com/en/blog/",
+   "title": "Express Blog \u00b7 Express.js",
+   "h1": "Blog",
+   "headings": [
+    "Blog",
+    "Express is now observable by design",
+    "October 2026 Security Releases",
+    "CVE-2026-111181: Denial of service in body-parser",
+    "September 2026 Security Releases",
+    "Express is joining the OpenJS CNA coordinated break",
+    "August 2026 Security Releases"
+   ],
+   "template": "blog_index"
+  },
+  {
+   "url": "https://expressjs.com/en/guide/migrating-4/",
+   "title": "Moving to Express 4 \u00b7 Express.js",
+   "h1": "Moving to Express 4",
+   "headings": [
+    "Moving to Express 4",
+    "Changes in Express 4",
+    "Changes to Express core and middleware system",
+    "The routing system",
+    "Other changes",
+    "Example app migration",
+    "Version 3 app",
+    "Process",
+    "Version 4 app",
+    "Note"
+   ],
+   "template": "express_documentation"
+  },
+  {
+   "url": "https://expressjs.com/en/5x/starter/hello-world/",
+   "title": "Hello world example \u00b7 Express.js 5.x",
+   "h1": "Hello world example",
+   "headings": [
+    "Hello world example",
+    "Note",
+    "Running Locally",
+    "Caution"
+   ],
+   "template": "express_documentation"
+  },
+  {
+   "url": "https://expressjs.com/en/5x/starter/generator/",
+   "title": "Express application generator \u00b7 Express.js 5.x",
+   "h1": "Express application generator",
+   "headings": [
+    "Express application generator",
+    "Note"
+   ],
+   "template": "express_documentation"
+  },
+  {
+   "url": "https://expressjs.com/en/guide/migrating-5/",
+   "title": "Upgrade to Express v5 \u00b7 Express.js",
+   "h1": "Upgrade to Express v5",
+   "headings": [
+    "Upgrade to Express v5",
+    "Installation",
+    "Express 5 Codemods",
+    "Removed methods and properties",
+    "app.del()",
+    "app.param(fn)",
+    "Pluralized method names",
+    "Leading colon (:) in the name for app.param(name, fn)",
+    "req.param(name)",
+    "res.json(obj, status)"
+   ],
+   "template": "express_documentation"
+  },
+  {
+   "url": "https://expressjs.com/en/support/",
+   "title": "Version Support \u00b7 Express.js",
+   "h1": "Version Support",
+   "headings": [
+    "Version Support",
+    "Commercial Support Options"
+   ],
+   "template": "express_documentation"
+  },
+  {
+   "url": "https://expressjs.com/en/advanced/best-practice-performance/",
+   "title": "Production best practices: performance and reliability \u00b7 Express.js",
+   "h1": "Production best practices: performance and reliability",
+   "headings": [
+    "Production best practices: performance and reliability",
+    "Things to do in your code",
+    "Use gzip compression",
+    "Don\u2019t use synchronous functions",
+    "Do logging correctly",
+    "Handle exceptions properly",
+    "Use worker threads for CPU-intensive tasks",
+    "Things to do in your environment / setup",
+    "Set NODE_ENV to \u201cproduction\u201d",
+    "Use the latest LTS version of Node.js"
+   ],
+   "template": "express_documentation"
+  },
+  {
+   "url": "https://expressjs.com/en/5x/starter/basic-routing/",
+   "title": "Basic routing \u00b7 Express.js 5.x",
+   "h1": "Basic routing",
+   "headings": [
+    "Basic routing",
+    "Caution"
+   ],
+   "template": "express_documentation"
+  },
+  {
+   "url": "https://expressjs.com/en/5x/starter/static-files/",
+   "title": "Serving static files in Express \u00b7 Express.js 5.x",
+   "h1": "Serving static files in Express",
+   "headings": [
+    "Serving static files in Express",
+    "Note",
+    "Note"
+   ],
+   "template": "express_documentation"
+  },
+  {
+   "url": "https://expressjs.com/en/advanced/best-practice-security/",
+   "title": "Production Best Practices: Security \u00b7 Express.js",
+   "h1": "Production Best Practices: Security",
+   "headings": [
+    "Production Best Practices: Security",
+    "Note",
+    "Don\u2019t use deprecated or vulnerable versions of Express",
+    "Use TLS",
+    "Do not trust user input",
+    "Prevent open redirects",
+    "Use Helmet",
+    "Reduce fingerprinting",
+    "Note",
+    "Use cookies securely"
+   ],
+   "template": "express_documentation"
+  },
+  {
+   "url": "https://expressjs.com/en/advanced/healthcheck-graceful-shutdown/",
+   "title": "Health Checks and Graceful Shutdown \u00b7 Express.js",
+   "h1": "Health Checks and Graceful Shutdown",
+   "headings": [
+    "Health Checks and Graceful Shutdown",
+    "Graceful shutdown",
+    "Example",
+    "Health checks"
+   ],
+   "template": "express_documentation"
+  },
+  {
+   "url": "https://expressjs.com/en/5x/starter/examples/",
+   "title": "Express examples \u00b7 Express.js 5.x",
+   "h1": "Express examples",
+   "headings": [
+    "Express examples",
+    "Additional examples",
+    "Warning"
+   ],
+   "template": "express_documentation"
+  },
+  {
+   "url": "https://expressjs.com/en/5x/starter/faq/",
+   "title": "FAQ \u00b7 Express.js 5.x",
+   "h1": "FAQ",
+   "headings": [
+    "FAQ",
+    "How should I structure my application?",
+    "How do I define models?",
+    "How can I authenticate users?",
+    "Which template engines does Express support?",
+    "How do I handle 404 responses?",
+    "How do I setup an error handler?",
+    "How do I render plain HTML?",
+    "What version of Node.js does Express require?"
+   ],
+   "template": "express_documentation"
+  },
+  {
+   "url": "https://expressjs.com/en/advanced/security-updates/",
+   "title": "Security updates \u00b7 Express.js",
+   "h1": "Security updates",
+   "headings": [
+    "Security updates",
+    "Caution",
+    "Note",
+    "4.x",
+    "3.x",
+    "Warning"
+   ],
+   "template": "express_documentation"
+  },
+  {
+   "url": "https://expressjs.com/en/api/",
+   "title": "5.x API Reference \u00b7 Express.js",
+   "h1": "5.x API Reference",
+   "headings": [
+    "5.x API Reference",
+    "Note",
+    "express()",
+    "Application Object",
+    "Request Object",
+    "Response Object",
+    "Router"
+   ],
+   "template": "express_documentation"
+  },
+  {
+   "url": "https://expressjs.com/en/5x/api/",
+   "title": "5.x API Reference \u00b7 Express.js 5.x",
+   "h1": "5.x API Reference",
+   "headings": [
+    "5.x API Reference",
+    "Note",
+    "express()",
+    "Application Object",
+    "Request Object",
+    "Response Object",
+    "Router"
+   ],
+   "template": "express_documentation"
+  },
+  {
+   "url": "https://expressjs.com/en/5x/guide/routing/",
+   "title": "Routing \u00b7 Express.js 5.x",
+   "h1": "Routing",
+   "headings": [
+    "Routing",
+    "Route methods",
+    "Route paths",
+    "Note",
+    "String paths",
+    "Warning",
+    "Caution",
+    "Regular expressions",
+    "Route parameters",
+    "Named parameters"
+   ],
+   "template": "express_documentation"
+  },
+  {
+   "url": "https://expressjs.com/en/5x/guide/writing-middleware/",
+   "title": "Writing middleware for use in Express apps \u00b7 Express.js 5.x",
+   "h1": "Writing middleware for use in Express apps",
+   "headings": [
+    "Writing middleware for use in Express apps",
+    "Example",
+    "Middleware function myLogger",
+    "Caution",
+    "Middleware function requestTime",
+    "Caution",
+    "Middleware function validateCookies",
+    "Caution",
+    "Configurable middleware"
+   ],
+   "template": "express_documentation"
+  },
+  {
+   "url": "https://expressjs.com/en/resources/community/",
+   "title": "Community \u00b7 Express.js",
+   "h1": "Community",
+   "headings": [
+    "Community",
+    "Technical committee",
+    "Express is made of many modules",
+    "Issues",
+    "Examples",
+    "GitHub Discussions",
+    "Express.js Logo",
+    "Wordmark",
+    "Glyph",
+    "Kawaii"
+   ],
+   "template": "express_documentation"
+  },
+  {
+   "url": "https://expressjs.com/en/resources/glossary/",
+   "title": "Glossary \u00b7 Express.js",
+   "h1": "Glossary",
+   "headings": [
+    "Glossary",
+    "application",
+    "API",
+    "Express",
+    "libuv",
+    "middleware",
+    "Node.js",
+    "open-source, open source",
+    "Note",
+    "request"
+   ],
+   "template": "express_documentation"
+  },
+  {
+   "url": "https://expressjs.com/en/5x/guide/using-middleware/",
+   "title": "Using middleware \u00b7 Express.js 5.x",
+   "h1": "Using middleware",
+   "headings": [
+    "Using middleware",
+    "Application-level middleware",
+    "Middleware without a mount path",
+    "Middleware mounted on a path",
+    "Route handlers",
+    "Middleware sub-stacks",
+    "Multiple route handlers",
+    "Skipping to the next route",
+    "Note",
+    "Reusable middleware arrays"
+   ],
+   "template": "express_documentation"
+  },
+  {
+   "url": "https://expressjs.com/en/5x/guide/using-template-engines/",
+   "title": "Using template engines with Express \u00b7 Express.js 5.x",
+   "h1": "Using template engines with Express",
+   "headings": [
+    "Using template engines with Express",
+    "Caution"
+   ],
+   "template": "express_documentation"
+  },
+  {
+   "url": "https://expressjs.com/en/resources/contributing/",
+   "title": "Contributing to Express \u00b7 Express.js",
+   "h1": "Contributing to Express",
+   "headings": [
+    "Contributing to Express",
+    "Technical committee",
+    "Community contributing guide",
+    "Vocabulary",
+    "Logging Issues",
+    "Contributions",
+    "Becoming a Triager",
+    "Becoming a Committer",
+    "TC Process",
+    "Project Captains"
+   ],
+   "template": "express_documentation"
+  },
+  {
+   "url": "https://expressjs.com/en/resources/utils/",
+   "title": "Express utilities \u00b7 Express.js",
+   "h1": "Express utilities",
+   "headings": [
+    "Express utilities",
+    "Express utility functions"
+   ],
+   "template": "express_documentation"
+  },
+  {
+   "url": "https://expressjs.com/en/5x/guide/error-handling/",
+   "title": "Error Handling \u00b7 Express.js 5.x",
+   "h1": "Error Handling",
+   "headings": [
+    "Error Handling",
+    "Catching Errors",
+    "Errors in synchronous code",
+    "Errors in asynchronous code",
+    "Working with promise chains",
+    "Working with callback APIs",
+    "The default error handler",
+    "Note",
+    "Writing error handlers",
+    "Note"
+   ],
+   "template": "express_documentation"
+  },
+  {
+   "url": "https://expressjs.com/en/5x/guide/debugging/",
+   "title": "Debugging Express \u00b7 Express.js 5.x",
+   "h1": "Debugging Express",
+   "headings": [
+    "Debugging Express",
+    "Using debug in your own code",
+    "Setting DEBUG in your IDE",
+    "Using the Node.js inspector",
+    "Debugging the HTTP layer",
+    "Diagnostics channels",
+    "Advanced options",
+    "Note"
+   ],
+   "template": "express_documentation"
+  },
+  {
+   "url": "https://expressjs.com/en/resources/middleware/",
+   "title": "Express middleware \u00b7 Express.js",
+   "h1": "Express middleware",
+   "headings": [
+    "Express middleware",
+    "Additional middleware modules",
+    "Warning"
+   ],
+   "template": "express_documentation"
+  },
+  {
+   "url": "https://expressjs.com/en/blog/2026-11-17-express-tracing-channels/",
+   "title": "Express is now observable by design \u00b7 Express.js",
+   "h1": "Express is now observable by design",
+   "headings": [
+    "Express is now observable by design",
+    "How Express has been observed until now",
+    "Why not event emitters",
+    "Tracing channels",
+    "The Express tracing channel",
+    "What can you do with this",
+    "Measuring latency",
+    "Logging errors",
+    "Performance monitoring with spans",
+    "What this means for the ecosystem"
+   ],
+   "template": "express_blog"
+  },
+  {
+   "url": "https://expressjs.com/en/5x/guide/behind-proxies/",
+   "title": "Express behind proxies \u00b7 Express.js 5.x",
+   "h1": "Express behind proxies",
+   "headings": [
+    "Express behind proxies",
+    "Note",
+    "Warning",
+    "Warning"
+   ],
+   "template": "express_documentation"
+  },
+  {
+   "url": "https://expressjs.com/en/5x/guide/overriding-express-api/",
+   "title": "Overriding the Express API \u00b7 Express.js 5.x",
+   "h1": "Overriding the Express API",
+   "headings": [
+    "Overriding the Express API",
+    "Methods",
+    "Properties",
+    "Extending the API in TypeScript",
+    "Caution",
+    "Prototype"
+   ],
+   "template": "express_documentation"
+  },
+  {
+   "url": "https://expressjs.com/en/guide/error-handling/",
+   "title": "Error Handling \u00b7 Express.js",
+   "h1": "Error Handling",
+   "headings": [
+    "Error Handling",
+    "Catching Errors",
+    "Errors in synchronous code",
+    "Errors in asynchronous code",
+    "Working with promise chains",
+    "Working with callback APIs",
+    "The default error handler",
+    "Note",
+    "Writing error handlers",
+    "Note"
+   ],
+   "template": "express_documentation"
+  },
+  {
+   "url": "https://expressjs.com/en/guide/behind-proxies/",
+   "title": "Express behind proxies \u00b7 Express.js",
+   "h1": "Express behind proxies",
+   "headings": [
+    "Express behind proxies",
+    "Note",
+    "Warning",
+    "Warning"
+   ],
+   "template": "express_documentation"
+  },
+  {
+   "url": "https://expressjs.com/en/5x/advanced/developing-template-engines/",
+   "title": "Developing template engines for Express \u00b7 Express.js 5.x",
+   "h1": "Developing template engines for Express",
+   "headings": [
+    "Developing template engines for Express"
+   ],
+   "template": "express_documentation"
+  },
+  {
+   "url": "https://expressjs.com/en/5x/api/express/",
+   "title": "Express Object \u00b7 Express.js 5.x",
+   "h1": "Express Object",
+   "headings": [
+    "Express Object",
+    "Methods",
+    "express.json()",
+    "Warning",
+    "express.raw()",
+    "Warning",
+    "express.Router()",
+    "express.static()",
+    "Note",
+    "Note"
+   ],
+   "template": "express_documentation"
+  },
+  {
+   "url": "https://expressjs.com/en/guide/overriding-express-api/",
+   "title": "Overriding the Express API \u00b7 Express.js",
+   "h1": "Overriding the Express API",
+   "headings": [
+    "Overriding the Express API",
+    "Methods",
+    "Properties",
+    "Extending the API in TypeScript",
+    "Caution",
+    "Prototype"
+   ],
+   "template": "express_documentation"
+  },
+  {
+   "url": "https://expressjs.com/en/api/router/",
+   "title": "Router \u00b7 Express.js",
+   "h1": "Router",
+   "headings": [
+    "Router",
+    "Methods",
+    "Router()",
+    "router.all()",
+    "router.METHOD()",
+    "Note",
+    "Note",
+    "router.param()",
+    "Note",
+    "router.route()"
+   ],
+   "template": "express_documentation"
+  },
+  {
+   "url": "https://expressjs.com/en/5x/api/application/",
+   "title": "Application Object \u00b7 Express.js 5.x",
+   "h1": "Application Object",
+   "headings": [
+    "Application Object",
+    "Note",
+    "Properties",
+    "app.locals",
+    "Warning",
+    "app.mountpath",
+    "Note",
+    "app.router",
+    "Events",
+    "app.on(\u2018mount\u2019)"
+   ],
+   "template": "express_application_api"
+  },
+  {
+   "url": "https://expressjs.com/en/5x/api/request/",
+   "title": "Request Object \u00b7 Express.js 5.x",
+   "h1": "Request Object",
+   "headings": [
+    "Request Object",
+    "Properties",
+    "req.app",
+    "req.baseUrl",
+    "req.body",
+    "Warning",
+    "req.cookies",
+    "req.fresh",
+    "req.hostname",
+    "req.host"
+   ],
+   "template": "express_documentation"
+  },
+  {
+   "url": "https://expressjs.com/en/blog/2026-10-31-security-releases/",
+   "title": "October 2026 Security Releases \u00b7 Express.js",
+   "h1": "October 2026 Security Releases",
+   "headings": [
+    "October 2026 Security Releases",
+    "Warning",
+    "CVE-2026-111181 in body-parser middleware (High)",
+    "Deep dive",
+    "CVE-2026-113872 in multer middleware (High)",
+    "A note on Brotli decompression (CVE-2026-111497)",
+    "More from Express",
+    "CVE-2026-111181: Denial of service in body-parser",
+    "September 2026 Security Releases",
+    "Express is joining the OpenJS CNA coordinated break"
+   ],
+   "template": "express_blog"
+  },
+  {
+   "url": "https://expressjs.com/en/blog/2026-10-28-cve-2026-111181/",
+   "title": "CVE-2026-111181: Denial of service in body-parser \u00b7 Express.js",
+   "h1": "CVE-2026-111181: Denial of service in body-parser",
+   "headings": [
+    "CVE-2026-111181: Denial of service in body-parser",
+    "How it works",
+    "Triggering the vulnerability",
+    "Impact",
+    "Vulnerable versions",
+    "Mitigation",
+    "Warning",
+    "References",
+    "More from Express",
+    "October 2026 Security Releases"
+   ],
+   "template": "express_blog"
+  },
+  {
+   "url": "https://expressjs.com/en/5x/api/response/",
+   "title": "Response \u00b7 Express.js 5.x",
+   "h1": "Response",
+   "headings": [
+    "Response",
+    "Properties",
+    "res.app",
+    "res.headersSent",
+    "res.locals",
+    "Warning",
+    "res.req",
+    "Methods",
+    "res.append()",
+    "Note"
+   ],
+   "template": "express_documentation"
+  },
+  {
+   "url": "https://expressjs.com/en/5x/api/router/",
+   "title": "Router \u00b7 Express.js 5.x",
+   "h1": "Router",
+   "headings": [
+    "Router",
+    "Methods",
+    "Router()",
+    "router.all()",
+    "router.METHOD()",
+    "Note",
+    "Note",
+    "router.param()",
+    "Note",
+    "router.route()"
+   ],
+   "template": "express_documentation"
+  },
+  {
+   "url": "https://expressjs.com/en/blog/2026-09-30-security-releases/",
+   "title": "September 2026 Security Releases \u00b7 Express.js",
+   "h1": "September 2026 Security Releases",
+   "headings": [
+    "September 2026 Security Releases",
+    "Warning",
+    "CVE-2026-90711 in proxy-addr utility module (Critical)",
+    "CVE-2026-87776 in compression middleware (High)",
+    "CVE-2026-87908 in multiparty utility module (High)",
+    "CVE-2026-87123 in hbs template engine (Medium)",
+    "CVE-2026-87859 in morgan middleware (Medium)",
+    "CVE-2026-88932 in multer middleware (Medium)",
+    "CVE-2026-88038 in cookies utility module (Medium)",
+    "More from Express"
+   ],
+   "template": "express_blog"
+  },
+  {
+   "url": "https://expressjs.com/en/blog/2026-09-09-joining-the-openjs-cna-security-break/",
+   "title": "Express is joining the OpenJS CNA coordinated break \u00b7 Express.js",
+   "h1": "Express is joining the OpenJS CNA coordinated break",
+   "headings": [
+    "Express is joining the OpenJS CNA coordinated break",
+    "What this means for Express",
+    "More from Express",
+    "October 2026 Security Releases",
+    "CVE-2026-111181: Denial of service in body-parser",
+    "September 2026 Security Releases",
+    "Interested in writing a post? Check out our guidelines to ge"
+   ],
+   "template": "express_blog"
+  },
+  {
+   "url": "https://expressjs.com/en/resources/middleware/body-parser/",
+   "title": "body-parser middleware \u00b7 Express.js",
+   "h1": "body-parser middleware",
+   "headings": [
+    "body-parser middleware",
+    "Installation",
+    "Note",
+    "API",
+    "bodyParser.json([options])",
+    "bodyParser.raw([options])",
+    "bodyParser.text([options])",
+    "bodyParser.urlencoded([options])",
+    "Errors",
+    "content encoding unsupported"
+   ],
+   "template": "express_documentation"
+  },
+  {
+   "url": "https://expressjs.com/en/resources/middleware/compression/",
+   "title": "compression middleware \u00b7 Express.js",
+   "h1": "compression middleware",
+   "headings": [
+    "compression middleware",
+    "Install",
+    "Note",
+    "API",
+    "compression([options])",
+    "res.flush",
+    "Examples",
+    "express",
+    "Node.js HTTP server",
+    "Server-Sent Events"
+   ],
+   "template": "express_documentation"
+  },
+  {
+   "url": "https://expressjs.com/en/blog/2026-08-31-security-releases/",
+   "title": "August 2026 Security Releases \u00b7 Express.js",
+   "h1": "August 2026 Security Releases",
+   "headings": [
+    "August 2026 Security Releases",
+    "Warning",
+    "CVE-2026-16231 in hbs template engine (High)",
+    "CVE-2026-77037 in multer middleware (High)",
+    "CVE-2026-77078 in multer middleware (High)",
+    "CVE-2026-82333 in multer middleware (High)",
+    "CVE-2026-15603 in morgan middleware (Medium)",
+    "CVE-2026-77063 in multer middleware (Low)",
+    "More from Express",
+    "October 2026 Security Releases"
+   ],
+   "template": "express_blog"
+  },
+  {
+   "url": "https://expressjs.com/en/blog/2/",
+   "title": "Express Blog \u00b7 Express.js",
+   "h1": "Blog",
+   "headings": [
+    "Blog",
+    "July 2026 Security Releases",
+    "June 2026 Security Releases",
+    "May 2026 Security Releases",
+    "A New Look for Express",
+    "March 2026 Security Releases",
+    "February 2026 Security Releases"
+   ],
+   "template": "express_blog"
+  },
+  {
+   "url": "https://expressjs.com/en/resources/middleware/cookie-parser/",
+   "title": "cookie-parser middleware \u00b7 Express.js",
+   "h1": "cookie-parser middleware",
+   "headings": [
+    "cookie-parser middleware",
+    "Installation",
+    "Note",
+    "API",
+    "cookieParser(secret, options)",
+    "cookieParser.JSONCookie(str)",
+    "cookieParser.JSONCookies(cookies)",
+    "cookieParser.signedCookie(str, secret)",
+    "cookieParser.signedCookies(cookies, secret)",
+    "Example"
+   ],
+   "template": "express_documentation"
+  },
+  {
+   "url": "https://expressjs.com/en/resources/middleware/cookie-session/",
+   "title": "cookie-session middleware \u00b7 Express.js",
+   "h1": "cookie-session middleware",
+   "headings": [
+    "cookie-session middleware",
+    "Install",
+    "Note",
+    "API",
+    "cookieSession(options)",
+    "req.session",
+    "req.sessionOptions",
+    "Destroying a session",
+    "Saving a session",
+    "Examples"
+   ],
+   "template": "express_documentation"
+  },
+  {
+   "url": "https://expressjs.com/en/advanced/developing-template-engines/",
+   "title": "Developing template engines for Express \u00b7 Express.js",
+   "h1": "Developing template engines for Express",
+   "headings": [
+    "Developing template engines for Express"
+   ],
+   "template": "express_documentation"
+  }
+ ],
+ "links": [
+  {
+   "url": "https://expressjs.com/en/5x/starter/installing",
+   "texts": [
+    "Installing",
+    "Get Started",
+    "Previous Installing"
+   ]
+  },
+  {
+   "url": "https://expressjs.com/en/5x/starter/hello-world",
+   "texts": [
+    "Hello world",
+    "Next Hello world",
+    "Previous Hello world"
+   ]
+  },
+  {
+   "url": "https://expressjs.com/en/5x/starter/generator",
+   "texts": [
+    "Express generator",
+    "Next Express generator",
+    "Previous Express generator"
+   ]
+  },
+  {
+   "url": "https://expressjs.com/en/5x/starter/basic-routing",
+   "texts": [
+    "Basic routing",
+    "Next Basic routing",
+    "Previous Basic routing"
+   ]
+  },
+  {
+   "url": "https://expressjs.com/en/5x/starter/static-files",
+   "texts": [
+    "Serving static files",
+    "Next Serving static files",
+    "Previous Serving static files"
+   ]
+  },
+  {
+   "url": "https://expressjs.com/en/5x/starter/examples",
+   "texts": [
+    "Examples",
+    "Next Examples",
+    "Previous Examples"
+   ]
+  },
+  {
+   "url": "https://expressjs.com/en/5x/starter/faq",
+   "texts": [
+    "FAQ",
+    "Next FAQ",
+    "Previous FAQ"
+   ]
+  },
+  {
+   "url": "https://expressjs.com/en/5x/guide/routing",
+   "texts": [
+    "Routing",
+    "Next Routing",
+    "Previous Routing"
+   ]
+  },
+  {
+   "url": "https://expressjs.com/en/5x/guide/writing-middleware",
+   "texts": [
+    "Writing middleware",
+    "Next Writing middleware",
+    "Previous Writing middleware"
+   ]
+  },
+  {
+   "url": "https://expressjs.com/en/5x/guide/using-middleware",
+   "texts": [
+    "Using middleware",
+    "Next Using middleware",
+    "Previous Using middleware"
+   ]
+  },
+  {
+   "url": "https://expressjs.com/en/5x/guide/using-template-engines",
+   "texts": [
+    "Using template engines",
+    "Next Using template engines",
+    "Previous Using template engines"
+   ]
+  },
+  {
+   "url": "https://expressjs.com/en/5x/guide/error-handling",
+   "texts": [
+    "Error handling",
+    "Next Error handling",
+    "Previous Error handling"
+   ]
+  },
+  {
+   "url": "https://expressjs.com/en/5x/guide/debugging",
+   "texts": [
+    "Debugging",
+    "Next Debugging",
+    "Previous Debugging"
+   ]
+  },
+  {
+   "url": "https://expressjs.com/en/5x/guide/behind-proxies",
+   "texts": [
+    "Behind proxies",
+    "Next Behind proxies"
+   ]
+  },
+  {
+   "url": "https://expressjs.com/en/guide/database-integration",
+   "texts": [
+    "Database integration",
+    "Next Database integration",
+    "Previous Database integration"
+   ]
+  },
+  {
+   "url": "https://expressjs.com/en/5x/guide/overriding-express-api",
+   "texts": [
+    "Overriding the Express API"
+   ]
+  },
+  {
+   "url": "https://expressjs.com/en/guide/migrating-4",
+   "texts": [
+    "Moving to Express 4",
+    "Previous Moving to Express 4",
+    "Next Moving to Express 4"
+   ]
+  },
+  {
+   "url": "https://expressjs.com/en/guide/migrating-5",
+   "texts": [
+    "Moving to Express 5",
+    "Next Moving to Express 5",
+    "Previous Moving to Express 5"
+   ]
+  },
+  {
+   "url": "https://expressjs.com/en/5x/advanced/developing-template-engines",
+   "texts": [
+    "Building template engines"
+   ]
+  },
+  {
+   "url": "https://expressjs.com/en/advanced/best-practice-performance",
+   "texts": [
+    "Performance best practices",
+    "Previous Performance best practices",
+    "Next Performance best practices"
+   ]
+  },
+  {
+   "url": "https://expressjs.com/en/advanced/best-practice-security",
+   "texts": [
+    "Security best practices",
+    "Next Security best practices",
+    "Previous Security best practices"
+   ]
+  },
+  {
+   "url": "https://expressjs.com/en/advanced/healthcheck-graceful-shutdown",
+   "texts": [
+    "Health checks & graceful shutdown",
+    "Next Health checks & graceful shutdown",
+    "Previous Health checks & graceful shutdown"
+   ]
+  },
+  {
+   "url": "https://expressjs.com/en/advanced/security-updates",
+   "texts": [
+    "Security updates",
+    "Next Security updates",
+    "Previous Security updates"
+   ]
+  },
+  {
+   "url": "https://expressjs.com/en/5x/api",
+   "texts": [
+    "Overview",
+    "API",
+    "Previous API"
+   ]
+  },
+  {
+   "url": "https://expressjs.com/en/5x/api/express",
+   "texts": [
+    "Methods"
+   ]
+  },
+  {
+   "url": "https://expressjs.com/en/5x/api/application",
+   "texts": [
+    "Overview",
+    "Properties",
+    "Events"
+   ]
+  },
+  {
+   "url": "https://expressjs.com/en/5x/api/request",
+   "texts": [
+    "Overview",
+    "Properties",
+    "Methods"
+   ]
+  },
+  {
+   "url": "https://expressjs.com/en/5x/api/response",
+   "texts": [
+    "Overview",
+    "Properties",
+    "Methods"
+   ]
+  },
+  {
+   "url": "https://expressjs.com/en/5x/api/router",
+   "texts": [
+    "Overview",
+    "Methods",
+    "Next Router"
+   ]
+  },
+  {
+   "url": "https://expressjs.com/en/resources/community",
+   "texts": [
+    "Community",
+    "Next Community",
+    "Previous Community"
+   ]
+  },
+  {
+   "url": "https://expressjs.com/en/resources/glossary",
+   "texts": [
+    "Glossary",
+    "Next Glossary",
+    "Previous Glossary"
+   ]
+  },
+  {
+   "url": "https://expressjs.com/en/resources/contributing",
+   "texts": [
+    "Contributing",
+    "Next Contributing",
+    "Previous Contributing"
+   ]
+  },
+  {
+   "url": "https://expressjs.com/en/resources/utils",
+   "texts": [
+    "Utilities",
+    "Next Utilities",
+    "Previous Utilities"
+   ]
+  },
+  {
+   "url": "https://expressjs.com/en/resources/middleware/body-parser",
+   "texts": [
+    "body-parser",
+    "Next body-parser",
+    "Previous body-parser"
+   ]
+  },
+  {
+   "url": "https://expressjs.com/en/resources/middleware/compression",
+   "texts": [
+    "compression",
+    "Next compression",
+    "Previous compression"
+   ]
+  },
+  {
+   "url": "https://expressjs.com/en/resources/middleware/cookie-parser",
+   "texts": [
+    "cookie-parser",
+    "Next cookie-parser",
+    "Previous cookie-parser"
+   ]
+  },
+  {
+   "url": "https://expressjs.com/en/resources/middleware/cookie-session",
+   "texts": [
+    "cookie-session",
+    "Next cookie-session"
+   ]
+  },
+  {
+   "url": "https://expressjs.com/en/resources/middleware/cors",
+   "texts": [
+    "cors",
+    "Next cors"
+   ]
+  },
+  {
+   "url": "https://expressjs.com/en/resources/middleware/errorhandler",
+   "texts": [
+    "errorhandler"
+   ]
+  },
+  {
+   "url": "https://expressjs.com/en/resources/middleware/method-override",
+   "texts": [
+    "method-override"
+   ]
+  },
+  {
+   "url": "https://expressjs.com/en/resources/middleware/morgan",
+   "texts": [
+    "morgan"
+   ]
+  },
+  {
+   "url": "https://expressjs.com/en/resources/middleware/multer",
+   "texts": [
+    "multer"
+   ]
+  },
+  {
+   "url": "https://expressjs.com/en/resources/middleware/response-time",
+   "texts": [
+    "response-time"
+   ]
+  },
+  {
+   "url": "https://expressjs.com/en/resources/middleware/serve-favicon",
+   "texts": [
+    "serve-favicon"
+   ]
+  },
+  {
+   "url": "https://expressjs.com/en/resources/middleware/serve-index",
+   "texts": [
+    "serve-index"
+   ]
+  },
+  {
+   "url": "https://expressjs.com/en/resources/middleware/serve-static",
+   "texts": [
+    "serve-static"
+   ]
+  },
+  {
+   "url": "https://expressjs.com/en/resources/middleware/session",
+   "texts": [
+    "session"
+   ]
+  },
+  {
+   "url": "https://expressjs.com/en/resources/middleware/timeout",
+   "texts": [
+    "timeout"
+   ]
+  },
+  {
+   "url": "https://expressjs.com/en/resources/middleware/vhost",
+   "texts": [
+    "vhost"
+   ]
+  },
+  {
+   "url": "https://expressjs.com/en/blog",
+   "texts": [
+    "Blog",
+    "Previous"
+   ]
+  },
+  {
+   "url": "https://expressjs.com/en/support",
+   "texts": [
+    "Support"
+   ]
+  },
+  {
+   "url": "https://expressjs.com/en/blog/2026-11-17-express-tracing-channels",
+   "texts": [
+    "Check out our latest blog",
+    "Announcements Express is now observable by design \u2026"
+   ]
+  },
+  {
+   "url": "https://expressjs.com/en/guide/error-handling",
+   "texts": [
+    "error-handling middleware"
+   ]
+  },
+  {
+   "url": "https://expressjs.com/en/guide/behind-proxies",
+   "texts": [
+    "Previous Behind proxies"
+   ]
+  },
+  {
+   "url": "https://expressjs.com/en/guide/overriding-express-api",
+   "texts": [
+    "Next Overriding the Express API",
+    "Previous Overriding the Express API"
+   ]
+  },
+  {
+   "url": "https://expressjs.com/en/api/router",
+   "texts": [
+    "Previous Router"
+   ]
+  },
+  {
+   "url": "https://expressjs.com/en/blog/2026-10-31-security-releases",
+   "texts": [
+    "Security October 2026 Security Releases Ulises Gas\u2026"
+   ]
+  },
+  {
+   "url": "https://expressjs.com/en/blog/2026-10-28-cve-2026-111181",
+   "texts": [
+    "Security CVE-2026-111181: Denial of service in bod\u2026"
+   ]
+  },
+  {
+   "url": "https://expressjs.com/en/blog/2026-09-30-security-releases",
+   "texts": [
+    "Security September 2026 Security Releases Ulises G\u2026"
+   ]
+  },
+  {
+   "url": "https://expressjs.com/en/blog/2026-09-09-joining-the-openjs-cna-security-break",
+   "texts": [
+    "Security Express is joining the OpenJS CNA coordin\u2026"
+   ]
+  },
+  {
+   "url": "https://expressjs.com/en/blog/2026-08-31-security-releases",
+   "texts": [
+    "Security August 2026 Security Releases Ulises Gasc\u2026"
+   ]
+  },
+  {
+   "url": "https://expressjs.com/en/blog/2",
+   "texts": [
+    "Next"
+   ]
+  },
+  {
+   "url": "https://expressjs.com/en/4x/api/router/",
+   "texts": [
+    "Router() documentation"
+   ]
+  },
+  {
+   "url": "https://expressjs.com/en/4x/api/application/",
+   "texts": [
+    "app.param"
+   ]
+  },
+  {
+   "url": "https://expressjs.com/en/advanced/developing-template-engines",
+   "texts": [
+    "Next Building template engines",
+    "Previous Building template engines"
+   ]
+  },
+  {
+   "url": "https://expressjs.com/en/4x/api/",
+   "texts": [
+    "v4.x",
+    "Express 4.x"
+   ]
+  },
+  {
+   "url": "https://expressjs.com/en/3x/api/",
+   "texts": [
+    "v3.x"
+   ]
+  },
+  {
+   "url": "https://expressjs.com/en/resources/middleware/serve-static/",
+   "texts": [
+    "serve-static"
+   ]
+  },
+  {
+   "url": "https://expressjs.com/en/api",
+   "texts": [
+    "Next API",
+    "API"
+   ]
+  },
+  {
+   "url": "https://expressjs.com/en/resources",
+   "texts": [
+    "Resources"
+   ]
+  },
+  {
+   "url": "https://expressjs.com/en/resources/middleware/cors/",
+   "texts": [
+    "cors"
+   ]
+  },
+  {
+   "url": "https://expressjs.com/en/resources/middleware/errorhandler/",
+   "texts": [
+    "errorhandler"
+   ]
+  },
+  {
+   "url": "https://expressjs.com/en/resources/middleware/method-override/",
+   "texts": [
+    "method-override"
+   ]
+  },
+  {
+   "url": "https://expressjs.com/en/resources/middleware/morgan/",
+   "texts": [
+    "morgan"
+   ]
+  },
+  {
+   "url": "https://expressjs.com/en/resources/middleware/multer/",
+   "texts": [
+    "multer"
+   ]
+  },
+  {
+   "url": "https://expressjs.com/en/resources/middleware/response-time/",
+   "texts": [
+    "response-time"
+   ]
+  },
+  {
+   "url": "https://expressjs.com/en/resources/middleware/serve-favicon/",
+   "texts": [
+    "serve-favicon"
+   ]
+  },
+  {
+   "url": "https://expressjs.com/en/resources/middleware/serve-index/",
+   "texts": [
+    "serve-index"
+   ]
+  },
+  {
+   "url": "https://expressjs.com/en/resources/middleware/session/",
+   "texts": [
+    "session"
+   ]
+  },
+  {
+   "url": "https://expressjs.com/en/resources/middleware/timeout/",
+   "texts": [
+    "timeout"
+   ]
+  },
+  {
+   "url": "https://expressjs.com/en/resources/middleware/vhost/",
+   "texts": [
+    "vhost"
+   ]
+  },
+  {
+   "url": "https://expressjs.com/en/blog/2026-05-18-a-new-look-for-express",
+   "texts": [
+    "Announcements A New Look for Express Sebastian Bel\u2026"
+   ]
+  },
+  {
+   "url": "https://expressjs.com/en/blog/2025-05-16-express-cleanup-legacy-packages",
+   "texts": [
+    "Announcements Spring Cleaning in Express.js: Depre\u2026"
+   ]
+  },
+  {
+   "url": "https://expressjs.com/en/blog/2025-03-31-v5-1-latest-release",
+   "texts": [
+    "Announcements Express@5.1.0: Now the Default on np\u2026"
+   ]
+  },
+  {
+   "url": "https://expressjs.com/en/blog/write-post",
+   "texts": [
+    "Read the guidelines"
+   ]
+  },
+  {
+   "url": "https://expressjs.com/en/resources/middleware",
+   "texts": [
+    "Middleware"
+   ]
+  },
+  {
+   "url": "https://expressjs.com/en/blog/2026-07-31-security-releases",
+   "texts": [
+    "Security July 2026 Security Releases Ulises Gascon\u2026"
+   ]
+  },
+  {
+   "url": "https://expressjs.com/en/blog/2026-06-30-security-releases",
+   "texts": [
+    "Security June 2026 Security Releases Ulises Gascon\u2026"
+   ]
+  },
+  {
+   "url": "https://expressjs.com/en/blog/2026-05-31-security-releases",
+   "texts": [
+    "Security May 2026 Security Releases Ulises Gascon \u2026"
+   ]
+  },
+  {
+   "url": "https://expressjs.com/en/blog/2026-03-30-security-releases",
+   "texts": [
+    "Security March 2026 Security Releases Ulises Gasco\u2026"
+   ]
+  },
+  {
+   "url": "https://expressjs.com/en/blog/2026-02-27-security-releases",
+   "texts": [
+    "Security February 2026 Security Releases Ulises Ga\u2026"
+   ]
+  },
+  {
+   "url": "https://expressjs.com/en/blog/3",
+   "texts": [
+    "Next"
+   ]
+  }
+ ],
+ "version": 1,
+ "parent": null
+}

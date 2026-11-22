@@ -1,0 +1,17 @@
+{
+ "base_url": "https://docs.godotengine.org/",
+ "seeds": [
+  "https://docs.godotengine.org/en/stable/"
+ ],
+ "allow": "^https?://([a-z0-9-]+\\.)*godotengine\\.org(/|$)",
+ "deny": "(?i)/(log-?in|log-?out|sign-?in|sign-?up|register|account|cart|checkout|admin|edit|delete|subscribe|unsubscribe|password)(/|$|\\?)|[?&](action=edit|replytocom|share)=|\\.(pdf|zip|gz|tgz|tar|exe|dmg|msi|deb|rpm|jpg|jpeg|png|gif|svg|webp|mp4|mp3|css|js|xml|json|txt)(\\?|$)|^mailto:",
+ "max_pages": 60,
+ "per_shape": 25,
+ "probe_terms": [
+  "getting started",
+  "install",
+  "test"
+ ],
+ "delay_s": 0.7,
+ "auto": true
+}

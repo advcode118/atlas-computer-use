@@ -1,0 +1,295 @@
+"""Offline checks for the call-level speedups (21 Nov): batch match, speculative overlap of the match call, and
+parallel candidate writes. Fake model, fake browser; no spend, no network. All three are off by default."""
+import threading
+import time
+
+import pytest
+
+from atlas import scriptgen as sg
+from atlas import store
+
+SITE = "books.toscrape.com"
+EX = "What does the book 'Sharp Objects' cost?"
+SHAPES = [{"key": "k1", "shape": "price of the book {title}", "slots": {"title": "Sharp Objects"}, "example_task": EX,
+           "path": "/x.py", "fixed": {}},
+          {"key": "k2", "shape": "UPC of the book {title}", "slots": {"title": "Sharp Objects"},
+           "example_task": "Give the UPC of the book 'Sharp Objects'.", "path": "/y.py", "fixed": {}}]
+
+
+CODE = "def run(page, params):\n    return find_text(page, params['title'])"
+
+
+def r(j, usd=0.001):
+    return {"json": j, "text": "", "usd": usd, "latency_s": 0.01}
+
+
+# --- 1. batch match -----------------------------------------------------------------------------------------------
+
+def test_match_batch_applies_the_single_match_checks(monkeypatch):
+    tasks = [{"id": "a", "site": SITE, "task": "How much is 'Tipping the Velvet'?"},
+             {"id": "b", "site": SITE, "task": "Price of 'Soumission' please"},
+             {"id": "c", "site": SITE, "task": "UPC for 'Sharp Objects'?"},
+             {"id": "d", "site": SITE, "task": "Who wrote 'Sharp Objects'?"}]
+    seen = []
+
+    def call(model, system, user, **kw):
+        seen.append((system, user))
+        return r({"matches": [
+            {"task": 1, "key": "k1", "params": {"title": "Tipping the Velvet"}},     # fine
+            {"task": "2", "key": "k1", "params": {"title": "Submission"}},           # not verbatim in task 2
+            {"task": 3, "key": "k2", "params": {"name": "Sharp Objects"}},           # wrong slot name
+        ]})  # task 4 left out of the reply -> a miss
+    monkeypatch.setattr(sg.llm, "call", call)
+    got = sg.match_batch(tasks, SHAPES, "fake")
+    assert len(seen) == 1 and seen[0][0] is sg.MATCHER_BATCH and "4. Who wrote" in seen[0][1]
+    assert got[0][0]["key"] == "k1" and got[0][1] == {"title": "Tipping the Velvet"}
+    assert got[1][0] is None and "verbatim" in got[1][2]
+    assert got[2][0] is None and "slots" in got[2][2]
+    assert got[3][0] is None and "no entry" in got[3][2]
+
+
+def test_match_batch_value_must_be_in_its_own_task(monkeypatch):
+    """A value copied from ANOTHER task of the batch is refused (each task is checked against its own text)."""
+    tasks = [{"task": "How much is 'Tipping the Velvet'?"}, {"task": "How much is 'Soumission'?"}]
+    monkeypatch.setattr(sg.llm, "call", lambda *a, **k: r({"matches": [
+        {"task": 1, "key": "k1", "params": {"title": "Tipping the Velvet"}},
+        {"task": 2, "key": "k1", "params": {"title": "Tipping the Velvet"}}]}))
+    got = sg.match_batch(tasks, SHAPES, "fake")
+    assert got[0][0] and got[1][0] is None
+
+
+def test_match_batch_unreadable_reply_is_all_misses(monkeypatch):
+    monkeypatch.setattr(sg.llm, "call", lambda *a, **k: {"json": None, "text": "??", "usd": 0.001, "latency_s": 0.1})
+    assert [h for h, _, _ in sg.match_batch([{"task": "x"}, {"task": "y"}], SHAPES, "fake")] == [None, None]
+
+
+# --- fake world for solve_script ----------------------------------------------------------------------------------
+
+class World:
+    """Fake model (by prompt kind) and fake browser keyed by the title slot. Records every call and run."""
+
+    def __init__(self, monkeypatch, tmp_path):
+        monkeypatch.setattr(store, "DB", tmp_path / "t.db")
+        monkeypatch.setattr(sg, "OUT", tmp_path / "gen")
+        m = {"site": SITE, "base_url": "https://books.toscrape.com/", "version": 1, "templates": [], "connectors": [],
+             "site_actions": [], "pages": [], "links": []}
+        monkeypatch.setattr(store, "get", lambda site: m)
+        monkeypatch.setattr(sg, "map_context", lambda *a: "MAP")
+        monkeypatch.setattr(sg, "final_template", lambda m, url: "book")
+        c = store.conn()
+        c.execute(f"INSERT INTO active VALUES ('{SITE}', 1, 'now', 'test')")
+        c.commit()
+        self.pages = {"Sharp Objects": "£47.82", "Tipping the Velvet": "£53.74", "Soumission": "£50.10"}
+        self.calls, self.runs, self.lock, self.tmp = [], [], threading.Lock(), tmp_path
+        self.match = None          # matcher reply
+        self.verdict = lambda answer: "pass"
+        self.write_delay = {}      # writer id -> seconds
+        self.write_title = lambda wid: "Sharp Objects"  # the slot value the writer's script runs with
+        monkeypatch.setattr(sg.llm, "call", self.call)
+        monkeypatch.setattr(sg, "execute", self.execute)
+        monkeypatch.setattr(sg, "_code_of", lambda p: "CODE")
+        sg.PREMATCHED.clear()
+        sg.BACKGROUND.clear()
+
+    def call(self, model, system, user, **kw):
+        if system is sg.MATCHER:
+            kind, j = "match", dict(self.match or {"key": ""})
+        elif system is sg.MATCHER_BATCH:
+            kind, j = "match_batch", {"matches": [{"task": 1, **(self.match or {"key": ""})}]}
+        elif system is sg.VERIFIER:
+            ans = user.split("Answer returned: ")[1].split("\n")[0].strip("'")
+            kind, j = "verify", {"verdict": self.verdict(ans), "answer_span": "", "reason": "fake", "next": ""}
+        else:
+            wid = 2 if sg.DIVERSE in user else 1
+            kind = f"write{wid}" if kw.get("tag", "").count(":p") else "write"
+            time.sleep(self.write_delay.get(wid, 0))
+            j = {"shape": "price of the book {title}", "params": {"title": self.write_title(wid)},
+                 "code": CODE}
+        with self.lock:
+            self.calls.append(kind)
+        return r(j, usd={"match": 0.001, "match_batch": 0.002, "verify": 0.005}.get(kind, 0.0128))
+
+    def execute(self, path, key=None, params=None, timeout=90):
+        title = (params or {}).get("title")
+        with self.lock:
+            self.runs.append((str(path), title))
+        time.sleep(0.05)
+        ans = self.pages.get(title, "")
+        return {"answer": ans or None, "final_url": "https://books.toscrape.com/catalogue/x/index.html",
+                "final_text": f"{title} {ans} In stock", "error": None if ans else "not found", "run_s": 0.05}
+
+    def seed(self, shapes=SHAPES):
+        for s in shapes:  # the script files only need to exist; the fake browser never reads them
+            path = self.tmp / s["path"].strip("/")
+            path.write_text("# fake", encoding="utf-8")
+            store.save_shape(SITE, s["shape"], "book", s["slots"], str(path), sg.answer_sig("£47.82"), s["example_task"])
+
+    def task(self, text, tid="t"):
+        return {"id": tid, "site": SITE, "start_url": "https://books.toscrape.com/", "task": text}
+
+
+@pytest.fixture
+def world(monkeypatch, tmp_path):
+    for k in ("ATLAS_MATCH_BATCH", "ATLAS_SPEC", "ATLAS_SPEC_WRITE", "ATLAS_WRITES_PARALLEL"):
+        monkeypatch.delenv(k, raising=False)
+    return World(monkeypatch, tmp_path)
+
+
+def test_prematch_replaces_the_match_call_when_on(world, monkeypatch):
+    world.seed()
+    k1 = next(s["key"] for s in store.shapes_for(SITE) if s["shape"].startswith("price"))
+    world.match = {"key": k1, "params": {"title": "Tipping the Velvet"}}
+    t = world.task("How much is 'Tipping the Velvet' to buy?")
+    assert sg.prematch([t, world.task(EX)], "fake") == {SITE: 1}  # the example wording is filled by pattern
+    assert world.calls == ["match_batch"]
+    monkeypatch.setenv("ATLAS_MATCH_BATCH", "1")
+    got = sg.solve_script(t, "fake", reuse=True)
+    assert got["reuse"] == "shape" and got["match"]["by"] == "batch" and got["answer"] == "£53.74"
+    assert world.calls == ["match_batch", "verify"] and got["usd"] == pytest.approx(0.002 + 0.005)
+
+
+def test_prematch_is_ignored_when_off(world):
+    world.seed()
+    k1 = next(s["key"] for s in store.shapes_for(SITE) if s["shape"].startswith("price"))
+    world.match = {"key": k1, "params": {"title": "Tipping the Velvet"}}
+    t = world.task("How much is 'Tipping the Velvet' to buy?")
+    sg.prematch([t], "fake")
+    got = sg.solve_script(t, "fake", reuse=True)
+    assert got["match"]["by"] == "model" and world.calls == ["match_batch", "match", "verify"]
+
+
+# --- 2. speculative overlap ---------------------------------------------------------------------------------------
+
+def test_spec_guess_needs_every_example_value_in_the_task():
+    hit, p = sg.spec_guess("How much does 'sharp  objects' cost in the shop?", SHAPES)
+    assert hit["key"] == "k1" and p == {"title": "sharp  objects"}  # the task's own spelling
+    assert sg.spec_guess("How much does 'Soumission' cost?", SHAPES) == (None, {})  # new value: no guess
+
+
+def test_spec_run_is_used_when_the_matcher_agrees(world, monkeypatch):
+    monkeypatch.setenv("ATLAS_SPEC", "1")
+    monkeypatch.setenv("ATLAS_INTENT", "0")  # spec is the mechanism under test; intent is tested in test_drift
+    world.seed()
+    k1 = next(s["key"] for s in store.shapes_for(SITE) if s["shape"].startswith("price"))
+    world.match = {"key": k1, "params": {"title": "Sharp Objects"}}
+    got = sg.solve_script(world.task("What does the book 'Sharp Objects' cost in the shop?"), "fake", reuse=True)
+    assert got["reuse"] == "shape" and got["answer"] == "£47.82"
+    assert got["spec"] == {"run": k1, "run_used": True}
+    assert len(world.runs) == 1 and world.calls == ["match", "verify"]
+
+
+def test_spec_run_is_thrown_away_when_the_matcher_disagrees(world, monkeypatch):
+    """The matcher, not the guess, decides: a different slot value means the script runs again with the matcher's."""
+    monkeypatch.setenv("ATLAS_SPEC", "1")
+    monkeypatch.setenv("ATLAS_INTENT", "0")  # spec is the mechanism under test; intent is tested in test_drift
+    world.seed()
+    k1 = next(s["key"] for s in store.shapes_for(SITE) if s["shape"].startswith("price"))
+    world.match = {"key": k1, "params": {"title": "Tipping the Velvet"}}
+    got = sg.solve_script(world.task("What does the book 'Tipping the Velvet' cost, now that 'Sharp Objects' is sold out?"), "fake",
+                          reuse=True)
+    assert got["answer"] == "£53.74" and got["spec"]["run_used"] is False
+    assert [t for _, t in world.runs] == ["Sharp Objects", "Tipping the Velvet"]
+
+
+def test_spec_run_wasted_when_matcher_misses_then_write(world, monkeypatch):
+    monkeypatch.setenv("ATLAS_SPEC", "1")
+    world.seed()
+    world.match = {"key": ""}
+    got = sg.solve_script(world.task("How much is the book 'Sharp Objects' in the shop?"), "fake", reuse=True)
+    assert got["spec"]["run_used"] is False and got["reuse"] is None and got["verified"]
+    assert world.calls == ["match", "write", "verify"] and len(world.runs) == 2
+
+
+def test_spec_write_used_when_the_matcher_misses(world, monkeypatch):
+    monkeypatch.setenv("ATLAS_SPEC", "1")
+    monkeypatch.setenv("ATLAS_SPEC_WRITE", "1")
+    world.seed()
+    world.match = {"key": ""}
+    got = sg.solve_script(world.task("Which category is 'Soumission' in?"), "fake", reuse=True)
+    assert got["spec"] == {"write": True, "write_used": True} and got["verified"]
+    assert sorted(world.calls) == ["match", "verify", "write"] and got["llm_calls"] == 3
+
+
+def test_spec_write_is_charged_when_the_shape_wins(world, monkeypatch):
+    monkeypatch.setenv("ATLAS_SPEC", "1")
+    monkeypatch.setenv("ATLAS_SPEC_WRITE", "1")
+    world.seed()
+    k1 = next(s["key"] for s in store.shapes_for(SITE) if s["shape"].startswith("price"))
+    world.match = {"key": k1, "params": {"title": "Soumission"}}
+    world.write_delay = {1: 0.3}
+    got = sg.solve_script(world.task("Soumission: how much?"), "fake", reuse=True)
+    assert got["reuse"] == "shape" and got["spec"]["write_used"] is False
+    sg.wait_background()
+    assert got["wasted_usd"] == pytest.approx(0.0128) and got["usd"] == pytest.approx(0.001 + 0.005 + 0.0128)
+
+
+# --- 3. parallel candidate writes ---------------------------------------------------------------------------------
+
+def _bad_for_writer_1(world):
+    """Writer 1's script runs with a wrong value (a fixed slot, not in the task): the fake page has no answer."""
+    world.write_title = lambda wid: "Sharp Objects" if wid == 2 else "Wrong Book"
+
+
+def test_parallel_writes_accept_the_first_verified_candidate(world, monkeypatch):
+    monkeypatch.setenv("ATLAS_WRITES_PARALLEL", "2")
+    _bad_for_writer_1(world)
+    world.write_delay = {2: 0.2}  # writer 1 lands first, fails the verifier; writer 2 is used without a repair
+    got = sg.solve_script(world.task(EX), "fake", reuse=True)
+    assert got["verified"] and got["answer"] == "£47.82" and got["shots"] == 2
+    assert world.calls.count("write1") == 1 and world.calls.count("write2") == 1 and "write" not in world.calls
+    assert got["parallel_writes"] == 2 and "write_wait" in got["timing_s"]
+
+
+def test_parallel_writes_charge_the_ignored_candidate(world, monkeypatch):
+    monkeypatch.setenv("ATLAS_WRITES_PARALLEL", "2")
+    world.write_delay = {2: 0.4}  # writer 1 passes; writer 2 is still in flight and is ignored
+    got = sg.solve_script(world.task(EX), "fake", reuse=True)
+    assert got["verified"] and got["shots"] == 1
+    sg.wait_background()
+    assert got["wasted_usd"] == pytest.approx(0.0128) and got["llm_calls"] == 3
+
+
+def test_parallel_writes_fall_back_to_a_repair(world, monkeypatch):
+    """Both candidates fail: the third write (cap unchanged) is a normal repair with the last observation."""
+    monkeypatch.setenv("ATLAS_WRITES_PARALLEL", "2")
+    world.write_title = lambda wid: "Wrong Book"
+    got = sg.solve_script(world.task(EX), "fake", reuse=True)
+    assert not got["verified"] and got["answer"] is None and got["shots"] == 3
+    assert sorted(world.calls) == ["write", "write1", "write2"] and "not found" in got["errors"][-1]
+
+
+def test_parallel_wrong_candidate_is_never_accepted(world, monkeypatch):
+    """The verifier still gates every candidate: a fast wrong one that the verifier fails is not returned."""
+    monkeypatch.setenv("ATLAS_WRITES_PARALLEL", "2")
+    world.write_title = lambda wid: "Soumission" if wid == 1 else "Sharp Objects"
+    world.verdict = lambda ans: "pass" if ans == "£47.82" else "fail"
+    world.write_delay = {2: 0.2}
+    got = sg.solve_script(world.task(EX + " (not 'Soumission')"), "fake", reuse=True)
+    assert got["answer"] == "£47.82" and got["shots"] == 2
+
+
+def test_defaults_are_sequential(world):
+    _bad_for_writer_1(world)
+    got = sg.solve_script(world.task(EX), "fake", reuse=True)
+    assert "parallel_writes" not in got and world.calls[0] == "write" and not sg.BACKGROUND
+
+
+# --- 4. batch verify (offline design only) ------------------------------------------------------------------------
+
+def test_verify_batch_never_passes_a_mixed_up_or_missing_entry(monkeypatch):
+    runs = [({"task": "Price of 'Sharp Objects'?"}, {"answer": "£47.82", "final_url": "u", "final_text": "Sharp £47.82"}),
+            ({"task": "Price of 'Soumission'?"}, {"answer": "£50.10", "final_url": "u", "final_text": "Soumission £50.10"}),
+            ({"task": "Price of 'Velvet'?"}, {"answer": "£53.74", "final_url": "u", "final_text": "Velvet £53.74"}),
+            ({"task": "UPC of 'Velvet'?"}, {"answer": "abc", "final_url": "u", "final_text": "Velvet abc"})]
+    seen = []
+
+    def call(model, system, user, **kw):
+        seen.append(user)
+        return r({"runs": [{"run": 1, "verdict": "pass", "answer_span": "£47.82"},
+                           {"run": 2, "verdict": "pass", "answer_span": "£47.82"},   # span from run 1: refused
+                           {"run": 3, "verdict": "fail", "answer_span": "", "next": "x"}]})  # run 4 missing
+    monkeypatch.setattr(sg.llm, "call", call)
+    got = sg.verify_batch(runs, "fake")
+    assert len(seen) == 1 and "=== Run 4 ===" in seen[0]
+    assert [g["verdict"] for g in got] == ["pass", "fail", "fail", "fail"]
+    assert got[1]["retry_alone"] and got[3]["retry_alone"] and "retry_alone" not in got[2]
