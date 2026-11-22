@@ -226,6 +226,27 @@ def test_patch_is_limited_to_one_call(world):
     assert "write" in world.calls             # then it fell through to a fresh write
 
 
+def test_patch_repair_heals_directly(world):
+    """The shared repair used by both solve_script and `globe --heal`: one PATCH call, patch applied,
+    verified, saved script replaced."""
+    world.seed()
+    entry = store.indexed_task(SITE, EX)
+    world.patch = {"edits": [{"op": "prepend", "code": "page.get_by_role('button', name='Accept all').click()"}]}
+    spent = {"llm_calls": 0, "usd": 0.0}
+
+    def spend(r, ph):
+        spent["llm_calls"] += 1
+        spent["usd"] += r["usd"]
+
+    res = {"answer": None, "final_url": f"https://{SITE}/", "final_text": "We use cookies",
+           "error": "TimeoutError: overlay intercepts"}
+    got = sg.patch_repair(world.task(EX), SITE, world.maps[SITE], entry, entry["params"], res,
+                          "script error: TimeoutError", "fake", "fake", spend,
+                          run_fn=lambda p, pa: world.execute(p, key=SITE, params=pa))
+    assert got and got[1]["answer"] == "£47.82" and spent["llm_calls"] == 2  # patch + verify
+    assert "Accept all" in Path(store.shapes_for(SITE)[0]["path"]).read_text()
+
+
 def test_patch_cannot_sneak_a_credential_fill(world):
     """The safety gate is unchanged on repair: patched code goes through guard() like a write."""
     world.seed()

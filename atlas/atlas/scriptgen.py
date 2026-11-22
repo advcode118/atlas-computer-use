@@ -712,6 +712,60 @@ def wait_background(timeout: float = 300) -> None:
     BACKGROUND.clear()
 
 
+def patch_repair(task: dict, site: str, m: dict | None, entry: dict, params: dict, res: dict, why: str,
+                 model: str, verify_model: str | None, spend, run_fn=None, errors: list | None = None,
+                 label: str = "patch") -> tuple | None:
+    """ONE repair call on a refused replay: the PATCHER may replace, insert or prepend steps; the patched
+    code goes through guard() and off-site checks like a write, then the same reuse checks and the verifier.
+    On a verified run the saved script body is replaced (update_shape_script) — the script heals itself.
+    Returns (path, res) when healed, else None. Callers enforce the one-patch-per-task limit themselves."""
+    errs = errors if errors is not None else []
+    code = _code_of(entry["path"])
+    if not code.strip():
+        return None
+    try:
+        steps = drift.numbered_steps(code)
+    except drift.PatchError as e:
+        errs.append(f"patch: {e}")
+        return None
+    r = llm.call(model, PATCHER,
+                 f"Task: {task['task']}\n\nScript steps:\n{steps}\n\nReplay failure: {why}\n\n"
+                 f"What it saw at the end:\n{observe_text(res, 3000)}",
+                 max_out=2500, tag=f"patch:{task.get('id', '')}")
+    spend(r, "patch_llm")
+    j = r["json"] if isinstance(r["json"], dict) else {}
+    edits = j.get("edits")
+    if not edits:
+        errs.append(f"patch: {j.get('reason') or 'no edits'}")
+        return None
+    try:
+        new_code = drift.apply_patch(code, edits)
+        guard(new_code, task["task"])
+        off = off_site_urls(new_code, site)
+        if off:
+            raise GuardError(f"URL(s) not on {site}: {off[:3]}")
+    except (drift.PatchError, GuardError) as e:
+        errs.append(f"patch rejected: {e}")
+        return None
+    path = write_file(site, task["task"], new_code, "patch")
+    run = run_fn or (lambda p, pa: execute(Path(p), key=site, params=pa))
+    res2 = run(path, {**entry.get("fixed", {}), **params})
+    res2["answer"] = clean_answer(res2.get("answer"))
+    why2 = reuse_check(res2, site, m, entry, exact=True)
+    if why2 is not None:
+        errs.append(f"patched run: {why2}")
+        return None
+    vj = _verify(task, res2, verify_model or model, spend, {}, label)
+    span = (vj.get("answer_span") or "").strip()
+    if vj.get("verdict") != "pass":
+        errs.append(f"patched run: verifier: {vj.get('reason', 'fail')}")
+        return None
+    if span and fold(span) in fold(res2.get("final_text")):
+        res2["answer"] = span
+    store.update_shape_script(site, entry["key"], str(path))
+    return path, res2
+
+
 DIVERSE = ("\n\nYou are one of two writers working on this task at the same time, independently. Where the task "
            "can be done two reasonable ways (a known URL straight to the page vs. following links or search; a map "
            "selector vs. visible text), take the way the other writer is LESS likely to pick.")
@@ -790,53 +844,16 @@ def solve_script(task: dict, model: str, max_writes: int = 3, verify_model: str 
 
     def try_patch(entry, params, res, why):
         """Fix 3: a refused replay gets ONE repair call whose edits may replace, insert or prepend steps
-        in the saved script (a new cookie banner heals by prepending a dismissal). The patched code goes
-        through guard() and off-site checks like a write, then the same reuse checks and the verifier."""
+        in the saved script (a new cookie banner heals by prepending a dismissal). One call per task."""
         if not drift.PATCH_ON() or patched[0] or not entry or not Path(entry["path"]).exists():
             return None
         patched[0] = True
-        code = _code_of(entry["path"])
-        if not code.strip():
+        got = patch_repair(task, site, m, entry, params, res, why, model, verify_model, spend,
+                           run_fn=lambda p, pa: run(p, pa), errors=out["errors"])
+        if not got:
             return None
-        try:
-            steps = drift.numbered_steps(code)
-        except drift.PatchError as e:
-            out["errors"].append(f"patch: {e}")
-            return None
-        r = llm.call(model, PATCHER,
-                     f"Task: {task['task']}\n\nScript steps:\n{steps}\n\nReplay failure: {why}\n\n"
-                     f"What it saw at the end:\n{observe_text(res, 3000)}",
-                     max_out=2500, tag=f"patch:{task.get('id', '')}")
-        spend(r, "patch_llm")
-        j = r["json"] if isinstance(r["json"], dict) else {}
-        edits = j.get("edits")
-        if not edits:
-            out["errors"].append(f"patch: {j.get('reason') or 'no edits'}")
-            return None
-        try:
-            new_code = drift.apply_patch(code, edits)
-            guard(new_code, task["task"])
-            off = off_site_urls(new_code, site)
-            if off:
-                raise GuardError(f"URL(s) not on {site}: {off[:3]}")
-        except (drift.PatchError, GuardError) as e:
-            out["errors"].append(f"patch rejected: {e}")
-            return None
-        path = write_file(site, task["task"], new_code, "patch")
+        path, res2 = got
         out["scripts"].append(str(path))
-        res2 = run(path, {**entry.get("fixed", {}), **params})
-        why2 = reuse_check(res2, site, m, entry, exact=True)
-        if why2 is not None:
-            out["errors"].append(f"patched run: {why2}")
-            return None
-        vj = _verify(task, res2, verify_model or model, spend, out, "patch")
-        span = (vj.get("answer_span") or "").strip()
-        if vj.get("verdict") != "pass":
-            out["errors"].append(f"patched run: verifier: {vj.get('reason', 'fail')}")
-            return None
-        if span and fold(span) in fold(res2.get("final_text")):
-            res2["answer"] = span
-        store.update_shape_script(site, entry["key"], str(path))
         out["patched"] = True
         return accept(res2, "patched", entry, {**entry.get("fixed", {}), **params})
 
