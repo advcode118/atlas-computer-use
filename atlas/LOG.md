@@ -578,3 +578,17 @@ not the one-value / one-page questions users ask. 12/26 verified, ~$0.06 per wri
 my bench built every library before running any task, so the budget stopped it before a single task ran.
 Fixed: the proposer now asks for one value or one page with a slot that picks one item among many; the bench
 keeps 40% of its budget for the tasks. Two-site pilot running ($0.4 cap).
+
+---
+
+## 22 Nov: new15, 15 new site types on Opus
+
+**EXP (Opus via claude CLI, no OpenAI spend):** 45 live-checked tasks on 15 new sites (login store, widget zoo, AJAX
+paging + infinite scroll, JS-rendered, Ember SPAs, arXiv, MusicBrainz, PyPI, crates.io, Datatracker, GOV.UK, Python
+docs, MDN, RFC Editor, HN). First visit 29/30, new value 15/15 (all reuse, 1.1 calls, 11 s median), exact repeat 30/30
+(27 at 0 calls, 4 s median), 0 false accepts. First-visit wall is mapping (197 s mean, robots Crawl-delay). Write-up:
+`eval/results/new15_20261122.md`.
+
+**FIXED (found while setting up): the crawler ignored robots.txt** (PLAN said it honoured it). Now: disallowed links and
+search probes are skipped, Crawl-delay is used, and the page cap shrinks so a slow-delay site maps in about 5 minutes.
+The one miss (GOV.UK nav) is linked: `/search` is disallowed, so no search probe, and the writer guessed the results.
