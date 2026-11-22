@@ -9,7 +9,6 @@ Fake model, fake browser, fake HTTP: no spend, no network. Fixture HTML lives in
    gates the replay, and the verifier still checks the answer.
 3. A refused replay gets ONE patch call that may replace, insert or prepend steps.
 """
-import json
 import threading
 import time
 from pathlib import Path
@@ -174,7 +173,7 @@ def test_apply_patch_replace_and_insert():
     got = drift.apply_patch(code, [{"op": "insert_before", "step": 2,
                                     "code": "page.get_by_role('button', name='Accept').click()"},
                                    {"op": "replace", "step": 2, "code": "price = read_field(page, 'p.price-now')"}])
-    lines = [l.strip() for l in got.splitlines() if l.strip() and not l.strip().startswith("def")]
+    lines = [ln.strip() for ln in got.splitlines() if ln.strip() and not ln.strip().startswith("def")]
     assert lines[0] == "goto(page, 'https://x.test/a')"
     assert lines[1] == "page.get_by_role('button', name='Accept').click()"
     assert lines[2] == "price = read_field(page, 'p.price-now')"
@@ -220,7 +219,7 @@ def test_patch_is_limited_to_one_call(world):
     world.seed()
     world.fail_runs = 3                       # the replay and the patched run both fail
     world.patch = {"edits": [{"op": "prepend", "code": "x = 1"}]}
-    got = sg.solve_script(world.task(EX), "fake", reuse=True)
+    sg.solve_script(world.task(EX), "fake", reuse=True)
     kinds = [k for k in world.calls if k == "patch"]
     assert kinds == ["patch"]                 # exactly one patch call
     assert "write" in world.calls             # then it fell through to a fresh write

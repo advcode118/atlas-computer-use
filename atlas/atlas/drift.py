@@ -162,11 +162,11 @@ def _anchors(example: str, v: str) -> tuple[str, str]:
     m = re.search(r"\s+".join(map(re.escape, str(v).split())), example, re.I)
     if not m:
         return "", ""
-    l = [re.sub(r"^\W+|\W+$", "", w) for w in example[: m.start()].split()]
-    l = [w for w in l if w]
-    r = [re.sub(r"^\W+|\W+$", "", w) for w in example[m.end():].split()]
-    r = [w for w in r if w]
-    return (l[-1].casefold() if l else "", r[0].casefold() if r else "")
+    left = [re.sub(r"^\W+|\W+$", "", w) for w in example[: m.start()].split()]
+    left = [w for w in left if w]
+    right = [re.sub(r"^\W+|\W+$", "", w) for w in example[m.end():].split()]
+    right = [w for w in right if w]
+    return (left[-1].casefold() if left else "", right[0].casefold() if right else "")
 
 
 def _fill(task_text: str, example: str, slots: dict) -> dict | None:
@@ -330,15 +330,15 @@ def numbered_steps(code: str) -> str:
     lines = code.splitlines()
     out = []
     for i, st in enumerate(fn.body, 1):
-        text = " ".join(l.strip() for l in lines[st.lineno - 1: st.end_lineno])
+        text = " ".join(ln.strip() for ln in lines[st.lineno - 1: st.end_lineno])
         out.append(f"{i}. {text}")
     return "\n".join(out)
 
 
 def _reindent(new: str, indent: str) -> list[str]:
-    src = [l for l in new.splitlines()]
-    base = min((len(l) - len(l.lstrip()) for l in src if l.strip()), default=0)
-    return [(indent + l[base:] if l.strip() else "") for l in src]
+    src = [ln for ln in new.splitlines()]
+    base = min((len(ln) - len(ln.lstrip()) for ln in src if ln.strip()), default=0)
+    return [(indent + ln[base:] if ln.strip() else "") for ln in src]
 
 
 def apply_patch(code: str, edits: list[dict]) -> str:

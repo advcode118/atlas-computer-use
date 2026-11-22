@@ -185,9 +185,9 @@ def map_context(m: dict, task_text: str, start_url: str) -> str:
             continue  # keep the prompt short on big sites: selectors only for page kinds the lookup ranked
         for f in t["fields"][:10]:
             L.append(f"    field {f['name']}: {f['selector']!r} attr={f.get('attr', 'text')} stab={f.get('stability')}")
-        for l in t["lists"][:4]:
-            fl = ", ".join(f"{f['name']}={f['rel']!r}/{f.get('attr', 'text')}" for f in l["fields"][:6])
-            L.append(f"    list {l['name']}: items {l['item_selector']!r} -> {fl}")
+        for li in t["lists"][:4]:
+            fl = ", ".join(f"{f['name']}={f['rel']!r}/{f.get('attr', 'text')}" for f in li["fields"][:6])
+            L.append(f"    list {li['name']}: items {li['item_selector']!r} -> {fl}")
         for k in t["kv"][:3]:
             L.append(f"    kv {k['name']}: {k['selector']!r} keys {k.get('example_keys', [])[:8]}")
         for c in m["connectors"]:

@@ -56,7 +56,11 @@ def _cu() -> dict:
     sys.dont_write_bytecode = True
     try:
         if str(CU_ROOT) not in sys.path:
-            sys.path.append(str(CU_ROOT))
+            sys.path.insert(0, str(CU_ROOT))  # prepend: must beat a 'bench' package in this repo's own tree
+        for name in [n for n in sys.modules if n == "bench" or n.startswith("bench.")]:
+            mod_file = str(getattr(sys.modules[name], "__file__", "") or "")
+            if not mod_file.startswith(str(CU_ROOT)):
+                del sys.modules[name]  # a different repo's 'bench' got imported first; re-resolve under CU_ROOT
         import bench.probe as probe
         import bench.script_first as script_first  # grade_observation imports it lazily; load it now, bytecode-free
         from bench.tasks import ANSWER_FORMAT

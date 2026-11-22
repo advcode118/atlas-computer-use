@@ -265,8 +265,8 @@ def fts_search(table: str, cols: str, site: str, query: str, k: int) -> list[tup
     if not terms:
         return []
     tq = [w + (":*" if star else "") for w, star in terms]
-    st = c.execute(f"SELECT COUNT(*), AVG(ntok), " + ", ".join(
-        f"COUNT(*) FILTER (WHERE tsv @@ to_tsquery('simple', ?))" for _ in tq) + f" FROM {table}", tq).fetchone()
+    st = c.execute("SELECT COUNT(*), AVG(ntok), " + ", ".join(
+        "COUNT(*) FILTER (WHERE tsv @@ to_tsquery('simple', ?))" for _ in tq) + f" FROM {table}", tq).fetchone()
     n, avgdl, hits = st[0], float(st[1] or 1), st[2:]
     rows = c.execute(f"SELECT {cols}, doc FROM {table} WHERE site=? AND tsv @@ to_tsquery('simple', ?) ORDER BY id",
                      (site, " | ".join(tq))).fetchall()
@@ -300,7 +300,8 @@ def local_script(path: str | None, code: str | None) -> str | None:
     SCRIPT_CACHE (content-addressed). With no source, the stored path unchanged (callers' exists() checks fail as before)."""
     if not path or not code or Path(path).exists():
         return path
-    f = SCRIPT_CACHE / f"{hashlib.sha1(code.encode()).hexdigest()[:12]}_{re.split(r'[/\\]', path)[-1]}"
+    name = re.split(r"[/\\]", path)[-1]
+    f = SCRIPT_CACHE / f"{hashlib.sha1(code.encode()).hexdigest()[:12]}_{name}"
     if not f.exists():
         f.parent.mkdir(parents=True, exist_ok=True)
         tmp = f.with_name(f"{f.name}.{os.getpid()}.{threading.get_ident()}.tmp")
@@ -427,9 +428,9 @@ def reindex(site: str, version: int):
         words = " ".join(re.split(r"[/_.\-]+", _uq(p["url"].split("://", 1)[-1])))
         pages.append((site, p["url"], 1, p["h1"] or p["title"],
                       " ".join([p["title"], p["h1"], " ".join(p["headings"]), words])))
-    for l in m.get("links", []):
-        words = " ".join(re.split(r"[/_.\-]+", _uq(l["url"].split("://", 1)[-1])))
-        pages.append((site, l["url"], 0, " / ".join(l["texts"]), " ".join(l["texts"]) + " " + words))
+    for li in m.get("links", []):
+        words = " ".join(re.split(r"[/_.\-]+", _uq(li["url"].split("://", 1)[-1])))
+        pages.append((site, li["url"], 0, " / ".join(li["texts"]), " ".join(li["texts"]) + " " + words))
     with tx() as c:
         c.execute("DELETE FROM action_fts WHERE site=?", (site,))
         c.executemany("INSERT INTO action_fts(site, version, action, doc) VALUES(?,?,?,?)", acts)
