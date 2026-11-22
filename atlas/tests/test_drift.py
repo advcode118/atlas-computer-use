@@ -1,0 +1,317 @@
+"""Offline checks for drift-tolerant saved-script replay (atlas/drift.py + scriptgen reuse paths).
+
+Fake model, fake browser, fake HTTP: no spend, no network. Fixture HTML lives in tests/fixtures/.
+
+1. A replay that passes the answer checks but lands on a different page template stays a pass:
+   the drift is logged and the new fingerprint is saved.
+2. A reworded task (same slot values, other words) or a moved host finds the saved script by
+   intent with no match call; a cheap preflight (load the entry page, compare fingerprints)
+   gates the replay, and the verifier still checks the answer.
+3. A refused replay gets ONE patch call that may replace, insert or prepend steps.
+"""
+import json
+import threading
+import time
+from pathlib import Path
+
+import pytest
+
+from atlas import compiled, drift, store
+from atlas import scriptgen as sg
+
+FIX = Path(__file__).parent / "fixtures"
+SITE = "books.toscrape.com"
+EX = "What does the book 'Sharp Objects' cost?"
+SHAPE = "price of the book {title}"
+CODE = ("def run(page, params):\n"
+        "    goto(page, 'https://books.toscrape.com/catalogue/sharp-objects_331/index.html')\n"
+        "    return read_field(page, 'p.price_color')")
+
+
+def r(j, usd=0.001):
+    return {"json": j, "text": "", "usd": usd, "latency_s": 0.01}
+
+
+def _map(site=SITE, base=None):
+    return {"site": site, "base_url": base or f"https://{site}/", "version": 1,
+            "templates": [{"id": "book", "patterns": ["/catalogue/{p}/index.html"],
+                           "regexes": [r"^/catalogue/[^/]+/index\.html$"], "fields": [], "lists": [], "kv": []}],
+            "connectors": [], "site_actions": [], "pages": [], "links": []}
+
+
+class World:
+    """Fake model (by prompt kind), fake script runner and fake HTTP fetch. Records everything."""
+
+    def __init__(self, monkeypatch, tmp_path, site=SITE):
+        monkeypatch.setattr(store, "DB", tmp_path / "t.db")
+        monkeypatch.setattr(sg, "OUT", tmp_path / "gen")
+        self.site = site
+        self.maps = {site: _map(site)}
+        monkeypatch.setattr(store, "get", lambda s, v=None: self.maps.get(s))
+        monkeypatch.setattr(store, "active_version", lambda s: 1 if s in self.maps else None)
+        monkeypatch.setattr(sg, "map_context", lambda *a: "MAP")
+        c = store.conn()
+        c.execute(f"INSERT INTO active VALUES ('{site}', 1, 'now', 'test')")
+        c.commit()
+        self.pages = {"Sharp Objects": "£47.82", "Tipping the Velvet": "£53.74"}
+        self.calls, self.runs, self.fetches = [], [], []
+        self.lock = threading.Lock()
+        self.tmp = tmp_path
+        self.template = "book"            # what the run's final URL classifies as
+        self.match = {"key": ""}          # model matcher's reply
+        self.verdict = lambda ans: "pass"
+        self.patch = {"edits": []}        # PATCHER reply
+        self.fail_runs = 0                # first N runs of a script error out (cookie banner)
+        self.fetched = {}                 # url -> html (drift.preflight / fingerprint)
+        self.automapped = []
+        monkeypatch.setattr(sg.llm, "call", self.call)
+        monkeypatch.setattr(sg, "execute", self.execute)
+        monkeypatch.setattr(sg, "final_template", lambda m, url: self.template)
+        monkeypatch.setattr(compiled, "fetch", self.fetch)
+        from atlas import automap
+        monkeypatch.setattr(automap, "ensure_map", self.ensure_map)
+
+    def ensure_map(self, site, start, **kw):
+        self.automapped.append(site)
+        return None, {"mapped": False, "external": None, "error": "no map in test"}
+
+    def fetch(self, url, timeout=15.0):
+        with self.lock:
+            self.fetches.append(url)
+        html = self.fetched.get(url)
+        if html is None:
+            return "", url, 404
+        return html, url, 200
+
+    def call(self, model, system, user, **kw):
+        if system is sg.MATCHER:
+            kind, j = "match", dict(self.match)
+        elif system is sg.VERIFIER:
+            ans = user.split("Answer returned: ")[1].split("\n")[0].strip("'")
+            kind, j = "verify", {"verdict": self.verdict(ans), "answer_span": "", "reason": "fake", "next": ""}
+        elif system is sg.PATCHER:
+            kind, j = "patch", dict(self.patch)
+        else:
+            kind, j = "write", {"shape": SHAPE, "params": {"title": "Sharp Objects"}, "code": CODE}
+        with self.lock:
+            self.calls.append(kind)
+        return r(j, usd={"match": 0.001, "verify": 0.005, "patch": 0.004}.get(kind, 0.0128))
+
+    def execute(self, path, key=None, params=None, timeout=90):
+        title = (params or {}).get("title") or "Sharp Objects"
+        with self.lock:
+            self.runs.append((str(path), key, title))
+            n = len(self.runs)
+        time.sleep(0.01)
+        if n <= self.fail_runs:
+            return {"answer": None, "final_url": f"https://{key or self.site}/",
+                    "final_text": "We use cookies", "error": "TimeoutError: locator.click: overlay intercepts"}
+        ans = self.pages.get(title, "")
+        host = key or self.site
+        return {"answer": ans or None, "final_url": f"https://{host}/catalogue/x/index.html",
+                "final_text": f"{title} costs {ans}. In stock.", "error": None if ans else "not found",
+                "run_s": 0.01}
+
+    def seed(self, shape=SHAPE, slots=None, site=SITE, task=EX, fingerprint=None, code=None):
+        path = self.tmp / f"{site.replace('.', '_')}.py"
+        path.write_text("# --- end helpers ---\n" + (code or CODE) + "\n_OBS_JS = 'x'", encoding="utf-8")
+        key = store.save_shape(site, shape, "book", slots or {"title": "Sharp Objects"}, str(path),
+                               sg.answer_sig("£47.82"), task, fingerprint=fingerprint)
+        store.index_task(site, task, key, slots or {"title": "Sharp Objects"}, sg.answer_sig("£47.82"))
+        return key
+
+    def task(self, text, site=None):
+        site = site or self.site
+        return {"id": "t", "site": site, "start_url": f"https://{site}/", "task": text}
+
+
+@pytest.fixture
+def world(monkeypatch, tmp_path):
+    return World(monkeypatch, tmp_path)
+
+
+# --- Fix 1: a passed replay with a new fingerprint stays a pass ----------------------------------------------------
+
+def test_drifted_template_stays_a_pass_and_saves_the_fingerprint(world):
+    """A/B variant: the answer page now classifies as a different template. The replay used to be
+    refused as 'ended on page kind X instead of Y'; now it passes, the drift is logged and the
+    stored fingerprint is updated."""
+    key = world.seed()
+    world.template = "book_v2"  # the site changed cosmetically: new page kind
+    got = sg.solve_script(world.task(EX), "fake", reuse=True)
+    assert got["verified"] and got["reuse"] == "exact" and got["answer"] == "£47.82"
+    assert got["drift"] == {"template_want": "book", "template_got": "book_v2"}
+    assert got["llm_calls"] == 0
+    sh = next(s for s in store.shapes_for(SITE) if s["key"] == key)
+    assert sh["template"] == "book_v2"  # the new fingerprint is saved, not re-flagged next time
+
+
+def test_drift_then_second_replay_is_clean(world):
+    world.seed()
+    world.template = "book_v2"
+    sg.solve_script(world.task(EX), "fake", reuse=True)
+    got = sg.solve_script(world.task(EX), "fake", reuse=True)
+    assert got["verified"] and "drift" not in got  # the new fingerprint was saved, not re-flagged
+
+
+def test_wrong_page_without_answer_still_refuses(world):
+    """Drift tolerance is not a free pass: a run whose answer is not verbatim on the page still fails."""
+    world.seed()
+    world.pages["Sharp Objects"] = ""
+    world.template = "book_v2"
+    got = sg.solve_script(world.task(EX), "fake", reuse=True)
+    assert "exact replay refused" in "; ".join(got["errors"])
+
+
+# --- Fix 3: a patch may insert or prepend steps (one call) ---------------------------------------------------------
+
+def test_apply_patch_replace_and_insert():
+    code = ("def run(page, params):\n"
+            "    goto(page, 'https://x.test/a')\n"
+            "    price = read_field(page, 'p.price')\n"
+            "    return price")
+    got = drift.apply_patch(code, [{"op": "insert_before", "step": 2,
+                                    "code": "page.get_by_role('button', name='Accept').click()"},
+                                   {"op": "replace", "step": 2, "code": "price = read_field(page, 'p.price-now')"}])
+    lines = [l.strip() for l in got.splitlines() if l.strip() and not l.strip().startswith("def")]
+    assert lines[0] == "goto(page, 'https://x.test/a')"
+    assert lines[1] == "page.get_by_role('button', name='Accept').click()"
+    assert lines[2] == "price = read_field(page, 'p.price-now')"
+    compile(got, "x", "exec")
+
+
+def test_apply_patch_prepend_and_append():
+    code = "def run(page, params):\n    x = 1\n    return x"
+    got = drift.apply_patch(code, [{"op": "prepend", "code": "goto(page, 'https://x.test/')"}])
+    assert "goto(page, 'https://x.test/')\n    x = 1" in got
+    got = drift.apply_patch(code, [{"op": "append", "code": "x = 2"}])
+    assert "x = 2\n    return x" in got  # appended before the return, not after it
+
+
+def test_apply_patch_rejects_bad_edits():
+    code = "def run(page, params):\n    return 'x'"
+    with pytest.raises(drift.PatchError):
+        drift.apply_patch(code, [{"op": "replace", "step": 9, "code": "x"}])
+    with pytest.raises(drift.PatchError):
+        drift.apply_patch(code, [{"op": "wat", "step": 1, "code": "x"}])
+    with pytest.raises(drift.PatchError):
+        drift.apply_patch(code, [{"op": "replace", "step": 1, "code": "def broken(:"}])
+
+
+def test_inserted_cookie_banner_heals_with_prepended_steps(world):
+    """The saved script dies on a new consent overlay. One PATCH call prepends the dismissal;
+    the patched script is run, checked and verified, then replaces the saved one."""
+    world.seed()
+    world.fail_runs = 1
+    world.patch = {"edits": [{"op": "prepend", "code": "page.get_by_role('button', name='Accept all').click()"}],
+                   "reason": "consent overlay intercepts the click"}
+    got = sg.solve_script(world.task(EX), "fake", reuse=True)
+    assert got["verified"] and got["answer"] == "£47.82"
+    assert world.calls == ["patch", "verify"]
+    assert got["patched"] is True
+    sh = store.shapes_for(SITE)[0]
+    src = Path(sh["path"]).read_text()
+    assert "Accept all" in src
+
+
+def test_patch_is_limited_to_one_call(world):
+    """A second refused replay must not get another patch turn: one repair, then the write path."""
+    world.seed()
+    world.fail_runs = 3                       # the replay and the patched run both fail
+    world.patch = {"edits": [{"op": "prepend", "code": "x = 1"}]}
+    got = sg.solve_script(world.task(EX), "fake", reuse=True)
+    kinds = [k for k in world.calls if k == "patch"]
+    assert kinds == ["patch"]                 # exactly one patch call
+    assert "write" in world.calls             # then it fell through to a fresh write
+
+
+def test_patch_cannot_sneak_a_credential_fill(world):
+    """The safety gate is unchanged on repair: patched code goes through guard() like a write."""
+    world.seed()
+    world.fail_runs = 1
+    world.patch = {"edits": [{"op": "prepend", "code": "page.fill('input[name=password]', 'hunter2')"}]}
+    got = sg.solve_script(world.task(EX), "fake", reuse=True)
+    assert "write" in world.calls and got.get("patched") is not True
+    assert not any("hunter2" in Path(p).read_text() for p, _, _ in world.runs)
+
+
+# --- Fix 2: intent lookup across hosts and rewordings, with a fingerprint preflight ---------------------------------
+
+def test_reworded_task_finds_the_script_with_no_match_call(world):
+    """Same slot value, different words: intent match replaces the paid matcher; the verifier stays."""
+    html = (FIX / "book_v1.html").read_text()
+    world.seed(fingerprint=drift.skeleton_tokens(html))
+    world.fetched["https://books.toscrape.com/catalogue/sharp-objects_331/index.html"] = html
+    got = sg.solve_script(world.task("How much does 'Sharp Objects' cost?"), "fake", reuse=True)
+    assert got["verified"] and got["answer"] == "£47.82" and got["reuse"] == "intent"
+    assert "match" not in world.calls and world.calls == ["verify"]
+
+
+def test_preflight_blocks_a_changed_entry_page(world):
+    """The entry page no longer resembles the stored fingerprint: the intent replay is skipped
+    before the saved script runs, and the paid matcher takes over."""
+    html = (FIX / "book_v1.html").read_text()
+    world.seed(fingerprint=drift.skeleton_tokens(html))
+    world.fetched["https://books.toscrape.com/catalogue/sharp-objects_331/index.html"] = \
+        "<html><body class='other'><h1>Completely different page</h1></body></html>"
+    sg.solve_script(world.task("How much does 'Sharp Objects' cost?"), "fake", reuse=True)
+    assert "match" in world.calls                 # fell back to the paid matcher
+    assert len(world.runs) == 1                   # only the fresh write's run; the saved script never ran
+
+
+def test_moved_domain_finds_and_retargets_the_script(world, tmp_path):
+    """books moved to books-new.test: the same task finds the old host's script by intent, the
+    preflight sees the same entry page on the new host, and the run is retargeted."""
+    html = (FIX / "book_v1.html").read_text()
+    world.seed(fingerprint=drift.skeleton_tokens(html))
+    new_site = "books-new.test"
+    world.fetched["https://books-new.test/catalogue/sharp-objects_331/index.html"] = html  # same page, new host
+    got = sg.solve_script(world.task(EX, site=new_site), "fake", reuse=True)
+    assert got["verified"] and got["answer"] == "£47.82" and got["reuse"] == "intent_host"
+    assert world.automapped == []                # no fresh mapping was needed
+    assert "match" not in world.calls and world.calls == ["verify"]
+    run_hosts = {k for _, k, _ in world.runs}
+    assert run_hosts == {new_site}
+    sh = store.shapes_for(new_site)              # the retargeted script is saved under the new host
+    assert sh and new_site in Path(sh[0]["path"]).read_text()
+
+
+def test_moved_domain_wrong_match_falls_through(world):
+    """A similar task on an unrelated site must not borrow the script: preflight sees a different
+    page and the task falls through to automap + write, never returning the wrong answer."""
+    html = (FIX / "book_v1.html").read_text()
+    world.seed(fingerprint=drift.skeleton_tokens(html))
+    new_site = "recipes.example.org"
+    world.fetched["https://recipes.example.org/catalogue/sharp-objects_331/index.html"] = \
+        "<html><body><h1>Best soup recipes</h1></body></html>"
+    got = sg.solve_script(world.task(EX, site=new_site), "fake", reuse=True)
+    assert got.get("reuse") != "intent_host"
+    assert not got.get("verified")
+
+
+def test_intent_lookup_unit():
+    shapes = [{"key": "k1", "shape": "price of the book {title}", "slots": {"title": "Sharp Objects"},
+               "example_task": "What does the book 'Sharp Objects' cost?"},
+              {"key": "k2", "shape": "UPC of the book {title}", "slots": {"title": "Sharp Objects"},
+               "example_task": "Give the UPC of 'Sharp Objects'."}]
+    hit, params, mode, src = drift.intent_candidate({"task": "How much does 'Sharp Objects' cost?",
+                                                    "site": SITE}, SITE, shapes)
+    assert hit["key"] == "k1" and params == {"title": "Sharp Objects"} and mode == "reword"
+    hit, _, _, _ = drift.intent_candidate({"task": "Who wrote 'Sharp Objects'?", "site": SITE}, SITE, shapes)
+    assert hit is None  # different question kind: not an intent match
+
+
+# --- fingerprint helpers (offline, fixture HTML) -------------------------------------------------------------------
+
+def test_skeleton_tokens_ignore_cosmetic_change():
+    a = drift.skeleton_tokens((FIX / "book_v1.html").read_text())
+    b = drift.skeleton_tokens((FIX / "book_v2_ab.html").read_text())
+    assert drift.overlap(b, a) >= 0.6       # A/B variant: same bones
+    c = drift.skeleton_tokens("<html><body><p>nothing alike</p></body></html>")
+    assert drift.overlap(c, a) < 0.2
+
+
+def test_skeleton_tokens_tolerate_an_inserted_banner():
+    a = drift.skeleton_tokens((FIX / "book_v1.html").read_text())
+    b = drift.skeleton_tokens((FIX / "book_banner.html").read_text())
+    assert drift.overlap(b, a) >= 0.7       # one inserted div does not break the fingerprint
