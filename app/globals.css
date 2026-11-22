@@ -1,18 +1,21 @@
 @import "tailwindcss";
 
 @theme {
-  --font-sans: var(--font-figtree), ui-sans-serif, system-ui, sans-serif;
-  --font-serif: var(--font-instrument), ui-serif, Georgia, serif;
-  --font-mono: var(--font-plex), ui-monospace, monospace;
-  --color-ink: #0e0e0c;
-  --color-paper: #efeae0;
-  --color-muted: #b4afa4;
-  --color-line: #2c2b26;
-  --color-amber: #f0a202;
-  --color-amber-ink: #1c1507;
-  --color-amber-muted: #4a3b12;
-  --color-lime: #d6ff4a;
-  --color-gap: #ff6b4a;
+  --font-display: var(--font-chakra), ui-sans-serif, system-ui, sans-serif;
+  --font-mono: var(--font-plex), ui-monospace, "Cascadia Code", monospace;
+
+  --color-void: #030608;
+  --color-panel: #070f16;
+  --color-panel-2: #0a1620;
+  --color-ink: #d9f2ea;
+  --color-dim: #6d8794;
+  --color-line: #123039;
+  --color-neon: #3dffa2;
+  --color-neon-dim: #123f2c;
+  --color-pulse: #39e1ff;
+  --color-pulse-dim: #0e3540;
+  --color-amber: #ffb338;
+  --color-flare: #ff5470;
 }
 
 html {
@@ -26,19 +29,81 @@ html {
 }
 
 body {
-  background-color: var(--color-ink);
+  background-color: var(--color-void);
   background-image:
-    radial-gradient(900px 420px at 100% -8%, rgba(240, 162, 2, 0.16), transparent 55%),
-    radial-gradient(640px 360px at -12% 8%, rgba(214, 255, 74, 0.05), transparent 50%);
-  color: var(--color-paper);
+    radial-gradient(1100px 520px at 84% -12%, rgba(61, 255, 162, 0.09), transparent 58%),
+    radial-gradient(760px 420px at -14% 26%, rgba(57, 225, 255, 0.07), transparent 55%),
+    linear-gradient(rgba(57, 225, 255, 0.045) 1px, transparent 1px),
+    linear-gradient(90deg, rgba(57, 225, 255, 0.045) 1px, transparent 1px);
+  background-size:
+    auto,
+    auto,
+    46px 46px,
+    46px 46px;
+  color: var(--color-ink);
   -webkit-font-smoothing: antialiased;
 }
 
 ::selection {
-  background: #f0a202;
-  color: #1c1507;
+  background: var(--color-neon);
+  color: #03130c;
 }
 
 section[id] {
-  scroll-margin-top: 8rem;
+  scroll-margin-top: 7rem;
+}
+
+/* The neon treatment is reserved for Atlas's own measured path.
+   Baselines stay dim; caveats take amber/flare. */
+.glow-neon {
+  text-shadow:
+    0 0 16px rgba(61, 255, 162, 0.5),
+    0 0 46px rgba(61, 255, 162, 0.2);
+}
+
+.glow-pulse {
+  text-shadow: 0 0 14px rgba(57, 225, 255, 0.45);
+}
+
+.edge-neon {
+  box-shadow:
+    inset 0 0 0 1px rgba(61, 255, 162, 0.35),
+    0 0 22px rgba(61, 255, 162, 0.12);
+}
+
+.edge-pulse {
+  box-shadow:
+    inset 0 0 0 1px rgba(57, 225, 255, 0.3),
+    0 0 18px rgba(57, 225, 255, 0.1);
+}
+
+/* Signal travelling down the heal edge of the map graphic. */
+@keyframes dashflow {
+  to {
+    stroke-dashoffset: -26;
+  }
+}
+.flow {
+  stroke-dasharray: 5 8;
+  animation: dashflow 1.3s linear infinite;
+}
+
+@keyframes nodebreathe {
+  0%,
+  100% {
+    opacity: 0.55;
+  }
+  50% {
+    opacity: 1;
+  }
+}
+.breathe {
+  animation: nodebreathe 3s ease-in-out infinite;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .flow,
+  .breathe {
+    animation: none;
+  }
 }
