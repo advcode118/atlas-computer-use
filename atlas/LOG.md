@@ -578,3 +578,13 @@ not the one-value / one-page questions users ask. 12/26 verified, ~$0.06 per wri
 my bench built every library before running any task, so the budget stopped it before a single task ran.
 Fixed: the proposer now asks for one value or one page with a slot that picks one item among many; the bench
 keeps 40% of its budget for the tasks. Two-site pilot running ($0.4 cap).
+
+## 22 Nov — action timeout 10 s (navigation stays 30 s)
+
+**BUILT, $0, 0 model calls.** Model-written clicks/fills/waits used Playwright's 30 s default, so one missing or
+late element held a shot for 30 s (7 of 151 rows in the fast A–D run, 14 in the sequential one, ≥210 s / ≥420 s).
+`rt.run_in_browser` now sets 10 s for actions and waits (`ATLAS_ACTION_TIMEOUT_MS`, 0 = old behaviour) and keeps
+30 s for navigation. `python -m eval.timeout_bench --rounds 2` (all 76 saved shots under generated/*/model/, warm
+worker, order alternating): exec mean 2.70 → 2.15 s, median 1.42 → 1.40, p90 3.36 → 3.33, sum 409.9 → 327.0 s
+(152 runs per config); the 4 pairs that hit a 30 s wait fell 30.2–30.7 → 10.2–10.8 s; 152/152 same answer and
+same success/fail.

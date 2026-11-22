@@ -4,3 +4,4 @@ __pycache__/
 data/crawl_*.json
 data/auth/
 maps_private/
+eval/bench_scripts_timeout/
