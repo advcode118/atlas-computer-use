@@ -3,6 +3,9 @@ import type { ReactNode } from "react";
 import { Archivo, Martian_Mono } from "next/font/google";
 import "./globals.css";
 
+/** Runs before paint so a saved ELI10 choice (or ?eli=1) doesn't flash. Toggle lives in app/eli.tsx. */
+const ELI_BOOT = `try{var q=new URLSearchParams(location.search).get("eli");if(q==="1"||q==="0")localStorage.setItem("eli",q);if(localStorage.getItem("eli")==="1")document.documentElement.dataset.eli="1"}catch(e){}`;
+
 const archivo = Archivo({
   subsets: ["latin"],
   axes: ["wdth"],
@@ -23,7 +26,10 @@ export const metadata: Metadata = {
 
 export default function RootLayout({ children }: { children: ReactNode }) {
   return (
-    <html lang="en" className={`${archivo.variable} ${martian.variable}`}>
+    <html lang="en" className={`${archivo.variable} ${martian.variable}`} suppressHydrationWarning>
+      <head>
+        <script dangerouslySetInnerHTML={{ __html: ELI_BOOT }} />
+      </head>
       <body>{children}</body>
     </html>
   );

@@ -1,4 +1,4 @@
-import { SiteFooter, SiteHeader } from "./chrome";
+import { Eli, SiteFooter, SiteHeader } from "./chrome";
 import { ArmsChart, Dumbbell, LadderChart, MappingTable, Matrix, Outcomes, ReplayChart, SplitBar, Swarm, TipLayer } from "./charts";
 import { LADDER, MAPPING, NEW15, PARALLEL, REPLAY, ROWS } from "@/data/atlas";
 
@@ -24,6 +24,17 @@ export default function HomePage() {
                   Each dot is one task from the 21 Nov dev3 run on gpt-6.1-sol. The first time Atlas sees a task, it writes a script and
                   checks it. After that, reworded and repeated tasks reuse the saved script.
                 </p>
+                <Eli>
+                  <p>
+                    Atlas is a robot that uses websites for you. The first time you ask it something, like &ldquo;what&apos;s the cheapest flight on this
+                    site?&rdquo;, it has to work out how the site works and write itself a set of instructions. That set of instructions is called a <b>script</b>.
+                    Doing it the first time is slow, like doing your homework for real.
+                  </p>
+                  <p>
+                    Ask the same thing again and it just follows the instructions it already wrote. That&apos;s like copying your own homework: much faster,
+                    and almost free, because it doesn&apos;t need to ask the AI &ldquo;brain&rdquo; (gpt-6.1-sol, which costs money per question) again.
+                  </p>
+                </Eli>
               </div>
               <div className="collapse">
                 <div className="big" aria-label="Median seconds per task: 14.9 on first write, 1.4 on exact repeat">
@@ -56,6 +67,19 @@ export default function HomePage() {
                   <span className="key"><span className="sw" style={{ background: "var(--muted)" }} />browser_use</span>
                 </div>
               </div>
+              <Eli>
+                <p>
+                  <b>How to read this:</b> every dot is one question we asked. Further right means it took longer. The axis is squashed (a <b>log scale</b>),
+                  so each step along it is about 10 times slower than the last. That lets a 1-second task and a 60-second task fit on the same picture.
+                </p>
+                <ul>
+                  <li><b>Blue-green dots:</b> Atlas was writing new instructions (slow).</li>
+                  <li><b>Orange dots:</b> Atlas reused instructions it already had (fast).</li>
+                  <li><b>Hollow dots:</b> it got that one wrong or gave up.</li>
+                  <li><b>Grey bottom row:</b> browser_use, a different robot with no memory. It starts from scratch every single time.</li>
+                </ul>
+                <p>Hover over any dot to see what that task was.</p>
+              </Eli>
               <Swarm rows={[...sol, ...ROWS.bu]} />
             </div>
           </section>
@@ -92,6 +116,17 @@ export default function HomePage() {
               <div className="src lab">full_fixed</div>
             </div>
           </section>
+          <Eli>
+            <p>What those six big numbers mean:</p>
+            <ul>
+              <li><b>98.6%:</b> on the questions where the website actually worked, Atlas got nearly all of them right. If a site was broken or down, we don&apos;t blame the robot.</li>
+              <li><b>1.4 s:</b> asking a question again takes about a second and a half.</li>
+              <li><b>0.73 s:</b> even faster when the robot&apos;s browser is already open and warmed up, like a car that&apos;s already running.</li>
+              <li><b>3.3×:</b> running 4 robots at once instead of one after another. It&apos;s like 4 friends doing the chores together.</li>
+              <li><b>$5.41:</b> the one-time cost to let the robot explore all 30 websites and draw a map of each. Less than a pizza.</li>
+              <li><b>1 false accept:</b> once, the robot said &ldquo;yep, I&apos;m sure&rdquo; and was wrong. That&apos;s the worst kind of mistake, so we count it separately. It&apos;s fixed now.</li>
+            </ul>
+          </Eli>
 
           <section className="panel" aria-labelledby="vs-h" style={{ marginBottom: 16 }}>
             <div className="phead">
@@ -107,6 +142,20 @@ export default function HomePage() {
                 <span className="key"><span className="sw" style={{ background: "var(--reuse)" }} />Atlas, repeat</span>
               </div>
             </div>
+            <Eli>
+              <p>
+                A <b>baseline</b> is another runner in the race, so we can tell whether Atlas is actually any good. Everyone gets the same 40 questions and the same AI
+                brain, so it&apos;s fair.
+              </p>
+              <ul>
+                <li><b>browser_use</b> is a popular robot that clicks around the website like a person would, every time you ask.</li>
+                <li><b>One script, no map</b> is the robot writing instructions without first exploring the site, and without remembering them afterwards.</li>
+              </ul>
+              <p>
+                In the chart, the dot is the <b>median</b>, the typical time: if you lined every task up from fastest to slowest, it&apos;s the one in the middle. The bar
+                runs out to <b>p90</b>, a slow-day time: 9 out of 10 tasks finished faster than that. Further left is better.
+              </p>
+            </Eli>
             <ArmsChart arms={ROWS.baselines} />
             <div className="tw" style={{ marginTop: 12 }}>
               <table aria-label="Arms compared">
@@ -138,6 +187,16 @@ export default function HomePage() {
                   <p className="sub">Median (solid) and p90 (faded) seconds per phase. The same 40 base tasks, asked four ways.</p>
                 </div>
               </div>
+              <Eli>
+                <p>We ask each of the 40 questions four different ways:</p>
+                <ul>
+                  <li><b>A, first write:</b> the very first time. Nothing to copy from.</li>
+                  <li><b>B, reworded:</b> the same question in different words, like &ldquo;cheapest flight&rdquo; and &ldquo;lowest-priced flight&rdquo;.</li>
+                  <li><b>C, new value:</b> the same kind of question about something else, like Paris instead of London.</li>
+                  <li><b>D, exact repeat:</b> word-for-word the same question again.</li>
+                </ul>
+                <p>The more a question looks like one the robot has seen before, the faster it gets. <b>Calls</b> means how many times it had to ask the AI brain, which is the part that costs money.</p>
+              </Eli>
               <LadderChart data={LADDER} refLine={{ label: `browser_use median ${bu.median} s`, value: bu.median }} />
               <div className="tw" style={{ marginTop: 12 }}>
                 <table aria-label="Reuse ladder detail">
@@ -163,6 +222,12 @@ export default function HomePage() {
                   </p>
                 </div>
               </div>
+              <Eli>
+                <p>
+                  <b>Abstain</b> means the robot says &ldquo;I&apos;m not sure&rdquo; instead of guessing. That&apos;s good manners: a confident wrong answer is worse
+                  than &ldquo;I don&apos;t know&rdquo;, because you might believe it. A <b>false accept</b> is exactly that bad case: it was sure, and it was wrong.
+                </p>
+              </Eli>
               <Outcomes rows={sol} />
             </section>
           </div>
@@ -179,6 +244,12 @@ export default function HomePage() {
                   <span className="key"><span className="sw" style={{ background: "var(--reuse)" }} />batch</span>
                 </div>
               </div>
+              <Eli>
+                <p>
+                  Instead of doing tasks one at a time, we run 4 at once. The clever part: the first task on each website writes the instructions, and the others
+                  wait a moment and then copy them, so nobody does the same work twice. Grey dot is the old way, orange is the new way, and the line between them is the time saved.
+                </p>
+              </Eli>
               <Dumbbell data={PARALLEL} />
             </section>
             <section className="panel c5" aria-labelledby="rep-h">
@@ -188,6 +259,13 @@ export default function HomePage() {
                   <p className="sub">70 exact replays with 0 model calls. Each bar runs from median to p90, and the tick marks the mean.</p>
                 </div>
               </div>
+              <Eli>
+                <p>
+                  <b>Replay</b> means re-running saved instructions without asking the AI anything. <b>Cold</b> means opening a brand-new browser first, like
+                  switching a computer on. <b>Warm</b> means it&apos;s already open. <b>Media blocked</b> means skipping pictures and videos the robot doesn&apos;t need.
+                  The <b>HTTP tier</b> means that for simple pages the robot skips the browser entirely and just grabs the page&apos;s text.
+                </p>
+              </Eli>
               <ReplayChart data={REPLAY} />
             </section>
           </div>
@@ -206,6 +284,17 @@ export default function HomePage() {
                 <span className="key"><span className="sw sq" style={{ background: "var(--abstain)" }} />abstained (our fault)</span>
               </div>
             </div>
+            <Eli>
+              <p>
+                This is the surprise test. We picked 15 kinds of website the robot had never seen: ones with logins, pages that keep loading as you scroll, cookie
+                pop-ups, search boxes, and so on. Someone else wrote the questions without looking at Atlas&apos;s code, so we couldn&apos;t cheat. Each row is a site,
+                and each square is one question: green means it got it right.
+              </p>
+              <p>
+                Most of the first-visit time goes on exploring the site slowly and politely. Websites have a file called <b>robots.txt</b> that is basically a
+                &ldquo;please don&apos;t go too fast&rdquo; sign, and Atlas obeys it. This test used a different AI brain (claude-opus), so it isn&apos;t mixed into the numbers above.
+              </p>
+            </Eli>
             <div className="grid" style={{ margin: 0 }}>
               <div className="c8"><Matrix rows={ROWS.n15} /></div>
               <div className="c4">
@@ -239,6 +328,13 @@ export default function HomePage() {
                 </p>
               </div>
             </div>
+            <Eli>
+              <p>
+                <b>Mapping</b> is when the robot walks around a website once and draws a map: which pages exist, and where the buttons, links and forms are. With a map,
+                writing instructions later is much easier. It costs a few cents per site and you only do it once. adaic.org and linux.die.net put up &ldquo;are you a
+                robot?&rdquo; walls, so we couldn&apos;t map them.
+              </p>
+            </Eli>
             <MappingTable rows={MAPPING} />
           </section>
         </main>

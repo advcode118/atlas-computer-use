@@ -1,4 +1,6 @@
 import Link from "next/link";
+import type { ReactNode } from "react";
+import { EliToggle } from "./eli";
 import { REPO, ROWS } from "@/data/atlas";
 
 export function Mark() {
@@ -28,8 +30,19 @@ export function SiteHeader({ current }: { current: "home" | "evidence" }) {
           Evidence
         </Link>
         <a href={REPO}>GitHub</a>
+        <EliToggle />
       </nav>
     </header>
+  );
+}
+
+/** A plain-English note, shown only in ELI10 mode. */
+export function Eli({ children }: { children: ReactNode }) {
+  return (
+    <aside className="eli">
+      <span className="eli-tag">ELI10</span>
+      <div>{children}</div>
+    </aside>
   );
 }
 
