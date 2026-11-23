@@ -88,6 +88,8 @@ def call(model: str, system: str, user: str, *, max_out: int = 6000, effort: str
     """One Responses call. Returns {text, json, usd, latency_s, usage, model}."""
     if model.startswith("claude-"):
         return claude_call(model, system, user, tag=tag, json_mode=json_mode)
+    if model in AGY_MODELS:
+        return agy_call(model, system, user, tag=tag, json_mode=json_mode)
     if model not in PRICES:
         raise ValueError(f"unknown model {model}")
     est_in = (len(system) + len(user)) / 3.2  # chars per token, deliberately low (overestimates tokens)
@@ -354,3 +356,79 @@ def claude_call(model: str, system: str, user: str, *, tag: str = "", json_mode:
         # This reply is good and recorded; the next call would eat the last of the plan's window.
         _overhead.setdefault("stop", f"subscription utilization {hot} >= {CLAUDE_MAX_UTILIZATION}")
     return out
+
+
+# --- Gemini via the Antigravity CLI (`agy`) ---------------------------------------------------------------------------
+# A plain model call through the signed-in agy CLI: print mode, JSON output, plan mode + sandbox so the agent does not
+# edit files or run commands, in an empty scratch directory. agy has no system-prompt flag, so the system prompt
+# leads the single user turn. agy reports tokens but no price; usd is 0 and the call cap bounds a run.
+AGY_MODELS = {f"gemini-4-hydrogen-{e}" for e in ("low", "medium", "high", "xhigh")}
+AGY_DEFAULT = "gemini-4-hydrogen-medium"
+AGY_LEDGER = Path(os.environ.get("ATLAS_AGY_LEDGER", Path.home() / ".cu-optimisation" / "agy-calls-atlas.json"))
+AGY_MAX_CALLS = int(os.environ.get("ATLAS_AGY_MAX_CALLS", "150"))
+AGY_ARG_MAX = 120_000  # Linux caps one argv string at 128 KiB
+
+
+def agy_calls() -> int:
+    try:
+        return int(json.loads(AGY_LEDGER.read_text())["calls"])
+    except Exception:
+        return 0
+
+
+def agy_prompt(system: str, user: str, json_mode: bool) -> str:
+    tail = (chr(10) * 2 + "Answer with one JSON object only, no prose, no code fences." if json_mode else "")
+    return (f"Follow these instructions. Do not use any tools; answer from the text below only.\n\n<instructions>\n"
+            f"{system}\n</instructions>\n\n{user}{tail}")
+
+
+def agy_call(model: str, system: str, user: str, *, tag: str = "", json_mode: bool = True, timeout: int = 300) -> dict:
+    import shutil
+    import subprocess
+    import tempfile
+    if model not in AGY_MODELS:
+        raise ValueError(f"unknown model {model}")
+    if AGY_MAX_CALLS and agy_calls() >= AGY_MAX_CALLS:
+        raise BudgetExceeded(f"agy ledger reached {agy_calls()} calls (cap {AGY_MAX_CALLS})")
+    exe = shutil.which("agy")
+    if not exe:
+        raise RuntimeError("agy CLI not found")
+    prompt = agy_prompt(system, user, json_mode)
+    if len(prompt.encode()) > AGY_ARG_MAX:
+        raise RuntimeError(f"agy prompt is {len(prompt.encode())} bytes, over the {AGY_ARG_MAX}-byte argv limit")
+    with tempfile.TemporaryDirectory(prefix="atlas-agy-") as scratch:
+        t0 = time.perf_counter()
+        p = subprocess.run([exe, "-p", prompt, "--model", model, "--output-format", "json", "--mode", "plan",
+                            "--sandbox"], capture_output=True, text=True, encoding="utf-8", timeout=timeout,
+                           cwd=scratch, stdin=subprocess.DEVNULL)
+        dt = time.perf_counter() - t0
+    try:
+        env = json.loads(p.stdout[p.stdout.index("{"):])
+    except Exception:
+        raise RuntimeError(f"agy CLI failed: {(p.stderr or p.stdout)[-300:]}")
+    text = env.get("response") or ""
+    if env.get("status") != "SUCCESS":
+        msg = f"agy error ({env.get('status')}): {(text or p.stderr)[:200]}"
+        if any(w in msg.lower() for w in ("quota", "limit", "429", "exhausted")):
+            raise BudgetExceeded(msg)
+        raise RuntimeError(msg)
+    model_s = float(env.get("duration_seconds") or 0.0)
+    overhead = max(0.0, dt - model_s)
+    with _lock:
+        _overhead["s"] += overhead
+        led = {"calls": 0}
+        try:
+            led = json.loads(AGY_LEDGER.read_text())
+        except Exception:
+            pass
+        led["calls"] += 1
+        led.setdefault("log", []).append({
+            "ts": time.strftime("%Y-%m-%dT%H:%M:%S"), "tag": tag, "model": model, "wall_s": round(dt, 3),
+            "model_s": round(model_s, 3), "cli_overhead_s": round(overhead, 3), "turns": env.get("num_turns"),
+            "usage": env.get("usage")})
+        AGY_LEDGER.parent.mkdir(parents=True, exist_ok=True)
+        AGY_LEDGER.write_text(json.dumps(led))
+    js = parse_json(text) if json_mode or text.strip().startswith("{") else None
+    return {"text": text, "json": js, "usd": 0.0, "latency_s": round(dt, 3), "usage": env.get("usage"), "model": model,
+            "billing": "agy-cli", "model_used": [model], "model_s": round(model_s, 3), "cli_overhead_s": round(overhead, 3),
+            "turns": env.get("num_turns")}
