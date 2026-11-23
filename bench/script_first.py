@@ -29,8 +29,9 @@ _LAND_TIMEOUT_S = 0.8
 # Headings are kept in front of the body. A 4000-character body prefix
 # dropped RFC section headings that sit further down the same page.
 # The graded page read is capped at PAGE_TEXT_GRADE_CAP (200k chars since 23 Nov 2026,
-# was 8000; same for every arm). This cap only limits the page text shown to a model.
-_PAGE_TEXT_CAP = 8000
+# was 8000; same for every arm). format_run_result keeps that much so the runtime verdict
+# and offline replay judge the same text as the other arms; model_visible_script_result
+# budgets what a model actually sees (MAX_SNAPSHOT_CHARS).
 from bench.measurement import PAGE_TEXT_GRADE_CAP  # noqa: E402
 
 PASS = "PASS"
@@ -1970,7 +1971,7 @@ def format_run_result(
     if h1:
         payload["h1"] = h1
     if text:
-        payload["text"] = text[:_PAGE_TEXT_CAP]
+        payload["text"] = text[:PAGE_TEXT_GRADE_CAP]
     if selector_text:
         payload["selector_text"] = selector_text
     shown_controls = []
