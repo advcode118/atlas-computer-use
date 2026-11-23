@@ -69,7 +69,7 @@ Launch Atlas as a product with an MCP interface, soon-ish.
 
 ## Ground rules
 
-- Don't loosen grading or grounding.
+- Don't loosen grading or grounding. The one approved change so far (grader reads up to 200,000 chars of page text instead of 8,000, every arm, 23 Nov 2026) is recorded in [DECISIONS.md](DECISIONS.md), with the tunable limits to revisit, such as the 60 s first-visit crawl budget.
 - heldout4 stays sealed until a final check.
 - Draft PRs for code, reviewed before merge.
 - No paid runs without Tom's go.
