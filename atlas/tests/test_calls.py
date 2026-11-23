@@ -303,11 +303,14 @@ def test_claude_cli_error_envelope_raises(monkeypatch, tmp_path):
 
     from atlas import llm
     monkeypatch.setattr(llm, "CLAUDE_LEDGER", tmp_path / "led.json")
+    monkeypatch.setattr(llm, "LEDGER", tmp_path / "openai-led.json")
     import shutil
     monkeypatch.setattr(shutil, "which", lambda name: "/usr/bin/claude")
 
+    monkeypatch.setattr(llm, "_auth_ok", [{"authMethod": "oauth_token"}])
+
     def fake(result, status):
-        env = {"result": result, "is_error": True, "api_error_status": status, "total_cost_usd": 0}
+        env = {"type": "result", "result": result, "is_error": True, "api_error_status": status, "total_cost_usd": 0}
         return lambda *a, **k: subprocess.CompletedProcess(a, 0, stdout=json.dumps(env), stderr="")
 
     monkeypatch.setattr(subprocess, "run", fake("You've hit your 5-hour limit", 429))
@@ -315,4 +318,136 @@ def test_claude_cli_error_envelope_raises(monkeypatch, tmp_path):
         llm.claude_call("claude-sonnet", "sys", "hi")
     monkeypatch.setattr(subprocess, "run", fake("invalid x-api-key", 401))
     with pytest.raises(RuntimeError):
+        llm.claude_call("claude-sonnet", "sys", "hi")
+
+
+def _cli(monkeypatch, tmp_path, stream, auth=None):
+    import json
+    import shutil
+    import subprocess
+
+    from atlas import llm
+    monkeypatch.setattr(llm, "CLAUDE_LEDGER", tmp_path / "led.json")
+    monkeypatch.setattr(llm, "LEDGER", tmp_path / "openai-led.json")  # _lock's lock file; never ~/.cu-optimisation
+    monkeypatch.setattr(llm, "_auth_ok", [])
+    monkeypatch.setattr(llm, "_overhead", {"s": 0.0})
+    monkeypatch.setattr(shutil, "which", lambda name: "/usr/bin/claude")
+    monkeypatch.setenv("ANTHROPIC_API_KEY", "test-not-a-key")
+    monkeypatch.setenv("ANTHROPIC_AUTH_TOKEN", "test-not-a-token")
+    seen = []
+    auth = auth or {"loggedIn": True, "authMethod": "oauth_token", "apiProvider": "firstParty"}
+
+    def run(cmd, **kw):
+        seen.append((cmd, kw.get("env")))
+        out = json.dumps(auth) if cmd[1:3] == ["auth", "status"] else "\n".join(json.dumps(e) for e in stream)
+        return subprocess.CompletedProcess(cmd, 0, stdout=out, stderr="")
+    monkeypatch.setattr(subprocess, "run", run)
+    return llm, seen
+
+
+STREAM = [
+    {"type": "system", "subtype": "init", "apiKeySource": "none", "model": "claude-sonnet-5-5"},
+    {"type": "rate_limit_event", "rate_limit_info": {"unifiedWindows": {"five_hour": {"utilization": 0.1},
+                                                                         "seven_day": {"utilization": 0.5}}}},
+    {"type": "result", "is_error": False, "result": '{"a": 1}', "total_cost_usd": 0.01, "duration_ms": 1200,
+     "duration_api_ms": 1000, "modelUsage": {"claude-sonnet-5-5": {}}},
+]
+
+
+def test_claude_call_drops_api_credentials_and_pins_model(monkeypatch, tmp_path):
+    import json
+    llm, seen = _cli(monkeypatch, tmp_path, STREAM)
+    r = llm.claude_call("claude-sonnet", "sys", "hi")
+    assert r["json"] == {"a": 1} and r["model_used"] == ["claude-sonnet-5-5"] and r["duration_api_ms"] == 1000
+    assert len(seen) == 2  # auth status, then the call
+    for cmd, env in seen:
+        assert env is not None and "ANTHROPIC_API_KEY" not in env and "ANTHROPIC_AUTH_TOKEN" not in env
+    call = seen[1][0]
+    assert call[call.index("--model") + 1] == "claude-sonnet-5-5"
+    log = json.loads(llm.CLAUDE_LEDGER.read_text())["log"][0]
+    assert log["model_used"] == ["claude-sonnet-5-5"] and log["api_key_source"] == "none"
+    assert log["duration_ms"] == 1200 and log["utilization"] == {"five_hour": 0.1, "seven_day": 0.5}
+    assert llm.claude_overhead_s() == log["cli_overhead_s"] >= 0
+
+
+def test_claude_call_refuses_api_key_login(monkeypatch, tmp_path):
+    import pytest
+    llm, seen = _cli(monkeypatch, tmp_path, STREAM, auth={"loggedIn": True, "authMethod": "api_key",
+                                                          "apiProvider": "firstParty"})
+    with pytest.raises(llm.NotSubscription):
+        llm.claude_call("claude-sonnet", "sys", "hi")
+    assert len(seen) == 1  # no model call was made
+
+
+def test_claude_call_refuses_when_cli_reports_an_api_key(monkeypatch, tmp_path):
+    import pytest
+    stream = [{**STREAM[0], "apiKeySource": "ANTHROPIC_API_KEY"}, STREAM[2]]
+    llm, _ = _cli(monkeypatch, tmp_path, stream)
+    with pytest.raises(llm.NotSubscription):
+        llm.claude_call("claude-sonnet", "sys", "hi")
+
+
+def test_claude_call_caps_and_utilization_stop(monkeypatch, tmp_path):
+    import pytest
+    hot = [STREAM[0], {"type": "rate_limit_event", "rate_limit_info": {"unifiedWindows": {
+        "five_hour": {"utilization": 0.95}}}}, STREAM[2]]
+    llm, _ = _cli(monkeypatch, tmp_path, hot)
+    assert llm.claude_call("claude-sonnet", "sys", "hi")["json"] == {"a": 1}  # this reply is kept
+    with pytest.raises(llm.BudgetExceeded):  # the next call is refused before it runs
+        llm.claude_call("claude-sonnet", "sys", "hi")
+    llm, _ = _cli(monkeypatch, tmp_path / "b", STREAM)
+    monkeypatch.setattr(llm, "CLAUDE_MAX_CALLS", 1)
+    llm.claude_call("claude-sonnet", "sys", "hi")
+    with pytest.raises(llm.BudgetExceeded):
+        llm.claude_call("claude-sonnet", "sys", "hi")
+
+
+def test_claude_call_fails_closed_without_api_key_source(monkeypatch, tmp_path):
+    import pytest
+    for init in ({k: v for k, v in STREAM[0].items() if k != "apiKeySource"}, {**STREAM[0], "apiKeySource": None}):
+        llm, _ = _cli(monkeypatch, tmp_path, [init, STREAM[2]])
+        with pytest.raises(llm.NotSubscription):
+            llm.claude_call("claude-sonnet", "sys", "hi")
+        assert not (tmp_path / "led.json").exists()  # nothing recorded as a subscription call
+    llm, _ = _cli(monkeypatch, tmp_path, [STREAM[2]])  # no init event at all
+    with pytest.raises(llm.NotSubscription):
+        llm.claude_call("claude-sonnet", "sys", "hi")
+
+
+def test_ledger_lock_creates_missing_folder_and_releases_on_failure(monkeypatch, tmp_path):
+    import os
+    import threading
+
+    import pytest
+
+    from atlas import llm
+    monkeypatch.setattr(llm, "LEDGER", tmp_path / "fresh" / "dir" / "led.json")
+    with llm._lock:
+        assert (tmp_path / "fresh" / "dir" / "led.json.lock").exists()
+    assert not (tmp_path / "fresh" / "dir" / "led.json.lock").exists()
+
+    def boom(*a, **k):
+        raise PermissionError("no")
+    monkeypatch.setattr(os, "open", boom)
+    with pytest.raises(PermissionError):
+        with llm._lock:
+            pass
+    monkeypatch.undo()
+    got = []  # the thread lock is reentrant, so check from another thread that it was released
+    th = threading.Thread(target=lambda: got.append(llm._Lock._t.acquire(timeout=2) and llm._Lock._t.release() is None))
+    th.start()
+    th.join()
+    assert got == [True]
+
+
+def test_claude_ledger_atomic_and_fails_closed_when_unreadable(monkeypatch, tmp_path):
+    import json
+
+    import pytest
+    llm, _ = _cli(monkeypatch, tmp_path, STREAM)
+    assert llm.claude_spent() == 0.0 and llm.claude_calls() == 0  # no ledger yet
+    llm.claude_call("claude-sonnet", "sys", "hi")
+    assert json.loads(llm.CLAUDE_LEDGER.read_text())["calls"] == 1 and not (tmp_path / "led.tmp").exists()
+    llm.CLAUDE_LEDGER.write_text('{"usd": 0.0, "ca')  # torn / corrupt file
+    with pytest.raises(llm.BudgetExceeded):
         llm.claude_call("claude-sonnet", "sys", "hi")
