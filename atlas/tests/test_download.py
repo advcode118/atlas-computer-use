@@ -1,0 +1,139 @@
+"""rt.download_file: GET only, public hosts only (every redirect hop too), size cap, an <a href> on the page,
+a per-run sandbox dir that is deleted; metadata measured from the bytes and headers. Local HTTP server only."""
+import hashlib
+import http.server
+import os
+import threading
+
+import pytest
+
+from atlas import rt
+
+PDF = b"%PDF-1.7\n" + b"x" * 5000 + b"\n%%EOF\n"
+
+
+class _H(http.server.BaseHTTPRequestHandler):
+    def log_message(self, *a):
+        pass
+
+    def do_GET(self):
+        if self.path.startswith("/form.pdf"):
+            self.send_response(200)
+            self.send_header("Content-Type", "application/pdf")
+            self.send_header("Content-Length", str(len(PDF)))
+            self.end_headers()
+            self.wfile.write(PDF)
+        elif self.path == "/named":
+            self.send_response(200)
+            self.send_header("Content-Type", "application/pdf")
+            self.send_header("Content-Disposition", 'attachment; filename="../../etc/N1 claim.pdf"')
+            self.end_headers()
+            self.wfile.write(PDF)
+        elif self.path == "/big":
+            self.send_response(200)
+            self.send_header("Content-Type", "application/octet-stream")
+            self.end_headers()  # no Content-Length: the streaming cap must stop it
+            self.wfile.write(b"0" * 4096)
+        elif self.path == "/redirect-private":
+            self.send_response(302)
+            self.send_header("Location", "http://169.254.169.254/latest/meta-data")
+            self.end_headers()
+        else:
+            self.send_response(404)
+            self.end_headers()
+
+
+@pytest.fixture()
+def server():
+    s = http.server.ThreadingHTTPServer(("127.0.0.1", 0), _H)
+    threading.Thread(target=s.serve_forever, daemon=True).start()
+    yield f"http://127.0.0.1:{s.server_port}"
+    s.shutdown()
+
+
+class _Loc:
+    def __init__(self, tag, href):
+        self.tag, self.href = tag, href
+        self.first = self
+
+    def evaluate(self, js, timeout=None):
+        return {"tag": self.tag, "href": self.href}
+
+
+class _Page:
+    url = "https://www.example.gov/publications/form"
+
+    def __init__(self, tag, href):
+        self._loc = _Loc(tag, href)
+
+    def locator(self, sel):
+        return self._loc
+
+
+@pytest.fixture()
+def public_loopback(monkeypatch):
+    """Treat 127.0.0.1 (the test server) as public; every other private address stays blocked."""
+    real = rt._public_ip
+
+    def fake(addr):
+        if str(addr) == "127.0.0.1":
+            return None
+        return real(addr)
+    monkeypatch.setattr(rt, "_public_ip", fake)
+    yield
+    rt._dl_finish()
+
+
+def test_the_connected_peer_is_checked_too(server, monkeypatch):
+    """DNS rebinding: the name check passes, but the socket lands on a private address -> blocked."""
+    monkeypatch.setattr(rt, "_public_host", lambda host: None)  # the pre-connect name check is fooled
+    with pytest.raises(RuntimeError, match="DOWNLOAD_BLOCKED"):
+        rt.download_file(_Page("a", server + "/form.pdf"), "a")
+    rt._dl_finish()
+
+
+def test_download_records_metadata_from_the_bytes(server, public_loopback):
+    d = rt.download_file(_Page("a", server + "/form.pdf"), "a.pdf")
+    assert d["filename"] == "form.pdf" and d["extension"] == "pdf" and d["file_type"] == "pdf"
+    assert d["content_type"] == "application/pdf" and d["size_bytes"] == len(PDF)
+    assert d["sha256"] == hashlib.sha256(PDF).hexdigest()
+    sandbox = rt._DL_STATE["dir"]
+    assert os.path.isdir(sandbox) and os.listdir(sandbox) == ["0_form.pdf"]
+    recs = rt._dl_finish()
+    assert recs == [{**d}] and not os.path.exists(sandbox)  # sandbox deleted at run end, records handed back
+
+
+def test_content_disposition_name_cannot_escape_the_sandbox(server, public_loopback):
+    d = rt.download_file(_Page("a", server + "/named"), "a")
+    assert d["filename"] == "N1 claim.pdf"
+    assert os.listdir(rt._DL_STATE["dir"]) == ["0_N1 claim.pdf"]
+
+
+def test_size_cap_without_content_length(server, public_loopback):
+    with pytest.raises(RuntimeError, match="cap"):
+        rt.download_file(_Page("a", server + "/big"), "a", max_bytes=1000)
+    assert os.listdir(rt._DL_STATE["dir"]) == []  # the partial file is removed
+
+
+def test_redirect_to_a_private_host_is_blocked(server, public_loopback):
+    with pytest.raises(RuntimeError, match="DOWNLOAD_BLOCKED"):
+        rt.download_file(_Page("a", server + "/redirect-private"), "a")
+
+
+@pytest.mark.parametrize("href", ["http://127.0.0.1:9/x.pdf", "http://169.254.169.254/latest/meta-data",
+                                  "http://10.0.0.5/a.pdf", "http://[::1]/a.pdf", "file:///etc/passwd",
+                                  "ftp://example.com/a.pdf", "http://user:pw@example.com/a.pdf"])
+def test_private_and_non_http_targets_are_blocked(href):
+    with pytest.raises(RuntimeError, match="DOWNLOAD_BLOCKED"):
+        rt.download_file(_Page("a", href), "a")
+
+
+def test_only_a_link_on_the_page_can_be_downloaded():
+    with pytest.raises(RuntimeError, match="<a href>"):
+        rt.download_file(_Page("button", "https://example.com/a.pdf"), "button")
+
+
+def test_magic_bytes_decide_the_file_type():
+    assert rt._sniff(b"%PDF-1.4", "txt", "text/plain") == "pdf"  # a PDF named .txt is still a PDF
+    assert rt._sniff(b"PK\x03\x04", "docx", "application/octet-stream") == "docx"
+    assert rt._sniff(b"<html>", "pdf", "text/html") == "html"  # an HTML error page named .pdf is not a PDF

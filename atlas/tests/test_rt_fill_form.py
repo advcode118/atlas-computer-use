@@ -13,8 +13,8 @@ class _Loc:
     def evaluate(self, js):
         return KINDS.get(self.sel, ["input", "text"])
 
-    def select_option(self, label=None, timeout=None):
-        self.log.append(("select", self.sel, label))
+    def select_option(self, label=None, index=None, timeout=None):
+        self.log.append(("select", self.sel, label if index is None else index))
 
     def check(self, timeout=None, force=False):
         self.log.append(("check", self.sel))
@@ -38,6 +38,9 @@ class _Page:
 
     def wait_for_timeout(self, ms):
         pass
+
+    def evaluate(self, js, arg=None):  # rt.choose: the enabled option's index
+        return {"index": 3, "text": arg[1]}
 
 
 def test_short_form_with_submit():
@@ -70,4 +73,4 @@ def test_mapped_fields_form_with_no_values_only_submits():
 def test_short_form_on_select_and_checkbox():
     page = _Page()
     rt.fill_form(page, {"#kind": "Full time", "#agree": "yes", "#q": "x"}, submit_sel="#go")
-    assert page.log == [("select", "#kind", "Full time"), ("check", "#agree"), ("fill", "#q", "x"), ("click", "#go")]
+    assert page.log == [("select", "#kind", 3), ("check", "#agree"), ("fill", "#q", "x"), ("click", "#go")]
