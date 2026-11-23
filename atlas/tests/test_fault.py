@@ -39,6 +39,8 @@ def test_real_probe_parses_title_and_caches(monkeypatch):
 def _db(tmp_path, monkeypatch):
     monkeypatch.setattr(store, "DB", tmp_path / "a.db")
     monkeypatch.setattr(store, "DB_URL", None, raising=False)
+    monkeypatch.setattr(store, "EXPORT", tmp_path / "maps")
+    monkeypatch.setattr(store, "EXPORT_PRIVATE", tmp_path / "private")
 
 
 def test_ensure_map_maps_an_unmapped_site(tmp_path, monkeypatch):
