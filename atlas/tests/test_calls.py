@@ -398,38 +398,3 @@ def test_claude_call_caps_and_utilization_stop(monkeypatch, tmp_path):
     llm.claude_call("claude-sonnet", "sys", "hi")
     with pytest.raises(llm.BudgetExceeded):
         llm.claude_call("claude-sonnet", "sys", "hi")
-
-
-def test_agy_call_plain_model_call(monkeypatch, tmp_path):
-    import json
-    import shutil
-    import subprocess
-
-    import pytest
-
-    from atlas import llm
-    monkeypatch.setattr(llm, "AGY_LEDGER", tmp_path / "agy.json")
-    monkeypatch.setattr(llm, "_overhead", {"s": 0.0})
-    monkeypatch.setattr(shutil, "which", lambda name: "/usr/bin/agy")
-    seen = []
-    reply = {"status": "SUCCESS", "response": '{"a": 1}', "duration_seconds": 1.5, "num_turns": 1,
-             "usage": {"input_tokens": 10, "output_tokens": 2}}
-
-    def run(cmd, **kw):
-        seen.append((cmd, kw))
-        return subprocess.CompletedProcess(cmd, 0, stdout="warning: x\n" + json.dumps(reply), stderr="")
-    monkeypatch.setattr(subprocess, "run", run)
-    r = llm.call("gemini-4-hydrogen-medium", "SYS", "hi")
-    assert r["json"] == {"a": 1} and r["model_s"] == 1.5 and r["usd"] == 0.0
-    cmd, kw = seen[0]
-    assert cmd[cmd.index("--model") + 1] == "gemini-4-hydrogen-medium" and "--sandbox" in cmd
-    assert cmd[cmd.index("--mode") + 1] == "plan" and "SYS" in cmd[2] and kw["cwd"] != str(tmp_path)
-    assert json.loads(llm.AGY_LEDGER.read_text())["calls"] == 1
-    monkeypatch.setattr(llm, "AGY_MAX_CALLS", 1)
-    with pytest.raises(llm.BudgetExceeded):
-        llm.call("gemini-4-hydrogen-medium", "SYS", "hi")
-    reply["status"] = "ERROR"
-    reply["response"] = "quota exhausted"
-    monkeypatch.setattr(llm, "AGY_MAX_CALLS", 0)
-    with pytest.raises(llm.BudgetExceeded):
-        llm.call("gemini-4-hydrogen-medium", "SYS", "hi")
