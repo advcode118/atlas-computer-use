@@ -209,10 +209,16 @@ come from the public demo-form tasks and are not personal data.
 Exported from a copy of the dev library: 102 tasks, 52 shapes, 27 sites, 0 skipped, 308,548 bytes, and
 byte-identical across two exports. Ran import, then `globe --ci --min-scripts 1 --site devdocs.io --bundles ...
 --run-id ci_local` with no API keys: `pass=2 drift=0 healed=0 patched=0 broken=0 of 2 scripts, 2.5s`.
-The full sweep (`--ci --min-scripts 50`, every site) gave `pass=95 drift=0 healed=0 patched=0 broken=7 of 102
+Before the follow-up, the full sweep (`--ci --min-scripts 50`, every site) gave `pass=95 drift=0 healed=0 patched=0 broken=7 of 102
 scripts, 147.7s`, exit 0, and wrote 7 bundles. All 7 broken rows are `reuse_check` answer-form refusals
 on the live page: archlinux.org 3 (answer wrap changed), dev.mysql.com 3 and shakespeare.mit.edu 1 (answer
 length outside the verified range). None is a library or import fault. Allow at least 15 minutes for the job.
+
+Follow-up (23 Nov): four saved scripts returned the browser tab title instead of the on-page heading
+(dev.mysql.com x2 shapes, archlinux.org, shakespeare.mit.edu). Their run() now reads the section heading,
+`#pkgdetails h2` and `td.play` respectively; checks and saved answers are unchanged. After re-exporting the
+library, `globe --ci --min-scripts 50` gives `pass=102 drift=0 healed=0 patched=0 broken=0 of 102 scripts,
+141.5s`.
 
 ## Index and narration
 
