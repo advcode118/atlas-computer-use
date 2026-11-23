@@ -5,6 +5,7 @@
   <h1>Fixture documentation</h1>
   <p>Choose a guide from the sidebar.</p>
   <a href="/other.html">Other guide</a>
+  <a href="/spa-page" id="spa-link">Single-page example</a>
 </main>
 <aside>
   <nav hidden>
@@ -13,6 +14,11 @@
   </nav>
 </aside>
 <script>
+  document.querySelector('#spa-link').addEventListener('click', event => {
+    event.preventDefault();
+    history.pushState({}, '', '/spa-page');
+    document.querySelector('main').textContent = 'The default lighting pipeline is Forward Plus.';
+  });
   const banner = {
     onetrust: ['onetrust-accept-btn-handler', 'Allow'],
     cookiebot: ['CybotCookiebotDialogBodyLevelButtonLevelOptinDeclineAll', 'No thanks'],
