@@ -32,21 +32,28 @@ class _Lock:
 
     def __enter__(self):
         self._t.acquire()
-        path = str(LEDGER) + ".lock"
-        t0 = time.time()
-        while True:
-            try:
-                self.fd = os.open(path, os.O_CREAT | os.O_EXCL | os.O_WRONLY)
-                return self
-            except FileExistsError:
+        try:
+            # A fresh machine (or CI runner) has no ledger folder yet; os.open below would raise FileNotFoundError.
+            LEDGER.parent.mkdir(parents=True, exist_ok=True)
+            path = str(LEDGER) + ".lock"
+            t0 = time.time()
+            while True:
                 try:
-                    if time.time() - os.path.getmtime(path) > 60:  # stale lock from a killed process
-                        os.remove(path)
-                except OSError:
-                    pass
-                if time.time() - t0 > 120:
-                    raise TimeoutError("ledger lock")
-                time.sleep(0.05)
+                    self.fd = os.open(path, os.O_CREAT | os.O_EXCL | os.O_WRONLY)
+                    return self
+                except FileExistsError:
+                    try:
+                        if time.time() - os.path.getmtime(path) > 60:  # stale lock from a killed process
+                            os.remove(path)
+                    except OSError:
+                        pass
+                    if time.time() - t0 > 120:
+                        raise TimeoutError("ledger lock")
+                    time.sleep(0.05)
+        except BaseException:
+            # Never leave the thread lock held when the lock file can't be taken, or every later call deadlocks.
+            self._t.release()
+            raise
 
     def __exit__(self, *a):
         os.close(self.fd)
@@ -221,18 +228,28 @@ def claude_env() -> dict:
     return {k: v for k, v in os.environ.items() if k not in API_BILLED_ENV}
 
 
-def claude_spent() -> float:
+def _read_claude_ledger() -> dict:
+    """Read the Claude ledger (caller holds _lock, which is not reentrant across its lock file).
+    Missing means nothing spent yet; unreadable fails closed."""
     try:
-        return json.loads(CLAUDE_LEDGER.read_text())["usd"]
-    except Exception:
-        return 0.0
+        return json.loads(CLAUDE_LEDGER.read_text())
+    except FileNotFoundError:
+        return {"usd": 0.0, "calls": 0}
+    except Exception as e:  # noqa: BLE001
+        raise BudgetExceeded(f"Claude ledger {CLAUDE_LEDGER} unreadable ({type(e).__name__}); refusing to run")
+
+
+def _claude_ledger() -> dict:
+    with _lock:
+        return _read_claude_ledger()
+
+
+def claude_spent() -> float:
+    return float(_claude_ledger().get("usd") or 0.0)
 
 
 def claude_calls() -> int:
-    try:
-        return int(json.loads(CLAUDE_LEDGER.read_text())["calls"])
-    except Exception:
-        return 0
+    return int(_claude_ledger().get("calls") or 0)
 
 
 def claude_overhead_s() -> float:
@@ -322,8 +339,10 @@ def claude_call(model: str, system: str, user: str, *, tag: str = "", json_mode:
             raise BudgetExceeded(msg)
         raise RuntimeError(msg)
     key_source = env["_init"].get("apiKeySource")
-    if key_source not in (None, "none"):
-        raise NotSubscription(f"claude CLI used an API key (apiKeySource={key_source!r}); stopping")
+    if key_source != "none":
+        # Fail closed: a subscription login reports apiKeySource "none". A missing init event or field means we
+        # can't prove the call stayed off the API, so stop rather than risk billing it.
+        raise NotSubscription(f"claude CLI did not confirm a subscription login (apiKeySource={key_source!r}); stopping")
     used = sorted((env.get("modelUsage") or {}).keys()) or [env["_init"].get("model")]
     api_s = (env.get("duration_api_ms") or 0) / 1000
     overhead = max(0.0, dt - api_s)
@@ -331,11 +350,9 @@ def claude_call(model: str, system: str, user: str, *, tag: str = "", json_mode:
     util = {k: w.get("utilization") for k, w in windows.items() if isinstance(w, dict)}
     with _lock:
         _overhead["s"] += overhead
-        led = {"usd": 0.0, "calls": 0}
-        try:
-            led = json.loads(CLAUDE_LEDGER.read_text())
-        except Exception:
-            pass
+        led = _read_claude_ledger()
+        led.setdefault("usd", 0.0)
+        led.setdefault("calls", 0)
         led["usd"] = round(led["usd"] + usd, 6)
         led["calls"] += 1
         led.setdefault("log", []).append({
@@ -344,7 +361,9 @@ def claude_call(model: str, system: str, user: str, *, tag: str = "", json_mode:
             "duration_api_ms": env.get("duration_api_ms"), "cli_overhead_s": round(overhead, 3),
             "usd_api_equiv": round(usd, 6), "utilization": util})
         CLAUDE_LEDGER.parent.mkdir(parents=True, exist_ok=True)
-        CLAUDE_LEDGER.write_text(json.dumps(led))
+        tmp = CLAUDE_LEDGER.with_suffix(".tmp")  # atomic, like the OpenAI ledger: readers never see half a file
+        tmp.write_text(json.dumps(led))
+        tmp.replace(CLAUDE_LEDGER)
     hot = {k: v for k, v in util.items() if isinstance(v, (int, float)) and v >= CLAUDE_MAX_UTILIZATION}
     js = parse_json(text) if json_mode or (text or "").strip().startswith("{") else None
     out = {"text": text, "json": js, "usd": usd, "latency_s": round(dt, 3), "usage": env.get("usage"), "model": model,
