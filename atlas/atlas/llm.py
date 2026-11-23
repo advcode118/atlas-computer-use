@@ -195,8 +195,30 @@ def summary() -> dict:
 # Runs the local `claude` CLI headless with NO tools, no MCP and no settings: a plain model call. Its spend is kept
 # in a separate ledger with its own cap and never counts against (or is hidden inside) the OpenAI budget above.
 CLAUDE_LEDGER = Path(os.environ.get("ATLAS_CLAUDE_LEDGER", Path.home() / ".cu-optimisation" / "claude-spend-atlas.json"))
-CLAUDE_CAP_USD = float(os.environ.get("ATLAS_CLAUDE_CAP_USD", "8"))
-CLAUDE_MODELS = {"claude-opus": "opus", "claude-sonnet": "sonnet"}
+# total_cost_usd is the CLI's API-list-price figure. On a subscription nothing is charged, but the cap still bounds
+# how much of the plan a run can use.
+CLAUDE_CAP_USD = float(os.environ.get("ATLAS_CLAUDE_CAP_USD", "12"))
+# Hard stop on the number of CLI calls recorded in the ledger (0 = no limit).
+CLAUDE_MAX_CALLS = int(os.environ.get("ATLAS_CLAUDE_MAX_CALLS", "0"))
+# Stop before the subscription window runs out: the CLI reports utilization (0-1) per window.
+CLAUDE_MAX_UTILIZATION = float(os.environ.get("ATLAS_CLAUDE_MAX_UTILIZATION", "0.9"))
+# Pinned ids: an alias such as "sonnet" moves to a newer model without telling us.
+CLAUDE_MODELS = {"claude-opus": "opus", "claude-sonnet": "claude-sonnet-5-5", "claude-sonnet-5-5": "claude-sonnet-5-5"}
+# Credentials that make `claude -p` bill the API instead of the subscription. In -p mode an ANTHROPIC_API_KEY in the
+# environment is always used when present, ahead of the subscription login.
+API_BILLED_ENV = ("ANTHROPIC_API_KEY", "ANTHROPIC_AUTH_TOKEN")
+SUBSCRIPTION_AUTH = ("oauth_token", "claude.ai", "claudeai", "oauth")
+_overhead = {"s": 0.0}
+_auth_ok: list = []
+
+
+class NotSubscription(RuntimeError):
+    pass
+
+
+def claude_env() -> dict:
+    """The environment for the claude subprocess: ours minus every credential that would bill the API."""
+    return {k: v for k, v in os.environ.items() if k not in API_BILLED_ENV}
 
 
 def claude_spent() -> float:
@@ -206,6 +228,63 @@ def claude_spent() -> float:
         return 0.0
 
 
+def claude_calls() -> int:
+    try:
+        return int(json.loads(CLAUDE_LEDGER.read_text())["calls"])
+    except Exception:
+        return 0
+
+
+def claude_overhead_s() -> float:
+    """Seconds this process spent in claude CLI calls beyond the model's own API time (startup, parsing)."""
+    return _overhead["s"]
+
+
+def require_claude_subscription(exe: str | None = None) -> dict:
+    """Refuse to run unless `claude auth status`, under claude_env(), reports a subscription login."""
+    import shutil
+    import subprocess
+    if _auth_ok:
+        return _auth_ok[0]
+    exe = exe or shutil.which("claude")
+    if not exe:
+        raise RuntimeError("claude CLI not found")
+    p = subprocess.run([exe, "auth", "status"], capture_output=True, text=True, encoding="utf-8", timeout=60,
+                       env=claude_env(), cwd=str(Path.home()))
+    try:
+        st = json.loads(p.stdout)
+    except Exception:
+        raise NotSubscription(f"claude auth status unreadable: {(p.stderr or p.stdout)[-200:]}")
+    if not st.get("loggedIn") or st.get("authMethod") not in SUBSCRIPTION_AUTH or st.get("apiProvider") != "firstParty":
+        raise NotSubscription(f"claude CLI is not on a subscription login (authMethod={st.get('authMethod')!r}, "
+                              f"apiProvider={st.get('apiProvider')!r}); refusing to bill the API")
+    _auth_ok.append(st)
+    return st
+
+
+def parse_stream(stdout: str) -> dict:
+    """Fold `--output-format stream-json --verbose` lines into the result envelope plus init and rate-limit facts."""
+    env, init, limits = {}, {}, {}
+    for line in stdout.splitlines():
+        line = line.strip()
+        if not line.startswith("{"):
+            continue
+        try:
+            e = json.loads(line)
+        except Exception:
+            continue
+        if e.get("type") == "system" and e.get("subtype") == "init":
+            init = e
+        elif e.get("type") == "rate_limit_event":
+            limits = e.get("rate_limit_info") or {}
+        elif e.get("type") == "result" or "result" in e and "type" not in e:
+            env = e
+    if not env:
+        raise RuntimeError(f"claude CLI gave no result: {stdout[-300:]}")
+    env["_init"], env["_limits"] = init, limits
+    return env
+
+
 def claude_call(model: str, system: str, user: str, *, tag: str = "", json_mode: bool = True, timeout: int = 300) -> dict:
     import shutil
     import subprocess
@@ -213,18 +292,23 @@ def claude_call(model: str, system: str, user: str, *, tag: str = "", json_mode:
         raise ValueError(f"unknown model {model}")
     if claude_spent() >= CLAUDE_CAP_USD:
         raise BudgetExceeded(f"Claude ledger ${claude_spent():.4f} reached cap ${CLAUDE_CAP_USD}")
+    if _overhead.get("stop"):
+        raise BudgetExceeded(_overhead["stop"])
+    if CLAUDE_MAX_CALLS and claude_calls() >= CLAUDE_MAX_CALLS:
+        raise BudgetExceeded(f"Claude ledger reached {claude_calls()} calls (cap {CLAUDE_MAX_CALLS})")
     exe = shutil.which("claude")
     if not exe:
         raise RuntimeError("claude CLI not found")
+    require_claude_subscription(exe)
     prompt = user + (chr(10) * 2 + "Answer with one JSON object only, no prose, no code fences." if json_mode else "")
     t0 = time.perf_counter()
-    p = subprocess.run([exe, "-p", "--model", CLAUDE_MODELS[model], "--tools", "", "--output-format", "json",
-                        "--no-session-persistence", "--strict-mcp-config", "--setting-sources", "",
+    p = subprocess.run([exe, "-p", "--model", CLAUDE_MODELS[model], "--tools", "", "--output-format", "stream-json",
+                        "--verbose", "--no-session-persistence", "--strict-mcp-config", "--setting-sources", "",
                         "--system-prompt", system], input=prompt, capture_output=True, text=True, encoding="utf-8",
-                       timeout=timeout, cwd=str(Path.home()))
+                       timeout=timeout, cwd=str(Path.home()), env=claude_env())
     dt = time.perf_counter() - t0
     try:
-        env = json.loads(p.stdout)
+        env = parse_stream(p.stdout)
     except Exception:
         raise RuntimeError(f"claude CLI failed: {(p.stderr or p.stdout)[-300:]}")
     text = env.get("result") or ""
@@ -237,7 +321,16 @@ def claude_call(model: str, system: str, user: str, *, tag: str = "", json_mode:
         if env.get("api_error_status") == 429 or "limit" in text.lower():
             raise BudgetExceeded(msg)
         raise RuntimeError(msg)
+    key_source = env["_init"].get("apiKeySource")
+    if key_source not in (None, "none"):
+        raise NotSubscription(f"claude CLI used an API key (apiKeySource={key_source!r}); stopping")
+    used = sorted((env.get("modelUsage") or {}).keys()) or [env["_init"].get("model")]
+    api_s = (env.get("duration_api_ms") or 0) / 1000
+    overhead = max(0.0, dt - api_s)
+    windows = (env["_limits"].get("unifiedWindows") or {})
+    util = {k: w.get("utilization") for k, w in windows.items() if isinstance(w, dict)}
     with _lock:
+        _overhead["s"] += overhead
         led = {"usd": 0.0, "calls": 0}
         try:
             led = json.loads(CLAUDE_LEDGER.read_text())
@@ -245,8 +338,19 @@ def claude_call(model: str, system: str, user: str, *, tag: str = "", json_mode:
             pass
         led["usd"] = round(led["usd"] + usd, 6)
         led["calls"] += 1
+        led.setdefault("log", []).append({
+            "ts": time.strftime("%Y-%m-%dT%H:%M:%S"), "tag": tag, "model": model, "model_used": used,
+            "api_key_source": key_source, "wall_s": round(dt, 3), "duration_ms": env.get("duration_ms"),
+            "duration_api_ms": env.get("duration_api_ms"), "cli_overhead_s": round(overhead, 3),
+            "usd_api_equiv": round(usd, 6), "utilization": util})
         CLAUDE_LEDGER.parent.mkdir(parents=True, exist_ok=True)
         CLAUDE_LEDGER.write_text(json.dumps(led))
+    hot = {k: v for k, v in util.items() if isinstance(v, (int, float)) and v >= CLAUDE_MAX_UTILIZATION}
     js = parse_json(text) if json_mode or (text or "").strip().startswith("{") else None
-    return {"text": text, "json": js, "usd": usd, "latency_s": round(dt, 3), "usage": env.get("usage"), "model": model,
-            "billing": "claude-cli"}
+    out = {"text": text, "json": js, "usd": usd, "latency_s": round(dt, 3), "usage": env.get("usage"), "model": model,
+           "billing": "claude-cli-subscription", "model_used": used, "duration_ms": env.get("duration_ms"),
+           "duration_api_ms": env.get("duration_api_ms"), "cli_overhead_s": round(overhead, 3)}
+    if hot:
+        # This reply is good and recorded; the next call would eat the last of the plan's window.
+        _overhead.setdefault("stop", f"subscription utilization {hot} >= {CLAUDE_MAX_UTILIZATION}")
+    return out
