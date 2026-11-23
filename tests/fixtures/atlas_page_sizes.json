@@ -1,0 +1,14 @@
+[
+  {
+    "url": "https://example.test/page",
+    "headings": ["  Tiny   TITLE ", " "],
+    "text": "Clue: Zebra. Zebra.",
+    "targets": [
+      ["fixture", "heading", "tiny title"],
+      ["fixture", "first_match", "ZEBRA"],
+      ["other", "first_match", "Clue"],
+      ["fixture", "missing", "otter"],
+      ["fixture", "no_answer", null]
+    ]
+  }
+]
