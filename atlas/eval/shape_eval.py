@@ -14,6 +14,7 @@ from __future__ import annotations
 
 import argparse
 import json
+import os
 import shutil
 import statistics
 import sys
@@ -46,7 +47,18 @@ def fresh_store() -> None:
 
 def tasks_for(phase: str, ids: set[str] | None) -> list[dict]:
     from eval.dev3 import load_tasks
-    if phase in ("A", "D"):
+    if os.environ.get("ATLAS_SHAPE_TASKS"):
+        # A non-dev3 set. With "original" rows (heldout5): A/D originals, B reworded, C new_value. Without (new15):
+        # A/D run its __rw rows, C its __nv rows.
+        from eval.dev3_shape import load_shape_tasks
+        has_orig = bool(load_shape_tasks("original"))
+        if phase == "C":
+            ts = load_shape_tasks("new_value")
+        elif phase == "B":
+            ts = load_shape_tasks("reworded") if has_orig else []
+        else:
+            ts = load_shape_tasks("original" if has_orig else "reworded")
+    elif phase in ("A", "D"):
         ts = [{**t, "base_id": t["id"], "variant": "original"} for t in load_tasks()]
     else:
         from eval.dev3_shape import load_shape_tasks

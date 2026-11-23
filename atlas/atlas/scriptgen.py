@@ -220,12 +220,31 @@ def map_context(m: dict, task_text: str, start_url: str) -> str:
     return "\n".join(L)
 
 
+def page_text(res: dict) -> str:
+    """Everything the run read on its final page: the 8000-char CU read plus, on long pages, the whole body."""
+    return (res.get("final_text") or "") + ("\n" + res["full_text"] if res.get("full_text") else "")
+
+
+def answer_window(res: dict, limit: int, width: int = 1500) -> str:
+    """On a long page whose returned answer lies outside the first `limit` chars of the read: the page text around
+    the answer's first occurrence (verbatim), so the verifier can quote it. Empty when not needed."""
+    ans, full = str(res.get("answer") or "").strip(), res.get("full_text") or ""
+    if not ans or not full or fold(ans) in fold((res.get("final_text") or "")[:limit]):
+        return ""
+    flat = " ".join(full.split())
+    i = flat.casefold().find(" ".join(ans.split()).casefold())
+    if i < 0:
+        return ""
+    return (f"\nPage text around the returned answer (chars {max(0, i - width)}-{i + len(ans) + width} of the "
+            f"page body, verbatim):\n...{flat[max(0, i - width): i + len(ans) + width]}...")
+
+
 def observe_text(res: dict, limit: int = 6000) -> str:
     links = "\n".join(f"  [{t}] {h}" for t, h in (res.get("final_links") or [])[:60])
     ctl = ", ".join(res.get("final_controls") or [])
     return (f"Final URL: {res.get('final_url')}\nTitle: {res.get('final_title')}\nError: {res.get('error')}\n"
             f"Answer returned: {res.get('answer')!r}\nLinks on the page:\n{links}\nButtons/tabs: {ctl}\n"
-            f"Page text (headings first):\n{(res.get('final_text') or '')[:limit]}")
+            f"Page text (headings first):\n{(res.get('final_text') or '')[:limit]}" + answer_window(res, limit))
 
 
 def fold(s) -> str:
@@ -242,7 +261,7 @@ def grounding(res: dict, site: str) -> str | None:
     host = urlparse(res.get("final_url") or "").netloc
     if not host or registrable(host) != registrable(urlparse("https://" + site).netloc or site):
         return f"ended off-site at {res.get('final_url')}"
-    if fold(ans) not in fold(res.get("final_text")) and fold(ans) != fold(res.get("final_title")):
+    if fold(ans) not in fold(page_text(res)) and fold(ans) != fold(res.get("final_title")):
         return f"answer {str(ans)[:120]!r} is not verbatim on the final page"
     return None
 
@@ -350,7 +369,7 @@ def reuse_check(res: dict, site: str, m: dict | None, entry: dict, exact: bool) 
     if res.get("answer") not in (None, "") and fix.get("wrap"):
         pre, suf = fix["wrap"]
         wrapped = f"{pre}{str(res['answer']).strip()}{suf}"
-        if (pre or suf) and fold(wrapped) in fold(res.get("final_text")):
+        if (pre or suf) and fold(wrapped) in fold(page_text(res)):
             res["answer"] = wrapped
     why = grounding(res, site)
     if why:
@@ -451,7 +470,7 @@ def verify_batch(items: list[tuple[dict, dict]], model: str, spend=None, limit: 
             continue
         span = (v.get("answer_span") or "").strip()
         ans = fold(res.get("answer"))
-        if v["verdict"] == "pass" and not (span and fold(span) in fold(res.get("final_text"))
+        if v["verdict"] == "pass" and not (span and fold(span) in fold(page_text(res))
                                            and (fold(span) in ans or ans in fold(span))):
             out.append({**v, "verdict": "fail", "reason": f"span {span[:60]!r} not this run's answer on its page",
                         "retry_alone": True})
@@ -714,10 +733,13 @@ def wait_background(timeout: float = 300) -> None:
 
 def patch_repair(task: dict, site: str, m: dict | None, entry: dict, params: dict, res: dict, why: str,
                  model: str, verify_model: str | None, spend, run_fn=None, errors: list | None = None,
-                 label: str = "patch") -> tuple | None:
+                 label: str = "patch", shared: bool = True) -> tuple | None:
     """ONE repair call on a refused replay: the PATCHER may replace, insert or prepend steps; the patched
     code goes through guard() and off-site checks like a write, then the same reuse checks and the verifier.
-    On a verified run the saved script body is replaced (update_shape_script) — the script heals itself.
+    On a verified run the saved script body is replaced (update_shape_script) — the script heals itself — but
+    only when shared=True (the refused replay was this task's own exact repeat, i.e. drift). A patch made for
+    ANOTHER task reusing the shape (shared=False) answers that task only: the shared script, which the original
+    task's exact repeats replay without a verifier, is left alone.
     Returns (path, res) when healed, else None. Callers enforce the one-patch-per-task limit themselves."""
     errs = errors if errors is not None else []
     code = _code_of(entry["path"])
@@ -760,10 +782,27 @@ def patch_repair(task: dict, site: str, m: dict | None, entry: dict, params: dic
     if vj.get("verdict") != "pass":
         errs.append(f"patched run: verifier: {vj.get('reason', 'fail')}")
         return None
-    if span and fold(span) in fold(res2.get("final_text")):
+    if span and fold(span) in fold(page_text(res2)):
         res2["answer"] = span
-    store.update_shape_script(site, entry["key"], str(path))
+    hard = hardcoded_values(code, new_code, params)
+    if not shared:
+        errs.append("patch made for a different task than the saved script's: answer kept, shared script not updated")
+    elif hard:  # the shared script would now only work for this task's values: answer this task, keep the old script
+        errs.append(f"patch hardcodes slot value(s) {hard[:3]}: answer kept, shared script not updated")
+    else:
+        store.update_shape_script(site, entry["key"], str(path))
     return path, res2
+
+
+def hardcoded_values(old_code: str, new_code: str, params: dict | None) -> list[str]:
+    """Slot values (3+ chars) written into a patched script as literals that the old script did not contain.
+    Such a patch fixes this task but breaks the shape for every other value (and the exact repeats that share it)."""
+    out = []
+    for v in (params or {}).values():
+        v = str(v).strip()
+        if len(v) >= 3 and v.casefold() in new_code.casefold() and v.casefold() not in old_code.casefold():
+            out.append(v)
+    return out
 
 
 DIVERSE = ("\n\nYou are one of two writers working on this task at the same time, independently. Where the task "
@@ -842,19 +881,21 @@ def solve_script(task: dict, model: str, max_writes: int = 3, verify_model: str 
 
     patched = [False]  # one repair call per task, whichever replay is refused first
 
-    def try_patch(entry, params, res, why):
+    def try_patch(entry, params, res, why, shared=True):
         """Fix 3: a refused replay gets ONE repair call whose edits may replace, insert or prepend steps
         in the saved script (a new cookie banner heals by prepending a dismissal). One call per task."""
         if not drift.PATCH_ON() or patched[0] or not entry or not Path(entry["path"]).exists():
             return None
         patched[0] = True
         got = patch_repair(task, site, m, entry, params, res, why, model, verify_model, spend,
-                           run_fn=lambda p, pa: run(p, pa), errors=out["errors"])
+                           run_fn=lambda p, pa: run(p, pa), errors=out["errors"], shared=shared)
         if not got:
             return None
         path, res2 = got
         out["scripts"].append(str(path))
         out["patched"] = True
+        if not shared:  # not indexed: this task's exact repeat must not replay the unpatched shared script
+            return accept(res2, "patched")
         return accept(res2, "patched", entry, {**entry.get("fixed", {}), **params})
 
     def try_intent(scope: str, shapes: list[dict] | None = None):
@@ -897,7 +938,7 @@ def solve_script(task: dict, model: str, max_writes: int = 3, verify_model: str 
             vj = _verify(task, res, verify_model or model, spend, out, f"intent {mode}")
             span = (vj.get("answer_span") or "").strip()
             if vj.get("verdict") == "pass":
-                if span and fold(span) in fold(res.get("final_text")):
+                if span and fold(span) in fold(page_text(res)):
                     res["answer"] = span
                 if mode == "host":  # retargeted + verified: save it under the new host, alive across re-maps
                     sig = {**answer_sig(res["answer"]), "fix": {}}
@@ -960,7 +1001,7 @@ def solve_script(task: dict, model: str, max_writes: int = 3, verify_model: str 
                 vj = _verify(task, res, verify_model or model, spend, out, "exact")
                 why = None if vj.get("verdict") == "pass" else f"verifier: {vj.get('reason', 'fail')}"
                 span = (vj.get("answer_span") or "").strip()
-                if why is None and span and fold(span) in fold(res.get("final_text")):
+                if why is None and span and fold(span) in fold(page_text(res)):
                     # As on a first write and a shape reuse: the verifier's verbatim quote is the answer. Without
                     # this an exact repeat returned the script's raw '1.8-metre' where the verified run gave '1.8m'.
                     res["answer"] = span
@@ -1036,7 +1077,7 @@ def solve_script(task: dict, model: str, max_writes: int = 3, verify_model: str 
                     vj = _verify(task, res, verify_model or model, spend, out, "shape")
                     span = (vj.get("answer_span") or "").strip()
                     if vj.get("verdict") == "pass":
-                        if span and fold(span) in fold(res.get("final_text")):
+                        if span and fold(span) in fold(page_text(res)):
                             res["answer"] = span
                         if spec_write is not None:
                             out["spec"]["write_used"] = False
@@ -1045,7 +1086,7 @@ def solve_script(task: dict, model: str, max_writes: int = 3, verify_model: str 
                     why = f"verifier: {vj.get('reason', 'fail')}. Next: {vj.get('next', '')}"
                 store.shape_used(site, hit["key"], False)
                 out["errors"].append(f"shape {hit['key']} refused: {why}")
-                got = try_patch(hit, params, res, why)
+                got = try_patch(hit, params, res, why, shared=False)
                 if got is not None:
                     return got
                 feedback = (f"\n\nA saved script for a similar task ({hit['shape']}) was run with params "
@@ -1090,7 +1131,7 @@ def solve_script(task: dict, model: str, max_writes: int = 3, verify_model: str 
             if vj.get("verdict") == "pass":
                 # The verifier's quote is the answer when it is verbatim on the page (tighter than what the script
                 # returned); otherwise keep the script's grounded answer.
-                if span and fold(span) in fold(res.get("final_text")):
+                if span and fold(span) in fold(page_text(res)):
                     res["answer"] = span
                 t = time.perf_counter()
                 shape = fix_shape(" ".join(str(j.get("shape") or task["task"]).split()), fixed)[:240]

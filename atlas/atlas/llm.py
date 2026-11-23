@@ -229,6 +229,14 @@ def claude_call(model: str, system: str, user: str, *, tag: str = "", json_mode:
         raise RuntimeError(f"claude CLI failed: {(p.stderr or p.stdout)[-300:]}")
     text = env.get("result") or ""
     usd = float(env.get("total_cost_usd") or 0.0)
+    if env.get("is_error"):
+        # The CLI reports API errors (usage limit, 429, auth) as a normal JSON envelope whose "result" is the error
+        # text. Never hand that to callers as model output: a writer would "write" it and the run would record
+        # dozens of fake abstains. A usage limit stops the run like the spend cap does.
+        msg = f"claude CLI error ({env.get('api_error_status') or env.get('terminal_reason')}): {text[:200]}"
+        if env.get("api_error_status") == 429 or "limit" in text.lower():
+            raise BudgetExceeded(msg)
+        raise RuntimeError(msg)
     with _lock:
         led = {"usd": 0.0, "calls": 0}
         try:

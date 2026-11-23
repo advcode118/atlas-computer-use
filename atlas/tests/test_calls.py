@@ -293,3 +293,26 @@ def test_verify_batch_never_passes_a_mixed_up_or_missing_entry(monkeypatch):
     assert len(seen) == 1 and "=== Run 4 ===" in seen[0]
     assert [g["verdict"] for g in got] == ["pass", "fail", "fail", "fail"]
     assert got[1]["retry_alone"] and got[3]["retry_alone"] and "retry_alone" not in got[2]
+
+
+def test_claude_cli_error_envelope_raises(monkeypatch, tmp_path):
+    import json
+    import subprocess
+
+    import pytest
+
+    from atlas import llm
+    monkeypatch.setattr(llm, "CLAUDE_LEDGER", tmp_path / "led.json")
+    import shutil
+    monkeypatch.setattr(shutil, "which", lambda name: "/usr/bin/claude")
+
+    def fake(result, status):
+        env = {"result": result, "is_error": True, "api_error_status": status, "total_cost_usd": 0}
+        return lambda *a, **k: subprocess.CompletedProcess(a, 0, stdout=json.dumps(env), stderr="")
+
+    monkeypatch.setattr(subprocess, "run", fake("You've hit your 5-hour limit", 429))
+    with pytest.raises(llm.BudgetExceeded):
+        llm.claude_call("claude-sonnet", "sys", "hi")
+    monkeypatch.setattr(subprocess, "run", fake("invalid x-api-key", 401))
+    with pytest.raises(RuntimeError):
+        llm.claude_call("claude-sonnet", "sys", "hi")
