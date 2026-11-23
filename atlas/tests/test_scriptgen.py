@@ -105,3 +105,13 @@ def test_answer_window_empty_when_answer_already_in_the_read():
     from atlas.scriptgen import answer_window
     res = {"answer": "3.8", "final_text": "Added in version 3.8", "full_text": "Added in version 3.8 " + "z " * 9000}
     assert answer_window(res, 6000) == ""
+
+
+def test_hardcoded_values_flags_new_slot_literals_only():
+    from atlas.scriptgen import hardcoded_values
+    old = "page.get_by_role('link', name=params['name']).click()"
+    new = "page.get_by_role('link', name='fugitive').click()"
+    assert hardcoded_values(old, new, {"name": "fugitive"}) == ["fugitive"]
+    assert hardcoded_values(old, old + "\n# ok", {"name": "fugitive"}) == []
+    assert hardcoded_values("x = 'fugitive'", "x = 'fugitive'", {"name": "fugitive"}) == []
+    assert hardcoded_values(old, new.replace("fugitive", "ab"), {"name": "ab"}) == []

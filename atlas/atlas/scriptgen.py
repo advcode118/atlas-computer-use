@@ -781,8 +781,23 @@ def patch_repair(task: dict, site: str, m: dict | None, entry: dict, params: dic
         return None
     if span and fold(span) in fold(page_text(res2)):
         res2["answer"] = span
-    store.update_shape_script(site, entry["key"], str(path))
+    hard = hardcoded_values(code, new_code, params)
+    if hard:  # the shared script would now only work for this task's values: answer this task, keep the old script
+        errs.append(f"patch hardcodes slot value(s) {hard[:3]}: answer kept, shared script not updated")
+    else:
+        store.update_shape_script(site, entry["key"], str(path))
     return path, res2
+
+
+def hardcoded_values(old_code: str, new_code: str, params: dict | None) -> list[str]:
+    """Slot values (3+ chars) written into a patched script as literals that the old script did not contain.
+    Such a patch fixes this task but breaks the shape for every other value (and the exact repeats that share it)."""
+    out = []
+    for v in (params or {}).values():
+        v = str(v).strip()
+        if len(v) >= 3 and v.casefold() in new_code.casefold() and v.casefold() not in old_code.casefold():
+            out.append(v)
+    return out
 
 
 DIVERSE = ("\n\nYou are one of two writers working on this task at the same time, independently. Where the task "
