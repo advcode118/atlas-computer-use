@@ -148,7 +148,7 @@
   // .type property is used (case-insensitive; a <button> with no or an invalid type is a submit), and a visible
   // control beats a hidden duplicate (mobile/desktop copies).
   const submitOf = (f) => {
-    const all = [...f.querySelectorAll('button, input')].filter((b) => b.tagName === 'BUTTON' || ['submit', 'image', 'button'].includes(b.type));
+    const all = [...f.querySelectorAll('button, input')].filter((b) => (b.tagName === 'BUTTON' && b.type !== 'reset') || ['submit', 'image', 'button'].includes(b.type));
     const isSubmit = (b) => b.type === 'submit' || b.type === 'image';
     const tiers = [(b) => isSubmit(b) && vis(b), (b) => b.tagName === 'BUTTON' && vis(b), (b) => vis(b),
       isSubmit, (b) => b.tagName === 'BUTTON', () => true];

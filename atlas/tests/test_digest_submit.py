@@ -47,3 +47,7 @@ def test_button_with_an_invalid_type_is_a_submit(forms):
 
 def test_form_without_controls_has_no_submit(forms):
     assert forms["/none"]["submit"] is None and forms["/none"]["submit_text"] is None
+
+
+def test_reset_button_is_never_the_submit(forms):
+    assert "helper" in forms["/reset"]["submit"]
