@@ -68,6 +68,19 @@ _EXPAND_NAV = r"""async (body, milliseconds) => {
     }
 }"""
 _DOC = r"""body => {
+    const main = body.querySelector("main,[role=main]") || body;
+    const h1 = main.querySelector("h1");
+    let lead = "";
+    for (let node = h1; node && node !== main && lead.length < 600; node = node.parentElement) {
+        for (let next = node.nextSibling; next && lead.length < 600; next = next.nextSibling) {
+            if (next.nodeType === Node.TEXT_NODE) {
+                lead += next.textContent;
+            } else if (next instanceof HTMLElement && next.getClientRects().length &&
+                       getComputedStyle(next).visibility === "visible") {
+                lead += "\n" + next.innerText + "\n";
+            }
+        }
+    }
     const anchors = new Map(Array.from(body.querySelectorAll("a[href]"), (a, i) => [a, i]));
     const links = Array.from(body.querySelectorAll("a[href],[data-href],[role=treeitem][href]")).flatMap(a => {
         const raw = a.getAttribute("href") || a.getAttribute("data-href");
@@ -85,6 +98,7 @@ _DOC = r"""body => {
     return {
         title: document.title.slice(0, 200),
         text: (document.querySelector("main") || body).innerText.slice(0, 200000),
+        lead: lead.trim().slice(0, 600),
         headings: Array.from(body.querySelectorAll("h1,h2,h3,h4,h5,h6")).slice(0, 20)
             .map(e => ({tag: e.tagName, text: e.innerText.trim().slice(0, 120)})).filter(h => h.text),
         links
@@ -423,8 +437,9 @@ class Navigator:
             except Error:
                 a11y = ""
             status = response.get("status") if response and urldefrag(response["url"]).url == urldefrag(page.url).url else None
-            obs = Observation(page.url, status, data["title"], a11y, data["text"],
-                              _windows(data["text"], self.task["task"]), data["headings"],
+            windows = _windows(data["text"], self.task["task"])
+            excerpt = f"{data['lead']}\n…\n{windows}" if data["lead"] and data["lead"] not in windows else windows
+            obs = Observation(page.url, status, data["title"], a11y, data["text"], excerpt, data["headings"],
                               rank_links([*data["links"], *known_links], self.task["task"], self.host, self.deny),
                               dismissed)
             self.last = obs

@@ -144,6 +144,18 @@ def test_expands_tree_to_discover_client_rendered_links(task, base, monkeypatch)
     assert nav.hops == 1
 
 
+def test_observation_includes_lead_outside_keyword_windows(task, base, monkeypatch):
+    start = base + "/lead.html"
+    calls = actions(monkeypatch, move("done"))
+    nav = navigator({**task, "start_url": start})
+    nav.navigate(start, start, "fixture")
+    lead = "The engine chooses a preset when a project opens."
+    assert lead not in look._windows(nav.last.text, task["task"])
+    shown = json.loads(calls[0][1].split("Current page data (JSON):\n")[1])["text_excerpt"]
+    assert shown.startswith(lead)
+    assert "The default lighting pipeline is Forward Plus." in shown
+
+
 def test_time_budget_bounds_wait_for_model(task, script_env, monkeypatch):
     monkeypatch.setenv("ATLAS_LOOK_BUDGET_S", "2")
     started = threading.Event()
