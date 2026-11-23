@@ -88,3 +88,20 @@ def test_guard_allows_a_password_the_user_gave_in_the_task():
     guard("def run(page):\n    page.fill('input[name=password]', 'Demo1234')\n    return 1", task)
     with pytest.raises(GuardError):  # same field, value not from the task
         guard("def run(page):\n    page.fill('input[name=password]', 'hunter2')\n    return 1", task)
+
+
+def test_grounding_reads_past_the_8000_char_read_on_long_pages():
+    from atlas.scriptgen import answer_window, grounding, observe_text
+    res = {"answer": "HaskellLexer", "final_url": "https://pygments.org/languages/", "final_title": "Languages",
+           "final_text": "Languages\n" + "x " * 4000, "full_text": "y " * 6000 + "Haskell HaskellLexer haskell, hs"}
+    assert grounding(res, "pygments.org") is None
+    assert "Haskell HaskellLexer haskell" in answer_window(res, 6000)
+    assert "around the returned answer" in observe_text(res)
+    assert grounding({**res, "full_text": None}, "pygments.org").endswith("is not verbatim on the final page")
+    assert grounding({**res, "answer": "RustLexer"}, "pygments.org").endswith("is not verbatim on the final page")
+
+
+def test_answer_window_empty_when_answer_already_in_the_read():
+    from atlas.scriptgen import answer_window
+    res = {"answer": "3.8", "final_text": "Added in version 3.8", "full_text": "Added in version 3.8 " + "z " * 9000}
+    assert answer_window(res, 6000) == ""

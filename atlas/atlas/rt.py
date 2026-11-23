@@ -275,6 +275,7 @@ PAGE_TEXT_JS = r"""() => {
   const raw = root ? (root.innerText || root.textContent || "") : "";
   return {
     text: raw.slice(0, 8000),
+    full: raw.slice(0, 400000),
     headings: Array.from(document.querySelectorAll("h1, h2, h3, h4, h5, h6")).slice(0, 400).map((node) => {
       return (node.innerText || node.textContent || "").replace(/\s+/g, " ").trim().slice(0, 160);
     }).filter(Boolean)
@@ -349,6 +350,11 @@ def run_in_browser(browser, run):
             heads = NL.join(" ".join(h.split()) for h in d.get("headings") or [] if h.strip())
             body = d.get("text", "")
             out["final_text"] = ((heads + NL + body) if heads and body.strip() else (heads or body))[:8000]
+            # The whole page body, for Atlas's own grounding on long pages (the answer can sit past the 8000-char
+            # read). Graders keep using final_text, so grading is unchanged.
+            full = d.get("full") or ""
+            if len(full) > len(body):
+                out["full_text"] = full
             out["final_title"] = page.title()
         except Exception:
             out["final_text"] = ""

@@ -220,12 +220,31 @@ def map_context(m: dict, task_text: str, start_url: str) -> str:
     return "\n".join(L)
 
 
+def page_text(res: dict) -> str:
+    """Everything the run read on its final page: the 8000-char CU read plus, on long pages, the whole body."""
+    return (res.get("final_text") or "") + ("\n" + res["full_text"] if res.get("full_text") else "")
+
+
+def answer_window(res: dict, limit: int, width: int = 1500) -> str:
+    """On a long page whose returned answer lies outside the first `limit` chars of the read: the page text around
+    the answer's first occurrence (verbatim), so the verifier can quote it. Empty when not needed."""
+    ans, full = str(res.get("answer") or "").strip(), res.get("full_text") or ""
+    if not ans or not full or fold(ans) in fold((res.get("final_text") or "")[:limit]):
+        return ""
+    flat = " ".join(full.split())
+    i = flat.casefold().find(" ".join(ans.split()).casefold())
+    if i < 0:
+        return ""
+    return (f"\nPage text around the returned answer (chars {max(0, i - width)}-{i + len(ans) + width} of the "
+            f"page body, verbatim):\n...{flat[max(0, i - width): i + len(ans) + width]}...")
+
+
 def observe_text(res: dict, limit: int = 6000) -> str:
     links = "\n".join(f"  [{t}] {h}" for t, h in (res.get("final_links") or [])[:60])
     ctl = ", ".join(res.get("final_controls") or [])
     return (f"Final URL: {res.get('final_url')}\nTitle: {res.get('final_title')}\nError: {res.get('error')}\n"
             f"Answer returned: {res.get('answer')!r}\nLinks on the page:\n{links}\nButtons/tabs: {ctl}\n"
-            f"Page text (headings first):\n{(res.get('final_text') or '')[:limit]}")
+            f"Page text (headings first):\n{(res.get('final_text') or '')[:limit]}" + answer_window(res, limit))
 
 
 def fold(s) -> str:
@@ -242,7 +261,7 @@ def grounding(res: dict, site: str) -> str | None:
     host = urlparse(res.get("final_url") or "").netloc
     if not host or registrable(host) != registrable(urlparse("https://" + site).netloc or site):
         return f"ended off-site at {res.get('final_url')}"
-    if fold(ans) not in fold(res.get("final_text")) and fold(ans) != fold(res.get("final_title")):
+    if fold(ans) not in fold(page_text(res)) and fold(ans) != fold(res.get("final_title")):
         return f"answer {str(ans)[:120]!r} is not verbatim on the final page"
     return None
 
@@ -350,7 +369,7 @@ def reuse_check(res: dict, site: str, m: dict | None, entry: dict, exact: bool) 
     if res.get("answer") not in (None, "") and fix.get("wrap"):
         pre, suf = fix["wrap"]
         wrapped = f"{pre}{str(res['answer']).strip()}{suf}"
-        if (pre or suf) and fold(wrapped) in fold(res.get("final_text")):
+        if (pre or suf) and fold(wrapped) in fold(page_text(res)):
             res["answer"] = wrapped
     why = grounding(res, site)
     if why:
@@ -451,7 +470,7 @@ def verify_batch(items: list[tuple[dict, dict]], model: str, spend=None, limit: 
             continue
         span = (v.get("answer_span") or "").strip()
         ans = fold(res.get("answer"))
-        if v["verdict"] == "pass" and not (span and fold(span) in fold(res.get("final_text"))
+        if v["verdict"] == "pass" and not (span and fold(span) in fold(page_text(res))
                                            and (fold(span) in ans or ans in fold(span))):
             out.append({**v, "verdict": "fail", "reason": f"span {span[:60]!r} not this run's answer on its page",
                         "retry_alone": True})
@@ -760,7 +779,7 @@ def patch_repair(task: dict, site: str, m: dict | None, entry: dict, params: dic
     if vj.get("verdict") != "pass":
         errs.append(f"patched run: verifier: {vj.get('reason', 'fail')}")
         return None
-    if span and fold(span) in fold(res2.get("final_text")):
+    if span and fold(span) in fold(page_text(res2)):
         res2["answer"] = span
     store.update_shape_script(site, entry["key"], str(path))
     return path, res2
@@ -897,7 +916,7 @@ def solve_script(task: dict, model: str, max_writes: int = 3, verify_model: str 
             vj = _verify(task, res, verify_model or model, spend, out, f"intent {mode}")
             span = (vj.get("answer_span") or "").strip()
             if vj.get("verdict") == "pass":
-                if span and fold(span) in fold(res.get("final_text")):
+                if span and fold(span) in fold(page_text(res)):
                     res["answer"] = span
                 if mode == "host":  # retargeted + verified: save it under the new host, alive across re-maps
                     sig = {**answer_sig(res["answer"]), "fix": {}}
@@ -960,7 +979,7 @@ def solve_script(task: dict, model: str, max_writes: int = 3, verify_model: str 
                 vj = _verify(task, res, verify_model or model, spend, out, "exact")
                 why = None if vj.get("verdict") == "pass" else f"verifier: {vj.get('reason', 'fail')}"
                 span = (vj.get("answer_span") or "").strip()
-                if why is None and span and fold(span) in fold(res.get("final_text")):
+                if why is None and span and fold(span) in fold(page_text(res)):
                     # As on a first write and a shape reuse: the verifier's verbatim quote is the answer. Without
                     # this an exact repeat returned the script's raw '1.8-metre' where the verified run gave '1.8m'.
                     res["answer"] = span
@@ -1036,7 +1055,7 @@ def solve_script(task: dict, model: str, max_writes: int = 3, verify_model: str 
                     vj = _verify(task, res, verify_model or model, spend, out, "shape")
                     span = (vj.get("answer_span") or "").strip()
                     if vj.get("verdict") == "pass":
-                        if span and fold(span) in fold(res.get("final_text")):
+                        if span and fold(span) in fold(page_text(res)):
                             res["answer"] = span
                         if spec_write is not None:
                             out["spec"]["write_used"] = False
@@ -1090,7 +1109,7 @@ def solve_script(task: dict, model: str, max_writes: int = 3, verify_model: str 
             if vj.get("verdict") == "pass":
                 # The verifier's quote is the answer when it is verbatim on the page (tighter than what the script
                 # returned); otherwise keep the script's grounded answer.
-                if span and fold(span) in fold(res.get("final_text")):
+                if span and fold(span) in fold(page_text(res)):
                     res["answer"] = span
                 t = time.perf_counter()
                 shape = fix_shape(" ".join(str(j.get("shape") or task["task"]).split()), fixed)[:240]
