@@ -3,6 +3,7 @@ data/*.db
 __pycache__/
 data/crawl_*.json
 data/auth/
+data/escalations/
 maps_private/
 # failure bundles (eval/bundles.py): run outputs stay local; keep the dir and a future index file
 eval/bundles/*

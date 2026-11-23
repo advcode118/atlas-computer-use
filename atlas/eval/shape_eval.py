@@ -14,6 +14,7 @@ from __future__ import annotations
 
 import argparse
 import json
+import os
 import shutil
 import statistics
 import sys
@@ -46,7 +47,18 @@ def fresh_store() -> None:
 
 def tasks_for(phase: str, ids: set[str] | None) -> list[dict]:
     from eval.dev3 import load_tasks
-    if phase in ("A", "D"):
+    if os.environ.get("ATLAS_SHAPE_TASKS"):
+        # A non-dev3 set. With "original" rows (heldout5): A/D originals, B reworded, C new_value. Without (new15):
+        # A/D run its __rw rows, C its __nv rows.
+        from eval.dev3_shape import load_shape_tasks
+        has_orig = bool(load_shape_tasks("original"))
+        if phase == "C":
+            ts = load_shape_tasks("new_value")
+        elif phase == "B":
+            ts = load_shape_tasks("reworded") if has_orig else []
+        else:
+            ts = load_shape_tasks("original" if has_orig else "reworded")
+    elif phase in ("A", "D"):
         ts = [{**t, "base_id": t["id"], "variant": "original"} for t in load_tasks()]
     else:
         from eval.dev3_shape import load_shape_tasks
@@ -58,10 +70,11 @@ def run_one(task: dict, phase: str, model: str) -> dict:
     from atlas.scriptgen import solve_script
     from eval.dev3 import grade
     t0, started = time.perf_counter(), time.time()
+    cli0 = llm.claude_overhead_s()
     try:
         r = solve_script(task, model, reuse=True, legacy=False)
-    except llm.BudgetExceeded:
-        raise
+    except (llm.BudgetExceeded, llm.NotSubscription):
+        raise  # a spend cap or a lost subscription login stops the run; it is not a failed row
     except Exception as e:  # noqa: BLE001 - a crashed row is recorded, the run goes on
         r = {"errors": [f"{type(e).__name__}: {e}"], "verified": False, "llm_calls": 0, "usd": 0.0, "timing_s": {}}
     g = grade(task, r) if r.get("last_run") or r.get("answer") else {"pass": False, "verdict": "no_run"}
@@ -80,6 +93,8 @@ def run_one(task: dict, phase: str, model: str) -> dict:
             "false_accept": bool(r.get("verified")) and g.get("pass") is False,
             "answer": r.get("answer"), "llm_calls": r.get("llm_calls", 0), "shots": r.get("shots", 0),
             "usd": r.get("usd", 0.0), "latency_s": round(time.perf_counter() - t0, 2), "timing_s": r.get("timing_s"),
+            # CLI startup beyond the model's API time; exact only when tasks run one at a time (--batch 0).
+            "cli_overhead_s": round(llm.claude_overhead_s() - cli0, 2),
             "shape_key": r.get("shape_key"), "shape": r.get("shape"), "params": r.get("params"),
             "match": r.get("match"), "shapes_seen": r.get("shapes_seen"), "errors": (r.get("errors") or [])[-4:],
             "grade_reason": g.get("reason"), "fault": fault, "external": external,
@@ -156,9 +171,13 @@ def main() -> None:
     rows = [json.loads(l) for l in out.read_text(encoding="utf-8").splitlines() if l.strip()] if out.exists() else []
     done = {(r["phase"], r["task_id"]) for r in rows}
     ids = set(a.tasks.split(",")) if a.tasks else None
-    start_spent = llm.spent()
+    spent = llm.claude_spent if a.model.startswith("claude-") else llm.spent
+    if a.model.startswith("claude-"):
+        llm.require_claude_subscription()
+    start_spent = spent()
     t_run = time.perf_counter()
-    print(f"spent before ${start_spent:.4f} (cap ${llm.CAP_USD}); run cap ${a.max_usd}", flush=True)
+    cap = llm.CLAUDE_CAP_USD if a.model.startswith("claude-") else llm.CAP_USD
+    print(f"spent before ${start_spent:.4f} (cap ${cap}); run cap ${a.max_usd}", flush=True)
     walls = {}
     lock = threading.Lock()
 
@@ -175,8 +194,8 @@ def main() -> None:
 
     for ph in (a.phases.split(",") if a.batch else []):
         todo = [t for t in tasks_for(ph, ids) if (ph, t["id"]) not in done]
-        if llm.spent() - start_spent >= a.max_usd:
-            print(f"STOP: run spent ${llm.spent() - start_spent:.4f} >= ${a.max_usd}", flush=True)
+        if spent() - start_spent >= a.max_usd:
+            print(f"STOP: run spent ${spent() - start_spent:.4f} >= ${a.max_usd}", flush=True)
             break
         from atlas import batch
         t_ph = time.perf_counter()
@@ -189,8 +208,8 @@ def main() -> None:
         for t in tasks_for(ph, ids):
             if (ph, t["id"]) in done:
                 continue
-            if llm.spent() - start_spent >= a.max_usd:
-                print(f"STOP: run spent ${llm.spent() - start_spent:.4f} >= ${a.max_usd}", flush=True)
+            if spent() - start_spent >= a.max_usd:
+                print(f"STOP: run spent ${spent() - start_spent:.4f} >= ${a.max_usd}", flush=True)
                 break
             row = run_one(t, ph, a.model)
             rows.append(row)
@@ -205,7 +224,7 @@ def main() -> None:
             print(f"phase {ph} done in {walls[ph]:.0f}s", flush=True)
             continue
         break
-    print(f"run wall {time.perf_counter() - t_run:.0f}s, spent ${llm.spent() - start_spent:.4f}", flush=True)
+    print(f"run wall {time.perf_counter() - t_run:.0f}s, spent ${spent() - start_spent:.4f}", flush=True)
     md = RESULTS / f"dev3_shape_{a.model}{a.tag}.md"
     wl = ", ".join(f"{k} {v:.0f} s" for k, v in walls.items())
     mode = f"batch {a.batch}" if a.batch else "sequential"

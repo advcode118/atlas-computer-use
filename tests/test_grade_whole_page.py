@@ -4,7 +4,14 @@ Only the cap moved. Verbatim answers, whole-token expected values, URL rules and
 """
 from bench import grade
 from bench.measurement import GRADE_TEXT_CAP, PAGE_TEXT_GRADE_CAP, grade_fields
-from bench.script_first import _PAGE_EVIDENCE_JS, _PAGE_TEXT_CAP, format_run_result, page_text_from_evidence
+from bench.script_first import (
+    PASS,
+    _PAGE_EVIDENCE_JS,
+    format_run_result,
+    model_visible_script_result,
+    page_text_from_evidence,
+    script_runtime_verdict,
+)
 from bench.tasks_dev3 import DEV3_TASKS
 
 TASK = next(t for t in DEV3_TASKS if t["id"] == "dev3_value_crummy_bs3")
@@ -56,6 +63,23 @@ def test_rules_still_hold_on_a_long_page():
     assert not _grade(page, "3.2.2", completed=False)  # a crashed run on the right page
 
 
-def test_model_payload_stays_capped():
-    payload = format_run_result(ok=True, url=URL, step_count=1, text="y" * 20000)
-    assert ("y" * _PAGE_TEXT_CAP) in payload and ("y" * (_PAGE_TEXT_CAP + 1)) not in payload
+def test_run_result_keeps_the_graded_cap_but_the_model_view_stays_budgeted():
+    from bench.harness import MAX_SNAPSHOT_CHARS
+    payload = format_run_result(ok=True, url=URL, step_count=1, text="y" * (PAGE_TEXT_GRADE_CAP + 5000))
+    assert ("y" * PAGE_TEXT_GRADE_CAP) in payload and ("y" * (PAGE_TEXT_GRADE_CAP + 1)) not in payload
+    shown = model_visible_script_result(payload)
+    assert len(shown) <= MAX_SNAPSHOT_CHARS - 300 and "y" * 8000 not in shown
+
+
+def _verdict(page: str, answer: str):
+    result = format_run_result(ok=True, url=URL, step_count=1, title="Beautiful Soup", text=page,
+                               claimed={"answer": answer})
+    return script_runtime_verdict(result, URL, URL, asks_value=True, task="What is the latest release?")[0]
+
+
+def test_script_first_runtime_verdict_sees_an_answer_past_char_8000():
+    page = page_text_from_evidence({"headings": ["Beautiful Soup"],
+                                    "text": "x " * 5000 + "The final release was 3.2.2 here."})
+    assert page.find("3.2.2") > 8000
+    assert _verdict(page, "3.2.2").verdict == PASS
+    assert _verdict(page, "3.2.9").verdict != PASS  # not on the page: still not verified

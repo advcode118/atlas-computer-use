@@ -74,3 +74,11 @@ def test_sum_and_count_where():
     items = [{"t": "A", "p": "£3.00", "r": "star-rating Five"}, {"t": "B", "p": "£1.50", "r": "star-rating Three"}]
     assert answer([items], {"from": 0, "op": "sum", "field": "p"}) == "4.5"
     assert answer([items], {"from": 0, "op": "count_where", "match_field": "r", "equals": "Five"}) == "1"
+
+
+def test_crawl_shape_folds_locale_and_currency_prefixes():
+    from atlas.crawl import shape
+    s = "https://store.example.com"
+    assert shape(f"{s}/en-usd") == shape(f"{s}/en-eur") == shape(f"{s}/")
+    assert shape(f"{s}/en-usd/products/tee") == shape(f"{s}/products/backpack")
+    assert shape(f"{s}/docs/install") != shape(f"{s}/products/tee")
