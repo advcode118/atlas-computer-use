@@ -143,11 +143,17 @@
   const formEls = [...document.querySelectorAll('form')].filter((f) => vis(f));
   const loose = [...main.querySelectorAll('input, select, textarea')].filter((i) => !i.closest('form') && i.type !== 'hidden' && vis(i));
   if (loose.length >= 2) formEls.push(main);
-  // The form's submit control, by priority: a selector list in one querySelector returns the first match in DOM
-  // order, so a type=button helper ("use my location") placed before the real submit button used to win.
+  // The form's submit control, by priority. One querySelector with a selector list returns the first match in DOM
+  // order, so a type=button helper ("use my location") placed before the real submit button used to win. The DOM
+  // .type property is used (case-insensitive; a <button> with no or an invalid type is a submit), and a visible
+  // control beats a hidden duplicate (mobile/desktop copies).
   const submitOf = (f) => {
-    for (const s of ['button[type=submit]', 'input[type=submit]', 'button:not([type])', 'button', 'input[type=button]']) {
-      const b = f.querySelector(s);
+    const all = [...f.querySelectorAll('button, input')].filter((b) => b.tagName === 'BUTTON' || ['submit', 'image', 'button'].includes(b.type));
+    const isSubmit = (b) => b.type === 'submit' || b.type === 'image';
+    const tiers = [(b) => isSubmit(b) && vis(b), (b) => b.tagName === 'BUTTON' && vis(b), (b) => vis(b),
+      isSubmit, (b) => b.tagName === 'BUTTON', () => true];
+    for (const t of tiers) {
+      const b = all.find(t);
       if (b) return b;
     }
     return null;
@@ -160,8 +166,7 @@
       value: (i.type === 'radio' || i.type === 'checkbox') ? (i.value || '') : '',
       options: i.tagName === 'SELECT' ? [...i.options].slice(0, 15).map((o) => cut(o.text, 30)) : undefined })),
     hidden: [...f.querySelectorAll('input[type=hidden]')].slice(0, 6).map((i) => [i.name, cut(i.value || '', 30)]),
-    submit: (() => { const b = submitOf(f); return b ? uniq(b) : null; })(),
-    submit_text: (() => { const b = submitOf(f); return b ? cut(txt(b) || b.value || '', 30) : null; })(),
+    ...((b) => ({ submit: b ? uniq(b) : null, submit_text: b ? cut(txt(b) || b.value || '', 30) : null }))(submitOf(f)),
   }));
 
   // Link groups: links bucketed by a GENERAL container selector (same on every instance of a template),

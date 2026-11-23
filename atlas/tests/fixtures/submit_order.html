@@ -10,4 +10,22 @@
   <button type="button" class="clear">Clear</button>
   <button class="go">Go</button>
 </form>
+<form id="hidden-dup" action="/dup" method="get">
+  <input name="q" type="text">
+  <button type="submit" class="mobile-go" style="display:none">Go (mobile)</button>
+  <button type="submit" class="desktop-go">Go</button>
+</form>
+<form id="input-submit" action="/inp" method="get">
+  <input name="q" type="text">
+  <input type="button" class="helper" value="Help">
+  <input type="SUBMIT" class="send" value="Send">
+</form>
+<form id="bad-type" action="/bad" method="get">
+  <input name="q" type="text">
+  <button type="button" class="helper">Help</button>
+  <button type="bogus" class="real">Find</button>
+</form>
+<form id="nobutton" action="/none" method="get">
+  <input name="q" type="text">
+</form>
 </main></body></html>
