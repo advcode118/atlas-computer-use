@@ -6,7 +6,8 @@ import re
 import time
 from collections import Counter
 from pathlib import Path
-from urllib.parse import urldefrag, urlparse, parse_qsl, unquote
+from urllib.parse import urldefrag, urljoin, urlparse, parse_qsl, unquote
+from urllib.robotparser import RobotFileParser
 
 from playwright.sync_api import sync_playwright
 
@@ -142,10 +143,53 @@ def _probe_one(page, rec, digest, form, inp, term):
             return {"form_sel": form["sel"], "input_sel": inp["sel"], "term": term, "error": str(e)[:200]}
 
 
+class Robots:
+    """robots.txt per host: Disallow rules for discovered links and form probes, and Crawl-delay. Seeds (the task's
+    start URL) are always loaded: that is the user's own request, not crawling. An unreadable robots.txt allows all."""
+
+    def __init__(self, log=print):
+        self._by_host: dict[str, RobotFileParser | None] = {}
+        self.log = log
+
+    def _get(self, url: str) -> RobotFileParser | None:
+        p = urlparse(url)
+        host = f"{p.scheme}://{p.netloc}"
+        if host not in self._by_host:
+            import urllib.request
+            rp = RobotFileParser()
+            try:
+                req = urllib.request.Request(host + "/robots.txt", headers={"User-Agent": UA})
+                with urllib.request.urlopen(req, timeout=10) as r:
+                    rp.parse(r.read().decode("utf-8", "replace").splitlines())
+            except Exception:
+                rp = None
+            self._by_host[host] = rp
+            if rp is not None and rp.crawl_delay("*"):
+                self.log(f"  robots.txt {host}: Crawl-delay {rp.crawl_delay('*')} s")
+        return self._by_host[host]
+
+    def allowed(self, url: str) -> bool:
+        rp = self._get(url)
+        return rp is None or rp.can_fetch("*", url)
+
+    def delay(self, url: str) -> float:
+        rp = self._get(url)
+        try:
+            return float((rp and rp.crawl_delay("*")) or 0)
+        except (TypeError, ValueError):
+            return 0.0
+
+
 def crawl(site: str, cfg: dict, log=print) -> dict:
     allow, deny = re.compile(cfg["allow"]), re.compile(cfg["deny"])
     max_pages, per_shape = cfg["max_pages"], cfg["per_shape"]
     queue = list(cfg["seeds"])
+    robots = Robots(log)
+    robot_delay = max((robots.delay(u) for u in queue), default=0.0)
+    delay = max(cfg.get("delay_s", 1.0), robot_delay)
+    if robot_delay > 2:  # honour Crawl-delay; keep the crawl to about 5 minutes by mapping fewer pages
+        max_pages = min(max_pages, max(8, int(300 / robot_delay)))
+        log(f"  crawl-delay {robot_delay:.0f} s: max {max_pages} pages")
     seen_urls, shape_n = set(), Counter()
     errors: list[dict] = []  # pages that failed to load (kept so "no map" can say why)
     pages, probes = [], []
@@ -185,17 +229,19 @@ def crawl(site: str, cfg: dict, log=print) -> dict:
             for g in d["link_groups"]:
                 for h in g["hrefs"]:
                     h = urldefrag(h)[0]
-                    if allow.search(h) and not deny.search(h) and h not in seen_urls and h not in queue:
+                    if allow.search(h) and not deny.search(h) and h not in seen_urls and h not in queue \
+                            and robots.allowed(h):
                         queue.append(h)
-            if cfg.get("probe_terms") and not probes and d.get("forms"):
-                probes = probe_forms(page, rec, d, cfg["probe_terms"])
+            forms = [f for f in d.get("forms") or [] if robots.allowed(urljoin(final, f.get("action") or final))]
+            if cfg.get("probe_terms") and not probes and forms:
+                probes = probe_forms(page, rec, {**d, "forms": forms}, cfg["probe_terms"])
                 for p in probes:
                     log(f"  probe {p.get('input_sel')}: {len(p.get('typing_requests', []))} requests while typing, landed {p.get('landed_url', p.get('error'))}")
-            time.sleep(cfg.get("delay_s", 1.0))
+            time.sleep(delay)
         # Where search lands is a page kind too (results page), even if the crawl's allow/deny rules exclude it.
         for pr in probes:
             u = pr.get("landed_url")
-            if u and u not in seen_urls:
+            if u and u not in seen_urls and robots.allowed(u):
                 ctx.close()
                 ctx = browser.new_context(user_agent=UA, viewport={"width": 1280, "height": 900}, **ctx_kwargs())
                 page = ctx.new_page(); rec = Recorder(page)
@@ -205,6 +251,6 @@ def crawl(site: str, cfg: dict, log=print) -> dict:
                     log(f"  [probe] {d['status']} {u[:100]}")
                 except Exception as e:
                     log(f"  ! probe landing {u}: {str(e)[:80]}")
-                time.sleep(cfg.get("delay_s", 1.0))
+                time.sleep(delay)
         browser.close()
     return {"site": site, "pages": pages, "probes": probes, "errors": errors, "crawl_s": round(time.perf_counter() - t0, 1)}
