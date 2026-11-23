@@ -143,7 +143,7 @@
   const formEls = [...document.querySelectorAll('form')].filter((f) => vis(f));
   const loose = [...main.querySelectorAll('input, select, textarea')].filter((i) => !i.closest('form') && i.type !== 'hidden' && vis(i));
   if (loose.length >= 2) formEls.push(main);
-  out.forms = formEls.slice(0, 6).map((f) => ({
+  out.forms = formEls.map((f) => ({
     sel: uniq(f), method: (f.getAttribute('method') || 'get').toLowerCase(), action: f.getAttribute('action') || '',
     inputs: [...f.querySelectorAll('input, select, textarea')].filter((i) => i.type !== 'hidden').slice(0, 24).map((i) => ({
       sel: uniq(i), visible: vis(i), name: i.name || '', id: i.id || '', type: i.type || i.tagName.toLowerCase(), placeholder: i.placeholder || '', aria: i.getAttribute('aria-label') || '',
