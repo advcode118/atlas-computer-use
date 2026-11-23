@@ -733,10 +733,13 @@ def wait_background(timeout: float = 300) -> None:
 
 def patch_repair(task: dict, site: str, m: dict | None, entry: dict, params: dict, res: dict, why: str,
                  model: str, verify_model: str | None, spend, run_fn=None, errors: list | None = None,
-                 label: str = "patch") -> tuple | None:
+                 label: str = "patch", shared: bool = True) -> tuple | None:
     """ONE repair call on a refused replay: the PATCHER may replace, insert or prepend steps; the patched
     code goes through guard() and off-site checks like a write, then the same reuse checks and the verifier.
-    On a verified run the saved script body is replaced (update_shape_script) — the script heals itself.
+    On a verified run the saved script body is replaced (update_shape_script) — the script heals itself — but
+    only when shared=True (the refused replay was this task's own exact repeat, i.e. drift). A patch made for
+    ANOTHER task reusing the shape (shared=False) answers that task only: the shared script, which the original
+    task's exact repeats replay without a verifier, is left alone.
     Returns (path, res) when healed, else None. Callers enforce the one-patch-per-task limit themselves."""
     errs = errors if errors is not None else []
     code = _code_of(entry["path"])
@@ -782,7 +785,9 @@ def patch_repair(task: dict, site: str, m: dict | None, entry: dict, params: dic
     if span and fold(span) in fold(page_text(res2)):
         res2["answer"] = span
     hard = hardcoded_values(code, new_code, params)
-    if hard:  # the shared script would now only work for this task's values: answer this task, keep the old script
+    if not shared:
+        errs.append("patch made for a different task than the saved script's: answer kept, shared script not updated")
+    elif hard:  # the shared script would now only work for this task's values: answer this task, keep the old script
         errs.append(f"patch hardcodes slot value(s) {hard[:3]}: answer kept, shared script not updated")
     else:
         store.update_shape_script(site, entry["key"], str(path))
@@ -876,19 +881,21 @@ def solve_script(task: dict, model: str, max_writes: int = 3, verify_model: str 
 
     patched = [False]  # one repair call per task, whichever replay is refused first
 
-    def try_patch(entry, params, res, why):
+    def try_patch(entry, params, res, why, shared=True):
         """Fix 3: a refused replay gets ONE repair call whose edits may replace, insert or prepend steps
         in the saved script (a new cookie banner heals by prepending a dismissal). One call per task."""
         if not drift.PATCH_ON() or patched[0] or not entry or not Path(entry["path"]).exists():
             return None
         patched[0] = True
         got = patch_repair(task, site, m, entry, params, res, why, model, verify_model, spend,
-                           run_fn=lambda p, pa: run(p, pa), errors=out["errors"])
+                           run_fn=lambda p, pa: run(p, pa), errors=out["errors"], shared=shared)
         if not got:
             return None
         path, res2 = got
         out["scripts"].append(str(path))
         out["patched"] = True
+        if not shared:  # not indexed: this task's exact repeat must not replay the unpatched shared script
+            return accept(res2, "patched")
         return accept(res2, "patched", entry, {**entry.get("fixed", {}), **params})
 
     def try_intent(scope: str, shapes: list[dict] | None = None):
@@ -1079,7 +1086,7 @@ def solve_script(task: dict, model: str, max_writes: int = 3, verify_model: str 
                     why = f"verifier: {vj.get('reason', 'fail')}. Next: {vj.get('next', '')}"
                 store.shape_used(site, hit["key"], False)
                 out["errors"].append(f"shape {hit['key']} refused: {why}")
-                got = try_patch(hit, params, res, why)
+                got = try_patch(hit, params, res, why, shared=False)
                 if got is not None:
                     return got
                 feedback = (f"\n\nA saved script for a similar task ({hit['shape']}) was run with params "

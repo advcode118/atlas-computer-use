@@ -142,3 +142,42 @@ def test_goto_retries_once_after_an_interrupted_navigation():
     import pytest
     with pytest.raises(RuntimeError):
         rt.goto(Q(), "https://example.org/pkg")
+
+
+def _patch_env(monkeypatch, tmp_path):
+    from atlas import scriptgen as sg
+    from atlas import store
+    src = tmp_path / "s.py"
+    src.write_text("def run(page, params):\n    goto(page, 'https://dlang.org/spec/contracts.html')\n    return 'x'\n")
+    calls = []
+    monkeypatch.setattr(sg, "_code_of", lambda p: src.read_text())
+    monkeypatch.setattr(sg.drift, "numbered_steps", lambda code: "1. goto")
+    monkeypatch.setattr(sg.drift, "apply_patch", lambda code, edits: code.replace("contracts", "template-mixin"))
+    monkeypatch.setattr(sg.llm, "call", lambda *a, **k: {"json": {"edits": [{"op": "replace"}]}, "usd": 0, "latency_s": 0})
+    monkeypatch.setattr(sg, "guard", lambda code, task: None)
+    monkeypatch.setattr(sg, "off_site_urls", lambda code, site: [])
+    monkeypatch.setattr(sg, "write_file", lambda site, task, code, tag: str(tmp_path / "p.py"))
+    monkeypatch.setattr(sg, "reuse_check", lambda *a, **k: None)
+    monkeypatch.setattr(sg, "_verify", lambda *a, **k: {"verdict": "pass", "answer_span": ""})
+    monkeypatch.setattr(store, "update_shape_script", lambda *a: calls.append(a))
+    run_fn = lambda p, pa: {"answer": "Template Mixins", "final_url": "https://dlang.org/spec/template-mixin.html",
+                            "final_text": "Template Mixins"}
+    entry = {"path": str(src), "key": "k1", "fixed": {}}
+    task = {"task": "On dlang.org open the chapter on template mixins", "id": "t"}
+    return sg, calls, run_fn, entry, task
+
+
+def test_patch_for_another_task_does_not_replace_the_shared_script(monkeypatch, tmp_path):
+    sg, calls, run_fn, entry, task = _patch_env(monkeypatch, tmp_path)
+    errs = []
+    got = sg.patch_repair(task, "dlang.org", None, entry, {}, {}, "verifier: wrong page", "m", None,
+                          lambda r, ph: None, run_fn=run_fn, errors=errs, shared=False)
+    assert got is not None and got[1]["answer"] == "Template Mixins"
+    assert calls == [] and "shared script not updated" in errs[-1]
+
+
+def test_patch_on_own_exact_repeat_heals_the_shared_script(monkeypatch, tmp_path):
+    sg, calls, run_fn, entry, task = _patch_env(monkeypatch, tmp_path)
+    got = sg.patch_repair(task, "dlang.org", None, entry, {}, {}, "drift", "m", None,
+                          lambda r, ph: None, run_fn=run_fn, errors=[])
+    assert got is not None and len(calls) == 1
