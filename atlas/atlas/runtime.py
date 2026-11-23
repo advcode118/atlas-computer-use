@@ -209,7 +209,8 @@ def _run_script(path: str, timeout=90, params: dict | None = None, state: str | 
                "ATLAS_STORAGE_STATE": state or ""}
         p = subprocess.run([sys.executable, "-I", path], capture_output=True, text=True, encoding="utf-8",
                            timeout=timeout, env=env)
-        line = next((l for l in p.stdout.splitlines() if l.startswith("ATLAS_RESULT ")), None)
+        # the LAST result line: rt prints it after the script has finished
+        line = next((l for l in reversed(p.stdout.splitlines()) if l.startswith("ATLAS_RESULT ")), None)
         res = json.loads(line[len("ATLAS_RESULT "):]) if line else {"answer": None, "error": (p.stderr or "no result")[-400:]}
         obs = next((l for l in p.stdout.splitlines() if l.startswith("ATLAS_OBS ")), None)
         if obs:  # model-written scripts also report the final page's links and buttons

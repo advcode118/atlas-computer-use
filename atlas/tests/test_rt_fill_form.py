@@ -10,7 +10,9 @@ class _Loc:
         self.log, self.sel = log, sel
         self.first = self
 
-    def evaluate(self, js):
+    def evaluate(self, js, arg=None, timeout=None):
+        if arg is not None:  # rt.choose: the enabled option's index
+            return {"index": 3, "text": arg}
         return KINDS.get(self.sel, ["input", "text"])
 
     def select_option(self, label=None, index=None, timeout=None):
@@ -38,9 +40,6 @@ class _Page:
 
     def wait_for_timeout(self, ms):
         pass
-
-    def evaluate(self, js, arg=None):  # rt.choose: the enabled option's index
-        return {"index": 3, "text": arg[1]}
 
 
 def test_short_form_with_submit():

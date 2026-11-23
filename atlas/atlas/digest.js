@@ -164,22 +164,29 @@
   // value comes from a calendar popup next to it, and a text box with an autocomplete list next to it.
   const dayCells = (root) => [...root.querySelectorAll('td, span, button, div, a, [role=gridcell]')]
     .filter((e) => /^\d{1,2}$/.test((e.textContent || '').trim()) && e.children.length === 0).length;
+  // the input's own wrappers only: at most 3 levels up, never above its <form> or <body>, at most 400 nodes each
   const near = (i, test) => { let p = i.parentElement;
-    for (let k = 0; k < 4 && p; k++, p = p.parentElement) { const hit = [...p.querySelectorAll('*')].find((e) => !e.contains(i) && test(e)); if (hit) return hit; }
+    for (let k = 0; k < 3 && p && p !== document.body; k++, p = p.parentElement) {
+      const hit = [...p.querySelectorAll('*')].slice(0, 400).find((e) => !e.contains(i) && test(e));
+      if (hit) return hit;
+      if (p.tagName === 'FORM') break;
+    }
     return null; };
+  const calLike = (e) => ['DIV', 'TABLE', 'TBODY', 'SECTION'].includes(e.tagName) && e.getElementsByTagName('*').length < 600
+    && dayCells(e) >= 28 && dayCells(e) <= 45;
   const widgetOf = (i) => {
     if (i.tagName === 'SELECT') {
       const ph = [...i.options].find((o) => o.disabled && (o.selected || o.hidden));
       return ph ? {kind: 'select', placeholder: cut(ph.text, 20)} : null;
     }
     if (i.readOnly && !['hidden', 'checkbox', 'radio', 'submit', 'button'].includes(i.type)) {
-      const cal = near(i, (e) => dayCells(e) >= 28 && dayCells(e) <= 45);
+      const cal = near(i, calLike);
       return {kind: cal ? 'datepicker' : 'readonly', popup: cal ? uniq(cal) : null};
     }
     if (['text', 'search', ''].includes(i.type)) {
       const lid = i.getAttribute('aria-controls') || i.getAttribute('aria-owns') || i.getAttribute('list');
       const lst = lid ? document.getElementById(lid)
-        : near(i, (e) => e.tagName !== 'INPUT' && /autocomplete|typeahead|suggest|dropdown|listbox|combobox/i.test((e.id || '') + ' ' + (e.className || '') + ' ' + (e.getAttribute('role') || '')));
+        : near(i, (e) => e.tagName !== 'INPUT' && /autocomplete|typeahead|suggest|listbox|combobox/i.test((e.id || '') + ' ' + (e.className || '') + ' ' + (e.getAttribute('role') || '')));
       if (lst || i.getAttribute('role') === 'combobox' || i.getAttribute('aria-autocomplete'))
         return {kind: 'typeahead', popup: lst ? uniq(lst) : null};
     }

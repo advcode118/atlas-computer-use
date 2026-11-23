@@ -69,3 +69,14 @@ def test_pick_date_refuses_a_disabled_day(page):
                                        ("4th Dec 2026", (2026, 12, 4))])
 def test_parse_date(text, want):
     assert rt.parse_date(text) == want
+
+
+def test_helpers_take_playwright_selectors(page):
+    assert rt.choose(page, "select:visible", "20") == "20"
+    assert rt.type_and_pick(page, "input[placeholder*='location' i]", "London", pick="Soho") == "london soho"
+
+
+def test_type_and_pick_never_clicks_an_unrelated_page_link(page):
+    # the nav link 'London Kensington offers' matches the text but is not a suggestion of this input
+    assert rt.type_and_pick(page, "#where", "London", pick="Kensington") == "london kensington"
+    assert "offers" not in page.url
