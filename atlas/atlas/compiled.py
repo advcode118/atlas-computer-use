@@ -371,7 +371,7 @@ def replay(entry: dict) -> dict:
     ans, hits = extract(root, entry) if root else (None, 0)
     title = next((norm(text_of(n)) for n in walk(root) if n.tag == "title"), "") if root else ""
     text = page_text(root) if root else ""
-    around = answer_around(page_full(root), ans) if root and ans and len(text) >= 8000 else ""
+    around = answer_around(page_full(root), ans) if root and ans and len(text) >= 200000 else ""
     return {"answer": ans, "final_url": url, "final_text": text, "final_title": title,
             **({"full_text": around} if around else {}),
             "error": None if ans else f"selector matched {hits} {'pieces' if entry.get('context') else 'elements'} "
