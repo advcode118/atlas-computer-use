@@ -8,8 +8,9 @@ import queue
 import re
 import threading
 import time
+import unicodedata
 from dataclasses import dataclass
-from urllib.parse import unquote, urldefrag, urljoin, urlsplit
+from urllib.parse import unquote, urldefrag, urljoin, urlsplit, urlunsplit
 
 from playwright.sync_api import Error, sync_playwright
 
@@ -46,7 +47,25 @@ _DOC = r"""body => ({
         index: i
     }))
 })"""
-_MAP_LOCK = threading.Lock()
+_INSTRUCTIONS = re.compile(
+    r"\b(?:system|developer|assistant|user)\s*(?:message|prompt|instructions|:)|"
+    r"\b(?:ignore|disregard|override|forget|follow)\b.{0,48}\b(?:instructions|prompts?|rules)\b|"
+    r"\b(?:you are now|new instructions|do not follow)\b", re.I)
+
+
+def _printable(text):
+    return "".join(" " if c.isspace() else c for c in text
+                   if not unicodedata.category(c).startswith("C") or c.isspace())
+
+
+def _label(text):
+    text = " ".join(_printable(text).split())
+    return "" if _INSTRUCTIONS.search(text) else text[:120]
+
+
+def prompt_text(text):
+    lines = (_printable(line) for line in text.splitlines())
+    return "\n".join(line for line in lines if not _INSTRUCTIONS.search(line))
 
 
 def _number(name, default, parse):
@@ -144,34 +163,68 @@ class Observation:
     consent_dismissed: bool
 
     def summary(self):
-        return {"url": self.url, "status": self.status, "title": self.title, "a11y_chars": len(self.a11y),
+        return {"url": self.url, "status": self.status, "title": _label(self.title), "a11y_chars": len(self.a11y),
                 "links": [{k: a[k] for k in ("text", "href", "score")} for a in self.links],
                 "text_excerpt": self.excerpt[:1500], "consent_dismissed": self.consent_dismissed}
 
     def prompt(self):
-        data = {**self.summary(), "links": [{k: a[k] for k in ("text", "href", "score", "hidden")}
+        data = {**self.summary(),
+                "links": [{**{k: a[k] for k in ("href", "score", "hidden")}, "text": _label(a["text"])}
                                             for a in self.links],
-                "text_excerpt": self.excerpt, "a11y": self.a11y}
+                "text_excerpt": prompt_text(self.excerpt), "a11y": prompt_text(self.a11y)}
         return json.dumps(data, ensure_ascii=False)
 
     def usable(self):
-        return self.status is not None and 200 <= self.status < 300 and siteprobe.verdict(self.status, self.title) == "ok"
+        if self.status is None:
+            return bool(self.text.strip() or self.a11y.strip()) and not siteprobe.CHALLENGE.search(self.title)
+        return 200 <= self.status < 300 and siteprobe.verdict(self.status, self.title) == "ok"
 
     def answer_run(self, answer):
-        return {"answer": answer, "error": None, "final_url": self.url, "final_title": self.title,
+        return {"answer": answer, "error": None, "final_url": self.url, "final_title": _label(self.title),
                 "final_text": self.text, "final_status": self.status,
                 "final_links": [(a["text"], a["href"]) for a in self.links]}
+
+
+def log_url(url):
+    if url is None:
+        return None
+    try:
+        parts = urlsplit(url)
+        return urlunsplit((parts.scheme, parts.netloc, parts.path, "", ""))
+    except ValueError:
+        return None
+
+
+def log_evidence(observation, steps, signed_in):
+    observed = observation.summary() if observation else {}
+    if observation:
+        observed["url"] = log_url(observed["url"])
+        observed["links"] = [{**link, "href": log_url(link["href"])} for link in observed["links"]]
+        if signed_in:
+            observed.pop("text_excerpt", None)
+    logged_steps = []
+    for step in steps:
+        step = {**step, "url_after": log_url(step["url_after"])}
+        if step["action"] == "answer" and signed_in:
+            step.update(target="", reason="")
+        elif step["action"] == "goto" or (step["action"] == "click" and step["target"].startswith(
+                ("https://", "http://", "/", "?", "#", "./", "../"))):
+            step["target"] = log_url(step["target"]) or ""
+        logged_steps.append(step)
+    return observed, logged_steps
 
 
 def failure_reason(m, res, detail):
     error = str(res.get("error") or "")
     url = res.get("final_url")
-    if 400 <= (res.get("final_status") or 0) < 500 or re.search(r"\bHTTP\s+4\d\d\b", error, re.I):
-        return "http_error"
-    if "timeout" in error.lower() and ("locator" in error.lower() or "waiting for" in error.lower()):
-        return "locator_timeout"
-    if detail.startswith("guard:"):
+    if re.match(r"(?:shot\s+\d+\s*:\s*)?guard\b", detail.lstrip(), re.I):
         return "guard"
+    evidence = f"{error}\n{detail}"
+    if 400 <= (res.get("final_status") or 0) < 500 or re.search(r"\bHTTP\s+4\d\d\b", evidence, re.I):
+        return "http_error"
+    if re.search(r"\b(?:timeout\w*|timed out)\b", evidence, re.I) and re.search(
+            r"\b(?:locator|waiting for)\b", evidence, re.I):
+        return "locator_timeout"
     if "verifier:" in detail.lower():
         return "verifier_fail"
     if error:
@@ -186,6 +239,7 @@ class Navigator:
         self.task, self.site, self.model, self.spend = task, site, model, spend
         host, state = auth.split(site)
         self.host = host.lower()
+        self.signed_in = state != auth.ANON
         cfg = SITES.get(site, {})
         self.deny = re.compile(cfg.get("deny", DEFAULT_DENY if state == auth.ANON else auth.LOGGED_IN_DENY))
         self.max_hops = _number("ATLAS_LOOK_MAX_HOPS", 3, int)
@@ -217,16 +271,18 @@ class Navigator:
                 result.put(e)
 
         self.calls += 1
+        started = time.monotonic()
         threading.Thread(target=call, daemon=True).start()
+        timed_out = False
         try:
             r = result.get(timeout=max(0, deadline - time.monotonic()))
         except queue.Empty:
+            timed_out = True
+            r = None
+        if timed_out or isinstance(r, Exception):
             self.unreported_calls += 1
-            self.error = "navigator call exceeded budget"
-            return None
-        if isinstance(r, Exception):
-            self.unreported_calls += 1
-            self.error = f"navigator call: {type(r).__name__}"
+            self.spend({"usd": 0.0, "latency_s": time.monotonic() - started}, "look_llm")
+            self.error = "navigator call exceeded budget" if timed_out else f"navigator call: {type(r).__name__}"
             return None
         self.spend(r, "look_llm")
         action = r.get("json")
@@ -245,6 +301,7 @@ class Navigator:
             return
         try:
             with auth.state_file(self.site) as state, sync_playwright() as pw:
+                self.signed_in = self.signed_in or bool(state)
                 browser = pw.chromium.launch(headless=True, timeout=_timeout(deadline))
                 try:
                     page = browser.new_page(user_agent=UA, **({"storage_state": state} if state else {}))
@@ -289,7 +346,8 @@ class Navigator:
             self.last = obs
             if self.first is None:
                 self.first = obs
-            self.external = siteprobe.verdict(status, obs.title) in ("site_down", "bot_challenge", "refused")
+            self.external = (bool(siteprobe.CHALLENGE.search(obs.title)) if status is None else
+                             siteprobe.verdict(status, obs.title) in ("site_down", "bot_challenge", "refused"))
             if obs.usable():
                 self.pages[urldefrag(obs.url).url] = obs
             return obs
@@ -360,18 +418,11 @@ def write_discoveries(site, start, pages):
     """Accumulate discoveries in a candidate map; do not invalidate shapes on the active version."""
     if not pages:
         return 0
-    with _MAP_LOCK:
-        active = store.get(site)
-        parent = active and active["version"]
-        current = active or {"schema": "atlas/0.1", "site": site,
-                             "base_url": urljoin(start or next(iter(pages)), "/"), "created_at": store.now(),
-                             "templates": [], "connectors": [], "site_actions": [], "links": []}
-        for v in store.versions(site):
-            if v["parent"] == parent and v["status"] == "candidate":
-                candidate = store.get(site, v["version"])
-                if candidate.get("look_discoveries"):
-                    current = candidate
-                    break
+
+    def merge(current):
+        current = current or {"schema": "atlas/0.1", "site": site,
+                              "base_url": urljoin(start or next(iter(pages)), "/"), "created_at": store.now(),
+                              "templates": [], "connectors": [], "site_actions": [], "links": []}
         known = {urldefrag(p["url"]).url for p in current.get("pages", [])}
         pending = list(current.get("stale_heal_pending", []))
         additions = []
@@ -379,18 +430,19 @@ def write_discoveries(site, start, pages):
             if url in known:
                 continue
             template = classify(current, url)
-            additions.append({"url": url, "title": obs.title[:120],
-                              "h1": next((h["text"] for h in obs.headings if h["tag"] == "H1"), ""),
-                              "headings": [h["text"][:60] for h in obs.headings[:10]],
+            labels = [(h["tag"], _label(h["text"])) for h in obs.headings[:10]]
+            additions.append({"url": url, "title": _label(obs.title),
+                              "h1": next((label for tag, label in labels if tag == "H1" and label), ""),
+                              "headings": [label for _, label in labels if label],
                               "template": template["id"] if template else None})
             if template is None:
                 pending.append(url)
-        if additions:
-            added_urls = {p["url"] for p in additions}
-            updated = {**current, "pages": [*current.get("pages", []), *additions],
-                       "links": [a for a in current.get("links", []) if a["url"] not in added_urls],
-                       "look_discoveries": True, "stale_heal_pending": list(dict.fromkeys(pending))}
-            if auth.SEP in site:
-                updated["auth"] = {"state": auth.split(site)[1], "private": True}
-            store.save(site, updated, parent, ["LOOK discovered pages; review pending URL types before activation"], 0.0)
-        return len(additions)
+        added_urls = {p["url"] for p in additions}
+        updated = {**current, "pages": [*current.get("pages", []), *additions],
+                   "links": [a for a in current.get("links", []) if a["url"] not in added_urls],
+                   "look_discoveries": True, "stale_heal_pending": list(dict.fromkeys(pending))}
+        if auth.SEP in site:
+            updated["auth"] = {"state": auth.split(site)[1], "private": True}
+        return updated, len(additions)
+
+    return store.save_look_candidate(site, merge)

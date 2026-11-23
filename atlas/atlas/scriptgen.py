@@ -1163,6 +1163,14 @@ def solve_script(task: dict, model: str, max_writes: int = 3, verify_model: str 
         return "fail", (f"\n\nYour previous code:\n{code}\nIt did not finish the task: {why}\n"
                         f"What the script saw at the end:\n{observe_text(res, 4000)}\nWrite corrected code.")
 
+    def check_fallback(res):
+        res["answer"] = clean_answer(res["answer"])
+        answer = fold(res["answer"])
+        if not answer:
+            return "empty answer"
+        return grounding(res, site) or (None if answer in fold(page_text(res))
+                                        else "answer is not verbatim in the rendered page text")
+
     def finish_failure(shot):
         res = out.get("last_run") or {}
         if not look_on or out.get("external") or out.get("needs_sign_in") or not (start or res.get("final_url")):
@@ -1187,7 +1195,7 @@ def solve_script(task: dict, model: str, max_writes: int = 3, verify_model: str 
         rung, outcome, pages_added = 4, "abstain", 0
         try:
             nav.navigate(last_url, start, detail)
-            if nav.first and nav.first.url == last_url and 400 <= (nav.first.status or 0) < 500:
+            if reason != "guard" and nav.first and nav.first.url == last_url and 400 <= (nav.first.status or 0) < 500:
                 reason = "http_error"
             if nav.needs_sign_in:
                 out.update(needs_sign_in=True)
@@ -1208,16 +1216,18 @@ def solve_script(task: dict, model: str, max_writes: int = 3, verify_model: str 
             elif return_outcome != "stop":
                 candidate = nav.fallback()
                 if candidate:
-                    candidate["answer"] = clean_answer(candidate["answer"])
-                    why = grounding(candidate, site)
-                    if why is None and fold(candidate["answer"]) not in fold(page_text(candidate)):
-                        why = "answer is not verbatim in the rendered page text"
+                    why = check_fallback(candidate)
                     if why is None:
-                        vj = _verify(task, candidate, verify_model or model, spend, out, "look fallback")
+                        evidence = {**candidate, "final_text": look.prompt_text(candidate["final_text"]),
+                                    "final_links": [(look.prompt_text(text), href)
+                                                    for text, href in candidate["final_links"]]}
+                        vj = _verify(task, evidence, verify_model or model, spend, out, "look fallback")
                         if vj.get("verdict") == "pass":
-                            span = (vj.get("answer_span") or "").strip()
-                            if span and fold(span) in fold(page_text(candidate)):
-                                candidate["answer"] = span
+                            span = vj.get("answer_span")
+                            if isinstance(span, str):
+                                refined = {**candidate, "answer": span.strip()}
+                                if check_fallback(refined) is None:
+                                    candidate = refined
                             out.update(answer=candidate["answer"], ok_run=True, verified=True,
                                        last_run=candidate, fallback_answer=True)
                             rung, outcome = 3, "fallback_answer"
@@ -1231,7 +1241,8 @@ def solve_script(task: dict, model: str, max_writes: int = 3, verify_model: str 
                     outcome = "error"
         except Exception as e:
             out["errors"].append(f"look: {type(e).__name__}")
-            outcome = "error"
+            if rung == 4:
+                outcome = "error"
         finally:
             try:
                 pages_added = look.write_discoveries(site, start, nav.pages)
@@ -1240,13 +1251,17 @@ def solve_script(task: dict, model: str, max_writes: int = 3, verify_model: str 
             seconds = round(time.perf_counter() - since, 3)
             out.update(ladder_rung=rung, look={"calls": nav.calls, "seconds": seconds,
                                               "hops": nav.hops, "steps": nav.steps})
+            if nav.unreported_calls:
+                out["look"]["unreported_calls"] = nav.unreported_calls
+            observed, steps = look.log_evidence(nav.last, nav.steps, nav.signed_in)
+            final_url = ((out.get("last_run") or {}).get("final_url") if rung in (2, 3)
+                         else nav.last.url if nav.last else last_url)
             escalation.record_escalation(escalation.EscalationRecord(
                 site=nav.host, task=task["task"], task_id=str(task.get("id") or ""), reason=reason,
-                reason_detail=detail[:500], rung=rung, outcome=outcome, observed=nav.last.summary() if nav.last else {},
-                steps=nav.steps, calls=round(out["llm_calls"] - previous_calls) + nav.unreported_calls,
-                seconds=seconds, final_url=((out.get("last_run") or {}).get("final_url") if rung in (2, 3)
-                                            else nav.last.url if nav.last else last_url),
-                answer=out["answer"], map_pages_added=pages_added, started_at=started_at,
+                reason_detail=detail[:500], rung=rung, outcome=outcome, observed=observed,
+                steps=steps, calls=round(out["llm_calls"] - previous_calls),
+                seconds=seconds, final_url=look.log_url(final_url),
+                answer=None if nav.signed_in else out["answer"], map_pages_added=pages_added, started_at=started_at,
                 extra={"navigator_calls": nav.calls, "hops": nav.hops},
             ))
         return done()
