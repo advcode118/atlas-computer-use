@@ -73,8 +73,8 @@ def run_one(task: dict, phase: str, model: str) -> dict:
     cli0 = llm.claude_overhead_s()
     try:
         r = solve_script(task, model, reuse=True, legacy=False)
-    except llm.BudgetExceeded:
-        raise
+    except (llm.BudgetExceeded, llm.NotSubscription):
+        raise  # a spend cap or a lost subscription login stops the run; it is not a failed row
     except Exception as e:  # noqa: BLE001 - a crashed row is recorded, the run goes on
         r = {"errors": [f"{type(e).__name__}: {e}"], "verified": False, "llm_calls": 0, "usd": 0.0, "timing_s": {}}
     g = grade(task, r) if r.get("last_run") or r.get("answer") else {"pass": False, "verdict": "no_run"}

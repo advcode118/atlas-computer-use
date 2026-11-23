@@ -303,6 +303,7 @@ def test_claude_cli_error_envelope_raises(monkeypatch, tmp_path):
 
     from atlas import llm
     monkeypatch.setattr(llm, "CLAUDE_LEDGER", tmp_path / "led.json")
+    monkeypatch.setattr(llm, "LEDGER", tmp_path / "openai-led.json")
     import shutil
     monkeypatch.setattr(shutil, "which", lambda name: "/usr/bin/claude")
 
@@ -327,6 +328,7 @@ def _cli(monkeypatch, tmp_path, stream, auth=None):
 
     from atlas import llm
     monkeypatch.setattr(llm, "CLAUDE_LEDGER", tmp_path / "led.json")
+    monkeypatch.setattr(llm, "LEDGER", tmp_path / "openai-led.json")  # _lock's lock file; never ~/.cu-optimisation
     monkeypatch.setattr(llm, "_auth_ok", [])
     monkeypatch.setattr(llm, "_overhead", {"s": 0.0})
     monkeypatch.setattr(shutil, "which", lambda name: "/usr/bin/claude")
@@ -396,5 +398,56 @@ def test_claude_call_caps_and_utilization_stop(monkeypatch, tmp_path):
     llm, _ = _cli(monkeypatch, tmp_path / "b", STREAM)
     monkeypatch.setattr(llm, "CLAUDE_MAX_CALLS", 1)
     llm.claude_call("claude-sonnet", "sys", "hi")
+    with pytest.raises(llm.BudgetExceeded):
+        llm.claude_call("claude-sonnet", "sys", "hi")
+
+
+def test_claude_call_fails_closed_without_api_key_source(monkeypatch, tmp_path):
+    import pytest
+    for init in ({k: v for k, v in STREAM[0].items() if k != "apiKeySource"}, {**STREAM[0], "apiKeySource": None}):
+        llm, _ = _cli(monkeypatch, tmp_path, [init, STREAM[2]])
+        with pytest.raises(llm.NotSubscription):
+            llm.claude_call("claude-sonnet", "sys", "hi")
+        assert not (tmp_path / "led.json").exists()  # nothing recorded as a subscription call
+    llm, _ = _cli(monkeypatch, tmp_path, [STREAM[2]])  # no init event at all
+    with pytest.raises(llm.NotSubscription):
+        llm.claude_call("claude-sonnet", "sys", "hi")
+
+
+def test_ledger_lock_creates_missing_folder_and_releases_on_failure(monkeypatch, tmp_path):
+    import os
+    import threading
+
+    import pytest
+
+    from atlas import llm
+    monkeypatch.setattr(llm, "LEDGER", tmp_path / "fresh" / "dir" / "led.json")
+    with llm._lock:
+        assert (tmp_path / "fresh" / "dir" / "led.json.lock").exists()
+    assert not (tmp_path / "fresh" / "dir" / "led.json.lock").exists()
+
+    def boom(*a, **k):
+        raise PermissionError("no")
+    monkeypatch.setattr(os, "open", boom)
+    with pytest.raises(PermissionError):
+        with llm._lock:
+            pass
+    monkeypatch.undo()
+    got = []  # the thread lock is reentrant, so check from another thread that it was released
+    th = threading.Thread(target=lambda: got.append(llm._Lock._t.acquire(timeout=2) and llm._Lock._t.release() is None))
+    th.start()
+    th.join()
+    assert got == [True]
+
+
+def test_claude_ledger_atomic_and_fails_closed_when_unreadable(monkeypatch, tmp_path):
+    import json
+
+    import pytest
+    llm, _ = _cli(monkeypatch, tmp_path, STREAM)
+    assert llm.claude_spent() == 0.0 and llm.claude_calls() == 0  # no ledger yet
+    llm.claude_call("claude-sonnet", "sys", "hi")
+    assert json.loads(llm.CLAUDE_LEDGER.read_text())["calls"] == 1 and not (tmp_path / "led.tmp").exists()
+    llm.CLAUDE_LEDGER.write_text('{"usd": 0.0, "ca')  # torn / corrupt file
     with pytest.raises(llm.BudgetExceeded):
         llm.claude_call("claude-sonnet", "sys", "hi")
