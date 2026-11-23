@@ -31,6 +31,7 @@ SRC_DB = ROOT / "data" / "atlas.db"
 EVAL_DB = ROOT / "data" / "atlas_shape_eval.db"
 RESULTS = ROOT / "eval" / "results"
 PHASES = {"A": "original", "B": "reworded", "C": "new_value", "D": "repeat"}
+BUNDLES: dict | None = None  # --bundles: {"dir", "run_id"}; failure bundles for rows that did not pass
 
 
 def fresh_store() -> None:
@@ -56,7 +57,7 @@ def tasks_for(phase: str, ids: set[str] | None) -> list[dict]:
 def run_one(task: dict, phase: str, model: str) -> dict:
     from atlas.scriptgen import solve_script
     from eval.dev3 import grade
-    t0 = time.perf_counter()
+    t0, started = time.perf_counter(), time.time()
     try:
         r = solve_script(task, model, reuse=True, legacy=False)
     except llm.BudgetExceeded:
@@ -66,6 +67,12 @@ def run_one(task: dict, phase: str, model: str) -> dict:
     g = grade(task, r) if r.get("last_run") or r.get("answer") else {"pass": False, "verdict": "no_run"}
     from eval.fault import fault_of
     fault, external = fault_of(task, r, g.get("pass"))
+    if BUNDLES and g.get("pass") is not True:  # observe only: after grade and fault are decided
+        from eval import bundles
+        bundles.solve_bundle(BUNDLES["dir"], BUNDLES["run_id"], "shape_eval", {**task, "id": f"{phase}_{task['id']}"},
+                             r, bundles.solve_status(r, g.get("pass")), started_at=bundles.iso(started),
+                             finished_at=bundles.utc_now(), duration_s=round(time.perf_counter() - t0, 2),
+                             phase=phase, grade_reason=g.get("reason"), fault=fault, model=model)
     return {"phase": phase, "variant": task["variant"], "task_id": task["id"], "base_id": task["base_id"],
             "kind": task["kind"], "site": task["site"], "model": model,
             "path": r.get("reuse") or ("write" if r.get("shots") else "none"),
@@ -131,8 +138,14 @@ def main() -> None:
     ap.add_argument("--batch", type=int, default=0, help="N > 0: each phase runs through atlas.batch.solve_batch "
                     "with concurrency N (set ATLAS_WORKERS to N too); 0 = one task after another")
     ap.add_argument("--db", default="", help="store copy for this run (default data/atlas_shape_eval.db)")
+    ap.add_argument("--bundles", nargs="?", const=str(ROOT / "eval" / "bundles"), default=None, metavar="DIR",
+                    help="write a failure bundle per non-passing row under DIR/<run-id>/ (default off)")
+    ap.add_argument("--run-id", default=None, help="bundle run id (default UTC timestamp)")
     a = ap.parse_args()
-    global EVAL_DB
+    global EVAL_DB, BUNDLES
+    if a.bundles:
+        from eval import bundles
+        BUNDLES = {"dir": a.bundles, "run_id": a.run_id or bundles.default_run_id()}
     if a.db:
         EVAL_DB = Path(a.db).resolve()
     out = RESULTS / f"dev3_shape_{a.model}{a.tag}.jsonl"

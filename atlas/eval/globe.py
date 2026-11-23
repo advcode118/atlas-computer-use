@@ -18,6 +18,27 @@ sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 
 from atlas import drift, store  # noqa: E402
 from atlas import scriptgen as sg  # noqa: E402
+from eval import bundles  # noqa: E402
+
+
+def _write_bundles(rep, args, seen, started_at) -> None:
+    try:
+        def entry_of(site, key):
+            return store.indexed_task(site, key)
+
+        by_row = {}
+        for row in rep["rows"]:
+            e = bundles._try(entry_of, row["site"], row["task_key"]) or {}
+            got = seen.get((row["site"], str(e.get("path")),
+                            json.dumps(dict(e.get("params") or {}), sort_keys=True, default=str)))
+            if got:
+                by_row[(row["site"], row["task_key"])] = got
+        paths = bundles.globe_rows(rep, args.bundles, args.run_id or bundles.default_run_id(), seen=by_row,
+                                   started_at=started_at, finished_at=bundles.utc_now(), entry_of=entry_of,
+                                   version_of=store.active_version)
+        print(f"[bundles] wrote {len(paths)} failure bundle(s) under {args.bundles}", file=sys.stderr)
+    except Exception as e:  # noqa: BLE001 - bundles never break the sweep
+        print(f"[bundles] warning: {type(e).__name__}: {e}", file=sys.stderr)
 
 
 def main() -> int:
@@ -26,11 +47,22 @@ def main() -> int:
     ap.add_argument("--timeout", type=int, default=90, help="per-script browser timeout, seconds")
     ap.add_argument("--heal", metavar="MODEL", help="after the sweep, try ONE patch repair per broken script")
     ap.add_argument("--json", action="store_true", help="print the full row list as JSON")
+    ap.add_argument("--bundles", nargs="?", const=str(bundles.DEFAULT_DIR), default=None, metavar="DIR",
+                    help="write a failure bundle per non-passing row under DIR/<run-id>/ "
+                         "(bare flag: atlas/eval/bundles; default off)")
+    ap.add_argument("--run-id", default=None, help="bundle run id (default UTC timestamp, e.g. 20261123T020000Z)")
     args = ap.parse_args()
+    started_at = bundles.utc_now()
+    seen = {}  # bundles only: last result per (site, path, params), read after the sweep, never fed back
 
     def run(path, params, site):
+        t_start = time.time()
         res = sg.execute(Path(path), timeout=args.timeout, key=site, params=params)
         res["answer"] = sg.clean_answer(res.get("answer"))
+        if args.bundles:
+            seen[(site, str(path), json.dumps(params, sort_keys=True, default=str))] = {
+                k: res.get(k) for k in ("answer", "error", "traceback", "step", "screenshot", "final_url")} | {
+                "_started_at": bundles.iso(t_start), "_finished_at": bundles.utc_now()}
         return res
 
     def check(res, entry, site):
@@ -74,6 +106,8 @@ def main() -> int:
         rep["heal"] = {"llm_calls": spend["llm_calls"], "usd": round(spend["usd"], 4)}
 
     rep["wall_s"] = round(time.perf_counter() - t0, 1)
+    if args.bundles:  # observe only: reads rep after every decision is made
+        _write_bundles(rep, args, seen, started_at)
     if args.json:
         print(json.dumps(rep, indent=2))
     else:

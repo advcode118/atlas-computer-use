@@ -20,6 +20,7 @@ sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 from atlas import drift, llm, store  # noqa: E402
 from atlas import scriptgen as sg  # noqa: E402
 from atlas.sites import site_key  # noqa: E402
+from eval import bundles  # noqa: E402
 
 # 14 candidate real read-only sites (dev3_shape set); the run seeds all of them and reports what verified.
 SEED_IDS = [
@@ -67,7 +68,11 @@ def main() -> int:
     ap.add_argument("--model", default="gpt-6.1-sol")
     ap.add_argument("--ids", help="comma-separated seed ids; default all")
     ap.add_argument("--json", action="store_true")
+    ap.add_argument("--bundles", nargs="?", const=str(bundles.DEFAULT_DIR), default=None, metavar="DIR",
+                    help="write a failure bundle per unverified run / broken sweep row (default off)")
+    ap.add_argument("--run-id", default=None, help="bundle run id (default UTC timestamp)")
     args = ap.parse_args()
+    run_id = args.run_id or bundles.default_run_id()
     ids = set(args.ids.split(",")) if args.ids else set(SEED_IDS)
 
     rows = json.loads((Path(__file__).parent / "tasks" / "dev3_shape.json").read_text(encoding="utf-8"))
@@ -77,8 +82,13 @@ def main() -> int:
     t_all = time.perf_counter()
 
     def run_phase(name, task, reuse=True):
-        t0 = time.perf_counter()
+        t0, started = time.perf_counter(), time.time()
         out = sg.solve_script(task, args.model, reuse=reuse, legacy=False)
+        if args.bundles and not out.get("verified"):  # observe only
+            bundles.solve_bundle(args.bundles, run_id, "live_drift", {**task, "id": f"{name}_{task['id']}"}, out,
+                                 bundles.solve_status(out, None if not out.get("answer") else False),
+                                 started_at=bundles.iso(started), finished_at=bundles.utc_now(),
+                                 duration_s=round(time.perf_counter() - t0, 2), phase=name)
         r = {"phase": name, "id": task["id"], "site": task["site"],
              "verified": out["verified"], "reuse": out.get("reuse"), "answer": out.get("answer"),
              "drift": out.get("drift"), "patched": out.get("patched"),
@@ -131,6 +141,9 @@ def main() -> int:
 
     rep = drift.sweep(run, check)
     rep["wall_s"] = round(time.perf_counter() - t0, 1)
+    if args.bundles:
+        bundles.globe_rows(rep, args.bundles, run_id, eval_name="live_drift_sweep",
+                           entry_of=store.indexed_task, version_of=store.active_version)
     report["sweep"] = rep
     print("sweep:", json.dumps(rep["counts"]), flush=True)
 
