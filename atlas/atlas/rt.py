@@ -250,9 +250,14 @@ def page_title(page):
     return h or page.title()
 
 
-def fill_form(page, fields, values, submit_sel=None):
-    """fields: {key: {selector, type, options?, label}}; values: {key: value}. Writes happen only here, at run time."""
-    for key, val in values.items():
+def fill_form(page, fields, values=None, submit_sel=None):
+    """fields: {key: {selector, type, options?, label}}; values: {key: value}. Writes happen only here, at run time.
+
+    Also takes the short form the script writer is told about: fill_form(page, {selector: value}, submit_sel)."""
+    if not isinstance(values, dict) and all(not isinstance(v, dict) for v in fields.values()):
+        submit_sel = values if submit_sel is None else submit_sel
+        fields, values = {s: {"selector": s} for s in fields}, dict(fields)
+    for key, val in (values or {}).items():
         f = fields.get(key)
         if not f:
             raise RuntimeError(f"FIELD_UNKNOWN: {key!r}; known {list(fields)[:20]}")
