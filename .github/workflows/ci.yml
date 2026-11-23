@@ -33,4 +33,4 @@ jobs:
       - run: pytest -q bench/test_harness.py tests
       - name: Atlas tests
         working-directory: atlas
-        run: pytest -q tests
+        run: python -m pytest -q tests
