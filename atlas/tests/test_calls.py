@@ -438,3 +438,16 @@ def test_ledger_lock_creates_missing_folder_and_releases_on_failure(monkeypatch,
     th.start()
     th.join()
     assert got == [True]
+
+
+def test_claude_ledger_atomic_and_fails_closed_when_unreadable(monkeypatch, tmp_path):
+    import json
+
+    import pytest
+    llm, _ = _cli(monkeypatch, tmp_path, STREAM)
+    assert llm.claude_spent() == 0.0 and llm.claude_calls() == 0  # no ledger yet
+    llm.claude_call("claude-sonnet", "sys", "hi")
+    assert json.loads(llm.CLAUDE_LEDGER.read_text())["calls"] == 1 and not (tmp_path / "led.tmp").exists()
+    llm.CLAUDE_LEDGER.write_text('{"usd": 0.0, "ca')  # torn / corrupt file
+    with pytest.raises(llm.BudgetExceeded):
+        llm.claude_call("claude-sonnet", "sys", "hi")
