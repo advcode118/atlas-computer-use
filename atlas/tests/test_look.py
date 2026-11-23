@@ -24,7 +24,12 @@ class FixtureHandler(http.server.SimpleHTTPRequestHandler):
         pass
 
     def do_GET(self):
-        if urlsplit(self.path).path == "/missing.html":
+        path = urlsplit(self.path)
+        if path.path == "/redirect.html":
+            self.send_response(302)
+            self.send_header("Location", "/retry.html" + (f"?{path.query}" if path.query else ""))
+            self.end_headers()
+        elif path.path == "/missing.html":
             self.send_response(404)
             self.send_header("Content-Type", "text/html")
             self.end_headers()
@@ -101,6 +106,29 @@ def test_hop_and_call_caps(task, monkeypatch, hops, calls, expected):
     if nav.hops:
         assert nav.last.url.endswith("/manual.html")
         assert nav.steps[0]["ok"]
+
+
+def test_redirected_target_is_not_retried_as_click(task, base, monkeypatch):
+    start = base + "/retry.html"
+    calls = actions(monkeypatch, move("goto", "/redirect.html"), move("click", "Redirecting guide"),
+                    move("goto", "/manual.html"), move("answer", ANSWER))
+    nav = navigator(task)
+    nav.navigate(start, start, "fixture")
+    assert nav.hops == 2 and nav.fallback()["answer"] == ANSWER
+    assert [step["ok"] for step in nav.steps] == [False, False, True, True]
+    assert nav.failed_targets == {base + "/redirect.html": f"landed at {start}"}
+    memory, page_data = calls[1][1].split("Current page data (JSON):\n")
+    assert "Failed targets (do not retry)" in memory and base + "/redirect.html" in memory
+    assert all(not link["href"].endswith("/redirect.html") for link in json.loads(page_data)["links"])
+
+
+def test_stops_when_redirect_exhausts_targets(task, base, monkeypatch):
+    start = base + "/retry.html?only=1"
+    calls = actions(monkeypatch, move("goto", "/redirect.html?only=1"))
+    nav = navigator(task)
+    nav.navigate(start, start, "fixture")
+    assert nav.hops == 1 and nav.exhausted
+    assert nav.fallback() is None and len(calls) == 1
 
 
 def test_time_budget_bounds_wait_for_model(task, script_env, monkeypatch):

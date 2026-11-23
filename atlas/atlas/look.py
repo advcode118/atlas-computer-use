@@ -9,7 +9,7 @@ import re
 import threading
 import time
 import unicodedata
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from urllib.parse import unquote, urldefrag, urljoin, urlsplit, urlunsplit
 
 from playwright.sync_api import Error, sync_playwright
@@ -249,6 +249,8 @@ class Navigator:
         self.elapsed = 0.0
         self.steps = []
         self.pages = {}
+        self.failed_targets = {}
+        self.exhausted = False
         self.last = self.first = self.selected = None
         self.answer = ""
         self.error = None
@@ -356,10 +358,28 @@ class Navigator:
         page.goto(url, wait_until="domcontentloaded", timeout=_timeout(page_deadline))
         obs = observe(page_deadline)
         prior = f"Script failure: {failure[:500]}"
+        seen, shown = set(), set()
+
+        def available(href):
+            return href not in self.failed_targets and href not in seen
+
         while obs and not self.external:
-            instruction = (f"{prior}\nVisited: {list(self.pages)}\nTask start URL (also allowed for goto): {start}. "
+            seen.add(obs.url)
+            links = [a for a in obs.links if available(a["href"])]
+            start_option = start if start and available(start) and _link_url(start, self.host, self.deny) else None
+            can_move = self.hops < self.max_hops and bool(links or start_option)
+            if not can_move and obs.url in shown:
+                self.exhausted = True
+                break
+            instruction = (f"{prior}\nVisited: {sorted(seen)}\n"
+                           f"Failed targets (do not retry): {json.dumps(self.failed_targets, ensure_ascii=False)}\n"
                            f"Navigation hops remaining: {self.max_hops - self.hops}.")
-            step = self._call(obs, deadline, instruction)
+            if start_option and can_move:
+                instruction += f" Task start URL (also allowed for goto): {start_option}."
+            if not can_move:
+                instruction += " No untried navigation remains; answer or finish on the current page."
+            shown.add(obs.url)
+            step = self._call(replace(obs, links=links if can_move else []), deadline, instruction)
             if step is None:
                 break
             self.steps.append(step)
@@ -370,14 +390,24 @@ class Navigator:
                     self.answer = target if action == "answer" else ""
                     step["ok"] = True
                 break
-            if self.hops >= self.max_hops or time.monotonic() >= deadline:
+            if not can_move or time.monotonic() >= deadline:
+                self.exhausted = True
                 break
-            href = urljoin(obs.url, target)
+            try:
+                href = urljoin(obs.url, target)
+            except ValueError:
+                href = target
             link = next((a for a in obs.links if a["href"] == href
                          or (action == "click" and a["text"].casefold() == target.casefold())), None)
-            if link is None and not (action == "goto" and href == start and _link_url(href, self.host, self.deny)):
+            href = link["href"] if link else href
+            if not available(href):
+                prior = "Target was already visited or failed; select a different target."
+                continue
+            if link is None and not (action == "goto" and href == start_option):
+                self.failed_targets[href] = "not a listed target"
                 prior = "Target was not a listed link; use its exact URL."
                 continue
+            previous = obs
             self.hops += 1
             page_deadline = min(deadline, time.monotonic() + 15)
             try:
@@ -385,20 +415,23 @@ class Navigator:
                     page.locator("a[href]").nth(link["index"]).click(timeout=_timeout(page_deadline))
                     page.wait_for_load_state("domcontentloaded", timeout=_timeout(page_deadline))
                 else:
-                    page.goto(link["href"] if link else href, wait_until="domcontentloaded",
-                              timeout=_timeout(page_deadline))
+                    page.goto(href, wait_until="domcontentloaded", timeout=_timeout(page_deadline))
                 obs = observe(page_deadline)
-                step["ok"] = obs is not None and not self.external
-                prior = "" if step["ok"] else "The navigation failed."
+                step["ok"] = obs is not None and obs.url == href and obs.usable()
+                if not step["ok"]:
+                    self.failed_targets[href] = (f"landed at {obs.url}" if obs and obs.url != href
+                                                 else f"unusable page (HTTP {obs.status})" if obs
+                                                 else "navigation did not reach an allowed page")
             except Error:
                 self.error = "navigation action failed"
-                break
+                self.failed_targets[href] = self.error
+                obs = previous if page.url == previous.url else None
             finally:
                 step["url_after"] = page.url
 
     def fallback(self):
         obs = self.selected or self.last
-        if obs is None or not obs.usable():
+        if obs is None or not obs.usable() or (self.exhausted and self.selected is None):
             return None
         started = time.monotonic()
         try:
