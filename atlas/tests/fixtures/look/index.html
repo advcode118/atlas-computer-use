@@ -1,0 +1,32 @@
+<!doctype html>
+<html lang="en">
+<title>Fixture documentation</title>
+<main>
+  <h1>Fixture documentation</h1>
+  <p>Choose a guide from the sidebar.</p>
+  <a href="/other.html">Other guide</a>
+</main>
+<aside>
+  <nav hidden>
+    <a href="/manual.html">Lighting pipeline manual</a>
+    <a href="https://not-the-fixture.invalid/lighting">Lighting pipeline manual</a>
+  </nav>
+</aside>
+<script>
+  const banner = {
+    onetrust: ['onetrust-accept-btn-handler', 'Allow'],
+    cookiebot: ['CybotCookiebotDialogBodyLevelButtonLevelOptinDeclineAll', 'No thanks'],
+    generic: ['generic', 'Accept all cookies']
+  }[new URLSearchParams(location.search).get('banner')];
+  if (banner) {
+    const dialog = document.createElement('div');
+    dialog.setAttribute('role', 'dialog');
+    dialog.setAttribute('aria-label', 'Cookie consent');
+    const button = document.createElement('button');
+    [button.id, button.textContent] = banner;
+    button.addEventListener('click', () => dialog.remove());
+    dialog.append(button);
+    document.body.append(dialog);
+  }
+</script>
+</html>
