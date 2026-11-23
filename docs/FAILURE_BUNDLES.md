@@ -144,7 +144,9 @@ and the sweep logic are unchanged.
 
 ### Workflow steps, in order
 
-Run everything from the repo root unless a `working-directory` is given. Python 3.11+ (the offline CI uses 3.12).
+The workflow is `.github/workflows/nightly-replay.yml`: cron `0 2 * * *` (02:00 UTC) plus a manual
+`workflow_dispatch` with an optional `site` input. Run everything from the repo root unless a
+`working-directory` is given. Python 3.11+ (the offline CI uses 3.12).
 
 ```bash
 pip install -e '.[dev]' httpx                     # atlas/llm.py imports httpx at module load (no call is made)
