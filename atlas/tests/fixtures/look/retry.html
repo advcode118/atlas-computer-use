@@ -1,0 +1,15 @@
+<!doctype html>
+<html lang="en">
+<title>Navigation retry fixture</title>
+<main>
+  <h1>Guide index</h1>
+  <a id="redirect" href="/redirect.html">Redirecting guide</a>
+  <a id="alternative" href="/manual.html">Lighting pipeline manual</a>
+</main>
+<script>
+  if (location.search) {
+    document.querySelector('#redirect').href += location.search;
+    document.querySelector('#alternative').remove();
+  }
+</script>
+</html>
