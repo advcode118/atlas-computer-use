@@ -32,21 +32,28 @@ class _Lock:
 
     def __enter__(self):
         self._t.acquire()
-        path = str(LEDGER) + ".lock"
-        t0 = time.time()
-        while True:
-            try:
-                self.fd = os.open(path, os.O_CREAT | os.O_EXCL | os.O_WRONLY)
-                return self
-            except FileExistsError:
+        try:
+            # A fresh machine (or CI runner) has no ledger folder yet; os.open below would raise FileNotFoundError.
+            LEDGER.parent.mkdir(parents=True, exist_ok=True)
+            path = str(LEDGER) + ".lock"
+            t0 = time.time()
+            while True:
                 try:
-                    if time.time() - os.path.getmtime(path) > 60:  # stale lock from a killed process
-                        os.remove(path)
-                except OSError:
-                    pass
-                if time.time() - t0 > 120:
-                    raise TimeoutError("ledger lock")
-                time.sleep(0.05)
+                    self.fd = os.open(path, os.O_CREAT | os.O_EXCL | os.O_WRONLY)
+                    return self
+                except FileExistsError:
+                    try:
+                        if time.time() - os.path.getmtime(path) > 60:  # stale lock from a killed process
+                            os.remove(path)
+                    except OSError:
+                        pass
+                    if time.time() - t0 > 120:
+                        raise TimeoutError("ledger lock")
+                    time.sleep(0.05)
+        except BaseException:
+            # Never leave the thread lock held when the lock file can't be taken, or every later call deadlocks.
+            self._t.release()
+            raise
 
     def __exit__(self, *a):
         os.close(self.fd)
@@ -322,8 +329,10 @@ def claude_call(model: str, system: str, user: str, *, tag: str = "", json_mode:
             raise BudgetExceeded(msg)
         raise RuntimeError(msg)
     key_source = env["_init"].get("apiKeySource")
-    if key_source not in (None, "none"):
-        raise NotSubscription(f"claude CLI used an API key (apiKeySource={key_source!r}); stopping")
+    if key_source != "none":
+        # Fail closed: a subscription login reports apiKeySource "none". A missing init event or field means we
+        # can't prove the call stayed off the API, so stop rather than risk billing it.
+        raise NotSubscription(f"claude CLI did not confirm a subscription login (apiKeySource={key_source!r}); stopping")
     used = sorted((env.get("modelUsage") or {}).keys()) or [env["_init"].get("model")]
     api_s = (env.get("duration_api_ms") or 0) / 1000
     overhead = max(0.0, dt - api_s)
