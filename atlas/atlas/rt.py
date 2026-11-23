@@ -281,12 +281,21 @@ def fill_form(page, fields, values, submit_sel=None):
     return page.url
 
 
+# Only when the returned answer is not in the 8000-char read: the whole-body text around its first occurrence
+# (whitespace folded, verbatim otherwise), for Atlas's own grounding on long pages. A few KB, never the whole page.
+ANSWER_AROUND_JS = r"""(ans) => {
+  const root = document.querySelector("main") || document.body;
+  const flat = (root ? (root.innerText || root.textContent || "") : "").replace(/\s+/g, " ");
+  const i = flat.toLowerCase().indexOf(ans.replace(/\s+/g, " ").trim().toLowerCase());
+  return i < 0 ? "" : flat.slice(Math.max(0, i - 3000), i + ans.length + 3000);
+}"""
+
+
 PAGE_TEXT_JS = r"""() => {
   const root = document.querySelector("main") || document.body;
   const raw = root ? (root.innerText || root.textContent || "") : "";
   return {
     text: raw.slice(0, 8000),
-    full: raw.slice(0, 400000),
     headings: Array.from(document.querySelectorAll("h1, h2, h3, h4, h5, h6")).slice(0, 400).map((node) => {
       return (node.innerText || node.textContent || "").replace(/\s+/g, " ").trim().slice(0, 160);
     }).filter(Boolean)
@@ -361,11 +370,14 @@ def run_in_browser(browser, run):
             heads = NL.join(" ".join(h.split()) for h in d.get("headings") or [] if h.strip())
             body = d.get("text", "")
             out["final_text"] = ((heads + NL + body) if heads and body.strip() else (heads or body))[:8000]
-            # The whole page body, for Atlas's own grounding on long pages (the answer can sit past the 8000-char
-            # read). Graders keep using final_text, so grading is unchanged.
-            full = d.get("full") or ""
-            if len(full) > len(body):
-                out["full_text"] = full
+            # Long pages: the answer can sit past the 8000-char read. Keep the body text around it for Atlas's own
+            # grounding (full_text). Graders keep using final_text, so grading is unchanged.
+            ans = str(out.get("answer") or "").strip()
+            fold = lambda x: " ".join(x.split()).casefold()
+            if ans and len(body) >= 8000 and fold(ans) not in fold(out["final_text"]):
+                around = page.evaluate(ANSWER_AROUND_JS, ans)
+                if around:
+                    out["full_text"] = around
             out["final_title"] = page.title()
         except Exception:
             out["final_text"] = ""
