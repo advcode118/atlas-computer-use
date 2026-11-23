@@ -1,4 +1,5 @@
-"""replay_lib: a portable copy of the replay library, so the zero-call globe sweep can run where no atlas.db exists (CI).
+"""replay_lib: a portable copy of the replay library, so the zero-call globe sweep can run where no atlas.db
+exists (CI).
 
   python -m eval.replay_lib export --db PATH [--out eval/replay_lib.json]
   python -m eval.replay_lib import --into NEW.db [--lib eval/replay_lib.json]
@@ -114,7 +115,8 @@ def _export(c: sqlite3.Connection, out: Path, atlas: Path) -> dict:
                 continue
             name = re.split(r"[/\\]", path)[-1]
             if committed and committed.read_text(encoding="utf-8") == text:
-                script = {"name": name, "sha256": _sha(text), "repo_path": committed.relative_to(atlas.parent).as_posix()}
+                script = {"name": name, "sha256": _sha(text),
+                          "repo_path": committed.relative_to(atlas.parent).as_posix()}
             else:
                 ids = []
                 for part in text.split(SEP):
