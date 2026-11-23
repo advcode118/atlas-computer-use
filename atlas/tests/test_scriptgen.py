@@ -88,3 +88,96 @@ def test_guard_allows_a_password_the_user_gave_in_the_task():
     guard("def run(page):\n    page.fill('input[name=password]', 'Demo1234')\n    return 1", task)
     with pytest.raises(GuardError):  # same field, value not from the task
         guard("def run(page):\n    page.fill('input[name=password]', 'hunter2')\n    return 1", task)
+
+
+def test_grounding_reads_past_the_8000_char_read_on_long_pages():
+    from atlas.scriptgen import answer_window, grounding, observe_text
+    res = {"answer": "HaskellLexer", "final_url": "https://pygments.org/languages/", "final_title": "Languages",
+           "final_text": "Languages\n" + "x " * 4000, "full_text": "y " * 6000 + "Haskell HaskellLexer haskell, hs"}
+    assert grounding(res, "pygments.org") is None
+    assert "Haskell HaskellLexer haskell" in answer_window(res, 6000)
+    assert "around the returned answer" in observe_text(res)
+    assert grounding({**res, "full_text": None}, "pygments.org").endswith("is not verbatim on the final page")
+    assert grounding({**res, "answer": "RustLexer"}, "pygments.org").endswith("is not verbatim on the final page")
+
+
+def test_answer_window_empty_when_answer_already_in_the_read():
+    from atlas.scriptgen import answer_window
+    res = {"answer": "3.8", "final_text": "Added in version 3.8", "full_text": "Added in version 3.8 " + "z " * 9000}
+    assert answer_window(res, 6000) == ""
+
+
+def test_hardcoded_values_flags_new_slot_literals_only():
+    from atlas.scriptgen import hardcoded_values
+    old = "page.get_by_role('link', name=params['name']).click()"
+    new = "page.get_by_role('link', name='fugitive').click()"
+    assert hardcoded_values(old, new, {"name": "fugitive"}) == ["fugitive"]
+    assert hardcoded_values(old, old + "\n# ok", {"name": "fugitive"}) == []
+    assert hardcoded_values("x = 'fugitive'", "x = 'fugitive'", {"name": "fugitive"}) == []
+    assert hardcoded_values(old, new.replace("fugitive", "ab"), {"name": "ab"}) == []
+
+
+def test_goto_retries_once_after_an_interrupted_navigation():
+    from atlas import rt
+
+    class P:
+        url = "https://example.org/search?q=x"
+        calls = 0
+
+        def goto(self, url, **kw):
+            P.calls += 1
+            if P.calls == 1:
+                raise RuntimeError('Page.goto: Navigation to "x" is interrupted by another navigation to "y"')
+
+        def wait_for_load_state(self, *a, **kw):
+            pass
+
+    rt.goto(P(), "https://example.org/pkg")
+    assert P.calls == 2
+
+    class Q(P):
+        def goto(self, url, **kw):
+            raise RuntimeError("net::ERR_NAME_NOT_RESOLVED")
+
+    import pytest
+    with pytest.raises(RuntimeError):
+        rt.goto(Q(), "https://example.org/pkg")
+
+
+def _patch_env(monkeypatch, tmp_path):
+    from atlas import scriptgen as sg
+    from atlas import store
+    src = tmp_path / "s.py"
+    src.write_text("def run(page, params):\n    goto(page, 'https://dlang.org/spec/contracts.html')\n    return 'x'\n")
+    calls = []
+    monkeypatch.setattr(sg, "_code_of", lambda p: src.read_text())
+    monkeypatch.setattr(sg.drift, "numbered_steps", lambda code: "1. goto")
+    monkeypatch.setattr(sg.drift, "apply_patch", lambda code, edits: code.replace("contracts", "template-mixin"))
+    monkeypatch.setattr(sg.llm, "call", lambda *a, **k: {"json": {"edits": [{"op": "replace"}]}, "usd": 0, "latency_s": 0})
+    monkeypatch.setattr(sg, "guard", lambda code, task: None)
+    monkeypatch.setattr(sg, "off_site_urls", lambda code, site: [])
+    monkeypatch.setattr(sg, "write_file", lambda site, task, code, tag: str(tmp_path / "p.py"))
+    monkeypatch.setattr(sg, "reuse_check", lambda *a, **k: None)
+    monkeypatch.setattr(sg, "_verify", lambda *a, **k: {"verdict": "pass", "answer_span": ""})
+    monkeypatch.setattr(store, "update_shape_script", lambda *a: calls.append(a))
+    run_fn = lambda p, pa: {"answer": "Template Mixins", "final_url": "https://dlang.org/spec/template-mixin.html",
+                            "final_text": "Template Mixins"}
+    entry = {"path": str(src), "key": "k1", "fixed": {}}
+    task = {"task": "On dlang.org open the chapter on template mixins", "id": "t"}
+    return sg, calls, run_fn, entry, task
+
+
+def test_patch_for_another_task_does_not_replace_the_shared_script(monkeypatch, tmp_path):
+    sg, calls, run_fn, entry, task = _patch_env(monkeypatch, tmp_path)
+    errs = []
+    got = sg.patch_repair(task, "dlang.org", None, entry, {}, {}, "verifier: wrong page", "m", None,
+                          lambda r, ph: None, run_fn=run_fn, errors=errs, shared=False)
+    assert got is not None and got[1]["answer"] == "Template Mixins"
+    assert calls == [] and "shared script not updated" in errs[-1]
+
+
+def test_patch_on_own_exact_repeat_heals_the_shared_script(monkeypatch, tmp_path):
+    sg, calls, run_fn, entry, task = _patch_env(monkeypatch, tmp_path)
+    got = sg.patch_repair(task, "dlang.org", None, entry, {}, {}, "drift", "m", None,
+                          lambda r, ph: None, run_fn=run_fn, errors=[])
+    assert got is not None and len(calls) == 1

@@ -31,3 +31,6 @@ jobs:
       - run: python -m playwright install --with-deps chromium
       - run: ruff check .
       - run: pytest -q bench/test_harness.py tests
+      - name: Atlas tests
+        working-directory: atlas
+        run: python -m pytest -q tests
