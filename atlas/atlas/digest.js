@@ -143,6 +143,15 @@
   const formEls = [...document.querySelectorAll('form')].filter((f) => vis(f));
   const loose = [...main.querySelectorAll('input, select, textarea')].filter((i) => !i.closest('form') && i.type !== 'hidden' && vis(i));
   if (loose.length >= 2) formEls.push(main);
+  // The form's submit control, by priority: a selector list in one querySelector returns the first match in DOM
+  // order, so a type=button helper ("use my location") placed before the real submit button used to win.
+  const submitOf = (f) => {
+    for (const s of ['button[type=submit]', 'input[type=submit]', 'button:not([type])', 'button', 'input[type=button]']) {
+      const b = f.querySelector(s);
+      if (b) return b;
+    }
+    return null;
+  };
   out.forms = formEls.map((f) => ({
     sel: uniq(f), method: (f.getAttribute('method') || 'get').toLowerCase(), action: f.getAttribute('action') || '',
     inputs: [...f.querySelectorAll('input, select, textarea')].filter((i) => i.type !== 'hidden').slice(0, 24).map((i) => ({
@@ -151,8 +160,8 @@
       value: (i.type === 'radio' || i.type === 'checkbox') ? (i.value || '') : '',
       options: i.tagName === 'SELECT' ? [...i.options].slice(0, 15).map((o) => cut(o.text, 30)) : undefined })),
     hidden: [...f.querySelectorAll('input[type=hidden]')].slice(0, 6).map((i) => [i.name, cut(i.value || '', 30)]),
-    submit: (() => { const b = f.querySelector('button[type=submit], input[type=submit], button:not([type]), button, input[type=button]'); return b ? uniq(b) : null; })(),
-    submit_text: (() => { const b = f.querySelector('button[type=submit], input[type=submit], button:not([type]), button, input[type=button]'); return b ? cut(txt(b) || b.value || '', 30) : null; })(),
+    submit: (() => { const b = submitOf(f); return b ? uniq(b) : null; })(),
+    submit_text: (() => { const b = submitOf(f); return b ? cut(txt(b) || b.value || '', 30) : null; })(),
   }));
 
   // Link groups: links bucketed by a GENERAL container selector (same on every instance of a template),
