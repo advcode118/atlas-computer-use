@@ -67,13 +67,37 @@ def test_answer_tasks(tid, url):
     assert g["pass"] is None and g["verdict"] == "no_text"
 
 
-def test_value_boundaries_and_cap():
+def test_value_boundaries():
     t = TASKS["dev3_value_crummy_bs3"]
     url = "https://www.crummy.com/software/BeautifulSoup/"
     assert dev3.grade(t, run(url, "final release 3.2.2 here", "3.2.2"))["pass"] is True
     assert dev3.grade(t, run(url, "final release 3.2.21 here", "3.2.21"))["pass"] is False
-    far = "x " * 5000 + "3.2.2"  # beyond the 8000-char page read: not visible to the CU grader
-    assert dev3.grade(t, run(url, far, "3.2.2"))["pass"] is False
+
+
+def test_whole_page_is_graded():
+    """Since 23 Nov 2026 the grader reads the whole page (was the first 8000 chars). Every other rule holds."""
+    t = TASKS["dev3_value_crummy_bs3"]
+    url = "https://www.crummy.com/software/BeautifulSoup/"
+    far = "x " * 5000 + "final release 3.2.2 here"  # past char 8000
+    assert len(far) > 8000 and "3.2.2" not in far[:8000]
+    assert dev3.grade(t, run(url, far, "3.2.2"))["pass"] is True  # a correct answer far down a long page passes
+    assert dev3.grade(t, run(url, far, "3.2.1"))["pass"] is False  # a wrong answer still fails
+    assert dev3.grade(t, run(url, far, "3.2.2 (latest)"))["pass"] is False  # still verbatim only
+    # A short value that only occurs inside a longer token somewhere on the long page is still refused.
+    coincide = "x " * 5000 + "final release 3.2.21 here, build 13.2.2"
+    assert dev3.grade(t, run(url, coincide, "3.2.21"))["pass"] is False
+    assert dev3.grade(t, run(url, coincide, "13.2.2"))["pass"] is False
+    assert dev3.grade(t, run("https://www.crummy.com/search?q=3.2.2", far, "3.2.2"))["pass"] is False  # URL rules
+    assert dev3.grade(t, run(url, far, "3.2.2", error="TimeoutError"))["pass"] is False  # crashed run
+
+
+def test_page_read_is_not_capped():
+    long = {"headings": ["H"], "text": "y" * 20000 + " tail"}
+    assert compose_page_text(long).endswith(" tail") and len(compose_page_text(long)) == 2 + 20005
+    from atlas.baseline_runner import PAGE_TEXT_JS
+    from atlas.rt import PAGE_TEXT_JS as RT_JS
+    assert "slice(0, 8000)" not in PAGE_TEXT_JS and "slice(0, 8000)" not in RT_JS
+    assert "slice(0, 8000)" not in dev3._cu()["script_first"]._PAGE_EVIDENCE_JS
 
 
 def test_map_row_shape():
@@ -88,5 +112,6 @@ def test_map_row_shape():
 def test_compose_page_text_matches_cu():
     sf = dev3._cu()["script_first"]
     for data in ({"headings": ["A  b", "", "C"], "text": "body"}, {"headings": [], "text": "only"},
-                 {"headings": ["H"], "text": "  "}, {"headings": ["h"] * 3, "text": "y" * 9000}):
+                 {"headings": ["H"], "text": "  "}, {"headings": ["h"] * 3, "text": "y" * 9000},
+                 {"headings": ["h"], "text": "y" * 30000}):
         assert compose_page_text(data) == sf.page_text_from_evidence(data)

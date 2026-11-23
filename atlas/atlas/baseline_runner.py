@@ -5,8 +5,8 @@ __ATLAS_RESULT__{"answer": ..., "final_url": ..., "final_text": ..., "error": ..
 Standalone on purpose (python -I ignores cwd and PYTHONPATH), so it imports nothing from atlas.
 
 final_text is the page the script left, read the way the CU benchmark's grader reads it (bench/script_first.py
-_PAGE_EVIDENCE_JS + page_text_from_evidence): h1-h6 headings, then (main || body).innerText[:8000], all capped at
-8000 chars. Other runners (the map arm) can import PAGE_TEXT_JS / page_text() from here so both arms are graded on
+_PAGE_EVIDENCE_JS + page_text_from_evidence): h1-h6 headings, then the whole (main || body).innerText. Not capped
+since 23 Nov 2026 (was 8000 chars), for every arm. Other runners (the map arm) can import PAGE_TEXT_JS / page_text() from here so both arms are graded on
 the same text.
 """
 import importlib.util
@@ -19,13 +19,12 @@ import urllib.parse
 
 from playwright.sync_api import sync_playwright
 
-PAGE_TEXT_CAP = 8000
 # Same fields and caps as the CU harness's page read (headings: first 400, each whitespace-folded, <=160 chars).
 PAGE_TEXT_JS = r"""() => {
   const root = document.querySelector("main") || document.body;
   const raw = root ? (root.innerText || root.textContent || "") : "";
   return {
-    text: raw.slice(0, 8000),
+    text: raw,
     headings: Array.from(document.querySelectorAll("h1, h2, h3, h4, h5, h6")).slice(0, 400).map((node) => {
       return (node.innerText || node.textContent || "").replace(/\s+/g, " ").trim().slice(0, 160);
     }).filter(Boolean)
@@ -34,7 +33,7 @@ PAGE_TEXT_JS = r"""() => {
 
 
 def compose_page_text(data) -> str:
-    """Headings, then the body, capped: the CU harness's page_text_from_evidence."""
+    """Headings, then the whole body: the CU harness's page_text_from_evidence."""
     data = data if isinstance(data, dict) else {}
     lines = [" ".join(h.split()) for h in data.get("headings") or [] if isinstance(h, str) and h.strip()]
     body = data.get("text") if isinstance(data.get("text"), str) else ""
@@ -44,7 +43,7 @@ def compose_page_text(data) -> str:
             text = f"{text}\n{body}"
     else:
         text = body
-    return text[:PAGE_TEXT_CAP]
+    return text
 
 
 def page_text(page) -> str | None:
