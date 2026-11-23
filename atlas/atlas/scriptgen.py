@@ -68,6 +68,8 @@ re, json, time. Anything else via the Playwright `page` object (page.get_by_role
 Rules:
 - Start with goto(page, START_URL) unless a known page URL takes you straight to the target (prefer that: fewer steps).
 - END ON THE PAGE THAT SHOWS THE ANSWER (or the page the task asks to open). Never navigate away after reading.
+  A search-result URL is not that page: if you reach the page from search results and its URL carries search
+  parameters (?q=, ?query=, ?search=...), goto(page, <its URL without them>) before reading.
 - Return the answer as a str copied VERBATIM from that page. Follow the task's answer format; by default return just
   the value as written (e.g. "1.8m", "0xE2 0x98 0x83", "v3.2.1"), not a sentence. Never compose, reformat, convert or
   translate it. If the page states the value more than once, use the mention whose wording best matches the task.
@@ -93,7 +95,9 @@ Return JSON {"verdict": "pass"|"fail", "answer_span": "...", "reason": "...", "n
 - answer_span: copy, character for character from the page text, exactly the requested value as written there,
   following the task's answer format (default: the bare value such as "1.8m", not a sentence; for "open page"
   tasks: the page's main heading). If the page states it more than once in different forms, pick the mention whose
-  wording best matches the task. Empty if the value is not on the page.
+  wording best matches the task. A label the task quotes only to say where the value sits (e.g. the value
+  after "Released: ...") is not part of the value: give what replaces the "...". Empty if the value is not on
+  the page.
 - fail: say in `next` exactly what to do instead (e.g. "click the link 'Entire play' on this page", "open URL ...",
   "the value is on the page linked 'Older releases'"), using links you can see."""
 
@@ -227,8 +231,12 @@ def page_text(res: dict) -> str:
 
 def answer_window(res: dict, limit: int, width: int = 1500) -> str:
     """On a long page whose returned answer lies outside the first `limit` chars of the read: the page text around
-    the answer's first occurrence (verbatim), so the verifier can quote it. Empty when not needed."""
-    ans, full = str(res.get("answer") or "").strip(), res.get("full_text") or ""
+    the answer's first occurrence (verbatim), so the verifier can quote it. Empty when not needed.
+
+    Searches everything the run read (page_text: final_text, then full_text). With the 200,000-char read, full_text
+    only exists past 200,000 chars, so an answer at char 6,000-200,000 used to get no window and the verifier said
+    "the page text shown is truncated" about a right answer."""
+    ans, full = str(res.get("answer") or "").strip(), page_text(res)
     if not ans or not full or fold(ans) in fold((res.get("final_text") or "")[:limit]):
         return ""
     flat = " ".join(full.split())
