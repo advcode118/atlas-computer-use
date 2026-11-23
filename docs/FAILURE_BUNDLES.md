@@ -116,6 +116,94 @@ same bytes.
 
 That bundle is written to `atlas/eval/bundles/20261123T020000Z/books.toscrape.com__category_of_the_book_sharp_objects/bundle.json`.
 
+## Nightly replay in CI
+
+The zero-call globe sweep can run in GitHub Actions with no DB, no secrets and no model calls. CI has no
+`atlas/data/atlas.db` (git-ignored, and private), so it builds a fresh library from two committed sources:
+
+- `atlas/eval/replay_lib.json`: the portable library (about 300 KB). It holds every indexed task's
+  `task_key`, `shape_key`, `params` and `answer_sig`, plus each shape's template, slots, fixed slots,
+  fingerprint and answer_sig, and its verified script source. The source is stored as deduplicated chunks,
+  with a sha256 per script. A script whose file is committed under `atlas/generated/` byte for byte is
+  referenced by `repo_path` instead. The library holds no maps, timestamps, local paths, cookies or
+  signed-in (`site#state`) data.
+- `atlas/maps/<site>/v<N>.json`: the committed map exports. Import loads each site's active map from here
+  and checks its sha against the version sha recorded at export.
+
+The library therefore reproduces exactly what globe reads: `store.all_indexed`, `store.indexed_task`
+(through `shapes_for` and the active version) and `store.get` for `reuse_check`. Grading, `reuse_check`
+and the sweep logic are unchanged.
+
+### Workflow steps, in order
+
+Run everything from the repo root unless a `working-directory` is given. Python 3.11+ (the offline CI uses 3.12).
+
+```bash
+pip install -e '.[dev]' httpx                     # atlas/llm.py imports httpx at module load (no call is made)
+python -m playwright install --with-deps chromium
+cd atlas
+python -m eval.replay_lib import --into "$RUNNER_TEMP/atlas_ci/replay.db"
+ATLAS_DB="$RUNNER_TEMP/atlas_ci/replay.db" \
+ATLAS_SCRIPT_CACHE="$RUNNER_TEMP/atlas_ci/script_cache" \
+  python -m eval.globe --ci --min-scripts 50 --bundles "$RUNNER_TEMP/atlas_ci/bundles" --run-id "nightly_$GITHUB_RUN_ID"
+```
+
+- The import writes the DB and the scripts to `$RUNNER_TEMP/atlas_ci/replay_scripts/<site>/`.
+- Bundles go to `$RUNNER_TEMP/atlas_ci/bundles/nightly_<run id>/<site>__<task_key>/bundle.json`, one per
+  broken row. Upload that directory as an artifact (`if: always()`). It is empty when nothing broke.
+- `--min-scripts 50` sits below the 102 tasks in the current library. Raise it as the library grows. Never
+  set it to 0 in CI.
+- `--site S` sweeps a single site. The minimum then counts only that site's tasks.
+
+### Environment
+
+| var | value in CI |
+|---|---|
+| `ATLAS_DB` | the imported DB path (required: without it globe reads the absent `atlas/data/atlas.db`) |
+| `ATLAS_SCRIPT_CACHE` | optional; a temp dir (otherwise `~/.cache/atlas/scripts`, used only for scripts not on disk) |
+| `ATLAS_DB_URL` | must be **unset** |
+| `OPENAI_API_KEY`, `ANTHROPIC_API_KEY`, any secret | must be **unset**. No secrets are needed. |
+
+Never pass `--heal` in CI. `--ci` refuses it.
+
+### What fails, and how
+
+| condition | result |
+|---|---|
+| `--ci` together with `--heal` | globe exits **2** before the sweep: `--ci refuses --heal` |
+| any `llm.call` inside a `--ci` process | raises `RuntimeError: globe --ci: model call blocked` (no globe path reaches it) |
+| `ATLAS_DB` file missing | globe exits **2**: `no script library: SQLite file ... does not exist`. It does not create an empty DB. |
+| fewer than `--min-scripts` indexed tasks (in `--site`, if given) | globe exits **2**: `library too small: N indexed task(s) ... need --min-scripts M` |
+| a committed map changed since export | import exits **2**: `map ... sha X != library Y: the committed map changed`. Re-export. |
+| a script chunk was edited | import exits **2**: `script ... does not match its sha256` |
+| `--into` already exists | import exits **2** (it only builds fresh libraries) |
+| a live site broke or drifted | the row is `broken` and gets a bundle. globe still exits **0**: the sweep is a report, and a site change is not a CI fault. Read the counts line or use `--json` to alert on broken rows. |
+
+Without `--min-scripts`, globe still "passes" 0 of 0 on an empty library, exactly as before (default 0).
+
+### Refreshing the library (dev PC, not CI)
+
+```bash
+cd atlas
+python -m eval.replay_lib export --db data/atlas.db --out eval/replay_lib.json
+```
+
+Export reads a temp copy of the DB, so the source is never opened for writing and gets no `-shm` sidecar.
+It skips, and counts in `skipped`: signed-in sites, sites whose active map is not committed under
+`atlas/maps` with a matching sha, shapes with no source, and stale shapes. Output is deterministic. Commit
+the new maps together with the JSON. Fixture values such as `alex@example.com` and the guru99 demo password
+come from the public demo-form tasks and are not personal data.
+
+### Verified locally (23 Nov)
+
+Exported from a copy of the dev library: 102 tasks, 52 shapes, 27 sites, 0 skipped, 308,548 bytes, and
+byte-identical across two exports. Ran import, then `globe --ci --min-scripts 1 --site devdocs.io --bundles ...
+--run-id ci_local` with no API keys: `pass=2 drift=0 healed=0 patched=0 broken=0 of 2 scripts, 2.5s`.
+The full sweep (`--ci --min-scripts 50`, every site) gave `pass=95 drift=0 healed=0 patched=0 broken=7 of 102
+scripts, 147.7s`, exit 0, and wrote 7 bundles. All 7 broken rows are `reuse_check` answer-form refusals
+on the live page: archlinux.org 3 (answer wrap changed), dev.mysql.com 3 and shakespeare.mit.edu 1 (answer
+length outside the verified range). None is a library or import fault. Allow at least 15 minutes for the job.
+
 ## Not covered yet
 
 - The runtime does not yet report `failing_step`, `traceback` or `screenshot`. The fields are wired through and

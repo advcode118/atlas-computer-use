@@ -7,6 +7,7 @@ as drift: the pass stands and the new fingerprint is saved (the script heals its
 replaces the saved script and moves the row to "patched". Costs 1-2 model calls per attempted heal.
 
   python -m eval.globe [--site books.toscrape.com] [--timeout 60] [--heal gpt-6.1-sol] [--json]
+  CI (no DB, no keys): python -m eval.replay_lib import --into DB; ATLAS_DB=DB python -m eval.globe --ci --min-scripts 1
 """
 import argparse
 import json
@@ -41,6 +42,22 @@ def _write_bundles(rep, args, seen, started_at) -> None:
         print(f"[bundles] warning: {type(e).__name__}: {e}", file=sys.stderr)
 
 
+def _library_too_small(n: int, site: str | None) -> str | None:
+    """None if at least n tasks are indexed (in site, if given), else a message naming the library it read."""
+    if store.use_pg():
+        where = "Postgres at ATLAS_DB_URL"
+    else:
+        where = f"SQLite file {store.DB} (set by ATLAS_DB; default atlas/data/atlas.db, git-ignored)"
+        if not Path(store.DB).exists():  # do not create an empty DB just to count it
+            return (f"globe: no script library: {where} does not exist. Build one with "
+                    f"`python -m eval.replay_lib import --into PATH` and set ATLAS_DB=PATH.")
+    got = sum(1 for r in store.all_indexed() if not site or r["site"] == site)
+    if got >= n:
+        return None
+    return (f"globe: library too small: {got} indexed task(s){f' on {site}' if site else ''} in {where}, "
+            f"need --min-scripts {n}. The library or ATLAS_DB is missing or wrong.")
+
+
 def main() -> int:
     ap = argparse.ArgumentParser()
     ap.add_argument("--site", help="sweep only this site's scripts")
@@ -51,7 +68,26 @@ def main() -> int:
                     help="write a failure bundle per non-passing row under DIR/<run-id>/ "
                          "(bare flag: atlas/eval/bundles; default off)")
     ap.add_argument("--run-id", default=None, help="bundle run id (default UTC timestamp, e.g. 20261123T020000Z)")
+    ap.add_argument("--min-scripts", type=int, default=0, metavar="N",
+                    help="exit 2 if fewer than N tasks are indexed (in the --site, if given): a missing library "
+                         "must not pass as 0 of 0")
+    ap.add_argument("--ci", action="store_true",
+                    help="CI mode: refuse every model-call path (--heal) and block llm calls in this process")
     args = ap.parse_args()
+    if args.ci and args.heal:
+        print("globe: --ci refuses --heal (it makes model calls); CI replays with zero model calls", file=sys.stderr)
+        return 2
+    if args.ci:
+        from atlas import llm
+
+        def _blocked(*a, **k):
+            raise RuntimeError("globe --ci: model call blocked")
+        llm.call = _blocked
+    if args.min_scripts > 0:
+        why = _library_too_small(args.min_scripts, args.site)
+        if why:
+            print(why, file=sys.stderr)
+            return 2
     started_at = bundles.utc_now()
     seen = {}  # bundles only: last result per (site, path, params), read after the sweep, never fed back
 
