@@ -124,12 +124,12 @@ def walk(n):
 
 
 def page_text(root: Node) -> str:
-    """Headings first, then main || body, 8000 chars: the same composition the browser path grades on."""
+    """Headings first, then main || body, 200,000 chars (PAGE_TEXT_GRADE_CAP): what the browser path grades on."""
     heads = [norm(text_of(n)) for n in walk(root) if n.tag in ("h1", "h2", "h3", "h4", "h5", "h6")]
     main = next((n for n in walk(root) if n.tag == "main"), None) or next((n for n in walk(root) if n.tag == "body"), root)
     body = "\n".join(norm(l) for l in text_of(main).split("\n") if l.strip())
     heads = "\n".join(h for h in heads[:400] if h)
-    return ((heads + "\n" + body) if heads and body else (heads or body))[:8000]
+    return ((heads + "\n" + body) if heads and body else (heads or body))[:200000]
 
 
 def answer_around(full: str, ans, width: int = 3000) -> str:
@@ -371,7 +371,7 @@ def replay(entry: dict) -> dict:
     ans, hits = extract(root, entry) if root else (None, 0)
     title = next((norm(text_of(n)) for n in walk(root) if n.tag == "title"), "") if root else ""
     text = page_text(root) if root else ""
-    around = answer_around(page_full(root), ans) if root and ans and len(text) >= 8000 else ""
+    around = answer_around(page_full(root), ans) if root and ans and len(text) >= 200000 else ""
     return {"answer": ans, "final_url": url, "final_text": text, "final_title": title,
             **({"full_text": around} if around else {}),
             "error": None if ans else f"selector matched {hits} {'pieces' if entry.get('context') else 'elements'} "

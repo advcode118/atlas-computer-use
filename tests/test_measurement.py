@@ -182,8 +182,8 @@ def test_browser_use_wall_boundaries(clock, monkeypatch, outcome):
 def test_evidence_storage_cap_and_empty():
     assert grade_fields()["grade_page_text"] == ""
     assert grade_fields()["grade_page_text_truncated"] is False
-    row = grade_fields(URL, "x" * 50_001, "selector", "answer")
-    assert len(row["grade_page_text"]) == 50_000
+    row = grade_fields(URL, "x" * 200_001, "selector", "answer")  # the shared PAGE_TEXT_GRADE_CAP
+    assert len(row["grade_page_text"]) == 200_000
     assert row["grade_page_text_truncated"] is True
     assert row["grade_selector_text"] == "selector"
     assert row["claimed_answer"] == "answer"

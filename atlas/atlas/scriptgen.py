@@ -225,7 +225,7 @@ def map_context(m: dict, task_text: str, start_url: str) -> str:
 
 
 def page_text(res: dict) -> str:
-    """Everything the run read on its final page: the 8000-char CU read plus, on long pages, the whole body."""
+    """Everything the run read on its final page: the 200,000-char CU read plus, on long pages, the whole body."""
     return (res.get("final_text") or "") + ("\n" + res["full_text"] if res.get("full_text") else "")
 
 
