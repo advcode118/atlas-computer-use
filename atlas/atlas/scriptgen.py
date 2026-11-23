@@ -68,6 +68,8 @@ re, json, time. Anything else via the Playwright `page` object (page.get_by_role
 Rules:
 - Start with goto(page, START_URL) unless a known page URL takes you straight to the target (prefer that: fewer steps).
 - END ON THE PAGE THAT SHOWS THE ANSWER (or the page the task asks to open). Never navigate away after reading.
+  A search-result URL is not that page: if you reach the page from search results and its URL carries search
+  parameters (?q=, ?query=, ?search=...), goto(page, <its URL without them>) before reading.
 - Return the answer as a str copied VERBATIM from that page. Follow the task's answer format; by default return just
   the value as written (e.g. "1.8m", "0xE2 0x98 0x83", "v3.2.1"), not a sentence. Never compose, reformat, convert or
   translate it. If the page states the value more than once, use the mention whose wording best matches the task.

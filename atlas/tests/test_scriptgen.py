@@ -196,3 +196,8 @@ def test_verifier_drops_a_quoted_label_from_the_value():
     from atlas import scriptgen as sg
     for prompt in (sg.VERIFIER, sg.VERIFIER_BATCH):
         assert "is not part of the value" in prompt
+
+
+def test_writer_does_not_end_on_a_search_result_url():
+    from atlas import scriptgen as sg
+    assert "A search-result URL is not that page" in sg.WRITER
