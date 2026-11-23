@@ -370,7 +370,7 @@ def final_template(m: dict | None, url: str | None) -> str | None:
     return (classify(m, url) or {}).get("id") if m and url else None
 
 
-def reuse_check(res: dict, site: str, m: dict | None, entry: dict, exact: bool) -> str | None:
+def reuse_check(res: dict, site: str, m: dict | None, entry: dict, exact: bool, verifier_next: bool = False) -> str | None:
     """Code checks for a script run WITHOUT a fresh write: grounding, same final page template, same answer form.
     Applies the verified run's wrap first (so the answer matches what was accepted then). None = accept."""
     fix = (entry.get("answer_sig") or {}).get("fix") or {}
@@ -389,9 +389,10 @@ def reuse_check(res: dict, site: str, m: dict | None, entry: dict, exact: bool) 
         # grounded and in the right form. Not a refusal: drift is recorded and the new fingerprint is
         # saved when the run is accepted.
         res["drift"] = {"template_want": want, "template_got": got}
-    if fix.get("verify_always"):
+    if verifier_next and fix.get("verify_always"):
         # The accepted answer was the verifier's quote, not the script's raw return, so the raw return never has
-        # the accepted form. The caller runs the verifier and checks the form on its quote (verified_sig_check).
+        # the accepted form. Only a caller that runs the verifier next may defer the form check to its quote
+        # (verified_sig_check); a zero-call check (drift sweep, HTTP replay) keeps the strict raw check.
         return None
     return sig_mismatch(entry.get("answer_sig") or {}, res.get("answer"), exact)
 
@@ -791,7 +792,7 @@ def patch_repair(task: dict, site: str, m: dict | None, entry: dict, params: dic
     run = run_fn or (lambda p, pa: execute(Path(p), key=site, params=pa))
     res2 = run(path, {**entry.get("fixed", {}), **params})
     res2["answer"] = clean_answer(res2.get("answer"))
-    why2 = reuse_check(res2, site, m, entry, exact=True)
+    why2 = reuse_check(res2, site, m, entry, exact=True, verifier_next=True)
     if why2 is not None:
         errs.append(f"patched run: {why2}")
         return None
@@ -958,7 +959,7 @@ def solve_script(task: dict, model: str, max_writes: int = 3, verify_model: str 
         out["match"] = {"key": entry["key"], "params": params, "reason": f"intent ({mode})", "by": "intent"}
         res = run(path, params)
         out["scripts"].append(path)
-        why = reuse_check(res, site, m, entry, exact=(mode == "host"))
+        why = reuse_check(res, site, m, entry, exact=(mode == "host"), verifier_next=True)
         if why is None:
             vj = _verify(task, res, verify_model or model, spend, out, f"intent {mode}")
             span = (vj.get("answer_span") or "").strip()
@@ -1027,7 +1028,7 @@ def solve_script(task: dict, model: str, max_writes: int = 3, verify_model: str 
                 return accept(hres, "exact_http", ix, ix["params"])
             res = run(ix["path"], ix["params"])
             out["scripts"].append(ix["path"])
-            why = reuse_check(res, site, m, ix, exact=True)
+            why = reuse_check(res, site, m, ix, exact=True, verifier_next=bool(always_verify))
             if why is None and always_verify:
                 vj = _verify(task, res, verify_model or model, spend, out, "exact")
                 why = None if vj.get("verdict") == "pass" else f"verifier: {vj.get('reason', 'fail')}"
@@ -1105,7 +1106,7 @@ def solve_script(task: dict, model: str, max_writes: int = 3, verify_model: str 
                     use = spec_run[2] if same else None
                 res = run(hit["path"], params, use)
                 out["scripts"].append(hit["path"])
-                why = reuse_check(res, site, m, hit, exact=False)
+                why = reuse_check(res, site, m, hit, exact=False, verifier_next=True)
                 if why is None:  # this slot value was never verified: the verifier checks this run
                     vj = _verify(task, res, verify_model or model, spend, out, "shape")
                     span = (vj.get("answer_span") or "").strip()
