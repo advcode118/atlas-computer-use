@@ -2,6 +2,7 @@
 from __future__ import annotations
 
 import json
+import os
 import re
 import time
 from collections import Counter
@@ -17,10 +18,18 @@ DIGEST_JS = (Path(__file__).parent / "digest.js").read_text(encoding="utf-8")
 UA = "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Safari/537.36"  # browser tier = plain Chrome UA, same as the CU harness
 
 
+# A locale / currency path prefix: en, de, en-us, en-usd, pt-BR, zh_CN (not a word like "docs" or "api").
+LOCALE = re.compile(r"^[a-z]{2}(?:[-_][A-Za-z]{2,4})?$")
+CRAWL_BUDGET_S = float(os.environ.get("ATLAS_CRAWL_BUDGET_S", "150"))  # wall time, then map what we have
+CRAWL_MIN_PAGES = 6
+
+
 def shape(url: str) -> str:
     """Coarse URL shape used to spread the crawl over different kinds of page."""
     p = urlparse(url)
     segs = [s for s in p.path.split("/") if s]
+    if segs and LOCALE.match(segs[0]):  # /en-usd/products/x is the same kind of page as /products/x; /en-usd as /
+        segs = segs[1:]
     first = segs[0] if segs else ""
     last = segs[-1] if segs else ""
     m = re.match(r"^([A-Za-z]+):(?!_)", unquote(last))  # namespace (Category:X), not a title with a colon
@@ -188,7 +197,7 @@ def crawl(site: str, cfg: dict, log=print) -> dict:
     robot_delay = max((robots.delay(u) for u in queue), default=0.0)
     delay = max(cfg.get("delay_s", 1.0), robot_delay)
     if robot_delay > 2:  # honour Crawl-delay; keep the crawl to about 5 minutes by mapping fewer pages
-        max_pages = min(max_pages, max(8, int(300 / robot_delay)))
+        max_pages = min(max_pages, max(CRAWL_MIN_PAGES, int(300 / robot_delay)))
         log(f"  crawl-delay {robot_delay:.0f} s: max {max_pages} pages")
     seen_urls, shape_n = set(), Counter()
     errors: list[dict] = []  # pages that failed to load (kept so "no map" can say why)
@@ -198,6 +207,9 @@ def crawl(site: str, cfg: dict, log=print) -> dict:
         browser = pw.chromium.launch(headless=True)
         ctx = page = None
         while queue and len(pages) < max_pages:
+            if time.perf_counter() - t0 > CRAWL_BUDGET_S and len(pages) >= CRAWL_MIN_PAGES:
+                log(f"  crawl budget {CRAWL_BUDGET_S:.0f} s reached at {len(pages)} pages")
+                break
             # Fresh context per page: session state (e.g. "recently viewed" strips) must not leak into the map.
             if ctx:
                 ctx.close()
