@@ -76,8 +76,20 @@ def test_wrap_learned_from_the_verified_run_is_reapplied():
     assert res["answer"] == "#ff6666"
 
 
-def test_tighter_verifier_quote_forces_verify_on_reuse():
-    assert answer_fix("1.8m diameter mirror", "1.8m")["verify_always"] is True
+def test_tighter_verifier_quote_learns_a_label_trim():
+    """A digit-free label the script returned around the value is trimmed in code on replay (no verifier call)."""
+    assert answer_fix("1.8m diameter mirror", "1.8m") == {"wrap": None, "trim": ["", " diameter mirror"],
+                                                           "verify_always": False}
+    assert answer_fix("Closing date 1 December 2026 at 9am", "1 December 2026 at 9am")["trim"] == ["Closing date ", ""]
+
+
+@pytest.mark.parametrize("raw,quote", [
+    ("Born 10 December 1815 in London", "1815"),  # digits around the value are data, not a label
+    ("47.82 GBP", "£47.82"),                       # the quote is not inside the script's return
+    ("£5 or £5 each", "£5"),                       # the value occurs twice: which one is ambiguous
+])
+def test_other_tighter_quotes_still_force_verify_on_reuse(raw, quote):
+    assert answer_fix(raw, quote)["verify_always"] is True
 
 
 @pytest.mark.parametrize("verified,new,exact,bad", [
@@ -221,11 +233,11 @@ def test_verify_always_replay_defers_the_form_check_to_the_verifier_quote():
     """The Pi Hut on 23 Nov: the script returned the cart's 'Total £1.00 GBP incl. VAT' row, the verifier quoted
     '£1.00'. The raw return never has the quoted form, so the exact repeat was refused before the verifier ran and
     every repeat paid for a repair. A caller that runs the verifier next now checks the form on its quote."""
-    sig = {**answer_sig("£1.00"), "fix": answer_fix("Total £1.00 GBP incl. VAT", "£1.00")}
+    sig = {**answer_sig("£1.00"), "fix": answer_fix("1.00 GBP", "£1.00")}
     assert sig["fix"]["verify_always"] is True
     entry = {"template": None, "answer_sig": sig}
-    res = {"answer": "Total £1.00 GBP incl. VAT", "final_url": "https://thepihut.com/cart",
-           "final_text": "Cart ... Total £1.00 GBP incl. VAT"}
+    res = {"answer": "1.00 GBP", "final_url": "https://thepihut.com/cart",
+           "final_text": "Cart ... Total £1.00 (1.00 GBP) incl. VAT"}
     assert reuse_check(dict(res), "thepihut.com", None, entry, exact=True, verifier_next=True) is None
     assert sg.verified_sig_check(entry, "£1.00", exact=True) is None
     assert sg.verified_sig_check(entry, "Total", exact=True)  # a quote of the wrong form is still refused
@@ -254,7 +266,7 @@ def test_plain_entries_keep_the_raw_form_check():
 
 
 def _verify_always_world(tmp_path, monkeypatch, quotes):
-    """Script returns the whole 'Price: £47.82 incl. VAT' row; the verifier quotes from `quotes` in turn."""
+    """Script returns '47.82 GBP'; the page shows '£47.82 (47.82 GBP)'; the verifier quotes from `quotes` in turn."""
     monkeypatch.setattr(store, "DB", tmp_path / "t.db")
     monkeypatch.setattr(sg, "OUT", tmp_path / "gen")
     monkeypatch.setenv("ATLAS_HTTP", "0")
@@ -267,7 +279,7 @@ def _verify_always_world(tmp_path, monkeypatch, quotes):
     c = store.conn()
     c.execute("INSERT INTO active VALUES ('books.toscrape.com', 1, 'now', 'test')")
     c.commit()
-    fake = Fake({"Sharp Objects": ("Price: £47.82 incl. VAT", "Sharp Objects Price: £47.82 incl. VAT In stock")})
+    fake = Fake({"Sharp Objects": ("47.82 GBP", "Sharp Objects Price: £47.82 (47.82 GBP) In stock")})
     real_call = fake.call
     q = list(quotes)
 
