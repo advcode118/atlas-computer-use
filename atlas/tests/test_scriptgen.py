@@ -181,3 +181,12 @@ def test_patch_on_own_exact_repeat_heals_the_shared_script(monkeypatch, tmp_path
     got = sg.patch_repair(task, "dlang.org", None, entry, {}, {}, "drift", "m", None,
                           lambda r, ph: None, run_fn=run_fn, errors=[])
     assert got is not None and len(calls) == 1
+
+
+def test_answer_window_reads_final_text_past_the_prompt_limit():
+    from atlas import scriptgen as sg
+    res = {"answer": "6.1.0", "final_text": "Install guide " * 1000 + "tensorflow-2.15.0 Clang 16 Bazel 6.1.0 row"}
+    w = sg.answer_window(res, 6000)
+    assert "Bazel 6.1.0" in w and "around the returned answer" in w
+    assert sg.answer_window({"answer": "Install", "final_text": res["final_text"]}, 6000) == ""  # already shown
+    assert sg.answer_window({"answer": "absent", "final_text": res["final_text"]}, 6000) == ""

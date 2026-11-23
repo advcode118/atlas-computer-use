@@ -227,8 +227,12 @@ def page_text(res: dict) -> str:
 
 def answer_window(res: dict, limit: int, width: int = 1500) -> str:
     """On a long page whose returned answer lies outside the first `limit` chars of the read: the page text around
-    the answer's first occurrence (verbatim), so the verifier can quote it. Empty when not needed."""
-    ans, full = str(res.get("answer") or "").strip(), res.get("full_text") or ""
+    the answer's first occurrence (verbatim), so the verifier can quote it. Empty when not needed.
+
+    Searches everything the run read (page_text: final_text, then full_text). With the 200,000-char read, full_text
+    only exists past 200,000 chars, so an answer at char 6,000-200,000 used to get no window and the verifier said
+    "the page text shown is truncated" about a right answer."""
+    ans, full = str(res.get("answer") or "").strip(), page_text(res)
     if not ans or not full or fold(ans) in fold((res.get("final_text") or "")[:limit]):
         return ""
     flat = " ".join(full.split())
