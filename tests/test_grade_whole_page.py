@@ -1,8 +1,9 @@
-"""The graded page read is the whole page for every arm (was the first 8000 chars until 23 Nov 2026).
+"""The graded page read is capped at PAGE_TEXT_GRADE_CAP = 200,000 chars for every arm (was 8000 until 23 Nov 2026).
 
 Only the cap moved. Verbatim answers, whole-token expected values, URL rules and completed=False still decide.
 """
 from bench import grade
+from bench.measurement import GRADE_TEXT_CAP, PAGE_TEXT_GRADE_CAP, grade_fields
 from bench.script_first import _PAGE_EVIDENCE_JS, _PAGE_TEXT_CAP, format_run_result, page_text_from_evidence
 from bench.tasks_dev3 import DEV3_TASKS
 
@@ -17,10 +18,24 @@ def _grade(text: str, answer: str, url: str = URL, completed: bool = True) -> bo
     return bool(ok)
 
 
-def test_page_read_keeps_the_whole_body():
-    assert "slice(0, 8000)" not in _PAGE_EVIDENCE_JS
+def test_one_large_cap():
+    assert PAGE_TEXT_GRADE_CAP == 200_000 == GRADE_TEXT_CAP
+    assert "slice(0, 8000)" not in _PAGE_EVIDENCE_JS and "raw.slice(0, 200000)" in _PAGE_EVIDENCE_JS
+
+
+def test_page_read_keeps_long_pages_up_to_the_cap():
     text = page_text_from_evidence({"headings": ["Beautiful Soup"], "text": "x " * 6000 + "tail"})
     assert text.startswith("Beautiful Soup\n") and text.endswith("tail") and len(text) > 12000
+
+
+def test_answer_beyond_the_cap_is_cut_deterministically():
+    body = "x " * (PAGE_TEXT_GRADE_CAP // 2) + "The final release was 3.2.2 here."
+    page = page_text_from_evidence({"headings": ["Beautiful Soup"], "text": body})
+    assert len(page) == PAGE_TEXT_GRADE_CAP and "3.2.2" not in page
+    assert page == page_text_from_evidence({"headings": ["Beautiful Soup"], "text": body})  # same cut every time
+    assert not _grade(page, "3.2.2")
+    stored = grade_fields(URL, body, answer="3.2.2")  # stored rows keep the same prefix
+    assert len(stored["grade_page_text"]) == PAGE_TEXT_GRADE_CAP and stored["grade_page_text_truncated"]
 
 
 def test_answer_past_char_8000_passes():

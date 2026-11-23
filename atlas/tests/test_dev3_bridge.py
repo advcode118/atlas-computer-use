@@ -91,13 +91,16 @@ def test_whole_page_is_graded():
     assert dev3.grade(t, run(url, far, "3.2.2", error="TimeoutError"))["pass"] is False  # crashed run
 
 
-def test_page_read_is_not_capped():
-    long = {"headings": ["H"], "text": "y" * 20000 + " tail"}
-    assert compose_page_text(long).endswith(" tail") and len(compose_page_text(long)) == 2 + 20005
-    from atlas.baseline_runner import PAGE_TEXT_JS
-    from atlas.rt import PAGE_TEXT_JS as RT_JS
-    assert "slice(0, 8000)" not in PAGE_TEXT_JS and "slice(0, 8000)" not in RT_JS
-    assert "slice(0, 8000)" not in dev3._cu()["script_first"]._PAGE_EVIDENCE_JS
+def test_answer_beyond_the_grade_cap_is_cut_for_every_arm():
+    from atlas.baseline_runner import PAGE_TEXT_GRADE_CAP
+    t = TASKS["dev3_value_crummy_bs3"]
+    url = "https://www.crummy.com/software/BeautifulSoup/"
+    huge = "x " * (PAGE_TEXT_GRADE_CAP // 2) + "final release 3.2.2 here"  # answer past char 200,000
+    assert dev3.grade(t, run(url, huge, "3.2.2"))["pass"] is False  # the grader cuts at the cap, every time
+    data = {"headings": ["H"], "text": huge}
+    sf = dev3._cu()["script_first"]
+    assert compose_page_text(data) == sf.page_text_from_evidence(data)  # baseline/map read == CU read
+    assert len(compose_page_text(data)) == PAGE_TEXT_GRADE_CAP and "3.2.2" not in compose_page_text(data)
 
 
 def test_map_row_shape():

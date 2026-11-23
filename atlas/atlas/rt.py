@@ -274,7 +274,7 @@ PAGE_TEXT_JS = r"""() => {
   const root = document.querySelector("main") || document.body;
   const raw = root ? (root.innerText || root.textContent || "") : "";
   return {
-    text: raw,
+    text: raw.slice(0, 200000),
     headings: Array.from(document.querySelectorAll("h1, h2, h3, h4, h5, h6")).slice(0, 400).map((node) => {
       return (node.innerText || node.textContent || "").replace(/\s+/g, " ").trim().slice(0, 160);
     }).filter(Boolean)
@@ -342,13 +342,14 @@ def run_in_browser(browser, run):
             out["error"] = f"{type(e).__name__}: {str(e)[:400]}"
         out["final_url"] = page.url
         try:
-            # Same page read as the CU harness (headings first, then the whole main||body innerText) so both
-            # arms are graded on identical text. Prompts cap it themselves (scriptgen.observe_text).
+            # Same page read as the CU harness (headings first, then main||body innerText, 200,000 chars =
+            # PAGE_TEXT_GRADE_CAP) so both arms are graded on identical text. Prompts cap it themselves
+            # (scriptgen.observe_text).
             d = page.evaluate(PAGE_TEXT_JS)
             NL = chr(10)
             heads = NL.join(" ".join(h.split()) for h in d.get("headings") or [] if h.strip())
             body = d.get("text", "")
-            out["final_text"] = (heads + NL + body) if heads and body.strip() else (heads or body)
+            out["final_text"] = ((heads + NL + body) if heads and body.strip() else (heads or body))[:200000]
             out["final_title"] = page.title()
         except Exception:
             out["final_text"] = ""

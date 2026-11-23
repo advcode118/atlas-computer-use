@@ -1,7 +1,11 @@
 """Post-run row fields shared by all probe arms."""
 
 WALL_CLOCK_VERSION = 2
-GRADE_TEXT_CAP = 50_000
+# One cap for graded page text, shared by every arm's page read, the grader and stored rows (Tom, 23 Nov 2026).
+# Large enough for any real docs page seen so far; it only bounds a genuinely huge page. Atlas mirrors it in
+# atlas/atlas/baseline_runner.py, rt.py and compiled.py (tests check they match).
+PAGE_TEXT_GRADE_CAP = 200_000
+GRADE_TEXT_CAP = PAGE_TEXT_GRADE_CAP
 
 
 def measurement_fields(*, browser_launch_ms: float = 0.0, grade_read_ms: float = 0.0) -> dict:
