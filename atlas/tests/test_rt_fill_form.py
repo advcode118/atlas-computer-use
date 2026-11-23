@@ -2,10 +2,22 @@
 from atlas import rt
 
 
+KINDS = {"#kind": ["select", "select-one"], "#agree": ["input", "checkbox"]}
+
+
 class _Loc:
     def __init__(self, log, sel):
         self.log, self.sel = log, sel
         self.first = self
+
+    def evaluate(self, js):
+        return KINDS.get(self.sel, ["input", "text"])
+
+    def select_option(self, label=None, timeout=None):
+        self.log.append(("select", self.sel, label))
+
+    def check(self, timeout=None, force=False):
+        self.log.append(("check", self.sel))
 
     def fill(self, val, timeout=None):
         self.log.append(("fill", self.sel, val))
@@ -53,3 +65,9 @@ def test_mapped_fields_form_with_no_values_only_submits():
     rt.fill_form(page, {}, {}, "#go")
     assert page.log == [("click", "#go")]
 
+
+
+def test_short_form_on_select_and_checkbox():
+    page = _Page()
+    rt.fill_form(page, {"#kind": "Full time", "#agree": "yes", "#q": "x"}, submit_sel="#go")
+    assert page.log == [("select", "#kind", "Full time"), ("check", "#agree"), ("fill", "#q", "x"), ("click", "#go")]

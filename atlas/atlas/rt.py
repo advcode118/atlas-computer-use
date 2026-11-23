@@ -256,13 +256,16 @@ def fill_form(page, fields, values=None, submit_sel=None):
     Also takes the short form the script writer is told about: fill_form(page, {selector: value}, submit_sel)."""
     if not isinstance(values, dict) and all(not isinstance(v, dict) for v in fields.values()):
         submit_sel = values if submit_sel is None else submit_sel
-        fields, values = {s: {"selector": s} for s in fields}, dict(fields)
+        fields, values = {s: {"selector": s, "type": "auto"} for s in fields}, dict(fields)
     for key, val in (values or {}).items():
         f = fields.get(key)
         if not f:
             raise RuntimeError(f"FIELD_UNKNOWN: {key!r}; known {list(fields)[:20]}")
         sel, typ = f["selector"], f.get("type", "text")
         loc = page.locator(sel).first
+        if typ == "auto":  # short form: the selector's element decides (select / checkbox / radio / text)
+            tag, kind = loc.evaluate("e => [e.tagName.toLowerCase(), (e.type || '').toLowerCase()]")
+            typ = "select" if tag == "select" else kind if kind in ("checkbox", "radio") else "text"
         if typ == "select-one" or typ == "select":
             try:
                 loc.select_option(label=str(val), timeout=5000)
