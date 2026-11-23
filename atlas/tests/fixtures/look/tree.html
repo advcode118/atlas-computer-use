@@ -1,0 +1,23 @@
+<!doctype html>
+<html lang="en">
+<title>Tree navigation fixture</title>
+<main><h1>Manual index</h1></main>
+<ul role="tree">
+  <li role="treeitem" tabindex="0" aria-expanded="false">
+    <div id="toggle">Rendering</div>
+    <ul role="group"></ul>
+  </li>
+</ul>
+<script>
+  const toggle = document.querySelector('#toggle');
+  toggle.addEventListener('click', () => {
+    toggle.parentElement.setAttribute('aria-expanded', 'true');
+    setTimeout(() => {
+      toggle.nextElementSibling.innerHTML = `
+        <li role="treeitem"><div><a href="/manual.html">Lighting pipeline manual</a></div></li>
+        <li role="treeitem" href="/handbook.html" aria-label="Lighting handbook"></li>
+        <li role="treeitem" data-href="/settings.html">Lighting settings</li>`;
+    }, 30);
+  });
+</script>
+</html>

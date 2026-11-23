@@ -1194,7 +1194,7 @@ def solve_script(task: dict, model: str, max_writes: int = 3, verify_model: str 
         reason = look.failure_reason(m, res, detail)
         rung, outcome, pages_added = 4, "abstain", 0
         try:
-            nav.navigate(last_url, start, detail)
+            nav.navigate(last_url, start, detail, maps=(m, store.pending_map(site)))
             if reason != "guard" and nav.first and nav.first.url == last_url and 400 <= (nav.first.status or 0) < 500:
                 reason = "http_error"
             if nav.needs_sign_in:

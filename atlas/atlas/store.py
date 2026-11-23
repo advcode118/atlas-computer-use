@@ -429,6 +429,12 @@ def active_version(site: str) -> int | None:
     return r[0] if r else None
 
 
+def pending_map(site: str) -> dict | None:
+    r = conn().execute("SELECT map_json FROM versions WHERE site=? AND status='candidate' "
+                       "ORDER BY version DESC LIMIT 1", (site,)).fetchone()
+    return json.loads(r[0]) if r else None
+
+
 @_retry
 def activate(site: str, version: int, reason: str = "verified"):
     with tx() as c:

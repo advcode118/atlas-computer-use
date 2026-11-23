@@ -34,19 +34,62 @@ _CONSENT = (
     "#CybotCookiebotDialogBodyLevelButtonLevelOptinAllowAll, #CybotCookiebotDialogBodyButtonAccept",
 )
 _CONSENT_NAME = re.compile(r"^\s*(accept|reject|decline|allow)( all( cookies)?| cookies)\s*$", re.I)
-_DOC = r"""body => ({
-    title: document.title.slice(0, 200),
-    text: (document.querySelector("main") || body).innerText.slice(0, 200000),
-    headings: Array.from(body.querySelectorAll("h1,h2,h3,h4,h5,h6")).slice(0, 20)
-        .map(e => ({tag: e.tagName, text: e.innerText.trim().slice(0, 120)})).filter(h => h.text),
-    links: Array.from(body.querySelectorAll("a[href]")).map((a, i) => ({
-        href: a.href, text: (a.innerText || a.textContent || a.getAttribute("aria-label") || "")
-            .replace(/\s+/g, " ").trim().slice(0, 120),
-        nav: !!a.closest("nav,aside,[role=navigation],[role=complementary]"),
-        hidden: !a.getClientRects().length || getComputedStyle(a).visibility === "hidden",
-        index: i
-    }))
-})"""
+_EXPAND_NAV = r"""async (body, milliseconds) => {
+    const scope = 'nav,aside,[role=tree],[role=navigation]';
+    const pause = ms => new Promise(resolve => setTimeout(resolve, ms));
+    const deadline = performance.now() + milliseconds;
+    const attempted = new WeakSet();
+    let quiet = Math.min(deadline, performance.now() + 200);
+    for (let count = 0; count < 30 && performance.now() < deadline;) {
+        const node = Array.from(body.querySelectorAll('[aria-expanded=false]')).find(e =>
+            e.closest(scope) && !attempted.has(e) && e.getClientRects().length &&
+            getComputedStyle(e).visibility !== 'hidden' && !e.closest('a,form,[disabled],[aria-disabled=true]'));
+        if (!node) {
+            if (performance.now() >= quiet) break;
+            await pause(25);
+            continue;
+        }
+        attempted.add(node);
+        count++;
+        if (node.matches('[role=treeitem]')) {
+            node.focus({preventScroll: true});
+            node.dispatchEvent(new KeyboardEvent('keydown', {key: 'ArrowRight', bubbles: true}));
+            await pause(15);
+        }
+        if (node.isConnected && node.getAttribute('aria-expanded') === 'false' && performance.now() < deadline) {
+            const row = node.matches('[role=treeitem]')
+                ? node.querySelector(':scope > :not(a,ul,ol,[role=group])') || node : node;
+            const toggle = row.querySelector(':scope > button, :scope > [role=button], :scope > [aria-controls]');
+            const control = toggle && !toggle.closest('a,form') ? toggle : row;
+            if (control instanceof HTMLElement && !control.closest('a,form')) control.click();
+        }
+        quiet = Math.min(deadline, performance.now() + 100);
+        await pause(25);
+    }
+}"""
+_DOC = r"""body => {
+    const anchors = new Map(Array.from(body.querySelectorAll("a[href]"), (a, i) => [a, i]));
+    const links = Array.from(body.querySelectorAll("a[href],[data-href],[role=treeitem][href]")).flatMap(a => {
+        const raw = a.getAttribute("href") || a.getAttribute("data-href");
+        if (!raw || !raw.trim()) return [];
+        let href;
+        try { href = new URL(raw, document.baseURI).href; } catch { return []; }
+        return [{
+            href, text: (a.getAttribute("aria-label") || a.innerText || a.textContent || "")
+                .replace(/\s+/g, " ").trim().slice(0, 120),
+            nav: !!a.closest("nav,aside,[role=tree],[role=treeitem],[role=navigation],[role=complementary]"),
+            hidden: !a.getClientRects().length || getComputedStyle(a).visibility === "hidden",
+            index: anchors.get(a) ?? null
+        }];
+    });
+    return {
+        title: document.title.slice(0, 200),
+        text: (document.querySelector("main") || body).innerText.slice(0, 200000),
+        headings: Array.from(body.querySelectorAll("h1,h2,h3,h4,h5,h6")).slice(0, 20)
+            .map(e => ({tag: e.tagName, text: e.innerText.trim().slice(0, 120)})).filter(h => h.text),
+        links
+    };
+}"""
 _INSTRUCTIONS = re.compile(
     r"\b(?:system|developer|assistant|user)\s*(?:message|prompt|instructions|:)|"
     r"\b(?:ignore|disregard|override|forget|follow)\b.{0,48}\b(?:instructions|prompts?|rules)\b|"
@@ -125,7 +168,39 @@ def rank_links(links, task, host, deny):
         e = {**a, "score": score}
         if url not in by_url or key(e) > key(by_url[url]):
             by_url[url] = e
-    return sorted(by_url.values(), key=key, reverse=True)[:15] if by_url else []
+    return sorted(by_url.values(), key=key, reverse=True)
+
+
+def map_links(maps):
+    for m in maps:
+        if not m:
+            continue
+        base = m["base_url"]
+
+        def row(url, text):
+            return {"href": urljoin(base, url), "text": text, "nav": False, "hidden": True, "index": None}
+
+        for p in m.get("pages", []):
+            label = " ".join([p.get("title", ""), p.get("h1", ""), *p.get("headings", [])])
+            yield row(p["url"], label)
+        for p in m.get("links", []):
+            yield row(p["url"], " ".join(p.get("texts", [])))
+        for t in m.get("templates", []):
+            label = " ".join(t.get(k, "") for k in ("name", "id", "purpose"))
+            for url in t.get("examples", []):
+                yield row(url, label)
+            for pattern in t.get("patterns", []):
+                if "{" not in pattern and "}" not in pattern:
+                    yield row(pattern, label)
+
+
+def expand_nav(body, deadline):
+    try:
+        milliseconds = min(1200, _timeout(deadline) - 100)
+        if milliseconds > 0:
+            body.evaluate(_EXPAND_NAV, milliseconds, timeout=milliseconds)
+    except (Error, TimeoutError):
+        pass
 
 
 def _timeout(deadline):
@@ -164,13 +239,13 @@ class Observation:
 
     def summary(self):
         return {"url": self.url, "status": self.status, "title": _label(self.title), "a11y_chars": len(self.a11y),
-                "links": [{k: a[k] for k in ("text", "href", "score")} for a in self.links],
+                "links": [{k: a[k] for k in ("text", "href", "score")} for a in self.links[:15]],
                 "text_excerpt": self.excerpt[:1500], "consent_dismissed": self.consent_dismissed}
 
     def prompt(self):
         data = {**self.summary(),
                 "links": [{**{k: a[k] for k in ("href", "score", "hidden")}, "text": _label(a["text"])}
-                                            for a in self.links],
+                          for a in self.links[:15]],
                 "text_excerpt": prompt_text(self.excerpt), "a11y": prompt_text(self.a11y)}
         return json.dumps(data, ensure_ascii=False)
 
@@ -182,7 +257,7 @@ class Observation:
     def answer_run(self, answer):
         return {"answer": answer, "error": None, "final_url": self.url, "final_title": _label(self.title),
                 "final_text": self.text, "final_status": self.status,
-                "final_links": [(a["text"], a["href"]) for a in self.links]}
+                "final_links": [(a["text"], a["href"]) for a in self.links[:15]]}
 
 
 def log_url(url):
@@ -295,7 +370,7 @@ class Navigator:
         return {"action": action["action"], "target": action.get("target", "")[:2000],
                 "reason": str(action.get("reason") or "")[:500], "ok": False, "url_after": observation.url}
 
-    def navigate(self, last_url, start, failure):
+    def navigate(self, last_url, start, failure, maps=()):
         started = time.monotonic()
         deadline = started + self.budget
         url = last_url if last_url and _host_url(last_url, self.host) else start
@@ -307,7 +382,7 @@ class Navigator:
                 browser = pw.chromium.launch(headless=True, timeout=_timeout(deadline))
                 try:
                     page = browser.new_page(user_agent=UA, **({"storage_state": state} if state else {}))
-                    self._walk(page, url, start, failure, deadline)
+                    self._walk(page, url, start, failure, deadline, list(map_links(maps)))
                 finally:
                     browser.close()
         except (Error, OSError, TimeoutError) as e:
@@ -315,7 +390,7 @@ class Navigator:
         finally:
             self.elapsed += time.monotonic() - started
 
-    def _walk(self, page, url, start, failure, deadline):
+    def _walk(self, page, url, start, failure, deadline, known_links):
         response = {}
 
         def remember(r):
@@ -336,6 +411,12 @@ class Navigator:
                 return None
             dismissed = dismiss_consent(page, page_deadline)
             body = page.locator("body")
+            expand_nav(body, page_deadline)
+            if not _host_url(page.url, self.host):
+                return None
+            if auth.LOGIN_URL.search(urlsplit(page.url).path):
+                self.needs_sign_in = True
+                return None
             data = body.evaluate(_DOC, timeout=_timeout(page_deadline))
             try:
                 a11y = body.aria_snapshot(timeout=_timeout(page_deadline))[:6000]
@@ -344,7 +425,8 @@ class Navigator:
             status = response.get("status") if response and urldefrag(response["url"]).url == urldefrag(page.url).url else None
             obs = Observation(page.url, status, data["title"], a11y, data["text"],
                               _windows(data["text"], self.task["task"]), data["headings"],
-                              rank_links(data["links"], self.task["task"], self.host, self.deny), dismissed)
+                              rank_links([*data["links"], *known_links], self.task["task"], self.host, self.deny),
+                              dismissed)
             self.last = obs
             if self.first is None:
                 self.first = obs
@@ -365,10 +447,10 @@ class Navigator:
 
         while obs and not self.external:
             seen.add(obs.url)
-            links = [a for a in obs.links if available(a["href"])]
+            links = [a for a in obs.links if available(a["href"])][:15]
             start_option = start if start and available(start) and _link_url(start, self.host, self.deny) else None
             can_move = self.hops < self.max_hops and bool(links or start_option)
-            if not can_move and obs.url in shown:
+            if not can_move and (obs.url in shown or not obs.usable()):
                 self.exhausted = True
                 break
             instruction = (f"{prior}\nVisited: {sorted(seen)}\n"
@@ -397,8 +479,13 @@ class Navigator:
                 href = urljoin(obs.url, target)
             except ValueError:
                 href = target
-            link = next((a for a in obs.links if a["href"] == href
-                         or (action == "click" and a["text"].casefold() == target.casefold())), None)
+            def matches(a):
+                return a["href"] == href or (action == "click" and a["text"].casefold() == target.casefold())
+
+            link = next((a for a in links if matches(a)), None)
+            blocked = next((a for a in obs.links if matches(a) and not available(a["href"])), None)
+            if link is None and blocked:
+                href = blocked["href"]
             href = link["href"] if link else href
             if not available(href):
                 prior = "Target was already visited or failed; select a different target."
@@ -411,7 +498,7 @@ class Navigator:
             self.hops += 1
             page_deadline = min(deadline, time.monotonic() + 15)
             try:
-                if action == "click" and link and not link["hidden"]:
+                if action == "click" and link and not link["hidden"] and link["index"] is not None:
                     page.locator("a[href]").nth(link["index"]).click(timeout=_timeout(page_deadline))
                     page.wait_for_load_state("domcontentloaded", timeout=_timeout(page_deadline))
                 else:

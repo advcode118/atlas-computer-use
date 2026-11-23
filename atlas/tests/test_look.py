@@ -131,6 +131,19 @@ def test_stops_when_redirect_exhausts_targets(task, base, monkeypatch):
     assert nav.fallback() is None and len(calls) == 1
 
 
+def test_expands_tree_to_discover_client_rendered_links(task, base, monkeypatch):
+    start = base + "/tree.html"
+    calls = actions(monkeypatch, move("goto", "/manual.html"), move("done"))
+    nav = navigator(task)
+    nav.navigate(start, start, "fixture")
+    assert nav.selected.url == base + "/manual.html"
+    shown = json.loads(calls[0][1].split("Current page data (JSON):\n")[1])["links"]
+    assert shown[0]["href"] == base + "/manual.html"
+    assert {link["href"] for link in shown} == {base + path for path in (
+        "/manual.html", "/handbook.html", "/settings.html")}
+    assert nav.hops == 1
+
+
 def test_time_budget_bounds_wait_for_model(task, script_env, monkeypatch):
     monkeypatch.setenv("ATLAS_LOOK_BUDGET_S", "2")
     started = threading.Event()
@@ -191,6 +204,29 @@ def script_env(task, tmp_path, monkeypatch):
 def mock_runs(monkeypatch, *runs):
     replies = iter(runs)
     monkeypatch.setattr(scriptgen, "execute", lambda *_args, **_kwargs: dict(next(replies)))
+
+
+def test_navigator_ranks_active_and_pending_map_targets(task, base, script_env, monkeypatch):
+    site, _ = script_env
+    active = store.get(site)
+    active["pages"].append({"url": base + "/manual.html", "title": "Default lighting pipeline", "h1": "",
+                            "headings": [], "template": None})
+    v = store.save(site, active, active["version"], [], 0.0)
+    store.activate(site, v)
+    pending = {**active, "pages": [{"url": base + "/another.html", "title": "Lighting alternatives"}],
+               "templates": [{"id": "lighting", "name": "Lighting guide", "patterns": ["/reference", "/guides/{slug}"],
+                              "examples": [base + "/guides/default"]}]}
+    store.save(site, pending, v, [], 0.0)
+    url = base + "/retry.html?only=1"
+    mock_runs(monkeypatch, run_at(url), run_at(base + "/manual.html", ANSWER, text=ANSWER))
+    calls = actions(monkeypatch, write(), move("goto", "/manual.html"), move("done"), write(), verify("pass"))
+    out = scriptgen.solve_script(task, MODEL, max_writes=1)
+    assert out["ladder_rung"] == 2
+    shown = json.loads(calls[1][1].split("Current page data (JSON):\n")[1])["links"]
+    assert shown[0]["href"] == base + "/manual.html"
+    assert {base + path for path in ("/another.html", "/reference", "/guides/default")} <= {
+        link["href"] for link in shown}
+    assert all("{slug}" not in link["href"] for link in shown)
 
 
 def run_at(url, answer=None, error=None, text=""):
