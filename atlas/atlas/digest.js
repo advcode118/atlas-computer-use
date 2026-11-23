@@ -150,11 +150,38 @@
   const submitOf = (f) => {
     const all = [...f.querySelectorAll('button, input')].filter((b) => (b.tagName === 'BUTTON' && b.type !== 'reset') || ['submit', 'image', 'button'].includes(b.type));
     const isSubmit = (b) => b.type === 'submit' || b.type === 'image';
-    const tiers = [(b) => isSubmit(b) && vis(b), (b) => b.tagName === 'BUTTON' && vis(b), (b) => vis(b),
+    const said = (b) => !!((b.innerText || b.value || '').trim());  // a labelled control beats an icon-only one
+    const tiers = [(b) => isSubmit(b) && vis(b) && said(b), (b) => isSubmit(b) && vis(b),
+      (b) => b.tagName === 'BUTTON' && vis(b) && said(b), (b) => b.tagName === 'BUTTON' && vis(b), (b) => vis(b),
       isSubmit, (b) => b.tagName === 'BUTTON', () => true];
     for (const t of tiers) {
       const b = all.find(t);
       if (b) return b;
+    }
+    return null;
+  };
+  // Widget hints for inputs that are not typed into plainly (general, no site names): a read-only input whose
+  // value comes from a calendar popup next to it, and a text box with an autocomplete list next to it.
+  const dayCells = (root) => [...root.querySelectorAll('td, span, button, div, a, [role=gridcell]')]
+    .filter((e) => /^\d{1,2}$/.test((e.textContent || '').trim()) && e.children.length === 0).length;
+  const near = (i, test) => { let p = i.parentElement;
+    for (let k = 0; k < 4 && p; k++, p = p.parentElement) { const hit = [...p.querySelectorAll('*')].find((e) => !e.contains(i) && test(e)); if (hit) return hit; }
+    return null; };
+  const widgetOf = (i) => {
+    if (i.tagName === 'SELECT') {
+      const ph = [...i.options].find((o) => o.disabled && (o.selected || o.hidden));
+      return ph ? {kind: 'select', placeholder: cut(ph.text, 20)} : null;
+    }
+    if (i.readOnly && !['hidden', 'checkbox', 'radio', 'submit', 'button'].includes(i.type)) {
+      const cal = near(i, (e) => dayCells(e) >= 28 && dayCells(e) <= 45);
+      return {kind: cal ? 'datepicker' : 'readonly', popup: cal ? uniq(cal) : null};
+    }
+    if (['text', 'search', ''].includes(i.type)) {
+      const lid = i.getAttribute('aria-controls') || i.getAttribute('aria-owns') || i.getAttribute('list');
+      const lst = lid ? document.getElementById(lid)
+        : near(i, (e) => e.tagName !== 'INPUT' && /autocomplete|typeahead|suggest|dropdown|listbox|combobox/i.test((e.id || '') + ' ' + (e.className || '') + ' ' + (e.getAttribute('role') || '')));
+      if (lst || i.getAttribute('role') === 'combobox' || i.getAttribute('aria-autocomplete'))
+        return {kind: 'typeahead', popup: lst ? uniq(lst) : null};
     }
     return null;
   };
@@ -164,7 +191,8 @@
       sel: uniq(i), visible: vis(i), name: i.name || '', id: i.id || '', type: i.type || i.tagName.toLowerCase(), placeholder: i.placeholder || '', aria: i.getAttribute('aria-label') || '',
       label: cut(((i.labels && i.labels[0] && txt(i.labels[0])) || (i.closest('label') && txt(i.closest('label'))) || ''), 50),
       value: (i.type === 'radio' || i.type === 'checkbox') ? (i.value || '') : '',
-      options: i.tagName === 'SELECT' ? [...i.options].slice(0, 15).map((o) => cut(o.text, 30)) : undefined })),
+      options: i.tagName === 'SELECT' ? [...i.options].filter((o) => !(o.disabled && o.hidden)).slice(0, 15).map((o) => cut(o.text, 30) + (o.disabled ? ' (disabled)' : '')) : undefined,
+      readonly: !!i.readOnly, widget: widgetOf(i) })),
     hidden: [...f.querySelectorAll('input[type=hidden]')].slice(0, 6).map((i) => [i.name, cut(i.value || '', 30)]),
     ...((b) => ({ submit: b ? uniq(b) : null, submit_text: b ? cut(txt(b) || b.value || '', 30) : null }))(submitOf(f)),
   }));
