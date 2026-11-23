@@ -115,3 +115,30 @@ def test_hardcoded_values_flags_new_slot_literals_only():
     assert hardcoded_values(old, old + "\n# ok", {"name": "fugitive"}) == []
     assert hardcoded_values("x = 'fugitive'", "x = 'fugitive'", {"name": "fugitive"}) == []
     assert hardcoded_values(old, new.replace("fugitive", "ab"), {"name": "ab"}) == []
+
+
+def test_goto_retries_once_after_an_interrupted_navigation():
+    from atlas import rt
+
+    class P:
+        url = "https://example.org/search?q=x"
+        calls = 0
+
+        def goto(self, url, **kw):
+            P.calls += 1
+            if P.calls == 1:
+                raise RuntimeError('Page.goto: Navigation to "x" is interrupted by another navigation to "y"')
+
+        def wait_for_load_state(self, *a, **kw):
+            pass
+
+    rt.goto(P(), "https://example.org/pkg")
+    assert P.calls == 2
+
+    class Q(P):
+        def goto(self, url, **kw):
+            raise RuntimeError("net::ERR_NAME_NOT_RESOLVED")
+
+    import pytest
+    with pytest.raises(RuntimeError):
+        rt.goto(Q(), "https://example.org/pkg")

@@ -68,7 +68,18 @@ def norm(s):
 def goto(page, url):
     if page.url.startswith("http") and not urllib.parse.urlparse(url).scheme:  # "/hamlet/" relative to the page
         url = urllib.parse.urljoin(page.url, url)
-    page.goto(url, wait_until="domcontentloaded", timeout=30000)
+    try:
+        page.goto(url, wait_until="domcontentloaded", timeout=30000)
+    except Exception as e:  # noqa: BLE001
+        # A search box that navigates while typing (autocomplete) can still be loading when the script jumps
+        # to a URL: let that navigation settle, then go where the script asked, once.
+        if "interrupted by another navigation" not in str(e):
+            raise
+        try:
+            page.wait_for_load_state("domcontentloaded", timeout=10000)
+        except Exception:  # noqa: BLE001
+            pass
+        page.goto(url, wait_until="domcontentloaded", timeout=30000)
 
 
 def expect_page(page, regexes, label, base_host=None):
