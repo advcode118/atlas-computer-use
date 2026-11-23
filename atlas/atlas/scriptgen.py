@@ -93,7 +93,9 @@ Return JSON {"verdict": "pass"|"fail", "answer_span": "...", "reason": "...", "n
 - answer_span: copy, character for character from the page text, exactly the requested value as written there,
   following the task's answer format (default: the bare value such as "1.8m", not a sentence; for "open page"
   tasks: the page's main heading). If the page states it more than once in different forms, pick the mention whose
-  wording best matches the task. Empty if the value is not on the page.
+  wording best matches the task. A label the task quotes only to say where the value sits (e.g. the value
+  after "Released: ...") is not part of the value: give what replaces the "...". Empty if the value is not on
+  the page.
 - fail: say in `next` exactly what to do instead (e.g. "click the link 'Entire play' on this page", "open URL ...",
   "the value is on the page linked 'Older releases'"), using links you can see."""
 

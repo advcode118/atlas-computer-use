@@ -190,3 +190,9 @@ def test_answer_window_reads_final_text_past_the_prompt_limit():
     assert "Bazel 6.1.0" in w and "around the returned answer" in w
     assert sg.answer_window({"answer": "Install", "final_text": res["final_text"]}, 6000) == ""  # already shown
     assert sg.answer_window({"answer": "absent", "final_text": res["final_text"]}, 6000) == ""
+
+
+def test_verifier_drops_a_quoted_label_from_the_value():
+    from atlas import scriptgen as sg
+    for prompt in (sg.VERIFIER, sg.VERIFIER_BATCH):
+        assert "is not part of the value" in prompt
