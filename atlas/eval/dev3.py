@@ -24,9 +24,11 @@ deterministic_success = bench/judge.py check_url_contains). Inputs: final URL, p
 * UNKNOWN (an evidence verdict when page text was not read, or the markers are not decisive) is never a pass.
 * `completed=False` blocks a pass: we pass it when the last script raised or timed out, so a crashed run that
   happens to sit on the right page does not count.
-* Page text is what the CU harness reads after a run: h1-h6 headings, then (main || body).innerText[:8000],
-  capped at 8000 chars (atlas/baseline_runner.py PAGE_TEXT_JS + compose_page_text reproduce it; text longer than
-  8000 chars is cut here so no arm gets a more lenient grade).
+* Page text is what the CU harness reads after a run: h1-h6 headings, then the WHOLE (main || body).innerText
+  (atlas/baseline_runner.py PAGE_TEXT_JS + compose_page_text reproduce it). It is not cut here. Until 23 Nov 2026 it
+  was capped at 8000 chars for every arm, which failed correct answers further down long pages; the cap was lifted
+  for every arm at once (approved by Tom, see plan/DECISIONS.md), and no other rule changed. Rows recorded before
+  then hold at most 8000 chars, so re-grading them cannot see past that point.
 
 grade(task, run) works on a baseline row (answer / final_url / final_text / run_error at top level) and on a map
 row (run["last_run"] = {"answer", "final_url", "final_text", "error"}). If final_text is missing (None) on a task
@@ -42,7 +44,6 @@ from atlas.sites import site_key
 
 CU_ROOT = Path(os.environ.get("ATLAS_CU_ROOT", r"C:\Users\epicd\Projects\cuo-tip3"))
 KINDS = ("nav", "value", "search", "form", "title", "spa")
-TEXT_CAP = 8000
 _CU = {}
 
 
@@ -115,7 +116,7 @@ def grade(task: dict, run: dict) -> dict:
     base = {"answer": obs["answer"], "final_url": obs["final_url"], "needs_answer": needs_answer(task)}
     if text is None and base["needs_answer"] and obs["ran"]:
         return {**base, "pass": None, "verdict": "no_text", "reason": "no final_text in the run; not graded"}
-    text = (text or "")[:TEXT_CAP]
+    text = text or ""
     completed = obs["error"] is None
     ok, reason, shared_ok, shared_reason = cu["probe"].grade_observation(
         task["cu_task"], obs["final_url"], text, answer=obs["answer"], completed=completed,
