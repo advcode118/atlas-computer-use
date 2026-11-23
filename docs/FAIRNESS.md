@@ -229,9 +229,13 @@ llm = llm_cls(chosen, api_key=api_key)
 
 ## Page-text source
 
-The page-text function is `_PAGE_EVIDENCE_JS`. It reads `main` or `body` (`innerText`, then `textContent`), plus title, canonical, h1, headings, and controls. `page_text_from_evidence` puts headings in front of the body and returns the whole page.
+The page-text function is `_PAGE_EVIDENCE_JS`. It reads `main` or `body` (`innerText`, then `textContent`), plus title, canonical, h1, headings, and controls. `page_text_from_evidence` puts headings in front of the body and caps the result at `PAGE_TEXT_GRADE_CAP` = 200,000 characters.
 
-Until 23 Nov 2026 both the JS read (`raw.slice(0, 8000)`) and `page_text_from_evidence` (`text[:_PAGE_TEXT_CAP]`) cut the graded text at 8000 characters, which failed correct answers further down long pages. The cap was lifted for every arm at once (see `plan/DECISIONS.md`). `_PAGE_TEXT_CAP = 8000` now only limits the page text shown to a model in `format_run_result`. Rows recorded before the change hold at most 8000 characters of page text.
+```python
+PAGE_TEXT_GRADE_CAP = 200_000  # bench/measurement.py
+```
+
+Until 23 Nov 2026 both the JS read (`raw.slice(0, 8000)`) and `page_text_from_evidence` (`text[:_PAGE_TEXT_CAP]`) cut the graded text at 8000 characters, which failed correct answers further down long pages. Tom approved one large cap of 200,000 characters for every arm at once (see `plan/DECISIONS.md`). The same constant caps the JS read, `page_text_from_evidence`, the dev3 grader, Atlas's page reads (`rt.py`, `compiled.py`, `baseline_runner.py`, which mirror it as a literal; tests check they match) and the page text stored in result rows (`bench/measurement.py`). `_PAGE_TEXT_CAP = 8000` now only limits the page text shown to a model in `format_run_result`. Rows recorded before the change hold at most 8000 characters of page text.
 
 From `bench/script_first.py`:
 
@@ -241,7 +245,7 @@ From `bench/script_first.py`:
 ```
 
 ```python
-return text
+return text[:PAGE_TEXT_GRADE_CAP]
 ```
 
 `text_from_page_read` sends a dict through that assembler and sends a bare string through as body text only:
