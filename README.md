@@ -11,6 +11,8 @@
 
 Speed from fewer model calls and deterministic execution. Easier maintenance through scripts you can read and rerun, instead of a model deciding each click. That is the product promise, not a measured speed or accuracy win today.
 
+What's next: see [plan/LAUNCH.md](plan/LAUNCH.md).
+
 ## Plan
 
 Low-call design, signed off:
