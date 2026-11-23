@@ -1,7 +1,8 @@
 """Failure bundles: one small JSON file per FAILED eval task, so a failure can be read (or handed to a fixer)
 without re-running it. Passing tasks write nothing.
 
-    <out_dir>/<run_id>/<task_id>/bundle.json      (ids sanitised to filesystem-safe names)
+    <out_dir>/<run_id>/<task_dir>/bundle.json     (run_id sanitised; task_dir = 60-char safe prefix + "-" +
+                                                   10 hex of sha1(task_id); the full task_id is in bundle.json)
 
 The writer only OBSERVES: it never changes a row, a grade or a pass/fail decision, makes no model or network
 call, and never raises (a failed write is a warning on stderr). Schema and caps: docs/FAILURE_BUNDLES.md.
@@ -11,6 +12,7 @@ from __future__ import annotations
 import argparse
 import datetime as _dt
 import functools
+import hashlib
 import json
 import re
 import subprocess
@@ -30,7 +32,7 @@ PASS_STATUSES = frozenset({"pass", "patched", "drift"})  # globe: drift = a pass
 FIELDS = ("task_id", "prompt", "site", "eval_name", "run_id", "status", "map_version", "saved_shape",
           "generated_script", "failing_step", "error", "traceback", "screenshot", "final_answer", "verifier",
           "started_at", "finished_at", "duration_s", "git_sha", "atlas_spend", "extra")
-_CAPS = {"generated_script": CAP_SCRIPT, "traceback": CAP_TRACEBACK}
+_CAPS = {"traceback": CAP_TRACEBACK}  # generated_script: elide_helpers + truncate_middle(CAP_SCRIPT)
 
 
 def truncate(text, cap: int = CAP_TEXT):
@@ -43,10 +45,41 @@ def truncate(text, cap: int = CAP_TEXT):
     return s[:cap] + f"...[truncated {len(s) - cap} chars]"
 
 
+def truncate_middle(text, cap: int = CAP_SCRIPT):
+    """Like truncate, but keep the head AND the tail around the marker (so the end of run() survives)."""
+    if text is None:
+        return None
+    s = text if isinstance(text, str) else str(text)
+    if len(s) <= cap:
+        return s
+    head = cap // 2
+    return s[:head] + f"\n...[truncated {len(s) - cap} chars]...\n" + s[len(s) - (cap - head):]
+
+
+_HELPERS_RE = re.compile(r"^# --- Atlas runtime helpers\b.*?^# --- end helpers ---[ \t]*$", re.M | re.S)
+
+
+def elide_helpers(src):
+    """Replace the inlined runtime-helpers block of a generated script with a one-line note, keeping the header
+    comments before it and the task-specific code after it. Unchanged if the markers are absent."""
+    if not isinstance(src, str):
+        return src
+    m = _HELPERS_RE.search(src)
+    if not m:
+        return src
+    return src[:m.start()] + f"# [atlas runtime helpers elided: {m.end() - m.start()} chars]" + src[m.end():]
+
+
 def safe_id(s, max_len: int = 120) -> str:
     """Filesystem-safe name: [A-Za-z0-9._-] only, no leading dots, never empty, bounded length."""
     out = re.sub(r"[^A-Za-z0-9._-]+", "_", str(s or "")).strip("._") or "unnamed"
     return out[:max_len]
+
+
+def task_dir(task_id) -> str:
+    """Bundle directory name: a readable 60-char safe prefix + "-" + 10 hex of sha1(full task_id), so long ids that
+    share a prefix never collide and paths stay short on Windows."""
+    return f"{safe_id(task_id, 60)}-{hashlib.sha1(str(task_id).encode('utf-8')).hexdigest()[:10]}"
 
 
 def utc_now() -> str:
@@ -105,7 +138,9 @@ def build_bundle(run_id: str, eval_name: str, task_id: str, **fields) -> dict:
             b[k] = v if k != "extra" else {**(b["extra"] or {}), **(v or {})} or None
         else:  # unknown keys are kept, but only under "extra"
             b["extra"] = {**(b["extra"] or {}), k: v}
-    for k in ("prompt", "site", "status", "saved_shape", "generated_script", "failing_step", "error",
+    if b["generated_script"] is not None:
+        b["generated_script"] = truncate_middle(elide_helpers(b["generated_script"]), CAP_SCRIPT)
+    for k in ("prompt", "site", "status", "saved_shape", "failing_step", "error",
               "traceback", "screenshot", "final_answer", "started_at", "finished_at"):
         if b[k] is not None:
             b[k] = truncate(b[k], _CAPS.get(k, CAP_TEXT))
@@ -117,7 +152,7 @@ def build_bundle(run_id: str, eval_name: str, task_id: str, **fields) -> dict:
 
 
 def bundle_path(out_dir, run_id: str, task_id: str) -> Path:
-    return Path(out_dir) / safe_id(run_id) / safe_id(task_id) / "bundle.json"
+    return Path(out_dir) / safe_id(run_id) / task_dir(task_id) / "bundle.json"
 
 
 def write_bundle(run_id: str, eval_name: str, task_id: str, out_dir=DEFAULT_DIR, **fields) -> Path | None:
@@ -127,7 +162,8 @@ def write_bundle(run_id: str, eval_name: str, task_id: str, out_dir=DEFAULT_DIR,
         b = build_bundle(run_id, eval_name, task_id, **fields)
         text = json.dumps(b, sort_keys=True, indent=2, ensure_ascii=False, default=str)
         if len(text.encode("utf-8")) > MAX_BYTES:  # belt and braces: shrink the two big fields hard
-            for k in ("generated_script", "traceback", "extra"):
+            b["generated_script"] = truncate_middle(b["generated_script"], 1000)
+            for k in ("traceback", "extra"):
                 b[k] = truncate(json.dumps(b[k]) if k == "extra" and b[k] else b[k], 1000)
             text = json.dumps(b, sort_keys=True, indent=2, ensure_ascii=False, default=str)
         p = bundle_path(out_dir, run_id, task_id)
@@ -225,8 +261,11 @@ def _try(fn, *a):
 # --- run index + narration CLI ------------------------------------------------------------------------------
 
 def _one_line(b: dict) -> str:
-    why = b.get("error") or (b.get("verifier") or {}).get("why") or ""
-    return f"{b.get('site') or '?'} | {b.get('status') or '?'} | {str(why)[:160]}"
+    v = b.get("verifier")
+    why = b.get("error") or (v.get("why") if isinstance(v, dict) else None) or ""
+    line = f"{b.get('site') or '?'} | {b.get('status') or '?'} | {str(why)[:120]}"
+    ans = b.get("final_answer")
+    return line + (f" | answer: {str(ans)[:60]}" if ans not in (None, "") else "")
 
 
 def _load_bundle(path: Path):
@@ -239,7 +278,7 @@ def _load_bundle(path: Path):
 
 
 def build_index(out_dir) -> dict:
-    """Scan <out_dir>/<run_id>/<task_id>/bundle.json into the index dict. Deterministic apart from
+    """Scan <out_dir>/<run_id>/<task_dir>/bundle.json into the index dict. Deterministic apart from
     generated_at; corrupt files are skipped and counted under "skipped"."""
     out_dir = Path(out_dir)
     runs: dict[str, list] = {}
@@ -252,6 +291,7 @@ def build_index(out_dir) -> dict:
         entry = {"task_id": str(b.get("task_id") or p.parent.name),
                  "eval_name": b.get("eval_name"), "site": b.get("site"), "status": b.get("status"),
                  "saved_shape": b.get("saved_shape"), "one_line": _one_line(b),
+                 "final_url": extra.get("final_url") if isinstance(extra := b.get("extra"), dict) else None,
                  "path": p.relative_to(out_dir).as_posix()}
         runs.setdefault(p.parent.parent.name, []).append(entry)
     return {"schema_version": SCHEMA_VERSION, "generated_at": utc_now(), "skipped": skipped,
@@ -283,7 +323,8 @@ def write_index(out_dir) -> Path:
 
 
 def main(argv=None) -> int:
-    """python -m eval.bundles list [--dir DIR] [--run RUN_ID] | show RUN_ID TASK_ID | index [--dir DIR]"""
+    """python -m eval.bundles list [--dir DIR] [--run RUN_ID] | show RUN_ID TASK | index [--dir DIR]
+    (show's TASK is the full task_id, a bundle directory name, or a unique prefix of one)"""
     ap = argparse.ArgumentParser(prog="eval.bundles", description="read failure bundles: list, show, index")
     sub = ap.add_subparsers(dest="cmd", required=True)
     lp = sub.add_parser("list", help="one line per bundle (newest run unless --run)")
@@ -291,7 +332,7 @@ def main(argv=None) -> int:
     lp.add_argument("--run", default=None, metavar="RUN_ID")
     sp = sub.add_parser("show", help="print one bundle's JSON")
     sp.add_argument("run_id")
-    sp.add_argument("task_id")
+    sp.add_argument("task_id", help="full task_id, bundle directory name, or a unique prefix of one")
     sp.add_argument("--dir", default=str(DEFAULT_DIR), metavar="DIR")
     ip = sub.add_parser("index", help="write index.json + LATEST.md")
     ip.add_argument("--dir", default=str(DEFAULT_DIR), metavar="DIR")
@@ -316,9 +357,15 @@ def main(argv=None) -> int:
             print(f"{b['task_id']}  {b['one_line']}")
         return 0
     p = bundle_path(out_dir, args.run_id, args.task_id)
-    if not p.is_file():
-        print(f"[bundles] no bundle at {p}", file=sys.stderr)
-        return 1
+    if not p.is_file():  # not a full task_id: try it as a directory name or a unique prefix of one
+        run_dir = out_dir / safe_id(args.run_id)
+        dirs = sorted(d for d in run_dir.iterdir() if (d / "bundle.json").is_file()) if run_dir.is_dir() else []
+        hits = [d for d in dirs if d.name == args.task_id] or [d for d in dirs if d.name.startswith(args.task_id)]
+        if len(hits) != 1:
+            why = "ambiguous prefix: " + ", ".join(d.name for d in hits) if hits else f"no bundle at {p}"
+            print(f"[bundles] {why}", file=sys.stderr)
+            return 1
+        p = hits[0] / "bundle.json"
     sys.stdout.write(p.read_text(encoding="utf-8"))
     return 0
 

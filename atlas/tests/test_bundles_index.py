@@ -25,13 +25,24 @@ def test_index_lists_runs_newest_first(tmp_path):
     assert run["n_bundles"] == 2
     assert [b["task_id"] for b in run["bundles"]] == ["new_a", "new_b"]
     b = run["bundles"][0]
-    assert b["path"] == "20260102T000000Z/new_a/bundle.json"
-    assert b["one_line"] == "a.com | broken | broke a"
+    assert b["path"] == f"20260102T000000Z/{bundles.task_dir('new_a')}/bundle.json"
+    assert b["one_line"] == "a.com | broken | broke a" and b["final_url"] is None
     assert b["eval_name"] == "globe" and b["site"] == "a.com" and b["status"] == "broken"
     # deterministic apart from generated_at
     idx2 = bundles.build_index(tmp_path)
     idx2["generated_at"] = idx["generated_at"]
     assert idx == idx2
+
+
+def test_index_one_line_answer_and_final_url(tmp_path):
+    _mk(tmp_path, "r1", "t", error="answer length 19 outside 20-88", final_answer="A" * 100,
+        extra={"final_url": "https://shakespeare.mit.edu/x.html", "drift": None})
+    b = bundles.build_index(tmp_path)["runs"][0]["bundles"][0]
+    assert b["one_line"] == "a.com | broken | answer length 19 outside 20-88 | answer: " + "A" * 60
+    assert b["final_url"] == "https://shakespeare.mit.edu/x.html"
+    _mk(tmp_path, "r2", "t", error="e" * 300)
+    b = bundles.build_index(tmp_path)["runs"][0]["bundles"][0]
+    assert b["one_line"] == "a.com | broken | " + "e" * 120
 
 
 def test_corrupt_bundle_is_skipped(tmp_path):
@@ -71,6 +82,15 @@ def test_cli_list_show_index(tmp_path, capsys):
     assert bundles.main(["show", "20260102T000000Z", "new_task", "--dir", str(tmp_path)]) == 0
     b = json.loads(capsys.readouterr().out)
     assert b["task_id"] == "new_task" and b["error"] == "new error"
+    # show also takes the directory name or a unique prefix of it
+    for arg in (bundles.task_dir("new_task"), "new_t"):
+        assert bundles.main(["show", "20260102T000000Z", arg, "--dir", str(tmp_path)]) == 0
+        assert json.loads(capsys.readouterr().out)["task_id"] == "new_task"
+    _mk(tmp_path, "20260102T000000Z", "new_task_2", error="e2")
+    assert bundles.main(["show", "20260102T000000Z", "new_t", "--dir", str(tmp_path)]) == 1
+    assert "ambiguous" in capsys.readouterr().err
+    assert bundles.main(["show", "20260102T000000Z", "nope", "--dir", str(tmp_path)]) == 1
+    capsys.readouterr()
     assert bundles.main(["index", "--dir", str(tmp_path)]) == 0
     capsys.readouterr()
     assert (tmp_path / "index.json").is_file() and (tmp_path / "LATEST.md").is_file()

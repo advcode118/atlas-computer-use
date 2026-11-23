@@ -18,13 +18,18 @@ fixer, without re-running the task. Passing tasks write nothing. The writer is `
 atlas/eval/bundles/                      default root (bare --bundles), or any DIR given to --bundles DIR
   .gitkeep                               committed
   index.json                             reserved for a future run index (not ignored by git)
-  <run_id>/<task_id>/bundle.json         one per failed task; everything else here is git-ignored
+  <run_id>/<task_dir>/bundle.json        one per failed task; everything else here is git-ignored
 ```
 
-`run_id` defaults to the UTC start time, for example `20261123T020000Z`. Set it with `--run-id`. Both ids
-are cleaned for the filesystem: every character outside `[A-Za-z0-9._-]` becomes `_`, leading and trailing
-dots and underscores are stripped, an empty result becomes `unnamed`, and the length is capped at 120. The
-same run and task always map to the same path, so re-running with the same `--run-id` overwrites the bundle.
+`run_id` defaults to the UTC start time, for example `20261123T020000Z`. Set it with `--run-id`. Ids are
+cleaned for the filesystem: every character outside `[A-Za-z0-9._-]` becomes `_`, leading and trailing
+dots and underscores are stripped, and an empty result becomes `unnamed`. The run dir is the cleaned
+`run_id` capped at 120 chars. The task dir (`task_dir`) is the cleaned `task_id` cut to 60 chars, then `-`,
+then the first 10 hex chars of `sha1(task_id)` over the full raw id, so two long ids that share a prefix
+never collide and paths stay well under the Windows `MAX_PATH` limit. The full `task_id` stays inside
+`bundle.json`. The same run and task always map to the same path, so re-running with the same `--run-id`
+overwrites the bundle. (Changed 23 Nov without a `schema_version` bump, since the fields are unchanged:
+bundles written before then used the bare cleaned `task_id`, capped at 120, as the directory name.)
 
 ## Which evals write bundles
 
@@ -49,7 +54,7 @@ no bundle. Globe sweep rows carry no traceback or screenshot. When `--bundles` i
 | `status` | `broken` (globe), `fail` (graded wrong or unverified), `abstain` (no answer and no grade), `error` (crashed before any run) |
 | `map_version` | active map version for the site, or the version `solve_script` used; `null` if unknown |
 | `saved_shape` | matched shape key / task_key, or the string `"none"` |
-| `generated_script` | source text of the saved or last generated script |
+| `generated_script` | source text of the saved or last generated script, with the inlined runtime helpers (`# --- Atlas runtime helpers ...` through `# --- end helpers ---`) replaced by one line `# [atlas runtime helpers elided: N chars]`; the header comments and the task-specific `run()` are kept |
 | `failing_step` | the step the runtime reported as failing, if it reported one (often `null`) |
 | `error` | last error or refusal reason (globe: the `reuse_check` refusal or the exception) |
 | `traceback` | runtime traceback, if there was one |
@@ -67,12 +72,15 @@ no bundle. Globe sweep rows carry no traceback or screenshot. When `--bundles` i
 Each text field is truncated and given a visible marker: `...[truncated N chars]`, where N is the number of
 chars removed.
 
-- `generated_script`: 4000 chars
+- `generated_script`: 4000 chars, applied after the helpers are elided. Over the cap it keeps the first and
+  last 2000 chars around `\n...[truncated N chars]...\n`, so the end of `run()` survives. A script without
+  the helper markers is only capped.
 - `traceback`: 4000 chars
 - every other string, including strings nested in `verifier`, `atlas_spend` and `extra`: 1000 chars
 - nested dicts keep at most 30 keys and lists at most 20 items
 
-If a bundle still comes out over 32 KB, the script, traceback and `extra` are cut again to 1000 chars each. In
+If a bundle still comes out over 32 KB, the script (head and tail), traceback and `extra` are cut again to
+1000 chars each. In
 practice a bundle is about 1 to 10 KB. Output uses `sort_keys=True, indent=2`, so the same inputs give the
 same bytes.
 
@@ -93,7 +101,7 @@ same bytes.
   "failing_step": null,
   "final_answer": null,
   "finished_at": "2026-11-23T02:00:05Z",
-  "generated_script": "def run(page, params):\n    goto(page, 'https://books.toscrape.com/catalogue/sharp-objects_331/index.html')\n    return read_field(page, 'a.crumb')\n",
+  "generated_script": "# Atlas model-written script (shot 1). Task: category of the book sharp objects\n# [atlas runtime helpers elided: 13414 chars]\n\ndef run(page, params):\n    goto(page, 'https://books.toscrape.com/catalogue/sharp-objects_331/index.html')\n    return read_field(page, 'a.crumb')\n",
   "git_sha": "c3cc478",
   "map_version": 7,
   "prompt": "category of the book sharp objects",
@@ -114,7 +122,7 @@ same bytes.
 }
 ```
 
-That bundle is written to `atlas/eval/bundles/20261123T020000Z/books.toscrape.com__category_of_the_book_sharp_objects/bundle.json`.
+That bundle is written to `atlas/eval/bundles/20261123T020000Z/books.toscrape.com__category_of_the_book_sharp_objects-59683f826b/bundle.json`.
 
 ## Nightly replay in CI
 
@@ -149,7 +157,7 @@ ATLAS_SCRIPT_CACHE="$RUNNER_TEMP/atlas_ci/script_cache" \
 ```
 
 - The import writes the DB and the scripts to `$RUNNER_TEMP/atlas_ci/replay_scripts/<site>/`.
-- Bundles go to `$RUNNER_TEMP/atlas_ci/bundles/nightly_<run id>/<site>__<task_key>/bundle.json`, one per
+- Bundles go to `$RUNNER_TEMP/atlas_ci/bundles/nightly_<run id>/<task_dir of site__task_key>/bundle.json`, one per
   broken row. Upload that directory as an artifact (`if: always()`). It is empty when nothing broke.
 - `--min-scripts 50` sits below the 102 tasks in the current library. Raise it as the library grows. Never
   set it to 0 in CI.
@@ -207,23 +215,28 @@ length outside the verified range). None is a library or import fault. Allow at 
 ## Index and narration
 
 `bundles.write_index(dir)` (and `python -m eval.bundles index [--dir DIR]`) scans every
-`<run_id>/<task_id>/bundle.json` under the bundle root and writes two files next to the run dirs:
+`<run_id>/<task_dir>/bundle.json` under the bundle root and writes two files next to the run dirs:
 
 - `index.json` — `{"schema_version": 1, "generated_at", "skipped", "runs"}`. Each run is
   `{run_id, n_bundles, bundles}`, newest `run_id` first; each bundle entry is
-  `{task_id, eval_name, site, status, saved_shape, one_line, path}` sorted by `task_id`, with `path`
-  relative to the root in forward slashes. `one_line` is `"<site> | <status> | <error or verifier why>"`
-  cut at 160 chars. `skipped` counts corrupt bundle files (they never abort the index). Apart from
-  `generated_at` the output is deterministic.
+  `{task_id, eval_name, site, status, saved_shape, one_line, final_url, path}` sorted by `task_id`, with
+  `path` relative to the root in forward slashes and `final_url` taken from `extra.final_url` (`null` if
+  absent). `one_line` is `"<site> | <status> | <error or verifier why, 120 chars>"`, followed by
+  `" | answer: <final_answer, 60 chars>"` when there is a final answer, for example
+  `shakespeare.mit.edu | broken | answer length 19 outside 20-88 | answer: ...`. `skipped` counts corrupt
+  bundle files (they never abort the index). Apart from `generated_at` the output is deterministic.
 - `LATEST.md` — a markdown list of the newest run's bundles, one line each, for a quick human read.
 
 The read CLI (no network, no model calls):
 
 ```
 python -m eval.bundles list [--dir DIR] [--run RUN_ID]   # one line per bundle; newest run by default
-python -m eval.bundles show RUN_ID TASK_ID [--dir DIR]   # print the bundle JSON
+python -m eval.bundles show RUN_ID TASK [--dir DIR]      # print the bundle JSON
 python -m eval.bundles index [--dir DIR]                 # write index.json + LATEST.md
 ```
+
+`show`'s `TASK` is the full raw `task_id`, the bundle directory name, or a unique prefix of the directory
+name (an ambiguous or unknown prefix exits 1 and lists the matches on stderr).
 
 `--dir` defaults to `atlas/eval/bundles`. Globe runs `write_index` automatically after writing bundles
 (still inside the never-fatal guard), so `index.json` and `LATEST.md` are fresh after every `--bundles`

@@ -23,7 +23,8 @@ def test_forced_failure_writes_one_bundle(tmp_path):
     p = bundles.write_bundle("r1", "unit", "t1", out_dir=tmp_path, prompt="What costs?", site="books.toscrape.com",
                              status="broken", map_version=3, generated_script=bundles.read_script(script),
                              error="TimeoutError", verifier={"verdict": "fail", "why": "no answer", "quote": None})
-    assert p == tmp_path / "r1" / "t1" / "bundle.json"
+    assert p == tmp_path / "r1" / bundles.task_dir("t1") / "bundle.json"
+    assert p.parent.name.startswith("t1-") and len(p.parent.name) == len("t1-") + 10
     assert _all_bundles(tmp_path) == [p]
     b = json.loads(p.read_text(encoding="utf-8"))
     assert REQUIRED <= set(b)
@@ -45,7 +46,7 @@ def test_long_text_truncated(tmp_path):
     p = bundles.write_bundle("r", "unit", "t", out_dir=tmp_path, generated_script="x" * 10000,
                              traceback="y" * 9000, error="z" * 5000, verifier={"why": "w" * 5000})
     b = json.loads(p.read_text(encoding="utf-8"))
-    assert b["generated_script"].endswith("...[truncated 6000 chars]")
+    assert "\n...[truncated 6000 chars]...\n" in b["generated_script"]
     assert len(b["generated_script"]) < 4100
     assert b["traceback"].endswith("...[truncated 5000 chars]")
     assert b["error"].endswith("...[truncated 4000 chars]")
@@ -60,6 +61,44 @@ def test_ids_sanitised(tmp_path):
     for part in p.relative_to(tmp_path).parts:
         assert all(c.isalnum() or c in "._-" for c in part)
     assert bundles.safe_id("") == "unnamed" and bundles.safe_id("...") == "unnamed"
+
+
+def test_long_task_ids_sharing_a_prefix_do_not_collide(tmp_path):
+    base = "site.example__" + "a very long task key that keeps going " * 5
+    t1, t2 = base + "one", base + "two"
+    assert bundles.safe_id(t1) == bundles.safe_id(t2)  # the old 120-char naming collided
+    p1 = bundles.write_bundle("r", "unit", t1, out_dir=tmp_path, status="fail")
+    p2 = bundles.write_bundle("r", "unit", t2, out_dir=tmp_path, status="fail")
+    assert p1 != p2 and _all_bundles(tmp_path) == sorted([p1, p2])
+    for p, t in ((p1, t1), (p2, t2)):
+        assert len(p.parent.name) <= 60 + 1 + 10
+        assert json.loads(p.read_text(encoding="utf-8"))["task_id"] == t  # full id kept in the bundle
+
+
+HELPERS = ("# --- Atlas runtime helpers (inlined verbatim into generated scripts; no Atlas import needed) ---\n"
+           "import json\n" + "def _helper():\n    pass\n" * 800 + "# --- end helpers ---\n")
+
+
+def test_generated_script_elides_helpers(tmp_path):
+    src = "# Atlas model-written script (shot 1). Task: x\n" + HELPERS + "\ndef run(page, params):\n    return 'END'\n"
+    p = bundles.write_bundle("r", "unit", "t", out_dir=tmp_path, generated_script=src)
+    s = json.loads(p.read_text(encoding="utf-8"))["generated_script"]
+    assert s.startswith("# Atlas model-written script (shot 1). Task: x\n")
+    assert f"# [atlas runtime helpers elided: {len(HELPERS) - 1} chars]\n" in s
+    assert "_helper" not in s and "truncated" not in s
+    assert s.endswith("def run(page, params):\n    return 'END'\n")
+    # no markers: unchanged
+    assert bundles.elide_helpers("def run(page, params):\n    pass\n") == "def run(page, params):\n    pass\n"
+
+
+def test_generated_script_over_cap_keeps_head_and_tail(tmp_path):
+    body = "".join(f"    step_{i}(page)\n" for i in range(600))
+    src = "# header\n" + HELPERS + "def run(page, params):\n" + body + "    return 'TAIL_OF_RUN'\n"
+    p = bundles.write_bundle("r", "unit", "t", out_dir=tmp_path, generated_script=src)
+    s = json.loads(p.read_text(encoding="utf-8"))["generated_script"]
+    assert s.startswith("# header\n# [atlas runtime helpers elided:")
+    assert "def run(page, params):" in s and s.endswith("    return 'TAIL_OF_RUN'\n")
+    assert "...[truncated " in s and len(s) < 4100
 
 
 def test_writer_errors_do_not_raise(tmp_path, capsys):
