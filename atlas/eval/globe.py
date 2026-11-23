@@ -38,6 +38,7 @@ def _write_bundles(rep, args, seen, started_at) -> None:
                                    started_at=started_at, finished_at=bundles.utc_now(), entry_of=entry_of,
                                    version_of=store.active_version)
         print(f"[bundles] wrote {len(paths)} failure bundle(s) under {args.bundles}", file=sys.stderr)
+        bundles.write_index(args.bundles)
     except Exception as e:  # noqa: BLE001 - bundles never break the sweep
         print(f"[bundles] warning: {type(e).__name__}: {e}", file=sys.stderr)
 

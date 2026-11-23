@@ -204,10 +204,34 @@ scripts, 147.7s`, exit 0, and wrote 7 bundles. All 7 broken rows are `reuse_chec
 on the live page: archlinux.org 3 (answer wrap changed), dev.mysql.com 3 and shakespeare.mit.edu 1 (answer
 length outside the verified range). None is a library or import fault. Allow at least 15 minutes for the job.
 
+## Index and narration
+
+`bundles.write_index(dir)` (and `python -m eval.bundles index [--dir DIR]`) scans every
+`<run_id>/<task_id>/bundle.json` under the bundle root and writes two files next to the run dirs:
+
+- `index.json` — `{"schema_version": 1, "generated_at", "skipped", "runs"}`. Each run is
+  `{run_id, n_bundles, bundles}`, newest `run_id` first; each bundle entry is
+  `{task_id, eval_name, site, status, saved_shape, one_line, path}` sorted by `task_id`, with `path`
+  relative to the root in forward slashes. `one_line` is `"<site> | <status> | <error or verifier why>"`
+  cut at 160 chars. `skipped` counts corrupt bundle files (they never abort the index). Apart from
+  `generated_at` the output is deterministic.
+- `LATEST.md` — a markdown list of the newest run's bundles, one line each, for a quick human read.
+
+The read CLI (no network, no model calls):
+
+```
+python -m eval.bundles list [--dir DIR] [--run RUN_ID]   # one line per bundle; newest run by default
+python -m eval.bundles show RUN_ID TASK_ID [--dir DIR]   # print the bundle JSON
+python -m eval.bundles index [--dir DIR]                 # write index.json + LATEST.md
+```
+
+`--dir` defaults to `atlas/eval/bundles`. Globe runs `write_index` automatically after writing bundles
+(still inside the never-fatal guard), so `index.json` and `LATEST.md` are fresh after every `--bundles`
+sweep. Both files are committed; run dirs stay git-ignored.
+
 ## Not covered yet
 
 - The runtime does not yet report `failing_step`, `traceback` or `screenshot`. The fields are wired through and
   fill in once `runtime.run_script` returns `step` / `traceback` / `screenshot`.
 - Other evals (`dev3.py`, `replay_bench.py`, `parallel_bench.py`, ...) do not write bundles. Each one can call
   `bundles.solve_bundle(...)` or `bundles.write_bundle(...)` on its failed rows.
-- There is no `index.json` writer yet. The path is reserved and is not git-ignored.

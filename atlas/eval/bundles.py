@@ -8,6 +8,7 @@ call, and never raises (a failed write is a warning on stderr). Schema and caps:
 """
 from __future__ import annotations
 
+import argparse
 import datetime as _dt
 import functools
 import json
@@ -219,3 +220,108 @@ def _try(fn, *a):
         return fn(*a)
     except Exception:  # noqa: BLE001
         return None
+
+
+# --- run index + narration CLI ------------------------------------------------------------------------------
+
+def _one_line(b: dict) -> str:
+    why = b.get("error") or (b.get("verifier") or {}).get("why") or ""
+    return f"{b.get('site') or '?'} | {b.get('status') or '?'} | {str(why)[:160]}"
+
+
+def _load_bundle(path: Path):
+    """Parse one bundle.json; None on any corrupt file (bad JSON, non-dict)."""
+    try:
+        b = json.loads(path.read_text(encoding="utf-8"))
+        return b if isinstance(b, dict) else None
+    except Exception:  # noqa: BLE001 - a corrupt bundle must never break the index
+        return None
+
+
+def build_index(out_dir) -> dict:
+    """Scan <out_dir>/<run_id>/<task_id>/bundle.json into the index dict. Deterministic apart from
+    generated_at; corrupt files are skipped and counted under "skipped"."""
+    out_dir = Path(out_dir)
+    runs: dict[str, list] = {}
+    skipped = 0
+    for p in sorted(out_dir.glob("*/*/bundle.json")):
+        b = _load_bundle(p)
+        if b is None:
+            skipped += 1
+            continue
+        entry = {"task_id": str(b.get("task_id") or p.parent.name),
+                 "eval_name": b.get("eval_name"), "site": b.get("site"), "status": b.get("status"),
+                 "saved_shape": b.get("saved_shape"), "one_line": _one_line(b),
+                 "path": p.relative_to(out_dir).as_posix()}
+        runs.setdefault(p.parent.parent.name, []).append(entry)
+    return {"schema_version": SCHEMA_VERSION, "generated_at": utc_now(), "skipped": skipped,
+            "runs": [{"run_id": rid, "n_bundles": len(bs),
+                      "bundles": sorted(bs, key=lambda e: e["task_id"])}
+                     for rid, bs in sorted(runs.items(), reverse=True)]}
+
+
+def _latest_md(idx: dict) -> str:
+    lines = ["# Latest failure-bundle run", ""]
+    run = idx["runs"][0] if idx["runs"] else None
+    if run is None:
+        lines.append("_no bundles_")
+    else:
+        lines += [f"run `{run['run_id']}` — {run['n_bundles']} bundle(s)", ""]
+        lines += [f"- `{b['task_id']}` — {b['one_line']}" for b in run["bundles"]]
+    return "\n".join(lines) + "\n"
+
+
+def write_index(out_dir) -> Path:
+    """Write <out_dir>/index.json and <out_dir>/LATEST.md; returns the index.json path."""
+    out_dir = Path(out_dir)
+    idx = build_index(out_dir)
+    out_dir.mkdir(parents=True, exist_ok=True)
+    p = out_dir / "index.json"
+    p.write_text(json.dumps(idx, sort_keys=True, indent=2, ensure_ascii=False) + "\n", encoding="utf-8")
+    (out_dir / "LATEST.md").write_text(_latest_md(idx), encoding="utf-8")
+    return p
+
+
+def main(argv=None) -> int:
+    """python -m eval.bundles list [--dir DIR] [--run RUN_ID] | show RUN_ID TASK_ID | index [--dir DIR]"""
+    ap = argparse.ArgumentParser(prog="eval.bundles", description="read failure bundles: list, show, index")
+    sub = ap.add_subparsers(dest="cmd", required=True)
+    lp = sub.add_parser("list", help="one line per bundle (newest run unless --run)")
+    lp.add_argument("--dir", default=str(DEFAULT_DIR), metavar="DIR")
+    lp.add_argument("--run", default=None, metavar="RUN_ID")
+    sp = sub.add_parser("show", help="print one bundle's JSON")
+    sp.add_argument("run_id")
+    sp.add_argument("task_id")
+    sp.add_argument("--dir", default=str(DEFAULT_DIR), metavar="DIR")
+    ip = sub.add_parser("index", help="write index.json + LATEST.md")
+    ip.add_argument("--dir", default=str(DEFAULT_DIR), metavar="DIR")
+    args = ap.parse_args(argv)
+    out_dir = Path(args.dir)
+
+    if args.cmd == "index":
+        p = write_index(out_dir)
+        print(f"[bundles] wrote {p} and {out_dir / 'LATEST.md'}")
+        return 0
+    if args.cmd == "list":
+        runs = build_index(out_dir)["runs"]
+        if args.run:
+            runs = [r for r in runs if r["run_id"] == args.run]
+            if not runs:
+                print(f"[bundles] no run {args.run!r} under {out_dir}", file=sys.stderr)
+                return 1
+        if not runs:
+            print(f"[bundles] no bundles under {out_dir}")
+            return 0
+        for b in runs[0]["bundles"]:
+            print(f"{b['task_id']}  {b['one_line']}")
+        return 0
+    p = bundle_path(out_dir, args.run_id, args.task_id)
+    if not p.is_file():
+        print(f"[bundles] no bundle at {p}", file=sys.stderr)
+        return 1
+    sys.stdout.write(p.read_text(encoding="utf-8"))
+    return 0
+
+
+if __name__ == "__main__":
+    sys.exit(main())

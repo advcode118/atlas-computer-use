@@ -8,3 +8,4 @@ maps_private/
 eval/bundles/*
 !eval/bundles/.gitkeep
 !eval/bundles/index.json
+!eval/bundles/LATEST.md
