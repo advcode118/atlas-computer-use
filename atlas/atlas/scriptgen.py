@@ -389,7 +389,17 @@ def reuse_check(res: dict, site: str, m: dict | None, entry: dict, exact: bool) 
         # grounded and in the right form. Not a refusal: drift is recorded and the new fingerprint is
         # saved when the run is accepted.
         res["drift"] = {"template_want": want, "template_got": got}
+    if fix.get("verify_always"):
+        # The accepted answer was the verifier's quote, not the script's raw return, so the raw return never has
+        # the accepted form. The caller runs the verifier and checks the form on its quote (verified_sig_check).
+        return None
     return sig_mismatch(entry.get("answer_sig") or {}, res.get("answer"), exact)
+
+
+def verified_sig_check(entry: dict, ans, exact: bool) -> str | None:
+    """After the verifier quoted the answer of a verify_always entry: the quote must have the accepted form."""
+    sig = entry.get("answer_sig") or {}
+    return sig_mismatch(sig, ans, exact) if (sig.get("fix") or {}).get("verify_always") else None
 
 
 def write_file(site: str, task_text: str, code: str, shot: int) -> Path:
@@ -792,6 +802,10 @@ def patch_repair(task: dict, site: str, m: dict | None, entry: dict, params: dic
         return None
     if span and fold(span) in fold(page_text(res2)):
         res2["answer"] = span
+    bad = verified_sig_check(entry, res2["answer"], exact=True)
+    if bad is not None:
+        errs.append(f"patched run: {bad}")
+        return None
     hard = hardcoded_values(code, new_code, params)
     if not shared:
         errs.append("patch made for a different task than the saved script's: answer kept, shared script not updated")
@@ -948,9 +962,12 @@ def solve_script(task: dict, model: str, max_writes: int = 3, verify_model: str 
         if why is None:
             vj = _verify(task, res, verify_model or model, spend, out, f"intent {mode}")
             span = (vj.get("answer_span") or "").strip()
+            bad = None
             if vj.get("verdict") == "pass":
                 if span and fold(span) in fold(page_text(res)):
                     res["answer"] = span
+                bad = verified_sig_check(entry, res["answer"], exact=(mode == "host"))
+            if vj.get("verdict") == "pass" and bad is None:
                 if mode == "host":  # retargeted + verified: save it under the new host, alive across re-maps
                     sig = {**answer_sig(res["answer"]), "fix": {}}
                     k = store.save_shape(site, entry["shape"], final_template(m, res.get("final_url")),
@@ -958,7 +975,7 @@ def solve_script(task: dict, model: str, max_writes: int = 3, verify_model: str 
                                          fingerprint=sorted(sk) if sk else None, live_verified=not m)
                     entry = {"key": k, "shape": entry["shape"], "answer_sig": sig}
                 return accept(res, "intent" if mode == "reword" else "intent_host", entry, params)
-            why = f"verifier: {vj.get('reason', 'fail')}. Next: {vj.get('next', '')}"
+            why = bad or f"verifier: {vj.get('reason', 'fail')}. Next: {vj.get('next', '')}"
         store.shape_used(site, entry["key"], False)
         out["errors"].append(f"intent {entry['key']} refused: {why}")
         return None
@@ -1019,6 +1036,8 @@ def solve_script(task: dict, model: str, max_writes: int = 3, verify_model: str 
                     # As on a first write and a shape reuse: the verifier's verbatim quote is the answer. Without
                     # this an exact repeat returned the script's raw '1.8-metre' where the verified run gave '1.8m'.
                     res["answer"] = span
+                if why is None:
+                    why = verified_sig_check(ix, res["answer"], exact=True)
             if why is None:
                 if out.get("canary") is not None:  # the browser checked a compiled HTTP replay
                     agree = compiled.same_answer(out.pop("canary_answer"), res["answer"])
@@ -1090,14 +1109,17 @@ def solve_script(task: dict, model: str, max_writes: int = 3, verify_model: str 
                 if why is None:  # this slot value was never verified: the verifier checks this run
                     vj = _verify(task, res, verify_model or model, spend, out, "shape")
                     span = (vj.get("answer_span") or "").strip()
+                    bad = None
                     if vj.get("verdict") == "pass":
                         if span and fold(span) in fold(page_text(res)):
                             res["answer"] = span
+                        bad = verified_sig_check(hit, res["answer"], exact=False)
+                    if vj.get("verdict") == "pass" and bad is None:
                         if spec_write is not None:
                             out["spec"]["write_used"] = False
                             _charge_late(spec_write, out, spend)
                         return accept(res, "shape", hit, params)
-                    why = f"verifier: {vj.get('reason', 'fail')}. Next: {vj.get('next', '')}"
+                    why = bad or f"verifier: {vj.get('reason', 'fail')}. Next: {vj.get('next', '')}"
                 store.shape_used(site, hit["key"], False)
                 out["errors"].append(f"shape {hit['key']} refused: {why}")
                 got = try_patch(hit, params, res, why, shared=False)

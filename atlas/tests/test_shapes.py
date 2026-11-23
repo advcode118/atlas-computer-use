@@ -215,3 +215,30 @@ def test_template_fill_refuses_ambiguous_hits():
     shapes = [{"key": "a", "slots": {"t": "Sharp Objects"}, "example_task": TASK},
               {"key": "b", "slots": {"t": "Sharp Objects"}, "example_task": TASK}]
     assert template_fill("What does the book 'X' cost?", shapes) == (None, {})
+
+
+def test_verify_always_replay_defers_the_form_check_to_the_verifier_quote():
+    """The Pi Hut on 23 Nov: the script returned the cart's 'Total £1.00 GBP incl. VAT' row, the verifier quoted
+    '£1.00'. The raw return never has the quoted form, so the exact repeat was refused before the verifier ran and
+    every repeat paid for a repair. The form is now checked on the verifier's quote instead."""
+    sig = {**answer_sig("£1.00"), "fix": answer_fix("Total £1.00 GBP incl. VAT", "£1.00")}
+    assert sig["fix"]["verify_always"] is True
+    entry = {"template": None, "answer_sig": sig}
+    res = {"answer": "Total £1.00 GBP incl. VAT", "final_url": "https://thepihut.com/cart",
+           "final_text": "Cart ... Total £1.00 GBP incl. VAT"}
+    assert reuse_check(res, "thepihut.com", None, entry, exact=True) is None
+    assert sg.verified_sig_check(entry, "£1.00", exact=True) is None
+    assert sg.verified_sig_check(entry, "Total", exact=True)  # a quote of the wrong form is still refused
+
+
+def test_verify_always_replay_still_needs_grounding():
+    sig = {**answer_sig("£1.00"), "fix": {"wrap": None, "verify_always": True}}
+    res = {"answer": "£9.99", "final_url": "https://thepihut.com/cart", "final_text": "Total £1.00 GBP"}
+    assert reuse_check(res, "thepihut.com", None, {"template": None, "answer_sig": sig}, exact=True)
+
+
+def test_plain_entries_keep_the_raw_form_check():
+    entry = {"template": None, "answer_sig": {**answer_sig("£51.77"), "fix": {"wrap": ["", ""], "verify_always": False}}}
+    res = {"answer": "51.77", "final_url": "https://books.toscrape.com/x", "final_text": "price 51.77"}
+    assert reuse_check(res, "books.toscrape.com", None, entry, exact=True)
+    assert sg.verified_sig_check(entry, "51.77", exact=True) is None  # only verify_always entries are re-checked
