@@ -137,3 +137,13 @@ def test_magic_bytes_decide_the_file_type():
     assert rt._sniff(b"%PDF-1.4", "txt", "text/plain") == "pdf"  # a PDF named .txt is still a PDF
     assert rt._sniff(b"PK\x03\x04", "docx", "application/octet-stream") == "docx"
     assert rt._sniff(b"<html>", "pdf", "text/html") == "html"  # an HTML error page named .pdf is not a PDF
+
+
+def test_egress_nets_setting_admits_only_the_named_non_private_range(monkeypatch):
+    with pytest.raises(RuntimeError):
+        rt._public_ip("198.18.0.1")  # strict by default
+    monkeypatch.setenv("ATLAS_DOWNLOAD_EGRESS_NETS", "198.18.0.0/15, 10.0.0.0/8, 127.0.0.0/8, 169.254.0.0/16")
+    rt._public_ip("198.18.0.1")  # a fake-IP egress proxy address, when the operator says so
+    for bad in ("10.0.0.2", "127.0.0.1", "169.254.169.254", "192.168.1.1", "::1"):
+        with pytest.raises(RuntimeError):
+            rt._public_ip(bad)  # never private, loopback or metadata, whatever the setting says

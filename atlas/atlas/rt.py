@@ -478,12 +478,25 @@ OLE_KINDS = {"doc", "xls", "ppt", "msg"}
 
 
 def _public_ip(addr):
+    """Public addresses only. ATLAS_DOWNLOAD_EGRESS_NETS (operator setting, e.g. '198.18.0.0/15') adds networks for a
+    sandbox whose resolver answers every name with a fake egress-proxy address; loopback, private ranges and
+    link-local/metadata addresses can never be added."""
     import ipaddress
+    import os
     ip = ipaddress.ip_address(str(addr).split("%")[0])
     if getattr(ip, "ipv4_mapped", None):
         ip = ip.ipv4_mapped
-    if not ip.is_global or ip.is_multicast or ip.is_unspecified:
+    if ip.is_loopback or ip.is_link_local or ip.is_multicast or ip.is_unspecified:
         raise RuntimeError(f"DOWNLOAD_BLOCKED: non-public address {ip}")
+    if ip.is_global:
+        return
+    for net in filter(None, (x.strip() for x in os.environ.get("ATLAS_DOWNLOAD_EGRESS_NETS", "").split(","))):
+        n = ipaddress.ip_network(net, strict=False)
+        if ip.version == n.version and ip in n and not n.overlaps(ipaddress.ip_network("10.0.0.0/8")) \
+                and not n.overlaps(ipaddress.ip_network("172.16.0.0/12")) \
+                and not n.overlaps(ipaddress.ip_network("192.168.0.0/16")) and n.version == 4:
+            return
+    raise RuntimeError(f"DOWNLOAD_BLOCKED: non-public address {ip}")
 
 
 def _resolve_public(host, port=None):
