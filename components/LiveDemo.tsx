@@ -24,6 +24,11 @@ function formatSecondsMaybe(value: number | null, decimals: number): string {
   return formatSecondsFixed(value, decimals);
 }
 
+function formatTimesMaybe(value: number | null, decimals: number): string {
+  if (value === null) return "not a finite multiplier";
+  return `${value.toFixed(decimals)}×`;
+}
+
 function ComparisonMetric({
   attempt,
 }: {
@@ -203,9 +208,10 @@ export function LiveDemo({ demo, comparison }: LiveDemoProps) {
           </h3>
           <p className="mt-2 text-xs leading-relaxed text-faint">
             {comparison.date}. Same model ({comparison.model}), same five task prompts, fresh
-            process per run. Atlas window {comparison.atlasWindow}; no-Atlas window{" "}
-            {comparison.ownWindow}. {comparison.usdNote} This block is a later same-day rerun and
-            is separate from the official five-site table below.
+            process per run. Atlas window {comparison.atlasWindow}; no-Atlas first visits{" "}
+            {comparison.ownWindow}; no-Atlas exact repeats and Turing follow-up{" "}
+            {comparison.ownRepeatWindow}. {comparison.windowNote} {comparison.usdNote} This block
+            is a later same-day rerun and is separate from the official five-site table below.
           </p>
         </div>
 
@@ -228,7 +234,15 @@ export function LiveDemo({ demo, comparison }: LiveDemoProps) {
               </div>
               <div>
                 <dt className="text-faint">Exact repeats and Turing follow-up</dt>
-                <dd>not measured — {own.repeatUnmeasuredReason}</dd>
+                <dd className="font-data text-warm-ink">
+                  median {formatSecondsMaybe(own.repeatMedianWallS, 2)}, total{" "}
+                  {formatSecondsMaybe(own.repeatTotalWallS, 2)}, {formatUsdMaybe(own.repeatTotalUsd, 4)}
+                  {own.repeatModelCalls !== null ? ` (${formatCalls(own.repeatModelCalls)})` : ""}
+                  {own.followupWallS !== null && own.followupModelCalls !== null && own.followupUsd !== null
+                    ? `. Turing follow-up ${formatSecondsFixed(own.followupWallS, 2)}, ${formatCalls(own.followupModelCalls)}, ${formatUsd(own.followupUsd, 4)}`
+                    : ""}
+                  . Later session {comparison.ownRepeatWindow}.
+                </dd>
               </div>
               <div>
                 <dt className="text-faint">Score</dt>
@@ -287,9 +301,18 @@ export function LiveDemo({ demo, comparison }: LiveDemoProps) {
         <div className="mt-4 rounded-2xl border border-stage-border bg-surface p-5">
           <p className="text-xs leading-relaxed text-stone">
             Repeat speedup (no-Atlas repeat time / Atlas repeat time):{" "}
-            <span className="font-data text-warm-ink">not measured</span>. Cost multiplier
-            (no-Atlas repeat USD / Atlas repeat USD):{" "}
-            <span className="font-data text-warm-ink">not measured</span>. {comparison.costMultiplierNote}
+            <span className="font-data text-warm-ink">
+              {formatTimesMaybe(comparison.speedupOwnRepeatOverAtlasRepeat, 2)} on totals,{" "}
+              {formatTimesMaybe(comparison.speedupOwnRepeatMedianOverAtlasRepeatMedian, 2)} on
+              medians
+            </span>
+            . Cost multiplier (no-Atlas repeat USD / Atlas repeat USD):{" "}
+            <span className="font-data text-warm-ink">
+              {formatTimesMaybe(comparison.costMultiplierOwnRepeatOverAtlasRepeat, 2)} on totals,{" "}
+              {formatTimesMaybe(comparison.costMultiplierOwnRepeatMedianOverAtlasRepeatMedian, 2)} on
+              medians
+            </span>
+            . {comparison.costMultiplierNote} {comparison.ownRepeatSessionNote}
           </p>
           <p className="mt-2 text-xs leading-relaxed text-faint">{comparison.gradingNote}</p>
         </div>

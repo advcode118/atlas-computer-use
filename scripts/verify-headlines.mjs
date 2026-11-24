@@ -59,6 +59,13 @@ const need = [
   `$${S.agent_comparison.atlas.first_total_usd.toFixed(4)}`,
   "zero model calls",
   `${S.agent_comparison.atlas.zero_call_repeats}/${S.agent_comparison.atlas.repeats_attempted}`,
+  `${S.agent_comparison.own.repeat_median_wall_s.toFixed(2)} s`,
+  `${S.agent_comparison.own.repeat_total_wall_s.toFixed(2)} s`,
+  `$${S.agent_comparison.own.repeat_total_usd.toFixed(4)}`,
+  `${S.agent_comparison.speedup_own_repeat_s_over_atlas_repeat_s.toFixed(2)}×`,
+  `${S.agent_comparison.speedup_own_repeat_median_s_over_atlas_repeat_median_s.toFixed(2)}×`,
+  `${S.agent_comparison.cost_multiplier_own_repeat_usd_over_atlas_repeat_usd.toFixed(2)}×`,
+  S.agent_comparison.own_repeat_window,
 ];
 let bad = 0;
 for (const n of need) {

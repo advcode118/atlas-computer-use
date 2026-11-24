@@ -384,6 +384,8 @@ export interface AgentComparisonData {
   date: string;
   atlasWindow: string;
   ownWindow: string;
+  ownRepeatWindow: string;
+  windowNote: string;
   model: string;
   protocol: string;
   atlasCode: string;
@@ -391,10 +393,15 @@ export interface AgentComparisonData {
   atlasLabel: string;
   usdNote: string;
   callCapPerArm: number;
+  ownRepeatSessionCallCap: number;
+  ownRepeatSessionModelCalls: number;
+  ownRepeatSessionNote: string;
   atlas: AgentComparisonArm;
   own: AgentComparisonArm;
   speedupOwnRepeatOverAtlasRepeat: number | null;
+  speedupOwnRepeatMedianOverAtlasRepeatMedian: number | null;
   costMultiplierOwnRepeatOverAtlasRepeat: number | null;
+  costMultiplierOwnRepeatMedianOverAtlasRepeatMedian: number | null;
   comparisonUnmeasuredReason: string | null;
   costMultiplierNote: string;
   perTaskUsd: AgentComparisonPerTaskUsd[];
@@ -1215,6 +1222,8 @@ function loadStats(): AtlasStats {
     date: reqStr(cmpRaw, "date", "agent_comparison"),
     atlasWindow: reqStr(cmpRaw, "atlas_window", "agent_comparison"),
     ownWindow: reqStr(cmpRaw, "own_window", "agent_comparison"),
+    ownRepeatWindow: reqStr(cmpRaw, "own_repeat_window", "agent_comparison"),
+    windowNote: reqStr(cmpRaw, "window_note", "agent_comparison"),
     model: cleanModelLabel(reqStr(cmpRaw, "model", "agent_comparison")),
     protocol: reqStr(cmpRaw, "protocol", "agent_comparison"),
     atlasCode: reqStr(cmpRaw, "atlas_code", "agent_comparison"),
@@ -1222,6 +1231,9 @@ function loadStats(): AtlasStats {
     atlasLabel: reqStr(cmpRaw, "atlas_label", "agent_comparison"),
     usdNote: reqStr(cmpRaw, "usd_note", "agent_comparison"),
     callCapPerArm: reqNum(cmpRaw, "call_cap_per_arm", "agent_comparison"),
+    ownRepeatSessionCallCap: reqNum(cmpRaw, "own_repeat_session_call_cap", "agent_comparison"),
+    ownRepeatSessionModelCalls: reqNum(cmpRaw, "own_repeat_session_model_calls", "agent_comparison"),
+    ownRepeatSessionNote: reqStr(cmpRaw, "own_repeat_session_note", "agent_comparison"),
     atlas: cmpAtlas,
     own: cmpOwn,
     speedupOwnRepeatOverAtlasRepeat: nullableNum(
@@ -1229,9 +1241,19 @@ function loadStats(): AtlasStats {
       "speedup_own_repeat_s_over_atlas_repeat_s",
       "agent_comparison"
     ),
+    speedupOwnRepeatMedianOverAtlasRepeatMedian: nullableNum(
+      cmpRaw,
+      "speedup_own_repeat_median_s_over_atlas_repeat_median_s",
+      "agent_comparison"
+    ),
     costMultiplierOwnRepeatOverAtlasRepeat: nullableNum(
       cmpRaw,
       "cost_multiplier_own_repeat_usd_over_atlas_repeat_usd",
+      "agent_comparison"
+    ),
+    costMultiplierOwnRepeatMedianOverAtlasRepeatMedian: nullableNum(
+      cmpRaw,
+      "cost_multiplier_own_repeat_median_usd_over_atlas_repeat_median_usd",
       "agent_comparison"
     ),
     comparisonUnmeasuredReason: nullableStr(
