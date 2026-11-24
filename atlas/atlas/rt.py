@@ -770,14 +770,18 @@ NETWORKIDLE_CAP_MS = 6000  # search_form already uses this; longer hangs on trac
 
 
 def install_load_state_caps(page, cap_ms=NETWORKIDLE_CAP_MS):
-    """Stop networkidle from hanging the default 30s on pages with long-lived trackers.
+    """Stop common waits from hanging the default 30s on shop pages.
 
     wait_for_load_state("networkidle") and goto(..., wait_until="networkidle") get a short cap;
-    a timeout is swallowed once the DOM is ready. Wait for a selector when a particular
-    element is required. Does not change commit/checkout blocking or verification.
+    a timeout is swallowed once the DOM is ready. wait_for_selector, when asking for a
+    visible element, waits for a visible match rather than the first (possibly hidden)
+    duplicate — shops often render a mobile and a desktop title. Does not change
+    commit/checkout blocking or verification.
     """
     orig_wait = page.wait_for_load_state
     orig_goto = page.goto
+    orig_wait_for_selector = getattr(page, "wait_for_selector", None)
+    orig_locator = getattr(page, "locator", None)
 
     def wait_for_load_state(*args, **kwargs):
         state = args[0] if args else kwargs.get("state", "load")
@@ -806,8 +810,20 @@ def install_load_state_caps(page, cap_ms=NETWORKIDLE_CAP_MS):
             return result
         return orig_goto(url, **kwargs)
 
+    def wait_for_selector(selector, **kwargs):
+        # Playwright pins to the first match; a hidden mobile duplicate then never becomes visible.
+        state = kwargs.get("state", "visible")
+        if orig_locator is not None and (state is None or state == "visible"):
+            vis = orig_locator(selector).locator("visible=true").first
+            timeout = kwargs.get("timeout", 30000)
+            vis.wait_for(state="visible", timeout=timeout)
+            return vis.element_handle()
+        return orig_wait_for_selector(selector, **kwargs)
+
     page.wait_for_load_state = wait_for_load_state
     page.goto = goto
+    if orig_wait_for_selector is not None:
+        page.wait_for_selector = wait_for_selector
     return page
 
 
