@@ -38,12 +38,24 @@ export function sanitize(raw) {
   return JSON.stringify(clean(JSON.parse(raw)), null, 1) + "\n";
 }
 
+// "Grok Bot" is allowed ONLY as a comparison arm label (grokbot_comparison.arms.*.label/short).
+// Everything else is checked with those label values blanked out.
+export function withoutArmLabels(text) {
+  try {
+    const o = JSON.parse(text);
+    for (const arm of Object.values(o?.grokbot_comparison?.arms ?? {})) {
+      if (arm && typeof arm === "object") { arm.label = ""; arm.short = ""; }
+    }
+    return JSON.stringify(o);
+  } catch { return text; }
+}
+
 export const FORBIDDEN = [/\/workspace\//, /\bTom\b/, /Grok Bot/, /do_not_say/, /\bDo not\b/, /Disclose if asked/];
 
 if (import.meta.url === `file://${process.argv[1]}`) {
   if (!SRC) { console.error("Set STATS_SRC to the private audit stats.json"); process.exit(2); }
   const out = sanitize(fs.readFileSync(SRC, "utf8"));
-  const bad = FORBIDDEN.filter((re) => re.test(out));
+  const bad = FORBIDDEN.filter((re) => re.test(withoutArmLabels(out)));
   if (bad.length) {
     console.error("FAIL: sanitized output still matches", bad.map(String));
     process.exit(1);

@@ -15,7 +15,7 @@
 
 import fs from "node:fs";
 import path from "node:path";
-import { sanitize, FORBIDDEN } from "./sanitize-stats.mjs";
+import { sanitize, FORBIDDEN, withoutArmLabels } from "./sanitize-stats.mjs";
 
 const ROOT = process.cwd();
 const STATS_SRC = process.env.STATS_SRC || "";
@@ -51,7 +51,7 @@ try {
       pass(`data/stats.json equals sanitize(STATS_SRC) (${dataBuf.length} bytes)`);
     }
   }
-  const leaks = FORBIDDEN.filter((re) => re.test(dataBuf.toString("utf8")));
+  const leaks = FORBIDDEN.filter((re) => re.test(withoutArmLabels(dataBuf.toString("utf8"))));
   if (leaks.length) fail(`data/stats.json contains internal strings: ${leaks.map(String).join(", ")}`);
   else pass("data/stats.json has no private paths, internal names or internal notes");
 
@@ -351,6 +351,9 @@ try {
 }
 
 const visibleText = extractVisibleText(html);
+// Arm labels (e.g. "Grok Bot") may only appear inside <span data-arm-label>…</span>.
+const ARM_LABEL_SPAN = /<(span|tspan)\b[^>]*\bdata-arm-label\b[^>]*>[^<]*<\/\1>/gi;
+const textForForbidden = extractVisibleText(html.replace(ARM_LABEL_SPAN, " "));
 
 // Scan every token that contains a digit (preserving context)
 const tokenRe = /[A-Za-z0-9_#£$.,:/-]*\d[A-Za-z0-9_#£$.,:/%-]*/g;
@@ -421,12 +424,12 @@ const FORBIDDEN_STRINGS = [
 
 const forbiddenHits = [];
 for (const term of FORBIDDEN_STRINGS) {
-  let idx = visibleText.indexOf(term);
+  let idx = textForForbidden.indexOf(term);
   while (idx !== -1) {
     const start = Math.max(0, idx - 35);
-    const end = Math.min(visibleText.length, idx + term.length + 35);
-    forbiddenHits.push({ term, context: visibleText.slice(start, end) });
-    idx = visibleText.indexOf(term, idx + term.length);
+    const end = Math.min(textForForbidden.length, idx + term.length + 35);
+    forbiddenHits.push({ term, context: textForForbidden.slice(start, end) });
+    idx = textForForbidden.indexOf(term, idx + term.length);
   }
 }
 

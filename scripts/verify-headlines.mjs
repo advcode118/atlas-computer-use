@@ -42,37 +42,41 @@ const need = [
   `${h6.warm_0_call_count}/${h6.warm_n}`,
   `${n15.total}`,
 ];
-// Atlas vs the same model on its own (model_comparison, 4 sites; swap-friendly)
-const C = S.model_comparison;
+// Grok Bot vs Grok Bot powered by Atlas (grokbot_comparison, 4 sites; swap-friendly)
+const C = S.grokbot_comparison;
 const T = C.totals;
 const x2 = (v) => `${v.toFixed(2).replace(/0$/, "").replace(/\.$/, "")}×`;
 need.push(
   C.arms.baseline.label,
   C.arms.atlas.label,
-  `${T.exact_repeat.atlas.total_wall_s} s`,
-  `${T.exact_repeat.baseline.total_wall_s} s`,
-  `${T.exact_repeat.atlas.median_wall_s} s`,
-  `${T.exact_repeat.baseline.median_wall_s} s`,
-  `$${T.exact_repeat.atlas.total_usd}`,
-  `$${T.exact_repeat.baseline.total_usd}`,
+  `${T.warm_repeat.atlas.total_wall_s} s`,
+  `${T.warm_repeat.baseline.total_wall_s} s`,
+  `${T.warm_repeat.atlas.median_wall_s} s`,
+  `${T.warm_repeat.baseline.median_wall_s} s`,
   `${T.first_visit.atlas.total_wall_s} s`,
   `${T.first_visit.baseline.total_wall_s} s`,
   `${T.first_visit.atlas.median_wall_s} s`,
   `${T.first_visit.baseline.median_wall_s} s`,
   `$${T.first_visit.atlas.total_usd}`,
-  `$${T.first_visit.baseline.total_usd}`,
-  `${T.follow_up.atlas.total_wall_s} s`,
-  `${T.follow_up.baseline.total_wall_s} s`,
+  `${C.follow_up.baseline.wall_s} s`,
+  `${C.follow_up.atlas.wall_s} s`,
+  `$${C.follow_up.atlas.usd}`,
   `${T.all_runs.atlas.total_wall_s} s`,
   `${T.all_runs.baseline.total_wall_s} s`,
-  x2(C.ratios.repeat_speedup_total),
-  x2(C.ratios.repeat_speedup_median),
-  x2(C.ratios.repeat_cost_ratio_total),
-  "API list-price equivalents",
-  ...C.rows.map((r) => `${r.exact_repeat.atlas.wall_s} s`),
+  x2(C.ratios.warm_speedup_total),
+  x2(C.ratios.warm_speedup_median),
+  x2(C.ratios.first_visit_atlas_slower_total),
+  x2(C.ratios.follow_up_speedup),
+  "not reported",
+  "list-price equivalent",
+  "orchestration overhead",
+  ...C.rows.map((r) => `${r.warm_repeat.atlas.wall_s} s`),
+  ...C.rows.map((r) => `${r.warm_repeat.baseline.wall_s} s`),
+  ...C.rows.map((r) => x2(r.warm_repeat.speedup)),
   ...C.rows.map((r) => `${r.first_visit.baseline.wall_s} s`),
+  ...C.rows.map((r) => `${r.first_visit.atlas.wall_s} s`),
 );
-const mustNot = ["Prezzo", "Grok Bot", "five sites", "five-site", "Five real websites", "Zero-model site mapping and sub-second replay", "Nightly drift check"];
+const mustNot = ["Prezzo", "Claude Sonnet 5.5 on its own", "hybrid", "five sites", "five-site", "Five real websites", "Zero-model site mapping and sub-second replay", "Nightly drift check"];
 let bad = 0;
 for (const n of need) {
   const ok = text.includes(n);
