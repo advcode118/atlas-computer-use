@@ -18,11 +18,8 @@ const d = arms[4];
 const h0 = S.heldout.heldout5_r0;
 const h6 = S.heldout.heldout6;
 const n15 = S.heldout.new15;
-const m = S.mapping.demo5;
 const rep = S.head_to_head.replay_bench;
 const fastestRep = rep.configs[rep.configs.length - 1];
-const L = S.live_demo_5site.summary;
-const wikiRow = S.live_demo_5site.rows.find((r) => r.id === "wiki_birth");
 const leadMult = (s) => s.split(" ")[0].replace(/x$/i, "×");
 const need = [
   `${bu.pass}/${bu.n}`,
@@ -44,39 +41,48 @@ const need = [
   `${h6.phase_A_first_visit_median_s.toFixed(2)} s`,
   `${h6.warm_0_call_count}/${h6.warm_n}`,
   `${n15.total}`,
-  `${fastestRep.median_s.toFixed(2)} s`,
-  `${m.pages} pages`,
-  `${L.sites_passed}/${L.sites}`,
-  `${L.wrong} wrong`,
-  `${L.zero_call_repeats}/${L.repeats_attempted}`,
-  `${wikiRow.warm.wall_s} s`,
-  `$${L.usd_notional_total.toFixed(2)}`,
-  "Claude Code",
-  `${S.agent_comparison.own.first_median_wall_s.toFixed(2)} s`,
-  `${S.agent_comparison.atlas.first_median_wall_s.toFixed(2)} s`,
-  `${S.agent_comparison.atlas.repeat_median_wall_s.toFixed(3)} s`,
-  `$${S.agent_comparison.own.first_total_usd.toFixed(3)}`,
-  `$${S.agent_comparison.atlas.first_total_usd.toFixed(3)}`,
-  "zero model calls",
-  `${S.agent_comparison.atlas.zero_call_repeats}/${S.agent_comparison.atlas.repeats_attempted}`,
-  `${S.agent_comparison.own.repeat_median_wall_s.toFixed(2)} s`,
-  `${S.agent_comparison.own.repeat_total_wall_s.toFixed(2)} s`,
-  `$${S.agent_comparison.own.repeat_total_usd.toFixed(6)}`,
-  `${S.agent_comparison.speedup_own_repeat_s_over_atlas_repeat_s.toFixed(2)}×`,
-  `${S.agent_comparison.speedup_own_repeat_median_s_over_atlas_repeat_median_s.toFixed(2)}×`,
-  `${S.agent_comparison.cost_multiplier_own_repeat_usd_over_atlas_repeat_usd.toFixed(2)}×`,
-  S.agent_comparison.own_repeat_window,
 ];
+// Atlas vs the same model on its own (model_comparison, 4 sites; swap-friendly)
+const C = S.model_comparison;
+const T = C.totals;
+const x2 = (v) => `${v.toFixed(2).replace(/0$/, "").replace(/\.$/, "")}×`;
 need.push(
- `${S.hybrid_warm_demo.total_wall_s.toFixed(2)} s`,
- ...S.hybrid_warm_demo.rows.map(r => `${r.wall_s} s`),
- "Known tasks replay with zero model calls",
+  C.arms.baseline.label,
+  C.arms.atlas.label,
+  `${T.exact_repeat.atlas.total_wall_s} s`,
+  `${T.exact_repeat.baseline.total_wall_s} s`,
+  `${T.exact_repeat.atlas.median_wall_s} s`,
+  `${T.exact_repeat.baseline.median_wall_s} s`,
+  `$${T.exact_repeat.atlas.total_usd}`,
+  `$${T.exact_repeat.baseline.total_usd}`,
+  `${T.first_visit.atlas.total_wall_s} s`,
+  `${T.first_visit.baseline.total_wall_s} s`,
+  `${T.first_visit.atlas.median_wall_s} s`,
+  `${T.first_visit.baseline.median_wall_s} s`,
+  `$${T.first_visit.atlas.total_usd}`,
+  `$${T.first_visit.baseline.total_usd}`,
+  `${T.follow_up.atlas.total_wall_s} s`,
+  `${T.follow_up.baseline.total_wall_s} s`,
+  `${T.all_runs.atlas.total_wall_s} s`,
+  `${T.all_runs.baseline.total_wall_s} s`,
+  x2(C.ratios.repeat_speedup_total),
+  x2(C.ratios.repeat_speedup_median),
+  x2(C.ratios.repeat_cost_ratio_total),
+  "API list-price equivalents",
+  ...C.rows.map((r) => `${r.exact_repeat.atlas.wall_s} s`),
+  ...C.rows.map((r) => `${r.first_visit.baseline.wall_s} s`),
 );
+const mustNot = ["Prezzo", "Grok Bot", "five sites", "five-site", "Five real websites", "Zero-model site mapping and sub-second replay", "Nightly drift check"];
 let bad = 0;
 for (const n of need) {
   const ok = text.includes(n);
   if (!ok) bad++;
   console.log(`${ok ? "PASS" : "FAIL"}: "${n}"`);
+}
+for (const n of mustNot) {
+  const ok = !text.toLowerCase().includes(n.toLowerCase());
+  if (!ok) bad++;
+  console.log(`${ok ? "PASS" : "FAIL"}: absent "${n}"`);
 }
 console.log(bad ? `${bad} headline claims missing` : `ALL ${need.length} HEADLINE CLAIMS RENDERED`);
 process.exit(bad ? 1 : 0);
