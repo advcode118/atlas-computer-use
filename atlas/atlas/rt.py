@@ -396,10 +396,9 @@ CAL_JS = r"""(inp, [y, m, d]) => {
   const off1 = (e) => OFF.test(typeof e.className === 'string' ? e.className : '') ||
     e.getAttribute('aria-disabled') === 'true' || e.hasAttribute('disabled');
   const OUT = /(^|[\s_-])(other-month|outside|adjacent|prev-month|next-month|old|new)([\s_-]|$)/i;
-  const cellOf = (e) => e.closest('td, [role=gridcell]') || e;
-  const off = (e) => off1(e) || off1(cellOf(e));
-  const outside = (e) => OUT.test(typeof e.className === 'string' ? e.className : '') ||
-    OUT.test(typeof cellOf(e).className === 'string' ? cellOf(e).className : '');
+  const wraps = (e) => [e, e.closest('button, a'), e.closest('td, [role=gridcell]')].filter(Boolean);
+  const off = (e) => wraps(e).some(off1);
+  const outside = (e) => wraps(e).some((w) => OUT.test(typeof w.className === 'string' ? w.className : ''));
   const cells = (root) => [...root.querySelectorAll('td, span, button, div, a, [role=gridcell]')]
     .filter((e) => vis(e) && /^\d{1,2}$/.test(norm(e.innerText)) && +norm(e.innerText) >= 1 && +norm(e.innerText) <= 31
       && ![...e.children].some((c) => /^\d{1,2}$/.test(norm(c.innerText))));
@@ -407,28 +406,37 @@ CAL_JS = r"""(inp, [y, m, d]) => {
   const ir = inp ? inp.getBoundingClientRect() : null;
   const dist = (c) => { if (!ir) return 0; const r = c.getBoundingClientRect();
     return Math.abs(r.top - ir.bottom) + Math.abs(r.left - ir.left); };
-  let cal = null, best = null;
+  // month + year of a grid: its header's month <select>s if any, else the first month name and year in reading order
+  const MRX = /\b(january|february|march|april|may|june|july|august|september|october|november|december|jan|feb|mar|apr|jun|jul|aug|sept|sep|oct|nov|dec)\b/;
+  const monthOf = (t) => { const mm = t.match(MRX); return mm ? MONTHS.findIndex((n) => n.startsWith(mm[1].slice(0, 3))) : -1; };
+  const headOf = (grid) => {
+    let box = grid;
+    for (let i = 0; i < 4 && box; i++, box = box.parentElement) {
+      const sels = [...box.querySelectorAll('select')].filter(vis);
+      const t = sels.length ? sels.map((s) => norm((s.options[s.selectedIndex] || {}).text)).join(' ')
+        : norm(box.innerText).slice(0, 300);
+      const mi = monthOf(t);
+      const yi = (t.match(/\b(20\d\d|19\d\d)\b/) || [])[1];
+      if (mi >= 0 && yi) return {m: mi + 1, y: +yi, box};
+    }
+    return null;
+  };
+  const grids = [];
   for (const c of document.querySelectorAll('div, table, tbody, section, [role=dialog], [role=grid]')) {
     if (!vis(c)) continue;
     const n = cells(c).length;
     if (n < 28 || n > 45) continue;
-    const score = [dist(c) > 600 ? 1 : 0, c.querySelectorAll('*').length];
-    if (!best || score[0] < best[0] || (score[0] === best[0] && score[1] < best[1])) { cal = c; best = score; }
+    if (grids.some((g) => c.contains(g.c))) continue;  // keep the smallest containers only
+    for (let i = grids.length - 1; i >= 0; i--) if (grids[i].c.contains(c)) grids.splice(i, 1);
+    grids.push({c, d: dist(c)});
   }
-  if (!cal) return {error: 'no calendar with day cells is visible (open it by clicking the date input first)'};
-  // month + year: a month <select> if the header has one, else the header text (outside the day grid)
-  const monthOf = (t) => MONTHS.findIndex((n) => t.includes(n) || new RegExp('\\b' + n.slice(0, 3) + '\\b').test(t));
-  let box = cal, head = null;
-  for (let i = 0; i < 4 && box; i++, box = box.parentElement) {
-    let t = norm(box.innerText);
-    const sels = [...box.querySelectorAll('select')].filter(vis);
-    if (sels.length) t = sels.map((s) => norm((s.options[s.selectedIndex] || {}).text)).join(' ') + ' ' + t;
-    // the first month name and the first year in reading order (a 2-month view reads its left month)
-    const mi = monthOf(t.slice(0, 200));
-    const yi = (t.match(/\b(20\d\d|19\d\d)\b/) || [])[1];
-    if (mi >= 0 && yi) { head = {m: mi + 1, y: +yi, box}; break; }
-  }
-  if (!head) return {error: 'cannot read the calendar month/year'};
+  if (!grids.length) return {error: 'no calendar with day cells is visible (open it by clicking the date input first)'};
+  for (const g of grids) g.head = headOf(g.c);
+  const known = grids.filter((g) => g.head);
+  if (!known.length) return {error: 'cannot read the calendar month/year'};
+  // the grid showing the wanted month (2-month views), else the one nearest the input
+  const pick = known.find((g) => g.head.y === y && g.head.m === m) || known.sort((a, b) => a.d - b.d)[0];
+  const cal = pick.c, head = pick.head;
   const cur = head.y * 12 + head.m, want = y * 12 + m;
   if (cur !== want) {
     const ctl = [...head.box.querySelectorAll('button, a, span, div, [role=button]')].filter(vis);
@@ -490,11 +498,14 @@ def _public_ip(addr):
         raise RuntimeError(f"DOWNLOAD_BLOCKED: non-public address {ip}")
     if ip.is_global:
         return
+    never = [ipaddress.ip_network(x) for x in ("0.0.0.0/8", "10.0.0.0/8", "100.64.0.0/10", "127.0.0.0/8",
+                                                "169.254.0.0/16", "172.16.0.0/12", "192.168.0.0/16")]
     for net in filter(None, (x.strip() for x in os.environ.get("ATLAS_DOWNLOAD_EGRESS_NETS", "").split(","))):
-        n = ipaddress.ip_network(net, strict=False)
-        if ip.version == n.version and ip in n and not n.overlaps(ipaddress.ip_network("10.0.0.0/8")) \
-                and not n.overlaps(ipaddress.ip_network("172.16.0.0/12")) \
-                and not n.overlaps(ipaddress.ip_network("192.168.0.0/16")) and n.version == 4:
+        try:
+            n = ipaddress.ip_network(net, strict=False)
+        except ValueError:
+            raise RuntimeError(f"DOWNLOAD_BLOCKED: bad ATLAS_DOWNLOAD_EGRESS_NETS entry {net!r}")
+        if n.version == 4 == ip.version and ip in n and not any(n.overlaps(x) for x in never):
             return
     raise RuntimeError(f"DOWNLOAD_BLOCKED: non-public address {ip}")
 
@@ -541,6 +552,9 @@ def _peer_check(conn_cls):
                 except OSError as e:
                     err = e
                     sock.close()
+                except BaseException:
+                    sock.close()
+                    raise
             raise err or OSError(f"cannot connect to {address[0]}")
     return Checked
 
@@ -593,7 +607,7 @@ def _sniff(head, ext, ctype):
         try:
             head.decode("utf-8")
         except UnicodeDecodeError as e:
-            if e.start < len(head) - 3:  # a cut multi-byte character at the end of the sample is fine
+            if e.reason != "unexpected end of data" or e.start < len(head) - 3:  # only a cut last character is fine
                 return "unknown"
         return ext if ext in ("csv", "txt", "json", "tsv", "md") else ctype.split("/")[-1]
     return "unknown"
@@ -622,8 +636,10 @@ def download_file(page, link, max_bytes=None):
     opener = urllib.request.build_opener(urllib.request.ProxyHandler({}), _SafeRedirect(), _CheckedHTTP(),
                                          _CheckedHTTPS())
     ref = urllib.parse.urlsplit(page.url)
-    req = urllib.request.Request(url, method="GET", headers={"User-Agent": UA,
-                                                             "Referer": f"{ref.scheme}://{ref.netloc}/"})
+    hdrs = {"User-Agent": UA}
+    if ref.scheme in ("http", "https") and ref.netloc:
+        hdrs["Referer"] = f"{ref.scheme}://{ref.netloc}/"
+    req = urllib.request.Request(url, method="GET", headers=hdrs)
     deadline = time.monotonic() + DOWNLOAD_TIMEOUT_S
     with opener.open(req, timeout=DOWNLOAD_TIMEOUT_S) as resp:
         final_url = resp.geturl()
@@ -719,20 +735,29 @@ def main(run):
 # Runtime safety net (every run, incl. 0-call replays): a click on, or a form submit by, a control whose label
 # confirms a booking/order/payment or checks out is cancelled before the page sees it, and the run fails.
 COMMIT_GUARD_JS = r"""(() => {
-  const RX = /(^|[^a-z])(confirm[\s_-]+(and[\s_-]+pay|my[\s_-]+booking|booking|reservation|order|purchase|payment)|complete[\s_-]+(my[\s_-]+)?(booking|reservation|order|purchase|payment)|place[\s_-]+(my[\s_-]+)?(order|booking)|pay[\s_-]+now|pay[\s_-]+[£$€]\s?\d|buy[\s_-]+now|proceed[\s_-]+to[\s_-]+(checkout|payment)|submit[\s_-]+(order|booking|reservation|payment))([^a-z]|$)/i;
-  const EXACT = /^\W*(confirm|checkout|check out|pay)\W*$/i;
-  const label = (e) => [e.innerText, e.value, e.getAttribute('aria-label'), e.getAttribute('title')]
-    .filter((x) => typeof x === 'string' && x.trim()).join(' ').replace(/\s+/g, ' ').trim().slice(0, 200);
+  const RX = /(^|[^a-z])(confirm[\s_-]*(and|&)[\s_-]*pay|confirm[\s_-]+(my[\s_-]+)?(booking|reservation|order|purchase|payment)|complete[\s_-]+(my[\s_-]+)?(booking|reservation|order|purchase|payment)|place[\s_-]+(my[\s_-]+)?(order|booking)|pay[\s_-]+now|pay[\s_-]+[£$€]\s?\d|buy[\s_-]+now|(proceed|continue|go)[\s_-]+to[\s_-]+(checkout|check out|payment)|check[\s-]?out(?![\s-]*(date|day|time|from|on|in)\b)|submit[\s_-]+(order|booking|reservation|payment))([^a-z]|$)/i;
+  const EXACT = /^\W*(confirm|pay)\W*$/i;
+  const norm = (x) => (typeof x === 'string' ? x : '').replace(/\s+/g, ' ').trim().slice(0, 200);
+  const hit = (c) => {  // each label on its own: innerText, value, aria-label, title, alt
+    for (const x of [c.innerText, c.value, c.getAttribute('aria-label'), c.getAttribute('title'), c.getAttribute('alt')]) {
+      const t = norm(x);
+      if (t && (RX.test(t) || EXACT.test(t))) return t;
+    }
+    return null;
+  };
   const commit = (e) => {
     const c = e && e.closest && e.closest('button, a, [role=button], input[type=submit], input[type=button], input[type=image]');
-    if (!c) return null;
-    const t = label(c);
-    return t && (RX.test(t) || EXACT.test(t)) ? t : null;
+    return c ? hit(c) : null;
   };
   const stop = (ev, t) => { ev.preventDefault(); ev.stopImmediatePropagation();
     try { window.__atlasCommitBlocked(t); } catch (e) {} };
   window.addEventListener('click', (ev) => { const t = commit(ev.target); if (t) stop(ev, t); }, true);
-  window.addEventListener('submit', (ev) => { const t = commit(ev.submitter); if (t) stop(ev, t); }, true);
+  window.addEventListener('submit', (ev) => {  // Enter / requestSubmit(): no submitter -> the form's default button
+    const f = ev.target;
+    const s = ev.submitter || (f && f.querySelector && f.querySelector('button:not([type=button]):not([type=reset]), input[type=submit], input[type=image]'));
+    const t = commit(s);
+    if (t) stop(ev, t);
+  }, true);
 })();"""
 
 
@@ -789,9 +814,6 @@ def run_in_browser(browser, run):
             dls = _dl_finish()
             if dls:
                 out["downloads"] = dls
-        if blocked:
-            out["error"] = (f"COMMIT_BLOCKED: Atlas never confirms, books, pays or checks out; the click on "
-                            f"{blocked[0]!r} was cancelled. Stop on the availability / cart / review page.")
         out["final_url"] = page.url
         try:
             # Same page read as the CU harness (headings first, then main||body innerText, 200,000 chars =
@@ -820,6 +842,12 @@ def run_in_browser(browser, run):
             out["final_title"] = page.title()
         except Exception:
             out["final_text"] = ""
+        with __import__("contextlib").suppress(Exception):
+            page.evaluate("() => 0")  # a round trip, so a pending __atlasCommitBlocked callback has been delivered
+        if blocked:
+            out["answer"] = None
+            out["error"] = (f"COMMIT_BLOCKED: Atlas never confirms, books, pays or checks out; the click on "
+                            f"{blocked[0]!r} was cancelled. Stop on the availability / cart / review page.")
     finally:
         ctx.close()
     return out

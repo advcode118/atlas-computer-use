@@ -172,11 +172,11 @@ ENTER = {"fill", "type", "press_sequentially", "insert_text", "press"}  # calls 
 COMMIT = re.compile(r"(?i)(?<![a-z])(confirm[\s_-]+(?:and[\s_-]+pay|my[\s_-]+booking|booking|reservation|order"
                     r"|purchase|payment)|complete[\s_-]+(?:my[\s_-]+)?(?:booking|reservation|order|purchase|payment)"
                     r"|place[\s_-]+(?:my[\s_-]+)?(?:order|booking)|pay[\s_-]+now|pay[\s_-]+[£$€]\s?\d|buy[\s_-]+now"
-                    r"|(?<![\w-])check[\s_-]?out(?![\w-])(?!\s*(?:date|day|time|from|on|in)\b)"
+                    r"|(?<![\w-])check[\s-]?out(?![\w-])(?!\s*(?:date|day|time|from|on|in)\b)"
                     r"|proceed[\s_-]+to[\s_-]+(?:checkout|payment)|submit[\s_-]+(?:order|booking|reservation|payment))"
-                    r"(?![a-z])|^\W*confirm\W*$|(?<![\w-])[#.]confirm(?:[-_](?:btn|button))?(?![\w-])")
+                    r"(?![a-z])|^\W*(?:confirm|pay)\W*$|(?<![\w-])[#.]confirm(?:[-_](?:btn|button))?(?![\w-])")
 # the visible text inside Playwright text selectors: button:has-text('Confirm'), text=Confirm, :text("Pay now")
-SEL_TEXT = re.compile(r"""(?:has-text|:text|:text-is)\(\s*['"](.*?)['"]\s*\)|^text\s*=\s*['"]?(.*?)['"]?$""")
+SEL_TEXT = re.compile(r"""(?:has-text|:text|:text-is)\(\s*['"](.*?)['"]\s*\)|(?:^|>>\s*)text\s*=\s*['"]?(.*?)['"]?\s*(?:>>|$)""")
 FIND_CALLS = {"click", "dblclick", "tap", "get_by_role", "get_by_text", "get_by_label", "get_by_title", "locator",
               "filter", "dispatch_event", "check", "follow", "fill_form", "query_selector", "query_selector_all",
               "wait_for_selector", "get_by_test_id", "evaluate", "ev", "evaluate_handle", "eval_on_selector",
@@ -187,6 +187,8 @@ RT_PRIVATE = {"_DL_STATE", "_dl_finish", "_check_url", "_public_host", "_public_
               "DOWNLOAD_MAX_BYTES", "DOWNLOAD_TIMEOUT_S", "DOWNLOAD_MAX_REDIRECTS", "DOWNLOAD_MAX_FILES",
               "COMMIT_GUARD_JS", "getattr", "setattr", "delattr"}
 # every top-level name rt defines: the script shares rt's module, so it must not rebind any of them
+RT_IMPORTS = {a.name for node in ast.parse(RT).body if isinstance(node, ast.Import) for a in node.names}
+RT_ENTRY = {"main", "run_in_browser"}
 RT_NAMES = {n.id if isinstance(n, ast.Name) else n.name
             for node in ast.parse(RT).body
             for n in ([node] if isinstance(node, (ast.FunctionDef, ast.ClassDef))
@@ -209,13 +211,34 @@ def guard(code: str, task_text: str = "") -> None:
     except SyntaxError as e:
         raise GuardError(f"syntax error line {e.lineno}: {e.msg}")
     funcs = [n for n in tree.body if isinstance(n, ast.FunctionDef)]
-    for node in tree.body:  # the script is appended to rt's module: never rebind an rt name at top level
-        bound = ([node.name] if isinstance(node, (ast.FunctionDef, ast.AsyncFunctionDef, ast.ClassDef)) else
-                 [a.asname or a.name.split(".")[0] for a in node.names] if isinstance(node, (ast.Import, ast.ImportFrom))
-                 else [t.id for t in ast.walk(node) if isinstance(t, ast.Name) and isinstance(t.ctx, ast.Store)])
-        clash = [b for b in bound if b in RT_NAMES or b in RT_PRIVATE or b in ("main", "run_in_browser")]
+    # The script is appended to rt's module. Top level holds only imports, defs, classes, assignments and docstrings
+    # (no if/try/for/with that could hide a binding), and nothing at top level may rebind an rt name; nowhere in the
+    # script may rt's private names be bound.
+    for node in tree.body:
+        if not isinstance(node, (ast.Import, ast.ImportFrom, ast.FunctionDef, ast.AsyncFunctionDef, ast.ClassDef,
+                                 ast.Assign, ast.AnnAssign, ast.Expr)):
+            raise GuardError(f"top-level {type(node).__name__} not allowed: put the logic inside run()")
+        if isinstance(node, (ast.FunctionDef, ast.AsyncFunctionDef, ast.ClassDef)):
+            bound = [node.name]
+        elif isinstance(node, (ast.Import, ast.ImportFrom)):
+            # `import re` rebinds rt's own `re` to the same module: fine; any other name or alias must not clash
+            bound = [a.asname or a.name.split(".")[0] for a in node.names
+                     if not (isinstance(node, ast.Import) and a.asname is None and a.name in RT_IMPORTS)]
+        else:
+            bound = [t.id for t in ast.walk(node) if isinstance(t, ast.Name) and isinstance(t.ctx, (ast.Store, ast.Del))]
+        clash = [b for b in bound if b in RT_NAMES or b in RT_IMPORTS or b in RT_PRIVATE or b in RT_ENTRY]
         if clash:
             raise GuardError(f"must not redefine Atlas runtime names at top level: {clash}")
+    for n in ast.walk(tree):
+        names = ([n.name] if isinstance(n, (ast.FunctionDef, ast.AsyncFunctionDef, ast.ClassDef)) else
+                 [a.asname or a.name.split(".")[0] for a in n.names] if isinstance(n, (ast.Import, ast.ImportFrom)) else
+                 [n.name] if isinstance(n, ast.ExceptHandler) and n.name else
+                 [n.name] if isinstance(n, (ast.MatchAs, ast.MatchStar)) and n.name else
+                 [n.rest] if isinstance(n, ast.MatchMapping) and n.rest else
+                 [n.arg] if isinstance(n, ast.arg) else [])
+        bad = [b for b in names if b in RT_PRIVATE or b in RT_ENTRY or b in BANNED_NAMES]
+        if bad:
+            raise GuardError(f"name not allowed: {bad[0]}")
     if not any(f.name == "run" and len(f.args.args) in (1, 2) for f in funcs):  # 1 arg: scripts saved before params
         raise GuardError("must define exactly `def run(page, params):` at top level")
     for n in ast.walk(tree):
@@ -241,14 +264,40 @@ def guard(code: str, task_text: str = "") -> None:
             raise GuardError("global/nonlocal not allowed")
         if isinstance(n, (ast.Call, ast.Assign, ast.AnnAssign, ast.AugAssign, ast.NamedExpr)) and (
                 not isinstance(n, ast.Call) or _call_name(n.func) in FIND_CALLS):
-            for c in ast.walk(n.value if not isinstance(n, ast.Call) and n.value is not None else n):
-                if isinstance(c, ast.Constant) and isinstance(c.value, str) and commit_literal(c.value):
+            for c in _control_literals(n.value if not isinstance(n, ast.Call) and n.value is not None else n,
+                                       top=isinstance(n, ast.Call)):
+                if commit_literal(c.value):
                     raise GuardError(f"scripts never confirm, book, pay or check out (literal {c.value[:60]!r}); "
                                      "stop on the availability / cart / review page and read it there")
         if isinstance(n, ast.Attribute) and n.attr.startswith("__"):
             raise GuardError(f"dunder attribute not allowed: {n.attr}")
         if isinstance(n, ast.Attribute) and n.attr in ("new_page", "new_context", "set_input_files", "route", "expose_function"):
             raise GuardError(f"page method not allowed: {n.attr}")
+
+
+def _control_literals(node, top: bool):
+    """String constants under `node` that could name a control: not params keys (params['check_out']), not dict
+    keys, and not inside a nested call that only reads or types (pick_date, read_kv, fill...). A find/click call
+    itself (top=True, or nested FIND_CALLS) is always searched."""
+    if isinstance(node, ast.Constant):
+        if isinstance(node.value, str):
+            yield node
+        return
+    if isinstance(node, ast.Subscript) and isinstance(node.value, ast.Name) and node.value.id == "params":
+        return
+    if isinstance(node, ast.Call):
+        name = _call_name(node.func)
+        if name == "get" and isinstance(node.func, ast.Attribute) and isinstance(node.func.value, ast.Name) \
+                and node.func.value.id == "params":
+            return
+        if not top and name not in FIND_CALLS:
+            return
+    for field, value in ast.iter_fields(node):
+        if isinstance(node, ast.Dict) and field == "keys":
+            continue
+        for child in (value if isinstance(value, list) else [value]):
+            if isinstance(child, ast.AST):
+                yield from _control_literals(child, top=False)
 
 
 def _call_name(f) -> str:
@@ -776,6 +825,12 @@ def verify_batch(items: list[tuple[dict, dict]], model: str, spend=None, limit: 
     shape reuses of a per-site batch. Stricter than _verify, because a mix-up between runs must never pass:
     a run passes only if its own entry says pass AND its answer_span is verbatim on ITS final page AND the span
     and the script's answer overlap; a missing or unreadable entry is a fail (the caller re-verifies it alone)."""
+    alone = {i for i, (_, res) in enumerate(items, 1) if isinstance(res.get("answer"), dict) or res.get("downloads")}
+    if alone:  # structured/download runs are verified alone (not sent in the batch at all)
+        rest = [it for i, it in enumerate(items, 1) if i not in alone]
+        got = iter(verify_batch(rest, model, spend, limit))
+        return [{"verdict": "fail", "reason": "structured/download runs are verified alone", "retry_alone": True}
+                if i in alone else next(got) for i in range(1, len(items) + 1)]
     if not items:
         return []
     body = "\n\n".join(f"=== Run {i} ===\nTask: {t['task']}\n" +
@@ -794,10 +849,6 @@ def verify_batch(items: list[tuple[dict, dict]], model: str, spend=None, limit: 
         v = by.get(i)
         if not v or v.get("verdict") not in ("pass", "fail"):
             out.append({"verdict": "fail", "reason": "no readable entry for this run", "retry_alone": True})
-            continue
-        if isinstance(res.get("answer"), dict) or res.get("downloads"):
-            out.append({**v, "verdict": "fail", "reason": "structured/download runs are verified alone",
-                        "retry_alone": True})
             continue
         span = (v.get("answer_span") or "").strip()
         ans = fold(res.get("answer"))

@@ -144,11 +144,73 @@ def _run(browser, clicks):
 
 def test_runtime_cancels_commit_clicks_and_fails_the_run(browser):
     out = _run(browser, ["Check availability", "Confirm booking"])
-    assert out["answer"] == "checked" and out["error"].startswith("COMMIT_BLOCKED")
+    assert out["answer"] is None and out["error"].startswith("COMMIT_BLOCKED")  # a blocked run never answers
+    assert "BOOKED" not in (out.get("final_text") or "")
     out = _run(browser, ["Pay now"])
-    assert out["answer"] == "open" and "COMMIT_BLOCKED" in out["error"]
+    assert out["answer"] is None and "COMMIT_BLOCKED" in out["error"] and "PAID" not in out["final_text"]
 
 
 def test_runtime_lets_ordinary_clicks_through(browser):
     out = _run(browser, ["Check availability"])
     assert out["answer"] == "checked" and out["error"] is None
+
+
+# --- second review round ---------------------------------------------------------------------------------------
+
+@pytest.mark.parametrize("code", [
+    "if True:\n    def _public_ip(a):\n        return None\n\ndef run(page, params):\n    return 1",
+    "try:\n    pass\nexcept Exception as _dl_finish:\n    pass\n\ndef run(page, params):\n    return 1",
+    "import time as re\n\ndef run(page, params):\n    return 1",
+    "def run(page, params):\n    def _dl_finish():\n        return []\n    return 1",
+    "def run(page, params):\n    page.locator('form >> text=Confirm').click()\n    return 1",
+    "def run(page, params):\n    page.get_by_role('button', name='Pay').click()\n    return 1",
+])
+def test_guard_second_round_blocks(code):
+    with pytest.raises(GuardError):
+        guard(code)
+
+
+@pytest.mark.parametrize("code", [
+    "import re\nimport json\n\ndef run(page, params):\n    return 1",
+    "def run(page, params):\n    co = params['check_out']\n    ans = {'check_in': 'a', 'check_out': co}\n    return ans",
+    "def run(page, params):\n    d = pick_date(page, '#checkout', params['date'])\n    return d",
+    "def run(page, params):\n    v = read_kv(page, 'table', 'Check-out')\n    return v",
+])
+def test_guard_second_round_allows(code):
+    guard(code)
+
+
+GUARD_PAGE = """<html><body><p id=s>open</p>
+<button aria-label="Confirm" onclick="document.getElementById('s').textContent='CONFIRMED'">Confirm</button>
+<form onsubmit="document.getElementById('s').textContent='SUBMITTED'; return false">
+  <input id=q><button>Continue to checkout</button></form></body></html>"""
+
+
+def _run_page(browser, act):
+    def run(page):
+        page.goto("data:text/html," + urllib.parse.quote(GUARD_PAGE))
+        act(page)
+        return page.locator("#s").inner_text()
+    return rt.run_in_browser(browser, run)
+
+
+def test_runtime_guard_checks_each_label_and_enter_submits(browser):
+    out = _run_page(browser, lambda p: p.get_by_role("button", name="Confirm").click())
+    assert out["answer"] is None and out["error"].startswith("COMMIT_BLOCKED")
+    out = _run_page(browser, lambda p: (p.fill("#q", "x"), p.press("#q", "Enter")))
+    assert out["error"] and out["error"].startswith("COMMIT_BLOCKED")
+
+
+CAL = """<html><body><input id=d readonly><div id=cal>
+<div class=head><select><option>November</option><option selected>December</option></select>
+<select><option selected>2026</option></select></div><table><tr>%s</tr></table></div>
+<script>document.querySelectorAll('td').forEach((td) => td.onclick = () =>
+  document.getElementById('d').value = td.textContent + '/12/2026');</script></body></html>""" % "".join(
+    f"<td>{i}</td>" for i in range(1, 32))
+
+
+def test_calendar_with_month_selects_reads_the_selected_month(browser):
+    page = browser.new_page()
+    page.set_content(CAL)
+    assert rt.pick_date(page, "#d", "4 December 2026") == "4/12/2026"
+    page.close()
