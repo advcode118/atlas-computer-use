@@ -1,4 +1,5 @@
-import type { AtlasStats, ModelComparisonData } from "@/lib/stats";
+import type { ReactNode } from "react";
+import type { AtlasStats, GrokBotComparisonData } from "@/lib/stats";
 import {
   formatCalls,
   formatExactUsd,
@@ -7,15 +8,21 @@ import {
   formatRawSeconds,
   formatSecondsFixed,
 } from "@/lib/format";
+import { ArmLabel } from "./ArmLabel";
 
 interface KpiLedgerProps {
   hero: AtlasStats["hero"];
-  comparison: ModelComparisonData;
+  comparison: GrokBotComparisonData;
 }
 
 export function KpiLedger({ hero, comparison }: KpiLedgerProps) {
-  const repeat = comparison.totals.exactRepeat;
+  const warm = comparison.totals.warmRepeat;
+  const first = comparison.totals.firstVisit;
   const { arms, ratios } = comparison;
+  const warmAtlasCalls = warm.atlas.modelCalls ?? 0;
+  const warmAtlasUsd = warm.atlas.totalUsd ?? 0;
+  const firstAtlasUsd = first.atlas.totalUsd ?? 0;
+  const firstAtlasCalls = first.atlas.modelCalls ?? 0;
 
   const cells: ReadonlyArray<{
     id: string;
@@ -23,7 +30,7 @@ export function KpiLedger({ hero, comparison }: KpiLedgerProps) {
     valClass: string;
     value: string;
     label: string;
-    detail: string;
+    detail: ReactNode;
     href?: string;
   }> = [
     {
@@ -46,18 +53,33 @@ export function KpiLedger({ hero, comparison }: KpiLedgerProps) {
       id: "comparison-speed",
       ruleClass: "border-t-2 border-stage-border hover:border-copper",
       valClass: "text-warm-ink",
-      value: formatRatioX(ratios.repeatSpeedupTotal),
-      label: "faster on live repeats",
-      detail: `${arms.atlas.short} vs ${arms.baseline.short.toLowerCase()} (${comparison.model}) across ${comparison.sites} live sites (${formatRawSeconds(repeat.atlas.totalWallS)} vs ${formatRawSeconds(repeat.baseline.totalWallS)} total; medians ${formatRawSeconds(repeat.atlas.medianWallS)} vs ${formatRawSeconds(repeat.baseline.medianWallS)}, ${formatRatioX(ratios.repeatSpeedupMedian)})`,
+      value: formatRatioX(ratios.warmSpeedupTotal),
+      label: "faster on warm repeats",
+      detail: (
+        <>
+          <ArmLabel label={arms.atlas.label} /> vs <ArmLabel label={arms.baseline.label} /> across{" "}
+          {comparison.sites} live sites ({formatRawSeconds(warm.atlas.totalWallS)} vs{" "}
+          {formatRawSeconds(warm.baseline.totalWallS)} total; medians{" "}
+          {formatRawSeconds(warm.atlas.medianWallS)} vs{" "}
+          {formatRawSeconds(warm.baseline.medianWallS)}, {formatRatioX(ratios.warmSpeedupMedian)})
+        </>
+      ),
       href: "#comparison",
     },
     {
       id: "comparison-cost",
       ruleClass: "border-t-2 border-stage-border hover:border-copper",
       valClass: "text-warm-ink",
-      value: formatRatioX(ratios.repeatCostRatioTotal),
-      label: "cheaper on live repeats",
-      detail: `${arms.atlas.short} vs ${arms.baseline.short.toLowerCase()}: ${formatExactUsd(repeat.atlas.totalUsd)} vs ${formatExactUsd(repeat.baseline.totalUsd)} API-equivalent total across ${comparison.sites} exact repeats (${formatCalls(repeat.atlas.modelCalls)} vs ${formatCalls(repeat.baseline.modelCalls)})`,
+      value: `${formatExactUsd(warmAtlasUsd)} / ${warmAtlasCalls}`,
+      label: "model calls on warm repeats",
+      detail: (
+        <>
+          <ArmLabel label={arms.atlas.label} /> replays saved scripts at{" "}
+          {formatExactUsd(warmAtlasUsd)} and {warmAtlasCalls} model calls; first-visit cost{" "}
+          {formatExactUsd(firstAtlasUsd)} ({formatCalls(firstAtlasCalls)}).{" "}
+          <ArmLabel label={arms.baseline.label} /> cost not reported.
+        </>
+      ),
       href: "#comparison",
     },
   ];

@@ -1,24 +1,34 @@
-import type { AtlasStats, ModelComparisonData } from "@/lib/stats";
+import type { ReactNode } from "react";
+import type { AtlasStats, GrokBotComparisonData } from "@/lib/stats";
 import { formatSecondsFixed } from "@/lib/format";
 import { RailSection } from "./Rail";
 import { HeroChart } from "./HeroChart";
 import { KpiLedger } from "./KpiLedger";
+import { ArmLabel } from "./ArmLabel";
 
 interface HeroProps {
   hero: AtlasStats["hero"];
-  comparison: ModelComparisonData;
+  comparison: GrokBotComparisonData;
 }
-
-const NAV_LINKS = [
-  { href: "#benchmarks", label: "Head-to-head" },
-  { href: "#safety", label: "Held-out accuracy" },
-  { href: "#comparison", label: "Atlas vs the model alone" },
-  { href: "#how-it-works", label: "How it works" },
-  { href: "#method", label: "Method" },
-];
 
 export function Hero({ hero, comparison }: HeroProps) {
   const repeatTimePhrase = formatSecondsFixed(hero.repeatMedianS, 1).replace(/\s*s$/, " seconds");
+
+  const navLinks: ReadonlyArray<{ href: string; label: ReactNode }> = [
+    { href: "#benchmarks", label: "Head-to-head" },
+    { href: "#safety", label: "Held-out accuracy" },
+    {
+      href: "#comparison",
+      label: (
+        <>
+          <ArmLabel label={comparison.arms.baseline.label} /> vs{" "}
+          <ArmLabel label={comparison.arms.atlas.label} />
+        </>
+      ),
+    },
+    { href: "#how-it-works", label: "How it works" },
+    { href: "#method", label: "Method" },
+  ];
 
   return (
     <RailSection id="top" first>
@@ -34,7 +44,7 @@ export function Hero({ hero, comparison }: HeroProps) {
           aria-label="Page sections"
           className="flex flex-wrap items-center gap-x-5 gap-y-1.5 text-[13px] text-stone"
         >
-          {NAV_LINKS.map((item) => (
+          {navLinks.map((item) => (
             <a
               key={item.href}
               href={item.href}

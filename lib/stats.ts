@@ -47,6 +47,15 @@ function reqNum(obj: Record<string, unknown>, key: string, path: string): number
   return v;
 }
 
+function reqNullableNum(obj: Record<string, unknown>, key: string, path: string): number | null {
+  const v = obj[key];
+  if (v === null) return null;
+  if (typeof v !== "number" || !Number.isFinite(v)) {
+    throw new Error(`stats.json expected finite number or null at ${path}.${key}`);
+  }
+  return v;
+}
+
 function reqBool(obj: Record<string, unknown>, key: string, path: string): boolean {
   const v = obj[key];
   if (typeof v !== "boolean") {
@@ -223,103 +232,117 @@ export interface Heldout6Data {
   caveats: string[];
 }
 
-export interface ModelComparisonArmMeta {
+export interface GrokBotArmMeta {
   label: string;
   short: string;
-  setup: string;
 }
 
-export interface ModelComparisonRun {
+export interface GrokBotBaselineRun {
+  wallS: number;
+  modelCalls: number | null;
+  usd: number | null;
+  status: string;
+}
+
+export interface GrokBotAtlasRun {
   wallS: number;
   modelCalls: number;
   usd: number;
   status: string;
-  answer: string;
   how: string;
+  automapS: number | null;
 }
 
-export interface ModelComparisonPair {
-  baseline: ModelComparisonRun;
-  atlas: ModelComparisonRun;
+export interface GrokBotWarmRepeatPair {
+  baseline: GrokBotBaselineRun;
+  atlas: GrokBotAtlasRun;
+  speedup: number;
 }
 
-export interface ModelComparisonRow {
+export interface GrokBotFirstVisitPair {
+  baseline: GrokBotBaselineRun;
+  atlas: GrokBotAtlasRun;
+  atlasSlowerBy: number;
+}
+
+export interface GrokBotRow {
   id: string;
   site: string;
   task: string;
-  firstVisit: ModelComparisonPair;
-  exactRepeat: ModelComparisonPair;
+  answer: string;
+  warmRepeat: GrokBotWarmRepeatPair;
+  firstVisit: GrokBotFirstVisitPair;
 }
 
-export interface ModelComparisonFollowUp {
+export interface GrokBotFollowUp {
   site: string;
   task: string;
-  baseline: ModelComparisonRun;
-  atlas: ModelComparisonRun;
+  answer: string;
+  baseline: GrokBotBaselineRun;
+  atlas: GrokBotAtlasRun;
+  speedup: number;
 }
 
-export interface ModelComparisonPhaseArmTotal {
+export interface GrokBotPhaseArmTotal {
   totalWallS: number;
   medianWallS: number;
-  totalUsd: number;
-  modelCalls: number;
   verified: number;
   wrong: number;
+  totalUsd: number | null;
+  modelCalls: number | null;
 }
 
-export interface ModelComparisonPhaseTotal {
-  baseline: ModelComparisonPhaseArmTotal;
-  atlas: ModelComparisonPhaseArmTotal;
+export interface GrokBotPhaseTotal {
+  baseline: GrokBotPhaseArmTotal;
+  atlas: GrokBotPhaseArmTotal;
 }
 
-export interface ModelComparisonAllRunsArm {
+export interface GrokBotAllRunsArm {
   totalWallS: number;
-  totalUsd: number;
-  modelCalls: number;
+  totalUsd: number | null;
+  modelCalls: number | null;
   runs: number;
 }
 
-export interface ModelComparisonData {
-  stopgapNote: string;
-  source: string;
+export interface GrokBotComparisonData {
   date: string;
-  model: string;
   arms: {
-    baseline: ModelComparisonArmMeta;
-    atlas: ModelComparisonArmMeta;
+    baseline: GrokBotArmMeta;
+    atlas: GrokBotArmMeta;
+  };
+  armSetup: {
+    baseline: string;
+    atlas: string;
   };
   sites: number;
-  scope: string;
   phases: {
+    warmRepeat: string;
     firstVisit: string;
-    exactRepeat: string;
     followUp: string;
   };
-  rows: ModelComparisonRow[];
-  followUp: ModelComparisonFollowUp;
+  rows: GrokBotRow[];
+  followUp: GrokBotFollowUp;
   totals: {
-    firstVisit: ModelComparisonPhaseTotal;
-    exactRepeat: ModelComparisonPhaseTotal;
-    followUp: ModelComparisonPhaseTotal;
+    warmRepeat: GrokBotPhaseTotal;
+    firstVisit: GrokBotPhaseTotal;
     allRuns: {
-      baseline: ModelComparisonAllRunsArm;
-      atlas: ModelComparisonAllRunsArm;
+      baseline: GrokBotAllRunsArm;
+      atlas: GrokBotAllRunsArm;
     };
   };
   ratios: {
-    repeatSpeedupTotal: number;
-    repeatSpeedupMedian: number;
-    repeatCostRatioTotal: number;
-    firstVisitAtlasSlowdownTotal: number;
-    firstVisitAtlasSlowdownMedian: number;
+    warmSpeedupTotal: number;
+    warmSpeedupMedian: number;
+    firstVisitAtlasSlowerTotal: number;
+    firstVisitAtlasSlowerMedian: number;
     followUpSpeedup: number;
   };
-  usdNote: string;
+  pricingNote: string;
   windows: {
     atlas: string;
-    baselineFirstVisit: string;
-    baselineRepeatAndFollowUp: string;
+    baseline: string;
   };
+  code: string;
   caveats: string[];
 }
 
@@ -388,7 +411,7 @@ export interface AtlasStats {
     };
   };
   heldout6: Heldout6Data;
-  modelComparison: ModelComparisonData;
+  grokbotComparison: GrokBotComparisonData;
   lookFallback: {
     prTag: string;
     prNumber: string;
@@ -419,177 +442,182 @@ export interface AtlasStats {
   relatedPrs: string[];
 }
 
-function parseModelComparisonRun(raw: Record<string, unknown>, path: string): ModelComparisonRun {
+function parseGrokBotBaselineRun(
+  raw: Record<string, unknown>,
+  path: string
+): GrokBotBaselineRun {
+  return {
+    wallS: reqNum(raw, "wall_s", path),
+    modelCalls: reqNullableNum(raw, "model_calls", path),
+    usd: reqNullableNum(raw, "usd", path),
+    status: reqStr(raw, "status", path),
+  };
+}
+
+function parseGrokBotAtlasRun(raw: Record<string, unknown>, path: string): GrokBotAtlasRun {
   return {
     wallS: reqNum(raw, "wall_s", path),
     modelCalls: reqNum(raw, "model_calls", path),
     usd: reqNum(raw, "usd", path),
     status: reqStr(raw, "status", path),
-    answer: reqStr(raw, "answer", path),
     how: reqStr(raw, "how", path),
+    automapS: reqNullableNum(raw, "automap_s", path),
   };
 }
 
-function parseModelComparisonPair(
+function parseGrokBotPhaseArmTotal(
   raw: Record<string, unknown>,
   path: string
-): ModelComparisonPair {
-  return {
-    baseline: parseModelComparisonRun(reqObj(raw, "baseline", path), `${path}.baseline`),
-    atlas: parseModelComparisonRun(reqObj(raw, "atlas", path), `${path}.atlas`),
-  };
-}
-
-function parseModelComparisonPhaseArmTotal(
-  raw: Record<string, unknown>,
-  path: string
-): ModelComparisonPhaseArmTotal {
+): GrokBotPhaseArmTotal {
   return {
     totalWallS: reqNum(raw, "total_wall_s", path),
     medianWallS: reqNum(raw, "median_wall_s", path),
-    totalUsd: reqNum(raw, "total_usd", path),
-    modelCalls: reqNum(raw, "model_calls", path),
     verified: reqNum(raw, "verified", path),
     wrong: reqNum(raw, "wrong", path),
+    totalUsd: reqNullableNum(raw, "total_usd", path),
+    modelCalls: reqNullableNum(raw, "model_calls", path),
   };
 }
 
-function parseModelComparisonPhaseTotal(
-  raw: Record<string, unknown>,
-  path: string
-): ModelComparisonPhaseTotal {
+function parseGrokBotPhaseTotal(raw: Record<string, unknown>, path: string): GrokBotPhaseTotal {
   return {
-    baseline: parseModelComparisonPhaseArmTotal(reqObj(raw, "baseline", path), `${path}.baseline`),
-    atlas: parseModelComparisonPhaseArmTotal(reqObj(raw, "atlas", path), `${path}.atlas`),
+    baseline: parseGrokBotPhaseArmTotal(reqObj(raw, "baseline", path), `${path}.baseline`),
+    atlas: parseGrokBotPhaseArmTotal(reqObj(raw, "atlas", path), `${path}.atlas`),
   };
 }
 
-function parseModelComparisonAllRunsArm(
-  raw: Record<string, unknown>,
-  path: string
-): ModelComparisonAllRunsArm {
+function parseGrokBotAllRunsArm(raw: Record<string, unknown>, path: string): GrokBotAllRunsArm {
   return {
     totalWallS: reqNum(raw, "total_wall_s", path),
-    totalUsd: reqNum(raw, "total_usd", path),
-    modelCalls: reqNum(raw, "model_calls", path),
+    totalUsd: reqNullableNum(raw, "total_usd", path),
+    modelCalls: reqNullableNum(raw, "model_calls", path),
     runs: reqNum(raw, "runs", path),
   };
 }
 
-function parseModelComparison(root: Record<string, unknown>): ModelComparisonData {
-  const path = "model_comparison";
-  const mc = reqObj(root, "model_comparison", "root");
-  const armsRaw = reqObj(mc, "arms", path);
-  const parseArmMeta = (key: "baseline" | "atlas"): ModelComparisonArmMeta => {
+function parseGrokBotComparison(root: Record<string, unknown>): GrokBotComparisonData {
+  const path = "grokbot_comparison";
+  const gb = reqObj(root, "grokbot_comparison", "root");
+  const armsRaw = reqObj(gb, "arms", path);
+  const parseArmMeta = (key: "baseline" | "atlas"): GrokBotArmMeta => {
     const p = `${path}.arms.${key}`;
     const obj = reqObj(armsRaw, key, `${path}.arms`);
     return {
       label: reqStr(obj, "label", p),
       short: reqStr(obj, "short", p),
-      setup: reqStr(obj, "setup", p),
     };
   };
 
-  const phasesRaw = reqObj(mc, "phases", path);
-  const rows: ModelComparisonRow[] = reqArr(mc, "rows", path).map((item, idx) => {
+  const armSetupRaw = reqObj(gb, "arm_setup", path);
+  const phasesRaw = reqObj(gb, "phases", path);
+
+  const rows: GrokBotRow[] = reqArr(gb, "rows", path).map((item, idx) => {
     const p = `${path}.rows[${idx}]`;
     if (!isRecord(item)) throw new Error(`stats.json invalid object at ${p}`);
+    const warmRaw = reqObj(item, "warm_repeat", p);
+    const warmPath = `${p}.warm_repeat`;
+    const firstRaw = reqObj(item, "first_visit", p);
+    const firstPath = `${p}.first_visit`;
     return {
       id: reqStr(item, "id", p),
       site: reqStr(item, "site", p),
       task: reqStr(item, "task", p),
-      firstVisit: parseModelComparisonPair(reqObj(item, "first_visit", p), `${p}.first_visit`),
-      exactRepeat: parseModelComparisonPair(reqObj(item, "exact_repeat", p), `${p}.exact_repeat`),
+      answer: reqStr(item, "answer", p),
+      warmRepeat: {
+        baseline: parseGrokBotBaselineRun(
+          reqObj(warmRaw, "baseline", warmPath),
+          `${warmPath}.baseline`
+        ),
+        atlas: parseGrokBotAtlasRun(reqObj(warmRaw, "atlas", warmPath), `${warmPath}.atlas`),
+        speedup: reqNum(warmRaw, "speedup", warmPath),
+      },
+      firstVisit: {
+        baseline: parseGrokBotBaselineRun(
+          reqObj(firstRaw, "baseline", firstPath),
+          `${firstPath}.baseline`
+        ),
+        atlas: parseGrokBotAtlasRun(reqObj(firstRaw, "atlas", firstPath), `${firstPath}.atlas`),
+        atlasSlowerBy: reqNum(firstRaw, "atlas_slower_by", firstPath),
+      },
     };
   });
 
-  const followRaw = reqObj(mc, "follow_up", path);
+  const followRaw = reqObj(gb, "follow_up", path);
   const followPath = `${path}.follow_up`;
-  const followUp: ModelComparisonFollowUp = {
+  const followUp: GrokBotFollowUp = {
     site: reqStr(followRaw, "site", followPath),
     task: reqStr(followRaw, "task", followPath),
-    baseline: parseModelComparisonRun(
+    answer: reqStr(followRaw, "answer", followPath),
+    baseline: parseGrokBotBaselineRun(
       reqObj(followRaw, "baseline", followPath),
       `${followPath}.baseline`
     ),
-    atlas: parseModelComparisonRun(reqObj(followRaw, "atlas", followPath), `${followPath}.atlas`),
+    atlas: parseGrokBotAtlasRun(reqObj(followRaw, "atlas", followPath), `${followPath}.atlas`),
+    speedup: reqNum(followRaw, "speedup", followPath),
   };
 
-  const totalsRaw = reqObj(mc, "totals", path);
+  const totalsRaw = reqObj(gb, "totals", path);
   const totalsPath = `${path}.totals`;
   const allRunsRaw = reqObj(totalsRaw, "all_runs", totalsPath);
   const allRunsPath = `${totalsPath}.all_runs`;
 
-  const ratiosRaw = reqObj(mc, "ratios", path);
+  const ratiosRaw = reqObj(gb, "ratios", path);
   const ratiosPath = `${path}.ratios`;
-  const windowsRaw = reqObj(mc, "windows", path);
+  const windowsRaw = reqObj(gb, "windows", path);
   const windowsPath = `${path}.windows`;
 
   return {
-    stopgapNote: reqStr(mc, "stopgap_note", path),
-    source: reqStr(mc, "source", path),
-    date: reqStr(mc, "date", path),
-    model: reqStr(mc, "model", path),
+    date: reqStr(gb, "date", path),
     arms: {
       baseline: parseArmMeta("baseline"),
       atlas: parseArmMeta("atlas"),
     },
-    sites: reqNum(mc, "sites", path),
-    scope: reqStr(mc, "scope", path),
+    armSetup: {
+      baseline: reqStr(armSetupRaw, "baseline", `${path}.arm_setup`),
+      atlas: reqStr(armSetupRaw, "atlas", `${path}.arm_setup`),
+    },
+    sites: reqNum(gb, "sites", path),
     phases: {
+      warmRepeat: reqStr(phasesRaw, "warm_repeat", `${path}.phases`),
       firstVisit: reqStr(phasesRaw, "first_visit", `${path}.phases`),
-      exactRepeat: reqStr(phasesRaw, "exact_repeat", `${path}.phases`),
       followUp: reqStr(phasesRaw, "follow_up", `${path}.phases`),
     },
     rows,
     followUp,
     totals: {
-      firstVisit: parseModelComparisonPhaseTotal(
+      warmRepeat: parseGrokBotPhaseTotal(
+        reqObj(totalsRaw, "warm_repeat", totalsPath),
+        `${totalsPath}.warm_repeat`
+      ),
+      firstVisit: parseGrokBotPhaseTotal(
         reqObj(totalsRaw, "first_visit", totalsPath),
         `${totalsPath}.first_visit`
       ),
-      exactRepeat: parseModelComparisonPhaseTotal(
-        reqObj(totalsRaw, "exact_repeat", totalsPath),
-        `${totalsPath}.exact_repeat`
-      ),
-      followUp: parseModelComparisonPhaseTotal(
-        reqObj(totalsRaw, "follow_up", totalsPath),
-        `${totalsPath}.follow_up`
-      ),
       allRuns: {
-        baseline: parseModelComparisonAllRunsArm(
+        baseline: parseGrokBotAllRunsArm(
           reqObj(allRunsRaw, "baseline", allRunsPath),
           `${allRunsPath}.baseline`
         ),
-        atlas: parseModelComparisonAllRunsArm(
+        atlas: parseGrokBotAllRunsArm(
           reqObj(allRunsRaw, "atlas", allRunsPath),
           `${allRunsPath}.atlas`
         ),
       },
     },
     ratios: {
-      repeatSpeedupTotal: reqNum(ratiosRaw, "repeat_speedup_total", ratiosPath),
-      repeatSpeedupMedian: reqNum(ratiosRaw, "repeat_speedup_median", ratiosPath),
-      repeatCostRatioTotal: reqNum(ratiosRaw, "repeat_cost_ratio_total", ratiosPath),
-      firstVisitAtlasSlowdownTotal: reqNum(
-        ratiosRaw,
-        "first_visit_atlas_slowdown_total",
-        ratiosPath
-      ),
-      firstVisitAtlasSlowdownMedian: reqNum(
-        ratiosRaw,
-        "first_visit_atlas_slowdown_median",
-        ratiosPath
-      ),
+      warmSpeedupTotal: reqNum(ratiosRaw, "warm_speedup_total", ratiosPath),
+      warmSpeedupMedian: reqNum(ratiosRaw, "warm_speedup_median", ratiosPath),
+      firstVisitAtlasSlowerTotal: reqNum(ratiosRaw, "first_visit_atlas_slower_total", ratiosPath),
+      firstVisitAtlasSlowerMedian: reqNum(ratiosRaw, "first_visit_atlas_slower_median", ratiosPath),
       followUpSpeedup: reqNum(ratiosRaw, "follow_up_speedup", ratiosPath),
     },
-    usdNote: reqStr(mc, "usd_note", path),
+    pricingNote: reqStr(gb, "pricing_note", path),
     windows: {
       atlas: reqStr(windowsRaw, "atlas", windowsPath),
-      baselineFirstVisit: reqStr(windowsRaw, "baseline_first_visit", windowsPath),
-      baselineRepeatAndFollowUp: reqStr(windowsRaw, "baseline_repeat_and_follow_up", windowsPath),
+      baseline: reqStr(windowsRaw, "baseline", windowsPath),
     },
-    caveats: reqStrArr(mc, "caveats", path),
+    code: reqStr(gb, "code", path),
+    caveats: reqStrArr(gb, "caveats", path),
   };
 }
 
@@ -992,16 +1020,14 @@ function loadStats(): AtlasStats {
   const archRoadmap = reqStrArr(arch, "roadmap_not_built", "architecture");
   const nightlyInfo = extractNightlyInfo(archBuilt);
 
-  // Model comparison
-  const modelComparison = parseModelComparison(root);
-  const modelComparisonRaw = reqObj(root, "model_comparison", "root");
+  // Live paired comparison (grokbot_comparison)
+  const grokbotComparison = parseGrokBotComparison(root);
 
   // Provenance files (active rendered sections only) and Related PRs
   const provenance = extractProvenance({
     head_to_head: { sources: reqObj(h2h, "sources", "head_to_head") },
     heldout,
     look_fallback: look,
-    model_comparison: modelComparisonRaw,
   });
 
   // PR status
@@ -1075,7 +1101,7 @@ function loadStats(): AtlasStats {
       },
     },
     heldout6,
-    modelComparison,
+    grokbotComparison,
     lookFallback: {
       prTag: lookPrTag,
       prNumber: lookPrNumber,
