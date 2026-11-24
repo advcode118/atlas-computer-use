@@ -1,18 +1,12 @@
 import type { Metadata } from "next";
 import type { ReactNode } from "react";
-import { Figtree, IBM_Plex_Mono, Instrument_Serif } from "next/font/google";
+import { DM_Sans, Figtree, IBM_Plex_Mono, Instrument_Serif } from "next/font/google";
 import "./globals.css";
 
-const sans = Figtree({
+const dmSans = DM_Sans({
   subsets: ["latin"],
-  variable: "--font-figtree",
-});
-
-const serif = Instrument_Serif({
-  subsets: ["latin"],
-  weight: "400",
-  style: ["normal", "italic"],
-  variable: "--font-instrument",
+  weight: ["400", "500", "600", "700"],
+  variable: "--font-dm-sans",
 });
 
 const mono = IBM_Plex_Mono({
@@ -21,15 +15,31 @@ const mono = IBM_Plex_Mono({
   variable: "--font-plex",
 });
 
+/* Preserved for /runs and /desktop legacy routes */
+const figtree = Figtree({
+  subsets: ["latin"],
+  variable: "--font-figtree",
+});
+
+const instrumentSerif = Instrument_Serif({
+  subsets: ["latin"],
+  weight: "400",
+  style: ["normal", "italic"],
+  variable: "--font-instrument",
+});
+
 export const metadata: Metadata = {
-  title: "Computer-use optimisation",
+  title: "Atlas — map once, replay verified routes",
   description:
-    "Where computer-use time goes, three places to stand, and the open ways to run the owned loop. The clock is a sketch.",
+    "Audited benchmark and safety report for Atlas: no-model site mapping, checked script generation, fast zero-call replay, and honest abstention.",
 };
 
 export default function RootLayout({ children }: { children: ReactNode }) {
   return (
-    <html lang="en" className={`${sans.variable} ${serif.variable} ${mono.variable}`}>
+    <html
+      lang="en"
+      className={`${dmSans.variable} ${mono.variable} ${figtree.variable} ${instrumentSerif.variable}`}
+    >
       <body className="font-sans antialiased">{children}</body>
     </html>
   );

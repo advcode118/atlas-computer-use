@@ -1,6 +1,7 @@
 @import "tailwindcss";
 
 @theme {
+  /* Legacy tokens preserved for /runs, /desktop, app/sheet.tsx */
   --font-sans: var(--font-figtree), ui-sans-serif, system-ui, sans-serif;
   --font-serif: var(--font-instrument), ui-serif, Georgia, serif;
   --font-mono: var(--font-plex), ui-monospace, monospace;
@@ -13,6 +14,24 @@
   --color-amber-muted: #4a3b12;
   --color-lime: #d6ff4a;
   --color-gap: #ff6b4a;
+
+  /* D8 Warm Carbon & Copper tokens (Atlas investor page) */
+  --font-d8-sans: var(--font-dm-sans), ui-sans-serif, system-ui, sans-serif;
+  --font-d8-mono: var(--font-plex), ui-monospace, monospace;
+  --color-bg: #100d0b;
+  --color-surface: #171310;
+  --color-surface-2: #1c1714;
+  --color-stage: #16120f;
+  --color-stage-border: #2a231d;
+  --color-hairline: rgba(244, 239, 232, 0.1);
+  --color-warm-ink: #f4efe8;
+  --color-stone: #a89f95;
+  --color-faint: #8a8177;
+  --color-copper: #e87a48;
+  --color-copper-soft: #f4b08e;
+  --color-sage: #6ee7b7;
+  --color-baseline: #4a4038;
+  --color-wrong: #df7171;
 }
 
 html {
@@ -40,5 +59,134 @@ body {
 }
 
 section[id] {
-  scroll-margin-top: 8rem;
+  scroll-margin-top: 5.5rem;
+}
+
+/* Scoped D8 Warm Carbon & Copper page styles */
+.d8-page {
+  min-height: 100vh;
+  background-color: var(--color-bg);
+  background-image: none;
+  color: var(--color-warm-ink);
+  font-family: var(--font-d8-sans);
+  line-height: 1.55;
+  overflow-x: clip;
+}
+
+.d8-page ::selection {
+  background: var(--color-copper);
+  color: var(--color-bg);
+}
+
+.d8-page .font-data {
+  font-family: var(--font-d8-mono);
+  font-variant-numeric: tabular-nums;
+}
+
+.d8-page :is(a, button, summary, input, [tabindex]):focus-visible {
+  outline: 2px solid var(--color-warm-ink);
+  outline-offset: 2px;
+  border-radius: 6px;
+}
+
+.d8-hero-h1 {
+  font-size: clamp(2.15rem, 4.3vw, 3.125rem);
+  font-weight: 600;
+  letter-spacing: -0.035em;
+  line-height: 1.05;
+  color: var(--color-warm-ink);
+}
+
+.d8-section-h2 {
+  font-size: clamp(1.55rem, 2.8vw, 2.05rem);
+  font-weight: 600;
+  letter-spacing: -0.028em;
+  line-height: 1.15;
+  color: var(--color-warm-ink);
+}
+
+.d8-kpi-val {
+  font-size: clamp(1.75rem, 2.7vw, 2.1rem);
+  font-weight: 600;
+  letter-spacing: -0.035em;
+  line-height: 1.05;
+  font-variant-numeric: tabular-nums;
+}
+
+.d8-stage {
+  background-color: var(--color-stage);
+  border: 1px solid var(--color-stage-border);
+  border-radius: 20px;
+  background-image: radial-gradient(rgba(244, 239, 232, 0.07) 1px, transparent 1px);
+  background-size: 14px 14px;
+}
+
+.d8-stage-dashed {
+  background-color: var(--color-stage);
+  border: 1px dashed rgba(244, 239, 232, 0.22);
+  border-radius: 20px;
+  background-image: radial-gradient(rgba(244, 239, 232, 0.06) 1px, transparent 1px);
+  background-size: 14px 14px;
+}
+
+.d8-bar-fill {
+  transition: width 400ms cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .d8-bar-fill {
+    transition: none;
+  }
+}
+
+/* Hatch swatch utility for HTML elements (45deg warm stone hatch + light outline) */
+.abstain-swatch {
+  display: inline-block;
+  width: 12px;
+  height: 12px;
+  border: 1px solid var(--color-stone);
+  border-radius: 3px;
+  background-color: var(--color-stage);
+  background-image: repeating-linear-gradient(
+    -45deg,
+    var(--color-faint) 0px,
+    var(--color-faint) 1.5px,
+    transparent 1.5px,
+    transparent 4.5px
+  );
+  vertical-align: -1px;
+  flex-shrink: 0;
+}
+
+.abstain-bar {
+  border: 1px solid var(--color-stone);
+  background-color: var(--color-stage);
+  background-image: repeating-linear-gradient(
+    -45deg,
+    var(--color-faint) 0px,
+    var(--color-faint) 1.5px,
+    transparent 1.5px,
+    transparent 5px
+  );
+}
+
+/* Page-check fail pattern (right text, wrong page — counted as fail): dotted outline + dot fill */
+.pagefail-swatch {
+  display: inline-block;
+  width: 12px;
+  height: 12px;
+  border: 1.5px dotted #d6c7b2;
+  border-radius: 3px;
+  background-color: var(--color-surface-2);
+  background-image: radial-gradient(rgba(214, 199, 178, 0.55) 1px, transparent 1px);
+  background-size: 4px 4px;
+  vertical-align: -1px;
+  flex-shrink: 0;
+}
+
+.pagefail-bar {
+  border: 1.5px dotted #d6c7b2;
+  background-color: var(--color-surface-2);
+  background-image: radial-gradient(rgba(214, 199, 178, 0.45) 1px, transparent 1px);
+  background-size: 5px 5px;
 }
