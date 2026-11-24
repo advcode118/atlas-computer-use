@@ -4,6 +4,7 @@ from __future__ import annotations
 import pytest
 
 from atlas.rt import NETWORKIDLE_CAP_MS, install_load_state_caps
+from atlas.scriptgen import GuardError, WRITER, guard
 
 
 class TimeoutError(Exception):
@@ -89,3 +90,25 @@ def test_goto_domcontentloaded_is_unchanged():
 
 def test_default_cap_matches_search_form():
     assert NETWORKIDLE_CAP_MS == 6000
+
+def test_writer_tells_the_model_not_to_wait_for_networkidle():
+    assert 'page.wait_for_load_state("networkidle")' not in WRITER
+    assert 'wait_for_load_state("networkidle")' not in WRITER
+    assert 'wait_for_load_state("domcontentloaded")' in WRITER
+    assert "wait_for_selector" in WRITER
+    assert "Do not wait for" in WRITER and "networkidle" in WRITER
+    assert "never a checkout, pay or confirm button" in WRITER
+
+
+def test_guard_still_rejects_a_checkout_selector():
+    with pytest.raises(GuardError, match="never confirm"):
+        guard("def run(page, params):\n    page.click('text=CHECKOUT')\n    return 1")
+
+
+def test_guard_allows_reading_the_cart_without_checkout():
+    guard(
+        "def run(page, params):\n"
+        "    goto(page, 'https://thepihut.com/cart')\n"
+        "    page.wait_for_selector('css=.cart-total, text=Total', timeout=10000)\n"
+        "    return {'item_name': read_field(page, '.name'), 'cart_total': read_field(page, '.total')}\n"
+    )

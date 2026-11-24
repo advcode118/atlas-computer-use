@@ -70,7 +70,7 @@ it, pages to the month, clicks the day; date_text like "4 December 2026"); downl
 the document an <a href> on the current page links to and returns {filename, extension, file_type, content_type,
 size_bytes, sha256} measured from the file (never goto() the file URL; return values as str, e.g.
 str(d["size_bytes"])); re, json, time. Anything else via the Playwright `page` object (page.get_by_role, page.get_by_text, page.locator,
-.click(), .fill(), page.wait_for_load_state("networkidle"), page.wait_for_selector, page.url).
+.click(), .fill(), page.wait_for_load_state("domcontentloaded"), page.wait_for_selector, page.url).
 
 Rules:
 - Start with goto(page, START_URL) unless a known page URL takes you straight to the target (prefer that: fewer steps).
@@ -95,7 +95,10 @@ Rules:
   "search" and "add to cart" are fine; stop on the availability / cart / review page and read the answer there.
 - Prefer map selectors and known URLs. When a needed element is not in the map, locate it by visible text or role
   (page.get_by_role("link", name=..., exact=True), page.get_by_text(...)); after clicks that change content, wait
-  (wait_for_load_state("networkidle") or wait_for_selector).
+  for the element you will read (wait_for_selector) or wait_for_load_state("domcontentloaded"). Do not wait for
+  networkidle: shops and other sites often keep analytics sockets open, so it hangs until the default timeout.
+  On a cart or availability page, wait for a line item or the total — never a checkout, pay or confirm button,
+  even just to find the cart.
 - Never type a password or credential that the task does not spell out (not one shown on the page, not an
   invented one). When the TASK itself gives one (e.g. "register with user name x and password Demo1234"), type
   exactly that value, written as a string literal in the code (not via params). If the page needs a sign-in the

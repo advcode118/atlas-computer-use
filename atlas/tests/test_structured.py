@@ -123,7 +123,8 @@ def test_slot_literals(code, params, hit):
 @pytest.mark.parametrize("call", ["page.get_by_role('button', name='Confirm booking').click()",
                                   "page.click('button.checkout')", "page.get_by_text('Place order').click()",
                                   "page.locator('text=Pay now').click()", "page.get_by_role('button', name='Confirm').click()",
-                                  "page.locator('button', has_text='Proceed to checkout').click()"])
+                                  "page.locator('button', has_text='Proceed to checkout').click()",
+                                  "page.click('text=CHECKOUT')"])
 def test_guard_never_commits(call):
     with pytest.raises(GuardError, match="never confirm"):
         guard(f"def run(page, params):\n    {call}\n    return 1")
