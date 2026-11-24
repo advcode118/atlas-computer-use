@@ -1,0 +1,60 @@
+#!/usr/bin/env node
+// Pairing check: key claims must render exactly as derived from data/stats.json
+// (complements verify-stats.mjs, whose number check is set membership).
+import { readFileSync } from "node:fs";
+const S = JSON.parse(readFileSync(new URL("../data/stats.json", import.meta.url)));
+const url = process.argv[2] || "http://localhost:3123/";
+const html = await (await fetch(url)).text();
+const text = html
+  .replace(/<script[\s\S]*?<\/script>|<style[\s\S]*?<\/style>/g, " ")
+  .replace(/<[^>]+>/g, " ")
+  .replace(/&amp;/g, "&")
+  .replace(/&#x27;|&apos;/g, "'")
+  .replace(/\s+/g, " ");
+const arms = S.head_to_head.denominator_40.arms;
+const bu = arms[0];
+const a = arms[1];
+const d = arms[4];
+const h0 = S.heldout.heldout5_r0;
+const h6 = S.heldout.heldout6;
+const m = S.mapping.demo5;
+const be = S.breakeven.matched_wolfram;
+const L = S.live_demo_5site.summary;
+const wikiRow = S.live_demo_5site.rows.find((r) => r.id === "wiki_birth");
+const leadMult = (s) => s.split(" ")[0].replace(/x$/i, "×");
+const need = [
+  `${bu.pass}/${bu.n}`,
+  `${a.pass}/${a.n}`,
+  `${d.pass}/${d.n}`,
+  `${bu.median_s} s`,
+  `${a.median_s} s`,
+  `${d.median_s} s`,
+  `$${bu.usd_per_task}`,
+  `$${d.usd_per_task}`,
+  leadMult(S.head_to_head.derived.repeat_vs_browser_use_median_speedup),
+  leadMult(S.head_to_head.derived.repeat_vs_browser_use_cost_ratio),
+  `${h0.correct_label_exact}/${h0.n}`,
+  `${h0.abstain} abstain`,
+  `${h6.grader_pass}/${h6.n}`,
+  `${h6.warm_median_s.toFixed(2)} s`,
+  `${h6.phase_A_first_visit_median_s.toFixed(2)} s`,
+  `${h6.automap_median_s.toFixed(1)} s`,
+  `${h6.warm_0_call_count}/${h6.warm_n}`,
+  `${m.pages} pages`,
+  `${be.atlas_median_s.toFixed(1)} s`,
+  `${be.baseline_median_s.toFixed(1)} s`,
+  `${L.sites_passed}/${L.sites}`,
+  `${L.wrong} wrong`,
+  `${L.zero_call_repeats}/${L.repeats_attempted}`,
+  `${wikiRow.warm.wall_s} s`,
+  `$${L.usd_notional_total.toFixed(2)}`,
+  `${L.model_calls_total} of ${L.call_cap}`,
+];
+let bad = 0;
+for (const n of need) {
+  const ok = text.includes(n);
+  if (!ok) bad++;
+  console.log(`${ok ? "PASS" : "FAIL"}: "${n}"`);
+}
+console.log(bad ? `${bad} headline claims missing` : `ALL ${need.length} HEADLINE CLAIMS RENDERED`);
+process.exit(bad ? 1 : 0);
