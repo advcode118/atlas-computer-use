@@ -766,6 +766,51 @@ COMMIT_GUARD_JS = r"""(() => {
 })();"""
 
 
+NETWORKIDLE_CAP_MS = 6000  # search_form already uses this; longer hangs on tracker sockets
+
+
+def install_load_state_caps(page, cap_ms=NETWORKIDLE_CAP_MS):
+    """Stop networkidle from hanging the default 30s on pages with long-lived trackers.
+
+    wait_for_load_state("networkidle") and goto(..., wait_until="networkidle") get a short cap;
+    a timeout is swallowed once the DOM is ready. Wait for a selector when a particular
+    element is required. Does not change commit/checkout blocking or verification.
+    """
+    orig_wait = page.wait_for_load_state
+    orig_goto = page.goto
+
+    def wait_for_load_state(*args, **kwargs):
+        state = args[0] if args else kwargs.get("state", "load")
+        if state == "networkidle":
+            timeout = kwargs.get("timeout", args[1] if len(args) > 1 else None)
+            cap = cap_ms if timeout is None else min(int(timeout), cap_ms)
+            kwargs = {**kwargs, "timeout": cap}
+            args = args[:1]  # drop a positional timeout so the cap wins
+            try:
+                return orig_wait(*args, **kwargs)
+            except Exception as e:  # noqa: BLE001
+                if "timeout" not in type(e).__name__.lower() and "timeout" not in str(e).lower():
+                    raise
+                try:
+                    orig_wait("domcontentloaded", timeout=min(cap, 10000))
+                except Exception:  # noqa: BLE001
+                    pass
+                return None
+        return orig_wait(*args, **kwargs)
+
+    def goto(url, **kwargs):
+        if kwargs.get("wait_until") == "networkidle":
+            kwargs = {**kwargs, "wait_until": "domcontentloaded"}
+            result = orig_goto(url, **kwargs)
+            wait_for_load_state("networkidle")
+            return result
+        return orig_goto(url, **kwargs)
+
+    page.wait_for_load_state = wait_for_load_state
+    page.goto = goto
+    return page
+
+
 def run_in_browser(browser, run):
     """One task in a fresh context of an open browser (used by main() and by the warm worker, atlas/worker.py)."""
     env = __import__("os").environ
@@ -792,6 +837,7 @@ def run_in_browser(browser, run):
             ctx.expose_function("__atlasCommitBlocked", lambda t: blocked.append(str(t)[:120]))
             ctx.add_init_script(COMMIT_GUARD_JS)
         page = ctx.new_page()
+        install_load_state_caps(page)
         # [method, url, main-frame navigation, sends a slot value]: read-only evidence for HTTP replay (compiled.py)
         reqs = out["requests"] = []
         vals = [str(v).casefold() for v in json.loads(env.get("ATLAS_PARAMS") or "{}").values() if str(v).strip()]
