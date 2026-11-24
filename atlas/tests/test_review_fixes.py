@@ -246,3 +246,30 @@ def test_calendar_month_select_with_text_year_and_outer_controls(browser):
     assert rt.pick_date(page, "#d", "4 December 2026") == "4/12"
     assert rt.pick_date(page, "#d", "7 January 2027") == "7/1"
     page.close()
+
+
+@pytest.mark.parametrize("code", [
+    "def f(*a: (run_in_browser := 1)):\n    pass\n\ndef run(page, params):\n    return 1",
+    "def f(**k: (PAGE_TEXT_JS := 1)):\n    pass\n\ndef run(page, params):\n    return 1",
+])
+def test_guard_vararg_annotations(code):
+    with pytest.raises(GuardError):
+        guard(code)
+
+
+CAL3 = """<html><body><input id=d readonly><div id=wrap>
+<div class=pane><button class=prev>&lt;</button><div class=head>December 2026</div><table><tr>%s</tr></table></div>
+<div class=pane2><div class=head2>January 2027</div><button class=next>&gt;</button><table><tr>%s</tr></table></div></div>
+<script>document.querySelector('.next').onclick = () => { document.querySelector('.head').textContent = 'January 2027';
+  document.querySelector('.head2').textContent = 'February 2027'; };
+document.querySelectorAll('td').forEach((td) => td.onclick = () => document.getElementById('d').value =
+  td.textContent + ' ' + td.closest('div').querySelector('div').textContent);</script>
+</body></html>""" % ("".join(f"<td>{i}</td>" for i in range(1, 32)), "".join(f"<td>{i}</td>" for i in range(1, 32)))
+
+
+def test_two_month_calendar_pages_with_a_split_header(browser):
+    page = browser.new_page()
+    page.set_content(CAL3)
+    # February is in neither pane: the left pane (nearest the input) pages forward using the right pane's 'next'
+    assert rt.pick_date(page, "#d", "3 February 2027") == "3 February 2027"
+    page.close()

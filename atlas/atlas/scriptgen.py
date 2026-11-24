@@ -223,7 +223,8 @@ def guard(code: str, task_text: str = "") -> None:
             outer = list(node.decorator_list) + (
                 list(node.bases) + [k.value for k in node.keywords] if isinstance(node, ast.ClassDef) else
                 list(node.args.defaults) + [d for d in node.args.kw_defaults if d is not None] +
-                [a.annotation for a in node.args.args + node.args.kwonlyargs + node.args.posonlyargs if a.annotation]
+                [a.annotation for a in node.args.args + node.args.kwonlyargs + node.args.posonlyargs
+                 + [x for x in (node.args.vararg, node.args.kwarg) if x] if a.annotation]
                 + ([node.returns] if node.returns else []))
             bound = [node.name] + [t.id for o in outer for t in ast.walk(o)
                                    if isinstance(t, ast.Name) and isinstance(t.ctx, ast.Store)]
@@ -265,7 +266,8 @@ def guard(code: str, task_text: str = "") -> None:
             mods = [a.name.split(".")[0] for a in n.names] if isinstance(n, ast.Import) else [(n.module or "").split(".")[0]]
             if any(mo not in ALLOWED_IMPORTS for mo in mods):
                 raise GuardError(f"import not allowed: {mods}")
-        if isinstance(n, ast.Name) and (n.id in BANNED_NAMES or n.id in RT_PRIVATE):
+        if isinstance(n, ast.Name) and (n.id in BANNED_NAMES or n.id in RT_PRIVATE
+                                        or (n.id in RT_ENTRY and not isinstance(n.ctx, ast.Load))):
             raise GuardError(f"name not allowed: {n.id}")
         if isinstance(n, (ast.Global, ast.Nonlocal)):
             raise GuardError("global/nonlocal not allowed")

@@ -440,14 +440,14 @@ CAL_JS = r"""(inp, [y, m, d]) => {
   const cal = pick.c, head = pick.head;
   const cur = head.y * 12 + head.m, want = y * 12 + m;
   if (cur !== want) {
-    // the month controls: in the grid's header box, else up to 3 levels out (2-month views share one pair)
-    let ctl = [], nb = head.box;
-    for (let i = 0; i < 4 && nb && !ctl.length; i++, nb = nb.parentElement)
-      ctl = [...nb.querySelectorAll('button, a, span, div, [role=button]')].filter(vis)
-        .filter((e) => /next|forward|→|›|>|»|prev|back|←|‹|<|«/i.test((e.getAttribute('aria-label') || '') + ' ' + (typeof e.className === 'string' ? e.className : '') + ' ' + norm(e.innerText).slice(0, 3)) && !(e.innerText || '').match(/\d/));
     const isNext = (e) => /next|forward|→|›|>|»/i.test((e.getAttribute('aria-label') || '') + ' ' + (typeof e.className === 'string' ? e.className : '') + ' ' + norm(e.innerText).slice(0, 3)) && !(e.innerText || '').match(/\d/);
     const isPrev = (e) => /prev|back|←|‹|<|«/i.test((e.getAttribute('aria-label') || '') + ' ' + (typeof e.className === 'string' ? e.className : '') + ' ' + norm(e.innerText).slice(0, 3)) && !(e.innerText || '').match(/\d/);
-    const b = ctl.filter(want > cur ? isNext : isPrev).filter((e) => !off(e)).sort((a, c) => a.innerText.length - c.innerText.length)[0];
+    const dir = want > cur ? isNext : isPrev;
+    // the control for this direction: in the grid's header box, else up to 3 levels out (2-month views)
+    let ctl = [], nb = head.box;
+    for (let i = 0; i < 4 && nb && !ctl.length; i++, nb = nb.parentElement)
+      ctl = [...nb.querySelectorAll('button, a, span, div, [role=button]')].filter(vis).filter(dir).filter((e) => !off(e));
+    const b = ctl.sort((a, c) => a.innerText.length - c.innerText.length)[0];
     if (!b) return {error: 'no ' + (want > cur ? 'next' : 'previous') + ' month control'};
     b.click();
     return {moved: want > cur ? 1 : -1};
