@@ -341,6 +341,12 @@ export interface AtlasStats {
     h6PageCheckFail: number;
     h6Model: string;
     heldoutWrongTotal: number;
+    heldoutTotalRuns: number;
+    heldoutTotalSites: number;
+    replayBestMedianS: number;
+    replayBestP90S: number;
+    replayRows: number;
+    h6WarmZeroCallMedianS: number;
     demo5Usd: number;
     demo5ModelCalls: number;
     demo5Pages: number;
@@ -622,7 +628,10 @@ function loadStats(): AtlasStats {
     /(\d+)\s+public\b[^()]*sites/i,
     "head_to_head site count"
   );
-  const h2hModel = cleanModelLabel(reqStr(h2h, "model", "head_to_head"));
+  const h2hModel = cleanModelLabel(reqStr(h2h, "model", "head_to_head")).replace(
+    /,?\s*both arms$/i,
+    ""
+  );
 
   const denom40 = reqObj(h2h, "denominator_40", "head_to_head");
   const rawArms = reqArr(denom40, "arms", "head_to_head.denominator_40");
@@ -1119,6 +1128,12 @@ function loadStats(): AtlasStats {
       h6Model: heldout6.model,
       h6FirstVisitS: heldout6.phaseAFirstVisitMedianS,
       heldoutWrongTotal: r0Round.wrong + heldout6.wrong,
+      heldoutTotalRuns: r0Round.n + heldout6.n,
+      heldoutTotalSites: h5SiteCount + heldout6.sites,
+      replayBestMedianS: replayConfigs[replayConfigs.length - 1].medianS,
+      replayBestP90S: replayConfigs[replayConfigs.length - 1].p90S,
+      replayRows: reqNum(replayBench, "rows", "head_to_head.replay_bench"),
+      h6WarmZeroCallMedianS: heldout6.warmZeroCallMedianS,
       demo5Usd: reqNum(demo5, "usd", "mapping.demo5"),
       demo5ModelCalls: reqNum(demo5, "model_calls", "mapping.demo5"),
       demo5Pages: reqNum(demo5, "pages", "mapping.demo5"),

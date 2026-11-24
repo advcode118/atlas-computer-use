@@ -167,10 +167,9 @@ export function HeroChart({ hero }: HeroChartProps) {
       </div>
 
       <p className="mt-2.5 border-t border-stage-border pt-3 text-[11px] leading-relaxed text-faint">
-        Tuned benchmark (dev3): same {hero.dev3N} tasks on {hero.dev3Sites} public sites,{" "}
-        {hero.dev3Model}, same grader; medians per task. Atlas was tuned on this set. Site maps
-        were built beforehand, so first-visit time excludes crawling; on unseen sites the first
-        visit including the no-model map takes {formatSecondsFixed(hero.h6FirstVisitS, 2)} (median, heldout6).
+        Same {hero.dev3N} tasks on {hero.dev3Sites} sites ({hero.dev3Model}, tuned benchmark with
+        pre-built maps). On never-seen sites including the 0-model crawl, first-visit median is{" "}
+        {formatSecondsFixed(hero.h6FirstVisitS, 2)}.
       </p>
     </div>
   );

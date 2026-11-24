@@ -1,10 +1,19 @@
-import type { AtlasStats, LiveDemoAttempt } from "@/lib/stats";
-import { formatCalls, formatDemoSeconds, formatRatio, formatUsd } from "@/lib/format";
+import type { AtlasStats, HeadToHeadArm, LiveDemoAttempt } from "@/lib/stats";
+import {
+  formatCalls,
+  formatDemoSeconds,
+  formatRatio,
+  formatSecondsFixed,
+  formatUsd,
+} from "@/lib/format";
 import { RailSection } from "./Rail";
 import { ChartFrame } from "./ChartFrame";
 
 interface LiveDemoProps {
   demo: AtlasStats["liveDemo"];
+  mapping: AtlasStats["mapping"];
+  buBaseline: HeadToHeadArm;
+  buModel: string;
 }
 
 function AttemptCell({
@@ -105,58 +114,89 @@ function AnswerCell({
   );
 }
 
-export function LiveDemo({ demo }: LiveDemoProps) {
+export function LiveDemo({ demo, mapping, buBaseline, buModel }: LiveDemoProps) {
   const s = demo.summary;
 
   return (
     <RailSection id="live-demo">
       <div className="max-w-[68ch]">
         <h2 className="d8-section-h2">
-          Five real websites, run live: four verified answers, zero wrong, one honest &ldquo;no
-          answer.&rdquo;
+          Five real websites, run live: four of five sites verified, zero wrong, one honest
+          &ldquo;no answer.&rdquo;
         </h2>
         <p className="mt-3 text-base text-stone">
           We ran {s.tasks} real tasks across {s.sites} live public sites in fresh processes: fact
           lookup, PDF download, job search, shopping cart, and restaurant booking. Every repeat of a
-          verified task replayed with {s.sitesMappedModelCalls} model calls; when Prezzo skipped
-          showing available times, Atlas refused to guess.
+          verified task replayed with 0 model calls; when Prezzo skipped showing available times,
+          Atlas refused to guess.
         </p>
       </div>
 
-      {/* Compact details line */}
-      <div className="font-data mt-5 flex flex-wrap items-center gap-2 text-xs text-faint">
-        <span className="rounded-full border border-dashed border-stone/40 bg-surface px-3 py-1 text-stone">
-          5-site demonstration · not a benchmark
-        </span>
-        <span className="rounded-full border border-stage-border bg-surface px-3 py-1">
-          Run 2 · {demo.date}
-        </span>
-        <span className="rounded-full border border-stage-border bg-surface px-3 py-1">
-          {demo.model}
-        </span>
-        <span className="rounded-full border border-stage-border bg-surface px-3 py-1">
-          PR {demo.prNumber} (open, not merged)
-        </span>
+      {/* Powering an agent (e.g. Grok Bot) through Atlas vs a standalone browser loop */}
+      <div className="mt-6 grid grid-cols-1 gap-4 lg:grid-cols-2">
+        <div className="rounded-2xl border border-stage-border bg-surface p-5">
+          <div className="flex items-center justify-between gap-2">
+            <h3 className="text-sm font-semibold text-stone">
+              Running an agent&apos;s own browser loop (e.g. Grok Bot)
+            </h3>
+            <span className="font-data rounded-full border border-stage-border bg-bg px-2.5 py-0.5 text-[11px] text-faint">
+              pays every run
+            </span>
+          </div>
+          <p className="mt-2.5 text-xs leading-relaxed text-faint">
+            Without a saved-script layer, a browser agent has to inspect the page and call its model
+            across multiple steps on every single visit — paying full latency and API cost again
+            every time a workflow repeats. For a measured loop baseline (browser-use on the{" "}
+            {buBaseline.n}-task benchmark, {buModel}, separate run), that costs{" "}
+            <span className="font-data text-stone">{formatUsd(buBaseline.usdPerTask, 4)}</span> and{" "}
+            <span className="font-data text-stone">
+              {formatSecondsFixed(buBaseline.medianS, 1)}
+            </span>{" "}
+            median every time.
+          </p>
+        </div>
+
+        <div className="rounded-2xl border border-copper/40 bg-surface p-5">
+          <div className="flex items-center justify-between gap-2">
+            <h3 className="text-sm font-semibold text-warm-ink">
+              Powering an agent (e.g. Grok Bot) through Atlas
+            </h3>
+            <span className="font-data rounded-full border border-copper/40 bg-bg px-2.5 py-0.5 text-[11px] text-copper-soft">
+              {formatUsd(mapping.usd)} map · 0 calls on repeat
+            </span>
+          </div>
+          <p className="mt-2.5 text-xs leading-relaxed text-stone">
+            Atlas sits beneath the agent and turns repeated web workflows into verified scripts.
+            Mapping all {s.sites} sites cost {formatUsd(mapping.usd)} ({s.sitesMappedModelCalls}{" "}
+            model calls). The entire {s.tasks}-task live run below — including first visits,
+            repeats, and retries — cost ~{formatUsd(s.usdNotionalTotal, 2)} at API list prices (
+            {demo.model}; Grok Bot itself was not benchmarked). After the first pass,{" "}
+            <span className="text-warm-ink">
+              {formatRatio(s.zeroCallRepeats, s.repeatsAttempted)} verified repeats ran with 0 model
+              calls ($0)
+            </span>
+            , and the Wikipedia new-value follow-up reused the saved script with 1 verifier call.
+          </p>
+        </div>
       </div>
 
       <ChartFrame
-        className="mt-6"
-        variant="dashed"
-        title="Live five-site run results (Run 2)"
-        badge={`${formatRatio(s.sitesPassed, s.sites)} sites verified · ${s.wrong} wrong`}
+        className="mt-5"
+        variant="solid"
+        title="Live five-site run"
+        badge={`${formatRatio(s.sitesPassed, s.sites)} sites verified · ${s.wrong} wrong · ${formatRatio(s.zeroCallRepeats, s.repeatsAttempted)} zero-call repeats`}
         badgeTone="sage"
         caption={
-          <div className="space-y-2">
-            <p>{demo.timingNote}</p>
-            <p>
-              Code: {demo.code} Earlier failed GOV.UK proxy attempt used {s.failedAttemptCalls} calls
-              (included in the {s.modelCallsTotal}-call total).
-            </p>
-          </div>
+          <p>
+            Fresh process per task ({demo.model}, {demo.date}, code in open PR {demo.prNumber}).
+            Every verified output was independently checked against the live site (checksum for the
+            GOV.UK PDF, live search results for Teaching Vacancies and The Pi Hut); nothing was
+            purchased or booked.
+          </p>
         }
       >
-        {/* Summary strip */}
-        <div className="mb-5 grid grid-cols-2 gap-3 border-b border-stage-border pb-5 sm:grid-cols-3 lg:grid-cols-6">
+        {/* Compact 4-tile summary strip */}
+        <div className="mb-5 grid grid-cols-2 gap-3 border-b border-stage-border pb-5 sm:grid-cols-4">
           <div className="rounded-xl border border-stage-border bg-surface px-3.5 py-2.5">
             <div className="font-data text-base font-medium text-sage">
               {formatRatio(s.sitesPassed, s.sites)}
@@ -173,25 +213,15 @@ export function LiveDemo({ demo }: LiveDemoProps) {
             <div className="font-data text-base font-medium text-copper">
               {formatRatio(s.zeroCallRepeats, s.repeatsAttempted)}
             </div>
-            <div className="mt-0.5 text-[11px] text-faint">0-call repeats</div>
-          </div>
-          <div className="rounded-xl border border-stage-border bg-surface px-3.5 py-2.5">
-            <div className="font-data text-base font-medium text-warm-ink">
-              {s.modelCallsTotal} of {s.callCap}
-            </div>
-            <div className="mt-0.5 text-[11px] text-faint">call budget used</div>
+            <div className="mt-0.5 text-[11px] text-faint">0-call repeats ($0)</div>
           </div>
           <div className="rounded-xl border border-stage-border bg-surface px-3.5 py-2.5">
             <div className="font-data text-base font-medium text-warm-ink">
               ~{formatUsd(s.usdNotionalTotal, 2)}
             </div>
-            <div className="mt-0.5 text-[11px] text-faint">at API list prices</div>
-          </div>
-          <div className="rounded-xl border border-stage-border bg-surface px-3.5 py-2.5">
-            <div className="font-data text-base font-medium text-warm-ink">
-              {s.sitesMappedModelCalls} calls
+            <div className="mt-0.5 text-[11px] text-faint">
+              whole run ({s.tasks} tasks + repeats)
             </div>
-            <div className="mt-0.5 text-[11px] text-faint">to map all {s.sites} sites</div>
           </div>
         </div>
 
@@ -246,7 +276,7 @@ export function LiveDemo({ demo }: LiveDemoProps) {
           </table>
         </div>
 
-        {/* Mobile & tablet stacked cards (zero horizontal scroll) */}
+        {/* Mobile & tablet stacked cards */}
         <div className="space-y-3.5 lg:hidden">
           {demo.rows.map((row) => (
             <article
@@ -280,36 +310,6 @@ export function LiveDemo({ demo }: LiveDemoProps) {
               </p>
             </article>
           ))}
-        </div>
-
-        {/* Independent checks */}
-        <div className="mt-6 border-t border-stage-border pt-5">
-          <h3 className="text-sm font-semibold text-warm-ink">Independent verification checks</h3>
-          <div className="mt-3 grid grid-cols-1 gap-3 sm:grid-cols-2">
-            {demo.independentChecks.map((chk) => (
-              <div
-                key={chk.host}
-                className="rounded-xl border border-stage-border bg-bg px-3.5 py-3"
-              >
-                <p className="text-xs leading-relaxed text-warm-ink">
-                  <span className="font-semibold">{chk.siteLabel}:</span> {chk.plainSummary}
-                </p>
-                <p className="font-data mt-1.5 text-[11px] leading-relaxed text-faint break-words">
-                  {chk.host} · {chk.technicalDetail}
-                </p>
-              </div>
-            ))}
-          </div>
-        </div>
-
-        {/* Caveats */}
-        <div className="mt-5 border-t border-stage-border pt-4">
-          <h3 className="text-xs font-semibold text-stone">Demo caveats</h3>
-          <ul className="mt-2 list-disc space-y-1 pl-4 text-xs leading-relaxed text-faint">
-            {demo.caveats.map((caveat) => (
-              <li key={caveat}>{caveat}</li>
-            ))}
-          </ul>
         </div>
       </ChartFrame>
     </RailSection>

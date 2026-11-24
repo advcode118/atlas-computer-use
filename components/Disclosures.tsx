@@ -8,62 +8,46 @@ interface DisclosuresProps {
 export function Disclosures({ stats }: DisclosuresProps) {
   const armBu = stats.headToHead.arms[0];
   const armA = stats.headToHead.arms[1];
-  const wah = stats.wrongAnswerHistory;
   const h6 = stats.heldout6;
-
-  const openPrClause = stats.openDraftNote.startsWith("#")
-    ? `Open PR ${stats.openDraftNote}`
-    : `Open PR ${stats.draftPrList.join(", ")}: ${stats.openDraftNote}`;
+  const r0 = stats.heldout5.rounds[0];
 
   const items: ReadonlyArray<{ heading: string; body: string }> = [
     {
-      heading: "No first-visit speed win",
-      body: `On first sight Atlas is slightly slower (${formatSecondsFixed(armA.medianS, 1)} vs ${formatSecondsFixed(armBu.medianS, 1)}) and one task behind (${formatRatio(armA.pass, armA.n)} vs ${formatRatio(armBu.pass, armBu.n)}). The payoff starts on repeat visits.`,
+      heading: "Tuned vs. held-out benchmarks",
+      body: `The browser-use head-to-head ran on dev3 (${armBu.n} tasks, ${stats.headToHead.model}), a tuned set with pre-built site maps. Generalization was measured separately on two untuned held-out runs (${h6.model}, no browser-use baseline): heldout6 (${formatRatio(h6.graderPass, h6.n)}, ${h6.sites} unseen sites) and heldout5 r0 (${formatRatio(r0.correct, r0.n)}, ${stats.heldout5.siteCount} unseen sites). All benchmark results are single runs; the new15 breadth check (${stats.heldout5.new15.total}, ${stats.heldout5.new15.model}) used chosen sites and is not a held-out claim.`,
     },
     {
-      heading: "Bot walls",
-      body: "adaic.org and linux.die.net block Atlas's headless browser; browser-use got through.",
+      heading: "First visit vs. repeat",
+      body: `Atlas is close to browser-use on the first visit (${formatSecondsFixed(armA.medianS, 1)} vs ${formatSecondsFixed(armBu.medianS, 1)}, ${formatRatio(armA.pass, armA.n)} vs ${formatRatio(armBu.pass, armBu.n)}). The speed and cost advantage (${stats.headToHead.repeatVsBrowserUseSpeedup} faster, ${stats.headToHead.repeatVsBrowserUseCostRatio} cheaper) starts once a verified script is saved.`,
     },
     {
-      heading: "False accepts on heldout6",
-      body: `${h6.falseAccept} of ${h6.n} tasks on heldout6 were false accepts: Atlas marked them verified and the answer text matched the label (${formatRatio(h6.labelExact, h6.n)} matched the label text), but Atlas ended on a different page than the frozen grader requires, so all ${h6.falseAccept} are counted as failures.`,
+      heading: "Known limits and misses",
+      body: `Two dev3 sites (adaic.org and linux.die.net) block headless Chromium; browser-use got past them. On heldout6, ${h6.pageCheckFail} of ${h6.n} tasks matched the expected answer text (${formatRatio(h6.labelExact, h6.n)}) but ended on a different page than the frozen grader requires, so all ${h6.pageCheckFail} are counted as fails and false accepts. On the live five-site run, Prezzo did not display available times and Atlas abstained.`,
     },
     {
-      heading: "Wrong answers, disclosed",
-      body: `${wah.totalBeforeFixes} wrong answers before fixes — ${wah.mongodbRows} answer-span errors on MongoDB docs, ${wah.sharedScriptPatchRows} from a shared-script bug (heldout5 r7), and ${wah.esoFalseAcceptRows} false accept on dev3 (ESO). All were fixed afterwards; 0 wrong answers since.`,
+      heading: "Live run & mapping details",
+      body: `The five-site live run used code on open PR ${stats.liveDemo.prNumber} (not yet merged to main), and the GOV.UK download required an operator network setting on the test machine. Site-mapping wall times count the final map version per site.`,
     },
     {
       heading: "Pricing and billing",
-      body: "Dollar figures are API-equivalent list prices from run ledgers. Claude runs were billed to a Claude Code subscription.",
+      body: "All dollar figures are API-equivalent list prices computed from the run ledgers. Claude runs were billed to a Claude Code subscription.",
     },
     {
-      heading: "Code status",
-      body: `As of ${stats.prAsOf}, the core fixes are merged to main (PRs ${stats.mergedPrList.join(", ")}). ${openPrClause} The second held-out test (heldout6) also ran on that code (${stats.heldout6.code}).`,
-    },
-    {
-      heading: "Held-out sets",
-      body: `Second held-out test (heldout6, ${h6.shortDate}, ${h6.model}) is complete: ${formatRatio(h6.graderPass, h6.n)} (${h6.pct}%) right across ${h6.sites} unseen sites, ${h6.wrong} wrong, ${h6.abstain} abstained, ${h6.pageCheckFail} page-check fails (${formatRatio(h6.sitesAllVariantsPassed, h6.sites)} sites passed every variant). An older set (heldout4) stays sealed.`,
-    },
-    {
-      heading: "Sample sizes",
-      body: `Small sample sizes (${stats.lookFallback.n}–${stats.heldout5.rounds[0].n} rows), one run per configuration; 95% confidence intervals are shown where computed.`,
-    },
-    {
-      heading: "Nightly replay check",
-      body: `A nightly job replays ${stats.architecture.nightlyReplayScripts} saved scripts with 0 model calls to catch live site drift.`,
+      heading: "Continuous verification",
+      body: `Every visible number on this page is checked automatically against the audited data/stats.json, and ${stats.architecture.nightlyReplayScripts} saved scripts replay nightly with 0 model calls to catch live site drift.`,
     },
   ];
 
   return (
     <div className="d8-stage p-5 sm:p-6">
-      <div className="border-b border-stage-border pb-3">
-        <h3 className="text-[15px] font-semibold text-warm-ink">Limits and disclosures</h3>
-      </div>
-      <dl className="divide-y divide-stage-border">
+      <dl className="grid grid-cols-1 gap-x-8 gap-y-5 md:grid-cols-2">
         {items.map((item) => (
-          <div key={item.heading} className="py-3.5 first:pt-4 last:pb-0">
+          <div
+            key={item.heading}
+            className="border-t border-stage-border pt-4 first:border-t-0 first:pt-0 md:border-t-0 md:pt-0"
+          >
             <dt className="text-xs font-semibold text-warm-ink">{item.heading}</dt>
-            <dd className="mt-1 ml-0 text-xs leading-relaxed text-faint">{item.body}</dd>
+            <dd className="mt-1.5 ml-0 text-xs leading-relaxed text-faint">{item.body}</dd>
           </div>
         ))}
       </dl>

@@ -17,8 +17,10 @@ const a = arms[1];
 const d = arms[4];
 const h0 = S.heldout.heldout5_r0;
 const h6 = S.heldout.heldout6;
+const n15 = S.heldout.new15;
 const m = S.mapping.demo5;
-const be = S.breakeven.matched_wolfram;
+const rep = S.head_to_head.replay_bench;
+const fastestRep = rep.configs[rep.configs.length - 1];
 const L = S.live_demo_5site.summary;
 const wikiRow = S.live_demo_5site.rows.find((r) => r.id === "wiki_birth");
 const leadMult = (s) => s.split(" ")[0].replace(/x$/i, "×");
@@ -36,19 +38,19 @@ const need = [
   `${h0.correct_label_exact}/${h0.n}`,
   `${h0.abstain} abstain`,
   `${h6.grader_pass}/${h6.n}`,
+  `${h6.label_exact}/${h6.n}`,
   `${h6.warm_median_s.toFixed(2)} s`,
+  `${h6.warm_0_call_median_s.toFixed(3)} s`,
   `${h6.phase_A_first_visit_median_s.toFixed(2)} s`,
-  `${h6.automap_median_s.toFixed(1)} s`,
   `${h6.warm_0_call_count}/${h6.warm_n}`,
+  `${n15.total}`,
+  `${fastestRep.median_s.toFixed(2)} s`,
   `${m.pages} pages`,
-  `${be.atlas_median_s.toFixed(1)} s`,
-  `${be.baseline_median_s.toFixed(1)} s`,
   `${L.sites_passed}/${L.sites}`,
   `${L.wrong} wrong`,
   `${L.zero_call_repeats}/${L.repeats_attempted}`,
   `${wikiRow.warm.wall_s} s`,
   `$${L.usd_notional_total.toFixed(2)}`,
-  `${L.model_calls_total} of ${L.call_cap}`,
 ];
 let bad = 0;
 for (const n of need) {

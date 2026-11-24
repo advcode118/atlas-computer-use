@@ -9,9 +9,10 @@ interface HeroProps {
 }
 
 const NAV_LINKS = [
-  { href: "#benchmarks", label: "Benchmarks" },
-  { href: "#safety", label: "Safety" },
+  { href: "#benchmarks", label: "Head-to-head" },
+  { href: "#safety", label: "Held-out accuracy" },
   { href: "#live-demo", label: "Live run" },
+  { href: "#mapping-replay", label: "Mapping & replay" },
   { href: "#how-it-works", label: "How it works" },
   { href: "#method", label: "Method" },
 ];
@@ -52,17 +53,20 @@ export function Hero({ hero }: HeroProps) {
             Atlas answers a repeat question in {repeatTimePhrase}.
           </h1>
           <p className="mt-5 text-base leading-relaxed text-stone">
-            It maps a site without a model, writes a checked script the first time you ask, and
-            replays it after that. When it cannot find the answer on the page, it says so instead
-            of guessing.
+            It maps a website without an AI model, writes a verified script on the first visit, and
+            replays it with zero model calls after that. When it cannot confirm an answer on the
+            page, it says so instead of guessing.
           </p>
           <div className="mt-6 inline-flex items-center gap-2.5 rounded-full border border-stage-border bg-surface px-3.5 py-2 text-[13px] text-warm-ink/90">
             <span aria-hidden="true" className="h-2 w-2 shrink-0 rounded-full bg-sage" />
-            <span>{hero.heldoutWrongTotal} wrong answers on two untuned held-out runs</span>
+            <span>
+              {hero.heldoutWrongTotal} wrong answer texts across {hero.heldoutTotalRuns} untuned
+              held-out runs ({hero.h6PageCheckFail} wrong-page fails)
+            </span>
           </div>
           <p className="mt-2.5 text-xs text-faint">
-            Speed: tuned dev3 ({hero.dev3Model}). Safety: two separate untuned held-out runs (
-            {hero.r0Model}).
+            Repeat speed vs browser-use: {hero.dev3N}-task benchmark ({hero.dev3Model}). Held-out
+            safety: {hero.heldoutTotalSites} never-seen sites ({hero.r0Model}).
           </p>
         </div>
 

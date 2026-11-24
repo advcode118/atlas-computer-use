@@ -2,7 +2,7 @@
 
 import { useState } from "react";
 import type { AtlasStats } from "@/lib/stats";
-import { formatCi, formatRatio } from "@/lib/format";
+import { formatRatio } from "@/lib/format";
 import { RailSection } from "./Rail";
 import { ChartFrame } from "./ChartFrame";
 import { AbstainHatchPattern } from "./svg/Hatch";
@@ -21,48 +21,60 @@ export function Architecture({ architecture, look }: ArchitectureProps) {
     map: {
       label: "Map",
       status: "built",
-      detail: architecture.built[0] ?? "Deterministic crawl and no-model map.",
+      detail:
+        "Deterministic crawl with zero AI calls builds a versioned site map of templates, forms, links, and JSON endpoints.",
     },
     write: {
       label: "Write",
       status: "built",
-      detail: architecture.built[1] ?? "Checked Playwright script written in an isolated runtime.",
+      detail:
+        "When no saved script matches, a model writes a parameterized Playwright script grounded in the map and runs it in an isolated runtime.",
     },
     verify: {
       label: "Verify",
       status: "built",
-      detail: architecture.built[2] ?? "Answer checked verbatim against text actually on the page.",
+      detail:
+        "Every text answer must appear verbatim on the live page (and downloaded files must match a recorded download) before it is accepted.",
     },
     save: {
       label: "Save",
       status: "built",
-      detail: architecture.built[3] ?? "Saved scripts indexed by exact task and reusable shape.",
+      detail:
+        "Verified scripts are indexed by exact task and reusable parameter slots so later queries skip script generation.",
     },
     replay: {
       label: "Replay",
       status: "built",
-      detail: `${architecture.built[4] ?? "HTTP and browser replay tier."} Nightly check: ${architecture.nightlyReplayBadge}.`,
+      detail: `Exact repeats run locally over HTTP or a warm browser with 0 model calls. Nightly CI checks ${architecture.nightlyReplayScripts} saved scripts for drift.`,
     },
     abstain: {
       label: "I don't know",
-      status: "built · safe refusal",
-      detail: look.safetyExample,
+      status: "safe exit",
+      detail:
+        "Whenever verification cannot confirm an answer on the page, Atlas stops and abstains rather than returning a hallucinated guess.",
     },
     look: {
-      label: "Look fallback ladder",
-      status: look.prTag,
-      detail: `${formatRatio(look.beforePass, look.n)} -> ${formatRatio(look.v1Pass, look.n)} -> ${formatRatio(look.afterPass, look.n)} (${look.wrong} wrong, 95% CI ${formatCi(look.ci95)}). Average extra cost per escalation: +${look.extraCallsMean} calls, +${look.extraSMean} s. ${look.compositeNote}`,
+      label: "Look fallback",
+      status: "built · optional (off by default)",
+      detail: `On a 10-task complex-docs test (${look.model}), turning on the optional live-page fallback reached ${formatRatio(look.afterPass, look.n)} with ${look.wrong} wrong answers (composite latest result across runs 1–3).`,
     },
   };
 
   const activeInfo = nodeDetails[selected];
-  const rungBefore = formatRatio(look.beforePass, look.n);
-  const rungV1 = formatRatio(look.v1Pass, look.n);
-  const rungAfter = formatRatio(look.afterPass, look.n);
+  const fallbackBest = formatRatio(look.afterPass, look.n);
+
+  const builtSummary = [
+    "Zero-model site mapping (templates, forms, actions, and XHR endpoints) with versioned rollback",
+    "Checked Playwright script generation in an isolated runtime when no saved route fits",
+    "Strict verbatim page-text grounding and file-download verification — verify or abstain",
+    "Exact-task and parameterized-slot script reuse with zero-call HTTP and warm-browser replay",
+    "Optional live-page fallback for complex doc sites (off by default, 0 wrong answers)",
+    `Nightly zero-call replay of ${architecture.nightlyReplayScripts} saved scripts to detect live site drift`,
+  ];
 
   const srTable = (
     <table>
-      <caption>Atlas pipeline stages, status, and look fallback ladder</caption>
+      <caption>Atlas pipeline stages and safety boundaries</caption>
       <thead>
         <tr>
           <th scope="col">Stage</th>
@@ -97,9 +109,9 @@ export function Architecture({ architecture, look }: ArchitectureProps) {
           exit.
         </h2>
         <p className="mt-3 text-base text-stone">
-          Solid boxes are built and running today; dashed boxes are on the roadmap. Every text answer
-          must appear verbatim on the page (a downloaded file must match a recorded download) — when verification cannot confirm it, Atlas stops and
-          abstains instead of guessing.
+          Every text answer must appear verbatim on the live page and every downloaded file must
+          match a recorded download. If verification cannot confirm the result, Atlas abstains
+          instead of guessing.
         </p>
       </div>
 
@@ -109,23 +121,22 @@ export function Architecture({ architecture, look }: ArchitectureProps) {
         title="Pipeline and safety boundaries"
         badge="solid = built · dashed = roadmap"
         srTable={srTable}
-        caption={`Optional look fallback evaluation (${look.model}): ${look.taskSet}. Merged in PR ${look.prNumber}, off by default. ${look.compositeNote}`}
       >
         {/* Desktop horizontal flow SVG */}
         <div className="hidden md:block">
           <svg
-            viewBox="0 0 880 326"
+            viewBox="0 0 880 272"
             width="100%"
-            role="img"
+            role="group"
             aria-labelledby="arch-desktop-title arch-desktop-desc"
             className="block w-full"
           >
             <title id="arch-desktop-title">Atlas system pipeline diagram</title>
             <desc id="arch-desktop-desc">
               Horizontal route from Map to Write to Verify to Save to Replay, with a copper replay
-              loop between Save and Replay, a downward exit from Verify to a hatched I don&apos;t
-              know node, and a look fallback ladder (merged, off by default) below Write progressing{" "}
-              {rungBefore} to {rungV1} to {rungAfter}.
+              arc on Replay for 0-call repeats, a downward exit from Verify to a hatched I
+              don&apos;t know node, and an optional Look fallback below Write reaching{" "}
+              {fallbackBest} tasks with {look.wrong} wrong.
             </desc>
             <defs>
               <AbstainHatchPattern id="arch-abstain-hatch" />
@@ -202,23 +213,23 @@ export function Architecture({ architecture, look }: ArchitectureProps) {
               markerEnd="url(#arrow-copper)"
             />
 
-            {/* Copper reuse loop: save -> replay */}
+            {/* Single clean repeat-request loop back into Replay */}
             <path
-              d="M 620 68 V 32 H 800 V 66"
+              d="M 830 68 V 32 H 770 V 66"
               fill="none"
               stroke="#E87A48"
               strokeWidth="2"
               markerEnd="url(#arrow-copper)"
             />
             <text
-              x="710"
+              x="798"
               y="22"
               textAnchor="middle"
               fill="#E87A48"
               fontSize="10.5"
               fontFamily="var(--font-plex), monospace"
             >
-              saved-route replay loop (0 model calls)
+              repeat requests (0 model calls)
             </text>
 
             {/* Downward verify -> abstain edge */}
@@ -226,14 +237,14 @@ export function Architecture({ architecture, look }: ArchitectureProps) {
               x1="440"
               y1="124"
               x2="440"
-              y2="188"
+              y2="184"
               stroke="#A89F95"
               strokeWidth="1.5"
               markerEnd="url(#arrow-stone)"
             />
             <text
               x="450"
-              y="160"
+              y="158"
               fill="#8A8177"
               fontSize="10"
               fontFamily="var(--font-plex), monospace"
@@ -241,17 +252,25 @@ export function Architecture({ architecture, look }: ArchitectureProps) {
               not verified
             </text>
 
-            {/* Downward write -> look fallback dashed edge */}
+            {/* Downward write -> optional look fallback edge (solid muted: built, optional) */}
             <line
               x1="260"
               y1="124"
               x2="260"
-              y2="168"
-              stroke="#8A8177"
+              y2="184"
+              stroke="#5C5046"
               strokeWidth="1.5"
-              strokeDasharray="4 3"
               markerEnd="url(#arrow-stone)"
             />
+            <text
+              x="270"
+              y="158"
+              fill="#8A8177"
+              fontSize="10"
+              fontFamily="var(--font-plex), monospace"
+            >
+              optional
+            </text>
 
             {/* Pipeline nodes */}
             {(
@@ -259,7 +278,7 @@ export function Architecture({ architecture, look }: ArchitectureProps) {
                 { key: "map", label: "Map", x: 18, sub: "no-model crawl", accent: "#4A4038" },
                 { key: "write", label: "Write", x: 198, sub: "Playwright script", accent: "#4A4038" },
                 { key: "verify", label: "Verify", x: 378, sub: "page text check", accent: "#6EE7B7" },
-                { key: "save", label: "Save", x: 558, sub: "exact + slots", accent: "#6EE7B7" },
+                { key: "save", label: "Save", x: 558, sub: "reusable script", accent: "#6EE7B7" },
                 { key: "replay", label: "Replay", x: 738, sub: "HTTP / browser", accent: "#E87A48" },
               ] as const
             ).map((node) => {
@@ -269,6 +288,7 @@ export function Architecture({ architecture, look }: ArchitectureProps) {
                   key={node.key}
                   tabIndex={0}
                   role="button"
+                  aria-pressed={isSel}
                   aria-label={`Inspect ${node.label} stage`}
                   onClick={() => setSelected(node.key)}
                   onFocus={() => setSelected(node.key)}
@@ -319,9 +339,9 @@ export function Architecture({ architecture, look }: ArchitectureProps) {
             {/* Nightly replay pill below replay node */}
             <g>
               <rect
-                x={658}
+                x={646}
                 y={142}
-                width={204}
+                width={220}
                 height={26}
                 rx={13}
                 fill="#100D0B"
@@ -329,7 +349,7 @@ export function Architecture({ architecture, look }: ArchitectureProps) {
                 strokeWidth="1"
               />
               <text
-                x={760}
+                x={756}
                 y={159}
                 textAnchor="middle"
                 fill="#F4EFE8"
@@ -344,6 +364,7 @@ export function Architecture({ architecture, look }: ArchitectureProps) {
             <g
               tabIndex={0}
               role="button"
+              aria-pressed={selected === "abstain"}
               aria-label="Inspect I don't know exit node"
               onClick={() => setSelected("abstain")}
               onFocus={() => setSelected("abstain")}
@@ -357,18 +378,18 @@ export function Architecture({ architecture, look }: ArchitectureProps) {
             >
               <rect
                 x={378}
-                y={192}
+                y={188}
                 width={124}
-                height={52}
+                height={56}
                 rx={10}
                 fill="url(#arch-abstain-hatch)"
                 stroke={selected === "abstain" ? "#F4EFE8" : "#A89F95"}
                 strokeWidth={selected === "abstain" ? "2" : "1.25"}
               />
-              <rect x={390} y={206} width={100} height={24} rx={6} fill="#100D0B" />
+              <rect x={390} y={204} width={100} height={24} rx={6} fill="#100D0B" />
               <text
                 x={440}
-                y={222}
+                y={220}
                 textAnchor="middle"
                 fill="#F4EFE8"
                 fontSize="11"
@@ -378,11 +399,12 @@ export function Architecture({ architecture, look }: ArchitectureProps) {
               </text>
             </g>
 
-            {/* Look fallback ladder */}
+            {/* Clean optional fallback node (solid muted border: built, off by default) */}
             <g
               tabIndex={0}
               role="button"
-              aria-label="Inspect look fallback ladder"
+              aria-pressed={selected === "look"}
+              aria-label="Inspect optional look fallback"
               onClick={() => setSelected("look")}
               onFocus={() => setSelected("look")}
               onKeyDown={(e) => {
@@ -394,96 +416,35 @@ export function Architecture({ architecture, look }: ArchitectureProps) {
               style={{ cursor: "pointer" }}
             >
               <rect
-                x={18}
-                y={172}
-                width={340}
-                height={138}
-                rx={14}
+                x={142}
+                y={188}
+                width={220}
+                height={56}
+                rx={10}
                 fill="#100D0B"
-                stroke={selected === "look" ? "#F4EFE8" : "#2A231D"}
+                stroke={selected === "look" ? "#F4EFE8" : "#5C5046"}
                 strokeWidth={selected === "look" ? "1.75" : "1.25"}
               />
               <text
-                x={32}
-                y={193}
+                x={252}
+                y={212}
+                textAnchor="middle"
                 fill="#F4EFE8"
-                fontSize="11"
+                fontSize="11.5"
                 fontWeight="500"
                 fontFamily="var(--font-plex), monospace"
               >
-                Look fallback ladder (optional)
+                Look fallback (optional)
               </text>
               <text
-                x={32}
-                y={209}
-                fill="#8A8177"
-                fontSize="9.5"
+                x={252}
+                y={230}
+                textAnchor="middle"
+                fill="#6EE7B7"
+                fontSize="10"
                 fontFamily="var(--font-plex), monospace"
               >
-                {look.prTag}
-              </text>
-
-              {[
-                { x: 32, score: rungBefore, label: "before" },
-                { x: 136, score: rungV1, label: "ladder v1" },
-                { x: 240, score: rungAfter, label: "+ fix" },
-              ].map((rung, idx) => (
-                <g key={rung.label}>
-                  <rect
-                    x={rung.x}
-                    y={222}
-                    width={84}
-                    height={46}
-                    rx={8}
-                    fill="#171310"
-                    stroke="#2A231D"
-                    strokeWidth="1"
-                  />
-                  <text
-                    x={rung.x + 42}
-                    y={242}
-                    textAnchor="middle"
-                    fill="#F4EFE8"
-                    fontSize="12"
-                    fontWeight="500"
-                    fontFamily="var(--font-plex), monospace"
-                  >
-                    {rung.score}
-                  </text>
-                  <text
-                    x={rung.x + 42}
-                    y={258}
-                    textAnchor="middle"
-                    fill="#8A8177"
-                    fontSize="9.5"
-                    fontFamily="var(--font-plex), monospace"
-                  >
-                    {rung.label}
-                  </text>
-                  {idx < 2 ? (
-                    <text
-                      x={rung.x + 94}
-                      y={248}
-                      textAnchor="middle"
-                      fill="#8A8177"
-                      fontSize="12"
-                      fontFamily="var(--font-plex), monospace"
-                    >
-                      →
-                    </text>
-                  ) : null}
-                </g>
-              ))}
-
-              <text
-                x={32}
-                y={292}
-                fill="#8A8177"
-                fontSize="9.5"
-                fontFamily="var(--font-plex), monospace"
-              >
-                {look.wrong} wrong · CI {formatCi(look.ci95)} · +{look.extraCallsMean} calls / +
-                {look.extraSMean} s
+                {fallbackBest} complex tasks · {look.wrong} wrong
               </text>
             </g>
           </svg>
@@ -496,13 +457,14 @@ export function Architecture({ architecture, look }: ArchitectureProps) {
               { key: "map", label: "Map", sub: "no-model crawl", accent: "border-l-baseline" },
               { key: "write", label: "Write", sub: "Playwright script", accent: "border-l-baseline" },
               { key: "verify", label: "Verify", sub: "page text check", accent: "border-l-sage" },
-              { key: "save", label: "Save", sub: "exact + reusable slots", accent: "border-l-sage" },
-              { key: "replay", label: "Replay", sub: "saved-route loop (0 calls)", accent: "border-l-copper" },
+              { key: "save", label: "Save", sub: "reusable script", accent: "border-l-sage" },
+              { key: "replay", label: "Replay", sub: "0-call repeat loop", accent: "border-l-copper" },
             ] as const
           ).map((step, idx) => (
             <div key={`m-arch-${step.key}`}>
               <button
                 type="button"
+                aria-pressed={selected === step.key}
                 onClick={() => setSelected(step.key)}
                 className={`flex w-full items-center justify-between rounded-xl border border-l-4 bg-bg px-3.5 py-2.5 text-left ${step.accent} ${
                   selected === step.key ? "border-warm-ink/50" : "border-stage-border"
@@ -514,24 +476,22 @@ export function Architecture({ architecture, look }: ArchitectureProps) {
               {idx === 1 ? (
                 <button
                   type="button"
+                  aria-pressed={selected === "look"}
                   onClick={() => setSelected("look")}
-                  className={`mt-2 ml-4 block w-[calc(100%-1rem)] rounded-xl border bg-bg px-3.5 py-2.5 text-left ${
-                    selected === "look" ? "border-warm-ink/50" : "border-stage-border"
+                  className={`mt-2 ml-4 flex w-[calc(100%-1rem)] items-center justify-between rounded-xl border bg-bg px-3.5 py-2.5 text-left font-data text-xs ${
+                    selected === "look" ? "border-warm-ink/50" : "border-[#5C5046]"
                   }`}
                 >
-                  <div className="flex flex-wrap items-center justify-between gap-2 font-data text-xs">
-                    <span className="text-warm-ink">Look fallback ladder</span>
-                    <span className="text-[11px] text-faint">{look.prTag}</span>
-                  </div>
-                  <p className="font-data mt-1 text-xs text-stone">
-                    {rungBefore} → {rungV1} → {rungAfter} ({look.wrong} wrong, CI{" "}
-                    {formatCi(look.ci95)})
-                  </p>
+                  <span className="text-warm-ink">Look fallback (optional)</span>
+                  <span className="text-sage">
+                    {fallbackBest} · {look.wrong} wrong
+                  </span>
                 </button>
               ) : null}
               {idx === 2 ? (
                 <button
                   type="button"
+                  aria-pressed={selected === "abstain"}
                   onClick={() => setSelected("abstain")}
                   className={`mt-2 ml-4 flex w-[calc(100%-1rem)] items-center gap-2 rounded-xl border bg-bg px-3.5 py-2 text-left font-data text-xs text-warm-ink ${
                     selected === "abstain" ? "border-warm-ink/50" : "border-stage-border"
@@ -543,9 +503,6 @@ export function Architecture({ architecture, look }: ArchitectureProps) {
               ) : null}
             </div>
           ))}
-          <p className="font-data pt-1 text-xs text-faint">
-            Nightly CI: <span className="text-warm-ink">{architecture.nightlyReplayBadge}</span>
-          </p>
         </div>
 
         {/* Focused stage detail strip */}
@@ -564,10 +521,10 @@ export function Architecture({ architecture, look }: ArchitectureProps) {
           <div className="rounded-2xl border border-stage-border bg-bg p-4 sm:p-5">
             <h3 className="flex items-center gap-2 text-sm font-semibold text-warm-ink">
               <span aria-hidden="true" className="h-2 w-2 rounded-full bg-sage" />
-              Built today (solid)
+              Built today
             </h3>
             <ul className="mt-3 space-y-2.5 text-xs leading-relaxed text-stone">
-              {architecture.built.map((item) => (
+              {builtSummary.map((item) => (
                 <li
                   key={item}
                   className="border-t border-stage-border pt-2.5 first:border-t-0 first:pt-0"
@@ -578,7 +535,7 @@ export function Architecture({ architecture, look }: ArchitectureProps) {
             </ul>
           </div>
           <div className="rounded-2xl border border-dashed border-stone/35 bg-bg p-4 sm:p-5">
-            <h3 className="text-sm font-semibold text-stone">Roadmap — not built yet (dashed)</h3>
+            <h3 className="text-sm font-semibold text-stone">Roadmap</h3>
             <ul className="mt-3 space-y-2.5 text-xs leading-relaxed text-faint">
               {architecture.roadmapNotBuilt.map((item) => (
                 <li

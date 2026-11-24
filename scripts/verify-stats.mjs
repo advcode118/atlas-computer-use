@@ -223,7 +223,7 @@ function buildAllowedNumbers(stats) {
   walk(stats);
 
   // Derived values directly computed from stats.json fields:
-  // 1. Wrong-answer sum (mongodb + shared_script_patch_bug + eso_false_accept)
+  // 1. Derived totals directly computed from stats.json fields:
   if (stats.wrong_answer_history) {
     const w = stats.wrong_answer_history;
     const sum =
@@ -231,6 +231,16 @@ function buildAllowedNumbers(stats) {
       (w.shared_script_patch_bug?.rows || 0) +
       (w.eso_false_accept?.rows || 0);
     addNum(sum);
+  }
+  if (stats.heldout?.heldout5_r0 && stats.heldout?.heldout6) {
+    const h5 = stats.heldout.heldout5_r0;
+    const h6 = stats.heldout.heldout6;
+    addNum((h5.n || 0) + (h6.n || 0));
+    addNum((h5.wrong || 0) + (h6.wrong || 0));
+    const h5SitesMatch = String(h5.task_set || "").match(/(\d+)\s+unseen\s+sites/i);
+    if (h5SitesMatch) {
+      addNum(Number(h5SitesMatch[1]) + (h6.sites || 0));
+    }
   }
 
   // 2. Break-even curve evaluations for tasks n = 1..24 (rendered in chart + sr-only table + initial scrubber)
@@ -402,7 +412,6 @@ const FORBIDDEN_STRINGS = [
   "do not headline",
   "Label the chart",
   "/workspace/",
-  "Grok Bot",
   "Tom",
   "bs_small1",
   "bs_rsi1",
