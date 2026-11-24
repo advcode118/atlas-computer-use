@@ -1154,6 +1154,8 @@ def solve_script(task: dict, model: str, max_writes: int = 3, verify_model: str 
                 fp = drift.entry_fingerprint(code, start)  # entry page skeleton, for later preflight
                 k = store.save_shape(site, shape, tmpl, params, str(path), sig, task["task"], fixed,
                                      fingerprint=fp)
+                if HTTP_ON() and not (sig.get("fix") or {}).get("verify_always") and "#" not in site:
+                    maybe_compile(site, task["task"], str(path), res, params={**fixed, **params})
                 tick("store", t)
                 out["shape_template"] = tmpl
                 return "accept", accept(res, None, {"key": k, "shape": shape, "answer_sig": sig},

@@ -78,8 +78,29 @@ def _load() -> dict:
     return {"cap_usd": CAP_USD, "prices": PRICES, "calls": []}
 
 
-def spent() -> float:
+def _atomic_write(path: Path, text: str) -> None:
+    """Atomic replace with short retry for transient Windows PermissionError (AV / concurrent reader)."""
+    path.parent.mkdir(parents=True, exist_ok=True)
+    tmp = path.with_suffix(f".{os.getpid()}.{threading.get_ident()}.tmp")
+    tmp.write_text(text, encoding="utf-8")
+    for attempt in range(10):
+        try:
+            tmp.replace(path)
+            return
+        except PermissionError:
+            if attempt == 9:
+                tmp.unlink(missing_ok=True)
+                raise
+            time.sleep(0.05 * (attempt + 1))
+
+
+def _spent_unlocked() -> float:
     return round(sum(c["usd"] for c in _load()["calls"]), 6)
+
+
+def spent() -> float:
+    with _lock:
+        return _spent_unlocked()
 
 
 def cost(model: str, usage: dict) -> float:
@@ -100,8 +121,9 @@ def call(model: str, system: str, user: str, *, max_out: int = 6000, effort: str
     est_in = (len(system) + len(user)) / 3.2  # chars per token, deliberately low (overestimates tokens)
     worst = (est_in * PRICES[model]["in"] + max_out * PRICES[model]["out"]) / 1e6
     with _lock:
-        if spent() + worst > CAP_USD:
-            raise BudgetExceeded(f"spent ${spent():.4f}; worst case ${worst:.4f} would pass cap ${CAP_USD}")
+        cur = _spent_unlocked()
+        if cur + worst > CAP_USD:
+            raise BudgetExceeded(f"spent ${cur:.4f}; worst case ${worst:.4f} would pass cap ${CAP_USD}")
     body = {
         "model": model,
         "instructions": system,
@@ -149,10 +171,7 @@ def call(model: str, system: str, user: str, *, max_out: int = 6000, effort: str
                 "reasoning_tokens": (usage.get("output_tokens_details") or {}).get("reasoning_tokens", 0),
                 "usd": round(usd, 6), "latency_s": round(latency, 2), "status": data.get("status"),
             })
-            LEDGER.parent.mkdir(parents=True, exist_ok=True)
-            tmp = LEDGER.with_suffix(".tmp")
-            tmp.write_text(json.dumps(led, indent=1))
-            tmp.replace(LEDGER)
+            _atomic_write(LEDGER, json.dumps(led, indent=1))
         parsed = None
         if json_mode or text.strip().startswith("{"):
             parsed = parse_json(text)
