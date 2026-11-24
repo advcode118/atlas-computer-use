@@ -142,7 +142,14 @@
   // Forms. Many demo/SPA pages put inputs in a <div>, not a <form>: treat main as a pseudo-form if it has 2+ inputs outside forms.
   const formEls = [...document.querySelectorAll('form')].filter((f) => vis(f));
   const loose = [...main.querySelectorAll('input, select, textarea')].filter((i) => !i.closest('form') && i.type !== 'hidden' && vis(i));
-  if (loose.length >= 2) formEls.push(main);
+  // The pseudo-form is the smallest element holding all those inputs and a button (a booking widget <div>), not the
+  // whole of main: main's first button can be a carousel dot or a cookie banner.
+  if (loose.length >= 2) {
+    let box = loose[0].parentElement;
+    while (box && box !== main && !loose.every((i) => box.contains(i))) box = box.parentElement;
+    while (box && box !== main && !box.querySelector('button, input[type=submit], input[type=image]')) box = box.parentElement;
+    formEls.push(box && main.contains(box) ? box : main);
+  }
   // The form's submit control, by priority. One querySelector with a selector list returns the first match in DOM
   // order, so a type=button helper ("use my location") placed before the real submit button used to win. The DOM
   // .type property is used (case-insensitive; a <button> with no or an invalid type is a submit), and a visible

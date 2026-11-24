@@ -33,6 +33,7 @@ def test_digest_names_the_widgets(page):
     hour = next(i for i in f["inputs"] if i["id"] == "hour")
     assert hour["options"] == ["18", "19", "20"]  # the hidden disabled placeholder is not offered as a choice
     assert f["submit_text"] == "Check availability"  # labelled submit beats the icon-only 'use my location'
+    assert "booking" in f["sel"]  # the widget <div>, not all of <main> (whose first button is a carousel dot)
     fields = template_forms(d)[0]["fields"]
     hints = " ".join(widget_hint(v.get("widget")) for v in fields.values())
     assert "pick_date()" in hints and "type_and_pick()" in hints and "choose()" in hints
