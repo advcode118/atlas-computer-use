@@ -446,8 +446,8 @@ CAL_JS = r"""(inp, [y, m, d]) => {
     // the control for this direction: in the grid's header box, else up to 3 levels out (2-month views)
     let ctl = [], nb = head.box;
     for (let i = 0; i < 4 && nb && !ctl.length; i++, nb = nb.parentElement)
-      ctl = [...nb.querySelectorAll('button, a, span, div, [role=button]')].filter(vis).filter(dir).filter((e) => !off(e));
-    const b = ctl.sort((a, c) => a.innerText.length - c.innerText.length)[0];
+      ctl = [...nb.querySelectorAll('button, a, span, div, [role=button]')].filter(vis).filter(dir);  // a disabled control stops the walk (no paging past it)
+    const b = ctl.filter((e) => !off(e)).sort((a, c) => a.innerText.length - c.innerText.length)[0];
     if (!b) return {error: 'no ' + (want > cur ? 'next' : 'previous') + ' month control'};
     b.click();
     return {moved: want > cur ? 1 : -1};
