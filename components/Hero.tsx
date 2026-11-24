@@ -1,4 +1,4 @@
-import type { AtlasStats } from "@/lib/stats";
+import type { AtlasStats, ModelComparisonData } from "@/lib/stats";
 import { formatSecondsFixed } from "@/lib/format";
 import { RailSection } from "./Rail";
 import { HeroChart } from "./HeroChart";
@@ -6,18 +6,18 @@ import { KpiLedger } from "./KpiLedger";
 
 interface HeroProps {
   hero: AtlasStats["hero"];
+  comparison: ModelComparisonData;
 }
 
 const NAV_LINKS = [
   { href: "#benchmarks", label: "Head-to-head" },
   { href: "#safety", label: "Held-out accuracy" },
-  { href: "#live-demo", label: "Live run" },
-  { href: "#mapping-replay", label: "Mapping & replay" },
+  { href: "#comparison", label: "Atlas vs the model alone" },
   { href: "#how-it-works", label: "How it works" },
   { href: "#method", label: "Method" },
 ];
 
-export function Hero({ hero }: HeroProps) {
+export function Hero({ hero, comparison }: HeroProps) {
   const repeatTimePhrase = formatSecondsFixed(hero.repeatMedianS, 1).replace(/\s*s$/, " seconds");
 
   return (
@@ -76,7 +76,7 @@ export function Hero({ hero }: HeroProps) {
         </div>
       </div>
 
-      <KpiLedger hero={hero} />
+      <KpiLedger hero={hero} comparison={comparison} />
     </RailSection>
   );
 }

@@ -27,6 +27,19 @@ export function formatExactSeconds(value: number): string {
   return `${Number(value.toFixed(2))} s`;
 }
 
+export function formatRawSeconds(value: number): string {
+  return `${value} s`;
+}
+
+export function formatExactUsd(value: number): string {
+  if (value === 0) return "$0";
+  return `$${value}`;
+}
+
+export function formatRatioX(value: number): string {
+  return `${value}×`;
+}
+
 export function formatUsd(value: number, decimals?: number): string {
   if (value === 0) return "$0";
   if (typeof decimals === "number") {

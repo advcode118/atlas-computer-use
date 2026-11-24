@@ -5,7 +5,6 @@ import {
   formatMultiplier,
   formatShortDate,
   sanitizeSourcePath,
-  shortenSha256,
 } from "./format";
 
 // Strict runtime guards: missing or invalid keys fail the build immediately.
@@ -40,27 +39,10 @@ function optStr(obj: Record<string, unknown>, key: string, path: string): string
   return v;
 }
 
-function nullableStr(obj: Record<string, unknown>, key: string, path: string): string | null {
-  const v = obj[key];
-  if (v === null) return null;
-  if (typeof v !== "string") throw new Error(`stats.json invalid nullable string at ${path}.${key}`);
-  return v;
-}
-
 function reqNum(obj: Record<string, unknown>, key: string, path: string): number {
   const v = obj[key];
   if (typeof v !== "number" || !Number.isFinite(v)) {
     throw new Error(`stats.json missing finite number at ${path}.${key}`);
-  }
-  return v;
-}
-
-
-function nullableNum(obj: Record<string, unknown>, key: string, path: string): number | null {
-  const v = obj[key];
-  if (v === null) return null;
-  if (typeof v !== "number" || !Number.isFinite(v)) {
-    throw new Error(`stats.json invalid nullable number at ${path}.${key}`);
   }
   return v;
 }
@@ -163,15 +145,6 @@ export interface Denom38Arm {
   usdPerTask: number;
 }
 
-export interface ReplayConfig {
-  config: string;
-  shortLabel: string;
-  detailNote?: string;
-  pass: string;
-  medianS: number;
-  p90S: number;
-}
-
 export interface HeldoutRound {
   id: "r0" | "r8" | "r10";
   codeTag: string;
@@ -200,36 +173,6 @@ export interface HeldoutRound {
     maxS: number;
     modelCalls: number;
   };
-}
-
-export interface MappedSite {
-  site: string;
-  shortSite: string;
-  pages: number;
-  wallS: number;
-  templates: number;
-  mapVersion: number;
-  actions?: string[];
-  note?: string;
-}
-
-export interface LiveDemoAttempt {
-  wallS: number;
-  modelCalls: number;
-  status: string;
-  answer: string | null;
-  path: string | null;
-  finalUrl: string | null;
-}
-
-export interface LiveDemoRow {
-  id: string;
-  site: string;
-  kind: string;
-  task: string;
-  cold: LiveDemoAttempt | null;
-  warm: LiveDemoAttempt | null;
-  note: string;
 }
 
 export interface Heldout6MissSite {
@@ -280,172 +223,103 @@ export interface Heldout6Data {
   caveats: string[];
 }
 
-export interface IndependentCheck {
-  host: string;
-  siteLabel: string;
-  plainSummary: string;
-  technicalDetail: string;
-}
-
-export interface LiveDemoData {
-  status: string;
-  run: string;
-  date: string;
-  model: string;
-  code: string;
-  prNumber: string;
-  timingNote: string;
-  summary: {
-    sites: number;
-    sitesPassed: number;
-    sitesNotVerified: number;
-    wrong: number;
-    tasks: number;
-    tasksPassed: number;
-    tasksNotVerified: number;
-    tasksStoppedByBudget: number;
-    zeroCallRepeats: number;
-    repeatsAttempted: number;
-    modelCallsTotal: number;
-    callCap: number;
-    usdNotionalTotal: number;
-    sitesMappedModelCalls: number;
-    hallucinatedOrUngrounded: number;
-    failedAttemptCalls: number;
-  };
-  scoreText: {
-    afterFixes: string;
-    wrong: string;
-    repeats: string;
-  };
-  rows: LiveDemoRow[];
-  independentChecks: IndependentCheck[];
-  caveats: string[];
-}
-
-
-export interface AgentComparisonAttempt {
-  wallS: number | null;
-  modelCalls: number | null;
-  usd: number | null;
-  status: string;
-  answer: string | null;
-  path: string | null;
-  unmeasuredReason: string | null;
-}
-
-export interface AgentComparisonRow {
-  id: string;
-  site: string;
-  atlasCold: AgentComparisonAttempt;
-  atlasWarm: AgentComparisonAttempt;
-  ownCold: AgentComparisonAttempt;
-  ownWarm: AgentComparisonAttempt;
-}
-
-export interface AgentComparisonArm {
+export interface ModelComparisonArmMeta {
   label: string;
-  hostNote: string;
-  firstTotalWallS: number;
-  firstMedianWallS: number;
-  firstTotalUsd: number;
-  firstModelCalls: number;
-  repeatTotalWallS: number | null;
-  repeatMedianWallS: number | null;
-  repeatTotalUsd: number | null;
-  repeatModelCalls: number | null;
-  repeatUnmeasuredReason: string | null;
-  sitesVerified: number;
-  sites: number;
-  wrong: number;
-  abstains: number;
-  unverified: number;
-  zeroCallRepeats: number | null;
-  repeatsAttempted: number | null;
-  followupWallS: number | null;
-  followupModelCalls: number | null;
-  followupUsd: number | null;
-  totalUsd: number;
-  totalModelCalls: number;
-  callCap: number;
+  short: string;
+  setup: string;
 }
 
-export interface AgentComparisonPerTaskUsd {
-  id: string;
-  site: string;
-  atlasFirstUsd: number | null;
-  atlasRepeatOrFollowupUsd: number | null;
-  ownFirstUsd: number | null;
-  ownRepeatOrFollowupUsd: number | null;
-  note?: string;
-}
-
-export interface AgentComparisonData {
-  date: string;
-  atlasWindow: string;
-  ownWindow: string;
-  ownRepeatWindow: string;
-  windowNote: string;
-  model: string;
-  protocol: string;
-  atlasCode: string;
-  ownLabel: string;
-  atlasLabel: string;
-  usdNote: string;
-  callCapPerArm: number;
-  ownRepeatSessionCallCap: number;
-  ownRepeatSessionModelCalls: number;
-  ownRepeatSessionNote: string;
-  atlas: AgentComparisonArm;
-  own: AgentComparisonArm;
-  speedupOwnRepeatOverAtlasRepeat: number | null;
-  speedupOwnRepeatMedianOverAtlasRepeatMedian: number | null;
-  costMultiplierOwnRepeatOverAtlasRepeat: number | null;
-  costMultiplierOwnRepeatMedianOverAtlasRepeatMedian: number | null;
-  comparisonUnmeasuredReason: string | null;
-  costMultiplierNote: string;
-  perTaskUsd: AgentComparisonPerTaskUsd[];
-  rows: AgentComparisonRow[];
-  followUp: {
-    id: string;
-    site: string;
-    task: string;
-    atlas: AgentComparisonAttempt;
-    own: AgentComparisonAttempt;
-  };
-  gradingNote: string;
-  caveats: string[];
-}
-
-export interface HybridWarmDemoRow {
-  id: string;
-  site: string;
-  task: string;
-  status: string;
+export interface ModelComparisonRun {
   wallS: number;
   modelCalls: number;
   usd: number;
+  status: string;
   answer: string;
-  note?: string;
+  how: string;
 }
 
-export interface HybridWarmDemoData {
-  date: string;
-  time: string;
-  code: string;
-  model: string;
-  scope: string;
-  policy: string;
-  budgetS: number;
-  sitesPassed: number;
-  sitesRun: number;
-  modelCallsTotal: number;
-  usdTotal: number;
+export interface ModelComparisonPair {
+  baseline: ModelComparisonRun;
+  atlas: ModelComparisonRun;
+}
+
+export interface ModelComparisonRow {
+  id: string;
+  site: string;
+  task: string;
+  firstVisit: ModelComparisonPair;
+  exactRepeat: ModelComparisonPair;
+}
+
+export interface ModelComparisonFollowUp {
+  site: string;
+  task: string;
+  baseline: ModelComparisonRun;
+  atlas: ModelComparisonRun;
+}
+
+export interface ModelComparisonPhaseArmTotal {
   totalWallS: number;
   medianWallS: number;
-  tvRepairCalls: number;
-  tvRepairWallS: number;
-  rows: HybridWarmDemoRow[];
+  totalUsd: number;
+  modelCalls: number;
+  verified: number;
+  wrong: number;
+}
+
+export interface ModelComparisonPhaseTotal {
+  baseline: ModelComparisonPhaseArmTotal;
+  atlas: ModelComparisonPhaseArmTotal;
+}
+
+export interface ModelComparisonAllRunsArm {
+  totalWallS: number;
+  totalUsd: number;
+  modelCalls: number;
+  runs: number;
+}
+
+export interface ModelComparisonData {
+  stopgapNote: string;
+  source: string;
+  date: string;
+  model: string;
+  arms: {
+    baseline: ModelComparisonArmMeta;
+    atlas: ModelComparisonArmMeta;
+  };
+  sites: number;
+  scope: string;
+  phases: {
+    firstVisit: string;
+    exactRepeat: string;
+    followUp: string;
+  };
+  rows: ModelComparisonRow[];
+  followUp: ModelComparisonFollowUp;
+  totals: {
+    firstVisit: ModelComparisonPhaseTotal;
+    exactRepeat: ModelComparisonPhaseTotal;
+    followUp: ModelComparisonPhaseTotal;
+    allRuns: {
+      baseline: ModelComparisonAllRunsArm;
+      atlas: ModelComparisonAllRunsArm;
+    };
+  };
+  ratios: {
+    repeatSpeedupTotal: number;
+    repeatSpeedupMedian: number;
+    repeatCostRatioTotal: number;
+    firstVisitAtlasSlowdownTotal: number;
+    firstVisitAtlasSlowdownMedian: number;
+    followUpSpeedup: number;
+  };
+  usdNote: string;
+  windows: {
+    atlas: string;
+    baselineFirstVisit: string;
+    baselineRepeatAndFollowUp: string;
+  };
   caveats: string[];
 }
 
@@ -479,20 +353,6 @@ export interface AtlasStats {
     heldoutWrongTotal: number;
     heldoutTotalRuns: number;
     heldoutTotalSites: number;
-    replayBestMedianS: number;
-    replayBestP90S: number;
-    replayRows: number;
-    h6WarmZeroCallMedianS: number;
-    demo5Usd: number;
-    demo5ModelCalls: number;
-    demo5Pages: number;
-    demo5Sites: number;
-    demo5WallMin: number;
-    wolframAtlasMedianS: number;
-    wolframBaselineMedianS: number;
-    wolframNTasks: number;
-    wolframBothCorrect: string;
-    wolframSpeedup: string;
   };
   headToHead: {
     title: string;
@@ -507,9 +367,6 @@ export interface AtlasStats {
     repeatVsFirstWriteRatio: string;
     repeatVsBrowserUseSpeedup: string;
     repeatVsBrowserUseCostRatio: string;
-    prebuiltMappingUsd: number;
-    prebuiltMappingMinutes: number;
-    prebuiltMappingSites: number;
   };
   heldout5: {
     date: string;
@@ -531,55 +388,7 @@ export interface AtlasStats {
     };
   };
   heldout6: Heldout6Data;
-  mapping: {
-    crawlBudgetS: number;
-    crawlBudgetPr: string;
-    date: string;
-    sites: number;
-    sitesMappedOk: number;
-    pages: number;
-    modelCalls: number;
-    usd: number;
-    wallS: number;
-    wallMin: number;
-    caveat: string;
-    firstContactSummary: string;
-    perSite: MappedSite[];
-  };
-  replayBench: {
-    rows: number;
-    modelCalls: number;
-    configs: ReplayConfig[];
-  };
-  liveDemo: LiveDemoData;
-  agentComparison: AgentComparisonData;
-  hybridWarmDemo: HybridWarmDemoData;
-  breakeven: {
-    title: string;
-    capUsd: number;
-    wolframTotalRows: number;
-    firstContactS: number;
-    perTaskAtlasS: number;
-    perTaskAtlasBasis: string;
-    perTaskBaselineS: number;
-    perTaskBaselineBasis: string;
-    timeCrossingTask: number;
-    costCrossingTask: number;
-    altNote: string;
-    label: string;
-    matchedWolfram: {
-      nTasks: number;
-      atlasMedianS: number;
-      baselineMedianS: number;
-      bothCorrect: string;
-      speedup: string;
-    };
-    baselineAll3Sites: {
-      n: number;
-      pass: number;
-      wrong: number;
-    };
-  };
+  modelComparison: ModelComparisonData;
   lookFallback: {
     prTag: string;
     prNumber: string;
@@ -603,55 +412,184 @@ export interface AtlasStats {
     nightlyReplayBadge: string;
     nightlyReplayScripts: number;
   };
-  wrongAnswerHistory: {
-    totalBeforeFixes: number;
-    mongodbRows: number;
-    sharedScriptPatchRows: number;
-    esoFalseAcceptRows: number;
-  };
   draftPrList: string[];
   mergedPrList: string[];
-  openDraftNote: string;
   prAsOf: string;
   provenanceFiles: string[];
   relatedPrs: string[];
 }
 
-function parseAttempt(raw: unknown, path: string): LiveDemoAttempt | null {
-  if (raw === null || raw === undefined) return null;
-  if (!isRecord(raw)) throw new Error(`stats.json invalid attempt at ${path}`);
+function parseModelComparisonRun(raw: Record<string, unknown>, path: string): ModelComparisonRun {
   return {
     wallS: reqNum(raw, "wall_s", path),
     modelCalls: reqNum(raw, "model_calls", path),
+    usd: reqNum(raw, "usd", path),
     status: reqStr(raw, "status", path),
-    answer: nullableStr(raw, "answer", path),
-    path: nullableStr(raw, "path", path),
-    finalUrl: nullableStr(raw, "final_url", path),
+    answer: reqStr(raw, "answer", path),
+    how: reqStr(raw, "how", path),
   };
 }
 
-function shortenSiteName(site: string): string {
-  if (site.includes("wikipedia")) return "Wikipedia";
-  if (site.includes("prezzo")) return "Prezzo";
-  if (site.includes("thepihut")) return "The Pi Hut";
-  if (site.includes("teaching-vacancies")) return "Teaching Vacancies";
-  if (site.includes("gov.uk")) return "GOV.UK";
-  return site;
+function parseModelComparisonPair(
+  raw: Record<string, unknown>,
+  path: string
+): ModelComparisonPair {
+  return {
+    baseline: parseModelComparisonRun(reqObj(raw, "baseline", path), `${path}.baseline`),
+    atlas: parseModelComparisonRun(reqObj(raw, "atlas", path), `${path}.atlas`),
+  };
 }
 
-function parseReplayConfig(raw: unknown, path: string): ReplayConfig {
-  if (!isRecord(raw)) throw new Error(`stats.json invalid replay config at ${path}`);
-  const config = reqStr(raw, "config", path);
-  const parenMatch = config.match(/^([^(]+)\((.+)\)$/);
-  const shortLabel = parenMatch ? parenMatch[1].trim() : config;
-  const detailNote = parenMatch ? parenMatch[2].trim() : undefined;
+function parseModelComparisonPhaseArmTotal(
+  raw: Record<string, unknown>,
+  path: string
+): ModelComparisonPhaseArmTotal {
   return {
-    config,
-    shortLabel,
-    detailNote,
-    pass: reqStr(raw, "pass", path),
-    medianS: reqNum(raw, "median_s", path),
-    p90S: reqNum(raw, "p90_s", path),
+    totalWallS: reqNum(raw, "total_wall_s", path),
+    medianWallS: reqNum(raw, "median_wall_s", path),
+    totalUsd: reqNum(raw, "total_usd", path),
+    modelCalls: reqNum(raw, "model_calls", path),
+    verified: reqNum(raw, "verified", path),
+    wrong: reqNum(raw, "wrong", path),
+  };
+}
+
+function parseModelComparisonPhaseTotal(
+  raw: Record<string, unknown>,
+  path: string
+): ModelComparisonPhaseTotal {
+  return {
+    baseline: parseModelComparisonPhaseArmTotal(reqObj(raw, "baseline", path), `${path}.baseline`),
+    atlas: parseModelComparisonPhaseArmTotal(reqObj(raw, "atlas", path), `${path}.atlas`),
+  };
+}
+
+function parseModelComparisonAllRunsArm(
+  raw: Record<string, unknown>,
+  path: string
+): ModelComparisonAllRunsArm {
+  return {
+    totalWallS: reqNum(raw, "total_wall_s", path),
+    totalUsd: reqNum(raw, "total_usd", path),
+    modelCalls: reqNum(raw, "model_calls", path),
+    runs: reqNum(raw, "runs", path),
+  };
+}
+
+function parseModelComparison(root: Record<string, unknown>): ModelComparisonData {
+  const path = "model_comparison";
+  const mc = reqObj(root, "model_comparison", "root");
+  const armsRaw = reqObj(mc, "arms", path);
+  const parseArmMeta = (key: "baseline" | "atlas"): ModelComparisonArmMeta => {
+    const p = `${path}.arms.${key}`;
+    const obj = reqObj(armsRaw, key, `${path}.arms`);
+    return {
+      label: reqStr(obj, "label", p),
+      short: reqStr(obj, "short", p),
+      setup: reqStr(obj, "setup", p),
+    };
+  };
+
+  const phasesRaw = reqObj(mc, "phases", path);
+  const rows: ModelComparisonRow[] = reqArr(mc, "rows", path).map((item, idx) => {
+    const p = `${path}.rows[${idx}]`;
+    if (!isRecord(item)) throw new Error(`stats.json invalid object at ${p}`);
+    return {
+      id: reqStr(item, "id", p),
+      site: reqStr(item, "site", p),
+      task: reqStr(item, "task", p),
+      firstVisit: parseModelComparisonPair(reqObj(item, "first_visit", p), `${p}.first_visit`),
+      exactRepeat: parseModelComparisonPair(reqObj(item, "exact_repeat", p), `${p}.exact_repeat`),
+    };
+  });
+
+  const followRaw = reqObj(mc, "follow_up", path);
+  const followPath = `${path}.follow_up`;
+  const followUp: ModelComparisonFollowUp = {
+    site: reqStr(followRaw, "site", followPath),
+    task: reqStr(followRaw, "task", followPath),
+    baseline: parseModelComparisonRun(
+      reqObj(followRaw, "baseline", followPath),
+      `${followPath}.baseline`
+    ),
+    atlas: parseModelComparisonRun(reqObj(followRaw, "atlas", followPath), `${followPath}.atlas`),
+  };
+
+  const totalsRaw = reqObj(mc, "totals", path);
+  const totalsPath = `${path}.totals`;
+  const allRunsRaw = reqObj(totalsRaw, "all_runs", totalsPath);
+  const allRunsPath = `${totalsPath}.all_runs`;
+
+  const ratiosRaw = reqObj(mc, "ratios", path);
+  const ratiosPath = `${path}.ratios`;
+  const windowsRaw = reqObj(mc, "windows", path);
+  const windowsPath = `${path}.windows`;
+
+  return {
+    stopgapNote: reqStr(mc, "stopgap_note", path),
+    source: reqStr(mc, "source", path),
+    date: reqStr(mc, "date", path),
+    model: reqStr(mc, "model", path),
+    arms: {
+      baseline: parseArmMeta("baseline"),
+      atlas: parseArmMeta("atlas"),
+    },
+    sites: reqNum(mc, "sites", path),
+    scope: reqStr(mc, "scope", path),
+    phases: {
+      firstVisit: reqStr(phasesRaw, "first_visit", `${path}.phases`),
+      exactRepeat: reqStr(phasesRaw, "exact_repeat", `${path}.phases`),
+      followUp: reqStr(phasesRaw, "follow_up", `${path}.phases`),
+    },
+    rows,
+    followUp,
+    totals: {
+      firstVisit: parseModelComparisonPhaseTotal(
+        reqObj(totalsRaw, "first_visit", totalsPath),
+        `${totalsPath}.first_visit`
+      ),
+      exactRepeat: parseModelComparisonPhaseTotal(
+        reqObj(totalsRaw, "exact_repeat", totalsPath),
+        `${totalsPath}.exact_repeat`
+      ),
+      followUp: parseModelComparisonPhaseTotal(
+        reqObj(totalsRaw, "follow_up", totalsPath),
+        `${totalsPath}.follow_up`
+      ),
+      allRuns: {
+        baseline: parseModelComparisonAllRunsArm(
+          reqObj(allRunsRaw, "baseline", allRunsPath),
+          `${allRunsPath}.baseline`
+        ),
+        atlas: parseModelComparisonAllRunsArm(
+          reqObj(allRunsRaw, "atlas", allRunsPath),
+          `${allRunsPath}.atlas`
+        ),
+      },
+    },
+    ratios: {
+      repeatSpeedupTotal: reqNum(ratiosRaw, "repeat_speedup_total", ratiosPath),
+      repeatSpeedupMedian: reqNum(ratiosRaw, "repeat_speedup_median", ratiosPath),
+      repeatCostRatioTotal: reqNum(ratiosRaw, "repeat_cost_ratio_total", ratiosPath),
+      firstVisitAtlasSlowdownTotal: reqNum(
+        ratiosRaw,
+        "first_visit_atlas_slowdown_total",
+        ratiosPath
+      ),
+      firstVisitAtlasSlowdownMedian: reqNum(
+        ratiosRaw,
+        "first_visit_atlas_slowdown_median",
+        ratiosPath
+      ),
+      followUpSpeedup: reqNum(ratiosRaw, "follow_up_speedup", ratiosPath),
+    },
+    usdNote: reqStr(mc, "usd_note", path),
+    windows: {
+      atlas: reqStr(windowsRaw, "atlas", windowsPath),
+      baselineFirstVisit: reqStr(windowsRaw, "baseline_first_visit", windowsPath),
+      baselineRepeatAndFollowUp: reqStr(windowsRaw, "baseline_repeat_and_follow_up", windowsPath),
+    },
+    caveats: reqStrArr(mc, "caveats", path),
   };
 }
 
@@ -897,11 +835,6 @@ function loadStats(): AtlasStats {
     reqStr(derived, "repeat_vs_browser_use_cost_ratio", "head_to_head.derived")
   );
 
-  const replayBench = reqObj(h2h, "replay_bench", "head_to_head");
-  const replayConfigs = reqArr(replayBench, "configs", "head_to_head.replay_bench").map(
-    (item, idx) => parseReplayConfig(item, `head_to_head.replay_bench.configs[${idx}]`)
-  );
-
   // Heldout5
   const heldout = reqObj(root, "heldout", "root");
   const h5r0 = reqObj(heldout, "heldout5_r0", "heldout");
@@ -1040,52 +973,6 @@ function loadStats(): AtlasStats {
     caveats: reqStrArr(h6Raw, "caveats", h6Path),
   };
 
-  // Mapping
-  const mapping = reqObj(root, "mapping", "root");
-  const mappingHowRaw = reqStr(mapping, "how", "mapping");
-  const crawlBudgetS = reqIntMatch(mappingHowRaw, /(\d+)\s*s\s+budget/i, "mapping crawl budget");
-  const crawlBudgetPr = reqMatch(mappingHowRaw, /#\d+/, "mapping crawl budget PR")[0];
-  const demo5 = reqObj(mapping, "demo5", "mapping");
-  const history = reqObj(mapping, "history", "mapping");
-  const dev3Hist = reqObj(history, "dev3_model_assisted_mapping", "mapping.history");
-
-  const perSite: MappedSite[] = reqArr(demo5, "per_site", "mapping.demo5").map((item, idx) => {
-    if (!isRecord(item)) throw new Error(`stats.json invalid per_site[${idx}]`);
-    const p = `mapping.demo5.per_site[${idx}]`;
-    const site = reqStr(item, "site", p);
-    return {
-      site,
-      shortSite: shortenSiteName(site),
-      pages: reqNum(item, "pages", p),
-      wallS: reqNum(item, "wall_s", p),
-      templates: reqNum(item, "templates", p),
-      mapVersion: reqNum(item, "map_version", p),
-      actions: optStrArr(item, "actions", p),
-      note: optStr(item, "note", p),
-    };
-  });
-
-  const demo5CaveatRaw = reqStr(demo5, "caveat", "mapping.demo5");
-  const demo5CaveatClean = demo5CaveatRaw.replace(/\bwall_s\b/g, "Wall time");
-
-  // Breakeven
-  const be = reqObj(root, "breakeven", "root");
-  const beCurve = reqObj(be, "curve_for_chart", "breakeven");
-  const beMatched = reqObj(be, "matched_wolfram", "breakeven");
-  const beBaseAll = reqObj(be, "baseline_all_3_sites", "breakeven");
-  const beCoverageRaw = reqStr(be, "coverage_caveat", "breakeven");
-  const capUsd = Number(reqMatch(beCoverageRaw, /\$(\d+(?:\.\d+)?)/, "breakeven cap USD")[1]);
-  if (!Number.isFinite(capUsd)) {
-    throw new Error(`stats.json invalid breakeven cap USD in "${beCoverageRaw}"`);
-  }
-  const wolframTotalRows = reqIntMatch(
-    beCoverageRaw,
-    /all\s+(\d+)\s+Wolfram/i,
-    "breakeven Wolfram row count"
-  );
-  const beAltRaw = reqStr(beCurve, "alt", "breakeven.curve_for_chart");
-  const beAltClean = beAltRaw.replace(/\s*Label the chart.*$/i, "").trim();
-
   // Look fallback
   const look = reqObj(root, "look_fallback", "root");
   const lookBefore = reqObj(look, "before_ladder", "look_fallback");
@@ -1105,315 +992,23 @@ function loadStats(): AtlasStats {
   const archRoadmap = reqStrArr(arch, "roadmap_not_built", "architecture");
   const nightlyInfo = extractNightlyInfo(archBuilt);
 
-  // Live 5-site demo (RUN 2)
-  const liveRaw = reqObj(root, "live_demo_5site", "root");
-  const liveCode = reqStr(liveRaw, "code", "live_demo_5site");
-  const livePrNumber = reqMatch(liveCode, /#\d+/, "live_demo_5site PR number")[0];
-  const liveSum = reqObj(liveRaw, "summary", "live_demo_5site");
-  const liveScoreText = reqObj(liveRaw, "score_text", "live_demo_5site");
-  const liveChecksRaw = reqObj(liveRaw, "independent_checks", "live_demo_5site");
+  // Model comparison
+  const modelComparison = parseModelComparison(root);
+  const modelComparisonRaw = reqObj(root, "model_comparison", "root");
 
-  const liveRows: LiveDemoRow[] = reqArr(liveRaw, "rows", "live_demo_5site").map((r, idx) => {
-    if (!isRecord(r)) throw new Error(`stats.json invalid live_demo_5site.rows[${idx}]`);
-    const p = `live_demo_5site.rows[${idx}]`;
-    return {
-      id: reqStr(r, "id", p),
-      site: reqStr(r, "site", p),
-      kind: reqStr(r, "kind", p),
-      task: reqStr(r, "task", p),
-      cold: parseAttempt(r.cold, `${p}.cold`),
-      warm: parseAttempt(r.warm, `${p}.warm`),
-      note: reqStr(r, "note", p),
-    };
+  // Provenance files (active rendered sections only) and Related PRs
+  const provenance = extractProvenance({
+    head_to_head: { sources: reqObj(h2h, "sources", "head_to_head") },
+    heldout,
+    look_fallback: look,
+    model_comparison: modelComparisonRaw,
   });
-
-  const formatIndependentCheck = (host: string, rawVal: string): IndependentCheck => {
-    const siteLabel = shortenSiteName(host);
-    let plainSummary = "Checked independently against the live site.";
-    let technicalDetail = shortenSha256(rawVal);
-
-    if (host.includes("gov.uk") && !host.includes("teaching-vacancies")) {
-      plainSummary = "we downloaded the same file ourselves; size and checksum match.";
-    } else if (host.includes("teaching-vacancies")) {
-      plainSummary =
-        "we ran the same search independently; the top job and all four returned fields match.";
-    } else if (host.includes("thepihut")) {
-      plainSummary =
-        "the store's own search confirms this is the cheapest in-stock HDMI cable and Atlas stopped at the cart.";
-    } else if (host.includes("prezzo")) {
-      plainSummary =
-        "the script fills the restaurant, date, guests and time, then clicks Check availability; no details were entered and nothing was booked.";
-      technicalDetail = technicalDetail.replace(
-        /\(type_and_pick[^)]*\)/i,
-        "(fills restaurant, date, guests and time, then clicks 'Check availability')"
-      );
-    }
-
-    return {
-      host,
-      siteLabel,
-      plainSummary,
-      technicalDetail,
-    };
-  };
-
-  const independentChecks: IndependentCheck[] = Object.entries(liveChecksRaw).map(([host, val]) => {
-    if (typeof val !== "string" || val.length === 0) {
-      throw new Error(`stats.json invalid independent_checks.${host}`);
-    }
-    return formatIndependentCheck(host, val);
-  });
-
-  const liveDemo: LiveDemoData = {
-    status: reqStr(liveRaw, "status", "live_demo_5site"),
-    run: reqStr(liveRaw, "run", "live_demo_5site"),
-    date: reqStr(liveRaw, "date", "live_demo_5site"),
-    model: cleanModelLabel(reqStr(liveRaw, "model", "live_demo_5site")),
-    code: liveCode,
-    prNumber: livePrNumber,
-    timingNote: reqStr(liveRaw, "timing_note", "live_demo_5site"),
-    summary: {
-      sites: reqNum(liveSum, "sites", "live_demo_5site.summary"),
-      sitesPassed: reqNum(liveSum, "sites_passed", "live_demo_5site.summary"),
-      sitesNotVerified: reqNum(liveSum, "sites_not_verified", "live_demo_5site.summary"),
-      wrong: reqNum(liveSum, "wrong", "live_demo_5site.summary"),
-      tasks: reqNum(liveSum, "tasks", "live_demo_5site.summary"),
-      tasksPassed: reqNum(liveSum, "tasks_passed", "live_demo_5site.summary"),
-      tasksNotVerified: reqNum(liveSum, "tasks_not_verified", "live_demo_5site.summary"),
-      tasksStoppedByBudget: reqNum(liveSum, "tasks_stopped_by_budget", "live_demo_5site.summary"),
-      zeroCallRepeats: reqNum(liveSum, "zero_call_repeats", "live_demo_5site.summary"),
-      repeatsAttempted: reqNum(liveSum, "repeats_attempted", "live_demo_5site.summary"),
-      modelCallsTotal: reqNum(liveSum, "model_calls_total", "live_demo_5site.summary"),
-      callCap: reqNum(liveSum, "call_cap", "live_demo_5site.summary"),
-      usdNotionalTotal: reqNum(liveSum, "usd_notional_total", "live_demo_5site.summary"),
-      sitesMappedModelCalls: reqNum(
-        liveSum,
-        "sites_mapped_model_calls",
-        "live_demo_5site.summary"
-      ),
-      hallucinatedOrUngrounded: reqNum(
-        liveSum,
-        "hallucinated_or_ungrounded",
-        "live_demo_5site.summary"
-      ),
-      failedAttemptCalls: reqNum(liveSum, "failed_attempt_calls", "live_demo_5site.summary"),
-    },
-    scoreText: {
-      afterFixes: reqStr(liveScoreText, "after_fixes", "live_demo_5site.score_text"),
-      wrong: reqStr(liveScoreText, "wrong", "live_demo_5site.score_text"),
-      repeats: reqStr(liveScoreText, "repeats", "live_demo_5site.score_text"),
-    },
-    rows: liveRows,
-    independentChecks,
-    caveats: reqStrArr(liveRaw, "caveats", "live_demo_5site"),
-  };
-
-
-  const cmpRaw = reqObj(root, "agent_comparison", "root");
-  const parseCmpAttempt = (raw: unknown, path: string): AgentComparisonAttempt => {
-    if (!isRecord(raw)) throw new Error(`stats.json invalid attempt at ${path}`);
-    return {
-      wallS: nullableNum(raw, "wall_s", path),
-      modelCalls: nullableNum(raw, "model_calls", path),
-      usd: nullableNum(raw, "usd", path),
-      status: reqStr(raw, "status", path),
-      answer: nullableStr(raw, "answer", path),
-      path: nullableStr(raw, "path", path),
-      unmeasuredReason: nullableStr(raw, "unmeasured_reason", path),
-    };
-  };
-  const parseCmpArm = (raw: Record<string, unknown>, path: string): AgentComparisonArm => ({
-    label: reqStr(raw, "label", path),
-    hostNote: reqStr(raw, "host_note", path),
-    firstTotalWallS: reqNum(raw, "first_total_wall_s", path),
-    firstMedianWallS: reqNum(raw, "first_median_wall_s", path),
-    firstTotalUsd: reqNum(raw, "first_total_usd", path),
-    firstModelCalls: reqNum(raw, "first_model_calls", path),
-    repeatTotalWallS: nullableNum(raw, "repeat_total_wall_s", path),
-    repeatMedianWallS: nullableNum(raw, "repeat_median_wall_s", path),
-    repeatTotalUsd: nullableNum(raw, "repeat_total_usd", path),
-    repeatModelCalls: nullableNum(raw, "repeat_model_calls", path),
-    repeatUnmeasuredReason: nullableStr(raw, "repeat_unmeasured_reason", path),
-    sitesVerified: reqNum(raw, "sites_verified", path),
-    sites: reqNum(raw, "sites", path),
-    wrong: reqNum(raw, "wrong", path),
-    abstains: reqNum(raw, "abstains", path),
-    unverified: reqNum(raw, "unverified", path),
-    zeroCallRepeats: nullableNum(raw, "zero_call_repeats", path),
-    repeatsAttempted: nullableNum(raw, "repeats_attempted", path),
-    followupWallS: nullableNum(raw, "followup_wall_s", path),
-    followupModelCalls: nullableNum(raw, "followup_model_calls", path),
-    followupUsd: nullableNum(raw, "followup_usd", path),
-    totalUsd: reqNum(raw, "total_usd", path),
-    totalModelCalls: reqNum(raw, "total_model_calls", path),
-    callCap: reqNum(raw, "call_cap", path),
-  });
-  const cmpAtlas = parseCmpArm(reqObj(cmpRaw, "atlas", "agent_comparison"), "agent_comparison.atlas");
-  const cmpOwn = parseCmpArm(reqObj(cmpRaw, "own", "agent_comparison"), "agent_comparison.own");
-  const cmpFollow = reqObj(cmpRaw, "follow_up", "agent_comparison");
-  const agentComparison: AgentComparisonData = {
-    date: reqStr(cmpRaw, "date", "agent_comparison"),
-    atlasWindow: reqStr(cmpRaw, "atlas_window", "agent_comparison"),
-    ownWindow: reqStr(cmpRaw, "own_window", "agent_comparison"),
-    ownRepeatWindow: reqStr(cmpRaw, "own_repeat_window", "agent_comparison"),
-    windowNote: reqStr(cmpRaw, "window_note", "agent_comparison"),
-    model: cleanModelLabel(reqStr(cmpRaw, "model", "agent_comparison")),
-    protocol: reqStr(cmpRaw, "protocol", "agent_comparison"),
-    atlasCode: reqStr(cmpRaw, "atlas_code", "agent_comparison"),
-    ownLabel: reqStr(cmpRaw, "own_label", "agent_comparison"),
-    atlasLabel: reqStr(cmpRaw, "atlas_label", "agent_comparison"),
-    usdNote: reqStr(cmpRaw, "usd_note", "agent_comparison"),
-    callCapPerArm: reqNum(cmpRaw, "call_cap_per_arm", "agent_comparison"),
-    ownRepeatSessionCallCap: reqNum(cmpRaw, "own_repeat_session_call_cap", "agent_comparison"),
-    ownRepeatSessionModelCalls: reqNum(cmpRaw, "own_repeat_session_model_calls", "agent_comparison"),
-    ownRepeatSessionNote: reqStr(cmpRaw, "own_repeat_session_note", "agent_comparison"),
-    atlas: cmpAtlas,
-    own: cmpOwn,
-    speedupOwnRepeatOverAtlasRepeat: nullableNum(
-      cmpRaw,
-      "speedup_own_repeat_s_over_atlas_repeat_s",
-      "agent_comparison"
-    ),
-    speedupOwnRepeatMedianOverAtlasRepeatMedian: nullableNum(
-      cmpRaw,
-      "speedup_own_repeat_median_s_over_atlas_repeat_median_s",
-      "agent_comparison"
-    ),
-    costMultiplierOwnRepeatOverAtlasRepeat: nullableNum(
-      cmpRaw,
-      "cost_multiplier_own_repeat_usd_over_atlas_repeat_usd",
-      "agent_comparison"
-    ),
-    costMultiplierOwnRepeatMedianOverAtlasRepeatMedian: nullableNum(
-      cmpRaw,
-      "cost_multiplier_own_repeat_median_usd_over_atlas_repeat_median_usd",
-      "agent_comparison"
-    ),
-    comparisonUnmeasuredReason: nullableStr(
-      cmpRaw,
-      "comparison_unmeasured_reason",
-      "agent_comparison"
-    ),
-    costMultiplierNote: reqStr(cmpRaw, "cost_multiplier_note", "agent_comparison"),
-    perTaskUsd: reqArr(cmpRaw, "per_task_usd", "agent_comparison").map((item, idx) => {
-      if (!isRecord(item)) throw new Error(`stats.json invalid agent_comparison.per_task_usd[${idx}]`);
-      const p = `agent_comparison.per_task_usd[${idx}]`;
-      return {
-        id: reqStr(item, "id", p),
-        site: reqStr(item, "site", p),
-        atlasFirstUsd: nullableNum(item, "atlas_first_usd", p),
-        atlasRepeatOrFollowupUsd: nullableNum(item, "atlas_repeat_or_followup_usd", p),
-        ownFirstUsd: nullableNum(item, "own_first_usd", p),
-        ownRepeatOrFollowupUsd: nullableNum(item, "own_repeat_or_followup_usd", p),
-        note: optStr(item, "note", p),
-      };
-    }),
-    rows: reqArr(cmpRaw, "rows", "agent_comparison").map((item, idx) => {
-      if (!isRecord(item)) throw new Error(`stats.json invalid agent_comparison.rows[${idx}]`);
-      const p = `agent_comparison.rows[${idx}]`;
-      return {
-        id: reqStr(item, "id", p),
-        site: reqStr(item, "site", p),
-        atlasCold: parseCmpAttempt(item.atlas_cold, `${p}.atlas_cold`),
-        atlasWarm: parseCmpAttempt(item.atlas_warm, `${p}.atlas_warm`),
-        ownCold: parseCmpAttempt(item.own_cold, `${p}.own_cold`),
-        ownWarm: parseCmpAttempt(item.own_warm, `${p}.own_warm`),
-      };
-    }),
-    followUp: {
-      id: reqStr(cmpFollow, "id", "agent_comparison.follow_up"),
-      site: reqStr(cmpFollow, "site", "agent_comparison.follow_up"),
-      task: reqStr(cmpFollow, "task", "agent_comparison.follow_up"),
-      atlas: parseCmpAttempt(cmpFollow.atlas, "agent_comparison.follow_up.atlas"),
-      own: parseCmpAttempt(cmpFollow.own, "agent_comparison.follow_up.own"),
-    },
-    gradingNote: reqStr(cmpRaw, "grading_note", "agent_comparison"),
-    caveats: reqStrArr(cmpRaw, "caveats", "agent_comparison"),
-  };
-
-  // Hybrid warm replay prototype demo
-  const hwdRaw = reqObj(root, "hybrid_warm_demo", "root");
-  const hwdPath = "hybrid_warm_demo";
-  const hwdRows: HybridWarmDemoRow[] = reqArr(hwdRaw, "rows", hwdPath).map((item, idx) => {
-    if (!isRecord(item)) throw new Error(`stats.json invalid ${hwdPath}.rows[${idx}]`);
-    const p = `${hwdPath}.rows[${idx}]`;
-    return {
-      id: reqStr(item, "id", p),
-      site: reqStr(item, "site", p),
-      task: reqStr(item, "task", p),
-      status: reqStr(item, "status", p),
-      wallS: reqNum(item, "wall_s", p),
-      modelCalls: reqNum(item, "model_calls", p),
-      usd: reqNum(item, "usd", p),
-      answer: reqStr(item, "answer", p),
-      note: optStr(item, "note", p),
-    };
-  });
-  const tvHybridRow = hwdRows.find((r) => r.id === "tv_job");
-  if (!tvHybridRow || !tvHybridRow.note) {
-    throw new Error("stats.json missing hybrid_warm_demo tv_job repair note");
-  }
-  const tvRepairMatch = reqMatch(
-    tvHybridRow.note,
-    /\((\d+)\s+model\s+calls,\s+([\d.]+)\s*s\b/i,
-    "hybrid_warm_demo tv_job repair stats"
-  );
-  const tvRepairCalls = Number(tvRepairMatch[1]);
-  const tvRepairWallS = Number(tvRepairMatch[2]);
-  if (!Number.isFinite(tvRepairCalls) || !Number.isFinite(tvRepairWallS)) {
-    throw new Error(`stats.json invalid hybrid_warm_demo tv_job repair stats in "${tvHybridRow.note}"`);
-  }
-  const hwdDateRaw = reqStr(hwdRaw, "date", hwdPath);
-  const hwdDate = reqMatch(hwdDateRaw, /^(\d{4}-\d{2}-\d{2})/, "hybrid_warm_demo date")[1];
-  const hybridWarmDemo: HybridWarmDemoData = {
-    date: hwdDate,
-    time: reqStr(hwdRaw, "time", hwdPath),
-    code: reqStr(hwdRaw, "code", hwdPath),
-    model: cleanModelLabel(reqStr(hwdRaw, "model", hwdPath)),
-    scope: reqStr(hwdRaw, "scope", hwdPath),
-    policy: reqStr(hwdRaw, "policy", hwdPath),
-    budgetS: reqNum(hwdRaw, "budget_s", hwdPath),
-    sitesPassed: reqNum(hwdRaw, "sites_passed", hwdPath),
-    sitesRun: reqNum(hwdRaw, "sites_run", hwdPath),
-    modelCallsTotal: reqNum(hwdRaw, "model_calls_total", hwdPath),
-    usdTotal: reqNum(hwdRaw, "usd_total", hwdPath),
-    totalWallS: reqNum(hwdRaw, "total_wall_s", hwdPath),
-    medianWallS: reqNum(hwdRaw, "median_wall_s", hwdPath),
-    tvRepairCalls,
-    tvRepairWallS,
-    rows: hwdRows,
-    caveats: reqStrArr(hwdRaw, "caveats", hwdPath),
-  };
-
-  // Wrong answer history
-  const wah = reqObj(root, "wrong_answer_history", "root");
-  const wahMongo = reqObj(wah, "mongodb_answer_span", "wrong_answer_history");
-  const wahShared = reqObj(wah, "shared_script_patch_bug", "wrong_answer_history");
-  const wahEso = reqObj(wah, "eso_false_accept", "wrong_answer_history");
-
-  const mongoRows = reqNum(wahMongo, "rows", "wrong_answer_history.mongodb_answer_span");
-  const sharedRows = reqNum(wahShared, "rows", "wrong_answer_history.shared_script_patch_bug");
-  const esoRows = reqNum(wahEso, "rows", "wrong_answer_history.eso_false_accept");
-
-  // Provenance files (real files/commits only) and Related PRs
-  const provenance = extractProvenance(root);
 
   // PR status
   const prStatus = reqObj(root, "pr_status", "root");
   const openDraftPrs = reqArr(prStatus, "open_draft", "pr_status").map((n) => `#${n}`);
   const mergedPrs = reqArr(prStatus, "merged_to_main", "pr_status").map((n) => `#${n}`);
   const prAsOf = reqStr(prStatus, "as_of", "pr_status");
-  const openDraftNote = reqStr(prStatus, "open_draft_note", "pr_status");
-
-  const matchedWolframAtlasS = reqNum(beMatched, "atlas_median_s", "breakeven.matched_wolfram");
-  const matchedWolframBaselineS = reqNum(
-    beMatched,
-    "baseline_median_s",
-    "breakeven.matched_wolfram"
-  );
-  const wolframSpeedup = formatMultiplier(
-    reqStr(beMatched, "speedup", "breakeven.matched_wolfram")
-  );
 
   return {
     schema,
@@ -1445,20 +1040,6 @@ function loadStats(): AtlasStats {
       heldoutWrongTotal: r0Round.wrong + heldout6.wrong,
       heldoutTotalRuns: r0Round.n + heldout6.n,
       heldoutTotalSites: h5SiteCount + heldout6.sites,
-      replayBestMedianS: replayConfigs[replayConfigs.length - 1].medianS,
-      replayBestP90S: replayConfigs[replayConfigs.length - 1].p90S,
-      replayRows: reqNum(replayBench, "rows", "head_to_head.replay_bench"),
-      h6WarmZeroCallMedianS: heldout6.warmZeroCallMedianS,
-      demo5Usd: reqNum(demo5, "usd", "mapping.demo5"),
-      demo5ModelCalls: reqNum(demo5, "model_calls", "mapping.demo5"),
-      demo5Pages: reqNum(demo5, "pages", "mapping.demo5"),
-      demo5Sites: reqNum(demo5, "sites", "mapping.demo5"),
-      demo5WallMin: reqNum(demo5, "wall_min", "mapping.demo5"),
-      wolframAtlasMedianS: matchedWolframAtlasS,
-      wolframBaselineMedianS: matchedWolframBaselineS,
-      wolframNTasks: reqNum(beMatched, "n_tasks", "breakeven.matched_wolfram"),
-      wolframBothCorrect: reqStr(beMatched, "both_correct", "breakeven.matched_wolfram"),
-      wolframSpeedup,
     },
     headToHead: {
       title: reqStr(h2h, "title", "head_to_head"),
@@ -1473,17 +1054,6 @@ function loadStats(): AtlasStats {
       repeatVsFirstWriteRatio,
       repeatVsBrowserUseSpeedup,
       repeatVsBrowserUseCostRatio,
-      prebuiltMappingUsd: reqNum(dev3Hist, "usd", "mapping.history.dev3_model_assisted_mapping"),
-      prebuiltMappingMinutes: reqNum(
-        dev3Hist,
-        "minutes",
-        "mapping.history.dev3_model_assisted_mapping"
-      ),
-      prebuiltMappingSites: reqNum(
-        dev3Hist,
-        "sites",
-        "mapping.history.dev3_model_assisted_mapping"
-      ),
     },
     heldout5: {
       date: cleanDateLabel(reqStr(h5r0, "date", "heldout.heldout5_r0")),
@@ -1505,59 +1075,7 @@ function loadStats(): AtlasStats {
       },
     },
     heldout6,
-    mapping: {
-      crawlBudgetS,
-      crawlBudgetPr,
-      date: cleanDateLabel(reqStr(demo5, "date", "mapping.demo5")),
-      sites: reqNum(demo5, "sites", "mapping.demo5"),
-      sitesMappedOk: reqNum(demo5, "sites_mapped_ok", "mapping.demo5"),
-      pages: reqNum(demo5, "pages", "mapping.demo5"),
-      modelCalls: reqNum(demo5, "model_calls", "mapping.demo5"),
-      usd: reqNum(demo5, "usd", "mapping.demo5"),
-      wallS: reqNum(demo5, "wall_s", "mapping.demo5"),
-      wallMin: reqNum(demo5, "wall_min", "mapping.demo5"),
-      caveat: demo5CaveatClean,
-      firstContactSummary: reqStr(mapping, "heldout5_first_contact", "mapping"),
-      perSite,
-    },
-    replayBench: {
-      rows: reqNum(replayBench, "rows", "head_to_head.replay_bench"),
-      modelCalls: reqNum(replayBench, "model_calls", "head_to_head.replay_bench"),
-      configs: replayConfigs,
-    },
-    liveDemo,
-    agentComparison,
-    hybridWarmDemo,
-    breakeven: {
-      title: reqStr(be, "title", "breakeven"),
-      capUsd,
-      wolframTotalRows,
-      firstContactS: reqNum(beCurve, "first_contact_s", "breakeven.curve_for_chart"),
-      perTaskAtlasS: reqNum(beCurve, "per_task_s_atlas", "breakeven.curve_for_chart"),
-      perTaskAtlasBasis: reqStr(beCurve, "per_task_s_atlas_basis", "breakeven.curve_for_chart"),
-      perTaskBaselineS: reqNum(beCurve, "per_task_s_baseline", "breakeven.curve_for_chart"),
-      perTaskBaselineBasis: reqStr(
-        beCurve,
-        "per_task_s_baseline_basis",
-        "breakeven.curve_for_chart"
-      ),
-      timeCrossingTask: reqNum(beCurve, "time_crossing_task", "breakeven.curve_for_chart"),
-      costCrossingTask: reqNum(beCurve, "cost_crossing_task", "breakeven.curve_for_chart"),
-      altNote: beAltClean,
-      label: reqStr(beCurve, "label", "breakeven.curve_for_chart"),
-      matchedWolfram: {
-        nTasks: reqNum(beMatched, "n_tasks", "breakeven.matched_wolfram"),
-        atlasMedianS: matchedWolframAtlasS,
-        baselineMedianS: matchedWolframBaselineS,
-        bothCorrect: reqStr(beMatched, "both_correct", "breakeven.matched_wolfram"),
-        speedup: wolframSpeedup,
-      },
-      baselineAll3Sites: {
-        n: reqNum(beBaseAll, "n", "breakeven.baseline_all_3_sites"),
-        pass: reqNum(beBaseAll, "pass", "breakeven.baseline_all_3_sites"),
-        wrong: reqNum(beBaseAll, "wrong", "breakeven.baseline_all_3_sites"),
-      },
-    },
+    modelComparison,
     lookFallback: {
       prTag: lookPrTag,
       prNumber: lookPrNumber,
@@ -1581,15 +1099,8 @@ function loadStats(): AtlasStats {
       nightlyReplayBadge: nightlyInfo.badge,
       nightlyReplayScripts: nightlyInfo.scripts,
     },
-    wrongAnswerHistory: {
-      totalBeforeFixes: mongoRows + sharedRows + esoRows,
-      mongodbRows: mongoRows,
-      sharedScriptPatchRows: sharedRows,
-      esoFalseAcceptRows: esoRows,
-    },
     draftPrList: openDraftPrs,
     mergedPrList: mergedPrs,
-    openDraftNote,
     prAsOf,
     provenanceFiles: provenance.files,
     relatedPrs: provenance.prs,

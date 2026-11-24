@@ -2,9 +2,7 @@ import { stats } from "@/lib/stats";
 import { Hero } from "@/components/Hero";
 import { HeadToHead } from "@/components/charts/HeadToHead";
 import { HeldoutSafety } from "@/components/charts/HeldoutSafety";
-import { LiveDemo } from "@/components/LiveDemo";
-import { HybridWarmDemo } from "@/components/HybridWarmDemo";
-import { MapAndReplay } from "@/components/charts/MapAndReplay";
+import { ModelComparison } from "@/components/ModelComparison";
 import { Architecture } from "@/components/Architecture";
 import { Disclosures } from "@/components/Disclosures";
 import { RailSection } from "@/components/Rail";
@@ -13,25 +11,13 @@ import { Footer } from "@/components/Footer";
 export default function HomePage() {
   return (
     <main className="d8-page">
-      <Hero hero={stats.hero} />
+      <Hero hero={stats.hero} comparison={stats.modelComparison} />
 
       <HeadToHead data={stats.headToHead} />
 
       <HeldoutSafety data={stats.heldout5} heldout6={stats.heldout6} />
 
-      <LiveDemo
-        demo={stats.liveDemo}
-        comparison={stats.agentComparison}
-      />
-
-      <HybridWarmDemo hybrid={stats.hybridWarmDemo} />
-
-      <MapAndReplay
-        mapping={stats.mapping}
-        replay={stats.replayBench}
-        heldout6={stats.heldout6}
-        nightlyScripts={stats.architecture.nightlyReplayScripts}
-      />
+      <ModelComparison comparison={stats.modelComparison} />
 
       <Architecture architecture={stats.architecture} look={stats.lookFallback} />
 
