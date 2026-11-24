@@ -880,7 +880,7 @@
     "id": "wiki_birth",
     "site": "Wikipedia",
     "atlas_first_usd": 0.0833,
-    "atlas_repeat_or_followup_usd": 0.0,
+    "atlas_repeat_or_followup_usd": 0,
     "own_first_usd": 0.2326905,
     "own_repeat_or_followup_usd": 0.0389911,
     "note": "Atlas exact repeat used zero model calls ($0). A per-task cost ratio against $0 would be undefined rather than infinite."
@@ -889,7 +889,7 @@
     "id": "govuk_n1_download",
     "site": "GOV.UK",
     "atlas_first_usd": 0.111426,
-    "atlas_repeat_or_followup_usd": 0.0,
+    "atlas_repeat_or_followup_usd": 0,
     "own_first_usd": 0.0581649,
     "own_repeat_or_followup_usd": 0.043372400000000005,
     "note": "Atlas exact repeat used zero model calls ($0). A per-task cost ratio against $0 would be undefined rather than infinite."
@@ -907,7 +907,7 @@
     "id": "pihut_cart",
     "site": "The Pi Hut",
     "atlas_first_usd": 0.145949,
-    "atlas_repeat_or_followup_usd": 0.0,
+    "atlas_repeat_or_followup_usd": 0,
     "own_first_usd": 0.0787725,
     "own_repeat_or_followup_usd": 0.07246419999999999,
     "note": "Atlas exact repeat used zero model calls ($0). A per-task cost ratio against $0 would be undefined rather than infinite."
@@ -947,7 +947,7 @@
     "atlas_warm": {
      "wall_s": 0.83,
      "model_calls": 0,
-     "usd": 0.0,
+     "usd": 0,
      "status": "pass",
      "answer": "1815",
      "path": "exact",
@@ -987,7 +987,7 @@
     "atlas_warm": {
      "wall_s": 1.5,
      "model_calls": 0,
-     "usd": 0.0,
+     "usd": 0,
      "status": "pass",
      "answer": "N1_1026.pdf, pdf, 558398 bytes",
      "path": "exact",
@@ -1067,7 +1067,7 @@
     "atlas_warm": {
      "wall_s": 14.11,
      "model_calls": 0,
-     "usd": 0.0,
+     "usd": 0,
      "status": "pass",
      "answer": "Raspberry Pi Mini-HDMI Cable, £2.20, cart total £2.20",
      "path": "exact",
@@ -1168,6 +1168,72 @@
    "USD is API list-price equivalent from the Claude CLI, not a cash charge on the subscription. Both arms used the same Pro subscription, sequentially.",
    "Three of four Atlas exact repeats used zero model calls. Teaching Vacancies required a patched replay (3 calls). A median cost ratio against the $0 Atlas median repeat would be undefined rather than infinite; the total cost multiplier is finite because that Teaching Vacancies repeat was not zero-cost.",
    "Prezzo: Atlas gave no answer (honest abstain). The no-Atlas loop asserted 19:00 at London Kensington on the first visit and stopped at the details step without entering personal details; that answer is unverified. No Prezzo repeat was run.",
+   "Nothing was purchased or booked."
+  ]
+ },
+ "hybrid_warm_demo": {
+  "date": "2026-11-24 (Europe/London)",
+  "time": "13:24 Europe/London",
+  "code": "hybrid-demo prototype 83a823b (built on atlas/demo5-run c68e093), not merged",
+  "model": "claude-sonnet-5-5",
+  "scope": "Warm replay only: tasks Atlas has already solved and verified. First visits and site mapping are out of scope.",
+  "policy": "Run the saved, verified script for the task with no model call and a 30 s time budget. If there is no saved script, the exact replay is refused, the script errors or the budget runs out, Atlas does not patch or write; it hands the task to a general browser agent with a written brief.",
+  "budget_s": 30,
+  "sites_passed": 4,
+  "sites_run": 4,
+  "model_calls_total": 0,
+  "usd_total": 0,
+  "total_wall_s": 23.56,
+  "median_wall_s": 3.795,
+  "rows": [
+   {
+    "id": "wiki_birth",
+    "site": "Wikipedia",
+    "task": "Ada Lovelace's birth year",
+    "status": "pass",
+    "wall_s": 3.19,
+    "model_calls": 0,
+    "usd": 0,
+    "answer": "1815"
+   },
+   {
+    "id": "govuk_n1_download",
+    "site": "GOV.UK",
+    "task": "Download Form N1 and return its name, type and size",
+    "status": "pass",
+    "wall_s": 2.18,
+    "model_calls": 0,
+    "usd": 0,
+    "answer": "N1_1026.pdf, pdf, 558398 bytes"
+   },
+   {
+    "id": "tv_job",
+    "site": "Teaching Vacancies",
+    "task": "Top maths teaching job in London",
+    "status": "pass",
+    "wall_s": 4.4,
+    "model_calls": 0,
+    "usd": 0,
+    "answer": "Teacher of Maths; Acland Burghley School; Inner London Pay Scale; closes 1 December 2026 at 9am",
+    "note": "Replayed the script that was repaired earlier the same day (3 model calls, 27.77 s in the paired run). Without that repair this exact replay would have been handed to the browser agent."
+   },
+   {
+    "id": "pihut_cart",
+    "site": "The Pi Hut",
+    "task": "Cheapest in-stock HDMI cable, stop at the cart",
+    "status": "pass",
+    "wall_s": 13.79,
+    "model_calls": 0,
+    "usd": 0,
+    "answer": "Raspberry Pi Mini-HDMI Cable, £2.20, cart total £2.20",
+    "note": "Stops at the cart; nothing was bought. A replay adds to a live cart, so leftover cart state is a risk on later repeats."
+   }
+  ],
+  "caveats": [
+   "Prototype on an unmerged branch; one run, four sites.",
+   "Warm state is a copy of the same-day paired-run database, so these are repeats of tasks Atlas had already verified.",
+   "Each answer was checked by Atlas's no-model reuse check against the live page, not by a model verifier.",
+   "The browser-agent return path records and grounds an answer but does not yet turn it into a new saved script.",
    "Nothing was purchased or booked."
   ]
  }

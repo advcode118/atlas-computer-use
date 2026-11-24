@@ -412,6 +412,7 @@ const FORBIDDEN_STRINGS = [
   "do not headline",
   "Label the chart",
   "/workspace/",
+  "Grok Bot",
   "Tom",
   "bs_small1",
   "bs_rsi1",

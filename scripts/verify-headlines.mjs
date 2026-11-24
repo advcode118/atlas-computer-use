@@ -51,22 +51,27 @@ const need = [
   `${L.zero_call_repeats}/${L.repeats_attempted}`,
   `${wikiRow.warm.wall_s} s`,
   `$${L.usd_notional_total.toFixed(2)}`,
-  S.agent_comparison.own_label,
+  "Claude Code",
   `${S.agent_comparison.own.first_median_wall_s.toFixed(2)} s`,
   `${S.agent_comparison.atlas.first_median_wall_s.toFixed(2)} s`,
   `${S.agent_comparison.atlas.repeat_median_wall_s.toFixed(3)} s`,
-  `$${S.agent_comparison.own.first_total_usd.toFixed(4)}`,
-  `$${S.agent_comparison.atlas.first_total_usd.toFixed(4)}`,
+  `$${S.agent_comparison.own.first_total_usd.toFixed(3)}`,
+  `$${S.agent_comparison.atlas.first_total_usd.toFixed(3)}`,
   "zero model calls",
   `${S.agent_comparison.atlas.zero_call_repeats}/${S.agent_comparison.atlas.repeats_attempted}`,
   `${S.agent_comparison.own.repeat_median_wall_s.toFixed(2)} s`,
   `${S.agent_comparison.own.repeat_total_wall_s.toFixed(2)} s`,
-  `$${S.agent_comparison.own.repeat_total_usd.toFixed(4)}`,
+  `$${S.agent_comparison.own.repeat_total_usd.toFixed(6)}`,
   `${S.agent_comparison.speedup_own_repeat_s_over_atlas_repeat_s.toFixed(2)}×`,
   `${S.agent_comparison.speedup_own_repeat_median_s_over_atlas_repeat_median_s.toFixed(2)}×`,
   `${S.agent_comparison.cost_multiplier_own_repeat_usd_over_atlas_repeat_usd.toFixed(2)}×`,
   S.agent_comparison.own_repeat_window,
 ];
+need.push(
+ `${S.hybrid_warm_demo.total_wall_s.toFixed(2)} s`,
+ ...S.hybrid_warm_demo.rows.map(r => `${r.wall_s} s`),
+ "Known tasks replay with zero model calls",
+);
 let bad = 0;
 for (const n of need) {
   const ok = text.includes(n);
