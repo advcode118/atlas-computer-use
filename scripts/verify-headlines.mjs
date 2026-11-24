@@ -51,6 +51,14 @@ const need = [
   `${L.zero_call_repeats}/${L.repeats_attempted}`,
   `${wikiRow.warm.wall_s} s`,
   `$${L.usd_notional_total.toFixed(2)}`,
+  S.agent_comparison.own_label,
+  `${S.agent_comparison.own.first_median_wall_s.toFixed(2)} s`,
+  `${S.agent_comparison.atlas.first_median_wall_s.toFixed(2)} s`,
+  `${S.agent_comparison.atlas.repeat_median_wall_s.toFixed(3)} s`,
+  `$${S.agent_comparison.own.first_total_usd.toFixed(4)}`,
+  `$${S.agent_comparison.atlas.first_total_usd.toFixed(4)}`,
+  "zero model calls",
+  `${S.agent_comparison.atlas.zero_call_repeats}/${S.agent_comparison.atlas.repeats_attempted}`,
 ];
 let bad = 0;
 for (const n of need) {

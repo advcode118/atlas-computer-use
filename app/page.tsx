@@ -20,9 +20,7 @@ export default function HomePage() {
 
       <LiveDemo
         demo={stats.liveDemo}
-        mapping={stats.mapping}
-        buBaseline={stats.headToHead.arms[0]}
-        buModel={stats.headToHead.model}
+        comparison={stats.agentComparison}
       />
 
       <MapAndReplay

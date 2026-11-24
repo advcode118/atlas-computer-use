@@ -1,0 +1,357 @@
+{
+  "date": "2026-11-24 (Europe/London)",
+  "atlas_window": "12:26:05–12:35:53 Europe/London",
+  "own_window": "12:39:51–12:49:05 Europe/London",
+  "model": "claude-sonnet-5-5",
+  "protocol": "Same five live-site task prompts, one fresh process per run, first visit then an exact repeat of each passing task, plus a Wikipedia Turing follow-up. Atlas ran from atlas/demo5-run c68e093 with a fresh database (automap on first contact). The no-Atlas arm was a Claude Code browser loop driving Python Playwright, same model, on a Windows PC, with no saved Atlas memory and no session persistence.",
+  "atlas_code": "atlas/demo5-run c68e093",
+  "own_label": "Claude Code browser loop (no Atlas), same model",
+  "atlas_label": "Atlas (same model)",
+  "usd_note": "USD figures are Claude CLI total_cost_usd at API list prices, not a cash charge on the subscription.",
+  "call_cap_per_arm": 30,
+  "atlas": {
+    "label": "Atlas (same model)",
+    "host_note": "Linux test machine, fresh database, automap included in first-visit wall time (0 model calls for mapping).",
+    "first_total_wall_s": 535.56,
+    "first_median_wall_s": 91.69,
+    "first_total_usd": 0.760921,
+    "first_model_calls": 23,
+    "repeat_total_wall_s": 44.21,
+    "repeat_median_wall_s": 7.805,
+    "repeat_total_usd": 0.056971,
+    "repeat_model_calls": 3,
+    "repeat_unmeasured_reason": null,
+    "sites_verified": 4,
+    "sites": 5,
+    "wrong": 0,
+    "abstains": 1,
+    "unverified": 0,
+    "zero_call_repeats": 3,
+    "repeats_attempted": 4,
+    "followup_wall_s": 5.51,
+    "followup_model_calls": 1,
+    "followup_usd": 0.021335,
+    "total_usd": 0.839227,
+    "total_model_calls": 27,
+    "call_cap": 30
+  },
+  "own": {
+    "label": "Claude Code browser loop (no Atlas), same model",
+    "host_note": "Windows PC, Claude Code CLI, Python Playwright, headless Chromium, one fresh process per task.",
+    "first_total_wall_s": 510.48,
+    "first_median_wall_s": 47.73,
+    "first_total_usd": 0.6829892,
+    "first_model_calls": 30,
+    "repeat_total_wall_s": null,
+    "repeat_median_wall_s": null,
+    "repeat_total_usd": null,
+    "repeat_model_calls": null,
+    "repeat_unmeasured_reason": "The no-Atlas arm reached the 30-call cap during first visits (Prezzo used 18 of 30), so exact repeats and the Turing follow-up were not run.",
+    "sites_verified": 4,
+    "sites": 5,
+    "wrong": 0,
+    "abstains": 0,
+    "unverified": 1,
+    "zero_call_repeats": null,
+    "repeats_attempted": 0,
+    "followup_wall_s": null,
+    "followup_model_calls": null,
+    "followup_usd": null,
+    "total_usd": 0.6829892,
+    "total_model_calls": 30,
+    "call_cap": 30
+  },
+  "speedup_own_repeat_s_over_atlas_repeat_s": null,
+  "cost_multiplier_own_repeat_usd_over_atlas_repeat_usd": null,
+  "comparison_unmeasured_reason": "The no-Atlas arm reached the 30-call cap during first visits (Prezzo used 18 of 30), so exact repeats and the Turing follow-up were not run.",
+  "cost_multiplier_note": "Atlas exact repeats for Wikipedia, GOV.UK and The Pi Hut used zero model calls ($0). The Teaching Vacancies Atlas repeat was not zero-cost: exact replay was refused (field 'school' answer kind changed) and a patched replay used 3 model calls ($0.056971). No-Atlas repeats were not run, so a cost multiplier is unmeasured rather than infinite.",
+  "per_task_usd": [
+    {
+      "id": "wiki_birth",
+      "site": "Wikipedia",
+      "atlas_first_usd": 0.0833,
+      "atlas_repeat_or_followup_usd": 0.0,
+      "own_first_usd": 0.2326905,
+      "own_repeat_or_followup_usd": null
+    },
+    {
+      "id": "govuk_n1_download",
+      "site": "GOV.UK",
+      "atlas_first_usd": 0.111426,
+      "atlas_repeat_or_followup_usd": 0.0,
+      "own_first_usd": 0.0581649,
+      "own_repeat_or_followup_usd": null
+    },
+    {
+      "id": "tv_job",
+      "site": "Teaching Vacancies",
+      "atlas_first_usd": 0.129867,
+      "atlas_repeat_or_followup_usd": 0.056971,
+      "own_first_usd": 0.0591404,
+      "own_repeat_or_followup_usd": null
+    },
+    {
+      "id": "pihut_cart",
+      "site": "The Pi Hut",
+      "atlas_first_usd": 0.145949,
+      "atlas_repeat_or_followup_usd": 0.0,
+      "own_first_usd": 0.0787725,
+      "own_repeat_or_followup_usd": null
+    },
+    {
+      "id": "prezzo_avail",
+      "site": "Prezzo",
+      "atlas_first_usd": 0.290379,
+      "atlas_repeat_or_followup_usd": null,
+      "own_first_usd": 0.25422089999999997,
+      "own_repeat_or_followup_usd": null
+    },
+    {
+      "id": "wiki_birth_gen",
+      "site": "Wikipedia",
+      "atlas_first_usd": null,
+      "atlas_repeat_or_followup_usd": 0.021335,
+      "own_first_usd": null,
+      "own_repeat_or_followup_usd": null,
+      "note": "Atlas shape-reuse follow-up only; no-Atlas follow-up not run."
+    }
+  ],
+  "rows": [
+    {
+      "id": "wiki_birth",
+      "site": "Wikipedia",
+      "atlas_cold": {
+        "wall_s": 78.74,
+        "model_calls": 2,
+        "usd": 0.0833,
+        "status": "pass",
+        "answer": "1815",
+        "path": "write",
+        "unmeasured_reason": null
+      },
+      "atlas_warm": {
+        "wall_s": 0.83,
+        "model_calls": 0,
+        "usd": 0.0,
+        "status": "pass",
+        "answer": "1815",
+        "path": "exact",
+        "unmeasured_reason": null
+      },
+      "own_cold": {
+        "wall_s": 11.23,
+        "model_calls": 2,
+        "usd": 0.2326905,
+        "status": "pass",
+        "answer": "1815",
+        "path": "browser_loop",
+        "unmeasured_reason": null
+      },
+      "own_warm": {
+        "wall_s": null,
+        "model_calls": null,
+        "usd": null,
+        "status": "not_run",
+        "answer": null,
+        "path": null,
+        "unmeasured_reason": "The no-Atlas arm reached the 30-call cap during first visits (Prezzo used 18 of 30), so exact repeats and the Turing follow-up were not run."
+      }
+    },
+    {
+      "id": "govuk_n1_download",
+      "site": "GOV.UK",
+      "atlas_cold": {
+        "wall_s": 44.14,
+        "model_calls": 4,
+        "usd": 0.111426,
+        "status": "pass",
+        "answer": "N1_1026.pdf, pdf, 558398 bytes",
+        "path": "write",
+        "unmeasured_reason": null
+      },
+      "atlas_warm": {
+        "wall_s": 1.5,
+        "model_calls": 0,
+        "usd": 0.0,
+        "status": "pass",
+        "answer": "N1_1026.pdf, pdf, 558398 bytes",
+        "path": "exact",
+        "unmeasured_reason": null
+      },
+      "own_cold": {
+        "wall_s": 47.73,
+        "model_calls": 3,
+        "usd": 0.0581649,
+        "status": "pass",
+        "answer": "N1_1026.pdf, pdf, 558398 bytes",
+        "path": "browser_loop",
+        "unmeasured_reason": null
+      },
+      "own_warm": {
+        "wall_s": null,
+        "model_calls": null,
+        "usd": null,
+        "status": "not_run",
+        "answer": null,
+        "path": null,
+        "unmeasured_reason": "The no-Atlas arm reached the 30-call cap during first visits (Prezzo used 18 of 30), so exact repeats and the Turing follow-up were not run."
+      }
+    },
+    {
+      "id": "tv_job",
+      "site": "Teaching Vacancies",
+      "atlas_cold": {
+        "wall_s": 91.69,
+        "model_calls": 4,
+        "usd": 0.129867,
+        "status": "pass",
+        "answer": "Teacher of Maths; Acland Burghley School; Inner London Pay Scale; closes 1 December 2026 at 9am",
+        "path": "write",
+        "unmeasured_reason": null
+      },
+      "atlas_warm": {
+        "wall_s": 27.77,
+        "model_calls": 3,
+        "usd": 0.056971,
+        "status": "pass",
+        "answer": "Teacher of Maths; Acland Burghley School; Inner London Pay Scale; closes 1 December 2026 at 9am",
+        "path": "patched",
+        "unmeasured_reason": null
+      },
+      "own_cold": {
+        "wall_s": 31.11,
+        "model_calls": 3,
+        "usd": 0.0591404,
+        "status": "pass",
+        "answer": "Teacher of Maths; Acland Burghley School; Inner London Pay Scale; closes 1 December 2026 at 9am",
+        "path": "browser_loop",
+        "unmeasured_reason": null
+      },
+      "own_warm": {
+        "wall_s": null,
+        "model_calls": null,
+        "usd": null,
+        "status": "not_run",
+        "answer": null,
+        "path": null,
+        "unmeasured_reason": "The no-Atlas arm reached the 30-call cap during first visits (Prezzo used 18 of 30), so exact repeats and the Turing follow-up were not run."
+      }
+    },
+    {
+      "id": "pihut_cart",
+      "site": "The Pi Hut",
+      "atlas_cold": {
+        "wall_s": 170.33,
+        "model_calls": 3,
+        "usd": 0.145949,
+        "status": "pass",
+        "answer": "Raspberry Pi Mini-HDMI Cable, £2.20, cart total £2.20",
+        "path": "write",
+        "unmeasured_reason": null
+      },
+      "atlas_warm": {
+        "wall_s": 14.11,
+        "model_calls": 0,
+        "usd": 0.0,
+        "status": "pass",
+        "answer": "Raspberry Pi Mini-HDMI Cable, £2.20, cart total £2.20",
+        "path": "exact",
+        "unmeasured_reason": null
+      },
+      "own_cold": {
+        "wall_s": 81.13,
+        "model_calls": 4,
+        "usd": 0.0787725,
+        "status": "pass",
+        "answer": "Raspberry Pi Mini-HDMI Cable, £2.20, cart total £2.20",
+        "path": "browser_loop",
+        "unmeasured_reason": null
+      },
+      "own_warm": {
+        "wall_s": null,
+        "model_calls": null,
+        "usd": null,
+        "status": "not_run",
+        "answer": null,
+        "path": null,
+        "unmeasured_reason": "The no-Atlas arm reached the 30-call cap during first visits (Prezzo used 18 of 30), so exact repeats and the Turing follow-up were not run."
+      }
+    },
+    {
+      "id": "prezzo_avail",
+      "site": "Prezzo",
+      "atlas_cold": {
+        "wall_s": 150.66,
+        "model_calls": 10,
+        "usd": 0.290379,
+        "status": "abstain",
+        "answer": null,
+        "path": null,
+        "unmeasured_reason": null
+      },
+      "atlas_warm": {
+        "wall_s": null,
+        "model_calls": null,
+        "usd": null,
+        "status": "not_run",
+        "answer": null,
+        "path": null,
+        "unmeasured_reason": "No Atlas repeat: first visit did not pass (honest abstain)."
+      },
+      "own_cold": {
+        "wall_s": 339.28,
+        "model_calls": 18,
+        "usd": 0.25422089999999997,
+        "status": "unverified",
+        "answer": "London Kensington, 19:00 (Inside) asserted as available; widget went to Step 2 (Your details); stopped with no details entered. Not independently verified.",
+        "path": "browser_loop",
+        "unmeasured_reason": null
+      },
+      "own_warm": {
+        "wall_s": null,
+        "model_calls": null,
+        "usd": null,
+        "status": "not_run",
+        "answer": null,
+        "path": null,
+        "unmeasured_reason": "The no-Atlas arm reached the 30-call cap during first visits (Prezzo used 18 of 30), so exact repeats and the Turing follow-up were not run."
+      }
+    }
+  ],
+  "follow_up": {
+    "id": "wiki_birth_gen",
+    "site": "Wikipedia",
+    "task": "Alan Turing birth year (same shape as Ada Lovelace)",
+    "atlas": {
+      "wall_s": 5.51,
+      "model_calls": 1,
+      "usd": 0.021335,
+      "status": "pass",
+      "answer": "1912",
+      "path": "shape",
+      "unmeasured_reason": null
+    },
+    "own": {
+      "wall_s": null,
+      "model_calls": null,
+      "usd": null,
+      "status": "not_run",
+      "answer": null,
+      "path": null,
+      "unmeasured_reason": "The no-Atlas arm reached the 30-call cap during first visits (Prezzo used 18 of 30), so exact repeats and the Turing follow-up were not run."
+    }
+  },
+  "grading_note": "No-Atlas answers were graded against the same-day Atlas-verified live values for Wikipedia (1815), GOV.UK (N1_1026.pdf, 558398 bytes), Teaching Vacancies (Teacher of Maths at Acland Burghley School, Inner London Pay Scale, closes 1 December 2026 at 9am), and The Pi Hut (Raspberry Pi Mini-HDMI Cable, £2.20 / cart £2.20). Prezzo has no Atlas-verified times list; the no-Atlas answer is unverified, not scored as wrong and not counted as a verified site.",
+  "caveats": [
+    "Five sites, one paired run: a demonstration, not a large benchmark.",
+    "The no-Atlas arm is a Claude Code browser loop using the same model, not the product's built-in computer-use agent.",
+    "Atlas first-visit wall time includes no-model site mapping; the no-Atlas loop has no equivalent saved-map step.",
+    "The no-Atlas Wikipedia first visit opened the article URL after the start URL was given, rather than walking a search from the homepage.",
+    "The no-Atlas Pi Hut run reported the same cheapest in-stock HDMI cable as Atlas, after ranking the first search page.",
+    "The no-Atlas arm reached the 30-call cap on first visits (Prezzo used 18 calls), so exact repeats and the Turing follow-up were not measured.",
+    "USD is API list-price equivalent from the Claude CLI, not a cash charge on the subscription. Both arms used the same Pro subscription, sequentially.",
+    "Three of four Atlas exact repeats used zero model calls. Teaching Vacancies required a patched replay (3 calls). A cost ratio against a $0 Atlas repeat would be undefined rather than infinite; no-Atlas repeats were not run in any case.",
+    "Prezzo: Atlas gave no answer (honest abstain). The no-Atlas loop asserted 19:00 at London Kensington and stopped at the details step without entering personal details; that answer is unverified.",
+    "Nothing was purchased or booked."
+  ]
+}

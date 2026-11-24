@@ -55,6 +55,16 @@ function reqNum(obj: Record<string, unknown>, key: string, path: string): number
   return v;
 }
 
+
+function nullableNum(obj: Record<string, unknown>, key: string, path: string): number | null {
+  const v = obj[key];
+  if (v === null) return null;
+  if (typeof v !== "number" || !Number.isFinite(v)) {
+    throw new Error(`stats.json invalid nullable number at ${path}.${key}`);
+  }
+  return v;
+}
+
 function reqBool(obj: Record<string, unknown>, key: string, path: string): boolean {
   const v = obj[key];
   if (typeof v !== "boolean") {
@@ -313,6 +323,93 @@ export interface LiveDemoData {
   caveats: string[];
 }
 
+
+export interface AgentComparisonAttempt {
+  wallS: number | null;
+  modelCalls: number | null;
+  usd: number | null;
+  status: string;
+  answer: string | null;
+  path: string | null;
+  unmeasuredReason: string | null;
+}
+
+export interface AgentComparisonRow {
+  id: string;
+  site: string;
+  atlasCold: AgentComparisonAttempt;
+  atlasWarm: AgentComparisonAttempt;
+  ownCold: AgentComparisonAttempt;
+  ownWarm: AgentComparisonAttempt;
+}
+
+export interface AgentComparisonArm {
+  label: string;
+  hostNote: string;
+  firstTotalWallS: number;
+  firstMedianWallS: number;
+  firstTotalUsd: number;
+  firstModelCalls: number;
+  repeatTotalWallS: number | null;
+  repeatMedianWallS: number | null;
+  repeatTotalUsd: number | null;
+  repeatModelCalls: number | null;
+  repeatUnmeasuredReason: string | null;
+  sitesVerified: number;
+  sites: number;
+  wrong: number;
+  abstains: number;
+  unverified: number;
+  zeroCallRepeats: number | null;
+  repeatsAttempted: number | null;
+  followupWallS: number | null;
+  followupModelCalls: number | null;
+  followupUsd: number | null;
+  totalUsd: number;
+  totalModelCalls: number;
+  callCap: number;
+}
+
+export interface AgentComparisonPerTaskUsd {
+  id: string;
+  site: string;
+  atlasFirstUsd: number | null;
+  atlasRepeatOrFollowupUsd: number | null;
+  ownFirstUsd: number | null;
+  ownRepeatOrFollowupUsd: number | null;
+  note?: string;
+}
+
+export interface AgentComparisonData {
+  date: string;
+  atlasWindow: string;
+  ownWindow: string;
+  model: string;
+  protocol: string;
+  atlasCode: string;
+  ownLabel: string;
+  atlasLabel: string;
+  usdNote: string;
+  callCapPerArm: number;
+  atlas: AgentComparisonArm;
+  own: AgentComparisonArm;
+  speedupOwnRepeatOverAtlasRepeat: number | null;
+  costMultiplierOwnRepeatOverAtlasRepeat: number | null;
+  comparisonUnmeasuredReason: string | null;
+  costMultiplierNote: string;
+  perTaskUsd: AgentComparisonPerTaskUsd[];
+  rows: AgentComparisonRow[];
+  followUp: {
+    id: string;
+    site: string;
+    task: string;
+    atlas: AgentComparisonAttempt;
+    own: AgentComparisonAttempt;
+  };
+  gradingNote: string;
+  caveats: string[];
+}
+
 export interface AtlasStats {
   schema: string;
   auditedAt: string;
@@ -416,6 +513,7 @@ export interface AtlasStats {
     configs: ReplayConfig[];
   };
   liveDemo: LiveDemoData;
+  agentComparison: AgentComparisonData;
   breakeven: {
     title: string;
     capUsd: number;
@@ -1070,6 +1168,114 @@ function loadStats(): AtlasStats {
     caveats: reqStrArr(liveRaw, "caveats", "live_demo_5site"),
   };
 
+
+  const cmpRaw = reqObj(root, "agent_comparison", "root");
+  const parseCmpAttempt = (raw: unknown, path: string): AgentComparisonAttempt => {
+    if (!isRecord(raw)) throw new Error(`stats.json invalid attempt at ${path}`);
+    return {
+      wallS: nullableNum(raw, "wall_s", path),
+      modelCalls: nullableNum(raw, "model_calls", path),
+      usd: nullableNum(raw, "usd", path),
+      status: reqStr(raw, "status", path),
+      answer: nullableStr(raw, "answer", path),
+      path: nullableStr(raw, "path", path),
+      unmeasuredReason: nullableStr(raw, "unmeasured_reason", path),
+    };
+  };
+  const parseCmpArm = (raw: Record<string, unknown>, path: string): AgentComparisonArm => ({
+    label: reqStr(raw, "label", path),
+    hostNote: reqStr(raw, "host_note", path),
+    firstTotalWallS: reqNum(raw, "first_total_wall_s", path),
+    firstMedianWallS: reqNum(raw, "first_median_wall_s", path),
+    firstTotalUsd: reqNum(raw, "first_total_usd", path),
+    firstModelCalls: reqNum(raw, "first_model_calls", path),
+    repeatTotalWallS: nullableNum(raw, "repeat_total_wall_s", path),
+    repeatMedianWallS: nullableNum(raw, "repeat_median_wall_s", path),
+    repeatTotalUsd: nullableNum(raw, "repeat_total_usd", path),
+    repeatModelCalls: nullableNum(raw, "repeat_model_calls", path),
+    repeatUnmeasuredReason: nullableStr(raw, "repeat_unmeasured_reason", path),
+    sitesVerified: reqNum(raw, "sites_verified", path),
+    sites: reqNum(raw, "sites", path),
+    wrong: reqNum(raw, "wrong", path),
+    abstains: reqNum(raw, "abstains", path),
+    unverified: reqNum(raw, "unverified", path),
+    zeroCallRepeats: nullableNum(raw, "zero_call_repeats", path),
+    repeatsAttempted: nullableNum(raw, "repeats_attempted", path),
+    followupWallS: nullableNum(raw, "followup_wall_s", path),
+    followupModelCalls: nullableNum(raw, "followup_model_calls", path),
+    followupUsd: nullableNum(raw, "followup_usd", path),
+    totalUsd: reqNum(raw, "total_usd", path),
+    totalModelCalls: reqNum(raw, "total_model_calls", path),
+    callCap: reqNum(raw, "call_cap", path),
+  });
+  const cmpAtlas = parseCmpArm(reqObj(cmpRaw, "atlas", "agent_comparison"), "agent_comparison.atlas");
+  const cmpOwn = parseCmpArm(reqObj(cmpRaw, "own", "agent_comparison"), "agent_comparison.own");
+  const cmpFollow = reqObj(cmpRaw, "follow_up", "agent_comparison");
+  const agentComparison: AgentComparisonData = {
+    date: reqStr(cmpRaw, "date", "agent_comparison"),
+    atlasWindow: reqStr(cmpRaw, "atlas_window", "agent_comparison"),
+    ownWindow: reqStr(cmpRaw, "own_window", "agent_comparison"),
+    model: cleanModelLabel(reqStr(cmpRaw, "model", "agent_comparison")),
+    protocol: reqStr(cmpRaw, "protocol", "agent_comparison"),
+    atlasCode: reqStr(cmpRaw, "atlas_code", "agent_comparison"),
+    ownLabel: reqStr(cmpRaw, "own_label", "agent_comparison"),
+    atlasLabel: reqStr(cmpRaw, "atlas_label", "agent_comparison"),
+    usdNote: reqStr(cmpRaw, "usd_note", "agent_comparison"),
+    callCapPerArm: reqNum(cmpRaw, "call_cap_per_arm", "agent_comparison"),
+    atlas: cmpAtlas,
+    own: cmpOwn,
+    speedupOwnRepeatOverAtlasRepeat: nullableNum(
+      cmpRaw,
+      "speedup_own_repeat_s_over_atlas_repeat_s",
+      "agent_comparison"
+    ),
+    costMultiplierOwnRepeatOverAtlasRepeat: nullableNum(
+      cmpRaw,
+      "cost_multiplier_own_repeat_usd_over_atlas_repeat_usd",
+      "agent_comparison"
+    ),
+    comparisonUnmeasuredReason: nullableStr(
+      cmpRaw,
+      "comparison_unmeasured_reason",
+      "agent_comparison"
+    ),
+    costMultiplierNote: reqStr(cmpRaw, "cost_multiplier_note", "agent_comparison"),
+    perTaskUsd: reqArr(cmpRaw, "per_task_usd", "agent_comparison").map((item, idx) => {
+      if (!isRecord(item)) throw new Error(`stats.json invalid agent_comparison.per_task_usd[${idx}]`);
+      const p = `agent_comparison.per_task_usd[${idx}]`;
+      return {
+        id: reqStr(item, "id", p),
+        site: reqStr(item, "site", p),
+        atlasFirstUsd: nullableNum(item, "atlas_first_usd", p),
+        atlasRepeatOrFollowupUsd: nullableNum(item, "atlas_repeat_or_followup_usd", p),
+        ownFirstUsd: nullableNum(item, "own_first_usd", p),
+        ownRepeatOrFollowupUsd: nullableNum(item, "own_repeat_or_followup_usd", p),
+        note: optStr(item, "note", p),
+      };
+    }),
+    rows: reqArr(cmpRaw, "rows", "agent_comparison").map((item, idx) => {
+      if (!isRecord(item)) throw new Error(`stats.json invalid agent_comparison.rows[${idx}]`);
+      const p = `agent_comparison.rows[${idx}]`;
+      return {
+        id: reqStr(item, "id", p),
+        site: reqStr(item, "site", p),
+        atlasCold: parseCmpAttempt(item.atlas_cold, `${p}.atlas_cold`),
+        atlasWarm: parseCmpAttempt(item.atlas_warm, `${p}.atlas_warm`),
+        ownCold: parseCmpAttempt(item.own_cold, `${p}.own_cold`),
+        ownWarm: parseCmpAttempt(item.own_warm, `${p}.own_warm`),
+      };
+    }),
+    followUp: {
+      id: reqStr(cmpFollow, "id", "agent_comparison.follow_up"),
+      site: reqStr(cmpFollow, "site", "agent_comparison.follow_up"),
+      task: reqStr(cmpFollow, "task", "agent_comparison.follow_up"),
+      atlas: parseCmpAttempt(cmpFollow.atlas, "agent_comparison.follow_up.atlas"),
+      own: parseCmpAttempt(cmpFollow.own, "agent_comparison.follow_up.own"),
+    },
+    gradingNote: reqStr(cmpRaw, "grading_note", "agent_comparison"),
+    caveats: reqStrArr(cmpRaw, "caveats", "agent_comparison"),
+  };
+
   // Wrong answer history
   const wah = reqObj(root, "wrong_answer_history", "root");
   const wahMongo = reqObj(wah, "mongodb_answer_span", "wrong_answer_history");
@@ -1211,6 +1417,7 @@ function loadStats(): AtlasStats {
       configs: replayConfigs,
     },
     liveDemo,
+    agentComparison,
     breakeven: {
       title: reqStr(be, "title", "breakeven"),
       capUsd,

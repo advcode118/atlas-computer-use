@@ -1,4 +1,4 @@
-import type { AtlasStats, HeadToHeadArm, LiveDemoAttempt } from "@/lib/stats";
+import type { AgentComparisonAttempt, AtlasStats, LiveDemoAttempt } from "@/lib/stats";
 import {
   formatCalls,
   formatDemoSeconds,
@@ -11,9 +11,70 @@ import { ChartFrame } from "./ChartFrame";
 
 interface LiveDemoProps {
   demo: AtlasStats["liveDemo"];
-  mapping: AtlasStats["mapping"];
-  buBaseline: HeadToHeadArm;
-  buModel: string;
+  comparison: AtlasStats["agentComparison"];
+}
+
+function formatUsdMaybe(value: number | null, decimals?: number): string {
+  if (value === null) return "not measured";
+  return formatUsd(value, decimals);
+}
+
+function formatSecondsMaybe(value: number | null, decimals: number): string {
+  if (value === null) return "not measured";
+  return formatSecondsFixed(value, decimals);
+}
+
+function ComparisonMetric({
+  attempt,
+}: {
+  attempt: AgentComparisonAttempt;
+}) {
+  if (attempt.status === "not_run" || attempt.wallS === null) {
+    return <span className="font-data text-xs text-faint">not measured</span>;
+  }
+  const isZero = attempt.status === "pass" && attempt.modelCalls === 0;
+  const isAbstain = attempt.status === "abstain";
+  const isUnverified = attempt.status === "unverified";
+  const pathLabel =
+    attempt.path === "exact"
+      ? "exact replay"
+      : attempt.path === "shape"
+        ? "reused script, new value"
+        : attempt.path === "write"
+          ? "wrote script"
+          : attempt.path === "patched"
+            ? "patched replay"
+            : attempt.path === "browser_loop"
+              ? "browser loop"
+              : null;
+  return (
+    <div className="font-data text-xs">
+      <div className="flex flex-wrap items-baseline gap-x-2 gap-y-0.5">
+        <span className={isZero ? "font-medium text-copper" : isAbstain || isUnverified ? "text-stone" : "text-warm-ink"}>
+          {formatDemoSeconds(attempt.wallS)}
+        </span>
+        <span className={isZero ? "text-copper-soft" : "text-faint"}>
+          {attempt.modelCalls === null ? "" : formatCalls(attempt.modelCalls)}
+        </span>
+        <span className="text-faint">{formatUsdMaybe(attempt.usd, 4)}</span>
+      </div>
+      <div className="mt-0.5 text-[11px] text-faint">
+        {isAbstain ? (
+          <span className="inline-flex items-center gap-1.5 text-stone">
+            <span className="abstain-swatch" aria-hidden="true" />
+            abstained
+          </span>
+        ) : isUnverified ? (
+          <span className="text-stone">unverified</span>
+        ) : (
+          <span>
+            {pathLabel ? `${pathLabel} · ` : ""}
+            <span className="text-sage">verified</span>
+          </span>
+        )}
+      </div>
+    </div>
+  );
 }
 
 function AttemptCell({
@@ -114,8 +175,10 @@ function AnswerCell({
   );
 }
 
-export function LiveDemo({ demo, mapping, buBaseline, buModel }: LiveDemoProps) {
+export function LiveDemo({ demo, comparison }: LiveDemoProps) {
   const s = demo.summary;
+  const atlas = comparison.atlas;
+  const own = comparison.own;
 
   return (
     <RailSection id="live-demo">
@@ -132,51 +195,158 @@ export function LiveDemo({ demo, mapping, buBaseline, buModel }: LiveDemoProps) 
         </p>
       </div>
 
-      {/* Powering an agent (e.g. Grok Bot) through Atlas vs a standalone browser loop */}
-      <div className="mt-6 grid grid-cols-1 gap-4 lg:grid-cols-2">
-        <div className="rounded-2xl border border-stage-border bg-surface p-5">
-          <div className="flex items-center justify-between gap-2">
-            <h3 className="text-sm font-semibold text-stone">
-              Running an agent&apos;s own browser loop (e.g. Grok Bot)
-            </h3>
-            <span className="font-data rounded-full border border-stage-border bg-bg px-2.5 py-0.5 text-[11px] text-faint">
-              pays every run
-            </span>
-          </div>
-          <p className="mt-2.5 text-xs leading-relaxed text-faint">
-            Without a saved-script layer, a browser agent has to inspect the page and call its model
-            across multiple steps on every single visit — paying full latency and API cost again
-            every time a workflow repeats. For a measured loop baseline (browser-use on the{" "}
-            {buBaseline.n}-task benchmark, {buModel}, separate run), that costs{" "}
-            <span className="font-data text-stone">{formatUsd(buBaseline.usdPerTask, 4)}</span> and{" "}
-            <span className="font-data text-stone">
-              {formatSecondsFixed(buBaseline.medianS, 1)}
-            </span>{" "}
-            median every time.
+      {/* Same-day paired rerun: Atlas vs a Claude Code browser loop, same model */}
+      <div className="mt-6">
+        <div className="max-w-[68ch]">
+          <h3 className="text-sm font-semibold text-warm-ink">
+            Same-day paired rerun: Atlas vs a Claude Code browser loop
+          </h3>
+          <p className="mt-2 text-xs leading-relaxed text-faint">
+            {comparison.date}. Same model ({comparison.model}), same five task prompts, fresh
+            process per run. Atlas window {comparison.atlasWindow}; no-Atlas window{" "}
+            {comparison.ownWindow}. {comparison.usdNote} This block is a later same-day rerun and
+            is separate from the official five-site table below.
           </p>
         </div>
 
-        <div className="rounded-2xl border border-copper/40 bg-surface p-5">
-          <div className="flex items-center justify-between gap-2">
-            <h3 className="text-sm font-semibold text-warm-ink">
-              Powering an agent (e.g. Grok Bot) through Atlas
-            </h3>
-            <span className="font-data rounded-full border border-copper/40 bg-bg px-2.5 py-0.5 text-[11px] text-copper-soft">
-              {formatUsd(mapping.usd)} map · 0 calls on repeat
-            </span>
+        <div className="mt-4 grid grid-cols-1 gap-4 lg:grid-cols-2">
+          <div className="rounded-2xl border border-stage-border bg-surface p-5">
+            <div className="flex items-center justify-between gap-2">
+              <h3 className="text-sm font-semibold text-stone">{comparison.ownLabel}</h3>
+              <span className="font-data rounded-full border border-stage-border bg-bg px-2.5 py-0.5 text-[11px] text-faint">
+                pays every run
+              </span>
+            </div>
+            <dl className="mt-3 space-y-2 text-xs leading-relaxed text-stone">
+              <div>
+                <dt className="text-faint">First visits</dt>
+                <dd className="font-data text-warm-ink">
+                  median {formatSecondsFixed(own.firstMedianWallS, 2)}, total{" "}
+                  {formatSecondsFixed(own.firstTotalWallS, 2)}, {formatUsd(own.firstTotalUsd, 4)}{" "}
+                  ({formatCalls(own.firstModelCalls)}, reached the {own.callCap}-call cap)
+                </dd>
+              </div>
+              <div>
+                <dt className="text-faint">Exact repeats and Turing follow-up</dt>
+                <dd>not measured — {own.repeatUnmeasuredReason}</dd>
+              </div>
+              <div>
+                <dt className="text-faint">Score</dt>
+                <dd className="font-data text-warm-ink">
+                  {formatRatio(own.sitesVerified, own.sites)} sites verified · {own.wrong} wrong ·{" "}
+                  {own.unverified} unverified
+                </dd>
+              </div>
+            </dl>
+            <p className="mt-3 text-xs leading-relaxed text-faint">{own.hostNote}</p>
           </div>
-          <p className="mt-2.5 text-xs leading-relaxed text-stone">
-            Atlas sits beneath the agent and turns repeated web workflows into verified scripts.
-            Mapping all {s.sites} sites cost {formatUsd(mapping.usd)} ({s.sitesMappedModelCalls}{" "}
-            model calls). The entire {s.tasks}-task live run below — including first visits,
-            repeats, and retries — cost ~{formatUsd(s.usdNotionalTotal, 2)} at API list prices (
-            {demo.model}; Grok Bot itself was not benchmarked). After the first pass,{" "}
-            <span className="text-warm-ink">
-              {formatRatio(s.zeroCallRepeats, s.repeatsAttempted)} verified repeats ran with 0 model
-              calls ($0)
-            </span>
-            , and the Wikipedia new-value follow-up reused the saved script with 1 verifier call.
+
+          <div className="rounded-2xl border border-copper/40 bg-surface p-5">
+            <div className="flex items-center justify-between gap-2">
+              <h3 className="text-sm font-semibold text-warm-ink">{comparison.atlasLabel}</h3>
+              <span className="font-data rounded-full border border-copper/40 bg-bg px-2.5 py-0.5 text-[11px] text-copper-soft">
+                {atlas.zeroCallRepeats === null || atlas.repeatsAttempted === null
+                  ? "repeats"
+                  : `${formatRatio(atlas.zeroCallRepeats, atlas.repeatsAttempted)} zero model calls`}
+              </span>
+            </div>
+            <dl className="mt-3 space-y-2 text-xs leading-relaxed text-stone">
+              <div>
+                <dt className="text-faint">First visits</dt>
+                <dd className="font-data text-warm-ink">
+                  median {formatSecondsFixed(atlas.firstMedianWallS, 2)}, total{" "}
+                  {formatSecondsFixed(atlas.firstTotalWallS, 2)}, {formatUsd(atlas.firstTotalUsd, 4)}{" "}
+                  ({formatCalls(atlas.firstModelCalls)}; first-visit time includes no-model mapping)
+                </dd>
+              </div>
+              <div>
+                <dt className="text-faint">Exact repeats of verified sites</dt>
+                <dd className="font-data text-warm-ink">
+                  median {formatSecondsMaybe(atlas.repeatMedianWallS, 3)}, total{" "}
+                  {formatSecondsMaybe(atlas.repeatTotalWallS, 2)}, {formatUsdMaybe(atlas.repeatTotalUsd, 4)}
+                  {atlas.zeroCallRepeats !== null && atlas.repeatsAttempted !== null
+                    ? `. ${formatRatio(atlas.zeroCallRepeats, atlas.repeatsAttempted)} used zero model calls`
+                    : ""}
+                  {atlas.followupWallS !== null && atlas.followupModelCalls !== null && atlas.followupUsd !== null
+                    ? `. Turing follow-up ${formatSecondsFixed(atlas.followupWallS, 2)}, ${formatCalls(atlas.followupModelCalls)}, ${formatUsd(atlas.followupUsd, 4)}`
+                    : ""}
+                </dd>
+              </div>
+              <div>
+                <dt className="text-faint">Score</dt>
+                <dd className="font-data text-warm-ink">
+                  {formatRatio(atlas.sitesVerified, atlas.sites)} sites verified · {atlas.wrong}{" "}
+                  wrong · {atlas.abstains} honest abstain
+                </dd>
+              </div>
+            </dl>
+            <p className="mt-3 text-xs leading-relaxed text-faint">{atlas.hostNote}</p>
+          </div>
+        </div>
+
+        <div className="mt-4 rounded-2xl border border-stage-border bg-surface p-5">
+          <p className="text-xs leading-relaxed text-stone">
+            Repeat speedup (no-Atlas repeat time / Atlas repeat time):{" "}
+            <span className="font-data text-warm-ink">not measured</span>. Cost multiplier
+            (no-Atlas repeat USD / Atlas repeat USD):{" "}
+            <span className="font-data text-warm-ink">not measured</span>. {comparison.costMultiplierNote}
           </p>
+          <p className="mt-2 text-xs leading-relaxed text-faint">{comparison.gradingNote}</p>
+        </div>
+
+        <div className="mt-4 overflow-x-auto rounded-2xl border border-stage-border">
+          <table className="w-full min-w-[40rem] table-fixed border-collapse text-left">
+            <thead>
+              <tr className="border-b border-stage-border font-data text-[11px] text-faint">
+                <th scope="col" className="w-[16%] px-3.5 py-2.5 font-normal">
+                  Site
+                </th>
+                <th scope="col" className="w-[21%] px-3.5 py-2.5 font-normal">
+                  Atlas first visit
+                </th>
+                <th scope="col" className="w-[21%] px-3.5 py-2.5 font-normal">
+                  Atlas repeat
+                </th>
+                <th scope="col" className="w-[21%] px-3.5 py-2.5 font-normal">
+                  No-Atlas first visit
+                </th>
+                <th scope="col" className="w-[21%] px-3.5 py-2.5 font-normal">
+                  No-Atlas repeat
+                </th>
+              </tr>
+            </thead>
+            <tbody className="divide-y divide-stage-border">
+              {comparison.rows.map((row) => (
+                <tr key={row.id} className="align-top">
+                  <td className="px-3.5 py-3 text-sm font-medium text-warm-ink">{row.site}</td>
+                  <td className="px-3.5 py-3">
+                    <ComparisonMetric attempt={row.atlasCold} />
+                  </td>
+                  <td className="px-3.5 py-3">
+                    <ComparisonMetric attempt={row.atlasWarm} />
+                  </td>
+                  <td className="px-3.5 py-3">
+                    <ComparisonMetric attempt={row.ownCold} />
+                  </td>
+                  <td className="px-3.5 py-3">
+                    <ComparisonMetric attempt={row.ownWarm} />
+                  </td>
+                </tr>
+              ))}
+              <tr className="align-top">
+                <td className="px-3.5 py-3">
+                  <div className="text-sm font-medium text-warm-ink">{comparison.followUp.site}</div>
+                  <div className="font-data mt-0.5 text-[11px] text-faint">{comparison.followUp.task}</div>
+                </td>
+                <td className="px-3.5 py-3 font-data text-[11px] text-faint" colSpan={2}>
+                  <ComparisonMetric attempt={comparison.followUp.atlas} />
+                </td>
+                <td className="px-3.5 py-3 font-data text-[11px] text-faint" colSpan={2}>
+                  <ComparisonMetric attempt={comparison.followUp.own} />
+                </td>
+              </tr>
+            </tbody>
+          </table>
         </div>
       </div>
 
