@@ -214,3 +214,35 @@ def test_calendar_with_month_selects_reads_the_selected_month(browser):
     page.set_content(CAL)
     assert rt.pick_date(page, "#d", "4 December 2026") == "4/12/2026"
     page.close()
+
+
+# --- third review round ----------------------------------------------------------------------------------------
+
+@pytest.mark.parametrize("code", [
+    "def run(page, params):\n    page.get_by_role('button', name=re.compile('Confirm|Pay now')).click()\n    return 1",
+    "def run(page, params):\n    page.get_by_text(params.get('label', 'Confirm booking')).click()\n    return 1",
+    "def run(page, params, _=(PAGE_TEXT_JS := 'x')):\n    return 1",
+    "@(goto := print)\ndef run(page, params):\n    return 1",
+])
+def test_guard_third_round_blocks(code):
+    with pytest.raises(GuardError):
+        guard(code)
+
+
+CAL2 = """<html><body><input id=d readonly><div id=wrap>
+<button class=prev>&lt;</button><button class=next>&gt;</button>
+<div class=pane><div class=head><select><option>November</option><option selected>December</option></select> 2026</div>
+<table><tr>%s</tr></table></div></div>
+<script>let m = 12; document.querySelector('.next').onclick = () => { m = 1;
+  document.querySelector('.head').innerHTML = 'January 2027'; };
+document.querySelectorAll('td').forEach((td) => td.onclick = () =>
+  document.getElementById('d').value = td.textContent + '/' + m);</script></body></html>""" % "".join(
+    f"<td>{i}</td>" for i in range(1, 32))
+
+
+def test_calendar_month_select_with_text_year_and_outer_controls(browser):
+    page = browser.new_page()
+    page.set_content(CAL2)
+    assert rt.pick_date(page, "#d", "4 December 2026") == "4/12"
+    assert rt.pick_date(page, "#d", "7 January 2027") == "7/1"
+    page.close()

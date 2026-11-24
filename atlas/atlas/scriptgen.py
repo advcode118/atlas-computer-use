@@ -219,7 +219,14 @@ def guard(code: str, task_text: str = "") -> None:
                                  ast.Assign, ast.AnnAssign, ast.Expr)):
             raise GuardError(f"top-level {type(node).__name__} not allowed: put the logic inside run()")
         if isinstance(node, (ast.FunctionDef, ast.AsyncFunctionDef, ast.ClassDef)):
-            bound = [node.name]
+            # decorators, defaults, annotations and bases run at module level: a walrus there binds a module name
+            outer = list(node.decorator_list) + (
+                list(node.bases) + [k.value for k in node.keywords] if isinstance(node, ast.ClassDef) else
+                list(node.args.defaults) + [d for d in node.args.kw_defaults if d is not None] +
+                [a.annotation for a in node.args.args + node.args.kwonlyargs + node.args.posonlyargs if a.annotation]
+                + ([node.returns] if node.returns else []))
+            bound = [node.name] + [t.id for o in outer for t in ast.walk(o)
+                                   if isinstance(t, ast.Name) and isinstance(t.ctx, ast.Store)]
         elif isinstance(node, (ast.Import, ast.ImportFrom)):
             # `import re` rebinds rt's own `re` to the same module: fine; any other name or alias must not clash
             bound = [a.asname or a.name.split(".")[0] for a in node.names
@@ -275,6 +282,12 @@ def guard(code: str, task_text: str = "") -> None:
             raise GuardError(f"page method not allowed: {n.attr}")
 
 
+# calls that only read, type or pick a date: their selector/label literals never name a control to commit with
+READ_CALLS = {"pick_date", "read_kv", "read_field", "read_list", "find_text", "fill", "type", "press_sequentially",
+              "input_value", "get_attribute", "inner_text", "text_content", "get_by_label", "get_by_placeholder",
+              "page_title", "answer", "wait_for_timeout"}
+
+
 def _control_literals(node, top: bool):
     """String constants under `node` that could name a control: not params keys (params['check_out']), not dict
     keys, and not inside a nested call that only reads or types (pick_date, read_kv, fill...). A find/click call
@@ -288,9 +301,11 @@ def _control_literals(node, top: bool):
     if isinstance(node, ast.Call):
         name = _call_name(node.func)
         if name == "get" and isinstance(node.func, ast.Attribute) and isinstance(node.func.value, ast.Name) \
-                and node.func.value.id == "params":
+                and node.func.value.id == "params":  # params.get('check_out', <default>): only the key is skipped
+            for child in node.args[1:] + [k.value for k in node.keywords]:
+                yield from _control_literals(child, top=False)
             return
-        if not top and name not in FIND_CALLS:
+        if not top and name in READ_CALLS:
             return
     for field, value in ast.iter_fields(node):
         if isinstance(node, ast.Dict) and field == "keys":

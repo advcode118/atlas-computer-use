@@ -412,9 +412,10 @@ CAL_JS = r"""(inp, [y, m, d]) => {
   const headOf = (grid) => {
     let box = grid;
     for (let i = 0; i < 4 && box; i++, box = box.parentElement) {
+      // selected texts of header <select>s first (their innerText lists every option), then the visible text
       const sels = [...box.querySelectorAll('select')].filter(vis);
-      const t = sels.length ? sels.map((s) => norm((s.options[s.selectedIndex] || {}).text)).join(' ')
-        : norm(box.innerText).slice(0, 300);
+      const t = (sels.map((s) => norm((s.options[s.selectedIndex] || {}).text)).join(' ') + ' ' +
+        norm(box.innerText).slice(0, 300)).trim();
       const mi = monthOf(t);
       const yi = (t.match(/\b(20\d\d|19\d\d)\b/) || [])[1];
       if (mi >= 0 && yi) return {m: mi + 1, y: +yi, box};
@@ -439,7 +440,11 @@ CAL_JS = r"""(inp, [y, m, d]) => {
   const cal = pick.c, head = pick.head;
   const cur = head.y * 12 + head.m, want = y * 12 + m;
   if (cur !== want) {
-    const ctl = [...head.box.querySelectorAll('button, a, span, div, [role=button]')].filter(vis);
+    // the month controls: in the grid's header box, else up to 3 levels out (2-month views share one pair)
+    let ctl = [], nb = head.box;
+    for (let i = 0; i < 4 && nb && !ctl.length; i++, nb = nb.parentElement)
+      ctl = [...nb.querySelectorAll('button, a, span, div, [role=button]')].filter(vis)
+        .filter((e) => /next|forward|→|›|>|»|prev|back|←|‹|<|«/i.test((e.getAttribute('aria-label') || '') + ' ' + (typeof e.className === 'string' ? e.className : '') + ' ' + norm(e.innerText).slice(0, 3)) && !(e.innerText || '').match(/\d/));
     const isNext = (e) => /next|forward|→|›|>|»/i.test((e.getAttribute('aria-label') || '') + ' ' + (typeof e.className === 'string' ? e.className : '') + ' ' + norm(e.innerText).slice(0, 3)) && !(e.innerText || '').match(/\d/);
     const isPrev = (e) => /prev|back|←|‹|<|«/i.test((e.getAttribute('aria-label') || '') + ' ' + (typeof e.className === 'string' ? e.className : '') + ' ' + norm(e.innerText).slice(0, 3)) && !(e.innerText || '').match(/\d/);
     const b = ctl.filter(want > cur ? isNext : isPrev).filter((e) => !off(e)).sort((a, c) => a.innerText.length - c.innerText.length)[0];
