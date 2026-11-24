@@ -417,6 +417,38 @@ export interface AgentComparisonData {
   caveats: string[];
 }
 
+export interface HybridWarmDemoRow {
+  id: string;
+  site: string;
+  task: string;
+  status: string;
+  wallS: number;
+  modelCalls: number;
+  usd: number;
+  answer: string;
+  note?: string;
+}
+
+export interface HybridWarmDemoData {
+  date: string;
+  time: string;
+  code: string;
+  model: string;
+  scope: string;
+  policy: string;
+  budgetS: number;
+  sitesPassed: number;
+  sitesRun: number;
+  modelCallsTotal: number;
+  usdTotal: number;
+  totalWallS: number;
+  medianWallS: number;
+  tvRepairCalls: number;
+  tvRepairWallS: number;
+  rows: HybridWarmDemoRow[];
+  caveats: string[];
+}
+
 export interface AtlasStats {
   schema: string;
   auditedAt: string;
@@ -521,6 +553,7 @@ export interface AtlasStats {
   };
   liveDemo: LiveDemoData;
   agentComparison: AgentComparisonData;
+  hybridWarmDemo: HybridWarmDemoData;
   breakeven: {
     title: string;
     capUsd: number;
@@ -1298,6 +1331,60 @@ function loadStats(): AtlasStats {
     caveats: reqStrArr(cmpRaw, "caveats", "agent_comparison"),
   };
 
+  // Hybrid warm replay prototype demo
+  const hwdRaw = reqObj(root, "hybrid_warm_demo", "root");
+  const hwdPath = "hybrid_warm_demo";
+  const hwdRows: HybridWarmDemoRow[] = reqArr(hwdRaw, "rows", hwdPath).map((item, idx) => {
+    if (!isRecord(item)) throw new Error(`stats.json invalid ${hwdPath}.rows[${idx}]`);
+    const p = `${hwdPath}.rows[${idx}]`;
+    return {
+      id: reqStr(item, "id", p),
+      site: reqStr(item, "site", p),
+      task: reqStr(item, "task", p),
+      status: reqStr(item, "status", p),
+      wallS: reqNum(item, "wall_s", p),
+      modelCalls: reqNum(item, "model_calls", p),
+      usd: reqNum(item, "usd", p),
+      answer: reqStr(item, "answer", p),
+      note: optStr(item, "note", p),
+    };
+  });
+  const tvHybridRow = hwdRows.find((r) => r.id === "tv_job");
+  if (!tvHybridRow || !tvHybridRow.note) {
+    throw new Error("stats.json missing hybrid_warm_demo tv_job repair note");
+  }
+  const tvRepairMatch = reqMatch(
+    tvHybridRow.note,
+    /\((\d+)\s+model\s+calls,\s+([\d.]+)\s*s\b/i,
+    "hybrid_warm_demo tv_job repair stats"
+  );
+  const tvRepairCalls = Number(tvRepairMatch[1]);
+  const tvRepairWallS = Number(tvRepairMatch[2]);
+  if (!Number.isFinite(tvRepairCalls) || !Number.isFinite(tvRepairWallS)) {
+    throw new Error(`stats.json invalid hybrid_warm_demo tv_job repair stats in "${tvHybridRow.note}"`);
+  }
+  const hwdDateRaw = reqStr(hwdRaw, "date", hwdPath);
+  const hwdDate = reqMatch(hwdDateRaw, /^(\d{4}-\d{2}-\d{2})/, "hybrid_warm_demo date")[1];
+  const hybridWarmDemo: HybridWarmDemoData = {
+    date: hwdDate,
+    time: reqStr(hwdRaw, "time", hwdPath),
+    code: reqStr(hwdRaw, "code", hwdPath),
+    model: cleanModelLabel(reqStr(hwdRaw, "model", hwdPath)),
+    scope: reqStr(hwdRaw, "scope", hwdPath),
+    policy: reqStr(hwdRaw, "policy", hwdPath),
+    budgetS: reqNum(hwdRaw, "budget_s", hwdPath),
+    sitesPassed: reqNum(hwdRaw, "sites_passed", hwdPath),
+    sitesRun: reqNum(hwdRaw, "sites_run", hwdPath),
+    modelCallsTotal: reqNum(hwdRaw, "model_calls_total", hwdPath),
+    usdTotal: reqNum(hwdRaw, "usd_total", hwdPath),
+    totalWallS: reqNum(hwdRaw, "total_wall_s", hwdPath),
+    medianWallS: reqNum(hwdRaw, "median_wall_s", hwdPath),
+    tvRepairCalls,
+    tvRepairWallS,
+    rows: hwdRows,
+    caveats: reqStrArr(hwdRaw, "caveats", hwdPath),
+  };
+
   // Wrong answer history
   const wah = reqObj(root, "wrong_answer_history", "root");
   const wahMongo = reqObj(wah, "mongodb_answer_span", "wrong_answer_history");
@@ -1440,6 +1527,7 @@ function loadStats(): AtlasStats {
     },
     liveDemo,
     agentComparison,
+    hybridWarmDemo,
     breakeven: {
       title: reqStr(be, "title", "breakeven"),
       capUsd,

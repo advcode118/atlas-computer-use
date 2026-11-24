@@ -23,6 +23,10 @@ export function formatDemoSeconds(value: number): string {
   return `${value.toFixed(1)} s`;
 }
 
+export function formatExactSeconds(value: number): string {
+  return `${Number(value.toFixed(2))} s`;
+}
+
 export function formatUsd(value: number, decimals?: number): string {
   if (value === 0) return "$0";
   if (typeof decimals === "number") {

@@ -200,181 +200,9 @@ export function LiveDemo({ demo, comparison }: LiveDemoProps) {
         </p>
       </div>
 
-      {/* Same-day paired rerun: Atlas vs a Claude Code browser loop, same model */}
-      <div className="mt-6">
-        <div className="max-w-[68ch]">
-          <h3 className="text-sm font-semibold text-warm-ink">
-            Same-day paired rerun: Atlas vs a Claude Code browser loop
-          </h3>
-          <p className="mt-2 text-xs leading-relaxed text-faint">
-            {comparison.date}. Same model ({comparison.model}), same five task prompts, fresh
-            process per run. Atlas window {comparison.atlasWindow}; no-Atlas first visits{" "}
-            {comparison.ownWindow}; no-Atlas exact repeats and Turing follow-up{" "}
-            {comparison.ownRepeatWindow}. {comparison.windowNote} {comparison.usdNote} This block
-            is a later same-day rerun and is separate from the official five-site table below.
-          </p>
-        </div>
-
-        <div className="mt-4 grid grid-cols-1 gap-4 lg:grid-cols-2">
-          <div className="rounded-2xl border border-stage-border bg-surface p-5">
-            <div className="flex items-center justify-between gap-2">
-              <h3 className="text-sm font-semibold text-stone">{comparison.ownLabel}</h3>
-              <span className="font-data rounded-full border border-stage-border bg-bg px-2.5 py-0.5 text-[11px] text-faint">
-                pays every run
-              </span>
-            </div>
-            <dl className="mt-3 space-y-2 text-xs leading-relaxed text-stone">
-              <div>
-                <dt className="text-faint">First visits</dt>
-                <dd className="font-data text-warm-ink">
-                  median {formatSecondsFixed(own.firstMedianWallS, 2)}, total{" "}
-                  {formatSecondsFixed(own.firstTotalWallS, 2)}, {formatUsd(own.firstTotalUsd, 4)}{" "}
-                  ({formatCalls(own.firstModelCalls)}, reached the {own.callCap}-call cap)
-                </dd>
-              </div>
-              <div>
-                <dt className="text-faint">Exact repeats and Turing follow-up</dt>
-                <dd className="font-data text-warm-ink">
-                  median {formatSecondsMaybe(own.repeatMedianWallS, 2)}, total{" "}
-                  {formatSecondsMaybe(own.repeatTotalWallS, 2)}, {formatUsdMaybe(own.repeatTotalUsd, 4)}
-                  {own.repeatModelCalls !== null ? ` (${formatCalls(own.repeatModelCalls)})` : ""}
-                  {own.followupWallS !== null && own.followupModelCalls !== null && own.followupUsd !== null
-                    ? `. Turing follow-up ${formatSecondsFixed(own.followupWallS, 2)}, ${formatCalls(own.followupModelCalls)}, ${formatUsd(own.followupUsd, 4)}`
-                    : ""}
-                  . Later session {comparison.ownRepeatWindow}.
-                </dd>
-              </div>
-              <div>
-                <dt className="text-faint">Score</dt>
-                <dd className="font-data text-warm-ink">
-                  {formatRatio(own.sitesVerified, own.sites)} sites verified · {own.wrong} wrong ·{" "}
-                  {own.unverified} unverified
-                </dd>
-              </div>
-            </dl>
-            <p className="mt-3 text-xs leading-relaxed text-faint">{own.hostNote}</p>
-          </div>
-
-          <div className="rounded-2xl border border-copper/40 bg-surface p-5">
-            <div className="flex items-center justify-between gap-2">
-              <h3 className="text-sm font-semibold text-warm-ink">{comparison.atlasLabel}</h3>
-              <span className="font-data rounded-full border border-copper/40 bg-bg px-2.5 py-0.5 text-[11px] text-copper-soft">
-                {atlas.zeroCallRepeats === null || atlas.repeatsAttempted === null
-                  ? "repeats"
-                  : `${formatRatio(atlas.zeroCallRepeats, atlas.repeatsAttempted)} zero model calls`}
-              </span>
-            </div>
-            <dl className="mt-3 space-y-2 text-xs leading-relaxed text-stone">
-              <div>
-                <dt className="text-faint">First visits</dt>
-                <dd className="font-data text-warm-ink">
-                  median {formatSecondsFixed(atlas.firstMedianWallS, 2)}, total{" "}
-                  {formatSecondsFixed(atlas.firstTotalWallS, 2)}, {formatUsd(atlas.firstTotalUsd, 4)}{" "}
-                  ({formatCalls(atlas.firstModelCalls)}; first-visit time includes no-model mapping)
-                </dd>
-              </div>
-              <div>
-                <dt className="text-faint">Exact repeats of verified sites</dt>
-                <dd className="font-data text-warm-ink">
-                  median {formatSecondsMaybe(atlas.repeatMedianWallS, 3)}, total{" "}
-                  {formatSecondsMaybe(atlas.repeatTotalWallS, 2)}, {formatUsdMaybe(atlas.repeatTotalUsd, 4)}
-                  {atlas.zeroCallRepeats !== null && atlas.repeatsAttempted !== null
-                    ? `. ${formatRatio(atlas.zeroCallRepeats, atlas.repeatsAttempted)} used zero model calls`
-                    : ""}
-                  {atlas.followupWallS !== null && atlas.followupModelCalls !== null && atlas.followupUsd !== null
-                    ? `. Turing follow-up ${formatSecondsFixed(atlas.followupWallS, 2)}, ${formatCalls(atlas.followupModelCalls)}, ${formatUsd(atlas.followupUsd, 4)}`
-                    : ""}
-                </dd>
-              </div>
-              <div>
-                <dt className="text-faint">Score</dt>
-                <dd className="font-data text-warm-ink">
-                  {formatRatio(atlas.sitesVerified, atlas.sites)} sites verified · {atlas.wrong}{" "}
-                  wrong · {atlas.abstains} honest abstain
-                </dd>
-              </div>
-            </dl>
-            <p className="mt-3 text-xs leading-relaxed text-faint">{atlas.hostNote}</p>
-          </div>
-        </div>
-
-        <div className="mt-4 rounded-2xl border border-stage-border bg-surface p-5">
-          <p className="text-xs leading-relaxed text-stone">
-            Repeat speedup (no-Atlas repeat time / Atlas repeat time):{" "}
-            <span className="font-data text-warm-ink">
-              {formatTimesMaybe(comparison.speedupOwnRepeatOverAtlasRepeat, 2)} on totals,{" "}
-              {formatTimesMaybe(comparison.speedupOwnRepeatMedianOverAtlasRepeatMedian, 2)} on
-              medians
-            </span>
-            . Cost multiplier (no-Atlas repeat USD / Atlas repeat USD):{" "}
-            <span className="font-data text-warm-ink">
-              {formatTimesMaybe(comparison.costMultiplierOwnRepeatOverAtlasRepeat, 2)} on totals,{" "}
-              {formatTimesMaybe(comparison.costMultiplierOwnRepeatMedianOverAtlasRepeatMedian, 2)} on
-              medians
-            </span>
-            . {comparison.costMultiplierNote} {comparison.ownRepeatSessionNote}
-          </p>
-          <p className="mt-2 text-xs leading-relaxed text-faint">{comparison.gradingNote}</p>
-        </div>
-
-        <div className="mt-4 overflow-x-auto rounded-2xl border border-stage-border">
-          <table className="w-full min-w-[40rem] table-fixed border-collapse text-left">
-            <thead>
-              <tr className="border-b border-stage-border font-data text-[11px] text-faint">
-                <th scope="col" className="w-[16%] px-3.5 py-2.5 font-normal">
-                  Site
-                </th>
-                <th scope="col" className="w-[21%] px-3.5 py-2.5 font-normal">
-                  Atlas first visit
-                </th>
-                <th scope="col" className="w-[21%] px-3.5 py-2.5 font-normal">
-                  Atlas repeat
-                </th>
-                <th scope="col" className="w-[21%] px-3.5 py-2.5 font-normal">
-                  No-Atlas first visit
-                </th>
-                <th scope="col" className="w-[21%] px-3.5 py-2.5 font-normal">
-                  No-Atlas repeat
-                </th>
-              </tr>
-            </thead>
-            <tbody className="divide-y divide-stage-border">
-              {comparison.rows.map((row) => (
-                <tr key={row.id} className="align-top">
-                  <td className="px-3.5 py-3 text-sm font-medium text-warm-ink">{row.site}</td>
-                  <td className="px-3.5 py-3">
-                    <ComparisonMetric attempt={row.atlasCold} />
-                  </td>
-                  <td className="px-3.5 py-3">
-                    <ComparisonMetric attempt={row.atlasWarm} />
-                  </td>
-                  <td className="px-3.5 py-3">
-                    <ComparisonMetric attempt={row.ownCold} />
-                  </td>
-                  <td className="px-3.5 py-3">
-                    <ComparisonMetric attempt={row.ownWarm} />
-                  </td>
-                </tr>
-              ))}
-              <tr className="align-top">
-                <td className="px-3.5 py-3">
-                  <div className="text-sm font-medium text-warm-ink">{comparison.followUp.site}</div>
-                  <div className="font-data mt-0.5 text-[11px] text-faint">{comparison.followUp.task}</div>
-                </td>
-                <td className="px-3.5 py-3 font-data text-[11px] text-faint" colSpan={2}>
-                  <ComparisonMetric attempt={comparison.followUp.atlas} />
-                </td>
-                <td className="px-3.5 py-3 font-data text-[11px] text-faint" colSpan={2}>
-                  <ComparisonMetric attempt={comparison.followUp.own} />
-                </td>
-              </tr>
-            </tbody>
-          </table>
-        </div>
-      </div>
-
+      {/* Same-day paired rerun: Atlas vs same model driving a browser */}
       <ChartFrame
-        className="mt-5"
+        className="mt-6"
         variant="solid"
         title="Live five-site run"
         badge={`${formatRatio(s.sitesPassed, s.sites)} sites verified · ${s.wrong} wrong · ${formatRatio(s.zeroCallRepeats, s.repeatsAttempted)} zero-call repeats`}
@@ -503,6 +331,226 @@ export function LiveDemo({ demo, comparison }: LiveDemoProps) {
               </p>
             </article>
           ))}
+        </div>
+      </ChartFrame>
+
+      <ChartFrame
+        className="mt-6"
+        variant="solid"
+        title="Paired comparison: Atlas vs. same model driving a browser"
+        badge={`${formatTimesMaybe(comparison.speedupOwnRepeatOverAtlasRepeat, 2)} faster · ${formatTimesMaybe(comparison.costMultiplierOwnRepeatOverAtlasRepeat, 2)} cheaper on repeats`}
+        badgeTone="copper"
+        caption={
+          <p>
+            <span className="font-semibold text-stone">How this was measured:</span>{" "}
+            {comparison.date}, {comparison.model}, same {atlas.sites} task prompts in fresh
+            processes (separate same-day rerun from the five-site table above, on Atlas code {comparison.atlasCode}; Atlas on Linux with a
+            fresh database, no-Atlas Playwright loop on Windows with no saved memory). Windows:
+            Atlas {comparison.atlasWindow}; no-Atlas first visits {comparison.ownWindow}; no-Atlas
+            exact repeats and Turing follow-up {comparison.ownRepeatWindow} (live pages can change
+            between windows). Call caps: {comparison.callCapPerArm} calls per arm (Atlas used {atlas.totalModelCalls} in
+            total across first visits, repeats and the follow-up, {atlas.firstModelCalls} of them on
+            first visits; no-Atlas used all {own.firstModelCalls} on first visits alone) and{" "}
+            {comparison.ownRepeatSessionCallCap} calls on the later no-Atlas repeat session (
+            {comparison.ownRepeatSessionModelCalls} recorded, because the last run started under the
+            cap and was allowed to finish). USD
+            figures are API list-price equivalents from the CLI ledger, not cash charges on the
+            subscription. Median repeat cost ratio is undefined because {atlas.zeroCallRepeats} of{" "}
+            {atlas.repeatsAttempted} Atlas exact repeats used zero model calls ($0; Teaching
+            Vacancies needed a patched replay, giving a finite total cost ratio). Prezzo had no
+            repeat in either arm: Atlas abstained ({atlas.abstains}, no answer) and the no-Atlas
+            loop stopped at the details step ({own.unverified} unverified, not scored as verified or
+            wrong); nothing was bought or booked.
+          </p>
+        }
+      >
+        <div className="max-w-[68ch]">
+          <h3 className="text-base font-semibold tracking-tight text-warm-ink sm:text-lg">
+            Same model, same sites: {formatTimesMaybe(comparison.speedupOwnRepeatOverAtlasRepeat, 2)}{" "}
+            faster and {formatTimesMaybe(comparison.costMultiplierOwnRepeatOverAtlasRepeat, 2)}{" "}
+            cheaper on repeats.
+          </h3>
+          <p className="mt-2 text-sm leading-relaxed text-stone">
+            On exact repeats (the same question asked again) across {atlas.repeatsAttempted}{" "}
+            verified sites, Atlas took {formatSecondsMaybe(atlas.repeatTotalWallS, 2)} total versus{" "}
+            {formatSecondsMaybe(own.repeatTotalWallS, 2)} for the same model driving a browser
+            itself ({formatTimesMaybe(comparison.speedupOwnRepeatOverAtlasRepeat, 2)} faster on
+            totals, {formatTimesMaybe(comparison.speedupOwnRepeatMedianOverAtlasRepeatMedian, 2)} on
+            medians: {formatSecondsMaybe(atlas.repeatMedianWallS, 3)} vs{" "}
+            {formatSecondsMaybe(own.repeatMedianWallS, 2)}) and cost{" "}
+            {formatUsdMaybe(atlas.repeatTotalUsd, 6)} versus{" "}
+            {formatUsdMaybe(own.repeatTotalUsd, 6)} (
+            {formatTimesMaybe(comparison.costMultiplierOwnRepeatOverAtlasRepeat, 2)} cheaper). Both
+            arms: {atlas.wrong} wrong answers.
+          </p>
+        </div>
+
+        {/* Honest first-visit result, stated plainly up front */}
+        <div className="mt-4 rounded-xl border border-stage-border bg-surface px-4 py-3 text-xs leading-relaxed text-stone">
+          <span className="font-semibold text-warm-ink">First visit trade-off:</span> on a first
+          visit (when Atlas has never seen the site), the no-Atlas loop was faster (median{" "}
+          <span className="font-data text-warm-ink">
+            {formatSecondsFixed(own.firstMedianWallS, 2)}
+          </span>{" "}
+          vs{" "}
+          <span className="font-data text-warm-ink">
+            {formatSecondsFixed(atlas.firstMedianWallS, 2)}
+          </span>
+          ; Atlas&rsquo;s figure includes mapping the site) and cheaper (
+          <span className="font-data text-warm-ink">{formatUsd(own.firstTotalUsd, 3)}</span> vs{" "}
+          <span className="font-data text-warm-ink">{formatUsd(atlas.firstTotalUsd, 3)}</span>{" "}
+          total). Atlas pays once up front and wins on every repeat.
+        </div>
+
+        {/* Compact 4-metric strip */}
+        <div className="mt-4 mb-5 grid grid-cols-2 gap-3 border-b border-stage-border pb-5 lg:grid-cols-4">
+          <div className="rounded-xl border border-stage-border bg-surface px-3.5 py-2.5">
+            <div className="text-[11px] text-faint">Repeat total time</div>
+            <div className="font-data mt-0.5 text-base font-medium text-copper">
+              {formatSecondsMaybe(atlas.repeatTotalWallS, 2)}
+            </div>
+            <div className="font-data mt-0.5 text-[11px] text-faint">
+              vs {formatSecondsMaybe(own.repeatTotalWallS, 2)} ·{" "}
+              {formatTimesMaybe(comparison.speedupOwnRepeatOverAtlasRepeat, 2)} faster
+            </div>
+          </div>
+
+          <div className="rounded-xl border border-stage-border bg-surface px-3.5 py-2.5">
+            <div className="text-[11px] text-faint">Repeat median</div>
+            <div className="font-data mt-0.5 text-base font-medium text-copper">
+              {formatSecondsMaybe(atlas.repeatMedianWallS, 3)}
+            </div>
+            <div className="font-data mt-0.5 text-[11px] text-faint">
+              vs {formatSecondsMaybe(own.repeatMedianWallS, 2)} ·{" "}
+              {formatTimesMaybe(comparison.speedupOwnRepeatMedianOverAtlasRepeatMedian, 2)} faster
+            </div>
+          </div>
+
+          <div className="rounded-xl border border-stage-border bg-surface px-3.5 py-2.5">
+            <div className="text-[11px] text-faint">Repeat cost</div>
+            <div className="font-data mt-0.5 text-base font-medium text-copper">
+              {formatUsdMaybe(atlas.repeatTotalUsd, 6)}
+            </div>
+            <div className="font-data mt-0.5 text-[11px] text-faint">
+              vs {formatUsdMaybe(own.repeatTotalUsd, 6)} ·{" "}
+              {formatTimesMaybe(comparison.costMultiplierOwnRepeatOverAtlasRepeat, 2)} cheaper
+            </div>
+          </div>
+
+          <div className="rounded-xl border border-stage-border bg-surface px-3.5 py-2.5">
+            <div className="text-[11px] text-faint">Wrong answers</div>
+            <div className="font-data mt-0.5 text-base font-medium text-sage">{atlas.wrong}</div>
+            <div className="font-data mt-0.5 text-[11px] text-faint">
+              both arms · {formatRatio(atlas.sitesVerified, atlas.sites)} sites verified
+            </div>
+          </div>
+        </div>
+
+        {/* Desktop per-site comparison table */}
+        <div className="hidden lg:block">
+          <table className="w-full table-fixed border-collapse text-left">
+            <thead>
+              <tr className="border-b border-stage-border font-data text-[11px] text-faint">
+                <th scope="col" className="w-[16%] py-2.5 pr-3 font-normal">
+                  Site
+                </th>
+                <th scope="col" className="w-[21%] py-2.5 pr-3 font-normal">
+                  Atlas first visit
+                </th>
+                <th scope="col" className="w-[21%] py-2.5 pr-3 font-normal">
+                  Atlas repeat
+                </th>
+                <th scope="col" className="w-[21%] py-2.5 pr-3 font-normal">
+                  No-Atlas first visit
+                </th>
+                <th scope="col" className="w-[21%] py-2.5 font-normal">
+                  No-Atlas repeat
+                </th>
+              </tr>
+            </thead>
+            <tbody className="divide-y divide-stage-border">
+              {comparison.rows.map((row) => (
+                <tr key={row.id} className="align-top">
+                  <td className="py-3 pr-3 text-sm font-medium text-warm-ink">{row.site}</td>
+                  <td className="py-3 pr-3">
+                    <ComparisonMetric attempt={row.atlasCold} />
+                  </td>
+                  <td className="py-3 pr-3">
+                    <ComparisonMetric attempt={row.atlasWarm} />
+                  </td>
+                  <td className="py-3 pr-3">
+                    <ComparisonMetric attempt={row.ownCold} />
+                  </td>
+                  <td className="py-3">
+                    <ComparisonMetric attempt={row.ownWarm} />
+                  </td>
+                </tr>
+              ))}
+              <tr className="align-top">
+                <td className="py-3 pr-3">
+                  <div className="text-sm font-medium text-warm-ink">
+                    {comparison.followUp.site}
+                  </div>
+                  <div className="font-data mt-0.5 text-[11px] text-faint">
+                    {comparison.followUp.task}
+                  </div>
+                </td>
+                <td className="py-3 pr-3 font-data text-[11px] text-faint" colSpan={2}>
+                  <div className="mb-1 text-[11px] text-faint">Atlas follow-up</div>
+                  <ComparisonMetric attempt={comparison.followUp.atlas} />
+                </td>
+                <td className="py-3 font-data text-[11px] text-faint" colSpan={2}>
+                  <div className="mb-1 text-[11px] text-faint">No-Atlas follow-up</div>
+                  <ComparisonMetric attempt={comparison.followUp.own} />
+                </td>
+              </tr>
+            </tbody>
+          </table>
+        </div>
+
+        {/* Mobile & tablet stacked cards (zero horizontal overflow at 390px) */}
+        <div className="space-y-3 lg:hidden">
+          {comparison.rows.map((row) => (
+            <article
+              key={`cmp-m-${row.id}`}
+              className="rounded-2xl border border-stage-border bg-surface p-4"
+            >
+              <h4 className="text-sm font-semibold text-warm-ink">{row.site}</h4>
+              <div className="mt-3 grid grid-cols-2 gap-3 border-t border-stage-border pt-3">
+                <div>
+                  <div className="font-data mb-1 text-[11px] text-faint">Atlas first visit</div>
+                  <ComparisonMetric attempt={row.atlasCold} />
+                </div>
+                <div>
+                  <div className="font-data mb-1 text-[11px] text-faint">Atlas repeat</div>
+                  <ComparisonMetric attempt={row.atlasWarm} />
+                </div>
+                <div>
+                  <div className="font-data mb-1 text-[11px] text-faint">No-Atlas first visit</div>
+                  <ComparisonMetric attempt={row.ownCold} />
+                </div>
+                <div>
+                  <div className="font-data mb-1 text-[11px] text-faint">No-Atlas repeat</div>
+                  <ComparisonMetric attempt={row.ownWarm} />
+                </div>
+              </div>
+            </article>
+          ))}
+
+          <article className="rounded-2xl border border-stage-border bg-surface p-4">
+            <h4 className="text-sm font-semibold text-warm-ink">{comparison.followUp.site}</h4>
+            <p className="font-data mt-0.5 text-[11px] text-faint">{comparison.followUp.task}</p>
+            <div className="mt-3 grid grid-cols-2 gap-3 border-t border-stage-border pt-3">
+              <div>
+                <div className="font-data mb-1 text-[11px] text-faint">Atlas follow-up</div>
+                <ComparisonMetric attempt={comparison.followUp.atlas} />
+              </div>
+              <div>
+                <div className="font-data mb-1 text-[11px] text-faint">No-Atlas follow-up</div>
+                <ComparisonMetric attempt={comparison.followUp.own} />
+              </div>
+            </div>
+          </article>
         </div>
       </ChartFrame>
     </RailSection>

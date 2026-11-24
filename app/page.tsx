@@ -3,6 +3,7 @@ import { Hero } from "@/components/Hero";
 import { HeadToHead } from "@/components/charts/HeadToHead";
 import { HeldoutSafety } from "@/components/charts/HeldoutSafety";
 import { LiveDemo } from "@/components/LiveDemo";
+import { HybridWarmDemo } from "@/components/HybridWarmDemo";
 import { MapAndReplay } from "@/components/charts/MapAndReplay";
 import { Architecture } from "@/components/Architecture";
 import { Disclosures } from "@/components/Disclosures";
@@ -22,6 +23,8 @@ export default function HomePage() {
         demo={stats.liveDemo}
         comparison={stats.agentComparison}
       />
+
+      <HybridWarmDemo hybrid={stats.hybridWarmDemo} />
 
       <MapAndReplay
         mapping={stats.mapping}
