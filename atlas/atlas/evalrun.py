@@ -62,7 +62,8 @@ def summarize(rows: list[dict]) -> str:
         fa = sum(1 for r in graded if r.get("ok_run") and not r["correct"])
         errs = sum(1 for r in rs if r.get("arm_error"))
         usd = sum(r.get("usd") or 0 for r in rs)
-        f = lambda x: "-" if x is None else f"{x:.1f}"
+        def f(x):
+            return "-" if x is None else f"{x:.1f}"
         lines.append(
             f"| {arm} | {model} | {n} | {correct}/{g} ({100 * correct / g if g else 0:.0f}%){'' if g == n else f' [{n - g} ungraded]'} | {fa} | {errs} | "
             f"{f(statistics.mean(lat) if lat else None)} | {f(statistics.median(lat) if lat else None)} | {f(_pct(lat, 0.9))} | "

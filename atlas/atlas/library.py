@@ -40,7 +40,7 @@ def site_summary(m: dict, limit: int = 7000) -> str:
     ts = sorted(m.get("templates", []), key=lambda t: -int(t.get("n_instances") or 1))[:30]  # biggest kinds first
     for t in ts:
         flds = ", ".join(f"{f['name']} ({(f.get('description') or '')[:35]})" for f in t.get("fields", [])[:4])
-        lists = ", ".join(l["name"] for l in t.get("lists", [])[:4])
+        lists = ", ".join(lst["name"] for lst in t.get("lists", [])[:4])
         L.append(f"- {t['id']}: {(t.get('purpose') or '')[:120]} | URL {t['patterns'][0]} | {t.get('n_instances', '?')} pages"
                  + (f" | fields: {flds}" if flds else "") + (f" | lists: {lists}" if lists else ""))
     acts = [a for a in m.get("site_actions", []) if not a.get("blocked")]
@@ -54,7 +54,7 @@ def site_summary(m: dict, limit: int = 7000) -> str:
     links = m.get("links", [])
     if links:
         L.append("Link texts seen:")
-        L.append("; ".join(" / ".join(l["texts"])[:60] for l in links[:80]))
+        L.append("; ".join(" / ".join(lnk["texts"])[:60] for lnk in links[:80]))
     return "\n".join(L)[:limit]
 
 

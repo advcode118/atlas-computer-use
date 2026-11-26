@@ -105,7 +105,8 @@ def summarize(rows: list[dict], maps: dict) -> str:
     for r in rows:
         groups.setdefault((r["arm"], r["model"]), []).append(r)
     keys = sorted(groups)
-    label = lambda k: f"{ARM_LABEL.get(k[0], k[0])} | {k[1]}"
+    def label(k):
+        return f"{ARM_LABEL.get(k[0], k[0])} | {k[1]}"
     L = ["Atlas sites are **mapped beforehand** (one-time, offline, per site). Rows for `map (pre-mapped site)` are "
          "per-task numbers *with a pre-built map* and exclude mapping; mapping is reported separately below. The map "
          "arm's planner prompt says the map was built in advance. Grader: the CU harness's own `grade_observation` "
@@ -163,7 +164,8 @@ def summarize(rows: list[dict], maps: dict) -> str:
             continue
         saved = b["usd_task"] - m["usd_task"]
         be = f"{tot_usd / saved:.0f} tasks" if saved > 0 else "never (the map arm is not cheaper per task)"
-        dl = lambda x, y: "-" if x is None or y is None else f"{x - y:.1f} s"
+        def dl(x, y):
+            return "-" if x is None or y is None else f"{x - y:.1f} s"
         L.append(f"- {model}: baseline ${b['usd_task']:.4f}/task vs map ${m['usd_task']:.4f}/task, saving "
                  f"${saved:.4f}/task. One-time mapping ${tot_usd:.4f} breaks even after **{be}** (all sites in this "
                  f"run). Latency saved per task: mean {dl(b['mean'], m['mean'])}, median {dl(b['median'], m['median'])}.")

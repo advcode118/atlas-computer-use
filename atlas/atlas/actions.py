@@ -27,10 +27,10 @@ def catalog(m: dict) -> list[dict]:
             out.append({"name": f"read_{t['id']}", "kind": "read", "template": t["id"], "params": [],
                         "returns": [f["name"] for f in t["fields"]],
                         "doc": f"read on {tdesc}: " + "; ".join(f"{f['name']} ({f.get('description', '')})" for f in t["fields"])})
-        for l in t.get("lists", []):
-            out.append({"name": f"list_{t['id']}_{l['name']}", "kind": "list", "template": t["id"], "list": l["name"],
-                        "params": [], "returns": [f["name"] for f in l["fields"]],
-                        "doc": f"list {l['name']} on {tdesc}: {l.get('description', '')}; item fields " + ", ".join(f["name"] for f in l["fields"])})
+        for lst in t.get("lists", []):
+            out.append({"name": f"list_{t['id']}_{lst['name']}", "kind": "list", "template": t["id"], "list": lst["name"],
+                        "params": [], "returns": [f["name"] for f in lst["fields"]],
+                        "doc": f"list {lst['name']} on {tdesc}: {lst.get('description', '')}; item fields " + ", ".join(f["name"] for f in lst["fields"])})
         for k in t.get("kv", []):
             out.append({"name": f"kv_{t['id']}_{k['name']}", "kind": "kv", "template": t["id"], "kv": k["name"],
                         "params": [{"name": "key", "description": "row label, e.g. " + ", ".join(k.get("example_keys", [])[:6])}],
