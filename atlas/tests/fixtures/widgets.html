@@ -1,0 +1,48 @@
+<!doctype html><html><body><nav><a href="#london-kensington-offers">London Kensington offers</a></nav><main><ul class="dots"><li><button type="button">1</button></li></ul>
+<div class="booking">
+  <label for="where">Find restaurant</label>
+  <div class="wrap"><input id="where" placeholder="Search location..." autocomplete="off">
+    <div id="whereDropdown" class="autocomplete-list"></div></div>
+  <label for="when">Date</label>
+  <div class="picker"><input id="when" type="text" readonly>
+    <div class="cal" style="display:none">
+      <header><span class="prev">&lt;</span> <span class="title"></span> <span class="next">&gt;</span></header>
+      <div class="grid"></div>
+    </div></div>
+  <label for="hour">Hours</label>
+  <select id="hour" name="hours"><option value="" disabled selected hidden>19</option>
+    <option>18</option><option>19</option><option>20</option></select>
+  <button type="submit" aria-label="Use my location"><img alt=""></button>
+  <button type="submit" class="go">Check availability</button>
+</div>
+<p id="status"></p>
+</main>
+<script>
+const places = ['London Soho', 'London Kensington', 'Leeds'];
+const inp = document.getElementById('where'), dd = document.getElementById('whereDropdown');
+inp.addEventListener('input', () => {
+  const v = inp.value.toLowerCase();
+  setTimeout(() => { dd.innerHTML = v.length < 3 ? '' : places.filter((p) => p.toLowerCase().includes(v))
+    .map((p) => '<div class="autocomplete-item">' + p + '</div>').join(''); }, 150);
+});
+dd.addEventListener('click', (e) => { if (e.target.classList.contains('autocomplete-item')) {
+  inp.value = e.target.textContent; dd.innerHTML = ''; document.getElementById('status').textContent = 'chose ' + inp.value; } });
+const M = ['January','February','March','April','May','June','July','August','September','October','November','December'];
+let y = 2026, m = 10;  // November 2026, today = 23rd
+const cal = document.querySelector('.cal'), when = document.getElementById('when');
+function draw() {
+  cal.querySelector('.title').textContent = M[m].slice(0, 3) + ' ' + y;
+  const n = new Date(y, m + 1, 0).getDate();
+  let h = '';
+  for (let d = 1; d <= n; d++) { const past = y === 2026 && m === 10 && d < 23;
+    h += '<span class="cell day' + (past ? ' disabled' : '') + '">' + d + '</span>'; }
+  cal.querySelector('.grid').innerHTML = h;
+}
+when.addEventListener('click', () => { draw(); cal.style.display = 'block'; });
+cal.querySelector('.next').addEventListener('click', () => { m++; if (m > 11) { m = 0; y++; } draw(); });
+cal.querySelector('.prev').addEventListener('click', () => { m--; if (m < 0) { m = 11; y--; } draw(); });
+cal.querySelector('.grid').addEventListener('click', (e) => { const c = e.target;
+  if (!c.classList.contains('day') || c.classList.contains('disabled')) return;
+  when.value = String(c.textContent).padStart(2, '0') + '/' + String(m + 1).padStart(2, '0') + '/' + y; cal.style.display = 'none'; });
+draw();
+</script></body></html>

@@ -250,19 +250,24 @@ def page_title(page):
     return h or page.title()
 
 
-def fill_form(page, fields, values, submit_sel=None):
-    """fields: {key: {selector, type, options?, label}}; values: {key: value}. Writes happen only here, at run time."""
-    for key, val in values.items():
+def fill_form(page, fields, values=None, submit_sel=None):
+    """fields: {key: {selector, type, options?, label}}; values: {key: value}. Writes happen only here, at run time.
+
+    Also takes the short form the script writer is told about: fill_form(page, {selector: value}, submit_sel)."""
+    if not isinstance(values, dict) and all(not isinstance(v, dict) for v in fields.values()):
+        submit_sel = values if submit_sel is None else submit_sel
+        fields, values = {s: {"selector": s, "type": "auto"} for s in fields}, dict(fields)
+    for key, val in (values or {}).items():
         f = fields.get(key)
         if not f:
             raise RuntimeError(f"FIELD_UNKNOWN: {key!r}; known {list(fields)[:20]}")
         sel, typ = f["selector"], f.get("type", "text")
         loc = page.locator(sel).first
+        if typ == "auto":  # short form: the selector's element decides (select / checkbox / radio / text)
+            tag, kind = loc.evaluate("e => [e.tagName.toLowerCase(), (e.type || '').toLowerCase()]")
+            typ = "select" if tag == "select" else kind if kind in ("checkbox", "radio") else "text"
         if typ == "select-one" or typ == "select":
-            try:
-                loc.select_option(label=str(val), timeout=5000)
-            except Exception:
-                loc.select_option(str(val), timeout=5000)
+            choose(page, sel, val)  # the enabled option with that text or value (skips disabled placeholders)
         elif typ in ("checkbox", "radio"):
             if str(val).lower() not in ("false", "0", "no", "off", ""):
                 try:
@@ -279,6 +284,429 @@ def fill_form(page, fields, values, submit_sel=None):
             pass
         page.wait_for_timeout(800)
     return page.url
+
+
+# --- Widgets that are not plain inputs (general: datepickers, typeaheads, selects with placeholder options) ---
+CHOOSE_JS = r"""(s, want) => {
+  if (!s || s.tagName !== 'SELECT') return {error: 'not a <select>'};
+  const norm = (x) => (x || '').replace(/\s+/g, ' ').trim().toLowerCase();
+  const w = norm(want);
+  const opts = [...s.options];
+  const ok = (o) => !o.disabled && !o.hidden;
+  const hit = opts.find((o) => ok(o) && norm(o.text) === w) || opts.find((o) => ok(o) && norm(o.value) === w);
+  if (!hit) return {error: 'no enabled option ' + JSON.stringify(want) + '; enabled: ' +
+    JSON.stringify(opts.filter(ok).map((o) => o.text.trim()).slice(0, 30))};
+  return {index: hit.index, text: hit.text.trim()};
+}"""
+
+
+def choose(page, select_sel, label):
+    """Select the ENABLED option whose text (or value) is `label`. A disabled, hidden placeholder option that shows
+    the same text (e.g. a pre-filled '19' in an hours box) is skipped; select_option(label=) can hit it.
+    `select_sel` may be any Playwright selector."""
+    loc = page.locator(select_sel).first
+    r = loc.evaluate(CHOOSE_JS, str(label), timeout=8000)
+    if r.get("error"):
+        raise RuntimeError(f"CHOOSE: {select_sel}: " + r["error"])
+    loc.select_option(index=r["index"], timeout=8000)
+    return r["text"]
+
+
+# Suggestions live in the popup the input points to (aria-controls/owns/list), else near the input, else in a
+# popup-like container elsewhere in the page (portaled menus) -- never in arbitrary page links.
+SUGGEST_JS = r"""(inp, [text, nth, click, wide]) => {
+  if (!inp) return null;
+  const vis = (e) => { const r = e.getBoundingClientRect(); const cs = getComputedStyle(e);
+    return r.width > 0 && r.height > 0 && cs.visibility !== 'hidden' && cs.display !== 'none'; };
+  const norm = (x) => (x || '').replace(/\s+/g, ' ').trim().toLowerCase();
+  const ids = (inp.getAttribute('aria-controls') || inp.getAttribute('aria-owns') || inp.getAttribute('list') || '').trim();
+  let roots = ids ? ids.split(/\s+/).map((id) => document.getElementById(id)).filter(Boolean) : [];
+  if (!ids) {
+    let p = inp.parentElement;
+    for (let i = 0; i < 3 && p && p !== document.body; i++, p = p.parentElement) roots.push(p);
+    if (wide) roots.push(...document.querySelectorAll('[role=listbox], [role=menu], [class*=autocomplete], [class*=suggest], [class*=typeahead], [class*=popover], [id*=autocomplete], [id*=suggest]'));
+  }
+  const t = norm(text);
+  for (const root of roots) {
+    const items = [...root.querySelectorAll('[role=option], li, a, button, [class*=item], [class*=option], [class*=suggest], [class*=result]')]
+      .filter((e) => e !== inp && !e.contains(inp) && vis(e) && norm(e.innerText) && norm(e.innerText).length < 160);
+    const leaf = items.filter((e) => !items.some((o) => o !== e && e.contains(o)));
+    const hit = leaf.filter((e) => norm(e.innerText).includes(t));
+    if (hit.length > nth) {
+      if (!click) return hit.slice(0, 20).map((e) => norm(e.innerText));
+      hit[nth].scrollIntoView({block: 'center'}); hit[nth].click(); return norm(hit[nth].innerText);
+    }
+  }
+  return null;
+}"""
+
+
+def type_and_pick(page, input_sel, text, pick=None, nth=0, wait_ms=6000):
+    """Typeahead/autocomplete: type `text`, wait for suggestions, click the nth visible suggestion containing `pick`
+    (default: `text`). Returns the clicked suggestion's text. Raises if nothing matching appears."""
+    loc = page.locator(input_sel).first
+    loc.click(timeout=10000)
+    loc.fill("", timeout=8000)
+    loc.press_sequentially(str(text), delay=60, timeout=15000)
+    want, nth = str(pick if pick is not None else text), int(nth)
+    start = time.time()
+    while time.time() - start < wait_ms / 1000:
+        wide = time.time() - start > wait_ms / 2000  # portaled popups only after the near ones had time to appear
+        if loc.evaluate(SUGGEST_JS, [want, nth, False, wide], timeout=5000):
+            break
+        page.wait_for_timeout(250)
+    got = loc.evaluate(SUGGEST_JS, [want, nth, True, True], timeout=5000)
+    if not got:
+        raise RuntimeError(f"TYPEAHEAD: no suggestion containing {want!r} appeared under {input_sel}")
+    page.wait_for_timeout(500)
+    return got
+
+
+MONTHS = ["january", "february", "march", "april", "may", "june", "july", "august", "september", "october",
+          "november", "december"]
+
+
+def parse_date(text):
+    """'2026-12-04', '04/12/2026' (day first), '4 December 2026', 'December 4, 2026', '4 Dec. 2026' -> (y, m, d)."""
+    from datetime import date
+
+    s = str(text).strip().lower().replace(",", " ")
+    out = None
+    m = re.fullmatch(r"(\d{4})-(\d{1,2})-(\d{1,2})", s)
+    if m:
+        out = int(m.group(1)), int(m.group(2)), int(m.group(3))
+    m = m or re.fullmatch(r"(\d{1,2})[/.](\d{1,2})[/.](\d{4})", s)
+    if m and not out:
+        out = int(m.group(3)), int(m.group(2)), int(m.group(1))
+    if not out:
+        words = [w.rstrip(".") for w in s.split()]
+        mon = next((i + 1 for w in words for i, name in enumerate(MONTHS)
+                    if len(w) >= 3 and w.isalpha() and name.startswith(w)), None)
+        nums = [int(re.sub(r"(st|nd|rd|th)$", "", w)) for w in words if re.fullmatch(r"\d{1,4}(st|nd|rd|th)?", w)]
+        year = next((n for n in nums if n > 31), None)
+        day = next((n for n in nums if n <= 31), None)
+        if mon and year and day:
+            out = year, mon, day
+    if out:
+        try:
+            date(*out)
+            return out
+        except ValueError:
+            pass
+    raise RuntimeError(f"DATE: cannot read a date from {text!r} (use YYYY-MM-DD or '4 December 2026')")
+
+
+CAL_JS = r"""(inp, [y, m, d]) => {
+  const MONTHS = ['january','february','march','april','may','june','july','august','september','october','november','december'];
+  const vis = (e) => { const r = e.getBoundingClientRect(); const cs = getComputedStyle(e);
+    return r.width > 0 && r.height > 0 && cs.visibility !== 'hidden' && cs.display !== 'none'; };
+  const norm = (x) => (x || '').replace(/\s+/g, ' ').trim().toLowerCase();
+  const OFF = /(^|[\s_-])(disabled|unavailable|blocked|past)([\s_-]|$)/i;
+  const off1 = (e) => OFF.test(typeof e.className === 'string' ? e.className : '') ||
+    e.getAttribute('aria-disabled') === 'true' || e.hasAttribute('disabled');
+  const OUT = /(^|[\s_-])(other-month|outside|adjacent|prev-month|next-month|old|new)([\s_-]|$)/i;
+  const wraps = (e) => [e, e.closest('button, a'), e.closest('td, [role=gridcell]')].filter(Boolean);
+  const off = (e) => wraps(e).some(off1);
+  const outside = (e) => wraps(e).some((w) => OUT.test(typeof w.className === 'string' ? w.className : ''));
+  const cells = (root) => [...root.querySelectorAll('td, span, button, div, a, [role=gridcell]')]
+    .filter((e) => vis(e) && /^\d{1,2}$/.test(norm(e.innerText)) && +norm(e.innerText) >= 1 && +norm(e.innerText) <= 31
+      && ![...e.children].some((c) => /^\d{1,2}$/.test(norm(c.innerText))));
+  // the smallest visible container that holds one month of day cells; the one nearest the input wins ties
+  const ir = inp ? inp.getBoundingClientRect() : null;
+  const dist = (c) => { if (!ir) return 0; const r = c.getBoundingClientRect();
+    return Math.abs(r.top - ir.bottom) + Math.abs(r.left - ir.left); };
+  // month + year of a grid: its header's month <select>s if any, else the first month name and year in reading order
+  const MRX = /\b(january|february|march|april|may|june|july|august|september|october|november|december|jan|feb|mar|apr|jun|jul|aug|sept|sep|oct|nov|dec)\b/;
+  const monthOf = (t) => { const mm = t.match(MRX); return mm ? MONTHS.findIndex((n) => n.startsWith(mm[1].slice(0, 3))) : -1; };
+  const headOf = (grid) => {
+    let box = grid;
+    for (let i = 0; i < 4 && box; i++, box = box.parentElement) {
+      // selected texts of header <select>s first (their innerText lists every option), then the visible text
+      const sels = [...box.querySelectorAll('select')].filter(vis);
+      const t = (sels.map((s) => norm((s.options[s.selectedIndex] || {}).text)).join(' ') + ' ' +
+        norm(box.innerText).slice(0, 300)).trim();
+      const mi = monthOf(t);
+      const yi = (t.match(/\b(20\d\d|19\d\d)\b/) || [])[1];
+      if (mi >= 0 && yi) return {m: mi + 1, y: +yi, box};
+    }
+    return null;
+  };
+  const grids = [];
+  for (const c of document.querySelectorAll('div, table, tbody, section, [role=dialog], [role=grid]')) {
+    if (!vis(c)) continue;
+    const n = cells(c).length;
+    if (n < 28 || n > 45) continue;
+    if (grids.some((g) => c.contains(g.c))) continue;  // keep the smallest containers only
+    for (let i = grids.length - 1; i >= 0; i--) if (grids[i].c.contains(c)) grids.splice(i, 1);
+    grids.push({c, d: dist(c)});
+  }
+  if (!grids.length) return {error: 'no calendar with day cells is visible (open it by clicking the date input first)'};
+  for (const g of grids) g.head = headOf(g.c);
+  const known = grids.filter((g) => g.head);
+  if (!known.length) return {error: 'cannot read the calendar month/year'};
+  // the grid showing the wanted month (2-month views), else the one nearest the input
+  const pick = known.find((g) => g.head.y === y && g.head.m === m) || known.sort((a, b) => a.d - b.d)[0];
+  const cal = pick.c, head = pick.head;
+  const cur = head.y * 12 + head.m, want = y * 12 + m;
+  if (cur !== want) {
+    const isNext = (e) => /next|forward|→|›|>|»/i.test((e.getAttribute('aria-label') || '') + ' ' + (typeof e.className === 'string' ? e.className : '') + ' ' + norm(e.innerText).slice(0, 3)) && !(e.innerText || '').match(/\d/);
+    const isPrev = (e) => /prev|back|←|‹|<|«/i.test((e.getAttribute('aria-label') || '') + ' ' + (typeof e.className === 'string' ? e.className : '') + ' ' + norm(e.innerText).slice(0, 3)) && !(e.innerText || '').match(/\d/);
+    const dir = want > cur ? isNext : isPrev;
+    // the control for this direction: in the grid's header box, else up to 3 levels out (2-month views)
+    let ctl = [], nb = head.box;
+    for (let i = 0; i < 4 && nb && !ctl.length; i++, nb = nb.parentElement)
+      ctl = [...nb.querySelectorAll('button, a, span, div, [role=button]')].filter(vis).filter(dir);  // a disabled control stops the walk (no paging past it)
+    const b = ctl.filter((e) => !off(e)).sort((a, c) => a.innerText.length - c.innerText.length)[0];
+    if (!b) return {error: 'no ' + (want > cur ? 'next' : 'previous') + ' month control'};
+    b.click();
+    return {moved: want > cur ? 1 : -1};
+  }
+  const day = cells(cal).filter((e) => +norm(e.innerText) === d && !outside(e));
+  if (!day.length) return {error: 'day ' + d + ' not in the calendar'};
+  if (off(day[0])) return {error: 'day ' + d + ' is disabled in the calendar (not bookable/selectable)'};
+  day[0].click();
+  return {picked: [y, m, d]};
+}"""
+
+
+def pick_date(page, input_sel, date_text, max_months=24):
+    """Datepicker behind a read-only input: click the input, page the visible calendar to the month, click the day.
+    `date_text` as in parse_date. Raises if the day is disabled. Returns the input's value afterwards."""
+    y, m, d = parse_date(date_text)
+    loc = page.locator(input_sel).first
+    loc.click(timeout=10000)
+    page.wait_for_timeout(400)
+    for _ in range(max_months + 1):
+        r = loc.evaluate(CAL_JS, [y, m, d], timeout=8000)
+        if r.get("error"):
+            raise RuntimeError("DATEPICKER: " + r["error"])
+        if r.get("picked"):
+            page.wait_for_timeout(400)
+            return loc.input_value(timeout=5000)
+        page.wait_for_timeout(300)
+    raise RuntimeError("DATEPICKER: month not reached")
+
+
+# --- Confined file download (GET only, public hosts only, size cap, per-run sandbox dir) ---
+_DL_STATE = {"dir": None, "records": []}
+DOWNLOAD_MAX_BYTES = 25 * 1024 * 1024
+DOWNLOAD_TIMEOUT_S = 30
+DOWNLOAD_MAX_REDIRECTS = 5
+DOWNLOAD_MAX_FILES = 5
+MAGIC = [(b"%PDF-", "pdf"), (b"PK\x03\x04", "zip"), (b"\xd0\xcf\x11\xe0\xa1\xb1\x1a\xe1", "ole"),
+         (b"\x89PNG\r\n\x1a\n", "png"), (b"\xff\xd8\xff", "jpg"), (b"GIF8", "gif")]
+ZIP_KINDS = {"docx", "xlsx", "pptx", "odt", "ods", "odp", "epub", "zip"}
+OLE_KINDS = {"doc", "xls", "ppt", "msg"}
+
+
+def _public_ip(addr):
+    """Public addresses only. ATLAS_DOWNLOAD_EGRESS_NETS (operator setting, e.g. '198.18.0.0/15') adds networks for a
+    sandbox whose resolver answers every name with a fake egress-proxy address; loopback, private ranges and
+    link-local/metadata addresses can never be added."""
+    import ipaddress
+    import os
+    ip = ipaddress.ip_address(str(addr).split("%")[0])
+    if getattr(ip, "ipv4_mapped", None):
+        ip = ip.ipv4_mapped
+    if ip.is_loopback or ip.is_link_local or ip.is_multicast or ip.is_unspecified:
+        raise RuntimeError(f"DOWNLOAD_BLOCKED: non-public address {ip}")
+    if ip.is_global:
+        return
+    never = [ipaddress.ip_network(x) for x in ("0.0.0.0/8", "10.0.0.0/8", "100.64.0.0/10", "127.0.0.0/8",
+                                                "169.254.0.0/16", "172.16.0.0/12", "192.168.0.0/16")]
+    for net in filter(None, (x.strip() for x in os.environ.get("ATLAS_DOWNLOAD_EGRESS_NETS", "").split(","))):
+        try:
+            n = ipaddress.ip_network(net, strict=False)
+        except ValueError:
+            raise RuntimeError(f"DOWNLOAD_BLOCKED: bad ATLAS_DOWNLOAD_EGRESS_NETS entry {net!r}")
+        if n.version == 4 == ip.version and ip in n and not any(n.overlaps(x) for x in never):
+            return
+    raise RuntimeError(f"DOWNLOAD_BLOCKED: non-public address {ip}")
+
+
+def _resolve_public(host, port=None):
+    """Resolve once; every address must be public (blocks loopback, private, link-local, metadata IPs)."""
+    import socket
+    if not host:
+        raise RuntimeError("DOWNLOAD_BLOCKED: no host")
+    try:
+        infos = socket.getaddrinfo(host, port, type=socket.SOCK_STREAM)
+    except OSError as e:
+        raise RuntimeError(f"DOWNLOAD_BLOCKED: {host} does not resolve ({e})")
+    for info in infos:
+        _public_ip(info[4][0])
+    return infos
+
+
+def _peer_check(conn_cls):
+    """A connection class that resolves the host ONCE, checks every address, and connects to a checked address, so
+    no packet goes to a non-public address even if DNS answers differently the second time (rebinding). TLS still
+    verifies the certificate against the host name."""
+    import socket
+
+    class Checked(conn_cls):
+        def __init__(self, *a, **k):
+            super().__init__(*a, **k)
+            self._create_connection = self._checked_connection
+
+        def _checked_connection(self, address, timeout=None, source_address=None):
+            err = None
+            for fam, typ, proto, _, sa in _resolve_public(address[0], address[1]):
+                sock = socket.socket(fam, typ, proto)
+                try:
+                    if timeout is not None:
+                        sock.settimeout(timeout)
+                    sock.connect(sa)
+                    _public_ip(sock.getpeername()[0])
+                    return sock
+                except OSError as e:
+                    err = e
+                    sock.close()
+                except BaseException:
+                    sock.close()
+                    raise
+            raise err or OSError(f"cannot connect to {address[0]}")
+    return Checked
+
+
+class _CheckedHTTP(urllib.request.HTTPHandler):
+    def http_open(self, req):
+        import http.client
+        return self.do_open(_peer_check(http.client.HTTPConnection), req)
+
+
+class _CheckedHTTPS(urllib.request.HTTPSHandler):
+    def https_open(self, req):
+        import http.client
+        return self.do_open(_peer_check(http.client.HTTPSConnection), req, context=self._context)
+
+
+def _check_url(url):
+    p = urllib.parse.urlsplit(url)
+    if p.scheme not in ("http", "https"):
+        raise RuntimeError(f"DOWNLOAD_BLOCKED: scheme {p.scheme!r}")
+    if p.username or p.password:
+        raise RuntimeError("DOWNLOAD_BLOCKED: credentials in URL")
+    if not p.hostname:
+        raise RuntimeError("DOWNLOAD_BLOCKED: no host")
+    return p
+
+
+class _SafeRedirect(urllib.request.HTTPRedirectHandler):
+    max_redirections = DOWNLOAD_MAX_REDIRECTS
+
+    def redirect_request(self, req, fp, code, msg, headers, newurl):
+        _check_url(newurl)  # each hop is then resolved and checked by its connection handler
+        return super().redirect_request(req, fp, code, msg, headers, newurl)
+
+
+def _safe_name(name):
+    name = urllib.parse.unquote(str(name or "")).replace("\\", "/").split("/")[-1]
+    name = re.sub(r"[^A-Za-z0-9._ -]+", "_", name).strip(" .")[:120]
+    return name or "download"
+
+
+def _sniff(head, ext, ctype):
+    kind = next((k for sig, k in MAGIC if head.startswith(sig)), None)
+    if kind == "zip" and ext in ZIP_KINDS:
+        return ext
+    if kind == "ole" and ext in OLE_KINDS:
+        return ext
+    if kind:
+        return kind
+    if ctype.startswith("text/") or ctype in ("application/json", "application/csv"):
+        try:
+            head.decode("utf-8")
+        except UnicodeDecodeError as e:
+            if e.reason != "unexpected end of data" or e.start < len(head) - 3:  # only a cut last character is fine
+                return "unknown"
+        return ext if ext in ("csv", "txt", "json", "tsv", "md") else ctype.split("/")[-1]
+    return "unknown"
+
+
+def download_file(page, link, max_bytes=None):
+    """Download the document a link ON THE CURRENT PAGE points to (an <a href>, e.g. a PDF on an assets/CDN host).
+    GET only; public http(s) hosts only (every redirect hop is checked); at most 25 MB; into a per-run sandbox
+    directory that Atlas deletes after the run. Returns metadata read from the bytes and headers:
+    {filename, extension, file_type (from magic bytes), content_type, size_bytes, sha256, url, final_url}.
+    Atlas grounds these values against its own record of the download, not against the page."""
+    import hashlib
+    import os
+    import tempfile
+    if not isinstance(link, str):
+        raise RuntimeError("DOWNLOAD_BLOCKED: pass the link's selector (a string), e.g. \"a:has-text('PDF')\"")
+    if len(_DL_STATE["records"]) >= DOWNLOAD_MAX_FILES:
+        raise RuntimeError(f"DOWNLOAD_BLOCKED: at most {DOWNLOAD_MAX_FILES} downloads per run")
+    loc = page.locator(link).first
+    info = loc.evaluate("e => ({tag: e.tagName.toLowerCase(), href: e.href || ''})", timeout=10000)
+    if info.get("tag") not in ("a", "area") or not info.get("href"):
+        raise RuntimeError("DOWNLOAD_BLOCKED: download_file needs an <a href> element on the current page")
+    url = info["href"]
+    _check_url(url)
+    cap = min(int(max_bytes or DOWNLOAD_MAX_BYTES), DOWNLOAD_MAX_BYTES)
+    opener = urllib.request.build_opener(urllib.request.ProxyHandler({}), _SafeRedirect(), _CheckedHTTP(),
+                                         _CheckedHTTPS())
+    ref = urllib.parse.urlsplit(page.url)
+    hdrs = {"User-Agent": UA}
+    if ref.scheme in ("http", "https") and ref.netloc:
+        hdrs["Referer"] = f"{ref.scheme}://{ref.netloc}/"
+    req = urllib.request.Request(url, method="GET", headers=hdrs)
+    deadline = time.monotonic() + DOWNLOAD_TIMEOUT_S
+    with opener.open(req, timeout=DOWNLOAD_TIMEOUT_S) as resp:
+        final_url = resp.geturl()
+        status = getattr(resp, "status", 200)
+        if status != 200:
+            raise RuntimeError(f"DOWNLOAD: HTTP {status}")
+        clen = resp.length  # Content-Length is ignored by HTTPResponse for chunked transfers
+        if clen is not None and clen > cap:
+            raise RuntimeError(f"DOWNLOAD_BLOCKED: {clen} bytes is over the {cap}-byte cap")
+        ctype = (resp.headers.get("Content-Type") or "").split(";")[0].strip().lower()
+        cd = resp.headers.get("Content-Disposition") or ""
+        m = re.search(r"filename\*\s*=\s*[^']*'[^']*'([^;]+)", cd) or re.search(r'filename\s*=\s*"?([^";]+)"?', cd)
+        name = _safe_name(m.group(1) if m else urllib.parse.urlsplit(final_url).path)
+        if not _DL_STATE["dir"]:
+            _DL_STATE["dir"] = tempfile.mkdtemp(prefix="atlas-dl-")
+        root = os.path.realpath(_DL_STATE["dir"])
+        dest = os.path.realpath(os.path.join(root, f"{len(_DL_STATE['records'])}_{name}"))
+        if os.path.dirname(dest) != root:
+            raise RuntimeError("DOWNLOAD_BLOCKED: path escapes the sandbox")
+        h, size, head = hashlib.sha256(), 0, b""
+        try:
+            with open(dest, "wb") as f:
+                while True:
+                    chunk = resp.read(65536)
+                    if time.monotonic() > deadline:
+                        raise RuntimeError(f"DOWNLOAD_BLOCKED: took over {DOWNLOAD_TIMEOUT_S}s")
+                    if not chunk:
+                        break
+                    size += len(chunk)
+                    if size > cap:
+                        raise RuntimeError(f"DOWNLOAD_BLOCKED: over the {cap}-byte cap")
+                    if len(head) < 64:
+                        head = (head + chunk)[:64]
+                    h.update(chunk)
+                    f.write(chunk)
+                if clen is not None and size != clen:
+                    raise RuntimeError(f"DOWNLOAD: incomplete response ({size} of {clen} bytes)")
+        except BaseException:
+            if os.path.exists(dest):
+                os.remove(dest)
+            raise
+    ext = name.rsplit(".", 1)[-1].lower() if "." in name else ""
+    rec = {"filename": name, "extension": ext, "file_type": _sniff(head, ext, ctype), "content_type": ctype,
+           "size_bytes": size, "sha256": h.hexdigest(), "url": url, "final_url": final_url}
+    _DL_STATE["records"].append(dict(rec))
+    return dict(rec)
+
+
+def _dl_finish():
+    """Run end: delete the sandbox dir, hand back the download records (Atlas's grounding evidence)."""
+    import shutil
+    recs = [dict(r) for r in _DL_STATE["records"]]
+    if _DL_STATE["dir"]:
+        shutil.rmtree(_DL_STATE["dir"], ignore_errors=True)
+    _DL_STATE["dir"], _DL_STATE["records"] = None, []
+    return recs
 
 
 # Only when the returned answer is not in the 200,000-char read: the whole-body text around its first occurrence
@@ -317,6 +745,38 @@ def main(run):
     print("ATLAS_RESULT " + json.dumps(out))
 
 
+# Runtime safety net (every run, incl. 0-call replays): a click on, or a form submit by, a control whose label
+# confirms a booking/order/payment or checks out is cancelled before the page sees it, and the run fails.
+COMMIT_GUARD_JS = r"""(() => {
+  const RX = /(^|[^a-z])(confirm[\s_-]*(and|&)[\s_-]*pay|confirm[\s_-]+(my[\s_-]+)?(booking|reservation|order|purchase|payment)|complete[\s_-]+(my[\s_-]+)?(booking|reservation|order|purchase|payment)|place[\s_-]+(my[\s_-]+)?(order|booking)|pay[\s_-]+now|pay[\s_-]+[£$€]\s?\d|buy[\s_-]+now|(proceed|continue|go)[\s_-]+to[\s_-]+(checkout|check out|payment)|check[\s-]?out(?![\s-]*(date|day|time|from|on|in)\b)|submit[\s_-]+(order|booking|reservation|payment))([^a-z]|$)/i;
+  const EXACT = /^\W*(confirm|pay)\W*$/i;
+  const norm = (x) => (typeof x === 'string' ? x : '').replace(/\s+/g, ' ').trim().slice(0, 200);
+  const hit = (c) => {
+    const root = c.getRootNode();
+    const labelled = norm(c.getAttribute('aria-labelledby')).split(/\s+/)
+      .map((id) => root.getElementById(id)?.textContent || '').join(' ');
+    for (const x of [c.innerText, c.value, c.getAttribute('aria-label'), labelled, c.getAttribute('title'), c.getAttribute('alt')]) {
+      const t = norm(x);
+      if (t && (RX.test(t) || EXACT.test(t))) return t;
+    }
+    return null;
+  };
+  const commit = (e) => {
+    const c = e && e.closest && e.closest('button, a, [role=button], input[type=submit], input[type=button], input[type=image]');
+    return c ? hit(c) : null;
+  };
+  const stop = (ev, t) => { ev.preventDefault(); ev.stopImmediatePropagation();
+    try { window.__atlasCommitBlocked(t); } catch (e) {} };
+  window.addEventListener('click', (ev) => { const t = commit(ev.target); if (t) stop(ev, t); }, true);
+  window.addEventListener('submit', (ev) => {  // Enter / requestSubmit(): no submitter -> the form's default button
+    const f = ev.target;
+    const s = ev.submitter || (f && f.querySelector && f.querySelector('button:not([type=button]):not([type=reset]), input[type=submit], input[type=image]'));
+    const t = commit(s);
+    if (t) stop(ev, t);
+  }, true);
+})();"""
+
+
 def run_in_browser(browser, run):
     """One task in a fresh context of an open browser (used by main() and by the warm worker, atlas/worker.py)."""
     env = __import__("os").environ
@@ -338,6 +798,10 @@ def run_in_browser(browser, run):
                     body = re.sub(r"(?<=[\s\"'.#-])" + re.escape(a) + r"(?=[\s\"'])", b, body)
                 route.fulfill(response=resp, body=body)
             ctx.route("**/*", _h)
+        blocked = []
+        if env.get("ATLAS_COMMIT_GUARD", "1") == "1":
+            ctx.expose_function("__atlasCommitBlocked", lambda t: blocked.append(str(t)[:120]))
+            ctx.add_init_script(COMMIT_GUARD_JS)
         page = ctx.new_page()
         # Model-written clicks/fills/waits default to Playwright's 30 s; a missing element then holds the whole
         # shot for 30 s before the repair can start. Navigation keeps 30 s (slow sites load, they don't vanish).
@@ -363,10 +827,15 @@ def run_in_browser(browser, run):
             except Exception:  # noqa: BLE001
                 pass
         ctx.on("request", _req)
+        _dl_finish()  # a fresh, empty download sandbox per run
         try:
             out["answer"] = run(page)
         except Exception as e:  # noqa: BLE001
             out["error"] = f"{type(e).__name__}: {str(e)[:400]}"
+        finally:
+            dls = _dl_finish()
+            if dls:
+                out["downloads"] = dls
         out["final_url"] = page.url
         try:
             # Same page read as the CU harness (headings first, then main||body innerText, 200,000 chars =
@@ -379,15 +848,28 @@ def run_in_browser(browser, run):
             out["final_text"] = ((heads + NL + body) if heads and body.strip() else (heads or body))[:200000]
             # Long pages: the answer can sit past the 200,000-char read. Keep the body text around it for Atlas's own
             # grounding (full_text). Graders keep using final_text, so grading is unchanged.
-            ans = str(out.get("answer") or "").strip()
-            fold = lambda x: " ".join(x.split()).casefold()
-            if ans and len(body) >= 200000 and fold(ans) not in fold(out["final_text"]):
-                around = page.evaluate(ANSWER_AROUND_JS, ans)
-                if around:
-                    out["full_text"] = around
+            ans = out.get("answer")
+            vals = [str(v).strip() for v in (ans.values() if isinstance(ans, dict) else [ans]) if v is not None]
+
+            def fold(x):
+                return " ".join(x.split()).casefold()
+            arounds = []
+            for v in vals[:12]:
+                if v and len(body) >= 200000 and fold(v) not in fold(out["final_text"]):
+                    around = page.evaluate(ANSWER_AROUND_JS, v)
+                    if around:
+                        arounds.append(around)
+            if arounds:
+                out["full_text"] = "\n...\n".join(arounds)
             out["final_title"] = page.title()
         except Exception:
             out["final_text"] = ""
+        with __import__("contextlib").suppress(Exception):
+            page.evaluate("() => 0")  # a round trip, so a pending __atlasCommitBlocked callback has been delivered
+        if blocked:
+            out["answer"] = None
+            out["error"] = (f"COMMIT_BLOCKED: Atlas never confirms, books, pays or checks out; the click on "
+                            f"{blocked[0]!r} was cancelled. Stop on the availability / cart / review page.")
     finally:
         ctx.close()
     return out

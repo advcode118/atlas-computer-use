@@ -33,6 +33,7 @@ import re
 import threading
 import time
 import unicodedata
+import urllib.parse
 from concurrent.futures import FIRST_COMPLETED, Future, ThreadPoolExecutor, wait
 from pathlib import Path
 from urllib.parse import urlparse
@@ -62,7 +63,13 @@ Available without import (already defined): goto(page, url); read_field(page, se
 read_list(page, item_sel, {"name": ("rel_sel", "text"|"href"|attr)}, limit); read_kv(page, table_sel, key=None);
 follow(page, link_sel, match_text); search_form(page, input_sel, query); find_text(page, phrase) -> str of the
 row/item/paragraph containing phrase; page_title(page); fill_form(page, {selector: value}, submit_sel);
-re, json, time. Anything else via the Playwright `page` object (page.get_by_role, page.get_by_text, page.locator,
+choose(page, select_sel, option_text) picks the ENABLED option of a <select> (skips disabled placeholder options);
+type_and_pick(page, input_sel, text, pick=None) types into an autocomplete box and clicks the suggestion containing
+`pick` (default `text`); pick_date(page, input_sel, date_text) sets a datepicker behind a read-only input (opens
+it, pages to the month, clicks the day; date_text like "4 December 2026"); download_file(page, link_sel) downloads
+the document an <a href> on the current page links to and returns {filename, extension, file_type, content_type,
+size_bytes, sha256} measured from the file (never goto() the file URL; return values as str, e.g.
+str(d["size_bytes"])); re, json, time. Anything else via the Playwright `page` object (page.get_by_role, page.get_by_text, page.locator,
 .click(), .fill(), page.wait_for_load_state("networkidle"), page.wait_for_selector, page.url).
 
 Rules:
@@ -74,6 +81,18 @@ Rules:
   the value as written (e.g. "1.8m", "0xE2 0x98 0x83", "v3.2.1"), not a sentence. Never compose, reformat, convert or
   translate it. If the page states the value more than once, use the mention whose wording best matches the task.
   For "open page X" tasks return page_title(page).
+- When the task asks for SEVERAL values (e.g. a job's title, employer, salary and closing date; an item's name and
+  price and the cart total), return a dict {"field_name": "value", ...}: snake_case names for what the task asks,
+  each value a str copied verbatim from the final page (or from download_file's result). Every value is checked on
+  its own; return the bare value, not its label ("1 December 2026", not "Closing date: 1 December 2026").
+- Never hard-code a slot value or any word of it (no ['hdmi'] keyword lists, no 'London Kensington' suggestion,
+  no URL with the value in it): derive every task-specific word from params, e.g.
+  words = params["query"].lower().split().
+- Choosing among search results: the chosen item must BE the kind of thing the task names (an HDMI cable is a
+  cable, not a cable part, adapter, kit or accessory for one). Read each title; skip results that are a different
+  kind of item; say in a comment which rule you used.
+- Never confirm, book, reserve, pay, check out or place an order, even if a button offers it. "Check availability",
+  "search" and "add to cart" are fine; stop on the availability / cart / review page and read the answer there.
 - Prefer map selectors and known URLs. When a needed element is not in the map, locate it by visible text or role
   (page.get_by_role("link", name=..., exact=True), page.get_by_text(...)); after clicks that change content, wait
   (wait_for_load_state("networkidle") or wait_for_selector).
@@ -98,6 +117,13 @@ Return JSON {"verdict": "pass"|"fail", "answer_span": "...", "reason": "...", "n
   wording best matches the task. A label the task quotes only to say where the value sits (e.g. the value
   after "Released: ...") is not part of the value: give what replaces the "...". Empty if the value is not on
   the page.
+- If the answer is a JSON object of named fields, check EVERY field: each must be the value the task asks for
+  under that name, taken from the final page (or from "Downloads", which Atlas measured from the downloaded file's
+  bytes and headers). Also return "answer_fields": {"<field>": "<verbatim span>"} for every field. Fail if any field
+  is wrong, missing or a different thing than its name says.
+- When the task asks for an item of a given kind (a product, job, document, time slot), fail if the chosen item is
+  a different kind: a part, adapter, accessory, kit or component FOR that item, or another category. Say in `next`
+  which result to pick instead.
 - fail: say in `next` exactly what to do instead (e.g. "click the link 'Entire play' on this page", "open URL ...",
   "the value is on the page linked 'Older releases'"), using links you can see."""
 
@@ -140,6 +166,41 @@ class GuardError(Exception):
 
 
 ENTER = {"fill", "type", "press_sequentially", "insert_text", "press"}  # calls that put a value into a field
+# Atlas never commits a booking, order or payment: a literal naming such a control, given to a call that finds,
+# clicks or scripts an element (or held in a variable), is rejected before the script runs ("check availability",
+# "add to cart", "search", a check-out DATE field are fine). rt's COMMIT_GUARD_JS also cancels such clicks at run time.
+COMMIT = re.compile(r"(?i)(?<![a-z])(confirm[\s_-]+(?:and[\s_-]+pay|my[\s_-]+booking|booking|reservation|order"
+                    r"|purchase|payment)|complete[\s_-]+(?:my[\s_-]+)?(?:booking|reservation|order|purchase|payment)"
+                    r"|place[\s_-]+(?:my[\s_-]+)?(?:order|booking)|pay[\s_-]+now|pay[\s_-]+[£$€]\s?\d|buy[\s_-]+now"
+                    r"|(?<![\w-])check[\s-]?out(?![\w-])(?!\s*(?:date|day|time|from|on|in)\b)"
+                    r"|proceed[\s_-]+to[\s_-]+(?:checkout|payment)|submit[\s_-]+(?:order|booking|reservation|payment))"
+                    r"(?![a-z])|^\W*(?:confirm|pay)\W*$|(?<![\w-])[#.]confirm(?:[-_](?:btn|button))?(?![\w-])")
+# the visible text inside Playwright text selectors: button:has-text('Confirm'), text=Confirm, :text("Pay now")
+SEL_TEXT = re.compile(r"""(?:has-text|:text|:text-is)\(\s*['"](.*?)['"]\s*\)|(?:^|>>\s*)text\s*=\s*['"]?(.*?)['"]?\s*(?:>>|$)""")
+FIND_CALLS = {"click", "dblclick", "tap", "get_by_role", "get_by_text", "get_by_label", "get_by_title", "locator",
+              "filter", "dispatch_event", "check", "follow", "fill_form", "query_selector", "query_selector_all",
+              "wait_for_selector", "get_by_test_id", "evaluate", "ev", "evaluate_handle", "eval_on_selector",
+              "eval_on_selector_all", "type_and_pick", "download_file", "press", "focus", "hover"}
+# Runtime internals a script must not touch or redefine (the download records are Atlas's grounding evidence).
+RT_PRIVATE = {"_DL_STATE", "_dl_finish", "_check_url", "_public_ip", "_resolve_public",
+              "_peer_check", "_CheckedHTTP", "_CheckedHTTPS", "_SafeRedirect", "_safe_name", "_sniff",
+              "DOWNLOAD_MAX_BYTES", "DOWNLOAD_TIMEOUT_S", "DOWNLOAD_MAX_REDIRECTS", "DOWNLOAD_MAX_FILES",
+              "COMMIT_GUARD_JS", "getattr", "setattr", "delattr"}
+# every top-level name rt defines: the script shares rt's module, so it must not rebind any of them
+RT_IMPORTS = {a.name for node in ast.parse(RT).body if isinstance(node, ast.Import) for a in node.names}
+RT_ENTRY = {"main", "run_in_browser"}
+RT_NAMES = {n.id if isinstance(n, ast.Name) else n.name
+            for node in ast.parse(RT).body
+            for n in ([node] if isinstance(node, (ast.FunctionDef, ast.ClassDef))
+                      else [t for t in getattr(node, "targets", []) if isinstance(t, ast.Name)])}
+
+
+def commit_literal(text: str) -> bool:
+    if COMMIT.search(text):
+        return True
+    return any(COMMIT.search(g) for m in SEL_TEXT.finditer(text) for g in m.groups() if g)
+
+
 CREDENTIAL = re.compile(r"(?i)pass(word|wd|code)?\b|type=.?password|credential|secret")
 
 
@@ -150,6 +211,42 @@ def guard(code: str, task_text: str = "") -> None:
     except SyntaxError as e:
         raise GuardError(f"syntax error line {e.lineno}: {e.msg}")
     funcs = [n for n in tree.body if isinstance(n, ast.FunctionDef)]
+    # The script is appended to rt's module. Top level holds only imports, defs, classes, assignments and docstrings
+    # (no if/try/for/with that could hide a binding), and nothing at top level may rebind an rt name; nowhere in the
+    # script may rt's private names be bound.
+    for node in tree.body:
+        if not isinstance(node, (ast.Import, ast.ImportFrom, ast.FunctionDef, ast.AsyncFunctionDef, ast.ClassDef,
+                                 ast.Assign, ast.AnnAssign, ast.Expr)):
+            raise GuardError(f"top-level {type(node).__name__} not allowed: put the logic inside run()")
+        if isinstance(node, (ast.FunctionDef, ast.AsyncFunctionDef, ast.ClassDef)):
+            # decorators, defaults, annotations and bases run at module level: a walrus there binds a module name
+            outer = list(node.decorator_list) + (
+                list(node.bases) + [k.value for k in node.keywords] if isinstance(node, ast.ClassDef) else
+                list(node.args.defaults) + [d for d in node.args.kw_defaults if d is not None] +
+                [a.annotation for a in node.args.args + node.args.kwonlyargs + node.args.posonlyargs
+                 + [x for x in (node.args.vararg, node.args.kwarg) if x] if a.annotation]
+                + ([node.returns] if node.returns else []))
+            bound = [node.name] + [t.id for o in outer for t in ast.walk(o)
+                                   if isinstance(t, ast.Name) and isinstance(t.ctx, ast.Store)]
+        elif isinstance(node, (ast.Import, ast.ImportFrom)):
+            # `import re` rebinds rt's own `re` to the same module: fine; any other name or alias must not clash
+            bound = [a.asname or a.name.split(".")[0] for a in node.names
+                     if not (isinstance(node, ast.Import) and a.asname is None and a.name in RT_IMPORTS)]
+        else:
+            bound = [t.id for t in ast.walk(node) if isinstance(t, ast.Name) and isinstance(t.ctx, (ast.Store, ast.Del))]
+        clash = [b for b in bound if b in RT_NAMES or b in RT_IMPORTS or b in RT_PRIVATE or b in RT_ENTRY]
+        if clash:
+            raise GuardError(f"must not redefine Atlas runtime names at top level: {clash}")
+    for n in ast.walk(tree):
+        names = ([n.name] if isinstance(n, (ast.FunctionDef, ast.AsyncFunctionDef, ast.ClassDef)) else
+                 [a.asname or a.name.split(".")[0] for a in n.names] if isinstance(n, (ast.Import, ast.ImportFrom)) else
+                 [n.name] if isinstance(n, ast.ExceptHandler) and n.name else
+                 [n.name] if isinstance(n, (ast.MatchAs, ast.MatchStar)) and n.name else
+                 [n.rest] if isinstance(n, ast.MatchMapping) and n.rest else
+                 [n.arg] if isinstance(n, ast.arg) else [])
+        bad = [b for b in names if b in RT_PRIVATE or b in RT_ENTRY or b in BANNED_NAMES]
+        if bad:
+            raise GuardError(f"name not allowed: {bad[0]}")
     if not any(f.name == "run" and len(f.args.args) in (1, 2) for f in funcs):  # 1 arg: scripts saved before params
         raise GuardError("must define exactly `def run(page, params):` at top level")
     for n in ast.walk(tree):
@@ -169,12 +266,75 @@ def guard(code: str, task_text: str = "") -> None:
             mods = [a.name.split(".")[0] for a in n.names] if isinstance(n, ast.Import) else [(n.module or "").split(".")[0]]
             if any(mo not in ALLOWED_IMPORTS for mo in mods):
                 raise GuardError(f"import not allowed: {mods}")
-        if isinstance(n, ast.Name) and n.id in BANNED_NAMES:
+        if isinstance(n, ast.Name) and (n.id in BANNED_NAMES or n.id in RT_PRIVATE
+                                        or (n.id in RT_ENTRY and not isinstance(n.ctx, ast.Load))):
             raise GuardError(f"name not allowed: {n.id}")
+        if isinstance(n, (ast.Global, ast.Nonlocal)):
+            raise GuardError("global/nonlocal not allowed")
+        if isinstance(n, (ast.Call, ast.Assign, ast.AnnAssign, ast.AugAssign, ast.NamedExpr)) and (
+                not isinstance(n, ast.Call) or _call_name(n.func) in FIND_CALLS):
+            for c in _control_literals(n.value if not isinstance(n, ast.Call) and n.value is not None else n,
+                                       top=isinstance(n, ast.Call)):
+                if commit_literal(c.value):
+                    raise GuardError(f"scripts never confirm, book, pay or check out (literal {c.value[:60]!r}); "
+                                     "stop on the availability / cart / review page and read it there")
         if isinstance(n, ast.Attribute) and n.attr.startswith("__"):
             raise GuardError(f"dunder attribute not allowed: {n.attr}")
         if isinstance(n, ast.Attribute) and n.attr in ("new_page", "new_context", "set_input_files", "route", "expose_function"):
             raise GuardError(f"page method not allowed: {n.attr}")
+
+
+# calls that only read, type or pick a date: their selector/label literals never name a control to commit with
+READ_CALLS = {"pick_date", "read_kv", "read_field", "read_list", "find_text", "fill", "type", "press_sequentially",
+              "input_value", "get_attribute", "inner_text", "text_content", "get_by_label", "get_by_placeholder",
+              "page_title", "answer", "wait_for_timeout"}
+
+
+def _control_literals(node, top: bool):
+    """String constants under `node` that could name a control: not params keys (params['check_out']), not dict
+    keys, and not inside a nested call that only reads or types (pick_date, read_kv, fill...). A find/click call
+    itself (top=True, or nested FIND_CALLS) is always searched."""
+    if isinstance(node, ast.Constant):
+        if isinstance(node.value, str):
+            yield node
+        return
+    if isinstance(node, ast.Subscript) and isinstance(node.value, ast.Name) and node.value.id == "params":
+        return
+    if isinstance(node, ast.Call):
+        name = _call_name(node.func)
+        if name == "get" and isinstance(node.func, ast.Attribute) and isinstance(node.func.value, ast.Name) \
+                and node.func.value.id == "params":  # params.get('check_out', <default>): only the key is skipped
+            for child in node.args[1:] + [k.value for k in node.keywords]:
+                yield from _control_literals(child, top=False)
+            return
+        if not top and name in READ_CALLS:
+            return
+    for field, value in ast.iter_fields(node):
+        if isinstance(node, ast.Dict) and field == "keys":
+            continue
+        for child in (value if isinstance(value, list) else [value]):
+            if isinstance(child, ast.AST):
+                yield from _control_literals(child, top=False)
+
+
+def _call_name(f) -> str:
+    return f.attr if isinstance(f, ast.Attribute) else f.id if isinstance(f, ast.Name) else ""
+
+
+def widget_hint(w: dict | None) -> str:
+    """How to operate a field that is not typed into plainly (from the map's digest), for the script writer."""
+    if not isinstance(w, dict):
+        return ""
+    kind = w.get("kind")
+    if kind == "datepicker":
+        return f" [read-only datepicker, calendar {w.get('popup')!r}: use pick_date()]"
+    if kind == "readonly":
+        return " [read-only: set by a widget next to it, not fill()]"
+    if kind == "typeahead":
+        return f" [autocomplete, suggestions {w.get('popup')!r}: use type_and_pick()]"
+    if kind == "select" and w.get("placeholder"):
+        return f" [select; shows {w['placeholder']!r} as a disabled placeholder: use choose()]"
+    return ""
 
 
 def map_context(m: dict, task_text: str, start_url: str) -> str:
@@ -216,7 +376,8 @@ def map_context(m: dict, task_text: str, start_url: str) -> str:
         for p in m.get("pages", []):
             if p["url"].rstrip("/") in want:
                 for f in p.get("forms", []):
-                    flds = "; ".join(f"{k!r}: {v['selector']!r}" for k, v in list(f["fields"].items())[:14])
+                    flds = "; ".join(f"{k!r}: {v['selector']!r}{widget_hint(v.get('widget'))}"
+                                     for k, v in list(f["fields"].items())[:14])
                     sel.append(f"  {f['id']} @ {p['url']}: form {f.get('selector')!r}, submit {f.get('submit')!r}; fields {flds}")
         if sel:
             L.append("Form field selectors:")
@@ -236,7 +397,11 @@ def answer_window(res: dict, limit: int, width: int = 1500) -> str:
     Searches everything the run read (page_text: final_text, then full_text). With the 200,000-char read, full_text
     only exists past 200,000 chars, so an answer at char 6,000-200,000 used to get no window and the verifier said
     "the page text shown is truncated" about a right answer."""
-    ans, full = str(res.get("answer") or "").strip(), page_text(res)
+    a = res.get("answer")
+    if isinstance(a, dict):  # one window per field that lies past the shown text
+        return "".join(answer_window({**res, "answer": v}, limit, width // 2)
+                       for v in a.values() if isinstance(v, str) and fold(v) not in download_values(res))
+    ans, full = str(a or "").strip(), page_text(res)
     if not ans or not full or fold(ans) in fold((res.get("final_text") or "")[:limit]):
         return ""
     flat = " ".join(full.split())
@@ -247,11 +412,23 @@ def answer_window(res: dict, limit: int, width: int = 1500) -> str:
             f"page body, verbatim):\n...{flat[max(0, i - width): i + len(ans) + width]}...")
 
 
+def _show(ans) -> str:
+    return json.dumps(ans, ensure_ascii=False) if isinstance(ans, dict) else repr(ans)
+
+
+def _downloads_text(res: dict) -> str:
+    rows = [json.dumps({k: d.get(k) for k in DOWNLOAD_KEYS + ("final_url",)}, ensure_ascii=False)
+            for d in res.get("downloads") or [] if isinstance(d, dict)]
+    return ("Downloads (measured by Atlas from the downloaded bytes and headers):\n  " + "\n  ".join(rows) + "\n"
+            if rows else "")
+
+
 def observe_text(res: dict, limit: int = 6000) -> str:
     links = "\n".join(f"  [{t}] {h}" for t, h in (res.get("final_links") or [])[:60])
     ctl = ", ".join(res.get("final_controls") or [])
     return (f"Final URL: {res.get('final_url')}\nTitle: {res.get('final_title')}\nError: {res.get('error')}\n"
-            f"Answer returned: {res.get('answer')!r}\nLinks on the page:\n{links}\nButtons/tabs: {ctl}\n"
+            f"Answer returned: {_show(res.get('answer'))}\n{_downloads_text(res)}Links on the page:\n{links}\n"
+            f"Buttons/tabs: {ctl}\n"
             f"Page text (headings first):\n{(res.get('final_text') or '')[:limit]}" + answer_window(res, limit))
 
 
@@ -259,19 +436,73 @@ def fold(s) -> str:
     return " ".join(str(s or "").split()).casefold()
 
 
+MAX_FIELDS = 12
+DOWNLOAD_KEYS = ("filename", "extension", "file_type", "content_type", "size_bytes", "sha256")
+
+
+def download_values(res: dict) -> set[str]:
+    """Values Atlas itself measured from files the run downloaded (rt.download_file records: bytes and headers).
+    The script's own return value never feeds this set; guard() keeps scripts away from the records."""
+    out = set()
+    for d in res.get("downloads") or []:
+        if isinstance(d, dict):
+            out |= {fold(str(d[k])) for k in DOWNLOAD_KEYS if d.get(k) not in (None, "")}
+    return out
+
+
+def _grounded(v: str, res: dict, page: str, dl: set[str]) -> bool:
+    f = fold(v)
+    return f in page or f == fold(res.get("final_title")) or f in dl
+
+
 def grounding(res: dict, site: str) -> str | None:
-    """Code checks that need no model. Returns a failure reason or None."""
+    """Code checks that need no model. Returns a failure reason or None.
+    A single answer must be verbatim on the final page (or be its title, or a value Atlas measured from a file the
+    run downloaded). A structured answer {field: value} must pass that check for EVERY field."""
     if res.get("error"):
         return f"script error: {res['error']}"
     ans = res.get("answer")
-    if ans in (None, "", "None", "[]") or not str(ans).strip():
+    if isinstance(ans, dict):
+        if not ans or len(ans) > MAX_FIELDS:
+            return f"structured answer needs 1-{MAX_FIELDS} fields, got {len(ans)}"
+    elif ans in (None, "", "None", "[]") or not str(ans).strip():
         return "empty answer"
     host = urlparse(res.get("final_url") or "").netloc
     if not host or registrable(host) != registrable(urlparse("https://" + site).netloc or site):
         return f"ended off-site at {res.get('final_url')}"
-    if fold(ans) not in fold(page_text(res)) and fold(ans) != fold(res.get("final_title")):
+    page, dl = fold(page_text(res)), download_values(res)
+    if isinstance(ans, dict):
+        for k, v in ans.items():
+            if not isinstance(k, str) or not k.strip():
+                return "a structured answer field has no name"
+            if not isinstance(v, str) or not v.strip():
+                return f"field {k!r} is empty or not text ({type(v).__name__})"
+            if not _grounded(v, res, page, dl):
+                return f"field {k!r} value {v[:120]!r} is not verbatim on the final page or in a recorded download"
+        return None
+    if not _grounded(str(ans), res, page, dl):
         return f"answer {str(ans)[:120]!r} is not verbatim on the final page"
     return None
+
+
+def apply_quote(res: dict, vj: dict) -> None:
+    """A passing verdict's verbatim quote becomes the answer (tighter than the script's return). Structured answers:
+    each quoted field replaces its value only if the quote is itself grounded (page text or a recorded download)."""
+    ans = res.get("answer")
+    if isinstance(ans, dict):
+        q = vj.get("answer_fields")
+        if isinstance(q, dict):
+            page, dl, new = fold(page_text(res)), download_values(res), dict(ans)
+            for k, v in q.items():
+                v = str(v) if isinstance(v, (int, float)) and not isinstance(v, bool) else v
+                if k in new and isinstance(v, str) and v.strip() and _grounded(v.strip(), res, page, dl):
+                    new[k] = v.strip()
+            res["answer"] = new
+        return
+    span = vj.get("answer_span")
+    span = span.strip() if isinstance(span, str) else ""
+    if span and (fold(span) in fold(page_text(res)) or fold(span) in download_values(res)):
+        res["answer"] = span
 
 
 URL_LIT = re.compile(r"https?://[^\s'\"\)]+")
@@ -306,6 +537,68 @@ def check_params(code: str, params, task_text: str) -> tuple[dict, dict]:
     return kept, {k: v for k, v in clean.items() if k not in kept}
 
 
+SLOT_STOP = {"the", "and", "for", "with", "from", "into", "this", "that", "of", "in", "on", "at", "to", "a", "an"}
+
+
+def _selectorish(s: str) -> bool:
+    """A CSS selector / XPath / attribute expression, not text: '.suit', 'a[href*=x]', 'div > span', '//li'."""
+    t = s.strip()
+    return bool(t) and (t[0] in ".#[" or t.startswith("//") or any(c in t for c in "[]>~") or "::" in t
+                        or re.search(r":(?:has|nth|not|visible|text)", t) is not None)
+
+
+def _slot_skip(code_tree) -> set[int]:
+    """ids of constants that are never slot values: docstrings, params keys (params['q'], params.get('q')), dict
+    keys, get_by_role role names, and exception messages."""
+    skip = set()
+    for n in ast.walk(code_tree):
+        body = getattr(n, "body", None)
+        if isinstance(body, list) and body and isinstance(body[0], ast.Expr) and isinstance(body[0].value, ast.Constant):
+            skip.add(id(body[0].value))
+        if isinstance(n, ast.Subscript) and isinstance(n.value, ast.Name) and n.value.id == "params":
+            skip |= {id(c) for c in ast.walk(n.slice)}
+        if isinstance(n, ast.Call) and isinstance(n.func, ast.Attribute):
+            if n.func.attr == "get" and isinstance(n.func.value, ast.Name) and n.func.value.id == "params" and n.args:
+                skip.add(id(n.args[0]))
+            if n.func.attr == "get_by_role" and n.args:
+                skip.add(id(n.args[0]))
+        if isinstance(n, ast.Dict):
+            skip |= {id(k) for k in n.keys if k is not None}
+        if isinstance(n, ast.Raise):
+            skip |= {id(c) for c in ast.walk(n)}
+    return skip
+
+
+def slot_literals(code: str, params: dict | None) -> list[str]:
+    """String literals in a script that hard-code a word of a slot value the script also takes from params, e.g.
+    ['hdmi'] while params['query'] == 'hdmi cable', or 'London Kensington' while params['location'] == 'London'.
+    Such a script answers this task but silently keeps the old value when the shape is reused for another one.
+    CSS selectors are skipped ('.suit' for slot 'suit' is a page's class name, not the value) except the text inside
+    a text selector (a:has-text('HDMI')); in a URL only the path and query count (not the site's own host name)."""
+    words = {w for v in (params or {}).values() for w in re.findall(r"[a-z0-9][a-z0-9+#-]*", str(v).casefold())
+             if len(w) >= 3 and w not in SLOT_STOP}
+    if not words:
+        return []
+    tree = ast.parse(code)
+    skip = _slot_skip(tree)
+    hits = []
+    for n in ast.walk(tree):
+        if not (isinstance(n, ast.Constant) and isinstance(n.value, str)) or id(n) in skip:
+            continue
+        v = n.value
+        if URL_LIT.fullmatch(v.strip()):
+            u = urllib.parse.urlsplit(v.strip())
+            texts = [urllib.parse.unquote_plus(u.path + " " + u.query + " " + u.fragment)]
+        elif _selectorish(v):
+            texts = [g for m in SEL_TEXT.finditer(v) for g in m.groups() if g]
+        else:
+            texts = [v]
+        low = " ".join(texts).casefold()
+        if any(re.search(r"(?<![a-z0-9])" + re.escape(w) + r"(?![a-z0-9])", low) for w in words):
+            hits.append(v)
+    return hits
+
+
 def fix_shape(shape: str, fixed: dict) -> str:
     """Write fixed slot values into the shape so the matcher never offers this script for other values."""
     for k, v in fixed.items():
@@ -318,7 +611,12 @@ EDGE_JUNK = re.compile(r"^[\s¶§]+|[\s¶§]+$")
 
 def clean_answer(ans):
     """Strip icon glyphs and pilcrows at the edges ('GDScript reference\\uf0c1'): private-use and format characters
-    are not part of any value. The result is still a verbatim piece of the page."""
+    are not part of any value. The result is still a verbatim piece of the page. A structured answer is cleaned
+    field by field (numbers become their decimal text, e.g. a download's size_bytes)."""
+    if isinstance(ans, dict):
+        return {(k.strip() if isinstance(k, str) else k):
+                clean_answer(str(v) if isinstance(v, (int, float)) and not isinstance(v, bool) else v)
+                for k, v in ans.items()}
     if not isinstance(ans, str):
         return ans
     a = ans
@@ -331,28 +629,97 @@ def clean_answer(ans):
 
 
 def answer_sig(ans) -> dict:
-    """The form of an accepted answer: punctuation around it, whether it is a number, its size. Compared on reuse."""
+    """The form of an accepted answer: punctuation around it, whether it is a number, its size. Compared on reuse.
+    A structured answer has one form per field."""
+    if isinstance(ans, dict):
+        return {"fields": {k: answer_sig(v) for k, v in ans.items()}}
     a = " ".join(str(ans or "").split())
     kind = "number" if re.fullmatch(r"[\d.,]+", a) else "digits" if re.search(r"\d", a) else "text"
     return {"lead": re.match(r"^[^\w\s]*", a).group(0), "trail": re.search(r"[^\w\s]*$", a).group(0),
             "kind": kind, "len": len(a), "words": len(a.split())}
 
 
+# A label around a value: short, no digits (a number there would be data), no sentence punctuation, at most 5 words.
+LABEL = re.compile(r"[^\d,;!?]{0,40}")
+NEGATION = re.compile(r"(?i)(?:^|\W)(?:not|no|non|never|un|without|excl(?:uding|\.)?)\W*$")
+
+
+def _label_ok(pre: str, suf: str) -> bool:
+    """pre/suf may be trimmed off a value on replay: digit-free short labels that end/start on a word boundary
+    (never inside a word), are not a sign (-, +) and do not negate the value ('not available', 'un-')."""
+    return (bool(LABEL.fullmatch(pre)) and bool(LABEL.fullmatch(suf)) and bool(re.search(r"\w", pre + suf))
+            and len((pre + " " + suf).split()) <= 5
+            and (not pre or not pre[-1].isalnum()) and (not suf or not suf[0].isalnum())
+            and not re.search(r"[-+\u2212]\s*$", pre) and not NEGATION.search(pre))
+
+
 def answer_fix(script_answer, accepted) -> dict:
     """How the verified answer relates to what the script returned. The verifier's quote can be tighter or wider
     than the script's return (ColorHexa: script 'ff6666', page and answer '#ff6666'). A replay has no verifier, so
-    a pure wrap is re-applied in code; anything else means every reuse must be verified."""
-    a, b = str(script_answer or "").strip(), str(accepted or "").strip()
+    a pure wrap is re-applied in code; a fixed label the script returned around the value ('Closing date 1 December
+    2026' -> '1 December 2026', 'Total £1.00 GBP incl. VAT' -> '£1.00') is trimmed in code, and only when exactly
+    the same digit-free label is there again; anything else means every reuse must be verified.
+    Structured answers: one fix per field; any field that needs the verifier makes the whole answer need it."""
+    if isinstance(script_answer, dict) or isinstance(accepted, dict):
+        if not (isinstance(script_answer, dict) and isinstance(accepted, dict)) or set(script_answer) != set(accepted):
+            return {"wrap": None, "verify_always": True}
+        fields = {k: answer_fix(script_answer[k], accepted[k]) for k in accepted}
+        return {"fields": fields, "verify_always": any(f["verify_always"] for f in fields.values())}
+    a, b = " ".join(str(script_answer or "").split()), " ".join(str(accepted or "").split())
     if a == b:
         return {"wrap": ["", ""], "verify_always": False}
     i = b.find(a) if a else -1
     if i >= 0 and re.fullmatch(r"[^\w]*", b[:i]) and re.fullmatch(r"[^\w]*", b[i + len(a):]):
         return {"wrap": [b[:i], b[i + len(a):]], "verify_always": False}
+    j = a.find(b) if b else -1
+    if j >= 0 and a.find(b, j + 1) < 0 and _label_ok(a[:j], a[j + len(b):]):
+        return {"wrap": None, "trim": [a[:j], a[j + len(b):]], "verify_always": False}
     return {"wrap": None, "verify_always": True}
+
+
+def apply_fix(ans, fix: dict, page: str):
+    """Re-apply a verified run's wrap/trim to a replay's raw answer. Returns (answer, refusal or None)."""
+    if not fix:
+        return ans, None
+    if "fields" in fix:
+        if not isinstance(ans, dict):
+            return ans, None
+        out = dict(ans)
+        for k, f in fix["fields"].items():
+            if k in out:
+                out[k], why = apply_fix(out[k], f, page)
+                if why:
+                    return ans, f"field {k!r}: {why}"
+        return out, None
+    if ans in (None, "") or isinstance(ans, dict):
+        return ans, None
+    if fix.get("wrap"):
+        pre, suf = fix["wrap"]
+        wrapped = f"{pre}{str(ans).strip()}{suf}"
+        if (pre or suf) and fold(wrapped) in page:
+            return wrapped, None
+    if fix.get("trim"):
+        pre, suf = fix["trim"]
+        a = " ".join(str(ans).split())
+        if not (a.startswith(pre) and a.endswith(suf) and len(a) > len(pre) + len(suf)):
+            return ans, f"the verified label {pre!r}..{suf!r} is no longer around the answer"
+        return a[len(pre):len(a) - len(suf)].strip(), None
+    return ans, None
 
 
 def sig_mismatch(sig: dict, ans, exact: bool) -> str | None:
     """None if the answer has the verified answer's form. exact = same task again (tight), else a new slot value."""
+    if sig and "fields" in sig:
+        if not isinstance(ans, dict) or set(ans) != set(sig["fields"]):
+            return f"answer fields changed: {sorted(ans) if isinstance(ans, dict) else 'single value'} " \
+                   f"vs verified {sorted(sig['fields'])}"
+        for k, s in sig["fields"].items():
+            why = sig_mismatch(s, ans[k], exact)
+            if why:
+                return f"field {k!r}: {why}"
+        return None
+    if isinstance(ans, dict) and sig and "kind" in sig:
+        return "answer kind changed: structured vs verified single value"
     if not sig or "kind" not in sig:
         return None
     s = answer_sig(ans)
@@ -370,15 +737,20 @@ def final_template(m: dict | None, url: str | None) -> str | None:
     return (classify(m, url) or {}).get("id") if m and url else None
 
 
-def reuse_check(res: dict, site: str, m: dict | None, entry: dict, exact: bool) -> str | None:
+def reuse_check(res: dict, site: str, m: dict | None, entry: dict, exact: bool, verifier_next: bool = False,
+                fixed: bool = False) -> str | None:
     """Code checks for a script run WITHOUT a fresh write: grounding, same final page template, same answer form.
-    Applies the verified run's wrap first (so the answer matches what was accepted then). None = accept."""
+    Applies the verified run's wrap/trim first (so the answer matches what was accepted then). None = accept.
+    fixed=True: the answer already has the accepted form (an HTTP replay compiled from an accepted, fixed answer)."""
     fix = (entry.get("answer_sig") or {}).get("fix") or {}
-    if res.get("answer") not in (None, "") and fix.get("wrap"):
-        pre, suf = fix["wrap"]
-        wrapped = f"{pre}{str(res['answer']).strip()}{suf}"
-        if (pre or suf) and fold(wrapped) in fold(page_text(res)):
-            res["answer"] = wrapped
+    if not fix.get("verify_always") and not fixed:
+        res["answer"], why = apply_fix(res.get("answer"), fix, fold(page_text(res)))
+        if why and verifier_next:
+            # the verifier runs next and quotes the answer itself; its quote then gets the strict form check
+            # (verified_sig_check), so a moved label costs a verifier call, never a false accept
+            res["fix_deferred"] = why
+        elif why:
+            return why
     why = grounding(res, site)
     if why:
         return why
@@ -389,7 +761,20 @@ def reuse_check(res: dict, site: str, m: dict | None, entry: dict, exact: bool) 
         # grounded and in the right form. Not a refusal: drift is recorded and the new fingerprint is
         # saved when the run is accepted.
         res["drift"] = {"template_want": want, "template_got": got}
+    if verifier_next and (fix.get("verify_always") or res.get("fix_deferred")):
+        # The accepted answer was the verifier's quote, not the script's raw return, so the raw return never has
+        # the accepted form. Only a caller that runs the verifier next may defer the form check to its quote
+        # (verified_sig_check); a zero-call check (drift sweep, HTTP replay) keeps the strict raw check.
+        return None
     return sig_mismatch(entry.get("answer_sig") or {}, res.get("answer"), exact)
+
+
+def verified_sig_check(entry: dict, ans, exact: bool) -> str | None:
+    """After the verifier quoted the answer of a verify_always entry: the quote must have the accepted form."""
+    sig = entry.get("answer_sig") or {}
+    fix = sig.get("fix") or {}
+    trims = fix.get("trim") or any((f or {}).get("trim") for f in (fix.get("fields") or {}).values())
+    return sig_mismatch(sig, ans, exact) if fix.get("verify_always") or trims else None
 
 
 def write_file(site: str, task_text: str, code: str, shot: int) -> Path:
@@ -457,6 +842,12 @@ def verify_batch(items: list[tuple[dict, dict]], model: str, spend=None, limit: 
     shape reuses of a per-site batch. Stricter than _verify, because a mix-up between runs must never pass:
     a run passes only if its own entry says pass AND its answer_span is verbatim on ITS final page AND the span
     and the script's answer overlap; a missing or unreadable entry is a fail (the caller re-verifies it alone)."""
+    alone = {i for i, (_, res) in enumerate(items, 1) if isinstance(res.get("answer"), dict) or res.get("downloads")}
+    if alone:  # structured/download runs are verified alone (not sent in the batch at all)
+        rest = [it for i, it in enumerate(items, 1) if i not in alone]
+        got = iter(verify_batch(rest, model, spend, limit))
+        return [{"verdict": "fail", "reason": "structured/download runs are verified alone", "retry_alone": True}
+                if i in alone else next(got) for i in range(1, len(items) + 1)]
     if not items:
         return []
     body = "\n\n".join(f"=== Run {i} ===\nTask: {t['task']}\n" +
@@ -617,7 +1008,7 @@ COMPILE_THREADS: list[threading.Thread] = []
 def maybe_compile(site: str, task_text: str, path: str, res: dict, wait: bool = False,
                   params: dict | None = None) -> None:
     """After a browser run that passed the reuse checks: try to compile an HTTP replay, off the task's clock."""
-    if store.compiled_for(site, task_text):
+    if store.compiled_for(site, task_text) or not isinstance(res.get("answer"), str) or res.get("downloads"):
         return
 
     def work():
@@ -645,7 +1036,7 @@ def _http_replay(task, site, m, ix, out, tick):
     res = compiled.replay(cx)
     tick("http", t)
     res["answer"] = clean_answer(res.get("answer"))
-    why = res.get("error") or reuse_check(res, site, m, ix, exact=True)
+    why = res.get("error") or reuse_check(res, site, m, ix, exact=True, fixed=True)
     if why:
         out["errors"].append(f"http replay refused: {why}")
         return None
@@ -781,17 +1172,19 @@ def patch_repair(task: dict, site: str, m: dict | None, entry: dict, params: dic
     run = run_fn or (lambda p, pa: execute(Path(p), key=site, params=pa))
     res2 = run(path, {**entry.get("fixed", {}), **params})
     res2["answer"] = clean_answer(res2.get("answer"))
-    why2 = reuse_check(res2, site, m, entry, exact=True)
+    why2 = reuse_check(res2, site, m, entry, exact=True, verifier_next=True)
     if why2 is not None:
         errs.append(f"patched run: {why2}")
         return None
     vj = _verify(task, res2, verify_model or model, spend, {}, label)
-    span = (vj.get("answer_span") or "").strip()
     if vj.get("verdict") != "pass":
         errs.append(f"patched run: verifier: {vj.get('reason', 'fail')}")
         return None
-    if span and fold(span) in fold(page_text(res2)):
-        res2["answer"] = span
+    apply_quote(res2, vj)
+    bad = verified_sig_check(entry, res2["answer"], exact=True)
+    if bad is not None:
+        errs.append(f"patched run: {bad}")
+        return None
     hard = hardcoded_values(code, new_code, params)
     if not shared:
         errs.append("patch made for a different task than the saved script's: answer kept, shared script not updated")
@@ -891,6 +1284,7 @@ def solve_script(task: dict, model: str, max_writes: int = 3, verify_model: str 
         return done() if finalize else out
 
     patched = [False]  # one repair call per task, whichever replay is refused first
+    hard_warned = [False]  # one rewrite request per task for slot words hard-coded as literals
 
     def try_patch(entry, params, res, why, shared=True):
         """Fix 3: a refused replay gets ONE repair call whose edits may replace, insert or prepend steps
@@ -944,21 +1338,23 @@ def solve_script(task: dict, model: str, max_writes: int = 3, verify_model: str 
         out["match"] = {"key": entry["key"], "params": params, "reason": f"intent ({mode})", "by": "intent"}
         res = run(path, params)
         out["scripts"].append(path)
-        why = reuse_check(res, site, m, entry, exact=(mode == "host"))
+        raw = res.get("answer")
+        why = reuse_check(res, site, m, entry, exact=(mode == "host"), verifier_next=True)
         if why is None:
             vj = _verify(task, res, verify_model or model, spend, out, f"intent {mode}")
-            span = (vj.get("answer_span") or "").strip()
+            bad = None
             if vj.get("verdict") == "pass":
-                if span and fold(span) in fold(page_text(res)):
-                    res["answer"] = span
+                apply_quote(res, vj)
+                bad = verified_sig_check(entry, res["answer"], exact=(mode == "host"))
+            if vj.get("verdict") == "pass" and bad is None:
                 if mode == "host":  # retargeted + verified: save it under the new host, alive across re-maps
-                    sig = {**answer_sig(res["answer"]), "fix": {}}
+                    sig = {**answer_sig(res["answer"]), "fix": answer_fix(raw, res["answer"])}
                     k = store.save_shape(site, entry["shape"], final_template(m, res.get("final_url")),
                                          params, path, sig, task["task"], entry.get("fixed"),
                                          fingerprint=sorted(sk) if sk else None, live_verified=not m)
                     entry = {"key": k, "shape": entry["shape"], "answer_sig": sig}
                 return accept(res, "intent" if mode == "reword" else "intent_host", entry, params)
-            why = f"verifier: {vj.get('reason', 'fail')}. Next: {vj.get('next', '')}"
+            why = bad or f"verifier: {vj.get('reason', 'fail')}. Next: {vj.get('next', '')}"
         store.shape_used(site, entry["key"], False)
         out["errors"].append(f"intent {entry['key']} refused: {why}")
         return None
@@ -1010,15 +1406,16 @@ def solve_script(task: dict, model: str, max_writes: int = 3, verify_model: str 
                 return accept(hres, "exact_http", ix, ix["params"])
             res = run(ix["path"], ix["params"])
             out["scripts"].append(ix["path"])
-            why = reuse_check(res, site, m, ix, exact=True)
+            why = reuse_check(res, site, m, ix, exact=True, verifier_next=bool(always_verify))
             if why is None and always_verify:
                 vj = _verify(task, res, verify_model or model, spend, out, "exact")
                 why = None if vj.get("verdict") == "pass" else f"verifier: {vj.get('reason', 'fail')}"
-                span = (vj.get("answer_span") or "").strip()
-                if why is None and span and fold(span) in fold(page_text(res)):
+                if why is None:
                     # As on a first write and a shape reuse: the verifier's verbatim quote is the answer. Without
                     # this an exact repeat returned the script's raw '1.8-metre' where the verified run gave '1.8m'.
-                    res["answer"] = span
+                    apply_quote(res, vj)
+                if why is None:
+                    why = verified_sig_check(ix, res["answer"], exact=True)
             if why is None:
                 if out.get("canary") is not None:  # the browser checked a compiled HTTP replay
                     agree = compiled.same_answer(out.pop("canary_answer"), res["answer"])
@@ -1086,18 +1483,19 @@ def solve_script(task: dict, model: str, max_writes: int = 3, verify_model: str 
                     use = spec_run[2] if same else None
                 res = run(hit["path"], params, use)
                 out["scripts"].append(hit["path"])
-                why = reuse_check(res, site, m, hit, exact=False)
+                why = reuse_check(res, site, m, hit, exact=False, verifier_next=True)
                 if why is None:  # this slot value was never verified: the verifier checks this run
                     vj = _verify(task, res, verify_model or model, spend, out, "shape")
-                    span = (vj.get("answer_span") or "").strip()
+                    bad = None
                     if vj.get("verdict") == "pass":
-                        if span and fold(span) in fold(page_text(res)):
-                            res["answer"] = span
+                        apply_quote(res, vj)
+                        bad = verified_sig_check(hit, res["answer"], exact=False)
+                    if vj.get("verdict") == "pass" and bad is None:
                         if spec_write is not None:
                             out["spec"]["write_used"] = False
                             _charge_late(spec_write, out, spend)
                         return accept(res, "shape", hit, params)
-                    why = f"verifier: {vj.get('reason', 'fail')}. Next: {vj.get('next', '')}"
+                    why = bad or f"verifier: {vj.get('reason', 'fail')}. Next: {vj.get('next', '')}"
                 store.shape_used(site, hit["key"], False)
                 out["errors"].append(f"shape {hit['key']} refused: {why}")
                 got = try_patch(hit, params, res, why, shared=False)
@@ -1120,6 +1518,15 @@ def solve_script(task: dict, model: str, max_writes: int = 3, verify_model: str 
             if off:
                 raise GuardError(f"URL(s) not on {site}: {off[:3]} (check the host spelling; stay on the site)")
             params, fixed = check_params(code, j.get("params"), task["task"])
+            hard = slot_literals(code, params)
+            if hard and not hard_warned[0]:
+                hard_warned[0] = True
+                raise GuardError(f"the code hard-codes slot words as literals {hard[:4]}; read every task-specific "
+                                 "word from params (e.g. params['query'].lower().split()) so the script works for "
+                                 "other values")
+            if hard:  # still hard-coded after one warning: answer this task, but never reuse it for other values
+                fixed, params = {**fixed, **params}, {}
+                out["errors"].append(f"slots kept fixed: code hard-codes {hard[:4]}")
         except GuardError as e:
             out["errors"].append(f"guard: {e}")
             return "fail", f"\n\nYour previous code was rejected before running: {e}. Return corrected code."
@@ -1139,14 +1546,12 @@ def solve_script(task: dict, model: str, max_writes: int = 3, verify_model: str 
                 out["external"] = ext
                 return "stop", ""
         if why is None:
-            script_answer = res["answer"]
+            script_answer = dict(res["answer"]) if isinstance(res["answer"], dict) else res["answer"]
             vj = _verify(task, res, verify_model or model, spend, out, f"shot {shot}")
-            span = (vj.get("answer_span") or "").strip()
             if vj.get("verdict") == "pass":
                 # The verifier's quote is the answer when it is verbatim on the page (tighter than what the script
                 # returned); otherwise keep the script's grounded answer.
-                if span and fold(span) in fold(page_text(res)):
-                    res["answer"] = span
+                apply_quote(res, vj)
                 t = time.perf_counter()
                 shape = fix_shape(" ".join(str(j.get("shape") or task["task"]).split()), fixed)[:240]
                 sig = {**answer_sig(res["answer"]), "fix": answer_fix(script_answer, res["answer"])}
@@ -1165,6 +1570,10 @@ def solve_script(task: dict, model: str, max_writes: int = 3, verify_model: str 
 
     def check_fallback(res):
         res["answer"] = clean_answer(res["answer"])
+        if isinstance(res["answer"], dict):  # every field verbatim in the rendered page text (not just the title)
+            page = fold(page_text(res))
+            bad = [k for k, v in res["answer"].items() if not (isinstance(v, str) and fold(v) and fold(v) in page)]
+            return grounding(res, site) or (f"fields not verbatim in the rendered page text: {bad}" if bad else None)
         answer = fold(res["answer"])
         if not answer:
             return "empty answer"
@@ -1224,10 +1633,14 @@ def solve_script(task: dict, model: str, max_writes: int = 3, verify_model: str 
                         vj = _verify(task, evidence, verify_model or model, spend, out, "look fallback")
                         if vj.get("verdict") == "pass":
                             span = vj.get("answer_span")
-                            if isinstance(span, str):
+                            refined = None
+                            if isinstance(candidate["answer"], dict):  # per-field quotes, each grounded
+                                refined = {**candidate}
+                                apply_quote(refined, vj)
+                            elif isinstance(span, str):
                                 refined = {**candidate, "answer": span.strip()}
-                                if check_fallback(refined) is None:
-                                    candidate = refined
+                            if refined is not None and check_fallback(refined) is None:
+                                candidate = refined
                             out.update(answer=candidate["answer"], ok_run=True, verified=True,
                                        last_run=candidate, fallback_answer=True)
                             rung, outcome = 3, "fallback_answer"

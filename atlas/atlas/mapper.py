@@ -172,6 +172,8 @@ def template_forms(digest):
             if inp["type"] == "radio" and inp.get("name") and inp.get("value"):
                 sel = f'{f["sel"]} [name="{inp["name"]}"][value="{inp["value"]}"]'
             fields[k] = {"selector": sel, "type": inp["type"], "name": inp.get("name"), "options": inp.get("options")}
+            if inp.get("widget"):  # datepicker / typeahead / select with a disabled placeholder (digest.js widgetOf)
+                fields[k]["widget"] = inp["widget"]
         if fields:
             out.append({"id": f"F{i + 1}", "selector": f["sel"], "method": f["method"], "action": f["action"],
                         "fields": fields, "submit": f.get("submit"), "submit_text": f.get("submit_text")})
