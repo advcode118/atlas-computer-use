@@ -803,6 +803,12 @@ def run_in_browser(browser, run):
             ctx.expose_function("__atlasCommitBlocked", lambda t: blocked.append(str(t)[:120]))
             ctx.add_init_script(COMMIT_GUARD_JS)
         page = ctx.new_page()
+        # Model-written clicks/fills/waits default to Playwright's 30 s; a missing element then holds the whole
+        # shot for 30 s before the repair can start. Navigation keeps 30 s (slow sites load, they don't vanish).
+        act_ms = int(env.get("ATLAS_ACTION_TIMEOUT_MS", "10000") or 0)
+        if act_ms > 0:
+            page.set_default_timeout(act_ms)
+            page.set_default_navigation_timeout(30000)
         # [method, url, main-frame navigation, sends a slot value]: read-only evidence for HTTP replay (compiled.py)
         reqs = out["requests"] = []
         vals = [str(v).casefold() for v in json.loads(env.get("ATLAS_PARAMS") or "{}").values() if str(v).strip()]

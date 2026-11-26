@@ -110,7 +110,7 @@ def run_script(path: str, timeout=90, key: str | None = None, params: dict | Non
 
 
 WORKER_ENV = ("ATLAS_STORAGE_STATE", "ATLAS_SIMULATE", "ATLAS_BLOCK_MEDIA", "ATLAS_CONTACT", "ATLAS_COMMIT_GUARD",
-              "ATLAS_DOWNLOAD_EGRESS_NETS")
+              "ATLAS_DOWNLOAD_EGRESS_NETS", "ATLAS_ACTION_TIMEOUT_MS")
 
 
 class _Worker:
