@@ -31,7 +31,7 @@ export type Baseline = {
   note: string;
 };
 
-/** [site, templates, cost_usd, crawl_s, bot_challenged] */
+/** [site, templates, cost_usd, mapping_wall_s, bot_challenged] */
 export type MappingRow = [string, number, number, number, boolean];
 
 export const ROWS = rowsJson as unknown as {
@@ -70,7 +70,7 @@ export const REPLAY = [
 
 /** parallel_bench.md + parallel_bench_replay.jsonl + full_bench_20261121.md */
 export const PARALLEL = [
-  { what: "replay workload · 212 rows", detail: "188 zero-call · 24 fallback/timeout", seq: 337.6, batch: 112.3 },
+  { what: "replay workload · 212 rows", detail: "106 tasks × 2 rounds · 188 zero-call · 24 fallback/timeout", seq: 671.8, batch: 224.1 },
   { what: "paid B/C tasks · 16 rows", detail: "16/16 passed in both arms", seq: 91.9, batch: 31.2 },
   { what: "full bench A–D · 151 rows", detail: "131/151 vs 132/151 · 3 grades differed", seq: 2630, batch: 795 },
 ];

@@ -88,7 +88,7 @@ export default function HomePage() {
           <section className="kpis" aria-label="Headline numbers">
             <div className="kpi">
               <div className="v">{((passOurs / ours.length) * 100).toFixed(1)}<small>%</small></div>
-              <div className="l">{passOurs} of {ours.length} passed where the fault was ours. {sol.length - ours.length} site-down rows excluded.</div>
+              <div className="l">dev3 tuning set: {passOurs} of {ours.length} passed where the fault was ours. {sol.length - ours.length} external rows excluded (site-down or bot-blocked).</div>
               <div className="src lab">{ROWS.source.sol} · {sol.length} rows</div>
             </div>
             <div className="kpi hot">
@@ -108,7 +108,7 @@ export default function HomePage() {
             </div>
             <div className="kpi">
               <div className="v">${mapTotal}</div>
-              <div className="l">One-time cost to map all {ROWS.mappingTotals.sites} dev3 sites, {mapMinutes} min of crawling.</div>
+              <div className="l">One-time cost to map all {ROWS.mappingTotals.sites} dev3 sites, {mapMinutes} min mapping wall time (crawl + label + verify).</div>
               <div className="src lab">{ROWS.source.mapping}</div>
             </div>
             <div className="kpi">
@@ -120,7 +120,7 @@ export default function HomePage() {
           <Eli>
             <p>What those six big numbers mean:</p>
             <ul>
-              <li><b>98.6%:</b> on the questions where the website actually worked, Atlas got nearly all of them right. If a site was broken or down, we don&apos;t blame the robot.</li>
+              <li><b>{((passOurs / ours.length) * 100).toFixed(1)}%:</b> on the dev3 tuning set, Atlas got nearly all of the non-external questions right. The excluded rows were site-down or bot-blocked. Because dev3 helped tune Atlas, this is not a headline accuracy claim.</li>
               <li><b>1.4 s:</b> asking a question again takes about a second and a half.</li>
               <li><b>0.73 s:</b> even faster when the robot&apos;s browser is already open and warmed up, like a car that&apos;s already running.</li>
               <li><b>3.3×:</b> running 4 robots at once instead of one after another. It&apos;s like 4 friends doing the chores together.</li>
@@ -175,7 +175,7 @@ export default function HomePage() {
               </table>
             </div>
             <p className="sub" style={{ marginTop: 12 }}>
-              Pass counts are raw, with site-down rows included for every arm. browser_use got past the two bot walls that block Atlas&apos;s headless Chromium (adaic.org, linux.die.net). That&apos;s its accuracy edge here.
+              Pass counts are raw, with external rows (site-down or bot-blocked) included for every arm. browser_use got past the two bot walls that block Atlas&apos;s headless Chromium (adaic.org, linux.die.net). That&apos;s its accuracy edge here.
               playwright_mcp and stagehand haven&apos;t been run on this set. Their last run was the 11 Nov heldout set on Sol, where browser_use scored 82% and playwright_mcp 76%.
             </p>
           </section>
@@ -238,7 +238,7 @@ export default function HomePage() {
               <div className="phead">
                 <div>
                   <h2 id="par-h">Batching cuts wall time by about 3×</h2>
-                  <p className="sub">Sequential runs vs 4 workers working in reuse-aware waves. The replay workload is 212 rows (188 zero-call + 24 fallback/timeout). For the full bench, accuracy was the same within 1 task of run noise (131/151 vs 132/151; 3/151 rows differed in grade).</p>
+                  <p className="sub">Sequential runs vs 4 workers working in reuse-aware waves. The replay workload is 212 rows: 106 tasks × 2 rounds (188 zero-call + 24 fallback/timeout), and its wall times sum both rounds. For the full bench, accuracy was the same within 1 task of run noise (131/151 vs 132/151; 3/151 rows differed in grade).</p>
                 </div>
                 <div className="legend">
                   <span className="key"><span className="sw" style={{ background: "var(--muted)" }} />sequential</span>
@@ -325,7 +325,7 @@ export default function HomePage() {
               <div>
                 <h2 id="map-h">Mapping cost per site</h2>
                 <p className="sub">
-                  It cost ${mapTotal} to map all {ROWS.mappingTotals.sites} dev3 sites once ({mapMinutes} min). Click a column header to sort. adaic.org and linux.die.net served bot challenges, so their rows are marked below: no templates and no mapping cost, though the challenge attempts still contribute seconds to the crawl total.
+                  It cost ${mapTotal} to map all {ROWS.mappingTotals.sites} dev3 sites once ({mapMinutes} min mapping wall time). Click a column header to sort. adaic.org and linux.die.net served bot challenges, so their rows are marked below: no templates and no mapping cost, though the challenge attempts still contribute seconds to the mapping wall total.
                 </p>
               </div>
             </div>
