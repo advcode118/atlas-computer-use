@@ -11,9 +11,9 @@ import os
 import re
 import tempfile
 from pathlib import Path
-from urllib.parse import urlparse
+from urllib.parse import quote, urlparse, urlunparse
 
-from .store import DATA_ROOT
+from .store import DATA_ROOT, data_root
 
 SITES = {
     "books.toscrape.com": {
@@ -53,7 +53,12 @@ DEFAULT_DENY = (r"(?i)/(log-?in|log-?out|sign-?in|sign-?up|register|account|cart
                 r"subscribe|unsubscribe|password)(/|$|\?)|[?&](action=edit|replytocom|share)=|"
                 r"\.(pdf|zip|gz|tgz|tar|exe|dmg|msi|deb|rpm|jpg|jpeg|png|gif|svg|webp|mp4|mp3|css|js|xml|json|txt)(\?|$)|^mailto:")
 _AUTO_DIR = DATA_ROOT / "data" / "sites_auto"
+_AUTO_DIR_AT_IMPORT = _AUTO_DIR
 _SITE_KEY_RE = re.compile(r"^[A-Za-z0-9._:#@\[\]-]+$")
+
+
+def _auto_dir() -> Path:
+    return Path(_AUTO_DIR) if _AUTO_DIR != _AUTO_DIR_AT_IMPORT else data_root() / "data" / "sites_auto"
 
 
 def _host_without_port(host_or_netloc: str) -> str:
@@ -122,9 +127,10 @@ def auto_config(start_url: str, max_pages: int = 60) -> dict:
     p = urlparse(start_url)
     key = site_key(start_url)
     host = _netloc_pattern(key)
+    seed = urlunparse((p.scheme, key, p.path, p.params, p.query, p.fragment))
     return {
         "base_url": f"{p.scheme}://{key}/",
-        "seeds": [start_url],
+        "seeds": [seed],
         "allow": rf"^https?://{host}(/|$)",
         "deny": DEFAULT_DENY,
         "max_pages": max_pages,
@@ -144,12 +150,12 @@ def validate_site_key(site: str) -> str:
 
 
 def safe_site_filename(site: str) -> str:
-    """Filename-safe form of a validated site key (colons are not portable on Windows)."""
-    return validate_site_key(site).replace(":", "_")
+    """Reversible Windows-safe filename form of a validated site key."""
+    return quote(validate_site_key(site), safe="")
 
 
 def _site_file(site: str) -> Path:
-    return _AUTO_DIR / f"{safe_site_filename(site)}.json"
+    return _auto_dir() / f"{safe_site_filename(site)}.json"
 
 
 def _atomic_write(path: Path, text: str) -> None:

@@ -15,12 +15,14 @@ import re
 import socket
 import threading
 import time
-from urllib.parse import urljoin, urlparse, urlunparse
+from urllib.parse import urljoin, urlparse
 
+import httpcore
 import httpx
 
 _HTTPX_GET = httpx.get
 _HTTPX_STREAM = httpx.stream
+_HTTPX_CLIENT = httpx.Client
 
 CHALLENGE = re.compile(r"(?i)just a moment|robot challenge|attention required|access denied|are you a robot|"
                        r"checking your browser|verify you are human|captcha|ddos protection|request blocked")
@@ -119,27 +121,69 @@ def _syntax_url_error(url: str) -> str | None:
     return None
 
 
-def _pinned_target(url: str):
-    """Validated URL rewritten to the resolved address, with Host/SNI still naming the original host."""
+def _pin_key(host) -> str:
+    """Canonical connection-pool host key, matching httpcore's ASCII/IDNA form."""
+    if isinstance(host, bytes):
+        host = host.decode("ascii", "replace")
+    host = (host or "").strip("[]").split("%", 1)[0].rstrip(".").lower()
+    try:
+        return host.encode("idna").decode("ascii")
+    except UnicodeError:
+        return host
+
+
+class _PinnedNetworkBackend:
+    """A synchronous httpcore network backend that connects to pre-validated addresses while httpx keeps the
+    logical URL (and therefore Host, SNI, TLS verification and cookie scoping) unchanged."""
+
+    def __init__(self, inner=None):
+        self.pins: dict[str, str] = {}
+        self.inner = inner or httpcore.SyncBackend()
+
+    def pin(self, host: str, ip) -> None:
+        self.pins[_pin_key(host)] = str(ip)
+
+    def connect_tcp(self, host: str, port: int, timeout=None, local_address=None, socket_options=None):
+        key = _pin_key(host)
+        pinned = self.pins.get(key)
+        if pinned is None:
+            raise httpcore.ConnectError(f"no validated pinned address for {key or host}")
+        return self.inner.connect_tcp(pinned, port, timeout=timeout, local_address=local_address,
+                                      socket_options=socket_options)
+
+    def connect_unix_socket(self, path: str, timeout=None, socket_options=None):
+        return self.inner.connect_unix_socket(path, timeout=timeout, socket_options=socket_options)
+
+    def sleep(self, seconds: float) -> None:
+        self.inner.sleep(seconds)
+
+
+class _PinnedHTTPTransport(httpx.HTTPTransport):
+    """Direct HTTP transport using the pinned backend. Proxies are intentionally not used: a proxy, not this
+    process, would choose the remote address, so connection pinning cannot be enforced through one."""
+
+    def __init__(self, backend: _PinnedNetworkBackend):
+        self._pool = httpcore.ConnectionPool(
+            ssl_context=httpx.create_ssl_context(verify=True, trust_env=True),
+            max_connections=10,
+            max_keepalive_connections=0,
+            keepalive_expiry=0,
+            http1=True,
+            http2=False,
+            retries=0,
+            network_backend=backend,
+        )
+
+
+def _pinned_transport(backend: _PinnedNetworkBackend):
+    return _PinnedHTTPTransport(backend)
+
+
+def _pin_validated_ip(backend: _PinnedNetworkBackend, url: str) -> None:
     p, ips, err = _checked_url(url)
     if err:
         raise ValueError(err)
-    ip = ips[0]
-    host = p.hostname or ""
-    ip_text = f"[{ip}]" if ip.version == 6 else str(ip)
-    netloc = ip_text + (f":{p.port}" if p.port else "")
-    pinned = urlunparse((p.scheme, netloc, p.path, p.params, p.query, ""))
-    default_port = 443 if p.scheme == "https" else 80
-    host_header = host if not p.port or p.port == default_port else f"{host}:{p.port}"
-    try:
-        literal_ip = ipaddress.ip_address(host.strip("[]").split("%", 1)[0])
-    except ValueError:
-        literal_ip = None
-    if literal_ip and literal_ip.version == 6:
-        host_header = f"[{host.strip('[]')}]" + (f":{p.port}" if p.port and p.port != default_port else "")
-    headers = {"Host": host_header}
-    extensions = {"sni_hostname": host} if p.scheme == "https" else {}
-    return pinned, headers, extensions
+    backend.pin(p.hostname or "", ips[0])
 
 
 def _read_capped_response(resp) -> bytes:
@@ -171,8 +215,8 @@ def _as_context(obj):
     return obj if hasattr(obj, "__enter__") else contextlib.nullcontext(obj)
 
 
-def _stream_request(client, url: str, headers: dict, extensions: dict, timeout: float):
-    kwargs = {"headers": headers, "timeout": timeout, "follow_redirects": False, "extensions": extensions}
+def _stream_request(client, url: str, timeout: float):
+    kwargs = {"timeout": timeout, "follow_redirects": False}
     if httpx.get is not _HTTPX_GET:
         return _as_context(httpx.get(url, **_supported_kwargs(httpx.get, kwargs)))
     if httpx.stream is not _HTTPX_STREAM:
@@ -183,10 +227,16 @@ def _stream_request(client, url: str, headers: dict, extensions: dict, timeout: 
 def _fetch_capped(url: str, timeout: float) -> tuple[int, str]:
     """GET with manual redirect validation and at most MAX_BODY_BYTES read from the final response."""
     current = url
-    with httpx.Client(follow_redirects=False, timeout=timeout) as client:
+    backend = _PinnedNetworkBackend()
+    client_kwargs = {"follow_redirects": False, "timeout": timeout}
+    if httpx.Client is _HTTPX_CLIENT:  # narrow test doubles need not implement the transport argument
+        client_kwargs["transport"] = _pinned_transport(backend)
+    with httpx.Client(**client_kwargs) as client:
         for _ in range(MAX_REDIRECTS + 1):
-            pinned, headers, extensions = _pinned_target(current)
-            with _stream_request(client, pinned, headers, extensions, timeout) as r:
+            _pin_validated_ip(backend, current)
+            with _stream_request(client, current, timeout) as r:
+                with contextlib.suppress(Exception):
+                    client.cookies.clear()  # the probe is stateless; redirects do not carry a jar across hosts
                 if r.is_redirect and r.headers.get("location"):
                     current = urljoin(current, r.headers["location"])
                     continue

@@ -115,6 +115,42 @@ def visit(page, rec: Recorder, url: str) -> dict:
     return d
 
 
+def probe_request_allowed(method: str, url: str, allow, deny, robots: "Robots") -> bool:
+    """A form-probe request may only be a read-only method inside crawl/robots policy."""
+    if method.upper() not in ("GET", "HEAD", "OPTIONS"):
+        return False
+    try:
+        if urlparse(url).scheme not in ("http", "https"):
+            return False
+        return bool(allow.search(url)) and not deny.search(url) and robots.allowed(url)
+    except Exception:
+        return False
+
+
+def install_probe_policy_route(page, allow, deny, robots: "Robots"):
+    """Fail closed on the probe page before a keystroke can dispatch a write or off-policy navigation."""
+    def guard(route):
+        try:
+            req = route.request
+            ok = probe_request_allowed(req.method, req.url, allow, deny, robots)
+        except Exception:
+            ok = False
+        if ok:
+            route.continue_()
+        else:
+            route.abort()
+
+    page.route("**/*", guard)
+    return guard
+
+
+def _uninstall_probe_policy_route(page, guard) -> None:
+    unroute = getattr(page, "unroute", None)
+    if unroute:
+        with contextlib.suppress(Exception):
+            unroute("**/*", guard)
+
+
 def probe_forms(page, rec: Recorder, digest: dict, terms: list[str]) -> list[dict]:
     """Type into GET search forms to see the requests fired under the page (autocomplete) and where submit lands.
     POST forms are never touched (mapping is read-only)."""
@@ -139,9 +175,13 @@ def probe_forms(page, rec: Recorder, digest: dict, terms: list[str]) -> list[dic
 
 
 def _probe_one(page, rec, digest, form, inp, term):
+    policy = digest.get("_probe_policy") or {}
+    guard = None
     try:
         page.goto(digest["url"], wait_until="domcontentloaded", timeout=30000)
         rec.drain()
+        if policy:
+            guard = install_probe_policy_route(page, policy["allow"], policy["deny"], policy["robots"])
         page.click(inp["sel"], timeout=5000)
         page.wait_for_timeout(600)  # some sites swap the input for a widget on focus; type into whatever has focus
         page.keyboard.type(term, delay=90)
@@ -151,11 +191,19 @@ def _probe_one(page, rec, digest, form, inp, term):
         page.keyboard.press("Enter")
         page.wait_for_load_state("domcontentloaded", timeout=15000)
         page.wait_for_timeout(800)
-        return {"form_sel": form["sel"], "input_sel": inp["sel"], "input_name": inp["name"],
-                "action": form["action"], "term": term, "focused_after_click": focused, "typing_requests": typing,
-                "landed_url": page.url, "submit_requests": rec.drain()}
+        landed = page.url
+        out = {"form_sel": form["sel"], "input_sel": inp["sel"], "input_name": inp["name"],
+               "action": form["action"], "term": term, "focused_after_click": focused, "typing_requests": typing,
+               "landed_url": landed, "submit_requests": rec.drain()}
+        if policy and not probe_request_allowed("GET", landed, policy["allow"], policy["deny"], policy["robots"]):
+            out.pop("landed_url", None)
+            out["landing_rejected"] = "outside crawl policy"
+        return out
     except Exception as e:
         return {"form_sel": form["sel"], "input_sel": inp["sel"], "term": term, "error": str(e)[:200]}
+    finally:
+        if guard is not None:
+            _uninstall_probe_policy_route(page, guard)
 
 
 def _origin(url: str):
@@ -292,41 +340,63 @@ def crawl(site: str, cfg: dict, log=print) -> dict:
                     if form_probe_allowed(final, f.get("action"), allow, deny, robots):
                         forms.append(f)
                 if cfg.get("probe_terms") and not probes and forms:
-                    probes = probe_forms(page, rec, {**d, "forms": forms}, cfg["probe_terms"])
+                    probe_digest = {**d, "forms": forms,
+                                    "_probe_policy": {"allow": allow, "deny": deny, "robots": robots}}
+                    probes = probe_forms(page, rec, probe_digest, cfg["probe_terms"])
                     for p in probes:
                         log(f"  probe {p.get('input_sel')}: {len(p.get('typing_requests', []))} requests while typing, landed {p.get('landed_url', p.get('error'))}")
                 time.sleep(delay)
             # Where search lands is a page kind too (results page), provided it stays inside crawl policy.
+            def reject_landing(pr, reason):
+                rejected = pr.pop("landed_url", None)
+                if rejected:
+                    pr["landing_rejected"] = reason
+                return rejected
+
             for pr in probes:
                 u = pr.get("landed_url")
-                if u and u not in seen_urls and allow.search(u) and not deny.search(u) and robots.allowed(u):
-                    if ctx:
-                        ctx.close()
-                    ctx = browser.new_context(user_agent=UA, viewport={"width": 1280, "height": 900}, **ctx_kwargs())
-                    page = ctx.new_page()
-                    rec = Recorder(page)
-                    try:
-                        d = visit(page, rec, u)
-                    except Exception as e:
-                        log(f"  ! probe landing {u}: {str(e)[:80]}")
-                        time.sleep(delay)
-                        continue
-                    final = urldefrag(d["url"])[0]
-                    if cfg.get("signed_in") and logged_out(page, requested=u):
-                        raise RuntimeError(f"SIGNED_OUT during signed-in crawl at {final} (sign in again, then re-map)")
-                    if not allow.search(final):
-                        log(f"  ! probe landing {u}: redirected outside allow to {final[:100]}")
-                        errors.append({"url": u, "error": f"redirected outside allow to {final[:160]}"})
-                        time.sleep(delay)
-                        continue
-                    if final != u and final in seen_urls:
-                        time.sleep(delay)
-                        continue
-                    d["via_probe"] = pr["term"]
-                    pages.append(d)
-                    seen_urls.add(final)
-                    log(f"  [probe] {d['status']} {final[:100]}")
+                if not u or u in seen_urls:
+                    continue
+                if not probe_request_allowed("GET", u, allow, deny, robots):
+                    reject_landing(pr, "outside crawl policy")
+                    errors.append({"url": u, "error": "probe landing outside crawl policy"})
+                    continue
+                if ctx:
+                    ctx.close()
+                ctx = browser.new_context(user_agent=UA, viewport={"width": 1280, "height": 900}, **ctx_kwargs())
+                page = ctx.new_page()
+                rec = Recorder(page)
+                try:
+                    d = visit(page, rec, u)
+                except Exception as e:
+                    log(f"  ! probe landing {u}: {str(e)[:80]}")
                     time.sleep(delay)
+                    continue
+                final = urldefrag(d["url"])[0]
+                signed_out = logged_out(page, requested=u)
+                if cfg.get("signed_in") and signed_out:
+                    raise RuntimeError(f"SIGNED_OUT during signed-in crawl at {final} (sign in again, then re-map)")
+                if signed_out:
+                    reject_landing(pr, "signed-out redirect")
+                    errors.append({"url": u, "error": f"probe landing signed out at {final[:160]}"})
+                    time.sleep(delay)
+                    continue
+                if not probe_request_allowed("GET", final, allow, deny, robots):
+                    reason = ("redirected outside allow" if not allow.search(final) else
+                              "redirected to denied URL" if deny.search(final) else "redirected outside robots policy")
+                    reject_landing(pr, reason)
+                    log(f"  ! probe landing {u}: {reason} to {final[:100]}")
+                    errors.append({"url": u, "error": f"{reason} to {final[:160]}"})
+                    time.sleep(delay)
+                    continue
+                if final != u and final in seen_urls:
+                    time.sleep(delay)
+                    continue
+                d["via_probe"] = pr["term"]
+                pages.append(d)
+                seen_urls.add(final)
+                log(f"  [probe] {d['status']} {final[:100]}")
+                time.sleep(delay)
         finally:
             if ctx:
                 with contextlib.suppress(Exception):

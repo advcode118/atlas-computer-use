@@ -10,6 +10,7 @@ import time
 import urllib.error
 import urllib.request
 from pathlib import Path
+from urllib.parse import unquote
 
 import pytest
 
@@ -89,7 +90,7 @@ def test_ip_registrable_userinfo_site_key_and_windows_safe_registration(tmp_path
     monkeypatch.setattr(sites, "_AUTO_DIR", tmp_path / "auto")
     cfg = {"base_url": "http://localhost:8000/", "seeds": []}
     sites.register("localhost:8000", cfg)
-    path = tmp_path / "auto" / "localhost_8000.json"
+    path = tmp_path / "auto" / "localhost%3A8000.json"
     assert path.exists()
     assert json.loads(path.read_text(encoding="utf-8"))["_site"] == "localhost:8000"
     assert not list((tmp_path / "auto").glob("*.tmp"))
@@ -587,9 +588,26 @@ def test_siteprobe_pins_the_validated_ip_and_preserves_host_and_sni(monkeypatch)
     monkeypatch.setattr(siteprobe.httpx, "Client", Client)
     status, body = siteprobe._fetch_capped("https://example.org/start?q=1", 1.0)
     assert status == 200 and "pinned" in body
-    assert [u for _, u, _ in calls] == ["https://93.184.216.34/start?q=1", "https://93.184.216.34/next"]
-    assert all(k["headers"]["Host"] == "example.org" for _, _, k in calls)
-    assert all(k["extensions"] == {"sni_hostname": "example.org"} for _, _, k in calls)
+    assert [u for _, u, _ in calls] == ["https://example.org/start?q=1", "https://example.org/next"]
+    assert all("headers" not in k and "extensions" not in k for _, _, k in calls)
+
+    connected = []
+
+    class Inner:
+        def connect_tcp(self, host, port, timeout=None, local_address=None, socket_options=None):
+            connected.append((host, port))
+            return object()
+
+        def connect_unix_socket(self, *args, **kwargs):
+            raise AssertionError("not used")
+
+        def sleep(self, seconds):
+            pass
+
+    backend = siteprobe._PinnedNetworkBackend(Inner())
+    siteprobe._pin_validated_ip(backend, "https://example.org/start")
+    backend.connect_tcp("example.org", 443)
+    assert connected == [("93.184.216.34", 443)]
 
 
 def test_form_policy_short_circuits_before_robots_network_lookup():
@@ -689,6 +707,8 @@ def test_probe_landing_redirect_outside_allow_is_not_stored(monkeypatch):
     assert landing in visits
     assert [p["url"] for p in got["pages"]] == ["https://example.org/"]
     assert any("redirected outside allow" in e["error"] for e in got["errors"])
+    assert "landed_url" not in got["probes"][0]
+    assert got["probes"][0]["landing_rejected"] == "redirected outside allow"
 
 
 def test_probe_landing_signed_out_check_fails_closed(monkeypatch):
@@ -763,7 +783,7 @@ def test_claude_short_lock_reservation_blocks_concurrent_overspend_and_reconcile
     monkeypatch.setattr(llm, "CLAUDE_LEDGER", claude_ledger)
     monkeypatch.setattr(llm, "LEDGER", tmp_path / "openai-spend.json")
     monkeypatch.setattr(llm, "CLAUDE_RESERVE_USD", 0.5)
-    monkeypatch.setattr(llm, "CLAUDE_CAP_USD", 0.75)
+    monkeypatch.setattr(llm, "CLAUDE_CAP_USD", 0.5)
     monkeypatch.setattr(shutil, "which", lambda name: "/bin/claude")
     started = threading.Event()
     finish = threading.Event()
@@ -896,3 +916,314 @@ def test_default_data_root_honours_atlas_home_source_checkouts_and_read_only_pac
     monkeypatch.setattr(store, "__file__", str(packaged_file))
     assert store._default_data_root() == Path.home() / ".atlas"
     assert mapper.DATA == store.DATA_ROOT / "data"
+
+
+def test_automap_anonymous_mapping_ignores_ambient_storage_state(monkeypatch):
+    monkeypatch.setenv("ATLAS_AUTOMAP", "1")
+    monkeypatch.setenv("ATLAS_STORAGE_STATE", "ambient-state.json")
+    monkeypatch.setattr("atlas.sites.register", lambda site, cfg: None)
+    seen = []
+
+    def fake_mapper(site):
+        seen.append(auth.current_storage_state())
+        v = store.save(site, {**MAP, "site": site}, None, [], 0.0)
+        store.activate(site, v)
+        return {"cost": 0.0}
+
+    got, info = automap.ensure_map("anon.example", "https://anon.example/", mapper=fake_mapper)
+    assert got is not None and info["mapped"] is True
+    assert seen == [None]
+    assert auth.current_storage_state() == "ambient-state.json"
+
+
+def test_auth_anonymous_context_overrides_contextvar_and_environment(monkeypatch):
+    monkeypatch.setenv("ATLAS_STORAGE_STATE", "env-state.json")
+    token = auth._STORAGE_STATE.set("context-state.json")
+    try:
+        with auth.anonymous():
+            assert auth.current_storage_state() is None
+            assert auth.ctx_kwargs() == {}
+        assert auth.current_storage_state() == "context-state.json"
+    finally:
+        auth._STORAGE_STATE.reset(token)
+    assert auth.current_storage_state() == "env-state.json"
+
+
+def test_auth_dir_follows_data_root_until_explicitly_overridden(tmp_path, monkeypatch):
+    monkeypatch.setenv("ATLAS_HOME", str(tmp_path / "atlas-home"))
+    assert store.data_root() == tmp_path / "atlas-home"
+    assert auth._auth_dir() == tmp_path / "atlas-home" / "data" / "auth"
+    override = tmp_path / "override-auth"
+    monkeypatch.setattr(auth, "AUTH_DIR", override)
+    assert auth._auth_dir() == override
+
+
+def test_local_script_without_stored_code_is_always_a_cache_miss(tmp_path):
+    existing = tmp_path / "legacy.py"
+    existing.write_text("def run(page, params):\n    return 1\n", encoding="utf-8")
+    assert store.local_script(str(existing), None) is None
+    assert store.local_script(str(existing), "") is None
+    assert store.local_script(str(tmp_path / "missing.py"), None) is None
+
+
+def test_unverified_existing_legacy_script_files_are_not_returned(tmp_path):
+    c = store.conn()
+    c.execute("INSERT INTO active VALUES ('s.org', 3, 'now', 'test')")
+    c.commit()
+    script = tmp_path / "legacy.py"
+    script.write_text("def run(page, params):\n    return 1\n", encoding="utf-8")
+    store.save_verified_script("s.org", "open legacy", str(script))
+    key = store.save_shape("s.org", "open {thing}", None, {"thing": "x"}, str(script), {}, "open x")
+    store.index_task("s.org", "open x", key, {"thing": "x"}, {})
+    c = store.conn()
+    c.execute("UPDATE scripts SET code=NULL")
+    c.execute("UPDATE shapes SET code=NULL")
+    c.commit()
+
+    assert store.verified_script("s.org", "open legacy") is None
+    assert store.shapes_for("s.org") == []
+    assert store.indexed_task("s.org", "open x") is None
+
+
+def test_activation_and_rollback_retire_every_other_active_version(tmp_path):
+    v1 = store.save("s.org", MAP, None, [], 0.0)
+    store.activate("s.org", v1)
+    v2 = store.save("s.org", MAP, v1, [], 0.0)
+    store.activate("s.org", v2)
+    v3 = store.save("s.org", MAP, v2, [], 0.0)
+    c = store.conn()
+    c.execute("UPDATE versions SET status='active' WHERE site='s.org' AND version IN (?, ?)", (v1, v2))
+    c.commit()
+
+    store.activate("s.org", v3)
+    statuses = {r["version"]: r["status"] for r in store.versions("s.org")}
+    assert statuses[v3] == "active"
+    assert sum(s == "active" for s in statuses.values()) == 1
+    assert statuses[v1] == statuses[v2] == "retired"
+
+    c = store.conn()
+    c.execute("UPDATE versions SET status='active' WHERE site='s.org' AND version=?", (v2,))
+    c.commit()
+    store.rollback("s.org", v1, "test")
+    statuses = {r["version"]: r["status"] for r in store.versions("s.org")}
+    assert statuses[v1] == "active"
+    assert sum(s == "active" for s in statuses.values()) == 1
+
+
+def test_concurrent_activations_leave_exactly_one_active_version(tmp_path):
+    v1 = store.save("s.org", MAP, None, [], 0.0)
+    v2 = store.save("s.org", MAP, v1, [], 0.0)
+    barrier = threading.Barrier(4)
+    errors = []
+
+    def worker(version):
+        try:
+            barrier.wait(timeout=3)
+            for _ in range(3):
+                store.activate("s.org", version)
+        except Exception as e:  # pragma: no cover - reported by the assertion below
+            errors.append(e)
+
+    threads = [threading.Thread(target=worker, args=(v,)) for v in (v1, v2, v1, v2)]
+    for t in threads:
+        t.start()
+    for t in threads:
+        t.join(10)
+    assert not errors and all(not t.is_alive() for t in threads)
+    assert sum(r["status"] == "active" for r in store.versions("s.org")) == 1
+    assert store.active_version("s.org") in (v1, v2)
+
+
+def test_openai_missing_usage_retains_conservative_reservation_charge(tmp_path, monkeypatch):
+    ledger = tmp_path / "spend.json"
+    key = tmp_path / "openai.key"
+    key.write_text("test-key", encoding="utf-8")
+    monkeypatch.setattr(llm, "LEDGER", ledger)
+    monkeypatch.setattr(llm, "KEY_FILE", key)
+
+    class NoUsageResponse:
+        status_code = 200
+        text = ""
+
+        def json(self):
+            return {"status": "completed", "output": []}
+
+    monkeypatch.setattr(llm.httpx, "post", lambda *args, **kwargs: NoUsageResponse())
+    got = llm.call("gpt-6-luna", "s", "u", max_out=10, retries=0, json_mode=False)
+    expected = ((len(b"s") + len(b"u") + 512) * llm.PRICES["gpt-6-luna"]["in"]
+                + 10 * llm.PRICES["gpt-6-luna"]["out"]) / 1e6
+    assert got["usd"] == pytest.approx(expected)
+    entries = json.loads(ledger.read_text(encoding="utf-8"))["calls"]
+    assert len(entries) == 1 and entries[0]["usd"] == pytest.approx(round(expected, 6))
+    assert entries[0]["billing"] == "conservative_no_usage"
+    assert entries[0]["usd"] > 0
+
+
+def test_openai_connect_error_releases_reservation_without_charge(tmp_path, monkeypatch):
+    ledger = tmp_path / "spend.json"
+    key = tmp_path / "openai.key"
+    key.write_text("test-key", encoding="utf-8")
+    monkeypatch.setattr(llm, "LEDGER", ledger)
+    monkeypatch.setattr(llm, "KEY_FILE", key)
+
+    def no_connect(*args, **kwargs):
+        raise llm.httpx.ConnectError("connect failed")
+
+    monkeypatch.setattr(llm.httpx, "post", no_connect)
+    with pytest.raises(RuntimeError, match="OpenAI call failed"):
+        llm.call("gpt-6-luna", "s", "u", max_out=10, retries=0, json_mode=False)
+    assert json.loads(ledger.read_text(encoding="utf-8"))["calls"] == []
+    assert not Path(str(ledger) + ".lock").exists()
+
+
+def test_claude_cli_receives_cap_bounded_budget_and_missing_cost_charges_it(tmp_path, monkeypatch):
+    import shutil
+    claude_ledger = tmp_path / "claude-spend.json"
+    claude_ledger.write_text(json.dumps({"usd": 0.6, "calls": 1, "reservations": {}, "entries": []}), encoding="utf-8")
+    monkeypatch.setattr(llm, "CLAUDE_LEDGER", claude_ledger)
+    monkeypatch.setattr(llm, "CLAUDE_RESERVE_USD", 0.5)
+    monkeypatch.setattr(llm, "CLAUDE_CAP_USD", 0.75)
+    monkeypatch.setattr(shutil, "which", lambda name: "/bin/claude")
+    commands = []
+
+    def fake_run(*args, **kwargs):
+        commands.append(args[0])
+        return subprocess.CompletedProcess(args[0], 0, stdout=json.dumps({"result": '{"ok": true}'}), stderr="")
+
+    monkeypatch.setattr(subprocess, "run", fake_run)
+    got = llm.claude_call("claude-sonnet", "s", "u")
+    cmd = commands[0]
+    assert cmd[cmd.index("--max-budget-usd") + 1] == "0.1500"
+    assert got["usd"] == pytest.approx(0.15)
+    led = json.loads(claude_ledger.read_text(encoding="utf-8"))
+    assert led["usd"] == pytest.approx(0.75) and led["reservations"] == {}
+    assert led["entries"][-1]["error"] == "Claude CLI did not report its cost"
+
+
+def test_form_probe_route_installed_before_typing_and_blocks_out_of_policy_requests():
+    seed = "https://example.org/"
+    allow = re.compile(r"^https://example\.org/")
+    deny = re.compile(r"forbidden")
+
+    class Robots:
+        def allowed(self, url):
+            return True
+
+    events, handlers = [], []
+
+    class Keyboard:
+        def type(self, text, delay=0):
+            events.append("type")
+
+        def press(self, key):
+            events.append("press")
+
+    class Page:
+        def __init__(self):
+            self.keyboard = Keyboard()
+            self.url = seed
+
+        def route(self, pattern, handler):
+            events.append("route")
+            handlers.append((pattern, handler))
+
+        def unroute(self, pattern, handler):
+            events.append("unroute")
+
+        def goto(self, *args, **kwargs):
+            events.append("goto")
+
+        def click(self, *args, **kwargs):
+            events.append("click")
+
+        def wait_for_timeout(self, ms):
+            pass
+
+        def wait_for_load_state(self, *args, **kwargs):
+            pass
+
+        def evaluate(self, script):
+            return "input"
+
+    class Rec:
+        def drain(self):
+            return []
+
+    inp = {"sel": "input[type=search]", "name": "q"}
+    form = {"sel": "form.search", "method": "get", "action": "/search", "inputs": [inp]}
+    digest = {"url": seed, "forms": [form],
+              "_probe_policy": {"allow": allow, "deny": deny, "robots": Robots()}}
+    out = crawl._probe_one(Page(), Rec(), digest, form, inp, "lamp")
+    assert "error" not in out
+    assert events.index("route") < events.index("type") < events.index("press")
+    assert handlers and handlers[0][0] == "**/*" and "unroute" in events
+
+    class Req:
+        def __init__(self, method, url):
+            self.method = method
+            self.url = url
+
+    class Route:
+        def __init__(self, method, url):
+            self.request = Req(method, url)
+            self.outcome = None
+
+        def abort(self):
+            self.outcome = "abort"
+
+        def continue_(self):
+            self.outcome = "continue"
+
+    handler = handlers[0][1]
+    post = Route("POST", "https://example.org/search?q=lamp")
+    handler(post)
+    denied = Route("GET", "https://example.org/forbidden")
+    handler(denied)
+    allowed = Route("GET", "https://example.org/search?q=lamp")
+    handler(allowed)
+    assert (post.outcome, denied.outcome, allowed.outcome) == ("abort", "abort", "continue")
+
+
+def test_probe_landing_rejected_before_revisit_is_discarded(monkeypatch):
+    _, _, visits = _install_crawl_probe_fakes(monkeypatch, "https://example.org/results")
+    forbidden = "https://example.org/forbidden"
+    monkeypatch.setattr(crawl, "probe_forms", lambda page, rec, digest, terms: [
+        {"term": terms[0], "landed_url": forbidden, "typing_requests": [], "input_sel": "input"}])
+    cfg = _probe_crawl_cfg()
+    cfg["deny"] = r"forbidden"
+    got = crawl.crawl("example.org", cfg, log=lambda *a: None)
+    assert forbidden not in visits
+    assert "landed_url" not in got["probes"][0]
+    assert got["probes"][0]["landing_rejected"] == "outside crawl policy"
+
+
+def test_probe_landing_signed_out_redirect_is_discarded_for_anonymous_crawl(monkeypatch):
+    _, landing, _ = _install_crawl_probe_fakes(monkeypatch, "https://example.org/login")
+    monkeypatch.setattr(crawl, "logged_out", lambda page, requested=None: requested == landing)
+    got = crawl.crawl("example.org", _probe_crawl_cfg(), log=lambda *a: None)
+    assert [p["url"] for p in got["pages"]] == ["https://example.org/"]
+    assert "landed_url" not in got["probes"][0]
+    assert got["probes"][0]["landing_rejected"] == "signed-out redirect"
+
+
+def test_mapper_never_retains_a_rejected_probe_landing(monkeypatch):
+    monkeypatch.setitem(mapper.SITES, "probe.org", {
+        "base_url": "https://probe.org/", "allow": r"^https://probe\.org/", "deny": r"forbidden"})
+    monkeypatch.setattr(mapper.cluster, "build", lambda crawl_data: {"templates": [], "connectors": []})
+    monkeypatch.setattr(mapper.agents, "site_actions", lambda *a, **k: {"actions": [], "usd": 0.0, "rejected": []})
+    crawl_data = {"site": "probe.org", "pages": [], "probes": [
+        {"input_sel": "input", "landed_url": "https://probe.org/forbidden", "typing_requests": []}]}
+    got = mapper.map_site("probe.org", activate=False, crawl_data=crawl_data,
+                          labeller=lambda *a, **k: {}, log=lambda *a: None)
+    assert got["map"]["probes"] == [{"input": "input", "landed": None, "endpoints": []}]
+
+
+def test_auto_config_strips_userinfo_and_site_filenames_are_reversible(tmp_path, monkeypatch):
+    cfg = sites.auto_config("https://user:secret@example.com:8443/path?q=1#frag")
+    assert cfg["seeds"] == ["https://example.com:8443/path?q=1#frag"]
+    assert "user" not in cfg["base_url"] and "secret" not in cfg["base_url"]
+    site = "localhost:8000"
+    safe = sites.safe_site_filename(site)
+    assert safe == "localhost%3A8000" and unquote(safe) == site
+    monkeypatch.setattr(mapper, "DATA", tmp_path)
+    assert mapper.crawl_cache_path(site) == tmp_path / "crawl_localhost%3A8000.json"

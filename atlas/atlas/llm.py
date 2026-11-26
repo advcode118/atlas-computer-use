@@ -137,6 +137,15 @@ def cost(model: str, usage: dict) -> float:
     return ((inp - cached) * p["in"] + cached * p["cached"] + out * p["out"]) / 1e6
 
 
+def _input_token_upper_bound(system: str, user: str) -> int:
+    """UTF-8 bytes are a hard upper bound on BPE tokens; include request framing overhead."""
+    return max(1, len(system.encode("utf-8")) + len(user.encode("utf-8")) + 512)
+
+
+def _usage_is_accounted(usage: dict) -> bool:
+    return bool((usage.get("input_tokens") or 0) > 0 and (usage.get("output_tokens") or 0) > 0)
+
+
 def call(model: str, system: str, user: str, *, max_out: int = 6000, effort: str = "medium",
          tag: str = "", json_mode: bool = True, retries: int = 2) -> dict:
     """One Responses call. Returns {text, json, usd, latency_s, usage, model}."""
@@ -160,7 +169,7 @@ def call(model: str, system: str, user: str, *, max_out: int = 6000, effort: str
         if "json" not in user.lower():  # the API requires the word in the input
             body["input"][0]["content"] = user + "\n\nAnswer with one JSON object."
     json.dumps(body)
-    est_in = max(1, len(system) + len(body["input"][0]["content"]))
+    est_in = _input_token_upper_bound(system, body["input"][0]["content"])
     worst = (est_in * PRICES[model]["in"] + max_out * PRICES[model]["out"]) / 1e6
     last_err = None
     for attempt in range(retries + 1):
@@ -169,13 +178,19 @@ def call(model: str, system: str, user: str, *, max_out: int = 6000, effort: str
         try:
             r = httpx.post("https://api.openai.com/v1/responses", json=body, timeout=240,
                            headers={"Authorization": f"Bearer {key}"})
-        except httpx.HTTPError as e:
-            _finish_reservation(reservation, None, failed=True)
+        except (httpx.ConnectError, httpx.ConnectTimeout, httpx.UnsupportedProtocol, httpx.InvalidURL) as e:
+            _finish_reservation(reservation, None)  # definite pre-send failure: no server-side bill is possible
             last_err = e
             if attempt < retries:
                 time.sleep(3 * (attempt + 1))
             continue
-        except (TypeError, ValueError, httpx.InvalidURL) as e:
+        except httpx.HTTPError as e:
+            _finish_reservation(reservation, None, failed=True)  # ambiguous after send: keep the conservative charge
+            last_err = e
+            if attempt < retries:
+                time.sleep(3 * (attempt + 1))
+            continue
+        except (TypeError, ValueError) as e:
             _finish_reservation(reservation, None)
             raise RuntimeError(f"OpenAI request construction failed: {e}") from e
         latency = time.perf_counter() - t0
@@ -198,20 +213,24 @@ def call(model: str, system: str, user: str, *, max_out: int = 6000, effort: str
                 continue
             break
         usage = data.get("usage") or {}
-        usd = cost(model, usage)
+        usage_accounted = _usage_is_accounted(usage)
+        usd = cost(model, usage) if usage_accounted else worst
         text = "".join(
             part.get("text", "")
             for item in data.get("output", []) if item.get("type") == "message"
             for part in item.get("content", []) if part.get("type") in ("output_text", "text")
         )
-        _finish_reservation(reservation, {
+        entry = {
             "ts": time.strftime("%Y-%m-%dT%H:%M:%S"), "model": model, "tag": tag, "effort": effort,
             "input_tokens": usage.get("input_tokens", 0),
             "cached_tokens": (usage.get("input_tokens_details") or {}).get("cached_tokens", 0),
             "output_tokens": usage.get("output_tokens", 0),
             "reasoning_tokens": (usage.get("output_tokens_details") or {}).get("reasoning_tokens", 0),
             "usd": round(usd, 6), "latency_s": round(latency, 2), "status": data.get("status"),
-        })
+        }
+        if not usage_accounted:
+            entry["billing"] = "conservative_no_usage"
+        _finish_reservation(reservation, entry)
         parsed = None
         if json_mode or text.strip().startswith("{"):
             parsed = parse_json(text)
@@ -293,17 +312,20 @@ def _claude_reserved(led: dict) -> float:
     return sum(float(r.get("usd", CLAUDE_RESERVE_USD)) for r in led.get("reservations", {}).values())
 
 
-def _claude_reserve(model: str, tag: str, estimate: float) -> str:
+def _claude_reserve(model: str, tag: str, estimate: float) -> tuple[str, float]:
+    """Reserve this call's CLI-enforceable budget: the normal estimate, bounded by the remaining cap."""
     reservation = uuid.uuid4().hex
     with _claude_lock:
         led = _claude_load()
         total = round(float(led["usd"]) + _claude_reserved(led), 6)
-        if total + estimate > CLAUDE_CAP_USD:
-            raise BudgetExceeded(f"Claude spent/reserved ${total:.4f}; estimate ${estimate:.4f} would pass cap ${CLAUDE_CAP_USD}")
+        remaining = round(CLAUDE_CAP_USD - total, 6)
+        budget = round(min(estimate, remaining), 6)
+        if budget <= 0:
+            raise BudgetExceeded(f"Claude spent/reserved ${total:.4f}; cap ${CLAUDE_CAP_USD} has no budget remaining")
         led["reservations"][reservation] = {"ts": time.strftime("%Y-%m-%dT%H:%M:%S"), "model": model, "tag": tag,
-                                            "usd": round(estimate, 6), "status": "reserved"}
+                                            "usd": budget, "status": "reserved"}
         _write_claude_ledger(led)
-    return reservation
+    return reservation, budget
 
 
 def _claude_finish_reservation(reservation: str, actual: float | None, *, release: bool = False,
@@ -344,14 +366,15 @@ def claude_call(model: str, system: str, user: str, *, tag: str = "", json_mode:
         raise ValueError(f"unknown model {model}")
     prompt = user + (chr(10) * 2 + "Answer with one JSON object only, no prose, no code fences." if json_mode else "")
     estimate = max(0.0, CLAUDE_RESERVE_USD)
-    reservation = _claude_reserve(model, tag, estimate)
+    reservation, budget = _claude_reserve(model, tag, estimate)
     exe = shutil.which("claude")
     if not exe:
         _claude_finish_reservation(reservation, None, release=True, error="claude CLI not found")
         raise RuntimeError("claude CLI not found")
     t0 = time.perf_counter()
     try:
-        p = subprocess.run([exe, "-p", "--model", CLAUDE_MODELS[model], "--tools", "", "--output-format", "json",
+        p = subprocess.run([exe, "-p", "--model", CLAUDE_MODELS[model], "--max-budget-usd", f"{budget:.4f}",
+                            "--tools", "", "--output-format", "json",
                             "--no-session-persistence", "--strict-mcp-config", "--setting-sources", "",
                             "--system-prompt", system], input=prompt, capture_output=True, text=True, encoding="utf-8",
                            timeout=timeout, cwd=str(Path.home()))
@@ -382,7 +405,7 @@ def claude_call(model: str, system: str, user: str, *, tag: str = "", json_mode:
     except (TypeError, ValueError):
         usd = None
     if usd is None:
-        usd = estimate
+        usd = budget
         _claude_finish_reservation(reservation, None, error="Claude CLI did not report its cost", latency=dt)
     else:
         _claude_finish_reservation(reservation, usd, latency=dt)

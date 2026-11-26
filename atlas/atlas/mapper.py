@@ -4,14 +4,24 @@ from __future__ import annotations
 
 import contextvars
 import json
+import re
 import time
 from concurrent.futures import ThreadPoolExecutor
 
 from . import auth, agents, cluster, store
 from .crawl import crawl
-from .sites import SITES
+from .sites import SITES, safe_site_filename
 
 DATA = store.DATA_ROOT / "data"
+_DATA_AT_IMPORT = DATA
+
+
+def _data_dir():
+    return DATA if DATA != _DATA_AT_IMPORT else store.data_root() / "data"
+
+
+def crawl_cache_path(site: str):
+    return _data_dir() / f"crawl_{safe_site_filename(site)}.json"
 
 
 def _shown(t, pages_by_url):
@@ -27,7 +37,7 @@ def map_site(site: str, model: str = "gpt-6.1-sol", recrawl: bool = False, only:
     labeller, actions = labeller or agents.label_templates, actions or agents.site_actions
     cfg = SITES[site]
     t_start = time.perf_counter()
-    cpath = DATA / f"crawl_{site}.json"
+    cpath = crawl_cache_path(site)
     if crawl_data is None:
         if recrawl or not cpath.exists():
             log(f"crawl {site} …")
@@ -115,14 +125,22 @@ def map_site(site: str, model: str = "gpt-6.1-sol", recrawl: bool = False, only:
     final.sort(key=lambda t: -max(cluster.specificity(p) for p in t["patterns"]))
     # Sum this run's own calls (a ledger delta would include other processes running at the same time).
     cost = sum(labels[t["id"]]["usd"] for t in todo) + sa.get("usd", 0.0)
+    allow_re, deny_re = re.compile(cfg["allow"]), re.compile(cfg["deny"])
+
+    def probe_row(p):
+        landed = p.get("landed_url")
+        if landed and (not allow_re.search(landed) or deny_re.search(landed)):
+            landed = None
+        return {"input": p.get("input_sel"), "landed": landed,
+                "endpoints": [r["url"] for r in p.get("typing_requests", []) if "shape" in r]}
+
     m = {"schema": "atlas/0.1", "site": site, "base_url": cfg["base_url"], "created_at": store.now(),
          **({"auth": {"state": auth.split(site)[1], "private": True}} if auth.SEP in site else {}),
          "mapper": {"model": model, "crawl_pages": len(crawl_data["pages"]), "cost_usd": round(cost, 4),
                     "timing_s": {"crawl": round(t_crawl, 1), "label": round(t_label, 1), "verify": round(t_verify, 1)},
                     "partial": only or None},
          "templates": final, "connectors": conns, "site_actions": sa["actions"],
-         "probes": [{"input": p.get("input_sel"), "landed": p.get("landed_url"),
-                     "endpoints": [r["url"] for r in p.get("typing_requests", []) if "shape" in r]} for p in crawl_data.get("probes", [])]}
+         "probes": [probe_row(p) for p in crawl_data.get("probes", [])]}
     m["pages"], m["links"] = page_index(crawl_data, cfg, final)
     assign_forms(m, pages_by_url)
     notes += [f"site action rejected: {x}" for x in sa["rejected"]]

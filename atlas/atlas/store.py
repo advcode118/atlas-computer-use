@@ -1,7 +1,7 @@
 """Versioned map registry (SQLite or Postgres). Option A from PLAN §6: immutable whole-site versions + an active pointer.
 
-status: candidate (written, not serving) → active (serving) → retired (superseded) | rolled_back (pointer moved
-away from it by a rollback). Each version stores its uncertainty notes and a per-template diff vs its parent.
+status: candidate (written, not serving) → active (serving) → retired (superseded, or moved away from by a
+rollback). Each version stores its uncertainty notes and a per-template diff vs its parent.
 Lookup: FTS5 over generated actions + a URL→template regex table, both rebuilt on activation.
 
 Backends (21 Nov): ATLAS_DB_URL=postgresql://... puts the library in a shared Postgres (psycopg, optional dependency);
@@ -38,7 +38,12 @@ def _default_data_root() -> Path:
     return Path.home() / ".atlas"
 
 
-DATA_ROOT = _default_data_root()
+def data_root() -> Path:
+    """Writable Atlas data root, resolving ATLAS_HOME at call time."""
+    return _default_data_root()
+
+
+DATA_ROOT = data_root()
 _CODE_DB = DATA_ROOT / "data" / "atlas.db"
 DB = Path(os.environ.get("ATLAS_DB", _CODE_DB))
 DB_URL = os.environ.get("ATLAS_DB_URL") or None
@@ -372,10 +377,10 @@ def read_code(path: str | None) -> str | None:
 
 def local_script(path: str | None, code: str | None) -> str | None:
     """A path that exists on THIS machine and whose bytes match the stored source's SHA-256. A missing, stale or
-    tampered file is replaced by a verified content-addressed copy in SCRIPT_CACHE; with no source, the path is
-    unchanged (there is nothing trustworthy to verify it against)."""
+    tampered file is replaced by a verified content-addressed copy in SCRIPT_CACHE. Without stored source there is
+    nothing trustworthy to verify against, so the row is a cache miss."""
     if not path or not code:
-        return path
+        return None
     digest = hashlib.sha256(code.encode("utf-8")).hexdigest()
 
     def correct(file: Path) -> bool:
@@ -399,6 +404,19 @@ def local_script(path: str | None, code: str | None) -> str | None:
             raise RuntimeError(f"could not materialise script source for {path!r}")
         os.replace(tmp, f)
     return str(f)
+
+
+def _inert_legacy_path(path: str | None, code: str | None) -> str | None:
+    """Legacy rows written before the code column have no executable local path. Keep a path that is absent from
+    this machine only as inert row metadata (execution callers already require Path(path).exists()); never return
+    an existing unverified file."""
+    if not path or code:
+        return None
+    try:
+        missing = not Path(path).exists()
+    except (OSError, ValueError):
+        return None
+    return path if missing else None
 
 
 def now():
@@ -499,15 +517,26 @@ def _reindex_with_conn(c, site: str, version: int, m: dict) -> None:
     c.executemany("INSERT INTO page_fts(site, url, visited, label, doc) VALUES(?,?,?,?,?)", pages)
 
 
+def _lock_activation(c, site: str) -> int | None:
+    """Serialize activation for one site, then read its active row inside that serialization."""
+    if isinstance(c, PG):
+        c.execute("SELECT pg_advisory_xact_lock(hashtext(?))", (f"atlas-activate:{site}",))
+        r = c.execute("SELECT version FROM active WHERE site=? FOR UPDATE", (site,)).fetchone()
+    else:
+        c.execute("BEGIN IMMEDIATE")
+        r = c.execute("SELECT version FROM active WHERE site=?", (site,)).fetchone()
+    return r[0] if r else None
+
+
 @_retry
 def activate(site: str, version: int, reason: str = "verified"):
     with tx() as c:
+        _lock_activation(c, site)
         m = _map_conn(c, site, version)
         if m is None:
             raise ValueError(f"no stored version {version} for {site}")
-        prev = _active_version_conn(c, site)
-        if prev and prev != version:
-            c.execute("UPDATE versions SET status='retired' WHERE site=? AND version=?", (site, prev))
+        c.execute("UPDATE versions SET status='retired' WHERE site=? AND version!=? AND status='active'",
+                  (site, version))
         c.execute("UPDATE versions SET status='active' WHERE site=? AND version=?", (site, version))
         upsert(c, "active", {"site": site, "version": version, "changed_at": now(), "reason": reason})
         _event(c, site, version, "activated", reason)
@@ -517,12 +546,12 @@ def activate(site: str, version: int, reason: str = "verified"):
 @_retry
 def rollback(site: str, to_version: int, reason: str = "manual rollback"):
     with tx() as c:
+        prev = _lock_activation(c, site)
         m = _map_conn(c, site, to_version)
         if m is None:
             raise ValueError(f"no stored version {to_version} for {site}")
-        prev = _active_version_conn(c, site)
-        if prev:
-            c.execute("UPDATE versions SET status='rolled_back' WHERE site=? AND version=?", (site, prev))
+        c.execute("UPDATE versions SET status='retired' WHERE site=? AND version!=? AND status='active'",
+                  (site, to_version))
         c.execute("UPDATE versions SET status='active' WHERE site=? AND version=?", (site, to_version))
         upsert(c, "active", {"site": site, "version": to_version, "changed_at": now(), "reason": reason})
         _event(c, site, to_version, "rollback", f"from v{prev}: {reason}")
@@ -569,7 +598,7 @@ def verified_script(site: str, task_text: str) -> str | None:
     with _borrowed() as c:
         r = c.execute("SELECT s.path, s.code FROM scripts s JOIN active a ON a.site=s.site AND a.version=s.map_version "
                       "WHERE s.site=? AND s.task_key=?", (site, _task_key(task_text))).fetchone()
-    return r and local_script(r[0], r[1])
+    return r and (local_script(r[0], r[1]) or _inert_legacy_path(r[0], r[1]))
 
 
 # --- reuse by task shape -------------------------------------------------------------------------------------------
@@ -615,8 +644,8 @@ def shapes_for(site: str) -> list[dict]:
                 "answer_sig": json.loads(r[5] or "{}"), "example_task": r[6], "uses": r[7], "fails": r[8],
                 "fixed": json.loads(r[9] or "{}"), "fingerprint": json.loads(r[10] or "null") or []} for r in rows]
         for s, r in zip(out, rows):  # verify existing files against the stored source before reusing them
-            s["path"] = local_script(s["path"], r[11])
-    return out
+            s["path"] = local_script(s["path"], r[11]) or _inert_legacy_path(s["path"], r[11])
+    return [s for s in out if s["path"] is not None]
 
 
 @_retry

@@ -29,7 +29,16 @@ import tempfile
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parent.parent
-AUTH_DIR = Path(os.environ.get("ATLAS_AUTH_DIR", ROOT / "data" / "auth"))
+
+
+def _default_auth_dir() -> Path:
+    from .store import data_root
+    configured = os.environ.get("ATLAS_AUTH_DIR")
+    return Path(configured) if configured else data_root() / "data" / "auth"
+
+
+AUTH_DIR = _default_auth_dir()
+_AUTH_DIR_AT_IMPORT = AUTH_DIR
 ANON = "anon"
 SEP = "#"
 
@@ -56,12 +65,27 @@ def validate_path_parts(site: str, state: str) -> None:
         raise ValueError(f"unsafe auth state: {state!r}")
 
 
+def _auth_dir() -> Path:
+    """The auth directory: an explicit AUTH_DIR monkeypatch/override when present, else the current data root."""
+    return Path(AUTH_DIR) if AUTH_DIR != _AUTH_DIR_AT_IMPORT else _default_auth_dir()
+
+
 def current_storage_state() -> str | None:
     """The active storage-state file for this context, falling back to the process environment."""
     value = _STORAGE_STATE.get()
     if value is not _UNSET:
-        return value
+        return value or None
     return os.environ.get("ATLAS_STORAGE_STATE") or None
+
+
+@contextlib.contextmanager
+def anonymous():
+    """Explicitly anonymous execution: ignore even a process-wide ATLAS_STORAGE_STATE in this context."""
+    token = _STORAGE_STATE.set("")
+    try:
+        yield
+    finally:
+        _STORAGE_STATE.reset(token)
 
 
 def _private_file(path) -> None:
@@ -114,7 +138,7 @@ def storage_state(site: str, state: str) -> dict | None:
     validate_path_parts(site, state)
     if state == ANON:
         return None
-    f = AUTH_DIR / site / f"{state}.json"
+    f = _auth_dir() / site / f"{state}.json"
     if f.exists():
         return json.loads(f.read_text(encoding="utf-8"))
     got = _spider_cookies(site, state)
@@ -197,7 +221,7 @@ def save_interactive(site: str, state: str, url: str | None = None) -> Path:
     from playwright.sync_api import sync_playwright
     from .crawl import UA
     validate_path_parts(site, state)
-    f = AUTH_DIR / site / f"{state}.json"
+    f = _auth_dir() / site / f"{state}.json"
     f.parent.mkdir(parents=True, exist_ok=True)
     with sync_playwright() as pw:
         b = pw.chromium.launch(headless=False)
