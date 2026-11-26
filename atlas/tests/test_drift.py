@@ -309,6 +309,17 @@ def test_moved_domain_finds_and_retargets_the_script(world, tmp_path):
     assert sh and new_site in Path(sh[0]["path"]).read_text()
 
 
+def test_moved_domain_does_not_borrow_a_stale_task_index(world, monkeypatch):
+    old_key = world.seed()
+    with store.tx() as c:
+        c.execute("UPDATE active SET version=2 WHERE site=?", (SITE,))
+    monkeypatch.setattr(store, "active_version", lambda site: 2 if site == SITE else None)
+    assert world.seed(slots={"title": "Another Book"}, task="What does the book 'Another Book' cost?") == old_key
+
+    new_site = "books-new.test"
+    assert drift.intent_candidate(world.task(EX, site=new_site), new_site, []) == (None, {}, "", "")
+
+
 def test_moved_domain_wrong_match_falls_through(world):
     """A similar task on an unrelated site must not borrow the script: preflight sees a different
     page and the task falls through to automap + write, never returning the wrong answer."""

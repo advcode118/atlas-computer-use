@@ -5,7 +5,7 @@ exists (CI).
   python -m eval.replay_lib import --into NEW.db [--lib eval/replay_lib.json]
 
 export reads a library DB READ-ONLY and writes, per indexed task, exactly what globe's lookups need
-(store.indexed_task -> shapes_for -> active version; reuse_check -> store.get map, shape template, answer_sig):
+(store.indexed_task -> active task/shape binding; reuse_check -> store.get map, shape template, answer_sig):
   sites:  site -> {active map version, map sha}. The map itself is NOT copied: import reads the committed export
           atlas/maps/<site>/v<N>.json and checks its sha against the DB's.
   shapes: shape rows (shape, template, slots, fixed, answer_sig, example_task, fingerprint) + the verified script.
@@ -94,17 +94,18 @@ def _export(c: sqlite3.Connection, out: Path, atlas: Path) -> dict:
             sites[site] = {"map_version": v, "map_sha": sha}
     rows = c.execute("SELECT t.site, t.task_key, t.shape_key, t.params_json, t.answer_sig_json, s.shape, s.template, "
                      "s.slots_json, s.path, s.map_version, s.answer_sig_json, s.example_task, s.fixed_json, s.code, "
-                     "s.fingerprint_json FROM task_index t JOIN shapes s ON s.site=t.site AND s.shape_key=t.shape_key "
+                     "s.fingerprint_json, t.map_version FROM task_index t "
+                     "JOIN shapes s ON s.site=t.site AND s.shape_key=t.shape_key "
                      "ORDER BY t.site, t.task_key").fetchall()
-    for (site, tkey, skey, params, tsig, shape, tmpl, slots, path, mv, ssig, ex, fixed, code, fp) in rows:
+    for (site, tkey, skey, params, tsig, shape, tmpl, slots, path, mv, ssig, ex, fixed, code, fp, task_mv) in rows:
         if "#" in site:
             skipped["signed_in_tasks"] += 1
             continue
         if site not in sites:
             skipped[site_ok.get(site) or "map_not_committed_tasks"] += 1
             continue
-        if mv is not None and mv != sites[site]["map_version"]:
-            skipped["stale_shape_tasks"] += 1  # globe would not see it either (shapes_for joins on the active version)
+        if (task_mv is not None and task_mv != sites[site]["map_version"]) or (mv is not None and mv != task_mv):
+            skipped["stale_shape_tasks"] += 1  # indexed_task would not replay this binding
             continue
         k = f"{site}|{skey}"
         if k not in shapes:
