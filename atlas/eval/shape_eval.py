@@ -102,17 +102,26 @@ def run_one(task: dict, phase: str, model: str) -> dict:
             "ts": time.strftime("%Y-%m-%dT%H:%M:%S")}
 
 
-def batch_phase(todo: list[dict], ph: str, model: str, concurrency: int, record) -> None:
-    """One phase through solve_batch. With ATLAS_MATCH_BATCH=1 rows are recorded only once solve_batch has settled
-    the batch match calls, so each row has its share of the calls it used."""
+def batch_phase(todo: list[dict], ph: str, model: str, concurrency: int, record, settled) -> None:
+    """One phase through solve_batch. Each row is written locally as it finishes (record(row, log=...)), so an
+    interrupted phase resumes without rerunning finished tasks. With ATLAS_MATCH_BATCH=1 a batch match call's $ is
+    only known once solve_batch has settled it: settled(rows) then gets the rows with their share."""
     from atlas import batch
     from atlas.scriptgen import MATCH_BATCH_ON
     defer = MATCH_BATCH_ON()
     rs = batch.solve_batch(todo, model, concurrency=concurrency, per_site=2,
-                           solve=lambda t: run_one(t, ph, model) if defer else record(run_one(t, ph, model)))
-    for r in rs if defer else []:
-        if "phase" in r:  # a crashed solve (spend cap, lost login) is not a row, as without batch matching
-            record({k: v for k, v in r.items() if k != "batch"})
+                           solve=lambda t: record(run_one(t, ph, model), log=not defer))
+    if defer:  # a crashed solve (spend cap, lost login) is not a row, as without batch matching
+        settled([{k: v for k, v in r.items() if k != "batch"} for r in rs if "phase" in r])
+
+
+def resettle(rows: list[dict], new: list[dict], out: Path) -> None:
+    """Swaps settled rows in for their first write and rewrites the results file with them."""
+    by = {(r["phase"], r["task_id"]): r for r in new}
+    rows[:] = [by.get((r["phase"], r["task_id"]), r) for r in rows]
+    tmp = out.with_suffix(out.suffix + ".tmp")
+    tmp.write_text("".join(json.dumps(r, ensure_ascii=False) + "\n" for r in rows), encoding="utf-8")
+    tmp.replace(out)
 
 
 def _pct(xs, q):
@@ -195,16 +204,23 @@ def main() -> None:
     walls = {}
     lock = threading.Lock()
 
-    def record(row):
+    def record(row, log=True):
         with lock:
             rows.append(row)
             with out.open("a", encoding="utf-8") as fh:
                 fh.write(json.dumps(row, ensure_ascii=False) + "\n")
-            store.log_run_opt_in(row)
+            if log:
+                store.log_run_opt_in(row)
             mark = {True: "OK ", False: "BAD", None: " --"}[row["correct"]] + ("  FALSE-ACCEPT" if row["false_accept"] else "")
             print(f"  {row['phase']} {mark} {row['task_id']:<40} {row['path']:<6} {row['llm_calls']} calls "
                   f"${row['usd']:.4f} {row['latency_s']}s {str(row['answer'])[:40]!r}", flush=True)
         return row
+
+    def settled(new):
+        with lock:
+            resettle(rows, new, out)
+        for r in new:
+            store.log_run_opt_in(r)
 
     for ph in (a.phases.split(",") if a.batch else []):
         todo = [t for t in tasks_for(ph, ids) if (ph, t["id"]) not in done]
@@ -212,7 +228,7 @@ def main() -> None:
             print(f"STOP: run spent ${spent() - start_spent:.4f} >= ${a.max_usd}", flush=True)
             break
         t_ph = time.perf_counter()
-        batch_phase(todo, ph, a.model, a.batch, record)
+        batch_phase(todo, ph, a.model, a.batch, record, settled)
         walls[ph] = round(time.perf_counter() - t_ph, 1)
         print(f"phase {ph} done in {walls[ph]:.0f}s", flush=True)
     for ph in ([] if a.batch else a.phases.split(",")):
