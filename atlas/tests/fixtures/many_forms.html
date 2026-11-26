@@ -1,0 +1,59 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <title>Many forms</title>
+</head>
+<body>
+  <h1>Eight visible forms plus one hidden</h1>
+  <form id="form-1" method="get" action="/search">
+    <label>Query <input name="q" type="search"></label>
+    <button type="submit">Search</button>
+  </form>
+  <form id="form-2" method="get" action="/filter">
+    <label>Location <input name="loc" type="text"></label>
+    <button type="submit">Filter</button>
+  </form>
+  <form id="form-3" method="post" action="/book">
+    <label>Date <input name="date" type="date"></label>
+    <label>Party <input name="party" type="number"></label>
+    <button type="submit">Book</button>
+  </form>
+  <form id="form-4" method="get" action="/subscribe">
+    <label>Email <input name="email" type="email"></label>
+    <button type="submit">Subscribe</button>
+  </form>
+  <form id="form-5" method="post" action="/contact">
+    <label>Message <textarea name="msg"></textarea></label>
+    <button type="submit">Send</button>
+  </form>
+  <form id="form-6" method="get" action="/sort">
+    <label>Order
+      <select name="order">
+        <option>Newest</option>
+        <option>Price</option>
+      </select>
+    </label>
+    <button type="submit">Sort</button>
+  </form>
+  <form id="form-7" method="post" action="/cart">
+    <input type="hidden" name="sku" value="abc">
+    <label>Qty <input name="qty" type="number"></label>
+    <button type="submit">Add</button>
+  </form>
+  <form id="form-8" method="get" action="/wide">
+    <!-- 30 named inputs: the per-form field cap of 24 should still apply. -->
+    <input name="f01"><input name="f02"><input name="f03"><input name="f04"><input name="f05">
+    <input name="f06"><input name="f07"><input name="f08"><input name="f09"><input name="f10">
+    <input name="f11"><input name="f12"><input name="f13"><input name="f14"><input name="f15">
+    <input name="f16"><input name="f17"><input name="f18"><input name="f19"><input name="f20">
+    <input name="f21"><input name="f22"><input name="f23"><input name="f24"><input name="f25">
+    <input name="f26"><input name="f27"><input name="f28"><input name="f29"><input name="f30">
+    <button type="submit">Go</button>
+  </form>
+  <form id="form-hidden" method="get" action="/hidden" style="display:none">
+    <input name="secret">
+    <button type="submit">Hidden</button>
+  </form>
+</body>
+</html>

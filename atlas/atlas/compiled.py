@@ -134,12 +134,25 @@ def walk(n):
 
 
 def page_text(root: Node) -> str:
-    """Headings first, then main || body, 8000 chars: the same composition the browser path grades on."""
+    """Headings first, then main || body, 200,000 chars (PAGE_TEXT_GRADE_CAP): what the browser path grades on."""
     heads = [norm(text_of(n)) for n in walk(root) if n.tag in ("h1", "h2", "h3", "h4", "h5", "h6")]
     main = next((n for n in walk(root) if n.tag == "main"), None) or next((n for n in walk(root) if n.tag == "body"), root)
     body = "\n".join(norm(line) for line in text_of(main).split("\n") if line.strip())
     heads = "\n".join(h for h in heads[:400] if h)
-    return ((heads + "\n" + body) if heads and body else (heads or body))[:8000]
+    return ((heads + "\n" + body) if heads and body else (heads or body))[:200000]
+
+
+def answer_around(full: str, ans, width: int = 3000) -> str:
+    """The text around the answer's first occurrence in the whole body (same as rt.ANSWER_AROUND_JS)."""
+    flat = " ".join(full.split())
+    i = flat.casefold().find(" ".join(str(ans).split()).casefold())
+    return "" if i < 0 else flat[max(0, i - width): i + len(str(ans)) + width]
+
+
+def page_full(root: Node) -> str:
+    """The whole main || body text (Atlas's own grounding on long pages; graders read page_text)."""
+    main = next((n for n in walk(root) if n.tag == "main"), None) or next((n for n in walk(root) if n.tag == "body"), root)
+    return "\n".join(norm(l) for l in text_of(main).split("\n") if l.strip())[:400000]
 
 
 def selector_for(n: Node) -> dict:
@@ -600,7 +613,10 @@ def replay(entry: dict) -> dict:
     root = parse(html) if html else None
     ans, hits = extract(root, entry) if root else (None, 0)
     title = next((norm(text_of(n)) for n in walk(root) if n.tag == "title"), "") if root else ""
-    return {"answer": ans, "final_url": url, "final_text": page_text(root) if root else "", "final_title": title,
+    text = page_text(root) if root else ""
+    around = answer_around(page_full(root), ans) if root and ans and len(text) >= 200000 else ""
+    return {"answer": ans, "final_url": url, "final_text": text, "final_title": title,
+            **({"full_text": around} if around else {}),
             "error": None if ans else f"selector matched {hits} {'pieces' if entry.get('context') else 'elements'} "
                                       f"(status {status})",
             "run_s": round(time.perf_counter() - t0, 3), "http": True}

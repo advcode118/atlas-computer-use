@@ -20,6 +20,8 @@ the final page. Once verified, Atlas reuses it:
 - DOM/network drift is checked, small script breakage can be patch-healed, and broken page templates can be
   re-mapped into a new rollbackable version.
 
+What's next: see [plan/LAUNCH.md](plan/LAUNCH.md).
+
 The original deterministic planner/DSL path is still present as the legacy `gen` arm, but it is no longer the
 product: the 19 Nov review showed that deterministic generation covered only about a quarter of realistic dev3
 tasks. The current path is model-written, map-grounded, verified and reused.

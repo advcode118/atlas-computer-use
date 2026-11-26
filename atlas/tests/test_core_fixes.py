@@ -792,6 +792,7 @@ def test_claude_short_lock_reservation_blocks_concurrent_overspend_and_reconcile
     monkeypatch.setattr(llm, "CLAUDE_RESERVE_USD", 0.5)
     monkeypatch.setattr(llm, "CLAUDE_CAP_USD", 0.5)
     monkeypatch.setattr(shutil, "which", lambda name: "/bin/claude")
+    monkeypatch.setattr(llm, "_auth_ok", [{"authMethod": "oauth_token"}])
     started = threading.Event()
     finish = threading.Event()
 
@@ -799,6 +800,7 @@ def test_claude_short_lock_reservation_blocks_concurrent_overspend_and_reconcile
         started.set()
         assert finish.wait(2)
         return subprocess.CompletedProcess(args[0], 0, stdout=json.dumps(
+            {"type": "system", "subtype": "init", "apiKeySource": "none"}) + "\n" + json.dumps(
             {"result": '{"ok": true}', "total_cost_usd": 0.02, "usage": {"input_tokens": 1}}), stderr="")
 
     monkeypatch.setattr(subprocess, "run", fake_run)
@@ -832,6 +834,7 @@ def test_claude_pre_send_failure_releases_reservation(tmp_path, monkeypatch):
     monkeypatch.setattr(llm, "CLAUDE_LEDGER", claude_ledger)
     monkeypatch.setattr(llm, "LEDGER", tmp_path / "openai-spend.json")
     monkeypatch.setattr(shutil, "which", lambda name: "/bin/claude")
+    monkeypatch.setattr(llm, "_auth_ok", [{"authMethod": "oauth_token"}])
 
     def missing_binary(*args, **kwargs):
         raise FileNotFoundError("claude")
@@ -1091,6 +1094,7 @@ def test_claude_cli_receives_cap_bounded_budget_and_missing_cost_charges_it(tmp_
     monkeypatch.setattr(llm, "CLAUDE_RESERVE_USD", 0.5)
     monkeypatch.setattr(llm, "CLAUDE_CAP_USD", 0.75)
     monkeypatch.setattr(shutil, "which", lambda name: "/bin/claude")
+    monkeypatch.setattr(llm, "_auth_ok", [{"authMethod": "oauth_token"}])
     # Remaining $0.15 < reserve $0.50: must refuse BEFORE invoking CLI so one call cannot exceed cap.
     with pytest.raises(llm.BudgetExceeded):
         llm.claude_call("claude-sonnet", "s", "u")
@@ -1101,7 +1105,8 @@ def test_claude_cli_receives_cap_bounded_budget_and_missing_cost_charges_it(tmp_
 
     def fake_run(*args, **kwargs):
         commands.append(args[0])
-        return subprocess.CompletedProcess(args[0], 0, stdout=json.dumps({"result": '{"ok": true}'}), stderr="")
+        output = json.dumps({"type": "system", "subtype": "init", "apiKeySource": "none"})
+        return subprocess.CompletedProcess(args[0], 0, stdout=output + "\n" + json.dumps({"result": '{"ok": true}'}), stderr="")
 
     monkeypatch.setattr(subprocess, "run", fake_run)
     got = llm.claude_call("claude-sonnet", "s", "u")

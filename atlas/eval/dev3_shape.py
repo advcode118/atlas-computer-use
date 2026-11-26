@@ -23,6 +23,7 @@ import os
 # ATLAS_SHAPE_TASKS: another task file in the same schema (e.g. eval/tasks/new15.json, new sites).
 TASKS_FILE = Path(os.environ.get("ATLAS_SHAPE_TASKS") or Path(__file__).resolve().parent / "tasks" / "dev3_shape.json")
 VARIANTS = ("reworded", "new_value")
+EXT_VARIANTS = VARIANTS + ("original",)  # an ATLAS_SHAPE_TASKS set may carry its own originals
 NV_SKIPPED = {
     "dev3_value_khronos_gl46": "the OpenGL page states one spec release date only (4.6 and GLSL 4.60 share it); the "
                                "sibling Khronos API pages checked (OpenGL ES, OpenCL, WebGL, Vulkan) state none",
@@ -40,8 +41,9 @@ def load_shape_tasks(variant=None) -> list[dict]:
     variant: None (all), "reworded" or "new_value". cu_task excludes base_id/variant/evidence, so it is exactly a
     dev3-schema cu_task; the evidence stays available under task["evidence"].
     """
-    if variant is not None and variant not in VARIANTS:
-        raise ValueError(f"variant must be one of {VARIANTS} or None, not {variant!r}")
+    allowed = EXT_VARIANTS if os.environ.get("ATLAS_SHAPE_TASKS") else VARIANTS
+    if variant is not None and variant not in allowed:
+        raise ValueError(f"variant must be one of {allowed} or None, not {variant!r}")
     answer_format = _cu()["answer_format"]
     out = []
     for row in json.loads(TASKS_FILE.read_text(encoding="utf-8")):

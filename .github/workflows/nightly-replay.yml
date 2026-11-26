@@ -1,0 +1,104 @@
+name: Nightly replay
+
+on:
+  schedule:
+    - cron: "0 2 * * *"
+  workflow_dispatch:
+    inputs:
+      site:
+        description: "Sweep only this site (empty = all sites)"
+        required: false
+        default: ""
+        type: string
+
+permissions:
+  contents: read
+
+concurrency:
+  group: nightly-replay
+  cancel-in-progress: false
+
+jobs:
+  sweep:
+    name: Zero-call replay sweep
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    # shell: bash adds -eo pipefail (the default `bash -e` has no pipefail), so a
+    # globe exit 2 (missing/too-small library) survives `| tee` and fails the job.
+    defaults:
+      run:
+        shell: bash
+    steps:
+      - uses: actions/checkout@v4
+
+      # The sweep needs no secrets and no model calls: fail loudly if any leaked in.
+      - name: Assert no secrets
+        run: |
+          for v in OPENAI_API_KEY ANTHROPIC_API_KEY ATLAS_DB_URL; do
+            if [ -n "${!v}" ]; then
+              echo "::error::$v is set; the nightly replay needs no secrets and makes no model calls"
+              exit 1
+            fi
+          done
+
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+          cache: pip
+
+      - run: pip install -e '.[dev]'
+
+      - run: python -m playwright install --with-deps chromium
+
+      - name: Import the replay library
+        working-directory: atlas
+        run: python -m eval.replay_lib import --into "$RUNNER_TEMP/atlas_ci/replay.db"
+
+      - name: Zero-call replay sweep
+        working-directory: atlas
+        env:
+          ATLAS_DB: ${{ runner.temp }}/atlas_ci/replay.db
+          ATLAS_SCRIPT_CACHE: ${{ runner.temp }}/atlas_ci/script_cache
+          SITE: ${{ inputs.site }}
+        run: |
+          mkdir -p "$RUNNER_TEMP/atlas_ci"
+          if [ -n "$SITE" ]; then
+            EXTRA="--site $SITE --min-scripts 1"
+          else
+            EXTRA="--min-scripts 50"
+          fi
+          python -m eval.globe --ci $EXTRA \
+            --bundles "$RUNNER_TEMP/atlas_ci/bundles" \
+            --run-id "nightly_${GITHUB_RUN_ID}" --json \
+            | tee "$RUNNER_TEMP/atlas_ci/globe.json"
+
+      - name: Job summary
+        if: always()
+        run: |
+          python - <<'PY' >> "$GITHUB_STEP_SUMMARY"
+          import json, os, pathlib
+          ci = pathlib.Path(os.environ["RUNNER_TEMP"]) / "atlas_ci"
+          print("## Nightly zero-call replay\n")
+          try:
+              rep = json.loads((ci / "globe.json").read_text())
+              c = rep["counts"]
+              print(f"pass={c['pass']} drift={c['drift']} broken={c['broken']} "
+                    f"of {rep['total']} scripts, {rep.get('wall_s', '?')}s")
+          except Exception as e:
+              print(f"No sweep results ({type(e).__name__}): the sweep did not finish.")
+          latest = ci / "bundles" / "LATEST.md"
+          if latest.exists():
+              print("\n### Failure bundles\n")
+              print(latest.read_text())
+          PY
+
+      - name: Upload failure bundles
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: failure-bundles-${{ github.run_id }}
+          path: |
+            ${{ runner.temp }}/atlas_ci/bundles
+            ${{ runner.temp }}/atlas_ci/globe.json
+          retention-days: 14
+          if-no-files-found: ignore

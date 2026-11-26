@@ -254,7 +254,8 @@ def main(argv):
     tasks = load_shape_tasks()
     by_id = {t["id"]: t for t in tasks}
     for t in tasks:
-        t["base_answer"] = by_id[t["base_id"] + "__rw"]["cu_task"]["expected_answer"]
+        base = by_id.get(t["base_id"] + "__rw") or by_id[t["base_id"]]  # a set with its own originals (heldout5)
+        t["base_answer"] = base["cu_task"]["expected_answer"]
     if want:
         tasks = [t for t in tasks if want & {t["id"], t["base_id"], t["kind"], t["variant"]}]
     rows, ends = [], {}
