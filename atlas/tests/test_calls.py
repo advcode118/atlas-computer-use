@@ -98,7 +98,8 @@ class World:
             kind, j = "match_batch", {"matches": [{"task": 1, **(self.match or {"key": ""})}]}
         elif system is sg.VERIFIER:
             ans = user.split("Answer returned: ")[1].split("\n")[0].strip("'")
-            kind, j = "verify", {"verdict": self.verdict(ans), "answer_span": "", "reason": "fake", "next": ""}
+            v = self.verdict(ans)
+            kind, j = "verify", {"verdict": v, "answer_span": ans if v == "pass" else "", "reason": "fake", "next": ""}
         else:
             wid = 2 if sg.DIVERSE in user else 1
             kind = f"write{wid}" if kw.get("tag", "").count(":p") else "write"

@@ -104,11 +104,11 @@ def test_get_search_compiles_and_replays_with_the_hop(monkeypatch):
     assert r["answer"] is None and "hop" in r["error"]
 
 
-def test_background_beacon_to_another_host_is_not_a_write(monkeypatch):
+def test_cross_host_post_blocks_compilation(monkeypatch):
     monkeypatch.setattr(c, "fetch", pages({SEARCH_URL: RESULTS, FINAL: DETAILS}))
     log = LOG + [["POST", "https://stats.example.net/collect", False, False]]
     entry, why = c.build(SEARCH, FINAL, "nginx 1.30.7-1", requests=log, params={"package": "nginx"}, wide=True)
-    assert why == "ok"
+    assert entry is None and why != "ok"
 
 
 def test_write_and_submit_scripts_are_refused(monkeypatch):

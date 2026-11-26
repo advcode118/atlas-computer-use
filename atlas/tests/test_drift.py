@@ -87,7 +87,8 @@ class World:
             kind, j = "match", dict(self.match)
         elif system is sg.VERIFIER:
             ans = user.split("Answer returned: ")[1].split("\n")[0].strip("'")
-            kind, j = "verify", {"verdict": self.verdict(ans), "answer_span": "", "reason": "fake", "next": ""}
+            v = self.verdict(ans)
+            kind, j = "verify", {"verdict": v, "answer_span": ans if v == "pass" else "", "reason": "fake", "next": ""}
         elif system is sg.PATCHER:
             kind, j = "patch", dict(self.patch)
         else:
