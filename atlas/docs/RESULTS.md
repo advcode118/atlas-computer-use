@@ -158,7 +158,7 @@ result and its per-task latency excludes mapping.
 |---|---|---:|---:|---:|---:|---:|---:|---:|---:|---:|---:|---:|
 | model-written script, pre-mapped, verified | claude-opus | 40 | 37/40 (92%) | 0 | 3 | 16.0 | 12.0 | 28.8 | 2.12 | 1.12 | 3.9541 | 0.0989 |
 
-One-time mapping for those dev3 sites cost $5.4116 and 112.5 minutes of crawling. The three misses were two unmappable
+One-time mapping for those dev3 sites cost $5.4116 and 112.5 minutes of mapping wall time (crawl + label + verify). The three misses were two unmappable
 bot-blocked sites (adaic.org, linux.die.net) and the MySQL MEDIUMINT verifier-parse bug. The parse bug was fixed and
 its targeted rerun passed, but the original 37/40 table is preserved here. dev3 is still a development set.
 

@@ -4,6 +4,7 @@ import {
   createContext,
   useContext,
   useEffect,
+  useId,
   useLayoutEffect,
   useMemo,
   useRef,
@@ -19,14 +20,27 @@ import type { Baseline, Failure, MappingRow, Row } from "@/data/atlas";
 /* ───────── tooltip ───────── */
 
 type TipRow = [string, string | number];
-type TipState = { title: string; rows: TipRow[]; x: number; y: number } | null;
+type TipState = { owner: string; title: string; rows: TipRow[]; x: number; y: number } | null;
+type TipApi = {
+  owner: string | null;
+  show: (next: NonNullable<TipState>) => void;
+  hide: (owner: string) => void;
+};
 const TOOLTIP_ID = "atlas-chart-tooltip";
-const TipCtx = createContext<(t: TipState) => void>(() => {});
+const TipCtx = createContext<TipApi>({ owner: null, show: () => {}, hide: () => {} });
 
 export function TipLayer({ children }: { children: ReactNode }) {
   const [tip, setTip] = useState<TipState>(null);
   const ref = useRef<HTMLDivElement>(null);
   const [pos, setPos] = useState({ left: 0, top: 0 });
+  const api = useMemo<TipApi>(
+    () => ({
+      owner: tip?.owner ?? null,
+      show: (next) => setTip(next),
+      hide: (owner) => setTip((prev) => (prev?.owner === owner ? null : prev)),
+    }),
+    [tip?.owner],
+  );
   useLayoutEffect(() => {
     if (!tip || !ref.current) return;
     const r = ref.current.getBoundingClientRect();
@@ -37,7 +51,7 @@ export function TipLayer({ children }: { children: ReactNode }) {
     setPos({ left: Math.max(8, left), top: Math.max(8, top) });
   }, [tip]);
   return (
-    <TipCtx.Provider value={setTip}>
+    <TipCtx.Provider value={api}>
       {children}
       {tip && (
         <div ref={ref} id={TOOLTIP_ID} className="tip" role="tooltip" style={pos}>
@@ -55,18 +69,12 @@ export function TipLayer({ children }: { children: ReactNode }) {
 }
 
 function useTip(title: string, rows: TipRow[]) {
-  const set = useContext(TipCtx);
-  const [active, setActive] = useState(false);
-  const show = (x: number, y: number) => {
-    set({ title, rows, x, y });
-    setActive(true);
-  };
-  const hide = () => {
-    set(null);
-    setActive(false);
-  };
+  const { owner: activeOwner, show: setTip, hide: clearTip } = useContext(TipCtx);
+  const owner = useId();
+  const show = (x: number, y: number) => setTip({ owner, title, rows, x, y });
+  const hide = () => clearTip(owner);
   return {
-    "aria-describedby": active ? TOOLTIP_ID : undefined,
+    "aria-describedby": activeOwner === owner ? TOOLTIP_ID : undefined,
     onPointerMove: (e: PointerEvent) => show(e.clientX, e.clientY),
     onPointerLeave: hide,
     onFocus: (e: FocusEvent) => {
