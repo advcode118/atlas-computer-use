@@ -270,14 +270,21 @@ def template_param(wt: str, field: str) -> str | None:
     while i < len(wt):
         two = wt[i:i + 2]
         if two in ("{{", "[["):
-            depth += 1; out.append(two); i += 2; continue
+            depth += 1
+            out.append(two)
+            i += 2
+            continue
         if two in ("}}", "]]"):
             if depth == 0:
                 break
-            depth -= 1; out.append(two); i += 2; continue
+            depth -= 1
+            out.append(two)
+            i += 2
+            continue
         if wt[i] == "|" and depth == 0:
             break
-        out.append(wt[i]); i += 1
+        out.append(wt[i])
+        i += 1
     return "".join(out).strip()
 
 

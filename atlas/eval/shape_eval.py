@@ -90,7 +90,7 @@ def _pct(xs, q):
 
 def summarize(rows: list[dict]) -> str:
     from eval.fault import classify_rows
-    classify_rows(rows)  # rows from before 21 Nov have no fault field: probe the site now
+    classify_rows(rows, probe_live=False)  # offline aggregation uses only external evidence saved in the row
     L = ["Pass counts only tasks the site let us attempt: rows that failed because the site was down or challenged "
          "us (external) are left out of n. Every other failure is ours.", "",
          "| phase | n (ours) | pass | ours failed | external | false accepts | exact / shape / write | calls/task | "
@@ -144,7 +144,7 @@ def main() -> None:
         fresh_store()
         out.unlink(missing_ok=True)
     store.DB = EVAL_DB
-    rows = [json.loads(l) for l in out.read_text(encoding="utf-8").splitlines() if l.strip()] if out.exists() else []
+    rows = [json.loads(line) for line in out.read_text(encoding="utf-8").splitlines() if line.strip()] if out.exists() else []
     done = {(r["phase"], r["task_id"]) for r in rows}
     ids = set(a.tasks.split(",")) if a.tasks else None
     start_spent = llm.spent()

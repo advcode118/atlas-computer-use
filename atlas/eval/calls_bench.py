@@ -182,7 +182,7 @@ def bench_e2e(a, mode) -> None:
         out.unlink(missing_ok=True)
         for db in dbs.values():
             make(db)
-    rows = [json.loads(l) for l in out.read_text(encoding="utf-8").splitlines() if l.strip()] if out.exists() else []
+    rows = [json.loads(line) for line in out.read_text(encoding="utf-8").splitlines() if line.strip()] if out.exists() else []
     done = {(r["task_id"], r["arm"]) for r in rows}
     t0 = llm.spent()
     print(f"spent before ${t0:.4f} (cap ${llm.CAP_USD}); run cap ${a.max_usd}", flush=True)

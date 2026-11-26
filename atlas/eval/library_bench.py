@@ -14,9 +14,7 @@ from __future__ import annotations
 import argparse
 import json
 import shutil
-import statistics
 import sys
-import time
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -76,7 +74,7 @@ def main() -> None:
                 fh.write(json.dumps(row, ensure_ascii=False) + "\n")
             print(f"  {phase} {'OK ' if row['correct'] else 'BAD'}{' FALSE-ACCEPT' if row['false_accept'] else ''} "
                   f"{t['id']:<40} {row['path']:<6} {row['llm_calls']} calls {row['latency_s']}s", flush=True)
-    run2 = [json.loads(l) for l in RUN2.read_text(encoding="utf-8").splitlines() if l.strip()]
+    run2 = [json.loads(line) for line in RUN2.read_text(encoding="utf-8").splitlines() if line.strip()]
     ids = {(r["phase"], r["task_id"]) for r in rows}
     before = [r for r in run2 if (r["phase"], r["task_id"]) in ids]
     lib_usd = round(sum(b.get("usd", 0) for b in builds), 4)

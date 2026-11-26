@@ -4,24 +4,29 @@ version = "0.1.0"
 description = "Atlas: durable site maps for browser agents."
 readme = "README.md"
 requires-python = ">=3.11"
-dependencies = ["playwright>=1.49"]
+dependencies = ["playwright>=1.49", "httpx>=0.27"]
 
 [project.optional-dependencies]
 dev = ["pytest>=8", "ruff==0.17.5"]
+postgres = ["psycopg[binary]>=3.2"]
+
+[project.scripts]
+atlas = "atlas.cli:main"
 
 [build-system]
 requires = ["setuptools>=61"]
 build-backend = "setuptools.build_meta"
 
-# Nothing at the repo root is an installable package any more (the Atlas package
-# lives under atlas/atlas and is run from that directory). Disable auto-discovery.
 [tool.setuptools]
-packages = []
+package-dir = {"" = "atlas"}
+packages = ["atlas"]
+
+[tool.setuptools.package-data]
+atlas = ["digest.js"]
 
 [tool.ruff]
 target-version = "py311"
-# The atlas/ stack follows its own style and is linted separately.
-extend-exclude = ["docs", "atlas"]
+extend-exclude = ["docs", "atlas/generated", "atlas/maps", "atlas/data"]
 
 [tool.ruff.lint]
 select = ["E4", "E7", "E9", "F"]

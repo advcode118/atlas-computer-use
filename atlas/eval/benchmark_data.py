@@ -37,7 +37,7 @@ STEPS = ["reuse_lookup", "match_llm", "map_context", "write_llm", "exec", "verif
 
 def jl(name: str) -> list[dict]:
     p = RES / name
-    return [json.loads(l) for l in p.read_text(encoding="utf-8").splitlines() if l.strip()] if p.exists() else []
+    return [json.loads(line) for line in p.read_text(encoding="utf-8").splitlines() if line.strip()] if p.exists() else []
 
 
 def q(xs, p):

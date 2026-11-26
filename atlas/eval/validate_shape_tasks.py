@@ -48,32 +48,50 @@ def _js_click(page, sel):
 
 
 def drive_textbox(page, v):
-    page.fill("#userName", v["name"]); page.fill("#userEmail", v["email"])
-    _js_click(page, "#submit"); page.wait_for_selector("#output #name")
+    page.fill("#userName", v["name"])
+    page.fill("#userEmail", v["email"])
+    _js_click(page, "#submit")
+    page.wait_for_selector("#output #name")
 
 
 def drive_practice(page, v):
-    page.fill("#firstName", "Alex"); page.fill("#lastName", "Example")
-    _js_click(page, "#gender-radio-3"); page.fill("#userNumber", "0123456789")
-    _js_click(page, "#submit"); page.wait_for_selector("#example-modal-sizes-title-lg")
+    page.fill("#firstName", "Alex")
+    page.fill("#lastName", "Example")
+    _js_click(page, "#gender-radio-3")
+    page.fill("#userNumber", "0123456789")
+    _js_click(page, "#submit")
+    page.wait_for_selector("#example-modal-sizes-title-lg")
 
 
 def drive_formy(page, v):
-    page.fill("#first-name", "Alex"); page.fill("#last-name", "Example"); page.fill("#job-title", "Tester")
-    page.click("a.btn.btn-lg.btn-primary"); page.wait_for_url("**/thanks"); page.wait_for_selector(".alert-success")
+    page.fill("#first-name", "Alex")
+    page.fill("#last-name", "Example")
+    page.fill("#job-title", "Tester")
+    page.click("a.btn.btn-lg.btn-primary")
+    page.wait_for_url("**/thanks")
+    page.wait_for_selector(".alert-success")
 
 
 def drive_blazedemo(page, v):
-    page.select_option("select[name=fromPort]", "Boston"); page.select_option("select[name=toPort]", "London")
+    page.select_option("select[name=fromPort]", "Boston")
+    page.select_option("select[name=toPort]", "London")
     # BlazeDemo answers "Rate exceeded" (HTTP 429) to quick multi-page flows: wait 5 s per step.
-    time.sleep(5); page.click("input[value='Find Flights']"); page.wait_for_url("**/reserve.php"); time.sleep(5)
-    page.click("input[value='Choose This Flight'] >> nth=0"); page.wait_for_url("**/purchase.php"); time.sleep(5)
-    page.fill("#inputName", "Alex Example"); page.click("input[value='Purchase Flight']")
+    time.sleep(5)
+    page.click("input[value='Find Flights']")
+    page.wait_for_url("**/reserve.php")
+    time.sleep(5)
+    page.click("input[value='Choose This Flight'] >> nth=0")
+    page.wait_for_url("**/purchase.php")
+    time.sleep(5)
+    page.fill("#inputName", "Alex Example")
+    page.click("input[value='Purchase Flight']")
     page.wait_for_url("**/confirmation.php")
 
 
 def drive_aito(page, v):
-    page.fill("#name", v["name"]); page.fill("#email", v["email"]); page.fill("#phone", v["phone"])
+    page.fill("#name", v["name"])
+    page.fill("#email", v["email"])
+    page.fill("#phone", v["phone"])
     page.fill("#subject", v["subject"])
     page.fill("#description", "Hello, is a double room free next month? Thanks.")
     page.locator("#contact button, form button").filter(has_text="Submit").first.click()
@@ -81,14 +99,18 @@ def drive_aito(page, v):
 
 
 def drive_guru99(page, v):
-    page.fill("input[name=firstName]", "Alex"); page.fill("input[name=lastName]", "Example")
-    page.fill("input[name=email]", "alexexample"); page.fill("input[name=password]", "Demo1234")
-    page.fill("input[name=confirmPassword]", "Demo1234"); page.click("input[name=submit]")
+    page.fill("input[name=firstName]", "Alex")
+    page.fill("input[name=lastName]", "Example")
+    page.fill("input[name=email]", "alexexample")
+    page.fill("input[name=password]", "Demo1234")
+    page.fill("input[name=confirmPassword]", "Demo1234")
+    page.click("input[name=submit]")
     page.wait_for_selector("text=Thank you for registering.")
 
 
 def drive_origin_tab(page, v):
-    page.click("#demo-tab-origin"); page.wait_for_selector("#demo-tabpane-origin.active, #demo-tabpane-origin.show")
+    page.click("#demo-tab-origin")
+    page.wait_for_selector("#demo-tabpane-origin.active, #demo-tabpane-origin.show")
 
 
 DRIVERS = {"dev3_form_demoqa_textbox": drive_textbox, "dev3_form_demoqa_practice": drive_practice,
@@ -99,45 +121,62 @@ DRIVERS = {"dev3_form_demoqa_textbox": drive_textbox, "dev3_form_demoqa_practice
 
 # new15_interactive.json (ATLAS_SHAPE_TASKS=eval/tasks/new15_interactive.json): login, dialogs, AJAX paging, scroll.
 def _sauce_login(page):
-    page.fill("#user-name", "standard_user"); page.fill("#password", "secret_sauce"); page.click("#login-button")
-    page.wait_for_url("**/inventory.html"); page.wait_for_selector(".inventory_item_name")
+    page.fill("#user-name", "standard_user")
+    page.fill("#password", "secret_sauce")
+    page.click("#login-button")
+    page.wait_for_url("**/inventory.html")
+    page.wait_for_selector(".inventory_item_name")
 
 
 def drive_sauce_product(page, v):
     _sauce_login(page)
     page.locator(".inventory_item_name").filter(has_text=v["product"]).first.click()
-    page.wait_for_url("**/inventory-item.html*"); page.wait_for_selector(".inventory_details_price")
+    page.wait_for_url("**/inventory-item.html*")
+    page.wait_for_selector(".inventory_details_price")
 
 
 def drive_sauce_checkout(page, v):
     _sauce_login(page)
-    page.click("#add-to-cart-sauce-labs-backpack"); page.click("#add-to-cart-sauce-labs-onesie")
-    page.click(".shopping_cart_link"); page.wait_for_url("**/cart.html"); page.click("#checkout")
-    page.fill("#first-name", "Alex"); page.fill("#last-name", "Example"); page.fill("#postal-code", "10001")
-    page.click("#continue"); page.wait_for_url("**/checkout-step-two.html"); page.wait_for_selector(".summary_total_label")
+    page.click("#add-to-cart-sauce-labs-backpack")
+    page.click("#add-to-cart-sauce-labs-onesie")
+    page.click(".shopping_cart_link")
+    page.wait_for_url("**/cart.html")
+    page.click("#checkout")
+    page.fill("#first-name", "Alex")
+    page.fill("#last-name", "Example")
+    page.fill("#postal-code", "10001")
+    page.click("#continue")
+    page.wait_for_url("**/checkout-step-two.html")
+    page.wait_for_selector(".summary_total_label")
 
 
 def drive_js_prompt(page, v):
     page.once("dialog", lambda d: d.accept(v["text"]))
-    page.click("button:has-text('Click for JS Prompt')"); page.wait_for_selector("#result:has-text('You entered')")
+    page.click("button:has-text('Click for JS Prompt')")
+    page.wait_for_selector("#result:has-text('You entered')")
 
 
 def drive_form_auth(page, v):
-    page.fill("#username", "tomsmith"); page.fill("#password", "SuperSecretPassword!"); page.click("button[type=submit]")
-    page.wait_for_url("**/secure"); page.wait_for_selector("text=Logged in as tomsmith")
+    page.fill("#username", "tomsmith")
+    page.fill("#password", "SuperSecretPassword!")
+    page.click("button[type=submit]")
+    page.wait_for_url("**/secure")
+    page.wait_for_selector("text=Logged in as tomsmith")
 
 
 def drive_ajax_page(page, v):
     page.wait_for_selector(".pagination button.page")
     page.click(f".pagination button.page[data-id='{v['page']}']")
-    page.wait_for_selector(f".pagination button.page.active[data-id='{v['page']}']"); page.wait_for_timeout(2500)
+    page.wait_for_selector(f".pagination button.page.active[data-id='{v['page']}']")
+    page.wait_for_timeout(2500)
 
 
 def drive_infinite_scroll(page, v):
     for _ in range(20):
         if page.get_by_text(v["item"], exact=True).count():
             break
-        page.mouse.wheel(0, 20000); page.wait_for_timeout(1500)
+        page.mouse.wheel(0, 20000)
+        page.wait_for_timeout(1500)
     page.get_by_text(v["item"], exact=True).first.wait_for()
 
 
@@ -167,7 +206,8 @@ SETTLE_MS = {"devdocs.io": 5000, "package.elm-lang.org": 2500, "letcode.in": 250
 
 def read(ctx, url, task=None):
     """Load url (and drive it when task needs it); return (final_url, page_text, title)."""
-    page = ctx.new_page(); page.set_default_timeout(25000)
+    page = ctx.new_page()
+    page.set_default_timeout(25000)
     try:
         page.goto(url, wait_until="domcontentloaded")
         try:
@@ -202,7 +242,9 @@ def wrong_value(task, sib, text):
         return task["base_answer"]
     if sib is not None and sib["cu_task"]["expected_answer"].casefold() != exp.casefold():
         return sib["cu_task"]["expected_answer"]
-    fold = lambda s: " ".join(s.split()).casefold()
+    def fold(s):
+        return " ".join(s.split()).casefold()
+
     return next((ln.strip() for ln in text.splitlines() if ln.strip() and fold(exp) not in fold(ln)), "WRONG")
 
 
@@ -254,8 +296,10 @@ def main(argv):
         browser.close()
     print(f"\n{'id':<46} {'kind':<7} {'variant':<10} a  b  c  | a+ (start page + right answer passes?)")
     for r in rows:
-        f = lambda k: " Y" if r.get(k) else " -"
-        print(f"{r['id']:<46} {r['kind']:<7} {r['variant']:<10}{f('a')}{f('b')}{f('c')} | {r.get('a+')}")
+        def mark(key):
+            return " Y" if r.get(key) else " -"
+
+        print(f"{r['id']:<46} {r['kind']:<7} {r['variant']:<10}{mark('a')}{mark('b')}{mark('c')} | {r.get('a+')}")
     for v in ("reworded", "new_value"):
         vs = [r for r in rows if r["variant"] == v]
         print(f"{v}: {sum(r['ok'] for r in vs)}/{len(vs)} valid")

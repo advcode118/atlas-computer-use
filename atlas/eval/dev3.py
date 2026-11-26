@@ -1,6 +1,6 @@
 """Bridge: the CU benchmark's dev3 set (40 public tasks) as Atlas tasks, graded by the CU harness's own grader.
 
-The CU worktree is imported READ-ONLY (default C:/Users/epicd/Projects/cuo-tip3, override with ATLAS_CU_ROOT):
+The CU worktree is imported READ-ONLY (ATLAS_CU_ROOT, else the sibling cuo-tip3 checkout):
 bytecode writing is switched off while its modules load, and every module the grader imports lazily is loaded up
 front, so nothing is written into that tree. Only bench.tasks_dev3 / bench.probe / bench.script_first are used.
 (bench.probe imports bench.tasks, which also defines the val3/heldout3 tasks; this module never touches them.)
@@ -40,35 +40,42 @@ from pathlib import Path
 
 from atlas.sites import site_key
 
-CU_ROOT = Path(os.environ.get("ATLAS_CU_ROOT", r"C:\Users\epicd\Projects\cuo-tip3"))
 KINDS = ("nav", "value", "search", "form", "title", "spa")
 TEXT_CAP = 8000
 _CU = {}
+
+
+def cu_root() -> Path:
+    """The read-only CU benchmark checkout: explicit environment first, then the conventional sibling checkout."""
+    if os.environ.get("ATLAS_CU_ROOT"):
+        return Path(os.environ["ATLAS_CU_ROOT"])
+    return Path(__file__).resolve().parents[3] / "cuo-tip3"
 
 
 def _cu() -> dict:
     """Import the CU grader read-only (no .pyc written into the CU tree)."""
     if _CU:
         return _CU
-    if not (CU_ROOT / "bench" / "probe.py").exists():
-        raise FileNotFoundError(f"CU benchmark not found at {CU_ROOT} (set ATLAS_CU_ROOT)")
+    root = cu_root()
+    if not (root / "bench" / "probe.py").exists():
+        raise FileNotFoundError(f"CU benchmark not found at {root} (set ATLAS_CU_ROOT)")
     old = sys.dont_write_bytecode
     sys.dont_write_bytecode = True
     try:
-        if str(CU_ROOT) not in sys.path:
-            sys.path.insert(0, str(CU_ROOT))  # prepend: must beat a 'bench' package in this repo's own tree
+        if str(root) not in sys.path:
+            sys.path.insert(0, str(root))  # prepend: must beat a 'bench' package in this repo's own tree
         for name in [n for n in sys.modules if n == "bench" or n.startswith("bench.")]:
             mod_file = str(getattr(sys.modules[name], "__file__", "") or "")
-            if not mod_file.startswith(str(CU_ROOT)):
-                del sys.modules[name]  # a different repo's 'bench' got imported first; re-resolve under CU_ROOT
+            if not mod_file.startswith(str(root)):
+                del sys.modules[name]  # a different repo's 'bench' got imported first; re-resolve under root
         import bench.probe as probe
         import bench.script_first as script_first  # grade_observation imports it lazily; load it now, bytecode-free
         from bench.tasks import ANSWER_FORMAT
         from bench.tasks_dev3 import DEV3_TASKS
     finally:
         sys.dont_write_bytecode = old
-    if not Path(probe.__file__).resolve().is_relative_to(CU_ROOT.resolve()):
-        raise ImportError(f"'bench' resolved to {probe.__file__}, not the CU tree {CU_ROOT}")
+    if not Path(probe.__file__).resolve().is_relative_to(root.resolve()):
+        raise ImportError(f"'bench' resolved to {probe.__file__}, not the CU tree {root}")
     _CU.update(probe=probe, script_first=script_first, tasks=DEV3_TASKS, answer_format=ANSWER_FORMAT)
     return _CU
 
@@ -100,7 +107,10 @@ def needs_answer(task: dict) -> bool:
 def observation(run: dict) -> dict:
     """answer / final_url / final_text / error of the last executed script, for baseline and map rows alike."""
     lr = run.get("last_run") or {}
-    pick = lambda k, k2=None: run[k] if run.get(k) is not None else lr.get(k2 or k)
+
+    def pick(key, last_run_key=None):
+        return run[key] if run.get(key) is not None else lr.get(last_run_key or key)
+
     ans = run.get("answer") if run.get("answer") not in (None, "") else lr.get("answer")
     err = run["run_error"] if "run_error" in run else lr.get("error")
     ran = bool(run.get("scripts") or lr or run.get("final_url"))

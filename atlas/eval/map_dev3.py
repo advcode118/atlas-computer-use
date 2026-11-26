@@ -1,20 +1,24 @@
 """Map every dev3 site once (first visit). Config comes only from the tasks' START URLs (no task text, no answers).
 Usage: python eval/map_dev3.py [--sites a,b] [--model gpt-6.1-sol] [--max-pages 60] [--workers 3]"""
-import argparse, json, subprocess, sys, time
+import argparse
+import json
+import os
+import subprocess
+import sys
+import time
+import traceback
 from collections import defaultdict
 from pathlib import Path
 
 HERE = Path(__file__).resolve().parent
 sys.path.insert(0, str(HERE.parent))
-sys.path.insert(0, "C:/Users/epicd/Projects/cuo-tip3")  # read-only import of the CU dev3 task list
 
 
 def dev3_sites():
-    from bench.tasks_dev3 import DEV3_TASKS
-    from atlas.sites import site_key
+    from eval.dev3 import load_tasks
     by = defaultdict(list)
-    for t in DEV3_TASKS:
-        by[site_key(t["start_url"])].append(t["start_url"])
+    for t in load_tasks():
+        by[t["site"]].append(t["start_url"])
     return by
 
 
@@ -38,8 +42,10 @@ def map_one(site, seeds, model, max_pages):
 
 if __name__ == "__main__":
     ap = argparse.ArgumentParser()
-    ap.add_argument("--sites"); ap.add_argument("--model", default="gpt-6.1-sol")
-    ap.add_argument("--max-pages", type=int, default=60); ap.add_argument("--workers", type=int, default=3)
+    ap.add_argument("--sites")
+    ap.add_argument("--model", default="gpt-6.1-sol")
+    ap.add_argument("--max-pages", type=int, default=60)
+    ap.add_argument("--workers", type=int, default=3)
     ap.add_argument("--one")  # internal: map one site in this process
     a = ap.parse_args()
     by = dev3_sites()
@@ -47,7 +53,7 @@ if __name__ == "__main__":
         try:
             print("RESULT " + json.dumps(map_one(a.one, by[a.one], a.model, a.max_pages)), flush=True)
         except Exception as e:
-            import traceback; traceback.print_exc()
+            traceback.print_exc()
             print("RESULT " + json.dumps({"site": a.one, "error": f"{type(e).__name__}: {e}"[:300]}), flush=True)
         sys.exit(0)
     sites = a.sites.split(",") if a.sites else sorted(by)
@@ -56,13 +62,15 @@ if __name__ == "__main__":
     while todo or running:
         while todo and len(running) < a.workers:
             s = todo.pop(0)
-            log = open(HERE / "results" / "dev3_maplogs" / f"{s}.log", "w", encoding="utf-8") if (HERE / "results" / "dev3_maplogs").mkdir(parents=True, exist_ok=True) is None else None
+            log_dir = HERE / "results" / "dev3_maplogs"
+            log_dir.mkdir(parents=True, exist_ok=True)
+            log = open(log_dir / f"{s}.log", "w", encoding="utf-8")
             running.append((s, subprocess.Popen([sys.executable, __file__, "--one", s, "--model", a.model, "--max-pages", str(a.max_pages)],
                                                 stdout=subprocess.PIPE, stderr=log, text=True, encoding="utf-8",
-                                                env={**__import__("os").environ, "PYTHONIOENCODING": "utf-8"})))
+                                                env={**os.environ, "PYTHONIOENCODING": "utf-8"})))
         for s, p in list(running):
             if p.poll() is not None:
-                line = next((l for l in p.stdout.read().splitlines() if l.startswith("RESULT ")), None)
+                line = next((line for line in p.stdout.read().splitlines() if line.startswith("RESULT ")), None)
                 res = json.loads(line[7:]) if line else {"site": s, "error": "no result"}
                 print(json.dumps(res), flush=True)
                 with open(out, "a", encoding="utf-8") as f:

@@ -30,9 +30,12 @@ def test_real_probe_parses_title_and_caches(monkeypatch):
     import importlib
     real = importlib.reload(siteprobe)  # undo the conftest stub for this one test
     calls = []
-    f = lambda u: calls.append(u) or (521, "<html><title>x | 521: Web server is down</title>")
-    a = real.probe("https://down.example/", fetch=f)
-    b = real.probe("https://down.example/", fetch=f)
+
+    def fetch(url):
+        calls.append(url)
+        return 521, "<html><title>x | 521: Web server is down</title>"
+    a = real.probe("https://down.example/", fetch=fetch)
+    b = real.probe("https://down.example/", fetch=fetch)
     assert a["verdict"] == "site_down" and a["title"].endswith("Web server is down") and b is a and len(calls) == 1
 
 
@@ -98,7 +101,6 @@ def test_writer_prompt_matches_the_guard_on_task_given_credentials():
 
 def test_solve_script_stops_after_one_shot_when_the_site_is_down(tmp_path, monkeypatch):
     """FileFormat.Info, 21 Nov: Cloudflare 521; 3 writes per task were spent repairing a server outage."""
-    from pathlib import Path
     monkeypatch.setattr(store, "DB", tmp_path / "t.db")
     monkeypatch.setattr(sg, "OUT", tmp_path / "gen")
     m = {"site": "down.example", "base_url": "https://down.example/", "version": 1, "templates": []}
@@ -122,7 +124,6 @@ def test_solve_script_stops_after_one_shot_when_the_site_is_down(tmp_path, monke
 def test_solve_script_maps_an_unmapped_site_before_writing(tmp_path, monkeypatch):
     monkeypatch.setattr(store, "DB", tmp_path / "t.db")
     seen = []
-    m = {"site": "new.example", "base_url": "https://new.example/", "version": 1, "templates": []}
     monkeypatch.setattr(automap, "ensure_map", lambda site, start: seen.append((site, start)) or (None, {
         "mapped": False, "external": "bot_challenge: HTTP 403 ('Just a moment...')", "error": None, "cost": 0.0}))
     monkeypatch.setattr(store, "get", lambda site: None)
@@ -149,7 +150,6 @@ def test_off_site_urls_catch_a_typo_host():
 def test_verified_exact_repeat_returns_the_verifier_quote(tmp_path, monkeypatch):
     """ESO VLT, 21 Nov: the first run's verifier tightened '1.8-metre' to '1.8m' (not a wrap, so verify_always);
     the exact repeat re-verified but returned the script's raw '1.8-metre' (graded wrong)."""
-    from pathlib import Path
     monkeypatch.setattr(store, "DB", tmp_path / "t.db")
     monkeypatch.setattr(sg, "OUT", tmp_path / "gen")
     site, task_text = "www.eso.org", "Report the diameter of the Auxiliary Telescopes."

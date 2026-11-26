@@ -1,6 +1,5 @@
 """Store backends: the same checks on SQLite (always) and on Postgres (when ATLAS_TEST_PG_URL names a server the tests
 may create throwaway databases on, e.g. postgresql://atlas@127.0.0.1:55432/postgres; skipped otherwise). Offline."""
-import json
 import os
 import sqlite3
 import threading

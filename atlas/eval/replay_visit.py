@@ -14,13 +14,10 @@ import sys
 import time
 from pathlib import Path
 
-ROOT = Path(__file__).resolve().parents[1]
-if str(ROOT) not in sys.path:
-    sys.path.insert(0, str(ROOT))
-
 from atlas import store
 from atlas.scriptgen import execute, grounding
 
+ROOT = Path(__file__).resolve().parents[1]
 FIRST = ROOT / "eval" / "results" / "dev3_script_opus.jsonl"
 RERUN = ROOT / "eval" / "results" / "dev3_script_opus_rerun.jsonl"
 OUT = ROOT / "eval" / "results" / "dev3_replay_visit.jsonl"

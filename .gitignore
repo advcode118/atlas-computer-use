@@ -15,6 +15,4 @@ venv/
 .pytest_cache/
 .mypy_cache/
 .playwright-mcp/
-bench/runs/
-bench/results/
-bench/snapshots/
+.gstack/

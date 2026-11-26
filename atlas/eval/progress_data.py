@@ -17,18 +17,21 @@ import statistics
 import sys
 from pathlib import Path
 
+from eval.dev3 import cu_root
+
 ROOT = Path(__file__).resolve().parents[1]
-ATLAS_RES = Path("C:/Users/epicd/Projects/cuo-atlas/atlas/eval/results")
-SPEED_RES = ROOT / "eval" / "results"
-BU_LUNA = sorted(glob.glob("C:/Users/epicd/Projects/cuo-tip3/bench/runs/control_dev3/probe_20261113_2*.jsonl"))
-SF_LUNA_BEST = "C:/Users/epicd/.t3/worktrees/computeruseoptimisation/t3-b354c643-ce79818f994ca1d6/bench/runs"
+ATLAS_RES = ROOT / "eval" / "results"
+SPEED_RES = ATLAS_RES
+CU_RUNS = cu_root() / "bench" / "runs"
+BU_LUNA = sorted(glob.glob(str(CU_RUNS / "control_dev3" / "probe_20261113_2*.jsonl")))
+SF_LUNA_BEST = CU_RUNS
 EXTERNAL = {"dev3_value_fileformat_snowman", "dev3_search_fileformat_heart"}
 GAVE_UP = re.compile(r"(?i)unable to|could ?n.?t|cannot|can't|not completed|task failed|was blocked|captcha|"
                      r"no thank-you|did not (appear|load)")
 
 
 def _load(p) -> list[dict]:
-    return [json.loads(l) for l in Path(p).read_text(encoding="utf-8").splitlines() if l.strip()]
+    return [json.loads(line) for line in Path(p).read_text(encoding="utf-8").splitlines() if line.strip()]
 
 
 def _pct(xs, q):
@@ -90,7 +93,7 @@ def main(bu_sol: str | None) -> None:
         runs.append(summ(baseline_rows(("gpt-6.1-sol", rep)), f"one-shot script, Sol (rep {rep + 1})", "2026-11-19",
                          "gpt-6.1-sol", "one-shot", "rows stopped by the spend limit removed"))
     # Our earlier approach (main project script_first, Luna): best and typical days
-    sf = sorted(glob.glob(SF_LUNA_BEST + "/**/probe_20261114_16*.jsonl", recursive=True))
+    sf = sorted(glob.glob(str(SF_LUNA_BEST / "**" / "probe_20261114_16*.jsonl"), recursive=True))
     for p in sf[:3]:
         runs.append(summ(probe_rows(p, "script_first"), "script_first (earlier), Luna", "2026-11-14", "gpt-6-luna", "script_first"))
     # Atlas, first visit (phase A) over time

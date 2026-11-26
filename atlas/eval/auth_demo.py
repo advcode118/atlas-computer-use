@@ -56,15 +56,18 @@ def main(map_model: str, script_model: str) -> None:
     cfg["seeds"] = [HOME, HOME + "secure"]
     cfg["probe_terms"] = []
     SITES[SITE] = cfg
-    print("1) map signed out"); map_site(SITE, model=map_model, recrawl=True)
+    print("1) map signed out")
+    map_site(SITE, model=map_model, recrawl=True)
     state_file = auth.AUTH_DIR / SITE / "member.json"
-    print("2) sign in once, save cookies"); sign_in(state_file)
+    print("2) sign in once, save cookies")
+    sign_in(state_file)
     print("3) map signed in")
     map_signed_in(SITE, "member", model=map_model, recrawl=True,
                   cfg_over={"base_url": HOME + "secure", "seeds": [HOME + "secure", HOME]})
     rep["anon_kinds"], rep["member_kinds"] = kinds(SITE), kinds(SITE + "#member")
     rep["member_map_private"] = store.get(SITE + "#member").get("auth")
-    print("anon:", rep["anon_kinds"]); print("member:", rep["member_kinds"])
+    print("anon:", rep["anon_kinds"])
+    print("member:", rep["member_kinds"])
 
     task = {"id": "secure_msg", "site": SITE, "start_url": HOME + "secure",
             "task": "Open the Secure Area and report the sub-heading text shown under its main heading."}
