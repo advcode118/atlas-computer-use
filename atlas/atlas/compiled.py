@@ -27,6 +27,7 @@ ATLAS_HTTP_WIDE=1 (default off) adds two rules, each with the same replay checks
 from __future__ import annotations
 
 import ast
+import inspect
 import ipaddress
 import json
 import os
@@ -419,6 +420,17 @@ def _clear_cookies(client) -> None:
         clear()
 
 
+def _client_kwargs_for(fn, kwargs: dict) -> dict:
+    try:
+        params = inspect.signature(fn).parameters.values()
+    except (TypeError, ValueError):
+        return kwargs
+    if any(p.kind == inspect.Parameter.VAR_KEYWORD for p in params):
+        return kwargs
+    names = {p.name for p in params}
+    return {k: v for k, v in kwargs.items() if k in names}
+
+
 def fetch(url: str, timeout: float = 15.0, allow_hosts=None) -> tuple[str, str, int]:
     """GET with manual redirect validation and transport-layer connection pinning: http(s) only, same
     registrable host unless explicitly allowed, no private/loopback/link-local/reserved addresses (unless
@@ -428,10 +440,9 @@ def fetch(url: str, timeout: float = 15.0, allow_hosts=None) -> tuple[str, str, 
     current, hops = url, 0
     backend = _PinnedNetworkBackend()
     headers = {"User-Agent": UA, "Accept-Language": "en-US,en;q=0.9", "Connection": "close"}
-    client_kwargs = {"follow_redirects": False, "timeout": timeout, "headers": headers}
-    if httpx.Client is _HTTPX_CLIENT:  # narrow test doubles need not implement the transport argument
-        client_kwargs["transport"] = _PinnedHTTPTransport(backend)
-    with httpx.Client(**client_kwargs) as client:
+    client_kwargs = {"follow_redirects": False, "timeout": timeout, "headers": headers,
+                     "transport": _PinnedHTTPTransport(backend)}
+    with httpx.Client(**_client_kwargs_for(httpx.Client, client_kwargs)) as client:
         previous_host = None
         while True:
             ip = _validate_fetch_url(current, origin, allow_hosts)

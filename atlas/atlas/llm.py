@@ -313,15 +313,17 @@ def _claude_reserved(led: dict) -> float:
 
 
 def _claude_reserve(model: str, tag: str, estimate: float) -> tuple[str, float]:
-    """Reserve this call's CLI-enforceable budget: the normal estimate, bounded by the remaining cap."""
+    """Reserve a call's full worst-case estimate only when the remaining cap covers it."""
     reservation = uuid.uuid4().hex
     with _claude_lock:
         led = _claude_load()
         total = round(float(led["usd"]) + _claude_reserved(led), 6)
         remaining = round(CLAUDE_CAP_USD - total, 6)
-        budget = round(min(estimate, remaining), 6)
-        if budget <= 0:
-            raise BudgetExceeded(f"Claude spent/reserved ${total:.4f}; cap ${CLAUDE_CAP_USD} has no budget remaining")
+        if estimate <= 0 or remaining < estimate:
+            raise BudgetExceeded(
+                f"Claude spent/reserved ${total:.4f} + est ${estimate:.4f} > cap ${CLAUDE_CAP_USD}"
+            )
+        budget = round(estimate, 6)
         led["reservations"][reservation] = {"ts": time.strftime("%Y-%m-%dT%H:%M:%S"), "model": model, "tag": tag,
                                             "usd": budget, "status": "reserved"}
         _write_claude_ledger(led)
@@ -371,9 +373,10 @@ def claude_call(model: str, system: str, user: str, *, tag: str = "", json_mode:
     if not exe:
         _claude_finish_reservation(reservation, None, release=True, error="claude CLI not found")
         raise RuntimeError("claude CLI not found")
+    cli_budget = int(budget * 10000) / 10000.0  # floor (never round upward past the reserved budget)
     t0 = time.perf_counter()
     try:
-        p = subprocess.run([exe, "-p", "--model", CLAUDE_MODELS[model], "--max-budget-usd", f"{budget:.4f}",
+        p = subprocess.run([exe, "-p", "--model", CLAUDE_MODELS[model], "--max-budget-usd", f"{cli_budget:.4f}",
                             "--tools", "", "--output-format", "json",
                             "--no-session-persistence", "--strict-mcp-config", "--setting-sources", "",
                             "--system-prompt", system], input=prompt, capture_output=True, text=True, encoding="utf-8",

@@ -282,9 +282,21 @@ def guard(code: str, task_text: str = "") -> None:
             raise GuardError(f"page method not allowed: {n.attr}")
 
 
+def _strip_url_userinfo(url: str) -> str:
+    p = urlparse(url)
+    if not p.username and not p.password:
+        return url
+    host = p.hostname or ""
+    if ":" in host and not host.startswith("["):
+        host = f"[{host}]"
+    netloc = f"{host}:{p.port}" if p.port else host
+    return p._replace(netloc=netloc).geturl()
+
+
 def map_context(m: dict, task_text: str, start_url: str) -> str:
     """The map, with selectors, for a script writer (the DSL planner only sees names)."""
-    L = [f"Site {m['site']} (base {m['base_url']}). START_URL = {start_url}", "Page kinds (URL regex; verified selectors with stability on unseen pages):"]
+    safe_start = _strip_url_userinfo(start_url)
+    L = [f"Site {m['site']} (base {m['base_url']}). START_URL = {safe_start}", "Page kinds (URL regex; verified selectors with stability on unseen pages):"]
     hits, _ = lookup.search(m["site"], task_text, k=8)
     cat = {a["name"]: a for a in catalog(m)}
     hot = {cat[h["action"]].get("template") for h in hits if h["action"] in cat} | {(classify(m, start_url) or {}).get("id")}
@@ -1006,9 +1018,10 @@ def patch_repair(task: dict, site: str, m: dict | None, entry: dict, params: dic
     span = _verifier_span(vj)
     if span:
         res2["answer"] = span
+    healed_sig = verified_answer_sig(raw_ans, res2["answer"])
     if sig_out is not None:
-        sig_out.append(verified_answer_sig(raw_ans, res2["answer"]))
-    store.update_shape_script(site, entry["key"], str(path))
+        sig_out.append(healed_sig)
+    store.update_shape_script(site, entry["key"], str(path), healed_task=task["task"], healed_sig=healed_sig)
     return path, res2
 
 
@@ -1221,18 +1234,23 @@ def solve_script(task: dict, model: str, max_writes: int = 3, verify_model: str 
             out["scripts"].append(ix["path"])
             raw_ans = res.get("answer")
             exact_sig = None
-            why = reuse_check(res, site, m, ix, exact=True)
-            if why is None and always_verify:
-                vj = _verify(task, res, verify_model or model, spend, out, "exact")
-                refusal = verifier_refusal(res, vj)
-                why = None if refusal is None else f"verifier: {refusal}"
-                span = _verifier_span(vj)
-                if why is None and span:
-                    # As on a first write and a shape reuse: the verifier's verbatim quote is the answer. Without
-                    # this an exact repeat returned the script's raw '1.8-metre' where the verified run gave '1.8m'.
-                    res["answer"] = span
+            if always_verify:
+                why = grounding(res, site)
                 if why is None:
-                    exact_sig = verified_answer_sig(raw_ans, res["answer"])
+                    vj = _verify(task, res, verify_model or model, spend, out, "exact")
+                    refusal = verifier_refusal(res, vj)
+                    why = None if refusal is None else f"verifier: {refusal}"
+                    span = _verifier_span(vj)
+                    if why is None and span:
+                        # As on a first write and a shape reuse: the verifier's verbatim quote is the answer.
+                        res["answer"] = span
+                    if why is None:
+                        sig_check = {**ix["answer_sig"], "fix": {**(ix["answer_sig"].get("fix") or {}), "verify_always": False}}
+                        why = sig_mismatch(sig_check, res["answer"], exact=True)
+                    if why is None:
+                        exact_sig = verified_answer_sig(raw_ans, res["answer"])
+            else:
+                why = reuse_check(res, site, m, ix, exact=True)
             if why is None:
                 if out.get("canary") is not None:  # the browser checked a compiled HTTP replay
                     agree = compiled.same_answer(out.pop("canary_answer"), res["answer"])

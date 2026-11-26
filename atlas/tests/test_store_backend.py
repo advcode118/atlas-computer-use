@@ -118,17 +118,14 @@ def test_shape_code_is_stored_and_runs_where_the_file_is_gone(backend, tmp_path)
     store.shape_used("s.org", k, True)
     store.shape_used("s.org", k, False)
     assert (store.shapes_for("s.org")[0]["uses"], store.shapes_for("s.org")[0]["fails"]) == (1, 1)
+    f.write_text("def run(page, params):\n    return 'y'\n", encoding="utf-8")
     store.save_shape("s.org", "price of {title}", "book", {"title": "B"}, str(f), {}, "Price of B?")  # re-verify
     assert store.shapes_for("s.org")[0]["uses"] == 0  # replaced, like INSERT OR REPLACE
 
 
-def test_script_without_source_keeps_old_behaviour(backend):
+def test_script_without_source_is_cache_miss(backend):
     _activate()
-    store.save_verified_script("s.org", "Open  the Docs", "/x.py")  # no such file, no source
-    assert store.verified_script("s.org", "open the docs") == "/x.py"
-    c = store.conn()
-    c.execute("UPDATE active SET version=4 WHERE site='s.org'")
-    c.commit()
+    store.save_verified_script("s.org", "Open  the Docs", "/x.py")  # no such file, no source -> fail closed
     assert store.verified_script("s.org", "open the docs") is None
 
 
@@ -167,9 +164,11 @@ def test_runs_rows(backend, monkeypatch):
     assert [r["task_id"] for r in store.runs("t2")] == ["c", "e"]
 
 
-def test_parallel_writers_lose_nothing(backend):
+def test_parallel_writers_lose_nothing(backend, tmp_path):
     _activate()
-    k = store.save_shape("s.org", "q {x}", None, {"x": "1"}, "/x.py", {}, "q 1")
+    f = tmp_path / "par.py"
+    f.write_text("def run(page, params):\n    return 1\n", encoding="utf-8")
+    k = store.save_shape("s.org", "q {x}", None, {"x": "1"}, str(f), {}, "q 1")
     errs = []
 
     def work():

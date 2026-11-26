@@ -224,21 +224,31 @@ def _stream_request(client, url: str, timeout: float):
     return _as_context(client.stream("GET", url, **_supported_kwargs(client.stream, kwargs)))
 
 
+def _strip_userinfo(url: str) -> str:
+    p = urlparse(url)
+    if not p.username and not p.password:
+        return url
+    host = p.hostname or ""
+    if ":" in host and not host.startswith("["):
+        host = f"[{host}]"
+    netloc = f"{host}:{p.port}" if p.port else host
+    return p._replace(netloc=netloc).geturl()
+
+
 def _fetch_capped(url: str, timeout: float) -> tuple[int, str]:
     """GET with manual redirect validation and at most MAX_BODY_BYTES read from the final response."""
-    current = url
+    current = _strip_userinfo(url)
     backend = _PinnedNetworkBackend()
-    client_kwargs = {"follow_redirects": False, "timeout": timeout}
-    if httpx.Client is _HTTPX_CLIENT:  # narrow test doubles need not implement the transport argument
-        client_kwargs["transport"] = _pinned_transport(backend)
-    with httpx.Client(**client_kwargs) as client:
+    client_kwargs = {"follow_redirects": False, "timeout": timeout, "transport": _pinned_transport(backend)}
+    with httpx.Client(**_supported_kwargs(httpx.Client, client_kwargs)) as client:
         for _ in range(MAX_REDIRECTS + 1):
+            current = _strip_userinfo(current)
             _pin_validated_ip(backend, current)
             with _stream_request(client, current, timeout) as r:
                 with contextlib.suppress(Exception):
                     client.cookies.clear()  # the probe is stateless; redirects do not carry a jar across hosts
                 if r.is_redirect and r.headers.get("location"):
-                    current = urljoin(current, r.headers["location"])
+                    current = _strip_userinfo(urljoin(current, r.headers["location"]))
                     continue
                 body = _read_capped_response(r)
                 encoding = r.encoding or "utf-8"

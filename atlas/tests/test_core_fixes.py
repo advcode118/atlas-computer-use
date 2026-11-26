@@ -488,6 +488,7 @@ def test_mapper_verifier_threads_inherit_signed_in_context(tmp_path, monkeypatch
     state_dir.mkdir(parents=True)
     (state_dir / "member.json").write_text('{"cookies": [], "origins": []}', encoding="utf-8")
     monkeypatch.setattr(auth, "AUTH_DIR", auth_dir)
+    monkeypatch.setitem(mapper.SITES, "example.org#member", {"base_url": "https://example.org/", "allow": ".*", "deny": "a^"})
     monkeypatch.setitem(mapper.SITES, "ctx.org", {"base_url": "https://ctx.org/", "allow": ".*", "deny": "a^"})
     templates = [{"id": f"t{i}", "patterns": [f"/{i}"], "regexes": [rf"^/{i}$"], "examples": [],
                   "n_instances": 1, "fingerprint": {}, "uncertain": []} for i in range(3)]
@@ -509,10 +510,16 @@ def test_mapper_verifier_threads_inherit_signed_in_context(tmp_path, monkeypatch
     monkeypatch.setattr("atlas.verify.verify_template", fake_verify)
     monkeypatch.setattr(mapper.agents, "site_actions", lambda *a, **k: {"actions": [], "usd": 0.0, "rejected": []})
     with auth.signed_in("example.org#member") as state_path:
+        mapper.map_site("example.org#member", activate=False,
+                        crawl_data={"site": "example.org#member", "pages": [], "probes": []},
+                        labeller=fake_labeller, log=lambda *a: None)
+        assert sorted(seen) == [t["id"] for t in templates]
+        assert set(seen.values()) == {state_path}
+        # Mapping a public site key inside an ambient signed-in context must stay strictly anonymous.
+        seen.clear()
         mapper.map_site("ctx.org", activate=False, crawl_data={"site": "ctx.org", "pages": [], "probes": []},
                         labeller=fake_labeller, log=lambda *a: None)
-    assert sorted(seen) == [t["id"] for t in templates]
-    assert set(seen.values()) == {state_path}
+        assert set(seen.values()) == {None}
 
 
 def test_automap_refuses_signed_in_keys_before_probing(monkeypatch):
@@ -1084,6 +1091,12 @@ def test_claude_cli_receives_cap_bounded_budget_and_missing_cost_charges_it(tmp_
     monkeypatch.setattr(llm, "CLAUDE_RESERVE_USD", 0.5)
     monkeypatch.setattr(llm, "CLAUDE_CAP_USD", 0.75)
     monkeypatch.setattr(shutil, "which", lambda name: "/bin/claude")
+    # Remaining $0.15 < reserve $0.50: must refuse BEFORE invoking CLI so one call cannot exceed cap.
+    with pytest.raises(llm.BudgetExceeded):
+        llm.claude_call("claude-sonnet", "s", "u")
+
+    # With sufficient cap, CLI receives floored budget (never rounded upward) and missing cost charges reserve.
+    monkeypatch.setattr(llm, "CLAUDE_RESERVE_USD", 0.14999)
     commands = []
 
     def fake_run(*args, **kwargs):
@@ -1093,10 +1106,10 @@ def test_claude_cli_receives_cap_bounded_budget_and_missing_cost_charges_it(tmp_
     monkeypatch.setattr(subprocess, "run", fake_run)
     got = llm.claude_call("claude-sonnet", "s", "u")
     cmd = commands[0]
-    assert cmd[cmd.index("--max-budget-usd") + 1] == "0.1500"
-    assert got["usd"] == pytest.approx(0.15)
+    assert cmd[cmd.index("--max-budget-usd") + 1] == "0.1499"
+    assert got["usd"] == pytest.approx(0.14999)
     led = json.loads(claude_ledger.read_text(encoding="utf-8"))
-    assert led["usd"] == pytest.approx(0.75) and led["reservations"] == {}
+    assert led["usd"] == pytest.approx(0.74999) and led["reservations"] == {}
     assert led["entries"][-1]["error"] == "Claude CLI did not report its cost"
 
 

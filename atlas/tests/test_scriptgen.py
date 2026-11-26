@@ -60,8 +60,10 @@ def test_verified_script_cache_is_tied_to_active_version(tmp_path, monkeypatch):
     c = store.conn()
     c.execute("INSERT INTO active VALUES ('s.org', 3, 'now', 'test')")
     c.commit()
-    store.save_verified_script("s.org", "Open  the Docs", "/x.py")
-    assert store.verified_script("s.org", "open the docs") == "/x.py"
+    script = tmp_path / "x.py"
+    script.write_text("# verified\n", encoding="utf-8")
+    store.save_verified_script("s.org", "Open  the Docs", str(script))
+    assert store.verified_script("s.org", "open the docs") == str(script)
     c.execute("UPDATE active SET version=4 WHERE site='s.org'")  # re-map / heal -> old scripts are not reused
     c.commit()
     assert store.verified_script("s.org", "open the docs") is None

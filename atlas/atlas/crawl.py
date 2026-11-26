@@ -115,24 +115,28 @@ def visit(page, rec: Recorder, url: str) -> dict:
     return d
 
 
-def probe_request_allowed(method: str, url: str, allow, deny, robots: "Robots") -> bool:
-    """A form-probe request may only be a read-only method inside crawl/robots policy."""
+def probe_request_allowed(method: str, url: str, allow, deny, robots: "Robots", *,
+                          page_url: str | None = None) -> bool:
+    """A form-probe request may only be a read-only method inside crawl/robots policy (and same-origin +
+    non-destructive when checked against the probed page)."""
     if method.upper() not in ("GET", "HEAD", "OPTIONS"):
         return False
     try:
         if urlparse(url).scheme not in ("http", "https"):
             return False
-        return bool(allow.search(url)) and not deny.search(url) and robots.allowed(url)
+        if page_url and not form_action_allowed(page_url, url, allow, deny):
+            return False
+        return bool(allow.search(url)) and not deny.search(url) and not DESTRUCTIVE_FORM_ACTION.search(url) and robots.allowed(url)
     except Exception:
         return False
 
 
-def install_probe_policy_route(page, allow, deny, robots: "Robots"):
+def install_probe_policy_route(page, allow, deny, robots: "Robots", page_url: str | None = None):
     """Fail closed on the probe page before a keystroke can dispatch a write or off-policy navigation."""
     def guard(route):
         try:
             req = route.request
-            ok = probe_request_allowed(req.method, req.url, allow, deny, robots)
+            ok = probe_request_allowed(req.method, req.url, allow, deny, robots, page_url=page_url)
         except Exception:
             ok = False
         if ok:
@@ -140,7 +144,14 @@ def install_probe_policy_route(page, allow, deny, robots: "Robots"):
         else:
             route.abort()
 
+    def close_popup(popup):
+        with contextlib.suppress(Exception):
+            popup.close()
+
     page.route("**/*", guard)
+    if hasattr(page, "on"):
+        with contextlib.suppress(Exception):
+            page.on("popup", close_popup)
     return guard
 
 
@@ -181,7 +192,8 @@ def _probe_one(page, rec, digest, form, inp, term):
         page.goto(digest["url"], wait_until="domcontentloaded", timeout=30000)
         rec.drain()
         if policy:
-            guard = install_probe_policy_route(page, policy["allow"], policy["deny"], policy["robots"])
+            guard = install_probe_policy_route(page, policy["allow"], policy["deny"], policy["robots"],
+                                               page_url=digest["url"])
         page.click(inp["sel"], timeout=5000)
         page.wait_for_timeout(600)  # some sites swap the input for a widget on focus; type into whatever has focus
         page.keyboard.type(term, delay=90)
@@ -195,7 +207,8 @@ def _probe_one(page, rec, digest, form, inp, term):
         out = {"form_sel": form["sel"], "input_sel": inp["sel"], "input_name": inp["name"],
                "action": form["action"], "term": term, "focused_after_click": focused, "typing_requests": typing,
                "landed_url": landed, "submit_requests": rec.drain()}
-        if policy and not probe_request_allowed("GET", landed, policy["allow"], policy["deny"], policy["robots"]):
+        if policy and not probe_request_allowed("GET", landed, policy["allow"], policy["deny"], policy["robots"],
+                                                page_url=digest["url"]):
             out.pop("landed_url", None)
             out["landing_rejected"] = "outside crawl policy"
         return out
@@ -300,7 +313,8 @@ def crawl(site: str, cfg: dict, log=print) -> dict:
                 if ctx:
                     ctx.close()
                     ctx = None
-                ctx = browser.new_context(user_agent=UA, viewport={"width": 1280, "height": 900}, **ctx_kwargs())
+                ctx = browser.new_context(user_agent=UA, viewport={"width": 1280, "height": 900},
+                                          service_workers="block", **ctx_kwargs())
                 page = ctx.new_page()
                 rec = Recorder(page)
                 # Prefer the URL whose shape we've seen least: spreads the crawl over page kinds.
@@ -363,7 +377,8 @@ def crawl(site: str, cfg: dict, log=print) -> dict:
                     continue
                 if ctx:
                     ctx.close()
-                ctx = browser.new_context(user_agent=UA, viewport={"width": 1280, "height": 900}, **ctx_kwargs())
+                ctx = browser.new_context(user_agent=UA, viewport={"width": 1280, "height": 900},
+                                          service_workers="block", **ctx_kwargs())
                 page = ctx.new_page()
                 rec = Recorder(page)
                 try:

@@ -660,3 +660,84 @@ def test_solve_script_treats_non_string_answer_span_as_verifier_refusal(tmp_path
     got = sg.solve_script(task, "fake", max_writes=1)
     assert got["answer"] is None and not got["verified"]
     assert any("answer_span is not a string" in e for e in got["errors"])
+
+
+def test_round3_verify_always_accepts_raw_before_sig_check(tmp_path, monkeypatch):
+    monkeypatch.setattr(store, "DB", tmp_path / "t.db")
+    monkeypatch.setattr(sg, "OUT", tmp_path / "gen")
+    m = {"site": "shop.example", "base_url": "https://shop.example/", "version": 1, "templates": [],
+         "connectors": [], "site_actions": [], "pages": [], "links": []}
+    monkeypatch.setattr(store, "get", lambda s, v=None: m)
+    monkeypatch.setattr(sg, "final_template", lambda mp, u: "item")
+    c = store.conn()
+    c.execute("INSERT INTO active VALUES ('shop.example', 1, 'now', 'test')")
+    c.commit()
+    script = tmp_path / "s.py"
+    script.write_text("# --- end helpers ---\ndef run(page, params):\n    return '120 USD'\n_OBS_JS = 'x'", encoding="utf-8")
+    sig = {**sg.answer_sig("120"), "fix": sg.answer_fix("120 USD", "120")}
+    assert sig["fix"]["verify_always"] is True
+    key = store.save_shape("shop.example", "price of {item}", "item", {"item": "Widget"}, str(script), sig, "Price of Widget?")
+    store.index_task("shop.example", "Price of Widget?", key, {"item": "Widget"}, sig)
+    monkeypatch.setattr(sg, "execute_for_task", lambda *a, **k: {
+        "answer": "120 USD", "final_url": "https://shop.example/p", "final_text": "Widget costs 120 USD", "error": None, "run_s": 0.01
+    })
+    monkeypatch.setattr(sg.llm, "call", lambda *a, **k: {
+        "json": {"verdict": "pass", "answer_span": "120", "reason": "ok", "next": ""},
+        "text": "", "usd": 0.001, "latency_s": 0.01,
+    })
+    got = sg.solve_script({"id": "t", "site": "shop.example", "start_url": "https://shop.example/", "task": "Price of Widget?"},
+                          "fake", reuse=True)
+    assert got["verified"] is True and got["reuse"] == "exact" and got["answer"] == "120"
+
+
+def test_round3_rollback_marks_previous_rolled_back_and_port_export(tmp_path, monkeypatch):
+    monkeypatch.setattr(store, "DB", tmp_path / "t.db")
+    monkeypatch.setattr(store, "EXPORT", tmp_path / "maps")
+    monkeypatch.setattr(store, "EXPORT_PRIVATE", tmp_path / "private")
+    m = {"site": "example.com:8443", "base_url": "https://example.com:8443/", "templates": [], "connectors": []}
+    v1 = store.save("example.com:8443", m, None, [], 0.0)
+    store.activate("example.com:8443", v1)
+    v2 = store.save("example.com:8443", m, v1, [], 0.0)
+    store.activate("example.com:8443", v2)
+    store.rollback("example.com:8443", v1)
+    by_v = {row["version"]: row["status"] for row in store.versions("example.com:8443")}
+    assert by_v[v1] == "active" and by_v[v2] == "rolled_back"
+    assert (tmp_path / "maps" / "example.com%3A8443" / "v1.json").exists()
+
+
+def test_round3_stale_crawl_cache_falls_back_to_legacy_signed_in_name(tmp_path, monkeypatch):
+    monkeypatch.setenv("ATLAS_HOME", str(tmp_path))
+    data_dir = tmp_path / "data"
+    data_dir.mkdir(parents=True)
+    legacy = data_dir / "crawl_example.org#member.json"
+    legacy.write_text('{"pages": []}', encoding="utf-8")
+    assert stale.crawl_cache_path("example.org#member") == legacy
+
+
+def test_round3_userinfo_stripped_from_map_context_and_siteprobe():
+    from atlas import siteprobe
+    m = {"site": "example.com", "base_url": "https://example.com/", "templates": [], "connectors": [], "site_actions": []}
+    ctx = sg.map_context(m, "open page", "https://alice:s3cr3t@example.com/private")
+    assert "alice" not in ctx and "s3cr3t" not in ctx and "https://example.com/private" in ctx
+    assert siteprobe._strip_userinfo("https://alice:s3cr3t@example.com:8443/x") == "https://example.com:8443/x"
+
+
+def test_round3_update_shape_script_persists_healed_sig_and_invalidates_siblings(tmp_path, monkeypatch):
+    monkeypatch.setattr(store, "DB", tmp_path / "t.db")
+    c = store.conn()
+    c.execute("INSERT INTO active VALUES ('s.org', 1, 'now', 'test')")
+    c.commit()
+    p1 = tmp_path / "s1.py"
+    p1.write_text("def run(page, params):\n    return '1'\n", encoding="utf-8")
+    p2 = tmp_path / "s2.py"
+    p2.write_text("def run(page, params):\n    return '2'\n", encoding="utf-8")
+    sig0 = sg.answer_sig("100")
+    key = store.save_shape("s.org", "price of {item}", "item", {"item": "A"}, str(p1), sig0, "Price of A")
+    store.index_task("s.org", "Price of A", key, {"item": "A"}, sig0)
+    store.index_task("s.org", "Price of B", key, {"item": "B"}, sig0)
+    healed = sg.verified_answer_sig("200 USD", "200")
+    store.update_shape_script("s.org", key, str(p2), healed_task="Price of A", healed_sig=healed)
+    ix_a = store.indexed_task("s.org", "Price of A")
+    ix_b = store.indexed_task("s.org", "Price of B")
+    assert ix_a["answer_sig"] == healed
+    assert (ix_b["answer_sig"].get("fix") or {}).get("verify_always") is True

@@ -406,19 +406,6 @@ def local_script(path: str | None, code: str | None) -> str | None:
     return str(f)
 
 
-def _inert_legacy_path(path: str | None, code: str | None) -> str | None:
-    """Legacy rows written before the code column have no executable local path. Keep a path that is absent from
-    this machine only as inert row metadata (execution callers already require Path(path).exists()); never return
-    an existing unverified file."""
-    if not path or code:
-        return None
-    try:
-        missing = not Path(path).exists()
-    except (OSError, ValueError):
-        return None
-    return path if missing else None
-
-
 def now():
     return time.strftime("%Y-%m-%dT%H:%M:%S")
 
@@ -470,7 +457,8 @@ def save(site: str, m: dict, parent: int | None, notes: list[str], cost: float, 
                    json.dumps(notes), json.dumps(diff), cost))
         _event(c, site, v, "saved", status)
     out = EXPORT_PRIVATE if "#" in site else EXPORT  # signed-in maps hold personal data: never in maps/
-    atomic_write_text(out.joinpath(site, f"v{v}.json"), json.dumps(m, indent=1))
+    export_dir = site.replace(":", "%3A")
+    atomic_write_text(out.joinpath(export_dir, f"v{v}.json"), json.dumps(m, indent=1))
     return v
 
 
@@ -550,6 +538,8 @@ def rollback(site: str, to_version: int, reason: str = "manual rollback"):
         m = _map_conn(c, site, to_version)
         if m is None:
             raise ValueError(f"no stored version {to_version} for {site}")
+        if prev is not None and prev != to_version:
+            c.execute("UPDATE versions SET status='rolled_back' WHERE site=? AND version=?", (site, prev))
         c.execute("UPDATE versions SET status='retired' WHERE site=? AND version!=? AND status='active'",
                   (site, to_version))
         c.execute("UPDATE versions SET status='active' WHERE site=? AND version=?", (site, to_version))
@@ -598,7 +588,7 @@ def verified_script(site: str, task_text: str) -> str | None:
     with _borrowed() as c:
         r = c.execute("SELECT s.path, s.code FROM scripts s JOIN active a ON a.site=s.site AND a.version=s.map_version "
                       "WHERE s.site=? AND s.task_key=?", (site, _task_key(task_text))).fetchone()
-    return r and (local_script(r[0], r[1]) or _inert_legacy_path(r[0], r[1]))
+    return r and local_script(r[0], r[1])
 
 
 # --- reuse by task shape -------------------------------------------------------------------------------------------
@@ -644,7 +634,7 @@ def shapes_for(site: str) -> list[dict]:
                 "answer_sig": json.loads(r[5] or "{}"), "example_task": r[6], "uses": r[7], "fails": r[8],
                 "fixed": json.loads(r[9] or "{}"), "fingerprint": json.loads(r[10] or "null") or []} for r in rows]
         for s, r in zip(out, rows):  # verify existing files against the stored source before reusing them
-            s["path"] = local_script(s["path"], r[11]) or _inert_legacy_path(s["path"], r[11])
+            s["path"] = local_script(s["path"], r[11])
     return [s for s in out if s["path"] is not None]
 
 
@@ -694,11 +684,31 @@ def update_shape_template(site: str, key: str, template: str) -> None:
 
 
 @_retry
-def update_shape_script(site: str, key: str, path: str) -> None:
-    """Fix 3: a verified patch replaced the saved script body."""
+def update_shape_script(site: str, key: str, path: str, *, healed_task: str | None = None,
+                        healed_sig: dict | None = None) -> None:
+    """Fix 3: a verified patch replaced the saved script body; persist the healed answer signature and require
+    sibling indexed tasks sharing this shape to re-verify before returning silently."""
     with tx() as c:
-        c.execute("UPDATE shapes SET path=?, code=?, verified_at=? WHERE site=? AND shape_key=?",
-                  (path, read_code(path), now(), site, key))
+        if healed_sig is not None:
+            c.execute("UPDATE shapes SET path=?, code=?, answer_sig_json=?, verified_at=? WHERE site=? AND shape_key=?",
+                      (path, read_code(path), json.dumps(healed_sig), now(), site, key))
+        else:
+            c.execute("UPDATE shapes SET path=?, code=?, verified_at=? WHERE site=? AND shape_key=?",
+                      (path, read_code(path), now(), site, key))
+        healed_key = _task_key(healed_task) if healed_task else None
+        rows = c.execute("SELECT task_key, answer_sig_json FROM task_index WHERE site=? AND shape_key=?",
+                         (site, key)).fetchall()
+        for tkey, sig_raw in rows:
+            if healed_key and tkey == healed_key and healed_sig is not None:
+                c.execute("UPDATE task_index SET answer_sig_json=?, verified_at=? WHERE site=? AND task_key=?",
+                          (json.dumps(healed_sig), now(), site, tkey))
+            else:
+                sig = json.loads(sig_raw or "{}")
+                fix = dict(sig.get("fix") or {})
+                fix["verify_always"] = True
+                sig["fix"] = fix
+                c.execute("UPDATE task_index SET answer_sig_json=? WHERE site=? AND task_key=?",
+                          (json.dumps(sig), site, tkey))
         _event(c, site, None, "script_patched", json.dumps({"shape": key, "path": path}))
 
 

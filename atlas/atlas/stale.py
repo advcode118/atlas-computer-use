@@ -28,8 +28,13 @@ def data_root() -> Path:
 
 
 def crawl_cache_path(site: str) -> Path:
-    """The mapper's crawl cache for one site, under the active data root and safe as a filename on Windows."""
-    return data_root() / "data" / f"crawl_{safe_site_filename(site)}.json"
+    """The mapper's crawl cache for one site, under the active data root and safe as a filename on Windows.
+    Falls back to a pre-upgrade unencoded cache file (e.g. crawl_example.org#member.json) when present."""
+    encoded = data_root() / "data" / f"crawl_{safe_site_filename(site)}.json"
+    if encoded.exists() or ":" in site or "/" in site or "\\" in site:
+        return encoded
+    legacy = data_root() / "data" / f"crawl_{site}.json"
+    return legacy if legacy.exists() else encoded
 
 
 def _fresh_urls(m, t, page, n=2):

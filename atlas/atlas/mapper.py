@@ -2,6 +2,7 @@
 activate if it passes. Also partial re-map of selected templates (used after a staleness check)."""
 from __future__ import annotations
 
+import contextlib
 import contextvars
 import json
 import re
@@ -34,6 +35,15 @@ def map_site(site: str, model: str = "gpt-6.1-sol", recrawl: bool = False, only:
              labeller=None, actions=None) -> dict:
     """labeller/actions: swap the two model steps (default agents.label_templates / agents.site_actions), e.g. the
     code-only versions in nollm_map.py, which map a site with zero model calls."""
+    scope = contextlib.nullcontext() if "#" in site else auth.anonymous()
+    with scope:
+        return _map_site_inner(site, model=model, recrawl=recrawl, only=only, parent=parent, activate=activate,
+                               crawl_data=crawl_data, log=log, labeller=labeller, actions=actions)
+
+
+def _map_site_inner(site: str, model: str = "gpt-6.1-sol", recrawl: bool = False, only: list[str] | None = None,
+                    parent: int | None = None, activate: bool = True, crawl_data: dict | None = None, log=print,
+                    labeller=None, actions=None) -> dict:
     labeller, actions = labeller or agents.label_templates, actions or agents.site_actions
     cfg = SITES[site]
     t_start = time.perf_counter()

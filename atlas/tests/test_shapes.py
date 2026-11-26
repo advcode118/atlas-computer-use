@@ -96,12 +96,14 @@ def test_shape_store_cycle_is_tied_to_active_version(tmp_path, monkeypatch):
     c = store.conn()
     c.execute("INSERT INTO active VALUES ('s.org', 3, 'now', 'test')")
     c.commit()
-    k = store.save_shape("s.org", "price of the book {title}", "book", {"title": "Sharp Objects"}, "/x.py",
+    script = tmp_path / "x.py"
+    script.write_text("# shape script\n", encoding="utf-8")
+    k = store.save_shape("s.org", "price of the book {title}", "book", {"title": "Sharp Objects"}, str(script),
                          answer_sig("£47.82"), TASK)
     assert [s["key"] for s in store.shapes_for("s.org")] == [k]
     store.index_task("s.org", TASK, k, {"title": "Sharp Objects"}, answer_sig("£47.82"))
     ix = store.indexed_task("s.org", "what does the book 'sharp objects'  cost?")
-    assert ix["params"] == {"title": "Sharp Objects"} and ix["path"] == "/x.py"
+    assert ix["params"] == {"title": "Sharp Objects"} and ix["path"] == str(script)
     store.shape_used("s.org", k, True)
     assert store.shapes_for("s.org")[0]["uses"] == 1
     c.execute("UPDATE active SET version=4 WHERE site='s.org'")  # re-map -> shapes and index are not reused
