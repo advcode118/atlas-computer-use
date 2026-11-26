@@ -80,12 +80,16 @@
       for (const d of sample.querySelectorAll('*')) {
         const t = txt(d);
         const tag = d.tagName.toLowerCase();
+        const cell = sample.tagName === 'TR' && d.parentElement === sample && (tag === 'td' || tag === 'th');
         const hasAttr = d.getAttribute('title') || d.getAttribute('alt') || d.getAttribute('href');
         if (!t && !hasAttr && !d.className) continue;
-        if (d.children.length > 2 && tag !== 'a') continue;
-        const rel = one(d);
+        if (d.children.length > 2 && tag !== 'a' && !cell) continue;
+        let rel = one(d);
         if (fseen.has(rel)) continue;
-        if (sample.querySelectorAll(rel).length !== 1) continue;
+        if (sample.querySelectorAll(rel).length !== 1) {
+          if (!cell) continue;
+          rel = `:scope > ${tag}:nth-child(${d.cellIndex + 1})`;
+        }
         fseen.add(rel);
         fields.push({ rel, tag, text: cut(t, 60), title: d.getAttribute('title') || undefined, href: d.getAttribute('href') ? cut(d.getAttribute('href'), 80) : undefined,
           cls: d.className && typeof d.className === 'string' ? cut(d.className, 40) : undefined });

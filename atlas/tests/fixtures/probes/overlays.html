@@ -1,0 +1,26 @@
+<!doctype html>
+<title>Pickup instructions</title>
+<style>
+  #cookie-banner { position: fixed; inset: 0; background: white; z-index: 1; }
+  dialog::backdrop { background: #0008; }
+</style>
+<main>
+  <h1>Pickup instructions</h1>
+  <a href="?details=1">Pickup details</a>
+  <p id="pickup-result" hidden>Collect at counter seven</p>
+</main>
+<section id="cookie-banner" aria-label="Cookies" hidden>
+  <button>Reject all cookies</button>
+</section>
+<dialog id="welcome-modal" aria-label="Welcome">
+  <p>Welcome to the pickup desk.</p>
+  <form method="dialog"><button>Close welcome</button></form>
+</dialog>
+<script>
+  const params = new URLSearchParams(location.search);
+  const banner = document.querySelector("#cookie-banner");
+  if (params.has("cookie")) banner.hidden = false;
+  banner.querySelector("button").addEventListener("click", () => { banner.hidden = true; });
+  if (params.has("modal")) document.querySelector("#welcome-modal").showModal();
+  document.querySelector("#pickup-result").hidden = !params.has("details");
+</script>

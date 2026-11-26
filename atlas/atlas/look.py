@@ -92,6 +92,7 @@ _DOC = r"""body => {
                 .replace(/\s+/g, " ").trim().slice(0, 120),
             nav: !!a.closest("nav,aside,[role=tree],[role=treeitem],[role=navigation],[role=complementary]"),
             hidden: !a.getClientRects().length || getComputedStyle(a).visibility === "hidden",
+            new_tab: a instanceof HTMLAnchorElement && a.target.toLowerCase() === "_blank" && !a.hasAttribute("download"),
             index: anchors.get(a) ?? null
         }];
     });
@@ -513,7 +514,8 @@ class Navigator:
             self.hops += 1
             page_deadline = min(deadline, time.monotonic() + 15)
             try:
-                if action == "click" and link and not link["hidden"] and link["index"] is not None:
+                if (action == "click" and link and not link["hidden"] and link["index"] is not None
+                        and not link.get("new_tab")):
                     page.locator("a[href]").nth(link["index"]).click(timeout=_timeout(page_deadline))
                     page.wait_for_load_state("domcontentloaded", timeout=_timeout(page_deadline))
                 else:
