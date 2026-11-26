@@ -4,6 +4,7 @@ from __future__ import annotations
 import json
 import re
 import sqlite3
+import subprocess
 import threading
 import time
 import urllib.error
@@ -12,7 +13,7 @@ from pathlib import Path
 
 import pytest
 
-from atlas import agents, auth, cluster, crawl, llm, lookup, mapper, migrate, nollm_map, siteprobe, sites, store
+from atlas import agents, automap, auth, cluster, crawl, llm, lookup, mapper, migrate, nollm_map, siteprobe, sites, store
 
 MAP = {"site": "s.org", "base_url": "https://s.org/", "site_actions": [],
        "templates": [
@@ -478,3 +479,420 @@ def test_form_probing_only_uses_search_like_inputs(monkeypatch):
     monkeypatch.setattr(crawl, "_probe_one", lambda page, rec, d, form, inp, term: seen.append((form["sel"], inp["name"], term)) or {})
     crawl.probe_forms(object(), object(), digest, ["lamp"])
     assert seen == [("form.search", "q", "lamp")]
+
+
+def test_mapper_verifier_threads_inherit_signed_in_context(tmp_path, monkeypatch):
+    auth_dir = tmp_path / "auth"
+    state_dir = auth_dir / "example.org"
+    state_dir.mkdir(parents=True)
+    (state_dir / "member.json").write_text('{"cookies": [], "origins": []}', encoding="utf-8")
+    monkeypatch.setattr(auth, "AUTH_DIR", auth_dir)
+    monkeypatch.setitem(mapper.SITES, "ctx.org", {"base_url": "https://ctx.org/", "allow": ".*", "deny": "a^"})
+    templates = [{"id": f"t{i}", "patterns": [f"/{i}"], "regexes": [rf"^/{i}$"], "examples": [],
+                  "n_instances": 1, "fingerprint": {}, "uncertain": []} for i in range(3)]
+    monkeypatch.setattr(mapper.cluster, "build", lambda crawl_data: {"templates": templates, "connectors": []})
+
+    def fake_labeller(todo, pages_by_url, connectors, **kwargs):
+        return {t["id"]: {"label": {"name": t["id"], "purpose": "", "fields": [], "lists": [], "kv": [],
+                                    "connectors": [], "url_params": [], "uncertain": []},
+                          "rejected": [], "usd": 0.0, "latency_s": 0.0} for t in todo}
+
+    barrier = threading.Barrier(len(templates))
+    seen = {}
+
+    def fake_verify(t, label, connectors, shown, log=print):
+        barrier.wait(timeout=2)
+        seen[t["id"]] = auth.current_storage_state()
+        return {"fields": [], "lists": [], "kv": [], "connectors": [], "notes": [], "verified_on": 0, "held_out": 0}
+
+    monkeypatch.setattr("atlas.verify.verify_template", fake_verify)
+    monkeypatch.setattr(mapper.agents, "site_actions", lambda *a, **k: {"actions": [], "usd": 0.0, "rejected": []})
+    with auth.signed_in("example.org#member") as state_path:
+        mapper.map_site("ctx.org", activate=False, crawl_data={"site": "ctx.org", "pages": [], "probes": []},
+                        labeller=fake_labeller, log=lambda *a: None)
+    assert sorted(seen) == [t["id"] for t in templates]
+    assert set(seen.values()) == {state_path}
+
+
+def test_automap_refuses_signed_in_keys_before_probing(monkeypatch):
+    monkeypatch.setenv("ATLAS_AUTOMAP", "1")
+
+    def forbidden_probe(url, **kwargs):
+        raise AssertionError("signed-in automap must not probe anonymously")
+
+    monkeypatch.setattr(siteprobe, "probe", forbidden_probe)
+    got, info = automap.ensure_map("example.com#member", "https://example.com/", mapper=lambda site: {"cost": 0.0})
+    assert got is None
+    assert info == {"mapped": False, "external": None,
+                    "error": "signed-in state must be mapped explicitly with `atlas map --state`", "cost": 0.0}
+
+
+def test_siteprobe_dns_failure_fails_closed(monkeypatch):
+    def no_dns(host, port, type=0):
+        raise siteprobe.socket.gaierror("no such host")
+
+    monkeypatch.setattr(siteprobe.socket, "getaddrinfo", no_dns)
+    monkeypatch.delenv("ATLAS_ALLOW_PRIVATE", raising=False)
+    assert siteprobe._url_error("https://missing.example/") == "dns_resolution_failed"
+    with pytest.raises(ValueError, match="dns_resolution_failed"):
+        siteprobe._fetch_capped("https://missing.example/", 0.1)
+    monkeypatch.setenv("ATLAS_ALLOW_PRIVATE", "1")
+    assert siteprobe._url_error("https://missing.example/") == "dns_resolution_failed"
+
+def test_siteprobe_pins_the_validated_ip_and_preserves_host_and_sni(monkeypatch):
+    def dns(host, port, type=0):
+        assert host == "example.org"
+        return [(2, 1, 6, "", ("93.184.216.34", port or 443))]
+
+    class Resp:
+        def __init__(self, status, location=None):
+            self.status_code = status
+            self.headers = {"location": location} if location else {}
+            self.encoding = "utf-8"
+
+        @property
+        def is_redirect(self):
+            return self.status_code in (301, 302, 303, 307, 308)
+
+        def iter_bytes(self, n):
+            yield b"<html><title>pinned</title></html>"
+
+    class Stream:
+        def __init__(self, resp):
+            self.resp = resp
+
+        def __enter__(self):
+            return self.resp
+
+        def __exit__(self, *args):
+            return False
+
+    calls = []
+
+    class Client:
+        def __init__(self, *args, **kwargs):
+            pass
+
+        def __enter__(self):
+            return self
+
+        def __exit__(self, *args):
+            return False
+
+        def stream(self, method, url, **kwargs):
+            calls.append((method, url, kwargs))
+            return Stream(Resp(302, "/next") if len(calls) == 1 else Resp(200))
+
+    monkeypatch.setattr(siteprobe.socket, "getaddrinfo", dns)
+    monkeypatch.setattr(siteprobe.httpx, "Client", Client)
+    status, body = siteprobe._fetch_capped("https://example.org/start?q=1", 1.0)
+    assert status == 200 and "pinned" in body
+    assert [u for _, u, _ in calls] == ["https://93.184.216.34/start?q=1", "https://93.184.216.34/next"]
+    assert all(k["headers"]["Host"] == "example.org" for _, _, k in calls)
+    assert all(k["extensions"] == {"sni_hostname": "example.org"} for _, _, k in calls)
+
+
+def test_form_policy_short_circuits_before_robots_network_lookup():
+    allow = re.compile(r"^https://example\.org/")
+    deny = re.compile(r"forbidden")
+    calls = []
+
+    class Robots:
+        def allowed(self, url):
+            calls.append(url)
+            return True
+
+    robots = Robots()
+    assert not crawl.form_probe_allowed("https://example.org/search", "https://other.org/results", allow, deny, robots)
+    assert not crawl.form_probe_allowed("https://example.org/search", "/account/delete", allow, deny, robots)
+    assert not crawl.form_probe_allowed("https://example.org/search", "/forbidden", allow, deny, robots)
+    assert not crawl.form_probe_allowed("https://example.org/search", "ftp://example.org/x", allow, deny, robots)
+    assert calls == []
+    assert crawl.form_probe_allowed("https://example.org/search", "/results?q=x", allow, deny, robots)
+    assert calls == ["https://example.org/results?q=x"]
+
+
+def _install_crawl_probe_fakes(monkeypatch, landing_final):
+    seed = "https://example.org/"
+    landing = "https://example.org/search?q=x"
+    visits = []
+
+    class Page:
+        def on(self, *args):
+            pass
+
+    class Context:
+        def new_page(self):
+            return Page()
+
+        def close(self):
+            pass
+
+    class Browser:
+        def new_context(self, **kwargs):
+            return Context()
+
+        def close(self):
+            pass
+
+    class Chromium:
+        def launch(self, headless=True):
+            return Browser()
+
+    class Playwright:
+        chromium = Chromium()
+
+    class PlaywrightContext:
+        def __enter__(self):
+            return Playwright()
+
+        def __exit__(self, *args):
+            return False
+
+    class Robots:
+        def __init__(self, log=print):
+            pass
+
+        def allowed(self, url):
+            return True
+
+        def delay(self, url):
+            return 0.0
+
+    def fake_visit(page, rec, url):
+        visits.append(url)
+        final = landing_final if url == landing else url
+        digest = {"url": final, "status": 200, "load_s": 0.0, "shape": crawl.shape(final),
+                  "link_groups": [], "forms": []}
+        if url == seed:
+            digest["forms"] = [{"method": "get", "sel": "form.search", "action": "/search?q=x", "inputs": []}]
+        return digest
+
+    monkeypatch.setattr(crawl, "sync_playwright", lambda: PlaywrightContext())
+    monkeypatch.setattr(crawl, "Robots", Robots)
+    monkeypatch.setattr(crawl, "visit", fake_visit)
+    monkeypatch.setattr(crawl, "probe_forms", lambda page, rec, digest, terms: [
+        {"term": terms[0], "landed_url": landing, "typing_requests": [], "input_sel": "input"}])
+    return seed, landing, visits
+
+def _probe_crawl_cfg(signed_in=False):
+    cfg = {"allow": r"^https://example\.org/", "deny": r"a^", "max_pages": 1, "per_shape": 1,
+           "seeds": ["https://example.org/"], "probe_terms": ["x"], "delay_s": 0.0}
+    if signed_in:
+        cfg["signed_in"] = True
+    return cfg
+
+
+def test_probe_landing_redirect_outside_allow_is_not_stored(monkeypatch):
+    _, landing, visits = _install_crawl_probe_fakes(monkeypatch, "https://evil.example/results")
+    got = crawl.crawl("example.org", _probe_crawl_cfg(), log=lambda *a: None)
+    assert landing in visits
+    assert [p["url"] for p in got["pages"]] == ["https://example.org/"]
+    assert any("redirected outside allow" in e["error"] for e in got["errors"])
+
+
+def test_probe_landing_signed_out_check_fails_closed(monkeypatch):
+    _, landing, _ = _install_crawl_probe_fakes(monkeypatch, "https://example.org/results")
+    monkeypatch.setattr(crawl, "logged_out", lambda page, requested=None: requested == landing)
+    with pytest.raises(RuntimeError, match="SIGNED_OUT"):
+        crawl.crawl("example.org", _probe_crawl_cfg(signed_in=True), log=lambda *a: None)
+
+
+def test_openai_missing_key_never_creates_a_reservation(tmp_path, monkeypatch):
+    ledger = tmp_path / "spend.json"
+    monkeypatch.setattr(llm, "LEDGER", ledger)
+    monkeypatch.setattr(llm, "KEY_FILE", tmp_path / "missing.key")
+    monkeypatch.setattr(llm.httpx, "post", lambda *a, **k: (_ for _ in ()).throw(AssertionError("network sent")))
+    with pytest.raises(FileNotFoundError):
+        llm.call("gpt-6-luna", "s", "u", max_out=1, retries=0)
+    assert not ledger.exists()
+    assert not Path(str(ledger) + ".lock").exists()
+
+
+def test_openai_retry_reserves_each_attempt_and_reconciles_success(tmp_path, monkeypatch):
+    ledger = tmp_path / "spend.json"
+    key = tmp_path / "openai.key"
+    key.write_text("test-key", encoding="utf-8")
+    monkeypatch.setattr(llm, "LEDGER", ledger)
+    monkeypatch.setattr(llm, "KEY_FILE", key)
+    monkeypatch.setattr(time, "sleep", lambda seconds: None)
+    posts = []
+
+    class Response:
+        status_code = 200
+        text = ""
+
+        def json(self):
+            return {"status": "completed", "output": [],
+                    "usage": {"input_tokens": 2, "output_tokens": 3,
+                              "input_tokens_details": {"cached_tokens": 0},
+                              "output_tokens_details": {"reasoning_tokens": 0}}}
+
+    def fake_post(*args, **kwargs):
+        posts.append((args, kwargs))
+        if len(posts) == 1:
+            raise llm.httpx.ReadTimeout("timeout")
+        return Response()
+
+    monkeypatch.setattr(llm.httpx, "post", fake_post)
+    got = llm.call("gpt-6-luna", "s", "u", max_out=10, retries=1, json_mode=False)
+    assert got["usage"]["output_tokens"] == 3 and len(posts) == 2
+    entries = json.loads(ledger.read_text(encoding="utf-8"))["calls"]
+    assert [e["status"] for e in entries] == ["failed", "completed"]
+    assert entries[0]["usd"] > entries[1]["usd"]
+
+
+def test_openai_request_construction_error_releases_reservation(tmp_path, monkeypatch):
+    ledger = tmp_path / "spend.json"
+    key = tmp_path / "openai.key"
+    key.write_text("test-key", encoding="utf-8")
+    monkeypatch.setattr(llm, "LEDGER", ledger)
+    monkeypatch.setattr(llm, "KEY_FILE", key)
+
+    def broken_post(*args, **kwargs):
+        raise TypeError("not serialisable")
+
+    monkeypatch.setattr(llm.httpx, "post", broken_post)
+    with pytest.raises(RuntimeError, match="request construction failed"):
+        llm.call("gpt-6-luna", "s", "u", max_out=1, retries=0)
+    assert json.loads(ledger.read_text(encoding="utf-8"))["calls"] == []
+
+def test_claude_short_lock_reservation_blocks_concurrent_overspend_and_reconciles(tmp_path, monkeypatch):
+    import shutil
+    claude_ledger = tmp_path / "claude-spend.json"
+    monkeypatch.setattr(llm, "CLAUDE_LEDGER", claude_ledger)
+    monkeypatch.setattr(llm, "LEDGER", tmp_path / "openai-spend.json")
+    monkeypatch.setattr(llm, "CLAUDE_RESERVE_USD", 0.5)
+    monkeypatch.setattr(llm, "CLAUDE_CAP_USD", 0.75)
+    monkeypatch.setattr(shutil, "which", lambda name: "/bin/claude")
+    started = threading.Event()
+    finish = threading.Event()
+
+    def fake_run(*args, **kwargs):
+        started.set()
+        assert finish.wait(2)
+        return subprocess.CompletedProcess(args[0], 0, stdout=json.dumps(
+            {"result": '{"ok": true}', "total_cost_usd": 0.02, "usage": {"input_tokens": 1}}), stderr="")
+
+    monkeypatch.setattr(subprocess, "run", fake_run)
+    errors, results = [], []
+
+    def worker():
+        try:
+            results.append(llm.claude_call("claude-sonnet", "s", "u"))
+        except Exception as e:
+            errors.append(e)
+
+    first = threading.Thread(target=worker)
+    first.start()
+    assert started.wait(2)
+    assert not Path(str(claude_ledger) + ".lock").exists()
+    during = json.loads(claude_ledger.read_text(encoding="utf-8"))
+    assert len(during["reservations"]) == 1
+    with pytest.raises(llm.BudgetExceeded):
+        llm.claude_call("claude-sonnet", "s", "u")
+    finish.set()
+    first.join(3)
+    assert not errors and len(results) == 1 and results[0]["usd"] == 0.02
+    final = json.loads(claude_ledger.read_text(encoding="utf-8"))
+    assert final["usd"] == 0.02 and final["calls"] == 1 and final["reservations"] == {}
+    assert final["entries"][0]["status"] == "completed" and final["entries"][0]["usd"] == 0.02
+
+
+def test_claude_pre_send_failure_releases_reservation(tmp_path, monkeypatch):
+    import shutil
+    claude_ledger = tmp_path / "claude-spend.json"
+    monkeypatch.setattr(llm, "CLAUDE_LEDGER", claude_ledger)
+    monkeypatch.setattr(llm, "LEDGER", tmp_path / "openai-spend.json")
+    monkeypatch.setattr(shutil, "which", lambda name: "/bin/claude")
+
+    def missing_binary(*args, **kwargs):
+        raise FileNotFoundError("claude")
+
+    monkeypatch.setattr(subprocess, "run", missing_binary)
+    with pytest.raises(RuntimeError, match="claude CLI not found"):
+        llm.claude_call("claude-sonnet", "s", "u")
+    led = json.loads(claude_ledger.read_text(encoding="utf-8"))
+    assert led["usd"] == 0.0 and led["calls"] == 0 and led["reservations"] == {}
+    assert led["entries"][0]["status"] == "released" and led["entries"][0]["usd"] == 0.0
+
+@pytest.mark.parametrize("site", ["../evil", "example.org/../x", "bad/site", "bad\\site", "bad\x00site",
+                                  "bad site", "bad?site", ""])
+def test_sites_register_rejects_path_traversal_and_unsafe_keys(tmp_path, monkeypatch, site):
+    monkeypatch.setattr(sites, "_AUTO_DIR", tmp_path / "auto")
+    with pytest.raises(ValueError, match="unsafe site key"):
+        sites.register(site, {"base_url": "https://example.org/", "seeds": []})
+    assert site not in sites.SITES
+    assert not (tmp_path / "auto").exists()
+
+
+def test_local_script_detects_a_tampered_existing_file(tmp_path, monkeypatch):
+    monkeypatch.setattr(store, "SCRIPT_CACHE", tmp_path / "cache")
+    code = "def run(page, params):\n    return 1\n"
+    original = tmp_path / "task.py"
+    original.write_text("tampered", encoding="utf-8")
+    got = store.local_script(str(original), code)
+    assert got != str(original)
+    assert Path(got).parent == tmp_path / "cache"
+    assert Path(got).read_text(encoding="utf-8") == code
+    original.write_bytes(code.encode("utf-8"))
+    assert store.local_script(str(original), code) == str(original)
+
+
+def test_shapes_for_verifies_existing_shape_files_instead_of_trusting_paths(tmp_path, monkeypatch):
+    monkeypatch.setattr(store, "SCRIPT_CACHE", tmp_path / "cache")
+    code = "def run(page, params):\n    return 1\n"
+    original = tmp_path / "shape.py"
+    original.write_text(code, encoding="utf-8")
+    key = store.save_shape("s.org", "price of a thing", "template", {}, str(original), {}, "example task")
+    original.write_text("tampered", encoding="utf-8")
+    shapes = store.shapes_for("s.org")
+    assert len(shapes) == 1 and shapes[0]["key"] == key
+    assert shapes[0]["path"] != str(original)
+    assert Path(shapes[0]["path"]).read_text(encoding="utf-8") == code
+
+
+def test_activation_and_rollback_reindex_atomically(tmp_path, monkeypatch):
+    v1 = store.save("s.org", MAP, None, [], 0.0)
+    store.activate("s.org", v1)
+    v2 = store.save("s.org", MAP, v1, [], 0.0)
+    store.activate("s.org", v2)
+    v3 = store.save("s.org", MAP, v2, [], 0.0)
+
+    def broken_catalog(m):
+        raise RuntimeError("index backend failed")
+
+    monkeypatch.setattr("atlas.actions.catalog", broken_catalog)
+    with pytest.raises(RuntimeError, match="index backend failed"):
+        store.activate("s.org", v3)
+    assert store.active_version("s.org") == v2
+    assert {r["version"]: r["status"] for r in store.versions("s.org")}[v3] == "candidate"
+    with pytest.raises(RuntimeError, match="index backend failed"):
+        store.rollback("s.org", v1)
+    assert store.active_version("s.org") == v2
+
+
+def test_default_data_root_honours_atlas_home_source_checkouts_and_read_only_packages(tmp_path, monkeypatch):
+    home = tmp_path / "atlas-home"
+    monkeypatch.setenv("ATLAS_HOME", str(home))
+    assert store._default_data_root() == home
+    monkeypatch.delenv("ATLAS_HOME")
+
+    source = tmp_path / "checkout"
+    package = source / "atlas"
+    package.mkdir(parents=True)
+    (source / "data").mkdir()
+    source_file = package / "store.py"
+    source_file.write_text("", encoding="utf-8")
+    monkeypatch.setattr(store, "__file__", str(source_file))
+    assert store._default_data_root() == source
+
+    packaged = tmp_path / "venv" / "site-packages" / "atlas"
+    packaged_package = packaged / "atlas"
+    packaged_package.mkdir(parents=True)
+    (packaged / "data").mkdir()
+    packaged_file = packaged_package / "store.py"
+    packaged_file.write_text("", encoding="utf-8")
+    monkeypatch.setattr(store, "__file__", str(packaged_file))
+    assert store._default_data_root() == Path.home() / ".atlas"
+    assert mapper.DATA == store.DATA_ROOT / "data"

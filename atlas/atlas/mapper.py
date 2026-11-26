@@ -2,16 +2,16 @@
 activate if it passes. Also partial re-map of selected templates (used after a staleness check)."""
 from __future__ import annotations
 
+import contextvars
 import json
 import time
 from concurrent.futures import ThreadPoolExecutor
-from pathlib import Path
 
 from . import auth, agents, cluster, store
 from .crawl import crawl
 from .sites import SITES
 
-DATA = Path(__file__).resolve().parent.parent / "data"
+DATA = store.DATA_ROOT / "data"
 
 
 def _shown(t, pages_by_url):
@@ -65,7 +65,8 @@ def map_site(site: str, model: str = "gpt-6.1-sol", recrawl: bool = False, only:
         return t["id"], verify_template(t, labels[t["id"]]["label"], connectors, _shown(t, pages_by_url), log=log)
 
     with ThreadPoolExecutor(max_workers=3) as ex:
-        verified = dict(ex.map(ver, todo))
+        futures = [ex.submit(contextvars.copy_context().run, ver, t) for t in todo]
+        verified = dict(f.result() for f in futures)
     t_verify = time.perf_counter() - t0
 
     # Assemble. Template ids become the sub-agents' readable names (unique), connectors renamed to match.

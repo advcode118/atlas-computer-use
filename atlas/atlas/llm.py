@@ -29,21 +29,25 @@ PRICES = {
 class _Lock:
     """Cross-process + cross-thread lock (lock file created with O_EXCL), so parallel runs can't lose ledger
     entries or both pass the cap check."""
-    _t = threading.RLock()
+
+    def __init__(self, ledger=None):
+        self.ledger = ledger
+        self._t = threading.RLock()
 
     def __enter__(self):
         self._t.acquire()
-        LEDGER.parent.mkdir(parents=True, exist_ok=True)
-        path = str(LEDGER) + ".lock"
+        ledger = self.ledger() if callable(self.ledger) else (self.ledger or LEDGER)
+        ledger.parent.mkdir(parents=True, exist_ok=True)
+        self.path = str(ledger) + ".lock"
         t0 = time.time()
         while True:
             try:
-                self.fd = os.open(path, os.O_CREAT | os.O_EXCL | os.O_WRONLY)
+                self.fd = os.open(self.path, os.O_CREAT | os.O_EXCL | os.O_WRONLY)
                 return self
             except FileExistsError:
                 try:
-                    if time.time() - os.path.getmtime(path) > 60:  # stale lock from a killed process
-                        os.remove(path)
+                    if time.time() - os.path.getmtime(self.path) > 60:  # stale lock from a killed process
+                        os.remove(self.path)
                 except OSError:
                     pass
                 if time.time() - t0 > 120:
@@ -54,7 +58,7 @@ class _Lock:
         try:
             os.close(self.fd)
             try:
-                os.remove(str(LEDGER) + ".lock")
+                os.remove(self.path)
             except FileNotFoundError:
                 pass
         finally:
@@ -62,6 +66,7 @@ class _Lock:
 
 
 _lock = _Lock()
+_claude_lock = _Lock(lambda: CLAUDE_LEDGER)
 
 
 class BudgetExceeded(RuntimeError):
@@ -69,7 +74,10 @@ class BudgetExceeded(RuntimeError):
 
 
 def _key() -> str:
-    return KEY_FILE.read_text().strip()
+    key = KEY_FILE.read_text().strip()
+    if not key:
+        raise RuntimeError(f"empty OpenAI key file {KEY_FILE}")
+    return key
 
 
 def _load() -> dict:
@@ -136,9 +144,9 @@ def call(model: str, system: str, user: str, *, max_out: int = 6000, effort: str
         return claude_call(model, system, user, tag=tag, json_mode=json_mode)
     if model not in PRICES:
         raise ValueError(f"unknown model {model}")
-    est_in = (len(system) + len(user)) / 3.2  # chars per token, deliberately low (overestimates tokens)
-    worst = (est_in * PRICES[model]["in"] + max_out * PRICES[model]["out"]) / 1e6
-    reservation = _reserve(model, worst, tag, effort)
+    if not isinstance(system, str) or not isinstance(user, str):
+        raise TypeError("system and user must be strings")
+    key = _key()
     body = {
         "model": model,
         "instructions": system,
@@ -151,25 +159,44 @@ def call(model: str, system: str, user: str, *, max_out: int = 6000, effort: str
         body["text"] = {"format": {"type": "json_object"}}
         if "json" not in user.lower():  # the API requires the word in the input
             body["input"][0]["content"] = user + "\n\nAnswer with one JSON object."
+    json.dumps(body)
+    est_in = max(1, len(system) + len(body["input"][0]["content"]))
+    worst = (est_in * PRICES[model]["in"] + max_out * PRICES[model]["out"]) / 1e6
     last_err = None
     for attempt in range(retries + 1):
+        reservation = _reserve(model, worst, tag, effort)
         t0 = time.perf_counter()
         try:
             r = httpx.post("https://api.openai.com/v1/responses", json=body, timeout=240,
-                           headers={"Authorization": f"Bearer {_key()}"})
+                           headers={"Authorization": f"Bearer {key}"})
         except httpx.HTTPError as e:
+            _finish_reservation(reservation, None, failed=True)
             last_err = e
-            time.sleep(3 * (attempt + 1))
+            if attempt < retries:
+                time.sleep(3 * (attempt + 1))
             continue
+        except (TypeError, ValueError, httpx.InvalidURL) as e:
+            _finish_reservation(reservation, None)
+            raise RuntimeError(f"OpenAI request construction failed: {e}") from e
         latency = time.perf_counter() - t0
         if r.status_code in (429, 500, 502, 503, 504):
+            _finish_reservation(reservation, None, failed=True)
             last_err = RuntimeError(f"HTTP {r.status_code}: {r.text[:300]}")
-            time.sleep(5 * (attempt + 1))
+            if attempt < retries:
+                time.sleep(5 * (attempt + 1))
             continue
         if r.status_code != 200:
             _finish_reservation(reservation, None, failed=True)
             raise RuntimeError(f"HTTP {r.status_code}: {r.text[:500]}")
-        data = r.json()
+        try:
+            data = r.json()
+        except (TypeError, ValueError) as e:
+            _finish_reservation(reservation, None, failed=True)
+            last_err = e
+            if attempt < retries:
+                time.sleep(3 * (attempt + 1))
+                continue
+            break
         usage = data.get("usage") or {}
         usd = cost(model, usage)
         text = "".join(
@@ -190,7 +217,6 @@ def call(model: str, system: str, user: str, *, max_out: int = 6000, effort: str
             parsed = parse_json(text)
         return {"text": text, "json": parsed, "usd": usd, "latency_s": latency, "usage": usage,
                 "model": model, "status": data.get("status")}
-    _finish_reservation(reservation, None, failed=True)
     raise RuntimeError(f"OpenAI call failed after retries: {last_err}")
 
 
@@ -236,19 +262,75 @@ def summary() -> dict:
 # in a separate ledger with its own cap and never counts against (or is hidden inside) the OpenAI budget above.
 CLAUDE_LEDGER = Path(os.environ.get("ATLAS_CLAUDE_LEDGER", Path.home() / ".cu-optimisation" / "claude-spend-atlas.json"))
 CLAUDE_CAP_USD = float(os.environ.get("ATLAS_CLAUDE_CAP_USD", "8"))
+CLAUDE_RESERVE_USD = float(os.environ.get("ATLAS_CLAUDE_RESERVE_USD", "1.0"))
 CLAUDE_MODELS = {"claude-opus": "opus", "claude-sonnet": "sonnet", "claude-sonnet-5-5": "sonnet"}
 
 
 def _claude_load() -> dict:
     if not CLAUDE_LEDGER.exists():
-        return {"usd": 0.0, "calls": 0}
+        return {"usd": 0.0, "calls": 0, "reservations": {}, "entries": []}
     try:
         led = json.loads(CLAUDE_LEDGER.read_text())
         if not isinstance(led, dict) or not isinstance(led.get("usd"), (int, float)) or not isinstance(led.get("calls"), int):
             raise ValueError("bad ledger shape")
+        reservations = led.setdefault("reservations", {})
+        entries = led.setdefault("entries", [])
+        if not isinstance(reservations, dict) or not isinstance(entries, list):
+            raise ValueError("bad ledger reservations shape")
         return led
     except Exception as e:
         raise RuntimeError(f"unreadable Claude spend ledger {CLAUDE_LEDGER}: {e}") from e
+
+
+def _write_claude_ledger(led: dict) -> None:
+    CLAUDE_LEDGER.parent.mkdir(parents=True, exist_ok=True)
+    tmp = CLAUDE_LEDGER.with_name(f"{CLAUDE_LEDGER.name}.{os.getpid()}.{threading.get_ident()}.{uuid.uuid4().hex}.tmp")
+    tmp.write_text(json.dumps(led))
+    tmp.replace(CLAUDE_LEDGER)
+
+
+def _claude_reserved(led: dict) -> float:
+    return sum(float(r.get("usd", CLAUDE_RESERVE_USD)) for r in led.get("reservations", {}).values())
+
+
+def _claude_reserve(model: str, tag: str, estimate: float) -> str:
+    reservation = uuid.uuid4().hex
+    with _claude_lock:
+        led = _claude_load()
+        total = round(float(led["usd"]) + _claude_reserved(led), 6)
+        if total + estimate > CLAUDE_CAP_USD:
+            raise BudgetExceeded(f"Claude spent/reserved ${total:.4f}; estimate ${estimate:.4f} would pass cap ${CLAUDE_CAP_USD}")
+        led["reservations"][reservation] = {"ts": time.strftime("%Y-%m-%dT%H:%M:%S"), "model": model, "tag": tag,
+                                            "usd": round(estimate, 6), "status": "reserved"}
+        _write_claude_ledger(led)
+    return reservation
+
+
+def _claude_finish_reservation(reservation: str, actual: float | None, *, release: bool = False,
+                               error: str = "", latency: float | None = None) -> None:
+    with _claude_lock:
+        led = _claude_load()
+        res = led["reservations"].pop(reservation, None)
+        if res is None:
+            _write_claude_ledger(led)
+            return
+        entry = dict(res)
+        if latency is not None:
+            entry["latency_s"] = round(latency, 3)
+        if release:
+            entry.update({"status": "released", "usd": 0.0, "error": error})
+        elif actual is None:
+            charge = float(res.get("usd", CLAUDE_RESERVE_USD))
+            led["usd"] = round(float(led["usd"]) + charge, 6)
+            led["calls"] += 1
+            entry.update({"status": "failed", "usd": round(charge, 6), "error": error or "ambiguous failure"})
+        else:
+            charge = max(0.0, float(actual))
+            led["usd"] = round(float(led["usd"]) + charge, 6)
+            led["calls"] += 1
+            entry.update({"status": "completed", "usd": round(charge, 6)})
+        led["entries"].append(entry)
+        _write_claude_ledger(led)
 
 
 def claude_spent() -> float:
@@ -261,33 +343,49 @@ def claude_call(model: str, system: str, user: str, *, tag: str = "", json_mode:
     if model not in CLAUDE_MODELS:
         raise ValueError(f"unknown model {model}")
     prompt = user + (chr(10) * 2 + "Answer with one JSON object only, no prose, no code fences." if json_mode else "")
-    # Hold the ledger lock for the whole CLI invocation: the cap check and the spend write are one atomic operation,
-    # so concurrent processes cannot both pass the check and then write their costs afterwards.
-    with _lock:
-        led = _claude_load()
-        if float(led["usd"]) >= CLAUDE_CAP_USD:
-            raise BudgetExceeded(f"Claude ledger ${float(led['usd']):.4f} reached cap ${CLAUDE_CAP_USD}")
-        exe = shutil.which("claude")
-        if not exe:
-            raise RuntimeError("claude CLI not found")
-        t0 = time.perf_counter()
+    estimate = max(0.0, CLAUDE_RESERVE_USD)
+    reservation = _claude_reserve(model, tag, estimate)
+    exe = shutil.which("claude")
+    if not exe:
+        _claude_finish_reservation(reservation, None, release=True, error="claude CLI not found")
+        raise RuntimeError("claude CLI not found")
+    t0 = time.perf_counter()
+    try:
         p = subprocess.run([exe, "-p", "--model", CLAUDE_MODELS[model], "--tools", "", "--output-format", "json",
                             "--no-session-persistence", "--strict-mcp-config", "--setting-sources", "",
                             "--system-prompt", system], input=prompt, capture_output=True, text=True, encoding="utf-8",
                            timeout=timeout, cwd=str(Path.home()))
-        dt = time.perf_counter() - t0
-        try:
-            env = json.loads(p.stdout)
-        except Exception:
-            raise RuntimeError(f"claude CLI failed: {(p.stderr or p.stdout)[-300:]}")
-        text = env.get("result") or ""
-        usd = float(env.get("total_cost_usd") or 0.0)
-        led["usd"] = round(float(led["usd"]) + usd, 6)
-        led["calls"] += 1
-        CLAUDE_LEDGER.parent.mkdir(parents=True, exist_ok=True)
-        tmp = CLAUDE_LEDGER.with_name(f"{CLAUDE_LEDGER.name}.{os.getpid()}.{threading.get_ident()}.{uuid.uuid4().hex}.tmp")
-        tmp.write_text(json.dumps(led))
-        tmp.replace(CLAUDE_LEDGER)
+    except FileNotFoundError as e:
+        _claude_finish_reservation(reservation, None, release=True, error="claude CLI not found")
+        raise RuntimeError("claude CLI not found") from e
+    except (PermissionError, UnicodeError) as e:
+        _claude_finish_reservation(reservation, None, release=True, error=str(e)[:200])
+        raise RuntimeError(f"claude CLI could not be started: {e}") from e
+    except subprocess.TimeoutExpired as e:
+        _claude_finish_reservation(reservation, None, error=f"timeout after {timeout}s")
+        raise RuntimeError(f"claude CLI timed out after {timeout}s") from e
+    except Exception as e:
+        _claude_finish_reservation(reservation, None, error=f"{type(e).__name__}: {str(e)[:200]}")
+        raise RuntimeError(f"claude CLI invocation failed: {e}") from e
+    dt = time.perf_counter() - t0
+    try:
+        env = json.loads(p.stdout)
+        if not isinstance(env, dict):
+            raise ValueError("CLI JSON envelope is not an object")
+    except Exception as e:
+        _claude_finish_reservation(reservation, None, error=(p.stderr or p.stdout)[-300:], latency=dt)
+        raise RuntimeError(f"claude CLI failed: {(p.stderr or p.stdout)[-300:]}") from e
+    text = env.get("result") or ""
+    reported = env.get("total_cost_usd")
+    try:
+        usd = max(0.0, float(reported)) if reported is not None else None
+    except (TypeError, ValueError):
+        usd = None
+    if usd is None:
+        usd = estimate
+        _claude_finish_reservation(reservation, None, error="Claude CLI did not report its cost", latency=dt)
+    else:
+        _claude_finish_reservation(reservation, usd, latency=dt)
     js = parse_json(text) if json_mode or (text or "").strip().startswith("{") else None
     return {"text": text, "json": js, "usd": usd, "latency_s": round(dt, 3), "usage": env.get("usage"), "model": model,
             "billing": "claude-cli"}

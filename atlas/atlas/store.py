@@ -26,12 +26,25 @@ import time
 from contextlib import contextmanager
 from pathlib import Path
 
-_CODE_DB = Path(__file__).resolve().parent.parent / "data" / "atlas.db"
+def _default_data_root() -> Path:
+    """Writable Atlas data root: the source checkout in development, ~/.atlas for a read-only package."""
+    home = os.environ.get("ATLAS_HOME")
+    if home:
+        return Path(home)
+    root = Path(__file__).resolve().parents[1]
+    packaged = any(part.lower() in ("site-packages", "dist-packages") for part in root.parts)
+    if not packaged and ((root / "data").exists() or os.access(root, os.W_OK)):
+        return root
+    return Path.home() / ".atlas"
+
+
+DATA_ROOT = _default_data_root()
+_CODE_DB = DATA_ROOT / "data" / "atlas.db"
 DB = Path(os.environ.get("ATLAS_DB", _CODE_DB))
 DB_URL = os.environ.get("ATLAS_DB_URL") or None
 SCRIPT_CACHE = Path(os.environ.get("ATLAS_SCRIPT_CACHE", Path.home() / ".cache" / "atlas" / "scripts"))
-EXPORT = Path(os.environ.get("ATLAS_EXPORT", Path(__file__).resolve().parent.parent / "maps"))
-EXPORT_PRIVATE = Path(os.environ.get("ATLAS_EXPORT_PRIVATE", Path(__file__).resolve().parent.parent / "maps_private"))
+EXPORT = Path(os.environ.get("ATLAS_EXPORT", DATA_ROOT / "maps"))
+EXPORT_PRIVATE = Path(os.environ.get("ATLAS_EXPORT_PRIVATE", DATA_ROOT / "maps_private"))
 
 SCHEMA = """
 CREATE TABLE IF NOT EXISTS versions(
@@ -352,19 +365,18 @@ def _bm25(doc: str, terms, hits, n: int, avgdl: float, k1: float = 1.2, b: float
 
 def read_code(path: str | None) -> str | None:
     try:
-        return Path(path).read_text(encoding="utf-8") if path else None
-    except (OSError, ValueError):
+        return Path(path).read_bytes().decode("utf-8") if path else None
+    except (OSError, ValueError, UnicodeDecodeError):
         return None
 
 
 def local_script(path: str | None, code: str | None) -> str | None:
-    """A path that exists on THIS machine: the stored path if it is here, else the stored source written once into
-    SCRIPT_CACHE (SHA-256 content-addressed and verified). With no source, the stored path unchanged."""
-    if not path or not code or Path(path).exists():
+    """A path that exists on THIS machine and whose bytes match the stored source's SHA-256. A missing, stale or
+    tampered file is replaced by a verified content-addressed copy in SCRIPT_CACHE; with no source, the path is
+    unchanged (there is nothing trustworthy to verify it against)."""
+    if not path or not code:
         return path
     digest = hashlib.sha256(code.encode("utf-8")).hexdigest()
-    name = re.split(r"[/\\]", path)[-1]
-    f = SCRIPT_CACHE / f"{digest[:20]}_{name}"
 
     def correct(file: Path) -> bool:
         try:
@@ -372,6 +384,11 @@ def local_script(path: str | None, code: str | None) -> str | None:
         except OSError:
             return False
 
+    original = Path(path)
+    if correct(original):
+        return path
+    name = re.split(r"[/\\]", path)[-1]
+    f = SCRIPT_CACHE / f"{digest[:20]}_{name}"
     if not correct(f):
         f.parent.mkdir(parents=True, exist_ok=True)
         tmp = f.with_name(f"{f.name}.{os.getpid()}.{threading.get_ident()}.tmp")
@@ -439,6 +456,11 @@ def save(site: str, m: dict, parent: int | None, notes: list[str], cost: float, 
     return v
 
 
+def _map_conn(c, site: str, version: int) -> dict | None:
+    r = c.execute("SELECT map_json FROM versions WHERE site=? AND version=?", (site, version)).fetchone()
+    return json.loads(r[0]) if r else None
+
+
 def get(site: str, version: int | None = None) -> dict | None:
     with _borrowed() as c:
         if version is None:
@@ -446,8 +468,7 @@ def get(site: str, version: int | None = None) -> dict | None:
             if not r:
                 return None
             version = r[0]
-        r = c.execute("SELECT map_json FROM versions WHERE site=? AND version=?", (site, version)).fetchone()
-        return json.loads(r[0]) if r else None
+        return _map_conn(c, site, version)
 
 
 def active_version(site: str) -> int | None:
@@ -460,10 +481,29 @@ def _active_version_conn(c, site: str) -> int | None:
     return r[0] if r else None
 
 
+def _reindex_with_conn(c, site: str, version: int, m: dict) -> None:
+    from .actions import catalog
+    from urllib.parse import unquote as _uq
+    acts = [(site, version, a["name"], a["doc"]) for a in catalog({**m, "connectors": m.get("connectors", [])})]
+    pages = []
+    for p in m.get("pages", []):
+        words = " ".join(re.split(r"[/_.\-]+", _uq(p["url"].split("://", 1)[-1])))
+        pages.append((site, p["url"], 1, p["h1"] or p["title"],
+                      " ".join([p["title"], p["h1"], " ".join(p["headings"]), words])))
+    for li in m.get("links", []):
+        words = " ".join(re.split(r"[/_.\-]+", _uq(li["url"].split("://", 1)[-1])))
+        pages.append((site, li["url"], 0, " / ".join(li["texts"]), " ".join(li["texts"]) + " " + words))
+    c.execute("DELETE FROM action_fts WHERE site=?", (site,))
+    c.executemany("INSERT INTO action_fts(site, version, action, doc) VALUES(?,?,?,?)", acts)
+    c.execute("DELETE FROM page_fts WHERE site=?", (site,))
+    c.executemany("INSERT INTO page_fts(site, url, visited, label, doc) VALUES(?,?,?,?,?)", pages)
+
+
 @_retry
 def activate(site: str, version: int, reason: str = "verified"):
     with tx() as c:
-        if not c.execute("SELECT 1 FROM versions WHERE site=? AND version=?", (site, version)).fetchone():
+        m = _map_conn(c, site, version)
+        if m is None:
             raise ValueError(f"no stored version {version} for {site}")
         prev = _active_version_conn(c, site)
         if prev and prev != version:
@@ -471,13 +511,14 @@ def activate(site: str, version: int, reason: str = "verified"):
         c.execute("UPDATE versions SET status='active' WHERE site=? AND version=?", (site, version))
         upsert(c, "active", {"site": site, "version": version, "changed_at": now(), "reason": reason})
         _event(c, site, version, "activated", reason)
-    reindex(site, version)
+        _reindex_with_conn(c, site, version, m)
 
 
 @_retry
 def rollback(site: str, to_version: int, reason: str = "manual rollback"):
     with tx() as c:
-        if not c.execute("SELECT 1 FROM versions WHERE site=? AND version=?", (site, to_version)).fetchone():
+        m = _map_conn(c, site, to_version)
+        if m is None:
             raise ValueError(f"no stored version {to_version} for {site}")
         prev = _active_version_conn(c, site)
         if prev:
@@ -485,7 +526,7 @@ def rollback(site: str, to_version: int, reason: str = "manual rollback"):
         c.execute("UPDATE versions SET status='active' WHERE site=? AND version=?", (site, to_version))
         upsert(c, "active", {"site": site, "version": to_version, "changed_at": now(), "reason": reason})
         _event(c, site, to_version, "rollback", f"from v{prev}: {reason}")
-    reindex(site, to_version)
+        _reindex_with_conn(c, site, to_version, m)
 
 
 def versions(site: str) -> list[dict]:
@@ -504,23 +545,11 @@ def notes(site: str, version: int) -> list[str]:
 
 @_retry
 def reindex(site: str, version: int):
-    from .actions import catalog
-    from urllib.parse import unquote as _uq
-    m = get(site, version)
-    acts = [(site, version, a["name"], a["doc"]) for a in catalog(m)]
-    pages = []
-    for p in m.get("pages", []):
-        words = " ".join(re.split(r"[/_.\-]+", _uq(p["url"].split("://", 1)[-1])))
-        pages.append((site, p["url"], 1, p["h1"] or p["title"],
-                      " ".join([p["title"], p["h1"], " ".join(p["headings"]), words])))
-    for li in m.get("links", []):
-        words = " ".join(re.split(r"[/_.\-]+", _uq(li["url"].split("://", 1)[-1])))
-        pages.append((site, li["url"], 0, " / ".join(li["texts"]), " ".join(li["texts"]) + " " + words))
     with tx() as c:
-        c.execute("DELETE FROM action_fts WHERE site=?", (site,))
-        c.executemany("INSERT INTO action_fts(site, version, action, doc) VALUES(?,?,?,?)", acts)
-        c.execute("DELETE FROM page_fts WHERE site=?", (site,))
-        c.executemany("INSERT INTO page_fts(site, url, visited, label, doc) VALUES(?,?,?,?,?)", pages)
+        m = _map_conn(c, site, version)
+        if m is None:
+            raise ValueError(f"no stored version {version} for {site}")
+        _reindex_with_conn(c, site, version, m)
 
 
 def _task_key(task_text: str) -> str:
@@ -578,17 +607,15 @@ def shapes_for(site: str) -> list[dict]:
     "path" is a local file (materialised from the stored source when the saved path is not on this machine)."""
     with _borrowed() as c:
         rows = c.execute("SELECT s.shape_key, s.shape, s.template, s.slots_json, s.path, s.answer_sig_json, s.example_task, "
-                         "s.uses, s.fails, s.fixed_json, s.fingerprint_json FROM shapes s LEFT JOIN active a "
+                         "s.uses, s.fails, s.fixed_json, s.fingerprint_json, s.code FROM shapes s LEFT JOIN active a "
                          "ON a.site=s.site AND a.version=s.map_version WHERE s.site=? AND "
                          "(s.map_version IS NULL OR a.version IS NOT NULL) ORDER BY s.uses DESC, s.verified_at DESC",
                          (site,)).fetchall()
         out = [{"key": r[0], "shape": r[1], "template": r[2], "slots": json.loads(r[3]), "path": r[4],
                 "answer_sig": json.loads(r[5] or "{}"), "example_task": r[6], "uses": r[7], "fails": r[8],
                 "fixed": json.loads(r[9] or "{}"), "fingerprint": json.loads(r[10] or "null") or []} for r in rows]
-        for s in out:  # the source crosses the network only for scripts whose file is not on this machine
-            if s["path"] and not Path(s["path"]).exists():
-                r = c.execute("SELECT code FROM shapes WHERE site=? AND shape_key=?", (site, s["key"])).fetchone()
-                s["path"] = local_script(s["path"], r and r[0])
+        for s, r in zip(out, rows):  # verify existing files against the stored source before reusing them
+            s["path"] = local_script(s["path"], r[11])
     return out
 
 

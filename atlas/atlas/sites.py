@@ -13,6 +13,8 @@ import tempfile
 from pathlib import Path
 from urllib.parse import urlparse
 
+from .store import DATA_ROOT
+
 SITES = {
     "books.toscrape.com": {
         "base_url": "https://books.toscrape.com/",
@@ -50,7 +52,8 @@ GENERIC_PROBE_TERMS = ["getting started", "install", "test"]  # neutral, NOT tak
 DEFAULT_DENY = (r"(?i)/(log-?in|log-?out|sign-?in|sign-?up|register|account|cart|checkout|admin|edit|delete|"
                 r"subscribe|unsubscribe|password)(/|$|\?)|[?&](action=edit|replytocom|share)=|"
                 r"\.(pdf|zip|gz|tgz|tar|exe|dmg|msi|deb|rpm|jpg|jpeg|png|gif|svg|webp|mp4|mp3|css|js|xml|json|txt)(\?|$)|^mailto:")
-_AUTO_DIR = Path(__file__).resolve().parent.parent / "data" / "sites_auto"
+_AUTO_DIR = DATA_ROOT / "data" / "sites_auto"
+_SITE_KEY_RE = re.compile(r"^[A-Za-z0-9._:#@\[\]-]+$")
 
 
 def _host_without_port(host_or_netloc: str) -> str:
@@ -132,8 +135,21 @@ def auto_config(start_url: str, max_pages: int = 60) -> dict:
     }
 
 
+def validate_site_key(site: str) -> str:
+    """Return a safe site key, or reject names that are unsafe as one filename component."""
+    if (not isinstance(site, str) or not site or ".." in site or "\x00" in site
+            or not _SITE_KEY_RE.fullmatch(site)):
+        raise ValueError(f"unsafe site key: {site!r}")
+    return site
+
+
+def safe_site_filename(site: str) -> str:
+    """Filename-safe form of a validated site key (colons are not portable on Windows)."""
+    return validate_site_key(site).replace(":", "_")
+
+
 def _site_file(site: str) -> Path:
-    return _AUTO_DIR / f"{site.replace(':', '_')}.json"
+    return _AUTO_DIR / f"{safe_site_filename(site)}.json"
 
 
 def _atomic_write(path: Path, text: str) -> None:
@@ -152,6 +168,7 @@ def _atomic_write(path: Path, text: str) -> None:
 
 def register(site: str, cfg: dict):
     """One file per site: parallel mappers must not race on a shared file."""
+    validate_site_key(site)
     SITES[site] = cfg
     _atomic_write(_site_file(site), json.dumps({**cfg, "_site": site}, indent=1))
 

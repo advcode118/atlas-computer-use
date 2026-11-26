@@ -177,6 +177,13 @@ def form_action_allowed(page_url: str, action: str | None, allow, deny) -> bool:
     return bool(allow.search(target)) and not deny.search(target) and not DESTRUCTIVE_FORM_ACTION.search(target)
 
 
+def form_probe_allowed(page_url: str, action: str | None, allow, deny, robots: "Robots") -> bool:
+    if not form_action_allowed(page_url, action, allow, deny):
+        return False
+    target = urldefrag(urljoin(page_url, action or page_url))[0]
+    return robots.allowed(target)
+
+
 class Robots:
     """robots.txt per host: Disallow rules for discovered links and form probes, and Crawl-delay. Seeds (the task's
     start URL) are always loaded: that is the user's own request, not crawling. RFC 9309: 4xx means no restrictions;
@@ -282,18 +289,17 @@ def crawl(site: str, cfg: dict, log=print) -> dict:
                             queue.append(h)
                 forms = []
                 for f in d.get("forms") or []:
-                    action = urljoin(final, f.get("action") or final)
-                    if robots.allowed(action) and form_action_allowed(final, f.get("action"), allow, deny):
+                    if form_probe_allowed(final, f.get("action"), allow, deny, robots):
                         forms.append(f)
                 if cfg.get("probe_terms") and not probes and forms:
                     probes = probe_forms(page, rec, {**d, "forms": forms}, cfg["probe_terms"])
                     for p in probes:
                         log(f"  probe {p.get('input_sel')}: {len(p.get('typing_requests', []))} requests while typing, landed {p.get('landed_url', p.get('error'))}")
                 time.sleep(delay)
-            # Where search lands is a page kind too (results page), even if the crawl's allow/deny rules exclude it.
+            # Where search lands is a page kind too (results page), provided it stays inside crawl policy.
             for pr in probes:
                 u = pr.get("landed_url")
-                if u and u not in seen_urls and robots.allowed(u):
+                if u and u not in seen_urls and allow.search(u) and not deny.search(u) and robots.allowed(u):
                     if ctx:
                         ctx.close()
                     ctx = browser.new_context(user_agent=UA, viewport={"width": 1280, "height": 900}, **ctx_kwargs())
@@ -301,12 +307,25 @@ def crawl(site: str, cfg: dict, log=print) -> dict:
                     rec = Recorder(page)
                     try:
                         d = visit(page, rec, u)
-                        d["via_probe"] = pr["term"]
-                        pages.append(d)
-                        seen_urls.add(u)
-                        log(f"  [probe] {d['status']} {u[:100]}")
                     except Exception as e:
                         log(f"  ! probe landing {u}: {str(e)[:80]}")
+                        time.sleep(delay)
+                        continue
+                    final = urldefrag(d["url"])[0]
+                    if cfg.get("signed_in") and logged_out(page, requested=u):
+                        raise RuntimeError(f"SIGNED_OUT during signed-in crawl at {final} (sign in again, then re-map)")
+                    if not allow.search(final):
+                        log(f"  ! probe landing {u}: redirected outside allow to {final[:100]}")
+                        errors.append({"url": u, "error": f"redirected outside allow to {final[:160]}"})
+                        time.sleep(delay)
+                        continue
+                    if final != u and final in seen_urls:
+                        time.sleep(delay)
+                        continue
+                    d["via_probe"] = pr["term"]
+                    pages.append(d)
+                    seen_urls.add(final)
+                    log(f"  [probe] {d['status']} {final[:100]}")
                     time.sleep(delay)
         finally:
             if ctx:

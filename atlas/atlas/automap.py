@@ -13,6 +13,7 @@ import os
 import threading
 
 from . import siteprobe, store
+from .sites import validate_site_key
 
 _LOCKS: dict[str, threading.Lock] = {}
 _GUARD = threading.Lock()
@@ -50,12 +51,16 @@ def _crawl_block(site: str) -> str | None:
 
 def ensure_map(site: str, start_url: str | None, mapper=None, log=lambda *a: None) -> tuple[dict | None, dict]:
     """(active map or None, info). info: {"mapped": bool, "external": reason|None, "error": str|None, "cost": $}."""
+    validate_site_key(site)
     info = {"mapped": False, "external": None, "error": None, "cost": 0.0}
     m = store.get(site)
     if m or not ON() or not start_url:
         if not m:
             info["error"] = "no active map" + ("" if start_url else " and no start URL")
         return m, info
+    if "#" in site:
+        return None, {"mapped": False, "external": None,
+                      "error": "signed-in state must be mapped explicitly with `atlas map --state`", "cost": 0.0}
     with _GUARD:
         lock = _LOCKS.setdefault(site, threading.Lock())
     with lock:
