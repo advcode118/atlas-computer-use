@@ -75,8 +75,8 @@ export default function EvidencePage() {
           <section className="panel" aria-labelledby="pb-h">
             <h2 id="pb-h">Batching</h2>
             <p className="sub" style={{ marginBottom: 12 }}>
-              4 workers, at most 2 per site. The replay workload is 212 rows (188 zero-call + 24 fallback/timeout). For the full bench, accuracy was the same
-              within 1 task of run noise (131/151 vs 132/151; 3/151 rows differed in grade). Sources: {ROWS.source.parallel}, {ROWS.source.parallel_replay},{" "}
+              4 workers, at most 2 per site. The replay workload is 212 rows: 106 tasks × 2 rounds (188 zero-call + 24 fallback/timeout), and its wall times
+              sum both rounds. For the full bench, accuracy was the same within 1 task of run noise (131/151 vs 132/151; 3/151 rows differed in grade). Sources: {ROWS.source.parallel}, {ROWS.source.parallel_replay},{" "}
               {ROWS.source.parallel_paid}, {ROWS.source.full_bench}.
             </p>
             <ParallelTable rows={PARALLEL} />

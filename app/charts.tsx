@@ -20,6 +20,7 @@ import type { Baseline, Failure, MappingRow, Row } from "@/data/atlas";
 
 type TipRow = [string, string | number];
 type TipState = { title: string; rows: TipRow[]; x: number; y: number } | null;
+const TOOLTIP_ID = "atlas-chart-tooltip";
 const TipCtx = createContext<(t: TipState) => void>(() => {});
 
 export function TipLayer({ children }: { children: ReactNode }) {
@@ -39,7 +40,7 @@ export function TipLayer({ children }: { children: ReactNode }) {
     <TipCtx.Provider value={setTip}>
       {children}
       {tip && (
-        <div ref={ref} className="tip" role="tooltip" style={pos}>
+        <div ref={ref} id={TOOLTIP_ID} className="tip" role="tooltip" style={pos}>
           <div className="tt">{tip.title}</div>
           {tip.rows.map(([a, b]) => (
             <div className="tr" key={a}>
@@ -55,31 +56,41 @@ export function TipLayer({ children }: { children: ReactNode }) {
 
 function useTip(title: string, rows: TipRow[]) {
   const set = useContext(TipCtx);
+  const [active, setActive] = useState(false);
+  const show = (x: number, y: number) => {
+    set({ title, rows, x, y });
+    setActive(true);
+  };
+  const hide = () => {
+    set(null);
+    setActive(false);
+  };
   return {
-    onPointerMove: (e: PointerEvent) => set({ title, rows, x: e.clientX, y: e.clientY }),
-    onPointerLeave: () => set(null),
+    "aria-describedby": active ? TOOLTIP_ID : undefined,
+    onPointerMove: (e: PointerEvent) => show(e.clientX, e.clientY),
+    onPointerLeave: hide,
     onFocus: (e: FocusEvent) => {
       const r = e.currentTarget.getBoundingClientRect();
-      set({ title, rows, x: r.left + r.width / 2, y: r.bottom });
+      show(r.left + r.width / 2, r.bottom);
     },
-    onBlur: () => set(null),
+    onBlur: hide,
     onKeyDown: (e: KeyboardEvent) => {
       if (e.key === "Escape") {
-        set(null);
+        hide();
         e.stopPropagation();
       }
     },
   };
 }
 
-function Tip({ title, rows, children }: { title: string; rows: TipRow[]; children: ReactNode }) {
+function Tip({ title, rows, label, children }: { title: string; rows: TipRow[]; label: string; children: ReactNode }) {
   const h = useTip(title, rows);
-  return <g tabIndex={0} {...h}>{children}</g>;
+  return <g tabIndex={0} role="img" aria-label={label} {...h}>{children}</g>;
 }
 
-function TipDiv({ title, rows, ...rest }: { title: string; rows: TipRow[] } & HTMLAttributes<HTMLDivElement>) {
+function TipDiv({ title, rows, label, ...rest }: { title: string; rows: TipRow[]; label: string } & HTMLAttributes<HTMLDivElement>) {
   const h = useTip(title, rows);
-  return <div tabIndex={0} {...rest} {...h} />;
+  return <div tabIndex={0} role="img" {...rest} aria-label={label} {...h} />;
 }
 
 /** Width of the chart box; starts at a typical desktop width so the server renders a real chart. */
@@ -201,7 +212,7 @@ export function Swarm({ rows }: { rows: Row[] }) {
   return (
     <div className="chart" ref={ref}>
       {W > 0 && (
-        <svg ref={svgRef} viewBox={`0 0 ${W} ${H}`} height={H} role="img" aria-label="Seconds per task for each phase, one dot per task">
+        <svg ref={svgRef} viewBox={`0 0 ${W} ${H}`} height={H} role="group" aria-label="Seconds per task for each phase, one dot per task">
           <Ticks ticks={[0.3, 1, 3, 10, 30]} x={x} y={H - 8} h={rowH * LANES.length} w={W} fmt={(t) => `${t} s`} />
           {lanes.length === LANES.length && (
             <line x1={x(lanes[4].med)} x2={x(lanes[4].med)} y1={4} y2={rowH * 4} stroke="var(--muted)" strokeDasharray="3 4" opacity={0.7} />
@@ -225,14 +236,16 @@ export function Swarm({ rows }: { rows: Row[] }) {
                   const col = bu ? "var(--muted)" : ext ? "var(--external)" : reuse ? "var(--reuse)" : "var(--first)";
                   const filled = ok || ext;
                   const status = ext ? "external (site down / blocked)" : fa ? "false accept" : ok ? "passed" : bu ? "failed (said so)" : "failed (abstained)";
+                  const how = bu ? "browser_use, no memory" : path === "write" ? "wrote new script" : path === "none" ? "no script" : `reused (${path})`;
                   return (
                     <Tip
                       key={i}
                       title={site}
+                      label={`${site}, ${PH[ph]}: ${status}, ${lat.toFixed(2)} seconds, ${how}, ${calls} ${bu ? "agent steps" : "model calls"}, cost $${usd.toFixed(4)}.`}
                       rows={[
                         ["phase", PH[ph]],
                         ["time", `${lat.toFixed(2)} s`],
-                        ["how", bu ? "browser_use, no memory" : path === "write" ? "wrote new script" : path === "none" ? "no script" : `reused (${path})`],
+                        ["how", how],
                         [bu ? "agent steps" : "model calls", calls],
                         ["cost", `$${usd.toFixed(4)}`],
                         ["result", status],
@@ -275,7 +288,7 @@ export function LadderChart({ data, refLine }: { data: Ladder[]; refLine?: { lab
   return (
     <div className="chart" ref={ref}>
       {W > 0 && (
-        <svg viewBox={`0 -18 ${W} ${H + 18}`} height={H + 18} role="img" aria-label="Median and p90 seconds per phase">
+        <svg viewBox={`0 -18 ${W} ${H + 18}`} height={H + 18} role="group" aria-label="Median and p90 seconds per phase">
           <Ticks ticks={[0, 5, 10, 15, 20, 25]} x={x} y={H - 6} h={rh * data.length} w={W} fmt={(t) => `${t} s`} />
           {refLine && (
             <g>
@@ -289,7 +302,12 @@ export function LadderChart({ data, refLine }: { data: Ladder[]; refLine?: { lab
             const y = i * rh + rh / 2;
             const col = i === 3 ? "var(--reuse)" : i === 0 ? "var(--first)" : "var(--muted)";
             return (
-              <Tip key={d.phase} title={d.phase} rows={[["pass", d.pass], ["median", `${d.median} s`], ["p90", `${d.p90} s`], ["calls / task", d.calls], ["$ / task", `$${d.usd}`]]}>
+              <Tip
+                key={d.phase}
+                title={d.phase}
+                label={`${d.phase}: pass ${d.pass}, median ${d.median} seconds, p90 ${d.p90} seconds, ${d.calls} calls per task, $${d.usd} per task, reused ${d.reused}.`}
+                rows={[["pass", d.pass], ["median", `${d.median} s`], ["p90", `${d.p90} s`], ["calls / task", d.calls], ["$ / task", `$${d.usd}`]]}
+              >
                 <rect x={0} y={y - rh / 2} width={W} height={rh} fill="transparent" />
                 <text x={0} y={y + 4} fill="var(--text)" fontSize={11}>
                   {d.phase}
@@ -323,9 +341,15 @@ export function Outcomes({ rows }: { rows: Row[] }) {
   ];
   return (
     <>
-      <div className="ob" role="img" aria-label={parts.map(([n, v]) => `${n} ${v}`).join(", ")}>
+      <div className="ob" role="group" aria-label={parts.map(([n, v]) => `${n} ${v}`).join(", ")}>
         {parts.map(([n, v, c]) => (
-          <TipDiv key={n} title={n} rows={[["rows", `${v} of ${rows.length}`], ["share", `${((v / rows.length) * 100).toFixed(1)}%`]]} style={{ flex: v, background: c }} />
+          <TipDiv
+            key={n}
+            title={n}
+            label={`${n}: ${v} of ${rows.length} rows, ${((v / rows.length) * 100).toFixed(1)}% of outcomes.`}
+            rows={[["rows", `${v} of ${rows.length}`], ["share", `${((v / rows.length) * 100).toFixed(1)}%`]]}
+            style={{ flex: v, background: c }}
+          />
         ))}
       </div>
       <div className="obl">
@@ -357,13 +381,18 @@ export function Dumbbell({ data }: { data: { what: string; detail: string; seq: 
   return (
     <div className="chart" ref={ref}>
       {W > 0 && (
-        <svg viewBox={`0 0 ${W} ${H}`} height={H} role="img" aria-label="Sequential vs batch wall time">
+        <svg viewBox={`0 0 ${W} ${H}`} height={H} role="group" aria-label="Sequential vs batch wall time">
           <Ticks ticks={[30, 100, 300, 1000, 3000]} x={x} y={H - 6} h={rh * data.length} w={W} fmt={(t) => `${t} s`} />
           {data.map((d, i) => {
             const y = i * rh + (narrow ? 36 : rh / 2);
             const sp = d.seq / d.batch;
             return (
-              <Tip key={d.what} title={d.what} rows={[["sequential", `${d.seq} s`], ["batch", `${d.batch} s`], ["speedup", `${sp.toFixed(2)}×`]]}>
+              <Tip
+                key={d.what}
+                title={d.what}
+                label={`${d.what}: sequential ${d.seq} seconds, batch ${d.batch} seconds, speedup ${sp.toFixed(2)} times. ${d.detail}.`}
+                rows={[["sequential", `${d.seq} s`], ["batch", `${d.batch} s`], ["speedup", `${sp.toFixed(2)}×`]]}
+              >
                 <rect x={0} y={i * rh} width={W} height={rh} fill="transparent" />
                 <text x={0} y={narrow ? i * rh + 13 : y - 6} fill="var(--text)" fontSize={11}>
                   {d.what}
@@ -402,14 +431,19 @@ export function ReplayChart({ data }: { data: { runtime: string; median: number;
   return (
     <div className="chart" ref={ref}>
       {W > 0 && (
-        <svg viewBox={`0 0 ${W} ${H}`} height={H} role="img" aria-label="Replay latency median to p90 by runtime">
+        <svg viewBox={`0 0 ${W} ${H}`} height={H} role="group" aria-label="Replay latency median to p90 by runtime">
           <Ticks ticks={[0, 2, 4, 6]} x={x} y={H - 6} h={rh * data.length} w={W} fmt={(t) => `${t} s`} />
           {data.map((d, i) => {
             const y = i * rh + 32;
             const last = i === data.length - 1;
             const col = last ? "var(--reuse)" : "var(--muted)";
             return (
-              <Tip key={d.runtime} title={d.runtime} rows={[["median", `${d.median} s`], ["mean", `${d.mean} s`], ["p90", `${d.p90} s`], ["pass", "70/70 zero-call (4/74 candidates excluded)"]]}>
+              <Tip
+                key={d.runtime}
+                title={d.runtime}
+                label={`${d.runtime}: median ${d.median} seconds, mean ${d.mean} seconds, p90 ${d.p90} seconds, pass 70 of 70 zero-call rows; 4 of 74 candidates excluded.`}
+                rows={[["median", `${d.median} s`], ["mean", `${d.mean} s`], ["p90", `${d.p90} s`], ["pass", "70/70 zero-call (4/74 candidates excluded)"]]}
+              >
                 <rect x={0} y={i * rh} width={W} height={rh} fill="transparent" />
                 <text x={0} y={i * rh + 14} fill="var(--text)" fontSize={11}>
                   {d.runtime}
@@ -481,7 +515,7 @@ function MatrixRow({ site, rows, round }: { site: string; rows: Row[]; round: Re
                 <TipDiv
                   key={i}
                   className="cell"
-                  aria-label={detail}
+                  label={detail}
                   title={site}
                   rows={[["round", round[ph]], ["result", result], ["time", `${d[2].toFixed(1)} s`], ["how", d[6]], ["model calls", d[8]], ["of which mapping", `${d[9]} s`]]}
                 >
@@ -502,7 +536,13 @@ export function SplitBar({ parts }: { parts: [string, number, string][] }) {
   return (
     <div className="split">
       {parts.map(([n, v, c]) => (
-        <TipDiv key={n} title={n} rows={[["mean seconds", `${v} s`], ["share", `${((v / total) * 100).toFixed(0)}%`]]} style={{ flex: v, background: c }} />
+        <TipDiv
+          key={n}
+          title={n}
+          label={`${n}: mean ${v} seconds, ${((v / total) * 100).toFixed(0)}% of the total.`}
+          rows={[["mean seconds", `${v} s`], ["share", `${((v / total) * 100).toFixed(0)}%`]]}
+          style={{ flex: v, background: c }}
+        />
       ))}
     </div>
   );
@@ -584,7 +624,7 @@ export function MappingTable({ rows }: { rows: MappingRow[] }) {
         { label: "status", get: (r) => (r[4] ? 1 : 0), fmt: (r) => (r[4] ? "bot challenge" : "mapped") },
         { label: "templates", get: (r) => r[1] },
         { label: "cost $", get: (r) => r[2], fmt: (r) => `$${r[2].toFixed(3)}` },
-        { label: "crawl s", get: (r) => r[3], fmt: (r) => r[3].toFixed(1) },
+        { label: "mapping wall s", get: (r) => r[3], fmt: (r) => r[3].toFixed(1) },
         { label: "$ / template", get: (r) => (r[1] ? r[2] / r[1] : -1), fmt: (r) => (r[1] ? `$${(r[2] / r[1]).toFixed(4)}` : "—") },
       ]}
     />
@@ -719,7 +759,7 @@ export function ArmsChart({ arms }: { arms: Arm[] }) {
   const x = (v: number) => left + ((Math.log10(Math.max(v, 0.5)) - lo) / (hi - lo)) * (W - left - 70);
   return (
     <div className="chart" ref={ref}>
-      <svg viewBox={`0 0 ${W} ${H}`} height={H} role="img" aria-label="Median to p90 seconds per task for each arm">
+      <svg viewBox={`0 0 ${W} ${H}`} height={H} role="group" aria-label="Median to p90 seconds per task for each arm">
         <Ticks ticks={[1, 3, 10, 30]} x={x} y={H - 6} h={rh * arms.length} w={W} fmt={(t) => `${t} s`} />
         {arms.map((a, i) => {
           const y = i * rh + (narrow ? 38 : rh / 2);
@@ -728,6 +768,7 @@ export function ArmsChart({ arms }: { arms: Arm[] }) {
             <Tip
               key={a.arm}
               title={a.label}
+              label={`${a.label}: pass ${a.pass} of ${a.total}, median ${a.median} seconds, mean ${a.mean} seconds, p90 ${a.p90} seconds, cost $${a.usd.toFixed(4)} per task, ${a.wrong} wrong answers.`}
               rows={[["pass", `${a.pass}/${a.total}`], ["median", `${a.median} s`], ["mean", `${a.mean} s`], ["p90", `${a.p90} s`], ["$ / task", `$${a.usd.toFixed(4)}`], ["wrong answers", a.wrong]]}
             >
               <rect x={0} y={i * rh} width={W} height={rh} fill="transparent" />
