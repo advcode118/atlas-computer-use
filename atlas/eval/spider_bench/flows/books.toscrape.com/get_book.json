@@ -1,0 +1,8 @@
+{
+  "version": 1,
+  "domain": "books.toscrape.com",
+  "action": "get_book",
+  "inputs": {"book": {"marker": false, "examples": ["a-light-in-the-attic_1000", "tipping-the-velvet_999"]}},
+  "steps": [{"op": "goto", "url": "https://books.toscrape.com/catalogue/{{book}}/index.html"}],
+  "results_selector": ".product_main .price_color"
+}

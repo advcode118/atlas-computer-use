@@ -1,0 +1,218 @@
+{
+ "cap_usd": 1.0,
+ "prices": {
+  "gpt-6.1-sol": {
+   "in": 2.0,
+   "cached": 0.1,
+   "out": 10.0
+  },
+  "gpt-6.2-sol": {
+   "in": 5.0,
+   "cached": 0.5,
+   "out": 25.0,
+   "assumed": true
+  },
+  "gpt-6-luna": {
+   "in": 0.1,
+   "cached": 0.01,
+   "out": 0.5
+  }
+ },
+ "calls": [
+  {
+   "ts": "2026-11-26T19:50:49",
+   "model": "gpt-6.1-sol",
+   "tag": "script:t1",
+   "effort": "medium",
+   "input_tokens": 2157,
+   "cached_tokens": 0,
+   "output_tokens": 387,
+   "reasoning_tokens": 0,
+   "usd": 0.008184,
+   "latency_s": 8.08,
+   "status": "completed"
+  },
+  {
+   "ts": "2026-11-26T19:50:53",
+   "model": "gpt-6.1-sol",
+   "tag": "verify:t1",
+   "effort": "medium",
+   "input_tokens": 841,
+   "cached_tokens": 0,
+   "output_tokens": 53,
+   "reasoning_tokens": 0,
+   "usd": 0.002212,
+   "latency_s": 1.96,
+   "status": "completed"
+  },
+  {
+   "ts": "2026-11-26T19:50:56",
+   "model": "gpt-6.1-sol",
+   "tag": "match:t2",
+   "effort": "medium",
+   "input_tokens": 226,
+   "cached_tokens": 0,
+   "output_tokens": 30,
+   "reasoning_tokens": 0,
+   "usd": 0.000752,
+   "latency_s": 2.78,
+   "status": "completed"
+  },
+  {
+   "ts": "2026-11-26T19:51:06",
+   "model": "gpt-6.1-sol",
+   "tag": "script:t2",
+   "effort": "medium",
+   "input_tokens": 2424,
+   "cached_tokens": 0,
+   "output_tokens": 520,
+   "reasoning_tokens": 121,
+   "usd": 0.010048,
+   "latency_s": 9.61,
+   "status": "completed"
+  },
+  {
+   "ts": "2026-11-26T19:51:09",
+   "model": "gpt-6.1-sol",
+   "tag": "verify:t2",
+   "effort": "medium",
+   "input_tokens": 896,
+   "cached_tokens": 0,
+   "output_tokens": 49,
+   "reasoning_tokens": 0,
+   "usd": 0.002282,
+   "latency_s": 2.51,
+   "status": "completed"
+  },
+  {
+   "ts": "2026-11-26T19:51:12",
+   "model": "gpt-6.1-sol",
+   "tag": "match:t3",
+   "effort": "medium",
+   "input_tokens": 270,
+   "cached_tokens": 0,
+   "output_tokens": 26,
+   "reasoning_tokens": 0,
+   "usd": 0.0008,
+   "latency_s": 2.36,
+   "status": "completed"
+  },
+  {
+   "ts": "2026-11-26T19:51:21",
+   "model": "gpt-6.1-sol",
+   "tag": "script:t3",
+   "effort": "medium",
+   "input_tokens": 2422,
+   "cached_tokens": 0,
+   "output_tokens": 449,
+   "reasoning_tokens": 219,
+   "usd": 0.009334,
+   "latency_s": 9.11,
+   "status": "completed"
+  },
+  {
+   "ts": "2026-11-26T19:51:24",
+   "model": "gpt-6.1-sol",
+   "tag": "verify:t3",
+   "effort": "medium",
+   "input_tokens": 2490,
+   "cached_tokens": 0,
+   "output_tokens": 40,
+   "reasoning_tokens": 0,
+   "usd": 0.00538,
+   "latency_s": 1.75,
+   "status": "completed"
+  },
+  {
+   "ts": "2026-11-26T19:51:27",
+   "model": "gpt-6.1-sol",
+   "tag": "match:t4",
+   "effort": "medium",
+   "input_tokens": 316,
+   "cached_tokens": 0,
+   "output_tokens": 32,
+   "reasoning_tokens": 0,
+   "usd": 0.000952,
+   "latency_s": 2.73,
+   "status": "completed"
+  },
+  {
+   "ts": "2026-11-26T19:51:32",
+   "model": "gpt-6.1-sol",
+   "tag": "script:t4",
+   "effort": "medium",
+   "input_tokens": 2457,
+   "cached_tokens": 0,
+   "output_tokens": 211,
+   "reasoning_tokens": 0,
+   "usd": 0.007024,
+   "latency_s": 4.81,
+   "status": "completed"
+  },
+  {
+   "ts": "2026-11-26T19:51:38",
+   "model": "gpt-6.1-sol",
+   "tag": "verify:t4",
+   "effort": "medium",
+   "input_tokens": 1293,
+   "cached_tokens": 0,
+   "output_tokens": 143,
+   "reasoning_tokens": 53,
+   "usd": 0.004016,
+   "latency_s": 3.72,
+   "status": "completed"
+  },
+  {
+   "ts": "2026-11-26T19:51:45",
+   "model": "gpt-6.1-sol",
+   "tag": "script:t4",
+   "effort": "medium",
+   "input_tokens": 3654,
+   "cached_tokens": 0,
+   "output_tokens": 328,
+   "reasoning_tokens": 90,
+   "usd": 0.010588,
+   "latency_s": 6.56,
+   "status": "completed"
+  },
+  {
+   "ts": "2026-11-26T19:51:48",
+   "model": "gpt-6.1-sol",
+   "tag": "verify:t4",
+   "effort": "medium",
+   "input_tokens": 2385,
+   "cached_tokens": 0,
+   "output_tokens": 48,
+   "reasoning_tokens": 0,
+   "usd": 0.00525,
+   "latency_s": 1.87,
+   "status": "completed"
+  },
+  {
+   "ts": "2026-11-26T19:54:37",
+   "model": "gpt-6.1-sol",
+   "tag": "label:page",
+   "effort": "medium",
+   "input_tokens": 610,
+   "cached_tokens": 0,
+   "output_tokens": 86,
+   "reasoning_tokens": 0,
+   "usd": 0.00208,
+   "latency_s": 2.83,
+   "status": "completed"
+  },
+  {
+   "ts": "2026-11-26T19:54:44",
+   "model": "gpt-6.1-sol",
+   "tag": "site_actions",
+   "effort": "medium",
+   "input_tokens": 541,
+   "cached_tokens": 0,
+   "output_tokens": 375,
+   "reasoning_tokens": 125,
+   "usd": 0.004832,
+   "latency_s": 6.9,
+   "status": "completed"
+  }
+ ]
+}

@@ -1,0 +1,9 @@
+{
+  "version": 1,
+  "domain": "books.toscrape.com",
+  "action": "list_category",
+  "inputs": {"category": {"marker": false, "examples": ["poetry_23", "travel_2"]}},
+  "steps": [{"op": "goto", "url": "https://books.toscrape.com/catalogue/category/books/{{category}}/index.html"}],
+  "results_selector": "article.product_pod h3 a",
+  "next_page": "li.next a"
+}
