@@ -14,6 +14,7 @@ from playwright.sync_api import sync_playwright
 
 from . import llm
 from .auth import ctx_kwargs
+from .runtime import child_env, kill_process_tree
 from .crawl import UA, Recorder, visit
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -107,20 +108,25 @@ def execute(script: Path) -> dict:
     flags = subprocess.CREATE_NEW_PROCESS_GROUP if os.name == "nt" else 0
     p = subprocess.Popen([sys.executable, "-I", str(RUNNER), str(script), UA], stdout=subprocess.PIPE,
                          stderr=subprocess.PIPE, text=True, encoding="utf-8", errors="replace", creationflags=flags,
-                         start_new_session=os.name != "nt")
+                         start_new_session=os.name != "nt", env=child_env())
     try:
         out, err = p.communicate(timeout=RUN_TIMEOUT_S)
     except subprocess.TimeoutExpired:
-        if os.name == "nt":
-            subprocess.run(["taskkill", "/F", "/T", "/PID", str(p.pid)], capture_output=True)
-        else:
-            os.killpg(p.pid, 9)
+        kill_process_tree(p)
         p.communicate()
         return {"answer": None, "final_url": None, "final_text": None, "error": f"timeout after {RUN_TIMEOUT_S}s"}
     for line in reversed(out.splitlines()):
         if line.startswith("__ATLAS_RESULT__"):
             return json.loads(line[len("__ATLAS_RESULT__"):])
     return {"answer": None, "final_url": None, "final_text": None, "error": f"runner crashed (exit {p.returncode}): {err.strip()[-800:]}"}
+
+
+def safe_file_component(value) -> str:
+    """A task id safe to use in one filename: no separators, shell noise, or parent traversal."""
+    s = re.sub(r"[^A-Za-z0-9._-]+", "_", str(value or "task")).strip("_") or "task"
+    if ".." in s:
+        raise ValueError(f"task id is not safe in a filename: {value!r}")
+    return s[:120]
 
 
 def _prompt(task: dict, digest: str) -> str:
@@ -173,7 +179,9 @@ def run_baseline(task: dict, model: str, max_shots: int = 3, system: str = SYSTE
                 out["errors"].append(f"shot {shot}: {res['error']}")
                 prompt = _prompt(task, start_digest) + "\n\nYour previous reply had no usable code. Reply with JSON {\"code\": \"...\"}."
                 continue
-            path = GEN / f"{task.get('id', 'task')}_{model}_{stamp}_s{shot}.py"
+            task_id = safe_file_component(task.get("id", "task"))
+            model_id = safe_file_component(model)
+            path = GEN / f"{task_id}_{model_id}_{stamp}_s{shot}.py"
             path.write_text(f"# task: {task['task']}\n# start_url: {task['start_url']}\n{code}\n", encoding="utf-8")
             out["scripts"].append(str(path))
             res = execute(path)

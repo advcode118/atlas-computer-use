@@ -1,7 +1,6 @@
 # --- Atlas runtime helpers (inlined verbatim into generated scripts; no Atlas import needed) ---
 import json
 import re
-import sys
 import time
 import urllib.parse
 import urllib.request
@@ -121,14 +120,16 @@ def follow(page, link_sel, match, match_by="text", next_sel=None, max_pages=25):
         for a in links:  # exact match first (text or title), then prefix/contains
             for cand in (a["title"], a["text"]) if match_by == "title" else (a["text"], a["title"]):
                 if cand and norm(cand) == m:
-                    best = a; break
+                    best = a
+                    break
             if best:
                 break
         if not best:
             for a in links:
                 c = norm(a["title"] or a["text"]) + " | " + norm(a["text"])
                 if m and m in c:
-                    best = a; break
+                    best = a
+                    break
         if best:
             goto(page, best["href"])
             return best["href"]
@@ -155,7 +156,43 @@ def http_json(url, items_path=None, fields=None):
     return items
 
 
+CREDENTIAL_RE = re.compile(r"(?i)pass(word|wd|code)?\b|credential|secret")
+
+
+def _element_meta(loc, selector=""):
+    """Best-effort input metadata for runtime credential checks; empty when the element cannot be inspected."""
+    try:
+        d = loc.evaluate("""(e) => ({type: e.type || '', name: e.name || '', id: e.id || '',
+                                    autocomplete: e.getAttribute('autocomplete') || ''})""")
+    except Exception:
+        d = {}
+    return " ".join([str(selector), str(d.get("type") or ""), str(d.get("name") or ""),
+                     str(d.get("id") or ""), str(d.get("autocomplete") or "")])
+
+
+def _credential_allowed(value):
+    env = __import__("os").environ
+    if env.get("ATLAS_ALLOW_CREDENTIALS") == "1":
+        return True
+    try:
+        params = json.loads(env.get("ATLAS_PARAMS") or "{}")
+    except Exception:
+        params = {}
+    if params.get("allow_credentials") is True or params.get("allow_credentials") == "1":
+        return True
+    task = str(env.get("ATLAS_TASK") or params.get("_atlas_task") or "")
+    return bool(str(value) and str(value) in task)
+
+
+def _check_credential_entry(loc, selector, value, key=""):
+    meta = _element_meta(loc, selector) + " " + str(key)
+    if CREDENTIAL_RE.search(meta) and not _credential_allowed(value):
+        raise RuntimeError("CREDENTIAL_REFUSED: password/secret field value was not explicitly provided by the user task")
+
+
 def search_form(page, input_selector, query):
+    loc = page.locator(input_selector).first
+    _check_credential_entry(loc, input_selector, query)
     page.click(input_selector, timeout=10000)
     page.wait_for_timeout(400)  # some sites swap the input for a widget on focus
     page.keyboard.type(query, delay=20)
@@ -247,6 +284,8 @@ def fill_form(page, fields, values, submit_sel=None):
             raise RuntimeError(f"FIELD_UNKNOWN: {key!r}; known {list(fields)[:20]}")
         sel, typ = f["selector"], f.get("type", "text")
         loc = page.locator(sel).first
+        if typ not in ("select-one", "select", "checkbox", "radio"):
+            _check_credential_entry(loc, sel, val, key=key)
         if typ == "select-one" or typ == "select":
             try:
                 loc.select_option(label=str(val), timeout=5000)
@@ -293,7 +332,8 @@ def main(run):
         out = run_in_browser(browser, run)
         browser.close()
     out["run_s"] = round(time.perf_counter() - t0, 2)
-    print("ATLAS_RESULT " + json.dumps(out))
+    token = __import__("os").environ.get("ATLAS_RESULT_TOKEN")
+    print("ATLAS_RESULT " + ((token + " ") if token else "") + json.dumps(out))
 
 
 def run_in_browser(browser, run):

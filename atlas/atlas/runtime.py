@@ -7,6 +7,8 @@ import contextlib
 import json
 import os
 import queue
+import secrets
+import signal
 import subprocess
 import sys
 import threading
@@ -57,8 +59,8 @@ def site_summary(m: dict, hits: list[dict]) -> str:
         L.append(f"- {t['id']}{op}: {t.get('purpose', '')} URL {t['patterns'][0]}")
         if t["fields"]:
             L.append("    fields: " + ", ".join(f"{f['name']}{'?' if f.get('optional') else ''}" for f in t["fields"]))
-        for l in t["lists"]:
-            L.append(f"    list {l['name']}: items have " + ", ".join(f["name"] + (" (TRUNCATED, avoid)" if f.get("truncated") else "") for f in l["fields"]))
+        for listing in t["lists"]:
+            L.append(f"    list {listing['name']}: items have " + ", ".join(f["name"] + (" (TRUNCATED, avoid)" if f.get("truncated") else "") for f in listing["fields"]))
         for k in t["kv"]:
             L.append(f"    kv {k['name']}: keys like {k.get('example_keys', [])[:10]}")
         for c in m["connectors"]:
@@ -100,16 +102,66 @@ def pages_summary(site: str, task_text: str) -> str:
         f"- {h['url']}  [{'visited' if h['visited'] else 'link'}] {h['label'][:90]}" for h in hits)
 
 
-def run_script(path: str, timeout=90, key: str | None = None, params: dict | None = None) -> dict:
+def run_script(path: str, timeout=90, key: str | None = None, params: dict | None = None,
+               task_text: str = "") -> dict:
     """key = map key ("<site>" or "<site>#<state>"): a signed-in state's cookies are handed to the script via a
     temporary file named in ATLAS_STORAGE_STATE (never written into the script). params = slot values for a
     parameterised script, passed as JSON in ATLAS_PARAMS. Safe to call from several threads (atlas/batch.py):
     the state file goes in the script's own env, not os.environ."""
     with auth.state_file(key) if key else contextlib.nullcontext(os.environ.get("ATLAS_STORAGE_STATE")) as ss:
-        return _run_script(path, timeout, params, ss)
+        old_task = getattr(_TASK_TEXT, "value", "")
+        _TASK_TEXT.value = task_text
+        try:
+            return _run_script(path, timeout, params, ss)
+        finally:
+            _TASK_TEXT.value = old_task
 
 
-WORKER_ENV = ("ATLAS_STORAGE_STATE", "ATLAS_SIMULATE", "ATLAS_BLOCK_MEDIA", "ATLAS_CONTACT")
+_TASK_TEXT = threading.local()
+
+WORKER_ENV = ("ATLAS_STORAGE_STATE", "ATLAS_SIMULATE", "ATLAS_BLOCK_MEDIA", "ATLAS_CONTACT", "ATLAS_PARAMS",
+              "ATLAS_RESULT_TOKEN", "ATLAS_TASK")
+
+# Child scripts and browser workers get an allowlisted environment, never the parent process's secrets
+# (OPENAI_API_KEY, ANTHROPIC_API_KEY, AWS_*, GITHUB_TOKEN, tokens in arbitrary variables, ...).
+CHILD_ENV_KEYS = {
+    "PATH", "PATHEXT", "SYSTEMROOT", "SYSTEMDRIVE", "WINDIR", "COMSPEC", "OS", "TEMP", "TMP", "TMPDIR",
+    "HOME", "USERPROFILE", "LOCALAPPDATA", "APPDATA", "PUBLIC", "ALLUSERSPROFILE", "PROGRAMFILES",
+    "PROGRAMFILES(X86)", "PROGRAMW6432", "COMMONPROGRAMFILES", "COMMONPROGRAMFILES(X86)", "COMMONPROGRAMW6432",
+    "DRIVERDATA", "NUMBER_OF_PROCESSORS", "USERNAME", "USERDOMAIN", "COMPUTERNAME",
+    "PYTHONPATH", "PYTHONIOENCODING", "PYTHONUTF8", "PYTHONUNBUFFERED", "PYTHONHOME", "LD_LIBRARY_PATH",
+    "LANG", "LC_ALL", "LC_CTYPE", "TZ", "DISPLAY", "WAYLAND_DISPLAY", "XAUTHORITY", "XDG_RUNTIME_DIR",
+    "DBUS_SESSION_BUS_ADDRESS", "SSL_CERT_FILE", "REQUESTS_CA_BUNDLE",
+    "HTTP_PROXY", "HTTPS_PROXY", "NO_PROXY", "http_proxy", "https_proxy", "no_proxy",
+    "ATLAS_SIMULATE", "ATLAS_STORAGE_STATE", "ATLAS_BLOCK_MEDIA", "ATLAS_PARAMS", "ATLAS_RESULT_TOKEN",
+    "ATLAS_CONTACT", "ATLAS_ALLOW_PRIVATE", "ATLAS_TASK",
+}
+CHILD_ENV_PREFIXES = ("PLAYWRIGHT_",)
+
+
+def child_env(extra: dict | None = None) -> dict:
+    """A minimal environment for generated-script/browser subprocesses. Allowlist-only by construction."""
+    env = {k: v for k, v in os.environ.items()
+           if k in CHILD_ENV_KEYS or any(k.startswith(p) for p in CHILD_ENV_PREFIXES)}
+    env["PYTHONIOENCODING"] = "utf-8"
+    for k, v in (extra or {}).items():
+        if v is None:
+            env.pop(k, None)
+        else:
+            env[k] = str(v)
+    return env
+
+
+def kill_process_tree(p: subprocess.Popen) -> None:
+    """Kill a script/worker process AND its browser/node grandchildren, then wait for the leader to exit."""
+    if p.poll() is None:
+        with contextlib.suppress(Exception):
+            if os.name == "nt":
+                subprocess.run(["taskkill", "/T", "/F", "/PID", str(p.pid)], capture_output=True, timeout=10)
+            else:
+                os.killpg(p.pid, signal.SIGKILL)
+    with contextlib.suppress(Exception):
+        p.wait(timeout=10)
 
 
 class _Worker:
@@ -124,9 +176,10 @@ class _Worker:
     def _start(self):
         self.p = subprocess.Popen([sys.executable, "-I", self.script],
                                   stdin=subprocess.PIPE, stdout=subprocess.PIPE, stderr=subprocess.DEVNULL,
-                                  text=True, encoding="utf-8", env={**os.environ, "PYTHONIOENCODING": "utf-8"})
+                                  text=True, encoding="utf-8", env=child_env(),
+                                  start_new_session=os.name != "nt")
         self.q = queue.Queue()
-        threading.Thread(target=lambda p=self.p, q=self.q: [q.put(l) for l in p.stdout] + [q.put(None)],
+        threading.Thread(target=lambda p=self.p, q=self.q: [q.put(line) for line in p.stdout] + [q.put(None)],
                          daemon=True).start()
         ready = self.q.get(timeout=60)
         if not ready or not json.loads(ready).get("ready"):
@@ -134,26 +187,33 @@ class _Worker:
 
     def kill(self):
         if self.p:
-            with contextlib.suppress(Exception):
-                self.p.kill()
+            kill_process_tree(self.p)
         self.p = None
 
     def run(self, path: str, env: dict, timeout: float) -> dict | None:
         """Result dict, or None when the script must use the cold path (saved before the worker existed)."""
         with self.lock:
-            if not self.p or self.p.poll() is not None:
-                self._start()
-            self.p.stdin.write(json.dumps({"path": path, "env": env}) + "\n")
-            self.p.stdin.flush()
+            try:
+                if not self.p or self.p.poll() is not None:
+                    self._start()
+                self.p.stdin.write(json.dumps({"path": path, "env": env}) + "\n")
+                self.p.stdin.flush()
+            except (BrokenPipeError, OSError, RuntimeError, json.JSONDecodeError, queue.Empty) as e:
+                self.kill()
+                return {"answer": None, "error": f"worker unavailable: {type(e).__name__}"}
             try:
                 line = self.q.get(timeout=timeout)
             except queue.Empty:
                 self.kill()
                 return {"answer": None, "error": f"TIMEOUT after {timeout}s"}
-            if line is None:
+            if line is None:  # EOF: the worker process died or closed its protocol stream
                 self.kill()
                 return {"answer": None, "error": "worker crashed"}
-            reply = json.loads(line)
+            try:
+                reply = json.loads(line)
+            except json.JSONDecodeError:
+                self.kill()
+                return {"answer": None, "error": "worker protocol error"}
             if reply.get("cold"):
                 return None
             return reply["result"] if reply.get("ok") else {"answer": None, "error": reply.get("error")}
@@ -196,27 +256,40 @@ atexit.register(WORKER.kill)
 
 def _run_script(path: str, timeout=90, params: dict | None = None, state: str | None = None) -> dict:
     t0 = time.perf_counter()
+    token = secrets.token_hex(16)
+    task_text = getattr(_TASK_TEXT, "value", "")
+    base_env = {k: os.environ.get(k) for k in WORKER_ENV} | {"ATLAS_PARAMS": json.dumps(params or {}),
+                                                             "ATLAS_STORAGE_STATE": state or "",
+                                                             "ATLAS_RESULT_TOKEN": token,
+                                                             "ATLAS_TASK": task_text}
     if os.environ.get("ATLAS_WORKER", "1") == "1":  # on: replay_bench 20 Nov, median 2.2 s -> 0.94 s, same answers
-        env = {k: os.environ.get(k) for k in WORKER_ENV} | {"ATLAS_PARAMS": json.dumps(params or {}),
-                                                            "ATLAS_STORAGE_STATE": state or ""}
-        res = WORKER.run(str(Path(path).resolve()), env, timeout)
+        res = WORKER.run(str(Path(path).resolve()), base_env, timeout)
         if res is not None:
             res["wall_s"] = round(time.perf_counter() - t0, 2)
             res["warm"] = True
             return res
     try:
-        env = {**os.environ, "PYTHONIOENCODING": "utf-8", "ATLAS_PARAMS": json.dumps(params or {}),
-               "ATLAS_STORAGE_STATE": state or ""}
-        p = subprocess.run([sys.executable, "-I", path], capture_output=True, text=True, encoding="utf-8",
-                           timeout=timeout, env=env)
-        line = next((l for l in p.stdout.splitlines() if l.startswith("ATLAS_RESULT ")), None)
-        res = json.loads(line[len("ATLAS_RESULT "):]) if line else {"answer": None, "error": (p.stderr or "no result")[-400:]}
-        obs = next((l for l in p.stdout.splitlines() if l.startswith("ATLAS_OBS ")), None)
-        if obs:  # model-written scripts also report the final page's links and buttons
-            o = json.loads(obs[len("ATLAS_OBS "):])
-            res["final_links"], res["final_controls"] = o.get("links"), o.get("controls")
-    except subprocess.TimeoutExpired:
-        res = {"answer": None, "error": f"TIMEOUT after {timeout}s"}
+        env = child_env(base_env)
+        p = subprocess.Popen([sys.executable, "-I", path], stdout=subprocess.PIPE, stderr=subprocess.PIPE,
+                             text=True, encoding="utf-8", env=env, start_new_session=os.name != "nt")
+        try:
+            stdout, stderr = p.communicate(timeout=timeout)
+        except subprocess.TimeoutExpired:
+            kill_process_tree(p)
+            stdout, stderr = p.communicate()
+            res = {"answer": None, "error": f"TIMEOUT after {timeout}s"}
+        else:
+            tokened = next((ln for ln in stdout.splitlines() if ln.startswith(f"ATLAS_RESULT {token} ")), None)
+            if tokened:
+                res = json.loads(tokened[len(f"ATLAS_RESULT {token} "):])
+            else:
+                res = {"answer": None, "error": (stderr or "no result")[-400:]}
+            obs = next((ln for ln in stdout.splitlines() if ln.startswith("ATLAS_OBS ")), None)
+            if obs:  # model-written scripts also report the final page's links and buttons
+                o = json.loads(obs[len("ATLAS_OBS "):])
+                res["final_links"], res["final_controls"] = o.get("links"), o.get("controls")
+    except (OSError, json.JSONDecodeError) as e:
+        res = {"answer": None, "error": f"script runner: {type(e).__name__}: {str(e)[:300]}"}
     res["wall_s"] = round(time.perf_counter() - t0, 2)
     return res
 
@@ -246,7 +319,9 @@ def solve(task: dict, model: str, max_calls: int = 2) -> dict:
     feedback = ""
     while out["llm_calls"] < max_calls:
         r = llm.call(model, PLANNER, base + feedback, max_out=2500, tag=f"plan:{task.get('id', '')}")
-        out["llm_calls"] += 1; out["usd"] += r["usd"]; out["llm_s"] += r["latency_s"]
+        out["llm_calls"] += 1
+        out["usd"] += r["usd"]
+        out["llm_s"] += r["latency_s"]
         plan = r["json"] or {}
         out.setdefault("plans", []).append(plan)
         try:
@@ -257,7 +332,7 @@ def solve(task: dict, model: str, max_calls: int = 2) -> dict:
             continue
         out["scripts"].append(path)
         out["shots"] += 1
-        res = run_script(path, key=site)
+        res = run_script(path, key=site, task_text=task["task"])
         out["last_run"] = res
         if res.get("answer") not in (None, "", "None", "[]") and not res.get("error"):
             out["answer"], out["ok_run"] = res["answer"], True

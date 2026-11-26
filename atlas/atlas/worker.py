@@ -17,6 +17,9 @@ import os
 import sys
 import time
 
+MANAGED_ENV = ("ATLAS_STORAGE_STATE", "ATLAS_SIMULATE", "ATLAS_BLOCK_MEDIA", "ATLAS_CONTACT", "ATLAS_PARAMS",
+               "ATLAS_RESULT_TOKEN")
+
 
 def _serve() -> None:
     from playwright.sync_api import sync_playwright
@@ -26,12 +29,19 @@ def _serve() -> None:
         browser = pw.chromium.launch(headless=True)
         proto.write(json.dumps({"ready": True}) + "\n")
         proto.flush()
+        base_env = {k: os.environ.get(k) for k in MANAGED_ENV}
         for line in sys.stdin:
             req = json.loads(line)
             t0 = time.perf_counter()
             reply = {"ok": False}
-            saved = {k: os.environ.get(k) for k in req.get("env", {})}
             try:
+                # Start every task from the worker's boot-time state: absent env keys are explicitly unset,
+                # so a value from the previous task can never leak into this one.
+                for k in MANAGED_ENV:
+                    if base_env.get(k) is None:
+                        os.environ.pop(k, None)
+                    else:
+                        os.environ[k] = base_env[k]
                 os.environ.update({k: v for k, v in req.get("env", {}).items() if v is not None})
                 src = open(req["path"], encoding="utf-8").read()
                 ns = {"__name__": "atlas_script", "__file__": req["path"]}
@@ -44,18 +54,18 @@ def _serve() -> None:
                         runner = ns.get("_run_obs") or ns["run"]
                         res = ns["run_in_browser"](browser, runner)
                         reply = {"ok": True, "result": res}
-                obs = next((l for l in buf.getvalue().splitlines() if l.startswith("ATLAS_OBS ")), None)
+                obs = next((ln for ln in buf.getvalue().splitlines() if ln.startswith("ATLAS_OBS ")), None)
                 if obs and reply.get("ok"):
                     o = json.loads(obs[len("ATLAS_OBS "):])
                     reply["result"]["final_links"], reply["result"]["final_controls"] = o.get("links"), o.get("controls")
             except Exception as e:  # noqa: BLE001
                 reply = {"ok": False, "error": f"{type(e).__name__}: {str(e)[:300]}"}
             finally:
-                for k, v in saved.items():
-                    if v is None:
+                for k in MANAGED_ENV:
+                    if base_env.get(k) is None:
                         os.environ.pop(k, None)
                     else:
-                        os.environ[k] = v
+                        os.environ[k] = base_env[k]
             if reply.get("ok"):
                 reply["result"]["run_s"] = round(time.perf_counter() - t0, 2)
             proto.write(json.dumps(reply) + "\n")

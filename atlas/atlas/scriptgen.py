@@ -27,6 +27,7 @@ from __future__ import annotations
 import ast
 import contextlib
 import hashlib
+import inspect
 import json
 import os
 import re
@@ -37,7 +38,7 @@ from concurrent.futures import FIRST_COMPLETED, Future, ThreadPoolExecutor, wait
 from pathlib import Path
 from urllib.parse import urlparse
 
-from . import compiled, drift, llm, lookup, siteprobe, store
+from . import auth, compiled, drift, llm, lookup, siteprobe, store
 from .actions import catalog
 from .codegen import classify
 from .runtime import forms_summary, run_script, site_of
@@ -59,10 +60,11 @@ The script is REUSED later for tasks of the same shape with other values, so:
   page". It must not contain the slot values.
 
 Available without import (already defined): goto(page, url); read_field(page, sel, attr="text");
-read_list(page, item_sel, {"name": ("rel_sel", "text"|"href"|attr)}, limit); read_kv(page, table_sel, key=None);
-follow(page, link_sel, match_text); search_form(page, input_sel, query); find_text(page, phrase) -> str of the
-row/item/paragraph containing phrase; page_title(page); fill_form(page, {selector: value}, submit_sel);
-re, json, time. Anything else via the Playwright `page` object (page.get_by_role, page.get_by_text, page.locator,
+read_list(page, item_selector, [{"name": "field", "rel": "relative selector or empty", "attr": "text"}], limit=100);
+read_kv(page, table_sel, key=None); follow(page, link_sel, match_text); search_form(page, input_sel, query);
+find_text(page, phrase) -> str of the row/item/paragraph containing phrase; page_title(page);
+fill_form(page, fields, values, submit_sel=None), where fields is the map's {field key: {selector, type, ...}}
+and values is {field key: value}; re, json, time. Anything else via the Playwright `page` object (page.get_by_role, page.get_by_text, page.locator,
 .click(), .fill(), page.wait_for_load_state("networkidle"), page.wait_for_selector, page.url).
 
 Rules:
@@ -128,6 +130,7 @@ OBS_JS = r"""() => {
 
 ALLOWED_IMPORTS = {"re", "json", "time", "math"}
 BANNED_NAMES = {"open", "exec", "eval", "compile", "__import__", "globals", "locals", "vars", "input", "breakpoint",
+                "getattr", "setattr", "delattr", "dir", "type", "memoryview", "object",
                 "os", "sys", "subprocess", "socket", "shutil", "pathlib", "requests", "httpx", "urllib"}
 
 
@@ -137,10 +140,59 @@ class GuardError(Exception):
 
 ENTER = {"fill", "type", "press_sequentially", "insert_text", "press"}  # calls that put a value into a field
 CREDENTIAL = re.compile(r"(?i)pass(word|wd|code)?\b|type=.?password|credential|secret")
+SAFE_KEYS = {"Enter", "Tab", "Escape", "Backspace", "Delete", "Home", "End", "PageUp", "PageDown", "Space",
+             "ArrowUp", "ArrowDown", "ArrowLeft", "ArrowRight"}
+SLOT_NAME = re.compile(r"^[A-Za-z_][A-Za-z0-9_]*$")
+
+
+def _str_const(node) -> str | None:
+    return node.value if isinstance(node, ast.Constant) and isinstance(node.value, str) else None
+
+
+def _literal_from_task(node, task_text: str) -> bool:
+    v = _str_const(node)
+    return bool(v and v in task_text)
+
+
+def _string_literals(node) -> list[str]:
+    return [x.value for x in ast.walk(node) if isinstance(x, ast.Constant) and isinstance(x.value, str)]
+
+
+def _credentialish(node) -> bool:
+    return any(CREDENTIAL.search(s) for s in _string_literals(node))
+
+
+def _keyboard_call(call: ast.Call) -> bool:
+    return isinstance(call.func, ast.Attribute) and isinstance(call.func.value, ast.Attribute) \
+        and call.func.value.attr == "keyboard"
+
+
+def _helper_call(call: ast.Call, names: set[str]) -> bool:
+    f = call.func
+    return (isinstance(f, ast.Name) and f.id in names) or (isinstance(f, ast.Attribute) and f.attr in names)
+
+
+def _arg(call: ast.Call, index: int, keyword: str):
+    if len(call.args) > index:
+        return call.args[index]
+    return next((k.value for k in call.keywords if k.arg == keyword), None)
+
+
+def _field_meta(fields, key: str):
+    """The fields-dict entry for one values-dict key, when both are literal dicts."""
+    if not isinstance(fields, ast.Dict):
+        return None
+    for k, v in zip(fields.keys, fields.values):
+        if _str_const(k) == key:
+            return v
+    return None
 
 
 def guard(code: str, task_text: str = "") -> None:
-    """Static checks on model code before it runs: one run(page), no file/process/network escape hatches."""
+    """Static policy lint for model code before it runs: one run(page), no file/process/network escape hatches,
+    no reflection/introspection traversal, and no credential entry except a literal the user wrote in the task.
+    This is NOT an OS sandbox and must never be treated as one: it is a static checker layered under process
+    isolation, environment scrubbing, runtime credential checks and verification."""
     try:
         tree = ast.parse(code)
     except SyntaxError as e:
@@ -148,19 +200,43 @@ def guard(code: str, task_text: str = "") -> None:
     funcs = [n for n in tree.body if isinstance(n, ast.FunctionDef)]
     if not any(f.name == "run" and len(f.args.args) in (1, 2) for f in funcs):  # 1 arg: scripts saved before params
         raise GuardError("must define exactly `def run(page, params):` at top level")
+    credential_error = ("scripts never enter passwords or credentials unless the task itself gives the value "
+                        "(raise SIGN_IN_REQUIRED instead)")
     for n in ast.walk(tree):
         # Entering credentials is banned; detecting a sign-in form (count(), is_visible()) and raising is fine.
         if isinstance(n, ast.Call) and isinstance(n.func, ast.Attribute) and n.func.attr in ENTER:
-            if n.func.attr in ("type", "insert_text") and isinstance(n.func.value, ast.Attribute) and n.func.value.attr == "keyboard":
-                raise GuardError("scripts never type with the raw keyboard (credentials risk); use fill() on a known field")
-            if any(isinstance(c, ast.Constant) and isinstance(c.value, str) and CREDENTIAL.search(c.value) for c in ast.walk(n)):
+            if _keyboard_call(n):
+                if n.func.attr in ("type", "insert_text"):
+                    raise GuardError("scripts never type with the raw keyboard (credentials risk); use fill() on a known field")
+                if n.func.attr == "press":
+                    key = n.args[0] if n.args else None
+                    if _str_const(key) not in SAFE_KEYS:
+                        raise GuardError("raw keyboard presses are limited to navigation keys (credentials risk)")
+            elif _credentialish(n):
                 # Allowed only when the value is a literal the USER wrote in the task (e.g. "register with password
                 # Demo1234"); never one read from the page, invented, or held in a variable.
                 vals = [k.value for k in n.keywords if k.arg in ("value", "text")] or n.args[-1:]
                 v = vals[0] if vals else None
-                if not (isinstance(v, ast.Constant) and isinstance(v.value, str) and v.value and v.value in task_text):
-                    raise GuardError("scripts never enter passwords or credentials unless the task itself gives the "
-                                     "value (raise SIGN_IN_REQUIRED instead)")
+                if not _literal_from_task(v, task_text):
+                    raise GuardError(credential_error)
+        if isinstance(n, ast.Call) and _helper_call(n, {"search_form"}):
+            target, query = _arg(n, 1, "input_selector"), _arg(n, 2, "query")
+            if target is not None and _credentialish(target) and not _literal_from_task(query, task_text):
+                raise GuardError(credential_error)
+        if isinstance(n, ast.Call) and _helper_call(n, {"fill_form"}):
+            fields, values = _arg(n, 1, "fields"), _arg(n, 2, "values")
+            credential_target = _credentialish(fields) if fields is not None else False
+            if isinstance(values, ast.Dict):
+                for key_node, value_node in zip(values.keys, values.values):
+                    key = _str_const(key_node) or ""
+                    meta = _field_meta(fields, key)
+                    if CREDENTIAL.search(key) or (meta is not None and _credentialish(meta)) or credential_target:
+                        if not _literal_from_task(value_node, task_text):
+                            raise GuardError(credential_error)
+            elif values is not None and (credential_target or _credentialish(values)):
+                raise GuardError(credential_error)
+        if isinstance(n, ast.Call) and isinstance(n.func, ast.Attribute) and n.func.attr in ("format", "format_map"):
+            raise GuardError("string .format/.format_map traversal is not allowed")
         if isinstance(n, (ast.Import, ast.ImportFrom)):
             mods = [a.name.split(".")[0] for a in n.names] if isinstance(n, ast.Import) else [(n.module or "").split(".")[0]]
             if any(mo not in ALLOWED_IMPORTS for mo in mods):
@@ -257,15 +333,34 @@ def off_site_urls(code: str, site: str) -> list[str]:
     return [u for u in URL_LIT.findall(code) if registrable(urlparse(u).netloc.lower()) != want]
 
 
+def validate_slot_names(params) -> dict:
+    """The writer's slot mapping with stripped keys, or GuardError for a name that cannot ever be safe in
+    template_fill's named regex groups. Names must be Python identifiers as written; duplicates after stripping
+    are rejected. Bad slot names are a writer error, not data to normalize away."""
+    if not isinstance(params, dict):
+        return {}
+    clean = {}
+    for k, v in params.items():
+        if not isinstance(k, str):
+            raise GuardError(f"slot name {k!r} is not a string")
+        key = k.strip()
+        if not SLOT_NAME.fullmatch(key):
+            raise GuardError(f"slot name {k!r} is not a valid Python identifier")
+        if key in clean:
+            raise GuardError(f"duplicate slot name after normalization: {key!r}")
+        if isinstance(v, str) and v.strip():
+            clean[key] = v.strip()
+    return clean
+
+
 def check_params(code: str, params, task_text: str) -> tuple[dict, dict]:
     """Split the writer's slots into (kept, fixed). A slot is kept only if its value is verbatim in the task AND the
     code reads it by name (params["k"] / params.get("k")). Anything else is FIXED: the script still answers this
-    task, it just is not reusable for other values of that slot. Slot problems never reject a script (on 20 Nov
-    rejecting them cost 4 of 40 dev3 tasks); a reused slot value is always checked by the verifier anyway."""
+    task, it just is not reusable for other values of that slot. Slot value problems never reject a script (on 20 Nov
+    rejecting them cost 4 of 40 dev3 tasks); malformed slot NAMES are rejected because they can poison template_fill."""
     if not isinstance(params, dict):
         return {}, {}
-    clean = {k.strip(): v.strip() for k, v in params.items() if isinstance(k, str) and isinstance(v, str)
-             and k.strip() and v.strip()}
+    clean = validate_slot_names(params)
     read = set()
     for n in ast.walk(ast.parse(code)):
         if (isinstance(n, ast.Subscript) and isinstance(n.value, ast.Name) and n.value.id == "params"
@@ -398,8 +493,23 @@ if __name__ == "__main__":
 '''
 
 
-def execute(path: Path, timeout: int = 90, key: str | None = None, params: dict | None = None) -> dict:
-    return run_script(str(path), timeout=timeout, key=key, params=params)
+def execute(path: Path, timeout: int = 90, key: str | None = None, params: dict | None = None,
+            task_text: str = "") -> dict:
+    return run_script(str(path), timeout=timeout, key=key, params=params, task_text=task_text)
+
+
+def execute_for_task(path: Path, key: str | None, params: dict | None, task_text: str) -> dict:
+    """execute() with the user task for the runtime credential check, while staying compatible with tests that
+    monkeypatch execute() to the older (path, key, params) signature."""
+    try:
+        sig = inspect.signature(execute)
+        capable = "task_text" in sig.parameters or any(p.kind == inspect.Parameter.VAR_KEYWORD
+                                                       for p in sig.parameters.values())
+    except (TypeError, ValueError):
+        capable = False
+    if capable:
+        return execute(path, key=key, params=params, task_text=task_text)
+    return execute(path, key=key, params=params)
 
 
 def _verify(task: dict, res: dict, model: str, spend, out: dict, label: str) -> dict:
@@ -460,9 +570,21 @@ def verify_batch(items: list[tuple[dict, dict]], model: str, spend=None, limit: 
     return out
 
 
+def _safe_slots(slots) -> dict | None:
+    """A legacy shape row may predate slot-name validation. Invalid rows are skipped, never allowed to raise."""
+    try:
+        clean = validate_slot_names(slots)
+    except GuardError:
+        return None
+    return clean or None
+
+
 def _slot_regex(example: str, slots: dict) -> re.Pattern | None:
     """The example task with each slot value replaced by a group: 'What does {title} cost?' style wording."""
-    ex = " ".join(example.split())
+    slots = _safe_slots(slots)
+    if not slots:
+        return None
+    ex = " ".join((example or "").split())
     spans = []
     for k, v in slots.items():
         i = ex.casefold().find(" ".join(v.split()).casefold())
@@ -474,24 +596,31 @@ def _slot_regex(example: str, slots: dict) -> re.Pattern | None:
         return None
     pat, last = "", 0
     for i, j, k in spans:
-        pat += re.escape(ex[last:i]).replace(r"\ ", r"\s+") + f"(?P<{re.sub(r'[^A-Za-z0-9_]', '_', k)}>.+?)"
+        pat += re.escape(ex[last:i]).replace(r"\ ", r"\s+") + f"(?P<{k}>.+?)"
         last = j
     pat += re.escape(ex[last:]).replace(r"\ ", r"\s+")
-    return re.compile(r"\s*" + pat + r"\s*", re.I | re.S)
+    try:
+        return re.compile(r"\s*" + pat + r"\s*", re.I | re.S)
+    except re.error:
+        return None
 
 
 def template_fill(task_text: str, shapes: list[dict]) -> tuple[dict | None, dict]:
     """No-model match: the task has the example task's wording with other slot values. Only an unambiguous single
-    hit counts; values are pieces of the task by construction. The verifier still checks the run."""
+    hit counts; values are pieces of the task by construction. The verifier still checks the run. Malformed legacy
+    slot names are ignored cleanly (never a re.error)."""
     hits = []
     for s in shapes:
-        if not s.get("slots"):
+        slots = _safe_slots(s.get("slots"))
+        if not slots:
             continue
-        rx = _slot_regex(s["example_task"], s["slots"])
-        m = rx.fullmatch(task_text) if rx else None
+        rx = _slot_regex(s.get("example_task") or "", slots)
+        try:
+            m = rx.fullmatch(task_text) if rx else None
+        except re.error:
+            m = None
         if m:
-            names = {re.sub(r"[^A-Za-z0-9_]", "_", k): k for k in s["slots"]}
-            hits.append((s, {names[g]: v.strip() for g, v in m.groupdict().items()}))
+            hits.append((s, {g: v.strip() for g, v in m.groupdict().items() if g in slots}))
     return hits[0] if len(hits) == 1 else (None, {})
 
 
@@ -585,27 +714,44 @@ def HTTP_ON() -> bool:
 
 
 COMPILE_THREADS: list[threading.Thread] = []
+COMPILE_LOCK = threading.Lock()
+COMPILE_THREAD_LIMIT = 32  # compiling is an optimisation; never let finished/forgotten threads accumulate
+
+
+def _reap_compile_threads() -> None:
+    COMPILE_THREADS[:] = [t for t in COMPILE_THREADS if t.is_alive()]
+
+
+def _authenticated_now(site: str) -> bool:
+    current = getattr(auth, "current_storage_state", lambda: os.environ.get("ATLAS_STORAGE_STATE"))
+    return bool(current()) or auth.split(site)[1] != auth.ANON
 
 
 def maybe_compile(site: str, task_text: str, path: str, res: dict, wait: bool = False,
-                  params: dict | None = None) -> None:
+                  params: dict | None = None, authenticated: bool | None = None) -> None:
     """After a browser run that passed the reuse checks: try to compile an HTTP replay, off the task's clock."""
-    if store.compiled_for(site, task_text):
+    authenticated = _authenticated_now(site) if authenticated is None else authenticated
+    if authenticated or store.compiled_for(site, task_text):
         return
-
     def work():
         try:
             entry, why = compiled.build(_code_of(path), res.get("final_url") or "", str(res.get("answer") or ""),
-                                        requests=res.get("requests"), params=params)
+                                        requests=res.get("requests"), params=params, authenticated=authenticated)
             if entry:
                 store.save_compiled(site, task_text, entry)
         except Exception:  # noqa: BLE001 - compiling is an optimisation; a failure leaves the browser path
             pass
     th = threading.Thread(target=work)
-    th.start()
-    COMPILE_THREADS.append(th)
+    with COMPILE_LOCK:
+        _reap_compile_threads()
+        if len(COMPILE_THREADS) >= COMPILE_THREAD_LIMIT:
+            return
+        COMPILE_THREADS.append(th)
+        th.start()
     if wait:
         th.join()
+        with COMPILE_LOCK:
+            _reap_compile_threads()
 
 
 def _http_replay(task, site, m, ix, out, tick):
@@ -694,13 +840,27 @@ def _norm_params(p: dict) -> dict:
     return {k: " ".join(str(v).split()) for k, v in (p or {}).items()}
 
 
-def _charge_late(fut: Future, out: dict, spend) -> None:
-    """A model call nobody waits for any more still costs money: count it in the row when it lands."""
+BACKGROUND_LOCK = threading.Lock()
+
+
+def _charge_late(fut: Future, out: dict, spend, lock: threading.Lock | None = None) -> None:
+    """A model call nobody waits for any more still costs money: count it in the row when it lands.
+    The callback can race the solver thread, so every mutation it makes is under `lock`. A failed speculative
+    writer is recorded as a failed speculation; it must not abort the solve."""
+    lock = lock or BACKGROUND_LOCK
+
     def cb(f):
-        if not f.exception():
-            spend(f.result(), "wasted_llm_bg")
-            out["wasted_usd"] = round(out.get("wasted_usd", 0.0) + f.result()["usd"], 6)
-    BACKGROUND.append(fut)
+        try:
+            result = f.result()
+        except Exception as e:  # noqa: BLE001 - the ignored writer failed; the main write path decides the task
+            with lock:
+                out.setdefault("errors", []).append(f"speculative writer: {type(e).__name__}: {str(e)[:160]}")
+            return
+        with lock:
+            spend(result, "wasted_llm_bg")
+            out["wasted_usd"] = round(out.get("wasted_usd", 0.0) + result["usd"], 6)
+    with BACKGROUND_LOCK:
+        BACKGROUND.append(fut)
     fut.add_done_callback(cb)
 
 
@@ -719,7 +879,10 @@ def patch_repair(task: dict, site: str, m: dict | None, entry: dict, params: dic
     code goes through guard() and off-site checks like a write, then the same reuse checks and the verifier.
     On a verified run the saved script body is replaced (update_shape_script) — the script heals itself.
     Returns (path, res) when healed, else None. Callers enforce the one-patch-per-task limit themselves."""
-    errs = errors if errors is not None else []
+    verifier_out = errors if isinstance(errors, dict) else None
+    errs = verifier_out.setdefault("errors", []) if verifier_out is not None else (errors if errors is not None else [])
+    if verifier_out is None:
+        verifier_out = {"errors": errs}
     code = _code_of(entry["path"])
     if not code.strip():
         return None
@@ -748,14 +911,14 @@ def patch_repair(task: dict, site: str, m: dict | None, entry: dict, params: dic
         errs.append(f"patch rejected: {e}")
         return None
     path = write_file(site, task["task"], new_code, "patch")
-    run = run_fn or (lambda p, pa: execute(Path(p), key=site, params=pa))
+    run = run_fn or (lambda p, pa: execute_for_task(Path(p), site, pa, task["task"]))
     res2 = run(path, {**entry.get("fixed", {}), **params})
     res2["answer"] = clean_answer(res2.get("answer"))
     why2 = reuse_check(res2, site, m, entry, exact=True)
     if why2 is not None:
         errs.append(f"patched run: {why2}")
         return None
-    vj = _verify(task, res2, verify_model or model, spend, {}, label)
+    vj = _verify(task, res2, verify_model or model, spend, verifier_out, label)
     span = (vj.get("answer_span") or "").strip()
     if vj.get("verdict") != "pass":
         errs.append(f"patched run: verifier: {vj.get('reason', 'fail')}")
@@ -783,6 +946,10 @@ def solve_script(task: dict, model: str, max_writes: int = 3, verify_model: str 
     out = {"arm": "script", "model": model, "answer": None, "shots": 0, "llm_calls": 0, "usd": 0.0, "llm_s": 0.0,
            "ok_run": False, "verified": False, "scripts": [], "errors": [], "map_version": m and m.get("version"),
            "reuse": None, "timing_s": timing}
+    charge_lock = threading.Lock()
+
+    def charge_late(fut: Future) -> None:
+        _charge_late(fut, out, spend, charge_lock)
 
     def tick(phase, since):
         timing[phase] = round(timing.get(phase, 0.0) + time.perf_counter() - since, 3)
@@ -802,7 +969,7 @@ def solve_script(task: dict, model: str, max_writes: int = 3, verify_model: str 
                 with contextlib.suppress(Exception):
                     f.result()
         pending_runs.clear()
-        res = fut.result() if fut else execute(Path(path), key=site, params=params)
+        res = fut.result() if fut else execute_for_task(Path(path), site, params, task["task"])
         res["answer"] = clean_answer(res.get("answer"))
         tick("exec", t)  # for a speculative run: only the time still spent waiting for it
         timing["browser_run"] = round(timing.get("browser_run", 0.0) + (res.get("run_s") or 0.0), 3)
@@ -834,7 +1001,9 @@ def solve_script(task: dict, model: str, max_writes: int = 3, verify_model: str 
             out.update(shape_key=entry["key"], shape=entry["shape"], params=params)
             if how:
                 store.shape_used(site, entry["key"], True)
-            if res.get("drift"):  # Fix 1: keep the pass, save the page kind actually seen
+            if res.get("drift") and res["drift"].get("template_got"):
+                # Fix 1: keep the pass, save the page kind actually seen. Never erase a stored constraint with
+                # None when classify() simply does not recognise the landed URL.
                 store.update_shape_template(site, entry["key"], res["drift"]["template_got"])
             store.index_task(site, task["task"], entry["key"], params or {}, entry.get("answer_sig") or {})
         tick("store", t)
@@ -849,7 +1018,7 @@ def solve_script(task: dict, model: str, max_writes: int = 3, verify_model: str 
             return None
         patched[0] = True
         got = patch_repair(task, site, m, entry, params, res, why, model, verify_model, spend,
-                           run_fn=lambda p, pa: run(p, pa), errors=out["errors"])
+                           run_fn=lambda p, pa: run(p, pa), errors=out)
         if not got:
             return None
         path, res2 = got
@@ -900,7 +1069,9 @@ def solve_script(task: dict, model: str, max_writes: int = 3, verify_model: str 
                 if span and fold(span) in fold(res.get("final_text")):
                     res["answer"] = span
                 if mode == "host":  # retargeted + verified: save it under the new host, alive across re-maps
-                    sig = {**answer_sig(res["answer"]), "fix": {}}
+                    validate_slot_names(params)
+                    fix = (entry.get("answer_sig") or {}).get("fix") or {}
+                    sig = {**answer_sig(res["answer"]), "fix": fix}
                     k = store.save_shape(site, entry["shape"], final_template(m, res.get("final_url")),
                                          params, path, sig, task["task"], entry.get("fixed"),
                                          fingerprint=sorted(sk) if sk else None, live_verified=not m)
@@ -1011,7 +1182,7 @@ def solve_script(task: dict, model: str, max_writes: int = 3, verify_model: str 
                         g, gp = spec_guess(task["task"], shapes)
                         if g:
                             gp = {**g.get("fixed", {}), **gp}
-                            f = _pool().submit(execute, Path(g["path"]), key=site, params=gp)
+                            f = _pool().submit(execute_for_task, Path(g["path"]), site, gp, task["task"])
                             pending_runs.append(f)
                             spec_run = (g["key"], gp, f)
                             out["spec"] = {"run": g["key"]}
@@ -1040,7 +1211,7 @@ def solve_script(task: dict, model: str, max_writes: int = 3, verify_model: str 
                             res["answer"] = span
                         if spec_write is not None:
                             out["spec"]["write_used"] = False
-                            _charge_late(spec_write, out, spend)
+                            charge_late(spec_write)
                         return accept(res, "shape", hit, params)
                     why = f"verifier: {vj.get('reason', 'fail')}. Next: {vj.get('next', '')}"
                 store.shape_used(site, hit["key"], False)
@@ -1112,7 +1283,7 @@ def solve_script(task: dict, model: str, max_writes: int = 3, verify_model: str 
     if spec_write is not None:
         if feedback:  # a shape run was tried and refused: the writer must see it, so the early write is not used
             out["spec"]["write_used"] = False
-            _charge_late(spec_write, out, spend)
+            charge_late(spec_write)
         else:
             out["spec"]["write_used"] = True
             first = [(spec_write, "write_llm")]
@@ -1129,19 +1300,28 @@ def solve_script(task: dict, model: str, max_writes: int = 3, verify_model: str 
             first = [(g, ph) for g, ph in first if g is not f]
             if phase.endswith("_bg"):
                 tick("write_wait", t)
-            r = f.result()
+            try:
+                r = f.result()
+            except Exception as e:  # noqa: BLE001 - one speculative/parallel writer failing must not abort the solve
+                out["errors"].append(f"parallel writer: {type(e).__name__}: {str(e)[:200]}")
+                feedback = "\n\nAnother writer call failed. Return corrected code for this task."
+                continue
         else:
-            r, phase = write_call(feedback), "write_llm"
+            try:
+                r, phase = write_call(feedback), "write_llm"
+            except Exception as e:  # noqa: BLE001 - model backend failure: record it instead of crashing the task
+                out["errors"].append(f"writer: {type(e).__name__}: {str(e)[:200]}")
+                break
         shot += 1
         spend(r, phase)
         verdict, got = attempt(r, shot)
         if verdict == "accept":
             for g, _ in first:  # the other writer's script is not needed; its call still costs money
-                _charge_late(g, out, spend)
+                charge_late(g)
             return got
         if verdict == "stop":
             break
         feedback = got
     for g, _ in first:
-        _charge_late(g, out, spend)
+        charge_late(g)
     return done()

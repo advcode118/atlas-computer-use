@@ -120,8 +120,30 @@ def retarget_url(url: str, src_site: str, new_site: str) -> str:
 
 
 def retarget(code: str, src_site: str, new_site: str) -> str:
-    """The same script on a moved host: swap the old host for the new one inside string literals."""
-    return code.replace(src_site.split("#")[0], new_site.split("#")[0])
+    """The same script on a moved host: swap the old host only inside parsed absolute-URL string literals.
+    Unrelated text, selectors or comments containing the host are never rewritten."""
+    try:
+        tree = ast.parse(code)
+    except SyntaxError:
+        return code
+    lines = code.splitlines()
+    edits = []
+    for n in ast.walk(tree):
+        if not (isinstance(n, ast.Constant) and isinstance(n.value, str) and n.lineno == n.end_lineno):
+            continue
+        if not n.value.startswith(("http://", "https://")):
+            continue
+        changed = retarget_url(n.value, src_site, new_site)
+        if changed == n.value:
+            continue
+        raw = lines[n.lineno - 1].encode("utf-8")
+        start = len(raw[: n.col_offset].decode("utf-8"))
+        literal = raw[n.col_offset: n.end_col_offset].decode("utf-8")
+        edits.append((n.lineno, start, start + len(literal), repr(changed)))
+    for line_no, start, end, replacement in sorted(edits, reverse=True):
+        i = line_no - 1
+        lines[i] = lines[i][:start] + replacement + lines[i][end:]
+    return "\n".join(lines) + ("\n" if code.endswith("\n") else "")
 
 
 # --- intent match (no model call) -------------------------------------------------------------------------
@@ -251,7 +273,7 @@ def preflight(task: dict, entry: dict, code: str, site: str, mode: str, src_site
         html, _, status = compiled.fetch(url)
     except Exception as e:  # noqa: BLE001
         return False, set(), f"preflight {url}: {type(e).__name__}"
-    if not html:
+    if status != 200 or not html:
         return False, set(), f"preflight {url}: status {status}"
     sk = skeleton_tokens(html)
     want = entry.get("fingerprint") or []
@@ -286,7 +308,8 @@ def sweep(run, check, site: str | None = None) -> dict:
                 why = check(res, entry, row["site"])
                 if why is None:
                     out["status"] = "drift" if res.get("drift") else "pass"
-                    if res.get("drift"):  # Fix 1: pass stays a pass, new fingerprint is saved
+                    if res.get("drift") and res["drift"].get("template_got"):
+                        # Fix 1: pass stays a pass, but a None classification never erases the stored constraint.
                         store.update_shape_template(row["site"], entry["key"],
                                                     res["drift"]["template_got"])
                     out["drift"] = res.get("drift")

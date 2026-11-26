@@ -27,14 +27,18 @@ ATLAS_HTTP_WIDE=1 (default off) adds two rules, each with the same replay checks
 from __future__ import annotations
 
 import ast
+import ipaddress
 import json
 import os
 import re
+import socket
 import time
 import urllib.parse
 from html.parser import HTMLParser
 
 import httpx
+
+from .sites import registrable
 
 UA = "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Safari/537.36"
 SKIP = {"script", "style", "noscript", "template", "head", "svg", "iframe"}
@@ -48,6 +52,9 @@ TYPE_CALLS = {"fill", "type", "press_sequentially", "insert_text", "search_form"
 SEARCH_CALLS = TYPE_CALLS | {"press", "select_option"}  # the only actions a GET search may use
 READ_METHODS = {"GET", "HEAD", "OPTIONS"}
 CONTEXT_K = (12, 24, 48, 72)  # literal context tried on each side of the answer, shortest first
+MAX_BYTES = 5 * 1024 * 1024
+REDIRECTS = {301, 302, 303, 307, 308}
+COMMIT_WORDS = re.compile(r"(?i)(^|[^a-z])(buy|pay|checkout|purchase|order|delete|remove|send|submit|confirm|subscribe|register|sign[ -]?up|add[ -]?to[ -]?cart)([^a-z]|$)")
 
 
 def WIDE_ON() -> bool:
@@ -127,7 +134,7 @@ def page_text(root: Node) -> str:
     """Headings first, then main || body, 8000 chars: the same composition the browser path grades on."""
     heads = [norm(text_of(n)) for n in walk(root) if n.tag in ("h1", "h2", "h3", "h4", "h5", "h6")]
     main = next((n for n in walk(root) if n.tag == "main"), None) or next((n for n in walk(root) if n.tag == "body"), root)
-    body = "\n".join(norm(l) for l in text_of(main).split("\n") if l.strip())
+    body = "\n".join(norm(line) for line in text_of(main).split("\n") if line.strip())
     heads = "\n".join(h for h in heads[:400] if h)
     return ((heads + "\n" + body) if heads and body else (heads or body))[:8000]
 
@@ -157,20 +164,71 @@ def select(root: Node, sel: dict) -> list[Node]:
     return cur
 
 
+def _call_name(f) -> str:
+    return f.attr if isinstance(f, ast.Attribute) else f.id if isinstance(f, ast.Name) else ""
+
+
+def _action_aliases(tree) -> dict[str, str]:
+    """Simple static aliasing: f = page.fill / fill_form / helper, one pass is enough for generated scripts."""
+    aliases = {}
+    for n in ast.walk(tree):
+        if isinstance(n, ast.Assign) and len(n.targets) == 1 and isinstance(n.targets[0], ast.Name):
+            name = _call_name(n.value.func if isinstance(n.value, ast.Call) else n.value)
+            if name in ACTION_CALLS:
+                aliases[n.targets[0].id] = name
+    return aliases
+
+
+def indirect_action_refusal(code: str) -> str | None:
+    """None when actions are direct enough to classify; otherwise why compilation is unsafe."""
+    try:
+        tree = ast.parse(code)
+    except SyntaxError:
+        return "unparseable script"
+    aliases = _action_aliases(tree)
+    for n in ast.walk(tree):
+        if not isinstance(n, ast.Call):
+            continue
+        f = n.func
+        name = _call_name(f)
+        if isinstance(f, (ast.Subscript, ast.Call, ast.Lambda, ast.IfExp)):
+            return "indirect/dynamic action call"
+        if name in aliases or (isinstance(f, ast.Name) and f.id in aliases):
+            return f"indirect action {aliases.get(name) or aliases.get(f.id)}"
+    return None
+
+
+def commit_click_refusal(code: str) -> str | None:
+    """A click is navigation only when nothing about its target looks like a committing control."""
+    try:
+        tree = ast.parse(code)
+    except SyntaxError:
+        return "unparseable script"
+    for n in ast.walk(tree):
+        if isinstance(n, ast.Call) and _call_name(n.func) == "click":
+            text = " ".join(x.value for x in ast.walk(n) if isinstance(x, ast.Constant) and isinstance(x.value, str))
+            if COMMIT_WORDS.search(text) or re.search(r"type\s*=\s*['\"]?submit|input[^\]]*submit", text, re.I):
+                return "commit-like click target"
+    return None
+
+
 def is_action_script(code: str) -> bool:
-    for n in ast.walk(ast.parse(code)):
+    try:
+        tree = ast.parse(code)
+    except SyntaxError:
+        return True
+    aliases = _action_aliases(tree)
+    for n in ast.walk(tree):
         if isinstance(n, ast.Call):
             f = n.func
-            name = f.attr if isinstance(f, ast.Attribute) else f.id if isinstance(f, ast.Name) else ""
-            if name in ACTION_CALLS:
+            name = _call_name(f)
+            if name in ACTION_CALLS or name in aliases or (isinstance(f, ast.Name) and f.id in aliases):
                 return True
             if isinstance(f, ast.Attribute) and f.attr == "keyboard":
                 return True
+            if isinstance(f, (ast.Subscript, ast.Call, ast.Lambda, ast.IfExp)):
+                return True
     return False
-
-
-def _call_name(f) -> str:
-    return f.attr if isinstance(f, ast.Attribute) else f.id if isinstance(f, ast.Name) else ""
 
 
 def search_refusal(code: str) -> str | None:
@@ -236,11 +294,77 @@ def search_hop(code: str, requests, params: dict | None, final_url: str) -> tupl
     return hits[-1], "ok"
 
 
-def fetch(url: str, timeout: float = 15.0) -> tuple[str, str, int]:
-    r = httpx.get(url, headers={"User-Agent": UA, "Accept-Language": "en-US,en;q=0.9"}, timeout=timeout,
-                  follow_redirects=True)
-    ctype = r.headers.get("content-type", "")
-    return (r.text if "html" in ctype else ""), str(r.url), r.status_code
+def _host_ips(host: str):
+    host = (host or "").strip("[]").split("%", 1)[0]
+    try:
+        return [ipaddress.ip_address(host)]
+    except ValueError:
+        pass
+    try:
+        infos = socket.getaddrinfo(host, None, type=socket.SOCK_STREAM)
+    except OSError:
+        return []
+    out = []
+    for info in infos:
+        try:
+            out.append(ipaddress.ip_address(info[4][0]))
+        except ValueError:
+            pass
+    return out
+
+
+def _private_ip(ip) -> bool:
+    return ip.is_private or ip.is_loopback or ip.is_link_local or ip.is_reserved or ip.is_multicast or ip.is_unspecified
+
+
+def _allowed_redirect_host(host: str, origin: str, allow_hosts) -> bool:
+    host, origin = host.lower(), origin.lower()
+    if registrable(host) == registrable(origin):
+        return True
+    allowed = {x.strip().lower() for x in os.environ.get("ATLAS_HTTP_ALLOW_HOSTS", "").split(",") if x.strip()}
+    allowed |= {x.lower() for x in (allow_hosts or [])}
+    return host in allowed or registrable(host) in allowed
+
+
+def _validate_fetch_url(url: str, origin_host: str, allow_hosts=None) -> None:
+    p = urllib.parse.urlsplit(url)
+    if p.scheme not in ("http", "https") or not p.hostname:
+        raise ValueError(f"unsafe URL scheme for HTTP replay: {p.scheme or 'none'}")
+    host = p.hostname.lower()
+    if os.environ.get("ATLAS_ALLOW_PRIVATE") != "1":
+        ips = _host_ips(host)
+        if not ips or any(_private_ip(ip) for ip in ips):
+            raise ValueError(f"private or unverifiable address refused: {host}")
+    if not _allowed_redirect_host(host, origin_host, allow_hosts):
+        raise ValueError(f"cross-host redirect refused: {host}")
+
+
+def fetch(url: str, timeout: float = 15.0, allow_hosts=None) -> tuple[str, str, int]:
+    """GET with manual redirect validation: http(s) only, same registrable host unless explicitly allowed,
+    no private/loopback/link-local/reserved addresses (unless ATLAS_ALLOW_PRIVATE=1), max 5 hops and 5 MB."""
+    origin = urllib.parse.urlsplit(url).hostname or ""
+    current, hops = url, 0
+    headers = {"User-Agent": UA, "Accept-Language": "en-US,en;q=0.9"}
+    with httpx.Client(follow_redirects=False, timeout=timeout, headers=headers) as client:
+        while True:
+            _validate_fetch_url(current, origin, allow_hosts)
+            with client.stream("GET", current) as r:
+                if r.status_code in REDIRECTS and r.headers.get("location"):
+                    if hops >= 5:
+                        raise ValueError("too many redirects")
+                    current = urllib.parse.urljoin(str(r.url), r.headers["location"])
+                    hops += 1
+                    continue
+                chunks, total = [], 0
+                for chunk in r.iter_bytes(65536):
+                    total += len(chunk)
+                    if total > MAX_BYTES:
+                        raise ValueError("response too large")
+                    chunks.append(chunk)
+                raw = b"".join(chunks)
+                ctype = r.headers.get("content-type", "")
+                text = raw.decode(r.encoding or "utf-8", errors="replace") if "html" in ctype else ""
+                return text, str(r.url), r.status_code
 
 
 def _shape(ans: str) -> str:
@@ -283,7 +407,7 @@ def context_rule(root: Node, want: str, params: dict | None) -> tuple[dict, str]
         need = [v for v in vals if v in t[:i] + "\0" + t[j:]]  # slot values next to the answer must be in context
         for k in CONTEXT_K:
             left, right = t[max(0, i - k):i], t[j:j + k]
-            if need and not any(v in left or v in right for v in need):
+            if need and not all(v in left or v in right for v in need):
                 continue
             if len(re.findall(r"\w", left + right)) < 3:  # the answer's shape alone must never pick the piece
                 continue
@@ -295,16 +419,23 @@ def context_rule(root: Node, want: str, params: dict | None) -> tuple[dict, str]
 
 
 def build(code: str, final_url: str, answer: str, requests=None, params: dict | None = None,
-          wide: bool | None = None) -> tuple[dict | None, str]:
+          wide: bool | None = None, authenticated: bool = False) -> tuple[dict | None, str]:
     """Compile one verified run. Returns (entry, reason). requests = the run's [method, url, main-frame nav] log;
     wide=None reads ATLAS_HTTP_WIDE."""
     wide = WIDE_ON() if wide is None else wide
     hops = []
+    if authenticated or os.environ.get("ATLAS_STORAGE_STATE"):
+        return None, "signed-in run"
+    why = commit_click_refusal(code) or indirect_action_refusal(code)
+    if why:
+        return None, f"write-action safety: {why}"
+    if requests is not None:
+        why = write_refusal(requests, final_url)
+        if why:
+            return None, why
     if is_action_script(code):
         if not wide:
             return None, "script performs an action (fill/press/submit)"
-        if os.environ.get("ATLAS_STORAGE_STATE"):
-            return None, "signed-in run"
         hop, why = search_hop(code, requests, params, final_url)
         if not hop:
             return None, why
@@ -348,10 +479,16 @@ def replay(entry: dict) -> dict:
     try:
         for hop in entry.get("hops") or []:  # the search results must still link the final page
             html, url, status = fetch(hop)
+            if status != 200:
+                return {"answer": None, "error": f"search hop returned HTTP {status}",
+                        "run_s": round(time.perf_counter() - t0, 3)}
             if not html or not links_to(parse(html), url, entry["url"]):
                 return {"answer": None, "error": f"search hop no longer links the final page (status {status})",
                         "run_s": round(time.perf_counter() - t0, 3)}
         html, url, status = fetch(entry["url"])
+        if status != 200:
+            return {"answer": None, "error": f"final page returned HTTP {status}",
+                    "run_s": round(time.perf_counter() - t0, 3)}
     except Exception as e:  # noqa: BLE001
         return {"answer": None, "error": f"fetch: {type(e).__name__}", "run_s": round(time.perf_counter() - t0, 3)}
     root = parse(html) if html else None

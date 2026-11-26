@@ -13,7 +13,7 @@ from . import auth, simulate, store
 from .auth import ctx_kwargs
 from .codegen import classify
 from .crawl import DIGEST_JS, UA, json_shape, visit, Recorder
-from .rt import KV_JS, LINKS_JS, LIST_JS, READ_JS, http_json
+from .rt import KV_JS, LINKS_JS, LIST_JS, READ_JS
 
 DATA = Path(__file__).resolve().parent.parent / "data"
 
@@ -32,7 +32,8 @@ def _fresh_urls(m, t, page, n=2):
             for a in page.evaluate(LINKS_JS, [c["link_sel"]])[:40]:
                 ct = classify(m, a["href"])
                 if ct and ct["id"] == t["id"] and a["href"] not in urls and a["href"] not in t["examples"]:
-                    urls.append(a["href"]); break
+                    urls.append(a["href"])
+                    break
         except Exception:
             pass
     return urls[: n + 1]
@@ -45,6 +46,15 @@ def _req(x):
     return x.get("stability", 1.0) >= REQUIRED
 
 
+def _eval_selector(page, js, arg, label, problems):
+    """One bad stored selector is evidence for that selector only, never a crash of the whole template check."""
+    try:
+        return page.evaluate(js, arg)
+    except Exception as e:  # noqa: BLE001
+        problems.append(f"eval {label}: {str(e)[:100]}")
+        return None
+
+
 def check_template(m, t, page) -> dict:
     urls = _fresh_urls(m, t, page)
     stable = set(t["fingerprint"]["stable_tokens"])
@@ -53,25 +63,30 @@ def check_template(m, t, page) -> dict:
         try:
             page.goto(u, wait_until="domcontentloaded", timeout=30000)
         except Exception as e:
-            problems.append(f"load failed {u}: {str(e)[:60]}"); continue
+            problems.append(f"load failed {u}: {str(e)[:60]}")
+            continue
         r = {"url": u, "missing": [], "missing_optional": []}
         for f in t["fields"]:
-            v = page.evaluate(READ_JS, [f["selector"], f["attr"], None])
+            v = _eval_selector(page, READ_JS, [f["selector"], f["attr"], None], f"field {f['name']}", problems)
             if v in (None, ""):
                 (r["missing"] if _req(f) else r["missing_optional"]).append(f"field {f['name']} ({f['selector']})")
-        for l in t["lists"]:
-            items = page.evaluate(LIST_JS, [l["item_selector"], [{"name": x["name"], "rel": x["rel"], "attr": x["attr"]} for x in l["fields"]], 3])
+        for listing in t["lists"]:
+            items = _eval_selector(page, LIST_JS, [listing["item_selector"], [{"name": x["name"], "rel": x["rel"], "attr": x["attr"]} for x in listing["fields"]], 3], f"list {listing['name']}", problems)
             if not items:
-                (r["missing"] if _req(l) else r["missing_optional"]).append(f"list {l['name']} ({l['item_selector']})")
+                (r["missing"] if _req(listing) else r["missing_optional"]).append(f"list {listing['name']} ({listing['item_selector']})")
         for k in t["kv"]:
-            if not page.evaluate(KV_JS, [k["selector"]]):
+            if not _eval_selector(page, KV_JS, [k["selector"]], f"kv {k['name']}", problems):
                 (r["missing"] if _req(k) else r["missing_optional"]).append(f"kv {k['name']} ({k['selector']})")
         for c in m["connectors"]:
             if c["from"] == t["id"] and c.get("labelled") and c.get("verified_presence", 1) >= REQUIRED and c.get("role") != "next_page":
-                if not page.evaluate(LINKS_JS, [c["link_sel"]]):
+                if not _eval_selector(page, LINKS_JS, [c["link_sel"]], f"connector {c['id']}", problems):
                     r["missing"].append(f"connector {c['id']} {c.get('name')} ({c['link_sel']})")
-        d = page.evaluate(DIGEST_JS)
-        sk = set(d["skeleton"])
+        try:
+            d = page.evaluate(DIGEST_JS)
+            sk = set(d["skeleton"])
+        except Exception as e:  # noqa: BLE001
+            problems.append(f"eval digest {u}: {str(e)[:100]}")
+            sk = set()
         r["fingerprint"] = round(len(sk & stable) / max(1, len(stable)), 3)
         pages.append(r)
     if not pages:
@@ -110,28 +125,34 @@ def check(site: str, templates: list[str] | None = None, log=print) -> dict:
 
 def _check(site: str, templates: list[str] | None = None, log=print) -> dict:
     m = store.get(site)
+    if not m:
+        raise ValueError(f"no active map for {site}")
     t0 = time.perf_counter()
     res = []
     with sync_playwright() as pw:
         browser = pw.chromium.launch(headless=True)
-        ctx = browser.new_context(user_agent=UA, **ctx_kwargs())
-        sim = simulate.install(ctx)
-        page = ctx.new_page()
-        if auth.split(site)[1] != auth.ANON:
-            page.goto(m["base_url"], wait_until="domcontentloaded")
-            if auth.logged_out(page):
-                browser.close()
-                log(f"  {site}: signed out at {page.url}: auth_expired (sign in again; the map is not touched)")
-                return {"site": site, "version": m["version"], "status": "auth_expired", "templates": [], "endpoints": [],
-                        "took_s": round(time.perf_counter() - t0, 1)}
-        for t in m["templates"]:
-            if templates and t["id"] not in templates:
-                continue
-            r = check_template(m, t, page)
-            res.append(r)
-            log(f"  {t['id']:<28} {r['status']:<7} conf {r['confidence']}  fingerprint {r.get('fingerprint_min')}  "
-                f"missing {r.get('missing', [])}")
-        browser.close()
+        try:
+            ctx = browser.new_context(user_agent=UA, **ctx_kwargs())
+            try:
+                sim = simulate.install(ctx)
+                page = ctx.new_page()
+                if auth.split(site)[1] != auth.ANON:
+                    page.goto(m["base_url"], wait_until="domcontentloaded")
+                    if auth.logged_out(page):
+                        log(f"  {site}: signed out at {page.url}: auth_expired (sign in again; the map is not touched)")
+                        return {"site": site, "version": m["version"], "status": "auth_expired", "templates": [],
+                                "endpoints": [], "took_s": round(time.perf_counter() - t0, 1)}
+                for t in m["templates"]:
+                    if templates and t["id"] not in templates:
+                        continue
+                    r = check_template(m, t, page)
+                    res.append(r)
+                    log(f"  {t['id']:<28} {r['status']:<7} conf {r['confidence']}  fingerprint {r.get('fingerprint_min')}  "
+                        f"missing {r.get('missing', [])}")
+            finally:
+                ctx.close()
+        finally:
+            browser.close()
     eps = check_endpoints(m)
     for e in eps:
         log(f"  endpoint {e['action']:<20} {e['status']}")
@@ -164,20 +185,24 @@ def _heal(site: str, report: dict, model: str = "gpt-6.1-sol", log=print) -> dic
     pages = []
     with sync_playwright() as pw:
         browser = pw.chromium.launch(headless=True)
-        for p in cached["pages"]:
-            if p["url"] in redo:
-                ctx = browser.new_context(user_agent=UA, **ctx_kwargs())
-                simulate.install(ctx)
-                pg = ctx.new_page()
-                rec = Recorder(pg)
-                try:
-                    pages.append(visit(pg, rec, p["url"]))
-                except Exception as e:
-                    log(f"  ! {p['url']}: {e}")
-                ctx.close()
-            else:
-                pages.append(p)
-        browser.close()
+        try:
+            for p in cached["pages"]:
+                if p["url"] in redo:
+                    ctx = browser.new_context(user_agent=UA, **ctx_kwargs())
+                    try:
+                        simulate.install(ctx)
+                        pg = ctx.new_page()
+                        rec = Recorder(pg)
+                        try:
+                            pages.append(visit(pg, rec, p["url"]))
+                        except Exception as e:
+                            log(f"  ! {p['url']}: {e}")
+                    finally:
+                        ctx.close()
+                else:
+                    pages.append(p)
+        finally:
+            browser.close()
     crawl_data = {**cached, "pages": pages}
     from .mapper import map_site
     only = [t["cluster_id"] for t in bt] + broken

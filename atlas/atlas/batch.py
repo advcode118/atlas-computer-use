@@ -116,13 +116,19 @@ def solve_batch(tasks: list[dict], model: str, concurrency: int = 4, per_site: i
                 started[i] = True
                 running[p["site"]] = running.get(p["site"], 0) + 1
             start = time.perf_counter() - t0
-            try:
-                if prematch:
+            prematch_error = None
+            if prematch:
+                try:
                     prematch(plan, i)
+                except Exception as e:  # noqa: BLE001 - batch matching is an optimisation; solve normally without it
+                    prematch_error = f"prematch: {type(e).__name__}: {e}"
+            try:
                 r = solve(tasks[i])
             except Exception as e:  # noqa: BLE001 - one crashed task is recorded, the batch goes on
                 r = {"answer": None, "verified": False, "errors": [f"{type(e).__name__}: {e}"], "llm_calls": 0,
                      "usd": 0.0}
+            if prematch_error:
+                r = {**r, "errors": [prematch_error, *r.get("errors", [])]}
             with cond:
                 results[i] = {**r, "batch": {**p, "start_s": round(start, 3),
                                              "end_s": round(time.perf_counter() - t0, 3)}}
