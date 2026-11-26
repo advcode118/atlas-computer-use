@@ -4,9 +4,13 @@ import { readFileSync } from "node:fs";
 
 const stats = JSON.parse(readFileSync(new URL("../data/stats.json", import.meta.url)));
 const head = stats.head_to_head;
-const response = await fetch(process.argv[2] || "http://localhost:3123/");
-assert.ok(response.ok, `GET / returned ${response.status}`);
-const html = (await response.text()).replace(/<script[\s\S]*?<\/script>/gi, "");
+const homeUrl = process.argv[2] || "http://localhost:3123/";
+async function readPage(url) {
+  const response = await fetch(url);
+  assert.ok(response.ok, `GET ${url} returned ${response.status}`);
+  return (await response.text()).replace(/<script[\s\S]*?<\/script>/gi, "");
+}
+const html = await readPage(homeUrl);
 const text = (markup) => markup
   .replace(/<!--.*?-->/g, "")
   .replace(/<[^>]*>/g, " ")
@@ -50,4 +54,13 @@ for (const href of [...html.matchAll(/href="#([^"]+)"/g)]) {
 for (const source of [...Object.values(head.sources), head.replay_bench.source]) {
   assert.ok(html.includes(`/blob/${stats.evidence_commit}/${source}`), `Missing evidence link: ${source}`);
 }
-console.log("Published claims, replay exclusions, benchmark rows and evidence links verified.");
+
+const [clock, runs, desktop] = await Promise.all(
+  ["/clock", "/runs", "/desktop"].map((path) => readPage(new URL(path, homeUrl))),
+);
+assert.match(clock, /id="clock"/, "/clock must render the interactive clock");
+for (const [path, markup] of [["/", html], ["/runs", runs], ["/desktop", desktop]]) {
+  assert.match(markup, /<a[^>]*href="\/clock"[^>]*>\s*Clock\s*<\/a>/, `${path} must link to the clock`);
+}
+assert.match(html, /<a[^>]*href="\/runs"[^>]*>\s*Measured Runs\s*<\/a>/, "/ must link to Measured Runs");
+console.log("Published benchmarks, evidence links and legacy navigation verified.");
