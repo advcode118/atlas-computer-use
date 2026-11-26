@@ -21,6 +21,36 @@ Browser-use live runs additionally need `uv pip install -e '.[browser_use]'`.
 Playwright MCP uses pinned `@playwright/mcp@0.0.84` through Node/npx.
 No API key or paid request is needed for offline tests or regrading.
 
+### Offline fixture benchmark
+
+From the repository root, with the Python environment above, Node on PATH, and
+Linux `strace` (with ptrace allowed), run:
+
+```bash
+python -m bench.offline_baseline --compare docs/offline-baseline-main.json > offline-bench.json
+```
+
+Omit `--compare` for a standalone JSON result. Run on a clean checkout for
+meaningful commit attribution. To benchmark an older checkout containing the
+same fixtures and replay harness but not the command, run the same command
+from that checkout's root using `python /path/to/newer/checkout/bench/offline_baseline.py`
+and an absolute path to the baseline JSON.
+
+This runs the checked-in Wikipedia search and packing-list manifests through
+`bench.offline_replay` and its existing grade. An UNKNOWN verdict, such as
+packing-list on the measured main, is not success. Timings are local:
+per-task wall measures saved-page script execution (including the Node DOM
+process), while suite wall includes imports, fixture reads and grading. The
+p90 uses nearest rank; compare timings on equivalent hardware and runtimes.
+This small internal replay benchmark measures neither live-agent accuracy nor
+model latency.
+
+The worker inherits only PATH. The command uses `strace` to deny socket and
+network send operations in the replay process and all descendants, including
+Node, and refuses to report a result if the audit finds a network attempt.
+Denied local Unix socket creation and denied io_uring initialization are not
+outbound requests. Replay must also report zero model calls, tokens and spend.
+
 ## Execution contract
 
 - `script_first` writes a whole-task Playwright script and runs it locally without
