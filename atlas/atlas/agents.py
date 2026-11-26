@@ -122,42 +122,64 @@ def validate_template(ans: dict, cands: dict, conn_ids: set, slots: set) -> tupl
            "url_params": [], "uncertain": [str(x)[:200] for x in (ans.get("uncertain") or [])][:6]}
     names = set()
     for f in ans.get("fields") or []:
+        if not isinstance(f, dict):
+            rej.append("field entry is not an object")
+            continue
         c = cands.get(f.get("sid"))
         if not c or c["kind"] not in ("leaf",):
-            rej.append(f"field {f.get('name')}: {f.get('sid')} is not a text candidate"); continue
+            rej.append(f"field {f.get('name')}: {f.get('sid')} is not a text candidate")
+            continue
         nm = re.sub(r"[^a-z0-9_]", "_", str(f.get("name", "")).lower())
         if not nm or nm in names:
             continue
         names.add(nm)
         out["fields"].append({"name": nm, "selector": c["sel"], "attr": f.get("attr") if f.get("attr") in ("text", "title", "href", "class", "alt") else "text",
                               "description": str(f.get("description", ""))[:160], "seen": c["seen"]})
-    for l in ans.get("lists") or []:
-        c = cands.get(l.get("sid"))
+    for lst in ans.get("lists") or []:
+        if not isinstance(lst, dict):
+            rej.append("list entry is not an object")
+            continue
+        c = cands.get(lst.get("sid"))
         if not c or c["kind"] != "group":
-            rej.append(f"list {l.get('name')}: {l.get('sid')} is not a list candidate"); continue
+            rej.append(f"list {lst.get('name')}: {lst.get('sid')} is not a list candidate")
+            continue
         fields = []
-        for f in l.get("fields") or []:
+        for f in lst.get("fields") or []:
+            if not isinstance(f, dict):
+                rej.append("list field entry is not an object")
+                continue
             fc = cands.get(f.get("sid"))
             if not fc or fc["kind"] != "field" or fc["sel"] != c["sel"]:
-                rej.append(f"list field {f.get('name')}: {f.get('sid')} not in {l.get('sid')}"); continue
+                rej.append(f"list field {f.get('name')}: {f.get('sid')} not in {lst.get('sid')}")
+                continue
             fields.append({"name": re.sub(r"[^a-z0-9_]", "_", str(f.get("name", "")).lower()), "rel": fc["rel"],
                            "attr": f.get("attr") if f.get("attr") in ("text", "title", "href", "class", "alt") else "text"})
-        out["lists"].append({"name": re.sub(r"[^a-z0-9_]", "_", str(l.get("name", "items")).lower()), "item_selector": c["sel"],
-                             "description": str(l.get("description", ""))[:160], "fields": fields, "seen": c["seen"]})
+        out["lists"].append({"name": re.sub(r"[^a-z0-9_]", "_", str(lst.get("name", "items")).lower()), "item_selector": c["sel"],
+                             "description": str(lst.get("description", ""))[:160], "fields": fields, "seen": c["seen"]})
     for k in ans.get("kv") or []:
+        if not isinstance(k, dict):
+            rej.append("kv entry is not an object")
+            continue
         c = cands.get(k.get("sid"))
         if not c or c["kind"] != "kv":
-            rej.append(f"kv {k.get('name')}: {k.get('sid')} is not a key-value candidate"); continue
+            rej.append(f"kv {k.get('name')}: {k.get('sid')} is not a key-value candidate")
+            continue
         out["kv"].append({"name": re.sub(r"[^a-z0-9_]", "_", str(k.get("name", "info")).lower()), "selector": c["sel"],
                           "description": str(k.get("description", ""))[:160], "example_keys": (k.get("example_keys") or [])[:12], "seen": c["seen"]})
     for cn in ans.get("connectors") or []:
+        if not isinstance(cn, dict):
+            rej.append("connector entry is not an object")
+            continue
         if cn.get("id") not in conn_ids:
-            rej.append(f"connector {cn.get('id')} unknown"); continue
+            rej.append(f"connector {cn.get('id')} unknown")
+            continue
         out["connectors"].append({"id": cn["id"], "name": re.sub(r"[^a-z0-9_]", "_", str(cn.get("name", "follow")).lower()),
                                   "description": str(cn.get("description", ""))[:160],
                                   "role": cn.get("role") if cn.get("role") in ("navigate", "next_page") else "navigate",
                                   "match_by": cn.get("match_by") if cn.get("match_by") in ("text", "title") else "text"})
     for u in ans.get("url_params") or []:
+        if not isinstance(u, dict):
+            continue
         if u.get("slot") in slots:
             out["url_params"].append({"slot": u["slot"], "meaning": str(u.get("meaning", ""))[:120],
                                       "derivable": bool(u.get("derivable_from_user_input")),
@@ -166,8 +188,6 @@ def validate_template(ans: dict, cands: dict, conn_ids: set, slots: set) -> tupl
 
 
 def label_templates(templates, pages_by_url, connectors, model="gpt-6.1-sol", workers=8, log=print) -> dict:
-    conn_ids = {c["id"] for c in connectors}
-
     def one(t):
         prompt, cands = build_chunk(t, pages_by_url, connectors)
         slots = set(re.findall(r"\{(\w+)\}", " ".join(t["patterns"])))
@@ -213,16 +233,19 @@ def site_actions(crawl: dict, templates, model="gpt-6.1-sol", log=print) -> dict
         if a.get("kind") == "http_json":
             e = eps.get(a.get("endpoint"))
             if not e:
-                rej.append(f"{name}: unknown endpoint"); continue
+                rej.append(f"{name}: unknown endpoint")
+                continue
             base = e["url"].split("?")[0]
             ut = str(a.get("url_template", ""))
             if not ut.startswith(base):
-                rej.append(f"{name}: url_template {ut} does not match endpoint {base}"); continue
+                rej.append(f"{name}: url_template {ut} does not match endpoint {base}")
+                continue
             sample = e.get("sample") or {}
             ip = a.get("items_path")
             items = sample.get(ip) if isinstance(sample, dict) else None
             if not isinstance(items, list) or not items:
-                rej.append(f"{name}: items_path {ip} not a list in sample"); continue
+                rej.append(f"{name}: items_path {ip} not a list in sample")
+                continue
             fields = {k: v for k, v in (a.get("fields") or {}).items() if isinstance(items[0], dict) and v in items[0]}
             acts.append({"name": name, "kind": "http_json", "description": str(a.get("description", ""))[:200],
                          "url_template": ut, "params": a.get("params") or [], "items_path": ip, "fields": fields,
@@ -230,12 +253,14 @@ def site_actions(crawl: dict, templates, model="gpt-6.1-sol", log=print) -> dict
         elif a.get("kind") == "form":
             f = forms.get(a.get("form"))
             if not f:
-                rej.append(f"{name}: unknown form"); continue
+                rej.append(f"{name}: unknown form")
+                continue
             ins = [x for x in f["inputs"] if x["type"] in ("text", "search")]
             try:
                 inp = ins[int(str(a.get("input", "")).split(".i")[-1])]
             except Exception:
-                rej.append(f"{name}: unknown input"); continue
+                rej.append(f"{name}: unknown input")
+                continue
             acts.append({"name": name, "kind": "form", "description": str(a.get("description", ""))[:200],
                          "form_selector": f["sel"], "input_selector": inp["sel"], "params": a.get("params") or [],
                          "lands_on": str(a.get("lands_on", ""))[:120]})

@@ -3,6 +3,16 @@
 This is the only site-specific input. It mirrors Spider's `--input query=lamp`: a person (or an agent) says where
 to start and gives a sample value. Everything else is discovered.
 """
+from __future__ import annotations
+
+import ipaddress
+import json
+import os
+import re
+import tempfile
+from pathlib import Path
+from urllib.parse import urlparse
+
 SITES = {
     "books.toscrape.com": {
         "base_url": "https://books.toscrape.com/",
@@ -36,35 +46,83 @@ SITES = {
 
 
 # --- Generic sites (e.g. the CU dev3 set): config derived from a start URL, no site-specific hints. ---
-import json as _json
-import re as _re
-from pathlib import Path as _Path
-from urllib.parse import urlparse as _urlparse
-
-_AUTO = _Path(__file__).resolve().parent.parent / "data" / "sites_auto.json"
 GENERIC_PROBE_TERMS = ["getting started", "install", "test"]  # neutral, NOT taken from any task
 DEFAULT_DENY = (r"(?i)/(log-?in|log-?out|sign-?in|sign-?up|register|account|cart|checkout|admin|edit|delete|"
                 r"subscribe|unsubscribe|password)(/|$|\?)|[?&](action=edit|replytocom|share)=|"
                 r"\.(pdf|zip|gz|tgz|tar|exe|dmg|msi|deb|rpm|jpg|jpeg|png|gif|svg|webp|mp4|mp3|css|js|xml|json|txt)(\?|$)|^mailto:")
+_AUTO_DIR = Path(__file__).resolve().parent.parent / "data" / "sites_auto"
+
+
+def _host_without_port(host_or_netloc: str) -> str:
+    host = (host_or_netloc or "").strip().lower().rsplit("@", 1)[-1]
+    try:
+        ipaddress.ip_address(host.strip("[]"))
+        return host.strip("[]")
+    except ValueError:
+        pass
+    if host.startswith("[") and "]" in host:
+        return host[1:host.find("]")]
+    if host.count(":") == 1:
+        name, port = host.rsplit(":", 1)
+        if port.isdigit():
+            return name
+    return host
 
 
 def registrable(host: str) -> str:
-    parts = host.split(".")
+    """Best-effort registrable domain. IP addresses are atomic hosts, never dotted suffixes."""
+    host = _host_without_port(host)
+    try:
+        ipaddress.ip_address(host)
+        return host
+    except ValueError:
+        pass
+    parts = [p for p in host.split(".") if p]
+    if len(parts) <= 2:
+        return ".".join(parts)
     two_level = {"co.uk", "ac.uk", "org.uk", "gov.uk", "com.au", "co.jp", "co.nz"}
     return ".".join(parts[-3:]) if ".".join(parts[-2:]) in two_level else ".".join(parts[-2:])
 
 
+def _host_port(netloc: str) -> tuple[str, str | None, str]:
+    """(host, port, host as written in a URL) for a userinfo-free netloc."""
+    netloc = (netloc or "").lower()
+    if netloc.startswith("[") and "]" in netloc:
+        end = netloc.find("]")
+        host, rest = netloc[1:end], netloc[end + 1:]
+        port = rest[1:] if rest.startswith(":") and rest[1:].isdigit() else None
+        return host, port, f"[{host}]"
+    if netloc.count(":") == 1:
+        host, port = netloc.rsplit(":", 1)
+        if port.isdigit():
+            return host, port, host
+    return _host_without_port(netloc), None, _host_without_port(netloc)
+
+
+def _netloc_pattern(netloc: str) -> str:
+    host, port, written = _host_port(netloc)
+    try:
+        ipaddress.ip_address(host)
+        host_pat = re.escape(written)
+    except ValueError:
+        reg = registrable(host)
+        host_pat = re.escape(reg) if "." not in reg else rf"([a-z0-9-]+\.)*{re.escape(reg)}"
+    return host_pat + (re.escape(f":{port}") if port else "")
+
+
 def site_key(start_url: str) -> str:
-    return _urlparse(start_url).netloc.lower()
+    """Host[:port] for a start URL, with any credentials in the userinfo part removed."""
+    return urlparse(start_url).netloc.rsplit("@", 1)[-1].lower()
 
 
 def auto_config(start_url: str, max_pages: int = 60) -> dict:
-    p = _urlparse(start_url)
-    reg = _re.escape(registrable(p.netloc.lower()))
+    p = urlparse(start_url)
+    key = site_key(start_url)
+    host = _netloc_pattern(key)
     return {
-        "base_url": f"{p.scheme}://{p.netloc}/",
+        "base_url": f"{p.scheme}://{key}/",
         "seeds": [start_url],
-        "allow": rf"^https?://([a-z0-9-]+\.)*{reg}(/|$)",
+        "allow": rf"^https?://{host}(/|$)",
         "deny": DEFAULT_DENY,
         "max_pages": max_pages,
         "per_shape": 10,
@@ -74,14 +132,37 @@ def auto_config(start_url: str, max_pages: int = 60) -> dict:
     }
 
 
+def _site_file(site: str) -> Path:
+    return _AUTO_DIR / f"{site.replace(':', '_')}.json"
+
+
+def _atomic_write(path: Path, text: str) -> None:
+    path.parent.mkdir(parents=True, exist_ok=True)
+    fd, tmp = tempfile.mkstemp(prefix=path.name + ".", suffix=".tmp", dir=path.parent)
+    try:
+        with os.fdopen(fd, "w", encoding="utf-8") as fh:
+            fh.write(text)
+        os.replace(tmp, path)
+    finally:
+        try:
+            os.remove(tmp)
+        except FileNotFoundError:
+            pass
+
+
 def register(site: str, cfg: dict):
     """One file per site: parallel mappers must not race on a shared file."""
     SITES[site] = cfg
-    _AUTO_DIR.mkdir(parents=True, exist_ok=True)
-    (_AUTO_DIR / f"{site}.json").write_text(_json.dumps(cfg, indent=1), encoding="utf-8")
+    _atomic_write(_site_file(site), json.dumps({**cfg, "_site": site}, indent=1))
 
 
-_AUTO_DIR = _AUTO.parent / "sites_auto"
 if _AUTO_DIR.exists():
     for _f in _AUTO_DIR.glob("*.json"):
-        SITES.setdefault(_f.stem, _json.loads(_f.read_text(encoding="utf-8")))
+        try:
+            _cfg = json.loads(_f.read_text(encoding="utf-8"))
+        except (OSError, UnicodeDecodeError, json.JSONDecodeError):
+            continue
+        if isinstance(_cfg, dict):
+            _cfg = dict(_cfg)
+            _site = _cfg.pop("_site", _f.stem)
+            SITES.setdefault(_site, _cfg)

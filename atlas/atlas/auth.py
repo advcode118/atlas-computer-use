@@ -20,6 +20,7 @@ not built (maps here are per state on this machine).
 from __future__ import annotations
 
 import contextlib
+import contextvars
 import json
 import os
 import re
@@ -33,11 +34,40 @@ ANON = "anon"
 SEP = "#"
 
 # Signed-in crawls may read account pages, but never follow these.
-LOGGED_IN_DENY = (r"(?i)(log-?out|sign-?out|log_out|sign_out|logoff|/log-?in\b|/sign-?in\b|/login|/signin|/delete|/remove|/destroy|deactivate|"
-                  r"unsubscribe|/cancel|revoke|disconnect|close-?account|/reset|confirm|"
-                  r"[?&](action|do|op)=(delete|remove|logout|edit))|"
-                  r"\.(pdf|zip|gz|tgz|tar|exe|dmg|msi|deb|rpm|jpg|jpeg|png|gif|svg|webp|mp4|mp3|css|js|xml|json|txt)(\?|$)|^mailto:")
+LOGGED_IN_DENY_BODY = (r"(log-?out|sign-?out|log_out|sign_out|logoff|/log-?in\b|/sign-?in\b|/login|/signin|/delete|/remove|/destroy|deactivate|"
+                       r"unsubscribe|/cancel|revoke|disconnect|close-?account|/reset|confirm|"
+                       r"[?&](action|do|op)=(delete|remove|logout|edit))|"
+                       r"\.(pdf|zip|gz|tgz|tar|exe|dmg|msi|deb|rpm|jpg|jpeg|png|gif|svg|webp|mp4|mp3|css|js|xml|json|txt)(\?|$)|^mailto:")
+LOGGED_IN_DENY = r"(?i)(?:" + LOGGED_IN_DENY_BODY + ")"
 LOGIN_URL = re.compile(r"(?i)/(log-?in|sign-?in|signin|login|auth|sso)(/|$|\?|\.)")
+
+_STATE_RE = re.compile(r"^[A-Za-z0-9._-]+$")
+_BAD_PART = re.compile(r"[\x00-\x1f\x7f]")
+_UNSET = object()
+_STORAGE_STATE: contextvars.ContextVar = contextvars.ContextVar("atlas_storage_state", default=_UNSET)
+
+
+def validate_path_parts(site: str, state: str) -> None:
+    """Reject host/state names that could escape or damage the auth directory."""
+    for label, value in (("site", site), ("state", state)):
+        if not isinstance(value, str) or not value or ".." in value or "/" in value or "\\" in value or _BAD_PART.search(value):
+            raise ValueError(f"unsafe auth {label}: {value!r}")
+    if not _STATE_RE.fullmatch(state):
+        raise ValueError(f"unsafe auth state: {state!r}")
+
+
+def current_storage_state() -> str | None:
+    """The active storage-state file for this context, falling back to the process environment."""
+    value = _STORAGE_STATE.get()
+    if value is not _UNSET:
+        return value
+    return os.environ.get("ATLAS_STORAGE_STATE") or None
+
+
+def _private_file(path) -> None:
+    """Best-effort owner-only permissions (a no-op where the filesystem does not support chmod)."""
+    with contextlib.suppress(OSError, NotImplementedError):
+        os.chmod(path, 0o600)
 
 LOGGED_OUT_JS = r"""() => {
   const vis = (e) => { const r = e.getBoundingClientRect(); return r.width > 0 && r.height > 0; };
@@ -81,6 +111,7 @@ def _spider_cookies(site: str, state: str) -> dict | None:
 
 def storage_state(site: str, state: str) -> dict | None:
     """Playwright storage state for (site, state); None for anon. Raises if a signed-in state has no sign-in."""
+    validate_path_parts(site, state)
     if state == ANON:
         return None
     f = AUTH_DIR / site / f"{state}.json"
@@ -104,6 +135,7 @@ def state_file(key: str):
         return
     fd, path = tempfile.mkstemp(prefix="atlas-auth-", suffix=".json")
     try:
+        _private_file(path)
         with os.fdopen(fd, "w", encoding="utf-8") as fh:
             json.dump(st, fh)
         yield path
@@ -115,25 +147,18 @@ def state_file(key: str):
 @contextlib.contextmanager
 def signed_in(key: str):
     """Within this block every Atlas browser context (crawl, verify, stale check, generated scripts) uses the
-    state's cookies. The temporary file is deleted afterwards."""
+    state's cookies. The temporary file is deleted afterwards. The path is context-local, not process-global."""
     with state_file(key) as path:
-        if path is None:
-            yield None
-            return
-        old = os.environ.get("ATLAS_STORAGE_STATE")
+        token = _STORAGE_STATE.set(path)
         try:
-            os.environ["ATLAS_STORAGE_STATE"] = path
             yield path
         finally:
-            if old is None:
-                os.environ.pop("ATLAS_STORAGE_STATE", None)
-            else:
-                os.environ["ATLAS_STORAGE_STATE"] = old
+            _STORAGE_STATE.reset(token)
 
 
 def ctx_kwargs() -> dict:
     """Extra browser.new_context() arguments: the current login state's cookies, if any."""
-    p = os.environ.get("ATLAS_STORAGE_STATE")
+    p = current_storage_state()
     return {"storage_state": p} if p else {}
 
 
@@ -150,8 +175,20 @@ def logged_out(page, requested: str | None = None) -> bool:
         return False
 
 
+def _without_flag_group(regex: str) -> str:
+    return regex[4:] if regex.startswith("(?i)") else regex
+
+
+def signed_in_config(cfg: dict) -> dict:
+    """Crawl config for a signed-in state: the site's own deny rules plus logout/destructive rules."""
+    original = str(cfg.get("deny") or "")
+    deny = LOGGED_IN_DENY if not original else \
+        r"(?i)(?:" + _without_flag_group(original) + "|" + LOGGED_IN_DENY_BODY + ")"
+    return {**cfg, "deny": deny, "signed_in": True}
+
+
 def state_config(cfg: dict) -> dict:
-    """Crawl config for a signed-in state: account pages allowed, logout/destructive links never followed."""
+    """Legacy signed-in crawl config (kept for existing callers); new code uses signed_in_config."""
     return {**cfg, "deny": LOGGED_IN_DENY, "signed_in": True}
 
 
@@ -159,6 +196,7 @@ def save_interactive(site: str, state: str, url: str | None = None) -> Path:
     """Open a visible browser at the site's login page; a person signs in; the cookies are saved for `state`."""
     from playwright.sync_api import sync_playwright
     from .crawl import UA
+    validate_path_parts(site, state)
     f = AUTH_DIR / site / f"{state}.json"
     f.parent.mkdir(parents=True, exist_ok=True)
     with sync_playwright() as pw:
@@ -168,5 +206,6 @@ def save_interactive(site: str, state: str, url: str | None = None) -> Path:
         page.goto(url or f"https://{site}/")
         input(f"Sign in to {site} as {state!r} in the browser window, then press Enter here… ")
         ctx.storage_state(path=str(f))
+        _private_file(f)
         b.close()
     return f

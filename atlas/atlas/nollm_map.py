@@ -129,35 +129,29 @@ def site_actions(crawl: dict, templates, model=MODEL_TAG, log=print) -> dict:
             items_path = next((k for k, v in sample.items() if isinstance(v, list) and v and isinstance(v[0], dict)), None)
             if not items_path:
                 continue
-            seen.add(base)
             term = next((v for v in (quote_plus(p["term"]), p["term"].replace(" ", "%20")) if v in u), None)
-            ut = u.replace(term, "{query}") if term else u
+            if not term:
+                continue  # never store a raw probe URL with no parameter slots: it cannot answer new queries
+            seen.add(base)
+            ut = u.replace(term, "{query}")
             fields = {k: k for k, v in sample[items_path][0].items() if isinstance(v, (str, int, float))}
             acts.append({"name": _unique("json_" + _slug("_".join(urlparse(base).path.split("/")[-2:])), used),
                          "kind": "http_json", "description": f"JSON list '{items_path}' from {base}",
-                         "url_template": ut, "params": [{"name": "query", "description": "search text"}] if term else [],
+                         "url_template": ut, "params": [{"name": "query", "description": "search text"}],
                          "items_path": items_path, "fields": dict(list(fields.items())[:8]), "endpoint_shape": r.get("shape")})
     log(f"  code site actions: {[a['name'] for a in acts]}")
     return {"actions": acts, "usd": 0.0, "rejected": []}
 
 
-def _no_model(*a, **k):
-    raise RuntimeError("model call during zero-model mapping")
-
-
 def map_site_nollm(site: str, log=print, recrawl: bool = False) -> dict:
-    """mapper.map_site with the two model steps replaced by code; any model call is an error."""
-    saved = (llm.call, llm.claude_call)
-    llm.call = llm.claude_call = _no_model  # belt and braces: prove $0
-    try:
-        return mapper.map_site(site, model=MODEL_TAG, log=log, labeller=label_templates, actions=site_actions,
-                               recrawl=recrawl)
-    finally:
-        llm.call, llm.claude_call = saved
+    """mapper.map_site with the two model steps replaced by code, passed explicitly rather than monkeypatched."""
+    return mapper.map_site(site, model=MODEL_TAG, log=log, labeller=label_templates, actions=site_actions,
+                           recrawl=recrawl)
 
 
 def main(sites: list[str]) -> None:
-    assert "nollm" in str(store.DB), f"refusing to write the shared store {store.DB}: set ATLAS_DB=data/nollm.db"
+    if "nollm" not in str(store.DB):
+        raise RuntimeError(f"refusing to write the shared store {store.DB}: set ATLAS_DB=data/nollm.db")
     out = Path(__file__).resolve().parent.parent / "eval" / "results" / "nollm_maps.jsonl"
     led0, cled0 = llm.spent(), llm.claude_spent()
     for site in sites:

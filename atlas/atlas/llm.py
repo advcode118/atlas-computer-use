@@ -10,6 +10,7 @@ import os
 import re
 import threading
 import time
+import uuid
 from pathlib import Path
 
 import httpx
@@ -32,6 +33,7 @@ class _Lock:
 
     def __enter__(self):
         self._t.acquire()
+        LEDGER.parent.mkdir(parents=True, exist_ok=True)
         path = str(LEDGER) + ".lock"
         t0 = time.time()
         while True:
@@ -49,9 +51,14 @@ class _Lock:
                 time.sleep(0.05)
 
     def __exit__(self, *a):
-        os.close(self.fd)
-        os.remove(str(LEDGER) + ".lock")
-        self._t.release()
+        try:
+            os.close(self.fd)
+            try:
+                os.remove(str(LEDGER) + ".lock")
+            except FileNotFoundError:
+                pass
+        finally:
+            self._t.release()
 
 
 _lock = _Lock()
@@ -69,6 +76,45 @@ def _load() -> dict:
     if LEDGER.exists():
         return json.loads(LEDGER.read_text())
     return {"cap_usd": CAP_USD, "prices": PRICES, "calls": []}
+
+
+def _write_ledger(led: dict) -> None:
+    LEDGER.parent.mkdir(parents=True, exist_ok=True)
+    tmp = LEDGER.with_name(f"{LEDGER.name}.{os.getpid()}.{threading.get_ident()}.{uuid.uuid4().hex}.tmp")
+    tmp.write_text(json.dumps(led, indent=1))
+    tmp.replace(LEDGER)
+
+
+def _reserve(model: str, worst: float, tag: str, effort: str) -> str:
+    """Write a worst-case reservation before the HTTP call, while holding the ledger lock."""
+    reservation = uuid.uuid4().hex
+    with _lock:
+        led = _load()
+        total = round(sum(c["usd"] for c in led["calls"]), 6)
+        if total + worst > CAP_USD:
+            raise BudgetExceeded(f"spent/reserved ${total:.4f}; worst case ${worst:.4f} would pass cap ${CAP_USD}")
+        led["calls"].append({"ts": time.strftime("%Y-%m-%dT%H:%M:%S"), "model": model, "tag": tag,
+                             "effort": effort, "usd": worst, "status": "reserved",
+                             "reservation": reservation})
+        _write_ledger(led)
+    return reservation
+
+
+def _finish_reservation(reservation: str, entry: dict | None, failed: bool = False) -> None:
+    """Reconcile one reservation with its actual cost, or keep its worst case as a conservative failure cost."""
+    with _lock:
+        led = _load()
+        for i in range(len(led["calls"]) - 1, -1, -1):
+            if led["calls"][i].get("reservation") == reservation:
+                if entry is not None:
+                    entry.pop("reservation", None)
+                    led["calls"][i] = entry
+                elif failed:
+                    led["calls"][i]["status"] = "failed"
+                else:
+                    del led["calls"][i]
+                break
+        _write_ledger(led)
 
 
 def spent() -> float:
@@ -92,9 +138,7 @@ def call(model: str, system: str, user: str, *, max_out: int = 6000, effort: str
         raise ValueError(f"unknown model {model}")
     est_in = (len(system) + len(user)) / 3.2  # chars per token, deliberately low (overestimates tokens)
     worst = (est_in * PRICES[model]["in"] + max_out * PRICES[model]["out"]) / 1e6
-    with _lock:
-        if spent() + worst > CAP_USD:
-            raise BudgetExceeded(f"spent ${spent():.4f}; worst case ${worst:.4f} would pass cap ${CAP_USD}")
+    reservation = _reserve(model, worst, tag, effort)
     body = {
         "model": model,
         "instructions": system,
@@ -123,6 +167,7 @@ def call(model: str, system: str, user: str, *, max_out: int = 6000, effort: str
             time.sleep(5 * (attempt + 1))
             continue
         if r.status_code != 200:
+            _finish_reservation(reservation, None, failed=True)
             raise RuntimeError(f"HTTP {r.status_code}: {r.text[:500]}")
         data = r.json()
         usage = data.get("usage") or {}
@@ -132,25 +177,20 @@ def call(model: str, system: str, user: str, *, max_out: int = 6000, effort: str
             for item in data.get("output", []) if item.get("type") == "message"
             for part in item.get("content", []) if part.get("type") in ("output_text", "text")
         )
-        with _lock:
-            led = _load()
-            led["calls"].append({
-                "ts": time.strftime("%Y-%m-%dT%H:%M:%S"), "model": model, "tag": tag, "effort": effort,
-                "input_tokens": usage.get("input_tokens", 0),
-                "cached_tokens": (usage.get("input_tokens_details") or {}).get("cached_tokens", 0),
-                "output_tokens": usage.get("output_tokens", 0),
-                "reasoning_tokens": (usage.get("output_tokens_details") or {}).get("reasoning_tokens", 0),
-                "usd": round(usd, 6), "latency_s": round(latency, 2), "status": data.get("status"),
-            })
-            LEDGER.parent.mkdir(parents=True, exist_ok=True)
-            tmp = LEDGER.with_suffix(".tmp")
-            tmp.write_text(json.dumps(led, indent=1))
-            tmp.replace(LEDGER)
+        _finish_reservation(reservation, {
+            "ts": time.strftime("%Y-%m-%dT%H:%M:%S"), "model": model, "tag": tag, "effort": effort,
+            "input_tokens": usage.get("input_tokens", 0),
+            "cached_tokens": (usage.get("input_tokens_details") or {}).get("cached_tokens", 0),
+            "output_tokens": usage.get("output_tokens", 0),
+            "reasoning_tokens": (usage.get("output_tokens_details") or {}).get("reasoning_tokens", 0),
+            "usd": round(usd, 6), "latency_s": round(latency, 2), "status": data.get("status"),
+        })
         parsed = None
         if json_mode or text.strip().startswith("{"):
             parsed = parse_json(text)
         return {"text": text, "json": parsed, "usd": usd, "latency_s": latency, "usage": usage,
                 "model": model, "status": data.get("status")}
+    _finish_reservation(reservation, None, failed=True)
     raise RuntimeError(f"OpenAI call failed after retries: {last_err}")
 
 
@@ -196,14 +236,23 @@ def summary() -> dict:
 # in a separate ledger with its own cap and never counts against (or is hidden inside) the OpenAI budget above.
 CLAUDE_LEDGER = Path(os.environ.get("ATLAS_CLAUDE_LEDGER", Path.home() / ".cu-optimisation" / "claude-spend-atlas.json"))
 CLAUDE_CAP_USD = float(os.environ.get("ATLAS_CLAUDE_CAP_USD", "8"))
-CLAUDE_MODELS = {"claude-opus": "opus", "claude-sonnet": "sonnet"}
+CLAUDE_MODELS = {"claude-opus": "opus", "claude-sonnet": "sonnet", "claude-sonnet-5-5": "sonnet"}
+
+
+def _claude_load() -> dict:
+    if not CLAUDE_LEDGER.exists():
+        return {"usd": 0.0, "calls": 0}
+    try:
+        led = json.loads(CLAUDE_LEDGER.read_text())
+        if not isinstance(led, dict) or not isinstance(led.get("usd"), (int, float)) or not isinstance(led.get("calls"), int):
+            raise ValueError("bad ledger shape")
+        return led
+    except Exception as e:
+        raise RuntimeError(f"unreadable Claude spend ledger {CLAUDE_LEDGER}: {e}") from e
 
 
 def claude_spent() -> float:
-    try:
-        return json.loads(CLAUDE_LEDGER.read_text())["usd"]
-    except Exception:
-        return 0.0
+    return float(_claude_load()["usd"])
 
 
 def claude_call(model: str, system: str, user: str, *, tag: str = "", json_mode: bool = True, timeout: int = 300) -> dict:
@@ -211,34 +260,34 @@ def claude_call(model: str, system: str, user: str, *, tag: str = "", json_mode:
     import subprocess
     if model not in CLAUDE_MODELS:
         raise ValueError(f"unknown model {model}")
-    if claude_spent() >= CLAUDE_CAP_USD:
-        raise BudgetExceeded(f"Claude ledger ${claude_spent():.4f} reached cap ${CLAUDE_CAP_USD}")
-    exe = shutil.which("claude")
-    if not exe:
-        raise RuntimeError("claude CLI not found")
     prompt = user + (chr(10) * 2 + "Answer with one JSON object only, no prose, no code fences." if json_mode else "")
-    t0 = time.perf_counter()
-    p = subprocess.run([exe, "-p", "--model", CLAUDE_MODELS[model], "--tools", "", "--output-format", "json",
-                        "--no-session-persistence", "--strict-mcp-config", "--setting-sources", "",
-                        "--system-prompt", system], input=prompt, capture_output=True, text=True, encoding="utf-8",
-                       timeout=timeout, cwd=str(Path.home()))
-    dt = time.perf_counter() - t0
-    try:
-        env = json.loads(p.stdout)
-    except Exception:
-        raise RuntimeError(f"claude CLI failed: {(p.stderr or p.stdout)[-300:]}")
-    text = env.get("result") or ""
-    usd = float(env.get("total_cost_usd") or 0.0)
+    # Hold the ledger lock for the whole CLI invocation: the cap check and the spend write are one atomic operation,
+    # so concurrent processes cannot both pass the check and then write their costs afterwards.
     with _lock:
-        led = {"usd": 0.0, "calls": 0}
+        led = _claude_load()
+        if float(led["usd"]) >= CLAUDE_CAP_USD:
+            raise BudgetExceeded(f"Claude ledger ${float(led['usd']):.4f} reached cap ${CLAUDE_CAP_USD}")
+        exe = shutil.which("claude")
+        if not exe:
+            raise RuntimeError("claude CLI not found")
+        t0 = time.perf_counter()
+        p = subprocess.run([exe, "-p", "--model", CLAUDE_MODELS[model], "--tools", "", "--output-format", "json",
+                            "--no-session-persistence", "--strict-mcp-config", "--setting-sources", "",
+                            "--system-prompt", system], input=prompt, capture_output=True, text=True, encoding="utf-8",
+                           timeout=timeout, cwd=str(Path.home()))
+        dt = time.perf_counter() - t0
         try:
-            led = json.loads(CLAUDE_LEDGER.read_text())
+            env = json.loads(p.stdout)
         except Exception:
-            pass
-        led["usd"] = round(led["usd"] + usd, 6)
+            raise RuntimeError(f"claude CLI failed: {(p.stderr or p.stdout)[-300:]}")
+        text = env.get("result") or ""
+        usd = float(env.get("total_cost_usd") or 0.0)
+        led["usd"] = round(float(led["usd"]) + usd, 6)
         led["calls"] += 1
         CLAUDE_LEDGER.parent.mkdir(parents=True, exist_ok=True)
-        CLAUDE_LEDGER.write_text(json.dumps(led))
+        tmp = CLAUDE_LEDGER.with_name(f"{CLAUDE_LEDGER.name}.{os.getpid()}.{threading.get_ident()}.{uuid.uuid4().hex}.tmp")
+        tmp.write_text(json.dumps(led))
+        tmp.replace(CLAUDE_LEDGER)
     js = parse_json(text) if json_mode or (text or "").strip().startswith("{") else None
     return {"text": text, "json": js, "usd": usd, "latency_s": round(dt, 3), "usage": env.get("usage"), "model": model,
             "billing": "claude-cli"}

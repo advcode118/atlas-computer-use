@@ -11,6 +11,7 @@ log_run() goes to ATLAS_DB_URL whenever it is set. Callers' SQL is SQLite style 
 translates the placeholders. Scripts are stored with their source (code column) so another machine can run them."""
 from __future__ import annotations
 
+import contextlib
 import functools
 import hashlib
 import json
@@ -19,6 +20,7 @@ import random
 import re
 import sqlite3
 import sys
+import tempfile
 import threading
 import time
 from contextlib import contextmanager
@@ -106,6 +108,59 @@ COLS = {t: tuple(v.split()) for t, v in {
     "task_index": "site task_key shape_key params_json map_version answer_sig_json verified_at",
     "runs": "tag ts task_id row_json"}.items()}
 
+PG_MIGRATIONS = (
+    "ALTER TABLE scripts ADD COLUMN IF NOT EXISTS code TEXT",
+    "ALTER TABLE shapes ADD COLUMN IF NOT EXISTS fixed_json TEXT",
+    "ALTER TABLE shapes ADD COLUMN IF NOT EXISTS code TEXT",
+    "ALTER TABLE shapes ADD COLUMN IF NOT EXISTS fingerprint_json TEXT",
+    "ALTER TABLE shapes ADD COLUMN IF NOT EXISTS uses INTEGER DEFAULT 0",
+    "ALTER TABLE shapes ADD COLUMN IF NOT EXISTS fails INTEGER DEFAULT 0",
+    "ALTER TABLE compiled ADD COLUMN IF NOT EXISTS uses INTEGER DEFAULT 0",
+    "ALTER TABLE compiled ADD COLUMN IF NOT EXISTS canary_ok INTEGER DEFAULT 0",
+    "ALTER TABLE compiled ADD COLUMN IF NOT EXISTS canary_fail INTEGER DEFAULT 0",
+    "ALTER TABLE compiled ADD COLUMN IF NOT EXISTS disabled INTEGER DEFAULT 0",
+)
+
+
+def validate_export_key(site: str) -> None:
+    """Reject map keys that are unsafe as one export-directory path segment."""
+    for part in str(site).split("#"):
+        if (not part or ".." in part or "/" in part or "\\" in part or
+                any(ord(ch) < 32 or ord(ch) == 127 for ch in part)):
+            raise ValueError(f"unsafe map export path segment in {site!r}")
+
+
+def atomic_write_text(path: Path, text: str, encoding: str = "utf-8") -> None:
+    """Write a file atomically within its destination directory."""
+    path.parent.mkdir(parents=True, exist_ok=True)
+    fd, tmp = tempfile.mkstemp(prefix=path.name + ".", suffix=".tmp", dir=path.parent)
+    try:
+        with os.fdopen(fd, "w", encoding=encoding) as fh:
+            fh.write(text)
+        os.replace(tmp, path)
+    finally:
+        try:
+            os.remove(tmp)
+        except FileNotFoundError:
+            pass
+
+
+def _close_sqlite(c) -> None:
+    if isinstance(c, sqlite3.Connection):
+        c.close()
+
+
+@contextmanager
+def _borrowed(c=None):
+    """Yield a connection and close it deterministically only when it is an owned SQLite connection."""
+    own = c is None
+    c = conn() if own else c
+    try:
+        yield c
+    finally:
+        if own:
+            _close_sqlite(c)
+
 
 class PG:
     """A psycopg connection that takes the store's SQLite-style SQL ('?' placeholders). Autocommit, so reads never
@@ -159,6 +214,8 @@ def _pg(url: str) -> PG:
                     for q in PG_SCHEMA.split(";"):
                         if q.strip():
                             c.execute(q)
+                    for q in PG_MIGRATIONS:
+                        c.execute(q)
                 _pg_ready.add(url)
     return c
 
@@ -200,17 +257,22 @@ def conn():
 @contextmanager
 def tx(c=None):
     """One atomic write: commit at the end (SQLite, as before) or one Postgres transaction."""
-    c = c or conn()
-    if isinstance(c, PG):
-        with c.raw.transaction():
-            yield c
-        return
+    own = c is None
+    c = conn() if own else c
     try:
-        yield c
-        c.commit()
-    except BaseException:
-        c.rollback()
-        raise
+        if isinstance(c, PG):
+            with c.raw.transaction():
+                yield c
+            return
+        try:
+            yield c
+            c.commit()
+        except BaseException:
+            c.rollback()
+            raise
+    finally:
+        if own:
+            _close_sqlite(c)
 
 
 def _transient(e: BaseException, unique: bool) -> bool:
@@ -257,19 +319,19 @@ def fts_search(table: str, cols: str, site: str, query: str, k: int) -> list[tup
     """Ranked full-text rows (*cols, bm25), best first (lower = better). query is FTS5 syntax as lookup._query writes it
     ('"word"* OR "word"'). Postgres: a GIN tsquery finds the site's candidate rows, then FTS5's own bm25 (whole-table
     statistics, k1 1.2, b 0.75) ranks them, so both backends put the same actions and pages in the prompt."""
-    c = conn()
-    if not isinstance(c, PG):
-        return c.execute(f"SELECT {cols}, bm25({table}) FROM {table} WHERE site=? AND {table} MATCH ? "
-                         f"ORDER BY bm25({table}) LIMIT ?", (site, query, k)).fetchall()
-    terms = re.findall(r'"([a-z0-9]+)"(\*?)', query)
-    if not terms:
-        return []
-    tq = [w + (":*" if star else "") for w, star in terms]
-    st = c.execute("SELECT COUNT(*), AVG(ntok), " + ", ".join(
-        "COUNT(*) FILTER (WHERE tsv @@ to_tsquery('simple', ?))" for _ in tq) + f" FROM {table}", tq).fetchone()
-    n, avgdl, hits = st[0], float(st[1] or 1), st[2:]
-    rows = c.execute(f"SELECT {cols}, doc FROM {table} WHERE site=? AND tsv @@ to_tsquery('simple', ?) ORDER BY id",
-                     (site, " | ".join(tq))).fetchall()
+    with _borrowed() as c:
+        if not isinstance(c, PG):
+            return c.execute(f"SELECT {cols}, bm25({table}) FROM {table} WHERE site=? AND {table} MATCH ? "
+                             f"ORDER BY bm25({table}) LIMIT ?", (site, query, k)).fetchall()
+        terms = re.findall(r'"(\w+)"(\*?)', query)
+        if not terms:
+            return []
+        tq = [w + (":*" if star else "") for w, star in terms]
+        st = c.execute("SELECT COUNT(*), AVG(ntok), " + ", ".join(
+            "COUNT(*) FILTER (WHERE tsv @@ to_tsquery('simple', ?))" for _ in tq) + f" FROM {table}", tq).fetchone()
+        n, avgdl, hits = st[0], float(st[1] or 1), st[2:]
+        rows = c.execute(f"SELECT {cols}, doc FROM {table} WHERE site=? AND tsv @@ to_tsquery('simple', ?) ORDER BY id",
+                         (site, " | ".join(tq))).fetchall()
     scored = [(*r[:-1], _bm25(r[-1], terms, hits, n, avgdl)) for r in rows]
     return sorted(scored, key=lambda r: r[-1])[:k]
 
@@ -297,15 +359,27 @@ def read_code(path: str | None) -> str | None:
 
 def local_script(path: str | None, code: str | None) -> str | None:
     """A path that exists on THIS machine: the stored path if it is here, else the stored source written once into
-    SCRIPT_CACHE (content-addressed). With no source, the stored path unchanged (callers' exists() checks fail as before)."""
+    SCRIPT_CACHE (SHA-256 content-addressed and verified). With no source, the stored path unchanged."""
     if not path or not code or Path(path).exists():
         return path
+    digest = hashlib.sha256(code.encode("utf-8")).hexdigest()
     name = re.split(r"[/\\]", path)[-1]
-    f = SCRIPT_CACHE / f"{hashlib.sha1(code.encode()).hexdigest()[:12]}_{name}"
-    if not f.exists():
+    f = SCRIPT_CACHE / f"{digest[:20]}_{name}"
+
+    def correct(file: Path) -> bool:
+        try:
+            return hashlib.sha256(file.read_bytes()).hexdigest() == digest
+        except OSError:
+            return False
+
+    if not correct(f):
         f.parent.mkdir(parents=True, exist_ok=True)
         tmp = f.with_name(f"{f.name}.{os.getpid()}.{threading.get_ident()}.tmp")
-        tmp.write_text(code, encoding="utf-8")
+        tmp.write_bytes(code.encode("utf-8"))
+        if hashlib.sha256(tmp.read_bytes()).hexdigest() != digest:
+            with contextlib.suppress(OSError):
+                tmp.unlink()
+            raise RuntimeError(f"could not materialise script source for {path!r}")
         os.replace(tmp, f)
     return str(f)
 
@@ -349,6 +423,7 @@ def template_diff(old: dict | None, new: dict) -> dict:
 
 @_retry(unique=True)
 def save(site: str, m: dict, parent: int | None, notes: list[str], cost: float, status="candidate") -> int:
+    validate_export_key(site)
     with tx() as c:
         v = (c.execute("SELECT MAX(version) FROM versions WHERE site=?", (site,)).fetchone()[0] or 0) + 1
         m = {**m, "version": v, "parent": parent}
@@ -360,31 +435,37 @@ def save(site: str, m: dict, parent: int | None, notes: list[str], cost: float, 
                    json.dumps(notes), json.dumps(diff), cost))
         _event(c, site, v, "saved", status)
     out = EXPORT_PRIVATE if "#" in site else EXPORT  # signed-in maps hold personal data: never in maps/
-    out.joinpath(site).mkdir(parents=True, exist_ok=True)
-    out.joinpath(site, f"v{v}.json").write_text(json.dumps(m, indent=1), encoding="utf-8")
+    atomic_write_text(out.joinpath(site, f"v{v}.json"), json.dumps(m, indent=1))
     return v
 
 
 def get(site: str, version: int | None = None) -> dict | None:
-    c = conn()
-    if version is None:
-        r = c.execute("SELECT version FROM active WHERE site=?", (site,)).fetchone()
-        if not r:
-            return None
-        version = r[0]
-    r = c.execute("SELECT map_json FROM versions WHERE site=? AND version=?", (site, version)).fetchone()
-    return json.loads(r[0]) if r else None
+    with _borrowed() as c:
+        if version is None:
+            r = c.execute("SELECT version FROM active WHERE site=?", (site,)).fetchone()
+            if not r:
+                return None
+            version = r[0]
+        r = c.execute("SELECT map_json FROM versions WHERE site=? AND version=?", (site, version)).fetchone()
+        return json.loads(r[0]) if r else None
 
 
 def active_version(site: str) -> int | None:
-    r = conn().execute("SELECT version FROM active WHERE site=?", (site,)).fetchone()
+    with _borrowed() as c:
+        return _active_version_conn(c, site)
+
+
+def _active_version_conn(c, site: str) -> int | None:
+    r = c.execute("SELECT version FROM active WHERE site=?", (site,)).fetchone()
     return r[0] if r else None
 
 
 @_retry
 def activate(site: str, version: int, reason: str = "verified"):
     with tx() as c:
-        prev = active_version(site)
+        if not c.execute("SELECT 1 FROM versions WHERE site=? AND version=?", (site, version)).fetchone():
+            raise ValueError(f"no stored version {version} for {site}")
+        prev = _active_version_conn(c, site)
         if prev and prev != version:
             c.execute("UPDATE versions SET status='retired' WHERE site=? AND version=?", (site, prev))
         c.execute("UPDATE versions SET status='active' WHERE site=? AND version=?", (site, version))
@@ -396,7 +477,9 @@ def activate(site: str, version: int, reason: str = "verified"):
 @_retry
 def rollback(site: str, to_version: int, reason: str = "manual rollback"):
     with tx() as c:
-        prev = active_version(site)
+        if not c.execute("SELECT 1 FROM versions WHERE site=? AND version=?", (site, to_version)).fetchone():
+            raise ValueError(f"no stored version {to_version} for {site}")
+        prev = _active_version_conn(c, site)
         if prev:
             c.execute("UPDATE versions SET status='rolled_back' WHERE site=? AND version=?", (site, prev))
         c.execute("UPDATE versions SET status='active' WHERE site=? AND version=?", (site, to_version))
@@ -406,14 +489,16 @@ def rollback(site: str, to_version: int, reason: str = "manual rollback"):
 
 
 def versions(site: str) -> list[dict]:
-    rows = conn().execute("SELECT version, parent, status, created_at, sha, notes_json, diff_json, cost_usd FROM versions "
-                          "WHERE site=? ORDER BY version", (site,)).fetchall()
+    with _borrowed() as c:
+        rows = c.execute("SELECT version, parent, status, created_at, sha, notes_json, diff_json, cost_usd FROM versions "
+                         "WHERE site=? ORDER BY version", (site,)).fetchall()
     return [{"version": r[0], "parent": r[1], "status": r[2], "created_at": r[3], "sha": r[4],
              "n_notes": len(json.loads(r[5])), "diff": json.loads(r[6]), "cost_usd": r[7]} for r in rows]
 
 
 def notes(site: str, version: int) -> list[str]:
-    r = conn().execute("SELECT notes_json FROM versions WHERE site=? AND version=?", (site, version)).fetchone()
+    with _borrowed() as c:
+        r = c.execute("SELECT notes_json FROM versions WHERE site=? AND version=?", (site, version)).fetchone()
     return json.loads(r[0]) if r else []
 
 
@@ -447,14 +532,14 @@ def save_verified_script(site: str, task_text: str, path: str) -> None:
     """A model-written script that passed grounding + verification; the same task can re-run it with no model call."""
     with tx() as c:
         upsert(c, "scripts", {"site": site, "task_key": _task_key(task_text), "path": path,
-                              "map_version": active_version(site), "verified_at": now(), "code": read_code(path)})
+                              "map_version": _active_version_conn(c, site), "verified_at": now(), "code": read_code(path)})
 
 
 def verified_script(site: str, task_text: str) -> str | None:
     """Only scripts verified against the currently active map version are reused (a re-map invalidates them)."""
-    c = conn()
-    r = c.execute("SELECT s.path, s.code FROM scripts s JOIN active a ON a.site=s.site AND a.version=s.map_version "
-                  "WHERE s.site=? AND s.task_key=?", (site, _task_key(task_text))).fetchone()
+    with _borrowed() as c:
+        r = c.execute("SELECT s.path, s.code FROM scripts s JOIN active a ON a.site=s.site AND a.version=s.map_version "
+                      "WHERE s.site=? AND s.task_key=?", (site, _task_key(task_text))).fetchone()
     return r and local_script(r[0], r[1])
 
 
@@ -479,7 +564,7 @@ def save_shape(site: str, shape: str, template: str | None, slots: dict, path: s
     with tx() as c:
         upsert(c, "shapes", {"site": site, "shape_key": k, "shape": shape, "template": template,
                              "slots_json": json.dumps(slots), "path": path,
-                             "map_version": None if live_verified else active_version(site),
+                             "map_version": None if live_verified else _active_version_conn(c, site),
                              "answer_sig_json": json.dumps(answer_sig), "example_task": task_text,
                              "verified_at": now(), "uses": 0, "fails": 0, "fixed_json": json.dumps(fixed or {}),
                              "code": read_code(path),
@@ -491,19 +576,19 @@ def shapes_for(site: str) -> list[dict]:
     """Shapes verified against the ACTIVE map version (a re-map invalidates them, like exact-task scripts),
     plus shapes verified on the live site with no map (map_version IS NULL: moved-host saves).
     "path" is a local file (materialised from the stored source when the saved path is not on this machine)."""
-    c = conn()
-    rows = c.execute("SELECT s.shape_key, s.shape, s.template, s.slots_json, s.path, s.answer_sig_json, s.example_task, "
-                     "s.uses, s.fails, s.fixed_json, s.fingerprint_json FROM shapes s LEFT JOIN active a "
-                     "ON a.site=s.site AND a.version=s.map_version WHERE s.site=? AND "
-                     "(s.map_version IS NULL OR a.version IS NOT NULL) ORDER BY s.uses DESC, s.verified_at DESC",
-                     (site,)).fetchall()
-    out = [{"key": r[0], "shape": r[1], "template": r[2], "slots": json.loads(r[3]), "path": r[4],
-            "answer_sig": json.loads(r[5] or "{}"), "example_task": r[6], "uses": r[7], "fails": r[8],
-            "fixed": json.loads(r[9] or "{}"), "fingerprint": json.loads(r[10] or "null") or []} for r in rows]
-    for s in out:  # the source crosses the network only for scripts whose file is not on this machine
-        if s["path"] and not Path(s["path"]).exists():
-            r = c.execute("SELECT code FROM shapes WHERE site=? AND shape_key=?", (site, s["key"])).fetchone()
-            s["path"] = local_script(s["path"], r and r[0])
+    with _borrowed() as c:
+        rows = c.execute("SELECT s.shape_key, s.shape, s.template, s.slots_json, s.path, s.answer_sig_json, s.example_task, "
+                         "s.uses, s.fails, s.fixed_json, s.fingerprint_json FROM shapes s LEFT JOIN active a "
+                         "ON a.site=s.site AND a.version=s.map_version WHERE s.site=? AND "
+                         "(s.map_version IS NULL OR a.version IS NOT NULL) ORDER BY s.uses DESC, s.verified_at DESC",
+                         (site,)).fetchall()
+        out = [{"key": r[0], "shape": r[1], "template": r[2], "slots": json.loads(r[3]), "path": r[4],
+                "answer_sig": json.loads(r[5] or "{}"), "example_task": r[6], "uses": r[7], "fails": r[8],
+                "fixed": json.loads(r[9] or "{}"), "fingerprint": json.loads(r[10] or "null") or []} for r in rows]
+        for s in out:  # the source crosses the network only for scripts whose file is not on this machine
+            if s["path"] and not Path(s["path"]).exists():
+                r = c.execute("SELECT code FROM shapes WHERE site=? AND shape_key=?", (site, s["key"])).fetchone()
+                s["path"] = local_script(s["path"], r and r[0])
     return out
 
 
@@ -518,7 +603,7 @@ def shape_used(site: str, key: str, ok: bool) -> None:
 def index_task(site: str, task_text: str, key: str, params: dict, answer_sig: dict) -> None:
     with tx() as c:
         upsert(c, "task_index", {"site": site, "task_key": _task_key(task_text), "shape_key": key,
-                                 "params_json": json.dumps(params), "map_version": active_version(site),
+                                 "params_json": json.dumps(params), "map_version": _active_version_conn(c, site),
                                  "answer_sig_json": json.dumps(answer_sig), "verified_at": now()})
 
 
@@ -526,8 +611,9 @@ def indexed_task(site: str, task_text: str) -> dict | None:
     """Exact repeat of a task answered before: its shape and slot values. Version validity is the
     shape's job (shapes_for): stale map-version shapes drop out, NULL-version (live-verified) ones
     survive a re-map."""
-    r = conn().execute("SELECT shape_key, params_json, answer_sig_json FROM task_index "
-                       "WHERE site=? AND task_key=?", (site, _task_key(task_text))).fetchone()
+    with _borrowed() as c:
+        r = c.execute("SELECT shape_key, params_json, answer_sig_json FROM task_index "
+                      "WHERE site=? AND task_key=?", (site, _task_key(task_text))).fetchone()
     if not r:
         return None
     sh = next((s for s in shapes_for(site) if s["key"] == r[0]), None)
@@ -536,7 +622,8 @@ def indexed_task(site: str, task_text: str) -> dict | None:
 
 def all_indexed() -> list[dict]:
     """Every indexed task on every site — the pool the cross-host intent lookup searches (drift.py)."""
-    rows = conn().execute("SELECT site, task_key, shape_key, params_json FROM task_index").fetchall()
+    with _borrowed() as c:
+        rows = c.execute("SELECT site, task_key, shape_key, params_json FROM task_index").fetchall()
     return [{"site": r[0], "task_key": r[1], "shape_key": r[2], "params": json.loads(r[3] or "{}")}
             for r in rows]
 
@@ -564,14 +651,14 @@ def save_compiled(site: str, task_text: str, entry: dict) -> None:
     with tx() as c:
         upsert(c, "compiled", {"site": site, "task_key": _task_key(task_text),
                                "entry_json": json.dumps(entry, ensure_ascii=False),
-                               "map_version": active_version(site), "made_at": now()})
+                               "map_version": _active_version_conn(c, site), "made_at": now()})
 
 
 def compiled_for(site: str, task_text: str) -> dict | None:
     """An enabled HTTP replay for this exact task on the active map version."""
-    c = conn()
-    r = c.execute("SELECT x.entry_json, x.uses FROM compiled x JOIN active a ON a.site=x.site AND a.version=x.map_version "
-                  "WHERE x.site=? AND x.task_key=? AND x.disabled=0", (site, _task_key(task_text))).fetchone()
+    with _borrowed() as c:
+        r = c.execute("SELECT x.entry_json, x.uses FROM compiled x JOIN active a ON a.site=x.site AND a.version=x.map_version "
+                      "WHERE x.site=? AND x.task_key=? AND x.disabled=0", (site, _task_key(task_text))).fetchone()
     return r and {**json.loads(r[0]), "uses": r[1]}
 
 
@@ -595,10 +682,13 @@ def _runs_conn():
 def log_run(tag: str, row: dict) -> None:
     """One bench result row (any JSON-able dict) under a run tag."""
     c = _runs_conn()
-    with tx(c):
-        c.execute(f"INSERT INTO runs(tag, ts, task_id, row_json) VALUES (?,?,?,{'?::jsonb' if isinstance(c, PG) else '?'})",
-                  (tag, str(row.get("ts") or now()), row.get("task_id") or row.get("id"),
-                   json.dumps(row, ensure_ascii=False, default=str)))
+    try:
+        with tx(c):
+            c.execute(f"INSERT INTO runs(tag, ts, task_id, row_json) VALUES (?,?,?,{'?::jsonb' if isinstance(c, PG) else '?'})",
+                      (tag, str(row.get("ts") or now()), row.get("task_id") or row.get("id"),
+                       json.dumps(row, ensure_ascii=False, default=str)))
+    finally:
+        _close_sqlite(c)
 
 
 def log_run_opt_in(row: dict) -> None:
@@ -608,5 +698,9 @@ def log_run_opt_in(row: dict) -> None:
 
 
 def runs(tag: str) -> list[dict]:
-    rows = _runs_conn().execute("SELECT row_json FROM runs WHERE tag=? ORDER BY id", (tag,)).fetchall()
-    return [r[0] if isinstance(r[0], dict) else json.loads(r[0]) for r in rows]
+    c = _runs_conn()
+    try:
+        rows = c.execute("SELECT row_json FROM runs WHERE tag=? ORDER BY id", (tag,)).fetchall()
+        return [r[0] if isinstance(r[0], dict) else json.loads(r[0]) for r in rows]
+    finally:
+        _close_sqlite(c)

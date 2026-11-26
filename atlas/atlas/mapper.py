@@ -3,12 +3,11 @@ activate if it passes. Also partial re-map of selected templates (used after a s
 from __future__ import annotations
 
 import json
-import re
 import time
 from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
 
-from . import auth, agents, cluster, llm, store
+from . import auth, agents, cluster, store
 from .crawl import crawl
 from .sites import SITES
 
@@ -28,16 +27,21 @@ def map_site(site: str, model: str = "gpt-6.1-sol", recrawl: bool = False, only:
     labeller, actions = labeller or agents.label_templates, actions or agents.site_actions
     cfg = SITES[site]
     t_start = time.perf_counter()
-    spent0 = llm.spent()
     cpath = DATA / f"crawl_{site}.json"
     if crawl_data is None:
         if recrawl or not cpath.exists():
             log(f"crawl {site} …")
             crawl_data = crawl(site, cfg, log=log)
-            cpath.write_text(json.dumps(crawl_data), encoding="utf-8")
+            store.atomic_write_text(cpath, json.dumps(crawl_data))
         else:
-            crawl_data = json.loads(cpath.read_text(encoding="utf-8"))
-            log(f"using cached crawl {cpath.name}: {len(crawl_data['pages'])} pages")
+            try:
+                crawl_data = json.loads(cpath.read_text(encoding="utf-8"))
+            except (OSError, json.JSONDecodeError) as e:
+                log(f"cached crawl {cpath.name} is unreadable ({e}); crawling again")
+                crawl_data = crawl(site, cfg, log=log)
+                store.atomic_write_text(cpath, json.dumps(crawl_data))
+            else:
+                log(f"using cached crawl {cpath.name}: {len(crawl_data['pages'])} pages")
     t_crawl = time.perf_counter() - t_start
     built = cluster.build(crawl_data)
     templates, connectors = built["templates"], built["connectors"]
@@ -85,14 +89,28 @@ def map_site(site: str, model: str = "gpt-6.1-sol", recrawl: bool = False, only:
     for t in keep:  # partial re-map: copy unchanged templates from the parent version
         o = old_by_cluster.get(t["id"])
         if o:
-            final.append(o); rename[t["id"]] = o["id"]; used.add(o["id"])
+            final.append(o)
+            rename[t["id"]] = o["id"]
+            used.add(o["id"])
     conns = []
     for t in todo:
         for c in verified[t["id"]]["connectors"]:
             conns.append({**c, "from": rename.get(c["from"], c["from"]), "to": rename.get(c["to"], c["to"])})
+    final_ids = {t["id"] for t in final}
+    copied_from = {rename[t["id"]] for t in keep if t["id"] in rename}
+    old_cluster_by_id = {t["id"]: t.get("cluster_id") for t in (old or {}).get("templates", [])}
+    seen_conn = {(c["from"], c["to"], c.get("link_sel")) for c in conns}
     for c in (old or {}).get("connectors", []):
-        if c["from"] in {rename[t["id"]] for t in keep if t["id"] in rename}:
-            conns.append(c)
+        if c["from"] not in copied_from:
+            continue
+        to = c["to"] if c["to"] in final_ids else rename.get(old_cluster_by_id.get(c["to"]))
+        if not to or to not in final_ids:
+            continue  # a copied connector must never point at a template absent from this version
+        cc = {**c, "to": to}
+        key = (cc["from"], cc["to"], cc.get("link_sel"))
+        if key not in seen_conn:
+            seen_conn.add(key)
+            conns.append(cc)
     final.sort(key=lambda t: -max(cluster.specificity(p) for p in t["patterns"]))
     # Sum this run's own calls (a ledger delta would include other processes running at the same time).
     cost = sum(labels[t["id"]]["usd"] for t in todo) + sa.get("usd", 0.0)
@@ -151,6 +169,12 @@ def page_index(crawl_data, cfg, templates):
     return pages, list(links.values())[:5000]
 
 
+def _css_string(value) -> str:
+    """Escape a string for use inside a double-quoted CSS attribute selector value."""
+    out = str(value).replace("\\", "\\\\").replace('"', '\\"')
+    return "".join(ch if ord(ch) >= 32 else f"\\{ord(ch):x} " for ch in out)
+
+
 def template_forms(digest):
     if not digest:
         return []
@@ -168,9 +192,9 @@ def template_forms(digest):
                 k, n = f"{key} #{n}", n + 1
             used.add(k)
             # [name=...] is unique where the digest's class chain is not (two selects with the same classes)
-            sel = f'{f["sel"]} [name="{inp["name"]}"]' if inp.get("name") and inp["type"] not in ("radio",) else inp["sel"]
+            sel = f'{f["sel"]} [name="{_css_string(inp["name"])}"]' if inp.get("name") and inp["type"] not in ("radio",) else inp["sel"]
             if inp["type"] == "radio" and inp.get("name") and inp.get("value"):
-                sel = f'{f["sel"]} [name="{inp["name"]}"][value="{inp["value"]}"]'
+                sel = f'{f["sel"]} [name="{_css_string(inp["name"])}"][value="{_css_string(inp["value"])}"]'
             fields[k] = {"selector": sel, "type": inp["type"], "name": inp.get("name"), "options": inp.get("options")}
         if fields:
             out.append({"id": f"F{i + 1}", "selector": f["sel"], "method": f["method"], "action": f["action"],
@@ -199,23 +223,9 @@ def assign_forms(m, pages_by_url):
             for f in template_forms(pages_by_url.get(u)):
                 f = ident(f)
                 if f["id"] not in seen:
-                    seen.add(f["id"]); forms.append(f)
+                    seen.add(f["id"])
+                    forms.append(f)
         t["forms"] = forms
-
-
-def migrate_forms(site, log=print):
-    """Schema migration for maps built before per-page forms: no model call, new version, same parent chain."""
-    import copy
-    m = store.get(site)
-    crawl_data = json.loads((DATA / f"crawl_{site}.json").read_text(encoding="utf-8"))
-    pages_by_url = {p["url"]: p for p in crawl_data["pages"]}
-    m2 = copy.deepcopy(m)
-    v0 = m2.pop("version"); m2.pop("parent", None)
-    assign_forms(m2, pages_by_url)
-    m2["mapper"] = {**m2["mapper"], "migration": "per-page forms + global form ids (no model call)"}
-    v = store.save(site, m2, v0, ["migration: per-page forms, global form ids"], 0.0)
-    store.activate(site, v, reason="schema migration (forms)")
-    return v
 
 
 def map_signed_in(site: str, state: str, model: str = "gpt-6.1-sol", cfg_over: dict | None = None, **kw) -> dict:
@@ -223,6 +233,6 @@ def map_signed_in(site: str, state: str, model: str = "gpt-6.1-sol", cfg_over: d
     verified and later run with that state's cookies; logout/destructive links are never followed.
     cfg_over: e.g. {"base_url": ".../dashboard", "seeds": [...]} when the signed-in start page differs."""
     key = auth.keyed(site, state)
-    SITES[key] = {**auth.state_config(SITES[site]), **(cfg_over or {})}
+    SITES[key] = {**auth.signed_in_config(SITES[site]), **(cfg_over or {})}
     with auth.signed_in(key):
         return map_site(key, model=model, **kw)

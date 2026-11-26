@@ -2,6 +2,7 @@
 over-specified selectors, compute stability, and flag uncertainty. No model calls."""
 from __future__ import annotations
 
+import contextlib
 import re
 
 from playwright.sync_api import sync_playwright
@@ -20,7 +21,7 @@ def relaxations(sel: str) -> list[str]:
     parts = sel.split(" ")
     for i, part in enumerate(parts):
         toks = re.findall(r"[.#][^.#]+|^[a-z0-9]+", part)
-        tag = toks[0] if toks and not toks[0][0] in ".#" else ""
+        tag = toks[0] if toks and toks[0][0] not in ".#" else ""
         rest = [t for t in toks if t != tag]
         for j in range(len(rest)):
             np_ = tag + "".join(rest[:j] + rest[j + 1:])
@@ -103,117 +104,136 @@ def verify_template(t: dict, label: dict, connectors: list[dict], shown: list[st
     res = {"fields": [], "lists": [], "kv": [], "connectors": []}
     with sync_playwright() as pw:
         browser = pw.chromium.launch(headless=True)
-        ctx = browser.new_context(user_agent=UA, **ctx_kwargs())
-        from . import simulate
-        simulate.install(ctx)  # no-op unless ATLAS_SIMULATE is set (redesign demos)
+        ctx = None
         pages = []
-        for u in urls:
-            p = ctx.new_page()
-            try:
-                p.goto(u, wait_until="domcontentloaded", timeout=30000)
-                pages.append(p)
-            except Exception as e:
-                notes.append(f"could not load {u}: {str(e)[:80]}")
+        try:
+            ctx = browser.new_context(user_agent=UA, **ctx_kwargs())
+            from . import simulate
+            simulate.install(ctx)  # no-op unless ATLAS_SIMULATE is set (redesign demos)
+            pages = []
+            for u in urls:
+                p = ctx.new_page()
+                try:
+                    p.goto(u, wait_until="domcontentloaded", timeout=30000)
+                    pages.append(p)
+                except Exception as e:
+                    notes.append(f"could not load {u}: {str(e)[:80]}")
+                    with contextlib.suppress(Exception):
+                        p.close()
 
-        def score_field(sel, attr):
-            # a FIELD must match exactly one element; several matches = a per-item value that belongs in a list
-            hits = sum(1 for p in pages if (lambda r: r[0] == 1 and r[1] not in (None, ""))(_field_ok(p, sel, attr)))
-            return hits / max(1, len(pages))
+            def score_field(sel, attr):
+                # a FIELD must match exactly one element; several matches = a per-item value that belongs in a list
+                hits = sum(1 for p in pages if (lambda r: r[0] == 1 and r[1] not in (None, ""))(_field_ok(p, sel, attr)))
+                return hits / max(1, len(urls))
 
-        # ancestors used by the template's fields (e.g. "div.col-sm-6.product_main"), for anchoring
-        anchors = list(dict.fromkeys(f["selector"].split(" ")[0] for f in label["fields"] if " " in f["selector"]))
-        for f in label["fields"]:
-            sel = f["selector"]
-            dv, values = devalue(sel, pages)
-            if values:
-                dv2 = anchor(dv, anchors, pages)
-                notes.append(f"field {f['name']}: {values} in {sel!r} vary across instances (values, not structure) → {dv2!r}")
-                sel = dv2
-            sel = anchor(sel, anchors, pages)
-            st = score_field(sel, f["attr"])
-            if st < 1.0:  # try more general selectors that stay unique (count == 1) on each page
-                best = (st, sel)
-                for r in relaxations(sel)[:25]:
-                    counts = [_field_ok(p, r, f["attr"]) for p in pages]
-                    if any(c[0] > 1 for c in counts):
-                        continue
-                    s2 = sum(1 for c in counts if c[0] == 1 and c[1] not in (None, "")) / max(1, len(pages))
-                    if s2 > best[0]:
-                        best = (s2, r)
-                if best[1] != sel:
-                    notes.append(f"field {f['name']}: relaxed {sel!r} → {best[1]!r} ({st:.0%} → {best[0]:.0%} of instances)")
-                st, sel = best
-            if st < KEEP:
-                notes.append(f"field {f['name']} dropped: works on {st:.0%} of instances")
-                continue
-            if any(x["selector"] == sel and x["attr"] == f["attr"] for x in res["fields"]):
-                notes.append(f"field {f['name']} dropped: same element as another field ({sel!r})")
-                continue
-            res["fields"].append({**f, "selector": sel, "stability": round(st, 2), "optional": st < SOLID})
+            # ancestors used by the template's fields (e.g. "div.col-sm-6.product_main"), for anchoring
+            anchors = list(dict.fromkeys(f["selector"].split(" ")[0] for f in label["fields"] if " " in f["selector"]))
+            for f in label["fields"]:
+                sel = f["selector"]
+                dv, values = devalue(sel, pages)
+                if values:
+                    dv2 = anchor(dv, anchors, pages)
+                    notes.append(f"field {f['name']}: {values} in {sel!r} vary across instances (values, not structure) → {dv2!r}")
+                    sel = dv2
+                sel = anchor(sel, anchors, pages)
+                st = score_field(sel, f["attr"])
+                if st < 1.0:  # try more general selectors that stay unique (count == 1) on each page
+                    best = (st, sel)
+                    for r in relaxations(sel)[:25]:
+                        counts = [_field_ok(p, r, f["attr"]) for p in pages]
+                        if any(c[0] > 1 for c in counts):
+                            continue
+                        s2 = sum(1 for c in counts if c[0] == 1 and c[1] not in (None, "")) / max(1, len(urls))
+                        if s2 > best[0]:
+                            best = (s2, r)
+                    if best[1] != sel:
+                        notes.append(f"field {f['name']}: relaxed {sel!r} → {best[1]!r} ({st:.0%} → {best[0]:.0%} of instances)")
+                    st, sel = best
+                if st < KEEP:
+                    notes.append(f"field {f['name']} dropped: works on {st:.0%} of instances")
+                    continue
+                if any(x["selector"] == sel and x["attr"] == f["attr"] for x in res["fields"]):
+                    notes.append(f"field {f['name']} dropped: same element as another field ({sel!r})")
+                    continue
+                res["fields"].append({**f, "selector": sel, "stability": round(st, 2), "optional": st < SOLID})
 
-        for l in label["lists"]:
-            def lscore(item_sel):
-                ok = 0
+            for lst in label["lists"]:
+                def lscore(item_sel):
+                    ok = 0
+                    for p in pages:
+                        try:
+                            items = p.evaluate(LIST_JS, [item_sel, [{"name": x["name"], "rel": x["rel"], "attr": x["attr"]} for x in lst["fields"]], 5])
+                        except Exception:
+                            items = []
+                        filled = [it for it in items if any(v not in (None, "") for v in it.values())]
+                        ok += 1 if items and len(filled) >= max(1, len(items) // 2) else 0
+                    return ok / max(1, len(urls))
+                st, sel = lscore(lst["item_selector"]), lst["item_selector"]
+                if st < 1.0:
+                    for r in relaxations(sel)[:20]:
+                        s2 = lscore(r)
+                        if s2 > st:
+                            notes.append(f"list {lst['name']}: relaxed {sel!r} → {r!r} ({st:.0%} → {s2:.0%})")
+                            st, sel = s2, r
+                if st < KEEP:
+                    notes.append(f"list {lst['name']} dropped: works on {st:.0%} of instances")
+                    continue
+                # mark list fields whose values look truncated ("A Light in the ...") so planners prefer full ones
+                try:
+                    vals = pages[0].evaluate(LIST_JS, [sel, [{"name": x["name"], "rel": x["rel"], "attr": x["attr"]} for x in lst["fields"]], 40])
+                    for x in lst["fields"]:
+                        vs = [str(it.get(x["name"]) or "") for it in vals]
+                        if vs and sum(v.rstrip().endswith(("...", "…")) for v in vs) / len(vs) >= 0.15:
+                            x["truncated"] = True
+                except Exception:
+                    pass
+                res["lists"].append({**lst, "item_selector": sel, "stability": round(st, 2), "optional": st < SOLID})
+
+            for k in label["kv"]:
+                def kscore(sel):
+                    ok = 0
+                    for p in pages:
+                        try:
+                            kv = p.evaluate(KV_JS, [sel])
+                        except Exception:
+                            kv = None
+                        ok += 1 if kv else 0
+                    return ok / max(1, len(urls))
+                st, sel = kscore(k["selector"]), k["selector"]
+                if st < 1.0:
+                    for r in relaxations(sel)[:20]:
+                        s2 = kscore(r)
+                        if s2 > st:
+                            notes.append(f"kv {k['name']}: relaxed {sel!r} → {r!r} ({st:.0%} → {s2:.0%})")
+                            st, sel = s2, r
+                if st < KEEP:
+                    notes.append(f"kv {k['name']} dropped: works on {st:.0%} of instances")
+                    continue
+                res["kv"].append({**k, "selector": sel, "stability": round(st, 2), "optional": st < SOLID})
+
+            labels = {c["id"]: c for c in label["connectors"]}
+            for c in connectors:
+                if c["from"] != t["id"]:
+                    continue
+                present_n = 0
                 for p in pages:
                     try:
-                        items = p.evaluate(LIST_JS, [item_sel, [{"name": x["name"], "rel": x["rel"], "attr": x["attr"]} for x in l["fields"]], 5])
-                    except Exception:
-                        items = []
-                    filled = [it for it in items if any(v not in (None, "") for v in it.values())]
-                    ok += 1 if items and len(filled) >= max(1, len(items) // 2) else 0
-                return ok / max(1, len(pages))
-            st, sel = lscore(l["item_selector"]), l["item_selector"]
-            if st < 1.0:
-                for r in relaxations(sel)[:20]:
-                    s2 = lscore(r)
-                    if s2 > st:
-                        notes.append(f"list {l['name']}: relaxed {sel!r} → {r!r} ({st:.0%} → {s2:.0%})")
-                        st, sel = s2, r
-            if st < KEEP:
-                notes.append(f"list {l['name']} dropped: works on {st:.0%} of instances")
-                continue
-            # mark list fields whose values look truncated ("A Light in the ...") so planners prefer full ones
-            try:
-                vals = pages[0].evaluate(LIST_JS, [sel, [{"name": x["name"], "rel": x["rel"], "attr": x["attr"]} for x in l["fields"]], 40])
-                for x in l["fields"]:
-                    vs = [str(it.get(x["name"]) or "") for it in vals]
-                    if vs and sum(v.rstrip().endswith(("...", "…")) for v in vs) / len(vs) >= 0.15:
-                        x["truncated"] = True
-            except Exception:
-                pass
-            res["lists"].append({**l, "item_selector": sel, "stability": round(st, 2), "optional": st < SOLID})
-
-        for k in label["kv"]:
-            def kscore(sel):
-                ok = 0
-                for p in pages:
-                    try:
-                        kv = p.evaluate(KV_JS, [sel])
-                    except Exception:
-                        kv = None
-                    ok += 1 if kv else 0
-                return ok / max(1, len(pages))
-            st, sel = kscore(k["selector"]), k["selector"]
-            if st < 1.0:
-                for r in relaxations(sel)[:20]:
-                    s2 = kscore(r)
-                    if s2 > st:
-                        notes.append(f"kv {k['name']}: relaxed {sel!r} → {r!r} ({st:.0%} → {s2:.0%})")
-                        st, sel = s2, r
-            if st < KEEP:
-                notes.append(f"kv {k['name']} dropped: works on {st:.0%} of instances")
-                continue
-            res["kv"].append({**k, "selector": sel, "stability": round(st, 2), "optional": st < SOLID})
-
-        labels = {c["id"]: c for c in label["connectors"]}
-        for c in connectors:
-            if c["from"] != t["id"]:
-                continue
-            present = sum(1 for p in pages if p.evaluate(LINKS_JS, [c["link_sel"]])) / max(1, len(pages))
-            lab = labels.get(c["id"], {})
-            res["connectors"].append({**c, **{k: v for k, v in lab.items() if k != "id"},
-                                      "verified_presence": round(present, 2), "labelled": bool(lab)})
-        browser.close()
+                        present_n += 1 if p.evaluate(LINKS_JS, [c["link_sel"]]) else 0
+                    except Exception as e:
+                        notes.append(f"connector {c['id']} evaluation failed on one instance: {str(e)[:80]}")
+                present = present_n / max(1, len(urls))
+                lab = labels.get(c["id"], {})
+                res["connectors"].append({**c, **{k: v for k, v in lab.items() if k != "id"},
+                                          "verified_presence": round(present, 2), "labelled": bool(lab)})
+        finally:
+            for p in pages:
+                with contextlib.suppress(Exception):
+                    p.close()
+            if ctx:
+                with contextlib.suppress(Exception):
+                    ctx.close()
+            with contextlib.suppress(Exception):
+                browser.close()
     res["notes"] = notes
     res["verified_on"] = len(pages)
     res["held_out"] = len(held_out)

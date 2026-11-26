@@ -4,7 +4,7 @@ from __future__ import annotations
 import os
 import re
 from collections import Counter, defaultdict
-from urllib.parse import urlparse, parse_qsl, unquote
+from urllib.parse import parse_qsl, unquote, urlparse
 
 SPLIT_T = float(os.environ.get("ATLAS_SPLIT_T", "0.45"))   # skeleton similarity to join a cluster
 MERGE_T = float(os.environ.get("ATLAS_MERGE_T", "0.80"))   # cross-shape merge (e.g. page 1 vs page 2 of a list)
@@ -24,21 +24,18 @@ def core(skel_sets: list[set], share=0.5) -> set:
     return {t for t, n in c.items() if n >= need}
 
 
-BASE_HOST = None  # set by build(): URLs on other hosts of the same site get a "//host" prefix in their key
-
-
-def _path(url):
+def _path(url, base_host: str = ""):
     p = urlparse(url)
     path = unquote(p.path) or "/"
-    if BASE_HOST and p.netloc and p.netloc.lower() != BASE_HOST:
+    if base_host and p.netloc and p.netloc.lower() != base_host:
         path = "//" + p.netloc.lower() + path
     return path, p.query
 
 
-def derive_pattern(urls: list[str]) -> tuple[str, str]:
+def derive_pattern(urls: list[str], base_host: str = "") -> tuple[str | None, str | None]:
     """Generalise a list of same-depth URLs into a pattern and a regex. Segments equal in all URLs stay literal,
     others keep their common prefix/suffix (e.g. 'Category:' or '_0/index.html') and get a named slot."""
-    paths = [_path(u) for u in urls]
+    paths = [_path(u, base_host) for u in urls]
     segs = [[s for s in p.split("/")] for p, _ in paths]
     depth = len(segs[0])
     if any(len(s) != depth for s in segs):
@@ -48,7 +45,9 @@ def derive_pattern(urls: list[str]) -> tuple[str, str]:
     for i in range(depth):
         vals = [s[i] for s in segs]
         if len(set(vals)) == 1:
-            pat.append(vals[0]); rx.append(re.escape(vals[0])); continue
+            pat.append(vals[0])
+            rx.append(re.escape(vals[0]))
+            continue
         pre = os.path.commonprefix(vals)
         suf = os.path.commonprefix([v[::-1] for v in vals])[::-1]
         # Keep only "word boundary" prefixes/suffixes (namespace colons, separators), not shared letters.
@@ -78,8 +77,8 @@ def derive_pattern(urls: list[str]) -> tuple[str, str]:
     return pattern, regex
 
 
-def literal(url):
-    path, q = _path(url)
+def literal(url, base_host: str = ""):
+    path, q = _path(url, base_host)
     pattern = path + (f"?{q}" if q else "")
     return pattern, "^" + re.escape(path) + (r"\?" + re.escape(q) if q else r"(\?.*)?") + "$"
 
@@ -89,7 +88,6 @@ def specificity(pattern: str) -> int:
 
 
 def name_for(pattern: str, used: set) -> str:
-    lits = [s for s in re.split(r"[/{}?=&]", pattern) if s and not s.startswith("p") or s in ("page",)]
     words = [re.sub(r"[^a-z0-9]+", "_", s.lower()).strip("_") for s in pattern.split("/") if s and "{" not in s]
     words = [w for w in words if w and w not in ("index_html", "html")]
     base = (words[-1] if words else "page")[:24] or "page"
@@ -103,8 +101,7 @@ def name_for(pattern: str, used: set) -> str:
 
 
 def build(crawl: dict) -> dict:
-    global BASE_HOST
-    BASE_HOST = crawl["site"].split("#")[0].lower()  # "<site>#<state>" keys: the host is the site
+    base_host = crawl["site"].split("#")[0].lower()  # "<site>#<state>" keys: the host is the site
     pages = [p for p in crawl["pages"] if p.get("status") == 200]
     sk = [set(p["skeleton"]) for p in pages]
     # 1. Split by URL shape, then by DOM skeleton inside each shape.
@@ -112,6 +109,21 @@ def build(crawl: dict) -> dict:
     for i, p in enumerate(pages):
         by_shape[p["shape"]].append(i)
     clusters = []
+
+    def greedy_split(idx):
+        """Pairwise-similarity fallback for heterogeneous groups whose shared core is empty or not contained."""
+        out = []
+        for k in idx:
+            home = None
+            for group in out:
+                if any(jacc(sk[k], sk[m]) >= SPLIT_T for m in group):
+                    home = group
+                    break
+            if home is None:
+                out.append([k])
+            else:
+                home.append(k)
+        return out
 
     def split(idx):
         """A page stays in the template if it holds >= CONTAIN_T of the template's core tokens; the rest are
@@ -126,8 +138,10 @@ def build(crawl: dict) -> dict:
         # lacks OPTIONAL sections (e.g. a "recently viewed" strip some product pages have and others don't).
         out = [k for k in idx if len(sk[k] & cr) / max(1, len(cr)) < CONTAIN_T
                and len(sk[k] & cr) / max(1, len(sk[k])) < SUBSET_T]
-        if not out or len(out) == len(idx):
+        if not out:
             return [idx]
+        if len(out) == len(idx):
+            return greedy_split(idx)
         stay = [k for k in idx if k not in out]
         return [stay] + split(out)  # never re-split the kept group: its tighter core would push good pages out
 
@@ -141,8 +155,11 @@ def build(crawl: dict) -> dict:
             for b in range(a + 1, len(clusters)):
                 ca, cb = clusters[a], clusters[b]
                 if jacc(core([sk[k] for k in ca["members"]]), core([sk[k] for k in cb["members"]])) >= MERGE_T:
-                    ca["members"] += cb["members"]; ca["shapes"] |= cb["shapes"]
-                    clusters.pop(b); merged = True; break
+                    ca["members"] += cb["members"]
+                    ca["shapes"] |= cb["shapes"]
+                    clusters.pop(b)
+                    merged = True
+                    break
             if merged:
                 break
     # 3. Patterns, fingerprints.
@@ -151,14 +168,15 @@ def build(crawl: dict) -> dict:
         urls = [pages[k]["url"] for k in c["members"]]
         by_depth = defaultdict(list)
         for u in urls:
-            by_depth[len(_path(u)[0].split("/"))].append(u)
+            by_depth[len(_path(u, base_host)[0].split("/"))].append(u)
         pats, rxs = [], []
         for _, us in sorted(by_depth.items()):
             if len(us) == 1:
-                p_, r_ = literal(us[0])
+                p_, r_ = literal(us[0], base_host)
             else:
-                p_, r_ = derive_pattern(us)
-            pats.append(p_); rxs.append(r_)
+                p_, r_ = derive_pattern(us, base_host)
+            pats.append(p_)
+            rxs.append(r_)
         sets = [sk[k] for k in c["members"]]
         stable = sorted(core(sets, STABLE))
         optional = sorted(core(sets, 0.25) - set(stable))[:80]
@@ -169,7 +187,10 @@ def build(crawl: dict) -> dict:
                 if "shape" not in r:
                     continue
                 key = (r["method"], endpoint_pattern(r["url"]))
-                e = net[key]; e["n"] += 1; e["shape"] = r["shape"]; e["sample"] = r.get("sample")
+                e = net[key]
+                e["n"] += 1
+                e["shape"] = r["shape"]
+                e["sample"] = r.get("sample")
         templates.append({
             "id": tid, "patterns": pats, "regexes": rxs, "examples": urls, "n_instances": len(urls),
             "fingerprint": {"stable_tokens": stable, "n_tokens": len(stable), "optional_tokens": optional,
@@ -182,12 +203,12 @@ def build(crawl: dict) -> dict:
     templates.sort(key=lambda t: -max(specificity(p) for p in t["patterns"]))
     for t in templates:
         for u in t["examples"]:
-            hits = [o["id"] for o in templates if match(o, u)]
+            hits = [o["id"] for o in templates if match(o, u, base_host)]
             if len(hits) > 1:
-                note = f"URL {_path(u)[0]} matches {hits}: resolved by specificity (first wins)"
+                note = f"URL {_path(u, base_host)[0]} matches {hits}: resolved by specificity (first wins)"
                 if note not in t["uncertain"]:
                     t["uncertain"].append(note)
-    connectors = build_connectors(pages, templates)
+    connectors = build_connectors(pages, templates, base_host)
     for t in templates:
         t.pop("_members")
     return {"templates": templates, "connectors": connectors}
@@ -199,8 +220,8 @@ def endpoint_pattern(url: str) -> str:
     return f"{p.scheme}://{p.netloc}{p.path}" + (f"?{q}" if q else "")
 
 
-def match(t: dict, url: str) -> dict | None:
-    path, q = _path(url)
+def match(t: dict, url: str, base_host: str = "") -> dict | None:
+    path, q = _path(url, base_host)
     s = path + (f"?{q}" if q else "")
     for rx in t["regexes"]:
         m = re.match(rx, s)
@@ -209,15 +230,15 @@ def match(t: dict, url: str) -> dict | None:
     return None
 
 
-def classify(templates: list[dict], url: str):
+def classify(templates: list[dict], url: str, base_host: str = ""):
     for t in templates:  # already sorted most specific first
-        m = match(t, url)
+        m = match(t, url, base_host)
         if m is not None:
             return t["id"], m
     return None, None
 
 
-def build_connectors(pages, templates) -> list[dict]:
+def build_connectors(pages, templates, base_host: str = "") -> list[dict]:
     """A connector A→B: a link group present on most instances of A whose links mostly land on B."""
     out = {}
     for t in templates:
@@ -228,9 +249,10 @@ def build_connectors(pages, templates) -> list[dict]:
                 s = stats[g["sel"]]
                 s["on"] += 1
                 for h, txt in zip(g["hrefs"], g["texts"]):
-                    tid, _ = classify(templates, h)
+                    s["links"] += 1
+                    tid, _ = classify(templates, h, base_host)
                     if tid:
-                        s["links"] += 1; s["hits"][tid] += 1
+                        s["hits"][tid] += 1
                         if len(s["texts"]) < 4 and txt:
                             s["texts"].append(txt)
         for sel, s in stats.items():

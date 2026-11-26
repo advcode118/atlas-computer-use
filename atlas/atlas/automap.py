@@ -72,8 +72,7 @@ def ensure_map(site: str, start_url: str | None, mapper=None, log=lambda *a: Non
             register(site, auto_config(start_url))
         try:
             if mapper is None:
-                # Code-only labellers, called directly: nollm_map.map_site_nollm swaps llm.call process-wide,
-                # which would break other tasks' model calls in a parallel batch.
+                # Code-only labellers are passed explicitly so no process-wide model monkeypatching is needed.
                 from . import mapper as _mapper
                 from .nollm_map import MODEL_TAG, label_templates, site_actions
                 r = _mapper.map_site(site, model=MODEL_TAG, log=log, labeller=label_templates, actions=site_actions,
