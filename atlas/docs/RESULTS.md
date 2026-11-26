@@ -140,9 +140,10 @@ Caveats:
 
 - This is a speed comparison under the raw 151-row count, before the later fault-only external-row accounting used in
   section 1. It is not the current accuracy scoreboard.
+- The 3.3× reduction in wall time is for the bundle of batching, warm workers, speculation, batch matching and wider
+  HTTP replay, not the effect of batching alone.
 - Paired grades differed on **3/151 rows**: Godot signals passed only in fast, while the Hamlet reworded/new-value rows
-  passed only sequentially. Thus the one-row total difference is run/ordering noise, not a statistically meaningful
-  accuracy difference.
+  passed only sequentially. With one run per configuration, the cause of these differences is not established.
 - Fast-arm per-task B/C latencies are flattering because the batch match call can finish before a task's clock starts;
   the whole-phase wall times above include that work and are the honest comparison.
 - The billed-cost ordering is reversed at equal cache. Fast cost more as billed because it ran first; at no cache it
@@ -158,7 +159,8 @@ result and its per-task latency excludes mapping.
 |---|---|---:|---:|---:|---:|---:|---:|---:|---:|---:|---:|---:|
 | model-written script, pre-mapped, verified | claude-opus | 40 | 37/40 (92%) | 0 | 3 | 16.0 | 12.0 | 28.8 | 2.12 | 1.12 | 3.9541 | 0.0989 |
 
-One-time mapping for those dev3 sites cost $5.4116 and 112.5 minutes of mapping wall time (crawl + label + verify). The three misses were two unmappable
+One-time mapping for those dev3 sites cost $5.4116 and took 112.5 summed site-minutes (crawl + label + verify)
+across 30 attempts, yielding 28 usable maps. The three misses were two unmappable
 bot-blocked sites (adaic.org, linux.die.net) and the MySQL MEDIUMINT verifier-parse bug. The parse bug was fixed and
 its targeted rerun passed, but the original 37/40 table is preserved here. dev3 is still a development set.
 

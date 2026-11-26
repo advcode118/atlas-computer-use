@@ -10,6 +10,7 @@ const fa = sol.filter((r) => r[5]).length;
 const n15Pass = ROWS.n15.filter((r) => r[3]).length;
 const mapTotal = ROWS.mappingTotals.usd.toFixed(2);
 const mapMinutes = ROWS.mappingTotals.minutes;
+const usableMaps = MAPPING.filter((row) => row[1] > 0).length;
 
 export default function HomePage() {
   return (
@@ -49,7 +50,7 @@ export default function HomePage() {
                   $0.0012
                 </div>
                 <div className="lab">median time · mean cost per task, first write → exact repeat</div>
-                <div className="lab">browser_use on the same tasks: {bu.median} s and ${bu.usd.toFixed(4)}, every time</div>
+                <div className="lab">Cold browser_use reference on the same tasks: {bu.median} s and ${bu.usd.toFixed(4)}</div>
               </div>
             </div>
             <div className="panel">
@@ -103,12 +104,12 @@ export default function HomePage() {
             </div>
             <div className="kpi">
               <div className="v">3.3<small>×</small></div>
-              <div className="l">Faster wall time from batching: 2630 s down to 795 s. Same accuracy within 1 task of run noise.</div>
+              <div className="l">Full-bench wall time: 2630 s down to 795 s with the combined speed settings. One run per configuration.</div>
               <div className="src lab">{ROWS.source.full_bench}</div>
             </div>
             <div className="kpi">
               <div className="v">${mapTotal}</div>
-              <div className="l">One-time cost to map all {ROWS.mappingTotals.sites} dev3 sites, {mapMinutes} min mapping wall time (crawl + label + verify).</div>
+              <div className="l">Dev3 mapping cost: {mapMinutes} summed site-minutes across {ROWS.mappingTotals.sites} attempts, {usableMaps} usable maps.</div>
               <div className="src lab">{ROWS.source.mapping}</div>
             </div>
             <div className="kpi">
@@ -123,8 +124,8 @@ export default function HomePage() {
               <li><b>{((passOurs / ours.length) * 100).toFixed(1)}%:</b> on the dev3 tuning set, Atlas got nearly all of the non-external questions right. The excluded rows were site-down or bot-blocked. Because dev3 helped tune Atlas, this is not a headline accuracy claim.</li>
               <li><b>1.4 s:</b> asking a question again takes about a second and a half.</li>
               <li><b>0.73 s:</b> even faster when the robot&apos;s browser is already open and warmed up, like a car that&apos;s already running.</li>
-              <li><b>3.3×:</b> running 4 robots at once instead of one after another. It&apos;s like 4 friends doing the chores together.</li>
-              <li><b>$5.41:</b> the one-time cost to let the robot explore all 30 websites and draw a map of each. Less than a pizza.</li>
+              <li><b>3.3×:</b> the full run was faster with four workers plus other changes that saved work, overlapped it, or reused results. This doesn&apos;t isolate the effect of batching.</li>
+              <li><b>$5.41:</b> the one-time cost to try mapping 30 websites. Atlas got 28 usable maps.</li>
               <li><b>1 false accept:</b> once, the robot said &ldquo;yep, I&apos;m sure&rdquo; and was wrong. That&apos;s the worst kind of mistake, so we count it separately. It&apos;s fixed now.</li>
             </ul>
           </Eli>
@@ -132,14 +133,14 @@ export default function HomePage() {
           <section className="panel" aria-labelledby="vs-h" style={{ marginBottom: 16 }}>
             <div className="phead">
               <div>
-                <h2 id="vs-h">Against the baselines on dev3, same model</h2>
+                <h2 id="vs-h">Atlas and baseline results on dev3, same model</h2>
                 <p className="sub">
-                  browser_use and Atlas ran the same 40 dev3 tasks. The no-map baseline attempted the same 80 runs but completed 66 across 33 of 40 unique tasks (all 4 SPA and 3 of 4 title tasks missing), so that comparison is narrower. On a first visit Atlas is about as fast as browser_use and just behind it on accuracy. It pulls away once a task repeats.
+                  browser_use and Atlas ran the same 40 dev3 tasks. Atlas used pre-built maps for its first writes and saved scripts for repeats, while browser_use ran cold. These are different starting conditions, not an end-to-end head-to-head comparison. The no-map baseline completed 66 of 80 attempted runs across 33 of 40 unique tasks (all 4 SPA and 3 of 4 title tasks missing).
                 </p>
               </div>
               <div className="legend">
                 <span className="key"><span className="sw" style={{ background: "var(--muted)" }} />baseline</span>
-                <span className="key"><span className="sw" style={{ background: "var(--first)" }} />Atlas, first visit</span>
+                <span className="key"><span className="sw" style={{ background: "var(--first)" }} />Atlas, first write (pre-mapped)</span>
                 <span className="key"><span className="sw" style={{ background: "var(--reuse)" }} />Atlas, repeat</span>
               </div>
             </div>
@@ -237,8 +238,8 @@ export default function HomePage() {
             <section className="panel c7" aria-labelledby="par-h">
               <div className="phead">
                 <div>
-                  <h2 id="par-h">Batching cuts wall time by about 3×</h2>
-                  <p className="sub">Sequential runs vs 4 workers working in reuse-aware waves. The replay workload is 212 rows: 106 tasks × 2 rounds (188 zero-call + 24 fallback/timeout), and its wall times sum both rounds. For the full bench, accuracy was the same within 1 task of run noise (131/151 vs 132/151; 3/151 rows differed in grade).</p>
+                  <h2 id="par-h">Wall time with batching and other speed settings</h2>
+                  <p className="sub">The replay workload is 212 rows: 106 tasks × 2 rounds (188 zero-call + 24 fallback/timeout), and its wall times sum both rounds. The 3.3× full-bench result combines batching, warm workers, speculation, batch matching and wider HTTP replay. Fast passed 131/151 and sequential passed 132/151; 3 rows differed in grade. With one run per configuration, the cause of those differences is unknown.</p>
                 </div>
                 <div className="legend">
                   <span className="key"><span className="sw" style={{ background: "var(--muted)" }} />sequential</span>
@@ -325,7 +326,7 @@ export default function HomePage() {
               <div>
                 <h2 id="map-h">Mapping cost per site</h2>
                 <p className="sub">
-                  It cost ${mapTotal} to map all {ROWS.mappingTotals.sites} dev3 sites once ({mapMinutes} min mapping wall time). Click a column header to sort. adaic.org and linux.die.net served bot challenges, so their rows are marked below: no templates and no mapping cost, though the challenge attempts still contribute seconds to the mapping wall total.
+                  Mapping cost ${mapTotal} and took {mapMinutes} summed site-minutes across {ROWS.mappingTotals.sites} attempts, yielding {usableMaps} usable maps. Click a column header to sort. adaic.org and linux.die.net served bot challenges: no templates and no mapping cost, but their attempt times count in the sum.
                 </p>
               </div>
             </div>
