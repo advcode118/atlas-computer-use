@@ -24,7 +24,7 @@ import time
 from pathlib import Path
 
 MANAGED_ENV = ("ATLAS_STORAGE_STATE", "ATLAS_SIMULATE", "ATLAS_BLOCK_MEDIA", "ATLAS_CONTACT", "ATLAS_PARAMS",
-               "ATLAS_RESULT_TOKEN", "ATLAS_TRUSTED_TASK")
+               "ATLAS_RESULT_TOKEN", "ATLAS_TRUSTED_TASK", "ATLAS_ACTION_TIMEOUT_MS")
 
 
 def _load_trusted_rt():

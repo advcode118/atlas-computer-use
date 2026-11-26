@@ -592,3 +592,18 @@ docs, MDN, RFC Editor, HN). First visit 29/30, new value 15/15 (all reuse, 1.1 c
 **FIXED (found while setting up): the crawler ignored robots.txt** (PLAN said it honoured it). Now: disallowed links and
 search probes are skipped, Crawl-delay is used, and the page cap shrinks so a slow-delay site maps in about 5 minutes.
 The one miss (GOV.UK nav) is linked: `/search` is disallowed, so no search probe, and the writer guessed the results.
+
+## 22 Nov — action timeout 10 s (navigation stays 30 s)
+
+**BUILT, $0, 0 model calls.** Model-written clicks/fills/waits used Playwright's 30 s default, so one missing or
+late element held a shot for 30 s (7 of 151 rows in the fast A–D run, 14 in the sequential one, ≥210 s / ≥420 s).
+`rt.run_in_browser` now sets 10 s for actions and waits (`ATLAS_ACTION_TIMEOUT_MS`, 0 = old behaviour) and keeps
+30 s for navigation. `python -m eval.timeout_bench --rounds 2` (all 76 saved shots under generated/*/model/, warm
+worker, order alternating): exec mean 2.70 → 2.15 s, median 1.42 → 1.40, p90 3.36 → 3.33, sum 409.9 → 327.0 s
+(152 runs per config); the 4 pairs that hit a 30 s wait fell 30.2–30.7 → 10.2–10.8 s; 152/152 same answer and
+same success/fail.
+
+Rerun 26 Nov after merging main (#118–#127: page read 8,000 → 200,000 chars, goto retry on interrupted
+navigation), same command and 76 shots: exec mean 3.02 → 2.57 s, median 1.47 → 1.46, p90 3.61 → 3.87, sum
+458.6 → 391.0 s (152 runs per config); 2 pairs hit a 30 s wait in `before`; 152/152 same answer and same
+success/fail. Both configs got slower than on 22 Nov (bigger page read, site speed); the gap held (−67.6 s).

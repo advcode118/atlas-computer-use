@@ -120,7 +120,7 @@ def run_script(path: str, timeout=90, key: str | None = None, params: dict | Non
 _TASK_TEXT = threading.local()
 
 WORKER_ENV = ("ATLAS_STORAGE_STATE", "ATLAS_SIMULATE", "ATLAS_BLOCK_MEDIA", "ATLAS_CONTACT", "ATLAS_PARAMS",
-              "ATLAS_RESULT_TOKEN", "ATLAS_TRUSTED_TASK")
+              "ATLAS_RESULT_TOKEN", "ATLAS_TRUSTED_TASK", "ATLAS_ACTION_TIMEOUT_MS")
 
 # Child scripts and browser workers get an allowlisted environment, never the parent process's secrets
 # (OPENAI_API_KEY, ANTHROPIC_API_KEY, AWS_*, GITHUB_TOKEN, tokens in arbitrary variables, ...).
@@ -134,7 +134,7 @@ CHILD_ENV_KEYS = {
     "DBUS_SESSION_BUS_ADDRESS", "SSL_CERT_FILE", "REQUESTS_CA_BUNDLE",
     "HTTP_PROXY", "HTTPS_PROXY", "NO_PROXY", "http_proxy", "https_proxy", "no_proxy",
     "ATLAS_SIMULATE", "ATLAS_STORAGE_STATE", "ATLAS_BLOCK_MEDIA", "ATLAS_PARAMS", "ATLAS_RESULT_TOKEN",
-    "ATLAS_CONTACT", "ATLAS_ALLOW_PRIVATE", "ATLAS_TRUSTED_TASK",
+    "ATLAS_CONTACT", "ATLAS_ALLOW_PRIVATE", "ATLAS_TRUSTED_TASK", "ATLAS_ACTION_TIMEOUT_MS",
 }
 CHILD_ENV_PREFIXES = ("PLAYWRIGHT_",)
 
