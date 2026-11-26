@@ -171,16 +171,9 @@ def _element_meta(loc, selector=""):
 
 
 def _credential_allowed(value):
-    env = __import__("os").environ
-    if env.get("ATLAS_ALLOW_CREDENTIALS") == "1":
-        return True
-    try:
-        params = json.loads(env.get("ATLAS_PARAMS") or "{}")
-    except Exception:
-        params = {}
-    if params.get("allow_credentials") is True or params.get("allow_credentials") == "1":
-        return True
-    task = str(env.get("ATLAS_TASK") or params.get("_atlas_task") or "")
+    """Only the user task text carried in the harness-owned channel may authorize a credential.
+    ATLAS_PARAMS is model/shape data: flags in it (allow_credentials, _allow_*, _atlas_task) never count."""
+    task = str(__import__("os").environ.get("ATLAS_TRUSTED_TASK") or "")
     return bool(str(value) and str(value) in task)
 
 
@@ -188,6 +181,9 @@ def _check_credential_entry(loc, selector, value, key=""):
     meta = _element_meta(loc, selector) + " " + str(key)
     if CREDENTIAL_RE.search(meta) and not _credential_allowed(value):
         raise RuntimeError("CREDENTIAL_REFUSED: password/secret field value was not explicitly provided by the user task")
+
+
+check_credential_entry = _check_credential_entry
 
 
 def search_form(page, input_selector, query):
@@ -321,17 +317,79 @@ PAGE_TEXT_JS = r"""() => {
 }"""
 
 
+OBS_JS = r"""() => {
+  const root = document.querySelector("main, [role=main], #content, article") || document.body;
+  const vis = (e) => { const r = e.getBoundingClientRect(); return r.width > 0 && r.height > 0; };
+  const all = [...document.querySelectorAll("a[href]")].filter(vis);
+  const ordered = [...all.filter((a) => root.contains(a)), ...all.filter((a) => !root.contains(a))];
+  const links = ordered.map((a) => [(a.innerText || "").replace(/\s+/g, " ").trim().slice(0, 80), a.href]).filter(([t]) => t);
+  const ctl = [...document.querySelectorAll("button, [role=tab], [role=button], summary")].filter(vis)
+    .map((b) => (b.innerText || b.getAttribute("aria-label") || "").replace(/\s+/g, " ").trim().slice(0, 60)).filter(Boolean);
+  return {links: links.slice(0, 80), controls: [...new Set(ctl)].slice(0, 30)};
+}"""
+
+
 BLOCK_TYPES = {"image", "media", "font"}  # never needed to read a page; CSS stays (innerText depends on it)
 
 
-def main(run):
+def _params() -> dict:
+    try:
+        params = json.loads(__import__("os").environ.get("ATLAS_PARAMS") or "{}")
+    except Exception:
+        return {}
+    return params if isinstance(params, dict) else {}
+
+
+def _wants_params(run) -> bool:
+    try:
+        inspect = __import__("inspect")
+        sig = inspect.signature(run)
+    except (TypeError, ValueError):
+        return False
+    positional = [p for p in sig.parameters.values()
+                  if p.kind in (inspect.Parameter.POSITIONAL_ONLY, inspect.Parameter.POSITIONAL_OR_KEYWORD)]
+    return len(positional) >= 2 or any(p.kind == inspect.Parameter.VAR_POSITIONAL
+                                       for p in sig.parameters.values())
+
+
+def _invoke_run(run, page):
+    return run(page, _params()) if _wants_params(run) else run(page)
+
+
+def _observe(page) -> dict:
+    """Trusted final-page observation (links and controls), collected outside model-supplied code."""
+    try:
+        o = page.evaluate(OBS_JS)
+    except Exception:
+        return {}
+    return o if isinstance(o, dict) else {}
+
+
+def run_and_observe(browser, run):
+    """Trusted runner boundary used by the warm worker and cold runner shim.
+
+    The browser, final URL/text/title and observation are all owned here; only the small `run` callable
+    comes from the generated script. Both legacy run(page) and shape-aware run(page, params) are accepted.
+    """
+    return run_in_browser(browser, run)
+
+
+def run_cold(run):
+    """Launch a browser for one saved script and return the trusted result dict (without printing it)."""
     from playwright.sync_api import sync_playwright
     t0 = time.perf_counter()
     with sync_playwright() as pw:
         browser = pw.chromium.launch(headless=True)
-        out = run_in_browser(browser, run)
-        browser.close()
+        try:
+            out = run_and_observe(browser, run)
+        finally:
+            browser.close()
     out["run_s"] = round(time.perf_counter() - t0, 2)
+    return out
+
+
+def main(run):
+    out = run_cold(run)
     token = __import__("os").environ.get("ATLAS_RESULT_TOKEN")
     print("ATLAS_RESULT " + ((token + " ") if token else "") + json.dumps(out))
 
@@ -360,7 +418,7 @@ def run_in_browser(browser, run):
         page = ctx.new_page()
         # [method, url, main-frame navigation, sends a slot value]: read-only evidence for HTTP replay (compiled.py)
         reqs = out["requests"] = []
-        vals = [str(v).casefold() for v in json.loads(env.get("ATLAS_PARAMS") or "{}").values() if str(v).strip()]
+        vals = [str(v).casefold() for v in _params().values() if str(v).strip()]
 
         def _req(r):
             try:
@@ -377,7 +435,7 @@ def run_in_browser(browser, run):
                 pass
         ctx.on("request", _req)
         try:
-            out["answer"] = run(page)
+            out["answer"] = _invoke_run(run, page)
         except Exception as e:  # noqa: BLE001
             out["error"] = f"{type(e).__name__}: {str(e)[:400]}"
         out["final_url"] = page.url
@@ -390,6 +448,9 @@ def run_in_browser(browser, run):
             body = d.get("text", "")
             out["final_text"] = ((heads + NL + body) if heads and body.strip() else (heads or body))[:8000]
             out["final_title"] = page.title()
+            o = _observe(page)
+            out["final_links"] = o.get("links")
+            out["final_controls"] = o.get("controls")
         except Exception:
             out["final_text"] = ""
     finally:

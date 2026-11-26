@@ -46,7 +46,20 @@ from .sites import registrable
 
 ROOT = Path(__file__).resolve().parent.parent
 RT = (Path(__file__).parent / "rt.py").read_text(encoding="utf-8")
-OUT = ROOT / "generated"
+
+
+def _generated_root() -> Path:
+    """Writable generated-script root: editable checkout normally, ATLAS_HOME or ~/.atlas for packaged installs."""
+    if os.environ.get("ATLAS_HOME"):
+        return Path(os.environ["ATLAS_HOME"]) / "generated"
+    candidate = ROOT / "generated"
+    parts = {part.lower() for part in ROOT.parts}
+    if "site-packages" in parts or "dist-packages" in parts or not os.access(ROOT, os.W_OK):
+        return Path.home() / ".atlas" / "generated"
+    return candidate
+
+
+OUT = _generated_root()
 
 WRITER = """You write ONE Python function `run(page, params)` that completes a browser task on ONE website with
 Playwright (sync API). The site was mapped BEFOREHAND: page kinds, verified CSS selectors, real URLs, links and forms
@@ -132,6 +145,10 @@ ALLOWED_IMPORTS = {"re", "json", "time", "math"}
 BANNED_NAMES = {"open", "exec", "eval", "compile", "__import__", "globals", "locals", "vars", "input", "breakpoint",
                 "getattr", "setattr", "delattr", "dir", "type", "memoryview", "object",
                 "os", "sys", "subprocess", "socket", "shutil", "pathlib", "requests", "httpx", "urllib"}
+TRUSTED_RUNTIME_NAMES = {"run_and_observe", "run_in_browser", "run_cold", "_observe", "_invoke_run", "_params",
+                         "main", "goto", "read_field", "read_list", "read_kv", "search_form", "fill_form",
+                         "http_json", "ev", "find_text", "page_title", "check_credential_entry",
+                         "_check_credential_entry"}
 
 
 class GuardError(Exception):
@@ -200,6 +217,22 @@ def guard(code: str, task_text: str = "") -> None:
     funcs = [n for n in tree.body if isinstance(n, ast.FunctionDef)]
     if not any(f.name == "run" and len(f.args.args) in (1, 2) for f in funcs):  # 1 arg: scripts saved before params
         raise GuardError("must define exactly `def run(page, params):` at top level")
+    for stmt in tree.body:
+        if isinstance(stmt, (ast.FunctionDef, ast.AsyncFunctionDef, ast.ClassDef)):
+            if stmt.name in TRUSTED_RUNTIME_NAMES:
+                raise GuardError(f"trusted runtime name must not be shadowed: {stmt.name}")
+            continue
+        if isinstance(stmt, (ast.Import, ast.ImportFrom)):
+            for alias in stmt.names:
+                bound = alias.asname or alias.name.split(".")[0]
+                if bound in TRUSTED_RUNTIME_NAMES:
+                    raise GuardError(f"trusted runtime name must not be shadowed: {bound}")
+        elif any(isinstance(x, ast.Name) and isinstance(x.ctx, (ast.Store, ast.Del)) and x.id in TRUSTED_RUNTIME_NAMES
+                 for x in ast.walk(stmt)):
+            bad = next(x.id for x in ast.walk(stmt)
+                       if isinstance(x, ast.Name) and isinstance(x.ctx, (ast.Store, ast.Del))
+                       and x.id in TRUSTED_RUNTIME_NAMES)
+            raise GuardError(f"trusted runtime name must not be shadowed: {bad}")
     credential_error = ("scripts never enter passwords or credentials unless the task itself gives the value "
                         "(raise SIGN_IN_REQUIRED instead)")
     for n in ast.walk(tree):
@@ -526,6 +559,34 @@ def _verify(task: dict, res: dict, model: str, spend, out: dict, label: str) -> 
         out["errors"].append(f"{label}: unreadable verdict: {(v.get('text') or '')[:200]!r}")
     out.setdefault("verdicts", []).append(vj)
     return vj
+
+
+def verifier_quote_problem(res: dict, vj: dict) -> str | None:
+    """None when a verifier pass carries the required answer quote, grounded on the final page.
+
+    URL-only navigation tasks may legitimately have an empty script answer. But whenever a run returns a
+    non-empty answer, "pass" is not actionable evidence unless the verifier quotes a non-empty answer_span
+    that is verbatim on the final page (or exactly its title, matching grounding()).
+    """
+    ans = fold(res.get("answer"))
+    if not ans:
+        return None
+    span = (vj.get("answer_span") or "").strip()
+    if not span:
+        return "verifier pass is missing the required answer_span"
+    sp = fold(span)
+    on_text = sp in fold(res.get("final_text"))
+    on_title = bool(fold(res.get("final_title"))) and sp == fold(res.get("final_title"))
+    if not (on_text or on_title):
+        return f"answer_span {span[:80]!r} is not verbatim on the final page"
+    return None
+
+
+def verifier_refusal(res: dict, vj: dict) -> str | None:
+    """Verifier outcome as a refusal string, with missing/off-page quotes treated as unverified passes."""
+    if vj.get("verdict") != "pass":
+        return str(vj.get("reason") or "fail")
+    return verifier_quote_problem(res, vj)
 
 
 VERIFIER_BATCH = VERIFIER.replace(
@@ -919,11 +980,12 @@ def patch_repair(task: dict, site: str, m: dict | None, entry: dict, params: dic
         errs.append(f"patched run: {why2}")
         return None
     vj = _verify(task, res2, verify_model or model, spend, verifier_out, label)
-    span = (vj.get("answer_span") or "").strip()
-    if vj.get("verdict") != "pass":
-        errs.append(f"patched run: verifier: {vj.get('reason', 'fail')}")
+    refusal = verifier_refusal(res2, vj)
+    if refusal is not None:
+        errs.append(f"patched run: verifier: {refusal}")
         return None
-    if span and fold(span) in fold(res2.get("final_text")):
+    span = (vj.get("answer_span") or "").strip()
+    if span:
         res2["answer"] = span
     store.update_shape_script(site, entry["key"], str(path))
     return path, res2
@@ -1064,9 +1126,10 @@ def solve_script(task: dict, model: str, max_writes: int = 3, verify_model: str 
         why = reuse_check(res, site, m, entry, exact=(mode == "host"))
         if why is None:
             vj = _verify(task, res, verify_model or model, spend, out, f"intent {mode}")
+            refusal = verifier_refusal(res, vj)
             span = (vj.get("answer_span") or "").strip()
-            if vj.get("verdict") == "pass":
-                if span and fold(span) in fold(res.get("final_text")):
+            if refusal is None:
+                if span:
                     res["answer"] = span
                 if mode == "host":  # retargeted + verified: save it under the new host, alive across re-maps
                     validate_slot_names(params)
@@ -1077,7 +1140,7 @@ def solve_script(task: dict, model: str, max_writes: int = 3, verify_model: str 
                                          fingerprint=sorted(sk) if sk else None, live_verified=not m)
                     entry = {"key": k, "shape": entry["shape"], "answer_sig": sig}
                 return accept(res, "intent" if mode == "reword" else "intent_host", entry, params)
-            why = f"verifier: {vj.get('reason', 'fail')}. Next: {vj.get('next', '')}"
+            why = f"verifier: {refusal}. Next: {vj.get('next', '')}"
         store.shape_used(site, entry["key"], False)
         out["errors"].append(f"intent {entry['key']} refused: {why}")
         return None
@@ -1088,6 +1151,11 @@ def solve_script(task: dict, model: str, max_writes: int = 3, verify_model: str 
             got = try_intent("host")  # a moved domain may already have this task's script on the old host
             if got is not None:
                 return got
+        if auth.SEP in site:
+            host, state = auth.split(site)
+            out["errors"].append(f"no active map for signed-in state {site}; map it first with: "
+                                 f"python -m atlas map {host} --state {state}")
+            return done()
         t = time.perf_counter()
         m, info = automap.ensure_map(site, start)
         tick("automap", t)
@@ -1129,9 +1197,10 @@ def solve_script(task: dict, model: str, max_writes: int = 3, verify_model: str 
             why = reuse_check(res, site, m, ix, exact=True)
             if why is None and always_verify:
                 vj = _verify(task, res, verify_model or model, spend, out, "exact")
-                why = None if vj.get("verdict") == "pass" else f"verifier: {vj.get('reason', 'fail')}"
+                refusal = verifier_refusal(res, vj)
+                why = None if refusal is None else f"verifier: {refusal}"
                 span = (vj.get("answer_span") or "").strip()
-                if why is None and span and fold(span) in fold(res.get("final_text")):
+                if why is None and span:
                     # As on a first write and a shape reuse: the verifier's verbatim quote is the answer. Without
                     # this an exact repeat returned the script's raw '1.8-metre' where the verified run gave '1.8m'.
                     res["answer"] = span
@@ -1205,15 +1274,16 @@ def solve_script(task: dict, model: str, max_writes: int = 3, verify_model: str 
                 why = reuse_check(res, site, m, hit, exact=False)
                 if why is None:  # this slot value was never verified: the verifier checks this run
                     vj = _verify(task, res, verify_model or model, spend, out, "shape")
+                    refusal = verifier_refusal(res, vj)
                     span = (vj.get("answer_span") or "").strip()
-                    if vj.get("verdict") == "pass":
-                        if span and fold(span) in fold(res.get("final_text")):
+                    if refusal is None:
+                        if span:
                             res["answer"] = span
                         if spec_write is not None:
                             out["spec"]["write_used"] = False
                             charge_late(spec_write)
                         return accept(res, "shape", hit, params)
-                    why = f"verifier: {vj.get('reason', 'fail')}. Next: {vj.get('next', '')}"
+                    why = f"verifier: {refusal}. Next: {vj.get('next', '')}"
                 store.shape_used(site, hit["key"], False)
                 out["errors"].append(f"shape {hit['key']} refused: {why}")
                 got = try_patch(hit, params, res, why)
@@ -1257,11 +1327,11 @@ def solve_script(task: dict, model: str, max_writes: int = 3, verify_model: str 
         if why is None:
             script_answer = res["answer"]
             vj = _verify(task, res, verify_model or model, spend, out, f"shot {shot}")
+            refusal = verifier_refusal(res, vj)
             span = (vj.get("answer_span") or "").strip()
-            if vj.get("verdict") == "pass":
-                # The verifier's quote is the answer when it is verbatim on the page (tighter than what the script
-                # returned); otherwise keep the script's grounded answer.
-                if span and fold(span) in fold(res.get("final_text")):
+            if refusal is None:
+                # The verifier's required quote is the answer; it has already been checked as verbatim on the page.
+                if span:
                     res["answer"] = span
                 t = time.perf_counter()
                 shape = fix_shape(" ".join(str(j.get("shape") or task["task"]).split()), fixed)[:240]
@@ -1273,7 +1343,7 @@ def solve_script(task: dict, model: str, max_writes: int = 3, verify_model: str 
                 tick("store", t)
                 out["shape_template"] = tmpl
                 return "accept", accept(res, None, {"key": k, "shape": shape, "answer_sig": sig}, {**fixed, **params})
-            why = f"verifier: {vj.get('reason', 'fail')}. Next: {vj.get('next', '')}"
+            why = f"verifier: {refusal}. Next: {vj.get('next', '')}"
         out["errors"].append(f"shot {shot}: {why}")
         return "fail", (f"\n\nYour previous code:\n{code}\nIt did not finish the task: {why}\n"
                         f"What the script saw at the end:\n{observe_text(res, 4000)}\nWrite corrected code.")

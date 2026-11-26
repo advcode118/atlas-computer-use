@@ -128,6 +128,7 @@ def retarget(code: str, src_site: str, new_site: str) -> str:
         return code
     lines = code.splitlines()
     edits = []
+    parents = {child: parent for parent in ast.walk(tree) for child in ast.iter_child_nodes(parent)}
     for n in ast.walk(tree):
         if not (isinstance(n, ast.Constant) and isinstance(n.value, str) and n.lineno == n.end_lineno):
             continue
@@ -139,7 +140,18 @@ def retarget(code: str, src_site: str, new_site: str) -> str:
         raw = lines[n.lineno - 1].encode("utf-8")
         start = len(raw[: n.col_offset].decode("utf-8"))
         literal = raw[n.col_offset: n.end_col_offset].decode("utf-8")
-        edits.append((n.lineno, start, start + len(literal), repr(changed)))
+        if isinstance(parents.get(n), ast.JoinedStr):
+            # Inside an f-string the Constant's source span is the raw string fragment, without the
+            # surrounding quote characters. repr() would insert literal quotes into the URL, so rewrite
+            # only the host substring in that fragment and leave every {...} expression untouched.
+            old_netloc = urlparse(n.value).netloc
+            new_netloc = urlparse(changed).netloc
+            if not old_netloc or old_netloc not in literal:
+                continue
+            replacement = literal.replace(old_netloc, new_netloc, 1)
+        else:
+            replacement = repr(changed)
+        edits.append((n.lineno, start, start + len(literal), replacement))
     for line_no, start, end, replacement in sorted(edits, reverse=True):
         i = line_no - 1
         lines[i] = lines[i][:start] + replacement + lines[i][end:]

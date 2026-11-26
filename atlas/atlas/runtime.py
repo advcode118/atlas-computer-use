@@ -120,7 +120,7 @@ def run_script(path: str, timeout=90, key: str | None = None, params: dict | Non
 _TASK_TEXT = threading.local()
 
 WORKER_ENV = ("ATLAS_STORAGE_STATE", "ATLAS_SIMULATE", "ATLAS_BLOCK_MEDIA", "ATLAS_CONTACT", "ATLAS_PARAMS",
-              "ATLAS_RESULT_TOKEN", "ATLAS_TASK")
+              "ATLAS_RESULT_TOKEN", "ATLAS_TRUSTED_TASK")
 
 # Child scripts and browser workers get an allowlisted environment, never the parent process's secrets
 # (OPENAI_API_KEY, ANTHROPIC_API_KEY, AWS_*, GITHUB_TOKEN, tokens in arbitrary variables, ...).
@@ -134,9 +134,71 @@ CHILD_ENV_KEYS = {
     "DBUS_SESSION_BUS_ADDRESS", "SSL_CERT_FILE", "REQUESTS_CA_BUNDLE",
     "HTTP_PROXY", "HTTPS_PROXY", "NO_PROXY", "http_proxy", "https_proxy", "no_proxy",
     "ATLAS_SIMULATE", "ATLAS_STORAGE_STATE", "ATLAS_BLOCK_MEDIA", "ATLAS_PARAMS", "ATLAS_RESULT_TOKEN",
-    "ATLAS_CONTACT", "ATLAS_ALLOW_PRIVATE", "ATLAS_TASK",
+    "ATLAS_CONTACT", "ATLAS_ALLOW_PRIVATE", "ATLAS_TRUSTED_TASK",
 }
 CHILD_ENV_PREFIXES = ("PLAYWRIGHT_",)
+
+
+COLD_RUNNER = r"""
+import contextlib
+import importlib.util
+import json
+import os
+import sys
+import tempfile
+
+rt_path, script_path = sys.argv[1], sys.argv[2]
+token = os.environ.pop("ATLAS_RESULT_TOKEN", "")
+orig_stdout = os.dup(1)
+
+
+def emit(out):
+    line = "ATLAS_RESULT " + ((token + " ") if token else "") + json.dumps(out, ensure_ascii=False) + "\n"
+    os.write(orig_stdout, line.encode("utf-8", "replace"))
+
+
+@contextlib.contextmanager
+def captured_stdout():
+    capture = tempfile.TemporaryFile(mode="w+b")
+    os.dup2(capture.fileno(), 1)
+    try:
+        yield
+    finally:
+        try:
+            sys.stdout.flush()
+        except Exception:
+            pass
+        os.dup2(orig_stdout, 1)
+        capture.close()
+
+
+out = None
+try:
+    spec = importlib.util.spec_from_file_location("atlas_trusted_rt", rt_path)
+    if spec is None or spec.loader is None:
+        raise RuntimeError("cannot load trusted runtime")
+    rt = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(rt)
+    trusted_run_cold = rt.run_cold
+    with captured_stdout():
+        sys.argv = [script_path]
+        ns = {"__name__": "atlas_script", "__file__": script_path}
+        with open(script_path, encoding="utf-8") as f:
+            src = f.read()
+        exec(compile(src, script_path, "exec"), ns)
+        run = ns.get("run")
+        if not callable(run):
+            raise RuntimeError("saved script has no callable run()")
+        out = trusted_run_cold(run)
+        if not isinstance(out, dict):
+            raise RuntimeError("trusted runner returned a non-dict result")
+except BaseException as e:
+    out = {"answer": None, "error": "script runner: %s: %s" % (type(e).__name__, str(e)[:300])}
+try:
+    emit(out)
+finally:
+    os.close(orig_stdout)
+"""
 
 
 def child_env(extra: dict | None = None) -> dict:
@@ -261,7 +323,7 @@ def _run_script(path: str, timeout=90, params: dict | None = None, state: str | 
     base_env = {k: os.environ.get(k) for k in WORKER_ENV} | {"ATLAS_PARAMS": json.dumps(params or {}),
                                                              "ATLAS_STORAGE_STATE": state or "",
                                                              "ATLAS_RESULT_TOKEN": token,
-                                                             "ATLAS_TASK": task_text}
+                                                             "ATLAS_TRUSTED_TASK": task_text}
     if os.environ.get("ATLAS_WORKER", "1") == "1":  # on: replay_bench 20 Nov, median 2.2 s -> 0.94 s, same answers
         res = WORKER.run(str(Path(path).resolve()), base_env, timeout)
         if res is not None:
@@ -270,7 +332,9 @@ def _run_script(path: str, timeout=90, params: dict | None = None, state: str | 
             return res
     try:
         env = child_env(base_env)
-        p = subprocess.Popen([sys.executable, "-I", path], stdout=subprocess.PIPE, stderr=subprocess.PIPE,
+        rt = str(Path(__file__).resolve().with_name("rt.py"))
+        p = subprocess.Popen([sys.executable, "-I", "-c", COLD_RUNNER, rt, path],
+                             stdout=subprocess.PIPE, stderr=subprocess.PIPE,
                              text=True, encoding="utf-8", env=env, start_new_session=os.name != "nt")
         try:
             stdout, stderr = p.communicate(timeout=timeout)
@@ -279,15 +343,13 @@ def _run_script(path: str, timeout=90, params: dict | None = None, state: str | 
             stdout, stderr = p.communicate()
             res = {"answer": None, "error": f"TIMEOUT after {timeout}s"}
         else:
-            tokened = next((ln for ln in stdout.splitlines() if ln.startswith(f"ATLAS_RESULT {token} ")), None)
+            tokened = [ln for ln in stdout.splitlines() if ln.startswith(f"ATLAS_RESULT {token} ")]
             if tokened:
-                res = json.loads(tokened[len(f"ATLAS_RESULT {token} "):])
+                # The trusted shim emits after generated code has finished; take the last line so anything a
+                # stray process managed to write earlier cannot take precedence over it.
+                res = json.loads(tokened[-1][len(f"ATLAS_RESULT {token} "):])
             else:
                 res = {"answer": None, "error": (stderr or "no result")[-400:]}
-            obs = next((ln for ln in stdout.splitlines() if ln.startswith("ATLAS_OBS ")), None)
-            if obs:  # model-written scripts also report the final page's links and buttons
-                o = json.loads(obs[len("ATLAS_OBS "):])
-                res["final_links"], res["final_controls"] = o.get("links"), o.get("controls")
     except (OSError, json.JSONDecodeError) as e:
         res = {"answer": None, "error": f"script runner: {type(e).__name__}: {str(e)[:300]}"}
     res["wall_s"] = round(time.perf_counter() - t0, 2)

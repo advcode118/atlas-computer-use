@@ -18,8 +18,8 @@ ATLAS_HTTP_WIDE=1 (default off) adds two rules, each with the same replay checks
     match exactly once across the selector's elements. When a task slot value is in that element, the context must
     include it, so the piece is keyed on the task, as the script was.
   * search: the script's only action is ONE typed query (plus Enter / a select), the query went out in a GET URL,
-    and the run (rt.run_in_browser logs requests) sent no non-GET request that carries a slot value or goes to
-    the answer's host. Replay GETs that results URL, requires the final URL to be linked from it, then reads the
+    and the run (rt.run_in_browser logs requests) sent no mutating request at all. Replay GETs that results URL,
+    requires the final URL to be linked from it, then reads the
     final page. Real forms (2+ typed values, fill_form, checks, uploads, keys other than Enter, actions in loops),
     signed-in runs and action scripts without a request log stay on the browser. Scripts without actions are
     judged as before (clicks and goto only pick the URL); the request log is not applied to them.
@@ -27,6 +27,7 @@ ATLAS_HTTP_WIDE=1 (default off) adds two rules, each with the same replay checks
 from __future__ import annotations
 
 import ast
+import inspect
 import ipaddress
 import json
 import os
@@ -266,12 +267,12 @@ def links_to(root: Node, base: str, target: str) -> bool:
 
 
 def write_refusal(requests, final_url: str) -> str | None:
-    """A non-GET request that sends a slot value (anywhere) or goes to the answer's host is a possible write.
-    Background beacons to other hosts that carry no slot value are not. Rows without the flag count as writes."""
-    host = urllib.parse.urlsplit(final_url).netloc.lower()
+    """Positive read-only evidence is required: ANY mutating method in the browser request log is a
+    possible write, wherever it went and whether or not it carried a slot value."""
     for m, u, nav, *sent in requests or []:
-        if m not in READ_METHODS and (not sent or sent[0] or urllib.parse.urlsplit(u).netloc.lower() == host):
-            return f"run sent a {m} request to {urllib.parse.urlsplit(u).netloc}"
+        method = str(m).upper()
+        if method not in READ_METHODS:
+            return f"run sent a {method} request to {urllib.parse.urlsplit(u).netloc}"
     return None
 
 
@@ -326,33 +327,89 @@ def _allowed_redirect_host(host: str, origin: str, allow_hosts) -> bool:
     return host in allowed or registrable(host) in allowed
 
 
-def _validate_fetch_url(url: str, origin_host: str, allow_hosts=None) -> None:
+def _validate_fetch_url(url: str, origin_host: str, allow_hosts=None):
+    """Validate a fetch URL and return the resolved IP the connection must use.
+
+    Resolution is mandatory even when private addresses are explicitly allowed: a host that cannot be
+    resolved fails closed, and the returned address (not the host name) is what httpx connects to.
+    """
     p = urllib.parse.urlsplit(url)
     if p.scheme not in ("http", "https") or not p.hostname:
         raise ValueError(f"unsafe URL scheme for HTTP replay: {p.scheme or 'none'}")
+    try:
+        p.port
+    except ValueError as e:
+        raise ValueError(f"unsafe URL port for HTTP replay: {e}") from e
     host = p.hostname.lower()
-    if os.environ.get("ATLAS_ALLOW_PRIVATE") != "1":
-        ips = _host_ips(host)
-        if not ips or any(_private_ip(ip) for ip in ips):
-            raise ValueError(f"private or unverifiable address refused: {host}")
+    ips = _host_ips(host)
+    if not ips:
+        raise ValueError(f"unverifiable address refused: {host}")
+    if os.environ.get("ATLAS_ALLOW_PRIVATE") != "1" and any(_private_ip(ip) for ip in ips):
+        raise ValueError(f"private or unverifiable address refused: {host}")
     if not _allowed_redirect_host(host, origin_host, allow_hosts):
         raise ValueError(f"cross-host redirect refused: {host}")
+    return ips[0]
+
+
+def _host_header(url: str) -> str:
+    p = urllib.parse.urlsplit(url)
+    host = p.hostname or ""
+    if ":" in host and not host.startswith("["):
+        host = f"[{host}]"
+    port = p.port
+    if port and port != (443 if p.scheme == "https" else 80):
+        host += f":{port}"
+    return host
+
+
+def _pinned_url(url: str, ip) -> str:
+    p = urllib.parse.urlsplit(url)
+    userinfo = ""
+    if "@" in p.netloc:
+        userinfo = p.netloc.rsplit("@", 1)[0] + "@"
+    host = f"[{ip}]" if ip.version == 6 else str(ip)
+    if p.port:
+        host += f":{p.port}"
+    return urllib.parse.urlunsplit((p.scheme, userinfo + host, p.path, p.query, ""))
+
+
+def _pin_request(url: str, ip) -> tuple[str, dict]:
+    """Connect to the validated IP while preserving the logical host for HTTP and TLS."""
+    p = urllib.parse.urlsplit(url)
+    kwargs = {"headers": {"Host": _host_header(url)}}
+    if p.scheme == "https":
+        kwargs["extensions"] = {"sni_hostname": p.hostname}
+    return _pinned_url(url, ip), kwargs
+
+
+def _stream(client, method: str, url: str, **kwargs):
+    """client.stream with pinning kwargs on real httpx, plain positional calls on narrow test doubles."""
+    try:
+        params = inspect.signature(client.stream).parameters
+        full = (any(p.kind == inspect.Parameter.VAR_KEYWORD for p in params.values())
+                or all(k in params for k in kwargs))
+    except (TypeError, ValueError):
+        full = True
+    return client.stream(method, url, **kwargs) if full else client.stream(method, url)
 
 
 def fetch(url: str, timeout: float = 15.0, allow_hosts=None) -> tuple[str, str, int]:
-    """GET with manual redirect validation: http(s) only, same registrable host unless explicitly allowed,
-    no private/loopback/link-local/reserved addresses (unless ATLAS_ALLOW_PRIVATE=1), max 5 hops and 5 MB."""
+    """GET with manual redirect validation and connection pinning: http(s) only, same registrable host unless
+    explicitly allowed, no private/loopback/link-local/reserved addresses (unless ATLAS_ALLOW_PRIVATE=1),
+    DNS resolution mandatory, the validated IP used for the connection, max 5 hops and 5 MB."""
     origin = urllib.parse.urlsplit(url).hostname or ""
     current, hops = url, 0
     headers = {"User-Agent": UA, "Accept-Language": "en-US,en;q=0.9"}
     with httpx.Client(follow_redirects=False, timeout=timeout, headers=headers) as client:
         while True:
-            _validate_fetch_url(current, origin, allow_hosts)
-            with client.stream("GET", current) as r:
+            ip = _validate_fetch_url(current, origin, allow_hosts)
+            pinned, kwargs = _pin_request(current, ip)
+            with _stream(client, "GET", pinned, **kwargs) as r:
                 if r.status_code in REDIRECTS and r.headers.get("location"):
                     if hops >= 5:
                         raise ValueError("too many redirects")
-                    current = urllib.parse.urljoin(str(r.url), r.headers["location"])
+                    # Join against the logical URL, not the pinned IP URL, so a relative redirect keeps its host.
+                    current = urllib.parse.urljoin(current, r.headers["location"])
                     hops += 1
                     continue
                 chunks, total = [], 0
@@ -364,7 +421,7 @@ def fetch(url: str, timeout: float = 15.0, allow_hosts=None) -> tuple[str, str, 
                 raw = b"".join(chunks)
                 ctype = r.headers.get("content-type", "")
                 text = raw.decode(r.encoding or "utf-8", errors="replace") if "html" in ctype else ""
-                return text, str(r.url), r.status_code
+                return text, current, r.status_code
 
 
 def _shape(ans: str) -> str:
