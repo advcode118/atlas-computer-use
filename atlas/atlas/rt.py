@@ -319,10 +319,13 @@ SUGGEST_JS = r"""(inp, [text, nth, click, wide]) => {
   const vis = (e) => { const r = e.getBoundingClientRect(); const cs = getComputedStyle(e);
     return r.width > 0 && r.height > 0 && cs.visibility !== 'hidden' && cs.display !== 'none'; };
   const norm = (x) => (x || '').replace(/\s+/g, ' ').trim().toLowerCase();
-  const lid = inp.getAttribute('aria-controls') || inp.getAttribute('aria-owns') || inp.getAttribute('list');
-  let roots = lid ? [document.getElementById(lid)].filter(Boolean) : [];
-  if (!roots.length) { let p = inp.parentElement; for (let i = 0; i < 3 && p && p !== document.body; i++, p = p.parentElement) roots.push(p); }
-  if (wide) roots.push(...document.querySelectorAll('[role=listbox], [role=menu], [class*=autocomplete], [class*=suggest], [class*=typeahead], [class*=popover], [id*=autocomplete], [id*=suggest]'));
+  const ids = (inp.getAttribute('aria-controls') || inp.getAttribute('aria-owns') || inp.getAttribute('list') || '').trim();
+  let roots = ids ? ids.split(/\s+/).map((id) => document.getElementById(id)).filter(Boolean) : [];
+  if (!ids) {
+    let p = inp.parentElement;
+    for (let i = 0; i < 3 && p && p !== document.body; i++, p = p.parentElement) roots.push(p);
+    if (wide) roots.push(...document.querySelectorAll('[role=listbox], [role=menu], [class*=autocomplete], [class*=suggest], [class*=typeahead], [class*=popover], [id*=autocomplete], [id*=suggest]'));
+  }
   const t = norm(text);
   for (const root of roots) {
     const items = [...root.querySelectorAll('[role=option], li, a, button, [class*=item], [class*=option], [class*=suggest], [class*=result]')]
@@ -365,6 +368,8 @@ MONTHS = ["january", "february", "march", "april", "may", "june", "july", "augus
 
 def parse_date(text):
     """'2026-12-04', '04/12/2026' (day first), '4 December 2026', 'December 4, 2026', '4 Dec. 2026' -> (y, m, d)."""
+    from datetime import date
+
     s = str(text).strip().lower().replace(",", " ")
     out = None
     m = re.fullmatch(r"(\d{4})-(\d{1,2})-(\d{1,2})", s)
@@ -382,9 +387,13 @@ def parse_date(text):
         day = next((n for n in nums if n <= 31), None)
         if mon and year and day:
             out = year, mon, day
-    if not out or not (1 <= out[1] <= 12 and 1 <= out[2] <= 31):
-        raise RuntimeError(f"DATE: cannot read a date from {text!r} (use YYYY-MM-DD or '4 December 2026')")
-    return out
+    if out:
+        try:
+            date(*out)
+            return out
+        except ValueError:
+            pass
+    raise RuntimeError(f"DATE: cannot read a date from {text!r} (use YYYY-MM-DD or '4 December 2026')")
 
 
 CAL_JS = r"""(inp, [y, m, d]) => {
@@ -529,10 +538,6 @@ def _resolve_public(host, port=None):
     return infos
 
 
-def _public_host(host):
-    _resolve_public(host)
-
-
 def _peer_check(conn_cls):
     """A connection class that resolves the host ONCE, checks every address, and connects to a checked address, so
     no packet goes to a non-public address even if DNS answers differently the second time (rebinding). TLS still
@@ -582,7 +587,8 @@ def _check_url(url):
         raise RuntimeError(f"DOWNLOAD_BLOCKED: scheme {p.scheme!r}")
     if p.username or p.password:
         raise RuntimeError("DOWNLOAD_BLOCKED: credentials in URL")
-    _public_host(p.hostname)
+    if not p.hostname:
+        raise RuntimeError("DOWNLOAD_BLOCKED: no host")
     return p
 
 
@@ -590,7 +596,7 @@ class _SafeRedirect(urllib.request.HTTPRedirectHandler):
     max_redirections = DOWNLOAD_MAX_REDIRECTS
 
     def redirect_request(self, req, fp, code, msg, headers, newurl):
-        _check_url(newurl)  # every hop must be public http(s) too
+        _check_url(newurl)  # each hop is then resolved and checked by its connection handler
         return super().redirect_request(req, fp, code, msg, headers, newurl)
 
 
@@ -648,12 +654,11 @@ def download_file(page, link, max_bytes=None):
     deadline = time.monotonic() + DOWNLOAD_TIMEOUT_S
     with opener.open(req, timeout=DOWNLOAD_TIMEOUT_S) as resp:
         final_url = resp.geturl()
-        _check_url(final_url)
         status = getattr(resp, "status", 200)
         if status != 200:
             raise RuntimeError(f"DOWNLOAD: HTTP {status}")
-        clen = resp.headers.get("Content-Length")
-        if clen and clen.isdigit() and int(clen) > cap:
+        clen = resp.length  # Content-Length is ignored by HTTPResponse for chunked transfers
+        if clen is not None and clen > cap:
             raise RuntimeError(f"DOWNLOAD_BLOCKED: {clen} bytes is over the {cap}-byte cap")
         ctype = (resp.headers.get("Content-Type") or "").split(";")[0].strip().lower()
         cd = resp.headers.get("Content-Disposition") or ""
@@ -666,24 +671,27 @@ def download_file(page, link, max_bytes=None):
         if os.path.dirname(dest) != root:
             raise RuntimeError("DOWNLOAD_BLOCKED: path escapes the sandbox")
         h, size, head = hashlib.sha256(), 0, b""
-        with open(dest, "wb") as f:
-            while True:
-                chunk = resp.read(65536)
-                if not chunk:
-                    break
-                size += len(chunk)
-                if time.monotonic() > deadline:
-                    f.close()
-                    os.remove(dest)
-                    raise RuntimeError(f"DOWNLOAD_BLOCKED: took over {DOWNLOAD_TIMEOUT_S}s")
-                if size > cap:
-                    f.close()
-                    os.remove(dest)
-                    raise RuntimeError(f"DOWNLOAD_BLOCKED: over the {cap}-byte cap")
-                if len(head) < 64:
-                    head = (head + chunk)[:64]
-                h.update(chunk)
-                f.write(chunk)
+        try:
+            with open(dest, "wb") as f:
+                while True:
+                    chunk = resp.read(65536)
+                    if time.monotonic() > deadline:
+                        raise RuntimeError(f"DOWNLOAD_BLOCKED: took over {DOWNLOAD_TIMEOUT_S}s")
+                    if not chunk:
+                        break
+                    size += len(chunk)
+                    if size > cap:
+                        raise RuntimeError(f"DOWNLOAD_BLOCKED: over the {cap}-byte cap")
+                    if len(head) < 64:
+                        head = (head + chunk)[:64]
+                    h.update(chunk)
+                    f.write(chunk)
+                if clen is not None and size != clen:
+                    raise RuntimeError(f"DOWNLOAD: incomplete response ({size} of {clen} bytes)")
+        except BaseException:
+            if os.path.exists(dest):
+                os.remove(dest)
+            raise
     ext = name.rsplit(".", 1)[-1].lower() if "." in name else ""
     rec = {"filename": name, "extension": ext, "file_type": _sniff(head, ext, ctype), "content_type": ctype,
            "size_bytes": size, "sha256": h.hexdigest(), "url": url, "final_url": final_url}
@@ -743,8 +751,11 @@ COMMIT_GUARD_JS = r"""(() => {
   const RX = /(^|[^a-z])(confirm[\s_-]*(and|&)[\s_-]*pay|confirm[\s_-]+(my[\s_-]+)?(booking|reservation|order|purchase|payment)|complete[\s_-]+(my[\s_-]+)?(booking|reservation|order|purchase|payment)|place[\s_-]+(my[\s_-]+)?(order|booking)|pay[\s_-]+now|pay[\s_-]+[£$€]\s?\d|buy[\s_-]+now|(proceed|continue|go)[\s_-]+to[\s_-]+(checkout|check out|payment)|check[\s-]?out(?![\s-]*(date|day|time|from|on|in)\b)|submit[\s_-]+(order|booking|reservation|payment))([^a-z]|$)/i;
   const EXACT = /^\W*(confirm|pay)\W*$/i;
   const norm = (x) => (typeof x === 'string' ? x : '').replace(/\s+/g, ' ').trim().slice(0, 200);
-  const hit = (c) => {  // each label on its own: innerText, value, aria-label, title, alt
-    for (const x of [c.innerText, c.value, c.getAttribute('aria-label'), c.getAttribute('title'), c.getAttribute('alt')]) {
+  const hit = (c) => {
+    const root = c.getRootNode();
+    const labelled = norm(c.getAttribute('aria-labelledby')).split(/\s+/)
+      .map((id) => root.getElementById(id)?.textContent || '').join(' ');
+    for (const x of [c.innerText, c.value, c.getAttribute('aria-label'), labelled, c.getAttribute('title'), c.getAttribute('alt')]) {
       const t = norm(x);
       if (t && (RX.test(t) || EXACT.test(t))) return t;
     }

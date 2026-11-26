@@ -3,6 +3,7 @@ a per-run sandbox dir that is deleted; metadata measured from the bytes and head
 import hashlib
 import http.server
 import os
+import socket
 import threading
 
 import pytest
@@ -34,6 +35,11 @@ class _H(http.server.BaseHTTPRequestHandler):
             self.send_header("Content-Type", "application/octet-stream")
             self.end_headers()  # no Content-Length: the streaming cap must stop it
             self.wfile.write(b"0" * 4096)
+        elif self.path == "/incomplete":
+            self.send_response(200)
+            self.send_header("Content-Length", str(len(PDF) + 1))
+            self.end_headers()
+            self.wfile.write(PDF)
         elif self.path == "/redirect-private":
             self.send_response(302)
             self.send_header("Location", "http://169.254.169.254/latest/meta-data")
@@ -85,8 +91,9 @@ def public_loopback(monkeypatch):
 
 
 def test_the_connected_peer_is_checked_too(server, monkeypatch):
-    """DNS rebinding: the name check passes, but the socket lands on a private address -> blocked."""
-    monkeypatch.setattr(rt, "_public_host", lambda host: None)  # the pre-connect name check is fooled
+    """Even if the pre-connect check is skipped, the socket peer must still be checked."""
+    monkeypatch.setattr(rt, "_resolve_public",
+                        lambda host, port: socket.getaddrinfo(host, port, type=socket.SOCK_STREAM))
     with pytest.raises(RuntimeError, match="DOWNLOAD_BLOCKED"):
         rt.download_file(_Page("a", server + "/form.pdf"), "a")
     rt._dl_finish()
@@ -113,6 +120,25 @@ def test_size_cap_without_content_length(server, public_loopback):
     with pytest.raises(RuntimeError, match="cap"):
         rt.download_file(_Page("a", server + "/big"), "a", max_bytes=1000)
     assert os.listdir(rt._DL_STATE["dir"]) == []  # the partial file is removed
+
+
+def test_incomplete_download_is_not_evidence(server, public_loopback):
+    with pytest.raises(RuntimeError, match="incomplete"):
+        rt.download_file(_Page("a", server + "/incomplete"), "a")
+    assert os.listdir(rt._DL_STATE["dir"]) == []
+    assert rt._dl_finish() == []
+
+
+def test_download_resolves_the_host_once(server, public_loopback, monkeypatch):
+    resolve, calls = socket.getaddrinfo, []
+
+    def record(*args, **kwargs):
+        calls.append(args)
+        return resolve(*args, **kwargs)
+
+    monkeypatch.setattr(socket, "getaddrinfo", record)
+    rt.download_file(_Page("a", server + "/form.pdf"), "a")
+    assert len(calls) == 1
 
 
 def test_redirect_to_a_private_host_is_blocked(server, public_loopback):

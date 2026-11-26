@@ -81,3 +81,14 @@ def test_type_and_pick_never_clicks_an_unrelated_page_link(page):
     # the nav link 'London Kensington offers' matches the text but is not a suggestion of this input
     assert rt.type_and_pick(page, "#where", "London", pick="Kensington") == "london kensington"
     assert "offers" not in page.url
+
+
+def test_typeahead_with_an_explicit_popup_never_uses_another_popup(page):
+    page.evaluate("""() => {
+        document.querySelector('#where').setAttribute('aria-controls', 'whereDropdown');
+        document.querySelector('main').insertAdjacentHTML('beforeend',
+            '<div role="listbox"><a href="#unrelated" role="option">Paris</a></div>');
+    }""")
+    with pytest.raises(RuntimeError, match="TYPEAHEAD"):
+        rt.type_and_pick(page, "#where", "Paris", wait_ms=550)
+    assert "unrelated" not in page.url

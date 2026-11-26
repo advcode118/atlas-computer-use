@@ -67,6 +67,11 @@ def test_download_values_must_match_exactly_not_as_a_substring():
     assert grounding(r, "www.example.gov.uk")
 
 
+def test_empty_download_size_is_grounded():
+    r = run({"size_bytes": "0"}, text="Form N1", downloads=[{**DL, "size_bytes": 0}])
+    assert grounding(r, "jobs.example.gov.uk") is None
+
+
 def test_verifier_field_quotes_replace_only_grounded_values():
     r = run({**FIELDS, "closing_date": "Closing date 1 December 2026 at 9am"},
             text=JOB.replace("Closing date\n", "Closing date "))

@@ -111,7 +111,7 @@ def test_parse_date(text, want):
     assert rt.parse_date(text) == want
 
 
-@pytest.mark.parametrize("text", ["12/25/2026", "2026-13-01", "soon"])
+@pytest.mark.parametrize("text", ["12/25/2026", "2026-13-01", "soon", "2026-02-29", "31 April 2026", "0000-01-01"])
 def test_parse_date_refuses_impossible_dates(text):
     with pytest.raises(RuntimeError):
         rt.parse_date(text)
@@ -182,6 +182,8 @@ def test_guard_second_round_allows(code):
 
 GUARD_PAGE = """<html><body><p id=s>open</p>
 <button aria-label="Confirm" onclick="document.getElementById('s').textContent='CONFIRMED'">Confirm</button>
+<span id=pay-label hidden>Pay now</span>
+<button id=pay aria-labelledby="pay-label" onclick="document.getElementById('s').textContent='PAID'">Next</button>
 <form onsubmit="document.getElementById('s').textContent='SUBMITTED'; return false">
   <input id=q><button>Continue to checkout</button></form></body></html>"""
 
@@ -199,6 +201,12 @@ def test_runtime_guard_checks_each_label_and_enter_submits(browser):
     assert out["answer"] is None and out["error"].startswith("COMMIT_BLOCKED")
     out = _run_page(browser, lambda p: (p.fill("#q", "x"), p.press("#q", "Enter")))
     assert out["error"] and out["error"].startswith("COMMIT_BLOCKED")
+
+
+def test_runtime_guard_reads_referenced_accessible_labels(browser):
+    out = _run_page(browser, lambda p: p.locator("#pay").click())
+    assert out["answer"] is None and out["error"].startswith("COMMIT_BLOCKED")
+    assert "PAID" not in out["final_text"]
 
 
 CAL = """<html><body><input id=d readonly><div id=cal>

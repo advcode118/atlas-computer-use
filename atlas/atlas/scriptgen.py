@@ -182,7 +182,7 @@ FIND_CALLS = {"click", "dblclick", "tap", "get_by_role", "get_by_text", "get_by_
               "wait_for_selector", "get_by_test_id", "evaluate", "ev", "evaluate_handle", "eval_on_selector",
               "eval_on_selector_all", "type_and_pick", "download_file", "press", "focus", "hover"}
 # Runtime internals a script must not touch or redefine (the download records are Atlas's grounding evidence).
-RT_PRIVATE = {"_DL_STATE", "_dl_finish", "_check_url", "_public_host", "_public_ip", "_resolve_public",
+RT_PRIVATE = {"_DL_STATE", "_dl_finish", "_check_url", "_public_ip", "_resolve_public",
               "_peer_check", "_CheckedHTTP", "_CheckedHTTPS", "_SafeRedirect", "_safe_name", "_sniff",
               "DOWNLOAD_MAX_BYTES", "DOWNLOAD_TIMEOUT_S", "DOWNLOAD_MAX_REDIRECTS", "DOWNLOAD_MAX_FILES",
               "COMMIT_GUARD_JS", "getattr", "setattr", "delattr"}
@@ -446,7 +446,7 @@ def download_values(res: dict) -> set[str]:
     out = set()
     for d in res.get("downloads") or []:
         if isinstance(d, dict):
-            out |= {fold(d[k]) for k in DOWNLOAD_KEYS if d.get(k) not in (None, "")}
+            out |= {fold(str(d[k])) for k in DOWNLOAD_KEYS if d.get(k) not in (None, "")}
     return out
 
 
