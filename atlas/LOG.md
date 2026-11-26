@@ -588,3 +588,8 @@ late element held a shot for 30 s (7 of 151 rows in the fast A–D run, 14 in th
 worker, order alternating): exec mean 2.70 → 2.15 s, median 1.42 → 1.40, p90 3.36 → 3.33, sum 409.9 → 327.0 s
 (152 runs per config); the 4 pairs that hit a 30 s wait fell 30.2–30.7 → 10.2–10.8 s; 152/152 same answer and
 same success/fail.
+
+Rerun 26 Nov after merging main (#118–#127: page read 8,000 → 200,000 chars, goto retry on interrupted
+navigation), same command and 76 shots: exec mean 3.02 → 2.57 s, median 1.47 → 1.46, p90 3.61 → 3.87, sum
+458.6 → 391.0 s (152 runs per config); 2 pairs hit a 30 s wait in `before`; 152/152 same answer and same
+success/fail. Both configs got slower than on 22 Nov (bigger page read, site speed); the gap held (−67.6 s).
