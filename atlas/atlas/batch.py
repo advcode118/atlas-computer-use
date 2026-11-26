@@ -21,6 +21,7 @@ solve_batch(tasks, model, concurrency=4, per_site=2) -> results in input order, 
 """
 from __future__ import annotations
 
+import contextlib
 import re
 import threading
 import time
@@ -77,7 +78,7 @@ def solve_batch(tasks: list[dict], model: str, concurrency: int = 4, per_site: i
 
         def solve(t):
             return solve_script(t, model, reuse=True, legacy=False)
-    prematch = _prematcher(tasks, model)  # None unless ATLAS_MATCH_BATCH=1
+    bm, prematch = _prematcher(tasks, model)  # (None, None) unless ATLAS_MATCH_BATCH=1
 
     plan = plan_waves(tasks, reusable)
     wave1_left: dict[str, int] = {}
@@ -119,7 +120,8 @@ def solve_batch(tasks: list[dict], model: str, concurrency: int = 4, per_site: i
             try:
                 if prematch:
                     prematch(plan, i)
-                r = solve(tasks[i])
+                with _scope(bm):
+                    r = solve(tasks[i])
             except Exception as e:  # noqa: BLE001 - one crashed task is recorded, the batch goes on
                 r = {"answer": None, "verified": False, "errors": [f"{type(e).__name__}: {e}"], "llm_calls": 0,
                      "usd": 0.0}
@@ -136,15 +138,25 @@ def solve_batch(tasks: list[dict], model: str, concurrency: int = 4, per_site: i
         th.start()
     for th in threads:
         th.join()
+    if bm:
+        bm.settle(results)  # type: ignore[arg-type]
     return results  # type: ignore[return-value]
+
+
+def _scope(bm):
+    if bm is None:
+        return contextlib.nullcontext()
+    from .scriptgen import batch_matches
+    return batch_matches(bm)
 
 
 def _prematcher(tasks: list[dict], model: str):
     """ATLAS_MATCH_BATCH=1: one match call per (site, wave), made by the first task of that wave to start, so a
     wave-2 batch sees the shapes wave 1 just saved (a match made before wave 1 would say "no shape" and write)."""
-    from .scriptgen import MATCH_BATCH_ON, prematch
+    from .scriptgen import MATCH_BATCH_ON, BatchMatches, prematch
     if not MATCH_BATCH_ON():
-        return None
+        return None, None
+    bm = BatchMatches()
     locks: dict[tuple[str, int], threading.Lock] = {}
     done: set[tuple[str, int]] = set()
     guard = threading.Lock()
@@ -155,6 +167,6 @@ def _prematcher(tasks: list[dict], model: str):
             lock = locks.setdefault(k, threading.Lock())
         with lock:
             if k not in done:
-                prematch([t for t, p in zip(tasks, plan) if (p["site"], p["wave"]) == k], model)
+                prematch([t for t, p in zip(tasks, plan) if (p["site"], p["wave"]) == k], model, bm, by=i)
                 done.add(k)
-    return run
+    return bm, run

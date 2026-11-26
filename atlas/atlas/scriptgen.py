@@ -26,6 +26,7 @@ from __future__ import annotations
 
 import ast
 import contextlib
+import contextvars
 import hashlib
 import json
 import os
@@ -965,35 +966,84 @@ def match_batch(tasks: list[dict], shapes: list[dict], model: str, spend=None) -
     return out
 
 
-PREMATCHED: dict[tuple[str, str], dict] = {}
+class BatchMatches:
+    """Batch match answers for ONE solve_batch run (never process-wide, so a later run cannot pick up a stale
+    "no shape fits" or pay for an old call). A call's $ goes only to the tasks that used its answer (settle)."""
+
+    def __init__(self):
+        self.lock = threading.Lock()
+        self.entries: dict[tuple[str, str], dict] = {}
+        self.calls: list[dict] = []  # {"usd", "latency_s", "n", "by": batch index of the task that made it}
+
+    def add(self, site: str, tasks: list[dict], res: list, r: dict, by: int | None) -> None:
+        with self.lock:
+            cid = len(self.calls)
+            self.calls.append({"usd": r["usd"], "latency_s": r["latency_s"], "n": len(tasks), "by": by})
+            for t, (hit, params, why) in zip(tasks, res):
+                self.entries[(site, fold(t["task"]))] = {"key": hit and hit["key"], "params": params,
+                                                         "reason": why, "call": cid}
+
+    def take(self, site: str, text: str) -> dict | None:
+        with self.lock:
+            return self.entries.pop((site, fold(text)), None)
+
+    def settle(self, results: list[dict]) -> None:
+        """Split each call's $ and call count over the results that used it (out["match_batch_call"]); a call no
+        task used stays in the batch total on the task that made it, as wasted_usd."""
+        users: dict[int, list[dict]] = {}
+        for r in results:
+            if r and r.get("match_batch_call") is not None:
+                users.setdefault(r["match_batch_call"], []).append(r)
+        for cid, c in enumerate(self.calls):
+            who = users.get(cid) or ([results[c["by"]]] if c["by"] is not None and results[c["by"]] else [])
+            for r in who:
+                r["usd"] = round(r.get("usd", 0.0) + c["usd"] / len(who), 6)
+                r["llm_calls"] = round(r.get("llm_calls", 0) + 1 / len(who), 3)
+                if cid not in users:
+                    r["wasted_usd"] = round(r.get("wasted_usd", 0.0) + c["usd"], 6)
+
+
+BATCH_MATCHES: contextvars.ContextVar[BatchMatches | None] = contextvars.ContextVar("batch_matches", default=None)
+
+
+@contextlib.contextmanager
+def batch_matches(bm: BatchMatches | None):
+    """solve_script calls inside this block (same thread) read their batch match answer from bm."""
+    tok = BATCH_MATCHES.set(bm)
+    try:
+        yield bm
+    finally:
+        BATCH_MATCHES.reset(tok)
 
 
 def MATCH_BATCH_ON() -> bool:
     return os.environ.get("ATLAS_MATCH_BATCH", "0") == "1"
 
 
-def prematch(tasks: list[dict], model: str) -> dict:
-    """Batch-match a run's tasks before solving them: one call per site for the tasks template_fill cannot fill.
-    solve_script(reuse=True) uses the stored result instead of its own match call when ATLAS_MATCH_BATCH=1 (and
-    the shape still exists). Each task is charged an equal share of its batch call. Returns {site: n tasks}."""
+def prematch(tasks: list[dict], model: str, into: BatchMatches, by: int | None = None) -> dict:
+    """Batch-match a run's tasks before solving them: one call per site for the tasks that need a match call
+    (no exact repeat in the task index, no template_fill). solve_script(reuse=True) inside batch_matches(into)
+    uses the answer instead of its own match call when ATLAS_MATCH_BATCH=1 (and the shape still exists).
+    `by` is the batch index of the task that made the call. Returns {site: n tasks}."""
     groups: dict[str, list[dict]] = {}
     for t in tasks:
         groups.setdefault(site_of(t), []).append(t)
     done = {}
     for site, ts in groups.items():
         shapes = [s for s in store.shapes_for(site) if Path(s["path"]).exists()]
-        ts = [t for t in ts if shapes and not template_fill(t["task"], shapes)[0]]
+        ts = [t for t in ts if shapes and not _exact_repeat(site, t) and not template_fill(t["task"], shapes)[0]]
         if not ts:
             continue
         got = []
         res = match_batch(ts, shapes, model, lambda r, phase: got.append(r))
-        r = got[0]
-        for t, (hit, params, why) in zip(ts, res):
-            PREMATCHED[(site, fold(t["task"]))] = {"key": hit and hit["key"], "params": params, "reason": why,
-                                                   "usd": r["usd"] / len(ts), "latency_s": r["latency_s"] / len(ts),
-                                                   "n": len(ts)}
+        into.add(site, ts, res, got[0], by)
         done[site] = len(ts)
     return done
+
+
+def _exact_repeat(site: str, task: dict) -> bool:
+    ix = store.indexed_task(site, task["task"])
+    return bool(ix and Path(ix["path"]).exists())
 
 
 def _check_match(task: dict, shapes: list[dict], j: dict) -> tuple[dict | None, dict, str]:
@@ -1464,12 +1514,12 @@ def solve_script(task: dict, model: str, max_writes: int = 3, verify_model: str 
                 got = try_intent("site", shapes)  # reworded task, same slot values: no model call either
                 if got is not None:
                     return got
-                pre = PREMATCHED.pop((site, fold(task["task"])), None) if MATCH_BATCH_ON() else None
+                bm = BATCH_MATCHES.get() if MATCH_BATCH_ON() else None
+                pre = bm.take(site, task["task"]) if bm else None
                 if pre and (not pre["key"] or any(s["key"] == pre["key"] for s in shapes)):
                     hit = next((s for s in shapes if s["key"] == pre["key"]), None)
                     params, why, by = pre["params"], pre["reason"], "batch"
-                    out["usd"] += pre["usd"]  # this task's share of its site's batch match call
-                    out["llm_calls"] += round(1 / pre["n"], 3)
+                    out["match_batch_call"] = pre["call"]  # its $ share is added by BatchMatches.settle
                 else:
                     if SPEC_ON():  # overlap: start browser work (or the write) while the match call runs
                         g, gp = spec_guess(task["task"], shapes)
