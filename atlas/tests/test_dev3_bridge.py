@@ -1,6 +1,7 @@
 """Offline checks of the dev3 bridge: real dev3 tasks, the real CU grader, synthetic observations (no network, no
 model). The live end-to-end check (real pages) is eval/dev3_check.py."""
 import importlib.util
+import os
 import sys
 from pathlib import Path
 
@@ -11,7 +12,8 @@ sys.path.insert(0, str(ROOT))
 _spec = importlib.util.spec_from_file_location("atlas_eval_dev3", ROOT / "eval" / "dev3.py")
 dev3 = importlib.util.module_from_spec(_spec)
 _spec.loader.exec_module(dev3)
-dev3.CU_ROOT = ROOT.parent  # Use the tasks and grader checked into this repo.
+if not os.environ.get("ATLAS_CU_ROOT") and not (dev3.cu_root() / "bench" / "probe.py").is_file():
+    pytest.skip("read-only CU benchmark checkout not available (set ATLAS_CU_ROOT)", allow_module_level=True)
 TASKS = {t["id"]: t for t in dev3.load_tasks()}
 
 from atlas.baseline_runner import compose_page_text  # noqa: E402
