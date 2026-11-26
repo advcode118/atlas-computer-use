@@ -1,5 +1,6 @@
 """Offline checks for the call-level speedups (21 Nov): batch match, speculative overlap of the match call, and
 parallel candidate writes. Fake model, fake browser; no spend, no network. All three are off by default."""
+import json
 import threading
 import time
 
@@ -252,10 +253,21 @@ def test_shape_eval_batch_rows_carry_their_batch_match_share(world, monkeypatch)
     world.match = {"key": k1, "params": {"title": "Soumission"}}
     t = {**world.task("How much is 'Soumission' to buy?", "new"), "variant": "original", "base_id": "new",
          "kind": "value"}
-    rows = []
-    shape_eval.batch_phase([t], "B", "fake", 1, rows.append)
+    first, rows = [], []
+    shape_eval.batch_phase([t], "B", "fake", 1, lambda r, log: first.append((r, log)) or r, rows.extend)
+    assert len(first) == 1 and first[0][1] is False  # written locally at once, shared log only once settled
     assert len(rows) == 1 and rows[0]["match"]["by"] == "batch" and "batch" not in rows[0]
     assert rows[0]["usd"] == pytest.approx(0.002 + 0.005) and rows[0]["llm_calls"] == pytest.approx(2)
+
+
+def test_shape_eval_resettle_rewrites_the_first_write(tmp_path):
+    from eval import shape_eval
+    out = tmp_path / "r.jsonl"
+    rows = [{"phase": "A", "task_id": "a", "usd": 1.0}, {"phase": "B", "task_id": "b", "usd": 0.002}]
+    out.write_text("".join(json.dumps(r) + "\n" for r in rows))
+    shape_eval.resettle(rows, [{"phase": "B", "task_id": "b", "usd": 0.007}], out)
+    got = [json.loads(line) for line in out.read_text().splitlines()]
+    assert got == rows and [r["usd"] for r in got] == [1.0, 0.007]
 
 
 # --- 2. speculative overlap ---------------------------------------------------------------------------------------
