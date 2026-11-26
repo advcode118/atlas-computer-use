@@ -42,7 +42,7 @@ from . import auth, compiled, drift, llm, lookup, siteprobe, store
 from .actions import catalog
 from .codegen import classify
 from .runtime import forms_summary, run_script, site_of
-from .sites import registrable
+from .sites import registrable, safe_site_filename
 
 ROOT = Path(__file__).resolve().parent.parent
 RT = (Path(__file__).parent / "rt.py").read_text(encoding="utf-8")
@@ -338,7 +338,9 @@ def observe_text(res: dict, limit: int = 6000) -> str:
 
 
 def fold(s) -> str:
-    return " ".join(str(s or "").split()).casefold()
+    if s is None:
+        return ""
+    return " ".join(str(s).split()).casefold()
 
 
 def grounding(res: dict, site: str) -> str | None:
@@ -439,6 +441,12 @@ def answer_sig(ans) -> dict:
             "kind": kind, "len": len(a), "words": len(a.split())}
 
 
+def verified_answer_sig(raw_answer, accepted_answer) -> dict:
+    """The exact task's correction learned from THIS verified run: the accepted quote's form plus how
+    the script's raw return must be corrected (or re-verified) on a later exact repeat."""
+    return {**answer_sig(accepted_answer), "fix": answer_fix(raw_answer, accepted_answer)}
+
+
 def answer_fix(script_answer, accepted) -> dict:
     """How the verified answer relates to what the script returned. The verifier's quote can be tighter or wider
     than the script's return (ColorHexa: script 'ff6666', page and answer '#ff6666'). A replay has no verifier, so
@@ -496,7 +504,7 @@ def reuse_check(res: dict, site: str, m: dict | None, entry: dict, exact: bool) 
 def write_file(site: str, task_text: str, code: str, shot: int) -> Path:
     h = hashlib.sha1(f"{site}|{task_text}|{shot}|{code}".encode()).hexdigest()[:8]
     slug = re.sub(r"[^a-z0-9]+", "_", task_text.lower())[:40].strip("_")
-    d = OUT / site / "model"
+    d = OUT / safe_site_filename(site) / "model"
     d.mkdir(parents=True, exist_ok=True)
     hdr = "# Atlas model-written script (shot %s). Task: %s\n" % (shot, " ".join(task_text[:200].split()))
     src = hdr + RT + "\n\n" + code.strip() + "\n\n\n" + f"_OBS_JS = {OBS_JS!r}\n" + OBS_MAIN + "\n"
@@ -561,6 +569,12 @@ def _verify(task: dict, res: dict, model: str, spend, out: dict, label: str) -> 
     return vj
 
 
+def _verifier_span(vj: dict) -> str:
+    """The verifier quote only when it is really a string; malformed non-string JSON is a missing quote."""
+    span = vj.get("answer_span")
+    return span.strip() if isinstance(span, str) else ""
+
+
 def verifier_quote_problem(res: dict, vj: dict) -> str | None:
     """None when a verifier pass carries the required answer quote, grounded on the final page.
 
@@ -568,10 +582,13 @@ def verifier_quote_problem(res: dict, vj: dict) -> str | None:
     non-empty answer, "pass" is not actionable evidence unless the verifier quotes a non-empty answer_span
     that is verbatim on the final page (or exactly its title, matching grounding()).
     """
+    raw_span = vj.get("answer_span")
+    if raw_span is not None and not isinstance(raw_span, str):
+        return "verifier pass answer_span is not a string"
     ans = fold(res.get("answer"))
     if not ans:
         return None
-    span = (vj.get("answer_span") or "").strip()
+    span = _verifier_span(vj)
     if not span:
         return "verifier pass is missing the required answer_span"
     sp = fold(span)
@@ -620,7 +637,7 @@ def verify_batch(items: list[tuple[dict, dict]], model: str, spend=None, limit: 
         if not v or v.get("verdict") not in ("pass", "fail"):
             out.append({"verdict": "fail", "reason": "no readable entry for this run", "retry_alone": True})
             continue
-        span = (v.get("answer_span") or "").strip()
+        span = _verifier_span(v)
         ans = fold(res.get("answer"))
         if v["verdict"] == "pass" and not (span and fold(span) in fold(res.get("final_text"))
                                            and (fold(span) in ans or ans in fold(span))):
@@ -792,7 +809,8 @@ def maybe_compile(site: str, task_text: str, path: str, res: dict, wait: bool = 
                   params: dict | None = None, authenticated: bool | None = None) -> None:
     """After a browser run that passed the reuse checks: try to compile an HTTP replay, off the task's clock."""
     authenticated = _authenticated_now(site) if authenticated is None else authenticated
-    if authenticated or store.compiled_for(site, task_text):
+    existing = store.compiled_for(site, task_text)
+    if authenticated or (existing and existing.get("policy_version") == compiled.POLICY_VERSION):
         return
     def work():
         try:
@@ -935,7 +953,7 @@ def wait_background(timeout: float = 300) -> None:
 
 def patch_repair(task: dict, site: str, m: dict | None, entry: dict, params: dict, res: dict, why: str,
                  model: str, verify_model: str | None, spend, run_fn=None, errors: list | None = None,
-                 label: str = "patch") -> tuple | None:
+                 label: str = "patch", sig_out: list | None = None) -> tuple | None:
     """ONE repair call on a refused replay: the PATCHER may replace, insert or prepend steps; the patched
     code goes through guard() and off-site checks like a write, then the same reuse checks and the verifier.
     On a verified run the saved script body is replaced (update_shape_script) — the script heals itself.
@@ -975,6 +993,7 @@ def patch_repair(task: dict, site: str, m: dict | None, entry: dict, params: dic
     run = run_fn or (lambda p, pa: execute_for_task(Path(p), site, pa, task["task"]))
     res2 = run(path, {**entry.get("fixed", {}), **params})
     res2["answer"] = clean_answer(res2.get("answer"))
+    raw_ans = res2.get("answer")
     why2 = reuse_check(res2, site, m, entry, exact=True)
     if why2 is not None:
         errs.append(f"patched run: {why2}")
@@ -984,9 +1003,11 @@ def patch_repair(task: dict, site: str, m: dict | None, entry: dict, params: dic
     if refusal is not None:
         errs.append(f"patched run: verifier: {refusal}")
         return None
-    span = (vj.get("answer_span") or "").strip()
+    span = _verifier_span(vj)
     if span:
         res2["answer"] = span
+    if sig_out is not None:
+        sig_out.append(verified_answer_sig(raw_ans, res2["answer"]))
     store.update_shape_script(site, entry["key"], str(path))
     return path, res2
 
@@ -1054,7 +1075,7 @@ def solve_script(task: dict, model: str, max_writes: int = 3, verify_model: str 
                                                        and not k.endswith("_bg")), 3)
         return out
 
-    def accept(res, how, entry=None, params=None):
+    def accept(res, how, entry=None, params=None, task_sig=None):
         t = time.perf_counter()
         out.update(answer=res["answer"], ok_run=True, verified=True, reuse=how)
         if res.get("drift"):
@@ -1067,7 +1088,7 @@ def solve_script(task: dict, model: str, max_writes: int = 3, verify_model: str 
                 # Fix 1: keep the pass, save the page kind actually seen. Never erase a stored constraint with
                 # None when classify() simply does not recognise the landed URL.
                 store.update_shape_template(site, entry["key"], res["drift"]["template_got"])
-            store.index_task(site, task["task"], entry["key"], params or {}, entry.get("answer_sig") or {})
+            store.index_task(site, task["task"], entry["key"], params or {}, task_sig or entry.get("answer_sig") or {})
         tick("store", t)
         return done()
 
@@ -1079,14 +1100,16 @@ def solve_script(task: dict, model: str, max_writes: int = 3, verify_model: str 
         if not drift.PATCH_ON() or patched[0] or not entry or not Path(entry["path"]).exists():
             return None
         patched[0] = True
+        sig_box = []
         got = patch_repair(task, site, m, entry, params, res, why, model, verify_model, spend,
-                           run_fn=lambda p, pa: run(p, pa), errors=out)
+                           run_fn=lambda p, pa: run(p, pa), errors=out, sig_out=sig_box)
         if not got:
             return None
         path, res2 = got
         out["scripts"].append(str(path))
         out["patched"] = True
-        return accept(res2, "patched", entry, {**entry.get("fixed", {}), **params})
+        return accept(res2, "patched", entry, {**entry.get("fixed", {}), **params},
+                      task_sig=sig_box[0] if sig_box else None)
 
     def try_intent(scope: str, shapes: list[dict] | None = None):
         """Fix 2: intent lookup with no match call. scope "site": a reworded task on this site; "host":
@@ -1123,23 +1146,25 @@ def solve_script(task: dict, model: str, max_writes: int = 3, verify_model: str 
         out["match"] = {"key": entry["key"], "params": params, "reason": f"intent ({mode})", "by": "intent"}
         res = run(path, params)
         out["scripts"].append(path)
+        raw_ans = res.get("answer")
         why = reuse_check(res, site, m, entry, exact=(mode == "host"))
         if why is None:
             vj = _verify(task, res, verify_model or model, spend, out, f"intent {mode}")
             refusal = verifier_refusal(res, vj)
-            span = (vj.get("answer_span") or "").strip()
+            span = _verifier_span(vj)
             if refusal is None:
                 if span:
                     res["answer"] = span
+                task_sig = verified_answer_sig(raw_ans, res["answer"])
                 if mode == "host":  # retargeted + verified: save it under the new host, alive across re-maps
                     validate_slot_names(params)
-                    fix = (entry.get("answer_sig") or {}).get("fix") or {}
-                    sig = {**answer_sig(res["answer"]), "fix": fix}
+                    sig = task_sig
                     k = store.save_shape(site, entry["shape"], final_template(m, res.get("final_url")),
                                          params, path, sig, task["task"], entry.get("fixed"),
                                          fingerprint=sorted(sk) if sk else None, live_verified=not m)
                     entry = {"key": k, "shape": entry["shape"], "answer_sig": sig}
-                return accept(res, "intent" if mode == "reword" else "intent_host", entry, params)
+                return accept(res, "intent" if mode == "reword" else "intent_host", entry, params,
+                              task_sig=task_sig)
             why = f"verifier: {refusal}. Next: {vj.get('next', '')}"
         store.shape_used(site, entry["key"], False)
         out["errors"].append(f"intent {entry['key']} refused: {why}")
@@ -1147,15 +1172,15 @@ def solve_script(task: dict, model: str, max_writes: int = 3, verify_model: str 
 
     if not m:
         from . import automap
-        if reuse:
-            got = try_intent("host")  # a moved domain may already have this task's script on the old host
-            if got is not None:
-                return got
         if auth.SEP in site:
             host, state = auth.split(site)
             out["errors"].append(f"no active map for signed-in state {site}; map it first with: "
                                  f"python -m atlas map {host} --state {state}")
             return done()
+        if reuse:
+            got = try_intent("host")  # a moved domain may already have this task's script on the old host
+            if got is not None:
+                return got
         t = time.perf_counter()
         m, info = automap.ensure_map(site, start)
         tick("automap", t)
@@ -1194,16 +1219,20 @@ def solve_script(task: dict, model: str, max_writes: int = 3, verify_model: str 
                 return accept(hres, "exact_http", ix, ix["params"])
             res = run(ix["path"], ix["params"])
             out["scripts"].append(ix["path"])
+            raw_ans = res.get("answer")
+            exact_sig = None
             why = reuse_check(res, site, m, ix, exact=True)
             if why is None and always_verify:
                 vj = _verify(task, res, verify_model or model, spend, out, "exact")
                 refusal = verifier_refusal(res, vj)
                 why = None if refusal is None else f"verifier: {refusal}"
-                span = (vj.get("answer_span") or "").strip()
+                span = _verifier_span(vj)
                 if why is None and span:
                     # As on a first write and a shape reuse: the verifier's verbatim quote is the answer. Without
                     # this an exact repeat returned the script's raw '1.8-metre' where the verified run gave '1.8m'.
                     res["answer"] = span
+                if why is None:
+                    exact_sig = verified_answer_sig(raw_ans, res["answer"])
             if why is None:
                 if out.get("canary") is not None:  # the browser checked a compiled HTTP replay
                     agree = compiled.same_answer(out.pop("canary_answer"), res["answer"])
@@ -1211,7 +1240,7 @@ def solve_script(task: dict, model: str, max_writes: int = 3, verify_model: str 
                     out["canary"] = agree
                 elif HTTP_ON() and not always_verify:
                     maybe_compile(site, task["task"], ix["path"], res, params=ix["params"])
-                return accept(res, "exact", ix, ix["params"])
+                return accept(res, "exact", ix, ix["params"], task_sig=exact_sig)
             store.shape_used(site, ix["key"], False)
             out["errors"].append(f"exact replay refused: {why}")
             got = try_patch(ix, ix["params"], res, why)
@@ -1271,18 +1300,20 @@ def solve_script(task: dict, model: str, max_writes: int = 3, verify_model: str 
                     use = spec_run[2] if same else None
                 res = run(hit["path"], params, use)
                 out["scripts"].append(hit["path"])
+                raw_ans = res.get("answer")
                 why = reuse_check(res, site, m, hit, exact=False)
                 if why is None:  # this slot value was never verified: the verifier checks this run
                     vj = _verify(task, res, verify_model or model, spend, out, "shape")
                     refusal = verifier_refusal(res, vj)
-                    span = (vj.get("answer_span") or "").strip()
+                    span = _verifier_span(vj)
                     if refusal is None:
                         if span:
                             res["answer"] = span
+                        task_sig = verified_answer_sig(raw_ans, res["answer"])
                         if spec_write is not None:
                             out["spec"]["write_used"] = False
                             charge_late(spec_write)
-                        return accept(res, "shape", hit, params)
+                        return accept(res, "shape", hit, params, task_sig=task_sig)
                     why = f"verifier: {refusal}. Next: {vj.get('next', '')}"
                 store.shape_used(site, hit["key"], False)
                 out["errors"].append(f"shape {hit['key']} refused: {why}")
@@ -1328,21 +1359,22 @@ def solve_script(task: dict, model: str, max_writes: int = 3, verify_model: str 
             script_answer = res["answer"]
             vj = _verify(task, res, verify_model or model, spend, out, f"shot {shot}")
             refusal = verifier_refusal(res, vj)
-            span = (vj.get("answer_span") or "").strip()
+            span = _verifier_span(vj)
             if refusal is None:
                 # The verifier's required quote is the answer; it has already been checked as verbatim on the page.
                 if span:
                     res["answer"] = span
                 t = time.perf_counter()
                 shape = fix_shape(" ".join(str(j.get("shape") or task["task"]).split()), fixed)[:240]
-                sig = {**answer_sig(res["answer"]), "fix": answer_fix(script_answer, res["answer"])}
+                sig = verified_answer_sig(script_answer, res["answer"])
                 tmpl = final_template(m, res.get("final_url"))
                 fp = drift.entry_fingerprint(code, start)  # entry page skeleton, for later preflight
                 k = store.save_shape(site, shape, tmpl, params, str(path), sig, task["task"], fixed,
                                      fingerprint=fp)
                 tick("store", t)
                 out["shape_template"] = tmpl
-                return "accept", accept(res, None, {"key": k, "shape": shape, "answer_sig": sig}, {**fixed, **params})
+                return "accept", accept(res, None, {"key": k, "shape": shape, "answer_sig": sig},
+                                        {**fixed, **params}, task_sig=sig)
             why = f"verifier: {refusal}. Next: {vj.get('next', '')}"
         out["errors"].append(f"shot {shot}: {why}")
         return "fail", (f"\n\nYour previous code:\n{code}\nIt did not finish the task: {why}\n"

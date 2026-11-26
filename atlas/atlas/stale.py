@@ -14,8 +14,22 @@ from .auth import ctx_kwargs
 from .codegen import classify
 from .crawl import DIGEST_JS, UA, json_shape, visit, Recorder
 from .rt import KV_JS, LINKS_JS, LIST_JS, READ_JS
+from .sites import safe_site_filename
 
 DATA = Path(__file__).resolve().parent.parent / "data"
+
+
+def data_root() -> Path:
+    """The writable Atlas data root for this process, honoring ATLAS_HOME even when it changes after import."""
+    fn = getattr(store, "data_root", None) or getattr(store, "_default_data_root", None)
+    if callable(fn):
+        return Path(fn())
+    return Path(getattr(store, "DATA_ROOT", Path(__file__).resolve().parents[1]))
+
+
+def crawl_cache_path(site: str) -> Path:
+    """The mapper's crawl cache for one site, under the active data root and safe as a filename on Windows."""
+    return data_root() / "data" / f"crawl_{safe_site_filename(site)}.json"
 
 
 def _fresh_urls(m, t, page, n=2):
@@ -178,7 +192,7 @@ def _heal(site: str, report: dict, model: str = "gpt-6.1-sol", log=print) -> dic
     if not broken:
         log("nothing broken: no re-map")
         return None
-    cached = json.loads((DATA / f"crawl_{site}.json").read_text(encoding="utf-8"))
+    cached = json.loads(crawl_cache_path(site).read_text(encoding="utf-8"))
     bt = [t for t in m["templates"] if t["id"] in broken]
     redo = {u for t in bt for u in t["examples"]}
     log(f"re-visiting {len(redo)} pages of {broken}")

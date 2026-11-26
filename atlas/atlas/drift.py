@@ -22,7 +22,7 @@ import time
 from pathlib import Path
 from urllib.parse import urlparse
 
-from . import compiled, store
+from . import auth, compiled, store
 
 PREFLIGHT_MIN = 0.55   # skeleton overlap needed before an intent-matched script may run
 INTENT_MIN = 0.35      # fraction of the example task's content words the new task must share
@@ -263,8 +263,11 @@ def intent_candidate(task: dict, site: str, shapes: list[dict] | None):
             best = (sc, s, params)
     if best[1] is not None and best[0] >= INTENT_MIN:
         return best[1], best[2], "reword", site
+    if auth.SEP in site:
+        # A signed-in state may never borrow a script across a host/login boundary.
+        return None, {}, "", ""
     for row in store.all_indexed():
-        if row["site"] == site or not _same_task(task["task"], row["task_key"]):
+        if row["site"] == site or auth.SEP in row["site"] or not _same_task(task["task"], row["task_key"]):
             continue
         if not all(isinstance(v, str) and fold(v) in fold(task["task"]) for v in row["params"].values()):
             continue

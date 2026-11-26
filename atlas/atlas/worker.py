@@ -99,6 +99,9 @@ def _serve() -> None:
                 ns = {"__name__": "atlas_script", "__file__": req["path"]}
                 with _captured_stdout():
                     exec(compile(src, req["path"], "exec"), ns)  # noqa: S102 - guarded model code, see scriptgen.guard
+                    for helper_name, helper in vars(TRUSTED_RT).items():
+                        if callable(helper) and getattr(helper, "__module__", None) == TRUSTED_RT.__name__:
+                            ns[helper_name] = helper
                     run = ns.get("run")
                     if not callable(run):
                         reply = {"ok": False, "cold": True}

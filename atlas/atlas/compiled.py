@@ -27,7 +27,6 @@ ATLAS_HTTP_WIDE=1 (default off) adds two rules, each with the same replay checks
 from __future__ import annotations
 
 import ast
-import inspect
 import ipaddress
 import json
 import os
@@ -37,6 +36,7 @@ import time
 import urllib.parse
 from html.parser import HTMLParser
 
+import httpcore
 import httpx
 
 from .sites import registrable
@@ -55,6 +55,7 @@ READ_METHODS = {"GET", "HEAD", "OPTIONS"}
 CONTEXT_K = (12, 24, 48, 72)  # literal context tried on each side of the answer, shortest first
 MAX_BYTES = 5 * 1024 * 1024
 REDIRECTS = {301, 302, 303, 307, 308}
+POLICY_VERSION = 2
 COMMIT_WORDS = re.compile(r"(?i)(^|[^a-z])(buy|pay|checkout|purchase|order|delete|remove|send|submit|confirm|subscribe|register|sign[ -]?up|add[ -]?to[ -]?cart)([^a-z]|$)")
 
 
@@ -351,64 +352,99 @@ def _validate_fetch_url(url: str, origin_host: str, allow_hosts=None):
     return ips[0]
 
 
-def _host_header(url: str) -> str:
-    p = urllib.parse.urlsplit(url)
-    host = p.hostname or ""
-    if ":" in host and not host.startswith("["):
-        host = f"[{host}]"
-    port = p.port
-    if port and port != (443 if p.scheme == "https" else 80):
-        host += f":{port}"
-    return host
-
-
-def _pinned_url(url: str, ip) -> str:
-    p = urllib.parse.urlsplit(url)
-    userinfo = ""
-    if "@" in p.netloc:
-        userinfo = p.netloc.rsplit("@", 1)[0] + "@"
-    host = f"[{ip}]" if ip.version == 6 else str(ip)
-    if p.port:
-        host += f":{p.port}"
-    return urllib.parse.urlunsplit((p.scheme, userinfo + host, p.path, p.query, ""))
-
-
-def _pin_request(url: str, ip) -> tuple[str, dict]:
-    """Connect to the validated IP while preserving the logical host for HTTP and TLS."""
-    p = urllib.parse.urlsplit(url)
-    kwargs = {"headers": {"Host": _host_header(url)}}
-    if p.scheme == "https":
-        kwargs["extensions"] = {"sni_hostname": p.hostname}
-    return _pinned_url(url, ip), kwargs
-
-
-def _stream(client, method: str, url: str, **kwargs):
-    """client.stream with pinning kwargs on real httpx, plain positional calls on narrow test doubles."""
+def _pin_key(host) -> str:
+    """Canonical connection-pool host key, matching httpcore's ASCII/IDNA form."""
+    if isinstance(host, bytes):
+        host = host.decode("ascii", "replace")
+    host = (host or "").strip("[]").split("%", 1)[0].rstrip(".").lower()
     try:
-        params = inspect.signature(client.stream).parameters
-        full = (any(p.kind == inspect.Parameter.VAR_KEYWORD for p in params.values())
-                or all(k in params for k in kwargs))
-    except (TypeError, ValueError):
-        full = True
-    return client.stream(method, url, **kwargs) if full else client.stream(method, url)
+        return host.encode("idna").decode("ascii")
+    except UnicodeError:
+        return host
+
+
+class _PinnedNetworkBackend:
+    """httpcore network backend that connects only to addresses validated and pinned by fetch().
+
+    The logical host remains visible to httpx/httpcore, so Host, TLS SNI, certificate verification and
+    cookie scoping all use example.com rather than the pinned IP. Only the TCP peer address is substituted.
+    """
+
+    def __init__(self):
+        self._pins = {}
+        self._backend = httpcore.SyncBackend()
+
+    def pin(self, host: str, ip) -> None:
+        self._pins[_pin_key(host)] = str(ip)
+
+    def connect_tcp(self, host: str, port: int, timeout=None, local_address=None, socket_options=None):
+        key = _pin_key(host)
+        ip = self._pins.get(key)
+        if ip is None:
+            raise httpcore.ConnectError(f"no validated pinned address for {key or host}")
+        return self._backend.connect_tcp(ip, port, timeout=timeout, local_address=local_address,
+                                         socket_options=socket_options)
+
+    def connect_unix_socket(self, *args, **kwargs):
+        return self._backend.connect_unix_socket(*args, **kwargs)
+
+    def sleep(self, seconds):
+        return self._backend.sleep(seconds)
+
+
+class _PinnedHTTPTransport(httpx.HTTPTransport):
+    """Direct HTTP transport using the pinned backend. Proxies are intentionally not used: a proxy, not
+    this process, would choose the remote address, so connection pinning cannot be enforced through one."""
+
+    def __init__(self, backend: _PinnedNetworkBackend):
+        self._pool = httpcore.ConnectionPool(
+            ssl_context=httpx.create_ssl_context(verify=True, trust_env=True),
+            max_connections=10,
+            max_keepalive_connections=0,
+            keepalive_expiry=0,
+            http1=True,
+            http2=False,
+            retries=0,
+            network_backend=backend,
+        )
+
+
+_HTTPX_CLIENT = httpx.Client
+
+
+def _clear_cookies(client) -> None:
+    cookies = getattr(client, "cookies", None)
+    clear = getattr(cookies, "clear", None)
+    if callable(clear):
+        clear()
 
 
 def fetch(url: str, timeout: float = 15.0, allow_hosts=None) -> tuple[str, str, int]:
-    """GET with manual redirect validation and connection pinning: http(s) only, same registrable host unless
-    explicitly allowed, no private/loopback/link-local/reserved addresses (unless ATLAS_ALLOW_PRIVATE=1),
-    DNS resolution mandatory, the validated IP used for the connection, max 5 hops and 5 MB."""
+    """GET with manual redirect validation and transport-layer connection pinning: http(s) only, same
+    registrable host unless explicitly allowed, no private/loopback/link-local/reserved addresses (unless
+    ATLAS_ALLOW_PRIVATE=1), DNS resolution mandatory, the validated IP used for the connection, max 5 hops
+    and 5 MB. URLs stay logical (never IP-rewritten); cookies are dropped on every cross-host redirect hop."""
     origin = urllib.parse.urlsplit(url).hostname or ""
     current, hops = url, 0
-    headers = {"User-Agent": UA, "Accept-Language": "en-US,en;q=0.9"}
-    with httpx.Client(follow_redirects=False, timeout=timeout, headers=headers) as client:
+    backend = _PinnedNetworkBackend()
+    headers = {"User-Agent": UA, "Accept-Language": "en-US,en;q=0.9", "Connection": "close"}
+    client_kwargs = {"follow_redirects": False, "timeout": timeout, "headers": headers}
+    if httpx.Client is _HTTPX_CLIENT:  # narrow test doubles need not implement the transport argument
+        client_kwargs["transport"] = _PinnedHTTPTransport(backend)
+    with httpx.Client(**client_kwargs) as client:
+        previous_host = None
         while True:
             ip = _validate_fetch_url(current, origin, allow_hosts)
-            pinned, kwargs = _pin_request(current, ip)
-            with _stream(client, "GET", pinned, **kwargs) as r:
+            host = (urllib.parse.urlsplit(current).hostname or "").lower()
+            backend.pin(host, ip)
+            if previous_host is not None and host != previous_host:
+                _clear_cookies(client)
+            previous_host = host
+            with client.stream("GET", current) as r:
                 if r.status_code in REDIRECTS and r.headers.get("location"):
                     if hops >= 5:
                         raise ValueError("too many redirects")
-                    # Join against the logical URL, not the pinned IP URL, so a relative redirect keeps its host.
+                    # Join against the logical URL, so a relative redirect keeps its logical host.
                     current = urllib.parse.urljoin(current, r.headers["location"])
                     hops += 1
                     continue
@@ -422,7 +458,6 @@ def fetch(url: str, timeout: float = 15.0, allow_hosts=None) -> tuple[str, str, 
                 ctype = r.headers.get("content-type", "")
                 text = raw.decode(r.encoding or "utf-8", errors="replace") if "html" in ctype else ""
                 return text, current, r.status_code
-
 
 def _shape(ans: str) -> str:
     """Regex of the answer's character runs: digits, letters, single spaces; other characters literally."""
@@ -515,7 +550,8 @@ def build(code: str, final_url: str, answer: str, requests=None, params: dict | 
     want = norm(answer)
     if want.casefold() not in page_text(root).casefold():
         return None, "answer not in the GET page text (needs JS or the browser)"
-    base = {"url": final_url, "final_url": url, "answer": answer, **({"hops": hops} if hops else {})}
+    base = {"url": final_url, "final_url": url, "answer": answer, "policy_version": POLICY_VERSION,
+            **({"hops": hops} if hops else {})}
     hits = [n for n in walk(root) if n.tag not in SKIP and norm(text_of(n)) == want]
     for n in sorted(hits, key=lambda n: -len(list(walk(n)))):  # outermost element with exactly this text
         sel = selector_for(n)
@@ -531,6 +567,8 @@ def build(code: str, final_url: str, answer: str, requests=None, params: dict | 
 def replay(entry: dict) -> dict:
     """Same result shape as a browser run (answer, final_url, final_text, error, run_s)."""
     t0 = time.perf_counter()
+    if entry.get("policy_version") != POLICY_VERSION:
+        return {"answer": None, "error": "stale compile policy", "run_s": 0.0}
     if (entry.get("context") or entry.get("hops")) and not WIDE_ON():
         return {"answer": None, "error": "compiled by a wide rule while ATLAS_HTTP_WIDE=0", "run_s": 0.0}
     try:

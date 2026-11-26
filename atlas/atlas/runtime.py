@@ -14,11 +14,11 @@ import sys
 import threading
 import time
 from pathlib import Path
-from urllib.parse import urlparse
 
 from . import auth, llm, lookup, store
 from .actions import catalog
 from .codegen import PlanError, generate
+from .sites import site_key
 
 PLANNER = """You plan browser tasks on ONE website using its stored map. You never write code or CSS.
 The map was built BEFOREHAND: the site was crawled, its page kinds, links, forms and search were recorded and
@@ -186,6 +186,9 @@ try:
         with open(script_path, encoding="utf-8") as f:
             src = f.read()
         exec(compile(src, script_path, "exec"), ns)
+        for helper_name, helper in vars(rt).items():
+            if callable(helper) and getattr(helper, "__module__", None) == rt.__name__:
+                ns[helper_name] = helper
         run = ns.get("run")
         if not callable(run):
             raise RuntimeError("saved script has no callable run()")
@@ -358,7 +361,8 @@ def _run_script(path: str, timeout=90, params: dict | None = None, state: str | 
 
 def site_of(task: dict) -> str:
     """Map key for a task: the site, plus the login state when the task runs signed in (one map per state)."""
-    return auth.keyed(task.get("site") or urlparse(task["start_url"]).netloc, task.get("auth_state"))
+    site = task.get("site") or site_key(task["start_url"])
+    return auth.keyed(site, task.get("auth_state"))
 
 
 def solve(task: dict, model: str, max_calls: int = 2) -> dict:

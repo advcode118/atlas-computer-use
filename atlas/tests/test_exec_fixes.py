@@ -4,7 +4,7 @@ import sys
 
 import pytest
 
-from atlas import baseline, batch, cli, compiled, drift, rt, runtime, store
+from atlas import baseline, batch, cli, compiled, drift, rt, runtime, stale, store
 from atlas import scriptgen as sg
 
 
@@ -64,7 +64,7 @@ def test_compiled_replay_rejects_http_500(monkeypatch):
     html = "<html><body><main><p class='price'>£10</p></main></body></html>"
     monkeypatch.setattr(compiled, "fetch", lambda url, timeout=15.0: (html, url, 200))
     entry, why = compiled.build("def run(page, params):\n    return read_field(page, '.price')", "https://example.com/p", "£10")
-    assert why == "ok" and entry
+    assert why == "ok" and entry and entry["policy_version"] == compiled.POLICY_VERSION
     monkeypatch.setattr(compiled, "fetch", lambda url, timeout=15.0: (html, url, 500))
     res = compiled.replay(entry)
     assert res["answer"] is None and "HTTP 500" in res["error"]
@@ -306,9 +306,11 @@ def test_signed_in_solve_without_map_refuses_anonymous_automap(monkeypatch):
     from atlas import automap
     monkeypatch.setattr(store, "get", lambda site: None)
     monkeypatch.setattr(automap, "ensure_map", lambda *a: (_ for _ in ()).throw(AssertionError("automap called")))
+    monkeypatch.setattr(drift, "intent_candidate",
+                        lambda *a: (_ for _ in ()).throw(AssertionError("moved-host intent lookup called")))
     task = {"id": "t", "site": "example.com", "auth_state": "user",
             "start_url": "https://example.com/", "task": "Open my account page"}
-    got = sg.solve_script(task, "fake")
+    got = sg.solve_script(task, "fake", reuse=True)
     assert got["answer"] is None and got["llm_calls"] == 0
     assert "automap" not in got
     assert any("signed-in state example.com#user" in e and "--state user" in e for e in got["errors"])
@@ -338,7 +340,7 @@ class _PinClient:
         return _Stream(_Resp(200))
 
 
-def test_fetch_pins_the_validated_ip_and_preserves_host_and_sni(monkeypatch):
+def test_fetch_keeps_the_logical_url_while_the_transport_pins_the_ip(monkeypatch):
     _PinClient.seen = []
     monkeypatch.setattr(compiled.httpx, "Client", _PinClient)
     monkeypatch.setattr(compiled, "_host_ips", lambda host: [compiled.ipaddress.ip_address("93.184.216.34")])
@@ -346,9 +348,8 @@ def test_fetch_pins_the_validated_ip_and_preserves_host_and_sni(monkeypatch):
     assert status == 200 and final_url == "https://example.com/a?q=1"
     method, url, headers, extensions = _PinClient.seen[0]
     assert method == "GET"
-    assert url == "https://93.184.216.34/a?q=1"
-    assert headers == {"Host": "example.com"}
-    assert extensions == {"sni_hostname": "example.com"}
+    assert url == "https://example.com/a?q=1"
+    assert headers is None and extensions is None
 
 
 def test_fetch_fails_closed_when_dns_resolution_fails_even_with_private_allowed(monkeypatch):
@@ -382,3 +383,278 @@ def test_generated_root_honors_atlas_home_and_falls_back_for_site_packages(tmp_p
     monkeypatch.setattr(sg, "ROOT", root)
     monkeypatch.setattr(sg.Path, "home", classmethod(lambda cls: home))
     assert sg._generated_root() == home / ".atlas" / "generated"
+
+
+def _fake_active_map(monkeypatch, site):
+    m = {"site": site, "base_url": f"https://{site}/", "version": 1, "templates": [],
+         "connectors": [], "site_actions": [], "pages": [], "links": []}
+    monkeypatch.setattr(store, "get", lambda s, v=None: m if s == site else None)
+    monkeypatch.setattr(sg, "map_context", lambda *a: "MAP")
+    monkeypatch.setattr(sg, "final_template", lambda m, url: "book")
+    c = store.conn()
+    c.execute("INSERT INTO active VALUES (?, 1, 'now', 'test')", (site,))
+    c.commit()
+    c.close()
+    return m
+
+
+def test_shape_reuse_indexes_this_runs_verifier_correction_for_exact_repeat(tmp_path, monkeypatch):
+    """A shape run whose raw answer needs non-wrap verifier tightening must index THAT correction on the
+    exact task. Otherwise the next exact repeat trusts the raw script answer with zero model calls."""
+    monkeypatch.setenv("ATLAS_HTTP", "0")
+    site = "example.com"
+    _fake_active_map(monkeypatch, site)
+    script = tmp_path / "shape.py"
+    script.write_text("# --- end helpers ---\ndef run(page, params):\n    return '1.8-metre'\n_OBS_JS = 'x'\n",
+                      encoding="utf-8")
+    example = "What does item 'Alpha' cost?"
+    key = store.save_shape(site, "cost of item {item}", "book", {"item": "Alpha"}, str(script), {}, example)
+
+    def execute(path, key=None, params=None, timeout=90, task_text=""):
+        return {"answer": "1.8-metre", "final_url": f"https://{site}/catalogue/b",
+                "final_text": "Item B costs 1.8m, also informally written 1.8-metre.",
+                "final_title": "Item B", "error": None, "run_s": 0.01}
+
+    verify_calls = []
+
+    def call(model, system, user, **kw):
+        if system is not sg.VERIFIER:
+            raise AssertionError("shape reuse should need only the verifier")
+        verify_calls.append(user)
+        return {"json": {"verdict": "pass", "answer_span": "1.8m", "reason": "", "next": ""},
+                "text": "", "usd": 0.0, "latency_s": 0.0}
+
+    monkeypatch.setattr(sg, "execute", execute)
+    monkeypatch.setattr(sg.llm, "call", call)
+    task = {"id": "shape-correction", "site": site, "start_url": f"https://{site}/",
+            "task": "What does item 'Bravo' cost?"}
+
+    first = sg.solve_script(task, "fake", reuse=True, max_writes=1)
+    assert first["verified"] and first["reuse"] == "shape" and first["answer"] == "1.8m"
+    assert first["shape_key"] == key and len(verify_calls) == 1
+    ix = store.indexed_task(site, task["task"])
+    assert ix["answer_sig"]["fix"]["verify_always"] is True
+
+    second = sg.solve_script(task, "fake", reuse=True, max_writes=1)
+    assert second["verified"] and second["reuse"] == "exact" and second["answer"] == "1.8m"
+    assert len(verify_calls) == 2  # the exact repeat re-verified instead of returning raw "1.8-metre"
+
+
+def test_cross_host_intent_lookup_never_crosses_login_state_boundaries(tmp_path, monkeypatch):
+    script = tmp_path / "source.py"
+    script.write_text("def run(page, params):\n    return 'ok'\n", encoding="utf-8")
+    shape = {"key": "shape1", "path": str(script), "slots": {}, "example_task": "Open the account page"}
+    rows = [{"site": "old.example", "task_key": "open the account page", "shape_key": "shape1", "params": {}}]
+    monkeypatch.setattr(store, "all_indexed", lambda: rows)
+    monkeypatch.setattr(store, "shapes_for", lambda site: [shape] if site == rows[0]["site"] else [])
+    task = {"task": "Open the account page"}
+
+    hit, params, mode, src = drift.intent_candidate(task, "new.example", None)
+    assert mode == "host" and hit["key"] == "shape1" and src == "old.example"
+
+    hit, params, mode, src = drift.intent_candidate(task, "new.example#user", None)
+    assert hit is None and mode == ""  # signed-in target: no cross-host borrowing at all
+
+    rows[0]["site"] = "old.example#user"
+    hit, params, mode, src = drift.intent_candidate(task, "new.example", None)
+    assert hit is None and mode == ""  # signed-in source shapes are outside the anonymous reuse pool
+
+
+def test_fold_preserves_zero_and_false():
+    assert sg.fold(0) == "0"
+    assert sg.fold(False) == "false"
+    assert sg.fold(None) == ""
+
+
+def test_non_string_verifier_answer_span_is_a_refusal_not_attribute_error():
+    res = {"answer": "42", "final_text": "The answer is 42", "final_title": "Answer"}
+    for bad_span in (123, ["42"], {"span": "42"}, False):
+        refusal = sg.verifier_refusal(res, {"verdict": "pass", "answer_span": bad_span, "reason": "", "next": ""})
+        assert refusal and "answer_span" in refusal
+    nav_res = {"answer": "", "final_text": "", "final_title": ""}
+    refusal = sg.verifier_refusal(nav_res, {"verdict": "pass", "answer_span": 123, "reason": "", "next": ""})
+    assert refusal and "not a string" in refusal
+
+
+def test_runtime_site_of_strips_url_userinfo():
+    task = {"start_url": "https://user:pass@example.com/a?x=1"}
+    assert runtime.site_of(task) == "example.com"
+    assert runtime.site_of({**task, "auth_state": "member"}) == "example.com#member"
+
+
+def test_write_file_sanitizes_host_port_site_directory(tmp_path, monkeypatch):
+    monkeypatch.setattr(sg, "OUT", tmp_path / "generated")
+    path = sg.write_file("example.com:8443", "open the page", VALID, 1)
+    assert path.parent.parent.name == "example.com_8443"
+    assert path.exists()
+
+
+def test_compiled_replay_rejects_entries_from_before_policy_version_2():
+    stale_entry = {"url": "https://example.com/p", "selector": {"id": None, "steps": [["p", []]]}}
+    res = compiled.replay(stale_entry)
+    assert res["answer"] is None
+    assert res["error"] == "stale compile policy"
+
+
+def test_stale_heal_reads_crawl_cache_from_atlas_home(tmp_path, monkeypatch):
+    home = tmp_path / "atlas-home"
+    cache = home / "data" / "crawl_example.com.json"
+    cache.parent.mkdir(parents=True)
+    cache.write_text(json.dumps({"pages": []}), encoding="utf-8")
+    monkeypatch.setenv("ATLAS_HOME", str(home))
+    assert stale.crawl_cache_path("example.com") == cache
+
+    monkeypatch.setattr(store, "get", lambda site: {"version": 1, "templates": [{"id": "book", "examples": []}]})
+
+    class CacheReadProved(Exception):
+        pass
+
+    class Chromium:
+        def launch(self, headless=True):
+            raise CacheReadProved
+
+    class Playwright:
+        chromium = Chromium()
+
+        def __enter__(self):
+            return self
+
+        def __exit__(self, *args):
+            return False
+
+    monkeypatch.setattr(stale, "sync_playwright", lambda: Playwright())
+    with pytest.raises(CacheReadProved):
+        stale._heal("example.com", {"templates": [{"template": "book", "status": "broken"}]}, log=lambda *a: None)
+
+
+def test_pinned_network_backend_connects_only_to_the_validated_ip(monkeypatch):
+    backend = compiled._PinnedNetworkBackend()
+    backend.pin("example.com", compiled.ipaddress.ip_address("93.184.216.34"))
+    calls = []
+
+    class Sock:
+        def setsockopt(self, *args):
+            pass
+
+    def create_connection(address, timeout=None, source_address=None):
+        calls.append((address, timeout, source_address))
+        return Sock()
+
+    monkeypatch.setattr(compiled.socket, "create_connection", create_connection)
+    backend.connect_tcp("example.com", 443, timeout=1.0)
+    assert calls[0][0] == ("93.184.216.34", 443)
+    with pytest.raises(compiled.httpcore.ConnectError):
+        backend.connect_tcp("unpinned.example", 443, timeout=1.0)
+
+
+class _CookieJar:
+    def __init__(self):
+        self.clears = 0
+
+    def clear(self):
+        self.clears += 1
+
+
+class _CrossHostCookieClient:
+    jar = _CookieJar()
+    seen = []
+
+    def __init__(self, *args, **kwargs):
+        self.cookies = self.jar
+
+    def __enter__(self):
+        return self
+
+    def __exit__(self, *args):
+        return False
+
+    def stream(self, method, url):
+        self.seen.append(url)
+        if len(self.seen) == 1:
+            return _Stream(_Resp(302, "https://other.net/next"))
+        return _Stream(_Resp(200))
+
+
+def test_fetch_drops_cookies_on_cross_host_redirect_hops(monkeypatch):
+    _CrossHostCookieClient.jar = _CookieJar()
+    _CrossHostCookieClient.seen = []
+    monkeypatch.setattr(compiled.httpx, "Client", _CrossHostCookieClient)
+    monkeypatch.setattr(compiled, "_host_ips", lambda host: [compiled.ipaddress.ip_address("93.184.216.34")])
+    monkeypatch.setenv("ATLAS_HTTP_ALLOW_HOSTS", "other.net")
+    text, final_url, status = compiled.fetch("https://example.com/start")
+    assert status == 200 and final_url == "https://other.net/next"
+    assert _CrossHostCookieClient.seen == ["https://example.com/start", "https://other.net/next"]
+    assert _CrossHostCookieClient.jar.clears == 1
+
+
+LEGACY_CREDENTIAL_SCRIPT = '''def fill_form(page, fields, values, submit_sel=None):
+    return "legacy-helper-used"
+
+
+def run(page, params):
+    page.set_content("<input id=pw type=password name=password>")
+    return fill_form(page, {"password": {"selector": "#pw", "type": "password"}}, {"password": "hunter2"})
+'''
+
+
+def _assert_current_fill_form_enforced(res):
+    assert res["answer"] is None
+    assert "CREDENTIAL_REFUSED" in (res.get("error") or "")
+    assert "legacy-helper-used" not in json.dumps(res)
+
+
+def test_legacy_script_uses_current_fill_form_in_cold_runner(tmp_path, monkeypatch):
+    script = tmp_path / "legacy-fill.py"
+    script.write_text(LEGACY_CREDENTIAL_SCRIPT, encoding="utf-8")
+    monkeypatch.setattr(runtime.WORKER, "run", lambda *a: None)
+    res = runtime.run_script(str(script), timeout=20, task_text="search for a book title")
+    _assert_current_fill_form_enforced(res)
+
+
+def test_legacy_script_uses_current_fill_form_in_warm_worker(tmp_path):
+    script = tmp_path / "legacy-fill-warm.py"
+    script.write_text(LEGACY_CREDENTIAL_SCRIPT, encoding="utf-8")
+    w = runtime._Worker()
+    try:
+        res = w.run(str(script), {"ATLAS_PARAMS": "{}", "ATLAS_TRUSTED_TASK": "search for a book title"}, 20)
+    finally:
+        w.kill()
+    _assert_current_fill_form_enforced(res)
+
+
+def test_stale_compile_policy_entry_is_requalified_after_browser_fallback(tmp_path, monkeypatch):
+    script = tmp_path / "compileme.py"
+    script.write_text("# --- end helpers ---\ndef run(page, params):\n    return '42'\n_OBS_JS = 'x'\n",
+                      encoding="utf-8")
+    monkeypatch.setattr(store, "compiled_for", lambda site, task: {"policy_version": 1})
+    saved = []
+    monkeypatch.setattr(store, "save_compiled", lambda site, task, entry: saved.append(entry))
+    monkeypatch.setattr(compiled, "build", lambda *a, **kw: ({"policy_version": compiled.POLICY_VERSION}, "ok"))
+    sg.maybe_compile("example.com", "Answer the question", str(script),
+                     {"answer": "42", "final_url": "https://example.com/a", "requests": []},
+                     wait=True, authenticated=False)
+    assert saved == [{"policy_version": compiled.POLICY_VERSION}]
+
+
+def test_solve_script_treats_non_string_answer_span_as_verifier_refusal(tmp_path, monkeypatch):
+    site = "example.com"
+    _fake_active_map(monkeypatch, site)
+    monkeypatch.setattr(sg, "OUT", tmp_path / "generated")
+
+    def call(model, system, user, **kw):
+        if system is sg.WRITER:
+            return {"json": {"shape": "answer the question", "params": {}, "code": VALID},
+                    "text": "", "usd": 0.0, "latency_s": 0.0}
+        if system is sg.VERIFIER:
+            return {"json": {"verdict": "pass", "answer_span": ["42"], "reason": "", "next": ""},
+                    "text": "", "usd": 0.0, "latency_s": 0.0}
+        raise AssertionError("unexpected model prompt")
+
+    monkeypatch.setattr(sg.llm, "call", call)
+    monkeypatch.setattr(sg, "execute", lambda path, **kw: {
+        "answer": "42", "final_url": "https://example.com/a", "final_text": "The answer is 42",
+        "final_title": "Answer", "error": None, "run_s": 0.01})
+    task = {"id": "bad-span", "site": site, "start_url": "https://example.com/", "task": "What is the answer?"}
+    got = sg.solve_script(task, "fake", max_writes=1)
+    assert got["answer"] is None and not got["verified"]
+    assert any("answer_span is not a string" in e for e in got["errors"])
