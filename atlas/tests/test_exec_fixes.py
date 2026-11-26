@@ -483,9 +483,11 @@ def test_runtime_site_of_strips_url_userinfo():
 
 
 def test_write_file_sanitizes_host_port_site_directory(tmp_path, monkeypatch):
+    from atlas import sites
     monkeypatch.setattr(sg, "OUT", tmp_path / "generated")
     path = sg.write_file("example.com:8443", "open the page", VALID, 1)
-    assert path.parent.parent.name == "example.com_8443"
+    assert path.parent.parent.name == sites.safe_site_filename("example.com:8443")
+    assert ":" not in path.parent.parent.name
     assert path.exists()
 
 

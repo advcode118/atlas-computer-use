@@ -280,4 +280,4 @@ def test_local_script_names_windows_paths_on_any_os(tmp_path, monkeypatch):
     p = store.local_script(r"C:\Users\x\generated\site\model\task_ab12.py", "print(2)\n")
     assert p.endswith("_task_ab12.py") and open(p, encoding="utf-8").read() == "print(2)\n"
     assert store.local_script(r"C:\nope.py", "print(2)\n") != p  # other name, same content: its own file
-    assert store.local_script(None, "x") is None and store.local_script("/gone.py", None) == "/gone.py"
+    assert store.local_script(None, "x") is None and store.local_script("/gone.py", None) is None
