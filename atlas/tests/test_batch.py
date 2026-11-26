@@ -144,7 +144,7 @@ def test_batch_match_runs_once_per_site_and_wave_after_wave_one(monkeypatch):
     from atlas import scriptgen as sg
     log = []
     monkeypatch.setenv("ATLAS_MATCH_BATCH", "1")
-    monkeypatch.setattr(sg, "prematch", lambda ts, model: log.append(("match", [t["id"] for t in ts])))
+    monkeypatch.setattr(sg, "prematch", lambda ts, model, *a, **k: log.append(("match", [t["id"] for t in ts])))
     monkeypatch.setattr(sg, "solve_script", lambda t, *a, **k: log.append(("solve", t["id"])) or {"verified": True})
     tasks = [_task("a.com", "What does the book 'X' cost?", 0), _task("a.com", "What does the book 'Y' cost?", 1),
              _task("a.com", "What does the book 'Z' cost?", 2)]

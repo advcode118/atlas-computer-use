@@ -88,7 +88,6 @@ class World:
         monkeypatch.setattr(sg.llm, "call", self.call)
         monkeypatch.setattr(sg, "execute", self.execute)
         monkeypatch.setattr(sg, "_code_of", lambda p: "CODE")
-        sg.PREMATCHED.clear()
         sg.BACKGROUND.clear()
 
     def call(self, model, system, user, **kw):
@@ -140,11 +139,14 @@ def test_prematch_replaces_the_match_call_when_on(world, monkeypatch):
     k1 = next(s["key"] for s in store.shapes_for(SITE) if s["shape"].startswith("price"))
     world.match = {"key": k1, "params": {"title": "Tipping the Velvet"}}
     t = world.task("How much is 'Tipping the Velvet' to buy?")
-    assert sg.prematch([t, world.task(EX)], "fake") == {SITE: 1}  # the example wording is filled by pattern
+    bm = sg.BatchMatches()
+    assert sg.prematch([t, world.task(EX)], "fake", bm) == {SITE: 1}  # the example wording is filled by pattern
     assert world.calls == ["match_batch"]
     monkeypatch.setenv("ATLAS_MATCH_BATCH", "1")
-    got = sg.solve_script(t, "fake", reuse=True)
+    with sg.batch_matches(bm):
+        got = sg.solve_script(t, "fake", reuse=True)
     assert got["reuse"] == "shape" and got["match"]["by"] == "batch" and got["answer"] == "£53.74"
+    bm.settle([got])
     assert world.calls == ["match_batch", "verify"] and got["usd"] == pytest.approx(0.002 + 0.005)
 
 
@@ -153,9 +155,88 @@ def test_prematch_is_ignored_when_off(world):
     k1 = next(s["key"] for s in store.shapes_for(SITE) if s["shape"].startswith("price"))
     world.match = {"key": k1, "params": {"title": "Tipping the Velvet"}}
     t = world.task("How much is 'Tipping the Velvet' to buy?")
-    sg.prematch([t], "fake")
-    got = sg.solve_script(t, "fake", reuse=True)
+    bm = sg.BatchMatches()
+    sg.prematch([t], "fake", bm)
+    with sg.batch_matches(bm):
+        got = sg.solve_script(t, "fake", reuse=True)
     assert got["match"]["by"] == "model" and world.calls == ["match_batch", "match", "verify"]
+
+
+def test_prematch_is_not_read_outside_its_batch(world, monkeypatch):
+    world.seed()
+    world.match = {"key": ""}
+    t = world.task("How much is 'Tipping the Velvet' to buy?")
+    sg.prematch([t], "fake", sg.BatchMatches())
+    monkeypatch.setenv("ATLAS_MATCH_BATCH", "1")
+    assert sg.solve_script(t, "fake", reuse=True)["match"]["by"] == "model"
+
+
+def _batch_on(monkeypatch):
+    monkeypatch.setenv("ATLAS_MATCH_BATCH", "1")
+    monkeypatch.setenv("ATLAS_HTTP", "0")  # no HTTP compile thread after an exact replay
+
+
+def test_batch_match_answers_do_not_outlive_their_batch(world, monkeypatch):
+    """A batch answer no task of that batch used must not be read by a later solve: the library may have moved on
+    (here: the batch said "no shape fits", a later match finds one) and that call's $ was already spent."""
+    from atlas import batch
+    world.seed()
+    _batch_on(monkeypatch)
+    t = world.task("How much is 'Tipping the Velvet' to buy?")
+    world.match = {"key": ""}
+    batch.solve_batch([t], "fake", concurrency=1, solve=lambda x: {"usd": 0.0, "llm_calls": 0},
+                      reusable=lambda x: False)
+    world.match = {"key": next(s["key"] for s in store.shapes_for(SITE) if s["shape"].startswith("price")),
+                   "params": {"title": "Tipping the Velvet"}}
+    got = sg.solve_script(t, "fake", reuse=True)
+    assert got["match"]["by"] == "model" and got["reuse"] == "shape" and got["answer"] == "£53.74"
+
+
+def test_batch_match_spend_goes_only_to_the_tasks_that_used_it(world, monkeypatch):
+    """An exact repeat replays with no match call: it is left out of the batch call and is charged nothing for it;
+    the task that used the batch answer pays the whole call."""
+    from atlas import batch
+    world.seed()
+    _batch_on(monkeypatch)
+    k1 = next(s["key"] for s in store.shapes_for(SITE) if s["shape"].startswith("price"))
+    again = world.task("How much is 'Tipping the Velvet' to buy?", "again")
+    new = world.task("How much is 'Soumission' to buy?", "new")
+    world.match = {"key": k1, "params": {"title": "Tipping the Velvet"}}
+    monkeypatch.delenv("ATLAS_MATCH_BATCH")
+    assert sg.solve_script(again, "fake", reuse=True)["reuse"] == "shape"  # now in the task index
+    monkeypatch.setenv("ATLAS_MATCH_BATCH", "1")
+    world.calls.clear()
+    world.match = {"key": k1, "params": {"title": "Soumission"}}
+    rs = batch.solve_batch([new, again], "fake", concurrency=1)
+    assert rs[1]["reuse"] == "exact" and rs[1]["usd"] == 0 and rs[1]["llm_calls"] == 0
+    assert rs[0]["match"]["by"] == "batch" and rs[0]["answer"] == "£50.10"
+    assert world.calls == ["match_batch", "verify"]
+    assert rs[0]["usd"] == pytest.approx(0.002 + 0.005) and rs[0]["llm_calls"] == pytest.approx(2)
+
+
+def test_batch_match_split_between_the_tasks_that_used_it(world, monkeypatch):
+    from atlas import batch
+    world.seed()
+    _batch_on(monkeypatch)
+    monkeypatch.setattr(sg.drift, "INTENT_ON", lambda: False)
+    ts = [world.task("How much is 'Soumission' to buy?", "a"), world.task("How much is 'Soumission' now?", "b")]
+    world.match = {"key": ""}  # task 1: no shape fits; task 2: no entry, a miss -- both used it, both write
+    rs = batch.solve_batch(ts, "fake", concurrency=1, reusable=lambda x: False)
+    assert [r["match"]["by"] for r in rs] == ["batch", "batch"] and world.calls.count("match_batch") == 1
+    cost = {"match_batch": 0.002, "verify": 0.005}
+    assert sum(r["usd"] for r in rs) == pytest.approx(sum(cost.get(k, 0.0128) for k in world.calls))
+    assert [round(r["llm_calls"] % 1, 3) for r in rs] == [0.5, 0.5]
+
+
+def test_batch_match_nobody_used_stays_in_the_batch_total(world, monkeypatch):
+    from atlas import batch
+    world.seed()
+    _batch_on(monkeypatch)
+    ts = [world.task("How much is 'Soumission' to buy?", "a")]
+    rs = batch.solve_batch(ts, "fake", concurrency=1, solve=lambda x: {"usd": 0.0, "llm_calls": 0},
+                           reusable=lambda x: False)
+    assert world.calls == ["match_batch"]
+    assert rs[0]["usd"] == pytest.approx(0.002) and rs[0]["wasted_usd"] == pytest.approx(0.002)
 
 
 # --- 2. speculative overlap ---------------------------------------------------------------------------------------
