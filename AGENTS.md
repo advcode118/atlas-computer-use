@@ -8,19 +8,65 @@ This block is written and re-added by `next dev` — verify at `node_modules/nex
 
 <!-- END:nextjs-agent-rules -->
 
-## Computer-use project: read first
+## Atlas project: read first
 
-**22 Nov 2026 — Atlas pivot.** The product is now `atlas/` (see `atlas/docs/PLAN.md` and `atlas/LOG.md`). The old stack — `bench/`, `tests/`, `proxy/`, `tools/`, `site/` and the `spider/` subtree — was deleted; it remains in git history and in the `cuo-tip3` worktree, which atlas evals import read-only via `ATLAS_CU_ROOT`. The test suite is `pytest -q atlas/tests`.
+**22 Nov 2026 — Atlas pivot.** Atlas (`atlas/`) is the product. The pre-Atlas stack — `bench/`, the root `tests/`, `proxy/`, `tools/`, `site/` and the vendored `spider/` subtree — was removed on 22 Nov 2026. It survives only in git history and in the sibling `cuo-tip3` worktree, which Atlas dev3 evals import read-only through `ATLAS_CU_ROOT`. Do not recreate or depend on that stack except through that read-only eval bridge.
 
-Every agent working here reads `docs/HISTORY.md`, `docs/TEST_RESULTS.md` (the current scoreboard) and `NOTES.md` before changing anything. The slim cascade stack (frozen grader, cascade arm, extdev control; PRs #84–#89) is merged, so `main` is the tip: branch from `main` and open PRs against it. The `t3/*` branches and PRs #45–#83 are older and contained; do not stack on them (`docs/PR_DISPOSITION.md` records each one).
+Canonical documents, in order:
 
-- **Product direction:** a cascade. script_first (one script, at most one grounded repair, a precision-first self-check) hands off to browser_use when the self-check is not a confident PASS. See `docs/CASCADE.md` for the selectable arm, timing and offline precision. Baselines: browser_use, playwright_mcp, stagehand. Specialists, segments, observe-first, the proxy arms and the old `loop/` browser loop were deleted; find them in git history, not in the tree. `proxy/` keeps only the script parser, settling and ignore counting that `bench/` imports.
-- **Model:** `gpt-6.1-sol` at medium effort is the default for every arm. `gpt-6-luna` is allowed only as an explicit comparison or as the fallback stage.
-- **Spend:** Alex approved a fresh **$15** OpenAI budget, tracked on a new ledger `~/.cu-optimisation/openai-spend-20261117.json` ($15 project cap, $5 per-run cap, enforced in `bench/openai_spend.py`). The old ledgers (`openai-spend*.json`, $20 cap, conservatively $14.58 spent per `docs/PR_INTEGRATION_20261116/budget.md`) are closed: do not write to them and do not count them against the new budget. Resolve the open reservation (`32f86e…`, $0.012660) from the provider dashboard before the first paid run. No live probe without Alex's explicit go for that run. Claude API probes: `claude-sonnet-5-5` only, $50 total cap, last recorded total $26.022488.
-- **Grading:** the post-run grade is `bench/grade.py`, frozen behind a sha256 pin test. Do not edit it without a new pin and a full offline re-grade (`python tools/regrade.py`). script_first's live run must never read task markers (`tests/test_script_cache.py::test_the_live_run_never_reads_the_answer_key`). Report mean and p90 wall time, not only the median.
-- **Claim sets:** heldout3 is retired as a claim set (inspected during development). Any accuracy claim needs a fresh pre-registered external set.
-- Never merge into or push to `main`, never force-push, never delete branches, never close or comment on PRs without the user's go. One task per branch and worktree, draft PRs on GitHub, push often.
-- Offline tests: Python 3.11+, `pip install -e '.[dev]'`, `playwright install chromium`, `node` on PATH; `pytest -q bench/test_harness.py tests`.
+1. `atlas/docs/PLAN.md` — current architecture and operating constraints.
+2. `atlas/docs/RESULTS.md` — current Atlas scoreboard and claim caveats.
+3. `atlas/LOG.md` — append-only development log and decision chronology.
+
+`docs/` and `NOTES.md` are historical pre-Atlas records. They are useful provenance, not current product documentation.
+
+### Current architecture
+
+Atlas is a reuse system for browser tasks. Module names in this subsection live in `atlas/atlas/`:
+
+1. **First-contact automap** — `automap.py` notices a task on an unmapped site, probes it, crawls it with `crawl.py` (robots-aware DOM/network capture and read-only GET-form probes), clusters pages with `cluster.py`, labels usable page kinds by code with `nollm_map.py` (or model labels through `mapper.py` / `agents.py` for an explicit model-backed map), verifies selectors on held-out pages with `verify.py`, and stores a versioned map.
+2. **Model-written verified scripts** — `scriptgen.py` is the main solving path. A model writes one Playwright `run(page, params)` script grounded in the map. A static AST guard rejects unsafe or off-site code before execution; execution checks grounding in code; a separate verifier call must quote the answer from the final page; failed writes are repaired with observations, up to three writes. Unverified answers are withheld.
+3. **Exact and shape reuse** — `store.py` indexes verified scripts by exact task and by parameterised task shape. Exact repeats normally run with zero model calls. Shape reuse fills slots by pattern, intent lookup, or a small match call, then still passes the code checks and verifier when a new value is involved. Re-maps invalidate map-versioned scripts; live-verified moved-host entries are explicitly versionless.
+4. **Fast execution** — `worker.py` keeps a warm Chromium worker (fresh browser context per script), while `compiled.py` can compile suitable read-only exact repeats into HTTP replay: one GET plus an HTML parse, with the same reuse checks and a browser canary. Action-heavy or signed-in scripts stay on the browser path.
+5. **Drift detection and healing** — `drift.py` stores entry-page fingerprints, supports intent lookup/retargeting, and permits one checked patch repair for a refused replay. `stale.py` checks selectors, DOM fingerprints and JSON endpoint shapes per template (`fresh | drift | broken`) and can re-map only broken templates into a new candidate version. `store.py` keeps immutable versions and rollback.
+
+The older deterministic planner/DSL path (`runtime.py`, `codegen.py`, CLI `gen`) is retained only as a legacy/reference arm. It is not the current product pitch.
+
+### Models, spend, and live runs
+
+- Default model: **`gpt-6.1-sol` at medium effort** for mapping, writing, matching, verification and repair unless a run explicitly says otherwise. `gpt-6-luna` is for explicit cheap-baseline comparisons, not the default.
+- OpenAI calls go through `atlas/atlas/llm.py`. The default key file is `~/.cu-optimisation/openai.key`; the hard-capped ledger is `~/.cu-optimisation/openai-spend-atlas.json` (`ATLAS_LEDGER`, default cap `$15`, `ATLAS_CAP_USD`). The ledger checks worst-case cost before a call and writes actual spend after it.
+- Claude models run through the local Claude CLI as `claude-opus` or `claude-sonnet` only. Their separate ledger is `~/.cu-optimisation/claude-spend-atlas.json` (`ATLAS_CLAUDE_LEDGER`, default cap `$8`, `ATLAS_CLAUDE_CAP_USD`). Claude spend never counts as OpenAI spend or vice versa.
+- **No paid run, live benchmark, or model probe without the user's explicit go for that run.** Offline tests are always fine. Never reset, reprice, or edit a ledger to make room.
+- Inspect spend with `python -m atlas spend` (or the installed `atlas spend` entry point).
+
+### Claim discipline
+
+- dev3, books.toscrape.com and Wikipedia are development/tuning sets. new15 was a one-run Opus breadth check on sites chosen for breadth; it is not a headline accuracy result for the default model.
+- Any headline accuracy claim requires a fresh, uncontaminated, pre-registered external set run on the default model and current code.
+- Report median, mean and p90 wall time. Report false accepts, external rows, coverage and model-call counts beside pass rates. A wrong answer is worse than an abstention.
+- Bot challenges, robots.txt disallow rules, downtime and sign-in walls are respected and recorded as external/blocked; they are not bypassed.
+
+### Git and PR safety
+
+- Never merge into or push to `main`; never force-push; never delete branches; never close or comment on PRs without the user's explicit go.
+- One task per branch and worktree. Branch from the current default branch unless the user or orchestrator gives a more specific base. Open draft PRs on GitHub and push the working branch often when a remote exists.
+
+### Offline verification
+
+Python 3.11+ and Node.js 20+ are expected. Run these after changes, choosing the subset relevant to the change:
+
+```bash
+pip install -e '.[dev]'
+playwright install chromium
+ruff check .
+pytest -q atlas/tests
+python data/build_rows.py --check
+npx tsc --noEmit
+npm run build
+```
+
+`playwright install chromium` and `pip install -e '.[dev]'` are setup commands; they do not need to be rerun every time. Do not claim a check passes without running it.
 
 ## Design System
 Read DESIGN.md before visual or UI work: it defines the fonts, colors, spacing, and

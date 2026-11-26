@@ -1,3 +1,6 @@
+> [!NOTE]
+> **Decision record (19 Nov 2026):** this review is preserved as the reason the deterministic plan-DSL path stopped being the main product. Its reuse discussion predates shape reuse, HTTP replay and drift/patch healing; for the current architecture read `PLAN.md`, and for current numbers read `RESULTS.md`.
+
 # Can we always generate the Playwright script from the map? (review, 19 Nov 2026)
 
 **Short answer: no.** Deterministic generation from the map (plan DSL → code, no model writing code) covers

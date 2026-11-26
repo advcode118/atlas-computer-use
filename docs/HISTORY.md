@@ -1,8 +1,11 @@
+> [!NOTE]
+> **Historical (pre-Atlas pivot, Nov 2026):** this is the provenance record for the removed `bench/` / `proxy/` / `script_first` cascade stack. That stack was deleted on 22 Nov 2026 and survives only in git history and the read-only `cuo-tip3` worktree. For the current Atlas product, read `atlas/docs/PLAN.md` and `atlas/docs/RESULTS.md`; current operating rules are in `AGENTS.md`.
+
 # Project history: Cursor Origin PRs #6–#20 and the move to T3 Code
 
 This is the full record of what was built before the move to T3 Code. Read it with `NOTES.md` (on `t3/onboarding-notes`, GitHub PR #2) before you change anything.
 
-Until 9 Nov 2026 the work lived in Cursor Origin (`tom-wei-de-vrieze/alexs-computeruseoptimisation`) and was written by Cursor cloud agents. From 9 Nov 2026, coding runs in T3 Code threads on Tom's PC, and the code lives on GitHub (`advcode118/alexs-computeruseoptimisation`). Origin PRs #6–#20 are open and unmerged. They are the project history. Nothing in the new work depends on Origin or on Cursor cloud agents.
+Until 9 Nov 2026 the work lived in Cursor Origin (`tom-wei-de-vrieze/alexs-computeruseoptimisation`) and was written by Cursor cloud agents. From 9 Nov 2026, coding runs in T3 Code threads on Tom's PC, and the code lives on GitHub (`advcode118/atlas-computer-use`). Origin PRs #6–#20 are open and unmerged. They are the project history. Nothing in the new work depends on Origin or on Cursor cloud agents.
 
 All numbers below come from the PR descriptions or from the saved probe logs (`bench/runs/probe_*.jsonl` and `bench/results/spend.json` from each probed tip). Nothing here is estimated.
 
@@ -42,7 +45,7 @@ $5.009993, cascade including smoke $1.217734. All further paid runs stopped.
 See the [paired report](results/extdev_control_20261117/README.md), site-clustered
 CIs, ledger reconciliation and detailed offline audit linked there.
 
-## Hard rules (still in force)
+## Hard rules (historical pre-Atlas; superseded by `AGENTS.md`)
 
 - Claude API calls in code and probes use `claude-sonnet-5-5` only. Never `claude-sonnet-4-6`. Never Opus or Fable through the API.
 - Total Claude API spend cap is **$50**. Spend so far is **$16.639436** (`running_total_usd` after the PR #18 probe). The ledger prices tokens at $3/$15 per million and is never reset or repriced. Each three-arm probe stops at $2 of Claude. The code's own project abort is $40.
@@ -208,9 +211,9 @@ Tried to remove the false-repair tax. It adds a 0.8s `wait_for_url` after a clic
 | GitHub branch | PR | What |
 | --- | --- | --- |
 | `t3/base` | — | #20 tip as one commit (a5a4224), plus this file |
-| `t3/onboarding-notes` | [#2](https://github.com/advcode118/alexs-computeruseoptimisation/pull/2) | `NOTES.md`: script_first flow, the #20 audit, step 2 plan |
-| `t3/step2-evidence-judge` | [#3](https://github.com/advcode118/alexs-computeruseoptimisation/pull/3) (draft) | Roadmap step 2: evidence-based judge (PASS/FAIL/UNKNOWN from the live page, judge-only task markers, no answers in prompts, 5 held-out tasks, one shared spend ledger via `CU_SPEND_LEDGER`). 185 passed, 1 skipped. Not probed. |
-| `t3/step3-cached-script` | [#4](https://github.com/advcode118/alexs-computeruseoptimisation/pull/4) (draft) | Roadmap step 3: cached-script tier with replay and a one-turn patch, stacked on #3. Offline only. |
+| `t3/onboarding-notes` | [#2](https://github.com/advcode118/atlas-computer-use/pull/2) | `NOTES.md`: script_first flow, the #20 audit, step 2 plan |
+| `t3/step2-evidence-judge` | [#3](https://github.com/advcode118/atlas-computer-use/pull/3) (draft) | Roadmap step 2: evidence-based judge (PASS/FAIL/UNKNOWN from the live page, judge-only task markers, no answers in prompts, 5 held-out tasks, one shared spend ledger via `CU_SPEND_LEDGER`). 185 passed, 1 skipped. Not probed. |
+| `t3/step3-cached-script` | [#4](https://github.com/advcode118/atlas-computer-use/pull/4) (draft) | Roadmap step 3: cached-script tier with replay and a one-turn patch, stacked on #3. Offline only. |
 
 Roadmap from here: (1) probe the step 2 judge (about $2, on Tom's go), (2) evidence-based judge, (3) cached-script tier, (4) an endpoint tier for repeated reads, reported as its own arm, (5) desktop, using Microsoft HCU's router design: code/CLI first, then the accessibility tree, then GUI.
 
@@ -243,7 +246,7 @@ GitHub `main` (9f666e3) is the README and progress-site history and is not the O
 
 ## 11 Nov 2026: handover to Claude Code and the consolidated tip
 
-Work moved from Grok/Cursor to Claude Code (Opus 5.5 and Sonnet 5.5, with Fable 5.2 as advisor). The consolidated tip is `t3/tip` ([PR #47](https://github.com/advcode118/alexs-computeruseoptimisation/pull/47)), stacked on #42.
+Work moved from Grok/Cursor to Claude Code (Opus 5.5 and Sonnet 5.5, with Fable 5.2 as advisor). The consolidated tip is `t3/tip` ([PR #47](https://github.com/advcode118/atlas-computer-use/pull/47)), stacked on #42.
 
 ### Spend, corrected
 - Claude ledger: **$26.022488** after the PR #27 probe. The $16.639436 figure above is stale. That ledger lived on the Cursor cloud box (`/workspace/cu-probe-tip-v6/bench/results/spend.json`). Set `CU_SPEND_LEDGER` to a file that starts at that total before any Claude probe from a new machine.

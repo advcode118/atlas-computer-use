@@ -1,4 +1,7 @@
-# Test results: current scoreboard
+> [!NOTE]
+> **Historical (pre-Atlas pivot, Nov 2026):** this document records the removed `bench/` / `proxy/` / `script_first` cascade stack. That stack was deleted on 22 Nov 2026 and survives only in git history and the read-only `cuo-tip3` worktree. For the current Atlas product, read `atlas/docs/PLAN.md` and `atlas/docs/RESULTS.md`.
+
+# Test results: historical pre-Atlas scoreboard
 
 Last rewritten 17 Nov 2026 on `devin/1794873658-slim-cascade-core` (stacked on the frozen-grader branch, PR #84).
 This file replaces the 10 Nov write-up (18 easy tasks, 2.8–3.2 s, 18/18). That write-up is in git history; it is not the current picture.

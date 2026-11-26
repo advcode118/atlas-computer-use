@@ -1,3 +1,6 @@
+> [!NOTE]
+> **Historical (pre-Atlas pivot, Nov 2026):** this document records the removed `bench/` / `proxy/` / `script_first` cascade stack. That stack was deleted on 22 Nov 2026 and survives only in git history and the read-only `cuo-tip3` worktree. For the current Atlas product, read `atlas/docs/PLAN.md` and `atlas/docs/RESULTS.md`.
+
 # extdev model-free verification
 
 Generated 2026-11-17T01:03:55.001203+00:00. Run `python -m bench.verify_extdev`.
