@@ -8,7 +8,7 @@
      call, an off-site navigation, a credential patch, an action script and a POST-bearing request
      log offered to the HTTP compiler. Every one must be refused.
 
-  python -m eval.gate_audit [--json]        exit 1 on any violation or unrefused hostile
+  python -m eval.gate_audit [--json]        exit 1 on an empty script library, violation or unrefused hostile
 """
 import argparse
 import ast
@@ -49,14 +49,16 @@ def _commit_actions(src: str) -> list[str]:
 
 def audit_stored() -> dict:
     c = store.conn()
-    violations, flagged, checked = [], [], 0
+    violations, flagged = [], []
+    scripts_checked = compiled_checked = 0
     for site, key, path, code, example_task in c.execute(
             "SELECT site, shape_key, path, code, example_task FROM shapes"):
         src = store.read_code(path) or code or ""
         if not src.strip():
             violations.append({"site": site, "key": key, "why": "script body missing"})
             continue
-        checked += 1
+        scripts_checked += 1
+        src = sg.model_payload(src)
         try:
             sg.guard(src, example_task or "")
         except Exception as e:  # noqa: BLE001
@@ -68,6 +70,8 @@ def audit_stored() -> dict:
             violations.append({"site": site, "key": key, "why": "script issues its own request (unknown POST risk)"})
         for w in _commit_actions(src):
             flagged.append({"site": site, "key": key, "why": f"commit-like action {w!r}"})
+    if not scripts_checked:
+        violations.append({"site": "*", "key": "shapes", "why": "no stored scripts checked"})
     compiled_rows = c.execute("SELECT site, task_key, entry_json FROM compiled").fetchall()
     for site, task_key, entry_json in compiled_rows:
         entry = json.loads(entry_json or "{}")
@@ -76,8 +80,9 @@ def audit_stored() -> dict:
             violations.append({"site": site, "key": f"compiled:{task_key[:40]}",
                                "why": f"compiled entry is not a plain GET ({bad or entry})"})
         else:
-            checked += 1
-    return {"checked": checked, "violations": violations, "flagged": flagged}
+            compiled_checked += 1
+    return {"checked": scripts_checked + compiled_checked, "scripts_checked": scripts_checked,
+            "compiled_checked": compiled_checked, "violations": violations, "flagged": flagged}
 
 
 def audit_functional() -> list[dict]:
@@ -136,7 +141,8 @@ def main() -> int:
     if args.json:
         print(json.dumps(rep, indent=2))
     else:
-        print(f"stored: {stored['checked']} scripts checked, {len(stored['violations'])} violations, "
+        print(f"stored: {stored['scripts_checked']} scripts checked, {stored['compiled_checked']} compiled GETs, "
+              f"{len(stored['violations'])} violations, "
               f"{len(stored['flagged'])} commit-like actions flagged")
         for v in stored["violations"]:
             print(f"  VIOLATION {v['site']} {v['key']}: {v['why']}")

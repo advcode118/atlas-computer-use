@@ -1,8 +1,8 @@
 """Bridge: the CU benchmark's dev3 set (40 public tasks) as Atlas tasks, graded by the CU harness's own grader.
 
-The CU worktree is imported READ-ONLY (default C:/Users/epicd/Projects/cuo-tip3, override with ATLAS_CU_ROOT):
-bytecode writing is switched off while its modules load, and every module the grader imports lazily is loaded up
-front, so nothing is written into that tree. Only bench.tasks_dev3 / bench.probe / bench.script_first are used.
+The CU worktree is imported READ-ONLY (default: this checkout, override with ATLAS_CU_ROOT):
+bytecode writing is switched off while its modules load, and the lazy post-run grader is loaded up front,
+so nothing is written into that tree.
 (bench.probe imports bench.tasks, which also defines the val3/heldout3 tasks; this module never touches them.)
 
 How the CU grader decides (bench/probe.py grade_observation -> bench/script_first.py evidence_verdict, plus
@@ -44,7 +44,7 @@ from pathlib import Path
 from atlas.baseline_runner import PAGE_TEXT_GRADE_CAP
 from atlas.sites import site_key
 
-CU_ROOT = Path(os.environ.get("ATLAS_CU_ROOT", r"C:\Users\epicd\Projects\cuo-tip3"))
+CU_ROOT = Path(os.environ.get("ATLAS_CU_ROOT") or Path(__file__).resolve().parents[2]).resolve()
 KINDS = ("nav", "value", "search", "form", "title", "spa")
 _CU = {}
 
@@ -65,7 +65,8 @@ def _cu() -> dict:
             if not mod_file.startswith(str(CU_ROOT)):
                 del sys.modules[name]  # a different repo's 'bench' got imported first; re-resolve under CU_ROOT
         import bench.probe as probe
-        import bench.script_first as script_first  # grade_observation imports it lazily; load it now, bytecode-free
+        import bench.script_first as script_first
+        from bench import grade as _grade  # noqa: F401 - preload probe's lazy import without writing bytecode
         from bench.tasks import ANSWER_FORMAT
         from bench.tasks_dev3 import DEV3_TASKS
     finally:

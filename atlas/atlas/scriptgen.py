@@ -397,8 +397,8 @@ def write_file(site: str, task_text: str, code: str, shot: int) -> Path:
     slug = re.sub(r"[^a-z0-9]+", "_", task_text.lower())[:40].strip("_")
     d = OUT / site / "model"
     d.mkdir(parents=True, exist_ok=True)
-    hdr = "# Atlas model-written script (shot %s). Task: %s\n" % (shot, " ".join(task_text[:200].split()))
-    src = hdr + RT + "\n\n" + code.strip() + "\n\n\n" + f"_OBS_JS = {OBS_JS!r}\n" + OBS_MAIN + "\n"
+    hdr = _MODEL_HEADER + "%s). Task: %s\n" % (shot, " ".join(task_text[:200].split()))
+    src = hdr + _MODEL_PREFIX + code.strip() + _MODEL_SUFFIX
     p = d / f"{slug}_{h}.py"
     p.write_text(src, encoding="utf-8")
     return p
@@ -423,6 +423,18 @@ def _run_obs(page):
 if __name__ == "__main__":
     main(_run_obs)
 '''
+
+_MODEL_HEADER = "# Atlas model-written script (shot "
+_MODEL_PREFIX = RT + "\n\n"
+_MODEL_SUFFIX = "\n\n\n" + f"_OBS_JS = {OBS_JS!r}\n" + OBS_MAIN + "\n"
+
+
+def model_payload(source: str) -> str:
+    """Strip only the exact runtime we write; unrecognized wrappers are checked in full."""
+    header, _, body = source.partition("\n")
+    if header.startswith(_MODEL_HEADER) and body.startswith(_MODEL_PREFIX) and body.endswith(_MODEL_SUFFIX):
+        return body[len(_MODEL_PREFIX):-len(_MODEL_SUFFIX)]
+    return source
 
 
 def execute(path: Path, timeout: int = 90, key: str | None = None, params: dict | None = None) -> dict:
