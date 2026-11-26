@@ -541,19 +541,26 @@ def save_shape(site: str, shape: str, template: str | None, slots: dict, path: s
     return k
 
 
+_SHAPE_COLUMNS = ("s.shape_key, s.shape, s.template, s.slots_json, s.path, s.answer_sig_json, s.example_task, "
+                  "s.uses, s.fails, s.fixed_json, s.fingerprint_json")
+
+
+def _shape_entry(r) -> dict:
+    return {"key": r[0], "shape": r[1], "template": r[2], "slots": json.loads(r[3]), "path": r[4],
+            "answer_sig": json.loads(r[5] or "{}"), "example_task": r[6], "uses": r[7], "fails": r[8],
+            "fixed": json.loads(r[9] or "{}"), "fingerprint": json.loads(r[10] or "null") or []}
+
+
 def shapes_for(site: str) -> list[dict]:
     """Shapes verified against the ACTIVE map version (a re-map invalidates them, like exact-task scripts),
     plus shapes verified on the live site with no map (map_version IS NULL: moved-host saves).
     "path" is a local file (materialised from the stored source when the saved path is not on this machine)."""
     c = conn()
-    rows = c.execute("SELECT s.shape_key, s.shape, s.template, s.slots_json, s.path, s.answer_sig_json, s.example_task, "
-                     "s.uses, s.fails, s.fixed_json, s.fingerprint_json FROM shapes s LEFT JOIN active a "
+    rows = c.execute(f"SELECT {_SHAPE_COLUMNS} FROM shapes s LEFT JOIN active a "
                      "ON a.site=s.site AND a.version=s.map_version WHERE s.site=? AND "
                      "(s.map_version IS NULL OR a.version IS NOT NULL) ORDER BY s.uses DESC, s.verified_at DESC",
                      (site,)).fetchall()
-    out = [{"key": r[0], "shape": r[1], "template": r[2], "slots": json.loads(r[3]), "path": r[4],
-            "answer_sig": json.loads(r[5] or "{}"), "example_task": r[6], "uses": r[7], "fails": r[8],
-            "fixed": json.loads(r[9] or "{}"), "fingerprint": json.loads(r[10] or "null") or []} for r in rows]
+    out = [_shape_entry(r) for r in rows]
     for s in out:  # the source crosses the network only for scripts whose file is not on this machine
         if s["path"] and not Path(s["path"]).exists():
             r = c.execute("SELECT code FROM shapes WHERE site=? AND shape_key=?", (site, s["key"])).fetchone()
@@ -577,15 +584,20 @@ def index_task(site: str, task_text: str, key: str, params: dict, answer_sig: di
 
 
 def indexed_task(site: str, task_text: str) -> dict | None:
-    """Exact repeat of a task answered before: its shape and slot values. Version validity is the
-    shape's job (shapes_for): stale map-version shapes drop out, NULL-version (live-verified) ones
-    survive a re-map."""
-    r = conn().execute("SELECT shape_key, params_json, answer_sig_json FROM task_index "
-                       "WHERE site=? AND task_key=?", (site, _task_key(task_text))).fetchone()
+    """Reuse a verified binding on the active map, or a map-independent live binding.
+    A mapped shape must match the task's version; a live-verified shape has no map requirement."""
+    r = conn().execute(f"SELECT {_SHAPE_COLUMNS}, s.code, t.params_json, t.answer_sig_json "
+                       "FROM task_index t JOIN shapes s ON s.site=t.site AND s.shape_key=t.shape_key "
+                       "LEFT JOIN active a ON a.site=t.site WHERE t.site=? AND t.task_key=? "
+                       "AND (t.map_version IS NULL OR t.map_version=a.version) "
+                       "AND (s.map_version IS NULL OR s.map_version=t.map_version)",
+                       (site, _task_key(task_text))).fetchone()
     if not r:
         return None
-    sh = next((s for s in shapes_for(site) if s["key"] == r[0]), None)
-    return sh and {**sh, "params": json.loads(r[1]), "answer_sig": json.loads(r[2] or "{}") or sh["answer_sig"]}
+    sh = _shape_entry(r)
+    code, params, sig = r[-3:]
+    return {**sh, "path": local_script(sh["path"], code), "params": json.loads(params),
+            "answer_sig": json.loads(sig or "{}") or sh["answer_sig"]}
 
 
 def all_indexed() -> list[dict]:

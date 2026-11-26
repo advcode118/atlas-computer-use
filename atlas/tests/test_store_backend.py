@@ -123,6 +123,63 @@ def test_shape_code_is_stored_and_runs_where_the_file_is_gone(backend, tmp_path)
     assert store.shapes_for("s.org")[0]["uses"] == 0  # replaced, like INSERT OR REPLACE
 
 
+@pytest.mark.parametrize("live_verified", [False, True])
+def test_indexed_task_does_not_reuse_a_replaced_shape_after_remap(backend, tmp_path, live_verified):
+    site, task = "s.org", "Price of A?"
+    v1 = store.save(site, MAP, None, [], 0)
+    store.activate(site, v1)
+    old = tmp_path / "old.py"
+    old.write_text("# original script", encoding="utf-8")
+    k = store.save_shape(site, "price of {title}", "book", {"title": "A"}, str(old), {}, task)
+    store.index_task(site, task, k, {"title": "A"}, {"kind": "money"})
+    assert store.indexed_task(site, task)["path"] == str(old)
+
+    v2 = store.save(site, {**MAP, "revision": 2}, v1, [], 0)
+    store.activate(site, v2)
+    new = tmp_path / "new.py"
+    new.write_text("# replacement script", encoding="utf-8")
+    assert store.save_shape(site, "price of {title}", "book", {"title": "B"}, str(new), {}, "Price of B?",
+                            live_verified=live_verified) == k
+    store.index_task(site, "Price of B?", k, {"title": "B"}, {})
+    assert store.indexed_task(site, task) is None
+    assert store.indexed_task(site, "Unknown task") is None
+    assert store.indexed_task(site, "Price of B?")["path"] == str(new)
+
+
+def test_indexed_task_only_materializes_the_matching_shape(backend, tmp_path, monkeypatch):
+    _activate()
+    selected = tmp_path / "selected.py"
+    selected.write_text("# script for this task", encoding="utf-8")
+    other = tmp_path / "other.py"
+    other.write_text("# unrelated script", encoding="utf-8")
+    k = store.save_shape("s.org", "price", "book", {}, str(selected), {}, "Price?")
+    store.save_shape("s.org", "title", "book", {}, str(other), {}, "Title?")
+    store.index_task("s.org", "Price?", k, {}, {})
+    selected.unlink()
+    other.unlink()
+    materialized = []
+    local_script = store.local_script
+
+    def record(path, code):
+        materialized.append(path)
+        return local_script(path, code)
+
+    monkeypatch.setattr(store, "local_script", record)
+    assert open(store.indexed_task("s.org", "Price?")["path"], encoding="utf-8").read() == "# script for this task"
+    assert materialized == [str(selected)]
+
+
+def test_indexed_task_verified_without_a_map_only_reuses_a_live_shape(backend):
+    site, task = "s.org", "Price?"
+    k = store.save_shape(site, "price", "book", {}, "/live.py", {}, task, live_verified=True)
+    store.index_task(site, task, k, {}, {})
+    assert store.indexed_task(site, task)["path"] == "/live.py"
+    _activate()
+    assert store.indexed_task(site, task)["path"] == "/live.py"
+    assert store.save_shape(site, "price", "book", {}, "/mapped.py", {}, task) == k
+    assert store.indexed_task(site, task) is None
+
+
 def test_script_without_source_keeps_old_behaviour(backend):
     _activate()
     store.save_verified_script("s.org", "Open  the Docs", "/x.py")  # no such file, no source

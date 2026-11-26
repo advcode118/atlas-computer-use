@@ -103,6 +103,14 @@ def test_skips_tasks_without_map_or_script(tmp_path):
     assert got["tasks"] == 0 and got["skipped"]["map_not_committed_tasks"] == 1
 
 
+def test_export_does_not_rebind_stale_tasks_to_active_scripts(tmp_path):
+    db, atlas = _fixture(tmp_path)
+    with store.tx(store.connect(db)) as c:
+        c.execute("UPDATE task_index SET map_version=0")
+    got = replay_lib.export(db, tmp_path / "lib.json", atlas=atlas)
+    assert got["tasks"] == 0 and got["skipped"]["stale_shape_tasks"] == 1
+
+
 def test_import_refuses_tampering_and_existing_db(tmp_path):
     db, atlas = _fixture(tmp_path)
     out = tmp_path / "lib.json"

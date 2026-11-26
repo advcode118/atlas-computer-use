@@ -232,11 +232,11 @@ def intent_candidate(task: dict, site: str, shapes: list[dict] | None):
     for row in store.all_indexed():
         if row["site"] == site or not _same_task(task["task"], row["task_key"]):
             continue
-        if not all(isinstance(v, str) and fold(v) in fold(task["task"]) for v in row["params"].values()):
+        sh = store.indexed_task(row["site"], row["task_key"])
+        if not sh or not all(isinstance(v, str) and fold(v) in fold(task["task"]) for v in sh["params"].values()):
             continue
-        sh = next((s for s in store.shapes_for(row["site"]) if s["key"] == row["shape_key"]), None)
-        if sh and sh.get("path") and Path(sh["path"]).exists():
-            return sh, dict(row["params"]), "host", row["site"]
+        if sh.get("path") and Path(sh["path"]).exists():
+            return sh, dict(sh["params"]), "host", row["site"]
     return None, {}, "", ""
 
 
