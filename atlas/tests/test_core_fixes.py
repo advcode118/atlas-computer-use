@@ -1,6 +1,7 @@
 """Offline regression tests for core security/reliability fixes."""
 from __future__ import annotations
 
+import http.server
 import json
 import re
 import sqlite3
@@ -72,10 +73,33 @@ def test_auth_contextvar_is_context_local_and_env_is_only_a_fallback(tmp_path, m
 @pytest.mark.parametrize("site,state", [
     ("../evil", "member"), ("example.org", "../member"), ("example.org", "bad/state"),
     ("example.org", "bad\\state"), ("example.org", "bad\x00state"), ("example.org", "bad state"),
+    ("example.org", "@github"), ("example.org", "member@"), ("example.org", "member@@github"),
+    ("example.org", "member@../github"),
 ])
 def test_auth_rejects_path_traversal_and_unsafe_state_names(site, state):
     with pytest.raises(ValueError):
         auth.storage_state(site, state)
+
+
+def test_provider_qualified_auth_prefers_saved_state_then_falls_back_to_spider(tmp_path, monkeypatch):
+    monkeypatch.setattr(auth, "AUTH_DIR", tmp_path)
+    folder = tmp_path / "example.org"
+    folder.mkdir()
+    path = folder / "member@github.json"
+    path.write_text('{"cookies": [], "origins": []}', encoding="utf-8")
+    spider_calls = []
+
+    def spider(site, state):
+        spider_calls.append((site, state))
+        return {"cookies": [{"name": "demo"}], "origins": []}
+
+    monkeypatch.setattr(auth, "_spider_cookies", spider)
+    with auth.state_file("example.org#member@github") as state_path:
+        assert json.loads(Path(state_path).read_text(encoding="utf-8"))["cookies"] == []
+    assert not spider_calls
+    path.unlink()
+    assert auth.storage_state("example.org", "member@github")["cookies"] == [{"name": "demo"}]
+    assert spider_calls == [("example.org", "member@github")]
 
 
 def test_ip_registrable_userinfo_site_key_and_windows_safe_registration(tmp_path, monkeypatch):
@@ -695,6 +719,7 @@ def _install_crawl_probe_fakes(monkeypatch, landing_final):
 
     monkeypatch.setattr(crawl, "sync_playwright", lambda: PlaywrightContext())
     monkeypatch.setattr(crawl, "Robots", Robots)
+    monkeypatch.setattr(crawl, "CrawlRequestPolicy", lambda *a, **k: object())
     monkeypatch.setattr(crawl, "visit", fake_visit)
     monkeypatch.setattr(crawl, "probe_forms", lambda page, rec, digest, terms: [
         {"term": terms[0], "landed_url": landing, "typing_requests": [], "input_sel": "input"}])
@@ -1118,7 +1143,7 @@ def test_claude_cli_receives_cap_bounded_budget_and_missing_cost_charges_it(tmp_
     assert led["entries"][-1]["error"] == "Claude CLI did not report its cost"
 
 
-def test_form_probe_route_installed_before_typing_and_blocks_out_of_policy_requests():
+def test_form_probe_applies_policy_before_typing_and_blocks_out_of_policy_requests():
     seed = "https://example.org/"
     allow = re.compile(r"^https://example\.org/")
     deny = re.compile(r"forbidden")
@@ -1127,10 +1152,21 @@ def test_form_probe_route_installed_before_typing_and_blocks_out_of_policy_reque
         def allowed(self, url):
             return True
 
-    events, handlers = [], []
+    events = []
+    policy = crawl.CrawlRequestPolicy.__new__(crawl.CrawlRequestPolicy)
+    policy.allow, policy.deny, policy.robots = allow, deny, Robots()
+    policy.seed = policy.navigation_origin = policy.probe_origin = None
 
     class Keyboard:
         def type(self, text, delay=0):
+            assert policy.probe_origin == seed
+            for method, url, allowed in (
+                ("POST", "https://example.org/search?q=lamp", False),
+                ("GET", "https://example.org/forbidden", False),
+                ("GET", "https://elsewhere.org/search?q=lamp", False),
+                ("GET", "https://example.org/search?q=lamp", True),
+            ):
+                assert policy.allowed(method, url, False, False) is allowed
             events.append("type")
 
         def press(self, key):
@@ -1140,13 +1176,6 @@ def test_form_probe_route_installed_before_typing_and_blocks_out_of_policy_reque
         def __init__(self):
             self.keyboard = Keyboard()
             self.url = seed
-
-        def route(self, pattern, handler):
-            events.append("route")
-            handlers.append((pattern, handler))
-
-        def unroute(self, pattern, handler):
-            events.append("unroute")
 
         def goto(self, *args, **kwargs):
             events.append("goto")
@@ -1169,37 +1198,68 @@ def test_form_probe_route_installed_before_typing_and_blocks_out_of_policy_reque
 
     inp = {"sel": "input[type=search]", "name": "q"}
     form = {"sel": "form.search", "method": "get", "action": "/search", "inputs": [inp]}
-    digest = {"url": seed, "forms": [form],
-              "_probe_policy": {"allow": allow, "deny": deny, "robots": Robots()}}
+    digest = {"url": seed, "forms": [form], "_probe_policy": policy}
     out = crawl._probe_one(Page(), Rec(), digest, form, inp, "lamp")
     assert "error" not in out
-    assert events.index("route") < events.index("type") < events.index("press")
-    assert handlers and handlers[0][0] == "**/*" and "unroute" in events
+    assert events.index("goto") < events.index("type") < events.index("press")
+    assert policy.probe_origin is None
 
-    class Req:
-        def __init__(self, method, url):
-            self.method = method
-            self.url = url
 
-    class Route:
-        def __init__(self, method, url):
-            self.request = Req(method, url)
-            self.outcome = None
+def test_crawl_blocks_redirect_targets_before_requesting_them(monkeypatch):
+    requested = []
 
-        def abort(self):
-            self.outcome = "abort"
+    class Handler(http.server.BaseHTTPRequestHandler):
+        def log_message(self, *args):
+            pass
 
-        def continue_(self):
-            self.outcome = "continue"
+        def do_GET(self):
+            requested.append(self.path)
+            redirects = {
+                "/allowed": "/next",
+                "/next": "/ok",
+                "/deny": "/forbidden",
+                "/robot": "/private",
+                "/offsite": f"http://localhost:{self.server.server_port}/outside",
+                "/results": "/private",
+            }
+            body = (b"User-agent: *\nDisallow: /private\n" if self.path == "/robots.txt" else
+                    b'<title>Demo</title><form action="/results"><input name="q" type="search"></form>'
+                    b'<img src="/asset"><iframe src="/frame"></iframe>'
+                    b'<script>window.open("/popup");fetch("/write", {method: "POST"}).catch(()=>{})</script>')
+            if self.path in redirects:
+                self.send_response(302)
+                self.send_header("Location", redirects[self.path])
+                self.end_headers()
+                return
+            self.send_response(200)
+            self.send_header("Content-Type", "text/plain" if self.path == "/robots.txt" else "text/html")
+            self.end_headers()
+            self.wfile.write(body)
 
-    handler = handlers[0][1]
-    post = Route("POST", "https://example.org/search?q=lamp")
-    handler(post)
-    denied = Route("GET", "https://example.org/forbidden")
-    handler(denied)
-    allowed = Route("GET", "https://example.org/search?q=lamp")
-    handler(allowed)
-    assert (post.outcome, denied.outcome, allowed.outcome) == ("abort", "abort", "continue")
+        def do_POST(self):
+            requested.append(self.path)
+            self.send_response(204)
+            self.end_headers()
+
+    with http.server.ThreadingHTTPServer(("127.0.0.1", 0), Handler) as server:
+        worker = threading.Thread(target=server.serve_forever, daemon=True)
+        worker.start()
+        base = f"http://127.0.0.1:{server.server_port}"
+        monkeypatch.setattr(crawl, "probe_forms", lambda *a: [{"term": "lamp", "landed_url": base + "/results"}])
+        try:
+            result = crawl.crawl("fixture", {
+                "seeds": [f"{base}/{path}" for path in ("allowed", "deny", "robot", "offsite")],
+                "allow": "^" + re.escape(base) + "/", "deny": "/forbidden", "max_pages": 5, "per_shape": 2,
+                "delay_s": 0, "probe_terms": ["lamp"],
+            }, log=lambda *a: None)
+        finally:
+            server.shutdown()
+            worker.join()
+
+    assert [p["url"] for p in result["pages"]] == [base + "/ok"]
+    assert {"/allowed", "/next", "/ok", "/deny", "/robot", "/offsite", "/results", "/asset"} <= set(requested)
+    assert not {"/forbidden", "/private", "/outside", "/frame", "/popup", "/write"} & set(requested)
+    assert result["probes"][0]["landing_rejected"] == "redirected outside crawl policy"
 
 
 def test_probe_landing_rejected_before_revisit_is_discarded(monkeypatch):

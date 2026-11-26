@@ -50,7 +50,7 @@ LOGGED_IN_DENY_BODY = (r"(log-?out|sign-?out|log_out|sign_out|logoff|/log-?in\b|
 LOGGED_IN_DENY = r"(?i)(?:" + LOGGED_IN_DENY_BODY + ")"
 LOGIN_URL = re.compile(r"(?i)/(log-?in|sign-?in|signin|login|auth|sso)(/|$|\?|\.)")
 
-_STATE_RE = re.compile(r"^[A-Za-z0-9._-]+$")
+_STATE_RE = re.compile(r"[A-Za-z0-9._-]+(?:@[A-Za-z0-9._-]+)?")
 _BAD_PART = re.compile(r"[\x00-\x1f\x7f]")
 _UNSET = object()
 _STORAGE_STATE: contextvars.ContextVar = contextvars.ContextVar("atlas_storage_state", default=_UNSET)

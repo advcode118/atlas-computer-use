@@ -13,7 +13,7 @@ from urllib.robotparser import RobotFileParser
 
 from playwright.sync_api import sync_playwright
 
-from .auth import ctx_kwargs, logged_out
+from .auth import LOGIN_URL, ctx_kwargs, logged_out
 
 DIGEST_JS = (Path(__file__).parent / "digest.js").read_text(encoding="utf-8")
 UA = "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Safari/537.36"  # browser tier = plain Chrome UA, same as the CU harness
@@ -140,35 +140,63 @@ def probe_request_allowed(method: str, url: str, allow, deny, robots: "Robots", 
         return False
 
 
-def install_probe_policy_route(page, allow, deny, robots: "Robots", page_url: str | None = None):
-    """Fail closed on the probe page before a keystroke can dispatch a write or off-policy navigation."""
-    def guard(route):
+class CrawlRequestPolicy:
+    def __init__(self, page, allow, deny, robots: "Robots", url: str, *, seed=False, landing=False):
+        self.allow, self.deny, self.robots = allow, deny, robots
+        self.seed = urldefrag(url)[0] if seed else None
+        self.navigation_origin = url if landing else None
+        self.document_url = url
+        self.probe_origin = None
+        self.blocked_document = None
+        self.session = page.context.new_cdp_session(page)
+        self.session.on("Fetch.requestPaused", self._request)
+        # Playwright routes only see the first URL of a redirect chain. Chromium pauses each hop.
+        self.session.send("Fetch.enable")
+        page.context.route("**/*", lambda route: self._page_only(route, page))
+        page.on("popup", self._close_popup)
+
+    @staticmethod
+    def _page_only(route, page):
+        # A popup's first navigation can reach the network before Playwright emits "popup".
+        # Only the main frame is attached to our per-hop interceptor.
         try:
-            req = route.request
-            ok = probe_request_allowed(req.method, req.url, allow, deny, robots, page_url=page_url)
+            own_frame = route.request.frame == page.main_frame
         except Exception:
-            ok = False
-        if ok:
+            own_frame = False
+        if own_frame:
             route.continue_()
         else:
             route.abort()
 
-    def close_popup(popup):
+    @staticmethod
+    def _close_popup(popup):
         with contextlib.suppress(Exception):
             popup.close()
 
-    page.route("**/*", guard)
-    if hasattr(page, "on"):
-        with contextlib.suppress(Exception):
-            page.on("popup", close_popup)
-    return guard
+    def allowed(self, method, url, document, redirected):
+        if document and self.seed is not None and not redirected and method == "GET" and url == self.seed:
+            self.seed = None
+            return not self.deny.search(url) and bool(self.allow.search(url))
+        if document or self.probe_origin:
+            return probe_request_allowed(method, url, self.allow, self.deny, self.robots,
+                                         page_url=self.probe_origin or self.navigation_origin)
+        if method not in ("GET", "HEAD", "OPTIONS") or _origin(url) != _origin(self.document_url):
+            return False
+        return self.robots.allowed(url)
 
-
-def _uninstall_probe_policy_route(page, guard) -> None:
-    unroute = getattr(page, "unroute", None)
-    if unroute:
-        with contextlib.suppress(Exception):
-            unroute("**/*", guard)
+    def _request(self, event):
+        req = event["request"]
+        document = event["resourceType"] == "Document"
+        url = urldefrag(req["url"])[0]
+        params = {"requestId": event["requestId"]}
+        if self.allowed(req["method"], url, document, bool(event.get("redirectedRequestId"))):
+            if document:
+                self.document_url = url
+            self.session.send("Fetch.continueRequest", params)
+        else:
+            if document:
+                self.blocked_document = url
+            self.session.send("Fetch.failRequest", {**params, "errorReason": "BlockedByClient"})
 
 
 def probe_forms(page, rec: Recorder, digest: dict, terms: list[str]) -> list[dict]:
@@ -195,14 +223,14 @@ def probe_forms(page, rec: Recorder, digest: dict, terms: list[str]) -> list[dic
 
 
 def _probe_one(page, rec, digest, form, inp, term):
-    policy = digest.get("_probe_policy") or {}
-    guard = None
+    policy = digest.get("_probe_policy")
     try:
+        if policy:
+            policy.blocked_document = None
         page.goto(digest["url"], wait_until="domcontentloaded", timeout=30000)
         rec.drain()
         if policy:
-            guard = install_probe_policy_route(page, policy["allow"], policy["deny"], policy["robots"],
-                                               page_url=digest["url"])
+            policy.probe_origin = digest["url"]
         page.click(inp["sel"], timeout=5000)
         page.wait_for_timeout(600)  # some sites swap the input for a widget on focus; type into whatever has focus
         page.keyboard.type(term, delay=90)
@@ -216,16 +244,15 @@ def _probe_one(page, rec, digest, form, inp, term):
         out = {"form_sel": form["sel"], "input_sel": inp["sel"], "input_name": inp["name"],
                "action": form["action"], "term": term, "focused_after_click": focused, "typing_requests": typing,
                "landed_url": landed, "submit_requests": rec.drain()}
-        if policy and not probe_request_allowed("GET", landed, policy["allow"], policy["deny"], policy["robots"],
-                                                page_url=digest["url"]):
+        if policy and (policy.blocked_document or not policy.allowed("GET", landed, True, False)):
             out.pop("landed_url", None)
             out["landing_rejected"] = "outside crawl policy"
         return out
     except Exception as e:
         return {"form_sel": form["sel"], "input_sel": inp["sel"], "term": term, "error": str(e)[:200]}
     finally:
-        if guard is not None:
-            _uninstall_probe_policy_route(page, guard)
+        if policy:
+            policy.probe_origin = None
 
 
 def _origin(url: str):
@@ -302,7 +329,8 @@ class Robots:
 def crawl(site: str, cfg: dict, log=print) -> dict:
     allow, deny = re.compile(cfg["allow"]), re.compile(cfg["deny"])
     max_pages, per_shape = cfg["max_pages"], cfg["per_shape"]
-    queue = list(cfg["seeds"])
+    queue = [urldefrag(url)[0] for url in cfg["seeds"]]
+    seeds = set(queue)
     robots = Robots(log)
     robot_delay = max((robots.delay(u) for u in queue), default=0.0)
     delay = max(cfg.get("delay_s", 1.0), robot_delay)
@@ -335,9 +363,13 @@ def crawl(site: str, cfg: dict, log=print) -> dict:
                 if url in seen_urls or shape_n[shape(url)] >= per_shape:
                     continue
                 seen_urls.add(url)
+                policy = CrawlRequestPolicy(page, allow, deny, robots, url, seed=url in seeds)
                 try:
                     d = visit(page, rec, url)
                 except Exception as e:
+                    blocked = policy.blocked_document
+                    if blocked and cfg.get("signed_in") and LOGIN_URL.search(blocked) and not LOGIN_URL.search(url):
+                        raise RuntimeError(f"SIGNED_OUT during signed-in crawl at {blocked} (sign in again, then re-map)") from e
                     log(f"  ! {url}: {str(e)[:120]}")
                     errors.append({"url": url, "error": str(e).splitlines()[0][:200]})
                     continue
@@ -367,7 +399,7 @@ def crawl(site: str, cfg: dict, log=print) -> dict:
                         forms.append(f)
                 if cfg.get("probe_terms") and not probes and forms:
                     probe_digest = {**d, "forms": forms,
-                                    "_probe_policy": {"allow": allow, "deny": deny, "robots": robots}}
+                                    "_probe_policy": policy}
                     probes = probe_forms(page, rec, probe_digest, cfg["probe_terms"])
                     for p in probes:
                         log(f"  probe {p.get('input_sel')}: {len(p.get('typing_requests', []))} requests while typing, landed {p.get('landed_url', p.get('error'))}")
@@ -393,9 +425,17 @@ def crawl(site: str, cfg: dict, log=print) -> dict:
                                           service_workers="block", **ctx_kwargs())
                 page = ctx.new_page()
                 rec = Recorder(page)
+                policy = CrawlRequestPolicy(page, allow, deny, robots, u, landing=True)
                 try:
                     d = visit(page, rec, u)
                 except Exception as e:
+                    if policy.blocked_document:
+                        if cfg.get("signed_in") and LOGIN_URL.search(policy.blocked_document) and not LOGIN_URL.search(u):
+                            raise RuntimeError(
+                                f"SIGNED_OUT during signed-in crawl at {policy.blocked_document} (sign in again, then re-map)"
+                            ) from e
+                        reject_landing(pr, "redirected outside crawl policy")
+                        errors.append({"url": u, "error": f"probe landing blocked: {policy.blocked_document[:160]}"})
                     log(f"  ! probe landing {u}: {str(e)[:80]}")
                     time.sleep(delay)
                     continue
