@@ -15,13 +15,13 @@ const METRICS: ReadonlyArray<{ key: MetricKey; label: string; unitHint: string; 
     key: "time",
     label: "Time",
     unitHint: "median per task",
-    title: "Time to a verified answer",
+    title: "Median wall time",
   },
   {
     key: "cost",
     label: "Cost",
     unitHint: "USD per task",
-    title: "API cost per task",
+    title: "API cost per attempt",
   },
   {
     key: "accuracy",
@@ -40,7 +40,7 @@ export function HeroChart({ hero }: HeroChartProps) {
     arm: HeadToHeadArm;
     isRepeat: boolean;
   }> = [
-    { id: "first", label: "Atlas, first visit", arm: hero.firstVisit, isRepeat: false },
+    { id: "first", label: "Atlas, first write", arm: hero.firstVisit, isRepeat: false },
     { id: "bu", label: "browser-use", arm: hero.browserUse, isRepeat: false },
     { id: "repeat", label: "Atlas, repeat", arm: hero.repeat, isRepeat: true },
   ];
@@ -155,7 +155,7 @@ export function HeroChart({ hero }: HeroChartProps) {
                 ) : null}
                 {row.arm.wrong > 0 ? (
                   <span className="text-wrong">
-                    {row.arm.wrong} × wrong (fixed afterwards)
+                    {row.arm.wrong} false accept
                   </span>
                 ) : metric === "accuracy" ? (
                   <span className="text-sage">{row.arm.wrong} wrong</span>
@@ -168,8 +168,7 @@ export function HeroChart({ hero }: HeroChartProps) {
 
       <p className="mt-2.5 border-t border-stage-border pt-3 text-[11px] leading-relaxed text-faint">
         Same {hero.dev3N} tasks on {hero.dev3Sites} sites ({hero.dev3Model}, tuned benchmark with
-        pre-built maps). On never-seen sites including the 0-model crawl, first-visit median is{" "}
-        {formatSecondsFixed(hero.h6FirstVisitS, 2)}.
+        pre-built maps). Time and price include unsuccessful attempts.
       </p>
     </div>
   );

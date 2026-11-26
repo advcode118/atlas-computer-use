@@ -101,19 +101,23 @@ export function HeadToHead({ data }: HeadToHeadProps) {
         <tr>
           <th scope="col">Arm</th>
           <th scope="col">Pass / n</th>
-          <th scope="col">Wrong</th>
+          <th scope="col">False accepts or wrong answers</th>
           <th scope="col">Median s</th>
+          <th scope="col">Mean s</th>
+          <th scope="col">p90 s</th>
           <th scope="col">USD / task</th>
           <th scope="col">Calls / task</th>
         </tr>
       </thead>
       <tbody>
         {data.arms.map((arm) => (
-          <tr key={arm.id}>
+          <tr key={arm.id} data-benchmark-arm={arm.id}>
             <td>{arm.plainLabel}</td>
             <td>{formatRatio(arm.pass, arm.n)}</td>
             <td>{arm.wrong}</td>
             <td>{formatSecondsFixed(arm.medianS, 1)}</td>
+            <td>{formatSecondsFixed(arm.meanS, 1)}</td>
+            <td>{formatSecondsFixed(arm.p90S, 1)}</td>
             <td>{formatUsd(arm.usdPerTask, 4)}</td>
             <td>{arm.callsPerTask !== undefined ? arm.callsPerTask.toFixed(2) : "—"}</td>
           </tr>
@@ -126,12 +130,12 @@ export function HeadToHead({ data }: HeadToHeadProps) {
     <RailSection id="benchmarks">
       <div className="max-w-[68ch]">
         <h2 className="d8-section-h2">
-          Close on the first visit. {data.repeatVsBrowserUseSpeedup} faster and{" "}
+          Close on the first write. {data.repeatVsBrowserUseSpeedup} faster and{" "}
           {data.repeatVsBrowserUseCostRatio} cheaper on exact repeats.
         </h2>
         <p className="mt-3 text-base text-stone">
-          On the same {armBu.n} tasks using the same model ({data.model}) and grader, Atlas is close
-          to browser-use on the first visit ({formatSecondsFixed(armA.medianS, 1)} vs{" "}
+          On the same {armBu.n} tasks using the same model ({data.model}), Atlas is close to
+          browser-use on the first write ({formatSecondsFixed(armA.medianS, 1)} vs{" "}
           {formatSecondsFixed(armBu.medianS, 1)}, {formatRatio(armA.pass, armA.n)} vs{" "}
           {formatRatio(armBu.pass, armBu.n)}) while saving a checked script. On exact repeats,
           median time drops to {formatSecondsFixed(armD.medianS, 1)} and cost to{" "}
@@ -152,9 +156,13 @@ export function HeadToHead({ data }: HeadToHeadProps) {
               Tuned benchmark ({data.date}) with pre-built site maps; reworded (n={data.arms[2].n})
               and new-value (n={data.arms[3].n}) rows run on the eligible subsets. Excluding two
               site-down tasks (n={d38Bu.n}): browser-use {formatRatio(d38Bu.pass, d38Bu.n)}, Atlas
-              first visit {formatRatio(d38First.pass, d38First.n)}, Atlas repeat{" "}
-              {formatRatio(d38Rep.pass, d38Rep.n)} ({armD.wrong} wrong answer on repeat, since
-              fixed).
+              first write {formatRatio(d38First.pass, d38First.n)}, Atlas repeat{" "}
+              {formatRatio(d38Rep.pass, d38Rep.n)}. Exact repeats included {armD.wrong} false accept.
+            </p>
+            <p>
+              Exact-repeat mean: {formatSecondsFixed(armD.meanS, 1)}, p90:{" "}
+              {formatSecondsFixed(armD.p90S, 1)}. Browser-use mean: {formatSecondsFixed(armBu.meanS, 1)},
+              p90: {formatSecondsFixed(armBu.p90S, 1)}.
             </p>
           </div>
         }
@@ -171,7 +179,7 @@ export function HeadToHead({ data }: HeadToHeadProps) {
               style={{ backgroundColor: "#5C5046" }}
               aria-hidden="true"
             />
-            Atlas, first visit
+            Atlas, first write
           </span>
           <span className="inline-flex items-center gap-2">
             <span
@@ -200,7 +208,7 @@ export function HeadToHead({ data }: HeadToHeadProps) {
               Atlas vs browser-use: median wall time and cost per task
             </title>
             <desc id="h2h-desktop-desc">
-              Paired horizontal bar chart comparing browser-use and Atlas across first visit,
+              Paired horizontal bar chart comparing browser-use and Atlas across first write,
               reworded question, new value, and exact repeat. Atlas exact repeat is{" "}
               {data.repeatVsBrowserUseSpeedup} faster and {data.repeatVsBrowserUseCostRatio}{" "}
               cheaper than browser-use.

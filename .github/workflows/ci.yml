@@ -11,6 +11,29 @@ concurrency:
   cancel-in-progress: true
 
 jobs:
+  investor-stats:
+    name: Investor stats (fixtures + production build)
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    env:
+      NEXT_TELEMETRY_DISABLED: "1"
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+          cache: npm
+      - run: npm ci
+      - run: npm run test:stats
+      - run: npm run build
+      - name: Verify the production page
+        run: |
+          node node_modules/next/dist/bin/next start --hostname 127.0.0.1 --port 3123 &
+          server_pid=$!
+          trap 'kill "$server_pid"' EXIT
+          curl --fail --silent --show-error --retry 10 --retry-connrefused --retry-delay 1 http://localhost:3123/ -o /dev/null
+          npm run verify:stats
+
   offline:
     name: Offline checks (ruff + pytest)
     runs-on: ubuntu-latest

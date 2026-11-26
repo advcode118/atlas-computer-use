@@ -2,19 +2,17 @@
 
 import { useState } from "react";
 import type { AtlasStats } from "@/lib/stats";
-import { formatRatio } from "@/lib/format";
 import { RailSection } from "./Rail";
 import { ChartFrame } from "./ChartFrame";
 import { AbstainHatchPattern } from "./svg/Hatch";
 
 interface ArchitectureProps {
   architecture: AtlasStats["architecture"];
-  look: AtlasStats["lookFallback"];
 }
 
 type NodeKey = "map" | "write" | "verify" | "save" | "replay" | "abstain" | "look";
 
-export function Architecture({ architecture, look }: ArchitectureProps) {
+export function Architecture({ architecture }: ArchitectureProps) {
   const [selected, setSelected] = useState<NodeKey>("verify");
 
   const nodeDetails: Record<NodeKey, { label: string; status: string; detail: string }> = {
@@ -34,7 +32,7 @@ export function Architecture({ architecture, look }: ArchitectureProps) {
       label: "Verify",
       status: "built",
       detail:
-        "Every text answer must appear verbatim on the live page (and downloaded files must match a recorded download) before it is accepted.",
+        "Text answers must be grounded in the live page before they are accepted.",
     },
     save: {
       label: "Save",
@@ -45,7 +43,7 @@ export function Architecture({ architecture, look }: ArchitectureProps) {
     replay: {
       label: "Replay",
       status: "built",
-      detail: `Exact repeats run locally over HTTP or a warm browser with 0 model calls. Nightly CI checks ${architecture.nightlyReplayScripts} saved scripts for drift.`,
+      detail: `Saved scripts can replay over HTTP or a warm browser without model calls. The nightly workflow replays a library covering ${architecture.nightlyReplayTasks} tasks to check for drift.`,
     },
     abstain: {
       label: "I don't know",
@@ -56,20 +54,19 @@ export function Architecture({ architecture, look }: ArchitectureProps) {
     look: {
       label: "Look fallback",
       status: "built · optional (off by default)",
-      detail: `On a 10-task complex-docs test (${look.model}), turning on the optional live-page fallback reached ${formatRatio(look.afterPass, look.n)} with ${look.wrong} wrong answers (composite latest result across runs 1–3).`,
+      detail: "An optional live-page fallback tries to repair a failed route before abstaining. It is off by default.",
     },
   };
 
   const activeInfo = nodeDetails[selected];
-  const fallbackBest = formatRatio(look.afterPass, look.n);
 
   const builtSummary = [
     "Zero-model site mapping (templates, forms, actions, and XHR endpoints) with versioned rollback",
     "Checked Playwright script generation in an isolated runtime when no saved route fits",
-    "Strict verbatim page-text grounding and file-download verification — verify or abstain",
+    "Page-text grounding — verify or abstain",
     "Exact-task and parameterized-slot script reuse with zero-call HTTP and warm-browser replay",
-    "Optional live-page fallback for complex doc sites (off by default, 0 wrong answers)",
-    `Nightly zero-call replay of ${architecture.nightlyReplayScripts} saved scripts to detect live site drift`,
+    "Optional live-page fallback for complex doc sites (off by default)",
+    `Nightly zero-call replay library covering ${architecture.nightlyReplayTasks} tasks`,
   ];
 
   const srTable = (
@@ -109,9 +106,8 @@ export function Architecture({ architecture, look }: ArchitectureProps) {
           exit.
         </h2>
         <p className="mt-3 text-base text-stone">
-          Every text answer must appear verbatim on the live page and every downloaded file must
-          match a recorded download. If verification cannot confirm the result, Atlas abstains
-          instead of guessing.
+          Atlas checks text answers against the live page. If verification cannot confirm the
+          result, Atlas abstains.
         </p>
       </div>
 
@@ -135,8 +131,7 @@ export function Architecture({ architecture, look }: ArchitectureProps) {
             <desc id="arch-desktop-desc">
               Horizontal route from Map to Write to Verify to Save to Replay, with a copper replay
               arc on Replay for 0-call repeats, a downward exit from Verify to a hatched I
-              don&apos;t know node, and an optional Look fallback below Write reaching{" "}
-              {fallbackBest} tasks with {look.wrong} wrong.
+              don&apos;t know node, and an optional Look fallback below Write.
             </desc>
             <defs>
               <AbstainHatchPattern id="arch-abstain-hatch" />
@@ -444,7 +439,7 @@ export function Architecture({ architecture, look }: ArchitectureProps) {
                 fontSize="10"
                 fontFamily="var(--font-plex), monospace"
               >
-                {fallbackBest} complex tasks · {look.wrong} wrong
+                Off by default
               </text>
             </g>
           </svg>
@@ -483,9 +478,7 @@ export function Architecture({ architecture, look }: ArchitectureProps) {
                   }`}
                 >
                   <span className="text-warm-ink">Look fallback (optional)</span>
-                  <span className="text-sage">
-                    {fallbackBest} · {look.wrong} wrong
-                  </span>
+                  <span className="text-sage">Off by default</span>
                 </button>
               ) : null}
               {idx === 2 ? (

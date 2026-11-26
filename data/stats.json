@@ -1,1083 +1,151 @@
 {
- "schema": "atlas-site-stats/1",
- "audited_at": "2026-11-23T23:10 Europe/London",
- "rules": [
-  "Every number names its set, model, date, denominator and source file.",
-  "Never put numbers from different models or task sets in one chart or sentence as if one experiment.",
-  "dev3 and heldout5 (after r0) are tuned/dev sets; only heldout5 r0 is an untuned held-out first run.",
-  "$ figures are API-equivalent list prices from the run ledgers. Claude runs were billed to the Claude Code subscription."
- ],
- "headline_candidates": [
-  {
-   "id": "repeat_speed",
-   "value": "1.4 s",
-   "claim": "Exact repeat median on dev3 (Sol), vs 14.9 s first write and 13.3 s for browser-use every time",
-   "ref": "head_to_head"
-  },
-  {
-   "id": "zero_wrong_untuned",
-   "value": "0 wrong",
-   "claim": "Untuned held-out first run, heldout5 r0: 46/55 correct, 9 abstain, 0 wrong (Claude Sonnet 5.5)",
-   "ref": "heldout.heldout5_r0"
-  },
-  {
-   "id": "mapping_free",
-   "value": "$0",
-   "claim": "Mapping uses no model: 5 demo sites, 97 pages, 0 model calls, 6.8 min",
-   "ref": "mapping.demo5"
-  },
-  {
-   "id": "new_value_speed",
-   "value": "3.6 s vs 8.5 s",
-   "claim": "Same 5 Wolfram new-value tasks: Atlas (saved script shape) vs no-map baseline, both Claude Sonnet 5.5, both 5/5",
-   "ref": "breakeven.matched_wolfram"
-  },
-  {
-   "id": "hero_wording_rule",
-   "claim": "Hero claim must not merge the Sol/dev3 speed result and the Claude/heldout5 safety result into one sentence as one experiment; either keep the hero qualitative or give each its own tagged clause/cell."
-  }
- ],
- "head_to_head": {
-  "title": "Same 40 tasks, same model, same grader: Atlas vs browser-use",
-  "date": "2026-11-21",
-  "model": "gpt-6.1-sol, medium effort (both arms)",
-  "task_set": "dev3, 40 base tasks on 30 public docs/demo sites (TUNED set: Atlas was developed on it; not held out)",
-  "grader": "eval.dev3.grade (8,000-char page read at the time)",
-  "sources": {
-   "browser_use": "atlas/eval/results/browser_use_sol_dev3_20261121.jsonl (main, commit 5277977, browser-use 1.0.3, default mode)",
-   "atlas": "atlas/eval/results/dev3_shape_gpt-6.1-sol_full_fixed.jsonl (main; phases A-D, 151 rows, run 21 Nov ~23:05-23:12 UTC)",
-   "summary": "atlas/eval/results/dev3_shape_gpt-6.1-sol_full_fixed.md, atlas/eval/results/progress_data.json, live site https://computer-use-optimisation.vercel.app/"
-  },
-  "important_context": "Atlas 'first visit' here = first time Atlas sees the TASK; the dev3 site maps already existed (built earlier: $5.41 model-assisted mapping, 112.5 min, dev3_script_opus.md). It does NOT include crawling. First CONTACT with a new site (crawl included) is the heldout5 77 s number.",
-  "denominator_40": {
-   "note": "All 40 tasks, site-down rows counted as failures for every arm (what the live site table shows).",
-   "arms": [
-    {
-     "arm": "browser-use",
-     "pass": 37,
-     "n": 40,
-     "pct": 92.5,
-     "ci95": [
-      80,
-      97
-     ],
-     "wrong": 0,
-     "abstain_or_fail": 3,
-     "median_s": 13.3,
-     "mean_s": 14.6,
-     "p90_s": 23.3,
-     "usd_per_task": 0.0154,
-     "misses": [
-      "fileformat.info x2 (site down, Cloudflare 521)",
-      "metacpan CAPTCHA"
-     ]
-    },
-    {
-     "arm": "Atlas first write (phase A)",
-     "pass": 36,
-     "n": 40,
-     "pct": 90,
-     "ci95": [
-      77,
-      96
-     ],
-     "wrong": 0,
-     "abstain_or_fail": 4,
-     "median_s": 14.9,
-     "mean_s": 15.8,
-     "p90_s": 24.1,
-     "usd_per_task": 0.0179,
-     "calls_per_task": 2.27,
-     "misses": [
-      "fileformat.info x2 (site down)",
-      "adaic.org and linux.die.net (bot walls block Atlas's headless Chromium; no map)"
-     ]
-    },
-    {
-     "arm": "Atlas reworded (phase B)",
-     "pass": 36,
-     "n": 38,
-     "wrong": 0,
-     "median_s": 4.2,
-     "usd_per_task": 0.0089,
-     "calls_per_task": 1.87,
-     "reused_shape": "30 of 38"
-    },
-    {
-     "arm": "Atlas new value (phase C)",
-     "pass": 30,
-     "n": 33,
-     "wrong": 0,
-     "median_s": 8.1,
-     "usd_per_task": 0.0152,
-     "calls_per_task": 2.12,
-     "reused_shape": "12 of 33"
-    },
-    {
-     "arm": "Atlas exact repeat (phase D)",
-     "pass": 35,
-     "n": 40,
-     "pct": 87.5,
-     "ci95": [
-      74,
-      95
-     ],
-     "wrong": 1,
-     "wrong_note": "ESO VLT row (false accept), fixed afterwards in commit 830e492",
-     "median_s": 1.4,
-     "mean_s": 3.6,
-     "p90_s": 7.1,
-     "usd_per_task": 0.0012,
-     "calls_per_task": 0.25,
-     "zero_call_rows": 33,
-     "zero_call_passes": 31
-    },
-    {
-     "arm": "One script, no map (Sol, 19 Nov, 2 reps pooled)",
-     "pass": 62,
-     "n": 66,
-     "pct": 94,
-     "wrong": 4,
-     "median_s": 12.2,
-     "usd_per_task": 0.0069,
-     "note": "From live site table only; different date; rows cut by an org spend limit removed, hence n=66 not 80."
-    }
-   ]
-  },
-  "denominator_38": {
-   "note": "38 tasks whose site was up (fileformat.info x2 excluded for every arm). Source: progress_data.json, recomputed here and matches.",
-   "browser_use": {
-    "pass": 37,
-    "n": 38,
-    "wrong": 0,
-    "median_s": 13.4,
-    "usd_per_task": 0.0156
-   },
-   "atlas_first": {
-    "pass": 36,
-    "n": 38,
-    "wrong": 0,
-    "median_s": 14.9,
-    "usd_per_task": 0.0182
-   },
-   "atlas_repeat": {
-    "pass": 35,
-    "n": 38,
-    "wrong": 1,
-    "median_s": 1.4,
-    "usd_per_task": 0.001
-   }
-  },
-  "derived": {
-   "repeat_vs_first_write_median_speedup": "10.6x (14.89 / 1.41 s)",
-   "repeat_vs_browser_use_median_speedup": "9.5x (13.34 / 1.41 s)",
-   "repeat_vs_browser_use_cost_ratio": "12.8x cheaper ($0.0154 / $0.0012 per task)",
-   "first_visit_verdict": "On first sight Atlas is slightly slower (14.9 vs 13.3 s) and one task behind (36 vs 37/40); the win is the repeat."
-  },
-  "batching": {
-   "source": "atlas/eval/results/full_bench_20261121.md",
-   "seq_wall_s_AD": 2630,
-   "fast_wall_s_AD": 795,
-   "speedup": "3.3x",
-   "pass_seq": "132/151",
-   "pass_fast": "131/151",
-   "false_accepts": 0,
-   "model": "gpt-6.1-sol",
-   "note": "Wall time from running 4 tasks at once, not faster single tasks. Speed-branch run, before the 'fixed' run above."
-  },
-  "replay_bench": {
-   "source": "atlas/eval/results/replay_bench.md",
-   "rows": 70,
-   "model_calls": 0,
-   "configs": [
-    {
-     "config": "cold browser, media loaded",
-     "pass": "70/70",
-     "median_s": 2.2,
-     "p90_s": 6.72
-    },
-    {
-     "config": "cold browser",
-     "pass": "70/70",
-     "median_s": 2.09,
-     "p90_s": 5.3
-    },
-    {
-     "config": "warm browser",
-     "pass": "70/70",
-     "median_s": 0.94,
-     "p90_s": 3.61
-    },
-    {
-     "config": "warm + HTTP tier (20 rows served without a browser)",
-     "pass": "70/70",
-     "median_s": 0.73,
-     "p90_s": 3.58
-    }
-   ]
-  }
- },
- "heldout": {
-  "heldout5_r0": {
-   "title": "Untuned first run on 15 sites Atlas had never seen",
-   "date": "2026-11-23 (01:55 UTC start)",
-   "model": "claude-sonnet (Sonnet 5.5 via claude CLI)",
-   "task_set": "heldout5: 40 tasks / 15 unseen sites = 55 rows (A 15 originals, B 10 reworded, C 15 new value, D 15 exact repeats)",
-   "code": "main @ bdd2865 + eval loader (before any heldout5 patch)",
-   "source": "results/dev3_shape_claude-sonnet_h5_r0.jsonl; RESULTS.md; PR #121 (merged 23 Nov)",
-   "correct_label_exact": 46,
-   "n": 55,
-   "pct": 83.6,
-   "ci95": [
-    72,
-    91
-   ],
-   "abstain": 9,
-   "wrong": 0,
-   "abstain_cause": "All 9 were correct answers on long pages past the then-8,000-char page read, so Atlas's own grounding refused them (safe failure).",
-   "first_contact_median_s": 152,
-   "first_contact_max_s": 1719,
-   "phase_wall_A_s": 1911,
-   "usd_round": 2.61,
-   "by_phase": {
-    "A": "13/15, median 151.7 s (includes crawling the new site)",
-    "B": "8/10, median 7.1 s",
-    "C": "12/15, median 7.8 s",
-    "D": "13/15, median 1.47 s, 11/15 zero-call"
-   },
-   "grader_note": "Under both the 8k and 200k graders r0 scores 46/55 (rescore/rescore_whole_page.json)."
-  },
-  "heldout5_r10": {
-   "title": "Same set after six general fixes (DEV SET: fixes were chosen by looking at heldout5 failures)",
-   "date": "2026-11-23 (05:39 UTC start)",
-   "model": "claude-sonnet",
-   "code": "atlas/heldout5-loop @ 3304edd (PR #121, P1-P6, merged to main 23 Nov)",
-   "source": "results/dev3_shape_claude-sonnet_h5_r10.jsonl; RESULTS.md final table; rescore/rescore_whole_page.json",
-   "correct_label_exact": 55,
-   "n": 55,
-   "abstain": 0,
-   "wrong": 0,
-   "grader_pass_8k": 46,
-   "grader_pass_200k": 55,
-   "grader_note": "The old 8,000-char grader could not see 9 correct long-page answers. PR #122 raised the grader read to 200,000 chars for every arm (23 Nov); under it r10 = 55/55 grader pass.",
-   "first_contact_median_s": 77,
-   "first_contact_max_s": 373,
-   "phase_wall_A_s": 373,
-   "usd_round": 1.03,
-   "exact_repeat": {
-    "n": 15,
-    "pass": 13,
-    "label_exact_note": "15/15 verified; 2 are long-page rows the 8k grader can't see",
-    "median_s": 0.96,
-    "mean_s": 1.07,
-    "max_s": 2.1,
-    "model_calls": 0
-   },
-   "crawl_budget_rounds": [
-    {
-     "budget_s": 150,
-     "round": "r3",
-     "label_exact": "55/55",
-     "first_contact_median_s": 154
-    },
-    {
-     "budget_s": 60,
-     "round": "r4/r10",
-     "label_exact": "55/55",
-     "first_contact_median_s": 77
-    },
-    {
-     "budget_s": 30,
-     "round": "r8",
-     "label_exact": "55/55",
-     "first_contact_median_s": 46
-    }
-   ]
-  },
-  "new15": {
-   "title": "Breadth check: 15 new kinds of site (logins, SPAs, infinite scroll, cookie banners)",
-   "date": "2026-11-22",
-   "model": "claude-opus (claude CLI)",
-   "source": "atlas/eval/results/new15_20261122.md and dev3_shape_claude-opus_new15.jsonl (commit 7109786, PR #114 draft)",
-   "first_visit": "29/30, median 197.8 s (mostly robots.txt-respecting crawl)",
-   "new_value": "15/15, median 10.7 s",
-   "exact_repeat": "30/30, median 4.0 s",
-   "total": "74/75",
-   "false_accepts": 0,
-   "caveat": "Task writers chose the sites; breadth check, not an accuracy claim. Opus, not the Sonnet used elsewhere."
-  },
-  "heldout6": {
-   "status": "complete",
-   "round": "r0",
-   "tuned": false,
-   "date": "2026-11-24",
-   "model": "claude-sonnet-5-5",
-   "code": "c68e093 (main + PR #128 tip)",
-   "set": "40 tasks on 15 public developer-doc and package-registry sites never seen during development (no logins, checkouts or write actions)",
-   "protocol": "Untuned first contact: fresh empty store, 0-model automap on first visit (30 s crawl budget), phases A (first visit), B (reworded), C (new value); single run; no fix-and-retest loop.",
-   "grader": "Frozen repo grader (200,000-char page read, PR #122); requires the answer on the correct page; not loosened.",
-   "n": 40,
-   "grader_pass": 35,
-   "pct": 87.5,
-   "abstain": 1,
-   "wrong": 0,
-   "label_exact": 39,
-   "label_exact_but_url_fail": 4,
-   "false_accept": 4,
-   "external": 0,
-   "sites": 15,
-   "sites_all_variants_passed": 13,
-   "miss_sites": {
-    "www.nuget.org": 3,
-    "postgis.net": 2
-   },
-   "phase_A_first_visit_median_s": 47.24,
-   "automap_median_s": 36.8,
-   "crawl_budget_s": 30,
-   "phase_B_median_s": 8.645,
-   "phase_C_median_s": 7.94,
-   "all_rows_median_s": 20.43,
-   "warm_n": 35,
-   "warm_pass": 35,
-   "warm_median_s": 0.84,
-   "warm_0_call_count": 28,
-   "warm_0_call_median_s": 0.655,
-   "model_calls_r0": 124,
-   "usd_notional_r0": 2.96,
-   "model_calls_total": 138,
-   "usd_notional_total": 3.12,
-   "tasks_over_4_calls": 8,
-   "headline": "35/40 correct (87.5%) on an untuned held-out run: 0 wrong, 1 abstain, 4 counted as failures because Atlas's answer matched the label but it ended on a different page than the grader requires.",
-   "caveats": [
-    "Official score is 35/40. The 4 page-check failures had the right text (39/40 match the label) but are counted as failures and as false accepts: Atlas marked them verified while the grader rejected them.",
-    "All 5 misses came from 2 of 15 sites (www.nuget.org 3, postgis.net 2); 13 sites passed every variant.",
-    "Warm replay is 35/35 of the passing tasks, not 35/40 end to end; 28/35 used 0 model calls, 7 used 1–3 calls.",
-    "First-visit median (47.24 s) includes the 0-model site map; the 20.43 s all-rows median mixes first visits with later tasks and is not a first-contact time.",
-    "8 of 40 tasks used 5–9 model calls; no per-task call cap was applied (changing it mid-run would have broken the untuned protocol).",
-    "No browser-use baseline on this set; the Atlas vs browser-use comparison is the tuned 40-task set.",
-    "Single run, n=40 across 15 sites."
-   ],
-   "source": "atlas-heldout6/run-results/summary.json (r0)"
-  },
-  "heldout5_r8": {
-   "title": "r10 code with a 30 s crawl budget (dev set)",
-   "source": "results/dev3_shape_claude-sonnet_h5_r8.jsonl (recomputed)",
-   "correct_label_exact": 55,
-   "n": 55,
-   "abstain": 0,
-   "wrong": 0,
-   "first_contact_median_s": 46,
-   "first_contact_max_s": 372,
-   "usd_round": 0.94
-  }
- },
- "mapping": {
-  "how": "Deterministic crawl (crawl.py + digest.js) + no-model labeller (nollm_map) + selector verification on held-out pages. Respects robots.txt, never submits POST forms, 60 s budget (PR #121).",
-  "demo5": {
-   "date": "2026-11-23 (built 22:40 Europe/London)",
-   "source": "logs/summary_final.json",
-   "sites_mapped_ok": 5,
-   "sites": 5,
-   "pages": 97,
-   "model_calls": 0,
-   "usd": 0,
-   "wall_s": 405.1,
-   "wall_min": 6.8,
-   "per_site": [
-    {
-     "site": "en.wikipedia.org",
-     "pages": 28,
-     "wall_s": 70.1,
-     "templates": 6,
-     "map_version": 1,
-     "actions": [
-      "search"
-     ],
-     "note": "robots.txt blocks /w/, so search not probed"
-    },
-    {
-     "site": "www.prezzo.co.uk",
-     "pages": 13,
-     "wall_s": 71,
-     "templates": 7,
-     "map_version": 1,
-     "note": "booking widget fields mapped; nothing submitted"
-    },
-    {
-     "site": "thepihut.com",
-     "pages": 21,
-     "wall_s": 186.3,
-     "templates": 7,
-     "map_version": 1,
-     "actions": [
-      "search"
-     ],
-     "note": "POST /cart/add recorded, not submitted"
-    },
-    {
-     "site": "teaching-vacancies.service.gov.uk",
-     "pages": 22,
-     "wall_s": 56.6,
-     "templates": 3,
-     "map_version": 3
-    },
-    {
-     "site": "www.gov.uk (Form N1)",
-     "pages": 13,
-     "wall_s": 21.1,
-     "templates": 3,
-     "map_version": 2,
-     "actions": [
-      "search"
-     ]
-    }
-   ],
-   "caveat": "wall_s counts the final map version per site only; Teaching Vacancies (v3) and GOV.UK (v2) were re-mapped after config fixes, and Teaching Vacancies was re-mapped again (v4, $0, no model) during the live run. Task results are in the live five-site run below."
-  },
-  "history": {
-   "dev3_model_assisted_mapping": {
-    "usd": 5.41,
-    "minutes": 112.5,
+  "schema": "atlas-site-stats/1",
+  "evidence_commit": "1222eac74ec8dd1420df94d1486789e50e7772fc",
+  "head_to_head": {
+    "date": "2026-11-21",
+    "model": "gpt-6.1-sol, medium effort",
     "sites": 30,
-    "source": "atlas/eval/results/dev3_script_opus.md",
-    "note": "Earlier pipeline used a model to label maps; current pipeline is no-model ($0)."
-   }
+    "sources": {
+      "browser_use": "atlas/eval/results/browser_use_sol_dev3_20261121.jsonl",
+      "atlas": "atlas/eval/results/dev3_shape_gpt-6.1-sol_full_fixed.jsonl",
+      "summary": "atlas/eval/results/dev3_shape_gpt-6.1-sol_full_fixed.md"
+    },
+    "denominator_40": {
+      "arms": [
+        {
+          "arm": "browser-use",
+          "pass": 37,
+          "n": 40,
+          "wrong": 0,
+          "median_s": 13.3,
+          "mean_s": 14.6,
+          "p90_s": 23.3,
+          "usd_per_task": 0.0154
+        },
+        {
+          "arm": "Atlas first write (phase A)",
+          "pass": 36,
+          "n": 40,
+          "wrong": 0,
+          "median_s": 14.9,
+          "mean_s": 15.8,
+          "p90_s": 24.1,
+          "usd_per_task": 0.0179,
+          "calls_per_task": 2.27
+        },
+        {
+          "arm": "Atlas reworded (phase B)",
+          "pass": 36,
+          "n": 38,
+          "wrong": 0,
+          "median_s": 4.2,
+          "mean_s": 7.3,
+          "p90_s": 13.9,
+          "usd_per_task": 0.0089,
+          "calls_per_task": 1.87
+        },
+        {
+          "arm": "Atlas new value (phase C)",
+          "pass": 30,
+          "n": 33,
+          "wrong": 0,
+          "median_s": 8.1,
+          "mean_s": 12.8,
+          "p90_s": 22,
+          "usd_per_task": 0.0152,
+          "calls_per_task": 2.12
+        },
+        {
+          "arm": "Atlas exact repeat (phase D)",
+          "pass": 35,
+          "n": 40,
+          "wrong": 1,
+          "median_s": 1.4,
+          "mean_s": 3.6,
+          "p90_s": 7.1,
+          "usd_per_task": 0.0012,
+          "calls_per_task": 0.25,
+          "zero_call_rows": 33
+        }
+      ]
+    },
+    "denominator_38": {
+      "browser_use": {
+        "pass": 37,
+        "n": 38
+      },
+      "atlas_first": {
+        "pass": 36,
+        "n": 38
+      },
+      "atlas_repeat": {
+        "pass": 35,
+        "n": 38
+      }
+    },
+    "derived": {
+      "repeat_vs_first_write_median_speedup": "10.6×",
+      "repeat_vs_browser_use_median_speedup": "9.5×",
+      "repeat_vs_browser_use_cost_ratio": "12.5×"
+    },
+    "replay_bench": {
+      "source": "atlas/eval/results/replay_bench.jsonl",
+      "summary": "atlas/eval/results/replay_bench.md",
+      "model_calls": 0,
+      "configs": [
+        {
+          "id": "cold_media",
+          "config": "Cold browser, media on",
+          "pass": "70/70",
+          "needs_model": 4,
+          "http_rows": 0,
+          "median_s": 2.2,
+          "mean_s": 4.07,
+          "p90_s": 6.72
+        },
+        {
+          "id": "cold",
+          "config": "Cold browser",
+          "pass": "70/70",
+          "needs_model": 4,
+          "http_rows": 0,
+          "median_s": 2.09,
+          "mean_s": 2.91,
+          "p90_s": 5.3
+        },
+        {
+          "id": "warm",
+          "config": "Warm browser",
+          "pass": "70/70",
+          "needs_model": 4,
+          "http_rows": 0,
+          "median_s": 0.94,
+          "mean_s": 1.68,
+          "p90_s": 3.61
+        },
+        {
+          "id": "warm_http",
+          "config": "Warm browser + HTTP",
+          "pass": "70/70",
+          "needs_model": 4,
+          "http_rows": 20,
+          "median_s": 0.73,
+          "mean_s": 1.61,
+          "p90_s": 3.58
+        }
+      ]
+    }
   },
-  "heldout5_first_contact": "median 152 s -> 77 s after the 60 s crawl budget (30 s budget: 46 s, same answers)"
- },
- "breakeven": {
-  "title": "When does mapping pay for itself? (Claude Sonnet 5.5, 23 Nov, small subscription run)",
-  "source": "atlas/eval/results/dev3_shape_claude-sonnet_be_atlas_small1.jsonl; results/be_baseline_small1.jsonl; run_small.sh",
-  "coverage_caveat": "Atlas's run hit its $1.50 cap: it did all 16 Wolfram rows (1 A + 15 C) but only the first (A) row on cplusplus.com and lispworks.com. Only reference.wolfram.com supports an apples-to-apples comparison.",
-  "matched_wolfram": {
-   "n_tasks": 5,
-   "atlas_s": [
-    3.93,
-    3.29,
-    3.58,
-    4.45,
-    3.31
-   ],
-   "baseline_s": [
-    9.57,
-    13.61,
-    8.36,
-    8.5,
-    8.26
-   ],
-   "atlas_median_s": 3.58,
-   "baseline_median_s": 8.5,
-   "both_correct": "5/5 each",
-   "speedup": "2.4x"
-  },
-  "atlas_wolfram": {
-   "first_contact_s": 83.2,
-   "first_contact_calls": 2,
-   "first_contact_usd": 0.0485,
-   "new_value_n": 15,
-   "new_value_pass": 15,
-   "new_value_wrong": 0,
-   "new_value_median_s": 3.32,
-   "new_value_calls": 1,
-   "new_value_usd_median": 0.0197
-  },
-  "baseline_wolfram": {
-   "n": 6,
-   "pass": 6,
-   "median_s": 8.5,
-   "usd_median": 0.0272,
-   "calls": 1
-  },
-  "baseline_all_3_sites": {
-   "n": 18,
-   "pass": 16,
-   "wrong": 2,
-   "median_s": 10.26,
-   "calls": 1.28,
-   "usd": 0.0206,
-   "wrong_note": "2 lispworks rows answered wrongly ('Not Found', wrong heading); the no-map baseline does not abstain"
-  },
-  "break_even_model": {
-   "method": "n* = ceil(M / (b - a)), M = first-contact cost - a (EXPERIMENT.md)",
-   "wall_tasks": 16,
-   "usd_tasks": 4,
-   "caveat": "One site, one shape, n=6 baseline rows: indicative only. The first-contact 83 s is mostly the one-off crawl."
-  },
-  "curve_for_chart": {
-   "first_contact_s": 83.2,
-   "per_task_s_atlas": 3.32,
-   "per_task_s_atlas_basis": "median of all 15 Atlas Wolfram new-value tasks",
-   "per_task_s_baseline": 8.5,
-   "per_task_s_baseline_basis": "median of 6 baseline Wolfram tasks",
-   "time_crossing_task": 16,
-   "cost_crossing_task": 4,
-   "alt": "Using the matched-5 Atlas median (3.58 s) instead, the time crossing is task 17.",
-   "label": "1 site, indicative"
+  "architecture": {
+    "nightly_replay_tasks": 102,
+    "replay_library": "atlas/eval/replay_lib.json",
+    "workflow": ".github/workflows/nightly-replay.yml",
+    "roadmap_not_built": [
+      "Model triager routing every task (retrieve / adapt / map+write / look / abstain)",
+      "Automatic self-improvement loop (today an engineer applies general fixes from escalation records)",
+      "Vision: screenshots to the model",
+      "Signed-in write actions with receipts",
+      "Desktop (UIA/AX/AT-SPI), mobile, closed apps"
+    ]
   }
- },
- "look_fallback": {
-  "status": "BUILT, merged in PR #126 (23 Nov), off by default (ATLAS_LOOK=1)",
-  "source": "atlas/docs/LOOK_EVAL_20261123.md (commits 309ecb9, 31fef8c)",
-  "model": "claude-sonnet-5-5 on the Claude Code subscription",
-  "task_set": "10 big-site tasks (docs.unity.com, HashiCorp, TensorFlow, MongoDB, Flutter, Spring)",
-  "before_ladder": {
-   "pass": 6,
-   "wrong": 0,
-   "abstain": 4
-  },
-  "ladder_v1": {
-   "pass": 7,
-   "wrong": 0,
-   "abstain": 3
-  },
-  "ladder_plus_general_fix": {
-   "pass": 8,
-   "n": 10,
-   "ci95": [
-    49,
-    94
-   ],
-   "wrong": 0,
-   "abstain": 2,
-   "composite_note": "Latest result per task across runs 1-3; not one frozen batch. 6/6 regression recheck passed."
-  },
-  "per_escalation_cost": {
-   "extra_calls_mean": 3.83,
-   "extra_s_mean": 17.7
-  },
-  "safety_example": "unity_manual: navigator proposed a title that was not on the page; grounding + verifier refused it (abstain, not wrong).",
-  "calls_total": 79,
-  "usd_notional": 2.73
- },
- "architecture": {
-  "built": [
-   "Deterministic crawl + no-model map (templates, fields, forms, actions, XHR), versioned candidate/active/retired",
-   "Model writes a Playwright script run(page, params) only when no saved script fits; guard + isolated runtime",
-   "Grounding (answer verbatim on page) + verifier quote check; verify or abstain",
-   "Saved scripts reused by exact task, task shape with slots, or a small match call; 0-call exact repeats",
-   "HTTP replay tier for simple pages (no browser)",
-   "Batch/parallel waves (4 workers, reuse-aware)",
-   "Look fallback ladder (text repair -> navigator -> direct answer -> abstain), every escalation logged (PR #126, off by default)",
-   "Escalation report CLI with overfit check (RSI input), nightly zero-call replay of 102 saved scripts on GitHub Actions"
-  ],
-  "roadmap_not_built": [
-   "Model triager routing every task (retrieve / adapt / map+write / look / abstain)",
-   "Automatic self-improvement loop (today an engineer applies general fixes from escalation records)",
-   "Vision: screenshots to the model (Atlas is text-only today)",
-   "Signed-in write actions with receipts",
-   "Desktop (UIA/AX/AT-SPI), mobile, closed apps"
-  ]
- },
- "live_demo_5site": {
-  "status": "complete",
-  "run": "run2",
-  "date": "2026-11-24 (Europe/London)",
-  "source": "run-results/summary.json (run 2), claude-ledger-run2.json",
-  "code": "Branch atlas/demo5-run, PR #128 (open, not merged): tasks on a8d6851 and 69583fe, warm re-check on f68167f, final head c68e093.",
-  "model": "claude-sonnet-5-5",
-  "summary": {
-   "sites": 5,
-   "sites_passed": 4,
-   "sites_not_verified": 1,
-   "wrong": 0,
-   "tasks": 7,
-   "tasks_passed": 5,
-   "tasks_not_verified": 1,
-   "tasks_stopped_by_budget": 1,
-   "zero_call_repeats": 4,
-   "repeats_attempted": 4,
-   "model_calls_total": 30,
-   "call_cap": 30,
-   "usd_notional_total": 0.947,
-   "sites_mapped_model_calls": 0,
-   "hallucinated_or_ungrounded": 0,
-   "failed_attempt_calls": 6
-  },
-  "timing_note": "Seconds of solve time in a fresh process. First visit = the first time Atlas sees the task (it writes and checks a script). Repeat = a later, separate process asking the identical task.",
-  "rows": [
-   {
-    "id": "wiki_birth",
-    "site": "Wikipedia",
-    "kind": "look up a fact",
-    "task": "Ada Lovelace's birth year",
-    "cold": {
-     "wall_s": 83.1,
-     "model_calls": 2,
-     "status": "pass",
-     "answer": "1815",
-     "path": "write",
-     "final_url": "https://en.wikipedia.org/wiki/Ada_Lovelace"
-    },
-    "warm": {
-     "wall_s": 0.73,
-     "model_calls": 0,
-     "status": "pass",
-     "answer": "1815",
-     "path": "exact",
-     "final_url": "https://en.wikipedia.org/wiki/Ada_Lovelace"
-    },
-    "note": "The repeat replayed the saved script with 0 model calls."
-   },
-   {
-    "id": "wiki_birth_gen",
-    "site": "Wikipedia",
-    "kind": "same question, new value",
-    "task": "Alan Turing's birth year (same wording, new name)",
-    "cold": null,
-    "warm": {
-     "wall_s": 3.11,
-     "model_calls": 1,
-     "status": "pass",
-     "answer": "1912",
-     "path": "shape",
-     "final_url": "https://en.wikipedia.org/wiki/Alan_Turing"
-    },
-    "note": "Reused the saved script with a new name; 1 verifier call because the value was new."
-   },
-   {
-    "id": "govuk_n1_download",
-    "site": "GOV.UK",
-    "kind": "download a file",
-    "task": "Download the Form N1 claim form PDF",
-    "cold": {
-     "wall_s": 19.6,
-     "model_calls": 4,
-     "status": "pass",
-     "answer": "N1_1026.pdf, 558,398 bytes",
-     "path": "write",
-     "final_url": "https://www.gov.uk/government/publications/form-n1-claim-form-cpr-part-7"
-    },
-    "warm": {
-     "wall_s": 1.07,
-     "model_calls": 0,
-     "status": "pass",
-     "answer": "N1_1026.pdf, 558,398 bytes",
-     "path": "exact",
-     "final_url": "https://www.gov.uk/government/publications/form-n1-claim-form-cpr-part-7"
-    },
-    "note": "Downloaded the real PDF; the repeat re-downloaded the same file (same checksum), and an independent download matched. An earlier attempt (6 calls) was blocked by Atlas's own network-safety check because of this test machine's proxy; an operator setting that is off by default let the download through."
-   },
-   {
-    "id": "tv_job",
-    "site": "Teaching Vacancies",
-    "kind": "search and read",
-    "task": "Top maths job in London: title, school, salary and closing date",
-    "cold": {
-     "wall_s": 104.46,
-     "model_calls": 3,
-     "status": "pass",
-     "answer": "Teacher of Maths, Acland Burghley School, Inner London Pay Scale, closes 1 December 2026 at 9am",
-     "path": "write",
-     "final_url": "https://teaching-vacancies.service.gov.uk/jobs/teacher-of-maths-c7ed908c-7724-47f0-99c9-1f3c13c3629c"
-    },
-    "warm": {
-     "wall_s": 5.07,
-     "model_calls": 0,
-     "status": "pass",
-     "answer": "Teacher of Maths, Acland Burghley School, Inner London Pay Scale, closes 1 December 2026 at 9am",
-     "path": "exact",
-     "final_url": "https://teaching-vacancies.service.gov.uk/jobs/teacher-of-maths-c7ed908c-7724-47f0-99c9-1f3c13c3629c"
-    },
-    "note": "All four values appear on the job page, and it is the first search result (checked independently)."
-   },
-   {
-    "id": "tv_job_gen",
-    "site": "Teaching Vacancies",
-    "kind": "same question, new value",
-    "task": "Same search for physics",
-    "cold": null,
-    "warm": {
-     "wall_s": 14.84,
-     "model_calls": 1,
-     "status": "not run",
-     "answer": null,
-     "path": null,
-     "final_url": null
-    },
-    "note": "Stopped by the 30-call budget before it finished; no answer given."
-   },
-   {
-    "id": "pihut_cart",
-    "site": "The Pi Hut",
-    "kind": "add to cart (no checkout)",
-    "task": "Add the cheapest in-stock HDMI cable to the cart and read the total",
-    "cold": {
-     "wall_s": 168.84,
-     "model_calls": 3,
-     "status": "pass",
-     "answer": "Raspberry Pi Mini-HDMI Cable, cart total £2.20",
-     "path": "write",
-     "final_url": "https://thepihut.com/cart"
-    },
-    "warm": {
-     "wall_s": 17.72,
-     "model_calls": 0,
-     "status": "pass",
-     "answer": "Raspberry Pi Mini-HDMI Cable, cart total £2.20",
-     "path": "exact",
-     "final_url": "https://thepihut.com/cart"
-    },
-    "note": "The store's own search confirms this is the cheapest in-stock HDMI cable; a £1.00 ribbon-cable parts kit was correctly skipped. Stopped at the cart; nothing was bought."
-   },
-   {
-    "id": "prezzo_avail",
-    "site": "Prezzo",
-    "kind": "fill a booking form (stop before booking)",
-    "task": "Available times, London Kensington, 2 guests, 4 Dec 2026, 19:00",
-    "cold": {
-     "wall_s": 145.36,
-     "model_calls": 10,
-     "status": "abstain",
-     "answer": null,
-     "path": "write",
-     "final_url": "https://www.prezzo.co.uk/London-Kensington/book-a-table?date=2026-12-04&time=1900&guests=2"
-    },
-    "warm": null,
-    "note": "Not verified, so Atlas gave no answer. After the form, the site jumps straight to 'Step 2 of 3: Your details' showing 19:00 without listing times, and the verifier would not accept that as an availability result. No details were entered and nothing was booked."
-   }
-  ],
-  "independent_checks": {
-   "www.gov.uk": "curl of the downloaded URL: HTTP 200, application/pdf, 558398 bytes, sha256 df556e868a2832f4d59f6b21490f238b53336f8fcda4e45987a9e8cc216ab4fe, starts %PDF-1.7 (identical to Atlas's download record)",
-   "teaching-vacancies.service.gov.uk": "curl of /jobs?keyword=maths&location=London: the first result is the job Atlas opened; all 4 returned values are on its page (curl text check)",
-   "thepihut.com": "store search API for 'hdmi cable': cheapest in-stock HDMI cable is 'Raspberry Pi Mini-HDMI Cable' £2.20; the only cheaper hit is 'DIY USB or HDMI Cable Parts - Ribbon Cable' £1.00 (parts, skipped). Final page /cart; no checkout",
-   "www.prezzo.co.uk": "scripts drive the widget (type_and_pick, pick_date, choose x3, then 'Check availability'); no details entered, nothing confirmed"
-  },
-  "caveats": [
-   "Five sites, one run each: a demonstration, not a benchmark.",
-   "Prezzo was not solved: Atlas gave no answer rather than a wrong one.",
-   "The 30-call budget stopped the physics follow-up and ruled out a second Pi Hut search.",
-   "GOV.UK needed an operator network setting on this test machine (off by default).",
-   "Code is in PR #128 (open, not merged).",
-   "Run 1 (23 Nov, earlier code) also verified 4/5 sites; this run replaces it."
-  ],
-  "score_text": {
-   "after_fixes": "4/5 sites verified, 0 wrong answers; Prezzo not verified (no answer given)",
-   "wrong": "0 hallucinated or ungrounded answers",
-   "repeats": "4/4 verified repeats replayed with 0 model calls"
-  }
- },
- "wrong_answer_history": {
-  "note": "None of these feed the headline numbers.",
-  "mongodb_answer_span": {
-   "rows": 5,
-   "model": "claude-sonnet",
-   "runs": [
-    "bs_small1 (1)",
-    "bs_rsi1 (4)"
-   ],
-   "cause": "answered 'New in version 5.0.' vs label '5.0' (grader: answer too long)",
-   "fix": "77a5f57, PR #125 (merged 23 Nov); bs_rsi2 6/6 after"
-  },
-  "shared_script_patch_bug": {
-   "rows": 3,
-   "run": "heldout5 r7",
-   "fix": "P6 3304edd, PR #121"
-  },
-  "eso_false_accept": {
-   "rows": 1,
-   "run": "dev3 full_fixed phase D",
-   "fix": "830e492 (main)"
-  },
-  "hydrogen_grader_denied": {
-   "rows": 11,
-   "run": "be_atlas_hyd1 (gemini-4-hydrogen)",
-   "cause": "grade_reason 'the page is denied' (grader access), not used"
-  }
- },
- "pr_status": {
-  "as_of": "2026-11-24 01:20 Europe/London",
-  "merged_to_main": [
-   120,
-   121,
-   122,
-   123,
-   124,
-   125,
-   126,
-   127
-  ],
-  "open_draft": [
-   128
-  ],
-  "open_draft_note": "#128: the upgraded pipeline used for the 24 Nov live five-site run (file downloads, network-safety check, calendar handling, verifier fixes)."
- },
- "grokbot_comparison": {
-  "date": "2026-11-24 (Europe/London)",
-  "arms": {
-   "baseline": {
-    "label": "Grok Bot",
-    "short": "Grok Bot"
-   },
-   "atlas": {
-    "label": "Grok Bot powered by Atlas",
-    "short": "With Atlas"
-   }
-  },
-  "arm_setup": {
-   "baseline": "{baseline} handled each task end to end with its own browser agent, starting fresh each time. Times run from dispatch until the report reached the parent agent, so they include a few seconds of orchestration overhead.",
-   "atlas": "{baseline} handed each task to Atlas. Atlas mapped the site (no model calls), then its script writer and verifier, which use Claude Sonnet 5.5, wrote and checked a script; repeats replayed the saved script. Fresh database at the start."
-  },
-  "sites": 4,
-  "phases": {
-   "warm_repeat": "The same question asked again after a first visit.",
-   "first_visit": "The first time the site is seen. Atlas has no map or script yet, and its time includes mapping the site.",
-   "follow_up": "A similar question with a new value: Alan Turing's birth year instead of Ada Lovelace's."
-  },
-  "rows": [
-   {
-    "id": "wiki_birth",
-    "site": "Wikipedia",
-    "task": "Ada Lovelace's birth year",
-    "answer": "1815",
-    "warm_repeat": {
-     "baseline": {
-      "wall_s": 38.12,
-      "model_calls": null,
-      "usd": null,
-      "status": "pass"
-     },
-     "atlas": {
-      "wall_s": 0.86,
-      "model_calls": 0,
-      "usd": 0,
-      "status": "pass",
-      "how": "exact replay, no model call",
-      "automap_s": null
-     },
-     "speedup": 44.33
-    },
-    "first_visit": {
-     "baseline": {
-      "wall_s": 21.98,
-      "model_calls": null,
-      "usd": null,
-      "status": "pass"
-     },
-     "atlas": {
-      "wall_s": 76.56,
-      "model_calls": 2,
-      "usd": 0.10295,
-      "status": "pass",
-      "how": "mapped the site, wrote and verified a script",
-      "automap_s": 69.634
-     },
-     "atlas_slower_by": 3.48
-    }
-   },
-   {
-    "id": "govuk_n1_download",
-    "site": "GOV.UK",
-    "task": "Download Form N1: file name, type and size",
-    "answer": "N1_1026.pdf (pdf, 558398 bytes)",
-    "warm_repeat": {
-     "baseline": {
-      "wall_s": 15.53,
-      "model_calls": null,
-      "usd": null,
-      "status": "pass"
-     },
-     "atlas": {
-      "wall_s": 1.61,
-      "model_calls": 0,
-      "usd": 0,
-      "status": "pass",
-      "how": "exact replay, no model call",
-      "automap_s": null
-     },
-     "speedup": 9.65
-    },
-    "first_visit": {
-     "baseline": {
-      "wall_s": 19.01,
-      "model_calls": null,
-      "usd": null,
-      "status": "pass"
-     },
-     "atlas": {
-      "wall_s": 35.74,
-      "model_calls": 2,
-      "usd": 0.045619,
-      "status": "pass",
-      "how": "mapped the site, wrote and verified a script",
-      "automap_s": 26.529
-     },
-     "atlas_slower_by": 1.88
-    }
-   },
-   {
-    "id": "tv_job",
-    "site": "Teaching Vacancies",
-    "task": "Top maths teaching job in London",
-    "answer": "Teacher of Maths, Acland Burghley School, Inner London Pay Scale, closes 1 December 2026 at 9am",
-    "warm_repeat": {
-     "baseline": {
-      "wall_s": 37.27,
-      "model_calls": null,
-      "usd": null,
-      "status": "pass"
-     },
-     "atlas": {
-      "wall_s": 2.02,
-      "model_calls": 0,
-      "usd": 0,
-      "status": "pass",
-      "how": "exact replay, no model call",
-      "automap_s": null
-     },
-     "speedup": 18.45
-    },
-    "first_visit": {
-     "baseline": {
-      "wall_s": 34.38,
-      "model_calls": null,
-      "usd": null,
-      "status": "pass"
-     },
-     "atlas": {
-      "wall_s": 93.3,
-      "model_calls": 4,
-      "usd": 0.133357,
-      "status": "pass",
-      "how": "mapped the site, wrote and verified a script",
-      "automap_s": 59.216
-     },
-     "atlas_slower_by": 2.71
-    }
-   },
-   {
-    "id": "pihut_cart",
-    "site": "The Pi Hut",
-    "task": "Cheapest in-stock HDMI cable, added to the cart",
-    "answer": "Raspberry Pi Mini-HDMI Cable, £2.20 (cart total £2.20)",
-    "warm_repeat": {
-     "baseline": {
-      "wall_s": 71.01,
-      "model_calls": null,
-      "usd": null,
-      "status": "pass"
-     },
-     "atlas": {
-      "wall_s": 15.62,
-      "model_calls": 0,
-      "usd": 0,
-      "status": "pass",
-      "how": "exact replay, no model call",
-      "automap_s": null
-     },
-     "speedup": 4.55
-    },
-    "first_visit": {
-     "baseline": {
-      "wall_s": 55.79,
-      "model_calls": null,
-      "usd": null,
-      "status": "pass"
-     },
-     "atlas": {
-      "wall_s": 140.87,
-      "model_calls": 3,
-      "usd": 0.146419,
-      "status": "pass",
-      "how": "mapped the site, wrote and verified a script",
-      "automap_s": 85.809
-     },
-     "atlas_slower_by": 2.53
-    }
-   }
-  ],
-  "follow_up": {
-   "site": "Wikipedia",
-   "task": "Alan Turing's birth year (same question, new name)",
-   "answer": "1912",
-   "baseline": {
-    "wall_s": 24.78,
-    "model_calls": null,
-    "usd": null,
-    "status": "pass"
-   },
-   "atlas": {
-    "wall_s": 3.36,
-    "model_calls": 1,
-    "usd": 0.021561,
-    "status": "pass",
-    "how": "reused the saved script with a new value",
-    "automap_s": null
-   },
-   "speedup": 7.38
-  },
-  "totals": {
-   "warm_repeat": {
-    "baseline": {
-     "total_wall_s": 161.93,
-     "median_wall_s": 37.695,
-     "verified": 4,
-     "wrong": 0,
-     "total_usd": null,
-     "model_calls": null
-    },
-    "atlas": {
-     "total_wall_s": 20.11,
-     "median_wall_s": 1.815,
-     "verified": 4,
-     "wrong": 0,
-     "total_usd": 0,
-     "model_calls": 0
-    }
-   },
-   "first_visit": {
-    "baseline": {
-     "total_wall_s": 131.16,
-     "median_wall_s": 28.18,
-     "verified": 4,
-     "wrong": 0,
-     "total_usd": null,
-     "model_calls": null
-    },
-    "atlas": {
-     "total_wall_s": 346.47,
-     "median_wall_s": 84.93,
-     "verified": 4,
-     "wrong": 0,
-     "total_usd": 0.428345,
-     "model_calls": 11
-    }
-   },
-   "all_runs": {
-    "atlas": {
-     "total_wall_s": 369.94,
-     "total_usd": 0.449906,
-     "model_calls": 12,
-     "runs": 9
-    },
-    "baseline": {
-     "total_wall_s": 317.87,
-     "total_usd": null,
-     "model_calls": null,
-     "runs": 9
-    }
-   }
-  },
-  "ratios": {
-   "warm_speedup_total": 8.05,
-   "warm_speedup_median": 20.77,
-   "first_visit_atlas_slower_total": 2.64,
-   "first_visit_atlas_slower_median": 3.01,
-   "follow_up_speedup": 7.38
-  },
-  "pricing_note": "Atlas cost is the API list-price equivalent reported by Claude Code for Atlas's Claude calls, not a cash charge. {baseline} does not report a per-run API price, so its cost is shown as not reported. Zero-call repeats cost $0.",
-  "windows": {
-   "atlas": "14:18:08–14:25:26 Europe/London (The Pi Hut rerun 14:40:55–14:43:32)",
-   "baseline": "14:27:35–14:33:46 Europe/London"
-  },
-  "code": "Atlas c68e093; The Pi Hut on 0728bb9 (a fix for pages that never go network-idle)",
-  "caveats": [
-   "One run per task on four live sites: a demonstration, not a large benchmark.",
-   "{baseline} times are end to end, from dispatch to the report reaching the parent agent, so they include a few seconds of orchestration overhead.",
-   "Atlas's first-visit time includes mapping the site with no model calls; {baseline} has no equivalent step.",
-   "Atlas's first Pi Hut attempt abstained (the cart page never went network-idle). After a fix to the wait logic, a fresh rerun on a new database passed; those are the Pi Hut numbers shown. Grading was not loosened and checkout stays blocked.",
-   "On its first Pi Hut visit {baseline} checked only page 1 of the search results (the price sort did not apply), but it chose the right item.",
-   "Every answer on both arms matched values checked independently on the live sites the same afternoon. Neither arm gave a wrong answer.",
-   "Nothing was purchased or booked; The Pi Hut task stops at the cart."
-  ]
- }
 }
