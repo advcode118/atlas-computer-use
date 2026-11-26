@@ -472,7 +472,8 @@ def run_in_browser(browser, run):
             # Long pages: the answer can sit past the 200,000-char read. Keep the body text around it for Atlas's own
             # grounding (full_text). Graders keep using final_text, so grading is unchanged.
             ans = str(out.get("answer") or "").strip()
-            fold = lambda x: " ".join(x.split()).casefold()
+            def fold(x):
+                return " ".join(x.split()).casefold()
             if ans and len(body) >= 200000 and fold(ans) not in fold(out["final_text"]):
                 around = page.evaluate(ANSWER_AROUND_JS, ans)
                 if around:

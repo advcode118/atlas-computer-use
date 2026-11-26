@@ -325,7 +325,7 @@ def test_rung_two_writes_one_script_saves_shape_and_discovers_pages(task, base, 
                                    "h1": "Lighting pipeline manual", "headings": ["Lighting pipeline manual"],
                                    "template": None}
     assert draft["stale_heal_pending"] == [base + "/manual.html"]
-    assert (store.EXPORT / site / "v2.json").exists()
+    assert (store.EXPORT / site.replace(":", "%3A") / "v2.json").exists()
     record, = records
     assert record.task_id == task["id"] and record.task == QUESTION and record.site == site
     assert (record.rung, record.outcome, record.reason) == (2, "script_fixed", "http_error")
@@ -450,7 +450,7 @@ def test_map_reuses_pending_version_without_changing_active_map(task, base, scri
         assert p["title"] == ("Guide " + "x" * 130)[:120]
         assert p["headings"] == [("Chapter " + "y" * 130)[:120]]
         assert p["h1"] == p["headings"][0]
-    assert json.loads((store.EXPORT / site / f"v{pending['version']}.json").read_text()) == draft
+    assert json.loads((store.EXPORT / site.replace(":", "%3A") / f"v{pending['version']}.json").read_text()) == draft
 
 
 def test_spa_same_document_navigation_uses_loaded_content(task, monkeypatch):

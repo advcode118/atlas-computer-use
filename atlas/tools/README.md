@@ -1,7 +1,8 @@
 # Atlas page-text tools
 
 Run these commands from the repository root with the Python project dependencies
-installed. The tools use the grader from this checkout; they do not call a model.
+installed. Grading uses the read-only CU benchmark checkout (`ATLAS_CU_ROOT`,
+defaulting to the sibling `cuo-tip3`); the tools do not call a model.
 
 ### `rescore_whole_page.py`
 
@@ -24,7 +25,7 @@ python atlas/tools/rescore_whole_page.py --heldout-dir /path/to/local-heldout5 r
 ### `rescore_dev3_stored.py`
 
 Compare old and current cap grades for stored dev3 JSONL files, using the
-bundled dev3 tasks and either top-level or `last_run` observations. Prints
+dev3 tasks from that checkout and either top-level or `last_run` observations. Prints
 counts and grade flips per file. Rows stored at the old 8,000-character cap
 cannot recover text beyond it.
 
@@ -40,7 +41,7 @@ input is a JSON array of objects with `url`, `headings` (strings), `text` (body)
 and `targets` (triples of set name, task ID, expected answer).
 
 ```sh
-python atlas/tools/page_sizes.py --observations tests/fixtures/atlas_page_sizes.json --output /path/to/page_sizes.json
+python atlas/tools/page_sizes.py --observations atlas/tests/fixtures/atlas_page_sizes.json --output /path/to/page_sizes.json
 ```
 
 Explicit `--live` mode requires Playwright Chromium and a network connection.

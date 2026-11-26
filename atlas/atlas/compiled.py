@@ -152,7 +152,7 @@ def answer_around(full: str, ans, width: int = 3000) -> str:
 def page_full(root: Node) -> str:
     """The whole main || body text (Atlas's own grounding on long pages; graders read page_text)."""
     main = next((n for n in walk(root) if n.tag == "main"), None) or next((n for n in walk(root) if n.tag == "body"), root)
-    return "\n".join(norm(l) for l in text_of(main).split("\n") if l.strip())[:400000]
+    return "\n".join(norm(line) for line in text_of(main).split("\n") if line.strip())[:400000]
 
 
 def selector_for(n: Node) -> dict:
@@ -627,4 +627,3 @@ def same_answer(a, b) -> bool:
 
 def dumps(entry: dict) -> str:
     return json.dumps(entry, ensure_ascii=False)
-

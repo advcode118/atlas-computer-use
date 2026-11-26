@@ -13,7 +13,6 @@ python -m eval.shape_eval --model gpt-6.1-sol [--phases A,B,C,D] [--tasks ids] [
 from __future__ import annotations
 
 import argparse
-import os
 import json
 import os
 import shutil

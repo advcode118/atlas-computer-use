@@ -1584,6 +1584,8 @@ def solve_script(task: dict, model: str, max_writes: int = 3, verify_model: str 
                 tick("write_wait", t)
             try:
                 r = f.result()
+            except (llm.BudgetExceeded, llm.NotSubscription):
+                raise
             except Exception as e:  # noqa: BLE001 - one speculative/parallel writer failing must not abort the solve
                 out["errors"].append(f"parallel writer: {type(e).__name__}: {str(e)[:200]}")
                 feedback = "\n\nAnother writer call failed. Return corrected code for this task."
@@ -1591,6 +1593,8 @@ def solve_script(task: dict, model: str, max_writes: int = 3, verify_model: str 
         else:
             try:
                 r, phase = write_call(feedback), "write_llm"
+            except (llm.BudgetExceeded, llm.NotSubscription):
+                raise
             except Exception as e:  # noqa: BLE001 - model backend failure: record it instead of crashing the task
                 out["errors"].append(f"writer: {type(e).__name__}: {str(e)[:200]}")
                 break
@@ -1606,4 +1610,4 @@ def solve_script(task: dict, model: str, max_writes: int = 3, verify_model: str 
         feedback = got
     for g, _ in first:
         charge_late(g)
-    return done()
+    return finish_failure(shot)

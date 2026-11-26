@@ -516,6 +516,50 @@ def _lock_activation(c, site: str) -> int | None:
     return r[0] if r else None
 
 
+@_retry(unique=True)
+def save_look_candidate(site, prepare) -> int:
+    """Merge discoveries into the site's single pending LOOK candidate without changing the active map."""
+    validate_export_key(site)
+    with tx() as c:
+        parent = _lock_activation(c, site)
+        pending = None
+        rows = c.execute("SELECT version, parent, map_json FROM versions WHERE site=? AND status='candidate' "
+                         "ORDER BY version DESC", (site,)).fetchall()
+        for v, source, body in rows:
+            candidate = json.loads(body)
+            if candidate.get("look_discoveries") and v != parent:
+                pending, parent, current = v, source, candidate
+                break
+        previous = _map_conn(c, site, parent) if parent is not None else None
+        m, added = prepare(current if pending is not None else previous)
+        if not added:
+            return 0
+        v = pending if pending is not None else (
+            (c.execute("SELECT MAX(version) FROM versions WHERE site=?", (site,)).fetchone()[0] or 0) + 1)
+        m = {**m, "version": v, "parent": parent}
+        body = json.dumps(m, sort_keys=True)
+        sha = hashlib.sha256(body.encode()).hexdigest()[:12]
+        if pending is None:
+            notes = ["LOOK discovered pages; review pending URL types before activation"]
+            c.execute("INSERT INTO versions VALUES(?,?,?,?,?,?,?,?,?,?)",
+                      (site, v, parent, "candidate", now(), sha, body, json.dumps(notes),
+                       json.dumps(template_diff(previous, m)), 0.0))
+        else:
+            c.execute("UPDATE versions SET sha=?, map_json=? WHERE site=? AND version=? AND status='candidate'",
+                      (sha, body, site, v))
+        _event(c, site, v, "look_discoveries", str(added))
+        out = EXPORT_PRIVATE if "#" in site else EXPORT
+        atomic_write_text(out.joinpath(site.replace(":", "%3A"), f"v{v}.json"), json.dumps(m, indent=1))
+        return added
+
+
+def pending_map(site: str) -> dict | None:
+    with _borrowed() as c:
+        r = c.execute("SELECT map_json FROM versions WHERE site=? AND status='candidate' "
+                      "ORDER BY version DESC LIMIT 1", (site,)).fetchone()
+        return json.loads(r[0]) if r else None
+
+
 @_retry
 def activate(site: str, version: int, reason: str = "verified"):
     with tx() as c:

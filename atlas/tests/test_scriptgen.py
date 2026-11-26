@@ -160,10 +160,13 @@ def _patch_env(monkeypatch, tmp_path):
     monkeypatch.setattr(sg, "off_site_urls", lambda code, site: [])
     monkeypatch.setattr(sg, "write_file", lambda site, task, code, tag: str(tmp_path / "p.py"))
     monkeypatch.setattr(sg, "reuse_check", lambda *a, **k: None)
-    monkeypatch.setattr(sg, "_verify", lambda *a, **k: {"verdict": "pass", "answer_span": ""})
-    monkeypatch.setattr(store, "update_shape_script", lambda *a: calls.append(a))
-    run_fn = lambda p, pa: {"answer": "Template Mixins", "final_url": "https://dlang.org/spec/template-mixin.html",
-                            "final_text": "Template Mixins"}
+    monkeypatch.setattr(sg, "_verify", lambda *a, **k: {"verdict": "pass", "answer_span": "Template Mixins"})
+    monkeypatch.setattr(store, "update_shape_script", lambda *a, **k: calls.append(a))
+
+    def run_fn(p, pa):
+        return {"answer": "Template Mixins", "final_url": "https://dlang.org/spec/template-mixin.html",
+                "final_text": "Template Mixins"}
+
     entry = {"path": str(src), "key": "k1", "fixed": {}}
     task = {"task": "On dlang.org open the chapter on template mixins", "id": "t"}
     return sg, calls, run_fn, entry, task
