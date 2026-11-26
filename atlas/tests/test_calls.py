@@ -239,6 +239,25 @@ def test_batch_match_nobody_used_stays_in_the_batch_total(world, monkeypatch):
     assert rs[0]["usd"] == pytest.approx(0.002) and rs[0]["wasted_usd"] == pytest.approx(0.002)
 
 
+def test_shape_eval_batch_rows_carry_their_batch_match_share(world, monkeypatch):
+    """shape_eval --batch writes a row only after solve_batch settled the batch match call it used."""
+    import eval.dev3
+    import eval.fault
+    from eval import shape_eval
+    world.seed()
+    _batch_on(monkeypatch)
+    monkeypatch.setattr(eval.dev3, "grade", lambda task, r: {"pass": True, "reason": "fake"})
+    monkeypatch.setattr(eval.fault, "fault_of", lambda task, r, ok: (None, None))
+    k1 = next(s["key"] for s in store.shapes_for(SITE) if s["shape"].startswith("price"))
+    world.match = {"key": k1, "params": {"title": "Soumission"}}
+    t = {**world.task("How much is 'Soumission' to buy?", "new"), "variant": "original", "base_id": "new",
+         "kind": "value"}
+    rows = []
+    shape_eval.batch_phase([t], "B", "fake", 1, rows.append)
+    assert len(rows) == 1 and rows[0]["match"]["by"] == "batch" and "batch" not in rows[0]
+    assert rows[0]["usd"] == pytest.approx(0.002 + 0.005) and rows[0]["llm_calls"] == pytest.approx(2)
+
+
 # --- 2. speculative overlap ---------------------------------------------------------------------------------------
 
 def test_spec_guess_needs_every_example_value_in_the_task():

@@ -96,9 +96,23 @@ def run_one(task: dict, phase: str, model: str) -> dict:
             # CLI startup beyond the model's API time; exact only when tasks run one at a time (--batch 0).
             "cli_overhead_s": round(llm.claude_overhead_s() - cli0, 2),
             "shape_key": r.get("shape_key"), "shape": r.get("shape"), "params": r.get("params"),
-            "match": r.get("match"), "shapes_seen": r.get("shapes_seen"), "errors": (r.get("errors") or [])[-4:],
+            "match": r.get("match"), "match_batch_call": r.get("match_batch_call"),
+            "shapes_seen": r.get("shapes_seen"), "errors": (r.get("errors") or [])[-4:],
             "grade_reason": g.get("reason"), "fault": fault, "external": external,
             "ts": time.strftime("%Y-%m-%dT%H:%M:%S")}
+
+
+def batch_phase(todo: list[dict], ph: str, model: str, concurrency: int, record) -> None:
+    """One phase through solve_batch. With ATLAS_MATCH_BATCH=1 rows are recorded only once solve_batch has settled
+    the batch match calls, so each row has its share of the calls it used."""
+    from atlas import batch
+    from atlas.scriptgen import MATCH_BATCH_ON
+    defer = MATCH_BATCH_ON()
+    rs = batch.solve_batch(todo, model, concurrency=concurrency, per_site=2,
+                           solve=lambda t: run_one(t, ph, model) if defer else record(run_one(t, ph, model)))
+    for r in rs if defer else []:
+        if "phase" in r:  # a crashed solve (spend cap, lost login) is not a row, as without batch matching
+            record({k: v for k, v in r.items() if k != "batch"})
 
 
 def _pct(xs, q):
@@ -197,10 +211,8 @@ def main() -> None:
         if spent() - start_spent >= a.max_usd:
             print(f"STOP: run spent ${spent() - start_spent:.4f} >= ${a.max_usd}", flush=True)
             break
-        from atlas import batch
         t_ph = time.perf_counter()
-        batch.solve_batch(todo, a.model, concurrency=a.batch, per_site=2,
-                          solve=lambda t, ph=ph: record(run_one(t, ph, a.model)))
+        batch_phase(todo, ph, a.model, a.batch, record)
         walls[ph] = round(time.perf_counter() - t_ph, 1)
         print(f"phase {ph} done in {walls[ph]:.0f}s", flush=True)
     for ph in ([] if a.batch else a.phases.split(",")):
