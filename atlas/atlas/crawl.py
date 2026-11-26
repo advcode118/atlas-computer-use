@@ -180,7 +180,8 @@ class CrawlRequestPolicy:
         if document or self.probe_origin:
             return probe_request_allowed(method, url, self.allow, self.deny, self.robots,
                                          page_url=self.probe_origin or self.navigation_origin)
-        if method not in ("GET", "HEAD", "OPTIONS") or _origin(url) != _origin(self.document_url):
+        if (method not in ("GET", "HEAD", "OPTIONS") or _origin(url) != _origin(self.document_url)
+                or DESTRUCTIVE_FORM_ACTION.search(url)):
             return False
         return self.robots.allowed(url)
 

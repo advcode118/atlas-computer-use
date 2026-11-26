@@ -1224,7 +1224,7 @@ def test_crawl_blocks_redirect_targets_before_requesting_them(monkeypatch):
             }
             body = (b"User-agent: *\nDisallow: /private\n" if self.path == "/robots.txt" else
                     b'<title>Demo</title><form action="/results"><input name="q" type="search"></form>'
-                    b'<img src="/asset"><iframe src="/frame"></iframe>'
+                    b'<img src="/asset"><img src="/account/delete"><iframe src="/frame"></iframe>'
                     b'<script>window.open("/popup");fetch("/write", {method: "POST"}).catch(()=>{})</script>')
             if self.path in redirects:
                 self.send_response(302)
@@ -1258,7 +1258,7 @@ def test_crawl_blocks_redirect_targets_before_requesting_them(monkeypatch):
 
     assert [p["url"] for p in result["pages"]] == [base + "/ok"]
     assert {"/allowed", "/next", "/ok", "/deny", "/robot", "/offsite", "/results", "/asset"} <= set(requested)
-    assert not {"/forbidden", "/private", "/outside", "/frame", "/popup", "/write"} & set(requested)
+    assert not {"/forbidden", "/private", "/outside", "/frame", "/popup", "/write", "/account/delete"} & set(requested)
     assert result["probes"][0]["landing_rejected"] == "redirected outside crawl policy"
 
 
