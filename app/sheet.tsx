@@ -101,13 +101,13 @@ export function Sheet() {
   }, [open]);
 
   function show(next: string) {
-    const url = `/?open=${encodeURIComponent(next)}`;
+    const url = `?open=${encodeURIComponent(next)}`;
     window.history.pushState({ open: next }, "", url);
     setOpen(next);
   }
 
   function closeDisplay() {
-    window.history.pushState({ open: null }, "", "/");
+    window.history.pushState({ open: null }, "", window.location.pathname);
     setOpen(null);
   }
 
