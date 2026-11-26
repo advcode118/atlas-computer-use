@@ -28,7 +28,11 @@ _EVALUATE_TIMEOUT_S = 5
 _LAND_TIMEOUT_S = 0.8
 # Headings are kept in front of the body. A 4000-character body prefix
 # dropped RFC section headings that sit further down the same page.
-_PAGE_TEXT_CAP = 8000
+# The graded page read is capped at PAGE_TEXT_GRADE_CAP (200k chars since 23 Nov 2026,
+# was 8000; same for every arm). format_run_result keeps that much so the runtime verdict
+# and offline replay judge the same text as the other arms; model_visible_script_result
+# budgets what a model actually sees (MAX_SNAPSHOT_CHARS).
+from bench.measurement import PAGE_TEXT_GRADE_CAP  # noqa: E402
 
 PASS = "PASS"
 FAIL = "FAIL"
@@ -121,7 +125,7 @@ _PAGE_EVIDENCE_JS = r"""() => {
     // Attribute text. The IDL property resolves relative and protocol-relative hrefs.
     canonical: link ? (link.getAttribute("href") || "") : "",
     h1: h1 ? (h1.innerText || h1.textContent || "") : "",
-    text: raw.slice(0, 8000),
+    text: raw.slice(0, __GRADE_CAP__),
     headings: Array.from(document.querySelectorAll("h1, h2, h3, h4, h5, h6")).slice(0, 400).map((node) => {
       return (node.innerText || node.textContent || "").replace(/\s+/g, " ").trim().slice(0, 160);
     }).filter(Boolean),
@@ -129,6 +133,8 @@ _PAGE_EVIDENCE_JS = r"""() => {
     links
   };
 }"""
+_PAGE_EVIDENCE_JS = _PAGE_EVIDENCE_JS.replace("__GRADE_CAP__", str(PAGE_TEXT_GRADE_CAP))
+
 
 from bench.script_helpers import HelperCall, is_helper_call, parse_helper_call, run_helper, wrap_evaluate
 from bench.stagehand_local import context_browser
@@ -1965,7 +1971,7 @@ def format_run_result(
     if h1:
         payload["h1"] = h1
     if text:
-        payload["text"] = text[:_PAGE_TEXT_CAP]
+        payload["text"] = text[:PAGE_TEXT_GRADE_CAP]
     if selector_text:
         payload["selector_text"] = selector_text
     shown_controls = []
@@ -2168,7 +2174,7 @@ async def _evaluate_value(page, source: str):
 
 
 def page_text_from_evidence(data: dict | None) -> str:
-    """The page the script left: headings, then the body, capped.
+    """The page the script left: headings, then the body, capped at PAGE_TEXT_GRADE_CAP.
 
     The evidence judge and the shared check both read this string. A heading
     that is on the page stays in the text when the body prefix is only the
@@ -2187,7 +2193,7 @@ def page_text_from_evidence(data: dict | None) -> str:
             text = f"{text}\n{body}"
     else:
         text = body
-    return text[:_PAGE_TEXT_CAP]
+    return text[:PAGE_TEXT_GRADE_CAP]
 
 
 def text_from_page_read(value) -> str:

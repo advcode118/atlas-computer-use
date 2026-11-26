@@ -3,5 +3,11 @@ data/*.db
 __pycache__/
 data/crawl_*.json
 data/auth/
+data/escalations/
 maps_private/
 eval/bench_scripts_timeout/
+# failure bundles (eval/bundles.py): run outputs stay local; keep the dir and a future index file
+eval/bundles/*
+!eval/bundles/.gitkeep
+!eval/bundles/index.json
+!eval/bundles/LATEST.md

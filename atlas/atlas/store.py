@@ -2,6 +2,7 @@
 
 status: candidate (written, not serving) → active (serving) → retired (superseded) | rolled_back (pointer moved
 away from it by a rollback). Each version stores its uncertainty notes and a per-template diff vs its parent.
+The pending LOOK discovery candidate can be updated until it leaves candidate status.
 Lookup: FTS5 over generated actions + a URL→template regex table, both rebuilt on activation.
 
 Backends (21 Nov): ATLAS_DB_URL=postgresql://... puts the library in a shared Postgres (psycopg, optional dependency);
@@ -365,6 +366,53 @@ def save(site: str, m: dict, parent: int | None, notes: list[str], cost: float, 
     return v
 
 
+@_retry(unique=True)
+def save_look_candidate(site, prepare) -> int:
+    """Merge discoveries into the site's single pending LOOK candidate without changing the active map."""
+    with tx() as c:
+        if isinstance(c, PG):
+            c.execute("SELECT pg_advisory_xact_lock(hashtext(?))", (f"atlas_look:{site}",))
+            lock = " FOR UPDATE"
+        else:
+            c.execute("BEGIN IMMEDIATE")
+            lock = ""
+        pending = None
+        active = c.execute("SELECT version FROM active WHERE site=?", (site,)).fetchone()
+        parent = active[0] if active else None
+        rows = c.execute("SELECT version, parent, map_json FROM versions WHERE site=? AND status='candidate' "
+                         "ORDER BY version DESC" + lock, (site,)).fetchall()
+        for v, source, body in rows:
+            candidate = json.loads(body)
+            if candidate.get("look_discoveries") and v != parent:
+                pending, parent, current = v, source, candidate
+                break
+        base = c.execute("SELECT map_json FROM versions WHERE site=? AND version=?", (site, parent)).fetchone()
+        previous = json.loads(base[0]) if base else None
+        m, added = prepare(current if pending is not None else previous)
+        if not added:
+            return 0
+        v = pending if pending is not None else (
+            (c.execute("SELECT MAX(version) FROM versions WHERE site=?", (site,)).fetchone()[0] or 0) + 1)
+        m = {**m, "version": v, "parent": parent}
+        body = json.dumps(m, sort_keys=True)
+        sha = hashlib.sha256(body.encode()).hexdigest()[:12]
+        if pending is None:
+            notes = ["LOOK discovered pages; review pending URL types before activation"]
+            c.execute("INSERT INTO versions VALUES(?,?,?,?,?,?,?,?,?,?)",
+                      (site, v, parent, "candidate", now(), sha, body, json.dumps(notes),
+                       json.dumps(template_diff(previous, m)), 0.0))
+        else:
+            c.execute("UPDATE versions SET sha=?, map_json=? WHERE site=? AND version=? AND status='candidate'",
+                      (sha, body, site, v))
+        _event(c, site, v, "look_discoveries", str(added))
+        out = (EXPORT_PRIVATE if "#" in site else EXPORT) / site
+        out.mkdir(parents=True, exist_ok=True)
+        temp = out / f"v{v}.json.tmp"
+        temp.write_text(json.dumps(m, indent=1), encoding="utf-8")
+        temp.replace(out / f"v{v}.json")
+        return added
+
+
 def get(site: str, version: int | None = None) -> dict | None:
     c = conn()
     if version is None:
@@ -379,6 +427,12 @@ def get(site: str, version: int | None = None) -> dict | None:
 def active_version(site: str) -> int | None:
     r = conn().execute("SELECT version FROM active WHERE site=?", (site,)).fetchone()
     return r[0] if r else None
+
+
+def pending_map(site: str) -> dict | None:
+    r = conn().execute("SELECT map_json FROM versions WHERE site=? AND status='candidate' "
+                       "ORDER BY version DESC LIMIT 1", (site,)).fetchone()
+    return json.loads(r[0]) if r else None
 
 
 @_retry
