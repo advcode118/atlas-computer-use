@@ -9,7 +9,7 @@ export function Mark() {
       <path d="M4 17 11 5 18 14" fill="none" stroke="var(--muted)" strokeWidth="1.5" />
       <circle cx="4" cy="17" r="2.5" fill="var(--text)" />
       <circle cx="11" cy="5" r="2.5" fill="var(--text)" />
-      <circle cx="18" cy="14" r="2.5" fill="var(--reuse)" />
+      <circle cx="18" cy="14" r="2.5" fill="var(--first)" />
     </svg>
   );
 }
@@ -50,7 +50,8 @@ export function SiteFooter() {
   return (
     <footer className="foot lab">
       <span>
-        Data: atlas/eval/results/{ROWS.source.sol} and {ROWS.source.n15}. Rebuild with python data/build_rows.py.
+        Data: atlas/eval/results/{ROWS.source.sol}, {ROWS.source.n15}, {ROWS.source.bu}, {ROWS.source.nomap}, {ROWS.source.replay}, {ROWS.source.parallel},{" "}
+        {ROWS.source.parallel_replay}, {ROWS.source.parallel_paid}, {ROWS.source.full_bench}, {ROWS.source.mapping}. Rebuild with python data/build_rows.py.
       </span>
       <a href={REPO}>source</a>
     </footer>

@@ -5,7 +5,7 @@
  */
 import rowsJson from "./rows.json";
 
-export const REPO = "https://github.com/advcode118/alexs-computeruseoptimisation";
+export const REPO = "https://github.com/advcode118/atlas-computer-use";
 
 /** [phase, site, latency_s, correct, external, false_accept, path, usd, llm_calls, automap_s] */
 export type Row = [string, string, number, number, number, number, string, number, number, number];
@@ -31,6 +31,9 @@ export type Baseline = {
   note: string;
 };
 
+/** [site, templates, cost_usd, crawl_s, bot_challenged] */
+export type MappingRow = [string, number, number, number, boolean];
+
 export const ROWS = rowsJson as unknown as {
   source: Record<string, string>;
   sol: Row[];
@@ -38,6 +41,8 @@ export const ROWS = rowsJson as unknown as {
   bu: Row[];
   failures: Failure[];
   baselines: Baseline[];
+  mapping: MappingRow[];
+  mappingTotals: { sites: number; usd: number; minutes: number };
 };
 
 export const PHASE_LABEL: Record<string, string> = {
@@ -47,7 +52,7 @@ export const PHASE_LABEL: Record<string, string> = {
   D: "D · exact repeat",
 };
 
-/** dev3_shape_gpt-6.1-sol_full_fixed.md — pass excludes external rows. */
+/** dev3_shape_gpt-6.1-sol_full_fixed.md — pass excludes external rows; sites were pre-mapped. */
 export const LADDER = [
   { phase: "A · first write", pass: "36/36", median: 14.9, p90: 24.1, calls: 2.27, usd: 0.0179, reused: "0 of 40" },
   { phase: "B · reworded", pass: "36/36", median: 4.2, p90: 13.9, calls: 1.87, usd: 0.0089, reused: "30 of 38" },
@@ -55,7 +60,7 @@ export const LADDER = [
   { phase: "D · exact repeat", pass: "35/36", median: 1.4, p90: 7.1, calls: 0.25, usd: 0.0012, reused: "34 of 40" },
 ];
 
-/** replay bench (atlas/LOG.md, 21 Nov): 70 exact replays, 0 model calls. */
+/** replay_bench.md: 70 zero-call rows per runtime; 4 of 74 candidates needed a model and were excluded. */
 export const REPLAY = [
   { runtime: "cold, media loaded", median: 2.2, mean: 4.07, p90: 6.72 },
   { runtime: "cold, media blocked", median: 2.09, mean: 2.91, p90: 5.3 },
@@ -63,34 +68,20 @@ export const REPLAY = [
   { runtime: "warm + HTTP replay", median: 0.73, mean: 1.61, p90: 3.58 },
 ];
 
-/** speed_round_20261121.md + full_bench_20261121.md */
+/** parallel_bench.md + parallel_bench_replay.jsonl + full_bench_20261121.md */
 export const PARALLEL = [
-  { what: "exact replays · 188 rows", seq: 337.6, batch: 112.3 },
-  { what: "paid B/C tasks · 16 rows", seq: 91.9, batch: 31.2 },
-  { what: "full bench A–D · 151 rows", seq: 2630, batch: 795 },
+  { what: "replay workload · 212 rows", detail: "188 zero-call · 24 fallback/timeout", seq: 337.6, batch: 112.3 },
+  { what: "paid B/C tasks · 16 rows", detail: "16/16 passed in both arms", seq: 91.9, batch: 31.2 },
+  { what: "full bench A–D · 151 rows", detail: "131/151 vs 132/151 · 3 grades differed", seq: 2630, batch: 795 },
 ];
 
-/** Mapping log, dev3 (30 sites, $5.41 total, 112.5 min crawling). */
-export const MAPPING: [string, number, number, number][] = [
-  ["blazedemo.com", 3, 0.013, 29.9],
-  ["dev.mysql.com", 1, 0.026, 189.0],
-  ["shakespeare.mit.edu", 7, 0.034, 250.9],
-  ["docs.godotengine.org", 2, 0.037, 215.9],
-  ["fileformat.info", 4, 0.041, 168.7],
-  ["demoqa.com", 17, 0.111, 199.2],
-  ["commonmark.org", 17, 0.16, 428.5],
-  ["erlang.org", 20, 0.23, 247.4],
-  ["metacpan.org", 25, 0.29, 207.1],
-  ["archlinux.org", 40, 0.416, 255.0],
-  ["learn.microsoft.com", 30, 0.537, 430.4],
-  ["specifications.freedesktop.org", 52, 0.717, 301.9],
-];
+/** Latest row per site in dev3_maps.jsonl, generated into rows.json by data/build_rows.py. */
+export const MAPPING = ROWS.mapping;
 
 /** new15_20261122.md (claude-opus). */
 export const NEW15 = {
   mappingMean: 197,
   scriptMean: 28,
-  firstVisitMean: 226,
   variantMedian: 11,
   repeatMedian: 4,
 };

@@ -8,11 +8,13 @@ import {
   useMemo,
   useRef,
   useState,
+  type FocusEvent,
   type HTMLAttributes,
+  type KeyboardEvent,
   type PointerEvent,
   type ReactNode,
 } from "react";
-import type { Failure, Row } from "@/data/atlas";
+import type { Baseline, Failure, MappingRow, Row } from "@/data/atlas";
 
 /* ───────── tooltip ───────── */
 
@@ -56,30 +58,45 @@ function useTip(title: string, rows: TipRow[]) {
   return {
     onPointerMove: (e: PointerEvent) => set({ title, rows, x: e.clientX, y: e.clientY }),
     onPointerLeave: () => set(null),
+    onFocus: (e: FocusEvent) => {
+      const r = e.currentTarget.getBoundingClientRect();
+      set({ title, rows, x: r.left + r.width / 2, y: r.bottom });
+    },
+    onBlur: () => set(null),
+    onKeyDown: (e: KeyboardEvent) => {
+      if (e.key === "Escape") {
+        set(null);
+        e.stopPropagation();
+      }
+    },
   };
 }
 
 function Tip({ title, rows, children }: { title: string; rows: TipRow[]; children: ReactNode }) {
   const h = useTip(title, rows);
-  return <g {...h}>{children}</g>;
+  return <g tabIndex={0} {...h}>{children}</g>;
 }
 
 function TipDiv({ title, rows, ...rest }: { title: string; rows: TipRow[] } & HTMLAttributes<HTMLDivElement>) {
   const h = useTip(title, rows);
-  return <div {...rest} {...h} />;
+  return <div tabIndex={0} {...rest} {...h} />;
 }
 
 /** Width of the chart box; starts at a typical desktop width so the server renders a real chart. */
 function useWidth<T extends HTMLElement>(initial: number) {
   const ref = useRef<T>(null);
   const [w, setW] = useState(initial);
+  const [measured, setMeasured] = useState(false);
   useEffect(() => {
     if (!ref.current) return;
-    const ro = new ResizeObserver(([e]) => setW(Math.round(e.contentRect.width)));
+    const ro = new ResizeObserver(([e]) => {
+      setW(Math.round(e.contentRect.width));
+      setMeasured(true);
+    });
     ro.observe(ref.current);
     return () => ro.disconnect();
   }, []);
-  return [ref, w] as const;
+  return [ref, w, measured] as const;
 }
 
 const median = (xs: number[]) => {
@@ -88,13 +105,14 @@ const median = (xs: number[]) => {
   return n % 2 ? s[(n - 1) / 2] : (s[n / 2 - 1] + s[n / 2]) / 2;
 };
 
-function Ticks({ ticks, x, y, h, fmt }: { ticks: number[]; x: (v: number) => number; y: number; h: number; fmt: (v: number) => string }) {
+function Ticks({ ticks, x, y, h, w, fmt }: { ticks: number[]; x: (v: number) => number; y: number; h: number; w: number; fmt: (v: number) => string }) {
+  const anchorFor = (pos: number): "start" | "middle" | "end" => (pos < 24 ? "start" : pos > w - 32 ? "end" : "middle");
   return (
     <>
       {ticks.map((t) => (
         <g key={t}>
           <line x1={x(t)} x2={x(t)} y1={0} y2={h} stroke="var(--line)" />
-          <text x={x(t)} y={y} textAnchor="middle" fill="var(--muted)" fontSize={10.5}>
+          <text x={x(t)} y={y} textAnchor={anchorFor(x(t))} fill="var(--muted)" fontSize={10.5}>
             {fmt(t)}
           </text>
         </g>
@@ -109,7 +127,7 @@ const PH: Record<string, string> = { A: "A · first write", B: "B · reworded", 
 const LANES = ["A", "B", "C", "D", "BU"];
 
 export function Swarm({ rows }: { rows: Row[] }) {
-  const [ref, W] = useWidth<HTMLDivElement>(1180);
+  const [ref, W, measured] = useWidth<HTMLDivElement>(1180);
   const svgRef = useRef<SVGSVGElement>(null);
   const animated = useRef(false);
   const narrow = W < 640;
@@ -130,14 +148,30 @@ export function Swarm({ rows }: { rows: Row[] }) {
         .map((d) => ({ d, px: x(d[2]), dy: 0 }))
         .sort((a, b) => a.px - b.px);
       const placed: typeof pts = [];
+      const step = r * 2 + 1.2;
+      const maxDy = Math.max(0, rowH / 2 - r - 5);
+      const candidates: number[] = [];
+      for (let k = 0; ; k++) {
+        const dy = (k % 2 ? 1 : -1) * Math.ceil(k / 2) * step;
+        if (Math.abs(dy) > maxDy) break;
+        candidates.push(dy);
+      }
       for (const o of pts) {
-        for (let k = 0; k <= 30; k++) {
-          const dy = (k % 2 ? 1 : -1) * Math.ceil(k / 2) * (r * 2 + 1.2);
-          if (!placed.some((p) => Math.abs(p.px - o.px) < r * 2 + 1 && Math.abs(p.dy - dy) < r * 2 + 1)) {
-            o.dy = dy;
+        let bestDy = 0;
+        let bestCollisions = Infinity;
+        for (const dy of candidates) {
+          const collisions = placed.filter((p) => Math.abs(p.px - o.px) < r * 2 + 1 && Math.abs(p.dy - dy) < r * 2 + 1).length;
+          if (collisions === 0) {
+            bestDy = dy;
+            bestCollisions = 0;
             break;
           }
+          if (collisions < bestCollisions) {
+            bestDy = dy;
+            bestCollisions = collisions;
+          }
         }
+        o.dy = bestDy;
         placed.push(o);
       }
       return { ph, pts, med: median(pts.map((p) => p.d[2])) };
@@ -146,7 +180,7 @@ export function Swarm({ rows }: { rows: Row[] }) {
   }, [rows, W]);
 
   useEffect(() => {
-    if (animated.current || !W || !svgRef.current) return;
+    if (animated.current || !measured || !W || !svgRef.current) return;
     animated.current = true;
     if (matchMedia("(prefers-reduced-motion: reduce)").matches || navigator.webdriver) return;
     svgRef.current.querySelectorAll<SVGCircleElement>("circle[data-i]").forEach((c) => {
@@ -162,13 +196,13 @@ export function Swarm({ rows }: { rows: Row[] }) {
       );
     });
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [W]);
+  }, [measured, W]);
 
   return (
     <div className="chart" ref={ref}>
       {W > 0 && (
         <svg ref={svgRef} viewBox={`0 0 ${W} ${H}`} height={H} role="img" aria-label="Seconds per task for each phase, one dot per task">
-          <Ticks ticks={[0.3, 1, 3, 10, 30]} x={x} y={H - 8} h={rowH * LANES.length} fmt={(t) => `${t} s`} />
+          <Ticks ticks={[0.3, 1, 3, 10, 30]} x={x} y={H - 8} h={rowH * LANES.length} w={W} fmt={(t) => `${t} s`} />
           {lanes.length === LANES.length && (
             <line x1={x(lanes[4].med)} x2={x(lanes[4].med)} y1={4} y2={rowH * 4} stroke="var(--muted)" strokeDasharray="3 4" opacity={0.7} />
           )}
@@ -242,7 +276,7 @@ export function LadderChart({ data, refLine }: { data: Ladder[]; refLine?: { lab
     <div className="chart" ref={ref}>
       {W > 0 && (
         <svg viewBox={`0 -18 ${W} ${H + 18}`} height={H + 18} role="img" aria-label="Median and p90 seconds per phase">
-          <Ticks ticks={[0, 5, 10, 15, 20, 25]} x={x} y={H - 6} h={rh * data.length} fmt={(t) => `${t} s`} />
+          <Ticks ticks={[0, 5, 10, 15, 20, 25]} x={x} y={H - 6} h={rh * data.length} w={W} fmt={(t) => `${t} s`} />
           {refLine && (
             <g>
               <line x1={x(refLine.value)} x2={x(refLine.value)} y1={-6} y2={rh * data.length} stroke="var(--text)" strokeDasharray="3 4" opacity={0.6} />
@@ -311,10 +345,10 @@ export function Outcomes({ rows }: { rows: Row[] }) {
 
 /* ───────── batching dumbbell ───────── */
 
-export function Dumbbell({ data }: { data: { what: string; seq: number; batch: number }[] }) {
+export function Dumbbell({ data }: { data: { what: string; detail: string; seq: number; batch: number }[] }) {
   const [ref, W] = useWidth<HTMLDivElement>(640);
   const narrow = W < 520;
-  const left = narrow ? 0 : 176;
+  const left = narrow ? 0 : 220;
   const rh = narrow ? 58 : 44;
   const H = rh * data.length + 28;
   const lo = Math.log10(20);
@@ -324,15 +358,18 @@ export function Dumbbell({ data }: { data: { what: string; seq: number; batch: n
     <div className="chart" ref={ref}>
       {W > 0 && (
         <svg viewBox={`0 0 ${W} ${H}`} height={H} role="img" aria-label="Sequential vs batch wall time">
-          <Ticks ticks={[30, 100, 300, 1000, 3000]} x={x} y={H - 6} h={rh * data.length} fmt={(t) => `${t} s`} />
+          <Ticks ticks={[30, 100, 300, 1000, 3000]} x={x} y={H - 6} h={rh * data.length} w={W} fmt={(t) => `${t} s`} />
           {data.map((d, i) => {
             const y = i * rh + (narrow ? 36 : rh / 2);
             const sp = d.seq / d.batch;
             return (
               <Tip key={d.what} title={d.what} rows={[["sequential", `${d.seq} s`], ["batch", `${d.batch} s`], ["speedup", `${sp.toFixed(2)}×`]]}>
                 <rect x={0} y={i * rh} width={W} height={rh} fill="transparent" />
-                <text x={0} y={narrow ? i * rh + 14 : y + 4} fill="var(--text)" fontSize={11}>
+                <text x={0} y={narrow ? i * rh + 13 : y - 6} fill="var(--text)" fontSize={11}>
                   {d.what}
+                  <tspan x={0} dy={12} fill="var(--muted)" fontSize={9.5}>
+                    {d.detail}
+                  </tspan>
                 </text>
                 <line x1={x(d.batch)} x2={x(d.seq)} y1={y} y2={y} stroke="var(--line-2)" strokeWidth={2} />
                 <circle cx={x(d.seq)} cy={y} r={6} fill="var(--muted)" stroke="var(--surface)" strokeWidth={2} />
@@ -366,21 +403,24 @@ export function ReplayChart({ data }: { data: { runtime: string; median: number;
     <div className="chart" ref={ref}>
       {W > 0 && (
         <svg viewBox={`0 0 ${W} ${H}`} height={H} role="img" aria-label="Replay latency median to p90 by runtime">
-          <Ticks ticks={[0, 2, 4, 6]} x={x} y={H - 6} h={rh * data.length} fmt={(t) => `${t} s`} />
+          <Ticks ticks={[0, 2, 4, 6]} x={x} y={H - 6} h={rh * data.length} w={W} fmt={(t) => `${t} s`} />
           {data.map((d, i) => {
             const y = i * rh + 32;
             const last = i === data.length - 1;
             const col = last ? "var(--reuse)" : "var(--muted)";
             return (
-              <Tip key={d.runtime} title={d.runtime} rows={[["median", `${d.median} s`], ["mean", `${d.mean} s`], ["p90", `${d.p90} s`], ["pass", "70/70"]]}>
+              <Tip key={d.runtime} title={d.runtime} rows={[["median", `${d.median} s`], ["mean", `${d.mean} s`], ["p90", `${d.p90} s`], ["pass", "70/70 zero-call (4/74 candidates excluded)"]]}>
                 <rect x={0} y={i * rh} width={W} height={rh} fill="transparent" />
                 <text x={0} y={i * rh + 14} fill="var(--text)" fontSize={11}>
                   {d.runtime}
                 </text>
                 <rect x={x(d.median)} y={y - 4} width={x(d.p90) - x(d.median)} height={8} rx={4} fill={col} opacity={last ? 1 : 0.55} />
                 <line x1={x(d.mean)} x2={x(d.mean)} y1={y - 9} y2={y + 9} stroke="var(--text)" strokeWidth={2} />
-                <text x={x(d.p90) + 6} y={y + 4} fill="var(--muted)" fontSize={10}>
-                  {d.median.toFixed(2)} s
+                <text x={x(d.median) + 6} y={y - 10} fill="var(--muted)" fontSize={10}>
+                  med {d.median.toFixed(2)} s
+                </text>
+                <text x={x(d.p90)} y={y + 17} textAnchor="end" fill="var(--muted)" fontSize={10}>
+                  p90 {d.p90.toFixed(2)} s
                 </text>
               </Tip>
             );
@@ -409,12 +449,14 @@ export function Matrix({ rows }: { rows: Row[] }) {
   const round: Record<string, string> = { A: "first visit", C: "variant", D: "repeat" };
   return (
     <div className="mx" role="table" aria-label="Result per task, by site and round">
-      <div className="h lab" role="columnheader">site</div>
-      {Object.values(round).map((r) => (
-        <div className="h lab" role="columnheader" key={r}>
-          {r}
-        </div>
-      ))}
+      <div className="mx-row" role="row">
+        <div className="h lab" role="columnheader">site</div>
+        {Object.values(round).map((r) => (
+          <div className="h lab" role="columnheader" key={r}>
+            {r}
+          </div>
+        ))}
+      </div>
       {sites.map((s) => (
         <MatrixRow key={s} site={s} rows={rows} round={round} />
       ))}
@@ -424,7 +466,7 @@ export function Matrix({ rows }: { rows: Row[] }) {
 
 function MatrixRow({ site, rows, round }: { site: string; rows: Row[]; round: Record<string, string> }) {
   return (
-    <>
+    <div className="mx-row" role="row">
       <div className="s" role="rowheader">
         {site}
       </div>
@@ -432,21 +474,26 @@ function MatrixRow({ site, rows, round }: { site: string; rows: Row[]; round: Re
         <div className="cells" role="cell" key={ph}>
           {rows
             .filter((d) => d[1] === site && d[0] === ph)
-            .map((d, i) => (
-              <TipDiv
-                key={i}
-                className="cell"
-                aria-label={d[3] ? "passed" : "abstained"}
-                style={{ background: d[3] ? "var(--pass)" : "var(--abstain)" }}
-                title={site}
-                rows={[["round", round[ph]], ["result", d[3] ? "passed" : "abstained"], ["time", `${d[2].toFixed(1)} s`], ["how", d[6]], ["model calls", d[8]], ["of which mapping", `${d[9]} s`]]}
-              >
-                {d[3] ? OK : DASH}
-              </TipDiv>
-            ))}
+            .map((d, i) => {
+              const result = d[3] ? "passed" : "abstained";
+              const detail = `${site}, ${round[ph]}: ${result}. ${d[2].toFixed(1)} seconds, path ${d[6]}, ${d[8]} model calls, ${d[9]} seconds of mapping.`;
+              return (
+                <TipDiv
+                  key={i}
+                  className="cell"
+                  aria-label={detail}
+                  title={site}
+                  rows={[["round", round[ph]], ["result", result], ["time", `${d[2].toFixed(1)} s`], ["how", d[6]], ["model calls", d[8]], ["of which mapping", `${d[9]} s`]]}
+                >
+                  <span className="cellvis" style={{ background: d[3] ? "var(--pass)" : "var(--abstain)" }}>
+                    {d[3] ? OK : DASH}
+                  </span>
+                </TipDiv>
+              );
+            })}
         </div>
       ))}
-    </>
+    </div>
   );
 }
 
@@ -525,19 +572,20 @@ export function SortTable<T>({ rows, cols, initial = 0, filterBy, label }: { row
   );
 }
 
-export function MappingTable({ rows }: { rows: [string, number, number, number][] }) {
+export function MappingTable({ rows }: { rows: MappingRow[] }) {
   return (
     <SortTable
       label="Mapping cost per site"
       rows={rows}
-      initial={2}
+      initial={3}
       filterBy={(r) => r[0]}
       cols={[
         { label: "site", get: (r) => r[0] },
+        { label: "status", get: (r) => (r[4] ? 1 : 0), fmt: (r) => (r[4] ? "bot challenge" : "mapped") },
         { label: "templates", get: (r) => r[1] },
         { label: "cost $", get: (r) => r[2], fmt: (r) => `$${r[2].toFixed(3)}` },
         { label: "crawl s", get: (r) => r[3], fmt: (r) => r[3].toFixed(1) },
-        { label: "$ / template", get: (r) => r[2] / r[1], fmt: (r) => `$${(r[2] / r[1]).toFixed(4)}` },
+        { label: "$ / template", get: (r) => (r[1] ? r[2] / r[1] : -1), fmt: (r) => (r[1] ? `$${(r[2] / r[1]).toFixed(4)}` : "—") },
       ]}
     />
   );
@@ -584,9 +632,79 @@ export function FailureTable({ rows }: { rows: Failure[] }) {
   );
 }
 
+
+export function BaselineTable({ rows }: { rows: Arm[] }) {
+  return (
+    <SortTable
+      label="Baseline arms compared"
+      rows={rows}
+      cols={[
+        { label: "arm", get: (r) => r.label },
+        { label: "pass", get: (r) => r.pass / r.total, fmt: (r) => `${r.pass}/${r.total}` },
+        { label: "median s", get: (r) => r.median },
+        { label: "mean s", get: (r) => r.mean },
+        { label: "p90 s", get: (r) => r.p90 },
+        { label: "$ / task", get: (r) => r.usd, fmt: (r) => `$${r.usd.toFixed(4)}` },
+        { label: "wrong", get: (r) => r.wrong },
+        { label: "notes", get: (r) => r.note, wrap: true },
+      ]}
+    />
+  );
+}
+
+export function LadderTable({ rows }: { rows: Ladder[] }) {
+  return (
+    <SortTable
+      label="Reuse ladder detail"
+      rows={rows}
+      cols={[
+        { label: "phase", get: (r) => r.phase },
+        { label: "pass", get: (r) => r.pass },
+        { label: "median s", get: (r) => r.median },
+        { label: "p90 s", get: (r) => r.p90 },
+        { label: "calls", get: (r) => r.calls },
+        { label: "$ / task", get: (r) => r.usd, fmt: (r) => `$${r.usd.toFixed(4)}` },
+        { label: "reused", get: (r) => r.reused },
+      ]}
+    />
+  );
+}
+
+export function ReplayTable({ rows }: { rows: { runtime: string; median: number; mean: number; p90: number }[] }) {
+  return (
+    <SortTable
+      label="Replay runtimes"
+      rows={rows}
+      cols={[
+        { label: "runtime", get: (r) => r.runtime },
+        { label: "median", get: (r) => r.median },
+        { label: "mean", get: (r) => r.mean },
+        { label: "p90", get: (r) => r.p90 },
+      ]}
+    />
+  );
+}
+
+export function ParallelTable({ rows }: { rows: { what: string; detail: string; seq: number; batch: number }[] }) {
+  return (
+    <SortTable
+      label="Batching wall time"
+      rows={rows}
+      cols={[
+        { label: "workload", get: (r) => r.what, wrap: true },
+        { label: "detail", get: (r) => r.detail, wrap: true },
+        { label: "sequential s", get: (r) => r.seq },
+        { label: "batch s", get: (r) => r.batch },
+        { label: "speedup", get: (r) => r.seq / r.batch, fmt: (r) => `${(r.seq / r.batch).toFixed(2)}×` },
+      ]}
+    />
+  );
+}
+
 /* ───────── against the baselines ───────── */
 
-export type Arm = { arm: string; label: string; pass: number; total: number; median: number; mean: number; p90: number; usd: number; wrong: number; note: string };
+
+export type Arm = Baseline;
 
 const ARM_COLOR: Record<string, string> = { bu: "var(--muted)", nomap: "var(--muted)", atlasA: "var(--first)", atlasD: "var(--reuse)" };
 
@@ -602,7 +720,7 @@ export function ArmsChart({ arms }: { arms: Arm[] }) {
   return (
     <div className="chart" ref={ref}>
       <svg viewBox={`0 0 ${W} ${H}`} height={H} role="img" aria-label="Median to p90 seconds per task for each arm">
-        <Ticks ticks={[1, 3, 10, 30]} x={x} y={H - 6} h={rh * arms.length} fmt={(t) => `${t} s`} />
+        <Ticks ticks={[1, 3, 10, 30]} x={x} y={H - 6} h={rh * arms.length} w={W} fmt={(t) => `${t} s`} />
         {arms.map((a, i) => {
           const y = i * rh + (narrow ? 38 : rh / 2);
           const col = ARM_COLOR[a.arm] ?? "var(--muted)";
@@ -618,8 +736,11 @@ export function ArmsChart({ arms }: { arms: Arm[] }) {
               </text>
               <rect x={x(a.median)} y={y - 4} width={Math.max(0, x(a.p90) - x(a.median))} height={8} rx={4} fill={col} opacity={0.35} />
               <circle cx={x(a.median)} cy={y} r={7} fill={col} stroke="var(--surface)" strokeWidth={2} />
-              <text x={x(a.p90) + 8} y={y + 4} fill="var(--muted)" fontSize={10.5}>
-                {a.median} s
+              <text x={x(a.median) + 8} y={y - 10} fill="var(--muted)" fontSize={10.5}>
+                med {a.median} s
+              </text>
+              <text x={x(a.p90)} y={y + 17} textAnchor="end" fill="var(--muted)" fontSize={10.5}>
+                p90 {a.p90} s
               </text>
             </Tip>
           );

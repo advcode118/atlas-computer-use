@@ -27,10 +27,10 @@ export const metadata: Metadata = {
 export default function RootLayout({ children }: { children: ReactNode }) {
   return (
     <html lang="en" className={`${archivo.variable} ${martian.variable}`} suppressHydrationWarning>
-      <head>
-        <script dangerouslySetInnerHTML={{ __html: ELI_BOOT }} />
-      </head>
-      <body>{children}</body>
+      <body>
+        <script type="text/javascript" suppressHydrationWarning dangerouslySetInnerHTML={{ __html: ELI_BOOT }} />
+        {children}
+      </body>
     </html>
   );
 }

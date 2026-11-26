@@ -1,5 +1,5 @@
 "use client";
-import { useSyncExternalStore } from "react";
+import { useLayoutEffect, useSyncExternalStore } from "react";
 
 /** ELI10 mode: a flag on <html data-eli="1">. CSS shows the .eli notes; this button flips it. */
 const subscribe = (cb: () => void) => {
@@ -10,6 +10,13 @@ const read = () => document.documentElement.dataset.eli === "1";
 
 export function EliToggle() {
   const on = useSyncExternalStore(subscribe, read, () => false);
+  useLayoutEffect(() => {
+    try {
+      if (localStorage.getItem("eli") === "1") document.documentElement.dataset.eli = "1";
+      else delete document.documentElement.dataset.eli;
+      window.dispatchEvent(new Event("eli"));
+    } catch {}
+  }, []);
   const flip = () => {
     const v = !on;
     document.documentElement.dataset.eli = v ? "1" : "0";

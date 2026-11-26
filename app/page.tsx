@@ -8,7 +8,8 @@ const ours = sol.filter((r) => !r[4]);
 const passOurs = ours.filter((r) => r[3]).length;
 const fa = sol.filter((r) => r[5]).length;
 const n15Pass = ROWS.n15.filter((r) => r[3]).length;
-const mapTotal = 5.41;
+const mapTotal = ROWS.mappingTotals.usd.toFixed(2);
+const mapMinutes = ROWS.mappingTotals.minutes;
 
 export default function HomePage() {
   return (
@@ -22,7 +23,7 @@ export default function HomePage() {
                 <h1 id="hero-h">Ask once, and the second answer is nearly free.</h1>
                 <p className="dek">
                   Each dot is one task from the 21 Nov dev3 run on gpt-6.1-sol. The first time Atlas sees a task, it writes a script and
-                  checks it. After that, reworded and repeated tasks reuse the saved script.
+                  checks it. The dev3 sites were pre-mapped, so these first-write numbers exclude the one-time mapping cost shown below. After that, reworded and repeated tasks reuse the saved script.
                 </p>
                 <Eli>
                   <p>
@@ -88,32 +89,32 @@ export default function HomePage() {
             <div className="kpi">
               <div className="v">{((passOurs / ours.length) * 100).toFixed(1)}<small>%</small></div>
               <div className="l">{passOurs} of {ours.length} passed where the fault was ours. {sol.length - ours.length} site-down rows excluded.</div>
-              <div className="src lab">full_fixed · {sol.length} rows</div>
+              <div className="src lab">{ROWS.source.sol} · {sol.length} rows</div>
             </div>
             <div className="kpi hot">
               <div className="v">1.4<small>s</small></div>
               <div className="l">Median exact repeat. 31 of 35 passes ran a saved script with no model call.</div>
-              <div className="src lab">phase D</div>
+              <div className="src lab">{ROWS.source.sol} · phase D</div>
             </div>
             <div className="kpi">
               <div className="v">0.73<small>s</small></div>
-              <div className="l">Median replay on a warm worker with the HTTP tier, 70 of 70 correct.</div>
-              <div className="src lab">replay bench</div>
+              <div className="l">Median replay on a warm worker with the HTTP tier. 70/70 zero-call replays correct; 4/74 candidates needed a model and were excluded.</div>
+              <div className="src lab">{ROWS.source.replay} · warm_http</div>
             </div>
             <div className="kpi">
               <div className="v">3.3<small>×</small></div>
-              <div className="l">Faster wall time from batching: 2630 s down to 795 s, same accuracy.</div>
-              <div className="src lab">full_bench 21 Nov</div>
+              <div className="l">Faster wall time from batching: 2630 s down to 795 s. Same accuracy within 1 task of run noise.</div>
+              <div className="src lab">{ROWS.source.full_bench}</div>
             </div>
             <div className="kpi">
               <div className="v">${mapTotal}</div>
-              <div className="l">One-time cost to map all 30 dev3 sites, 112.5 min of crawling.</div>
-              <div className="src lab">mapping log</div>
+              <div className="l">One-time cost to map all {ROWS.mappingTotals.sites} dev3 sites, {mapMinutes} min of crawling.</div>
+              <div className="src lab">{ROWS.source.mapping}</div>
             </div>
             <div className="kpi">
               <div className="v">{fa}</div>
               <div className="l">False accept in {sol.length} rows: an ESO exact repeat, since fixed.</div>
-              <div className="src lab">full_fixed</div>
+              <div className="src lab">{ROWS.source.sol}</div>
             </div>
           </section>
           <Eli>
@@ -131,9 +132,9 @@ export default function HomePage() {
           <section className="panel" aria-labelledby="vs-h" style={{ marginBottom: 16 }}>
             <div className="phead">
               <div>
-                <h2 id="vs-h">Against the baselines, same 40 tasks, same model</h2>
+                <h2 id="vs-h">Against the baselines on dev3, same model</h2>
                 <p className="sub">
-                  Every arm runs gpt-6.1-sol at medium effort on the dev3 tasks. On a first visit Atlas is about as fast as browser_use and just behind it on accuracy. It pulls away once a task repeats.
+                  browser_use and Atlas ran the same 40 dev3 tasks. The no-map baseline attempted the same 80 runs but completed 66 across 33 of 40 unique tasks (all 4 SPA and 3 of 4 title tasks missing), so that comparison is narrower. On a first visit Atlas is about as fast as browser_use and just behind it on accuracy. It pulls away once a task repeats.
                 </p>
               </div>
               <div className="legend">
@@ -144,8 +145,8 @@ export default function HomePage() {
             </div>
             <Eli>
               <p>
-                A <b>baseline</b> is another runner in the race, so we can tell whether Atlas is actually any good. Everyone gets the same 40 questions and the same AI
-                brain, so it&apos;s fair.
+                A <b>baseline</b> is another runner in the race, so we can tell whether Atlas is actually any good. Everyone uses the same AI brain. browser_use and Atlas
+                get the same 40 questions; the no-map runner finished questions for 33 of those 40 tasks because some runs hit budget or runtime errors.
               </p>
               <ul>
                 <li><b>browser_use</b> is a popular robot that clicks around the website like a person would, every time you ask.</li>
@@ -184,7 +185,7 @@ export default function HomePage() {
               <div className="phead">
                 <div>
                   <h2 id="ladder-h">The reuse ladder</h2>
-                  <p className="sub">Median (solid) and p90 (faded) seconds per phase. The same 40 base tasks, asked four ways.</p>
+                  <p className="sub">Median (solid) and p90 (faded) seconds per phase. The same 40 base tasks on pre-mapped sites, asked four ways; first-write numbers exclude the one-time mapping shown below.</p>
                 </div>
               </div>
               <Eli>
@@ -237,7 +238,7 @@ export default function HomePage() {
               <div className="phead">
                 <div>
                   <h2 id="par-h">Batching cuts wall time by about 3×</h2>
-                  <p className="sub">Sequential runs vs 4 workers working in reuse-aware waves. Answers and grades were the same in every row.</p>
+                  <p className="sub">Sequential runs vs 4 workers working in reuse-aware waves. The replay workload is 212 rows (188 zero-call + 24 fallback/timeout). For the full bench, accuracy was the same within 1 task of run noise (131/151 vs 132/151; 3/151 rows differed in grade).</p>
                 </div>
                 <div className="legend">
                   <span className="key"><span className="sw" style={{ background: "var(--muted)" }} />sequential</span>
@@ -256,7 +257,7 @@ export default function HomePage() {
               <div className="phead">
                 <div>
                   <h2 id="rep-h">Replay latency by runtime</h2>
-                  <p className="sub">70 exact replays with 0 model calls. Each bar runs from median to p90, and the tick marks the mean.</p>
+                  <p className="sub">70/70 zero-call replays correct in each runtime; 4/74 candidates needed a model and were excluded. Each bar runs from median to p90, and the tick marks the mean.</p>
                 </div>
               </div>
               <Eli>
@@ -276,7 +277,7 @@ export default function HomePage() {
                 <h2 id="n15-h">15 new kinds of site: {n15Pass} of {ROWS.n15.length}</h2>
                 <p className="sub">
                   Run on 22 Nov with claude-opus, not Sol. The sites cover logins, AJAX paging, infinite scroll, SPAs, search forms, cookie banners and
-                  old table layouts. The tasks were written without sight of the Atlas code and checked on the live sites first.
+                  old table layouts. The tasks were written by three Opus subagents blind to the Atlas code and checked on the live sites first. This is a breadth check, not an accuracy claim.
                 </p>
               </div>
               <div className="legend">
@@ -302,12 +303,12 @@ export default function HomePage() {
                 <SplitBar
                   parts={[
                     ["mapping, honouring robots.txt delays", NEW15.mappingMean, "var(--first)"],
-                    ["write, run, check", NEW15.scriptMean, "var(--reuse)"],
+                    ["write, run, check", NEW15.scriptMean, "var(--muted)"],
                   ]}
                 />
                 <div className="legend">
                   <span className="key"><span className="sw sq" style={{ background: "var(--first)" }} />mapping, honouring robots.txt delays</span>
-                  <span className="key"><span className="sw sq" style={{ background: "var(--reuse)" }} />write, run, check</span>
+                  <span className="key"><span className="sw sq" style={{ background: "var(--muted)" }} />write, run, check</span>
                 </div>
                 <div className="stats4">
                   <div><div className="big sm">{NEW15.mappingMean} s</div><div className="lab">mean mapping</div></div>
@@ -324,7 +325,7 @@ export default function HomePage() {
               <div>
                 <h2 id="map-h">Mapping cost per site</h2>
                 <p className="sub">
-                  It cost ${mapTotal} to map all 30 dev3 sites once. Click a column header to sort. adaic.org and linux.die.net served bot challenges, so they have no map and no cost.
+                  It cost ${mapTotal} to map all {ROWS.mappingTotals.sites} dev3 sites once ({mapMinutes} min). Click a column header to sort. adaic.org and linux.die.net served bot challenges, so their rows are marked below: no templates and no mapping cost, though the challenge attempts still contribute seconds to the crawl total.
                 </p>
               </div>
             </div>

@@ -1,6 +1,6 @@
 import type { Metadata } from "next";
 import { Eli, SiteFooter, SiteHeader } from "../chrome";
-import { FailureTable, TipLayer } from "../charts";
+import { BaselineTable, FailureTable, LadderTable, ParallelTable, ReplayTable, TipLayer } from "../charts";
 import { LADDER, PARALLEL, REPLAY, ROWS } from "@/data/atlas";
 
 export const metadata: Metadata = {
@@ -39,75 +39,47 @@ export default function EvidencePage() {
           </section>
 
           <section className="panel" style={{ marginBottom: 16 }} aria-labelledby="base-h">
-            <h2 id="base-h">Baselines on the same 40 dev3 tasks</h2>
+            <h2 id="base-h">Baselines on the dev3 task set</h2>
             <p className="sub" style={{ marginBottom: 12 }}>
-              All arms ran gpt-6.1-sol at medium effort. Sources: {ROWS.source.bu}, {ROWS.source.nomap}, {ROWS.source.sol}.
+              All arms ran gpt-6.1-sol at medium effort. browser_use and Atlas ran the same 40 tasks; the no-map baseline completed 66 of 80 runs across
+              33 of 40 unique tasks (all 4 SPA and 3 of 4 title tasks missing; 11 skipped by the org spend limit and 3 runtime errors). Sources: {ROWS.source.bu},{" "}
+              {ROWS.source.nomap}, {ROWS.source.sol}.
             </p>
             <Eli>
               <p>
                 Each <b>arm</b> is one way of answering the questions, and every arm uses the same AI brain. <b>Wrong</b> counts the times it gave an answer and
-                the answer was wrong, which is worse than giving up. <b>$ / task</b> is how much the AI brain cost per question, on average.
+                the answer was wrong, which is worse than giving up. <b>$ / task</b> is how much the AI brain cost per question, on average. The no-map runner
+                could not finish every kind of question, so its score covers fewer tasks than the others.
               </p>
             </Eli>
-            <div className="tw">
-              <table>
-                <thead><tr><th>arm</th><th>pass</th><th>median s</th><th>mean s</th><th>p90 s</th><th>$ / task</th><th>wrong</th><th>notes</th></tr></thead>
-                <tbody>
-                  {ROWS.baselines.map((a) => (
-                    <tr key={a.arm}>
-                      <td>{a.label}</td><td>{a.pass}/{a.total}</td><td>{a.median}</td><td>{a.mean}</td><td>{a.p90}</td><td>${a.usd.toFixed(4)}</td><td>{a.wrong}</td>
-                      <td className="wrapcell">{a.note}</td>
-                    </tr>
-                  ))}
-                </tbody>
-              </table>
-            </div>
+            <BaselineTable rows={ROWS.baselines} />
           </section>
 
           <div className="grid">
             <section className="panel c7" aria-labelledby="lad-h">
               <h2 id="lad-h">Reuse ladder</h2>
-              <p className="sub" style={{ marginBottom: 12 }}>dev3, gpt-6.1-sol, all fixes. Pass excludes external rows.</p>
-              <div className="tw">
-                <table>
-                  <thead><tr><th>phase</th><th>pass</th><th>median s</th><th>p90 s</th><th>calls</th><th>$ / task</th><th>reused</th></tr></thead>
-                  <tbody>
-                    {LADDER.map((d) => (
-                      <tr key={d.phase}><td>{d.phase}</td><td>{d.pass}</td><td>{d.median}</td><td>{d.p90}</td><td>{d.calls}</td><td>${d.usd.toFixed(4)}</td><td>{d.reused}</td></tr>
-                    ))}
-                  </tbody>
-                </table>
-              </div>
+              <p className="sub" style={{ marginBottom: 12 }}>
+                dev3, gpt-6.1-sol, all fixes, on pre-mapped sites. Pass excludes external rows; first-write numbers exclude one-time mapping. Source: {ROWS.source.sol}.
+              </p>
+              <LadderTable rows={LADDER} />
             </section>
             <section className="panel c5" aria-labelledby="rp-h">
               <h2 id="rp-h">Replay runtimes</h2>
-              <p className="sub" style={{ marginBottom: 12 }}>70 exact replays, 0 model calls, 70/70 correct in each runtime.</p>
-              <div className="tw">
-                <table>
-                  <thead><tr><th>runtime</th><th>median</th><th>mean</th><th>p90</th></tr></thead>
-                  <tbody>
-                    {REPLAY.map((d) => (
-                      <tr key={d.runtime}><td>{d.runtime}</td><td>{d.median}</td><td>{d.mean}</td><td>{d.p90}</td></tr>
-                    ))}
-                  </tbody>
-                </table>
-              </div>
+              <p className="sub" style={{ marginBottom: 12 }}>
+                70/70 zero-call replays correct in each runtime; 4/74 candidates needed a model and were excluded. Source: {ROWS.source.replay}.
+              </p>
+              <ReplayTable rows={REPLAY} />
             </section>
           </div>
 
           <section className="panel" aria-labelledby="pb-h">
             <h2 id="pb-h">Batching</h2>
-            <p className="sub" style={{ marginBottom: 12 }}>4 workers, at most 2 per site. One task writes the script first, and the rest reuse it.</p>
-            <div className="tw">
-              <table>
-                <thead><tr><th>workload</th><th>sequential s</th><th>batch s</th><th>speedup</th></tr></thead>
-                <tbody>
-                  {PARALLEL.map((d) => (
-                    <tr key={d.what}><td>{d.what}</td><td>{d.seq}</td><td>{d.batch}</td><td>{(d.seq / d.batch).toFixed(2)}×</td></tr>
-                  ))}
-                </tbody>
-              </table>
-            </div>
+            <p className="sub" style={{ marginBottom: 12 }}>
+              4 workers, at most 2 per site. The replay workload is 212 rows (188 zero-call + 24 fallback/timeout). For the full bench, accuracy was the same
+              within 1 task of run noise (131/151 vs 132/151; 3/151 rows differed in grade). Sources: {ROWS.source.parallel}, {ROWS.source.parallel_replay},{" "}
+              {ROWS.source.parallel_paid}, {ROWS.source.full_bench}.
+            </p>
+            <ParallelTable rows={PARALLEL} />
           </section>
         </main>
         <SiteFooter />
