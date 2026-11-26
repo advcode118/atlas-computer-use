@@ -75,6 +75,13 @@ def test_audit_rejects_unsafe_payloads_and_modified_wrappers(audit_store):
     assert status == 1
     stored = report["stored"]
     assert stored["scripts_checked"] == 2
-    reasons = [v["why"] for v in stored["violations"]]
-    assert reasons.count("guard: import not allowed: ['sys']") == 2
-    assert any("not a plain GET" in reason for reason in reasons)
+    violations = stored["violations"]
+    assert len(violations) == 3
+    reasons = {v["key"]: v["why"] for v in violations}
+    assert reasons[store.shape_key("unexpected import", "docs", {})] == "guard: name not allowed: sys"
+    assert reasons[store.shape_key("different wrapper", "docs", {})] == (
+        "guard: must not redefine Atlas runtime names at top level: ['UA']"
+    )
+    assert [why for key, why in reasons.items() if key.startswith("compiled:")] == [
+        "compiled entry is not a plain GET (['method'])",
+    ]
