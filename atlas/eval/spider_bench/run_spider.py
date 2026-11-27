@@ -49,7 +49,9 @@ class Meter:
         p = PRICES[self.model]
         usd = ((u.get("input_tokens", 0) - cached) * p["in"] + cached * p["cached"] + u.get("output_tokens", 0) * p["out"]) / 1e6
         dt = time.perf_counter() - t0
-        self.calls += 1; self.usd += usd; self.llm_s += dt
+        self.calls += 1
+        self.usd += usd
+        self.llm_s += dt
         self.log.append({"tag": tag, "usd": round(usd, 6), "latency_s": round(dt, 2), "input_tokens": u.get("input_tokens"),
                          "cached_tokens": cached, "output_tokens": u.get("output_tokens")})
         return data
