@@ -24,6 +24,7 @@ import os
 import re
 import sys
 import tempfile
+import urllib.parse
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parent.parent
@@ -139,9 +140,10 @@ def logged_out(page, requested: str | None = None) -> bool:
     expiry redirect; a password box alone is not enough, a "change password" page has one too). Without it (checking
     a page that should be signed in, e.g. the map's base URL): a login URL or a visible password box."""
     try:
-        at_login = bool(LOGIN_URL.search(page.url))
+        at_login = bool(LOGIN_URL.search(urllib.parse.urlsplit(str(page.url or "")).path))
         if requested is not None:
-            return at_login and not LOGIN_URL.search(requested)
+            requested_login = LOGIN_URL.search(urllib.parse.urlsplit(str(requested or "")).path)
+            return at_login and not requested_login
         return at_login or bool(page.evaluate(LOGGED_OUT_JS))
     except Exception:
         return False

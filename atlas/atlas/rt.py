@@ -817,17 +817,58 @@ def _login_page(page, url):
 
 
 def _quote_match_spans(normalized_quote, text):
-    """Non-overlapping folded-text match spans with numeric/word edges protected. A numeric or currency quote also
-    refuses adjacent separators, signs and currency symbols: bare '1' is not inside '1,234', and '1,234.50' is not
-    the unsigned part of '-$1,234.50'."""
+    """Non-overlapping folded-text match spans with independent numeric/word edges protected. Bare '1' is not
+    inside '1,234', unsigned '25' is not inside '-$25', and a word-starting quote such as 'Total 1' still gets
+    numeric protection at its right edge."""
     q = _fold_text(normalized_quote)
     if not q:
         return []
-    numeric_edge = q[0].isdigit() or q[0] in "£$€¥"
-    before = r"[\w.,+\-£$€¥]" if numeric_edge else r"[\w.+-]"
-    after = r"[\w.,]" if numeric_edge else r"[\w.]"
-    rx = re.compile(r"(?<!" + before + r")" + re.escape(q) + r"(?!" + after + r")")
-    return [(m.start(), m.end()) for m in rx.finditer(_fold_text(text))]
+    folded = _fold_text(text)
+    signs = "+-\u2212\u2013"
+    currency = "£$€¥"
+
+    def word_char(ch):
+        return ch == "_" or ch.isalnum()
+
+    def left_ok(start):
+        if start == 0:
+            return True
+        first, prev = q[0], folded[start - 1]
+        numeric_edge = first.isdigit() or first == "." or first in signs or first in currency
+        if numeric_edge:
+            if word_char(prev) or prev in signs or prev in currency:
+                return False
+            if (first.isdigit() or first == ".") and prev in ".,":
+                return False
+            return True
+        return not (word_char(first) and word_char(prev))
+
+    def right_ok(end):
+        if end >= len(folded):
+            return True
+        last, nxt = q[-1], folded[end]
+        if last.isdigit():
+            if nxt.isdigit():
+                return False
+            if nxt in ".," and end + 1 < len(folded) and folded[end + 1].isdigit():
+                return False
+        if word_char(last) and word_char(nxt):
+            return False
+        return True
+
+    spans = []
+    pos = 0
+    while pos <= len(folded) - len(q):
+        start = folded.find(q, pos)
+        if start < 0:
+            break
+        end = start + len(q)
+        if left_ok(start) and right_ok(end):
+            spans.append((start, end))
+            pos = end
+        else:
+            pos = start + 1
+    return spans
 
 
 def _quote_occurrences(normalized_quote, text):
@@ -856,9 +897,52 @@ def _make_evidence_runtime(active_page, visit):
     """Evidence ledger private to one run_in_browser call. The ledger itself never leaves this closure during
     the run: scripts receive only integer indices, and both public functions close over the real Playwright page."""
     items = []
-    consumed_spans = {}
-    consumed_quote_spans = {}
+    visit_states = {}
     computation = None
+
+    def pack_quotes(quotes, page_text):
+        """One boundary-checked, non-overlapping span per quote in the current snapshot, with a hard search cap."""
+        cache = {}
+        occurrence_sets = []
+        for q in quotes:
+            if q not in cache:
+                cache[q] = _quote_match_spans(q, page_text)
+            spans = cache[q]
+            if not spans:
+                return None
+            occurrence_sets.append(spans)
+        order = sorted(range(len(quotes)), key=lambda i: (len(occurrence_sets[i]), -len(quotes[i])))
+        chosen = [None] * len(quotes)
+        used = []
+        states = 0
+        exhausted = False
+        max_states = 4096
+
+        def search(pos):
+            nonlocal states, exhausted
+            if exhausted:
+                return False
+            if pos == len(order):
+                return True
+            if states >= max_states:
+                exhausted = True
+                return False
+            states += 1
+            idx = order[pos]
+            for span in occurrence_sets[idx]:
+                if not all(span[1] <= start or span[0] >= end for start, end in used):
+                    continue
+                chosen[idx] = span
+                used.append(span)
+                if search(pos + 1):
+                    return True
+                used.pop()
+                chosen[idx] = None
+                if exhausted:
+                    return False
+            return False
+
+        return chosen if search(0) else None
 
     def record(page, label: str, quote: str, value=None):
         """Verify `quote` is live text on the current allowed page, record it, and return its evidence index.
@@ -887,22 +971,36 @@ def _make_evidence_runtime(active_page, visit):
         text = ((heads + NL + body) if heads and body.strip() else (heads or body))[:200000]
         live_text = d.get("all_text") or text  # count the DOM once: headings are already part of document.body
         normalized = _fold_text(quote)
-        matches = _quote_match_spans(normalized, live_text)
+        page_text = _fold_text(live_text)
+        matches = _quote_match_spans(normalized, page_text)
         if not matches:
             raise ValueError("EVIDENCE_NOT_ON_PAGE")
         if len(items) >= EVIDENCE_MAX_ITEMS:
             raise ValueError("EVIDENCE_TOO_MANY")
         visit_key = (url, visit["value"])
-        used = consumed_spans.setdefault(visit_key, [])
-        chosen = next((span for span in matches
-                       if all(span[1] <= start or span[0] >= end for start, end in used)), None)
-        if chosen is None:
-            quote_key = (url, visit["value"], normalized)
-            if len(consumed_quote_spans.get(quote_key, [])) >= len(matches):
-                raise ValueError("EVIDENCE_OCCURRENCE_EXHAUSTED")
-            raise ValueError("EVIDENCE_ALREADY_CONSUMED")
-        used.append(chosen)
-        consumed_quote_spans.setdefault((url, visit["value"], normalized), []).append(chosen)
+        state = visit_states.get(visit_key)
+        if state is None:
+            state = {"initial_text": page_text, "last_text": page_text, "visit_quotes": [], "spans": []}
+            visit_states[visit_key] = state
+        if page_text == state["last_text"]:
+            used = state["spans"]
+            chosen = next((span for span in matches
+                           if all(span[1] <= start or span[0] >= end for start, end in used)), None)
+            if chosen is None:
+                same_quote = sum(1 for q in state["visit_quotes"] if q == normalized)
+                if same_quote >= len(matches):
+                    raise ValueError("EVIDENCE_OCCURRENCE_EXHAUSTED")
+                raise ValueError("EVIDENCE_ALREADY_CONSUMED")
+            state["visit_quotes"].append(normalized)
+            state["spans"].append(chosen)
+        else:
+            quotes = state["visit_quotes"] + [normalized]
+            packed = pack_quotes(quotes, page_text)
+            if packed is None:
+                raise ValueError("EVIDENCE_PAGE_CHANGED")
+            state["visit_quotes"].append(normalized)
+            state["spans"] = packed
+            state["last_text"] = page_text
         label = label.strip()
         label_verified = bool(_quote_occurrences(label, live_text))
         items.append({"label": label, "quote": quote, "value": value_copy, "url": url,
@@ -938,8 +1036,7 @@ def _make_evidence_runtime(active_page, visit):
         out_items = json.loads(json.dumps(items))
         out_computation = json.loads(json.dumps(computation)) if computation is not None else None
         items.clear()
-        consumed_spans.clear()
-        consumed_quote_spans.clear()
+        visit_states.clear()
         computation = None
         return out_items, out_computation
 

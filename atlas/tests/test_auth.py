@@ -64,3 +64,19 @@ def test_logged_out_detection():
         page.set_content("<h1>Change password</h1><input type=password>")  # a settings page, not a sign-out
         assert not auth.logged_out(page, requested="about:blank")
         b.close()
+
+
+def test_logged_out_matches_login_paths_only_not_fragments_or_next_parameters():
+    class UrlPage:
+        def __init__(self, url):
+            self.url = url
+
+        def evaluate(self, _js):
+            return False
+
+    login = UrlPage("https://x.org/session/new#email")
+    assert auth.logged_out(login, requested="https://x.org/account")
+    assert not auth.logged_out(login, requested="https://x.org/session/new#email")
+
+    results = UrlPage("https://x.org/results?next=/session/new")
+    assert not auth.logged_out(results, requested="https://x.org/account")

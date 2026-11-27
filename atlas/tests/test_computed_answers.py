@@ -71,6 +71,20 @@ class ComputedHandler(http.server.BaseHTTPRequestHandler):
             html = '<html><body><main><h1>Boundary</h1><div id="n">1,234</div></main></body></html>'
         elif path == "/boundarysignedthousands":
             html = '<html><body><main><h1>Boundary</h1><div id="n">-$1,234.50</div></main></body></html>'
+        elif path == "/boundarytotal":
+            html = '<html><body><main><h1>Boundary</h1><div id="n">Total 1,234</div></main></body></html>'
+        elif path == "/boundarysignedone":
+            html = '<html><body><main><h1>Boundary</h1><div id="n">-1,234</div></main></body></html>'
+        elif path == "/boundaryunicodenegative":
+            html = '<html><body><main><h1>Boundary</h1><div id="n">−25</div></main></body></html>'
+        elif path == "/boundaryendashnegative":
+            html = '<html><body><main><h1>Boundary</h1><div id="n">–25</div></main></body></html>'
+        elif path == "/boundarysignedcurrency":
+            html = '<html><body><main><h1>Boundary</h1><div id="n">−$25</div></main></body></html>'
+        elif path == "/mutabletotal":
+            html = '<html><body><main><h1>Mutable total</h1><div class="total">Total $10.00</div></main></body></html>'
+        elif path == "/mutableappend":
+            html = '<html><body><main><h1>Mutable rows</h1><div class="price">$10.00</div></main></body></html>'
         elif path == "/overlap":
             html = '<html><body><main><h1>Overlap</h1><div class="total">Total $10.00</div></main></body></html>'
         elif path == "/dollartwice":
@@ -334,6 +348,12 @@ def test_numeric_quote_boundaries_are_enforced(computed_server):
         ("/boundary-negative", "25"),
         ("/boundarythousands", "1"),
         ("/boundarysignedthousands", "1,234.50"),
+        ("/boundarytotal", "Total 1"),
+        ("/boundarysignedone", "-1"),
+        ("/boundaryunicodenegative", "25"),
+        ("/boundaryendashnegative", "25"),
+        ("/boundarysignedcurrency", "25"),
+        ("/boundarysignedcurrency", "$25"),
     )
     for path, quote in cases:
         result, _ = run_body(computed_server, f"""
@@ -411,6 +431,36 @@ def test_overlapping_spans_cannot_fund_two_operands_but_distinct_rows_can(comput
     assert twice["answer"] == "$20.00"
     assert len(twice["evidence"]) == 2
     assert sg.grounding(twice, site) is None
+
+
+@pytest.mark.parametrize("second_quote", ("row", "'$10.00'"))
+def test_mid_visit_dom_mutation_cannot_reuse_shifted_span(computed_server, second_quote):
+    result, _ = run_body(computed_server, f"""
+    goto(page, {computed_server.url + '/mutabletotal'!r})
+    row = page.locator('.total').inner_text()
+    a = record_evidence(page, 'total row', row)
+    page.evaluate("() => document.querySelector('main').insertAdjacentHTML('afterbegin', '<div>Banner</div>')")
+    b = record_evidence(page, 'shifted row', {second_quote})
+    return computed_answer('sum', [a, b], unit='$')
+    """, "reuse evidence after a mid-visit mutation")
+    assert result["answer"] is None
+    assert "EVIDENCE_PAGE_CHANGED" in result["error"]
+    assert "computation" not in result
+
+
+def test_mid_visit_append_of_a_real_second_row_can_repack(computed_server):
+    result, site = run_body(computed_server, f"""
+    goto(page, {computed_server.url + '/mutableappend'!r})
+    rows = page.locator('.price')
+    a = record_evidence(page, 'first price row', rows.nth(0).inner_text())
+    page.evaluate("() => document.querySelector('main').insertAdjacentHTML('beforeend', '<div class=price>$10.00</div>')")
+    b = record_evidence(page, 'appended price row', rows.nth(1).inner_text())
+    return computed_answer('sum', [a, b], unit='$')
+    """, "record a genuinely appended second row")
+    assert result["error"] is None
+    assert result["answer"] == "$20.00"
+    assert len(result["evidence"]) == 2
+    assert sg.grounding(result, site) is None
 
 
 def _reuse_result(op="count"):
