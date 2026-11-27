@@ -1,0 +1,101 @@
+{
+  "version": 1,
+  "domain": "automationexercise.com",
+  "action": "read_winter_top_brand",
+  "description": "Read the Brand field on the Winter Top product detail page; return the actual brand value, not the product name",
+  "inputs": {
+    "product_name": {
+      "marker": true,
+      "examples": [
+        "Winter Top"
+      ]
+    }
+  },
+  "steps": [
+    {
+      "op": "goto",
+      "url": "https://automationexercise.com/product_details/5"
+    },
+    {
+      "op": "click",
+      "target": [
+        {
+          "method": "get_by_role",
+          "args": [
+            "heading"
+          ],
+          "kwargs": {
+            "name": "Winter Top",
+            "exact": true
+          }
+        }
+      ]
+    },
+    {
+      "op": "click",
+      "target": [
+        {
+          "method": "get_by_role",
+          "args": [
+            "link"
+          ],
+          "kwargs": {
+            "name": "\ue8f8 Products",
+            "exact": true
+          }
+        }
+      ]
+    },
+    {
+      "op": "fill",
+      "target": [
+        {
+          "method": "get_by_role",
+          "args": [
+            "textbox"
+          ],
+          "kwargs": {
+            "name": "Search Product",
+            "exact": true
+          }
+        }
+      ],
+      "value": "{{product_name}}"
+    },
+    {
+      "op": "click",
+      "target": [
+        {
+          "method": "get_by_role",
+          "args": [
+            "button"
+          ],
+          "kwargs": {
+            "name": "\uf002",
+            "exact": true
+          }
+        }
+      ]
+    },
+    {
+      "op": "click",
+      "target": [
+        {
+          "method": "get_by_role",
+          "args": [
+            "link"
+          ],
+          "kwargs": {
+            "name": "\uf0fe View Product",
+            "exact": true
+          }
+        }
+      ]
+    },
+    {
+      "op": "goto",
+      "url": "https://automationexercise.com/product_details/5"
+    }
+  ],
+  "results_selector": "div.product-information p"
+}

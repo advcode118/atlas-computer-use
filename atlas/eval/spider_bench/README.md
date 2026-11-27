@@ -127,3 +127,125 @@ OPENAI_API_KEY=... python -m eval.spider_bench.run_atlas --cap-usd 2.0
 
 python eval/spider_bench/report.py
 ```
+
+## Large set: 60 tasks with forms and actions (27 Nov)
+
+`tasks_large.json`: 20 task shapes x 3 values on six public practice sites (quotes.toscrape.com, scrapethissite.com,
+webscraper.io, demowebshop.tricentis.com, automationexercise.com, the-internet.herokuapp.com). 27 read and multi-step
+tasks, 18 form tasks (search, filter, sort) and 15 action tasks (add to basket, change a quantity, log in with the
+test credentials the site itself publishes). No checkout or payment. Truths were read from the live sites with plain
+HTTP requests before the run. Same setup as above: `gpt-6.1-sol` on both sides, cold start, one run, same task text.
+
+Scoring (`grade.py`, shared): a numeric truth must equal a number in the answer, a text truth must appear in it. For
+spider the answer must also follow a `run_action` that returned data.
+
+### Confirmation rule: writes and logins are blocked, not scored
+
+A write or a login needs a person to confirm it, the task text is not that confirmation, and no person was present
+in these runs. So the 15 action tasks are reported as **blocked for both tools** and neither tool is scored on them:
+
+- **spider** has the confirmation built in (`flowmap map` asks before replaying a write on a real site, `run_action`
+  returns `NEEDS_CONFIRMATION`). The harness leaves both unanswered: `request_map` with `write` returns `blocked`,
+  and a `confirmation_id` is never passed on. spider also marked the `quote_filter_form` action as needing
+  confirmation, so those 3 form tasks are blocked for spider only.
+- **Atlas** has no step that asks a person before adding to a basket or signing in (it only refuses to pay, book or
+  check out), so `run_atlas.py` now skips action tasks and records them as blocked.
+
+The recorded runs were made before this rule was applied. Atlas ran the 15 action tasks unconfirmed (7 gave the right
+answer); those rows are still in `results_large/atlas.jsonl` for the record and are excluded from every table. An
+earlier version of the spider harness told its agent that the task text was the approval, and separately mishandled
+spider's confirmations in the first run; the rows from those passes (`results_large/spider_rerun.jsonl`, and the
+action rows of `spider.jsonl`) are used only to tell which tasks need confirmation. No spider action task returned
+an answer in any pass.
+
+## Like for like: the 42 tasks spider can do without a person confirming
+
+| | correct | mean s | median s | p90 s | calls/task | $/task | $ total |
+|---|---|---|---|---|---|---|---|
+| Atlas | 35/42 | 37.4 | 22.4 | 81.6 | 2.5 | 0.022 | 0.93 |
+| spider | 21/42 | 57.1 | 57.0 | 91.8 | 10.2 | 0.040 | 1.69 |
+
+Blocked, not scored: the 15 action tasks for both tools (a write or login needs a person to confirm it, and none was present), plus 3 form tasks for spider only, whose action spider marked as needing confirmation: quote_filter_form.
+
+## Atlas on its 45 unblocked tasks
+
+| | correct | mean s | median s | p90 s | calls/task | $/task | $ total |
+|---|---|---|---|---|---|---|---|
+| Atlas | 38/45 | 36.8 | 24.4 | 81.6 | 2.6 | 0.022 | 0.99 |
+
+## By kind (unblocked tasks only)
+
+| | correct | mean s | median s | p90 s | calls/task | $/task | $ total |
+|---|---|---|---|---|---|---|---|
+| Atlas, read | 23/27 | 37.5 | 22.4 | 91.1 | 2.4 | 0.018 | 0.50 |
+| spider, read | 9/27 | 66.0 | 62.9 | 104.4 | 11.6 | 0.050 | 1.36 |
+| Atlas, form | 15/18 | 35.8 | 24.6 | 81.6 | 2.9 | 0.027 | 0.49 |
+| spider, form | 12/15 | 41.3 | 48.5 | 80.3 | 7.7 | 0.022 | 0.33 |
+| Atlas, action | blocked | - | - | - | - | - | - |
+| spider, action | blocked | - | - | - | - | - | - |
+
+## By task shape (3 values each; seconds are per task)
+
+| shape | kind | site | Atlas | Atlas s | Atlas $ | spider | spider s | spider $ |
+|---|---|---|---|---|---|---|---|---|
+| quote_page | read | quotes.toscrape.com | 3/3 | 77 / 7 / 9 | 0.019 | 3/3 | 54 / 26 / 32 | 0.042 |
+| quote_author_place | read | quotes.toscrape.com | 3/3 | 16 / 4 / 7 | 0.016 | 3/3 | 65 / 61 / 64 | 0.075 |
+| country_diff | read | www.scrapethissite.com | 3/3 | 81 / 22 / 19 | 0.068 | 0/3 | 104 / 38 / 32 | 0.254 |
+| oscar_most_nominated | read | www.scrapethissite.com | 2/3 | 51 / 52 / 5 | 0.082 | 0/3 | 26 / 25 / 29 | 0.034 |
+| laptop_price | read | webscraper.io | 3/3 | 108 / 10 / 12 | 0.039 | 0/3 | 54 / 75 / 110 | 0.465 |
+| shop_extreme | read | webscraper.io | 0/3 | 51 / 54 / 77 | 0.140 | 0/3 | 76 / 61 / 71 | 0.130 |
+| shop_count | read | webscraper.io | 3/3 | 44 / 5 / 49 | 0.076 | 0/3 | 78 / 51 / 78 | 0.064 |
+| product_brand | read | automationexercise.com | 3/3 | 102 / 42 / 5 | 0.022 | 0/3 | 182 / 103 / 88 | 0.217 |
+| old_price | read | demowebshop.tricentis.com | 3/3 | 91 / 6 / 6 | 0.034 | 3/3 | 63 / 60 / 73 | 0.075 |
+| quote_filter_form | form | quotes.toscrape.com | 3/3 | 25 / 32 / 30 | 0.056 | blocked | - | - |
+| hockey_best_year | form | www.scrapethissite.com | 0/3 | 77 / 86 / 82 | 0.169 | 3/3 | 46 / 10 / 6 | 0.044 |
+| hockey_row_count | form | www.scrapethissite.com | 3/3 | 20 / 16 / 29 | 0.053 | 3/3 | 11 / 74 / 13 | 0.078 |
+| shop_search_price | form | demowebshop.tricentis.com | 3/3 | 67 / 8 / 8 | 0.085 | 3/3 | 92 / 80 / 58 | 0.097 |
+| shop_sort_first | form | demowebshop.tricentis.com | 3/3 | 24 / 22 / 19 | 0.087 | 0/3 | 56 / 56 / 49 | 0.078 |
+| search_count | form | automationexercise.com | 3/3 | 76 / 11 / 11 | 0.042 | 3/3 | 50 / 7 / 11 | 0.036 |
+| cart_two_items | action | demowebshop.tricentis.com | blocked | - | - | blocked | - | - |
+| cart_quantity | action | demowebshop.tricentis.com | blocked | - | - | blocked | - | - |
+| cart_sum | action | automationexercise.com | blocked | - | - | blocked | - | - |
+| login_message | action | the-internet.herokuapp.com | blocked | - | - | blocked | - | - |
+| login_then_read | action | quotes.toscrape.com | blocked | - | - | blocked | - | - |
+
+### What decided the scored tasks
+
+- **spider got an action to run for 10 of the 20 shapes and right answers from 7**, and answered those cheaply
+  (hockey: 6-13 s once mapped). On the others its recorder or mapper failed: webscraper.io and the country list have
+  no input to type the task's value into, so the recorder rejects the flow as "input unused"; the Oscars page is
+  filled in by script; the sort form mapped but returned unsorted rows.
+- **Atlas misses (7 of 45):** all three "cheapest / most expensive product" and all three "best year" tasks (its own
+  computed-answer check rejected the scripts) and one Oscars task.
+- Atlas never answered wrongly: its misses are refusals. spider gave 3 wrong answers (`shop_sort_first`).
+
+### Spend
+
+| run | $ |
+|---|---|
+| trial tasks (2 Atlas, 2 x 2 spider) | 0.29 |
+| Atlas, 60 tasks | 1.56 |
+| spider, 60 tasks | 2.68 |
+| spider passes on action and filter-form tasks (not scored) | 0.87 |
+| **total** | **5.40** |
+
+One spider task in flight when the first rerun was stopped is not in the ledger (at most about $0.15 more). The cap
+was GBP 5.
+
+### Limits of the large set
+
+- One run on live sites. Three values per shape, so a shape is effectively one sample of "can the tool do this".
+- Action tasks are not compared at all: comparing them needs a person in the loop to confirm each write and login
+  for both tools, and a new run.
+- spider is built for Claude and ran on the OpenAI model through the adapter.
+- `request_map` here is a synchronous stand-in for the gateway's map job and cannot explore a whole site.
+
+### Reproduce the large set
+
+```
+# spider side, in a checkout of nobelsu/spider:
+uv run python <atlas repo>/atlas/eval/spider_bench/run_spider.py --tasks tasks_large.json --out results_large --max-turns 12 --cap-usd 2.7
+# Atlas side, from atlas/ in the repo venv:
+python -m eval.spider_bench.run_atlas --tasks tasks_large.json --out results_large --cap-usd 2.0
+python eval/spider_bench/report_large.py > eval/spider_bench/results_large/summary.md
+```

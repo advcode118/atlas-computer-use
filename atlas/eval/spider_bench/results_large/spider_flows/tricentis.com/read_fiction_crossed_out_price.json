@@ -1,0 +1,14 @@
+{
+  "version": 1,
+  "domain": "tricentis.com",
+  "action": "read_fiction_crossed_out_price",
+  "description": "Extract the numeric old crossed-out price (old-price element) for Fiction, not Fiction EX, from the Books listing; return the price text, not product links",
+  "inputs": {},
+  "steps": [
+    {
+      "op": "goto",
+      "url": "https://demowebshop.tricentis.com/books"
+    }
+  ],
+  "results_selector": "div.product-item span.price.old-price"
+}

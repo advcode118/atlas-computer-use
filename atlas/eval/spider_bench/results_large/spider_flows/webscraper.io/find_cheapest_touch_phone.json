@@ -1,0 +1,33 @@
+{
+  "version": 1,
+  "domain": "webscraper.io",
+  "action": "find_cheapest_touch_phone",
+  "description": "Find cheapest product across all pages in Phones > Touch; return name and price",
+  "inputs": {
+    "category_url": {
+      "marker": true,
+      "examples": [
+        "https://webscraper.io/test-sites/e-commerce/static/phones/touch"
+      ]
+    }
+  },
+  "steps": [
+    {
+      "op": "goto",
+      "url": "{{category_url}}?page=1"
+    }
+  ],
+  "results_selector": "div.product-wrapper.card-body a.title",
+  "next_page": [
+    {
+      "method": "get_by_role",
+      "args": [
+        "link"
+      ],
+      "kwargs": {
+        "name": "Next \u00bb",
+        "exact": true
+      }
+    }
+  ]
+}

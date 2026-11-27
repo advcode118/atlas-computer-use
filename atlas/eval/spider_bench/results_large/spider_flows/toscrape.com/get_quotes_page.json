@@ -1,0 +1,37 @@
+{
+  "version": 1,
+  "domain": "toscrape.com",
+  "action": "get_quotes_page",
+  "description": "Read all quotes and their authors on a specified page",
+  "inputs": {
+    "page": {
+      "marker": true,
+      "examples": [
+        "3"
+      ]
+    }
+  },
+  "steps": [
+    {
+      "op": "goto",
+      "url": "https://quotes.toscrape.com"
+    },
+    {
+      "op": "goto",
+      "url": "https://quotes.toscrape.com/page/{{page}}/"
+    }
+  ],
+  "results_selector": "div.container div.quote",
+  "next_page": [
+    {
+      "method": "get_by_role",
+      "args": [
+        "link"
+      ],
+      "kwargs": {
+        "name": "Next",
+        "exact": true
+      }
+    }
+  ]
+}

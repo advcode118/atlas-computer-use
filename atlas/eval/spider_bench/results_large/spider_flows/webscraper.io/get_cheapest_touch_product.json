@@ -1,0 +1,33 @@
+{
+  "version": 1,
+  "domain": "webscraper.io",
+  "action": "get_cheapest_touch_product",
+  "description": "Open https://webscraper.io/test-sites/e-commerce/static/phones/touch and identify the cheapest product across all pagination pages, returning its name and price.",
+  "inputs": {
+    "url": {
+      "marker": true,
+      "examples": [
+        "https://webscraper.io/test-sites/e-commerce/static/phones/touch"
+      ]
+    }
+  },
+  "steps": [
+    {
+      "op": "goto",
+      "url": "{{url}}?page=1"
+    }
+  ],
+  "results_selector": "div.product-wrapper.card-body a.title",
+  "next_page": [
+    {
+      "method": "get_by_role",
+      "args": [
+        "link"
+      ],
+      "kwargs": {
+        "name": "Next \u00bb",
+        "exact": true
+      }
+    }
+  ]
+}

@@ -1,0 +1,29 @@
+{
+  "version": 1,
+  "domain": "scrapethissite.com",
+  "action": "read_denmark_norway_populations",
+  "description": "Read the population numbers for Denmark and Norway from the country entries, including the population values not just names.",
+  "inputs": {},
+  "steps": [
+    {
+      "op": "goto",
+      "url": "https://www.scrapethissite.com/pages/simple/"
+    },
+    {
+      "op": "click",
+      "target": [
+        {
+          "method": "get_by_role",
+          "args": [
+            "heading"
+          ],
+          "kwargs": {
+            "name": "Norway",
+            "exact": true
+          }
+        }
+      ]
+    }
+  ],
+  "results_selector": "div.col-md-4.country h3.country-name"
+}

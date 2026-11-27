@@ -22,6 +22,9 @@ from pathlib import Path
 
 import httpx
 
+sys.path.insert(0, str(Path(__file__).resolve().parent))
+from grade import matches  # noqa: E402
+
 HERE = Path(__file__).resolve().parent
 PRICES = {"gpt-6.1-sol": {"in": 2.0, "cached": 0.10, "out": 10.0}}  # $/1M tokens, as atlas/atlas/llm.py
 
@@ -146,14 +149,18 @@ class Spider:
              "params": {k: p.model_dump(exclude_none=True) for k, p in a.params.items()}} for a in c.card.actions]}
 
     async def run_action(self, site: str, action: str, params: dict | None = None, **_) -> dict:
+        """No person is in the loop, so a confirmation_id is never passed on: NEEDS_CONFIRMATION stays unanswered."""
         c = self.card(site)
         if not c or c.card.action(action) is None:
             return {"status": "NOT_FOUND", "error": f"{site} has no action {action!r}"}
-        env = await self.executor.run(c, action, params or {})
+        env = await self.executor.run(c, action, params or {}, user=self.user)
         return env.model_dump(mode="json")
 
-    async def request_map(self, site: str, task: str = "", action: str = "", inputs: dict | None = None, **_) -> dict:
+    async def request_map(self, site: str, task: str = "", action: str = "", inputs: dict | None = None,
+                          write: bool = False, **_) -> dict:
         """Synchronous stand-in for the gateway's map job: spider's recording agent, then flowmap map --no-llm."""
+        if write:  # mapping a write replays it on the live site, which spider only does after a person says yes
+            return {"status": "blocked", "error": "a write action needs the user's confirmation, and no user is present"}
         from playwright.async_api import async_playwright
         from spider.mappers.flowmap.record.agent import AgentError, record_with_agent
         from spider.mappers.flowmap.record.browser import new_page
@@ -220,15 +227,17 @@ async def solve(sp: Spider, meter: Meter, task: dict, max_turns: int = 10) -> di
                 items.append({"type": "function_call_output", "call_id": c["id"], "output": json.dumps(out, ensure_ascii=False)[:12000]})
     except Exception as e:  # noqa: BLE001 - a crashed row is recorded, the run goes on
         error = f"{type(e).__name__}: {str(e)[:300]}"
-    norm = lambda s: " ".join(str(s or "").lower().replace("’", "'").split())  # noqa: E731
-    said = any(norm(t) in norm(answer) for t in task["truth"])
+    said = matches(answer, task["truth"])
     # Correct only if spider returned the data (a count is derived from returned rows, so any returned data counts
     # there): an answer from the model's memory after failed tools is not a pass.
-    grounded = any(norm(t) in norm(seen) for t in task["truth"]) or (task["shape"] == "tag_count" and bool(seen))
-    return {"tool": "spider", "task_id": task["id"], "shape": task["shape"], "site": task["site"], "answer": answer,
+    # The large set has many computed answers (sums, counts, extremes), so there any returned data counts.
+    grounded = bool(seen) if "kind" in task or task["shape"] == "tag_count" else matches(seen, task["truth"])
+    return {"tool": "spider", "task_id": task["id"], "shape": task["shape"], "kind": task.get("kind"),
+            "site": task["site"], "answer": answer,
             "truth": task["truth"][0], "correct": said and grounded, "answer_matches": said, "from_tool_data": grounded,
             "wall_s": round(time.perf_counter() - t0, 2), "llm_calls": meter.calls - c0, "usd": round(meter.usd - u0, 5),
             "setup_s": round(sp.setup_s - s0, 2), "mapped": any(t["tool"] == "request_map" for t in trace),
+            "blocked": any(t["status"] in ("blocked", "NEEDS_CONFIRMATION") for t in trace),
             "trace": trace, "error": error}
 
 
@@ -238,24 +247,36 @@ async def main() -> None:
     ap.add_argument("--cap-usd", type=float, default=2.5)
     ap.add_argument("--work", default="/tmp/atlas-vs-spider-v2")
     ap.add_argument("--ids", default="")
+    ap.add_argument("--tasks", default="tasks.json")
+    ap.add_argument("--out", default="results")
+    ap.add_argument("--name", default="spider", help="file stem; a named --ids rerun is saved too")
+    ap.add_argument("--max-turns", type=int, default=10)
     args = ap.parse_args()
     work = Path(args.work)
     work.mkdir(parents=True, exist_ok=True)
     meter = Meter(args.model, args.cap_usd)
     sp = Spider(work, meter)
-    out = HERE / "results" / "spider.jsonl"
+    sp.user = "default"
+    res = HERE / args.out
+    out = res / f"{args.name}.jsonl"
     out.parent.mkdir(exist_ok=True)
-    tasks = [t for t in json.loads((HERE / "tasks.json").read_text(encoding="utf-8")) if not args.ids or t["id"] in args.ids.split(",")]
+    tasks = [t for t in json.loads((HERE / args.tasks).read_text(encoding="utf-8")) if not args.ids or t["id"] in args.ids.split(",")]
     rows = []
     for t in tasks:
-        row = await solve(sp, meter, t)
+        sp.user = t["id"]  # one cookie jar per task, so a basket from an earlier task is never carried over
+        try:
+            row = await solve(sp, meter, t, args.max_turns)
+        except RuntimeError as e:  # spend cap
+            print(json.dumps({"stopped": str(e)}), flush=True)
+            break
+        (work / "rows.jsonl").open("a", encoding="utf-8").write(json.dumps(row, ensure_ascii=False) + "\n")
         rows.append(row)
         print(json.dumps(row, ensure_ascii=False), flush=True)
-    if not args.ids:
+    if not args.ids or args.name != "spider":
         out.write_text("".join(json.dumps(r, ensure_ascii=False) + "\n" for r in rows), encoding="utf-8")
-        (HERE / "results" / "spider_calls.json").write_text(json.dumps(meter.log, indent=1), encoding="utf-8")
+        (res / f"{args.name}_calls.json").write_text(json.dumps(meter.log, indent=1), encoding="utf-8")
         for f in sorted((work / "flows").rglob("*.json")):
-            dst = HERE / "results" / "spider_flows" / f.relative_to(work / "flows")
+            dst = res / "spider_flows" / f.relative_to(work / "flows")
             dst.parent.mkdir(parents=True, exist_ok=True)
             dst.write_text(f.read_text(encoding="utf-8"), encoding="utf-8")
     print(json.dumps({"calls": meter.calls, "usd": round(meter.usd, 4)}))

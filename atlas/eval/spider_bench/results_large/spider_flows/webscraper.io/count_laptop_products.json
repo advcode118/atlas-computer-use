@@ -1,0 +1,68 @@
+{
+  "version": 1,
+  "domain": "webscraper.io",
+  "action": "count_laptop_products",
+  "description": "Count all products listed in Computers > Laptops across all pagination pages",
+  "inputs": {},
+  "steps": [
+    {
+      "op": "goto",
+      "url": "https://webscraper.io/test-sites/e-commerce/static"
+    },
+    {
+      "op": "click",
+      "target": [
+        {
+          "method": "get_by_role",
+          "args": [
+            "link"
+          ],
+          "kwargs": {
+            "name": "Navigation category",
+            "exact": true
+          }
+        },
+        {
+          "method": "nth",
+          "args": [
+            0
+          ]
+        }
+      ]
+    },
+    {
+      "op": "click",
+      "target": [
+        {
+          "method": "get_by_role",
+          "args": [
+            "link"
+          ],
+          "kwargs": {
+            "name": "Navigation subcategory",
+            "exact": true
+          }
+        },
+        {
+          "method": "nth",
+          "args": [
+            0
+          ]
+        }
+      ]
+    }
+  ],
+  "results_selector": "div.container.test-site h1.page-header",
+  "next_page": [
+    {
+      "method": "get_by_role",
+      "args": [
+        "link"
+      ],
+      "kwargs": {
+        "name": "Next \u00bb",
+        "exact": true
+      }
+    }
+  ]
+}

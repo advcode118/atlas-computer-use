@@ -1,0 +1,33 @@
+{
+  "version": 1,
+  "domain": "toscrape.com",
+  "action": "get_christianity_quote_author_birthplace",
+  "description": "Find the quote tagged christianity, follow its author's page, and read their birth town or city.",
+  "inputs": {},
+  "steps": [
+    {
+      "op": "goto",
+      "url": "https://quotes.toscrape.com"
+    },
+    {
+      "op": "goto",
+      "url": "https://quotes.toscrape.com/tag/christianity/"
+    },
+    {
+      "op": "click",
+      "target": [
+        {
+          "method": "get_by_role",
+          "args": [
+            "link"
+          ],
+          "kwargs": {
+            "name": "(about)",
+            "exact": true
+          }
+        }
+      ]
+    }
+  ],
+  "results_selector": "div.author-details h3.author-title"
+}

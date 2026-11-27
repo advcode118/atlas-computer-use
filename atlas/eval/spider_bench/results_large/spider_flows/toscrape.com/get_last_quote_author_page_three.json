@@ -1,0 +1,26 @@
+{
+  "version": 1,
+  "domain": "toscrape.com",
+  "action": "get_last_quote_author_page_three",
+  "description": "Read the author of the last quote on https://quotes.toscrape.com/page/3/",
+  "inputs": {},
+  "steps": [
+    {
+      "op": "goto",
+      "url": "https://quotes.toscrape.com/page/3/"
+    }
+  ],
+  "results_selector": "div.quote a",
+  "next_page": [
+    {
+      "method": "get_by_role",
+      "args": [
+        "link"
+      ],
+      "kwargs": {
+        "name": "Next",
+        "exact": true
+      }
+    }
+  ]
+}

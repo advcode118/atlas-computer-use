@@ -1,0 +1,14 @@
+{
+  "version": 1,
+  "domain": "toscrape.com",
+  "action": "read_neruda_author_born_location",
+  "description": "Extract the text of span.author-born-location on the author page, not the author name. Return the complete birthplace text.",
+  "inputs": {},
+  "steps": [
+    {
+      "op": "goto",
+      "url": "https://quotes.toscrape.com/author/Pablo-Neruda/"
+    }
+  ],
+  "results_selector": "div.author-details span.author-born-location"
+}

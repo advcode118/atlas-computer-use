@@ -1,0 +1,33 @@
+{
+  "version": 1,
+  "domain": "toscrape.com",
+  "action": "get_adventure_quote_author_birthplace",
+  "description": "Find the quote tagged adventure, follow its author's page, and read the town or city where the author was born",
+  "inputs": {},
+  "steps": [
+    {
+      "op": "goto",
+      "url": "https://quotes.toscrape.com"
+    },
+    {
+      "op": "goto",
+      "url": "https://quotes.toscrape.com/tag/adventure/"
+    },
+    {
+      "op": "click",
+      "target": [
+        {
+          "method": "get_by_role",
+          "args": [
+            "link"
+          ],
+          "kwargs": {
+            "name": "(about)",
+            "exact": true
+          }
+        }
+      ]
+    }
+  ],
+  "results_selector": "div.author-details h3.author-title"
+}

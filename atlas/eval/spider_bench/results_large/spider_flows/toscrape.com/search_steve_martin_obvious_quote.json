@@ -1,0 +1,76 @@
+{
+  "version": 1,
+  "domain": "toscrape.com",
+  "action": "search_steve_martin_obvious_quote",
+  "description": "Choose author Steve Martin then tag obvious in the filter form, search and return the quote shown",
+  "inputs": {
+    "author": {
+      "marker": false,
+      "examples": [
+        "Steve Martin",
+        "----------"
+      ]
+    },
+    "tag": {
+      "marker": false,
+      "examples": [
+        "obvious",
+        "----------"
+      ]
+    }
+  },
+  "steps": [
+    {
+      "op": "goto",
+      "url": "https://quotes.toscrape.com/search.aspx"
+    },
+    {
+      "op": "select",
+      "target": [
+        {
+          "method": "get_by_role",
+          "args": [
+            "combobox"
+          ],
+          "kwargs": {
+            "name": "Author",
+            "exact": true
+          }
+        }
+      ],
+      "value": "{{author}}"
+    },
+    {
+      "op": "select",
+      "target": [
+        {
+          "method": "get_by_role",
+          "args": [
+            "combobox"
+          ],
+          "kwargs": {
+            "name": "Tag",
+            "exact": true
+          }
+        }
+      ],
+      "value": "{{tag}}"
+    },
+    {
+      "op": "click",
+      "target": [
+        {
+          "method": "get_by_role",
+          "args": [
+            "button"
+          ],
+          "kwargs": {
+            "name": "Search",
+            "exact": true
+          }
+        }
+      ]
+    }
+  ],
+  "results_selector": "div.container div.quote"
+}

@@ -1,0 +1,14 @@
+{
+  "version": 1,
+  "domain": "toscrape.com",
+  "action": "read_cs_lewis_birthplace",
+  "description": "Read the born location displayed on the C-S-Lewis author page.",
+  "inputs": {},
+  "steps": [
+    {
+      "op": "goto",
+      "url": "https://quotes.toscrape.com/author/C-S-Lewis/"
+    }
+  ],
+  "results_selector": "div.author-details h3.author-title"
+}

@@ -1,0 +1,14 @@
+{
+  "version": 1,
+  "domain": "toscrape.com",
+  "action": "extract_cs_lewis_born_location",
+  "description": "Extract the birthplace text from span.author-born-location, not the author name.",
+  "inputs": {},
+  "steps": [
+    {
+      "op": "goto",
+      "url": "https://quotes.toscrape.com/author/C-S-Lewis/"
+    }
+  ],
+  "results_selector": "div.author-details span.author-born-location"
+}
