@@ -96,12 +96,19 @@ def navigator(task):
     return look.Navigator(task, scriptgen.site_of(task), MODEL, lambda *_: None)
 
 
+def dismissal_status(page):
+    status = {}
+    dismissed = look.dismiss_overlays(page, time.monotonic() + 2, status)
+    return dismissed, status
+
+
 @pytest.mark.parametrize("banner,dismissed", [("onetrust", True), ("cookiebot", True), ("generic", True), ("none", False)])
 def test_consent_and_hidden_link_ranking(task, monkeypatch, banner, dismissed):
     calls = actions(monkeypatch, move("done"))
     nav = navigator(task)
     nav.navigate(task["start_url"] + f"?banner={banner}", task["start_url"], "fixture")
     assert nav.last.consent_dismissed is dismissed
+    assert nav.last.modal_dismissed is False
     assert "Cookie consent" not in nav.last.a11y
     assert "Fixture documentation" in nav.last.a11y
     assert (nav.last.status, nav.last.title) == (200, "Fixture documentation")
@@ -130,6 +137,194 @@ def test_look_does_not_dismiss_signin_dialog(page):
     assert not look.dismiss_overlays(page, time.monotonic() + 2)
     assert page.locator("#auth-wall").is_visible()
     assert page.evaluate("window.clicks || []") == []
+
+
+def test_look_does_not_dismiss_sso_signin_modal_without_inputs(page):
+    page.set_content("""
+        <div id="sso-wall" role="dialog" aria-modal="true"
+             style="position: fixed; inset: 20%; background: white; z-index: 10">
+          <h2>Continue with SSO</h2>
+          <p>Authentication is required.</p>
+          <button type="button" onclick="window.clicks=(window.clicks||[]).concat(['close'])">Close</button>
+        </div>
+    """)
+    dismissed, status = dismissal_status(page)
+    assert not dismissed and status["auth"] is True
+    assert page.locator("#sso-wall").is_visible()
+    assert page.evaluate("window.clicks || []") == []
+
+
+@pytest.mark.parametrize("input_type", ["password", "email"])
+def test_look_detects_shadow_dom_auth_inputs(page, input_type):
+    page.set_content(f"""
+        <div id="shadow-wall" role="dialog" aria-modal="true"
+             style="position: fixed; inset: 20%; background: white; z-index: 10">
+          <div id="shadow-host"></div>
+          <button type="button" onclick="window.clicks=(window.clicks||[]).concat(['close'])">Close</button>
+        </div>
+        <script>
+          document.getElementById('shadow-host').attachShadow({{mode: 'open'}}).innerHTML =
+            '<input type="{input_type}" autocomplete="current-password">';
+        </script>
+    """)
+    dismissed, status = dismissal_status(page)
+    assert not dismissed and status["auth"] is True
+    assert page.locator("#shadow-wall").is_visible()
+    assert page.evaluate("window.clicks || []") == []
+
+
+def test_look_uses_real_form_owner_before_dialog_method_exception(page):
+    page.set_content("""
+        <div id="form-dialog" role="dialog" aria-modal="true"
+             style="position: fixed; inset: 20%; background: white; z-index: 10">
+          <form method="dialog">
+            <button type="submit" form="evil"
+                    onclick="window.clicks=(window.clicks||[]).concat(['close'])">Close</button>
+          </form>
+          <form id="evil" method="get" action="/submitted"
+                onsubmit="window.clicks=(window.clicks||[]).concat(['submit']); return false"></form>
+        </div>
+    """)
+    dismissed, status = dismissal_status(page)
+    assert not dismissed and status["modal_dismissed"] is False
+    assert page.locator("#form-dialog").is_visible()
+    assert page.evaluate("window.clicks || []") == []
+
+
+@pytest.mark.parametrize("href", ["#", "https://example.invalid/"])
+def test_look_never_uses_links_as_modal_dismiss_controls(page, href):
+    page.set_content(f"""
+        <div id="link-dialog" role="dialog" aria-modal="true"
+             style="position: fixed; inset: 20%; background: white; z-index: 10">
+          <a href="{href}" onclick="window.clicks=(window.clicks||[]).concat(['link']); return false">Close</a>
+        </div>
+    """)
+    dismissed, status = dismissal_status(page)
+    assert not dismissed and status["modal_dismissed"] is False
+    assert page.locator("#link-dialog").is_visible()
+    assert page.evaluate("window.clicks || []") == []
+
+
+@pytest.mark.parametrize("label", ["Got it", "Continue", "Continue to the site"])
+def test_look_rejects_ambiguous_modal_dismiss_labels(page, label):
+    page.set_content(f"""
+        <div id="ambiguous-dialog" role="dialog" aria-modal="true"
+             style="position: fixed; inset: 20%; background: white; z-index: 10">
+          <button type="button" onclick="window.clicks=(window.clicks||[]).concat(['{label}'])">{label}</button>
+        </div>
+    """)
+    dismissed, status = dismissal_status(page)
+    assert not dismissed and status["modal_dismissed"] is False
+    assert page.locator("#ambiguous-dialog").is_visible()
+    assert page.evaluate("window.clicks || []") == []
+
+
+def test_look_rejects_legal_consent_dialog_dismissal(page):
+    page.set_content("""
+        <div id="legal-dialog" role="dialog" aria-modal="true"
+             style="position: fixed; inset: 20%; background: white; z-index: 10">
+          <p>By closing this notice you agree to the Terms of Service and Privacy Policy.</p>
+          <button type="button" onclick="window.clicks=(window.clicks||[]).concat(['close'])">Close</button>
+        </div>
+    """)
+    dismissed, status = dismissal_status(page)
+    assert not dismissed and status["modal_dismissed"] is False
+    assert page.locator("#legal-dialog").is_visible()
+    assert page.evaluate("window.clicks || []") == []
+
+
+def test_stacked_modal_dismissal_uses_exact_per_attempt_targets(page):
+    page.set_content("""
+        <div id="upper" role="dialog" aria-modal="true"
+             style="position: fixed; inset: 20%; background: white; z-index: 20">
+          <button type="button"
+                  onclick="window.clicks=(window.clicks||[]).concat(['upper']);
+                           document.getElementById('upper').style.display='none'">Close</button>
+        </div>
+        <div id="under" role="dialog" aria-modal="true" data-atlas-modal-dialog="stale"
+             style="position: fixed; inset: 25%; background: white; z-index: 10">
+          <button type="button" data-atlas-modal-dismiss="stale"
+                  onclick="window.clicks=(window.clicks||[]).concat(['under']);
+                           document.getElementById('under').remove()">Close</button>
+        </div>
+    """)
+    dismissed, status = dismissal_status(page)
+    assert dismissed and status["modal_dismissed"] is True and status["consent_dismissed"] is False
+    assert page.evaluate("window.clicks || []") == ["upper", "under"]
+    assert not page.locator("#upper").is_visible()
+    assert page.locator("#under").count() == 0
+    assert page.evaluate(
+        'document.querySelectorAll("[data-atlas-modal-dismiss],[data-atlas-modal-dialog]").length') == 0
+
+
+def test_escape_is_not_sent_when_topmost_native_dialog_is_ineligible(page):
+    page.set_content("""
+        <dialog id="lower"><p>Lower dialog</p></dialog>
+        <dialog id="upper"><button type="button">Delete</button></dialog>
+        <script>
+          document.getElementById('lower').showModal();
+          document.getElementById('upper').showModal();
+          window.escapeKeys = 0;
+          document.addEventListener('keydown', event => {
+            if (event.key === 'Escape') window.escapeKeys++;
+          });
+        </script>
+    """)
+    assert not look.dismiss_modals(page, time.monotonic() + 2)
+    assert page.evaluate("window.escapeKeys") == 0
+    assert page.evaluate('document.getElementById("lower").open') is True
+    assert page.evaluate('document.getElementById("upper").open') is True
+
+
+def test_escape_dismisses_plain_topmost_native_dialog(page):
+    page.set_content("""
+        <dialog id="plain"><p>Plain dialog</p></dialog>
+        <script>document.getElementById('plain').showModal()</script>
+    """)
+    assert look.dismiss_modals(page, time.monotonic() + 2)
+    assert page.evaluate('document.getElementById("plain").open') is False
+
+
+def test_modeless_side_panel_is_not_dismissed(page):
+    page.set_content("""
+        <aside id="side-panel" role="dialog" aria-label="Details"
+               style="position: fixed; top: 0; right: 0; width: 200px; height: 100vh; background: white">
+          <button type="button" onclick="window.clicks=(window.clicks||[]).concat(['close'])">Close</button>
+        </aside>
+    """)
+    dismissed, status = dismissal_status(page)
+    assert not dismissed and status["modal_dismissed"] is False
+    assert page.locator("#side-panel").is_visible()
+    assert page.evaluate("window.clicks || []") == []
+
+
+def test_modal_dismissal_is_reported_separately_from_consent(task, base, page, monkeypatch):
+    url = base + "/modal.html"
+    nav = navigator({**task, "start_url": url})
+
+    def done(observation, _deadline, _instruction):
+        return {"action": "done", "target": "", "reason": "fixture", "ok": False, "url_after": observation.url}
+
+    monkeypatch.setattr(nav, "_call", done)
+    nav._walk(page, url, url, "fixture", time.monotonic() + 3, [])
+    assert nav.first.modal_dismissed is True
+    assert nav.first.consent_dismissed is False
+    assert nav.first.summary()["modal_dismissed"] is True
+    assert nav.first.summary()["consent_dismissed"] is False
+
+
+def test_auth_modal_sets_needs_sign_in_before_expanding_navigation(task, base, page, monkeypatch):
+    url = base + "/auth-modal.html"
+    nav = navigator({**task, "start_url": url})
+
+    def unexpected_call(*_args):
+        raise AssertionError("auth wall must stop navigation before model use")
+
+    monkeypatch.setattr(nav, "_call", unexpected_call)
+    nav._walk(page, url, url, "fixture", time.monotonic() + 3, [])
+    assert nav.needs_sign_in is True
+    assert nav.first is None and nav.last is None
+    assert page.evaluate("window.navExpanded || false") is False
 
 
 @pytest.mark.parametrize("label", ["Confirm Order", "Purchase", "Delete"])
