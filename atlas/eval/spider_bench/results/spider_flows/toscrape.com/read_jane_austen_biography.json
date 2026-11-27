@@ -1,0 +1,14 @@
+{
+  "version": 1,
+  "domain": "toscrape.com",
+  "action": "read_jane_austen_biography",
+  "description": "Read the born date displayed on the Jane Austen author biography page at https://quotes.toscrape.com/author/Jane-Austen/",
+  "inputs": {},
+  "steps": [
+    {
+      "op": "goto",
+      "url": "https://quotes.toscrape.com/author/Jane-Austen/"
+    }
+  ],
+  "results_selector": "div.author-details h3.author-title"
+}

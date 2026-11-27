@@ -1,0 +1,1415 @@
+# Atlas model-written script (shot 1). Task: On scrapethissite.com's Oscar winning films page (https://www.scrapethissite.com/pages/ajax-javascript/), which film is marked as the Best Picture winner for 2012?
+# --- Atlas runtime helpers (inlined verbatim into generated scripts; no Atlas import needed) ---
+import json
+import re
+import sys  # noqa: F401
+import time
+import urllib.parse
+import urllib.request
+
+UA = "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Safari/537.36"  # browser tier = plain Chrome UA, same as the CU harness
+
+READ_JS = r"""([sel, attr, scope]) => {
+  const root = scope ? document.querySelector(scope) : document;
+  if (!root) return null;
+  const el = root.querySelector(sel);
+  if (!el) return null;
+  if (attr === 'text') return (el.innerText || el.textContent || '').replace(/\s+/g, ' ').trim();
+  if (attr === 'href') return el.href || el.getAttribute('href');
+  if (attr === 'class') return el.className;
+  return el.getAttribute(attr);
+}"""
+
+LIST_JS = r"""([itemSel, fields, limit]) => {
+  const val = (el, attr) => !el ? null : attr === 'text' ? (el.innerText || el.textContent || '').replace(/\s+/g, ' ').trim()
+    : attr === 'href' ? (el.href || el.getAttribute('href')) : attr === 'class' ? el.className : el.getAttribute(attr);
+  return [...document.querySelectorAll(itemSel)].slice(0, limit).map((it) => {
+    const o = {};
+    for (const f of fields) { const el = f.rel ? it.querySelector(f.rel) : it; o[f.name] = val(el, f.attr); }
+    return o;
+  });
+}"""
+
+KV_JS = r"""([sel]) => {
+  const t = document.querySelector(sel);
+  if (!t) return null;
+  const out = {};
+  const txt = (e) => (e.innerText || e.textContent || '').replace(/\s+/g, ' ').trim();
+  if (t.tagName === 'DL') { for (const dt of t.querySelectorAll(':scope > dt')) if (dt.nextElementSibling) out[txt(dt)] = txt(dt.nextElementSibling); return out; }
+  for (const tr of t.querySelectorAll('tr')) {
+    const th = tr.querySelector(':scope > th'), td = tr.querySelector(':scope > td');
+    if (th && td && txt(th) && !(txt(th) in out)) out[txt(th)] = txt(td);
+  }
+  return out;
+}"""
+
+LINKS_JS = r"""([sel]) => [...document.querySelectorAll(sel)].map((a) => ({
+  href: a.href, text: (a.innerText || a.textContent || '').replace(/\s+/g, ' ').trim(), title: a.getAttribute('title') || '' }))"""
+
+
+def ev(page, js, arg=None):
+    """page.evaluate that survives a navigation in flight (SPAs, submit redirects): settle, then retry once."""
+    for attempt in range(3):
+        try:
+            return page.evaluate(js, arg) if arg is not None else page.evaluate(js)
+        except Exception as e:  # noqa: BLE001
+            if attempt == 2 or not re.search(r"context was destroyed|navigat|Target closed", str(e)):
+                raise
+            try:
+                page.wait_for_load_state("domcontentloaded", timeout=10000)
+            except Exception:
+                pass
+            page.wait_for_timeout(700)
+
+
+def norm(s):
+    return re.sub(r"[^a-z0-9]+", " ", str(s or "").lower()).strip()
+
+
+def goto(page, url):
+    if page.url.startswith("http") and not urllib.parse.urlparse(url).scheme:  # "/hamlet/" relative to the page
+        url = urllib.parse.urljoin(page.url, url)
+    try:
+        page.goto(url, wait_until="domcontentloaded", timeout=30000)
+    except Exception as e:  # noqa: BLE001
+        # A search box that navigates while typing (autocomplete) can still be loading when the script jumps
+        # to a URL: let that navigation settle, then go where the script asked, once.
+        if "interrupted by another navigation" not in str(e):
+            raise
+        try:
+            page.wait_for_load_state("domcontentloaded", timeout=10000)
+        except Exception:  # noqa: BLE001
+            pass
+        page.goto(url, wait_until="domcontentloaded", timeout=30000)
+
+
+def expect_page(page, regexes, label, base_host=None):
+    """Fail loudly (PAGE_MISMATCH) if navigation landed on a page the map doesn't expect: a staleness signal."""
+    path = urllib.parse.urlparse(page.url)
+    p = urllib.parse.unquote(path.path) or "/"
+    if base_host and path.netloc.lower() != base_host.lower():
+        p = "//" + path.netloc.lower() + p
+    s = p + (("?" + path.query) if path.query else "")
+    if regexes and not any(re.match(rx, s) for rx in regexes):
+        raise RuntimeError(f"PAGE_MISMATCH: expected {label}, got {page.url}")
+
+
+def read_field(page, selector, attr="text"):
+    v = ev(page, READ_JS, [selector, attr, None])
+    if v is None:
+        raise RuntimeError(f"SELECTOR_MISSING: {selector}")
+    return v
+
+
+def read_list(page, item_selector, fields, limit=100):
+    items = ev(page, LIST_JS, [item_selector, fields, limit])
+    if not items:
+        raise RuntimeError(f"SELECTOR_MISSING: list {item_selector}")
+    return items
+
+
+def read_kv(page, selector, key=None):
+    kv = ev(page, KV_JS, [selector])
+    if kv is None:
+        raise RuntimeError(f"SELECTOR_MISSING: {selector}")
+    if key is None:
+        return kv
+    k = norm(key)
+    for name, v in kv.items():  # exact, then contains
+        if norm(name) == k:
+            return v
+    for name, v in kv.items():
+        if k and (k in norm(name) or norm(name) in k):
+            return v
+    raise RuntimeError(f"KEY_MISSING: {key!r} not in {list(kv)[:15]}")
+
+
+def follow(page, link_sel, match, match_by="text", next_sel=None, max_pages=25):
+    """Open the link in a link group whose text/title matches; page through `next_sel` if not on this page."""
+    m = norm(match)
+    for _ in range(max_pages):
+        links = ev(page, LINKS_JS, [link_sel])
+        best = None
+        for a in links:  # exact match first (text or title), then prefix/contains
+            for cand in (a["title"], a["text"]) if match_by == "title" else (a["text"], a["title"]):
+                if cand and norm(cand) == m:
+                    best = a
+                    break
+            if best:
+                break
+        if not best:
+            for a in links:
+                c = norm(a["title"] or a["text"]) + " | " + norm(a["text"])
+                if m and m in c:
+                    best = a
+                    break
+        if best:
+            goto(page, best["href"])
+            return best["href"]
+        if not next_sel:
+            break
+        nxt = ev(page, LINKS_JS, [next_sel])
+        if not nxt:
+            break
+        goto(page, nxt[0]["href"])
+    raise RuntimeError(f"LINK_NOT_FOUND: {match!r} in {link_sel}")
+
+
+def http_json(url, items_path=None, fields=None):
+    """No-browser tier: call the JSON endpoint the map found under the page."""
+    # Non-browser requests identify themselves honestly (no browser UA); add contact info via ATLAS_CONTACT.
+    contact = __import__("os").environ.get("ATLAS_CONTACT", "")
+    bot_ua = "atlas-prototype/0.1 (research" + (f"; contact: {contact}" if contact else "") + ")"
+    req = urllib.request.Request(url, headers={"User-Agent": bot_ua, "Accept": "application/json"})
+    with urllib.request.urlopen(req, timeout=20) as r:
+        data = json.loads(r.read())
+    items = data.get(items_path, []) if items_path else data
+    if fields:
+        items = [{k: it.get(v) for k, v in fields.items()} for it in items]
+    return items
+
+
+def search_form(page, input_selector, query):
+    page.click(input_selector, timeout=10000)
+    page.wait_for_timeout(400)  # some sites swap the input for a widget on focus
+    page.keyboard.type(query, delay=20)
+    page.keyboard.press("Enter")
+    page.wait_for_load_state("domcontentloaded", timeout=20000)
+    try:
+        page.wait_for_load_state("networkidle", timeout=6000)  # SPA results render after the URL changes
+    except Exception:
+        pass
+
+
+def _num(v):
+    m = re.search(r"-?\d[\d,]*\.?\d*", str(v or ""))
+    return float(m.group(0).replace(",", "")) if m else float("inf")
+
+
+def answer(results, spec):
+    """Pick the answer from step results: get | first | find | count | min_by | max_by | join."""
+    v = results[spec.get("from", len(results) - 1)]
+    op, field = spec.get("op", "get"), spec.get("field")
+    if op == "count":
+        return str(len(v))
+    if op == "count_where":  # items whose match_field equals/contains `equals`
+        want = norm(spec.get("equals"))
+        return str(sum(1 for it in v if want and (norm(it.get(spec.get("match_field"))) == want or want in norm(it.get(spec.get("match_field"))).split())))
+    if op == "sum":
+        total = sum(_num(it.get(field)) for it in v if _num(it.get(field)) != float("inf"))
+        return f"{total:.2f}".rstrip("0").rstrip(".") if total != int(total) else str(int(total))
+    if op in ("min_by", "max_by"):
+        by = spec.get("by") or field
+        v = (min if op == "min_by" else max)(v, key=lambda it: _num(it.get(by)))
+        return str(v.get(field) if field else v)
+    if op == "find":  # the item whose `match_field` equals/contains `equals`
+        want = norm(spec.get("equals"))
+        mf = spec.get("match_field")
+        hit = next((it for it in v if norm(it.get(mf)) == want), None) or next((it for it in v if want and want in norm(it.get(mf))), None)
+        if hit is None:
+            raise RuntimeError(f"NOT_FOUND: no item with {mf} = {spec.get('equals')!r}")
+        v = hit
+    if op == "first":
+        v = v[0]
+    if op == "join":
+        return "; ".join(str(it.get(field) if field else it) for it in v)
+    if isinstance(v, dict) and field:
+        return str(v.get(field))
+    return str(v)
+
+
+FIND_JS = r"""([phrase, scope]) => {
+  const want = phrase.toLowerCase().replace(/\s+/g, ' ').trim();
+  const txt = (e) => (e.innerText || e.textContent || '').replace(/\s+/g, ' ').trim();
+  const order = ['tr', 'li', 'dt', 'dd', 'p', 'h1', 'h2', 'h3', 'h4', 'td', 'th', 'pre', 'code', 'div', 'section'];
+  const out = [];
+  for (const tag of order) {
+    for (const e of document.querySelectorAll(tag)) {
+      const t = txt(e);
+      if (t && t.length < 600 && t.toLowerCase().includes(want)) {
+        let s = t;
+        if (tag === 'dt' && e.nextElementSibling) s = t + ' : ' + txt(e.nextElementSibling);
+        if (/^h[1-4]$/.test(tag) && e.nextElementSibling) s = t + ' : ' + txt(e.nextElementSibling).slice(0, 300);
+        out.push(s);
+        if (out.length >= 5) return out;
+      }
+    }
+    if (out.length) return out;
+  }
+  return out;
+}"""
+
+
+def find_text(page, phrase):
+    """Smallest block (table row, list item, definition, paragraph...) containing `phrase`. Returns the best one."""
+    hits = ev(page, FIND_JS, [str(phrase), None])
+    if not hits:
+        raise RuntimeError(f"TEXT_NOT_FOUND: {phrase!r}")
+    return hits[0]
+
+
+def page_title(page):
+    h = ev(page, "() => { const h = document.querySelector('h1'); return h ? (h.innerText || '').trim() : ''; }")
+    return h or page.title()
+
+
+def fill_form(page, fields, values=None, submit_sel=None):
+    """fields: {key: {selector, type, options?, label}}; values: {key: value}. Writes happen only here, at run time.
+
+    Also takes the short form the script writer is told about: fill_form(page, {selector: value}, submit_sel)."""
+    if not isinstance(values, dict) and all(not isinstance(v, dict) for v in fields.values()):
+        submit_sel = values if submit_sel is None else submit_sel
+        fields, values = {s: {"selector": s, "type": "auto"} for s in fields}, dict(fields)
+    for key, val in (values or {}).items():
+        f = fields.get(key)
+        if not f:
+            raise RuntimeError(f"FIELD_UNKNOWN: {key!r}; known {list(fields)[:20]}")
+        sel, typ = f["selector"], f.get("type", "text")
+        loc = page.locator(sel).first
+        if typ == "auto":  # short form: the selector's element decides (select / checkbox / radio / text)
+            tag, kind = loc.evaluate("e => [e.tagName.toLowerCase(), (e.type || '').toLowerCase()]")
+            typ = "select" if tag == "select" else kind if kind in ("checkbox", "radio") else "text"
+        if typ == "select-one" or typ == "select":
+            choose(page, sel, val)  # the enabled option with that text or value (skips disabled placeholders)
+        elif typ in ("checkbox", "radio"):
+            if str(val).lower() not in ("false", "0", "no", "off", ""):
+                try:
+                    loc.check(timeout=5000, force=True)
+                except Exception:
+                    loc.click(timeout=5000, force=True)
+        else:
+            loc.fill(str(val), timeout=8000)
+    if submit_sel:
+        page.locator(submit_sel).first.click(timeout=10000)
+        try:
+            page.wait_for_load_state("domcontentloaded", timeout=10000)
+        except Exception:
+            pass
+        page.wait_for_timeout(800)
+    return page.url
+
+
+# --- Widgets that are not plain inputs (general: datepickers, typeaheads, selects with placeholder options) ---
+CHOOSE_JS = r"""(s, want) => {
+  if (!s || s.tagName !== 'SELECT') return {error: 'not a <select>'};
+  const norm = (x) => (x || '').replace(/\s+/g, ' ').trim().toLowerCase();
+  const w = norm(want);
+  const opts = [...s.options];
+  const ok = (o) => !o.disabled && !o.hidden;
+  const hit = opts.find((o) => ok(o) && norm(o.text) === w) || opts.find((o) => ok(o) && norm(o.value) === w);
+  if (!hit) return {error: 'no enabled option ' + JSON.stringify(want) + '; enabled: ' +
+    JSON.stringify(opts.filter(ok).map((o) => o.text.trim()).slice(0, 30))};
+  return {index: hit.index, text: hit.text.trim()};
+}"""
+
+
+def choose(page, select_sel, label):
+    """Select the ENABLED option whose text (or value) is `label`. A disabled, hidden placeholder option that shows
+    the same text (e.g. a pre-filled '19' in an hours box) is skipped; select_option(label=) can hit it.
+    `select_sel` may be any Playwright selector."""
+    loc = page.locator(select_sel).first
+    r = loc.evaluate(CHOOSE_JS, str(label), timeout=8000)
+    if r.get("error"):
+        raise RuntimeError(f"CHOOSE: {select_sel}: " + r["error"])
+    loc.select_option(index=r["index"], timeout=8000)
+    return r["text"]
+
+
+# Suggestions live in the popup the input points to (aria-controls/owns/list), else near the input, else in a
+# popup-like container elsewhere in the page (portaled menus) -- never in arbitrary page links.
+SUGGEST_JS = r"""(inp, [text, nth, click, wide]) => {
+  if (!inp) return null;
+  const vis = (e) => { const r = e.getBoundingClientRect(); const cs = getComputedStyle(e);
+    return r.width > 0 && r.height > 0 && cs.visibility !== 'hidden' && cs.display !== 'none'; };
+  const norm = (x) => (x || '').replace(/\s+/g, ' ').trim().toLowerCase();
+  const ids = (inp.getAttribute('aria-controls') || inp.getAttribute('aria-owns') || inp.getAttribute('list') || '').trim();
+  let roots = ids ? ids.split(/\s+/).map((id) => document.getElementById(id)).filter(Boolean) : [];
+  if (!ids) {
+    let p = inp.parentElement;
+    for (let i = 0; i < 3 && p && p !== document.body; i++, p = p.parentElement) roots.push(p);
+    if (wide) roots.push(...document.querySelectorAll('[role=listbox], [role=menu], [class*=autocomplete], [class*=suggest], [class*=typeahead], [class*=popover], [id*=autocomplete], [id*=suggest]'));
+  }
+  const t = norm(text);
+  for (const root of roots) {
+    const items = [...root.querySelectorAll('[role=option], li, a, button, [class*=item], [class*=option], [class*=suggest], [class*=result]')]
+      .filter((e) => e !== inp && !e.contains(inp) && vis(e) && norm(e.innerText) && norm(e.innerText).length < 160);
+    const leaf = items.filter((e) => !items.some((o) => o !== e && e.contains(o)));
+    const hit = leaf.filter((e) => norm(e.innerText).includes(t));
+    if (hit.length > nth) {
+      if (!click) return hit.slice(0, 20).map((e) => norm(e.innerText));
+      hit[nth].scrollIntoView({block: 'center'}); hit[nth].click(); return norm(hit[nth].innerText);
+    }
+  }
+  return null;
+}"""
+
+
+def type_and_pick(page, input_sel, text, pick=None, nth=0, wait_ms=6000):
+    """Typeahead/autocomplete: type `text`, wait for suggestions, click the nth visible suggestion containing `pick`
+    (default: `text`). Returns the clicked suggestion's text. Raises if nothing matching appears."""
+    loc = page.locator(input_sel).first
+    loc.click(timeout=10000)
+    loc.fill("", timeout=8000)
+    loc.press_sequentially(str(text), delay=60, timeout=15000)
+    want, nth = str(pick if pick is not None else text), int(nth)
+    start = time.time()
+    while time.time() - start < wait_ms / 1000:
+        wide = time.time() - start > wait_ms / 2000  # portaled popups only after the near ones had time to appear
+        if loc.evaluate(SUGGEST_JS, [want, nth, False, wide], timeout=5000):
+            break
+        page.wait_for_timeout(250)
+    got = loc.evaluate(SUGGEST_JS, [want, nth, True, True], timeout=5000)
+    if not got:
+        raise RuntimeError(f"TYPEAHEAD: no suggestion containing {want!r} appeared under {input_sel}")
+    page.wait_for_timeout(500)
+    return got
+
+
+MONTHS = ["january", "february", "march", "april", "may", "june", "july", "august", "september", "october",
+          "november", "december"]
+
+
+def parse_date(text):
+    """'2026-12-04', '04/12/2026' (day first), '4 December 2026', 'December 4, 2026', '4 Dec. 2026' -> (y, m, d)."""
+    from datetime import date
+
+    s = str(text).strip().lower().replace(",", " ")
+    out = None
+    m = re.fullmatch(r"(\d{4})-(\d{1,2})-(\d{1,2})", s)
+    if m:
+        out = int(m.group(1)), int(m.group(2)), int(m.group(3))
+    m = m or re.fullmatch(r"(\d{1,2})[/.](\d{1,2})[/.](\d{4})", s)
+    if m and not out:
+        out = int(m.group(3)), int(m.group(2)), int(m.group(1))
+    if not out:
+        words = [w.rstrip(".") for w in s.split()]
+        mon = next((i + 1 for w in words for i, name in enumerate(MONTHS)
+                    if len(w) >= 3 and w.isalpha() and name.startswith(w)), None)
+        nums = [int(re.sub(r"(st|nd|rd|th)$", "", w)) for w in words if re.fullmatch(r"\d{1,4}(st|nd|rd|th)?", w)]
+        year = next((n for n in nums if n > 31), None)
+        day = next((n for n in nums if n <= 31), None)
+        if mon and year and day:
+            out = year, mon, day
+    if out:
+        try:
+            date(*out)
+            return out
+        except ValueError:
+            pass
+    raise RuntimeError(f"DATE: cannot read a date from {text!r} (use YYYY-MM-DD or '4 December 2026')")
+
+
+CAL_JS = r"""(inp, [y, m, d]) => {
+  const MONTHS = ['january','february','march','april','may','june','july','august','september','october','november','december'];
+  const vis = (e) => { const r = e.getBoundingClientRect(); const cs = getComputedStyle(e);
+    return r.width > 0 && r.height > 0 && cs.visibility !== 'hidden' && cs.display !== 'none'; };
+  const norm = (x) => (x || '').replace(/\s+/g, ' ').trim().toLowerCase();
+  const OFF = /(^|[\s_-])(disabled|unavailable|blocked|past)([\s_-]|$)/i;
+  const off1 = (e) => OFF.test(typeof e.className === 'string' ? e.className : '') ||
+    e.getAttribute('aria-disabled') === 'true' || e.hasAttribute('disabled');
+  const OUT = /(^|[\s_-])(other-month|outside|adjacent|prev-month|next-month|old|new)([\s_-]|$)/i;
+  const wraps = (e) => [e, e.closest('button, a'), e.closest('td, [role=gridcell]')].filter(Boolean);
+  const off = (e) => wraps(e).some(off1);
+  const outside = (e) => wraps(e).some((w) => OUT.test(typeof w.className === 'string' ? w.className : ''));
+  const cells = (root) => [...root.querySelectorAll('td, span, button, div, a, [role=gridcell]')]
+    .filter((e) => vis(e) && /^\d{1,2}$/.test(norm(e.innerText)) && +norm(e.innerText) >= 1 && +norm(e.innerText) <= 31
+      && ![...e.children].some((c) => /^\d{1,2}$/.test(norm(c.innerText))));
+  // the smallest visible container that holds one month of day cells; the one nearest the input wins ties
+  const ir = inp ? inp.getBoundingClientRect() : null;
+  const dist = (c) => { if (!ir) return 0; const r = c.getBoundingClientRect();
+    return Math.abs(r.top - ir.bottom) + Math.abs(r.left - ir.left); };
+  // month + year of a grid: its header's month <select>s if any, else the first month name and year in reading order
+  const MRX = /\b(january|february|march|april|may|june|july|august|september|october|november|december|jan|feb|mar|apr|jun|jul|aug|sept|sep|oct|nov|dec)\b/;
+  const monthOf = (t) => { const mm = t.match(MRX); return mm ? MONTHS.findIndex((n) => n.startsWith(mm[1].slice(0, 3))) : -1; };
+  const headOf = (grid) => {
+    let box = grid;
+    for (let i = 0; i < 4 && box; i++, box = box.parentElement) {
+      // selected texts of header <select>s first (their innerText lists every option), then the visible text
+      const sels = [...box.querySelectorAll('select')].filter(vis);
+      const t = (sels.map((s) => norm((s.options[s.selectedIndex] || {}).text)).join(' ') + ' ' +
+        norm(box.innerText).slice(0, 300)).trim();
+      const mi = monthOf(t);
+      const yi = (t.match(/\b(20\d\d|19\d\d)\b/) || [])[1];
+      if (mi >= 0 && yi) return {m: mi + 1, y: +yi, box};
+    }
+    return null;
+  };
+  const grids = [];
+  for (const c of document.querySelectorAll('div, table, tbody, section, [role=dialog], [role=grid]')) {
+    if (!vis(c)) continue;
+    const n = cells(c).length;
+    if (n < 28 || n > 45) continue;
+    if (grids.some((g) => c.contains(g.c))) continue;  // keep the smallest containers only
+    for (let i = grids.length - 1; i >= 0; i--) if (grids[i].c.contains(c)) grids.splice(i, 1);
+    grids.push({c, d: dist(c)});
+  }
+  if (!grids.length) return {error: 'no calendar with day cells is visible (open it by clicking the date input first)'};
+  for (const g of grids) g.head = headOf(g.c);
+  const known = grids.filter((g) => g.head);
+  if (!known.length) return {error: 'cannot read the calendar month/year'};
+  // the grid showing the wanted month (2-month views), else the one nearest the input
+  const pick = known.find((g) => g.head.y === y && g.head.m === m) || known.sort((a, b) => a.d - b.d)[0];
+  const cal = pick.c, head = pick.head;
+  const cur = head.y * 12 + head.m, want = y * 12 + m;
+  if (cur !== want) {
+    const isNext = (e) => /next|forward|→|›|>|»/i.test((e.getAttribute('aria-label') || '') + ' ' + (typeof e.className === 'string' ? e.className : '') + ' ' + norm(e.innerText).slice(0, 3)) && !(e.innerText || '').match(/\d/);
+    const isPrev = (e) => /prev|back|←|‹|<|«/i.test((e.getAttribute('aria-label') || '') + ' ' + (typeof e.className === 'string' ? e.className : '') + ' ' + norm(e.innerText).slice(0, 3)) && !(e.innerText || '').match(/\d/);
+    const dir = want > cur ? isNext : isPrev;
+    // the control for this direction: in the grid's header box, else up to 3 levels out (2-month views)
+    let ctl = [], nb = head.box;
+    for (let i = 0; i < 4 && nb && !ctl.length; i++, nb = nb.parentElement)
+      ctl = [...nb.querySelectorAll('button, a, span, div, [role=button]')].filter(vis).filter(dir);  // a disabled control stops the walk (no paging past it)
+    const b = ctl.filter((e) => !off(e)).sort((a, c) => a.innerText.length - c.innerText.length)[0];
+    if (!b) return {error: 'no ' + (want > cur ? 'next' : 'previous') + ' month control'};
+    b.click();
+    return {moved: want > cur ? 1 : -1};
+  }
+  const day = cells(cal).filter((e) => +norm(e.innerText) === d && !outside(e));
+  if (!day.length) return {error: 'day ' + d + ' not in the calendar'};
+  if (off(day[0])) return {error: 'day ' + d + ' is disabled in the calendar (not bookable/selectable)'};
+  day[0].click();
+  return {picked: [y, m, d]};
+}"""
+
+
+def pick_date(page, input_sel, date_text, max_months=24):
+    """Datepicker behind a read-only input: click the input, page the visible calendar to the month, click the day.
+    `date_text` as in parse_date. Raises if the day is disabled. Returns the input's value afterwards."""
+    y, m, d = parse_date(date_text)
+    loc = page.locator(input_sel).first
+    loc.click(timeout=10000)
+    page.wait_for_timeout(400)
+    for _ in range(max_months + 1):
+        r = loc.evaluate(CAL_JS, [y, m, d], timeout=8000)
+        if r.get("error"):
+            raise RuntimeError("DATEPICKER: " + r["error"])
+        if r.get("picked"):
+            page.wait_for_timeout(400)
+            return loc.input_value(timeout=5000)
+        page.wait_for_timeout(300)
+    raise RuntimeError("DATEPICKER: month not reached")
+
+
+# --- Confined file download (GET only, public hosts only, size cap, per-run sandbox dir) ---
+_DL_STATE = {"dir": None, "records": []}
+DOWNLOAD_MAX_BYTES = 25 * 1024 * 1024
+DOWNLOAD_TIMEOUT_S = 30
+DOWNLOAD_MAX_REDIRECTS = 5
+DOWNLOAD_MAX_FILES = 5
+MAGIC = [(b"%PDF-", "pdf"), (b"PK\x03\x04", "zip"), (b"\xd0\xcf\x11\xe0\xa1\xb1\x1a\xe1", "ole"),
+         (b"\x89PNG\r\n\x1a\n", "png"), (b"\xff\xd8\xff", "jpg"), (b"GIF8", "gif")]
+ZIP_KINDS = {"docx", "xlsx", "pptx", "odt", "ods", "odp", "epub", "zip"}
+OLE_KINDS = {"doc", "xls", "ppt", "msg"}
+
+
+def _public_ip(addr):
+    """Public addresses only. ATLAS_DOWNLOAD_EGRESS_NETS (operator setting, e.g. '198.18.0.0/15') adds networks for a
+    sandbox whose resolver answers every name with a fake egress-proxy address; loopback, private ranges and
+    link-local/metadata addresses can never be added."""
+    import ipaddress
+    import os
+    ip = ipaddress.ip_address(str(addr).split("%")[0])
+    if getattr(ip, "ipv4_mapped", None):
+        ip = ip.ipv4_mapped
+    if ip.is_loopback or ip.is_link_local or ip.is_multicast or ip.is_unspecified:
+        raise RuntimeError(f"DOWNLOAD_BLOCKED: non-public address {ip}")
+    if ip.is_global:
+        return
+    never = [ipaddress.ip_network(x) for x in ("0.0.0.0/8", "10.0.0.0/8", "100.64.0.0/10", "127.0.0.0/8",
+                                                "169.254.0.0/16", "172.16.0.0/12", "192.168.0.0/16")]
+    for net in filter(None, (x.strip() for x in os.environ.get("ATLAS_DOWNLOAD_EGRESS_NETS", "").split(","))):
+        try:
+            n = ipaddress.ip_network(net, strict=False)
+        except ValueError:
+            raise RuntimeError(f"DOWNLOAD_BLOCKED: bad ATLAS_DOWNLOAD_EGRESS_NETS entry {net!r}")
+        if n.version == 4 == ip.version and ip in n and not any(n.overlaps(x) for x in never):
+            return
+    raise RuntimeError(f"DOWNLOAD_BLOCKED: non-public address {ip}")
+
+
+def _resolve_public(host, port=None):
+    """Resolve once; every address must be public (blocks loopback, private, link-local, metadata IPs)."""
+    import socket
+    if not host:
+        raise RuntimeError("DOWNLOAD_BLOCKED: no host")
+    try:
+        infos = socket.getaddrinfo(host, port, type=socket.SOCK_STREAM)
+    except OSError as e:
+        raise RuntimeError(f"DOWNLOAD_BLOCKED: {host} does not resolve ({e})")
+    for info in infos:
+        _public_ip(info[4][0])
+    return infos
+
+
+def _peer_check(conn_cls):
+    """A connection class that resolves the host ONCE, checks every address, and connects to a checked address, so
+    no packet goes to a non-public address even if DNS answers differently the second time (rebinding). TLS still
+    verifies the certificate against the host name."""
+    import socket
+
+    class Checked(conn_cls):
+        def __init__(self, *a, **k):
+            super().__init__(*a, **k)
+            self._create_connection = self._checked_connection
+
+        def _checked_connection(self, address, timeout=None, source_address=None):
+            err = None
+            for fam, typ, proto, _, sa in _resolve_public(address[0], address[1]):
+                sock = socket.socket(fam, typ, proto)
+                try:
+                    if timeout is not None:
+                        sock.settimeout(timeout)
+                    sock.connect(sa)
+                    _public_ip(sock.getpeername()[0])
+                    return sock
+                except OSError as e:
+                    err = e
+                    sock.close()
+                except BaseException:
+                    sock.close()
+                    raise
+            raise err or OSError(f"cannot connect to {address[0]}")
+    return Checked
+
+
+class _CheckedHTTP(urllib.request.HTTPHandler):
+    def http_open(self, req):
+        import http.client
+        return self.do_open(_peer_check(http.client.HTTPConnection), req)
+
+
+class _CheckedHTTPS(urllib.request.HTTPSHandler):
+    def https_open(self, req):
+        import http.client
+        return self.do_open(_peer_check(http.client.HTTPSConnection), req, context=self._context)
+
+
+def _check_url(url):
+    p = urllib.parse.urlsplit(url)
+    if p.scheme not in ("http", "https"):
+        raise RuntimeError(f"DOWNLOAD_BLOCKED: scheme {p.scheme!r}")
+    if p.username or p.password:
+        raise RuntimeError("DOWNLOAD_BLOCKED: credentials in URL")
+    if not p.hostname:
+        raise RuntimeError("DOWNLOAD_BLOCKED: no host")
+    return p
+
+
+class _SafeRedirect(urllib.request.HTTPRedirectHandler):
+    max_redirections = DOWNLOAD_MAX_REDIRECTS
+
+    def redirect_request(self, req, fp, code, msg, headers, newurl):
+        _check_url(newurl)  # each hop is then resolved and checked by its connection handler
+        return super().redirect_request(req, fp, code, msg, headers, newurl)
+
+
+def _safe_name(name):
+    name = urllib.parse.unquote(str(name or "")).replace("\\", "/").split("/")[-1]
+    name = re.sub(r"[^A-Za-z0-9._ -]+", "_", name).strip(" .")[:120]
+    return name or "download"
+
+
+def _sniff(head, ext, ctype):
+    kind = next((k for sig, k in MAGIC if head.startswith(sig)), None)
+    if kind == "zip" and ext in ZIP_KINDS:
+        return ext
+    if kind == "ole" and ext in OLE_KINDS:
+        return ext
+    if kind:
+        return kind
+    if ctype.startswith("text/") or ctype in ("application/json", "application/csv"):
+        try:
+            head.decode("utf-8")
+        except UnicodeDecodeError as e:
+            if e.reason != "unexpected end of data" or e.start < len(head) - 3:  # only a cut last character is fine
+                return "unknown"
+        return ext if ext in ("csv", "txt", "json", "tsv", "md") else ctype.split("/")[-1]
+    return "unknown"
+
+
+def download_file(page, link, max_bytes=None):
+    """Download the document a link ON THE CURRENT PAGE points to (an <a href>, e.g. a PDF on an assets/CDN host).
+    GET only; public http(s) hosts only (every redirect hop is checked); at most 25 MB; into a per-run sandbox
+    directory that Atlas deletes after the run. Returns metadata read from the bytes and headers:
+    {filename, extension, file_type (from magic bytes), content_type, size_bytes, sha256, url, final_url}.
+    Atlas grounds these values against its own record of the download, not against the page."""
+    import hashlib
+    import os
+    import tempfile
+    if not isinstance(link, str):
+        raise RuntimeError("DOWNLOAD_BLOCKED: pass the link's selector (a string), e.g. \"a:has-text('PDF')\"")
+    if len(_DL_STATE["records"]) >= DOWNLOAD_MAX_FILES:
+        raise RuntimeError(f"DOWNLOAD_BLOCKED: at most {DOWNLOAD_MAX_FILES} downloads per run")
+    loc = page.locator(link).first
+    info = loc.evaluate("e => ({tag: e.tagName.toLowerCase(), href: e.href || ''})", timeout=10000)
+    if info.get("tag") not in ("a", "area") or not info.get("href"):
+        raise RuntimeError("DOWNLOAD_BLOCKED: download_file needs an <a href> element on the current page")
+    url = info["href"]
+    _check_url(url)
+    cap = min(int(max_bytes or DOWNLOAD_MAX_BYTES), DOWNLOAD_MAX_BYTES)
+    opener = urllib.request.build_opener(urllib.request.ProxyHandler({}), _SafeRedirect(), _CheckedHTTP(),
+                                         _CheckedHTTPS())
+    ref = urllib.parse.urlsplit(page.url)
+    hdrs = {"User-Agent": UA}
+    if ref.scheme in ("http", "https") and ref.netloc:
+        hdrs["Referer"] = f"{ref.scheme}://{ref.netloc}/"
+    req = urllib.request.Request(url, method="GET", headers=hdrs)
+    deadline = time.monotonic() + DOWNLOAD_TIMEOUT_S
+    with opener.open(req, timeout=DOWNLOAD_TIMEOUT_S) as resp:
+        final_url = resp.geturl()
+        status = getattr(resp, "status", 200)
+        if status != 200:
+            raise RuntimeError(f"DOWNLOAD: HTTP {status}")
+        clen = resp.length  # Content-Length is ignored by HTTPResponse for chunked transfers
+        if clen is not None and clen > cap:
+            raise RuntimeError(f"DOWNLOAD_BLOCKED: {clen} bytes is over the {cap}-byte cap")
+        ctype = (resp.headers.get("Content-Type") or "").split(";")[0].strip().lower()
+        cd = resp.headers.get("Content-Disposition") or ""
+        m = re.search(r"filename\*\s*=\s*[^']*'[^']*'([^;]+)", cd) or re.search(r'filename\s*=\s*"?([^";]+)"?', cd)
+        name = _safe_name(m.group(1) if m else urllib.parse.urlsplit(final_url).path)
+        if not _DL_STATE["dir"]:
+            _DL_STATE["dir"] = tempfile.mkdtemp(prefix="atlas-dl-")
+        root = os.path.realpath(_DL_STATE["dir"])
+        dest = os.path.realpath(os.path.join(root, f"{len(_DL_STATE['records'])}_{name}"))
+        if os.path.dirname(dest) != root:
+            raise RuntimeError("DOWNLOAD_BLOCKED: path escapes the sandbox")
+        h, size, head = hashlib.sha256(), 0, b""
+        try:
+            with open(dest, "wb") as f:
+                while True:
+                    chunk = resp.read(65536)
+                    if time.monotonic() > deadline:
+                        raise RuntimeError(f"DOWNLOAD_BLOCKED: took over {DOWNLOAD_TIMEOUT_S}s")
+                    if not chunk:
+                        break
+                    size += len(chunk)
+                    if size > cap:
+                        raise RuntimeError(f"DOWNLOAD_BLOCKED: over the {cap}-byte cap")
+                    if len(head) < 64:
+                        head = (head + chunk)[:64]
+                    h.update(chunk)
+                    f.write(chunk)
+                if clen is not None and size != clen:
+                    raise RuntimeError(f"DOWNLOAD: incomplete response ({size} of {clen} bytes)")
+        except BaseException:
+            if os.path.exists(dest):
+                os.remove(dest)
+            raise
+    ext = name.rsplit(".", 1)[-1].lower() if "." in name else ""
+    rec = {"filename": name, "extension": ext, "file_type": _sniff(head, ext, ctype), "content_type": ctype,
+           "size_bytes": size, "sha256": h.hexdigest(), "url": url, "final_url": final_url}
+    _DL_STATE["records"].append(dict(rec))
+    return dict(rec)
+
+
+def _dl_finish():
+    """Run end: delete the sandbox dir, hand back the download records (Atlas's grounding evidence)."""
+    import shutil
+    recs = [dict(r) for r in _DL_STATE["records"]]
+    if _DL_STATE["dir"]:
+        shutil.rmtree(_DL_STATE["dir"], ignore_errors=True)
+    _DL_STATE["dir"], _DL_STATE["records"] = None, []
+    return recs
+
+
+# Only when the returned answer is not in the 200,000-char read: the whole-body text around its first occurrence
+# (whitespace folded, verbatim otherwise), for Atlas's own grounding on long pages. A few KB, never the whole page.
+ANSWER_AROUND_JS = r"""(ans) => {
+  const root = document.querySelector("main") || document.body;
+  const flat = (root ? (root.innerText || root.textContent || "") : "").replace(/\s+/g, " ");
+  const i = flat.toLowerCase().indexOf(ans.replace(/\s+/g, " ").trim().toLowerCase());
+  return i < 0 ? "" : flat.slice(Math.max(0, i - 3000), i + ans.length + 3000);
+}"""
+
+
+PAGE_TEXT_JS = r"""() => {
+  const root = document.querySelector("main") || document.body;
+  const raw = root ? (root.innerText || root.textContent || "") : "";
+  const all = document.body ? (document.body.innerText || document.body.textContent || "") : "";
+  return {
+    text: raw.slice(0, 200000),
+    all_text: all.slice(0, 200000),
+    headings: Array.from(document.querySelectorAll("h1, h2, h3, h4, h5, h6")).slice(0, 400).map((node) => {
+      return (node.innerText || node.textContent || "").replace(/\s+/g, " ").trim().slice(0, 160);
+    }).filter(Boolean)
+  };
+}"""
+
+
+BLOCK_TYPES = {"image", "media", "font"}  # never needed to read a page; CSS stays (innerText depends on it)
+
+
+# --- Runtime-verified evidence and deterministic computed answers -----------------------------------------
+# Model arithmetic is not evidence. A script may only quote text that was live on an allowed page at capture
+# time; Atlas code then re-does the count/sum/comparison itself and stores the audit trail in the result.
+EVIDENCE_MAX_ITEMS = 200
+EVIDENCE_MAX_LABEL_CHARS = 200
+EVIDENCE_MAX_QUOTE_CHARS = 2000
+UNIT_ALLOWLIST = frozenset({
+    "", "$", "£", "€", "¥", "USD", "GBP", "EUR", "%", "kg", "g", "lb", "oz",
+    "cm", "mm", "m", "km", "mi", "items",
+})
+LOGIN_PATH_RX = re.compile(r"(?i)(?:/(?:log-?in|sign[-_]?in|signin|login|auth|sso)(?:/|$|\?|\.)"
+                           r"|/sessions?/new(?:/|$|\?|\.))")
+PASSWORD_VISIBLE_JS = r"""() => [...document.querySelectorAll('input[type=password]')].some((e) => {
+  const r = e.getBoundingClientRect();
+  return r.width > 0 && r.height > 0;
+})"""
+NUMERIC_RX = re.compile(r"(?:\d[\d,]*(?:\.\d+)?|\.\d+)")
+
+
+def _fold_text(s):
+    return " ".join(str(s or "").split()).casefold()
+
+
+def _netloc_of(value):
+    v = str(value or "").strip().split("#", 1)[0]
+    if "://" in v:
+        return urllib.parse.urlsplit(v).netloc.lower()
+    return v.split("/", 1)[0].lower()
+
+
+def _host_key(value):
+    """(exact host with one leading www. removed, explicit port), ignoring credentials. Subdomains are separate
+    sites: a.github.io and b.github.io must never share evidence or grounding provenance."""
+    netloc = _netloc_of(value).rsplit("@", 1)[-1]
+    if netloc.startswith("[") and "]" in netloc:  # IPv6 literal
+        host, rest = netloc[1:].split("]", 1)
+        port = rest[1:] if rest.startswith(":") else ""
+    elif ":" in netloc:
+        host, port = netloc.rsplit(":", 1)
+    else:
+        host, port = netloc, ""
+    host = host.rstrip(".")
+    if host.startswith("www."):
+        host = host[4:]
+    return host, port
+
+
+def _allowed_host():
+    env = __import__("os").environ
+    host = str(env.get("ATLAS_ALLOWED_HOST") or "").strip()
+    if host:
+        return host
+    try:
+        params = json.loads(env.get("ATLAS_PARAMS") or "{}")
+    except Exception:
+        return ""
+    return str(params.get("__atlas_allowed_host") or "").strip() if isinstance(params, dict) else ""
+
+
+def _url_on_allowed_host(url):
+    p = urllib.parse.urlsplit(str(url or ""))
+    if p.scheme not in ("http", "https") or not p.netloc:
+        return False
+    allowed = _allowed_host()
+    return bool(allowed) and _host_key(p.netloc) == _host_key(allowed)
+
+
+def _login_url(url):
+    """Login routes are a path property: a next=/login query parameter is not a login page, and a fragment is not a route."""
+    return bool(LOGIN_PATH_RX.search(urllib.parse.urlsplit(str(url or "")).path))
+
+
+def _login_page(page, url):
+    if _login_url(url):
+        return True
+    return bool(ev(page, PASSWORD_VISIBLE_JS))
+
+
+def _quote_match_spans(normalized_quote, text):
+    """Non-overlapping folded-text match spans with independent numeric/word edges protected. Bare '1' is not
+    inside '1,234', unsigned '25' is not inside '-$25', and a word-starting quote such as 'Total 1' still gets
+    numeric protection at its right edge."""
+    q = _fold_text(normalized_quote)
+    if not q:
+        return []
+    folded = _fold_text(text)
+    signs = "+-\u2212\u2013"
+    currency = "£$€¥"
+
+    def word_char(ch):
+        return ch == "_" or ch.isalnum()
+
+    def left_ok(start):
+        if start == 0:
+            return True
+        first, prev = q[0], folded[start - 1]
+        numeric_edge = first.isdigit() or first == "." or first in signs or first in currency
+        if numeric_edge:
+            if word_char(prev) or prev in signs or prev in currency:
+                return False
+            if (first.isdigit() or first == ".") and prev in ".,":
+                return False
+            return True
+        return not (word_char(first) and word_char(prev))
+
+    def right_ok(end):
+        if end >= len(folded):
+            return True
+        last, nxt = q[-1], folded[end]
+        if last.isdigit():
+            if nxt.isdigit():
+                return False
+            if nxt in ".," and end + 1 < len(folded) and folded[end + 1].isdigit():
+                return False
+        if word_char(last) and word_char(nxt):
+            return False
+        return True
+
+    spans = []
+    pos = 0
+    while pos <= len(folded) - len(q):
+        start = folded.find(q, pos)
+        if start < 0:
+            break
+        end = start + len(q)
+        if left_ok(start) and right_ok(end):
+            spans.append((start, end))
+            pos = end
+        else:
+            pos = start + 1
+    return spans
+
+
+def _quote_occurrences(normalized_quote, text):
+    """Count non-overlapping folded-text occurrences with numeric/word edges protected."""
+    return len(_quote_match_spans(normalized_quote, text))
+
+
+def _evidence_json_copy(value):
+    try:
+        return json.loads(json.dumps(value))  # detached: later script mutation cannot rewrite evidence
+    except (TypeError, ValueError):
+        raise ValueError("EVIDENCE_VALUE_NOT_JSON")
+
+
+def record_evidence(page, label: str, quote: str, value=None):
+    """Placeholder replaced by run_in_browser with the active run's closure-bound recorder."""
+    raise RuntimeError("EVIDENCE_RUNTIME_INACTIVE")
+
+
+def computed_answer(op: str, items=None, *, unit: str = "", precision: int = 2):
+    """Placeholder replaced by run_in_browser with the active run's closure-bound computation."""
+    raise RuntimeError("EVIDENCE_RUNTIME_INACTIVE")
+
+
+def _make_evidence_runtime(active_page, visit):
+    """Evidence ledger private to one run_in_browser call. The ledger itself never leaves this closure during
+    the run: scripts receive only integer indices, and both public functions close over the real Playwright page."""
+    items = []
+    visit_states = {}
+    computation = None
+
+    def pack_quotes(quotes, page_text):
+        """One boundary-checked, non-overlapping span per quote in the current snapshot, with a hard search cap."""
+        cache = {}
+        occurrence_sets = []
+        for q in quotes:
+            if q not in cache:
+                cache[q] = _quote_match_spans(q, page_text)
+            spans = cache[q]
+            if not spans:
+                return None
+            occurrence_sets.append(spans)
+        order = sorted(range(len(quotes)), key=lambda i: (len(occurrence_sets[i]), -len(quotes[i])))
+        chosen = [None] * len(quotes)
+        used = []
+        states = 0
+        exhausted = False
+        max_states = 4096
+
+        def search(pos):
+            nonlocal states, exhausted
+            if exhausted:
+                return False
+            if pos == len(order):
+                return True
+            if states >= max_states:
+                exhausted = True
+                return False
+            states += 1
+            idx = order[pos]
+            for span in occurrence_sets[idx]:
+                if not all(span[1] <= start or span[0] >= end for start, end in used):
+                    continue
+                chosen[idx] = span
+                used.append(span)
+                if search(pos + 1):
+                    return True
+                used.pop()
+                chosen[idx] = None
+                if exhausted:
+                    return False
+            return False
+
+        return chosen if search(0) else None
+
+    def record(page, label: str, quote: str, value=None):
+        """Verify `quote` is live text on the current allowed page, record it, and return its evidence index.
+        `value` is audit metadata only: arithmetic is always re-parsed from the verified quote."""
+        if page is not active_page:
+            raise ValueError("UNTRUSTED_PAGE_OBJECT")
+        if not isinstance(label, str) or not label.strip() or len(label.strip()) > EVIDENCE_MAX_LABEL_CHARS:
+            raise ValueError("EVIDENCE_LABEL_INVALID")
+        if not isinstance(quote, str) or not quote.strip():
+            raise ValueError("EVIDENCE_QUOTE_EMPTY")
+        quote = quote.strip()
+        if len(quote) > EVIDENCE_MAX_QUOTE_CHARS:
+            raise ValueError("EVIDENCE_QUOTE_TOO_LONG")
+        value_copy = _evidence_json_copy(value)
+        url = str(page.url or "")
+        if not _url_on_allowed_host(url):
+            raise ValueError("EVIDENCE_HOST_NOT_ALLOWED")
+        if _login_page(page, url):
+            raise ValueError("EVIDENCE_LOGIN_PAGE")
+        d = ev(page, PAGE_TEXT_JS)
+        if str(page.url or "") != url:
+            raise ValueError("EVIDENCE_PAGE_MOVED")
+        NL = chr(10)
+        heads = NL.join(" ".join(h.split()) for h in d.get("headings") or [] if h.strip())
+        body = d.get("text", "")
+        text = ((heads + NL + body) if heads and body.strip() else (heads or body))[:200000]
+        live_text = d.get("all_text") or text  # count the DOM once: headings are already part of document.body
+        normalized = _fold_text(quote)
+        page_text = _fold_text(live_text)
+        matches = _quote_match_spans(normalized, page_text)
+        if not matches:
+            raise ValueError("EVIDENCE_NOT_ON_PAGE")
+        if len(items) >= EVIDENCE_MAX_ITEMS:
+            raise ValueError("EVIDENCE_TOO_MANY")
+        visit_key = (url, visit["value"])
+        state = visit_states.get(visit_key)
+        if state is None:
+            state = {"initial_text": page_text, "last_text": page_text, "visit_quotes": [], "spans": []}
+            visit_states[visit_key] = state
+        if page_text == state["last_text"]:
+            used = state["spans"]
+            chosen = next((span for span in matches
+                           if all(span[1] <= start or span[0] >= end for start, end in used)), None)
+            if chosen is None:
+                same_quote = sum(1 for q in state["visit_quotes"] if q == normalized)
+                if same_quote >= len(matches):
+                    raise ValueError("EVIDENCE_OCCURRENCE_EXHAUSTED")
+                raise ValueError("EVIDENCE_ALREADY_CONSUMED")
+            state["visit_quotes"].append(normalized)
+            state["spans"].append(chosen)
+        else:
+            quotes = state["visit_quotes"] + [normalized]
+            packed = pack_quotes(quotes, page_text)
+            if packed is None:
+                raise ValueError("EVIDENCE_PAGE_CHANGED")
+            state["visit_quotes"].append(normalized)
+            state["spans"] = packed
+            state["last_text"] = page_text
+        label = label.strip()
+        label_verified = bool(_quote_occurrences(label, live_text))
+        items.append({"label": label, "quote": quote, "value": value_copy, "url": url,
+                      "label_verified": label_verified})
+        return len(items) - 1
+
+    def compute(op: str, indices=None, *, unit: str = "", precision: int = 2):
+        """Compute from runtime-verified evidence indices and return the exact trusted rendering."""
+        nonlocal computation
+        if computation is not None:
+            raise ValueError("COMPUTATION_ALREADY_RECORDED")
+        if indices is None:
+            indices = list(range(len(items)))
+        elif isinstance(indices, int) and not isinstance(indices, bool):
+            indices = [indices]
+        elif isinstance(indices, (list, tuple)) and all(isinstance(i, int) and not isinstance(i, bool) for i in indices):
+            indices = list(indices)
+        else:
+            raise ValueError("COMPUTATION_ITEMS_INVALID")
+        if not indices or len(set(indices)) != len(indices) or any(i < 0 or i >= len(items) for i in indices):
+            raise ValueError("COMPUTATION_ITEMS_INVALID")
+        entries = [dict(items[i]) for i in indices]
+        formatted, computed_value = _compute_operation(op, entries, unit=unit, precision=precision)
+        canonical_op = {"mean": "avg"}.get(str(op or "").strip().lower(), str(op or "").strip().lower())
+        computation = {"op": canonical_op, "evidence_indices": indices, "computed_value": computed_value,
+                       "formatted": formatted, "unit": unit.strip() if isinstance(unit, str) else unit,
+                       "precision": precision}
+        return formatted
+
+    def finish():
+        """Run boundary: hand out detached copies of the private ledger, then empty it."""
+        nonlocal computation
+        out_items = json.loads(json.dumps(items))
+        out_computation = json.loads(json.dumps(computation)) if computation is not None else None
+        items.clear()
+        visit_states.clear()
+        computation = None
+        return out_items, out_computation
+
+    return record, compute, finish
+
+
+def _parse_evidence_number(entry):
+    from fractions import Fraction
+    q = str((entry or {}).get("quote") or "").replace("\u2212", "-")
+    matches = list(NUMERIC_RX.finditer(q))
+    if not matches:
+        raise ValueError(f"COMPUTATION_NO_NUMBER: {q[:80]!r}")
+    if len(matches) != 1:
+        raise ValueError("AMBIGUOUS_NUMERIC_QUOTE")
+    m = matches[0]
+    prefix = q[:m.start()]
+    negative = bool(re.search(r"-\s*(?:[$£€¥]\s*)?$", prefix) or re.search(r"[$£€¥]\s*-\s*$", prefix))
+    token = m.group(0)
+    if "," in token and not re.fullmatch(r"\d{1,3}(?:,\d{3})+(?:\.\d+)?", token):
+        raise ValueError(f"COMPUTATION_BAD_NUMBER: {q[:80]!r}")
+    try:
+        n = Fraction(token.replace(",", ""))
+    except (ValueError, ZeroDivisionError):
+        raise ValueError(f"COMPUTATION_BAD_NUMBER: {q[:80]!r}")
+    return -n if negative else n
+
+
+def _decimal_text(x):
+    """Exact decimal text for a Fraction with a terminating decimal expansion; exact numerator/denominator
+    text otherwise. Arithmetic before this point never rounds."""
+    from fractions import Fraction
+    x = x if isinstance(x, Fraction) else Fraction(x)
+    den = x.denominator
+    twos = fives = 0
+    while den % 2 == 0:
+        den //= 2
+        twos += 1
+    while den % 5 == 0:
+        den //= 5
+        fives += 1
+    if den != 1:
+        return f"{x.numerator}/{x.denominator}"
+    places = max(twos, fives)
+    scaled = abs(x.numerator) * (2 ** (places - twos)) * (5 ** (places - fives))
+    digits = str(scaled).zfill(places + 1)
+    whole = digits[:-places] if places else digits
+    frac = digits[-places:].rstrip("0") if places else ""
+    sign = "-" if x.numerator < 0 else ""
+    return sign + whole + (("." + frac) if frac else "")
+
+
+def _rounded_decimal(x, precision):
+    """ROUND_HALF_EVEN fixed-point text at `precision` places, rounded exactly on the Fraction and rendered with
+    arbitrary-precision integer decimal expansion (no Decimal precision cap)."""
+    from fractions import Fraction
+    x = x if isinstance(x, Fraction) else Fraction(x)
+    scale = 10 ** precision
+    q, r = divmod(abs(x.numerator) * scale, x.denominator)
+    twice = 2 * r
+    if twice > x.denominator or (twice == x.denominator and q % 2):
+        q += 1
+    digits = str(q)
+    if precision:
+        digits = digits.zfill(precision + 1)
+        whole, frac = digits[:-precision], digits[-precision:]
+    else:
+        whole, frac = digits, ""
+    sign = "-" if x.numerator < 0 else ""
+    return sign + whole + (("." + frac) if precision else "")
+
+
+def _format_decimal(d, precision):
+    return _rounded_decimal(d, precision)
+
+
+def _with_unit(number_text, unit):
+    if not unit:
+        return number_text
+    if unit in {"$", "£", "€", "¥"}:
+        return f"-{unit}{number_text[1:]}" if number_text.startswith("-") else f"{unit}{number_text}"
+    if unit == "%":
+        return f"{number_text}%"
+    return f"{number_text} {unit}"
+
+
+def _operand_name(item, value_text):
+    """A label may appear in an answer only when capture verified that exact label on the same page; otherwise
+    the trusted rendering falls back to the exact numeric value."""
+    return item["label"] if item.get("label_verified") is True else value_text
+
+
+def _compute_operation(op, entries, *, unit="", precision=2):
+    """Pure deterministic computation over verified evidence entries. Also used by scriptgen's defense-in-depth
+    re-check; scripts reach it only through computed_answer(), which writes the runtime-owned audit record."""
+    from fractions import Fraction
+    op = {"mean": "avg"}.get(str(op or "").strip().lower(), str(op or "").strip().lower())
+    if op not in {"count", "sum", "avg", "min", "max", "diff", "compare"}:
+        raise ValueError(f"COMPUTATION_OP_INVALID: {op!r}")
+    if not isinstance(unit, str) or unit.strip() not in UNIT_ALLOWLIST:
+        raise ValueError("COMPUTATION_UNIT_INVALID")
+    unit = unit.strip()
+    if isinstance(precision, bool) or not isinstance(precision, int) or not 0 <= precision <= 8:
+        raise ValueError("COMPUTATION_PRECISION_INVALID")
+    items = list(entries or [])
+    if not items:
+        raise ValueError("COMPUTATION_NO_EVIDENCE")
+    for it in items:
+        if not isinstance(it, dict) or not isinstance(it.get("quote"), str) or not it["quote"].strip() \
+                or not isinstance(it.get("label"), str) or not it["label"].strip():
+            raise ValueError("COMPUTATION_EVIDENCE_INVALID")
+    nums = [_parse_evidence_number(it) for it in items] if op != "count" else []
+    count = str(len(items))
+
+    if op == "count":
+        return _with_unit(count, unit), len(items)
+    total = sum(nums, Fraction(0))
+    if op == "sum":
+        raw = _decimal_text(total)
+        value = _format_decimal(total, precision)
+        return _with_unit(value, unit), raw
+    if op == "avg":
+        mean = total / len(nums)
+        raw = _decimal_text(mean)
+        value = _format_decimal(mean, precision)
+        return _with_unit(value, unit), raw
+    if op in ("min", "max"):
+        pos = (min if op == "min" else max)(range(len(items)), key=lambda i: (nums[i], -i if op == "max" else i))
+        item = items[pos]
+        raw = _decimal_text(nums[pos])
+        value = _format_decimal(nums[pos], precision)
+        value_text = _with_unit(value, unit)
+        default = f"{item['label']}: {value_text}" if item.get("label_verified") is True else value_text
+        computed = {"label": item["label"], "value": raw}
+        return default, computed
+    if len(items) != 2:
+        raise ValueError(f"COMPUTATION_NEEDS_TWO: {op}")
+    a, b = nums
+    first, second = items
+    diff = abs(a - b)
+    raw_diff = _decimal_text(diff)
+    diff_value = _format_decimal(diff, precision)
+    diff_text = _with_unit(diff_value, unit)
+    raw_a, raw_b = _decimal_text(a), _decimal_text(b)
+    if op == "diff":
+        return diff_text, raw_diff
+    lower_pos = 0 if a <= b else 1
+    higher_pos = 1 - lower_pos
+    lower, higher = items[lower_pos], items[higher_pos]
+    lower_value = _with_unit(_format_decimal((a, b)[lower_pos], precision), unit)
+    higher_value = _with_unit(_format_decimal((a, b)[higher_pos], precision), unit)
+    equal = a == b
+    computed = {"first_label": first["label"], "first_value": raw_a,
+                "second_label": second["label"], "second_value": raw_b,
+                "lower_label": lower["label"], "higher_label": higher["label"],
+                "difference": raw_diff, "equal": equal}
+    default = (f"The two values are equal at {_with_unit(_format_decimal(a, precision), unit)}" if equal
+               else f"{_operand_name(lower, lower_value)} is lower than {_operand_name(higher, higher_value)} "
+                    f"by {diff_text}")
+    return default, computed
+
+
+def main(run):
+    from playwright.sync_api import sync_playwright
+    t0 = time.perf_counter()
+    with sync_playwright() as pw:
+        browser = pw.chromium.launch(headless=True)
+        out = run_in_browser(browser, run)
+        browser.close()
+    out["run_s"] = round(time.perf_counter() - t0, 2)
+    print("ATLAS_RESULT " + json.dumps(out))
+
+
+# Runtime safety net (every run, incl. 0-call replays): a click on, or a form submit by, a control whose label
+# confirms a booking/order/payment or checks out is cancelled before the page sees it, and the run fails.
+COMMIT_GUARD_JS = r"""(() => {
+  const RX = /(^|[^a-z])(confirm[\s_-]*(and|&)[\s_-]*pay|confirm[\s_-]+(my[\s_-]+)?(booking|reservation|order|purchase|payment)|complete[\s_-]+(my[\s_-]+)?(booking|reservation|order|purchase|payment)|place[\s_-]+(my[\s_-]+)?(order|booking)|pay[\s_-]+now|pay[\s_-]+[£$€]\s?\d|buy[\s_-]+now|(proceed|continue|go)[\s_-]+to[\s_-]+(checkout|check out|payment)|check[\s-]?out(?![\s-]*(date|day|time|from|on|in)\b)|submit[\s_-]+(order|booking|reservation|payment))([^a-z]|$)/i;
+  const EXACT = /^\W*(confirm|pay)\W*$/i;
+  const norm = (x) => (typeof x === 'string' ? x : '').replace(/\s+/g, ' ').trim().slice(0, 200);
+  const hit = (c) => {
+    const root = c.getRootNode();
+    const labelled = norm(c.getAttribute('aria-labelledby')).split(/\s+/)
+      .map((id) => root.getElementById(id)?.textContent || '').join(' ');
+    for (const x of [c.innerText, c.value, c.getAttribute('aria-label'), labelled, c.getAttribute('title'), c.getAttribute('alt')]) {
+      const t = norm(x);
+      if (t && (RX.test(t) || EXACT.test(t))) return t;
+    }
+    return null;
+  };
+  const commit = (e) => {
+    const c = e && e.closest && e.closest('button, a, [role=button], input[type=submit], input[type=button], input[type=image]');
+    return c ? hit(c) : null;
+  };
+  const stop = (ev, t) => { ev.preventDefault(); ev.stopImmediatePropagation();
+    try { window.__atlasCommitBlocked(t); } catch (e) {} };
+  window.addEventListener('click', (ev) => { const t = commit(ev.target); if (t) stop(ev, t); }, true);
+  window.addEventListener('submit', (ev) => {  // Enter / requestSubmit(): no submitter -> the form's default button
+    const f = ev.target;
+    const s = ev.submitter || (f && f.querySelector && f.querySelector('button:not([type=button]):not([type=reset]), input[type=submit], input[type=image]'));
+    const t = commit(s);
+    if (t) stop(ev, t);
+  }, true);
+})();"""
+
+
+def run_in_browser(browser, run):
+    """One task in a fresh context of an open browser (used by main() and by the warm worker, atlas/worker.py)."""
+    env = __import__("os").environ
+    out = {"answer": None, "error": None, "final_url": None}
+    ss = env.get("ATLAS_STORAGE_STATE")  # signed-in runs: cookies from a temp file
+    ctx = browser.new_context(user_agent=UA, **({"storage_state": ss} if ss else {}))
+    try:
+        if env.get("ATLAS_BLOCK_MEDIA", "1") == "1":  # on: replay_bench 20 Nov, 74/74 same answers
+            ctx.route("**/*", lambda route: route.abort() if route.request.resource_type in BLOCK_TYPES
+                      else route.fallback())
+        sim = [tuple(x.split("=", 1)) for x in env.get("ATLAS_SIMULATE", "").split(";") if "=" in x]
+        if sim:  # simulated redesign (demo only): rename class/id tokens in HTML documents
+            def _h(route):
+                if route.request.resource_type != "document":
+                    return route.fallback()
+                resp = route.fetch()
+                body = resp.text()
+                for a, b in sim:
+                    body = re.sub(r"(?<=[\s\"'.#-])" + re.escape(a) + r"(?=[\s\"'])", b, body)
+                route.fulfill(response=resp, body=body)
+            ctx.route("**/*", _h)
+        blocked = []
+        if env.get("ATLAS_COMMIT_GUARD", "1") == "1":
+            ctx.expose_function("__atlasCommitBlocked", lambda t: blocked.append(str(t)[:120]))
+            ctx.add_init_script(COMMIT_GUARD_JS)
+        page = ctx.new_page()
+        visit = {"value": 0}  # main-frame navigation count: occurrence budgets are per page visit
+
+        def _nav(frame):
+            if frame == page.main_frame:
+                visit["value"] += 1
+
+        page.on("framenavigated", _nav)
+        evidence_record, evidence_compute, evidence_finish = _make_evidence_runtime(page, visit)
+        # Model-written clicks/fills/waits default to Playwright's 30 s; a missing element then holds the whole
+        # shot for 30 s before the repair can start. Navigation keeps 30 s (slow sites load, they don't vanish).
+        act_ms = int(env.get("ATLAS_ACTION_TIMEOUT_MS", "10000") or 0)
+        if act_ms > 0:
+            page.set_default_timeout(act_ms)
+            page.set_default_navigation_timeout(30000)
+        # [method, url, main-frame navigation, sends a slot value]: read-only evidence for HTTP replay (compiled.py)
+        reqs = out["requests"] = []
+        vals = [str(v).casefold() for k, v in json.loads(env.get("ATLAS_PARAMS") or "{}").items()
+                if k != "__atlas_allowed_host" and str(v).strip()]
+
+        def _req(r):
+            try:
+                nav = r.is_navigation_request() and r.frame.parent_frame is None
+                write = r.method not in ("GET", "HEAD", "OPTIONS")
+                if (nav or write) and len(reqs) < 300:
+                    try:
+                        body = (r.post_data or "") if write else ""
+                    except Exception:  # noqa: BLE001 - binary body: count it as sending the value
+                        body = "\0".join(vals)
+                    sent = urllib.parse.unquote_plus(r.url + " " + body).casefold() if write else ""
+                    reqs.append([r.method, r.url, nav, any(v in sent for v in vals)])
+            except Exception:  # noqa: BLE001
+                pass
+        ctx.on("request", _req)
+        _dl_finish()  # a fresh, empty download sandbox per run
+        run_globals = getattr(run, "__globals__", globals())
+        missing = object()
+        old_record = run_globals.get("record_evidence", missing)
+        old_compute = run_globals.get("computed_answer", missing)
+        run_globals["record_evidence"] = evidence_record
+        run_globals["computed_answer"] = evidence_compute
+        try:
+            out["answer"] = run(page)
+        except Exception as e:  # noqa: BLE001
+            out["error"] = f"{type(e).__name__}: {str(e)[:400]}"
+        finally:
+            if old_record is missing:
+                run_globals.pop("record_evidence", None)
+            else:
+                run_globals["record_evidence"] = old_record
+            if old_compute is missing:
+                run_globals.pop("computed_answer", None)
+            else:
+                run_globals["computed_answer"] = old_compute
+            dls = _dl_finish()
+            if dls:
+                out["downloads"] = dls
+            evidence, computation = evidence_finish()
+            if evidence:
+                out["evidence"] = evidence
+            if computation:
+                out["computation"] = computation
+        out["final_url"] = page.url
+        try:
+            # Same page read as the CU harness (headings first, then main||body innerText, 200,000 chars =
+            # PAGE_TEXT_GRADE_CAP) so both arms are graded on identical text. Prompts cap it themselves
+            # (scriptgen.observe_text).
+            d = page.evaluate(PAGE_TEXT_JS)
+            NL = chr(10)
+            heads = NL.join(" ".join(h.split()) for h in d.get("headings") or [] if h.strip())
+            body = d.get("text", "")
+            out["final_text"] = ((heads + NL + body) if heads and body.strip() else (heads or body))[:200000]
+            # Long pages: the answer can sit past the 200,000-char read. Keep the body text around it for Atlas's own
+            # grounding (full_text). Graders keep using final_text, so grading is unchanged.
+            ans = out.get("answer")
+            vals = [str(v).strip() for v in (ans.values() if isinstance(ans, dict) else [ans]) if v is not None]
+
+            def fold(x):
+                return " ".join(x.split()).casefold()
+            arounds = []
+            for v in vals[:12]:
+                if v and len(body) >= 200000 and fold(v) not in fold(out["final_text"]):
+                    around = page.evaluate(ANSWER_AROUND_JS, v)
+                    if around:
+                        arounds.append(around)
+            if arounds:
+                out["full_text"] = "\n...\n".join(arounds)
+            out["final_title"] = page.title()
+        except Exception:
+            out["final_text"] = ""
+        with __import__("contextlib").suppress(Exception):
+            page.evaluate("() => 0")  # a round trip, so a pending __atlasCommitBlocked callback has been delivered
+        if blocked:
+            out["answer"] = None
+            out["error"] = (f"COMMIT_BLOCKED: Atlas never confirms, books, pays or checks out; the click on "
+                            f"{blocked[0]!r} was cancelled. Stop on the availability / cart / review page.")
+    finally:
+        ctx.close()
+    return out
+# --- end helpers ---
+
+
+def run(page, params):
+    goto(page, 'https://www.scrapethissite.com/pages/ajax-javascript/')
+    page.get_by_role('link', name=params['year'], exact=True).click()
+    page.wait_for_load_state('networkidle')
+    page.get_by_role('cell').first.wait_for(state='visible')
+    headers = page.get_by_role('columnheader').all_text_contents()
+    headers = [h.strip() for h in headers]
+    award_columns = [i for i, h in enumerate(headers) if params['award'].lower() in h.lower()]
+    if len(award_columns) != 1 or 'Title' not in headers:
+        raise RuntimeError('Expected film table headers not found')
+    award_index = award_columns[0]
+    title_index = headers.index('Title')
+    winners = []
+    for row in page.get_by_role('row').all():
+        cells = row.get_by_role('cell')
+        if cells.count() != len(headers):
+            continue
+        marker = cells.nth(award_index)
+        if marker.locator('i, svg, img').count() > 0:
+            winners.append(cells.nth(title_index).inner_text().strip())
+    if len(winners) != 1:
+        raise RuntimeError('Expected exactly one marked Best Picture winner')
+    return winners[0]
+
+
+_OBS_JS = '() => {\n  const root = document.querySelector("main, [role=main], #content, article") || document.body;\n  const vis = (e) => { const r = e.getBoundingClientRect(); return r.width > 0 && r.height > 0; };\n  const all = [...document.querySelectorAll("a[href]")].filter(vis);  // links in the main area first, then the rest\n  const ordered = [...all.filter((a) => root.contains(a)), ...all.filter((a) => !root.contains(a))];\n  const links = ordered.map((a) => [(a.innerText || "").replace(/\\s+/g, " ").trim().slice(0, 80), a.href]).filter(([t]) => t);\n  const ctl = [...document.querySelectorAll("button, [role=tab], [role=button], summary")].filter(vis)\n    .map((b) => (b.innerText || b.getAttribute("aria-label") || "").replace(/\\s+/g, " ").trim().slice(0, 60)).filter(Boolean);\n  return {links: links.slice(0, 80), controls: [...new Set(ctl)].slice(0, 30)};\n}'
+
+PARAMS = json.loads(__import__("os").environ.get("ATLAS_PARAMS") or "{}")
+
+
+def _run_obs(page):
+    try:
+        return run(page, PARAMS) if run.__code__.co_argcount >= 2 else run(page)
+    finally:
+        try:
+            o = page.evaluate(_OBS_JS)
+            print("ATLAS_OBS " + json.dumps(o))
+        except Exception:
+            pass
+
+
+if __name__ == "__main__":
+    main(_run_obs)
+

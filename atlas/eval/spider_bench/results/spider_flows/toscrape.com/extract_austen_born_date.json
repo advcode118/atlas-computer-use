@@ -1,0 +1,14 @@
+{
+  "version": 1,
+  "domain": "toscrape.com",
+  "action": "extract_austen_born_date",
+  "description": "Extract the text of span.author-born-date from the author biography page; return the birth date, not the author name",
+  "inputs": {},
+  "steps": [
+    {
+      "op": "goto",
+      "url": "https://quotes.toscrape.com/author/Jane-Austen/"
+    }
+  ],
+  "results_selector": "div.author-details span.author-born-date"
+}

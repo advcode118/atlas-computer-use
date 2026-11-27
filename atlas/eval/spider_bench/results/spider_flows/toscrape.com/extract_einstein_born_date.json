@@ -1,0 +1,14 @@
+{
+  "version": 1,
+  "domain": "toscrape.com",
+  "action": "extract_einstein_born_date",
+  "description": "Extract Albert Einstein's born date from his author page only",
+  "inputs": {},
+  "steps": [
+    {
+      "op": "goto",
+      "url": "https://quotes.toscrape.com/author/Albert-Einstein/"
+    }
+  ],
+  "results_selector": "div.author-details span.author-born-date"
+}
