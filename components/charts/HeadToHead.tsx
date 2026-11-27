@@ -130,16 +130,17 @@ export function HeadToHead({ data }: HeadToHeadProps) {
     <RailSection id="benchmarks">
       <div className="max-w-[68ch]">
         <h2 className="d8-section-h2">
-          Close on the first write. {data.repeatVsBrowserUseSpeedup} faster and{" "}
-          {data.repeatVsBrowserUseCostRatio} cheaper on exact repeats.
+          Slightly behind on the first write. {data.repeatVsBrowserUseSpeedup} faster and{" "}
+          {data.repeatVsBrowserUseCostRatio} lower API cost per exact repeat.
         </h2>
         <p className="mt-3 text-base text-stone">
-          On the same {armBu.n} tasks using the same model ({data.model}), Atlas is close to
-          browser-use on the first write ({formatSecondsFixed(armA.medianS, 1)} vs{" "}
-          {formatSecondsFixed(armBu.medianS, 1)}, {formatRatio(armA.pass, armA.n)} vs{" "}
-          {formatRatio(armBu.pass, armBu.n)}) while saving a checked script. On exact repeats,
-          median time drops to {formatSecondsFixed(armD.medianS, 1)} and cost to{" "}
-          {formatUsd(armD.usdPerTask, 4)}.
+          On the same {armBu.n} tasks using the same model ({data.model}), Atlas first write has a{" "}
+          {formatSecondsFixed(armA.medianS, 1)} median and {formatUsd(armA.usdPerTask, 4)} mean API
+          cost per task, versus browser-use at {formatSecondsFixed(armBu.medianS, 1)} and{" "}
+          {formatUsd(armBu.usdPerTask, 4)}; pass counts are {formatRatio(armA.pass, armA.n)} versus{" "}
+          {formatRatio(armBu.pass, armBu.n)}. Exact repeats — {data.repeatScope} — drop to a{" "}
+          {formatSecondsFixed(armD.medianS, 1)} median and {formatUsd(armD.usdPerTask, 4)} mean API
+          cost.
         </p>
       </div>
 
@@ -521,6 +522,49 @@ export function HeadToHead({ data }: HeadToHeadProps) {
           </div>
         </div>
       </ChartFrame>
+
+      <div className="mt-4 grid gap-3 sm:grid-cols-2" role="group" aria-label="API-cost break-even">
+        {[data.breakEven.model_built_maps, data.breakEven.zero_cost_automaps].map((scenario) => {
+          const isHistorical = scenario.id === data.breakEven.model_built_maps.id;
+          const allRecorded = data.breakEven.all_recorded_map_attempts;
+          const allAttemptsDisclosure = `Counting all recorded rebuild attempts in dev3_maps.jsonl (${formatUsd(allRecorded.map_cost_total_usd, 4)}): ${allRecorded.visits_per_task} visits per task.`;
+          return (
+            <div
+              key={scenario.id}
+              data-break-even-scenario={scenario.id}
+              className="d8-stage px-4 py-4"
+            >
+              <p className="text-xs font-medium text-stone">API-cost break-even · {scenario.label}</p>
+              <p data-break-even-kpi className="d8-kpi-val mt-3 text-warm-ink">
+                {scenario.visits_per_task} visits per task
+              </p>
+              <p className="mt-1 text-xs leading-relaxed text-faint">
+                {isHistorical ? (
+                  <>
+                    Latest completed map spend: {formatUsd(scenario.map_cost_total_usd, 4)}.{" "}
+                    <span data-break-even-all-attempts>{allAttemptsDisclosure}</span>{" "}
+                  </>
+                ) : (
+                  <>Projection assuming unchanged solve costs. </>
+                )}
+                Suite average; the first write is visit 1.
+              </p>
+            </div>
+          );
+        })}
+      </div>
+      <p className="mt-3 max-w-[82ch] text-xs leading-relaxed text-faint">
+        {data.breakEven.formula}. The one-build-per-site historical estimate uses the latest completed
+        model-built map per site: {formatUsd(data.breakEven.model_built_map_cost_total_usd, 4)} across{" "}
+        {data.breakEven.site_count} sites, allocated over {data.breakEven.task_count} benchmark tasks
+        as {formatUsd(data.breakEven.model_built_map_cost_per_task_usd, 4)} per task. Counting all{" "}
+        {data.breakEven.all_recorded_map_attempts.recorded_attempts} recorded map attempts in dev3_maps.jsonl gives{" "}
+        {formatUsd(data.breakEven.all_recorded_map_attempts.map_cost_total_usd, 4)} and{" "}
+        {data.breakEven.all_recorded_map_attempts.visits_per_task} visits per task. The zero-cost
+        automap figure is a projection assuming unchanged solve costs; it means zero model/API cost
+        for mapping, not zero machine time. This is a suite-average API-cost calculation, not a latency
+        or accuracy claim.
+      </p>
     </RailSection>
   );
 }
