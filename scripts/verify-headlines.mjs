@@ -18,6 +18,8 @@ const text = (markup) => markup
   .trim();
 const armIds = ["browser_use", "atlas_first", "atlas_reworded", "atlas_new_value", "atlas_repeat"];
 const seconds = (n, places = 1) => `${n.toFixed(places)} s`;
+const [browserArm, firstArm] = head.denominator_40.arms;
+const breakEven = head.break_even;
 
 for (const [i, arm] of head.denominator_40.arms.entries()) {
   const row = html.match(new RegExp(`<tr[^>]*data-benchmark-arm="${armIds[i]}"[^>]*>(.*?)</tr>`, "s"));
@@ -44,6 +46,13 @@ const page = text(html);
 for (const claim of [
   `${head.derived.repeat_vs_browser_use_median_speedup} faster`,
   `${head.derived.repeat_vs_browser_use_cost_ratio} cheaper`,
+  `vs browser-use ${seconds(browserArm.median_s)}; mean API cost $${firstArm.usd_per_task.toFixed(4)} vs $${browserArm.usd_per_task.toFixed(4)}`,
+  "Exact repeats only, after a first write on a pre-mapped site",
+  `${breakEven?.model_built_maps?.visits} visits`,
+  `${breakEven?.zero_cost_automaps?.visits} visits`,
+  "historical model-built maps",
+  "$0 code-only automaps",
+  "visits = ceil((amortized map cost per task + Atlas first-write cost - Atlas exact-repeat cost) / (browser-use cost - Atlas exact-repeat cost))",
   "tuned benchmark with pre-built maps",
   "no claim here about accuracy on unseen sites",
 ]) assert.ok(page.includes(claim), `Missing claim or qualifier: ${claim}`);
@@ -51,7 +60,12 @@ assert.doesNotMatch(page, /Grok Bot|heldout[56]|wrong answer texts/);
 for (const href of [...html.matchAll(/href="#([^"]+)"/g)]) {
   assert.ok(html.includes(`id="${href[1]}"`), `Missing anchor: ${href[1]}`);
 }
-for (const source of [...Object.values(head.sources), head.replay_bench.source]) {
+const evidenceSources = new Set([
+  ...Object.values(head.sources),
+  head.replay_bench.source,
+  ...Object.values(head.break_even?.sources ?? {}),
+]);
+for (const source of evidenceSources) {
   assert.ok(html.includes(`/blob/${stats.evidence_commit}/${source}`), `Missing evidence link: ${source}`);
 }
 

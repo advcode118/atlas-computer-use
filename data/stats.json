@@ -86,7 +86,39 @@
     "derived": {
       "repeat_vs_first_write_median_speedup": "10.6×",
       "repeat_vs_browser_use_median_speedup": "9.5×",
-      "repeat_vs_browser_use_cost_ratio": "12.5×"
+      "repeat_vs_browser_use_cost_ratio": "12.5×",
+      "first_write_minus_browser_use_median_s": 1.552098,
+      "first_write_minus_browser_use_cost_usd": 0.002549,
+      "repeat_scope": "per repeat, after a first write on a pre-mapped site"
+    },
+    "break_even": {
+      "kind": "suite_average_api_cost",
+      "task_count": 40,
+      "site_count": 30,
+      "model_built_map_cost_total_usd": 5.4116,
+      "model_built_map_cost_per_task_usd": 0.13529,
+      "browser_use_cost_per_visit_usd": 0.01537935,
+      "atlas_first_write_cost_usd": 0.01792795,
+      "atlas_exact_repeat_cost_usd": 0.00122645,
+      "repeat_savings_per_visit_usd": 0.0141529,
+      "formula": "visits = ceil((amortized map cost per task + Atlas first-write cost - Atlas exact-repeat cost) / (browser-use cost - Atlas exact-repeat cost)); the first write is visit 1",
+      "model_built_maps": {
+        "label": "historical model-built maps",
+        "map_cost_per_task_usd": 0.13529,
+        "unrounded_visits": 10.739248,
+        "visits": 11
+      },
+      "zero_cost_automaps": {
+        "label": "current $0 code-only automaps",
+        "map_cost_per_task_usd": 0,
+        "unrounded_visits": 1.180076,
+        "visits": 2
+      },
+      "sources": {
+        "model_built_maps": "atlas/eval/results/dev3_maps.jsonl",
+        "zero_cost_automaps": "atlas/eval/results/nollm_maps.jsonl",
+        "zero_cost_summary": "atlas/eval/results/nollm_experiment.md"
+      }
     },
     "replay_bench": {
       "source": "atlas/eval/results/replay_bench.jsonl",

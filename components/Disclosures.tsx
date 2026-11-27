@@ -1,9 +1,10 @@
 import type { AtlasStats } from "@/lib/stats";
-import { formatRatio } from "@/lib/format";
+import { formatRatio, formatUsd } from "@/lib/format";
 
 export function Disclosures({ stats }: { stats: AtlasStats }) {
   const { browserUse, repeat } = stats.hero;
-  const items = [
+  const breakEven = stats.headToHead.breakEven;
+  const items: Array<{ heading: string; body: string }> = [
     {
       heading: "A tuned comparison, not a new-site test",
       body: `The dev3 head-to-head used ${browserUse.n} tasks Atlas was developed on. The team had already built the maps, so Atlas’s first-write time excludes crawling. There is no claim here about accuracy on unseen sites.`,
@@ -15,6 +16,14 @@ export function Disclosures({ stats }: { stats: AtlasStats }) {
     {
       heading: "Timing and pricing",
       body: "Time is wall time and includes failures. Dollar figures are mean API cost per attempt from the recorded rows. Relative figures use the unrounded medians or mean costs; the table rounds those inputs for display.",
+    },
+    {
+      heading: "API-cost break-even arithmetic",
+      body: `${breakEven.formula}. In rounded display units: ceil((${formatUsd(breakEven.model_built_map_cost_per_task_usd, 4)} + ${formatUsd(breakEven.atlas_first_write_cost_usd, 4)} - ${formatUsd(breakEven.atlas_exact_repeat_cost_usd, 4)}) / (${formatUsd(breakEven.browser_use_cost_per_visit_usd, 4)} - ${formatUsd(breakEven.atlas_exact_repeat_cost_usd, 4)})) = ${breakEven.model_built_maps.visits} for historical model-built maps; replacing the map cost with $0 gives ${breakEven.zero_cost_automaps.visits}. The calculation uses unrounded committed-row means before rounding, allocates each site's historical map cost across its benchmark tasks (${formatUsd(breakEven.model_built_map_cost_total_usd, 4)} over ${breakEven.task_count} tasks), and counts the first write as visit 1.`,
+    },
+    {
+      heading: "Break-even assumptions",
+      body: "The historical spend uses the latest completed dev3_maps.jsonl row for each benchmark site; blocked or inactive maps contribute their recorded $0. The zero-cost scenario is evidenced by the checked-in code-only mapping rows and does not make a separate accuracy claim. It assumes browser-use pays its recorded mean API cost on every visit and Atlas pays the recorded exact-repeat mean after the first write. It excludes mapping wall time and is a suite-average API-cost calculation, not a latency or accuracy claim.",
     },
     {
       heading: "Replay-only scope",
