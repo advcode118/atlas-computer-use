@@ -110,8 +110,36 @@ def run_script(path: str, timeout=90, key: str | None = None, params: dict | Non
         return _run_script(path, timeout, params, ss, confirm_action=confirm_action)
 
 
-WORKER_ENV = ("ATLAS_STORAGE_STATE", "ATLAS_SIMULATE", "ATLAS_BLOCK_MEDIA", "ATLAS_CONTACT", "ATLAS_COMMIT_GUARD",
+WORKER_ENV = ("ATLAS_STORAGE_STATE", "ATLAS_SIMULATE", "ATLAS_BLOCK_MEDIA", "ATLAS_CONTACT",
               "ATLAS_DOWNLOAD_EGRESS_NETS", "ATLAS_ACTION_TIMEOUT_MS")
+
+
+def _approval_transcript_entry(request: dict) -> tuple:
+    """The exact approved capability the parent sent: nonce + operation binding, never merely a yes/no."""
+    return (str(request.get("nonce") or ""), str(request.get("action_kind") or ""),
+            str(request.get("action_sha") or ""), str(request.get("url") or ""))
+
+
+def _reconcile_approved_actions(res: dict, transcript: list[tuple]) -> dict:
+    """Only actions whose exact nonce/kind/hash/url the parent itself approved may leave the harness.
+
+    This is what makes script stdout on the cold path non-authoritative: a forged approved_actions entry without a
+    matching parent-side confirmation is removed. The nonce is single-use and is stripped before returning."""
+    valid = set(transcript)
+    approved = []
+    for action in res.get("approved_actions") or []:
+        if not isinstance(action, dict):
+            continue
+        key = _approval_transcript_entry(action)
+        if key in valid:
+            clean = dict(action)
+            clean.pop("nonce", None)
+            approved.append(clean)
+    if approved:
+        res["approved_actions"] = approved
+    else:
+        res.pop("approved_actions", None)
+    return res
 
 
 class _Worker:
@@ -148,6 +176,7 @@ class _Worker:
             self.p.stdin.write(json.dumps({"path": path, "env": env}) + "\n")
             self.p.stdin.flush()
             deadline = time.monotonic() + timeout
+            transcript = []
             while True:
                 try:
                     line = self.q.get(timeout=max(0.001, deadline - time.monotonic()))
@@ -167,6 +196,8 @@ class _Worker:
                         approval = confirm_action(reply["confirm_request"])
                     except Exception:  # noqa: BLE001 - confirmer failure is a refusal
                         approval = None
+                if isinstance(approval, dict) and approval.get("approved") is True:
+                    transcript.append(_approval_transcript_entry(reply["confirm_request"]))
                 try:
                     self.p.stdin.write(json.dumps({"confirm_reply": approval}, ensure_ascii=False) + "\n")
                     self.p.stdin.flush()
@@ -176,7 +207,8 @@ class _Worker:
                 deadline += time.monotonic() - pause  # a person's decision time is not script execution time
             if reply.get("cold"):
                 return None
-            return reply["result"] if reply.get("ok") else {"answer": None, "error": reply.get("error")}
+            res = reply["result"] if reply.get("ok") else {"answer": None, "error": reply.get("error")}
+            return _reconcile_approved_actions(res, transcript)
 
 
 class _Pool:
@@ -235,6 +267,7 @@ def _run_cold_interactive(path: str, timeout: float, env: dict, confirm_action) 
     threading.Thread(target=lambda: [out_q.put(line) for line in p.stdout] + [out_q.put(None)], daemon=True).start()
     threading.Thread(target=lambda: err_parts.extend(p.stderr.readlines()), daemon=True).start()
     lines: list[str] = []
+    transcript = []
     deadline = time.monotonic() + timeout
     timed_out = False
     while True:
@@ -251,9 +284,12 @@ def _run_cold_interactive(path: str, timeout: float, env: dict, confirm_action) 
         pause = time.monotonic()
         approval = None
         try:
-            approval = confirm_action(json.loads(line[len("ATLAS_CONFIRM_REQUEST "):]))
+            request = json.loads(line[len("ATLAS_CONFIRM_REQUEST "):])
+            approval = confirm_action(request)
         except Exception:  # noqa: BLE001 - confirmer failure is a refusal
-            approval = None
+            request, approval = {}, None
+        if isinstance(approval, dict) and approval.get("approved") is True:
+            transcript.append(_approval_transcript_entry(request))
         try:
             p.stdin.write(json.dumps({"confirm_reply": approval}, ensure_ascii=False) + "\n")
             p.stdin.flush()
@@ -269,7 +305,7 @@ def _run_cold_interactive(path: str, timeout: float, env: dict, confirm_action) 
         p.wait()
     if timed_out:
         return {"answer": None, "error": f"TIMEOUT after {timeout}s"}
-    return _cold_result("".join(lines), "".join(err_parts))
+    return _reconcile_approved_actions(_cold_result("".join(lines), "".join(err_parts)), transcript)
 
 
 def _confirmation_runtime_path(path: str) -> str:
@@ -286,10 +322,11 @@ def _confirmation_runtime_path(path: str) -> str:
         return str(p)
     digest = __import__("hashlib").sha256(src.encode("utf-8")).hexdigest()[:12]
     upgraded = p.with_name(f"{p.stem}.confirmed-{digest}.py")
-    wrapper = ("\n\n\n_atlas_original_run = run\n\n\n"
+    wrapper = ("\n\n\nPARAMS = json.loads(__import__(\"os\").environ.get(\"ATLAS_PARAMS\") or \"{}\")\n"
+               "_atlas_original_run = run\n\n\n"
                "def run(page):\n"
                "    return _atlas_original_run(page, PARAMS) if _atlas_original_run.__code__.co_argcount >= 2 else _atlas_original_run(page)\n\n\n"
-               "if __name__ == \"__main__\":\n    main(run)\n")
+               'if __name__ == "__main__":\n    main(run)\n')
     rt_src = (Path(__file__).parent / "rt.py").read_text(encoding="utf-8")
     text = "# Re-wrapped with the current human-confirmed-action runtime.\n" + rt_src + "\n\n" + body + wrapper
     if not upgraded.exists() or upgraded.read_text(encoding="utf-8") != text:
@@ -317,7 +354,7 @@ def _run_script(path: str, timeout=90, params: dict | None = None, state: str | 
         try:
             p = subprocess.run([sys.executable, "-I", path], capture_output=True, text=True, encoding="utf-8",
                                timeout=timeout, env=env)
-            res = _cold_result(p.stdout, p.stderr)
+            res = _reconcile_approved_actions(_cold_result(p.stdout, p.stderr), [])
         except subprocess.TimeoutExpired:
             res = {"answer": None, "error": f"TIMEOUT after {timeout}s"}
     res["wall_s"] = round(time.perf_counter() - t0, 2)

@@ -190,6 +190,8 @@ ENTER = {"fill", "type", "press_sequentially", "insert_text", "press"}  # calls 
 # Atlas never commits a booking, order or payment: a literal naming such a control, given to a call that finds,
 # clicks or scripts an element (or held in a variable), is rejected before the script runs ("check availability",
 # "add to cart", "search", a check-out DATE field are fine). rt's COMMIT_GUARD_JS also cancels such clicks at run time.
+HARD_WRITE_URL = re.compile(r"(?i)(?:^|/)(?:pay|payment|check[-_ ]?out|purchase|orders?|place[-_ ]?order|book(?:ing)?|reserve|reservation|transfer|delete)(?:/|$|[?])")
+MUTATING_GET_URL = re.compile(r"(?i)(?:^|/)(?:add(?:[-_ ]?to[-_ ]?)?(?:cart|basket|bag)|addproducttocart|(?:cart|basket|bag)/(?:add|remove|delete|update|change|qty|quantity)|log[-_ ]?out)(?:/|$|[?])")
 COMMIT = re.compile(r"(?i)(?<![a-z])(confirm[\s_-]+(?:and[\s_-]+pay|my[\s_-]+booking|booking|reservation|order"
                     r"|purchase|payment)|complete[\s_-]+(?:my[\s_-]+)?(?:booking|reservation|order|purchase|payment)"
                     r"|place[\s_-]+(?:my[\s_-]+)?(?:order|booking)|purchase|pay[\s_-]+now|pay[\s_-]+[£$€]\s?\d|buy[\s_-]+now"
@@ -213,8 +215,11 @@ RT_PRIVATE = {"_DL_STATE", "_dl_finish", "_check_url", "_public_ip", "_resolve_p
               "_decimal_text", "_rounded_decimal", "_format_decimal", "_with_unit", "_operand_name",
               "_compute_operation", "LOGIN_PATH_RX", "PASSWORD_VISIBLE_JS", "NUMERIC_RX", "UNIT_ALLOWLIST",
               "EVIDENCE_MAX_ITEMS", "EVIDENCE_MAX_LABEL_CHARS", "EVIDENCE_MAX_QUOTE_CHARS", "COMMIT_GUARD_JS",
-              "ACTION_GUARD_JS", "ACTION_INSPECT_JS", "ACTION_KINDS", "ACTION_WINDOW_MS", "COMMIT_ACTION_RX",
+              "ACTION_GUARD_JS", "ACTION_INSPECT_JS", "ACTION_KINDS", "ACTION_WINDOW_MS", "COMMIT_ACTION_RX", "COMMIT_EXACT_LABELS",
               "LOGIN_LABEL_RX", "CART_ADD_RX", "CART_UPDATE_RX", "HARD_WRITE_URL_RX", "WRITE_METHODS",
+              "MUTATING_GET_URL_RX", "_redacted_value", "_select_proposals", "_canonical_host_port",
+              "_canonical_action_url", "_action_allowance", "_allowance_matches", "_network_action_kind", "_proposal_summary",
+              "CART_ADD_URL_RX", "CART_UPDATE_URL_RX", "CART_CONTEXT_RX",
               "_ActionApprovalRequired", "_ApprovalStateMismatch", "_action_norm", "_canonical_sha", "_sha256_text",
               "_process_action_data", "_action_submitting", "_classify_action", "_target_selector_summary",
               "_action_request_from_data", "_inspect_action", "_approval_mismatches", "_stdio_action_confirm",
@@ -233,10 +238,12 @@ RT_NAMES = {n.id if isinstance(n, ast.Name) else n.name
 def commit_literal(text: str) -> bool:
     if COMMIT.search(text):
         return True
-    return any(COMMIT.search(g) for m in SEL_TEXT.finditer(text) for g in m.groups() if g)
+    if HARD_WRITE_URL.search(text):
+        return True
+    return any(COMMIT.search(g) or HARD_WRITE_URL.search(g) for m in SEL_TEXT.finditer(text) for g in m.groups() if g)
 
 
-CREDENTIAL = re.compile(r"(?i)pass(word|wd|code)?\b|type=.?password|credential|secret")
+CREDENTIAL = re.compile(r"(?i)pass(word|wd|code)?\b|\bpw\b|type=.?password|credential|secret")
 TASK_PASSWORD = re.compile(r"(?i)\bpass(?:word|wd|code)?\b\s*(?:is|=|:)?\s*['\"]?([^\s,'\"]+)")
 
 
@@ -244,14 +251,56 @@ def _task_gives_password(task_text: str) -> bool:
     return bool(TASK_PASSWORD.search(task_text or ""))
 
 
-def _params_password_access(node) -> bool:
-    """Exactly params['password'] or params.get('password'): task text is never runtime approval, only a reusable input."""
+def _params_key_access(node) -> str | None:
+    """The constant key in params['key'] or params.get('key'), if exactly that shape."""
     if isinstance(node, ast.Subscript) and isinstance(node.value, ast.Name) and node.value.id == "params":
-        return isinstance(node.slice, ast.Constant) and node.slice.value == "password"
+        return node.slice.value if isinstance(node.slice, ast.Constant) and isinstance(node.slice.value, str) else None
     if isinstance(node, ast.Call) and isinstance(node.func, ast.Attribute) and node.func.attr == "get":
-        return isinstance(node.func.value, ast.Name) and node.func.value.id == "params" and bool(node.args) \
-            and isinstance(node.args[0], ast.Constant) and node.args[0].value == "password"
-    return False
+        if (isinstance(node.func.value, ast.Name) and node.func.value.id == "params" and node.args
+                and isinstance(node.args[0], ast.Constant) and isinstance(node.args[0].value, str)):
+            return node.args[0].value
+    return None
+
+
+def _params_password_access(node) -> bool:
+    key = _params_key_access(node)
+    return bool(key and CREDENTIAL.search(key))
+
+
+def credential_param_keys(code: str) -> set[str]:
+    """Credential-named params actually entered into a password/credential control by fill/type/press-sequentially."""
+    try:
+        tree = ast.parse(code)
+    except SyntaxError:
+        return set()
+    keys = set()
+    for node in ast.walk(tree):
+        if not isinstance(node, ast.Call) or _call_name(node.func) not in ENTER:
+            continue
+        constants = [x.value for x in ast.walk(node) if isinstance(x, ast.Constant) and isinstance(x.value, str)]
+        credential_target = any(CREDENTIAL.search(x) for x in constants)
+        for arg in node.args[1:] + [k.value for k in node.keywords]:
+            key = _params_key_access(arg)
+            if key and CREDENTIAL.search(key) and (credential_target or CREDENTIAL.search(key)):
+                keys.add(key)
+    return keys
+
+
+def credential_binding_error(code: str, params: dict, task_text: str) -> str | None:
+    """A credential param is reusable only when its exact value is present verbatim in the task text."""
+    bad = []
+    for key in sorted(credential_param_keys(code)):
+        value = (params or {}).get(key)
+        if not isinstance(value, str) or not value or fold(value) not in fold(task_text):
+            bad.append(key)
+    if bad:
+        return "credential parameter value(s) not verbatim in the task: " + ",".join(bad)
+    return None
+
+
+def redact_credential_params(params: dict | None) -> dict:
+    """Credential values are execution inputs, never persisted metadata."""
+    return {k: ("[redacted credential]" if CREDENTIAL.search(str(k)) else v) for k, v in (params or {}).items()}
 
 
 def guard(code: str, task_text: str = "") -> None:
@@ -332,7 +381,7 @@ def guard(code: str, task_text: str = "") -> None:
                                      "stop on the availability / cart / review page and read it there")
         if isinstance(n, ast.Attribute) and n.attr.startswith("__"):
             raise GuardError(f"dunder attribute not allowed: {n.attr}")
-        if isinstance(n, ast.Attribute) and n.attr in ("new_page", "new_context", "set_input_files", "route", "expose_function"):
+        if isinstance(n, ast.Attribute) and n.attr in ("new_page", "new_context", "set_input_files", "route", "expose_function", "request", "api_request"):
             raise GuardError(f"page method not allowed: {n.attr}")
 
 
@@ -657,7 +706,7 @@ def grounding(res: dict, site: str) -> str | None:
     if not host or rt_impl._host_key(host) != rt_impl._host_key(site):
         return f"ended off-site at {res.get('final_url')}"
     if rt_impl._login_url(res.get("final_url") or ""):
-        approved_login = any(isinstance(a, dict) and a.get("action_kind") == "login"
+        approved_login = any(isinstance(a, dict) and a.get("action_kind") == "login" and a.get("submitted") is True
                              for a in res.get("approved_actions") or [])
         if not approved_login:
             return f"ended on a sign-in page at {res.get('final_url')}"
@@ -856,6 +905,10 @@ def answer_contract_sig(sig: dict, res: dict) -> dict:
         out["requires_evidence"] = True
     if res.get("approved_actions"):
         out["requires_action"] = True  # the action fact is reusable metadata; the approval capability is never stored
+        kinds = sorted({str(a.get("action_kind") or "") for a in res.get("approved_actions") or []
+                        if isinstance(a, dict) and a.get("action_kind")})
+        if kinds:
+            out["required_action_kinds"] = kinds
     return out
 
 
@@ -870,6 +923,15 @@ def contract_requires_action(sig: dict) -> bool:
 def contract_mismatch(sig: dict, res: dict) -> str | None:
     """A replay must reproduce the same evidence/computation contract as the verified binding it reuses."""
     sig = sig or {}
+    if contract_requires_action(sig):
+        got_actions = [a for a in res.get("approved_actions") or [] if isinstance(a, dict)]
+        if not got_actions:
+            return "replayed observation did not execute the required approved action"
+        required = sig.get("required_action_kinds") or []
+        got_kinds = {str(a.get("action_kind") or "") for a in got_actions}
+        missing = [k for k in required if k not in got_kinds]
+        if missing:
+            return "replayed observation missed required approved action kinds: " + ",".join(missing)
     if contract_requires_evidence(sig):
         evidence = res.get("evidence")
         if not isinstance(evidence, list) or not evidence:
@@ -1476,7 +1538,14 @@ ACTION_REUSE_RX = re.compile(
 def script_may_need_confirmation(path: str) -> bool:
     """Conservative static write/action scan used only to decide whether a pre-confirmation HTTP row is safe."""
     try:
-        return bool(ACTION_REUSE_RX.search(_code_of(path)))
+        code = _code_of(path)
+        try:
+            literals = [n.value for n in ast.walk(ast.parse(code)) if isinstance(n, ast.Constant) and isinstance(n.value, str)]
+        except SyntaxError:
+            literals = [code]
+        mutating = any(MUTATING_GET_URL.search(__import__("urllib.parse").parse.urlsplit(x).path or (x if x.startswith("/") else ""))
+                       for x in literals)
+        return bool(ACTION_REUSE_RX.search(code) or mutating)
     except Exception:  # noqa: BLE001 - unreadable means not proven read-only
         return True
 
@@ -1737,8 +1806,17 @@ def solve_script(task: dict, model: str, max_writes: int = 3, verify_model: str 
                 with contextlib.suppress(Exception):
                     f.result()
         pending_runs.clear()
-        res = fut.result() if fut else execute(Path(path), key=site, params=params,
-                                               **({"confirm_action": confirm_action} if confirm_action else {}))
+        cred_why = ""
+        if not fut:
+            try:
+                cred_why = credential_binding_error(_code_of(str(path)), params or {}, task["task"])
+            except Exception:  # noqa: BLE001 - unreadable scripts fail through the normal execution path
+                cred_why = ""
+        if cred_why:
+            res = {"answer": None, "error": "GuardError: " + cred_why, "final_url": None}
+        else:
+            res = fut.result() if fut else execute(Path(path), key=site, params=params,
+                                                   **({"confirm_action": confirm_action} if confirm_action else {}))
         res["answer"] = clean_answer(res.get("answer"))
         if "ACTION_APPROVAL_REQUIRED" in str(res.get("error") or ""):
             out["needs_approval"] = True
@@ -1771,7 +1849,7 @@ def solve_script(task: dict, model: str, max_writes: int = 3, verify_model: str 
         if res.get("drift"):
             out["drift"] = res["drift"]
         if entry:
-            out.update(shape_key=entry["key"], shape=entry["shape"], params=params)
+            out.update(shape_key=entry["key"], shape=entry["shape"], params=redact_credential_params(params))
             if how:
                 store.shape_used(site, entry["key"], True)
             if res.get("drift"):  # Fix 1: keep the pass, save the page kind actually seen
@@ -1785,7 +1863,7 @@ def solve_script(task: dict, model: str, max_writes: int = 3, verify_model: str 
                 if "shape_map_version" in entry:
                     expected["expected_map_version"] = entry["shape_map_version"]
                 accepted_sig = answer_contract_sig(entry.get("answer_sig") or {}, res)
-                indexed = store.index_task(site, task["task"], entry["key"], params or {}, accepted_sig, **expected)
+                indexed = store.index_task(site, task["task"], entry["key"], redact_credential_params(params or {}), accepted_sig, **expected)
                 if indexed is False:
                     out["errors"].append("not indexed: the shape changed while this task was being solved")
         tick("store", t)
@@ -2073,6 +2151,9 @@ def solve_script(task: dict, model: str, max_writes: int = 3, verify_model: str 
             if hard:  # still hard-coded after one warning: answer this task, but never reuse it for other values
                 fixed, params = {**fixed, **params}, {}
                 out["errors"].append(f"slots kept fixed: code hard-codes {hard[:4]}")
+            credential_why = credential_binding_error(code, {**fixed, **params}, task["task"])
+            if credential_why:
+                raise GuardError(credential_why)
         except GuardError as e:
             out["errors"].append(f"guard: {e}")
             return "fail", f"\n\nYour previous code was rejected before running: {e}. Return corrected code."
@@ -2106,7 +2187,7 @@ def solve_script(task: dict, model: str, max_writes: int = 3, verify_model: str 
                 sig = answer_contract_sig({**answer_sig(res["answer"]), "fix": answer_fix(script_answer, res["answer"])}, res)
                 tmpl = final_template(m, res.get("final_url"))
                 fp = drift.entry_fingerprint(code, start)  # entry page skeleton, for later preflight
-                k = store.save_shape(site, shape, tmpl, params, str(path), sig, task["task"], fixed,
+                k = store.save_shape(site, shape, tmpl, redact_credential_params(params), str(path), sig, task["task"], redact_credential_params(fixed),
                                      fingerprint=fp, expected_map_version=(m or {}).get("version"))
                 tick("store", t)
                 out["shape_template"] = tmpl

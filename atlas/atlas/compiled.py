@@ -48,6 +48,7 @@ CANARY_EVERY = 10
 TYPE_CALLS = {"fill", "type", "press_sequentially", "insert_text", "search_form"}  # calls that send typed text
 SEARCH_CALLS = TYPE_CALLS | {"press", "select_option"}  # the only actions a GET search may use
 READ_METHODS = {"GET", "HEAD", "OPTIONS"}
+MUTATING_GET_URL_RX = re.compile(r"(?i)(?:^|/)(?:add(?:[-_ ]?to[-_ ]?)?(?:cart|basket|bag)|addproducttocart|(?:cart|basket|bag)/(?:add|remove|delete|update|change|qty|quantity)|log[-_ ]?out)(?:/|$|[?])")
 CONTEXT_K = (12, 24, 48, 72)  # literal context tried on each side of the answer, shortest first
 
 
@@ -314,6 +315,19 @@ def build(code: str, final_url: str, answer: str, requests=None, params: dict | 
     wide=None reads ATLAS_HTTP_WIDE."""
     if approved_actions:
         return None, "run performed a human-approved browser action"
+    try:
+        literals = [n.value for n in ast.walk(ast.parse(code or "")) if isinstance(n, ast.Constant) and isinstance(n.value, str)]
+    except SyntaxError:
+        literals = [code or ""]
+    if any(MUTATING_GET_URL_RX.search(urllib.parse.urlsplit(x).path or (x if x.startswith("/") else "")) for x in literals):
+        return None, "script references a mutating GET endpoint"
+    for item in requests or []:
+        try:
+            method, url = item[0], item[1]
+        except (TypeError, IndexError):
+            continue
+        if str(method).upper() in READ_METHODS and MUTATING_GET_URL_RX.search(urllib.parse.urlsplit(str(url)).path or "/"):
+            return None, "script references a mutating GET endpoint"
     wide = WIDE_ON() if wide is None else wide
     hops = []
     if is_action_script(code):

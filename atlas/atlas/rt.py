@@ -1247,12 +1247,16 @@ COMMIT_GUARD_JS = r"""(() => {
 # backstops for scripts that try to bypass them through page JavaScript.
 ACTION_GUARD_JS = r"""(() => {
   if (window.__atlasActionGuardInstalled) return;
-  window.__atlasActionGuardInstalled = true;
+  Object.defineProperty(window, '__atlasActionGuardInstalled', {value: true, writable: false, configurable: false});
+  const SECRET = '__ATLAS_ACTION_SECRET__';
+  const reportBlocked = window.__atlasActionBlocked;
+  let armed = null;
   const norm = (x) => (typeof x === 'string' ? x : '').replace(/\s+/g, ' ').trim().slice(0, 200);
   const fold = (x) => norm(x).toLowerCase().replace(/[^a-z0-9]+/g, ' ').replace(/\s+/g, ' ').trim();
   const LOGIN = /(^|\s)(log in|login|sign in|signin)(\s|$)/;
   const ADD = /(^|\s)add (to )?(the )?(cart|basket|bag)(\s|$)/;
   const UPDATE = /(^|\s)(update (shopping )?cart|apply quantity|remove from cart)(\s|$)/;
+  const CONTROL = 'button, a, [role=button], input[type=submit], input[type=button], input[type=image]';
   const vis = (e) => { const r = e && e.getBoundingClientRect(); const cs = e && getComputedStyle(e);
     return !!r && r.width > 0 && r.height > 0 && cs.visibility !== 'hidden' && cs.display !== 'none'; };
   const labelOf = (c) => {
@@ -1260,7 +1264,13 @@ ACTION_GUARD_JS = r"""(() => {
     const root = c.getRootNode() || document;
     const labelled = norm((c.getAttribute('aria-labelledby') || '').split(/\s+/)
       .map((id) => root.getElementById(id)?.textContent || '').join(' '));
-    for (const x of [c.innerText, c.value, c.getAttribute('aria-label'), labelled, c.getAttribute('title'), c.getAttribute('alt')]) {
+    const type = String(c.type || '').toLowerCase();
+    const passwordish = type === 'password' || /pass(word|wd|code)?|\bpw\b/i.test((c.name || '') + ' ' + (c.id || ''));
+    const pieces = passwordish
+      ? [c.innerText, c.getAttribute('aria-label'), labelled, c.getAttribute('title'), c.getAttribute('alt'),
+         c.getAttribute('placeholder'), c.name, 'Password']
+      : [c.innerText, c.value, c.getAttribute('aria-label'), labelled, c.getAttribute('title'), c.getAttribute('alt')];
+    for (const x of pieces) {
       const t = norm(x);
       if (t) return t;
     }
@@ -1272,38 +1282,75 @@ ACTION_GUARD_JS = r"""(() => {
     if (tag === 'button') return !['button', 'reset'].includes((c.getAttribute('type') || 'submit').toLowerCase());
     return tag === 'input' && ['submit', 'image'].includes((c.type || '').toLowerCase());
   };
+  const formActionOf = (form, submitter) => {
+    const explicit = submitter && submitter.hasAttribute && submitter.hasAttribute('formaction')
+      ? submitter.getAttribute('formaction') : '';
+    const raw = explicit || (form ? (form.getAttribute('action') || form.action || '') : '');
+    try { return raw ? new URL(raw, location.href).href : ''; } catch (e) { return raw || ''; }
+  };
   const analyze = (el, submitter) => {
-    const c = el && el.closest ? el.closest('button, a, [role=button], input[type=submit], input[type=button], input[type=image]') : null;
+    const c = el && el.closest ? el.closest(CONTROL) : null;
     const form = (el && el.closest && el.closest('form')) || (c && c.form) || (el && el.form) || null;
     const s = submitter || (isSubmit(c) ? c : null) ||
       (form && form.querySelector && form.querySelector('button:not([type=button]):not([type=reset]), input[type=submit], input[type=image]'));
     const method = (((s && s.getAttribute('formmethod')) || (form && form.getAttribute('method')) || 'get') + '').toLowerCase();
+    const formAction = formActionOf(form, s);
     const bits = [labelOf(c), labelOf(s), c && c.id, c && c.name, s && s.id, s && s.name,
-      c && c.getAttribute('href'), form && form.getAttribute('action')].map(fold).filter(Boolean).join(' ');
+      c && c.getAttribute('href'), formAction].map(fold).filter(Boolean).join(' ');
     const targetType = (el && el.type ? String(el.type) : '').toLowerCase();
     const hasPassword = targetType === 'password' || !!(form && form.querySelector('input[type=password]'));
     const submitLike = isSubmit(c) || isSubmit(submitter);
     const login = LOGIN.test(bits) || (submitLike && (hasPassword || /(^|\/)(log-?in|sign[-_]?in|signin|login|auth|sso)(\/|$|\?|\.)/i.test(location.pathname)));
     const kind = login ? 'login' : ADD.test(bits) ? 'cart_add' : UPDATE.test(bits) ? 'cart_update'
       : (submitLike || !!submitter) && method !== 'get' ? 'form_submit' : (hasPassword && targetType === 'password' ? 'login' : '');
-    return {kind, label: labelOf(c) || labelOf(s)};
+    return {kind, label: labelOf(c) || labelOf(s), formAction};
   };
-  const allowed = () => !!(window.__atlasActionApprovedNonce && Date.now() <= (window.__atlasActionApprovedUntil || 0));
+  const sameTarget = (target, submitter, form) => {
+    if (!armed) return false;
+    const c = target && target.closest ? target.closest(CONTROL) : null;
+    if (c && (c === armed.control || c === armed.element)) return true;
+    if (submitter && (submitter === armed.control || submitter === armed.element)) return true;
+    return !!(form && armed.form && form === armed.form);
+  };
+  const consume = (ev, info) => {
+    if (!armed || info.kind !== armed.spec.action_kind) return false;
+    if (!sameTarget(ev.target, ev.submitter || null, ev.target && ev.target.tagName === 'FORM' ? ev.target : (armed.element && armed.element.form))) return false;
+    if ((info.formAction || '') !== (armed.spec.form_action || '')) return false;
+    // A submit-button click is only the first half of one operation: activation dispatch delivers the submit
+    // event next. Keep the exact capability for that paired submit; consume AJAX/plain clicks immediately.
+    if (!(ev.type === 'click' && info.formAction)) armed = null;
+    return true;
+  };
   const stop = (ev, info) => {
     ev.preventDefault();
     ev.stopImmediatePropagation();
-    try { window.__atlasActionBlocked(JSON.stringify({kind: info.kind || 'write', label: info.label || '', url: location.href})); } catch (e) {}
+    try {
+      const detail = {kind: info.kind || 'write', label: info.label || '', url: location.href, formAction: info.formAction || '',
+        expectedKind: armed && armed.spec ? armed.spec.action_kind : '', expectedFormAction: armed && armed.spec ? armed.spec.form_action : ''};
+      reportBlocked && reportBlocked(JSON.stringify(detail));
+    } catch (e) {}
   };
+  Object.defineProperty(window, '__atlasActionArm', {value: (spec, element) => {
+    if (!spec || spec.secret !== SECRET || !element) return false;
+    const control = element.closest ? element.closest(CONTROL) : null;
+    armed = {spec, element, control: control || element,
+             form: (element.closest && element.closest('form')) || (control && control.form) || element.form || null};
+    return true;
+  }, writable: false, configurable: false});
+  Object.defineProperty(window, '__atlasActionClear', {value: (spec) => {
+    if (spec && spec.secret === SECRET && armed && armed.spec.nonce === spec.nonce) armed = null;
+    return true;
+  }, writable: false, configurable: false});
   window.addEventListener('click', (ev) => {
     const info = analyze(ev.target, null);
-    if (!info.kind || !vis(ev.target) || allowed()) return;
+    if (!info.kind || !vis(ev.target) || consume(ev, info)) return;
     stop(ev, info);
   }, true);
   window.addEventListener('submit', (ev) => {
     const f = ev.target;
     const s = ev.submitter || (f && f.querySelector && f.querySelector('button:not([type=button]):not([type=reset]), input[type=submit], input[type=image]'));
     const info = analyze(s || f, s);
-    if (!info.kind || allowed()) return;
+    if (!info.kind || consume(ev, info)) return;
     stop(ev, info);
   }, true);
 })();"""
@@ -1318,16 +1365,21 @@ COMMIT_ACTION_RX = re.compile(
     r"complete(?: my)? (?:booking|reservation|order|purchase|payment)|place(?: my)? (?:order|booking)|purchase|"
     r"pay(?: now| \d| \$?\d)|buy now|(?:proceed|continue|go) to (?:checkout|check out|payment)|"
     r"(?:checkout|check out)(?!\s*(?:date|day|time|from|on|in)\b)|submit (?:order|booking|reservation|payment)|"
-    r"delete(?: my)? account|transfer (?:funds|money)|book|reserve)(?![a-z0-9])")
-COMMIT_EXACT_LABELS = {"confirm", "pay", "book", "reserve"}
+    r"delete(?:\s+(?:my|your|this|that|the))?(?:\s+(?:account|profile|user|item|order|booking|reservation))?"
+    r"|transfer(?: (?:funds|money))?|book|reserve)(?![a-z0-9])")
+COMMIT_EXACT_LABELS = {"confirm", "pay", "book", "reserve", "delete", "order", "purchase", "checkout", "transfer"}
 LOGIN_LABEL_RX = re.compile(r"(?<![a-z0-9])(?:log in|login|sign in|signin)(?![a-z0-9])")
 CART_ADD_RX = re.compile(r"(?<![a-z0-9])add(?: to)?(?: the)? (?:cart|basket|bag)(?![a-z0-9])")
 CART_UPDATE_RX = re.compile(r"(?<![a-z0-9])(?:update(?: shopping)? cart|apply quantity|remove from cart)(?![a-z0-9])")
 CART_ADD_URL_RX = re.compile(r"(?i)(?:/(?:cart|basket|bag)/(?:add|insert)|/add[-_ ]?(?:to[-_ ]?)?(?:cart|basket|bag))")
-CART_UPDATE_URL_RX = re.compile(r"(?i)/(?:cart|basket|bag)/(?:update|change|remove|delete|qty|quantity)")
+CART_UPDATE_URL_RX = re.compile(r"(?i)/(?:cart|basket|bag)/(?:update|change|remove|qty|quantity)")
 CART_CONTEXT_RX = re.compile(r"(?<![a-z0-9])(?:cart|basket|bag)(?![a-z0-9])")
-HARD_WRITE_URL_RX = re.compile(r"(?i)(?:checkout|check-out|payment|purchase|place[-_ ]?order|/order(?:/|$|[?])"
-                               r"|booking|reservation|delete[-_ ]?account|transfer[-_ ]?(?:funds|money))")
+MUTATING_GET_URL_RX = re.compile(
+    r"(?i)(?:^|/)(?:add(?:[-_ ]?to[-_ ]?)?(?:cart|basket|bag)|addproducttocart"
+    r"|(?:cart|basket|bag)/(?:add|remove|delete|update|change|qty|quantity)|log[-_ ]?out)(?:/|$|[?])")
+HARD_WRITE_URL_RX = re.compile(
+    r"(?i)(?:^|/)(?:pay|payment|check[-_ ]?out|purchase|orders?|place[-_ ]?order|book(?:ing)?"
+    r"|reserve|reservation|transfer|delete)(?:/|$|[?])")
 WRITE_METHODS = {"POST", "PUT", "PATCH", "DELETE"}
 ACTION_WINDOW_MS = 750
 ACTION_KINDS = {"login", "cart_add", "cart_update", "form_submit", "write"}
@@ -1358,7 +1410,13 @@ ACTION_INSPECT_JS = r"""(el, opts) => {
     const root = c.getRootNode() || document;
     const labelled = norm((c.getAttribute('aria-labelledby') || '').split(/\s+/)
       .map((id) => root.getElementById(id)?.textContent || '').join(' '));
-    for (const x of [c.innerText, c.value, c.getAttribute('aria-label'), labelled, c.getAttribute('title'), c.getAttribute('alt')]) {
+    const type = String(c.type || '').toLowerCase();
+    const passwordish = type === 'password' || /pass(word|wd|code)?|pw/i.test((c.name || '') + ' ' + (c.id || ''));
+    const pieces = passwordish
+      ? [c.innerText, c.getAttribute('aria-label'), labelled, c.getAttribute('title'), c.getAttribute('alt'),
+         c.getAttribute('placeholder'), c.name, 'Password']
+      : [c.innerText, c.value, c.getAttribute('aria-label'), labelled, c.getAttribute('title'), c.getAttribute('alt')];
+    for (const x of pieces) {
       const t = norm(x);
       if (t) return t.slice(0, 200);
     }
@@ -1386,6 +1444,9 @@ ACTION_INSPECT_JS = r"""(el, opts) => {
       class: cls(e).trim().slice(0, 160), href: e.href || e.getAttribute('href') || '', role: e.getAttribute('role') || '',
       text: norm(e.innerText).slice(0, 200), aria: e.getAttribute('aria-label') || '', title: e.getAttribute('title') || '',
       alt: e.getAttribute('alt') || '', value: buttonish ? String(e.value || '').slice(0, 120) : '', ordinal,
+      onchange: e.getAttribute('onchange') || '',
+      options: tag === 'select' ? [...e.options].map((o, index) => ({index, value: o.value || '', label: (o.text || '').trim(),
+        selected: !!o.selected, disabled: !!o.disabled})) : [],
     };
   };
   const control = el && el.closest ? el.closest('button, a, [role=button], input[type=submit], input[type=button], input[type=image]') : null;
@@ -1394,22 +1455,26 @@ ACTION_INSPECT_JS = r"""(el, opts) => {
   const submitter = isSubmit(control) ? control : null;
   const effectiveSubmitter = submitter || defaultSubmitter;
   const formMethod = ((effectiveSubmitter && effectiveSubmitter.getAttribute('formmethod')) || (form && form.getAttribute('method')) || 'get').toLowerCase();
-  const formAction = (effectiveSubmitter && effectiveSubmitter.formAction) || (form && form.action) || '';
+  const explicitSubmitterAction = effectiveSubmitter && effectiveSubmitter.hasAttribute && effectiveSubmitter.hasAttribute('formaction')
+    ? effectiveSubmitter.getAttribute('formaction') : '';
+  const rawFormAction = explicitSubmitterAction || (form ? (form.getAttribute('action') || form.action || '') : '');
+  let formAction = '';
+  try { formAction = rawFormAction ? new URL(rawFormAction, location.href).href : ''; } catch (err) { formAction = rawFormAction || ''; }
   const allForms = [...document.querySelectorAll('form')];
   const targetFormIndex = form ? allForms.indexOf(form) : -1;
-  const readFields = (f) => [...f.querySelectorAll('input, select, textarea')].filter(vis).slice(0, 100).map((x, index) => {
+  const readFields = (f) => [...(f.elements || [])].filter((x) => ['input', 'select', 'textarea'].includes((x.tagName || '').toLowerCase())).map((x, index) => {
     const type = (x.type || x.tagName || '').toLowerCase();
     const raw = ['checkbox', 'radio'].includes(type) ? (x.checked ? (x.value || 'on') : '') : String(x.value || '');
     let ordinal = -1;
     try { ordinal = [...document.querySelectorAll((x.tagName || '').toLowerCase())].indexOf(x); } catch (err) {}
-    const out = {index, ordinal, name: x.name || '', type, label: fieldLabel(x)};
+    const out = {index, ordinal, name: x.name || '', type, label: fieldLabel(x), visible: vis(x), hidden_type: type === 'hidden'};
     if (type === 'password') out.password_value = raw;
     else out.value = raw.slice(0, 1000);
     return out;
   });
-  const forms = allForms.filter(vis).slice(0, 30).map((f) => ({
+  const forms = allForms.map((f) => ({
     index: allForms.indexOf(f), id: f.id || '', name: f.getAttribute('name') || '', class: cls(f).trim().slice(0, 160),
-    action: f.action || '', method: (f.getAttribute('method') || 'get').toLowerCase(), fields: readFields(f),
+    action: f.getAttribute('action') || f.action || '', method: (f.getAttribute('method') || 'get').toLowerCase(), fields: readFields(f),
   }));
   const targetForm = forms.find((f) => f.index === targetFormIndex) || null;
   const controlLabel = labelOf(control);
@@ -1440,50 +1505,133 @@ def _sha256_text(value: str) -> str:
     return __import__("hashlib").sha256(str(value).encode("utf-8")).hexdigest()
 
 
-def _process_action_data(data: dict, operation: str | None = None, operation_value=None) -> dict:
-    """Redact every password captured in the DOM snapshot before it can enter an approval request or a log.
+def _redacted_value(value: str) -> dict:
+    text = str(value or "")
+    return {"redacted": True, "length": len(text), "sha256": _sha256_text(text)}
 
-    The value being typed is part of the action a person is approving. It is hashed/redacted here, inside the
-    runtime boundary, and the plaintext is never copied into the request, audit record, stdout or env.
-    """
+
+def _select_proposals(target: dict, operation_value) -> list[dict]:
+    """Resolve the exact option(s) a Playwright select_option call will choose, as far as the live DOM allows."""
+    if operation_value is None:
+        return []
+
+    def flatten(value, out):
+        if isinstance(value, (list, tuple)):
+            for item in value:
+                flatten(item, out)
+        else:
+            out.append(value)
+
+    criteria = []
+    if isinstance(operation_value, dict) and any(k in operation_value for k in ("values", "value", "label", "index")):
+        if operation_value.get("values") is not None:
+            flatten(operation_value.get("values"), criteria)
+        for key in ("value", "label", "index"):
+            if operation_value.get(key) is not None:
+                flatten({key: operation_value.get(key)}, criteria)
+    else:
+        flatten(operation_value, criteria)
+    options = target.get("options") or []
+    out = []
+    for criterion in criteria:
+        hit = None
+        if isinstance(criterion, dict):
+            if criterion.get("index") is not None:
+                try:
+                    wanted = int(criterion.get("index"))
+                    hit = next((o for o in options if int(o.get("index", -1)) == wanted), None)
+                except (TypeError, ValueError):
+                    hit = None
+            if hit is None and criterion.get("value") is not None:
+                wanted = str(criterion.get("value"))
+                hit = next((o for o in options if str(o.get("value") or "") == wanted), None)
+            if hit is None and criterion.get("label") is not None:
+                wanted = str(criterion.get("label"))
+                hit = next((o for o in options if str(o.get("label") or "") == wanted), None)
+        else:
+            wanted = str(criterion)
+            hit = next((o for o in options if str(o.get("value") or "") == wanted), None) \
+                or next((o for o in options if str(o.get("label") or "") == wanted), None)
+        if hit is not None:
+            out.append({"index": hit.get("index"), "value": str(hit.get("value") or ""),
+                        "label": str(hit.get("label") or "")})
+        else:
+            out.append({"requested": str(criterion if not isinstance(criterion, dict) else json.dumps(criterion, sort_keys=True))})
+    return out
+
+
+def _process_action_data(data: dict, operation: str | None = None, operation_value=None) -> dict:
+    """Redact secrets and bind the proposed input value into the exact action being approved."""
     target = data.get("target") or {}
-    typing_password = operation in ("fill", "type") and operation_value is not None \
-        and (target.get("type") or "").lower() == "password"
+    typing = operation in ("fill", "type") and operation_value is not None
+    selecting = operation == "select_option" and operation_value is not None
+    typing_password = typing and (target.get("type") or "").lower() == "password"
 
     def target_match(field):
         if target.get("ordinal", -1) >= 0 and field.get("ordinal") == target.get("ordinal"):
             return True
-        return bool(target.get("name")) and field.get("name") == target.get("name") and field.get("type") == "password"
+        if not target.get("name") or field.get("name") != target.get("name"):
+            return False
+        return not target.get("type") or field.get("type") == target.get("type") or field.get("type") == target.get("tag")
 
-    def redact(field):
-        existing = str(field.pop("password_value") or "")
-        field["value"] = {"redacted": True, "length": len(existing), "sha256": _sha256_text(existing)}
-        if typing_password and target_match(field):
-            typed = str(operation_value)
-            entered = typed if operation == "fill" else existing + typed
-            field["entered_value"] = {"redacted": True, "length": len(entered), "sha256": _sha256_text(entered)}
+    all_fields = []
+    for form in data.get("forms") or []:
+        all_fields.extend(form.get("fields") or [])
+    target_fields = data.get("target_form_fields") or []
+    all_fields.extend(target_fields)
+
+    unique_fields = []
+    seen = set()
+    for field in all_fields:
+        if isinstance(field, dict) and id(field) not in seen:
+            seen.add(id(field))
+            unique_fields.append(field)
+
+    existing_values = {}
+    for field in unique_fields:
+        ftype = str(field.get("type") or "").lower()
+        if "password_value" in field:
+            existing = str(field.pop("password_value") or "")
+        else:
+            existing = str(field.get("value") or "")
+        existing_values[id(field)] = existing
+        if ftype == "password":
+            field["value"] = _redacted_value(existing)
+        elif ftype == "hidden" or field.get("hidden_type"):
+            field["value"] = _redacted_value(existing)
 
     matched = False
-    for form in data.get("forms") or []:
-        for field in form.get("fields") or []:
-            if "password_value" in field:
-                redact(field)
-                matched = matched or target_match(field)
-    target_fields = data.get("target_form_fields") or []
-    for field in target_fields:
-        if "password_value" in field:
-            redact(field)
-            matched = matched or target_match(field)
-    if typing_password and not matched:
+    if typing:
         typed = str(operation_value)
-        target_fields.append({"index": len(target_fields), "ordinal": target.get("ordinal", -1),
-                              "name": target.get("name") or "", "type": "password",
-                              "label": target.get("aria") or target.get("title") or "",
-                              "value": {"redacted": True, "length": 0, "sha256": _sha256_text("")},
-                              "entered_value": {"redacted": True, "length": len(typed), "sha256": _sha256_text(typed)}})
-        data["target_form_fields"] = target_fields
+        data["proposed_value"] = _redacted_value(typed) if typing_password else typed
+        for field in unique_fields:
+            if not target_match(field):
+                continue
+            matched = True
+            existing = existing_values.get(id(field), "")
+            entered = typed if operation == "fill" else existing + typed
+            field["entered_value"] = _redacted_value(entered) if str(field.get("type") or "").lower() == "password" else entered
+        if not matched:
+            target_fields.append({"index": len(target_fields), "ordinal": target.get("ordinal", -1),
+                                  "name": target.get("name") or "", "type": target.get("type") or target.get("tag") or "",
+                                  "label": target.get("aria") or target.get("title") or "",
+                                  "value": _redacted_value("") if typing_password else "",
+                                  "entered_value": data["proposed_value"]})
+            data["target_form_fields"] = target_fields
+    elif selecting:
+        proposals = _select_proposals(target, operation_value)
+        data["proposed_value"] = proposals
+        for field in unique_fields:
+            if target_match(field):
+                field["proposed_value"] = proposals
+                matched = True
+        if not matched:
+            target_fields.append({"index": len(target_fields), "ordinal": target.get("ordinal", -1),
+                                  "name": target.get("name") or "", "type": "select",
+                                  "label": target.get("aria") or target.get("title") or "",
+                                  "value": "", "proposed_value": proposals})
+            data["target_form_fields"] = target_fields
     return data
-
 
 def _action_submitting(data: dict, operation: str, key: str | None) -> bool:
     if operation == "click":
@@ -1508,7 +1656,9 @@ def _classify_action(data: dict, operation: str, key: str | None) -> str | None:
     endpoints = " ".join(str(x or "") for x in (data.get("form_action"), (data.get("control") or {}).get("href")))
     if any(COMMIT_ACTION_RX.search(t) or t in COMMIT_EXACT_LABELS for t in texts) or HARD_WRITE_URL_RX.search(endpoints):
         return "commit"
+    target = data.get("target") or {}
     target_type = str(data.get("target_type") or "").lower()
+    target_tag = str(target.get("tag") or "").lower()
     password_fill = operation in ("fill", "type") and target_type == "password"
     submitting = _action_submitting(data, operation, key)
     loginish = any(LOGIN_LABEL_RX.search(t) for t in texts)
@@ -1519,12 +1669,22 @@ def _classify_action(data: dict, operation: str, key: str | None) -> str | None:
     if any(CART_UPDATE_RX.search(t) for t in texts) or CART_UPDATE_URL_RX.search(endpoints):
         return "cart_update"
     method = str(data.get("form_method") or "get").lower()
+    onchange_submits = bool(re.search(r"(?i)\b(?:this\.)?form\.submit\s*\(|(?<!\w)submit\s*\(\s*\)",
+                                      str(target.get("onchange") or "")))
+    if operation == "select_option" and target_tag == "select" and (method != "get" or onchange_submits):
+        return "form_submit"
+    if operation in ("fill", "type"):
+        namebits = " ".join(str(target.get(k) or "") for k in ("name", "id", "aria", "title"))
+        quantityish = bool(re.search(r"(?i)(?<![a-z])(?:qty|quantity)(?![a-z])", namebits))
+        if quantityish and method != "get" and (data.get("form_present") or any(CART_CONTEXT_RX.search(t) for t in texts)):
+            return "cart_update"
+        if onchange_submits and method != "get":
+            return "form_submit"
     if submitting and method != "get" and any(CART_CONTEXT_RX.search(t) for t in texts):
         return "cart_update"
     if submitting and method != "get":
         return "form_submit"
     return None
-
 
 def _target_selector_summary(data: dict, selector: str | None) -> str:
     d = data.get("control") or data.get("target") or {}
@@ -1546,26 +1706,51 @@ def _target_selector_summary(data: dict, selector: str | None) -> str:
     return f"{selector} -> {summary}" if selector else summary
 
 
-def _action_request_from_data(data: dict, kind: str, selector: str | None, nonce: str | None = None) -> dict:
+def _proposal_summary(fields) -> str:
+    bits = []
+    for field in fields or []:
+        if not isinstance(field, dict):
+            continue
+        proposed = field.get("entered_value", field.get("proposed_value"))
+        if proposed in (None, "", []):
+            continue
+        name = str(field.get("label") or field.get("name") or field.get("type") or "field")[:60]
+        if isinstance(proposed, dict) and proposed.get("redacted"):
+            shown = f"<redacted len={proposed.get('length')} sha256={str(proposed.get('sha256'))[:12]}>"
+        else:
+            shown = json.dumps(proposed, ensure_ascii=False)[:140]
+        bits.append(f"{name}={shown}")
+    return "; ".join(bits[:4])
+
+
+def _action_request_from_data(data: dict, kind: str, selector: str | None, nonce: str | None = None,
+                              operation: str | None = None, key: str | None = None) -> dict:
     target_label = str(data.get("target_label") or data.get("submit_label") or data.get("control_label") or "")
     target_selector = _target_selector_summary(data, selector)
     fields = json.loads(json.dumps(data.get("target_form_fields") or []))
     page_state = {"url": data.get("url"), "title": data.get("title"), "text": data.get("text"),
                   "forms": data.get("forms") or [], "target": data.get("target_identity")}
     page_state_sha = _canonical_sha(page_state)
+    submitted = _action_submitting(data, operation or "", key)
+    control_href = str((data.get("control") or {}).get("href") or "")
     action_payload = {"url": data.get("url"), "page_state_sha": page_state_sha, "action_kind": kind,
                       "target_label": target_label, "target_selector": target_selector,
                       "form_action": data.get("form_action") or "", "form_method": data.get("form_method") or "",
-                      "fields": fields}
+                      "fields": fields, "operation": operation or "", "submitted": submitted,
+                      "control_href": control_href}
     action_sha = _canonical_sha(action_payload)
     nonce = nonce or __import__("secrets").token_hex(16)
     summary_bits = [kind.replace("_", " "), repr(target_label or target_selector), "on", str(data.get("title") or data.get("url"))]
     if data.get("form_action"):
         summary_bits.append(f"as {str(data.get('form_method') or 'GET').upper()} {data.get('form_action')}")
+    proposed = _proposal_summary(fields)
+    if proposed:
+        summary_bits.append("with " + proposed)
     return {"nonce": nonce, "action_kind": kind, "url": str(data.get("url") or ""), "title": str(data.get("title") or ""),
             "target_label": target_label, "target_selector": target_selector, "form_action": data.get("form_action") or "",
             "form_method": data.get("form_method") or "", "fields": fields, "page_state_sha": page_state_sha,
-            "action_sha": action_sha, "summary": " ".join(summary_bits)[:500]}
+            "action_sha": action_sha, "operation": operation or "", "submitted": submitted,
+            "control_href": control_href, "summary": " ".join(summary_bits)[:500]}
 
 
 def _inspect_action(target, selector: str | None, operation: str, key: str | None) -> dict | None:
@@ -1580,8 +1765,7 @@ def _inspect_action(target, selector: str | None, operation: str, key: str | Non
         return {"hard": True, "label": data.get("target_label") or data.get("control_label") or data.get("submit_label") or "",
                 "url": data.get("url"), "data": data}
     return {"hard": False, "kind": kind, "data": data,
-            "request": _action_request_from_data(data, kind, selector)}
-
+            "request": _action_request_from_data(data, kind, selector, operation=operation, key=key)}
 
 def _approval_mismatches(approval, request: dict) -> list[str]:
     if not isinstance(approval, dict) or approval.get("approved") is not True:
@@ -1632,6 +1816,78 @@ def _restore_action_approval_env(env, stripped: dict) -> None:
     env.update(stripped)
 
 
+def _canonical_host_port(netloc: str) -> str:
+    host, port = _host_key(netloc)
+    return host + ((":" + port) if port else "")
+
+
+def _canonical_action_url(url: str, base: str = "") -> str:
+    absolute = urllib.parse.urljoin(str(base or ""), str(url or ""))
+    parts = urllib.parse.urlsplit(absolute)
+    path = parts.path or "/"
+    return urllib.parse.urlunsplit((parts.scheme.lower(), _canonical_host_port(parts.netloc), path, parts.query, ""))
+
+
+def _action_allowance(request: dict, until: float) -> dict:
+    """The exact network write capability implied by one approved ActionRequest: one host, exact form target when
+    known, otherwise the narrow endpoint family for that action kind; one matching request consumes it."""
+    page_url = str(request.get("url") or "")
+    host = _host_key(urllib.parse.urlsplit(page_url).netloc)
+    kind = str(request.get("action_kind") or "")
+    form_action = str(request.get("form_action") or "")
+    method = str(request.get("form_method") or "POST").upper()
+    exact = ""
+    methods = {method if method in WRITE_METHODS or method == "GET" else "POST"}
+    path_rx = None
+    if form_action:
+        exact = _canonical_action_url(form_action, page_url)
+        host = _host_key(urllib.parse.urlsplit(exact).netloc)
+    else:
+        href = str(request.get("control_href") or "")
+        if href.startswith(("http://", "https://")):
+            exact = _canonical_action_url(href, page_url)
+            host = _host_key(urllib.parse.urlsplit(exact).netloc)
+            methods = {"GET", "POST"}
+        elif kind == "cart_add":
+            path_rx = CART_ADD_URL_RX
+            methods = {"GET", "POST", "PUT", "PATCH"}
+        elif kind == "cart_update":
+            path_rx = CART_UPDATE_URL_RX
+            methods = {"GET", "POST", "PUT", "PATCH"}
+        elif kind == "login":
+            path_rx = LOGIN_PATH_RX
+            methods = {"POST", "PUT", "PATCH"}
+        else:
+            methods = {"POST", "PUT", "PATCH"}
+    return {"nonce": request.get("nonce"), "until": until, "budget": 1, "action_kind": kind,
+            "host": host, "methods": methods, "exact": exact, "path_rx": path_rx}
+
+
+def _allowance_matches(allowance: dict, method: str, url: str) -> bool:
+    if not allowance or int(allowance.get("budget") or 0) <= 0 or time.monotonic() > float(allowance.get("until") or 0):
+        return False
+    if method.upper() not in set(allowance.get("methods") or ()):
+        return False
+    parts = urllib.parse.urlsplit(str(url or ""))
+    if _host_key(parts.netloc) != allowance.get("host"):
+        return False
+    if allowance.get("exact"):
+        return _canonical_action_url(url) == allowance.get("exact")
+    rx = allowance.get("path_rx")
+    return bool(rx and rx.search(parts.path or "/"))
+
+
+def _network_action_kind(url: str) -> str:
+    path = urllib.parse.urlsplit(str(url or "")).path or "/"
+    if CART_ADD_URL_RX.search(path):
+        return "cart_add"
+    if CART_UPDATE_URL_RX.search(path):
+        return "cart_update"
+    if LOGIN_PATH_RX.search(path):
+        return "login"
+    return "write"
+
+
 _ACTION_INTERCEPTION_LOCK = __import__("threading").RLock()
 
 
@@ -1663,13 +1919,22 @@ def _install_action_interception(page, prepare):
     def wants(kwargs):
         return not kwargs.get("trial")
 
+    def action_value(operation, args, kwargs):
+        if operation == "select_option":
+            out = {"values": args[0] if args else None}
+            for name in ("value", "label", "index"):
+                if kwargs.get(name) is not None:
+                    out[name] = kwargs.get(name)
+            return out
+        return (args[0] if operation in ("press", "fill", "type") and args
+                else kwargs.get("key", kwargs.get("value", kwargs.get("text"))))
+
     def loc_action(name, operation):
         def wrapper(old):
             def inner(self, *args, **kwargs):
                 if not wants(kwargs):
                     return old(self, *args, **kwargs)
-                key = (args[0] if operation in ("press", "fill", "type") and args
-                       else kwargs.get("key", kwargs.get("value", kwargs.get("text"))))
+                key = action_value(operation, args, kwargs)
                 return prepare(lambda: self, locator_selector(self), operation, key, lambda: old(self, *args, **kwargs))
             inner.__name__ = name
             return inner
@@ -1680,8 +1945,7 @@ def _install_action_interception(page, prepare):
             def inner(self, selector, *args, **kwargs):
                 if not wants(kwargs):
                     return old(self, selector, *args, **kwargs)
-                key = (args[0] if operation in ("press", "fill", "type") and args
-                       else kwargs.get("key", kwargs.get("value", kwargs.get("text"))))
+                key = action_value(operation, args, kwargs)
                 return prepare(lambda: self.locator(selector), str(selector), operation, key,
                                lambda: old(self, selector, *args, **kwargs))
             inner.__name__ = name
@@ -1693,8 +1957,7 @@ def _install_action_interception(page, prepare):
             def inner(self, *args, **kwargs):
                 if not wants(kwargs):
                     return old(self, *args, **kwargs)
-                key = (args[0] if operation in ("press", "fill", "type") and args
-                       else kwargs.get("key", kwargs.get("value", kwargs.get("text"))))
+                key = action_value(operation, args, kwargs)
                 return prepare(lambda: self, "", operation, key, lambda: old(self, *args, **kwargs))
             inner.__name__ = name
             return inner
@@ -1704,7 +1967,7 @@ def _install_action_interception(page, prepare):
         for name in ("click", "dblclick"):
             if hasattr(cls, name):
                 patch(cls, name, (loc_action if cls is Locator else page_action if cls is Page else element_action)(name, "click"))
-        for name, operation in (("fill", "fill"), ("press", "press")):
+        for name, operation in (("fill", "fill"), ("press", "press"), ("select_option", "select_option")):
             if hasattr(cls, name):
                 patch(cls, name, (loc_action if cls is Locator else page_action if cls is Page else element_action)(name, operation))
     if hasattr(Locator, "press_sequentially"):
@@ -1753,43 +2016,64 @@ def run_in_browser(browser, run, confirm_action=None):
         _restore_action_approval_env(env, stripped_approval_env)
         raise
     try:
-        action_state = {"fatal": None, "window": None, "used_nonces": set(), "consumed_windows": set(),
+        action_state = {"fatal": None, "allowance": None, "used_nonces": set(), "consumed_nonces": set(),
                         "approved": [], "dom_blocked": []}
+        action_secret = __import__("secrets").token_hex(24)
 
         def _note_action_fatal(error, pending=None):
             if action_state["fatal"] is None:
                 action_state["fatal"] = {"error": error, "pending": pending}
 
         def _write_guard(route):
-            """Allow at most one same-site mutation: the one inside a just-confirmed action's execution window."""
+            """Fail closed on every mutation; one exact approved request may pass once, then the capability is gone."""
+            request = route.request
+            method = str(request.method or "").upper()
+            parts = urllib.parse.urlsplit(request.url)
+            path = parts.path or "/"
+            endpoint = path + (("?" + parts.query) if parts.query else "")
+            mutating_get = method in ("GET", "HEAD") and bool(MUTATING_GET_URL_RX.search(path))
+            mutating_method = method in WRITE_METHODS
+            if not (mutating_get or mutating_method):
+                return route.fallback()
+            if method == "DELETE":
+                _note_action_fatal("COMMIT_BLOCKED: HTTP DELETE is never approvable")
+                return route.abort()
+            if HARD_WRITE_URL_RX.search(endpoint):
+                _note_action_fatal("COMMIT_BLOCKED: checkout, payment, order, booking, deletion and funds-transfer "
+                                   "endpoints are never approvable")
+                return route.abort()
+            allowance = action_state.get("allowance")
+            if _allowance_matches(allowance, method, request.url):
+                allowance["budget"] = int(allowance.get("budget") or 0) - 1
+                action_state["consumed_nonces"].add(allowance["nonce"])
+                if allowance["budget"] <= 0:
+                    action_state["allowance"] = None
+                return route.fallback()
             try:
-                request = route.request
-                if request.method not in WRITE_METHODS or not _same_site_write_url(request.url, page):
+                network_request = _network_action_request(request)
+                approval = _ask_confirmation(network_request)
+                if isinstance(approval, dict) and approval.get("approved") is True \
+                        and not _approval_mismatches(approval, network_request) \
+                        and network_request["nonce"] not in action_state["used_nonces"]:
+                    action_state["used_nonces"].add(network_request["nonce"])
+                    action_state["consumed_nonces"].add(network_request["nonce"])
+                    action_state["approved"].append({
+                        "nonce": network_request["nonce"], "action_kind": network_request["action_kind"],
+                        "url": network_request["url"], "title": network_request["title"],
+                        "target_label": network_request["target_label"], "target_selector": network_request["target_selector"],
+                        "form_action": network_request["form_action"], "form_method": network_request["form_method"],
+                        "fields": [], "page_state_sha": network_request["page_state_sha"],
+                        "action_sha": network_request["action_sha"], "operation": "network",
+                        "submitted": network_request["action_kind"] == "login",
+                        "summary": network_request["summary"]})
                     return route.fallback()
-                parts = urllib.parse.urlsplit(request.url)
-                endpoint = parts.path + (("?" + parts.query) if parts.query else "")
-                if HARD_WRITE_URL_RX.search(endpoint):
-                    _note_action_fatal("COMMIT_BLOCKED: checkout, payment, order, booking, deletion and funds-transfer "
-                                       "endpoints are never approvable")
-                    return route.abort()
-                window = action_state.get("window")
-                if window and time.monotonic() <= window.get("until", 0):
-                    action_state["consumed_windows"].add(window["nonce"])
-                    action_state["window"] = None
-                    return route.fallback()
-                _note_action_fatal(f"ACTION_APPROVAL_REQUIRED: same-site {request.method} request was not part "
-                                   "of a confirmed action")
+                _note_action_fatal(f"ACTION_APPROVAL_REQUIRED: unapproved {method} request to {endpoint}",
+                                   network_request)
                 return route.abort()
             except Exception:  # noqa: BLE001 - a route failure on a possible write fails closed
-                try:
-                    if route.request.method in WRITE_METHODS and _same_site_write_url(route.request.url, page):
-                        _note_action_fatal("ACTION_APPROVAL_REQUIRED: could not verify a same-site write request")
-                        return route.abort()
-                except Exception:  # noqa: BLE001
-                    pass
-                return route.fallback()
+                _note_action_fatal(f"ACTION_APPROVAL_REQUIRED: could not verify a {method} write request")
+                return route.abort()
 
-        ctx.route("**/*", _write_guard)
         if env.get("ATLAS_BLOCK_MEDIA", "1") == "1":  # on: replay_bench 20 Nov, 74/74 same answers
             ctx.route("**/*", lambda route: route.abort() if route.request.resource_type in BLOCK_TYPES
                       else route.fallback())
@@ -1804,12 +2088,14 @@ def run_in_browser(browser, run, confirm_action=None):
                     body = re.sub(r"(?<=[\s\"'.#-])" + re.escape(a) + r"(?=[\s\"'])", b, body)
                 route.fulfill(response=resp, body=body)
             ctx.route("**/*", _h)
+        # Playwright runs the last registered route first. The write guard is deliberately registered after
+        # ATLAS_SIMULATE and media rewriting so no simulation can fetch a mutation before the safety decision.
+        ctx.route("**/*", _write_guard)
         blocked = []
-        if env.get("ATLAS_COMMIT_GUARD", "1") == "1":
-            ctx.expose_function("__atlasCommitBlocked", lambda t: blocked.append(str(t)[:120]))
-            ctx.add_init_script(COMMIT_GUARD_JS)
+        ctx.expose_function("__atlasCommitBlocked", lambda t: blocked.append(str(t)[:120]))
+        ctx.add_init_script(COMMIT_GUARD_JS)
         ctx.expose_function("__atlasActionBlocked", lambda t: action_state["dom_blocked"].append(str(t)[:500]))
-        ctx.add_init_script(ACTION_GUARD_JS)
+        ctx.add_init_script(ACTION_GUARD_JS.replace("__ATLAS_ACTION_SECRET__", action_secret))
         page = ctx.new_page()
         visit = {"value": 0}  # main-frame navigation count: occurrence budgets are per page visit
 
@@ -1862,6 +2148,34 @@ def run_in_browser(browser, run, confirm_action=None):
                 return _stdio_action_confirm(detached)
             return None
 
+        def _network_action_request(request):
+            """An exact ActionRequest for a script-initiated network mutation (goto/fetch/XHR), with no DOM target."""
+            method = str(request.method or "GET").upper()
+            parts = urllib.parse.urlsplit(request.url)
+            endpoint = (parts.path or "/") + (("?" + parts.query) if parts.query else "")
+            kind = _network_action_kind(request.url)
+            page_url = str(page.url or "")
+            title = page_url
+            target_label = f"{method} {endpoint}"
+            target_selector = f"network:{method} {request.url}"
+            fields = []
+            page_state = {"url": page_url, "title": title, "text": "", "forms": [], "target": None}
+            page_state_sha = _canonical_sha(page_state)
+            nonce = __import__("secrets").token_hex(16)
+            submitted = kind == "login" and method in WRITE_METHODS
+            action_payload = {"url": page_url, "page_state_sha": page_state_sha, "action_kind": kind,
+                              "target_label": target_label, "target_selector": target_selector,
+                              "form_action": request.url, "form_method": method, "fields": fields,
+                              "operation": "network", "submitted": submitted, "control_href": ""}
+            action_sha = _canonical_sha(action_payload)
+            summary = f"{kind.replace('_', ' ')} {target_label!r} from {page_url} as {method} {request.url}"
+            return {"nonce": nonce, "action_kind": kind, "url": page_url, "title": title,
+                    "target_label": target_label, "target_selector": target_selector,
+                    "form_action": request.url, "form_method": method, "fields": fields,
+                    "page_state_sha": page_state_sha, "action_sha": action_sha,
+                    "operation": "network", "submitted": submitted, "control_href": "",
+                    "summary": summary[:500]}
+
         def _state_mismatch(request, why):
             error = "APPROVAL_STATE_MISMATCH: " + why
             _note_action_fatal(error)
@@ -1894,17 +2208,22 @@ def run_in_browser(browser, run, confirm_action=None):
             second = _inspect_action(target, selector, operation, key)
             if not second or second.get("hard") or second.get("kind") != request["action_kind"]:
                 _state_mismatch(request, "the live action changed while approval was being decided")
-            live = _action_request_from_data(second["data"], request["action_kind"], selector, nonce=request["nonce"])
+            live = _action_request_from_data(second["data"], request["action_kind"], selector, nonce=request["nonce"],
+                                             operation=operation, key=key)
             drifted = [k for k in ("url", "action_kind", "target_label", "page_state_sha", "action_sha")
                        if live.get(k) != request.get(k)]
             if drifted:
                 _state_mismatch(request, "live page state changed: " + ",".join(drifted))
             nonce = request["nonce"]
             window_ms = int(env.get("ATLAS_ACTION_WINDOW_MS", str(ACTION_WINDOW_MS)) or ACTION_WINDOW_MS)
-            action_state["window"] = {"nonce": nonce, "until": time.monotonic() + window_ms / 1000.0}
-            with __import__("contextlib").suppress(Exception):
-                page.evaluate("([n, ms]) => { window.__atlasActionApprovedNonce = n; "
-                              "window.__atlasActionApprovedUntil = Date.now() + ms; }", [nonce, window_ms])
+            until = time.monotonic() + window_ms / 1000.0
+            action_state["allowance"] = _action_allowance(request, until)
+            arm_spec = {"secret": action_secret, "nonce": nonce, "action_sha": request["action_sha"],
+                        "action_kind": request["action_kind"], "target_label": request["target_label"],
+                        "form_action": request["form_action"]}
+            armed_dom = target.evaluate("(el, spec) => window.__atlasActionArm && window.__atlasActionArm(spec, el)", arm_spec)
+            if armed_dom is not True:
+                _state_mismatch(request, "could not arm the exact approved DOM target")
             performed = False
             try:
                 result = call()
@@ -1913,20 +2232,22 @@ def run_in_browser(browser, run, confirm_action=None):
             finally:
                 with __import__("contextlib").suppress(Exception):
                     page.wait_for_timeout(min(window_ms, 500))
-                window = action_state.get("window")
-                consumed = nonce in action_state["consumed_windows"]
-                if window and window.get("nonce") == nonce:
-                    action_state["window"] = None
+                allowance = action_state.get("allowance")
+                consumed = nonce in action_state["consumed_nonces"]
+                if allowance and allowance.get("nonce") == nonce:
+                    action_state["allowance"] = None
                 with __import__("contextlib").suppress(Exception):
-                    page.evaluate("(n) => { if (window.__atlasActionApprovedNonce === n) {"
-                                  " window.__atlasActionApprovedNonce = null; window.__atlasActionApprovedUntil = 0; } }", nonce)
+                    page.evaluate("(spec) => window.__atlasActionClear && window.__atlasActionClear(spec)",
+                                  {"secret": action_secret, "nonce": nonce})
                 if performed or consumed:
                     action_state["approved"].append({
-                        "action_kind": request["action_kind"], "url": request["url"], "title": request["title"],
-                        "target_label": request["target_label"], "target_selector": request["target_selector"],
-                        "form_action": request["form_action"], "form_method": request["form_method"],
-                        "fields": json.loads(json.dumps(request["fields"])), "page_state_sha": request["page_state_sha"],
-                        "action_sha": request["action_sha"], "summary": request["summary"]})
+                        "nonce": nonce, "action_kind": request["action_kind"], "url": request["url"],
+                        "title": request["title"], "target_label": request["target_label"],
+                        "target_selector": request["target_selector"], "form_action": request["form_action"],
+                        "form_method": request["form_method"], "fields": json.loads(json.dumps(request["fields"])),
+                        "page_state_sha": request["page_state_sha"], "action_sha": request["action_sha"],
+                        "operation": request.get("operation") or "", "submitted": bool(request.get("submitted")),
+                        "summary": request["summary"]})
 
         try:
             with _ACTION_INTERCEPTION_LOCK:
@@ -2007,8 +2328,12 @@ def run_in_browser(browser, run, confirm_action=None):
                 first_block = {}
             label = first_block.get("label") or first_block.get("kind") or "write"
             out["answer"] = None
+            detail = ""
+            if first_block.get("kind") or first_block.get("formAction"):
+                detail = (f" (kind={first_block.get('kind')!r}, form_action={first_block.get('formAction')!r}, "
+                          f"expected={first_block.get('expectedKind')!r}/{first_block.get('expectedFormAction')!r})")
             out["error"] = ("ACTION_APPROVAL_REQUIRED: an unapproved page-script write action on "
-                            f"{label!r} was cancelled before the page saw it")
+                            f"{label!r} was cancelled before the page saw it" + detail)
         if blocked:
             out["answer"] = None
             out["error"] = (f"COMMIT_BLOCKED: Atlas never confirms, books, pays or checks out; the click on "

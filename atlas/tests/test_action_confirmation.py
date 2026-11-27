@@ -25,6 +25,8 @@ class ActionHandler(http.server.BaseHTTPRequestHandler):
 
     def do_GET(self):
         path = urlsplit(self.path).path
+        if path in ("/add_to_cart", "/cart/add", "/logout"):
+            self.server.counts[path] = self.server.counts.get(path, 0) + 1
         if path == "/":
             self.html("""
 <h1>Shop</h1><div id='count'>0</div>
@@ -33,13 +35,19 @@ class ActionHandler(http.server.BaseHTTPRequestHandler):
 """)
         elif path == "/cart":
             self.html("""
-<h1>Cart</h1><form method='post' action='/cart/update'><input name='qty' value='1'>
+<h1>Cart</h1><form method='post' action='/cart/update'><input type='hidden' name='csrf' value='csrf-secret'><input name='qty' value='1'>
 <button id='update' type='submit'>Update cart</button></form>
 """)
         elif path == "/post-form":
             self.html("""
 <h1>Filter</h1><form method='post' action='/filter.aspx'><input id='fq' name='q' value='boots'>
 <button id='apply' type='submit'>Apply filter</button></form>
+""")
+        elif path == "/dependent-select":
+            self.html("""
+<h1>Quotes</h1><form method='post' action='/filter.aspx'><select id='author' name='author' onchange='this.form.submit()'>
+<option value=''>Choose</option><option value='einstein'>Albert Einstein</option><option value='neruda'>Pablo Neruda</option>
+</select></form>
 """)
         elif path == "/login":
             invalid = parse_qs(urlsplit(self.path).query).get("invalid") == ["1"]
@@ -381,7 +389,7 @@ def test_cold_subprocess_bridges_confirmation_without_mutation_before_approval(b
 def test_preconfirmation_script_is_rewrapped_for_warm_and_cold_runs(tmp_path, monkeypatch, server, base):
     current = action_script(tmp_path, monkeypatch).read_text(encoding="utf-8")
     old = tmp_path / "legacy_action_script.py"
-    old.write_text(current.replace("_install_action_interception", "_legacy_install_action_interception"), encoding="utf-8")
+    old.write_text(current.replace("_install_action_interception", "_legacy_action_gate"), encoding="utf-8")
 
     requests = []
     res = runtime.run_script(str(old), params={"base": base}, timeout=20, confirm_action=approving(requests))
@@ -433,8 +441,8 @@ def test_cross_host_beacon_is_not_blocked_as_same_site_write(browser, server, ba
         page.wait_for_timeout(300)
 
     out = run_body(browser, body)
-    assert out["error"] is None, out
-    assert server.counts["/cart/add"] == 1
+    assert "ACTION_APPROVAL_REQUIRED" in out["error"]
+    assert server.counts == {}
 
 
 def test_approved_actions_never_compile_to_http_replay():
@@ -464,7 +472,9 @@ def test_grounding_accepts_login_page_only_after_runtime_approved_login(base):
     res = {"answer": "Your password is invalid!", "error": None, "final_url": base + "/login",
            "final_text": "Sign in\nYour password is invalid!"}
     assert "sign-in page" in scriptgen.grounding(dict(res), site)
-    res["approved_actions"] = [{"action_kind": "login"}]
+    res["approved_actions"] = [{"action_kind": "login", "submitted": False}]
+    assert "sign-in page" in scriptgen.grounding(dict(res), site)
+    res["approved_actions"] = [{"action_kind": "login", "submitted": True}]
     assert scriptgen.grounding(res, site) is None
 
 
@@ -514,3 +524,85 @@ def run(page):
     shapes = store.shapes_for(site)
     assert len(shapes) == 1
     assert shapes[0]["answer_sig"]["requires_action"] is True
+
+
+
+def test_dependent_post_select_option_requires_confirmation_and_binds_choice(browser, server, base):
+    def unapproved(page):
+        page.goto(base + "/dependent-select")
+        page.locator("#author").select_option(label="Albert Einstein")
+
+    out = run_body(browser, unapproved)
+    assert "ACTION_APPROVAL_REQUIRED" in out["error"]
+    assert out["pending_approval"]["action_kind"] == "form_submit"
+    assert server.counts == {}
+
+    requests = []
+
+    def approved(page):
+        page.goto(base + "/dependent-select")
+        page.locator("#author").select_option(label="Albert Einstein")
+        return "done"
+
+    out = run_body(browser, approved, approving(requests))
+    assert out["error"] is None, out
+    assert server.counts["/filter.aspx"] == 1
+    assert len(requests) == 1
+    assert requests[0]["form_action"].endswith("/filter.aspx")
+    assert "Albert Einstein" in json.dumps(requests[0]["fields"]) + requests[0]["summary"]
+
+
+def test_http_delete_and_mutating_get_cart_endpoint_fail_closed(browser, server, base):
+    def delete_body(page):
+        page.goto(base + "/cart")
+        page.evaluate("() => fetch('/cart/update', {method: 'DELETE'}).catch(() => {})")
+        page.wait_for_timeout(200)
+
+    out = run_body(browser, delete_body)
+    assert "COMMIT_BLOCKED" in out["error"]
+    assert server.counts == {}
+
+    def get_body(page):
+        page.goto(base + "/")
+        page.evaluate("() => fetch('/cart/add?id=1').catch(() => {})")
+        page.wait_for_timeout(200)
+
+    out = run_body(browser, get_body)
+    assert "ACTION_APPROVAL_REQUIRED" in out["error"]
+    assert server.counts == {}
+
+
+def test_static_guard_rejects_playwright_request_client():
+    code = """
+def run(page):
+    return page.request.post('http://example.test/cart/add').status()
+"""
+    with pytest.raises(scriptgen.GuardError, match="request"):
+        scriptgen.guard(code, "add one")
+
+
+def test_action_contract_requires_replayed_approved_action_kind():
+    sig = scriptgen.answer_contract_sig({}, {"approved_actions": [{"action_kind": "cart_add"}]})
+    assert sig["requires_action"] is True
+    assert sig["required_action_kinds"] == ["cart_add"]
+    assert scriptgen.contract_mismatch(sig, {"approved_actions": []})
+    assert scriptgen.contract_mismatch(sig, {"approved_actions": [{"action_kind": "form_submit"}]})
+    assert scriptgen.contract_mismatch(sig, {"approved_actions": [{"action_kind": "cart_add"}]}) is None
+
+
+def test_mutating_get_endpoint_never_compiles_to_http_replay():
+    entry, why = compiled.build("def run(page):\n    page.goto('/add_to_cart')\n    return '1'",
+                                "http://example.test/add_to_cart", "1")
+    assert entry is None
+    assert "mutating GET" in why
+
+
+def test_parent_reconciliation_drops_forged_cold_stdout_actions():
+    res = {"answer": "1", "approved_actions": [{"nonce": "forged", "action_kind": "cart_add", "action_sha": "x", "url": "u"}]}
+    runtime._reconcile_approved_actions(res, [])
+    assert "approved_actions" not in res
+    req = {"nonce": "n", "action_kind": "cart_add", "action_sha": "x", "url": "u"}
+    res = {"answer": "1", "approved_actions": [dict(req)]}
+    runtime._reconcile_approved_actions(res, [runtime._approval_transcript_entry(req)])
+    assert res["approved_actions"][0]["action_kind"] == "cart_add"
+    assert "nonce" not in res["approved_actions"][0]

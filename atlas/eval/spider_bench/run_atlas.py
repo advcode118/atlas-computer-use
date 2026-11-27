@@ -49,17 +49,16 @@ def main() -> None:
         def confirm(req):
             if args.confirm_policy == "approve-safe":
                 host_ok = rt._host_key(urlparse(req.get("url") or "").netloc) == rt._host_key(task["site"])
-                safe_kind = req.get("action_kind") in {"login", "cart_add", "cart_update", "form_submit", "write"}
+                safe_kind = req.get("action_kind") in {"login", "cart_add", "cart_update", "form_submit"}
                 label = rt._action_norm(req.get("target_label") or "")
                 endpoint = str(req.get("form_action") or "")
-                if (not (host_ok and safe_kind) or rt.COMMIT_ACTION_RX.search(label) or label in rt.COMMIT_EXACT_LABELS
+                dest_host_ok = not endpoint or rt._host_key(urlparse(endpoint).netloc) == rt._host_key(task["site"])
+                if (not (host_ok and dest_host_ok and safe_kind) or rt.COMMIT_ACTION_RX.search(label) or label in rt.COMMIT_EXACT_LABELS
                         or rt.HARD_WRITE_URL_RX.search(endpoint)):
                     return None
                 result = approval.approve_action(req)
             else:
                 result = approval.prompt_stdin(req)
-            if isinstance(result, dict) and result.get("approved") is True:
-                confirmed.append(approval.public_action(req))
             return result
         return confirm
 
@@ -96,7 +95,7 @@ def main() -> None:
                "wall_s": round(wall, 2), "llm_calls": r.get("llm_calls", 0), "usd": round(r.get("usd", 0.0), 5),
                "mapped": not had_map and bool(store.get(t["site"])), "timing_s": r.get("timing_s"),
                "errors": [str(e)[:400] for e in (r.get("errors") or [])[-3:]],
-               **({"confirmed_actions": confirmed} if confirmed else {}),
+               **({"confirmed_actions": (r.get("last_run") or {}).get("approved_actions")} if (r.get("last_run") or {}).get("approved_actions") else {}),
                **({"needs_approval": True, "pending_approval": r.get("pending_approval")} if r.get("needs_approval") else {})}
         rows.append(row)
         (work / "rows.jsonl").open("a", encoding="utf-8").write(json.dumps(row, ensure_ascii=False) + "\n")
