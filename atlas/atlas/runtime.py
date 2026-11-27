@@ -57,8 +57,8 @@ def site_summary(m: dict, hits: list[dict]) -> str:
         L.append(f"- {t['id']}{op}: {t.get('purpose', '')} URL {t['patterns'][0]}")
         if t["fields"]:
             L.append("    fields: " + ", ".join(f"{f['name']}{'?' if f.get('optional') else ''}" for f in t["fields"]))
-        for l in t["lists"]:
-            L.append(f"    list {l['name']}: items have " + ", ".join(f["name"] + (" (TRUNCATED, avoid)" if f.get("truncated") else "") for f in l["fields"]))
+        for line in t["lists"]:
+            L.append(f"    list {line['name']}: items have " + ", ".join(f["name"] + (" (TRUNCATED, avoid)" if f.get("truncated") else "") for f in line["fields"]))
         for k in t["kv"]:
             L.append(f"    kv {k['name']}: keys like {k.get('example_keys', [])[:10]}")
         for c in m["connectors"]:
@@ -100,13 +100,14 @@ def pages_summary(site: str, task_text: str) -> str:
         f"- {h['url']}  [{'visited' if h['visited'] else 'link'}] {h['label'][:90]}" for h in hits)
 
 
-def run_script(path: str, timeout=90, key: str | None = None, params: dict | None = None) -> dict:
+def run_script(path: str, timeout=90, key: str | None = None, params: dict | None = None,
+               confirm_action=None) -> dict:
     """key = map key ("<site>" or "<site>#<state>"): a signed-in state's cookies are handed to the script via a
     temporary file named in ATLAS_STORAGE_STATE (never written into the script). params = slot values for a
     parameterised script, passed as JSON in ATLAS_PARAMS. Safe to call from several threads (atlas/batch.py):
     the state file goes in the script's own env, not os.environ."""
     with auth.state_file(key) if key else contextlib.nullcontext(os.environ.get("ATLAS_STORAGE_STATE")) as ss:
-        return _run_script(path, timeout, params, ss)
+        return _run_script(path, timeout, params, ss, confirm_action=confirm_action)
 
 
 WORKER_ENV = ("ATLAS_STORAGE_STATE", "ATLAS_SIMULATE", "ATLAS_BLOCK_MEDIA", "ATLAS_CONTACT", "ATLAS_COMMIT_GUARD",
@@ -127,7 +128,7 @@ class _Worker:
                                   stdin=subprocess.PIPE, stdout=subprocess.PIPE, stderr=subprocess.DEVNULL,
                                   text=True, encoding="utf-8", env={**os.environ, "PYTHONIOENCODING": "utf-8"})
         self.q = queue.Queue()
-        threading.Thread(target=lambda p=self.p, q=self.q: [q.put(l) for l in p.stdout] + [q.put(None)],
+        threading.Thread(target=lambda p=self.p, q=self.q: [q.put(line) for line in p.stdout] + [q.put(None)],
                          daemon=True).start()
         ready = self.q.get(timeout=60)
         if not ready or not json.loads(ready).get("ready"):
@@ -139,22 +140,40 @@ class _Worker:
                 self.p.kill()
         self.p = None
 
-    def run(self, path: str, env: dict, timeout: float) -> dict | None:
+    def run(self, path: str, env: dict, timeout: float, confirm_action=None) -> dict | None:
         """Result dict, or None when the script must use the cold path (saved before the worker existed)."""
         with self.lock:
             if not self.p or self.p.poll() is not None:
                 self._start()
             self.p.stdin.write(json.dumps({"path": path, "env": env}) + "\n")
             self.p.stdin.flush()
-            try:
-                line = self.q.get(timeout=timeout)
-            except queue.Empty:
-                self.kill()
-                return {"answer": None, "error": f"TIMEOUT after {timeout}s"}
-            if line is None:
-                self.kill()
-                return {"answer": None, "error": "worker crashed"}
-            reply = json.loads(line)
+            deadline = time.monotonic() + timeout
+            while True:
+                try:
+                    line = self.q.get(timeout=max(0.001, deadline - time.monotonic()))
+                except queue.Empty:
+                    self.kill()
+                    return {"answer": None, "error": f"TIMEOUT after {timeout}s"}
+                if line is None:
+                    self.kill()
+                    return {"answer": None, "error": "worker crashed"}
+                reply = json.loads(line)
+                if "confirm_request" not in reply:
+                    break
+                pause = time.monotonic()
+                approval = None
+                if confirm_action is not None:
+                    try:
+                        approval = confirm_action(reply["confirm_request"])
+                    except Exception:  # noqa: BLE001 - confirmer failure is a refusal
+                        approval = None
+                try:
+                    self.p.stdin.write(json.dumps({"confirm_reply": approval}, ensure_ascii=False) + "\n")
+                    self.p.stdin.flush()
+                except (BrokenPipeError, OSError):
+                    self.kill()
+                    return {"answer": None, "error": "worker crashed during confirmation"}
+                deadline += time.monotonic() - pause  # a person's decision time is not script execution time
             if reply.get("cold"):
                 return None
             return reply["result"] if reply.get("ok") else {"answer": None, "error": reply.get("error")}
@@ -179,10 +198,10 @@ class _Pool:
                 return self.workers[-1]
         return self.free.get()
 
-    def run(self, path: str, env: dict, timeout: float) -> dict | None:
+    def run(self, path: str, env: dict, timeout: float, confirm_action=None) -> dict | None:
         w = self.take()
         try:
-            return w.run(path, env, timeout)
+            return w.run(path, env, timeout, confirm_action=confirm_action)
         finally:
             self.free.put(w)
 
@@ -195,30 +214,112 @@ WORKER = _Pool()
 atexit.register(WORKER.kill)
 
 
-def _run_script(path: str, timeout=90, params: dict | None = None, state: str | None = None) -> dict:
+def _cold_result(stdout: str, stderr: str) -> dict:
+    # the LAST result line: rt prints it after the script has finished
+    result_line = next((x for x in reversed(stdout.splitlines()) if x.startswith("ATLAS_RESULT ")), None)
+    res = json.loads(result_line[len("ATLAS_RESULT "):]) if result_line else {"answer": None, "error": (stderr or "no result")[-400:]}
+    obs = next((x for x in stdout.splitlines() if x.startswith("ATLAS_OBS ")), None)
+    if obs:  # model-written scripts also report the final page's links and buttons
+        o = json.loads(obs[len("ATLAS_OBS "):])
+        res["final_links"], res["final_controls"] = o.get("links"), o.get("controls")
+    return res
+
+
+def _run_cold_interactive(path: str, timeout: float, env: dict, confirm_action) -> dict:
+    """Cold subprocess with the stdin/stdout confirmation bridge; human decision time pauses the timeout."""
+    env = {**env, "ATLAS_CONFIRM_STDIO": "1"}
+    p = subprocess.Popen([sys.executable, "-I", path], stdin=subprocess.PIPE, stdout=subprocess.PIPE,
+                         stderr=subprocess.PIPE, text=True, encoding="utf-8", env=env)
+    out_q: queue.Queue = queue.Queue()
+    err_parts: list[str] = []
+    threading.Thread(target=lambda: [out_q.put(line) for line in p.stdout] + [out_q.put(None)], daemon=True).start()
+    threading.Thread(target=lambda: err_parts.extend(p.stderr.readlines()), daemon=True).start()
+    lines: list[str] = []
+    deadline = time.monotonic() + timeout
+    timed_out = False
+    while True:
+        try:
+            line = out_q.get(timeout=max(0.001, deadline - time.monotonic()))
+        except queue.Empty:
+            timed_out = True
+            break
+        if line is None:
+            break
+        if not line.startswith("ATLAS_CONFIRM_REQUEST "):
+            lines.append(line)
+            continue
+        pause = time.monotonic()
+        approval = None
+        try:
+            approval = confirm_action(json.loads(line[len("ATLAS_CONFIRM_REQUEST "):]))
+        except Exception:  # noqa: BLE001 - confirmer failure is a refusal
+            approval = None
+        try:
+            p.stdin.write(json.dumps({"confirm_reply": approval}, ensure_ascii=False) + "\n")
+            p.stdin.flush()
+        except (BrokenPipeError, OSError):
+            break
+        deadline += time.monotonic() - pause
+    if timed_out:
+        p.kill()
+    try:
+        p.wait(timeout=2)
+    except subprocess.TimeoutExpired:
+        p.kill()
+        p.wait()
+    if timed_out:
+        return {"answer": None, "error": f"TIMEOUT after {timeout}s"}
+    return _cold_result("".join(lines), "".join(err_parts))
+
+
+def _confirmation_runtime_path(path: str) -> str:
+    """Rewrap a pre-confirmation generated script in the current runtime before any execution path can run it."""
+    p = Path(path)
+    try:
+        src = p.read_text(encoding="utf-8")
+    except OSError:
+        return str(p)
+    if "_install_action_interception" in src or "# --- end helpers ---" not in src:
+        return str(p)
+    body = src.split("# --- end helpers ---")[-1].split("_OBS_JS =")[0].strip()
+    if "def run" not in body:
+        return str(p)
+    digest = __import__("hashlib").sha256(src.encode("utf-8")).hexdigest()[:12]
+    upgraded = p.with_name(f"{p.stem}.confirmed-{digest}.py")
+    wrapper = ("\n\n\n_atlas_original_run = run\n\n\n"
+               "def run(page):\n"
+               "    return _atlas_original_run(page, PARAMS) if _atlas_original_run.__code__.co_argcount >= 2 else _atlas_original_run(page)\n\n\n"
+               "if __name__ == \"__main__\":\n    main(run)\n")
+    rt_src = (Path(__file__).parent / "rt.py").read_text(encoding="utf-8")
+    text = "# Re-wrapped with the current human-confirmed-action runtime.\n" + rt_src + "\n\n" + body + wrapper
+    if not upgraded.exists() or upgraded.read_text(encoding="utf-8") != text:
+        upgraded.write_text(text, encoding="utf-8", newline="")
+    return str(upgraded)
+
+
+def _run_script(path: str, timeout=90, params: dict | None = None, state: str | None = None,
+                confirm_action=None) -> dict:
+    path = _confirmation_runtime_path(path)
     t0 = time.perf_counter()
     if os.environ.get("ATLAS_WORKER", "1") == "1":  # on: replay_bench 20 Nov, median 2.2 s -> 0.94 s, same answers
         env = {k: os.environ.get(k) for k in WORKER_ENV} | {"ATLAS_PARAMS": json.dumps(params or {}),
                                                             "ATLAS_STORAGE_STATE": state or ""}
-        res = WORKER.run(str(Path(path).resolve()), env, timeout)
+        res = WORKER.run(str(Path(path).resolve()), env, timeout, confirm_action=confirm_action)
         if res is not None:
             res["wall_s"] = round(time.perf_counter() - t0, 2)
             res["warm"] = True
             return res
-    try:
-        env = {**os.environ, "PYTHONIOENCODING": "utf-8", "ATLAS_PARAMS": json.dumps(params or {}),
-               "ATLAS_STORAGE_STATE": state or ""}
-        p = subprocess.run([sys.executable, "-I", path], capture_output=True, text=True, encoding="utf-8",
-                           timeout=timeout, env=env)
-        # the LAST result line: rt prints it after the script has finished
-        line = next((l for l in reversed(p.stdout.splitlines()) if l.startswith("ATLAS_RESULT ")), None)
-        res = json.loads(line[len("ATLAS_RESULT "):]) if line else {"answer": None, "error": (p.stderr or "no result")[-400:]}
-        obs = next((l for l in p.stdout.splitlines() if l.startswith("ATLAS_OBS ")), None)
-        if obs:  # model-written scripts also report the final page's links and buttons
-            o = json.loads(obs[len("ATLAS_OBS "):])
-            res["final_links"], res["final_controls"] = o.get("links"), o.get("controls")
-    except subprocess.TimeoutExpired:
-        res = {"answer": None, "error": f"TIMEOUT after {timeout}s"}
+    env = {**os.environ, "PYTHONIOENCODING": "utf-8", "ATLAS_PARAMS": json.dumps(params or {}),
+           "ATLAS_STORAGE_STATE": state or ""}
+    if confirm_action is not None:
+        res = _run_cold_interactive(str(path), timeout, env, confirm_action)
+    else:
+        try:
+            p = subprocess.run([sys.executable, "-I", path], capture_output=True, text=True, encoding="utf-8",
+                               timeout=timeout, env=env)
+            res = _cold_result(p.stdout, p.stderr)
+        except subprocess.TimeoutExpired:
+            res = {"answer": None, "error": f"TIMEOUT after {timeout}s"}
     res["wall_s"] = round(time.perf_counter() - t0, 2)
     return res
 
@@ -248,7 +349,9 @@ def solve(task: dict, model: str, max_calls: int = 2) -> dict:
     feedback = ""
     while out["llm_calls"] < max_calls:
         r = llm.call(model, PLANNER, base + feedback, max_out=2500, tag=f"plan:{task.get('id', '')}")
-        out["llm_calls"] += 1; out["usd"] += r["usd"]; out["llm_s"] += r["latency_s"]
+        out["llm_calls"] += 1
+        out["usd"] += r["usd"]
+        out["llm_s"] += r["latency_s"]
         plan = r["json"] or {}
         out.setdefault("plans", []).append(plan)
         try:

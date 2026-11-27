@@ -9,17 +9,46 @@ def main():
     sys.stdout.reconfigure(encoding="utf-8")
     ap = argparse.ArgumentParser(prog="atlas")
     sub = ap.add_subparsers(dest="cmd", required=True)
-    a = sub.add_parser("map"); a.add_argument("site"); a.add_argument("--model", default="gpt-6.1-sol"); a.add_argument("--recrawl", action="store_true")
+    a = sub.add_parser("map")
+    a.add_argument("site")
+    a.add_argument("--model", default="gpt-6.1-sol")
+    a.add_argument("--recrawl", action="store_true")
     a.add_argument("--no-model", action="store_true", help="label page kinds by code (nollm_map.py): $0 mapping")
     a.add_argument("--state", default="anon", help="login state: anon (default) or a signed-in state saved with `auth save`")
-    a = sub.add_parser("auth"); a.add_argument("action", choices=["save", "list"]); a.add_argument("site", nargs="?"); a.add_argument("state", nargs="?")
+    a = sub.add_parser("auth")
+    a.add_argument("action", choices=["save", "list"])
+    a.add_argument("site", nargs="?")
+    a.add_argument("state", nargs="?")
     a.add_argument("--url", help="login page to open (default: the site's home page)")
-    a = sub.add_parser("show"); a.add_argument("site"); a.add_argument("--version", type=int)
-    a = sub.add_parser("lookup"); a.add_argument("site"); a.add_argument("text"); a.add_argument("--url")
-    a = sub.add_parser("gen"); a.add_argument("site"); a.add_argument("task"); a.add_argument("--model", default="gpt-6-luna"); a.add_argument("--start-url")
-    a = sub.add_parser("stale"); a.add_argument("site"); a.add_argument("--simulate", default=""); a.add_argument("--heal", action="store_true"); a.add_argument("--model", default="gpt-6.1-sol")
-    a = sub.add_parser("versions"); a.add_argument("site")
-    a = sub.add_parser("rollback"); a.add_argument("site"); a.add_argument("version", type=int)
+    a = sub.add_parser("show")
+    a.add_argument("site")
+    a.add_argument("--version", type=int)
+    a = sub.add_parser("lookup")
+    a.add_argument("site")
+    a.add_argument("text")
+    a.add_argument("--url")
+    a = sub.add_parser("gen")
+    a.add_argument("site")
+    a.add_argument("task")
+    a.add_argument("--model", default="gpt-6-luna")
+    a.add_argument("--start-url")
+    a = sub.add_parser("solve")
+    a.add_argument("site")
+    a.add_argument("task")
+    a.add_argument("--model", default="gpt-6.1-sol")
+    a.add_argument("--start-url")
+    a.add_argument("--confirm-actions", action="store_true",
+                   help="ask interactively before each login/write; anything but y/yes refuses")
+    a = sub.add_parser("stale")
+    a.add_argument("site")
+    a.add_argument("--simulate", default="")
+    a.add_argument("--heal", action="store_true")
+    a.add_argument("--model", default="gpt-6.1-sol")
+    a = sub.add_parser("versions")
+    a.add_argument("site")
+    a = sub.add_parser("rollback")
+    a.add_argument("site")
+    a.add_argument("version", type=int)
     a = sub.add_parser("spend")
     args = ap.parse_args()
     from . import llm, lookup, store
@@ -46,8 +75,8 @@ def main():
             print(f"- {t['id']} [{t['n_instances']} pages] {t['patterns']}\n    {t.get('purpose', '')}")
             for f in t["fields"]:
                 print(f"    field {f['name']:<24} {f['selector']:<50} stability {f['stability']}{' optional' if f.get('optional') else ''}")
-            for l in t["lists"]:
-                print(f"    list  {l['name']:<24} {l['item_selector']:<50} stability {l['stability']} fields {[x['name'] for x in l['fields']]}")
+            for li in t["lists"]:
+                print(f"    list  {li['name']:<24} {li['item_selector']:<50} stability {li['stability']} fields {[x['name'] for x in li['fields']]}")
             for k in t["kv"]:
                 print(f"    kv    {k['name']:<24} {k['selector']:<50} stability {k['stability']}")
         for c in m["connectors"]:
@@ -65,6 +94,15 @@ def main():
         from .runtime import solve
         r = solve({"task": args.task, "site": args.site, "start_url": args.start_url or store.get(args.site)["base_url"]}, args.model)
         print(json.dumps({k: r[k] for k in ("answer", "llm_calls", "usd", "latency_s", "lookup_ms", "scripts", "errors") if k in r}, indent=1, ensure_ascii=False))
+    elif args.cmd == "solve":
+        from . import approval, scriptgen
+        task = {"task": args.task, "site": args.site,
+                "start_url": args.start_url or (store.get(args.site) or {}).get("base_url")}
+        r = scriptgen.solve_script(task, args.model, reuse=True,
+                                   confirm_action=approval.prompt_stdin if args.confirm_actions else None)
+        keys = ("answer", "llm_calls", "usd", "latency_s", "scripts", "errors", "needs_approval",
+                "pending_approval", "last_run")
+        print(json.dumps({k: r[k] for k in keys if k in r}, indent=1, ensure_ascii=False))
     elif args.cmd == "stale":
         from . import stale
         if args.simulate:

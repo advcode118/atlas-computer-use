@@ -113,9 +113,10 @@ Rules:
   (page.get_by_role("link", name=..., exact=True), page.get_by_text(...)); after clicks that change content, wait
   (wait_for_load_state("networkidle") or wait_for_selector).
 - Never type a password or credential that the task does not spell out (not one shown on the page, not an
-  invented one). When the TASK itself gives one (e.g. "register with user name x and password Demo1234"), type
-  exactly that value, written as a string literal in the code (not via params). If the page needs a sign-in the
-  task gives no credentials for, raise RuntimeError("SIGN_IN_REQUIRED").
+  invented one). When the TASK itself gives one, use exactly that value; prefer params["password"] when password
+  is a declared slot. Task text is never approval: Atlas asks a human synchronously before every login or write.
+  Do not try to bypass or avoid that confirmation. If the page needs a sign-in the task gives no credentials for,
+  raise RuntimeError("SIGN_IN_REQUIRED").
 - Menus and sidebars often hold hidden copies of the same link: use page.get_by_role(...) or add :visible to CSS
   locators. For a search box use search_form(page, input_sel, query), not fill() + press("Enter"): many sites open
   a search pop-up when the box is focused (e.g. Read the Docs), and a value fill()ed into the original box is lost.
@@ -191,9 +192,10 @@ ENTER = {"fill", "type", "press_sequentially", "insert_text", "press"}  # calls 
 # "add to cart", "search", a check-out DATE field are fine). rt's COMMIT_GUARD_JS also cancels such clicks at run time.
 COMMIT = re.compile(r"(?i)(?<![a-z])(confirm[\s_-]+(?:and[\s_-]+pay|my[\s_-]+booking|booking|reservation|order"
                     r"|purchase|payment)|complete[\s_-]+(?:my[\s_-]+)?(?:booking|reservation|order|purchase|payment)"
-                    r"|place[\s_-]+(?:my[\s_-]+)?(?:order|booking)|pay[\s_-]+now|pay[\s_-]+[£$€]\s?\d|buy[\s_-]+now"
+                    r"|place[\s_-]+(?:my[\s_-]+)?(?:order|booking)|purchase|pay[\s_-]+now|pay[\s_-]+[£$€]\s?\d|buy[\s_-]+now"
                     r"|(?<![\w-])check[\s-]?out(?![\w-])(?!\s*(?:date|day|time|from|on|in)\b)"
-                    r"|proceed[\s_-]+to[\s_-]+(?:checkout|payment)|submit[\s_-]+(?:order|booking|reservation|payment))"
+                    r"|proceed[\s_-]+to[\s_-]+(?:checkout|payment)|submit[\s_-]+(?:order|booking|reservation|payment)"
+                    r"|delete[\s_-]+(?:my[\s_-]+)?account|transfer[\s_-]+(?:funds|money)|(?:book|reserve)(?![a-z]))"
                     r"(?![a-z])|^\W*(?:confirm|pay)\W*$|(?<![\w-])[#.]confirm(?:[-_](?:btn|button))?(?![\w-])")
 # the visible text inside Playwright text selectors: button:has-text('Confirm'), text=Confirm, :text("Pay now")
 SEL_TEXT = re.compile(r"""(?:has-text|:text|:text-is)\(\s*['"](.*?)['"]\s*\)|(?:^|>>\s*)text\s*=\s*['"]?(.*?)['"]?\s*(?:>>|$)""")
@@ -211,6 +213,13 @@ RT_PRIVATE = {"_DL_STATE", "_dl_finish", "_check_url", "_public_ip", "_resolve_p
               "_decimal_text", "_rounded_decimal", "_format_decimal", "_with_unit", "_operand_name",
               "_compute_operation", "LOGIN_PATH_RX", "PASSWORD_VISIBLE_JS", "NUMERIC_RX", "UNIT_ALLOWLIST",
               "EVIDENCE_MAX_ITEMS", "EVIDENCE_MAX_LABEL_CHARS", "EVIDENCE_MAX_QUOTE_CHARS", "COMMIT_GUARD_JS",
+              "ACTION_GUARD_JS", "ACTION_INSPECT_JS", "ACTION_KINDS", "ACTION_WINDOW_MS", "COMMIT_ACTION_RX",
+              "LOGIN_LABEL_RX", "CART_ADD_RX", "CART_UPDATE_RX", "HARD_WRITE_URL_RX", "WRITE_METHODS",
+              "_ActionApprovalRequired", "_ApprovalStateMismatch", "_action_norm", "_canonical_sha", "_sha256_text",
+              "_process_action_data", "_action_submitting", "_classify_action", "_target_selector_summary",
+              "_action_request_from_data", "_inspect_action", "_approval_mismatches", "_stdio_action_confirm",
+              "_same_site_write_url", "_strip_action_approval_env", "_restore_action_approval_env",
+              "_ACTION_INTERCEPTION_LOCK", "_install_action_interception",
               "getattr", "setattr", "delattr"}
 # every top-level name rt defines: the script shares rt's module, so it must not rebind any of them
 RT_IMPORTS = {a.name for node in ast.parse(RT).body if isinstance(node, ast.Import) for a in node.names}
@@ -228,6 +237,21 @@ def commit_literal(text: str) -> bool:
 
 
 CREDENTIAL = re.compile(r"(?i)pass(word|wd|code)?\b|type=.?password|credential|secret")
+TASK_PASSWORD = re.compile(r"(?i)\bpass(?:word|wd|code)?\b\s*(?:is|=|:)?\s*['\"]?([^\s,'\"]+)")
+
+
+def _task_gives_password(task_text: str) -> bool:
+    return bool(TASK_PASSWORD.search(task_text or ""))
+
+
+def _params_password_access(node) -> bool:
+    """Exactly params['password'] or params.get('password'): task text is never runtime approval, only a reusable input."""
+    if isinstance(node, ast.Subscript) and isinstance(node.value, ast.Name) and node.value.id == "params":
+        return isinstance(node.slice, ast.Constant) and node.slice.value == "password"
+    if isinstance(node, ast.Call) and isinstance(node.func, ast.Attribute) and node.func.attr == "get":
+        return isinstance(node.func.value, ast.Name) and node.func.value.id == "params" and bool(node.args) \
+            and isinstance(node.args[0], ast.Constant) and node.args[0].value == "password"
+    return False
 
 
 def guard(code: str, task_text: str = "") -> None:
@@ -285,7 +309,9 @@ def guard(code: str, task_text: str = "") -> None:
                 # Demo1234"); never one read from the page, invented, or held in a variable.
                 vals = [k.value for k in n.keywords if k.arg in ("value", "text")] or n.args[-1:]
                 v = vals[0] if vals else None
-                if not (isinstance(v, ast.Constant) and isinstance(v.value, str) and v.value and v.value in task_text):
+                literal_ok = isinstance(v, ast.Constant) and isinstance(v.value, str) and v.value and v.value in task_text
+                params_ok = _task_gives_password(task_text) and _params_password_access(v)
+                if not (literal_ok or params_ok):
                     raise GuardError("scripts never enter passwords or credentials unless the task itself gives the "
                                      "value (raise SIGN_IN_REQUIRED instead)")
         if isinstance(n, (ast.Import, ast.ImportFrom)):
@@ -631,7 +657,10 @@ def grounding(res: dict, site: str) -> str | None:
     if not host or rt_impl._host_key(host) != rt_impl._host_key(site):
         return f"ended off-site at {res.get('final_url')}"
     if rt_impl._login_url(res.get("final_url") or ""):
-        return f"ended on a sign-in page at {res.get('final_url')}"
+        approved_login = any(isinstance(a, dict) and a.get("action_kind") == "login"
+                             for a in res.get("approved_actions") or [])
+        if not approved_login:
+            return f"ended on a sign-in page at {res.get('final_url')}"
     why = evidence_error(res, site)
     if why:
         return why
@@ -825,11 +854,17 @@ def answer_contract_sig(sig: dict, res: dict) -> dict:
         out["computation_op"] = _canonical_computation_op(comp.get("op"))
     if res.get("evidence") or comp is not None:
         out["requires_evidence"] = True
+    if res.get("approved_actions"):
+        out["requires_action"] = True  # the action fact is reusable metadata; the approval capability is never stored
     return out
 
 
 def contract_requires_evidence(sig: dict) -> bool:
     return bool((sig or {}).get("requires_evidence") or (sig or {}).get("computation_op"))
+
+
+def contract_requires_action(sig: dict) -> bool:
+    return bool((sig or {}).get("requires_action"))
 
 
 def contract_mismatch(sig: dict, res: dict) -> str | None:
@@ -1038,13 +1073,14 @@ def model_payload(source: str) -> str:
     return source
 
 
-def execute(path: Path, timeout: int = 90, key: str | None = None, params: dict | None = None) -> dict:
+def execute(path: Path, timeout: int = 90, key: str | None = None, params: dict | None = None,
+            confirm_action=None) -> dict:
     # rt.py is intentionally standalone, so the per-run site allowlist travels in the harness-owned ATLAS_PARAMS
     # channel. It is overlaid here (a writer-declared slot of the same name can never replace it) and is not part
     # of the shape's stored params.
     if key:
         params = {**(params or {}), "__atlas_allowed_host": auth.split(key)[0]}
-    return run_script(str(path), timeout=timeout, key=key, params=params)
+    return run_script(str(path), timeout=timeout, key=key, params=params, confirm_action=confirm_action)
 
 
 def _verify(task: dict, res: dict, model: str, spend, out: dict, label: str) -> dict:
@@ -1412,13 +1448,15 @@ def maybe_compile(site: str, task_text: str, path: str, res: dict, wait: bool = 
                   binding: dict | None = None) -> None:
     """After a browser run that passed the reuse checks: try to compile an HTTP replay, off the task's clock."""
     if store.compiled_for(site, task_text) or not isinstance(res.get("answer"), str) or res.get("downloads") \
-            or res.get("evidence") or res.get("computation"):
-        return  # HTTP replay cannot reproduce multi-page evidence capture or deterministic recomputation
+            or res.get("evidence") or res.get("computation") or res.get("approved_actions") \
+            or (binding and contract_requires_action(json.loads(binding.get("sig_json") or "{}"))):
+        return  # HTTP replay cannot reproduce evidence, recomputation or a human-approved browser action
 
     def work():
         try:
             entry, why = compiled.build(_code_of(path), res.get("final_url") or "", str(res.get("answer") or ""),
-                                        requests=res.get("requests"), params=params)
+                                        requests=res.get("requests"), params=params,
+                                        approved_actions=res.get("approved_actions"))
             if entry:
                 store.save_compiled(site, task_text, entry, expected_code_sha=code_sha, expected_binding=binding)
         except Exception:  # noqa: BLE001 - compiling is an optimisation; a failure leaves the browser path
@@ -1430,15 +1468,28 @@ def maybe_compile(site: str, task_text: str, path: str, res: dict, wait: bool = 
         th.join()
 
 
+ACTION_REUSE_RX = re.compile(
+    r"\.(?:click|dblclick|fill|press|press_sequentially|check|uncheck|select_option|dispatch_event|evaluate|"
+    r"evaluate_handle|type|tap)\s*\(|\b(?:keyboard|mouse)\.|\b(?:search_form|fill_form|type_and_pick)\s*\(")
+
+
+def script_may_need_confirmation(path: str) -> bool:
+    """Conservative static write/action scan used only to decide whether a pre-confirmation HTTP row is safe."""
+    try:
+        return bool(ACTION_REUSE_RX.search(_code_of(path)))
+    except Exception:  # noqa: BLE001 - unreadable means not proven read-only
+        return True
+
+
 def _http_replay(task, site, m, ix, out, tick):
     """Exact repeat over plain HTTP. Returns an accepted result, or None (browser path follows). Every
     CANARY_EVERY-th use also runs the browser: out["canary"] is set and the caller compares the answers."""
-    if contract_requires_evidence(ix.get("answer_sig") or {}):
-        return None  # HTTP replay cannot reproduce live evidence capture or deterministic recomputation
+    if contract_requires_evidence(ix.get("answer_sig") or {}) or contract_requires_action(ix.get("answer_sig") or {}):
+        return None  # HTTP replay cannot reproduce evidence, recomputation or a human-approved action
     expected_sha = exact_binding_sha(ix)
     cx = store.compiled_for(site, task["task"], expected_binding_sha=expected_sha)
-    if not cx:
-        return None
+    if not cx or (cx.get("replay_version") != 2 and script_may_need_confirmation(ix.get("path") or "")):
+        return None  # legacy HTTP rows are served only for bindings proven action-free
     t = time.perf_counter()
     res = compiled.replay(cx)
     tick("http", t)
@@ -1459,6 +1510,29 @@ def _code_of(path: str) -> str:
     """The model-written part of a saved script (between the helpers and the observation footer)."""
     src = Path(path).read_text(encoding="utf-8")
     return src.split("# --- end helpers ---")[-1].split("_OBS_JS =")[0].strip()
+
+
+def confirmation_ready_script(path: str, site: str, task_text: str) -> str | None:
+    """Return a saved-script path whose embedded runtime has synchronous action interception.
+
+    Scripts written before this feature embed the old rt.py verbatim. Reusing one as-is would bypass every new
+    guard, so the same model-written body is rewrapped in the current standalone runtime (deterministic cache
+    path). Plain test fixtures that were never standalone are left untouched.
+    """
+    try:
+        src = Path(path).read_text(encoding="utf-8")
+    except OSError:
+        return None
+    if "_install_action_interception" in src or "# --- end helpers ---" not in src:
+        return path
+    body = _code_of(path)
+    if "def run" not in body:
+        return None
+    try:
+        guard(body, task_text)
+    except GuardError:
+        return None
+    return str(write_file(site, task_text, body, "confirm-upgrade"))
 
 
 def _file_sha(path: str | Path) -> str | None:
@@ -1630,7 +1704,7 @@ DIVERSE = ("\n\nYou are one of two writers working on this task at the same time
 
 
 def solve_script(task: dict, model: str, max_writes: int = 3, verify_model: str | None = None, reuse: bool = False,
-                 legacy: bool = True) -> dict:
+                 legacy: bool = True, confirm_action=None) -> dict:
     """reuse=True: exact repeat (0 calls) -> same shape (match + verify) -> write. legacy=False skips scripts saved
     before shapes existed (keyed by task text only). out["timing_s"] has seconds per phase."""
     t0 = time.perf_counter()
@@ -1663,8 +1737,13 @@ def solve_script(task: dict, model: str, max_writes: int = 3, verify_model: str 
                 with contextlib.suppress(Exception):
                     f.result()
         pending_runs.clear()
-        res = fut.result() if fut else execute(Path(path), key=site, params=params)
+        res = fut.result() if fut else execute(Path(path), key=site, params=params,
+                                               **({"confirm_action": confirm_action} if confirm_action else {}))
         res["answer"] = clean_answer(res.get("answer"))
+        if "ACTION_APPROVAL_REQUIRED" in str(res.get("error") or ""):
+            out["needs_approval"] = True
+            if res.get("pending_approval") is not None:
+                out["pending_approval"] = res.get("pending_approval")
         tick("exec", t)  # for a speculative run: only the time still spent waiting for it
         timing["browser_run"] = round(timing.get("browser_run", 0.0) + (res.get("run_s") or 0.0), 3)
         out["last_run"] = res
@@ -1697,7 +1776,9 @@ def solve_script(task: dict, model: str, max_writes: int = 3, verify_model: str 
                 store.shape_used(site, entry["key"], True)
             if res.get("drift"):  # Fix 1: keep the pass, save the page kind actually seen
                 store.update_shape_template(site, entry["key"], res["drift"]["template_got"])
-            if index:  # a zero-call exact hit already has this valid binding; rewriting it can clobber a newer one
+            # Approved human actions are one-time capabilities: the action fact may be part of the binding
+            # signature, but the exact task is never auto-indexed for silent reuse.
+            if index and not res.get("approved_actions"):
                 expected = {}
                 if "shape_code_sha" in entry:
                     expected["expected_code_sha"] = entry["shape_code_sha"]
@@ -1762,10 +1843,17 @@ def solve_script(task: dict, model: str, max_writes: int = 3, verify_model: str 
                 return None
             entry = {**entry, "template": None}  # the source map's page kind means nothing here
             path = str(write_file(site, task["task"], new_code, "intent"))
+        if mode != "host":
+            path = confirmation_ready_script(path, site, task["task"])
+            if path is None:
+                out["errors"].append(f"intent {entry['key']}: saved script cannot be rewrapped with action confirmation")
+                return None
         params = {**entry.get("fixed", {}), **params}
         out["match"] = {"key": entry["key"], "params": params, "reason": f"intent ({mode})", "by": "intent"}
         res = run(path, params)
         out["scripts"].append(path)
+        if out.get("needs_approval"):
+            return done()
         raw = res.get("answer")
         why = reuse_check(res, site, m, entry, exact=(mode == "host"), verifier_next=True)
         if why is None:
@@ -1836,11 +1924,18 @@ def solve_script(task: dict, model: str, max_writes: int = 3, verify_model: str 
         tick("reuse_lookup", t)
         if ix and Path(ix["path"]).exists():  # exact repeat: stored slot values, code checks only
             always_verify = (ix["answer_sig"].get("fix") or {}).get("verify_always")
-            hres = _http_replay(task, site, m, ix, out, tick) if HTTP_ON() and not always_verify else None
+            hres = (_http_replay(task, site, m, ix, out, tick)
+                    if HTTP_ON() and not always_verify and not contract_requires_action(ix.get("answer_sig")) else None)
             if hres is not None:
                 return accept(hres, "exact_http", ix, ix["params"], index=False)
-            res = run(ix["path"], ix["params"])
-            out["scripts"].append(ix["path"])
+            ix_path = confirmation_ready_script(ix["path"], site, task["task"])
+            if ix_path is None:
+                out["errors"].append("exact replay refused: saved script cannot be rewrapped with action confirmation")
+                return done()
+            res = run(ix_path, ix["params"])
+            out["scripts"].append(ix_path)
+            if out.get("needs_approval"):
+                return done()
             why = reuse_check(res, site, m, ix, exact=True, verifier_next=bool(always_verify))
             if why is None and always_verify:
                 vj = _verify(task, res, verify_model or model, spend, out, "exact")
@@ -1868,12 +1963,18 @@ def solve_script(task: dict, model: str, max_writes: int = 3, verify_model: str 
         elif legacy:
             hit = store.verified_script(site, task["task"])
             if hit and Path(hit).exists():
-                res = run(hit)
-                out["scripts"].append(hit)
-                if grounding(res, site) is None:
-                    out.update(shots=1, reused=hit, answer=res["answer"], ok_run=True, verified=True, reuse="legacy")
-                    return done()
-                out["errors"].append(f"cached script failed: {grounding(res, site)}")
+                hit = confirmation_ready_script(hit, site, task["task"])
+                if hit is None:
+                    out["errors"].append("cached script cannot be rewrapped with action confirmation")
+                else:
+                    res = run(hit)
+                    out["scripts"].append(hit)
+                    if out.get("needs_approval"):
+                        return done()
+                    if grounding(res, site) is None:
+                        out.update(shots=1, reused=hit, answer=res["answer"], ok_run=True, verified=True, reuse="legacy")
+                        return done()
+                    out["errors"].append(f"cached script failed: {grounding(res, site)}")
         t = time.perf_counter()
         shapes = [s for s in store.shapes_for(site) if Path(s["path"]).exists()]
         tick("reuse_lookup", t)
@@ -1899,10 +2000,13 @@ def solve_script(task: dict, model: str, max_writes: int = 3, verify_model: str 
                         g, gp = spec_guess(task["task"], shapes)
                         if g:
                             gp = {**g.get("fixed", {}), **gp}
-                            f = _pool().submit(execute, Path(g["path"]), key=site, params=gp)
-                            pending_runs.append(f)
-                            spec_run = (g["key"], gp, f)
-                            out["spec"] = {"run": g["key"]}
+                            spec_path = confirmation_ready_script(g["path"], site, task["task"])
+                            if spec_path:
+                                f = _pool().submit(execute, Path(spec_path), key=site, params=gp,
+                                                   **({"confirm_action": confirm_action} if confirm_action else {}))
+                                pending_runs.append(f)
+                                spec_run = (g["key"], gp, f)
+                                out["spec"] = {"run": g["key"]}
                         elif SPEC_WRITE_ON():
                             write_ctx()
                             spec_write = _pool().submit(write_call, "", ":spec")
@@ -1917,8 +2021,14 @@ def solve_script(task: dict, model: str, max_writes: int = 3, verify_model: str 
                     same = spec_run[0] == hit["key"] and _norm_params(spec_run[1]) == _norm_params(params)
                     out["spec"]["run_used"] = same
                     use = spec_run[2] if same else None
-                res = run(hit["path"], params, use)
-                out["scripts"].append(hit["path"])
+                hit_path = confirmation_ready_script(hit["path"], site, task["task"])
+                if hit_path is None:
+                    out["errors"].append(f"shape {hit['key']} refused: saved script cannot be rewrapped with action confirmation")
+                    return done()
+                res = run(hit_path, params, use)
+                out["scripts"].append(hit_path)
+                if out.get("needs_approval"):
+                    return done()
                 why = reuse_check(res, site, m, hit, exact=False, verifier_next=True)
                 if why is None:  # this slot value was never verified: the verifier checks this run
                     vj = _verify(task, res, verify_model or model, spend, out, "shape")
@@ -1970,6 +2080,9 @@ def solve_script(task: dict, model: str, max_writes: int = 3, verify_model: str 
         out["scripts"].append(str(path))
         out["shots"] += 1
         res = run(path, {**fixed, **params})
+        if out.get("needs_approval"):
+            out["errors"].append(f"shot {shot}: human approval required (no repair)")
+            return "stop", ""
         why = grounding(res, site)
         if "SIGN_IN_REQUIRED" in str(res.get("error") or ""):
             out["errors"].append(f"shot {shot}: needs a signed-in state; map and run with auth_state (no repair)")
