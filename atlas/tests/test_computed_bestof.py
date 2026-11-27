@@ -325,17 +325,20 @@ def test_count_evidence_url_dedup_stays_under_budget_but_huge_quotes_fail_closed
         return base + "/?" + "x" * max(0, 85 - len(base) - 2)
 
     urls = [long_url(i) for i in range(20)]
-    evidence = [{"label": f"p{i}", "quote": "1", "value": None,
-                 "url": urls[i // 6], "label_verified": False} for i in range(120)]
-    res = {"answer": "120", "error": None, "final_url": urls[-1], "final_text": "items",
+    evidence = [{"label": "Product", "quote": f"Item {i:03d} $10.00", "value": None,
+                 "url": urls[i // 6], "label_verified": False} for i in range(117)]
+    res = {"answer": "117", "error": None, "final_url": urls[-1], "final_text": "items",
            "evidence": evidence,
-           "computation": {"op": "count", "evidence_indices": list(range(120)),
-                           "computed_value": 120, "formatted": "120", "unit": "", "precision": 2}}
+           "computation": {"op": "count", "evidence_indices": list(range(117)),
+                           "computed_value": 117, "formatted": "117", "unit": "", "precision": 2}}
     assert not sg.computation_operands_over_budget(res)
     assert sg.grounding(res, site) is None
     rows = "\n".join(sg._selected_evidence_rows(res))
     assert rows.count("URLs:") == 1 and "[u0]=" in rows and "@u19" in rows
     assert " url=" not in rows
+    rendered = sg._evidence_text(res)
+    for row in sg._selected_evidence_rows(res):
+        assert row in rendered
 
     big = [{"label": f"row {i}", "quote": "x" * 1800, "value": None,
             "url": urls[0], "label_verified": False} for i in range(4)]
@@ -344,6 +347,80 @@ def test_count_evidence_url_dedup_stays_under_budget_but_huge_quotes_fail_closed
                             "computed_value": 4, "formatted": "4", "unit": "", "precision": 2}}
     assert sg.computation_operands_over_budget(over)
     assert "exceeds the verifier observation budget" in sg.grounding(over, site)
+
+
+def test_astra_r1_regressions(bestof_server):
+    site = urlsplit(bestof_server.url).netloc
+    url = bestof_server.url + "/shop/page/2"
+
+    # 1. Tie order-independence: unverified first, verified second still picks verified winner.
+    entries_tie = [
+        {"label": "Unverified", "quote": "$10.00", "label_verified": False},
+        {"label": "Verified Winner", "quote": "$10.00", "label_verified": True},
+    ]
+    formatted, comp = rt_impl._compute_operation("min_item", entries_tie, unit="$")
+    assert formatted == "Verified Winner" and comp["label"] == "Verified Winner"
+
+    # 2. Non-string answer (e.g. JSON list) fails cleanly instead of raising TypeError.
+    ev = [{"label": "1995", "quote": "52", "value": None, "url": url, "label_verified": True}]
+    list_res = {"answer": ["1995"], "error": None, "final_url": url, "final_text": "1995 52",
+                "evidence": ev,
+                "computation": {"op": "max", "evidence_indices": [0],
+                                "computed_value": {"label": "1995", "value": "52"},
+                                "formatted": "1995: 52.00", "unit": "", "precision": 2}}
+    assert "deterministic computation" in sg.grounding(list_res, site)
+
+    # 3. Exact replay enforces computation_answer_form: verified label '1995' rejects score '52.00'.
+    verified_label_res = {**list_res, "answer": "1995"}
+    assert sg.grounding(verified_label_res, site) is None
+    sig = sg.answer_contract_sig(sg.answer_sig("1995"), verified_label_res)
+    assert sig["computation_answer_form"] == "label"
+    score_replay = {**list_res, "answer": "52.00"}
+    assert "computation answer form changed" in sg.reuse_check(
+        score_replay, site, None, {"answer_sig": sig}, exact=True)
+
+    # 4. clean_answer preserves integer precision on direct compared-items dicts & direct dict replays.
+    direct_payload = {"answer": "Lenovo IdeaTab", "op": "min_item", "unit": "$", "precision": 2,
+                      "items": [{"label": "Lenovo IdeaTab", "quote": "$69.99"},
+                                {"label": "Basic Tablet", "quote": "$89.99"}]}
+    cleaned = sg.clean_answer(direct_payload)
+    assert cleaned["precision"] == 2 and isinstance(cleaned["precision"], int)
+    direct_res = {"answer": copy.deepcopy(cleaned), "error": None, "final_url": url,
+                  "final_text": "Lenovo IdeaTab $69.99\nBasic Tablet $89.99",
+                  "final_all_text": "Lenovo IdeaTab $69.99\nBasic Tablet $89.99"}
+    assert sg.grounding(direct_res, site) is None
+    direct_sig = sg.answer_contract_sig(sg.answer_sig(direct_res["answer"]), direct_res)
+    direct_replay = {"answer": copy.deepcopy(cleaned), "error": None, "final_url": url,
+                     "final_text": "Lenovo IdeaTab $69.99\nBasic Tablet $89.99",
+                     "final_all_text": "Lenovo IdeaTab $69.99\nBasic Tablet $89.99"}
+    assert sg.reuse_check(direct_replay, site, None, {"answer_sig": direct_sig}, exact=True) is None
+    assert direct_replay["answer"] == "Lenovo IdeaTab"
+
+    # 5. Direct comparison rejects password-form page, snapshot navigation, heading double-count,
+    #    and retroactive cross-page label_verified upgrade.
+    pwd_res = {"answer": copy.deepcopy(cleaned), "error": None, "final_url": url,
+               "final_text": "Lenovo IdeaTab $69.99\nBasic Tablet $89.99",
+               "final_all_text": "Lenovo IdeaTab $69.99\nBasic Tablet $89.99",
+               "final_has_password": True}
+    assert "sign-in form" in sg.grounding(pwd_res, site)
+
+    moved_res = {**pwd_res, "final_has_password": False, "final_snapshot_moved": True}
+    assert "navigated during snapshot" in sg.grounding(moved_res, site)
+
+    heading_dup = {"answer": {"answer": "Solo", "op": "min_item", "unit": "$",
+                              "items": [{"label": "Solo", "quote": "$10.00"},
+                                        {"label": "Solo", "quote": "$10.00"}]},
+                   "error": None, "final_url": url,
+                   "final_text": "$10.00\nSolo $10.00",  # heading duplicated in final_text
+                   "final_all_text": "Solo $10.00"}      # single copy in DOM
+    assert "duplicated beyond actual page occurrences" in sg.grounding(heading_dup, site)
+
+    retro = {"answer": copy.deepcopy(cleaned), "error": None, "final_url": url,
+             "final_text": "Lenovo IdeaTab $69.99\nBasic Tablet $89.99",
+             "final_all_text": "Lenovo IdeaTab $69.99\nBasic Tablet $89.99",
+             "evidence": [{"label": "Lenovo IdeaTab", "quote": "$69.99", "value": None,
+                           "url": bestof_server.url + "/shop/page/1", "label_verified": False}]}
+    assert "not verified at capture time" in sg.grounding(retro, site)
 
 
 def test_min_item_shape_reuse_exact_replay_recomputes_with_zero_calls(tmp_path, monkeypatch, bestof_server):

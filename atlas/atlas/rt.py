@@ -743,10 +743,12 @@ PAGE_TEXT_JS = r"""() => {
     }
     if (attrLabels.length >= 1000) break;
   }
+  const hasPassword = Array.from(document.querySelectorAll("input[type=password]")).some(visible);
   return {
     text: raw.slice(0, 200000),
     all_text: all.slice(0, 200000),
     attr_labels: attrLabels.slice(0, 1000),
+    has_password: hasPassword,
     headings: Array.from(document.querySelectorAll("h1, h2, h3, h4, h5, h6")).slice(0, 400).map((node) => {
       return (node.innerText || node.textContent || "").replace(/\s+/g, " ").trim().slice(0, 160);
     }).filter(Boolean)
@@ -1224,10 +1226,10 @@ def _compute_operation(op, entries, *, unit="", precision=2):
         return default, computed
     if op in ("min_item", "max_item"):
         _, winners = _numeric_extreme_winners(items, op)
-        pos = winners[0]
-        if items[pos].get("label_verified") is not True:
-            raise ValueError("COMPUTATION_UNVERIFIED_LABEL")
         verified_winners = [i for i in winners if items[i].get("label_verified") is True]
+        if not verified_winners:
+            raise ValueError("COMPUTATION_UNVERIFIED_LABEL")
+        pos = verified_winners[0]
         item = items[pos]
         raw = _decimal_text(nums[pos])
         computed = {"label": item["label"], "value": raw}
@@ -1396,11 +1398,17 @@ def run_in_browser(browser, run):
             # Same page read as the CU harness (headings first, then main||body innerText, 200,000 chars =
             # PAGE_TEXT_GRADE_CAP) so both arms are graded on identical text. Prompts cap it themselves
             # (scriptgen.observe_text).
+            snap_url = page.url
             d = page.evaluate(PAGE_TEXT_JS)
+            snap_after = page.url
+            out["final_url"] = snap_after
+            out["final_snapshot_moved"] = snap_url != snap_after
+            out["final_has_password"] = bool(d.get("has_password"))
             NL = chr(10)
             heads = NL.join(" ".join(h.split()) for h in d.get("headings") or [] if h.strip())
             body = d.get("text", "")
             out["final_text"] = ((heads + NL + body) if heads and body.strip() else (heads or body))[:200000]
+            out["final_all_text"] = (d.get("all_text") or out["final_text"])[:200000]
             # Long pages: the answer can sit past the 200,000-char read. Keep the body text around it for Atlas's own
             # grounding (full_text). Graders keep using final_text, so grading is unchanged.
             ans = out.get("answer")
