@@ -24,6 +24,7 @@ import os
 import re
 import sys
 import tempfile
+import urllib.parse
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parent.parent
@@ -36,7 +37,8 @@ LOGGED_IN_DENY = (r"(?i)(log-?out|sign-?out|log_out|sign_out|logoff|/log-?in\b|/
                   r"unsubscribe|/cancel|revoke|disconnect|close-?account|/reset|confirm|"
                   r"[?&](action|do|op)=(delete|remove|logout|edit))|"
                   r"\.(pdf|zip|gz|tgz|tar|exe|dmg|msi|deb|rpm|jpg|jpeg|png|gif|svg|webp|mp4|mp3|css|js|xml|json|txt)(\?|$)|^mailto:")
-LOGIN_URL = re.compile(r"(?i)/(log-?in|sign-?in|signin|login|auth|sso)(/|$|\?|\.)")
+LOGIN_URL = re.compile(r"(?i)(?:/(?:log-?in|sign[-_]?in|signin|login|auth|sso)(?:/|$|\?|\.)"
+                       r"|/sessions?/new(?:/|$|\?|\.))")
 
 LOGGED_OUT_JS = r"""() => {
   const vis = (e) => { const r = e.getBoundingClientRect(); return r.width > 0 && r.height > 0; };
@@ -138,9 +140,10 @@ def logged_out(page, requested: str | None = None) -> bool:
     expiry redirect; a password box alone is not enough, a "change password" page has one too). Without it (checking
     a page that should be signed in, e.g. the map's base URL): a login URL or a visible password box."""
     try:
-        at_login = bool(LOGIN_URL.search(page.url))
+        at_login = bool(LOGIN_URL.search(urllib.parse.urlsplit(str(page.url or "")).path))
         if requested is not None:
-            return at_login and not LOGIN_URL.search(requested)
+            requested_login = LOGIN_URL.search(urllib.parse.urlsplit(str(requested or "")).path)
+            return at_login and not requested_login
         return at_login or bool(page.evaluate(LOGGED_OUT_JS))
     except Exception:
         return False

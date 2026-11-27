@@ -634,6 +634,8 @@ def save_shape(site: str, shape: str, template: str | None, slots: dict, path: s
         if old and (old[0] != code or old[1] != mv):
             c.execute("DELETE FROM compiled WHERE site=? AND task_key IN "
                       "(SELECT task_key FROM task_index WHERE site=? AND shape_key=?)", (site, site, k))
+        if (answer_sig or {}).get("requires_evidence") or (answer_sig or {}).get("computation_op"):
+            c.execute("UPDATE compiled SET disabled=1 WHERE site=? AND task_key=?", (site, _task_key(task_text)))
     return k
 
 
@@ -729,6 +731,9 @@ def index_task(site: str, task_text: str, key: str, params: dict, answer_sig: di
                                  "answer_sig_json": sig_json, "verified_at": now(), "code_sha": sha})
         if old is None or tuple(old) != (key, params_json, mv, sig_json, sha):
             c.execute("DELETE FROM compiled WHERE site=? AND task_key=?", (site, task_key))
+        if (answer_sig or {}).get("requires_evidence") or (answer_sig or {}).get("computation_op"):
+            # A stale plain-HTTP entry can never reproduce live evidence capture or deterministic recomputation.
+            c.execute("UPDATE compiled SET disabled=1 WHERE site=? AND task_key=?", (site, task_key))
     return True
 
 
