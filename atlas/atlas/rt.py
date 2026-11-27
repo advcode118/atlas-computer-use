@@ -290,52 +290,96 @@ def fill_form(page, fields, values=None, submit_sel=None):
     return page.url
 
 
+def _locator_first(loc, state=None):
+    """The real Locator.first property, bypassing any instance attribute a script added."""
+    prop = (state or {}).get("locator_first_property") or type(loc).first
+    return prop.__get__(loc, type(loc))
+
+
+def _trusted_commit_target(page, target, state=None):
+    """Resolve only a selector or an unmodified Playwright locator belonging to this exact trusted page."""
+    try:
+        from playwright.sync_api import Locator, Page
+    except Exception as e:  # noqa: BLE001 - without Playwright's real types no object can be trusted
+        raise CommitBlockedError("invalid_commit_target", {"target_label": "commit", "guard_error": str(e)}) from e
+    if type(page) is not Page:
+        raise CommitBlockedError("invalid_commit_target", {"target_label": "commit"})
+    if isinstance(target, str) and target.strip():
+        locator = (state or {}).get("page_locator") or page.locator
+        return _locator_first(locator(target), state)
+    if type(target) is Locator:
+        try:
+            impl_page = getattr(getattr(getattr(target, "_impl_obj", None), "_frame", None), "page", None)
+            if target.page is page and impl_page is getattr(page, "_impl_obj", None):
+                return _locator_first(target, state)
+        except Exception as e:  # noqa: BLE001 - a locator that cannot prove its page is not trusted
+            raise CommitBlockedError("invalid_commit_target", {"target_label": "commit", "guard_error": str(e)}) from e
+    raise CommitBlockedError("invalid_commit_target", {"target_label": "commit"})
+
+
 def commit_with_approval(page, target, timeout=10000):
     """Request one irreversible commit control (or form), failing closed before any click or submit.
 
     The precheck is deliberately label-independent: even a neutral "Finish" control is computed, compared with the
-    exact state-bound approval and never activated when the approval is absent, spent or mismatched."""
-    loc = page.locator(target).first if isinstance(target, str) else target
+    exact state-bound approval and never activated when the approval is absent, spent or mismatched. Target objects
+    are never evaluated: a script-supplied object must never see the release key or forge commit state."""
     state = _commit_state_for(page)
     try:
-        payload = loc.evaluate("e => window.__atlasCommitState ? window.__atlasCommitState(e) : null")
-    except Exception as e:  # noqa: BLE001 - a disappearing/changing control is not committable
-        payload = {"target_label": "commit", "guard_error": f"{type(e).__name__}: {e}"}
-    if state is None or not isinstance(payload, dict) or not payload.get("page_state_sha"):
-        if state is not None and isinstance(payload, dict):
-            _record_commit_blocked(state, payload, "approval_unavailable")
-        raise CommitBlockedError("approval_unavailable", payload if isinstance(payload, dict) else {})
-
-    decision = _commit_decision(state, payload, consume=False)
-    if not decision["allow"]:
-        _record_commit_blocked(state, payload, decision["reason"])
-        raise CommitBlockedError(decision["reason"], payload)
-
-    # Consume the single approval in Python before activation. This is what makes the helper fail closed even for
-    # labels the browser event guard does not classify as commits: there is no unspent approval left to reuse.
-    decision = _commit_decision(state, payload, consume=True)
-    if not decision["allow"]:
-        _record_commit_blocked(state, payload, decision["reason"])
-        raise CommitBlockedError(decision["reason"], payload)
-    armed = False
-    with __import__("contextlib").suppress(Exception):
-        armed = bool(loc.evaluate(
-            "(e, args) => !!(window.__atlasCommitRelease && window.__atlasCommitRelease(e, args[0], args[1]))",
-            [state.get("release_key"), payload]))
-    if not armed:
-        _record_commit_blocked(state, payload, "approval_unavailable")
-        raise CommitBlockedError("approval_unavailable", payload)
-
-    tag = loc.evaluate("e => e.tagName.toLowerCase()")
-    if tag == "form":
-        loc.evaluate("f => f.requestSubmit()")
-    else:
-        loc.click(timeout=timeout)
+        loc = _trusted_commit_target(page, target, state)
+    except CommitBlockedError as e:
+        _record_commit_blocked(state, e.payload, e.reason)
+        raise
+    handle = None
+    evaluate = (state or {}).get("page_evaluate") or page.evaluate
     try:
-        page.wait_for_load_state("domcontentloaded", timeout=5000)
-    except Exception:
-        pass
-    return page.url
+        try:
+            element_handle = (state or {}).get("locator_element_handle") or type(loc).element_handle
+            handle = element_handle(loc, timeout=timeout)
+            payload = (evaluate("e => window.__atlasCommitState ? window.__atlasCommitState(e) : null", handle)
+                       if handle is not None else None)
+        except Exception as e:  # noqa: BLE001 - a disappearing/changing control is not committable
+            payload = {"target_label": "commit", "guard_error": f"{type(e).__name__}: {e}"}
+        if state is None or not isinstance(payload, dict) or not payload.get("page_state_sha"):
+            if state is not None and isinstance(payload, dict):
+                _record_commit_blocked(state, payload, "approval_unavailable")
+            raise CommitBlockedError("approval_unavailable", payload if isinstance(payload, dict) else {})
+
+        decision = _commit_decision(state, payload, consume=False)
+        if not decision["allow"]:
+            _record_commit_blocked(state, payload, decision["reason"])
+            raise CommitBlockedError(decision["reason"], payload)
+
+        # Consume the single approval in Python before activation. This is what makes the helper fail closed even for
+        # labels the browser event guard does not classify as commits: there is no unspent approval left to reuse.
+        decision = _commit_decision(state, payload, consume=True)
+        if not decision["allow"]:
+            _record_commit_blocked(state, payload, decision["reason"])
+            raise CommitBlockedError(decision["reason"], payload)
+        armed = False
+        with __import__("contextlib").suppress(Exception):
+            armed = bool(evaluate(
+                "(args) => !!(window.__atlasCommitRelease && "
+                "window.__atlasCommitRelease(args[0], args[1], args[2]))",
+                [handle, state.get("release_key"), payload]))
+        if not armed:
+            _record_commit_blocked(state, payload, "approval_unavailable")
+            raise CommitBlockedError("approval_unavailable", payload)
+
+        tag = evaluate("e => e.tagName.toLowerCase()", handle)
+        if tag == "form":
+            evaluate("f => f.requestSubmit()", handle)
+        else:
+            click = (state or {}).get("element_handle_click") or type(handle).click
+            click(handle, timeout=timeout)
+        try:
+            page.wait_for_load_state("domcontentloaded", timeout=5000)
+        except Exception:
+            pass
+        return page.url
+    finally:
+        if handle is not None:
+            with __import__("contextlib").suppress(Exception):
+                handle.dispose()
 
 
 # --- Widgets that are not plain inputs (general: datepickers, typeaheads, selects with placeholder options) ---
@@ -849,6 +893,70 @@ class ApprovalToken:
                 "form_action": self.form_action, "form_method": self.form_method, "token_id": self.token_id}
 
 
+_APPROVAL_LEDGER_LOCAL = {}
+_APPROVAL_LEDGER_LOCK = threading.Lock()
+
+
+def _approval_ledger_connect():
+    """Open the small persistent approval registry, creating it with owner-only permissions when needed."""
+    os = __import__("os")
+    pathlib = __import__("pathlib")
+    sqlite3 = __import__("sqlite3")
+    root = pathlib.Path(os.environ.get("ATLAS_APPROVAL_LEDGER_DIR")
+                        or pathlib.Path.home() / ".cu-optimisation" / "spent-approvals")
+    root.mkdir(parents=True, exist_ok=True)
+    with __import__("contextlib").suppress(OSError):
+        os.chmod(root, 0o700)
+    path = root / "approvals.sqlite3"
+    conn = sqlite3.connect(str(path), timeout=10, isolation_level=None)
+    conn.execute("PRAGMA busy_timeout = 10000")
+    conn.execute("CREATE TABLE IF NOT EXISTS spent_approvals ("
+                 "token_id TEXT PRIMARY KEY, nonce_sha TEXT NOT NULL, state TEXT NOT NULL, "
+                 "created REAL NOT NULL, activated REAL)")
+    with __import__("contextlib").suppress(OSError):
+        os.chmod(path, 0o600)
+    return conn
+
+
+def _approval_ledger_issue(token_id: str, nonce: str) -> bool:
+    """Atomically issue a token transport once, across object copies, threads and cold processes."""
+    sqlite3 = __import__("sqlite3")
+    digest = __import__("hashlib").sha256(nonce.encode()).hexdigest()
+    with _APPROVAL_LEDGER_LOCK:
+        if token_id in _APPROVAL_LEDGER_LOCAL:
+            return False
+        conn = _approval_ledger_connect()
+        try:
+            try:
+                conn.execute("INSERT INTO spent_approvals(token_id, nonce_sha, state, created) VALUES (?, ?, 'issued', ?)",
+                             (token_id, digest, time.time()))
+            except sqlite3.IntegrityError:
+                return False
+        finally:
+            conn.close()
+        _APPROVAL_LEDGER_LOCAL[token_id] = "issued"
+        return True
+
+
+def _approval_ledger_activate(token_id: str, nonce: str) -> bool:
+    """Atomically turn the one issued transport into the one live runtime using it."""
+    digest = __import__("hashlib").sha256(nonce.encode()).hexdigest()
+    with _APPROVAL_LEDGER_LOCK:
+        if _APPROVAL_LEDGER_LOCAL.get(token_id) == "active":
+            return False
+        conn = _approval_ledger_connect()
+        try:
+            cur = conn.execute("UPDATE spent_approvals SET state = 'active', activated = ? "
+                               "WHERE token_id = ? AND nonce_sha = ? AND state = 'issued'",
+                               (time.time(), token_id, digest))
+            ok = cur.rowcount == 1
+        finally:
+            conn.close()
+        if ok:
+            _APPROVAL_LEDGER_LOCAL[token_id] = "active"
+        return ok
+
+
 def approve_commit(pending_approval: dict) -> ApprovalToken:
     """Turn a run's structured pending_approval into the single-use token a runtime can be given explicitly."""
     if not isinstance(pending_approval, dict):
@@ -867,8 +975,12 @@ def _approval_transport(approval) -> str:
         raise RuntimeError("APPROVAL_INVALID: pass the ApprovalToken returned by approve_commit(pending_approval)")
     if not approval.claim():
         raise RuntimeError("APPROVAL_TOKEN_USED: this approval has already been handed to a runtime")
+    nonce = secrets.token_hex(32)
+    if not _approval_ledger_issue(approval.token_id, nonce):
+        raise RuntimeError("APPROVAL_TOKEN_USED: this approval token_id has already been handed to a runtime")
     data = approval.payload()
     data["transport"] = "atlas-approval-v1"
+    data["transport_nonce"] = nonce
     return json.dumps(data, separators=(",", ":"))
 
 
@@ -880,8 +992,10 @@ def _validate_approval_payload(data) -> dict:
         got = {k: data[k] for k in ("action_kind", "target_label", "url", "page_state_sha", "token_id")}
         for k in ("target_identity", "form_action", "form_method"):
             got[k] = data.get(k) or ""
+        got["transport_nonce"] = data.get("transport_nonce") or ""
         if not all(isinstance(v, str) and v.strip() for v in
-                   (got["action_kind"], got["target_label"], got["url"], got["page_state_sha"], got["token_id"])):
+                   (got["action_kind"], got["target_label"], got["url"], got["page_state_sha"], got["token_id"],
+                    got["transport_nonce"])):
             raise ValueError("approval fields must be non-empty strings")
         if not all(isinstance(got[k], str) for k in ("target_identity", "form_action", "form_method")):
             raise ValueError("approval identity fields must be strings")
@@ -915,12 +1029,19 @@ def _approval_from_stdin() -> dict | None:
         raise RuntimeError(f"APPROVAL_INVALID: malformed private approval transport ({e})") from e
 
 
+def _activate_runtime_approval(payload: dict) -> dict:
+    """Activate exactly one runtime for an issued transport; replaying the same transport fails closed."""
+    if not _approval_ledger_activate(payload["token_id"], payload["transport_nonce"]):
+        raise RuntimeError("APPROVAL_TOKEN_USED: this approval token_id has already activated a runtime")
+    return payload
+
+
 def _runtime_approval(approval, private_payload=None) -> dict | None:
     """Approval visible inside one script run: an explicit object, or validated one-time process-private transport."""
     if approval is not None:
-        return _validate_approval_payload(json.loads(_approval_transport(approval)))
+        return _activate_runtime_approval(_validate_approval_payload(json.loads(_approval_transport(approval))))
     if private_payload is not None:
-        return _decode_approval_transport(private_payload)
+        return _activate_runtime_approval(_decode_approval_transport(private_payload))
     return None
 
 
@@ -964,6 +1085,9 @@ _commit_state_for, _commit_state_set, _commit_state_reset = _commit_state_channe
 
 
 def _commit_error_text(reason: str, label: str) -> str:
+    if reason == "invalid_commit_target":
+        return ("COMMIT_BLOCKED: commit_with_approval accepts only a CSS/text selector or a real Playwright locator "
+                "belonging to the trusted page; the commit was cancelled before any key or click was exposed.")
     if reason == "state_mismatch":
         return ("APPROVAL_STATE_MISMATCH: the live URL, target identity, form action/method, target label or "
                 "page state no longer matches the approval; the commit was cancelled before any request was sent.")
@@ -1030,7 +1154,98 @@ def _record_commit_blocked(state: dict | None, payload: dict, reason: str) -> No
         return
     p = dict(payload)
     p["guard_reason"] = reason
-    state["blocked"].append(p)
+    if len(state["blocked"]) < 100:
+        state["blocked"].append(p)
+
+
+def _commit_url_parts(url: str):
+    try:
+        p = urllib.parse.urlsplit(url)
+        return (p.scheme.lower(), p.netloc.lower(), p.path or "/",
+                tuple(urllib.parse.parse_qsl(p.query, keep_blank_values=True)))
+    except Exception:  # noqa: BLE001 - an unparsable URL can never match an approved expectation
+        return ("", "", str(url), ())
+
+
+def _form_body_pairs(body: str):
+    try:
+        return tuple(urllib.parse.parse_qsl(body or "", keep_blank_values=True))
+    except Exception:  # noqa: BLE001
+        return (("__unparseable__", str(body)),)
+
+
+def _commit_submission_matches(spec: dict, method: str, url: str, body: str) -> bool:
+    if str(spec.get("method") or "").upper() != method.upper():
+        return False
+    if _commit_url_parts(str(spec.get("url") or "")) != _commit_url_parts(url):
+        return False
+    if method.upper() in ("GET", "HEAD", "OPTIONS"):
+        return True
+    return _form_body_pairs(str(spec.get("body") or "")) == _form_body_pairs(body or "")
+
+
+def _prune_commit_submissions(state: dict) -> None:
+    now = time.monotonic()
+    state["submissions"] = [s for s in state.get("submissions", []) if s.get("expires", 0) > now]
+
+
+def _register_commit_submission(state: dict, data: dict) -> dict:
+    """Remember one exact form/anchor request the browser guard has just re-checked, for one network write only."""
+    try:
+        method = str(data.get("method") or "").upper()
+        url = str(data.get("url") or "")
+        body = data.get("body")
+        payload = data.get("payload") if isinstance(data.get("payload"), dict) else {}
+        approved = bool(data.get("approved"))
+        if method not in ("GET", "POST", "PUT", "PATCH", "DELETE") or not url.startswith(("http://", "https://")):
+            raise ValueError("bad outgoing request expectation")
+        if not isinstance(body, str) or len(body) > 200000 or len(url) > 8000:
+            raise ValueError("oversized outgoing request expectation")
+        if approved and (not state.get("spent") or not state.get("payload")
+                         or not _commit_matches(state["payload"], payload)):
+            raise ValueError("outgoing request expectation does not match the consumed approval")
+        spec = {"method": method, "url": url, "body": body, "approved": approved, "payload": dict(payload),
+                "expires": time.monotonic() + 10}
+        with state["lock"]:
+            _prune_commit_submissions(state)
+            if len(state["submissions"]) >= 100:
+                raise ValueError("too many outgoing request expectations")
+            state["submissions"].append(spec)
+        return {"allow": True}
+    except Exception:  # noqa: BLE001 - any expectation transport failure must fail closed
+        return {"allow": False, "reason": "approval_unavailable"}
+
+
+def _take_commit_submission(state: dict, method: str, url: str, body: str) -> dict | None:
+    with state["lock"]:
+        _prune_commit_submissions(state)
+        for i, spec in enumerate(state.get("submissions", [])):
+            if _commit_submission_matches(spec, method, url, body):
+                return state["submissions"].pop(i)
+    return None
+
+
+def _pending_commit_submission(state: dict, approved_get: bool = False) -> dict | None:
+    with state["lock"]:
+        _prune_commit_submissions(state)
+        for spec in state.get("submissions", []):
+            if not approved_get or (spec.get("approved") and spec.get("method") == "GET"):
+                return dict(spec)
+    return None
+
+
+def _abort_commit_request(state: dict, route, reason: str, spec: dict | None = None) -> None:
+    req = route.request
+    payload = dict((spec or {}).get("payload") or {})
+    if not payload.get("page_state_sha"):
+        payload = {"action_kind": "commit", "target_label": "unapproved network write", "target_identity": "",
+                   "form_action": req.url, "form_method": req.method.lower(), "url": req.url,
+                   "page_state_sha": "0" * 64,
+                   "summary": f"commit: unapproved network write {req.method} {req.url}"}
+    payload["network_method"] = req.method
+    payload["network_url"] = req.url
+    _record_commit_blocked(state, payload, reason)
+    route.abort()
 
 
 COMMIT_GUARD_JS = r"""((approval, releaseKey, approvalEndpoint) => {
@@ -1177,28 +1392,105 @@ COMMIT_GUARD_JS = r"""((approval, releaseKey, approvalEndpoint) => {
     for (let n = walker.nextNode(); n; n = walker.nextNode()) out.push(n.nodeValue || '');
     return normFull(out.join(' '));
   };
+  const NAV_STEP = /^\W*(next|continue|next\s+step|continue\s+next|back|previous)\W*$/i;
+  const MUTATING_METHOD = /^(post|put|patch|delete)$/i;
+  const FINAL_FORM_RX = /(confirm|payment|purchase|order|booking|reservation|checkout|check\s*out|finish|complete|transfer|delete)/i;
+  const mutatingMethod = (m) => MUTATING_METHOD.test(String(m || 'get'));
+  const navigationStep = (c) => !!(c && NAV_STEP.test(labelOf(c)));
+  const formCommitContext = (f) => {
+    if (!f) return false;
+    const bits = [f.id || '', f.getAttribute('name') || '', f.className || '', f.getAttribute('action') || '',
+      visibleText(f).slice(0, 500)].join(' ');
+    return FINAL_FORM_RX.test(bits) || /account[^a-z0-9]{0,30}delete|delete[^a-z0-9]{0,30}account/i.test(bits);
+  };
+  const commitCause = (c, f) => {
+    const labelHit = hit(c);
+    if (labelHit) return labelHit;
+    const form = f || formOf(c) || (c && c.tagName === 'FORM' ? c : null);
+    if (!form) return null;
+    const isForm = c && c.tagName === 'FORM';
+    if (!isForm && c && !submitter(c)) return null;
+    const method = formBits(isForm ? form : (c || form))[1];
+    if (formCommitContext(form)) return labelOf(c) || labelOf(form) || 'commit form';
+    if (mutatingMethod(method) && !navigationStep(c)) return labelOf(c) || 'mutating form submission';
+    return null;
+  };
   const collectState = () => {
-    const fields = [], buttons = [], texts = [], badFrames = [];
+    const fields = [], buttons = [], texts = [], badFrames = [], forms = [], links = [];
+    const formKeys = new Map();
+    const resolveUrl = (value, doc) => {
+      try {
+        return new URL(value || '', (doc && doc.baseURI) || document.baseURI).href;
+      } catch (e) {
+        return String(value || '');
+      }
+    };
+    const ownerBits = (e) => {
+      const explicit = e.getAttribute('form') || '';
+      let owner = '';
+      try {
+        if (e.form) owner = formKeys.get(e.form) || 'external:' + domPath(e.form) + ':' + (e.form.id || '');
+      } catch (err) {}
+      return [owner, explicit];
+    };
     const visit = (root, prefix) => {
       let text = '';
       try { text = visibleText(root); } catch (e) {}
       if (text) texts.push(text);
+      for (const f of root.querySelectorAll('form')) {
+        const path = prefix + domPath(f);
+        let action = '', method = 'get';
+        try {
+          action = resolveUrl(f.action || f.getAttribute('action') || f.ownerDocument.location.href, f.ownerDocument);
+        } catch (e) {
+          action = String((f.getAttribute && f.getAttribute('action')) || '');
+        }
+        try { method = String(f.method || 'get').toLowerCase(); } catch (e) {}
+        const key = forms.length + '|' + path + '|' + (f.id || '');
+        formKeys.set(f, key);
+        forms.push([forms.length, path, f.id || '', f.getAttribute('name') || '', action, method]);
+      }
       for (const e of root.querySelectorAll('input, select, textarea')) {
+        const [owner, explicit] = ownerBits(e);
         fields.push([
           fields.length, prefix + domPath(e), e.tagName.toLowerCase(), e.getAttribute('type') || '',
           e.getAttribute('name') || '', e.id || '', e.getAttribute('aria-label') || '',
           e.tagName === 'SELECT' ? [...e.selectedOptions].map((o) => o.value) : String(e.value ?? ''),
-          !!e.checked, !!e.disabled, !!e.readOnly]);
+          !!e.checked, !!e.disabled, !!e.readOnly, owner, explicit]);
       }
-      for (const e of root.querySelectorAll('button[name]')) {
-        buttons.push([buttons.length, prefix + domPath(e), e.getAttribute('name') || '', String(e.value ?? ''),
-          String(e.getAttribute('type') || '').toLowerCase(), e.id || '', !!e.disabled]);
+      for (const e of root.querySelectorAll('button, input[type=submit], input[type=button], input[type=image]')) {
+        const [owner, explicit] = ownerBits(e);
+        let actionOverride = '', methodOverride = '', effectiveAction = '', effectiveMethod = '';
+        try {
+          if (e.hasAttribute('formaction')) actionOverride = e.formAction || e.getAttribute('formaction') || '';
+          if (e.hasAttribute('formmethod')) methodOverride = e.formMethod || e.getAttribute('formmethod') || '';
+          effectiveAction = actionOverride || (e.form ? (e.form.action || e.form.getAttribute('action') || '') : '');
+          effectiveAction = effectiveAction ? resolveUrl(effectiveAction, e.ownerDocument) : '';
+          effectiveMethod = String(methodOverride || (e.form ? e.form.method : '') || '').toLowerCase();
+        } catch (err) {}
+        buttons.push([buttons.length, prefix + domPath(e), e.tagName.toLowerCase(),
+          String(e.getAttribute('type') || '').toLowerCase(), e.getAttribute('name') || '', String(e.value ?? ''),
+          e.id || '', !!e.disabled, owner, explicit, actionOverride, effectiveAction,
+          methodOverride.toLowerCase(), effectiveMethod]);
+      }
+      for (const e of root.querySelectorAll('a[href], area[href]')) {
+        let href = '';
+        try { href = e.href || resolveUrl(e.getAttribute('href'), e.ownerDocument); } catch (err) {
+          href = String(e.getAttribute('href') || '');
+        }
+        links.push([links.length, prefix + domPath(e), e.tagName.toLowerCase(), href,
+          e.getAttribute('href') || '', e.getAttribute('target') || '']);
       }
       for (const e of root.querySelectorAll('*')) {
         if (e.shadowRoot) visit(e.shadowRoot, prefix + domPath(e) + '#shadow/');
         if (e.tagName !== 'IFRAME') continue;
         let doc = null, bad = false;
         try {
+          const rawSrc = e.getAttribute('src');
+          if (rawSrc) {
+            const frameOrigin = new URL(e.src || rawSrc, e.ownerDocument.baseURI).origin;
+            if (frameOrigin !== 'null' && frameOrigin !== e.ownerDocument.location.origin) bad = true;
+          }
           doc = e.contentDocument;
           if (!doc || !doc.documentElement) bad = true;
           else void doc.nodeType;
@@ -1210,7 +1502,7 @@ COMMIT_GUARD_JS = r"""((approval, releaseKey, approvalEndpoint) => {
       }
     };
     visit(document, '');
-    return {fields, buttons, text: normFull(texts.join(' ')), badFrames};
+    return {fields, buttons, forms, links, text: normFull(texts.join(' ')), badFrames};
   };
   const stateFor = (c) => {
     const targetLabel = labelOf(c);
@@ -1221,8 +1513,9 @@ COMMIT_GUARD_JS = r"""((approval, releaseKey, approvalEndpoint) => {
     const text = collected.text;
     const submitterBits = !c ? [] : [c.tagName.toLowerCase(), String(c.getAttribute('type') || '').toLowerCase(),
       c.getAttribute('name') || '', String(c.value ?? ''), targetIdentity];
-    const material = JSON.stringify(['atlas-commit-state-v3', url, targetLabel, targetIdentity,
-      formAction, formMethod, text, collected.fields, collected.buttons, submitterBits]);
+    const material = JSON.stringify(['atlas-commit-state-v4', url, targetLabel, targetIdentity,
+      formAction, formMethod, text, collected.forms, collected.fields, collected.buttons, collected.links,
+      submitterBits]);
     return {target_label: targetLabel, target_identity: targetIdentity, form_action: formAction,
       form_method: formMethod, url, page_state_sha: sha256(material), text,
       unsupported_frame_state: IN_CHILD_FRAME || collected.badFrames.length > 0, bad_frames: collected.badFrames};
@@ -1252,7 +1545,12 @@ COMMIT_GUARD_JS = r"""((approval, releaseKey, approvalEndpoint) => {
   };
   const samePayload = (a, b) => a && b && ['action_kind', 'target_label', 'target_identity', 'form_action',
     'form_method', 'url', 'page_state_sha'].every((k) => a[k] === b[k]);
-  const approvalMatches = (p) => approval && approval.action_kind === p.action_kind &&
+  const releaseProblem = (expected, live) => {
+    if (!expected || !live) return 'state_mismatch';
+    if (expected.unsupported_frame_state || live.unsupported_frame_state) return 'unsupported_frame_state';
+    return samePayload(expected, live) ? '' : 'state_mismatch';
+  };
+  const approvalMatches = (p) => approval && !p.unsupported_frame_state && approval.action_kind === p.action_kind &&
     approval.target_label === p.target_label && approval.url === p.url && approval.page_state_sha === p.page_state_sha &&
     ['target_identity', 'form_action', 'form_method'].every((k) => !approval[k] || approval[k] === p[k]);
   const localReason = (p) => {
@@ -1323,19 +1621,73 @@ COMMIT_GUARD_JS = r"""((approval, releaseKey, approvalEndpoint) => {
       if (submitBypass === bypass) submitBypass = null;
     }
   };
-  const pythonDecision = (p) => {
-    // A synchronous XHR is intentional: Python must atomically consume the one approval BEFORE the click or
-    // submit is released. The random endpoint is intercepted in-process by Playwright and never reaches the site.
+  const compactPayload = (p) => ({
+    action_kind: p.action_kind || 'commit', target_label: p.target_label || 'commit',
+    target_identity: p.target_identity || '', form_action: p.form_action || '', form_method: p.form_method || '',
+    url: p.url || '', page_state_sha: p.page_state_sha || '', summary: p.summary || '',
+    unsupported_frame_state: !!p.unsupported_frame_state});
+  const formPayload = (f, sub) => {
+    try {
+      const fd = sub ? new FormData(f, sub) : new FormData(f);
+      return new URLSearchParams(fd).toString();
+    } catch (e) {
+      try { return new URLSearchParams(new FormData(f)).toString(); } catch (err) { return null; }
+    }
+  };
+  const outgoingFor = (c, f, sub) => {
+    if (f) {
+      const control = sub || (submitter(c) && c.form === f ? c : null);
+      const bits = formBits(control || c || f);
+      const method = String(bits[1] || 'get').toLowerCase();
+      let url = bits[0] || String(location.href);
+      const data = formPayload(f, control);
+      if (data === null) return {method, url, body: null, kind: 'form'};
+      let body = '';
+      if (method === 'get') {
+        try {
+          const u = new URL(url, document.baseURI);
+          u.search = data;
+          url = u.href;
+        } catch (e) {}
+      } else {
+        body = data;
+      }
+      return {method, url, body, kind: 'form'};
+    }
+    if (c && c.tagName === 'A') {
+      let url = '';
+      try { url = c.href || new URL(c.getAttribute('href') || '', document.baseURI).href; } catch (e) {
+        url = String(c.getAttribute('href') || '');
+      }
+      return {method: 'GET', url, body: '', kind: 'anchor'};
+    }
+    return {method: '', url: '', body: '', kind: 'script'};
+  };
+  const pythonPost = (obj) => {
+    // A synchronous XHR is intentional: Python must atomically consume the one approval or register the exact
+    // outgoing request BEFORE the click/submit is released. The random endpoint never reaches the site.
     try {
       const x = new XMLHttpRequest();
       x.open('POST', approvalEndpoint, false);
       x.setRequestHeader('content-type', 'application/json');
-      x.send(JSON.stringify(p));
+      x.send(JSON.stringify(obj));
       if (x.status !== 200) return {allow: false, reason: 'approval_unavailable'};
       return JSON.parse(x.responseText || '{}');
     } catch (e) {
       return {allow: false, reason: 'approval_unavailable'};
     }
+  };
+  const pythonDecision = (p) => pythonPost(p);
+  const registerOutgoing = (c, f, sub, approved, p) => {
+    const req = outgoingFor(c, f, sub);
+    if (req.kind === 'anchor' && !/^https?:\/\//i.test(req.url || '')) return true;  // hash/javascript anchors send no HTTP write
+    if (!req.method || !req.url || req.body === null || !/^https?:\/\//i.test(req.url)) return false;
+    req.atlas_submission = 'expect';
+    req.approved = !!approved;
+    req.page_state_sha = (p && p.page_state_sha) || '';
+    req.payload = compactPayload(p || {});
+    const d = pythonPost(req);
+    return !!(d && d.allow);
   };
   const askPython = (c, p, kind) => {
     const d = pythonDecision(p);
@@ -1350,7 +1702,8 @@ COMMIT_GUARD_JS = r"""((approval, releaseKey, approvalEndpoint) => {
       value: (c) => payloadFor(c, 'api'), configurable: false, writable: false});
     Object.defineProperty(window, '__atlasCommitRelease', {
       value: (c, key, approvedPayload) => {
-        if (key !== releaseKey || !c || !approvedPayload || !approvalMatches(approvedPayload)) return false;
+        if (key !== releaseKey || !c || !approvedPayload || approvedPayload.unsupported_frame_state ||
+            !approvalMatches(approvedPayload)) return false;
         armRelease(c, Object.assign({}, approvedPayload), c.tagName === 'FORM' ? 'form' : 'click');
         return true;
       }, configurable: false, writable: false});
@@ -1362,15 +1715,23 @@ COMMIT_GUARD_JS = r"""((approval, releaseKey, approvalEndpoint) => {
       const r = release;
       release = null;
       const p = payloadFor(c, 'click');
-      if (!samePayload(r.payload, p)) {
-        report(p, 'state_mismatch');
+      const problem = releaseProblem(r.payload, p);
+      if (problem) {
+        report(p, problem);
         return stop(ev);
       }
-      activate(c, p, r);
+      if (submitter(c)) {
+        activate(c, p, r);
+        return;
+      }
+      if (!registerOutgoing(c, null, null, true, p)) {
+        report(p, 'approval_unavailable');
+        return stop(ev);
+      }
       return;
     }
-    const t = hit(c);
-    if (!t) return;
+    const cause = commitCause(c);
+    if (!cause) return;
     const p = payloadFor(c, 'click');
     stop(ev);  // even a matching approval is released by Python asynchronously, never by ambient JS state
     const reason = localReason(p);
@@ -1383,8 +1744,13 @@ COMMIT_GUARD_JS = r"""((approval, releaseKey, approvalEndpoint) => {
       const r = release;
       release = null;
       const p = payloadFor(r.control, 'submit');
-      if (!samePayload(r.payload, p)) {
-        report(p, 'state_mismatch');
+      const problem = releaseProblem(r.payload, p);
+      if (problem) {
+        report(p, problem);
+        return stop(ev);
+      }
+      if (!registerOutgoing(r.control, f, ev.submitter, true, p)) {
+        report(p, 'approval_unavailable');
         return stop(ev);
       }
       return;
@@ -1393,8 +1759,13 @@ COMMIT_GUARD_JS = r"""((approval, releaseKey, approvalEndpoint) => {
       const b = submitBypass;
       submitBypass = null;
       const p = payloadFor(b.control || b.submitter || f, 'submit');
-      if (!samePayload(b.payload, p)) {
-        report(p, 'state_mismatch');
+      const problem = releaseProblem(b.payload, p);
+      if (problem) {
+        report(p, problem);
+        return stop(ev);
+      }
+      if (!registerOutgoing(b.control || b.submitter || f, f, ev.submitter, true, p)) {
+        report(p, 'approval_unavailable');
         return stop(ev);
       }
       return;
@@ -1403,17 +1774,34 @@ COMMIT_GUARD_JS = r"""((approval, releaseKey, approvalEndpoint) => {
       const a = activation;
       activation = null;
       const p = payloadFor(a.submitter, 'submit');
-      if (!samePayload(a.payload, p)) {
-        report(p, 'state_mismatch');
+      const problem = releaseProblem(a.payload, p);
+      if (problem) {
+        report(p, problem);
+        return stop(ev);
+      }
+      if (!registerOutgoing(a.submitter, f, ev.submitter, true, p)) {
+        report(p, 'approval_unavailable');
         return stop(ev);
       }
       return;
     }
     activation = null;
     const s = ev.submitter || (f && f.querySelector && f.querySelector('button:not([type=button]):not([type=reset]), input[type=submit], input[type=image]'));
-    const c = control(s), t = c && hit(c);
-    if (!t) return;
-    const p = payloadFor(c, 'submit');
+    const c = control(s);
+    const cause = commitCause(c, f);
+    if (!cause) {
+      if (f && mutatingMethod(formBits(c || f)[1])) {
+        const target = c || f;
+        const p = payloadFor(target, 'submit');
+        if (!registerOutgoing(c, f, ev.submitter, false, p)) {
+          report(p, 'approval_unavailable');
+          return stop(ev);
+        }
+      }
+      return;
+    }
+    const target = c || f;
+    const p = payloadFor(target, 'submit');
     stop(ev);
     const reason = localReason(p);
     if (reason) return report(p, reason);
@@ -1457,27 +1845,70 @@ def run_in_browser(browser, run, approval=None, _approval_payload=None):
             ctx.route("**/*", _h)
         blocked = []
         approval_state = {"payload": approval_payload, "spent": False, "lock": threading.Lock(),
-                          "blocked": blocked, "release_key": ""}
-        if env.get("ATLAS_COMMIT_GUARD", "1") == "1":
-            guard_js, release_key, approval_endpoint = _commit_guard_js(approval_payload)
-            approval_state["release_key"] = release_key
-            ctx.expose_function("__atlasCommitBlocked", lambda t: blocked.append(t))
-            ctx.expose_function("__atlasCommitUsed", lambda t: _commit_mark_used(approval_state, t))
+                          "blocked": blocked, "release_key": "", "submissions": []}
+        guard_js, release_key, approval_endpoint = _commit_guard_js(approval_payload)
+        approval_state["release_key"] = release_key
+        ctx.expose_function("__atlasCommitBlocked", lambda t: blocked.append(t))
+        ctx.expose_function("__atlasCommitUsed", lambda t: _commit_mark_used(approval_state, t))
 
-            def _approval_route(route):
+        def _write_guard_route(route):
+            """Default-deny browser writes; only the exact request the guard re-checked may go out."""
+            req = route.request
+            try:
+                method = req.method.upper()
+                if urllib.parse.urlsplit(req.url).path == approval_endpoint:
+                    return route.fallback()
                 try:
-                    payload = json.loads(route.request.post_data or "{}")
-                    if not isinstance(payload, dict):
-                        raise ValueError("approval decision payload is not an object")
-                    decision = _commit_decision(approval_state, payload, consume=True)
-                except Exception:  # noqa: BLE001 - any transport failure must fail closed
-                    decision = {"allow": False, "reason": "approval_unavailable"}
-                route.fulfill(status=200, content_type="application/json", body=json.dumps(decision))
+                    body = req.post_data or ""
+                except Exception:  # noqa: BLE001 - an unreadable body can never match an approved write
+                    body = "\0"
+                spec = _take_commit_submission(approval_state, method, req.url, body)
+                if spec is not None:
+                    return route.fallback()
+                if method in ("GET", "HEAD", "OPTIONS"):
+                    nav = False
+                    try:
+                        nav = req.is_navigation_request() and req.frame.parent_frame is None
+                    except Exception:  # noqa: BLE001
+                        nav = False
+                    pending_get = _pending_commit_submission(approval_state, approved_get=True)
+                    if method == "GET" and nav and pending_get is not None:
+                        return _abort_commit_request(approval_state, route, "state_mismatch", pending_get)
+                    return route.fallback()
+                pending = _pending_commit_submission(approval_state)
+                return _abort_commit_request(approval_state, route,
+                                             "state_mismatch" if pending is not None else "no_approval", pending)
+            except Exception:  # noqa: BLE001 - the write guard itself must fail closed
+                with __import__("contextlib").suppress(Exception):
+                    _abort_commit_request(approval_state, route, "approval_unavailable")
 
-            ctx.route("**" + approval_endpoint, _approval_route)
-            ctx.add_init_script(guard_js)
+        def _approval_route(route):
+            try:
+                payload = json.loads(route.request.post_data or "{}")
+                if not isinstance(payload, dict):
+                    raise ValueError("approval decision payload is not an object")
+                if payload.get("atlas_submission") == "expect":
+                    decision = _register_commit_submission(approval_state, payload)
+                else:
+                    decision = _commit_decision(approval_state, payload, consume=True)
+            except Exception:  # noqa: BLE001 - any transport failure must fail closed
+                decision = {"allow": False, "reason": "approval_unavailable"}
+            route.fulfill(status=200, content_type="application/json", body=json.dumps(decision))
+
+        ctx.route("**/*", _write_guard_route)
+        ctx.route("**" + approval_endpoint, _approval_route)
+        ctx.add_init_script(guard_js)
         page = ctx.new_page()
         approval_state["page"] = page
+        approval_state["page_evaluate"] = page.evaluate
+        approval_state["page_locator"] = page.locator
+        try:
+            from playwright.sync_api import ElementHandle, Locator
+            approval_state["locator_first_property"] = Locator.first
+            approval_state["locator_element_handle"] = Locator.element_handle
+            approval_state["element_handle_click"] = ElementHandle.click
+        except Exception:  # noqa: BLE001 - commit_with_approval fails closed when these trusted methods are absent
+            pass
         # Model-written clicks/fills/waits default to Playwright's 30 s; a missing element then holds the whole
         # shot for 30 s before the repair can start. Navigation keeps 30 s (slow sites load, they don't vanish).
         act_ms = int(env.get("ATLAS_ACTION_TIMEOUT_MS", "10000") or 0)

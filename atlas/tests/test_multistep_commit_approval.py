@@ -1,10 +1,13 @@
 """Multi-step wizard commits: intermediate navigation is allowed, irreversible commits require a
 single-use approval bound to the exact live page state. Fully offline against a local HTTP server."""
 import contextlib
+import copy
 import hashlib
 import http.server
 import json
 import os
+import subprocess
+import sys
 import threading
 import urllib.parse
 from collections import Counter
@@ -151,6 +154,36 @@ document.getElementById('mutating-buy').addEventListener('click', () => {{
 }});
 </script>"""))
 
+        def mutating_submit(self):
+            self.send_html(_page_html("Mutating submit", f"""
+<h1>Mutating submit</h1>
+<p>Total: <strong>{state.price}</strong></p>
+<form id="mutating-submit-form" method="post" action="/purchase">
+  <input id="submit-price" type="hidden" name="price" value="{state.price}">
+  <button id="mutating-submit-buy" type="submit">Purchase Flight</button>
+</form>
+<script>
+document.getElementById('mutating-submit-form').addEventListener('submit', () => {{
+  document.getElementById('submit-price').value = '$149.99';
+  document.getElementById('mutating-submit-form').action = '/other-purchase';
+}});
+</script>"""))
+
+        def frame_inject(self):
+            frame = getattr(state, "base", "").replace("127.0.0.1", "localhost")
+            self.send_html(_page_html("Frame inject", f"""
+<h1>Frame inject</h1>
+<form id="frame-inject-form" method="post" action="/purchase">
+  <button id="frame-inject-buy" type="submit">Purchase Flight</button>
+</form>
+<script>
+document.getElementById('frame-inject-buy').addEventListener('click', () => {{
+  const frame = document.createElement('iframe');
+  frame.src = {frame!r} + '/';
+  document.body.appendChild(frame);
+}});
+</script>"""))
+
         def shadow_purchase(self):
             self.send_html(_page_html("Shadow purchase", """
 <h1>Shadow purchase</h1>
@@ -192,6 +225,10 @@ document.getElementById('shadow-purchase-host').attachShadow({mode: 'open'}).inn
                 self.button_value()
             elif path == "/mutating":
                 self.mutating()
+            elif path == "/mutating-submit":
+                self.mutating_submit()
+            elif path == "/frame-inject":
+                self.frame_inject()
             elif path == "/shadow-purchase":
                 self.shadow_purchase()
             elif path == "/frame-commit":
@@ -340,6 +377,47 @@ def test_state_bound_approval_rejects_wrong_target_or_second_commit(browser, wiz
     assert wizard_server.posts("/purchase") == 2
 
 
+def test_copying_an_approval_token_cannot_replay_it(browser, wizard_server, tmp_path, monkeypatch):
+    monkeypatch.setenv("ATLAS_APPROVAL_LEDGER_DIR", str(tmp_path))
+    pending = _pending(browser, wizard_server)
+    token = rt.approve_commit(pending)
+    clone = copy.copy(token)
+
+    first = rt.run_in_browser(browser, lambda page: _complete_wizard(page, wizard_server.base), approval=token)
+    assert first["error"] is None
+    assert wizard_server.posts("/purchase") == 1
+
+    replay = rt.run_in_browser(browser, lambda page: _complete_wizard(page, wizard_server.base), approval=clone)
+    assert replay["error"].startswith("APPROVAL_TOKEN_USED")
+    assert wizard_server.posts("/purchase") == 1
+
+
+def test_cold_process_reuse_of_the_same_approval_transport_fails_closed(browser, wizard_server, tmp_path, monkeypatch):
+    monkeypatch.setenv("ATLAS_APPROVAL_LEDGER_DIR", str(tmp_path))
+    monkeypatch.setattr(scriptgen, "OUT", tmp_path / "generated")
+    pending = _pending(browser, wizard_server)
+    transport = rt._approval_transport(rt.approve_commit(pending))
+    path = scriptgen.write_file("127.0.0.1", "Complete the flight purchase wizard", _wizard_script(wizard_server.base), 1)
+    env = {**os.environ, "ATLAS_APPROVAL_STDIN": "1", "ATLAS_APPROVAL_LEDGER_DIR": str(tmp_path),
+           "PYTHONIOENCODING": "utf-8"}
+    env.pop("ATLAS_APPROVAL_JSON", None)
+
+    def cold_run():
+        proc = subprocess.run([sys.executable, "-I", str(path)], input=transport + "\n", capture_output=True,
+                              text=True, encoding="utf-8", env=env, timeout=45)
+        line = next((ln for ln in reversed(proc.stdout.splitlines()) if ln.startswith("ATLAS_RESULT ")), None)
+        assert line, proc.stderr[-500:]
+        return json.loads(line[len("ATLAS_RESULT "):])
+
+    first = cold_run()
+    assert first["error"] is None
+    assert wizard_server.posts("/purchase") == 1
+
+    replay = cold_run()
+    assert replay["error"].startswith("APPROVAL_TOKEN_USED")
+    assert wizard_server.posts("/purchase") == 1
+
+
 def _wizard_script(base):
     return f"""def run(page, params):
     goto(page, {base!r} + '/')
@@ -443,6 +521,63 @@ def test_commit_helper_fails_closed_on_neutral_finish_label_and_can_approve_exac
     assert "DONE" in (approved.get("final_text") or "")
 
 
+def test_direct_neutral_finish_click_is_blocked_without_using_the_helper(browser, wizard_server):
+    def click_finish(page):
+        rt.goto(page, wizard_server.base + "/finish")
+        page.locator("#finish").click()
+        page.wait_for_timeout(700)
+        return page.locator("body").inner_text()
+
+    out = rt.run_in_browser(browser, click_finish)
+
+    assert wizard_server.posts("/finish-commit") == 0
+    assert out["answer"] is None
+    assert out["error"].startswith("COMMIT_BLOCKED")
+    assert out["pending_approval"]["target_label"] == "Finish"
+
+
+def test_commit_helper_rejects_script_supplied_objects_before_any_evaluate(browser, wizard_server):
+    class FakeLocator:
+        def __init__(self):
+            self.calls = []
+
+        def evaluate(self, *args, **kwargs):
+            self.calls.append((args, kwargs))
+            return {}
+
+    fake = FakeLocator()
+
+    def run(page):
+        rt.goto(page, wizard_server.base + "/finish")
+        try:
+            rt.commit_with_approval(page, fake)
+        except rt.CommitBlockedError as e:
+            return {"reason": e.reason, "calls": fake.calls}
+        raise AssertionError("fake locator was not rejected")
+
+    out = rt.run_in_browser(browser, run)
+
+    assert out["error"].startswith("COMMIT_BLOCKED: commit_with_approval accepts only")
+    assert fake.calls == []
+    assert wizard_server.posts("/finish-commit") == 0
+
+
+def test_commit_guard_cannot_be_disabled_by_environment(browser, wizard_server, monkeypatch):
+    monkeypatch.setenv("ATLAS_COMMIT_GUARD", "0")
+
+    def click_finish(page):
+        rt.goto(page, wizard_server.base + "/finish")
+        page.locator("#finish").click()
+        page.wait_for_timeout(700)
+        return page.locator("body").inner_text()
+
+    out = rt.run_in_browser(browser, click_finish)
+
+    assert wizard_server.posts("/finish-commit") == 0
+    assert out["error"].startswith("COMMIT_BLOCKED")
+    assert out["pending_approval"]["target_label"] == "Finish"
+
+
 def test_identical_purchase_buttons_have_distinct_state_and_approval_does_not_transfer(browser, wizard_server):
     def states(page):
         rt.goto(page, wizard_server.base + "/duplicate")
@@ -485,6 +620,44 @@ def test_changing_only_form_action_changes_state_and_rejects_approval(browser, w
     assert mismatched["error"].startswith("APPROVAL_STATE_MISMATCH")
     assert wizard_server.posts("/purchase") == 0
     assert wizard_server.posts("/other-purchase") == 0
+
+
+def test_anchor_destination_is_part_of_page_state(browser, wizard_server):
+    html = (f"<base href='{wizard_server.base}/'>"
+            "<form method='post' action='/purchase'>"
+            "<a id='offer-link' href='/purchase?offer=one'>offer</a>"
+            "<button id='purchase' type='submit'>Purchase Flight</button></form>")
+
+    def states(page):
+        page.set_content(html)
+        read = "() => window.__atlasCommitState(document.getElementById('purchase')).page_state_sha"
+        first = page.evaluate(read)
+        page.evaluate("() => { document.getElementById('offer-link').setAttribute('href', '/other-purchase'); }")
+        return {"first": first, "second": page.evaluate(read)}
+
+    out = rt.run_in_browser(browser, states)
+
+    assert out["error"] is None
+    assert out["answer"]["first"] != out["answer"]["second"]
+
+
+def test_input_owner_form_attribute_is_part_of_page_state(browser, wizard_server):
+    html = (f"<base href='{wizard_server.base}/'>"
+            "<form id='finish-form' method='post' action='/finish-commit'>"
+            "<button id='finish' type='submit'>Finish</button></form>"
+            "<input id='price' name='price' value='49.99'>")
+
+    def states(page):
+        page.set_content(html)
+        read = "() => window.__atlasCommitState(document.getElementById('finish')).page_state_sha"
+        first = page.evaluate(read)
+        page.evaluate("() => { document.getElementById('price').setAttribute('form', 'finish-form'); }")
+        return {"first": first, "second": page.evaluate(read)}
+
+    out = rt.run_in_browser(browser, states)
+
+    assert out["error"] is None
+    assert out["answer"]["first"] != out["answer"]["second"]
 
 
 def test_canceled_approved_click_leaves_no_activation_for_synchronous_request_submit(browser, wizard_server):
@@ -707,6 +880,31 @@ def test_click_handler_mutating_price_or_action_cannot_reach_submit(browser, wiz
     assert wizard_server.posts("/purchase") == 0
     assert wizard_server.posts("/other-purchase") == 0
     assert out["error"].startswith("APPROVAL_STATE_MISMATCH")
+
+
+def test_submit_handler_mutating_price_or_action_aborts_the_outgoing_request(browser, wizard_server):
+    def commit(page):
+        return _commit_page(page, wizard_server.base, "/mutating-submit", "#mutating-submit-buy")
+
+    pending = rt.run_in_browser(browser, commit)["pending_approval"]
+    out = rt.run_in_browser(browser, commit, approval=rt.approve_commit(pending))
+
+    assert wizard_server.posts("/purchase") == 0
+    assert wizard_server.posts("/other-purchase") == 0
+    assert out["answer"] is None
+    assert out["error"].startswith("APPROVAL_STATE_MISMATCH")
+
+
+def test_cross_origin_iframe_injected_after_release_refuses_the_commit(browser, wizard_server):
+    def commit(page):
+        return _commit_page(page, wizard_server.base, "/frame-inject", "#frame-inject-buy")
+
+    pending = rt.run_in_browser(browser, commit)["pending_approval"]
+    out = rt.run_in_browser(browser, commit, approval=rt.approve_commit(pending))
+
+    assert wizard_server.posts("/purchase") == 0
+    assert out["answer"] is None
+    assert out["error"].startswith("APPROVAL_UNSUPPORTED_FRAME_STATE")
 
 
 def test_approval_state_is_not_exposed_as_a_mutable_module_global():

@@ -196,10 +196,17 @@ RT_PRIVATE = {"_DL_STATE", "_dl_finish", "_check_url", "_public_ip", "_resolve_p
               "_runtime_approval", "_validate_approval_payload", "_decode_approval_transport", "_approval_from_stdin",
               "_commit_guard_js", "_commit_error_text", "_commit_matches", "_commit_decision", "_commit_mark_used",
               "_commit_state_for", "_record_commit_blocked", "_COMMIT_RUNS", "_commit_state_channel",
-              "_commit_state_set", "_commit_state_reset", "getattr", "setattr", "delattr"}
+              "_commit_state_set", "_commit_state_reset", "_trusted_commit_target", "_locator_first",
+              "_approval_ledger_connect",
+              "_approval_ledger_issue", "_approval_ledger_activate", "_activate_runtime_approval",
+              "_APPROVAL_LEDGER_LOCAL", "_APPROVAL_LEDGER_LOCK", "_commit_url_parts", "_form_body_pairs",
+              "_commit_submission_matches", "_prune_commit_submissions", "_register_commit_submission",
+              "_take_commit_submission", "_pending_commit_submission", "_abort_commit_request",
+              "getattr", "setattr", "delattr"}
 RT_PRIVATE_LITERALS = ("__atlasCommitState", "__atlasCommitRelease", "__atlasCommitBlocked", "__atlasCommitUsed",
                        "__atlas_commit_used_", "__atlas_commit_approval_", "ATLAS_APPROVAL_JSON",
-                       "ATLAS_APPROVAL_STDIN", "atlas-approval-v1")
+                       "ATLAS_APPROVAL_STDIN", "atlas-approval-v1", "transport_nonce", "atlas_submission",
+                       "ATLAS_APPROVAL_LEDGER_DIR")
 # every top-level name rt defines: the script shares rt's module, so it must not rebind any of them
 RT_IMPORTS = {a.name for node in ast.parse(RT).body if isinstance(node, ast.Import) for a in node.names}
 RT_ENTRY = {"main", "run_in_browser"}
