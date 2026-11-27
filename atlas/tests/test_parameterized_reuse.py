@@ -1,0 +1,367 @@
+"""End-to-end checks for deterministic reuse of parameterised shapes.
+
+A local HTTP catalogue is browsed by the real script runner. The model is fake and counts every call:
+the positive paths may verify the run (the verifier is mandatory) but must not pay a matcher or writer call.
+"""
+import ast
+import http.server
+import json
+import re
+import threading
+from urllib.parse import parse_qs, unquote, urlsplit
+
+import pytest
+
+from atlas import scriptgen as sg
+from atlas import store
+
+
+BOOKS = [
+    {"title": "Sharp Objects", "category": "Mystery", "price": "£18.20", "author": "Gillian Flynn"},
+    {"title": "Dark Places", "category": "Mystery", "price": "£25.50", "author": "Gillian Flynn"},
+    {"title": "The Silk Road", "category": "Science", "price": "£45.00", "author": "Peter Frankopan"},
+    {"title": "The Ages of Gaia", "category": "Science", "price": "£19.95", "author": "James Lovelock"},
+]
+
+
+def slug(text: str) -> str:
+    return re.sub(r"[^a-z0-9]+", "-", text.lower()).strip("-")
+
+
+def pounds(price: str) -> float:
+    return float(re.sub(r"[^0-9.]", "", price))
+
+
+def book_by_title(title: str, category: str | None = None) -> dict | None:
+    return next((b for b in BOOKS if b["title"].casefold() == title.casefold()
+                 and (category is None or b["category"].casefold() == category.casefold())), None)
+
+
+def first_under(category: str, maximum: str) -> str:
+    limit = float(re.sub(r"[^0-9.]", "", maximum))
+    hit = next((b for b in BOOKS if b["category"].casefold() == category.casefold() and pounds(b["price"]) <= limit), None)
+    return hit["title"] if hit else "No matching books"
+
+
+def product_html(book: dict) -> str:
+    return f"""<!doctype html><html><head><title>{book['title']}</title></head><body><main>
+<h1>{book['title']}</h1>
+<p class="price">{book['price']}</p>
+<p class="category">Category: {book['category']}</p>
+<p class="author">Author: {book['author']}</p>
+</main></body></html>"""
+
+
+def category_html(category: str, maximum: str) -> str:
+    answer = first_under(category, maximum)
+    rows = "".join(f"<li>{b['title']} — {b['price']}</li>" for b in BOOKS
+                   if b["category"].casefold() == category.casefold())
+    return f"""<!doctype html><html><head><title>{category} books</title></head><body><main>
+<h1>{category} books</h1>
+<p class="result-title">{answer}</p>
+<p>First match: {answer}</p>
+<p>Category: {category}</p>
+<p>Max price: {maximum}</p>
+<ul>{rows}</ul>
+</main></body></html>"""
+
+
+class CatalogueHandler(http.server.BaseHTTPRequestHandler):
+    def log_message(self, *args):
+        pass
+
+    def _html(self, body: str, status: int = 200):
+        data = body.encode("utf-8")
+        self.send_response(status)
+        self.send_header("Content-Type", "text/html; charset=utf-8")
+        self.send_header("Content-Length", str(len(data)))
+        self.end_headers()
+        self.wfile.write(data)
+
+    def do_GET(self):
+        parts = [unquote(x) for x in urlsplit(self.path).path.split("/") if x]
+        query = parse_qs(urlsplit(self.path).query)
+        if len(parts) == 3 and parts[0] == "product" and parts[2].endswith(".html"):
+            category, title_slug = parts[1], parts[2][:-5]
+            book = next((b for b in BOOKS if slug(b["category"]) == category and slug(b["title"]) == title_slug), None)
+            self._html(product_html(book) if book else "<h1>Not found</h1>", 200 if book else 404)
+        elif len(parts) == 2 and parts[0] == "book" and parts[1].endswith(".html"):
+            book = next((b for b in BOOKS if slug(b["title"]) == parts[1][:-5]), None)
+            self._html(product_html(book) if book else "<h1>Not found</h1>", 200 if book else 404)
+        elif len(parts) == 2 and parts[0] == "category" and parts[1].endswith(".html"):
+            category = parts[1][:-5].replace("-", " ").title()
+            maximum = (query.get("max") or ["0"])[0]
+            self._html(category_html(category, "£" + maximum))
+        else:
+            self._html("<h1>Local catalogue</h1><p>Books for deterministic reuse tests.</p>")
+
+
+@pytest.fixture(scope="module")
+def catalogue():
+    with http.server.ThreadingHTTPServer(("127.0.0.1", 0), CatalogueHandler) as server:
+        thread = threading.Thread(target=server.serve_forever, daemon=True)
+        thread.start()
+        yield f"http://127.0.0.1:{server.server_port}"
+        server.shutdown()
+        thread.join()
+
+
+def price2_code(base: str) -> str:
+    return ("def run(page, params):\n"
+            "    cat = params['category'].lower().replace(' ', '-')\n"
+            "    slug = params['title'].lower().replace(' ', '-')\n"
+            f"    goto(page, {base!r} + '/product/' + cat + '/' + slug + '.html')\n"
+            "    return read_field(page, 'p.price')")
+
+
+def price1_code(base: str) -> str:
+    return ("def run(page, params):\n"
+            "    slug = params['title'].lower().replace(' ', '-')\n"
+            f"    goto(page, {base!r} + '/book/' + slug + '.html')\n"
+            "    return read_field(page, 'p.price')")
+
+
+def filter_code(base: str) -> str:
+    return ("def run(page, params):\n"
+            "    cat = params['category'].lower().replace(' ', '-')\n"
+            "    maximum = re.sub(r'[^0-9.]', '', params['max_price'])\n"
+            f"    goto(page, {base!r} + '/category/' + cat + '.html?max=' + maximum)\n"
+            "    return read_field(page, 'p.result-title')")
+
+
+def author_code(base: str) -> str:
+    return ("def run(page, params):\n"
+            "    slug = params['title'].lower().replace(' ', '-')\n"
+            f"    goto(page, {base!r} + '/book/' + slug + '.html')\n"
+            "    return read_field(page, 'p.author').split(':', 1)[-1].strip()")
+
+
+def clean_phrase(text: str) -> str:
+    return text.strip().strip("'\"“”‘’").strip()
+
+
+def task_title(task: str) -> str | None:
+    quoted = re.search(r"book\s+[\"'“”‘’](.+?)[\"'“”‘’]", task, re.I)
+    if quoted:
+        return clean_phrase(quoted.group(1))
+    patterns = [
+        r"book\s+(.+?)\s+cost\s*\?",
+        r"book\s+(.+?)\s*\?\s*$",
+    ]
+    for pat in patterns:
+        m = re.search(pat, task, re.I)
+        if m:
+            return clean_phrase(m.group(1))
+    return None
+
+
+def task_category(task: str) -> str | None:
+    for pat in (r"in\s+the\s+(.+?)\s+category", r"first\s+(.+?)\s+book"):
+        m = re.search(pat, task, re.I)
+        if m:
+            return clean_phrase(m.group(1))
+    return None
+
+
+def task_max_price(task: str) -> str | None:
+    m = re.search(r"under\s*([£$€]?\s*\d+(?:\.\d+)?)", task, re.I)
+    return m.group(1).replace(" ", "") if m else None
+
+
+def extract_slots(task: str, kind: str) -> dict:
+    if kind == "price2":
+        return {"category": task_category(task) or "", "title": task_title(task) or ""}
+    if kind == "filter":
+        return {"category": task_category(task) or "", "max_price": task_max_price(task) or ""}
+    return {"title": task_title(task) or ""}
+
+
+def expected_answer(task: str) -> str | None:
+    title = task_title(task)
+    if "who wrote" in task.casefold() and title:
+        book = book_by_title(title)
+        return book and book["author"]
+    if "under" in task.casefold() and "first" in task.casefold():
+        category, maximum = task_category(task), task_max_price(task)
+        return first_under(category, maximum) if category and maximum else None
+    if title and "cost" in task.casefold():
+        book = book_by_title(title, task_category(task))
+        return book and book["price"]
+    return None
+
+
+def result(payload, usd=0.0):
+    return {"json": payload, "text": json.dumps(payload), "usd": usd, "latency_s": 0.0}
+
+
+class CountingModel:
+    """Fake writer/matcher plus an independent rule-based verifier implemented from the fixture data."""
+
+    def __init__(self, world):
+        self.world = world
+        self.calls = []
+
+    def __call__(self, model, system, user, **kw):
+        if system is sg.MATCHER:
+            self.calls.append("match")
+            return result(self.world.matcher(user.split("New task: ", 1)[1].split("\n", 1)[0])
+                          if self.world.matcher else {"key": "", "params": {}, "reason": "no fit"})
+        if system is sg.VERIFIER:
+            self.calls.append("verify")
+            verdict = self.verify(user)
+            return result(verdict, 0.0)
+        self.calls.append("write")
+        kind = "author" if "who wrote" in user.casefold() else self.world.shape_kind
+        code = {"price1": price1_code, "price2": price2_code, "filter": filter_code,
+                "author": author_code}[kind](self.world.base)
+        shape = {"price1": "price of the book {title}",
+                 "price2": "price of the book {title} in category {category}",
+                 "filter": "first {category} book under {max_price}",
+                 "author": "author of the book {title}"}[kind]
+        return result({"shape": shape, "params": extract_slots(self.world.current_task, kind), "code": code}, 0.0)
+
+    def verify(self, user: str) -> dict:
+        task = user.split("Task: ", 1)[1].split("\n", 1)[0]
+        line = user.split("Answer returned: ", 1)[1].split("\n", 1)[0]
+        try:
+            answer = ast.literal_eval(line)
+        except (SyntaxError, ValueError):
+            answer = None
+        page = user.split("Page text (headings first):\n", 1)[1]
+        expected = expected_answer(task)
+        ok = bool(expected and answer == expected and expected in page) and not self.world.reject_verifier
+        return {"verdict": "pass" if ok else "fail",
+                "answer_span": expected if ok else "",
+                "reason": "fixture data agrees" if ok else "fixture data rejects this answer",
+                "next": ""}
+
+
+class LocalWorld:
+    def __init__(self, monkeypatch, tmp_path, base):
+        self.base = base
+        self.site = urlsplit(base).netloc
+        self.tmp = tmp_path
+        self.shape_kind = "price1"
+        self.shape_key = ""
+        self.matcher = None
+        self.current_task = ""
+        self.reject_verifier = False
+        monkeypatch.setattr(store, "DB", tmp_path / "atlas.db")
+        monkeypatch.setattr(sg, "OUT", tmp_path / "generated")
+        real_write_file = sg.write_file
+
+        def write_file(site, task_text, code, shot):
+            safe_site = "fixture" if any(c in site for c in ":#") else site
+            return real_write_file(safe_site, task_text, code, shot)
+
+        monkeypatch.setattr(sg, "write_file", write_file)  # the ephemeral port is not a valid Windows path component
+        monkeypatch.setenv("ATLAS_HTTP", "0")
+        monkeypatch.setenv("ATLAS_PATCH", "0")
+        monkeypatch.setenv("ATLAS_MATCH_BATCH", "0")
+        monkeypatch.setenv("ATLAS_SPEC", "0")
+        monkeypatch.delenv("ATLAS_LOOK", raising=False)
+        self.map = {"site": self.site, "base_url": base + "/", "version": 1,
+                    "templates": [{"id": "page", "patterns": ["/{path}"], "regexes": [r"^/"],
+                                   "fields": [], "lists": [], "kv": []}],
+                    "connectors": [], "site_actions": [], "pages": [], "links": []}
+        monkeypatch.setattr(store, "get", lambda site, version=None: self.map if site == self.site else None)
+        monkeypatch.setattr(sg, "map_context", lambda *a, **kw: "MAP")
+        c = store.conn()
+        c.execute("INSERT INTO active VALUES (?, 1, 'now', 'test')", (self.site,))
+        c.commit()
+        self.model = CountingModel(self)
+        monkeypatch.setattr(sg.llm, "call", self.model)
+
+    def seed(self, kind: str, shape: str, slots: dict, example: str, answer: str) -> str:
+        self.shape_kind = kind
+        code = {"price1": price1_code, "price2": price2_code, "filter": filter_code}[kind](self.base)
+        path = sg.write_file("fixture", example, code, 1)  # a valid generated script; the map key never enters its name
+        key = store.save_shape(self.site, shape, "page", slots, str(path), sg.answer_sig(answer), example)
+        self.shape_key = key
+
+        def matcher(task: str, kind=kind, key=key):
+            return {"key": key, "params": extract_slots(task, kind), "reason": "fixture matcher"}
+
+        self.matcher = matcher
+        return key
+
+    def task(self, text: str) -> dict:
+        self.current_task = text
+        return {"id": "local", "site": self.site, "start_url": self.base + "/", "task": text}
+
+
+@pytest.fixture
+def world(monkeypatch, tmp_path, catalogue):
+    return LocalWorld(monkeypatch, tmp_path, catalogue)
+
+
+def seed_price2(world):
+    return world.seed("price2", "price of the book {title} in category {category}",
+                      {"category": "Mystery", "title": "Sharp Objects"},
+                      "In the Mystery category, what does the book 'Sharp Objects' cost?", "£18.20")
+
+
+def seed_price1(world):
+    return world.seed("price1", "price of the book {title}", {"title": "Sharp Objects"},
+                      "What does the book 'Sharp Objects' cost?", "£18.20")
+
+
+def seed_filter(world):
+    return world.seed("filter", "first {category} book under {max_price}",
+                      {"category": "Mystery", "max_price": "£20"},
+                      "Which is the first Mystery book under £20?", "Sharp Objects")
+
+
+def test_two_slot_category_and_title_reuses_shape_with_zero_matcher_and_writer_calls(world):
+    seed_price2(world)
+    got = sg.solve_script(world.task('In the Science category what does the book "The Silk Road" cost?'),
+                          "fake", max_writes=1, reuse=True)
+    assert got["verified"] and got["reuse"] == "shape" and got["answer"] == "£45.00"
+    assert got["params"] == {"category": "Science", "title": "The Silk Road"}
+    assert world.model.calls == ["verify"]
+
+
+def test_minor_rewording_multi_slot_reuses_shape_deterministically(world):
+    seed_price2(world)
+    got = sg.solve_script(world.task("How much does the book 'The Silk Road' cost in the Science category?"),
+                          "fake", max_writes=1, reuse=True)
+    assert got["verified"] and got["reuse"] in ("shape", "intent") and got["answer"] == "£45.00", got
+    assert got["params"] == {"category": "Science", "title": "The Silk Road"}
+    assert world.model.calls == ["verify"]
+
+
+def test_numeric_threshold_and_filter_slot_reuses_shape_deterministically(world):
+    seed_filter(world)
+    got = sg.solve_script(world.task("Which is the first science book, under £50?"), "fake",
+                          max_writes=1, reuse=True)
+    assert got["verified"] and got["reuse"] == "shape" and got["answer"] == "The Silk Road"
+    assert got["params"] == {"category": "science", "max_price": "£50"}
+    assert world.model.calls == ["verify"]
+
+
+def test_quote_and_case_variation_reuses_shape_without_matcher_call(world):
+    seed_price1(world)
+    got = sg.solve_script(world.task("WHAT DOES THE BOOK “the silk road” COST?"), "fake",
+                          max_writes=1, reuse=True)
+    assert got["verified"] and got["reuse"] == "shape" and got["answer"] == "£45.00"
+    assert got["params"] == {"title": "the silk road"}
+    assert world.model.calls == ["verify"]
+
+
+def test_different_intent_does_not_false_match_shape(world):
+    seed_price1(world)
+    world.matcher = lambda task: {"key": "", "params": {}, "reason": "different question kind"}
+    got = sg.solve_script(world.task("Who wrote the book 'Sharp Objects'?"), "fake", max_writes=1, reuse=True)
+    assert got["verified"] and got["answer"] == "Gillian Flynn"
+    assert got["reuse"] is None
+    assert "match" in world.model.calls and "write" in world.model.calls
+
+
+def test_new_slot_value_still_requires_verifier_no_false_accept(world):
+    seed_price1(world)
+    world.reject_verifier = True
+    got = sg.solve_script(world.task("What does the book 'The Silk Road' cost?"), "fake",
+                          max_writes=1, reuse=True)
+    assert not got["verified"] and got["answer"] is None
+    assert "£45.00" not in str(got.get("answer"))
+    assert world.model.calls.count("verify") >= 1
