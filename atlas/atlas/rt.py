@@ -730,6 +730,100 @@ PAGE_TEXT_JS = r"""() => {
   };
 }"""
 
+FRAME_ORIGIN_JS = r"""(() => {
+  try {
+    Object.defineProperty(window, "__atlasFrameOrigin", {
+      value: window.origin, configurable: false, enumerable: false, writable: false
+    });
+  } catch (e) {}
+})();"""
+
+FRAME_TEXT_JS = "() => ({origin: window.__atlasFrameOrigin, read: (" + PAGE_TEXT_JS + ")()})"
+
+
+def _origin_parts(url):
+    try:
+        p = urllib.parse.urlsplit(str(url or ""))
+        scheme = p.scheme.lower()
+        if scheme not in ("http", "https") or not p.hostname:
+            return None
+        return scheme, p.hostname.lower(), p.port or (443 if scheme == "https" else 80)
+    except Exception:  # noqa: BLE001
+        return None
+
+
+def _exact_origin_host(host):
+    if host == "localhost":
+        return True
+    try:
+        __import__("ipaddress").ip_address(host)
+        return True
+    except ValueError:
+        return False
+
+
+def _registrable_host(host):
+    parts = host.split(".")
+    two_level = {"co.uk", "ac.uk", "org.uk", "gov.uk", "com.au", "co.jp", "co.nz"}
+    return ".".join(parts[-3:]) if ".".join(parts[-2:]) in two_level else ".".join(parts[-2:])
+
+
+def _same_site_origin(a, b):
+    if not a or not b:
+        return False
+    if a == b:
+        return True
+    if _exact_origin_host(a[1]) or _exact_origin_host(b[1]):
+        return False
+    return _registrable_host(a[1]) == _registrable_host(b[1])
+
+
+def _eligible_frame_text(frame, main_origin):
+    try:
+        if frame.is_detached() or not main_origin:
+            return ""
+        frame_url = str(frame.url or "")
+        inherited = frame_url.lower() in ("about:srcdoc", "about:blank")
+        url_origin = _origin_parts(frame_url)
+        if not inherited and not (url_origin and _same_site_origin(main_origin, url_origin)):
+            return ""
+        d = frame.evaluate(FRAME_TEXT_JS) or {}
+        origin = _origin_parts(d.get("origin"))
+        if not origin or not _same_site_origin(main_origin, origin):
+            return ""
+        if not inherited and origin != url_origin:
+            return ""
+        read = d.get("read") or {}
+        NL = chr(10)
+        heads = NL.join(" ".join(h.split()) for h in read.get("headings") or [] if h.strip())
+        body = read.get("text", "")
+        return (heads + NL + body) if heads and body.strip() else (heads or body)
+    except Exception:  # noqa: BLE001
+        return ""
+
+
+def _same_site_frame_text(page):
+    try:
+        main_origin = _origin_parts(page.url)
+        frames = [f for f in page.frames if f != page.main_frame]
+    except Exception:  # noqa: BLE001
+        return ""
+    parts, left = [], 50000
+    for frame in frames:
+        if left <= 0:
+            break
+        text = _eligible_frame_text(frame, main_origin)
+        if not text.strip():
+            continue
+        sep = 2 if parts else 0
+        take = left - sep
+        if take <= 0:
+            break
+        part = text[:take]
+        parts.append(part)
+        left -= sep + len(part)
+    return (chr(10) + chr(10)).join(parts)[:50000]
+
 
 BLOCK_TYPES = {"image", "media", "font"}  # never needed to read a page; CSS stays (innerText depends on it)
 
@@ -780,7 +874,7 @@ COMMIT_GUARD_JS = r"""(() => {
 def run_in_browser(browser, run):
     """One task in a fresh context of an open browser (used by main() and by the warm worker, atlas/worker.py)."""
     env = __import__("os").environ
-    out = {"answer": None, "error": None, "final_url": None}
+    out = {"answer": None, "error": None, "final_url": None, "frame_text": ""}
     ss = env.get("ATLAS_STORAGE_STATE")  # signed-in runs: cookies from a temp file
     ctx = browser.new_context(user_agent=UA, **({"storage_state": ss} if ss else {}))
     try:
@@ -799,6 +893,7 @@ def run_in_browser(browser, run):
                 route.fulfill(response=resp, body=body)
             ctx.route("**/*", _h)
         blocked = []
+        ctx.add_init_script(FRAME_ORIGIN_JS)
         if env.get("ATLAS_COMMIT_GUARD", "1") == "1":
             ctx.expose_function("__atlasCommitBlocked", lambda t: blocked.append(str(t)[:120]))
             ctx.add_init_script(COMMIT_GUARD_JS)
@@ -862,6 +957,7 @@ def run_in_browser(browser, run):
             if arounds:
                 out["full_text"] = "\n...\n".join(arounds)
             out["final_title"] = page.title()
+            out["frame_text"] = _same_site_frame_text(page)
         except Exception:
             out["final_text"] = ""
         with __import__("contextlib").suppress(Exception):

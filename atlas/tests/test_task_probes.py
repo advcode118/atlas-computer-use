@@ -163,9 +163,6 @@ def test_download_link_is_discovered_and_guarded_script_downloads(base, page, br
     assert result["answer"] == "warehouse-stock.csv"
 
 
-@pytest.mark.xfail(strict=True, raises=ProbeFailure, reason=(
-    "rt.py:364-373 captures top-level page text only, so scriptgen.py:272-273 cannot ground iframe answers"
-))
 def test_iframe_answer_is_grounded_after_guarded_script_reads_it(base, browser):
     result = run_fixture_script(browser, f"{base}/iframe.html", """
         return page.frame_locator("iframe").locator("#carrier-status").inner_text()

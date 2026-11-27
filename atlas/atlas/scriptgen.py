@@ -386,8 +386,9 @@ def map_context(m: dict, task_text: str, start_url: str) -> str:
 
 
 def page_text(res: dict) -> str:
-    """Everything the run read on its final page: the 200,000-char CU read plus, on long pages, the whole body."""
-    return (res.get("final_text") or "") + ("\n" + res["full_text"] if res.get("full_text") else "")
+    """Everything the run read on its final page: top-level text, long-page evidence and same-site frame text."""
+    return ((res.get("final_text") or "") + ("\n" + res["full_text"] if res.get("full_text") else "")
+            + ("\n" + res["frame_text"] if res.get("frame_text") else ""))
 
 
 def answer_window(res: dict, limit: int, width: int = 1500) -> str:
@@ -426,9 +427,11 @@ def _downloads_text(res: dict) -> str:
 def observe_text(res: dict, limit: int = 6000) -> str:
     links = "\n".join(f"  [{t}] {h}" for t, h in (res.get("final_links") or [])[:60])
     ctl = ", ".join(res.get("final_controls") or [])
+    frame = (res.get("frame_text") or "")[:limit]
+    frames = f"Frame text (same-site iframes):\n{frame}\n" if frame else ""
     return (f"Final URL: {res.get('final_url')}\nTitle: {res.get('final_title')}\nError: {res.get('error')}\n"
             f"Answer returned: {_show(res.get('answer'))}\n{_downloads_text(res)}Links on the page:\n{links}\n"
-            f"Buttons/tabs: {ctl}\n"
+            f"Buttons/tabs: {ctl}\n{frames}"
             f"Page text (headings first):\n{(res.get('final_text') or '')[:limit]}" + answer_window(res, limit))
 
 
