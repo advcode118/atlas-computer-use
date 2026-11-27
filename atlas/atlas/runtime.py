@@ -335,14 +335,24 @@ def _strip_legacy_entrypoint(body: str) -> str:
     return LEGACY_MAIN_ENTRYPOINT_RX.sub("", body).strip()
 
 
+def _current_rt_sha() -> str:
+    rt_src = (Path(__file__).parent / "rt.py").read_text(encoding="utf-8")
+    return __import__("hashlib").sha256(rt_src.encode("utf-8")).hexdigest()[:16]
+
+
 def _confirmation_runtime_path(path: str) -> str:
-    """Rewrap a pre-confirmation generated script in the current runtime before any execution path can run it."""
+    """Rewrap any cached script whose embedded runtime is not exactly the current rt.py digest."""
     p = Path(path)
     try:
         src = p.read_text(encoding="utf-8")
     except OSError:
         return str(p)
-    if "_install_action_interception" in src or "# --- end helpers ---" not in src:
+    rt_src = (Path(__file__).parent / "rt.py").read_text(encoding="utf-8")
+    rt_sha = __import__("hashlib").sha256(rt_src.encode("utf-8")).hexdigest()[:16]
+    marker = f"# ATLAS_RT_SHA: {rt_sha}"
+    if src.startswith(marker + "\n"):
+        return str(p)
+    if "# --- end helpers ---" not in src:
         return str(p)
     body = _strip_legacy_entrypoint(src.split("# --- end helpers ---")[-1].split("_OBS_JS =")[0].strip())
     if "def run" not in body:
@@ -354,8 +364,7 @@ def _confirmation_runtime_path(path: str) -> str:
                "def run(page):\n"
                "    return _atlas_original_run(page, PARAMS) if _atlas_original_run.__code__.co_argcount >= 2 else _atlas_original_run(page)\n\n\n"
                'if __name__ == "__main__":\n    main(run)\n')
-    rt_src = (Path(__file__).parent / "rt.py").read_text(encoding="utf-8")
-    text = "# Re-wrapped with the current human-confirmed-action runtime.\n" + rt_src + "\n\n" + body + wrapper
+    text = marker + "\n# Re-wrapped with the current human-confirmed-action runtime.\n" + rt_src + "\n\n" + body + wrapper
     if not upgraded.exists() or upgraded.read_text(encoding="utf-8") != text:
         upgraded.write_text(text, encoding="utf-8", newline="")
     return str(upgraded)

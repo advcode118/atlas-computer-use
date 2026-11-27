@@ -602,6 +602,12 @@ def save_shape(site: str, shape: str, template: str | None, slots: dict, path: s
     means first insert only, enforced with a non-overwriting insert on both backends."""
     k = shape_key(shape, template, slots)
     code = read_code(path)
+    try:  # last-line protection for callers that bypass scriptgen's save path
+        from .scriptgen import has_credential_literal, model_payload
+        if code is not None and has_credential_literal(model_payload(code)):
+            return None
+    except Exception:  # noqa: BLE001 - during early module imports the normal scriptgen checks are authoritative
+        pass
     with tx() as c:
         q = "SELECT code, map_version FROM shapes WHERE site=? AND shape_key=?"
         if isinstance(c, PG):

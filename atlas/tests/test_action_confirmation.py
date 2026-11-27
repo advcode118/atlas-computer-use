@@ -24,9 +24,15 @@ class ActionHandler(http.server.BaseHTTPRequestHandler):
         self.end_headers()
         self.wfile.write(data)
 
+    def redirect(self, location):
+        self.send_response(302)
+        self.send_header("Location", location)
+        self.send_header("Content-Length", "0")
+        self.end_headers()
+
     def do_GET(self):
         path = urlsplit(self.path).path
-        if path in ("/add_to_cart", "/cart/add", "/logout", "/checkout", "/pay", "/orders", "/delete"):
+        if path in ("/add_to_cart", "/add-to-cart/1", "/cart/add", "/logout", "/checkout", "/pay", "/orders", "/delete"):
             self.server.counts[path] = self.server.counts.get(path, 0) + 1
         if path == "/":
             self.html("""
@@ -100,6 +106,45 @@ onclick="event.preventDefault(); fetch('/cart/add?id=9', {method:'POST'})">Add t
 <h1>Search</h1><form method='GET' action='/search'><input id='sq' name='q' value='{q}'>
 <button id='search-button' type='submit'>Search</button></form><p id='results'>Results for {q}</p>
 """)
+        elif path == "/redirect-page":
+            self.html("""<h1>Redirect</h1><a id='go' href='/redirect-checkout'>go</a>
+<a id='go-mid' href='/redirect-mid'>go mid</a><a id='go-add' href='/redirect-add'>go add</a>""")
+        elif path == "/redirect-checkout":
+            self.redirect("/checkout")
+        elif path == "/redirect-mid":
+            self.redirect("/mid")
+        elif path == "/mid":
+            self.redirect("/checkout")
+        elif path == "/redirect-add":
+            self.redirect("/add-to-cart/1")
+        elif path == "/login-redirect-form":
+            self.html("""<h1>Sign in</h1><form method='post' action='/login-redirect'>
+<input name='username' value='alice'><input type='password' name='password' value='hunter2'>
+<button id='login-button' type='submit'>Log in</button></form>""")
+        elif path == "/dashboard":
+            cookie = self.headers.get("Cookie") or ""
+            session = "has-session" if "session=abc" in cookie else "no-session"
+            self.html(f"<h1>Dashboard</h1><p id='session'>{session}</p>")
+        elif path == "/json":
+            data = b'{"items": []}'
+            self.send_response(200)
+            self.send_header("Content-Type", "application/json")
+            self.send_header("Content-Length", str(len(data)))
+            self.end_headers()
+            self.wfile.write(data)
+        elif path == "/json-redirect-checkout":
+            self.redirect("/checkout")
+        elif path == "/json-redirect-add":
+            self.redirect("/add-to-cart/1")
+        elif path == "/tamper-form":
+            self.html("""<h1>Cart</h1><form method='post' action='/cart/update'><input id='qty' name='qty' value='1'>
+<button id='update' type='submit'>Update cart</button></form><script>
+document.querySelector('form').addEventListener('submit', () => { document.querySelector('#qty').value = '9' })
+</script>""")
+        elif path == "/frame-post":
+            self.html("<h1>Outer</h1><iframe src='/frame-inner'></iframe>")
+        elif path == "/frame-inner":
+            self.html("<h1>Inner frame</h1><form method='post' action='/cart/update'><input name='qty' value='1'></form>")
         elif path == "/drift":
             self.html("""
 <h1>Drifting shop</h1><button id='add1' onclick="fetch('/cart/add?id=1',{method:'POST'})">Add to cart</button>
@@ -122,6 +167,12 @@ onclick="event.preventDefault(); fetch('/cart/add?id=9', {method:'POST'})">Add t
         elif path == "/login":
             self.server.counts["/login-invalid"] = self.server.counts.get("/login-invalid", 0) + 1
             self.html("<h1>Sign in</h1><p id='login-message'>Your password is invalid!</p>")
+        elif path == "/login-redirect":
+            self.send_response(302)
+            self.send_header("Location", "/dashboard")
+            self.send_header("Set-Cookie", "session=abc; Path=/")
+            self.send_header("Content-Length", "0")
+            self.end_headers()
         elif path in ("/checkout", "/order", "/pay", "/purchase"):
             self.html("<h1>committed</h1>")
         else:
@@ -214,9 +265,9 @@ def test_approved_cart_additions_require_two_distinct_confirmations(browser, ser
     assert out["error"] is None, out
     assert out["answer"] == "2"
     assert server.counts["/cart/add"] == 2
-    assert len(requests) == 2
-    assert requests[0]["nonce"] != requests[1]["nonce"]
-    assert len(out["approved_actions"]) == 2
+    assert len(requests) == 4  # each JS-only click needs its DOM approval plus the exact network approval
+    assert requests[0]["nonce"] != requests[2]["nonce"]
+    assert len(out["approved_actions"]) == 4
     assert all(a["action_kind"] == "cart_add" for a in out["approved_actions"])
 
 
@@ -300,9 +351,9 @@ def test_replayed_nonce_fails_closed_and_does_not_repeat_mutation(browser, serve
     saved = []
 
     def confirm(req):
-        if not saved:
+        if len(saved) < 2:  # approve the first DOM action and its exact network write, then replay the stale nonce
             saved.append(approve_action(req))
-            return saved[0]
+            return saved[-1]
         return saved[0]
 
     def body(page):
@@ -398,7 +449,7 @@ def test_warm_worker_bridges_confirmation_without_mutation_before_approval(brows
     assert out["error"] is None, out
     assert out["answer"] == "1"
     assert server.counts["/cart/add"] == 1
-    assert len(requests) == 1
+    assert len(requests) == 2
     assert out["approved_actions"][0]["action_kind"] == "cart_add"
 
     again = runtime.run_script(str(path), timeout=30, params={"base": base})
@@ -415,7 +466,7 @@ def test_cold_subprocess_bridges_confirmation_without_mutation_before_approval(b
     assert out["error"] is None, out
     assert out["answer"] == "1"
     assert server.counts["/cart/add"] == 1
-    assert len(requests) == 1
+    assert len(requests) == 2
 
 
 def test_preconfirmation_script_is_rewrapped_for_warm_and_cold_runs(tmp_path, monkeypatch, server, base):
@@ -427,7 +478,7 @@ def test_preconfirmation_script_is_rewrapped_for_warm_and_cold_runs(tmp_path, mo
     res = runtime.run_script(str(old), params={"base": base}, timeout=20, confirm_action=approving(requests))
     assert res["error"] is None, res
     assert server.counts["/cart/add"] == 1
-    assert len(requests) == 1
+    assert len(requests) == 2
     assert res.get("warm") is True
 
     server.counts.clear()
@@ -436,7 +487,7 @@ def test_preconfirmation_script_is_rewrapped_for_warm_and_cold_runs(tmp_path, mo
     res = runtime.run_script(str(old), params={"base": base}, timeout=20, confirm_action=approving(requests))
     assert res["error"] is None, res
     assert server.counts["/cart/add"] == 1
-    assert len(requests) == 1
+    assert len(requests) == 2
     assert "warm" not in res
 
 
@@ -757,6 +808,158 @@ def test_request_submit_select_and_locator_type_are_intercepted(browser, server,
     assert out["pending_approval"]["operation"] == "type"
 
 
+def test_redirect_hops_cannot_reach_hard_or_mutating_destinations(browser, server, base):
+    for start, destination, error in (("/redirect-checkout", "/checkout", "COMMIT_BLOCKED"),
+                                      ("/redirect-mid", "/checkout", "COMMIT_BLOCKED"),
+                                      ("/redirect-add", "/add-to-cart/1", "ACTION_APPROVAL_REQUIRED")):
+        def body(page, start=start):
+            page.goto(base + start)
+            page.wait_for_timeout(300)
+
+        out = run_body(browser, body)
+        assert error in out["error"]
+        assert server.counts.get(destination, 0) == 0
+        server.counts.clear()
+
+
+def test_login_redirect_still_preserves_set_cookie(browser, server, base):
+    requests = []
+
+    def body(page):
+        page.goto(base + "/login-redirect-form")
+        page.click("#login-button")
+        page.wait_for_selector("#session")
+        return page.locator("#session").inner_text()
+
+    out = run_body(browser, body, approving(requests))
+    assert out["error"] is None, out
+    assert out["answer"] == "has-session"
+    assert server.counts["/login-redirect"] == 1
+    assert len(requests) == 1  # the exact approved form submission consumes its DOM allowance; no redirect re-prompt
+
+
+def test_http_json_redirect_hops_are_blocked_before_destination(server, base):
+    assert rt.http_json(base + "/json") == {"items": []}
+    with pytest.raises(RuntimeError, match="COMMIT_BLOCKED"):
+        rt.http_json(base + "/json-redirect-checkout")
+    with pytest.raises(RuntimeError, match="ACTION_APPROVAL_REQUIRED"):
+        rt.http_json(base + "/json-redirect-add")
+    assert server.counts.get("/checkout", 0) == 0
+    assert server.counts.get("/add-to-cart/1", 0) == 0
+
+
+def test_network_binary_hashes_and_multipart_passwords_never_leak():
+    first = rt._network_body_summary(b"\xff\x00\x01abc", "application/octet-stream")
+    second = rt._network_body_summary(b"\xff\x00\x02abc", "application/octet-stream")
+    assert first["sha256"] != second["sha256"]
+    assert first["length"] == second["length"] == 6
+    assert first["preview"]["redacted"] is True
+    boundary = "abc123"
+    body = (f"--{boundary}\r\nContent-Disposition: form-data; name=\"password\"\r\n\r\nhunter2\r\n"
+            f"--{boundary}--\r\n").encode()
+    summary = rt._network_body_summary(body, f"multipart/form-data; boundary={boundary}")
+    rendered = json.dumps(summary)
+    assert "hunter2" not in rendered
+    assert summary["preview"]["redacted"] is True
+
+
+def test_form_allowance_binds_successful_fields_and_tampering_fails_closed(browser, server, base):
+    requests = []
+
+    def confirm(req):
+        requests.append(json.loads(json.dumps(req)))
+        return approve_action(req) if len(requests) == 1 else None
+
+    def body(page):
+        page.goto(base + "/tamper-form")
+        page.click("#update")
+        page.wait_for_timeout(300)
+
+    out = run_body(browser, body, confirm)
+    assert "APPROVAL_STATE_MISMATCH" in out["error"]
+    assert server.counts.get("/cart/update", 0) == 0
+    assert len(requests) == 1
+
+
+def test_iframe_network_request_binds_frame_state_and_drift_aborts(browser, server, base):
+    requests = []
+
+    def body(page):
+        page.goto(base + "/frame-post")
+        page.wait_for_selector("iframe")
+        page.frames[1].evaluate("() => fetch('/cart/update', {method: 'POST', body: 'qty=1'}).catch(() => {})")
+        page.wait_for_timeout(300)
+
+    out = run_body(browser, body, approving(requests))
+    assert out["error"] is None, out
+    assert requests[0]["url"].endswith("/frame-inner")
+    assert "Inner frame" in requests[0]["summary"] or requests[0]["title"] == "Action shop"
+
+    requests.clear()
+    server.counts.clear()
+    holder = {}
+
+    def drift_confirm(req):
+        requests.append(json.loads(json.dumps(req)))
+        holder["page"].evaluate("document.body.insertAdjacentHTML('beforeend', '<p>changed while deciding</p>')")
+        return approve_action(req)
+
+    def drift(page):
+        holder["page"] = page
+        page.goto(base + "/drift")
+        page.evaluate("() => fetch('/cart/add?id=1', {method: 'POST'}).catch(() => {})")
+        page.wait_for_timeout(300)
+
+    out = run_body(browser, drift, drift_confirm)
+    assert "APPROVAL_STATE_MISMATCH" in out["error"]
+    assert server.counts == {}
+
+
+def test_credential_literals_are_not_saved_or_replayed(tmp_path, monkeypatch):
+    monkeypatch.setattr(store, "DB", tmp_path / "atlas.db")
+    monkeypatch.setattr(store, "DB_URL", None)
+    script = tmp_path / "login.py"
+    script.write_text("def run(page, params):\n    page.fill('#password', 'hunter2')\n    return 'ok'\n", encoding="utf-8")
+    assert scriptgen.has_credential_literal(script.read_text(encoding="utf-8")) is True
+    key = store.save_shape("example.test", "log in", "https://example.test/login", {}, str(script), {"answer_hash": "x"}, "log in", {})
+    assert key is None
+    assert scriptgen.credential_binding_error(script.read_text(encoding="utf-8"), {}, "log in") is not None
+    parameterized = "def run(page, params):\n    page.fill('#password', params['password'])\n    return 'ok'\n"
+    assert scriptgen.has_credential_literal(parameterized) is False
+
+
+def test_exact_runtime_digest_marker_controls_rewrap(tmp_path, monkeypatch):
+    monkeypatch.setattr(scriptgen, "OUT", tmp_path / "scripts")
+    path = action_script(tmp_path, monkeypatch)
+    src = path.read_text(encoding="utf-8")
+    assert src.startswith(scriptgen.RT_SHA_MARKER)
+    assert scriptgen.confirmation_ready_script(path, "example.test", "add one") == path
+    stale = tmp_path / "stale.py"
+    stale.write_text(src.replace(scriptgen.RT_SHA_MARKER, "# ATLAS_RT_SHA: stale", 1), encoding="utf-8")
+    upgraded = Path(scriptgen.confirmation_ready_script(stale, "example.test", "add one")).read_text(encoding="utf-8")
+    assert upgraded.startswith(scriptgen.RT_SHA_MARKER)
+    runtime_upgraded = Path(runtime._confirmation_runtime_path(str(stale))).read_text(encoding="utf-8")
+    assert runtime_upgraded.startswith(scriptgen.RT_SHA_MARKER)
+
+    legacy_one = tmp_path / "legacy-one-arg.py"
+    legacy_one.write_text("""# old helpers
+# --- end helpers ---
+
+
+def run(page):
+    return page.locator('h1').inner_text()
+
+
+if __name__ == "__main__":
+    main(run)
+""", encoding="utf-8")
+    ready = scriptgen.confirmation_ready_script(legacy_one, "example.test", "read the heading")
+    assert ready is not None
+    ready_src = Path(ready).read_text(encoding="utf-8")
+    assert ready_src.startswith(scriptgen.RT_SHA_MARKER)
+    assert ready_src.count('if __name__ == "__main__"') == 1
+
+
 def test_service_workers_are_blocked_and_simulation_never_follows_write_redirects():
     src = open(rt.__file__, encoding="utf-8").read()
     assert 'service_workers="block"' in src
@@ -869,5 +1072,9 @@ def test_action_task_scoring_requires_an_executed_confirmed_action():
     task = {"truth": ["2"], "kind": "action"}
     assert module.correct_for_task(task, "2", {"last_run": {}}) is False
     assert module.correct_for_task(task, "wrong", {"last_run": {"approved_actions": [{"action_kind": "cart_add"}]}}) is False
-    assert module.correct_for_task(task, "2", {"last_run": {"approved_actions": [{"action_kind": "cart_add"}]}}) is True
+    assert module.correct_for_task(task, "2", {"last_run": {"approved_actions": [{"action_kind": "cart_add"}]}}) is False
+    assert module.correct_for_task(task, "2", {"last_run": {"approved_actions": [{"action_kind": "cart_add", "submitted": True}]}}) is True
+    login_task = {"truth": ["2"], "category": "action", "shape": "login", "id": "login-1"}
+    assert module.correct_for_task(login_task, "2", {"last_run": {"approved_actions": [{"action_kind": "cart_add", "submitted": True}]}}) is False
+    assert module.correct_for_task(login_task, "2", {"last_run": {"approved_actions": [{"action_kind": "login", "submitted": True}]}}) is True
     assert module.correct_for_task({"truth": ["2"], "kind": "read"}, "2", {"last_run": {}}) is True

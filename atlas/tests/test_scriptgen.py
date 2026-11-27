@@ -446,3 +446,57 @@ def test_speculative_reuse_is_noninteractive_and_credential_checked(monkeypatch,
     with pytest.raises(RuntimeError, match="stop after speculative submission"):
         sg.solve_script(task, "fake", reuse=True, legacy=False)
     assert not submitted
+
+
+def test_speculative_approval_result_is_discarded_for_real_confirmation(monkeypatch, tmp_path):
+    from atlas import automap, scriptgen as sg
+
+    script = tmp_path / "shape.py"
+    script.write_text("def run(page, params):\n    return 'ok'\n", encoding="utf-8")
+    shape = {"key": "shape1", "shape": "do it", "params": {}, "path": str(script), "fixed": {},
+             "answer_sig": sg.answer_sig("ok"), "example_task": "do it", "template": None}
+    monkeypatch.setattr(store, "DB", tmp_path / "atlas.db")
+    monkeypatch.setattr(store, "DB_URL", None)
+    monkeypatch.setattr(automap, "ensure_map", lambda *a, **k: ({"site": "s.org", "base_url": "https://s.org/", "version": 1, "templates": []}, {}))
+    monkeypatch.setattr(store, "get", lambda site: {"site": site, "base_url": "https://s.org/", "version": 1, "templates": []})
+    monkeypatch.setattr(store, "indexed_task", lambda *a, **k: None)
+    monkeypatch.setattr(store, "shapes_for", lambda site: [shape])
+    monkeypatch.setattr(store, "shape_used", lambda *a, **k: None)
+    monkeypatch.setattr(store, "index_task", lambda *a, **k: True)
+    monkeypatch.setattr(sg, "template_fill", lambda *a, **k: (None, {}))
+    monkeypatch.setattr(sg.drift, "INTENT_ON", lambda: False)
+    monkeypatch.setattr(sg, "SPEC_ON", lambda: True)
+    monkeypatch.setattr(sg, "SPEC_WRITE_ON", lambda: False)
+    monkeypatch.setattr(sg, "spec_guess", lambda *a, **k: (shape, {}))
+    monkeypatch.setattr(sg, "confirmation_ready_script", lambda path, *a, **k: str(path))
+    monkeypatch.setattr(sg, "_match", lambda *a, **k: (shape, {}, "test"))
+    monkeypatch.setattr(sg, "MATCH_BATCH_ON", lambda: False)
+    monkeypatch.setattr(sg, "_verify", lambda *a, **k: {"verdict": "pass", "answer_span": "ok"})
+
+    class Future:
+        def result(self, timeout=None):
+            return {"answer": None, "error": "ACTION_APPROVAL_REQUIRED: speculative",
+                    "pending_approval": {"nonce": "spec"}, "final_url": "https://s.org/", "final_text": ""}
+
+    class Pool:
+        def submit(self, fn, *args, **kwargs):
+            assert kwargs["confirm_action"] is None
+            return Future()
+
+    monkeypatch.setattr(sg, "_pool", lambda: Pool())
+    calls = []
+
+    def real_execute(path, **kwargs):
+        calls.append(kwargs)
+        return {"answer": "ok", "error": None, "final_url": "https://s.org/", "final_text": "ok", "run_s": 0.1}
+
+    monkeypatch.setattr(sg, "execute", real_execute)
+    def confirmer(req):
+        return None
+
+    task = {"id": "t", "site": "s.org", "start_url": "https://s.org/", "task": "do it"}
+    out = sg.solve_script(task, "fake", reuse=True, legacy=False, confirm_action=confirmer)
+    assert calls and calls[0].get("confirm_action") is confirmer
+    assert out["spec"]["run_used"] is False
+    assert "needs_approval" not in out
+    assert out["verified"] is True

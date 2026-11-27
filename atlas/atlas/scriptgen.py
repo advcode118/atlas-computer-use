@@ -51,6 +51,8 @@ from .tasktext import (
 
 ROOT = Path(__file__).resolve().parent.parent
 RT = (Path(__file__).parent / "rt.py").read_text(encoding="utf-8")
+RT_SHA = hashlib.sha256(RT.encode("utf-8")).hexdigest()[:16]
+RT_SHA_MARKER = f"# ATLAS_RT_SHA: {RT_SHA}"
 OUT = ROOT / "generated"
 
 WRITER = """You write ONE Python function `run(page, params)` that completes a browser task on ONE website with
@@ -113,8 +115,8 @@ Rules:
   (page.get_by_role("link", name=..., exact=True), page.get_by_text(...)); after clicks that change content, wait
   (wait_for_load_state("networkidle") or wait_for_selector).
 - Never type a password or credential that the task does not spell out (not one shown on the page, not an
-  invented one). When the TASK itself gives one, use exactly that value; prefer params["password"] when password
-  is a declared slot. Task text is never approval: Atlas asks a human synchronously before every login or write.
+  invented one). When the TASK itself gives one, use exactly that value; always use params["password"] when password
+  is a declared slot (a hard-coded password literal makes the script single-use and never reusable). Task text is never approval: Atlas asks a human synchronously before every login or write.
   Do not try to bypass or avoid that confirmation. If the page needs a sign-in the task gives no credentials for,
   raise RuntimeError("SIGN_IN_REQUIRED").
 - Menus and sidebars often hold hidden copies of the same link: use page.get_by_role(...) or add :visible to CSS
@@ -190,7 +192,7 @@ ENTER = {"fill", "type", "press_sequentially", "insert_text", "press"}  # calls 
 # Atlas never commits a booking, order or payment: a literal naming such a control, given to a call that finds,
 # clicks or scripts an element (or held in a variable), is rejected before the script runs ("check availability",
 # "add to cart", "search", a check-out DATE field are fine). rt's COMMIT_GUARD_JS also cancels such clicks at run time.
-HARD_WRITE_URL = re.compile(r"(?i)(?:^|/)(?:pay|payment|check[-_ ]?out|purchase|orders?|place[-_ ]?order|book(?:ing)?|reserve|reservation|transfer|delete)(?:/|$|[?])")
+HARD_WRITE_URL = re.compile(r"(?i)(?:^|/)(?:pay|payment|check[-_ ]?out|purchase|orders?|place[-_ ]?order|booking|book[-_](?:now|room|flight|table|ticket|appointment|slot|trip|stay)|reserve|reservation|transfer|delete)(?:/|$|[?])")
 MUTATING_GET_URL = re.compile(r"(?i)(?:^|/)(?:add(?:[-_ ]?to[-_ ]?)?(?:cart|basket|bag)|addproducttocart|(?:cart|basket|bag)/(?:add|remove|delete|update|change|qty|quantity)|log[-_ ]?out)(?:/|$|[?])")
 COMMIT = re.compile(r"(?i)(?<![a-z])(confirm[\s_-]+(?:and[\s_-]+pay|my[\s_-]+booking|booking|reservation|order"
                     r"|purchase|payment)|complete[\s_-]+(?:my[\s_-]+)?(?:booking|reservation|order|purchase|payment)"
@@ -222,6 +224,10 @@ RT_PRIVATE = {"_DL_STATE", "_dl_finish", "_check_url", "_public_ip", "_resolve_p
               "CART_ADD_URL_RX", "CART_UPDATE_URL_RX", "CART_CONTEXT_RX",
               "_ActionApprovalRequired", "_ApprovalStateMismatch", "_action_norm", "_canonical_sha", "_sha256_text",
               "PASSWORD_FIELD_RX", "_redact_network_json", "_network_body_summary",
+              "_HttpJsonRedirect", "_sha256_bytes", "_content_type_base", "_request_post_data_bytes", "_decode_utf8",
+              "_urlencoded_field_pairs", "_multipart_field_pairs", "_request_form_pairs", "_approved_form_pairs",
+              "_form_body_matches", "NETWORK_PAGE_STATE_JS", "_sanitize_network_page_state", "REDIRECT_STATUSES",
+              "_redirected_method", "_url_endpoint", "_redirect_write_error",
               "_process_action_data", "_action_submitting", "_classify_action", "_target_selector_summary",
               "_action_request_from_data", "_inspect_action", "_approval_mismatches", "_stdio_action_confirm",
               "_same_site_write_url", "_strip_action_approval_env", "_restore_action_approval_env",
@@ -299,8 +305,59 @@ def credential_param_keys(code: str) -> set[str]:
     return keys
 
 
+def has_credential_literal(code: str) -> bool:
+    """Whether a hardcoded string literal (directly or via a simple local variable) is entered into a credential field."""
+    try:
+        tree = ast.parse(code)
+    except SyntaxError:
+        return False
+    literal_vars = {}
+    for node in ast.walk(tree):
+        if isinstance(node, ast.Assign) and len(node.targets) == 1 and isinstance(node.targets[0], ast.Name) \
+                and isinstance(node.value, ast.Constant) and isinstance(node.value.value, str):
+            literal_vars[node.targets[0].id] = node.value.value
+
+    def literal_value(node):
+        if isinstance(node, ast.Constant) and isinstance(node.value, str):
+            return node.value
+        if isinstance(node, ast.Name):
+            return literal_vars.get(node.id)
+        return None
+
+    def constants_in(node):
+        return [x.value for x in ast.walk(node) if isinstance(x, ast.Constant) and isinstance(x.value, str)]
+
+    for node in ast.walk(tree):
+        if not isinstance(node, ast.Call):
+            continue
+        name = _call_name(node.func)
+        if name not in {"fill", "type", "press_sequentially", "fill_form"}:
+            continue
+        values, target_constants = [], []
+        if name == "fill_form":
+            mapping = next((a for a in node.args if isinstance(a, ast.Dict)), None)
+            if mapping is not None:
+                target_constants.extend(x.value for x in mapping.keys if isinstance(x, ast.Constant) and isinstance(x.value, str))
+                values.extend(mapping.values)
+        else:
+            target_constants.extend(constants_in(node.func.value))
+            if len(node.args) == 1:
+                values.append(node.args[0])
+            elif len(node.args) >= 2:
+                target_constants.extend(constants_in(node.args[0]))
+                values.append(node.args[1])
+            values.extend(k.value for k in node.keywords if k.arg in ("value", "text"))
+        if not any(CREDENTIAL.search(x) for x in target_constants):
+            continue
+        if any(literal_value(v) for v in values):
+            return True
+    return False
+
+
 def credential_binding_error(code: str, params: dict, task_text: str) -> str | None:
     """A credential param is reusable only when its exact value is present verbatim in the task text."""
+    if has_credential_literal(code):
+        return "plaintext credential literal in cached script"
     bad = []
     for key in sorted(credential_param_keys(code)):
         value = (params or {}).get(key)
@@ -1123,7 +1180,7 @@ def write_file(site: str, task_text: str, code: str, shot: int) -> Path:
     d = OUT / safe_site / "model"
     d.mkdir(parents=True, exist_ok=True)
     hdr = _MODEL_HEADER + "%s). Task: %s\n" % (shot, " ".join(safe_task_text[:200].split()))
-    src = hdr + _MODEL_PREFIX + code.strip() + _MODEL_SUFFIX
+    src = RT_SHA_MARKER + "\n" + hdr + _MODEL_PREFIX + code.strip() + _MODEL_SUFFIX
     p = d / f"{slug}_{h}.py"
     p.write_text(src, encoding="utf-8", newline="")
     return p
@@ -1157,6 +1214,8 @@ _MODEL_SUFFIX = "\n\n\n" + f"_OBS_JS = {OBS_JS!r}\n" + OBS_MAIN + "\n"
 def model_payload(source: str) -> str:
     """Strip only the exact runtime we write; unrecognized wrappers are checked in full."""
     source = source.replace("\r\n", "\n")
+    if source.startswith(RT_SHA_MARKER + "\n"):
+        source = source[len(RT_SHA_MARKER) + 1:]
     header, _, body = source.partition("\n")
     if header.startswith(_MODEL_HEADER) and body.startswith(_MODEL_PREFIX) and body.endswith(_MODEL_SUFFIX):
         return body[len(_MODEL_PREFIX):-len(_MODEL_SUFFIX)]
@@ -1583,6 +1642,11 @@ def _http_replay(task, site, m, ix, out, tick):
     CANARY_EVERY-th use also runs the browser: out["canary"] is set and the caller compares the answers."""
     if contract_requires_evidence(ix.get("answer_sig") or {}) or contract_requires_action(ix.get("answer_sig") or {}):
         return None  # HTTP replay cannot reproduce evidence, recomputation or a human-approved action
+    try:
+        if has_credential_literal(_code_of(ix.get("path") or "")):
+            return None
+    except Exception:  # noqa: BLE001 - unreadable cache entries fall through to the checked browser path
+        return None
     expected_sha = exact_binding_sha(ix)
     cx = store.compiled_for(site, task["task"], expected_binding_sha=expected_sha)
     if not cx or (cx.get("replay_version") != 2 and script_may_need_confirmation(ix.get("path") or "")):
@@ -1620,9 +1684,13 @@ def confirmation_ready_script(path: str, site: str, task_text: str) -> str | Non
         src = Path(path).read_text(encoding="utf-8")
     except OSError:
         return None
-    if "_install_action_interception" in src or "# --- end helpers ---" not in src:
+    if "# --- end helpers ---" not in src:
+        return path
+    if src.startswith(RT_SHA_MARKER + "\n"):
         return path
     body = _code_of(path)
+    from .runtime import _strip_legacy_entrypoint
+    body = _strip_legacy_entrypoint(body)
     if "def run" not in body:
         return None
     try:
@@ -1974,11 +2042,12 @@ def solve_script(task: dict, model: str, max_writes: int = 3, verify_model: str 
                 if mode == "host":  # retargeted + verified: save it under the new host, alive across re-maps
                     sig = answer_contract_sig({**answer_sig(res["answer"]), "fix": answer_fix(raw, res["answer"])}, res)
                     tmpl = final_template(m, res.get("final_url"))
-                    k = store.save_shape(site, entry["shape"], tmpl, redact_credential_params(params), path, sig,
-                                         redact_task_credentials(task["task"]), redact_credential_params(entry.get("fixed")),
-                                         fingerprint=sorted(sk) if sk else None,
-                                         live_verified=not m,
-                                         expected_map_version=(m or {}).get("version"))
+                    k = None if has_credential_literal(_code_of(path)) else store.save_shape(
+                        site, entry["shape"], tmpl, redact_credential_params(params), path, sig,
+                        redact_task_credentials(task["task"]), redact_credential_params(entry.get("fixed")),
+                        fingerprint=sorted(sk) if sk else None,
+                        live_verified=not m,
+                        expected_map_version=(m or {}).get("version"))
                     if k is None:
                         out["errors"].append("shape not saved: the map changed while this task was being solved")
                         entry = None
@@ -2136,6 +2205,17 @@ def solve_script(task: dict, model: str, max_writes: int = 3, verify_model: str 
                     same = spec_run[0] == hit["key"] and _norm_params(spec_run[1]) == _norm_params(params)
                     out["spec"]["run_used"] = same
                     use = spec_run[2] if same else None
+                    if use is not None and confirm_action is not None:
+                        try:
+                            speculative = use.result()
+                        except Exception:  # noqa: BLE001 - let the normal run path surface the execution failure
+                            speculative = None
+                        if isinstance(speculative, dict) and (speculative.get("pending_approval") is not None
+                                                              or "ACTION_APPROVAL_REQUIRED" in str(speculative.get("error") or "")):
+                            out["spec"]["run_used"] = False
+                            out.pop("needs_approval", None)
+                            out.pop("pending_approval", None)
+                            use = None  # non-interactive speculation may not consume or suppress the real confirmation
                 hit_path = confirmation_ready_script(hit["path"], site, task["task"])
                 if hit_path is None:
                     out["errors"].append(f"shape {hit['key']} refused: saved script cannot be rewrapped with action confirmation")
@@ -2224,9 +2304,10 @@ def solve_script(task: dict, model: str, max_writes: int = 3, verify_model: str 
                 sig = answer_contract_sig({**answer_sig(res["answer"]), "fix": answer_fix(script_answer, res["answer"])}, res)
                 tmpl = final_template(m, res.get("final_url"))
                 fp = drift.entry_fingerprint(code, start)  # entry page skeleton, for later preflight
-                k = store.save_shape(site, shape, tmpl, redact_credential_params(params), str(path), sig,
-                                     redact_task_credentials(task["task"]), redact_credential_params(fixed),
-                                     fingerprint=fp, expected_map_version=(m or {}).get("version"))
+                k = None if has_credential_literal(code) else store.save_shape(
+                    site, shape, tmpl, redact_credential_params(params), str(path), sig,
+                    redact_task_credentials(task["task"]), redact_credential_params(fixed),
+                    fingerprint=fp, expected_map_version=(m or {}).get("version"))
                 tick("store", t)
                 out["shape_template"] = tmpl
                 entry = None

@@ -23,10 +23,14 @@ from grade import matches  # noqa: E402
 
 
 def correct_for_task(task: dict, answer, result: dict) -> bool:
-    """Action tasks score only when a human-confirmed action actually executed in the final run."""
+    """Action tasks score only when a confirmed action actually dispatched the requested mutation."""
     correct = matches(answer, task["truth"])
-    if task.get("kind") == "action":
-        correct = correct and bool((result.get("last_run") or {}).get("approved_actions"))
+    if task.get("category", task.get("kind")) == "action":
+        actions = [a for a in (result.get("last_run") or {}).get("approved_actions") or [] if isinstance(a, dict)]
+        submitted = [a for a in actions if a.get("submitted") is True]
+        if "login" in (str(task.get("shape") or "") + " " + str(task.get("id") or "")):
+            submitted = [a for a in submitted if a.get("action_kind") == "login"]
+        correct = correct and bool(submitted)
     return correct
 
 

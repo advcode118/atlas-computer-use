@@ -154,6 +154,20 @@ def follow(page, link_sel, match, match_by="text", next_sel=None, max_pages=25):
     raise RuntimeError(f"LINK_NOT_FOUND: {match!r} in {link_sel}")
 
 
+class _HttpJsonRedirect(urllib.request.HTTPRedirectHandler):
+    """Validate every redirect hop before urllib is allowed to request it."""
+
+    def redirect_request(self, req, fp, code, msg, headers, newurl):
+        parts = urllib.parse.urlsplit(str(newurl or ""))
+        endpoint = (parts.path or "/") + (("?" + parts.query) if parts.query else "")
+        if HARD_WRITE_URL_RX.search(endpoint):
+            raise RuntimeError("COMMIT_BLOCKED: checkout, payment, order, booking, deletion and funds-transfer "
+                               "redirect destinations are never approvable")
+        if MUTATING_GET_URL_RX.search(endpoint):
+            raise RuntimeError("ACTION_APPROVAL_REQUIRED: mutating GET redirect destinations require browser human confirmation")
+        return super().redirect_request(req, fp, code, msg, headers, newurl)
+
+
 def http_json(url, items_path=None, fields=None):
     """No-browser tier: call the JSON endpoint the map found under the page."""
     # Non-browser requests identify themselves honestly (no browser UA); add contact info via ATLAS_CONTACT.
@@ -167,7 +181,8 @@ def http_json(url, items_path=None, fields=None):
     contact = __import__("os").environ.get("ATLAS_CONTACT", "")
     bot_ua = "atlas-prototype/0.1 (research" + (f"; contact: {contact}" if contact else "") + ")"
     req = urllib.request.Request(url, headers={"User-Agent": bot_ua, "Accept": "application/json"})
-    with urllib.request.urlopen(req, timeout=20) as r:
+    opener = urllib.request.build_opener(_HttpJsonRedirect())
+    with opener.open(req, timeout=20) as r:
         data = json.loads(r.read())
     items = data.get(items_path, []) if items_path else data
     if fields:
@@ -1256,6 +1271,10 @@ ACTION_GUARD_JS = r"""(() => {
   if (window.__atlasActionGuardInstalled) return;
   Object.defineProperty(window, '__atlasActionGuardInstalled', {value: true, writable: false, configurable: false});
   const SECRET = '__ATLAS_ACTION_SECRET__';
+  if (!window.__atlasPageStateEpoch) {
+    Object.defineProperty(window, '__atlasPageStateEpoch', {value: Math.random().toString(36).slice(2) + ':' + Date.now(),
+      writable: false, configurable: false});
+  }
   const reportBlocked = window.__atlasActionBlocked;
   const reportSubmitted = window.__atlasActionSubmitted;
   let armed = null;
@@ -1393,7 +1412,7 @@ MUTATING_GET_URL_RX = re.compile(
     r"(?i)(?:^|/)(?:add(?:[-_ ]?to[-_ ]?)?(?:cart|basket|bag)|addproducttocart"
     r"|(?:cart|basket|bag)/(?:add|remove|delete|update|change|qty|quantity)|log[-_ ]?out)(?:/|$|[?])")
 HARD_WRITE_URL_RX = re.compile(
-    r"(?i)(?:^|/)(?:pay|payment|check[-_ ]?out|purchase|orders?|place[-_ ]?order|book(?:ing)?"
+    r"(?i)(?:^|/)(?:pay|payment|check[-_ ]?out|purchase|orders?|place[-_ ]?order|booking|book[-_](?:now|room|flight|table|ticket|appointment|slot|trip|stay)"
     r"|reserve|reservation|transfer|delete)(?:/|$|[?])")
 WRITE_METHODS = {"POST", "PUT", "PATCH", "DELETE"}
 ACTION_WINDOW_MS = 750
@@ -1486,7 +1505,7 @@ ACTION_INSPECT_JS = r"""(el, opts) => {
     const selectedOptions = tag === 'select' ? [...x.options].filter((o) => o.selected).map((o, optionIndex) => ({
       index: [...x.options].indexOf(o), value: o.value || '', label: (o.text || '').trim(), disabled: !!o.disabled})) : [];
     const out = {index, ordinal, tag, name: x.name || '', type, label: fieldLabel(x), visible: vis(x),
-      hidden_type: type === 'hidden', disabled: !!x.disabled, is_target: x === el};
+      hidden_type: type === 'hidden', disabled: !!x.disabled, checked: !!x.checked, multiple: !!x.multiple, is_target: x === el};
     if (tag === 'select') {
       out.selected_options = selectedOptions;
       if (x.multiple) out.selected_values = selectedOptions.map((o) => o.value);
@@ -1497,7 +1516,8 @@ ACTION_INSPECT_JS = r"""(el, opts) => {
   });
   const forms = allForms.map((f) => ({
     index: allForms.indexOf(f), id: f.id || '', name: f.getAttribute('name') || '', class: cls(f).trim().slice(0, 160),
-    action: f.getAttribute('action') || f.action || '', method: (f.getAttribute('method') || 'get').toLowerCase(), fields: readFields(f),
+    action: f.getAttribute('action') || f.action || '', method: (f.getAttribute('method') || 'get').toLowerCase(),
+    enctype: (f.getAttribute('enctype') || f.enctype || '').toLowerCase(), fields: readFields(f),
   }));
   const targetForm = forms.find((f) => f.index === targetFormIndex) || null;
   const controlLabel = labelOf(control);
@@ -1513,7 +1533,8 @@ ACTION_INSPECT_JS = r"""(el, opts) => {
     target: desc(el), control: desc(control), submitter: desc(effectiveSubmitter), target_identity: {element: desc(el), control: desc(control), submitter: desc(effectiveSubmitter)},
     target_label: targetLabel, control_label: controlLabel, submit_label: submitLabel, match_texts: bits,
     click_submits: !!submitter, form_present: !!form, form_index: targetFormIndex, form_action: formAction,
-    form_method: formMethod || 'get', form_has_password: !!(form && form.querySelector('input[type=password]')),
+    form_method: formMethod || 'get', form_enctype: (form && (form.getAttribute('enctype') || form.enctype) || '').toLowerCase(),
+    form_has_password: !!(form && form.querySelector('input[type=password]')),
     target_type: ((el && el.type) || '').toLowerCase(), forms, target_form_fields: targetForm ? targetForm.fields : [],
   };
 }"""
@@ -1564,26 +1585,182 @@ def _redact_network_json(value):
     return _bounded_network_preview(value)
 
 
-def _network_body_summary(post_data) -> dict:
-    """Non-replayable identification of a request body: full-body hash/length plus a bounded redacted preview.
+def _sha256_bytes(value: bytes) -> str:
+    return __import__("hashlib").sha256(bytes(value)).hexdigest()
 
-    The hash is over the exact untruncated body so two writes to one endpoint cannot share an action hash. Raw
-    unparseable bodies are identified only by length/hash because they may be a credential themselves.
+
+def _content_type_base(content_type) -> str:
+    return str(content_type or "").split(";", 1)[0].strip().lower()[:120]
+
+
+def _request_post_data_bytes(request) -> bytes:
+    """The exact request body bytes; text decoding is only a fallback for older Playwright objects."""
+    try:
+        raw = request.post_data_buffer
+    except Exception:  # noqa: BLE001
+        raw = None
+    if raw is not None:
+        return bytes(raw)
+    try:
+        return (request.post_data or "").encode("utf-8")
+    except Exception as e:  # noqa: BLE001 - never silently identify an unreadable body as an empty one
+        raise RuntimeError("unreadable request body") from e
+
+
+def _decode_utf8(raw: bytes) -> str | None:
+    try:
+        return bytes(raw).decode("utf-8")
+    except (UnicodeDecodeError, ValueError):
+        return None
+
+
+def _urlencoded_field_pairs(raw: bytes):
+    text = _decode_utf8(raw)
+    if text is None:
+        return None
+    try:
+        return [(str(name), str(value)) for name, value in urllib.parse.parse_qsl(text, keep_blank_values=True)]
+    except Exception:  # noqa: BLE001
+        return None
+
+
+def _multipart_field_pairs(raw: bytes, content_type: str):
+    """Parse text multipart form fields for comparison only; file parts are unsupported, never ignored."""
+    if "boundary=" not in str(content_type or "").lower():
+        return None, True
+    try:
+        email = __import__("email")
+        head = ("Content-Type: " + str(content_type) + "\r\nMIME-Version: 1.0\r\n\r\n").encode("utf-8")
+        msg = email.message_from_bytes(head + bytes(raw))
+    except Exception:  # noqa: BLE001
+        return None, True
+    if not msg.is_multipart():
+        return None, True
+    pairs = []
+    try:
+        for part in msg.get_payload():
+            name = part.get_param("name", header="content-disposition")
+            if not name:
+                continue
+            if part.get_filename() not in (None, ""):
+                return None, True
+            payload = part.get_payload(decode=True)
+            text = _decode_utf8(payload or b"")
+            if text is None:
+                return None, True
+            pairs.append((str(name), text))
+    except Exception:  # noqa: BLE001
+        return None, True
+    return pairs, False
+
+
+def _request_form_pairs(raw: bytes, content_type: str):
+    """(name, value) pairs for urlencoded/multipart bodies, or (None, True) when comparison is impossible."""
+    base = _content_type_base(content_type)
+    if base == "application/x-www-form-urlencoded":
+        pairs = _urlencoded_field_pairs(raw)
+        return (pairs, pairs is None)
+    if base == "multipart/form-data":
+        return _multipart_field_pairs(raw, str(content_type or ""))
+    if not base and raw:
+        text = _decode_utf8(raw)
+        if text is not None and "=" in text and not re.search(r"(?i)multipart/|\r\n--", text):
+            pairs = _urlencoded_field_pairs(raw)
+            return (pairs, pairs is None)
+    if not raw:
+        return [], False
+    return None, True
+
+
+def _approved_form_pairs(fields, submitter=None) -> dict:
+    """Successful HTML form controls approved on screen, as raw in-memory pairs (never serialized)."""
+    pairs = []
+    unsupported = False
+    for field in fields or []:
+        if not isinstance(field, dict) or field.get("disabled"):
+            continue
+        name = str(field.get("name") or "")
+        if not name:
+            continue
+        tag = str(field.get("tag") or "").lower()
+        typ = str(field.get("type") or tag).lower()
+        if typ in {"submit", "button", "reset", "image"}:
+            continue
+        if typ == "file":
+            unsupported = True
+            continue
+        if typ in {"checkbox", "radio"}:
+            if field.get("checked") is True:
+                pairs.append((name, str(field.get("value") or "on")))
+            continue
+        if tag == "select":
+            proposals = field.get("proposed_value")
+            if proposals:
+                if any("value" not in p for p in proposals if isinstance(p, dict)):
+                    unsupported = True
+                    continue
+                pairs.extend((name, str(p.get("value") or "")) for p in proposals if isinstance(p, dict))
+                continue
+            if field.get("multiple"):
+                values = field.get("selected_values")
+                if values is None:
+                    values = [o.get("value") for o in field.get("selected_options") or [] if not o.get("disabled")]
+                pairs.extend((name, str(value or "")) for value in values or [])
+                continue
+        value = field.get("password_value") if "password_value" in field else field.get("value", "")
+        pairs.append((name, str(value or "")))
+    submitter_pair = None
+    if isinstance(submitter, dict):
+        name = str(submitter.get("name") or "")
+        typ = str(submitter.get("type") or "").lower()
+        if name and typ == "image":
+            unsupported = True
+        elif name:
+            submitter_pair = (name, str(submitter.get("value") or ""))
+    return {"pairs": pairs, "submitter": submitter_pair, "unsupported": unsupported}
+
+
+def _form_body_matches(approved: dict, raw: bytes, content_type: str) -> bool:
+    if not approved or approved.get("unsupported"):
+        return False
+    actual, unsupported = _request_form_pairs(raw, content_type)
+    if actual is None or unsupported:
+        return False
+    actual = list(actual)
+    submitter = approved.get("submitter")
+    if submitter:
+        if submitter in actual:
+            actual.remove(submitter)
+        elif any(name == submitter[0] for name, _ in actual):
+            return False  # the activated submit control's value changed
+    return sorted(actual) == sorted(list(approved.get("pairs") or []))
+
+
+def _network_body_summary(post_data, content_type="") -> dict:
+    """Non-replayable identification of exact body bytes plus a bounded redacted preview.
+
+    The hash is over the exact untruncated bytes. Parsing is content-type driven: JSON only for JSON types,
+    form fields only for urlencoded bodies (or a legacy body with no content type). Multipart, binary and
+    other bodies never put raw text into prompts or logs.
     """
-    text = str(post_data or "")
-    out = {"length": len(text), "sha256": _sha256_text(text)}
-    if not text:
+    raw = bytes(post_data) if isinstance(post_data, (bytes, bytearray, memoryview)) else str(post_data or "").encode("utf-8")
+    out = {"length": len(raw), "sha256": _sha256_bytes(raw)}
+    if not raw:
         out["preview"] = ""
         return out
-    stripped = text.lstrip()
-    if stripped.startswith(("{", "[")):
+    base = _content_type_base(content_type)
+    is_json = base == "application/json" or base.endswith("+json")
+    is_form = base == "application/x-www-form-urlencoded"
+    text = _decode_utf8(raw)
+    legacy_form = not base and text is not None and "=" in text and not re.search(r"(?i)multipart/|\r\n--", text)
+    if is_json and text is not None:
         try:
             out["encoding"] = "json"
             out["preview"] = _redact_network_json(json.loads(text))
             return out
-        except Exception:  # noqa: BLE001 - fall through to form/raw identification
+        except Exception:  # noqa: BLE001 - malformed JSON is still redacted binary-ish data
             pass
-    if "=" in text:
+    if (is_form or legacy_form) and text is not None:
         fields = []
         for name, value in urllib.parse.parse_qsl(text, keep_blank_values=True):
             if PASSWORD_FIELD_RX.search(name):
@@ -1597,7 +1774,7 @@ def _network_body_summary(post_data) -> dict:
             out["preview"] = fields
             return out
     out["encoding"] = "raw"
-    out["preview"] = {"redacted": True}
+    out["preview"] = {"redacted": True, "content_type": base, "bytes": len(raw)}
     return out
 
 
@@ -1860,14 +2037,26 @@ def _inspect_action(target, selector: str | None, operation: str, key: str | Non
     data = target.evaluate(ACTION_INSPECT_JS, {"selector": selector or ""})
     if not isinstance(data, dict):
         return None
+    # Raw values stay in memory only, for the exact form-body capability comparison. The request/log copy is redacted.
+    raw_form_fields = json.loads(json.dumps(data.get("target_form_fields") or []))
+    raw_submitter = json.loads(json.dumps(data.get("submitter") or {}))
     data = _process_action_data(data, operation, key)
+    # Select options are resolved against the live DOM before the action; keep the in-memory raw capability in the
+    # same post-action state while never copying redacted password placeholders back into it.
+    for raw, processed in zip(raw_form_fields, data.get("target_form_fields") or []):
+        if str(processed.get("tag") or "").lower() == "select":
+            raw["selected_options"] = json.loads(json.dumps(processed.get("selected_options") or []))
+            if "selected_values" in processed:
+                raw["selected_values"] = list(processed.get("selected_values") or [])
+            if "proposed_value" in processed:
+                raw["proposed_value"] = json.loads(json.dumps(processed.get("proposed_value") or []))
     kind = _classify_action(data, operation, key)
     if kind is None:
         return None
     if kind == "commit":
         return {"hard": True, "label": data.get("target_label") or data.get("control_label") or data.get("submit_label") or "",
                 "url": data.get("url"), "data": data}
-    return {"hard": False, "kind": kind, "data": data,
+    return {"hard": False, "kind": kind, "data": data, "raw_form_fields": raw_form_fields, "raw_submitter": raw_submitter,
             "request": _action_request_from_data(data, kind, selector, operation=operation, key=key)}
 
 def _approval_mismatches(approval, request: dict) -> list[str]:
@@ -1931,42 +2120,39 @@ def _canonical_action_url(url: str, base: str = "") -> str:
     return urllib.parse.urlunsplit((parts.scheme.lower(), _canonical_host_port(parts.netloc), path, parts.query, ""))
 
 
-def _action_allowance(request: dict, until: float) -> dict:
-    """The exact network write capability implied by one approved ActionRequest: one host, exact form target when
-    known, otherwise the narrow endpoint family for that action kind; one matching request consumes it."""
+def _action_allowance(request: dict, until: float, raw_form_fields=None, raw_submitter=None) -> dict | None:
+    """The exact network write capability implied by one approved DOM action.
+
+    There is deliberately no endpoint-family fallback: a JS-only click does not tell Atlas which network write its
+    handler will issue, so that write needs its own exact network confirmation. Explicit form/link destinations are
+    bound to one canonical URL, one method and (for write-method forms) the approved raw form fields in memory only.
+    """
     page_url = str(request.get("url") or "")
     host = _host_key(urllib.parse.urlsplit(page_url).netloc)
     kind = str(request.get("action_kind") or "")
     form_action = str(request.get("form_action") or "")
     method = str(request.get("form_method") or "POST").upper()
     exact = ""
-    methods = {method if method in WRITE_METHODS or method == "GET" else "POST"}
-    path_rx = None
+    form_fields = None
     if form_action:
         exact = _canonical_action_url(form_action, page_url)
         host = _host_key(urllib.parse.urlsplit(exact).netloc)
+        if method in WRITE_METHODS:
+            form_fields = _approved_form_pairs(raw_form_fields, raw_submitter)
+            if form_fields.get("unsupported"):
+                return None
     else:
         href = str(request.get("control_href") or request.get("target_href") or "")
-        if href.startswith(("http://", "https://")):
-            exact = _canonical_action_url(href, page_url)
-            host = _host_key(urllib.parse.urlsplit(exact).netloc)
-            methods = {"GET"}  # a link's expected destination is a GET; a POST to it is a different write
-        elif kind == "cart_add":
-            path_rx = CART_ADD_URL_RX
-            methods = {"GET", "POST", "PUT", "PATCH"}
-        elif kind == "cart_update":
-            path_rx = CART_UPDATE_URL_RX
-            methods = {"GET", "POST", "PUT", "PATCH"}
-        elif kind == "login":
-            path_rx = LOGIN_PATH_RX
-            methods = {"POST", "PUT", "PATCH"}
-        else:
-            methods = {"POST", "PUT", "PATCH"}
+        if not href.startswith(("http://", "https://")):
+            return None
+        exact = _canonical_action_url(href, page_url)
+        host = _host_key(urllib.parse.urlsplit(exact).netloc)
+        method = "GET"  # a link's expected destination is a GET; a POST to it is a different write
     return {"nonce": request.get("nonce"), "until": until, "budget": 1, "action_kind": kind,
-            "host": host, "methods": methods, "exact": exact, "path_rx": path_rx}
+            "host": host, "methods": {method}, "exact": exact, "form_fields": form_fields}
 
 
-def _allowance_matches(allowance: dict, method: str, url: str) -> bool:
+def _allowance_matches(allowance: dict, method: str, url: str, body: bytes = b"", content_type: str = "") -> bool:
     if not allowance or int(allowance.get("budget") or 0) <= 0 or time.monotonic() > float(allowance.get("until") or 0):
         return False
     if method.upper() not in set(allowance.get("methods") or ()):
@@ -1974,10 +2160,12 @@ def _allowance_matches(allowance: dict, method: str, url: str) -> bool:
     parts = urllib.parse.urlsplit(str(url or ""))
     if _host_key(parts.netloc) != allowance.get("host"):
         return False
-    if allowance.get("exact"):
-        return _canonical_action_url(url) == allowance.get("exact")
-    rx = allowance.get("path_rx")
-    return bool(rx and rx.search(parts.path or "/"))
+    if not allowance.get("exact") or _canonical_action_url(url) != allowance.get("exact"):
+        return False
+    approved_fields = allowance.get("form_fields")
+    if approved_fields is not None:
+        return _form_body_matches(approved_fields, body, content_type)
+    return True
 
 
 def _network_action_kind(url: str) -> str:
@@ -1989,6 +2177,90 @@ def _network_action_kind(url: str) -> str:
     if LOGIN_PATH_RX.search(path):
         return "login"
     return "write"
+
+
+NETWORK_PAGE_STATE_JS = r"""() => {
+  const norm = (x) => (typeof x === 'string' ? x : '').replace(/\s+/g, ' ').trim();
+  const vis = (e) => {
+    if (!e) return false;
+    const r = e.getBoundingClientRect();
+    const cs = getComputedStyle(e);
+    return r.width > 0 && r.height > 0 && cs.visibility !== 'hidden' && cs.display !== 'none';
+  };
+  const fieldLabel = (x) => {
+    const direct = x.labels && x.labels.length ? norm(x.labels[0].innerText) : '';
+    const parent = x.closest && x.closest('label');
+    return (direct || (parent && norm(parent.innerText)) || x.getAttribute('aria-label') || x.getAttribute('placeholder') || x.name || '').slice(0, 160);
+  };
+  const readFields = (f) => [...(f.elements || [])].filter((x) => ['input', 'select', 'textarea'].includes((x.tagName || '').toLowerCase())).map((x, index) => {
+    const tag = (x.tagName || '').toLowerCase();
+    const type = (x.type || x.tagName || '').toLowerCase();
+    const raw = ['checkbox', 'radio'].includes(type) ? (x.checked ? (x.value || 'on') : '') : String(x.value || '');
+    const selectedOptions = tag === 'select' ? [...x.options].filter((o) => o.selected).map((o) => ({
+      index: [...x.options].indexOf(o), value: o.value || '', label: (o.text || '').trim(), disabled: !!o.disabled})) : [];
+    const out = {index, tag, name: x.name || '', type, label: fieldLabel(x), visible: vis(x),
+      hidden_type: type === 'hidden', disabled: !!x.disabled, checked: !!x.checked, multiple: !!x.multiple};
+    if (tag === 'select') {
+      out.selected_options = selectedOptions;
+      if (x.multiple) out.selected_values = selectedOptions.map((o) => o.value);
+    }
+    if (type === 'password') out.password_value = raw;
+    else out.value = raw;
+    return out;
+  });
+  const allForms = [...document.querySelectorAll('form')];
+  const forms = allForms.map((f, index) => ({
+    index, id: f.id || '', name: f.getAttribute('name') || '',
+    action: f.getAttribute('action') || f.action || '', method: (f.getAttribute('method') || 'get').toLowerCase(),
+    enctype: (f.getAttribute('enctype') || f.enctype || '').toLowerCase(), fields: readFields(f),
+  }));
+  const bodyText = document.body ? (document.body.innerText || '') : (document.documentElement ? (document.documentElement.innerText || '') : '');
+  return {url: location.href, title: document.title || '', text: norm(bodyText).slice(0, 200000), forms,
+    epoch: String(window.__atlasPageStateEpoch || '')};
+}"""
+
+
+def _sanitize_network_page_state(data: dict) -> dict:
+    """The frame state used for binding, with credential/hidden field values redacted before any hashing or use."""
+    clean = json.loads(json.dumps(data or {}))
+    for form in clean.get("forms") or []:
+        for field in form.get("fields") or []:
+            typ = str(field.get("type") or "").lower()
+            if "password_value" in field:
+                field["value"] = _redacted_value(field.pop("password_value"))
+            elif typ == "password" or field.get("hidden_type"):
+                field["value"] = _redacted_value(field.get("value"))
+    return {"url": str(clean.get("url") or ""), "title": str(clean.get("title") or ""),
+            "text": str(clean.get("text") or ""), "forms": clean.get("forms") or [], "target": None,
+            "epoch": str(clean.get("epoch") or "")}
+
+
+REDIRECT_STATUSES = {301, 302, 303, 307, 308}
+
+
+def _redirected_method(method: str, status: int) -> str:
+    method = str(method or "GET").upper()
+    if status == 303 or (status in (301, 302) and method == "POST"):
+        return "GET"
+    return method
+
+
+def _url_endpoint(url: str) -> str:
+    parts = urllib.parse.urlsplit(str(url or ""))
+    return (parts.path or "/") + (("?" + parts.query) if parts.query else "")
+
+
+def _redirect_write_error(dest: str, next_method: str) -> str | None:
+    endpoint = _url_endpoint(dest)
+    if HARD_WRITE_URL_RX.search(endpoint):
+        return ("COMMIT_BLOCKED: checkout, payment, order, booking, deletion and funds-transfer "
+                "redirect destinations are never approvable")
+    if next_method == "DELETE":
+        return "COMMIT_BLOCKED: HTTP DELETE redirect destinations are never approvable"
+    path = urllib.parse.urlsplit(dest).path or "/"
+    if next_method in WRITE_METHODS or (next_method in ("GET", "HEAD") and MUTATING_GET_URL_RX.search(path)):
+        return "ACTION_APPROVAL_REQUIRED: redirect destination is an unapproved mutating request"
+    return None
 
 
 _ACTION_INTERCEPTION_LOCK = __import__("threading").RLock()
@@ -2134,46 +2406,126 @@ def run_in_browser(browser, run, confirm_action=None):
         action_state = {"fatal": None, "allowance": None, "used_nonces": set(), "consumed_nonces": set(),
                         "submission_nonces": set(), "approved": [], "dom_blocked": []}
         action_secret = __import__("secrets").token_hex(24)
+        sim = [tuple(x.split("=", 1)) for x in env.get("ATLAS_SIMULATE", "").split(";") if "=" in x]
 
         def _note_action_fatal(error, pending=None):
             if action_state["fatal"] is None:
                 action_state["fatal"] = {"error": error, "pending": pending}
 
+        def _fetch_checked(route, request, method: str):
+            """Fetch with redirects disabled, validate the hop, then hand the validated response back to Chromium.
+
+            Chromium issues the redirect target as a new routed request, so every hop is checked again before the
+            destination server is touched. Fulfilling the original response preserves status, headers and Set-Cookie.
+            """
+            try:
+                resp = route.fetch(max_redirects=0)
+            except Exception:  # noqa: BLE001 - a failed verification fetch is the same network failure to the page
+                return route.abort()
+            first_response = resp
+            check_response = resp
+            current_url = str(request.url or "")
+            current_method = method
+            try:
+                status = int(check_response.status or 0)
+                location = str((check_response.headers or {}).get("location") or "")
+            except Exception:  # noqa: BLE001
+                status, location = 0, ""
+            hops = 0
+            while status in REDIRECT_STATUSES and location:
+                dest = urllib.parse.urljoin(current_url, location)
+                next_method = _redirected_method(current_method, status)
+                error = _redirect_write_error(dest, next_method)
+                if error:
+                    _note_action_fatal(error)
+                    return route.abort("blockedbyclient")
+                hops += 1
+                if hops > 10 or next_method not in ("GET", "HEAD"):
+                    _note_action_fatal("ACTION_APPROVAL_REQUIRED: redirect chain could not be verified safely")
+                    return route.abort("blockedbyclient")
+                try:
+                    # Chromium does not necessarily re-route redirect hops after a fulfilled 3xx, so validate the
+                    # chain ourselves first. Only non-mutating GET/HEAD hops are fetched for validation.
+                    check_response = route.fetch(url=dest, method=next_method, max_redirects=0)
+                    current_url, current_method = dest, next_method
+                    status = int(check_response.status or 0)
+                    location = str((check_response.headers or {}).get("location") or "")
+                except Exception:  # noqa: BLE001 - if a hop cannot be inspected it cannot be followed
+                    _note_action_fatal("ACTION_APPROVAL_REQUIRED: redirect chain could not be verified safely")
+                    return route.abort("blockedbyclient")
+            if first_response is not check_response or int(first_response.status or 0) in REDIRECT_STATUSES:
+                return route.fulfill(response=first_response)
+            if method != "GET":
+                return route.fulfill(response=resp)
+            if sim and request.resource_type == "document":
+                try:
+                    body = resp.text()
+                    for a, b in sim:
+                        body = re.sub(r"(?<=[\s\"'.#-])" + re.escape(a) + r"(?=[\s\"'])", b, body)
+                    return route.fulfill(response=resp, body=body)
+                except Exception:  # noqa: BLE001
+                    return route.abort()
+            return route.fulfill(response=resp)
+
         def _write_guard(route):
-            """Fail closed on every mutation; one exact approved request may pass once, then the capability is gone."""
+            """Fail closed on every mutation and validate every redirect hop before Chromium can follow it."""
             request = route.request
             method = str(request.method or "").upper()
             parts = urllib.parse.urlsplit(request.url)
             path = parts.path or "/"
             endpoint = path + (("?" + parts.query) if parts.query else "")
+            if env.get("ATLAS_BLOCK_MEDIA", "1") == "1" and request.resource_type in BLOCK_TYPES:
+                return route.abort()
             if HARD_WRITE_URL_RX.search(endpoint):
                 _note_action_fatal("COMMIT_BLOCKED: checkout, payment, order, booking, deletion and funds-transfer "
                                    "endpoints are never approvable")
-                return route.abort()
+                return route.abort("blockedbyclient")
             mutating_get = method in ("GET", "HEAD") and bool(MUTATING_GET_URL_RX.search(path))
             mutating_method = method in WRITE_METHODS
             if not (mutating_get or mutating_method):
-                return route.fallback()
+                return _fetch_checked(route, request, method)
             if method == "DELETE":
                 _note_action_fatal("COMMIT_BLOCKED: HTTP DELETE is never approvable")
-                return route.abort()
-            allowance = action_state.get("allowance")
-            if _allowance_matches(allowance, method, request.url):
-                allowance["budget"] = int(allowance.get("budget") or 0) - 1
-                action_state["consumed_nonces"].add(allowance["nonce"])
-                if allowance.get("action_kind") in {"login", "form_submit"}:
-                    action_state["submission_nonces"].add(allowance["nonce"])
-                if allowance["budget"] <= 0:
-                    action_state["allowance"] = None
-                return route.fallback()
+                return route.abort("blockedbyclient")
             try:
-                network_request = _network_action_request(request)
+                raw_body = _request_post_data_bytes(request)
+                content_type = str((request.headers or {}).get("content-type") or "")
+            except Exception:  # noqa: BLE001 - an unreadable write body can never be approved exactly
+                _note_action_fatal(f"ACTION_APPROVAL_REQUIRED: could not identify a {method} write request body")
+                return route.abort("blockedbyclient")
+            allowance = action_state.get("allowance")
+            if allowance:
+                same_destination = method.upper() in set(allowance.get("methods") or ()) \
+                    and _host_key(urllib.parse.urlsplit(request.url).netloc) == allowance.get("host") \
+                    and allowance.get("exact") and _canonical_action_url(request.url) == allowance.get("exact")
+                if same_destination:
+                    if _allowance_matches(allowance, method, request.url, raw_body, content_type):
+                        allowance["budget"] = int(allowance.get("budget") or 0) - 1
+                        action_state["consumed_nonces"].add(allowance["nonce"])
+                        if allowance.get("action_kind") in {"login", "form_submit"}:
+                            action_state["submission_nonces"].add(allowance["nonce"])
+                        if allowance["budget"] <= 0:
+                            action_state["allowance"] = None
+                        return _fetch_checked(route, request, method)
+                    _note_action_fatal("APPROVAL_STATE_MISMATCH: network write did not match the approved DOM action")
+                    return route.abort("blockedbyclient")
+            network_request = None
+            try:
+                state_before = _live_network_page_state(request)
+                network_request = _network_action_request(request, state_before)
                 approval = _ask_confirmation(network_request)
+                approval_bad = _approval_mismatches(approval, network_request) if isinstance(approval, dict) else ["approval"]
                 if isinstance(approval, dict) and approval.get("approved") is True \
-                        and not _approval_mismatches(approval, network_request) \
+                        and not approval_bad \
                         and network_request["nonce"] not in action_state["used_nonces"]:
+                    state_after = _live_network_page_state(request)
+                    if _canonical_sha(state_after) != network_request["page_state_sha"] \
+                            or state_after.get("url") != network_request["url"]:
+                        _note_action_fatal("APPROVAL_STATE_MISMATCH: initiating page state changed during network approval")
+                        return route.abort("blockedbyclient")
                     action_state["used_nonces"].add(network_request["nonce"])
                     action_state["consumed_nonces"].add(network_request["nonce"])
+                    action_state["submission_nonces"].add(network_request["nonce"])
                     action_state["approved"].append({
                         "nonce": network_request["nonce"], "action_kind": network_request["action_kind"],
                         "url": network_request["url"], "title": network_request["title"],
@@ -2182,32 +2534,22 @@ def run_in_browser(browser, run, confirm_action=None):
                         "fields": json.loads(json.dumps(network_request["fields"])),
                         "page_state_sha": network_request["page_state_sha"],
                         "action_sha": network_request["action_sha"], "operation": "network",
-                        "submitted": bool(network_request.get("submitted")), "control_href": "", "target_href": "",
+                        "submitted": True, "control_href": "", "target_href": "",
                         "summary": network_request["summary"]})
-                    return route.fallback()
+                    return _fetch_checked(route, request, method)
+                if isinstance(approval, dict) and approval.get("approved") is True and (
+                        approval_bad or network_request["nonce"] in action_state["used_nonces"]):
+                    why = ",".join(approval_bad) if approval_bad else "approval nonce was already used"
+                    _note_action_fatal("APPROVAL_STATE_MISMATCH: " + why, network_request)
+                    return route.abort("blockedbyclient")
                 _note_action_fatal(f"ACTION_APPROVAL_REQUIRED: unapproved {method} request to {endpoint}",
                                    network_request)
-                return route.abort()
+                return route.abort("blockedbyclient")
             except Exception:  # noqa: BLE001 - a route failure on a possible write fails closed
                 _note_action_fatal(f"ACTION_APPROVAL_REQUIRED: could not verify a {method} write request")
-                return route.abort()
+                return route.abort("blockedbyclient")
 
-        if env.get("ATLAS_BLOCK_MEDIA", "1") == "1":  # on: replay_bench 20 Nov, 74/74 same answers
-            ctx.route("**/*", lambda route: route.abort() if route.request.resource_type in BLOCK_TYPES
-                      else route.fallback())
-        sim = [tuple(x.split("=", 1)) for x in env.get("ATLAS_SIMULATE", "").split(";") if "=" in x]
-        if sim:  # simulated redesign (demo only): rename class/id tokens in HTML documents
-            def _h(route):
-                if route.request.resource_type != "document" or str(route.request.method or "").upper() != "GET":
-                    return route.fallback()
-                resp = route.fetch(max_redirects=0)
-                body = resp.text()
-                for a, b in sim:
-                    body = re.sub(r"(?<=[\s\"'.#-])" + re.escape(a) + r"(?=[\s\"'])", b, body)
-                route.fulfill(response=resp, body=body)
-            ctx.route("**/*", _h)
-        # Playwright runs the last registered route first. The write guard is deliberately registered after
-        # ATLAS_SIMULATE and media rewriting so no simulation can fetch a mutation before the safety decision.
+        # The guard itself performs bounded fetches for every non-aborted request so redirects cannot bypass it.
         ctx.route("**/*", _write_guard)
         blocked = []
         ctx.expose_function("__atlasCommitBlocked", lambda t: blocked.append(str(t)[:120]))
@@ -2276,28 +2618,42 @@ def run_in_browser(browser, run, confirm_action=None):
                 return _stdio_action_confirm(detached)
             return None
 
-        def _network_action_request(request):
+        def _live_network_page_state(request):
+            """The live initiating frame state, not the top-level page's URL/title placeholder."""
+            frame = None
+            try:
+                frame = request.frame
+            except Exception:  # noqa: BLE001
+                frame = None
+            target = frame or page.main_frame
+            try:
+                data = target.evaluate(NETWORK_PAGE_STATE_JS)
+            except Exception as e:  # noqa: BLE001 - a detached frame means the approved state no longer exists
+                raise RuntimeError("initiating frame is detached or unreadable") from e
+            if not isinstance(data, dict):
+                raise RuntimeError("initiating frame state is unreadable")
+            return _sanitize_network_page_state(data)
+
+        def _network_action_request(request, page_state=None):
             """An exact ActionRequest for a script-initiated network mutation (goto/fetch/XHR), with no DOM target."""
             method = str(request.method or "GET").upper()
             parts = urllib.parse.urlsplit(request.url)
             endpoint = (parts.path or "/") + (("?" + parts.query) if parts.query else "")
             kind = _network_action_kind(request.url)
-            page_url = str(page.url or "")
-            title = page_url
+            page_state = page_state or _live_network_page_state(request)
+            page_url = str(page_state.get("url") or page.url or "")
+            title = str(page_state.get("title") or page_url)
             target_label = f"{method} {endpoint}"
             target_selector = f"network:{method} {request.url}"
-            try:
-                post_data = request.post_data or ""
-            except Exception:  # noqa: BLE001 - an unreadable/binary body is still identified by a redacted empty preview
-                post_data = ""
-            body = _network_body_summary(post_data)
+            raw_body = _request_post_data_bytes(request)
+            content_type = str((request.headers or {}).get("content-type") or "")
+            body = _network_body_summary(raw_body, content_type)
             fields = [{"name": "method", "type": "network_request", "value": method},
                       {"name": "url", "type": "network_request", "value": str(request.url or "")},
                       {"name": "post_body", "type": "network_body", "value": body}]
-            page_state = {"url": page_url, "title": title, "text": "", "forms": [], "target": None}
             page_state_sha = _canonical_sha(page_state)
             nonce = __import__("secrets").token_hex(16)
-            submitted = kind == "login" and method in WRITE_METHODS
+            submitted = method in WRITE_METHODS or (method in ("GET", "HEAD") and bool(MUTATING_GET_URL_RX.search(parts.path or "/")))
             action_payload = {"url": page_url, "page_state_sha": page_state_sha, "action_kind": kind,
                               "target_label": target_label, "target_selector": target_selector,
                               "form_action": request.url, "form_method": method, "fields": fields,
@@ -2356,16 +2712,19 @@ def run_in_browser(browser, run, confirm_action=None):
             nonce = request["nonce"]
             window_ms = int(env.get("ATLAS_ACTION_WINDOW_MS", str(ACTION_WINDOW_MS)) or ACTION_WINDOW_MS)
             until = time.monotonic() + window_ms / 1000.0
-            if operation in ("fill", "type"):
+            fill_only = operation in ("fill", "type")
+            if fill_only:
                 action_state["allowance"] = None  # filling/typing is local input only; it never authorizes a network write
             else:
-                action_state["allowance"] = _action_allowance(request, until)
-            arm_spec = {"secret": action_secret, "nonce": nonce, "action_sha": request["action_sha"],
-                        "action_kind": request["action_kind"], "target_label": request["target_label"],
-                        "form_action": request["form_action"]}
-            armed_dom = target.evaluate("(el, spec) => window.__atlasActionArm && window.__atlasActionArm(spec, el)", arm_spec)
-            if armed_dom is not True:
-                _state_mismatch(request, "could not arm the exact approved DOM target")
+                action_state["allowance"] = _action_allowance(request, until, second.get("raw_form_fields"),
+                                                              second.get("raw_submitter"))
+            if not fill_only:  # ACTION_GUARD intercepts submit/click, not fill/type; arming fill would leak into submission
+                arm_spec = {"secret": action_secret, "nonce": nonce, "action_sha": request["action_sha"],
+                            "action_kind": request["action_kind"], "target_label": request["target_label"],
+                            "form_action": request["form_action"]}
+                armed_dom = target.evaluate("(el, spec) => window.__atlasActionArm && window.__atlasActionArm(spec, el)", arm_spec)
+                if armed_dom is not True:
+                    _state_mismatch(request, "could not arm the exact approved DOM target")
             performed = False
             try:
                 result = call()
@@ -2389,7 +2748,8 @@ def run_in_browser(browser, run, confirm_action=None):
                         "form_method": request["form_method"], "fields": json.loads(json.dumps(request["fields"])),
                         "page_state_sha": request["page_state_sha"], "action_sha": request["action_sha"],
                         "operation": request.get("operation") or "",
-                        "submitted": bool(request.get("submitted")) and nonce in action_state["submission_nonces"],
+                        "submitted": operation not in ("fill", "type") and (nonce in action_state["submission_nonces"]
+                                                                             or nonce in action_state["consumed_nonces"]),
                         "control_href": request.get("control_href") or "", "target_href": request.get("target_href") or "",
                         "summary": request["summary"]})
 

@@ -49,7 +49,7 @@ TYPE_CALLS = {"fill", "type", "press_sequentially", "insert_text", "search_form"
 SEARCH_CALLS = TYPE_CALLS | {"press", "select_option"}  # the only actions a GET search may use
 READ_METHODS = {"GET", "HEAD", "OPTIONS"}
 MUTATING_GET_URL_RX = re.compile(r"(?i)(?:^|/)(?:add(?:[-_ ]?to[-_ ]?)?(?:cart|basket|bag)|addproducttocart|(?:cart|basket|bag)/(?:add|remove|delete|update|change|qty|quantity)|log[-_ ]?out)(?:/|$|[?])")
-HARD_WRITE_URL_RX = re.compile(r"(?i)(?:^|/)(?:pay|payment|check[-_ ]?out|purchase|orders?|place[-_ ]?order|book(?:ing)?|reserve|reservation|transfer|delete)(?:/|$|[?])")
+HARD_WRITE_URL_RX = re.compile(r"(?i)(?:^|/)(?:pay|payment|check[-_ ]?out|purchase|orders?|place[-_ ]?order|booking|book[-_](?:now|room|flight|table|ticket|appointment|slot|trip|stay)|reserve|reservation|transfer|delete)(?:/|$|[?])")
 CONTEXT_K = (12, 24, 48, 72)  # literal context tried on each side of the answer, shortest first
 
 
