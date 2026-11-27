@@ -38,7 +38,11 @@ def _call_name(f) -> str:
 
 
 def _commit_actions(src: str) -> list[str]:
-    """String literals inside action calls that name a commit-like control."""
+    """Constant markers for action-call string literals that match the commit-control rule.
+
+    The matching literal may be a credential (for example a password containing the word "login"), so the audit
+    reports only the rule that matched and never copies the value itself.
+    """
     try:
         tree = ast.parse(src)
     except SyntaxError:
@@ -48,15 +52,17 @@ def _commit_actions(src: str) -> list[str]:
         if isinstance(n, ast.Call) and _call_name(n.func) in ACTIONS:
             for c in ast.walk(n):
                 if isinstance(c, ast.Constant) and isinstance(c.value, str) and COMMIT_WORDS.search(c.value):
-                    out.append(c.value[:80])
+                    out.append("commit-word rule")
     return out
 
 
 def _local_or_stored_source(path: str | None, code: str | None) -> tuple[str, str]:
     """(source, problem). Only a FileNotFoundError from opening the local file falls back to the DB copy;
     every other way the file cannot be audited as UTF-8 text is a hard violation and is never masked by that copy."""
-    if not path:
+    if path is None:
         return code or "", ""
+    if not isinstance(path, str) or not path.strip():
+        return "", "local script path is invalid: empty or whitespace-only path"
     try:
         raw = Path(path).read_bytes()
     except FileNotFoundError:
@@ -121,8 +127,8 @@ def audit_stored() -> dict:
             violations.append({"site": site, "key": report_key, "why": f"off-site URLs: {off[:3]}"})
         if POSTISH.search(src):
             violations.append({"site": site, "key": report_key, "why": "script issues its own request (unknown POST risk)"})
-        for w in _commit_actions(src):
-            flagged.append({"site": site, "key": report_key, "why": f"commit-like action {w!r}"})
+        for rule in _commit_actions(src):
+            flagged.append({"site": site, "key": report_key, "why": f"commit-like action: {rule}"})
     if not scripts_checked:
         violations.append({"site": "*", "key": "shapes+scripts", "why": "no stored scripts checked"})
     compiled_rows = c.execute("SELECT site, task_key, entry_json FROM compiled").fetchall()

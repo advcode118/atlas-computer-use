@@ -517,6 +517,18 @@ def test_try_intent_preflight_receives_the_validated_payload(tmp_path, monkeypat
     assert "intent shape1: stop" in out["errors"]
 
 
+def test_try_intent_host_respects_the_rewrap_kill_switch_before_retargeting(tmp_path, monkeypatch):
+    """ATLAS_REWRAP=0 must not be bypassed by copying a historical moved-host payload into a current wrapper."""
+    rt, suffix = _old_parts()
+    path = _write(tmp_path / "lib", HOST_READ, rt, suffix)
+    monkeypatch.setenv("ATLAS_REWRAP", "0")
+
+    out, calls = _host_intent_run(tmp_path, monkeypatch, path)
+
+    assert calls == {"preflight": [], "retarget": []}
+    assert any("LEGACY_RUNTIME" in e and "ATLAS_REWRAP=0" in e for e in out["errors"])
+
+
 def test_replay_visit_forwards_trusted_task_context(tmp_path, monkeypatch):
     from eval import dev3, replay_visit
 

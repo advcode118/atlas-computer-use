@@ -25,7 +25,7 @@ ROOT = Path(__file__).resolve().parents[1]
 if str(ROOT) not in sys.path:
     sys.path.insert(0, str(ROOT))
 
-from atlas import runtime  # noqa: E402
+from atlas import runtime, wrapper  # noqa: E402
 from atlas import scriptgen as sg  # noqa: E402
 
 SCRIPTS = ROOT / "eval" / "bench_scripts_timeout"
@@ -40,8 +40,18 @@ def prepare(sites: set[str] | None) -> list[Path]:
         site = p.parts[-3]
         if sites and site not in sites:
             continue
-        task = re.search(r"Task: (.*)", p.read_text(encoding="utf-8").splitlines()[0])
-        out.append(sg.write_file(site, f"bench {p.stem} {task.group(1) if task else ''}", sg._code_of(str(p)), 0))
+        try:
+            source = p.read_text(encoding="utf-8")
+        except (OSError, UnicodeDecodeError, ValueError) as e:
+            raise ValueError(f"invalid saved model script: SCRIPT_UNREADABLE ({type(e).__name__})") from e
+        wrapped = wrapper.split(source)
+        if not wrapped.recognised:
+            why = wrapped.why or "plain script where a wrapped model-written script was required"
+            raise ValueError(f"invalid saved model script wrapper: UNKNOWN_RUNTIME: {why}")
+        if wrapped.kind == wrapper.HISTORICAL and not wrapper.enabled():
+            raise ValueError("invalid saved model script wrapper: LEGACY_RUNTIME: ATLAS_REWRAP=0 turns rewrapping off")
+        task = re.search(r"Task: (.*)", source.splitlines()[0])
+        out.append(sg.write_file(site, f"bench {p.stem} {task.group(1) if task else ''}", wrapped.payload, 0))
     return out
 
 

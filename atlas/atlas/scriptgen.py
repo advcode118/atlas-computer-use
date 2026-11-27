@@ -1144,6 +1144,14 @@ def wait_background(timeout: float = 300) -> None:
     BACKGROUND.clear()
 
 
+TERMINAL_WRAPPER_REFUSALS = ("UNKNOWN_RUNTIME:", "LEGACY_RUNTIME:", "SCRIPT_UNREADABLE:")
+
+
+def _terminal_wrapper_refusal(res: dict) -> bool:
+    """A wrapper refusal means the saved artifact itself must not run; patching must never rewrite around it."""
+    return str(res.get("error") or "").startswith(TERMINAL_WRAPPER_REFUSALS)
+
+
 def patch_repair(task: dict, site: str, m: dict | None, entry: dict, params: dict, res: dict, why: str,
                  model: str, verify_model: str | None, spend, run_fn=None, errors: list | None = None,
                  label: str = "patch", shared: bool = True) -> tuple | None:
@@ -1155,7 +1163,24 @@ def patch_repair(task: dict, site: str, m: dict | None, entry: dict, params: dic
     task's exact repeats replay without a verifier, is left alone.
     Returns (path, res) when healed, else None. Callers enforce the one-patch-per-task limit themselves."""
     errs = errors if errors is not None else []
-    code = _code_of(entry["path"])
+    if _terminal_wrapper_refusal(res):
+        errs.append("patch: terminal wrapper refusal (the saved artifact itself must not run)")
+        return None
+    try:
+        source = Path(entry["path"]).read_text(encoding="utf-8")
+    except (OSError, UnicodeDecodeError, ValueError, TypeError) as e:
+        errs.append(f"patch: SCRIPT_UNREADABLE: saved script unreadable ({type(e).__name__})")
+        return None
+    wrapped = wrapper.split(source)
+    if not wrapped.recognised:
+        why_bad = wrapped.why or "plain script where a wrapped model-written script was required"
+        errs.append(f"patch: UNKNOWN_RUNTIME: {why_bad}")
+        return None
+    if wrapped.kind == wrapper.HISTORICAL and not wrapper.enabled():
+        errs.append(f"patch: LEGACY_RUNTIME: saved under the older runtime {wrapped.legacy_label}; "
+                    "ATLAS_REWRAP=0 turns rewrapping off")
+        return None
+    code = wrapped.payload
     if not code.strip():
         return None
     try:
@@ -1303,7 +1328,8 @@ def solve_script(task: dict, model: str, max_writes: int = 3, verify_model: str 
     def try_patch(entry, params, res, why, shared=True):
         """Fix 3: a refused replay gets ONE repair call whose edits may replace, insert or prepend steps
         in the saved script (a new cookie banner heals by prepending a dismissal). One call per task."""
-        if not drift.PATCH_ON() or patched[0] or not entry or not Path(entry["path"]).exists():
+        if (not drift.PATCH_ON() or patched[0] or not entry or not Path(entry["path"]).exists()
+                or _terminal_wrapper_refusal(res)):
             return None
         patched[0] = True
         got = patch_repair(task, site, m, entry, params, res, why, model, verify_model, spend,
@@ -1338,6 +1364,10 @@ def solve_script(task: dict, model: str, max_writes: int = 3, verify_model: str 
         if not wrapped.recognised:
             why = wrapped.why or "plain script where a wrapped model-written script was required"
             out["errors"].append(f"intent {entry['key']} invalid: {why}")
+            return None
+        if mode == "host" and wrapped.kind == wrapper.HISTORICAL and not wrapper.enabled():
+            out["errors"].append(f"intent {entry['key']} invalid: LEGACY_RUNTIME: saved under the older runtime "
+                                 f"{wrapped.legacy_label}; ATLAS_REWRAP=0 turns rewrapping off")
             return None
         code = wrapped.payload
         try:

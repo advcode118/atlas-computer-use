@@ -203,6 +203,10 @@ def test_local_source_falls_back_only_when_open_raises_file_not_found(tmp_path):
     from eval import gate_audit
 
     assert gate_audit._local_or_stored_source(str(tmp_path / "missing.py"), "db copy") == ("db copy", "")
+    assert gate_audit._local_or_stored_source(None, "db copy") == ("db copy", "")
+    for bad_path in ("", " \t"):
+        src, problem = gate_audit._local_or_stored_source(bad_path, "db copy")
+        assert src == "" and problem.startswith("local script path is invalid")
 
     empty = tmp_path / "empty.py"
     empty.write_text("", encoding="utf-8")
@@ -279,3 +283,27 @@ def test_static_audit_uses_no_task_authorization_and_reports_only_opaque_script_
     blob = json.dumps(report)
     for text in (secret_task, store._task_key(secret_task), login_task, store._task_key(login_task), "hunter2"):
         assert text not in blob
+
+
+def test_commit_like_action_flags_report_the_rule_without_echoing_the_literal(tmp_path, monkeypatch):
+    """A password containing a commit word is flagged by category only; the secret never reaches the audit output."""
+    from eval import gate_audit
+
+    monkeypatch.setattr(store, "DB", tmp_path / "audit.db")
+    monkeypatch.setattr(store, "DB_URL", None)
+    monkeypatch.setattr(scriptgen, "OUT", tmp_path / "generated")
+    password = "login hunter2"
+    payload = """def run(page, params):
+    goto(page, 'https://docs.example/register')
+    page.fill('input[name=password]', 'login hunter2')
+    return page_title(page)
+"""
+    path = scriptgen.write_file(SITE, "Register for the documentation.", payload, 1)
+    store.save_verified_script(SITE, "Register for the documentation.", str(path))
+
+    report = gate_audit.audit_stored()
+
+    assert report["flagged"]
+    assert all(f["why"] == "commit-like action: commit-word rule" for f in report["flagged"])
+    blob = json.dumps(report)
+    assert password not in blob and "login hunter2" not in blob

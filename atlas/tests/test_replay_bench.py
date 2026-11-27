@@ -194,3 +194,34 @@ def test_resume_without_selected_tasks(bench):
     assert not bench.out.exists()
     bench.run("--tasks", "unknown", "--resume")
     assert not bench.out.exists()
+
+
+def test_timeout_bench_validates_the_original_wrapper_before_reemitting(tmp_path, monkeypatch):
+    """The timeout benchmark must not turn a plain or tampered artifact into a current-wrapper benchmark script."""
+    from eval import timeout_bench as tb
+
+    root = tmp_path / "root"
+    model_dir = root / "generated" / "example.test" / "model"
+    model_dir.mkdir(parents=True)
+    (root / "atlas").mkdir()
+    (root / "atlas" / "rt.py").write_text(sg.RT, encoding="utf-8")
+    (model_dir / "plain.py").write_text("def run(page, params):\n    return 'x'\n", encoding="utf-8")
+    monkeypatch.setattr(tb, "ROOT", root)
+    monkeypatch.setattr(tb, "SCRIPTS", root / "bench_scripts")
+    monkeypatch.setattr(sg, "OUT", tmp_path / "out")
+    monkeypatch.setattr(sg, "RT", sg.RT)
+    events = []
+    real_split = tb.wrapper.split
+
+    def split(text):
+        events.append("split")
+        return real_split(text)
+
+    monkeypatch.setattr(tb.wrapper, "split", split)
+    monkeypatch.setattr(sg, "_code_of", lambda path: events.append("extract"))
+    monkeypatch.setattr(sg, "write_file", lambda *a, **k: events.append("write") or tmp_path / "emitted.py")
+
+    with pytest.raises(ValueError, match="plain script where a wrapped model-written script was required"):
+        tb.prepare(None)
+
+    assert events == ["split"]

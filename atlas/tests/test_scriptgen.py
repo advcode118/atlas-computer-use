@@ -150,9 +150,10 @@ def _patch_env(monkeypatch, tmp_path):
     from atlas import scriptgen as sg
     from atlas import store
     src = tmp_path / "s.py"
-    src.write_text("def run(page, params):\n    goto(page, 'https://dlang.org/spec/contracts.html')\n    return 'x'\n")
+    payload = "def run(page, params):\n    goto(page, 'https://dlang.org/spec/contracts.html')\n    return 'x'"
+    src.write_text(sg._MODEL_HEADER + "1). Task: fixture\n" + sg._MODEL_PREFIX + payload + sg._MODEL_SUFFIX,
+                   encoding="utf-8")
     calls = []
-    monkeypatch.setattr(sg, "_code_of", lambda p: src.read_text())
     monkeypatch.setattr(sg.drift, "numbered_steps", lambda code: "1. goto")
     monkeypatch.setattr(sg.drift, "apply_patch", lambda code, edits: code.replace("contracts", "template-mixin"))
     monkeypatch.setattr(sg.llm, "call", lambda *a, **k: {"json": {"edits": [{"op": "replace"}]}, "usd": 0, "latency_s": 0})
@@ -184,6 +185,71 @@ def test_patch_on_own_exact_repeat_heals_the_shared_script(monkeypatch, tmp_path
     got = sg.patch_repair(task, "dlang.org", None, entry, {}, {}, "drift", "m", None,
                           lambda r, ph: None, run_fn=run_fn, errors=[])
     assert got is not None and len(calls) == 1
+
+
+def test_patch_repair_validates_the_original_wrapper_before_transforming_it(monkeypatch, tmp_path):
+    """A plain/tampered saved artifact is never sliced into a payload or offered to the patcher model."""
+    from atlas import scriptgen as sg
+    src = tmp_path / "plain.py"
+    src.write_text("def run(page, params):\n    return 'x'\n", encoding="utf-8")
+    events = []
+    real_split = sg.wrapper.split
+
+    def split(text):
+        events.append("split")
+        return real_split(text)
+
+    monkeypatch.setattr(sg.wrapper, "split", split)
+    monkeypatch.setattr(sg.drift, "numbered_steps", lambda code: events.append("steps"))
+    monkeypatch.setattr(sg.llm, "call", lambda *a, **k: pytest.fail("patcher model called for an invalid artifact"))
+    errs = []
+
+    got = sg.patch_repair({"task": "Read the docs.", "id": "t"}, "docs.example", None,
+                          {"path": str(src), "key": "k", "fixed": {}}, {}, {}, "drift", "m", None,
+                          lambda r, ph: None, errors=errs)
+
+    assert got is None and events == ["split"]
+    assert errs[0].startswith("patch: UNKNOWN_RUNTIME: plain script where a wrapped model-written script was required")
+
+
+def test_patch_repair_itself_treats_a_wrapper_refusal_as_terminal(monkeypatch, tmp_path):
+    sg, calls, run_fn, entry, task = _patch_env(monkeypatch, tmp_path)
+    errs = []
+
+    got = sg.patch_repair(task, "dlang.org", None, entry, {}, {"error": "UNKNOWN_RUNTIME: edited runtime"},
+                          "drift", "m", None, lambda r, ph: None, run_fn=run_fn, errors=errs)
+
+    assert got is None and calls == []
+    assert errs == ["patch: terminal wrapper refusal (the saved artifact itself must not run)"]
+
+
+@pytest.mark.parametrize("refusal", ["UNKNOWN_RUNTIME", "LEGACY_RUNTIME", "SCRIPT_UNREADABLE"])
+def test_terminal_wrapper_refusals_are_not_sent_to_patch_repair(monkeypatch, tmp_path, refusal):
+    """A saved artifact the wrapper itself refused is terminal: reuse falls through without a repair call."""
+    from atlas import scriptgen as sg
+    site = "docs.example"
+    task = {"id": "t", "site": site, "start_url": "https://docs.example/", "task": "Read the current release."}
+    path = tmp_path / "saved.py"
+    path.write_text("# saved artifact\n", encoding="utf-8")
+    entry = {"path": str(path), "params": {}, "key": "k", "shape": "release", "answer_sig": {}}
+    monkeypatch.setenv("ATLAS_PATCH", "1")
+    monkeypatch.delenv("ATLAS_LOOK", raising=False)
+    monkeypatch.setattr(store, "get", lambda s: {"site": s, "base_url": "https://docs.example/", "version": 1})
+    monkeypatch.setattr(store, "indexed_task", lambda s, t: entry)
+    monkeypatch.setattr(store, "shapes_for", lambda s: [])
+    monkeypatch.setattr(store, "shape_used", lambda *a: None)
+    monkeypatch.setattr(sg, "map_context", lambda *a, **k: "context")
+    monkeypatch.setattr(sg, "execute", lambda *a, **k: {"answer": None, "error": f"{refusal}: bad artifact",
+                                                        "wall_s": 0.0})
+
+    def no_patch(*args, **kwargs):
+        pytest.fail("terminal wrapper refusal sent to patch_repair")
+
+    monkeypatch.setattr(sg, "patch_repair", no_patch)
+    out = sg.solve_script(task, "none", max_writes=0, reuse=True, legacy=False)
+
+    assert out["verified"] is False
+    assert any(f"exact replay refused: script error: {refusal}:" in e for e in out["errors"])
 
 
 def test_answer_window_reads_final_text_past_the_prompt_limit():

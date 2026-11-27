@@ -209,7 +209,7 @@ def test_inserted_cookie_banner_heals_with_prepended_steps(world):
     assert world.calls == ["patch", "verify"]
     assert got["patched"] is True
     sh = store.shapes_for(SITE)[0]
-    src = Path(sh["path"]).read_text()
+    src = Path(sh["path"]).read_text(encoding="utf-8")
     assert "Accept all" in src
 
 
@@ -242,7 +242,7 @@ def test_patch_repair_heals_directly(world):
                           "script error: TimeoutError", "fake", "fake", spend,
                           run_fn=lambda p, pa: world.execute(p, key=SITE, params=pa))
     assert got and got[1]["answer"] == "£47.82" and spent["llm_calls"] == 2  # patch + verify
-    assert "Accept all" in Path(store.shapes_for(SITE)[0]["path"]).read_text()
+    assert "Accept all" in Path(store.shapes_for(SITE)[0]["path"]).read_text(encoding="utf-8")
 
 
 def test_patch_cannot_sneak_a_credential_fill(world):
@@ -252,14 +252,14 @@ def test_patch_cannot_sneak_a_credential_fill(world):
     world.patch = {"edits": [{"op": "prepend", "code": "page.fill('input[name=password]', 'hunter2')"}]}
     got = sg.solve_script(world.task(EX), "fake", reuse=True)
     assert "patch rejected" in "; ".join(got["errors"]) and got.get("patched") is not True
-    assert not any("hunter2" in Path(p).read_text() for p, _, _ in world.runs)
+    assert not any("hunter2" in Path(p).read_text(encoding="utf-8") for p, _, _ in world.runs)
 
 
 # --- Fix 2: intent lookup across hosts and rewordings, with a fingerprint preflight ---------------------------------
 
 def test_reworded_task_finds_the_script_with_no_match_call(world):
     """Same slot value, different words: intent match replaces the paid matcher; the verifier stays."""
-    html = (FIX / "book_v1.html").read_text()
+    html = (FIX / "book_v1.html").read_text(encoding="utf-8")
     world.seed(fingerprint=drift.skeleton_tokens(html))
     world.fetched["https://books.toscrape.com/catalogue/sharp-objects_331/index.html"] = html
     got = sg.solve_script(world.task("How much does 'Sharp Objects' cost?"), "fake", reuse=True)
@@ -271,7 +271,7 @@ def test_intent_picks_the_asked_item_when_two_are_named(world):
     """"What does 'A' cost, now that 'B' sold out?" — the slot value is the item in the slot's position,
     not the example's value merely mentioned in passing. (The verbatim-fill version of this test returned
     the passing book's price.)"""
-    html = (FIX / "book_v1.html").read_text()
+    html = (FIX / "book_v1.html").read_text(encoding="utf-8")
     world.seed(fingerprint=drift.skeleton_tokens(html))
     world.fetched["https://books.toscrape.com/catalogue/sharp-objects_331/index.html"] = html
     got = sg.solve_script(world.task("What does the book 'Tipping the Velvet' cost, "
@@ -282,7 +282,7 @@ def test_intent_picks_the_asked_item_when_two_are_named(world):
 def test_preflight_blocks_a_changed_entry_page(world):
     """The entry page no longer resembles the stored fingerprint: the intent replay is skipped
     before the saved script runs, and the paid matcher takes over."""
-    html = (FIX / "book_v1.html").read_text()
+    html = (FIX / "book_v1.html").read_text(encoding="utf-8")
     world.seed(fingerprint=drift.skeleton_tokens(html))
     world.fetched["https://books.toscrape.com/catalogue/sharp-objects_331/index.html"] = \
         "<html><body class='other'><h1>Completely different page</h1></body></html>"
@@ -294,7 +294,7 @@ def test_preflight_blocks_a_changed_entry_page(world):
 def test_moved_domain_finds_and_retargets_the_script(world, tmp_path):
     """books moved to books-new.test: the same task finds the old host's script by intent, the
     preflight sees the same entry page on the new host, and the run is retargeted."""
-    html = (FIX / "book_v1.html").read_text()
+    html = (FIX / "book_v1.html").read_text(encoding="utf-8")
     world.seed(fingerprint=drift.skeleton_tokens(html))
     new_site = "books-new.test"
     world.fetched["https://books-new.test/catalogue/sharp-objects_331/index.html"] = html  # same page, new host
@@ -305,13 +305,13 @@ def test_moved_domain_finds_and_retargets_the_script(world, tmp_path):
     run_hosts = {k for _, k, _ in world.runs}
     assert run_hosts == {new_site}
     sh = store.shapes_for(new_site)              # the retargeted script is saved under the new host
-    assert sh and new_site in Path(sh[0]["path"]).read_text()
+    assert sh and new_site in Path(sh[0]["path"]).read_text(encoding="utf-8")
 
 
 def test_moved_domain_wrong_match_falls_through(world):
     """A similar task on an unrelated site must not borrow the script: preflight sees a different
     page and the task falls through to automap + write, never returning the wrong answer."""
-    html = (FIX / "book_v1.html").read_text()
+    html = (FIX / "book_v1.html").read_text(encoding="utf-8")
     world.seed(fingerprint=drift.skeleton_tokens(html))
     new_site = "recipes.example.org"
     world.fetched["https://recipes.example.org/catalogue/sharp-objects_331/index.html"] = \
@@ -350,7 +350,7 @@ def test_globe_sweep_counts(world, monkeypatch):
     monkeypatch.setattr(sg, "final_template", lambda m, url: "book_v2" if "v2" in url else "book")
 
     def run(path, params, site):
-        src = Path(path).read_text()
+        src = Path(path).read_text(encoding="utf-8")
         if "a.crumb" in src:
             return {"answer": None, "final_url": f"https://{site}/x", "final_text": "oops", "error": "TimeoutError"}
         if "td.upc" in src:
@@ -371,14 +371,14 @@ def test_globe_sweep_counts(world, monkeypatch):
 # --- fingerprint helpers (offline, fixture HTML) -------------------------------------------------------------------
 
 def test_skeleton_tokens_ignore_cosmetic_change():
-    a = drift.skeleton_tokens((FIX / "book_v1.html").read_text())
-    b = drift.skeleton_tokens((FIX / "book_v2_ab.html").read_text())
+    a = drift.skeleton_tokens((FIX / "book_v1.html").read_text(encoding="utf-8"))
+    b = drift.skeleton_tokens((FIX / "book_v2_ab.html").read_text(encoding="utf-8"))
     assert drift.overlap(b, a) >= 0.6       # A/B variant: same bones
     c = drift.skeleton_tokens("<html><body><p>nothing alike</p></body></html>")
     assert drift.overlap(c, a) < 0.2
 
 
 def test_skeleton_tokens_tolerate_an_inserted_banner():
-    a = drift.skeleton_tokens((FIX / "book_v1.html").read_text())
-    b = drift.skeleton_tokens((FIX / "book_banner.html").read_text())
+    a = drift.skeleton_tokens((FIX / "book_v1.html").read_text(encoding="utf-8"))
+    b = drift.skeleton_tokens((FIX / "book_banner.html").read_text(encoding="utf-8"))
     assert drift.overlap(b, a) >= 0.7       # one inserted div does not break the fingerprint
