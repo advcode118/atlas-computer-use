@@ -7,6 +7,7 @@ from __future__ import annotations
 
 import json
 import time
+import urllib.request
 from pathlib import Path
 
 from playwright.sync_api import sync_playwright
@@ -17,6 +18,7 @@ from .codegen import classify
 from .crawl import DIGEST_JS, UA, json_shape, visit, Recorder
 from .nollm_map import read_only_eligible
 from .rt import KV_JS, LINKS_JS, LIST_JS, READ_JS
+from .sites import same_host
 from .verify import Settle
 
 DATA = Path(__file__).resolve().parent.parent / "data"
@@ -34,7 +36,8 @@ def _fresh_urls(m, t, page, n=2):
         try:
             page.goto(src["examples"][-1], wait_until="domcontentloaded", timeout=30000)
             links = page.evaluate(LINKS_JS, [c["link_sel"]])
-            if not links and Settle()(page):  # links a JS app draws after load
+            required = c.get("presence", 1.0) >= 1.0
+            if not links and required and Settle()(page):  # links a JS app draws after load
                 links = page.evaluate(LINKS_JS, [c["link_sel"]])
             for a in links[:40]:
                 ct = classify(m, a["href"])
@@ -79,7 +82,9 @@ def check_template(m, t, page) -> dict:
             checks.append({"kind": "kv", "obj": k, "required": _req(k),
                            "read": lambda k=k: page.evaluate(KV_JS, [k["selector"]])})
         for c in m["connectors"]:
-            if c["from"] == t["id"] and c.get("labelled") and c.get("verified_presence", 1) >= REQUIRED and c.get("role") != "next_page":
+            required_connector = c.get("presence", 1.0) >= 1.0
+            if (c["from"] == t["id"] and c.get("labelled") and required_connector
+                    and c.get("verified_presence", 1) >= REQUIRED and c.get("role") != "next_page"):
                 checks.append({"kind": "connector", "obj": c, "required": True,
                                "read": lambda c=c: page.evaluate(LINKS_JS, [c["link_sel"]])})
 
@@ -145,6 +150,23 @@ def _shape_keys(shape):
     return None
 
 
+class DisallowedRedirect(Exception):
+    """An endpoint redirect target failed the read-only or same-site check."""
+
+
+class CheckedRedirectHandler(urllib.request.HTTPRedirectHandler):
+    """Validate every redirect target before urllib follows it."""
+
+    def __init__(self, root_url: str):
+        super().__init__()
+        self.root_url = root_url
+
+    def redirect_request(self, req, fp, code, msg, headers, newurl):
+        if not read_only_eligible("GET", newurl) or not same_host(newurl, self.root_url):
+            raise DisallowedRedirect(newurl)
+        return super().redirect_request(req, fp, code, msg, headers, newurl)
+
+
 def check_endpoints(m) -> list[dict]:
     from urllib.parse import quote
     out = []
@@ -160,12 +182,16 @@ def check_endpoints(m) -> list[dict]:
                         "error": "endpoint is not read-only and credential-free; not replayed"})
             continue
         try:
-            import urllib.request
+            root_url = m.get("base_url") or url
+            opener = urllib.request.build_opener(CheckedRedirectHandler(root_url))
             req = urllib.request.Request(url, headers={"User-Agent": UA})
-            body = json.loads(urllib.request.urlopen(req, timeout=15).read())
+            body = json.loads(opener.open(req, timeout=15).read())
             want = _shape_keys(a.get("endpoint_shape") or {})
             same = isinstance(body, (dict, list)) and want is not None and _shape_keys(json_shape(body)) == want
             out.append({"action": a["name"], "status": "fresh" if same else "broken", "keys": list(body)[:8] if isinstance(body, dict) else None})
+        except DisallowedRedirect as e:
+            out.append({"action": a["name"], "status": "blocked",
+                        "error": f"redirect target is not read-only and same-site; not followed: {e}"[:160]})
         except Exception as e:
             out.append({"action": a["name"], "status": _outage_status(e), "error": str(e)[:120]})
     return out

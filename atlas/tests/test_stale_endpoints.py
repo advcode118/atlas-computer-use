@@ -29,7 +29,9 @@ def _resp(body):
 
 
 def _run(monkeypatch, fake):
-    monkeypatch.setattr(urllib.request, "urlopen", fake)
+    def open_endpoint(self, req, data=None, timeout=None):
+        return fake(req, timeout)
+    monkeypatch.setattr(urllib.request.OpenerDirector, "open", open_endpoint)
     return stale.check_endpoints(_map())
 
 

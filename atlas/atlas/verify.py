@@ -199,7 +199,8 @@ def verify_template(t: dict, label: dict, connectors: list[dict], shown: list[st
             preflight.append((_required_candidate(k), lambda p, k=k: p.evaluate(KV_JS, [k["selector"]])))
         for c in connectors:
             if c["from"] == t["id"] and c["id"] in conn_labels:
-                preflight.append((True, lambda p, c=c: p.evaluate(LINKS_JS, [c["link_sel"]])))
+                required = c.get("presence", 1.0) >= 1.0
+                preflight.append((required, lambda p, c=c: p.evaluate(LINKS_JS, [c["link_sel"]])))
         for p in pages:
             if any(required and not present(read, p) for required, read in preflight):
                 settle(p)

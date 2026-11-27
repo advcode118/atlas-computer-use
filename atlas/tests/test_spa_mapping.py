@@ -20,7 +20,7 @@ from urllib.parse import parse_qs, urlsplit
 import pytest
 from playwright.sync_api import Page, sync_playwright
 
-from atlas import automap, llm, mapper, nollm_map, sites, siteprobe, stale, store, verify
+from atlas import automap, crawl, llm, mapper, nollm_map, sites, siteprobe, stale, store, verify
 
 FIXTURES = Path(__file__).parent / "fixtures" / "spa"
 CATALOG = json.loads((FIXTURES / "catalog.json").read_text(encoding="utf-8"))
@@ -64,6 +64,23 @@ class SpaHandler(http.server.SimpleHTTPRequestHandler):
             hits = [{"id": it["id"], "title": it["title"], "price": it["price"]} for it in CATALOG.values()
                     if words and all(w in it["title"].lower() for w in words)]
             return self._json({"query": " ".join(words), "results": hits})
+        if u.path in ("/api/redirect-external", "/api/redirect-credential"):
+            target = ("https://evil.test/collect" if u.path.endswith("external")
+                      else "/api/search?q=test&api_key=abc")
+            self.send_response(302)
+            self.send_header("Location", target)
+            self.end_headers()
+            return
+        if u.path in ("/nav_search.html", "/result.html"):
+            body = (b'<html><body><form method="get" action="/result.html">'
+                    b'<input type="search" name="q"><button>Search</button></form></body></html>'
+                    if u.path == "/nav_search.html" else b"<html><body><h1>Results</h1></body></html>")
+            self.send_response(200)
+            self.send_header("Content-Type", "text/html")
+            self.send_header("Content-Length", str(len(body)))
+            self.end_headers()
+            self.wfile.write(body)
+            return
         if u.path.startswith("/item/"):
             self.path = "/item.html"
         return super().do_GET()
@@ -142,11 +159,12 @@ def _stale_template(url, elements=True):
             "fields": keep(ITEM_LABEL["fields"]), "lists": keep(ITEM_LABEL["lists"]), "kv": keep(ITEM_LABEL["kv"])}
 
 
-def _check(t):
+def _check(t, connectors=None):
     with sync_playwright() as pw:
         browser = pw.chromium.launch(headless=True)
         try:
-            return stale.check_template({"site": "spa.test", "templates": [t], "connectors": []}, t, browser.new_page())
+            return stale.check_template({"site": "spa.test", "templates": [t], "connectors": connectors or []},
+                                        t, browser.new_page())
         finally:
             browser.close()
 
@@ -203,7 +221,7 @@ def test_page_load_json_becomes_a_grounded_http_json_action(monkeypatch):
                 {"method": "GET", "url": "https://shop.test/api/promo", "status": 200, "shape": {"b": "str"}, "sample": {"banner": "Winter sale today"}},
                 {"method": "POST", "url": "https://shop.test/api/view", "status": 200, "shape": {"t": "str"}, "sample": item},
                 {"method": "GET", "url": "https://shop.test/api/item/2.png", "status": 200, "ctype": "image/png"}]}
-    crawl = {"pages": [page], "probes": []}
+    crawl = {"site": "shop.test", "pages": [page], "probes": []}
     acts = nollm_map.site_actions(crawl, [], log=QUIET)["actions"]
     assert [a["url_template"] for a in acts] == ["https://shop.test/api/item/{id}"]  # same-site, read-only, rendered, once
     a = acts[0]
@@ -215,13 +233,16 @@ def test_page_load_json_becomes_a_grounded_http_json_action(monkeypatch):
     def fake(req, timeout):
         seen.append(req.full_url)
         return io.BytesIO(json.dumps(item).encode())
-    monkeypatch.setattr(urllib.request, "urlopen", fake)
+    def open_endpoint(self, req, data=None, timeout=None):
+        return fake(req, timeout)
+    monkeypatch.setattr(urllib.request.OpenerDirector, "open", open_endpoint)
     assert stale.check_endpoints({"site_actions": acts})[0]["status"] == "fresh" and seen == ["https://shop.test/api/item/2"]
 
 
-def test_automap_crawls_a_later_tasks_start_url(base, isolated):
+def test_automap_crawls_a_later_tasks_start_url(base, isolated, monkeypatch):
     site = "spa-automap.test"
     first, later = f"{base}/empty.html", f"{base}/static_item.html"
+    monkeypatch.setitem(sites.SITES, site, sites.auto_config(first))
     m, info = automap.ensure_map(site, first, log=QUIET)
     assert m is None and "no template had anything usable" in info["error"]
     m, info = automap.ensure_map(site, later, log=QUIET)
@@ -280,7 +301,9 @@ def test_automap_ignores_ambient_storage_state(base, isolated, monkeypatch, tmp_
                                               "expires": -1, "httpOnly": False, "secure": False, "sameSite": "Lax"}],
                                  "origins": []}), encoding="utf-8")
     monkeypatch.setenv("ATLAS_STORAGE_STATE", str(state))
-    m, info = automap.ensure_map("ambient-storage.test", f"{base}/static_item.html", log=QUIET)
+    start = f"{base}/static_item.html"
+    monkeypatch.setitem(sites.SITES, "ambient-storage.test", sites.auto_config(start))
+    m, info = automap.ensure_map("ambient-storage.test", start, log=QUIET)
     assert m and info["mapped"], info
     assert not any(SpaHandler.seen_cookies)
 
@@ -293,7 +316,7 @@ def test_verified_form_action_requires_matching_same_site_get():
                  {"method": "POST", "url": "https://analytics.other.test/collect?q=lamp", "status": 200},
                  {"method": "GET", "url": "https://analytics.other.test/collect?q=lamp", "status": 200},
                  {"method": "POST", "url": "https://shop.test/search?q=lamp", "status": 200}]}
-    crawl = {"pages": [{"url": "https://shop.test/"}], "probes": [probe]}
+    crawl = {"site": "shop.test", "pages": [{"url": "https://shop.test/"}], "probes": [probe]}
     assert mapper.verified_action(action, crawl) is None
     probe["submit_requests"].append({"method": "GET", "url": "https://shop.test/search?q=lamp", "status": 200})
     assert mapper.verified_action(action, crawl)
@@ -307,7 +330,7 @@ def test_verified_json_action_requires_grounded_crawl_observation():
     action = {"kind": "http_json", "name": "json_search", "url_template": "https://shop.test/api/search?q={query}",
               "endpoint_shape": shape, "source": "submit"}
     probe = {"term": "lamp", "typing_requests": [], "submit_requests": []}
-    crawl = {"pages": [{"url": "https://shop.test/", "network": []}], "probes": [probe]}
+    crawl = {"site": "shop.test", "pages": [{"url": "https://shop.test/", "network": []}], "probes": [probe]}
     assert mapper.verified_action(action, crawl) is None
     probe["submit_requests"].extend([
         {"method": "POST", "url": "https://shop.test/api/search?q=lamp", "status": 200, "shape": shape},
@@ -359,7 +382,8 @@ def test_read_only_eligibility_shared_by_extraction_and_stale_replay(monkeypatch
     assert nollm_map.site_actions({"pages": [page], "probes": []}, [], log=QUIET)["actions"] == []
 
     calls = []
-    monkeypatch.setattr(urllib.request, "urlopen", lambda req, timeout: calls.append(req.full_url))
+    monkeypatch.setattr(urllib.request.OpenerDirector, "open",
+                        lambda self, req, data=None, timeout=None: calls.append(req.full_url))
     rows = stale.check_endpoints({"site_actions": [
         {"kind": "http_json", "name": "mutation", "url_template": "https://shop.test/api/items?action=delete",
          "endpoint_shape": {}},
@@ -479,3 +503,143 @@ def test_automap_failure_cache_prunes_expired_and_success_clears_site(isolated):
     assert not [k for k in automap._FAILED if k[0] == site]
     assert expired_key not in automap._FAILED
     assert {k for k in automap._FAILED if k[0] == other} == other_keys
+
+
+def test_keyword_query_param_is_read_only_eligible():
+    """Round 2 finding 7: ordinary search keywords are not credentials."""
+    assert nollm_map.read_only_eligible("GET", "https://shop.test/api/search?keyword=lamp")
+    assert nollm_map.read_only_eligible("GET", "https://shop.test/api/search?keywords=lamp+brass")
+    assert not nollm_map.read_only_eligible("GET", "https://shop.test/api/search?api_key=abc")
+    assert not nollm_map.read_only_eligible("GET", "https://shop.test/api/search?key=abc")
+    assert not nollm_map.read_only_eligible("GET", "https://shop.test/api/search?x-csrf-token=abc")
+
+
+def test_form_landing_url_without_observed_get_is_not_verified():
+    """Round 2 finding 1: landed_url alone is not evidence of a successful GET navigation/request."""
+    action = {"kind": "form", "name": "search", "form_selector": "form#search", "input_selector": "input#q"}
+    probe = {"form_sel": "form#search", "input_sel": "input#q", "term": "lamp",
+             "landed_url": "https://shop.test/search?q=lamp", "typing_requests": [], "submit_requests": [],
+             "document_requests": []}
+    crawl = {"site": "shop.test", "pages": [{"url": "https://shop.test/"}], "probes": [probe]}
+    assert mapper.verified_action(action, crawl) is None
+    probe["document_requests"] = [{"method": "GET", "url": "https://shop.test/search?q=lamp", "status": 200}]
+    assert mapper.verified_action(action, crawl)
+
+
+def test_external_or_subdomain_probe_landing_is_not_same_site_evidence():
+    """Round 2 finding 2: crawled destination hosts do not widen the configured exact-host boundary."""
+    action = {"kind": "form", "name": "search", "form_selector": "form#search", "input_selector": "input#q"}
+    for host in ("evil.test", "other.shop.test"):
+        probe = {"form_sel": "form#search", "input_sel": "input#q", "term": "lamp",
+                 "landed_url": f"https://{host}/search?q=lamp", "typing_requests": [], "submit_requests": [],
+                 "document_requests": [{"method": "GET", "url": f"https://{host}/search?q=lamp", "status": 200}]}
+        crawl = {"site": "shop.test",
+                 "pages": [{"url": "https://shop.test/"}, {"url": f"https://{host}/search?q=lamp"}],
+                 "probes": [probe]}
+        assert mapper.verified_action(action, crawl) is None
+    probe = {"form_sel": "form#search", "input_sel": "input#q", "term": "lamp",
+             "landed_url": "https://www.shop.test/search?q=lamp", "typing_requests": [], "submit_requests": [],
+             "document_requests": [{"method": "GET", "url": "https://www.shop.test/search?q=lamp", "status": 200}]}
+    crawl = {"site": "shop.test", "pages": [{"url": "https://shop.test/"}], "probes": [probe]}
+    assert mapper.verified_action(action, crawl)  # the www. alias is the one permitted spelling difference
+
+
+def test_stale_redirect_to_disallowed_url_is_rejected(base):
+    """Round 2 finding 3: every redirect hop is checked before urllib follows it."""
+    shape = {"results": [{"title": "str"}]}
+    actions = [
+        {"kind": "http_json", "name": "external_redirect", "url_template": f"{base}/api/redirect-external?q={{query}}",
+         "endpoint_shape": shape},
+        {"kind": "http_json", "name": "credential_redirect", "url_template": f"{base}/api/redirect-credential?q={{query}}",
+         "endpoint_shape": shape}]
+    rows = stale.check_endpoints({"base_url": base + "/", "site_actions": actions})
+    assert [r["status"] for r in rows] == ["blocked", "blocked"], rows
+    assert all("redirect target" in r["error"] for r in rows)
+
+
+def test_first_contact_out_of_scope_start_url_is_never_probed(isolated, monkeypatch):
+    """Round 2 finding 4: first contact falls back to the configured site root, not the rejected start URL."""
+    probes = []
+
+    def fake_probe(url, timeout=10.0, fetch=None):
+        probes.append(url)
+        return {"url": url, "status": 200, "title": "", "verdict": "ok", "error": ""}
+    monkeypatch.setattr(siteprobe, "probe", fake_probe)
+    site = "tenant-one.herokuapp.com"
+    automap.ensure_map(site, "https://tenant-two.herokuapp.com/x", mapper=lambda s: {"cost": 0.0})
+    assert probes == ["https://tenant-one.herokuapp.com/"]
+    assert sites.SITES[site]["seeds"] == ["https://tenant-one.herokuapp.com/"]
+
+
+def test_hash_spa_seed_is_a_distinct_crawled_page(base, isolated):
+    """Round 2 finding 5: #/catalog survives canonicalization instead of deduping into /."""
+    root, hashed = base + "/", base + "/#/catalog"
+    cfg = {**sites.auto_config(root), "seeds": [root, hashed], "max_pages": 2, "per_shape": 10,
+           "probe_terms": [], "delay_s": 0.05}
+    data = crawl.crawl("hash-spa.test", cfg, log=QUIET)
+    urls = {p["url"] for p in data["pages"]}
+    assert root in urls and hashed in urls, urls
+
+
+def test_robots_disallow_skips_appended_seed_but_not_root_seed(isolated):
+    """Round 2 finding 4: appended start-url seeds obey robots.txt before they are visited."""
+    class RobotsHandler(SpaHandler):
+        def do_GET(self):
+            if urlsplit(self.path).path == "/robots.txt":
+                body = b"User-agent: *\nDisallow: /static_item.html\n"
+                self.send_response(200)
+                self.send_header("Content-Type", "text/plain")
+                self.send_header("Content-Length", str(len(body)))
+                self.end_headers()
+                self.wfile.write(body)
+                return
+            super().do_GET()
+
+    handler = functools.partial(RobotsHandler, directory=str(FIXTURES))
+    with http.server.ThreadingHTTPServer(("127.0.0.1", 0), handler) as server:
+        worker = threading.Thread(target=server.serve_forever, daemon=True)
+        worker.start()
+        try:
+            root = f"http://127.0.0.1:{server.server_port}"
+            first, appended = root + "/empty.html", root + "/static_item.html"
+            cfg = {**sites.auto_config(first), "seeds": [first, appended], "max_pages": 4, "per_shape": 10,
+                   "probe_terms": [], "delay_s": 0.05}
+            data = crawl.crawl("robots-seed.test", cfg, log=QUIET)
+        finally:
+            server.shutdown()
+            worker.join()
+    urls = {p["url"] for p in data["pages"]}
+    assert first in urls and appended not in urls, urls
+
+
+def test_verify_static_optional_connector_does_not_trigger_networkidle(base, waits):
+    """Round 2 finding 6: a connector present on only some crawled instances is optional settle evidence."""
+    label = json.loads(json.dumps(ITEM_LABEL))
+    label["connectors"] = [{"id": "C1", "name": "to_catalog", "role": "navigate"}]
+    connector = {"id": "C1", "from": "item", "to": "catalog", "link_sel": "a.optional-catalog", "presence": 0.5}
+    urls = [f"{base}/static_item.html?v=conn{i}" for i in (1, 2)]
+    res = verify.verify_template(_template(urls), label, [connector], urls[:1], log=QUIET)
+    assert res["connectors"][0]["verified_presence"] == 0.0
+    assert waits == []
+
+
+def test_stale_static_optional_connector_does_not_trigger_networkidle(base, waits):
+    """Round 2 finding 6: staleness does not wait for a connector that was optional in the crawl."""
+    t = _stale_template(f"{base}/static_item.html")
+    connector = {"id": "C1", "from": "item", "to": "item", "link_sel": "a.optional-catalog", "presence": 0.5,
+                 "verified_presence": 1.0, "labelled": True, "role": "navigate"}
+    r = _check(t, [connector])
+    assert r["status"] == "fresh", r
+    assert waits == []
+
+
+def test_get_form_probe_records_successful_document_navigation(base, isolated):
+    """Round 2 finding 1: a plain GET form navigation is observed as a document request, not inferred."""
+    start = base + "/nav_search.html"
+    cfg = {**sites.auto_config(start), "probe_terms": ["lamp"], "max_pages": 3, "per_shape": 10, "delay_s": 0.05}
+    data = crawl.crawl("nav-search.test", cfg, log=QUIET)
+    assert data["probes"], data
+    probe = data["probes"][0]
+    assert probe["landed_url"].startswith(base + "/result.html")
+    assert any(r["method"] == "GET" and r["status"] == 200 and r["url"].startswith(base + "/result.html")
+               for r in probe["document_requests"]), probe

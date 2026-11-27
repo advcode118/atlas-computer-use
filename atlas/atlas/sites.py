@@ -3,6 +3,12 @@
 This is the only site-specific input. It mirrors Spider's `--input query=lamp`: a person (or an agent) says where
 to start and gives a sample value. Everything else is discovered.
 """
+
+import json as _json
+import re as _re
+from pathlib import Path as _Path
+from urllib.parse import urlparse as _urlparse
+
 SITES = {
     "books.toscrape.com": {
         "base_url": "https://books.toscrape.com/",
@@ -36,11 +42,6 @@ SITES = {
 
 
 # --- Generic sites (e.g. the CU dev3 set): config derived from a start URL, no site-specific hints. ---
-import json as _json
-import re as _re
-from pathlib import Path as _Path
-from urllib.parse import urlparse as _urlparse
-
 _AUTO = _Path(__file__).resolve().parent.parent / "data" / "sites_auto.json"
 GENERIC_PROBE_TERMS = ["getting started", "install", "test"]  # neutral, NOT taken from any task
 DEFAULT_DENY = (r"(?i)/(log-?in|log-?out|sign-?in|sign-?up|register|account|cart|checkout|admin|edit|delete|"
@@ -52,6 +53,46 @@ def registrable(host: str) -> str:
     parts = host.split(".")
     two_level = {"co.uk", "ac.uk", "org.uk", "gov.uk", "com.au", "co.jp", "co.nz"}
     return ".".join(parts[-3:]) if ".".join(parts[-2:]) in two_level else ".".join(parts[-2:])
+
+
+def spa_url_key(url: str) -> str:
+    """URL identity with ordinary fragments stripped, preserving #/route and #!route as SPA locations."""
+    p = _urlparse(url)
+    fragment = p.fragment if p.fragment.startswith(("/", "!")) else ""
+    return p._replace(fragment=fragment).geturl()
+
+
+def host_parts(url_or_netloc: str) -> tuple[str, int | None] | None:
+    """(hostname, explicit port), with one leading www. treated as the same host spelling."""
+    text = (url_or_netloc or "").split("#", 1)[0].strip()
+    if not text:
+        return None
+    p = _urlparse(text if "://" in text else "//" + text)
+    try:
+        port = p.port
+    except ValueError:
+        return None
+    host = (p.hostname or "").lower().rstrip(".")
+    if not host:
+        return None
+    if host.startswith("www."):
+        host = host[4:]
+    return host, port
+
+
+def same_host(url: str, configured: str) -> bool:
+    """Exact configured host plus its www./non-www. alias. An explicit configured port must match;
+    when the configured host has no port, only the ordinary http/https default ports are the same site."""
+    u, c = host_parts(url), host_parts(configured)
+    if not u or not c or u[0] != c[0]:
+        return False
+    url_port, cfg_port = u[1], c[1]
+    if url_port is None:
+        scheme = _urlparse(url).scheme
+        url_port = {"http": 80, "https": 443}.get(scheme)
+    if cfg_port is None:
+        return url_port in (80, 443)
+    return url_port == cfg_port
 
 
 def site_key(start_url: str) -> str:

@@ -7,11 +7,11 @@ import re
 import time
 from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
-from urllib.parse import parse_qsl, unquote, unquote_plus, urlparse, urlsplit
+from urllib.parse import parse_qsl, unquote, unquote_plus, urlsplit
 
 from . import auth, agents, cluster, store
 from .crawl import crawl
-from .sites import SITES, registrable
+from .sites import SITES, same_host
 
 DATA = Path(__file__).resolve().parent.parent / "data"
 
@@ -34,23 +34,13 @@ def _term_in(term: str, url: str) -> bool:
     return any(unquote(segment) == term or unquote_plus(segment) == term for segment in p.path.split("/"))
 
 
-def _site_key(url: str) -> str:
-    """Registrable-site key of an absolute URL (the crawl's same-site boundary for network evidence)."""
-    try:
-        host = urlparse(url).hostname or ""
-    except ValueError:
-        return ""
-    return registrable(host.lower())
+def _configured_site(crawl_data: dict, site: str | None = None) -> str:
+    """The configured host this crawl belongs to; never a destination host inferred from crawled pages."""
+    return (site or crawl_data.get("site") or "").split("#", 1)[0]
 
 
-def _site_roots(crawl_data: dict) -> set[str]:
-    roots = {_site_key(p.get("url", "")) for p in crawl_data.get("pages", [])}
-    return {r for r in roots if r}
-
-
-def _same_site(url: str, roots: set[str]) -> bool:
-    key = _site_key(url)
-    return bool(key and key in roots)
+def _same_site(url: str, root: str) -> bool:
+    return same_host(url, root)
 
 
 def _template_matches(template: str, url: str) -> bool:
@@ -61,40 +51,39 @@ def _template_matches(template: str, url: str) -> bool:
     return bool(re.fullmatch(rx, url))
 
 
-def _json_evidence(r: dict, roots: set[str], template: str, shape) -> bool:
+def _json_evidence(r: dict, root: str, template: str, shape) -> bool:
     return (r.get("method") == "GET" and r.get("status") == 200 and "shape" in r
-            and r.get("shape") == shape and _same_site(r.get("url", ""), roots)
+            and r.get("shape") == shape and _same_site(r.get("url", ""), root)
             and _template_matches(template, r.get("url", "")))
 
 
-def verified_action(a: dict, crawl_data: dict) -> str | None:
+def verified_action(a: dict, crawl_data: dict, site: str | None = None) -> str | None:
     """Why a site action is usable on its own (crawl evidence), or None. Activation requires evidence tied to the
-    action itself: a form counts only when the probe of that form/input carried its term in a same-site GET, and a
-    JSON action only when a same-site GET JSON observation in the crawl matches its URL template and shape."""
+    action itself: a form counts only when the probe of that form/input carried its term in an observed same-site
+    GET request or successful GET document navigation, and a JSON action only when a same-site GET JSON observation
+    in the crawl matches its URL template and shape. Same-site means the configured site's exact host/www. alias."""
     if a.get("blocked"):
         return None
-    roots = _site_roots(crawl_data)
-    if not roots:
+    root = _configured_site(crawl_data, site)
+    if not root:
         return None
     if a.get("kind") == "form" and a.get("form_selector") and a.get("input_selector"):
         for p in crawl_data.get("probes", []):
             if (p.get("form_sel") != a["form_selector"] or p.get("input_sel") != a["input_selector"] or p.get("error")):
                 continue
             term = p.get("term", "")
-            landed = p.get("landed_url", "")
-            if landed and _same_site(landed, roots) and _term_in(term, landed):
-                return f"form {a['name']}: probe {term!r} reached the site over a same-site GET"
-            reqs = p.get("submit_requests", []) + p.get("typing_requests", [])
-            if any(r.get("method") == "GET" and r.get("status") == 200 and _same_site(r.get("url", ""), roots)
+            reqs = (p.get("submit_requests", []) + p.get("typing_requests", []) + p.get("document_requests", [])
+                    + p.get("submit_documents", []) + p.get("typing_documents", []))
+            if any(r.get("method") == "GET" and r.get("status") == 200 and _same_site(r.get("url", ""), root)
                    and _term_in(term, r.get("url", "")) for r in reqs):
-                return f"form {a['name']}: probe {term!r} reached the site over a same-site GET"
+                return f"form {a['name']}: probe {term!r} reached the site over an observed same-site GET"
     if a.get("kind") == "http_json" and a.get("url_template") and a.get("endpoint_shape"):
         template, shape, source = a["url_template"], a.get("endpoint_shape"), a.get("source")
         if source == "page_load":
             if not a.get("rendered"):
                 return None
             for pg in crawl_data.get("pages", []):
-                if any(_json_evidence(r, roots, template, shape) for r in pg.get("network", [])):
+                if any(_json_evidence(r, root, template, shape) for r in pg.get("network", [])):
                     return f"JSON {a['name']}: the page rendered data from an observed same-site GET"
             return None
         if source in ("typing", "submit") and re.search(r"\{\w+\}", template):
@@ -102,7 +91,7 @@ def verified_action(a: dict, crawl_data: dict) -> str | None:
             for p in crawl_data.get("probes", []):
                 for r in p.get(key, []):
                     if (_term_in(p.get("term", ""), r.get("url", ""))
-                            and _json_evidence(r, roots, template, shape)):
+                            and _json_evidence(r, root, template, shape)):
                         return f"JSON {a['name']}: search endpoint answered a probe over a same-site GET"
     return None
 
@@ -201,7 +190,7 @@ def map_site(site: str, model: str = "gpt-6.1-sol", recrawl: bool = False, only:
     empty = [t["id"] for t in final if not (t["fields"] or t["lists"] or t["kv"]) and not any(c["from"] == t["id"] and c.get("labelled") for c in conns)]
     if empty:
         notes.append(f"templates with nothing usable: {empty}")
-    by_actions = [why for a in m["site_actions"] if (why := verified_action(a, crawl_data))]
+    by_actions = [why for a in m["site_actions"] if (why := verified_action(a, crawl_data, cfg.get("base_url") or site))]
     ok = len(empty) < len(final) or bool(by_actions)
     if ok and len(empty) >= len(final):
         note = ("activated through site actions only (" + "; ".join(by_actions) + "): no page kind has a verified "

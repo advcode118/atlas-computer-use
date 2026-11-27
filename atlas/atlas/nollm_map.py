@@ -105,7 +105,9 @@ def label_templates(templates, pages_by_url, connectors, model=MODEL_TAG, worker
 NOT_DATA = re.compile(r"(?i)(?<![a-z0-9])(?:analytics?|collect|beacon|telemetry|track(?:ing)?|pixel|metrics?|log|"
                       r"log-?in|log-?out|sign-?in|sign-?out|sign-?up|sessions?|o?auth|tokens?|csrf|cart|checkout|basket|"
                       r"account|consent|config|settings|manifest|add|remove|delete|update|edit|create)(?![a-z0-9])")
-SECRET_KEY = re.compile(r"(?i)key|token|sig|auth|session|secret|pass|cred|nonce|csrf")
+SECRET_KEY = re.compile(r"(?i)(?:^|[-_.])(?:(?:api|access|secret|private|auth)[-_]?key|token|password|passwd|pwd|"
+                        r"pass|secret|session|cookie|jwt|bearer|oauth|credential|cred|nonce|csrf|xsrf|signature|sig|"
+                        r"auth)(?:$|[-_.])|^key$")
 MUTATION_WORD = re.compile(r"(?i)(?<![a-z0-9])(?:add|remove|delete|update|edit|create)(?![a-z0-9])")
 CREDENTIAL_VALUE_WORD = re.compile(r"(?i)(?<![a-z0-9])(?:api[-_]?key|token|secret|pass(?:word)?|session|csrf|auth|"
                                    r"bearer|basic)(?![a-z0-9])")

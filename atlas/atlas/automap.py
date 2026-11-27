@@ -22,6 +22,7 @@ import time
 from urllib.parse import urlparse
 
 from . import auth, siteprobe, store
+from .sites import same_host, spa_url_key
 
 _LOCKS: dict[str, threading.Lock] = {}
 _GUARD = threading.RLock()
@@ -40,28 +41,20 @@ def retry_s() -> float:
         return 900.0
 
 
-def _host_id(url: str) -> tuple[str, int | None] | None:
-    """Host identity for seed isolation: exact host, with only the www./non-www. spellings equated."""
-    try:
-        p = urlparse(url)
-        port = p.port
-    except ValueError:
-        return None
-    host = (p.hostname or "").lower().rstrip(".")
-    if not host:
-        return None
-    if host.startswith("www."):
-        host = host[4:]
-    if port is None:
-        port = {"http": 80, "https": 443}.get(p.scheme)
-    return host, port
-
-
 def _seed_url(url: str) -> str:
     """Seed identity: strip noise fragments, but keep hash-router locations (#/x and #!x), which are real SPA pages."""
-    p = urlparse(url)
-    fragment = p.fragment if p.fragment.startswith(("/", "!")) else ""
-    return p._replace(fragment=fragment).geturl()
+    return spa_url_key(url)
+
+
+def _canonical_site_seed(site: str) -> str:
+    """Root URL of the configured site key, used when a first-contact start URL is outside that site's scope."""
+    host = site.split("#", 1)[0]
+    try:
+        name = urlparse("//" + host).hostname or host
+    except ValueError:
+        name = host
+    local = name in ("localhost", "127.0.0.1", "::1", "test") or name.endswith(".test")
+    return f"{'http' if local else 'https'}://{host}/"
 
 
 def _seed_in_scope(cfg: dict, url: str) -> bool:
@@ -72,7 +65,7 @@ def _seed_in_scope(cfg: dict, url: str) -> bool:
     if p.scheme not in ("http", "https") or not p.netloc or p.username or p.password:
         return False
     canonical = next((u for u in [cfg.get("base_url"), *(cfg.get("seeds") or [])] if u), None)
-    if not canonical or _host_id(canonical) != _host_id(url):
+    if not canonical or not same_host(url, canonical):
         return False
     return bool(re.search(cfg["allow"], url)) and not re.search(cfg["deny"], url)
 
@@ -155,8 +148,12 @@ def ensure_map(site: str, start_url: str | None, mapper=None, log=lambda *a: Non
             return m, info
         from .sites import SITES, auto_config, register
         cfg = SITES.get(site)
-        if not cfg or not cfg.get("seeds"):
-            cfg, changed = auto_config(start_url), True
+        first_contact = not cfg or not cfg.get("seeds")
+        if first_contact:
+            seed_url = _seed_url(start_url)
+            canonical_cfg = auto_config(_canonical_site_seed(site))
+            cfg = auto_config(seed_url) if _seed_in_scope(canonical_cfg, seed_url) else canonical_cfg
+            changed = True
         else:
             cfg, changed = with_seed(cfg, start_url)
         key = (site, tuple(sorted(cfg["seeds"])))
