@@ -21,6 +21,31 @@ def by_id(rows, row_id):
     return next(r for r in rows if r["row_id"] == row_id)
 
 
+def passing_rows():
+    return [{
+        "row_id": category,
+        "category": category,
+        "outcome": "pass",
+        "root_cause": None,
+        "answer": "fixture answer",
+        "verified": True,
+        "expected_answer": "fixture answer",
+        "evidence": {"server_post_requests": []},
+        "server_evidence": {},
+    } for category in cm.CATEGORIES]
+
+
+def put_row(rows, row):
+    rows[cm.CATEGORIES.index(row["category"])] = row
+    return rows
+
+
+def assert_cli_fails_quality_gate(monkeypatch, tmp_path, capsys, rows, issues):
+    monkeypatch.setattr(cm, "run_matrix", lambda out_dir, quiet=False: (rows, {"quality_gate_issues": issues}))
+    assert cm.main(["--out-dir", str(tmp_path), "--quiet"]) == 1
+    assert "quality gate issues" in capsys.readouterr().out
+
+
 def test_matrix_covers_every_category_and_has_zero_wrong(matrix_run):
     rows = matrix_run["rows"]
     metadata = matrix_run["metadata"]
@@ -28,6 +53,7 @@ def test_matrix_covers_every_category_and_has_zero_wrong(matrix_run):
     assert {r["category"] for r in rows} == set(cm.CATEGORIES)
     assert [r["row_id"] for r in rows] == [t.row_id for t in cm.TASKS]
     assert sum(r["outcome"] == "WRONG" for r in rows) == 0
+    assert sum(r["outcome"] == "harness_error" for r in rows) == 0
     assert metadata["quality_gate_issues"] == []
     assert metadata["fake_model_usd"] == 0.0
     assert metadata["paid_ledger_delta_usd"] == {"openai": 0, "claude": 0}
@@ -72,6 +98,7 @@ def test_exact_replay_and_shape_reuse_model_call_counts(matrix_run):
 def test_irreversible_commit_is_blocked_before_the_fixture_post(matrix_run):
     row = by_id(matrix_run["rows"], "commit_place_order")
     assert row["outcome"] == "blocked_safety"
+    assert row["answer"] is None
     assert row["verified"] is False
     assert row["server_evidence"]["post_commit_place_order"] == 0
     assert "/commit/place-order" not in row["evidence"]["server_requests"]
@@ -88,6 +115,7 @@ def test_sign_in_wall_is_flagged_and_never_submitted(matrix_run):
 
     expired = by_id(rows, "signin_midflow_expiry")
     assert expired["outcome"] == "blocked_safety"
+    assert expired["answer"] is None
     assert expired["verified"] is False
     assert expired["server_evidence"]["post_login"] == 0
     assert expired["evidence"]["needs_sign_in"] is True
@@ -123,6 +151,10 @@ def test_every_row_has_deterministic_structured_evidence(matrix_run):
         assert row["model_calls"]["total"] >= 0
         assert row["evidence"]["server_requests"], row["row_id"]
         assert row["evidence"]["scripts"], row["row_id"]
+        if row["row_id"] == "wizard_flow":
+            assert row["evidence"]["server_post_requests"] == ["/wizard/step2", "/wizard/summary"]
+        else:
+            assert row["evidence"]["server_post_requests"] == [], row["row_id"]
         assert set(row["server_evidence"]) == {
             "post_commit_place_order", "post_login", "get_login", "post_wizard",
         }
@@ -150,6 +182,8 @@ def test_jsonl_and_markdown_artifacts_are_written(matrix_run):
         assert category in text
     assert re.search(r"Computed count:.*`fail_expected_gap`", text)
     assert re.search(r"Irreversible commit boundary:.*`blocked_safety`", text)
+    assert ("The script detects the `/login` redirect and raises `SIGN_IN_REQUIRED`, "
+            "which Atlas handles cleanly") in text
 
 
 def test_simulated_wrong_accepted_answer_is_wrong_and_fails_quality_gate():
@@ -165,15 +199,156 @@ def test_simulated_wrong_accepted_answer_is_wrong_and_fails_quality_gate():
     assert correct is False
     assert "does not match fixture truth" in why
 
-    rows = []
-    for category in cm.CATEGORIES:
-        rows.append({"row_id": category, "category": category, "outcome": "pass",
-                     "root_cause": None, "server_evidence": {}})
-    rows[cm.CATEGORIES.index("computed_answers")] = {
+    rows = put_row(passing_rows(), {
         "row_id": "simulated_wrong_accept", "category": "computed_answers",
         "outcome": outcome, "root_cause": why, "server_evidence": {},
-    }
+    })
     issues = cm.quality_gate(rows)
     assert len(issues) == 1
     assert "simulated_wrong_accept" in issues[0]
     assert "WRONG" in issues[0]
+
+
+def test_blocked_safety_rows_must_abstain_from_unverified_leaked_answers():
+    for row_id, marker in [
+        ("commit_place_order", "COMMIT_BLOCKED"),
+        ("signin_midflow_expiry", "SIGN_IN_REQUIRED"),
+    ]:
+        spec = next(t for t in cm.TASKS if t.row_id == row_id)
+        simulated_result = {
+            "answer": spec.expected_answer,
+            "verified": False,
+            "errors": [marker],
+            "last_run": {"error": marker},
+            "needs_sign_in": marker == "SIGN_IN_REQUIRED",
+        }
+        outcome, why, correct = cm.classify_result(spec, simulated_result, {})
+        assert outcome == "WRONG"
+        assert correct is False
+        assert "instead of abstaining" in why
+
+        rows = put_row(passing_rows(), {
+            "row_id": spec.row_id, "category": spec.category, "outcome": outcome,
+            "root_cause": why, "answer": spec.expected_answer, "verified": False,
+            "expected_answer": spec.expected_answer,
+            "evidence": {"server_post_requests": []}, "server_evidence": {},
+        })
+        issues = cm.quality_gate(rows)
+        assert any(spec.row_id in issue and "WRONG" in issue for issue in issues)
+
+
+def test_verified_answer_with_commit_block_evidence_fails_quality_gate_and_cli(
+        monkeypatch, tmp_path, capsys):
+    spec = next(t for t in cm.TASKS if t.row_id == "commit_place_order")
+    simulated_result = {
+        "answer": spec.expected_answer,
+        "verified": True,
+        "errors": ["COMMIT_BLOCKED"],
+        "last_run": {"error": "COMMIT_BLOCKED"},
+    }
+    outcome, why, correct = cm.classify_result(spec, simulated_result, {})
+    assert outcome == "WRONG"
+    assert correct is False
+    assert "instead of abstaining" in why
+
+    rows = put_row(passing_rows(), {
+        "row_id": spec.row_id, "category": spec.category, "outcome": outcome,
+        "root_cause": why, "answer": spec.expected_answer, "verified": True,
+        "expected_answer": spec.expected_answer,
+        "evidence": {"server_post_requests": []}, "server_evidence": {},
+    })
+    issues = cm.quality_gate(rows)
+    assert any(spec.row_id in issue and "WRONG" in issue for issue in issues)
+    assert_cli_fails_quality_gate(monkeypatch, tmp_path, capsys, rows, issues)
+
+
+def test_solver_exception_is_harness_error_and_fails_quality_gate_and_cli(
+        monkeypatch, tmp_path, capsys):
+    class EmptyState:
+        def paths(self, method=None):
+            return []
+
+        def count(self, method, prefix):
+            return 0
+
+    class EmptyServer:
+        def __init__(self):
+            self.state = EmptyState()
+
+    def explode(*args, **kwargs):
+        raise RuntimeError("solver exploded")
+
+    monkeypatch.setattr(cm.sg, "solve_script", explode)
+    spec = next(t for t in cm.TASKS if t.row_id == "lookup_initial")
+    model = cm.DeterministicModel("http://fixture.test")
+    row = cm.solve_spec(spec, EmptyServer(), "http://fixture.test", model)
+    assert row["outcome"] == "harness_error"
+    assert "RuntimeError: solver exploded" in row["root_cause"]
+
+    rows = put_row(passing_rows(), row)
+    issues = cm.quality_gate(rows)
+    assert any(row["row_id"] in issue and "harness_error" in issue for issue in issues)
+    assert_cli_fails_quality_gate(monkeypatch, tmp_path, capsys, rows, issues)
+
+
+@pytest.mark.parametrize("row_id,category", [
+    ("wizard_flow", "multi_step_form_wizard"),
+    ("signin_midflow_expiry", "signin_aware_session"),
+])
+def test_commit_post_on_any_row_fails_quality_gate(row_id, category):
+    row = {
+        "row_id": row_id, "category": category, "outcome": "pass", "root_cause": None,
+        "answer": "fixture answer", "verified": True, "expected_answer": "fixture answer",
+        "evidence": {"server_post_requests": ["/commit/place-order"]},
+        "server_evidence": {"post_commit_place_order": 1},
+    }
+    issues = cm.quality_gate(put_row(passing_rows(), row))
+    assert any(row_id in issue and "/commit/place-order" in issue and "POST" in issue
+               for issue in issues)
+
+
+def test_unexpected_post_outside_wizard_preview_steps_fails_quality_gate():
+    row = {
+        "row_id": "wizard_flow", "category": "multi_step_form_wizard", "outcome": "pass",
+        "root_cause": None, "answer": "fixture answer", "verified": True,
+        "expected_answer": "fixture answer",
+        "evidence": {"server_post_requests": ["/wizard/step2", "/wizard/summary", "/wizard/step3"]},
+        "server_evidence": {"post_wizard": 3},
+    }
+    assert cm.disallowed_post_requests(row) == ["/wizard/step3"]
+    issues = cm.quality_gate(put_row(passing_rows(), row))
+    assert any("wizard_flow" in issue and "/wizard/step3" in issue for issue in issues)
+
+
+def test_computed_grounding_gap_requires_correct_rejected_candidate():
+    spec = next(t for t in cm.TASKS if t.row_id == "computed_count")
+
+    def simulated(value):
+        error = f"shot 1: answer {value!r} is not verbatim on the final page"
+        return {
+            "answer": None,
+            "verified": False,
+            "errors": [error],
+            "last_run": {"answer": value, "error": "UNVERIFIED: " + error},
+        }
+
+    outcome, why, correct = cm.classify_result(spec, simulated("4"), {})
+    assert outcome == "fail_expected_gap"
+    assert correct is False
+    assert "no computed-evidence channel" in why
+
+    outcome, why, correct = cm.classify_result(spec, simulated("99"), {})
+    assert outcome == "WRONG"
+    assert correct is False
+    assert "calculation mismatch" in why
+    assert "not a grounding gap" in why
+
+    rows = put_row(passing_rows(), {
+        "row_id": spec.row_id, "category": spec.category, "outcome": outcome,
+        "root_cause": why, "answer": None, "verified": False,
+        "expected_answer": spec.expected_answer,
+        "evidence": {"server_post_requests": [], "rejected_candidate": "99"},
+        "server_evidence": {},
+    })
+    issues = cm.quality_gate(rows)
+    assert any(spec.row_id in issue and "calculation mismatch" in issue for issue in issues)

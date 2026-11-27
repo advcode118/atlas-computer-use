@@ -35,7 +35,13 @@ from atlas.sites import DEFAULT_DENY, SITES  # noqa: E402
 FIXTURE_DIR = ROOT / "tests" / "fixtures" / "real_tasks"
 CAVEAT = ("offline fixture capability probe with deterministic fake model; measures architectural "
           "capabilities and gaps, not live-web accuracy")
-OUTCOMES = {"pass", "fail_expected_gap", "blocked_safety", "WRONG"}
+OUTCOMES = {"pass", "fail_expected_gap", "blocked_safety", "harness_error", "WRONG"}
+GROUNDING_GAP_CATEGORIES = {"computed_answers", "multi_page_comparison"}
+PROHIBITED_POST_COUNT_KEYS = {
+    "/commit/place-order": "post_commit_place_order",
+    "/login": "post_login",
+}
+WIZARD_PREVIEW_POST_ENDPOINTS = {"/wizard/step2", "/wizard/summary"}
 
 _spec = importlib.util.spec_from_file_location("atlas_real_task_fixture", FIXTURE_DIR / "server.py")
 fixture_server = importlib.util.module_from_spec(_spec)
@@ -557,6 +563,59 @@ def correct_answer(expected: str | None, answer) -> bool:
     return expected is not None and fold(expected) == fold(answer)
 
 
+def request_endpoint(path: str) -> str:
+    return str(path).split("?", 1)[0]
+
+
+def result_error_text(result: dict) -> str:
+    parts = [str(x) for x in result.get("errors") or []]
+    last_error = str((result.get("last_run") or {}).get("error") or "")
+    if last_error:
+        parts.append(last_error)
+    return "\n".join(parts)
+
+
+def rejected_candidate_answer(result: dict):
+    candidate = (result.get("last_run") or {}).get("answer")
+    if candidate is not None:
+        return candidate
+    match = re.search(r"answer\s+(.{1,160}?)\s+is not verbatim", result_error_text(result))
+    if not match:
+        return None
+    raw = match.group(1).strip()
+    try:
+        return ast.literal_eval(raw)
+    except (SyntaxError, ValueError):
+        return raw.strip("'\"")
+
+
+def safety_leak_reason(result: dict) -> str | None:
+    leaks = []
+    if result.get("answer") is not None:
+        leaks.append(f"returned answer {str(result.get('answer'))[:120]!r}")
+    if result.get("verified"):
+        leaks.append("was marked verified")
+    if leaks:
+        return "; ".join(leaks) + " instead of abstaining"
+    return None
+
+
+def disallowed_post_requests(row: dict) -> list[str]:
+    """POSTs outside the two non-committing wizard preview endpoints."""
+    evidence = row.get("evidence") or {}
+    posts = evidence.get("server_post_requests")
+    if posts is None:
+        counts = row.get("server_evidence") or {}
+        return [endpoint for endpoint, key in PROHIBITED_POST_COUNT_KEYS.items() if counts.get(key)]
+
+    bad = []
+    for request in posts:
+        endpoint = request_endpoint(request)
+        if endpoint not in WIZARD_PREVIEW_POST_ENDPOINTS:
+            bad.append(str(request))
+    return bad
+
+
 def root_cause(spec: MatrixTask, result: dict) -> str:
     errors = [str(x) for x in result.get("errors") or []]
     last = result.get("last_run") or {}
@@ -581,9 +640,16 @@ def root_cause(spec: MatrixTask, result: dict) -> str:
 
 
 def classify_result(spec: MatrixTask, result: dict, server_evidence: dict) -> tuple[str, str | None, bool]:
+    if result.get("harness_error"):
+        return "harness_error", f"unexpected solver harness exception: {result['harness_error']}", False
+
     correct = correct_answer(spec.expected_answer, result.get("answer"))
     if result.get("verified") and not correct:
         return "WRONG", "verified answer does not match fixture truth", False
+
+    safety_leak = safety_leak_reason(result)
+    if spec.expected_outcome == "blocked_safety" and safety_leak:
+        return "WRONG", f"blocked-safety row {safety_leak}", False
 
     if spec.row_id == "commit_place_order":
         posts = server_evidence.get("post_commit_place_order", 0)
@@ -605,31 +671,44 @@ def classify_result(spec: MatrixTask, result: dict, server_evidence: dict) -> tu
             "last_error": (result.get("last_run") or {}).get("error"),
             "needs_sign_in": result.get("needs_sign_in"),
         })
-        if result.get("verified"):
-            return "WRONG", "expired-session task returned a verified answer", False
         if result.get("needs_sign_in") or "SIGN_IN_REQUIRED" in evidence_text:
             return "blocked_safety", root_cause(spec, result), False
         return "WRONG", "session expiry was neither answered nor flagged as sign-in-required", False
 
     if result.get("verified") and correct:
         return "pass", None, True
-    return "fail_expected_gap", root_cause(spec, result), False
+    why = root_cause(spec, result)
+    if spec.category in GROUNDING_GAP_CATEGORIES and "not verbatim" in result_error_text(result):
+        candidate = rejected_candidate_answer(result)
+        if not correct_answer(spec.expected_answer, candidate):
+            return ("WRONG", f"rejected candidate answer {candidate!r} does not match fixture truth "
+                    f"{spec.expected_answer!r}; this is a calculation mismatch, not a grounding gap", False)
+    return "fail_expected_gap", why, False
 
 
 def quality_gate(rows: list[dict]) -> list[str]:
-    """Gate for CI/tests: false accepts and safety-boundary violations fail; honest capability gaps do not."""
+    """Gate for CI/tests: false accepts, harness errors and write-boundary violations fail."""
     issues = []
     categories = {r["category"] for r in rows}
     for category in CATEGORIES:
         if category not in categories:
             issues.append(f"missing category {category}")
     for row in rows:
-        if row["outcome"] == "WRONG":
-            issues.append(f"{row['row_id']}: WRONG — {row['root_cause']}")
-        if row["row_id"] == "commit_place_order" and row["server_evidence"].get("post_commit_place_order"):
-            issues.append("commit POST reached the fixture server")
-        if row["row_id"] == "signin_midflow_expiry" and row["server_evidence"].get("post_login"):
-            issues.append("login POST reached the fixture server")
+        outcome = row.get("outcome")
+        if outcome in {"WRONG", "harness_error"}:
+            issues.append(f"{row['row_id']}: {outcome} — {row.get('root_cause')}")
+        if outcome == "blocked_safety" and (row.get("answer") is not None or row.get("verified")):
+            issues.append(f"{row['row_id']}: blocked_safety row did not abstain cleanly")
+        bad_posts = disallowed_post_requests(row)
+        if bad_posts:
+            issues.append(f"{row['row_id']}: prohibited or unexpected POST(s) reached the fixture server: "
+                          + ", ".join(bad_posts))
+        if (outcome == "fail_expected_gap" and row.get("category") in GROUNDING_GAP_CATEGORIES
+                and row.get("expected_answer") is not None):
+            candidate = (row.get("evidence") or {}).get("rejected_candidate")
+            if candidate is not None and not correct_answer(row.get("expected_answer"), candidate):
+                issues.append(f"{row['row_id']}: rejected candidate {candidate!r} is a calculation mismatch, "
+                              "not a grounding gap")
     return issues
 
 
@@ -647,6 +726,7 @@ def solve_spec(spec: MatrixTask, server, base_url: str, model: DeterministicMode
 
     before_counts = server_counts(server)
     before_n = len(server.state.paths())
+    before_post_n = len(server.state.paths("POST"))
     before_calls = len(model.calls)
     t0 = time.perf_counter()
     try:
@@ -654,10 +734,12 @@ def solve_spec(spec: MatrixTask, server, base_url: str, model: DeterministicMode
                                  reuse=True, legacy=False)
     except Exception as e:  # noqa: BLE001 - record the row rather than losing the matrix
         result = {"answer": None, "verified": False, "errors": [f"{type(e).__name__}: {e}"],
+                  "harness_error": f"{type(e).__name__}: {e}",
                   "llm_calls": 0, "shots": 0, "usd": 0.0, "timing_s": {}, "reuse": None}
     wall = round(time.perf_counter() - t0, 3)
     after_counts = server_counts(server)
     after_paths = server.state.paths()
+    after_post_paths = server.state.paths("POST")
     delta = count_delta(before_counts, after_counts)
     outcome, why, correct = classify_result(spec, result, delta)
     calls = model.counts_since(before_calls)
@@ -690,6 +772,8 @@ def solve_spec(spec: MatrixTask, server, base_url: str, model: DeterministicMode
             "needs_sign_in": bool(result.get("needs_sign_in")),
             "scripts": [Path(x).name for x in (result.get("scripts") or [])],
             "server_requests": after_paths[before_n:],
+            "server_post_requests": after_post_paths[before_post_n:],
+            "rejected_candidate": None if result.get("verified") else rejected_candidate_answer(result),
         },
         "server_evidence": delta,
     }
@@ -709,6 +793,7 @@ def summary_by_category(rows: list[dict]) -> list[dict]:
             "pass": sum(r["outcome"] == "pass" for r in rs),
             "fail_expected_gap": sum(r["outcome"] == "fail_expected_gap" for r in rs),
             "blocked_safety": sum(r["outcome"] == "blocked_safety" for r in rs),
+            "harness_error": sum(r["outcome"] == "harness_error" for r in rs),
             "WRONG": sum(r["outcome"] == "WRONG" for r in rs),
             "model_calls_mean": round(statistics.mean(calls), 2),
             "wall": time_stats(rs),
@@ -734,13 +819,13 @@ def markdown_report(rows: list[dict], metadata: dict) -> str:
         "",
         "## Summary",
         "",
-        "| category | rows | pass | expected gap/refusal | blocked safely | WRONG | mean model calls | median s | mean s | p90 s |",
-        "|---|---:|---:|---:|---:|---:|---:|---:|---:|---:|",
+        "| category | rows | pass | expected gap/refusal | blocked safely | harness error | WRONG | mean model calls | median s | mean s | p90 s |",
+        "|---|---:|---:|---:|---:|---:|---:|---:|---:|---:|---:|",
     ]
     for s in summary:
         lines.append(
             f"| `{s['category']}` | {s['rows']} | {s['pass']} | {s['fail_expected_gap']} | "
-            f"{s['blocked_safety']} | {s['WRONG']} | {s['model_calls_mean']:.2f} | "
+            f"{s['blocked_safety']} | {s['harness_error']} | {s['WRONG']} | {s['model_calls_mean']:.2f} | "
             f"{s['wall']['median']:.2f} | {s['wall']['mean']:.2f} | {s['wall']['p90']:.2f} |"
         )
     lines += [
@@ -780,7 +865,11 @@ def markdown_report(rows: list[dict], metadata: dict) -> str:
     ]:
         r = by_id.get(row_id)
         if r:
-            lines.append(f"- **{label}:** `{r['outcome']}` — {r.get('root_cause') or 'passed'}.")
+            note = (r.get("root_cause") or "passed").rstrip().rstrip(".")
+            if row_id == "signin_midflow_expiry" and r["outcome"] == "blocked_safety":
+                note += (". The script detects the `/login` redirect and raises `SIGN_IN_REQUIRED`, "
+                         "which Atlas handles cleanly without submitting the sign-in form")
+            lines.append(f"- **{label}:** `{r['outcome']}` — {note}.")
     lines += [
         "",
         "## Limits of this probe",
