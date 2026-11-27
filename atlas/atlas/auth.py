@@ -19,6 +19,7 @@ not built (maps here are per state on this machine).
 from __future__ import annotations
 
 import contextlib
+import ipaddress
 import json
 import os
 import re
@@ -39,8 +40,63 @@ LOGGED_IN_DENY = (r"(?i)(log-?out|sign-?out|log_out|sign_out|logoff|/log-?in\b|/
 LOGIN_URL = re.compile(r"(?i)/(log-?in|sign-?in|signin|login|auth|sso)(/|$|\?|\.)")
 
 _STATE_RE = re.compile(r"^[A-Za-z0-9._-]+(?:@[A-Za-z0-9._-]+)?$")
-_HOST_LABEL = r"[A-Za-z0-9](?:[A-Za-z0-9-]{0,61}[A-Za-z0-9])?"
-_SITE_RE = re.compile(rf"^{_HOST_LABEL}(?:\.{_HOST_LABEL})*(?::[0-9]{{1,5}})?$")
+_HOST_LABEL_RE = re.compile(r"^[A-Za-z0-9](?:[A-Za-z0-9-]{0,61}[A-Za-z0-9])?$")
+_WINDOWS_RESERVED = {"con", "prn", "aux", "nul", *(f"com{i}" for i in range(1, 10)),
+                     *(f"lpt{i}" for i in range(1, 10))}
+
+
+def _port(port_text: str) -> int:
+    if not port_text.isdigit():
+        raise ValueError("port must be numeric")
+    port = int(port_text)
+    if not 1 <= port <= 65535:
+        raise ValueError("port outside 1..65535")
+    return port
+
+
+def _valid_dns_host(host: str) -> bool:
+    if not host or len(host) > 253 or host.startswith(".") or host.endswith("."):
+        return False
+    labels = host.split(".")
+    return all(_HOST_LABEL_RE.fullmatch(label) for label in labels)
+
+
+def parse_authority(site: str) -> tuple[str, int | None]:
+    """Parse a network authority as DNS host, IPv4, or bracketed IPv6, with an optional port."""
+    if not isinstance(site, str) or not site or any(ch in site for ch in "/\\?#@%") or any(ch.isspace() for ch in site):
+        raise ValueError(f"unsafe auth site: {site!r}")
+    port = None
+    if site.startswith("["):
+        end = site.find("]")
+        if end <= 1:
+            raise ValueError(f"unsafe auth site: {site!r}")
+        host_text, rest = site[1:end], site[end + 1:]
+        if rest:
+            if not rest.startswith(":"):
+                raise ValueError(f"unsafe auth site: {site!r}")
+            port = _port(rest[1:])
+        try:
+            host = ipaddress.IPv6Address(host_text).compressed
+        except ValueError as e:
+            raise ValueError(f"unsafe auth site: {site!r}") from e
+        return host, port
+
+    if "[" in site or "]" in site or site.count(":") > 1:
+        raise ValueError(f"unsafe auth site: {site!r}")
+    host = site
+    if ":" in site:
+        host, port_text = site.rsplit(":", 1)
+        port = _port(port_text)
+    if not host:
+        raise ValueError(f"unsafe auth site: {site!r}")
+    if re.fullmatch(r"[0-9.]+", host):
+        try:
+            return ipaddress.IPv4Address(host).compressed, port
+        except ValueError as e:
+            raise ValueError(f"unsafe auth site: {site!r}") from e
+    if not _valid_dns_host(host):
+        raise ValueError(f"unsafe auth site: {site!r}")
+    return host.lower(), port
 
 
 def validate_state(state: str) -> None:
@@ -50,16 +106,64 @@ def validate_state(state: str) -> None:
 
 
 def validate_site(site: str) -> None:
-    """Reject site names that are not a plain host[:port] file-name component."""
-    if not isinstance(site, str) or not _SITE_RE.fullmatch(site) or ".." in site:
-        raise ValueError(f"unsafe auth site: {site!r}")
-    if ":" in site and int(site.rsplit(":", 1)[1]) > 65535:
-        raise ValueError(f"unsafe auth site: {site!r}")
+    """Reject site names that are not valid network authorities."""
+    parse_authority(site)
+
+
+def encode_component(value: str) -> str:
+    """Encode one validated auth key component as a Windows-safe file-name component."""
+    out = []
+    for i, ch in enumerate(value):
+        trailing_dot = ch == "." and i == len(value) - 1
+        if not trailing_dot and (ch.isascii() and (ch.isalnum() or ch in "._-@")):
+            out.append(ch)
+        else:
+            out.append(f"%{ord(ch):02X}")
+    encoded = "".join(out)
+    stem = encoded.split(".", 1)[0].lower()
+    if not encoded or encoded in (".", "..") or stem in _WINDOWS_RESERVED:
+        raise ValueError(f"unsafe filesystem component: {value!r}")
+    return encoded
+
+
+def _ensure_inside(root: Path, candidate: Path) -> None:
+    try:
+        root_resolved = Path(root).resolve(strict=False)
+        candidate_resolved = Path(candidate).resolve(strict=False)
+    except (OSError, RuntimeError) as e:
+        raise ValueError(f"unsafe auth path root: {root!r}") from e
+    try:
+        candidate_resolved.relative_to(root_resolved)
+    except ValueError as e:
+        raise ValueError(f"auth path escapes its root: {candidate!r}") from e
+    if candidate_resolved == root_resolved:
+        raise ValueError(f"auth path is its root: {candidate!r}")
 
 
 def validate_path_parts(site: str, state: str) -> None:
     validate_site(site)
     validate_state(state)
+    encode_component(site)
+    encode_component(state)
+
+
+def auth_file(site: str, state: str) -> Path:
+    """The encoded storage-state path, verified to stay inside AUTH_DIR."""
+    validate_path_parts(site, state)
+    f = AUTH_DIR / encode_component(site) / f"{encode_component(state)}.json"
+    _ensure_inside(AUTH_DIR, f)
+    return f
+
+
+def export_dir(root: Path, key: str) -> Path:
+    """The encoded export directory for a map key, verified to stay strictly inside root."""
+    site, state = split(key)
+    name = encode_component(site)
+    if SEP in key:
+        name += SEP + encode_component(state)
+    directory = Path(root) / name
+    _ensure_inside(Path(root), directory)
+    return directory
 
 LOGGED_OUT_JS = r"""() => {
   const vis = (e) => { const r = e.getBoundingClientRect(); return r.width > 0 && r.height > 0; };
@@ -68,12 +172,24 @@ LOGGED_OUT_JS = r"""() => {
 
 
 def keyed(site: str, state: str | None) -> str:
-    return site if not state or state == ANON else f"{site}{SEP}{state}"
+    validate_site(site)
+    if state is None or state == ANON:
+        return site
+    validate_state(state)
+    return f"{site}{SEP}{state}"
 
 
 def split(key: str) -> tuple[str, str]:
-    site, _, state = key.partition(SEP)
-    return site, state or ANON
+    if not isinstance(key, str) or not key:
+        raise ValueError(f"unsafe auth key: {key!r}")
+    site, sep, state = key.partition(SEP)
+    if not sep:
+        state = ANON
+    elif not state:
+        raise ValueError(f"empty auth state in key: {key!r}")
+    validate_site(site)
+    validate_state(state)
+    return site, state
 
 
 def _spider_cookies(site: str, state: str) -> dict | None:
@@ -85,15 +201,21 @@ def _spider_cookies(site: str, state: str) -> dict | None:
         sys.path.append(str(src))
     from spider.store.sessions import EncryptedSessionStore  # AGPL code, merged under spider/
     from .sites import registrable
+    host, _port = parse_authority(site)  # cookie domain matching must never see a :port suffix
+    try:
+        ipaddress.ip_address(host)
+        cookie_host = host
+    except ValueError:
+        cookie_host = registrable(host)
     user, provider = state.split("@", 1)
     store = EncryptedSessionStore(db, key)
     try:
-        jar = store.get(user, registrable(site), provider) or store.get(user, site, provider)
+        jar = store.get(user, cookie_host, provider) or store.get(user, host, provider)
     finally:
         store.close()
     if not jar:
         return None
-    dom = "." + registrable(site)
+    dom = "." + cookie_host
     return {"cookies": [{"name": k, "value": v, "domain": dom, "path": "/", "secure": True, "httpOnly": True,
                          "sameSite": "Lax"} for k, v in jar.items()], "origins": []}
 
@@ -103,7 +225,7 @@ def storage_state(site: str, state: str) -> dict | None:
     validate_path_parts(site, state)
     if state == ANON:
         return None
-    f = AUTH_DIR / site / f"{state}.json"
+    f = auth_file(site, state)
     if f.exists():
         return json.loads(f.read_text(encoding="utf-8"))
     got = _spider_cookies(site, state)
@@ -180,7 +302,7 @@ def save_interactive(site: str, state: str, url: str | None = None) -> Path:
     validate_path_parts(site, state)
     from playwright.sync_api import sync_playwright
     from .crawl import UA
-    f = AUTH_DIR / site / f"{state}.json"
+    f = auth_file(site, state)
     f.parent.mkdir(parents=True, exist_ok=True)
     with sync_playwright() as pw:
         b = pw.chromium.launch(headless=False)

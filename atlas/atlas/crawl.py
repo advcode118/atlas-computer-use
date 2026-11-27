@@ -105,25 +105,38 @@ def _canonical_url(url: str) -> str:
         return urldefrag(url)[0]
 
 
-def _registrable_name(url: str) -> str:
+def _probe_site_key(url: str):
+    """Registrable site for DNS names; exact origin for localhost and IPs (where a port is a different service)."""
     try:
-        host = (urlparse(url).hostname or "").lower().rstrip(".")
+        p = urlparse(url)
+        host = (p.hostname or "").lower().rstrip(".")
+        if not host:
+            return ("invalid", urldefrag(url)[0])
+        try:
+            port = p.port
+        except ValueError:
+            return ("invalid", urldefrag(url)[0])
+        scheme = p.scheme.lower()
+        try:
+            ipaddress.ip_address(host)
+            exact = True
+        except ValueError:
+            exact = host == "localhost" or host.endswith(".localhost")
+        if exact:
+            default_port = 443 if scheme == "https" else 80
+            return ("origin", scheme, host, port or default_port)
+        return ("site", registrable(host))
     except Exception:
-        return ""
-    if not host:
-        return ""
-    if host == "localhost" or host.endswith(".localhost"):
-        return "localhost"
-    try:
-        ipaddress.ip_address(host)
-        return host
-    except ValueError:
-        return registrable(host)
+        return ("invalid", urldefrag(url)[0])
+
+
+def _same_probe_site(a: str, b: str) -> bool:
+    ka, kb = _probe_site_key(a), _probe_site_key(b)
+    return ka[0] != "invalid" and ka == kb
 
 
 def _same_registrable(a: str, b: str) -> bool:
-    ra, rb = _registrable_name(a), _registrable_name(b)
-    return bool(ra) and ra == rb
+    return _same_probe_site(a, b)
 
 
 class _CombinedDeny:
@@ -152,12 +165,9 @@ def _policy_rejection_reason(method: str, url: str, allow, deny, robots: "Robots
 
 
 def probe_landing_rejection(url: str, page_url: str, allow, deny, robots: "Robots"):
-    reason = _policy_rejection_reason("GET", url, allow, deny, robots)
-    if reason:
-        return reason
-    if not _same_registrable(url, page_url):
+    if not _same_probe_site(url, page_url):
         return "outside registrable site"
-    return None
+    return _policy_rejection_reason("GET", url, allow, deny, robots)
 
 
 class CrawlRequestPolicy:
@@ -169,7 +179,8 @@ class CrawlRequestPolicy:
         {"urlPattern": "*", "resourceType": "Fetch", "requestStage": "Request"},
     ]
 
-    def __init__(self, page, allow, deny, robots: "Robots", url: str, *, seed=False, signed_in=False):
+    def __init__(self, page, allow, deny, robots: "Robots", url: str, *, seed=False, signed_in=False,
+                 probe_origin=None):
         self.page = page
         self.allow, self.deny, self.robots = allow, deny, robots
         self.requested_url = urldefrag(url)[0]
@@ -180,30 +191,54 @@ class CrawlRequestPolicy:
         self._seed_exemption_pending = seed
         self.saw_redirect = False
         self.probing = False
-        self.probe_origin = None
+        self.probe_origin = urldefrag(probe_origin)[0] if probe_origin else None
         self.blocked_document = None
         self.blocked_documents = []
         self.signed_out = False
         self.closed = False
+        self.main_frame_id = None
         self.session = page.context.new_cdp_session(page)
         self.session.on("Fetch.requestPaused", self._request)
+        self._popup_handler = self._close_popup_page
+        self._route_handler = self._route_guard
         try:
+            frame_tree = self.session.send("Page.getFrameTree")
+            self.main_frame_id = frame_tree["frameTree"]["frame"]["id"]
             self.session.send("Fetch.enable", {"patterns": self.DOCUMENT_PATTERNS})
+            page.context.on("page", self._popup_handler)
+            page.context.route("**/*", self._route_handler)
         except Exception:
+            with contextlib.suppress(Exception):
+                page.context.unroute("**/*", self._route_handler)
+            with contextlib.suppress(Exception):
+                page.context.remove_listener("page", self._popup_handler)
             with contextlib.suppress(Exception):
                 self.session.remove_listener("Fetch.requestPaused", self._request)
             with contextlib.suppress(Exception):
                 self.session.detach()
             raise
 
-    def document_allowed(self, method: str, url: str, redirected: bool) -> bool:
+    def _close_popup_page(self, popup) -> None:
+        if popup is self.page:
+            return
+        with contextlib.suppress(Exception):
+            popup.close()
+
+    def document_rejection(self, method: str, url: str, redirected: bool, *, main_frame: bool,
+                           consume_seed=True):
+        if self.probe_origin and not _same_probe_site(url, self.probe_origin):
+            return "outside registrable site"
         robots_required = True
-        if (self._seed_exemption_pending and not redirected and method.upper() == "GET"
+        if (main_frame and self._seed_exemption_pending and not redirected and method.upper() == "GET"
                 and _canonical_url(url) == self.seed_canonical):
-            self._seed_exemption_pending = False
+            if consume_seed:
+                self._seed_exemption_pending = False
             robots_required = False
         return _policy_rejection_reason(method, url, self.allow, self.deny, self.robots,
-                                        robots_required=robots_required) is None
+                                        robots_required=robots_required)
+
+    def document_allowed(self, method: str, url: str, redirected: bool, *, main_frame: bool) -> bool:
+        return self.document_rejection(method, url, redirected, main_frame=main_frame) is None
 
     def final_rejection(self, url: str):
         unredirected_seed = (self.seed_canonical is not None and not self.saw_redirect
@@ -217,6 +252,37 @@ class CrawlRequestPolicy:
         if (self.signed_in and LOGIN_URL.search(url) and self.navigation_origin
                 and not LOGIN_URL.search(self.navigation_origin)):
             self.signed_out = True
+
+    def _route_guard(self, route) -> None:
+        """Context-wide first-hop guard for targets the page CDP session may not cover (especially popups)."""
+        block = False
+        blocked_url = None
+        try:
+            req = route.request
+            method = req.method.upper()
+            url = urldefrag(req.url or "")[0]
+            if req.resource_type in ("xhr", "fetch") and self.probing and method != "GET":
+                block = True
+            elif req.is_navigation_request():
+                try:
+                    frame = req.frame
+                except Exception:
+                    # A popup navigation is issued before its frame exists. Block it before the network; the
+                    # context page listener closes the empty target as soon as Chromium exposes it.
+                    block = True
+                    blocked_url = url
+                else:
+                    if frame != self.page.main_frame:
+                        reason = self.document_rejection(method, url, False, main_frame=False, consume_seed=False)
+                        if reason:
+                            block = True
+                            blocked_url = url
+        except Exception:
+            block = True
+        if blocked_url:
+            self._record_blocked(blocked_url)
+        with contextlib.suppress(Exception):
+            route.abort() if block else route.continue_()
 
     def _request(self, event) -> None:
         try:
@@ -233,19 +299,19 @@ class CrawlRequestPolicy:
         url = urldefrag(req.get("url") or "")[0]
         resource_type = event.get("resourceType")
         redirected = bool(event.get("redirectedRequestId"))
+        main_frame = event.get("frameId") == self.main_frame_id
         if resource_type == "Document":
-            if redirected:
+            if redirected and main_frame:
                 self.saw_redirect = True
-            else:
-                self.navigation_origin = url
-            allowed = self.document_allowed(method, url, redirected)
+            allowed = self.document_allowed(method, url, redirected, main_frame=main_frame)
         elif self.probing and resource_type in ("XHR", "Fetch"):
             allowed = method == "GET"
         else:
             allowed = True  # the Fetch patterns should not pause subresources; never break page rendering if one does
         if allowed:
-            if resource_type == "Document":
+            if resource_type == "Document" and main_frame:
                 self.document_url = url
+                self.navigation_origin = url
             self._continue(event)
             return
         if resource_type == "Document":
@@ -277,6 +343,10 @@ class CrawlRequestPolicy:
             return
         self.closed = True
         with contextlib.suppress(Exception):
+            self.page.context.unroute("**/*", self._route_handler)
+        with contextlib.suppress(Exception):
+            self.page.context.remove_listener("page", self._popup_handler)
+        with contextlib.suppress(Exception):
             self.session.send("Fetch.disable")
         with contextlib.suppress(Exception):
             self.session.remove_listener("Fetch.requestPaused", self._request)
@@ -289,40 +359,32 @@ def _probe_guard(page, policy: CrawlRequestPolicy | None, page_url: str):
     if policy is None:
         yield
         return
-
-    def close_popup(popup):
-        with contextlib.suppress(Exception):
-            popup.close()
-
-    def guard(route):
-        block = False
-        try:
-            req = route.request
-            if req.resource_type in ("xhr", "fetch") and req.method.upper() != "GET":
-                block = True
-            elif req.is_navigation_request():
-                try:
-                    req.frame
-                except Exception:
-                    block = True  # a popup target has no frame in this page yet; close the navigation before it loads
-        except Exception:
-            block = True
-        with contextlib.suppress(Exception):
-            route.abort() if block else route.continue_()
-
     policy.begin_probe(page_url)
     try:
-        page.context.route("**/*", guard)
-        page.on("popup", close_popup)
-        try:
-            yield
-        finally:
-            with contextlib.suppress(Exception):
-                page.remove_listener("popup", close_popup)
-            with contextlib.suppress(Exception):
-                page.context.unroute("**/*", guard)
+        yield
     finally:
         policy.end_probe()
+
+
+@contextlib.contextmanager
+def _crawl_page(browser, allow, deny, robots: "Robots", url: str, *, seed=False, signed_in=False, probe_origin=None):
+    """One fresh context per visit; close that context while its request policy is still active."""
+    ctx = browser.new_context(user_agent=UA, viewport={"width": 1280, "height": 900}, **ctx_kwargs())
+    try:
+        page = ctx.new_page()
+        rec = Recorder(page)
+        policy = CrawlRequestPolicy(page, allow, deny, robots, url, seed=seed, signed_in=signed_in,
+                                    probe_origin=probe_origin)
+    except Exception:
+        with contextlib.suppress(Exception):
+            ctx.close()
+        raise
+    try:
+        yield page, rec, policy
+    finally:
+        with contextlib.suppress(Exception):
+            ctx.close()
+        policy.close()
 
 
 def visit(page, rec: Recorder, url: str) -> dict:
@@ -384,6 +446,7 @@ def _probe_one(page, rec, digest, form, inp, term):
                    "action": form["action"], "term": term, "focused_after_click": focused, "typing_requests": typing,
                    "page_url": digest["url"], "landed_url": landed, "submit_requests": rec.drain()}
             if policy:
+                out["blocked_documents"] = list(policy.blocked_documents[blocks_before:])
                 reason = probe_landing_rejection(landed, digest["url"], policy.allow, policy.deny, policy.robots)
                 if len(policy.blocked_documents) > blocks_before or reason:
                     out.pop("landed_url", None)
@@ -392,6 +455,8 @@ def _probe_one(page, rec, digest, form, inp, term):
     except Exception as e:
         out = {"form_sel": form["sel"], "input_sel": inp["sel"], "term": term, "page_url": digest["url"],
                "error": str(e)[:200]}
+        if policy:
+            out["blocked_documents"] = list(policy.blocked_documents[blocks_before:])
         if policy and len(policy.blocked_documents) > blocks_before:
             out.pop("error", None)
             out["landing_rejected"] = "blocked document navigation"
@@ -463,28 +528,20 @@ def crawl(site: str, cfg: dict, log=print) -> dict:
 
     with sync_playwright() as pw:
         browser = pw.chromium.launch(headless=True)
-        ctx = page = None
         try:
             while queue and len(pages) < max_pages:
                 if time.perf_counter() - t0 > CRAWL_BUDGET_S and len(pages) >= CRAWL_MIN_PAGES:
                     log(f"  crawl budget {CRAWL_BUDGET_S:.0f} s reached at {len(pages)} pages")
                     break
-                # Fresh context per page: session state (e.g. "recently viewed" strips) must not leak into the map.
-                if ctx:
-                    ctx.close()
-                    ctx = None
-                ctx = browser.new_context(user_agent=UA, viewport={"width": 1280, "height": 900}, **ctx_kwargs())
-                page = ctx.new_page()
-                rec = Recorder(page)
                 # Prefer the URL whose shape we've seen least: spreads the crawl over page kinds.
                 queue.sort(key=lambda u: shape_n[shape(u)])
                 url = queue.pop(0)
                 if url in seen_urls or shape_n[shape(url)] >= per_shape:
                     continue
                 seen_urls.add(url)
-                policy = CrawlRequestPolicy(page, allow, deny, robots, url,
-                                            seed=url in seeds, signed_in=bool(cfg.get("signed_in")))
-                try:
+                # Fresh context per page: session state (e.g. "recently viewed" strips) must not leak into the map.
+                with _crawl_page(browser, allow, deny, robots, url,
+                                 seed=url in seeds, signed_in=bool(cfg.get("signed_in"))) as (page, rec, policy):
                     try:
                         d = visit(page, rec, url)
                     except Exception as e:
@@ -532,8 +589,6 @@ def crawl(site: str, cfg: dict, log=print) -> dict:
                         for p in probes:
                             log(f"  probe {p.get('input_sel')}: {len(p.get('typing_requests', []))} requests while typing, landed {p.get('landed_url', p.get('error', p.get('landing_rejected')))}")
                     time.sleep(delay)
-                finally:
-                    policy.close()
             # Where search lands is a page kind too (results page), provided it stays inside crawl policy.
             for pr in probes:
                 u = pr.get("landed_url")
@@ -545,14 +600,8 @@ def crawl(site: str, cfg: dict, log=print) -> dict:
                     reject_landing(pr, reason)
                     errors.append({"url": u, "error": f"probe landing {reason}"})
                     continue
-                if ctx:
-                    ctx.close()
-                    ctx = None
-                ctx = browser.new_context(user_agent=UA, viewport={"width": 1280, "height": 900}, **ctx_kwargs())
-                page = ctx.new_page()
-                rec = Recorder(page)
-                policy = CrawlRequestPolicy(page, allow, deny, robots, u, signed_in=bool(cfg.get("signed_in")))
-                try:
+                with _crawl_page(browser, allow, deny, robots, u, signed_in=bool(cfg.get("signed_in")),
+                                 probe_origin=page_url) as (page, rec, policy):
                     try:
                         d = visit(page, rec, u)
                     except Exception as e:
@@ -585,13 +634,8 @@ def crawl(site: str, cfg: dict, log=print) -> dict:
                     pages.append(d)
                     seen_urls.add(final)
                     log(f"  [probe] {d['status']} {final[:100]}")
-                finally:
-                    policy.close()
                     time.sleep(delay)
         finally:
-            if ctx:
-                with contextlib.suppress(Exception):
-                    ctx.close()
             with contextlib.suppress(Exception):
                 browser.close()
     return {"site": site, "pages": pages, "probes": probes, "errors": errors, "crawl_s": round(time.perf_counter() - t0, 1)}

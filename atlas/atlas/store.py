@@ -25,12 +25,20 @@ import time
 from contextlib import contextmanager
 from pathlib import Path
 
+from . import auth
+
 _CODE_DB = Path(__file__).resolve().parent.parent / "data" / "atlas.db"
 DB = Path(os.environ.get("ATLAS_DB", _CODE_DB))
 DB_URL = os.environ.get("ATLAS_DB_URL") or None
 SCRIPT_CACHE = Path(os.environ.get("ATLAS_SCRIPT_CACHE", Path.home() / ".cache" / "atlas" / "scripts"))
 EXPORT = Path(os.environ.get("ATLAS_EXPORT", Path(__file__).resolve().parent.parent / "maps"))
 EXPORT_PRIVATE = Path(os.environ.get("ATLAS_EXPORT_PRIVATE", Path(__file__).resolve().parent.parent / "maps_private"))
+
+
+def _export_dir(site: str) -> Path:
+    root = EXPORT_PRIVATE if auth.SEP in site else EXPORT  # signed-in maps hold personal data: never in maps/
+    return auth.export_dir(root, site)
+
 
 SCHEMA = """
 CREATE TABLE IF NOT EXISTS versions(
@@ -350,6 +358,7 @@ def template_diff(old: dict | None, new: dict) -> dict:
 
 @_retry(unique=True)
 def save(site: str, m: dict, parent: int | None, notes: list[str], cost: float, status="candidate") -> int:
+    out = _export_dir(site)
     with tx() as c:
         v = (c.execute("SELECT MAX(version) FROM versions WHERE site=?", (site,)).fetchone()[0] or 0) + 1
         m = {**m, "version": v, "parent": parent}
@@ -360,15 +369,15 @@ def save(site: str, m: dict, parent: int | None, notes: list[str], cost: float, 
                   (site, v, parent, status, now(), hashlib.sha256(body.encode()).hexdigest()[:12], body,
                    json.dumps(notes), json.dumps(diff), cost))
         _event(c, site, v, "saved", status)
-    out = EXPORT_PRIVATE if "#" in site else EXPORT  # signed-in maps hold personal data: never in maps/
-    out.joinpath(site).mkdir(parents=True, exist_ok=True)
-    out.joinpath(site, f"v{v}.json").write_text(json.dumps(m, indent=1), encoding="utf-8")
+    out.mkdir(parents=True, exist_ok=True)
+    out.joinpath(f"v{v}.json").write_text(json.dumps(m, indent=1), encoding="utf-8")
     return v
 
 
 @_retry(unique=True)
 def save_look_candidate(site, prepare) -> int:
     """Merge discoveries into the site's single pending LOOK candidate without changing the active map."""
+    out = _export_dir(site)
     with tx() as c:
         if isinstance(c, PG):
             c.execute("SELECT pg_advisory_xact_lock(hashtext(?))", (f"atlas_look:{site}",))
@@ -405,7 +414,6 @@ def save_look_candidate(site, prepare) -> int:
             c.execute("UPDATE versions SET sha=?, map_json=? WHERE site=? AND version=? AND status='candidate'",
                       (sha, body, site, v))
         _event(c, site, v, "look_discoveries", str(added))
-        out = (EXPORT_PRIVATE if "#" in site else EXPORT) / site
         out.mkdir(parents=True, exist_ok=True)
         temp = out / f"v{v}.json.tmp"
         temp.write_text(json.dumps(m, indent=1), encoding="utf-8")

@@ -28,9 +28,16 @@ class _Handler(http.server.BaseHTTPRequestHandler):
         if route is None:
             self._send(404, "missing", "text/plain")
             return
-        kind, body = route
+        kind, body = route[:2]
+        if kind == "sequence":
+            path = urlsplit(self.path).path
+            seen = self.server.sequence_counts.get(path, 0)
+            self.server.sequence_counts[path] = seen + 1
+            route = body[min(seen, len(body) - 1)]
+            kind, body = route[:2]
         if kind == "redirect":
-            self.send_response(302)
+            status = route[2] if len(route) > 2 else 302
+            self.send_response(status)
             self.send_header("Location", body)
             self.send_header("Content-Length", "0")
             self.end_headers()
@@ -64,6 +71,7 @@ class PolicyServer:
         self.httpd.routes = self.routes
         self.httpd.robots = self.robots
         self.httpd.note = self.note
+        self.httpd.sequence_counts = {}
         self.thread = threading.Thread(target=self.httpd.serve_forever, daemon=True)
         self.thread.start()
         return self
@@ -181,8 +189,11 @@ def test_probe_navigation_off_policy_and_non_get_blocked():
     with PolicyServer(routes) as server:
         cfg = cfg_for(server.url, deny=r"/logout(?:/|$|\?)", probe_terms=["atlas"])
         result = run_crawl(server.url, cfg)
+        assert any(path.startswith("/probe-hop") for path in server.paths)  # allowed first hop reached the server
         assert "/logout" not in server.paths
         assert ("POST", "/write") not in server.method_paths
+        assert result["probes"]
+        assert any(server.url + "/logout" in probe.get("blocked_documents", []) for probe in result["probes"])
         assert all(probe.get("landed_url") != server.url + "/logout" for probe in result["probes"])
 
 
@@ -216,3 +227,121 @@ def test_scheme_and_subdomain_redirects_allowed():
         result = run_crawl(base, cfg)
         assert result["errors"] == []
         assert final in {page["url"] for page in result["pages"]}
+
+
+@pytest.mark.parametrize("status", [301, 303, 307, 308])
+def test_redirect_statuses_to_deny_listed_url_are_not_fetched(status):
+    routes = {
+        "/start": ("html", page_html('<a href="/hop-status">Hop</a>')),
+        "/hop-status": ("redirect", "/logout", status),
+        "/logout": ("html", page_html("<h1>Logged out</h1>")),
+    }
+    with PolicyServer(routes) as server:
+        cfg = cfg_for(server.url, deny=r"/logout(?:/|$|\?)")
+        result = run_crawl(server.url, cfg)
+        assert "/hop-status" in server.paths
+        assert "/logout" not in server.paths
+        assert server.url + "/logout" not in {page["url"] for page in result["pages"]}
+
+
+@pytest.mark.parametrize("markup", [
+    '<meta http-equiv="refresh" content="0;url=/login">',
+    '<script>location.assign("/login")</script>',
+])
+def test_signed_in_meta_refresh_and_js_login_navigation_raise_signed_out(markup):
+    html = ("<!doctype html><html><head><title>policy fixture</title>" + markup +
+            "</head><body><h1>Account</h1></body></html>")
+    routes = {
+        "/start": ("html", html),
+        "/login": ("html", page_html('<form><input type="password" name="password"></form>')),
+    }
+    with PolicyServer(routes) as server:
+        cfg = cfg_for(server.url, deny=auth.LOGGED_IN_DENY, signed_in=True)
+        with pytest.raises(RuntimeError, match="SIGNED_OUT"):
+            run_crawl(server.url, cfg)
+        assert "/login" not in server.paths
+
+
+def test_probe_cross_site_bounce_is_blocked_before_fetch():
+    with PolicyServer({"/landing": ("html", page_html("<h1>Cross-site landing</h1>"))}) as target:
+        target_port = target.httpd.server_port
+        target_base = f"http://bar.localhost:{target_port}"
+        routes = {
+            "/start": ("html", page_html("""
+                <form action="/probe-bounce" method="get">
+                  <label>Search <input type="search" name="q"></label>
+                </form>
+            """)),
+            "/probe-bounce": ("redirect", target_base + "/landing"),
+        }
+        with PolicyServer(routes) as source:
+            source_base = f"http://foo.localhost:{source.httpd.server_port}"
+            allow = r"^https?://[a-z0-9-]+\.localhost:\d+/"
+            cfg = cfg_for(source_base, allow=allow, probe_terms=["atlas"])
+            result = run_crawl(source_base, cfg)
+            assert any(path.startswith("/probe-bounce") for path in source.paths)
+            assert "/landing" not in target.paths
+            assert result["probes"]
+            assert any(target_base + "/landing" in probe.get("blocked_documents", [])
+                       for probe in result["probes"])
+            assert all(probe.get("landed_url") != target_base + "/landing" for probe in result["probes"])
+
+
+def test_probe_landing_revisit_blocks_cross_site_bounce_before_fetch():
+    with PolicyServer({"/landing": ("html", page_html("<h1>Cross-site landing</h1>"))}) as target:
+        target_base = f"http://bar.localhost:{target.httpd.server_port}"
+        routes = {
+            "/start": ("html", page_html("""
+                <form action="/results" method="get">
+                  <label>Search <input type="search" name="q"></label>
+                </form>
+            """)),
+            "/results": ("sequence", [
+                ("html", page_html("<h1>Results</h1>")),
+                ("redirect", target_base + "/landing"),
+            ]),
+        }
+        with PolicyServer(routes) as source:
+            source_base = f"http://foo.localhost:{source.httpd.server_port}"
+            allow = r"^https?://[a-z0-9-]+\.localhost:\d+/"
+            cfg = cfg_for(source_base, allow=allow, probe_terms=["atlas"])
+            result = run_crawl(source_base, cfg)
+            result_hits = [path for path in source.paths if path.startswith("/results")]
+            assert len(result_hits) == 2  # once by the probe, once by the landing revisit
+            assert "/landing" not in target.paths
+            assert result["probes"] and "landed_url" not in result["probes"][0]
+            assert target_base + "/landing" not in {page["url"] for page in result["pages"]}
+
+
+def test_popup_on_ordinary_visit_is_closed_before_network():
+    routes = {
+        "/start": ("html", page_html('<script>window.open("/popup", "popup")</script><h1>Main</h1>')),
+        "/popup": ("html", page_html("<h1>Popup</h1>")),
+    }
+    with PolicyServer(routes) as server:
+        result = run_crawl(server.url, cfg_for(server.url))
+        assert "/popup" not in server.paths
+        assert result["errors"] == []
+
+
+def test_cross_origin_iframe_document_is_checked_before_network():
+    with PolicyServer({"/frame": ("html", page_html("<h1>Frame</h1>"))}) as target:
+        body = f'<h1>Main</h1><iframe src="{target.url}/frame"></iframe>'
+        with PolicyServer({"/start": ("html", page_html(body))}) as main_server:
+            result = run_crawl(main_server.url, cfg_for(main_server.url))
+            assert result["errors"] == []
+            assert "/frame" not in target.paths
+
+
+def test_iframe_redirect_does_not_strip_seed_robots_exemption():
+    routes = {
+        "/start": ("html", page_html('<h1>Seed</h1><iframe src="/frame-redir"></iframe>')),
+        "/frame-redir": ("redirect", "/frame-final"),
+        "/frame-final": ("html", page_html("frame")),
+    }
+    robots = "User-agent: *\nDisallow: /start\n"
+    with PolicyServer(routes, robots=robots) as server:
+        result = run_crawl(server.url, cfg_for(server.url))
+        assert result["errors"] == []
+        assert server.url + "/start" in {page["url"] for page in result["pages"]}
+        assert "/frame-final" in server.paths

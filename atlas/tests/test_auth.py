@@ -78,9 +78,85 @@ def test_state_name_rejects_traversal_keeps_user_at_provider(tmp_path, monkeypat
         with pytest.raises(ValueError):
             auth.storage_state("example.com", state)
 
-    for valid_site in ("example.com", "localhost:8080", "127.0.0.1:8000"):
+    for valid_site in ("example.com", "localhost:8080", "127.0.0.1:8000", "[::1]", "[::1]:8000", "c:8080"):
         assert auth.storage_state(valid_site, "anon") is None
     for invalid_site in ("", "example.com/path", "../example.com", "http://example.com", "example com",
-                         "example.com:abc", "example.com:99999", "bad_host", "example.com" + chr(92) + "x"):
+                         "example.com:abc", "example.com:0", "example.com:65536", "example.com:99999",
+                         "bad_host", "example.com" + chr(92) + "x", "::1", "[::1", "[::1]x", "[::1]:"):
         with pytest.raises(ValueError):
             auth.storage_state(invalid_site, "anon")
+
+
+def test_empty_state_after_separator_is_rejected():
+    with pytest.raises(ValueError):
+        auth.split("example.com#")
+    with pytest.raises(ValueError):
+        auth.keyed("example.com", "")
+    with pytest.raises(ValueError):
+        with auth.state_file("example.com#"):
+            pass
+
+
+def test_auth_paths_encode_colons_and_reject_windows_device_names(tmp_path, monkeypatch):
+    monkeypatch.setattr(auth, "AUTH_DIR", tmp_path)
+    site_dir = tmp_path / "c%3A8080"
+    site_dir.mkdir()
+    (site_dir / "member.json").write_text(json.dumps({"cookies": [], "origins": []}), encoding="utf-8")
+    assert auth.storage_state("c:8080", "member") == {"cookies": [], "origins": []}
+    assert ":" not in site_dir.name
+    assert site_dir.resolve().is_relative_to(tmp_path.resolve())
+
+    for reserved in ("CON", "con", "NUL", "PRN", "AUX", "COM1", "com9", "LPT1", "lpt9"):
+        with pytest.raises(ValueError):
+            auth.storage_state(reserved, "anon")
+        with pytest.raises(ValueError):
+            auth.storage_state("example.com", reserved)
+
+
+def test_export_dir_validates_key_and_stays_inside_root(tmp_path):
+    root = tmp_path / "exports"
+    exported = auth.export_dir(root, "c:8080#member")
+    assert exported.name == "c%3A8080#member"
+    assert exported.resolve().is_relative_to(root.resolve())
+    assert exported.resolve() != root.resolve()
+    assert auth.export_dir(root, "example.com").name == "example.com"
+    with pytest.raises(ValueError):
+        auth.export_dir(root, "example.com#")
+    with pytest.raises(ValueError):
+        auth.export_dir(root, "../example.com")
+
+
+def test_store_rejects_empty_state_before_export_or_insert(tmp_path, monkeypatch):
+    monkeypatch.setattr(store, "DB", tmp_path / "t.db")
+    monkeypatch.setattr(store, "EXPORT", tmp_path / "maps")
+    monkeypatch.setattr(store, "EXPORT_PRIVATE", tmp_path / "private")
+    with pytest.raises(ValueError):
+        store.save("example.com#", {"site": "example.com#", "templates": [], "connectors": []}, None, [], 0.0)
+    assert not (tmp_path / "private").exists() and not (tmp_path / "maps").exists()
+
+
+def test_spider_cookie_lookup_never_uses_port_in_hostname(tmp_path, monkeypatch):
+    monkeypatch.setattr(auth, "AUTH_DIR", tmp_path)
+    monkeypatch.setenv("SPIDER_SESSION_DB", str(tmp_path / "sessions.db"))
+    monkeypatch.setenv("SPIDER_SESSION_KEY", "test-key")
+    monkeypatch.syspath_prepend(str(auth.ROOT.parent / "spider" / "src"))
+    import spider.store.sessions as sessions
+
+    calls = []
+
+    class FakeStore:
+        def __init__(self, db, key):
+            pass
+
+        def get(self, user, domain, provider):
+            calls.append(domain)
+            return {"session": "1"} if domain == "example.com" else None
+
+        def close(self):
+            pass
+
+    monkeypatch.setattr(sessions, "EncryptedSessionStore", FakeStore)
+    got = auth.storage_state("www.example.com:8443", "alice@provider")
+    assert got["cookies"][0]["domain"] == ".example.com"
+    assert calls == ["example.com"]
+    assert all(":" not in domain for domain in calls)
