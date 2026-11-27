@@ -82,6 +82,10 @@ def test_same_origin_and_srcdoc_iframe_text_grounds_answer(tmp_path, serve_dir, 
     assert "Srcdoc inventory answer" in result["frame_text"]
     assert "Blank frame answer" in result["frame_text"]
     assert "Opaque sandbox secret" not in result["frame_text"]
+    assert any("Same-origin depot answer" in part for part in result["frame_texts"])
+    assert any("Srcdoc inventory answer" in part for part in result["frame_texts"])
+    assert any("Blank frame answer" in part for part in result["frame_texts"])
+    assert all("Opaque sandbox secret" not in part for part in result["frame_texts"])
     page = scriptgen.page_text(result)
     assert "Same-origin depot answer" in page and "Srcdoc inventory answer" in page
     assert "Blank frame answer" in page
@@ -141,6 +145,8 @@ def test_frame_text_capped_at_50k(tmp_path, serve_dir, browser):
     """)
 
     assert len(result["frame_text"]) == 50000
+    assert result["frame_texts"] == [big[:50000]]
+    assert sum(len(part) for part in result["frame_texts"]) <= 50000
 
 
 def test_cross_origin_srcdoc_cannot_spoof_inherited_origin(tmp_path, serve_dir, browser):
@@ -175,10 +181,125 @@ def test_cross_origin_srcdoc_cannot_spoof_inherited_origin(tmp_path, serve_dir, 
     ("http://localhost:1000/x", "http://localhost:1000/f", True),
     ("http://[::1]:1000/x", "http://[::1]:1000/f", True),
     ("http://[::1]:1000/x", "http://[::1]:1001/f", False),
-    ("https://docs.example.com/x", "https://embed.example.com:8443/f", True),
-    ("https://docs.example.co.uk/x", "https://embed.example.co.uk/f", True),
+    ("http://example.com:80/x", "http://example.com/f", True),
+    ("https://docs.example.com/x", "https://embed.example.com:8443/f", False),
+    ("https://docs.example.co.uk/x", "https://embed.example.co.uk/f", False),
     ("https://app.example/x", "https://evil.example/f", False),
     ("https://example.com/x", "javascript:alert(1)", False),
 ])
-def test_frame_site_rules_keep_loopback_exact_and_domains_registrable(page_url, frame_url, want):
+def test_frame_site_rules_require_exact_origins(page_url, frame_url, want):
     assert rt._same_site_origin(rt._origin_parts(page_url), rt._origin_parts(frame_url)) is want
+
+
+
+def test_private_suffix_and_scheme_mismatch_rejected():
+    rejected = [
+        ("https://docs.github.io/x", "https://catalog.github.io/f"),
+        ("https://docs.example.co.uk/x", "https://embed.example.co.uk/f"),
+        ("http://a.test/x", "https://a.test/f"),
+        ("http://localhost.:8000/x", "http://localhost:8001/f"),
+        ("http://localhost.:8000/x", "http://localhost:8000/f"),
+        ("http://example.com./x", "http://example.com/f"),
+        ("http://localhost:8000/x", "http://127.0.0.1:8000/f"),
+    ]
+    for page_url, frame_url in rejected:
+        assert not rt._same_site_origin(rt._origin_parts(page_url), rt._origin_parts(frame_url))
+    assert rt._same_site_origin(rt._origin_parts("http://example.com:80/x"), rt._origin_parts("http://example.com/f"))
+    assert rt._same_site_origin(rt._origin_parts("https://example.com/x"), rt._origin_parts("https://example.com/f"))
+
+
+def test_sandboxed_opaque_and_thenable_spoof_iframe_rejected(tmp_path, serve_dir, browser):
+    parent_dir = tmp_path / "parent"
+    child_dir = tmp_path / "child"
+    parent_dir.mkdir()
+    child_dir.mkdir()
+    base = serve_dir(parent_dir)
+    child_base = serve_dir(child_dir)
+    opaque_secret = "Opaque sandboxed evidence secret"
+    opaque_src_secret = "Opaque sandboxed src evidence secret"
+    cross_secret = "Thenable spoof cross-origin secret"
+    (parent_dir / "opaque-frame.html").write_text(f'<main><p>{opaque_src_secret}</p></main>', encoding="utf-8")
+    (child_dir / "frame.html").write_text(f"""<script>
+Object.defineProperty(window, 'origin', {{value: '{base}'}});
+Object.prototype.then = function() {{ return '{base}'; }};
+Array.prototype.map = function() {{ return []; }};
+</script><main><p id="cross-secret">{cross_secret}</p></main>""", encoding="utf-8")
+    srcdoc = (f"<script>Object.defineProperty(window,'origin',{{value:'{base}'}})</script>"
+              f"<p id='opaque-secret'>{opaque_secret}</p>")
+    (parent_dir / "index.html").write_text(f"""<main><h1>Parent only</h1>
+<iframe id="opaque" sandbox="allow-scripts" srcdoc="{srcdoc}"></iframe>
+<iframe id="opaque-src" sandbox="allow-scripts" src="/opaque-frame.html"></iframe>
+<iframe id="spoof" src="{child_base}/frame.html"></iframe>
+</main>""", encoding="utf-8")
+
+    result = run_guarded(browser, f"{base}/index.html", """
+        page.frame_locator("iframe#spoof").locator("#cross-secret").wait_for()
+        page.wait_for_timeout(100)
+        return "done"
+    """)
+
+    assert result["answer"] == "done"
+    assert result["frame_text"] == ""
+    assert result["frame_texts"] == []
+    assert opaque_secret not in scriptgen.page_text(result)
+    assert opaque_src_secret not in scriptgen.page_text(result)
+    assert cross_secret not in scriptgen.page_text(result)
+
+
+def test_cross_document_boundary_phrase_not_grounded(monkeypatch):
+    res = {"answer": "North Harbor", "error": None, "final_url": "https://example.com/report",
+           "final_text": "Depot report North", "frame_texts": ["Harbor inspection"], "frame_text": "Harbor inspection"}
+    assert "not verbatim" in scriptgen.grounding(res, "example.com")
+    assert scriptgen.grounding({**res, "answer": "Harbor"}, "example.com") is None
+
+    quoted = {**res, "answer": "North"}
+    scriptgen.apply_quote(quoted, {"answer_span": "North Harbor"})
+    assert quoted["answer"] == "North"
+    assert scriptgen.answer_window(res, 6000) == ""
+
+    monkeypatch.setattr(scriptgen.llm, "call", lambda *a, **k: {
+        "json": {"runs": [{"run": 1, "verdict": "pass", "answer_span": "North Harbor", "reason": "", "next": ""}]},
+        "usd": 0, "latency_s": 0,
+    })
+    verdict = scriptgen.verify_batch([({"task": "Report the harbor", "id": "boundary"}, res)], "test-model")[0]
+    assert verdict["verdict"] == "fail"
+    assert "not this run's answer on its page" in verdict["reason"]
+
+
+def test_mid_collection_navigation_discards_frame_evidence():
+    main_url = "http://127.0.0.1:1000/index.html"
+    origin = "http://127.0.0.1:1000"
+    secret = "mid-collection frame secret"
+
+    def tree(loader_id, url=main_url):
+        return {"frame": {"id": "main", "loaderId": loader_id, "url": url, "securityOrigin": origin},
+                "childFrames": [{"frame": {"id": "child", "parentId": "main", "loaderId": "child-loader",
+                                           "url": "http://127.0.0.1:1000/frame", "securityOrigin": origin}}]}
+
+    class Page:
+        url = main_url
+
+    class FakeCDP:
+        def __init__(self, change=None):
+            self.change = change
+            self.tree_calls = 0
+
+        def send(self, method, params=None):
+            if method == "Page.getFrameTree":
+                self.tree_calls += 1
+                loader = "loader-2" if self.change == "loader" and self.tree_calls > 1 else "loader-1"
+                url = "http://127.0.0.1:1000/other" if self.change == "url" and self.tree_calls > 1 else main_url
+                return {"frameTree": tree(loader, url)}
+            if method == "Page.createIsolatedWorld":
+                return {"executionContextId": 7}
+            if method == "Runtime.evaluate":
+                if params["expression"] == "window.origin":
+                    return {"result": {"value": origin}}
+                return {"result": {"value": {"text": secret, "headings": []}}}
+            raise AssertionError(method)
+
+    main_state = rt._frame_state(tree("loader-1")["frame"])
+    assert rt._same_site_frame_texts(Page(), FakeCDP(), main_state) == [secret]
+    assert rt._same_site_frame_texts(Page(), FakeCDP(), main_state, "http://127.0.0.1:1000/other") == []
+    assert rt._same_site_frame_texts(Page(), FakeCDP(change="loader"), main_state) == []
+    assert rt._same_site_frame_texts(Page(), FakeCDP(change="url"), main_state) == []

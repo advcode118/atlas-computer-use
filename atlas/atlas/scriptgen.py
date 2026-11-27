@@ -391,26 +391,50 @@ def page_text(res: dict) -> str:
             + ("\n" + res["frame_text"] if res.get("frame_text") else ""))
 
 
+def evidence_segments(res: dict) -> list[str]:
+    segments = []
+    for key in ("final_text", "full_text"):
+        text = res.get(key)
+        if isinstance(text, str) and text:
+            parts = text.split("\n...\n") if key == "full_text" else [text]
+            segments.extend(part for part in parts if part)
+    frame_texts = res.get("frame_texts")
+    if isinstance(frame_texts, list):
+        segments.extend(text for text in frame_texts if isinstance(text, str) and text)
+    return segments
+
+
+def evidence_folds(res: dict) -> list[str]:
+    return [fold(segment) for segment in evidence_segments(res)]
+
+
+def evidence_contains(res: dict, value: str) -> bool:
+    needle = fold(value)
+    return bool(needle) and any(needle in segment for segment in evidence_folds(res))
+
+
 def answer_window(res: dict, limit: int, width: int = 1500) -> str:
     """On a long page whose returned answer lies outside the first `limit` chars of the read: the page text around
     the answer's first occurrence (verbatim), so the verifier can quote it. Empty when not needed.
 
-    Searches everything the run read (page_text: final_text, then full_text). With the 200,000-char read, full_text
-    only exists past 200,000 chars, so an answer at char 6,000-200,000 used to get no window and the verifier said
-    "the page text shown is truncated" about a right answer."""
+    Searches one evidence segment at a time (final_text, full_text, then individual frame segments). With the
+    200,000-char read, full_text only exists past 200,000 chars, so an answer at char 6,000-200,000 used to get no
+    window and the verifier said "the page text shown is truncated" about a right answer."""
     a = res.get("answer")
     if isinstance(a, dict):  # one window per field that lies past the shown text
         return "".join(answer_window({**res, "answer": v}, limit, width // 2)
                        for v in a.values() if isinstance(v, str) and fold(v) not in download_values(res))
-    ans, full = str(a or "").strip(), page_text(res)
-    if not ans or not full or fold(ans) in fold((res.get("final_text") or "")[:limit]):
+    ans, segments = str(a or "").strip(), evidence_segments(res)
+    if not ans or not segments or fold(ans) in fold((res.get("final_text") or "")[:limit]):
         return ""
-    flat = " ".join(full.split())
-    i = flat.casefold().find(" ".join(ans.split()).casefold())
-    if i < 0:
-        return ""
-    return (f"\nPage text around the returned answer (chars {max(0, i - width)}-{i + len(ans) + width} of the "
-            f"page body, verbatim):\n...{flat[max(0, i - width): i + len(ans) + width]}...")
+    needle = " ".join(ans.split()).casefold()
+    for segment in segments:
+        flat = " ".join(segment.split())
+        i = flat.casefold().find(needle)
+        if i >= 0:
+            return (f"\nPage text around the returned answer (chars {max(0, i - width)}-{i + len(ans) + width} of the "
+                    f"page body, verbatim):\n...{flat[max(0, i - width): i + len(ans) + width]}...")
+    return ""
 
 
 def _show(ans) -> str:
@@ -453,9 +477,9 @@ def download_values(res: dict) -> set[str]:
     return out
 
 
-def _grounded(v: str, res: dict, page: str, dl: set[str]) -> bool:
+def _grounded(v: str, res: dict, pages: list[str], dl: set[str]) -> bool:
     f = fold(v)
-    return f in page or f == fold(res.get("final_title")) or f in dl
+    return any(f in page for page in pages) or f == fold(res.get("final_title")) or f in dl
 
 
 def grounding(res: dict, site: str) -> str | None:
@@ -473,17 +497,17 @@ def grounding(res: dict, site: str) -> str | None:
     host = urlparse(res.get("final_url") or "").netloc
     if not host or registrable(host) != registrable(urlparse("https://" + site).netloc or site):
         return f"ended off-site at {res.get('final_url')}"
-    page, dl = fold(page_text(res)), download_values(res)
+    pages, dl = evidence_folds(res), download_values(res)
     if isinstance(ans, dict):
         for k, v in ans.items():
             if not isinstance(k, str) or not k.strip():
                 return "a structured answer field has no name"
             if not isinstance(v, str) or not v.strip():
                 return f"field {k!r} is empty or not text ({type(v).__name__})"
-            if not _grounded(v, res, page, dl):
+            if not _grounded(v, res, pages, dl):
                 return f"field {k!r} value {v[:120]!r} is not verbatim on the final page or in a recorded download"
         return None
-    if not _grounded(str(ans), res, page, dl):
+    if not _grounded(str(ans), res, pages, dl):
         return f"answer {str(ans)[:120]!r} is not verbatim on the final page"
     return None
 
@@ -495,16 +519,16 @@ def apply_quote(res: dict, vj: dict) -> None:
     if isinstance(ans, dict):
         q = vj.get("answer_fields")
         if isinstance(q, dict):
-            page, dl, new = fold(page_text(res)), download_values(res), dict(ans)
+            pages, dl, new = evidence_folds(res), download_values(res), dict(ans)
             for k, v in q.items():
                 v = str(v) if isinstance(v, (int, float)) and not isinstance(v, bool) else v
-                if k in new and isinstance(v, str) and v.strip() and _grounded(v.strip(), res, page, dl):
+                if k in new and isinstance(v, str) and v.strip() and _grounded(v.strip(), res, pages, dl):
                     new[k] = v.strip()
             res["answer"] = new
         return
     span = vj.get("answer_span")
     span = span.strip() if isinstance(span, str) else ""
-    if span and (fold(span) in fold(page_text(res)) or fold(span) in download_values(res)):
+    if span and (evidence_contains(res, span) or fold(span) in download_values(res)):
         res["answer"] = span
 
 
@@ -680,7 +704,7 @@ def answer_fix(script_answer, accepted) -> dict:
     return {"wrap": None, "verify_always": True}
 
 
-def apply_fix(ans, fix: dict, page: str):
+def apply_fix(ans, fix: dict, page: str | list[str]):
     """Re-apply a verified run's wrap/trim to a replay's raw answer. Returns (answer, refusal or None)."""
     if not fix:
         return ans, None
@@ -699,7 +723,8 @@ def apply_fix(ans, fix: dict, page: str):
     if fix.get("wrap"):
         pre, suf = fix["wrap"]
         wrapped = f"{pre}{str(ans).strip()}{suf}"
-        if (pre or suf) and fold(wrapped) in page:
+        pages = page if isinstance(page, list) else [page]
+        if (pre or suf) and any(fold(wrapped) in one for one in pages):
             return wrapped, None
     if fix.get("trim"):
         pre, suf = fix["trim"]
@@ -747,7 +772,7 @@ def reuse_check(res: dict, site: str, m: dict | None, entry: dict, exact: bool, 
     fixed=True: the answer already has the accepted form (an HTTP replay compiled from an accepted, fixed answer)."""
     fix = (entry.get("answer_sig") or {}).get("fix") or {}
     if not fix.get("verify_always") and not fixed:
-        res["answer"], why = apply_fix(res.get("answer"), fix, fold(page_text(res)))
+        res["answer"], why = apply_fix(res.get("answer"), fix, evidence_folds(res))
         if why and verifier_next:
             # the verifier runs next and quotes the answer itself; its quote then gets the strict form check
             # (verified_sig_check), so a moved label costs a verifier call, never a false accept
@@ -884,7 +909,7 @@ def verify_batch(items: list[tuple[dict, dict]], model: str, spend=None, limit: 
             continue
         span = (v.get("answer_span") or "").strip()
         ans = fold(res.get("answer"))
-        if v["verdict"] == "pass" and not (span and fold(span) in fold(page_text(res))
+        if v["verdict"] == "pass" and not (span and evidence_contains(res, span)
                                            and (fold(span) in ans or ans in fold(span))):
             out.append({**v, "verdict": "fail", "reason": f"span {span[:60]!r} not this run's answer on its page",
                         "retry_alone": True})
@@ -1586,13 +1611,13 @@ def solve_script(task: dict, model: str, max_writes: int = 3, verify_model: str 
     def check_fallback(res):
         res["answer"] = clean_answer(res["answer"])
         if isinstance(res["answer"], dict):  # every field verbatim in the rendered page text (not just the title)
-            page = fold(page_text(res))
-            bad = [k for k, v in res["answer"].items() if not (isinstance(v, str) and fold(v) and fold(v) in page)]
+            bad = [k for k, v in res["answer"].items()
+                   if not (isinstance(v, str) and fold(v) and evidence_contains(res, v))]
             return grounding(res, site) or (f"fields not verbatim in the rendered page text: {bad}" if bad else None)
         answer = fold(res["answer"])
         if not answer:
             return "empty answer"
-        return grounding(res, site) or (None if answer in fold(page_text(res))
+        return grounding(res, site) or (None if evidence_contains(res, answer)
                                         else "answer is not verbatim in the rendered page text")
 
     def finish_failure(shot):

@@ -67,7 +67,7 @@ def test_audit_checks_seeded_library(audit_store):
 def test_audit_rejects_unsafe_payloads_and_modified_wrappers(audit_store):
     save_script("unexpected import", "import sys\n\n" + READ)
     path = save_script("different wrapper", READ)
-    path.write_text(path.read_text(encoding="utf-8").replace("import sys", "import sys as changed", 1),
+    path.write_text(path.read_text(encoding="utf-8").replace("import re", "import re as changed", 1),
                     encoding="utf-8")
     store.save_compiled(SITE, TASK, {"url": "https://docs.example/releases", "method": "POST"})
 

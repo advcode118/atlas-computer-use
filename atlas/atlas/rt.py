@@ -1,7 +1,6 @@
 # --- Atlas runtime helpers (inlined verbatim into generated scripts; no Atlas import needed) ---
 import json
 import re
-import sys
 import time
 import urllib.parse
 import urllib.request
@@ -132,14 +131,16 @@ def follow(page, link_sel, match, match_by="text", next_sel=None, max_pages=25):
         for a in links:  # exact match first (text or title), then prefix/contains
             for cand in (a["title"], a["text"]) if match_by == "title" else (a["text"], a["title"]):
                 if cand and norm(cand) == m:
-                    best = a; break
+                    best = a
+                    break
             if best:
                 break
         if not best:
             for a in links:
                 c = norm(a["title"] or a["text"]) + " | " + norm(a["text"])
                 if m and m in c:
-                    best = a; break
+                    best = a
+                    break
         if best:
             goto(page, best["href"])
             return best["href"]
@@ -730,16 +731,6 @@ PAGE_TEXT_JS = r"""() => {
   };
 }"""
 
-FRAME_ORIGIN_JS = r"""(() => {
-  try {
-    Object.defineProperty(window, "__atlasFrameOrigin", {
-      value: window.origin, configurable: false, enumerable: false, writable: false
-    });
-  } catch (e) {}
-})();"""
-
-FRAME_TEXT_JS = "() => ({origin: window.__atlasFrameOrigin, read: (" + PAGE_TEXT_JS + ")()})"
-
 
 def _origin_parts(url):
     try:
@@ -747,72 +738,142 @@ def _origin_parts(url):
         scheme = p.scheme.lower()
         if scheme not in ("http", "https") or not p.hostname:
             return None
-        return scheme, p.hostname.lower(), p.port or (443 if scheme == "https" else 80)
+        try:
+            port = p.port
+        except ValueError:
+            return None
+        host = p.hostname.lower()
+        if not host:
+            return None
+        try:
+            host = str(__import__("ipaddress").ip_address(host))
+        except ValueError:
+            pass
+        return scheme, host, port if port is not None else (443 if scheme == "https" else 80)
     except Exception:  # noqa: BLE001
         return None
 
 
-def _exact_origin_host(host):
-    if host == "localhost":
-        return True
-    try:
-        __import__("ipaddress").ip_address(host)
-        return True
-    except ValueError:
-        return False
-
-
-def _registrable_host(host):
-    parts = host.split(".")
-    two_level = {"co.uk", "ac.uk", "org.uk", "gov.uk", "com.au", "co.jp", "co.nz"}
-    return ".".join(parts[-3:]) if ".".join(parts[-2:]) in two_level else ".".join(parts[-2:])
+def _same_exact_origin(a, b):
+    return bool(a and b and a == b)
 
 
 def _same_site_origin(a, b):
-    if not a or not b:
-        return False
-    if a == b:
-        return True
-    if _exact_origin_host(a[1]) or _exact_origin_host(b[1]):
-        return False
-    return _registrable_host(a[1]) == _registrable_host(b[1])
+    return _same_exact_origin(a, b)
 
 
-def _eligible_frame_text(frame, main_origin):
-    try:
-        if frame.is_detached() or not main_origin:
-            return ""
-        frame_url = str(frame.url or "")
-        inherited = frame_url.lower() in ("about:srcdoc", "about:blank")
-        url_origin = _origin_parts(frame_url)
-        if not inherited and not (url_origin and _same_site_origin(main_origin, url_origin)):
-            return ""
-        d = frame.evaluate(FRAME_TEXT_JS) or {}
-        origin = _origin_parts(d.get("origin"))
-        if not origin or not _same_site_origin(main_origin, origin):
-            return ""
-        if not inherited and origin != url_origin:
-            return ""
-        read = d.get("read") or {}
-        NL = chr(10)
-        heads = NL.join(" ".join(h.split()) for h in read.get("headings") or [] if h.strip())
-        body = read.get("text", "")
-        return (heads + NL + body) if heads and body.strip() else (heads or body)
-    except Exception:  # noqa: BLE001
+def _page_read_text(d):
+    if not isinstance(d, dict):
         return ""
+    NL = chr(10)
+    heads = NL.join(" ".join(h.split()) for h in d.get("headings") or [] if isinstance(h, str) and h.strip())
+    body = d.get("text", "")
+    body = body if isinstance(body, str) else ""
+    return (heads + NL + body) if heads and body.strip() else (heads or body)
 
 
-def _same_site_frame_text(page):
+def _cdp_frame_tree(cdp):
     try:
-        main_origin = _origin_parts(page.url)
-        frames = [f for f in page.frames if f != page.main_frame]
+        return (cdp.send("Page.getFrameTree") or {}).get("frameTree") or {}
     except Exception:  # noqa: BLE001
-        return ""
-    parts, left = [], 50000
-    for frame in frames:
+        return {}
+
+
+def _frame_state(frame):
+    return {k: str(frame.get(k) or "") for k in ("id", "loaderId", "url", "securityOrigin")}
+
+
+def _cdp_main_state(cdp):
+    return _frame_state((_cdp_frame_tree(cdp).get("frame") or {}))
+
+
+def _same_top_document(a, b):
+    keys = ("id", "loaderId", "url", "securityOrigin")
+    return bool(a and b and a.get("id") and a.get("loaderId")) and all(a.get(k) == b.get(k) for k in keys)
+
+
+def _document_url(url):
+    return urllib.parse.urldefrag(str(url or ""))[0]
+
+
+def _cdp_isolated_world(cdp, frame_id):
+    try:
+        world = cdp.send("Page.createIsolatedWorld", {"frameId": frame_id, "worldName": "atlas_obs",
+                                                      "grantUniveralAccess": False}) or {}
+        return world.get("executionContextId")
+    except Exception:  # noqa: BLE001
+        return None
+
+
+def _cdp_evaluate_value(cdp, context_id, expression):
+    if context_id is None:
+        return None
+    try:
+        result = cdp.send("Runtime.evaluate", {"contextId": context_id, "expression": expression,
+                                               "returnByValue": True}) or {}
+        if result.get("exceptionDetails"):
+            return None
+        return (result.get("result") or {}).get("value")
+    except Exception:  # noqa: BLE001
+        return None
+
+
+def _cdp_frame_states(tree):
+    states = {}
+
+    def visit(node):
+        state = _frame_state(node.get("frame") or {})
+        if state["id"]:
+            states[state["id"]] = state
+        for child in node.get("childFrames") or []:
+            visit(child)
+
+    if tree:
+        visit(tree)
+    return states
+
+
+def _collect_frame_segments(cdp, tree, main_origin):
+    segments = []
+    states = _cdp_frame_states(tree)
+
+    def visit(node, root=False, blocked=False):
+        state = _frame_state(node.get("frame") or {})
+        eligible = root
+        if not root and not blocked:
+            security_origin = _origin_parts(state["securityOrigin"])
+            security_text = state["securityOrigin"].strip().lower()
+            url = state["url"].strip().lower()
+            if security_text in ("", "null"):
+                probe = False
+            elif security_origin:
+                probe = security_origin == main_origin
+            else:
+                probe = url in ("about:blank", "about:srcdoc")
+            if probe:
+                world = _cdp_isolated_world(cdp, state["id"])
+                effective = _origin_parts(_cdp_evaluate_value(cdp, world, "window.origin"))
+                eligible = bool(effective and effective == main_origin
+                                and (not security_origin or effective == security_origin))
+                if eligible:
+                    read = _cdp_evaluate_value(cdp, world, "(" + PAGE_TEXT_JS + ")()")
+                    text = _page_read_text(read)
+                    if text.strip() and state["id"]:
+                        segments.append((state["id"], text))
+        child_blocked = blocked or (not root and not eligible)
+        for child in node.get("childFrames") or []:
+            visit(child, blocked=child_blocked)
+
+    if tree:
+        visit(tree, root=True)
+    return segments, states
+
+
+def _cap_frame_segments(items, cap=50000):
+    parts, left = [], cap
+    for _frame_id, text in items:
         if left <= 0:
             break
-        text = _eligible_frame_text(frame, main_origin)
         if not text.strip():
             continue
         sep = 2 if parts else 0
@@ -822,7 +883,51 @@ def _same_site_frame_text(page):
         part = text[:take]
         parts.append(part)
         left -= sep + len(part)
-    return (chr(10) + chr(10)).join(parts)[:50000]
+    return parts
+
+
+def _same_site_frame_texts(page, cdp=None, main_state=None, final_url=None):
+    own = False
+    if cdp is None:
+        try:
+            cdp = page.context.new_cdp_session(page)
+            own = True
+        except Exception:  # noqa: BLE001
+            return []
+    try:
+        tree = _cdp_frame_tree(cdp)
+        state = _frame_state(tree.get("frame") or {})
+        if main_state is not None and not _same_top_document(main_state, state):
+            return []
+        current_url = str(page.url or "")
+        initial_url = str(final_url) if final_url is not None else current_url
+        if current_url != initial_url:
+            return []
+        if not state["url"] or _document_url(state["url"]) != _document_url(initial_url):
+            return []
+        main_origin = _origin_parts(state["securityOrigin"])
+        if not main_origin or _origin_parts(page.url) != main_origin:
+            return []
+        segments, states = _collect_frame_segments(cdp, tree, main_origin)
+        after_tree = _cdp_frame_tree(cdp)
+        after = _frame_state(after_tree.get("frame") or {})
+        if not _same_top_document(state, after) or str(page.url or "") != initial_url:
+            return []
+        final_states = _cdp_frame_states(after_tree)
+        current = [(fid, text) for fid, text in segments if final_states.get(fid) == states.get(fid)]
+        return _cap_frame_segments(current)
+    except Exception:  # noqa: BLE001
+        return []
+    finally:
+        if own:
+            try:
+                cdp.detach()
+            except Exception:  # noqa: BLE001
+                pass
+
+
+def _same_site_frame_text(page):
+    return (chr(10) + chr(10)).join(_same_site_frame_texts(page))[:50000]
 
 
 BLOCK_TYPES = {"image", "media", "font"}  # never needed to read a page; CSS stays (innerText depends on it)
@@ -874,7 +979,7 @@ COMMIT_GUARD_JS = r"""(() => {
 def run_in_browser(browser, run):
     """One task in a fresh context of an open browser (used by main() and by the warm worker, atlas/worker.py)."""
     env = __import__("os").environ
-    out = {"answer": None, "error": None, "final_url": None, "frame_text": ""}
+    out = {"answer": None, "error": None, "final_url": None, "frame_text": "", "frame_texts": []}
     ss = env.get("ATLAS_STORAGE_STATE")  # signed-in runs: cookies from a temp file
     ctx = browser.new_context(user_agent=UA, **({"storage_state": ss} if ss else {}))
     try:
@@ -893,7 +998,6 @@ def run_in_browser(browser, run):
                 route.fulfill(response=resp, body=body)
             ctx.route("**/*", _h)
         blocked = []
-        ctx.add_init_script(FRAME_ORIGIN_JS)
         if env.get("ATLAS_COMMIT_GUARD", "1") == "1":
             ctx.expose_function("__atlasCommitBlocked", lambda t: blocked.append(str(t)[:120]))
             ctx.add_init_script(COMMIT_GUARD_JS)
@@ -932,7 +1036,20 @@ def run_in_browser(browser, run):
             if dls:
                 out["downloads"] = dls
         out["final_url"] = page.url
+        cdp = None
         try:
+            cdp = page.context.new_cdp_session(page)
+        except Exception:  # noqa: BLE001
+            pass
+        try:
+            main_state = None
+            if cdp is not None:
+                before_url = _cdp_main_state(cdp)
+                out["final_url"] = page.url
+                after_url = _cdp_main_state(cdp)
+                if (_same_top_document(before_url, after_url)
+                        and _document_url(after_url["url"]) == _document_url(out["final_url"])):
+                    main_state = after_url
             # Same page read as the CU harness (headings first, then main||body innerText, 200,000 chars =
             # PAGE_TEXT_GRADE_CAP) so both arms are graded on identical text. Prompts cap it themselves
             # (scriptgen.observe_text).
@@ -957,9 +1074,20 @@ def run_in_browser(browser, run):
             if arounds:
                 out["full_text"] = "\n...\n".join(arounds)
             out["final_title"] = page.title()
-            out["frame_text"] = _same_site_frame_text(page)
+            if cdp is not None and main_state:
+                after_read = _cdp_main_state(cdp)
+                if _same_top_document(main_state, after_read):
+                    frame_texts = _same_site_frame_texts(page, cdp, after_read, out["final_url"])
+                    out["frame_texts"] = frame_texts
+                    out["frame_text"] = (chr(10) + chr(10)).join(frame_texts)[:50000]
         except Exception:
             out["final_text"] = ""
+            out["frame_text"] = ""
+            out["frame_texts"] = []
+        finally:
+            if cdp is not None:
+                with __import__("contextlib").suppress(Exception):
+                    cdp.detach()
         with __import__("contextlib").suppress(Exception):
             page.evaluate("() => 0")  # a round trip, so a pending __atlasCommitBlocked callback has been delivered
         if blocked:
