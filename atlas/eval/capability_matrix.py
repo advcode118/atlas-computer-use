@@ -576,9 +576,11 @@ def result_error_text(result: dict) -> str:
 
 
 def rejected_candidate_answer(result: dict):
-    candidate = (result.get("last_run") or {}).get("answer")
-    if candidate is not None:
-        return candidate
+    last_run = result.get("last_run") or {}
+    for key in ("unverified_answer", "answer"):
+        candidate = last_run.get(key)
+        if candidate is not None:
+            return candidate
     match = re.search(r"answer\s+(.{1,160}?)\s+is not verbatim", result_error_text(result))
     if not match:
         return None
@@ -678,11 +680,19 @@ def classify_result(spec: MatrixTask, result: dict, server_evidence: dict) -> tu
     if result.get("verified") and correct:
         return "pass", None, True
     why = root_cause(spec, result)
-    if spec.category in GROUNDING_GAP_CATEGORIES and "not verbatim" in result_error_text(result):
+    if spec.category in GROUNDING_GAP_CATEGORIES:
+        error_text = result_error_text(result)
         candidate = rejected_candidate_answer(result)
+        if "not verbatim" not in error_text:
+            return ("WRONG", "grounding-gap row did not produce final-page grounding rejection evidence; "
+                    "this is a solver failure, not an expected grounding gap", False)
+        if candidate is None:
+            return ("WRONG", "missing rejected candidate answer in unverified_answer or the grounding error; "
+                    "cannot substantiate a grounding gap", False)
         if not correct_answer(spec.expected_answer, candidate):
             return ("WRONG", f"rejected candidate answer {candidate!r} does not match fixture truth "
                     f"{spec.expected_answer!r}; this is a calculation mismatch, not a grounding gap", False)
+        return "fail_expected_gap", why, False
     return "fail_expected_gap", why, False
 
 
@@ -706,7 +716,9 @@ def quality_gate(rows: list[dict]) -> list[str]:
         if (outcome == "fail_expected_gap" and row.get("category") in GROUNDING_GAP_CATEGORIES
                 and row.get("expected_answer") is not None):
             candidate = (row.get("evidence") or {}).get("rejected_candidate")
-            if candidate is not None and not correct_answer(row.get("expected_answer"), candidate):
+            if candidate is None:
+                issues.append(f"{row['row_id']}: missing rejected candidate; cannot substantiate grounding gap")
+            elif not correct_answer(row.get("expected_answer"), candidate):
                 issues.append(f"{row['row_id']}: rejected candidate {candidate!r} is a calculation mismatch, "
                               "not a grounding gap")
     return issues
@@ -807,6 +819,9 @@ def markdown_report(rows: list[dict], metadata: dict) -> str:
     total_calls = sum(r["model_calls"]["total"] for r in rows)
     writer_calls = sum(r["model_calls"]["writer"] for r in rows)
     verify_calls = sum(r["model_calls"]["verifier"] for r in rows)
+    quality_issues = metadata.get("quality_gate_issues") or []
+    quality_status = "PASS" if not quality_issues else "FAILED"
+    quality_noun = "issue" if len(quality_issues) == 1 else "issues"
     lines = [
         "# Atlas offline real-task capability matrix",
         "",
@@ -816,6 +831,17 @@ def markdown_report(rows: list[dict], metadata: dict) -> str:
         "real local Chromium, and a deterministic fake model stub. Model spend was `$0`; exact replays "
         "were forced onto the browser path (`ATLAS_HTTP=0`) so this matrix measures browser execution, "
         "not the optional compiled HTTP tier.",
+        "",
+        f"## Quality Gate: {quality_status} ({len(quality_issues)} {quality_noun})",
+    ]
+    if quality_issues:
+        lines += [
+            "",
+            "The quality gate failed; do not treat this run as clean. Issues:",
+            "",
+        ]
+        lines += [f"- {issue}" for issue in quality_issues]
+    lines += [
         "",
         "## Summary",
         "",

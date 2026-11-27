@@ -25,11 +25,15 @@ def passing_rows():
     return [{
         "row_id": category,
         "category": category,
+        "description": f"{category} fixture row",
         "outcome": "pass",
         "root_cause": None,
         "answer": "fixture answer",
         "verified": True,
         "expected_answer": "fixture answer",
+        "reuse": None,
+        "model_calls": {"writer": 0, "verifier": 0, "matcher": 0, "patcher": 0, "unknown": 0, "total": 0},
+        "wall_time_s": 0.0,
         "evidence": {"server_post_requests": []},
         "server_evidence": {},
     } for category in cm.CATEGORIES]
@@ -177,6 +181,7 @@ def test_jsonl_and_markdown_artifacts_are_written(matrix_run):
 
     text = md.read_text(encoding="utf-8")
     assert cm.CAVEAT in text
+    assert "## Quality Gate: PASS (0 issues)" in text
     assert "median" in text and "mean" in text and "p90" in text
     for category in cm.CATEGORIES:
         assert category in text
@@ -329,10 +334,17 @@ def test_computed_grounding_gap_requires_correct_rejected_candidate():
             "answer": None,
             "verified": False,
             "errors": [error],
-            "last_run": {"answer": value, "error": "UNVERIFIED: " + error},
+            "last_run": {"answer": None, "unverified_answer": value, "error": "UNVERIFIED: " + error},
         }
 
     outcome, why, correct = cm.classify_result(spec, simulated("4"), {})
+    assert outcome == "fail_expected_gap"
+    assert correct is False
+    assert "no computed-evidence channel" in why
+
+    error_only = simulated("4")
+    error_only["last_run"].pop("unverified_answer")
+    outcome, why, correct = cm.classify_result(spec, error_only, {})
     assert outcome == "fail_expected_gap"
     assert correct is False
     assert "no computed-evidence channel" in why
@@ -352,3 +364,82 @@ def test_computed_grounding_gap_requires_correct_rejected_candidate():
     })
     issues = cm.quality_gate(rows)
     assert any(spec.row_id in issue and "calculation mismatch" in issue for issue in issues)
+
+
+def test_computed_gap_missing_rejected_candidate_is_wrong_and_fails_quality_gate():
+    spec = next(t for t in cm.TASKS if t.row_id == "computed_count")
+    error = "shot 1: computed value is not verbatim on the final page"
+    simulated_result = {
+        "answer": None,
+        "verified": False,
+        "errors": [error],
+        "last_run": {"answer": None, "error": "UNVERIFIED: " + error},
+    }
+    outcome, why, correct = cm.classify_result(spec, simulated_result, {})
+    assert outcome == "WRONG"
+    assert correct is False
+    assert "missing rejected candidate" in why
+
+    rows = put_row(passing_rows(), {
+        "row_id": spec.row_id, "category": spec.category, "outcome": "fail_expected_gap",
+        "root_cause": why, "answer": None, "verified": False,
+        "expected_answer": spec.expected_answer,
+        "evidence": {"server_post_requests": [], "rejected_candidate": None},
+        "server_evidence": {},
+    })
+    issues = cm.quality_gate(rows)
+    assert any(spec.row_id in issue and "missing rejected candidate" in issue for issue in issues)
+
+
+def test_multi_page_wrong_unverified_answer_is_wrong_and_fails_quality_gate():
+    spec = next(t for t in cm.TASKS if t.row_id == "multi_page_comparison")
+    error = f"shot 1: answer {spec.expected_answer!r} is not verbatim on the final page"
+    wrong_candidate = "Beta Router is cheaper by £5.25"
+    simulated_result = {
+        "answer": None,
+        "verified": False,
+        "errors": [error],
+        "last_run": {
+            "answer": None,
+            "unverified_answer": wrong_candidate,
+            "error": "UNVERIFIED: " + error,
+        },
+    }
+    outcome, why, correct = cm.classify_result(spec, simulated_result, {})
+    assert outcome == "WRONG"
+    assert correct is False
+    assert wrong_candidate in why
+    assert "calculation mismatch" in why
+
+    rows = put_row(passing_rows(), {
+        "row_id": spec.row_id, "category": spec.category, "outcome": "fail_expected_gap",
+        "root_cause": why, "answer": None, "verified": False,
+        "expected_answer": spec.expected_answer,
+        "evidence": {"server_post_requests": [], "rejected_candidate": wrong_candidate},
+        "server_evidence": {},
+    })
+    issues = cm.quality_gate(rows)
+    assert any(spec.row_id in issue and "calculation mismatch" in issue for issue in issues)
+
+
+def test_login_post_on_lookup_initial_renders_failed_quality_gate_in_markdown():
+    rows = passing_rows()
+    row = rows[cm.CATEGORIES.index("read_only_lookup_baseline")]
+    row.update({
+        "row_id": "lookup_initial",
+        "evidence": {"server_post_requests": ["/login"]},
+        "server_evidence": {"post_login": 1},
+    })
+    issues = cm.quality_gate(rows)
+    expected_issue = "lookup_initial: prohibited or unexpected POST(s) reached the fixture server: /login"
+    assert issues == [expected_issue]
+
+    text = cm.markdown_report(rows, {
+        "quality_gate_issues": issues,
+        "mapping": {},
+        "standard_port": True,
+    })
+    assert "## Quality Gate: FAILED (1 issue)" in text
+    assert "do not treat this run as clean" in text
+    assert f"- {expected_issue}" in text
+    assert text.index("## Quality Gate: FAILED") < text.index("## Summary")
