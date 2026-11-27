@@ -637,6 +637,20 @@ def clean_answer(ans):
     return a
 
 
+def contains_redacted(value) -> bool:
+    if isinstance(value, str):
+        return auth.REDACTED in value
+    if isinstance(value, dict):
+        return any(contains_redacted(k) or contains_redacted(v) for k, v in value.items())
+    if isinstance(value, (list, tuple)):
+        return any(contains_redacted(v) for v in value)
+    return False
+
+
+def redacted_or_secret(value, secrets=()) -> bool:
+    return contains_redacted(value) or auth.contains_secret(value, secrets)
+
+
 def answer_sig(ans) -> dict:
     """The form of an accepted answer: punctuation around it, whether it is a number, its size. Compared on reuse.
     A structured answer has one form per field."""
@@ -1187,10 +1201,11 @@ def patch_repair(task: dict, site: str, m: dict | None, entry: dict, params: dic
     except drift.PatchError as e:
         errs.append(f"patch: {e}")
         return None
-    r = llm.call(model, PATCHER,
-                 f"Task: {task['task']}\n\nScript steps:\n{steps}\n\nReplay failure: {why}\n\n"
-                 f"What it saw at the end:\n{observe_text(res, 3000)}",
-                 max_out=2500, tag=f"patch:{task.get('id', '')}")
+    secrets = auth.secret_values(site)
+    patch_prompt = auth.redact_exact_text(
+        f"Task: {task['task']}\n\nScript steps:\n{steps}\n\nReplay failure: {why}\n\n"
+        f"What it saw at the end:\n{observe_text(res, 3000)}", secrets)
+    r = llm.call(model, PATCHER, patch_prompt, max_out=2500, tag=f"patch:{task.get('id', '')}")
     spend(r, "patch_llm")
     j = r["json"] if isinstance(r["json"], dict) else {}
     edits = j.get("edits")
@@ -1260,6 +1275,7 @@ def solve_script(task: dict, model: str, max_writes: int = 3, verify_model: str 
     site = site_of(task)
     m = store.get(site)
     start = task.get("start_url") or (m and m["base_url"])
+    prompt_secrets = auth.secret_values(site)
     timing: dict[str, float] = {}
     out = {"arm": "script", "model": model, "answer": None, "shots": 0, "llm_calls": 0, "usd": 0.0, "llm_s": 0.0,
            "ok_run": False, "verified": False, "scripts": [], "errors": [], "map_version": m and m.get("version"),
@@ -1446,13 +1462,15 @@ def solve_script(task: dict, model: str, max_writes: int = 3, verify_model: str 
         if not ctx_box:
             t = time.perf_counter()
             context = map_context(m, task["task"], start) if m else f"Site {site}. START_URL = {start}. No active map."
-            ctx_box.append(context + f"\n\nTask: {task['task']}" +
-                           (f"\nAnswer format: {task['answer_format']}" if task.get("answer_format") else ""))
+            text = (context + f"\n\nTask: {task['task']}" +
+                    (f"\nAnswer format: {task['answer_format']}" if task.get("answer_format") else ""))
+            ctx_box.append(auth.redact_exact_text(text, prompt_secrets))
             tick("map_context", t)
         return ctx_box[0]
 
     def write_call(extra: str = "", tag: str = ""):
-        return llm.call(model, WRITER, write_ctx() + extra, max_out=3000, tag=f"script:{task.get('id', '')}{tag}")
+        prompt = auth.redact_exact_text(write_ctx() + extra, prompt_secrets)
+        return llm.call(model, WRITER, prompt, max_out=3000, tag=f"script:{task.get('id', '')}{tag}")
 
     feedback = ""
     spec_write: Future | None = None
@@ -1683,7 +1701,10 @@ def solve_script(task: dict, model: str, max_writes: int = 3, verify_model: str 
                 reason = "http_error"
             if nav.needs_sign_in:
                 out.update(needs_sign_in=True)
-            if nav.external or nav.needs_sign_in:
+            if nav.auth_expired:
+                out.update(auth_expired=True)
+                out["errors"].append("look: auth_expired (sign in again; no fallback or repair)")
+            if nav.external or nav.needs_sign_in or nav.auth_expired:
                 return_outcome = "stop"
             else:
                 return_outcome = "fail"
@@ -1700,26 +1721,41 @@ def solve_script(task: dict, model: str, max_writes: int = 3, verify_model: str 
             elif return_outcome != "stop":
                 candidate = nav.fallback()
                 if candidate:
-                    candidate = redact_run_result(candidate, site)
+                    secrets = nav.secrets
                     why = check_fallback(candidate)
+                    if why is None and redacted_or_secret(candidate.get("answer"), secrets):
+                        why = "answer is redacted or contains a session secret"
                     if why is None:
-                        evidence = {**candidate, "final_text": look.prompt_text(candidate["final_text"]),
+                        evidence_run = redact_run_result(candidate, site, secrets)
+                        evidence = {**evidence_run, "final_text": look.prompt_text(evidence_run["final_text"]),
                                     "final_links": [(look.prompt_text(text), href)
-                                                    for text, href in candidate["final_links"]]}
+                                                    for text, href in evidence_run["final_links"]]}
                         vj = _verify(task, evidence, verify_model or model, spend, out, "look fallback")
                         if vj.get("verdict") == "pass":
-                            span = vj.get("answer_span")
-                            refined = None
-                            if isinstance(candidate["answer"], dict):  # per-field quotes, each grounded
-                                refined = {**candidate}
-                                apply_quote(refined, vj)
-                            elif isinstance(span, str):
-                                refined = {**candidate, "answer": span.strip()}
-                            if refined is not None and check_fallback(refined) is None:
-                                candidate = refined
-                            out.update(answer=candidate["answer"], ok_run=True, verified=True,
-                                       last_run=candidate, fallback_answer=True)
-                            rung, outcome = 3, "fallback_answer"
+                            if (redacted_or_secret(vj.get("answer_span"), secrets)
+                                    or redacted_or_secret(vj.get("answer_fields"), secrets)):
+                                why = "verifier quote is redacted or contains a session secret"
+                            else:
+                                span = vj.get("answer_span")
+                                refined = None
+                                if isinstance(candidate["answer"], dict):  # per-field quotes, each grounded
+                                    refined = {**candidate}
+                                    apply_quote(refined, vj)
+                                elif isinstance(span, str):
+                                    refined = {**candidate, "answer": span.strip()}
+                                if refined is not None:
+                                    if redacted_or_secret(refined.get("answer"), secrets):
+                                        why = "verifier quote is redacted or contains a session secret"
+                                    elif check_fallback(refined) is None:
+                                        candidate = refined
+                            if why is None:
+                                final_candidate = redact_run_result(candidate, site, secrets)
+                                if redacted_or_secret(final_candidate.get("answer"), secrets):
+                                    why = "answer is redacted or contains a session secret"
+                                else:
+                                    out.update(answer=final_candidate["answer"], ok_run=True, verified=True,
+                                               last_run=final_candidate, fallback_answer=True)
+                                    rung, outcome = 3, "fallback_answer"
                         else:
                             why = f"verifier: {vj.get('reason', 'fail')}"
                     if why is not None:
@@ -1738,21 +1774,27 @@ def solve_script(task: dict, model: str, max_writes: int = 3, verify_model: str 
             except Exception as e:
                 out["errors"].append(f"look map write-back: {type(e).__name__}")
             seconds = round(time.perf_counter() - since, 3)
+            nav_secrets = nav.secrets
+            nav_steps = auth.redact_exact_data(nav.steps, nav_secrets)
             out.update(ladder_rung=rung, look={"calls": nav.calls, "seconds": seconds,
-                                              "hops": nav.hops, "steps": nav.steps})
+                                              "hops": nav.hops, "steps": nav_steps})
             if nav.unreported_calls:
                 out["look"]["unreported_calls"] = nav.unreported_calls
-            observed, steps = look.log_evidence(nav.last, nav.steps, nav.signed_in)
+            observed, steps = look.log_evidence(nav.last, nav_steps, nav.signed_in, secrets=nav_secrets)
             final_url = ((out.get("last_run") or {}).get("final_url") if rung in (2, 3)
                          else nav.last.url if nav.last else last_url)
-            escalation.record_escalation(escalation.EscalationRecord(
+            record = escalation.EscalationRecord(
                 site=nav.host, task=task["task"], task_id=str(task.get("id") or ""), reason=reason,
                 reason_detail=detail[:500], rung=rung, outcome=outcome, observed=observed,
                 steps=steps, calls=round(out["llm_calls"] - previous_calls),
                 seconds=seconds, final_url=look.log_url(final_url),
                 answer=None if nav.signed_in else out["answer"], map_pages_added=pages_added, started_at=started_at,
                 extra={"navigator_calls": nav.calls, "hops": nav.hops},
-            ))
+            )
+            if nav_secrets:
+                for field in record.__dataclass_fields__:
+                    setattr(record, field, auth.redact_exact_data(getattr(record, field), nav_secrets))
+            escalation.record_escalation(record)
         return done()
 
     if not m:

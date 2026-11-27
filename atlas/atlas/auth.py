@@ -178,6 +178,16 @@ def state_file(key: str):
 
 
 @contextlib.contextmanager
+def state_file_snapshot(key: str):
+    """(temporary state path, exact storage-state snapshot) for one browser use, deleted afterwards."""
+    with state_file(key) as path:
+        if path is None:
+            yield None, None
+            return
+        yield path, json.loads(Path(path).read_text(encoding="utf-8"))
+
+
+@contextlib.contextmanager
 def signed_in(key: str):
     """Within this block every Atlas browser context (crawl, verify, stale check, generated scripts) uses the
     state's cookies. The temporary file is deleted afterwards."""
@@ -278,17 +288,8 @@ def _secret_value(value: str) -> bool:
     return len(value) >= _MIN_SECRET_VALUE_LEN and value.casefold() not in _COMMON_NONSECRET_VALUES
 
 
-def secret_values(key: str | None) -> list[str]:
-    """Cookie and localStorage values belonging to a signed-in key (never raising; [] for anon/missing).
-
-    Only exact values of at least eight characters are redaction secrets, excluding common boolean/language
-    literals. Shorter or generic values are far too collision-prone to redact from ordinary page text."""
-    if not is_signed_in(key):
-        return []
-    try:
-        st = storage_state(*split(key))
-    except Exception:
-        return []
+def secret_values_from_state(st: dict | None) -> list[str]:
+    """Cookie and localStorage values in one already-loaded storage-state snapshot."""
     values = []
 
     def walk(x):
@@ -305,6 +306,20 @@ def secret_values(key: str | None) -> list[str]:
     walk((st or {}).get("cookies"))
     walk((st or {}).get("origins"))
     return sorted(set(values), key=len, reverse=True)
+
+
+def secret_values(key: str | None) -> list[str]:
+    """Cookie and localStorage values belonging to a signed-in key (never raising; [] for anon/missing).
+
+    Only exact values of at least eight characters are redaction secrets, excluding common boolean/language
+    literals. Shorter or generic values are far too collision-prone to redact from ordinary page text."""
+    if not is_signed_in(key):
+        return []
+    try:
+        st = storage_state(*split(key))
+    except Exception:
+        return []
+    return secret_values_from_state(st)
 
 
 def contains_secret(value, secrets=()) -> bool:

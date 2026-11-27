@@ -100,9 +100,9 @@ def pages_summary(site: str, task_text: str) -> str:
         f"- {h['url']}  [{'visited' if h['visited'] else 'link'}] {h['label'][:90]}" for h in hits)
 
 
-def redact_run_result(res: dict, key: str) -> dict:
+def redact_run_result(res: dict, key: str, secrets: list[str] | None = None) -> dict:
     """Exact session values never leave a signed-in run; an answer containing one is refused, not masked."""
-    secrets = auth.secret_values(key)
+    secrets = auth.secret_values(key) if secrets is None else secrets
     if not secrets:
         return res
     leaked_answer = auth.contains_secret(res.get("answer"), secrets)
@@ -118,9 +118,10 @@ def run_script(path: str, timeout=90, key: str | None = None, params: dict | Non
     temporary file named in ATLAS_STORAGE_STATE (never written into the script). params = slot values for a
     parameterised script, passed as JSON in ATLAS_PARAMS. Safe to call from several threads (atlas/batch.py):
     the state file goes in the script's own env, not os.environ."""
-    with auth.state_file(key) if key else contextlib.nullcontext(os.environ.get("ATLAS_STORAGE_STATE")) as ss:
+    ctx = auth.state_file_snapshot(key) if key else contextlib.nullcontext((os.environ.get("ATLAS_STORAGE_STATE"), None))
+    with ctx as (ss, snapshot):
         res = _run_script(path, timeout, params, ss)
-        return redact_run_result(res, key) if key else res
+        return redact_run_result(res, key, auth.secret_values_from_state(snapshot)) if key else res
 
 
 WORKER_ENV = ("ATLAS_STORAGE_STATE", "ATLAS_SIMULATE", "ATLAS_BLOCK_MEDIA", "ATLAS_CONTACT", "ATLAS_COMMIT_GUARD",

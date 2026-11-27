@@ -385,7 +385,7 @@ def save(site: str, m: dict, parent: int | None, notes: list[str], cost: float, 
         diff = template_diff(old, m)
         c.execute("INSERT INTO versions VALUES(?,?,?,?,?,?,?,?,?,?)",
                   (site, v, parent, status, now(), hashlib.sha256(body.encode()).hexdigest()[:12], body,
-                   json.dumps(notes), json.dumps(diff), cost))
+                   json.dumps(_redact_for_site(site, notes)), json.dumps(diff), cost))
         _event(c, site, v, "saved", status)
     from .auth import confined_path, fs_name
     out = EXPORT_PRIVATE if "#" in site else EXPORT  # signed-in maps hold personal data: never in maps/

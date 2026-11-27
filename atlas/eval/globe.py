@@ -121,6 +121,11 @@ def main() -> int:
         spend["usd"] += r["usd"]
 
     if args.heal:  # opt-in: each broken script gets at most one PATCHER repair call
+        def mark_auth_expired(row, why):
+            row.update(status="auth_expired", why=why)
+            rep["counts"]["broken"] -= 1
+            rep["counts"]["auth_expired"] = rep["counts"].get("auth_expired", 0) + 1
+
         for row in rep["rows"]:
             if row["status"] != "broken":
                 continue
@@ -134,13 +139,16 @@ def main() -> int:
                 rep["counts"]["broken"] -= 1
                 rep["counts"]["pass"] += 1
                 continue
+            if why == "auth_expired":
+                mark_auth_expired(row, "auth_expired (sign in again)")
+                continue
             task = {"id": "globe", "site": row["site"], "task": row["task_key"]}
             errs = []
             got = sg.patch_repair(task, row["site"], store.get(row["site"]), entry, entry["params"],
                                   res, why, args.heal, args.heal, _spend,
                                   run_fn=lambda p, pa: run(p, pa, row["site"]), errors=errs)
             if got == sg.PATCH_AUTH_EXPIRED:
-                row["why"] = f"{row['why']}; heal: auth_expired (sign in again)"
+                mark_auth_expired(row, f"{row['why']}; heal: auth_expired (sign in again)")
             elif got:
                 path, res2 = got
                 row.update(status="patched", why="", answer=res2.get("answer"), drift=res2.get("drift"))
@@ -161,7 +169,8 @@ def main() -> int:
             print(line + (f"  {r['why']}" if r["why"] else ""))
         c = rep["counts"]
         print(f"\npass={c['pass']} drift={c['drift']} healed={c['healed']} "
-              f"patched={c.get('patched', 0)} broken={c['broken']} of {rep['total']} scripts, "
+              f"patched={c.get('patched', 0)} broken={c['broken']} auth_expired={c.get('auth_expired', 0)} "
+              f"of {rep['total']} scripts, "
               f"{rep['wall_s']}s" + ("" if not args.heal else
               f", heal pass: {spend['llm_calls']} calls ${spend['usd']:.4f}"))
     return 0

@@ -10,6 +10,7 @@ import copy
 import json
 import os
 import re
+import sys
 import threading
 import time
 import urllib.parse
@@ -763,3 +764,237 @@ def test_save_and_look_candidate_exports_use_atomic_writer(harness, monkeypatch)
     calls.clear()
     assert store.save_look_candidate(key, lambda current: (current, 1)) == 1
     assert export_dir / "v2.json" in calls
+
+
+def test_runtime_redaction_uses_storage_snapshot_from_before_execution(harness, monkeypatch):
+    write_state(harness)
+    key = f"{harness.app.host}#member"
+
+    def fake_run(path, timeout, params, state):
+        saved = json.loads(Path(state).read_text(encoding="utf-8"))
+        assert saved["cookies"][0]["value"] == MEMBER_TOKEN
+        write_state(harness, token=OTHER_TOKEN)  # rotate the on-disk state while this run is executing
+        return {"answer": "ok", "error": None, "final_url": harness.app.base + "/orders/101",
+                "final_text": "mirror " + MEMBER_TOKEN, "final_title": "Order"}
+
+    monkeypatch.setattr(runtime, "_run_script", fake_run)
+    res = runtime.run_script("unused.py", key=key)
+    assert MEMBER_TOKEN not in json.dumps(res, ensure_ascii=False)
+    assert res["final_text"] == "mirror " + auth.REDACTED
+
+
+def test_look_navigation_uses_snapshot_secrets_without_reloading_state(harness, monkeypatch):
+    write_state(harness)
+    key = f"{harness.app.host}#member"
+    calls = []
+    real_secret_values = auth.secret_values
+
+    def spy(secret_key):
+        calls.append(secret_key)
+        return real_secret_values(secret_key)
+
+    def done_call(model, system, user, **kw):
+        return {"json": {"action": "done", "target": "", "reason": "done"}, "usd": 0.0, "latency_s": 0.0}
+
+    monkeypatch.setattr(auth, "secret_values", spy)
+    monkeypatch.setattr(look.llm, "call", done_call)
+    nav = look.Navigator({"task": "open the dashboard", "id": "snapshot"}, key, "fake", lambda *_: None)
+    nav.navigate(None, harness.app.base + "/dashboard", "script failed")
+    assert nav.secrets == [MEMBER_TOKEN]
+    assert calls == []
+
+
+def _fail_writer_response():
+    return {"shape": "failing script", "params": {}, "code": "def run(page, params):\n    return 'wrong'"}
+
+
+def _failed_run(harness):
+    return {"answer": "wrong", "error": None, "final_url": harness.app.base + "/dashboard",
+            "final_text": "Dashboard", "final_title": "Dashboard", "final_links": [], "final_controls": [],
+            "final_status": 200}
+
+
+def _block_site_probe(monkeypatch):
+    monkeypatch.setattr(sg.siteprobe, "probe",
+                        lambda url: {"url": url, "status": 200, "title": "", "verdict": "ok", "error": ""})
+
+
+def test_look_fallback_never_accepts_redacted_or_secret_answer_or_quote(harness, monkeypatch):
+    write_state(harness)
+    key = f"{harness.app.host}#member"
+    install_map(harness, key)
+    monkeypatch.setenv("ATLAS_LOOK", "1")
+    monkeypatch.setenv("ATLAS_ESCALATION_LOG", str(harness.tmp / "escalations.jsonl"))
+    _block_site_probe(monkeypatch)
+    monkeypatch.setattr(sg, "execute", lambda *args, **kwargs: dict(_failed_run(harness)))
+    monkeypatch.setattr(look, "write_discoveries", lambda *args: 0)
+    current = {}
+    verify_prompts = []
+
+    def fake_navigate(self, *args, **kwargs):
+        self.last = current["obs"]
+        self._secrets = [MEMBER_TOKEN]
+
+    def fake_fallback(self):
+        return current["obs"].answer_run(current["answer"])
+
+    def fake_llm(model, system, user, **kw):
+        if system is sg.WRITER:
+            return FakeLLM.response(_fail_writer_response())
+        if system is sg.VERIFIER:
+            verify_prompts.append(user)
+            return FakeLLM.response({"verdict": "pass", "answer_span": current.get("quote", ""),
+                                     "reason": "fake pass", "next": ""})
+        return FakeLLM.response({})
+
+    monkeypatch.setattr(look.Navigator, "navigate", fake_navigate)
+    monkeypatch.setattr(look.Navigator, "fallback", fake_fallback)
+    monkeypatch.setattr(sg.llm, "call", fake_llm)
+
+    cases = [
+        (auth.REDACTED, "safe value"),
+        (MEMBER_TOKEN, "safe value"),
+        ("safe value", auth.REDACTED),
+        ("safe value", MEMBER_TOKEN),
+    ]
+    for answer, quote in cases:
+        text = f"safe value appears here with {MEMBER_TOKEN} and {auth.REDACTED}"
+        current.update(answer=answer, quote=quote,
+                       obs=look.Observation(harness.app.base + "/dashboard", 200, "Dashboard", "a11y", text,
+                                            text, [], [], False))
+        out = sg.solve_script(task_for(harness, "Read the safe value"), "fake", max_writes=1)
+        assert not out["verified"] and out["answer"] is None and not out.get("fallback_answer")
+        assert any("look fallback" in e and "redacted or contains a session secret" in e for e in out["errors"])
+    assert verify_prompts
+    assert all(MEMBER_TOKEN not in prompt for prompt in verify_prompts)
+
+
+def test_repair_writer_and_look_records_redact_exact_session_values(harness, monkeypatch):
+    write_state(harness)
+    key = f"{harness.app.host}#member"
+    install_map(harness, key)
+    escalation_log = harness.tmp / "escalations.jsonl"
+    monkeypatch.setenv("ATLAS_LOOK", "1")
+    monkeypatch.setenv("ATLAS_ESCALATION_LOG", str(escalation_log))
+    _block_site_probe(monkeypatch)
+    monkeypatch.setattr(sg, "execute", lambda *args, **kwargs: dict(_failed_run(harness)))
+    monkeypatch.setattr(look, "write_discoveries", lambda *args: 0)
+    writer_prompts = []
+    secret_url = harness.app.base + "/mirror/" + MEMBER_TOKEN
+
+    def fake_navigate(self, *args, **kwargs):
+        self._secrets = [MEMBER_TOKEN]
+        self.steps.append({"action": "goto", "target": secret_url, "reason": "reason " + MEMBER_TOKEN,
+                           "ok": True, "url_after": secret_url})
+
+    def fake_llm(model, system, user, **kw):
+        if system is sg.WRITER:
+            writer_prompts.append(user)
+            return FakeLLM.response(_fail_writer_response())
+        return FakeLLM.response({"verdict": "fail", "reason": "no fallback", "next": ""})
+
+    monkeypatch.setattr(look.Navigator, "navigate", fake_navigate)
+    monkeypatch.setattr(sg.llm, "call", fake_llm)
+    task = task_for(harness, "Read the value " + MEMBER_TOKEN)
+    task["start_url"] = harness.app.base + "/dashboard?next=" + MEMBER_TOKEN
+    out = sg.solve_script(task, "fake", max_writes=2)
+
+    assert len(writer_prompts) == 2
+    assert all(MEMBER_TOKEN not in prompt for prompt in writer_prompts)
+    assert any(auth.REDACTED in prompt for prompt in writer_prompts)
+    assert MEMBER_TOKEN not in json.dumps(out["look"]["steps"], ensure_ascii=False)
+    line = escalation_log.read_text(encoding="utf-8").splitlines()[0]
+    assert MEMBER_TOKEN not in line
+    record = json.loads(line)
+    assert record["task"] == "Read the value " + auth.REDACTED
+    assert auth.REDACTED in json.dumps(record["steps"], ensure_ascii=False)
+
+
+@pytest.mark.parametrize("mode", ["redirect", "401", "wall", "chain"])
+def test_look_tracks_sticky_auth_expiry_and_refuses_public_fallback(harness, mode):
+    write_state(harness)
+    key = f"{harness.app.host}#member"
+    harness.app.mode = mode
+    harness.app.expire("member")
+    nav = look.Navigator({"task": "open the dashboard", "id": f"look-{mode}"}, key, "fake", lambda *_: None)
+    nav.navigate(None, harness.app.base + "/dashboard", "script failed")
+    assert nav.saw_auth_expiry is True
+    assert nav.auth_expired is True
+    assert nav.fallback() is None
+
+
+def test_look_auth_expiry_is_terminal_in_solve(harness, monkeypatch):
+    write_state(harness)
+    key = f"{harness.app.host}#member"
+    install_map(harness, key)
+    monkeypatch.setenv("ATLAS_LOOK", "1")
+    monkeypatch.setenv("ATLAS_ESCALATION_LOG", str(harness.tmp / "escalations.jsonl"))
+    _block_site_probe(monkeypatch)
+    monkeypatch.setattr(sg, "execute", lambda *args, **kwargs: dict(_failed_run(harness)))
+    monkeypatch.setattr(look, "write_discoveries", lambda *args: 0)
+
+    def expired_navigate(self, *args, **kwargs):
+        self._secrets = [MEMBER_TOKEN]
+        self.saw_auth_expiry = self.auth_expired = True
+
+    def fake_llm(model, system, user, **kw):
+        if system is sg.WRITER:
+            return FakeLLM.response(_fail_writer_response())
+        return FakeLLM.response({"verdict": "fail", "reason": "no", "next": ""})
+
+    monkeypatch.setattr(look.Navigator, "navigate", expired_navigate)
+    monkeypatch.setattr(sg.llm, "call", fake_llm)
+    out = sg.solve_script(task_for(harness, "Read the safe value"), "fake", max_writes=1)
+    assert out["auth_expired"] is True
+    assert not out["verified"] and out["answer"] is None and not out.get("fallback_answer")
+    assert any("look: auth_expired" in e for e in out["errors"])
+
+
+def test_store_save_redacts_exact_session_values_in_version_notes(harness):
+    write_state(harness)
+    key = f"{harness.app.host}#member"
+    m = {"site": key, "base_url": harness.app.base + "/", "templates": [], "connectors": [],
+         "site_actions": [], "pages": [], "links": []}
+    version = store.save(key, m, None, ["uncertain because " + MEMBER_TOKEN], 0.0)
+    assert store.notes(key, version) == ["uncertain because " + auth.REDACTED]
+    raw = store.conn().execute("SELECT notes_json FROM versions WHERE site=? AND version=?",
+                               (key, version)).fetchone()[0]
+    assert MEMBER_TOKEN not in raw and auth.REDACTED in raw
+
+
+def test_globe_heal_marks_auth_expired_rows_and_counts_not_broken(tmp_path, monkeypatch, capsys):
+    script = tmp_path / "script.py"
+    script.write_text("def run(page, params):\n    return 'x'\n", encoding="utf-8")
+    patch_calls = []
+
+    def invoke(run_res, patch_result):
+        row = {"site": "x.example#member", "task_key": "task", "status": "broken", "drift": None,
+               "why": "stale", "s": 0.0}
+        rep = {"rows": [row], "counts": {"pass": 0, "drift": 0, "broken": 1, "healed": 0}, "total": 1}
+        entry = {"path": str(script), "params": {}, "key": "shape", "shape": "shape"}
+        monkeypatch.setattr(sys, "argv", ["globe", "--heal", "fake", "--json"])
+        monkeypatch.setattr(globe.drift, "sweep", lambda run, check, site=None: rep)
+        monkeypatch.setattr(globe.store, "indexed_task", lambda site, key: entry)
+        monkeypatch.setattr(globe.store, "get", lambda site: {})
+        monkeypatch.setattr(globe.sg, "execute", lambda *args, **kwargs: dict(run_res))
+        monkeypatch.setattr(globe.sg, "reuse_check", lambda *args, **kwargs: "stale")
+
+        def patcher(*args, **kwargs):
+            patch_calls.append(True)
+            return patch_result
+
+        monkeypatch.setattr(globe.sg, "patch_repair", patcher)
+        assert globe.main() == 0
+        return json.loads(capsys.readouterr().out)
+
+    expired = {"answer": None, "error": None, "auth_expired": True, "final_url": "https://x.example/public"}
+    got = invoke(expired, None)
+    assert got["rows"][0]["status"] == "auth_expired"
+    assert got["counts"]["broken"] == 0 and got["counts"]["auth_expired"] == 1
+    assert not patch_calls
+
+    healthy = {"answer": "x", "error": None, "final_url": "https://x.example/page", "final_text": "x"}
+    got = invoke(healthy, sg.PATCH_AUTH_EXPIRED)
+    assert got["rows"][0]["status"] == "auth_expired"
+    assert got["counts"]["broken"] == 0 and got["counts"]["auth_expired"] == 1
+    assert len(patch_calls) == 1
