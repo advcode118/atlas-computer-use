@@ -423,6 +423,94 @@ def test_astra_r1_regressions(bestof_server):
     assert "not verified at capture time" in sg.grounding(retro, site)
 
 
+def test_astra_r2_regressions(bestof_server):
+    site = urlsplit(bestof_server.url).netloc
+    url = bestof_server.url + "/shop/page/2"
+
+    # P1: Swapped prices across product cards must NOT ground wrong label-price pair.
+    swapped_blocks = [
+        {"text": "Alpha $30.00", "attrs": ["Alpha"]},
+        {"text": "Bravo $10.00", "attrs": ["Bravo"]},
+    ]
+    swapped = {
+        "answer": {"answer": "Alpha", "op": "min_item", "unit": "$",
+                   "items": [{"label": "Alpha", "quote": "$10.00"},
+                             {"label": "Bravo", "quote": "$30.00"}]},
+        "error": None, "final_url": url,
+        "final_text": "Alpha $30.00\nBravo $10.00",
+        "final_all_text": "Alpha $30.00\nBravo $10.00",
+        "final_item_blocks": swapped_blocks,
+        "final_snapshot_ok": True,
+    }
+    assert "not paired" in sg.grounding(swapped, site)
+
+    # P2-1: Ambiguous label == score ('11' == '11') must NOT authorize score-only replay ('13').
+    ev11 = [{"label": "11", "quote": "11", "value": None, "url": url, "label_verified": True}]
+    res11 = {"answer": "11", "error": None, "final_url": url, "final_text": "11", "evidence": ev11,
+             "computation": {"op": "max", "evidence_indices": [0],
+                             "computed_value": {"label": "11", "value": "11"},
+                             "formatted": "11: 11", "unit": "", "precision": 0}}
+    sig11 = sg.answer_contract_sig(sg.answer_sig("11"), res11)
+    assert sig11["computation_answer_form"] == "ambiguous"
+    ev12 = [{"label": "12", "quote": "13", "value": None, "url": url, "label_verified": True}]
+    res13 = {"answer": "13", "error": None, "final_url": url, "final_text": "12 13", "evidence": ev12,
+             "computation": {"op": "max", "evidence_indices": [0],
+                             "computed_value": {"label": "12", "value": "13"},
+                             "formatted": "12: 13", "unit": "", "precision": 0}}
+    assert "computation answer form changed" in sg.reuse_check(
+        res13, site, None, {"answer_sig": sig11}, exact=True)
+
+    # P2-2: Failed final snapshot (final_snapshot_ok=False) is rejected.
+    failed_snap = {
+        "answer": {"answer": "Alpha", "op": "min_item", "unit": "$",
+                   "items": [{"label": "Alpha", "quote": "$10.00"}]},
+        "error": None, "final_url": url, "final_text": "", "final_snapshot_ok": False,
+        "evidence": [{"label": "Alpha", "quote": "$10.00", "value": None, "url": url, "label_verified": True}],
+    }
+    assert "snapshot failed" in sg.grounding(failed_snap, site)
+
+    # P2-3: Unverified entry does not shadow a later verified entry for the same pair.
+    shadow = {
+        "answer": {"answer": "Alpha", "op": "min_item", "unit": "$",
+                   "items": [{"label": "Alpha", "quote": "$10.00"}]},
+        "error": None, "final_url": url, "final_text": "Alpha $10.00", "final_snapshot_ok": True,
+        "evidence": [
+            {"label": "Alpha", "quote": "$10.00", "value": None, "url": bestof_server.url + "/shop/page/1",
+             "label_verified": False},
+            {"label": "Alpha", "quote": "$10.00", "value": None, "url": url, "label_verified": True},
+        ],
+    }
+    assert sg.grounding(shadow, site) is None and shadow["answer"] == "Alpha"
+
+    # P2-4: Two verified captures from separate visits to the same URL are accepted without double-count failure.
+    visits = {
+        "answer": {"answer": "Alpha", "op": "min_item", "unit": "$",
+                   "items": [{"label": "Alpha", "quote": "$10.00"},
+                             {"label": "Bravo", "quote": "$10.00"}]},
+        "error": None, "final_url": url, "final_text": "Bravo $10.00", "final_all_text": "Bravo $10.00",
+        "final_snapshot_ok": True,
+        "evidence": [
+            {"label": "Alpha", "quote": "$10.00", "value": None, "url": url, "label_verified": True},
+            {"label": "Bravo", "quote": "$10.00", "value": None, "url": url, "label_verified": True},
+        ],
+    }
+    assert sg.grounding(visits, site) is None and visits["answer"] == "Alpha"
+
+    # P2-5: 79 unreferenced long-URL evidence entries do not blow the selected operand's budget.
+    unselected = [{"label": "x", "quote": "1", "value": None,
+                   "url": f"https://shop.test/unrelated/{i}/" + "z" * 100, "label_verified": False}
+                  for i in range(79)]
+    selected_entry = {"label": "target", "quote": "42", "value": None,
+                      "url": "https://shop.test/target", "label_verified": True}
+    ev_mix = unselected + [selected_entry]
+    mix_res = {"answer": "1", "error": None, "final_url": "https://shop.test/target", "final_text": "42",
+               "evidence": ev_mix,
+               "computation": {"op": "count", "evidence_indices": [79],
+                               "computed_value": 1, "formatted": "1", "unit": "", "precision": 2}}
+    assert not sg.computation_operands_over_budget(mix_res)
+    assert sg.grounding(mix_res, "shop.test") is None
+
+
 def test_min_item_shape_reuse_exact_replay_recomputes_with_zero_calls(tmp_path, monkeypatch, bestof_server):
     site = activate_store(tmp_path, monkeypatch, bestof_server)
     calls = []

@@ -744,10 +744,41 @@ PAGE_TEXT_JS = r"""() => {
     if (attrLabels.length >= 1000) break;
   }
   const hasPassword = Array.from(document.querySelectorAll("input[type=password]")).some(visible);
+  const blockNodes = Array.from(document.querySelectorAll("tr, li, article, dd, p, div, section, main")).filter(visible);
+  const blockCandidates = [];
+  for (const node of blockNodes) {
+    const t = (node.innerText || node.textContent || "").replace(/\s+/g, " ").trim();
+    if (!t || t.length > 600) continue;
+    const bAttrs = [];
+    const seenB = new Set();
+    for (const el of [node, ...Array.from(node.querySelectorAll("[title], [aria-label]"))]) {
+      if (!visible(el)) continue;
+      for (const val of [el.getAttribute("title"), el.getAttribute("aria-label")]) {
+        const s = (val || "").replace(/\s+/g, " ").trim().slice(0, 240);
+        if (s && !seenB.has(s)) {
+          seenB.add(s);
+          bAttrs.push(s);
+        }
+      }
+      if (bAttrs.length >= 20) break;
+    }
+    blockCandidates.push({len: t.length, text: t, attrs: bAttrs});
+  }
+  blockCandidates.sort((a, b) => a.len - b.len);
+  const itemBlocks = [];
+  const seenBlockKeys = new Set();
+  for (const b of blockCandidates) {
+    const key = b.text + "\n" + b.attrs.join("|");
+    if (seenBlockKeys.has(key)) continue;
+    seenBlockKeys.add(key);
+    itemBlocks.push({text: b.text, attrs: b.attrs});
+    if (itemBlocks.length >= 400) break;
+  }
   return {
     text: raw.slice(0, 200000),
     all_text: all.slice(0, 200000),
     attr_labels: attrLabels.slice(0, 1000),
+    item_blocks: itemBlocks,
     has_password: hasPassword,
     headings: Array.from(document.querySelectorAll("h1, h2, h3, h4, h5, h6")).slice(0, 400).map((node) => {
       return (node.innerText || node.textContent || "").replace(/\s+/g, " ").trim().slice(0, 160);
@@ -909,6 +940,34 @@ def _attr_label_match(label, attr_labels):
     return bool(want) and any(isinstance(x, str) and _fold_text(x) == want for x in entries)
 
 
+def _label_colocated_with_quote(label, quote, item_blocks):
+    """Verify `label` and `quote` appear in the same compact DOM card/row block (smallest card holding `quote`).
+    Returns True/False when compact item blocks contain `quote`, or None if no compact block holds `quote`."""
+    if not isinstance(item_blocks, list) or not item_blocks:
+        return None
+    # Collect smallest blocks that contain `quote` (skipping a parent container that holds multiple unrelated cards
+    # when a smaller card block already matches both or holds `quote` directly alongside a label).
+    quote_blocks = [b for b in item_blocks if isinstance(b, dict)
+                    and _quote_match_spans(quote, str(b.get("text") or ""))]
+    if not quote_blocks:
+        return None
+    # Check blocks that contain `quote` and also have more text than just the quote itself (card/row level).
+    # Only the tightest card/row containers (length <= min_card_len * 2 + 120) count, preventing page-wide
+    # wrappers from pairing Card A's label with Card B's price.
+    q_len = len(_fold_text(quote))
+    card_blocks = [b for b in quote_blocks if len(_fold_text(b.get("text") or "")) > q_len or b.get("attrs")]
+    if not card_blocks:
+        return None
+    min_len = min(len(str(b.get("text") or "")) for b in card_blocks)
+    cap = min(600, max(min_len * 2 + 80, min_len + 160))
+    for b in card_blocks:
+        if len(str(b.get("text") or "")) > cap:
+            continue
+        if _quote_occurrences(label, str(b.get("text") or "")) or _attr_label_match(label, b.get("attrs")):
+            return True
+    return False
+
+
 def _evidence_json_copy(value):
     try:
         return json.loads(json.dumps(value))  # detached: later script mutation cannot rewrite evidence
@@ -1035,7 +1094,11 @@ def _make_evidence_runtime(active_page, visit):
             state["spans"] = packed
             state["last_text"] = page_text
         label = label.strip()
-        label_verified = bool(_quote_occurrences(label, live_text)) or _attr_label_match(label, d.get("attr_labels"))
+        coloc = _label_colocated_with_quote(label, quote, d.get("item_blocks"))
+        if coloc is not None:
+            label_verified = coloc
+        else:
+            label_verified = bool(_quote_occurrences(label, live_text)) or _attr_label_match(label, d.get("attr_labels"))
         items.append({"label": label, "quote": quote, "value": value_copy, "url": url,
                       "label_verified": label_verified})
         return len(items) - 1
@@ -1394,6 +1457,9 @@ def run_in_browser(browser, run):
             if computation:
                 out["computation"] = computation
         out["final_url"] = page.url
+        out["final_snapshot_ok"] = False
+        out["final_snapshot_moved"] = False
+        out["final_has_password"] = False
         try:
             # Same page read as the CU harness (headings first, then main||body innerText, 200,000 chars =
             # PAGE_TEXT_GRADE_CAP) so both arms are graded on identical text. Prompts cap it themselves
@@ -1404,6 +1470,7 @@ def run_in_browser(browser, run):
             out["final_url"] = snap_after
             out["final_snapshot_moved"] = snap_url != snap_after
             out["final_has_password"] = bool(d.get("has_password"))
+            out["final_snapshot_ok"] = not out["final_snapshot_moved"]
             NL = chr(10)
             heads = NL.join(" ".join(h.split()) for h in d.get("headings") or [] if h.strip())
             body = d.get("text", "")
@@ -1425,9 +1492,11 @@ def run_in_browser(browser, run):
             if arounds:
                 out["full_text"] = "\n...\n".join(arounds)
             out["final_attr_labels"] = list(d.get("attr_labels") or [])[:1000]
+            out["final_item_blocks"] = list(d.get("item_blocks") or [])[:400]
             out["final_title"] = page.title()
         except Exception:
             out["final_text"] = ""
+            out["final_snapshot_ok"] = False
         with __import__("contextlib").suppress(Exception):
             page.evaluate("() => 0")  # a round trip, so a pending __atlasCommitBlocked callback has been delivered
         if blocked:

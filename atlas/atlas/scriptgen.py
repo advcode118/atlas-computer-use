@@ -212,7 +212,8 @@ RT_PRIVATE = {"_DL_STATE", "_dl_finish", "_check_url", "_public_ip", "_resolve_p
               "_peer_check", "_CheckedHTTP", "_CheckedHTTPS", "_SafeRedirect", "_safe_name", "_sniff",
               "DOWNLOAD_MAX_BYTES", "DOWNLOAD_TIMEOUT_S", "DOWNLOAD_MAX_REDIRECTS", "DOWNLOAD_MAX_FILES",
               "_fold_text", "_netloc_of", "_host_key", "_allowed_host", "_url_on_allowed_host", "_login_page",
-              "_login_url", "_quote_match_spans", "_quote_occurrences", "_attr_label_match", "_evidence_json_copy",
+              "_login_url", "_quote_match_spans", "_quote_occurrences", "_attr_label_match",
+              "_label_colocated_with_quote", "_evidence_json_copy",
               "_make_evidence_runtime", "_parse_evidence_number",
               "_decimal_text", "_rounded_decimal", "_format_decimal", "_with_unit", "_operand_name",
               "_canonical_compute_op", "_numeric_extreme_winners",
@@ -507,10 +508,19 @@ def _shown_evidence_plan(res: dict) -> tuple[list[tuple[int, dict, bool]], str, 
 
 
 def _selected_evidence_rows(res: dict) -> list[str]:
-    shown_indexed, header, tags = _shown_evidence_plan(res)
+    shown_indexed, _, tags = _shown_evidence_plan(res)
     selected_rows = [(i, e) for i, e, is_sel in shown_indexed if is_sel]
     if not selected_rows:
         return []
+    used_urls: list[tuple[str, str]] = []
+    seen_tags: set[str] = set()
+    for _, e in selected_rows:
+        url = str(e.get("url") or "")
+        tag = tags.get(url, "")
+        if tag and tag not in seen_tags:
+            seen_tags.add(tag)
+            used_urls.append((tag, url))
+    header = "URLs: " + " ".join(f"[{tag}]={url}" for tag, url in used_urls) if used_urls else ""
     rows = [header] if header else []
     rows += [_evidence_row(i, e, full=True, url_tag=tags.get(str(e.get("url") or ""))) for i, e in selected_rows]
     return rows
@@ -622,7 +632,7 @@ def _computation_answer_forms(op, entries: list[dict], formatted: str, unit="", 
 
 
 def _computation_answer_form(op, entries: list[dict], formatted: str, ans, unit="", precision=2) -> str | None:
-    """Classify which verified representation (`formatted` | `label` | `value`) an extremum answer used."""
+    """Classify which verified representation (`formatted` | `label` | `value` | `ambiguous`) an extremum answer used."""
     if not isinstance(ans, str):
         return None
     canonical = rt_impl._canonical_compute_op(op)
@@ -634,11 +644,15 @@ def _computation_answer_form(op, entries: list[dict], formatted: str, ans, unit=
         return "label" if ans in verified_labels else None
     value = rt_impl._format_decimal(nums[winners[0]], precision)
     value_text = rt_impl._with_unit(value, unit.strip() if isinstance(unit, str) else unit)
-    if ans == value_text:
+    is_value = ans == value_text
+    is_label = ans in verified_labels
+    if is_value and is_label:
+        return "ambiguous"
+    if is_value:
         return "value"
     if ans == formatted:
         return "formatted"
-    if ans in verified_labels:
+    if is_label:
         return "label"
     return None
 
@@ -739,11 +753,14 @@ def _normalize_compared_items_answer(res: dict) -> str | None:
 
     The object itself is untrusted. Every compared item must either match one distinct runtime-verified evidence
     entry or be independently grounded on the trusted final page; final-page numeric quotes must pack into distinct,
-    non-overlapping occurrences so one visible price cannot fund two operands.
+    non-overlapping occurrences so one visible price cannot fund two operands, and each label+quote pair must
+    co-occur in the same compact DOM card/row block when block snapshots are present.
     """
     ans = res.get("answer")
     if res.get("computation") is not None:
         return "compared-items answer conflicts with an already recorded computation"
+    if res.get("final_snapshot_ok") is False:
+        return "final page snapshot failed"
     if res.get("final_has_password") is True:
         return "final page has a visible sign-in form"
     if res.get("final_snapshot_moved") is True:
@@ -759,11 +776,12 @@ def _normalize_compared_items_answer(res: dict) -> str | None:
         return "evidence ledger is malformed"
     final_url = str(res.get("final_url") or "")
     final_body = _final_single_copy_text(res)
+    item_blocks = res.get("final_item_blocks")
     unit = ans.get("unit", "")
     precision = ans.get("precision", 2)
     used_evidence: set[int] = set()
     matched_indices: list[int | None] = []
-    final_candidates: list[tuple[int, str]] = []
+    final_candidates: list[tuple[int, str, str]] = []
 
     for pos, item in enumerate(items):
         label = item.get("label")
@@ -778,36 +796,46 @@ def _normalize_compared_items_answer(res: dict) -> str | None:
         except (ValueError, TypeError, ArithmeticError) as e:
             return f"comparison item {pos} has an ambiguous or invalid numeric quote: {e}"
         match = None
+        unverified_match = None
         for idx, entry in enumerate(existing):
             if idx in used_evidence or not isinstance(entry, dict):
                 continue
             if _runtime_evidence_matches(entry, label, quote):
-                match = idx
-                break
+                if entry.get("label_verified") is True:
+                    match = idx
+                    break
+                if unverified_match is None:
+                    unverified_match = idx
         if match is not None:
             used_evidence.add(match)
-            if existing[match].get("label_verified") is not True:
-                return f"comparison item {pos} label {label[:80]!r} was not verified at capture time"
             matched_indices.append(match)
+        elif unverified_match is not None:
+            return f"comparison item {pos} label {label[:80]!r} was not verified at capture time"
         else:
             if not _final_label_verified(label, res):
                 return f"comparison item {pos} label {label[:80]!r} is not grounded on the final page"
+            coloc = rt_impl._label_colocated_with_quote(label, quote, item_blocks)
+            if coloc is False:
+                return f"comparison item {pos} label {label[:80]!r} is not paired with {quote[:40]!r} in any item card"
             matched_indices.append(None)
-            final_candidates.append((pos, quote))
+            final_candidates.append((pos, label, quote))
 
-    missing = [pos for pos, quote in final_candidates if not rt_impl._quote_match_spans(quote, final_body)]
-    if missing:
-        return f"comparison item {missing[0]} quote is not verbatim on the final page"
-    reserved_quotes = [str(existing[idx].get("quote") or "") for idx in used_evidence
-                       if str(existing[idx].get("url") or "") == final_url
-                       and rt_impl._quote_match_spans(str(existing[idx].get("quote") or ""), final_body)]
-    packed = _pack_quote_spans(reserved_quotes + [quote for _, quote in final_candidates], final_body)
-    if packed is None:
-        return "comparison items are duplicated beyond actual page occurrences or overlap one another"
+    if final_candidates:
+        if "final_snapshot_ok" in res and res.get("final_snapshot_ok") is not True:
+            return "final page snapshot failed"
+        missing = [pos for pos, _, quote in final_candidates if not rt_impl._quote_match_spans(quote, final_body)]
+        if missing:
+            return f"comparison item {missing[0]} quote is not verbatim on the final page"
+        reserved_quotes = [str(existing[idx].get("quote") or "") for idx in used_evidence
+                           if str(existing[idx].get("url") or "") == final_url
+                           and rt_impl._quote_match_spans(str(existing[idx].get("quote") or ""), final_body)]
+        packed = _pack_quote_spans(reserved_quotes + [quote for _, _, quote in final_candidates], final_body)
+        if packed is None:
+            return "comparison items are duplicated beyond actual page occurrences or overlap one another"
 
     new_evidence = [dict(e) if isinstance(e, dict) else e for e in existing]
     operand_indices: list[int] = []
-    final_quote_by_pos = dict(final_candidates)
+    final_quote_by_pos = {pos: quote for pos, _, quote in final_candidates}
     for pos, item in enumerate(items):
         if matched_indices[pos] is not None:
             operand_indices.append(matched_indices[pos])
