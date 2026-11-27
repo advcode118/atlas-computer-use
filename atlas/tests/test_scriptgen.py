@@ -51,8 +51,11 @@ def test_grounding_rejects(res, needle):
     assert needle in grounding(res, "www.eso.org")
 
 
-def test_grounding_allows_subdomain_of_same_site():
-    assert grounding(_res(final_url="https://spec.commonmark.org/0.30/", answer="x", final_text="x"), "commonmark.org") is None
+def test_grounding_rejects_subdomain_of_same_registrable_site():
+    assert "off-site" in grounding(_res(final_url="https://spec.commonmark.org/0.30/", answer="x", final_text="x"),
+                                 "commonmark.org")
+    assert grounding(_res(final_url="https://www.commonmark.org/0.30/", answer="x", final_text="x"),
+                     "commonmark.org") is None
 
 
 def test_verified_script_cache_is_tied_to_active_version(tmp_path, monkeypatch):
