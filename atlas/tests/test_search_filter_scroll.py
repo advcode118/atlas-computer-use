@@ -208,6 +208,10 @@ PAGES = {
     <select id="controlSafe" name="category"><option value="">All categories</option><option value="tools">Tools</option><option value="parts">Parts</option></select>
     <button type="button">Refine</button>
   </form>
+  <form id="f7" method="get" action="/refine">
+    <select id="controlRolePurchase" name="category"><option value="">All categories</option><option value="tools">Tools</option><option value="parts">Parts</option></select>
+    <div role="button" tabindex="0">Purchase</div>
+  </form>
 </main>
 """,
     "/login": """<!doctype html>
@@ -416,6 +420,71 @@ PAGES = {
     }, 50);
   });
 </script>
+""",
+    "/hash-routed.html": """<!doctype html>
+<title>Hash routed</title>
+<main>
+  <h1>Hash routed</h1>
+  <label for="hashFilter">Category</label>
+  <select id="hashFilter" name="category">
+    <option value="">All categories</option>
+    <option value="tools">Tools</option>
+    <option value="parts">Parts</option>
+  </select>
+</main>
+""",
+    "/option-labels.html": """<!doctype html>
+<title>Option labels</title>
+<main>
+  <h1>Option labels</h1>
+  <label for="labelControl">Category</label>
+  <select id="labelControl" name="category">
+    <option value="">All categories</option>
+    <option value="books" label="Books"></option>
+    <option value="parts" label="Parts">Parts fallback</option>
+  </select>
+  <label for="privateLabel">Team</label>
+  <select id="privateLabel" name="team">
+    <option value="team" label="alice@example.com">Team</option>
+    <option value="other">Other</option>
+  </select>
+  <form id="placeholder-form" method="get" action="/search">
+    <input id="pq" name="q" type="search">
+    <label for="privatePlaceholder">Category</label>
+    <select id="privatePlaceholder" name="category">
+      <option value="" disabled selected>alice@example.com</option>
+      <option value="tools">Tools</option>
+    </select>
+    <button type="submit">Search</button>
+  </form>
+</main>
+""",
+    "/popup-scroll.html": """<!doctype html>
+<title>Popup feed</title>
+<main>
+  <h1>Popup feed</h1>
+  <ul id="feed"><li>Initial check-in</li><li>Truck assigned</li><li>In transit</li></ul>
+  <div id="feed-end" style="margin-top: 200vh">End of current batch</div>
+</main>
+<script>
+  let started = false;
+  window.popupOpened = false;
+  addEventListener('scroll', () => {
+    if (started || document.querySelector('#feed-end').getBoundingClientRect().bottom > innerHeight) return;
+    started = true;
+    const popup = window.open('/popup-target.html', '_blank');
+    window.popupOpened = !!popup;
+    setTimeout(() => {
+      const item = document.createElement('li');
+      item.textContent = 'Popup batch item';
+      document.querySelector('#feed').append(item);
+    }, 20);
+  });
+</script>
+""",
+    "/popup-target.html": """<!doctype html>
+<title>Popup target</title>
+<main><h1>Popup target</h1></main>
 """,
     "/static.html": """<!doctype html>
 <title>Static page</title>
@@ -630,7 +699,7 @@ def test_visible_risky_button_text_inside_form_excludes_select(base, page):
     digest = crawl.visit(page, crawl.Recorder(page), f"{base}/risky-buttons.html")
     controls = {control["id"]: control for control in digest["select_controls"]}
     assert "controlSafe" in controls
-    for control_id in ("control1", "control2", "control3", "control4", "control5"):
+    for control_id in ("control1", "control2", "control3", "control4", "control5", "controlRolePurchase"):
         assert control_id not in controls
 
 
@@ -652,6 +721,33 @@ def test_login_urls_and_bot_challenge_pages_never_publish_select_controls(base, 
     challenge["title"] = "Just a moment"
     mapped = nollm_map.site_actions({"pages": [challenge]}, [], log=lambda _: None)
     assert not any(action["kind"] in ("filter", "sort") for action in mapped["actions"])
+
+
+def test_hash_login_routes_suppress_select_controls(base, page):
+    digest = crawl.visit(page, crawl.Recorder(page), f"{base}/hash-routed.html#/signin")
+    assert digest["select_controls"] == []
+    assert crawl._select_controls_blocked({"url": "https://shop.test/#/signin", "title": "Welcome"}, 200)
+    pg = _control_page("https://shop.test/#/signin", [_control("select#category")])
+    mapped = nollm_map.site_actions({"pages": [pg]}, [], log=lambda _: None)
+    assert not any(action["kind"] in ("filter", "sort") for action in mapped["actions"])
+
+
+def test_option_labels_are_captured_and_included_in_privacy_checks(base, page):
+    digest = crawl.visit(page, crawl.Recorder(page), f"{base}/option-labels.html")
+    controls = {control["id"]: control for control in digest["select_controls"]}
+    assert controls["labelControl"]["options"][:3] == [
+        {"value": "", "label": "All categories"},
+        {"value": "books", "label": "Books"},
+        {"value": "parts", "label": "Parts"},
+    ]
+    assert "privateLabel" not in controls
+
+    placeholder_input = next(
+        input_ for form in digest["forms"] for input_ in form["inputs"] if input_["id"] == "privatePlaceholder"
+    )
+    assert placeholder_input["widget"]["kind"] == "select"
+    assert "placeholder" not in placeholder_input["widget"]
+    assert "alice@example.com" not in json.dumps(digest)
 
 
 def test_embedded_email_and_token_option_text_is_rejected_before_capture(base, page):
@@ -691,6 +787,17 @@ def test_scroll_guard_remains_active_for_delayed_posts_and_navigation(base, page
     aborted = digest["scroll_discovery"].get("aborted_requests", [])
     assert any(request["method"] == "POST" and request["url"].endswith("/delayed-post") for request in aborted)
     assert any(request["navigation"] and request["url"].endswith("/delayed-navigated.html") for request in aborted)
+
+
+def test_scroll_guard_aborts_and_closes_popups(base, page):
+    GET_PATHS.clear()
+    digest = crawl.visit(page, crawl.Recorder(page), f"{base}/popup-scroll.html")
+    assert digest["scroll_discovery"]["changed"] is True
+    assert page.evaluate("window.popupOpened") is True
+    assert len(page.context.pages) == 1
+    assert "/popup-target.html" not in GET_PATHS
+    aborted = digest["scroll_discovery"].get("aborted_requests", [])
+    assert any(request["navigation"] and request["url"].endswith("/popup-target.html") for request in aborted)
 
 
 def test_crawl_browser_context_blocks_service_workers():

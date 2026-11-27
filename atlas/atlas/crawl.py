@@ -149,8 +149,9 @@ def _browser_context_kwargs() -> dict:
 
 
 def _select_controls_blocked(digest: dict, status: int | None) -> bool:
-    path = urlparse(digest.get("url", "")).path or "/"
-    return bool(LOGIN_URL.search(path)) or site_verdict(status, digest.get("title", "")) == "bot_challenge"
+    parsed = urlparse(digest.get("url", ""))
+    login_route = any(LOGIN_URL.search(part or "") for part in (parsed.path, parsed.fragment))
+    return bool(login_route) or site_verdict(status, digest.get("title", "")) == "bot_challenge"
 
 
 def _item_selectors(digest: dict) -> list[str]:
@@ -160,6 +161,77 @@ def _item_selectors(digest: dict) -> list[str]:
         if sel and sel not in out:
             out.append(sel)
     return out[:8]
+
+
+_SCROLL_GUARD_ATTR = "_atlas_scroll_readonly_guard"
+
+
+def _install_scroll_readonly_guard(page) -> dict:
+    context = page.context
+    state = getattr(context, _SCROLL_GUARD_ATTR, None)
+    if state is not None:
+        return state
+    state = {"aborted": [], "allowed_pages": [], "allow_next_page": False}
+
+    def guard(route):
+        request = route.request
+        try:
+            request_page = request.frame.page
+        except Exception:
+            request_page = None
+        if request_page in state["allowed_pages"]:
+            route.fallback()
+            return
+        navigation = bool(request.is_navigation_request())
+        if request.method != "GET" or navigation:
+            if len(state["aborted"]) < 10:
+                state["aborted"].append({"method": request.method, "url": request.url[:160], "navigation": navigation})
+            if state.get("meta") is not None:
+                state["meta"]["aborted_requests"] = state["aborted"]
+            route.abort()
+        else:
+            route.fallback()
+
+    def close_popup(popup):
+        if state["allow_next_page"]:
+            state["allow_next_page"] = False
+            state["allowed_pages"].append(popup)
+            return
+        try:
+            popup.close()
+        except Exception:
+            pass
+
+    try:
+        context.route("**/*", guard)
+        context.on("page", close_popup)
+    except Exception:
+        try:
+            context.unroute("**/*", guard)
+        except Exception:
+            pass
+        raise
+    state["guard"] = guard
+    state["close_popup"] = close_popup
+    setattr(context, _SCROLL_GUARD_ATTR, state)
+    return state
+
+
+def _new_unguarded_context_page(page):
+    context = page.context
+    state = getattr(context, _SCROLL_GUARD_ATTR, None)
+    if state is None:
+        return context.new_page()
+    state["allow_next_page"] = True
+    try:
+        probe_page = context.new_page()
+    except Exception:
+        state["allow_next_page"] = False
+        raise
+    state["allow_next_page"] = False
+    if probe_page not in state["allowed_pages"]:
+        state["allowed_pages"].append(probe_page)
+    return probe_page
 
 
 def _scroll_discovery(page, digest: dict, resp, url: str) -> tuple[bool, dict]:
@@ -190,20 +262,10 @@ def _scroll_discovery(page, digest: dict, resp, url: str) -> tuple[bool, dict]:
         meta["steps"] = 1
         wait_ms = _bounded_scroll_wait_ms(SCROLL_WAIT_MS)
         before_url = page.url
-        aborted = []
-
-        def guard(route):
-            request = route.request
-            navigation = bool(request.is_navigation_request())
-            if request.method != "GET" or navigation:
-                if len(aborted) < 10:
-                    aborted.append({"method": request.method, "url": request.url[:160], "navigation": navigation})
-                meta["aborted_requests"] = aborted
-                route.abort()
-            else:
-                route.fallback()
-
-        page.route("**/*", guard)
+        state = _install_scroll_readonly_guard(page)
+        state["aborted"].clear()
+        state["meta"] = meta
+        aborted = state["aborted"]
         page.evaluate(SCROLL_TO_BOTTOM_JS)
         if wait_ms > 0:
             try:
@@ -280,7 +342,7 @@ def probe_forms(page, rec: Recorder, digest: dict, terms: list[str]) -> list[dic
 def _probe_one(page, rec, digest, form, inp, term):
     probe_context = None
     try:
-        probe_page = page.context.new_page()
+        probe_page = _new_unguarded_context_page(page)
     except Exception:
         browser = page.context.browser
         if browser is None:

@@ -15,7 +15,7 @@ from . import auth, simulate, store
 from .auth import ctx_kwargs
 from .codegen import classify
 from .crawl import DIGEST_JS, UA, json_shape, visit, Recorder
-from .rt import KV_JS, LINKS_JS, LIST_JS, READ_JS, http_json
+from .rt import KV_JS, LINKS_JS, LIST_JS, READ_JS
 
 DATA = Path(__file__).resolve().parent.parent / "data"
 
@@ -34,7 +34,8 @@ def _fresh_urls(m, t, page, n=2):
             for a in page.evaluate(LINKS_JS, [c["link_sel"]])[:40]:
                 ct = classify(m, a["href"])
                 if ct and ct["id"] == t["id"] and a["href"] not in urls and a["href"] not in t["examples"]:
-                    urls.append(a["href"]); break
+                    urls.append(a["href"])
+                    break
         except Exception:
             pass
     return urls[: n + 1]
@@ -55,16 +56,17 @@ def check_template(m, t, page) -> dict:
         try:
             page.goto(u, wait_until="domcontentloaded", timeout=30000)
         except Exception as e:
-            problems.append(f"load failed {u}: {str(e)[:60]}"); continue
+            problems.append(f"load failed {u}: {str(e)[:60]}")
+            continue
         r = {"url": u, "missing": [], "missing_optional": []}
         for f in t["fields"]:
             v = page.evaluate(READ_JS, [f["selector"], f["attr"], None])
             if v in (None, ""):
                 (r["missing"] if _req(f) else r["missing_optional"]).append(f"field {f['name']} ({f['selector']})")
-        for l in t["lists"]:
-            items = page.evaluate(LIST_JS, [l["item_selector"], [{"name": x["name"], "rel": x["rel"], "attr": x["attr"]} for x in l["fields"]], 3])
+        for lst in t["lists"]:
+            items = page.evaluate(LIST_JS, [lst["item_selector"], [{"name": x["name"], "rel": x["rel"], "attr": x["attr"]} for x in lst["fields"]], 3])
             if not items:
-                (r["missing"] if _req(l) else r["missing_optional"]).append(f"list {l['name']} ({l['item_selector']})")
+                (r["missing"] if _req(lst) else r["missing_optional"]).append(f"list {lst['name']} ({lst['item_selector']})")
         for k in t["kv"]:
             if not page.evaluate(KV_JS, [k["selector"]]):
                 (r["missing"] if _req(k) else r["missing_optional"]).append(f"kv {k['name']} ({k['selector']})")
@@ -178,7 +180,7 @@ def _heal(site: str, report: dict, model: str = "gpt-6.1-sol", log=print) -> dic
         browser = pw.chromium.launch(headless=True)
         for p in cached["pages"]:
             if p["url"] in redo:
-                ctx = browser.new_context(user_agent=UA, **ctx_kwargs())
+                ctx = browser.new_context(user_agent=UA, service_workers="block", **ctx_kwargs())
                 simulate.install(ctx)
                 pg = ctx.new_page()
                 rec = Recorder(pg)

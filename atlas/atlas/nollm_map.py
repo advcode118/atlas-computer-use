@@ -79,7 +79,8 @@ def _private_option(option: dict) -> bool:
 
 
 def _login_or_challenge_page(page: dict) -> bool:
-    if LOGIN_URL.search(urlparse(page.get("url", "")).path or "/"):
+    parsed = urlparse(page.get("url", ""))
+    if any(LOGIN_URL.search(part or "") for part in (parsed.path, parsed.fragment)):
         return True
     if site_verdict(page.get("status"), page.get("title", "")) == "bot_challenge":
         return True
