@@ -43,7 +43,7 @@ BLOCK = {"p", "div", "li", "tr", "td", "th", "h1", "h2", "h3", "h4", "h5", "h6",
          "footer", "main", "nav", "ul", "ol", "table", "dd", "dt", "pre", "blockquote", "br", "figcaption"}
 ACTION_CALLS = {"fill", "type", "press", "press_sequentially", "insert_text", "check", "uncheck", "set_checked",
                 "select_option", "set_input_files", "fill_form", "search_form", "dispatch_event", "tap",
-                "choose", "type_and_pick", "pick_date", "download_file"}
+                "choose", "type_and_pick", "pick_date", "download_file", "commit_with_approval"}
 CANARY_EVERY = 10
 TYPE_CALLS = {"fill", "type", "press_sequentially", "insert_text", "search_form"}  # calls that send typed text
 SEARCH_CALLS = TYPE_CALLS | {"press", "select_option"}  # the only actions a GET search may use
@@ -128,7 +128,7 @@ def page_text(root: Node) -> str:
     """Headings first, then main || body, 200,000 chars (PAGE_TEXT_GRADE_CAP): what the browser path grades on."""
     heads = [norm(text_of(n)) for n in walk(root) if n.tag in ("h1", "h2", "h3", "h4", "h5", "h6")]
     main = next((n for n in walk(root) if n.tag == "main"), None) or next((n for n in walk(root) if n.tag == "body"), root)
-    body = "\n".join(norm(l) for l in text_of(main).split("\n") if l.strip())
+    body = "\n".join(norm(line) for line in text_of(main).split("\n") if line.strip())
     heads = "\n".join(h for h in heads[:400] if h)
     return ((heads + "\n" + body) if heads and body else (heads or body))[:200000]
 
@@ -143,7 +143,7 @@ def answer_around(full: str, ans, width: int = 3000) -> str:
 def page_full(root: Node) -> str:
     """The whole main || body text (Atlas's own grounding on long pages; graders read page_text)."""
     main = next((n for n in walk(root) if n.tag == "main"), None) or next((n for n in walk(root) if n.tag == "body"), root)
-    return "\n".join(norm(l) for l in text_of(main).split("\n") if l.strip())[:400000]
+    return "\n".join(norm(line) for line in text_of(main).split("\n") if line.strip())[:400000]
 
 
 def selector_for(n: Node) -> dict:

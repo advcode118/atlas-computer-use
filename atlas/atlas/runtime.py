@@ -15,6 +15,7 @@ from pathlib import Path
 from urllib.parse import urlparse
 
 from . import auth, llm, lookup, store
+from .rt import _approval_transport
 from .actions import catalog
 from .codegen import PlanError, generate
 
@@ -57,8 +58,8 @@ def site_summary(m: dict, hits: list[dict]) -> str:
         L.append(f"- {t['id']}{op}: {t.get('purpose', '')} URL {t['patterns'][0]}")
         if t["fields"]:
             L.append("    fields: " + ", ".join(f"{f['name']}{'?' if f.get('optional') else ''}" for f in t["fields"]))
-        for l in t["lists"]:
-            L.append(f"    list {l['name']}: items have " + ", ".join(f["name"] + (" (TRUNCATED, avoid)" if f.get("truncated") else "") for f in l["fields"]))
+        for lst in t["lists"]:
+            L.append(f"    list {lst['name']}: items have " + ", ".join(f["name"] + (" (TRUNCATED, avoid)" if f.get("truncated") else "") for f in lst["fields"]))
         for k in t["kv"]:
             L.append(f"    kv {k['name']}: keys like {k.get('example_keys', [])[:10]}")
         for c in m["connectors"]:
@@ -100,17 +101,17 @@ def pages_summary(site: str, task_text: str) -> str:
         f"- {h['url']}  [{'visited' if h['visited'] else 'link'}] {h['label'][:90]}" for h in hits)
 
 
-def run_script(path: str, timeout=90, key: str | None = None, params: dict | None = None) -> dict:
+def run_script(path: str, timeout=90, key: str | None = None, params: dict | None = None, approval=None) -> dict:
     """key = map key ("<site>" or "<site>#<state>"): a signed-in state's cookies are handed to the script via a
     temporary file named in ATLAS_STORAGE_STATE (never written into the script). params = slot values for a
     parameterised script, passed as JSON in ATLAS_PARAMS. Safe to call from several threads (atlas/batch.py):
     the state file goes in the script's own env, not os.environ."""
     with auth.state_file(key) if key else contextlib.nullcontext(os.environ.get("ATLAS_STORAGE_STATE")) as ss:
-        return _run_script(path, timeout, params, ss)
+        return _run_script(path, timeout, params, ss, approval=approval)
 
 
 WORKER_ENV = ("ATLAS_STORAGE_STATE", "ATLAS_SIMULATE", "ATLAS_BLOCK_MEDIA", "ATLAS_CONTACT", "ATLAS_COMMIT_GUARD",
-              "ATLAS_DOWNLOAD_EGRESS_NETS", "ATLAS_ACTION_TIMEOUT_MS")
+              "ATLAS_DOWNLOAD_EGRESS_NETS", "ATLAS_ACTION_TIMEOUT_MS", "ATLAS_APPROVAL_JSON")
 
 
 class _Worker:
@@ -127,7 +128,7 @@ class _Worker:
                                   stdin=subprocess.PIPE, stdout=subprocess.PIPE, stderr=subprocess.DEVNULL,
                                   text=True, encoding="utf-8", env={**os.environ, "PYTHONIOENCODING": "utf-8"})
         self.q = queue.Queue()
-        threading.Thread(target=lambda p=self.p, q=self.q: [q.put(l) for l in p.stdout] + [q.put(None)],
+        threading.Thread(target=lambda p=self.p, q=self.q: [q.put(line) for line in p.stdout] + [q.put(None)],
                          daemon=True).start()
         ready = self.q.get(timeout=60)
         if not ready or not json.loads(ready).get("ready"):
@@ -195,25 +196,37 @@ WORKER = _Pool()
 atexit.register(WORKER.kill)
 
 
-def _run_script(path: str, timeout=90, params: dict | None = None, state: str | None = None) -> dict:
+def _run_script(path: str, timeout=90, params: dict | None = None, state: str | None = None, approval=None) -> dict:
     t0 = time.perf_counter()
+    try:
+        approval_json = _approval_transport(approval) if approval is not None else None
+    except RuntimeError as e:
+        return {"answer": None, "error": str(e), "final_url": None, "wall_s": round(time.perf_counter() - t0, 2)}
     if os.environ.get("ATLAS_WORKER", "1") == "1":  # on: replay_bench 20 Nov, median 2.2 s -> 0.94 s, same answers
-        env = {k: os.environ.get(k) for k in WORKER_ENV} | {"ATLAS_PARAMS": json.dumps(params or {}),
-                                                            "ATLAS_STORAGE_STATE": state or ""}
+        env = {k: os.environ.get(k) for k in WORKER_ENV if k != "ATLAS_APPROVAL_JSON"} | {
+            "ATLAS_PARAMS": json.dumps(params or {}), "ATLAS_STORAGE_STATE": state or "",
+            "ATLAS_APPROVAL_JSON": approval_json}
         res = WORKER.run(str(Path(path).resolve()), env, timeout)
         if res is not None:
             res["wall_s"] = round(time.perf_counter() - t0, 2)
             res["warm"] = True
             return res
+        if approval_json is not None:  # never retry an approved irreversible action in a second process
+            return {"answer": None, "error": "APPROVAL_RUNTIME_UNAVAILABLE: warm worker failed; approval was not retried",
+                    "final_url": None, "wall_s": round(time.perf_counter() - t0, 2)}
     try:
         env = {**os.environ, "PYTHONIOENCODING": "utf-8", "ATLAS_PARAMS": json.dumps(params or {}),
                "ATLAS_STORAGE_STATE": state or ""}
+        if approval_json is None:
+            env.pop("ATLAS_APPROVAL_JSON", None)
+        else:
+            env["ATLAS_APPROVAL_JSON"] = approval_json
         p = subprocess.run([sys.executable, "-I", path], capture_output=True, text=True, encoding="utf-8",
                            timeout=timeout, env=env)
         # the LAST result line: rt prints it after the script has finished
-        line = next((l for l in reversed(p.stdout.splitlines()) if l.startswith("ATLAS_RESULT ")), None)
+        line = next((ln for ln in reversed(p.stdout.splitlines()) if ln.startswith("ATLAS_RESULT ")), None)
         res = json.loads(line[len("ATLAS_RESULT "):]) if line else {"answer": None, "error": (p.stderr or "no result")[-400:]}
-        obs = next((l for l in p.stdout.splitlines() if l.startswith("ATLAS_OBS ")), None)
+        obs = next((ln for ln in p.stdout.splitlines() if ln.startswith("ATLAS_OBS ")), None)
         if obs:  # model-written scripts also report the final page's links and buttons
             o = json.loads(obs[len("ATLAS_OBS "):])
             res["final_links"], res["final_controls"] = o.get("links"), o.get("controls")
@@ -248,7 +261,9 @@ def solve(task: dict, model: str, max_calls: int = 2) -> dict:
     feedback = ""
     while out["llm_calls"] < max_calls:
         r = llm.call(model, PLANNER, base + feedback, max_out=2500, tag=f"plan:{task.get('id', '')}")
-        out["llm_calls"] += 1; out["usd"] += r["usd"]; out["llm_s"] += r["latency_s"]
+        out["llm_calls"] += 1
+        out["usd"] += r["usd"]
+        out["llm_s"] += r["latency_s"]
         plan = r["json"] or {}
         out.setdefault("plans", []).append(plan)
         try:

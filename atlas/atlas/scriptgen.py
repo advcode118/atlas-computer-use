@@ -63,6 +63,8 @@ Available without import (already defined): goto(page, url); read_field(page, se
 read_list(page, item_sel, {"name": ("rel_sel", "text"|"href"|attr)}, limit); read_kv(page, table_sel, key=None);
 follow(page, link_sel, match_text); search_form(page, input_sel, query); find_text(page, phrase) -> str of the
 row/item/paragraph containing phrase; page_title(page); fill_form(page, {selector: value}, submit_sel);
+commit_with_approval(page, locator_or_selector) requests ONE final irreversible commit control/form and is still
+stopped by Atlas unless the runtime was given explicit state-bound approval for exactly that page;
 choose(page, select_sel, option_text) picks the ENABLED option of a <select> (skips disabled placeholder options);
 type_and_pick(page, input_sel, text, pick=None) types into an autocomplete box and clicks the suggestion containing
 `pick` (default `text`); pick_date(page, input_sel, date_text) sets a datepicker behind a read-only input (opens
@@ -91,8 +93,11 @@ Rules:
 - Choosing among search results: the chosen item must BE the kind of thing the task names (an HDMI cable is a
   cable, not a cable part, adapter, kit or accessory for one). Read each title; skip results that are a different
   kind of item; say in a comment which rule you used.
-- Never confirm, book, reserve, pay, check out or place an order, even if a button offers it. "Check availability",
-  "search" and "add to cart" are fine; stop on the availability / cart / review page and read the answer there.
+- Never confirm, book, reserve, purchase, pay, order, delete, send, transfer, check out or place an order with a
+  plain click/submit. Intermediate wizard/navigation controls such as "Next", "Continue", "Review Order" and
+  "Step 2" are fine, as are "check availability", "search" and "add to cart". If the task itself explicitly asks
+  you to finish one irreversible action, use commit_with_approval(page, <locator for that exact control>) for it;
+  Atlas will stop for explicit state-bound approval. Otherwise stop on the availability / cart / review page.
 - Prefer map selectors and known URLs. When a needed element is not in the map, locate it by visible text or role
   (page.get_by_role("link", name=..., exact=True), page.get_by_text(...)); after clicks that change content, wait
   (wait_for_load_state("networkidle") or wait_for_selector).
@@ -173,8 +178,10 @@ COMMIT = re.compile(r"(?i)(?<![a-z])(confirm[\s_-]+(?:and[\s_-]+pay|my[\s_-]+boo
                     r"|purchase|payment)|complete[\s_-]+(?:my[\s_-]+)?(?:booking|reservation|order|purchase|payment)"
                     r"|place[\s_-]+(?:my[\s_-]+)?(?:order|booking)|pay[\s_-]+now|pay[\s_-]+[£$€]\s?\d|buy[\s_-]+now"
                     r"|(?<![\w-])check[\s-]?out(?![\w-])(?!\s*(?:date|day|time|from|on|in)\b)"
-                    r"|proceed[\s_-]+to[\s_-]+(?:checkout|payment)|submit[\s_-]+(?:order|booking|reservation|payment))"
-                    r"(?![a-z])|^\W*(?:confirm|pay)\W*$|(?<![\w-])[#.]confirm(?:[-_](?:btn|button))?(?![\w-])")
+                    r"|proceed[\s_-]+to[\s_-]+(?:checkout|payment)|submit[\s_-]+(?:order|booking|reservation|payment|purchase)"
+                    r"|purchase|pay|delete|send|book|transfer"
+                    r"|order[\s_-]+(?:now|flight|flights|ticket|tickets|item|items|food|purchase))"
+                    r"(?![a-z])|^\W*(?:confirm|pay|order)\W*$|(?<![\w-])[#.]confirm(?:[-_](?:btn|button))?(?![\w-])")
 # the visible text inside Playwright text selectors: button:has-text('Confirm'), text=Confirm, :text("Pay now")
 SEL_TEXT = re.compile(r"""(?:has-text|:text|:text-is)\(\s*['"](.*?)['"]\s*\)|(?:^|>>\s*)text\s*=\s*['"]?(.*?)['"]?\s*(?:>>|$)""")
 FIND_CALLS = {"click", "dblclick", "tap", "get_by_role", "get_by_text", "get_by_label", "get_by_title", "locator",
@@ -185,7 +192,8 @@ FIND_CALLS = {"click", "dblclick", "tap", "get_by_role", "get_by_text", "get_by_
 RT_PRIVATE = {"_DL_STATE", "_dl_finish", "_check_url", "_public_ip", "_resolve_public",
               "_peer_check", "_CheckedHTTP", "_CheckedHTTPS", "_SafeRedirect", "_safe_name", "_sniff",
               "DOWNLOAD_MAX_BYTES", "DOWNLOAD_TIMEOUT_S", "DOWNLOAD_MAX_REDIRECTS", "DOWNLOAD_MAX_FILES",
-              "COMMIT_GUARD_JS", "getattr", "setattr", "delattr"}
+              "COMMIT_GUARD_JS", "ApprovalToken", "approve_commit", "_approval_transport", "_runtime_approval",
+              "_commit_guard_js", "getattr", "setattr", "delattr"}
 # every top-level name rt defines: the script shares rt's module, so it must not rebind any of them
 RT_IMPORTS = {a.name for node in ast.parse(RT).body if isinstance(node, ast.Import) for a in node.names}
 RT_ENTRY = {"main", "run_in_browser"}
@@ -201,6 +209,38 @@ def commit_literal(text: str) -> bool:
     return any(COMMIT.search(g) for m in SEL_TEXT.finditer(text) for g in m.groups() if g)
 
 
+COMMIT_HELPER = "commit_with_approval"
+LOCATOR_CALLS = {"locator", "get_by_role", "get_by_text", "get_by_label", "get_by_title", "get_by_test_id",
+                 "get_by_placeholder", "get_by_alt_text", "filter"}
+
+
+def _locator_only_expression(node) -> bool:
+    """True when an expression only builds a locator/string: it cannot execute a click while being evaluated."""
+    for c in ast.walk(node):
+        if isinstance(c, ast.Call) and _call_name(c.func) not in LOCATOR_CALLS:
+            return False
+        if isinstance(c, (ast.Lambda, ast.Await, ast.Yield, ast.YieldFrom)):
+            return False
+    return True
+
+
+def _commit_helper_nodes(tree) -> set[int]:
+    """String literals inside the target of rt.commit_with_approval are mediated by the runtime handshake.
+    They are the one place a commit label may appear; the target expression itself is restricted so it cannot
+    smuggle a direct click into argument evaluation."""
+    safe = set()
+    for n in ast.walk(tree):
+        if not (isinstance(n, ast.Call) and _call_name(n.func) == COMMIT_HELPER):
+            continue
+        if len(n.args) != 2 or any(k.arg != "timeout" for k in n.keywords):
+            raise GuardError("commit_with_approval(page, target) takes exactly a page and one locator/selector target")
+        target = n.args[1]
+        if not _locator_only_expression(target):
+            raise GuardError("commit_with_approval's target must only build a locator or selector; never click inline")
+        safe |= {id(x) for x in ast.walk(target)}
+    return safe
+
+
 CREDENTIAL = re.compile(r"(?i)pass(word|wd|code)?\b|type=.?password|credential|secret")
 
 
@@ -211,6 +251,7 @@ def guard(code: str, task_text: str = "") -> None:
     except SyntaxError as e:
         raise GuardError(f"syntax error line {e.lineno}: {e.msg}")
     funcs = [n for n in tree.body if isinstance(n, ast.FunctionDef)]
+    commit_nodes = _commit_helper_nodes(tree)
     # The script is appended to rt's module. Top level holds only imports, defs, classes, assignments and docstrings
     # (no if/try/for/with that could hide a binding), and nothing at top level may rebind an rt name; nowhere in the
     # script may rt's private names be bound.
@@ -244,7 +285,7 @@ def guard(code: str, task_text: str = "") -> None:
                  [n.name] if isinstance(n, (ast.MatchAs, ast.MatchStar)) and n.name else
                  [n.rest] if isinstance(n, ast.MatchMapping) and n.rest else
                  [n.arg] if isinstance(n, ast.arg) else [])
-        bad = [b for b in names if b in RT_PRIVATE or b in RT_ENTRY or b in BANNED_NAMES]
+        bad = [b for b in names if b in RT_PRIVATE or b in RT_ENTRY or b in BANNED_NAMES or b == COMMIT_HELPER]
         if bad:
             raise GuardError(f"name not allowed: {bad[0]}")
     if not any(f.name == "run" and len(f.args.args) in (1, 2) for f in funcs):  # 1 arg: scripts saved before params
@@ -267,17 +308,19 @@ def guard(code: str, task_text: str = "") -> None:
             if any(mo not in ALLOWED_IMPORTS for mo in mods):
                 raise GuardError(f"import not allowed: {mods}")
         if isinstance(n, ast.Name) and (n.id in BANNED_NAMES or n.id in RT_PRIVATE
+                                        or (n.id == COMMIT_HELPER and not isinstance(n.ctx, ast.Load))
                                         or (n.id in RT_ENTRY and not isinstance(n.ctx, ast.Load))):
             raise GuardError(f"name not allowed: {n.id}")
         if isinstance(n, (ast.Global, ast.Nonlocal)):
             raise GuardError("global/nonlocal not allowed")
-        if isinstance(n, (ast.Call, ast.Assign, ast.AnnAssign, ast.AugAssign, ast.NamedExpr)) and (
+        if id(n) not in commit_nodes and isinstance(n, (ast.Call, ast.Assign, ast.AnnAssign, ast.AugAssign, ast.NamedExpr)) and (
                 not isinstance(n, ast.Call) or _call_name(n.func) in FIND_CALLS):
             for c in _control_literals(n.value if not isinstance(n, ast.Call) and n.value is not None else n,
                                        top=isinstance(n, ast.Call)):
                 if commit_literal(c.value):
-                    raise GuardError(f"scripts never confirm, book, pay or check out (literal {c.value[:60]!r}); "
-                                     "stop on the availability / cart / review page and read it there")
+                    raise GuardError(f"scripts never confirm, book, purchase, pay, order, delete, send, transfer "
+                                     f"or check out with a plain action (literal {c.value[:60]!r}); use "
+                                     "commit_with_approval for one explicitly requested final commit")
         if isinstance(n, ast.Attribute) and n.attr.startswith("__"):
             raise GuardError(f"dunder attribute not allowed: {n.attr}")
         if isinstance(n, ast.Attribute) and n.attr in ("new_page", "new_context", "set_input_files", "route", "expose_function"):
@@ -822,8 +865,8 @@ def model_payload(source: str) -> str:
     return source
 
 
-def execute(path: Path, timeout: int = 90, key: str | None = None, params: dict | None = None) -> dict:
-    return run_script(str(path), timeout=timeout, key=key, params=params)
+def execute(path: Path, timeout: int = 90, key: str | None = None, params: dict | None = None, approval=None) -> dict:
+    return run_script(str(path), timeout=timeout, key=key, params=params, approval=approval)
 
 
 def _verify(task: dict, res: dict, model: str, spend, out: dict, label: str) -> dict:
@@ -1224,7 +1267,7 @@ DIVERSE = ("\n\nYou are one of two writers working on this task at the same time
 
 
 def solve_script(task: dict, model: str, max_writes: int = 3, verify_model: str | None = None, reuse: bool = False,
-                 legacy: bool = True) -> dict:
+                 legacy: bool = True, approval=None) -> dict:
     """reuse=True: exact repeat (0 calls) -> same shape (match + verify) -> write. legacy=False skips scripts saved
     before shapes existed (keyed by task text only). out["timing_s"] has seconds per phase."""
     t0 = time.perf_counter()
@@ -1257,14 +1300,22 @@ def solve_script(task: dict, model: str, max_writes: int = 3, verify_model: str 
                 with contextlib.suppress(Exception):
                     f.result()
         pending_runs.clear()
-        res = fut.result() if fut else execute(Path(path), key=site, params=params)
+        res = fut.result() if fut else execute(Path(path), key=site, params=params, approval=approval)
         res["answer"] = clean_answer(res.get("answer"))
         tick("exec", t)  # for a speculative run: only the time still spent waiting for it
         timing["browser_run"] = round(timing.get("browser_run", 0.0) + (res.get("run_s") or 0.0), 3)
         out["last_run"] = res
         return res
 
+    def approval_terminal(res: dict) -> bool:
+        err = str(res.get("error") or "")
+        return bool(res.get("pending_approval")) or err.startswith(("COMMIT_BLOCKED", "APPROVAL_"))
+
     def done():
+        last = out.get("last_run") or {}
+        if last.get("pending_approval"):
+            out["pending_approval"] = last["pending_approval"]
+            out["needs_approval"] = True
         if not out["verified"] and out.get("last_run"):
             # Abstain: an unverified answer is never returned (the caller falls back), and graders see no answer.
             out["last_run"] = {**out["last_run"], "unverified_answer": out["last_run"].get("answer"), "answer": None,
@@ -1350,6 +1401,8 @@ def solve_script(task: dict, model: str, max_writes: int = 3, verify_model: str 
         out["match"] = {"key": entry["key"], "params": params, "reason": f"intent ({mode})", "by": "intent"}
         res = run(path, params)
         out["scripts"].append(path)
+        if approval_terminal(res):
+            return done()
         raw = res.get("answer")
         why = reuse_check(res, site, m, entry, exact=(mode == "host"), verifier_next=True)
         if why is None:
@@ -1418,6 +1471,8 @@ def solve_script(task: dict, model: str, max_writes: int = 3, verify_model: str 
                 return accept(hres, "exact_http", ix, ix["params"])
             res = run(ix["path"], ix["params"])
             out["scripts"].append(ix["path"])
+            if approval_terminal(res):
+                return done()
             why = reuse_check(res, site, m, ix, exact=True, verifier_next=bool(always_verify))
             if why is None and always_verify:
                 vj = _verify(task, res, verify_model or model, spend, out, "exact")
@@ -1446,6 +1501,8 @@ def solve_script(task: dict, model: str, max_writes: int = 3, verify_model: str 
             if hit and Path(hit).exists():
                 res = run(hit)
                 out["scripts"].append(hit)
+                if approval_terminal(res):
+                    return done()
                 if grounding(res, site) is None:
                     out.update(shots=1, reused=hit, answer=res["answer"], ok_run=True, verified=True, reuse="legacy")
                     return done()
@@ -1495,6 +1552,8 @@ def solve_script(task: dict, model: str, max_writes: int = 3, verify_model: str 
                     use = spec_run[2] if same else None
                 res = run(hit["path"], params, use)
                 out["scripts"].append(hit["path"])
+                if approval_terminal(res):
+                    return done()
                 why = reuse_check(res, site, m, hit, exact=False, verifier_next=True)
                 if why is None:  # this slot value was never verified: the verifier checks this run
                     vj = _verify(task, res, verify_model or model, spend, out, "shape")
@@ -1546,6 +1605,10 @@ def solve_script(task: dict, model: str, max_writes: int = 3, verify_model: str 
         out["scripts"].append(str(path))
         out["shots"] += 1
         res = run(path, {**fixed, **params})
+        if approval_terminal(res):
+            out["errors"].append(f"shot {shot}: {res.get('error')}")
+            out["needs_approval"] = True
+            return "stop", ""
         why = grounding(res, site)
         if "SIGN_IN_REQUIRED" in str(res.get("error") or ""):
             out["errors"].append(f"shot {shot}: needs a signed-in state; map and run with auth_state (no repair)")
@@ -1594,7 +1657,8 @@ def solve_script(task: dict, model: str, max_writes: int = 3, verify_model: str 
 
     def finish_failure(shot):
         res = out.get("last_run") or {}
-        if not look_on or out.get("external") or out.get("needs_sign_in") or not (start or res.get("final_url")):
+        if (not look_on or out.get("external") or out.get("needs_sign_in") or out.get("needs_approval")
+                or not (start or res.get("final_url"))):
             return done()
         if "SIGN_IN_REQUIRED" in str(res.get("error") or ""):
             return done()

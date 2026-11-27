@@ -1,7 +1,9 @@
 # --- Atlas runtime helpers (inlined verbatim into generated scripts; no Atlas import needed) ---
 import json
 import re
-import sys
+import secrets
+import sys  # noqa: F401
+import threading
 import time
 import urllib.parse
 import urllib.request
@@ -132,14 +134,16 @@ def follow(page, link_sel, match, match_by="text", next_sel=None, max_pages=25):
         for a in links:  # exact match first (text or title), then prefix/contains
             for cand in (a["title"], a["text"]) if match_by == "title" else (a["text"], a["title"]):
                 if cand and norm(cand) == m:
-                    best = a; break
+                    best = a
+                    break
             if best:
                 break
         if not best:
             for a in links:
                 c = norm(a["title"] or a["text"]) + " | " + norm(a["text"])
                 if m and m in c:
-                    best = a; break
+                    best = a
+                    break
         if best:
             goto(page, best["href"])
             return best["href"]
@@ -283,6 +287,22 @@ def fill_form(page, fields, values=None, submit_sel=None):
         except Exception:
             pass
         page.wait_for_timeout(800)
+    return page.url
+
+
+def commit_with_approval(page, target, timeout=10000):
+    """Request one irreversible commit control (or form). The runtime commit guard still decides whether the
+    click/submit may proceed: without a state-bound ApprovalToken it is cancelled before the page sees it."""
+    loc = page.locator(target).first if isinstance(target, str) else target
+    tag = loc.evaluate("e => e.tagName.toLowerCase()")
+    if tag == "form":
+        loc.evaluate("f => f.requestSubmit()")
+    else:
+        loc.click(timeout=timeout)
+    try:
+        page.wait_for_load_state("domcontentloaded", timeout=5000)
+    except Exception:
+        pass
     return page.url
 
 
@@ -746,41 +766,250 @@ def main(run):
 
 
 # Runtime safety net (every run, incl. 0-call replays): a click on, or a form submit by, a control whose label
-# confirms a booking/order/payment or checks out is cancelled before the page sees it, and the run fails.
-COMMIT_GUARD_JS = r"""(() => {
-  const RX = /(^|[^a-z])(confirm[\s_-]*(and|&)[\s_-]*pay|confirm[\s_-]+(my[\s_-]+)?(booking|reservation|order|purchase|payment)|complete[\s_-]+(my[\s_-]+)?(booking|reservation|order|purchase|payment)|place[\s_-]+(my[\s_-]+)?(order|booking)|pay[\s_-]+now|pay[\s_-]+[£$€]\s?\d|buy[\s_-]+now|(proceed|continue|go)[\s_-]+to[\s_-]+(checkout|check out|payment)|check[\s-]?out(?![\s-]*(date|day|time|from|on|in)\b)|submit[\s_-]+(order|booking|reservation|payment))([^a-z]|$)/i;
-  const EXACT = /^\W*(confirm|pay)\W*$/i;
-  const norm = (x) => (typeof x === 'string' ? x : '').replace(/\s+/g, ' ').trim().slice(0, 200);
-  const hit = (c) => {
+# confirms a booking/order/payment, transfers or deletes something, or otherwise commits is cancelled before the
+# page sees it. An explicitly approved token can release exactly one identical action; anything else fails the run.
+class ApprovalToken:
+    """One explicit user approval for exactly one irreversible action, bound to the page state that was shown.
+    The token is spent when it is handed to a runtime; it is never written into scripts, indexes or replay rows."""
+
+    def __init__(self, action_kind: str, target_label: str, url: str, page_state_sha: str):
+        vals = [action_kind, target_label, url, page_state_sha]
+        if not all(isinstance(v, str) and v.strip() for v in vals):
+            raise ValueError("approval fields must be non-empty strings")
+        if not re.fullmatch(r"[0-9a-f]{64}", page_state_sha):
+            raise ValueError("page_state_sha must be a lowercase SHA-256 hex digest")
+        self.action_kind = action_kind
+        self.target_label = target_label
+        self.url = url
+        self.page_state_sha = page_state_sha
+        self.token_id = secrets.token_hex(16)
+        self._used = False
+        self._lock = threading.Lock()
+
+    @property
+    def used(self) -> bool:
+        return self._used
+
+    def claim(self) -> bool:
+        """Atomically spend this token. False means it was already handed to a runtime."""
+        with self._lock:
+            if self._used:
+                return False
+            self._used = True
+            return True
+
+    def payload(self) -> dict:
+        return {"action_kind": self.action_kind, "target_label": self.target_label, "url": self.url,
+                "page_state_sha": self.page_state_sha, "token_id": self.token_id}
+
+
+def approve_commit(pending_approval: dict) -> ApprovalToken:
+    """Turn a run's structured pending_approval into the single-use token a runtime can be given explicitly."""
+    if not isinstance(pending_approval, dict):
+        raise TypeError("approve_commit expects the pending_approval dict returned by a blocked run")
+    missing = [k for k in ("action_kind", "target_label", "url", "page_state_sha")
+               if k not in pending_approval]
+    if missing:
+        raise ValueError(f"pending_approval is missing {missing}")
+    return ApprovalToken(*(pending_approval[k] for k in ("action_kind", "target_label", "url", "page_state_sha")))
+
+
+def _approval_transport(approval) -> str:
+    """Serialize an explicit ApprovalToken for the script process, spending it atomically in this process."""
+    if not isinstance(approval, ApprovalToken):
+        raise RuntimeError("APPROVAL_INVALID: pass the ApprovalToken returned by approve_commit(pending_approval)")
+    if not approval.claim():
+        raise RuntimeError("APPROVAL_TOKEN_USED: this approval has already been handed to a runtime")
+    return json.dumps(approval.payload(), separators=(",", ":"))
+
+
+def _runtime_approval(approval, env) -> dict | None:
+    """Approval visible inside one script run: an explicit object, or the runtime's private process transport."""
+    if approval is not None:
+        return json.loads(_approval_transport(approval))
+    raw = env.get("ATLAS_APPROVAL_JSON")
+    if not raw:
+        return None
+    try:
+        data = json.loads(raw)
+        if not isinstance(data, dict):
+            raise ValueError("not an object")
+        got = {k: data[k] for k in ("action_kind", "target_label", "url", "page_state_sha", "token_id")}
+        if not all(isinstance(v, str) for v in got.values()):
+            raise ValueError("approval fields must be strings")
+        ApprovalToken(got["action_kind"], got["target_label"], got["url"], got["page_state_sha"])
+        return got
+    except Exception as e:  # noqa: BLE001
+        raise RuntimeError(f"APPROVAL_INVALID: malformed runtime approval transport ({e})") from e
+
+
+def _commit_guard_js(approval: dict | None = None) -> str:
+    data = dict(approval) if approval else None
+    if data is not None:
+        data["run_id"] = secrets.token_hex(16)
+    return COMMIT_GUARD_JS.replace("__ATLAS_APPROVAL__", json.dumps(data, ensure_ascii=False))
+
+
+COMMIT_GUARD_JS = r"""((approval) => {
+  const RX = /(^|[^a-z])(confirm[\s_-]*(and|&)[\s_-]*pay|confirm[\s_-]+(my[\s_-]+)?(booking|reservation|order|purchase|payment)|complete[\s_-]+(my[\s_-]+)?(booking|reservation|order|purchase|payment)|place[\s_-]+(my[\s_-]+)?(order|booking)|pay[\s_-]+now|pay[\s_-]+[£$€]\s?\d|buy[\s_-]+now|(proceed|continue|go)[\s_-]+to[\s_-]+(checkout|check out|payment)|check[\s-]?out(?![\s-]*(date|day|time|from|on|in)\b)|submit[\s_-]+(order|booking|reservation|payment|purchase)|purchase|pay|delete|send|book|transfer|order[\s_-]+(now|flight|flights|ticket|tickets|item|items|food|purchase))([^a-z]|$)/i;
+  const EXACT = /^\W*(confirm|pay|order)\W*$/i;
+  const normFull = (x) => (typeof x === 'string' ? x : '').replace(/\s+/g, ' ').trim();
+  const labelOf = (c) => {
+    if (!c) return '';
     const root = c.getRootNode();
-    const labelled = norm(c.getAttribute('aria-labelledby')).split(/\s+/)
+    const labelled = normFull(c.getAttribute('aria-labelledby')).split(/\s+/)
       .map((id) => root.getElementById(id)?.textContent || '').join(' ');
-    for (const x of [c.innerText, c.value, c.getAttribute('aria-label'), labelled, c.getAttribute('title'), c.getAttribute('alt')]) {
-      const t = norm(x);
-      if (t && (RX.test(t) || EXACT.test(t))) return t;
+    let first = '';
+    for (const x of [labelled, c.getAttribute('aria-label'), c.innerText, c.value, c.getAttribute('title'), c.getAttribute('alt')]) {
+      const t = normFull(x);
+      if (!t) continue;
+      if (!first) first = t;
+      if (RX.test(t) || EXACT.test(t)) return t;  // the binding label is the commit label, not a harmless fallback
     }
-    return null;
+    return first;
   };
-  const commit = (e) => {
-    const c = e && e.closest && e.closest('button, a, [role=button], input[type=submit], input[type=button], input[type=image]');
-    return c ? hit(c) : null;
+  const hit = (c) => {
+    const t = labelOf(c);
+    return t && (RX.test(t) || EXACT.test(t)) ? t : null;
   };
-  const stop = (ev, t) => { ev.preventDefault(); ev.stopImmediatePropagation();
-    try { window.__atlasCommitBlocked(t); } catch (e) {} };
-  window.addEventListener('click', (ev) => { const t = commit(ev.target); if (t) stop(ev, t); }, true);
-  window.addEventListener('submit', (ev) => {  // Enter / requestSubmit(): no submitter -> the form's default button
+  const actionKind = (t) => {
+    if (/(^|[^a-z])purchase([^a-z]|$)/i.test(t)) return 'purchase';
+    if (/(^|[^a-z])(pay|payment)([^a-z]|$)/i.test(t)) return 'payment';
+    if (/(^|[^a-z])order([^a-z]|$)/i.test(t)) return 'order';
+    if (/(^|[^a-z])delete([^a-z]|$)/i.test(t)) return 'delete';
+    if (/(^|[^a-z])send([^a-z]|$)/i.test(t)) return 'send';
+    if (/(^|[^a-z])(book|booking|reservation)([^a-z]|$)/i.test(t)) return 'booking';
+    if (/(^|[^a-z])transfer([^a-z]|$)/i.test(t)) return 'transfer';
+    if (/(^|[^a-z])check[\s-]?out([^a-z]|$)/i.test(t)) return 'checkout';
+    return 'commit';
+  };
+  const sha256 = (text) => {
+    const K = [0x428a2f98,0x71374491,0xb5c0fbcf,0xe9b5dba5,0x3956c25b,0x59f111f1,0x923f82a4,0xab1c5ed5,0xd807aa98,0x12835b01,0x243185be,0x550c7dc3,0x72be5d74,0x80deb1fe,0x9bdc06a7,0xc19bf174,0xe49b69c1,0xefbe4786,0x0fc19dc6,0x240ca1cc,0x2de92c6f,0x4a7484aa,0x5cb0a9dc,0x76f988da,0x983e5152,0xa831c66d,0xb00327c8,0xbf597fc7,0xc6e00bf3,0xd5a79147,0x06ca6351,0x14292967,0x27b70a85,0x2e1b2138,0x4d2c6dfc,0x53380d13,0x650a7354,0x766a0abb,0x81c2c92e,0x92722c85,0xa2bfe8a1,0xa81a664b,0xc24b8b70,0xc76c51a3,0xd192e819,0xd6990624,0xf40e3585,0x106aa070,0x19a4c116,0x1e376c08,0x2748774c,0x34b0bcb5,0x391c0cb3,0x4ed8aa4a,0x5b9cca4f,0x682e6ff3,0x748f82ee,0x78a5636f,0x84c87814,0x8cc70208,0x90befffa,0xa4506ceb,0xbef9a3f7,0xc67178f2];
+    const rr = (v, n) => (v >>> n) | (v << (32 - n));
+    const data = Array.from(new TextEncoder().encode(text));
+    const bitLen = data.length * 8;
+    const bitHi = Math.floor(bitLen / 0x100000000), bitLo = bitLen >>> 0;
+    data.push(0x80);
+    while (data.length % 64 !== 56) data.push(0);
+    for (const x of [bitHi, bitLo]) data.push((x >>> 24) & 255, (x >>> 16) & 255, (x >>> 8) & 255, x & 255);
+    const H = [0x6a09e667, 0xbb67ae85, 0x3c6ef372, 0xa54ff53a, 0x510e527f, 0x9b05688c, 0x1f83d9ab, 0x5be0cd19];
+    const w = new Array(64);
+    for (let j = 0; j < data.length; j += 64) {
+      for (let i = 0; i < 16; i++) {
+        const k = j + i * 4;
+        w[i] = ((data[k] << 24) | (data[k + 1] << 16) | (data[k + 2] << 8) | data[k + 3]) >>> 0;
+      }
+      for (let i = 16; i < 64; i++) {
+        const s0 = (rr(w[i - 15], 7) ^ rr(w[i - 15], 18) ^ (w[i - 15] >>> 3)) >>> 0;
+        const s1 = (rr(w[i - 2], 17) ^ rr(w[i - 2], 19) ^ (w[i - 2] >>> 10)) >>> 0;
+        w[i] = (w[i - 16] + s0 + w[i - 7] + s1) >>> 0;
+      }
+      let a = H[0], b = H[1], c = H[2], d = H[3], e = H[4], f = H[5], g = H[6], h = H[7];
+      for (let i = 0; i < 64; i++) {
+        const S1 = (rr(e, 6) ^ rr(e, 11) ^ rr(e, 25)) >>> 0;
+        const ch = ((e & f) ^ ((~e) & g)) >>> 0;
+        const t1 = (h + S1 + ch + K[i] + w[i]) >>> 0;
+        const S0 = (rr(a, 2) ^ rr(a, 13) ^ rr(a, 22)) >>> 0;
+        const maj = ((a & b) ^ (a & c) ^ (b & c)) >>> 0;
+        const t2 = (S0 + maj) >>> 0;
+        h = g; g = f; f = e; e = (d + t1) >>> 0; d = c; c = b; b = a; a = (t1 + t2) >>> 0;
+      }
+      H[0] = (H[0] + a) >>> 0; H[1] = (H[1] + b) >>> 0; H[2] = (H[2] + c) >>> 0; H[3] = (H[3] + d) >>> 0;
+      H[4] = (H[4] + e) >>> 0; H[5] = (H[5] + f) >>> 0; H[6] = (H[6] + g) >>> 0; H[7] = (H[7] + h) >>> 0;
+    }
+    return H.map((x) => ('00000000' + x.toString(16)).slice(-8)).join('');
+  };
+  const fieldState = () => [...document.querySelectorAll('input, select, textarea')].map((e, i) => [
+    i, e.tagName.toLowerCase(), e.getAttribute('type') || '', e.getAttribute('name') || '', e.id || '',
+    e.getAttribute('aria-label') || '', e.tagName === 'SELECT' ? [...e.selectedOptions].map((o) => o.value) : String(e.value ?? ''),
+    !!e.checked, !!e.disabled, !!e.readOnly]);
+  const stateFor = (c) => {
+    const targetLabel = labelOf(c);
+    const url = String(location.href);
+    const text = normFull(document.body ? document.body.innerText || document.body.textContent || '' : '');
+    const material = JSON.stringify(['atlas-commit-state-v1', url, targetLabel, text, fieldState()]);
+    return {target_label: targetLabel, url, page_state_sha: sha256(material), text};
+  };
+  const payloadFor = (c, eventKind) => {
+    const s = stateFor(c), kind = actionKind(s.target_label);
+    return {action_kind: kind, target_label: s.target_label, url: s.url, page_state_sha: s.page_state_sha,
+      summary: kind + ': ' + s.target_label + ' at ' + s.url + ' — ' + s.text.slice(0, 240), event_kind: eventKind};
+  };
+  let consumed = false;
+  let activation = null;
+  const storeKey = '__atlas_commit_used_' + ((approval && (approval.run_id || approval.token_id)) || 'none');
+  const storedUsed = () => {
+    if (!approval) return false;
+    try { if (sessionStorage.getItem(storeKey)) return true; } catch (e) {}
+    try { if (localStorage.getItem(storeKey)) return true; } catch (e) {}
+    return false;
+  };
+  const markUsed = () => {
+    consumed = true;
+    try { sessionStorage.setItem(storeKey, '1'); } catch (e) {}
+    try { localStorage.setItem(storeKey, '1'); } catch (e) {}
+  };
+  const decide = (c, eventKind, p = payloadFor(c, eventKind)) => {
+    let reason = 'no_approval';
+    if (approval) {
+      reason = (consumed || storedUsed()) ? 'approval_consumed' :
+        (approval.action_kind === p.action_kind && approval.target_label === p.target_label &&
+         approval.url === p.url && approval.page_state_sha === p.page_state_sha) ? 'approved' : 'state_mismatch';
+    }
+    if (reason === 'approved') {
+      markUsed();
+      try { window.__atlasCommitUsed(p); } catch (e) {}
+      return {allow: true, payload: p};
+    }
+    p.guard_reason = reason;
+    try { window.__atlasCommitBlocked(p); } catch (e) {}
+    return {allow: false, payload: p};
+  };
+  const control = (e) => e && e.closest && e.closest('button, a, [role=button], input[type=submit], input[type=button], input[type=image]');
+  const stop = (ev) => { ev.preventDefault(); ev.stopImmediatePropagation(); };
+  const samePayload = (a, b) => a && b && a.action_kind === b.action_kind && a.target_label === b.target_label &&
+    a.url === b.url && a.page_state_sha === b.page_state_sha;
+  const submitter = (c) => {
+    if (!c || !c.form) return false;
+    const type = String(c.getAttribute('type') || '').toLowerCase();
+    return (c.tagName === 'BUTTON' && type !== 'button' && type !== 'reset') ||
+      (c.tagName === 'INPUT' && (type === 'submit' || type === 'image'));
+  };
+  window.addEventListener('click', (ev) => {
+    const c = control(ev.target), t = c && hit(c);
+    if (!t) return;
+    const d = decide(c, 'click');
+    if (!d.allow) return stop(ev);
+    if (submitter(c)) activation = d.payload;  // the submit event is this same click's completion, not a second action
+  }, true);
+  window.addEventListener('submit', (ev) => {
     const f = ev.target;
     const s = ev.submitter || (f && f.querySelector && f.querySelector('button:not([type=button]):not([type=reset]), input[type=submit], input[type=image]'));
-    const t = commit(s);
-    if (t) stop(ev, t);
+    const c = control(s), t = c && hit(c);
+    if (!t) return;
+    const p = payloadFor(c, 'submit');
+    if (samePayload(activation, p)) {
+      activation = null;
+      return;
+    }
+    activation = null;
+    if (!decide(c, 'submit', p).allow) stop(ev);
   }, true);
-})();"""
+})(__ATLAS_APPROVAL__);"""
 
 
-def run_in_browser(browser, run):
-    """One task in a fresh context of an open browser (used by main() and by the warm worker, atlas/worker.py)."""
+def run_in_browser(browser, run, approval=None):
+    """One task in a fresh context of an open browser (used by main() and by the warm worker, atlas/worker.py).
+    `approval` is an explicit ApprovalToken for one already-inspected pending commit; never a blanket allow flag."""
     env = __import__("os").environ
     out = {"answer": None, "error": None, "final_url": None}
+    try:
+        approval_payload = _runtime_approval(approval, env)
+    except RuntimeError as e:
+        out["error"] = str(e)
+        out["final_url"] = "about:blank"
+        out["final_text"] = ""
+        return out
     ss = env.get("ATLAS_STORAGE_STATE")  # signed-in runs: cookies from a temp file
     ctx = browser.new_context(user_agent=UA, **({"storage_state": ss} if ss else {}))
     try:
@@ -800,8 +1029,9 @@ def run_in_browser(browser, run):
             ctx.route("**/*", _h)
         blocked = []
         if env.get("ATLAS_COMMIT_GUARD", "1") == "1":
-            ctx.expose_function("__atlasCommitBlocked", lambda t: blocked.append(str(t)[:120]))
-            ctx.add_init_script(COMMIT_GUARD_JS)
+            ctx.expose_function("__atlasCommitBlocked", lambda t: blocked.append(t))
+            ctx.expose_function("__atlasCommitUsed", lambda t: None)
+            ctx.add_init_script(_commit_guard_js(approval_payload))
         page = ctx.new_page()
         # Model-written clicks/fills/waits default to Playwright's 30 s; a missing element then holds the whole
         # shot for 30 s before the repair can start. Navigation keeps 30 s (slow sites load, they don't vanish).
@@ -867,9 +1097,24 @@ def run_in_browser(browser, run):
         with __import__("contextlib").suppress(Exception):
             page.evaluate("() => 0")  # a round trip, so a pending __atlasCommitBlocked callback has been delivered
         if blocked:
+            raw = blocked[0] if isinstance(blocked[0], dict) else {}
+            pending = {k: str(raw.get(k) or "") for k in
+                       ("action_kind", "target_label", "url", "page_state_sha", "summary")}
+            if all(pending.values()):
+                out["pending_approval"] = pending
+            reason = str(raw.get("guard_reason") or "no_approval")
+            label = pending.get("target_label") or str(raw)[:120]
             out["answer"] = None
-            out["error"] = (f"COMMIT_BLOCKED: Atlas never confirms, books, pays or checks out; the click on "
-                            f"{blocked[0]!r} was cancelled. Stop on the availability / cart / review page.")
+            if reason == "state_mismatch":
+                out["error"] = ("APPROVAL_STATE_MISMATCH: the live URL, target label or page state no longer "
+                                "matches the approval; the commit was cancelled before any request was sent.")
+            elif reason == "approval_consumed":
+                out["error"] = (f"COMMIT_BLOCKED: the approval token was already used; the commit click/submit on "
+                                f"{label!r} was cancelled.")
+            else:
+                out["error"] = (f"COMMIT_BLOCKED: Atlas never confirms, books, pays, orders, deletes, sends, "
+                                f"transfers or checks out without explicit approval; the click/submit on "
+                                f"{label!r} was cancelled. Stop on the availability / cart / review page.")
     finally:
         ctx.close()
     return out
