@@ -41,7 +41,7 @@ export default function DesktopPage() {
             </span>
           </a>
           <a
-            href="/"
+            href="/clock"
             className="font-mono text-[11px] tracking-[0.16em] text-muted uppercase hover:text-paper"
           >
             Clock

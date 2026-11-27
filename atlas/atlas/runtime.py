@@ -109,7 +109,8 @@ def run_script(path: str, timeout=90, key: str | None = None, params: dict | Non
         return _run_script(path, timeout, params, ss)
 
 
-WORKER_ENV = ("ATLAS_STORAGE_STATE", "ATLAS_SIMULATE", "ATLAS_BLOCK_MEDIA", "ATLAS_CONTACT")
+WORKER_ENV = ("ATLAS_STORAGE_STATE", "ATLAS_SIMULATE", "ATLAS_BLOCK_MEDIA", "ATLAS_CONTACT", "ATLAS_COMMIT_GUARD",
+              "ATLAS_DOWNLOAD_EGRESS_NETS", "ATLAS_ACTION_TIMEOUT_MS")
 
 
 class _Worker:
@@ -209,7 +210,8 @@ def _run_script(path: str, timeout=90, params: dict | None = None, state: str | 
                "ATLAS_STORAGE_STATE": state or ""}
         p = subprocess.run([sys.executable, "-I", path], capture_output=True, text=True, encoding="utf-8",
                            timeout=timeout, env=env)
-        line = next((l for l in p.stdout.splitlines() if l.startswith("ATLAS_RESULT ")), None)
+        # the LAST result line: rt prints it after the script has finished
+        line = next((l for l in reversed(p.stdout.splitlines()) if l.startswith("ATLAS_RESULT ")), None)
         res = json.loads(line[len("ATLAS_RESULT "):]) if line else {"answer": None, "error": (p.stderr or "no result")[-400:]}
         obs = next((l for l in p.stdout.splitlines() if l.startswith("ATLAS_OBS ")), None)
         if obs:  # model-written scripts also report the final page's links and buttons

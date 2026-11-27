@@ -1,0 +1,151 @@
+{
+  "schema": "atlas-site-stats/1",
+  "evidence_commit": "1222eac74ec8dd1420df94d1486789e50e7772fc",
+  "head_to_head": {
+    "date": "2026-11-21",
+    "model": "gpt-6.1-sol, medium effort",
+    "sites": 30,
+    "sources": {
+      "browser_use": "atlas/eval/results/browser_use_sol_dev3_20261121.jsonl",
+      "atlas": "atlas/eval/results/dev3_shape_gpt-6.1-sol_full_fixed.jsonl",
+      "summary": "atlas/eval/results/dev3_shape_gpt-6.1-sol_full_fixed.md"
+    },
+    "denominator_40": {
+      "arms": [
+        {
+          "arm": "browser-use",
+          "pass": 37,
+          "n": 40,
+          "wrong": 0,
+          "median_s": 13.3,
+          "mean_s": 14.6,
+          "p90_s": 23.3,
+          "usd_per_task": 0.0154
+        },
+        {
+          "arm": "Atlas first write (phase A)",
+          "pass": 36,
+          "n": 40,
+          "wrong": 0,
+          "median_s": 14.9,
+          "mean_s": 15.8,
+          "p90_s": 24.1,
+          "usd_per_task": 0.0179,
+          "calls_per_task": 2.27
+        },
+        {
+          "arm": "Atlas reworded (phase B)",
+          "pass": 36,
+          "n": 38,
+          "wrong": 0,
+          "median_s": 4.2,
+          "mean_s": 7.3,
+          "p90_s": 13.9,
+          "usd_per_task": 0.0089,
+          "calls_per_task": 1.87
+        },
+        {
+          "arm": "Atlas new value (phase C)",
+          "pass": 30,
+          "n": 33,
+          "wrong": 0,
+          "median_s": 8.1,
+          "mean_s": 12.8,
+          "p90_s": 22,
+          "usd_per_task": 0.0152,
+          "calls_per_task": 2.12
+        },
+        {
+          "arm": "Atlas exact repeat (phase D)",
+          "pass": 35,
+          "n": 40,
+          "wrong": 1,
+          "median_s": 1.4,
+          "mean_s": 3.6,
+          "p90_s": 7.1,
+          "usd_per_task": 0.0012,
+          "calls_per_task": 0.25,
+          "zero_call_rows": 33
+        }
+      ]
+    },
+    "denominator_38": {
+      "browser_use": {
+        "pass": 37,
+        "n": 38
+      },
+      "atlas_first": {
+        "pass": 36,
+        "n": 38
+      },
+      "atlas_repeat": {
+        "pass": 35,
+        "n": 38
+      }
+    },
+    "derived": {
+      "repeat_vs_first_write_median_speedup": "10.6×",
+      "repeat_vs_browser_use_median_speedup": "9.5×",
+      "repeat_vs_browser_use_cost_ratio": "12.5×"
+    },
+    "replay_bench": {
+      "source": "atlas/eval/results/replay_bench.jsonl",
+      "summary": "atlas/eval/results/replay_bench.md",
+      "model_calls": 0,
+      "configs": [
+        {
+          "id": "cold_media",
+          "config": "Cold browser, media on",
+          "pass": "70/70",
+          "needs_model": 4,
+          "http_rows": 0,
+          "median_s": 2.2,
+          "mean_s": 4.07,
+          "p90_s": 6.72
+        },
+        {
+          "id": "cold",
+          "config": "Cold browser",
+          "pass": "70/70",
+          "needs_model": 4,
+          "http_rows": 0,
+          "median_s": 2.09,
+          "mean_s": 2.91,
+          "p90_s": 5.3
+        },
+        {
+          "id": "warm",
+          "config": "Warm browser",
+          "pass": "70/70",
+          "needs_model": 4,
+          "http_rows": 0,
+          "median_s": 0.94,
+          "mean_s": 1.68,
+          "p90_s": 3.61
+        },
+        {
+          "id": "warm_http",
+          "config": "Warm browser + HTTP",
+          "pass": "70/70",
+          "needs_model": 4,
+          "http_rows": 20,
+          "median_s": 0.73,
+          "mean_s": 1.61,
+          "p90_s": 3.58
+        }
+      ]
+    }
+  },
+  "architecture": {
+    "nightly_replay_tasks": 102,
+    "replay_library": "atlas/eval/replay_lib.json",
+    "workflow": ".github/workflows/nightly-replay.yml",
+    "roadmap_not_built": [
+      "Model triager routing every task (retrieve / adapt / map+write / look / abstain)",
+      "Automatic self-improvement loop (today an engineer applies general fixes from escalation records)",
+      "Vision: screenshots to the model",
+      "Signed-in write actions with receipts",
+      "Desktop (UIA/AX/AT-SPI), mobile, closed apps"
+    ]
+  }
+}

@@ -1,0 +1,41 @@
+<!doctype html>
+<title>Search inventory</title>
+<main>
+  <h1>Inventory search</h1>
+  <form id="inventory-search">
+    <label for="query">Search parts</label>
+    <input id="query" name="q" type="search">
+    <button type="submit">Search</button>
+  </form>
+  <label for="category">Category</label>
+  <select id="category">
+    <option value="">All categories</option>
+    <option value="plumbing">Plumbing</option>
+    <option value="electrical">Electrical</option>
+  </select>
+  <ul id="search-results" aria-label="Search results"></ul>
+</main>
+<script>
+  const products = [
+    ["Plumbing adapter", "plumbing"], ["Electrical adapter", "electrical"], ["Plumbing gasket", "plumbing"]
+  ];
+  const form = document.querySelector("#inventory-search");
+  const category = document.querySelector("#category");
+  const results = document.querySelector("#search-results");
+  let query = "";
+  function render() {
+    results.replaceChildren();
+    for (const [name, type] of products) {
+      if (!name.toLowerCase().includes(query) || (category.value && category.value !== type)) continue;
+      const li = document.createElement("li");
+      li.textContent = name;
+      results.append(li);
+    }
+  }
+  form.addEventListener("submit", event => {
+    event.preventDefault();
+    query = form.elements.q.value.toLowerCase();
+    render();
+  });
+  category.addEventListener("change", render);
+</script>

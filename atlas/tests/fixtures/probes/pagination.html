@@ -1,0 +1,19 @@
+<!doctype html>
+<title>Inventory pages</title>
+<main>
+  <h1>Inventory</h1>
+  <ul id="inventory"><li><a href="pagination.html?page=1">Amber wrench</a></li></ul>
+  <nav aria-label="Pagination"><a class="next-page" rel="next" href="?page=2">Next</a></nav>
+</main>
+<script>
+  const page = new URLSearchParams(location.search).get("page");
+  if (page === "2") {
+    document.querySelector("#inventory a").textContent = "Cobalt wrench";
+    document.querySelector("#inventory a").href = "?page=3";
+    document.querySelector(".next-page").remove();
+  } else if (page === "3") {
+    document.querySelector("h1").textContent = "Cobalt wrench details";
+    document.querySelector("#inventory").remove();
+    document.querySelector("nav").remove();
+  }
+</script>

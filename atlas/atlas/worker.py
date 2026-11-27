@@ -32,7 +32,11 @@ def _serve() -> None:
             reply = {"ok": False}
             saved = {k: os.environ.get(k) for k in req.get("env", {})}
             try:
-                os.environ.update({k: v for k, v in req.get("env", {}).items() if v is not None})
+                for k, v in req.get("env", {}).items():  # None: unset for this run (no value left from an earlier one)
+                    if v is None:
+                        os.environ.pop(k, None)
+                    else:
+                        os.environ[k] = v
                 src = open(req["path"], encoding="utf-8").read()
                 ns = {"__name__": "atlas_script", "__file__": req["path"]}
                 buf = io.StringIO()

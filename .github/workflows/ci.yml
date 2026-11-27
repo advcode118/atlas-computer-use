@@ -11,10 +11,47 @@ concurrency:
   cancel-in-progress: true
 
 jobs:
+  investor-stats:
+    name: Investor stats (fixtures + production build)
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    env:
+      NEXT_TELEMETRY_DISABLED: "1"
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+          cache: npm
+      - run: npm ci
+      - run: npm run test:stats
+      - run: npm run build
+      - name: Verify the production page
+        run: |
+          node node_modules/next/dist/bin/next start --hostname 127.0.0.1 --port 3123 &
+          server_pid=$!
+          trap 'kill "$server_pid"' EXIT
+          curl --fail --silent --show-error --retry 10 --retry-connrefused --retry-delay 1 http://localhost:3123/ -o /dev/null
+          npm run verify:stats
+
   offline:
     name: Offline checks (ruff + pytest)
     runs-on: ubuntu-latest
     timeout-minutes: 20
+    services:
+      postgres:
+        image: postgres:16
+        env:
+          POSTGRES_USER: atlas
+          POSTGRES_PASSWORD: atlas
+          POSTGRES_DB: atlas_test
+        options: >-
+          --health-cmd "pg_isready -U atlas -d atlas_test"
+          --health-interval 5s
+          --health-timeout 5s
+          --health-retries 10
+        ports:
+          - 5432/tcp
     steps:
       - uses: actions/checkout@v4
         with:
@@ -27,10 +64,12 @@ jobs:
       - uses: actions/setup-node@v4
         with:
           node-version: "22"
-      - run: pip install -e '.[dev]'
+      - run: pip install -e '.[dev]' -r atlas/requirements-postgres.txt
       - run: python -m playwright install --with-deps chromium
       - run: ruff check .
       - run: pytest -q bench/test_harness.py tests
       - name: Atlas tests
         working-directory: atlas
+        env:
+          ATLAS_TEST_PG_URL: postgresql://atlas:atlas@127.0.0.1:${{ job.services.postgres.ports[5432] }}/atlas_test
         run: python -m pytest -q tests

@@ -1,0 +1,22 @@
+<!doctype html>
+<title>Find an appointment</title>
+<main>
+  <h1>Appointments</h1>
+  <form id="appointment-form">
+    <label for="office">Office</label>
+    <select id="office" name="office">
+      <option value="north">North desk</option>
+      <option value="west">West desk</option>
+    </select>
+    <label for="arrival">Arrival date</label>
+    <input id="arrival" name="arrival" type="date" required>
+    <button type="submit">Show availability</button>
+  </form>
+  <p id="availability" role="status"></p>
+</main>
+<script>
+  const params = new URLSearchParams(location.search);
+  if (params.get("office") === "west" && params.get("arrival") === "2030-03-05") {
+    document.querySelector("#availability").textContent = "Two slots available";
+  }
+</script>

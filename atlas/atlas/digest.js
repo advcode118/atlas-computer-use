@@ -80,12 +80,16 @@
       for (const d of sample.querySelectorAll('*')) {
         const t = txt(d);
         const tag = d.tagName.toLowerCase();
+        const cell = sample.tagName === 'TR' && d.parentElement === sample && (tag === 'td' || tag === 'th');
         const hasAttr = d.getAttribute('title') || d.getAttribute('alt') || d.getAttribute('href');
         if (!t && !hasAttr && !d.className) continue;
-        if (d.children.length > 2 && tag !== 'a') continue;
-        const rel = one(d);
+        if (d.children.length > 2 && tag !== 'a' && !cell) continue;
+        let rel = one(d);
         if (fseen.has(rel)) continue;
-        if (sample.querySelectorAll(rel).length !== 1) continue;
+        if (sample.querySelectorAll(rel).length !== 1) {
+          if (!cell) continue;
+          rel = `:scope > ${tag}:nth-child(${d.cellIndex + 1})`;
+        }
         fseen.add(rel);
         fields.push({ rel, tag, text: cut(t, 60), title: d.getAttribute('title') || undefined, href: d.getAttribute('href') ? cut(d.getAttribute('href'), 80) : undefined,
           cls: d.className && typeof d.className === 'string' ? cut(d.className, 40) : undefined });
@@ -142,17 +146,73 @@
   // Forms. Many demo/SPA pages put inputs in a <div>, not a <form>: treat main as a pseudo-form if it has 2+ inputs outside forms.
   const formEls = [...document.querySelectorAll('form')].filter((f) => vis(f));
   const loose = [...main.querySelectorAll('input, select, textarea')].filter((i) => !i.closest('form') && i.type !== 'hidden' && vis(i));
-  if (loose.length >= 2) formEls.push(main);
+  // The pseudo-form is the smallest element holding all those inputs and a button (a booking widget <div>), not the
+  // whole of main: main's first button can be a carousel dot or a cookie banner.
+  if (loose.length >= 2) {
+    let box = loose[0].parentElement;
+    while (box && box !== main && !loose.every((i) => box.contains(i))) box = box.parentElement;
+    while (box && box !== main && !box.querySelector('button, input[type=submit], input[type=image]')) box = box.parentElement;
+    formEls.push(box && main.contains(box) ? box : main);
+  }
+  // The form's submit control, by priority. One querySelector with a selector list returns the first match in DOM
+  // order, so a type=button helper ("use my location") placed before the real submit button used to win. The DOM
+  // .type property is used (case-insensitive; a <button> with no or an invalid type is a submit), and a visible
+  // control beats a hidden duplicate (mobile/desktop copies).
+  const submitOf = (f) => {
+    const all = [...f.querySelectorAll('button, input')].filter((b) => (b.tagName === 'BUTTON' && b.type !== 'reset') || ['submit', 'image', 'button'].includes(b.type));
+    const isSubmit = (b) => b.type === 'submit' || b.type === 'image';
+    const said = (b) => !!((b.innerText || b.value || '').trim());  // a labelled control beats an icon-only one
+    const tiers = [(b) => isSubmit(b) && vis(b) && said(b), (b) => isSubmit(b) && vis(b),
+      (b) => b.tagName === 'BUTTON' && vis(b) && said(b), (b) => b.tagName === 'BUTTON' && vis(b), (b) => vis(b),
+      isSubmit, (b) => b.tagName === 'BUTTON', () => true];
+    for (const t of tiers) {
+      const b = all.find(t);
+      if (b) return b;
+    }
+    return null;
+  };
+  // Widget hints for inputs that are not typed into plainly (general, no site names): a read-only input whose
+  // value comes from a calendar popup next to it, and a text box with an autocomplete list next to it.
+  const dayCells = (root) => [...root.querySelectorAll('td, span, button, div, a, [role=gridcell]')]
+    .filter((e) => /^\d{1,2}$/.test((e.textContent || '').trim()) && e.children.length === 0).length;
+  // the input's own wrappers only: at most 3 levels up, never above its <form> or <body>, at most 400 nodes each
+  const near = (i, test) => { let p = i.parentElement;
+    for (let k = 0; k < 3 && p && p !== document.body; k++, p = p.parentElement) {
+      const hit = [...p.querySelectorAll('*')].slice(0, 400).find((e) => !e.contains(i) && test(e));
+      if (hit) return hit;
+      if (p.tagName === 'FORM') break;
+    }
+    return null; };
+  const calLike = (e) => ['DIV', 'TABLE', 'TBODY', 'SECTION'].includes(e.tagName) && e.getElementsByTagName('*').length < 600
+    && dayCells(e) >= 28 && dayCells(e) <= 45;
+  const widgetOf = (i) => {
+    if (i.tagName === 'SELECT') {
+      const ph = [...i.options].find((o) => o.disabled && (o.selected || o.hidden));
+      return ph ? {kind: 'select', placeholder: cut(ph.text, 20)} : null;
+    }
+    if (i.readOnly && !['hidden', 'checkbox', 'radio', 'submit', 'button'].includes(i.type)) {
+      const cal = near(i, calLike);
+      return {kind: cal ? 'datepicker' : 'readonly', popup: cal ? uniq(cal) : null};
+    }
+    if (['text', 'search', ''].includes(i.type)) {
+      const lid = i.getAttribute('aria-controls') || i.getAttribute('aria-owns') || i.getAttribute('list');
+      const lst = lid ? document.getElementById(lid)
+        : near(i, (e) => e.tagName !== 'INPUT' && /autocomplete|typeahead|suggest|listbox|combobox/i.test((e.id || '') + ' ' + (e.className || '') + ' ' + (e.getAttribute('role') || '')));
+      if (lst || i.getAttribute('role') === 'combobox' || i.getAttribute('aria-autocomplete'))
+        return {kind: 'typeahead', popup: lst ? uniq(lst) : null};
+    }
+    return null;
+  };
   out.forms = formEls.map((f) => ({
     sel: uniq(f), method: (f.getAttribute('method') || 'get').toLowerCase(), action: f.getAttribute('action') || '',
     inputs: [...f.querySelectorAll('input, select, textarea')].filter((i) => i.type !== 'hidden').slice(0, 24).map((i) => ({
       sel: uniq(i), visible: vis(i), name: i.name || '', id: i.id || '', type: i.type || i.tagName.toLowerCase(), placeholder: i.placeholder || '', aria: i.getAttribute('aria-label') || '',
       label: cut(((i.labels && i.labels[0] && txt(i.labels[0])) || (i.closest('label') && txt(i.closest('label'))) || ''), 50),
       value: (i.type === 'radio' || i.type === 'checkbox') ? (i.value || '') : '',
-      options: i.tagName === 'SELECT' ? [...i.options].slice(0, 15).map((o) => cut(o.text, 30)) : undefined })),
+      options: i.tagName === 'SELECT' ? [...i.options].filter((o) => !(o.disabled && o.hidden)).slice(0, 15).map((o) => cut(o.text, 30) + (o.disabled ? ' (disabled)' : '')) : undefined,
+      readonly: !!i.readOnly, widget: widgetOf(i) })),
     hidden: [...f.querySelectorAll('input[type=hidden]')].slice(0, 6).map((i) => [i.name, cut(i.value || '', 30)]),
-    submit: (() => { const b = f.querySelector('button[type=submit], input[type=submit], button:not([type]), button, input[type=button]'); return b ? uniq(b) : null; })(),
-    submit_text: (() => { const b = f.querySelector('button[type=submit], input[type=submit], button:not([type]), button, input[type=button]'); return b ? cut(txt(b) || b.value || '', 30) : null; })(),
+    ...((b) => ({ submit: b ? uniq(b) : null, submit_text: b ? cut(txt(b) || b.value || '', 30) : null }))(submitOf(f)),
   }));
 
   // Link groups: links bucketed by a GENERAL container selector (same on every instance of a template),

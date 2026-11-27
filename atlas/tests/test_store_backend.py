@@ -28,16 +28,6 @@ MAP = {"site": "s.org", "base_url": "https://s.org/", "site_actions": [],
        "links": [{"url": "https://s.org/category/poetry_23/index.html", "texts": ["Poetry"]}]}
 
 
-def _pg_available():
-    if not PG_ADMIN:
-        return "set ATLAS_TEST_PG_URL to run the Postgres variant"
-    try:
-        import psycopg  # noqa: F401
-    except ImportError as e:
-        return f"psycopg not importable: {e}"
-    return None
-
-
 @pytest.fixture(params=["sqlite", "pg"])
 def backend(request, tmp_path, monkeypatch):
     monkeypatch.setattr(store, "EXPORT", tmp_path / "maps")
@@ -48,9 +38,8 @@ def backend(request, tmp_path, monkeypatch):
         monkeypatch.setattr(store, "DB_URL", None)
         yield "sqlite"
         return
-    why = _pg_available()
-    if why:
-        pytest.skip(why)
+    if not PG_ADMIN:
+        pytest.skip("set ATLAS_TEST_PG_URL to run the Postgres variant")
     import psycopg
     name = f"atlas_t_{uuid.uuid4().hex[:10]}"
     with psycopg.connect(PG_ADMIN, autocommit=True) as a:

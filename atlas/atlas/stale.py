@@ -1,6 +1,8 @@
 """Staleness by inspecting beneath the page: per template, load fresh instances and check (1) every stored selector,
-(2) the DOM fingerprint, (3) JSON endpoint shapes. Status: fresh | drift | broken. Then heal: re-map only the
-broken templates into a new CANDIDATE version, activate it only if it verifies; the old version stays for rollback."""
+(2) the DOM fingerprint, (3) JSON endpoint shapes. Status: fresh | drift | broken. An endpoint that does not answer
+(timeout, unreachable) or answers 5xx is an outage, not drift: those rows are site_down | unreachable (siteprobe
+vocabulary), never broken. Then heal: re-map only the broken templates into a new CANDIDATE version, activate it
+only if it verifies; the old version stays for rollback."""
 from __future__ import annotations
 
 import json
@@ -86,6 +88,16 @@ def check_template(m, t, page) -> dict:
             "missing_optional": sorted({x for p in pages for x in p["missing_optional"]}), "problems": problems}
 
 
+def _outage_status(e: Exception) -> str:
+    """site_down | unreachable | broken: an outage is the site's state, not drift in the map."""
+    import urllib.error
+    if isinstance(e, urllib.error.HTTPError):
+        return "site_down" if e.code >= 500 else "broken"
+    if isinstance(e, (urllib.error.URLError, TimeoutError, ConnectionError, OSError)):
+        return "unreachable"
+    return "broken"  # answered but unparsable, etc: the endpoint itself drifted
+
+
 def check_endpoints(m) -> list[dict]:
     out = []
     for a in m.get("site_actions", []):
@@ -99,7 +111,7 @@ def check_endpoints(m) -> list[dict]:
             same = json_shape(body).keys() == (a.get("endpoint_shape") or {}).keys() if isinstance(body, dict) else False
             out.append({"action": a["name"], "status": "fresh" if same else "broken", "keys": list(body)[:8] if isinstance(body, dict) else None})
         except Exception as e:
-            out.append({"action": a["name"], "status": "broken", "error": str(e)[:120]})
+            out.append({"action": a["name"], "status": _outage_status(e), "error": str(e)[:120]})
     return out
 
 
