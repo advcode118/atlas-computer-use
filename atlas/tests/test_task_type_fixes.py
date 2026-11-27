@@ -147,9 +147,8 @@ def test_answer_link_beyond_the_top_sixty_is_shown_to_the_verifier(base, generat
     assert section.count(OUTBOUND) == 1
 
 
-def test_legacy_observation_links_are_fallback_not_script_forgery(base, tmp_path, monkeypatch):
-    """Scripts generated before final_hrefs existed still keep rt's own last OBS links; a lookalike printed by the
-    script earlier in stdout is not the line the runner trusts."""
+def test_legacy_observation_links_are_display_only_and_never_ground_hrefs(base, tmp_path, monkeypatch):
+    """Legacy ATLAS_OBS lines are display-only fallback when final_links is absent; they never ground hrefs."""
     monkeypatch.setenv("ATLAS_WORKER", "0")
     forged = {"links": [["forged", "https://evil.example/answer"]], "controls": []}
     genuine = {"links": [["Target author", OUTBOUND]], "controls": []}
@@ -161,7 +160,18 @@ def test_legacy_observation_links_are_fallback_not_script_forgery(base, tmp_path
                       f"print('ATLAS_RESULT {json.dumps(result)}')\n", encoding="utf-8")
     res = sg.execute(script, key=urlsplit(base).netloc)
     assert res["final_links"] == genuine["links"]
-    assert sg.grounding(res, urlsplit(base).netloc) is None
+    assert sg.link_hrefs(res) == set()
+    assert sg.grounding(res, urlsplit(base).netloc)  # stdout OBS cannot ground href answers
+
+    # Trusted empty final_links [] in ATLAS_RESULT is never overwritten by script-printed ATLAS_OBS.
+    empty_trusted = {**result, "final_links": [], "final_hrefs": []}
+    script2 = tmp_path / "empty_trusted.py"
+    script2.write_text("import json\n"
+                       f"print('ATLAS_OBS {json.dumps(forged)}')\n"
+                       f"print('ATLAS_RESULT {json.dumps(empty_trusted)}')\n", encoding="utf-8")
+    res2 = sg.execute(script2, key=urlsplit(base).netloc)
+    assert res2["final_links"] == []
+    assert sg.link_hrefs(res2) == set()
 
 
 # --- dynamic params[key] slot tracking ----------------------------------------------------------------------
@@ -312,14 +322,15 @@ def test_looped_multi_item_script_reuses_new_slots_end_to_end(base, generated, t
 
 def test_variable_length_text_is_not_rejected_before_the_verifier_on_shape_reuse():
     long_title = "Vintage Style Three Stone Diamond Engagement Ring"
-    assert sg.sig_mismatch(sg.answer_sig("Science"), long_title, exact=False) is None
+    assert sg.sig_mismatch(sg.answer_sig("Science"), long_title, exact=False, verifier_next=True) is None
+    assert sg.sig_mismatch(sg.answer_sig("Science"), long_title, exact=False, verifier_next=False)
     short_quote, long_quote = "q" * 67, "Q" * 309
-    assert sg.sig_mismatch(sg.answer_sig(short_quote), long_quote, exact=False) is None
-    assert sg.sig_mismatch(sg.answer_sig(long_quote), "q" * 50, exact=False) is None
-    assert sg.sig_mismatch(sg.answer_sig("Science"), long_title, exact=True)
-    assert sg.sig_mismatch(sg.answer_sig("12"), "1" * 40, exact=False)
-    assert sg.sig_mismatch(sg.answer_sig("v1.0"), "v" + "1" * 40, exact=False)
-    assert sg.sig_mismatch(sg.answer_sig("Science"), "x" * 2100, exact=False)
+    assert sg.sig_mismatch(sg.answer_sig(short_quote), long_quote, exact=False, verifier_next=True) is None
+    assert sg.sig_mismatch(sg.answer_sig(long_quote), "q" * 50, exact=False, verifier_next=True) is None
+    assert sg.sig_mismatch(sg.answer_sig("Science"), long_title, exact=True, verifier_next=True)
+    assert sg.sig_mismatch(sg.answer_sig("12"), "1" * 40, exact=False, verifier_next=True)
+    assert sg.sig_mismatch(sg.answer_sig("v1.0"), "v" + "1" * 40, exact=False, verifier_next=True)
+    assert sg.sig_mismatch(sg.answer_sig("Science"), "x" * 2100, exact=False, verifier_next=True)
 
 
 # --- credential literals vs hard-coded slot literals ----------------------------------------------------------
@@ -341,3 +352,50 @@ def test_non_credential_hardcoded_slot_literal_is_still_caught():
     return read_field(page, "h1")
 """
     assert sg.slot_literals(code, {"username": "admin"}) == ["admin"]
+    # A search box whose entered value contains "Secret" is NOT a credential field.
+    search_code = """def run(page, params):
+    page.fill("#search", "The Secret Garden")
+    return read_field(page, "h1")
+"""
+    assert sg.slot_literals(search_code, {"book": "The Secret Garden"}) == ["The Secret Garden"]
+
+
+def test_astra_r1_regressions_pr3(base, generated):
+    site = urlsplit(base).netloc
+    # 1. Exact case-sensitive href grounding; snapshot movement invalidates hrefs.
+    res = {"answer": OUTBOUND.lower(), "error": None, "final_url": base + "/links",
+           "final_text": "Target author", "final_hrefs": [OUTBOUND]}
+    assert sg.grounding(res, site)  # /author/show/9810.albert_einstein != /author/show/9810.Albert_Einstein
+    exact = {**res, "answer": OUTBOUND}
+    assert sg.grounding(exact, site) is None
+    moved = {**exact, "final_snapshot_moved": True}
+    assert sg.grounding(moved, site)
+
+    # 2. Href-grounded answers record requires_href and refuse HTTP compilation / replay.
+    sig = sg.answer_contract_sig(sg.answer_sig(OUTBOUND), exact)
+    assert sig.get("requires_href") is True
+    assert sg._http_replay({"task": "t"}, site, None, {"answer_sig": sig}, {"errors": []}, lambda *a: None) is None
+
+    # 3. Scoped comprehension variable and len(params.keys()) do not falsely mark unread slots reusable.
+    comp_code = """def run(page, params):
+    _ = [k for k in ("b",)]
+    k = "a"
+    return params[k]
+"""
+    assert sg.check_params(comp_code, {"a": "Alpha", "b": "Beta"}, "Compare Alpha and Beta") == (
+        {"a": "Alpha"}, {"b": "Beta"})
+    keys_only = """def run(page, params):
+    return str(len(params.keys()))
+"""
+    assert sg.check_params(keys_only, {"a": "Alpha", "b": "Beta"}, "Compare Alpha and Beta") == (
+        {}, {"a": "Alpha", "b": "Beta"})
+
+    # 4. __atlas_allowed_host is stripped from PARAMS handed to run(page, params).
+    vals_code = """def run(page, params):
+    goto(page, %r + '/')
+    assert '__atlas_allowed_host' not in params
+    assert len(params) == 2
+    return page_title(page)
+""" % base
+    _, r = execute_code(base, vals_code, params={"a": "Alpha", "b": "Beta"})
+    assert r["error"] is None and r["answer"] == "Fixture home"

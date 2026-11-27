@@ -524,24 +524,39 @@ def _final_link_pairs(res: dict) -> list[tuple[str, str]]:
     return out
 
 
+def _exact_href(u) -> str | None:
+    if not isinstance(u, str):
+        return None
+    s = u.strip()
+    if not s or any(ch.isspace() for ch in s):
+        return None
+    return s if s.lower().startswith(("http://", "https://")) else None
+
+
 def _answer_link_lines(res: dict, shown: list[tuple[str, str]]) -> list[str]:
     ans = res.get("answer")
     values = [v for v in ans.values() if isinstance(v, str)] if isinstance(ans, dict) else [str(ans or "")]
-    shown_hrefs = {fold(h) for _, h in shown}
+    shown_hrefs = {h for _, h in shown}
     text_by_href = {}
     for text, href in _final_link_pairs(res):
-        text_by_href.setdefault(fold(href), text)
+        text_by_href.setdefault(href, text)
+    candidates = set()
+    for u in res.get("final_hrefs") or []:
+        h = _exact_href(u)
+        if h:
+            candidates.add(h)
+    for _, href in _final_link_pairs(res):
+        h = _exact_href(href)
+        if h:
+            candidates.add(h)
     lines, seen = [], set()
     for value in values:
-        f = fold(value)
-        if not f or f in shown_hrefs or f in seen:
+        h = _exact_href(value)
+        if not h or h in shown_hrefs or h in seen or h not in candidates:
             continue
-        matched = next((str(u).strip() for u in res.get("final_hrefs") or []
-                        if isinstance(u, str) and fold(u) == f), None)
-        if matched:
-            text = text_by_href.get(f, "")
-            lines.append(f"  [{text}] {matched}" if text else f"  {matched}")
-            seen.add(f)
+        text = text_by_href.get(h, "")
+        lines.append(f"  [{text}] {h}" if text else f"  {h}")
+        seen.add(h)
     return lines
 
 
@@ -576,18 +591,27 @@ def download_values(res: dict) -> set[str]:
 
 
 def link_hrefs(res: dict) -> set[str]:
-    """Folded absolute http(s) link URLs Atlas read from the final DOM. Membership is an exact full-URL test."""
+    """Exact absolute http(s) link URLs Atlas read from the live final DOM (trusted ATLAS_RESULT only).
+    Case and characters are preserved verbatim; legacy stdout ATLAS_OBS links never ground answers."""
+    if res.get("final_snapshot_moved") is True:
+        return set()
     out = set()
-
-    def add(u) -> None:
-        if isinstance(u, str) and u.strip().lower().startswith(("http://", "https://")):
-            out.add(fold(u.strip()))
-
     for u in res.get("final_hrefs") or []:
-        add(u)
-    for _, href in _final_link_pairs(res):
-        add(href)
+        h = _exact_href(u)
+        if h:
+            out.add(h)
     return out
+
+
+def _href_grounded(v: str, res: dict) -> bool:
+    h = _exact_href(v)
+    return bool(h) and h in link_hrefs(res)
+
+
+def _answer_uses_href(ans, res: dict) -> bool:
+    if isinstance(ans, dict):
+        return any(isinstance(v, str) and _href_grounded(v, res) for v in ans.values())
+    return isinstance(ans, str) and _href_grounded(ans, res)
 
 
 def evidence_error(res: dict, site: str) -> str | None:
@@ -666,7 +690,7 @@ def _evidence_grounded(v: str, quotes: set[str]) -> bool:
 
 def _grounded(v: str, res: dict, page: str, dl: set[str]) -> bool:
     f = fold(v)
-    return f in page or f == fold(res.get("final_title")) or f in dl or f in link_hrefs(res)
+    return f in page or f == fold(res.get("final_title")) or f in dl or _href_grounded(v, res)
 
 
 def grounding(res: dict, site: str) -> str | None:
@@ -730,7 +754,7 @@ def apply_quote(res: dict, vj: dict) -> None:
     span = vj.get("answer_span")
     span = span.strip() if isinstance(span, str) else ""
     if span and (fold(span) in fold(page_text(res)) or fold(span) in download_values(res)
-                 or fold(span) in link_hrefs(res)):
+                 or _href_grounded(span, res)):
         res["answer"] = span
 
 
@@ -746,7 +770,7 @@ def off_site_urls(code: str, site: str) -> list[str]:
 
 def check_params(code: str, params, task_text: str) -> tuple[dict, dict]:
     """Split the writer's slots into (kept, fixed). A slot is kept only if its value is verbatim in the task AND the
-    code reads it by name, directly (params["k"] / params.get("k")) or through a simple constant-key loop/variable.
+    code reads it by name, directly (params["k"] / params.get("k")) or through a scoped constant-key loop/variable.
     Anything else is FIXED: the script still answers this task, it just is not reusable for other values of that
     slot. Slot problems never reject a script (on 20 Nov rejecting them cost 4 of 40 dev3 tasks); a reused slot
     value is always checked by the verifier anyway."""
@@ -755,7 +779,7 @@ def check_params(code: str, params, task_text: str) -> tuple[dict, dict]:
     clean = {k.strip(): v.strip() for k, v in params.items() if isinstance(k, str) and isinstance(v, str)
              and k.strip() and v.strip()}
     tree = ast.parse(code)
-    read = set()
+    read: set[str] = set()
     reads_all = False
 
     def is_params(node) -> bool:
@@ -765,14 +789,6 @@ def check_params(code: str, params, task_text: str) -> tuple[dict, dict]:
         return (isinstance(node, ast.Call) and isinstance(node.func, ast.Attribute)
                 and node.func.attr in methods and is_params(node.func.value))
 
-    def iterates_params(node) -> bool:
-        if is_params(node):
-            return True
-        if params_call(node, {"keys", "values", "items"}):
-            return True
-        return (isinstance(node, ast.Call) and isinstance(node.func, ast.Name)
-                and node.func.id in {"list", "tuple", "set", "sorted"} and node.args and is_params(node.args[0]))
-
     def constant_strings(node) -> set[str]:
         if isinstance(node, ast.Constant):
             return {node.value} if isinstance(node.value, str) else set()
@@ -780,11 +796,7 @@ def check_params(code: str, params, task_text: str) -> tuple[dict, dict]:
             return set().union(*(constant_strings(x) for x in node.elts)) if node.elts else set()
         return set()
 
-    scalar: dict[str, set[str]] = {}       # name -> constant strings it may hold
-    iterable: dict[str, set[str]] = {}     # name -> constant strings iterating it may yield
-    dict_values: dict[str, set[str]] = {}  # name -> constant strings dict.values() may yield
-
-    def iter_strings(node) -> set[str]:
+    def iter_strings(node, iterable: dict[str, set[str]], dict_values: dict[str, set[str]]) -> set[str]:
         if isinstance(node, (ast.List, ast.Tuple, ast.Set)):
             return constant_strings(node)
         if isinstance(node, ast.Dict):
@@ -793,7 +805,7 @@ def check_params(code: str, params, task_text: str) -> tuple[dict, dict]:
             return set(iterable.get(node.id, set()))
         if (isinstance(node, ast.Call) and isinstance(node.func, ast.Name)
                 and node.func.id in {"list", "tuple", "set", "sorted"} and node.args):
-            return iter_strings(node.args[0])
+            return iter_strings(node.args[0], iterable, dict_values)
         if isinstance(node, ast.Call) and isinstance(node.func, ast.Attribute) and isinstance(node.func.value, ast.Name):
             if node.func.attr == "keys":
                 return set(iterable.get(node.func.value.id, set()))
@@ -801,62 +813,143 @@ def check_params(code: str, params, task_text: str) -> tuple[dict, dict]:
                 return set(dict_values.get(node.func.value.id, set()))
         return set()
 
-    def add(target: str, values: set[str], table: dict[str, set[str]]) -> bool:
-        new = values - table.setdefault(target, set())
-        table[target] |= values
-        return bool(new)
+    def iterates_params_keys(node) -> bool:
+        if is_params(node) or params_call(node, {"keys"}):
+            return True
+        return (isinstance(node, ast.Call) and isinstance(node.func, ast.Name)
+                and node.func.id in {"list", "tuple", "set", "sorted"} and node.args
+                and (is_params(node.args[0]) or params_call(node.args[0], {"keys"})))
 
-    def bind_once(node) -> bool:
-        changed = False
-        target = value = None
-        if isinstance(node, ast.Assign) and len(node.targets) == 1 and isinstance(node.targets[0], ast.Name):
-            target, value = node.targets[0].id, node.value
-        elif isinstance(node, ast.AnnAssign) and isinstance(node.target, ast.Name):
-            target, value = node.target.id, node.value
-        if target is not None and value is not None:
-            if isinstance(value, ast.Constant) and isinstance(value.value, str):
-                changed |= add(target, {value.value}, scalar)
-            elif isinstance(value, ast.Name):
-                changed |= add(target, set(scalar.get(value.id, set())), scalar)
-                changed |= add(target, set(iterable.get(value.id, set())), iterable)
-                changed |= add(target, set(dict_values.get(value.id, set())), dict_values)
-            elif isinstance(value, (ast.List, ast.Tuple, ast.Set)):
-                changed |= add(target, constant_strings(value), iterable)
-            elif (isinstance(value, ast.Call) and isinstance(value.func, ast.Name)
-                  and value.func.id in {"list", "tuple", "set", "sorted"} and value.args):
-                changed |= add(target, iter_strings(value), iterable)
-            elif isinstance(value, ast.Dict):
-                keys = set().union(*(constant_strings(k) for k in value.keys if k is not None)) if value.keys else set()
-                vals = set().union(*(constant_strings(v) for v in value.values)) if value.values else set()
-                changed |= add(target, keys, iterable)
-                changed |= add(target, vals, dict_values)
-        if isinstance(node, (ast.For, ast.AsyncFor, ast.comprehension)) and isinstance(node.target, ast.Name):
-            changed |= add(node.target.id, iter_strings(node.iter), scalar)
-        return changed
-
-    # Bindings are flow-insensitive but deliberately narrow: only constant strings in simple assignments and
-    # for/comprehension headers. Unknown expressions never make a slot reusable.
-    changed = True
-    while changed:
-        changed = False
-        for n in ast.walk(tree):
-            changed |= bind_once(n)
-
-    for n in ast.walk(tree):
-        if isinstance(n, ast.Subscript) and is_params(n.value):
-            if isinstance(n.slice, ast.Constant):
-                read.add(n.slice.value)
-            elif isinstance(n.slice, ast.Name):
-                read |= scalar.get(n.slice.id, set())
-        if params_call(n, {"get"}) and n.args:
-            if isinstance(n.args[0], ast.Constant):
-                read.add(n.args[0].value)
-            elif isinstance(n.args[0], ast.Name):
-                read |= scalar.get(n.args[0].id, set())
-        if params_call(n, {"values", "items", "keys"}):
+    def scan_expr(node, scalar: dict[str, set[str]], iterable: dict[str, set[str]],
+                  dict_values: dict[str, set[str]], param_key_vars: set[str]) -> None:
+        nonlocal reads_all
+        if node is None:
+            return
+        if isinstance(node, (ast.ListComp, ast.SetComp, ast.GeneratorExp, ast.DictComp)):
+            c_scalar = {k: set(v) for k, v in scalar.items()}
+            c_pk = set(param_key_vars)
+            for gen in node.generators:
+                scan_expr(gen.iter, c_scalar, iterable, dict_values, c_pk)
+                if isinstance(gen.target, ast.Name):
+                    if iterates_params_keys(gen.iter):
+                        c_pk.add(gen.target.id)
+                        c_scalar.pop(gen.target.id, None)
+                    else:
+                        c_pk.discard(gen.target.id)
+                        c_scalar[gen.target.id] = iter_strings(gen.iter, iterable, dict_values)
+                for cond in gen.ifs:
+                    scan_expr(cond, c_scalar, iterable, dict_values, c_pk)
+            if isinstance(node, ast.DictComp):
+                scan_expr(node.key, c_scalar, iterable, dict_values, c_pk)
+                scan_expr(node.value, c_scalar, iterable, dict_values, c_pk)
+            else:
+                scan_expr(node.elt, c_scalar, iterable, dict_values, c_pk)
+            return
+        if isinstance(node, ast.Subscript) and is_params(node.value):
+            if isinstance(node.slice, ast.Constant) and isinstance(node.slice.value, str):
+                read.add(node.slice.value)
+            elif isinstance(node.slice, ast.Name):
+                if node.slice.id in param_key_vars:
+                    reads_all = True
+                else:
+                    read.update(scalar.get(node.slice.id, set()))
+        if params_call(node, {"get"}) and node.args:
+            if isinstance(node.args[0], ast.Constant) and isinstance(node.args[0].value, str):
+                read.add(node.args[0].value)
+            elif isinstance(node.args[0], ast.Name):
+                if node.args[0].id in param_key_vars:
+                    reads_all = True
+                else:
+                    read.update(scalar.get(node.args[0].id, set()))
+        if params_call(node, {"values", "items"}):
             reads_all = True
-        if isinstance(n, (ast.For, ast.AsyncFor, ast.comprehension)) and iterates_params(n.iter):
-            reads_all = True
+        for child in ast.iter_child_nodes(node):
+            scan_expr(child, scalar, iterable, dict_values, param_key_vars)
+
+    def scan_stmts(stmts, scalar: dict[str, set[str]], iterable: dict[str, set[str]],
+                   dict_values: dict[str, set[str]], param_key_vars: set[str]) -> None:
+        for stmt in stmts:
+            if isinstance(stmt, (ast.FunctionDef, ast.AsyncFunctionDef)):
+                scan_stmts(stmt.body, {k: set(v) for k, v in scalar.items()},
+                           {k: set(v) for k, v in iterable.items()},
+                           {k: set(v) for k, v in dict_values.items()}, set(param_key_vars))
+                continue
+            if isinstance(stmt, (ast.For, ast.AsyncFor)):
+                scan_expr(stmt.iter, scalar, iterable, dict_values, param_key_vars)
+                b_scalar = {k: set(v) for k, v in scalar.items()}
+                b_pk = set(param_key_vars)
+                if isinstance(stmt.target, ast.Name):
+                    if iterates_params_keys(stmt.iter):
+                        b_pk.add(stmt.target.id)
+                        b_scalar.pop(stmt.target.id, None)
+                    else:
+                        b_pk.discard(stmt.target.id)
+                        b_scalar[stmt.target.id] = iter_strings(stmt.iter, iterable, dict_values)
+                scan_stmts(stmt.body, b_scalar, {k: set(v) for k, v in iterable.items()},
+                           {k: set(v) for k, v in dict_values.items()}, b_pk)
+                scan_stmts(stmt.orelse, scalar, iterable, dict_values, param_key_vars)
+                continue
+            if isinstance(stmt, ast.If):
+                scan_expr(stmt.test, scalar, iterable, dict_values, param_key_vars)
+                scan_stmts(stmt.body, {k: set(v) for k, v in scalar.items()},
+                           {k: set(v) for k, v in iterable.items()},
+                           {k: set(v) for k, v in dict_values.items()}, set(param_key_vars))
+                scan_stmts(stmt.orelse, {k: set(v) for k, v in scalar.items()},
+                           {k: set(v) for k, v in iterable.items()},
+                           {k: set(v) for k, v in dict_values.items()}, set(param_key_vars))
+                continue
+            if isinstance(stmt, ast.While):
+                scan_expr(stmt.test, scalar, iterable, dict_values, param_key_vars)
+                scan_stmts(stmt.body, scalar, iterable, dict_values, param_key_vars)
+                scan_stmts(stmt.orelse, scalar, iterable, dict_values, param_key_vars)
+                continue
+            if isinstance(stmt, (ast.With, ast.AsyncWith)):
+                for item in stmt.items:
+                    scan_expr(item.context_expr, scalar, iterable, dict_values, param_key_vars)
+                scan_stmts(stmt.body, scalar, iterable, dict_values, param_key_vars)
+                continue
+            if isinstance(stmt, ast.Try):
+                scan_stmts(stmt.body, scalar, iterable, dict_values, param_key_vars)
+                for h in stmt.handlers:
+                    scan_stmts(h.body, scalar, iterable, dict_values, param_key_vars)
+                scan_stmts(stmt.orelse, scalar, iterable, dict_values, param_key_vars)
+                scan_stmts(stmt.finalbody, scalar, iterable, dict_values, param_key_vars)
+                continue
+            target = value = None
+            if isinstance(stmt, ast.Assign) and len(stmt.targets) == 1 and isinstance(stmt.targets[0], ast.Name):
+                target, value = stmt.targets[0].id, stmt.value
+            elif isinstance(stmt, ast.AnnAssign) and isinstance(stmt.target, ast.Name):
+                target, value = stmt.target.id, stmt.value
+            if value is not None:
+                scan_expr(value, scalar, iterable, dict_values, param_key_vars)
+            else:
+                scan_expr(stmt, scalar, iterable, dict_values, param_key_vars)
+            if target is not None and value is not None:
+                param_key_vars.discard(target)
+                scalar.pop(target, None)
+                iterable.pop(target, None)
+                dict_values.pop(target, None)
+                if isinstance(value, ast.Constant) and isinstance(value.value, str):
+                    scalar[target] = {value.value}
+                elif isinstance(value, ast.Name):
+                    if value.id in scalar:
+                        scalar[target] = set(scalar[value.id])
+                    if value.id in iterable:
+                        iterable[target] = set(iterable[value.id])
+                    if value.id in dict_values:
+                        dict_values[target] = set(dict_values[value.id])
+                elif isinstance(value, (ast.List, ast.Tuple, ast.Set)):
+                    iterable[target] = constant_strings(value)
+                elif (isinstance(value, ast.Call) and isinstance(value.func, ast.Name)
+                      and value.func.id in {"list", "tuple", "set", "sorted"} and value.args):
+                    iterable[target] = iter_strings(value, iterable, dict_values)
+                elif isinstance(value, ast.Dict):
+                    iterable[target] = (set().union(*(constant_strings(k) for k in value.keys if k is not None))
+                                        if value.keys else set())
+                    dict_values[target] = (set().union(*(constant_strings(v) for v in value.values))
+                                           if value.values else set())
+
+    scan_stmts(tree.body, {}, {}, {}, set())
     if reads_all:
         read |= set(clean)
     kept = {k: v for k, v in clean.items() if k in read and fold(v) in fold(task_text)}
@@ -888,11 +981,16 @@ def _slot_skip(code_tree) -> set[int]:
                 skip.add(id(n.args[0]))
             if n.func.attr == "get_by_role" and n.args:
                 skip.add(id(n.args[0]))
-            if n.func.attr in ENTER and any(isinstance(c, ast.Constant) and isinstance(c.value, str)
-                                            and CREDENTIAL.search(c.value) for c in ast.walk(n)):
+            if n.func.attr in ENTER:
                 vals = [k.value for k in n.keywords if k.arg in ("value", "text")] or n.args[-1:]
-                for value in vals:
-                    skip |= {id(c) for c in ast.walk(value) if isinstance(c, ast.Constant)}
+                val_ids = {id(v) for v in vals}
+                target_nodes = [n.func.value] + [a for a in n.args if id(a) not in val_ids] + [
+                    k.value for k in n.keywords if k.arg not in ("value", "text")
+                ]
+                if any(isinstance(c, ast.Constant) and isinstance(c.value, str) and CREDENTIAL.search(c.value)
+                       for tn in target_nodes for c in ast.walk(tn)):
+                    for value in vals:
+                        skip |= {id(c) for c in ast.walk(value) if isinstance(c, ast.Constant)}
         if isinstance(n, ast.Dict):
             skip |= {id(k) for k in n.keys if k is not None}
         if isinstance(n, ast.Raise):
@@ -983,6 +1081,8 @@ def answer_contract_sig(sig: dict, res: dict) -> dict:
         out["computation_op"] = _canonical_computation_op(comp.get("op"))
     if res.get("evidence") or comp is not None:
         out["requires_evidence"] = True
+    if _answer_uses_href(res.get("answer"), res):
+        out["requires_href"] = True
     return out
 
 
@@ -1005,6 +1105,8 @@ def contract_mismatch(sig: dict, res: dict) -> str | None:
         got = _canonical_computation_op(comp.get("op"))
         if got != _canonical_computation_op(want):
             return f"computation op changed: {got!r} vs verified {_canonical_computation_op(want)!r}"
+    if sig.get("requires_href") and not _answer_uses_href(res.get("answer"), res):
+        return "replayed observation lacks required link href"
     return None
 
 
@@ -1076,14 +1178,14 @@ def apply_fix(ans, fix: dict, page: str):
     return ans, None
 
 
-def sig_mismatch(sig: dict, ans, exact: bool) -> str | None:
+def sig_mismatch(sig: dict, ans, exact: bool, verifier_next: bool = False) -> str | None:
     """None if the answer has the verified answer's form. exact = same task again (tight), else a new slot value."""
     if sig and "fields" in sig:
         if not isinstance(ans, dict) or set(ans) != set(sig["fields"]):
             return f"answer fields changed: {sorted(ans) if isinstance(ans, dict) else 'single value'} " \
                    f"vs verified {sorted(sig['fields'])}"
         for k, s in sig["fields"].items():
-            why = sig_mismatch(s, ans[k], exact)
+            why = sig_mismatch(s, ans[k], exact, verifier_next=verifier_next)
             if why:
                 return f"field {k!r}: {why}"
         return None
@@ -1096,7 +1198,7 @@ def sig_mismatch(sig: dict, ans, exact: bool) -> str | None:
         return f"answer form changed: {s['lead']!r}..{s['trail']!r} vs verified {sig['lead']!r}..{sig['trail']!r}"
     if (exact and s["kind"] != sig["kind"]) or {s["kind"], sig["kind"]} == {"number", "text"}:
         return f"answer kind changed: {s['kind']} vs verified {sig['kind']}"
-    if not exact and s["kind"] == "text" and sig["kind"] == "text":
+    if not exact and verifier_next and s["kind"] == "text" and sig["kind"] == "text":
         lo, hi = 1, max(2000, 10 * sig["len"])  # titles/quotes vary widely; the verifier runs next on shape reuse
     else:
         lo, hi = (0.5 * sig["len"], 2 * sig["len"] + 8) if exact else (0.25 * sig["len"], 4 * sig["len"] + 20)
@@ -1141,7 +1243,7 @@ def reuse_check(res: dict, site: str, m: dict | None, entry: dict, exact: bool, 
         # the accepted form. Only a caller that runs the verifier next may defer the form check to its quote
         # (verified_sig_check); a zero-call check (drift sweep, HTTP replay) keeps the strict raw check.
         return None
-    return sig_mismatch(entry.get("answer_sig") or {}, res.get("answer"), exact)
+    return sig_mismatch(entry.get("answer_sig") or {}, res.get("answer"), exact, verifier_next=verifier_next)
 
 
 def verified_sig_check(entry: dict, ans, exact: bool) -> str | None:
@@ -1149,7 +1251,7 @@ def verified_sig_check(entry: dict, ans, exact: bool) -> str | None:
     sig = entry.get("answer_sig") or {}
     fix = sig.get("fix") or {}
     trims = fix.get("trim") or any((f or {}).get("trim") for f in (fix.get("fields") or {}).values())
-    return sig_mismatch(sig, ans, exact) if fix.get("verify_always") or trims else None
+    return sig_mismatch(sig, ans, exact, verifier_next=True) if fix.get("verify_always") or trims else None
 
 
 def write_file(site: str, task_text: str, code: str, shot: int) -> Path:
@@ -1167,7 +1269,8 @@ def write_file(site: str, task_text: str, code: str, shot: int) -> Path:
 
 # The model scripts also report what was on the final page (links, buttons) so a repair is written with eyes open.
 OBS_MAIN = '''
-PARAMS = json.loads(__import__("os").environ.get("ATLAS_PARAMS") or "{}")
+_RAW_PARAMS = json.loads(__import__("os").environ.get("ATLAS_PARAMS") or "{}")
+PARAMS = {k: v for k, v in _RAW_PARAMS.items() if k != "__atlas_allowed_host"}
 
 
 def _run_obs(page):
@@ -1573,8 +1676,8 @@ def maybe_compile(site: str, task_text: str, path: str, res: dict, wait: bool = 
                   binding: dict | None = None) -> None:
     """After a browser run that passed the reuse checks: try to compile an HTTP replay, off the task's clock."""
     if store.compiled_for(site, task_text) or not isinstance(res.get("answer"), str) or res.get("downloads") \
-            or res.get("evidence") or res.get("computation"):
-        return  # HTTP replay cannot reproduce multi-page evidence capture or deterministic recomputation
+            or res.get("evidence") or res.get("computation") or _answer_uses_href(res.get("answer"), res):
+        return  # HTTP replay cannot reproduce multi-page evidence capture, recomputation, or href extraction
 
     def work():
         try:
@@ -1594,8 +1697,9 @@ def maybe_compile(site: str, task_text: str, path: str, res: dict, wait: bool = 
 def _http_replay(task, site, m, ix, out, tick):
     """Exact repeat over plain HTTP. Returns an accepted result, or None (browser path follows). Every
     CANARY_EVERY-th use also runs the browser: out["canary"] is set and the caller compares the answers."""
-    if contract_requires_evidence(ix.get("answer_sig") or {}):
-        return None  # HTTP replay cannot reproduce live evidence capture or deterministic recomputation
+    ix_sig = ix.get("answer_sig") or {}
+    if contract_requires_evidence(ix_sig) or ix_sig.get("requires_href"):
+        return None  # HTTP replay cannot reproduce live evidence capture, recomputation, or href extraction
     expected_sha = exact_binding_sha(ix)
     cx = store.compiled_for(site, task["task"], expected_binding_sha=expected_sha)
     if not cx:
@@ -1864,7 +1968,14 @@ def solve_script(task: dict, model: str, max_writes: int = 3, verify_model: str 
                     expected["expected_code_sha"] = entry["shape_code_sha"]
                 if "shape_map_version" in entry:
                     expected["expected_map_version"] = entry["shape_map_version"]
-                accepted_sig = answer_contract_sig(entry.get("answer_sig") or {}, res)
+                base_sig = entry.get("answer_sig") or {}
+                if how in ("shape", "intent", "intent_host", "patched"):
+                    task_sig = dict(answer_sig(res["answer"]))
+                    if base_sig.get("fix"):
+                        task_sig["fix"] = base_sig["fix"]
+                else:
+                    task_sig = base_sig
+                accepted_sig = answer_contract_sig(task_sig, res)
                 indexed = store.index_task(site, task["task"], entry["key"], params or {}, accepted_sig, **expected)
                 if indexed is False:
                     out["errors"].append("not indexed: the shape changed while this task was being solved")
@@ -1923,6 +2034,12 @@ def solve_script(task: dict, model: str, max_writes: int = 3, verify_model: str 
                 return None
             entry = {**entry, "template": None}  # the source map's page kind means nothing here
             path = str(write_file(site, task["task"], new_code, "intent"))
+        else:
+            try:
+                guard(code, task["task"])
+            except GuardError as e:
+                out["errors"].append(f"intent {entry['key']} guard refused: {e}")
+                return None
         params = {**entry.get("fixed", {}), **params}
         out["match"] = {"key": entry["key"], "params": params, "reason": f"intent ({mode})", "by": "intent"}
         res = run(path, params)
@@ -2071,6 +2188,13 @@ def solve_script(task: dict, model: str, max_writes: int = 3, verify_model: str 
                     hit, params, why = _match(task, shapes, model, spend)
                     by = "model"
             out["match"] = {"key": hit and hit["key"], "params": params, "reason": why, "by": by}
+            if hit:
+                try:
+                    guard(_code_of(hit["path"]), task["task"])
+                except GuardError as e:
+                    store.shape_used(site, hit["key"], False)
+                    out["errors"].append(f"shape {hit['key']} guard refused: {e}")
+                    hit = None
             if hit:
                 params = {**hit.get("fixed", {}), **params}
                 use = None

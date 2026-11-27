@@ -740,13 +740,14 @@ PAGE_TEXT_JS = r"""() => {
 FINAL_LINKS_JS = r"""() => {
   const root = document.querySelector("main, [role=main], #content, article") || document.body;
   const vis = (e) => { const r = e.getBoundingClientRect(); return r.width > 0 && r.height > 0; };
-  const all = [...document.querySelectorAll("a[href]")].filter(vis);
+  const isHttp = (a) => /^https?:\/\//i.test(a.href || "") || /^https?:\/\//i.test((a.getAttribute("href") || "").trim());
+  const all = [...document.querySelectorAll("a[href]")].filter((a) => vis(a) && isHttp(a));
   const ordered = [...all.filter((a) => root.contains(a)), ...all.filter((a) => !root.contains(a))].slice(0, 500);
   const links = [];
   const hrefs = [];
   const seen = new Set();
   for (const a of ordered) {
-    const abs = a.href || "";
+    const abs = (a.href || "").trim();
     const raw = (a.getAttribute("href") || "").trim();
     const absOk = /^https?:\/\//i.test(abs);
     const rawOk = /^https?:\/\//i.test(raw);
@@ -760,7 +761,7 @@ FINAL_LINKS_JS = r"""() => {
       }
     }
   }
-  return {links, hrefs};
+  return {links, hrefs, url: location.href};
 }"""
 
 
@@ -1357,7 +1358,9 @@ def run_in_browser(browser, run):
                 out["evidence"] = evidence
             if computation:
                 out["computation"] = computation
-        out["final_url"] = page.url
+        snap_url = page.url
+        out["final_url"] = snap_url
+        out["final_snapshot_moved"] = False
         try:
             # Same page read as the CU harness (headings first, then main||body innerText, 200,000 chars =
             # PAGE_TEXT_GRADE_CAP) so both arms are graded on identical text. Prompts cap it themselves
@@ -1387,10 +1390,18 @@ def run_in_browser(browser, run):
             out["final_text"] = ""
         try:
             link_data = page.evaluate(FINAL_LINKS_JS)
-            out["final_links"] = link_data.get("links") or []
-            out["final_hrefs"] = link_data.get("hrefs") or []
+            link_url = link_data.get("url") or page.url
+            if link_url != snap_url or page.url != snap_url:
+                out["final_snapshot_moved"] = True
+                out["final_url"] = page.url
+                out["final_links"] = []
+                out["final_hrefs"] = []
+            else:
+                out["final_links"] = link_data.get("links") or []
+                out["final_hrefs"] = link_data.get("hrefs") or []
         except Exception:
-            pass
+            out["final_links"] = []
+            out["final_hrefs"] = []
         with __import__("contextlib").suppress(Exception):
             page.evaluate("() => 0")  # a round trip, so a pending __atlasCommitBlocked callback has been delivered
         if blocked:
