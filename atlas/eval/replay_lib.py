@@ -7,7 +7,7 @@ exists (CI).
 export reads a library DB READ-ONLY and writes, per indexed task, exactly what globe's lookups need
 (store.indexed_task -> shapes_for -> active version; reuse_check -> store.get map, shape template, answer_sig):
   sites:  site -> {active map version, map sha}. The map itself is NOT copied: import reads the committed export
-          atlas/maps/<site>/v<N>.json and checks its sha against the DB's.
+          atlas/maps/<encoded-site>/v<N>.json (or a legacy unencoded export) and checks its sha against the DB's.
   shapes: shape rows (shape, template, slots, fixed, answer_sig, example_task, fingerprint) + the verified script.
           A script is a committed atlas/generated path when that file is byte-identical to the DB source, else the
           DB source itself as deduplicated chunks (each script reassembled with "\\n\\n\\n" and sha256-checked).
@@ -32,7 +32,7 @@ from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 
-from atlas import store  # noqa: E402
+from atlas import auth, store  # noqa: E402
 
 ATLAS = Path(__file__).resolve().parents[1]  # .../atlas (holds maps/ and generated/)
 REPO = ATLAS.parent
@@ -60,6 +60,15 @@ def _repo_script(path: str | None, atlas: Path) -> Path | None:
     return f if f.is_file() else None
 
 
+def _map_file(atlas: Path, site: str, version: int) -> Path:
+    """The encoded map export path, falling back to a pre-encoding unencoded export when present."""
+    encoded = auth.export_dir(atlas / "maps", site) / f"v{version}.json"
+    if encoded.is_file():
+        return encoded
+    legacy = atlas / "maps" / site / f"v{version}.json"
+    return legacy if legacy.is_file() else encoded
+
+
 def export(db: Path, out: Path, atlas: Path = ATLAS) -> dict:
     db = Path(db)
     if not db.is_file():
@@ -84,7 +93,7 @@ def _export(c: sqlite3.Connection, out: Path, atlas: Path) -> dict:
         if "#" in site:
             site_ok[site] = "signed_in_tasks"
             continue
-        f = atlas / "maps" / site / f"v{v}.json"
+        f = _map_file(atlas, site, v)
         try:
             ok = map_sha(json.loads(f.read_text(encoding="utf-8"))) == sha
         except (OSError, ValueError):
@@ -157,7 +166,7 @@ def import_(lib_path: Path, into: Path, atlas: Path = ATLAS, scripts_dir: Path |
     for site, s in lib["sites"].items():
         if "#" in site:
             raise LibError(f"signed-in site {site} in a portable library")
-        f = atlas / "maps" / site / f"v{s['map_version']}.json"
+        f = _map_file(atlas, site, s["map_version"])
         if not f.is_file():
             raise LibError(f"map {f} is not in the tree")
         m = json.loads(f.read_text(encoding="utf-8"))

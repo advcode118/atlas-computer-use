@@ -22,7 +22,7 @@ import sqlite3
 import sys
 import threading
 import time
-from contextlib import contextmanager
+from contextlib import contextmanager, suppress
 from pathlib import Path
 
 from . import auth
@@ -38,6 +38,27 @@ EXPORT_PRIVATE = Path(os.environ.get("ATLAS_EXPORT_PRIVATE", Path(__file__).reso
 def _export_dir(site: str) -> Path:
     root = EXPORT_PRIVATE if auth.SEP in site else EXPORT  # signed-in maps hold personal data: never in maps/
     return auth.export_dir(root, site)
+
+
+def _atomic_write_text(path: Path, text: str) -> None:
+    """Write through a uniquely created sibling temp file, then atomically replace the destination."""
+    path.parent.mkdir(parents=True, exist_ok=True)
+    for _ in range(100):
+        tmp = path.with_name(f".{path.name}.{os.getpid()}.{threading.get_ident()}.{time.time_ns()}.tmp")
+        try:
+            fd = os.open(tmp, os.O_WRONLY | os.O_CREAT | os.O_EXCL, 0o600)
+        except FileExistsError:
+            continue
+        try:
+            with os.fdopen(fd, "w", encoding="utf-8", newline="") as fh:
+                fh.write(text)
+            os.replace(tmp, path)
+        except BaseException:
+            with suppress(OSError):
+                tmp.unlink()
+            raise
+        return
+    raise FileExistsError(f"could not create temporary export file beside {path}")
 
 
 SCHEMA = """
@@ -370,7 +391,7 @@ def save(site: str, m: dict, parent: int | None, notes: list[str], cost: float, 
                    json.dumps(notes), json.dumps(diff), cost))
         _event(c, site, v, "saved", status)
     out.mkdir(parents=True, exist_ok=True)
-    out.joinpath(f"v{v}.json").write_text(json.dumps(m, indent=1), encoding="utf-8")
+    _atomic_write_text(out.joinpath(f"v{v}.json"), json.dumps(m, indent=1))
     return v
 
 
@@ -415,9 +436,7 @@ def save_look_candidate(site, prepare) -> int:
                       (sha, body, site, v))
         _event(c, site, v, "look_discoveries", str(added))
         out.mkdir(parents=True, exist_ok=True)
-        temp = out / f"v{v}.json.tmp"
-        temp.write_text(json.dumps(m, indent=1), encoding="utf-8")
-        temp.replace(out / f"v{v}.json")
+        _atomic_write_text(out / f"v{v}.json", json.dumps(m, indent=1))
         return added
 
 

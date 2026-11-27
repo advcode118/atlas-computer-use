@@ -203,10 +203,12 @@ def _spider_cookies(site: str, state: str) -> dict | None:
     from .sites import registrable
     host, _port = parse_authority(site)  # cookie domain matching must never see a :port suffix
     try:
-        ipaddress.ip_address(host)
+        ip = ipaddress.ip_address(host)
         cookie_host = host
+        browser_domain = f"[{ip.compressed}]" if ip.version == 6 else "." + cookie_host
     except ValueError:
         cookie_host = registrable(host)
+        browser_domain = "." + cookie_host
     user, provider = state.split("@", 1)
     store = EncryptedSessionStore(db, key)
     try:
@@ -215,8 +217,7 @@ def _spider_cookies(site: str, state: str) -> dict | None:
         store.close()
     if not jar:
         return None
-    dom = "." + cookie_host
-    return {"cookies": [{"name": k, "value": v, "domain": dom, "path": "/", "secure": True, "httpOnly": True,
+    return {"cookies": [{"name": k, "value": v, "domain": browser_domain, "path": "/", "secure": True, "httpOnly": True,
                          "sameSite": "Lax"} for k, v in jar.items()], "origins": []}
 
 

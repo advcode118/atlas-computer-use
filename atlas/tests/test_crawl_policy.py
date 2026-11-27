@@ -345,3 +345,93 @@ def test_iframe_redirect_does_not_strip_seed_robots_exemption():
         assert result["errors"] == []
         assert server.url + "/start" in {page["url"] for page in result["pages"]}
         assert "/frame-final" in server.paths
+
+
+class _AllowAllRobots:
+    def allowed(self, _url):
+        return True
+
+
+def _landing_rejection(url, page_url):
+    return crawl.probe_landing_rejection(url, page_url, re.compile(r"^https?://"), re.compile(r"(?!)"),
+                                         _AllowAllRobots())
+
+
+@pytest.mark.parametrize("page_url,landing_url", [
+    ("https://foo.github.io/start", "https://bar.github.io/results"),
+    ("https://foo.com.br/start", "https://bar.com.br/results"),
+    ("https://foo.herokuapp.com/start", "https://bar.herokuapp.com/results"),
+    ("https://example.com/start", "https://sub.example.com/results"),
+])
+def test_probe_boundary_is_exact_host_not_registrable_suffix(page_url, landing_url):
+    assert _landing_rejection(landing_url, page_url) == "outside probe host"
+
+
+@pytest.mark.parametrize("page_url,landing_url", [
+    ("https://example.com/start", "https://example.com/results"),
+    ("https://www.example.com/start", "https://example.com/results"),
+    ("https://example.com/start", "https://www.example.com/results"),
+])
+def test_probe_boundary_allows_exact_host_and_www_variant(page_url, landing_url):
+    assert _landing_rejection(landing_url, page_url) is None
+
+
+def test_scripted_popup_navigation_is_blocked_before_redirect_chain(monkeypatch):
+    monkeypatch.setattr(crawl.CrawlRequestPolicy, "_close_popup_page", lambda _self, _popup: None)
+    seen = []
+    guard = crawl.CrawlRequestPolicy._route_guard
+
+    def spy(self, route):
+        if route.request.is_navigation_request() and route.request.url.endswith("/popup-hop"):
+            seen.append(route.request.url)
+        return guard(self, route)
+
+    monkeypatch.setattr(crawl.CrawlRequestPolicy, "_route_guard", spy)
+    body = ('<script>const w = window.open("about:blank", "popup"); w.location = "/popup-hop";</script>'
+            '<h1>Main</h1>')
+    routes = {
+        "/start": ("html", page_html(body)),
+        "/popup-hop": ("redirect", "/logout"),
+        "/logout": ("html", page_html("<h1>Logged out</h1>")),
+    }
+    with PolicyServer(routes) as server:
+        result = run_crawl(server.url, cfg_for(server.url, deny=r"/logout(?:/|$|\?)"))
+        assert result["errors"] == []
+        assert seen == [server.url + "/popup-hop"]
+        assert "/popup-hop" not in server.paths
+        assert "/logout" not in server.paths
+
+
+def test_cross_origin_iframe_inside_allow_list_is_blocked_before_network():
+    with PolicyServer({"/frame": ("html", page_html("<h1>Frame</h1>"))}) as target:
+        body = f'<h1>Main</h1><iframe src="{target.url}/frame"></iframe>'
+        with PolicyServer({"/start": ("html", page_html(body))}) as main_server:
+            cfg = cfg_for(main_server.url, allow=r"^http://127\.0\.0\.1:\d+/")
+            result = run_crawl(main_server.url, cfg)
+            assert result["errors"] == []
+            assert target.paths == []
+
+
+def test_same_origin_iframe_redirect_is_checked_through_redirect_completion():
+    routes = {
+        "/start": ("html", page_html('<h1>Main</h1><iframe src="/frame-hop"></iframe>')),
+        "/frame-hop": ("redirect", "/logout"),
+        "/logout": ("html", page_html("<h1>Logged out</h1>")),
+    }
+    with PolicyServer(routes) as server:
+        result = run_crawl(server.url, cfg_for(server.url, deny=r"/logout(?:/|$|\?)"))
+        assert result["errors"] == []
+        assert "/frame-hop" in server.paths
+        assert "/logout" not in server.paths
+
+
+def test_blocked_login_subframe_does_not_raise_signed_out():
+    routes = {
+        "/start": ("html", page_html('<h1>Account</h1><iframe src="/login"></iframe>')),
+        "/login": ("html", page_html('<form><input type="password" name="password"></form>')),
+    }
+    with PolicyServer(routes) as server:
+        result = run_crawl(server.url, cfg_for(server.url, deny=auth.LOGGED_IN_DENY, signed_in=True))
+        assert result["errors"] == []
+        assert "/login" not in server.paths
+        assert server.url + "/start" in {page["url"] for page in result["pages"]}

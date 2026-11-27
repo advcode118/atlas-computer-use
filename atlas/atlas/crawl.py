@@ -15,7 +15,6 @@ from urllib.robotparser import RobotFileParser
 from playwright.sync_api import sync_playwright
 
 from .auth import LOGGED_IN_DENY, LOGIN_URL, ctx_kwargs, logged_out
-from .sites import registrable
 
 DIGEST_JS = (Path(__file__).parent / "digest.js").read_text(encoding="utf-8")
 UA = "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Safari/537.36"  # browser tier = plain Chrome UA, same as the CU harness
@@ -106,7 +105,7 @@ def _canonical_url(url: str) -> str:
 
 
 def _probe_site_key(url: str):
-    """Registrable site for DNS names; exact origin for localhost and IPs (where a port is a different service)."""
+    """Strict probe host for DNS names (www. aside); exact origin for localhost and IPs."""
     try:
         p = urlparse(url)
         host = (p.hostname or "").lower().rstrip(".")
@@ -125,7 +124,7 @@ def _probe_site_key(url: str):
         if exact:
             default_port = 443 if scheme == "https" else 80
             return ("origin", scheme, host, port or default_port)
-        return ("site", registrable(host))
+        return ("host", host[4:] if host.startswith("www.") else host)
     except Exception:
         return ("invalid", urldefrag(url)[0])
 
@@ -135,8 +134,20 @@ def _same_probe_site(a: str, b: str) -> bool:
     return ka[0] != "invalid" and ka == kb
 
 
-def _same_registrable(a: str, b: str) -> bool:
-    return _same_probe_site(a, b)
+def _origin(url: str):
+    try:
+        p = urlparse(url)
+        scheme = p.scheme.lower()
+        host = (p.hostname or "").lower().rstrip(".")
+        if scheme not in ("http", "https") or not host:
+            return None
+        try:
+            port = p.port
+        except ValueError:
+            return None
+        return scheme, host, port or (443 if scheme == "https" else 80)
+    except Exception:
+        return None
 
 
 class _CombinedDeny:
@@ -166,12 +177,12 @@ def _policy_rejection_reason(method: str, url: str, allow, deny, robots: "Robots
 
 def probe_landing_rejection(url: str, page_url: str, allow, deny, robots: "Robots"):
     if not _same_probe_site(url, page_url):
-        return "outside registrable site"
+        return "outside probe host"
     return _policy_rejection_reason("GET", url, allow, deny, robots)
 
 
 class CrawlRequestPolicy:
-    """Per-page Chromium request policy. CDP sees every document redirect hop; Playwright routes do not."""
+    """CDP covers main-target and same-origin-frame redirects; popups and cross-origin frames never navigate."""
 
     DOCUMENT_PATTERNS = [{"urlPattern": "*", "resourceType": "Document", "requestStage": "Request"}]
     PROBE_PATTERNS = DOCUMENT_PATTERNS + [
@@ -227,7 +238,7 @@ class CrawlRequestPolicy:
     def document_rejection(self, method: str, url: str, redirected: bool, *, main_frame: bool,
                            consume_seed=True):
         if self.probe_origin and not _same_probe_site(url, self.probe_origin):
-            return "outside registrable site"
+            return "outside probe host"
         robots_required = True
         if (main_frame and self._seed_exemption_pending and not redirected and method.upper() == "GET"
                 and _canonical_url(url) == self.seed_canonical):
@@ -246,15 +257,15 @@ class CrawlRequestPolicy:
         return _policy_rejection_reason("GET", urldefrag(url)[0], self.allow, self.deny, self.robots,
                                         robots_required=not unredirected_seed)
 
-    def _record_blocked(self, url: str) -> None:
+    def _record_blocked(self, url: str, *, main_frame=False) -> None:
         self.blocked_document = url
         self.blocked_documents.append(url)
-        if (self.signed_in and LOGIN_URL.search(url) and self.navigation_origin
+        if (main_frame and self.signed_in and LOGIN_URL.search(url) and self.navigation_origin
                 and not LOGIN_URL.search(self.navigation_origin)):
             self.signed_out = True
 
     def _route_guard(self, route) -> None:
-        """Context-wide first-hop guard for targets the page CDP session may not cover (especially popups)."""
+        """First-hop guard for targets the page CDP session may not cover through redirect completion."""
         block = False
         blocked_url = None
         try:
@@ -273,14 +284,24 @@ class CrawlRequestPolicy:
                     blocked_url = url
                 else:
                     if frame != self.page.main_frame:
-                        reason = self.document_rejection(method, url, False, main_frame=False, consume_seed=False)
-                        if reason:
+                        try:
+                            parent = frame.parent_frame
+                        except Exception:
+                            parent = None
+                        parent_url = getattr(parent, "url", "") if parent is not None else ""
+                        base_url = parent_url if _origin(parent_url) else self.document_url
+                        if parent is None or _origin(url) != _origin(base_url):
                             block = True
                             blocked_url = url
+                        else:
+                            reason = self.document_rejection(method, url, False, main_frame=False, consume_seed=False)
+                            if reason:
+                                block = True
+                                blocked_url = url
         except Exception:
             block = True
         if blocked_url:
-            self._record_blocked(blocked_url)
+            self._record_blocked(blocked_url, main_frame=False)
         with contextlib.suppress(Exception):
             route.abort() if block else route.continue_()
 
@@ -290,7 +311,8 @@ class CrawlRequestPolicy:
         except Exception:
             req = event.get("request") or {}
             if event.get("resourceType") == "Document":
-                self._record_blocked(urldefrag(req.get("url", ""))[0])
+                self._record_blocked(urldefrag(req.get("url", ""))[0],
+                                     main_frame=event.get("frameId") == self.main_frame_id)
             self._fail(event)
 
     def _handle_request(self, event) -> None:
@@ -303,7 +325,10 @@ class CrawlRequestPolicy:
         if resource_type == "Document":
             if redirected and main_frame:
                 self.saw_redirect = True
-            allowed = self.document_allowed(method, url, redirected, main_frame=main_frame)
+            if not main_frame and _origin(url) != _origin(self.document_url):
+                allowed = False
+            else:
+                allowed = self.document_allowed(method, url, redirected, main_frame=main_frame)
         elif self.probing and resource_type in ("XHR", "Fetch"):
             allowed = method == "GET"
         else:
@@ -315,7 +340,7 @@ class CrawlRequestPolicy:
             self._continue(event)
             return
         if resource_type == "Document":
-            self._record_blocked(url)
+            self._record_blocked(url, main_frame=main_frame)
         self._fail(event)
 
     def _continue(self, event) -> None:

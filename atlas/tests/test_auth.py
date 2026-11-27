@@ -160,3 +160,59 @@ def test_spider_cookie_lookup_never_uses_port_in_hostname(tmp_path, monkeypatch)
     assert got["cookies"][0]["domain"] == ".example.com"
     assert calls == ["example.com"]
     assert all(":" not in domain for domain in calls)
+
+
+def test_export_write_replaces_destination_link_instead_of_following(tmp_path, monkeypatch):
+    monkeypatch.setattr(store, "DB", tmp_path / "t.db")
+    monkeypatch.setattr(store, "EXPORT", tmp_path / "maps")
+    monkeypatch.setattr(store, "EXPORT_PRIVATE", tmp_path / "private")
+    out = auth.export_dir(store.EXPORT, "example.com")
+    out.mkdir(parents=True)
+    outside = tmp_path / "outside.json"
+    outside.write_text("sentinel", encoding="utf-8")
+    destination = out / "v1.json"
+    try:
+        destination.symlink_to(outside)
+    except OSError:
+        os.link(outside, destination)  # Windows without symlink privilege: a hardlink still proves no in-place write
+    store.save("example.com", {"site": "example.com", "templates": [], "connectors": []}, None, [], 0.0)
+    assert outside.read_text(encoding="utf-8") == "sentinel"
+    assert not os.path.samefile(destination, outside)
+    assert json.loads(destination.read_text(encoding="utf-8"))["version"] == 1
+    if os.name != "nt":
+        assert destination.stat().st_mode & 0o777 == 0o600
+    assert [p.name for p in out.iterdir()] == ["v1.json"]
+
+
+def test_spider_ipv6_cookie_domain_is_bracketed_and_lookup_stays_portless(tmp_path, monkeypatch):
+    monkeypatch.setattr(auth, "AUTH_DIR", tmp_path)
+    monkeypatch.setenv("SPIDER_SESSION_DB", str(tmp_path / "sessions.db"))
+    monkeypatch.setenv("SPIDER_SESSION_KEY", "test-key")
+    monkeypatch.syspath_prepend(str(auth.ROOT.parent / "spider" / "src"))
+    import spider.store.sessions as sessions
+
+    calls = []
+
+    class FakeStore:
+        def __init__(self, db, key):
+            pass
+
+        def get(self, user, domain, provider):
+            calls.append(domain)
+            return {"session": "1"} if domain == "::1" else None
+
+        def close(self):
+            pass
+
+    monkeypatch.setattr(sessions, "EncryptedSessionStore", FakeStore)
+    got = auth.storage_state("[::1]:8443", "alice@provider")
+    assert calls == ["::1"]
+    assert got["cookies"][0]["domain"] == "[::1]"
+
+    pw = pytest.importorskip("playwright.sync_api")
+    with pw.sync_playwright() as p:
+        browser = p.chromium.launch(headless=True)
+        context = browser.new_context()
+        context.add_cookies(got["cookies"])
+        assert context.cookies()[0]["domain"] == "[::1]"
+        browser.close()
