@@ -1,0 +1,15 @@
+<!doctype html>
+<title>Activity feed</title>
+<main>
+  <h1>Activity feed</h1>
+  <ul id="activity-feed"><li>Initial check-in</li><li>Truck assigned</li><li>In transit</li></ul>
+  <div id="feed-end" style="margin-top: 200vh">End of current batch</div>
+</main>
+<script>
+  addEventListener("scroll", () => {
+    if (document.querySelector("#feed-end").getBoundingClientRect().bottom > innerHeight) return;
+    const item = document.createElement("li");
+    item.textContent = "Arrival scan";
+    document.querySelector("#activity-feed").append(item);
+  }, { once: true });
+</script>

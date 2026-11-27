@@ -1,0 +1,30 @@
+{
+  "schema_version": 1,
+  "source_commit": "4ae22209c29ad6f5c0c47323c543bc3cc933604f",
+  "network_guard": "strace-deny-and-audit",
+  "outbound_model_calls": 0,
+  "tasks": [
+    {
+      "task_id": "wv_wikipedia_search",
+      "success": true,
+      "verdict": "PASS",
+      "model_calls": 0,
+      "wall_ms": 72.604
+    },
+    {
+      "task_id": "fixture_packing_add",
+      "success": false,
+      "verdict": "UNKNOWN",
+      "model_calls": 0,
+      "wall_ms": 70.34
+    }
+  ],
+  "summary": {
+    "passed": 1,
+    "total": 2,
+    "model_calls_per_task": 0.0,
+    "wall_ms": 405.074,
+    "mean_task_ms": 71.472,
+    "p90_task_ms": 72.604
+  }
+}

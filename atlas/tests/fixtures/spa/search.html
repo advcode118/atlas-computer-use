@@ -1,0 +1,33 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <title>Lamp Shop search</title>
+</head>
+<body>
+  <!-- A search-first app: no content until a search; results come from fetch('/api/search?q=...') and are drawn in
+       place (no navigation), so the crawl sees nothing but the form. -->
+  <form id="search-form" method="get" action="/search.html" role="search">
+    <label for="q">Search the lamp catalogue</label>
+    <input type="search" id="q" name="q" placeholder="Search lamps">
+    <button type="submit">Search</button>
+  </form>
+  <div id="search-results" aria-live="polite"></div>
+  <script>
+    document.getElementById("search-form").addEventListener("submit", async (event) => {
+      event.preventDefault();
+      const q = document.getElementById("q").value;
+      const data = await (await fetch("/api/search?q=" + encodeURIComponent(q))).json();
+      const box = document.getElementById("search-results");
+      box.textContent = "";
+      for (const item of data.results) {
+        const a = document.createElement("a");
+        a.className = "result";
+        a.href = "/item/" + item.id;
+        a.textContent = item.title + " " + item.price;
+        box.appendChild(a);
+      }
+    });
+  </script>
+</body>
+</html>

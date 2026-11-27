@@ -7,10 +7,11 @@ import re
 import time
 from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
+from urllib.parse import parse_qsl, unquote, unquote_plus, urljoin, urlsplit
 
-from . import auth, agents, cluster, llm, store
+from . import auth, agents, cluster, store
 from .crawl import crawl
-from .sites import SITES
+from .sites import SITES, same_host, spa_url_key
 
 DATA = Path(__file__).resolve().parent.parent / "data"
 
@@ -20,20 +21,107 @@ def _shown(t, pages_by_url):
     return inst[:1] + inst[-1:] if len(inst) > 1 else inst[:1]
 
 
+def _term_in(term: str, url: str) -> bool:
+    """The typed term is a whole query value or path segment of url (?q=getting+started, /search/install)."""
+    if not term or not url:
+        return False
+    try:
+        p = urlsplit(url)
+    except ValueError:
+        return False
+    if any(value == term for _, value in parse_qsl(p.query, keep_blank_values=True)):
+        return True
+    return any(unquote(segment) == term or unquote_plus(segment) == term for segment in p.path.split("/"))
+
+
+def _configured_site(crawl_data: dict, site: str | None = None) -> str:
+    """The configured host this crawl belongs to; never a destination host inferred from crawled pages."""
+    return (site or crawl_data.get("site") or "").split("#", 1)[0]
+
+
+def _same_site(url: str, root: str) -> bool:
+    return same_host(url, root)
+
+
+def _template_matches(template: str, url: str) -> bool:
+    """Concrete URL matches an action template, with each {slot} one non-empty path/query value part."""
+    template, url = template.split("#", 1)[0], url.split("#", 1)[0]
+    parts = re.split(r"(\{\w+\})", template)
+    rx = "".join("[^/?#&]+" if re.fullmatch(r"\{\w+\}", part) else re.escape(part) for part in parts)
+    return bool(re.fullmatch(rx, url))
+
+
+def _json_evidence(r: dict, root: str, template: str, shape) -> bool:
+    return (r.get("method") == "GET" and r.get("status") == 200 and "shape" in r
+            and r.get("shape") == shape and _same_site(r.get("url", ""), root)
+            and _template_matches(template, r.get("url", "")))
+
+
+def _form_key(source_page: str | None, form_action: str | None, form_selector: str | None,
+              input_selector: str | None) -> tuple | None:
+    """The exact form instance a probe exercised: page, resolved action, and both selectors."""
+    if not source_page or form_action is None or not form_selector or not input_selector:
+        return None
+    action = urljoin(source_page, form_action or source_page)
+    return spa_url_key(source_page), spa_url_key(action), form_selector, input_selector
+
+
+def verified_action(a: dict, crawl_data: dict, site: str | None = None) -> str | None:
+    """Why a site action is usable on its own (crawl evidence), or None. Activation requires evidence tied to the
+    action itself: a form counts only when the probe of that form/input carried its term in an observed same-site
+    GET request or successful GET document navigation, and a JSON action only when a same-site GET JSON observation
+    in the crawl matches its URL template and shape. Same-site means the configured site's exact host/www. alias."""
+    if a.get("blocked"):
+        return None
+    root = _configured_site(crawl_data, site)
+    if not root:
+        return None
+    if a.get("kind") == "form" and a.get("form_selector") and a.get("input_selector"):
+        want = _form_key(a.get("source_page"), a.get("form_action"), a.get("form_selector"), a.get("input_selector"))
+        if not want:
+            return None
+        for p in crawl_data.get("probes", []):
+            if p.get("error") or _form_key(p.get("source_page"), p.get("form_action", p.get("action")),
+                                           p.get("form_sel"), p.get("input_sel")) != want:
+                continue
+            term = p.get("term", "")
+            reqs = (p.get("submit_requests", []) + p.get("typing_requests", []) + p.get("document_requests", [])
+                    + p.get("submit_documents", []) + p.get("typing_documents", []))
+            if any(r.get("method") == "GET" and r.get("status") == 200 and _same_site(r.get("url", ""), root)
+                   and _term_in(term, r.get("url", "")) for r in reqs):
+                return f"form {a['name']}: probe {term!r} reached the site over an observed same-site GET"
+    if a.get("kind") == "http_json" and a.get("url_template") and a.get("endpoint_shape"):
+        template, shape, source = a["url_template"], a.get("endpoint_shape"), a.get("source")
+        if source == "page_load":
+            if not a.get("rendered"):
+                return None
+            for pg in crawl_data.get("pages", []):
+                if any(_json_evidence(r, root, template, shape) for r in pg.get("network", [])):
+                    return f"JSON {a['name']}: the page rendered data from an observed same-site GET"
+            return None
+        if source in ("typing", "submit") and re.search(r"\{\w+\}", template):
+            key = source + "_requests"
+            for p in crawl_data.get("probes", []):
+                for r in p.get(key, []):
+                    if (_term_in(p.get("term", ""), r.get("url", ""))
+                            and _json_evidence(r, root, template, shape)):
+                        return f"JSON {a['name']}: search endpoint answered a probe over a same-site GET"
+    return None
+
+
 def map_site(site: str, model: str = "gpt-6.1-sol", recrawl: bool = False, only: list[str] | None = None,
              parent: int | None = None, activate: bool = True, crawl_data: dict | None = None, log=print,
-             labeller=None, actions=None) -> dict:
+             labeller=None, actions=None, anonymous: bool = False) -> dict:
     """labeller/actions: swap the two model steps (default agents.label_templates / agents.site_actions), e.g. the
     code-only versions in nollm_map.py, which map a site with zero model calls."""
     labeller, actions = labeller or agents.label_templates, actions or agents.site_actions
     cfg = SITES[site]
     t_start = time.perf_counter()
-    spent0 = llm.spent()
     cpath = DATA / f"crawl_{site}.json"
     if crawl_data is None:
         if recrawl or not cpath.exists():
             log(f"crawl {site} …")
-            crawl_data = crawl(site, cfg, log=log)
+            crawl_data = crawl(site, cfg, log=log, anonymous=anonymous)
             cpath.write_text(json.dumps(crawl_data), encoding="utf-8")
         else:
             crawl_data = json.loads(cpath.read_text(encoding="utf-8"))
@@ -58,7 +146,8 @@ def map_site(site: str, model: str = "gpt-6.1-sol", recrawl: bool = False, only:
 
     def ver(t):
         from .verify import verify_template
-        return t["id"], verify_template(t, labels[t["id"]]["label"], connectors, _shown(t, pages_by_url), log=log)
+        return t["id"], verify_template(t, labels[t["id"]]["label"], connectors, _shown(t, pages_by_url), log=log,
+                                        anonymous=anonymous)
 
     with ThreadPoolExecutor(max_workers=3) as ex:
         verified = dict(ex.map(ver, todo))
@@ -85,7 +174,9 @@ def map_site(site: str, model: str = "gpt-6.1-sol", recrawl: bool = False, only:
     for t in keep:  # partial re-map: copy unchanged templates from the parent version
         o = old_by_cluster.get(t["id"])
         if o:
-            final.append(o); rename[t["id"]] = o["id"]; used.add(o["id"])
+            final.append(o)
+            rename[t["id"]] = o["id"]
+            used.add(o["id"])
     conns = []
     for t in todo:
         for c in verified[t["id"]]["connectors"]:
@@ -107,14 +198,24 @@ def map_site(site: str, model: str = "gpt-6.1-sol", recrawl: bool = False, only:
     m["pages"], m["links"] = page_index(crawl_data, cfg, final)
     assign_forms(m, pages_by_url)
     notes += [f"site action rejected: {x}" for x in sa["rejected"]]
-    # Gate: every template must have something usable (an element or a connector) to be activated.
+    # Gate: some template must have something usable (an element or a connector), or the site must have a site
+    # action the crawl verified (a search-first app whose entry point is its search form or JSON search).
     empty = [t["id"] for t in final if not (t["fields"] or t["lists"] or t["kv"]) and not any(c["from"] == t["id"] and c.get("labelled") for c in conns)]
     if empty:
         notes.append(f"templates with nothing usable: {empty}")
+    by_actions = [why for a in m["site_actions"] if (why := verified_action(a, crawl_data, cfg.get("base_url") or site))]
+    ok = len(empty) < len(final) or bool(by_actions)
+    if ok and len(empty) >= len(final):
+        note = ("activated through site actions only (" + "; ".join(by_actions) + "): no page kind has a verified "
+                "element or link, so the map covers entry actions, not page structure; read answers from the pages "
+                "those actions render")
+        m["activation"] = {"via": "site_actions", "actions": by_actions, "note": note}
+        m["uncertain"] = [note]
+        notes.append(note)
     v = store.save(site, m, parent, notes, cost)
-    ok = len(empty) < len(final)
     if activate and ok:
-        store.activate(site, v, reason="verified" + (f" (partial re-map of {only})" if only else ""))
+        store.activate(site, v, reason="verified" + (f" (partial re-map of {only})" if only else "") +
+                       (" (site actions only)" if m.get("activation") else ""))
     log(f"saved {site} v{v} ({'active' if activate and ok else 'candidate'}), {len(final)} templates, "
         f"{sum(len(t['fields']) + len(t['lists']) + len(t['kv']) for t in final)} elements, {len(conns)} connectors, "
         f"{len(m['site_actions'])} site actions, ${cost:.4f}, {len(notes)} notes")
@@ -142,7 +243,7 @@ def page_index(crawl_data, cfg, templates):
     for p in crawl_data["pages"]:
         for g in p.get("link_groups", []):
             for h, txt in zip(g["hrefs"], g["texts"]):
-                h = h.split("#")[0]
+                h = spa_url_key(h)
                 if h in seen or not allow.search(h) or deny.search(h):
                     continue
                 e = links.setdefault(h, {"url": h, "texts": []})
@@ -172,6 +273,8 @@ def template_forms(digest):
             if inp["type"] == "radio" and inp.get("name") and inp.get("value"):
                 sel = f'{f["sel"]} [name="{inp["name"]}"][value="{inp["value"]}"]'
             fields[k] = {"selector": sel, "type": inp["type"], "name": inp.get("name"), "options": inp.get("options")}
+            if inp.get("widget"):  # datepicker / typeahead / select with a disabled placeholder (digest.js widgetOf)
+                fields[k]["widget"] = inp["widget"]
         if fields:
             out.append({"id": f"F{i + 1}", "selector": f["sel"], "method": f["method"], "action": f["action"],
                         "fields": fields, "submit": f.get("submit"), "submit_text": f.get("submit_text")})
@@ -199,7 +302,8 @@ def assign_forms(m, pages_by_url):
             for f in template_forms(pages_by_url.get(u)):
                 f = ident(f)
                 if f["id"] not in seen:
-                    seen.add(f["id"]); forms.append(f)
+                    seen.add(f["id"])
+                    forms.append(f)
         t["forms"] = forms
 
 
@@ -210,7 +314,8 @@ def migrate_forms(site, log=print):
     crawl_data = json.loads((DATA / f"crawl_{site}.json").read_text(encoding="utf-8"))
     pages_by_url = {p["url"]: p for p in crawl_data["pages"]}
     m2 = copy.deepcopy(m)
-    v0 = m2.pop("version"); m2.pop("parent", None)
+    v0 = m2.pop("version")
+    m2.pop("parent", None)
     assign_forms(m2, pages_by_url)
     m2["mapper"] = {**m2["mapper"], "migration": "per-page forms + global form ids (no model call)"}
     v = store.save(site, m2, v0, ["migration: per-page forms, global form ids"], 0.0)

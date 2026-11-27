@@ -42,7 +42,8 @@ VOID = {"area", "base", "br", "col", "embed", "hr", "img", "input", "link", "met
 BLOCK = {"p", "div", "li", "tr", "td", "th", "h1", "h2", "h3", "h4", "h5", "h6", "section", "article", "header",
          "footer", "main", "nav", "ul", "ol", "table", "dd", "dt", "pre", "blockquote", "br", "figcaption"}
 ACTION_CALLS = {"fill", "type", "press", "press_sequentially", "insert_text", "check", "uncheck", "set_checked",
-                "select_option", "set_input_files", "fill_form", "search_form", "dispatch_event", "tap"}
+                "select_option", "set_input_files", "fill_form", "search_form", "dispatch_event", "tap",
+                "choose", "type_and_pick", "pick_date", "download_file"}
 CANARY_EVERY = 10
 TYPE_CALLS = {"fill", "type", "press_sequentially", "insert_text", "search_form"}  # calls that send typed text
 SEARCH_CALLS = TYPE_CALLS | {"press", "select_option"}  # the only actions a GET search may use

@@ -1,0 +1,8 @@
+{
+  "1": {"id": 1, "title": "Blue Ceramic Lamp", "price": "£12.50", "specs": ["Ceramic base", "Linen shade", "E14 bulb"],
+        "facts": {"Colour": "Blue", "Height": "32 cm", "Stock": "In stock"}},
+  "2": {"id": 2, "title": "Green Reading Lamp", "price": "£18.00", "specs": ["Steel arm", "LED", "USB charging"],
+        "facts": {"Colour": "Green", "Height": "40 cm", "Stock": "2 left"}},
+  "3": {"id": 3, "title": "Red Floor Lamp", "price": "£55.25", "specs": ["Oak pole", "Paper shade", "Foot switch"],
+        "facts": {"Colour": "Red", "Height": "150 cm", "Stock": "In stock"}}
+}

@@ -1,0 +1,19 @@
+<html><head><title>Catalog dashboard</title></head>
+<body>
+{{BANNER}}{{MODAL}}
+<main id="spa-app" class="catalog-layout ab-spa-layout">
+<header class="spa-heading"><h1>Catalog dashboard</h1></header>
+<div class="ab-dashboard-shell">
+<section class="status-panel">
+<h2>Catalog status</h2>
+<output class="{{OUTPUT_CLASS}}">Loading catalog…</output>
+</section>
+</div>
+</main>
+<script>
+fetch('{{API_ENDPOINT}}')
+  .then((r) => r.json())
+  .then((d) => { document.querySelector('.{{OUTPUT_CLASS}}').textContent = d.status; })
+  .catch(() => { document.querySelector('.{{OUTPUT_CLASS}}').textContent = 'Catalog status unavailable'; });
+</script>
+</body></html>

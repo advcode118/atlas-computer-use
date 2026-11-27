@@ -4,8 +4,8 @@ Three mechanisms, all still checked by the same code checks and verifier as ever
 
 * fingerprint: a saved shape records the DOM skeleton of its entry page at verify time
   (shapes.fingerprint_json). Same token rules as digest.js, computed offline over HTML.
-* intent lookup: a reworded task (same slot values, other words) or a moved host (same task,
-  other site key) finds a saved script with no model call. A cheap preflight — load the
+* intent lookup: a reworded task (same question kind, same or replacement slot values) or a moved host
+  (same task, other site key) finds a saved script with no model call. A cheap preflight — load the
   script's entry page and compare fingerprints — gates the replay, and the verifier still
   decides the answer, so a wrong match falls through to a fresh write, never a wrong answer.
 * patch: a refused replay gets ONE repair call whose edits may replace, insert or prepend
@@ -22,10 +22,14 @@ import time
 from pathlib import Path
 from urllib.parse import urlparse
 
-from . import compiled, store
+from . import auth, compiled, store
+from .tasktext import (
+    currency_unit, lex, normalize_number_signs, same_static_cues, slot_span_ok, slot_value_kind,
+    unique_value_spans, value_match_pattern,
+)
 
 PREFLIGHT_MIN = 0.55   # skeleton overlap needed before an intent-matched script may run
-INTENT_MIN = 0.35      # fraction of the example task's content words the new task must share
+INTENT_MIN = 0.5       # slot-aware content-word F1 needed before an intent replay may run
 HOST_MIN = 0.8         # word overlap for a task from another site to count as the same intent
 MAX_EDITS = 8
 
@@ -128,7 +132,7 @@ def retarget(code: str, src_site: str, new_site: str) -> str:
 
 def fold(s) -> str:
     """Same normalisation as the matcher's code checks (scriptgen.fold; kept here to avoid a cycle)."""
-    return " ".join(str(s or "").split()).casefold()
+    return " ".join(normalize_number_signs(str(s or "")).split()).casefold()
 
 
 _STOP = set("the a an of to and on in what is for page its it from at with which go open find who whom".split())
@@ -142,67 +146,180 @@ def _slot_words(slots: dict) -> set[str]:
     return {w for v in (slots or {}).values() for w in re.findall(r"[a-z0-9]+", str(v).lower())}
 
 
-_QUOTED = [re.compile(r"'([^'\"\n]{1,80})'"), re.compile(r"\"([^\"\n]{1,80})\"")]
-_CAPPHRASE = re.compile(r"\b[A-Z][\w&'’-]*(?:[ \t]+[A-Z][\w&'’-]*)+\b")
-_NUMBER = re.compile(r"\b\d[\d.,:]*\b")
+MAX_INTENT_SLOT_TOKENS = 8
 
 
-def _candidates(task_text: str) -> list[tuple[int, str]]:
-    """Things in the task that could be a slot value: quoted phrases, capitalised names, numbers."""
-    out = []
-    for rx in _QUOTED:
-        out += [(m.start(1), m.group(1)) for m in rx.finditer(task_text)]
-    out += [(m.start(), m.group(0)) for m in _CAPPHRASE.finditer(task_text)]
-    out += [(m.start(), m.group(0)) for m in _NUMBER.finditer(task_text)]
-    return sorted(set(out))
+def _lex(text: str) -> list[tuple[str, int, int]]:
+    """(canonical token, start, end), with quote style ignored for anchoring."""
+    return lex(text)
 
 
-def _anchors(example: str, v: str) -> tuple[str, str]:
-    """The words the slot value sits between in the example task ("the book '<v>' cost" -> book/cost)."""
-    m = re.search(r"\s+".join(map(re.escape, str(v).split())), example, re.I)
+def _value_span(example: str, value: str) -> re.Match | None:
+    pattern = value_match_pattern(str(value))
+    ex = normalize_number_signs(" ".join(example.split()))
+    ms = list(re.finditer(pattern, ex, re.I)) if pattern else []
+    return ms[0] if len(ms) == 1 else None
+
+
+def _quoted(text: str, start: int, end: int) -> bool:
+    """Whether the token span is enclosed in any one quote style (straight or curly)."""
+    left, right = start - 1, end
+    while left >= 0 and text[left].isspace():
+        left -= 1
+    while right < len(text) and text[right].isspace():
+        right += 1
+    pairs = {"'": "'", '"': '"', "“": "”", "‘": "’"}
+    return left >= 0 and right < len(text) and pairs.get(text[left]) == text[right]
+
+
+def _value_kind(text: str) -> str:
+    return slot_value_kind(text)
+
+
+_MONTHS = {"january", "february", "march", "april", "may", "june", "july", "august",
+           "september", "october", "november", "december", "jan", "feb", "mar", "apr",
+           "jun", "jul", "aug", "sep", "sept", "oct", "nov", "dec"}
+
+
+def _slot_compatible(example: str, value: str) -> bool:
+    """Same value family, currency unit, and identifier scaffold as the example slot."""
+    kind, got = _value_kind(example), _value_kind(value)
+    if kind == "text":
+        return True
+    if got != kind:
+        return False
+    if kind == "currency":
+        return currency_unit(example) == currency_unit(value)
+    if kind == "identifier":
+        a = re.findall(r"[A-Za-z]+", example.casefold())
+        b = re.findall(r"[A-Za-z]+", value.casefold())
+        return (a and all(x in _MONTHS for x in a) and len(a) == len(b)
+                and all(x in _MONTHS for x in b)) or a == b
+    return True
+
+
+def _example_context(example: str, value: str) -> tuple[list[str], list[str], bool, str] | None:
+    """Up to three anchor tokens on either side of the example value, plus its quote/kind style."""
+    ex = " ".join(example.split())
+    m = _value_span(ex, value)
     if not m:
-        return "", ""
-    left = [re.sub(r"^\W+|\W+$", "", w) for w in example[: m.start()].split()]
-    left = [w for w in left if w]
-    right = [re.sub(r"^\W+|\W+$", "", w) for w in example[m.end():].split()]
-    right = [w for w in right if w]
-    return (left[-1].casefold() if left else "", right[0].casefold() if right else "")
+        return None
+    tokens = _lex(ex)
+    inside = [i for i, (_, start, end) in enumerate(tokens) if start >= m.start() and end <= m.end()]
+    if not inside:
+        return None
+    left = [lit for lit, _, _ in tokens[:inside[0]]][-3:]
+    right = [lit for lit, _, _ in tokens[inside[-1] + 1:]][:3]
+    return left, right, _quoted(ex, m.start(), m.end()), _value_kind(value)
+
+
+def _candidate_spans(task_text: str) -> list[dict]:
+    """Every short word span that could be a slot value. Anchor evidence, not capitalization, decides."""
+    tokens = _lex(task_text)
+    out = []
+    for i in range(len(tokens)):
+        for j in range(i + 1, min(len(tokens), i + MAX_INTENT_SLOT_TOKENS) + 1):
+            start, end = tokens[i][1], tokens[j - 1][2]
+            if end - start > 120 or not slot_span_ok(task_text, start, end):
+                continue
+            out.append({"i": i, "j": j, "start": start, "end": end, "text": task_text[start:end],
+                        "quoted": _quoted(task_text, start, end)})
+    return out
+
+
+def _left_anchor(ctx: list[str], tokens: list[tuple[str, int, int]], i: int) -> int:
+    """Length of the longest example left-context suffix immediately before this candidate."""
+    for n in range(min(len(ctx), i), 0, -1):
+        if [lit for lit, _, _ in tokens[i - n:i]] == ctx[-n:]:
+            return n
+    return 0
+
+
+def _right_anchor(ctx: list[str], tokens: list[tuple[str, int, int]], j: int) -> int:
+    """Length of the longest example right-context prefix immediately after this candidate."""
+    for n in range(min(len(ctx), len(tokens) - j), 0, -1):
+        if [lit for lit, _, _ in tokens[j:j + n]] == ctx[:n]:
+            return n
+    return 0
+
+
+def _extract_slot(task_text: str, example: str, value: str, candidates: list[dict]) -> tuple[str, int, int] | None:
+    """One unambiguous anchored candidate for one slot. A verbatim mention with no anchor is never enough."""
+    ctx = _example_context(example or "", value)
+    tokens = _lex(task_text)
+    if ctx is None:
+        return None
+    left, right, want_quoted, want_kind = ctx
+    scored = []
+    for c in candidates:
+        if not _slot_compatible(str(value), c["text"]):
+            continue
+        lm, rm = _left_anchor(left, tokens, c["i"]), _right_anchor(right, tokens, c["j"])
+        if not lm + rm:
+            continue
+        score = 2 * (lm + rm)
+        if want_quoted and c["quoted"]:
+            score += 2
+        if want_kind != "text" and _value_kind(c["text"]) == want_kind:
+            score += 1
+        if score >= 3:
+            scored.append((score, c))
+    if not scored:
+        return None
+    top = max(score for score, _ in scored)
+    best = {(c["start"], c["end"], c["text"]) for score, c in scored if score == top}
+    if len(best) != 1:
+        return None
+    start, end, text = next(iter(best))
+    return text.strip(), start, end
+
+
+def _fill_detail(task_text: str, example: str, slots: dict) -> tuple[dict, list[tuple[int, int]]] | None:
+    """Every slot's value and character span as the task asks it, or None when ambiguous/unanchored."""
+    task_text = normalize_number_signs(task_text)
+    candidates = _candidate_spans(task_text)
+    params, spans = {}, []
+    for k, v in (slots or {}).items():
+        got = _extract_slot(task_text, example or "", v, candidates)
+        if got is None:
+            return None
+        text, start, end = got
+        if not text:
+            return None
+        params[k], spans = text, spans + [(start, end)]
+    if any(a[1] > b[0] for a, b in zip(sorted(spans), sorted(spans)[1:])):
+        return None
+    return params, spans
 
 
 def _fill(task_text: str, example: str, slots: dict) -> dict | None:
-    """Every slot's value as the task asks it. The example's own value verbatim is one candidate; the
-    candidate in the same POSITION as the slot in the example wins — so "What does 'A' cost, now that
+    """Every slot's value as the task asks it, or None when any one is ambiguous/unanchored.
+    The positional anchors come from the example task — so "What does 'A' cost, now that
     'B' sold out?" fills the slot with A, not the verbatim-but-passing B."""
-    cands = _candidates(task_text)
-    params = {}
-    for k, v in (slots or {}).items():
-        left, right = _anchors(example or "", v)
-        pat = r"\s+".join(map(re.escape, str(v).split()))
-        mt = re.search(pat, task_text, re.I)
-        best = (1 if mt else 0, mt.start() if mt else -1, mt.group(0) if mt else None)  # verbatim candidate
-        for pos, txt in cands:
-            sc = 0
-            near_l = [re.sub(r"^\W+|\W+$", "", w).casefold() for w in task_text[:pos].split()[-4:]]
-            near_r = [re.sub(r"^\W+|\W+$", "", w).casefold() for w in task_text[pos + len(txt):].split()[:4]]
-            if left and left in near_l:
-                sc += 1
-            if right and right in near_r:
-                sc += 1
-            if fold(txt) == fold(v):
-                sc += 1
-            if sc > best[0]:
-                best = (sc, pos, txt)
-        if best[0] < 1:
+    got = _fill_detail(task_text, example, slots)
+    return got[0] if got else None
+
+
+def _example_slot_spans(example: str, slots: dict) -> tuple[str, list[tuple[int, int]]] | None:
+    ex = normalize_number_signs(" ".join((example or "").split()))
+    spans = []
+    for v in (slots or {}).values():
+        m = _value_span(ex, str(v))
+        if not m:
             return None
-        params[k] = best[2]
-    return params
+        spans.append((m.start(), m.end()))
+    return ex, spans
 
 
-def _intent_score(task_text: str, example_task: str, slots: dict) -> float:
-    """Content-word overlap between the new task and the shape's example, slot values excluded."""
-    drop = _slot_words(slots)
+def _intent_score(task_text: str, example_task: str, slots: dict, params: dict | None = None) -> float:
+    """Slot-aware content-word F1: both the example's question words and the new task's non-slot words."""
+    drop = _slot_words(slots) | _slot_words(params or {})
     tw, base = _words(task_text, drop), _words(example_task, drop)
-    return len(tw & base) / max(1, len(base))
+    both = len(tw & base)
+    if not both:
+        return 0.0
+    recall, precision = both / max(1, len(base)), both / max(1, len(tw))
+    return 2 * recall * precision / max(0.001, recall + precision)
 
 
 def _same_task(a: str, b: str) -> bool:
@@ -215,28 +332,52 @@ def _same_task(a: str, b: str) -> bool:
 def intent_candidate(task: dict, site: str, shapes: list[dict] | None):
     """(shape entry, params, mode, src_site) or (None, {}, "", "").
 
-    reword: same site — all slot values verbatim in the task and enough shared words to be the
+    reword: same site — every slot extracted unambiguously from the task and enough shared words to be the
             same question kind. host: another site's indexed task with (nearly) the same text,
             whose stored slot values are all still verbatim in this task.
     """
-    best = (0.0, None, {})
+    scored = []
     for s in shapes or []:
-        params = _fill(task["task"], s.get("example_task") or "", s.get("slots") or {})
-        if params is None:
+        example = s.get("example_task") or ""
+        slots = s.get("slots") or {}
+        filled = _fill_detail(task["task"], example, slots)
+        ex_parts = _example_slot_spans(example, slots)
+        if filled is None or ex_parts is None:
             continue
-        sc = _intent_score(task["task"], s.get("example_task") or "", s.get("slots") or {})
-        if sc > best[0]:
-            best = (sc, s, params)
-    if best[1] is not None and best[0] >= INTENT_MIN:
-        return best[1], best[2], "reword", site
+        params, task_spans = filled
+        ex, example_spans = ex_parts
+        if not same_static_cues(ex, example_spans, task["task"], task_spans):
+            continue
+        sc = _intent_score(task["task"], example, slots, params)
+        scored.append((sc, s, params))
+    if scored:
+        top = max(sc for sc, _, _ in scored)
+        best = [(s, params) for sc, s, params in scored if sc == top]
+        if top >= INTENT_MIN:
+            if len(best) == 1:
+                return best[0][0], best[0][1], "reword", site
+            return None, {}, "", ""  # an ambiguous local tie abstains; never fall through to a moved host
+    host, state = auth.split(site)
     for row in store.all_indexed():
-        if row["site"] == site or not _same_task(task["task"], row["task_key"]):
+        row_host, row_state = auth.split(row["site"])
+        if row_host.casefold() == host.casefold() or row_state != state:
+            continue  # moved-host reuse never crosses login states, and the bare host must really move
+        if not _same_task(task["task"], row["task_key"]):
             continue
-        if not all(isinstance(v, str) and fold(v) in fold(task["task"]) for v in row["params"].values()):
+        sh = store.indexed_task(row["site"], row["task_key"])
+        if not sh or not all(isinstance(v, str) and fold(v) in fold(task["task"]) for v in sh["params"].values()):
             continue
-        sh = next((s for s in store.shapes_for(row["site"]) if s["key"] == row["shape_key"]), None)
-        if sh and sh.get("path") and Path(sh["path"]).exists():
-            return sh, dict(row["params"]), "host", row["site"]
+        if not (sh.get("path") and Path(sh["path"]).exists()):
+            continue
+        old_parts = unique_value_spans(row["task_key"], sh["params"].values())
+        new_parts = unique_value_spans(task["task"], sh["params"].values())
+        if old_parts is None or new_parts is None:
+            continue
+        old_task, old_spans = old_parts
+        new_task, new_spans = new_parts
+        if not same_static_cues(old_task, old_spans, new_task, new_spans):
+            continue
+        return sh, dict(sh["params"]), "host", row["site"]
     return None, {}, "", ""
 
 

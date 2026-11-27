@@ -1,5 +1,5 @@
-"""Offline checks of the dev3 bridge: real dev3 tasks, the real CU grader, synthetic observations (no network, no
-model). The live end-to-end check (real pages) is eval/dev3_check.py."""
+"""Offline checks of the dev3 bridge with real tasks, the CU grader, and local browser fixtures."""
+import asyncio
 import importlib.util
 import sys
 from pathlib import Path
@@ -15,6 +15,89 @@ dev3.CU_ROOT = ROOT.parent  # Use the tasks and grader checked into this repo.
 TASKS = {t["id"]: t for t in dev3.load_tasks()}
 
 from atlas.baseline_runner import compose_page_text  # noqa: E402
+from atlas import evalrun_dev3  # noqa: E402
+
+
+def test_bridge_reads_and_grades_browser_fixtures(monkeypatch):
+    from playwright.async_api import async_playwright
+    from eval.dev3_check import _text
+
+    monkeypatch.delenv("ATLAS_CU_ROOT", raising=False)
+    monkeypatch.setattr(evalrun_dev3, "_dev3", None)
+    bridge = evalrun_dev3.dev3()  # same loader as python -m atlas.evalrun --set dev3
+    cu = bridge._cu()
+    from bench import verify_dev3
+
+    pages = {
+        "https://ffmpeg.org/documentation.html": '<main><a href="/ffprobe.html">ffprobe</a></main>',
+        "https://ffmpeg.org/ffprobe.html": "<main><h1>ffprobe Documentation</h1></main>",
+        "https://ffmpeg.org/download.html": '<main><a href="/olddownload.html">Older releases</a></main>',
+        "https://ffmpeg.org/olddownload.html": (
+            "<nav>Riemann</nav><h1>Older releases</h1>"
+            "<main><p>FFmpeg 5.0 is named Lorentz.</p><p>FFmpeg 5.1 is named Riemann.</p></main>"
+        ),
+        "https://demoqa.com/text-box": """
+            <main><h1>Text box</h1>
+            <form>
+              <input id="userName" required><input id="userEmail" type="email" required>
+              <button id="submit">Submit</button>
+            </form>
+            <div id="output"><p id="name" hidden></p></div></main>
+            <script>
+              document.querySelector('form').onsubmit = event => {
+                event.preventDefault();
+                const name = document.querySelector('#name');
+                name.textContent = 'Name:' + document.querySelector('#userName').value;
+                name.hidden = false;
+              };
+            </script>""",
+    }
+    cases = {
+        "dev3_nav_ffmpeg_ffprobe": "https://ffmpeg.org/ffprobe.html",
+        "dev3_value_ffmpeg_codename": "https://ffmpeg.org/olddownload.html",
+        "dev3_form_demoqa_textbox": "https://demoqa.com/text-box",
+    }
+    tasks = bridge.load_tasks(cases)
+    assert {task["id"] for task in tasks} == cases.keys()
+    unexpected = []
+
+    async def serve(route):
+        url = route.request.url
+        if url not in pages or route.request.method != "GET":
+            unexpected.append((route.request.method, url))
+            await route.abort()
+            return
+        await route.fulfill(content_type="text/html; charset=utf-8", body=pages[url])
+
+    async def exercise():
+        async with async_playwright() as pw:
+            browser = await pw.chromium.launch()
+            try:
+                ctx = await browser.new_context(offline=True, service_workers="block")
+                await ctx.route("**/*", serve)
+                page = await ctx.new_page()
+                page.set_default_timeout(5000)
+                for task in tasks:
+                    cu_task = task["cu_task"]
+                    expected = cu_task["expected_answer"]
+                    await page.goto(task["start_url"])
+                    assert bridge.grade(task, run(page.url, await _text(page), expected))["pass"] is False
+                    await verify_dev3._interact(page, cu_task)
+                    assert page.url == cases[task["id"]]
+                    text = await _text(page)
+                    assert text == (await cu["script_first"].collect_page_evidence(page)).text
+                    assert expected in text
+                    assert bridge.grade(task, run(page.url, text, expected))["pass"] is True
+                    map_run = {"last_run": {"answer": expected, "final_url": page.url, "final_text": text}}
+                    assert bridge.grade(task, map_run)["pass"] is True
+                    wrong = verify_dev3.WRONG.get(task["id"])
+                    if wrong:
+                        assert bridge.grade(task, run(page.url, text, wrong))["pass"] is False
+            finally:
+                await browser.close()
+
+    asyncio.run(exercise())
+    assert not unexpected
 
 
 def run(url, text, answer="x", error=None):
