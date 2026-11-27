@@ -309,4 +309,5 @@ def test_exact_repeat_refuses_a_verifier_quote_of_the_wrong_form(tmp_path, monke
     fake.calls.clear()
     again = sg.solve_script(task, "fake", reuse=True)
     assert again["reuse"] != "exact"
-    assert any("exact replay refused: answer form changed" in e for e in again["errors"])
+    assert any("exact replay refused: verifier: missing, ungrounded, or mismatched quote span" in e
+               for e in again["errors"])

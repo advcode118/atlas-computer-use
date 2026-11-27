@@ -52,4 +52,5 @@ def search_pages(site: str, text: str, k: int = 12) -> tuple[list[dict], float]:
     t0 = time.perf_counter()
     rows = store.fts_search("page_fts", "url, visited, label", site, _query(text), k)
     rows = sorted(rows, key=lambda r: (r[-1], str(r[0])))[:k]
-    return [{"url": u, "visited": bool(v), "label": l, "score": round(-s, 2)} for u, v, l, s in rows], (time.perf_counter() - t0) * 1000
+    return [{"url": u, "visited": bool(v), "label": label, "score": round(-s, 2)}
+            for u, v, label, s in rows], (time.perf_counter() - t0) * 1000

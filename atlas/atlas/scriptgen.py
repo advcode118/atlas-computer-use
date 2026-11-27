@@ -26,6 +26,7 @@ from __future__ import annotations
 
 import ast
 import contextlib
+import copy
 import hashlib
 import json
 import os
@@ -38,7 +39,7 @@ from concurrent.futures import FIRST_COMPLETED, Future, ThreadPoolExecutor, wait
 from pathlib import Path
 from urllib.parse import urlparse
 
-from . import compiled, drift, llm, lookup, siteprobe, store
+from . import auth, compiled, drift, llm, lookup, siteprobe, store
 from .actions import catalog
 from .codegen import classify
 from .runtime import forms_summary, run_script, site_of
@@ -153,7 +154,8 @@ OBS_JS = r"""() => {
   const links = ordered.map((a) => [(a.innerText || "").replace(/\s+/g, " ").trim().slice(0, 80), a.href]).filter(([t]) => t);
   const ctl = [...document.querySelectorAll("button, [role=tab], [role=button], summary")].filter(vis)
     .map((b) => (b.innerText || b.getAttribute("aria-label") || "").replace(/\s+/g, " ").trim().slice(0, 60)).filter(Boolean);
-  return {links: links.slice(0, 80), controls: [...new Set(ctl)].slice(0, 30)};
+  const passwordInput = [...document.querySelectorAll("input[type=password]")].some(vis);
+  return {links: links.slice(0, 80), controls: [...new Set(ctl)].slice(0, 30), password_input: passwordInput};
 }"""
 
 ALLOWED_IMPORTS = {"re", "json", "time", "math"}
@@ -375,75 +377,161 @@ def _form_detail(f: dict) -> str:
     return " ".join(bits) + "; fields " + "; ".join(flds)
 
 
+def _canonical_form(f: dict) -> str:
+    """A stable canonical body for a form. Two forms may share a site-wide id but have different selectors."""
+    return json.dumps(f, sort_keys=True, separators=(",", ":"), ensure_ascii=False, default=str)
+
+
 def _forms_index(m: dict) -> list[dict]:
-    """Forms keyed by their site-wide id, with template and page locations merged (no duplicate form bodies)."""
-    entries: dict[str, dict] = {}
+    """Forms keyed by (site-wide id, canonical body), with template and page locations merged.
+
+    The id alone is not enough: crawls sometimes reuse one form id across pages whose field selectors differ
+    (input#ax-2 on one page, input#ax-0 on another). Those are different form bodies and must stay separate;
+    exactly identical bodies still merge into one entry.
+    """
+    entries: dict[tuple[str, str], dict] = {}
+
+    def add(f: dict, template: str | None = None, page: str | None = None) -> None:
+        key = (str(f.get("id")), _canonical_form(f))
+        e = entries.setdefault(key, {"form": f, "templates": [], "pages": []})
+        if template is not None and template not in e["templates"]:
+            e["templates"].append(template)
+        if page is not None and page not in e["pages"]:
+            e["pages"].append(page)
+
     for t in _sorted_named(m.get("templates"), key="id"):
         for f in _sorted_named(t.get("forms"), key="id"):
-            e = entries.setdefault(str(f.get("id")), {"form": f, "templates": [], "pages": []})
-            if t.get("id") not in e["templates"]:
-                e["templates"].append(t.get("id"))
+            add(f, template=t.get("id"))
     for p in sorted(m.get("pages", []), key=lambda x: str(x.get("url") or "")):
         for f in _sorted_named(p.get("forms"), key="id"):
-            e = entries.setdefault(str(f.get("id")), {"form": f, "templates": [], "pages": []})
-            if p.get("url") not in e["pages"]:
-                e["pages"].append(p.get("url"))
+            add(f, page=p.get("url"))
     return [entries[k] for k in sorted(entries)]
 
 
-def static_map_context(m: dict) -> str:
-    """The part of the writer prompt owned by one (site, map_version): byte-stable across every task on it.
+def _template_detail_lines(t: dict, connectors: list[dict]) -> list[str]:
+    """Full selector-level detail for one template. This is task-ranked context, not the cacheable static prefix."""
+    lines = []
+    patterns = t.get("patterns") or []
+    lines.append(f"- {t['id']}: {t.get('purpose', '')[:110]} URL {patterns[0] if patterns else ''}")
+    if len(patterns) > 1:
+        lines.append(f"    other URL patterns: {patterns[1:]}")
+    for f in _sorted_named(t.get("fields")):
+        lines.append(f"    field {f['name']}: {f['selector']!r} attr={f.get('attr', 'text')} stab={f.get('stability')}")
+    for li in _sorted_named(t.get("lists")):
+        fields = sorted(li.get("fields", []), key=lambda x: str(x.get("name") or ""))
+        fl = ", ".join(f"{f['name']}={f['rel']!r}/{f.get('attr', 'text')}" for f in fields)
+        lines.append(f"    list {li['name']}: items {li['item_selector']!r} -> {fl}")
+    for k in _sorted_named(t.get("kv")):
+        keys = sorted(str(x) for x in k.get("example_keys", []))
+        lines.append(f"    kv {k['name']}: {k['selector']!r} keys {keys}")
+    for c in connectors:
+        if c.get("from") == t["id"] and c.get("labelled"):
+            lines.append(f"    links {c.get('name') or c['id']} -> {c['to']}: {c['link_sel']!r} "
+                         f"e.g. {c.get('sample_texts', [])[:3]}")
+    for u in sorted(_text_list(t.get("uncertain"))):
+        lines.append(f"    uncertainty: {u}")
+    return lines
 
-    Everything task-specific (the start URL, lookup hits and repair feedback) belongs after this block. Do not
-    truncate this block by rank: a truncation that depends on the task breaks the provider's prompt-cache prefix.
-    """
+
+def _clip(value, limit: int) -> str:
+    s = " ".join(str(value or "").split())
+    return s if len(s) <= limit else s[:max(0, limit - 1)].rstrip() + "…"
+
+
+STATIC_MAP_BUDGET = 12_000
+
+
+def _static_lines(m: dict, terse: bool = False) -> list[str]:
+    """A compact, sorted, cacheable summary of the whole map; selectors are expanded per task later."""
     L = [f"Site {m['site']} (base {m['base_url']})."]
     if m.get("version") is not None:
         L.append(f"Map version: {m['version']}")
-    L.append("Page kinds (URL regex; verified selectors with stability on unseen pages):")
+    L.append("Page kinds (compact summary; full ranked selector details follow in the task-specific context):")
     connectors = _sorted_named(m.get("connectors"), key="id")
-    for t in _sorted_named(m.get("templates")):
+    for t in _sorted_named(m.get("templates"), key="id"):
+        tid = _clip(t.get("id"), 60)
+        if terse:
+            L.append(f"- {tid}")
+            continue
         patterns = t.get("patterns") or []
-        L.append(f"- {t['id']}: {t.get('purpose', '')[:110]} URL {patterns[0] if patterns else ''}")
+        counts = []
+        for key, label in (("fields", "fields"), ("lists", "lists"), ("kv", "kv"), ("forms", "forms")):
+            n = len(t.get(key) or [])
+            if n:
+                counts.append(f"{n} {label}")
+        line = f"- {tid}: {_clip(t.get('purpose'), 70)} URL {_clip(patterns[0] if patterns else '', 70)}"
         if len(patterns) > 1:
-            L.append(f"    other URL patterns: {patterns[1:]}")
-        for f in _sorted_named(t.get("fields")):
-            L.append(f"    field {f['name']}: {f['selector']!r} attr={f.get('attr', 'text')} stab={f.get('stability')}")
-        for li in _sorted_named(t.get("lists")):
-            fields = sorted(li.get("fields", []), key=lambda x: str(x.get("name") or ""))
-            fl = ", ".join(f"{f['name']}={f['rel']!r}/{f.get('attr', 'text')}" for f in fields)
-            L.append(f"    list {li['name']}: items {li['item_selector']!r} -> {fl}")
-        for k in _sorted_named(t.get("kv")):
-            keys = sorted(str(x) for x in k.get("example_keys", []))
-            L.append(f"    kv {k['name']}: {k['selector']!r} keys {keys}")
+            line += f" (+{len(patterns) - 1} patterns)"
+        if counts:
+            line += " [" + ", ".join(counts) + "]"
+        L.append(line)
+    if connectors and not terse:
+        L.append("Links between page kinds:")
         for c in connectors:
-            if c.get("from") == t["id"] and c.get("labelled"):
-                L.append(f"    links {c.get('name') or c['id']} -> {c['to']}: {c['link_sel']!r} "
-                         f"e.g. {c.get('sample_texts', [])[:3]}")
-        for u in sorted(_text_list(t.get("uncertain"))):
-            L.append(f"    uncertainty: {u}")
+            if c.get("labelled"):
+                L.append(f"- {_clip(c.get('name') or c.get('id'), 50)}: {_clip(c.get('from'), 40)} -> "
+                         f"{_clip(c.get('to'), 40)} sel {_clip(c.get('link_sel'), 60)!r}")
     forms = _forms_index(m)
-    if forms:
-        L.append("Forms (form ids are site-wide; fill a form while on its page; after a submit you are on the next page):")
+    if forms and not terse:
+        L.append("Forms (summary only; selector details are ranked per task below):")
         for e in forms:
-            where = f" [template {', '.join(str(x) for x in e['templates'])}]" if e["templates"] else ""
-            line = f"- {_form_detail(e['form'])}{where}"
-            if e["pages"]:
-                line += "; seen on " + ", ".join(str(x) for x in e["pages"])
+            f = e["form"]
+            fields = ",".join(sorted(str(x) for x in (f.get("fields") or {})))
+            line = f"- form {_clip(f.get('id'), 40)}: fields {_clip(fields or '-', 90)}"
+            if not terse:
+                if e["templates"]:
+                    line += f" [template {', '.join(_clip(x, 30) for x in e['templates'])}]"
+                if e["pages"]:
+                    line += "; seen on " + _clip(", ".join(str(x) for x in e["pages"]), 100)
             L.append(line)
     acts = _sorted_named(m.get("site_actions"))
     open_acts = [a for a in acts if not a.get("blocked")]
     if open_acts:
         L.append("Site search/actions:")
         for a in open_acts:
-            L.append(f"- {a['name']} ({a['kind']}): {a.get('description', '')[:90]} "
-                     + (f"input {a.get('input_selector')!r} form {a.get('form_selector')!r} lands on {a.get('lands_on')}"
-                        if a["kind"] == "form" else f"url {a.get('url_template') or a.get('url')}"))
+            name = _clip(a.get("name"), 50)
+            if terse:
+                L.append(f"- {name} ({a.get('kind')})")
+            else:
+                detail = (f"input {_clip(a.get('input_selector'), 45)!r} form {_clip(a.get('form_selector'), 45)!r} "
+                          f"lands on {_clip(a.get('lands_on'), 55)}"
+                          if a["kind"] == "form" else f"url {_clip(a.get('url_template') or a.get('url'), 80)}")
+                L.append(f"- {name} ({a['kind']}): {_clip(a.get('description'), 70)} " + detail)
     notes = sorted(_text_list(m.get("uncertain")) + _text_list(m.get("notes")))
-    if notes:
+    if notes and not terse:
         L.append("Map notes and uncertainties:")
-        L += [f"- {x}" for x in notes]
-    return "\n".join(L)
+        L += [f"- {_clip(x, 160)}" for x in notes]
+    return L
+
+
+def _fit_static(lines: list[str], budget: int = STATIC_MAP_BUDGET) -> str:
+    """Join whole deterministic lines within the budget; if even the terse summary is too large, truncate cleanly."""
+    text = "\n".join(lines)
+    if len(text) <= budget:
+        return text
+    marker = "- …"
+    out = []
+    for line in lines:
+        candidate = "\n".join(out + [line])
+        if len(candidate) + len("\n" + marker) > budget:
+            break
+        out.append(line)
+    body = "\n".join(out)
+    return (body + "\n" if body else "") + marker
+
+
+def static_map_context(m: dict) -> str:
+    """The part of the writer prompt owned by one (site, map_version): byte-stable across every task on it.
+
+    Everything task-specific (the start URL, lookup hits, selector-level template detail and repair feedback)
+    belongs after this block. The static block is a compact whole-map summary, capped deterministically: truncation
+    never depends on the task, so the provider's prompt-cache prefix remains byte-for-byte stable even on very
+    large maps.
+    """
+    lines = _static_lines(m)
+    if len("\n".join(lines)) <= STATIC_MAP_BUDGET:
+        return "\n".join(lines)
+    return _fit_static(_static_lines(m, terse=True))
 
 
 def dynamic_map_context(m: dict, task_text: str, start_url: str) -> str:
@@ -454,16 +542,54 @@ def dynamic_map_context(m: dict, task_text: str, start_url: str) -> str:
         L.append(f"Start page template: {start_template}")
     hits, _ = lookup.search(m["site"], task_text, k=8)
     cat = {a["name"]: a for a in catalog(m)}
+    templates = {str(t.get("id")): t for t in m.get("templates") or []}
+    connectors = _sorted_named(m.get("connectors"), key="id")
+    wanted: list[str] = []
+
+    def want_template(tid) -> None:
+        tid = str(tid or "")
+        if tid in templates and tid not in wanted:
+            wanted.append(tid)
+
+    want_template(start_template)
     if hits:
         L.append("Actions ranked for this task:")
+        action_details = []
         for h in hits:
             a = cat.get(h["action"], {})
             doc = f": {a.get('doc', '')[:160]}" if a.get("doc") else ""
             L.append(f"- {h['action']} (score {h.get('score')}){doc}")
+            want_template(a.get("template"))
+            want_template(a.get("to"))
+            if a and a.get("template") is None:
+                if a.get("kind") == "form":
+                    action_details.append(
+                        f"- {a['name']}: input {a.get('input_selector')!r} form {a.get('form_selector')!r} "
+                        f"lands on {a.get('lands_on')}")
+                elif a.get("url_template") or a.get("url"):
+                    action_details.append(f"- {a['name']}: url {a.get('url_template') or a.get('url')}")
+        if action_details:
+            L.append("Site action details ranked for this task:")
+            L += action_details
     pages, _ = lookup.search_pages(m["site"], task_text, k=20)
     if pages:
         L.append("Known pages ranked for this task (visited = crawled; link = seen as a link, text in brackets):")
         L += [f"- {p['url']} [{'visited' if p['visited'] else 'link'}] {p['label'][:100]}" for p in pages]
+        for p in pages[:8]:
+            want_template((classify(m, p["url"]) or {}).get("id"))
+    if wanted:
+        L.append("Full template details ranked for this task:")
+        for tid in wanted:
+            L += _template_detail_lines(templates[tid], connectors)
+        related = [e for e in _forms_index(m) if any(t in wanted for t in e["templates"])]
+        if related:
+            L.append("Form details ranked for this task:")
+            for e in related:
+                where = f" [template {', '.join(str(x) for x in e['templates'])}]" if e["templates"] else ""
+                line = f"- {_form_detail(e['form'])}{where}"
+                if e["pages"]:
+                    line += "; seen on " + ", ".join(str(x) for x in e["pages"])
+                L.append(line)
     fs = forms_summary(m, start_url or "")
     if fs:
         L.append(fs)
@@ -541,14 +667,19 @@ MAX_FIELDS = 12
 DOWNLOAD_KEYS = ("filename", "extension", "file_type", "content_type", "size_bytes", "sha256")
 
 
-def download_values(res: dict) -> set[str]:
-    """Values Atlas itself measured from files the run downloaded (rt.download_file records: bytes and headers).
-    The script's own return value never feeds this set; guard() keeps scripts away from the records."""
+def download_values_exact(res: dict) -> set[str]:
+    """Verbatim string forms of values Atlas measured from downloaded bytes and headers."""
     out = set()
     for d in res.get("downloads") or []:
         if isinstance(d, dict):
-            out |= {fold(str(d[k])) for k in DOWNLOAD_KEYS if d.get(k) not in (None, "")}
+            out |= {str(d[k]) for k in DOWNLOAD_KEYS if d.get(k) not in (None, "")}
     return out
+
+
+def download_values(res: dict) -> set[str]:
+    """Values Atlas itself measured from files the run downloaded (rt.download_file records: bytes and headers).
+    The script's own return value never feeds this set; guard() keeps scripts away from the records."""
+    return {fold(v) for v in download_values_exact(res)}
 
 
 def _grounded(v: str, res: dict, page: str, dl: set[str]) -> bool:
@@ -586,24 +717,87 @@ def grounding(res: dict, site: str) -> str | None:
     return None
 
 
-def apply_quote(res: dict, vj: dict) -> None:
-    """A passing verdict's verbatim quote becomes the answer (tighter than the script's return). Structured answers:
-    each quoted field replaces its value only if the quote is itself grounded (page text or a recorded download)."""
+def _quote_text(value) -> str:
+    value = str(value) if isinstance(value, (int, float)) and not isinstance(value, bool) else value
+    return value.strip() if isinstance(value, str) else ""
+
+
+def _verbatim_quote(value, res: dict) -> str:
+    """A verifier quote only when it is exactly present, case included, in page text or recorded download values.
+
+    The final page title is deliberately not evidence here: installing a differently cased or differently sourced
+    string after validating another one would make the accepted answer something the verifier never quoted.
+    """
+    q = _quote_text(value)
+    return q if q and (q in page_text(res) or q in download_values_exact(res)) else ""
+
+
+def _quote_identifies(quote: str, candidate) -> bool:
+    q, a = fold(quote), fold(candidate)
+    if not q or not a:
+        return False
+    if q in a or a in q:
+        return True
+    compact_q = "".join(ch for ch in q if ch.isalnum())
+    compact_a = "".join(ch for ch in a if ch.isalnum())
+    return bool(compact_q) and bool(compact_a) and (compact_q in compact_a or compact_a in compact_q)
+
+
+def verified_quote_answer(res: dict, vj: dict):
+    """Validate a passing verdict and return the exact quote span(s) to install, atomically.
+
+    Returns (True, answer) only when every quote is a case-sensitive verbatim span in the same evidence used here
+    and identifies the run's answer. No partial structured answer is produced.
+    """
+    if vj.get("verdict") != "pass":
+        return False, None
     ans = res.get("answer")
     if isinstance(ans, dict):
-        q = vj.get("answer_fields")
-        if isinstance(q, dict):
-            page, dl, new = fold(page_text(res)), download_values(res), dict(ans)
-            for k, v in q.items():
-                v = str(v) if isinstance(v, (int, float)) and not isinstance(v, bool) else v
-                if k in new and isinstance(v, str) and v.strip() and _grounded(v.strip(), res, page, dl):
-                    new[k] = v.strip()
+        quotes = vj.get("answer_fields")
+        if not isinstance(quotes, dict) or set(quotes) != set(ans):
+            return False, None
+        new = {}
+        for k, candidate in ans.items():
+            q = _verbatim_quote(quotes.get(k), res)
+            if not q or not _quote_identifies(q, candidate):
+                return False, None
+            new[k] = q
+        return True, new
+    q = _verbatim_quote(vj.get("answer_span"), res)
+    if not q or not _quote_identifies(q, ans):
+        return False, None
+    return True, q
+
+
+def install_verified_quote(res: dict, vj: dict) -> bool:
+    """Validate and install the verifier's exact evidence span in one operation."""
+    ok, ans = verified_quote_answer(res, vj)
+    if ok:
+        res["answer"] = ans
+    return ok
+
+
+def apply_quote(res: dict, vj: dict) -> None:
+    """Opportunistically tighten an accepted answer to exact verbatim quote spans.
+
+    Verifier-first reuse paths use install_verified_quote instead: there the whole quote must validate atomically.
+    Here (after a verifier has already judged the run) invalid or extra structured quotes are ignored, but every
+    installed span comes from the same case-sensitive evidence check.
+    """
+    ans = res.get("answer")
+    if isinstance(ans, dict):
+        quotes = vj.get("answer_fields")
+        if isinstance(quotes, dict):
+            new = dict(ans)
+            for k, value in quotes.items():
+                q = _verbatim_quote(value, res)
+                if k in new and q and _quote_identifies(q, new[k]):
+                    new[k] = q
             res["answer"] = new
         return
-    span = vj.get("answer_span")
-    span = span.strip() if isinstance(span, str) else ""
-    if span and (fold(span) in fold(page_text(res)) or fold(span) in download_values(res)):
-        res["answer"] = span
+    q = _verbatim_quote(vj.get("answer_span"), res)
+    if q and _quote_identifies(q, ans):
+        res["answer"] = q
 
 
 URL_LIT = re.compile(r"https?://[^\s'\"\)]+")
@@ -878,6 +1072,46 @@ def verified_sig_check(entry: dict, ans, exact: bool) -> str | None:
     return sig_mismatch(sig, ans, exact) if fix.get("verify_always") or trims else None
 
 
+def _same_answer_schema(sig: dict, ans) -> bool:
+    """Same scalar/structured shape and, recursively, the same structured key set."""
+    if sig and "fields" in sig:
+        return (isinstance(ans, dict) and set(ans) == set(sig["fields"])
+                and all(_same_answer_schema(s, ans[k]) for k, s in sig["fields"].items()))
+    return bool(sig and "kind" in sig) and not isinstance(ans, dict)
+
+
+def _host_name(url: str | None) -> str:
+    try:
+        return (urlparse(url or "").hostname or "").lower().rstrip(".")
+    except ValueError:
+        return ""
+
+
+SIGN_IN_WALL_TEXT = re.compile(
+    r"(?i)(?:sign[ -]?in|log[ -]?in).{0,50}(?:continue|required|access|view)|"
+    r"(?:please|you must).{0,30}(?:sign[ -]?in|log[ -]?in)|login required")
+SIGN_IN_LABEL = re.compile(r"(?i)^\W*(?:sign[ -]?in|log[ -]?in|login)\W*$")
+
+
+def sign_in_wall(res: dict) -> bool:
+    """The observed final page is, or redirects through, a sign-in wall."""
+    final_url = str(res.get("final_url") or "")
+    parsed = urlparse(final_url)
+    path_query = (parsed.path or "/") + (f"?{parsed.query}" if parsed.query else "")
+    if auth.LOGIN_URL.search(path_query):
+        return True
+    if res.get("password_input") or res.get("has_password_input"):
+        return True
+    if "SIGN_IN_REQUIRED" in str(res.get("error") or ""):
+        return True
+    text = " ".join(str(res.get("final_text") or "").split())[:2000]
+    if SIGN_IN_WALL_TEXT.search(text):
+        return True
+    labels = [str(x) for x in res.get("final_controls") or []]
+    labels += [str(t) for t, _ in res.get("final_links") or []]
+    return any(SIGN_IN_LABEL.match(x.strip()) for x in labels)
+
+
 def form_only_reuse_mismatch(res: dict, site: str, m: dict | None, entry: dict, exact: bool,
                              why: str | None) -> bool:
     """True only when every hard check passed and the sole refusal is the answer-form heuristic.
@@ -889,35 +1123,24 @@ def form_only_reuse_mismatch(res: dict, site: str, m: dict | None, entry: dict, 
         return False
     if grounding(res, site) is not None:
         return False
+    if sign_in_wall(res):
+        return False
+    raw_site = site.split("#", 1)[0]
+    site_host = _host_name(raw_site if "://" in raw_site else "https://" + raw_site)
+    if not site_host or _host_name(res.get("final_url")) != site_host:
+        return False
+    sig = entry.get("answer_sig") or {}
+    if not _same_answer_schema(sig, res.get("answer")):
+        return False
     want = entry.get("template")
     if not want or final_template(m, res.get("final_url")) != want:
         return False
-    return why == sig_mismatch(entry.get("answer_sig") or {}, res.get("answer"), exact)
+    return why == sig_mismatch(sig, res.get("answer"), exact)
 
 
 def quote_passes(res: dict, vj: dict) -> bool:
-    """A passing verdict's quote must be verbatim page/download evidence and must identify this run's answer.
-
-    apply_quote deliberately never raises; this predicate is the strict gate before a verifier-first reuse accepts
-    its quote. Structured answers need a grounded quote for every field, not just some of them.
-    """
-    if vj.get("verdict") != "pass":
-        return False
-    page, dl = fold(page_text(res)), download_values(res)
-
-    def ok(quote, candidate) -> bool:
-        if not isinstance(quote, str) or not quote.strip() or not _grounded(quote.strip(), res, page, dl):
-            return False
-        q, a = fold(quote), fold(candidate)
-        return bool(q) and (q in a or a in q)
-
-    ans = res.get("answer")
-    if isinstance(ans, dict):
-        quotes = vj.get("answer_fields")
-        if not isinstance(quotes, dict) or set(quotes) != set(ans):
-            return False
-        return all(ok(v, ans.get(k)) for k, v in quotes.items())
-    return ok(vj.get("answer_span"), ans)
+    """Whether the exact verifier quote can be installed verbatim (without mutating res)."""
+    return verified_quote_answer(res, vj)[0]
 
 
 def write_file(site: str, task_text: str, code: str, shot: int) -> Path:
@@ -1564,11 +1787,9 @@ def solve_script(task: dict, model: str, max_writes: int = 3, verify_model: str 
             why = reuse_check(res, site, m, ix, exact=True, verifier_next=bool(always_verify))
             if why is None and always_verify:
                 vj = _verify(task, res, verify_model or model, spend, out, "exact")
-                why = None if vj.get("verdict") == "pass" else f"verifier: {vj.get('reason', 'fail')}"
-                if why is None:
-                    # As on a first write and a shape reuse: the verifier's verbatim quote is the answer. Without
-                    # this an exact repeat returned the script's raw '1.8-metre' where the verified run gave '1.8m'.
-                    apply_quote(res, vj)
+                quoted = install_verified_quote(res, vj)
+                why = None if quoted else (f"verifier: {vj.get('reason', 'fail')}" if vj.get("verdict") != "pass"
+                                           else "verifier: missing, ungrounded, or mismatched quote span")
                 if why is None:
                     why = verified_sig_check(ix, res["answer"], exact=True)
             if why is None:
@@ -1638,14 +1859,13 @@ def solve_script(task: dict, model: str, max_writes: int = 3, verify_model: str 
                     use = spec_run[2] if same else None
                 res = run(hit["path"], params, use)
                 out["scripts"].append(hit["path"])
+                raw_script_answer = copy.deepcopy(res.get("answer"))
                 why = reuse_check(res, site, m, hit, exact=False, verifier_next=True)
                 if why is not None and form_only_reuse_mismatch(res, site, m, hit, exact=False, why=why):
                     form_why = why
                     vj = _verify(task, res, verify_model or model, spend, out, "shape form")
-                    if quote_passes(res, vj):
-                        script_answer = dict(res["answer"]) if isinstance(res.get("answer"), dict) else res.get("answer")
-                        apply_quote(res, vj)
-                        sig = {**answer_sig(res["answer"]), "fix": answer_fix(script_answer, res["answer"])}
+                    if install_verified_quote(res, vj):
+                        sig = {**answer_sig(res["answer"]), "fix": answer_fix(raw_script_answer, res["answer"])}
                         out["form_verified"] = {"shape": hit["key"], "mismatch": form_why}
                         if spec_write is not None:
                             out["spec"]["write_used"] = False

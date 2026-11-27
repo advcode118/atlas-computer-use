@@ -260,8 +260,9 @@ def fts_search(table: str, cols: str, site: str, query: str, k: int) -> list[tup
     statistics, k1 1.2, b 0.75) ranks them, so both backends put the same actions and pages in the prompt."""
     c = conn()
     if not isinstance(c, PG):
+        first_col = cols.split(",", 1)[0].strip()
         return c.execute(f"SELECT {cols}, bm25({table}) FROM {table} WHERE site=? AND {table} MATCH ? "
-                         f"ORDER BY bm25({table}) LIMIT ?", (site, query, k)).fetchall()
+                         f"ORDER BY bm25({table}), {first_col}, rowid LIMIT ?", (site, query, k)).fetchall()
     terms = re.findall(r'"([a-z0-9]+)"(\*?)', query)
     if not terms:
         return []
@@ -272,7 +273,7 @@ def fts_search(table: str, cols: str, site: str, query: str, k: int) -> list[tup
     rows = c.execute(f"SELECT {cols}, doc FROM {table} WHERE site=? AND tsv @@ to_tsquery('simple', ?) ORDER BY id",
                      (site, " | ".join(tq))).fetchall()
     scored = [(*r[:-1], _bm25(r[-1], terms, hits, n, avgdl)) for r in rows]
-    return sorted(scored, key=lambda r: r[-1])[:k]
+    return sorted(scored, key=lambda r: (r[-1], str(r[0])))[:k]
 
 
 def _bm25(doc: str, terms, hits, n: int, avgdl: float, k1: float = 1.2, b: float = 0.75) -> float:

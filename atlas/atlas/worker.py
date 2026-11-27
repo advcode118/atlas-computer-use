@@ -52,6 +52,7 @@ def _serve() -> None:
                 if obs and reply.get("ok"):
                     o = json.loads(obs[len("ATLAS_OBS "):])
                     reply["result"]["final_links"], reply["result"]["final_controls"] = o.get("links"), o.get("controls")
+                    reply["result"]["password_input"] = bool(o.get("password_input"))
             except Exception as e:  # noqa: BLE001
                 reply = {"ok": False, "error": f"{type(e).__name__}: {str(e)[:300]}"}
             finally:
