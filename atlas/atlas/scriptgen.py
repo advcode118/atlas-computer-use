@@ -337,52 +337,153 @@ def widget_hint(w: dict | None) -> str:
     return ""
 
 
-def map_context(m: dict, task_text: str, start_url: str) -> str:
-    """The map, with selectors, for a script writer (the DSL planner only sees names)."""
-    L = [f"Site {m['site']} (base {m['base_url']}). START_URL = {start_url}", "Page kinds (URL regex; verified selectors with stability on unseen pages):"]
+def _sorted_named(items: list[dict] | None, key: str = "name") -> list[dict]:
+    """Deterministic prompt order without changing the objects' contents."""
+    return sorted(items or [], key=lambda x: (str(x.get(key) or ""), str(x.get("id") or ""), str(x.get("selector") or "")))
+
+
+def _sorted_fields(fields: dict | None) -> list[tuple[str, dict]]:
+    return sorted((fields or {}).items(), key=lambda kv: str(kv[0]))
+
+
+def _text_list(value) -> list[str]:
+    if isinstance(value, str):
+        return [" ".join(value.split())]
+    return [" ".join(str(x).split()) for x in value or []]
+
+
+def _form_detail(f: dict) -> str:
+    """One form with every field selector, deterministic inside and across tasks."""
+    flds = []
+    for name, v in _sorted_fields(f.get("fields")):
+        if not isinstance(v, dict):
+            continue
+        one = f"{name!r}: {v.get('selector')!r}"
+        if v.get("type"):
+            one += f" type={v['type']}"
+        if v.get("options"):
+            one += f" options={v['options']!r}"
+        flds.append(one + widget_hint(v.get("widget")))
+    bits = [f"form {f.get('id')}: form {f.get('selector')!r}"]
+    if f.get("method"):
+        bits.append(f"method {f['method']}")
+    if f.get("action"):
+        bits.append(f"action {f['action']!r}")
+    bits.append(f"submit {f.get('submit')!r}")
+    if f.get("submit_text"):
+        bits.append(f"submit_text {f['submit_text']!r}")
+    return " ".join(bits) + "; fields " + "; ".join(flds)
+
+
+def _forms_index(m: dict) -> list[dict]:
+    """Forms keyed by their site-wide id, with template and page locations merged (no duplicate form bodies)."""
+    entries: dict[str, dict] = {}
+    for t in _sorted_named(m.get("templates"), key="id"):
+        for f in _sorted_named(t.get("forms"), key="id"):
+            e = entries.setdefault(str(f.get("id")), {"form": f, "templates": [], "pages": []})
+            if t.get("id") not in e["templates"]:
+                e["templates"].append(t.get("id"))
+    for p in sorted(m.get("pages", []), key=lambda x: str(x.get("url") or "")):
+        for f in _sorted_named(p.get("forms"), key="id"):
+            e = entries.setdefault(str(f.get("id")), {"form": f, "templates": [], "pages": []})
+            if p.get("url") not in e["pages"]:
+                e["pages"].append(p.get("url"))
+    return [entries[k] for k in sorted(entries)]
+
+
+def static_map_context(m: dict) -> str:
+    """The part of the writer prompt owned by one (site, map_version): byte-stable across every task on it.
+
+    Everything task-specific (the start URL, lookup hits and repair feedback) belongs after this block. Do not
+    truncate this block by rank: a truncation that depends on the task breaks the provider's prompt-cache prefix.
+    """
+    L = [f"Site {m['site']} (base {m['base_url']})."]
+    if m.get("version") is not None:
+        L.append(f"Map version: {m['version']}")
+    L.append("Page kinds (URL regex; verified selectors with stability on unseen pages):")
+    connectors = _sorted_named(m.get("connectors"), key="id")
+    for t in _sorted_named(m.get("templates")):
+        patterns = t.get("patterns") or []
+        L.append(f"- {t['id']}: {t.get('purpose', '')[:110]} URL {patterns[0] if patterns else ''}")
+        if len(patterns) > 1:
+            L.append(f"    other URL patterns: {patterns[1:]}")
+        for f in _sorted_named(t.get("fields")):
+            L.append(f"    field {f['name']}: {f['selector']!r} attr={f.get('attr', 'text')} stab={f.get('stability')}")
+        for li in _sorted_named(t.get("lists")):
+            fields = sorted(li.get("fields", []), key=lambda x: str(x.get("name") or ""))
+            fl = ", ".join(f"{f['name']}={f['rel']!r}/{f.get('attr', 'text')}" for f in fields)
+            L.append(f"    list {li['name']}: items {li['item_selector']!r} -> {fl}")
+        for k in _sorted_named(t.get("kv")):
+            keys = sorted(str(x) for x in k.get("example_keys", []))
+            L.append(f"    kv {k['name']}: {k['selector']!r} keys {keys}")
+        for c in connectors:
+            if c.get("from") == t["id"] and c.get("labelled"):
+                L.append(f"    links {c.get('name') or c['id']} -> {c['to']}: {c['link_sel']!r} "
+                         f"e.g. {c.get('sample_texts', [])[:3]}")
+        for u in sorted(_text_list(t.get("uncertain"))):
+            L.append(f"    uncertainty: {u}")
+    forms = _forms_index(m)
+    if forms:
+        L.append("Forms (form ids are site-wide; fill a form while on its page; after a submit you are on the next page):")
+        for e in forms:
+            where = f" [template {', '.join(str(x) for x in e['templates'])}]" if e["templates"] else ""
+            line = f"- {_form_detail(e['form'])}{where}"
+            if e["pages"]:
+                line += "; seen on " + ", ".join(str(x) for x in e["pages"])
+            L.append(line)
+    acts = _sorted_named(m.get("site_actions"))
+    open_acts = [a for a in acts if not a.get("blocked")]
+    if open_acts:
+        L.append("Site search/actions:")
+        for a in open_acts:
+            L.append(f"- {a['name']} ({a['kind']}): {a.get('description', '')[:90]} "
+                     + (f"input {a.get('input_selector')!r} form {a.get('form_selector')!r} lands on {a.get('lands_on')}"
+                        if a["kind"] == "form" else f"url {a.get('url_template') or a.get('url')}"))
+    notes = sorted(_text_list(m.get("uncertain")) + _text_list(m.get("notes")))
+    if notes:
+        L.append("Map notes and uncertainties:")
+        L += [f"- {x}" for x in notes]
+    return "\n".join(L)
+
+
+def dynamic_map_context(m: dict, task_text: str, start_url: str) -> str:
+    """Task-specific context, always after the static site map so writer prompts share their site prefix."""
+    L = ["Task-specific context:", f"START_URL = {start_url}"]
+    start_template = (classify(m, start_url) or {}).get("id") if start_url else None
+    if start_template:
+        L.append(f"Start page template: {start_template}")
     hits, _ = lookup.search(m["site"], task_text, k=8)
     cat = {a["name"]: a for a in catalog(m)}
-    hot = {cat[h["action"]].get("template") for h in hits if h["action"] in cat} | {(classify(m, start_url) or {}).get("id")}
-    for t in m["templates"]:
-        L.append(f"- {t['id']}: {t.get('purpose', '')[:110]} URL {t['patterns'][0]}")
-        if t["id"] not in hot and len(m["templates"]) > 12:
-            continue  # keep the prompt short on big sites: selectors only for page kinds the lookup ranked
-        for f in t["fields"][:10]:
-            L.append(f"    field {f['name']}: {f['selector']!r} attr={f.get('attr', 'text')} stab={f.get('stability')}")
-        for li in t["lists"][:4]:
-            fl = ", ".join(f"{f['name']}={f['rel']!r}/{f.get('attr', 'text')}" for f in li["fields"][:6])
-            L.append(f"    list {li['name']}: items {li['item_selector']!r} -> {fl}")
-        for k in t["kv"][:3]:
-            L.append(f"    kv {k['name']}: {k['selector']!r} keys {k.get('example_keys', [])[:8]}")
-        for c in m["connectors"]:
-            if c["from"] == t["id"] and c.get("labelled"):
-                L.append(f"    links {c['name']} -> {c['to']}: {c['link_sel']!r} e.g. {c.get('sample_texts', [])[:3]}")
-    acts = [a for a in m.get("site_actions", []) if not a.get("blocked")]
-    if acts:
-        L.append("Site search/actions:")
-        for a in acts:
-            L.append(f"- {a['name']} ({a['kind']}): {a.get('description', '')[:90]} "
-                     + (f"input {a.get('input_selector')!r} form {a.get('form_selector')!r} lands on {a.get('lands_on')}" if a["kind"] == "form"
-                        else f"url {a.get('url_template') or a.get('url')}"))
+    if hits:
+        L.append("Actions ranked for this task:")
+        for h in hits:
+            a = cat.get(h["action"], {})
+            doc = f": {a.get('doc', '')[:160]}" if a.get("doc") else ""
+            L.append(f"- {h['action']} (score {h.get('score')}){doc}")
     pages, _ = lookup.search_pages(m["site"], task_text, k=20)
     if pages:
         L.append("Known pages ranked for this task (visited = crawled; link = seen as a link, text in brackets):")
         L += [f"- {p['url']} [{'visited' if p['visited'] else 'link'}] {p['label'][:100]}" for p in pages]
-    fs = forms_summary(m, start_url)
+    fs = forms_summary(m, start_url or "")
     if fs:
         L.append(fs)
         sel = []  # field selectors for forms on the start page / ranked pages (fill_form needs selectors)
-        want = {start_url.rstrip("/")} | {p["url"].rstrip("/") for p in pages[:5]}
-        for p in m.get("pages", []):
+        want = {(start_url or "").rstrip("/")} | {p["url"].rstrip("/") for p in pages[:5]}
+        for p in sorted(m.get("pages", []), key=lambda x: str(x.get("url") or "")):
             if p["url"].rstrip("/") in want:
-                for f in p.get("forms", []):
+                for f in _sorted_named(p.get("forms"), key="id"):
                     flds = "; ".join(f"{k!r}: {v['selector']!r}{widget_hint(v.get('widget'))}"
-                                     for k, v in list(f["fields"].items())[:14])
+                                     for k, v in _sorted_fields(f.get("fields")))
                     sel.append(f"  {f['id']} @ {p['url']}: form {f.get('selector')!r}, submit {f.get('submit')!r}; fields {flds}")
         if sel:
-            L.append("Form field selectors:")
-            L += sel[:8]
+            L.append("Form field selectors ranked for this task:")
+            L += sel
     return "\n".join(L)
+
+
+def map_context(m: dict, task_text: str, start_url: str) -> str:
+    """The map, with selectors, for a script writer: static site prefix first, task lookup suffix last."""
+    return static_map_context(m) + "\n\n" + dynamic_map_context(m, task_text, start_url)
 
 
 def page_text(res: dict) -> str:
@@ -775,6 +876,48 @@ def verified_sig_check(entry: dict, ans, exact: bool) -> str | None:
     fix = sig.get("fix") or {}
     trims = fix.get("trim") or any((f or {}).get("trim") for f in (fix.get("fields") or {}).values())
     return sig_mismatch(sig, ans, exact) if fix.get("verify_always") or trims else None
+
+
+def form_only_reuse_mismatch(res: dict, site: str, m: dict | None, entry: dict, exact: bool,
+                             why: str | None) -> bool:
+    """True only when every hard check passed and the sole refusal is the answer-form heuristic.
+
+    The template check is deliberately strict here: template drift is a different failure class and follows the
+    normal repair/rewrite path, even though reuse_check itself records it as soft drift for already-verified runs.
+    """
+    if not why or res.get("error") or res.get("drift"):
+        return False
+    if grounding(res, site) is not None:
+        return False
+    want = entry.get("template")
+    if not want or final_template(m, res.get("final_url")) != want:
+        return False
+    return why == sig_mismatch(entry.get("answer_sig") or {}, res.get("answer"), exact)
+
+
+def quote_passes(res: dict, vj: dict) -> bool:
+    """A passing verdict's quote must be verbatim page/download evidence and must identify this run's answer.
+
+    apply_quote deliberately never raises; this predicate is the strict gate before a verifier-first reuse accepts
+    its quote. Structured answers need a grounded quote for every field, not just some of them.
+    """
+    if vj.get("verdict") != "pass":
+        return False
+    page, dl = fold(page_text(res)), download_values(res)
+
+    def ok(quote, candidate) -> bool:
+        if not isinstance(quote, str) or not quote.strip() or not _grounded(quote.strip(), res, page, dl):
+            return False
+        q, a = fold(quote), fold(candidate)
+        return bool(q) and (q in a or a in q)
+
+    ans = res.get("answer")
+    if isinstance(ans, dict):
+        quotes = vj.get("answer_fields")
+        if not isinstance(quotes, dict) or set(quotes) != set(ans):
+            return False
+        return all(ok(v, ans.get(k)) for k, v in quotes.items())
+    return ok(vj.get("answer_span"), ans)
 
 
 def write_file(site: str, task_text: str, code: str, shot: int) -> Path:
@@ -1496,6 +1639,21 @@ def solve_script(task: dict, model: str, max_writes: int = 3, verify_model: str 
                 res = run(hit["path"], params, use)
                 out["scripts"].append(hit["path"])
                 why = reuse_check(res, site, m, hit, exact=False, verifier_next=True)
+                if why is not None and form_only_reuse_mismatch(res, site, m, hit, exact=False, why=why):
+                    form_why = why
+                    vj = _verify(task, res, verify_model or model, spend, out, "shape form")
+                    if quote_passes(res, vj):
+                        script_answer = dict(res["answer"]) if isinstance(res.get("answer"), dict) else res.get("answer")
+                        apply_quote(res, vj)
+                        sig = {**answer_sig(res["answer"]), "fix": answer_fix(script_answer, res["answer"])}
+                        out["form_verified"] = {"shape": hit["key"], "mismatch": form_why}
+                        if spec_write is not None:
+                            out["spec"]["write_used"] = False
+                            _charge_late(spec_write, out, spend)
+                        return accept(res, "shape_form_verified", {**hit, "answer_sig": sig}, params)
+                    detail = (f"verifier: {vj.get('reason', 'fail')}. Next: {vj.get('next', '')}"
+                              if vj.get("verdict") != "pass" else "verifier quote failed the code quote check")
+                    why = f"form-only verifier recovery failed: {detail}; original mismatch: {form_why}"
                 if why is None:  # this slot value was never verified: the verifier checks this run
                     vj = _verify(task, res, verify_model or model, spend, out, "shape")
                     bad = None
