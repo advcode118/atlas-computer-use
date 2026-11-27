@@ -20,7 +20,7 @@ from urllib.parse import parse_qs, urlsplit
 import pytest
 from playwright.sync_api import Page, sync_playwright
 
-from atlas import automap, llm, mapper, nollm_map, sites, stale, store, verify
+from atlas import automap, llm, mapper, nollm_map, sites, siteprobe, stale, store, verify
 
 FIXTURES = Path(__file__).parent / "fixtures" / "spa"
 CATALOG = json.loads((FIXTURES / "catalog.json").read_text(encoding="utf-8"))
@@ -39,6 +39,8 @@ ITEM_TOKENS = ["main#item-app", "article.item-card", "h1#title", "p#price", "ul.
 
 
 class SpaHandler(http.server.SimpleHTTPRequestHandler):
+    seen_cookies = []
+
     def log_message(self, *args):
         pass
 
@@ -51,6 +53,7 @@ class SpaHandler(http.server.SimpleHTTPRequestHandler):
         self.wfile.write(data)
 
     def do_GET(self):
+        type(self).seen_cookies.append(self.headers.get("Cookie"))
         u = urlsplit(self.path)
         if u.path.startswith("/api/item/"):
             time.sleep(API_DELAY_S)
@@ -234,7 +237,9 @@ def test_automap_crawls_a_later_tasks_start_url(base, isolated):
 def test_automap_seeds_are_capped_deduplicated_and_same_site(isolated):
     site, calls = "cap.test", []
     urls = [f"https://cap.test/p{i}" for i in range(12)]
-    for u in urls[:1] + urls + [urls[3] + "#frag", "https://elsewhere.test/x", "ftp://cap.test/y", "https://cap.test/login"]:
+    rejected_before_cap = ["https://elsewhere.test/x", "https://other.cap.test/x", "ftp://cap.test/y",
+                           "https://cap.test/login"]
+    for u in [urls[0], *rejected_before_cap] + urls + [urls[3] + "#frag"]:
         automap.ensure_map(site, u, mapper=lambda s: calls.append(list(sites.SITES[s]["seeds"])) or {"cost": 0.0})
     assert sites.SITES[site]["seeds"] == urls[:automap.MAX_SEEDS] and automap.MAX_SEEDS == 8
     assert len(calls) == automap.MAX_SEEDS  # one crawl per new seed set; full, duplicate or off-site URLs add nothing
@@ -265,3 +270,212 @@ def test_automap_never_maps_a_signed_in_key(isolated):
     called = []
     m, info = automap.ensure_map("shop.test#alex@google", "https://shop.test/", mapper=lambda s: called.append(s))
     assert m is None and not called and "anonymous" in info["error"]
+
+
+def test_automap_ignores_ambient_storage_state(base, isolated, monkeypatch, tmp_path):
+    """Finding 1: an anonymous automap must not inherit cookies from ATLAS_STORAGE_STATE in crawl or verification."""
+    SpaHandler.seen_cookies.clear()
+    state = tmp_path / "storage-state.json"
+    state.write_text(json.dumps({"cookies": [{"name": "atlas_session", "value": "secret", "url": "http://127.0.0.1",
+                                              "expires": -1, "httpOnly": False, "secure": False, "sameSite": "Lax"}],
+                                 "origins": []}), encoding="utf-8")
+    monkeypatch.setenv("ATLAS_STORAGE_STATE", str(state))
+    m, info = automap.ensure_map("ambient-storage.test", f"{base}/static_item.html", log=QUIET)
+    assert m and info["mapped"], info
+    assert not any(SpaHandler.seen_cookies)
+
+
+def test_verified_form_action_requires_matching_same_site_get():
+    """Finding 2: a third-party analytics POST (or GET), or a same-site POST, is not form verification evidence."""
+    action = {"kind": "form", "name": "search", "form_selector": "form#search", "input_selector": "input#q"}
+    probe = {"form_sel": "form#search", "input_sel": "input#q", "term": "lamp", "landed_url": "https://shop.test/search",
+             "typing_requests": [], "submit_requests": [
+                 {"method": "POST", "url": "https://analytics.other.test/collect?q=lamp", "status": 200},
+                 {"method": "GET", "url": "https://analytics.other.test/collect?q=lamp", "status": 200},
+                 {"method": "POST", "url": "https://shop.test/search?q=lamp", "status": 200}]}
+    crawl = {"pages": [{"url": "https://shop.test/"}], "probes": [probe]}
+    assert mapper.verified_action(action, crawl) is None
+    probe["submit_requests"].append({"method": "GET", "url": "https://shop.test/search?q=lamp", "status": 200})
+    assert mapper.verified_action(action, crawl)
+    wrong_input = {**action, "input_selector": "input#other"}
+    assert mapper.verified_action(wrong_input, crawl) is None
+
+
+def test_verified_json_action_requires_grounded_crawl_observation():
+    """Finding 2: JSON actions need the same-site GET JSON crawl observation matching template and shape."""
+    shape = {"results": [{"title": "str"}]}
+    action = {"kind": "http_json", "name": "json_search", "url_template": "https://shop.test/api/search?q={query}",
+              "endpoint_shape": shape, "source": "submit"}
+    probe = {"term": "lamp", "typing_requests": [], "submit_requests": []}
+    crawl = {"pages": [{"url": "https://shop.test/", "network": []}], "probes": [probe]}
+    assert mapper.verified_action(action, crawl) is None
+    probe["submit_requests"].extend([
+        {"method": "POST", "url": "https://shop.test/api/search?q=lamp", "status": 200, "shape": shape},
+        {"method": "GET", "url": "https://other.test/api/search?q=lamp", "status": 200, "shape": shape},
+        {"method": "GET", "url": "https://shop.test/api/search?q=lamp", "status": 200, "shape": {"other": "str"}}])
+    assert mapper.verified_action(action, crawl) is None
+    probe["submit_requests"].append({"method": "GET", "url": "https://shop.test/api/search?q=lamp", "status": 200,
+                                     "shape": shape})
+    assert mapper.verified_action(action, crawl)
+
+    item_shape = {"title": "str", "price": "str"}
+    page_action = {"kind": "http_json", "name": "json_item", "url_template": "https://shop.test/api/item/{id}",
+                   "endpoint_shape": item_shape, "source": "page_load", "rendered": True}
+    assert mapper.verified_action(page_action, crawl) is None
+    crawl["pages"][0]["network"].append({"method": "GET", "url": "https://shop.test/api/item/2", "status": 200,
+                                         "shape": item_shape})
+    assert mapper.verified_action(page_action, crawl)
+
+
+def test_read_only_eligibility_shared_by_extraction_and_stale_replay(monkeypatch):
+    """Finding 3: one helper rejects non-GETs, credential-like params/values and mutation verbs everywhere."""
+    assert nollm_map.read_only_eligible("GET", "https://shop.test/api/items?q=lamp")
+    assert not nollm_map.read_only_eligible("POST", "https://shop.test/api/items")
+    assert not nollm_map.read_only_eligible("GET", "https://shop.test/api/items?api_key=abc")
+    assert not nollm_map.read_only_eligible("GET", "https://shop.test/api/items?x=Bearer%20abc")
+    assert not nollm_map.read_only_eligible("GET", "https://shop.test/api/items?action=delete")
+    assert not nollm_map.read_only_eligible("GET", "https://shop.test/api/items?delete=1")
+    assert not nollm_map.read_only_eligible("GET", "https://shop.test/api/items/delete")
+
+    sample = {"results": [{"title": "Blue Ceramic Lamp"}]}
+    shape = {"results": [{"title": "str"}]}
+    bad_probe_reqs = [
+        {"method": "GET", "url": "https://shop.test/api/search?q=lamp&action=delete", "status": 200,
+         "shape": shape, "sample": sample},
+        {"method": "GET", "url": "https://shop.test/api/search?q=lamp&api_key=abc", "status": 200,
+         "shape": shape, "sample": sample},
+        {"method": "POST", "url": "https://shop.test/api/search?q=lamp", "status": 200,
+         "shape": shape, "sample": sample}]
+    crawl = {"pages": [{"url": "https://shop.test/", "forms": [], "network": []}],
+             "probes": [{"term": "lamp", "typing_requests": [], "submit_requests": bad_probe_reqs}]}
+    assert nollm_map.site_actions(crawl, [], log=QUIET)["actions"] == []
+
+    item = {"title": "Blue Ceramic Lamp", "price": "£20.00"}
+    page = {"url": "https://shop.test/item/1", "title": "Blue Ceramic Lamp", "forms": [],
+            "headings": [{"tag": "h1", "text": "Blue Ceramic Lamp"}], "text_leaves": [{"text": "£20.00"}],
+            "item_groups": [], "kv_tables": [],
+            "network": [{"method": "GET", "url": "https://shop.test/api/item/1?action=delete", "status": 200,
+                         "shape": {"title": "str"}, "sample": item}]}
+    assert nollm_map.site_actions({"pages": [page], "probes": []}, [], log=QUIET)["actions"] == []
+
+    calls = []
+    monkeypatch.setattr(urllib.request, "urlopen", lambda req, timeout: calls.append(req.full_url))
+    rows = stale.check_endpoints({"site_actions": [
+        {"kind": "http_json", "name": "mutation", "url_template": "https://shop.test/api/items?action=delete",
+         "endpoint_shape": {}},
+        {"kind": "http_json", "name": "credential", "url_template": "https://shop.test/api/items?api_key=abc",
+         "endpoint_shape": {}}]})
+    assert [r["status"] for r in rows] == ["blocked", "blocked"] and calls == []
+
+
+def test_automap_cross_tenant_seed_rejected_and_canonical_probe(isolated, monkeypatch):
+    """Finding 4: shared-hosting neighbours are not seeds, and a rejected URL is never probed."""
+    site, canonical = "tenant-one.herokuapp.com", "https://tenant-one.herokuapp.com/"
+    cfg = sites.auto_config(canonical)
+    monkeypatch.setitem(sites.SITES, site, cfg)
+    bad_cfg, changed = automap.with_seed(cfg, "https://tenant-two.herokuapp.com/x")
+    assert not changed and bad_cfg["seeds"] == [canonical]
+    probes = []
+
+    def fake_probe(url, timeout=10.0, fetch=None):
+        probes.append(url)
+        return {"url": url, "status": 200, "title": "", "verdict": "ok", "error": ""}
+    monkeypatch.setattr(siteprobe, "probe", fake_probe)
+    automap.ensure_map(site, "https://tenant-two.herokuapp.com/x", mapper=lambda s: {"cost": 0.0})
+    assert probes == [canonical]
+    www_cfg, www_changed = automap.with_seed(cfg, "https://www.tenant-one.herokuapp.com/inside")
+    assert www_changed and www_cfg["seeds"][-1] == "https://www.tenant-one.herokuapp.com/inside"
+
+
+def test_probe_term_substitution_never_touches_host_or_partial_values():
+    """Finding 5: only whole query values or exact path segments become {query}; scheme/host are immutable."""
+    url = "https://lamp.example.test/search/lamp?q=lamp&x=prelamp&empty="
+    templated, changed = nollm_map._substitute_probe_term(url, "lamp")
+    assert changed
+    assert templated == "https://lamp.example.test/search/{query}?q={query}&x=prelamp&empty="
+    host_only, changed = nollm_map._substitute_probe_term("https://lamp.example.test/search?q=other", "lamp")
+    assert not changed and host_only == "https://lamp.example.test/search?q=other"
+
+
+def test_site_actions_scans_get_forms_on_all_crawled_pages():
+    """Finding 6: a search form first seen on a later seed/page is still extracted."""
+    form = {"sel": "form#late-search", "method": "get", "action": "/results",
+            "inputs": [{"type": "search", "sel": "input#q", "name": "q"}]}
+    crawl = {"pages": [{"url": "https://shop.test/", "forms": [], "network": []},
+                       {"url": "https://shop.test/search", "forms": [form], "network": []}], "probes": []}
+    acts = nollm_map.site_actions(crawl, [], log=QUIET)["actions"]
+    assert len(acts) == 1 and acts[0]["kind"] == "form" and acts[0]["form_selector"] == "form#late-search"
+
+
+def test_with_seed_preserves_hash_spa_routes_but_dedupes_noise_fragments():
+    """Finding 6: #/route and #!route are distinct SPA seeds; ordinary fragments are noise."""
+    cfg = sites.auto_config("https://spa.test/")
+    cfg, changed = automap.with_seed(cfg, "https://spa.test/#/results")
+    assert changed and cfg["seeds"][-1] == "https://spa.test/#/results"
+    same, changed = automap.with_seed(cfg, "https://spa.test/#/results")
+    assert not changed and same["seeds"] == cfg["seeds"]
+    noise, changed = automap.with_seed(cfg, "https://spa.test/#section")
+    assert not changed and noise["seeds"] == cfg["seeds"]
+    bang, changed = automap.with_seed(cfg, "https://spa.test/#!inbox")
+    assert changed and bang["seeds"][-1] == "https://spa.test/#!inbox"
+
+
+def test_nested_json_envelope_values_ground_page_load_action():
+    """Finding 7: scalar values in a standard {'results': [...]} envelope are visible at depth 3-4."""
+    sample = {"results": [{"title": "Blue Ceramic Lamp", "price": "£31.00"}]}
+    page = {"url": "https://shop.test/items", "title": "Blue Ceramic Lamp", "forms": [],
+            "headings": [{"tag": "h1", "text": "Blue Ceramic Lamp"}], "text_leaves": [{"text": "£31.00"}],
+            "item_groups": [], "kv_tables": [],
+            "network": [{"method": "GET", "url": "https://shop.test/api/items", "status": 200,
+                         "shape": {"results": [{"title": "str", "price": "str"}]}, "sample": sample}]}
+    acts = nollm_map.site_actions({"pages": [page], "probes": []}, [], log=QUIET)["actions"]
+    assert len(acts) == 1 and acts[0]["items_path"] == "results" and acts[0]["source"] == "page_load"
+    assert set(acts[0]["fields"]) == {"title", "price"}
+
+
+def test_stale_static_optional_selector_does_not_trigger_networkidle(base, waits):
+    """Finding 8: a legitimately absent optional selector on a static page must not cause a fallback wait."""
+    t = _stale_template(f"{base}/static_item.html")
+    t["fields"].append({"name": "sale_badge", "selector": ".sale-badge", "attr": "text", "stability": 0.5})
+    r = _check(t)
+    assert r["status"] == "fresh" and any("sale_badge" in x for x in r["missing_optional"]), r
+    assert waits == []
+
+
+def test_verify_static_optional_selector_does_not_trigger_networkidle(base, waits):
+    """Finding 8: verification checks required selectors first and never waits just for an optional/instance-specific one."""
+    label = json.loads(json.dumps(ITEM_LABEL))
+    label["fields"].append({"name": "sale_badge", "selector": ".sale-badge", "attr": "text", "seen": "1/2"})
+    urls = [f"{base}/static_item.html?v=optional{i}" for i in (1, 2)]
+    res = verify.verify_template(_template(urls), label, [], urls[:1], log=QUIET)
+    assert {f["name"] for f in res["fields"]} == {"title", "price"}
+    assert any("sale_badge dropped" in n for n in res["notes"])
+    assert waits == []
+
+
+def test_automap_failure_cache_prunes_expired_and_success_clears_site(isolated):
+    """Finding 9: expired failure rows are pruned, and success clears every failure row for that site only."""
+    site, other = "cache-clear.test", "other-cache.test"
+
+    def failing(s):
+        raise RuntimeError("nothing usable")
+    automap.ensure_map(site, "https://cache-clear.test/a", mapper=failing)
+    automap.ensure_map(site, "https://cache-clear.test/b", mapper=failing)
+    automap.ensure_map(other, "https://other-cache.test/", mapper=failing)
+    assert len([k for k in automap._FAILED if k[0] == site]) == 2
+    other_keys = {k for k in automap._FAILED if k[0] == other}
+    assert other_keys
+    expired_key = ("expired.test", ("https://expired.test/",))
+    automap._FAILED[expired_key] = (time.time() - 10000, {"error": "old"})
+
+    def success(s):
+        m = {"schema": "atlas/0.1", "site": s, "base_url": f"https://{s}/", "created_at": store.now(),
+             "templates": [], "connectors": [], "site_actions": [], "pages": [], "links": []}
+        v = store.save(s, m, None, [], 0.0)
+        store.activate(s, v, reason="test")
+        return {"cost": 0.0}
+    m, info = automap.ensure_map(site, "https://cache-clear.test/c", mapper=success)
+    assert m and info["mapped"]
+    assert not [k for k in automap._FAILED if k[0] == site]
+    assert expired_key not in automap._FAILED
+    assert {k for k in automap._FAILED if k[0] == other} == other_keys

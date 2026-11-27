@@ -119,8 +119,9 @@ def probe_forms(page, rec: Recorder, digest: dict, terms: list[str]) -> list[dic
             continue
         # Only SEARCH-like inputs are probed (type=search, or named/labelled search/query/find). Typing into a
         # username or email field and pressing Enter would submit someone's form: mapping stays read-only.
-        searchy = lambda i: i["type"] == "search" or re.search(r"(?i)search|query|^q$|find|keyword", " ".join(
-            str(i.get(k) or "") for k in ("name", "id", "placeholder", "aria", "label")))
+        def searchy(i):
+            return i["type"] == "search" or re.search(r"(?i)search|query|^q$|find|keyword", " ".join(
+                str(i.get(k) or "") for k in ("name", "id", "placeholder", "aria", "label")))
         text_inputs = [i for i in form["inputs"] if i["type"] in ("text", "search") and i.get("visible") and searchy(i)]
         if not text_inputs or not terms:
             continue
@@ -189,7 +190,7 @@ class Robots:
             return 0.0
 
 
-def crawl(site: str, cfg: dict, log=print) -> dict:
+def crawl(site: str, cfg: dict, log=print, anonymous: bool = False) -> dict:
     allow, deny = re.compile(cfg["allow"]), re.compile(cfg["deny"])
     max_pages, per_shape = cfg["max_pages"], cfg["per_shape"]
     queue = list(cfg["seeds"])
@@ -213,7 +214,8 @@ def crawl(site: str, cfg: dict, log=print) -> dict:
             # Fresh context per page: session state (e.g. "recently viewed" strips) must not leak into the map.
             if ctx:
                 ctx.close()
-            ctx = browser.new_context(user_agent=UA, viewport={"width": 1280, "height": 900}, **ctx_kwargs())
+            ctx = browser.new_context(user_agent=UA, viewport={"width": 1280, "height": 900},
+                                      **ctx_kwargs(anonymous=anonymous))
             page = ctx.new_page()
             rec = Recorder(page)
             # Prefer the URL whose shape we've seen least: spreads the crawl over page kinds.
@@ -255,11 +257,15 @@ def crawl(site: str, cfg: dict, log=print) -> dict:
             u = pr.get("landed_url")
             if u and u not in seen_urls and robots.allowed(u):
                 ctx.close()
-                ctx = browser.new_context(user_agent=UA, viewport={"width": 1280, "height": 900}, **ctx_kwargs())
-                page = ctx.new_page(); rec = Recorder(page)
+                ctx = browser.new_context(user_agent=UA, viewport={"width": 1280, "height": 900},
+                                      **ctx_kwargs(anonymous=anonymous))
+                page = ctx.new_page()
+                rec = Recorder(page)
                 try:
-                    d = visit(page, rec, u); d["via_probe"] = pr["term"]
-                    pages.append(d); seen_urls.add(u)
+                    d = visit(page, rec, u)
+                    d["via_probe"] = pr["term"]
+                    pages.append(d)
+                    seen_urls.add(u)
                     log(f"  [probe] {d['status']} {u[:100]}")
                 except Exception as e:
                     log(f"  ! probe landing {u}: {str(e)[:80]}")

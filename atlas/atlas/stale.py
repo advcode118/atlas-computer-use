@@ -15,7 +15,8 @@ from . import auth, simulate, store
 from .auth import ctx_kwargs
 from .codegen import classify
 from .crawl import DIGEST_JS, UA, json_shape, visit, Recorder
-from .rt import KV_JS, LINKS_JS, LIST_JS, READ_JS, http_json
+from .nollm_map import read_only_eligible
+from .rt import KV_JS, LINKS_JS, LIST_JS, READ_JS
 from .verify import Settle
 
 DATA = Path(__file__).resolve().parent.parent / "data"
@@ -38,7 +39,8 @@ def _fresh_urls(m, t, page, n=2):
             for a in links[:40]:
                 ct = classify(m, a["href"])
                 if ct and ct["id"] == t["id"] and a["href"] not in urls and a["href"] not in t["examples"]:
-                    urls.append(a["href"]); break
+                    urls.append(a["href"])
+                    break
         except Exception:
             pass
     return urls[: n + 1]
@@ -60,30 +62,51 @@ def check_template(m, t, page) -> dict:
         try:
             page.goto(u, wait_until="domcontentloaded", timeout=30000)
         except Exception as e:
-            problems.append(f"load failed {u}: {str(e)[:60]}"); continue
+            problems.append(f"load failed {u}: {str(e)[:60]}")
+            continue
         r = {"url": u, "missing": [], "missing_optional": []}
-        settle = Settle()  # this loaded page: at most one network-idle wait, only when something reads as missing
+        settle = Settle()  # this loaded page: at most one network-idle wait, only when a required element misses
 
-        def seen(read):
-            """read() is truthy when the element is there; a JS app may draw it after domcontentloaded."""
-            got = read()
-            if not got and settle(page):
-                got = read()
-            return got
-
+        checks = []
         for f in t["fields"]:
-            if not seen(lambda: page.evaluate(READ_JS, [f["selector"], f["attr"], None]) not in (None, "")):
-                (r["missing"] if _req(f) else r["missing_optional"]).append(f"field {f['name']} ({f['selector']})")
-        for l in t["lists"]:
-            if not seen(lambda: page.evaluate(LIST_JS, [l["item_selector"], [{"name": x["name"], "rel": x["rel"], "attr": x["attr"]} for x in l["fields"]], 3])):
-                (r["missing"] if _req(l) else r["missing_optional"]).append(f"list {l['name']} ({l['item_selector']})")
+            checks.append({"kind": "field", "obj": f, "required": _req(f),
+                           "read": lambda f=f: page.evaluate(READ_JS, [f["selector"], f["attr"], None]) not in (None, "")})
+        for lst in t["lists"]:
+            checks.append({"kind": "list", "obj": lst, "required": _req(lst),
+                           "read": lambda lst=lst: page.evaluate(LIST_JS, [lst["item_selector"], [
+                               {"name": x["name"], "rel": x["rel"], "attr": x["attr"]} for x in lst["fields"]], 3])})
         for k in t["kv"]:
-            if not seen(lambda: page.evaluate(KV_JS, [k["selector"]])):
-                (r["missing"] if _req(k) else r["missing_optional"]).append(f"kv {k['name']} ({k['selector']})")
+            checks.append({"kind": "kv", "obj": k, "required": _req(k),
+                           "read": lambda k=k: page.evaluate(KV_JS, [k["selector"]])})
         for c in m["connectors"]:
             if c["from"] == t["id"] and c.get("labelled") and c.get("verified_presence", 1) >= REQUIRED and c.get("role") != "next_page":
-                if not seen(lambda: page.evaluate(LINKS_JS, [c["link_sel"]])):
-                    r["missing"].append(f"connector {c['id']} {c.get('name')} ({c['link_sel']})")
+                checks.append({"kind": "connector", "obj": c, "required": True,
+                               "read": lambda c=c: page.evaluate(LINKS_JS, [c["link_sel"]])})
+
+        first = []
+        for chk in checks:
+            try:
+                got = bool(chk["read"]())
+            except Exception:
+                got = False
+            first.append(got)
+        settled = any(not got and chk["required"] for got, chk in zip(first, checks)) and settle(page)
+        for got0, chk in zip(first, checks):
+            got = chk["read"]() if settled else got0
+            if got:
+                continue
+            obj, kind = chk["obj"], chk["kind"]
+            if kind == "field":
+                where = r["missing"] if chk["required"] else r["missing_optional"]
+                where.append(f"field {obj['name']} ({obj['selector']})")
+            elif kind == "list":
+                where = r["missing"] if chk["required"] else r["missing_optional"]
+                where.append(f"list {obj['name']} ({obj['item_selector']})")
+            elif kind == "kv":
+                where = r["missing"] if chk["required"] else r["missing_optional"]
+                where.append(f"kv {obj['name']} ({obj['selector']})")
+            else:
+                r["missing"].append(f"connector {obj['id']} {obj.get('name')} ({obj['link_sel']})")
 
         def similarity():
             return round(len(set(page.evaluate(DIGEST_JS)["skeleton"]) & stable) / max(1, len(stable)), 3)
@@ -132,6 +155,10 @@ def check_endpoints(m) -> list[dict]:
         for p in a.get("params") or []:  # other slots (e.g. a path {id}) take the value seen while mapping
             if p.get("default") is not None:
                 url = url.replace("{" + p["name"] + "}", quote(str(p["default"]), safe=""))
+        if not read_only_eligible("GET", url):
+            out.append({"action": a["name"], "status": "blocked",
+                        "error": "endpoint is not read-only and credential-free; not replayed"})
+            continue
         try:
             import urllib.request
             req = urllib.request.Request(url, headers={"User-Agent": UA})
