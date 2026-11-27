@@ -725,9 +725,28 @@ PAGE_TEXT_JS = r"""() => {
   const root = document.querySelector("main") || document.body;
   const raw = root ? (root.innerText || root.textContent || "") : "";
   const all = document.body ? (document.body.innerText || document.body.textContent || "") : "";
+  const visible = (node) => {
+    const r = node.getBoundingClientRect();
+    const style = window.getComputedStyle(node);
+    return r.width > 0 && r.height > 0 && style.display !== "none" && style.visibility !== "hidden";
+  };
+  const seenAttrs = new Set();
+  const attrLabels = [];
+  for (const node of Array.from(document.querySelectorAll("[title], [aria-label]"))) {
+    if (!visible(node)) continue;
+    for (const value of [node.getAttribute("title"), node.getAttribute("aria-label")]) {
+      const text = (value || "").replace(/\s+/g, " ").trim().slice(0, 240);
+      if (text && !seenAttrs.has(text)) {
+        seenAttrs.add(text);
+        attrLabels.push(text);
+      }
+    }
+    if (attrLabels.length >= 1000) break;
+  }
   return {
     text: raw.slice(0, 200000),
     all_text: all.slice(0, 200000),
+    attr_labels: attrLabels.slice(0, 1000),
     headings: Array.from(document.querySelectorAll("h1, h2, h3, h4, h5, h6")).slice(0, 400).map((node) => {
       return (node.innerText || node.textContent || "").replace(/\s+/g, " ").trim().slice(0, 160);
     }).filter(Boolean)
@@ -876,6 +895,18 @@ def _quote_occurrences(normalized_quote, text):
     return len(_quote_match_spans(normalized_quote, text))
 
 
+def _attr_label_match(label, attr_labels):
+    """Exact folded match against one visible title/aria-label value captured from the same live page."""
+    if isinstance(attr_labels, str):
+        entries = attr_labels.splitlines()
+    elif isinstance(attr_labels, (list, tuple)):
+        entries = attr_labels
+    else:
+        entries = []
+    want = _fold_text(label)
+    return bool(want) and any(isinstance(x, str) and _fold_text(x) == want for x in entries)
+
+
 def _evidence_json_copy(value):
     try:
         return json.loads(json.dumps(value))  # detached: later script mutation cannot rewrite evidence
@@ -1002,7 +1033,7 @@ def _make_evidence_runtime(active_page, visit):
             state["spans"] = packed
             state["last_text"] = page_text
         label = label.strip()
-        label_verified = bool(_quote_occurrences(label, live_text))
+        label_verified = bool(_quote_occurrences(label, live_text)) or _attr_label_match(label, d.get("attr_labels"))
         items.append({"label": label, "quote": quote, "value": value_copy, "url": url,
                       "label_verified": label_verified})
         return len(items) - 1
@@ -1024,7 +1055,7 @@ def _make_evidence_runtime(active_page, visit):
             raise ValueError("COMPUTATION_ITEMS_INVALID")
         entries = [dict(items[i]) for i in indices]
         formatted, computed_value = _compute_operation(op, entries, unit=unit, precision=precision)
-        canonical_op = {"mean": "avg"}.get(str(op or "").strip().lower(), str(op or "").strip().lower())
+        canonical_op = _canonical_compute_op(op)
         computation = {"op": canonical_op, "evidence_indices": indices, "computed_value": computed_value,
                        "formatted": formatted, "unit": unit.strip() if isinstance(unit, str) else unit,
                        "precision": precision}
@@ -1128,12 +1159,31 @@ def _operand_name(item, value_text):
     return item["label"] if item.get("label_verified") is True else value_text
 
 
+def _canonical_compute_op(op):
+    op = str(op or "").strip().lower()
+    aliases = {"mean": "avg",
+               "argmin": "min_item", "best_min": "min_item", "min_by": "min_item",
+               "argmax": "max_item", "best_max": "max_item", "max_by": "max_item"}
+    return aliases.get(op, op)
+
+
+def _numeric_extreme_winners(items, op):
+    """(exact numeric values, every index tied at the operation's extreme) for min/max-style operations."""
+    op = _canonical_compute_op(op)
+    if op not in {"min", "max", "min_item", "max_item"}:
+        raise ValueError(f"COMPUTATION_OP_INVALID: {op!r}")
+    nums = [_parse_evidence_number(it) for it in items]
+    extreme_val = min(nums) if op in ("min", "min_item") else max(nums)
+    winners = [i for i in range(len(items)) if nums[i] == extreme_val]
+    return nums, winners
+
+
 def _compute_operation(op, entries, *, unit="", precision=2):
     """Pure deterministic computation over verified evidence entries. Also used by scriptgen's defense-in-depth
     re-check; scripts reach it only through computed_answer(), which writes the runtime-owned audit record."""
     from fractions import Fraction
-    op = {"mean": "avg"}.get(str(op or "").strip().lower(), str(op or "").strip().lower())
-    if op not in {"count", "sum", "avg", "min", "max", "diff", "compare"}:
+    op = _canonical_compute_op(op)
+    if op not in {"count", "sum", "avg", "min", "max", "min_item", "max_item", "diff", "compare"}:
         raise ValueError(f"COMPUTATION_OP_INVALID: {op!r}")
     if not isinstance(unit, str) or unit.strip() not in UNIT_ALLOWLIST:
         raise ValueError("COMPUTATION_UNIT_INVALID")
@@ -1163,7 +1213,8 @@ def _compute_operation(op, entries, *, unit="", precision=2):
         value = _format_decimal(mean, precision)
         return _with_unit(value, unit), raw
     if op in ("min", "max"):
-        pos = (min if op == "min" else max)(range(len(items)), key=lambda i: (nums[i], -i if op == "max" else i))
+        _, winners = _numeric_extreme_winners(items, op)
+        pos = winners[0]
         item = items[pos]
         raw = _decimal_text(nums[pos])
         value = _format_decimal(nums[pos], precision)
@@ -1171,6 +1222,18 @@ def _compute_operation(op, entries, *, unit="", precision=2):
         default = f"{item['label']}: {value_text}" if item.get("label_verified") is True else value_text
         computed = {"label": item["label"], "value": raw}
         return default, computed
+    if op in ("min_item", "max_item"):
+        _, winners = _numeric_extreme_winners(items, op)
+        pos = winners[0]
+        if items[pos].get("label_verified") is not True:
+            raise ValueError("COMPUTATION_UNVERIFIED_LABEL")
+        verified_winners = [i for i in winners if items[i].get("label_verified") is True]
+        item = items[pos]
+        raw = _decimal_text(nums[pos])
+        computed = {"label": item["label"], "value": raw}
+        if len(winners) > 1:
+            computed["tied_labels"] = [items[i]["label"] for i in verified_winners]
+        return item["label"], computed
     if len(items) != 2:
         raise ValueError(f"COMPUTATION_NEEDS_TWO: {op}")
     a, b = nums
@@ -1353,6 +1416,7 @@ def run_in_browser(browser, run):
                         arounds.append(around)
             if arounds:
                 out["full_text"] = "\n...\n".join(arounds)
+            out["final_attr_labels"] = list(d.get("attr_labels") or [])[:1000]
             out["final_title"] = page.title()
         except Exception:
             out["final_text"] = ""

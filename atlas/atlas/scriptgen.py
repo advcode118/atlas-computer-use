@@ -77,9 +77,12 @@ size_bytes, sha256} measured from the file (never goto() the file URL; return va
 str(d["size_bytes"])); record_evidence(page, label, quote) verifies quote is live on the current allowed page and
 returns its evidence index (use it for values needed later or on another page); computed_answer(op, indices,
 unit="", precision=2) deterministically computes "count", "sum", "avg"/"mean", "min", "max",
-"diff" or "compare" from those verified evidence quotes and returns the trusted formatted answer. `unit` must be
-one of "", "$", "£", "€", "¥", "USD", "GBP", "EUR", "%", "kg", "g", "lb", "oz", "cm", "mm", "m",
-"km", "mi" or "items"; custom format strings are not supported; re, json, time.
+"min_item", "max_item", "diff" or "compare" from those verified evidence quotes and returns the trusted formatted
+answer. Use "min_item"/"max_item" when the task asks for the item, name, year or title with the lowest/highest
+value: pass that item's on-page name/year as label and its numeric text as quote, then call computed_answer ONCE
+after recording every compared item. `unit` must be one of "", "$", "£", "€", "¥", "USD", "GBP", "EUR",
+"%", "kg", "g", "lb", "oz", "cm", "mm", "m", "km", "mi" or "items"; custom format strings are not
+supported; re, json, time.
 Anything else via the Playwright `page` object (page.get_by_role, page.get_by_text, page.locator,
 .click(), .fill(), page.wait_for_load_state("networkidle"), page.wait_for_selector, page.url).
 
@@ -93,8 +96,9 @@ Rules:
   the value as written (e.g. "1.8m", "0xE2 0x98 0x83", "v3.2.1"), not a sentence. Never compose, reformat, convert or
   translate it. If the page states the value more than once, use the mention whose wording best matches the task.
   For "open page X" tasks return page_title(page).
-- For a count, total/sum, average, min/max, difference or cross-page comparison, NEVER do the arithmetic in the
-  script. record_evidence() every input value where it appears (even across pages), then return computed_answer().
+- For a count, total/sum, average, min/max, best-item, difference or cross-page comparison, NEVER do the arithmetic
+  in the script. record_evidence() every input value where it appears (even across pages), then return
+  computed_answer() once. Use "min_item"/"max_item" when the answer is the item/name/year with the extreme value.
   For arithmetic evidence, quote the tightest text containing exactly one numeric value (not a SKU plus a price).
   For a non-arithmetic answer that appeared only on an earlier page, return the exact runtime-verified evidence quote.
 - When the task asks for SEVERAL values (e.g. a job's title, employer, salary and closing date; an item's name and
@@ -129,7 +133,9 @@ Return JSON {"verdict": "pass"|"fail", "answer_span": "...", "reason": "...", "n
 - pass only if the final page is the page the task asks for AND it shows the requested value. Exception: when a
   "Deterministic computation" section is shown, the computed answer need not appear on the final page; pass only if
   the numbered recorded evidence quotes are the correct inputs for the task and the formatted computation matches the
-  answer. When "Recorded evidence" is shown without a computation, the answer may exactly match one of those quotes
+  answer. For "min_item"/"max_item" the computation's formatted answer is the winning item's verified label (on a
+  tie, any tied verified label); for "min"/"max" the answer may instead be the winning verified label or value.
+  When "Recorded evidence" is shown without a computation, the answer may exactly match one of those quotes
   even though it appeared on an earlier page.
 - answer_span: copy, character for character from the page text, exactly the requested value as written there,
   following the task's answer format (default: the bare value such as "1.8m", not a sentence; for "open page"
@@ -206,9 +212,10 @@ RT_PRIVATE = {"_DL_STATE", "_dl_finish", "_check_url", "_public_ip", "_resolve_p
               "_peer_check", "_CheckedHTTP", "_CheckedHTTPS", "_SafeRedirect", "_safe_name", "_sniff",
               "DOWNLOAD_MAX_BYTES", "DOWNLOAD_TIMEOUT_S", "DOWNLOAD_MAX_REDIRECTS", "DOWNLOAD_MAX_FILES",
               "_fold_text", "_netloc_of", "_host_key", "_allowed_host", "_url_on_allowed_host", "_login_page",
-              "_login_url", "_quote_match_spans", "_quote_occurrences", "_evidence_json_copy",
+              "_login_url", "_quote_match_spans", "_quote_occurrences", "_attr_label_match", "_evidence_json_copy",
               "_make_evidence_runtime", "_parse_evidence_number",
               "_decimal_text", "_rounded_decimal", "_format_decimal", "_with_unit", "_operand_name",
+              "_canonical_compute_op", "_numeric_extreme_winners",
               "_compute_operation", "LOGIN_PATH_RX", "PASSWORD_VISIBLE_JS", "NUMERIC_RX", "UNIT_ALLOWLIST",
               "EVIDENCE_MAX_ITEMS", "EVIDENCE_MAX_LABEL_CHARS", "EVIDENCE_MAX_QUOTE_CHARS", "COMMIT_GUARD_JS",
               "getattr", "setattr", "delattr"}
@@ -458,20 +465,41 @@ def _computation_evidence_indices(res: dict) -> set[int]:
     return {i for i in indices if isinstance(i, int) and not isinstance(i, bool)} if isinstance(indices, list) else set()
 
 
-def _evidence_row(i: int, e: dict, *, full: bool) -> str:
+def _evidence_row(i: int, e: dict, *, full: bool, url_tag: str | None = None) -> str:
+    location = f" @{url_tag}" if url_tag is not None else f" url={e.get('url')}"
     if full:
         value = "" if e.get("value") is None else f" value={json.dumps(e.get('value'), ensure_ascii=False)}"
-        return f"  [{i}] label={str(e.get('label'))!r} quote={str(e.get('quote'))!r}{value} url={e.get('url')}"
+        return f"  [{i}] label={str(e.get('label'))!r} quote={str(e.get('quote'))!r}{value}{location}"
     value = "" if e.get("value") is None else f" value={json.dumps(e.get('value'), ensure_ascii=False)[:120]}"
-    return f"  [{i}] label={str(e.get('label'))[:120]!r} quote={str(e.get('quote'))[:500]!r}{value} url={e.get('url')}"
+    return f"  [{i}] label={str(e.get('label'))[:120]!r} quote={str(e.get('quote'))[:500]!r}{value}{location}"
+
+
+def _evidence_url_index(entries: list[dict]) -> tuple[str, dict[str, str]]:
+    """One bounded URL key for a row set: long paginated URLs are named once, not repeated per operand."""
+    tags: dict[str, str] = {}
+    ordered: list[tuple[str, str]] = []
+    for e in entries:
+        url = str(e.get("url") or "")
+        if url not in tags:
+            tag = f"u{len(ordered)}"
+            tags[url] = tag
+            ordered.append((tag, url))
+    header = "URLs: " + " ".join(f"[{tag}]={url}" for tag, url in ordered) if ordered else ""
+    return header, tags
 
 
 def _selected_evidence_rows(res: dict) -> list[str]:
     evidence = res.get("evidence") or []
     if not isinstance(evidence, list):
         return []
-    return [_evidence_row(i, evidence[i], full=True) for i in sorted(_computation_evidence_indices(res))
-            if 0 <= i < len(evidence) and isinstance(evidence[i], dict)]
+    indexed = [(i, evidence[i]) for i in sorted(_computation_evidence_indices(res))
+               if 0 <= i < len(evidence) and isinstance(evidence[i], dict)]
+    if not indexed:
+        return []
+    header, tags = _evidence_url_index([e for _, e in indexed])
+    rows = [header] if header else []
+    rows += [_evidence_row(i, e, full=True, url_tag=tags.get(str(e.get("url") or ""))) for i, e in indexed]
+    return rows
 
 
 def computation_operands_over_budget(res: dict) -> bool:
@@ -486,14 +514,20 @@ def _evidence_text(res: dict) -> str:
     if not isinstance(evidence, list):
         evidence = []
     selected = _computation_evidence_indices(res)
-    rows = []
+    shown_indexed = []
     for i, e in enumerate(evidence):
         if not isinstance(e, dict):
             continue
-        if i in selected:
-            rows.append(_evidence_row(i, e, full=True))  # computation operands are never truncated or omitted
-        elif i < 80:
-            rows.append(_evidence_row(i, e, full=False))
+        if i in selected or i < 80:
+            shown_indexed.append((i, e, i in selected))
+    rows = []
+    if shown_indexed:
+        header, tags = _evidence_url_index([e for _, e, _ in shown_indexed])
+        if header:
+            rows.append(header)
+        for i, e, full in shown_indexed:
+            # computation operands are never truncated or omitted
+            rows.append(_evidence_row(i, e, full=full, url_tag=tags.get(str(e.get("url") or ""))))
     shown = sum(1 for i, e in enumerate(evidence) if isinstance(e, dict) and (i in selected or i < 80))
     if len(evidence) > shown:
         rows.append(f"  ... {len(evidence) - shown} more unreferenced evidence entries")
@@ -566,6 +600,212 @@ def evidence_error(res: dict, site: str) -> str | None:
     return None
 
 
+def _computation_answer_forms(op, entries: list[dict], formatted: str, unit="", precision=2) -> set[str]:
+    """Every deterministic answer representation Atlas may accept for an extremum computation."""
+    canonical = rt_impl._canonical_compute_op(op)
+    forms = {formatted}
+    if canonical not in {"min", "max", "min_item", "max_item"}:
+        return forms
+    nums, winners = rt_impl._numeric_extreme_winners(entries, canonical)
+    verified_labels = [entries[i]["label"] for i in winners if entries[i].get("label_verified") is True]
+    if canonical in ("min", "max"):
+        value = rt_impl._format_decimal(nums[winners[0]], precision)
+        forms.add(rt_impl._with_unit(value, unit.strip() if isinstance(unit, str) else unit))
+    forms.update(verified_labels)
+    return forms
+
+
+def _compared_items_answer(ans) -> bool:
+    """The one structured-comparison shape. Ordinary structured answers have string values and never match it."""
+    return (isinstance(ans, dict) and isinstance(ans.get("answer"), str) and isinstance(ans.get("op"), str)
+            and isinstance(ans.get("items"), list) and bool(ans.get("items"))
+            and all(isinstance(item, dict) for item in ans.get("items")))
+
+
+def _scalar_comparison_text(value) -> str:
+    if isinstance(value, str):
+        return value.strip()
+    if isinstance(value, (int, float)) and not isinstance(value, bool):
+        return str(value)
+    return ""
+
+
+def _direct_item_quote(item: dict) -> tuple[str | None, str | None]:
+    quote = _scalar_comparison_text(item.get("quote"))
+    value = _scalar_comparison_text(item.get("value"))
+    if quote and value and rt_impl._fold_text(quote) != rt_impl._fold_text(value):
+        return None, "has conflicting quote and value fields"
+    text = quote or value
+    if not text:
+        return None, "has no numeric quote/value text"
+    if len(text) > rt_impl.EVIDENCE_MAX_QUOTE_CHARS:
+        return None, "quote/value text is over the evidence bound"
+    return text, None
+
+
+def _pack_quote_spans(quotes: list[str], text: str) -> list[tuple[int, int]] | None:
+    """One boundary-checked, non-overlapping span per quote in `text`, with a hard search cap."""
+    cache = {}
+    occurrence_sets = []
+    for q in quotes:
+        if q not in cache:
+            cache[q] = rt_impl._quote_match_spans(q, text)
+        spans = cache[q]
+        if not spans:
+            return None
+        occurrence_sets.append(spans)
+    order = sorted(range(len(quotes)), key=lambda i: (len(occurrence_sets[i]), -len(quotes[i])))
+    chosen = [None] * len(quotes)
+    used = []
+    states = 0
+    exhausted = False
+    max_states = 4096
+
+    def search(pos):
+        nonlocal states, exhausted
+        if exhausted:
+            return False
+        if pos == len(order):
+            return True
+        if states >= max_states:
+            exhausted = True
+            return False
+        states += 1
+        idx = order[pos]
+        for span in occurrence_sets[idx]:
+            if not all(span[1] <= start or span[0] >= end for start, end in used):
+                continue
+            chosen[idx] = span
+            used.append(span)
+            if search(pos + 1):
+                return True
+            used.pop()
+            chosen[idx] = None
+            if exhausted:
+                return False
+        return False
+
+    return chosen if search(0) else None
+
+
+def _final_label_verified(label: str, res: dict) -> bool:
+    return (bool(rt_impl._quote_occurrences(label, page_text(res)))
+            or rt_impl._attr_label_match(label, res.get("final_attr_labels")))
+
+
+def _runtime_evidence_matches(entry: dict, label: str, quote: str) -> bool:
+    if rt_impl._fold_text(entry.get("label")) != rt_impl._fold_text(label):
+        return False
+    evidence_quote = str(entry.get("quote") or "")
+    return (rt_impl._fold_text(evidence_quote) == rt_impl._fold_text(quote)
+            or bool(rt_impl._quote_occurrences(quote, evidence_quote)))
+
+
+def _normalize_compared_items_answer(res: dict) -> str | None:
+    """Validate a script-returned comparison object, redo it deterministically, and normalize it to a string.
+
+    The object itself is untrusted. Every compared item must either match one distinct runtime-verified evidence
+    entry or be independently grounded on the trusted final page; final-page numeric quotes must pack into distinct,
+    non-overlapping occurrences so one visible price cannot fund two operands.
+    """
+    ans = res.get("answer")
+    if res.get("computation") is not None:
+        return "compared-items answer conflicts with an already recorded computation"
+    op = rt_impl._canonical_compute_op(ans.get("op"))
+    if op not in {"min", "max", "min_item", "max_item"}:
+        return f"compared-items op is not allowed: {ans.get('op')!r}"
+    items = ans.get("items") or []
+    if len(items) > rt_impl.EVIDENCE_MAX_ITEMS:
+        return "compared-items list is over the evidence bound"
+    existing = res.get("evidence") or []
+    if not isinstance(existing, list):
+        return "evidence ledger is malformed"
+    final_url = str(res.get("final_url") or "")
+    final_text = str(res.get("final_text") or "")
+    unit = ans.get("unit", "")
+    precision = ans.get("precision", 2)
+    used_evidence: set[int] = set()
+    upgrade_label_verified: set[int] = set()
+    matched_indices: list[int | None] = []
+    final_candidates: list[tuple[int, str]] = []
+
+    for pos, item in enumerate(items):
+        label = item.get("label")
+        if not isinstance(label, str) or not label.strip() or len(label.strip()) > rt_impl.EVIDENCE_MAX_LABEL_CHARS:
+            return f"comparison item {pos} has an invalid label"
+        label = label.strip()
+        quote, why = _direct_item_quote(item)
+        if why:
+            return f"comparison item {pos} {why}"
+        try:
+            rt_impl._parse_evidence_number({"quote": quote})
+        except (ValueError, TypeError, ArithmeticError) as e:
+            return f"comparison item {pos} has an ambiguous or invalid numeric quote: {e}"
+        match = None
+        for idx, entry in enumerate(existing):
+            if idx in used_evidence or not isinstance(entry, dict):
+                continue
+            if _runtime_evidence_matches(entry, label, quote):
+                match = idx
+                break
+        final_label = _final_label_verified(label, res)
+        if match is not None:
+            used_evidence.add(match)
+            entry_verified = existing[match].get("label_verified") is True
+            if not entry_verified and not final_label:
+                return f"comparison item {pos} label {label[:80]!r} is not grounded in live page evidence"
+            if not entry_verified and final_label:
+                upgrade_label_verified.add(match)
+            matched_indices.append(match)
+        else:
+            if not final_label:
+                return f"comparison item {pos} label {label[:80]!r} is not grounded on the final page"
+            matched_indices.append(None)
+            final_candidates.append((pos, quote))
+
+    missing = [pos for pos, quote in final_candidates if not rt_impl._quote_match_spans(quote, final_text)]
+    if missing:
+        return f"comparison item {missing[0]} quote is not verbatim on the final page"
+    reserved_quotes = [str(existing[idx].get("quote") or "") for idx in used_evidence
+                       if str(existing[idx].get("url") or "") == final_url
+                       and rt_impl._quote_match_spans(str(existing[idx].get("quote") or ""), final_text)]
+    packed = _pack_quote_spans(reserved_quotes + [quote for _, quote in final_candidates], final_text)
+    if packed is None:
+        return "comparison items are duplicated beyond actual page occurrences or overlap one another"
+
+    new_evidence = [dict(e) if isinstance(e, dict) else e for e in existing]
+    for idx in upgrade_label_verified:
+        new_evidence[idx] = {**new_evidence[idx], "label_verified": True}
+    operand_indices: list[int] = []
+    final_quote_by_pos = dict(final_candidates)
+    for pos, item in enumerate(items):
+        if matched_indices[pos] is not None:
+            operand_indices.append(matched_indices[pos])
+            continue
+        entry = {"label": item["label"].strip(), "quote": final_quote_by_pos[pos], "value": None,
+                 "url": final_url, "label_verified": True}
+        operand_indices.append(len(new_evidence))
+        new_evidence.append(entry)
+    if len(new_evidence) > rt_impl.EVIDENCE_MAX_ITEMS:
+        return "compared-items evidence would exceed the evidence bound"
+
+    operand_entries = [new_evidence[i] for i in operand_indices]
+    try:
+        formatted, computed_value = rt_impl._compute_operation(op, operand_entries, unit=unit, precision=precision)
+        forms = _computation_answer_forms(op, operand_entries, formatted, unit=unit, precision=precision)
+    except (ValueError, TypeError, ArithmeticError) as e:
+        return f"compared-items computation cannot be recomputed: {e}"
+    winner = ans.get("answer")
+    if winner not in forms:
+        return "compared-items answer does not match the deterministic recomputation"
+    res["evidence"] = new_evidence
+    res["computation"] = {"op": op, "evidence_indices": operand_indices, "computed_value": computed_value,
+                          "formatted": formatted, "unit": unit.strip() if isinstance(unit, str) else unit,
+                          "precision": precision}
+    res["answer"] = winner
+    return None
+
+
 def computation_error(res: dict, site: str) -> str | None:
     """Independently recompute a runtime computation from its numbered evidence quotes. Any mismatch fails closed."""
     comp = res.get("computation")
@@ -579,23 +819,26 @@ def computation_error(res: dict, site: str) -> str | None:
         return "computation evidence exceeds the verifier observation budget"
     evidence = res.get("evidence") or []
     op = comp.get("op")
-    if op not in {"count", "sum", "avg", "mean", "min", "max", "diff", "compare"}:
+    canonical = rt_impl._canonical_compute_op(op)
+    if canonical not in {"count", "sum", "avg", "min", "max", "min_item", "max_item", "diff", "compare"}:
         return f"computation op is not allowed: {op!r}"
     indices = comp.get("evidence_indices")
     if not isinstance(indices, list) or not indices or len(set(indices)) != len(indices) \
             or any(isinstance(i, bool) or not isinstance(i, int) or i < 0 or i >= len(evidence) for i in indices):
         return "computation evidence indices are invalid"
+    entries = [evidence[i] for i in indices]
     try:
         formatted, computed_value = rt_impl._compute_operation(
-            op, [evidence[i] for i in indices], unit=comp.get("unit", ""),
-            precision=comp.get("precision", 2))
+            op, entries, unit=comp.get("unit", ""), precision=comp.get("precision", 2))
+        answer_forms = _computation_answer_forms(op, entries, formatted, unit=comp.get("unit", ""),
+                                                 precision=comp.get("precision", 2))
     except (ValueError, TypeError, ArithmeticError) as e:
         return f"computation cannot be recomputed: {e}"
     if comp.get("computed_value") != computed_value:
         return "computation value does not match the verified evidence quotes"
     if comp.get("formatted") != formatted:
         return "computation formatted answer does not match the verified evidence quotes"
-    if res.get("answer") != formatted:
+    if res.get("answer") not in answer_forms:
         return "answer does not match the deterministic computation"
     return None
 
@@ -635,6 +878,11 @@ def grounding(res: dict, site: str) -> str | None:
     why = evidence_error(res, site)
     if why:
         return why
+    if isinstance(ans, dict) and _compared_items_answer(ans):
+        why = _normalize_compared_items_answer(res)
+        if why:
+            return why
+        ans = res.get("answer")
     if res.get("computation") is not None:
         if isinstance(ans, dict):
             return "a deterministic computation answers one value, not a structured object"
@@ -813,8 +1061,7 @@ def answer_sig(ans) -> dict:
 
 
 def _canonical_computation_op(op) -> str:
-    op = str(op or "").strip().lower()
-    return {"mean": "avg"}.get(op, op)
+    return rt_impl._canonical_compute_op(op)
 
 
 def answer_contract_sig(sig: dict, res: dict) -> dict:
