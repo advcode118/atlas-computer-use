@@ -1020,9 +1020,20 @@ COMPILE_THREADS: list[threading.Thread] = []
 
 def compile_binding(entry: dict) -> dict:
     """The exact indexed-task binding a compile must publish against."""
+    if "task_answer_sig" in entry:
+        sig = entry["task_answer_sig"] or {}
+    else:
+        sig = entry.get("answer_sig") or {}
     return {"shape_key": entry["key"], "params": entry.get("params") or {},
             "code_sha": entry.get("shape_code_sha"),
-            "map_version": entry.get("task_map_version", entry.get("shape_map_version"))}
+            "map_version": entry.get("task_map_version", entry.get("shape_map_version")),
+            "sig_json": store.canonical_sig_json(sig)}
+
+
+def exact_binding_sha(entry: dict) -> str:
+    """The store digest of the indexed binding this replay started from."""
+    b = compile_binding(entry)
+    return store.binding_sha(b["shape_key"], b["params"], b["code_sha"], b["map_version"], b["sig_json"])
 
 
 def maybe_compile(site: str, task_text: str, path: str, res: dict, wait: bool = False,
@@ -1050,7 +1061,8 @@ def maybe_compile(site: str, task_text: str, path: str, res: dict, wait: bool = 
 def _http_replay(task, site, m, ix, out, tick):
     """Exact repeat over plain HTTP. Returns an accepted result, or None (browser path follows). Every
     CANARY_EVERY-th use also runs the browser: out["canary"] is set and the caller compares the answers."""
-    cx = store.compiled_for(site, task["task"])
+    expected_sha = exact_binding_sha(ix)
+    cx = store.compiled_for(site, task["task"], expected_binding_sha=expected_sha)
     if not cx:
         return None
     t = time.perf_counter()
@@ -1064,7 +1076,7 @@ def _http_replay(task, site, m, ix, out, tick):
     if (cx["uses"] + 1) % compiled.CANARY_EVERY == 0:
         out["canary"], out["canary_answer"] = False, res["answer"]
         return None
-    store.compiled_used(site, task["task"])
+    store.compiled_used(site, task["task"], expected_binding_sha=expected_sha)
     out["last_run"] = res
     return res
 
@@ -1468,7 +1480,7 @@ def solve_script(task: dict, model: str, max_writes: int = 3, verify_model: str 
             if why is None:
                 if out.get("canary") is not None:  # the browser checked a compiled HTTP replay
                     agree = compiled.same_answer(out.pop("canary_answer"), res["answer"])
-                    store.compiled_used(site, task["task"], agree)
+                    store.compiled_used(site, task["task"], agree, expected_binding_sha=exact_binding_sha(ix))
                     out["canary"] = agree
                 elif HTTP_ON() and not always_verify:
                     maybe_compile(site, task["task"], ix["path"], res, params=ix["params"],

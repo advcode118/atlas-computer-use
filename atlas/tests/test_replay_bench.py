@@ -70,7 +70,7 @@ def bench(tmp_path, monkeypatch):
 
 
 @pytest.mark.parametrize("missing", [True, False], ids=["stored-source", "stale-stored-source"])
-def test_prepare_reemits_path_and_source(bench, tmp_path, missing):
+def test_prepare_reemits_the_validated_db_source_not_the_mutable_path(bench, tmp_path, missing):
     if missing:
         bench.script.unlink()
     db, scripts = tmp_path / "custom.db", tmp_path / "custom_scripts"
@@ -81,7 +81,7 @@ def test_prepare_reemits_path_and_source(bench, tmp_path, missing):
     emitted = Path(path)
     assert emitted.is_relative_to(scripts)
     assert emitted.read_text(encoding="utf-8") == code
-    assert sg._code_of(path) == (bench.body if missing else bench.body.replace("in store", "on disk"))
+    assert sg._code_of(path) == bench.body
     assert "def run_in_browser" in code
     emitted.unlink()
     materialized = store.indexed_task(bench.task["site"], bench.task["task"])["path"]

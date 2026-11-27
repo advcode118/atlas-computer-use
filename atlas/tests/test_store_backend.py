@@ -139,6 +139,7 @@ def test_shape_code_is_stored_and_runs_where_the_file_is_gone(backend, tmp_path)
     store.shape_used("s.org", k, True)
     store.shape_used("s.org", k, False)
     assert (store.shapes_for("s.org")[0]["uses"], store.shapes_for("s.org")[0]["fails"]) == (1, 1)
+    f.write_text("def run(page, params):\n    return 'y'\n", encoding="utf-8")
     store.save_shape("s.org", "price of {title}", "book", {"title": "B"}, str(f), {}, "Price of B?")  # re-verify
     assert store.shapes_for("s.org")[0]["uses"] == 0  # replaced, like INSERT OR REPLACE
 
@@ -253,14 +254,19 @@ def test_live_shape_task_indexed_while_mapped_survives_remap(backend, tmp_path):
     assert row == (None, sha2)
 
 
-def test_script_without_source_keeps_old_behaviour(backend):
+def test_script_without_stored_source_is_ineligible_even_when_the_path_exists(backend, tmp_path):
     _activate()
-    store.save_verified_script("s.org", "Open  the Docs", "/x.py")  # no such file, no source
-    assert store.verified_script("s.org", "open the docs") == "/x.py"
-    c = store.conn()
-    c.execute("UPDATE active SET version=4 WHERE site='s.org'")
-    c.commit()
-    assert store.verified_script("s.org", "open the docs") is None
+    path = tmp_path / "legacy.py"
+    path.write_text("def run(page):\n    return 'mutable'\n", encoding="utf-8")
+    for i, missing in enumerate((None, "")):
+        task = f"Open the docs {i}"
+        store.save_verified_script("s.org", task, str(path))
+        c = store.conn()
+        c.execute("UPDATE scripts SET code=? WHERE site=? AND task_key=?",
+                  (missing, "s.org", store._task_key(task)))
+        c.commit()
+        c.close()
+        assert store.verified_script("s.org", task) is None  # never fall back to the mutable generated path
 
 
 def test_verified_script_materialises(backend, tmp_path):
@@ -302,9 +308,11 @@ def test_runs_rows(backend, monkeypatch):
     assert [r["task_id"] for r in store.runs("t2")] == ["c", "e"]
 
 
-def test_parallel_writers_lose_nothing(backend):
+def test_parallel_writers_lose_nothing(backend, tmp_path):
     _activate()
-    k = store.save_shape("s.org", "q {x}", None, {"x": "1"}, "/x.py", {}, "q 1")
+    script = tmp_path / "x.py"
+    script.write_text("def run(page, params):\n    return 'x'\n", encoding="utf-8")
+    k = store.save_shape("s.org", "q {x}", None, {"x": "1"}, str(script), {}, "q 1")
     errs = []
 
     def work():
@@ -422,7 +430,8 @@ def test_local_script_returns_an_immutable_content_addressed_file(tmp_path, monk
     assert store.local_script(r"C:\nope.py", code) == p  # same bytes: same immutable object
     original.write_text("# changed after the lookup\n", encoding="utf-8")
     assert open(p, encoding="utf-8").read() == code
-    assert store.local_script(None, "x") is None and store.local_script("/gone.py", None) == "/gone.py"
+    assert store.local_script(None, "x") is None
+    assert store.local_script("/gone.py", None) is None and store.local_script("/gone.py", "") is None
 
 
 def test_compiled_binding_migration(backend):
@@ -561,7 +570,7 @@ def test_delayed_compile_after_rebind_is_refused_and_stale_binding_never_serves(
     key = store.save_shape("s.org", "price of {title}", "book", {"title": "A"}, str(script), {}, task)
     store.index_task("s.org", task, key, {"title": "A"}, {})
     sha = hashlib.sha256(script.read_bytes()).hexdigest()
-    binding_a = {"shape_key": key, "params": {"title": "A"}, "code_sha": sha, "map_version": 3}
+    binding_a = {"shape_key": key, "params": {"title": "A"}, "code_sha": sha, "map_version": 3, "sig_json": "{}"}
 
     # The compile started while the task named item A, but item B was verified and indexed before it finished.
     assert store.index_task("s.org", task, key, {"title": "B"}, {}) is True
@@ -574,7 +583,7 @@ def test_delayed_compile_after_rebind_is_refused_and_stale_binding_never_serves(
     row = store.conn().execute("SELECT shape_key, params_json, code_sha, map_version, binding_sha FROM compiled "
                                "WHERE site=? AND task_key=?", ("s.org", task.lower())).fetchone()
     assert row == (key, store.canonical_params_json({"title": "B"}), sha, 3,
-                   store.binding_sha(key, {"title": "B"}, sha, 3))
+                   store.binding_sha(key, {"title": "B"}, sha, 3, "{}"))
     assert store.compiled_for("s.org", task)["url"] == "https://s.org/b"
 
     # Even if a compiled row survives a direct/concurrent rebind, read-time binding validation fails closed.
@@ -584,6 +593,129 @@ def test_delayed_compile_after_rebind_is_refused_and_stale_binding_never_serves(
     c.commit()
     c.close()
     assert store.compiled_for("s.org", task) is None
+
+
+def test_answer_signature_is_part_of_compiled_binding_and_invalidates_delayed_compiles(backend, tmp_path):
+    _activate()
+    task = "What colour is the swatch?"
+    script = tmp_path / "colour.py"
+    script.write_text("# same colour script\n", encoding="utf-8")
+    old_sig = {"kind": "text", "fix": {"trim": ["Color ", ""], "verify_always": False}}
+    new_sig = {"kind": "text", "fix": {"wrap": None, "verify_always": False}}
+    key = store.save_shape("s.org", "colour of {name}", "swatch", {"name": "blue"}, str(script), old_sig, task)
+    store.index_task("s.org", task, key, {"name": "blue"}, old_sig)
+    sha = hashlib.sha256(script.read_bytes()).hexdigest()
+    binding_old = {"shape_key": key, "params": {"name": "blue"}, "code_sha": sha, "map_version": 3,
+                   "sig_json": store.canonical_sig_json(old_sig)}
+
+    assert store.binding_sha(key, {"name": "blue"}, sha, 3, old_sig) != \
+        store.binding_sha(key, {"name": "blue"}, sha, 3, new_sig)
+    assert store.binding_sha(key, {"name": "blue"}, sha, 3, old_sig) == \
+        store.binding_sha(key, {"name": "blue"}, sha, 3, store.canonical_sig_json(old_sig))
+
+    # The verifier corrected a raw "Color Blue" answer to "Blue" while this compile was still in flight.
+    assert store.index_task("s.org", task, key, {"name": "blue"}, new_sig) is True
+    assert store.save_compiled("s.org", task, {"url": "https://s.org/blue"}, expected_binding=binding_old) is False
+    assert store.compiled_for("s.org", task) is None
+
+    binding_new = {**binding_old, "sig_json": store.canonical_sig_json(new_sig)}
+    assert store.save_compiled("s.org", task, {"url": "https://s.org/blue"}, expected_binding=binding_new) is True
+    row = store.conn().execute("SELECT binding_sha FROM compiled WHERE site=? AND task_key=?",
+                               ("s.org", store._task_key(task))).fetchone()
+    assert row == (store.binding_sha(key, {"name": "blue"}, sha, 3, new_sig),)
+
+
+def test_compiled_lookup_and_accounting_can_be_pinned_to_one_binding(backend, tmp_path):
+    _activate()
+    task = "Pinned binding?"
+    script = tmp_path / "shape.py"
+    script.write_text("# pinned script\n", encoding="utf-8")
+    sig = {"kind": "text"}
+    key = store.save_shape("s.org", "pinned binding", "book", {}, str(script), sig, task)
+    store.index_task("s.org", task, key, {}, sig)
+    assert store.save_compiled("s.org", task, {"url": "https://s.org/x"}) is True
+    sha = hashlib.sha256(script.read_bytes()).hexdigest()
+    bound = store.binding_sha(key, {}, sha, 3, sig)
+    other = "0" * 64
+
+    assert store.compiled_for("s.org", task, expected_binding_sha=bound)["url"] == "https://s.org/x"
+    assert store.compiled_for("s.org", task, expected_binding_sha=other) is None
+    assert store.compiled_used("s.org", task, expected_binding_sha=other) is False
+    row = store.conn().execute("SELECT uses, canary_fail, disabled FROM compiled").fetchone()
+    assert row == (0, 0, 0)
+    assert store.compiled_used("s.org", task, False, expected_binding_sha=other) is False
+    assert store.conn().execute("SELECT canary_fail, disabled FROM compiled").fetchone() == (0, 0)
+    assert store.compiled_used("s.org", task, False, expected_binding_sha=bound) is True
+    assert store.conn().execute("SELECT canary_fail, disabled FROM compiled").fetchone() == (1, 1)
+
+
+@pytest.mark.parametrize("missing", [None, ""], ids=["missing", "empty"])
+def test_shape_with_missing_or_empty_stored_source_is_ineligible(backend, tmp_path, missing):
+    _activate()
+    task = "missing source exact"
+    script = tmp_path / "shape.py"
+    script.write_text("# verified source\n", encoding="utf-8")
+    key = store.save_shape("s.org", "missing source", "book", {}, str(script), {}, task)
+    store.index_task("s.org", task, key, {}, {})
+    empty_sha = hashlib.sha256(b"").hexdigest()
+    c = store.conn()
+    c.execute("UPDATE shapes SET code=? WHERE site=? AND shape_key=?", (missing, "s.org", key))
+    c.execute("UPDATE task_index SET code_sha=? WHERE site=? AND task_key=?",
+              (empty_sha, "s.org", store._task_key(task)))
+    c.commit()
+    c.close()
+
+    assert store.local_script(str(script), missing) is None
+    assert store.shapes_for("s.org") == []
+    assert store.indexed_task("s.org", task) is None
+
+
+def test_live_shape_expected_map_version_is_checked_against_the_active_map(backend, tmp_path):
+    site = "s.org"
+    v1 = store.save(site, MAP, None, [], 0)
+    store.activate(site, v1)
+    live = tmp_path / "live.py"
+    live.write_text("# live v1\n", encoding="utf-8")
+    task = "live guarded shape"
+    key = store.save_shape(site, "live guarded shape", "book", {}, str(live), {}, task,
+                           live_verified=True, expected_map_version=v1)
+    assert key is not None
+    row = store.conn().execute("SELECT map_version, code FROM shapes WHERE site=? AND shape_key=?",
+                               (site, key)).fetchone()
+    assert row == (None, live.read_bytes().decode("utf-8"))
+
+    v2 = store.save(site, {**MAP, "revision": 2}, v1, [], 0)
+    store.activate(site, v2)
+    replacement = tmp_path / "replacement.py"
+    replacement.write_text("# live v2\n", encoding="utf-8")
+    assert store.save_shape(site, "live guarded shape", "book", {}, str(replacement), {}, task,
+                            live_verified=True, expected_map_version=v1) is None
+    assert store.conn().execute("SELECT code FROM shapes WHERE site=? AND shape_key=?",
+                                (site, key)).fetchone() == (live.read_bytes().decode("utf-8"),)
+    assert store.save_shape(site, "live guarded shape", "book", {}, str(replacement), {}, task,
+                            live_verified=True, expected_map_version=v2) == key
+    assert store.conn().execute("SELECT map_version, code FROM shapes WHERE site=? AND shape_key=?",
+                                (site, key)).fetchone() == (None, replacement.read_bytes().decode("utf-8"))
+
+
+def test_save_shape_first_insert_guard_never_uses_an_overwriting_upsert(backend, tmp_path, monkeypatch):
+    _activate()
+    first = tmp_path / "first.py"
+    first.write_text("# first insert\n", encoding="utf-8")
+    second = tmp_path / "second.py"
+    second.write_text("# concurrent replacement\n", encoding="utf-8")
+
+    def no_shape_upsert(c, table, row):
+        raise AssertionError("first-insert guard must not overwrite through upsert")
+
+    monkeypatch.setattr(store, "upsert", no_shape_upsert)
+    key = store.save_shape("s.org", "first insert shape", "book", {}, str(first), {}, "First insert?",
+                           expected_code_sha="")
+    assert key is not None
+    assert store.save_shape("s.org", "first insert shape", "book", {}, str(second), {}, "First insert?",
+                            expected_code_sha="") is None
+    assert store.conn().execute("SELECT code FROM shapes WHERE site=? AND shape_key=?",
+                                ("s.org", key)).fetchone() == (first.read_bytes().decode("utf-8"),)
 
 
 def test_shape_write_guards_reject_stale_map_version_and_source_hash(backend, tmp_path):

@@ -81,7 +81,7 @@ def _indexed_tasks(c: sqlite3.Connection) -> list[dict]:
 
 
 def prepare(db: Path | None = None, scripts: Path | None = None) -> list[dict]:
-    """Copy the store, re-emit every indexed script with the current helpers, point the copy at them."""
+    """Copy the store, re-emit every stored DB script source with the current helpers, point the copy at them."""
     db = BENCH_DB if db is None else db
     scripts = SCRIPTS if scripts is None else scripts
     db.parent.mkdir(parents=True, exist_ok=True)
@@ -100,13 +100,10 @@ def prepare(db: Path | None = None, scripts: Path | None = None) -> list[dict]:
             if store._index_binding_valid(shape_mv, shape_code, task_mv, task_sha, active_mv):
                 valid.setdefault((site, shape_key), []).append(task_key)
         c.execute("DELETE FROM compiled")
-        for site, key, path, code in c.execute("SELECT site, shape_key, path, code FROM shapes").fetchall():
-            if path and Path(path).is_file():
-                body = sg._code_of(path)
-            elif code:
-                body = code.split("# --- end helpers ---")[-1].split("_OBS_JS =")[0].strip()
-            else:
+        for site, key, code in c.execute("SELECT site, shape_key, code FROM shapes").fetchall():
+            if not code:
                 continue
+            body = code.split("# --- end helpers ---")[-1].split("_OBS_JS =")[0].strip()
             emitted = sg.write_file(site, f"bench {key}", body, 0)
             emitted_code = emitted.read_text(encoding="utf-8")
             sha = hashlib.sha256(emitted_code.encode("utf-8")).hexdigest()
