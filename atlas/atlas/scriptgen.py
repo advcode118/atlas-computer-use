@@ -785,7 +785,7 @@ def write_file(site: str, task_text: str, code: str, shot: int) -> Path:
     hdr = _MODEL_HEADER + "%s). Task: %s\n" % (shot, " ".join(task_text[:200].split()))
     src = hdr + _MODEL_PREFIX + code.strip() + _MODEL_SUFFIX
     p = d / f"{slug}_{h}.py"
-    p.write_text(src, encoding="utf-8")
+    p.write_text(src, encoding="utf-8", newline="")
     return p
 
 
@@ -816,6 +816,7 @@ _MODEL_SUFFIX = "\n\n\n" + f"_OBS_JS = {OBS_JS!r}\n" + OBS_MAIN + "\n"
 
 def model_payload(source: str) -> str:
     """Strip only the exact runtime we write; unrecognized wrappers are checked in full."""
+    source = source.replace("\r\n", "\n")
     header, _, body = source.partition("\n")
     if header.startswith(_MODEL_HEADER) and body.startswith(_MODEL_PREFIX) and body.endswith(_MODEL_SUFFIX):
         return body[len(_MODEL_PREFIX):-len(_MODEL_SUFFIX)]
@@ -1018,7 +1019,7 @@ COMPILE_THREADS: list[threading.Thread] = []
 
 
 def maybe_compile(site: str, task_text: str, path: str, res: dict, wait: bool = False,
-                  params: dict | None = None) -> None:
+                  params: dict | None = None, code_sha: str | None = None) -> None:
     """After a browser run that passed the reuse checks: try to compile an HTTP replay, off the task's clock."""
     if store.compiled_for(site, task_text) or not isinstance(res.get("answer"), str) or res.get("downloads"):
         return
@@ -1028,7 +1029,7 @@ def maybe_compile(site: str, task_text: str, path: str, res: dict, wait: bool = 
             entry, why = compiled.build(_code_of(path), res.get("final_url") or "", str(res.get("answer") or ""),
                                         requests=res.get("requests"), params=params)
             if entry:
-                store.save_compiled(site, task_text, entry)
+                store.save_compiled(site, task_text, entry, expected_code_sha=code_sha)
         except Exception:  # noqa: BLE001 - compiling is an optimisation; a failure leaves the browser path
             pass
     th = threading.Thread(target=work)
@@ -1064,6 +1065,11 @@ def _code_of(path: str) -> str:
     """The model-written part of a saved script (between the helpers and the observation footer)."""
     src = Path(path).read_text(encoding="utf-8")
     return src.split("# --- end helpers ---")[-1].split("_OBS_JS =")[0].strip()
+
+
+def _file_sha(path: str | Path) -> str | None:
+    src = store.read_code(str(path))
+    return hashlib.sha256(src.encode("utf-8")).hexdigest() if src is not None else None
 
 
 # --- overlap and parallel writes (21 Nov experiment; all off by default) ------------------------------------------
@@ -1291,7 +1297,15 @@ def solve_script(task: dict, model: str, max_writes: int = 3, verify_model: str 
                 store.shape_used(site, entry["key"], True)
             if res.get("drift"):  # Fix 1: keep the pass, save the page kind actually seen
                 store.update_shape_template(site, entry["key"], res["drift"]["template_got"])
-            store.index_task(site, task["task"], entry["key"], params or {}, entry.get("answer_sig") or {})
+            expected = {}
+            if "shape_code_sha" in entry:
+                expected["expected_code_sha"] = entry["shape_code_sha"]
+            if "shape_map_version" in entry:
+                expected["expected_map_version"] = entry["shape_map_version"]
+            indexed = store.index_task(site, task["task"], entry["key"], params or {},
+                                       entry.get("answer_sig") or {}, **expected)
+            if indexed is False:
+                out["errors"].append("not indexed: the shape changed while this task was being solved")
         tick("store", t)
         return done() if finalize else out
 
@@ -1313,7 +1327,8 @@ def solve_script(task: dict, model: str, max_writes: int = 3, verify_model: str 
         out["patched"] = True
         if not shared:  # not indexed: this task's exact repeat must not replay the unpatched shared script
             return accept(res2, "patched")
-        return accept(res2, "patched", entry, {**entry.get("fixed", {}), **params})
+        patched_entry = {**entry, "shape_code_sha": _file_sha(path)}
+        return accept(res2, "patched", patched_entry, {**entry.get("fixed", {}), **params})
 
     def try_intent(scope: str, shapes: list[dict] | None = None):
         """Fix 2: intent lookup with no match call. scope "site": a reworded task on this site; "host":
@@ -1364,7 +1379,8 @@ def solve_script(task: dict, model: str, max_writes: int = 3, verify_model: str 
                     k = store.save_shape(site, entry["shape"], final_template(m, res.get("final_url")),
                                          params, path, sig, task["task"], entry.get("fixed"),
                                          fingerprint=sorted(sk) if sk else None, live_verified=not m)
-                    entry = {"key": k, "shape": entry["shape"], "answer_sig": sig}
+                    entry = {"key": k, "shape": entry["shape"], "answer_sig": sig,
+                             "shape_code_sha": _file_sha(path), "shape_map_version": (m or {}).get("version")}
                 return accept(res, "intent" if mode == "reword" else "intent_host", entry, params)
             why = bad or f"verifier: {vj.get('reason', 'fail')}. Next: {vj.get('next', '')}"
         store.shape_used(site, entry["key"], False)
@@ -1434,7 +1450,8 @@ def solve_script(task: dict, model: str, max_writes: int = 3, verify_model: str 
                     store.compiled_used(site, task["task"], agree)
                     out["canary"] = agree
                 elif HTTP_ON() and not always_verify:
-                    maybe_compile(site, task["task"], ix["path"], res, params=ix["params"])
+                    maybe_compile(site, task["task"], ix["path"], res, params=ix["params"],
+                                  code_sha=ix.get("shape_code_sha"))
                 return accept(res, "exact", ix, ix["params"])
             store.shape_used(site, ix["key"], False)
             out["errors"].append(f"exact replay refused: {why}")
@@ -1573,8 +1590,9 @@ def solve_script(task: dict, model: str, max_writes: int = 3, verify_model: str 
                                      fingerprint=fp)
                 tick("store", t)
                 out["shape_template"] = tmpl
-                return "accept", accept(res, None, {"key": k, "shape": shape, "answer_sig": sig},
-                                        {**fixed, **params}, finalize=finalize)
+                entry = {"key": k, "shape": shape, "answer_sig": sig, "shape_code_sha": _file_sha(path),
+                         "shape_map_version": (m or {}).get("version")}
+                return "accept", accept(res, None, entry, {**fixed, **params}, finalize=finalize)
             why = f"verifier: {vj.get('reason', 'fail')}. Next: {vj.get('next', '')}"
         out["errors"].append(f"shot {shot}: {why}")
         return "fail", (f"\n\nYour previous code:\n{code}\nIt did not finish the task: {why}\n"

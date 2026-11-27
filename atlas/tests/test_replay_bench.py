@@ -1,3 +1,4 @@
+import hashlib
 import json
 import os
 import sqlite3
@@ -26,8 +27,9 @@ def bench(tmp_path, monkeypatch):
         c.execute("INSERT INTO active(site, version) VALUES (?, 1)", (task["site"],))
         c.execute("INSERT INTO shapes(site, shape_key, shape, slots_json, path, code) VALUES (?, 's', 's', '{}', ?, ?)",
                   (task["site"], str(script), original.replace("on disk", "in store")))
-        c.execute("INSERT INTO task_index(site, task_key, shape_key, params_json) VALUES (?, ?, 's', '{}')",
-                  (task["site"], store._task_key(task["task"])))
+        stored = original.replace("on disk", "in store")
+        c.execute("INSERT INTO task_index(site, task_key, shape_key, params_json, code_sha) VALUES (?, ?, 's', '{}', ?)",
+                  (task["site"], store._task_key(task["task"]), hashlib.sha256(stored.encode("utf-8")).hexdigest()))
 
     probe = tmp_path / "probe.py"
     probe.write_text("# fixture probe\n", encoding="utf-8")

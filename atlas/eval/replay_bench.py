@@ -100,8 +100,11 @@ def prepare(db: Path | None = None, scripts: Path | None = None) -> list[dict]:
             else:
                 continue
             emitted = sg.write_file(site, f"bench {key}", body, 0)
+            emitted_code = emitted.read_text(encoding="utf-8")
             c.execute("UPDATE shapes SET path=?, code=? WHERE site=? AND shape_key=?",
-                      (str(emitted), emitted.read_text(encoding="utf-8"), site, key))
+                      (str(emitted), emitted_code, site, key))
+            c.execute("UPDATE task_index SET code_sha=? WHERE site=? AND shape_key=?",
+                      (hashlib.sha256(emitted_code.encode("utf-8")).hexdigest(), site, key))
         return _indexed_tasks(c)
 
 
@@ -230,7 +233,8 @@ def _precompile(tasks: list[dict], wide: bool) -> dict:
                 why[t["id"]] = {"narrow": compiled.build(*args, wide=False)[1],
                                 "wide": compiled.build(*args, requests=res.get("requests"),
                                                        params=ix["params"], wide=True)[1]}
-            sg.maybe_compile(site, t["task"], ix["path"], res, wait=True, params=ix["params"])
+            sg.maybe_compile(site, t["task"], ix["path"], res, wait=True, params=ix["params"],
+                             code_sha=ix.get("shape_code_sha"))
             made += bool(store.compiled_for(site, t["task"]))
         elif wide:
             why[t["id"]] = {"narrow": "browser run failed the reuse checks", "wide": "browser run failed"}

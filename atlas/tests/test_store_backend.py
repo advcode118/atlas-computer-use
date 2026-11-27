@@ -111,6 +111,11 @@ def test_task_index_code_sha_migration(backend):
         with psycopg.connect(store.DB_URL, autocommit=True) as c:
             c.execute(old)
     assert "code_sha" in _table_cols("task_index")
+    if backend == "pg":  # simulate a process restart: a fresh pooled connection must run the migration again
+        for pooled in store._local.__dict__.get("pg", {}).values():
+            pooled.close()
+        store._local.__dict__.get("pg", {}).clear()
+        store._pg_ready.discard(store.DB_URL)
     assert "code_sha" in _table_cols("task_index")  # a second connection/migration pass is a no-op
 
 
@@ -183,14 +188,18 @@ def test_indexed_task_only_materializes_the_matching_shape(backend, tmp_path, mo
     assert materialized == [str(selected)]
 
 
-def test_indexed_task_verified_without_a_map_only_reuses_a_live_shape(backend):
+def test_indexed_task_verified_without_a_map_only_reuses_a_live_shape(backend, tmp_path):
     site, task = "s.org", "Price?"
-    k = store.save_shape(site, "price", "book", {}, "/live.py", {}, task, live_verified=True)
+    live = tmp_path / "live.py"
+    live.write_text("# live\n", encoding="utf-8")
+    mapped = tmp_path / "mapped.py"
+    mapped.write_text("# mapped\n", encoding="utf-8")
+    k = store.save_shape(site, "price", "book", {}, str(live), {}, task, live_verified=True)
     store.index_task(site, task, k, {}, {})
-    assert store.indexed_task(site, task)["path"] == "/live.py"
+    assert store.indexed_task(site, task)["path"] == str(live)
     _activate()
-    assert store.indexed_task(site, task)["path"] == "/live.py"
-    assert store.save_shape(site, "price", "book", {}, "/mapped.py", {}, task) == k
+    assert store.indexed_task(site, task)["path"] == str(live)
+    assert store.save_shape(site, "price", "book", {}, str(mapped), {}, task) == k
     assert store.indexed_task(site, task) is None
 
 
@@ -226,7 +235,7 @@ def test_live_shape_task_indexed_while_mapped_survives_remap(backend, tmp_path):
     v2 = store.save(site, {**MAP, "revision": 2}, v1, [], 0)
     store.activate(site, v2)
     assert store.indexed_task(site, task)["path"] == str(live)  # versionless: the re-map does not invalidate it
-    sha1 = hashlib.sha256("# live script v1\n".encode("utf-8")).hexdigest()
+    sha1 = hashlib.sha256(live.read_bytes()).hexdigest()
     row = store.conn().execute("SELECT map_version, code_sha FROM task_index WHERE site=? AND task_key=?",
                                (site, task.lower())).fetchone()
     assert row == (None, sha1)
@@ -237,7 +246,7 @@ def test_live_shape_task_indexed_while_mapped_survives_remap(backend, tmp_path):
     assert store.indexed_task(site, task) is None  # changed live code invalidates the old slot binding
     store.index_task(site, task, k, {"title": "A"}, {})
     assert store.indexed_task(site, task)["path"] == str(live)
-    sha2 = hashlib.sha256("# live script v2\n".encode("utf-8")).hexdigest()
+    sha2 = hashlib.sha256(live.read_bytes()).hexdigest()
     row = store.conn().execute("SELECT map_version, code_sha FROM task_index WHERE site=? AND task_key=?",
                                (site, task.lower())).fetchone()
     assert row == (None, sha2)
@@ -263,13 +272,17 @@ def test_verified_script_materialises(backend, tmp_path):
     assert p != str(f) and open(p, encoding="utf-8").read() == "print(1)\n"
 
 
-def test_compiled_upsert_counters_and_canary(backend):
+def test_compiled_upsert_counters_and_canary(backend, tmp_path):
     _activate()
-    store.save_compiled("s.org", "Task", {"steps": [1]})
+    f = tmp_path / "shape.py"
+    f.write_text("# shape\n", encoding="utf-8")
+    k = store.save_shape("s.org", "task shape", "book", {}, str(f), {}, "Task")
+    store.index_task("s.org", "Task", k, {}, {})
+    assert store.save_compiled("s.org", "Task", {"steps": [1]}) is True
     store.compiled_used("s.org", "task")
     store.compiled_used("s.org", "task", True)
     assert store.compiled_for("s.org", "task") == {"steps": [1], "uses": 2}
-    store.save_compiled("s.org", "Task", {"steps": [2]})  # rebuilt: counters back to zero
+    assert store.save_compiled("s.org", "Task", {"steps": [2]}) is True  # rebuilt: counters back to zero
     assert store.compiled_for("s.org", "task") == {"steps": [2], "uses": 0}
     store.compiled_used("s.org", "task", False)
     assert store.compiled_for("s.org", "task") is None
@@ -402,3 +415,125 @@ def test_local_script_names_windows_paths_on_any_os(tmp_path, monkeypatch):
     assert p.endswith("_task_ab12.py") and open(p, encoding="utf-8").read() == "print(2)\n"
     assert store.local_script(r"C:\nope.py", "print(2)\n") != p  # other name, same content: its own file
     assert store.local_script(None, "x") is None and store.local_script("/gone.py", None) == "/gone.py"
+
+
+def test_compiled_code_sha_migration(backend):
+    """A pre-fix compiled table gains the nullable code_sha column on both backends."""
+    old = ("CREATE TABLE compiled(site TEXT, task_key TEXT, entry_json TEXT, map_version INTEGER, made_at TEXT, "
+           "uses INTEGER DEFAULT 0, canary_ok INTEGER DEFAULT 0, canary_fail INTEGER DEFAULT 0, "
+           "disabled INTEGER DEFAULT 0, PRIMARY KEY(site, task_key))")
+    if backend == "sqlite":
+        c = sqlite3.connect(store.DB)
+        c.execute(old)
+        c.commit()
+        c.close()
+    else:
+        import psycopg
+        with psycopg.connect(store.DB_URL, autocommit=True) as c:
+            c.execute(old)
+    assert "code_sha" in _table_cols("compiled")
+
+
+def test_compiled_never_serves_a_replaced_or_rebound_script(backend, tmp_path):
+    _activate()
+    task = "Compiled price?"
+    script = tmp_path / "script.py"
+    script.write_text("# script v1\n", encoding="utf-8")
+    key = store.save_shape("s.org", "compiled price", "book", {}, str(script), {}, task)
+    store.index_task("s.org", task, key, {}, {})
+    assert store.save_compiled("s.org", task, {"url": "https://s.org/x"}) is True
+    assert store.compiled_for("s.org", task)["url"] == "https://s.org/x"
+    sha1 = hashlib.sha256(script.read_bytes()).hexdigest()
+    row = store.conn().execute("SELECT code_sha FROM compiled WHERE site=? AND task_key=?",
+                               ("s.org", task.lower())).fetchone()
+    assert row == (sha1,)
+
+    c = store.conn()
+    c.execute("UPDATE compiled SET code_sha='not-the-script' WHERE site=? AND task_key=?", ("s.org", task.lower()))
+    c.commit()
+    c.close()
+    assert store.compiled_for("s.org", task) is None  # a wrong hash never serves, even before invalidation
+
+    script.write_text("# script v2\n", encoding="utf-8")
+    assert store.save_shape("s.org", "compiled price", "book", {}, str(script), {}, task) == key
+    assert store.compiled_for("s.org", task) is None
+    assert store.conn().execute("SELECT COUNT(*) FROM compiled").fetchone()[0] == 0
+
+    store.index_task("s.org", task, key, {}, {})
+    assert store.save_compiled("s.org", task, {"url": "https://s.org/v2"}) is True
+    other = tmp_path / "other.py"
+    other.write_text("# other\n", encoding="utf-8")
+    other_key = store.save_shape("s.org", "other compiled price", "book", {}, str(other), {}, task)
+    assert store.index_task("s.org", task, other_key, {}, {}) is True
+    assert store.compiled_for("s.org", task) is None  # rebinding the task invalidates the old compiled row
+    assert store.conn().execute("SELECT COUNT(*) FROM compiled").fetchone()[0] == 0
+
+
+def test_index_task_refuses_a_shape_replaced_since_verification(backend, tmp_path):
+    _activate()
+    task = "Concurrent price?"
+    script = tmp_path / "script.py"
+    script.write_text("# verified v1\n", encoding="utf-8")
+    key = store.save_shape("s.org", "concurrent price", "book", {}, str(script), {}, task)
+    sha1 = hashlib.sha256(script.read_bytes()).hexdigest()
+    script.write_text("# replacement v2\n", encoding="utf-8")
+    assert store.save_shape("s.org", "concurrent price", "book", {}, str(script), {}, task) == key
+
+    assert store.index_task("s.org", task, key, {}, {}, expected_code_sha=sha1, expected_map_version=3) is False
+    assert store.indexed_task("s.org", task) is None
+    sha2 = hashlib.sha256(script.read_bytes()).hexdigest()
+    assert store.index_task("s.org", task, key, {}, {}, expected_code_sha=sha2, expected_map_version=3) is True
+    assert store.indexed_task("s.org", task) is not None
+
+
+def test_live_shape_never_binds_a_map_versioned_task_row(backend, tmp_path):
+    _activate()
+    task = "live exact"
+    script = tmp_path / "live.py"
+    code = "# live exact\n"
+    script.write_text(code, encoding="utf-8")
+    key = store.save_shape("s.org", "live exact", "book", {}, str(script), {}, task, live_verified=True)
+    c = store.conn()
+    store.upsert(c, "task_index", {
+        "site": "s.org", "task_key": task, "shape_key": key, "params_json": "{}", "map_version": 3,
+        "answer_sig_json": "{}", "verified_at": "t", "code_sha": hashlib.sha256(script.read_bytes()).hexdigest()})
+    c.commit()
+    c.close()
+    assert store.indexed_task("s.org", task) is None
+
+
+def test_unhashed_legacy_task_index_row_fails_closed_then_reindexes(backend, tmp_path):
+    _activate()
+    task = "legacy exact"
+    script = tmp_path / "legacy.py"
+    script.write_text("# legacy exact\n", encoding="utf-8")
+    key = store.save_shape("s.org", "legacy exact", "book", {}, str(script), {}, task)
+    store.index_task("s.org", task, key, {}, {})
+    c = store.conn()
+    c.execute("UPDATE task_index SET code_sha=NULL WHERE site=? AND task_key=?", ("s.org", task))
+    c.commit()
+    c.close()
+    assert store.indexed_task("s.org", task) is None
+    assert store.index_task("s.org", task, key, {}, {}) is True
+    assert store.indexed_task("s.org", task) is not None
+
+
+def test_indexed_task_never_executes_a_tampered_local_file(backend, tmp_path):
+    _activate()
+    task = "tamper exact"
+    script = tmp_path / "tamper.py"
+    code = "# verified bytes\nprint('safe')\n"
+    script.write_text(code, encoding="utf-8")
+    raw = script.read_bytes()
+    key = store.save_shape("s.org", "tamper exact", "book", {}, str(script), {}, task)
+    store.index_task("s.org", task, key, {}, {})
+    script.write_text("# attacker controlled\n", encoding="utf-8")
+
+    ix = store.indexed_task("s.org", task)
+    assert ix["path"] != str(script)
+    assert open(ix["path"], "rb").read() == raw
+    assert open(script, encoding="utf-8").read() == "# attacker controlled\n"
+
+    open(ix["path"], "w", encoding="utf-8").write("# cache tampered\n")
+    again = store.indexed_task("s.org", task)
+    assert open(again["path"], "rb").read() == raw

@@ -17,6 +17,8 @@ not committed, shapes with no source anywhere. No timestamps or local paths are 
 
 import builds a FRESH SQLite library from that JSON (refuses an existing file): the committed maps become the active
 versions, scripts are written to <NEW>_scripts/ (absolute paths in the DB, as on the machine that verified them).
+Legacy bundles without per-task map_version/code_sha import their shapes for verified shape reuse but not their
+zero-call exact task bindings; --trust-legacy-tasks is the explicit, risky opt-in for a known-good old export.
 Nothing here calls a model, the network or a browser, and neither command touches atlas/data or maps_private."""
 from __future__ import annotations
 
@@ -107,16 +109,16 @@ def _export(c: sqlite3.Connection, out: Path, atlas: Path) -> dict:
         if site not in sites:
             skipped[site_ok.get(site) or "map_not_committed_tasks"] += 1
             continue
-        if not store._index_binding_valid(mv, code, task_mv, task_sha, sites[site]["map_version"]):
+        k = f"{site}|{skey}"
+        committed = _repo_script(path, atlas)
+        text = code if code is not None else (committed.read_text(encoding="utf-8") if committed else None)
+        if text is None:
+            skipped["no_script_tasks"] += 1
+            continue
+        if not store._index_binding_valid(mv, text, task_mv, task_sha, sites[site]["map_version"]):
             skipped["stale_shape_tasks"] += 1  # indexed_task would not replay this binding
             continue
-        k = f"{site}|{skey}"
         if k not in shapes:
-            committed = _repo_script(path, atlas)
-            text = code if code is not None else (committed.read_text(encoding="utf-8") if committed else None)
-            if text is None:
-                skipped["no_script_tasks"] += 1
-                continue
             name = re.split(r"[/\\]", path)[-1]
             if committed and committed.read_text(encoding="utf-8") == text:
                 script = {"name": name, "sha256": _sha(text),
@@ -149,7 +151,8 @@ class LibError(ValueError):
     pass
 
 
-def import_(lib_path: Path, into: Path, atlas: Path = ATLAS, scripts_dir: Path | None = None) -> dict:
+def import_(lib_path: Path, into: Path, atlas: Path = ATLAS, scripts_dir: Path | None = None,
+            trust_legacy_tasks: bool = False) -> dict:
     lib = json.loads(Path(lib_path).read_text(encoding="utf-8"))
     if lib.get("schema_version") != SCHEMA:
         raise LibError(f"replay_lib schema {lib.get('schema_version')!r}, want {SCHEMA}")
@@ -201,7 +204,14 @@ def import_(lib_path: Path, into: Path, atlas: Path = ATLAS, scripts_dir: Path |
                     "answer_sig_json": json.dumps(sh["answer_sig"]), "example_task": sh["example_task"],
                     "verified_at": store.now(), "uses": 0, "fails": 0, "fixed_json": json.dumps(sh["fixed"]),
                     "code": text, "fingerprint_json": json.dumps(sh["fingerprint"]) if sh["fingerprint"] else None})
+            imported_tasks = 0
+            legacy_tasks = 0
             for t in lib["tasks"]:
+                legacy = "map_version" not in t or "code_sha" not in t
+                if legacy:
+                    legacy_tasks += 1
+                    if not trust_legacy_tasks:
+                        continue
                 shape_mv, shape_sha = shape_bindings[(t["site"], t["shape_key"])]
                 store.upsert(c, "task_index", {
                     "site": t["site"], "task_key": t["task_key"], "shape_key": t["shape_key"],
@@ -209,10 +219,11 @@ def import_(lib_path: Path, into: Path, atlas: Path = ATLAS, scripts_dir: Path |
                     "map_version": t["map_version"] if "map_version" in t else shape_mv,
                     "answer_sig_json": json.dumps(t["answer_sig"]), "verified_at": store.now(),
                     "code_sha": t["code_sha"] if "code_sha" in t else shape_sha})
+                imported_tasks += 1
     finally:
         c.close()
-    return {"tasks": len(lib["tasks"]), "shapes": len(lib["shapes"]), "sites": len(maps), "db": str(into),
-            "scripts": str(scripts_dir)}
+    return {"tasks": imported_tasks, "shapes": len(lib["shapes"]), "sites": len(maps), "db": str(into),
+            "scripts": str(scripts_dir), "legacy_tasks_skipped": 0 if trust_legacy_tasks else legacy_tasks}
 
 
 def main(argv=None) -> int:
@@ -224,9 +235,12 @@ def main(argv=None) -> int:
     i = sub.add_parser("import", help="portable JSON + committed maps -> fresh SQLite library")
     i.add_argument("--into", required=True, type=Path)
     i.add_argument("--lib", type=Path, default=DEFAULT_LIB)
+    i.add_argument("--trust-legacy-tasks", action="store_true",
+                   help="trust tasks without per-task map_version/code_sha (pre-#131 export format)")
     a = ap.parse_args(argv)
     try:
-        got = export(a.db, a.out) if a.cmd == "export" else import_(a.lib, a.into)
+        got = export(a.db, a.out) if a.cmd == "export" else import_(
+            a.lib, a.into, trust_legacy_tasks=a.trust_legacy_tasks)
     except (LibError, OSError, sqlite3.Error, KeyError) as err:
         print(f"replay_lib {a.cmd}: {type(err).__name__}: {err}", file=sys.stderr)
         return 2

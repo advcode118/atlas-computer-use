@@ -9,6 +9,7 @@ Fake model, fake browser, fake HTTP: no spend, no network. Fixture HTML lives in
    gates the replay, and the verifier still checks the answer.
 3. A refused replay gets ONE patch call that may replace, insert or prepend steps.
 """
+import hashlib
 import threading
 import time
 from pathlib import Path
@@ -394,3 +395,23 @@ def test_skeleton_tokens_tolerate_an_inserted_banner():
     a = drift.skeleton_tokens((FIX / "book_v1.html").read_text())
     b = drift.skeleton_tokens((FIX / "book_banner.html").read_text())
     assert drift.overlap(b, a) >= 0.7       # one inserted div does not break the fingerprint
+
+
+def test_scriptgen_indexes_with_the_verified_shape_identity(world, monkeypatch):
+    """The exact-repeat writer passes the script hash/map version it actually ran into index_task."""
+    world.seed()
+    real_index_task = store.index_task
+    calls = []
+
+    def spy(*args, **kwargs):
+        calls.append(kwargs)
+        return real_index_task(*args, **kwargs)
+
+    monkeypatch.setattr(store, "index_task", spy)
+    got = sg.solve_script(world.task(EX), "fake", reuse=True)
+    assert got["verified"] and got["reuse"] == "exact"
+    row = store.conn().execute("SELECT code, map_version FROM shapes WHERE site=? AND shape_key=?",
+                               (SITE, got["shape_key"])).fetchone()
+    assert calls
+    assert calls[-1]["expected_code_sha"] == hashlib.sha256(row[0].encode("utf-8")).hexdigest()
+    assert calls[-1]["expected_map_version"] == row[1] == 1

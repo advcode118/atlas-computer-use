@@ -48,7 +48,8 @@ def _fixture(tmp_path, *, signed_in=False, live=False, code_in_db=True, commit_s
         store.upsert(c, "task_index", {"site": s, "task_key": "title of sharp objects", "shape_key": "k1",
                                        "params_json": json.dumps({"title": "Sharp Objects"}),
                                        "map_version": None if live else 1,
-                                       "answer_sig_json": "{}", "verified_at": "t"})
+                                       "answer_sig_json": "{}", "verified_at": "t",
+                                       "code_sha": hashlib.sha256(CODE.encode("utf-8")).hexdigest()})
     c.commit()
     c.close()
     return db, atlas
@@ -97,7 +98,9 @@ def _mapped_and_live_fixture(tmp_path, monkeypatch):
                                   {"kind": "text"}, mapped_task)
     store.index_task(SITE, mapped_task, mapped_key, {"title": "Sharp Objects"}, {"kind": "text"})
     return {"db": db, "atlas": atlas, "live_task": live_task, "mapped_task": mapped_task,
-            "live_code": live_code, "mapped_code": mapped_code}
+            "live_code": live_code, "mapped_code": mapped_code,
+            "live_sha": hashlib.sha256(live_path.read_bytes()).hexdigest(),
+            "mapped_sha": hashlib.sha256(mapped_path.read_bytes()).hexdigest()}
 
 
 def test_round_trip_reproduces_what_globe_reads(tmp_path, monkeypatch):
@@ -175,12 +178,12 @@ def test_export_import_keeps_versionless_task_binding(tmp_path, monkeypatch):
     lib = json.loads(out.read_text(encoding="utf-8"))
     tasks = {t["task_key"]: t for t in lib["tasks"]}
     assert tasks[fx["live_task"]]["map_version"] is None
-    assert tasks[fx["live_task"]]["code_sha"] == hashlib.sha256(fx["live_code"].encode("utf-8")).hexdigest()
+    assert tasks[fx["live_task"]]["code_sha"] == fx["live_sha"]
     assert tasks[fx["mapped_task"]]["map_version"] == 1
-    assert tasks[fx["mapped_task"]]["code_sha"] == hashlib.sha256(fx["mapped_code"].encode("utf-8")).hexdigest()
+    assert tasks[fx["mapped_task"]]["code_sha"] == fx["mapped_sha"]
 
 
-def test_import_of_legacy_lib_keeps_live_tasks_versionless(tmp_path, monkeypatch):
+def test_import_of_legacy_lib_is_fail_closed_without_explicit_trust(tmp_path, monkeypatch):
     db, atlas = _fixture(tmp_path, live=True)
     exported = tmp_path / "exported.json"
     replay_lib.export(db, exported, atlas=atlas)
@@ -192,9 +195,17 @@ def test_import_of_legacy_lib_keeps_live_tasks_versionless(tmp_path, monkeypatch
     legacy.write_text(json.dumps(lib), encoding="utf-8")
 
     imported = tmp_path / "legacy.db"
-    replay_lib.import_(legacy, imported, atlas=atlas)
+    got = replay_lib.import_(legacy, imported, atlas=atlas)
+    assert got["tasks"] == 0 and got["shapes"] == 1 and got["legacy_tasks_skipped"] == 1
     _use_db(monkeypatch, imported)
     task = "title of sharp objects"
+    assert store.all_indexed() == [] and store.indexed_task(SITE, task) is None
+    assert store.shapes_for(SITE)[0]["shape"] == "title of {title}"  # still available for verified shape reuse
+
+    trusted = tmp_path / "trusted.db"
+    got = replay_lib.import_(legacy, trusted, atlas=atlas, trust_legacy_tasks=True)
+    assert got["tasks"] == 1 and got["legacy_tasks_skipped"] == 0
+    _use_db(monkeypatch, trusted)
     assert store.indexed_task(SITE, task) is not None
     assert _remap(monkeypatch, tmp_path) == 2
     assert store.indexed_task(SITE, task)["params"] == {"title": "Sharp Objects"}
