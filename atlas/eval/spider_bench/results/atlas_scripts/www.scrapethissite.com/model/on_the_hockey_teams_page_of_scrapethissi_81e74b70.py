@@ -1,4 +1,4 @@
-# Atlas model-written script (shot 1). Task: How many books are there in the Poetry category?
+# Atlas model-written script (shot 1). Task: On the hockey teams page of scrapethissite.com (https://www.scrapethissite.com/pages/forms/), how many wins did the Montreal Canadiens have in 2003?
 # --- Atlas runtime helpers (inlined verbatim into generated scripts; no Atlas import needed) ---
 import json
 import re
@@ -390,16 +390,35 @@ def run_in_browser(browser, run):
 
 
 def run(page, params):
-    goto(page, 'https://books.toscrape.com/')
-    page.get_by_role('link', name=params['category'], exact=True).click()
-    page.wait_for_load_state('networkidle')
-    if read_field(page, 'h1').strip() != params['category']:
-        raise RuntimeError('Unexpected category page')
-    count_text = page.get_by_text(re.compile(r'^\s*\d+\s+results?\b')).first.inner_text()
-    match = re.search(r'^\s*(\d+)\s+results?\b', count_text)
-    if not match:
-        raise RuntimeError('Category book count not found')
-    return match.group(1)
+    base = 'https://www.scrapethissite.com'
+    goto(page, base + '/pages/forms/')
+    pending = []
+    visited = {page.url}
+    while True:
+        page.wait_for_selector('tbody > tr.team')
+        rows = page.locator('tbody > tr.team')
+        for i in range(rows.count()):
+            row = rows.nth(i)
+            if row.locator('td.name').inner_text().strip() == params['team'] and row.locator('td.year').inner_text().strip() == params['year']:
+                return row.locator('td.wins').inner_text().strip()
+        links = page.locator('ul.pagination a')
+        for i in range(links.count()):
+            href = links.nth(i).get_attribute('href')
+            if not href:
+                continue
+            if href.startswith('/'):
+                url = base + href
+            elif href.startswith('?'):
+                url = base + '/pages/forms/' + href
+            else:
+                url = href
+            if url.startswith(base + '/pages/forms/?page_num=') and url not in visited and url not in pending:
+                pending.append(url)
+        if not pending:
+            raise RuntimeError('Matching team and year not found')
+        url = pending.pop(0)
+        visited.add(url)
+        goto(page, url)
 
 
 _OBS_JS = '() => {\n  const root = document.querySelector("main, [role=main], #content, article") || document.body;\n  const vis = (e) => { const r = e.getBoundingClientRect(); return r.width > 0 && r.height > 0; };\n  const all = [...document.querySelectorAll("a[href]")].filter(vis);  // links in the main area first, then the rest\n  const ordered = [...all.filter((a) => root.contains(a)), ...all.filter((a) => !root.contains(a))];\n  const links = ordered.map((a) => [(a.innerText || "").replace(/\\s+/g, " ").trim().slice(0, 80), a.href]).filter(([t]) => t);\n  const ctl = [...document.querySelectorAll("button, [role=tab], [role=button], summary")].filter(vis)\n    .map((b) => (b.innerText || b.getAttribute("aria-label") || "").replace(/\\s+/g, " ").trim().slice(0, 60)).filter(Boolean);\n  return {links: links.slice(0, 80), controls: [...new Set(ctl)].slice(0, 30)};\n}'

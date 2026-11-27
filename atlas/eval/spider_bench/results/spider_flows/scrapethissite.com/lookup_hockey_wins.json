@@ -1,0 +1,21 @@
+{
+  "version": 1,
+  "domain": "scrapethissite.com",
+  "action": "lookup_hockey_wins",
+  "description": "Read the hockey table and return the wins for Boston Bruins in year 1990",
+  "inputs": {
+    "team_query": {
+      "marker": true,
+      "examples": [
+        "Boston Bruins"
+      ]
+    }
+  },
+  "steps": [
+    {
+      "op": "goto",
+      "url": "https://www.scrapethissite.com/pages/forms/?q={{team_query}}"
+    }
+  ],
+  "results_selector": "div.container tr.team"
+}

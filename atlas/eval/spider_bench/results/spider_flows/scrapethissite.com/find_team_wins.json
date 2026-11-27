@@ -1,0 +1,113 @@
+{
+  "version": 1,
+  "domain": "scrapethissite.com",
+  "action": "find_team_wins",
+  "description": "Read hockey team table and find wins for the Boston Bruins in 1990",
+  "inputs": {
+    "team": {
+      "marker": true,
+      "examples": [
+        "Boston Bruins"
+      ]
+    },
+    "year": {
+      "marker": true,
+      "examples": [
+        "1990"
+      ]
+    }
+  },
+  "steps": [
+    {
+      "op": "goto",
+      "url": "https://www.scrapethissite.com/pages/forms/"
+    },
+    {
+      "op": "click",
+      "target": [
+        {
+          "method": "get_by_role",
+          "args": [
+            "cell"
+          ],
+          "kwargs": {
+            "name": "Boston Bruins",
+            "exact": true
+          }
+        },
+        {
+          "method": "nth",
+          "args": [
+            0
+          ]
+        }
+      ]
+    },
+    {
+      "op": "click",
+      "target": [
+        {
+          "method": "get_by_role",
+          "args": [
+            "cell"
+          ],
+          "kwargs": {
+            "name": "1990",
+            "exact": true
+          }
+        },
+        {
+          "method": "nth",
+          "args": [
+            0
+          ]
+        }
+      ]
+    },
+    {
+      "op": "fill",
+      "target": [
+        {
+          "method": "get_by_role",
+          "args": [
+            "textbox"
+          ],
+          "kwargs": {
+            "name": "Search for Teams:",
+            "exact": true
+          }
+        }
+      ],
+      "value": "{{year}}"
+    },
+    {
+      "op": "fill",
+      "target": [
+        {
+          "method": "get_by_role",
+          "args": [
+            "textbox"
+          ],
+          "kwargs": {
+            "name": "Search for Teams:",
+            "exact": true
+          }
+        }
+      ],
+      "value": "{{team}}"
+    }
+  ],
+  "results_selector": "div.container tr.team",
+  "next_page": [
+    {
+      "method": "get_by_role",
+      "args": [
+        "link"
+      ],
+      "kwargs": {
+        "name": "Next",
+        "exact": true
+      }
+    }
+  ]
+}

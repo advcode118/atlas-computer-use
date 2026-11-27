@@ -1,0 +1,35 @@
+{
+  "version": 1,
+  "domain": "toscrape.com",
+  "action": "read_albert_einstein_biography",
+  "description": "Read Albert Einstein author biography and birth date",
+  "inputs": {},
+  "steps": [
+    {
+      "op": "goto",
+      "url": "https://quotes.toscrape.com"
+    },
+    {
+      "op": "click",
+      "target": [
+        {
+          "method": "get_by_role",
+          "args": [
+            "link"
+          ],
+          "kwargs": {
+            "name": "(about)",
+            "exact": true
+          }
+        },
+        {
+          "method": "nth",
+          "args": [
+            0
+          ]
+        }
+      ]
+    }
+  ],
+  "results_selector": "div.author-details h3.author-title"
+}

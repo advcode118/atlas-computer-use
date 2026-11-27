@@ -1,0 +1,35 @@
+{
+  "version": 1,
+  "domain": "toscrape.com",
+  "action": "get_jane_austen_birth_date",
+  "description": "Find Jane Austen's author page and read her date of birth",
+  "inputs": {},
+  "steps": [
+    {
+      "op": "goto",
+      "url": "https://quotes.toscrape.com"
+    },
+    {
+      "op": "click",
+      "target": [
+        {
+          "method": "get_by_role",
+          "args": [
+            "link"
+          ],
+          "kwargs": {
+            "name": "(about)",
+            "exact": true
+          }
+        },
+        {
+          "method": "nth",
+          "args": [
+            3
+          ]
+        }
+      ]
+    }
+  ],
+  "results_selector": "div.author-details h3.author-title"
+}

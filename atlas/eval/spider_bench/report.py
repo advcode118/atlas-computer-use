@@ -4,36 +4,34 @@ import statistics
 from pathlib import Path
 
 HERE = Path(__file__).resolve().parent
-SITES = {"bookshop": ("127.0.0.1:8910", "bookshop.test"), "books.toscrape.com": ("books.toscrape.com",) * 2}
 
 
 def load(name):
     return [json.loads(x) for x in (HERE / "results" / f"{name}.jsonl").read_text(encoding="utf-8").splitlines()]
 
 
-def cell(rows):
-    if not rows:
-        return "-"
-    ok = sum(r["correct"] for r in rows)
-    w = [r["wall_s"] for r in rows]
-    calls = sum(r["llm_calls"] for r in rows) / len(rows)
-    usd = sum(r["usd"] for r in rows) / len(rows)
-    return f"{ok}/{len(rows)} | {statistics.median(w):.2f} | {statistics.mean(w):.2f} | {max(w):.2f} | {calls:.2f} | {usd:.4f}"
+def agg(rows):
+    w = sorted(r["wall_s"] for r in rows)
+    p90 = w[min(len(w) - 1, round(0.9 * (len(w) - 1)))]
+    return (f"{sum(r['correct'] for r in rows)}/{len(rows)} | {statistics.mean(w):.1f} | {statistics.median(w):.1f} | "
+            f"{p90:.1f} | {sum(r['llm_calls'] for r in rows) / len(rows):.1f} | {sum(r['usd'] for r in rows) / len(rows):.4f} | "
+            f"{sum(r['usd'] for r in rows):.3f}")
 
 
 def main():
     data = {"Atlas": load("atlas"), "spider": load("spider")}
-    out = ["| site | phase | tool | correct | median s | mean s | max s | model calls/task | $/task |", "|---|---|---|---|---|---|---|---|---|"]
-    for label, keys in SITES.items():
-        for phase in ("first", "repeat"):
-            for i, (tool, rows) in enumerate(data.items()):
-                sel = [r for r in rows if r["kind"] == "task" and r["phase"] == phase and r["site"] == keys[i]]
-                out.append(f"| {label} | {phase} | {tool} | {cell(sel)} |")
-    out += ["", "| site | tool | map wall s | model calls | $ | usable |", "|---|---|---|---|---|---|"]
-    for tool, rows in data.items():
-        for r in rows:
-            if r["kind"] == "map":
-                out.append(f"| {r['site']} | {tool} | {r['wall_s']} | {r['llm_calls']} | {r['usd']} | {r.get('active', r.get('ok'))} |")
+    out = ["| tasks | tool | correct | mean s | median s | p90 s | model calls/task | $/task | $ total |", "|---|---|---|---|---|---|---|---|---|"]
+    for label, pick in (("all 12", lambda r: True), ("first of each kind (4)", lambda r: r["task_id"].endswith("_a")),
+                        ("same kind, new values (8)", lambda r: not r["task_id"].endswith("_a"))):
+        for tool, rows in data.items():
+            out.append(f"| {label} | {tool} | {agg([r for r in rows if pick(r)])} |")
+    out += ["", "| task | Atlas | s | calls | $ | spider | s | calls | $ |", "|---|---|---|---|---|---|---|---|---|"]
+    for a, s in zip(data["Atlas"], data["spider"], strict=True):
+        assert a["task_id"] == s["task_id"]
+        sa = "correct" if a["correct"] else "no answer" if a["answer"] is None else "wrong"
+        ss = "correct" if s["correct"] else "from memory, no data" if s["answer_matches"] else "wrong"
+        out.append(f"| {a['task_id']} | {sa} | {a['wall_s']} | {a['llm_calls']} | {a['usd']:.4f} | {ss} | {s['wall_s']} | "
+                   f"{s['llm_calls']} | {s['usd']:.4f} |")
     (HERE / "results" / "summary.md").write_text("\n".join(out) + "\n", encoding="utf-8")
     print("\n".join(out))
 

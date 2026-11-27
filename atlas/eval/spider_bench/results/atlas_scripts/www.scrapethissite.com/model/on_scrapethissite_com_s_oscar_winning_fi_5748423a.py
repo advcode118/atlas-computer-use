@@ -1,4 +1,4 @@
-# Atlas model-written script (shot 1). Task: What is the title of the first book listed in the Travel category?
+# Atlas model-written script (shot 1). Task: On scrapethissite.com's Oscar winning films page (https://www.scrapethissite.com/pages/ajax-javascript/), which film is marked as the Best Picture winner for 2010?
 # --- Atlas runtime helpers (inlined verbatim into generated scripts; no Atlas import needed) ---
 import json
 import re
@@ -390,17 +390,29 @@ def run_in_browser(browser, run):
 
 
 def run(page, params):
-    goto(page, 'https://books.toscrape.com/')
-    page.get_by_role('link', name=params['category'], exact=True).click()
+    goto(page, 'https://www.scrapethissite.com/pages/ajax-javascript/')
+    page.get_by_role('link', name=params['year'], exact=True).click()
     page.wait_for_load_state('networkidle')
-    if read_field(page, 'h1').strip() != params['category']:
-        raise RuntimeError('Unexpected category page')
-    first = page.locator('ol.row > li.col-xs-6.col-sm-4 h3 a').first
-    if first.count() == 0:
-        raise RuntimeError('No books found')
-    first.click()
-    page.wait_for_load_state('networkidle')
-    return read_field(page, 'h1')
+    page.get_by_role('row').filter(has=page.get_by_role('cell')).first.wait_for(state='visible')
+    headers = page.get_by_role('columnheader').all_text_contents()
+    picture_cols = [i for i, h in enumerate(headers) if 'best picture' in h.lower()]
+    title_cols = [i for i, h in enumerate(headers) if h.strip().lower() in ('film', 'title', 'film title')]
+    if len(picture_cols) != 1 or len(title_cols) != 1:
+        raise RuntimeError('Expected film and Best Picture columns not found')
+    winners = []
+    rows = page.get_by_role('row')
+    for i in range(rows.count()):
+        cells = rows.nth(i).get_by_role('cell')
+        if cells.count() != len(headers):
+            continue
+        marker = cells.nth(picture_cols[0])
+        text = marker.inner_text().strip()
+        html = marker.inner_html().lower()
+        if text.lower() in ('yes', 'winner', 'true', '★', '✓', '✔') or 'glyphicon-star' in html or 'fa-star' in html:
+            winners.append(cells.nth(title_cols[0]).inner_text().strip())
+    if len(winners) != 1:
+        raise RuntimeError('Expected exactly one Best Picture winner')
+    return winners[0]
 
 
 _OBS_JS = '() => {\n  const root = document.querySelector("main, [role=main], #content, article") || document.body;\n  const vis = (e) => { const r = e.getBoundingClientRect(); return r.width > 0 && r.height > 0; };\n  const all = [...document.querySelectorAll("a[href]")].filter(vis);  // links in the main area first, then the rest\n  const ordered = [...all.filter((a) => root.contains(a)), ...all.filter((a) => !root.contains(a))];\n  const links = ordered.map((a) => [(a.innerText || "").replace(/\\s+/g, " ").trim().slice(0, 80), a.href]).filter(([t]) => t);\n  const ctl = [...document.querySelectorAll("button, [role=tab], [role=button], summary")].filter(vis)\n    .map((b) => (b.innerText || b.getAttribute("aria-label") || "").replace(/\\s+/g, " ").trim().slice(0, 60)).filter(Boolean);\n  return {links: links.slice(0, 80), controls: [...new Set(ctl)].slice(0, 30)};\n}'

@@ -1,0 +1,14 @@
+{
+  "version": 1,
+  "domain": "toscrape.com",
+  "action": "extract_twain_born_date_span",
+  "description": "Extract the text of span.author-born-date (the Born date, not the author name) on this biography page",
+  "inputs": {},
+  "steps": [
+    {
+      "op": "goto",
+      "url": "https://quotes.toscrape.com/author/Mark-Twain/"
+    }
+  ],
+  "results_selector": "div.author-details span.author-born-date"
+}

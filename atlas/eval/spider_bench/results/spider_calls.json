@@ -1,0 +1,986 @@
+[
+ {
+  "tag": "drive",
+  "usd": 0.002412,
+  "latency_s": 1.8,
+  "input_tokens": 1041,
+  "cached_tokens": 0,
+  "output_tokens": 33
+ },
+ {
+  "tag": "drive",
+  "usd": 0.000612,
+  "latency_s": 1.98,
+  "input_tokens": 1117,
+  "cached_tokens": 1038,
+  "output_tokens": 35
+ },
+ {
+  "tag": "drive",
+  "usd": 0.000801,
+  "latency_s": 2.26,
+  "input_tokens": 1194,
+  "cached_tokens": 1114,
+  "output_tokens": 53
+ },
+ {
+  "tag": "record",
+  "usd": 0.003438,
+  "latency_s": 2.02,
+  "input_tokens": 2584,
+  "cached_tokens": 1079,
+  "output_tokens": 32
+ },
+ {
+  "tag": "record",
+  "usd": 0.004164,
+  "latency_s": 4.62,
+  "input_tokens": 3584,
+  "cached_tokens": 2581,
+  "output_tokens": 190
+ },
+ {
+  "tag": "record",
+  "usd": 0.003222,
+  "latency_s": 2.84,
+  "input_tokens": 4763,
+  "cached_tokens": 3581,
+  "output_tokens": 50
+ },
+ {
+  "tag": "record",
+  "usd": 0.006634,
+  "latency_s": 4.25,
+  "input_tokens": 4819,
+  "cached_tokens": 2581,
+  "output_tokens": 190
+ },
+ {
+  "tag": "record",
+  "usd": 0.007194,
+  "latency_s": 4.84,
+  "input_tokens": 5054,
+  "cached_tokens": 2581,
+  "output_tokens": 199
+ },
+ {
+  "tag": "record",
+  "usd": 0.002795,
+  "latency_s": 4.53,
+  "input_tokens": 5226,
+  "cached_tokens": 5051,
+  "output_tokens": 194
+ },
+ {
+  "tag": "record",
+  "usd": 0.00646,
+  "latency_s": 2.37,
+  "input_tokens": 5462,
+  "cached_tokens": 2581,
+  "output_tokens": 44
+ },
+ {
+  "tag": "record",
+  "usd": 0.00899,
+  "latency_s": 6.84,
+  "input_tokens": 5517,
+  "cached_tokens": 2581,
+  "output_tokens": 286
+ },
+ {
+  "tag": "drive",
+  "usd": 0.000641,
+  "latency_s": 1.79,
+  "input_tokens": 1302,
+  "cached_tokens": 1191,
+  "output_tokens": 30
+ },
+ {
+  "tag": "drive",
+  "usd": 0.000742,
+  "latency_s": 2.27,
+  "input_tokens": 1430,
+  "cached_tokens": 1299,
+  "output_tokens": 35
+ },
+ {
+  "tag": "drive",
+  "usd": 0.001141,
+  "latency_s": 1.77,
+  "input_tokens": 1816,
+  "cached_tokens": 1427,
+  "output_tokens": 22
+ },
+ {
+  "tag": "drive",
+  "usd": 0.002392,
+  "latency_s": 1.67,
+  "input_tokens": 1041,
+  "cached_tokens": 0,
+  "output_tokens": 31
+ },
+ {
+  "tag": "drive",
+  "usd": 0.000718,
+  "latency_s": 2.05,
+  "input_tokens": 1170,
+  "cached_tokens": 1038,
+  "output_tokens": 35
+ },
+ {
+  "tag": "drive",
+  "usd": 0.000841,
+  "latency_s": 1.86,
+  "input_tokens": 1419,
+  "cached_tokens": 1167,
+  "output_tokens": 22
+ },
+ {
+  "tag": "drive",
+  "usd": 0.002412,
+  "latency_s": 1.81,
+  "input_tokens": 1041,
+  "cached_tokens": 0,
+  "output_tokens": 33
+ },
+ {
+  "tag": "drive",
+  "usd": 0.000722,
+  "latency_s": 1.77,
+  "input_tokens": 1172,
+  "cached_tokens": 1038,
+  "output_tokens": 35
+ },
+ {
+  "tag": "drive",
+  "usd": 0.000707,
+  "latency_s": 1.8,
+  "input_tokens": 1354,
+  "cached_tokens": 1169,
+  "output_tokens": 22
+ },
+ {
+  "tag": "drive",
+  "usd": 0.002406,
+  "latency_s": 1.87,
+  "input_tokens": 1043,
+  "cached_tokens": 0,
+  "output_tokens": 32
+ },
+ {
+  "tag": "drive",
+  "usd": 0.00091,
+  "latency_s": 2.03,
+  "input_tokens": 1173,
+  "cached_tokens": 1040,
+  "output_tokens": 54
+ },
+ {
+  "tag": "record",
+  "usd": 0.003442,
+  "latency_s": 1.91,
+  "input_tokens": 2581,
+  "cached_tokens": 1079,
+  "output_tokens": 33
+ },
+ {
+  "tag": "record",
+  "usd": 0.00229,
+  "latency_s": 2.46,
+  "input_tokens": 3224,
+  "cached_tokens": 2578,
+  "output_tokens": 74
+ },
+ {
+  "tag": "drive",
+  "usd": 0.001401,
+  "latency_s": 3.25,
+  "input_tokens": 1352,
+  "cached_tokens": 1170,
+  "output_tokens": 92
+ },
+ {
+  "tag": "record",
+  "usd": 0.002132,
+  "latency_s": 3.22,
+  "input_tokens": 1736,
+  "cached_tokens": 1079,
+  "output_tokens": 71
+ },
+ {
+  "tag": "record",
+  "usd": 0.002347,
+  "latency_s": 2.54,
+  "input_tokens": 2475,
+  "cached_tokens": 1733,
+  "output_tokens": 69
+ },
+ {
+  "tag": "drive",
+  "usd": 0.000735,
+  "latency_s": 1.78,
+  "input_tokens": 1489,
+  "cached_tokens": 1349,
+  "output_tokens": 32
+ },
+ {
+  "tag": "drive",
+  "usd": 0.000869,
+  "latency_s": 1.86,
+  "input_tokens": 1666,
+  "cached_tokens": 1486,
+  "output_tokens": 36
+ },
+ {
+  "tag": "drive",
+  "usd": 0.001156,
+  "latency_s": 2.43,
+  "input_tokens": 1803,
+  "cached_tokens": 1663,
+  "output_tokens": 71
+ },
+ {
+  "tag": "record",
+  "usd": 0.001984,
+  "latency_s": 2.19,
+  "input_tokens": 1732,
+  "cached_tokens": 1079,
+  "output_tokens": 57
+ },
+ {
+  "tag": "drive",
+  "usd": 0.000742,
+  "latency_s": 2.07,
+  "input_tokens": 1931,
+  "cached_tokens": 1800,
+  "output_tokens": 30
+ },
+ {
+  "tag": "drive",
+  "usd": 0.000979,
+  "latency_s": 2.06,
+  "input_tokens": 2151,
+  "cached_tokens": 1928,
+  "output_tokens": 34
+ },
+ {
+  "tag": "drive",
+  "usd": 0.000761,
+  "latency_s": 1.64,
+  "input_tokens": 2291,
+  "cached_tokens": 2148,
+  "output_tokens": 26
+ },
+ {
+  "tag": "drive",
+  "usd": 0.002406,
+  "latency_s": 1.96,
+  "input_tokens": 1043,
+  "cached_tokens": 0,
+  "output_tokens": 32
+ },
+ {
+  "tag": "drive",
+  "usd": 0.001074,
+  "latency_s": 2.35,
+  "input_tokens": 1265,
+  "cached_tokens": 1040,
+  "output_tokens": 52
+ },
+ {
+  "tag": "record",
+  "usd": 0.003434,
+  "latency_s": 1.81,
+  "input_tokens": 2577,
+  "cached_tokens": 1079,
+  "output_tokens": 33
+ },
+ {
+  "tag": "record",
+  "usd": 0.003155,
+  "latency_s": 2.48,
+  "input_tokens": 3618,
+  "cached_tokens": 2574,
+  "output_tokens": 81
+ },
+ {
+  "tag": "drive",
+  "usd": 0.00124,
+  "latency_s": 2.51,
+  "input_tokens": 1449,
+  "cached_tokens": 1262,
+  "output_tokens": 74
+ },
+ {
+  "tag": "record",
+  "usd": 0.002822,
+  "latency_s": 2.83,
+  "input_tokens": 2121,
+  "cached_tokens": 1079,
+  "output_tokens": 63
+ },
+ {
+  "tag": "drive",
+  "usd": 0.000719,
+  "latency_s": 1.62,
+  "input_tokens": 1568,
+  "cached_tokens": 1446,
+  "output_tokens": 33
+ },
+ {
+  "tag": "drive",
+  "usd": 0.001051,
+  "latency_s": 2.03,
+  "input_tokens": 1837,
+  "cached_tokens": 1565,
+  "output_tokens": 35
+ },
+ {
+  "tag": "drive",
+  "usd": 0.000729,
+  "latency_s": 1.78,
+  "input_tokens": 1977,
+  "cached_tokens": 1834,
+  "output_tokens": 26
+ },
+ {
+  "tag": "drive",
+  "usd": 0.002406,
+  "latency_s": 1.91,
+  "input_tokens": 1043,
+  "cached_tokens": 0,
+  "output_tokens": 32
+ },
+ {
+  "tag": "drive",
+  "usd": 0.001176,
+  "latency_s": 2.32,
+  "input_tokens": 1311,
+  "cached_tokens": 1040,
+  "output_tokens": 53
+ },
+ {
+  "tag": "record",
+  "usd": 0.00342,
+  "latency_s": 2.05,
+  "input_tokens": 2580,
+  "cached_tokens": 1079,
+  "output_tokens": 31
+ },
+ {
+  "tag": "record",
+  "usd": 0.004726,
+  "latency_s": 1.89,
+  "input_tokens": 4646,
+  "cached_tokens": 2577,
+  "output_tokens": 33
+ },
+ {
+  "tag": "record",
+  "usd": 0.002454,
+  "latency_s": 2.85,
+  "input_tokens": 5273,
+  "cached_tokens": 4643,
+  "output_tokens": 73
+ },
+ {
+  "tag": "drive",
+  "usd": 0.001379,
+  "latency_s": 2.67,
+  "input_tokens": 1492,
+  "cached_tokens": 1308,
+  "output_tokens": 88
+ },
+ {
+  "tag": "record",
+  "usd": 0.002118,
+  "latency_s": 2.48,
+  "input_tokens": 1719,
+  "cached_tokens": 1079,
+  "output_tokens": 73
+ },
+ {
+  "tag": "drive",
+  "usd": 0.000719,
+  "latency_s": 1.93,
+  "input_tokens": 1624,
+  "cached_tokens": 1489,
+  "output_tokens": 30
+ },
+ {
+  "tag": "drive",
+  "usd": 0.001132,
+  "latency_s": 1.97,
+  "input_tokens": 1936,
+  "cached_tokens": 1621,
+  "output_tokens": 34
+ },
+ {
+  "tag": "drive",
+  "usd": 0.001175,
+  "latency_s": 2.53,
+  "input_tokens": 2069,
+  "cached_tokens": 1933,
+  "output_tokens": 71
+ },
+ {
+  "tag": "record",
+  "usd": 0.00195,
+  "latency_s": 2.41,
+  "input_tokens": 1715,
+  "cached_tokens": 1079,
+  "output_tokens": 57
+ },
+ {
+  "tag": "drive",
+  "usd": 0.000781,
+  "latency_s": 1.96,
+  "input_tokens": 2198,
+  "cached_tokens": 2066,
+  "output_tokens": 31
+ },
+ {
+  "tag": "drive",
+  "usd": 0.001295,
+  "latency_s": 1.83,
+  "input_tokens": 2558,
+  "cached_tokens": 2195,
+  "output_tokens": 35
+ },
+ {
+  "tag": "drive",
+  "usd": 0.000715,
+  "latency_s": 1.45,
+  "input_tokens": 2700,
+  "cached_tokens": 2555,
+  "output_tokens": 17
+ },
+ {
+  "tag": "drive",
+  "usd": 0.002624,
+  "latency_s": 2.04,
+  "input_tokens": 1062,
+  "cached_tokens": 0,
+  "output_tokens": 50
+ },
+ {
+  "tag": "drive",
+  "usd": 0.000748,
+  "latency_s": 1.93,
+  "input_tokens": 1155,
+  "cached_tokens": 1059,
+  "output_tokens": 45
+ },
+ {
+  "tag": "drive",
+  "usd": 0.000955,
+  "latency_s": 2.43,
+  "input_tokens": 1242,
+  "cached_tokens": 1152,
+  "output_tokens": 66
+ },
+ {
+  "tag": "record",
+  "usd": 0.007588,
+  "latency_s": 2.84,
+  "input_tokens": 4359,
+  "cached_tokens": 1079,
+  "output_tokens": 92
+ },
+ {
+  "tag": "record",
+  "usd": 0.007832,
+  "latency_s": 2.29,
+  "input_tokens": 7709,
+  "cached_tokens": 4356,
+  "output_tokens": 69
+ },
+ {
+  "tag": "record",
+  "usd": 0.007623,
+  "latency_s": 2.34,
+  "input_tokens": 10972,
+  "cached_tokens": 7706,
+  "output_tokens": 32
+ },
+ {
+  "tag": "record",
+  "usd": 0.014694,
+  "latency_s": 3.03,
+  "input_tokens": 11025,
+  "cached_tokens": 4356,
+  "output_tokens": 92
+ },
+ {
+  "tag": "record",
+  "usd": 0.014984,
+  "latency_s": 3.61,
+  "input_tokens": 11165,
+  "cached_tokens": 4356,
+  "output_tokens": 93
+ },
+ {
+  "tag": "record",
+  "usd": 0.014594,
+  "latency_s": 2.01,
+  "input_tokens": 11240,
+  "cached_tokens": 4356,
+  "output_tokens": 39
+ },
+ {
+  "tag": "record",
+  "usd": 0.015272,
+  "latency_s": 3.01,
+  "input_tokens": 11314,
+  "cached_tokens": 4356,
+  "output_tokens": 92
+ },
+ {
+  "tag": "drive",
+  "usd": 0.001448,
+  "latency_s": 2.92,
+  "input_tokens": 1431,
+  "cached_tokens": 1239,
+  "output_tokens": 94
+ },
+ {
+  "tag": "record",
+  "usd": 0.007558,
+  "latency_s": 2.78,
+  "input_tokens": 4354,
+  "cached_tokens": 1079,
+  "output_tokens": 90
+ },
+ {
+  "tag": "record",
+  "usd": 0.007517,
+  "latency_s": 2.02,
+  "input_tokens": 7697,
+  "cached_tokens": 4351,
+  "output_tokens": 39
+ },
+ {
+  "tag": "record",
+  "usd": 0.007653,
+  "latency_s": 1.93,
+  "input_tokens": 10981,
+  "cached_tokens": 7694,
+  "output_tokens": 31
+ },
+ {
+  "tag": "record",
+  "usd": 0.012771,
+  "latency_s": 2.75,
+  "input_tokens": 10089,
+  "cached_tokens": 4351,
+  "output_tokens": 86
+ },
+ {
+  "tag": "drive",
+  "usd": 0.000703,
+  "latency_s": 1.86,
+  "input_tokens": 1553,
+  "cached_tokens": 1428,
+  "output_tokens": 31
+ },
+ {
+  "tag": "drive",
+  "usd": 0.000819,
+  "latency_s": 2.14,
+  "input_tokens": 1687,
+  "cached_tokens": 1550,
+  "output_tokens": 39
+ },
+ {
+  "tag": "drive",
+  "usd": 0.001854,
+  "latency_s": 1.91,
+  "input_tokens": 2447,
+  "cached_tokens": 1684,
+  "output_tokens": 16
+ },
+ {
+  "tag": "drive",
+  "usd": 0.002626,
+  "latency_s": 2.03,
+  "input_tokens": 1063,
+  "cached_tokens": 0,
+  "output_tokens": 50
+ },
+ {
+  "tag": "drive",
+  "usd": 0.000818,
+  "latency_s": 2.12,
+  "input_tokens": 1216,
+  "cached_tokens": 1060,
+  "output_tokens": 40
+ },
+ {
+  "tag": "drive",
+  "usd": 0.001863,
+  "latency_s": 1.87,
+  "input_tokens": 1999,
+  "cached_tokens": 1213,
+  "output_tokens": 17
+ },
+ {
+  "tag": "drive",
+  "usd": 0.002534,
+  "latency_s": 2.15,
+  "input_tokens": 1062,
+  "cached_tokens": 0,
+  "output_tokens": 41
+ },
+ {
+  "tag": "drive",
+  "usd": 0.0008,
+  "latency_s": 1.73,
+  "input_tokens": 1206,
+  "cached_tokens": 1059,
+  "output_tokens": 40
+ },
+ {
+  "tag": "drive",
+  "usd": 0.001852,
+  "latency_s": 1.56,
+  "input_tokens": 1989,
+  "cached_tokens": 1203,
+  "output_tokens": 16
+ },
+ {
+  "tag": "drive",
+  "usd": 0.000542,
+  "latency_s": 2.09,
+  "input_tokens": 1064,
+  "cached_tokens": 1061,
+  "output_tokens": 43
+ },
+ {
+  "tag": "drive",
+  "usd": 0.001034,
+  "latency_s": 2.63,
+  "input_tokens": 1210,
+  "cached_tokens": 1061,
+  "output_tokens": 63
+ },
+ {
+  "tag": "record",
+  "usd": 0.001468,
+  "latency_s": 1.82,
+  "input_tokens": 1599,
+  "cached_tokens": 1079,
+  "output_tokens": 32
+ },
+ {
+  "tag": "record",
+  "usd": 0.00163,
+  "latency_s": 2.0,
+  "input_tokens": 2116,
+  "cached_tokens": 1596,
+  "output_tokens": 43
+ },
+ {
+  "tag": "record",
+  "usd": 0.003541,
+  "latency_s": 3.42,
+  "input_tokens": 3208,
+  "cached_tokens": 2113,
+  "output_tokens": 114
+ },
+ {
+  "tag": "record",
+  "usd": 0.005202,
+  "latency_s": 1.96,
+  "input_tokens": 3957,
+  "cached_tokens": 1596,
+  "output_tokens": 32
+ },
+ {
+  "tag": "record",
+  "usd": 0.005082,
+  "latency_s": 3.68,
+  "input_tokens": 3417,
+  "cached_tokens": 1596,
+  "output_tokens": 128
+ },
+ {
+  "tag": "record",
+  "usd": 0.007282,
+  "latency_s": 6.26,
+  "input_tokens": 3572,
+  "cached_tokens": 1596,
+  "output_tokens": 317
+ },
+ {
+  "tag": "record",
+  "usd": 0.007112,
+  "latency_s": 3.2,
+  "input_tokens": 4492,
+  "cached_tokens": 1596,
+  "output_tokens": 116
+ },
+ {
+  "tag": "record",
+  "usd": 0.000947,
+  "latency_s": 1.86,
+  "input_tokens": 4588,
+  "cached_tokens": 4489,
+  "output_tokens": 30
+ },
+ {
+  "tag": "record",
+  "usd": 0.00797,
+  "latency_s": 5.87,
+  "input_tokens": 4046,
+  "cached_tokens": 1596,
+  "output_tokens": 291
+ },
+ {
+  "tag": "record",
+  "usd": 0.007248,
+  "latency_s": 3.67,
+  "input_tokens": 4365,
+  "cached_tokens": 1596,
+  "output_tokens": 155
+ },
+ {
+  "tag": "record",
+  "usd": 0.008032,
+  "latency_s": 3.13,
+  "input_tokens": 5117,
+  "cached_tokens": 1596,
+  "output_tokens": 83
+ },
+ {
+  "tag": "drive",
+  "usd": 0.000781,
+  "latency_s": 2.11,
+  "input_tokens": 1347,
+  "cached_tokens": 1207,
+  "output_tokens": 38
+ },
+ {
+  "tag": "drive",
+  "usd": 0.002638,
+  "latency_s": 1.9,
+  "input_tokens": 1064,
+  "cached_tokens": 0,
+  "output_tokens": 51
+ },
+ {
+  "tag": "drive",
+  "usd": 0.00106,
+  "latency_s": 2.32,
+  "input_tokens": 1218,
+  "cached_tokens": 1061,
+  "output_tokens": 64
+ },
+ {
+  "tag": "record",
+  "usd": 0.00147,
+  "latency_s": 1.92,
+  "input_tokens": 1600,
+  "cached_tokens": 1079,
+  "output_tokens": 32
+ },
+ {
+  "tag": "record",
+  "usd": 0.00162,
+  "latency_s": 5.27,
+  "input_tokens": 2117,
+  "cached_tokens": 1597,
+  "output_tokens": 42
+ },
+ {
+  "tag": "record",
+  "usd": 0.003041,
+  "latency_s": 2.66,
+  "input_tokens": 3139,
+  "cached_tokens": 2114,
+  "output_tokens": 78
+ },
+ {
+  "tag": "record",
+  "usd": 0.00485,
+  "latency_s": 2.11,
+  "input_tokens": 3782,
+  "cached_tokens": 1597,
+  "output_tokens": 32
+ },
+ {
+  "tag": "record",
+  "usd": 0.00437,
+  "latency_s": 2.77,
+  "input_tokens": 3312,
+  "cached_tokens": 1597,
+  "output_tokens": 78
+ },
+ {
+  "tag": "record",
+  "usd": 0.00468,
+  "latency_s": 3.3,
+  "input_tokens": 3432,
+  "cached_tokens": 1597,
+  "output_tokens": 85
+ },
+ {
+  "tag": "record",
+  "usd": 0.001671,
+  "latency_s": 3.68,
+  "input_tokens": 3468,
+  "cached_tokens": 3429,
+  "output_tokens": 125
+ },
+ {
+  "tag": "record",
+  "usd": 0.006718,
+  "latency_s": 5.57,
+  "input_tokens": 4111,
+  "cached_tokens": 1597,
+  "output_tokens": 153
+ },
+ {
+  "tag": "record",
+  "usd": 0.006042,
+  "latency_s": 2.54,
+  "input_tokens": 4183,
+  "cached_tokens": 1597,
+  "output_tokens": 71
+ },
+ {
+  "tag": "record",
+  "usd": 0.006608,
+  "latency_s": 3.88,
+  "input_tokens": 4296,
+  "cached_tokens": 1597,
+  "output_tokens": 105
+ },
+ {
+  "tag": "drive",
+  "usd": 0.000633,
+  "latency_s": 1.69,
+  "input_tokens": 1371,
+  "cached_tokens": 1215,
+  "output_tokens": 20
+ },
+ {
+  "tag": "drive",
+  "usd": 0.002678,
+  "latency_s": 2.29,
+  "input_tokens": 1064,
+  "cached_tokens": 0,
+  "output_tokens": 55
+ },
+ {
+  "tag": "drive",
+  "usd": 0.001088,
+  "latency_s": 2.33,
+  "input_tokens": 1222,
+  "cached_tokens": 1061,
+  "output_tokens": 66
+ },
+ {
+  "tag": "record",
+  "usd": 0.001474,
+  "latency_s": 1.78,
+  "input_tokens": 1602,
+  "cached_tokens": 1079,
+  "output_tokens": 32
+ },
+ {
+  "tag": "record",
+  "usd": 0.00137,
+  "latency_s": 1.53,
+  "input_tokens": 2119,
+  "cached_tokens": 1599,
+  "output_tokens": 17
+ },
+ {
+  "tag": "record",
+  "usd": 0.003258,
+  "latency_s": 2.5,
+  "input_tokens": 3259,
+  "cached_tokens": 2116,
+  "output_tokens": 76
+ },
+ {
+  "tag": "record",
+  "usd": 0.005318,
+  "latency_s": 1.76,
+  "input_tokens": 4018,
+  "cached_tokens": 1599,
+  "output_tokens": 32
+ },
+ {
+  "tag": "record",
+  "usd": 0.004582,
+  "latency_s": 2.71,
+  "input_tokens": 3430,
+  "cached_tokens": 1599,
+  "output_tokens": 76
+ },
+ {
+  "tag": "record",
+  "usd": 0.004658,
+  "latency_s": 2.84,
+  "input_tokens": 3548,
+  "cached_tokens": 1599,
+  "output_tokens": 60
+ },
+ {
+  "tag": "record",
+  "usd": 0.00493,
+  "latency_s": 2.68,
+  "input_tokens": 3599,
+  "cached_tokens": 1599,
+  "output_tokens": 77
+ },
+ {
+  "tag": "record",
+  "usd": 0.005378,
+  "latency_s": 2.97,
+  "input_tokens": 3718,
+  "cached_tokens": 1599,
+  "output_tokens": 98
+ },
+ {
+  "tag": "record",
+  "usd": 0.006094,
+  "latency_s": 1.9,
+  "input_tokens": 4456,
+  "cached_tokens": 1599,
+  "output_tokens": 22
+ },
+ {
+  "tag": "record",
+  "usd": 0.001353,
+  "latency_s": 2.76,
+  "input_tokens": 4492,
+  "cached_tokens": 4453,
+  "output_tokens": 83
+ },
+ {
+  "tag": "record",
+  "usd": 0.00685,
+  "latency_s": 2.77,
+  "input_tokens": 4564,
+  "cached_tokens": 1599,
+  "output_tokens": 76
+ },
+ {
+  "tag": "record",
+  "usd": 0.007186,
+  "latency_s": 3.14,
+  "input_tokens": 4682,
+  "cached_tokens": 1599,
+  "output_tokens": 86
+ },
+ {
+  "tag": "drive",
+  "usd": 0.000624,
+  "latency_s": 1.75,
+  "input_tokens": 1360,
+  "cached_tokens": 1219,
+  "output_tokens": 22
+ }
+]

@@ -1,4 +1,4 @@
-# Atlas model-written script (shot 1). Task: What is the UPC of the book 'Tipping the Velvet'?
+# Atlas model-written script (shot 3). Task: On quotes.toscrape.com, how many quotes are tagged 'friendship'?
 # --- Atlas runtime helpers (inlined verbatim into generated scripts; no Atlas import needed) ---
 import json
 import re
@@ -390,33 +390,22 @@ def run_in_browser(browser, run):
 
 
 def run(page, params):
-    goto(page, 'https://books.toscrape.com/catalogue/tipping-the-velvet_999/index.html')
-    if read_field(page, 'h1') != params['title']:
-        goto(page, 'https://books.toscrape.com/index.html')
-        while True:
-            links = page.locator('article.product_pod h3 a')
-            match = None
-            for i in range(links.count()):
-                if links.nth(i).get_attribute('title') == params['title']:
-                    match = links.nth(i)
-                    break
-            if match is not None:
-                match.click()
-                page.wait_for_load_state('networkidle')
-                break
-            next_link = page.locator('li.next a')
-            if not next_link.count():
-                raise RuntimeError('Book not found')
-            next_link.click()
-            page.wait_for_load_state('networkidle')
-    if read_field(page, 'h1') != params['title']:
-        raise RuntimeError('Unexpected book page')
-    rows = page.locator('table.table.table-striped tbody > tr')
-    for i in range(rows.count()):
-        row = rows.nth(i)
-        if row.locator('th').inner_text().strip() == 'UPC':
-            return row.locator('td').inner_text()
-    raise RuntimeError('UPC not found')
+    goto(page, 'https://quotes.toscrape.com/tag/' + params['tag'] + '/')
+    total = 0
+    while True:
+        page.wait_for_selector('div.container div.row div.col-md-8 > div.quote')
+        if not page.get_by_role('heading', name='Viewing tag: ' + params['tag'], exact=True).count():
+            raise RuntimeError('Unexpected tag page')
+        quotes = page.locator('div.container div.row div.col-md-8 > div.quote')
+        for quote in quotes.all():
+            if not quote.locator('div.tags a.tag').filter(has_text=re.compile('^' + re.escape(params['tag']) + '$')).count():
+                raise RuntimeError('Quote does not have the requested tag')
+        total += quotes.count()
+        next_link = page.locator('li.next a')
+        if not next_link.count():
+            return str(total)
+        next_link.click()
+        page.wait_for_load_state('networkidle')
 
 
 _OBS_JS = '() => {\n  const root = document.querySelector("main, [role=main], #content, article") || document.body;\n  const vis = (e) => { const r = e.getBoundingClientRect(); return r.width > 0 && r.height > 0; };\n  const all = [...document.querySelectorAll("a[href]")].filter(vis);  // links in the main area first, then the rest\n  const ordered = [...all.filter((a) => root.contains(a)), ...all.filter((a) => !root.contains(a))];\n  const links = ordered.map((a) => [(a.innerText || "").replace(/\\s+/g, " ").trim().slice(0, 80), a.href]).filter(([t]) => t);\n  const ctl = [...document.querySelectorAll("button, [role=tab], [role=button], summary")].filter(vis)\n    .map((b) => (b.innerText || b.getAttribute("aria-label") || "").replace(/\\s+/g, " ").trim().slice(0, 60)).filter(Boolean);\n  return {links: links.slice(0, 80), controls: [...new Set(ctl)].slice(0, 30)};\n}'

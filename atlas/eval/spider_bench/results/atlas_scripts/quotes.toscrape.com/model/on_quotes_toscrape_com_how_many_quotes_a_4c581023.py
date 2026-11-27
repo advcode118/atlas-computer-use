@@ -1,4 +1,4 @@
-# Atlas model-written script (shot 2). Task: What is the title of the first book listed in the Travel category?
+# Atlas model-written script (shot 1). Task: On quotes.toscrape.com, how many quotes are tagged 'friendship'?
 # --- Atlas runtime helpers (inlined verbatim into generated scripts; no Atlas import needed) ---
 import json
 import re
@@ -390,18 +390,24 @@ def run_in_browser(browser, run):
 
 
 def run(page, params):
-    goto(page, 'https://books.toscrape.com/')
-    page.get_by_role('link', name=params['category'], exact=True).click()
-    page.wait_for_load_state('networkidle')
-    if read_field(page, 'h1').strip() != params['category']:
-        raise RuntimeError('Unexpected category page')
-    first = page.locator('ol.row > li.col-xs-6.col-sm-4 h3 a').first
-    if first.count() == 0:
-        raise RuntimeError('No books found')
-    title = first.get_attribute('title')
-    if not title:
-        raise RuntimeError('Full book title missing')
-    return title
+    goto(page, 'https://quotes.toscrape.com/tag/' + params['tag'] + '/')
+    total = 0
+    seen = set()
+    while True:
+        page.wait_for_selector('div.quote')
+        if page.url in seen:
+            raise RuntimeError('Pagination loop')
+        seen.add(page.url)
+        quotes = page.locator('div.container div.row div.col-md-8 > div.quote')
+        for quote in quotes.all():
+            if quote.locator('div.tags a.tag').filter(has_text=re.compile('^' + re.escape(params['tag']) + '$')).count() == 0:
+                raise RuntimeError('Unexpected quote tag')
+        total += quotes.count()
+        next_link = page.locator('li.next a')
+        if not next_link.count():
+            return str(total)
+        next_link.click()
+        page.wait_for_load_state('networkidle')
 
 
 _OBS_JS = '() => {\n  const root = document.querySelector("main, [role=main], #content, article") || document.body;\n  const vis = (e) => { const r = e.getBoundingClientRect(); return r.width > 0 && r.height > 0; };\n  const all = [...document.querySelectorAll("a[href]")].filter(vis);  // links in the main area first, then the rest\n  const ordered = [...all.filter((a) => root.contains(a)), ...all.filter((a) => !root.contains(a))];\n  const links = ordered.map((a) => [(a.innerText || "").replace(/\\s+/g, " ").trim().slice(0, 80), a.href]).filter(([t]) => t);\n  const ctl = [...document.querySelectorAll("button, [role=tab], [role=button], summary")].filter(vis)\n    .map((b) => (b.innerText || b.getAttribute("aria-label") || "").replace(/\\s+/g, " ").trim().slice(0, 60)).filter(Boolean);\n  return {links: links.slice(0, 80), controls: [...new Set(ctl)].slice(0, 30)};\n}'
