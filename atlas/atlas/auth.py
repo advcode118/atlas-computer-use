@@ -38,6 +38,29 @@ LOGGED_IN_DENY = (r"(?i)(log-?out|sign-?out|log_out|sign_out|logoff|/log-?in\b|/
                   r"\.(pdf|zip|gz|tgz|tar|exe|dmg|msi|deb|rpm|jpg|jpeg|png|gif|svg|webp|mp4|mp3|css|js|xml|json|txt)(\?|$)|^mailto:")
 LOGIN_URL = re.compile(r"(?i)/(log-?in|sign-?in|signin|login|auth|sso)(/|$|\?|\.)")
 
+_STATE_RE = re.compile(r"^[A-Za-z0-9._-]+(?:@[A-Za-z0-9._-]+)?$")
+_HOST_LABEL = r"[A-Za-z0-9](?:[A-Za-z0-9-]{0,61}[A-Za-z0-9])?"
+_SITE_RE = re.compile(rf"^{_HOST_LABEL}(?:\.{_HOST_LABEL})*(?::[0-9]{{1,5}})?$")
+
+
+def validate_state(state: str) -> None:
+    """Reject state names that are not safe single file-name components."""
+    if not isinstance(state, str) or not _STATE_RE.fullmatch(state) or state in (".", ".."):
+        raise ValueError(f"unsafe auth state: {state!r}")
+
+
+def validate_site(site: str) -> None:
+    """Reject site names that are not a plain host[:port] file-name component."""
+    if not isinstance(site, str) or not _SITE_RE.fullmatch(site) or ".." in site:
+        raise ValueError(f"unsafe auth site: {site!r}")
+    if ":" in site and int(site.rsplit(":", 1)[1]) > 65535:
+        raise ValueError(f"unsafe auth site: {site!r}")
+
+
+def validate_path_parts(site: str, state: str) -> None:
+    validate_site(site)
+    validate_state(state)
+
 LOGGED_OUT_JS = r"""() => {
   const vis = (e) => { const r = e.getBoundingClientRect(); return r.width > 0 && r.height > 0; };
   return [...document.querySelectorAll("input[type=password]")].some(vis);
@@ -77,6 +100,7 @@ def _spider_cookies(site: str, state: str) -> dict | None:
 
 def storage_state(site: str, state: str) -> dict | None:
     """Playwright storage state for (site, state); None for anon. Raises if a signed-in state has no sign-in."""
+    validate_path_parts(site, state)
     if state == ANON:
         return None
     f = AUTH_DIR / site / f"{state}.json"
@@ -153,6 +177,7 @@ def state_config(cfg: dict) -> dict:
 
 def save_interactive(site: str, state: str, url: str | None = None) -> Path:
     """Open a visible browser at the site's login page; a person signs in; the cookies are saved for `state`."""
+    validate_path_parts(site, state)
     from playwright.sync_api import sync_playwright
     from .crawl import UA
     f = AUTH_DIR / site / f"{state}.json"

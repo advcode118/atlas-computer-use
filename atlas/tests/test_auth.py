@@ -64,3 +64,23 @@ def test_logged_out_detection():
         page.set_content("<h1>Change password</h1><input type=password>")  # a settings page, not a sign-out
         assert not auth.logged_out(page, requested="about:blank")
         b.close()
+
+
+def test_state_name_rejects_traversal_keeps_user_at_provider(tmp_path, monkeypatch):
+    monkeypatch.setattr(auth, "AUTH_DIR", tmp_path)
+    site_dir = tmp_path / "example.com"
+    site_dir.mkdir()
+    for state in ("alice@provider", "member_1", "user.name@example.com"):
+        (site_dir / f"{state}.json").write_text(json.dumps({"cookies": [], "origins": []}), encoding="utf-8")
+        assert auth.storage_state("example.com", state) == {"cookies": [], "origins": []}
+
+    for state in ("", ".", "..", "../x", "a/b", "a" + chr(92) + "b", "bad" + chr(0) + "state", "a@b@c"):
+        with pytest.raises(ValueError):
+            auth.storage_state("example.com", state)
+
+    for valid_site in ("example.com", "localhost:8080", "127.0.0.1:8000"):
+        assert auth.storage_state(valid_site, "anon") is None
+    for invalid_site in ("", "example.com/path", "../example.com", "http://example.com", "example com",
+                         "example.com:abc", "example.com:99999", "bad_host", "example.com" + chr(92) + "x"):
+        with pytest.raises(ValueError):
+            auth.storage_state(invalid_site, "anon")
