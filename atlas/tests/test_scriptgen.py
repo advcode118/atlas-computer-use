@@ -160,8 +160,9 @@ def _patch_env(monkeypatch, tmp_path):
     monkeypatch.setattr(sg, "reuse_check", lambda *a, **k: None)
     monkeypatch.setattr(sg, "_verify", lambda *a, **k: {"verdict": "pass", "answer_span": ""})
     monkeypatch.setattr(store, "update_shape_script", lambda *a: calls.append(a))
-    run_fn = lambda p, pa: {"answer": "Template Mixins", "final_url": "https://dlang.org/spec/template-mixin.html",
-                            "final_text": "Template Mixins"}
+    def run_fn(p, pa):
+        return {"answer": "Template Mixins", "final_url": "https://dlang.org/spec/template-mixin.html",
+                "final_text": "Template Mixins"}
     entry = {"path": str(src), "key": "k1", "fixed": {}}
     task = {"task": "On dlang.org open the chapter on template mixins", "id": "t"}
     return sg, calls, run_fn, entry, task
@@ -201,3 +202,41 @@ def test_verifier_drops_a_quoted_label_from_the_value():
 def test_writer_does_not_end_on_a_search_result_url():
     from atlas import scriptgen as sg
     assert "A search-result URL is not that page" in sg.WRITER
+
+
+def test_zero_call_exact_replay_does_not_rewrite_a_newer_binding(monkeypatch, tmp_path):
+    """The exact replay already started from a valid binding. If the task is corrected to item B while
+    that replay is in flight, accepting the old replay must not index it back to item A."""
+    import json
+
+    from atlas import scriptgen as sg
+
+    monkeypatch.setattr(store, "DB", tmp_path / "t.db")
+    monkeypatch.setattr(store, "DB_URL", None)
+    monkeypatch.setattr(store, "SCRIPT_CACHE", tmp_path / "cache")
+    monkeypatch.setenv("ATLAS_HTTP", "0")
+    site = "s.org"
+    c = store.conn()
+    c.execute("INSERT INTO active VALUES (?, 1, 'now', 'test')", (site,))
+    c.commit()
+    c.close()
+    monkeypatch.setattr(store, "get", lambda s, v=None: {"site": s, "base_url": "https://s.org/", "version": 1})
+
+    task_text = "Price of the item?"
+    script = tmp_path / "shape.py"
+    script.write_text("def run(page, params):\n    return params['item']\n", encoding="utf-8")
+    key = store.save_shape(site, "price of {item}", "book", {"item": "A"}, str(script), {}, task_text)
+    store.index_task(site, task_text, key, {"item": "A"}, {})
+
+    def execute(path, **kwargs):
+        store.index_task(site, task_text, key, {"item": "B"}, {})  # a newer verified correction lands mid-replay
+        return {"answer": "£1", "final_url": "https://s.org/item", "final_text": "£1", "error": None}
+
+    monkeypatch.setattr(sg, "execute", execute)
+    monkeypatch.setattr(sg, "reuse_check", lambda *args, **kwargs: None)
+    task = {"id": "t", "site": site, "start_url": "https://s.org/", "task": task_text}
+    got = sg.solve_script(task, "fake", reuse=True, legacy=False)
+    assert got["verified"] and got["reuse"] == "exact" and got["llm_calls"] == 0
+    row = store.conn().execute("SELECT params_json FROM task_index WHERE site=? AND task_key=?",
+                               (site, task_text.lower())).fetchone()
+    assert json.loads(row[0]) == {"item": "B"}

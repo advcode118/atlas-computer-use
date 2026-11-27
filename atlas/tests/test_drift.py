@@ -398,7 +398,7 @@ def test_skeleton_tokens_tolerate_an_inserted_banner():
 
 
 def test_scriptgen_indexes_with_the_verified_shape_identity(world, monkeypatch):
-    """The exact-repeat writer passes the script hash/map version it actually ran into index_task."""
+    """A shape reuse passes the script hash/map version it actually ran into index_task."""
     world.seed()
     real_index_task = store.index_task
     calls = []
@@ -408,8 +408,8 @@ def test_scriptgen_indexes_with_the_verified_shape_identity(world, monkeypatch):
         return real_index_task(*args, **kwargs)
 
     monkeypatch.setattr(store, "index_task", spy)
-    got = sg.solve_script(world.task(EX), "fake", reuse=True)
-    assert got["verified"] and got["reuse"] == "exact"
+    got = sg.solve_script(world.task("What does the book 'Tipping the Velvet' cost?"), "fake", reuse=True)
+    assert got["verified"] and got["reuse"] == "shape"
     row = store.conn().execute("SELECT code, map_version FROM shapes WHERE site=? AND shape_key=?",
                                (SITE, got["shape_key"])).fetchone()
     assert calls

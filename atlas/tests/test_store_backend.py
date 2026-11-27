@@ -127,10 +127,11 @@ def test_shape_code_is_stored_and_runs_where_the_file_is_gone(backend, tmp_path)
     k = store.save_shape("s.org", "price of {title}", "book", {"title": "A"}, str(f), {"kind": "money"}, "Price of A?",
                          {"cur": "GBP"})
     store.index_task("s.org", "Price of A?", k, {"title": "A"}, {"kind": "money"})
-    assert store.shapes_for("s.org")[0]["path"] == str(f)  # file here: its own path
+    first = store.shapes_for("s.org")[0]
+    assert first["path"] != str(f) and first["path"].startswith(str(tmp_path / "cache"))  # always content-addressed
     f.unlink()  # another machine: the stored path does not exist there
     sh = store.shapes_for("s.org")[0]
-    assert sh["path"] != str(f) and sh["path"].startswith(str(tmp_path / "cache"))
+    assert sh["path"] == first["path"]
     assert open(sh["path"], encoding="utf-8").read() == "def run(page, params):\n    return 'x'\n"
     assert sh["fixed"] == {"cur": "GBP"}
     ix = store.indexed_task("s.org", "price of a?")
@@ -151,7 +152,7 @@ def test_indexed_task_does_not_reuse_a_replaced_shape_after_remap(backend, tmp_p
     old.write_text("# original script", encoding="utf-8")
     k = store.save_shape(site, "price of {title}", "book", {"title": "A"}, str(old), {}, task)
     store.index_task(site, task, k, {"title": "A"}, {"kind": "money"})
-    assert store.indexed_task(site, task)["path"] == str(old)
+    assert open(store.indexed_task(site, task)["path"], encoding="utf-8").read() == "# original script"
 
     v2 = store.save(site, {**MAP, "revision": 2}, v1, [], 0)
     store.activate(site, v2)
@@ -162,7 +163,7 @@ def test_indexed_task_does_not_reuse_a_replaced_shape_after_remap(backend, tmp_p
     store.index_task(site, "Price of B?", k, {"title": "B"}, {})
     assert store.indexed_task(site, task) is None
     assert store.indexed_task(site, "Unknown task") is None
-    assert store.indexed_task(site, "Price of B?")["path"] == str(new)
+    assert open(store.indexed_task(site, "Price of B?")["path"], encoding="utf-8").read() == "# replacement script"
 
 
 def test_indexed_task_only_materializes_the_matching_shape(backend, tmp_path, monkeypatch):
@@ -196,9 +197,9 @@ def test_indexed_task_verified_without_a_map_only_reuses_a_live_shape(backend, t
     mapped.write_text("# mapped\n", encoding="utf-8")
     k = store.save_shape(site, "price", "book", {}, str(live), {}, task, live_verified=True)
     store.index_task(site, task, k, {}, {})
-    assert store.indexed_task(site, task)["path"] == str(live)
+    assert open(store.indexed_task(site, task)["path"], encoding="utf-8").read() == "# live\n"
     _activate()
-    assert store.indexed_task(site, task)["path"] == str(live)
+    assert open(store.indexed_task(site, task)["path"], encoding="utf-8").read() == "# live\n"
     assert store.save_shape(site, "price", "book", {}, str(mapped), {}, task) == k
     assert store.indexed_task(site, task) is None
 
@@ -230,11 +231,11 @@ def test_live_shape_task_indexed_while_mapped_survives_remap(backend, tmp_path):
     k = store.save_shape(site, "live price of {title}", "book", {"title": "A"}, str(live), {}, task,
                          live_verified=True)
     store.index_task(site, task, k, {"title": "A"}, {})
-    assert store.indexed_task(site, task)["path"] == str(live)
+    assert open(store.indexed_task(site, task)["path"], encoding="utf-8").read() == "# live script v1\n"
 
     v2 = store.save(site, {**MAP, "revision": 2}, v1, [], 0)
     store.activate(site, v2)
-    assert store.indexed_task(site, task)["path"] == str(live)  # versionless: the re-map does not invalidate it
+    assert open(store.indexed_task(site, task)["path"], encoding="utf-8").read() == "# live script v1\n"
     sha1 = hashlib.sha256(live.read_bytes()).hexdigest()
     row = store.conn().execute("SELECT map_version, code_sha FROM task_index WHERE site=? AND task_key=?",
                                (site, task.lower())).fetchone()
@@ -245,7 +246,7 @@ def test_live_shape_task_indexed_while_mapped_survives_remap(backend, tmp_path):
                             live_verified=True) == k
     assert store.indexed_task(site, task) is None  # changed live code invalidates the old slot binding
     store.index_task(site, task, k, {"title": "A"}, {})
-    assert store.indexed_task(site, task)["path"] == str(live)
+    assert open(store.indexed_task(site, task)["path"], encoding="utf-8").read() == "# live script v2\n"
     sha2 = hashlib.sha256(live.read_bytes()).hexdigest()
     row = store.conn().execute("SELECT map_version, code_sha FROM task_index WHERE site=? AND task_key=?",
                                (site, task.lower())).fetchone()
@@ -409,16 +410,23 @@ def test_pg_placeholder_translation():
     assert store.PG.sql("SELECT * FROM t WHERE a=? AND b LIKE 'x%'") == "SELECT * FROM t WHERE a=%s AND b LIKE 'x%%'"
 
 
-def test_local_script_names_windows_paths_on_any_os(tmp_path, monkeypatch):
+def test_local_script_returns_an_immutable_content_addressed_file(tmp_path, monkeypatch):
     monkeypatch.setattr(store, "SCRIPT_CACHE", tmp_path)
-    p = store.local_script(r"C:\Users\x\generated\site\model\task_ab12.py", "print(2)\n")
-    assert p.endswith("_task_ab12.py") and open(p, encoding="utf-8").read() == "print(2)\n"
-    assert store.local_script(r"C:\nope.py", "print(2)\n") != p  # other name, same content: its own file
+    code = "print(2)\n"
+    original = tmp_path / "generated.py"
+    original.write_text(code, encoding="utf-8")
+    p = store.local_script(str(original), code)
+    sha = hashlib.sha256(code.encode("utf-8")).hexdigest()
+    assert p == str(tmp_path / sha) and open(p, encoding="utf-8").read() == code
+    assert p != str(original)  # even a matching generated/ path is mutable and is never executed
+    assert store.local_script(r"C:\nope.py", code) == p  # same bytes: same immutable object
+    original.write_text("# changed after the lookup\n", encoding="utf-8")
+    assert open(p, encoding="utf-8").read() == code
     assert store.local_script(None, "x") is None and store.local_script("/gone.py", None) == "/gone.py"
 
 
-def test_compiled_code_sha_migration(backend):
-    """A pre-fix compiled table gains the nullable code_sha column on both backends."""
+def test_compiled_binding_migration(backend):
+    """A pre-fix compiled table gains the nullable binding columns on both backends, idempotently."""
     old = ("CREATE TABLE compiled(site TEXT, task_key TEXT, entry_json TEXT, map_version INTEGER, made_at TEXT, "
            "uses INTEGER DEFAULT 0, canary_ok INTEGER DEFAULT 0, canary_fail INTEGER DEFAULT 0, "
            "disabled INTEGER DEFAULT 0, PRIMARY KEY(site, task_key))")
@@ -431,7 +439,13 @@ def test_compiled_code_sha_migration(backend):
         import psycopg
         with psycopg.connect(store.DB_URL, autocommit=True) as c:
             c.execute(old)
-    assert "code_sha" in _table_cols("compiled")
+    assert {"code_sha", "shape_key", "params_json", "binding_sha"} <= _table_cols("compiled")
+    if backend == "pg":  # simulate a process restart: a fresh pooled connection must run the migration again
+        for pooled in store._local.__dict__.get("pg", {}).values():
+            pooled.close()
+        store._local.__dict__.get("pg", {}).clear()
+        store._pg_ready.discard(store.DB_URL)
+    assert {"code_sha", "shape_key", "params_json", "binding_sha"} <= _table_cols("compiled")
 
 
 def test_compiled_never_serves_a_replaced_or_rebound_script(backend, tmp_path):
@@ -537,3 +551,95 @@ def test_indexed_task_never_executes_a_tampered_local_file(backend, tmp_path):
     open(ix["path"], "w", encoding="utf-8").write("# cache tampered\n")
     again = store.indexed_task("s.org", task)
     assert open(again["path"], "rb").read() == raw
+
+
+def test_delayed_compile_after_rebind_is_refused_and_stale_binding_never_serves(backend, tmp_path):
+    _activate()
+    task = "Price of item?"
+    script = tmp_path / "shape.py"
+    script.write_text("# same script for both items\n", encoding="utf-8")
+    key = store.save_shape("s.org", "price of {title}", "book", {"title": "A"}, str(script), {}, task)
+    store.index_task("s.org", task, key, {"title": "A"}, {})
+    sha = hashlib.sha256(script.read_bytes()).hexdigest()
+    binding_a = {"shape_key": key, "params": {"title": "A"}, "code_sha": sha, "map_version": 3}
+
+    # The compile started while the task named item A, but item B was verified and indexed before it finished.
+    assert store.index_task("s.org", task, key, {"title": "B"}, {}) is True
+    assert store.save_compiled("s.org", task, {"url": "https://s.org/a"}, expected_binding=binding_a) is False
+    assert store.compiled_for("s.org", task) is None
+    assert store.conn().execute("SELECT COUNT(*) FROM compiled").fetchone()[0] == 0
+
+    binding_b = {**binding_a, "params": {"title": "B"}}
+    assert store.save_compiled("s.org", task, {"url": "https://s.org/b"}, expected_binding=binding_b) is True
+    row = store.conn().execute("SELECT shape_key, params_json, code_sha, map_version, binding_sha FROM compiled "
+                               "WHERE site=? AND task_key=?", ("s.org", task.lower())).fetchone()
+    assert row == (key, store.canonical_params_json({"title": "B"}), sha, 3,
+                   store.binding_sha(key, {"title": "B"}, sha, 3))
+    assert store.compiled_for("s.org", task)["url"] == "https://s.org/b"
+
+    # Even if a compiled row survives a direct/concurrent rebind, read-time binding validation fails closed.
+    c = store.conn()
+    c.execute("UPDATE task_index SET params_json=? WHERE site=? AND task_key=?",
+              (store.canonical_params_json({"title": "A"}), "s.org", task.lower()))
+    c.commit()
+    c.close()
+    assert store.compiled_for("s.org", task) is None
+
+
+def test_shape_write_guards_reject_stale_map_version_and_source_hash(backend, tmp_path):
+    site = "s.org"
+    v1 = store.save(site, MAP, None, [], 0)
+    store.activate(site, v1)
+    one = tmp_path / "one.py"
+    one.write_text("# shape v1\n", encoding="utf-8")
+    task = "Guarded shape?"
+    key = store.save_shape(site, "guarded shape", "book", {}, str(one), {}, task)
+    sha1 = hashlib.sha256(one.read_bytes()).hexdigest()
+
+    v2 = store.save(site, {**MAP, "revision": 2}, v1, [], 0)
+    store.activate(site, v2)
+    two = tmp_path / "two.py"
+    two.write_text("# shape v2\n", encoding="utf-8")
+    assert store.save_shape(site, "guarded shape", "book", {}, str(two), {}, task,
+                            expected_map_version=v1) is None
+    assert store.conn().execute("SELECT code FROM shapes WHERE site=? AND shape_key=?",
+                                (site, key)).fetchone()[0] == one.read_bytes().decode("utf-8")
+    assert store.save_shape(site, "guarded shape", "book", {}, str(two), {}, task,
+                            expected_map_version=v2) == key
+    sha2 = hashlib.sha256(two.read_bytes()).hexdigest()
+
+    three = tmp_path / "three.py"
+    three.write_text("# patched shape\n", encoding="utf-8")
+    assert store.update_shape_script(site, key, str(three), expected_code_sha=sha1,
+                                     expected_map_version=v2) is False
+    assert store.conn().execute("SELECT code FROM shapes WHERE site=? AND shape_key=?",
+                                (site, key)).fetchone()[0] == two.read_bytes().decode("utf-8")
+    assert store.update_shape_script(site, key, str(three), expected_code_sha=sha2,
+                                     expected_map_version=v2) is True
+    assert store.conn().execute("SELECT code FROM shapes WHERE site=? AND shape_key=?",
+                                (site, key)).fetchone()[0] == three.read_bytes().decode("utf-8")
+
+
+def test_shapes_for_reads_a_consistent_snapshot_in_one_query(backend, tmp_path, monkeypatch):
+    _activate()
+    script = tmp_path / "shape.py"
+    script.write_text("# consistent shape\n", encoding="utf-8")
+    key = store.save_shape("s.org", "consistent shape", "book", {}, str(script), {}, "Consistent?")
+    raw = store.conn()
+    queries = []
+
+    class Spy:
+        def execute(self, q, params=()):
+            queries.append(q)
+            return raw.execute(q, params)
+
+        def __getattr__(self, name):
+            return getattr(raw, name)
+
+    spy = Spy()
+    monkeypatch.setattr(store, "conn", lambda: spy)
+    shapes = store.shapes_for("s.org")
+    assert [s["key"] for s in shapes] == [key]
+    assert shapes[0]["shape_code_sha"] == hashlib.sha256(script.read_bytes()).hexdigest()
+    assert sum("FROM shapes" in q for q in queries) == 1
+    assert not any(q.startswith("SELECT code, map_version FROM shapes") for q in queries)

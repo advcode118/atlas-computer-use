@@ -91,6 +91,14 @@ def prepare(db: Path | None = None, scripts: Path | None = None) -> list[dict]:
     sg.OUT = scripts
     sg.RT = (ROOT / "atlas" / "rt.py").read_text(encoding="utf-8")
     with closing(store.conn()) as c, c:
+        valid: dict[tuple[str, str], list[str]] = {}
+        rows = c.execute("SELECT t.site, t.task_key, t.shape_key, t.map_version, t.code_sha, "
+                         "s.map_version, s.code, a.version FROM task_index t "
+                         "JOIN shapes s ON s.site=t.site AND s.shape_key=t.shape_key "
+                         "LEFT JOIN active a ON a.site=t.site").fetchall()
+        for site, task_key, shape_key, task_mv, task_sha, shape_mv, shape_code, active_mv in rows:
+            if store._index_binding_valid(shape_mv, shape_code, task_mv, task_sha, active_mv):
+                valid.setdefault((site, shape_key), []).append(task_key)
         c.execute("DELETE FROM compiled")
         for site, key, path, code in c.execute("SELECT site, shape_key, path, code FROM shapes").fetchall():
             if path and Path(path).is_file():
@@ -101,10 +109,11 @@ def prepare(db: Path | None = None, scripts: Path | None = None) -> list[dict]:
                 continue
             emitted = sg.write_file(site, f"bench {key}", body, 0)
             emitted_code = emitted.read_text(encoding="utf-8")
+            sha = hashlib.sha256(emitted_code.encode("utf-8")).hexdigest()
             c.execute("UPDATE shapes SET path=?, code=? WHERE site=? AND shape_key=?",
                       (str(emitted), emitted_code, site, key))
-            c.execute("UPDATE task_index SET code_sha=? WHERE site=? AND shape_key=?",
-                      (hashlib.sha256(emitted_code.encode("utf-8")).hexdigest(), site, key))
+            for task_key in valid.get((site, key), []):  # only bindings already verified against the stored source
+                c.execute("UPDATE task_index SET code_sha=? WHERE site=? AND task_key=?", (sha, site, task_key))
         return _indexed_tasks(c)
 
 
@@ -234,7 +243,7 @@ def _precompile(tasks: list[dict], wide: bool) -> dict:
                                 "wide": compiled.build(*args, requests=res.get("requests"),
                                                        params=ix["params"], wide=True)[1]}
             sg.maybe_compile(site, t["task"], ix["path"], res, wait=True, params=ix["params"],
-                             code_sha=ix.get("shape_code_sha"))
+                             code_sha=ix.get("shape_code_sha"), binding=sg.compile_binding(ix))
             made += bool(store.compiled_for(site, t["task"]))
         elif wide:
             why[t["id"]] = {"narrow": "browser run failed the reuse checks", "wide": "browser run failed"}

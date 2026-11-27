@@ -1018,8 +1018,16 @@ def HTTP_ON() -> bool:
 COMPILE_THREADS: list[threading.Thread] = []
 
 
+def compile_binding(entry: dict) -> dict:
+    """The exact indexed-task binding a compile must publish against."""
+    return {"shape_key": entry["key"], "params": entry.get("params") or {},
+            "code_sha": entry.get("shape_code_sha"),
+            "map_version": entry.get("task_map_version", entry.get("shape_map_version"))}
+
+
 def maybe_compile(site: str, task_text: str, path: str, res: dict, wait: bool = False,
-                  params: dict | None = None, code_sha: str | None = None) -> None:
+                  params: dict | None = None, code_sha: str | None = None,
+                  binding: dict | None = None) -> None:
     """After a browser run that passed the reuse checks: try to compile an HTTP replay, off the task's clock."""
     if store.compiled_for(site, task_text) or not isinstance(res.get("answer"), str) or res.get("downloads"):
         return
@@ -1029,7 +1037,7 @@ def maybe_compile(site: str, task_text: str, path: str, res: dict, wait: bool = 
             entry, why = compiled.build(_code_of(path), res.get("final_url") or "", str(res.get("answer") or ""),
                                         requests=res.get("requests"), params=params)
             if entry:
-                store.save_compiled(site, task_text, entry, expected_code_sha=code_sha)
+                store.save_compiled(site, task_text, entry, expected_code_sha=code_sha, expected_binding=binding)
         except Exception:  # noqa: BLE001 - compiling is an optimisation; a failure leaves the browser path
             pass
     th = threading.Thread(target=work)
@@ -1209,7 +1217,13 @@ def patch_repair(task: dict, site: str, m: dict | None, entry: dict, params: dic
     elif hard:  # the shared script would now only work for this task's values: answer this task, keep the old script
         errs.append(f"patch hardcodes slot value(s) {hard[:3]}: answer kept, shared script not updated")
     else:
-        store.update_shape_script(site, entry["key"], str(path))
+        expected = {}
+        if "shape_code_sha" in entry:
+            expected["expected_code_sha"] = entry["shape_code_sha"]
+        if "shape_map_version" in entry:
+            expected["expected_map_version"] = entry["shape_map_version"]
+        if not store.update_shape_script(site, entry["key"], str(path), **expected):
+            errs.append("patched run verified, but the shape changed before the patch could be saved")
     return path, res2
 
 
@@ -1286,7 +1300,7 @@ def solve_script(task: dict, model: str, max_writes: int = 3, verify_model: str 
                                                        and not k.endswith("_bg")), 3)
         return out
 
-    def accept(res, how, entry=None, params=None, finalize=True):
+    def accept(res, how, entry=None, params=None, finalize=True, index=True):
         t = time.perf_counter()
         out.update(answer=res["answer"], ok_run=True, verified=True, reuse=how)
         if res.get("drift"):
@@ -1297,15 +1311,16 @@ def solve_script(task: dict, model: str, max_writes: int = 3, verify_model: str 
                 store.shape_used(site, entry["key"], True)
             if res.get("drift"):  # Fix 1: keep the pass, save the page kind actually seen
                 store.update_shape_template(site, entry["key"], res["drift"]["template_got"])
-            expected = {}
-            if "shape_code_sha" in entry:
-                expected["expected_code_sha"] = entry["shape_code_sha"]
-            if "shape_map_version" in entry:
-                expected["expected_map_version"] = entry["shape_map_version"]
-            indexed = store.index_task(site, task["task"], entry["key"], params or {},
-                                       entry.get("answer_sig") or {}, **expected)
-            if indexed is False:
-                out["errors"].append("not indexed: the shape changed while this task was being solved")
+            if index:  # a zero-call exact hit already has this valid binding; rewriting it can clobber a newer one
+                expected = {}
+                if "shape_code_sha" in entry:
+                    expected["expected_code_sha"] = entry["shape_code_sha"]
+                if "shape_map_version" in entry:
+                    expected["expected_map_version"] = entry["shape_map_version"]
+                indexed = store.index_task(site, task["task"], entry["key"], params or {},
+                                           entry.get("answer_sig") or {}, **expected)
+                if indexed is False:
+                    out["errors"].append("not indexed: the shape changed while this task was being solved")
         tick("store", t)
         return done() if finalize else out
 
@@ -1376,11 +1391,17 @@ def solve_script(task: dict, model: str, max_writes: int = 3, verify_model: str 
             if vj.get("verdict") == "pass" and bad is None:
                 if mode == "host":  # retargeted + verified: save it under the new host, alive across re-maps
                     sig = {**answer_sig(res["answer"]), "fix": answer_fix(raw, res["answer"])}
-                    k = store.save_shape(site, entry["shape"], final_template(m, res.get("final_url")),
-                                         params, path, sig, task["task"], entry.get("fixed"),
-                                         fingerprint=sorted(sk) if sk else None, live_verified=not m)
-                    entry = {"key": k, "shape": entry["shape"], "answer_sig": sig,
-                             "shape_code_sha": _file_sha(path), "shape_map_version": (m or {}).get("version")}
+                    tmpl = final_template(m, res.get("final_url"))
+                    k = store.save_shape(site, entry["shape"], tmpl, params, path, sig, task["task"],
+                                         entry.get("fixed"), fingerprint=sorted(sk) if sk else None,
+                                         live_verified=not m,
+                                         expected_map_version=(m or {}).get("version"))
+                    if k is None:
+                        out["errors"].append("shape not saved: the map changed while this task was being solved")
+                        entry = None
+                    else:
+                        entry = {"key": k, "shape": entry["shape"], "answer_sig": sig,
+                                 "shape_code_sha": _file_sha(path), "shape_map_version": (m or {}).get("version")}
                 return accept(res, "intent" if mode == "reword" else "intent_host", entry, params)
             why = bad or f"verifier: {vj.get('reason', 'fail')}. Next: {vj.get('next', '')}"
         store.shape_used(site, entry["key"], False)
@@ -1431,7 +1452,7 @@ def solve_script(task: dict, model: str, max_writes: int = 3, verify_model: str 
             always_verify = (ix["answer_sig"].get("fix") or {}).get("verify_always")
             hres = _http_replay(task, site, m, ix, out, tick) if HTTP_ON() and not always_verify else None
             if hres is not None:
-                return accept(hres, "exact_http", ix, ix["params"])
+                return accept(hres, "exact_http", ix, ix["params"], index=False)
             res = run(ix["path"], ix["params"])
             out["scripts"].append(ix["path"])
             why = reuse_check(res, site, m, ix, exact=True, verifier_next=bool(always_verify))
@@ -1451,8 +1472,8 @@ def solve_script(task: dict, model: str, max_writes: int = 3, verify_model: str 
                     out["canary"] = agree
                 elif HTTP_ON() and not always_verify:
                     maybe_compile(site, task["task"], ix["path"], res, params=ix["params"],
-                                  code_sha=ix.get("shape_code_sha"))
-                return accept(res, "exact", ix, ix["params"])
+                                  code_sha=ix.get("shape_code_sha"), binding=compile_binding(ix))
+                return accept(res, "exact", ix, ix["params"], index=False)
             store.shape_used(site, ix["key"], False)
             out["errors"].append(f"exact replay refused: {why}")
             got = try_patch(ix, ix["params"], res, why)
@@ -1587,11 +1608,15 @@ def solve_script(task: dict, model: str, max_writes: int = 3, verify_model: str 
                 tmpl = final_template(m, res.get("final_url"))
                 fp = drift.entry_fingerprint(code, start)  # entry page skeleton, for later preflight
                 k = store.save_shape(site, shape, tmpl, params, str(path), sig, task["task"], fixed,
-                                     fingerprint=fp)
+                                     fingerprint=fp, expected_map_version=(m or {}).get("version"))
                 tick("store", t)
                 out["shape_template"] = tmpl
-                entry = {"key": k, "shape": shape, "answer_sig": sig, "shape_code_sha": _file_sha(path),
-                         "shape_map_version": (m or {}).get("version")}
+                entry = None
+                if k is None:
+                    out["errors"].append("shape not saved: the map changed while this task was being solved")
+                else:
+                    entry = {"key": k, "shape": shape, "answer_sig": sig, "shape_code_sha": _file_sha(path),
+                             "shape_map_version": (m or {}).get("version")}
                 return "accept", accept(res, None, entry, {**fixed, **params}, finalize=finalize)
             why = f"verifier: {vj.get('reason', 'fail')}. Next: {vj.get('next', '')}"
         out["errors"].append(f"shot {shot}: {why}")

@@ -58,6 +58,7 @@ def _fixture(tmp_path, *, signed_in=False, live=False, code_in_db=True, commit_s
 def _use_db(monkeypatch, path):
     monkeypatch.setattr(store, "DB", Path(path))
     monkeypatch.setattr(store, "DB_URL", None)
+    monkeypatch.setattr(store, "SCRIPT_CACHE", Path(path).parent / "script_cache")
 
 
 def _remap(monkeypatch, tmp_path, site=SITE):
@@ -128,7 +129,7 @@ def test_round_trip_reproduces_what_globe_reads(tmp_path, monkeypatch):
     assert e["template"] == "book" and e["params"] == {"title": "Sharp Objects"}
     assert e["answer_sig"] == {"kind": "text"} and e["fingerprint"] == ["div.a"]
     assert Path(e["path"]).read_text(encoding="utf-8") == CODE
-    assert Path(e["path"]).is_relative_to(tmp_path / "ci" / "replay_scripts")
+    assert Path(e["path"]).is_relative_to(tmp_path / "ci" / "script_cache")
 
 
 def test_committed_script_is_referenced_not_copied(tmp_path, monkeypatch):

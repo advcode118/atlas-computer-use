@@ -97,7 +97,7 @@ def test_arms_isolate_paths_and_compile_writes(bench, monkeypatch):
     site, task_text = bench.task["site"], bench.task["task"]
 
     def execute(path, **kwargs):
-        assert path.is_relative_to(sg.OUT)
+        assert path.is_relative_to(store.SCRIPT_CACHE)
         precompiled.append((store.DB.stem, os.environ["ATLAS_HTTP"], os.environ["ATLAS_HTTP_WIDE"]))
         return {"answer": "fixture"}
 
@@ -116,7 +116,7 @@ def test_arms_isolate_paths_and_compile_writes(bench, monkeypatch):
         assert store.DB == bench.run_dir / f"{cfg}.db"
         assert sg.OUT == bench.run_dir / f"{cfg}_scripts"
         ix = store.indexed_task(site, task_text)
-        assert Path(ix["path"]).is_relative_to(sg.OUT)
+        assert Path(ix["path"]).is_relative_to(store.SCRIPT_CACHE)
         assert ix["uses"] == 0
         assert store.compiled_for(site, task_text)["wide"] == (cfg == cfgs[1])
         solved.append(cfg)
@@ -196,3 +196,17 @@ def test_resume_without_selected_tasks(bench):
     assert not bench.out.exists()
     bench.run("--tasks", "unknown", "--resume")
     assert not bench.out.exists()
+
+
+@pytest.mark.parametrize("stale", ["unhashed", "wrong-hash"])
+def test_prepare_does_not_promote_a_stale_task_binding(bench, tmp_path, stale):
+    replacement = None if stale == "unhashed" else "not-the-stored-source"
+    with closing(sqlite3.connect(bench.source)) as c:
+        c.execute("UPDATE task_index SET code_sha=?", (replacement,))
+        c.commit()
+    db, scripts = tmp_path / "stale.db", tmp_path / "stale_scripts"
+    assert rb.prepare(db, scripts) == [bench.task]
+    with closing(sqlite3.connect(db)) as c:
+        row = c.execute("SELECT code_sha FROM task_index").fetchone()
+    assert row == (replacement,)  # not stamped with the re-emitted script's fresh hash
+    assert store.indexed_task(bench.task["site"], bench.task["task"]) is None
