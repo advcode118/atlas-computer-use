@@ -319,8 +319,9 @@ def commit_with_approval(page, target, timeout=10000):
         raise CommitBlockedError(decision["reason"], payload)
     armed = False
     with __import__("contextlib").suppress(Exception):
-        armed = bool(loc.evaluate("(e, k) => !!(window.__atlasCommitRelease && window.__atlasCommitRelease(e, k))",
-                                  state.get("release_key")))
+        armed = bool(loc.evaluate(
+            "(e, args) => !!(window.__atlasCommitRelease && window.__atlasCommitRelease(e, args[0], args[1]))",
+            [state.get("release_key"), payload]))
     if not armed:
         _record_commit_blocked(state, payload, "approval_unavailable")
         raise CommitBlockedError("approval_unavailable", payload)
@@ -935,7 +936,31 @@ def _commit_guard_js(approval: dict | None = None) -> tuple[str, str, str]:
     return script, release_key, approval_endpoint
 
 
-_COMMIT_RUNS = {}
+def _commit_state_channel():
+    local = threading.local()
+
+    def state_for(page):
+        state = getattr(local, "state", None)
+        return state if state is not None and state.get("page") is page else None
+
+    def set_state(state):
+        old = getattr(local, "state", None)
+        local.state = state
+        return old
+
+    def reset_state(old):
+        if old is None:
+            try:
+                del local.state
+            except AttributeError:
+                pass
+        else:
+            local.state = old
+
+    return state_for, set_state, reset_state
+
+
+_commit_state_for, _commit_state_set, _commit_state_reset = _commit_state_channel()
 
 
 def _commit_error_text(reason: str, label: str) -> str:
@@ -1000,13 +1025,6 @@ def _commit_mark_used(state: dict, payload) -> None:
         state["spent"] = True
 
 
-def _commit_state_for(page) -> dict | None:
-    try:
-        return _COMMIT_RUNS.get(page.context)
-    except Exception:  # noqa: BLE001
-        return None
-
-
 def _record_commit_blocked(state: dict | None, payload: dict, reason: str) -> None:
     if state is None:
         return
@@ -1018,6 +1036,7 @@ def _record_commit_blocked(state: dict | None, payload: dict, reason: str) -> No
 COMMIT_GUARD_JS = r"""((approval, releaseKey, approvalEndpoint) => {
   const RX = /(^|[^a-z])(confirm[\s_-]*(and|&)[\s_-]*pay|confirm[\s_-]+(my[\s_-]+)?(booking|reservation|order|purchase|payment)|complete[\s_-]+(my[\s_-]+)?(booking|reservation|order|purchase|payment)|place[\s_-]+(my[\s_-]+)?(order|booking)|pay[\s_-]+now|pay[\s_-]+[£$€]\s?\d|buy[\s_-]+now|(proceed|continue|go)[\s_-]+to[\s_-]+(checkout|check out|payment)|check[\s-]?out(?![\s-]*(date|day|time|from|on|in)\b)|submit[\s_-]+(order|booking|reservation|payment|purchase)|purchase|pay|delete|send|book|transfer|order[\s_-]+(now|flight|flights|ticket|tickets|item|items|food|purchase))([^a-z]|$)/i;
   const EXACT = /^\W*(confirm|pay|order)\W*$/i;
+  const IN_CHILD_FRAME = window !== window.top;
   const normFull = (x) => (typeof x === 'string' ? x : '').replace(/\s+/g, ' ').trim();
   const labelOf = (c) => {
     if (!c) return '';
@@ -1159,7 +1178,7 @@ COMMIT_GUARD_JS = r"""((approval, releaseKey, approvalEndpoint) => {
     return normFull(out.join(' '));
   };
   const collectState = () => {
-    const fields = [], texts = [], badFrames = [];
+    const fields = [], buttons = [], texts = [], badFrames = [];
     const visit = (root, prefix) => {
       let text = '';
       try { text = visibleText(root); } catch (e) {}
@@ -1170,6 +1189,10 @@ COMMIT_GUARD_JS = r"""((approval, releaseKey, approvalEndpoint) => {
           e.getAttribute('name') || '', e.id || '', e.getAttribute('aria-label') || '',
           e.tagName === 'SELECT' ? [...e.selectedOptions].map((o) => o.value) : String(e.value ?? ''),
           !!e.checked, !!e.disabled, !!e.readOnly]);
+      }
+      for (const e of root.querySelectorAll('button[name]')) {
+        buttons.push([buttons.length, prefix + domPath(e), e.getAttribute('name') || '', String(e.value ?? ''),
+          String(e.getAttribute('type') || '').toLowerCase(), e.id || '', !!e.disabled]);
       }
       for (const e of root.querySelectorAll('*')) {
         if (e.shadowRoot) visit(e.shadowRoot, prefix + domPath(e) + '#shadow/');
@@ -1187,7 +1210,7 @@ COMMIT_GUARD_JS = r"""((approval, releaseKey, approvalEndpoint) => {
       }
     };
     visit(document, '');
-    return {fields, text: normFull(texts.join(' ')), badFrames};
+    return {fields, buttons, text: normFull(texts.join(' ')), badFrames};
   };
   const stateFor = (c) => {
     const targetLabel = labelOf(c);
@@ -1196,11 +1219,13 @@ COMMIT_GUARD_JS = r"""((approval, releaseKey, approvalEndpoint) => {
     const url = String(location.href);
     const collected = collectState();
     const text = collected.text;
-    const material = JSON.stringify(['atlas-commit-state-v2', url, targetLabel, targetIdentity,
-      formAction, formMethod, text, collected.fields]);
+    const submitterBits = !c ? [] : [c.tagName.toLowerCase(), String(c.getAttribute('type') || '').toLowerCase(),
+      c.getAttribute('name') || '', String(c.value ?? ''), targetIdentity];
+    const material = JSON.stringify(['atlas-commit-state-v3', url, targetLabel, targetIdentity,
+      formAction, formMethod, text, collected.fields, collected.buttons, submitterBits]);
     return {target_label: targetLabel, target_identity: targetIdentity, form_action: formAction,
       form_method: formMethod, url, page_state_sha: sha256(material), text,
-      unsupported_frame_state: collected.badFrames.length > 0, bad_frames: collected.badFrames};
+      unsupported_frame_state: IN_CHILD_FRAME || collected.badFrames.length > 0, bad_frames: collected.badFrames};
   };
   const payloadFor = (c, eventKind) => {
     const s = stateFor(c), kind = actionKind(s.target_label);
@@ -1242,6 +1267,15 @@ COMMIT_GUARD_JS = r"""((approval, releaseKey, approvalEndpoint) => {
     return false;
   };
   const control = (e) => e && e.closest && e.closest('button, a, [role=button], input[type=submit], input[type=button], input[type=image]');
+  const eventControl = (ev) => {
+    if (ev && typeof ev.composedPath === 'function') {
+      for (const n of ev.composedPath()) {
+        const c = control(n);
+        if (c) return c;
+      }
+    }
+    return control(ev && ev.target);
+  };
   const stop = (ev) => { ev.preventDefault(); ev.stopImmediatePropagation(); };
   const submitter = (c) => {
     if (!c || !c.form) return false;
@@ -1280,7 +1314,7 @@ COMMIT_GUARD_JS = r"""((approval, releaseKey, approvalEndpoint) => {
     const f = formOf(c);
     if (!f) return report(p, 'state_mismatch');
     const sub = submitter(c) && c.form === f ? c : null;
-    const bypass = {form: f, submitter: sub};
+    const bypass = {form: f, submitter: sub, control: c, payload: p};
     submitBypass = bypass;
     try {
       if (sub) f.requestSubmit(sub);
@@ -1315,14 +1349,14 @@ COMMIT_GUARD_JS = r"""((approval, releaseKey, approvalEndpoint) => {
     Object.defineProperty(window, '__atlasCommitState', {
       value: (c) => payloadFor(c, 'api'), configurable: false, writable: false});
     Object.defineProperty(window, '__atlasCommitRelease', {
-      value: (c, key) => {
-        if (key !== releaseKey || !c) return false;
-        armRelease(c, payloadFor(c, 'release'), c.tagName === 'FORM' ? 'form' : 'click');
+      value: (c, key, approvedPayload) => {
+        if (key !== releaseKey || !c || !approvedPayload || !approvalMatches(approvedPayload)) return false;
+        armRelease(c, Object.assign({}, approvedPayload), c.tagName === 'FORM' ? 'form' : 'click');
         return true;
       }, configurable: false, writable: false});
   } catch (e) {}
   window.addEventListener('click', (ev) => {
-    const c = control(ev.target);
+    const c = eventControl(ev);
     if (!c) return;
     if (release && release.kind === 'click' && c === release.control) {
       const r = release;
@@ -1356,11 +1390,23 @@ COMMIT_GUARD_JS = r"""((approval, releaseKey, approvalEndpoint) => {
       return;
     }
     if (submitBypass && f === submitBypass.form && ev.submitter === submitBypass.submitter) {
+      const b = submitBypass;
       submitBypass = null;
+      const p = payloadFor(b.control || b.submitter || f, 'submit');
+      if (!samePayload(b.payload, p)) {
+        report(p, 'state_mismatch');
+        return stop(ev);
+      }
       return;
     }
     if (activation && f === activation.form && ev.submitter === activation.submitter) {
+      const a = activation;
       activation = null;
+      const p = payloadFor(a.submitter, 'submit');
+      if (!samePayload(a.payload, p)) {
+        report(p, 'state_mismatch');
+        return stop(ev);
+      }
       return;
     }
     activation = null;
@@ -1430,8 +1476,8 @@ def run_in_browser(browser, run, approval=None, _approval_payload=None):
 
             ctx.route("**" + approval_endpoint, _approval_route)
             ctx.add_init_script(guard_js)
-        _COMMIT_RUNS[ctx] = approval_state
         page = ctx.new_page()
+        approval_state["page"] = page
         # Model-written clicks/fills/waits default to Playwright's 30 s; a missing element then holds the whole
         # shot for 30 s before the repair can start. Navigation keeps 30 s (slow sites load, they don't vanish).
         act_ms = int(env.get("ATLAS_ACTION_TIMEOUT_MS", "10000") or 0)
@@ -1457,6 +1503,7 @@ def run_in_browser(browser, run, approval=None, _approval_payload=None):
                 pass
         ctx.on("request", _req)
         _dl_finish()  # a fresh, empty download sandbox per run
+        previous_commit_state = _commit_state_set(approval_state)
         try:
             out["answer"] = run(page)
         except CommitBlockedError as e:
@@ -1464,6 +1511,7 @@ def run_in_browser(browser, run, approval=None, _approval_payload=None):
         except Exception as e:  # noqa: BLE001
             out["error"] = f"{type(e).__name__}: {str(e)[:400]}"
         finally:
+            _commit_state_reset(previous_commit_state)
             dls = _dl_finish()
             if dls:
                 out["downloads"] = dls
@@ -1512,7 +1560,6 @@ def run_in_browser(browser, run, approval=None, _approval_payload=None):
             out["answer"] = None
             out["error"] = _commit_error_text(reason, label)
     finally:
-        _COMMIT_RUNS.pop(ctx, None)
         ctx.close()
     return out
 # --- end helpers ---

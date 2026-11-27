@@ -107,6 +107,8 @@ def run_script(path: str, timeout=90, key: str | None = None, params: dict | Non
     parameterised script, passed as JSON in ATLAS_PARAMS. Safe to call from several threads (atlas/batch.py):
     the state file goes in the script's own env, not os.environ."""
     with auth.state_file(key) if key else contextlib.nullcontext(os.environ.get("ATLAS_STORAGE_STATE")) as ss:
+        if approval is None:
+            return _run_script(path, timeout, params, ss)
         return _run_script(path, timeout, params, ss, approval=approval)
 
 
@@ -208,7 +210,10 @@ def _run_script(path: str, timeout=90, params: dict | None = None, state: str | 
     if os.environ.get("ATLAS_WORKER", "1") == "1":  # on: replay_bench 20 Nov, median 2.2 s -> 0.94 s, same answers
         env = {k: os.environ.get(k) for k in WORKER_ENV} | {
             "ATLAS_PARAMS": json.dumps(params or {}), "ATLAS_STORAGE_STATE": state or ""}
-        res = WORKER.run(str(Path(path).resolve()), env, timeout, approval_json=approval_json)
+        if approval_json is None:
+            res = WORKER.run(str(Path(path).resolve()), env, timeout)
+        else:
+            res = WORKER.run(str(Path(path).resolve()), env, timeout, approval_json=approval_json)
         if res is not None:
             res["wall_s"] = round(time.perf_counter() - t0, 2)
             res["warm"] = True

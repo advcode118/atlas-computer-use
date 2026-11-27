@@ -11,7 +11,7 @@ from collections import Counter
 
 import pytest
 
-from atlas import compiled, rt, scriptgen, store
+from atlas import compiled, rt, runtime, scriptgen, store
 
 
 class _WizardState:
@@ -128,6 +128,48 @@ document.getElementById('shadow-host').attachShadow({mode: 'open'}).innerHTML =
 <iframe id="foreign" src="{frame}/"></iframe>
 <form method="post" action="/purchase"><button id="iframe-buy" type="submit">Purchase Flight</button></form>"""))
 
+        def button_value(self):
+            self.send_html(_page_html("Button value review", """
+<h1>Button value review</h1>
+<form method="post" action="/purchase">
+  <input type="hidden" name="offer" value="LF123">
+  <button id="value-buy" name="decision" value="safe" type="submit">Purchase Flight</button>
+</form>"""))
+
+        def mutating(self):
+            self.send_html(_page_html("Mutating click", f"""
+<h1>Mutating click</h1>
+<p>Total: <strong>{state.price}</strong></p>
+<form id="mutating-form" method="post" action="/purchase">
+  <input id="mutating-price" type="hidden" name="price" value="{state.price}">
+  <button id="mutating-buy" type="submit">Purchase Flight</button>
+</form>
+<script>
+document.getElementById('mutating-buy').addEventListener('click', () => {{
+  document.getElementById('mutating-price').value = '$149.99';
+  document.getElementById('mutating-form').action = '/other-purchase';
+}});
+</script>"""))
+
+        def shadow_purchase(self):
+            self.send_html(_page_html("Shadow purchase", """
+<h1>Shadow purchase</h1>
+<div id="shadow-purchase-host"></div>
+<script>
+document.getElementById('shadow-purchase-host').attachShadow({mode: 'open'}).innerHTML =
+  '<form method="post" action="/purchase"><button id="shadow-purchase" type="submit">Purchase Flight</button></form>';
+</script>"""))
+
+        def frame_commit(self):
+            self.send_html(_page_html("Frame commit", """
+<h1>Frame commit</h1>
+<form method="post" action="/purchase"><button id="frame-buy" type="submit">Purchase Flight</button></form>"""))
+
+        def iframe_host(self):
+            self.send_html(_page_html("Iframe host", """
+<h1>Iframe host</h1>
+<iframe id="commit-frame" src="/frame-commit"></iframe>"""))
+
         def route_get(self):
             path = urllib.parse.urlsplit(self.path).path
             if path == "/":
@@ -146,6 +188,16 @@ document.getElementById('shadow-host').attachShadow({mode: 'open'}).innerHTML =
                 self.shadow()
             elif path == "/iframe-review":
                 self.iframe_review()
+            elif path == "/button-value":
+                self.button_value()
+            elif path == "/mutating":
+                self.mutating()
+            elif path == "/shadow-purchase":
+                self.shadow_purchase()
+            elif path == "/frame-commit":
+                self.frame_commit()
+            elif path == "/iframe-host":
+                self.iframe_host()
             elif path == "/success":
                 self.success()
             else:
@@ -585,3 +637,186 @@ def test_approved_shape_reuse_disables_speculative_execution(tmp_path, monkeypat
     assert len(calls) == 1
     assert calls[0]["approval"] is token
     assert "spec" not in out
+
+
+def test_shadow_dom_purchase_button_is_classified_and_blocked(browser, wizard_server):
+    def click_shadow_purchase(page):
+        rt.goto(page, wizard_server.base + "/shadow-purchase")
+        page.evaluate("""() => document.getElementById('shadow-purchase-host')
+            .shadowRoot.querySelector('#shadow-purchase').click()""")
+        page.wait_for_timeout(500)
+        return page.locator("body").inner_text()
+
+    out = rt.run_in_browser(browser, click_shadow_purchase)
+
+    assert wizard_server.posts("/purchase") == 0
+    assert out["error"].startswith("COMMIT_BLOCKED")
+    assert out["pending_approval"]["target_label"] == "Purchase Flight"
+    assert "#shadow-root" in out["pending_approval"]["target_identity"]
+
+
+def test_commit_inside_child_frame_fails_closed(browser, wizard_server):
+    def click_frame_purchase(page):
+        rt.goto(page, wizard_server.base + "/iframe-host")
+        page.frame_locator("#commit-frame").locator("#frame-buy").click()
+        page.wait_for_timeout(500)
+        return page.locator("body").inner_text()
+
+    out = rt.run_in_browser(browser, click_frame_purchase)
+
+    assert wizard_server.posts("/purchase") == 0
+    assert out["error"].startswith("APPROVAL_UNSUPPORTED_FRAME_STATE")
+    assert out["pending_approval"]["target_label"] == "Purchase Flight"
+
+
+def test_button_value_is_part_of_state_and_invalidates_approval(browser, wizard_server):
+    def states(page):
+        rt.goto(page, wizard_server.base + "/button-value")
+        read = "() => window.__atlasCommitState(document.getElementById('value-buy')).page_state_sha"
+        first = page.evaluate(read)
+        page.evaluate("() => { document.getElementById('value-buy').value = 'charge-now'; }")
+        return {"first": first, "second": page.evaluate(read)}
+
+    changed = rt.run_in_browser(browser, states)
+    assert changed["answer"]["first"] != changed["answer"]["second"]
+
+    def commit(page):
+        return _commit_page(page, wizard_server.base, "/button-value", "#value-buy")
+
+    pending = rt.run_in_browser(browser, commit)["pending_approval"]
+
+    def mutate_then_commit(page):
+        rt.goto(page, wizard_server.base + "/button-value")
+        page.evaluate("() => { document.getElementById('value-buy').value = 'charge-now'; }")
+        rt.commit_with_approval(page, "#value-buy")
+        return page.locator("body").inner_text()
+
+    out = rt.run_in_browser(browser, mutate_then_commit, approval=rt.approve_commit(pending))
+
+    assert wizard_server.posts("/purchase") == 0
+    assert out["error"].startswith("APPROVAL_STATE_MISMATCH")
+
+
+def test_click_handler_mutating_price_or_action_cannot_reach_submit(browser, wizard_server):
+    def commit(page):
+        return _commit_page(page, wizard_server.base, "/mutating", "#mutating-buy")
+
+    pending = rt.run_in_browser(browser, commit)["pending_approval"]
+    out = rt.run_in_browser(browser, commit, approval=rt.approve_commit(pending))
+
+    assert wizard_server.posts("/purchase") == 0
+    assert wizard_server.posts("/other-purchase") == 0
+    assert out["error"].startswith("APPROVAL_STATE_MISMATCH")
+
+
+def test_approval_state_is_not_exposed_as_a_mutable_module_global():
+    assert "_COMMIT_RUNS" not in vars(rt)
+    assert "release_key" not in vars(rt)
+    assert "approval_state" not in vars(rt)
+
+
+@pytest.mark.parametrize("name", [
+    "ApprovalToken", "approve_commit", "CommitBlockedError", "_approval_transport", "_runtime_approval",
+    "_validate_approval_payload", "_decode_approval_transport", "_approval_from_stdin", "_commit_guard_js",
+    "_commit_error_text", "_commit_matches", "_commit_decision", "_commit_mark_used", "_commit_state_for",
+    "_record_commit_blocked", "_COMMIT_RUNS", "_commit_state_channel", "_commit_state_set", "_commit_state_reset",
+])
+def test_static_guard_rejects_approval_internal_names(name):
+    code = f"def run(page, params):\n    return {name}\n"
+    with pytest.raises(scriptgen.GuardError, match="name not allowed"):
+        scriptgen.guard(code)
+
+
+@pytest.mark.parametrize("literal", [
+    "__atlasCommitState", "__atlasCommitRelease", "__atlasCommitBlocked", "__atlasCommitUsed",
+    "ATLAS_APPROVAL_JSON", "ATLAS_APPROVAL_STDIN", "atlas-approval-v1",
+])
+def test_static_guard_rejects_approval_bridge_literals(literal):
+    code = ("def run(page, params):\n"
+            f"    return page.evaluate('window.{literal}')\n")
+    with pytest.raises(scriptgen.GuardError, match="approval runtime internals"):
+        scriptgen.guard(code)
+
+
+def test_compiled_http_replay_is_skipped_when_approval_is_supplied(tmp_path, monkeypatch):
+    monkeypatch.setenv("ATLAS_HTTP", "1")
+    path = tmp_path / "exact.py"
+    path.write_text("def run(page, params):\n    return 'x'\n", encoding="utf-8")
+    task = {"site": "example.test", "start_url": "http://example.test/", "task": "buy the thing"}
+    token = rt.ApprovalToken("purchase", "Purchase Flight", "http://example.test/review", "0" * 64)
+    ix = {"key": "shape-key", "path": str(path), "params": {}, "answer_sig": {}}
+    http_calls, execute_calls = [], []
+
+    monkeypatch.setattr(store, "get", lambda site: {"base_url": task["start_url"], "version": 1})
+    monkeypatch.setattr(store, "indexed_task", lambda site, text: ix)
+
+    def http_replay(*args):
+        http_calls.append(args)
+        return None
+
+    def fake_execute(path, timeout=90, key=None, params=None, approval=None):
+        execute_calls.append({"approval": approval})
+        return {"answer": None, "error": "COMMIT_BLOCKED: stopped", "final_url": None,
+                "pending_approval": {"action_kind": "purchase", "target_label": "Purchase Flight",
+                                     "url": "http://example.test/review", "page_state_sha": "0" * 64,
+                                     "summary": "purchase"}}
+
+    monkeypatch.setattr(scriptgen, "_http_replay", http_replay)
+    monkeypatch.setattr(scriptgen, "execute", fake_execute)
+    out = scriptgen.solve_script(task, "offline-model", reuse=True, approval=token)
+
+    assert out["needs_approval"] is True
+    assert http_calls == []
+    assert len(execute_calls) == 1 and execute_calls[0]["approval"] is token
+
+
+LEGACY_TWO_ARG_SCRIPT = '''def run(page):
+    return "legacy-ok"
+
+
+def run_in_browser(browser, run):
+    ctx = browser.new_context()
+    page = ctx.new_page()
+    try:
+        answer = run(page)
+        url = page.url
+    finally:
+        ctx.close()
+    return {"answer": answer, "error": None, "final_url": url, "final_text": ""}
+'''
+
+
+def _legacy_script(tmp_path):
+    path = tmp_path / "legacy_two_arg.py"
+    path.write_text(LEGACY_TWO_ARG_SCRIPT, encoding="utf-8")
+    return path
+
+
+def test_two_arg_legacy_run_in_browser_works_in_warm_worker(tmp_path, monkeypatch):
+    monkeypatch.setenv("ATLAS_WORKER", "1")
+    monkeypatch.setenv("ATLAS_WORKERS", "1")
+    pool = runtime._Pool()
+    monkeypatch.setattr(runtime, "WORKER", pool)
+    try:
+        res = runtime.run_script(str(_legacy_script(tmp_path)), timeout=30)
+    finally:
+        pool.kill()
+
+    assert res["answer"] == "legacy-ok"
+    assert res["error"] is None
+    assert res["warm"] is True
+
+
+def test_warm_worker_fails_closed_when_legacy_runtime_cannot_receive_approval(tmp_path, monkeypatch):
+    monkeypatch.setenv("ATLAS_WORKER", "1")
+    monkeypatch.setenv("ATLAS_WORKERS", "1")
+    pool = runtime._Pool()
+    monkeypatch.setattr(runtime, "WORKER", pool)
+    token = rt.ApprovalToken("purchase", "Purchase Flight", "http://example.test/review", "0" * 64)
+    try:
+        res = runtime.run_script(str(_legacy_script(tmp_path)), timeout=30, approval=token)
+    finally:
+        pool.kill()
+
+    assert res["answer"] is None
+    assert "APPROVAL_UNSUPPORTED_RUNTIME" in res["error"]

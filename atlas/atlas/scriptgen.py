@@ -192,8 +192,14 @@ FIND_CALLS = {"click", "dblclick", "tap", "get_by_role", "get_by_text", "get_by_
 RT_PRIVATE = {"_DL_STATE", "_dl_finish", "_check_url", "_public_ip", "_resolve_public",
               "_peer_check", "_CheckedHTTP", "_CheckedHTTPS", "_SafeRedirect", "_safe_name", "_sniff",
               "DOWNLOAD_MAX_BYTES", "DOWNLOAD_TIMEOUT_S", "DOWNLOAD_MAX_REDIRECTS", "DOWNLOAD_MAX_FILES",
-              "COMMIT_GUARD_JS", "ApprovalToken", "approve_commit", "_approval_transport", "_runtime_approval",
-              "_commit_guard_js", "getattr", "setattr", "delattr"}
+              "COMMIT_GUARD_JS", "ApprovalToken", "approve_commit", "CommitBlockedError", "_approval_transport",
+              "_runtime_approval", "_validate_approval_payload", "_decode_approval_transport", "_approval_from_stdin",
+              "_commit_guard_js", "_commit_error_text", "_commit_matches", "_commit_decision", "_commit_mark_used",
+              "_commit_state_for", "_record_commit_blocked", "_COMMIT_RUNS", "_commit_state_channel",
+              "_commit_state_set", "_commit_state_reset", "getattr", "setattr", "delattr"}
+RT_PRIVATE_LITERALS = ("__atlasCommitState", "__atlasCommitRelease", "__atlasCommitBlocked", "__atlasCommitUsed",
+                       "__atlas_commit_used_", "__atlas_commit_approval_", "ATLAS_APPROVAL_JSON",
+                       "ATLAS_APPROVAL_STDIN", "atlas-approval-v1")
 # every top-level name rt defines: the script shares rt's module, so it must not rebind any of them
 RT_IMPORTS = {a.name for node in ast.parse(RT).body if isinstance(node, ast.Import) for a in node.names}
 RT_ENTRY = {"main", "run_in_browser"}
@@ -294,6 +300,8 @@ def guard(code: str, task_text: str = "") -> None:
         raise GuardError("must define exactly `def run(page, params):` at top level")
     for n in ast.walk(tree):
         # Entering credentials is banned; detecting a sign-in form (count(), is_visible()) and raising is fine.
+        if isinstance(n, ast.Constant) and isinstance(n.value, str) and any(x in n.value for x in RT_PRIVATE_LITERALS):
+            raise GuardError("approval runtime internals are not available to scripts")
         if isinstance(n, ast.Call) and isinstance(n.func, ast.Attribute) and n.func.attr in ENTER:
             if n.func.attr in ("type", "insert_text") and isinstance(n.func.value, ast.Attribute) and n.func.value.attr == "keyboard":
                 raise GuardError("scripts never type with the raw keyboard (credentials risk); use fill() on a known field")
@@ -868,6 +876,8 @@ def model_payload(source: str) -> str:
 
 
 def execute(path: Path, timeout: int = 90, key: str | None = None, params: dict | None = None, approval=None) -> dict:
+    if approval is None:
+        return run_script(str(path), timeout=timeout, key=key, params=params)
     return run_script(str(path), timeout=timeout, key=key, params=params, approval=approval)
 
 
@@ -1305,7 +1315,12 @@ def solve_script(task: dict, model: str, max_writes: int = 3, verify_model: str 
                 with contextlib.suppress(Exception):
                     f.result()
         pending_runs.clear()
-        res = fut.result() if fut else execute(Path(path), key=site, params=params, approval=approval)
+        if fut:
+            res = fut.result()
+        elif approval is None:
+            res = execute(Path(path), key=site, params=params)
+        else:
+            res = execute(Path(path), key=site, params=params, approval=approval)
         res["answer"] = clean_answer(res.get("answer"))
         tick("exec", t)  # for a speculative run: only the time still spent waiting for it
         timing["browser_run"] = round(timing.get("browser_run", 0.0) + (res.get("run_s") or 0.0), 3)
@@ -1474,7 +1489,8 @@ def solve_script(task: dict, model: str, max_writes: int = 3, verify_model: str 
         tick("reuse_lookup", t)
         if ix and Path(ix["path"]).exists():  # exact repeat: stored slot values, code checks only
             always_verify = (ix["answer_sig"].get("fix") or {}).get("verify_always")
-            hres = _http_replay(task, site, m, ix, out, tick) if HTTP_ON() and not always_verify else None
+            hres = (_http_replay(task, site, m, ix, out, tick)
+                    if HTTP_ON() and not always_verify and approval is None else None)
             if hres is not None:
                 return accept(hres, "exact_http", ix, ix["params"])
             res = run(ix["path"], ix["params"])

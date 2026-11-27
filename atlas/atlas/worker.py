@@ -11,6 +11,7 @@ Anything the script prints is captured; ATLAS_OBS lines are parsed as in the col
 from __future__ import annotations
 
 import contextlib
+import inspect
 import io
 import json
 import os
@@ -54,9 +55,23 @@ def _serve() -> None:
                         reply = {"ok": False, "cold": True}
                     else:
                         runner = ns.get("_run_obs") or ns["run"]
-                        res = ns["run_in_browser"](browser, runner, _approval_payload=approval_payload)
+                        run_in_browser = ns["run_in_browser"]
+                        if approval_payload is None:
+                            res = run_in_browser(browser, runner)
+                        else:
+                            try:
+                                params_sig = inspect.signature(run_in_browser).parameters
+                            except (TypeError, ValueError):
+                                params_sig = {}
+                            supported = any(p.name == "_approval_payload" and p.kind in
+                                            (inspect.Parameter.POSITIONAL_OR_KEYWORD, inspect.Parameter.KEYWORD_ONLY)
+                                            for p in params_sig.values())
+                            if not supported:
+                                raise RuntimeError("APPROVAL_UNSUPPORTED_RUNTIME: this script's runtime cannot "
+                                                   "receive a private approval transport")
+                            res = run_in_browser(browser, runner, _approval_payload=approval_payload)
                         reply = {"ok": True, "result": res}
-                obs = next((l for l in buf.getvalue().splitlines() if l.startswith("ATLAS_OBS ")), None)
+                obs = next((ln for ln in buf.getvalue().splitlines() if ln.startswith("ATLAS_OBS ")), None)
                 if obs and reply.get("ok"):
                     o = json.loads(obs[len("ATLAS_OBS "):])
                     reply["result"]["final_links"], reply["result"]["final_controls"] = o.get("links"), o.get("controls")
