@@ -54,6 +54,7 @@ def test_audit_requires_stored_scripts_even_with_compiled_rows(audit_store):
 def test_audit_checks_seeded_library(audit_store):
     save_script("read current release", READ)
     save_script("read documentation heading", READ.replace(".version", "h1")).unlink()
+    store.index_task(SITE, TASK, store.shape_key("read current release", "docs", {}), {}, {})
     store.save_compiled(SITE, TASK, {"url": "https://docs.example/releases", "selector": ".version"})
 
     status, report = audit_store()
@@ -69,6 +70,7 @@ def test_audit_rejects_unsafe_payloads_and_modified_wrappers(audit_store):
     path = save_script("different wrapper", READ)
     path.write_text(path.read_text(encoding="utf-8").replace("import sys", "import sys as changed", 1),
                     encoding="utf-8")
+    store.index_task(SITE, TASK, store.shape_key("different wrapper", "docs", {}), {}, {})
     store.save_compiled(SITE, TASK, {"url": "https://docs.example/releases", "method": "POST"})
 
     status, report = audit_store()

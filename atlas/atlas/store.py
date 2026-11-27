@@ -51,9 +51,9 @@ CREATE TABLE IF NOT EXISTS shapes(site TEXT, shape_key TEXT, shape TEXT, templat
 -- HTTP replays compiled from a verified browser run of an indexed task (atlas/compiled.py).
 CREATE TABLE IF NOT EXISTS compiled(site TEXT, task_key TEXT, entry_json TEXT, map_version INTEGER, made_at TEXT,
   uses INTEGER DEFAULT 0, canary_ok INTEGER DEFAULT 0, canary_fail INTEGER DEFAULT 0, disabled INTEGER DEFAULT 0,
-  PRIMARY KEY(site, task_key));
+  code_sha TEXT, shape_key TEXT, params_json TEXT, binding_sha TEXT, PRIMARY KEY(site, task_key));
 CREATE TABLE IF NOT EXISTS task_index(site TEXT, task_key TEXT, shape_key TEXT, params_json TEXT, map_version INTEGER,
-  answer_sig_json TEXT, verified_at TEXT, PRIMARY KEY(site, task_key));
+  answer_sig_json TEXT, verified_at TEXT, code_sha TEXT, PRIMARY KEY(site, task_key));
 -- Bench / eval result rows (one JSON row per task result), so runs can land in the shared DB, not only in JSONL.
 CREATE TABLE IF NOT EXISTS runs(id INTEGER PRIMARY KEY AUTOINCREMENT, tag TEXT, ts TEXT, task_id TEXT, row_json TEXT);
 CREATE INDEX IF NOT EXISTS runs_tag ON runs(tag);
@@ -86,9 +86,9 @@ CREATE TABLE IF NOT EXISTS shapes(site TEXT, shape_key TEXT, shape TEXT, templat
   fails INTEGER DEFAULT 0, fixed_json TEXT, code TEXT, fingerprint_json TEXT, PRIMARY KEY(site, shape_key));
 CREATE TABLE IF NOT EXISTS compiled(site TEXT, task_key TEXT, entry_json TEXT, map_version INTEGER, made_at TEXT,
   uses INTEGER DEFAULT 0, canary_ok INTEGER DEFAULT 0, canary_fail INTEGER DEFAULT 0, disabled INTEGER DEFAULT 0,
-  PRIMARY KEY(site, task_key));
+  code_sha TEXT, shape_key TEXT, params_json TEXT, binding_sha TEXT, PRIMARY KEY(site, task_key));
 CREATE TABLE IF NOT EXISTS task_index(site TEXT, task_key TEXT, shape_key TEXT, params_json TEXT, map_version INTEGER,
-  answer_sig_json TEXT, verified_at TEXT, PRIMARY KEY(site, task_key));
+  answer_sig_json TEXT, verified_at TEXT, code_sha TEXT, PRIMARY KEY(site, task_key));
 CREATE TABLE IF NOT EXISTS runs(id BIGINT GENERATED ALWAYS AS IDENTITY PRIMARY KEY, tag TEXT, ts TEXT, task_id TEXT,
   row_json JSONB);
 CREATE INDEX IF NOT EXISTS runs_tag ON runs(tag);
@@ -103,9 +103,12 @@ COLS = {t: tuple(v.split()) for t, v in {
     "scripts": "site task_key path map_version verified_at code",
     "shapes": "site shape_key shape template slots_json path map_version answer_sig_json example_task verified_at "
               "uses fails fixed_json code fingerprint_json",
-    "compiled": "site task_key entry_json map_version made_at uses canary_ok canary_fail disabled",
-    "task_index": "site task_key shape_key params_json map_version answer_sig_json verified_at",
+    "compiled": "site task_key entry_json map_version made_at uses canary_ok canary_fail disabled code_sha "
+              "shape_key params_json binding_sha",
+    "task_index": "site task_key shape_key params_json map_version answer_sig_json verified_at code_sha",
     "runs": "tag ts task_id row_json"}.items()}
+
+_UNSET = object()
 
 
 class PG:
@@ -160,6 +163,11 @@ def _pg(url: str) -> PG:
                     for q in PG_SCHEMA.split(";"):
                         if q.strip():
                             c.execute(q)
+                    c.execute("ALTER TABLE task_index ADD COLUMN IF NOT EXISTS code_sha TEXT")
+                    c.execute("ALTER TABLE compiled ADD COLUMN IF NOT EXISTS code_sha TEXT")
+                    c.execute("ALTER TABLE compiled ADD COLUMN IF NOT EXISTS shape_key TEXT")
+                    c.execute("ALTER TABLE compiled ADD COLUMN IF NOT EXISTS params_json TEXT")
+                    c.execute("ALTER TABLE compiled ADD COLUMN IF NOT EXISTS binding_sha TEXT")
                 _pg_ready.add(url)
     return c
 
@@ -172,7 +180,10 @@ def _sqlite(path: Path) -> sqlite3.Connection:
     c.executescript(SCHEMA)
     # 20 Nov: slots fixed to one value (not reusable) are stored with the shape; 21 Nov: script source in the DB
     for q in ("ALTER TABLE shapes ADD COLUMN fixed_json TEXT", "ALTER TABLE shapes ADD COLUMN code TEXT",
-              "ALTER TABLE scripts ADD COLUMN code TEXT", "ALTER TABLE shapes ADD COLUMN fingerprint_json TEXT"):
+              "ALTER TABLE scripts ADD COLUMN code TEXT", "ALTER TABLE shapes ADD COLUMN fingerprint_json TEXT",
+              "ALTER TABLE task_index ADD COLUMN code_sha TEXT", "ALTER TABLE compiled ADD COLUMN code_sha TEXT",
+              "ALTER TABLE compiled ADD COLUMN shape_key TEXT", "ALTER TABLE compiled ADD COLUMN params_json TEXT",
+              "ALTER TABLE compiled ADD COLUMN binding_sha TEXT"):
         try:
             c.execute(q)
         except sqlite3.OperationalError:
@@ -254,6 +265,20 @@ def upsert(c, table: str, row: dict) -> None:
               + (f"UPDATE SET {', '.join(sets)}" if sets else "NOTHING"), tuple(row.values()))
 
 
+def _insert_new(c, table: str, row: dict) -> bool:
+    """Insert only when the primary key is still free; never overwrite a concurrent first insert."""
+    cols = list(row)
+    marks = ",".join("?" * len(cols))
+    if not isinstance(c, PG):
+        cur = c.execute(f"INSERT INTO {table}({','.join(cols)}) VALUES ({marks}) ON CONFLICT DO NOTHING",
+                        tuple(row.values()))
+    else:
+        keys = KEYS[table]
+        cur = c.execute(f"INSERT INTO {table}({','.join(cols)}) VALUES ({marks}) "
+                        f"ON CONFLICT ({','.join(keys)}) DO NOTHING", tuple(row.values()))
+    return cur.rowcount == 1
+
+
 def fts_search(table: str, cols: str, site: str, query: str, k: int) -> list[tuple]:
     """Ranked full-text rows (*cols, bm25), best first (lower = better). query is FTS5 syntax as lookup._query writes it
     ('"word"* OR "word"'). Postgres: a GIN tsquery finds the site's candidate rows, then FTS5's own bm25 (whole-table
@@ -291,22 +316,29 @@ def _bm25(doc: str, terms, hits, n: int, avgdl: float, k1: float = 1.2, b: float
 
 def read_code(path: str | None) -> str | None:
     try:
-        return Path(path).read_text(encoding="utf-8") if path else None
-    except (OSError, ValueError):
+        return Path(path).read_bytes().decode("utf-8") if path else None
+    except (OSError, ValueError, UnicodeDecodeError):
         return None
 
 
 def local_script(path: str | None, code: str | None) -> str | None:
-    """A path that exists on THIS machine: the stored path if it is here, else the stored source written once into
-    SCRIPT_CACHE (content-addressed). With no source, the stored path unchanged (callers' exists() checks fail as before)."""
-    if not path or not code or Path(path).exists():
-        return path
-    name = re.split(r"[/\\]", path)[-1]
-    f = SCRIPT_CACHE / f"{hashlib.sha1(code.encode()).hexdigest()[:12]}_{name}"
-    if not f.exists():
+    """The immutable content-addressed local copy of the verified source stored in the DB. Even when the
+    stored path currently matches, callers execute the SCRIPT_CACHE file: a generated/ path is mutable, so
+    returning it would leave a time-of-check/time-of-use gap. The cache filename is the source's sha256;
+    a corrupted copy is atomically rewritten. Missing or empty DB source is ineligible: the mutable stored
+    path is never returned as a fallback."""
+    if not path or not code:
+        return None
+    want = code.encode("utf-8")
+    f = SCRIPT_CACHE / hashlib.sha256(want).hexdigest()
+    try:
+        fresh = f.exists() and f.read_bytes() == want
+    except (OSError, ValueError):
+        fresh = False
+    if not fresh:
         f.parent.mkdir(parents=True, exist_ok=True)
         tmp = f.with_name(f"{f.name}.{os.getpid()}.{threading.get_ident()}.tmp")
-        tmp.write_text(code, encoding="utf-8")
+        tmp.write_bytes(want)
         os.replace(tmp, f)
     return str(f)
 
@@ -496,6 +528,43 @@ def _task_key(task_text: str) -> str:
     return " ".join(task_text.lower().split())
 
 
+def canonical_params_json(params: dict | None) -> str:
+    """One deterministic JSON spelling for a slot-value dict (task_index and compiled bindings)."""
+    return json.dumps(params or {}, sort_keys=True, separators=(",", ":"), ensure_ascii=False)
+
+
+def _params_from_json(params_json: str | None) -> dict:
+    try:
+        params = json.loads(params_json or "{}")
+    except (TypeError, ValueError):
+        return {}
+    return params if isinstance(params, dict) else {}
+
+
+def canonical_sig_json(sig) -> str:
+    """One deterministic JSON spelling for a task binding's verified answer signature."""
+    if isinstance(sig, str):
+        try:
+            sig = json.loads(sig or "{}")
+        except (TypeError, ValueError):
+            sig = {}
+    if not isinstance(sig, dict):
+        sig = {}
+    return json.dumps(sig, sort_keys=True, separators=(",", ":"), ensure_ascii=False)
+
+
+def binding_sha(shape_key: str | None, params, code_sha: str | None, map_version: int | None,
+                sig_json=None) -> str:
+    """Digest of the exact zero-call binding a compiled HTTP replay was built from."""
+    if isinstance(params, str) or params is None:
+        params = _params_from_json(params)
+    body = json.dumps({"shape_key": shape_key, "params_json": canonical_params_json(params),
+                       "code_sha": code_sha, "map_version": map_version,
+                       "sig_json": canonical_sig_json(sig_json)},
+                      sort_keys=True, separators=(",", ":"), ensure_ascii=False)
+    return hashlib.sha256(body.encode("utf-8")).hexdigest()
+
+
 @_retry
 def save_verified_script(site: str, task_text: str, path: str) -> None:
     """A model-written script that passed grounding + verification; the same task can re-run it with no model call."""
@@ -523,43 +592,84 @@ def shape_key(shape: str, template: str | None, slots) -> str:
 @_retry
 def save_shape(site: str, shape: str, template: str | None, slots: dict, path: str, answer_sig: dict,
                task_text: str, fixed: dict | None = None, fingerprint=None,
-               live_verified: bool = False) -> str:
+               live_verified: bool = False, expected_map_version=_UNSET, expected_code_sha=_UNSET) -> str | None:
     """A verified, parameterised script. slots = {name: example value from the task that verified it};
     fixed = slots the script reads but that are not reusable, always passed with these values.
     fingerprint = DOM skeleton tokens of the script's entry page (drift preflight). live_verified =
     verified against the live site with no map (a moved host before any map exists): stored with a NULL
-    map_version, so a later re-map does not invalidate it."""
+    map_version, so a later re-map does not invalidate it. The optional expected identity is checked in
+    the write transaction; a stale solve returns None rather than replacing a newer shape. expected_code_sha=""
+    means first insert only, enforced with a non-overwriting insert on both backends."""
     k = shape_key(shape, template, slots)
+    code = read_code(path)
     with tx() as c:
-        upsert(c, "shapes", {"site": site, "shape_key": k, "shape": shape, "template": template,
-                             "slots_json": json.dumps(slots), "path": path,
-                             "map_version": None if live_verified else active_version(site),
-                             "answer_sig_json": json.dumps(answer_sig), "example_task": task_text,
-                             "verified_at": now(), "uses": 0, "fails": 0, "fixed_json": json.dumps(fixed or {}),
-                             "code": read_code(path),
-                             "fingerprint_json": json.dumps(sorted(fingerprint)) if fingerprint else None})
+        q = "SELECT code, map_version FROM shapes WHERE site=? AND shape_key=?"
+        if isinstance(c, PG):
+            old = c.execute(q + " FOR UPDATE", (site, k)).fetchone()
+        else:
+            c.execute("BEGIN IMMEDIATE")
+            old = c.execute(q, (site, k)).fetchone()
+        active = c.execute("SELECT version FROM active WHERE site=?", (site,)).fetchone()
+        active_mv = active[0] if active else None
+        mv = None if live_verified else active_mv
+        if expected_map_version is not _UNSET and active_mv != expected_map_version:
+            return None
+        first_insert = expected_code_sha == ""
+        if first_insert:
+            if old:
+                return None
+        elif expected_code_sha is not _UNSET and _code_sha(old[0] if old else None) != expected_code_sha:
+            return None
+        row = {"site": site, "shape_key": k, "shape": shape, "template": template,
+               "slots_json": json.dumps(slots), "path": path, "map_version": mv,
+               "answer_sig_json": json.dumps(answer_sig), "example_task": task_text,
+               "verified_at": now(), "uses": 0, "fails": 0, "fixed_json": json.dumps(fixed or {}),
+               "code": code,
+               "fingerprint_json": json.dumps(sorted(fingerprint)) if fingerprint else None}
+        if first_insert:
+            if not _insert_new(c, "shapes", row):
+                return None
+        else:
+            upsert(c, "shapes", row)
+        if old and (old[0] != code or old[1] != mv):
+            c.execute("DELETE FROM compiled WHERE site=? AND task_key IN "
+                      "(SELECT task_key FROM task_index WHERE site=? AND shape_key=?)", (site, site, k))
         if (answer_sig or {}).get("requires_evidence") or (answer_sig or {}).get("computation_op"):
             c.execute("UPDATE compiled SET disabled=1 WHERE site=? AND task_key=?", (site, _task_key(task_text)))
     return k
 
 
+_SHAPE_COLUMNS = ("s.shape_key, s.shape, s.template, s.slots_json, s.path, s.answer_sig_json, s.example_task, "
+                  "s.uses, s.fails, s.fixed_json, s.fingerprint_json")
+
+
+def _shape_entry(r) -> dict:
+    return {"key": r[0], "shape": r[1], "template": r[2], "slots": json.loads(r[3]), "path": r[4],
+            "answer_sig": json.loads(r[5] or "{}"), "example_task": r[6], "uses": r[7], "fails": r[8],
+            "fixed": json.loads(r[9] or "{}"), "fingerprint": json.loads(r[10] or "null") or []}
+
+
 def shapes_for(site: str) -> list[dict]:
     """Shapes verified against the ACTIVE map version (a re-map invalidates them, like exact-task scripts),
-    plus shapes verified on the live site with no map (map_version IS NULL: moved-host saves).
-    "path" is a local file (materialised from the stored source when the saved path is not on this machine)."""
+    plus shapes verified on the live site with no map (map_version IS NULL: moved-host saves). All shape
+    fields come from one query, so metadata can never be paired with code written by a concurrent replace.
+    "path" is the content-addressed local copy of the stored source."""
     c = conn()
-    rows = c.execute("SELECT s.shape_key, s.shape, s.template, s.slots_json, s.path, s.answer_sig_json, s.example_task, "
-                     "s.uses, s.fails, s.fixed_json, s.fingerprint_json FROM shapes s LEFT JOIN active a "
+    rows = c.execute(f"SELECT {_SHAPE_COLUMNS}, s.code, s.map_version FROM shapes s LEFT JOIN active a "
                      "ON a.site=s.site AND a.version=s.map_version WHERE s.site=? AND "
                      "(s.map_version IS NULL OR a.version IS NOT NULL) ORDER BY s.uses DESC, s.verified_at DESC",
                      (site,)).fetchall()
-    out = [{"key": r[0], "shape": r[1], "template": r[2], "slots": json.loads(r[3]), "path": r[4],
-            "answer_sig": json.loads(r[5] or "{}"), "example_task": r[6], "uses": r[7], "fails": r[8],
-            "fixed": json.loads(r[9] or "{}"), "fingerprint": json.loads(r[10] or "null") or []} for r in rows]
-    for s in out:  # the source crosses the network only for scripts whose file is not on this machine
-        if s["path"] and not Path(s["path"]).exists():
-            r = c.execute("SELECT code FROM shapes WHERE site=? AND shape_key=?", (site, s["key"])).fetchone()
-            s["path"] = local_script(s["path"], r and r[0])
+    out = []
+    for r in rows:
+        s = _shape_entry(r)
+        code, mv = r[-2:]
+        path = local_script(s["path"], code)
+        if path is None:
+            continue
+        s["shape_code_sha"] = _code_sha(code)
+        s["shape_map_version"] = mv
+        s["path"] = path
+        out.append(s)
     return out
 
 
@@ -570,27 +680,85 @@ def shape_used(site: str, key: str, ok: bool) -> None:
                   "WHERE site=? AND shape_key=?", (site, key))
 
 
+def _code_sha(code: str | None) -> str | None:
+    return hashlib.sha256(code.encode("utf-8")).hexdigest() if code is not None else None
+
+
+def _index_binding_valid(shape_mv: int | None, shape_code: str | None, task_mv: int | None,
+                         task_sha: str | None, active_mv: int | None) -> bool:
+    """Whether an indexed task may bind to the shape as it exists now. Exact replay fails closed:
+    both sides must carry the same hash of non-empty stored source; map-bound shapes stay strictly versioned,
+    and live-verified shapes only bind to versionless tasks."""
+    if not shape_code:
+        return False
+    sha = _code_sha(shape_code)
+    if task_sha is None or sha is None or task_sha != sha:
+        return False
+    if shape_mv is not None:
+        return task_mv == shape_mv and active_mv == shape_mv
+    return task_mv is None
+
+
 @_retry
-def index_task(site: str, task_text: str, key: str, params: dict, answer_sig: dict) -> None:
+def index_task(site: str, task_text: str, key: str, params: dict, answer_sig: dict,
+               expected_code_sha=_UNSET, expected_map_version=_UNSET) -> bool:
+    """Index a task against the shape's current verified identity. When the caller passes the identity
+    it verified, the shape row is locked/read in the same write transaction and a mismatch refuses the
+    index rather than stamping the task with a script it never ran. Returns whether the binding was written."""
+    task_key = _task_key(task_text)
     with tx() as c:
-        upsert(c, "task_index", {"site": site, "task_key": _task_key(task_text), "shape_key": key,
-                                 "params_json": json.dumps(params), "map_version": active_version(site),
-                                 "answer_sig_json": json.dumps(answer_sig), "verified_at": now()})
+        q = "SELECT map_version, code FROM shapes WHERE site=? AND shape_key=?"
+        if isinstance(c, PG):
+            shape = c.execute(q + " FOR UPDATE", (site, key)).fetchone()
+        else:
+            c.execute("BEGIN IMMEDIATE")
+            shape = c.execute(q, (site, key)).fetchone()
+        if shape:
+            mv, sha = shape[0], _code_sha(shape[1])
+        else:  # a dangling binding cannot resolve through the shapes join anyway; keep the old write behaviour
+            active = c.execute("SELECT version FROM active WHERE site=?", (site,)).fetchone()
+            mv, sha = active[0] if active else None, None
+        if expected_code_sha is not _UNSET and sha != expected_code_sha:
+            return False
+        if expected_map_version is not _UNSET and mv != expected_map_version:
+            return False
+        params_json = canonical_params_json(params)
+        sig_json = canonical_sig_json(answer_sig)
+        old = c.execute("SELECT shape_key, params_json, map_version, answer_sig_json, code_sha FROM task_index "
+                        "WHERE site=? AND task_key=?", (site, task_key)).fetchone()
+        upsert(c, "task_index", {"site": site, "task_key": task_key, "shape_key": key,
+                                 "params_json": params_json, "map_version": mv,
+                                 "answer_sig_json": sig_json, "verified_at": now(), "code_sha": sha})
+        if old is None or tuple(old) != (key, params_json, mv, sig_json, sha):
+            c.execute("DELETE FROM compiled WHERE site=? AND task_key=?", (site, task_key))
         if (answer_sig or {}).get("requires_evidence") or (answer_sig or {}).get("computation_op"):
             # A stale plain-HTTP entry can never reproduce live evidence capture or deterministic recomputation.
-            c.execute("UPDATE compiled SET disabled=1 WHERE site=? AND task_key=?", (site, _task_key(task_text)))
+            c.execute("UPDATE compiled SET disabled=1 WHERE site=? AND task_key=?", (site, task_key))
+    return True
 
 
 def indexed_task(site: str, task_text: str) -> dict | None:
-    """Exact repeat of a task answered before: its shape and slot values. Version validity is the
-    shape's job (shapes_for): stale map-version shapes drop out, NULL-version (live-verified) ones
-    survive a re-map."""
-    r = conn().execute("SELECT shape_key, params_json, answer_sig_json FROM task_index "
-                       "WHERE site=? AND task_key=?", (site, _task_key(task_text))).fetchone()
+    """Reuse a verified binding on the active map, or a map-independent live binding.
+    A mapped shape must match the task's version and the active version; a live-verified shape has no
+    map requirement but must still be the same script the task was indexed against."""
+    r = conn().execute(f"SELECT {_SHAPE_COLUMNS}, s.code, s.map_version, t.params_json, t.answer_sig_json, "
+                       "t.map_version, t.code_sha, a.version "
+                       "FROM task_index t JOIN shapes s ON s.site=t.site AND s.shape_key=t.shape_key "
+                       "LEFT JOIN active a ON a.site=t.site WHERE t.site=? AND t.task_key=?",
+                       (site, _task_key(task_text))).fetchone()
     if not r:
         return None
-    sh = next((s for s in shapes_for(site) if s["key"] == r[0]), None)
-    return sh and {**sh, "params": json.loads(r[1]), "answer_sig": json.loads(r[2] or "{}") or sh["answer_sig"]}
+    sh = _shape_entry(r)
+    code, shape_mv, params, sig, task_mv, task_sha, active_mv = r[-7:]
+    if not _index_binding_valid(shape_mv, code, task_mv, task_sha, active_mv):
+        return None
+    path = local_script(sh["path"], code)
+    if path is None:
+        return None
+    task_sig = json.loads(sig or "{}")
+    return {**sh, "path": path, "params": json.loads(params),
+            "answer_sig": task_sig or sh["answer_sig"], "task_answer_sig": task_sig,
+            "shape_map_version": shape_mv, "shape_code_sha": _code_sha(code), "task_map_version": task_mv}
 
 
 def all_indexed() -> list[dict]:
@@ -610,37 +778,148 @@ def update_shape_template(site: str, key: str, template: str) -> None:
 
 
 @_retry
-def update_shape_script(site: str, key: str, path: str) -> None:
-    """Fix 3: a verified patch replaced the saved script body."""
+def update_shape_script(site: str, key: str, path: str, expected_code_sha=_UNSET,
+                        expected_map_version=_UNSET) -> bool:
+    """Fix 3: a verified patch replaced the saved script body. With an expected identity, a patch
+    finished after the shape was replaced returns False and leaves the newer shape untouched."""
+    code = read_code(path)
     with tx() as c:
+        q = "SELECT code, map_version FROM shapes WHERE site=? AND shape_key=?"
+        if isinstance(c, PG):
+            old = c.execute(q + " FOR UPDATE", (site, key)).fetchone()
+        else:
+            c.execute("BEGIN IMMEDIATE")
+            old = c.execute(q, (site, key)).fetchone()
+        if not old:
+            return False
+        old_code, old_mv = old
+        if expected_code_sha is not _UNSET and _code_sha(old_code) != expected_code_sha:
+            return False
+        if expected_map_version is not _UNSET and old_mv != expected_map_version:
+            return False
         c.execute("UPDATE shapes SET path=?, code=?, verified_at=? WHERE site=? AND shape_key=?",
-                  (path, read_code(path), now(), site, key))
+                  (path, code, now(), site, key))
+        if old_code != code:
+            c.execute("DELETE FROM compiled WHERE site=? AND task_key IN "
+                      "(SELECT task_key FROM task_index WHERE site=? AND shape_key=?)", (site, site, key))
         _event(c, site, None, "script_patched", json.dumps({"shape": key, "path": path}))
+    return True
 
 
 @_retry
-def save_compiled(site: str, task_text: str, entry: dict) -> None:
+def save_compiled(site: str, task_text: str, entry: dict, expected_code_sha: str | None = None,
+                  expected_binding: dict | None = None) -> bool:
+    """Store an HTTP replay only while it is bound to the exact valid indexed binding it was compiled
+    from: shape key, canonical params, script hash, binding map version and verified answer signature.
+    A compile finished after a concurrent rebind is refused instead of overwriting the new binding's row."""
+    expected = None
+    if expected_binding is not None:
+        try:
+            exp_sig = expected_binding["sig_json"] if "sig_json" in expected_binding else expected_binding["answer_sig"]
+            expected = (expected_binding["shape_key"], expected_binding["params"],
+                        expected_binding["code_sha"], expected_binding["map_version"], exp_sig)
+        except (KeyError, TypeError):
+            return False
+    task_key = _task_key(task_text)
     with tx() as c:
-        upsert(c, "compiled", {"site": site, "task_key": _task_key(task_text),
+        # Lock in the same shape -> task order as index_task. The first task read only discovers the shape key;
+        # the binding is re-read under FOR UPDATE after the shape is locked.
+        if isinstance(c, PG):
+            first = c.execute("SELECT shape_key FROM task_index WHERE site=? AND task_key=?",
+                              (site, task_key)).fetchone()
+        else:
+            c.execute("BEGIN IMMEDIATE")
+            first = c.execute("SELECT shape_key FROM task_index WHERE site=? AND task_key=?",
+                              (site, task_key)).fetchone()
+        if not first:
+            return False
+        q = "SELECT code, map_version FROM shapes WHERE site=? AND shape_key=?"
+        if isinstance(c, PG):
+            s = c.execute(q + " FOR UPDATE", (site, first[0])).fetchone()
+        else:
+            s = c.execute(q, (site, first[0])).fetchone()
+        if not s:
+            return False
+        code, shape_mv = s
+        q = ("SELECT shape_key, params_json, code_sha, map_version, answer_sig_json FROM task_index "
+             "WHERE site=? AND task_key=?")
+        if isinstance(c, PG):
+            t = c.execute(q + " FOR UPDATE", (site, task_key)).fetchone()
+        else:
+            t = c.execute(q, (site, task_key)).fetchone()
+        if not t or t[0] != first[0]:
+            return False
+        task_shape, params_json, task_sha, task_mv, task_sig = t
+        active = c.execute("SELECT version FROM active WHERE site=?", (site,)).fetchone()
+        active_mv = active[0] if active else None
+        if not _index_binding_valid(shape_mv, code, task_mv, task_sha, active_mv):
+            return False
+        if expected_code_sha is not None and task_sha != expected_code_sha:
+            return False
+        if expected is not None:
+            exp_shape, exp_params, exp_sha, exp_mv, exp_sig = expected
+            if isinstance(exp_params, str) or exp_params is None:
+                exp_params = _params_from_json(exp_params)
+            if (task_shape != exp_shape or _params_from_json(params_json) != exp_params
+                    or task_sha != exp_sha or task_mv != exp_mv
+                    or canonical_sig_json(task_sig) != canonical_sig_json(exp_sig)):
+                return False
+        params_json = canonical_params_json(_params_from_json(params_json))
+        upsert(c, "compiled", {"site": site, "task_key": task_key,
                                "entry_json": json.dumps(entry, ensure_ascii=False),
-                               "map_version": active_version(site), "made_at": now()})
+                               "map_version": task_mv, "made_at": now(), "code_sha": task_sha,
+                               "shape_key": task_shape, "params_json": params_json,
+                               "binding_sha": binding_sha(task_shape, params_json, task_sha, task_mv, task_sig)})
+    return True
 
 
-def compiled_for(site: str, task_text: str) -> dict | None:
-    """An enabled HTTP replay for this exact task on the active map version."""
+def compiled_for(site: str, task_text: str, expected_binding_sha: str | None = None) -> dict | None:
+    """An enabled HTTP replay for this exact task only while the compiled row still carries the current
+    valid indexed binding exactly: shape key, params, script hash, binding map version and answer signature.
+    With expected_binding_sha, a row for any other binding is invisible to a replay that started earlier."""
     c = conn()
-    r = c.execute("SELECT x.entry_json, x.uses FROM compiled x JOIN active a ON a.site=x.site AND a.version=x.map_version "
+    r = c.execute("SELECT x.entry_json, x.uses, x.code_sha, x.shape_key, x.params_json, x.binding_sha, x.map_version, "
+                  "t.shape_key, t.params_json, t.code_sha, t.map_version, t.answer_sig_json, "
+                  "s.code, s.map_version, a.version "
+                  "FROM compiled x JOIN task_index t ON t.site=x.site AND t.task_key=x.task_key "
+                  "JOIN shapes s ON s.site=t.site AND s.shape_key=t.shape_key "
+                  "LEFT JOIN active a ON a.site=t.site "
                   "WHERE x.site=? AND x.task_key=? AND x.disabled=0", (site, _task_key(task_text))).fetchone()
-    return r and {**json.loads(r[0]), "uses": r[1]}
+    if not r:
+        return None
+    (entry_json, uses, compiled_sha, compiled_shape, compiled_params, compiled_binding, compiled_mv,
+     task_shape, task_params, task_sha, task_mv, task_sig, code, shape_mv, active_mv) = r
+    if compiled_sha is None or compiled_sha != task_sha:
+        return None
+    if compiled_shape != task_shape or compiled_mv != task_mv:
+        return None
+    if _params_from_json(compiled_params) != _params_from_json(task_params):
+        return None
+    current_binding = binding_sha(task_shape, task_params, task_sha, task_mv, task_sig)
+    if compiled_binding != current_binding:
+        return None
+    if expected_binding_sha is not None and current_binding != expected_binding_sha:
+        return None
+    if not _index_binding_valid(shape_mv, code, task_mv, task_sha, active_mv):
+        return None
+    return {**json.loads(entry_json), "uses": uses}
 
 
 @_retry
-def compiled_used(site: str, task_text: str, canary: bool | None = None) -> None:
-    """canary None = plain use; True = canary agreed; False = canary disagreed (disables the row)."""
+def compiled_used(site: str, task_text: str, canary: bool | None = None,
+                  expected_binding_sha: str | None = None) -> bool:
+    """canary None = plain use; True = canary agreed; False = canary disagreed (disables the row).
+    With expected_binding_sha the counters never move a row installed by a concurrent rebind."""
     col = {None: "uses = uses + 1", True: "uses = uses + 1, canary_ok = canary_ok + 1",
            False: "canary_fail = canary_fail + 1, disabled = 1"}[canary]
+    q = f"UPDATE compiled SET {col} WHERE site=? AND task_key=?"
+    params = [site, _task_key(task_text)]
+    if expected_binding_sha is not None:
+        q += " AND binding_sha=?"
+        params.append(expected_binding_sha)
     with tx() as c:
-        c.execute(f"UPDATE compiled SET {col} WHERE site=? AND task_key=?", (site, _task_key(task_text)))
+        updated = c.execute(q, params).rowcount
+    return updated == 1
 
 
 # --- bench / eval rows ------------------------------------------------------------------------------------------------

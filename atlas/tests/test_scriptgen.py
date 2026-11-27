@@ -60,11 +60,14 @@ def test_grounding_rejects_subdomain_of_same_registrable_site():
 
 def test_verified_script_cache_is_tied_to_active_version(tmp_path, monkeypatch):
     monkeypatch.setattr(store, "DB", tmp_path / "t.db")
+    monkeypatch.setattr(store, "SCRIPT_CACHE", tmp_path / "cache")
     c = store.conn()
     c.execute("INSERT INTO active VALUES ('s.org', 3, 'now', 'test')")
     c.commit()
-    store.save_verified_script("s.org", "Open  the Docs", "/x.py")
-    assert store.verified_script("s.org", "open the docs") == "/x.py"
+    script = tmp_path / "x.py"
+    script.write_text("def run(page):\n    return 'x'\n", encoding="utf-8")
+    store.save_verified_script("s.org", "Open  the Docs", str(script))
+    assert store.verified_script("s.org", "open the docs") is not None
     c.execute("UPDATE active SET version=4 WHERE site='s.org'")  # re-map / heal -> old scripts are not reused
     c.commit()
     assert store.verified_script("s.org", "open the docs") is None
@@ -163,8 +166,9 @@ def _patch_env(monkeypatch, tmp_path):
     monkeypatch.setattr(sg, "reuse_check", lambda *a, **k: None)
     monkeypatch.setattr(sg, "_verify", lambda *a, **k: {"verdict": "pass", "answer_span": ""})
     monkeypatch.setattr(store, "update_shape_script", lambda *a: calls.append(a))
-    run_fn = lambda p, pa: {"answer": "Template Mixins", "final_url": "https://dlang.org/spec/template-mixin.html",
-                            "final_text": "Template Mixins"}
+    def run_fn(p, pa):
+        return {"answer": "Template Mixins", "final_url": "https://dlang.org/spec/template-mixin.html",
+                "final_text": "Template Mixins"}
     entry = {"path": str(src), "key": "k1", "fixed": {}}
     task = {"task": "On dlang.org open the chapter on template mixins", "id": "t"}
     return sg, calls, run_fn, entry, task
@@ -204,3 +208,163 @@ def test_verifier_drops_a_quoted_label_from_the_value():
 def test_writer_does_not_end_on_a_search_result_url():
     from atlas import scriptgen as sg
     assert "A search-result URL is not that page" in sg.WRITER
+
+
+def test_zero_call_exact_replay_does_not_rewrite_a_newer_binding(monkeypatch, tmp_path):
+    """The exact replay already started from a valid binding. If the task is corrected to item B while
+    that replay is in flight, accepting the old replay must not index it back to item A."""
+    import json
+
+    from atlas import scriptgen as sg
+
+    monkeypatch.setattr(store, "DB", tmp_path / "t.db")
+    monkeypatch.setattr(store, "DB_URL", None)
+    monkeypatch.setattr(store, "SCRIPT_CACHE", tmp_path / "cache")
+    monkeypatch.setenv("ATLAS_HTTP", "0")
+    site = "s.org"
+    c = store.conn()
+    c.execute("INSERT INTO active VALUES (?, 1, 'now', 'test')", (site,))
+    c.commit()
+    c.close()
+    monkeypatch.setattr(store, "get", lambda s, v=None: {"site": s, "base_url": "https://s.org/", "version": 1})
+
+    task_text = "Price of the item?"
+    script = tmp_path / "shape.py"
+    script.write_text("def run(page, params):\n    return params['item']\n", encoding="utf-8")
+    key = store.save_shape(site, "price of {item}", "book", {"item": "A"}, str(script), {}, task_text)
+    store.index_task(site, task_text, key, {"item": "A"}, {})
+
+    def execute(path, **kwargs):
+        store.index_task(site, task_text, key, {"item": "B"}, {})  # a newer verified correction lands mid-replay
+        return {"answer": "£1", "final_url": "https://s.org/item", "final_text": "£1", "error": None}
+
+    monkeypatch.setattr(sg, "execute", execute)
+    monkeypatch.setattr(sg, "reuse_check", lambda *args, **kwargs: None)
+    task = {"id": "t", "site": site, "start_url": "https://s.org/", "task": task_text}
+    got = sg.solve_script(task, "fake", reuse=True, legacy=False)
+    assert got["verified"] and got["reuse"] == "exact" and got["llm_calls"] == 0
+    row = store.conn().execute("SELECT params_json FROM task_index WHERE site=? AND task_key=?",
+                               (site, task_text.lower())).fetchone()
+    assert json.loads(row[0]) == {"item": "B"}
+
+
+def test_http_replay_never_uses_a_compile_from_a_newer_binding(monkeypatch, tmp_path):
+    """A stale exact-replay binding must not pick up the compiled row installed after a signature correction."""
+    from atlas import scriptgen as sg
+
+    monkeypatch.setattr(store, "DB", tmp_path / "t.db")
+    monkeypatch.setattr(store, "DB_URL", None)
+    monkeypatch.setattr(store, "SCRIPT_CACHE", tmp_path / "cache")
+    c = store.conn()
+    c.execute("INSERT INTO active VALUES ('s.org', 1, 'now', 'test')")
+    c.commit()
+    c.close()
+    task_text = "What colour is the swatch?"
+    script = tmp_path / "shape.py"
+    script.write_text("def run(page, params):\n    return params['name']\n", encoding="utf-8")
+    old_sig = {"kind": "text", "fix": {"trim": ["Color ", ""], "verify_always": False}}
+    new_sig = {"kind": "text", "fix": {"wrap": None, "verify_always": False}}
+    key = store.save_shape("s.org", "colour of {name}", "swatch", {"name": "blue"}, str(script), old_sig, task_text)
+    store.index_task("s.org", task_text, key, {"name": "blue"}, old_sig)
+    ix_old = store.indexed_task("s.org", task_text)
+    assert store.save_compiled("s.org", task_text, {"url": "https://s.org/old"},
+                               expected_binding=sg.compile_binding(ix_old)) is True
+
+    monkeypatch.setattr(sg.compiled, "replay", lambda cx: {
+        "answer": "Blue", "error": None, "final_url": "https://s.org/blue", "final_text": "Blue"})
+    monkeypatch.setattr(sg, "reuse_check", lambda *a, **k: None)
+    out = {"errors": []}
+    assert sg._http_replay({"task": task_text}, "s.org", None, ix_old, out, lambda *a: None)["answer"] == "Blue"
+
+    assert store.index_task("s.org", task_text, key, {"name": "blue"}, new_sig) is True
+    assert store.save_compiled("s.org", task_text, {"url": "https://s.org/new"}) is True
+
+    def replay(cx):
+        pytest.fail(f"stale binding mixed into compiled row {cx}")
+
+    monkeypatch.setattr(sg.compiled, "replay", replay)
+    out = {"errors": []}
+    assert sg._http_replay({"task": task_text}, "s.org", None, ix_old, out, lambda *a: None) is None
+    assert out["errors"] == []
+
+
+def _http_exact_world(monkeypatch, tmp_path, uses):
+    from atlas import scriptgen as sg
+
+    script = tmp_path / "exact.py"
+    script.write_text("def run(page, params):\n    return 'x'\n", encoding="utf-8")
+    ix = {"key": "k", "shape": "exact shape", "params": {}, "path": str(script), "fixed": {},
+          "answer_sig": {"kind": "text"}, "task_answer_sig": {"kind": "text"},
+          "shape_code_sha": "sha", "shape_map_version": 1, "task_map_version": 1}
+    expected = sg.exact_binding_sha(ix)
+    seen = {}
+
+    def compiled_for(site, text, expected_binding_sha=None):
+        seen["lookup"] = expected_binding_sha
+        return {"uses": uses}
+
+    def compiled_used(site, text, canary=None, expected_binding_sha=None):
+        seen["used"] = (canary, expected_binding_sha)
+        return True
+
+    monkeypatch.setattr(store, "get", lambda site: {"site": site, "base_url": "https://s.org/", "version": 1})
+    monkeypatch.setattr(store, "indexed_task", lambda site, text: ix)
+    monkeypatch.setattr(store, "compiled_for", compiled_for)
+    monkeypatch.setattr(store, "compiled_used", compiled_used)
+    monkeypatch.setattr(store, "shape_used", lambda *a: None)
+    monkeypatch.setattr(sg, "reuse_check", lambda *a, **k: None)
+    monkeypatch.setattr(sg.compiled, "replay", lambda cx: {
+        "answer": "x", "error": None, "final_url": "https://s.org/x", "final_text": "x"})
+    return sg, ix, expected, seen
+
+
+def test_http_replay_pins_lookup_and_plain_use_accounting_to_the_indexed_binding(monkeypatch, tmp_path):
+    sg, ix, expected, seen = _http_exact_world(monkeypatch, tmp_path, uses=0)
+    monkeypatch.setattr(sg, "execute", lambda *a, **k: pytest.fail("HTTP replay should have completed"))
+    task = {"id": "t", "site": "s.org", "start_url": "https://s.org/", "task": "Exact?"}
+    got = sg.solve_script(task, "fake", reuse=True, legacy=False)
+    assert got["reuse"] == "exact_http" and got["answer"] == "x"
+    assert seen == {"lookup": expected, "used": (None, expected)}
+
+
+def test_http_canary_accounting_is_pinned_to_the_indexed_binding(monkeypatch, tmp_path):
+    from atlas import compiled as compiled_replay
+
+    sg, ix, expected, seen = _http_exact_world(monkeypatch, tmp_path, uses=compiled_replay.CANARY_EVERY - 1)
+    monkeypatch.setattr(sg, "execute", lambda *a, **k: {
+        "answer": "x", "error": None, "final_url": "https://s.org/x", "final_text": "x", "run_s": 0.1})
+    task = {"id": "t", "site": "s.org", "start_url": "https://s.org/", "task": "Exact?"}
+    got = sg.solve_script(task, "fake", reuse=True, legacy=False)
+    assert got["reuse"] == "exact" and got["canary"] is True
+    assert seen == {"lookup": expected, "used": (True, expected)}
+
+
+def test_legacy_exact_replay_without_db_source_does_not_execute_the_mutable_path(monkeypatch, tmp_path):
+    from atlas import scriptgen as sg
+
+    monkeypatch.setattr(store, "DB", tmp_path / "t.db")
+    monkeypatch.setattr(store, "DB_URL", None)
+    monkeypatch.setattr(store, "SCRIPT_CACHE", tmp_path / "cache")
+    c = store.conn()
+    c.execute("INSERT INTO active VALUES ('s.org', 1, 'now', 'test')")
+    c.commit()
+    c.close()
+    monkeypatch.setattr(store, "get", lambda site: {"site": site, "base_url": "https://s.org/", "version": 1})
+    monkeypatch.setattr(sg, "map_context", lambda *a: "MAP")
+    script = tmp_path / "legacy.py"
+    script.write_text("def run(page):\n    return 'mutable'\n", encoding="utf-8")
+    task = {"id": "t", "site": "s.org", "start_url": "https://s.org/", "task": "Open the docs"}
+    store.save_verified_script("s.org", task["task"], str(script))
+    c = store.conn()
+    c.execute("UPDATE scripts SET code=NULL WHERE site=? AND task_key=?", ("s.org", store._task_key(task["task"])))
+    c.commit()
+    c.close()
+
+    monkeypatch.setattr(sg, "execute", lambda *a, **k: pytest.fail("mutable legacy path was executed"))
+
+    def no_model(*a, **k):
+        raise RuntimeError("model fallback reached")
+
+    monkeypatch.setattr(sg.llm, "call", no_model)
+    with pytest.raises(RuntimeError, match="model fallback reached"):
+        sg.solve_script(task, "fake", reuse=True, legacy=True)

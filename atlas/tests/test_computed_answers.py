@@ -499,17 +499,20 @@ def test_computed_binding_skips_and_invalidates_compiled_http(tmp_path, monkeypa
     c = store.conn()
     c.execute("INSERT INTO active VALUES (?, 1, 'now', 'test')", (site,))
     c.commit()
-    store.save_compiled(site, task_text, {"url": "https://example.test/items", "answer": "1"})
+    script = tmp_path / "computed_script.py"
+    script.write_text("def run(page, params):\n    return '1'\n", encoding="utf-8")
+    base_key = store.save_shape(site, "sum item prices", None, {}, str(script), {}, task_text)
+    store.index_task(site, task_text, base_key, {}, {})
+    assert store.save_compiled(site, task_text, {"url": "https://example.test/items", "answer": "1"}) is True
     assert store.compiled_for(site, task_text)
 
     sig = {"requires_evidence": True, "computation_op": "sum"}
-    store.index_task(site, task_text, "shape-key", {}, sig)
+    store.index_task(site, task_text, base_key, {}, sig)
     assert store.compiled_for(site, task_text) is None
 
-    script = tmp_path / "computed_script.py"
-    script.write_text("def run(page, params):\n    return '1'\n", encoding="utf-8")
     shape_task = "sum prices for a shape save"
-    store.save_compiled(site, shape_task, {"url": "https://example.test/items", "answer": "1"})
+    store.index_task(site, shape_task, base_key, {}, {})
+    assert store.save_compiled(site, shape_task, {"url": "https://example.test/items", "answer": "1"}) is True
     assert store.compiled_for(site, shape_task)
     store.save_shape(site, "sum item prices", None, {}, str(script), sig, shape_task)
     assert store.compiled_for(site, shape_task) is None
@@ -530,8 +533,12 @@ def test_shape_reuse_persists_accepted_computation_contract(tmp_path, monkeypatc
     shape_sig = sg.answer_sig("1")  # a pre-computed-answers shape signature: no evidence contract yet
     key = store.save_shape(site, "count cheap mystery books in {section}", None, {"section": "Mystery"},
                            str(script), shape_sig, shape_task)
-    store.save_compiled(site, task_text, {"url": computed_server.url + "/inventory", "answer": "1"})
-    assert store.compiled_for(site, task_text)
+    c = store.conn()
+    store.upsert(c, "compiled", {"site": site, "task_key": store._task_key(task_text),
+                                 "entry_json": '{"url": "' + computed_server.url + '/inventory", "answer": "1"}',
+                                 "map_version": 1, "made_at": "now", "disabled": 0})
+    c.commit()
+    c.close()
 
     url = computed_server.url + "/inventory"
 

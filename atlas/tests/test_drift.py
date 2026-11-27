@@ -9,6 +9,7 @@ Fake model, fake browser, fake HTTP: no spend, no network. Fixture HTML lives in
    gates the replay, and the verifier still checks the answer.
 3. A refused replay gets ONE patch call that may replace, insert or prepend steps.
 """
+import hashlib
 import threading
 import time
 from pathlib import Path
@@ -309,6 +310,17 @@ def test_moved_domain_finds_and_retargets_the_script(world, tmp_path):
     assert sh and new_site in Path(sh[0]["path"]).read_text()
 
 
+def test_moved_domain_does_not_borrow_a_stale_task_index(world, monkeypatch):
+    old_key = world.seed()
+    with store.tx() as c:
+        c.execute("UPDATE active SET version=2 WHERE site=?", (SITE,))
+    monkeypatch.setattr(store, "active_version", lambda site: 2 if site == SITE else None)
+    assert world.seed(slots={"title": "Another Book"}, task="What does the book 'Another Book' cost?") == old_key
+
+    new_site = "books-new.test"
+    assert drift.intent_candidate(world.task(EX, site=new_site), new_site, []) == (None, {}, "", "")
+
+
 def test_moved_domain_wrong_match_falls_through(world):
     """A similar task on an unrelated site must not borrow the script: preflight sees a different
     page and the task falls through to automap + write, never returning the wrong answer."""
@@ -383,3 +395,23 @@ def test_skeleton_tokens_tolerate_an_inserted_banner():
     a = drift.skeleton_tokens((FIX / "book_v1.html").read_text())
     b = drift.skeleton_tokens((FIX / "book_banner.html").read_text())
     assert drift.overlap(b, a) >= 0.7       # one inserted div does not break the fingerprint
+
+
+def test_scriptgen_indexes_with_the_verified_shape_identity(world, monkeypatch):
+    """A shape reuse passes the script hash/map version it actually ran into index_task."""
+    world.seed()
+    real_index_task = store.index_task
+    calls = []
+
+    def spy(*args, **kwargs):
+        calls.append(kwargs)
+        return real_index_task(*args, **kwargs)
+
+    monkeypatch.setattr(store, "index_task", spy)
+    got = sg.solve_script(world.task("What does the book 'Tipping the Velvet' cost?"), "fake", reuse=True)
+    assert got["verified"] and got["reuse"] == "shape"
+    row = store.conn().execute("SELECT code, map_version FROM shapes WHERE site=? AND shape_key=?",
+                               (SITE, got["shape_key"])).fetchone()
+    assert calls
+    assert calls[-1]["expected_code_sha"] == hashlib.sha256(row[0].encode("utf-8")).hexdigest()
+    assert calls[-1]["expected_map_version"] == row[1] == 1

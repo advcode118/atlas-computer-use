@@ -472,7 +472,9 @@ def test_moved_host_numeric_value_does_not_match_inside_signed_number(monkeypatc
              "example_task": old_task, "path": str(path)}
     monkeypatch.setattr(store, "all_indexed", lambda: [
         {"site": "old.example.com", "task_key": old_task, "shape_key": "k", "params": {"threshold": "5"}}])
-    monkeypatch.setattr(store, "shapes_for", lambda site: [shape] if site == "old.example.com" else [])
+    monkeypatch.setattr(store, "indexed_task", lambda site, key: (
+        {**shape, "params": {"threshold": "5"}} if site == "old.example.com" and key == old_task else None
+    ))
     hit, _, _, _ = drift.intent_candidate({"task": new_task}, "new.example.com", [])
     assert hit is None
 
@@ -591,7 +593,10 @@ def test_moved_host_lookup_requires_same_login_state_and_a_different_bare_host(m
 
     def hit(src_site, new_site):
         monkeypatch.setattr(store, "all_indexed", lambda: [row(src_site)])
-        monkeypatch.setattr(store, "shapes_for", lambda site: [_moved_host_shape(path)] if site == src_site else [])
+        monkeypatch.setattr(store, "indexed_task", lambda site, key: (
+            {**_moved_host_shape(path), "params": {"title": "Dune"}}
+            if site == src_site and key == task_text else None
+        ))
         return drift.intent_candidate({"task": task_text}, new_site, [])[0]
 
     assert hit("old.example.com", "new.example.com") is not None
@@ -609,6 +614,8 @@ def test_ambiguous_local_shape_tie_abstains_without_moved_host_fallthrough(monke
     shapes = [{**_moved_host_shape(path), "key": "a"}, {**_moved_host_shape(path), "key": "b"}]
     monkeypatch.setattr(store, "all_indexed", lambda: [
         {"site": "old.example.com", "task_key": task_text, "shape_key": "k", "params": {"title": "Emma"}}])
-    monkeypatch.setattr(store, "shapes_for", lambda site: [_moved_host_shape(path)])
+    monkeypatch.setattr(store, "indexed_task", lambda site, key: (
+        {**_moved_host_shape(path), "params": {"title": "Emma"}}
+    ))
     hit, _, mode, _ = drift.intent_candidate({"task": task_text}, "new.example.com", shapes)
     assert hit is None and mode == ""
