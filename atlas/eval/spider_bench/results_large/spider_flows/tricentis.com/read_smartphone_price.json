@@ -1,0 +1,14 @@
+{
+  "version": 1,
+  "domain": "tricentis.com",
+  "action": "read_smartphone_price",
+  "description": "Read the current selling price of the Smartphone product.",
+  "inputs": {},
+  "steps": [
+    {
+      "op": "goto",
+      "url": "https://demowebshop.tricentis.com/smartphone"
+    }
+  ],
+  "results_selector": "div.product-essential h1"
+}

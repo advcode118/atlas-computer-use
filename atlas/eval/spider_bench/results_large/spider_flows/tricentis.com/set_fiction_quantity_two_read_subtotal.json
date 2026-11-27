@@ -1,0 +1,71 @@
+{
+  "version": 1,
+  "domain": "tricentis.com",
+  "action": "set_fiction_quantity_two_read_subtotal",
+  "description": "Start from an empty shopping cart (remove existing items if any), add Fiction to the cart, open the cart, change Fiction quantity to 2 and update the cart, then return the shown Sub-Total. Do not check out.",
+  "kind": "write",
+  "inputs": {},
+  "steps": [
+    {
+      "op": "goto",
+      "url": "https://demowebshop.tricentis.com"
+    },
+    {
+      "op": "click",
+      "target": [
+        {
+          "method": "get_by_role",
+          "args": [
+            "link"
+          ],
+          "kwargs": {
+            "name": "Books",
+            "exact": true
+          }
+        },
+        {
+          "method": "nth",
+          "args": [
+            0
+          ]
+        }
+      ]
+    },
+    {
+      "op": "click",
+      "target": [
+        {
+          "method": "get_by_role",
+          "args": [
+            "button"
+          ],
+          "kwargs": {
+            "name": "Add to cart",
+            "exact": true
+          }
+        },
+        {
+          "method": "nth",
+          "args": [
+            1
+          ]
+        }
+      ]
+    },
+    {
+      "op": "click",
+      "target": [
+        {
+          "method": "get_by_role",
+          "args": [
+            "link"
+          ],
+          "kwargs": {
+            "name": "Shopping cart (0)",
+            "exact": true
+          }
+        }
+      ]
+    }
+  ]
+}

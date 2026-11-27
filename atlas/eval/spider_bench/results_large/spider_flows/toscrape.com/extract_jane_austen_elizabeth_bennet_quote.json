@@ -1,0 +1,61 @@
+{
+  "version": 1,
+  "domain": "toscrape.com",
+  "action": "extract_jane_austen_elizabeth_bennet_quote",
+  "description": "Select author Jane Austen then tag elizabeth-bennet, submit Search, and return the full text of the resulting quote",
+  "inputs": {},
+  "steps": [
+    {
+      "op": "goto",
+      "url": "https://quotes.toscrape.com/search.aspx"
+    },
+    {
+      "op": "select",
+      "target": [
+        {
+          "method": "get_by_role",
+          "args": [
+            "combobox"
+          ],
+          "kwargs": {
+            "name": "Author",
+            "exact": true
+          }
+        }
+      ],
+      "value": "Jane Austen"
+    },
+    {
+      "op": "select",
+      "target": [
+        {
+          "method": "get_by_role",
+          "args": [
+            "combobox"
+          ],
+          "kwargs": {
+            "name": "Tag",
+            "exact": true
+          }
+        }
+      ],
+      "value": "elizabeth-bennet"
+    },
+    {
+      "op": "click",
+      "target": [
+        {
+          "method": "get_by_role",
+          "args": [
+            "button"
+          ],
+          "kwargs": {
+            "name": "Search",
+            "exact": true
+          }
+        }
+      ]
+    }
+  ],
+  "results_selector": "div.container div.quote"
+}

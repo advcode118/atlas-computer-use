@@ -1,0 +1,14 @@
+{
+  "version": 1,
+  "domain": "toscrape.com",
+  "action": "get_pablo_neruda_birthplace",
+  "description": "Read Pablo Neruda's date of birth and birthplace from his author page",
+  "inputs": {},
+  "steps": [
+    {
+      "op": "goto",
+      "url": "https://quotes.toscrape.com/author/Pablo-Neruda/"
+    }
+  ],
+  "results_selector": "div.author-details h3.author-title"
+}

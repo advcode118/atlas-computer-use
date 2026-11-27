@@ -1,0 +1,33 @@
+{
+  "version": 1,
+  "domain": "scrapethissite.com",
+  "action": "read_country_population_details",
+  "description": "Extract full text of country containers including population numbers, not just country headings. Need population numeric values of Ireland and Portugal.",
+  "inputs": {},
+  "steps": [
+    {
+      "op": "goto",
+      "url": "https://www.scrapethissite.com/pages/simple/"
+    },
+    {
+      "op": "goto",
+      "url": "https://www.scrapethissite.com/pages/simple/"
+    },
+    {
+      "op": "click",
+      "target": [
+        {
+          "method": "get_by_role",
+          "args": [
+            "heading"
+          ],
+          "kwargs": {
+            "name": "Ireland",
+            "exact": true
+          }
+        }
+      ]
+    }
+  ],
+  "results_selector": "div.col-md-4.country h3.country-name"
+}

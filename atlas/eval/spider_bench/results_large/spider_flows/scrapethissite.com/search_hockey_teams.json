@@ -1,0 +1,21 @@
+{
+  "version": 1,
+  "domain": "scrapethissite.com",
+  "action": "search_hockey_teams",
+  "description": "Search hockey teams for Red Wings and read all matching years and wins",
+  "inputs": {
+    "query": {
+      "marker": true,
+      "examples": [
+        "Red Wings"
+      ]
+    }
+  },
+  "steps": [
+    {
+      "op": "goto",
+      "url": "https://www.scrapethissite.com/pages/forms/?q={{query}}"
+    }
+  ],
+  "results_selector": "div.container tr.team"
+}

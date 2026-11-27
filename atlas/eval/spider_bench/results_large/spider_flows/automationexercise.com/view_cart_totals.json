@@ -1,0 +1,13 @@
+{
+  "version": 1,
+  "domain": "automationexercise.com",
+  "action": "view_cart_totals",
+  "description": "View the cart and return each product name, quantity and line total.",
+  "inputs": {},
+  "steps": [
+    {
+      "op": "goto",
+      "url": "https://automationexercise.com/view_cart"
+    }
+  ]
+}

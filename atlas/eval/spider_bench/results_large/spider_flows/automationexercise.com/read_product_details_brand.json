@@ -1,0 +1,71 @@
+{
+  "version": 1,
+  "domain": "automationexercise.com",
+  "action": "read_product_details_brand",
+  "description": "Search for Rose Pink Embroidered Maxi Dress, open its product details, and return the Brand field value.",
+  "inputs": {
+    "product_name": {
+      "marker": true,
+      "examples": [
+        "Rose Pink Embroidered Maxi Dress"
+      ]
+    }
+  },
+  "steps": [
+    {
+      "op": "goto",
+      "url": "https://automationexercise.com/products"
+    },
+    {
+      "op": "fill",
+      "target": [
+        {
+          "method": "get_by_role",
+          "args": [
+            "textbox"
+          ],
+          "kwargs": {
+            "name": "Search Product",
+            "exact": true
+          }
+        }
+      ],
+      "value": "{{product_name}}"
+    },
+    {
+      "op": "click",
+      "target": [
+        {
+          "method": "get_by_role",
+          "args": [
+            "button"
+          ],
+          "kwargs": {
+            "name": "\uf002",
+            "exact": true
+          }
+        }
+      ]
+    },
+    {
+      "op": "click",
+      "target": [
+        {
+          "method": "get_by_role",
+          "args": [
+            "link"
+          ],
+          "kwargs": {
+            "name": "\uf0fe View Product",
+            "exact": true
+          }
+        }
+      ]
+    },
+    {
+      "op": "goto",
+      "url": "https://automationexercise.com/product_details/38"
+    }
+  ],
+  "results_selector": "div.product-information p"
+}

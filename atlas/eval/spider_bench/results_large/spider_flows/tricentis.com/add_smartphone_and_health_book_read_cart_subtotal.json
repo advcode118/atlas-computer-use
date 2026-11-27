@@ -1,0 +1,134 @@
+{
+  "version": 1,
+  "domain": "tricentis.com",
+  "action": "add_smartphone_and_health_book_read_cart_subtotal",
+  "description": "Starting with an empty shopping cart, add one Smartphone and one Health Book, then open the cart and read its Sub-Total without checking out.",
+  "kind": "write",
+  "inputs": {},
+  "steps": [
+    {
+      "op": "goto",
+      "url": "https://demowebshop.tricentis.com"
+    },
+    {
+      "op": "click",
+      "target": [
+        {
+          "method": "get_by_role",
+          "args": [
+            "link"
+          ],
+          "kwargs": {
+            "name": "Electronics",
+            "exact": true
+          }
+        },
+        {
+          "method": "nth",
+          "args": [
+            0
+          ]
+        }
+      ]
+    },
+    {
+      "op": "click",
+      "target": [
+        {
+          "method": "get_by_role",
+          "args": [
+            "link"
+          ],
+          "kwargs": {
+            "name": "Cell phones",
+            "exact": true
+          }
+        },
+        {
+          "method": "nth",
+          "args": [
+            0
+          ]
+        }
+      ]
+    },
+    {
+      "op": "click",
+      "target": [
+        {
+          "method": "get_by_role",
+          "args": [
+            "button"
+          ],
+          "kwargs": {
+            "name": "Add to cart",
+            "exact": true
+          }
+        },
+        {
+          "method": "nth",
+          "args": [
+            0
+          ]
+        }
+      ]
+    },
+    {
+      "op": "click",
+      "target": [
+        {
+          "method": "get_by_role",
+          "args": [
+            "link"
+          ],
+          "kwargs": {
+            "name": "Books",
+            "exact": true
+          }
+        },
+        {
+          "method": "nth",
+          "args": [
+            0
+          ]
+        }
+      ]
+    },
+    {
+      "op": "click",
+      "target": [
+        {
+          "method": "get_by_role",
+          "args": [
+            "button"
+          ],
+          "kwargs": {
+            "name": "Add to cart",
+            "exact": true
+          }
+        },
+        {
+          "method": "nth",
+          "args": [
+            2
+          ]
+        }
+      ]
+    },
+    {
+      "op": "click",
+      "target": [
+        {
+          "method": "get_by_role",
+          "args": [
+            "link"
+          ],
+          "kwargs": {
+            "name": "Shopping cart (0)",
+            "exact": true
+          }
+        }
+      ]
+    }
+  ]
+}

@@ -1,0 +1,65 @@
+{
+  "version": 1,
+  "domain": "webscraper.io",
+  "action": "count_touch_phone_products",
+  "description": "Count the total number of products listed under Phones > Touch across all pagination pages.",
+  "inputs": {},
+  "steps": [
+    {
+      "op": "goto",
+      "url": "https://webscraper.io/test-sites/e-commerce/static"
+    },
+    {
+      "op": "click",
+      "target": [
+        {
+          "method": "get_by_role",
+          "args": [
+            "link"
+          ],
+          "kwargs": {
+            "name": "Navigation category",
+            "exact": true
+          }
+        },
+        {
+          "method": "nth",
+          "args": [
+            1
+          ]
+        }
+      ]
+    },
+    {
+      "op": "click",
+      "target": [
+        {
+          "method": "get_by_role",
+          "args": [
+            "link"
+          ],
+          "kwargs": {
+            "name": "Navigation subcategory",
+            "exact": true
+          }
+        }
+      ]
+    },
+    {
+      "op": "click",
+      "target": [
+        {
+          "method": "get_by_role",
+          "args": [
+            "link"
+          ],
+          "kwargs": {
+            "name": "Next \u00bb",
+            "exact": true
+          }
+        }
+      ]
+    }
+  ],
+  "results_selector": "div.product-wrapper.card-body a.title"
+}

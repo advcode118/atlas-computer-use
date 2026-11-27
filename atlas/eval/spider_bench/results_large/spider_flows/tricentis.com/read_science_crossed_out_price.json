@@ -1,0 +1,14 @@
+{
+  "version": 1,
+  "domain": "tricentis.com",
+  "action": "read_science_crossed_out_price",
+  "description": "Read the numeric old crossed-out price for Science from its product details page, not the list of product links",
+  "inputs": {},
+  "steps": [
+    {
+      "op": "goto",
+      "url": "https://demowebshop.tricentis.com/science"
+    }
+  ],
+  "results_selector": "div.product-essential div.prices"
+}

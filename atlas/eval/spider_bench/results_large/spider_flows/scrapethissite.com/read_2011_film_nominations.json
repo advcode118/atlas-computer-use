@@ -1,0 +1,33 @@
+{
+  "version": 1,
+  "domain": "scrapethissite.com",
+  "action": "read_2011_film_nominations",
+  "description": "Read films for 2011 including each film's number of nominations",
+  "inputs": {},
+  "steps": [
+    {
+      "op": "goto",
+      "url": "https://www.scrapethissite.com/pages/ajax-javascript/"
+    },
+    {
+      "op": "click",
+      "target": [
+        {
+          "method": "get_by_role",
+          "args": [
+            "link"
+          ],
+          "kwargs": {
+            "name": "2011",
+            "exact": true
+          }
+        }
+      ]
+    },
+    {
+      "op": "press",
+      "key": "Tab"
+    }
+  ],
+  "results_selector": "div.col-md-12 td.film-title"
+}

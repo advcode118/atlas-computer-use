@@ -1,0 +1,14 @@
+{
+  "version": 1,
+  "domain": "toscrape.com",
+  "action": "read_j_m_barrie_birthplace",
+  "description": "Read J. M. Barrie's birthplace from the Born line of his author page",
+  "inputs": {},
+  "steps": [
+    {
+      "op": "goto",
+      "url": "https://quotes.toscrape.com/author/J-M-Barrie/"
+    }
+  ],
+  "results_selector": "div.author-details h3.author-title"
+}

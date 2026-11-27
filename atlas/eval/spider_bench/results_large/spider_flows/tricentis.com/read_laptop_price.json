@@ -1,0 +1,14 @@
+{
+  "version": 1,
+  "domain": "tricentis.com",
+  "action": "read_laptop_price",
+  "description": "Read the current price of the 14.1-inch Laptop product",
+  "inputs": {},
+  "steps": [
+    {
+      "op": "goto",
+      "url": "https://demowebshop.tricentis.com/141-inch-laptop"
+    }
+  ],
+  "results_selector": "div.product-essential h1"
+}

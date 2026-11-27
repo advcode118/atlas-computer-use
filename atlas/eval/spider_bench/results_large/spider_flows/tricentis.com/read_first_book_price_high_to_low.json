@@ -1,0 +1,53 @@
+{
+  "version": 1,
+  "domain": "tricentis.com",
+  "action": "read_first_book_price_high_to_low",
+  "description": "Open Books, sort by Price: High to Low, and read the first product listed.",
+  "inputs": {},
+  "steps": [
+    {
+      "op": "goto",
+      "url": "https://demowebshop.tricentis.com"
+    },
+    {
+      "op": "click",
+      "target": [
+        {
+          "method": "get_by_role",
+          "args": [
+            "link"
+          ],
+          "kwargs": {
+            "name": "Books",
+            "exact": true
+          }
+        },
+        {
+          "method": "nth",
+          "args": [
+            0
+          ]
+        }
+      ]
+    },
+    {
+      "op": "select",
+      "target": [
+        {
+          "method": "get_by_role",
+          "args": [
+            "combobox"
+          ]
+        },
+        {
+          "method": "nth",
+          "args": [
+            1
+          ]
+        }
+      ],
+      "value": "https://demowebshop.tricentis.com/books?orderby=11"
+    }
+  ],
+  "results_selector": "h2.product-title a"
+}

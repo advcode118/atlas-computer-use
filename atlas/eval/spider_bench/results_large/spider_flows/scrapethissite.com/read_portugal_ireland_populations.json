@@ -1,0 +1,33 @@
+{
+  "version": 1,
+  "domain": "scrapethissite.com",
+  "action": "read_portugal_ireland_populations",
+  "description": "Read and return the populations of Portugal and Ireland listed on this static country list page",
+  "inputs": {},
+  "steps": [
+    {
+      "op": "goto",
+      "url": "https://www.scrapethissite.com/pages/simple/"
+    },
+    {
+      "op": "goto",
+      "url": "https://www.scrapethissite.com/pages/simple/"
+    },
+    {
+      "op": "click",
+      "target": [
+        {
+          "method": "get_by_role",
+          "args": [
+            "heading"
+          ],
+          "kwargs": {
+            "name": "Portugal",
+            "exact": true
+          }
+        }
+      ]
+    }
+  ],
+  "results_selector": "div.col-md-4.country h3.country-name"
+}

@@ -1,0 +1,35 @@
+{
+  "version": 1,
+  "domain": "tricentis.com",
+  "action": "get_science_old_price",
+  "description": "Find the book Science in the Books category and read its old crossed-out price",
+  "inputs": {},
+  "steps": [
+    {
+      "op": "goto",
+      "url": "https://demowebshop.tricentis.com"
+    },
+    {
+      "op": "click",
+      "target": [
+        {
+          "method": "get_by_role",
+          "args": [
+            "link"
+          ],
+          "kwargs": {
+            "name": "Books",
+            "exact": true
+          }
+        },
+        {
+          "method": "nth",
+          "args": [
+            0
+          ]
+        }
+      ]
+    }
+  ],
+  "results_selector": "h2.product-title a"
+}

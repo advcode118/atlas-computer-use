@@ -1,0 +1,68 @@
+{
+  "version": 1,
+  "domain": "webscraper.io",
+  "action": "count_tablet_products",
+  "description": "Count the total products in Computers > Tablets across every pagination page",
+  "inputs": {},
+  "steps": [
+    {
+      "op": "goto",
+      "url": "https://webscraper.io/test-sites/e-commerce/static"
+    },
+    {
+      "op": "click",
+      "target": [
+        {
+          "method": "get_by_role",
+          "args": [
+            "link"
+          ],
+          "kwargs": {
+            "name": "Navigation category",
+            "exact": true
+          }
+        },
+        {
+          "method": "nth",
+          "args": [
+            0
+          ]
+        }
+      ]
+    },
+    {
+      "op": "click",
+      "target": [
+        {
+          "method": "get_by_role",
+          "args": [
+            "link"
+          ],
+          "kwargs": {
+            "name": "Navigation subcategory",
+            "exact": true
+          }
+        },
+        {
+          "method": "nth",
+          "args": [
+            1
+          ]
+        }
+      ]
+    }
+  ],
+  "results_selector": "div.container.test-site p.item-count",
+  "next_page": [
+    {
+      "method": "get_by_role",
+      "args": [
+        "link"
+      ],
+      "kwargs": {
+        "name": "Next \u00bb",
+        "exact": true
+      }
+    }
+  ]
+}

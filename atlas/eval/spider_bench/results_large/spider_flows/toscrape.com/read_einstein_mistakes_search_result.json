@@ -1,0 +1,61 @@
+{
+  "version": 1,
+  "domain": "toscrape.com",
+  "action": "read_einstein_mistakes_search_result",
+  "description": "Select author Albert Einstein then tag mistakes and search, and return the displayed quote text",
+  "inputs": {},
+  "steps": [
+    {
+      "op": "goto",
+      "url": "https://quotes.toscrape.com/search.aspx"
+    },
+    {
+      "op": "select",
+      "target": [
+        {
+          "method": "get_by_role",
+          "args": [
+            "combobox"
+          ],
+          "kwargs": {
+            "name": "Author",
+            "exact": true
+          }
+        }
+      ],
+      "value": "Albert Einstein"
+    },
+    {
+      "op": "select",
+      "target": [
+        {
+          "method": "get_by_role",
+          "args": [
+            "combobox"
+          ],
+          "kwargs": {
+            "name": "Tag",
+            "exact": true
+          }
+        }
+      ],
+      "value": "mistakes"
+    },
+    {
+      "op": "click",
+      "target": [
+        {
+          "method": "get_by_role",
+          "args": [
+            "button"
+          ],
+          "kwargs": {
+            "name": "Search",
+            "exact": true
+          }
+        }
+      ]
+    }
+  ],
+  "results_selector": "div.container div.quote"
+}
