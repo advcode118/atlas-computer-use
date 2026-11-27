@@ -313,12 +313,12 @@ def build(code: str, final_url: str, answer: str, requests=None, params: dict | 
     """Compile one verified run. Returns (entry, reason). requests = the run's [method, url, main-frame nav] log;
     wide=None reads ATLAS_HTTP_WIDE."""
     wide = WIDE_ON() if wide is None else wide
+    if os.environ.get("ATLAS_STORAGE_STATE"):
+        return None, "signed-in run"
     hops = []
     if is_action_script(code):
         if not wide:
             return None, "script performs an action (fill/press/submit)"
-        if os.environ.get("ATLAS_STORAGE_STATE"):
-            return None, "signed-in run"
         hop, why = search_hop(code, requests, params, final_url)
         if not hop:
             return None, why

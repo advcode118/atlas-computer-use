@@ -19,6 +19,8 @@ import subprocess
 import sys
 from pathlib import Path
 
+from atlas import auth
+
 SCHEMA_VERSION = 1
 DEFAULT_DIR = Path(__file__).resolve().parent / "bundles"
 REPO = Path(__file__).resolve().parents[2]
@@ -160,6 +162,7 @@ def write_bundle(run_id: str, eval_name: str, task_id: str, out_dir=DEFAULT_DIR,
     Never raises."""
     try:
         b = build_bundle(run_id, eval_name, task_id, **fields)
+        b = auth.redact_data(b, auth.secret_values(str(b.get("site") or "")))
         text = json.dumps(b, sort_keys=True, indent=2, ensure_ascii=False, default=str)
         if len(text.encode("utf-8")) > MAX_BYTES:  # belt and braces: shrink the two big fields hard
             b["generated_script"] = truncate_middle(b["generated_script"], 1000)
@@ -236,7 +239,9 @@ def solve_bundle(out_dir, run_id: str, eval_name: str, task: dict, out: dict, st
         errs = out.get("errors") or []
         return write_bundle(
             run_id, eval_name, task.get("id") or "task", out_dir=out_dir,
-            prompt=task.get("task") or task.get("description"), site=task.get("site"), status=status,
+            prompt=task.get("task") or task.get("description"),
+            site=auth.keyed(task.get("site"), task.get("auth_state")) if task.get("auth_state") else task.get("site"),
+            status=status,
             map_version=out.get("map_version"), saved_shape=out.get("shape_key") or out.get("reuse"),
             generated_script=read_script(scripts[-1]) if scripts else None, failing_step=last.get("step"),
             error=errs[-1] if errs else last.get("error"), traceback=last.get("traceback"),

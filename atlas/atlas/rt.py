@@ -733,6 +733,18 @@ PAGE_TEXT_JS = r"""() => {
 
 BLOCK_TYPES = {"image", "media", "font"}  # never needed to read a page; CSS stays (innerText depends on it)
 
+# A password input alone is not enough (settings pages have them too): the wall must also present
+# sign-in language or submit to a login/auth endpoint. No cookie or credential value is read here.
+AUTH_WALL_JS = r"""() => {
+  const vis = (e) => { const r = e.getBoundingClientRect(); return r.width > 0 && r.height > 0; };
+  const pw = [...document.querySelectorAll('input[type=password]')].filter(vis);
+  if (!pw.length) return {password: false, login_text: false, login_action: false};
+  const text = ((document.body && document.body.innerText) || '').slice(0, 6000);
+  const rx = /(sign\s*in|log\s*in|login)/i;
+  const action = pw.some((e) => rx.test((e.form && e.form.action) || ''));
+  return {password: true, login_text: rx.test(text), login_action: action};
+}"""
+
 
 def main(run):
     from playwright.sync_api import sync_playwright
@@ -803,6 +815,16 @@ def run_in_browser(browser, run):
             ctx.expose_function("__atlasCommitBlocked", lambda t: blocked.append(str(t)[:120]))
             ctx.add_init_script(COMMIT_GUARD_JS)
         page = ctx.new_page()
+        # Main-frame document statuses only (never headers): session expiry often arrives as a bare 401/403.
+        doc_status = []
+
+        def _doc_status(resp):
+            try:
+                if resp.request.is_navigation_request() and resp.frame == page.main_frame:
+                    doc_status.append(resp.status)
+            except Exception:  # noqa: BLE001
+                pass
+        page.on("response", _doc_status)
         # Model-written clicks/fills/waits default to Playwright's 30 s; a missing element then holds the whole
         # shot for 30 s before the repair can start. Navigation keeps 30 s (slow sites load, they don't vanish).
         act_ms = int(env.get("ATLAS_ACTION_TIMEOUT_MS", "10000") or 0)
@@ -862,8 +884,16 @@ def run_in_browser(browser, run):
             if arounds:
                 out["full_text"] = "\n...\n".join(arounds)
             out["final_title"] = page.title()
+            try:
+                wall = page.evaluate(AUTH_WALL_JS) or {}
+                out["auth_wall"] = bool(wall.get("password") and (wall.get("login_text") or wall.get("login_action")))
+            except Exception:  # noqa: BLE001
+                out["auth_wall"] = False
         except Exception:
             out["final_text"] = ""
+        if doc_status:
+            out["document_statuses"] = doc_status[-20:]
+            out["final_status"] = doc_status[-1]
         with __import__("contextlib").suppress(Exception):
             page.evaluate("() => 0")  # a round trip, so a pending __atlasCommitBlocked callback has been delivered
         if blocked:

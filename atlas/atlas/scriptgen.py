@@ -38,7 +38,7 @@ from concurrent.futures import FIRST_COMPLETED, Future, ThreadPoolExecutor, wait
 from pathlib import Path
 from urllib.parse import urlparse
 
-from . import compiled, drift, llm, lookup, siteprobe, store
+from . import auth, compiled, drift, llm, lookup, siteprobe, store
 from .actions import catalog
 from .codegen import classify
 from .runtime import forms_summary, run_script, site_of
@@ -202,6 +202,8 @@ def commit_literal(text: str) -> bool:
 
 
 CREDENTIAL = re.compile(r"(?i)pass(word|wd|code)?\b|type=.?password|credential|secret")
+SECRET_READ = re.compile(r"(?i)(document\s*\.\s*cookie|(?:window\s*\.\s*)?(?:local|session)storage\b|"
+                         r"storage_state\b|authorization\s*[:=])")
 
 
 def guard(code: str, task_text: str = "") -> None:
@@ -250,6 +252,11 @@ def guard(code: str, task_text: str = "") -> None:
     if not any(f.name == "run" and len(f.args.args) in (1, 2) for f in funcs):  # 1 arg: scripts saved before params
         raise GuardError("must define exactly `def run(page, params):` at top level")
     for n in ast.walk(tree):
+        # Browser state is never data for a task script: no cookie jar, Web Storage, storage_state or auth header reads.
+        if isinstance(n, ast.Constant) and isinstance(n.value, str) and SECRET_READ.search(n.value):
+            raise GuardError("scripts never read cookies, browser storage, storage_state or authorization headers")
+        if isinstance(n, ast.Attribute) and n.attr in ("cookies", "storage_state"):
+            raise GuardError("scripts never read cookies or browser storage state")
         # Entering credentials is banned; detecting a sign-in form (count(), is_visible()) and raising is fine.
         if isinstance(n, ast.Call) and isinstance(n.func, ast.Attribute) and n.func.attr in ENTER:
             if n.func.attr in ("type", "insert_text") and isinstance(n.func.value, ast.Attribute) and n.func.value.attr == "keyboard":
@@ -778,9 +785,11 @@ def verified_sig_check(entry: dict, ans, exact: bool) -> str | None:
 
 
 def write_file(site: str, task_text: str, code: str, shot: int) -> Path:
+    secrets = auth.secret_values(site)
+    task_text, code = auth.redact_text(task_text, secrets), auth.redact_text(code, secrets)
     h = hashlib.sha1(f"{site}|{task_text}|{shot}|{code}".encode()).hexdigest()[:8]
     slug = re.sub(r"[^a-z0-9]+", "_", task_text.lower())[:40].strip("_")
-    d = OUT / site / "model"
+    d = OUT / auth.fs_name(site) / "model"
     d.mkdir(parents=True, exist_ok=True)
     hdr = _MODEL_HEADER + "%s). Task: %s\n" % (shot, " ".join(task_text[:200].split()))
     src = hdr + _MODEL_PREFIX + code.strip() + _MODEL_SUFFIX
@@ -1020,6 +1029,8 @@ COMPILE_THREADS: list[threading.Thread] = []
 def maybe_compile(site: str, task_text: str, path: str, res: dict, wait: bool = False,
                   params: dict | None = None) -> None:
     """After a browser run that passed the reuse checks: try to compile an HTTP replay, off the task's clock."""
+    if auth.is_signed_in(site):
+        return  # a signed-in page must stay on the browser path; anonymous HTTP is a different session
     if store.compiled_for(site, task_text) or not isinstance(res.get("answer"), str) or res.get("downloads"):
         return
 
@@ -1041,6 +1052,8 @@ def maybe_compile(site: str, task_text: str, path: str, res: dict, wait: bool = 
 def _http_replay(task, site, m, ix, out, tick):
     """Exact repeat over plain HTTP. Returns an accepted result, or None (browser path follows). Every
     CANARY_EVERY-th use also runs the browser: out["canary"] is set and the caller compares the answers."""
+    if auth.is_signed_in(site):
+        return None
     cx = store.compiled_for(site, task["task"])
     if not cx:
         return None
@@ -1153,6 +1166,9 @@ def patch_repair(task: dict, site: str, m: dict | None, entry: dict, params: dic
     task's exact repeats replay without a verifier, is left alone.
     Returns (path, res) when healed, else None. Callers enforce the one-patch-per-task limit themselves."""
     errs = errors if errors is not None else []
+    if res.get("auth_expired") or auth.expired_run(res, site):
+        errs.append("patch refused: auth_expired (signed-in drift is never healed into a signed-out page)")
+        return None
     code = _code_of(entry["path"])
     if not code.strip():
         return None
@@ -1184,6 +1200,9 @@ def patch_repair(task: dict, site: str, m: dict | None, entry: dict, params: dic
     run = run_fn or (lambda p, pa: execute(Path(p), key=site, params=pa))
     res2 = run(path, {**entry.get("fixed", {}), **params})
     res2["answer"] = clean_answer(res2.get("answer"))
+    if res2.get("auth_expired") or auth.expired_run(res2, site):
+        errs.append("patched run: auth_expired (not verified or saved)")
+        return None
     why2 = reuse_check(res2, site, m, entry, exact=True, verifier_next=True)
     if why2 is not None:
         errs.append(f"patched run: {why2}")
@@ -1259,6 +1278,11 @@ def solve_script(task: dict, model: str, max_writes: int = 3, verify_model: str 
         pending_runs.clear()
         res = fut.result() if fut else execute(Path(path), key=site, params=params)
         res["answer"] = clean_answer(res.get("answer"))
+        if auth.expired_run(res, site):
+            res["auth_expired"] = True
+            res["auth_error_detail"] = res.get("error")
+            res["answer"] = None
+            res["error"] = "AUTH_EXPIRED: the signed-in session expired or was rejected; sign in again"
         tick("exec", t)  # for a speculative run: only the time still spent waiting for it
         timing["browser_run"] = round(timing.get("browser_run", 0.0) + (res.get("run_s") or 0.0), 3)
         out["last_run"] = res
@@ -1279,6 +1303,15 @@ def solve_script(task: dict, model: str, max_writes: int = 3, verify_model: str 
                                                        if k not in ("total", "other", "browser_run")
                                                        and not k.endswith("_bg")), 3)
         return out
+
+    def auth_stop(res, where):
+        """An expired signed-in session is an external account state, never script drift: stop without a
+        verifier, patch, rewrite, shape update, or task-index write."""
+        if not res.get("auth_expired"):
+            return None
+        out["auth_expired"] = True
+        out["errors"].append(f"{where}: auth_expired (sign in again; no repair or rewrite)")
+        return done()
 
     def accept(res, how, entry=None, params=None, finalize=True):
         t = time.perf_counter()
@@ -1320,8 +1353,8 @@ def solve_script(task: dict, model: str, max_writes: int = 3, verify_model: str 
         the same task indexed on another site (a moved domain). A cheap preflight — load the script's
         entry page and compare DOM fingerprints — gates the replay, and the same reuse checks and the
         verifier still decide: a wrong match falls through, it never returns a wrong answer."""
-        if not drift.INTENT_ON():
-            return None
+        if not drift.INTENT_ON() or auth.is_signed_in(site):
+            return None  # signed-in shapes are scoped exactly to site#state; no cross-key borrowing
         t = time.perf_counter()
         entry, params, mode, src = drift.intent_candidate(task, site, shapes if scope == "site" else None)
         tick("intent_lookup", t)
@@ -1350,6 +1383,9 @@ def solve_script(task: dict, model: str, max_writes: int = 3, verify_model: str 
         out["match"] = {"key": entry["key"], "params": params, "reason": f"intent ({mode})", "by": "intent"}
         res = run(path, params)
         out["scripts"].append(path)
+        stopped = auth_stop(res, f"intent {entry['key']}")
+        if stopped is not None:
+            return stopped
         raw = res.get("answer")
         why = reuse_check(res, site, m, entry, exact=(mode == "host"), verifier_next=True)
         if why is None:
@@ -1418,6 +1454,9 @@ def solve_script(task: dict, model: str, max_writes: int = 3, verify_model: str 
                 return accept(hres, "exact_http", ix, ix["params"])
             res = run(ix["path"], ix["params"])
             out["scripts"].append(ix["path"])
+            stopped = auth_stop(res, "exact replay")
+            if stopped is not None:
+                return stopped
             why = reuse_check(res, site, m, ix, exact=True, verifier_next=bool(always_verify))
             if why is None and always_verify:
                 vj = _verify(task, res, verify_model or model, spend, out, "exact")
@@ -1446,6 +1485,9 @@ def solve_script(task: dict, model: str, max_writes: int = 3, verify_model: str 
             if hit and Path(hit).exists():
                 res = run(hit)
                 out["scripts"].append(hit)
+                stopped = auth_stop(res, "cached script replay")
+                if stopped is not None:
+                    return stopped
                 if grounding(res, site) is None:
                     out.update(shots=1, reused=hit, answer=res["answer"], ok_run=True, verified=True, reuse="legacy")
                     return done()
@@ -1495,6 +1537,9 @@ def solve_script(task: dict, model: str, max_writes: int = 3, verify_model: str 
                     use = spec_run[2] if same else None
                 res = run(hit["path"], params, use)
                 out["scripts"].append(hit["path"])
+                stopped = auth_stop(res, f"shape {hit['key']}")
+                if stopped is not None:
+                    return stopped
                 why = reuse_check(res, site, m, hit, exact=False, verifier_next=True)
                 if why is None:  # this slot value was never verified: the verifier checks this run
                     vj = _verify(task, res, verify_model or model, spend, out, "shape")
@@ -1546,6 +1591,10 @@ def solve_script(task: dict, model: str, max_writes: int = 3, verify_model: str 
         out["scripts"].append(str(path))
         out["shots"] += 1
         res = run(path, {**fixed, **params})
+        if res.get("auth_expired"):
+            out["auth_expired"] = True
+            out["errors"].append(f"shot {shot}: auth_expired (sign in again; no repair or rewrite)")
+            return "stop", ""
         why = grounding(res, site)
         if "SIGN_IN_REQUIRED" in str(res.get("error") or ""):
             out["errors"].append(f"shot {shot}: needs a signed-in state; map and run with auth_state (no repair)")
@@ -1568,7 +1617,7 @@ def solve_script(task: dict, model: str, max_writes: int = 3, verify_model: str 
                 shape = fix_shape(" ".join(str(j.get("shape") or task["task"]).split()), fixed)[:240]
                 sig = {**answer_sig(res["answer"]), "fix": answer_fix(script_answer, res["answer"])}
                 tmpl = final_template(m, res.get("final_url"))
-                fp = drift.entry_fingerprint(code, start)  # entry page skeleton, for later preflight
+                fp = None if auth.is_signed_in(site) else drift.entry_fingerprint(code, start)
                 k = store.save_shape(site, shape, tmpl, params, str(path), sig, task["task"], fixed,
                                      fingerprint=fp)
                 tick("store", t)
@@ -1594,7 +1643,8 @@ def solve_script(task: dict, model: str, max_writes: int = 3, verify_model: str 
 
     def finish_failure(shot):
         res = out.get("last_run") or {}
-        if not look_on or out.get("external") or out.get("needs_sign_in") or not (start or res.get("final_url")):
+        if (not look_on or out.get("external") or out.get("needs_sign_in") or out.get("auth_expired")
+                or not (start or res.get("final_url"))):
             return done()
         if "SIGN_IN_REQUIRED" in str(res.get("error") or ""):
             return done()

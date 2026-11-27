@@ -22,7 +22,7 @@ import time
 from pathlib import Path
 from urllib.parse import urlparse
 
-from . import compiled, store
+from . import auth, compiled, store
 
 PREFLIGHT_MIN = 0.55   # skeleton overlap needed before an intent-matched script may run
 INTENT_MIN = 0.35      # fraction of the example task's content words the new task must share
@@ -230,7 +230,11 @@ def intent_candidate(task: dict, site: str, shapes: list[dict] | None):
     if best[1] is not None and best[0] >= INTENT_MIN:
         return best[1], best[2], "reword", site
     for row in store.all_indexed():
-        if row["site"] == site or not _same_task(task["task"], row["task_key"]):
+        # Auth state is part of the identity of a shape. A signed-in script is never borrowed by an
+        # anonymous key or another state, and host-moved intent is limited to anonymous libraries.
+        if row["site"] == site or auth.is_signed_in(site) or auth.is_signed_in(row["site"]):
+            continue
+        if not _same_task(task["task"], row["task_key"]):
             continue
         if not all(isinstance(v, str) and fold(v) in fold(task["task"]) for v in row["params"].values()):
             continue
@@ -244,6 +248,8 @@ def preflight(task: dict, entry: dict, code: str, site: str, mode: str, src_site
     """(ok, entry-page skeleton, why). Load the script's entry page — retargeted for a moved host —
     and compare its fingerprint with the one stored at verify time. No stored fingerprint: the
     later checks decide alone (a wrong page still cannot produce a checked answer)."""
+    if auth.is_signed_in(site) or auth.is_signed_in(src_site):
+        return False, set(), "signed-in shapes never use anonymous preflight or cross-state intent"
     url = first_goto(code) or task.get("start_url") or ""
     if mode == "host":
         url = retarget_url(url, src_site, site)
@@ -283,8 +289,11 @@ def sweep(run, check, site: str | None = None) -> dict:
         else:
             try:
                 res = run(entry["path"], dict(entry["params"]), row["site"])
-                why = check(res, entry, row["site"])
-                if why is None:
+                expired = res.get("auth_expired") or auth.expired_run(res, row["site"])
+                why = "auth_expired" if expired else check(res, entry, row["site"])
+                if expired:
+                    out["status"] = "auth_expired"
+                elif why is None:
                     out["status"] = "drift" if res.get("drift") else "pass"
                     if res.get("drift"):  # Fix 1: pass stays a pass, new fingerprint is saved
                         store.update_shape_template(row["site"], entry["key"],
@@ -298,7 +307,10 @@ def sweep(run, check, site: str | None = None) -> dict:
         rows.append(out)
     counts = {"pass": 0, "drift": 0, "broken": 0}
     for r in rows:
-        counts[r["status"]] += 1
+        if r["status"] in counts:
+            counts[r["status"]] += 1
+        else:
+            counts[r["status"]] = counts.get(r["status"], 0) + 1
     counts["healed"] = counts["drift"]  # each drift-accept saved the new fingerprint: the script healed
     return {"counts": counts, "rows": rows, "total": len(rows)}
 

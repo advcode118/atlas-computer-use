@@ -22,7 +22,7 @@ import sqlite3
 import sys
 import threading
 import time
-from contextlib import contextmanager
+from contextlib import contextmanager, suppress
 from pathlib import Path
 
 _CODE_DB = Path(__file__).resolve().parent.parent / "data" / "atlas.db"
@@ -352,7 +352,7 @@ def template_diff(old: dict | None, new: dict) -> dict:
 def save(site: str, m: dict, parent: int | None, notes: list[str], cost: float, status="candidate") -> int:
     with tx() as c:
         v = (c.execute("SELECT MAX(version) FROM versions WHERE site=?", (site,)).fetchone()[0] or 0) + 1
-        m = {**m, "version": v, "parent": parent}
+        m = _redact_for_site(site, {**m, "version": v, "parent": parent})
         body = json.dumps(m, sort_keys=True)
         old = get(site, parent) if parent else None
         diff = template_diff(old, m)
@@ -360,9 +360,16 @@ def save(site: str, m: dict, parent: int | None, notes: list[str], cost: float, 
                   (site, v, parent, status, now(), hashlib.sha256(body.encode()).hexdigest()[:12], body,
                    json.dumps(notes), json.dumps(diff), cost))
         _event(c, site, v, "saved", status)
+    from .auth import fs_name
     out = EXPORT_PRIVATE if "#" in site else EXPORT  # signed-in maps hold personal data: never in maps/
-    out.joinpath(site).mkdir(parents=True, exist_ok=True)
-    out.joinpath(site, f"v{v}.json").write_text(json.dumps(m, indent=1), encoding="utf-8")
+    name = fs_name(site)  # ports and signed-in state separators are not valid path characters everywhere
+    out.joinpath(name).mkdir(parents=True, exist_ok=True)
+    body_pretty = json.dumps(m, indent=1)
+    out.joinpath(name, f"v{v}.json").write_text(body_pretty, encoding="utf-8")
+    if "#" not in site and name != site:  # keep the historical anonymous layout on filesystems that allow it
+        with suppress(OSError):
+            out.joinpath(site).mkdir(parents=True, exist_ok=True)
+            out.joinpath(site, f"v{v}.json").write_text(body_pretty, encoding="utf-8")
     return v
 
 
@@ -405,11 +412,18 @@ def save_look_candidate(site, prepare) -> int:
             c.execute("UPDATE versions SET sha=?, map_json=? WHERE site=? AND version=? AND status='candidate'",
                       (sha, body, site, v))
         _event(c, site, v, "look_discoveries", str(added))
-        out = (EXPORT_PRIVATE if "#" in site else EXPORT) / site
+        from .auth import fs_name
+        out = (EXPORT_PRIVATE if "#" in site else EXPORT) / fs_name(site)
         out.mkdir(parents=True, exist_ok=True)
         temp = out / f"v{v}.json.tmp"
-        temp.write_text(json.dumps(m, indent=1), encoding="utf-8")
+        pretty = json.dumps(m, indent=1)
+        temp.write_text(pretty, encoding="utf-8")
         temp.replace(out / f"v{v}.json")
+        if "#" not in site and fs_name(site) != site:  # same compatibility copy as save()
+            with suppress(OSError):
+                legacy = (EXPORT_PRIVATE if "#" in site else EXPORT) / site
+                legacy.mkdir(parents=True, exist_ok=True)
+                legacy.joinpath(f"v{v}.json").write_text(pretty, encoding="utf-8")
         return added
 
 
@@ -492,7 +506,14 @@ def reindex(site: str, version: int):
         c.executemany("INSERT INTO page_fts(site, url, visited, label, doc) VALUES(?,?,?,?,?)", pages)
 
 
-def _task_key(task_text: str) -> str:
+def _redact_for_site(site: str, value):
+    from .auth import redact_data, secret_values
+    return redact_data(value, secret_values(site))
+
+
+def _task_key(task_text: str, site: str | None = None) -> str:
+    if site:
+        task_text = _redact_for_site(site, task_text)
     return " ".join(task_text.lower().split())
 
 
@@ -500,7 +521,7 @@ def _task_key(task_text: str) -> str:
 def save_verified_script(site: str, task_text: str, path: str) -> None:
     """A model-written script that passed grounding + verification; the same task can re-run it with no model call."""
     with tx() as c:
-        upsert(c, "scripts", {"site": site, "task_key": _task_key(task_text), "path": path,
+        upsert(c, "scripts", {"site": site, "task_key": _task_key(task_text, site), "path": path,
                               "map_version": active_version(site), "verified_at": now(), "code": read_code(path)})
 
 
@@ -508,7 +529,7 @@ def verified_script(site: str, task_text: str) -> str | None:
     """Only scripts verified against the currently active map version are reused (a re-map invalidates them)."""
     c = conn()
     r = c.execute("SELECT s.path, s.code FROM scripts s JOIN active a ON a.site=s.site AND a.version=s.map_version "
-                  "WHERE s.site=? AND s.task_key=?", (site, _task_key(task_text))).fetchone()
+                  "WHERE s.site=? AND s.task_key=?", (site, _task_key(task_text, site))).fetchone()
     return r and local_script(r[0], r[1])
 
 
@@ -532,10 +553,12 @@ def save_shape(site: str, shape: str, template: str | None, slots: dict, path: s
     k = shape_key(shape, template, slots)
     with tx() as c:
         upsert(c, "shapes", {"site": site, "shape_key": k, "shape": shape, "template": template,
-                             "slots_json": json.dumps(slots), "path": path,
+                             "slots_json": json.dumps(_redact_for_site(site, slots)), "path": path,
                              "map_version": None if live_verified else active_version(site),
-                             "answer_sig_json": json.dumps(answer_sig), "example_task": task_text,
-                             "verified_at": now(), "uses": 0, "fails": 0, "fixed_json": json.dumps(fixed or {}),
+                             "answer_sig_json": json.dumps(_redact_for_site(site, answer_sig)),
+                             "example_task": _redact_for_site(site, task_text),
+                             "verified_at": now(), "uses": 0, "fails": 0,
+                             "fixed_json": json.dumps(_redact_for_site(site, fixed or {})),
                              "code": read_code(path),
                              "fingerprint_json": json.dumps(sorted(fingerprint)) if fingerprint else None})
     return k
@@ -571,9 +594,10 @@ def shape_used(site: str, key: str, ok: bool) -> None:
 @_retry
 def index_task(site: str, task_text: str, key: str, params: dict, answer_sig: dict) -> None:
     with tx() as c:
-        upsert(c, "task_index", {"site": site, "task_key": _task_key(task_text), "shape_key": key,
-                                 "params_json": json.dumps(params), "map_version": active_version(site),
-                                 "answer_sig_json": json.dumps(answer_sig), "verified_at": now()})
+        upsert(c, "task_index", {"site": site, "task_key": _task_key(task_text, site), "shape_key": key,
+                                 "params_json": json.dumps(_redact_for_site(site, params)),
+                                 "map_version": active_version(site),
+                                 "answer_sig_json": json.dumps(_redact_for_site(site, answer_sig)), "verified_at": now()})
 
 
 def indexed_task(site: str, task_text: str) -> dict | None:
@@ -581,7 +605,7 @@ def indexed_task(site: str, task_text: str) -> dict | None:
     shape's job (shapes_for): stale map-version shapes drop out, NULL-version (live-verified) ones
     survive a re-map."""
     r = conn().execute("SELECT shape_key, params_json, answer_sig_json FROM task_index "
-                       "WHERE site=? AND task_key=?", (site, _task_key(task_text))).fetchone()
+                       "WHERE site=? AND task_key=?", (site, _task_key(task_text, site))).fetchone()
     if not r:
         return None
     sh = next((s for s in shapes_for(site) if s["key"] == r[0]), None)
@@ -615,27 +639,36 @@ def update_shape_script(site: str, key: str, path: str) -> None:
 
 @_retry
 def save_compiled(site: str, task_text: str, entry: dict) -> None:
+    from .auth import is_signed_in
+    if is_signed_in(site):
+        return  # signed-in answers are session data; anonymous HTTP replay must never materialize them
     with tx() as c:
-        upsert(c, "compiled", {"site": site, "task_key": _task_key(task_text),
-                               "entry_json": json.dumps(entry, ensure_ascii=False),
+        upsert(c, "compiled", {"site": site, "task_key": _task_key(task_text, site),
+                               "entry_json": json.dumps(_redact_for_site(site, entry), ensure_ascii=False),
                                "map_version": active_version(site), "made_at": now()})
 
 
 def compiled_for(site: str, task_text: str) -> dict | None:
     """An enabled HTTP replay for this exact task on the active map version."""
+    from .auth import is_signed_in
+    if is_signed_in(site):
+        return None  # legacy rows may exist from before this invariant; never serve them
     c = conn()
     r = c.execute("SELECT x.entry_json, x.uses FROM compiled x JOIN active a ON a.site=x.site AND a.version=x.map_version "
-                  "WHERE x.site=? AND x.task_key=? AND x.disabled=0", (site, _task_key(task_text))).fetchone()
+                  "WHERE x.site=? AND x.task_key=? AND x.disabled=0", (site, _task_key(task_text, site))).fetchone()
     return r and {**json.loads(r[0]), "uses": r[1]}
 
 
 @_retry
 def compiled_used(site: str, task_text: str, canary: bool | None = None) -> None:
     """canary None = plain use; True = canary agreed; False = canary disagreed (disables the row)."""
+    from .auth import is_signed_in
+    if is_signed_in(site):
+        return
     col = {None: "uses = uses + 1", True: "uses = uses + 1, canary_ok = canary_ok + 1",
            False: "canary_fail = canary_fail + 1, disabled = 1"}[canary]
     with tx() as c:
-        c.execute(f"UPDATE compiled SET {col} WHERE site=? AND task_key=?", (site, _task_key(task_text)))
+        c.execute(f"UPDATE compiled SET {col} WHERE site=? AND task_key=?", (site, _task_key(task_text, site)))
 
 
 # --- bench / eval rows ------------------------------------------------------------------------------------------------

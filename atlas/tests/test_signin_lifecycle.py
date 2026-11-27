@@ -1,0 +1,410 @@
+"""Signed-in solve/replay lifecycle against a real local authenticated HTTP app.
+
+The app requires a session cookie for /dashboard and /orders/<id>. Expired or missing cookies are
+answered with a 302 to /login, a 401, or an unauthenticated login wall (the test chooses the mode).
+No test makes a paid model call: scriptgen's llm.call is a fake.
+"""
+from __future__ import annotations
+
+import json
+import re
+import threading
+from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
+from pathlib import Path
+from types import SimpleNamespace
+
+import pytest
+
+from atlas import auth, drift, store
+from atlas import scriptgen as sg
+from eval import bundles
+
+MEMBER_TOKEN = "member-session-token-5f8f37ed6c1a49f0a693aa3d52a1d912"
+OTHER_TOKEN = "other-user-session-token-84f250bf8d5a4bb4885f1ef6f31de3d7"
+LS_TOKEN = "localstorage-auth-token-c615459c69a44f72b9e11f9821b0a64d88"
+
+
+class AuthApp:
+    def __init__(self):
+        self.valid = {"member": MEMBER_TOKEN, "other_user": OTHER_TOKEN}
+        self.mode = "redirect"  # redirect | 401 | wall
+        self.cookie_headers = []
+        self.login_posts = 0
+        outer = self
+
+        class Handler(BaseHTTPRequestHandler):
+            def log_message(self, fmt, *args):  # keep test stdout clean
+                return
+
+            def _send(self, status, body, extra=None):
+                data = body.encode()
+                self.send_response(status)
+                self.send_header("Content-Type", "text/html; charset=utf-8")
+                self.send_header("Content-Length", str(len(data)))
+                for k, v in (extra or {}).items():
+                    self.send_header(k, v)
+                self.end_headers()
+                self.wfile.write(data)
+
+            def _cookie(self):
+                value = self.headers.get("Cookie") or ""
+                outer.cookie_headers.append(value)
+                return value
+
+            def _authed(self):
+                got = self._cookie()
+                return next((state for state, token in outer.valid.items() if token in got), None)
+
+            def _challenge(self):
+                if outer.mode == "redirect":
+                    self._send(302, "", {"Location": "/login"})
+                elif outer.mode == "401":
+                    self._send(401, outer.login_html())
+                else:
+                    self._send(200, outer.login_html())
+
+            def do_GET(self):
+                state = self._authed()
+                path = self.path.split("?", 1)[0]
+                if path == "/login":
+                    self._send(200, outer.login_html())
+                elif path == "/dashboard":
+                    if state:
+                        self._send(200, "<html><body><main><h1>Dashboard</h1>"
+                                        "<a href='/orders/101'>Order 101</a></main></body></html>")
+                    else:
+                        self._challenge()
+                elif re.fullmatch(r"/orders/\d+", path):
+                    if state:
+                        order = path.rsplit("/", 1)[1]
+                        self._send(200, outer.order_html(order))
+                    else:
+                        self._challenge()
+                elif path == "/mirror":
+                    if state:
+                        self._send(200, outer.mirror_html())
+                    else:
+                        self._challenge()
+                else:
+                    self._send(404, "<html><body>not found</body></html>")
+
+            def do_POST(self):
+                if self.path.split("?", 1)[0] == "/login":
+                    outer.login_posts += 1
+                self._send(403, "<html><body>forbidden</body></html>")
+
+        self.server = ThreadingHTTPServer(("127.0.0.1", 0), Handler)
+        self.thread = threading.Thread(target=self.server.serve_forever, daemon=True)
+        self.thread.start()
+        self.host = f"127.0.0.1:{self.server.server_address[1]}"
+        self.base = f"http://{self.host}"
+
+    def login_html(self):
+        # "shipped" is intentionally present as the whole text of one element. An anonymous HTTP
+        # replay that reads it is reading the login wall, not the signed-in order page.
+        return ("<html><head><title>Sign in</title></head><body><main><h1>Sign in</h1>"
+                "<form method='post' action='/login'><input name='u'>"
+                "<input type='password' name='p'><button>Sign in</button></form>"
+                "<p>Your session expired before the order status could be shown.</p>"
+                "<div id='login-note'><span>shipped</span></div>"
+                "</main></body></html>")
+
+    def order_html(self, order):
+        return ("<html><head><title>Order</title></head><body><main>"
+                f"<h1>Order #{order}</h1><div id='order'><span id='order-status'>shipped</span></div>"
+                "</main></body></html>")
+
+    def mirror_html(self):
+        # A deliberately insecure page: it renders localStorage's auth token into the DOM. Atlas must
+        # redact it from every serialized observation even when a script can read the element.
+        return ("<html><body><main><h1>Mirror</h1><div id='ls-secret'></div>"
+                "<script>document.getElementById('ls-secret').textContent="
+                "localStorage.getItem('auth_token') || '';</script>"
+                "</main></body></html>")
+
+    def expire(self, state="member"):
+        self.valid[state] = "expired-" + self.valid[state]
+
+    def close(self):
+        self.server.shutdown()
+        self.server.server_close()
+        self.thread.join(timeout=3)
+
+
+@pytest.fixture
+def app():
+    a = AuthApp()
+    yield a
+    a.close()
+
+
+class FakeLLM:
+    """Deterministic no-spend model. The patcher tries to heal onto the login wall by returning the
+    answer literal; the writer writes the normal order-reading script (or, when asked, a credential
+    bypass attempt that the guard must reject)."""
+
+    def __init__(self, app):
+        self.app = app
+        self.calls = []
+
+    @staticmethod
+    def response(j):
+        return {"json": j, "text": "", "usd": 0.0, "latency_s": 0.0}
+
+    def order_code(self):
+        return ("def run(page, params):\n"
+                f"    goto(page, {self.app.base!r} + '/orders/' + params['order'])\n"
+                "    return read_field(page, '#order-status')")
+
+    def __call__(self, model, system, user, **kw):
+        if system is sg.PATCHER:
+            self.calls.append(("patch", user))
+            return self.response({"edits": [{"op": "replace", "step": 2, "code": "return 'shipped'"}],
+                                  "reason": "read the status text from the final page"})
+        if system is sg.VERIFIER:
+            self.calls.append(("verify", user))
+            return self.response({"verdict": "pass", "answer_span": "shipped", "reason": "fake pass", "next": ""})
+        if system is sg.MATCHER:
+            self.calls.append(("match", user))
+            return self.response({"key": "", "params": {}, "reason": "no fake match"})
+        self.calls.append(("write", user))
+        m = re.search(r"#(\d+)", user)
+        order = m.group(1) if m else "101"
+        return self.response({"shape": "status of order {order}", "params": {"order": order},
+                              "code": self.order_code()})
+
+
+@pytest.fixture
+def harness(tmp_path, monkeypatch, app):
+    monkeypatch.setattr(store, "DB", tmp_path / "atlas.db")
+    monkeypatch.setattr(store, "DB_URL", None)
+    monkeypatch.setattr(store, "EXPORT", tmp_path / "maps")
+    monkeypatch.setattr(store, "EXPORT_PRIVATE", tmp_path / "maps_private")
+    monkeypatch.setattr(store, "SCRIPT_CACHE", tmp_path / "script_cache")
+    monkeypatch.setattr(auth, "AUTH_DIR", tmp_path / "auth")
+    monkeypatch.setattr(sg, "OUT", tmp_path / "generated")
+    fake = FakeLLM(app)
+    monkeypatch.setattr(sg.llm, "call", fake)
+    sg.COMPILE_THREADS.clear()
+    h = SimpleNamespace(tmp=tmp_path, app=app, fake=fake)
+    yield h
+    drain_compile_threads()
+
+
+def drain_compile_threads():
+    for th in list(sg.COMPILE_THREADS):
+        th.join(timeout=5)
+        sg.COMPILE_THREADS.remove(th)
+
+
+def fs_site(site: str) -> str:
+    """Filesystem-safe storage-state directory for a host that may carry a port."""
+    return auth.fs_name(site)
+
+
+def write_state(harness, state="member", token=MEMBER_TOKEN, localstorage=False):
+    site = harness.app.host
+    d = auth.AUTH_DIR / fs_site(site)
+    d.mkdir(parents=True, exist_ok=True)
+    origins = []
+    if localstorage:
+        origins = [{"origin": harness.app.base,
+                    "localStorage": [{"name": "auth_token", "value": LS_TOKEN}]}]
+    (d / f"{state}.json").write_text(json.dumps({
+        "cookies": [{"name": "session", "value": token, "domain": "127.0.0.1", "path": "/",
+                     "httpOnly": True, "secure": False, "sameSite": "Lax"}],
+        "origins": origins}), encoding="utf-8")
+
+
+def install_map(harness, key):
+    m = {"site": key, "base_url": harness.app.base + "/", "version": 1,
+         "templates": [{"id": "order", "name": "order", "purpose": "order status page",
+                        "patterns": ["/orders/{order}"], "regexes": [r"^/orders/\d+$"],
+                        "fields": [], "lists": [], "kv": [], "url_params": []}],
+         "connectors": [], "site_actions": [], "pages": [], "links": []}
+    v = store.save(key, m, None, [], 0.0)
+    store.activate(key, v)
+    return m
+
+
+def wrapped_script(path: Path, task: str, code: str):
+    path.write_text(sg._MODEL_HEADER + f"1). Task: {task}\n" + sg._MODEL_PREFIX + code + sg._MODEL_SUFFIX,
+                    encoding="utf-8")
+    return path
+
+
+def seed_order_shape(harness, key="member", task="Check order #101 status", order="101", code=None):
+    """Install the signed-in map and a verified order-status shape exactly as a first write would."""
+    site_key = f"{harness.app.host}#{key}"
+    install_map(harness, site_key)
+    code = code or harness.fake.order_code()
+    path = wrapped_script(harness.tmp / f"script_{key}_{order}.py", task, code)
+    sig = sg.answer_sig("shipped")
+    shape_key = store.save_shape(site_key, "status of order {order}", "order", {"order": order}, str(path),
+                                 sig, task)
+    store.index_task(site_key, task, shape_key, {"order": order}, sig)
+    return site_key, shape_key, str(path)
+
+
+def task_for(harness, text, state="member"):
+    t = {"id": f"{state}-{text}", "site": harness.app.host, "start_url": harness.app.base + "/dashboard",
+         "task": text}
+    if state:
+        t["auth_state"] = state
+    return t
+
+
+def shape_row(key, shape_key):
+    row = next(s for s in store.shapes_for(key) if s["key"] == shape_key)
+    return {k: row[k] for k in ("shape", "template", "slots", "path", "example_task")}
+
+
+def test_signed_in_exact_and_shape_replay_uses_storage_state_and_skips_http_compile(harness):
+    write_state(harness)
+    key, shape_key, path = seed_order_shape(harness)
+
+    first = sg.solve_script(task_for(harness, "Check order #101 status"), "fake", reuse=True)
+    drain_compile_threads()
+    assert first["verified"] and first["reuse"] == "exact" and first["llm_calls"] == 0
+    assert first["answer"] == "shipped"
+    assert first["last_run"].get("http") is not True
+    assert any(MEMBER_TOKEN in h for h in harness.app.cookie_headers)
+    assert store.compiled_for(key, "Check order #101 status") is None
+
+    # Even a pre-existing/legacy compiled row for a signed-in task must never be served: anonymous
+    # HTTP cannot represent this browser session.
+    # save_compiled itself now refuses signed-in rows, so insert the pre-fix legacy row directly.
+    with store.tx() as c:
+        store.upsert(c, "compiled", {"site": key, "task_key": "check order #101 status",
+                                     "entry_json": json.dumps(
+                                         {"url": harness.app.base + "/orders/101",
+                                          "final_url": harness.app.base + "/orders/101", "answer": "shipped",
+                                          "selector": {"id": "order", "steps": [["span", []]]}}),
+                                     "map_version": store.active_version(key), "made_at": store.now()})
+    second = sg.solve_script(task_for(harness, "Check order #101 status"), "fake", reuse=True)
+    assert second["reuse"] == "exact" and second["last_run"].get("http") is not True
+    assert MEMBER_TOKEN in harness.app.cookie_headers[-1]
+
+    shape_before = shape_row(key, shape_key)
+    third = sg.solve_script(task_for(harness, "Check order #102 status"), "fake", reuse=True)
+    assert third["verified"] and third["reuse"] == "shape" and third["answer"] == "shipped"
+    assert third["params"]["order"] == "102"
+    assert MEMBER_TOKEN in harness.app.cookie_headers[-1]
+    assert shape_row(key, shape_key) == shape_before
+
+
+def test_mid_flow_session_expiry_returns_auth_expired_without_healing_or_clobbering_shape(harness):
+    write_state(harness)
+    key, shape_key, _ = seed_order_shape(harness)
+    before = shape_row(key, shape_key)
+    ix_before = store.indexed_task(key, "Check order #101 status")
+
+    harness.app.expire("member")
+    exact = sg.solve_script(task_for(harness, "Check order #101 status"), "fake", reuse=True, max_writes=1)
+    assert exact["auth_expired"] is True
+    assert not exact["verified"] and exact["answer"] is None
+    assert not any(kind in {"patch", "write", "verify"} for kind, _ in harness.fake.calls)
+    assert shape_row(key, shape_key) == before
+    assert store.indexed_task(key, "Check order #101 status")["params"] == ix_before["params"]
+
+    # The same detection applies to shape reuse with a new slot value: no patcher, writer, verifier,
+    # credential invention, or overwrite of the signed-in shape.
+    harness.fake.calls.clear()
+    shape = sg.solve_script(task_for(harness, "Check order #102 status"), "fake", reuse=True, max_writes=1)
+    assert shape["auth_expired"] is True
+    assert not shape["verified"] and shape["answer"] is None
+    assert not any(kind in {"patch", "write", "verify"} for kind, _ in harness.fake.calls)
+    assert shape_row(key, shape_key) == before
+    assert store.indexed_task(key, "Check order #102 status") is None
+    assert harness.app.login_posts == 0
+
+
+def test_signed_in_shapes_isolated_from_anonymous_and_other_states(harness):
+    write_state(harness, "member", MEMBER_TOKEN)
+    write_state(harness, "other_user", OTHER_TOKEN)
+    member_key, _, _ = seed_order_shape(harness, "member")
+    other_key = f"{harness.app.host}#other_user"
+    anon_key = harness.app.host
+    install_map(harness, other_key)
+    install_map(harness, anon_key)
+
+    # Correct-state shape reuse works with that state's own cookie.
+    got = sg.solve_script(task_for(harness, "Check order #102 status", "member"), "fake", reuse=True)
+    assert got["verified"] and got["reuse"] == "shape"
+    assert MEMBER_TOKEN in harness.app.cookie_headers[-1]
+
+    # A different signed-in state must write/match its own shape; it must not borrow member's script
+    # through the cross-host intent index merely because the host string is the same.
+    harness.fake.calls.clear()
+    other = sg.solve_script(task_for(harness, "Check order #102 status", "other_user"), "fake", reuse=True)
+    assert other.get("reuse") not in {"intent", "intent_host"}
+    assert other["verified"]  # the fake writer solves it under other_user instead
+    assert OTHER_TOKEN in harness.app.cookie_headers[-1]
+
+    # The lookup itself has no cross-auth-state or signed-in-to-anonymous candidates.
+    task = {"task": "Check order #102 status", "site": harness.app.host}
+    hit, _, mode, src = drift.intent_candidate(task, other_key, [])
+    assert hit is None and mode == ""
+    hit, _, mode, src = drift.intent_candidate(task, anon_key, [])
+    assert hit is None and mode == ""
+
+
+def test_cookies_and_storage_state_never_leak_into_scripts_logs_or_bundles(harness, capsys):
+    write_state(harness, localstorage=True)
+    key = f"{harness.app.host}#member"
+    install_map(harness, key)
+    mirror_task = "Read the mirrored browser value"
+    code = ("def run(page, params):\n"
+            f"    goto(page, {harness.app.base + '/mirror'!r})\n"
+            "    return read_field(page, '#ls-secret')")
+    path = wrapped_script(harness.tmp / "mirror.py", mirror_task, code)
+
+    # The static gate refuses direct cookie/storage exfiltration before a script ever runs.
+    with pytest.raises(sg.GuardError):
+        sg.guard("def run(page, params):\n    return page.evaluate('() => document.cookie')\n", mirror_task)
+    with pytest.raises(sg.GuardError):
+        sg.guard("def run(page, params):\n    return page.evaluate('() => localStorage.getItem(\"auth_token\")')\n",
+                 mirror_task)
+
+    # Even when page content itself exposes a session value, the result handed to logs, verifiers,
+    # bundles and callers is redacted rather than serialized raw.
+    res = sg.execute(path, key=key, params={})
+    serialized = json.dumps(res, ensure_ascii=False)
+    assert MEMBER_TOKEN not in serialized and LS_TOKEN not in serialized
+    assert "password" not in (res.get("answer") or "").lower()
+
+    out = {"last_run": res, "errors": [res.get("error") or ""], "answer": res.get("answer"), "scripts": [str(path)],
+           "llm_calls": 0, "usd": 0.0}
+    p = bundles.solve_bundle(harness.tmp / "bundles", "r", "signin_lifecycle", task_for(harness, mirror_task), out,
+                             "fail")
+    disk = p.read_text(encoding="utf-8")
+    assert MEMBER_TOKEN not in disk and OTHER_TOKEN not in disk and LS_TOKEN not in disk
+    assert MEMBER_TOKEN not in capsys.readouterr().out
+
+    # Nothing in the map/script/store export path contains the storage-state values either.
+    artefacts = "\n".join(p.read_text(encoding="utf-8", errors="replace")
+                          for root in (harness.tmp / "maps_private", harness.tmp / "generated",
+                                       harness.tmp / "bundles")
+                          if root.exists() for p in root.rglob("*.json") if p.is_file())
+    rows = store.conn().execute(
+        "SELECT map_json FROM versions UNION ALL SELECT slots_json FROM shapes UNION ALL SELECT params_json FROM task_index"
+    ).fetchall()
+    artefacts += "\n" + "\n".join(r[0] or "" for r in rows)
+    assert MEMBER_TOKEN not in artefacts and LS_TOKEN not in artefacts
+
+
+def test_expired_auth_401_and_login_wall_never_bypassed(harness):
+    for mode in ("401", "wall"):
+        harness.app.mode = mode
+        write_state(harness)
+        key, shape_key, _ = seed_order_shape(harness)
+        before = shape_row(key, shape_key)
+        harness.app.expire("member")
+        harness.fake.calls.clear()
+        got = sg.solve_script(task_for(harness, "Check order #101 status"), "fake", reuse=True, max_writes=1)
+        assert got["auth_expired"] is True, mode
+        assert not got["verified"] and got["answer"] is None
+        assert not any(kind in {"patch", "write", "verify"} for kind, _ in harness.fake.calls)
+        assert shape_row(key, shape_key) == before
+        assert harness.app.login_posts == 0
+        harness.app.mode = "redirect"
