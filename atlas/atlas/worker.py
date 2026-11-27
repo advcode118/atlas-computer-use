@@ -48,10 +48,14 @@ def _serve() -> None:
                         runner = ns.get("_run_obs") or ns["run"]
                         res = ns["run_in_browser"](browser, runner)
                         reply = {"ok": True, "result": res}
-                obs = next((l for l in buf.getvalue().splitlines() if l.startswith("ATLAS_OBS ")), None)
+                # As in the cold runner, the LAST observation is rt's own report. Use its links only when an
+                # older embedded runtime could not put trusted final_links directly into ATLAS_RESULT.
+                obs = next((ol for ol in reversed(buf.getvalue().splitlines()) if ol.startswith("ATLAS_OBS ")), None)
                 if obs and reply.get("ok"):
                     o = json.loads(obs[len("ATLAS_OBS "):])
-                    reply["result"]["final_links"], reply["result"]["final_controls"] = o.get("links"), o.get("controls")
+                    reply["result"]["final_controls"] = o.get("controls")
+                    if not reply["result"].get("final_links") and isinstance(o.get("links"), list):
+                        reply["result"]["final_links"] = o.get("links")
             except Exception as e:  # noqa: BLE001
                 reply = {"ok": False, "error": f"{type(e).__name__}: {str(e)[:300]}"}
             finally:

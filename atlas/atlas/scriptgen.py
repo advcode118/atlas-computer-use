@@ -120,6 +120,8 @@ Rules:
   locators. For a search box use search_form(page, input_sel, query), not fill() + press("Enter"): many sites open
   a search pop-up when the box is focused (e.g. Read the Docs), and a value fill()ed into the original box is lost.
   Results may then be in the pop-up: page.locator(...) finds links there too.
+- Repeated controls (product-card buttons such as "Add to cart", header/footer cart links): scope the click to the
+  item's container or use `.first`; avoid exact=True on button names that may include icons or extra whitespace.
 - Stay on the site. No other imports, no files, no network calls besides the page. Under 40 lines. Raise
   RuntimeError("why") if the page is not what you expected instead of returning a guess."""
 
@@ -137,6 +139,7 @@ Return JSON {"verdict": "pass"|"fail", "answer_span": "...", "reason": "...", "n
   wording best matches the task. A label the task quotes only to say where the value sits (e.g. the value
   after "Released: ...") is not part of the value: give what replaces the "...". Empty if the value is not on
   the page. For a deterministic computation, answer_span may stay empty; judge the evidence and computation sections.
+  When the task asks for a linked URL, answer_span may be the exact href URL shown in "Links on the page".
 - If the answer is a JSON object of named fields, check EVERY field: each must be the value the task asks for
   under that name, taken from the final page (or from "Downloads", which Atlas measured from the downloaded file's
   bytes and headers). Also return "answer_fields": {"<field>": "<verbatim span>"} for every field. Fail if any field
@@ -507,8 +510,45 @@ def _evidence_text(res: dict) -> str:
     return out
 
 
+def _final_link_pairs(res: dict) -> list[tuple[str, str]]:
+    out = []
+    for item in res.get("final_links") or []:
+        if isinstance(item, dict):
+            text, href = item.get("text"), item.get("href")
+        elif isinstance(item, (list, tuple)) and len(item) >= 2:
+            text, href = item[0], item[1]
+        else:
+            continue
+        if isinstance(href, str) and href.strip():
+            out.append((str(text or ""), href.strip()))
+    return out
+
+
+def _answer_link_lines(res: dict, shown: list[tuple[str, str]]) -> list[str]:
+    ans = res.get("answer")
+    values = [v for v in ans.values() if isinstance(v, str)] if isinstance(ans, dict) else [str(ans or "")]
+    shown_hrefs = {fold(h) for _, h in shown}
+    text_by_href = {}
+    for text, href in _final_link_pairs(res):
+        text_by_href.setdefault(fold(href), text)
+    lines, seen = [], set()
+    for value in values:
+        f = fold(value)
+        if not f or f in shown_hrefs or f in seen:
+            continue
+        matched = next((str(u).strip() for u in res.get("final_hrefs") or []
+                        if isinstance(u, str) and fold(u) == f), None)
+        if matched:
+            text = text_by_href.get(f, "")
+            lines.append(f"  [{text}] {matched}" if text else f"  {matched}")
+            seen.add(f)
+    return lines
+
+
 def observe_text(res: dict, limit: int = 6000) -> str:
-    links = "\n".join(f"  [{t}] {h}" for t, h in (res.get("final_links") or [])[:60])
+    shown = _final_link_pairs(res)[:60]
+    rows = [f"  [{t}] {h}" for t, h in shown] + _answer_link_lines(res, shown)
+    links = "\n".join(rows)
     ctl = ", ".join(res.get("final_controls") or [])
     return (f"Final URL: {res.get('final_url')}\nTitle: {res.get('final_title')}\nError: {res.get('error')}\n"
             f"Answer returned: {_show(res.get('answer'))}\n{_evidence_text(res)}{_downloads_text(res)}"
@@ -532,6 +572,21 @@ def download_values(res: dict) -> set[str]:
     for d in res.get("downloads") or []:
         if isinstance(d, dict):
             out |= {fold(str(d[k])) for k in DOWNLOAD_KEYS if d.get(k) not in (None, "")}
+    return out
+
+
+def link_hrefs(res: dict) -> set[str]:
+    """Folded absolute http(s) link URLs Atlas read from the final DOM. Membership is an exact full-URL test."""
+    out = set()
+
+    def add(u) -> None:
+        if isinstance(u, str) and u.strip().lower().startswith(("http://", "https://")):
+            out.add(fold(u.strip()))
+
+    for u in res.get("final_hrefs") or []:
+        add(u)
+    for _, href in _final_link_pairs(res):
+        add(href)
     return out
 
 
@@ -611,7 +666,7 @@ def _evidence_grounded(v: str, quotes: set[str]) -> bool:
 
 def _grounded(v: str, res: dict, page: str, dl: set[str]) -> bool:
     f = fold(v)
-    return f in page or f == fold(res.get("final_title")) or f in dl
+    return f in page or f == fold(res.get("final_title")) or f in dl or f in link_hrefs(res)
 
 
 def grounding(res: dict, site: str) -> str | None:
@@ -674,7 +729,8 @@ def apply_quote(res: dict, vj: dict) -> None:
         return
     span = vj.get("answer_span")
     span = span.strip() if isinstance(span, str) else ""
-    if span and (fold(span) in fold(page_text(res)) or fold(span) in download_values(res)):
+    if span and (fold(span) in fold(page_text(res)) or fold(span) in download_values(res)
+                 or fold(span) in link_hrefs(res)):
         res["answer"] = span
 
 
@@ -690,22 +746,119 @@ def off_site_urls(code: str, site: str) -> list[str]:
 
 def check_params(code: str, params, task_text: str) -> tuple[dict, dict]:
     """Split the writer's slots into (kept, fixed). A slot is kept only if its value is verbatim in the task AND the
-    code reads it by name (params["k"] / params.get("k")). Anything else is FIXED: the script still answers this
-    task, it just is not reusable for other values of that slot. Slot problems never reject a script (on 20 Nov
-    rejecting them cost 4 of 40 dev3 tasks); a reused slot value is always checked by the verifier anyway."""
+    code reads it by name, directly (params["k"] / params.get("k")) or through a simple constant-key loop/variable.
+    Anything else is FIXED: the script still answers this task, it just is not reusable for other values of that
+    slot. Slot problems never reject a script (on 20 Nov rejecting them cost 4 of 40 dev3 tasks); a reused slot
+    value is always checked by the verifier anyway."""
     if not isinstance(params, dict):
         return {}, {}
     clean = {k.strip(): v.strip() for k, v in params.items() if isinstance(k, str) and isinstance(v, str)
              and k.strip() and v.strip()}
+    tree = ast.parse(code)
     read = set()
-    for n in ast.walk(ast.parse(code)):
-        if (isinstance(n, ast.Subscript) and isinstance(n.value, ast.Name) and n.value.id == "params"
-                and isinstance(n.slice, ast.Constant)):
-            read.add(n.slice.value)
-        if (isinstance(n, ast.Call) and isinstance(n.func, ast.Attribute) and n.func.attr == "get"
-                and isinstance(n.func.value, ast.Name) and n.func.value.id == "params" and n.args
-                and isinstance(n.args[0], ast.Constant)):
-            read.add(n.args[0].value)
+    reads_all = False
+
+    def is_params(node) -> bool:
+        return isinstance(node, ast.Name) and node.id == "params"
+
+    def params_call(node, methods: set[str]) -> bool:
+        return (isinstance(node, ast.Call) and isinstance(node.func, ast.Attribute)
+                and node.func.attr in methods and is_params(node.func.value))
+
+    def iterates_params(node) -> bool:
+        if is_params(node):
+            return True
+        if params_call(node, {"keys", "values", "items"}):
+            return True
+        return (isinstance(node, ast.Call) and isinstance(node.func, ast.Name)
+                and node.func.id in {"list", "tuple", "set", "sorted"} and node.args and is_params(node.args[0]))
+
+    def constant_strings(node) -> set[str]:
+        if isinstance(node, ast.Constant):
+            return {node.value} if isinstance(node.value, str) else set()
+        if isinstance(node, (ast.List, ast.Tuple, ast.Set)):
+            return set().union(*(constant_strings(x) for x in node.elts)) if node.elts else set()
+        return set()
+
+    scalar: dict[str, set[str]] = {}       # name -> constant strings it may hold
+    iterable: dict[str, set[str]] = {}     # name -> constant strings iterating it may yield
+    dict_values: dict[str, set[str]] = {}  # name -> constant strings dict.values() may yield
+
+    def iter_strings(node) -> set[str]:
+        if isinstance(node, (ast.List, ast.Tuple, ast.Set)):
+            return constant_strings(node)
+        if isinstance(node, ast.Dict):
+            return set().union(*(constant_strings(k) for k in node.keys if k is not None)) if node.keys else set()
+        if isinstance(node, ast.Name):
+            return set(iterable.get(node.id, set()))
+        if (isinstance(node, ast.Call) and isinstance(node.func, ast.Name)
+                and node.func.id in {"list", "tuple", "set", "sorted"} and node.args):
+            return iter_strings(node.args[0])
+        if isinstance(node, ast.Call) and isinstance(node.func, ast.Attribute) and isinstance(node.func.value, ast.Name):
+            if node.func.attr == "keys":
+                return set(iterable.get(node.func.value.id, set()))
+            if node.func.attr == "values":
+                return set(dict_values.get(node.func.value.id, set()))
+        return set()
+
+    def add(target: str, values: set[str], table: dict[str, set[str]]) -> bool:
+        new = values - table.setdefault(target, set())
+        table[target] |= values
+        return bool(new)
+
+    def bind_once(node) -> bool:
+        changed = False
+        target = value = None
+        if isinstance(node, ast.Assign) and len(node.targets) == 1 and isinstance(node.targets[0], ast.Name):
+            target, value = node.targets[0].id, node.value
+        elif isinstance(node, ast.AnnAssign) and isinstance(node.target, ast.Name):
+            target, value = node.target.id, node.value
+        if target is not None and value is not None:
+            if isinstance(value, ast.Constant) and isinstance(value.value, str):
+                changed |= add(target, {value.value}, scalar)
+            elif isinstance(value, ast.Name):
+                changed |= add(target, set(scalar.get(value.id, set())), scalar)
+                changed |= add(target, set(iterable.get(value.id, set())), iterable)
+                changed |= add(target, set(dict_values.get(value.id, set())), dict_values)
+            elif isinstance(value, (ast.List, ast.Tuple, ast.Set)):
+                changed |= add(target, constant_strings(value), iterable)
+            elif (isinstance(value, ast.Call) and isinstance(value.func, ast.Name)
+                  and value.func.id in {"list", "tuple", "set", "sorted"} and value.args):
+                changed |= add(target, iter_strings(value), iterable)
+            elif isinstance(value, ast.Dict):
+                keys = set().union(*(constant_strings(k) for k in value.keys if k is not None)) if value.keys else set()
+                vals = set().union(*(constant_strings(v) for v in value.values)) if value.values else set()
+                changed |= add(target, keys, iterable)
+                changed |= add(target, vals, dict_values)
+        if isinstance(node, (ast.For, ast.AsyncFor, ast.comprehension)) and isinstance(node.target, ast.Name):
+            changed |= add(node.target.id, iter_strings(node.iter), scalar)
+        return changed
+
+    # Bindings are flow-insensitive but deliberately narrow: only constant strings in simple assignments and
+    # for/comprehension headers. Unknown expressions never make a slot reusable.
+    changed = True
+    while changed:
+        changed = False
+        for n in ast.walk(tree):
+            changed |= bind_once(n)
+
+    for n in ast.walk(tree):
+        if isinstance(n, ast.Subscript) and is_params(n.value):
+            if isinstance(n.slice, ast.Constant):
+                read.add(n.slice.value)
+            elif isinstance(n.slice, ast.Name):
+                read |= scalar.get(n.slice.id, set())
+        if params_call(n, {"get"}) and n.args:
+            if isinstance(n.args[0], ast.Constant):
+                read.add(n.args[0].value)
+            elif isinstance(n.args[0], ast.Name):
+                read |= scalar.get(n.args[0].id, set())
+        if params_call(n, {"values", "items", "keys"}):
+            reads_all = True
+        if isinstance(n, (ast.For, ast.AsyncFor, ast.comprehension)) and iterates_params(n.iter):
+            reads_all = True
+    if reads_all:
+        read |= set(clean)
     kept = {k: v for k, v in clean.items() if k in read and fold(v) in fold(task_text)}
     return kept, {k: v for k, v in clean.items() if k not in kept}
 
@@ -735,6 +888,11 @@ def _slot_skip(code_tree) -> set[int]:
                 skip.add(id(n.args[0]))
             if n.func.attr == "get_by_role" and n.args:
                 skip.add(id(n.args[0]))
+            if n.func.attr in ENTER and any(isinstance(c, ast.Constant) and isinstance(c.value, str)
+                                            and CREDENTIAL.search(c.value) for c in ast.walk(n)):
+                vals = [k.value for k in n.keywords if k.arg in ("value", "text")] or n.args[-1:]
+                for value in vals:
+                    skip |= {id(c) for c in ast.walk(value) if isinstance(c, ast.Constant)}
         if isinstance(n, ast.Dict):
             skip |= {id(k) for k in n.keys if k is not None}
         if isinstance(n, ast.Raise):
@@ -938,7 +1096,10 @@ def sig_mismatch(sig: dict, ans, exact: bool) -> str | None:
         return f"answer form changed: {s['lead']!r}..{s['trail']!r} vs verified {sig['lead']!r}..{sig['trail']!r}"
     if (exact and s["kind"] != sig["kind"]) or {s["kind"], sig["kind"]} == {"number", "text"}:
         return f"answer kind changed: {s['kind']} vs verified {sig['kind']}"
-    lo, hi = (0.5 * sig["len"], 2 * sig["len"] + 8) if exact else (0.25 * sig["len"], 4 * sig["len"] + 20)
+    if not exact and s["kind"] == "text" and sig["kind"] == "text":
+        lo, hi = 1, max(2000, 10 * sig["len"])  # titles/quotes vary widely; the verifier runs next on shape reuse
+    else:
+        lo, hi = (0.5 * sig["len"], 2 * sig["len"] + 8) if exact else (0.25 * sig["len"], 4 * sig["len"] + 20)
     if not lo <= s["len"] <= hi:
         return f"answer length {s['len']} outside {lo:.0f}-{hi:.0f} (verified {sig['len']})"
     return None

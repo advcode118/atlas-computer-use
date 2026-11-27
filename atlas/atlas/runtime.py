@@ -213,10 +213,15 @@ def _run_script(path: str, timeout=90, params: dict | None = None, state: str | 
         # the LAST result line: rt prints it after the script has finished
         line = next((l for l in reversed(p.stdout.splitlines()) if l.startswith("ATLAS_RESULT ")), None)
         res = json.loads(line[len("ATLAS_RESULT "):]) if line else {"answer": None, "error": (p.stderr or "no result")[-400:]}
-        obs = next((l for l in p.stdout.splitlines() if l.startswith("ATLAS_OBS ")), None)
-        if obs:  # model-written scripts also report the final page's links and buttons
+        # The LAST observation line is rt's own _run_obs report: a script can print a lookalike while it runs,
+        # but cannot print after the finally block that emits the real one. New runtimes read links directly into
+        # ATLAS_RESULT; the observation links are only a compatibility fallback for scripts written before that.
+        obs = next((ol for ol in reversed(p.stdout.splitlines()) if ol.startswith("ATLAS_OBS ")), None)
+        if obs:
             o = json.loads(obs[len("ATLAS_OBS "):])
-            res["final_links"], res["final_controls"] = o.get("links"), o.get("controls")
+            res["final_controls"] = o.get("controls")
+            if not res.get("final_links") and isinstance(o.get("links"), list):
+                res["final_links"] = o.get("links")
     except subprocess.TimeoutExpired:
         res = {"answer": None, "error": f"TIMEOUT after {timeout}s"}
     res["wall_s"] = round(time.perf_counter() - t0, 2)

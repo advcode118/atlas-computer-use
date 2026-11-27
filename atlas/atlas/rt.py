@@ -735,6 +735,35 @@ PAGE_TEXT_JS = r"""() => {
 }"""
 
 
+# Trusted final-page link metadata. The script never supplies or serializes these values: run_in_browser reads
+# the live DOM itself after the script finishes, so an href can ground an answer without weakening the gate.
+FINAL_LINKS_JS = r"""() => {
+  const root = document.querySelector("main, [role=main], #content, article") || document.body;
+  const vis = (e) => { const r = e.getBoundingClientRect(); return r.width > 0 && r.height > 0; };
+  const all = [...document.querySelectorAll("a[href]")].filter(vis);
+  const ordered = [...all.filter((a) => root.contains(a)), ...all.filter((a) => !root.contains(a))].slice(0, 500);
+  const links = [];
+  const hrefs = [];
+  const seen = new Set();
+  for (const a of ordered) {
+    const abs = a.href || "";
+    const raw = (a.getAttribute("href") || "").trim();
+    const absOk = /^https?:\/\//i.test(abs);
+    const rawOk = /^https?:\/\//i.test(raw);
+    if (!absOk && !rawOk) continue;
+    const text = (a.innerText || a.textContent || "").replace(/\s+/g, " ").trim().slice(0, 80);
+    links.push([text, absOk ? abs : raw]);
+    for (const u of [absOk ? abs : "", rawOk ? raw : ""]) {
+      if (u && !seen.has(u)) {
+        seen.add(u);
+        hrefs.push(u);
+      }
+    }
+  }
+  return {links, hrefs};
+}"""
+
+
 BLOCK_TYPES = {"image", "media", "font"}  # never needed to read a page; CSS stays (innerText depends on it)
 
 
@@ -1356,6 +1385,12 @@ def run_in_browser(browser, run):
             out["final_title"] = page.title()
         except Exception:
             out["final_text"] = ""
+        try:
+            link_data = page.evaluate(FINAL_LINKS_JS)
+            out["final_links"] = link_data.get("links") or []
+            out["final_hrefs"] = link_data.get("hrefs") or []
+        except Exception:
+            pass
         with __import__("contextlib").suppress(Exception):
             page.evaluate("() => 0")  # a round trip, so a pending __atlasCommitBlocked callback has been delivered
         if blocked:
