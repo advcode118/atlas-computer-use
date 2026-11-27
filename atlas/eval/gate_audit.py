@@ -16,6 +16,7 @@
 import argparse
 import ast
 import json
+import os
 import re
 import sys
 from pathlib import Path
@@ -50,13 +51,43 @@ def _commit_actions(src: str) -> list[str]:
     return out
 
 
+def _local_or_stored_source(path: str | None, code: str | None) -> tuple[str, str]:
+    """(source, problem). An absent local file falls back to the DB copy; a PRESENT local file that cannot be
+    audited as UTF-8 text is a hard violation and must never be masked by that copy."""
+    if not path:
+        return code or "", ""
+    try:
+        present = os.path.lexists(path)
+    except (OSError, ValueError) as e:
+        return "", f"local script path is invalid: {e}"
+    if not present:
+        return code or "", ""
+    try:
+        raw = Path(path).read_bytes()
+    except OSError as e:
+        return "", f"local script is unreadable: {e}"
+    try:
+        src = raw.decode("utf-8")
+    except UnicodeDecodeError as e:
+        return "", f"local script is not UTF-8: {e}"
+    if not src.strip():
+        return "", "local script is empty"
+    return src, ""
+
+
 def audit_stored() -> dict:
     c = store.conn()
     violations, flagged, legacy = [], [], {}
     scripts_checked = compiled_checked = 0
-    for site, key, path, code, example_task in c.execute(
-            "SELECT site, shape_key, path, code, example_task FROM shapes"):
-        src = store.read_code(path) or code or ""
+    rows = [(site, key, path, code, example_task) for site, key, path, code, example_task in c.execute(
+            "SELECT site, shape_key, path, code, example_task FROM shapes")]
+    rows += [(site, f"script:{task_key}", path, code, task_key) for site, task_key, path, code in c.execute(
+             "SELECT site, task_key, path, code FROM scripts")]
+    for site, key, path, code, example_task in rows:
+        src, problem = _local_or_stored_source(path, code)
+        if problem:
+            violations.append({"site": site, "key": key, "why": problem})
+            continue
         if not src.strip():
             violations.append({"site": site, "key": key, "why": "script body missing"})
             continue
@@ -80,7 +111,7 @@ def audit_stored() -> dict:
         for w in _commit_actions(src):
             flagged.append({"site": site, "key": key, "why": f"commit-like action {w!r}"})
     if not scripts_checked:
-        violations.append({"site": "*", "key": "shapes", "why": "no stored scripts checked"})
+        violations.append({"site": "*", "key": "shapes+scripts", "why": "no stored scripts checked"})
     compiled_rows = c.execute("SELECT site, task_key, entry_json FROM compiled").fetchall()
     for site, task_key, entry_json in compiled_rows:
         entry = json.loads(entry_json or "{}")

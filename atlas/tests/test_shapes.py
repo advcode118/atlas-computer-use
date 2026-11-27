@@ -139,7 +139,7 @@ class Fake:
             j = {"verdict": "pass", "answer_span": ""}
         return {"json": j, "text": "", "usd": 0.001, "latency_s": 0.01}
 
-    def execute(self, path, key=None, params=None, timeout=90):
+    def execute(self, path, key=None, params=None, timeout=90, **_):
         title = (params or {}).get("title")
         ans, text = self.pages[title]
         return {"answer": ans, "final_url": "https://books.toscrape.com/catalogue/x/index.html", "final_text": text,

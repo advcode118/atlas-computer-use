@@ -131,11 +131,13 @@ def test_store_conn_uses_wal(tmp_path, monkeypatch):
     c.close()
 
 
-def test_run_script_passes_state_in_env_not_os_environ(monkeypatch):
+def test_run_script_passes_state_in_env_not_os_environ(monkeypatch, tmp_path):
     seen = {}
     monkeypatch.setattr(runtime, "_run_script", lambda path, timeout, params, ss: seen.setdefault("ss", ss))
     monkeypatch.delenv("ATLAS_STORAGE_STATE", raising=False)
-    runtime.run_script("x.py", key="a.com")  # anonymous key: no cookies
+    plain = tmp_path / "x.py"
+    plain.write_text("print('x')\n", encoding="utf-8")
+    runtime.run_script(str(plain), key="a.com", trusted_plain=True)  # anonymous key: no cookies
     assert seen["ss"] is None and "ATLAS_STORAGE_STATE" not in __import__("os").environ
 
 

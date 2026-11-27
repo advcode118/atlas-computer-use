@@ -40,8 +40,8 @@ def run_audit(db):
     return proc.returncode, json.loads(proc.stdout)
 
 
-def save_script(shape, code):
-    path = scriptgen.write_file(SITE, TASK, code, 1)
+def save_script(shape, code, shot=1):
+    path = scriptgen.write_file(SITE, TASK, code, shot)
     store.save_shape(SITE, shape, "docs", {}, str(path), {}, TASK)
     return path
 
@@ -153,3 +153,43 @@ def test_replay_lib_import_then_gate_audit_is_clean(tmp_path):
     assert (status, report["ok"], stored["scripts_checked"], stored["checked"]) == (0, True, 52, 52)
     assert stored["legacy_runtime"] == 52
     assert [k[:7] for k in stored["legacy_runtimes"]] == ["f90487f"]
+
+
+def test_audit_scans_the_legacy_scripts_table_too(audit_store):
+    """The audit covers both reuse tables: a bad exact-task script in `scripts` is a violation even with no shapes."""
+    path = scriptgen.write_file(SITE, TASK, "import sys\n\n" + READ, 1)
+    store.save_verified_script(SITE, TASK, str(path))
+
+    status, report = audit_store()
+    assert status == 1
+    stored = report["stored"]
+    assert stored["scripts_checked"] == 1
+    assert len(stored["violations"]) == 1
+    v = stored["violations"][0]
+    assert v["key"].startswith("script:") and v["why"] == "guard: name not allowed: sys"
+
+
+def test_present_but_bad_local_script_is_never_masked_by_the_db_copy(audit_store):
+    """A missing local file may use the DB copy, but a present empty/binary/unreadable/invalid file cannot."""
+    empty = save_script("empty local file", READ, 1)
+    empty.write_text("", encoding="utf-8")
+    binary = save_script("binary local file", READ, 2)
+    binary.write_bytes(b"\xff\xfe\x00x")
+    unreadable = save_script("unreadable local file", READ, 3)
+    unreadable.unlink()
+    unreadable.mkdir()
+    invalid = save_script("invalid local file", READ, 4)
+    invalid.write_text("def run(page, params:\n", encoding="utf-8")
+    absent = save_script("absent local file", READ, 5)
+    absent.unlink()  # absent is the one case that may fall back to the stored source
+
+    status, report = audit_store()
+    assert status == 1
+    stored = report["stored"]
+    assert stored["scripts_checked"] == 2  # the absent file's DB copy plus the present invalid source
+    reasons = {v["key"]: v["why"] for v in stored["violations"]}
+    assert reasons[store.shape_key("empty local file", "docs", {})] == "local script is empty"
+    assert reasons[store.shape_key("binary local file", "docs", {})].startswith("local script is not UTF-8")
+    assert reasons[store.shape_key("unreadable local file", "docs", {})].startswith("local script is unreadable")
+    assert reasons[store.shape_key("invalid local file", "docs", {})].startswith("guard: syntax error")
+    assert store.shape_key("absent local file", "docs", {}) not in reasons

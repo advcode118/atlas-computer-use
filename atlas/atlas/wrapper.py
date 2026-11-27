@@ -16,8 +16,9 @@ under a runtime it was not written against must first pass today's guard (REWRAP
 rebind a name today's runtime defines: COMMIT_GUARD_JS did not exist on 21 Nov, so an old payload could have bound it.
 
 ATLAS_REWRAP=0 turns rewrapping off WITHOUT bringing back the old behaviour, so the old runtime is never run. A
-script on an older runtime is refused instead (LEGACY_RUNTIME). Scripts on today's runtime and non-model scripts run
-as saved either way.
+script on an older runtime is refused instead (LEGACY_RUNTIME). Every model-written script, including one on today's
+runtime, passes today's guard with the caller's trusted task and is executed only as rewrapped content-addressed
+bytes. Plain scripts run only when the caller explicitly marks them trusted; unreadable scripts fail closed.
 
 Rewrapped files go to SCRIPT_CACHE/rewrap/<sha256 of the content>_<name>. They are content-addressed, written
 atomically and checked byte for byte before each use. They hold code only: cookies still travel in
@@ -46,6 +47,7 @@ import re
 import subprocess
 import sys
 import threading
+import time
 from dataclasses import dataclass
 from pathlib import Path
 
@@ -59,10 +61,11 @@ END_HELPERS = "# --- end helpers ---\n"
 SEP = "\n\n"  # runtime -> payload (scriptgen._MODEL_PREFIX = RT + "\n\n")
 SUFFIX_START = "\n\n\n_OBS_JS = "
 # model-written content anywhere in a file whose first line is not the header: never run it as a plain script
-_SHAPED = re.compile(r"(?m)^(# Atlas model-written script \(shot |_OBS_JS = )")
+_SHAPED = re.compile(r"(?m)^(# Atlas model-written script \(shot |# Atlas rewrapped model script$|_OBS_JS = )")
 
 PLAIN, CURRENT, HISTORICAL = "plain", "current", "historical"
 UNKNOWN_RUNTIME, UNKNOWN_SUFFIX = "unknown_runtime", "unknown_suffix"
+REWRAPPED_HEADER = "# -*- coding: utf-8 -*-\n# Atlas rewrapped model script\n"
 
 
 def sha(text: str) -> str:
@@ -177,7 +180,8 @@ def split(src: str) -> Split:
 
 
 class Refused(RuntimeError):
-    """The script must not run. code: UNKNOWN_RUNTIME | LEGACY_RUNTIME | REWRAP_GUARD | REWRAP_FAILED."""
+    """The script must not run. code: SCRIPT_UNREADABLE | UNTRUSTED_PLAIN | UNKNOWN_RUNTIME | LEGACY_RUNTIME |
+    REWRAP_GUARD | REWRAP_FAILED."""
 
     def __init__(self, code: str, why: str):
         super().__init__(f"{code}: {why}")
@@ -188,55 +192,98 @@ def enabled() -> bool:
     return os.environ.get("ATLAS_REWRAP", "1") != "0"
 
 
-def rewrap(path) -> str:
-    """The file to execute for the saved script at `path`: `path` itself for a non-model script or one already on
-    today's runtime and suffix, else a cached copy of its payload under today's runtime and suffix. Raises Refused
-    when the script must not run at all. A missing or unreadable file comes back unchanged (the runner reports it)."""
+def rewrap(path, *, task: str = "", site: str = "", require_model_wrapper: bool = False,
+           trusted_plain: bool = False) -> str:
+    """The file to execute for the saved script at `path`. A model-written script — including one already on today's
+    runtime and suffix — is guarded with the caller's trusted `task`/`site` and copied under today's runtime into the
+    content-addressed cache; the original path is never executed. A plain script runs only for a trusted plain-script
+    caller. Raises Refused when the script must not run at all, including when it cannot be read as UTF-8."""
+    p = Path(path)
     try:
-        raw = Path(path).read_bytes()
-    except OSError:
-        return str(path)
+        raw = p.read_bytes()
+    except OSError as e:
+        raise Refused("SCRIPT_UNREADABLE", f"could not read {p}: {e}") from None
     try:
         src = raw.decode("utf-8")
-    except UnicodeDecodeError:
-        if b"# Atlas model-written script (shot " in raw or b"_OBS_JS = " in raw:
-            raise Refused("UNKNOWN_RUNTIME", "model-written script that is not UTF-8") from None
-        return str(path)
+    except UnicodeDecodeError as e:
+        raise Refused("SCRIPT_UNREADABLE", f"script is not UTF-8: {e}") from None
     w = split(src)
-    if w.kind in (PLAIN, CURRENT):
-        return str(path)
+    if w.kind == PLAIN:
+        if require_model_wrapper:
+            raise Refused("UNKNOWN_RUNTIME", "plain script where a wrapped model-written script was required")
+        if not trusted_plain:
+            raise Refused("UNTRUSTED_PLAIN", "plain scripts run only for a caller that passes trusted_plain=True")
+        return str(p)
     if not w.recognised:
         raise Refused("UNKNOWN_RUNTIME", w.why)
-    if not enabled():
-        raise Refused("LEGACY_RUNTIME", f"saved under the older runtime {w.legacy_label}; ATLAS_REWRAP=0 turns "
-                      "rewrapping off, and a saved older runtime is never run")
     from . import scriptgen
     try:
-        scriptgen.guard(w.payload, w.task)
+        scriptgen.guard(w.payload, task_text=task or "")
+        if site:
+            off = scriptgen.off_site_urls(w.payload, site)
+            if off:
+                raise scriptgen.GuardError(f"URL(s) not on {site}: {off[:3]}")
     except scriptgen.GuardError as e:
-        raise Refused("REWRAP_GUARD", f"payload saved under {w.legacy_label} fails today's guard: {e}") from None
+        label = "current runtime" if w.kind == CURRENT else w.legacy_label
+        raise Refused("REWRAP_GUARD", f"payload saved under {label} fails today's guard: {e}") from None
+    if w.kind == HISTORICAL and not enabled():
+        raise Refused("LEGACY_RUNTIME", f"saved under the older runtime {w.legacy_label}; ATLAS_REWRAP=0 turns "
+                      "rewrapping off, and a saved older runtime is never run")
     cur_rt, cur_suffix = current()
-    return str(_cache(w.header + "\n" + cur_rt + SEP + w.payload + cur_suffix, Path(path).name))
+    return str(_cache(REWRAPPED_HEADER + cur_rt + SEP + w.payload + cur_suffix, p.name))
+
+
+def _bytes_match(path: Path, data: bytes) -> bool:
+    with contextlib.suppress(OSError):
+        return path.read_bytes() == data
+    return False
+
+
+def _publish(tmp: Path, f: Path, data: bytes) -> None:
+    """Link `tmp` into place without overwriting an existing file. A corrupt existing cache file is atomically
+    replaced; on Windows a concurrent reader keeps that corrupt file open and the publish fails closed unless another
+    writer has already put the exact expected bytes there."""
+    try:
+        os.link(tmp, f)
+        return
+    except FileExistsError:
+        if _bytes_match(f, data):
+            return
+        try:
+            os.replace(tmp, f)  # corrupt cache file: atomic on POSIX; on Windows this fails while a reader has it open
+            return
+        except (FileExistsError, PermissionError):
+            if _bytes_match(f, data):
+                return
+            raise
+    except PermissionError:
+        if _bytes_match(f, data):
+            return
+        raise
 
 
 def _cache(text: str, name: str) -> Path:
-    """SCRIPT_CACHE/rewrap/<sha256>_<name>, holding exactly `text`: reused when its bytes match, else written to a
-    temp file and moved into place (a concurrent reader sees the old file or the new one, never half of one)."""
+    """SCRIPT_CACHE/rewrap/<sha256>_<name>, holding exactly `text`: reused when its bytes match, else written to an
+    exclusively created temp file and published without ever exposing half-written content."""
     data = text.encode("utf-8")
     d = Path(store.SCRIPT_CACHE) / "rewrap"
     f = d / f"{hashlib.sha256(data).hexdigest()[:20]}_{re.sub(r'[^A-Za-z0-9_.-]', '_', name)[-80:]}"
-    with contextlib.suppress(OSError):
-        if f.read_bytes() == data:
-            return f
-    tmp = d / f".{f.name}.{os.getpid()}.{threading.get_ident()}.tmp"
+    if _bytes_match(f, data):
+        return f
+    tmp = d / f".{f.name}.{os.getpid()}.{threading.get_ident()}.{time.time_ns()}.tmp"
     try:
         d.mkdir(parents=True, exist_ok=True)
-        tmp.write_bytes(data)
+        fd = os.open(tmp, os.O_CREAT | os.O_EXCL | os.O_WRONLY | getattr(os, "O_BINARY", 0), 0o600)
         try:
-            os.replace(tmp, f)
-        except OSError:  # Windows: another run has f open, so it was there already; it must hold the same bytes
-            if f.read_bytes() != data:
-                raise
+            view = memoryview(data)
+            while len(view):
+                written = os.write(fd, view)
+                if written <= 0:
+                    raise OSError("short write")
+                view = view[written:]
+        finally:
+            os.close(fd)
+        _publish(tmp, f, data)
     except OSError as e:
         raise Refused("REWRAP_FAILED", f"could not write {f}: {e}") from None
     finally:

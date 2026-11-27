@@ -73,7 +73,8 @@ def main() -> None:
                 for cfg in order:
                     os.environ["ATLAS_ACTION_TIMEOUT_MS"] = CONFIGS[cfg]
                     t0 = time.perf_counter()
-                    res = runtime.run_script(str(s), timeout=90)
+                    res = runtime.run_script(str(s), timeout=90, site=s.parent.parent.name,
+                                             require_model_wrapper=True)
                     row = {"round": r, "script": s.parent.parent.name + "/" + s.name, "config": cfg,
                            "wall_s": round(time.perf_counter() - t0, 2), "answer": res.get("answer"),
                            "error": (res.get("error") or "")[:300], "err_class": err_class(res.get("error"))}

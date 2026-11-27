@@ -57,8 +57,9 @@ def site_summary(m: dict, hits: list[dict]) -> str:
         L.append(f"- {t['id']}{op}: {t.get('purpose', '')} URL {t['patterns'][0]}")
         if t["fields"]:
             L.append("    fields: " + ", ".join(f"{f['name']}{'?' if f.get('optional') else ''}" for f in t["fields"]))
-        for l in t["lists"]:
-            L.append(f"    list {l['name']}: items have " + ", ".join(f["name"] + (" (TRUNCATED, avoid)" if f.get("truncated") else "") for f in l["fields"]))
+        for lst in t["lists"]:
+            L.append(f"    list {lst['name']}: items have " + ", ".join(
+                f["name"] + (" (TRUNCATED, avoid)" if f.get("truncated") else "") for f in lst["fields"]))
         for k in t["kv"]:
             L.append(f"    kv {k['name']}: keys like {k.get('example_keys', [])[:10]}")
         for c in m["connectors"]:
@@ -100,16 +101,19 @@ def pages_summary(site: str, task_text: str) -> str:
         f"- {h['url']}  [{'visited' if h['visited'] else 'link'}] {h['label'][:90]}" for h in hits)
 
 
-def run_script(path: str, timeout=90, key: str | None = None, params: dict | None = None) -> dict:
+def run_script(path: str, timeout=90, key: str | None = None, params: dict | None = None, *, task: str = "",
+               site: str = "", require_model_wrapper: bool = False, trusted_plain: bool = False) -> dict:
     """key = map key ("<site>" or "<site>#<state>"): a signed-in state's cookies are handed to the script via a
     temporary file named in ATLAS_STORAGE_STATE (never written into the script). params = slot values for a
     parameterised script, passed as JSON in ATLAS_PARAMS. Safe to call from several threads (atlas/batch.py):
     the state file goes in the script's own env, not os.environ.
     A saved model-written script always runs under today's runtime (wrapper.rewrap), on the warm and the cold path
-    alike. One whose runtime or observation suffix is not recognised never runs: the result is an UNKNOWN_RUNTIME
-    error, returned before any state file exists."""
+    alike. `task` and `site` are trusted caller context for the guard; they are never read back from the editable
+    script header. Plain scripts run only with trusted_plain=True (the deterministic codegen path and plain unit
+    tests). A refused, missing or unreadable script never reaches the state file or the browser."""
     try:
-        path = wrapper.rewrap(path)
+        path = wrapper.rewrap(path, task=task, site=site or (key or ""),
+                              require_model_wrapper=require_model_wrapper, trusted_plain=trusted_plain)
     except wrapper.Refused as e:
         return {"answer": None, "error": str(e)[:600], "wall_s": 0.0}
     with auth.state_file(key) if key else contextlib.nullcontext(os.environ.get("ATLAS_STORAGE_STATE")) as ss:
@@ -134,7 +138,7 @@ class _Worker:
                                   stdin=subprocess.PIPE, stdout=subprocess.PIPE, stderr=subprocess.DEVNULL,
                                   text=True, encoding="utf-8", env={**os.environ, "PYTHONIOENCODING": "utf-8"})
         self.q = queue.Queue()
-        threading.Thread(target=lambda p=self.p, q=self.q: [q.put(l) for l in p.stdout] + [q.put(None)],
+        threading.Thread(target=lambda p=self.p, q=self.q: [q.put(line) for line in p.stdout] + [q.put(None)],
                          daemon=True).start()
         ready = self.q.get(timeout=60)
         if not ready or not json.loads(ready).get("ready"):
@@ -218,9 +222,9 @@ def _run_script(path: str, timeout=90, params: dict | None = None, state: str | 
         p = subprocess.run([sys.executable, "-I", path], capture_output=True, text=True, encoding="utf-8",
                            timeout=timeout, env=env)
         # the LAST result line: rt prints it after the script has finished
-        line = next((l for l in reversed(p.stdout.splitlines()) if l.startswith("ATLAS_RESULT ")), None)
+        line = next((x for x in reversed(p.stdout.splitlines()) if x.startswith("ATLAS_RESULT ")), None)
         res = json.loads(line[len("ATLAS_RESULT "):]) if line else {"answer": None, "error": (p.stderr or "no result")[-400:]}
-        obs = next((l for l in p.stdout.splitlines() if l.startswith("ATLAS_OBS ")), None)
+        obs = next((x for x in p.stdout.splitlines() if x.startswith("ATLAS_OBS ")), None)
         if obs:  # model-written scripts also report the final page's links and buttons
             o = json.loads(obs[len("ATLAS_OBS "):])
             res["final_links"], res["final_controls"] = o.get("links"), o.get("controls")
@@ -255,7 +259,9 @@ def solve(task: dict, model: str, max_calls: int = 2) -> dict:
     feedback = ""
     while out["llm_calls"] < max_calls:
         r = llm.call(model, PLANNER, base + feedback, max_out=2500, tag=f"plan:{task.get('id', '')}")
-        out["llm_calls"] += 1; out["usd"] += r["usd"]; out["llm_s"] += r["latency_s"]
+        out["llm_calls"] += 1
+        out["usd"] += r["usd"]
+        out["llm_s"] += r["latency_s"]
         plan = r["json"] or {}
         out.setdefault("plans", []).append(plan)
         try:
@@ -266,7 +272,7 @@ def solve(task: dict, model: str, max_calls: int = 2) -> dict:
             continue
         out["scripts"].append(path)
         out["shots"] += 1
-        res = run_script(path, key=site)
+        res = run_script(path, key=site, task=task["task"], site=site, trusted_plain=True)
         out["last_run"] = res
         if res.get("answer") not in (None, "", "None", "[]") and not res.get("error"):
             out["answer"], out["ok_run"] = res["answer"], True

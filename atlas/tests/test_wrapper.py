@@ -1,6 +1,7 @@
 """wrapper: a saved model-written script runs under the CURRENT runtime (rt.py), whatever runtime it was saved with;
 an unrecognised or edited runtime or observation suffix never runs. Local HTTP server and local Chromium only; no
 model calls."""
+import concurrent.futures
 import hashlib
 import http.server
 import json
@@ -90,11 +91,9 @@ def test_history_covers_every_older_runtime_in_git():
     if shallow.returncode or shallow.stdout.strip() != "false":
         pytest.skip("no full git history here")
     got, reg = wrapper.build_history(repo), wrapper.history()
-    cur_rt, cur_suffix = wrapper.current()
-    assert set(got["runtimes"]) - set(reg["runtimes"]) - {wrapper.sha(cur_rt)} == set(), \
-        "run: python -m atlas.wrapper history --write"
-    assert set(got["suffixes"]) - set(reg["suffixes"]) - {wrapper.sha(cur_suffix)} == set(), \
-        "run: python -m atlas.wrapper history --write"
+    assert reg == {"runtimes": got["runtimes"], "suffixes": got["suffixes"]}, \
+        "rt_history.json must exactly match the fresh git reconstruction (hash, first commit and date); run: " \
+        "python -m atlas.wrapper history --write"
     assert len(reg["runtimes"]) >= 20 and len(reg["suffixes"]) >= 2
 
 
@@ -177,8 +176,10 @@ def test_both_run_paths_get_the_rewrapped_file(tmp_path, monkeypatch, cache):
     for ran in (seen["warm"], seen["cold"]):
         src = Path(ran).read_text(encoding="utf-8")
         assert Path(ran).resolve().parent == (cache / "rewrap").resolve()
-        assert wrapper.split(src).kind == wrapper.CURRENT and "COMMIT_GUARD_JS" in src
-        assert scriptgen._MODEL_PREFIX in src and src.endswith(READ + scriptgen._MODEL_SUFFIX)
+        assert src.startswith(wrapper.REWRAPPED_HEADER + scriptgen.RT)
+        assert "COMMIT_GUARD_JS" in src and scriptgen._MODEL_PREFIX in src
+        assert src.endswith(READ + scriptgen._MODEL_SUFFIX)
+        assert HEADER not in src  # the rewrapped file never copies the editable task header
 
 
 # --- refusals ----------------------------------------------------------------------------------------------------
@@ -251,7 +252,7 @@ def test_rewrap_content_addressed_idempotent(tmp_path, monkeypatch, cache):
     from atlas import wrapper
     rt, suffix = _old_parts()
     old = _write(tmp_path / "a", READ, rt, suffix)
-    want = (HEADER + scriptgen._MODEL_PREFIX + READ + scriptgen._MODEL_SUFFIX).encode("utf-8")
+    want = (wrapper.REWRAPPED_HEADER + scriptgen.RT + "\n\n" + READ + scriptgen._MODEL_SUFFIX).encode("utf-8")
     first = wrapper.rewrap(old)
     assert Path(first).parent == cache / "rewrap" and Path(first).read_bytes() == want
     assert hashlib.sha256(want).hexdigest()[:20] in Path(first).name
@@ -267,13 +268,22 @@ def test_rewrap_content_addressed_idempotent(tmp_path, monkeypatch, cache):
     Path(first).write_text("print('edited')\n", encoding="utf-8")
     assert wrapper.rewrap(old) == first and Path(first).read_bytes() == want
     assert list((cache / "rewrap").iterdir()) == [Path(first)]  # no temp files left behind
-    # current-runtime and non-model scripts run as saved
+    # a current-runtime model script is also inspected and executed only as content-addressed bytes
     monkeypatch.setattr(scriptgen, "OUT", tmp_path / "generated")
     cur = scriptgen.write_file("docs.example", "Read the current release.", READ, 1)
+    cur_ran = Path(wrapper.rewrap(cur))
+    assert cur_ran != cur and cur_ran.parent == cache / "rewrap"
+    assert cur_ran.read_bytes() == want
+    # plain scripts need an explicit trusted plain-script caller; unreadable files always fail closed
     plain = tmp_path / "plain.py"
     plain.write_text("print('legacy')\n", encoding="utf-8")
-    assert wrapper.rewrap(cur) == str(cur) and wrapper.rewrap(plain) == str(plain)
-    assert wrapper.rewrap(tmp_path / "missing.py") == str(tmp_path / "missing.py")  # the runner reports it
+    with pytest.raises(wrapper.Refused) as e:
+        wrapper.rewrap(plain)
+    assert e.value.code == "UNTRUSTED_PLAIN"
+    assert wrapper.rewrap(plain, trusted_plain=True) == str(plain)
+    with pytest.raises(wrapper.Refused) as e:
+        wrapper.rewrap(tmp_path / "missing.py")
+    assert e.value.code == "SCRIPT_UNREADABLE"
 
 
 def test_kill_switch_refuses_old_runtimes_instead_of_running_them(tmp_path, monkeypatch, cache):
@@ -295,6 +305,125 @@ def test_kill_switch_refuses_old_runtimes_instead_of_running_them(tmp_path, monk
     cur = scriptgen.write_file("docs.example", "Read the current release.", READ, 1)
     plain = tmp_path / "plain.py"
     plain.write_text("print('legacy')\n", encoding="utf-8")
-    assert wrapper.rewrap(cur) == str(cur) and wrapper.rewrap(plain) == str(plain)
+    assert Path(wrapper.rewrap(cur)).parent == cache / "rewrap"
+    assert wrapper.rewrap(plain, trusted_plain=True) == str(plain)
     monkeypatch.setenv("ATLAS_REWRAP", "1")
     assert Path(wrapper.rewrap(old)).parent == cache / "rewrap"
+
+
+@pytest.mark.parametrize("kind", ["missing", "undecodable"])
+def test_missing_or_undecodable_script_fails_closed(tmp_path, monkeypatch, cache, kind):
+    """A file that cannot be read as UTF-8 is never handed to the Python runner as its original unchecked path."""
+    from atlas import wrapper
+    path = tmp_path / "missing.py"
+    if kind == "undecodable":
+        path = tmp_path / "bad.py"
+        path.write_bytes(b"\xff\xfe\x00x")
+    ran = _no_run(monkeypatch)
+    res = runtime.run_script(str(path))
+    assert res["answer"] is None and res["error"].startswith("SCRIPT_UNREADABLE: "), res
+    assert ran == []
+    with pytest.raises(wrapper.Refused) as e:
+        wrapper.rewrap(path)
+    assert e.value.code == "SCRIPT_UNREADABLE"
+
+
+def test_stripped_wrapper_markers_never_run_as_plain_model_payload(tmp_path, monkeypatch, cache):
+    """A saved model payload with its wrapper markers stripped is plain Python only to a trusted plain caller —
+    and model-script callers never get that trust."""
+    path = tmp_path / "stripped.py"
+    path.write_text(READ + "\n", encoding="utf-8")
+    ran = _no_run(monkeypatch)
+    res = runtime.run_script(str(path))
+    assert res["error"].startswith("UNTRUSTED_PLAIN: ") and ran == []
+    res = runtime.run_script(str(path), trusted_plain=True, require_model_wrapper=True)
+    assert res["error"].startswith("UNKNOWN_RUNTIME: ") and ran == []
+    res = runtime.run_script(str(path), trusted_plain=True)
+    assert res["answer"] == "RAN" and Path(ran[0][0]) == path
+
+
+def test_current_payload_is_guarded_and_only_content_addressed_bytes_run(tmp_path, monkeypatch, cache):
+    """CURRENT is not trusted either: a payload edited after writing is guarded again, and even a clean current
+    script executes the inspected immutable cache bytes rather than the editable original path."""
+    from atlas import wrapper
+    monkeypatch.setattr(scriptgen, "OUT", tmp_path / "generated")
+    bad = scriptgen.write_file("docs.example", "Read the current release.", READ, 1)
+    bad.write_text(bad.read_text(encoding="utf-8").replace(READ, "import os\n\n" + READ, 1), encoding="utf-8")
+    with pytest.raises(wrapper.Refused) as e:
+        wrapper.rewrap(bad, task="Read the current release.", site="docs.example")
+    assert e.value.code == "REWRAP_GUARD" and "os" in e.value.why
+
+    good = scriptgen.write_file("docs.example", "Read the current release.", READ, 2)
+    ran = _no_run(monkeypatch)
+    res = runtime.run_script(str(good), task="Read the current release.", site="docs.example")
+    assert res["answer"] == "RAN"
+    executed = Path(ran[0][0])
+    assert executed != good and executed.parent == cache / "rewrap"
+    src = executed.read_text(encoding="utf-8")
+    assert src.startswith(wrapper.REWRAPPED_HEADER + scriptgen.RT)
+    assert src.endswith(READ + scriptgen._MODEL_SUFFIX)
+
+
+def test_rewrapped_header_is_fixed_and_task_text_cannot_inject_coding(tmp_path, monkeypatch, cache):
+    from atlas import wrapper
+    monkeypatch.setattr(scriptgen, "OUT", tmp_path / "generated")
+    task = "Read the release # coding: utf-16 with a made-up encoding"
+    path = scriptgen.write_file("docs.example", task, READ, 1)
+    assert "# coding: utf-16" in path.read_text(encoding="utf-8").splitlines()[0]
+    out = Path(wrapper.rewrap(path, task=task, site="docs.example"))
+    data = out.read_bytes()
+    assert data.startswith(b"# -*- coding: utf-8 -*-\n# Atlas rewrapped model script\n")
+    assert task.encode("utf-8") not in data and b"# Atlas model-written script" not in data
+
+
+def test_editable_header_task_cannot_authorize_a_credential_fill(tmp_path, monkeypatch, cache):
+    """guard() receives the caller's trusted task, never the editable first-line task: a header naming a password
+    does not authorize that password unless the real task did."""
+    from atlas import wrapper
+    monkeypatch.setattr(scriptgen, "OUT", tmp_path / "generated")
+    secret_task = "Register with user name alexexample and password hunter2, then report the confirmation."
+    payload = ("def run(page, params):\n"
+               "    page.fill('input[name=password]', 'hunter2')\n"
+               "    return page_title(page)")
+    path = scriptgen.write_file("docs.example", secret_task, payload, 1)
+    assert "hunter2" in path.read_text(encoding="utf-8").splitlines()[0]
+    with pytest.raises(wrapper.Refused) as e:
+        wrapper.rewrap(path, task="Read the documentation.", site="docs.example")
+    assert e.value.code == "REWRAP_GUARD" and "credentials" in e.value.why
+    assert Path(wrapper.rewrap(path, task=secret_task, site="docs.example")).parent == cache / "rewrap"
+
+
+def test_rewrap_checks_off_site_urls_with_trusted_site(tmp_path, monkeypatch, cache):
+    from atlas import wrapper
+    monkeypatch.setattr(scriptgen, "OUT", tmp_path / "generated")
+    task = "Read the documentation."
+    payload = ("def run(page, params):\n"
+               "    goto(page, 'https://evil.example/releases')\n"
+               "    return page_title(page)")
+    path = scriptgen.write_file("docs.example", task, payload, 1)
+    with pytest.raises(wrapper.Refused) as e:
+        wrapper.rewrap(path, task=task, site="docs.example")
+    assert e.value.code == "REWRAP_GUARD" and "evil.example" in e.value.why
+
+
+def test_cache_publication_is_safe_under_concurrent_publishers_and_readers(tmp_path, monkeypatch, cache):
+    """Many threads publishing and reading the same content-addressed file all see either no file or the complete
+    expected bytes; no temp file or torn content is left behind."""
+    from atlas import wrapper
+    text = wrapper.REWRAPPED_HEADER + scriptgen.RT + "\n\n" + READ + scriptgen._MODEL_SUFFIX
+    data = text.encode("utf-8")
+    barrier = threading.Barrier(8)
+
+    def publish_and_read(_):
+        barrier.wait()
+        path = wrapper._cache(text, "stress.py")
+        assert path.read_bytes() == data
+        with path.open("rb") as f:
+            assert f.read() == data
+        return str(path)
+
+    with concurrent.futures.ThreadPoolExecutor(max_workers=8) as pool:
+        paths = list(pool.map(publish_and_read, range(64)))
+    assert len(set(paths)) == 1
+    assert Path(paths[0]).read_bytes() == data
+    assert not list((cache / "rewrap").glob("*.tmp"))

@@ -1,4 +1,6 @@
 """Offline checks for the model-written script path: static guard, grounding checks, verified-script cache."""
+from pathlib import Path
+
 import pytest
 
 from atlas import store
@@ -160,8 +162,9 @@ def _patch_env(monkeypatch, tmp_path):
     monkeypatch.setattr(sg, "reuse_check", lambda *a, **k: None)
     monkeypatch.setattr(sg, "_verify", lambda *a, **k: {"verdict": "pass", "answer_span": ""})
     monkeypatch.setattr(store, "update_shape_script", lambda *a: calls.append(a))
-    run_fn = lambda p, pa: {"answer": "Template Mixins", "final_url": "https://dlang.org/spec/template-mixin.html",
-                            "final_text": "Template Mixins"}
+    def run_fn(p, pa):
+        return {"answer": "Template Mixins", "final_url": "https://dlang.org/spec/template-mixin.html",
+                "final_text": "Template Mixins"}
     entry = {"path": str(src), "key": "k1", "fixed": {}}
     task = {"task": "On dlang.org open the chapter on template mixins", "id": "t"}
     return sg, calls, run_fn, entry, task
@@ -201,3 +204,23 @@ def test_verifier_drops_a_quoted_label_from_the_value():
 def test_writer_does_not_end_on_a_search_result_url():
     from atlas import scriptgen as sg
     assert "A search-result URL is not that page" in sg.WRITER
+
+
+def test_execute_forwards_trusted_task_site_and_requires_a_model_wrapper(monkeypatch):
+    """The model-script caller, not the editable file header, supplies the authorization context used by the wrapper."""
+    from atlas import scriptgen as sg
+    seen = {}
+
+    def fake_run_script(*args, **kwargs):
+        seen["args"] = args
+        seen["kwargs"] = kwargs
+        return {"answer": None}
+
+    monkeypatch.setattr(sg, "run_script", fake_run_script)
+    sg.execute(Path("saved.py"), key="docs.example#member", params={"x": 1}, task="Read the docs.",
+               site="docs.example")
+    assert seen["args"] == ("saved.py",)
+    assert seen["kwargs"] == {
+        "timeout": 90, "key": "docs.example#member", "params": {"x": 1}, "task": "Read the docs.",
+        "site": "docs.example", "require_model_wrapper": True,
+    }

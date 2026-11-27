@@ -109,7 +109,7 @@ class World:
             self.calls.append(kind)
         return r(j, usd={"match": 0.001, "match_batch": 0.002, "verify": 0.005}.get(kind, 0.0128))
 
-    def execute(self, path, key=None, params=None, timeout=90):
+    def execute(self, path, key=None, params=None, timeout=90, **_):
         title = (params or {}).get("title")
         with self.lock:
             self.runs.append((str(path), title))

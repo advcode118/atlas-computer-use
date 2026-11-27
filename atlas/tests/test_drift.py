@@ -96,7 +96,7 @@ class World:
             self.calls.append(kind)
         return r(j, usd={"match": 0.001, "verify": 0.005, "patch": 0.004}.get(kind, 0.0128))
 
-    def execute(self, path, key=None, params=None, timeout=90):
+    def execute(self, path, key=None, params=None, timeout=90, **_):
         title = (params or {}).get("title") or "Sharp Objects"
         with self.lock:
             self.runs.append((str(path), key, title))

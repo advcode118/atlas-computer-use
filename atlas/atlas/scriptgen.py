@@ -822,8 +822,10 @@ def model_payload(source: str) -> str:
     return source
 
 
-def execute(path: Path, timeout: int = 90, key: str | None = None, params: dict | None = None) -> dict:
-    return run_script(str(path), timeout=timeout, key=key, params=params)
+def execute(path: Path, timeout: int = 90, key: str | None = None, params: dict | None = None, *, task: str = "",
+            site: str = "") -> dict:
+    return run_script(str(path), timeout=timeout, key=key, params=params, task=task, site=site or (key or ""),
+                      require_model_wrapper=True)
 
 
 def _verify(task: dict, res: dict, model: str, spend, out: dict, label: str) -> dict:
@@ -1181,7 +1183,7 @@ def patch_repair(task: dict, site: str, m: dict | None, entry: dict, params: dic
         errs.append(f"patch rejected: {e}")
         return None
     path = write_file(site, task["task"], new_code, "patch")
-    run = run_fn or (lambda p, pa: execute(Path(p), key=site, params=pa))
+    run = run_fn or (lambda p, pa: execute(Path(p), key=site, params=pa, task=task["task"], site=site))
     res2 = run(path, {**entry.get("fixed", {}), **params})
     res2["answer"] = clean_answer(res2.get("answer"))
     why2 = reuse_check(res2, site, m, entry, exact=True, verifier_next=True)
@@ -1257,7 +1259,7 @@ def solve_script(task: dict, model: str, max_writes: int = 3, verify_model: str 
                 with contextlib.suppress(Exception):
                     f.result()
         pending_runs.clear()
-        res = fut.result() if fut else execute(Path(path), key=site, params=params)
+        res = fut.result() if fut else execute(Path(path), key=site, params=params, task=task["task"], site=site)
         res["answer"] = clean_answer(res.get("answer"))
         tick("exec", t)  # for a speculative run: only the time still spent waiting for it
         timing["browser_run"] = round(timing.get("browser_run", 0.0) + (res.get("run_s") or 0.0), 3)
@@ -1475,7 +1477,8 @@ def solve_script(task: dict, model: str, max_writes: int = 3, verify_model: str 
                         g, gp = spec_guess(task["task"], shapes)
                         if g:
                             gp = {**g.get("fixed", {}), **gp}
-                            f = _pool().submit(execute, Path(g["path"]), key=site, params=gp)
+                            f = _pool().submit(execute, Path(g["path"]), key=site, params=gp,
+                                               task=task["task"], site=site)
                             pending_runs.append(f)
                             spec_run = (g["key"], gp, f)
                             out["spec"] = {"run": g["key"]}

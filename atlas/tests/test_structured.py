@@ -160,7 +160,7 @@ class _Fake:
              else {"verdict": "pass", "answer_span": "1 December 2026 at 9am"})
         return {"json": j, "text": "", "usd": 0.0, "latency_s": 0.01}
 
-    def execute(self, path, key=None, params=None, timeout=90):
+    def execute(self, path, key=None, params=None, timeout=90, **_):
         return run(self.answer, text=self.text)
 
 
