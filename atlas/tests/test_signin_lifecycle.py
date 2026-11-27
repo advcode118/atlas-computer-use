@@ -6,16 +6,18 @@ No test makes a paid model call: scriptgen's llm.call is a fake.
 """
 from __future__ import annotations
 
+import copy
 import json
 import re
 import threading
+import urllib.parse
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 from types import SimpleNamespace
 
 import pytest
 
-from atlas import auth, drift, store
+from atlas import auth, compiled, drift, store
 from atlas import scriptgen as sg
 from eval import bundles
 
@@ -27,7 +29,8 @@ LS_TOKEN = "localstorage-auth-token-c615459c69a44f72b9e11f9821b0a64d88"
 class AuthApp:
     def __init__(self):
         self.valid = {"member": MEMBER_TOKEN, "other_user": OTHER_TOKEN}
-        self.mode = "redirect"  # redirect | 401 | wall
+        self.mode = "redirect"  # redirect | 401 | wall | chain
+        self.order_status = "shipped"
         self.cookie_headers = []
         self.login_posts = 0
         outer = self
@@ -58,6 +61,8 @@ class AuthApp:
             def _challenge(self):
                 if outer.mode == "redirect":
                     self._send(302, "", {"Location": "/login"})
+                elif outer.mode == "chain":
+                    self._send(302, "", {"Location": "/login?next=/public"})
                 elif outer.mode == "401":
                     self._send(401, outer.login_html())
                 else:
@@ -65,9 +70,16 @@ class AuthApp:
 
             def do_GET(self):
                 state = self._authed()
-                path = self.path.split("?", 1)[0]
+                split = urllib.parse.urlsplit(self.path)
+                path = split.path
                 if path == "/login":
-                    self._send(200, outer.login_html())
+                    if urllib.parse.parse_qs(split.query).get("next") == ["/public"]:
+                        self._send(302, "", {"Location": "/public"})
+                    else:
+                        self._send(200, outer.login_html())
+                elif path == "/public":
+                    self._send(200, "<html><body><main><h1>Public</h1><p>View sign in history</p>"
+                                    "<button>View sign in history</button></main></body></html>")
                 elif path == "/dashboard":
                     if state:
                         self._send(200, "<html><body><main><h1>Dashboard</h1>"
@@ -111,7 +123,7 @@ class AuthApp:
 
     def order_html(self, order):
         return ("<html><head><title>Order</title></head><body><main>"
-                f"<h1>Order #{order}</h1><div id='order'><span id='order-status'>shipped</span></div>"
+                f"<h1>Order #{order}</h1><div id='order'><span id='order-status'>{self.order_status}</span></div>"
                 "</main></body></html>")
 
     def mirror_html(self):
@@ -204,13 +216,13 @@ def fs_site(site: str) -> str:
 
 def write_state(harness, state="member", token=MEMBER_TOKEN, localstorage=False):
     site = harness.app.host
-    d = auth.AUTH_DIR / fs_site(site)
-    d.mkdir(parents=True, exist_ok=True)
+    f = auth.auth_file(site, state)
+    f.parent.mkdir(parents=True, exist_ok=True)
     origins = []
     if localstorage:
         origins = [{"origin": harness.app.base,
                     "localStorage": [{"name": "auth_token", "value": LS_TOKEN}]}]
-    (d / f"{state}.json").write_text(json.dumps({
+    f.write_text(json.dumps({
         "cookies": [{"name": "session", "value": token, "domain": "127.0.0.1", "path": "/",
                      "httpOnly": True, "secure": False, "sameSite": "Lax"}],
         "origins": origins}), encoding="utf-8")
@@ -408,3 +420,171 @@ def test_expired_auth_401_and_login_wall_never_bypassed(harness):
         assert shape_row(key, shape_key) == before
         assert harness.app.login_posts == 0
         harness.app.mode = "redirect"
+
+
+def test_short_common_cookie_values_are_not_exact_redaction_secrets(harness):
+    """A consent/language cookie must never turn ordinary page evidence into [REDACTED]."""
+    f = auth.auth_file(harness.app.host, "member")
+    f.parent.mkdir(parents=True, exist_ok=True)
+    common = ["true", "false", "null", "none", "accepted", "english", "short7"]
+    f.write_text(json.dumps({
+        "cookies": [{"name": f"c{i}", "value": v, "domain": "127.0.0.1", "path": "/"}
+                    for i, v in enumerate(common)] +
+                   [{"name": "session", "value": MEMBER_TOKEN, "domain": "127.0.0.1", "path": "/"}],
+        "origins": []}), encoding="utf-8")
+    secrets = auth.secret_values(f"{harness.app.host}#member")
+    assert secrets == [MEMBER_TOKEN]
+    text = "The user accepted english text: true false null none accepted english short7 " + MEMBER_TOKEN
+    assert auth.redact_text(text, secrets) == text.replace(MEMBER_TOKEN, auth.REDACTED)
+
+
+def test_task_index_keys_never_use_lossy_redacted_text(harness):
+    """`token: red` and `token: blue` are different tasks even though generic evidence redaction masks both."""
+    site = harness.app.host  # anonymous: there are no session secrets, so generic keyword redaction is pure loss
+    install_map(harness, site)
+    code = harness.fake.order_code()
+    path = wrapped_script(harness.tmp / "token_shape.py", "Look up token: red", code)
+    sig = sg.answer_sig("shipped")
+    key = store.save_shape(site, "look up token {token}", "order", {"token": "red"}, str(path), sig,
+                           "Look up token: red")
+    store.index_task(site, "Look up token: red", key, {"token": "red"}, sig)
+    store.index_task(site, "Look up token: blue", key, {"token": "blue"}, sig)
+    assert store._task_key("Look up token: red", site) != store._task_key("Look up token: blue", site)
+    assert store.indexed_task(site, "Look up token: red")["params"]["token"] == "red"
+    assert store.indexed_task(site, "Look up token: blue")["params"]["token"] == "blue"
+
+    write_state(harness)
+    keyed = f"{site}#member"
+    with_secret = store._task_key(f"Use {MEMBER_TOKEN}", keyed)
+    assert MEMBER_TOKEN not in with_secret
+    assert with_secret != store._task_key(f"Use {OTHER_TOKEN}", keyed)
+
+
+@pytest.mark.parametrize("bad", ["", ".", "..", "a/b", "a\\b", "CON", "nul", "COM1", "lpt9", "dot."])
+def test_auth_filesystem_components_reject_traversal_reserved_and_trailing_dot(harness, bad):
+    for site, state in ((bad, "member"), (harness.app.host, bad)):
+        with pytest.raises(ValueError):
+            auth.storage_state(site, state)
+        with pytest.raises(ValueError):
+            auth.save_interactive(site, state)
+    with pytest.raises(ValueError):
+        auth.fs_name(bad)
+
+
+def test_auth_state_separator_is_valid_only_in_composite_keys(harness):
+    assert auth.fs_name(f"{harness.app.host}#member").endswith("#member")
+    for site, state in (("a#b", "member"), (harness.app.host, "a#b")):
+        with pytest.raises(ValueError):
+            auth.storage_state(site, state)
+
+
+def test_auth_state_filenames_are_case_safe_and_keep_lowercase_readable(harness):
+    assert auth.fs_name("member") == "member"
+    assert auth.fs_name("alice@provider") == "alice@provider"
+    assert auth.auth_file(harness.app.host, "alice@provider").name == "alice@provider.json"
+    assert auth.fs_name("Member").casefold() != auth.fs_name("member").casefold()
+
+    write_state(harness, "member", MEMBER_TOKEN)
+    write_state(harness, "Member", OTHER_TOKEN)
+    lower = auth.storage_state(harness.app.host, "member")["cookies"][0]["value"]
+    upper = auth.storage_state(harness.app.host, "Member")["cookies"][0]["value"]
+    assert (lower, upper) == (MEMBER_TOKEN, OTHER_TOKEN)
+
+
+def test_expiry_during_patch_repair_is_terminal_no_shape_writer_or_look(harness, monkeypatch):
+    write_state(harness)
+    key, shape_key, _ = seed_order_shape(harness)
+    before = shape_row(key, shape_key)
+    harness.app.order_status = "123"  # grounded, but the wrong answer form: a patchable non-auth replay failure
+    real_apply_patch = drift.apply_patch
+
+    def expire_while_patching(code, edits):
+        harness.app.expire("member")
+        return real_apply_patch(code, edits)
+
+    monkeypatch.setattr(drift, "apply_patch", expire_while_patching)
+    out = sg.solve_script(task_for(harness, "Check order #101 status"), "fake", reuse=True, max_writes=1)
+    assert out["auth_expired"] is True
+    assert not out["verified"] and out["answer"] is None
+    assert [kind for kind, _ in harness.fake.calls] == ["patch"]
+    assert "match" not in out  # the exact replay's terminal auth failure never falls through to shape reuse
+    assert shape_row(key, shape_key) == before
+
+
+def test_login_url_detection_uses_path_query_and_fresh_auth_wall_evidence():
+    key = "auth.example#member"
+    healthy = {"final_url": "https://auth.example/dashboard", "document_statuses": [200], "final_status": 200,
+               "auth_wall": False, "final_text": "View sign in history", "final_controls": ["View sign in history"]}
+    assert not auth.expired_run(healthy, key)
+
+    legacy = dict(healthy)
+    del legacy["auth_wall"]  # older runtimes have no explicit wall bit: the loose fallback still applies there
+    assert auth.expired_run(legacy, key)
+
+    redirected = {**healthy, "final_url": "https://auth.example/public",
+                  "document_urls": ["https://auth.example/dashboard", "https://auth.example/login",
+                                    "https://auth.example/public"]}
+    assert auth.expired_run(redirected, key)
+
+
+def test_runtime_records_login_inside_redirect_chain_even_when_final_page_is_public(harness):
+    write_state(harness)
+    key = f"{harness.app.host}#member"
+    harness.app.mode = "chain"
+    harness.app.expire("member")
+    code = ("def run(page, params):\n"
+            f"    goto(page, {harness.app.base + '/dashboard'!r})\n"
+            "    return page_title(page)")
+    path = wrapped_script(harness.tmp / "chain.py", "open the dashboard", code)
+    res = sg.execute(path, key=key, params={})
+    assert res["final_url"].endswith("/public")
+    assert any(urllib.parse.urlsplit(u).path == "/login" for u in res.get("document_urls") or [])
+    assert res.get("auth_wall") is False
+    assert auth.expired_run(res, key)
+
+
+def test_look_candidate_and_start_url_only_bundle_redact_signed_in_secrets(harness):
+    write_state(harness)
+    key = f"{harness.app.host}#member"
+    install_map(harness, key)
+
+    def prepare(base):
+        m = copy.deepcopy(base)
+        m["pages"] = [{"url": harness.app.base + "/mirror?x=" + MEMBER_TOKEN,
+                       "title": "Mirror " + MEMBER_TOKEN, "h1": "Mirror " + MEMBER_TOKEN,
+                       "headings": ["Mirror " + MEMBER_TOKEN]}]
+        return m, 1
+
+    assert store.save_look_candidate(key, prepare) == 1
+    pending = json.dumps(store.pending_map(key), ensure_ascii=False)
+    assert MEMBER_TOKEN not in pending and auth.REDACTED in pending
+    exported = (harness.tmp / "maps_private" / auth.fs_name(key) / "v2.json").read_text(encoding="utf-8")
+    assert MEMBER_TOKEN not in exported and auth.REDACTED in exported
+
+    start_only = {"id": "start-only", "start_url": harness.app.base + "/dashboard",
+                  "task": "Read the mirrored browser value", "auth_state": "member"}  # deliberately no "site"
+    out = {"last_run": {"answer": MEMBER_TOKEN, "final_url": harness.app.base + "/mirror"},
+           "errors": ["mirror value " + MEMBER_TOKEN], "answer": MEMBER_TOKEN, "scripts": [],
+           "llm_calls": 0, "usd": 0.0}
+    p = bundles.solve_bundle(harness.tmp / "bundles", "r", "signin_lifecycle", start_only, out, "fail")
+    disk = p.read_text(encoding="utf-8")
+    assert MEMBER_TOKEN not in disk and auth.REDACTED in disk
+
+
+def test_direct_compiled_build_never_fetches_for_signed_in_tasks(harness, monkeypatch):
+    calls = []
+
+    def fetch(url, timeout=15.0):
+        calls.append(url)
+        return "<html><body>shipped</body></html>", url, 200
+
+    monkeypatch.setattr(compiled, "fetch", fetch)
+    monkeypatch.delenv("ATLAS_STORAGE_STATE", raising=False)
+    code = "def run(page, params):\n    goto(page, 'u')\n    return 'shipped'"
+    final_url = harness.app.base + "/orders/101"
+    for kwargs in ({"site": f"{harness.app.host}#member"},
+                   {"site": harness.app.host, "auth_state": "member"},
+                   {"auth_state": "member"}):
+        entry, why = compiled.build(code, final_url, "shipped", **kwargs)
+        assert entry is None and why == "signed-in run"
+    assert calls == []

@@ -1,7 +1,7 @@
 # --- Atlas runtime helpers (inlined verbatim into generated scripts; no Atlas import needed) ---
 import json
 import re
-import sys
+import sys  # noqa: F401  # part of the generated-script runtime surface
 import time
 import urllib.parse
 import urllib.request
@@ -132,14 +132,16 @@ def follow(page, link_sel, match, match_by="text", next_sel=None, max_pages=25):
         for a in links:  # exact match first (text or title), then prefix/contains
             for cand in (a["title"], a["text"]) if match_by == "title" else (a["text"], a["title"]):
                 if cand and norm(cand) == m:
-                    best = a; break
+                    best = a
+                    break
             if best:
                 break
         if not best:
             for a in links:
                 c = norm(a["title"] or a["text"]) + " | " + norm(a["text"])
                 if m and m in c:
-                    best = a; break
+                    best = a
+                    break
         if best:
             goto(page, best["href"])
             return best["href"]
@@ -815,13 +817,32 @@ def run_in_browser(browser, run):
             ctx.expose_function("__atlasCommitBlocked", lambda t: blocked.append(str(t)[:120]))
             ctx.add_init_script(COMMIT_GUARD_JS)
         page = ctx.new_page()
-        # Main-frame document statuses only (never headers): session expiry often arrives as a bare 401/403.
+        # Main-frame document statuses and navigation/redirect URLs only (never headers): session expiry often
+        # arrives as a bare 401/403, or as a redirect chain that passes through /login before a public page.
         doc_status = []
+        doc_urls = []
+
+        def _doc_url(url):
+            if url and str(url) not in doc_urls:
+                doc_urls.append(str(url))
 
         def _doc_status(resp):
             try:
                 if resp.request.is_navigation_request() and resp.frame == page.main_frame:
                     doc_status.append(resp.status)
+                    chain, req = [], resp.request
+                    for _ in range(30):  # final request -> redirected_from chain, then back into original order
+                        if req is None:
+                            break
+                        chain.append(req.url)
+                        req = req.redirected_from
+                    for url in reversed(chain):
+                        _doc_url(url)
+                    _doc_url(resp.url)
+                    if 300 <= resp.status < 400:
+                        loc = (resp.headers or {}).get("location")
+                        if loc:
+                            _doc_url(urllib.parse.urljoin(resp.url, loc))
             except Exception:  # noqa: BLE001
                 pass
         page.on("response", _doc_status)
@@ -894,6 +915,8 @@ def run_in_browser(browser, run):
         if doc_status:
             out["document_statuses"] = doc_status[-20:]
             out["final_status"] = doc_status[-1]
+        if doc_urls:
+            out["document_urls"] = doc_urls[-20:]
         with __import__("contextlib").suppress(Exception):
             page.evaluate("() => 0")  # a round trip, so a pending __atlasCommitBlocked callback has been delivered
         if blocked:

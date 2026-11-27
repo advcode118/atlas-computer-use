@@ -252,7 +252,9 @@ def guard(code: str, task_text: str = "") -> None:
     if not any(f.name == "run" and len(f.args.args) in (1, 2) for f in funcs):  # 1 arg: scripts saved before params
         raise GuardError("must define exactly `def run(page, params):` at top level")
     for n in ast.walk(tree):
-        # Browser state is never data for a task script: no cookie jar, Web Storage, storage_state or auth header reads.
+        # Defense-in-depth policy lint (the same defense-in-depth posture as PLAN.md), not an OS sandbox:
+        # browser state is never data for a task script, so reject cookie jar, Web Storage, storage_state and
+        # authorization-header reads before execution rather than relying on process isolation.
         if isinstance(n, ast.Constant) and isinstance(n.value, str) and SECRET_READ.search(n.value):
             raise GuardError("scripts never read cookies, browser storage, storage_state or authorization headers")
         if isinstance(n, ast.Attribute) and n.attr in ("cookies", "storage_state"):
@@ -1037,7 +1039,8 @@ def maybe_compile(site: str, task_text: str, path: str, res: dict, wait: bool = 
     def work():
         try:
             entry, why = compiled.build(_code_of(path), res.get("final_url") or "", str(res.get("answer") or ""),
-                                        requests=res.get("requests"), params=params)
+                                        requests=res.get("requests"), params=params, site=site,
+                                        auth_state=res.get("auth_state"))
             if entry:
                 store.save_compiled(site, task_text, entry)
         except Exception:  # noqa: BLE001 - compiling is an optimisation; a failure leaves the browser path
@@ -1155,20 +1158,25 @@ def wait_background(timeout: float = 300) -> None:
     BACKGROUND.clear()
 
 
+PATCH_AUTH_EXPIRED = "auth_expired"
+
+
 def patch_repair(task: dict, site: str, m: dict | None, entry: dict, params: dict, res: dict, why: str,
                  model: str, verify_model: str | None, spend, run_fn=None, errors: list | None = None,
-                 label: str = "patch", shared: bool = True) -> tuple | None:
+                 label: str = "patch", shared: bool = True) -> tuple | str | None:
     """ONE repair call on a refused replay: the PATCHER may replace, insert or prepend steps; the patched
     code goes through guard() and off-site checks like a write, then the same reuse checks and the verifier.
     On a verified run the saved script body is replaced (update_shape_script) — the script heals itself — but
     only when shared=True (the refused replay was this task's own exact repeat, i.e. drift). A patch made for
     ANOTHER task reusing the shape (shared=False) answers that task only: the shared script, which the original
     task's exact repeats replay without a verifier, is left alone.
-    Returns (path, res) when healed, else None. Callers enforce the one-patch-per-task limit themselves."""
+    Returns (path, res) when healed, PATCH_AUTH_EXPIRED when either replay hit an expired signed-in session,
+    else None. The auth result is distinct because it is terminal for the whole solve, never an ordinary patch
+    failure that may fall through to another shape or a rewrite. Callers enforce the one-patch-per-task limit."""
     errs = errors if errors is not None else []
     if res.get("auth_expired") or auth.expired_run(res, site):
         errs.append("patch refused: auth_expired (signed-in drift is never healed into a signed-out page)")
-        return None
+        return PATCH_AUTH_EXPIRED
     code = _code_of(entry["path"])
     if not code.strip():
         return None
@@ -1202,7 +1210,7 @@ def patch_repair(task: dict, site: str, m: dict | None, entry: dict, params: dic
     res2["answer"] = clean_answer(res2.get("answer"))
     if res2.get("auth_expired") or auth.expired_run(res2, site):
         errs.append("patched run: auth_expired (not verified or saved)")
-        return None
+        return PATCH_AUTH_EXPIRED
     why2 = reuse_check(res2, site, m, entry, exact=True, verifier_next=True)
     if why2 is not None:
         errs.append(f"patched run: {why2}")
@@ -1339,6 +1347,9 @@ def solve_script(task: dict, model: str, max_writes: int = 3, verify_model: str 
         patched[0] = True
         got = patch_repair(task, site, m, entry, params, res, why, model, verify_model, spend,
                            run_fn=lambda p, pa: run(p, pa), errors=out["errors"], shared=shared)
+        if got == PATCH_AUTH_EXPIRED:
+            # Terminal account state: do not fall through to another shape, a rewrite, or LOOK after a patch.
+            return auth_stop({"auth_expired": True}, "patch")
         if not got:
             return None
         path, res2 = got

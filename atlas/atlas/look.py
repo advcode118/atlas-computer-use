@@ -165,7 +165,7 @@ def _host_url(url, host):
 
 
 def _link_url(url, host, deny):
-    return _host_url(url, host) and not (deny.search(url) or auth.LOGIN_URL.search(url))
+    return _host_url(url, host) and not (deny.search(url) or auth.login_url(url))
 
 
 def rank_links(links, task, host, deny):

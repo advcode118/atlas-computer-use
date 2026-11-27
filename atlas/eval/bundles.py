@@ -17,6 +17,7 @@ import json
 import re
 import subprocess
 import sys
+import urllib.parse
 from pathlib import Path
 
 from atlas import auth
@@ -229,6 +230,19 @@ def solve_status(out: dict, correct) -> str:
     return "fail"
 
 
+def _task_site_key(task: dict) -> str | None:
+    """The map key a task ran under, deriving the host from start_url when the row has no explicit site."""
+    site = task.get("site")
+    if not site:
+        try:
+            site = urllib.parse.urlsplit(task.get("start_url") or "").netloc
+        except (TypeError, ValueError):
+            site = ""
+    if not site:
+        return None
+    return auth.keyed(site, task.get("auth_state")) if task.get("auth_state") else site
+
+
 def solve_bundle(out_dir, run_id: str, eval_name: str, task: dict, out: dict, status: str,
                  started_at: str | None = None, finished_at: str | None = None, duration_s=None,
                  **extra) -> Path | None:
@@ -240,7 +254,7 @@ def solve_bundle(out_dir, run_id: str, eval_name: str, task: dict, out: dict, st
         return write_bundle(
             run_id, eval_name, task.get("id") or "task", out_dir=out_dir,
             prompt=task.get("task") or task.get("description"),
-            site=auth.keyed(task.get("site"), task.get("auth_state")) if task.get("auth_state") else task.get("site"),
+            site=_task_site_key(task),
             status=status,
             map_version=out.get("map_version"), saved_shape=out.get("shape_key") or out.get("reuse"),
             generated_script=read_script(scripts[-1]) if scripts else None, failing_step=last.get("step"),

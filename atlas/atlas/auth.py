@@ -33,10 +33,65 @@ ANON = "anon"
 SEP = "#"
 
 
+_WINDOWS_RESERVED = {"con", "prn", "aux", "nul", *(f"com{i}" for i in range(1, 10)),
+                     *(f"lpt{i}" for i in range(1, 10))}
+
+
+def _encode_component(value: str) -> str:
+    """One validated auth key component as a case-safe Windows file-name component.
+
+    Lowercase letters, digits and the ordinary `. _ - @` characters stay readable. Uppercase ASCII letters are
+    percent-encoded even though Windows allows them, so `Member` and `member` can never collide on a
+    case-insensitive filesystem; every other unsafe or non-ASCII character is UTF-8 percent-encoded."""
+    if (not isinstance(value, str) or not value or value in (".", "..") or "/" in value or "\\" in value
+            or value.endswith((".", " ")) or value.casefold() in _WINDOWS_RESERVED or SEP in value):
+        raise ValueError(f"unsafe auth filesystem component: {value!r}")
+    out = []
+    for ch in value:
+        if "A" <= ch <= "Z":
+            out.append(f"%{ord(ch):02X}")
+        elif ch.isascii() and ("a" <= ch <= "z" or ch.isdigit() or ch in "._-@"):
+            out.append(ch)
+        else:
+            out.extend(f"%{b:02X}" for b in ch.encode("utf-8"))
+    return "".join(out)
+
+
 def fs_name(value: str) -> str:
-    """A reversible filesystem-safe name for a site key, leaving ordinary domains unchanged.
-    Hosts with ports cannot be directory names on Windows."""
-    return urllib.parse.quote(value, safe="._#-")
+    """A reversible filesystem-safe name for a site or signed-in site#state key.
+
+    Ordinary lowercase domains and state names (`member`, `alice@provider`) are unchanged; hosts with ports and
+    other unsafe characters are encoded. Empty names, `.`/`..`, path separators, trailing dots/spaces and Windows
+    device names are rejected rather than silently mapped onto another path."""
+    if not isinstance(value, str) or not value or value.count(SEP) > 1:
+        raise ValueError(f"unsafe auth filesystem key: {value!r}")
+    return SEP.join(_encode_component(part) for part in value.split(SEP))
+
+
+def _strictly_inside(root: Path, candidate: Path) -> Path:
+    """Resolve candidate and require it to be strictly inside root (including through any existing symlinks)."""
+    try:
+        root_resolved = Path(root).resolve(strict=False)
+        resolved = Path(candidate).resolve(strict=False)
+    except (OSError, RuntimeError) as e:
+        raise ValueError(f"unsafe auth path root: {root!r}") from e
+    try:
+        resolved.relative_to(root_resolved)
+    except ValueError as e:
+        raise ValueError(f"auth path escapes its root: {candidate!r}") from e
+    if resolved == root_resolved:
+        raise ValueError(f"auth path is its root: {candidate!r}")
+    return resolved
+
+
+def confined_path(root: Path, *parts: str) -> Path:
+    """A path below root that is still strictly inside root after resolving any existing symlinks."""
+    return _strictly_inside(Path(root), Path(root).joinpath(*parts))
+
+
+def auth_file(site: str, state: str) -> Path:
+    """The storage-state file for a validated (site, state), confined strictly inside AUTH_DIR."""
+    return confined_path(AUTH_DIR, _encode_component(site), f"{_encode_component(state)}.json")
 
 # Signed-in crawls may read account pages, but never follow these.
 LOGGED_IN_DENY = (r"(?i)(log-?out|sign-?out|log_out|sign_out|logoff|/log-?in\b|/sign-?in\b|/login|/signin|/delete|/remove|/destroy|deactivate|"
@@ -87,10 +142,12 @@ def _spider_cookies(site: str, state: str) -> dict | None:
 
 
 def storage_state(site: str, state: str) -> dict | None:
-    """Playwright storage state for (site, state); None for anon. Raises if a signed-in state has no sign-in."""
+    """Playwright storage state for a validated (site, state); None for anon.
+
+    Raises ValueError for unsafe names and LookupError if a signed-in state has no sign-in."""
+    f = auth_file(site, state)  # validates even for anon: bad names must never become path components
     if state == ANON:
         return None
-    f = AUTH_DIR / fs_name(site) / f"{state}.json"
     if f.exists():
         return json.loads(f.read_text(encoding="utf-8"))
     got = _spider_cookies(site, state)
@@ -144,14 +201,27 @@ def ctx_kwargs() -> dict:
     return {"storage_state": p} if p else {}
 
 
+def login_url(url) -> bool:
+    """Whether a URL's path or query is a login/auth URL. The hostname is never matched: `auth.example`
+    is a perfectly good host for ordinary signed-in pages."""
+    try:
+        parts = urllib.parse.urlsplit(str(url or ""))
+    except (TypeError, ValueError):
+        return False
+    target = parts.path or "/"
+    if parts.query:
+        target += "?" + parts.query
+    return bool(LOGIN_URL.search(target))
+
+
 def logged_out(page, requested: str | None = None) -> bool:
     """Signed-out signal. With `requested`: we asked for a non-login URL and were sent to a login URL (the usual
     expiry redirect; a password box alone is not enough, a "change password" page has one too). Without it (checking
     a page that should be signed in, e.g. the map's base URL): a login URL or a visible password box."""
     try:
-        at_login = bool(LOGIN_URL.search(page.url))
+        at_login = login_url(page.url)
         if requested is not None:
-            return at_login and not LOGIN_URL.search(requested)
+            return at_login and not login_url(requested)
         return at_login or bool(page.evaluate(LOGGED_OUT_JS))
     except Exception:
         return False
@@ -160,9 +230,10 @@ def logged_out(page, requested: str | None = None) -> bool:
 def expired_run(res: dict, key: str | None) -> bool:
     """Whether a signed-in script result is an expired session, not ordinary script drift.
 
-    New scripts report main-frame document statuses and a password-login-wall flag. Redirects to a login URL are
-    enough on their own: a signed-in script has no legitimate reason to end there. Older saved scripts lack the
-    new metadata, so a visible sign-in button plus sign-in copy is the fallback login-wall signal."""
+    New scripts report main-frame document statuses/URLs and a password-login-wall flag. A login URL anywhere in
+    the main-frame redirect chain is enough on its own: a signed-in script has no legitimate reason to pass through
+    one. When the runtime explicitly says `auth_wall` is false, that fresh evidence is authoritative; the loose
+    legacy text/control fallback is only for older scripts that do not report the key at all."""
     if not is_signed_in(key):
         return False
     statuses = res.get("document_statuses") or []
@@ -170,10 +241,15 @@ def expired_run(res: dict, key: str | None) -> bool:
         statuses = []
     if any(s in (401, 403) for s in statuses) or res.get("final_status") in (401, 403):
         return True
-    if LOGIN_URL.search(str(res.get("final_url") or "")):
+    doc_urls = res.get("document_urls") or res.get("doc_urls") or []
+    if isinstance(doc_urls, str):
+        doc_urls = [doc_urls]
+    if not isinstance(doc_urls, (list, tuple)):
+        doc_urls = []
+    if login_url(res.get("final_url")) or any(login_url(u) for u in doc_urls):
         return True
-    if res.get("auth_wall"):
-        return True
+    if "auth_wall" in res:
+        return bool(res.get("auth_wall"))
     text = str(res.get("final_text") or "")[:6000]
     controls = " ".join(str(x) for x in res.get("final_controls") or [])
     rx = re.compile(r"(?i)(sign\s*in|log\s*in|login)")
@@ -189,8 +265,21 @@ _SENSITIVE_ASSIGNMENT = re.compile(
     r"(?i)((?:authorization|cookie|password|passwd|secret|token|session)\s*[:=]\s*[\"']?)([^\s,\"';&\]})]+)")
 
 
+_MIN_SECRET_VALUE_LEN = 8
+# Short, common values are page vocabulary, not secrets: exact-match redaction must never turn a consent cookie
+# or language preference into [REDACTED] all over otherwise legitimate evidence and answers.
+_COMMON_NONSECRET_VALUES = {"true", "false", "null", "none", "accepted", "english"}
+
+
+def _secret_value(value: str) -> bool:
+    return len(value) >= _MIN_SECRET_VALUE_LEN and value.casefold() not in _COMMON_NONSECRET_VALUES
+
+
 def secret_values(key: str | None) -> list[str]:
-    """Cookie and localStorage values belonging to a signed-in key (never raising; [] for anon/missing)."""
+    """Cookie and localStorage values belonging to a signed-in key (never raising; [] for anon/missing).
+
+    Only exact values of at least eight characters are redaction secrets, excluding common boolean/language
+    literals. Shorter or generic values are far too collision-prone to redact from ordinary page text."""
     if not is_signed_in(key):
         return []
     try:
@@ -202,7 +291,7 @@ def secret_values(key: str | None) -> list[str]:
     def walk(x):
         if isinstance(x, dict):
             for k, v in x.items():
-                if k == "value" and isinstance(v, str) and len(v) >= 4:
+                if k == "value" and isinstance(v, str) and _secret_value(v):
                     values.append(v)
                 else:
                     walk(v)
@@ -254,9 +343,9 @@ def state_config(cfg: dict) -> dict:
 
 def save_interactive(site: str, state: str, url: str | None = None) -> Path:
     """Open a visible browser at the site's login page; a person signs in; the cookies are saved for `state`."""
+    f = auth_file(site, state)  # validate before touching the browser or filesystem
     from playwright.sync_api import sync_playwright
     from .crawl import UA
-    f = AUTH_DIR / fs_name(site) / f"{state}.json"
     f.parent.mkdir(parents=True, exist_ok=True)
     with sync_playwright() as pw:
         b = pw.chromium.launch(headless=False)

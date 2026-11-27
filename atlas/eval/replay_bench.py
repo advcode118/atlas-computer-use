@@ -227,9 +227,11 @@ def _precompile(tasks: list[dict], wide: bool) -> dict:
         if sg.reuse_check(res, site, store.get(site), ix, exact=True) is None:
             if wide:
                 args = (sg._code_of(ix["path"]), res.get("final_url") or "", str(res.get("answer") or ""))
-                why[t["id"]] = {"narrow": compiled.build(*args, wide=False)[1],
+                why[t["id"]] = {"narrow": compiled.build(*args, wide=False, site=site,
+                                                         auth_state=t.get("auth_state") or res.get("auth_state"))[1],
                                 "wide": compiled.build(*args, requests=res.get("requests"),
-                                                       params=ix["params"], wide=True)[1]}
+                                                       params=ix["params"], wide=True, site=site,
+                                                       auth_state=t.get("auth_state") or res.get("auth_state"))[1]}
             sg.maybe_compile(site, t["task"], ix["path"], res, wait=True, params=ix["params"])
             made += bool(store.compiled_for(site, t["task"]))
         elif wide:

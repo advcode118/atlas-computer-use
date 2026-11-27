@@ -360,16 +360,18 @@ def save(site: str, m: dict, parent: int | None, notes: list[str], cost: float, 
                   (site, v, parent, status, now(), hashlib.sha256(body.encode()).hexdigest()[:12], body,
                    json.dumps(notes), json.dumps(diff), cost))
         _event(c, site, v, "saved", status)
-    from .auth import fs_name
+    from .auth import confined_path, fs_name
     out = EXPORT_PRIVATE if "#" in site else EXPORT  # signed-in maps hold personal data: never in maps/
     name = fs_name(site)  # ports and signed-in state separators are not valid path characters everywhere
-    out.joinpath(name).mkdir(parents=True, exist_ok=True)
+    export_dir = confined_path(out, name)
+    export_dir.mkdir(parents=True, exist_ok=True)
     body_pretty = json.dumps(m, indent=1)
-    out.joinpath(name, f"v{v}.json").write_text(body_pretty, encoding="utf-8")
+    export_dir.joinpath(f"v{v}.json").write_text(body_pretty, encoding="utf-8")
     if "#" not in site and name != site:  # keep the historical anonymous layout on filesystems that allow it
         with suppress(OSError):
-            out.joinpath(site).mkdir(parents=True, exist_ok=True)
-            out.joinpath(site, f"v{v}.json").write_text(body_pretty, encoding="utf-8")
+            legacy = confined_path(out, site)
+            legacy.mkdir(parents=True, exist_ok=True)
+            legacy.joinpath(f"v{v}.json").write_text(body_pretty, encoding="utf-8")
     return v
 
 
@@ -400,7 +402,7 @@ def save_look_candidate(site, prepare) -> int:
             return 0
         v = pending if pending is not None else (
             (c.execute("SELECT MAX(version) FROM versions WHERE site=?", (site,)).fetchone()[0] or 0) + 1)
-        m = {**m, "version": v, "parent": parent}
+        m = _redact_for_site(site, {**m, "version": v, "parent": parent})
         body = json.dumps(m, sort_keys=True)
         sha = hashlib.sha256(body.encode()).hexdigest()[:12]
         if pending is None:
@@ -412,8 +414,9 @@ def save_look_candidate(site, prepare) -> int:
             c.execute("UPDATE versions SET sha=?, map_json=? WHERE site=? AND version=? AND status='candidate'",
                       (sha, body, site, v))
         _event(c, site, v, "look_discoveries", str(added))
-        from .auth import fs_name
-        out = (EXPORT_PRIVATE if "#" in site else EXPORT) / fs_name(site)
+        from .auth import confined_path, fs_name
+        root = EXPORT_PRIVATE if "#" in site else EXPORT
+        out = confined_path(root, fs_name(site))
         out.mkdir(parents=True, exist_ok=True)
         temp = out / f"v{v}.json.tmp"
         pretty = json.dumps(m, indent=1)
@@ -421,7 +424,7 @@ def save_look_candidate(site, prepare) -> int:
         temp.replace(out / f"v{v}.json")
         if "#" not in site and fs_name(site) != site:  # same compatibility copy as save()
             with suppress(OSError):
-                legacy = (EXPORT_PRIVATE if "#" in site else EXPORT) / site
+                legacy = confined_path(root, site)
                 legacy.mkdir(parents=True, exist_ok=True)
                 legacy.joinpath(f"v{v}.json").write_text(pretty, encoding="utf-8")
         return added
@@ -512,9 +515,19 @@ def _redact_for_site(site: str, value):
 
 
 def _task_key(task_text: str, site: str | None = None) -> str:
+    """Exact normalized task identity used as a lookup/primary key.
+
+    Lossy redaction is deliberately NOT applied here: generic `token: value` masking (or replacing every secret
+    with the same [REDACTED] literal) could collapse two different tasks onto one key. If the text does contain
+    one of this signed-in key's exact session values, that value is replaced by its distinct deterministic digest
+    instead, preserving both task identity and the secret. Anonymous tasks therefore keep their exact text."""
+    text = str(task_text)
     if site:
-        task_text = _redact_for_site(site, task_text)
-    return " ".join(task_text.lower().split())
+        from .auth import secret_values
+        for secret in secret_values(site):
+            digest = hashlib.sha256(secret.encode("utf-8")).hexdigest()[:20]
+            text = text.replace(secret, f"[secret-sha256:{digest}]")
+    return " ".join(text.lower().split())
 
 
 @_retry

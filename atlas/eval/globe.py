@@ -133,7 +133,9 @@ def main() -> int:
             got = sg.patch_repair(task, row["site"], store.get(row["site"]), entry, entry["params"],
                                   res, why, args.heal, args.heal, _spend,
                                   run_fn=lambda p, pa: run(p, pa, row["site"]), errors=errs)
-            if got:
+            if got == sg.PATCH_AUTH_EXPIRED:
+                row["why"] = f"{row['why']}; heal: auth_expired (sign in again)"
+            elif got:
                 path, res2 = got
                 row.update(status="patched", why="", answer=res2.get("answer"), drift=res2.get("drift"))
                 rep["counts"]["broken"] -= 1

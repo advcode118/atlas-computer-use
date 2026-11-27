@@ -36,6 +36,8 @@ from html.parser import HTMLParser
 
 import httpx
 
+from . import auth
+
 UA = "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Safari/537.36"
 SKIP = {"script", "style", "noscript", "template", "head", "svg", "iframe"}
 VOID = {"area", "base", "br", "col", "embed", "hr", "img", "input", "link", "meta", "source", "track", "wbr"}
@@ -128,7 +130,7 @@ def page_text(root: Node) -> str:
     """Headings first, then main || body, 200,000 chars (PAGE_TEXT_GRADE_CAP): what the browser path grades on."""
     heads = [norm(text_of(n)) for n in walk(root) if n.tag in ("h1", "h2", "h3", "h4", "h5", "h6")]
     main = next((n for n in walk(root) if n.tag == "main"), None) or next((n for n in walk(root) if n.tag == "body"), root)
-    body = "\n".join(norm(l) for l in text_of(main).split("\n") if l.strip())
+    body = "\n".join(norm(line) for line in text_of(main).split("\n") if line.strip())
     heads = "\n".join(h for h in heads[:400] if h)
     return ((heads + "\n" + body) if heads and body else (heads or body))[:200000]
 
@@ -143,7 +145,7 @@ def answer_around(full: str, ans, width: int = 3000) -> str:
 def page_full(root: Node) -> str:
     """The whole main || body text (Atlas's own grounding on long pages; graders read page_text)."""
     main = next((n for n in walk(root) if n.tag == "main"), None) or next((n for n in walk(root) if n.tag == "body"), root)
-    return "\n".join(norm(l) for l in text_of(main).split("\n") if l.strip())[:400000]
+    return "\n".join(norm(line) for line in text_of(main).split("\n") if line.strip())[:400000]
 
 
 def selector_for(n: Node) -> dict:
@@ -309,11 +311,13 @@ def context_rule(root: Node, want: str, params: dict | None) -> tuple[dict, str]
 
 
 def build(code: str, final_url: str, answer: str, requests=None, params: dict | None = None,
-          wide: bool | None = None) -> tuple[dict | None, str]:
+          wide: bool | None = None, *, site: str | None = None, auth_state: str | None = None) -> tuple[dict | None, str]:
     """Compile one verified run. Returns (entry, reason). requests = the run's [method, url, main-frame nav] log;
-    wide=None reads ATLAS_HTTP_WIDE."""
+    wide=None reads ATLAS_HTTP_WIDE. site/auth_state are authentication identity, not decoration: a signed-in
+    task must return before any anonymous HTTP fetch, including when compiled.build is called directly."""
     wide = WIDE_ON() if wide is None else wide
-    if os.environ.get("ATLAS_STORAGE_STATE"):
+    if (os.environ.get("ATLAS_STORAGE_STATE") or auth.is_signed_in(site)
+            or bool(auth_state and auth_state != auth.ANON)):
         return None, "signed-in run"
     hops = []
     if is_action_script(code):
