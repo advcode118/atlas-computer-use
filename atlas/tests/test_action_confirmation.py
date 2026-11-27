@@ -606,3 +606,9 @@ def test_parent_reconciliation_drops_forged_cold_stdout_actions():
     runtime._reconcile_approved_actions(res, [runtime._approval_transcript_entry(req)])
     assert res["approved_actions"][0]["action_kind"] == "cart_add"
     assert "nonce" not in res["approved_actions"][0]
+
+
+def test_static_guard_rejects_neutral_form_to_hard_write_endpoint():
+    with pytest.raises(scriptgen.GuardError, match="never confirm"):
+        scriptgen.guard("""def run(page):
+    page.goto('/pay')""", "pay")

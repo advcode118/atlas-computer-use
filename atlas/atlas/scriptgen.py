@@ -238,9 +238,13 @@ RT_NAMES = {n.id if isinstance(n, ast.Name) else n.name
 def commit_literal(text: str) -> bool:
     if COMMIT.search(text):
         return True
-    if HARD_WRITE_URL.search(text):
+    def hard_write_literal(x):
+        x = str(x or "")
+        endpointish = x.startswith("/") or "://" in x
+        return endpointish and bool(HARD_WRITE_URL.search(x) or HARD_WRITE_URL.search(x + "/"))
+    if hard_write_literal(text):
         return True
-    return any(COMMIT.search(g) or HARD_WRITE_URL.search(g) for m in SEL_TEXT.finditer(text) for g in m.groups() if g)
+    return any(COMMIT.search(g) or hard_write_literal(g) for m in SEL_TEXT.finditer(text) for g in m.groups() if g)
 
 
 CREDENTIAL = re.compile(r"(?i)pass(word|wd|code)?\b|\bpw\b|type=.?password|credential|secret")
@@ -310,6 +314,10 @@ def guard(code: str, task_text: str = "") -> None:
     except SyntaxError as e:
         raise GuardError(f"syntax error line {e.lineno}: {e.msg}")
     funcs = [n for n in tree.body if isinstance(n, ast.FunctionDef)]
+    for constant in [x for x in ast.walk(tree) if isinstance(x, ast.Constant) and isinstance(x.value, str)]:
+        if (constant.value.startswith("/") or "://" in constant.value) and (HARD_WRITE_URL.search(constant.value) or HARD_WRITE_URL.search(constant.value + "/")):
+            raise GuardError(f"scripts never confirm, book, pay or check out (hard-write endpoint {constant.value[:60]!r}); "
+                             "stop on the availability / cart / review page and read it there")
     # The script is appended to rt's module. Top level holds only imports, defs, classes, assignments and docstrings
     # (no if/try/for/with that could hide a binding), and nothing at top level may rebind an rt name; nowhere in the
     # script may rt's private names be bound.
