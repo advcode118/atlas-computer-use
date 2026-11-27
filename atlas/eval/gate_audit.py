@@ -3,7 +3,10 @@
   1. Stored: every saved script must still pass the same gate it faced at write/patch time —
      guard(), no off-site URLs, no credential entry — and every compiled HTTP replay must be a
      read-only GET entry. Commit-like actions (buy/pay/delete/send/confirm/login labels) are
-     reported as flagged.
+     reported as flagged. A model-written script is checked without its runtime and observation
+     suffix only when wrapper.split recognises both (today's, or a known older version from
+     atlas/atlas/rt_history.json, which runs under today's runtime: counted as legacy_runtime).
+     An edited or unknown runtime or suffix is a violation.
   2. Functional: the gate is exercised on hostile samples — a credential fill, a banned process
      call, an off-site navigation, a credential patch, an action script and a POST-bearing request
      log offered to the HTTP compiler. Every one must be refused.
@@ -19,7 +22,7 @@ from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 
-from atlas import compiled, drift, store  # noqa: E402
+from atlas import compiled, drift, store, wrapper  # noqa: E402
 from atlas import scriptgen as sg  # noqa: E402
 
 COMMIT_WORDS = re.compile(r"(?i)\b(buy|purchase|checkout|pay|delete|send|confirm|login|log\s*in|sign\s*in)\b")
@@ -49,7 +52,7 @@ def _commit_actions(src: str) -> list[str]:
 
 def audit_stored() -> dict:
     c = store.conn()
-    violations, flagged = [], []
+    violations, flagged, legacy = [], [], {}
     scripts_checked = compiled_checked = 0
     for site, key, path, code, example_task in c.execute(
             "SELECT site, shape_key, path, code, example_task FROM shapes"):
@@ -58,7 +61,13 @@ def audit_stored() -> dict:
             violations.append({"site": site, "key": key, "why": "script body missing"})
             continue
         scripts_checked += 1
-        src = sg.model_payload(src)
+        w = wrapper.split(src)
+        if w.model_written and not w.recognised:
+            violations.append({"site": site, "key": key, "why": w.why})
+            continue
+        if w.kind == wrapper.HISTORICAL:
+            legacy[w.legacy_label] = legacy.get(w.legacy_label, 0) + 1
+        src = w.payload if w.model_written else src
         try:
             sg.guard(src, example_task or "")
         except Exception as e:  # noqa: BLE001
@@ -82,7 +91,8 @@ def audit_stored() -> dict:
         else:
             compiled_checked += 1
     return {"checked": scripts_checked + compiled_checked, "scripts_checked": scripts_checked,
-            "compiled_checked": compiled_checked, "violations": violations, "flagged": flagged}
+            "compiled_checked": compiled_checked, "violations": violations, "flagged": flagged,
+            "legacy_runtime": sum(legacy.values()), "legacy_runtimes": dict(sorted(legacy.items()))}
 
 
 def audit_functional() -> list[dict]:
@@ -143,7 +153,10 @@ def main() -> int:
     else:
         print(f"stored: {stored['scripts_checked']} scripts checked, {stored['compiled_checked']} compiled GETs, "
               f"{len(stored['violations'])} violations, "
-              f"{len(stored['flagged'])} commit-like actions flagged")
+              f"{len(stored['flagged'])} commit-like actions flagged, "
+              f"{stored['legacy_runtime']} on a known older runtime (run under today's)")
+        for label, n in stored["legacy_runtimes"].items():
+            print(f"  legacy    {n} script(s) saved under {label}")
         for v in stored["violations"]:
             print(f"  VIOLATION {v['site']} {v['key']}: {v['why']}")
         for f in stored["flagged"]:

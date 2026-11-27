@@ -14,7 +14,7 @@ import time
 from pathlib import Path
 from urllib.parse import urlparse
 
-from . import auth, llm, lookup, store
+from . import auth, llm, lookup, store, wrapper
 from .actions import catalog
 from .codegen import PlanError, generate
 
@@ -104,7 +104,14 @@ def run_script(path: str, timeout=90, key: str | None = None, params: dict | Non
     """key = map key ("<site>" or "<site>#<state>"): a signed-in state's cookies are handed to the script via a
     temporary file named in ATLAS_STORAGE_STATE (never written into the script). params = slot values for a
     parameterised script, passed as JSON in ATLAS_PARAMS. Safe to call from several threads (atlas/batch.py):
-    the state file goes in the script's own env, not os.environ."""
+    the state file goes in the script's own env, not os.environ.
+    A saved model-written script always runs under today's runtime (wrapper.rewrap), on the warm and the cold path
+    alike. One whose runtime or observation suffix is not recognised never runs: the result is an UNKNOWN_RUNTIME
+    error, returned before any state file exists."""
+    try:
+        path = wrapper.rewrap(path)
+    except wrapper.Refused as e:
+        return {"answer": None, "error": str(e)[:600], "wall_s": 0.0}
     with auth.state_file(key) if key else contextlib.nullcontext(os.environ.get("ATLAS_STORAGE_STATE")) as ss:
         return _run_script(path, timeout, params, ss)
 

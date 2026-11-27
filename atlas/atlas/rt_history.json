@@ -1,0 +1,136 @@
+{
+ "about": "Known Atlas runtimes (atlas/atlas/rt.py) and observation suffixes (the tail scriptgen.py writes after a model's code), by sha256 of the LF-normalised text, with the first commit that has each. Generated from git by `python -m atlas.wrapper history --write`; do not edit by hand. atlas/atlas/wrapper.py runs a saved script only if its runtime and suffix are today's or listed here, and then always under today's runtime.",
+ "runtimes": {
+  "047cecbe5458c06d37788c24926d3f79c8dc18b8d1788d4aafb14d84dbcc1d75": {
+   "commit": "1bb8ee38b640",
+   "date": "2026-11-23"
+  },
+  "0faf877ee4487c10834bf7a13ca3604b1966364c06043e563b4773b4595fd784": {
+   "commit": "174b55300c9d",
+   "date": "2026-11-23"
+  },
+  "108211ea67b557c90711282348697e4a2821755f1db42bbf2f02ff0c65714ffa": {
+   "commit": "c68e09309749",
+   "date": "2026-11-24"
+  },
+  "1ab29095a72489fb3891130b6e2b085b7a4989cb83e56e44c7d1bb49737e18e5": {
+   "commit": "fcbdcd64b4f8",
+   "date": "2026-11-20"
+  },
+  "1b3e897bcfbfa64ae6c9ced6c974aee3e9c1b2f717d2552f1667c950617aec97": {
+   "commit": "f0608375f9b8",
+   "date": "2026-11-20"
+  },
+  "205e0e9fa6c60029e2b08b8f2b2c48ae43588629ac062447817510613b2d522d": {
+   "commit": "e5268ac93560",
+   "date": "2026-11-26"
+  },
+  "26d769e6ba13acca5e1d8073e6f5268ece0e1a6956e229870a6fcb375fa29f11": {
+   "commit": "67e70b1d3157",
+   "date": "2026-11-20"
+  },
+  "3551e1dbf50ee226e399d822271f81c71d56265fabca1ffa236162b286e7e207": {
+   "commit": "d017962fbdbf",
+   "date": "2026-11-23"
+  },
+  "47c44a152f3c24987b43086cdf63d7c1e6d34e425e1e7ca90d4814e3bdbd1f66": {
+   "commit": "05d140fe53b7",
+   "date": "2026-11-23"
+  },
+  "4ad5b45840811c8b3e2470a7778f9a7010b83ea12067d94a9a5c1cb5f86beb18": {
+   "commit": "f68167f81f88",
+   "date": "2026-11-24"
+  },
+  "51ee3a33e98d10482a7e9284443d4c65728a76df309f16e3e3e4e675f4bbf4b4": {
+   "commit": "12d29aa67fee",
+   "date": "2026-11-23"
+  },
+  "5c1b5b91c807c6873949ef65ca135c5b7682a652427e45c8c9f40a34d333ed2b": {
+   "commit": "d2f1396c4af2",
+   "date": "2026-11-19"
+  },
+  "6cae28ac39c3a4697ef98fb8886f7b227e5286279d472de5f17a3bc239c75028": {
+   "commit": "a89cdd2f30f5",
+   "date": "2026-11-23"
+  },
+  "6fd08edd7a9b1461ae88c37d327cac4ed4887891dbb0e6bf0b00767702a03283": {
+   "commit": "f90487f97cdf",
+   "date": "2026-11-21"
+  },
+  "7153abbd561ca414295d398645c40489f97422ed931c87c86178f548ff0c4a69": {
+   "commit": "7b3961730cfd",
+   "date": "2026-11-19"
+  },
+  "8dfae97bea13d1eb04178ae4745e156464efec4e2312987ad0fb2f1d645f1c4f": {
+   "commit": "0fe23718942f",
+   "date": "2026-11-22"
+  },
+  "8e55c995a5fe8aaa4caaa1f6bfcbcb1ac2b990db23772934c9c12ae7091ffc67": {
+   "commit": "d8869d911806",
+   "date": "2026-11-19"
+  },
+  "9263d0864bced1b269bb2c207107c6da33741d26253ca704987121df8c0031cf": {
+   "commit": "223b217f7e82",
+   "date": "2026-11-23"
+  },
+  "9dca4025f4bc8d672032e6d21ea301eb9c25f62f5197ce6a5990c14ceef7d413": {
+   "commit": "4f8aade80b5b",
+   "date": "2026-11-26"
+  },
+  "9e940125c2a15e94582834987c1903323c8fb36fa8bdad357db7a9fde5e77857": {
+   "commit": "69583fe8f4d1",
+   "date": "2026-11-24"
+  },
+  "9fb83bae1a84b58401cfbfabda172e39d8345cb2d902cf0b2c478372fbf6e992": {
+   "commit": "ea8ce468d706",
+   "date": "2026-11-23"
+  },
+  "aa02281ead60b249b0f7b75a539e3c77e386b90aeb224276a87c0abe4a01de11": {
+   "commit": "30412656ad10",
+   "date": "2026-11-26"
+  },
+  "aa4bf4ccb142ae79b04c30341bff764e5fb9949bf61785eed1bd9590abe09c01": {
+   "commit": "10bc350a5672",
+   "date": "2026-11-19"
+  },
+  "b4e2a7e81420f5a3fff3d68483209b3992475749ad2d0c2659409e2e828ac144": {
+   "commit": "dcbc96b052e8",
+   "date": "2026-11-23"
+  },
+  "e207a8f7f7abad8f0e6adc024e11011e92f3cd74fc81369caf3b330b50b7f715": {
+   "commit": "e93b0b255c2e",
+   "date": "2026-11-24"
+  },
+  "ea451bb2441b6b290bcc70bfb165f0a87f652bec72c8e34334ea08b4cce73398": {
+   "commit": "75b8679c149e",
+   "date": "2026-11-19"
+  },
+  "f2d3757ca0187d56849cd7a4377e8d790ad33858c37da3654e5ea77e0edb92c5": {
+   "commit": "89eb98c12638",
+   "date": "2026-11-23"
+  },
+  "f51bb6a264c6726329a3f5a8ddf10f2bd43d57906f098f41372be842dbb33d87": {
+   "commit": "1d974aaa17b8",
+   "date": "2026-11-23"
+  },
+  "f76a3bb98e812e965948707b3bab2545b9f6982e8cb5a300c6350b5aee57f21f": {
+   "commit": "881bd937be97",
+   "date": "2026-11-24"
+  },
+  "fe8c0b0e5ea4ac934af4acd63bacf32fa4d184cf7f4a80ee1fef0f04b7d37f6b": {
+   "commit": "807b5e8b91a9",
+   "date": "2026-11-23"
+  }
+ },
+ "schema": 1,
+ "suffixes": {
+  "20a5e13fe52bc0c614fbd719080d7c76a789fccc71a4e59cd9a49d883860cac7": {
+   "commit": "77d09d3a274f",
+   "date": "2026-11-20"
+  },
+  "e023c894c67911f72c5b694d90b71b1cb7695831f0ed033e190826bade76e244": {
+   "commit": "6997b651fed8",
+   "date": "2026-11-19"
+  }
+ }
+}
