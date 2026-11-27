@@ -780,16 +780,22 @@ def _cdp_frame_tree(cdp):
 
 
 def _frame_state(frame):
-    return {k: str(frame.get(k) or "") for k in ("id", "loaderId", "url", "securityOrigin")}
+    return {k: str(frame.get(k) or "") for k in ("id", "loaderId", "url", "urlFragment", "securityOrigin")}
 
 
 def _cdp_main_state(cdp):
     return _frame_state((_cdp_frame_tree(cdp).get("frame") or {}))
 
 
+def _frame_full_url(state):
+    return str((state or {}).get("url") or "") + str((state or {}).get("urlFragment") or "")
+
+
 def _same_top_document(a, b):
-    keys = ("id", "loaderId", "url", "securityOrigin")
-    return bool(a and b and a.get("id") and a.get("loaderId")) and all(a.get(k) == b.get(k) for k in keys)
+    keys = ("id", "loaderId", "securityOrigin")
+    return (bool(a and b and a.get("id") and a.get("loaderId"))
+            and all(a.get(k) == b.get(k) for k in keys)
+            and _frame_full_url(a) == _frame_full_url(b))
 
 
 def _document_url(url):
@@ -833,23 +839,30 @@ def _cdp_frame_states(tree):
     return states
 
 
-def _collect_frame_segments(cdp, tree, main_origin):
+def _collect_frame_segments(cdp, tree, main_origin, cap=50000):
     segments = []
     states = _cdp_frame_states(tree)
+    remaining = cap
 
     def visit(node, root=False, blocked=False):
+        nonlocal remaining
         state = _frame_state(node.get("frame") or {})
         eligible = root
-        if not root and not blocked:
+        budget_can_fit = remaining >= (3 if segments else 1)
+        if not root and not blocked and budget_can_fit:
             security_origin = _origin_parts(state["securityOrigin"])
             security_text = state["securityOrigin"].strip().lower()
             url = state["url"].strip().lower()
-            if security_text in ("", "null"):
+            scheme = urllib.parse.urlsplit(url).scheme
+            inherited_about = url in ("about:blank", "about:srcdoc")
+            if scheme not in ("http", "https") and not inherited_about:
+                probe = False
+            elif security_text in ("", "null"):
                 probe = False
             elif security_origin:
                 probe = security_origin == main_origin
             else:
-                probe = url in ("about:blank", "about:srcdoc")
+                probe = inherited_about
             if probe:
                 world = _cdp_isolated_world(cdp, state["id"])
                 effective = _origin_parts(_cdp_evaluate_value(cdp, world, "window.origin"))
@@ -859,7 +872,12 @@ def _collect_frame_segments(cdp, tree, main_origin):
                     read = _cdp_evaluate_value(cdp, world, "(" + PAGE_TEXT_JS + ")()")
                     text = _page_read_text(read)
                     if text.strip() and state["id"]:
-                        segments.append((state["id"], text))
+                        sep = 2 if segments else 0
+                        take = remaining - sep
+                        if take > 0:
+                            part = text[:take]
+                            segments.append((state["id"], part))
+                            remaining -= sep + len(part)
         child_blocked = blocked or (not root and not eligible)
         for child in node.get("childFrames") or []:
             visit(child, blocked=child_blocked)
@@ -903,7 +921,7 @@ def _same_site_frame_texts(page, cdp=None, main_state=None, final_url=None):
         initial_url = str(final_url) if final_url is not None else current_url
         if current_url != initial_url:
             return []
-        if not state["url"] or _document_url(state["url"]) != _document_url(initial_url):
+        if not state["url"] or _frame_full_url(state) != initial_url:
             return []
         main_origin = _origin_parts(state["securityOrigin"])
         if not main_origin or _origin_parts(page.url) != main_origin:
@@ -928,6 +946,90 @@ def _same_site_frame_texts(page, cdp=None, main_state=None, final_url=None):
 
 def _same_site_frame_text(page):
     return (chr(10) + chr(10)).join(_same_site_frame_texts(page))[:50000]
+
+
+def _empty_observation():
+    return {"final_text": "", "full_text": "", "final_title": "", "frame_text": "", "frame_texts": []}
+
+
+def _observation_document(cdp, page):
+    before = _cdp_main_state(cdp)
+    final_url = str(page.url or "")
+    after = _cdp_main_state(cdp)
+    if not _same_top_document(before, after):
+        return None, final_url
+    if not _frame_full_url(after) or _frame_full_url(after) != final_url:
+        return None, final_url
+    return after, final_url
+
+
+def _observation_document_unchanged(cdp, page, main_state, final_url):
+    return (_same_top_document(main_state, _cdp_main_state(cdp))
+            and str(page.url or "") == final_url)
+
+
+def _read_observation_once(page, cdp, answer):
+    if cdp is None:
+        return None
+    try:
+        main_state, final_url = _observation_document(cdp, page)
+        if not main_state:
+            return None
+
+        def unchanged():
+            return _observation_document_unchanged(cdp, page, main_state, final_url)
+
+        # Same page read as the CU harness (headings first, then main||body innerText, 200,000 chars =
+        # PAGE_TEXT_GRADE_CAP) so both arms are graded on identical text. Prompts cap it themselves
+        # (scriptgen.observe_text).
+        d = page.evaluate(PAGE_TEXT_JS)
+        if not unchanged():
+            return None
+        NL = chr(10)
+        heads = NL.join(" ".join(h.split()) for h in d.get("headings") or [] if h.strip())
+        body = d.get("text", "")
+        final_text = ((heads + NL + body) if heads and body.strip() else (heads or body))[:200000]
+        vals = [str(v).strip() for v in (answer.values() if isinstance(answer, dict) else [answer]) if v is not None]
+
+        def fold(x):
+            return " ".join(x.split()).casefold()
+
+        # Long pages: the answer can sit past the 200,000-char read. Keep the body text around it for Atlas's own
+        # grounding (full_text). Graders keep using final_text, so grading is unchanged.
+        arounds = []
+        for v in vals[:12]:
+            if v and len(body) >= 200000 and fold(v) not in fold(final_text):
+                around = page.evaluate(ANSWER_AROUND_JS, v)
+                if not unchanged():
+                    return None
+                if around:
+                    arounds.append(around)
+        final_title = page.title()
+        if not unchanged():
+            return None
+        frame_texts = _same_site_frame_texts(page, cdp, main_state, final_url)
+        if not unchanged():
+            return None
+        out = {"final_url": final_url, "final_text": final_text, "final_title": final_title,
+               "frame_texts": frame_texts, "frame_text": (NL + NL).join(frame_texts)[:50000]}
+        if arounds:
+            out["full_text"] = "\n...\n".join(arounds)
+        return out
+    except Exception:  # noqa: BLE001
+        return None
+
+
+def _read_bound_observation(page, cdp, answer):
+    for _ in range(2):
+        got = _read_observation_once(page, cdp, answer)
+        if got is not None:
+            return got
+    return None
+
+
+def _record_observation_navigation(out):
+    msg = "OBSERVATION_NAVIGATION: top-level document changed while reading the final page; evidence discarded"
+    out["error"] = ((str(out.get("error") or "") + "; ") if out.get("error") else "") + msg
 
 
 BLOCK_TYPES = {"image", "media", "font"}  # never needed to read a page; CSS stays (innerText depends on it)
@@ -1042,48 +1144,15 @@ def run_in_browser(browser, run):
         except Exception:  # noqa: BLE001
             pass
         try:
-            main_state = None
-            if cdp is not None:
-                before_url = _cdp_main_state(cdp)
-                out["final_url"] = page.url
-                after_url = _cdp_main_state(cdp)
-                if (_same_top_document(before_url, after_url)
-                        and _document_url(after_url["url"]) == _document_url(out["final_url"])):
-                    main_state = after_url
-            # Same page read as the CU harness (headings first, then main||body innerText, 200,000 chars =
-            # PAGE_TEXT_GRADE_CAP) so both arms are graded on identical text. Prompts cap it themselves
-            # (scriptgen.observe_text).
-            d = page.evaluate(PAGE_TEXT_JS)
-            NL = chr(10)
-            heads = NL.join(" ".join(h.split()) for h in d.get("headings") or [] if h.strip())
-            body = d.get("text", "")
-            out["final_text"] = ((heads + NL + body) if heads and body.strip() else (heads or body))[:200000]
-            # Long pages: the answer can sit past the 200,000-char read. Keep the body text around it for Atlas's own
-            # grounding (full_text). Graders keep using final_text, so grading is unchanged.
-            ans = out.get("answer")
-            vals = [str(v).strip() for v in (ans.values() if isinstance(ans, dict) else [ans]) if v is not None]
-
-            def fold(x):
-                return " ".join(x.split()).casefold()
-            arounds = []
-            for v in vals[:12]:
-                if v and len(body) >= 200000 and fold(v) not in fold(out["final_text"]):
-                    around = page.evaluate(ANSWER_AROUND_JS, v)
-                    if around:
-                        arounds.append(around)
-            if arounds:
-                out["full_text"] = "\n...\n".join(arounds)
-            out["final_title"] = page.title()
-            if cdp is not None and main_state:
-                after_read = _cdp_main_state(cdp)
-                if _same_top_document(main_state, after_read):
-                    frame_texts = _same_site_frame_texts(page, cdp, after_read, out["final_url"])
-                    out["frame_texts"] = frame_texts
-                    out["frame_text"] = (chr(10) + chr(10)).join(frame_texts)[:50000]
-        except Exception:
-            out["final_text"] = ""
-            out["frame_text"] = ""
-            out["frame_texts"] = []
+            observation = _read_bound_observation(page, cdp, out.get("answer"))
+            if observation is None:
+                out.update(_empty_observation())
+                _record_observation_navigation(out)
+            else:
+                out.update(observation)
+        except Exception:  # noqa: BLE001
+            out.update(_empty_observation())
+            _record_observation_navigation(out)
         finally:
             if cdp is not None:
                 with __import__("contextlib").suppress(Exception):

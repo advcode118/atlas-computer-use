@@ -303,3 +303,182 @@ def test_mid_collection_navigation_discards_frame_evidence():
     assert rt._same_site_frame_texts(Page(), FakeCDP(), main_state, "http://127.0.0.1:1000/other") == []
     assert rt._same_site_frame_texts(Page(), FakeCDP(change="loader"), main_state) == []
     assert rt._same_site_frame_texts(Page(), FakeCDP(change="url"), main_state) == []
+
+
+def test_mid_observation_navigation_is_retried_once_and_rebound(tmp_path, serve_dir, browser, monkeypatch):
+    (tmp_path / "index.html").write_text(
+        "<title>Evidence title</title><main><h1>Evidence heading</h1><p>secret evidence</p></main>",
+        encoding="utf-8")
+    base = serve_dir(tmp_path)
+    monkeypatch.setattr(rt, "PAGE_TEXT_JS", r"""() => {
+  if (!window.__moved) {
+    window.__moved = true;
+    location.hash = "moved";
+  }
+  return {text: "secret evidence", headings: ["Evidence heading"]};
+}""")
+    url = f"{base}/index.html"
+    code = f"def run(page):\n    goto(page, {url!r})\n    return 'secret evidence'"
+    scriptgen.guard(code)
+    scope = {"goto": rt.goto}
+    exec(code, scope)
+
+    result = rt.run_in_browser(browser, scope["run"])
+
+    assert result["error"] is None
+    assert result["final_url"].endswith("/index.html#moved")
+    assert "secret evidence" in result["final_text"]
+    assert result["final_title"] == "Evidence title"
+
+
+def test_mid_observation_navigation_clears_all_observation_text(tmp_path, serve_dir, browser, monkeypatch):
+    (tmp_path / "index.html").write_text(
+        "<title>Evidence title</title><main><h1>Evidence heading</h1><p>secret evidence</p></main>",
+        encoding="utf-8")
+    base = serve_dir(tmp_path)
+    monkeypatch.setattr(rt, "PAGE_TEXT_JS", r"""() => {
+  window.__n = (window.__n || 0) + 1;
+  location.hash = "moved" + window.__n;
+  return {text: "secret evidence", headings: ["Evidence heading"]};
+}""")
+    url = f"{base}/index.html"
+    code = f"def run(page):\n    goto(page, {url!r})\n    return 'secret evidence'"
+    scriptgen.guard(code)
+    scope = {"goto": rt.goto}
+    exec(code, scope)
+
+    result = rt.run_in_browser(browser, scope["run"])
+
+    assert "OBSERVATION_NAVIGATION" in result["error"]
+    assert result["final_text"] == ""
+    assert result["full_text"] == ""
+    assert result["final_title"] == ""
+    assert result["frame_text"] == ""
+    assert result["frame_texts"] == []
+
+
+def test_cross_document_verifier_quote_rejects_production_verdict(tmp_path, monkeypatch):
+    monkeypatch.setenv("ATLAS_LOOK", "0")
+    monkeypatch.setenv("ATLAS_WRITES_PARALLEL", "1")
+    monkeypatch.setattr(scriptgen, "OUT", tmp_path / "generated")
+    m = {"site": "example.com", "base_url": "https://example.com/", "version": 1, "templates": []}
+    monkeypatch.setattr(scriptgen.store, "get", lambda site: m)
+    monkeypatch.setattr(scriptgen, "map_context", lambda *a: "MAP")
+    monkeypatch.setattr(scriptgen, "final_template", lambda m, url: "report")
+
+    def call(model, system, user, **kw):
+        if system is scriptgen.WRITER:
+            j = {"shape": "report the harbor", "params": {},
+                 "code": "def run(page, params):\n    return 'North'"}
+        else:
+            j = {"verdict": "pass", "answer_span": "North Harbor", "reason": "", "next": ""}
+        return {"json": j, "text": "", "usd": 0.0, "latency_s": 0.0}
+
+    def execute(path, key=None, params=None, timeout=90):
+        return {"answer": "North", "error": None, "final_url": "https://example.com/report",
+                "final_text": "Depot report North", "frame_texts": ["Harbor inspection"],
+                "frame_text": "Harbor inspection", "final_title": "Report"}
+
+    monkeypatch.setattr(scriptgen.llm, "call", call)
+    monkeypatch.setattr(scriptgen, "execute", execute)
+    task = {"id": "boundary", "site": "example.com", "task": "Report the harbor.",
+            "start_url": "https://example.com/"}
+
+    out = scriptgen.solve_script(task, "fake", max_writes=1)
+
+    assert out["verified"] is False
+    assert out["answer"] is None
+    assert any("not grounded in one evidence segment" in err for err in out["errors"])
+
+
+def test_iframe_only_grounding_requires_exact_host_or_www_alias():
+    res = {"answer": "Harbor", "error": None, "final_url": "https://catalog.github.io/report",
+           "final_text": "Depot report", "frame_texts": ["Harbor inspection"], "frame_text": "Harbor inspection"}
+    error = scriptgen.grounding(res, "docs.github.io")
+    assert error and "grounded only in iframe text on a different host" in error
+    assert scriptgen.grounding({**res, "final_url": "https://docs.github.io/report"}, "docs.github.io") is None
+    assert scriptgen.grounding({**res, "final_url": "https://www.example.com/report"}, "example.com") is None
+
+
+def test_url_fragment_change_is_a_document_mismatch():
+    frame = {"id": "main", "loaderId": "loader-1", "url": "https://example.com/report",
+             "securityOrigin": "https://example.com"}
+    before = rt._frame_state({**frame, "urlFragment": "#one"})
+    after = rt._frame_state({**frame, "urlFragment": "#two"})
+    assert rt._frame_full_url(before) == "https://example.com/report#one"
+    assert not rt._same_top_document(before, after)
+
+
+def test_blob_frame_url_is_rejected_before_probing_matching_security_origin():
+    origin = "https://example.com"
+    tree = {"frame": {"id": "main", "loaderId": "main-loader", "url": f"{origin}/index",
+                      "securityOrigin": origin},
+            "childFrames": [{"frame": {"id": "blob", "parentId": "main", "loaderId": "blob-loader",
+                                       "url": f"blob:{origin}/uuid", "securityOrigin": origin}}]}
+
+    class FakeCDP:
+        def __init__(self):
+            self.calls = []
+
+        def send(self, method, params=None):
+            self.calls.append(method)
+            return {}
+
+    cdp = FakeCDP()
+    segments, _states = rt._collect_frame_segments(cdp, tree, rt._origin_parts(origin))
+
+    assert segments == []
+    assert cdp.calls == []
+
+
+def test_blob_iframe_rejected_even_with_inherited_security_origin(tmp_path, serve_dir, browser):
+    secret = "Blob inherited-origin evidence secret"
+    (tmp_path / "index.html").write_text(f"""<main><h1>Parent only</h1><iframe id="blob"></iframe></main>
+<script>
+const blob = new Blob(['<main><p id="blob-secret">{secret}</p></main>'], {{type: 'text/html'}});
+document.getElementById('blob').src = URL.createObjectURL(blob);
+</script>""", encoding="utf-8")
+    base = serve_dir(tmp_path)
+
+    result = run_guarded(browser, f"{base}/index.html", """
+        page.frame_locator("iframe#blob").locator("#blob-secret").wait_for()
+        return "done"
+    """)
+
+    assert result["answer"] == "done"
+    assert result["frame_text"] == ""
+    assert result["frame_texts"] == []
+    assert secret not in scriptgen.page_text(result)
+
+
+def test_frame_budget_stops_evaluating_later_frames():
+    origin = "http://127.0.0.1:1000"
+    big = "x" * 50000
+
+    def frame(frame_id, path):
+        return {"id": frame_id, "parentId": "main", "loaderId": frame_id + "-loader",
+                "url": f"{origin}/{path}", "securityOrigin": origin}
+
+    tree = {"frame": {"id": "main", "loaderId": "main-loader", "url": f"{origin}/index",
+                      "securityOrigin": origin},
+            "childFrames": [{"frame": frame("one", "one")}, {"frame": frame("two", "two")}]}
+
+    class FakeCDP:
+        def __init__(self):
+            self.evaluations = []
+
+        def send(self, method, params=None):
+            if method == "Page.createIsolatedWorld":
+                return {"executionContextId": params["frameId"]}
+            if method == "Runtime.evaluate":
+                self.evaluations.append((params["contextId"], params["expression"]))
+                if params["expression"] == "window.origin":
+                    return {"result": {"value": origin}}
+                return {"result": {"value": {"text": big, "headings": []}}}
+            raise AssertionError(method)
+
+    cdp = FakeCDP()
+    segments, _states = rt._collect_frame_segments(cdp, tree, rt._origin_parts(origin))
+
+    assert segments == [("one", big)]
+    assert [frame_id for frame_id, _expr in cdp.evaluations] == ["one", "one"]

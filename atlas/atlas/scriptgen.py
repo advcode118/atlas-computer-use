@@ -391,17 +391,25 @@ def page_text(res: dict) -> str:
             + ("\n" + res["frame_text"] if res.get("frame_text") else ""))
 
 
-def evidence_segments(res: dict) -> list[str]:
+def top_level_evidence_segments(res: dict) -> list[str]:
     segments = []
     for key in ("final_text", "full_text"):
         text = res.get(key)
         if isinstance(text, str) and text:
             parts = text.split("\n...\n") if key == "full_text" else [text]
             segments.extend(part for part in parts if part)
-    frame_texts = res.get("frame_texts")
-    if isinstance(frame_texts, list):
-        segments.extend(text for text in frame_texts if isinstance(text, str) and text)
     return segments
+
+
+def frame_evidence_segments(res: dict) -> list[str]:
+    frame_texts = res.get("frame_texts")
+    if not isinstance(frame_texts, list):
+        return []
+    return [text for text in frame_texts if isinstance(text, str) and text]
+
+
+def evidence_segments(res: dict) -> list[str]:
+    return top_level_evidence_segments(res) + frame_evidence_segments(res)
 
 
 def evidence_folds(res: dict) -> list[str]:
@@ -482,6 +490,35 @@ def _grounded(v: str, res: dict, pages: list[str], dl: set[str]) -> bool:
     return any(f in page for page in pages) or f == fold(res.get("final_title")) or f in dl
 
 
+def _host_name(value: str) -> str:
+    text = str(value or "").strip().lower()
+    if not text:
+        return ""
+    try:
+        return urlparse(text if "://" in text else "//" + text).hostname or ""
+    except ValueError:
+        return ""
+
+
+def _same_host_or_www(a: str, b: str) -> bool:
+    host_a, host_b = _host_name(a), _host_name(b)
+    if not host_a or not host_b:
+        return False
+    if host_a == host_b:
+        return True
+    return ((host_a == "www." + host_b and not host_b.startswith("www."))
+            or (host_b == "www." + host_a and not host_a.startswith("www.")))
+
+
+def _frame_only_grounded(v: str, res: dict, dl: set[str]) -> bool:
+    f = fold(v)
+    if not f or not any(f in fold(segment) for segment in frame_evidence_segments(res)):
+        return False
+    if any(f in fold(segment) for segment in top_level_evidence_segments(res)):
+        return False
+    return f != fold(res.get("final_title")) and f not in dl
+
+
 def grounding(res: dict, site: str) -> str | None:
     """Code checks that need no model. Returns a failure reason or None.
     A single answer must be verbatim on the final page (or be its title, or a value Atlas measured from a file the
@@ -495,8 +532,10 @@ def grounding(res: dict, site: str) -> str | None:
     elif ans in (None, "", "None", "[]") or not str(ans).strip():
         return "empty answer"
     host = urlparse(res.get("final_url") or "").netloc
-    if not host or registrable(host) != registrable(urlparse("https://" + site).netloc or site):
+    site_host = urlparse("https://" + site).netloc or site
+    if not host or registrable(host) != registrable(site_host):
         return f"ended off-site at {res.get('final_url')}"
+    strict_host = _same_host_or_www(host, site_host)
     pages, dl = evidence_folds(res), download_values(res)
     if isinstance(ans, dict):
         for k, v in ans.items():
@@ -506,9 +545,13 @@ def grounding(res: dict, site: str) -> str | None:
                 return f"field {k!r} is empty or not text ({type(v).__name__})"
             if not _grounded(v, res, pages, dl):
                 return f"field {k!r} value {v[:120]!r} is not verbatim on the final page or in a recorded download"
+            if _frame_only_grounded(v, res, dl) and not strict_host:
+                return f"field {k!r} value {v[:120]!r} is grounded only in iframe text on a different host"
         return None
     if not _grounded(str(ans), res, pages, dl):
         return f"answer {str(ans)[:120]!r} is not verbatim on the final page"
+    if _frame_only_grounded(str(ans), res, dl) and not strict_host:
+        return f"answer {str(ans)[:120]!r} is grounded only in iframe text on a different host"
     return None
 
 
@@ -530,6 +573,34 @@ def apply_quote(res: dict, vj: dict) -> None:
     span = span.strip() if isinstance(span, str) else ""
     if span and (evidence_contains(res, span) or fold(span) in download_values(res)):
         res["answer"] = span
+
+
+def verifier_quote_error(res: dict, vj: dict) -> str | None:
+    if vj.get("verdict") != "pass":
+        return None
+    ans = res.get("answer")
+    if isinstance(ans, dict):
+        q = vj.get("answer_fields")
+        if not isinstance(q, dict):
+            return None
+        pages, dl = evidence_folds(res), download_values(res)
+        bad = []
+        for k, v in q.items():
+            v = str(v) if isinstance(v, (int, float)) and not isinstance(v, bool) else v
+            if not (k in ans and isinstance(v, str) and v.strip() and _grounded(v.strip(), res, pages, dl)):
+                bad.append(str(k))
+        if bad:
+            return f"verifier quote(s) for {bad[:4]} are not grounded in one evidence segment"
+        return None
+    raw_span = vj.get("answer_span")
+    if raw_span in (None, ""):
+        return None
+    if not isinstance(raw_span, str):
+        return "verifier quote is not text"
+    span = raw_span.strip()
+    if span and not (evidence_contains(res, span) or fold(span) in download_values(res)):
+        return f"verifier quote {span[:80]!r} is not grounded in one evidence segment"
+    return None
 
 
 URL_LIT = re.compile(r"https?://[^\s'\"\)]+")
@@ -866,6 +937,9 @@ def _verify(task: dict, res: dict, model: str, spend, out: dict, label: str) -> 
         if vj:
             break
         out["errors"].append(f"{label}: unreadable verdict: {(v.get('text') or '')[:200]!r}")
+    quote_why = verifier_quote_error(res, vj)
+    if quote_why:
+        vj = {**vj, "verdict": "fail", "reason": quote_why}
     out.setdefault("verdicts", []).append(vj)
     return vj
 
