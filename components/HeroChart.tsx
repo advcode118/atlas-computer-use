@@ -42,7 +42,7 @@ export function HeroChart({ hero }: HeroChartProps) {
   }> = [
     { id: "first", label: "Atlas, first write", arm: hero.firstVisit, isRepeat: false },
     { id: "bu", label: "browser-use", arm: hero.browserUse, isRepeat: false },
-    { id: "repeat", label: "Atlas, repeat", arm: hero.repeat, isRepeat: true },
+    { id: "repeat", label: "Atlas, exact repeat", arm: hero.repeat, isRepeat: true },
   ];
 
   const maxTime = Math.max(...rows.map((r) => r.arm.medianS));
@@ -62,7 +62,7 @@ export function HeroChart({ hero }: HeroChartProps) {
   };
 
   const showWinBadge = metric === "time" || metric === "cost";
-  const winBadgeText = `${hero.repeatVsBuSpeedup} faster · ${hero.repeatVsBuCostRatio} cheaper`;
+  const winBadgeText = `${hero.repeatVsBuSpeedup} faster · ${hero.repeatVsBuCostRatio} cheaper per repeat`;
 
   return (
     <div className="d8-stage px-5 pt-5 pb-5 sm:px-7 sm:pt-6 sm:pb-5">
@@ -127,16 +127,16 @@ export function HeroChart({ hero }: HeroChartProps) {
               </div>
 
               {/* Track + animated bar */}
-              <div className="relative flex h-[30px] items-center overflow-hidden rounded-full bg-bg/85 sm:order-2">
+              <div className="relative flex min-h-[30px] flex-wrap items-center overflow-hidden rounded-full bg-bg/85 sm:order-2">
                 <div
-                  className={`d8-bar-fill h-full shrink-0 rounded-full ${
+                  className={`d8-bar-fill h-[30px] shrink-0 rounded-full ${
                     row.isRepeat ? "min-w-[28px] bg-copper" : "bg-baseline"
                   }`}
                   style={{ width: `${widthPct}%` }}
                   aria-hidden="true"
                 />
                 {row.isRepeat && showWinBadge ? (
-                  <span className="ml-2.5 truncate pr-2 text-xs font-semibold text-copper-soft">
+                  <span className="ml-2.5 min-w-0 max-w-full whitespace-normal break-words py-1 pr-2 text-xs font-semibold leading-tight text-copper-soft">
                     {winBadgeText}
                   </span>
                 ) : null}
@@ -168,7 +168,8 @@ export function HeroChart({ hero }: HeroChartProps) {
 
       <p className="mt-2.5 border-t border-stage-border pt-3 text-[11px] leading-relaxed text-faint">
         Same {hero.dev3N} tasks on {hero.dev3Sites} sites ({hero.dev3Model}, tuned benchmark with
-        pre-built maps). Time and price include unsuccessful attempts.
+        pre-built maps). Repeat ratios are {hero.repeatScope}; they are not first-visit results.
+        Time and price include unsuccessful attempts.
       </p>
     </div>
   );

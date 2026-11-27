@@ -31,6 +31,7 @@ const arms = armMeta.map(({ id, label, phaseNote, encoding }, i) => {
 const [browserUse, firstVisit, , , repeat] = arms;
 const repeatVsBuSpeedup = head.derived.repeat_vs_browser_use_median_speedup;
 const repeatVsBuCostRatio = head.derived.repeat_vs_browser_use_cost_ratio;
+const repeatScope = head.derived.repeat_scope;
 const nightlyReplayTasks = rawStats.architecture.nightly_replay_tasks;
 
 export const stats = {
@@ -43,6 +44,7 @@ export const stats = {
     repeatMedianS: repeat.medianS,
     repeatVsBuSpeedup,
     repeatVsBuCostRatio,
+    repeatScope,
     dev3N: browserUse.n,
     dev3Sites: head.sites,
     dev3Model: head.model,
@@ -55,6 +57,8 @@ export const stats = {
     denom38Arms: [head.denominator_38.browser_use, head.denominator_38.atlas_first, head.denominator_38.atlas_repeat],
     repeatVsBrowserUseSpeedup: repeatVsBuSpeedup,
     repeatVsBrowserUseCostRatio: repeatVsBuCostRatio,
+    repeatScope,
+    breakEven: head.break_even,
   },
   replay: head.replay_bench,
   architecture: {
@@ -66,6 +70,7 @@ export const stats = {
     ...Object.values(head.sources),
     head.replay_bench.source,
     head.replay_bench.summary,
+    ...Object.values(head.break_even.sources),
     rawStats.architecture.replay_library,
     rawStats.architecture.workflow,
   ],

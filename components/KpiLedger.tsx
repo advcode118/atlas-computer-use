@@ -1,5 +1,5 @@
 import type { AtlasStats } from "@/lib/stats";
-import { formatRatio, formatSecondsFixed } from "@/lib/format";
+import { formatSecondsFixed, formatUsd } from "@/lib/format";
 
 interface KpiLedgerProps {
   hero: AtlasStats["hero"];
@@ -7,29 +7,29 @@ interface KpiLedgerProps {
 }
 
 export function KpiLedger({ hero, replay }: KpiLedgerProps) {
-  const { repeat, browserUse } = hero;
+  const { firstVisit, repeat, browserUse } = hero;
   const warm = replay.configs.find((config) => config.id === "warm_http")!;
   const cells = [
     {
       href: "#benchmarks",
+      color: "border-stage-border text-warm-ink",
+      value: formatSecondsFixed(firstVisit.medianS, 1),
+      label: "Atlas first-write median",
+      detail: `vs browser-use ${formatSecondsFixed(browserUse.medianS, 1)}; mean API cost ${formatUsd(firstVisit.usdPerTask, 4)} vs ${formatUsd(browserUse.usdPerTask, 4)}. Pre-mapped site.`,
+    },
+    {
+      href: "#benchmarks",
       color: "border-copper text-copper",
       value: hero.repeatVsBuSpeedup,
-      label: "faster on repeats",
-      detail: `Median vs. browser-use (${formatSecondsFixed(repeat.medianS, 1)} vs. ${formatSecondsFixed(browserUse.medianS, 1)}).`,
+      label: "faster per repeat",
+      detail: `Exact repeats only, after a first write on a pre-mapped site: median ${formatSecondsFixed(repeat.medianS, 1)} vs browser-use ${formatSecondsFixed(browserUse.medianS, 1)}.`,
     },
     {
       href: "#benchmarks",
       color: "border-stage-border text-warm-ink",
       value: hero.repeatVsBuCostRatio,
-      label: "lower API cost",
-      detail: "Exact repeats vs. browser-use, averaged across all attempts.",
-    },
-    {
-      href: "#benchmarks",
-      color: "border-stage-border text-warm-ink",
-      value: formatRatio(repeat.pass, repeat.n),
-      label: "exact repeats passed",
-      detail: `Tuned set; browser-use passed ${formatRatio(browserUse.pass, browserUse.n)}.`,
+      label: "lower API cost per repeat",
+      detail: `Exact repeats only, after a first write on a pre-mapped site: mean ${formatUsd(repeat.usdPerTask, 4)} vs ${formatUsd(browserUse.usdPerTask, 4)}.`,
     },
     {
       href: "#replay",
