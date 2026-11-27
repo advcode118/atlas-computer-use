@@ -21,7 +21,18 @@ from .sites import registrable
 MODEL_TAG = "none (deterministic)"
 MAX_FIELDS, MAX_LISTS, MAX_KV = 14, 5, 3
 SENSITIVE_CONTROL = re.compile(
-    r"\b(password|passwd|passphrase|credential|secret|token|otp|2fa|auth|authentication|authorization|login|api key|apikey)\b")
+    r"\b(password|passwd|passphrase|credential|secret|token|otp|2fa|auth|authentication|authorization|login|log in|"
+    r"signin|sign in|api key|apikey|payment|card|billing|shipping|checkout|account)\b")
+LOGIN_CHALLENGE = re.compile(r"\b(login|log in|signin|sign in|auth|authentication|authorization|challenge|captcha)\b")
+EMAIL_VALUE = re.compile(r"^[^\s@]+@[^\s@]+\.[^\s@]+$")
+TOKEN_VALUE = re.compile(r"^[A-Za-z0-9_-]{6,}\.[A-Za-z0-9_-]{6,}\.[A-Za-z0-9_-]{6,}$")
+SECRET_VALUE = re.compile(
+    r"^(?:(?:sk|pk|xox[baprs]?|ghp|github_pat|bearer|token|apikey|api key)[-_ ][a-z0-9_-]{8,}"
+    r"|(?:akia|asia)[a-z0-9]{12,})$", re.I)
+ACCOUNT_IDENTIFIER = re.compile(
+    r"^(acct|account|user|customer|client|member|payment|card|billing|shipping)"
+    r"(?:[-_ :]?(?:id|number|no))?[-_ :]?[a-z0-9]{3,}$", re.I)
+MAX_FILTER_SORT_ACTIONS = 16
 FILTER_CONTROL = re.compile(
     r"\b(filter|category|categories|type|kind|genre|brand|department|topic|tag|size|colour|color|availability|rating)\b")
 SORT_CONTROL = re.compile(r"\b(sort|order|ordering|sort by|order by)\b")
@@ -34,6 +45,46 @@ def _camel_spaced(value) -> str:
 
 def _words(*parts) -> str:
     return re.sub(r"[^a-z0-9]+", " ", " ".join(_camel_spaced(p) for p in parts).lower()).strip()
+
+
+def _opaque_value(value) -> bool:
+    s = str(value or "").strip()
+    if not s or re.search(r"\s", s):
+        return False
+    if re.fullmatch(r"\d{9,}", s):
+        return True
+    if len(s) < 24 or len(set(s)) < 8:
+        return False
+    if re.fullmatch(r"[a-f0-9-]{24,}", s, re.I):
+        return True
+    if not re.fullmatch(r"[A-Za-z0-9+/_-]{32,}={0,2}", s):
+        return False
+    variety = sum(bool(re.search(rx, s)) for rx in (r"[a-z]", r"[A-Z]", r"\d"))
+    return variety >= 2 or (len(s) >= 40 and "-" not in s and "_" not in s)
+
+
+def _private_option(option: dict) -> bool:
+    for value in (option.get("value"), option.get("label")):
+        s = str(value or "").strip()
+        if (EMAIL_VALUE.fullmatch(s) or TOKEN_VALUE.fullmatch(s) or SECRET_VALUE.fullmatch(s)
+                or ACCOUNT_IDENTIFIER.fullmatch(s) or _opaque_value(s)):
+            return True
+    return False
+
+
+def _login_or_challenge_page(page: dict) -> bool:
+    headings = [h.get("text", "") for h in page.get("headings", [])[:12]]
+    if LOGIN_CHALLENGE.search(_words(page.get("title"), *headings)):
+        return True
+    for form in page.get("forms") or []:
+        if any(i.get("type") == "password" for i in form.get("inputs", [])):
+            return True
+        real_form = re.search(r"(?:^| )form(?:[.#\[:]|$)", form.get("sel") or "")
+        input_bits = [part for i in form.get("inputs", [])[:24] if real_form
+                      for part in (i.get("name"), i.get("id"), i.get("type"), i.get("aria"), i.get("label"))]
+        if LOGIN_CHALLENGE.search(_words(form.get("sel"), form.get("action"), form.get("submit_text"), *input_bits)):
+            return True
+    return False
 
 
 def _control_param(control: dict, role: str) -> str:
@@ -148,24 +199,32 @@ def site_actions(crawl: dict, templates, model=MODEL_TAG, log=print) -> dict:
                      "params": [{"name": boxes[0].get("name") or "query", "description": "search text"}],
                      "lands_on": f["action"] or ""})
     controls_seen = set()
+    filter_sort_count = 0
     for pg in crawl.get("pages", []):
         if pg.get("status") is not None and pg.get("status", 0) >= 400:
             continue
+        if _login_or_challenge_page(pg):
+            continue
+        page_path = urlparse(pg.get("url", "")).path or "/"
         for control in pg.get("select_controls", []):
             role = _select_control_role(control)
             options = control.get("options", [])[:15]
-            if not role or len(options) < 2:
+            if not role or len(options) < 2 or any(_private_option(o) for o in options):
+                continue
+            selector = control.get("sel")
+            if not selector or filter_sort_count >= MAX_FILTER_SORT_ACTIONS:
                 continue
             param = _control_param(control, role)
-            key = (role, param, tuple((o.get("value"), o.get("label")) for o in options))
+            key = (role, selector, page_path)
             if key in controls_seen:
                 continue
             controls_seen.add(key)
+            filter_sort_count += 1
             label = control.get("label") or control.get("aria") or param.replace("_", " ")
             base = role if param == role else f"{role}_{param}"
             acts.append({"name": _unique(base, used), "kind": role,
                          "description": f"client-side {role} control '{label}'",
-                         "control_selector": control["sel"], "input_selector": control["sel"], "page_url": pg.get("url", ""),
+                         "control_selector": selector, "input_selector": selector, "page_url": pg.get("url", ""),
                          "params": [{"name": param, "description": label, "type": "select", "options": options}]})
     site_reg = registrable(urlparse(first["url"]).netloc) if first else ""
     seen = set()

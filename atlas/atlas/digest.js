@@ -12,6 +12,8 @@
   const vis = (el) => { const r = el.getBoundingClientRect(); const cs = getComputedStyle(el); return r.width > 0 && r.height > 0 && cs.visibility !== 'hidden' && cs.display !== 'none'; };
   const chrome = (el) => !!el.closest('nav, [role=navigation], [aria-hidden=true], .vector-menu, .vector-dropdown, .mw-portlet, form, label');
   const esc = (s) => (window.CSS && CSS.escape ? CSS.escape(s) : s);
+  const qattr = (s) => String(s || '').replace(/\\/g, '\\\\').replace(/"/g, '\\"')
+    .replace(/\n/g, '\\a ').replace(/\r/g, '\\d ').replace(/\f/g, '\\c ');
   const one = (el) => {
     const tag = el.tagName.toLowerCase();
     if (okId(el.id)) return tag + '#' + esc(el.id);
@@ -33,6 +35,32 @@
       if (p.includes('#')) break;
     }
     return sel;
+  };
+  const selectUniq = (s) => {
+    const aria = s.getAttribute('aria-label') || '';
+    const candidates = [];
+    if (okId(s.id)) candidates.push('select#' + esc(s.id));
+    if (s.name) candidates.push('select[name="' + qattr(s.name) + '"]');
+    if (aria) candidates.push('select[aria-label="' + qattr(aria) + '"]');
+    for (const sel of candidates) if (count(sel) === 1) return sel;
+    const parts = [];
+    for (let el = s; el && el.nodeType === 1 && el !== document.documentElement; el = el.parentElement) {
+      let part = el.tagName.toLowerCase();
+      if (el === s) {
+        if (okId(el.id)) part += '#' + esc(el.id);
+        else if (el.name) part += '[name="' + qattr(el.name) + '"]';
+        else if (aria) part += '[aria-label="' + qattr(aria) + '"]';
+      } else if (okId(el.id)) part += '#' + esc(el.id);
+      const parent = el.parentElement;
+      if (parent) {
+        const same = [...parent.children].filter((c) => c.tagName === el.tagName);
+        const index = same.indexOf(el) + 1;
+        if (index > 0 && (same.length > 1 || el === s)) part += ':nth-of-type(' + index + ')';
+      }
+      parts.unshift(part);
+    }
+    const path = parts.join(' > ');
+    return count(path) === 1 ? path : null;
   };
   let main = document.body;
   for (const s of ['main', '[role=main]', '#content', '#main', '#bodyContent', '.page_inner', '.content']) {
@@ -219,20 +247,70 @@
   // Standalone selects: client-side filter/sort controls are often outside a real <form> (or in a form with no
   // submit control). Capture labels and bounded option values so mapping can expose them without touching them.
   const normWords = (x) => (x || '').replace(/([a-z0-9])([A-Z])/g, '$1 $2').toLowerCase().replace(/[^a-z0-9]+/g, ' ');
-  const sensitiveControl = (x) => /\b(password|passwd|passphrase|credential|secret|token|otp|2fa|auth|authentication|authorization|login|api key|apikey)\b/.test(normWords(x));
-  const strictSubmit = (f) => [...f.querySelectorAll('button, input')].some((b) => b.type === 'submit' || b.type === 'image');
-  out.select_controls = [...document.querySelectorAll('select')].filter((s) => {
-    if (!vis(s) || s.disabled) return false;
-    const form = s.closest('form');
-    if (form && strictSubmit(form)) return false;  // already usable through the ordinary mapped form
+  const sensitiveControl = (x) => /\b(password|passwd|passphrase|credential|secret|token|otp|2fa|auth|authentication|authorization|login|log in|signin|sign in|api key|apikey|payment|card|billing|shipping|checkout|account)\b/.test(normWords(x));
+  const loginChallengeText = (x) => /\b(login|log in|signin|sign in|auth|authentication|authorization|challenge|captcha)\b/.test(normWords(x));
+  const controlsOf = (f) => {
+    const controls = [...f.querySelectorAll('button, input, select, textarea')];
+    for (const c of document.querySelectorAll('[form]')) if (c.form === f && !controls.includes(c)) controls.push(c);
+    return controls;
+  };
+  const strictSubmit = (f) => controlsOf(f).some((b) => ['submit', 'image'].includes(b.type));
+  const riskyForm = (f) => {
+    if (!f) return false;
+    if ((f.getAttribute('method') || 'get').toLowerCase() !== 'get') return true;
+    if (strictSubmit(f)) return true;  // ordinary mapped forms already own these controls
+    const bits = [f.id, f.name, f.getAttribute('action'), f.getAttribute('aria-label'), typeof f.className === 'string' ? f.className : ''];
+    for (const c of controlsOf(f)) bits.push(c.name, c.id, c.type, c.getAttribute('aria-label'));
+    return /\b(checkout|payment|card|billing|shipping|login|log in|signin|sign in|commit|password|passwd|auth|authentication|credential)\b/.test(normWords(bits.join(' ')));
+  };
+  const ownerForms = (s) => {
+    const forms = [];
+    if (s.form) forms.push(s.form);
+    const close = s.closest('form');
+    if (close && !forms.includes(close)) forms.push(close);
+    return forms;
+  };
+  const loginishForm = [...document.querySelectorAll('form')].some((f) => {
+    const bits = [f.id, f.name, f.getAttribute('action'), typeof f.className === 'string' ? f.className : ''];
+    for (const c of controlsOf(f)) {
+      bits.push(c.name, c.id, c.type, c.getAttribute('aria-label'), (c.innerText || c.value || '').slice(0, 40));
+    }
+    return loginChallengeText(bits.join(' '));
+  });
+  const headingText = [...document.querySelectorAll('h1, h2, h3, [role=heading]')].slice(0, 12).map(txt).join(' ');
+  const loginPage = !!document.querySelector('input[type=password]') || loginishForm || loginChallengeText(document.title + ' ' + headingText);
+  const emailish = (x) => /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test((x || '').trim());
+  const tokenish = (x) => /^[A-Za-z0-9_-]{6,}\.[A-Za-z0-9_-]{6,}\.[A-Za-z0-9_-]{6,}$/.test((x || '').trim());
+  const secretish = (x) => /^(?:(?:sk|pk|xox[baprs]?|ghp|github_pat|bearer|token|apikey|api key)[-_ ][a-z0-9_-]{8,}|(?:akia|asia)[a-z0-9]{12,})$/i.test((x || '').trim());
+  const opaqueish = (x) => {
+    const s = (x || '').trim();
+    if (!s || /\s/.test(s)) return false;
+    if (/^\d{9,}$/.test(s)) return true;
+    if (s.length < 24 || new Set(s).size < 8) return false;
+    if (/^[a-f0-9-]{24,}$/i.test(s)) return true;
+    if (!/^[A-Za-z0-9+/_-]{32,}={0,2}$/.test(s)) return false;
+    const variety = [/[a-z]/, /[A-Z]/, /\d/].filter((rx) => rx.test(s)).length;
+    return variety >= 2 || (s.length >= 40 && !s.includes('-') && !s.includes('_'));
+  };
+  const accountish = (x) => /^(acct|account|user|customer|client|member|payment|card|billing|shipping)(?:[-_ :]?(?:id|number|no))?[-_ :]?[a-z0-9]{3,}$/i.test((x || '').trim());
+  const privateOption = (o) => [o.value || '', o.text || ''].some((x) => emailish(x) || tokenish(x) || secretish(x) || opaqueish(x) || accountish(x));
+  const exactOptions = (s) => [...s.options].filter((o) => !o.disabled).map((o) => {
+    const value = o.value || '';
+    return value.length <= 64 ? { value, label: cut(o.text || '', 40) } : null;
+  }).filter(Boolean).slice(0, 15);
+  out.select_controls = loginPage ? [] : [...document.querySelectorAll('select')].map((s) => {
+    if (!vis(s) || s.disabled) return null;
+    if (ownerForms(s).some(riskyForm)) return null;
     const label = labelOf(s);
     const hint = [s.name, s.id, s.getAttribute('aria-label'), label, typeof s.className === 'string' ? s.className : ''].join(' ');
-    return !sensitiveControl(hint);
-  }).slice(0, 24).map((s) => ({
-    sel: uniq(s), name: s.name || '', id: s.id || '', aria: s.getAttribute('aria-label') || '', label: labelOf(s),
-    cls: typeof s.className === 'string' ? cut(s.className, 60) : '', multiple: !!s.multiple,
-    options: [...s.options].filter((o) => !o.disabled).slice(0, 15).map((o) => ({ value: cut(o.value || '', 40), label: cut(o.text || '', 40) })),
-  }));
+    if (sensitiveControl(hint) || [...s.options].some(privateOption)) return null;
+    const sel = selectUniq(s);
+    return sel ? {
+      sel, name: s.name || '', id: s.id || '', aria: s.getAttribute('aria-label') || '', label,
+      cls: typeof s.className === 'string' ? cut(s.className, 60) : '', multiple: !!s.multiple,
+      options: exactOptions(s),
+    } : null;
+  }).filter(Boolean).slice(0, 24);
 
   // Link groups: links bucketed by a GENERAL container selector (same on every instance of a template),
   // e.g. "div.mw-category-group a" or "article.product_pod a". Used for connectors (no LLM).

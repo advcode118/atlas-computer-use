@@ -17,25 +17,49 @@ from .siteprobe import verdict as site_verdict
 
 DIGEST_JS = (Path(__file__).parent / "digest.js").read_text(encoding="utf-8")
 UA = "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Safari/537.36"  # browser tier = plain Chrome UA, same as the CU harness
-SCROLL_WAIT_MS = int(os.environ.get("ATLAS_SCROLL_WAIT_MS", "500"))
-SCROLL_STATE_JS = r"""() => {
+def _bounded_scroll_wait_ms(value) -> int:
+    try:
+        ms = int(value)
+    except (TypeError, ValueError):
+        ms = 500
+    return min(5000, max(0, ms))
+
+
+SCROLL_WAIT_MS = _bounded_scroll_wait_ms(os.environ.get("ATLAS_SCROLL_WAIT_MS", "500"))
+SCROLLABLE_CHECK_JS = r"""() => {
+  const de = document.documentElement;
+  return !!(de && de.scrollHeight > ((window.innerHeight || de.clientHeight || 0) + 2));
+}"""
+SCROLL_STATE_JS = r"""(itemSelectors) => {
   const de = document.documentElement, body = document.body || de;
   const height = Math.max(de ? de.scrollHeight : 0, body ? body.scrollHeight : 0);
   const client = window.innerHeight || (de && de.clientHeight) || 0;
-  const items = body.querySelectorAll ? body.querySelectorAll('li, article, tr, [role=listitem], [role=row]').length : 0;
-  return {height, client, y: window.scrollY || 0, nodes: body.getElementsByTagName('*').length, items,
-          text: (body.innerText || '').length};
+  const loadingish = (el) => /\b(loading|spinner|please wait)\b/i.test([
+    el.id || '', typeof el.className === 'string' ? el.className : '', el.getAttribute('role') || '',
+    el.getAttribute('aria-label') || '', (el.textContent || '').slice(0, 100),
+  ].join(' '));
+  const count = (sel) => {
+    try { return [...document.querySelectorAll(sel)].filter((el) => !loadingish(el)).length; } catch (e) { return 0; }
+  };
+  const items = count('li, article, tr, [role=listitem], [role=row]');
+  return {height, client, y: window.scrollY || 0, items, item_counts: (itemSelectors || []).map(count)};
 }"""
 SCROLL_TO_BOTTOM_JS = r"""() => {
   const de = document.documentElement, body = document.body || de;
   const height = Math.max(de ? de.scrollHeight : 0, body ? body.scrollHeight : 0);
   window.scrollTo({top: height, left: 0, behavior: 'instant'});
 }"""
-SCROLL_CHANGED_JS = r"""({nodes, items, text}) => {
-  const body = document.body;
-  if (!body) return false;
-  const nowItems = body.querySelectorAll('li, article, tr, [role=listitem], [role=row]').length;
-  return body.getElementsByTagName('*').length !== nodes || nowItems !== items || (body.innerText || '').length !== text;
+SCROLL_CHANGED_JS = r"""({counts, items, selectors, useItems}) => {
+  const loadingish = (el) => /\b(loading|spinner|please wait)\b/i.test([
+    el.id || '', typeof el.className === 'string' ? el.className : '', el.getAttribute('role') || '',
+    el.getAttribute('aria-label') || '', (el.textContent || '').slice(0, 100),
+  ].join(' '));
+  const count = (sel) => {
+    try { return [...document.querySelectorAll(sel)].filter((el) => !loadingish(el)).length; } catch (e) { return 0; }
+  };
+  const now = (selectors || []).map(count);
+  if (now.some((n, i) => n > ((counts || [])[i] || 0))) return true;
+  return !!useItems && count('li, article, tr, [role=listitem], [role=row]') > items;
 }"""
 
 
@@ -115,6 +139,15 @@ class Recorder:
         return out
 
 
+def _item_selectors(digest: dict) -> list[str]:
+    out = []
+    for group in digest.get("item_groups") or []:
+        sel = group.get("item_sel")
+        if sel and sel not in out:
+            out.append(sel)
+    return out[:8]
+
+
 def _scroll_discovery(page, digest: dict, resp, url: str) -> tuple[bool, dict]:
     """One bounded read-only scroll probe. Scrolling is the only interaction: no clicks, no form submits, and no
     retries when the page cannot grow. Returns (redigest?, metadata)."""
@@ -128,10 +161,11 @@ def _scroll_discovery(page, digest: dict, resp, url: str) -> tuple[bool, dict]:
         if site_verdict(status, digest.get("title", "")) in ("site_down", "bot_challenge", "refused"):
             meta["reason"] = "blocked-or-error"
             return False, meta
-        before = page.evaluate(SCROLL_STATE_JS)
-        if before["height"] <= before["client"] + 8:
+        if not page.evaluate(SCROLLABLE_CHECK_JS):
             meta["reason"] = "not-scrollable"
             return False, meta
+        selectors = _item_selectors(digest)
+        before = page.evaluate(SCROLL_STATE_JS, selectors)
         if not digest.get("item_groups") and before["items"] < 2:
             meta["reason"] = "no-repeated-items"
             return False, meta
@@ -140,17 +174,48 @@ def _scroll_discovery(page, digest: dict, resp, url: str) -> tuple[bool, dict]:
             return False, meta
         meta["attempted"] = True
         meta["steps"] = 1
-        page.evaluate(SCROLL_TO_BOTTOM_JS)
+        wait_ms = _bounded_scroll_wait_ms(SCROLL_WAIT_MS)
+        before_url = page.url
+        aborted = []
+
+        def guard(route):
+            request = route.request
+            navigation = bool(request.is_navigation_request())
+            if request.method != "GET" or navigation:
+                if len(aborted) < 10:
+                    aborted.append({"method": request.method, "url": request.url[:160], "navigation": navigation})
+                route.abort()
+            else:
+                route.fallback()
+
+        page.route("**/*", guard)
         try:
-            page.wait_for_function(SCROLL_CHANGED_JS, arg={
-                "nodes": before["nodes"], "items": before["items"], "text": before["text"],
-            }, timeout=SCROLL_WAIT_MS)
-        except Exception:
-            pass
-        after = page.evaluate(SCROLL_STATE_JS)
-        changed = (after["nodes"], after["items"], after["text"]) != (before["nodes"], before["items"], before["text"])
-        meta.update({"changed": changed, "new_items": max(0, after["items"] - before["items"]),
-                     "wait_ms": SCROLL_WAIT_MS})
+            page.evaluate(SCROLL_TO_BOTTOM_JS)
+            if wait_ms > 0:
+                try:
+                    page.wait_for_function(SCROLL_CHANGED_JS, arg={
+                        "counts": before["item_counts"], "items": before["items"],
+                        "selectors": selectors, "useItems": not selectors,
+                    }, timeout=wait_ms)
+                except Exception:
+                    pass
+            after = page.evaluate(SCROLL_STATE_JS, selectors)
+        finally:
+            try:
+                page.unroute("**/*", guard)
+            except Exception:
+                pass
+        deltas = [max(0, a - b) for a, b in zip(after["item_counts"], before["item_counts"])]
+        structural_delta = max(0, after["items"] - before["items"])
+        new_items = max(deltas or [0]) if selectors else structural_delta
+        changed = new_items > 0
+        if aborted:
+            meta["aborted_requests"] = aborted
+        meta.update({"changed": changed, "new_items": new_items, "wait_ms": wait_ms})
+        after_url = page.url
+        if after_url != before_url:
+            meta.update({"changed": False, "reason": "url-changed", "url_before": before_url, "url_after": after_url})
+            return False, meta
         return changed, meta
     except Exception as e:
         meta["error"] = str(e)[:160]
@@ -186,8 +251,10 @@ def probe_forms(page, rec: Recorder, digest: dict, terms: list[str]) -> list[dic
             continue
         # Only SEARCH-like inputs are probed (type=search, or named/labelled search/query/find). Typing into a
         # username or email field and pressing Enter would submit someone's form: mapping stays read-only.
-        searchy = lambda i: i["type"] == "search" or re.search(r"(?i)search|query|^q$|find|keyword", " ".join(
-            str(i.get(k) or "") for k in ("name", "id", "placeholder", "aria", "label")))
+        def searchy(i):
+            return i["type"] == "search" or re.search(r"(?i)search|query|^q$|find|keyword", " ".join(
+                str(i.get(k) or "") for k in ("name", "id", "placeholder", "aria", "label")))
+
         text_inputs = [i for i in form["inputs"] if i["type"] in ("text", "search") and i.get("visible") and searchy(i)]
         if not text_inputs or not terms:
             continue
@@ -323,10 +390,13 @@ def crawl(site: str, cfg: dict, log=print) -> dict:
             if u and u not in seen_urls and robots.allowed(u):
                 ctx.close()
                 ctx = browser.new_context(user_agent=UA, viewport={"width": 1280, "height": 900}, **ctx_kwargs())
-                page = ctx.new_page(); rec = Recorder(page)
+                page = ctx.new_page()
+                rec = Recorder(page)
                 try:
-                    d = visit(page, rec, u); d["via_probe"] = pr["term"]
-                    pages.append(d); seen_urls.add(u)
+                    d = visit(page, rec, u)
+                    d["via_probe"] = pr["term"]
+                    pages.append(d)
+                    seen_urls.add(u)
                     log(f"  [probe] {d['status']} {u[:100]}")
                 except Exception as e:
                     log(f"  ! probe landing {u}: {str(e)[:80]}")

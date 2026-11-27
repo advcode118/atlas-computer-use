@@ -337,6 +337,31 @@ def widget_hint(w: dict | None) -> str:
     return ""
 
 
+def _clip_prompt(value, limit: int = 48) -> str:
+    s = " ".join(str(value or "").split())
+    return s if len(s) <= limit else s[:limit - 1] + "…"
+
+
+def _site_action_context(a: dict) -> str:
+    if a["kind"] == "form":
+        return f"input {a.get('input_selector')!r} form {a.get('form_selector')!r} lands on {a.get('lands_on')}"
+    if a["kind"] in ("filter", "sort"):
+        selector = a.get("control_selector") or a.get("input_selector")
+        where = a.get("page_url") or a.get("url") or "the start page"
+        out = f"select {selector!r} on {where}"
+        param = (a.get("params") or [{}])[0] or {}
+        options = param.get("options") or []
+        if param.get("name"):
+            shown = []
+            for option in options[:8]:
+                value, label = _clip_prompt(option.get("value"), 32), _clip_prompt(option.get("label"), 32)
+                shown.append(f"{value!r}={label!r}")
+            more = ", …" if len(options) > 8 else ""
+            out += f"; param {param['name']!r} options [{', '.join(shown)}{more}]"
+        return out
+    return f"url {a.get('url_template') or a.get('url')}"
+
+
 def map_context(m: dict, task_text: str, start_url: str) -> str:
     """The map, with selectors, for a script writer (the DSL planner only sees names)."""
     L = [f"Site {m['site']} (base {m['base_url']}). START_URL = {start_url}", "Page kinds (URL regex; verified selectors with stability on unseen pages):"]
@@ -361,9 +386,7 @@ def map_context(m: dict, task_text: str, start_url: str) -> str:
     if acts:
         L.append("Site search/actions:")
         for a in acts:
-            L.append(f"- {a['name']} ({a['kind']}): {a.get('description', '')[:90]} "
-                     + (f"input {a.get('input_selector')!r} form {a.get('form_selector')!r} lands on {a.get('lands_on')}" if a["kind"] == "form"
-                        else f"url {a.get('url_template') or a.get('url')}"))
+            L.append(f"- {a['name']} ({a['kind']}): {a.get('description', '')[:90]} " + _site_action_context(a))
     pages, _ = lookup.search_pages(m["site"], task_text, k=20)
     if pages:
         L.append("Known pages ranked for this task (visited = crawled; link = seen as a link, text in brackets):")

@@ -1,12 +1,20 @@
 """Zero-model discovery of client-side select filters/sorts and bounded infinite-scroll batches."""
 import http.server
+import json
 import threading
 import time
+from types import SimpleNamespace
 
 import pytest
 from playwright.sync_api import sync_playwright
 
-from atlas import actions, crawl, llm, nollm_map
+from atlas import actions, crawl, llm, nollm_map, scriptgen
+
+GET_PATHS = []
+POST_PATHS = []
+VALUE64 = ("category-tools-parts-" * 4)[:64]
+VALUE65 = ("category-tools-parts-" * 4)[:65]
+assert len(VALUE64) == 64 and len(VALUE65) == 65
 
 PAGES = {
     "/filters.html": """<!doctype html>
@@ -39,8 +47,15 @@ PAGES = {
     <option value="one">Token one</option>
     <option value="two">Token two</option>
   </select>
-  <label for="password">Password</label>
-  <input id="password" type="password">
+  <form id="checkout-form" method="post" action="/checkout">
+    <input name="cardNumber" autocomplete="cc-number">
+    <button type="submit">Pay now</button>
+  </form>
+  <label for="paymentType">Payment type</label>
+  <select id="paymentType" form="checkout-form">
+    <option value="card">Card</option>
+    <option value="invoice">Invoice</option>
+  </select>
   <ul id="results"><li>Adapter</li><li>Gasket</li><li>Wrench</li></ul>
 </main>
 <script>
@@ -73,6 +88,168 @@ PAGES = {
   });
 </script>
 """,
+    "/login.html": """<!doctype html>
+<title>Sign in</title>
+<main>
+  <h1>Log in</h1>
+  <form id="login-form" method="post" action="/login">
+    <input name="username" type="text">
+    <input name="password" type="password">
+    <button type="submit">Sign in</button>
+  </form>
+  <label for="accountPicker">Account</label>
+  <select id="accountPicker" name="accountPicker">
+    <option value="victim@example.com">User account</option>
+    <option value="other@example.com">Other account</option>
+  </select>
+</main>
+""",
+    "/private-options.html": """<!doctype html>
+<title>Private options</title>
+<main>
+  <h1>Private options</h1>
+  <label for="firstFilter">Filter</label>
+  <select id="firstFilter" name="firstFilter">
+    <option value="alice@example.com">Alice</option>
+    <option value="team">Team</option>
+  </select>
+  <label for="secondFilter">Filter</label>
+  <select id="secondFilter" name="secondFilter">
+    <option value="abcdef.ghijkl.mnopqr">Token A</option>
+    <option value="team">Team</option>
+  </select>
+  <label for="thirdFilter">Filter</label>
+  <select id="thirdFilter" name="thirdFilter">
+    <option value="abcdef0123456789abcdef01">Opaque key</option>
+    <option value="team">Team</option>
+  </select>
+  <label for="fourthFilter">Filter</label>
+  <select id="fourthFilter" name="fourthFilter">
+    <option value="acct_123456">Account A</option>
+    <option value="team">Team</option>
+  </select>
+  <label for="fifthFilter">Filter</label>
+  <select id="fifthFilter" name="fifthFilter">
+    <option value="sk_live_0123456789abcdef">Secret key</option>
+    <option value="team">Team</option>
+  </select>
+</main>
+""",
+    "/sibling-selects.html": f"""<!doctype html>
+<title>Sibling filters</title>
+<main>
+  <h1>Sibling filters</h1>
+  <div class="filter-bar">
+    <select name="category">
+      <option value="">All categories</option>
+      <option value="{VALUE64}">Exact sixty-four</option>
+      <option value="{VALUE65}">Too long</option>
+    </select>
+    <select name="category">
+      <option value="">All categories</option>
+      <option value="tools">Tools</option>
+      <option value="parts">Parts</option>
+    </select>
+  </div>
+</main>
+""",
+    "/spinner-scroll.html": """<!doctype html>
+<title>Spinner feed</title>
+<main>
+  <h1>Spinner feed</h1>
+  <ul id="feed"><li>Initial check-in</li><li>Truck assigned</li><li>In transit</li></ul>
+  <div id="spinner-slot"></div>
+  <div id="feed-end" style="margin-top: 200vh">End of current batch</div>
+</main>
+<script>
+  let started = false;
+  addEventListener('scroll', () => {
+    if (started || document.querySelector('#feed-end').getBoundingClientRect().bottom > innerHeight) return;
+    started = true;
+    setTimeout(() => {
+      const spinner = document.createElement('div');
+      spinner.className = 'spinner';
+      spinner.textContent = 'Loading…';
+      document.querySelector('#spinner-slot').append(spinner);
+    }, 50);
+    setTimeout(() => {
+      const item = document.createElement('li');
+      item.textContent = 'Arrival scan';
+      document.querySelector('#feed').append(item);
+    }, 250);
+  });
+</script>
+""",
+    "/batch.json": """["Arrival scan"]""",
+    "/xhr-scroll.html": """<!doctype html>
+<title>XHR feed</title>
+<main>
+  <h1>XHR feed</h1>
+  <ul id="feed"><li>Initial check-in</li><li>Truck assigned</li><li>In transit</li></ul>
+  <div id="feed-end" style="margin-top: 200vh">End of current batch</div>
+</main>
+<script>
+  let started = false;
+  addEventListener('scroll', () => {
+    if (started || document.querySelector('#feed-end').getBoundingClientRect().bottom > innerHeight) return;
+    started = true;
+    fetch('/batch.json').then((response) => response.json()).then((rows) => {
+      for (const text of rows) {
+        const item = document.createElement('li');
+        item.textContent = text;
+        document.querySelector('#feed').append(item);
+      }
+    }).catch(() => {});
+  });
+</script>
+""",
+    "/hostile-scroll.html": """<!doctype html>
+<title>Hostile feed</title>
+<main>
+  <h1>Hostile feed</h1>
+  <ul id="feed"><li>Initial check-in</li><li>Truck assigned</li><li>In transit</li></ul>
+  <div id="feed-end" style="margin-top: 200vh">End of current batch</div>
+</main>
+<script>
+  let started = false;
+  addEventListener('scroll', () => {
+    if (started || document.querySelector('#feed-end').getBoundingClientRect().bottom > innerHeight) return;
+    started = true;
+    fetch('/scroll-post', {method: 'POST', body: 'x'}).catch(() => {});
+    setTimeout(() => { window.location.href = '/navigated.html'; }, 30);
+    setTimeout(() => {
+      const item = document.createElement('li');
+      item.textContent = 'Hostile batch item';
+      document.querySelector('#feed').append(item);
+    }, 100);
+  });
+</script>
+""",
+    "/navigated.html": """<!doctype html>
+<title>Navigated away</title>
+<main><h1>Navigated away</h1></main>
+""",
+    "/pushstate-scroll.html": """<!doctype html>
+<title>Pushstate feed</title>
+<main>
+  <h1>Pushstate feed</h1>
+  <ul id="feed"><li>Initial check-in</li><li>Truck assigned</li><li>In transit</li></ul>
+  <div id="feed-end" style="margin-top: 200vh">End of current batch</div>
+</main>
+<script>
+  let started = false;
+  addEventListener('scroll', () => {
+    if (started || document.querySelector('#feed-end').getBoundingClientRect().bottom > innerHeight) return;
+    started = true;
+    setTimeout(() => history.pushState({}, '', '/pushstate-scroll.html?moved=1'), 20);
+    setTimeout(() => {
+      const item = document.createElement('li');
+      item.textContent = 'Arrival scan';
+      document.querySelector('#feed').append(item);
+    }, 50);
+  });
+</script>
+""",
     "/static.html": """<!doctype html>
 <title>Static page</title>
 <main><h1>Static page</h1><p>A short page that fits in the viewport.</p></main>
@@ -82,6 +259,7 @@ PAGES = {
 
 class FixtureHandler(http.server.BaseHTTPRequestHandler):
     def do_GET(self):
+        GET_PATHS.append(self.path)
         body = PAGES.get(self.path)
         if body is None:
             self.send_error(404)
@@ -92,6 +270,13 @@ class FixtureHandler(http.server.BaseHTTPRequestHandler):
         self.send_header("Content-Length", str(len(data)))
         self.end_headers()
         self.wfile.write(data)
+
+    def do_POST(self):
+        POST_PATHS.append(self.path)
+        self.send_response(200)
+        self.send_header("Content-Length", "2")
+        self.end_headers()
+        self.wfile.write(b"{}")
 
     def log_message(self, *args):
         pass
@@ -136,6 +321,7 @@ def test_zero_model_select_filter_and_sort_actions(base, page):
     controls = {control["id"]: control for control in digest["select_controls"]}
     assert {"category", "sortOrder"} <= set(controls)
     assert "authToken" not in controls
+    assert "paymentType" not in controls
     assert controls["category"]["options"] == [
         {"value": "", "label": "All categories"},
         {"value": "tools", "label": "Tools"},
@@ -179,3 +365,182 @@ def test_static_non_scrollable_page_skips_scroll_wait(base, page):
         "attempted": False, "steps": 0, "changed": False, "reason": "not-scrollable",
     }
     assert elapsed < 1.5
+
+
+def test_login_page_select_controls_are_skipped_and_not_leaked(base, page):
+    digest = crawl.visit(page, crawl.Recorder(page), f"{base}/login.html")
+    assert digest["select_controls"] == []
+    assert "victim@example.com" not in json.dumps(digest)
+    mapped = nollm_map.site_actions({"pages": [digest]}, [], log=lambda _: None)
+    assert not any(action["kind"] in ("filter", "sort") for action in mapped["actions"])
+
+
+def test_private_option_selects_are_rejected_before_mapping(base, page):
+    digest = crawl.visit(page, crawl.Recorder(page), f"{base}/private-options.html")
+    assert digest["select_controls"] == []
+    leaked = json.dumps(digest)
+    for secret in ("alice@example.com", "abcdef.ghijkl.mnopqr", "abcdef0123456789abcdef01", "acct_123456",
+                   "sk_live_0123456789abcdef"):
+        assert secret not in leaked
+    mapped = nollm_map.site_actions({"pages": [digest]}, [], log=lambda _: None)
+    assert not any(action["kind"] in ("filter", "sort") for action in mapped["actions"])
+
+
+def test_sibling_selects_have_unique_selectors_and_exact_option_values(base, page):
+    digest = crawl.visit(page, crawl.Recorder(page), f"{base}/sibling-selects.html")
+    controls = digest["select_controls"]
+    assert len(controls) == 2
+    selectors = [control["sel"] for control in controls]
+    assert len(set(selectors)) == 2
+    for selector in selectors:
+        assert page.locator(selector).count() == 1
+    values = [option["value"] for option in controls[0]["options"]]
+    assert VALUE64 in values
+    assert VALUE65 not in values
+    assert all(len(value) <= 64 and not value.endswith(("...", "…")) for value in values)
+
+
+def _control(selector, values=("a", "b")):
+    return {
+        "sel": selector, "name": "category", "id": "", "aria": "", "label": "Category", "cls": "",
+        "multiple": False, "options": [{"value": value, "label": value.upper()} for value in values],
+    }
+
+
+def _control_page(url, controls):
+    return {"url": url, "status": 200, "title": "Catalog", "headings": [], "forms": [], "select_controls": controls}
+
+
+def test_filter_sort_actions_deduplicate_by_selector_and_page_path_and_cap_at_16():
+    first = _control_page("https://shop.test/items", [_control("select#category", ("a", "b"))])
+    reordered = _control_page("https://shop.test/items", [_control("select#category", ("b", "a"))])
+    other_path = _control_page("https://shop.test/other", [_control("select#category")])
+    other_selector = _control_page("https://shop.test/items", [_control("select#other-category")])
+    mapped = nollm_map.site_actions({"pages": [first, reordered, other_path, other_selector]}, [], log=lambda _: None)
+    filters = [action for action in mapped["actions"] if action["kind"] == "filter"]
+    assert len(filters) == 3
+    assert {(action["control_selector"], action["page_url"]) for action in filters} == {
+        ("select#category", "https://shop.test/items"),
+        ("select#category", "https://shop.test/other"),
+        ("select#other-category", "https://shop.test/items"),
+    }
+
+    many = [_control_page("https://shop.test/items", [_control(f"select#category-{i}")]) for i in range(20)]
+    capped = nollm_map.site_actions({"pages": many}, [], log=lambda _: None)
+    assert sum(action["kind"] in ("filter", "sort") for action in capped["actions"]) == 16
+
+
+def test_map_context_renders_filter_and_sort_actions(monkeypatch):
+    monkeypatch.setattr(scriptgen.lookup, "search", lambda *args, **kwargs: ([], 0.0))
+    monkeypatch.setattr(scriptgen.lookup, "search_pages", lambda *args, **kwargs: ([], 0.0))
+    site_actions = [
+        {"name": "filter_category", "kind": "filter", "description": "client-side filter control 'Category'",
+         "control_selector": "select#category", "input_selector": "select#category",
+         "page_url": "https://shop.test/catalog",
+         "params": [{"name": "category", "type": "select", "options": [
+             {"value": "tools", "label": "Tools"}, {"value": "parts", "label": "Parts"},
+         ]}]},
+        {"name": "sort_order", "kind": "sort", "description": "client-side sort control 'Sort'",
+         "control_selector": "select#sort", "input_selector": "select#sort",
+         "page_url": "https://shop.test/catalog",
+         "params": [{"name": "sort", "type": "select", "options": [
+             {"value": "relevance", "label": "Relevance"}, {"value": "price-asc", "label": "Price: low to high"},
+         ]}]},
+    ]
+    m = {"site": "shop.test", "base_url": "https://shop.test/", "templates": [], "connectors": [],
+         "site_actions": site_actions, "pages": []}
+    text = scriptgen.map_context(m, "filter tools", "https://shop.test/")
+    assert "filter_category (filter)" in text
+    assert "select 'select#category' on https://shop.test/catalog" in text
+    assert "'tools'='Tools'" in text
+    assert "sort_order (sort)" in text
+    assert "select 'select#sort' on https://shop.test/catalog" in text
+    assert "'price-asc'='Price: low to high'" in text
+    assert "url None" not in text
+
+
+def test_zero_scroll_wait_skips_wait_for_function_and_wait_is_clamped(base, page, monkeypatch):
+    monkeypatch.setattr(crawl, "SCROLL_WAIT_MS", 0)
+    calls = []
+    original = type(page).wait_for_function
+
+    def tracking_wait(self, *args, **kwargs):
+        calls.append(kwargs)
+        if kwargs.get("timeout", 0) <= 0:
+            raise AssertionError("ATLAS_SCROLL_WAIT_MS=0 must not reach Playwright as timeout=0")
+        return original(self, *args, **kwargs)
+
+    monkeypatch.setattr(type(page), "wait_for_function", tracking_wait)
+    started = time.perf_counter()
+    digest = crawl.visit(page, crawl.Recorder(page), f"{base}/endless.html")
+    elapsed = time.perf_counter() - started
+    assert calls == []
+    assert digest["scroll_discovery"]["wait_ms"] == 0
+    assert elapsed < 1.5
+    assert crawl._bounded_scroll_wait_ms(99999) == 5000
+    assert crawl._bounded_scroll_wait_ms("not-a-number") == 500
+
+
+def test_spinner_does_not_win_the_race_against_the_next_batch(base, page):
+    digest = crawl.visit(page, crawl.Recorder(page), f"{base}/spinner-scroll.html")
+    feed = next(group for group in digest["item_groups"] if group["sample_text"] == "Initial check-in")
+    assert feed["count"] == 4
+    assert digest["scroll_discovery"]["changed"] is True
+    assert digest["scroll_discovery"]["new_items"] == 1
+
+
+def test_scroll_probe_still_allows_read_only_get_batches(base, page):
+    GET_PATHS.clear()
+    digest = crawl.visit(page, crawl.Recorder(page), f"{base}/xhr-scroll.html")
+    feed = next(group for group in digest["item_groups"] if group["sample_text"] == "Initial check-in")
+    assert feed["count"] == 4
+    assert "/batch.json" in GET_PATHS
+    assert digest["scroll_discovery"]["changed"] is True
+
+
+def test_scroll_probe_aborts_posts_and_document_navigation(base, page):
+    GET_PATHS.clear()
+    POST_PATHS.clear()
+    url = f"{base}/hostile-scroll.html"
+    digest = crawl.visit(page, crawl.Recorder(page), url)
+    meta = digest["scroll_discovery"]
+    assert page.url != f"{base}/navigated.html"
+    assert digest["url"] == url
+    assert meta["reason"] == "url-changed"
+    assert meta["changed"] is False
+    assert POST_PATHS == []
+    assert "/navigated.html" not in GET_PATHS
+    aborted = meta.get("aborted_requests", [])
+    assert any(request["method"] == "POST" and request["url"].endswith("/scroll-post") for request in aborted)
+    assert any(request["navigation"] and request["url"].endswith("/navigated.html") for request in aborted)
+
+
+def test_same_document_url_change_is_not_redigested_under_the_old_url(base, page):
+    url = f"{base}/pushstate-scroll.html"
+    digest = crawl.visit(page, crawl.Recorder(page), url)
+    meta = digest["scroll_discovery"]
+    assert page.url == f"{url}?moved=1"
+    assert meta["changed"] is False
+    assert meta["reason"] == "url-changed"
+    assert digest["url"] == url
+    feed = next(group for group in digest["item_groups"] if group["sample_text"] == "Initial check-in")
+    assert feed["count"] == 3
+
+
+def test_non_scrollable_fast_path_does_not_count_descendants_or_read_text():
+    class FastPathPage:
+        url = "https://shop.test/"
+
+        def evaluate(self, script, arg=None):
+            if script == crawl.SCROLLABLE_CHECK_JS:
+                return False
+            if script == crawl.SCROLL_STATE_JS:
+                raise AssertionError("non-scrollable fast path counted DOM nodes or read innerText")
+            raise AssertionError("unexpected scroll-probe evaluation")
+
+    resp = SimpleNamespace(status=200, request=SimpleNamespace(method="GET"))
+    changed, meta = crawl._scroll_discovery(
+        FastPathPage(), {"title": "Static", "item_groups": [{"item_sel": "ul > li"}]}, resp, "https://shop.test/",
+    )
+    assert changed is False
+    assert meta["reason"] == "not-scrollable"
