@@ -67,6 +67,45 @@ What the rows say:
 Spend on these runs: Atlas $0.278 (35 calls, `results/atlas_ledger.json`), spider $0.419 (123 calls,
 `results/spider_calls.json`). About $0.11 more went on two single-task trial runs of the spider harness.
 
+## Before and after the overnight fixes (27 Nov)
+
+The Atlas arm rerun on the same 12 tasks, cold, on `main` before (52c8f99, after #139) and after (3000034) PRs
+#140, #141, #142, #148, #151, #153 and #154 merged. One run each; spider was not rerun, its row is last night's.
+
+| run | correct | mean s | median s | p90 s | model calls/task | $/task | $ total |
+|---|---|---|---|---|---|---|---|
+| last night's run (branch base) | 7/12 | 35.1 | 25.5 | 81.6 | 2.9 | 0.0232 | 0.278 |
+| `main` before, 52c8f99 | 7/12 | 38.4 | 27.6 | 78.2 | 3.2 | 0.0215 | 0.258 |
+| `main` after, 3000034 | 12/12 | 22.3 | 7.6 | 71.5 | 1.8 | 0.0095 | 0.114 |
+| spider (last night) | 9/12 | 38.0 | 44.2 | 59.4 | 10.2 | 0.0349 | 0.419 |
+
+| task | before | s | calls | $ | after | s | calls | $ |
+|---|---|---|---|---|---|---|---|---|
+| tag_a | no answer (write) | 85.76 | 3 | 0.0245 | correct (write) | 76.97 | 2 | 0.0134 |
+| tag_b | no answer (write) | 22.18 | 3 | 0.0203 | correct (shape) | 3.03 | 1 | 0.0035 |
+| tag_c | no answer (write) | 33.0 | 4 | 0.0280 | correct (shape) | 2.8 | 1 | 0.0030 |
+| born_a | correct (write) | 7.36 | 2 | 0.0073 | correct (write) | 8.98 | 3 | 0.0078 |
+| born_b | correct (shape) | 2.61 | 1 | 0.0035 | correct (shape) | 2.55 | 1 | 0.0038 |
+| born_c | correct (shape) | 2.81 | 1 | 0.0027 | correct (shape) | 2.9 | 1 | 0.0029 |
+| wins_a | correct (write) | 68.47 | 2 | 0.0133 | correct (write) | 71.47 | 2 | 0.0136 |
+| wins_b | correct (shape) | 4.98 | 1 | 0.0045 | correct (shape) | 5.07 | 1 | 0.0048 |
+| wins_c | correct (shape) | 7.78 | 1 | 0.0046 | correct (shape) | 9.18 | 1 | 0.0048 |
+| oscar_a | no answer (write) | 78.18 | 7 | 0.0496 | correct (write) | 68.89 | 6 | 0.0488 |
+| oscar_b | correct (write) | 73.29 | 7 | 0.0484 | correct (shape) | 7.05 | 1 | 0.0037 |
+| oscar_c | no answer (write) | 74.75 | 7 | 0.0517 | correct (shape) | 8.15 | 1 | 0.0043 |
+
+- **Counting (tag_*): 0/3 to 3/3.** A computed count is now accepted (#154), and the second and third reuse the
+  first script in about 3 s and 1 call.
+- **Best Picture (oscar_*): 1/3 to 3/3.** The first still takes 69 s and 6 calls; the next two now reuse its script
+  (7-8 s, 1 call) instead of being rewritten (73-75 s, 7 calls).
+- **Unchanged:** birth dates and hockey wins, and the first task on a new site, which still costs about 70 s
+  (mapping).
+- `main` before matches last night's 7/12 with the same failures, so the change is not run-to-run noise in
+  correctness. Timings are single runs on live sites.
+
+Rows: `results/atlas_main_before.jsonl`, `results/atlas_main_after.jsonl`, with their ledgers and scripts.
+Spend: $0.258 before, $0.114 after.
+
 ## Limits
 
 - One run of 12 tasks; timings on live sites vary run to run.

@@ -21,3 +21,25 @@
 | oscar_a | no answer | 81.58 | 6 | 0.0506 | from memory, no data | 50.92 | 14 | 0.0579 |
 | oscar_b | no answer | 52.13 | 5 | 0.0496 | from memory, no data | 45.54 | 13 | 0.0454 |
 | oscar_c | correct | 33.76 | 4 | 0.0312 | from memory, no data | 42.94 | 15 | 0.0568 |
+
+| run | correct | mean s | median s | p90 s | model calls/task | $/task | $ total |
+|---|---|---|---|---|---|---|---|
+| last night's run (branch base) | 7/12 | 35.1 | 25.5 | 81.6 | 2.9 | 0.0232 | 0.278 |
+| `main` before, 52c8f99 | 7/12 | 38.4 | 27.6 | 78.2 | 3.2 | 0.0215 | 0.258 |
+| `main` after, 3000034 | 12/12 | 22.3 | 7.6 | 71.5 | 1.8 | 0.0095 | 0.114 |
+| spider (last night) | 9/12 | 38.0 | 44.2 | 59.4 | 10.2 | 0.0349 | 0.419 |
+
+| task | before | s | calls | $ | after | s | calls | $ |
+|---|---|---|---|---|---|---|---|---|
+| tag_a | no answer (write) | 85.76 | 3 | 0.0245 | correct (write) | 76.97 | 2 | 0.0134 |
+| tag_b | no answer (write) | 22.18 | 3 | 0.0203 | correct (shape) | 3.03 | 1 | 0.0035 |
+| tag_c | no answer (write) | 33.0 | 4 | 0.0280 | correct (shape) | 2.8 | 1 | 0.0030 |
+| born_a | correct (write) | 7.36 | 2 | 0.0073 | correct (write) | 8.98 | 3 | 0.0078 |
+| born_b | correct (shape) | 2.61 | 1 | 0.0035 | correct (shape) | 2.55 | 1 | 0.0038 |
+| born_c | correct (shape) | 2.81 | 1 | 0.0027 | correct (shape) | 2.9 | 1 | 0.0029 |
+| wins_a | correct (write) | 68.47 | 2 | 0.0133 | correct (write) | 71.47 | 2 | 0.0136 |
+| wins_b | correct (shape) | 4.98 | 1 | 0.0045 | correct (shape) | 5.07 | 1 | 0.0048 |
+| wins_c | correct (shape) | 7.78 | 1 | 0.0046 | correct (shape) | 9.18 | 1 | 0.0048 |
+| oscar_a | no answer (write) | 78.18 | 7 | 0.0496 | correct (write) | 68.89 | 6 | 0.0488 |
+| oscar_b | correct (write) | 73.29 | 7 | 0.0484 | correct (shape) | 7.05 | 1 | 0.0037 |
+| oscar_c | no answer (write) | 74.75 | 7 | 0.0517 | correct (shape) | 8.15 | 1 | 0.0043 |

@@ -32,6 +32,16 @@ def main():
         ss = "correct" if s["correct"] else "from memory, no data" if s["answer_matches"] else "wrong"
         out.append(f"| {a['task_id']} | {sa} | {a['wall_s']} | {a['llm_calls']} | {a['usd']:.4f} | {ss} | {s['wall_s']} | "
                    f"{s['llm_calls']} | {s['usd']:.4f} |")
+    runs = {"last night's run (branch base)": data["Atlas"], "`main` before, 52c8f99": load("atlas_main_before"),
+            "`main` after, 3000034": load("atlas_main_after"), "spider (last night)": data["spider"]}
+    out += ["", "| run | correct | mean s | median s | p90 s | model calls/task | $/task | $ total |", "|---|---|---|---|---|---|---|---|"]
+    out += [f"| {k} | {agg(v)} |" for k, v in runs.items()]
+    out += ["", "| task | before | s | calls | $ | after | s | calls | $ |", "|---|---|---|---|---|---|---|---|---|"]
+    for b, a in zip(runs["`main` before, 52c8f99"], runs["`main` after, 3000034"], strict=True):
+        assert a["task_id"] == b["task_id"]
+        cell = " | ".join(f"{'correct' if r['correct'] else 'no answer' if r['answer'] is None else 'wrong'} ({r['path']}) | "
+                          f"{r['wall_s']} | {r['llm_calls']} | {r['usd']:.4f}" for r in (b, a))
+        out.append(f"| {a['task_id']} | {cell} |")
     (HERE / "results" / "summary.md").write_text("\n".join(out) + "\n", encoding="utf-8")
     print("\n".join(out))
 
