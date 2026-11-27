@@ -565,12 +565,13 @@ def apply_quote(res: dict, vj: dict) -> None:
             pages, dl, new = evidence_folds(res), download_values(res), dict(ans)
             for k, v in q.items():
                 v = str(v) if isinstance(v, (int, float)) and not isinstance(v, bool) else v
-                if k in new and isinstance(v, str) and v.strip() and _grounded(v.strip(), res, pages, dl):
-                    new[k] = v.strip()
+                v = clean_answer(v.strip()) if isinstance(v, str) else v
+                if k in new and isinstance(v, str) and v and _grounded(v, res, pages, dl):
+                    new[k] = v
             res["answer"] = new
         return
     span = vj.get("answer_span")
-    span = span.strip() if isinstance(span, str) else ""
+    span = clean_answer(span.strip()) if isinstance(span, str) else ""
     if span and _grounded(span, res, evidence_folds(res), download_values(res)):
         res["answer"] = span
 
@@ -591,7 +592,8 @@ def verifier_quote_error(res: dict, vj: dict) -> str | None:
                 continue
             v = q[k]
             v = str(v) if isinstance(v, (int, float)) and not isinstance(v, bool) else v
-            if not (isinstance(v, str) and v.strip() and _grounded(v.strip(), res, pages, dl)):
+            v = clean_answer(v.strip()) if isinstance(v, str) else v
+            if not (isinstance(v, str) and v and _grounded(v, res, pages, dl)):
                 bad.append(str(k))
         bad.extend(str(k) for k in q if k not in ans)
         if bad:
@@ -605,6 +607,9 @@ def verifier_quote_error(res: dict, vj: dict) -> str | None:
     span = raw_span.strip()
     if not span:
         return "verifier quote is whitespace-only"
+    span = clean_answer(span)
+    if not span:
+        return None
     if not _grounded(span, res, evidence_folds(res), download_values(res)):
         return f"verifier quote {span[:80]!r} is not grounded in one evidence segment"
     return None
