@@ -88,8 +88,8 @@ def currency_unit(text: str) -> list[str]:
     return sorted(re.findall(r"[£$€¥]|USD|EUR|GBP", t))
 
 
-_OPERATOR_SPAN = re.compile(r"(?:^|\s)(?:<=|>=|!=|<|>|=)(?=\s|$)")
-_CLAUSE_SPAN = re.compile(r"[,;?](?=\s|$)|[\r\n]")
+_OPERATOR_SPAN = re.compile(r"<=|>=|!=|<|>|=")
+_CLAUSE_SPAN = re.compile(r"\.\s|[?!;]|,(?=\s|$)|[\r\n]")
 
 
 def _quote_delimiters(text: str) -> list[int]:
@@ -156,13 +156,28 @@ def mask_spans(text: str, spans: list[tuple[int, int]]) -> str:
     return "".join(out)
 
 
+def value_match_pattern(value: str) -> str:
+    """Whitespace-flexible regex for one verbatim slot value.
+
+    Numeric and currency values may not begin or end inside a signed or longer numeric token:
+    without these boundaries, the stored value "5" also matches the "5" inside "-5".
+    """
+    parts = [re.escape(p) for p in str(value).split()]
+    if not parts:
+        return ""
+    pattern = r"\s+".join(parts)
+    if slot_value_kind(str(value)) in {"number", "currency"}:
+        pattern = rf"(?<![\w.+-]){pattern}(?!\w|[.,:/-]\d)"
+    return pattern
+
+
 def unique_value_spans(text: str, values) -> tuple[str, list[tuple[int, int]]] | None:
     """Normalized text and the unique character span of every value in it; None when repeated/missing."""
     norm = " ".join(str(text).split())
     spans = []
     for value in values:
-        parts = [re.escape(p) for p in str(value).split()]
-        ms = list(re.finditer(r"\s+".join(parts), norm, re.I)) if parts else []
+        pattern = value_match_pattern(str(value))
+        ms = list(re.finditer(pattern, norm, re.I)) if pattern else []
         if len(ms) != 1:
             return None
         spans.append((ms[0].start(), ms[0].end()))
@@ -182,31 +197,39 @@ _CUE_WORDS = {
     "last": "last", "latest": "last", "newest": "last",
     "before": "before", "after": "after",
     "available": "available", "unavailable": "unavailable",
-    "exclude": "exclude", "without": "exclude", "not": "exclude",
-    "include": "include", "with": "include",
+    "exclude": "exclude", "excluding": "exclude", "except": "exclude",
+    "without": "exclude", "not": "exclude", "minus": "minus",
+    "include": "include", "including": "include", "with": "include", "plus": "plus",
 }
-_CUE_OPS = {"<": "lt", "<=": "lt", ">": "gt", ">=": "gt", "!=": "ne", "=": "eq"}
+_CUE_OPS = {"<": "lt", "<=": "le", ">": "gt", ">=": "ge", "!=": "ne", "=": "eq"}
 _CUE_TOKEN = re.compile(r"<=|>=|!=|[<>=]|\w+", re.I)
 
 
-def comparison_cues(text: str) -> set[str]:
-    """Canonical polarity/comparison/ordering/filter cues in text (slot values already masked by callers)."""
+def comparison_cues(text: str) -> tuple[str, ...]:
+    """Ordered canonical polarity/comparison/ordering/filter cues (slot values masked by callers)."""
     norm = (unicodedata.normalize("NFKC", str(text)).casefold()
             .replace("≤", "<=").replace("≥", ">=").replace("≠", "!="))
     tokens = _CUE_TOKEN.findall(norm)
-    cues = {_CUE_WORDS.get(t) or _CUE_OPS.get(t) for t in tokens}
-    cues.discard(None)
-    for i in range(len(tokens) - 2):
+    cues = []
+    i = 0
+    while i < len(tokens):
         if tokens[i:i + 3] == ["out", "of", "stock"]:
-            cues.add("unavailable")
-    for i in range(len(tokens) - 1):
+            cues.append("unavailable")
+            i += 3
+            continue
         if tokens[i:i + 2] == ["in", "stock"]:
-            cues.add("available")
-    return cues
+            cues.append("available")
+            i += 2
+            continue
+        cue = _CUE_WORDS.get(tokens[i]) or _CUE_OPS.get(tokens[i])
+        if cue:
+            cues.append(cue)
+        i += 1
+    return tuple(cues)
 
 
 def same_static_cues(example: str, example_spans: list[tuple[int, int]], task_text: str,
                      task_spans: list[tuple[int, int]]) -> bool:
-    """Whether the non-slot portions of two tasks carry exactly the same comparison/polarity cues."""
+    """Whether the non-slot portions of two tasks carry the same ordered comparison/polarity cues."""
     return (comparison_cues(mask_spans(example, example_spans))
             == comparison_cues(mask_spans(task_text, task_spans)))

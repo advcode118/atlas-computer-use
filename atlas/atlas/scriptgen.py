@@ -45,6 +45,7 @@ from .runtime import forms_summary, run_script, site_of
 from .sites import registrable
 from .tasktext import (
     currency_unit, lex, same_static_cues, slot_span_ok, slot_value_kind, unique_value_spans,
+    value_match_pattern,
 )
 
 ROOT = Path(__file__).resolve().parent.parent
@@ -935,10 +936,10 @@ def _slot_spans(example: str, slots: dict) -> list[tuple[int, int, str]] | None:
     ex = " ".join(example.split())
     spans = []
     for k, v in (slots or {}).items():
-        parts = [re.escape(p) for p in str(v).split()]
-        if not parts:
+        pattern = value_match_pattern(str(v))
+        if not pattern:
             return None
-        ms = list(re.finditer(r"\s+".join(parts), ex, re.I))
+        ms = list(re.finditer(pattern, ex, re.I))
         if len(ms) != 1:
             return None
         spans.append((ms[0].start(), ms[0].end(), k))
@@ -1146,6 +1147,11 @@ def _check_match(task: dict, shapes: list[dict], j: dict) -> tuple[dict | None, 
     if bad:
         return None, {}, f"slot values not verbatim in the task: {bad}"
     params = {k: v.strip() for k, v in params.items()}
+    bad_kind = [k for k, v in params.items()
+                if _slot_value_kind(str(hit["slots"].get(k, ""))) in {"currency", "number"}
+                and not _slot_compatible(str(hit["slots"].get(k, "")), v)]
+    if bad_kind:
+        return None, {}, f"slot values do not match the shape's value kind: {bad_kind}"
     if not _match_static_cues(task["task"], hit, params):
         return None, {}, "comparison/polarity cues differ from the saved example"
     return hit, params, j.get("reason") or ""

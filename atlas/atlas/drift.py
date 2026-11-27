@@ -25,6 +25,7 @@ from urllib.parse import urlparse
 from . import auth, compiled, store
 from .tasktext import (
     currency_unit, lex, same_static_cues, slot_span_ok, slot_value_kind, unique_value_spans,
+    value_match_pattern,
 )
 
 PREFLIGHT_MIN = 0.55   # skeleton overlap needed before an intent-matched script may run
@@ -154,8 +155,8 @@ def _lex(text: str) -> list[tuple[str, int, int]]:
 
 
 def _value_span(example: str, value: str) -> re.Match | None:
-    parts = [re.escape(p) for p in str(value).split()]
-    ms = list(re.finditer(r"\s+".join(parts), " ".join(example.split()), re.I)) if parts else []
+    pattern = value_match_pattern(str(value))
+    ms = list(re.finditer(pattern, " ".join(example.split()), re.I)) if pattern else []
     return ms[0] if len(ms) == 1 else None
 
 

@@ -14,6 +14,7 @@ import pytest
 
 from atlas import drift, scriptgen as sg
 from atlas import store
+from atlas.tasktext import same_static_cues
 
 
 BOOKS = [
@@ -369,6 +370,11 @@ def test_new_slot_value_still_requires_verifier_no_false_accept(world):
 
 # --- Astra review regressions: polarity, state isolation, token fidelity, boundaries and iterative matching -------
 
+def _text_span(text: str, value: str) -> tuple[int, int]:
+    start = text.index(value)
+    return start, start + len(value)
+
+
 def test_cheapest_vs_most_expensive_vetoes_deterministic_reuse(monkeypatch):
     monkeypatch.setattr(store, "all_indexed", lambda: [])
     shapes = [{"key": "cheap", "shape": "cheapest {category} book", "slots": {"category": "Mystery"},
@@ -426,6 +432,105 @@ def test_currency_slot_with_trailing_prose_is_rejected():
     shapes = [{"key": "lt", "slots": {"max_price": "$20"},
                "example_task": "Which books are priced < $20?"}]
     assert sg.template_fill("Which books are priced < $50 excluding shipping?", shapes) == (None, {})
+
+
+def test_strict_and_inclusive_comparison_operators_do_not_match(monkeypatch):
+    example, control, task = "score < 20", "score < 50", "score <= 50"
+    assert same_static_cues(example, [_text_span(example, "20")], control, [_text_span(control, "50")])
+    assert not same_static_cues(example, [_text_span(example, "20")], task, [_text_span(task, "50")])
+
+    monkeypatch.setattr(store, "all_indexed", lambda: [])
+    shapes = [{"key": "lt", "slots": {"threshold": "20"},
+               "example_task": "For score < 20 rows, what count?"}]
+    hit, _, _, _ = drift.intent_candidate({"task": "For score <= 50 rows, what count?"}, "example.test", shapes)
+    assert hit is None
+
+
+def test_ordering_cue_sequence_vetoes_intent_reuse(monkeypatch):
+    monkeypatch.setattr(store, "all_indexed", lambda: [])
+    shapes = [{"key": "ordered", "shape": "products for {category}", "slots": {"category": "Mystery"},
+               "example_task": "List Mystery products by price ascending, rating descending"}]
+    hit, _, _, _ = drift.intent_candidate(
+        {"task": "List Science products by price descending, rating ascending"}, "example.test", shapes)
+    assert hit is None
+
+
+def test_moved_host_numeric_value_does_not_match_inside_signed_number(monkeypatch, tmp_path):
+    path = tmp_path / "shape.py"
+    path.write_text("def run(page, params):\n    return None", encoding="utf-8")
+    old_task = "Show rows where score is above 5"
+    new_task = "Show rows where score is above -5"
+    shape = {"key": "k", "shape": "rows above {threshold}", "slots": {"threshold": "5"},
+             "example_task": old_task, "path": str(path)}
+    monkeypatch.setattr(store, "all_indexed", lambda: [
+        {"site": "old.example.com", "task_key": old_task, "shape_key": "k", "params": {"threshold": "5"}}])
+    monkeypatch.setattr(store, "shapes_for", lambda site: [shape] if site == "old.example.com" else [])
+    hit, _, _, _ = drift.intent_candidate({"task": new_task}, "new.example.com", [])
+    assert hit is None
+
+
+def test_matcher_numeric_value_does_not_match_inside_signed_number():
+    shape = {"key": "score", "shape": "rows above {threshold}", "slots": {"threshold": "5"},
+             "example_task": "Show rows where score is above 5"}
+    task = {"task": "Show rows where score is above -5"}
+    hit, _, _ = sg._check_match(task, [shape], {"key": "score", "params": {"threshold": "5"}, "reason": "test"})
+    assert hit is None
+    hit, params, _ = sg._check_match(task, [shape], {"key": "score", "params": {"threshold": "-5"}, "reason": "test"})
+    assert hit is shape and params == {"threshold": "-5"}
+
+    longer = {"task": "Show rows where score is above 50"}
+    hit, _, _ = sg._check_match(longer, [shape], {"key": "score", "params": {"threshold": "5"}, "reason": "test"})
+    assert hit is None
+
+
+def test_matcher_numeric_slot_with_trailing_prose_is_rejected():
+    shape = {"key": "score", "shape": "rows above {threshold}", "slots": {"threshold": "20"},
+             "example_task": "Show rows where score is above 20"}
+    task = {"task": "Show rows where score is above 50 excluding outliers"}
+    hit, _, _ = sg._check_match(task, [shape], {
+        "key": "score", "params": {"threshold": "50 excluding outliers"}, "reason": "test"})
+    assert hit is None
+
+
+def test_unquoted_slot_containing_operator_without_whitespace_is_rejected(monkeypatch):
+    monkeypatch.setattr(store, "all_indexed", lambda: [])
+    shapes = [{"key": "condition", "slots": {"condition": "price > cost"},
+               "example_task": "Show orders where price > cost"}]
+    task = "Show orders where price<cost"
+    assert sg.template_fill(task, shapes) == (None, {})
+    hit, _, _, _ = drift.intent_candidate({"task": task}, "example.test", shapes)
+    assert hit is None
+
+
+def test_unquoted_slot_cannot_cross_sentence_boundary():
+    shapes = [{"key": "title", "slots": {"title": "Dune"},
+               "example_task": "What does the book Dune cost?"}]
+    task = "What does the book Dune. And for Emma cost?"
+    assert sg.template_fill(task, shapes) == (None, {})
+
+
+def test_excluding_shipping_vetoes_template_intent_and_matcher(monkeypatch):
+    monkeypatch.setattr(store, "all_indexed", lambda: [])
+    shapes = [{"key": "under", "shape": "first {category} book under {max_price}",
+               "slots": {"category": "Mystery", "max_price": "$20"},
+               "example_task": "Which is the first Mystery book under $20?"}]
+    task_text = "Which is the first Science book under $50 excluding shipping?"
+    assert sg.template_fill(task_text, shapes) == (None, {})
+    hit, _, _, _ = drift.intent_candidate({"task": task_text}, "example.test", shapes)
+    assert hit is None
+
+    task = {"task": task_text}
+    for maximum in ("$50", "$50 excluding shipping"):
+        hit, _, _ = sg._check_match(task, shapes, {
+            "key": "under", "params": {"category": "Science", "max_price": maximum}, "reason": "test"})
+        assert hit is None
+
+
+@pytest.mark.parametrize("modifier", ["excluding shipping", "except shipping", "including shipping",
+                                      "plus shipping", "minus shipping"])
+def test_exclusion_inclusion_and_plus_minus_modifiers_are_static_cues(modifier):
+    example, task = "books under $20", f"books under $50 {modifier}"
+    assert not same_static_cues(example, [_text_span(example, "$20")], task, [_text_span(task, "$50")])
 
 
 def test_long_template_returns_none_without_recursion_error():
