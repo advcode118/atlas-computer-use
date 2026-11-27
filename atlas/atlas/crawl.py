@@ -123,7 +123,7 @@ def _probe_site_key(url: str):
             exact = host == "localhost" or host.endswith(".localhost")
         if exact:
             default_port = 443 if scheme == "https" else 80
-            return ("origin", scheme, host, port or default_port)
+            return ("origin", scheme, host, port if port is not None else default_port)
         return ("host", host[4:] if host.startswith("www.") else host)
     except Exception:
         return ("invalid", urldefrag(url)[0])
@@ -138,14 +138,15 @@ def _origin(url: str):
     try:
         p = urlparse(url)
         scheme = p.scheme.lower()
-        host = (p.hostname or "").lower().rstrip(".")
+        host = (p.hostname or "").lower()
         if scheme not in ("http", "https") or not host:
             return None
         try:
             port = p.port
         except ValueError:
             return None
-        return scheme, host, port or (443 if scheme == "https" else 80)
+        default_port = 443 if scheme == "https" else 80
+        return scheme, host, port if port is not None else default_port
     except Exception:
         return None
 
@@ -205,6 +206,7 @@ class CrawlRequestPolicy:
         self.probe_origin = urldefrag(probe_origin)[0] if probe_origin else None
         self.blocked_document = None
         self.blocked_documents = []
+        self.blocked_main_documents = []
         self.signed_out = False
         self.closed = False
         self.main_frame_id = None
@@ -260,6 +262,8 @@ class CrawlRequestPolicy:
     def _record_blocked(self, url: str, *, main_frame=False) -> None:
         self.blocked_document = url
         self.blocked_documents.append(url)
+        if main_frame:
+            self.blocked_main_documents.append(url)
         if (main_frame and self.signed_in and LOGIN_URL.search(url) and self.navigation_origin
                 and not LOGIN_URL.search(self.navigation_origin)):
             self.signed_out = True
@@ -394,7 +398,8 @@ def _probe_guard(page, policy: CrawlRequestPolicy | None, page_url: str):
 @contextlib.contextmanager
 def _crawl_page(browser, allow, deny, robots: "Robots", url: str, *, seed=False, signed_in=False, probe_origin=None):
     """One fresh context per visit; close that context while its request policy is still active."""
-    ctx = browser.new_context(user_agent=UA, viewport={"width": 1280, "height": 900}, **ctx_kwargs())
+    ctx = browser.new_context(user_agent=UA, viewport={"width": 1280, "height": 900},
+                              service_workers="block", **ctx_kwargs())
     try:
         page = ctx.new_page()
         rec = Recorder(page)
@@ -453,6 +458,7 @@ def probe_forms(page, rec: Recorder, digest: dict, terms: list[str]) -> list[dic
 def _probe_one(page, rec, digest, form, inp, term):
     policy = digest.get("_probe_policy")
     blocks_before = len(policy.blocked_documents) if policy else 0
+    main_blocks_before = len(policy.blocked_main_documents) if policy else 0
     try:
         with _probe_guard(page, policy, digest["url"]):
             page.goto(digest["url"], wait_until="domcontentloaded", timeout=30000)
@@ -473,7 +479,7 @@ def _probe_one(page, rec, digest, form, inp, term):
             if policy:
                 out["blocked_documents"] = list(policy.blocked_documents[blocks_before:])
                 reason = probe_landing_rejection(landed, digest["url"], policy.allow, policy.deny, policy.robots)
-                if len(policy.blocked_documents) > blocks_before or reason:
+                if len(policy.blocked_main_documents) > main_blocks_before or reason:
                     out.pop("landed_url", None)
                     out["landing_rejected"] = reason or "blocked document navigation"
             return out
@@ -482,7 +488,7 @@ def _probe_one(page, rec, digest, form, inp, term):
                "error": str(e)[:200]}
         if policy:
             out["blocked_documents"] = list(policy.blocked_documents[blocks_before:])
-        if policy and len(policy.blocked_documents) > blocks_before:
+        if policy and len(policy.blocked_main_documents) > main_blocks_before:
             out.pop("error", None)
             out["landing_rejected"] = "blocked document navigation"
         return out

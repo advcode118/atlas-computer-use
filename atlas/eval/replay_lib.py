@@ -45,6 +45,10 @@ def _sha(s: str) -> str:
     return hashlib.sha256(s.encode("utf-8")).hexdigest()
 
 
+class LibError(ValueError):
+    pass
+
+
 def map_sha(m: dict) -> str:
     """store.save's version sha: sha256 of the sorted-key map JSON, first 12 hex chars."""
     return hashlib.sha256(json.dumps(m, sort_keys=True).encode()).hexdigest()[:12]
@@ -60,12 +64,26 @@ def _repo_script(path: str | None, atlas: Path) -> Path | None:
     return f if f.is_file() else None
 
 
+def _resolve_inside_maps(maps: Path, candidate: Path) -> Path:
+    try:
+        root = maps.resolve(strict=False)
+        resolved = candidate.resolve(strict=False)
+        resolved.relative_to(root)
+    except (OSError, RuntimeError, ValueError) as e:
+        raise LibError(f"legacy map path {candidate} escapes maps root {maps}") from e
+    if resolved == root:
+        raise LibError(f"legacy map path {candidate} is maps root {maps}")
+    return resolved
+
+
 def _map_file(atlas: Path, site: str, version: int) -> Path:
     """The encoded map export path, falling back to a pre-encoding unencoded export when present."""
     encoded = auth.export_dir(atlas / "maps", site) / f"v{version}.json"
     if encoded.is_file():
         return encoded
-    legacy = atlas / "maps" / site / f"v{version}.json"
+    if Path(site).drive:
+        raise LibError(f"legacy map path for {site} is drive-relative; use the encoded export")
+    legacy = _resolve_inside_maps(atlas / "maps", atlas / "maps" / site / f"v{version}.json")
     return legacy if legacy.is_file() else encoded
 
 
@@ -150,10 +168,6 @@ def _export(c: sqlite3.Connection, out: Path, atlas: Path) -> dict:
             "bytes": out.stat().st_size}
 
 
-class LibError(ValueError):
-    pass
-
-
 def import_(lib_path: Path, into: Path, atlas: Path = ATLAS, scripts_dir: Path | None = None) -> dict:
     lib = json.loads(Path(lib_path).read_text(encoding="utf-8"))
     if lib.get("schema_version") != SCHEMA:
@@ -194,7 +208,7 @@ def import_(lib_path: Path, into: Path, atlas: Path = ATLAS, scripts_dir: Path |
                                            "reason": "replay_lib import"})
             for sh in lib["shapes"]:
                 text = texts[(sh["site"], sh["shape_key"])]
-                f = scripts_dir / sh["site"] / sh["script"]["name"]
+                f = auth.export_dir(scripts_dir, sh["site"]) / sh["script"]["name"]
                 f.parent.mkdir(parents=True, exist_ok=True)
                 f.write_text(text, encoding="utf-8", newline="")
                 store.upsert(c, "shapes", {

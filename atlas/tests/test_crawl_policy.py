@@ -313,6 +313,27 @@ def test_probe_landing_revisit_blocks_cross_site_bounce_before_fetch():
             assert target_base + "/landing" not in {page["url"] for page in result["pages"]}
 
 
+def test_blocked_probe_subframe_stays_diagnostic_without_rejecting_landing():
+    with PolicyServer({"/frame": ("html", page_html("<h1>Frame</h1>"))}) as target:
+        results = page_html(f'<h1>Results</h1><iframe src="{target.url}/frame"></iframe>')
+        routes = {
+            "/start": ("html", page_html("""
+                <form action="/results" method="get">
+                  <label>Search <input type="search" name="q"></label>
+                </form>
+            """)),
+            "/results": ("html", results),
+        }
+        with PolicyServer(routes) as server:
+            result = run_crawl(server.url, cfg_for(server.url, probe_terms=["atlas"]))
+            assert result["probes"]
+            probe = result["probes"][0]
+            assert probe.get("landed_url") == server.url + "/results?q=atlas"
+            assert target.url + "/frame" in probe.get("blocked_documents", [])
+            assert target.paths == []
+            assert server.url + "/results?q=atlas" in {page["url"] for page in result["pages"]}
+
+
 def test_popup_on_ordinary_visit_is_closed_before_network():
     routes = {
         "/start": ("html", page_html('<script>window.open("/popup", "popup")</script><h1>Main</h1>')),
@@ -345,6 +366,43 @@ def test_iframe_redirect_does_not_strip_seed_robots_exemption():
         assert result["errors"] == []
         assert server.url + "/start" in {page["url"] for page in result["pages"]}
         assert "/frame-final" in server.paths
+
+
+def test_crawl_context_blocks_service_workers(monkeypatch):
+    seen = {}
+
+    class Page:
+        def on(self, *_args):
+            pass
+
+    class Context:
+        def new_page(self):
+            return Page()
+
+        def close(self):
+            pass
+
+    class Browser:
+        def new_context(self, **kwargs):
+            seen.update(kwargs)
+            return Context()
+
+    class Policy:
+        def close(self):
+            pass
+
+    monkeypatch.setattr(crawl, "ctx_kwargs", dict)
+    monkeypatch.setattr(crawl, "CrawlRequestPolicy", lambda *args, **kwargs: Policy())
+    with crawl._crawl_page(Browser(), re.compile(r"^http://"), re.compile(r"(?!)"), None,
+                           "http://example.com/start"):
+        pass
+    assert seen["service_workers"] == "block"
+
+
+def test_origin_preserves_trailing_dns_dot_and_port_zero():
+    assert crawl._origin("http://example.com./a") == ("http", "example.com.", 80)
+    assert crawl._origin("http://example.com:0/a") == ("http", "example.com", 0)
+    assert crawl._probe_site_key("http://127.0.0.1:0/a") == ("origin", "http", "127.0.0.1", 0)
 
 
 class _AllowAllRobots:

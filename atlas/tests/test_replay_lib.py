@@ -10,7 +10,7 @@ import pytest
 ROOT = Path(__file__).parents[1]
 sys.path.insert(0, str(ROOT))
 
-from atlas import auth, store  # noqa: E402
+from atlas import auth, scriptgen, store  # noqa: E402
 from eval import replay_lib  # noqa: E402
 
 SITE = "books.toscrape.com"
@@ -18,13 +18,15 @@ MAP = {"site": SITE, "version": 1, "parent": None, "templates": [{"id": "book", 
 CODE = "# header\nimport json\n\n\ndef run(page, params):\n    return params['title']\n\n\n# tail\n"
 
 
-def _fixture(tmp_path, *, signed_in=False, live=False, code_in_db=True, commit_script=False, site=SITE):
+def _fixture(tmp_path, *, signed_in=False, live=False, code_in_db=True, commit_script=False, site=SITE,
+             script_path=None):
     """A source library (atlas.db) + a fake atlas tree (maps/, generated/) under tmp_path."""
     atlas = tmp_path / "repo" / "atlas"
     map_dir = auth.export_dir(atlas / "maps", site)
     map_dir.mkdir(parents=True)
     (map_dir / "v1.json").write_text(json.dumps({**MAP, "site": site}, indent=1), encoding="utf-8")
-    foreign = rf"C:\Users\someone\elsewhere\atlas\generated\{site}\model\title_abc123.py"
+    foreign = (str(script_path) if script_path is not None
+               else rf"C:\Users\someone\elsewhere\atlas\generated\{site}\model\title_abc123.py")
     if commit_script:
         f = atlas / "generated" / site / "model" / "title_abc123.py"
         f.parent.mkdir(parents=True)
@@ -169,6 +171,47 @@ def test_map_import_falls_back_to_legacy_unencoded_export(tmp_path):
     legacy.mkdir(parents=True)
     (legacy / "v1.json").write_text(json.dumps({**MAP, "site": site}), encoding="utf-8")
     _assert_slim_import(tmp_path, atlas, site)
+
+
+def test_port_bearing_generated_scripts_round_trip_through_encoded_dirs(tmp_path, monkeypatch):
+    site = "localhost:8080"
+    atlas = tmp_path / "repo" / "atlas"
+    monkeypatch.setattr(scriptgen, "OUT", atlas / "generated")
+    code = "def run(page, params):\n    return params['title']\n"
+    script = scriptgen.write_file(site, "title of x", code, 1)
+    assert script.parent.parent.name == "localhost%3A8080"
+    normal = scriptgen.write_file(SITE, "title of x", code, 1)
+    assert normal.parent.parent.name == SITE
+
+    db, atlas = _fixture(tmp_path, site=site, code_in_db=False, script_path=script)
+    out = tmp_path / "lib.json"
+    got = replay_lib.export(db, out, atlas=atlas)
+    assert got["tasks"] == 1
+    sc = json.loads(out.read_text(encoding="utf-8"))["shapes"][0]["script"]
+    assert sc["repo_path"] == f"atlas/generated/localhost%3A8080/model/{script.name}"
+
+    new = tmp_path / "ci" / "replay.db"
+    replay_lib.import_(out, new, atlas=atlas)
+    imported = tmp_path / "ci" / "replay_scripts" / "localhost%3A8080" / script.name
+    assert imported.is_file() and imported.read_text(encoding="utf-8") == script.read_text(encoding="utf-8")
+
+
+@pytest.mark.skipif(os.name != "nt", reason="drive-relative authority paths are a Windows filename hazard")
+def test_legacy_map_fallback_rejects_drive_relative_paths(tmp_path):
+    with pytest.raises(replay_lib.LibError, match="drive-relative"):
+        replay_lib._map_file(tmp_path / "repo" / "atlas", "c:8080", 1)
+
+
+@pytest.mark.skipif(os.name == "nt", reason="legacy unencoded authority paths require POSIX filename rules")
+def test_legacy_map_fallback_rejects_symlink_escape(tmp_path):
+    atlas = tmp_path / "repo" / "atlas"
+    legacy = atlas / "maps" / "localhost:8080"
+    legacy.mkdir(parents=True)
+    outside = tmp_path / "outside.json"
+    outside.write_text("{}", encoding="utf-8")
+    (legacy / "v1.json").symlink_to(outside)
+    with pytest.raises(replay_lib.LibError, match="escapes maps root"):
+        replay_lib._map_file(atlas, "localhost:8080", 1)
 
 
 def test_committed_library_has_no_private_data():
