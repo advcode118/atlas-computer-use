@@ -1,0 +1,44 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <title>Lamp Shop</title>
+</head>
+<body>
+  <!-- A client-rendered detail page: the shell is empty until fetch('/api/item/<id>') answers. -->
+  <main id="item-app">
+    <article class="item-card">
+      <h1 id="title"></h1>
+      <p id="price"></p>
+      <ul class="specs"></ul>
+      <dl class="facts"></dl>
+    </article>
+  </main>
+  <script>
+    document.addEventListener("DOMContentLoaded", async () => {
+      const id = location.pathname.split("/").pop();
+      const item = await (await fetch("/api/item/" + id)).json();
+      document.title = item.title + " | Lamp Shop";
+      document.getElementById("title").textContent = item.title;
+      document.getElementById("price").textContent = item.price;
+      const specs = document.querySelector("ul.specs");
+      for (const s of item.specs) {
+        const li = document.createElement("li");
+        li.className = "spec";
+        li.textContent = s;
+        specs.appendChild(li);
+      }
+      const facts = document.querySelector("dl.facts");
+      for (const [k, v] of Object.entries(item.facts)) {
+        const dt = document.createElement("dt");
+        const dd = document.createElement("dd");
+        dt.className = "fact-key";
+        dd.className = "fact-value";
+        dt.textContent = k;
+        dd.textContent = v;
+        facts.append(dt, dd);
+      }
+    });
+  </script>
+</body>
+</html>

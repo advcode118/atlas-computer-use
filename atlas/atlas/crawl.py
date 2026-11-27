@@ -7,12 +7,13 @@ import re
 import time
 from collections import Counter
 from pathlib import Path
-from urllib.parse import urldefrag, urljoin, urlparse, parse_qsl, unquote
+from urllib.parse import urljoin, urlparse, parse_qsl, unquote
 from urllib.robotparser import RobotFileParser
 
 from playwright.sync_api import sync_playwright
 
 from .auth import ctx_kwargs, logged_out
+from .sites import same_host, spa_url_key
 
 DIGEST_JS = (Path(__file__).parent / "digest.js").read_text(encoding="utf-8")
 UA = "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Safari/537.36"  # browser tier = plain Chrome UA, same as the CU harness
@@ -22,6 +23,11 @@ UA = "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like 
 LOCALE = re.compile(r"^[a-z]{2}(?:[-_][A-Za-z]{2,4})?$")
 CRAWL_BUDGET_S = float(os.environ.get("ATLAS_CRAWL_BUDGET_S", "60"))  # wall time, then map what we have
 CRAWL_MIN_PAGES = 6
+
+
+def canonical_url(url: str) -> str:
+    """Crawl dedup key: ordinary fragments are noise, but #/route and #!route are SPA pages."""
+    return spa_url_key(url)
 
 
 def shape(url: str) -> str:
@@ -37,7 +43,9 @@ def shape(url: str) -> str:
     fname = re.sub(r"\d+", "0", last) if re.search(r"\.(html?|php|aspx?|jsp)$", last) else ""
     fname = re.sub(r"^[a-z0-9-]+(?=-0\.html$)", "w", fname)
     q = ",".join(sorted(k for k, _ in parse_qsl(p.query)))
-    return f"{first}|{len(segs)}|{ns}|{fname}|{q}"
+    hash_segs = [s for s in p.fragment.lstrip("/!").split("/") if s] if p.fragment.startswith(("/", "!")) else []
+    hash_first = hash_segs[0] if hash_segs else ""
+    return f"{first}|{len(segs)}|{ns}|{fname}|{q}|{hash_first}"
 
 
 def json_shape(obj, depth=0):
@@ -67,12 +75,15 @@ class Recorder:
 
     def __init__(self, page):
         self.items = []
+        self.documents = []
         page.on("response", self._on)
 
     def _on(self, resp):
         try:
             req = resp.request
             ct = resp.headers.get("content-type", "")
+            if req.resource_type == "document":
+                self.documents.append({"method": req.method, "url": resp.url, "status": resp.status})
             if req.resource_type in ("xhr", "fetch") or "json" in ct:
                 self.items.append((req.method, resp.url, resp.status, ct, resp))
         except Exception:
@@ -91,6 +102,10 @@ class Recorder:
                     pass
             out.append(rec)
         self.items = []
+        return out
+
+    def drain_documents(self):
+        out, self.documents = self.documents, []
         return out
 
 
@@ -119,8 +134,9 @@ def probe_forms(page, rec: Recorder, digest: dict, terms: list[str]) -> list[dic
             continue
         # Only SEARCH-like inputs are probed (type=search, or named/labelled search/query/find). Typing into a
         # username or email field and pressing Enter would submit someone's form: mapping stays read-only.
-        searchy = lambda i: i["type"] == "search" or re.search(r"(?i)search|query|^q$|find|keyword", " ".join(
-            str(i.get(k) or "") for k in ("name", "id", "placeholder", "aria", "label")))
+        def searchy(i):
+            return i["type"] == "search" or re.search(r"(?i)search|query|^q$|find|keyword", " ".join(
+                str(i.get(k) or "") for k in ("name", "id", "placeholder", "aria", "label")))
         text_inputs = [i for i in form["inputs"] if i["type"] in ("text", "search") and i.get("visible") and searchy(i)]
         if not text_inputs or not terms:
             continue
@@ -136,25 +152,32 @@ def _probe_one(page, rec, digest, form, inp, term):
         try:
             page.goto(digest["url"], wait_until="domcontentloaded", timeout=30000)
             rec.drain()
+            rec.drain_documents()
             page.click(inp["sel"], timeout=5000)
             page.wait_for_timeout(600)  # some sites swap the input for a widget on focus; type into whatever has focus
             page.keyboard.type(term, delay=90)
             page.wait_for_timeout(1800)
             typing = rec.drain()
+            typing_documents = rec.drain_documents()
             focused = page.evaluate(r"() => { const a = document.activeElement; return a ? a.tagName.toLowerCase() + (a.id ? '#' + a.id : '') + (a.className && typeof a.className === 'string' ? '.' + a.className.trim().split(/\s+/).join('.') : '') : null; }")
             page.keyboard.press("Enter")
             page.wait_for_load_state("domcontentloaded", timeout=15000)
             page.wait_for_timeout(800)
+            submit = rec.drain()
+            submit_documents = rec.drain_documents()
             return {"form_sel": form["sel"], "input_sel": inp["sel"], "input_name": inp["name"],
+                    "source_page": digest["url"], "form_action": form["action"],
                     "action": form["action"], "term": term, "focused_after_click": focused, "typing_requests": typing,
-                    "landed_url": page.url, "submit_requests": rec.drain()}
+                    "typing_documents": typing_documents, "landed_url": page.url, "submit_requests": submit,
+                    "submit_documents": submit_documents, "document_requests": typing_documents + submit_documents}
         except Exception as e:
-            return {"form_sel": form["sel"], "input_sel": inp["sel"], "term": term, "error": str(e)[:200]}
+            return {"form_sel": form["sel"], "input_sel": inp["sel"], "source_page": digest.get("url", ""),
+                    "form_action": form.get("action", ""), "term": term, "error": str(e)[:200]}
 
 
 class Robots:
-    """robots.txt per host: Disallow rules for discovered links and form probes, and Crawl-delay. Seeds (the task's
-    start URL) are always loaded: that is the user's own request, not crawling. An unreadable robots.txt allows all."""
+    """robots.txt per host: Disallow rules for appended seeds, discovered links and form probes, and Crawl-delay.
+    The first seed (the task's own start URL) is always loaded; an unreadable robots.txt allows all."""
 
     def __init__(self, log=print):
         self._by_host: dict[str, RobotFileParser | None] = {}
@@ -189,10 +212,11 @@ class Robots:
             return 0.0
 
 
-def crawl(site: str, cfg: dict, log=print) -> dict:
+def crawl(site: str, cfg: dict, log=print, anonymous: bool = False) -> dict:
     allow, deny = re.compile(cfg["allow"]), re.compile(cfg["deny"])
     max_pages, per_shape = cfg["max_pages"], cfg["per_shape"]
-    queue = list(cfg["seeds"])
+    queue = [canonical_url(u) for u in cfg["seeds"]]
+    root_seed = queue[0] if queue else None
     robots = Robots(log)
     robot_delay = max((robots.delay(u) for u in queue), default=0.0)
     delay = max(cfg.get("delay_s", 1.0), robot_delay)
@@ -213,12 +237,16 @@ def crawl(site: str, cfg: dict, log=print) -> dict:
             # Fresh context per page: session state (e.g. "recently viewed" strips) must not leak into the map.
             if ctx:
                 ctx.close()
-            ctx = browser.new_context(user_agent=UA, viewport={"width": 1280, "height": 900}, **ctx_kwargs())
+            ctx = browser.new_context(user_agent=UA, viewport={"width": 1280, "height": 900},
+                                      **ctx_kwargs(anonymous=anonymous))
             page = ctx.new_page()
             rec = Recorder(page)
             # Prefer the URL whose shape we've seen least: spreads the crawl over page kinds.
             queue.sort(key=lambda u: shape_n[shape(u)])
-            url = queue.pop(0)
+            url = canonical_url(queue.pop(0))
+            if url != root_seed and not robots.allowed(url):
+                log(f"  robots.txt disallows seed {url[:100]}; skipped")
+                continue
             if url in seen_urls or shape_n[shape(url)] >= per_shape:
                 continue
             seen_urls.add(url)
@@ -228,7 +256,7 @@ def crawl(site: str, cfg: dict, log=print) -> dict:
                 log(f"  ! {url}: {str(e)[:120]}")
                 errors.append({"url": url, "error": str(e).splitlines()[0][:200]})
                 continue
-            final = urldefrag(d["url"])[0]
+            final = canonical_url(d["url"])
             if cfg.get("signed_in") and logged_out(page, requested=url):
                 # Never map signed-out pages under a signed-in key: the sign-in expired or the link logs out.
                 raise RuntimeError(f"SIGNED_OUT during signed-in crawl at {final} (sign in again, then re-map)")
@@ -240,7 +268,7 @@ def crawl(site: str, cfg: dict, log=print) -> dict:
             log(f"  [{len(pages):>2}] {d['status']} {d['load_s']:>4}s {final[:100]}")
             for g in d["link_groups"]:
                 for h in g["hrefs"]:
-                    h = urldefrag(h)[0]
+                    h = canonical_url(h)
                     if allow.search(h) and not deny.search(h) and h not in seen_urls and h not in queue \
                             and robots.allowed(h):
                         queue.append(h)
@@ -251,18 +279,24 @@ def crawl(site: str, cfg: dict, log=print) -> dict:
                     log(f"  probe {p.get('input_sel')}: {len(p.get('typing_requests', []))} requests while typing, landed {p.get('landed_url', p.get('error'))}")
             time.sleep(delay)
         # Where search lands is a page kind too (results page), even if the crawl's allow/deny rules exclude it.
+        root_url = cfg.get("base_url") or root_seed or ""
         for pr in probes:
-            u = pr.get("landed_url")
-            if u and u not in seen_urls and robots.allowed(u):
+            u = canonical_url(pr.get("landed_url") or "")
+            if u and u not in seen_urls and same_host(u, root_url) and robots.allowed(u):
                 ctx.close()
-                ctx = browser.new_context(user_agent=UA, viewport={"width": 1280, "height": 900}, **ctx_kwargs())
-                page = ctx.new_page(); rec = Recorder(page)
+                ctx = browser.new_context(user_agent=UA, viewport={"width": 1280, "height": 900},
+                                      **ctx_kwargs(anonymous=anonymous))
+                page = ctx.new_page()
+                rec = Recorder(page)
                 try:
-                    d = visit(page, rec, u); d["via_probe"] = pr["term"]
-                    pages.append(d); seen_urls.add(u)
+                    d = visit(page, rec, u)
+                    d["via_probe"] = pr["term"]
+                    pages.append(d)
+                    seen_urls.add(u)
                     log(f"  [probe] {d['status']} {u[:100]}")
                 except Exception as e:
                     log(f"  ! probe landing {u}: {str(e)[:80]}")
                 time.sleep(delay)
         browser.close()
-    return {"site": site, "pages": pages, "probes": probes, "errors": errors, "crawl_s": round(time.perf_counter() - t0, 1)}
+    return {"site": site, "base_url": cfg.get("base_url"), "pages": pages, "probes": probes, "errors": errors,
+            "crawl_s": round(time.perf_counter() - t0, 1)}

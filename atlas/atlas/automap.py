@@ -5,21 +5,102 @@ registers a generic config from the task's start URL (sites.auto_config, no site
 by code (nollm_map) and activates the map if it has anything usable. One mapper per site at a time; other tasks
 for the same site wait for it. If the crawl only saw a bot challenge or a server error, the reason is returned as
 external (the site's state, not an Atlas failure) and nothing is bypassed. ATLAS_AUTOMAP=0 turns this off.
+
+A later task on the same still-unmapped site whose start URL the auto config does not have yet adds it as a seed (up
+to MAX_SEEDS): that page may be the entry point the first crawl never reached (a search-first app, a deep page). A
+failed attempt is remembered per (site, seeds) for ATLAS_AUTOMAP_RETRY_S seconds, so tasks do not re-crawl the same
+failing seeds one after another; a new seed is a new attempt at once. Anonymous only: a signed-in key is never
+auto-mapped (map that login state explicitly).
 """
 from __future__ import annotations
 
 import json
 import os
+import re
 import threading
+import time
+from urllib.parse import urlparse
 
-from . import siteprobe, store
+from . import auth, siteprobe, store
+from .sites import same_host, spa_url_key
 
 _LOCKS: dict[str, threading.Lock] = {}
-_GUARD = threading.Lock()
+_GUARD = threading.RLock()
+MAX_SEEDS = 8
+_FAILED: dict[tuple, tuple[float, dict]] = {}  # (site, sorted seeds) -> (when, info) of the last failed attempt
 
 
 def ON() -> bool:
     return os.environ.get("ATLAS_AUTOMAP", "1") == "1"
+
+
+def retry_s() -> float:
+    try:
+        return float(os.environ.get("ATLAS_AUTOMAP_RETRY_S", "900"))
+    except ValueError:
+        return 900.0
+
+
+def _seed_url(url: str) -> str:
+    """Seed identity: strip noise fragments, but keep hash-router locations (#/x and #!x), which are real SPA pages."""
+    return spa_url_key(url)
+
+
+def _canonical_site_seed(site: str) -> str:
+    """Root URL of the configured site key, used when a first-contact start URL is outside that site's scope."""
+    host = site.split("#", 1)[0]
+    try:
+        name = urlparse("//" + host).hostname or host
+    except ValueError:
+        name = host
+    local = name in ("localhost", "127.0.0.1", "::1", "test") or name.endswith(".test")
+    return f"{'http' if local else 'https'}://{host}/"
+
+
+def _seed_in_scope(cfg: dict, url: str) -> bool:
+    """A seed is in scope only on the config's own host (or its www./non-www. spelling). The broad auto-config
+    allow regex intentionally covers subdomains for discovered links, but shared-hosting neighbours must never
+    become seeds merely because that regex matches them."""
+    p = urlparse(url)
+    if p.scheme not in ("http", "https") or not p.netloc or p.username or p.password:
+        return False
+    canonical = next((u for u in [cfg.get("base_url"), *(cfg.get("seeds") or [])] if u), None)
+    if not canonical or not same_host(url, canonical):
+        return False
+    return bool(re.search(cfg["allow"], url)) and not re.search(cfg["deny"], url)
+
+
+def with_seed(cfg: dict, url: str) -> tuple[dict, bool]:
+    """(config, changed): an auto config with the task's start URL appended as a seed, when it is a same-host
+    http(s) page the config does not have yet and there is room. Hand-written configs are never changed."""
+    url = _seed_url(url)
+    seeds = list(cfg.get("seeds") or [])
+    if (not cfg.get("auto") or url in [_seed_url(s) for s in seeds] or len(seeds) >= MAX_SEEDS
+            or not _seed_in_scope(cfg, url)):
+        return cfg, False
+    return {**cfg, "seeds": seeds + [url]}, True
+
+
+def _prune_failed(now: float | None = None) -> None:
+    now = time.time() if now is None else now
+    ttl = retry_s()
+    with _GUARD:
+        for key, (when, _) in list(_FAILED.items()):
+            if now - when >= ttl:
+                _FAILED.pop(key, None)
+
+
+def _remember_failure(key: tuple, info: dict) -> None:
+    with _GUARD:
+        _prune_failed()
+        _FAILED[key] = (time.time(), dict(info))
+
+
+def _forget_site_failures(site: str) -> None:
+    with _GUARD:
+        for key in list(_FAILED):
+            if key[0] == site:
+                _FAILED.pop(key, None)
 
 
 def _crawl_block(site: str) -> str | None:
@@ -56,20 +137,41 @@ def ensure_map(site: str, start_url: str | None, mapper=None, log=lambda *a: Non
         if not m:
             info["error"] = "no active map" + ("" if start_url else " and no start URL")
         return m, info
+    if auth.split(site)[1] != auth.ANON:  # never crawl a signed-in key without its sign-in, logout guard and deny list
+        info["error"] = f"no active map for signed-in key {site}: automap maps anonymous sites only (map this login state first)"
+        return None, info
     with _GUARD:
         lock = _LOCKS.setdefault(site, threading.Lock())
     with lock:
         m = store.get(site)  # another task mapped it while this one waited
         if m:
             return m, info
-        pre = siteprobe.probe(start_url)
+        from .sites import SITES, auto_config, register
+        cfg = SITES.get(site)
+        first_contact = not cfg or not cfg.get("seeds")
+        if first_contact:
+            seed_url = _seed_url(start_url)
+            canonical_cfg = auto_config(_canonical_site_seed(site))
+            cfg = auto_config(seed_url) if _seed_in_scope(canonical_cfg, seed_url) else canonical_cfg
+            changed = True
+        else:
+            cfg, changed = with_seed(cfg, start_url)
+        key = (site, tuple(sorted(cfg["seeds"])))
+        now = time.time()
+        _prune_failed(now)
+        hit = _FAILED.get(key)
+        if hit and now - hit[0] < retry_s():  # same seeds failed a moment ago: do not crawl them again
+            return None, {**hit[1], "cost": 0.0, "cached": True, "error": (hit[1].get("error") or "automap failed") +
+                          f" (these {len(cfg['seeds'])} seed(s) failed {now - hit[0]:.0f} s ago; not re-crawled "
+                          "until ATLAS_AUTOMAP_RETRY_S passes or a task brings a new start URL)"}
+        probe_url = (cfg.get("seeds") or [cfg.get("base_url")])[0]
+        pre = siteprobe.probe(probe_url)
         why = siteprobe.external_reason(pre)
         if why:  # down or challenged right now: do not crawl, do not cache a broken crawl
             info["external"] = why
             return None, info
-        from .sites import SITES, auto_config, register
-        if site not in SITES or not SITES[site].get("seeds"):
-            register(site, auto_config(start_url))
+        if changed:
+            register(site, cfg)
         try:
             if mapper is None:
                 # Code-only labellers, called directly: nollm_map.map_site_nollm swaps llm.call process-wide,
@@ -77,12 +179,13 @@ def ensure_map(site: str, start_url: str | None, mapper=None, log=lambda *a: Non
                 from . import mapper as _mapper
                 from .nollm_map import MODEL_TAG, label_templates, site_actions
                 r = _mapper.map_site(site, model=MODEL_TAG, log=log, labeller=label_templates, actions=site_actions,
-                                     recrawl=True)
+                                     recrawl=True, anonymous=True)
             else:
                 r = mapper(site)
             info["cost"] = r.get("cost", 0.0)
         except Exception as e:  # noqa: BLE001 - a failed crawl leaves the task unanswered, never wrong
             info["error"] = f"mapping failed: {type(e).__name__}: {str(e)[:200]}"
+            _remember_failure(key, info)
             return None, info
         m = store.get(site)
         info["mapped"] = bool(m)
@@ -90,4 +193,7 @@ def ensure_map(site: str, start_url: str | None, mapper=None, log=lambda *a: Non
             info["external"] = _crawl_block(site)
             if not info["external"]:
                 info["error"] = "mapped, but no template had anything usable (map kept as candidate)"
+            _remember_failure(key, info)
+        else:
+            _forget_site_failures(site)
         return m, info

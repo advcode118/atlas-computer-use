@@ -12,6 +12,38 @@ from .rt import KV_JS, LINKS_JS, LIST_JS, READ_JS
 
 KEEP = 0.3      # below this share of instances an element is dropped
 SOLID = 0.8     # below this it is kept but marked optional/uncertain
+SETTLE_MS = 4000  # longest wait for client-side rendering on one page
+
+
+class Settle:
+    """Client-side rendering. Pages are loaded at domcontentloaded, before a JS app's fetch() has drawn its fields.
+    A page whose selector comes back missing or empty gets ONE wait for network idle (a Playwright timeout is
+    swallowed: long-polling pages never go idle), then the selector is checked again. A page whose selectors match
+    at once never waits, so static sites cost nothing extra. Per loaded page: a new goto needs a new Settle."""
+
+    def __init__(self, timeout_ms: int = SETTLE_MS):
+        self.timeout_ms, self.done = timeout_ms, set()
+
+    def __call__(self, page) -> bool:
+        """Wait on this page the first time only. True when it waited (a re-check may now see more)."""
+        if id(page) in self.done:
+            return False
+        self.done.add(id(page))
+        try:
+            page.wait_for_load_state("networkidle", timeout=self.timeout_ms)
+        except Exception:  # noqa: BLE001 - timeout or a closed page: check what is there
+            pass
+        return True
+
+    def missing(self, pages, present) -> None:
+        """Wait (once) on every page where present(page) is false; the caller's own checks then re-read it."""
+        for p in pages:
+            try:
+                ok = present(p)
+            except Exception:  # noqa: BLE001 - a selector error reads as missing
+                ok = False
+            if not ok:
+                self(p)
 
 
 def relaxations(sel: str) -> list[str]:
@@ -20,7 +52,7 @@ def relaxations(sel: str) -> list[str]:
     parts = sel.split(" ")
     for i, part in enumerate(parts):
         toks = re.findall(r"[.#][^.#]+|^[a-z0-9]+", part)
-        tag = toks[0] if toks and not toks[0][0] in ".#" else ""
+        tag = toks[0] if toks and toks[0][0] not in ".#" else ""
         rest = [t for t in toks if t != tag]
         for j in range(len(rest)):
             np_ = tag + "".join(rest[:j] + rest[j + 1:])
@@ -93,7 +125,28 @@ def _field_ok(page, sel, attr):
         return 0, None
 
 
-def verify_template(t: dict, label: dict, connectors: list[dict], shown: list[str], log=print) -> dict:
+def _seen_fraction(x: dict) -> float | None:
+    seen = x.get("seen")
+    if isinstance(seen, str) and "/" in seen:
+        try:
+            k, n = seen.split("/", 1)
+            return int(k) / max(1, int(n))
+        except (TypeError, ValueError):
+            return None
+    return None
+
+
+def _required_candidate(x: dict) -> bool:
+    """Initial verification has no stability score yet; crawl coverage is the evidence. A candidate already
+    marked optional, or one absent from some crawled instances, must not force a client-rendering wait."""
+    if x.get("optional"):
+        return False
+    frac = _seen_fraction(x)
+    return frac is None or frac >= 1.0
+
+
+def verify_template(t: dict, label: dict, connectors: list[dict], shown: list[str], log=print,
+                    anonymous: bool = False) -> dict:
     """Returns the final template entry (fields/lists/kv with selectors and stability) + notes."""
     urls = t["examples"][:8]
     held_out = [u for u in urls if u not in shown]
@@ -103,7 +156,7 @@ def verify_template(t: dict, label: dict, connectors: list[dict], shown: list[st
     res = {"fields": [], "lists": [], "kv": [], "connectors": []}
     with sync_playwright() as pw:
         browser = pw.chromium.launch(headless=True)
-        ctx = browser.new_context(user_agent=UA, **ctx_kwargs())
+        ctx = browser.new_context(user_agent=UA, **ctx_kwargs(anonymous=anonymous))
         from . import simulate
         simulate.install(ctx)  # no-op unless ATLAS_SIMULATE is set (redesign demos)
         pages = []
@@ -114,6 +167,43 @@ def verify_template(t: dict, label: dict, connectors: list[dict], shown: list[st
                 pages.append(p)
             except Exception as e:
                 notes.append(f"could not load {u}: {str(e)[:80]}")
+
+        settle = Settle()  # JS-drawn elements: wait for network idle only when a required selector misses
+        conn_labels = {c["id"]: c for c in label["connectors"]}
+
+        def field_present(p, f):
+            n, v = _field_ok(p, f["selector"], f["attr"])
+            return n >= 1 and v not in (None, "")
+
+        def list_present(p, lst, item_sel=None):
+            try:
+                items = p.evaluate(LIST_JS, [item_sel or lst["item_selector"],
+                                             [{"name": x["name"], "rel": x["rel"], "attr": x["attr"]} for x in lst["fields"]], 5])
+            except Exception:
+                items = []
+            filled = [it for it in items if any(v not in (None, "") for v in it.values())]
+            return bool(items) and len(filled) >= max(1, len(items) // 2)
+
+        def present(read, p):
+            try:
+                return bool(read(p))
+            except Exception:
+                return False
+
+        preflight = []
+        for f in label["fields"]:
+            preflight.append((_required_candidate(f), lambda p, f=f: field_present(p, f)))
+        for lst in label["lists"]:
+            preflight.append((_required_candidate(lst), lambda p, lst=lst: list_present(p, lst)))
+        for k in label["kv"]:
+            preflight.append((_required_candidate(k), lambda p, k=k: p.evaluate(KV_JS, [k["selector"]])))
+        for c in connectors:
+            if c["from"] == t["id"] and c["id"] in conn_labels:
+                required = c.get("presence", 1.0) >= 1.0
+                preflight.append((required, lambda p, c=c: p.evaluate(LINKS_JS, [c["link_sel"]])))
+        for p in pages:
+            if any(required and not present(read, p) for required, read in preflight):
+                settle(p)
 
         def score_field(sel, attr):
             # a FIELD must match exactly one element; several matches = a per-item value that belongs in a list
@@ -151,37 +241,29 @@ def verify_template(t: dict, label: dict, connectors: list[dict], shown: list[st
                 continue
             res["fields"].append({**f, "selector": sel, "stability": round(st, 2), "optional": st < SOLID})
 
-        for l in label["lists"]:
+        for lst in label["lists"]:
             def lscore(item_sel):
-                ok = 0
-                for p in pages:
-                    try:
-                        items = p.evaluate(LIST_JS, [item_sel, [{"name": x["name"], "rel": x["rel"], "attr": x["attr"]} for x in l["fields"]], 5])
-                    except Exception:
-                        items = []
-                    filled = [it for it in items if any(v not in (None, "") for v in it.values())]
-                    ok += 1 if items and len(filled) >= max(1, len(items) // 2) else 0
-                return ok / max(1, len(pages))
-            st, sel = lscore(l["item_selector"]), l["item_selector"]
+                return sum(1 for p in pages if list_present(p, lst, item_sel)) / max(1, len(pages))
+            st, sel = lscore(lst["item_selector"]), lst["item_selector"]
             if st < 1.0:
                 for r in relaxations(sel)[:20]:
                     s2 = lscore(r)
                     if s2 > st:
-                        notes.append(f"list {l['name']}: relaxed {sel!r} → {r!r} ({st:.0%} → {s2:.0%})")
+                        notes.append(f"list {lst['name']}: relaxed {sel!r} → {r!r} ({st:.0%} → {s2:.0%})")
                         st, sel = s2, r
             if st < KEEP:
-                notes.append(f"list {l['name']} dropped: works on {st:.0%} of instances")
+                notes.append(f"list {lst['name']} dropped: works on {st:.0%} of instances")
                 continue
             # mark list fields whose values look truncated ("A Light in the ...") so planners prefer full ones
             try:
-                vals = pages[0].evaluate(LIST_JS, [sel, [{"name": x["name"], "rel": x["rel"], "attr": x["attr"]} for x in l["fields"]], 40])
-                for x in l["fields"]:
+                vals = pages[0].evaluate(LIST_JS, [sel, [{"name": x["name"], "rel": x["rel"], "attr": x["attr"]} for x in lst["fields"]], 40])
+                for x in lst["fields"]:
                     vs = [str(it.get(x["name"]) or "") for it in vals]
                     if vs and sum(v.rstrip().endswith(("...", "…")) for v in vs) / len(vs) >= 0.15:
                         x["truncated"] = True
             except Exception:
                 pass
-            res["lists"].append({**l, "item_selector": sel, "stability": round(st, 2), "optional": st < SOLID})
+            res["lists"].append({**lst, "item_selector": sel, "stability": round(st, 2), "optional": st < SOLID})
 
         for k in label["kv"]:
             def kscore(sel):
@@ -205,12 +287,11 @@ def verify_template(t: dict, label: dict, connectors: list[dict], shown: list[st
                 continue
             res["kv"].append({**k, "selector": sel, "stability": round(st, 2), "optional": st < SOLID})
 
-        labels = {c["id"]: c for c in label["connectors"]}
         for c in connectors:
             if c["from"] != t["id"]:
                 continue
             present = sum(1 for p in pages if p.evaluate(LINKS_JS, [c["link_sel"]])) / max(1, len(pages))
-            lab = labels.get(c["id"], {})
+            lab = conn_labels.get(c["id"], {})
             res["connectors"].append({**c, **{k: v for k, v in lab.items() if k != "id"},
                                       "verified_presence": round(present, 2), "labelled": bool(lab)})
         browser.close()
