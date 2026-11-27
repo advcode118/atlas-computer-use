@@ -38,7 +38,8 @@ from concurrent.futures import FIRST_COMPLETED, Future, ThreadPoolExecutor, wait
 from pathlib import Path
 from urllib.parse import urlparse
 
-from . import compiled, drift, llm, lookup, siteprobe, store
+from . import auth, compiled, drift, llm, lookup, siteprobe, store
+from . import rt as rt_impl
 from .actions import catalog
 from .codegen import classify
 from .runtime import forms_summary, run_script, site_of
@@ -69,18 +70,26 @@ type_and_pick(page, input_sel, text, pick=None) types into an autocomplete box a
 it, pages to the month, clicks the day; date_text like "4 December 2026"); download_file(page, link_sel) downloads
 the document an <a href> on the current page links to and returns {filename, extension, file_type, content_type,
 size_bytes, sha256} measured from the file (never goto() the file URL; return values as str, e.g.
-str(d["size_bytes"])); re, json, time. Anything else via the Playwright `page` object (page.get_by_role, page.get_by_text, page.locator,
+str(d["size_bytes"])); record_evidence(page, label, quote) verifies quote is live on the current allowed page and
+returns its evidence index (use it for values needed later or on another page); computed_answer(op, indices,
+unit="", precision=2, format_str=None) deterministically computes "count", "sum", "avg"/"mean", "min", "max",
+"diff" or "compare" from those verified evidence quotes and returns the formatted answer; re, json, time.
+Anything else via the Playwright `page` object (page.get_by_role, page.get_by_text, page.locator,
 .click(), .fill(), page.wait_for_load_state("networkidle"), page.wait_for_selector, page.url).
 
 Rules:
 - Start with goto(page, START_URL) unless a known page URL takes you straight to the target (prefer that: fewer steps).
-- END ON THE PAGE THAT SHOWS THE ANSWER (or the page the task asks to open). Never navigate away after reading.
+- END ON THE PAGE THAT SHOWS THE ANSWER (or, for a computed/multi-page task, the last page holding needed evidence).
+  Never navigate away after reading.
   A search-result URL is not that page: if you reach the page from search results and its URL carries search
   parameters (?q=, ?query=, ?search=...), goto(page, <its URL without them>) before reading.
 - Return the answer as a str copied VERBATIM from that page. Follow the task's answer format; by default return just
   the value as written (e.g. "1.8m", "0xE2 0x98 0x83", "v3.2.1"), not a sentence. Never compose, reformat, convert or
   translate it. If the page states the value more than once, use the mention whose wording best matches the task.
   For "open page X" tasks return page_title(page).
+- For a count, total/sum, average, min/max, difference or cross-page comparison, NEVER do the arithmetic in the
+  script. record_evidence() every input value where it appears (even across pages), then return computed_answer().
+  For a non-arithmetic answer that appeared only on an earlier page, return the exact runtime-verified evidence quote.
 - When the task asks for SEVERAL values (e.g. a job's title, employer, salary and closing date; an item's name and
   price and the cart total), return a dict {"field_name": "value", ...}: snake_case names for what the task asks,
   each value a str copied verbatim from the final page (or from download_file's result). Every value is checked on
@@ -110,13 +119,17 @@ Rules:
 VERIFIER = """You check whether a browser script finished a task. You see the task, the script's answer, and what
 was on the final page (URL, headings, links, text). Be strict: a wrong "pass" is much worse than a "fail".
 Return JSON {"verdict": "pass"|"fail", "answer_span": "...", "reason": "...", "next": "..."}.
-- pass only if the final page is the page the task asks for AND it shows the requested value.
+- pass only if the final page is the page the task asks for AND it shows the requested value. Exception: when a
+  "Deterministic computation" section is shown, the computed answer need not appear on the final page; pass only if
+  the numbered recorded evidence quotes are the correct inputs for the task and the formatted computation matches the
+  answer. When "Recorded evidence" is shown without a computation, the answer may exactly match one of those quotes
+  even though it appeared on an earlier page.
 - answer_span: copy, character for character from the page text, exactly the requested value as written there,
   following the task's answer format (default: the bare value such as "1.8m", not a sentence; for "open page"
   tasks: the page's main heading). If the page states it more than once in different forms, pick the mention whose
   wording best matches the task. A label the task quotes only to say where the value sits (e.g. the value
   after "Released: ...") is not part of the value: give what replaces the "...". Empty if the value is not on
-  the page.
+  the page. For a deterministic computation, answer_span may stay empty; judge the evidence and computation sections.
 - If the answer is a JSON object of named fields, check EVERY field: each must be the value the task asks for
   under that name, taken from the final page (or from "Downloads", which Atlas measured from the downloaded file's
   bytes and headers). Also return "answer_fields": {"<field>": "<verbatim span>"} for every field. Fail if any field
@@ -181,11 +194,15 @@ FIND_CALLS = {"click", "dblclick", "tap", "get_by_role", "get_by_text", "get_by_
               "filter", "dispatch_event", "check", "follow", "fill_form", "query_selector", "query_selector_all",
               "wait_for_selector", "get_by_test_id", "evaluate", "ev", "evaluate_handle", "eval_on_selector",
               "eval_on_selector_all", "type_and_pick", "download_file", "press", "focus", "hover"}
-# Runtime internals a script must not touch or redefine (the download records are Atlas's grounding evidence).
+# Runtime internals a script must not touch or redefine (download and evidence records are Atlas's grounding evidence).
 RT_PRIVATE = {"_DL_STATE", "_dl_finish", "_check_url", "_public_ip", "_resolve_public",
               "_peer_check", "_CheckedHTTP", "_CheckedHTTPS", "_SafeRedirect", "_safe_name", "_sniff",
               "DOWNLOAD_MAX_BYTES", "DOWNLOAD_TIMEOUT_S", "DOWNLOAD_MAX_REDIRECTS", "DOWNLOAD_MAX_FILES",
-              "COMMIT_GUARD_JS", "getattr", "setattr", "delattr"}
+              "_EVIDENCE_STATE", "_evidence_finish", "_fold_text", "_registrable_host", "_netloc_of", "_host_key",
+              "_allowed_host", "_url_on_allowed_host", "_login_page", "_parse_evidence_number", "_decimal_text",
+              "_format_decimal", "_with_unit", "_format_computed", "_compute_operation", "LOGIN_PATH_RX",
+              "PASSWORD_VISIBLE_JS", "NUMERIC_RX", "EVIDENCE_MAX_ITEMS", "EVIDENCE_MAX_LABEL_CHARS",
+              "EVIDENCE_MAX_QUOTE_CHARS", "COMMIT_GUARD_JS", "getattr", "setattr", "delattr"}
 # every top-level name rt defines: the script shares rt's module, so it must not rebind any of them
 RT_IMPORTS = {a.name for node in ast.parse(RT).body if isinstance(node, ast.Import) for a in node.names}
 RT_ENTRY = {"main", "run_in_browser"}
@@ -284,10 +301,10 @@ def guard(code: str, task_text: str = "") -> None:
             raise GuardError(f"page method not allowed: {n.attr}")
 
 
-# calls that only read, type or pick a date: their selector/label literals never name a control to commit with
+# calls that only read, type, pick a date or record runtime evidence: their literals never name a control to commit with
 READ_CALLS = {"pick_date", "read_kv", "read_field", "read_list", "find_text", "fill", "type", "press_sequentially",
               "input_value", "get_attribute", "inner_text", "text_content", "get_by_label", "get_by_placeholder",
-              "page_title", "answer", "wait_for_timeout"}
+              "page_title", "answer", "wait_for_timeout", "record_evidence", "computed_answer"}
 
 
 def _control_literals(node, top: bool):
@@ -423,11 +440,35 @@ def _downloads_text(res: dict) -> str:
             if rows else "")
 
 
+def _evidence_text(res: dict) -> str:
+    evidence = res.get("evidence") or []
+    if not isinstance(evidence, list):
+        evidence = []
+    rows = []
+    for i, e in enumerate(evidence[:80]):
+        if not isinstance(e, dict):
+            continue
+        value = "" if e.get("value") is None else f" value={json.dumps(e.get('value'), ensure_ascii=False)[:120]}"
+        rows.append(f"  [{i}] label={str(e.get('label'))[:120]!r} quote={str(e.get('quote'))[:500]!r}"
+                    f"{value} url={e.get('url')}")
+    if len(evidence) > 80:
+        rows.append(f"  ... {len(evidence) - 80} more evidence entries")
+    out = ""
+    if rows:
+        out += ("Recorded evidence (Atlas verified each quote live on its page at capture time):\n"
+                + "\n".join(rows) + "\n")
+    if isinstance(res.get("computation"), dict):
+        out += ("Deterministic computation (recomputed by Atlas from the numbered evidence quotes, not trusted "
+                "script arithmetic):\n  " + json.dumps(res["computation"], ensure_ascii=False, sort_keys=True) + "\n")
+    return out
+
+
 def observe_text(res: dict, limit: int = 6000) -> str:
     links = "\n".join(f"  [{t}] {h}" for t, h in (res.get("final_links") or [])[:60])
     ctl = ", ".join(res.get("final_controls") or [])
     return (f"Final URL: {res.get('final_url')}\nTitle: {res.get('final_title')}\nError: {res.get('error')}\n"
-            f"Answer returned: {_show(res.get('answer'))}\n{_downloads_text(res)}Links on the page:\n{links}\n"
+            f"Answer returned: {_show(res.get('answer'))}\n{_evidence_text(res)}{_downloads_text(res)}"
+            f"Links on the page:\n{links}\n"
             f"Buttons/tabs: {ctl}\n"
             f"Page text (headings first):\n{(res.get('final_text') or '')[:limit]}" + answer_window(res, limit))
 
@@ -450,6 +491,76 @@ def download_values(res: dict) -> set[str]:
     return out
 
 
+def evidence_error(res: dict, site: str) -> str | None:
+    """Structural and provenance checks on the runtime evidence ledger. The live-page quote check happened inside
+    rt at capture time; here defense-in-depth re-checks shape, host and sign-in provenance before trusting it."""
+    if "evidence" not in res:
+        return None
+    evidence = res.get("evidence")
+    if not isinstance(evidence, list) or len(evidence) > rt_impl.EVIDENCE_MAX_ITEMS:
+        return "evidence ledger is malformed or over its bound"
+    want = rt_impl._host_key(site)
+    for i, e in enumerate(evidence):
+        if not isinstance(e, dict) or not {"label", "quote", "value", "url"} <= set(e):
+            return f"evidence entry {i} is malformed"
+        if not isinstance(e.get("label"), str) or not e["label"].strip() or len(e["label"]) > rt_impl.EVIDENCE_MAX_LABEL_CHARS:
+            return f"evidence entry {i} has an invalid label"
+        if not isinstance(e.get("quote"), str) or not e["quote"].strip() or len(e["quote"]) > rt_impl.EVIDENCE_MAX_QUOTE_CHARS:
+            return f"evidence entry {i} has an invalid quote"
+        url = e.get("url")
+        p = urlparse(url if isinstance(url, str) else "")
+        if p.scheme not in ("http", "https") or not p.netloc or rt_impl._host_key(p.netloc) != want:
+            return f"evidence entry {i} is not on an allowed host: {url}"
+        if auth.LOGIN_URL.search(url):
+            return f"evidence entry {i} is on a sign-in page"
+        try:
+            json.dumps(e.get("value"))
+        except (TypeError, ValueError):
+            return f"evidence entry {i} has a non-JSON value"
+    return None
+
+
+def computation_error(res: dict, site: str) -> str | None:
+    """Independently recompute a runtime computation from its numbered evidence quotes. Any mismatch fails closed."""
+    comp = res.get("computation")
+    required = {"op", "evidence_indices", "computed_value", "formatted", "unit", "precision"}
+    if not isinstance(comp, dict) or not required <= set(comp):
+        return "computation is malformed"
+    why = evidence_error(res, site)
+    if why:
+        return why
+    evidence = res.get("evidence") or []
+    op = comp.get("op")
+    if op not in {"count", "sum", "avg", "mean", "min", "max", "diff", "compare"}:
+        return f"computation op is not allowed: {op!r}"
+    indices = comp.get("evidence_indices")
+    if not isinstance(indices, list) or not indices or len(set(indices)) != len(indices) \
+            or any(isinstance(i, bool) or not isinstance(i, int) or i < 0 or i >= len(evidence) for i in indices):
+        return "computation evidence indices are invalid"
+    try:
+        formatted, computed_value = rt_impl._compute_operation(
+            op, [evidence[i] for i in indices], unit=comp.get("unit", ""),
+            precision=comp.get("precision", 2), format_str=comp.get("format_str"))
+    except (ValueError, TypeError, ArithmeticError) as e:
+        return f"computation cannot be recomputed: {e}"
+    if comp.get("computed_value") != computed_value:
+        return "computation value does not match the verified evidence quotes"
+    if comp.get("formatted") != formatted:
+        return "computation formatted answer does not match the verified evidence quotes"
+    if res.get("answer") != formatted:
+        return "answer does not match the deterministic computation"
+    return None
+
+
+def evidence_quotes(res: dict) -> set[str]:
+    return {fold(e.get("quote")) for e in res.get("evidence") or []
+            if isinstance(e, dict) and isinstance(e.get("quote"), str) and e["quote"].strip()}
+
+
+def _evidence_grounded(v: str, quotes: set[str]) -> bool:
+    return bool(str(v or "").strip()) and fold(v) in quotes
+
+
 def _grounded(v: str, res: dict, page: str, dl: set[str]) -> bool:
     f = fold(v)
     return f in page or f == fold(res.get("final_title")) or f in dl
@@ -458,7 +569,8 @@ def _grounded(v: str, res: dict, page: str, dl: set[str]) -> bool:
 def grounding(res: dict, site: str) -> str | None:
     """Code checks that need no model. Returns a failure reason or None.
     A single answer must be verbatim on the final page (or be its title, or a value Atlas measured from a file the
-    run downloaded). A structured answer {field: value} must pass that check for EVERY field."""
+    run downloaded). Runtime-verified evidence is an additional grounding path: a computation must recompute exactly,
+    and a non-arithmetic multi-page answer must match one of the verified evidence quotes."""
     if res.get("error"):
         return f"script error: {res['error']}"
     ans = res.get("answer")
@@ -470,24 +582,35 @@ def grounding(res: dict, site: str) -> str | None:
     host = urlparse(res.get("final_url") or "").netloc
     if not host or registrable(host) != registrable(urlparse("https://" + site).netloc or site):
         return f"ended off-site at {res.get('final_url')}"
-    page, dl = fold(page_text(res)), download_values(res)
+    why = evidence_error(res, site)
+    if why:
+        return why
+    if res.get("computation") is not None:
+        if isinstance(ans, dict):
+            return "a deterministic computation answers one value, not a structured object"
+        return computation_error(res, site)
+    page, dl, quotes = fold(page_text(res)), download_values(res), evidence_quotes(res)
     if isinstance(ans, dict):
         for k, v in ans.items():
             if not isinstance(k, str) or not k.strip():
                 return "a structured answer field has no name"
             if not isinstance(v, str) or not v.strip():
                 return f"field {k!r} is empty or not text ({type(v).__name__})"
-            if not _grounded(v, res, page, dl):
-                return f"field {k!r} value {v[:120]!r} is not verbatim on the final page or in a recorded download"
+            if not _grounded(v, res, page, dl) and not _evidence_grounded(v, quotes):
+                suffix = ", in a recorded download, or in verified evidence" if quotes else " or in a recorded download"
+                return f"field {k!r} value {v[:120]!r} is not verbatim on the final page{suffix}"
         return None
-    if not _grounded(str(ans), res, page, dl):
-        return f"answer {str(ans)[:120]!r} is not verbatim on the final page"
+    if not _grounded(str(ans), res, page, dl) and not _evidence_grounded(str(ans), quotes):
+        suffix = " or in verified evidence" if quotes else ""
+        return f"answer {str(ans)[:120]!r} is not verbatim on the final page{suffix}"
     return None
 
 
 def apply_quote(res: dict, vj: dict) -> None:
     """A passing verdict's verbatim quote becomes the answer (tighter than the script's return). Structured answers:
     each quoted field replaces its value only if the quote is itself grounded (page text or a recorded download)."""
+    if res.get("computation") is not None:
+        return  # the deterministic computation, not a page quote, is the canonical answer
     ans = res.get("answer")
     if isinstance(ans, dict):
         q = vj.get("answer_fields")
@@ -780,7 +903,8 @@ def verified_sig_check(entry: dict, ans, exact: bool) -> str | None:
 def write_file(site: str, task_text: str, code: str, shot: int) -> Path:
     h = hashlib.sha1(f"{site}|{task_text}|{shot}|{code}".encode()).hexdigest()[:8]
     slug = re.sub(r"[^a-z0-9]+", "_", task_text.lower())[:40].strip("_")
-    d = OUT / site / "model"
+    safe_site = re.sub(r'[<>:"/\\|?*]+', "_", site)  # hosts with ports are valid sites but invalid Windows paths
+    d = OUT / safe_site / "model"
     d.mkdir(parents=True, exist_ok=True)
     hdr = _MODEL_HEADER + "%s). Task: %s\n" % (shot, " ".join(task_text[:200].split()))
     src = hdr + _MODEL_PREFIX + code.strip() + _MODEL_SUFFIX
@@ -823,6 +947,11 @@ def model_payload(source: str) -> str:
 
 
 def execute(path: Path, timeout: int = 90, key: str | None = None, params: dict | None = None) -> dict:
+    # rt.py is intentionally standalone, so the per-run site allowlist travels in the harness-owned ATLAS_PARAMS
+    # channel. It is overlaid here (a writer-declared slot of the same name can never replace it) and is not part
+    # of the shape's stored params.
+    if key:
+        params = {**(params or {}), "__atlas_allowed_host": auth.split(key)[0]}
     return run_script(str(path), timeout=timeout, key=key, params=params)
 
 
@@ -854,11 +983,12 @@ def verify_batch(items: list[tuple[dict, dict]], model: str, spend=None, limit: 
     shape reuses of a per-site batch. Stricter than _verify, because a mix-up between runs must never pass:
     a run passes only if its own entry says pass AND its answer_span is verbatim on ITS final page AND the span
     and the script's answer overlap; a missing or unreadable entry is a fail (the caller re-verifies it alone)."""
-    alone = {i for i, (_, res) in enumerate(items, 1) if isinstance(res.get("answer"), dict) or res.get("downloads")}
-    if alone:  # structured/download runs are verified alone (not sent in the batch at all)
+    alone = {i for i, (_, res) in enumerate(items, 1) if isinstance(res.get("answer"), dict) or res.get("downloads")
+             or res.get("evidence") or res.get("computation")}
+    if alone:  # structured/download/evidence runs are verified alone (not sent in the batch at all)
         rest = [it for i, it in enumerate(items, 1) if i not in alone]
         got = iter(verify_batch(rest, model, spend, limit))
-        return [{"verdict": "fail", "reason": "structured/download runs are verified alone", "retry_alone": True}
+        return [{"verdict": "fail", "reason": "structured/download/evidence runs are verified alone", "retry_alone": True}
                 if i in alone else next(got) for i in range(1, len(items) + 1)]
     if not items:
         return []
@@ -1020,8 +1150,9 @@ COMPILE_THREADS: list[threading.Thread] = []
 def maybe_compile(site: str, task_text: str, path: str, res: dict, wait: bool = False,
                   params: dict | None = None) -> None:
     """After a browser run that passed the reuse checks: try to compile an HTTP replay, off the task's clock."""
-    if store.compiled_for(site, task_text) or not isinstance(res.get("answer"), str) or res.get("downloads"):
-        return
+    if store.compiled_for(site, task_text) or not isinstance(res.get("answer"), str) or res.get("downloads") \
+            or res.get("evidence") or res.get("computation"):
+        return  # HTTP replay cannot reproduce multi-page evidence capture or deterministic recomputation
 
     def work():
         try:

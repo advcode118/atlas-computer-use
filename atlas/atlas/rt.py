@@ -1,7 +1,7 @@
 # --- Atlas runtime helpers (inlined verbatim into generated scripts; no Atlas import needed) ---
 import json
 import re
-import sys
+import sys  # noqa: F401
 import time
 import urllib.parse
 import urllib.request
@@ -132,14 +132,16 @@ def follow(page, link_sel, match, match_by="text", next_sel=None, max_pages=25):
         for a in links:  # exact match first (text or title), then prefix/contains
             for cand in (a["title"], a["text"]) if match_by == "title" else (a["text"], a["title"]):
                 if cand and norm(cand) == m:
-                    best = a; break
+                    best = a
+                    break
             if best:
                 break
         if not best:
             for a in links:
                 c = norm(a["title"] or a["text"]) + " | " + norm(a["text"])
                 if m and m in c:
-                    best = a; break
+                    best = a
+                    break
         if best:
             goto(page, best["href"])
             return best["href"]
@@ -734,6 +736,297 @@ PAGE_TEXT_JS = r"""() => {
 BLOCK_TYPES = {"image", "media", "font"}  # never needed to read a page; CSS stays (innerText depends on it)
 
 
+# --- Runtime-verified evidence and deterministic computed answers -----------------------------------------
+# Model arithmetic is not evidence. A script may only quote text that was live on an allowed page at capture
+# time; Atlas code then re-does the count/sum/comparison itself and stores the audit trail in the result.
+EVIDENCE_MAX_ITEMS = 200
+EVIDENCE_MAX_LABEL_CHARS = 200
+EVIDENCE_MAX_QUOTE_CHARS = 2000
+_EVIDENCE_STATE = {"items": [], "computation": None}
+LOGIN_PATH_RX = re.compile(r"(?i)/(log-?in|sign-?in|signin|login|auth|sso)(/|$|\?|\.)")
+PASSWORD_VISIBLE_JS = r"""() => [...document.querySelectorAll('input[type=password]')].some((e) => {
+  const r = e.getBoundingClientRect();
+  return r.width > 0 && r.height > 0;
+})"""
+NUMERIC_RX = re.compile(r"-?(?:\d[\d,]*(?:\.\d+)?|\.\d+)")
+
+
+def _fold_text(s):
+    return " ".join(str(s or "").split()).casefold()
+
+
+def _registrable_host(host):
+    parts = str(host or "").rstrip(".").split(".")
+    two_level = {"co.uk", "ac.uk", "org.uk", "gov.uk", "com.au", "co.jp", "co.nz"}
+    return ".".join(parts[-3:]) if ".".join(parts[-2:]) in two_level else ".".join(parts[-2:])
+
+
+def _netloc_of(value):
+    v = str(value or "").strip().split("#", 1)[0]
+    if "://" in v:
+        return urllib.parse.urlsplit(v).netloc.lower()
+    return v.split("/", 1)[0].lower()
+
+
+def _host_key(value):
+    """(registrable host, explicit port), ignoring credentials. Ports stay significant: a different local port
+    is a different service, not the same site."""
+    netloc = _netloc_of(value).rsplit("@", 1)[-1]
+    if netloc.startswith("[") and "]" in netloc:  # IPv6 literal
+        host, rest = netloc[1:].split("]", 1)
+        port = rest[1:] if rest.startswith(":") else ""
+    elif ":" in netloc:
+        host, port = netloc.rsplit(":", 1)
+    else:
+        host, port = netloc, ""
+    try:  # IP addresses have no registrable domain suffix: compare them in full
+        __import__("ipaddress").ip_address(host)
+        registrable = host
+    except ValueError:
+        registrable = _registrable_host(host)
+    return registrable, port
+
+
+def _allowed_host():
+    env = __import__("os").environ
+    host = str(env.get("ATLAS_ALLOWED_HOST") or "").strip()
+    if host:
+        return host
+    try:
+        params = json.loads(env.get("ATLAS_PARAMS") or "{}")
+    except Exception:
+        return ""
+    return str(params.get("__atlas_allowed_host") or "").strip() if isinstance(params, dict) else ""
+
+
+def _url_on_allowed_host(url):
+    p = urllib.parse.urlsplit(str(url or ""))
+    if p.scheme not in ("http", "https") or not p.netloc:
+        return False
+    allowed = _allowed_host()
+    return bool(allowed) and _host_key(p.netloc) == _host_key(allowed)
+
+
+def _login_page(page, url):
+    if LOGIN_PATH_RX.search(str(url or "")):
+        return True
+    return bool(ev(page, PASSWORD_VISIBLE_JS))
+
+
+def record_evidence(page, label: str, quote: str, value=None):
+    """Verify `quote` is live text on the current allowed page, record it, and return its evidence index.
+    The quote is checked at capture time; scripts cannot evidence text they never saw, off-site text, or a
+    sign-in page. `value` is audit metadata only: arithmetic is always re-parsed from the verified quote."""
+    if not isinstance(label, str) or not label.strip() or len(label.strip()) > EVIDENCE_MAX_LABEL_CHARS:
+        raise ValueError("EVIDENCE_LABEL_INVALID")
+    if not isinstance(quote, str) or not quote.strip():
+        raise ValueError("EVIDENCE_QUOTE_EMPTY")
+    quote = quote.strip()
+    if len(quote) > EVIDENCE_MAX_QUOTE_CHARS:
+        raise ValueError("EVIDENCE_QUOTE_TOO_LONG")
+    try:
+        value = json.loads(json.dumps(value))  # a detached JSON copy: later script mutation cannot rewrite evidence
+    except (TypeError, ValueError):
+        raise ValueError("EVIDENCE_VALUE_NOT_JSON")
+    url = str(page.url or "")
+    if not _url_on_allowed_host(url):
+        raise ValueError("EVIDENCE_HOST_NOT_ALLOWED")
+    if _login_page(page, url):
+        raise ValueError("EVIDENCE_LOGIN_PAGE")
+    d = ev(page, PAGE_TEXT_JS)
+    if str(page.url or "") != url:
+        raise ValueError("EVIDENCE_PAGE_MOVED")
+    NL = chr(10)
+    heads = NL.join(" ".join(h.split()) for h in d.get("headings") or [] if h.strip())
+    body = d.get("text", "")
+    text = ((heads + NL + body) if heads and body.strip() else (heads or body))[:200000]
+    if _fold_text(quote) not in _fold_text(text):
+        raise ValueError("EVIDENCE_NOT_ON_PAGE")
+    items = _EVIDENCE_STATE["items"]
+    if len(items) >= EVIDENCE_MAX_ITEMS:
+        raise ValueError("EVIDENCE_TOO_MANY")
+    items.append({"label": label.strip(), "quote": quote, "value": value, "url": url})
+    return len(items) - 1
+
+
+def _parse_evidence_number(entry):
+    from decimal import Decimal, InvalidOperation
+    q = str((entry or {}).get("quote") or "").replace("\u2212", "-")
+    m = NUMERIC_RX.search(q)
+    if not m:
+        raise ValueError(f"COMPUTATION_NO_NUMBER: {q[:80]!r}")
+    try:
+        return Decimal(m.group(0).replace(",", ""))
+    except InvalidOperation:
+        raise ValueError(f"COMPUTATION_BAD_NUMBER: {q[:80]!r}")
+
+
+def _decimal_text(d):
+    s = format(d.normalize(), "f")
+    if "." in s:
+        s = s.rstrip("0").rstrip(".")
+    return s or "0"
+
+
+def _format_decimal(d, precision):
+    from decimal import Decimal, ROUND_HALF_UP
+    quantum = Decimal(1).scaleb(-precision)
+    return format(d.quantize(quantum, rounding=ROUND_HALF_UP), f".{precision}f")
+
+
+def _with_unit(number_text, unit):
+    if not unit:
+        return number_text
+    return f"{number_text} {unit}" if unit[0].isalnum() else f"{unit}{number_text}"
+
+
+def _format_computed(default, format_str, context):
+    if format_str is None:
+        out = default
+    else:
+        import string
+        if not isinstance(format_str, str) or not format_str.strip() or len(format_str) > 240:
+            raise ValueError("COMPUTATION_FORMAT_INVALID")
+        fields = []
+        for _, field, spec, conversion in string.Formatter().parse(format_str):
+            if field is None:
+                continue
+            if spec or conversion or not re.fullmatch(r"[A-Za-z][A-Za-z0-9_]*", field) or field not in context:
+                raise ValueError("COMPUTATION_FORMAT_INVALID")
+            fields.append(field)
+        if not fields:
+            raise ValueError("COMPUTATION_FORMAT_INVALID")
+        out = format_str.format(**context)
+    out = str(out).strip()
+    if not out or len(out) > 500:
+        raise ValueError("COMPUTATION_FORMAT_INVALID")
+    return out
+
+
+def _compute_operation(op, entries, *, unit="", precision=2, format_str=None):
+    """Pure deterministic computation over verified evidence entries. Also used by scriptgen's defense-in-depth
+    re-check; scripts reach it only through computed_answer(), which writes the runtime-owned audit record."""
+    from decimal import Decimal, localcontext
+    op = {"mean": "avg"}.get(str(op or "").strip().lower(), str(op or "").strip().lower())
+    if op not in {"count", "sum", "avg", "min", "max", "diff", "compare"}:
+        raise ValueError(f"COMPUTATION_OP_INVALID: {op!r}")
+    if not isinstance(unit, str) or len(unit.strip()) > 24:
+        raise ValueError("COMPUTATION_UNIT_INVALID")
+    unit = unit.strip()
+    if isinstance(precision, bool) or not isinstance(precision, int) or not 0 <= precision <= 8:
+        raise ValueError("COMPUTATION_PRECISION_INVALID")
+    items = list(entries or [])
+    if not items:
+        raise ValueError("COMPUTATION_NO_EVIDENCE")
+    for it in items:
+        if not isinstance(it, dict) or not isinstance(it.get("quote"), str) or not it["quote"].strip() \
+                or not isinstance(it.get("label"), str) or not it["label"].strip():
+            raise ValueError("COMPUTATION_EVIDENCE_INVALID")
+    nums = [_parse_evidence_number(it) for it in items] if op != "count" else []
+    count = str(len(items))
+    base = {"unit": unit, "count": count, "evidence_count": count, "precision": str(precision)}
+
+    def finish(default, computed_value, context):
+        return _format_computed(default, format_str, {**base, **context}), computed_value
+
+    if op == "count":
+        default = _with_unit(count, unit)
+        return finish(default, len(items), {"value": count, "raw_value": count})
+    total = sum(nums, Decimal(0))
+    if op == "sum":
+        raw = _decimal_text(total)
+        value = _format_decimal(total, precision)
+        return finish(_with_unit(value, unit), raw, {"value": value, "raw_value": raw,
+                                                       "value_text": _with_unit(value, unit)})
+    if op == "avg":
+        with localcontext() as ctx:
+            ctx.prec = 28
+            mean = total / Decimal(len(nums))
+        raw = _decimal_text(mean)
+        value = _format_decimal(mean, precision)
+        return finish(_with_unit(value, unit), raw, {"value": value, "raw_value": raw,
+                                                       "value_text": _with_unit(value, unit)})
+    if op in ("min", "max"):
+        pos = (min if op == "min" else max)(range(len(items)), key=lambda i: (nums[i], -i if op == "max" else i))
+        item = items[pos]
+        raw = _decimal_text(nums[pos])
+        value = _format_decimal(nums[pos], precision)
+        value_text = _with_unit(value, unit)
+        default = f"{item['label']}: {value_text}"
+        computed = {"label": item["label"], "value": raw}
+        return finish(default, computed, {"label": item["label"], "value": value, "raw_value": raw,
+                                          "value_text": value_text})
+    if len(items) != 2:
+        raise ValueError(f"COMPUTATION_NEEDS_TWO: {op}")
+    a, b = nums
+    first, second = items
+    diff = abs(a - b)
+    raw_diff = _decimal_text(diff)
+    diff_value = _format_decimal(diff, precision)
+    diff_text = _with_unit(diff_value, unit)
+    raw_a, raw_b = _decimal_text(a), _decimal_text(b)
+    common = {"first_label": first["label"], "second_label": second["label"],
+              "first_value": _format_decimal(a, precision), "second_value": _format_decimal(b, precision),
+              "first_raw_value": raw_a, "second_raw_value": raw_b,
+              "value": diff_value, "raw_value": raw_diff, "difference": diff_value,
+              "raw_difference": raw_diff, "difference_text": diff_text}
+    if op == "diff":
+        return finish(diff_text, raw_diff, common)
+    lower_pos = 0 if a <= b else 1
+    higher_pos = 1 - lower_pos
+    lower, higher = items[lower_pos], items[higher_pos]
+    equal = a == b
+    computed = {"first_label": first["label"], "first_value": raw_a,
+                "second_label": second["label"], "second_value": raw_b,
+                "lower_label": lower["label"], "higher_label": higher["label"],
+                "difference": raw_diff, "equal": equal}
+    default = (f"{first['label']} and {second['label']} are equal at {_with_unit(_format_decimal(a, precision), unit)}"
+               if equal else f"{lower['label']} is lower than {higher['label']} by {diff_text}")
+    return finish(default, computed, {**common, "lower_label": lower["label"], "higher_label": higher["label"],
+                                      "lower_value": _format_decimal((a, b)[lower_pos], precision),
+                                      "higher_value": _format_decimal((a, b)[higher_pos], precision)})
+
+
+def computed_answer(op: str, items=None, *, unit: str = "", precision: int = 2, format_str: str | None = None):
+    """Compute the answer from runtime-verified evidence indices and return the exact formatted string.
+    The script supplies only which evidence to use and presentation choices; Atlas parses and computes the
+    numbers itself and records an audit object that scriptgen independently recomputes."""
+    evidence = _EVIDENCE_STATE["items"]
+    if _EVIDENCE_STATE["computation"] is not None:
+        raise ValueError("COMPUTATION_ALREADY_RECORDED")
+    if items is None:
+        indices = list(range(len(evidence)))
+    elif isinstance(items, int) and not isinstance(items, bool):
+        indices = [items]
+    elif isinstance(items, (list, tuple)) and all(isinstance(i, int) and not isinstance(i, bool) for i in items):
+        indices = list(items)
+    else:
+        raise ValueError("COMPUTATION_ITEMS_INVALID")
+    if not indices or len(set(indices)) != len(indices) or any(i < 0 or i >= len(evidence) for i in indices):
+        raise ValueError("COMPUTATION_ITEMS_INVALID")
+    entries = [dict(evidence[i]) for i in indices]
+    formatted, computed_value = _compute_operation(op, entries, unit=unit, precision=precision,
+                                                   format_str=format_str)
+    canonical_op = {"mean": "avg"}.get(str(op or "").strip().lower(), str(op or "").strip().lower())
+    computation = {"op": canonical_op, "evidence_indices": indices, "computed_value": computed_value,
+                   "formatted": formatted, "unit": unit.strip() if isinstance(unit, str) else unit,
+                   "precision": precision}
+    if format_str is not None:
+        computation["format_str"] = format_str
+    _EVIDENCE_STATE["computation"] = computation
+    return formatted
+
+
+def _evidence_finish():
+    """Run boundary: hand out detached copies of the runtime-owned evidence ledger and reset it for the next script."""
+    items = json.loads(json.dumps(_EVIDENCE_STATE["items"]))
+    computation = json.loads(json.dumps(_EVIDENCE_STATE["computation"])) \
+        if _EVIDENCE_STATE["computation"] is not None else None
+    _EVIDENCE_STATE["items"] = []
+    _EVIDENCE_STATE["computation"] = None
+    return items, computation
+
+
 def main(run):
     from playwright.sync_api import sync_playwright
     t0 = time.perf_counter()
@@ -811,7 +1104,8 @@ def run_in_browser(browser, run):
             page.set_default_navigation_timeout(30000)
         # [method, url, main-frame navigation, sends a slot value]: read-only evidence for HTTP replay (compiled.py)
         reqs = out["requests"] = []
-        vals = [str(v).casefold() for v in json.loads(env.get("ATLAS_PARAMS") or "{}").values() if str(v).strip()]
+        vals = [str(v).casefold() for k, v in json.loads(env.get("ATLAS_PARAMS") or "{}").items()
+                if k != "__atlas_allowed_host" and str(v).strip()]
 
         def _req(r):
             try:
@@ -828,6 +1122,7 @@ def run_in_browser(browser, run):
                 pass
         ctx.on("request", _req)
         _dl_finish()  # a fresh, empty download sandbox per run
+        _evidence_finish()  # and a fresh, empty evidence ledger
         try:
             out["answer"] = run(page)
         except Exception as e:  # noqa: BLE001
@@ -836,6 +1131,11 @@ def run_in_browser(browser, run):
             dls = _dl_finish()
             if dls:
                 out["downloads"] = dls
+            evidence, computation = _evidence_finish()
+            if evidence:
+                out["evidence"] = evidence
+            if computation:
+                out["computation"] = computation
         out["final_url"] = page.url
         try:
             # Same page read as the CU harness (headings first, then main||body innerText, 200,000 chars =
