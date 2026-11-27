@@ -7,11 +7,11 @@ import re
 import time
 from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
-from urllib.parse import parse_qsl, unquote, unquote_plus, urlsplit
+from urllib.parse import parse_qsl, unquote, unquote_plus, urljoin, urlsplit
 
 from . import auth, agents, cluster, store
 from .crawl import crawl
-from .sites import SITES, same_host
+from .sites import SITES, same_host, spa_url_key
 
 DATA = Path(__file__).resolve().parent.parent / "data"
 
@@ -57,6 +57,15 @@ def _json_evidence(r: dict, root: str, template: str, shape) -> bool:
             and _template_matches(template, r.get("url", "")))
 
 
+def _form_key(source_page: str | None, form_action: str | None, form_selector: str | None,
+              input_selector: str | None) -> tuple | None:
+    """The exact form instance a probe exercised: page, resolved action, and both selectors."""
+    if not source_page or form_action is None or not form_selector or not input_selector:
+        return None
+    action = urljoin(source_page, form_action or source_page)
+    return spa_url_key(source_page), spa_url_key(action), form_selector, input_selector
+
+
 def verified_action(a: dict, crawl_data: dict, site: str | None = None) -> str | None:
     """Why a site action is usable on its own (crawl evidence), or None. Activation requires evidence tied to the
     action itself: a form counts only when the probe of that form/input carried its term in an observed same-site
@@ -68,8 +77,12 @@ def verified_action(a: dict, crawl_data: dict, site: str | None = None) -> str |
     if not root:
         return None
     if a.get("kind") == "form" and a.get("form_selector") and a.get("input_selector"):
+        want = _form_key(a.get("source_page"), a.get("form_action"), a.get("form_selector"), a.get("input_selector"))
+        if not want:
+            return None
         for p in crawl_data.get("probes", []):
-            if (p.get("form_sel") != a["form_selector"] or p.get("input_sel") != a["input_selector"] or p.get("error")):
+            if p.get("error") or _form_key(p.get("source_page"), p.get("form_action", p.get("action")),
+                                           p.get("form_sel"), p.get("input_sel")) != want:
                 continue
             term = p.get("term", "")
             reqs = (p.get("submit_requests", []) + p.get("typing_requests", []) + p.get("document_requests", [])
@@ -230,7 +243,7 @@ def page_index(crawl_data, cfg, templates):
     for p in crawl_data["pages"]:
         for g in p.get("link_groups", []):
             for h, txt in zip(g["hrefs"], g["texts"]):
-                h = h.split("#")[0]
+                h = spa_url_key(h)
                 if h in seen or not allow.search(h) or deny.search(h):
                     continue
                 e = links.setdefault(h, {"url": h, "texts": []})

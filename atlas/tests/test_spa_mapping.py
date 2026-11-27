@@ -20,7 +20,7 @@ from urllib.parse import parse_qs, urlsplit
 import pytest
 from playwright.sync_api import Page, sync_playwright
 
-from atlas import automap, crawl, llm, mapper, nollm_map, sites, siteprobe, stale, store, verify
+from atlas import automap, cluster, crawl, llm, mapper, nollm_map, sites, siteprobe, stale, store, verify
 
 FIXTURES = Path(__file__).parent / "fixtures" / "spa"
 CATALOG = json.loads((FIXTURES / "catalog.json").read_text(encoding="utf-8"))
@@ -310,8 +310,10 @@ def test_automap_ignores_ambient_storage_state(base, isolated, monkeypatch, tmp_
 
 def test_verified_form_action_requires_matching_same_site_get():
     """Finding 2: a third-party analytics POST (or GET), or a same-site POST, is not form verification evidence."""
-    action = {"kind": "form", "name": "search", "form_selector": "form#search", "input_selector": "input#q"}
-    probe = {"form_sel": "form#search", "input_sel": "input#q", "term": "lamp", "landed_url": "https://shop.test/search",
+    action = {"kind": "form", "name": "search", "form_selector": "form#search", "input_selector": "input#q",
+              "source_page": "https://shop.test/", "form_action": "/search"}
+    probe = {"form_sel": "form#search", "input_sel": "input#q", "source_page": "https://shop.test/",
+             "form_action": "/search", "term": "lamp", "landed_url": "https://shop.test/search",
              "typing_requests": [], "submit_requests": [
                  {"method": "POST", "url": "https://analytics.other.test/collect?q=lamp", "status": 200},
                  {"method": "GET", "url": "https://analytics.other.test/collect?q=lamp", "status": 200},
@@ -516,8 +518,10 @@ def test_keyword_query_param_is_read_only_eligible():
 
 def test_form_landing_url_without_observed_get_is_not_verified():
     """Round 2 finding 1: landed_url alone is not evidence of a successful GET navigation/request."""
-    action = {"kind": "form", "name": "search", "form_selector": "form#search", "input_selector": "input#q"}
-    probe = {"form_sel": "form#search", "input_sel": "input#q", "term": "lamp",
+    action = {"kind": "form", "name": "search", "form_selector": "form#search", "input_selector": "input#q",
+              "source_page": "https://shop.test/", "form_action": "/search"}
+    probe = {"form_sel": "form#search", "input_sel": "input#q", "source_page": "https://shop.test/",
+             "form_action": "/search", "term": "lamp",
              "landed_url": "https://shop.test/search?q=lamp", "typing_requests": [], "submit_requests": [],
              "document_requests": []}
     crawl = {"site": "shop.test", "pages": [{"url": "https://shop.test/"}], "probes": [probe]}
@@ -528,16 +532,19 @@ def test_form_landing_url_without_observed_get_is_not_verified():
 
 def test_external_or_subdomain_probe_landing_is_not_same_site_evidence():
     """Round 2 finding 2: crawled destination hosts do not widen the configured exact-host boundary."""
-    action = {"kind": "form", "name": "search", "form_selector": "form#search", "input_selector": "input#q"}
+    action = {"kind": "form", "name": "search", "form_selector": "form#search", "input_selector": "input#q",
+              "source_page": "https://shop.test/", "form_action": "/search"}
     for host in ("evil.test", "other.shop.test"):
-        probe = {"form_sel": "form#search", "input_sel": "input#q", "term": "lamp",
+        probe = {"form_sel": "form#search", "input_sel": "input#q", "source_page": "https://shop.test/",
+                 "form_action": "/search", "term": "lamp",
                  "landed_url": f"https://{host}/search?q=lamp", "typing_requests": [], "submit_requests": [],
                  "document_requests": [{"method": "GET", "url": f"https://{host}/search?q=lamp", "status": 200}]}
         crawl = {"site": "shop.test",
                  "pages": [{"url": "https://shop.test/"}, {"url": f"https://{host}/search?q=lamp"}],
                  "probes": [probe]}
         assert mapper.verified_action(action, crawl) is None
-    probe = {"form_sel": "form#search", "input_sel": "input#q", "term": "lamp",
+    probe = {"form_sel": "form#search", "input_sel": "input#q", "source_page": "https://shop.test/",
+             "form_action": "/search", "term": "lamp",
              "landed_url": "https://www.shop.test/search?q=lamp", "typing_requests": [], "submit_requests": [],
              "document_requests": [{"method": "GET", "url": "https://www.shop.test/search?q=lamp", "status": 200}]}
     crawl = {"site": "shop.test", "pages": [{"url": "https://shop.test/"}], "probes": [probe]}
@@ -555,6 +562,7 @@ def test_stale_redirect_to_disallowed_url_is_rejected(base):
     rows = stale.check_endpoints({"base_url": base + "/", "site_actions": actions})
     assert [r["status"] for r in rows] == ["blocked", "blocked"], rows
     assert all("redirect target" in r["error"] for r in rows)
+    assert all("api_key" not in r["error"] and "q=test" not in r["error"] for r in rows)
 
 
 def test_first_contact_out_of_scope_start_url_is_never_probed(isolated, monkeypatch):
@@ -643,3 +651,97 @@ def test_get_form_probe_records_successful_document_navigation(base, isolated):
     assert probe["landed_url"].startswith(base + "/result.html")
     assert any(r["method"] == "GET" and r["status"] == 200 and r["url"].startswith(base + "/result.html")
                for r in probe["document_requests"]), probe
+
+
+def test_compound_credential_query_params_are_rejected():
+    """Round 3: camelCase and compound credential names are blocked without blocking search keywords."""
+    keys = ["accessToken", "sessionId", "clientSecret", "authorization", "auth", "token", "secret", "session",
+            "password", "passwd", "pwd", "cookie", "jwt", "bearer", "oauth", "credential", "csrf", "xsrf",
+            "apikey", "apiKey", "api_key", "access_key", "private_key", "key"]
+    for key in keys:
+        assert not nollm_map.read_only_eligible("GET", f"https://shop.test/api/search?{key}=abc"), key
+    assert nollm_map.read_only_eligible("GET", "https://shop.test/api/search?keyword=lamp")
+    assert nollm_map.read_only_eligible("GET", "https://shop.test/api/search?keywords=lamp+brass")
+
+
+def test_sibling_host_json_endpoints_are_not_extracted_or_replayed(monkeypatch):
+    """Round 3: exact host/www. alias only; a sibling subdomain is neither mapped nor replayed."""
+    item = {"title": "Blue Ceramic Lamp", "price": "£20.00"}
+    page = {"url": "https://shop.test/item/1", "title": "Blue Ceramic Lamp", "forms": [],
+            "headings": [{"tag": "h1", "text": "Blue Ceramic Lamp"}], "text_leaves": [{"text": "£20.00"}],
+            "item_groups": [], "kv_tables": [],
+            "network": [
+                {"method": "GET", "url": "https://api.shop.test/api/item/2", "status": 200,
+                 "shape": {"title": "str"}, "sample": item},
+                {"method": "GET", "url": "https://www.shop.test/api/item/2", "status": 200,
+                 "shape": {"title": "str"}, "sample": item}]}
+    acts = nollm_map.site_actions({"site": "shop.test", "pages": [page], "probes": []}, [], log=QUIET)["actions"]
+    assert [a["url_template"] for a in acts] == ["https://www.shop.test/api/item/{id}"]
+    calls = []
+    monkeypatch.setattr(urllib.request.OpenerDirector, "open",
+                        lambda self, req, data=None, timeout=None: calls.append(req.full_url))
+    rows = stale.check_endpoints({"base_url": "https://shop.test/", "site_actions": [
+        {"kind": "http_json", "name": "sibling", "url_template": "https://api.shop.test/api/item/2",
+         "endpoint_shape": {"title": "str"}}]})
+    assert rows[0]["status"] == "blocked" and "off the configured site" in rows[0]["error"] and calls == []
+
+
+def test_appended_seed_is_not_siteprobed_before_crawl_robots_check(isolated, monkeypatch):
+    """Round 3: automap pre-probes only the canonical root seed, never a newly appended start URL."""
+    site, root, appended = "probe-seed.test", "https://probe-seed.test/", "https://probe-seed.test/disallowed"
+    monkeypatch.setitem(sites.SITES, site, sites.auto_config(root))
+    probes = []
+
+    def fake_probe(url, timeout=10.0, fetch=None):
+        probes.append(url)
+        return {"url": url, "status": 200, "title": "", "verdict": "ok", "error": ""}
+    monkeypatch.setattr(siteprobe, "probe", fake_probe)
+    automap.ensure_map(site, appended, mapper=lambda s: {"cost": 0.0})
+    assert probes == [root]
+    assert sites.SITES[site]["seeds"][-1] == appended
+
+
+def test_products_probe_does_not_verify_an_articles_form():
+    """Round 3: form evidence must come from the same source page/action/selectors tuple."""
+    action = {"kind": "form", "name": "search", "form_selector": "form#search", "input_selector": "input#q",
+              "source_page": "https://shop.test/articles", "form_action": "/search"}
+    probe = {"form_sel": "form#search", "input_sel": "input#q", "source_page": "https://shop.test/products",
+             "form_action": "/search", "term": "lamp", "typing_requests": [], "submit_requests": [],
+             "document_requests": [{"method": "GET", "url": "https://shop.test/search?q=lamp", "status": 200}]}
+    crawl_data = {"site": "shop.test", "pages": [], "probes": [probe]}
+    assert mapper.verified_action(action, crawl_data) is None
+    probe["source_page"] = "https://shop.test/articles"
+    assert mapper.verified_action(action, crawl_data)
+
+
+def test_hash_spa_links_are_extracted_and_clustered(base):
+    """Round 3: meaningful hash routes survive link extraction and become distinct URL patterns."""
+    with sync_playwright() as pw:
+        browser = pw.chromium.launch(headless=True)
+        try:
+            page = browser.new_page()
+            page.goto(base + "/empty.html", wait_until="domcontentloaded")
+            page.set_content('<a href="/#/catalog">Catalog</a><a href="/#!/about">About</a><a href="#section">Section</a>')
+            digest = page.evaluate(crawl.DIGEST_JS)
+        finally:
+            browser.close()
+    hrefs = [h for g in digest["link_groups"] for h in g["hrefs"]]
+    assert base + "/#/catalog" in hrefs and base + "/#!/about" in hrefs
+    assert not any(h.endswith("#section") for h in hrefs)
+
+    def hash_page(route, token):
+        return {"url": f"https://spa.test/{route}", "status": 200, "shape": route, "skeleton": ["main", token],
+                "network": [], "link_groups": []}
+    built = cluster.build({"site": "spa.test", "pages": [hash_page("#/catalog", "catalog"), hash_page("#/about", "about")]})
+    patterns = [p for t in built["templates"] for p in t["patterns"]]
+    assert "/#/catalog" in patterns and "/#/about" in patterns
+
+
+def test_stale_connector_with_low_verified_presence_does_not_wait(base, waits):
+    """Round 3: crawl presence and verified presence both decide whether a connector is required."""
+    t = _stale_template(f"{base}/static_item.html")
+    connector = {"id": "C1", "from": "item", "to": "item", "link_sel": "a.optional-catalog", "presence": 1.0,
+                 "verified_presence": 0.5, "labelled": True, "role": "navigate"}
+    r = _check(t, [connector])
+    assert r["status"] == "fresh", r
+    assert waits == []

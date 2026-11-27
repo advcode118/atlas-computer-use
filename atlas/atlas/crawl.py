@@ -166,11 +166,13 @@ def _probe_one(page, rec, digest, form, inp, term):
             submit = rec.drain()
             submit_documents = rec.drain_documents()
             return {"form_sel": form["sel"], "input_sel": inp["sel"], "input_name": inp["name"],
+                    "source_page": digest["url"], "form_action": form["action"],
                     "action": form["action"], "term": term, "focused_after_click": focused, "typing_requests": typing,
                     "typing_documents": typing_documents, "landed_url": page.url, "submit_requests": submit,
                     "submit_documents": submit_documents, "document_requests": typing_documents + submit_documents}
         except Exception as e:
-            return {"form_sel": form["sel"], "input_sel": inp["sel"], "term": term, "error": str(e)[:200]}
+            return {"form_sel": form["sel"], "input_sel": inp["sel"], "source_page": digest.get("url", ""),
+                    "form_action": form.get("action", ""), "term": term, "error": str(e)[:200]}
 
 
 class Robots:
@@ -296,4 +298,5 @@ def crawl(site: str, cfg: dict, log=print, anonymous: bool = False) -> dict:
                     log(f"  ! probe landing {u}: {str(e)[:80]}")
                 time.sleep(delay)
         browser.close()
-    return {"site": site, "pages": pages, "probes": probes, "errors": errors, "crawl_s": round(time.perf_counter() - t0, 1)}
+    return {"site": site, "base_url": cfg.get("base_url"), "pages": pages, "probes": probes, "errors": errors,
+            "crawl_s": round(time.perf_counter() - t0, 1)}

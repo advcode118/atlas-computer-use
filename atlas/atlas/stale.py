@@ -9,6 +9,7 @@ import json
 import time
 import urllib.request
 from pathlib import Path
+from urllib.parse import urlsplit, urlunsplit
 
 from playwright.sync_api import sync_playwright
 
@@ -36,7 +37,7 @@ def _fresh_urls(m, t, page, n=2):
         try:
             page.goto(src["examples"][-1], wait_until="domcontentloaded", timeout=30000)
             links = page.evaluate(LINKS_JS, [c["link_sel"]])
-            required = c.get("presence", 1.0) >= 1.0
+            required = c.get("presence", 1.0) >= 1.0 and c.get("verified_presence", 1) >= REQUIRED
             if not links and required and Settle()(page):  # links a JS app draws after load
                 links = page.evaluate(LINKS_JS, [c["link_sel"]])
             for a in links[:40]:
@@ -150,6 +151,15 @@ def _shape_keys(shape):
     return None
 
 
+def _redacted_url(url: str) -> str:
+    """Redirect target safe to put in a report: no query, fragment or userinfo parameters."""
+    try:
+        p = urlsplit(url)
+    except ValueError:
+        return "<unparseable URL>"
+    return urlunsplit((p.scheme, p.netloc.rsplit("@", 1)[-1], p.path, "", ""))
+
+
 class DisallowedRedirect(Exception):
     """An endpoint redirect target failed the read-only or same-site check."""
 
@@ -177,12 +187,16 @@ def check_endpoints(m) -> list[dict]:
         for p in a.get("params") or []:  # other slots (e.g. a path {id}) take the value seen while mapping
             if p.get("default") is not None:
                 url = url.replace("{" + p["name"] + "}", quote(str(p["default"]), safe=""))
+        root_url = m.get("base_url") or m.get("site") or url
+        if not same_host(url, root_url):
+            out.append({"action": a["name"], "status": "blocked",
+                        "error": "endpoint is off the configured site; not replayed"})
+            continue
         if not read_only_eligible("GET", url):
             out.append({"action": a["name"], "status": "blocked",
                         "error": "endpoint is not read-only and credential-free; not replayed"})
             continue
         try:
-            root_url = m.get("base_url") or url
             opener = urllib.request.build_opener(CheckedRedirectHandler(root_url))
             req = urllib.request.Request(url, headers={"User-Agent": UA})
             body = json.loads(opener.open(req, timeout=15).read())
@@ -191,7 +205,7 @@ def check_endpoints(m) -> list[dict]:
             out.append({"action": a["name"], "status": "fresh" if same else "broken", "keys": list(body)[:8] if isinstance(body, dict) else None})
         except DisallowedRedirect as e:
             out.append({"action": a["name"], "status": "blocked",
-                        "error": f"redirect target is not read-only and same-site; not followed: {e}"[:160]})
+                        "error": f"redirect target is not read-only and same-site; not followed: {_redacted_url(str(e))}"[:160]})
         except Exception as e:
             out.append({"action": a["name"], "status": _outage_status(e), "error": str(e)[:120]})
     return out

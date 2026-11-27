@@ -16,7 +16,7 @@ from pathlib import Path
 from urllib.parse import parse_qsl, unquote, unquote_plus, urlparse, urlsplit, urlunparse, urlunsplit
 
 from . import agents, llm, mapper, store
-from .sites import registrable
+from .sites import same_host
 
 MODEL_TAG = "none (deterministic)"
 MAX_FIELDS, MAX_LISTS, MAX_KV = 14, 5, 3
@@ -105,9 +105,10 @@ def label_templates(templates, pages_by_url, connectors, model=MODEL_TAG, worker
 NOT_DATA = re.compile(r"(?i)(?<![a-z0-9])(?:analytics?|collect|beacon|telemetry|track(?:ing)?|pixel|metrics?|log|"
                       r"log-?in|log-?out|sign-?in|sign-?out|sign-?up|sessions?|o?auth|tokens?|csrf|cart|checkout|basket|"
                       r"account|consent|config|settings|manifest|add|remove|delete|update|edit|create)(?![a-z0-9])")
-SECRET_KEY = re.compile(r"(?i)(?:^|[-_.])(?:(?:api|access|secret|private|auth)[-_]?key|token|password|passwd|pwd|"
-                        r"pass|secret|session|cookie|jwt|bearer|oauth|credential|cred|nonce|csrf|xsrf|signature|sig|"
-                        r"auth)(?:$|[-_.])|^key$")
+_SECRET_WORDS = r"(?i:authorization|auth|token|secret|session|password|passwd|pwd|pass|cookie|jwt|bearer|oauth|credential|cred|nonce|csrf|xsrf|signature|sig)"
+_KEY_COMPOUNDS = r"(?i:(?:api|access|secret|private|auth)[-_]?key)"
+SECRET_KEY = re.compile(rf"(?:^|[-_.]|(?<=[a-z0-9])(?=[A-Z]))(?:{_SECRET_WORDS}|{_KEY_COMPOUNDS})(?:$|[-_.]|(?=[A-Z]))"
+                        rf"|^(?i:key)$")
 MUTATION_WORD = re.compile(r"(?i)(?<![a-z0-9])(?:add|remove|delete|update|edit|create)(?![a-z0-9])")
 CREDENTIAL_VALUE_WORD = re.compile(r"(?i)(?<![a-z0-9])(?:api[-_]?key|token|secret|pass(?:word)?|session|csrf|auth|"
                                    r"bearer|basic)(?![a-z0-9])")
@@ -220,12 +221,12 @@ def _substitute_probe_term(url: str, term: str) -> tuple[str, bool]:
     return urlunsplit((p.scheme, p.netloc, "/".join(segments), "&".join(query_parts), p.fragment)), True
 
 
-def _page_json_action(r: dict, pg: dict, site_reg: str, seen: set, used: set) -> dict | None:
+def _page_json_action(r: dict, pg: dict, site_root: str, seen: set, used: set) -> dict | None:
     """A read-only data action from a JSON response the page fetched while loading, if the page rendered it."""
     u, sample = r.get("url", ""), r.get("sample")
     pu = urlparse(u)
     if (not read_only_eligible(r.get("method"), u) or "shape" not in r or not isinstance(sample, (dict, list))
-            or not sample or registrable(pu.netloc) != site_reg or NOT_DATA.search(pu.path)):
+            or not sample or not same_host(u, site_root) or NOT_DATA.search(pu.path)):
         return None
     qs = parse_qsl(pu.query, keep_blank_values=True)
     segs, params = pu.path.split("/"), []
@@ -274,9 +275,10 @@ def site_actions(crawl: dict, templates, model=MODEL_TAG, log=print) -> dict:
             form_seen.add(key)
             acts.append({"name": _unique("search", used), "kind": "form", "description": f"GET form to {f['action'] or 'this page'}",
                          "form_selector": f["sel"], "input_selector": boxes[0]["sel"],
+                         "source_page": pg.get("url", ""), "form_action": f.get("action") or "",
                          "params": [{"name": boxes[0].get("name") or "query", "description": "search text"}],
                          "lands_on": f["action"] or ""})
-    site_reg = registrable(urlparse(first["url"]).netloc) if first else ""
+    site_root = crawl.get("base_url") or crawl.get("site") or (first["url"] if first else "")
     seen = set()
     for p in crawl.get("probes", []):
         for source in ("typing_requests", "submit_requests"):  # autocomplete while typing, results after Enter
@@ -286,7 +288,7 @@ def site_actions(crawl: dict, templates, model=MODEL_TAG, log=print) -> dict:
                 sample = r.get("sample")
                 if not read_only_eligible(r.get("method"), u) or "shape" not in r or base in seen or not isinstance(sample, dict):
                     continue
-                if registrable(urlparse(u).netloc) != site_reg or NOT_DATA.search(urlparse(u).path):
+                if not same_host(u, site_root) or NOT_DATA.search(urlparse(u).path):
                     continue
                 items_path = next((k for k, v in sample.items() if isinstance(v, list) and v and isinstance(v[0], dict)), None)
                 if not items_path:
@@ -303,7 +305,7 @@ def site_actions(crawl: dict, templates, model=MODEL_TAG, log=print) -> dict:
     n_page = 0
     for pg in crawl.get("pages", []):
         for r in pg.get("network", []):
-            a = _page_json_action(r, pg, site_reg, pseen, used) if n_page < MAX_PAGE_JSON else None
+            a = _page_json_action(r, pg, site_root, pseen, used) if n_page < MAX_PAGE_JSON else None
             if a:
                 acts.append(a)
                 n_page += 1

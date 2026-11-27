@@ -164,9 +164,7 @@ def ensure_map(site: str, start_url: str | None, mapper=None, log=lambda *a: Non
             return None, {**hit[1], "cost": 0.0, "cached": True, "error": (hit[1].get("error") or "automap failed") +
                           f" (these {len(cfg['seeds'])} seed(s) failed {now - hit[0]:.0f} s ago; not re-crawled "
                           "until ATLAS_AUTOMAP_RETRY_S passes or a task brings a new start URL)"}
-        seed_url = _seed_url(start_url)
-        canonical_seed = (cfg.get("seeds") or [cfg.get("base_url")])[0]
-        probe_url = seed_url if changed and _seed_in_scope(cfg, seed_url) else canonical_seed
+        probe_url = (cfg.get("seeds") or [cfg.get("base_url")])[0]
         pre = siteprobe.probe(probe_url)
         why = siteprobe.external_reason(pre)
         if why:  # down or challenged right now: do not crawl, do not cache a broken crawl
