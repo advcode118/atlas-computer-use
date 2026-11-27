@@ -366,6 +366,29 @@ def test_computed_grounding_gap_requires_correct_rejected_candidate():
     assert any(spec.row_id in issue and "calculation mismatch" in issue for issue in issues)
 
 
+def test_verifier_stage_not_verbatim_refusal_is_wrong_not_grounding_gap():
+    for row_id in ["computed_count", "multi_page_comparison"]:
+        spec = next(t for t in cm.TASKS if t.row_id == row_id)
+        reason = "returned answer is empty or not verbatim on the final page"
+        error = f"shot 1: verifier: {reason}. Next: "
+        simulated_result = {
+            "answer": None,
+            "verified": False,
+            "errors": [error],
+            "last_run": {
+                "answer": None,
+                "unverified_answer": spec.expected_answer,
+                "error": "UNVERIFIED: " + error,
+            },
+            "verdicts": [{"verdict": "fail", "reason": reason}],
+        }
+        outcome, why, correct = cm.classify_result(spec, simulated_result, {})
+        assert outcome == "WRONG"
+        assert correct is False
+        assert "came from the verifier" in why
+        assert "not an expected grounding gap" in why
+
+
 def test_computed_gap_missing_rejected_candidate_is_wrong_and_fails_quality_gate():
     spec = next(t for t in cm.TASKS if t.row_id == "computed_count")
     error = "shot 1: computed value is not verbatim on the final page"

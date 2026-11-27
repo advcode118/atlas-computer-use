@@ -567,12 +567,16 @@ def request_endpoint(path: str) -> str:
     return str(path).split("?", 1)[0]
 
 
-def result_error_text(result: dict) -> str:
-    parts = [str(x) for x in result.get("errors") or []]
+def final_rejection_diagnostic(result: dict) -> str:
     last_error = str((result.get("last_run") or {}).get("error") or "")
     if last_error:
-        parts.append(last_error)
-    return "\n".join(parts)
+        return re.sub(r"^UNVERIFIED:\s*", "", last_error)
+    errors = [str(x) for x in result.get("errors") or []]
+    return errors[-1] if errors else ""
+
+
+def verifier_stage_rejection(diagnostic: str) -> bool:
+    return bool(re.search(r"(?:^|:\s+)verifier:", diagnostic))
 
 
 def rejected_candidate_answer(result: dict):
@@ -581,7 +585,7 @@ def rejected_candidate_answer(result: dict):
         candidate = last_run.get(key)
         if candidate is not None:
             return candidate
-    match = re.search(r"answer\s+(.{1,160}?)\s+is not verbatim", result_error_text(result))
+    match = re.search(r"answer\s+(.{1,160}?)\s+is not verbatim", final_rejection_diagnostic(result))
     if not match:
         return None
     raw = match.group(1).strip()
@@ -681,11 +685,14 @@ def classify_result(spec: MatrixTask, result: dict, server_evidence: dict) -> tu
         return "pass", None, True
     why = root_cause(spec, result)
     if spec.category in GROUNDING_GAP_CATEGORIES:
-        error_text = result_error_text(result)
+        diagnostic = final_rejection_diagnostic(result)
         candidate = rejected_candidate_answer(result)
-        if "not verbatim" not in error_text:
+        if "not verbatim" not in diagnostic:
             return ("WRONG", "grounding-gap row did not produce final-page grounding rejection evidence; "
                     "this is a solver failure, not an expected grounding gap", False)
+        if verifier_stage_rejection(diagnostic):
+            return ("WRONG", "the not-verbatim rejection came from the verifier, not pre-verification "
+                    "grounding(); this is a solver failure, not an expected grounding gap", False)
         if candidate is None:
             return ("WRONG", "missing rejected candidate answer in unverified_answer or the grounding error; "
                     "cannot substantiate a grounding gap", False)
