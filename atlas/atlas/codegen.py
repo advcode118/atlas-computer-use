@@ -58,6 +58,8 @@ def classify(m: dict, url: str):
     from urllib.parse import unquote, urlparse
     p = urlparse(url)
     path = unquote(p.path) or "/"
+    if p.fragment.startswith(("/", "!")):
+        path += "#" + unquote(p.fragment)
     if p.netloc and p.netloc.lower() != m["site"].split("#")[0].lower():
         path = "//" + p.netloc.lower() + path
     s = path + (f"?{p.query}" if p.query else "")
@@ -124,23 +126,23 @@ def generate(m: dict, plan: dict, task_text: str = "", start_url: str | None = N
             t = _t(m, st.get("template") or cur)
             if cur and t["id"] != cur:
                 raise PlanError(f"step {i}: list on {t['id']!r} but the page is {cur!r}")
-            l = next((x for x in t["lists"] if x["name"] == st.get("list")), None)
-            if not l:
+            lst = next((x for x in t["lists"] if x["name"] == st.get("list")), None)
+            if not lst:
                 raise PlanError(f"step {i}: unknown list {st.get('list')!r} on {t['id']}; known {[x['name'] for x in t['lists']]}")
-            fields = [{"name": f["name"], "rel": f["rel"], "attr": f["attr"]} for f in l["fields"]]
+            fields = [{"name": f["name"], "rel": f["rel"], "attr": f["attr"]} for f in lst["fields"]]
             limit = int(st.get("limit") or 200)
             if st.get("all_pages"):
                 nxt = next((x for x in m["connectors"] if x["from"] == t["id"] and x["to"] == t["id"] and x.get("role") == "next_page"), None)
-                lines.append(f"    items = read_list(page, {l['item_selector']!r}, {fields!r}, {limit})")
+                lines.append(f"    items = read_list(page, {lst['item_selector']!r}, {fields!r}, {limit})")
                 if nxt:
                     lines += ["    for _ in range(50):",
                               f"        nx = ev(page, LINKS_JS, [{nxt['link_sel']!r}])",
                               "        if not nx or len(items) >= " + str(limit) + ": break",
                               "        goto(page, nx[0]['href'])",
-                              f"        items += read_list(page, {l['item_selector']!r}, {fields!r}, {limit})"]
+                              f"        items += read_list(page, {lst['item_selector']!r}, {fields!r}, {limit})"]
                 lines.append("    r.append(items)")
             else:
-                lines.append(f"    r.append(read_list(page, {l['item_selector']!r}, {fields!r}, {limit}))")
+                lines.append(f"    r.append(read_list(page, {lst['item_selector']!r}, {fields!r}, {limit}))")
         elif do == "kv":
             t = _t(m, st.get("template") or cur)
             if cur and t["id"] != cur:
@@ -173,7 +175,7 @@ def generate(m: dict, plan: dict, task_text: str = "", start_url: str | None = N
             cur = None  # landing page kind is decided by the site (exact title match → article)
         elif do == "open_url":
             url = str(st.get("url") or "")
-            known = {p["url"] for p in m.get("pages", [])} | {l["url"] for l in m.get("links", [])}
+            known = {p["url"] for p in m.get("pages", [])} | {link["url"] for link in m.get("links", [])}
             if url not in known and url.rstrip("/") not in {k.rstrip("/") for k in known}:
                 raise PlanError(f"step {i}: open_url {url!r} is not in the map's page/link index (copy a URL exactly from 'Known pages')")
             t = classify(m, url)

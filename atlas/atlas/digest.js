@@ -224,9 +224,14 @@
     const cls = [...c.classList].filter(okClass).slice(0, 2).map((x) => '.' + esc(x)).join('');
     return cls ? tag + cls : null;
   };
+  const hashRoute = (u) => {
+    const i = u.indexOf('#');
+    return i >= 0 && /^[!/]/.test(u.slice(i + 1));
+  };
   for (const a of document.querySelectorAll('a[href]')) {
     const href = a.href;
-    if (!href || href.startsWith('javascript:') || (href.includes('#') && href.split('#')[0] === location.href.split('#')[0])) continue;
+    const samePageAnchor = href.includes('#') && !hashRoute(href) && href.split('#')[0] === location.href.split('#')[0];
+    if (!href || href.startsWith('javascript:') || samePageAnchor) continue;
     let c = a.parentElement, cs = null;
     while (c && c !== document.body && !(cs = box(c))) c = c.parentElement;
     const linkSel = (cs || 'body') + ' ' + one(a);

@@ -129,10 +129,13 @@ def signed_in(key: str):
                 os.environ["ATLAS_STORAGE_STATE"] = old
 
 
-def ctx_kwargs() -> dict:
-    """Extra browser.new_context() arguments: the current login state's cookies, if any."""
+def ctx_kwargs(anonymous: bool = False) -> dict:
+    """Extra browser.new_context() arguments: the current login state's cookies, if any.
+
+    anonymous=True is an explicit signed-out context: it must not inherit an ambient ATLAS_STORAGE_STATE.
+    """
     p = os.environ.get("ATLAS_STORAGE_STATE")
-    return {"storage_state": p} if p else {}
+    return {} if anonymous else ({"storage_state": p} if p else {})
 
 
 def logged_out(page, requested: str | None = None) -> bool:
