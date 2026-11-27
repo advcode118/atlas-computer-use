@@ -4,6 +4,14 @@ from __future__ import annotations
 import re
 import unicodedata
 
+_NUMBER_SIGN_BEFORE_DIGIT = re.compile(r"[\u2212\u2013](?=\d)")
+
+
+def normalize_number_signs(text: str) -> str:
+    """Length-preserving canonical spelling of Unicode minus/en-dash signs before digits."""
+    return _NUMBER_SIGN_BEFORE_DIGIT.sub("-", str(text))
+
+
 # Operators are meaningful tokens, signed numbers keep their sign, and punctuation inside identifiers
 # such as C++, Node.js and A&B stays attached to the token.
 TASK_TOKEN = re.compile(
@@ -13,7 +21,7 @@ _QUOTE_CHARS = set(_QUOTE_CLOSE) | set(_QUOTE_CLOSE.values())
 
 
 def canon(token: str) -> str:
-    return unicodedata.normalize("NFKC", token).casefold()
+    return unicodedata.normalize("NFKC", normalize_number_signs(token)).casefold()
 
 
 def _quote_delimiter(text: str, i: int) -> bool:
@@ -35,14 +43,15 @@ def lex(text: str) -> list[tuple[str, int, int]]:
     'C++', "Node.js", 'A&B' and 'x=y' keep their full interior punctuation instead of being fragmented.
     """
     out = []
+    scan = normalize_number_signs(text)
     i, close = 0, None
-    while i < len(text):
-        ch = text[i]
-        if _quote_delimiter(text, i):
+    while i < len(scan):
+        ch = scan[i]
+        if _quote_delimiter(scan, i):
             if close is not None and ch == close:
                 close = None
             elif close is None and ch in _QUOTE_CLOSE and (
-                    ch not in "'\"" or (i + 1 < len(text) and not text[i + 1].isspace())):
+                    ch not in "'\"" or (i + 1 < len(scan) and not scan[i + 1].isspace())):
                 close = _QUOTE_CLOSE[ch]
             i += 1
             continue
@@ -51,12 +60,12 @@ def lex(text: str) -> list[tuple[str, int, int]]:
             continue
         if close is not None:
             j = i
-            while j < len(text) and not text[j].isspace() and not _quote_delimiter(text, j):
+            while j < len(scan) and not scan[j].isspace() and not _quote_delimiter(scan, j):
                 j += 1
-            out.append((canon(text[i:j]), i, j))
+            out.append((canon(scan[i:j]), i, j))
             i = j
             continue
-        m = TASK_TOKEN.match(text, i)
+        m = TASK_TOKEN.match(scan, i)
         if m:
             out.append((canon(m.group(0)), m.start(), m.end()))
             i = m.end()
@@ -73,7 +82,7 @@ _NUMBER_VALUE = re.compile(r"[+-]?\d+(?:[.,:/-]\d+)*")
 
 def slot_value_kind(text: str) -> str:
     """The value family only when the WHOLE span is that value; prose around a number is text/identifier."""
-    t = " ".join(str(text).split())
+    t = normalize_number_signs(" ".join(str(text).split()))
     if re.fullmatch(_CURRENCY_VALUE, t):
         return "currency"
     if re.fullmatch(_NUMBER_VALUE, t):
@@ -162,18 +171,18 @@ def value_match_pattern(value: str) -> str:
     Numeric and currency values may not begin or end inside a signed or longer numeric token:
     without these boundaries, the stored value "5" also matches the "5" inside "-5".
     """
-    parts = [re.escape(p) for p in str(value).split()]
+    parts = [re.escape(p) for p in normalize_number_signs(str(value)).split()]
     if not parts:
         return ""
     pattern = r"\s+".join(parts)
     if slot_value_kind(str(value)) in {"number", "currency"}:
-        pattern = rf"(?<![\w.+-]){pattern}(?!\w|[.,:/-]\d)"
+        pattern = rf"(?<![\w.,+\-\u2212]){pattern}(?![\w.,])(?![:/-]\d)"
     return pattern
 
 
 def unique_value_spans(text: str, values) -> tuple[str, list[tuple[int, int]]] | None:
     """Normalized text and the unique character span of every value in it; None when repeated/missing."""
-    norm = " ".join(str(text).split())
+    norm = normalize_number_signs(" ".join(str(text).split()))
     spans = []
     for value in values:
         pattern = value_match_pattern(str(value))
@@ -201,29 +210,49 @@ _CUE_WORDS = {
     "without": "exclude", "not": "exclude", "minus": "minus",
     "include": "include", "including": "include", "with": "include", "plus": "plus",
 }
-_CUE_OPS = {"<": "lt", "<=": "le", ">": "gt", ">=": "ge", "!=": "ne", "=": "eq"}
-_CUE_TOKEN = re.compile(r"<=|>=|!=|[<>=]|\w+", re.I)
+_CUE_OPS = {"<": "lt", "<=": "le", ">": "gt", ">=": "ge", "!=": "ne", "=": "eq",
+            "+": "plus", "-": "minus"}
+_CUE_TOKEN = re.compile(r"<=|>=|!=|[<>=]|[,.;]|(?<![\w+-])[+-](?![\w+-])|\w+", re.I)
+_ORDERING_CUES = {"asc", "desc"}
+_ORDER_SKIP = set("a an and as by for from in into of on or order ordered sort sorted sorting the then to".split())
 
 
-def comparison_cues(text: str) -> tuple[str, ...]:
+def _ordering_field(tokens: list[str], i: int) -> str | None:
+    if i < 0 or i >= len(tokens):
+        return None
+    token = tokens[i]
+    if token in ",.;" or token in _CUE_OPS or token in _CUE_WORDS or token in _ORDER_SKIP or token.isnumeric():
+        return None
+    return token
+
+
+def _ordering_pair(tokens: list[str], i: int, cue: str) -> tuple[str, ...]:
+    prev = _ordering_field(tokens, i - 1)
+    if prev is not None:
+        return prev, cue
+    nxt = _ordering_field(tokens, i + 1)
+    return (cue, nxt) if nxt is not None else (cue,)
+
+
+def comparison_cues(text: str) -> tuple[tuple[str, ...], ...]:
     """Ordered canonical polarity/comparison/ordering/filter cues (slot values masked by callers)."""
-    norm = (unicodedata.normalize("NFKC", str(text)).casefold()
-            .replace("≤", "<=").replace("≥", ">=").replace("≠", "!="))
+    norm = normalize_number_signs(unicodedata.normalize("NFKC", str(text)).casefold()
+                                  .replace("≤", "<=").replace("≥", ">=").replace("≠", "!="))
     tokens = _CUE_TOKEN.findall(norm)
     cues = []
     i = 0
     while i < len(tokens):
         if tokens[i:i + 3] == ["out", "of", "stock"]:
-            cues.append("unavailable")
+            cues.append(("unavailable",))
             i += 3
             continue
         if tokens[i:i + 2] == ["in", "stock"]:
-            cues.append("available")
+            cues.append(("available",))
             i += 2
             continue
         cue = _CUE_WORDS.get(tokens[i]) or _CUE_OPS.get(tokens[i])
         if cue:
-            cues.append(cue)
+            cues.append(_ordering_pair(tokens, i, cue) if cue in _ORDERING_CUES else (cue,))
         i += 1
     return tuple(cues)
 

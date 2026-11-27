@@ -24,8 +24,8 @@ from urllib.parse import urlparse
 
 from . import auth, compiled, store
 from .tasktext import (
-    currency_unit, lex, same_static_cues, slot_span_ok, slot_value_kind, unique_value_spans,
-    value_match_pattern,
+    currency_unit, lex, normalize_number_signs, same_static_cues, slot_span_ok, slot_value_kind,
+    unique_value_spans, value_match_pattern,
 )
 
 PREFLIGHT_MIN = 0.55   # skeleton overlap needed before an intent-matched script may run
@@ -132,7 +132,7 @@ def retarget(code: str, src_site: str, new_site: str) -> str:
 
 def fold(s) -> str:
     """Same normalisation as the matcher's code checks (scriptgen.fold; kept here to avoid a cycle)."""
-    return " ".join(str(s or "").split()).casefold()
+    return " ".join(normalize_number_signs(str(s or "")).split()).casefold()
 
 
 _STOP = set("the a an of to and on in what is for page its it from at with which go open find who whom".split())
@@ -156,7 +156,8 @@ def _lex(text: str) -> list[tuple[str, int, int]]:
 
 def _value_span(example: str, value: str) -> re.Match | None:
     pattern = value_match_pattern(str(value))
-    ms = list(re.finditer(pattern, " ".join(example.split()), re.I)) if pattern else []
+    ex = normalize_number_signs(" ".join(example.split()))
+    ms = list(re.finditer(pattern, ex, re.I)) if pattern else []
     return ms[0] if len(ms) == 1 else None
 
 
@@ -275,6 +276,7 @@ def _extract_slot(task_text: str, example: str, value: str, candidates: list[dic
 
 def _fill_detail(task_text: str, example: str, slots: dict) -> tuple[dict, list[tuple[int, int]]] | None:
     """Every slot's value and character span as the task asks it, or None when ambiguous/unanchored."""
+    task_text = normalize_number_signs(task_text)
     candidates = _candidate_spans(task_text)
     params, spans = {}, []
     for k, v in (slots or {}).items():
@@ -299,7 +301,7 @@ def _fill(task_text: str, example: str, slots: dict) -> dict | None:
 
 
 def _example_slot_spans(example: str, slots: dict) -> tuple[str, list[tuple[int, int]]] | None:
-    ex = " ".join((example or "").split())
+    ex = normalize_number_signs(" ".join((example or "").split()))
     spans = []
     for v in (slots or {}).values():
         m = _value_span(ex, str(v))

@@ -455,6 +455,14 @@ def test_ordering_cue_sequence_vetoes_intent_reuse(monkeypatch):
     assert hit is None
 
 
+def test_ordering_cues_stay_paired_with_their_sort_fields():
+    example = "List Mystery products by price ascending, rating descending"
+    same = "List Science products by price ascending, rating descending"
+    swapped = "List Science products by rating ascending, price descending"
+    assert same_static_cues(example, [_text_span(example, "Mystery")], same, [_text_span(same, "Science")])
+    assert not same_static_cues(example, [_text_span(example, "Mystery")], swapped, [_text_span(swapped, "Science")])
+
+
 def test_moved_host_numeric_value_does_not_match_inside_signed_number(monkeypatch, tmp_path):
     path = tmp_path / "shape.py"
     path.write_text("def run(page, params):\n    return None", encoding="utf-8")
@@ -483,6 +491,28 @@ def test_matcher_numeric_value_does_not_match_inside_signed_number():
     assert hit is None
 
 
+def test_numeric_value_does_not_match_inside_thousands_separator():
+    shape = {"key": "score", "shape": "rows above {threshold}", "slots": {"threshold": "500"},
+             "example_task": "Show rows where score is above 500"}
+    task = {"task": "Show rows where score is above 1,500"}
+    hit, _, _ = sg._check_match(task, [shape], {"key": "score", "params": {"threshold": "500"}, "reason": "test"})
+    assert hit is None
+    hit, params, _ = sg._check_match(task, [shape], {"key": "score", "params": {"threshold": "1,500"}, "reason": "test"})
+    assert hit is shape and params == {"threshold": "1,500"}
+
+
+@pytest.mark.parametrize("sign", ["−", "–"])
+def test_unicode_minus_binds_as_signed_number(sign):
+    shapes = [{"key": "sign", "shape": "rows above {threshold}", "slots": {"threshold": "-5"},
+               "example_task": "Show rows where score is above -5"}]
+    task_text = f"Show rows where score is above {sign}5"
+    hit, params = sg.template_fill(task_text, shapes)
+    assert hit and params == {"threshold": "-5"}
+    hit, params, _ = sg._check_match({"task": task_text}, shapes, {
+        "key": "sign", "params": {"threshold": "-5"}, "reason": "test"})
+    assert hit is shapes[0] and params == {"threshold": "-5"}
+
+
 def test_matcher_numeric_slot_with_trailing_prose_is_rejected():
     shape = {"key": "score", "shape": "rows above {threshold}", "slots": {"threshold": "20"},
              "example_task": "Show rows where score is above 20"}
@@ -500,6 +530,9 @@ def test_unquoted_slot_containing_operator_without_whitespace_is_rejected(monkey
     assert sg.template_fill(task, shapes) == (None, {})
     hit, _, _, _ = drift.intent_candidate({"task": task}, "example.test", shapes)
     assert hit is None
+    hit, _, _ = sg._check_match({"task": task}, shapes, {
+        "key": "condition", "params": {"condition": "price<cost"}, "reason": "test"})
+    assert hit is None
 
 
 def test_unquoted_slot_cannot_cross_sentence_boundary():
@@ -507,6 +540,9 @@ def test_unquoted_slot_cannot_cross_sentence_boundary():
                "example_task": "What does the book Dune cost?"}]
     task = "What does the book Dune. And for Emma cost?"
     assert sg.template_fill(task, shapes) == (None, {})
+    hit, _, _ = sg._check_match({"task": task}, shapes, {
+        "key": "title", "params": {"title": "Dune. And for Emma"}, "reason": "test"})
+    assert hit is None
 
 
 def test_excluding_shipping_vetoes_template_intent_and_matcher(monkeypatch):
@@ -527,7 +563,7 @@ def test_excluding_shipping_vetoes_template_intent_and_matcher(monkeypatch):
 
 
 @pytest.mark.parametrize("modifier", ["excluding shipping", "except shipping", "including shipping",
-                                      "plus shipping", "minus shipping"])
+                                      "plus shipping", "minus shipping", "+ shipping", "- shipping"])
 def test_exclusion_inclusion_and_plus_minus_modifiers_are_static_cues(modifier):
     example, task = "books under $20", f"books under $50 {modifier}"
     assert not same_static_cues(example, [_text_span(example, "$20")], task, [_text_span(task, "$50")])
