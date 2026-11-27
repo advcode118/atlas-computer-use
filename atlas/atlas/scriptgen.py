@@ -38,7 +38,7 @@ from concurrent.futures import FIRST_COMPLETED, Future, ThreadPoolExecutor, wait
 from pathlib import Path
 from urllib.parse import urlparse
 
-from . import compiled, drift, llm, lookup, siteprobe, store
+from . import compiled, drift, llm, lookup, siteprobe, store, wrapper
 from .actions import catalog
 from .codegen import classify
 from .runtime import forms_summary, run_script, site_of
@@ -1329,8 +1329,25 @@ def solve_script(task: dict, model: str, max_writes: int = 3, verify_model: str 
         tick("intent_lookup", t)
         if entry is None:
             return None
-        code = _code_of(entry["path"])
-        if not code.strip():
+        try:
+            source = Path(entry["path"]).read_text(encoding="utf-8")
+        except (OSError, UnicodeDecodeError, ValueError) as e:
+            out["errors"].append(f"intent {entry['key']} invalid: saved script unreadable: {e}")
+            return None
+        wrapped = wrapper.split(source)
+        if not wrapped.recognised:
+            why = wrapped.why or "plain script where a wrapped model-written script was required"
+            out["errors"].append(f"intent {entry['key']} invalid: {why}")
+            return None
+        code = wrapped.payload
+        try:
+            guard(code, task["task"])
+            original_site = src if mode == "host" else site
+            off = off_site_urls(code, original_site)
+            if off:
+                raise GuardError(f"URL(s) not on {original_site}: {off[:3]}")
+        except GuardError as e:
+            out["errors"].append(f"intent {entry['key']} invalid: guard: {e}")
             return None
         t = time.perf_counter()
         ok, sk, why = drift.preflight(task, entry, code, site, mode, src)
@@ -1343,6 +1360,9 @@ def solve_script(task: dict, model: str, max_writes: int = 3, verify_model: str 
             try:
                 new_code = drift.retarget(code, src, site)
                 guard(new_code, task["task"])
+                off = off_site_urls(new_code, site)
+                if off:
+                    raise GuardError(f"URL(s) not on {site}: {off[:3]}")
             except GuardError as e:
                 out["errors"].append(f"intent {entry['key']} retarget: {e}")
                 return None

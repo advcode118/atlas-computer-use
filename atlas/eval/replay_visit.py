@@ -18,8 +18,8 @@ ROOT = Path(__file__).resolve().parents[1]
 if str(ROOT) not in sys.path:
     sys.path.insert(0, str(ROOT))
 
-from atlas import store
-from atlas.scriptgen import execute, grounding
+from atlas import store  # noqa: E402
+from atlas.scriptgen import execute, grounding  # noqa: E402
 
 FIRST = ROOT / "eval" / "results" / "dev3_script_opus.jsonl"
 RERUN = ROOT / "eval" / "results" / "dev3_script_opus_rerun.jsonl"
@@ -53,7 +53,7 @@ def replay_one(task: dict) -> dict:
         return {"task_id": task["id"], "site": site, "kind": task["kind"], "visit": 2,
                 "replayed": False, "reason": "no saved script for this task",
                 "latency_s": round(time.perf_counter() - t0, 3), "llm_calls": 0, "correct": None}
-    res = execute(Path(path), key=site)
+    res = execute(Path(path), key=site, task=task["task"], site=site)
     why = grounding(res, site)
     run = {"answer": res.get("answer"), "scripts": [path], "last_run": res, "llm_calls": 0}
     from eval.dev3 import grade

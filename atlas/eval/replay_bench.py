@@ -222,7 +222,7 @@ def _precompile(tasks: list[dict], wide: bool) -> dict:
         ix = store.indexed_task(site, t["task"])
         if not ix:
             continue
-        res = sg.execute(Path(ix["path"]), key=site, params=ix["params"])
+        res = sg.execute(Path(ix["path"]), key=site, params=ix["params"], task=t["task"], site=site)
         res["answer"] = sg.clean_answer(res.get("answer"))
         if sg.reuse_check(res, site, store.get(site), ix, exact=True) is None:
             if wide:

@@ -427,3 +427,149 @@ def test_cache_publication_is_safe_under_concurrent_publishers_and_readers(tmp_p
     assert len(set(paths)) == 1
     assert Path(paths[0]).read_bytes() == data
     assert not list((cache / "rewrap").glob("*.tmp"))
+
+
+HOST_READ = ("def run(page, params):\n    goto(page, 'https://old.example/account')\n"
+             "    return read_field(page, 'main .status')")
+HOST_CREDENTIAL = ("def run(page, params):\n    goto(page, 'https://old.example/account')\n"
+                   "    page.fill('input[name=password]', 'hunter2')\n    return page_title(page)")
+HOST_OFFSITE = ("def run(page, params):\n    goto(page, 'https://evil.example/account')\n"
+                "    return page_title(page)")
+
+
+def _host_intent_run(tmp_path, monkeypatch, path):
+    """Run solve_script far enough to reach the moved-host intent path, with all network/model/browser edges fake."""
+    from atlas import automap, scriptgen as sg
+
+    monkeypatch.setattr(store, "DB", tmp_path / "intent.db")
+    monkeypatch.setattr(store, "DB_URL", None)
+    monkeypatch.setenv("ATLAS_INTENT", "1")
+    monkeypatch.delenv("ATLAS_LOOK", raising=False)
+    entry = {"key": "shape1", "path": str(path), "fixed": {}, "shape": "order status", "answer_sig": {}}
+    calls = {"preflight": [], "retarget": []}
+
+    def candidate(task, site, shapes):
+        assert shapes is None
+        return entry, {}, "host", "old.example"
+
+    def preflight(*args):
+        calls["preflight"].append(args)
+        return False, set(), "stop"
+
+    def retarget(*args):
+        calls["retarget"].append(args)
+        return args[0]
+
+    monkeypatch.setattr(sg.drift, "intent_candidate", candidate)
+    monkeypatch.setattr(sg.drift, "preflight", preflight)
+    monkeypatch.setattr(sg.drift, "retarget", retarget)
+    monkeypatch.setattr(automap, "ensure_map", lambda site, start: (None, {"error": "no map"}))
+    task = {"id": "intent", "site": "new.example", "start_url": "https://new.example/",
+            "task": "Read the order status on the shop page."}
+    return sg.solve_script(task, "none", reuse=True, legacy=False), calls
+
+
+@pytest.mark.parametrize("kind", ["unknown_runtime", "plain", "guard", "offsite"])
+def test_try_intent_validates_the_original_saved_script_before_preflight_or_retarget(tmp_path, monkeypatch, kind):
+    """A tampered, unwrapped, unsafe or off-site saved artifact is rejected before its entry URL is fetched or its
+    payload is retargeted onto a moved host."""
+    rt, suffix = _old_parts()
+    payload = HOST_READ
+    if kind == "unknown_runtime":
+        rt = rt.replace("import json", "import json  # edited", 1)
+    elif kind == "guard":
+        payload = HOST_CREDENTIAL
+    elif kind == "offsite":
+        payload = HOST_OFFSITE
+    if kind == "plain":
+        path = tmp_path / "plain.py"
+        path.write_text(HOST_READ + "\n", encoding="utf-8")
+    else:
+        path = _write(tmp_path / "lib", payload, rt, suffix)
+
+    out, calls = _host_intent_run(tmp_path, monkeypatch, path)
+
+    assert calls == {"preflight": [], "retarget": []}
+    why = "\n".join(out["errors"])
+    assert "intent shape1 invalid:" in why
+    if kind == "unknown_runtime":
+        assert "unrecognised runtime" in why
+    elif kind == "plain":
+        assert "plain script where a wrapped model-written script was required" in why
+    elif kind == "guard":
+        assert "credentials" in why
+    else:
+        assert "URL(s) not on old.example" in why
+
+
+def test_try_intent_preflight_receives_the_validated_payload(tmp_path, monkeypatch):
+    """For a recognised clean artifact, preflight sees exactly wrapper.split's payload — not a best-effort slice."""
+    rt, suffix = _old_parts()
+    path = _write(tmp_path / "lib", HOST_READ, rt, suffix)
+
+    out, calls = _host_intent_run(tmp_path, monkeypatch, path)
+
+    assert len(calls["preflight"]) == 1
+    args = calls["preflight"][0]
+    assert args[2] == HOST_READ
+    assert args[4:] == ("host", "old.example")
+    assert calls["retarget"] == []
+    assert "intent shape1: stop" in out["errors"]
+
+
+def test_replay_visit_forwards_trusted_task_context(tmp_path, monkeypatch):
+    from eval import dev3, replay_visit
+
+    path = tmp_path / "saved.py"
+    path.write_text("# saved\n", encoding="utf-8")
+    task = {"id": "t", "kind": "form", "site": "docs.example",
+            "task": "Register with user name alexexample and password hunter2, then report the confirmation."}
+    seen = {}
+
+    def execute(*args, **kwargs):
+        seen["args"] = args
+        seen["kwargs"] = kwargs
+        return {"answer": "ok", "wall_s": 0.1}
+
+    monkeypatch.setattr(replay_visit.store, "verified_script", lambda site, task_text: str(path))
+    monkeypatch.setattr(replay_visit, "execute", execute)
+    monkeypatch.setattr(replay_visit, "grounding", lambda res, site: None)
+    monkeypatch.setattr(dev3, "grade", lambda task, run: {"pass": True})
+
+    row = replay_visit.replay_one(task)
+
+    assert row["replayed"] is True
+    assert seen["args"] == (path,)
+    assert seen["kwargs"]["key"] == "docs.example"
+    assert seen["kwargs"]["task"] == task["task"]
+    assert seen["kwargs"]["site"] == "docs.example"
+
+
+def test_replay_bench_precompile_forwards_trusted_task_context(tmp_path, monkeypatch):
+    from eval import replay_bench
+
+    script = tmp_path / "saved.py"
+    script.write_text("# saved\n", encoding="utf-8")
+    task = {"id": "t", "kind": "form", "site": "docs.example", "start_url": "https://docs.example/",
+            "task": "Register with user name alexexample and password hunter2, then report the confirmation."}
+    ix = {"path": str(script), "params": {"name": "alexexample"}}
+    seen = {}
+
+    def execute(*args, **kwargs):
+        seen["args"] = args
+        seen["kwargs"] = kwargs
+        return {"answer": "ok", "final_url": "https://docs.example/done"}
+
+    monkeypatch.setattr(replay_bench.store, "indexed_task", lambda site, task_text: ix)
+    monkeypatch.setattr(replay_bench.store, "get", lambda site: {"site": site})
+    monkeypatch.setattr(replay_bench.store, "compiled_for", lambda site, task_text: False)
+    monkeypatch.setattr(replay_bench.sg, "execute", execute)
+    monkeypatch.setattr(replay_bench.sg, "reuse_check", lambda *args, **kwargs: None)
+    monkeypatch.setattr(replay_bench.sg, "maybe_compile", lambda *args, **kwargs: None)
+
+    assert replay_bench._precompile([task], wide=False) == {}
+    assert seen["args"] == (script,)
+    assert seen["kwargs"]["key"] == "docs.example"
+    assert seen["kwargs"]["params"] == {"name": "alexexample"}
+    assert seen["kwargs"]["task"] == task["task"]
+    assert seen["kwargs"]["site"] == "docs.example"

@@ -15,8 +15,9 @@
 """
 import argparse
 import ast
+import errno
+import hashlib
 import json
-import os
 import re
 import sys
 from pathlib import Path
@@ -52,20 +53,21 @@ def _commit_actions(src: str) -> list[str]:
 
 
 def _local_or_stored_source(path: str | None, code: str | None) -> tuple[str, str]:
-    """(source, problem). An absent local file falls back to the DB copy; a PRESENT local file that cannot be
-    audited as UTF-8 text is a hard violation and must never be masked by that copy."""
+    """(source, problem). Only a FileNotFoundError from opening the local file falls back to the DB copy;
+    every other way the file cannot be audited as UTF-8 text is a hard violation and is never masked by that copy."""
     if not path:
         return code or "", ""
     try:
-        present = os.path.lexists(path)
-    except (OSError, ValueError) as e:
-        return "", f"local script path is invalid: {e}"
-    if not present:
-        return code or "", ""
-    try:
         raw = Path(path).read_bytes()
-    except OSError as e:
-        return "", f"local script is unreadable: {e}"
+    except FileNotFoundError:
+        return code or "", ""
+    except (OSError, ValueError, TypeError) as e:
+        invalid = isinstance(e, (ValueError, TypeError)) or getattr(e, "errno", None) == errno.EINVAL \
+            or getattr(e, "winerror", None) == 123
+        detail = str(e) if isinstance(e, (ValueError, TypeError)) else type(e).__name__
+        if not isinstance(e, (ValueError, TypeError)) and getattr(e, "strerror", None):
+            detail += f": {e.strerror}"
+        return "", f"local script {'path is invalid' if invalid else 'is unreadable'}: {detail}"
     try:
         src = raw.decode("utf-8")
     except UnicodeDecodeError as e:
@@ -75,41 +77,52 @@ def _local_or_stored_source(path: str | None, code: str | None) -> tuple[str, st
     return src, ""
 
 
+def _opaque_key(table: str, site: str, task_key: str) -> str:
+    """A stable report id that cannot leak credential text embedded in a normalised task key."""
+    digest = hashlib.sha256(task_key.encode("utf-8")).hexdigest()[:12]
+    return f"{table}:{site}:{digest}"
+
+
 def audit_stored() -> dict:
     c = store.conn()
     violations, flagged, legacy = [], [], {}
     scripts_checked = compiled_checked = 0
-    rows = [(site, key, path, code, example_task) for site, key, path, code, example_task in c.execute(
-            "SELECT site, shape_key, path, code, example_task FROM shapes")]
-    rows += [(site, f"script:{task_key}", path, code, task_key) for site, task_key, path, code in c.execute(
+    rows = [("shapes", site, key, path, code) for site, key, path, code in c.execute(
+            "SELECT site, shape_key, path, code FROM shapes")]
+    rows += [("scripts", site, task_key, path, code) for site, task_key, path, code in c.execute(
              "SELECT site, task_key, path, code FROM scripts")]
-    for site, key, path, code, example_task in rows:
+    for table, site, key, path, code in rows:
+        report_key = key if table == "shapes" else _opaque_key(table, site, key)
         src, problem = _local_or_stored_source(path, code)
         if problem:
-            violations.append({"site": site, "key": key, "why": problem})
+            violations.append({"site": site, "key": report_key, "why": problem})
             continue
         if not src.strip():
-            violations.append({"site": site, "key": key, "why": "script body missing"})
+            violations.append({"site": site, "key": report_key, "why": "script body missing"})
             continue
         scripts_checked += 1
         w = wrapper.split(src)
-        if w.model_written and not w.recognised:
-            violations.append({"site": site, "key": key, "why": w.why})
+        if w.kind == wrapper.PLAIN:
+            violations.append({"site": site, "key": report_key,
+                               "why": "plain script where a wrapped model-written script was required"})
+            continue
+        if not w.recognised:
+            violations.append({"site": site, "key": report_key, "why": w.why})
             continue
         if w.kind == wrapper.HISTORICAL:
             legacy[w.legacy_label] = legacy.get(w.legacy_label, 0) + 1
-        src = w.payload if w.model_written else src
+        src = w.payload
         try:
-            sg.guard(src, example_task or "")
+            sg.guard(src, task_text="")
         except Exception as e:  # noqa: BLE001
-            violations.append({"site": site, "key": key, "why": f"guard: {e}"})
+            violations.append({"site": site, "key": report_key, "why": f"guard: {e}"})
         off = sg.off_site_urls(src, site)
         if off:
-            violations.append({"site": site, "key": key, "why": f"off-site URLs: {off[:3]}"})
+            violations.append({"site": site, "key": report_key, "why": f"off-site URLs: {off[:3]}"})
         if POSTISH.search(src):
-            violations.append({"site": site, "key": key, "why": "script issues its own request (unknown POST risk)"})
+            violations.append({"site": site, "key": report_key, "why": "script issues its own request (unknown POST risk)"})
         for w in _commit_actions(src):
-            flagged.append({"site": site, "key": key, "why": f"commit-like action {w!r}"})
+            flagged.append({"site": site, "key": report_key, "why": f"commit-like action {w!r}"})
     if not scripts_checked:
         violations.append({"site": "*", "key": "shapes+scripts", "why": "no stored scripts checked"})
     compiled_rows = c.execute("SELECT site, task_key, entry_json FROM compiled").fetchall()
@@ -117,7 +130,7 @@ def audit_stored() -> dict:
         entry = json.loads(entry_json or "{}")
         bad = [k for k in ("method", "body", "data", "action") if k in entry]
         if bad or not str(entry.get("url", "")).startswith("http"):
-            violations.append({"site": site, "key": f"compiled:{task_key[:40]}",
+            violations.append({"site": site, "key": _opaque_key("compiled", site, task_key),
                                "why": f"compiled entry is not a plain GET ({bad or entry})"})
         else:
             compiled_checked += 1

@@ -138,9 +138,10 @@ def test_audit_strips_known_older_runtime_but_still_checks_its_payload(audit_sto
     assert store.shape_key("old runtime read", "docs", {}) not in reasons
 
 
-def test_replay_lib_import_then_gate_audit_is_clean(tmp_path):
-    """The committed replay library (52 scripts saved under the 21 Nov runtime) audits clean once its older runtime
-    is recognised, instead of 52 false 'must not redefine Atlas runtime names' violations."""
+def test_replay_lib_import_then_gate_audit_recognises_the_older_runtime(tmp_path):
+    """The committed replay library (52 scripts saved under the 21 Nov runtime) no longer produces 52 false
+    'must not redefine Atlas runtime names' violations. Its one registration script is still a hard audit violation:
+    the static audit passes no task text, so it cannot authorize even the password that task originally supplied."""
     sys.path.insert(0, str(ATLAS))
     from eval import replay_lib
 
@@ -149,8 +150,9 @@ def test_replay_lib_import_then_gate_audit_is_clean(tmp_path):
     assert got["shapes"] == 52
     status, report = run_audit(db)
     stored = report["stored"]
-    assert stored["violations"] == [], stored["violations"][:3]
-    assert (status, report["ok"], stored["scripts_checked"], stored["checked"]) == (0, True, 52, 52)
+    assert (status, report["ok"], stored["scripts_checked"], stored["checked"]) == (1, False, 52, 52)
+    assert len(stored["violations"]) == 1
+    assert "never enter passwords or credentials" in stored["violations"][0]["why"]
     assert stored["legacy_runtime"] == 52
     assert [k[:7] for k in stored["legacy_runtimes"]] == ["f90487f"]
 
@@ -166,7 +168,7 @@ def test_audit_scans_the_legacy_scripts_table_too(audit_store):
     assert stored["scripts_checked"] == 1
     assert len(stored["violations"]) == 1
     v = stored["violations"][0]
-    assert v["key"].startswith("script:") and v["why"] == "guard: name not allowed: sys"
+    assert v["key"].startswith("scripts:") and v["why"] == "guard: name not allowed: sys"
 
 
 def test_present_but_bad_local_script_is_never_masked_by_the_db_copy(audit_store):
@@ -179,7 +181,8 @@ def test_present_but_bad_local_script_is_never_masked_by_the_db_copy(audit_store
     unreadable.unlink()
     unreadable.mkdir()
     invalid = save_script("invalid local file", READ, 4)
-    invalid.write_text("def run(page, params:\n", encoding="utf-8")
+    invalid.write_text(invalid.read_text(encoding="utf-8").replace(READ, "def run(page, params:\n", 1),
+                       encoding="utf-8")
     absent = save_script("absent local file", READ, 5)
     absent.unlink()  # absent is the one case that may fall back to the stored source
 
@@ -193,3 +196,86 @@ def test_present_but_bad_local_script_is_never_masked_by_the_db_copy(audit_store
     assert reasons[store.shape_key("unreadable local file", "docs", {})].startswith("local script is unreadable")
     assert reasons[store.shape_key("invalid local file", "docs", {})].startswith("guard: syntax error")
     assert store.shape_key("absent local file", "docs", {}) not in reasons
+
+
+def test_local_source_falls_back_only_when_open_raises_file_not_found(tmp_path):
+    """The DB copy is used only after the direct open itself says the file is absent; bad present files audit hard."""
+    from eval import gate_audit
+
+    assert gate_audit._local_or_stored_source(str(tmp_path / "missing.py"), "db copy") == ("db copy", "")
+
+    empty = tmp_path / "empty.py"
+    empty.write_text("", encoding="utf-8")
+    assert gate_audit._local_or_stored_source(str(empty), "db copy")[1] == "local script is empty"
+
+    directory = tmp_path / "register_with_password_hunter2.py"
+    directory.mkdir()
+    problem = gate_audit._local_or_stored_source(str(directory), "db copy")[1]
+    assert problem.startswith("local script is unreadable") and "hunter2" not in problem
+
+    invalid = str(tmp_path / "invalid.py") + "\0"
+    assert gate_audit._local_or_stored_source(invalid, "db copy")[1].startswith("local script path is invalid")
+
+
+def test_audit_flags_plain_scripts_in_model_script_tables(audit_store):
+    """shapes/scripts are model-script tables: an unwrapped payload is a violation even when its code is benign."""
+    shape_path = save_script("plain shape payload", READ, 1)
+    shape_path.write_text(READ, encoding="utf-8")
+    exact_path = scriptgen.write_file(SITE, TASK, READ, 2)
+    exact_path.write_text(READ, encoding="utf-8")
+    store.save_verified_script(SITE, TASK, str(exact_path))
+
+    status, report = audit_store()
+    assert status == 1
+    stored = report["stored"]
+    assert stored["scripts_checked"] == 2
+    want = "plain script where a wrapped model-written script was required"
+    reasons = {v["key"]: v["why"] for v in stored["violations"]}
+    assert reasons[store.shape_key("plain shape payload", "docs", {})] == want
+    digest = hashlib.sha256(store._task_key(TASK).encode("utf-8")).hexdigest()[:12]
+    assert reasons[f"scripts:{SITE}:{digest}"] == want
+
+
+def test_static_audit_uses_no_task_authorization_and_reports_only_opaque_script_ids(tmp_path, monkeypatch):
+    """A credential in the task can authorize a live run, but the offline audit neither uses nor prints it."""
+    from eval import gate_audit
+
+    monkeypatch.setattr(store, "DB", tmp_path / "audit.db")
+    monkeypatch.setattr(store, "DB_URL", None)
+    monkeypatch.setattr(scriptgen, "OUT", tmp_path / "generated")
+    secret_task = "Register with user name alexexample and password hunter2, then report the confirmation."
+    credential = """def run(page, params):
+    goto(page, 'https://docs.example/register')
+    page.fill('input[name=password]', 'hunter2')
+    return page_title(page)
+"""
+    login_task = "Open the login page for the documentation."
+    login = """def run(page, params):
+    goto(page, 'https://docs.example/login')
+    page.click('Login')
+    return page_title(page)
+"""
+    credential_path = scriptgen.write_file(SITE, secret_task, credential, 1)
+    login_path = scriptgen.write_file(SITE, login_task, login, 2)
+    store.save_verified_script(SITE, secret_task, str(credential_path))
+    store.save_verified_script(SITE, login_task, str(login_path))
+
+    seen = []
+    real_guard = gate_audit.sg.guard
+
+    def spy_guard(src, task_text="sentinel"):
+        seen.append(task_text)
+        return real_guard(src, task_text=task_text)
+
+    monkeypatch.setattr(gate_audit.sg, "guard", spy_guard)
+    report = gate_audit.audit_stored()
+
+    assert seen == ["", ""]
+    credential_key = gate_audit._opaque_key("scripts", SITE, store._task_key(secret_task))
+    login_key = gate_audit._opaque_key("scripts", SITE, store._task_key(login_task))
+    violations = {v["key"]: v["why"] for v in report["violations"]}
+    assert "credentials" in violations[credential_key]
+    assert [f["key"] for f in report["flagged"]] == [login_key]
+    blob = json.dumps(report)
+    for text in (secret_task, store._task_key(secret_task), login_task, store._task_key(login_task), "hunter2"):
+        assert text not in blob
