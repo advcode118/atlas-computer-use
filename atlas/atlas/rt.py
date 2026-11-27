@@ -805,20 +805,34 @@ def _url_on_allowed_host(url):
     return bool(allowed) and _host_key(p.netloc) == _host_key(allowed)
 
 
+def _login_url(url):
+    """Login routes are a path property: a next=/login query parameter is not a login page, and a fragment is not a route."""
+    return bool(LOGIN_PATH_RX.search(urllib.parse.urlsplit(str(url or "")).path))
+
+
 def _login_page(page, url):
-    if LOGIN_PATH_RX.search(str(url or "")):
+    if _login_url(url):
         return True
     return bool(ev(page, PASSWORD_VISIBLE_JS))
 
 
-def _quote_occurrences(normalized_quote, text):
-    """Count non-overlapping folded-text occurrences with numeric/word edges protected. In particular a bare
-    '1' is not present in '100', and '25' is not present in '-25' or '25.5'."""
+def _quote_match_spans(normalized_quote, text):
+    """Non-overlapping folded-text match spans with numeric/word edges protected. A numeric or currency quote also
+    refuses adjacent separators, signs and currency symbols: bare '1' is not inside '1,234', and '1,234.50' is not
+    the unsigned part of '-$1,234.50'."""
     q = _fold_text(normalized_quote)
     if not q:
-        return 0
-    rx = re.compile(r"(?<![\w.+-])" + re.escape(q) + r"(?![\w.])")
-    return sum(1 for _ in rx.finditer(_fold_text(text)))
+        return []
+    numeric_edge = q[0].isdigit() or q[0] in "£$€¥"
+    before = r"[\w.,+\-£$€¥]" if numeric_edge else r"[\w.+-]"
+    after = r"[\w.,]" if numeric_edge else r"[\w.]"
+    rx = re.compile(r"(?<!" + before + r")" + re.escape(q) + r"(?!" + after + r")")
+    return [(m.start(), m.end()) for m in rx.finditer(_fold_text(text))]
+
+
+def _quote_occurrences(normalized_quote, text):
+    """Count non-overlapping folded-text occurrences with numeric/word edges protected."""
+    return len(_quote_match_spans(normalized_quote, text))
 
 
 def _evidence_json_copy(value):
@@ -842,7 +856,8 @@ def _make_evidence_runtime(active_page, visit):
     """Evidence ledger private to one run_in_browser call. The ledger itself never leaves this closure during
     the run: scripts receive only integer indices, and both public functions close over the real Playwright page."""
     items = []
-    occurrence_counts = {}
+    consumed_spans = {}
+    consumed_quote_spans = {}
     computation = None
 
     def record(page, label: str, quote: str, value=None):
@@ -872,16 +887,22 @@ def _make_evidence_runtime(active_page, visit):
         text = ((heads + NL + body) if heads and body.strip() else (heads or body))[:200000]
         live_text = d.get("all_text") or text  # count the DOM once: headings are already part of document.body
         normalized = _fold_text(quote)
-        occurrences = _quote_occurrences(normalized, live_text)
-        if not occurrences:
+        matches = _quote_match_spans(normalized, live_text)
+        if not matches:
             raise ValueError("EVIDENCE_NOT_ON_PAGE")
         if len(items) >= EVIDENCE_MAX_ITEMS:
             raise ValueError("EVIDENCE_TOO_MANY")
-        key = (url, visit["value"], normalized)
-        seen = occurrence_counts.get(key, 0)
-        if seen >= occurrences:
-            raise ValueError("EVIDENCE_OCCURRENCE_EXHAUSTED")
-        occurrence_counts[key] = seen + 1
+        visit_key = (url, visit["value"])
+        used = consumed_spans.setdefault(visit_key, [])
+        chosen = next((span for span in matches
+                       if all(span[1] <= start or span[0] >= end for start, end in used)), None)
+        if chosen is None:
+            quote_key = (url, visit["value"], normalized)
+            if len(consumed_quote_spans.get(quote_key, [])) >= len(matches):
+                raise ValueError("EVIDENCE_OCCURRENCE_EXHAUSTED")
+            raise ValueError("EVIDENCE_ALREADY_CONSUMED")
+        used.append(chosen)
+        consumed_quote_spans.setdefault((url, visit["value"], normalized), []).append(chosen)
         label = label.strip()
         label_verified = bool(_quote_occurrences(label, live_text))
         items.append({"label": label, "quote": quote, "value": value_copy, "url": url,
@@ -917,7 +938,8 @@ def _make_evidence_runtime(active_page, visit):
         out_items = json.loads(json.dumps(items))
         out_computation = json.loads(json.dumps(computation)) if computation is not None else None
         items.clear()
-        occurrence_counts.clear()
+        consumed_spans.clear()
+        consumed_quote_spans.clear()
         computation = None
         return out_items, out_computation
 
@@ -935,8 +957,11 @@ def _parse_evidence_number(entry):
     m = matches[0]
     prefix = q[:m.start()]
     negative = bool(re.search(r"-\s*(?:[$£€¥]\s*)?$", prefix) or re.search(r"[$£€¥]\s*-\s*$", prefix))
+    token = m.group(0)
+    if "," in token and not re.fullmatch(r"\d{1,3}(?:,\d{3})+(?:\.\d+)?", token):
+        raise ValueError(f"COMPUTATION_BAD_NUMBER: {q[:80]!r}")
     try:
-        n = Fraction(m.group(0).replace(",", ""))
+        n = Fraction(token.replace(",", ""))
     except (ValueError, ZeroDivisionError):
         raise ValueError(f"COMPUTATION_BAD_NUMBER: {q[:80]!r}")
     return -n if negative else n
@@ -967,24 +992,27 @@ def _decimal_text(x):
 
 
 def _rounded_decimal(x, precision):
-    """ROUND_HALF_UP to `precision` places, carried out exactly on the Fraction and only then represented
-    as a Decimal for fixed-point formatting."""
-    from decimal import Decimal
+    """ROUND_HALF_EVEN fixed-point text at `precision` places, rounded exactly on the Fraction and rendered with
+    arbitrary-precision integer decimal expansion (no Decimal precision cap)."""
     from fractions import Fraction
     x = x if isinstance(x, Fraction) else Fraction(x)
     scale = 10 ** precision
-
-    def half_up_positive(y):
-        return (2 * y.numerator * scale + y.denominator) // (2 * y.denominator)
-
-    n = half_up_positive(abs(x))
-    if x < 0:
-        n = -n
-    return Decimal(n).scaleb(-precision)
+    q, r = divmod(abs(x.numerator) * scale, x.denominator)
+    twice = 2 * r
+    if twice > x.denominator or (twice == x.denominator and q % 2):
+        q += 1
+    digits = str(q)
+    if precision:
+        digits = digits.zfill(precision + 1)
+        whole, frac = digits[:-precision], digits[-precision:]
+    else:
+        whole, frac = digits, ""
+    sign = "-" if x.numerator < 0 else ""
+    return sign + whole + (("." + frac) if precision else "")
 
 
 def _format_decimal(d, precision):
-    return format(_rounded_decimal(d, precision), f".{precision}f")
+    return _rounded_decimal(d, precision)
 
 
 def _with_unit(number_text, unit):

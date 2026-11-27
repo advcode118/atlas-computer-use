@@ -67,6 +67,17 @@ class ComputedHandler(http.server.BaseHTTPRequestHandler):
             html = '<html><body><main><h1>Boundary</h1><div id="n">100</div></main></body></html>'
         elif path == "/boundary-negative":
             html = '<html><body><main><h1>Boundary</h1><div id="n">-25</div></main></body></html>'
+        elif path == "/boundarythousands":
+            html = '<html><body><main><h1>Boundary</h1><div id="n">1,234</div></main></body></html>'
+        elif path == "/boundarysignedthousands":
+            html = '<html><body><main><h1>Boundary</h1><div id="n">-$1,234.50</div></main></body></html>'
+        elif path == "/overlap":
+            html = '<html><body><main><h1>Overlap</h1><div class="total">Total $10.00</div></main></body></html>'
+        elif path == "/dollartwice":
+            html = ('<html><body><main><h1>Twice</h1><div class="price">$10.00</div>'
+                    '<div class="price">$10.00</div></main></body></html>')
+        elif path == "/results":
+            html = '<html><body><main><h1>Results ready</h1><p>Ordinary results page.</p></main></body></html>'
         elif path == "/once":
             html = '<html><body><main><h1>Once</h1><div class="price">£10.00</div></main></body></html>'
         elif path == "/headingonce":
@@ -318,7 +329,13 @@ def test_unverified_labels_never_reach_min_max_or_compare_answers():
 
 
 def test_numeric_quote_boundaries_are_enforced(computed_server):
-    for path, quote in (("/boundary100", "1"), ("/boundary-negative", "25")):
+    cases = (
+        ("/boundary100", "1"),
+        ("/boundary-negative", "25"),
+        ("/boundarythousands", "1"),
+        ("/boundarysignedthousands", "1,234.50"),
+    )
+    for path, quote in cases:
         result, _ = run_body(computed_server, f"""
         goto(page, {computed_server.url + path!r})
         record_evidence(page, 'boundary', {quote!r})
@@ -369,6 +386,31 @@ def test_evidence_occurrence_count_prevents_double_counting_but_allows_real_rows
     """, "record the same quote on two page visits")
     assert revisited["error"] is None
     assert revisited["answer"] == "£20.00"
+
+
+def test_overlapping_spans_cannot_fund_two_operands_but_distinct_rows_can(computed_server):
+    overlap, _ = run_body(computed_server, f"""
+    goto(page, {computed_server.url + '/overlap'!r})
+    row = page.locator('.total').inner_text()
+    a = record_evidence(page, 'total row', row)
+    b = record_evidence(page, 'price inside the same row', '$10.00')
+    return computed_answer('sum', [a, b], unit='$')
+    """, "use one total row as two operands")
+    assert overlap["answer"] is None
+    assert "EVIDENCE_ALREADY_CONSUMED" in overlap["error"]
+
+    twice, site = run_body(computed_server, f"""
+    goto(page, {computed_server.url + '/dollartwice'!r})
+    rows = page.locator('.price')
+    indices = []
+    for i in range(rows.count()):
+        indices.append(record_evidence(page, 'price row', rows.nth(i).inner_text()))
+    return computed_answer('sum', indices, unit='$')
+    """, "sum two identical dollar rows")
+    assert twice["error"] is None
+    assert twice["answer"] == "$20.00"
+    assert len(twice["evidence"]) == 2
+    assert sg.grounding(twice, site) is None
 
 
 def _reuse_result(op="count"):
@@ -429,6 +471,43 @@ def test_computed_binding_skips_and_invalidates_compiled_http(tmp_path, monkeypa
     assert sg._http_replay({"task": task_text}, site, None, {"answer_sig": sig}, {"errors": []}, lambda *a: None) is None
 
 
+def test_shape_reuse_persists_accepted_computation_contract(tmp_path, monkeypatch, computed_server):
+    site = activate_store(tmp_path, monkeypatch, computed_server)
+    script = tmp_path / "shape_script.py"
+    script.write_text("def run(page, params):\n    return '1'\n", encoding="utf-8")
+    shape_task = "How many books are listed in Mystery?"
+    task_text = "How many books are listed in Fantasy?"
+    shape_sig = sg.answer_sig("1")  # a pre-computed-answers shape signature: no evidence contract yet
+    key = store.save_shape(site, "count cheap mystery books in {section}", None, {"section": "Mystery"},
+                           str(script), shape_sig, shape_task)
+    store.save_compiled(site, task_text, {"url": computed_server.url + "/inventory", "answer": "1"})
+    assert store.compiled_for(site, task_text)
+
+    url = computed_server.url + "/inventory"
+
+    def fake_execute(path, key=None, params=None, timeout=90):
+        return {"answer": "1", "error": None, "final_url": url, "final_text": "inventory", "run_s": 0.1,
+                "evidence": [{"label": "cheap book", "quote": "Mystery of the Vale £10.00", "value": None,
+                              "url": url, "label_verified": True}],
+                "computation": {"op": "count", "evidence_indices": [0], "computed_value": 1,
+                                "formatted": "1", "unit": "", "precision": 2}}
+
+    def fake_verify(model, system, user, **kw):
+        assert system is sg.VERIFIER
+        return {"json": {"verdict": "pass", "answer_span": ""}, "text": "", "usd": 0.0, "latency_s": 0.01}
+
+    monkeypatch.setattr(sg, "execute", fake_execute)
+    monkeypatch.setattr(sg.llm, "call", fake_verify)
+    task = {"id": "shape-count", "site": site, "start_url": url, "task": task_text}
+    got = sg.solve_script(task, "fake", reuse=True)
+    assert got["reuse"] == "shape" and got["verified"] and got["shape_key"] == key
+
+    indexed = store.indexed_task(site, task_text)
+    assert indexed["answer_sig"]["requires_evidence"] is True
+    assert indexed["answer_sig"]["computation_op"] == "count"
+    assert store.compiled_for(site, task_text) is None
+
+
 def test_exact_host_provenance_rejects_sibling_subdomains(monkeypatch):
     monkeypatch.setenv("ATLAS_ALLOWED_HOST", "a.github.io")
     assert rt_impl._url_on_allowed_host("https://a.github.io/page")
@@ -453,10 +532,28 @@ def test_session_new_capture_and_login_final_url_are_rejected(computed_server):
     assert captured["answer"] is None
     assert "EVIDENCE_LOGIN_PAGE" in captured["error"]
 
+    fragmented, _ = run_body(computed_server, f"""
+    goto(page, {computed_server.url + '/session/new#email'!r})
+    record_evidence(page, 'session text', 'Session sign-in')
+    """, "record evidence on a session sign-in fragment")
+    assert fragmented["answer"] is None
+    assert "EVIDENCE_LOGIN_PAGE" in fragmented["error"]
+
     site = urlsplit(computed_server.url).netloc
     final_login = {"answer": "x", "error": None, "final_url": computed_server.url + "/session/new",
                    "final_text": "x"}
     assert "sign-in page" in sg.grounding(final_login, site)
+
+
+def test_login_query_parameter_does_not_make_results_page_a_login_page(computed_server):
+    result, site = run_body(computed_server, f"""
+    goto(page, {computed_server.url + '/results?next=/login'!r})
+    i = record_evidence(page, 'results heading', 'Results ready')
+    return computed_answer('count', [i])
+    """, "record evidence on a results page with a login handoff")
+    assert result["error"] is None
+    assert result["answer"] == "1"
+    assert sg.grounding(result, site) is None
 
 
 def test_signed_currency_ambiguous_quotes_and_exact_fraction_arithmetic():
@@ -470,6 +567,12 @@ def test_signed_currency_ambiguous_quotes_and_exact_fraction_arithmetic():
 
     with pytest.raises(ValueError, match="AMBIGUOUS_NUMERIC_QUOTE"):
         rt_impl._compute_operation("sum", [{"label": "sku", "quote": "SKU 42: $12.50"}])
+    with pytest.raises(ValueError, match="COMPUTATION_BAD_NUMBER"):
+        rt_impl._compute_operation("sum", [{"label": "bad grouping", "quote": "1,2"}])
+
+    huge_text = "12345678901234567890123456789"
+    formatted, raw = rt_impl._compute_operation("sum", [{"label": "huge", "quote": huge_text}], precision=2)
+    assert (formatted, raw) == (huge_text + ".00", huge_text)
 
     huge = 10 ** 28
     exact_entries = [{"label": "huge", "quote": str(huge)}, {"label": "one", "quote": "1"},

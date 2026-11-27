@@ -202,7 +202,8 @@ RT_PRIVATE = {"_DL_STATE", "_dl_finish", "_check_url", "_public_ip", "_resolve_p
               "_peer_check", "_CheckedHTTP", "_CheckedHTTPS", "_SafeRedirect", "_safe_name", "_sniff",
               "DOWNLOAD_MAX_BYTES", "DOWNLOAD_TIMEOUT_S", "DOWNLOAD_MAX_REDIRECTS", "DOWNLOAD_MAX_FILES",
               "_fold_text", "_netloc_of", "_host_key", "_allowed_host", "_url_on_allowed_host", "_login_page",
-              "_quote_occurrences", "_evidence_json_copy", "_make_evidence_runtime", "_parse_evidence_number",
+              "_login_url", "_quote_match_spans", "_quote_occurrences", "_evidence_json_copy",
+              "_make_evidence_runtime", "_parse_evidence_number",
               "_decimal_text", "_rounded_decimal", "_format_decimal", "_with_unit", "_operand_name",
               "_compute_operation", "LOGIN_PATH_RX", "PASSWORD_VISIBLE_JS", "NUMERIC_RX", "UNIT_ALLOWLIST",
               "EVIDENCE_MAX_ITEMS", "EVIDENCE_MAX_LABEL_CHARS", "EVIDENCE_MAX_QUOTE_CHARS", "COMMIT_GUARD_JS",
@@ -552,7 +553,7 @@ def evidence_error(res: dict, site: str) -> str | None:
         p = urlparse(url if isinstance(url, str) else "")
         if p.scheme not in ("http", "https") or not p.netloc or rt_impl._host_key(p.netloc) != want:
             return f"evidence entry {i} is not on an allowed host: {url}"
-        if rt_impl.LOGIN_PATH_RX.search(url):
+        if rt_impl._login_url(url):
             return f"evidence entry {i} is on a sign-in page"
         try:
             json.dumps(e.get("value"))
@@ -625,7 +626,7 @@ def grounding(res: dict, site: str) -> str | None:
     host = urlparse(res.get("final_url") or "").netloc
     if not host or rt_impl._host_key(host) != rt_impl._host_key(site):
         return f"ended off-site at {res.get('final_url')}"
-    if rt_impl.LOGIN_PATH_RX.search(res.get("final_url") or ""):
+    if rt_impl._login_url(res.get("final_url") or ""):
         return f"ended on a sign-in page at {res.get('final_url')}"
     why = evidence_error(res, site)
     if why:
@@ -1510,7 +1511,8 @@ def solve_script(task: dict, model: str, max_writes: int = 3, verify_model: str 
                 store.shape_used(site, entry["key"], True)
             if res.get("drift"):  # Fix 1: keep the pass, save the page kind actually seen
                 store.update_shape_template(site, entry["key"], res["drift"]["template_got"])
-            store.index_task(site, task["task"], entry["key"], params or {}, entry.get("answer_sig") or {})
+            accepted_sig = answer_contract_sig(entry.get("answer_sig") or {}, res)
+            store.index_task(site, task["task"], entry["key"], params or {}, accepted_sig)
         tick("store", t)
         return done() if finalize else out
 
