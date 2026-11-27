@@ -45,6 +45,12 @@ def main() -> None:
              if not args.ids or t["id"] in args.ids.split(",")]
     rows = []
     for t in tasks:
+        if t.get("kind") == "action":  # a write or login needs a person's go-ahead and Atlas has no step that asks
+            row = {"tool": "atlas", "task_id": t["id"], "shape": t["shape"], "kind": "action", "site": t["site"],
+                   "blocked": True, "reason": "needs human confirmation"}
+            rows.append(row)
+            print(json.dumps(row), flush=True)
+            continue
         had_map = bool(store.get(t["site"]))
         t0 = time.perf_counter()
         try:

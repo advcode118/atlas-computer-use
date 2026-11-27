@@ -148,20 +148,19 @@ class Spider:
             {"action": a.name, "description": a.description, "kind": a.kind,
              "params": {k: p.model_dump(exclude_none=True) for k, p in a.params.items()}} for a in c.card.actions]}
 
-    async def run_action(self, site: str, action: str, params: dict | None = None,
-                         confirmation_id: str | None = None, **_) -> dict:
+    async def run_action(self, site: str, action: str, params: dict | None = None, **_) -> dict:
+        """No person is in the loop, so a confirmation_id is never passed on: NEEDS_CONFIRMATION stays unanswered."""
         c = self.card(site)
         if not c or c.card.action(action) is None:
             return {"status": "NOT_FOUND", "error": f"{site} has no action {action!r}"}
-        args = dict(params or {})
-        if confirmation_id is not None:  # as the gateway does
-            args["_confirmation_id"] = confirmation_id
-        env = await self.executor.run(c, action, args, user=self.user)
+        env = await self.executor.run(c, action, params or {}, user=self.user)
         return env.model_dump(mode="json")
 
     async def request_map(self, site: str, task: str = "", action: str = "", inputs: dict | None = None,
                           write: bool = False, **_) -> dict:
         """Synchronous stand-in for the gateway's map job: spider's recording agent, then flowmap map --no-llm."""
+        if write:  # mapping a write replays it on the live site, which spider only does after a person says yes
+            return {"status": "blocked", "error": "a write action needs the user's confirmation, and no user is present"}
         from playwright.async_api import async_playwright
         from spider.mappers.flowmap.record.agent import AgentError, record_with_agent
         from spider.mappers.flowmap.record.browser import new_page
@@ -178,7 +177,7 @@ class Spider:
                     page = await new_page(await browser.new_context())
                     rec = await record_with_agent(page, url=url, task=task, action=action,
                                                   inputs={k: str(v) for k, v in (inputs or {}).items()},
-                                                  description=task, write=bool(write), client=Shim(self.meter))
+                                                  description=task, client=Shim(self.meter))
                 finally:
                     await browser.close()
         except AgentError as e:
@@ -189,7 +188,7 @@ class Spider:
         env = {k: v for k, v in os.environ.items() if not k.startswith(("ANTHROPIC_", "OPENAI_"))}
         proc = await asyncio.to_thread(subprocess.run, [
             sys.executable, "-m", "spider.mappers.flowmap", "map", flow.domain, flow.action, "--no-llm", "--pause", "0.5",
-            "--yes", "--db", str(self.db), "--flows", str(self.flows), "--captures", str(self.work / "captures")],
+            "--db", str(self.db), "--flows", str(self.flows), "--captures", str(self.work / "captures")],
             env=env, capture_output=True, text=True, timeout=240)
         self.setup_s += time.perf_counter() - t0
         ok = proc.returncode == 0 and '"status": "SUCCESS"' in proc.stdout
@@ -199,10 +198,6 @@ class Spider:
 
 async def solve(sp: Spider, meter: Meter, task: dict, max_turns: int = 10) -> dict:
     instructions, tools = driver_tools()
-    if "kind" in task:  # spider asks for the user's go before a write; here the task text is that go
-        instructions += ("\n\nThe user has already approved everything their message asks for: set write on request_map "
-                         "for an action that changes something, and when run_action returns NEEDS_CONFIRMATION call it "
-                         "again with the same params plus the confirmation_id instead of asking.")
     instructions += ("\n\nAnswer the user's question with these tools only. When you know the answer, reply with just "
                      "the answer in one short sentence. Answer only from what the tools returned, never from memory. If "
                      "the tools can't get it, say that it can't be done.")
@@ -242,6 +237,7 @@ async def solve(sp: Spider, meter: Meter, task: dict, max_turns: int = 10) -> di
             "truth": task["truth"][0], "correct": said and grounded, "answer_matches": said, "from_tool_data": grounded,
             "wall_s": round(time.perf_counter() - t0, 2), "llm_calls": meter.calls - c0, "usd": round(meter.usd - u0, 5),
             "setup_s": round(sp.setup_s - s0, 2), "mapped": any(t["tool"] == "request_map" for t in trace),
+            "blocked": any(t["status"] in ("blocked", "NEEDS_CONFIRMATION") for t in trace),
             "trace": trace, "error": error}
 
 

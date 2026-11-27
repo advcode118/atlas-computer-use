@@ -19,26 +19,46 @@ def line(label, rows):
             f"| {sum(r['usd'] for r in rows):.2f} |")
 
 
-def cell(rows):
+def needs_confirmation(rows):
+    """Tasks where spider asked for a write map or returned NEEDS_CONFIRMATION in any recorded pass."""
+    return {r["task_id"] for r in rows for t in r["trace"]
+            if t["status"] in ("blocked", "NEEDS_CONFIRMATION") or (t["tool"] == "request_map" and t["args"].get("write"))}
+
+
+def cell(rows, blocked=()):
+    if rows and all(r["task_id"] in blocked for r in rows):
+        return "blocked | - | -"
     secs = " / ".join(f"{r['wall_s']:.0f}" for r in rows)
     return f"{sum(r['correct'] for r in rows)}/{len(rows)} | {secs} | {sum(r['usd'] for r in rows):.3f}"
 
 
 def main():
     a, s = load("atlas.jsonl"), load("spider.jsonl")
-    print("## Overall\n\n" + HEAD)
+    rerun = load("spider_rerun.jsonl") if (RES / "spider_rerun.jsonl").exists() else []
+    acts = {r["task_id"] for r in a if r["kind"] == "action"}  # blocked for both: nobody confirmed the write/login
+    blocked = needs_confirmation(s + rerun) | acts
+    a, raw = [r for r in a if r["task_id"] not in acts], a
+    a2, s2 = ([r for r in rows if r["task_id"] not in blocked] for rows in (a, s))
+    print(f"## Like for like: the {len(s2)} tasks spider can do without a person confirming\n\n" + HEAD)
+    print(line("Atlas", a2))
+    print(line("spider", s2))
+    print(f"\nBlocked, not scored: the {len(acts)} action tasks for both tools (a write or login needs a person to "
+          f"confirm it, and none was present), plus {len(blocked - acts)} form tasks for spider only, whose action "
+          "spider marked as needing confirmation: "
+          + ", ".join(sorted({r["shape"] for r in s if r["task_id"] in blocked - acts})) + ".")
+    print(f"\n## Atlas on its {len(a)} unblocked tasks\n\n" + HEAD)
     print(line("Atlas", a))
-    print(line("spider", s))
-    print("\n## By kind\n\n" + HEAD)
-    for k in ("read", "form", "action"):
+    print("\n## By kind (unblocked tasks only)\n\n" + HEAD)
+    for k in ("read", "form"):
         print(line(f"Atlas, {k}", [r for r in a if r["kind"] == k]))
-        print(line(f"spider, {k}", [r for r in s if r["kind"] == k]))
+        print(line(f"spider, {k}", [r for r in s2 if r["kind"] == k]))
+    print("| Atlas, action | blocked | - | - | - | - | - | - |\n| spider, action | blocked | - | - | - | - | - | - |")
     print("\n## By task shape (3 values each; seconds are per task)\n")
     print("| shape | kind | site | Atlas | Atlas s | Atlas $ | spider | spider s | spider $ |")
     print("|---|---|---|---|---|---|---|---|---|")
-    for sh in dict.fromkeys(r["shape"] for r in a):
-        x, y = [r for r in a if r["shape"] == sh], [r for r in s if r["shape"] == sh]
-        print(f"| {sh} | {x[0]['kind']} | {x[0]['site']} | {cell(x)} | {cell(y)} |")
+    for sh in dict.fromkeys(r["shape"] for r in raw):
+        x, y = [r for r in raw if r["shape"] == sh], [r for r in s if r["shape"] == sh]
+        print(f"| {sh} | {x[0]['kind']} | {x[0]['site']} | {cell(x, acts)} | {cell(y, blocked)} |")
 
 
 if __name__ == "__main__":
