@@ -208,7 +208,7 @@ def test_legacy_observation_links_are_display_only_and_never_ground_hrefs(base, 
     return 1
 """,
     """def run(page, params):
-    for key in params:
+    for key in sorted(params):
         print(params[key])
     return 1
 """,
@@ -220,7 +220,8 @@ def test_dynamic_params_reads_keep_slots_reusable(code):
 
 def test_order_sensitive_positional_values_stay_fixed():
     for code in ("def run(page, params):\n    return list(params.values())\n",
-                 "def run(page, params):\n    return sorted(params.items())\n"):
+                 "def run(page, params):\n    return sorted(params.items())\n",
+                 "def run(page, params):\n    return [params[k] for k in params][0]\n"):
         params = {"origin": "Paris", "destination": "Tokyo"}
         assert sg.check_params(code, params, "Fly Paris to Tokyo") == ({}, params)
 
@@ -428,3 +429,11 @@ def test_astra_r1_regressions_pr3(base, generated):
 """
     assert sg.check_params(after_for, {"a": "Alpha", "b": "Beta"}, "Compare Alpha and Beta") == (
         {"b": "Beta"}, {"a": "Alpha"})
+
+    # 8. Deterministic href trim runs before href contract check in reuse_check.
+    trim_sig = {**sg.answer_sig(OUTBOUND), "requires_href": True,
+                "fix": {"wrap": None, "trim": ["Paper: ", ""], "verify_always": False}}
+    trimmed_res = {"answer": f"Paper: {OUTBOUND}", "error": None, "final_url": base + "/links",
+                   "final_text": f"Paper: {OUTBOUND}", "final_hrefs": [OUTBOUND]}
+    assert sg.reuse_check(trimmed_res, site, None, {"answer_sig": trim_sig}, exact=True) is None
+    assert trimmed_res["answer"] == OUTBOUND

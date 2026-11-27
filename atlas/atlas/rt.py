@@ -1415,6 +1415,18 @@ def run_in_browser(browser, run):
         except Exception:
             out["final_links"] = []
             out["final_hrefs"] = []
+            try:
+                if page.url != snap_url:
+                    out["final_snapshot_moved"] = True
+                    out["final_url"] = page.url
+                    out["final_text"] = ""
+                    out.pop("full_text", None)
+                    out["final_title"] = ""
+            except Exception:
+                out["final_snapshot_moved"] = True
+                out["final_text"] = ""
+                out.pop("full_text", None)
+                out["final_title"] = ""
         with __import__("contextlib").suppress(Exception):
             page.evaluate("() => 0")  # a round trip, so a pending __atlasCommitBlocked callback has been delivered
         if blocked:

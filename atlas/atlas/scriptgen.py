@@ -822,10 +822,9 @@ def check_params(code: str, params, task_text: str) -> tuple[dict, dict]:
         return set()
 
     def iterates_params_keys(node) -> bool:
-        if is_params(node) or params_call(node, {"keys"}):
-            return True
+        # Only order-independent key iteration (sorted(params) / sorted(params.keys())) is safe under sorted task_index replay.
         return (isinstance(node, ast.Call) and isinstance(node.func, ast.Name)
-                and node.func.id in {"list", "tuple", "set", "sorted"} and node.args
+                and node.func.id == "sorted" and node.args
                 and (is_params(node.args[0]) or params_call(node.args[0], {"keys"})))
 
     def scan_expr(node, scalar: dict[str, set[str]], iterable: dict[str, set[str]],
@@ -1248,7 +1247,7 @@ def reuse_check(res: dict, site: str, m: dict | None, entry: dict, exact: bool, 
     sig = entry.get("answer_sig") or {}
     fix = sig.get("fix") or {}
     defer_href = bool(verifier_next and fix.get("verify_always"))
-    contract_why = contract_mismatch(sig, res, defer_href=defer_href)
+    contract_why = contract_mismatch(sig, res, defer_href=True)
     if contract_why:
         return contract_why
     if not fix.get("verify_always") and not fixed:
@@ -1259,6 +1258,10 @@ def reuse_check(res: dict, site: str, m: dict | None, entry: dict, exact: bool, 
             res["fix_deferred"] = why
         elif why:
             return why
+    if not defer_href and not res.get("fix_deferred"):
+        href_why = _href_contract_mismatch(sig, res)
+        if href_why:
+            return href_why
     why = grounding(res, site)
     if why:
         return why
@@ -1889,6 +1892,7 @@ def patch_repair(task: dict, site: str, m: dict | None, entry: dict, params: dic
     run = run_fn or (lambda p, pa: execute(Path(p), key=site, params=pa))
     res2 = run(path, {**entry.get("fixed", {}), **params})
     res2["answer"] = clean_answer(res2.get("answer"))
+    raw_patched = dict(res2["answer"]) if isinstance(res2.get("answer"), dict) else res2.get("answer")
     why2 = reuse_check(res2, site, m, entry, exact=True, verifier_next=True)
     if why2 is not None:
         errs.append(f"patched run: {why2}")
@@ -1898,10 +1902,11 @@ def patch_repair(task: dict, site: str, m: dict | None, entry: dict, params: dic
         errs.append(f"patched run: verifier: {vj.get('reason', 'fail')}")
         return None
     apply_quote(res2, vj)
-    bad = verified_sig_check(entry, res2["answer"], exact=True)
+    bad = verified_sig_check(entry, res2["answer"], exact=True, res=res2)
     if bad is not None:
         errs.append(f"patched run: {bad}")
         return None
+    res2["_raw_patched_answer"] = raw_patched
     hard = hardcoded_values(code, new_code, params)
     if not shared:
         errs.append("patch made for a different task than the saved script's: answer kept, shared script not updated")
@@ -2038,12 +2043,13 @@ def solve_script(task: dict, model: str, max_writes: int = 3, verify_model: str 
         if not got:
             return None
         path, res2 = got
+        raw_patched = res2.pop("_raw_patched_answer", None)
         out["scripts"].append(str(path))
         out["patched"] = True
         if not shared:  # not indexed: this task's exact repeat must not replay the unpatched shared script
             return accept(res2, "patched")
         patched_entry = {**entry, "shape_code_sha": _file_sha(path)}
-        return accept(res2, "patched", patched_entry, {**entry.get("fixed", {}), **params})
+        return accept(res2, "patched", patched_entry, {**entry.get("fixed", {}), **params}, raw_answer=raw_patched)
 
     def try_intent(scope: str, shapes: list[dict] | None = None):
         """Fix 2: intent lookup with no match call. scope "site": a reworded task on this site; "host":
@@ -2078,7 +2084,7 @@ def solve_script(task: dict, model: str, max_writes: int = 3, verify_model: str 
             path = str(write_file(site, task["task"], new_code, "intent"))
         else:
             try:
-                guard(code, task["task"])
+                _guard_cached(path, task["task"])
             except GuardError as e:
                 out["errors"].append(f"intent {entry['key']} guard refused: {e}")
                 return None
@@ -2194,6 +2200,12 @@ def solve_script(task: dict, model: str, max_writes: int = 3, verify_model: str 
                 return got
         elif legacy:
             hit = store.verified_script(site, task["task"])
+            if hit and Path(hit).exists():
+                try:
+                    _guard_cached(hit, task["task"])
+                except GuardError as e:
+                    out["errors"].append(f"cached script guard refused: {e}")
+                    hit = None
             if hit and Path(hit).exists():
                 res = run(hit)
                 out["scripts"].append(hit)
