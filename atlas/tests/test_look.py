@@ -1,6 +1,7 @@
 import functools
 import http.server
 import json
+import os
 import threading
 import time
 from contextlib import nullcontext
@@ -9,6 +10,7 @@ from types import SimpleNamespace
 from urllib.parse import urlsplit
 
 import pytest
+from playwright.sync_api import sync_playwright
 
 from atlas import automap, escalation, look, scriptgen, store
 
@@ -47,6 +49,21 @@ def base():
         yield f"http://127.0.0.1:{server.server_port}"
         server.shutdown()
         worker.join()
+
+
+@pytest.fixture
+def browser():
+    with sync_playwright() as pw:
+        browser = pw.chromium.launch(headless=True)
+        yield browser
+        browser.close()
+
+
+@pytest.fixture
+def page(browser):
+    page = browser.new_page()
+    yield page
+    page.context.close()
 
 
 @pytest.fixture
@@ -93,6 +110,41 @@ def test_consent_and_hidden_link_ranking(task, monkeypatch, banner, dismissed):
     assert nav.last.links[0]["score"] > nav.last.links[-1]["score"]
     assert "not-the-fixture.invalid" not in calls[0][1]
     assert nav.last.summary()["a11y_chars"] <= 6000
+
+
+def test_look_does_not_dismiss_signin_dialog(page):
+    page.set_content("""
+        <div id="auth-wall" role="dialog" aria-modal="true" aria-label="Sign in"
+             style="position: fixed; inset: 10%; background: white; z-index: 10">
+          <form>
+            <label>Email <input type="email" name="email" autocomplete="username"></label>
+            <label>Password <input type="password" name="password" autocomplete="current-password"></label>
+            <button type="button" aria-label="Close"
+                    onclick="window.clicks=(window.clicks||[]).concat([this.textContent])">×</button>
+            <button onclick="window.clicks=(window.clicks||[]).concat([this.textContent])">Accept</button>
+            <button onclick="window.clicks=(window.clicks||[]).concat([this.textContent])">Sign in</button>
+          </form>
+        </div>
+        <main>Details behind the sign-in wall</main>
+    """)
+    assert not look.dismiss_overlays(page, time.monotonic() + 2)
+    assert page.locator("#auth-wall").is_visible()
+    assert page.evaluate("window.clicks || []") == []
+
+
+@pytest.mark.parametrize("label", ["Confirm Order", "Purchase", "Delete"])
+def test_look_does_not_click_commit_button_in_dialog(page, label):
+    page.set_content(f"""
+        <div id="commit-dialog" role="dialog" aria-modal="true" aria-label="Review"
+             style="position: fixed; inset: 10%; background: white; z-index: 10">
+          <p>This action cannot be undone.</p>
+          <button type="button" onclick="window.clicks=(window.clicks||[]).concat([this.textContent])">{label}</button>
+        </div>
+        <main>Details behind the commit dialog</main>
+    """)
+    assert not look.dismiss_overlays(page, time.monotonic() + 2)
+    assert page.locator("#commit-dialog").is_visible()
+    assert page.evaluate("window.clicks || []") == []
 
 
 @pytest.mark.parametrize("hops,calls,expected", [(1, 4, (1, 2)), (3, 1, (1, 1)), (0, 4, (0, 1))])
@@ -191,14 +243,28 @@ def test_time_budget_bounds_wait_for_model(task, script_env, monkeypatch):
             assert returned.wait(2)
 
 
+def export_root(path):
+    if os.name != "nt":
+        return path
+
+    class WindowsExportRoot(type(Path())):
+        def joinpath(self, *parts):
+            return super().joinpath(*(str(part).replace(":", "_") for part in parts))
+
+        def __truediv__(self, part):
+            return self.joinpath(part)
+
+    return WindowsExportRoot(path)
+
+
 @pytest.fixture
 def script_env(task, tmp_path, monkeypatch):
     monkeypatch.setenv("ATLAS_LOOK", "1")
     monkeypatch.setenv("ATLAS_WRITES_PARALLEL", "1")
     monkeypatch.setenv("ATLAS_INTENT", "0")
     monkeypatch.setattr(store, "DB", tmp_path / "atlas.db")
-    monkeypatch.setattr(store, "EXPORT", tmp_path / "maps")
-    monkeypatch.setattr(scriptgen, "OUT", tmp_path / "generated")
+    monkeypatch.setattr(store, "EXPORT", export_root(tmp_path / "maps"))
+    monkeypatch.setattr(scriptgen, "OUT", export_root(tmp_path / "generated"))
     monkeypatch.setattr(scriptgen.drift, "entry_fingerprint", lambda *args: ["fixture"])
     monkeypatch.setattr(scriptgen.siteprobe, "probe", lambda _: {"verdict": "ok"})
     site = scriptgen.site_of(task)
@@ -407,7 +473,7 @@ def test_escalation_record_removes_url_details_and_private_evidence(task, base, 
     site, records = script_env
     if signed_in:
         task["auth_state"] = "fixture-member"
-        monkeypatch.setattr(store, "EXPORT_PRIVATE", tmp_path / "private-maps")
+        monkeypatch.setattr(store, "EXPORT_PRIVATE", export_root(tmp_path / "private-maps"))
         active = store.get(site)
         site = scriptgen.site_of(task)
         store.activate(site, store.save(site, {**active, "site": site}, None, [], 0.0))

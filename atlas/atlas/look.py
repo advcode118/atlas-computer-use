@@ -34,6 +34,116 @@ _CONSENT = (
     "#CybotCookiebotDialogBodyLevelButtonLevelOptinAllowAll, #CybotCookiebotDialogBodyButtonAccept",
 )
 _CONSENT_NAME = re.compile(r"^\s*(accept|reject|decline|allow)( all( cookies)?| cookies)\s*$", re.I)
+_MODAL_HELPERS = r"""  const AUTH = /\b(?:sign[\s-]*in|log[\s-]*in|login|password|passcode|credentials?|authenticate|authentication)\b/i;
+  const norm = x => (typeof x === 'string' ? x : '').replace(/\s+/g, ' ').trim().slice(0, 200);
+  const visible = e => {
+    const style = getComputedStyle(e);
+    const rect = e.getBoundingClientRect();
+    return !!e.getClientRects().length && !!(rect.width || rect.height) &&
+      style.visibility !== 'hidden' && style.display !== 'none' && style.opacity !== '0';
+  };
+  const labels = c => {
+    const root = c.getRootNode();
+    const labelled = norm(c.getAttribute('aria-labelledby')).split(/\s+/)
+      .map(id => root.getElementById(id)?.textContent || '').join(' ');
+    return [c.innerText, c.value, c.getAttribute('aria-label'), labelled, c.getAttribute('title'), c.getAttribute('alt')]
+      .map(norm).filter(Boolean);
+  };
+  const inputType = input => (input.getAttribute('type') || 'text').toLowerCase();
+  const dataEntry = input => !/^(hidden|button|submit|reset|checkbox|radio|file|image|range|color)$/.test(inputType(input));
+  const credentialish = input => {
+    const attrs = ['name', 'id', 'autocomplete', 'aria-label', 'placeholder']
+      .map(name => input.getAttribute(name) || '').join(' ');
+    const text = [attrs, ...Array.from(input.labels || []).map(label => label.textContent)].map(norm).join(' ');
+    return inputType(input) === 'password' ||
+      /(?:user(?:name)?|log[\s-]*in|sign[\s-]*in|pass(?:word|code)?|credential|auth)/i.test(text);
+  };
+  const authWall = dialog => {
+    const inputs = Array.from(dialog.querySelectorAll('input,textarea'));
+    if (inputs.some(credentialish)) return true;
+    const fields = inputs.filter(input => dataEntry(input) && (visible(input) || inputType(input) === 'password'));
+    if (!fields.length) return false;
+    const controls = Array.from(dialog.querySelectorAll('button,[role=button],input[type=button],input[type=submit]'));
+    const evidence = [dialog.innerText, dialog.getAttribute('aria-label'), ...controls.flatMap(labels)].map(norm).join(' ');
+    return AUTH.test(evidence);
+  };
+"""
+_DISMISS_MODAL = (r"""() => {
+  const COMMIT = /(^|[^a-z])(confirm[\s_-]*(and|&)[\s_-]*pay|confirm[\s_-]+(my[\s_-]+)?(booking|reservation|order|purchase|payment)|complete[\s_-]+(my[\s_-]+)?(booking|reservation|order|purchase|payment)|place[\s_-]+(my[\s_-]+)?(order|booking)|pay[\s_-]+now|pay[\s_-]+[£$€]\s?\d|buy[\s_-]+now|(proceed|continue|go)[\s_-]+to[\s_-]+(checkout|check out|payment)|check[\s-]?out(?![\s-]*(date|day|time|from|on|in)\b)|submit[\s_-]+(order|booking|reservation|payment))([^a-z]|$)/i;
+  const COMMIT_EXACT = /^\W*(confirm|pay)\W*$/i;
+  const DESTRUCTIVE = /\b(?:delete|erase|remove|destroy|irreversible|purchase|order|payment|submit|confirm|agree|accept|book|booking|reserve|reservation|checkout|buy|pay)\b|\bcheck\s*out\b|\bcancel\s+(?:order|booking|reservation|subscription)\b/i;
+  const SAFE_EXACT = /^(?:×|✕|close|dismiss|no\s*,?\s*thanks|not\s+now|skip|maybe\s+later|got\s+it|continue\s+to\s+(?:the\s+)?site)[.!?…]*$/i;
+  const SAFE_QUALIFIED = /^(?:close|dismiss)(?:\s+(?:the\s+|this\s+)?(?:dialog|modal|popup|pop-up|window|message|notice|notification|newsletter|alert|offer|overlay|panel|drawer|banner|welcome))[.!?…]*$/i;
+""" + _MODAL_HELPERS + r"""  const unsafeActivation = c => {
+    if (c.tagName === 'A') {
+      const href = norm(c.getAttribute('href'));
+      if (!href.startsWith('#') || c.target.toLowerCase() === '_blank') return true;
+    }
+    const form = c.closest('form') || c.form;
+    if (!form) return false;
+    const type = (c.getAttribute('type') || (c.tagName === 'BUTTON' ? 'submit' : '')).toLowerCase();
+    const submits = c.tagName === 'BUTTON' ? type !== 'button' && type !== 'reset' : type === 'submit' || type === 'image';
+    const method = (c.getAttribute('formmethod') || form.getAttribute('method') || 'get').toLowerCase();
+    if (!submits) return false;
+    return method !== 'dialog' || !c.closest('dialog');
+  };
+  const blocking = dialog => {
+    if (!visible(dialog)) return false;
+    if (dialog.tagName === 'DIALOG' && dialog.open) return true;
+    if ((dialog.getAttribute('aria-modal') || '').toLowerCase() === 'true') return true;
+    return (dialog.getAttribute('role') || '').toLowerCase() === 'dialog';
+  };
+  const dialogs = Array.from(new Set(document.querySelectorAll('dialog[open],[role=dialog i],[aria-modal=true i]')))
+    .filter(blocking);
+  let escapeDialog = null;
+  let authPresent = false;
+  const unsafeNames = control => labels(control)
+    .some(name => COMMIT.test(name) || COMMIT_EXACT.test(name) || DESTRUCTIVE.test(name));
+  for (const dialog of dialogs) {
+    if (authWall(dialog)) {
+      authPresent = true;
+      continue;
+    }
+    const controls = Array.from(dialog.querySelectorAll(
+      'button,[role=button],a[href],input[type=button],input[type=submit],input[type=reset],input[type=image]'));
+    for (const control of controls) {
+      if (!visible(control) || control.hasAttribute('disabled') || control.getAttribute('aria-disabled') === 'true' ||
+          control.hasAttribute('data-atlas-dismiss-candidate')) continue;
+      const names = labels(control);
+      if (!names.length || unsafeNames(control)) continue;
+      if (!names.some(name => SAFE_EXACT.test(name) || SAFE_QUALIFIED.test(name)) || unsafeActivation(control)) continue;
+      control.setAttribute('data-atlas-dismiss-candidate', '1');
+      return {action: 'click', label: names[0]};
+    }
+    if (dialog.tagName === 'DIALOG' && !dialog.hasAttribute('data-atlas-escape-tried') && !escapeDialog &&
+        !controls.some(unsafeNames)) {
+      escapeDialog = dialog;
+    }
+  }
+  if (escapeDialog && !authPresent) {
+    escapeDialog.setAttribute('data-atlas-escape-tried', '1');
+    return {action: 'escape'};
+  }
+  return {action: 'none', auth: dialogs.some(authWall)};
+}""")
+_DISMISSAL_GONE = (r"""() => {
+  const selector = 'dialog[open],[role=dialog i],[aria-modal=true i]';
+  const control = document.querySelector('[data-atlas-dismiss-candidate]');
+  const dialog = control ? control.closest(selector) : document.querySelector('[data-atlas-escape-tried]');
+""" + _MODAL_HELPERS + r"""  return !dialog || !visible(dialog);
+}""")
+_NON_CONSENT_MODAL = (r"""button => {
+  const selector = 'dialog[open],[role=dialog i],[aria-modal=true i]';
+  let dialog = button.closest(selector);
+  if (!dialog) return false;
+""" + _MODAL_HELPERS + r"""  for (; dialog; dialog = dialog.parentElement ? dialog.parentElement.closest(selector) : null) {
+    if (authWall(dialog)) return true;
+    if (!visible(dialog)) continue;
+    const text = [dialog.innerText, dialog.getAttribute('aria-label'), dialog.id, dialog.getAttribute('class')].join(' ');
+    if (!/(cookie|consent|privacy|gdpr)/i.test(text)) return true;
+  }
+  return false;
+}""")
 _EXPAND_NAV = r"""async (body, milliseconds) => {
     const scope = 'nav,aside,[role=tree],[role=navigation]';
     const pause = ms => new Promise(resolve => setTimeout(resolve, ms));
@@ -232,12 +342,43 @@ def dismiss_consent(page, deadline):
         try:
             for i in range(min(group.count(), 8)):
                 button = group.nth(i)
-                if button.is_visible():
+                if button.is_visible() and not button.evaluate(_NON_CONSENT_MODAL):
                     button.click(timeout=min(700, _timeout(deadline)))
                     return True
         except (Error, TimeoutError):
             continue
     return False
+
+
+def dismiss_modals(page, deadline):
+    dismissed = False
+    for _ in range(2):
+        try:
+            result = page.evaluate(_DISMISS_MODAL)
+        except (Error, TimeoutError):
+            break
+        action = result.get("action") if isinstance(result, dict) else None
+        try:
+            if action == "click":
+                page.locator("[data-atlas-dismiss-candidate]").nth(0).click(timeout=min(700, _timeout(deadline)))
+            elif action == "escape":
+                page.keyboard.press("Escape")
+            else:
+                break
+        except (Error, TimeoutError):
+            break
+        try:
+            page.wait_for_timeout(75)
+            if page.evaluate(_DISMISSAL_GONE):
+                dismissed = True
+        except Error:
+            pass
+    return dismissed
+
+
+def dismiss_overlays(page, deadline):
+    dismissed = dismiss_modals(page, deadline)
+    return dismiss_consent(page, deadline) or dismissed
 
 
 @dataclass
@@ -424,7 +565,7 @@ class Navigator:
             if auth.LOGIN_URL.search(urlsplit(page.url).path):
                 self.needs_sign_in = True
                 return None
-            dismissed = dismiss_consent(page, page_deadline)
+            dismissed = dismiss_overlays(page, page_deadline)
             body = page.locator("body")
             expand_nav(body, page_deadline)
             if not _host_url(page.url, self.host):
