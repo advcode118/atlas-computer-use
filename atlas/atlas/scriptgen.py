@@ -43,6 +43,10 @@ from .actions import catalog
 from .codegen import classify
 from .runtime import forms_summary, run_script, site_of
 from .sites import registrable
+from .tasktext import (
+    currency_unit, lex, normalize_number_signs, same_static_cues, slot_span_ok, slot_value_kind,
+    unique_value_spans, value_match_pattern,
+)
 
 ROOT = Path(__file__).resolve().parent.parent
 RT = (Path(__file__).parent / "rt.py").read_text(encoding="utf-8")
@@ -433,7 +437,7 @@ def observe_text(res: dict, limit: int = 6000) -> str:
 
 
 def fold(s) -> str:
-    return " ".join(str(s or "").split()).casefold()
+    return " ".join(normalize_number_signs(str(s or "")).split()).casefold()
 
 
 MAX_FIELDS = 12
@@ -890,24 +894,145 @@ def verify_batch(items: list[tuple[dict, dict]], model: str, spend=None, limit: 
     return out
 
 
-def _slot_regex(example: str, slots: dict) -> re.Pattern | None:
-    """The example task with each slot value replaced by a group: 'What does {title} cost?' style wording."""
-    ex = " ".join(example.split())
+# Words, numbers, operators and identifiers carry the template. Quote style is deliberately not part of
+# the match; slot spans are copied back from the original task by character offsets.
+MAX_SLOT_TOKENS = 12
+MAX_TEMPLATE_TOKENS = 200
+
+
+def _lex_tokens(text: str) -> list[tuple[str, int, int]]:
+    """(canonical token, start, end) for the meaningful tokens of a task, ignoring quote style."""
+    return lex(text)
+
+
+def _slot_value_kind(text: str) -> str:
+    return slot_value_kind(text)
+
+
+_MONTHS = {"january", "february", "march", "april", "may", "june", "july", "august",
+           "september", "october", "november", "december", "jan", "feb", "mar", "apr",
+           "jun", "jul", "aug", "sep", "sept", "oct", "nov", "dec"}
+
+
+def _slot_compatible(example: str, value: str) -> bool:
+    """Same value family as the example slot. Numeric units and identifier labels are not interchangeable."""
+    kind, got = _slot_value_kind(example), _slot_value_kind(value)
+    if kind == "text":
+        return True
+    if got != kind:
+        return False
+    if kind == "currency":
+        return currency_unit(example) == currency_unit(value)
+    if kind == "identifier":
+        a = re.findall(r"[A-Za-z]+", example.casefold())
+        b = re.findall(r"[A-Za-z]+", value.casefold())
+        return (a and all(x in _MONTHS for x in a) and len(a) == len(b)
+                and all(x in _MONTHS for x in b)) or a == b
+    return True
+
+
+def _slot_spans(example: str, slots: dict) -> list[tuple[int, int, str]] | None:
+    """The one character span each example slot value occupies. Repeats/overlaps are ambiguous, never guessed."""
+    ex = normalize_number_signs(" ".join(example.split()))
     spans = []
-    for k, v in slots.items():
-        i = ex.casefold().find(" ".join(v.split()).casefold())
-        if i < 0:
+    for k, v in (slots or {}).items():
+        pattern = value_match_pattern(str(v))
+        if not pattern:
             return None
-        spans.append((i, i + len(" ".join(v.split())), k))
+        ms = list(re.finditer(pattern, ex, re.I))
+        if len(ms) != 1:
+            return None
+        spans.append((ms[0].start(), ms[0].end(), k))
     spans.sort()
     if any(a[1] > b[0] for a, b in zip(spans, spans[1:])):
         return None
-    pat, last = "", 0
-    for i, j, k in spans:
-        pat += re.escape(ex[last:i]).replace(r"\ ", r"\s+") + f"(?P<{re.sub(r'[^A-Za-z0-9_]', '_', k)}>.+?)"
-        last = j
-    pat += re.escape(ex[last:]).replace(r"\ ", r"\s+")
-    return re.compile(r"\s*" + pat + r"\s*", re.I | re.S)
+    return spans
+
+
+def _example_pattern(example: str, slots: dict) -> list[tuple[str | None, str]] | None:
+    """Token sequence of the example task with each slot replaced by a marker: (slot name | None, literal)."""
+    ex = " ".join(example.split())
+    spans = _slot_spans(ex, slots)
+    if spans is None:
+        return None
+    tokens = _lex_tokens(ex)
+    owner_of = {}
+    for a, b, k in spans:
+        inside = [i for i, (_, start, end) in enumerate(tokens) if start >= a and end <= b]
+        if not inside or any(i in owner_of for i in inside):
+            return None
+        owner_of.update({i: k for i in inside})
+    pattern = []
+    for i, (lit, _, _) in enumerate(tokens):
+        owner = owner_of.get(i)
+        if owner and pattern and pattern[-1][0] == owner:
+            continue  # all tokens of one multi-word value form one wildcard
+        pattern.append((owner, _slot_value_kind((slots or {}).get(owner, "")) if owner else lit))
+    if any(a[0] and b[0] for a, b in zip(pattern, pattern[1:])):
+        return None  # adjacent slots have no deterministic boundary
+    if not any(owner is None for owner, _ in pattern):
+        return None  # no static question wording anchors the shape
+    return pattern if {k for k, _ in pattern if k} == set(slots or {}) else None
+
+
+def _template_extract_detail(pattern: list[tuple[str | None, str]], task_text: str,
+                             slots: dict) -> tuple[dict | None, list[tuple[int, int]]]:
+    """The unique full token-sequence parse, plus each slot's character span in the task."""
+    if not pattern:
+        return None, []
+    task_text = normalize_number_signs(task_text)
+    tokens = _lex_tokens(task_text)
+    if len(pattern) > MAX_TEMPLATE_TOKENS or len(tokens) > MAX_TEMPLATE_TOKENS:
+        return None, []
+    n = len(tokens)
+    counts = [[0] * (n + 1) for _ in range(len(pattern) + 1)]
+    counts[len(pattern)][n] = 1
+    for pi in range(len(pattern) - 1, -1, -1):
+        owner, lit = pattern[pi]
+        row, nxt = counts[pi], counts[pi + 1]
+        for ti in range(n + 1):
+            if owner is None:
+                row[ti] = nxt[ti + 1] if ti < n and tokens[ti][0] == lit else 0
+            else:
+                total = 0
+                for end in range(ti + 1, min(n, ti + MAX_SLOT_TOKENS) + 1):
+                    total = min(2, total + nxt[end])
+                    if total == 2:  # only uniqueness matters; do not enumerate exponential equivalent parses
+                        break
+                row[ti] = total
+
+    if counts[0][0] != 1:
+        return None, []
+    params, spans = {}, []
+    pi = ti = 0
+    while pi < len(pattern):
+        owner, lit = pattern[pi]
+        if owner is None:
+            if ti >= n or tokens[ti][0] != lit:
+                return None, []
+            pi, ti = pi + 1, ti + 1
+            continue
+        found = False
+        for end in range(ti + 1, min(n, ti + MAX_SLOT_TOKENS) + 1):
+            if counts[pi + 1][end] == 1:
+                start_char, end_char = tokens[ti][1], tokens[end - 1][2]
+                if not slot_span_ok(task_text, start_char, end_char):
+                    return None, []
+                params[owner] = task_text[start_char:end_char].strip()
+                spans.append((start_char, end_char))
+                pi, ti, found = pi + 1, end, True
+                break
+        if not found:
+            return None, []
+    if ti != n or set(params) != {k for k, _ in pattern if k}:
+        return None, []
+    ok = all(_slot_compatible(str((slots or {}).get(k, "")), v) for k, v in params.items())
+    return (params, spans) if ok else (None, [])
+
+
+def _template_extract(pattern: list[tuple[str | None, str]], task_text: str, slots: dict) -> dict | None:
+    """Exactly one full token-sequence match -> slot substrings copied from the task; anything else -> None."""
+    return _template_extract_detail(pattern, task_text, slots)[0]
 
 
 def template_fill(task_text: str, shapes: list[dict]) -> tuple[dict | None, dict]:
@@ -917,12 +1042,27 @@ def template_fill(task_text: str, shapes: list[dict]) -> tuple[dict | None, dict
     for s in shapes:
         if not s.get("slots"):
             continue
-        rx = _slot_regex(s["example_task"], s["slots"])
-        m = rx.fullmatch(task_text) if rx else None
-        if m:
-            names = {re.sub(r"[^A-Za-z0-9_]", "_", k): k for k in s["slots"]}
-            hits.append((s, {names[g]: v.strip() for g, v in m.groupdict().items()}))
+        example = " ".join((s["example_task"] or "").split())
+        example_spans = _slot_spans(example, s["slots"])
+        pattern = _example_pattern(example, s["slots"])
+        params, task_spans = _template_extract_detail(pattern, task_text, s["slots"]) if pattern else (None, [])
+        if params is not None and example_spans is not None:
+            cue_spans = [(a, b) for a, b, _ in example_spans]
+            if not same_static_cues(example, cue_spans, task_text, task_spans):
+                continue
+            hits.append((s, params))
     return hits[0] if len(hits) == 1 else (None, {})
+
+
+def _match_static_cues(task_text: str, hit: dict, params: dict) -> bool:
+    """The matcher may choose a shape only when its non-slot comparison/polarity cues are identical."""
+    example = " ".join((hit.get("example_task") or "").split())
+    example_spans = _slot_spans(example, hit.get("slots") or {})
+    task_parts = unique_value_spans(task_text, params.values())
+    if example_spans is None or task_parts is None:
+        return False
+    task_norm, task_spans = task_parts
+    return same_static_cues(example, [(a, b) for a, b, _ in example_spans], task_norm, task_spans)
 
 
 def _listing(shapes: list[dict]) -> str:
@@ -1007,7 +1147,21 @@ def _check_match(task: dict, shapes: list[dict], j: dict) -> tuple[dict | None, 
     bad = [k for k, v in params.items() if not isinstance(v, str) or not v.strip() or fold(v) not in fold(task["task"])]
     if bad:
         return None, {}, f"slot values not verbatim in the task: {bad}"
-    return hit, {k: v.strip() for k, v in params.items()}, j.get("reason") or ""
+    params = {k: normalize_number_signs(v.strip()) for k, v in params.items()}
+    bad_kind = [k for k, v in params.items()
+                if _slot_value_kind(str(hit["slots"].get(k, ""))) in {"currency", "number"}
+                and not _slot_compatible(str(hit["slots"].get(k, "")), v)]
+    if bad_kind:
+        return None, {}, f"slot values do not match the shape's value kind: {bad_kind}"
+    task_parts = unique_value_spans(task["task"], params.values())
+    if task_parts is None:
+        return None, {}, "slot values are not unique in the task"
+    task_norm, task_spans = task_parts
+    if any(not slot_span_ok(task_norm, start, end) for start, end in task_spans):
+        return None, {}, "slot values cross a quote, clause or comparison boundary"
+    if not _match_static_cues(task["task"], hit, params):
+        return None, {}, "comparison/polarity cues differ from the saved example"
+    return hit, params, j.get("reason") or ""
 
 
 def HTTP_ON() -> bool:
