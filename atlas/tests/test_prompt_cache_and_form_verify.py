@@ -162,7 +162,7 @@ class FormWorld:
     def execute(self, path, key=None, params=None, timeout=90):
         if Path(path) == self.shape_path:
             return {"answer": self.script_answer, "final_url": f"https://{SITE}{self.final_path}",
-                    "final_text": self.final_text, "error": None, "run_s": 0.01}
+                    "final_text": self.final_text, "error": None, "run_s": 0.01, "password_input": False}
         return {"answer": None, "final_url": f"https://{SITE}/catalogue/x/index.html", "final_text": "",
                 "error": "rewritten script failed", "run_s": 0.01}
 
@@ -302,7 +302,7 @@ def _form_only_case(monkeypatch, sig_answer, answer, site="babeljs.io", final_ur
         vals = answer.values() if isinstance(answer, dict) else [answer]
         final_text = " ".join(str(v) for v in vals)
     res = {"answer": answer, "final_url": final_url or "https://babeljs.io/docs/book",
-           "final_text": final_text, "error": None, **extra}
+           "final_text": final_text, "error": None, "password_input": False, **extra}
     monkeypatch.setattr(sg, "final_template", lambda m, url: "book")
     why = sg.sig_mismatch(entry["answer_sig"], res["answer"], exact=False)
     assert why
@@ -409,3 +409,162 @@ def test_lookup_tie_break_is_deterministic_before_the_cutoff(tmp_path, monkeypat
     pages, _ = lookup.search_pages("tie.example", "shared", k=1)
     assert [x["action"] for x in actions] == ["aa"]
     assert [x["url"] for x in pages] == ["https://a.example/"]
+
+
+@pytest.mark.parametrize("span", ["", "not on the page"])
+def test_verify_always_shape_reuse_rejects_empty_or_ungrounded_quote(tmp_path, monkeypatch, span):
+    """The shape branch has the exact branch's verify_always rule: no valid quote, no acceptance."""
+    saved_sig = {**sg.answer_sig("£47.82"), "fix": {"wrap": None, "verify_always": True}}
+    world = FormWorld(monkeypatch, tmp_path, span=span, script_answer="47.82 GBP",
+                      final_text="Tipping the Velvet Price: £47.82 (47.82 GBP) In stock", saved_sig=saved_sig)
+    got = world.solve()
+    assert world.calls == ["verify", "write"]
+    assert not got["verified"] and got["reuse"] != "shape"
+    assert any("missing, ungrounded, or mismatched quote span" in e for e in got["errors"])
+    assert "shape_form_verified" not in got
+
+
+def test_verify_always_shape_reuse_accepts_a_valid_verbatim_quote(tmp_path, monkeypatch):
+    saved_sig = {**sg.answer_sig("£47.82"), "fix": {"wrap": None, "verify_always": True}}
+    world = FormWorld(monkeypatch, tmp_path, span="£47.82", script_answer="47.82 GBP",
+                      final_text="Tipping the Velvet Price: £47.82 (47.82 GBP) In stock", saved_sig=saved_sig)
+    got = world.solve()
+    assert world.calls == ["verify"]
+    assert got["verified"] and got["reuse"] == "shape" and got["answer"] == "£47.82"
+
+
+def test_quote_identifies_preserves_decimal_points_and_signs():
+    assert sg._quote_identifies("£47.82", "47.82 GBP")
+    assert not sg._quote_identifies("$1.23", "$123")
+    assert not sg._quote_identifies("1.23", "123")
+    assert not sg._quote_identifies("-123", "123")
+    assert not sg._quote_identifies("-$123", "$123")
+
+
+def test_form_only_reuse_requires_explicitly_absent_password_input(monkeypatch):
+    assert _form_only_case(monkeypatch, "$5", "unknown", password_input=False)
+    assert not _form_only_case(monkeypatch, "$5", "unknown", password_input=None)
+    assert not _form_only_case(monkeypatch, "$5", "unknown", password_input=True)
+
+
+def test_missing_password_input_observation_stays_unknown(tmp_path):
+    from atlas.runtime import run_script
+
+    script = tmp_path / "obs.py"
+    script.write_text(
+        "import json\n"
+        "print('ATLAS_RESULT ' + json.dumps({'answer': 'x', 'error': None}))\n"
+        "print('ATLAS_OBS ' + json.dumps({'links': [], 'controls': []}))\n",
+        encoding="utf-8",
+    )
+    res = run_script(str(script), timeout=10)
+    assert res["answer"] == "x"
+    assert res["password_input"] is None
+
+
+def _first_write_case(tmp_path, monkeypatch, script_answer, final_text, span):
+    """One first write with a passing verifier whose answer_span is `span`."""
+    for var in ("ATLAS_HTTP", "ATLAS_PATCH", "ATLAS_INTENT", "ATLAS_SPEC", "ATLAS_MATCH_BATCH"):
+        monkeypatch.setenv(var, "0")
+    monkeypatch.delenv("ATLAS_LOOK", raising=False)
+    monkeypatch.setattr(store, "DB", tmp_path / "write.db")
+    monkeypatch.setattr(store, "DB_URL", None)
+    monkeypatch.setattr(sg, "OUT", tmp_path / "gen")
+    m = {"site": SITE, "base_url": f"https://{SITE}/", "version": 1, "templates": [],
+         "connectors": [], "site_actions": [], "pages": [], "links": []}
+    monkeypatch.setattr(store, "get", lambda site: m)
+    c = store.conn()
+    c.execute("INSERT INTO active VALUES (?, 1, 'now', 'test')", (SITE,))
+    c.commit()
+    calls = []
+
+    def call(model, system, user, **kw):
+        if system is sg.VERIFIER:
+            calls.append("verify")
+            j = {"verdict": "pass", "answer_span": span, "reason": "fake", "next": ""}
+        else:
+            calls.append("write")
+            j = {"shape": "page update date", "params": {},
+                 "code": "def run(page, params):\n    return page_title(page)"}
+        return {"json": j, "text": "", "usd": 0.001, "latency_s": 0.01}
+
+    def execute(path, key=None, params=None, timeout=90):
+        return {"answer": script_answer, "final_url": f"https://{SITE}/catalogue/x/index.html",
+                "final_text": final_text, "error": None, "run_s": 0.01, "password_input": False}
+
+    monkeypatch.setattr(sg.llm, "call", call)
+    monkeypatch.setattr(sg, "execute", execute)
+    task = {"id": "write-quote", "site": SITE, "start_url": f"https://{SITE}/",
+            "task": "When was the page updated?"}
+    return sg.solve_script(task, "fake", max_writes=1, reuse=False), calls
+
+
+def test_first_write_installs_verbatim_verifier_quote_instead_of_unreconciled_raw(tmp_path, monkeypatch):
+    """Different date forms of one value: the verified page span is indexed, never the unreconciled raw form."""
+    got, calls = _first_write_case(
+        tmp_path, monkeypatch, "27 Nov 2026", "Updated 27 Nov 2026. ISO date: 2026-11-27.", "2026-11-27")
+    assert calls == ["write", "verify"]
+    assert got["verified"] and got["answer"] == "2026-11-27"
+    shapes = store.shapes_for(SITE)
+    assert len(shapes) == 1
+    assert shapes[0]["answer_sig"]["fix"]["verify_always"] is True
+
+
+@pytest.mark.parametrize("span", ["", "not on the page"])
+def test_first_write_without_a_valid_verifier_quote_is_refused_and_not_indexed(tmp_path, monkeypatch, span):
+    got, calls = _first_write_case(
+        tmp_path, monkeypatch, "27 Nov 2026", "Updated 27 Nov 2026. ISO date: 2026-11-27.", span)
+    assert calls == ["write", "verify"]
+    assert not got["verified"] and got["answer"] is None
+    assert store.shapes_for(SITE) == []
+    assert any("missing or ungrounded quote span" in e for e in got["errors"])
+
+
+def test_dynamic_suffix_filters_blocked_site_actions(monkeypatch):
+    m = _cache_map()
+    m["site_actions"].append({
+        "name": "blocked_endpoint", "kind": "api", "description": "A blocked endpoint.",
+        "url_template": "/blocked?q={query}", "blocked": True,
+    })
+    hits = [{"action": "blocked_endpoint", "score": 2.0}, {"action": "site_search", "score": 1.0}]
+    monkeypatch.setattr(sg.lookup, "search", lambda site, text, k=8: (hits, 0.0))
+    monkeypatch.setattr(sg.lookup, "search_pages", lambda site, text, k=20: ([], 0.0))
+    ctx = sg.dynamic_map_context(m, "search for a book", "https://cachetest.example/kind_01/alpha")
+    assert "site_search" in ctx
+    assert "blocked_endpoint" not in ctx and "/blocked?q=" not in ctx
+
+
+def test_gate_audit_recognizes_exact_pre_pr_observation_footer(tmp_path, monkeypatch):
+    from eval import gate_audit
+
+    monkeypatch.setattr(store, "DB", tmp_path / "audit.db")
+    monkeypatch.setattr(store, "DB_URL", None)
+    monkeypatch.setattr(sg, "OUT", tmp_path / "generated")
+    code = "def run(page, params):\n    return page_title(page)\n"
+    path = sg.write_file(SITE, EXAMPLE, code, 1)
+    current_line = f"_OBS_JS = {sg.OBS_JS!r}\n"
+    legacy_line = f"_OBS_JS = {sg.OBS_JS_PRE_PASSWORD!r}\n"
+    src = path.read_text(encoding="utf-8")
+    assert current_line in src
+    path.write_text(src.replace(current_line, legacy_line, 1), encoding="utf-8")
+    store.save_shape(SITE, "availability of the book {title}", "book", {"title": "Sharp Objects"}, str(path),
+                     sg.answer_sig("yes"), EXAMPLE)
+
+    report = gate_audit.audit_stored()
+    assert report["scripts_checked"] == 1
+    assert report["violations"] == []
+
+    mutated = path.read_text(encoding="utf-8").replace('document.querySelector("main, [role=main], #content, article")',
+                                                       'document.querySelector("main, [role=main], #changed")', 1)
+    path.write_text(mutated, encoding="utf-8")
+    report = gate_audit.audit_stored()
+    assert report["violations"]
+    assert all(v["why"].startswith("guard:") for v in report["violations"])
+
+
+def test_public_page_header_sign_in_link_is_not_a_sign_in_wall(monkeypatch):
+    res = {"answer": "unknown", "final_url": "https://babeljs.io/docs/book", "final_text": "unknown public docs",
+           "error": None, "password_input": False, "final_controls": [],
+           "final_links": [("Sign in", "https://babeljs.io/login")]}
+    assert not sg.sign_in_wall(res)
+    assert _form_only_case(monkeypatch, "$5", "unknown", final_links=[("Sign in", "https://babeljs.io/login")])

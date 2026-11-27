@@ -57,8 +57,8 @@ def site_summary(m: dict, hits: list[dict]) -> str:
         L.append(f"- {t['id']}{op}: {t.get('purpose', '')} URL {t['patterns'][0]}")
         if t["fields"]:
             L.append("    fields: " + ", ".join(f"{f['name']}{'?' if f.get('optional') else ''}" for f in t["fields"]))
-        for l in t["lists"]:
-            L.append(f"    list {l['name']}: items have " + ", ".join(f["name"] + (" (TRUNCATED, avoid)" if f.get("truncated") else "") for f in l["fields"]))
+        for li in t["lists"]:
+            L.append(f"    list {li['name']}: items have " + ", ".join(f["name"] + (" (TRUNCATED, avoid)" if f.get("truncated") else "") for f in li["fields"]))
         for k in t["kv"]:
             L.append(f"    kv {k['name']}: keys like {k.get('example_keys', [])[:10]}")
         for c in m["connectors"]:
@@ -127,7 +127,7 @@ class _Worker:
                                   stdin=subprocess.PIPE, stdout=subprocess.PIPE, stderr=subprocess.DEVNULL,
                                   text=True, encoding="utf-8", env={**os.environ, "PYTHONIOENCODING": "utf-8"})
         self.q = queue.Queue()
-        threading.Thread(target=lambda p=self.p, q=self.q: [q.put(l) for l in p.stdout] + [q.put(None)],
+        threading.Thread(target=lambda p=self.p, q=self.q: [q.put(line) for line in p.stdout] + [q.put(None)],
                          daemon=True).start()
         ready = self.q.get(timeout=60)
         if not ready or not json.loads(ready).get("ready"):
@@ -211,13 +211,13 @@ def _run_script(path: str, timeout=90, params: dict | None = None, state: str | 
         p = subprocess.run([sys.executable, "-I", path], capture_output=True, text=True, encoding="utf-8",
                            timeout=timeout, env=env)
         # the LAST result line: rt prints it after the script has finished
-        line = next((l for l in reversed(p.stdout.splitlines()) if l.startswith("ATLAS_RESULT ")), None)
+        line = next((ln for ln in reversed(p.stdout.splitlines()) if ln.startswith("ATLAS_RESULT ")), None)
         res = json.loads(line[len("ATLAS_RESULT "):]) if line else {"answer": None, "error": (p.stderr or "no result")[-400:]}
-        obs = next((l for l in p.stdout.splitlines() if l.startswith("ATLAS_OBS ")), None)
+        obs = next((ln for ln in p.stdout.splitlines() if ln.startswith("ATLAS_OBS ")), None)
         if obs:  # model-written scripts also report the final page's links and buttons
             o = json.loads(obs[len("ATLAS_OBS "):])
             res["final_links"], res["final_controls"] = o.get("links"), o.get("controls")
-            res["password_input"] = bool(o.get("password_input"))
+            res["password_input"] = o.get("password_input") if "password_input" in o else None
     except subprocess.TimeoutExpired:
         res = {"answer": None, "error": f"TIMEOUT after {timeout}s"}
     res["wall_s"] = round(time.perf_counter() - t0, 2)
@@ -249,7 +249,9 @@ def solve(task: dict, model: str, max_calls: int = 2) -> dict:
     feedback = ""
     while out["llm_calls"] < max_calls:
         r = llm.call(model, PLANNER, base + feedback, max_out=2500, tag=f"plan:{task.get('id', '')}")
-        out["llm_calls"] += 1; out["usd"] += r["usd"]; out["llm_s"] += r["latency_s"]
+        out["llm_calls"] += 1
+        out["usd"] += r["usd"]
+        out["llm_s"] += r["latency_s"]
         plan = r["json"] or {}
         out.setdefault("plans", []).append(plan)
         try:

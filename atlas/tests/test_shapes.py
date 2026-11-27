@@ -136,7 +136,9 @@ class Fake:
         elif kind == "match":
             j = {"key": self.key, "params": {"title": self.title}}
         else:
-            j = {"verdict": "pass", "answer_span": ""}
+            shown = user.split("Answer returned: ", 1)[1].split("\n", 1)[0].strip()
+            span = shown[1:-1] if len(shown) >= 2 and shown[0] == shown[-1] == "'" else shown
+            j = {"verdict": "pass", "answer_span": span}
         return {"json": j, "text": "", "usd": 0.001, "latency_s": 0.01}
 
     def execute(self, path, key=None, params=None, timeout=90):

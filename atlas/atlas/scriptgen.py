@@ -158,6 +158,17 @@ OBS_JS = r"""() => {
   return {links: links.slice(0, 80), controls: [...new Set(ctl)].slice(0, 30), password_input: passwordInput};
 }"""
 
+OBS_JS_PRE_PASSWORD = r"""() => {
+  const root = document.querySelector("main, [role=main], #content, article") || document.body;
+  const vis = (e) => { const r = e.getBoundingClientRect(); return r.width > 0 && r.height > 0; };
+  const all = [...document.querySelectorAll("a[href]")].filter(vis);  // links in the main area first, then the rest
+  const ordered = [...all.filter((a) => root.contains(a)), ...all.filter((a) => !root.contains(a))];
+  const links = ordered.map((a) => [(a.innerText || "").replace(/\s+/g, " ").trim().slice(0, 80), a.href]).filter(([t]) => t);
+  const ctl = [...document.querySelectorAll("button, [role=tab], [role=button], summary")].filter(vis)
+    .map((b) => (b.innerText || b.getAttribute("aria-label") || "").replace(/\s+/g, " ").trim().slice(0, 60)).filter(Boolean);
+  return {links: links.slice(0, 80), controls: [...new Set(ctl)].slice(0, 30)};
+}"""
+
 ALLOWED_IMPORTS = {"re", "json", "time", "math"}
 BANNED_NAMES = {"open", "exec", "eval", "compile", "__import__", "globals", "locals", "vars", "input", "breakpoint",
                 "os", "sys", "subprocess", "socket", "shutil", "pathlib", "requests", "httpx", "urllib"}
@@ -542,6 +553,7 @@ def dynamic_map_context(m: dict, task_text: str, start_url: str) -> str:
         L.append(f"Start page template: {start_template}")
     hits, _ = lookup.search(m["site"], task_text, k=8)
     cat = {a["name"]: a for a in catalog(m)}
+    hits = [h for h in hits if not cat.get(h["action"], {}).get("blocked")]
     templates = {str(t.get("id")): t for t in m.get("templates") or []}
     connectors = _sorted_named(m.get("connectors"), key="id")
     wanted: list[str] = []
@@ -732,22 +744,58 @@ def _verbatim_quote(value, res: dict) -> str:
     return q if q and (q in page_text(res) or q in download_values_exact(res)) else ""
 
 
+def _numeric_punctuation(s: str, i: int) -> bool:
+    ch = s[i]
+    if ch == ".":
+        return (i > 0 and s[i - 1].isdigit()) or (i + 1 < len(s) and s[i + 1].isdigit())
+    if ch not in "+-−":
+        return False
+    j = i + 1
+    while j < len(s) and s[j] in " \t$£€¥":
+        j += 1
+    return j < len(s) and s[j].isdigit()
+
+
+def _compact_quote(s: str) -> str:
+    return "".join(ch for i, ch in enumerate(s) if ch.isalnum() or _numeric_punctuation(s, i))
+
+
+def _answer_part_contains(haystack: str, needle: str) -> bool:
+    i = haystack.find(needle)
+    while i >= 0:
+        if not any(ch.isdigit() for ch in needle):
+            return True
+        before = haystack[i - 1] if i else ""
+        end = i + len(needle)
+        after = haystack[end] if end < len(haystack) else ""
+        numeric_edge = before.isdigit() or after.isdigit() or before == "." or after == "." or (after and after in "+-−")
+        if not numeric_edge:
+            j = i - 1
+            while j >= 0 and haystack[j] in " \t$£€¥":
+                j -= 1
+            if not (j >= 0 and haystack[j] in "+-−"):
+                return True
+        i = haystack.find(needle, i + 1)
+    return False
+
+
 def _quote_identifies(quote: str, candidate) -> bool:
     q, a = fold(quote), fold(candidate)
     if not q or not a:
         return False
-    if q in a or a in q:
+    if _answer_part_contains(q, a) or _answer_part_contains(a, q):
         return True
-    compact_q = "".join(ch for ch in q if ch.isalnum())
-    compact_a = "".join(ch for ch in a if ch.isalnum())
-    return bool(compact_q) and bool(compact_a) and (compact_q in compact_a or compact_a in compact_q)
+    compact_q = _compact_quote(q)
+    compact_a = _compact_quote(a)
+    return (bool(compact_q) and bool(compact_a)
+            and (_answer_part_contains(compact_q, compact_a) or _answer_part_contains(compact_a, compact_q)))
 
 
-def verified_quote_answer(res: dict, vj: dict):
+def verified_quote_answer(res: dict, vj: dict, *, identify: bool = True):
     """Validate a passing verdict and return the exact quote span(s) to install, atomically.
 
-    Returns (True, answer) only when every quote is a case-sensitive verbatim span in the same evidence used here
-    and identifies the run's answer. No partial structured answer is produced.
+    Returns (True, answer) only when every quote is a case-sensitive verbatim span in the same evidence used here.
+    With identify=True each quote must also identify the run's answer. No partial structured answer is produced.
     """
     if vj.get("verdict") != "pass":
         return False, None
@@ -759,19 +807,19 @@ def verified_quote_answer(res: dict, vj: dict):
         new = {}
         for k, candidate in ans.items():
             q = _verbatim_quote(quotes.get(k), res)
-            if not q or not _quote_identifies(q, candidate):
+            if not q or (identify and not _quote_identifies(q, candidate)):
                 return False, None
             new[k] = q
         return True, new
     q = _verbatim_quote(vj.get("answer_span"), res)
-    if not q or not _quote_identifies(q, ans):
+    if not q or (identify and not _quote_identifies(q, ans)):
         return False, None
     return True, q
 
 
-def install_verified_quote(res: dict, vj: dict) -> bool:
+def install_verified_quote(res: dict, vj: dict, *, identify: bool = True) -> bool:
     """Validate and install the verifier's exact evidence span in one operation."""
-    ok, ans = verified_quote_answer(res, vj)
+    ok, ans = verified_quote_answer(res, vj, identify=identify)
     if ok:
         res["answer"] = ans
     return ok
@@ -1064,6 +1112,10 @@ def reuse_check(res: dict, site: str, m: dict | None, entry: dict, exact: bool, 
     return sig_mismatch(entry.get("answer_sig") or {}, res.get("answer"), exact)
 
 
+def entry_verify_always(entry: dict) -> bool:
+    return bool(((entry.get("answer_sig") or {}).get("fix") or {}).get("verify_always"))
+
+
 def verified_sig_check(entry: dict, ans, exact: bool) -> str | None:
     """After the verifier quoted the answer of a verify_always entry: the quote must have the accepted form."""
     sig = entry.get("answer_sig") or {}
@@ -1107,9 +1159,13 @@ def sign_in_wall(res: dict) -> bool:
     text = " ".join(str(res.get("final_text") or "").split())[:2000]
     if SIGN_IN_WALL_TEXT.search(text):
         return True
-    labels = [str(x) for x in res.get("final_controls") or []]
-    labels += [str(t) for t, _ in res.get("final_links") or []]
-    return any(SIGN_IN_LABEL.match(x.strip()) for x in labels)
+    controls = [str(x) for x in res.get("final_controls") or []]
+    if any(SIGN_IN_LABEL.match(x.strip()) for x in controls):
+        return True
+    if res.get("password_input") is False:
+        return False
+    links = [str(t) for t, _ in res.get("final_links") or []]
+    return any(SIGN_IN_LABEL.match(x.strip()) for x in links)
 
 
 def form_only_reuse_mismatch(res: dict, site: str, m: dict | None, entry: dict, exact: bool,
@@ -1122,6 +1178,8 @@ def form_only_reuse_mismatch(res: dict, site: str, m: dict | None, entry: dict, 
     if not why or res.get("error") or res.get("drift"):
         return False
     if grounding(res, site) is not None:
+        return False
+    if res.get("password_input") is not False:
         return False
     if sign_in_wall(res):
         return False
@@ -1178,13 +1236,16 @@ if __name__ == "__main__":
 _MODEL_HEADER = "# Atlas model-written script (shot "
 _MODEL_PREFIX = RT + "\n\n"
 _MODEL_SUFFIX = "\n\n\n" + f"_OBS_JS = {OBS_JS!r}\n" + OBS_MAIN + "\n"
+_MODEL_SUFFIX_PRE_PASSWORD = "\n\n\n" + f"_OBS_JS = {OBS_JS_PRE_PASSWORD!r}\n" + OBS_MAIN + "\n"
 
 
 def model_payload(source: str) -> str:
-    """Strip only the exact runtime we write; unrecognized wrappers are checked in full."""
+    """Strip only the exact runtimes we write; unrecognized wrappers are checked in full."""
     header, _, body = source.partition("\n")
-    if header.startswith(_MODEL_HEADER) and body.startswith(_MODEL_PREFIX) and body.endswith(_MODEL_SUFFIX):
-        return body[len(_MODEL_PREFIX):-len(_MODEL_SUFFIX)]
+    if header.startswith(_MODEL_HEADER) and body.startswith(_MODEL_PREFIX):
+        for suffix in (_MODEL_SUFFIX, _MODEL_SUFFIX_PRE_PASSWORD):
+            if body.endswith(suffix):
+                return body[len(_MODEL_PREFIX):-len(suffix)]
     return source
 
 
@@ -1558,7 +1619,12 @@ def patch_repair(task: dict, site: str, m: dict | None, entry: dict, params: dic
     if vj.get("verdict") != "pass":
         errs.append(f"patched run: verifier: {vj.get('reason', 'fail')}")
         return None
-    apply_quote(res2, vj)
+    if entry_verify_always(entry):
+        if not install_verified_quote(res2, vj):
+            errs.append("patched run: verifier: missing, ungrounded, or mismatched quote span")
+            return None
+    else:
+        apply_quote(res2, vj)
     bad = verified_sig_check(entry, res2["answer"], exact=True)
     if bad is not None:
         errs.append(f"patched run: {bad}")
@@ -1722,8 +1788,13 @@ def solve_script(task: dict, model: str, max_writes: int = 3, verify_model: str 
             vj = _verify(task, res, verify_model or model, spend, out, f"intent {mode}")
             bad = None
             if vj.get("verdict") == "pass":
-                apply_quote(res, vj)
-                bad = verified_sig_check(entry, res["answer"], exact=(mode == "host"))
+                if entry_verify_always(entry):
+                    if not install_verified_quote(res, vj):
+                        bad = "verifier: missing, ungrounded, or mismatched quote span"
+                else:
+                    apply_quote(res, vj)
+                if bad is None:
+                    bad = verified_sig_check(entry, res["answer"], exact=(mode == "host"))
             if vj.get("verdict") == "pass" and bad is None:
                 if mode == "host":  # retargeted + verified: save it under the new host, alive across re-maps
                     sig = {**answer_sig(res["answer"]), "fix": answer_fix(raw, res["answer"])}
@@ -1778,7 +1849,7 @@ def solve_script(task: dict, model: str, max_writes: int = 3, verify_model: str 
         ix = store.indexed_task(site, task["task"])
         tick("reuse_lookup", t)
         if ix and Path(ix["path"]).exists():  # exact repeat: stored slot values, code checks only
-            always_verify = (ix["answer_sig"].get("fix") or {}).get("verify_always")
+            always_verify = entry_verify_always(ix)
             hres = _http_replay(task, site, m, ix, out, tick) if HTTP_ON() and not always_verify else None
             if hres is not None:
                 return accept(hres, "exact_http", ix, ix["params"])
@@ -1878,8 +1949,13 @@ def solve_script(task: dict, model: str, max_writes: int = 3, verify_model: str 
                     vj = _verify(task, res, verify_model or model, spend, out, "shape")
                     bad = None
                     if vj.get("verdict") == "pass":
-                        apply_quote(res, vj)
-                        bad = verified_sig_check(hit, res["answer"], exact=False)
+                        if entry_verify_always(hit):
+                            if not install_verified_quote(res, vj):
+                                bad = "verifier: missing, ungrounded, or mismatched quote span"
+                        else:
+                            apply_quote(res, vj)
+                        if bad is None:
+                            bad = verified_sig_check(hit, res["answer"], exact=False)
                     if vj.get("verdict") == "pass" and bad is None:
                         if spec_write is not None:
                             out["spec"]["write_used"] = False
@@ -1939,21 +2015,22 @@ def solve_script(task: dict, model: str, max_writes: int = 3, verify_model: str 
             script_answer = dict(res["answer"]) if isinstance(res["answer"], dict) else res["answer"]
             vj = _verify(task, res, verify_model or model, spend, out, f"shot {shot}")
             if vj.get("verdict") == "pass":
-                # The verifier's quote is the answer when it is verbatim on the page (tighter than what the script
-                # returned); otherwise keep the script's grounded answer.
-                apply_quote(res, vj)
-                t = time.perf_counter()
-                shape = fix_shape(" ".join(str(j.get("shape") or task["task"]).split()), fixed)[:240]
-                sig = {**answer_sig(res["answer"]), "fix": answer_fix(script_answer, res["answer"])}
-                tmpl = final_template(m, res.get("final_url"))
-                fp = drift.entry_fingerprint(code, start)  # entry page skeleton, for later preflight
-                k = store.save_shape(site, shape, tmpl, params, str(path), sig, task["task"], fixed,
-                                     fingerprint=fp)
-                tick("store", t)
-                out["shape_template"] = tmpl
-                return "accept", accept(res, None, {"key": k, "shape": shape, "answer_sig": sig},
-                                        {**fixed, **params}, finalize=finalize)
-            why = f"verifier: {vj.get('reason', 'fail')}. Next: {vj.get('next', '')}"
+                # The verifier's verbatim quote is the indexed answer; without one the write is refused.
+                if install_verified_quote(res, vj, identify=False):
+                    t = time.perf_counter()
+                    shape = fix_shape(" ".join(str(j.get("shape") or task["task"]).split()), fixed)[:240]
+                    sig = {**answer_sig(res["answer"]), "fix": answer_fix(script_answer, res["answer"])}
+                    tmpl = final_template(m, res.get("final_url"))
+                    fp = drift.entry_fingerprint(code, start)  # entry page skeleton, for later preflight
+                    k = store.save_shape(site, shape, tmpl, params, str(path), sig, task["task"], fixed,
+                                         fingerprint=fp)
+                    tick("store", t)
+                    out["shape_template"] = tmpl
+                    return "accept", accept(res, None, {"key": k, "shape": shape, "answer_sig": sig},
+                                            {**fixed, **params}, finalize=finalize)
+                why = "verifier: missing or ungrounded quote span"
+            else:
+                why = f"verifier: {vj.get('reason', 'fail')}. Next: {vj.get('next', '')}"
         out["errors"].append(f"shot {shot}: {why}")
         return "fail", (f"\n\nYour previous code:\n{code}\nIt did not finish the task: {why}\n"
                         f"What the script saw at the end:\n{observe_text(res, 4000)}\nWrite corrected code.")

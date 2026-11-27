@@ -48,11 +48,11 @@ def _serve() -> None:
                         runner = ns.get("_run_obs") or ns["run"]
                         res = ns["run_in_browser"](browser, runner)
                         reply = {"ok": True, "result": res}
-                obs = next((l for l in buf.getvalue().splitlines() if l.startswith("ATLAS_OBS ")), None)
+                obs = next((ln for ln in buf.getvalue().splitlines() if ln.startswith("ATLAS_OBS ")), None)
                 if obs and reply.get("ok"):
                     o = json.loads(obs[len("ATLAS_OBS "):])
                     reply["result"]["final_links"], reply["result"]["final_controls"] = o.get("links"), o.get("controls")
-                    reply["result"]["password_input"] = bool(o.get("password_input"))
+                    reply["result"]["password_input"] = o.get("password_input") if "password_input" in o else None
             except Exception as e:  # noqa: BLE001
                 reply = {"ok": False, "error": f"{type(e).__name__}: {str(e)[:300]}"}
             finally:
