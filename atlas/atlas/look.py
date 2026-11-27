@@ -35,7 +35,7 @@ _CONSENT = (
 )
 _CONSENT_NAME = re.compile(r"^\s*(accept|reject|decline|allow)( all( cookies)?| cookies)\s*$", re.I)
 _MODAL_HELPERS = r"""  const AUTH = /\b(?:sign[\s-]*in|log[\s-]*in|login|password|passcode|credentials?|authenticate|authentication|sso|single[\s-]*sign[\s-]*on|magic[\s-]*link)\b|send\s+(?:me\s+)?(?:a\s+)?(?:secure\s+|magic\s+)?link|continue\s+with\s+(?:google|git\s*hub|sso)/i;
-  const norm = x => (typeof x === 'string' ? x : '').replace(/\s+/g, ' ').trim().slice(0, 200);
+  const norm = (x, limit = 200) => (typeof x === 'string' ? x : '').replace(/\s+/g, ' ').trim().slice(0, limit);
   const visible = e => {
     const style = getComputedStyle(e);
     const rect = e.getBoundingClientRect();
@@ -51,14 +51,14 @@ _MODAL_HELPERS = r"""  const AUTH = /\b(?:sign[\s-]*in|log[\s-]*in|login|passwor
   };
   const labels = c => [
     c.innerText, c.value, c.getAttribute('aria-label'), labelledText(c), c.getAttribute('title'), c.getAttribute('alt'),
-  ].map(norm).filter(Boolean);
+  ].map(value => norm(value)).filter(Boolean);
   const inputType = input => (input.getAttribute('type') || 'text').toLowerCase();
   const credentialish = input => {
     const attrs = ['name', 'id', 'autocomplete', 'aria-label', 'placeholder']
       .map(name => input.getAttribute(name) || '').join(' ');
-    const text = [attrs, ...Array.from(input.labels || []).map(label => label.textContent)].map(norm).join(' ');
-    return inputType(input) === 'password' || inputType(input) === 'email' ||
-      /(?:user(?:name)?|log[\s-]*in|sign[\s-]*in|pass(?:word|code)?|credential|auth)/i.test(text);
+    const text = [attrs, ...Array.from(input.labels || []).map(label => label.textContent)].map(value => norm(value)).join(' ');
+    return inputType(input) === 'password' ||
+      /(?:user(?:name)?|log[\s-]*in|sign[\s-]*in|pass(?:word|code)?|credential|auth|otp|one[\s-]*time[\s-]*code|verification[\s-]*code|magic[\s-]*link|sso|single[\s-]*sign[\s-]*on)/i.test(text);
   };
   const deepQueryAll = (root, selector) => {
     const out = [];
@@ -88,15 +88,15 @@ _MODAL_HELPERS = r"""  const AUTH = /\b(?:sign[\s-]*in|log[\s-]*in|login|passwor
       }
     };
     visit(root);
-    return chunks.map(norm).filter(Boolean).join(' ');
+    return chunks.map(chunk => norm(chunk, 4000)).filter(Boolean).join(' ');
   };
   const controlLabels = dialog => deepQueryAll(
     dialog, 'button,[role=button],input[type=button],input[type=submit],input[type=reset],input[type=image],a[href]')
     .flatMap(labels);
-  const evidence = dialog => [
+  const evidence = dialog => norm([
     dialog.innerText, deepText(dialog), dialog.getAttribute('aria-label'), labelledText(dialog), dialog.id,
     dialog.getAttribute('class'), ...controlLabels(dialog),
-  ].map(norm).join(' ');
+  ].filter(Boolean).join(' '), 4000);
   const authWall = dialog => {
     const inputs = deepQueryAll(dialog, 'input,textarea');
     if (inputs.some(credentialish)) return true;
@@ -136,20 +136,37 @@ _DISMISS_MODAL = (r"""() => {
     const fullscreen = rect.width >= window.innerWidth * 0.9 && rect.height >= window.innerHeight * 0.9;
     return covers && style.pointerEvents !== 'none' && (style.position === 'fixed' || fullscreen);
   };
+  const contentElement = el => !el || el === document.body || el === document.documentElement ||
+    el.tagName === 'MAIN' || el.tagName === 'ARTICLE';
+  const backdropCue = el => {
+    const text = [el.id, el.getAttribute('class'), el.getAttribute('role'), el.getAttribute('aria-label')]
+      .map(value => norm(value)).join(' ');
+    return el.getAttribute('aria-hidden') === 'true' ||
+      /(?:back\s?drop|over\s?lay|scrim|underlay|veil|dimmer)/i.test(text);
+  };
+  const relatedBackdrop = (el, dialog) => {
+    if (contentElement(el) || el === dialog || dialog.contains(el) || !backdropCue(el)) return false;
+    if (el.contains(dialog)) return true;
+    for (let node = dialog; node && node !== document.body && node !== document.documentElement;
+         node = node.parentElement) {
+      if (el !== node && el.parentElement === node.parentElement) return true;
+    }
+    return false;
+  };
   const coversViewportCenter = dialog => {
     const x = window.innerWidth / 2;
     const y = window.innerHeight / 2;
-    for (let node = dialog, depth = 0; node && node !== document.body && node !== document.documentElement && depth < 5;
-         node = node.parentElement, depth++) {
-      if (layerBlocksCenter(node, x, y)) return true;
-    }
-    return document.elementsFromPoint(x, y)
-      .some(el => el !== dialog && !dialog.contains(el) && layerBlocksCenter(el, x, y));
+    return document.elementsFromPoint(x, y).some(el => {
+      if (el === dialog || dialog.contains(el)) return true;
+      return relatedBackdrop(el, dialog) && layerBlocksCenter(el, x, y);
+    });
   };
   const blocking = dialog => {
     if (!visible(dialog)) return false;
+    const ariaModal = (dialog.getAttribute('aria-modal') || '').trim().toLowerCase();
+    if (ariaModal === 'false') return false;
     if (nativeModal(dialog)) return true;
-    if ((dialog.getAttribute('aria-modal') || '').toLowerCase() === 'true') return true;
+    if (ariaModal === 'true') return true;
     return coversViewportCenter(dialog);
   };
   const zIndex = el => {
@@ -172,6 +189,7 @@ _DISMISS_MODAL = (r"""() => {
     return 0;
   };
   const visibleDialogs = Array.from(new Set(deepQueryAll(document, selector))).filter(visible);
+  const nativeModalCount = deepQueryAll(document, 'dialog[open]').filter(nativeModal).length;
   if (visibleDialogs.some(authWall)) return {action: 'none', auth: true};
   const dialogs = visibleDialogs.filter(blocking);
   if (!dialogs.length) return {action: 'none', auth: false};
@@ -190,12 +208,14 @@ _DISMISS_MODAL = (r"""() => {
   const legal = dialog => LEGAL.test(evidence(dialog));
   const unsafeActivation = c => {
     if (c.tagName !== 'BUTTON') return true;
-    const form = c.form || c.closest('form');
-    if (!form) return false;
-    const type = (c.getAttribute('type') || 'submit').toLowerCase();
+    const type = (c.type || 'submit').toLowerCase();
     if (type === 'button') return false;
-    const method = (c.getAttribute('formmethod') || form.getAttribute('method') || '').toLowerCase();
-    return method !== 'dialog' || !c.closest('dialog');
+    if (type !== 'submit') return true;
+    const form = c.form;
+    if (!form || !c.closest('dialog')) return true;
+    if (c.hasAttribute('formmethod'))
+      return (c.getAttribute('formmethod') || '').toLowerCase() !== 'dialog';
+    return (form.method || '').toLowerCase() !== 'dialog';
   };
   if (topmost && !legal(topmost)) {
     for (const control of controlsFor(topmost)) {
@@ -211,7 +231,7 @@ _DISMISS_MODAL = (r"""() => {
       return {action: 'click', label: safe, attempt};
     }
   }
-  if (topmost && nativeModal(topmost) && !legal(topmost)) {
+  if (topmost && nativeModal(topmost) && nativeModalCount <= 1 && !legal(topmost)) {
     const controls = deepQueryAll(topmost, controlSelector);
     if (!controls.some(control => unsafeNames(control) || ambiguousNames(control))) {
       const attempt = attemptId();
@@ -225,6 +245,10 @@ _DISMISSAL_GONE = (r"""attempt => {
 """ + _MODAL_HELPERS + r"""  const dialog = deepQueryAll(document, '[data-atlas-modal-dialog="' + attempt + '"]')[0];
   return !dialog || !visible(dialog);
 }""")
+_AUTH_WALL_PRESENT = (r"""() => {
+  const selector = 'dialog[open],[role=dialog i],[aria-modal=true i]';
+""" + _MODAL_HELPERS + r"""  return Array.from(new Set(deepQueryAll(document, selector))).filter(visible).some(authWall);
+}""")
 _CLEAR_MODAL_MARKERS = (r"""() => {
 """ + _MODAL_HELPERS + r"""  for (const el of deepQueryAll(document,
     '[data-atlas-modal-dismiss],[data-atlas-modal-dialog],[data-atlas-dismiss-candidate],[data-atlas-escape-tried]')) {
@@ -236,13 +260,22 @@ _CLEAR_MODAL_MARKERS = (r"""() => {
 }""")
 _NON_CONSENT_MODAL = (r"""button => {
   const selector = 'dialog[open],[role=dialog i],[aria-modal=true i]';
+""" + _MODAL_HELPERS + r"""  const cookieEvidence = root => /\bcookies?\b/i.test(evidence(root));
+  const legalDataSharing = root => /\b(?:terms(?:\s+of\s+(?:service|use)|\s+and\s+conditions)?|data[\s-]*sharing|(?:share(?:s|d)?|sharing)\s+(?:your\s+)?(?:personal\s+)?(?:data|information)|sell(?:s|ing)?\s+(?:or\s+(?:share(?:s|d)?|sharing)\s+)?(?:your\s+)?(?:personal\s+)?(?:data|information)|personal\s+(?:data|information)\s+(?:is\s+)?(?:sold|shared)|(?:agree(?:ment)?|consent)\s+to\s+(?:the\s+)?(?:terms|data[\s-]*sharing))\b/i.test(evidence(root));
   let dialog = button.closest(selector);
-  if (!dialog) return false;
-""" + _MODAL_HELPERS + r"""  for (; dialog; dialog = dialog.parentElement ? dialog.parentElement.closest(selector) : null) {
+  if (!dialog) {
+    let cookie = false;
+    for (let node = button; node && node !== document.body && node !== document.documentElement;
+         node = node.parentElement) {
+      if (legalDataSharing(node)) return true;
+      cookie = cookie || cookieEvidence(node);
+    }
+    return !cookie;
+  }
+  for (; dialog; dialog = dialog.parentElement ? dialog.parentElement.closest(selector) : null) {
     if (authWall(dialog)) return true;
     if (!visible(dialog)) continue;
-    const text = [dialog.innerText, deepText(dialog), dialog.getAttribute('aria-label'), dialog.id, dialog.getAttribute('class')].join(' ');
-    if (!/(cookie|consent|privacy|gdpr)/i.test(text)) return true;
+    if (!cookieEvidence(dialog) || legalDataSharing(dialog)) return true;
   }
   return false;
 }""")
@@ -475,8 +508,11 @@ def dismiss_modals(page, deadline, status=None):
             else:
                 page.keyboard.press("Escape")
             page.wait_for_timeout(75)
-            if page.evaluate(_DISMISSAL_GONE, attempt):
+            gone = page.evaluate(_DISMISSAL_GONE, attempt)
+            if gone:
                 dismissed = True
+            elif action == "click":
+                break
         except (Error, TimeoutError):
             break
         finally:
@@ -497,6 +533,12 @@ def dismiss_overlays(page, deadline, status=None):
     consent_dismissed = dismiss_consent(page, deadline)
     if status is not None:
         status["consent_dismissed"] = consent_dismissed
+    if modal_dismissed or consent_dismissed:
+        try:
+            if page.evaluate(_AUTH_WALL_PRESENT) and status is not None:
+                status["auth"] = True
+        except (Error, TimeoutError):
+            pass
     return consent_dismissed or modal_dismissed
 
 
