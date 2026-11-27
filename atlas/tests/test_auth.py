@@ -2,10 +2,41 @@
 import json
 import os
 import re
+import sys
+import types
 
 import pytest
 
 from atlas import auth, store
+
+
+def _stub_spider_sessions(monkeypatch, jars):
+    calls = []
+
+    class FakeEncryptedSessionStore:
+        def __init__(self, db, key):
+            self.db = db
+            self.key = key
+
+        def get(self, user, domain, provider):
+            calls.append((user, domain, provider))
+            return jars.get(domain)
+
+        def close(self):
+            pass
+
+    spider = types.ModuleType("spider")
+    spider.__path__ = []
+    spider_store = types.ModuleType("spider.store")
+    spider_store.__path__ = []
+    sessions = types.ModuleType("spider.store.sessions")
+    sessions.EncryptedSessionStore = FakeEncryptedSessionStore
+    spider.store = spider_store
+    spider_store.sessions = sessions
+    monkeypatch.setitem(sys.modules, "spider", spider)
+    monkeypatch.setitem(sys.modules, "spider.store", spider_store)
+    monkeypatch.setitem(sys.modules, "spider.store.sessions", sessions)
+    return calls
 
 
 def test_keys_round_trip():
@@ -139,27 +170,12 @@ def test_spider_cookie_lookup_never_uses_port_in_hostname(tmp_path, monkeypatch)
     monkeypatch.setattr(auth, "AUTH_DIR", tmp_path)
     monkeypatch.setenv("SPIDER_SESSION_DB", str(tmp_path / "sessions.db"))
     monkeypatch.setenv("SPIDER_SESSION_KEY", "test-key")
-    monkeypatch.syspath_prepend(str(auth.ROOT.parent / "spider" / "src"))
-    import spider.store.sessions as sessions
+    calls = _stub_spider_sessions(monkeypatch, {"example.com": {"session": "1"}})
 
-    calls = []
-
-    class FakeStore:
-        def __init__(self, db, key):
-            pass
-
-        def get(self, user, domain, provider):
-            calls.append(domain)
-            return {"session": "1"} if domain == "example.com" else None
-
-        def close(self):
-            pass
-
-    monkeypatch.setattr(sessions, "EncryptedSessionStore", FakeStore)
     got = auth.storage_state("www.example.com:8443", "alice@provider")
     assert got["cookies"][0]["domain"] == ".example.com"
-    assert calls == ["example.com"]
-    assert all(":" not in domain for domain in calls)
+    assert calls == [("alice", "example.com", "provider")]
+    assert all(":" not in domain for _user, domain, _provider in calls)
 
 
 def test_export_write_replaces_destination_link_instead_of_following(tmp_path, monkeypatch):
@@ -188,25 +204,10 @@ def test_spider_ipv6_cookie_domain_is_bracketed_and_lookup_stays_portless(tmp_pa
     monkeypatch.setattr(auth, "AUTH_DIR", tmp_path)
     monkeypatch.setenv("SPIDER_SESSION_DB", str(tmp_path / "sessions.db"))
     monkeypatch.setenv("SPIDER_SESSION_KEY", "test-key")
-    monkeypatch.syspath_prepend(str(auth.ROOT.parent / "spider" / "src"))
-    import spider.store.sessions as sessions
+    calls = _stub_spider_sessions(monkeypatch, {"::1": {"session": "1"}})
 
-    calls = []
-
-    class FakeStore:
-        def __init__(self, db, key):
-            pass
-
-        def get(self, user, domain, provider):
-            calls.append(domain)
-            return {"session": "1"} if domain == "::1" else None
-
-        def close(self):
-            pass
-
-    monkeypatch.setattr(sessions, "EncryptedSessionStore", FakeStore)
     got = auth.storage_state("[::1]:8443", "alice@provider")
-    assert calls == ["::1"]
+    assert calls == [("alice", "::1", "provider")]
     assert got["cookies"][0]["domain"] == "[::1]"
 
     pw = pytest.importorskip("playwright.sync_api")
