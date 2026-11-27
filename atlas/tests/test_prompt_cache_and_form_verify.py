@@ -1,4 +1,5 @@
 """Offline regressions for prompt-cache-stable writer context and verifier-first form-only shape reuse."""
+import json
 from pathlib import Path
 
 import pytest
@@ -433,12 +434,30 @@ def test_verify_always_shape_reuse_accepts_a_valid_verbatim_quote(tmp_path, monk
     assert got["verified"] and got["reuse"] == "shape" and got["answer"] == "£47.82"
 
 
+def test_shape_reuse_refuses_a_valid_verifier_quote_that_disagrees(tmp_path, monkeypatch):
+    """Ordinary reuse cannot keep the raw answer when the verifier's own verbatim evidence contradicts it."""
+    world = FormWorld(monkeypatch, tmp_path, span="Sold out", script_answer="In stock",
+                      final_text="Availability: In stock. Nearby text: Sold out", saved_sig=sg.answer_sig("In stock"))
+    got = world.solve()
+    assert world.calls == ["verify", "write"]
+    assert not got["verified"] and got["answer"] is None
+    assert any("verifier quote disagrees with the script's returned answer" in e for e in got["errors"])
+    assert store.indexed_task(SITE, NEW_TASK) is None
+
+
 def test_quote_identifies_preserves_decimal_points_and_signs():
     assert sg._quote_identifies("£47.82", "47.82 GBP")
+    assert sg._quote_identifies("1,234", "$1,234")
+    assert sg._quote_identifies("1.8m", "1.8-metre")
+    assert not sg._quote_identifies("1.8m", "1.8km")
     assert not sg._quote_identifies("$1.23", "$123")
     assert not sg._quote_identifies("1.23", "123")
     assert not sg._quote_identifies("-123", "123")
     assert not sg._quote_identifies("-$123", "$123")
+    assert not sg._quote_identifies(".5", "-.5")
+    assert not sg._quote_identifies("$1", "$1,234")
+    assert not sg._quote_identifies("1,234", "1234")
+    assert not sg._quote_identifies("27 Nov 2026", "2026-11-27")
 
 
 def test_form_only_reuse_requires_explicitly_absent_password_input(monkeypatch):
@@ -458,6 +477,57 @@ def test_missing_password_input_observation_stays_unknown(tmp_path):
         encoding="utf-8",
     )
     res = run_script(str(script), timeout=10)
+    assert res["answer"] == "x"
+    assert res["password_input"] is None
+
+
+def test_observation_parsers_require_the_run_sentinel_and_take_the_last_tagged_record():
+    from atlas import runtime, worker
+
+    spoof = json.dumps({"links": [], "controls": [], "password_input": False})
+    trusted = json.dumps({"links": [["real", "https://example.test/"]], "controls": [], "password_input": True})
+    spoofed_stdout = "\n".join([
+        "ATLAS_OBS " + spoof,
+        "ATLAS_OBS wrong " + spoof,
+        "ATLAS_OBS token " + trusted,
+    ])
+    for parse in (runtime._observation_from_stdout, worker._observation_from_stdout):
+        got = parse(spoofed_stdout, "token")
+        assert got["password_input"] is True and got["links"][0][0] == "real"
+        assert parse("\n".join(["ATLAS_OBS " + spoof, "ATLAS_OBS wrong " + spoof]), "token") is None
+        last = "\n".join(["ATLAS_OBS token " + trusted, "ATLAS_OBS token " + spoof])
+        assert parse(last, "token")["password_input"] is False
+
+
+def test_script_printed_observation_cannot_spoof_password_input(tmp_path, monkeypatch):
+    from atlas.runtime import run_script
+
+    monkeypatch.setenv("ATLAS_WORKER", "0")
+    script = tmp_path / "obs_spoof.py"
+    script.write_text(
+        "import json, os\n"
+        "spoof = {'links': [], 'controls': [], 'password_input': False}\n"
+        "trusted = {'links': [], 'controls': [], 'password_input': True}\n"
+        "print('ATLAS_OBS ' + json.dumps(spoof))\n"
+        "print('ATLAS_OBS wrong ' + json.dumps(spoof))\n"
+        "print('ATLAS_OBS ' + os.environ['ATLAS_OBS_SENTINEL'] + ' ' + json.dumps(trusted))\n"
+        "print('ATLAS_RESULT ' + json.dumps({'answer': 'x', 'error': None}))\n",
+        encoding="utf-8",
+    )
+    res = run_script(str(script), timeout=10)
+    assert res["answer"] == "x"
+    assert res["password_input"] is True
+
+    spoof_only = tmp_path / "obs_spoof_only.py"
+    spoof_only.write_text(
+        "import json\n"
+        "spoof = {'links': [], 'controls': [], 'password_input': False}\n"
+        "print('ATLAS_OBS ' + json.dumps(spoof))\n"
+        "print('ATLAS_OBS wrong ' + json.dumps(spoof))\n"
+        "print('ATLAS_RESULT ' + json.dumps({'answer': 'x', 'error': None}))\n",
+        encoding="utf-8",
+    )
+    res = run_script(str(spoof_only), timeout=10)
     assert res["answer"] == "x"
     assert res["password_input"] is None
 
@@ -494,13 +564,14 @@ def _first_write_case(tmp_path, monkeypatch, script_answer, final_text, span):
 
     monkeypatch.setattr(sg.llm, "call", call)
     monkeypatch.setattr(sg, "execute", execute)
+    monkeypatch.setattr(sg.drift, "entry_fingerprint", lambda code, fallback_url=None: None)
     task = {"id": "write-quote", "site": SITE, "start_url": f"https://{SITE}/",
             "task": "When was the page updated?"}
     return sg.solve_script(task, "fake", max_writes=1, reuse=False), calls
 
 
 def test_first_write_installs_verbatim_verifier_quote_instead_of_unreconciled_raw(tmp_path, monkeypatch):
-    """Different date forms of one value: the verified page span is indexed, never the unreconciled raw form."""
+    """Different date forms of one value: the verified page span answers, but exact replay stays unindexed."""
     got, calls = _first_write_case(
         tmp_path, monkeypatch, "27 Nov 2026", "Updated 27 Nov 2026. ISO date: 2026-11-27.", "2026-11-27")
     assert calls == ["write", "verify"]
@@ -508,6 +579,15 @@ def test_first_write_installs_verbatim_verifier_quote_instead_of_unreconciled_ra
     shapes = store.shapes_for(SITE)
     assert len(shapes) == 1
     assert shapes[0]["answer_sig"]["fix"]["verify_always"] is True
+    assert store.indexed_task(SITE, "When was the page updated?") is None
+
+
+def test_first_write_with_reconciled_verifier_quote_is_exact_indexed(tmp_path, monkeypatch):
+    got, calls = _first_write_case(
+        tmp_path, monkeypatch, "27 Nov 2026", "Updated 27 Nov 2026. ISO date: 2026-11-27.", "27 Nov 2026")
+    assert calls == ["write", "verify"]
+    assert got["verified"] and got["answer"] == "27 Nov 2026"
+    assert store.indexed_task(SITE, "When was the page updated?") is not None
 
 
 @pytest.mark.parametrize("span", ["", "not on the page"])
@@ -568,3 +648,12 @@ def test_public_page_header_sign_in_link_is_not_a_sign_in_wall(monkeypatch):
            "final_links": [("Sign in", "https://babeljs.io/login")]}
     assert not sg.sign_in_wall(res)
     assert _form_only_case(monkeypatch, "$5", "unknown", final_links=[("Sign in", "https://babeljs.io/login")])
+
+
+@pytest.mark.parametrize("nav_text", ["Sign in\nView cart", "Sign in\nOverview"])
+def test_header_nav_text_after_a_sign_in_link_is_not_a_sign_in_wall(nav_text):
+    res = {"answer": "unknown", "final_url": "https://babeljs.io/docs/book", "final_text": nav_text + "\nunknown",
+           "error": None, "password_input": False, "final_controls": [], "final_links": []}
+    assert not sg.sign_in_wall(res)
+    walled = {**res, "final_text": "Sign in to view your documents"}
+    assert sg.sign_in_wall(walled)

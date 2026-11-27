@@ -113,6 +113,22 @@ WORKER_ENV = ("ATLAS_STORAGE_STATE", "ATLAS_SIMULATE", "ATLAS_BLOCK_MEDIA", "ATL
               "ATLAS_DOWNLOAD_EGRESS_NETS", "ATLAS_ACTION_TIMEOUT_MS")
 
 
+def _observation_from_stdout(stdout: str, sentinel: str) -> dict | None:
+    """The last parseable runtime-tagged observation. Anything else in stdout is script-controlled noise."""
+    if not sentinel:
+        return None
+    prefix = f"ATLAS_OBS {sentinel} "
+    for ln in reversed(stdout.splitlines()):
+        if not ln.startswith(prefix):
+            continue
+        try:
+            o = json.loads(ln[len(prefix):])
+        except json.JSONDecodeError:
+            continue
+        return o if isinstance(o, dict) else None
+    return None
+
+
 class _Worker:
     """Client for atlas/worker.py (a warm Chromium in its own process). Killed and respawned on timeout/crash."""
 
@@ -197,27 +213,29 @@ atexit.register(WORKER.kill)
 
 def _run_script(path: str, timeout=90, params: dict | None = None, state: str | None = None) -> dict:
     t0 = time.perf_counter()
+    obs_sentinel = os.urandom(12).hex()
+    obs_env = {"ATLAS_PARAMS": json.dumps(params or {}), "ATLAS_STORAGE_STATE": state or "",
+               "ATLAS_OBS_SENTINEL": obs_sentinel}
     if os.environ.get("ATLAS_WORKER", "1") == "1":  # on: replay_bench 20 Nov, median 2.2 s -> 0.94 s, same answers
-        env = {k: os.environ.get(k) for k in WORKER_ENV} | {"ATLAS_PARAMS": json.dumps(params or {}),
-                                                            "ATLAS_STORAGE_STATE": state or ""}
+        env = {k: os.environ.get(k) for k in WORKER_ENV} | obs_env
         res = WORKER.run(str(Path(path).resolve()), env, timeout)
         if res is not None:
             res["wall_s"] = round(time.perf_counter() - t0, 2)
             res["warm"] = True
             return res
     try:
-        env = {**os.environ, "PYTHONIOENCODING": "utf-8", "ATLAS_PARAMS": json.dumps(params or {}),
-               "ATLAS_STORAGE_STATE": state or ""}
+        env = {**os.environ, "PYTHONIOENCODING": "utf-8", **obs_env}
         p = subprocess.run([sys.executable, "-I", path], capture_output=True, text=True, encoding="utf-8",
                            timeout=timeout, env=env)
         # the LAST result line: rt prints it after the script has finished
         line = next((ln for ln in reversed(p.stdout.splitlines()) if ln.startswith("ATLAS_RESULT ")), None)
         res = json.loads(line[len("ATLAS_RESULT "):]) if line else {"answer": None, "error": (p.stderr or "no result")[-400:]}
-        obs = next((ln for ln in p.stdout.splitlines() if ln.startswith("ATLAS_OBS ")), None)
-        if obs:  # model-written scripts also report the final page's links and buttons
-            o = json.loads(obs[len("ATLAS_OBS "):])
+        o = _observation_from_stdout(p.stdout, obs_sentinel)
+        if o is not None:  # model-written scripts also report the final page's links and buttons
             res["final_links"], res["final_controls"] = o.get("links"), o.get("controls")
             res["password_input"] = o.get("password_input") if "password_input" in o else None
+        else:
+            res["password_input"] = None
     except subprocess.TimeoutExpired:
         res = {"answer": None, "error": f"TIMEOUT after {timeout}s"}
     res["wall_s"] = round(time.perf_counter() - t0, 2)

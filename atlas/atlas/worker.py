@@ -6,7 +6,7 @@ Why: a cold run starts Python, imports Playwright and launches Chromium for ever
 process on a timeout or crash. Scripts saved before run_in_browser existed fall back to the cold subprocess path.
 
 Protocol (one JSON object per line): request {"path", "env": {...}}  ->  reply {"ok": true, "result": {...}}.
-Anything the script prints is captured; ATLAS_OBS lines are parsed as in the cold path.
+Anything the script prints is captured; only the last ATLAS_OBS line tagged with this run's sentinel is trusted.
 """
 from __future__ import annotations
 
@@ -16,6 +16,21 @@ import json
 import os
 import sys
 import time
+
+
+def _observation_from_stdout(stdout: str, sentinel: str) -> dict | None:
+    if not sentinel:
+        return None
+    prefix = f"ATLAS_OBS {sentinel} "
+    for ln in reversed(stdout.splitlines()):
+        if not ln.startswith(prefix):
+            continue
+        try:
+            o = json.loads(ln[len(prefix):])
+        except json.JSONDecodeError:
+            continue
+        return o if isinstance(o, dict) else None
+    return None
 
 
 def _serve() -> None:
@@ -30,7 +45,9 @@ def _serve() -> None:
             req = json.loads(line)
             t0 = time.perf_counter()
             reply = {"ok": False}
-            saved = {k: os.environ.get(k) for k in req.get("env", {})}
+            env = req.get("env", {})
+            obs_sentinel = env.get("ATLAS_OBS_SENTINEL") or ""
+            saved = {k: os.environ.get(k) for k in env}
             try:
                 for k, v in req.get("env", {}).items():  # None: unset for this run (no value left from an earlier one)
                     if v is None:
@@ -48,11 +65,12 @@ def _serve() -> None:
                         runner = ns.get("_run_obs") or ns["run"]
                         res = ns["run_in_browser"](browser, runner)
                         reply = {"ok": True, "result": res}
-                obs = next((ln for ln in buf.getvalue().splitlines() if ln.startswith("ATLAS_OBS ")), None)
-                if obs and reply.get("ok"):
-                    o = json.loads(obs[len("ATLAS_OBS "):])
+                o = _observation_from_stdout(buf.getvalue(), obs_sentinel)
+                if o is not None and reply.get("ok"):
                     reply["result"]["final_links"], reply["result"]["final_controls"] = o.get("links"), o.get("controls")
                     reply["result"]["password_input"] = o.get("password_input") if "password_input" in o else None
+                elif reply.get("ok"):
+                    reply["result"]["password_input"] = None
             except Exception as e:  # noqa: BLE001
                 reply = {"ok": False, "error": f"{type(e).__name__}: {str(e)[:300]}"}
             finally:

@@ -198,7 +198,7 @@ FIND_CALLS = {"click", "dblclick", "tap", "get_by_role", "get_by_text", "get_by_
 RT_PRIVATE = {"_DL_STATE", "_dl_finish", "_check_url", "_public_ip", "_resolve_public",
               "_peer_check", "_CheckedHTTP", "_CheckedHTTPS", "_SafeRedirect", "_safe_name", "_sniff",
               "DOWNLOAD_MAX_BYTES", "DOWNLOAD_TIMEOUT_S", "DOWNLOAD_MAX_REDIRECTS", "DOWNLOAD_MAX_FILES",
-              "COMMIT_GUARD_JS", "getattr", "setattr", "delattr"}
+              "COMMIT_GUARD_JS", "_OBS_SENTINEL", "getattr", "setattr", "delattr"}
 # every top-level name rt defines: the script shares rt's module, so it must not rebind any of them
 RT_IMPORTS = {a.name for node in ast.parse(RT).body if isinstance(node, ast.Import) for a in node.names}
 RT_ENTRY = {"main", "run_in_browser"}
@@ -753,7 +753,7 @@ def _numeric_punctuation(s: str, i: int) -> bool:
     j = i + 1
     while j < len(s) and s[j] in " \t$£€¥":
         j += 1
-    return j < len(s) and s[j].isdigit()
+    return j < len(s) and (s[j].isdigit() or (s[j] == "." and j + 1 < len(s) and s[j + 1].isdigit()))
 
 
 def _compact_quote(s: str) -> str:
@@ -761,22 +761,71 @@ def _compact_quote(s: str) -> str:
 
 
 def _answer_part_contains(haystack: str, needle: str) -> bool:
-    i = haystack.find(needle)
-    while i >= 0:
-        if not any(ch.isdigit() for ch in needle):
-            return True
-        before = haystack[i - 1] if i else ""
-        end = i + len(needle)
-        after = haystack[end] if end < len(haystack) else ""
-        numeric_edge = before.isdigit() or after.isdigit() or before == "." or after == "." or (after and after in "+-−")
-        if not numeric_edge:
-            j = i - 1
-            while j >= 0 and haystack[j] in " \t$£€¥":
-                j -= 1
-            if not (j >= 0 and haystack[j] in "+-−"):
-                return True
-        i = haystack.find(needle, i + 1)
-    return False
+    if not any(ch.isdigit() for ch in needle):
+        return needle in haystack
+    bounded = re.compile(r"(?<![\w.,+−-])" + re.escape(needle) + r"(?![\w.,])")
+    return bounded.search(haystack) is not None
+
+
+_NUMERIC_TOKEN = re.compile(
+    r"(?<![\w.,+−-])"
+    r"(?P<sign>[-+−][ \t$£€¥]*)?"
+    r"(?P<number>(?:(?:\d{1,3}(?:,\d{3})+|\d+)(?:\.\d+)?|\.\d+))"
+    r"(?:[ \t-]*(?P<unit>metres|meters|metre|meter|centimetres|centimeters|centimetre|centimeter|"
+    r"millimetres|millimeters|millimetre|millimeter|kilometres|kilometers|kilometre|kilometer|"
+    r"inches|inch|feet|foot|seconds|second|minutes|minute|hours|hour|days|day|years|year|"
+    r"cm|mm|km|ft|in|kg|mg|g|lbs|lb|oz|sec|min|hr|h|m|s|%))?"
+    r"(?![\w.,])"
+)
+_WORD_TOKEN = re.compile(r"[^\W_]+")
+_UNIT_CANONICAL = {"metre": "m", "metres": "m", "meter": "m", "meters": "m",
+                   "centimetre": "cm", "centimetres": "cm", "centimeter": "cm", "centimeters": "cm",
+                   "millimetre": "mm", "millimetres": "mm", "millimeter": "mm", "millimeters": "mm",
+                   "kilometre": "km", "kilometres": "km", "kilometer": "km", "kilometers": "km",
+                   "inch": "in", "inches": "in", "foot": "ft", "feet": "ft",
+                   "second": "s", "seconds": "s", "sec": "s", "minute": "min", "minutes": "min",
+                   "hour": "h", "hours": "h", "hr": "h"}
+
+
+def _numeric_token_text(match: re.Match) -> str:
+    sign = match.group("sign") or ""
+    prefix = "-" if sign.startswith(("-", "−")) else "+" if sign.startswith("+") else ""
+    unit = match.group("unit") or ""
+    return prefix + match.group("number") + ("/" + _UNIT_CANONICAL.get(unit, unit) if unit else "")
+
+
+def _quote_tokens(s: str) -> list[tuple[str, str]] | None:
+    """Word/numeric tokens, or None when a digit is not part of one complete numeric token.
+
+    Currency symbols and punctuation are insignificant, but a number is atomic: its sign, decimal point and
+    thousands separators are parsed with it, and digits glued inside other text never become partial numbers.
+    """
+    matches = list(_NUMERIC_TOKEN.finditer(s))
+    covered = [False] * len(s)
+    for m in matches:
+        for i in range(*m.span()):
+            covered[i] = True
+    if any(ch.isdigit() and not covered[i] for i, ch in enumerate(s)):
+        return None
+    out: list[tuple[str, str]] = []
+    pos = 0
+    for m in matches:
+        out.extend(("w", w) for w in _WORD_TOKEN.findall(s[pos:m.start()]))
+        out.append(("n", _numeric_token_text(m)))
+        pos = m.end()
+    out.extend(("w", w) for w in _WORD_TOKEN.findall(s[pos:]))
+    return out
+
+
+def _token_part_contains(haystack: list[tuple[str, str]], needle: list[tuple[str, str]]) -> bool:
+    return bool(needle) and any(haystack[i:i + len(needle)] == needle
+                                for i in range(len(haystack) - len(needle) + 1))
+
+
+def _numeric_quote_identifies(q: str, a: str) -> bool:
+    qt, at = _quote_tokens(q), _quote_tokens(a)
+    return (qt is not None and at is not None
+            and (_token_part_contains(at, qt) or _token_part_contains(qt, at)))
 
 
 def _quote_identifies(quote: str, candidate) -> bool:
@@ -785,10 +834,11 @@ def _quote_identifies(quote: str, candidate) -> bool:
         return False
     if _answer_part_contains(q, a) or _answer_part_contains(a, q):
         return True
+    if any(ch.isdigit() for ch in q + a):
+        return _numeric_quote_identifies(q, a)
     compact_q = _compact_quote(q)
     compact_a = _compact_quote(a)
-    return (bool(compact_q) and bool(compact_a)
-            and (_answer_part_contains(compact_q, compact_a) or _answer_part_contains(compact_a, compact_q)))
+    return bool(compact_q) and bool(compact_a) and (compact_q in compact_a or compact_a in compact_q)
 
 
 def verified_quote_answer(res: dict, vj: dict, *, identify: bool = True):
@@ -846,6 +896,32 @@ def apply_quote(res: dict, vj: dict) -> None:
     q = _verbatim_quote(vj.get("answer_span"), res)
     if q and _quote_identifies(q, ans):
         res["answer"] = q
+
+
+def valid_quote_disagrees(res: dict, vj: dict) -> bool:
+    """A passing verifier quoted exact page evidence that is not the script's answer.
+
+    apply_quote is deliberately opportunistic, but a valid contradictory quote is not optional evidence: accepting
+    the raw answer beside it would return (and then index) a value the verifier's own evidence rules out.
+    """
+    if vj.get("verdict") != "pass":
+        return False
+    ans = res.get("answer")
+    if isinstance(ans, dict):
+        quotes = vj.get("answer_fields")
+        return bool(isinstance(quotes, dict) and any(
+            k in ans and (q := _verbatim_quote(value, res)) and not _quote_identifies(q, ans[k])
+            for k, value in quotes.items()))
+    q = _verbatim_quote(vj.get("answer_span"), res)
+    return bool(q and not _quote_identifies(q, ans))
+
+
+def quote_identifies_answer(script_answer, accepted) -> bool:
+    """Whether the verifier-installed answer can be reconciled with what the script itself returns."""
+    if isinstance(script_answer, dict) or isinstance(accepted, dict):
+        return (isinstance(script_answer, dict) and isinstance(accepted, dict) and set(script_answer) == set(accepted)
+                and all(_quote_identifies(accepted[k], script_answer[k]) for k in accepted))
+    return _quote_identifies(accepted, script_answer)
 
 
 URL_LIT = re.compile(r"https?://[^\s'\"\)]+")
@@ -1140,7 +1216,7 @@ def _host_name(url: str | None) -> str:
 
 
 SIGN_IN_WALL_TEXT = re.compile(
-    r"(?i)(?:sign[ -]?in|log[ -]?in).{0,50}(?:continue|required|access|view)|"
+    r"(?i)(?:sign[ -]?in|log[ -]?in)(?:\s+to\s+(?:continue|access|view)\b|\s+(?:is\s+)?required\b)|"
     r"(?:please|you must).{0,30}(?:sign[ -]?in|log[ -]?in)|login required")
 SIGN_IN_LABEL = re.compile(r"(?i)^\W*(?:sign[ -]?in|log[ -]?in|login)\W*$")
 
@@ -1214,7 +1290,7 @@ def write_file(site: str, task_text: str, code: str, shot: int) -> Path:
 
 
 # The model scripts also report what was on the final page (links, buttons) so a repair is written with eyes open.
-OBS_MAIN = '''
+OBS_MAIN_PRE_SENTINEL = '''
 PARAMS = json.loads(__import__("os").environ.get("ATLAS_PARAMS") or "{}")
 
 
@@ -1233,17 +1309,39 @@ if __name__ == "__main__":
     main(_run_obs)
 '''
 
+OBS_MAIN = '''
+PARAMS = json.loads(__import__("os").environ.get("ATLAS_PARAMS") or "{}")
+_OBS_SENTINEL = __import__("os").environ.get("ATLAS_OBS_SENTINEL") or ""
+
+
+def _run_obs(page):
+    try:
+        return run(page, PARAMS) if run.__code__.co_argcount >= 2 else run(page)
+    finally:
+        try:
+            o = page.evaluate(_OBS_JS)
+            if _OBS_SENTINEL:
+                print("ATLAS_OBS " + _OBS_SENTINEL + " " + json.dumps(o))
+        except Exception:
+            pass
+
+
+if __name__ == "__main__":
+    main(_run_obs)
+'''
+
 _MODEL_HEADER = "# Atlas model-written script (shot "
 _MODEL_PREFIX = RT + "\n\n"
 _MODEL_SUFFIX = "\n\n\n" + f"_OBS_JS = {OBS_JS!r}\n" + OBS_MAIN + "\n"
-_MODEL_SUFFIX_PRE_PASSWORD = "\n\n\n" + f"_OBS_JS = {OBS_JS_PRE_PASSWORD!r}\n" + OBS_MAIN + "\n"
+_MODEL_SUFFIXES = ["\n\n\n" + f"_OBS_JS = {obs_js!r}\n" + main + "\n"
+                   for main in (OBS_MAIN, OBS_MAIN_PRE_SENTINEL) for obs_js in (OBS_JS, OBS_JS_PRE_PASSWORD)]
 
 
 def model_payload(source: str) -> str:
     """Strip only the exact runtimes we write; unrecognized wrappers are checked in full."""
     header, _, body = source.partition("\n")
     if header.startswith(_MODEL_HEADER) and body.startswith(_MODEL_PREFIX):
-        for suffix in (_MODEL_SUFFIX, _MODEL_SUFFIX_PRE_PASSWORD):
+        for suffix in _MODEL_SUFFIXES:
             if body.endswith(suffix):
                 return body[len(_MODEL_PREFIX):-len(suffix)]
     return source
@@ -1712,7 +1810,7 @@ def solve_script(task: dict, model: str, max_writes: int = 3, verify_model: str 
                                                        and not k.endswith("_bg")), 3)
         return out
 
-    def accept(res, how, entry=None, params=None, finalize=True):
+    def accept(res, how, entry=None, params=None, finalize=True, index_exact=True):
         t = time.perf_counter()
         out.update(answer=res["answer"], ok_run=True, verified=True, reuse=how)
         if res.get("drift"):
@@ -1723,7 +1821,8 @@ def solve_script(task: dict, model: str, max_writes: int = 3, verify_model: str 
                 store.shape_used(site, entry["key"], True)
             if res.get("drift"):  # Fix 1: keep the pass, save the page kind actually seen
                 store.update_shape_template(site, entry["key"], res["drift"]["template_got"])
-            store.index_task(site, task["task"], entry["key"], params or {}, entry.get("answer_sig") or {})
+            if index_exact:
+                store.index_task(site, task["task"], entry["key"], params or {}, entry.get("answer_sig") or {})
         tick("store", t)
         return done() if finalize else out
 
@@ -1791,6 +1890,8 @@ def solve_script(task: dict, model: str, max_writes: int = 3, verify_model: str 
                 if entry_verify_always(entry):
                     if not install_verified_quote(res, vj):
                         bad = "verifier: missing, ungrounded, or mismatched quote span"
+                elif valid_quote_disagrees(res, vj):
+                    bad = "verifier quote disagrees with the script's returned answer"
                 else:
                     apply_quote(res, vj)
                 if bad is None:
@@ -1952,6 +2053,8 @@ def solve_script(task: dict, model: str, max_writes: int = 3, verify_model: str 
                         if entry_verify_always(hit):
                             if not install_verified_quote(res, vj):
                                 bad = "verifier: missing, ungrounded, or mismatched quote span"
+                        elif valid_quote_disagrees(res, vj):
+                            bad = "verifier quote disagrees with the script's returned answer"
                         else:
                             apply_quote(res, vj)
                         if bad is None:
@@ -2026,8 +2129,9 @@ def solve_script(task: dict, model: str, max_writes: int = 3, verify_model: str 
                                          fingerprint=fp)
                     tick("store", t)
                     out["shape_template"] = tmpl
+                    reconciled = quote_identifies_answer(script_answer, res["answer"])
                     return "accept", accept(res, None, {"key": k, "shape": shape, "answer_sig": sig},
-                                            {**fixed, **params}, finalize=finalize)
+                                            {**fixed, **params}, finalize=finalize, index_exact=reconciled)
                 why = "verifier: missing or ungrounded quote span"
             else:
                 why = f"verifier: {vj.get('reason', 'fail')}. Next: {vj.get('next', '')}"
