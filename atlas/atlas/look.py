@@ -93,6 +93,10 @@ _MODAL_HELPERS = r"""  const AUTH = /\b(?:sign[\s-]*in|log[\s-]*in|login|passwor
   const controlLabels = dialog => deepQueryAll(
     dialog, 'button,[role=button],input[type=button],input[type=submit],input[type=reset],input[type=image],a[href]')
     .flatMap(labels);
+  const accessibleNames = dialog => [
+    dialog.getAttribute('aria-label'), labelledText(dialog),
+    ...deepQueryAll(dialog, 'h1,h2,h3,h4,h5,h6,[role=heading]').map(h => h.innerText || h.textContent),
+  ].map(value => norm(value, 1000)).filter(Boolean);
   const evidence = dialog => norm([
     dialog.innerText, deepText(dialog), dialog.getAttribute('aria-label'), labelledText(dialog), dialog.id,
     dialog.getAttribute('class'), ...controlLabels(dialog),
@@ -100,30 +104,8 @@ _MODAL_HELPERS = r"""  const AUTH = /\b(?:sign[\s-]*in|log[\s-]*in|login|passwor
   const authWall = dialog => {
     const inputs = deepQueryAll(dialog, 'input,textarea');
     if (inputs.some(credentialish)) return true;
-    return AUTH.test(evidence(dialog));
+    return AUTH.test(evidence(dialog)) || accessibleNames(dialog).some(text => AUTH.test(text));
   };
-"""
-_DISMISS_MODAL = (r"""() => {
-  const COMMIT = /(^|[^a-z])(confirm[\s_-]*(and|&)[\s_-]*pay|confirm[\s_-]+(my[\s_-]+)?(booking|reservation|order|purchase|payment)|complete[\s_-]+(my[\s_-]+)?(booking|reservation|order|purchase|payment)|place[\s_-]+(my[\s_-]+)?(order|booking)|pay[\s_-]+now|pay[\s_-]+[£$€]\s?\d|buy[\s_-]+now|(proceed|continue|go)[\s_-]+to[\s_-]+(checkout|check out|payment)|check[\s-]?out(?![\s-]*(date|day|time|from|on|in)\b)|submit[\s_-]+(order|booking|reservation|payment))([^a-z]|$)/i;
-  const COMMIT_EXACT = /^\W*(confirm|pay)\W*$/i;
-  const DESTRUCTIVE = /\b(?:delete|erase|remove|destroy|irreversible|purchase|order|payment|submit|confirm|agree|accept|book|booking|reserve|reservation|checkout|buy|pay)\b|\bcheck\s*out\b|\bcancel\s+(?:order|booking|reservation|subscription)\b/i;
-  const SAFE_EXACT = /^(?:×|✕|close|dismiss|no\s*,?\s*thanks|not\s+now|skip|maybe\s+later)[.!?…]*$/i;
-  const SAFE_QUALIFIED = /^(?:close|dismiss)(?:\s+(?:the\s+|this\s+)?(?:dialog|modal|popup|pop-up|window|message|notice|notification|newsletter|alert|offer|overlay|panel|drawer|banner|welcome))[.!?…]*$/i;
-  const AMBIGUOUS = /^(?:got\s+it|ok(?:ay)?|continue(?:\s+.*)?)[.!?…]*$/i;
-  const LEGAL = /\b(?:terms(?:\s+of\s+(?:service|use)|\s+and\s+conditions)?|privacy\s+(?:agreement|policy|notice)|legal\s+(?:consent|terms)|consent|agree(?:ment)?(?:\s+to)?|accept(?:ance)?(?:\s+of)?)\b/i;
-""" + _MODAL_HELPERS + r"""  const selector = 'dialog[open],[role=dialog i],[aria-modal=true i]';
-  const controlSelector = 'button,[role=button],a[href],input[type=button],input[type=submit],input[type=reset],input[type=image]';
-  const clearMarks = () => {
-    for (const el of deepQueryAll(document,
-      '[data-atlas-modal-dismiss],[data-atlas-modal-dialog],[data-atlas-dismiss-candidate],[data-atlas-escape-tried]')) {
-      el.removeAttribute('data-atlas-modal-dismiss');
-      el.removeAttribute('data-atlas-modal-dialog');
-      el.removeAttribute('data-atlas-dismiss-candidate');
-      el.removeAttribute('data-atlas-escape-tried');
-    }
-  };
-  clearMarks();
-  const attemptId = () => 'atlas-' + Date.now().toString(36) + '-' + Math.random().toString(36).slice(2, 10);
   const nativeModal = dialog => {
     if (dialog.tagName !== 'DIALOG' || !dialog.open) return false;
     try { return dialog.matches(':modal'); } catch { return false; }
@@ -161,14 +143,39 @@ _DISMISS_MODAL = (r"""() => {
       return relatedBackdrop(el, dialog) && layerBlocksCenter(el, x, y);
     });
   };
+  const overlayPositioned = dialog => ['fixed', 'sticky', 'absolute']
+    .includes(getComputedStyle(dialog).position);
   const blocking = dialog => {
     if (!visible(dialog)) return false;
     const ariaModal = (dialog.getAttribute('aria-modal') || '').trim().toLowerCase();
     if (ariaModal === 'false') return false;
     if (nativeModal(dialog)) return true;
     if (ariaModal === 'true') return true;
+    if (!overlayPositioned(dialog)) return false;
     return coversViewportCenter(dialog);
   };
+"""
+_DISMISS_MODAL = (r"""() => {
+  const COMMIT = /(^|[^a-z])(confirm[\s_-]*(and|&)[\s_-]*pay|confirm[\s_-]+(my[\s_-]+)?(booking|reservation|order|purchase|payment)|complete[\s_-]+(my[\s_-]+)?(booking|reservation|order|purchase|payment)|place[\s_-]+(my[\s_-]+)?(order|booking)|pay[\s_-]+now|pay[\s_-]+[£$€]\s?\d|buy[\s_-]+now|(proceed|continue|go)[\s_-]+to[\s_-]+(checkout|check out|payment)|check[\s-]?out(?![\s-]*(date|day|time|from|on|in)\b)|submit[\s_-]+(order|booking|reservation|payment))([^a-z]|$)/i;
+  const COMMIT_EXACT = /^\W*(confirm|pay)\W*$/i;
+  const DESTRUCTIVE = /\b(?:delete|erase|remove|destroy|irreversible|purchase|order|payment|submit|confirm|agree|accept|book|booking|reserve|reservation|checkout|buy|pay)\b|\bcheck\s*out\b|\bcancel\s+(?:order|booking|reservation|subscription)\b/i;
+  const SAFE_EXACT = /^(?:×|✕|close|dismiss|no\s*,?\s*thanks|not\s+now|skip|maybe\s+later)[.!?…]*$/i;
+  const SAFE_QUALIFIED = /^(?:close|dismiss)(?:\s+(?:the\s+|this\s+)?(?:dialog|modal|popup|pop-up|window|message|notice|notification|newsletter|alert|offer|overlay|panel|drawer|banner|welcome))[.!?…]*$/i;
+  const AMBIGUOUS = /^(?:got\s+it|ok(?:ay)?|continue(?:\s+.*)?)[.!?…]*$/i;
+  const LEGAL = /\b(?:terms(?:\s+of\s+(?:service|use)|\s+and\s+conditions)?|privacy\s+(?:agreement|policy|notice)|legal\s+(?:consent|terms)|consent|agree(?:ment)?(?:\s+to)?|accept(?:ance)?(?:\s+of)?)\b/i;
+""" + _MODAL_HELPERS + r"""  const selector = 'dialog[open],[role=dialog i],[aria-modal=true i]';
+  const controlSelector = 'button,[role=button],a[href],input[type=button],input[type=submit],input[type=reset],input[type=image]';
+  const clearMarks = () => {
+    for (const el of deepQueryAll(document,
+      '[data-atlas-modal-dismiss],[data-atlas-modal-dialog],[data-atlas-dismiss-candidate],[data-atlas-escape-tried]')) {
+      el.removeAttribute('data-atlas-modal-dismiss');
+      el.removeAttribute('data-atlas-modal-dialog');
+      el.removeAttribute('data-atlas-dismiss-candidate');
+      el.removeAttribute('data-atlas-escape-tried');
+    }
+  };
+  clearMarks();
+  const attemptId = () => 'atlas-' + Date.now().toString(36) + '-' + Math.random().toString(36).slice(2, 10);
   const zIndex = el => {
     let z = null;
     for (let node = el; node && node !== document.documentElement; node = node.parentElement) {
@@ -190,8 +197,8 @@ _DISMISS_MODAL = (r"""() => {
   };
   const visibleDialogs = Array.from(new Set(deepQueryAll(document, selector))).filter(visible);
   const nativeModalCount = deepQueryAll(document, 'dialog[open]').filter(nativeModal).length;
-  if (visibleDialogs.some(authWall)) return {action: 'none', auth: true};
   const dialogs = visibleDialogs.filter(blocking);
+  if (dialogs.some(authWall)) return {action: 'none', auth: true};
   if (!dialogs.length) return {action: 'none', auth: false};
   const ordered = dialogs.slice().sort((a, b) => compareOrder(b, a));
   const topmost = ordered[0];
@@ -210,9 +217,10 @@ _DISMISS_MODAL = (r"""() => {
     if (c.tagName !== 'BUTTON') return true;
     const type = (c.type || 'submit').toLowerCase();
     if (type === 'button') return false;
-    if (type !== 'submit') return true;
     const form = c.form;
-    if (!form || !c.closest('dialog')) return true;
+    if (!form) return c.hasAttribute('form') || type === 'reset';
+    if (type !== 'submit') return true;
+    if (!c.closest('dialog')) return true;
     if (c.hasAttribute('formmethod'))
       return (c.getAttribute('formmethod') || '').toLowerCase() !== 'dialog';
     return (form.method || '').toLowerCase() !== 'dialog';
@@ -227,7 +235,9 @@ _DISMISS_MODAL = (r"""() => {
       if (!safe || unsafeActivation(control)) continue;
       const attempt = attemptId();
       control.setAttribute('data-atlas-modal-dismiss', attempt);
+      control.setAttribute('data-atlas-overlay-clicked', 'control');
       topmost.setAttribute('data-atlas-modal-dialog', attempt);
+      topmost.setAttribute('data-atlas-overlay-clicked', 'dialog');
       return {action: 'click', label: safe, attempt};
     }
   }
@@ -236,6 +246,7 @@ _DISMISS_MODAL = (r"""() => {
     if (!controls.some(control => unsafeNames(control) || ambiguousNames(control))) {
       const attempt = attemptId();
       topmost.setAttribute('data-atlas-modal-dialog', attempt);
+      topmost.setAttribute('data-atlas-overlay-clicked', 'dialog');
       return {action: 'escape', attempt};
     }
   }
@@ -247,7 +258,7 @@ _DISMISSAL_GONE = (r"""attempt => {
 }""")
 _AUTH_WALL_PRESENT = (r"""() => {
   const selector = 'dialog[open],[role=dialog i],[aria-modal=true i]';
-""" + _MODAL_HELPERS + r"""  return Array.from(new Set(deepQueryAll(document, selector))).filter(visible).some(authWall);
+""" + _MODAL_HELPERS + r"""  return Array.from(new Set(deepQueryAll(document, selector))).filter(visible).filter(blocking).some(authWall);
 }""")
 _CLEAR_MODAL_MARKERS = (r"""() => {
 """ + _MODAL_HELPERS + r"""  for (const el of deepQueryAll(document,
@@ -258,15 +269,68 @@ _CLEAR_MODAL_MARKERS = (r"""() => {
     el.removeAttribute('data-atlas-escape-tried');
   }
 }""")
+_CONSENT_SCOPE_HELPERS = r"""
+  const consentHardBoundary = el => !el || el === document.body || el === document.documentElement ||
+    el.matches('main,article,[role=main],#app,#root,#__next,#__nuxt,[data-app],[data-app-root],[data-reactroot]');
+  const consentText = el => norm(el.textContent || el.innerText || '', 2001);
+  const compactConsent = el => consentText(el).length <= 1500;
+  const consentPageSection = el => {
+    if (el.matches('main,article,section,footer,header,nav,aside')) return true;
+    const role = (el.getAttribute('role') || '').toLowerCase();
+    if (/^(?:main|contentinfo|banner|navigation|complementary)$/.test(role)) return true;
+    const label = [el.id, el.getAttribute('class')].map(value => norm(value)).join(' ');
+    return /(?:^|[\s_-])(?:footer|header|nav|sidebar|main)(?:[\s_-]|$)/i.test(label);
+  };
+  const consentContainerCue = el => {
+    const label = [el.id, el.getAttribute('class'), el.getAttribute('role'), el.getAttribute('aria-label')]
+      .map(value => norm(value)).join(' ');
+    if (/(?:cookie|consent|privacy|banner|notice|modal|dialog|overlay|pop-?up)/i.test(label)) return true;
+    return ['fixed', 'sticky', 'absolute'].includes(getComputedStyle(el).position);
+  };
+  const consentUnrelatedSection = (node, button) => {
+    for (const el of node.querySelectorAll('*')) {
+      if (el === button || el.contains(button) || button.contains(el)) continue;
+      if (consentPageSection(el)) return true;
+    }
+    return false;
+  };
+  const compactConsentScopes = button => {
+    const scopes = [];
+    for (let node = button.parentElement, depth = 0; node && depth < 8; node = node.parentElement, depth++) {
+      if (consentHardBoundary(node) || !compactConsent(node) || consentUnrelatedSection(node, button)) break;
+      const section = consentPageSection(node);
+      const cue = consentContainerCue(node);
+      if (!section || cue) scopes.push(node);
+      if (section || cue) break;
+    }
+    return scopes;
+  };
+"""
+_CLEAR_OVERLAY_ATTEMPTS = (r"""() => {
+""" + _MODAL_HELPERS + r"""  for (const el of deepQueryAll(document,
+    '[data-atlas-overlay-clicked],[data-atlas-consent-target],[data-atlas-consent-root]')) {
+    el.removeAttribute('data-atlas-overlay-clicked');
+    el.removeAttribute('data-atlas-consent-target');
+    el.removeAttribute('data-atlas-consent-root');
+  }
+}""")
+_MARK_CONSENT_TARGET = (r"""(button, token) => {
+""" + _MODAL_HELPERS + _CONSENT_SCOPE_HELPERS + r"""  button.setAttribute('data-atlas-consent-target', token);
+  const dialog = button.closest('dialog[open],[role=dialog i],[aria-modal=true i]');
+  const scopes = compactConsentScopes(button);
+  const root = dialog || scopes[scopes.length - 1] || button;
+  root.setAttribute('data-atlas-consent-root', token);
+}""")
 _NON_CONSENT_MODAL = (r"""button => {
   const selector = 'dialog[open],[role=dialog i],[aria-modal=true i]';
-""" + _MODAL_HELPERS + r"""  const cookieEvidence = root => /\bcookies?\b/i.test(evidence(root));
+""" + _MODAL_HELPERS + _CONSENT_SCOPE_HELPERS + r"""  if (button.closest('[data-atlas-overlay-clicked]')) return true;
+  const cookieEvidence = root => /\bcookies?\b/i.test(evidence(root));
   const legalDataSharing = root => /\b(?:terms(?:\s+of\s+(?:service|use)|\s+and\s+conditions)?|data[\s-]*sharing|(?:share(?:s|d)?|sharing)\s+(?:your\s+)?(?:personal\s+)?(?:data|information)|sell(?:s|ing)?\s+(?:or\s+(?:share(?:s|d)?|sharing)\s+)?(?:your\s+)?(?:personal\s+)?(?:data|information)|personal\s+(?:data|information)\s+(?:is\s+)?(?:sold|shared)|(?:agree(?:ment)?|consent)\s+to\s+(?:the\s+)?(?:terms|data[\s-]*sharing))\b/i.test(evidence(root));
   let dialog = button.closest(selector);
   if (!dialog) {
-    let cookie = false;
-    for (let node = button; node && node !== document.body && node !== document.documentElement;
-         node = node.parentElement) {
+    if (legalDataSharing(button)) return true;
+    let cookie = cookieEvidence(button);
+    for (const node of compactConsentScopes(button)) {
       if (legalDataSharing(node)) return true;
       cookie = cookie || cookieEvidence(node);
     }
@@ -278,6 +342,10 @@ _NON_CONSENT_MODAL = (r"""button => {
     if (!cookieEvidence(dialog) || legalDataSharing(dialog)) return true;
   }
   return false;
+}""")
+_CONSENT_TARGET_GONE = (r"""token => {
+""" + _MODAL_HELPERS + r"""  const root = deepQueryAll(document, '[data-atlas-consent-root="' + token + '"]')[0];
+  return !root || !visible(root);
 }""")
 _EXPAND_NAV = r"""async (body, milliseconds) => {
     const scope = 'nav,aside,[role=tree],[role=navigation]';
@@ -470,16 +538,43 @@ def _timeout(deadline):
     return max(1, int(1000 * remaining))
 
 
-def dismiss_consent(page, deadline):
+def _post_action_auth_wall(page, status):
+    try:
+        present = bool(page.evaluate(_AUTH_WALL_PRESENT))
+    except (Error, TimeoutError):
+        return False
+    if present and status is not None:
+        status["auth"] = True
+    return present
+
+
+def _clear_overlay_attempts(page):
+    try:
+        page.evaluate(_CLEAR_OVERLAY_ATTEMPTS)
+    except (Error, TimeoutError):
+        pass
+
+
+def dismiss_consent(page, deadline, status=None):
     candidates = [page.locator(sel) for sel in _CONSENT]
     candidates.append(page.get_by_role("button", name=_CONSENT_NAME))
     for group in candidates:
         try:
             for i in range(min(group.count(), 8)):
                 button = group.nth(i)
-                if button.is_visible() and not button.evaluate(_NON_CONSENT_MODAL):
-                    button.click(timeout=min(700, _timeout(deadline)))
-                    return True
+                if not button.is_visible() or button.evaluate(_NON_CONSENT_MODAL):
+                    continue
+                token = f"atlas-consent-{time.time_ns()}"
+                button.evaluate(_MARK_CONSENT_TARGET, token)
+                try:
+                    page.locator(f'[data-atlas-consent-target="{token}"]').nth(0).click(
+                        timeout=min(700, _timeout(deadline)))
+                    page.wait_for_timeout(75)
+                    _post_action_auth_wall(page, status)
+                    return bool(page.evaluate(_CONSENT_TARGET_GONE, token))
+                except (Error, TimeoutError):
+                    _post_action_auth_wall(page, status)
+                    continue
         except (Error, TimeoutError):
             continue
     return False
@@ -487,6 +582,7 @@ def dismiss_consent(page, deadline):
 
 def dismiss_modals(page, deadline, status=None):
     dismissed = False
+    _clear_overlay_attempts(page)
     for _ in range(2):
         try:
             result = page.evaluate(_DISMISS_MODAL)
@@ -508,12 +604,14 @@ def dismiss_modals(page, deadline, status=None):
             else:
                 page.keyboard.press("Escape")
             page.wait_for_timeout(75)
+            auth_seen = _post_action_auth_wall(page, status)
             gone = page.evaluate(_DISMISSAL_GONE, attempt)
             if gone:
                 dismissed = True
-            elif action == "click":
+            if auth_seen or (not gone and action == "click"):
                 break
         except (Error, TimeoutError):
+            _post_action_auth_wall(page, status)
             break
         finally:
             try:
@@ -524,22 +622,21 @@ def dismiss_modals(page, deadline, status=None):
 
 
 def dismiss_overlays(page, deadline, status=None):
-    modal_dismissed = dismiss_modals(page, deadline, status)
-    if status is not None:
-        status["modal_dismissed"] = modal_dismissed
-    if status is not None and status.get("auth"):
-        status["consent_dismissed"] = False
-        return modal_dismissed
-    consent_dismissed = dismiss_consent(page, deadline)
-    if status is not None:
-        status["consent_dismissed"] = consent_dismissed
-    if modal_dismissed or consent_dismissed:
-        try:
-            if page.evaluate(_AUTH_WALL_PRESENT) and status is not None:
-                status["auth"] = True
-        except (Error, TimeoutError):
-            pass
-    return consent_dismissed or modal_dismissed
+    try:
+        modal_dismissed = dismiss_modals(page, deadline, status)
+        if status is not None:
+            status["modal_dismissed"] = modal_dismissed
+        if status is not None and status.get("auth"):
+            status["consent_dismissed"] = False
+            return modal_dismissed
+        consent_dismissed = dismiss_consent(page, deadline, status)
+        if status is not None:
+            status["consent_dismissed"] = consent_dismissed
+        if modal_dismissed or consent_dismissed:
+            _post_action_auth_wall(page, status)
+        return consent_dismissed or modal_dismissed
+    finally:
+        _clear_overlay_attempts(page)
 
 
 @dataclass

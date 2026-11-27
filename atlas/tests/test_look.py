@@ -422,6 +422,127 @@ def test_cookie_fallback_requires_cookie_evidence_and_skips_data_sharing_dialogs
     assert page.evaluate("window.clicks || []") == []
 
 
+def test_footer_cookie_settings_does_not_authorize_invitation_accept_all(page):
+    page.set_content("""
+        <main>
+          <div class="invitation">
+            <p>Your team invited you to join their workspace.</p>
+            <button type="button" onclick="window.clicks=(window.clicks||[]).concat(['accept'])">Accept all</button>
+          </div>
+          <footer><a href="#cookie-settings">Cookie settings</a></footer>
+        </main>
+    """)
+    dismissed, status = dismissal_status(page)
+    assert not dismissed and status["consent_dismissed"] is False
+    assert page.evaluate("window.clicks || []") == []
+
+
+def test_close_swapping_to_signin_sets_auth_even_when_dialog_stays_open(page):
+    page.set_content("""
+        <div id="swap" role="dialog" aria-modal="true" aria-label="Welcome"
+             style="position: fixed; inset: 20%; background: white; z-index: 10">
+          <button type="button"
+                  onclick="window.clicks=(window.clicks||[]).concat(['close']);
+                           document.getElementById('swap').innerHTML='<h2>Sign in</h2><p>Password required.</p>'">Close</button>
+        </div>
+    """)
+    dismissed, status = dismissal_status(page)
+    assert not dismissed and status["modal_dismissed"] is False
+    assert status["auth"] is True
+    assert page.locator("#swap").is_visible()
+    assert page.evaluate("window.clicks || []") == ["close"]
+
+
+def test_aria_labelledby_signin_survives_long_dialog_body(page):
+    body = "Interface notes and release details. " * 90
+    page.set_content(f"""
+        <h2 id="signin-heading">Sign in</h2>
+        <div id="long-auth" role="dialog" aria-modal="true" aria-labelledby="signin-heading"
+             style="position: fixed; inset: 20%; background: white; z-index: 10">
+          <p>{body}</p>
+          <button type="button" onclick="window.clicks=(window.clicks||[]).concat(['close'])">Close</button>
+        </div>
+    """)
+    assert len(body) > 3000
+    dismissed, status = dismissal_status(page)
+    assert not dismissed and status["auth"] is True
+    assert page.locator("#long-auth").is_visible()
+    assert page.evaluate("window.clicks || []") == []
+
+
+def test_cookie_fallback_does_not_reclick_unclosable_modal_control(page):
+    page.set_content("""
+        <div id="cookie-modal" role="dialog" aria-modal="true" aria-label="Cookie notice"
+             style="position: fixed; inset: 20%; background: white; z-index: 10">
+          <button id="onetrust-accept-btn-handler" type="button"
+                  onclick="window.clicks=(window.clicks||[]).concat(['close'])">Close</button>
+        </div>
+    """)
+    dismissed, status = dismissal_status(page)
+    assert not dismissed and status["modal_dismissed"] is False
+    assert status["consent_dismissed"] is False
+    assert page.evaluate("window.clicks || []") == ["close"]
+
+
+def test_consent_click_must_remove_banner_before_reporting_dismissal(page):
+    page.set_content("""
+        <div id="cookie-banner" aria-label="Cookie notice"
+             style="position: fixed; left: 0; right: 0; bottom: 0; background: white; z-index: 10">
+          We use cookies for this fixture.
+          <button type="button" onclick="window.clicks=(window.clicks||[]).concat(['accept']); this.remove()">Accept all cookies</button>
+        </div>
+    """)
+    dismissed, status = dismissal_status(page)
+    assert not dismissed and status["consent_dismissed"] is False
+    assert page.locator("#cookie-banner").is_visible()
+    assert page.evaluate("window.clicks || []") == ["accept"]
+
+
+def test_aria_modal_false_auth_sidebar_does_not_abort_navigation(page):
+    page.set_content("""
+        <main style="width: 100vw; min-height: 100vh">Details in the main content</main>
+        <aside id="auth-sidebar" role="dialog" aria-modal="false" aria-label="Sign in"
+               style="position: fixed; top: 0; right: 0; width: 200px; height: 100vh; background: white">
+          <label>Password <input type="password"></label>
+          <button type="button" onclick="window.clicks=(window.clicks||[]).concat(['close'])">Close</button>
+        </aside>
+    """)
+    dismissed, status = dismissal_status(page)
+    assert not dismissed and not status.get("auth")
+    assert page.locator("#auth-sidebar").is_visible()
+    assert page.evaluate("window.clicks || []") == []
+
+
+@pytest.mark.parametrize("position", ["static", "relative"])
+def test_in_flow_dialog_crossing_viewport_center_is_not_dismissed(page, position):
+    page.set_content(f"""
+        <main>
+          <div id="in-flow" role="dialog" aria-label="Welcome"
+               style="position: {position}; width: 80vw; height: 80vh; margin: 10vh auto; background: white">
+            <button type="button" onclick="window.clicks=(window.clicks||[]).concat(['close'])">Close</button>
+          </div>
+        </main>
+    """)
+    dismissed, status = dismissal_status(page)
+    assert not dismissed and status["modal_dismissed"] is False
+    assert page.locator("#in-flow").is_visible()
+    assert page.evaluate("window.clicks || []") == []
+
+
+def test_formless_close_button_can_dismiss_modal(page):
+    page.set_content("""
+        <div id="formless-dialog" role="dialog" aria-modal="true" aria-label="Welcome"
+             style="position: fixed; inset: 20%; background: white; z-index: 10">
+          <button onclick="window.clicks=(window.clicks||[]).concat(['close']);
+                           document.getElementById('formless-dialog').remove()">Close</button>
+        </div>
+    """)
+    dismissed, status = dismissal_status(page)
+    assert dismissed and status["modal_dismissed"] is True
+    assert page.locator("#formless-dialog").count() == 0
+    assert page.evaluate("window.clicks || []") == ["close"]
+
+
 def test_unclosable_dialog_is_clicked_at_most_once(page):
     page.set_content("""
         <div id="unclosable" role="dialog" aria-modal="true"
