@@ -115,10 +115,26 @@ def done_keys(rows: list[dict]) -> set[tuple]:
     return {row_key(r) for r in rows if not r.get("provisional") and r.get("settled", True) is not False}
 
 
-def _read_rows_unlocked(out: Path) -> list[dict]:
-    if not out.exists():
+def _read_jsonl_unlocked(path: Path) -> list[dict]:
+    """Read complete JSONL rows, discarding only a corrupt trailing fragment left by a crashed append."""
+    if not path.exists():
         return []
-    return [json.loads(line) for line in out.read_text(encoding="utf-8").splitlines() if line.strip()]
+    lines = path.read_text(encoding="utf-8").splitlines()
+    last = max((i for i, line in enumerate(lines) if line.strip()), default=-1)
+    rows = []
+    for i, line in enumerate(lines):
+        if not line.strip():
+            continue
+        try:
+            rows.append(json.loads(line))
+        except json.JSONDecodeError:
+            if i != last:
+                raise
+    return rows
+
+
+def _read_rows_unlocked(out: Path) -> list[dict]:
+    return _read_jsonl_unlocked(out)
 
 
 def read_rows(out: Path, timeout: float = 120.0) -> list[dict]:
@@ -134,7 +150,7 @@ def _lock_fd(fd: int, owner: Path, timeout: float) -> None:
             if os.name == "nt":
                 import msvcrt
                 os.lseek(fd, 0, os.SEEK_SET)
-                msvcrt.locking(fd, msvcrt.LK_LOCK, 1)
+                msvcrt.locking(fd, msvcrt.LK_NBLCK, 1)
             else:
                 import fcntl
                 fcntl.flock(fd, fcntl.LOCK_EX | fcntl.LOCK_NB)
@@ -200,10 +216,49 @@ def _atomic_write(path: Path, text: str) -> None:
         raise
 
 
+def _truncate_torn_tail(path: Path) -> None:
+    """Make the file newline-clean: keep a complete final row, drop a torn one. Caller holds the JSONL lock."""
+    if not path.exists():
+        return
+    with path.open("rb+") as fh:
+        fh.seek(0, os.SEEK_END)
+        size = fh.tell()
+        if not size:
+            return
+        fh.seek(size - 1)
+        if fh.read(1) == b"\n":
+            return
+        pos, newline = size, -1
+        while pos:
+            step = min(8192, pos)
+            pos -= step
+            fh.seek(pos)
+            chunk = fh.read(step)
+            i = chunk.rfind(b"\n")
+            if i >= 0:
+                newline = pos + i
+                break
+        cut = newline + 1 if newline >= 0 else 0
+        fh.seek(cut)
+        tail = fh.read()
+        try:
+            json.loads(tail.decode("utf-8"))
+        except (UnicodeDecodeError, json.JSONDecodeError):
+            fh.truncate(cut)
+        else:
+            fh.seek(0, os.SEEK_END)
+            fh.write(b"\n")
+
+
+def _append_jsonl_locked(path: Path, row: dict) -> None:
+    _truncate_torn_tail(path)
+    with path.open("a", encoding="utf-8") as fh:
+        fh.write(json.dumps(row, ensure_ascii=False) + "\n")
+
+
 def append_row(out: Path, row: dict) -> None:
     with _jsonl_lock(out):
-        with out.open("a", encoding="utf-8") as fh:
-            fh.write(json.dumps(row, ensure_ascii=False) + "\n")
+        _append_jsonl_locked(out, row)
 
 
 def upsert_row(out: Path, row: dict) -> None:
@@ -231,27 +286,38 @@ def append_batch_journal(out: Path, rec: dict) -> None:
     """Persist one batch-match charge under the results file's lock, as soon as its paid call completes."""
     rec = {**rec, "ts": time.strftime("%Y-%m-%dT%H:%M:%S")}
     with _jsonl_lock(out):
-        with batch_journal_path(out).open("a", encoding="utf-8") as fh:
-            fh.write(json.dumps(rec, ensure_ascii=False) + "\n")
+        _append_jsonl_locked(batch_journal_path(out), rec)
 
 
 def _read_batch_journal_unlocked(out: Path) -> list[dict]:
-    path = batch_journal_path(out)
-    if not path.exists():
-        return []
-    rows = []
-    for line in path.read_text(encoding="utf-8").splitlines():
-        if not line.strip():
-            continue
-        try:
-            rows.append(json.loads(line))
-        except json.JSONDecodeError:
-            pass  # a crash can leave a partial final line; earlier complete charges are still valid
-    return rows
+    return _read_jsonl_unlocked(batch_journal_path(out))
 
 
 def _is_provisional(row: dict) -> bool:
     return bool(row.get("provisional")) or row.get("settled", True) is False
+
+
+def _pid_alive_windows(pid: int) -> bool:
+    """Windows liveness probe. Never os.kill(pid, 0): on Windows that can deliver CTRL_C_EVENT."""
+    import ctypes
+    from ctypes import wintypes
+
+    kernel32 = ctypes.windll.kernel32
+    kernel32.OpenProcess.argtypes = [wintypes.DWORD, wintypes.BOOL, wintypes.DWORD]
+    kernel32.OpenProcess.restype = wintypes.HANDLE
+    kernel32.GetExitCodeProcess.argtypes = [wintypes.HANDLE, ctypes.POINTER(wintypes.DWORD)]
+    kernel32.GetExitCodeProcess.restype = wintypes.BOOL
+    kernel32.CloseHandle.argtypes = [wintypes.HANDLE]
+    kernel32.CloseHandle.restype = wintypes.BOOL
+    handle = kernel32.OpenProcess(0x1000, False, pid)  # PROCESS_QUERY_LIMITED_INFORMATION
+    if not handle:
+        return False
+    try:
+        exit_code = wintypes.DWORD()
+        ok = kernel32.GetExitCodeProcess(handle, ctypes.byref(exit_code))
+        return bool(ok) and exit_code.value == 259  # STILL_ACTIVE
+    finally:
+        kernel32.CloseHandle(handle)
 
 
 def _pid_alive(pid) -> bool:
@@ -261,6 +327,8 @@ def _pid_alive(pid) -> bool:
         return False
     if pid <= 0:
         return False
+    if sys.platform == "win32":
+        return _pid_alive_windows(pid)
     try:
         os.kill(pid, 0)
     except PermissionError:
@@ -268,6 +336,26 @@ def _pid_alive(pid) -> bool:
     except OSError:
         return False
     return True
+
+
+def _live_other_pid(pid) -> bool:
+    return bool(pid) and str(pid) != str(os.getpid()) and _pid_alive(pid)
+
+
+def _active_batch_ids(rows: list[dict]) -> set[str]:
+    active = set()
+    for row in rows:
+        if not _is_provisional(row) or not row.get("batch_id"):
+            continue
+        if _live_other_pid(row.get("batch_pid")):
+            active.add(str(row["batch_id"]))
+    return active
+
+
+def in_flight_keys(rows: list[dict]) -> set[tuple]:
+    """Provisional rows owned by another live batch process: neither done nor safe to rerun now."""
+    active = _active_batch_ids(rows)
+    return {row_key(r) for r in rows if _is_provisional(r) and str(r.get("batch_id") or "") in active}
 
 
 def _batch_task_index(row: dict) -> int:
@@ -290,24 +378,39 @@ def _reconcile_rows(rows: list[dict], journal: list[dict]) -> tuple[list[dict], 
     original BatchMatches.settle rule from those two durable inputs is deterministic. If a legacy row has no
     journal entry, its own measured spend is preserved rather than erased by a zero-cost exact replay.
     """
-    active = set()
-    for row in rows:
-        if not _is_provisional(row) or not row.get("batch_id"):
-            continue
-        pid = row.get("batch_pid")
-        if pid and str(pid) != str(os.getpid()) and _pid_alive(pid):
-            active.add(str(row["batch_id"]))
+    active = _active_batch_ids(rows)
     targets = {i for i, row in enumerate(rows)
                if _is_provisional(row) and str(row.get("batch_id") or "") not in active}
-    if not targets:
-        return rows, False
     target_batches = {str(rows[i].get("batch_id") or "") for i in targets}
+
+    # A crash can happen after the paid call's journal write but before even one provisional task row. Those
+    # batches are invisible in `rows`, so use each journal record's pid to decide whether their spend is orphaned.
+    row_batches = {str(row.get("batch_id") or "") for row in rows if row.get("batch_id")}
+    journal_pids = {}
+    for rec in journal:
+        if rec.get("record_type") != "batch_match_call":
+            continue
+        bid = str(rec.get("batch_id") or "")
+        if bid and bid not in row_batches:
+            journal_pids.setdefault(bid, []).append(rec.get("pid"))
+    orphan_batches = set()
+    for bid, pids in journal_pids.items():
+        if bid in active:
+            continue
+        if any(_live_other_pid(pid) for pid in pids):
+            active.add(bid)
+        else:
+            orphan_batches.add(bid)
+    if not targets and not orphan_batches:
+        return rows, False
+    recover_batches = target_batches | orphan_batches
+
     calls = {}
     for rec in journal:
         if rec.get("record_type") != "batch_match_call":
             continue
         bid = str(rec.get("batch_id") or "")
-        if bid not in target_batches:
+        if bid not in recover_batches:
             continue
         try:
             cid = int(rec.get("call"))
@@ -382,6 +485,7 @@ def _reconcile_rows(rows: list[dict], journal: list[dict]) -> tuple[list[dict], 
                   "batch_charge_call": cid, "wasted_usd": usd}
         brow = _batch_spend_row(task, ph, model, pseudo)
         brow["settlement_key"] = key
+        existing.add(key)
         out.append(brow)
     return out, True
 
@@ -593,6 +697,7 @@ def main() -> None:
     store.DB = EVAL_DB
     rows = reconcile_provisional_rows(out)
     done = done_keys(rows)
+    skip = done | in_flight_keys(rows)
     ids = set(a.tasks.split(",")) if a.tasks else None
     spent = llm.claude_spent if a.model.startswith("claude-") else llm.spent
     if a.model.startswith("claude-"):
@@ -636,7 +741,7 @@ def main() -> None:
             store.log_run_opt_in(r)
 
     for ph in (a.phases.split(",") if a.batch else []):
-        todo = [t for t in tasks_for(ph, ids) if (ph, t["id"]) not in done]
+        todo = [t for t in tasks_for(ph, ids) if (ph, t["id"]) not in skip]
         if spent() - start_spent >= a.max_usd:
             print(f"STOP: run spent ${spent() - start_spent:.4f} >= ${a.max_usd}", flush=True)
             break
@@ -647,7 +752,7 @@ def main() -> None:
     for ph in ([] if a.batch else a.phases.split(",")):
         t_ph = time.perf_counter()
         for t in tasks_for(ph, ids):
-            if (ph, t["id"]) in done:
+            if (ph, t["id"]) in skip:
                 continue
             if spent() - start_spent >= a.max_usd:
                 print(f"STOP: run spent ${spent() - start_spent:.4f} >= ${a.max_usd}", flush=True)

@@ -548,6 +548,150 @@ def test_budget_interrupted_attempts_keep_unique_bookkeeping_rows(world, monkeyp
     assert world.calls.count("match_batch") == 2
 
 
+def test_windows_pid_liveness_uses_non_signaling_openprocess(monkeypatch):
+    """On Windows os.kill(pid, 0) is a signal, not a probe: liveness must use OpenProcess/GetExitCodeProcess."""
+    import ctypes
+    import types
+
+    from eval import shape_eval
+    calls = []
+
+    def open_process(access, inherit, pid):
+        calls.append(("open", access, inherit, pid))
+        return 77
+
+    def get_exit_code(handle, ref):
+        calls.append(("exit", handle))
+        ref._obj.value = 259  # STILL_ACTIVE
+        return 1
+
+    def close_handle(handle):
+        calls.append(("close", handle))
+        return 1
+
+    kernel32 = types.SimpleNamespace(OpenProcess=open_process, GetExitCodeProcess=get_exit_code,
+                                     CloseHandle=close_handle)
+    monkeypatch.setattr(ctypes, "windll", types.SimpleNamespace(kernel32=kernel32), raising=False)
+    monkeypatch.setattr(shape_eval.sys, "platform", "win32")
+
+    def forbidden_kill(pid, sig):
+        raise AssertionError(f"os.kill({pid}, {sig}) would signal the process on Windows")
+
+    monkeypatch.setattr(shape_eval.os, "kill", forbidden_kill)
+    assert shape_eval._pid_alive(123) is True
+    assert ("open", 0x1000, False, 123) in calls
+    assert ("exit", 77) in calls and ("close", 77) in calls
+
+
+def test_resume_recovers_journal_only_dead_batch_as_idempotent_bookkeeping(tmp_path):
+    """A crash after the paid journal write but before any task row still produces exactly one spend row."""
+    from eval import shape_eval
+    out = tmp_path / "rows.jsonl"
+    shape_eval.append_batch_journal(out, {
+        "record_type": "batch_match_call", "batch_id": "batch-orphan", "call": 0, "site": "a.com",
+        "usd": 0.002, "llm_calls": 1, "latency_s": 0.2, "n": 1, "by": 0, "pid": 99999999,
+        "task_ids": ["orphan"],
+        "task_meta": [{"id": "orphan", "base_id": "orphan", "kind": "value", "site": "a.com",
+                       "variant": "original"}],
+        "by_task_meta": {"id": "orphan", "base_id": "orphan", "kind": "value", "site": "a.com",
+                         "variant": "original"},
+        "phase": "A", "model": "fake"})
+    got = shape_eval.reconcile_provisional_rows(out)
+    assert len(got) == 1
+    row = got[0]
+    assert row["bookkeeping"] == "batch_match_spend" and row["parent_task_id"] == "orphan"
+    assert row["settlement_key"] == "batch-orphan:0:batch_match_spend"
+    assert row["usd"] == pytest.approx(0.002) and row["llm_calls"] == pytest.approx(1)
+    assert row["correct"] is None and row["settled"] is True
+    again = shape_eval.reconcile_provisional_rows(out)
+    assert [r["settlement_key"] for r in again] == ["batch-orphan:0:batch_match_spend"]
+
+
+def test_journal_only_live_batch_is_not_recovered_early(monkeypatch):
+    from eval import shape_eval
+    rec = {"record_type": "batch_match_call", "batch_id": "live-orphan", "call": 0, "pid": 2222, "usd": 0.002}
+    monkeypatch.setattr(shape_eval.os, "getpid", lambda: 1111)
+    monkeypatch.setattr(shape_eval, "_pid_alive", lambda pid: True)
+    rows, changed = shape_eval._reconcile_rows([], [rec])
+    assert rows == [] and changed is False
+
+
+def test_results_tolerate_and_repair_a_torn_trailing_line(tmp_path):
+    from eval import shape_eval
+    out = tmp_path / "rows.jsonl"
+    first = {"phase": "A", "task_id": "complete", "usd": 0.1}
+    second = {"phase": "A", "task_id": "next", "usd": 0.2}
+    out.write_text(json.dumps(first) + "\n" + '{"phase": "A", "task_id": "torn"', encoding="utf-8")
+    assert shape_eval.read_rows(out) == [first]
+    shape_eval.append_row(out, second)
+    text = out.read_text(encoding="utf-8")
+    assert text.endswith("\n") and [json.loads(line) for line in text.splitlines()] == [first, second]
+
+
+def test_append_preserves_a_complete_but_unterminated_final_row(tmp_path):
+    from eval import shape_eval
+    out = tmp_path / "rows.jsonl"
+    first = {"phase": "A", "task_id": "complete", "usd": 0.1}
+    second = {"phase": "A", "task_id": "next", "usd": 0.2}
+    out.write_text(json.dumps(first), encoding="utf-8")  # the JSON payload survived; only its newline was torn off
+    shape_eval.append_row(out, second)
+    assert [json.loads(line) for line in out.read_text(encoding="utf-8").splitlines()] == [first, second]
+
+
+def test_batch_journal_tolerates_and_repairs_a_torn_trailing_line(tmp_path):
+    from eval import shape_eval
+    out = tmp_path / "rows.jsonl"
+    journal = shape_eval.batch_journal_path(out)
+    first = {"record_type": "batch_match_call", "batch_id": "b", "call": 0, "usd": 0.001}
+    second = {"record_type": "batch_match_call", "batch_id": "b", "call": 1, "usd": 0.002}
+    journal.write_text(json.dumps(first) + "\n" + '{"record_type": "batch_match_call", "call":', encoding="utf-8")
+    assert [r["call"] for r in shape_eval._read_batch_journal_unlocked(out)] == [0]
+    shape_eval.append_batch_journal(out, second)
+    rows = [json.loads(line) for line in journal.read_text(encoding="utf-8").splitlines()]
+    assert [r["call"] for r in rows] == [0, 1] and rows[1]["usd"] == pytest.approx(0.002)
+
+
+def test_live_provisional_rows_are_in_flight_and_not_restarted(monkeypatch):
+    """A second runner must skip another live runner's provisional row, not treat it as done or redo it."""
+    from eval import shape_eval
+    row = {"phase": "A", "task_id": "running", "provisional": True, "settled": False,
+           "batch_id": "live-batch", "batch_pid": 2222}
+    monkeypatch.setattr(shape_eval.os, "getpid", lambda: 1111)
+    monkeypatch.setattr(shape_eval, "_pid_alive", lambda pid: True)
+    key = ("A", "running")
+    skip = shape_eval.done_keys([row]) | shape_eval.in_flight_keys([row])
+    assert key not in shape_eval.done_keys([row]) and key in shape_eval.in_flight_keys([row])
+    assert key in skip
+    monkeypatch.setattr(shape_eval, "_pid_alive", lambda pid: False)
+    assert key not in shape_eval.in_flight_keys([row])
+
+
+def test_windows_lock_retry_loop_uses_nonblocking_lk_nblck(tmp_path, monkeypatch):
+    import errno
+    import os
+    import sys
+    import types
+
+    from eval import shape_eval
+    path = tmp_path / "rows.jsonl.lock"
+    fd = os.open(path, os.O_CREAT | os.O_RDWR)
+    modes = []
+
+    def locking(lock_fd, mode, nbytes):
+        modes.append(mode)
+        if len(modes) == 1:
+            raise OSError(errno.EACCES, "locked")
+
+    fake_msvcrt = types.SimpleNamespace(LK_LOCK=1, LK_NBLCK=2, locking=locking)
+    monkeypatch.setitem(sys.modules, "msvcrt", fake_msvcrt)
+    monkeypatch.setattr(shape_eval.os, "name", "nt")
+    try:
+        shape_eval._lock_fd(fd, path, timeout=1.0)
+    finally:
+        os.close(fd)
+    assert modes == [fake_msvcrt.LK_NBLCK, fake_msvcrt.LK_NBLCK]
+
+
 # --- 2. speculative overlap ---------------------------------------------------------------------------------------
 
 def test_spec_guess_needs_every_example_value_in_the_task():

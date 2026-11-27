@@ -33,6 +33,11 @@ RES = ROOT / "eval" / "results"
 OUT = RES / "benchmark"
 KINDS = ["nav", "value", "search", "form", "title", "spa"]
 STEPS = ["reuse_lookup", "match_llm", "map_context", "write_llm", "exec", "verify_llm", "store", "other"]
+EMPTY_SCHEMAS = {
+    "steps": ["phase", "path", "n", "step", "mean_s"],
+    "tasks": ["task_id", "kind", "baseline_runs", "baseline_passed", "atlas_A", "atlas_A_s", "atlas_A_calls",
+              "atlas_D", "atlas_D_s", "atlas_D_path"],
+}
 
 
 def jl(name: str) -> list[dict]:
@@ -48,6 +53,19 @@ def q(xs, p):
 def is_bookkeeping(row: dict) -> bool:
     """Spend-only rows are included in cost numerators, never in task pass/fail or latency aggregates."""
     return bool(row.get("bookkeeping") or row.get("record_type") == "batch_match_spend" or row.get("correct") is None)
+
+
+def attributable_spend_rows(rows: list[dict], task_ids: set[str]) -> list[dict]:
+    """Bookkeeping rows whose triggering task is in a comparison cohort."""
+    out = []
+    for row in rows:
+        parent = row.get("parent_task_id")
+        if parent is None:
+            synthetic = str(row.get("task_id") or "")
+            parent = synthetic.split("__batch_match_spend__", 1)[0] if "__batch_match_spend__" in synthetic else None
+        if parent in task_ids:
+            out.append(row)
+    return out
 
 
 def summary(rows: list[dict], *, verified: bool, spend_rows: list[dict] | None = None) -> dict:
@@ -125,8 +143,9 @@ def main(argv=None) -> None:
                 "same model as reference", f"dev3_shape_{a.model}.jsonl phase D, path exact")
         if ph in "AD":
             sub = [r for r in rs if r["task_id"] in measured]
+            sub_spend = attributable_spend_rows(spend_by_phase.get(ph, []), {r["task_id"] for r in sub})
             add(f"atlas_{ph}_matched", labels[ph] + ", baseline's tasks only", a.model, f"{len(sub)} tasks", sub, True,
-                "same model, same tasks as reference", f"dev3_shape_{a.model}.jsonl phase {ph}")
+                "same model, same tasks as reference", f"dev3_shape_{a.model}.jsonl phase {ph}", spend_rows=sub_spend)
     add("opus_atlas_A", "Atlas, first visit (script written from the map)", "claude-opus", f"{len(opus)} tasks",
         list(opus.values()), True, "different (stronger) model", "dev3_script_opus.jsonl + _rerun")
     add("opus_atlas_D", "Atlas, second visit replay (0 calls)", "claude-opus", f"{len(replay)} tasks", replay, True,
@@ -173,9 +192,11 @@ def main(argv=None) -> None:
 
     maps = [r for r in jl("dev3_maps.jsonl") if "cost_usd" in r]
     latest = {r["site"]: r for r in maps}
+    walls = [r["wall_s"] for r in latest.values()]
+    pages = [r["pages"] for r in latest.values()]
     mapping = {"sites": len(latest), "runs": len(maps), "usd_all_runs": round(sum(r["cost_usd"] or 0 for r in maps), 2),
-               "wall_s_per_site_median": round(st.median([r["wall_s"] for r in latest.values()]), 1),
-               "pages_per_site_median": st.median([r["pages"] for r in latest.values()])}
+               "wall_s_per_site_median": round(st.median(walls), 1) if walls else None,
+               "pages_per_site_median": st.median(pages) if pages else None}
 
     code = Path(__file__).read_text(encoding="utf-8")  # shipped with the data so the page's readers can check it
     inputs = {"arms": "dev3_baseline.jsonl, dev3_shape_*.jsonl, dev3_script_opus*.jsonl, dev3_replay_visit.jsonl, "
@@ -184,9 +205,11 @@ def main(argv=None) -> None:
               "mapping": "dev3_maps.jsonl"}
     for name, rows in [("arms", arms), ("kinds", kinds), ("steps", steps), ("tasks", tasks), ("mapping", [mapping])]:
         with (OUT / f"{name}.csv").open("w", newline="", encoding="utf-8") as f:
-            w = csv.DictWriter(f, fieldnames=list(rows[0]))
-            w.writeheader()
-            w.writerows(rows)
+            fieldnames = list(rows[0]) if rows else EMPTY_SCHEMAS.get(name, [])
+            if fieldnames:
+                w = csv.DictWriter(f, fieldnames=fieldnames)
+                w.writeheader()
+                w.writerows(rows)
         meta = [{"label": "benchmark_data.py", "value": code, "type": "code", "lang": "python"},
                 {"label": "Input", "value": "atlas/eval/results/: " + inputs[name]}]
         (OUT / f"{name}.json").write_text(json.dumps({"rows": rows, "meta": meta}, ensure_ascii=False), encoding="utf-8")
