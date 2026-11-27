@@ -735,19 +735,29 @@ PAGE_TEXT_JS = r"""() => {
 }"""
 
 
-# Trusted final-page link metadata. The script never supplies or serializes these values: run_in_browser reads
-# the live DOM itself after the script finishes, so an href can ground an answer without weakening the gate.
+# Live-DOM final-page link metadata collected by run_in_browser (same DOM trust boundary as final_text, preventing
+# stdout ATLAS_OBS forgery while keeping href grounding exact).
 FINAL_LINKS_JS = r"""() => {
   const root = document.querySelector("main, [role=main], #content, article") || document.body;
-  const vis = (e) => { const r = e.getBoundingClientRect(); return r.width > 0 && r.height > 0; };
-  const isHttp = (a) => /^https?:\/\//i.test(a.href || "") || /^https?:\/\//i.test((a.getAttribute("href") || "").trim());
+  const vis = (e) => {
+    const r = e.getBoundingClientRect();
+    const cs = window.getComputedStyle(e);
+    return r.width > 0 && r.height > 0 && cs.display !== "none" && cs.visibility !== "hidden";
+  };
+  const hrefOf = (a) => {
+    const h = a.href;
+    if (typeof h === "string") return h.trim();
+    if (h && typeof h.baseVal === "string") return h.baseVal.trim();
+    return "";
+  };
+  const isHttp = (a) => /^https?:\/\//i.test(hrefOf(a)) || /^https?:\/\//i.test((a.getAttribute("href") || "").trim());
   const all = [...document.querySelectorAll("a[href]")].filter((a) => vis(a) && isHttp(a));
   const ordered = [...all.filter((a) => root.contains(a)), ...all.filter((a) => !root.contains(a))].slice(0, 500);
   const links = [];
   const hrefs = [];
   const seen = new Set();
   for (const a of ordered) {
-    const abs = (a.href || "").trim();
+    const abs = hrefOf(a);
     const raw = (a.getAttribute("href") || "").trim();
     const absOk = /^https?:\/\//i.test(abs);
     const rawOk = /^https?:\/\//i.test(raw);
@@ -1394,6 +1404,9 @@ def run_in_browser(browser, run):
             if link_url != snap_url or page.url != snap_url:
                 out["final_snapshot_moved"] = True
                 out["final_url"] = page.url
+                out["final_text"] = ""
+                out.pop("full_text", None)
+                out["final_title"] = ""
                 out["final_links"] = []
                 out["final_hrefs"] = []
             else:

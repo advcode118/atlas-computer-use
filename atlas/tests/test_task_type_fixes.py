@@ -208,12 +208,6 @@ def test_legacy_observation_links_are_display_only_and_never_ground_hrefs(base, 
     return 1
 """,
     """def run(page, params):
-    return list(params.values())
-""",
-    """def run(page, params):
-    return sorted(params.items())
-""",
-    """def run(page, params):
     for key in params:
         print(params[key])
     return 1
@@ -222,6 +216,13 @@ def test_legacy_observation_links_are_display_only_and_never_ground_hrefs(base, 
 def test_dynamic_params_reads_keep_slots_reusable(code):
     params = {"a": "Alpha", "b": "Beta"}
     assert sg.check_params(code, params, "Compare Alpha and Beta") == (params, {})
+
+
+def test_order_sensitive_positional_values_stay_fixed():
+    for code in ("def run(page, params):\n    return list(params.values())\n",
+                 "def run(page, params):\n    return sorted(params.items())\n"):
+        params = {"origin": "Paris", "destination": "Tokyo"}
+        assert sg.check_params(code, params, "Fly Paris to Tokyo") == ({}, params)
 
 
 def test_genuinely_unread_params_still_move_to_fixed():
@@ -399,3 +400,31 @@ def test_astra_r1_regressions_pr3(base, generated):
 """ % base
     _, r = execute_code(base, vals_code, params={"a": "Alpha", "b": "Beta"})
     assert r["error"] is None and r["answer"] == "Fixture home"
+
+    # 5. Structured href contracts enforce EVERY verified href field individually.
+    url2 = base + "/local-target"
+    two_href = {"answer": {"first": OUTBOUND, "second": url2}, "error": None,
+                "final_url": base + "/links", "final_text": f"{OUTBOUND} {url2}",
+                "final_hrefs": [OUTBOUND, url2]}
+    two_sig = sg.answer_contract_sig(sg.answer_sig(two_href["answer"]), two_href)
+    assert two_sig["href_fields"] == ["first", "second"]
+    one_plain = {**two_href, "final_hrefs": [OUTBOUND]}  # second became plain text only
+    assert "field(s): ['second']" in sg.contract_mismatch(two_sig, one_plain)
+
+    # 6. verify_always verifier-corrected href defers href contract to verified_sig_check.
+    va_sig = {**sg.answer_sig(OUTBOUND), "requires_href": True, "fix": {"wrap": None, "verify_always": True}}
+    raw_label_res = {"answer": "Target author", "error": None, "final_url": base + "/links",
+                     "final_text": "Target author", "final_hrefs": [OUTBOUND]}
+    assert sg.reuse_check(raw_label_res, site, None, {"answer_sig": va_sig}, exact=True, verifier_next=True) is None
+    assert sg.verified_sig_check({"answer_sig": va_sig}, OUTBOUND, exact=True, res=raw_label_res) is None
+    assert sg.verified_sig_check({"answer_sig": va_sig}, "Target author", exact=True, res=raw_label_res)
+
+    # 7. Python for-loop variable persists after the loop.
+    after_for = """def run(page, params):
+    k = "a"
+    for k in ("b",):
+        pass
+    return params[k]
+"""
+    assert sg.check_params(after_for, {"a": "Alpha", "b": "Beta"}, "Compare Alpha and Beta") == (
+        {"b": "Beta"}, {"a": "Alpha"})

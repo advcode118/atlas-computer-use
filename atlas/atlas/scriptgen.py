@@ -608,9 +608,15 @@ def _href_grounded(v: str, res: dict) -> bool:
     return bool(h) and h in link_hrefs(res)
 
 
+def _answer_href_fields(ans, res: dict) -> list[str]:
+    if not isinstance(ans, dict):
+        return []
+    return sorted(k for k, v in ans.items() if isinstance(v, str) and _href_grounded(v, res))
+
+
 def _answer_uses_href(ans, res: dict) -> bool:
     if isinstance(ans, dict):
-        return any(isinstance(v, str) and _href_grounded(v, res) for v in ans.values())
+        return bool(_answer_href_fields(ans, res))
     return isinstance(ans, str) and _href_grounded(ans, res)
 
 
@@ -711,6 +717,8 @@ def grounding(res: dict, site: str) -> str | None:
         return f"ended off-site at {res.get('final_url')}"
     if rt_impl._login_url(res.get("final_url") or ""):
         return f"ended on a sign-in page at {res.get('final_url')}"
+    if res.get("final_snapshot_moved") is True:
+        return "final page navigated during snapshot"
     why = evidence_error(res, site)
     if why:
         return why
@@ -861,8 +869,6 @@ def check_params(code: str, params, task_text: str) -> tuple[dict, dict]:
                     reads_all = True
                 else:
                     read.update(scalar.get(node.args[0].id, set()))
-        if params_call(node, {"values", "items"}):
-            reads_all = True
         for child in ast.iter_child_nodes(node):
             scan_expr(child, scalar, iterable, dict_values, param_key_vars)
 
@@ -876,17 +882,18 @@ def check_params(code: str, params, task_text: str) -> tuple[dict, dict]:
                 continue
             if isinstance(stmt, (ast.For, ast.AsyncFor)):
                 scan_expr(stmt.iter, scalar, iterable, dict_values, param_key_vars)
-                b_scalar = {k: set(v) for k, v in scalar.items()}
-                b_pk = set(param_key_vars)
                 if isinstance(stmt.target, ast.Name):
                     if iterates_params_keys(stmt.iter):
-                        b_pk.add(stmt.target.id)
-                        b_scalar.pop(stmt.target.id, None)
+                        param_key_vars.add(stmt.target.id)
+                        scalar.pop(stmt.target.id, None)
                     else:
-                        b_pk.discard(stmt.target.id)
-                        b_scalar[stmt.target.id] = iter_strings(stmt.iter, iterable, dict_values)
-                scan_stmts(stmt.body, b_scalar, {k: set(v) for k, v in iterable.items()},
-                           {k: set(v) for k, v in dict_values.items()}, b_pk)
+                        loop_vals = iter_strings(stmt.iter, iterable, dict_values)
+                        param_key_vars.discard(stmt.target.id)
+                        if loop_vals:
+                            scalar[stmt.target.id] = loop_vals
+                        else:
+                            scalar.pop(stmt.target.id, None)
+                scan_stmts(stmt.body, scalar, iterable, dict_values, param_key_vars)
                 scan_stmts(stmt.orelse, scalar, iterable, dict_values, param_key_vars)
                 continue
             if isinstance(stmt, ast.If):
@@ -1081,7 +1088,13 @@ def answer_contract_sig(sig: dict, res: dict) -> dict:
         out["computation_op"] = _canonical_computation_op(comp.get("op"))
     if res.get("evidence") or comp is not None:
         out["requires_evidence"] = True
-    if _answer_uses_href(res.get("answer"), res):
+    ans = res.get("answer")
+    if isinstance(ans, dict):
+        hf = _answer_href_fields(ans, res)
+        if hf:
+            out["href_fields"] = hf
+            out["requires_href"] = True
+    elif _answer_uses_href(ans, res):
         out["requires_href"] = True
     return out
 
@@ -1090,7 +1103,23 @@ def contract_requires_evidence(sig: dict) -> bool:
     return bool((sig or {}).get("requires_evidence") or (sig or {}).get("computation_op"))
 
 
-def contract_mismatch(sig: dict, res: dict) -> str | None:
+def _href_contract_mismatch(sig: dict, res: dict) -> str | None:
+    sig = sig or {}
+    ans = res.get("answer")
+    href_fields = sig.get("href_fields")
+    if isinstance(href_fields, list) and href_fields:
+        if not isinstance(ans, dict):
+            return "replayed observation lacks required structured href fields"
+        missing = [k for k in href_fields if not (isinstance(ans.get(k), str) and _href_grounded(ans[k], res))]
+        if missing:
+            return f"replayed observation lacks required link href for field(s): {missing}"
+        return None
+    if sig.get("requires_href") and not _answer_uses_href(ans, res):
+        return "replayed observation lacks required link href"
+    return None
+
+
+def contract_mismatch(sig: dict, res: dict, *, defer_href: bool = False) -> str | None:
     """A replay must reproduce the same evidence/computation contract as the verified binding it reuses."""
     sig = sig or {}
     if contract_requires_evidence(sig):
@@ -1105,8 +1134,8 @@ def contract_mismatch(sig: dict, res: dict) -> str | None:
         got = _canonical_computation_op(comp.get("op"))
         if got != _canonical_computation_op(want):
             return f"computation op changed: {got!r} vs verified {_canonical_computation_op(want)!r}"
-    if sig.get("requires_href") and not _answer_uses_href(res.get("answer"), res):
-        return "replayed observation lacks required link href"
+    if not defer_href:
+        return _href_contract_mismatch(sig, res)
     return None
 
 
@@ -1216,10 +1245,12 @@ def reuse_check(res: dict, site: str, m: dict | None, entry: dict, exact: bool, 
     """Code checks for a script run WITHOUT a fresh write: grounding, same final page template, same answer form.
     Applies the verified run's wrap/trim first (so the answer matches what was accepted then). None = accept.
     fixed=True: the answer already has the accepted form (an HTTP replay compiled from an accepted, fixed answer)."""
-    contract_why = contract_mismatch(entry.get("answer_sig") or {}, res)
+    sig = entry.get("answer_sig") or {}
+    fix = sig.get("fix") or {}
+    defer_href = bool(verifier_next and fix.get("verify_always"))
+    contract_why = contract_mismatch(sig, res, defer_href=defer_href)
     if contract_why:
         return contract_why
-    fix = (entry.get("answer_sig") or {}).get("fix") or {}
     if not fix.get("verify_always") and not fixed:
         res["answer"], why = apply_fix(res.get("answer"), fix, fold(page_text(res)))
         if why and verifier_next:
@@ -1243,12 +1274,16 @@ def reuse_check(res: dict, site: str, m: dict | None, entry: dict, exact: bool, 
         # the accepted form. Only a caller that runs the verifier next may defer the form check to its quote
         # (verified_sig_check); a zero-call check (drift sweep, HTTP replay) keeps the strict raw check.
         return None
-    return sig_mismatch(entry.get("answer_sig") or {}, res.get("answer"), exact, verifier_next=verifier_next)
+    return sig_mismatch(sig, res.get("answer"), exact, verifier_next=verifier_next)
 
 
-def verified_sig_check(entry: dict, ans, exact: bool) -> str | None:
+def verified_sig_check(entry: dict, ans, exact: bool, res: dict | None = None) -> str | None:
     """After the verifier quoted the answer of a verify_always entry: the quote must have the accepted form."""
     sig = entry.get("answer_sig") or {}
+    if res is not None:
+        href_why = _href_contract_mismatch(sig, {**res, "answer": ans})
+        if href_why:
+            return href_why
     fix = sig.get("fix") or {}
     trims = fix.get("trim") or any((f or {}).get("trim") for f in (fix.get("fields") or {}).values())
     return sig_mismatch(sig, ans, exact, verifier_next=True) if fix.get("verify_always") or trims else None
@@ -1720,6 +1755,11 @@ def _http_replay(task, site, m, ix, out, tick):
     return res
 
 
+def _guard_cached(path: str | Path, task_text: str) -> None:
+    src = Path(path).read_text(encoding="utf-8")
+    guard(model_payload(src), task_text)
+
+
 def _code_of(path: str) -> str:
     """The model-written part of a saved script (between the helpers and the observation footer)."""
     src = Path(path).read_text(encoding="utf-8")
@@ -1951,7 +1991,7 @@ def solve_script(task: dict, model: str, max_writes: int = 3, verify_model: str 
                                                        and not k.endswith("_bg")), 3)
         return out
 
-    def accept(res, how, entry=None, params=None, finalize=True, index=True):
+    def accept(res, how, entry=None, params=None, finalize=True, index=True, raw_answer=None):
         t = time.perf_counter()
         out.update(answer=res["answer"], ok_run=True, verified=True, reuse=how)
         if res.get("drift"):
@@ -1971,7 +2011,9 @@ def solve_script(task: dict, model: str, max_writes: int = 3, verify_model: str 
                 base_sig = entry.get("answer_sig") or {}
                 if how in ("shape", "intent", "intent_host", "patched"):
                     task_sig = dict(answer_sig(res["answer"]))
-                    if base_sig.get("fix"):
+                    if raw_answer is not None:
+                        task_sig["fix"] = answer_fix(raw_answer, res["answer"])
+                    elif base_sig.get("fix"):
                         task_sig["fix"] = base_sig["fix"]
                 else:
                     task_sig = base_sig
@@ -2051,7 +2093,7 @@ def solve_script(task: dict, model: str, max_writes: int = 3, verify_model: str 
             bad = None
             if vj.get("verdict") == "pass":
                 apply_quote(res, vj)
-                bad = verified_sig_check(entry, res["answer"], exact=(mode == "host"))
+                bad = verified_sig_check(entry, res["answer"], exact=(mode == "host"), res=res)
             if vj.get("verdict") == "pass" and bad is None:
                 if mode == "host":  # retargeted + verified: save it under the new host, alive across re-maps
                     sig = answer_contract_sig({**answer_sig(res["answer"]), "fix": answer_fix(raw, res["answer"])}, res)
@@ -2066,7 +2108,7 @@ def solve_script(task: dict, model: str, max_writes: int = 3, verify_model: str 
                     else:
                         entry = {"key": k, "shape": entry["shape"], "answer_sig": sig,
                                  "shape_code_sha": _file_sha(path), "shape_map_version": (m or {}).get("version")}
-                return accept(res, "intent" if mode == "reword" else "intent_host", entry, params)
+                return accept(res, "intent" if mode == "reword" else "intent_host", entry, params, raw_answer=raw)
             why = bad or f"verifier: {vj.get('reason', 'fail')}. Next: {vj.get('next', '')}"
         store.shape_used(site, entry["key"], False)
         out["errors"].append(f"intent {entry['key']} refused: {why}")
@@ -2113,6 +2155,13 @@ def solve_script(task: dict, model: str, max_writes: int = 3, verify_model: str 
         ix = store.indexed_task(site, task["task"])
         tick("reuse_lookup", t)
         if ix and Path(ix["path"]).exists():  # exact repeat: stored slot values, code checks only
+            try:
+                _guard_cached(ix["path"], task["task"])
+            except GuardError as e:
+                store.shape_used(site, ix["key"], False)
+                out["errors"].append(f"exact replay guard refused: {e}")
+                ix = None
+        if ix and Path(ix["path"]).exists():
             always_verify = (ix["answer_sig"].get("fix") or {}).get("verify_always")
             hres = _http_replay(task, site, m, ix, out, tick) if HTTP_ON() and not always_verify else None
             if hres is not None:
@@ -2128,7 +2177,7 @@ def solve_script(task: dict, model: str, max_writes: int = 3, verify_model: str 
                     # this an exact repeat returned the script's raw '1.8-metre' where the verified run gave '1.8m'.
                     apply_quote(res, vj)
                 if why is None:
-                    why = verified_sig_check(ix, res["answer"], exact=True)
+                    why = verified_sig_check(ix, res["answer"], exact=True, res=res)
             if why is None:
                 if out.get("canary") is not None:  # the browser checked a compiled HTTP replay
                     agree = compiled.same_answer(out.pop("canary_answer"), res["answer"])
@@ -2176,6 +2225,11 @@ def solve_script(task: dict, model: str, max_writes: int = 3, verify_model: str 
                     if SPEC_ON():  # overlap: start browser work (or the write) while the match call runs
                         g, gp = spec_guess(task["task"], shapes)
                         if g:
+                            try:
+                                _guard_cached(g["path"], task["task"])
+                            except GuardError:
+                                g = None
+                        if g:
                             gp = {**g.get("fixed", {}), **gp}
                             f = _pool().submit(execute, Path(g["path"]), key=site, params=gp)
                             pending_runs.append(f)
@@ -2190,7 +2244,7 @@ def solve_script(task: dict, model: str, max_writes: int = 3, verify_model: str 
             out["match"] = {"key": hit and hit["key"], "params": params, "reason": why, "by": by}
             if hit:
                 try:
-                    guard(_code_of(hit["path"]), task["task"])
+                    _guard_cached(hit["path"], task["task"])
                 except GuardError as e:
                     store.shape_used(site, hit["key"], False)
                     out["errors"].append(f"shape {hit['key']} guard refused: {e}")
@@ -2204,18 +2258,19 @@ def solve_script(task: dict, model: str, max_writes: int = 3, verify_model: str 
                     use = spec_run[2] if same else None
                 res = run(hit["path"], params, use)
                 out["scripts"].append(hit["path"])
+                raw_shape_answer = dict(res["answer"]) if isinstance(res.get("answer"), dict) else res.get("answer")
                 why = reuse_check(res, site, m, hit, exact=False, verifier_next=True)
                 if why is None:  # this slot value was never verified: the verifier checks this run
                     vj = _verify(task, res, verify_model or model, spend, out, "shape")
                     bad = None
                     if vj.get("verdict") == "pass":
                         apply_quote(res, vj)
-                        bad = verified_sig_check(hit, res["answer"], exact=False)
+                        bad = verified_sig_check(hit, res["answer"], exact=False, res=res)
                     if vj.get("verdict") == "pass" and bad is None:
                         if spec_write is not None:
                             out["spec"]["write_used"] = False
                             _charge_late(spec_write, out, spend)
-                        return accept(res, "shape", hit, params)
+                        return accept(res, "shape", hit, params, raw_answer=raw_shape_answer)
                     why = bad or f"verifier: {vj.get('reason', 'fail')}. Next: {vj.get('next', '')}"
                 store.shape_used(site, hit["key"], False)
                 out["errors"].append(f"shape {hit['key']} refused: {why}")
