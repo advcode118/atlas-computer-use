@@ -53,7 +53,7 @@ CREATE TABLE IF NOT EXISTS compiled(site TEXT, task_key TEXT, entry_json TEXT, m
   uses INTEGER DEFAULT 0, canary_ok INTEGER DEFAULT 0, canary_fail INTEGER DEFAULT 0, disabled INTEGER DEFAULT 0,
   PRIMARY KEY(site, task_key));
 CREATE TABLE IF NOT EXISTS task_index(site TEXT, task_key TEXT, shape_key TEXT, params_json TEXT, map_version INTEGER,
-  answer_sig_json TEXT, verified_at TEXT, PRIMARY KEY(site, task_key));
+  answer_sig_json TEXT, verified_at TEXT, code_sha TEXT, PRIMARY KEY(site, task_key));
 -- Bench / eval result rows (one JSON row per task result), so runs can land in the shared DB, not only in JSONL.
 CREATE TABLE IF NOT EXISTS runs(id INTEGER PRIMARY KEY AUTOINCREMENT, tag TEXT, ts TEXT, task_id TEXT, row_json TEXT);
 CREATE INDEX IF NOT EXISTS runs_tag ON runs(tag);
@@ -88,7 +88,7 @@ CREATE TABLE IF NOT EXISTS compiled(site TEXT, task_key TEXT, entry_json TEXT, m
   uses INTEGER DEFAULT 0, canary_ok INTEGER DEFAULT 0, canary_fail INTEGER DEFAULT 0, disabled INTEGER DEFAULT 0,
   PRIMARY KEY(site, task_key));
 CREATE TABLE IF NOT EXISTS task_index(site TEXT, task_key TEXT, shape_key TEXT, params_json TEXT, map_version INTEGER,
-  answer_sig_json TEXT, verified_at TEXT, PRIMARY KEY(site, task_key));
+  answer_sig_json TEXT, verified_at TEXT, code_sha TEXT, PRIMARY KEY(site, task_key));
 CREATE TABLE IF NOT EXISTS runs(id BIGINT GENERATED ALWAYS AS IDENTITY PRIMARY KEY, tag TEXT, ts TEXT, task_id TEXT,
   row_json JSONB);
 CREATE INDEX IF NOT EXISTS runs_tag ON runs(tag);
@@ -104,7 +104,7 @@ COLS = {t: tuple(v.split()) for t, v in {
     "shapes": "site shape_key shape template slots_json path map_version answer_sig_json example_task verified_at "
               "uses fails fixed_json code fingerprint_json",
     "compiled": "site task_key entry_json map_version made_at uses canary_ok canary_fail disabled",
-    "task_index": "site task_key shape_key params_json map_version answer_sig_json verified_at",
+    "task_index": "site task_key shape_key params_json map_version answer_sig_json verified_at code_sha",
     "runs": "tag ts task_id row_json"}.items()}
 
 
@@ -160,6 +160,7 @@ def _pg(url: str) -> PG:
                     for q in PG_SCHEMA.split(";"):
                         if q.strip():
                             c.execute(q)
+                    c.execute("ALTER TABLE task_index ADD COLUMN IF NOT EXISTS code_sha TEXT")
                 _pg_ready.add(url)
     return c
 
@@ -172,7 +173,8 @@ def _sqlite(path: Path) -> sqlite3.Connection:
     c.executescript(SCHEMA)
     # 20 Nov: slots fixed to one value (not reusable) are stored with the shape; 21 Nov: script source in the DB
     for q in ("ALTER TABLE shapes ADD COLUMN fixed_json TEXT", "ALTER TABLE shapes ADD COLUMN code TEXT",
-              "ALTER TABLE scripts ADD COLUMN code TEXT", "ALTER TABLE shapes ADD COLUMN fingerprint_json TEXT"):
+              "ALTER TABLE scripts ADD COLUMN code TEXT", "ALTER TABLE shapes ADD COLUMN fingerprint_json TEXT",
+              "ALTER TABLE task_index ADD COLUMN code_sha TEXT"):
         try:
             c.execute(q)
         except sqlite3.OperationalError:
@@ -575,27 +577,53 @@ def shape_used(site: str, key: str, ok: bool) -> None:
                   "WHERE site=? AND shape_key=?", (site, key))
 
 
+def _code_sha(code: str | None) -> str | None:
+    return hashlib.sha256(code.encode("utf-8")).hexdigest() if code is not None else None
+
+
+def _index_binding_valid(shape_mv: int | None, shape_code: str | None, task_mv: int | None,
+                         task_sha: str | None, active_mv: int | None) -> bool:
+    """Whether an indexed task may bind to the shape as it exists now. Map-bound shapes stay strictly
+    versioned; live-verified shapes are versionless but exact-repeat bindings follow their script hash."""
+    sha = _code_sha(shape_code)
+    if shape_mv is not None:
+        if task_mv != shape_mv or active_mv != shape_mv:
+            return False
+        return task_sha is None or (sha is not None and task_sha == sha)
+    if task_sha is not None:
+        return sha is not None and task_sha == sha
+    return task_mv is None  # pre-code_sha live rows were versionless iff no map version was stamped
+
+
 @_retry
 def index_task(site: str, task_text: str, key: str, params: dict, answer_sig: dict) -> None:
     with tx() as c:
+        shape = c.execute("SELECT map_version, code FROM shapes WHERE site=? AND shape_key=?", (site, key)).fetchone()
+        if shape:
+            mv, sha = shape[0], _code_sha(shape[1])
+        else:  # a dangling binding cannot resolve through the shapes join anyway; keep the old write behaviour
+            active = c.execute("SELECT version FROM active WHERE site=?", (site,)).fetchone()
+            mv, sha = active[0] if active else None, None
         upsert(c, "task_index", {"site": site, "task_key": _task_key(task_text), "shape_key": key,
-                                 "params_json": json.dumps(params), "map_version": active_version(site),
-                                 "answer_sig_json": json.dumps(answer_sig), "verified_at": now()})
+                                 "params_json": json.dumps(params), "map_version": mv,
+                                 "answer_sig_json": json.dumps(answer_sig), "verified_at": now(), "code_sha": sha})
 
 
 def indexed_task(site: str, task_text: str) -> dict | None:
     """Reuse a verified binding on the active map, or a map-independent live binding.
-    A mapped shape must match the task's version; a live-verified shape has no map requirement."""
-    r = conn().execute(f"SELECT {_SHAPE_COLUMNS}, s.code, t.params_json, t.answer_sig_json "
+    A mapped shape must match the task's version and the active version; a live-verified shape has no
+    map requirement but must still be the same script the task was indexed against."""
+    r = conn().execute(f"SELECT {_SHAPE_COLUMNS}, s.code, s.map_version, t.params_json, t.answer_sig_json, "
+                       "t.map_version, t.code_sha, a.version "
                        "FROM task_index t JOIN shapes s ON s.site=t.site AND s.shape_key=t.shape_key "
-                       "LEFT JOIN active a ON a.site=t.site WHERE t.site=? AND t.task_key=? "
-                       "AND (t.map_version IS NULL OR t.map_version=a.version) "
-                       "AND (s.map_version IS NULL OR s.map_version=t.map_version)",
+                       "LEFT JOIN active a ON a.site=t.site WHERE t.site=? AND t.task_key=?",
                        (site, _task_key(task_text))).fetchone()
     if not r:
         return None
     sh = _shape_entry(r)
-    code, params, sig = r[-3:]
+    code, shape_mv, params, sig, task_mv, task_sha, active_mv = r[-7:]
+    if not _index_binding_valid(shape_mv, code, task_mv, task_sha, active_mv):
+        return None
     return {**sh, "path": local_script(sh["path"], code), "params": json.loads(params),
             "answer_sig": json.loads(sig or "{}") or sh["answer_sig"]}
 

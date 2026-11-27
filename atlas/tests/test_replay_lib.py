@@ -1,5 +1,6 @@
 """Offline checks for the CI replay path: globe's --min-scripts / --ci guards and the replay_lib export/import
 round trip on a tiny fixture library. No model, no network, no browser."""
+import hashlib
 import json
 import sys
 from pathlib import Path
@@ -13,7 +14,10 @@ from atlas import store  # noqa: E402
 from eval import replay_lib  # noqa: E402
 
 SITE = "books.toscrape.com"
-MAP = {"site": SITE, "version": 1, "parent": None, "templates": [{"id": "book", "patterns": ["/catalogue/"]}]}
+MAP = {"site": SITE, "base_url": f"https://{SITE}/", "version": 1, "parent": None,
+       "templates": [{"id": "book", "name": "Book page", "purpose": "one book", "patterns": ["/catalogue/"],
+                      "regexes": [], "fields": [], "lists": [], "kv": [], "url_params": []}],
+       "connectors": [], "site_actions": [], "pages": [], "links": []}
 CODE = "# header\nimport json\n\n\ndef run(page, params):\n    return params['title']\n\n\n# tail\n"
 
 
@@ -42,7 +46,8 @@ def _fixture(tmp_path, *, signed_in=False, live=False, code_in_db=True, commit_s
                                    "fixed_json": "{}", "code": CODE if code_in_db else None,
                                    "fingerprint_json": json.dumps(["div.a"])})
         store.upsert(c, "task_index", {"site": s, "task_key": "title of sharp objects", "shape_key": "k1",
-                                       "params_json": json.dumps({"title": "Sharp Objects"}), "map_version": 1,
+                                       "params_json": json.dumps({"title": "Sharp Objects"}),
+                                       "map_version": None if live else 1,
                                        "answer_sig_json": "{}", "verified_at": "t"})
     c.commit()
     c.close()
@@ -52,6 +57,47 @@ def _fixture(tmp_path, *, signed_in=False, live=False, code_in_db=True, commit_s
 def _use_db(monkeypatch, path):
     monkeypatch.setattr(store, "DB", Path(path))
     monkeypatch.setattr(store, "DB_URL", None)
+
+
+def _remap(monkeypatch, tmp_path, site=SITE):
+    monkeypatch.setattr(store, "EXPORT", tmp_path / "map-export")
+    monkeypatch.setattr(store, "EXPORT_PRIVATE", tmp_path / "private-map-export")
+    parent = store.active_version(site)
+    v = store.save(site, {**store.get(site), "revision": 2}, parent, [], 0)
+    store.activate(site, v)
+    return v
+
+
+def _mapped_and_live_fixture(tmp_path, monkeypatch):
+    """A library indexed through the public store API: one map-bound shape/task and one live-verified pair."""
+    atlas = tmp_path / "repo" / "atlas"
+    (atlas / "maps" / SITE).mkdir(parents=True)
+    (atlas / "maps" / SITE / "v1.json").write_text(json.dumps(MAP, indent=1), encoding="utf-8")
+    db = tmp_path / "src.db"
+    monkeypatch.setattr(store, "DB", db)
+    monkeypatch.setattr(store, "DB_URL", None)
+    c = store.conn()
+    c.execute("INSERT INTO versions VALUES(?,?,?,?,?,?,?,?,?,?)",
+              (SITE, 1, None, "active", "t", replay_lib.map_sha(MAP), json.dumps(MAP, sort_keys=True), "[]", "{}", 0.0))
+    c.execute("INSERT INTO active VALUES(?,?,?,?)", (SITE, 1, "t", "x"))
+    c.commit()
+
+    live_code = CODE + "# live\n"
+    mapped_code = CODE + "# mapped\n"
+    live_path = tmp_path / "live.py"
+    mapped_path = tmp_path / "mapped.py"
+    live_path.write_text(live_code, encoding="utf-8")
+    mapped_path.write_text(mapped_code, encoding="utf-8")
+    live_task = "live title of sharp objects"
+    mapped_task = "mapped title of sharp objects"
+    live_key = store.save_shape(SITE, "live title of {title}", "book", {"title": "Sharp Objects"}, str(live_path),
+                                {"kind": "text"}, live_task, live_verified=True)
+    store.index_task(SITE, live_task, live_key, {"title": "Sharp Objects"}, {"kind": "text"})
+    mapped_key = store.save_shape(SITE, "mapped title of {title}", "book", {"title": "Sharp Objects"}, str(mapped_path),
+                                  {"kind": "text"}, mapped_task)
+    store.index_task(SITE, mapped_task, mapped_key, {"title": "Sharp Objects"}, {"kind": "text"})
+    return {"db": db, "atlas": atlas, "live_task": live_task, "mapped_task": mapped_task,
+            "live_code": live_code, "mapped_code": mapped_code}
 
 
 def test_round_trip_reproduces_what_globe_reads(tmp_path, monkeypatch):
@@ -109,6 +155,52 @@ def test_export_does_not_rebind_stale_tasks_to_active_scripts(tmp_path):
         c.execute("UPDATE task_index SET map_version=0")
     got = replay_lib.export(db, tmp_path / "lib.json", atlas=atlas)
     assert got["tasks"] == 0 and got["skipped"]["stale_shape_tasks"] == 1
+
+
+def test_export_import_keeps_versionless_task_binding(tmp_path, monkeypatch):
+    fx = _mapped_and_live_fixture(tmp_path, monkeypatch)
+    out = tmp_path / "lib.json"
+    got = replay_lib.export(fx["db"], out, atlas=fx["atlas"])
+    assert got["tasks"] == 2
+
+    imported = tmp_path / "imported.db"
+    replay_lib.import_(out, imported, atlas=fx["atlas"])
+    _use_db(monkeypatch, imported)
+    assert store.indexed_task(SITE, fx["live_task"]) is not None
+    assert store.indexed_task(SITE, fx["mapped_task"]) is not None
+    assert _remap(monkeypatch, tmp_path) == 2
+    assert store.indexed_task(SITE, fx["live_task"])["params"] == {"title": "Sharp Objects"}
+    assert store.indexed_task(SITE, fx["mapped_task"]) is None
+
+    lib = json.loads(out.read_text(encoding="utf-8"))
+    tasks = {t["task_key"]: t for t in lib["tasks"]}
+    assert tasks[fx["live_task"]]["map_version"] is None
+    assert tasks[fx["live_task"]]["code_sha"] == hashlib.sha256(fx["live_code"].encode("utf-8")).hexdigest()
+    assert tasks[fx["mapped_task"]]["map_version"] == 1
+    assert tasks[fx["mapped_task"]]["code_sha"] == hashlib.sha256(fx["mapped_code"].encode("utf-8")).hexdigest()
+
+
+def test_import_of_legacy_lib_keeps_live_tasks_versionless(tmp_path, monkeypatch):
+    db, atlas = _fixture(tmp_path, live=True)
+    exported = tmp_path / "exported.json"
+    replay_lib.export(db, exported, atlas=atlas)
+    lib = json.loads(exported.read_text(encoding="utf-8"))
+    for task in lib["tasks"]:  # the pre-fix portable format had no per-task version or code binding
+        task.pop("map_version", None)
+        task.pop("code_sha", None)
+    legacy = tmp_path / "legacy.json"
+    legacy.write_text(json.dumps(lib), encoding="utf-8")
+
+    imported = tmp_path / "legacy.db"
+    replay_lib.import_(legacy, imported, atlas=atlas)
+    _use_db(monkeypatch, imported)
+    task = "title of sharp objects"
+    assert store.indexed_task(SITE, task) is not None
+    assert _remap(monkeypatch, tmp_path) == 2
+    assert store.indexed_task(SITE, task)["params"] == {"title": "Sharp Objects"}
+    row = store.conn().execute("SELECT map_version, code_sha FROM task_index WHERE site=? AND task_key=?",
+                               (SITE, task)).fetchone()
+    assert row == (None, hashlib.sha256(CODE.encode("utf-8")).hexdigest())
 
 
 def test_import_refuses_tampering_and_existing_db(tmp_path):

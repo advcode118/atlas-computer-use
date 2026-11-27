@@ -1,6 +1,6 @@
 """Store backends: the same checks on SQLite (always) and on Postgres (when ATLAS_TEST_PG_URL names a server the tests
 may create throwaway databases on, e.g. postgresql://atlas@127.0.0.1:55432/postgres; skipped otherwise). Offline."""
-import json
+import hashlib
 import os
 import sqlite3
 import threading
@@ -89,6 +89,31 @@ def _activate(site="s.org", v=3):
     c.commit()
 
 
+def _table_cols(table):
+    c = store.conn()
+    if isinstance(c, store.PG):
+        rows = c.execute("SELECT column_name FROM information_schema.columns WHERE table_name=?", (table,)).fetchall()
+        return {r[0] for r in rows}
+    return {r[1] for r in c.execute(f"PRAGMA table_info({table})")}
+
+
+def test_task_index_code_sha_migration(backend):
+    """A pre-fix task_index table gains the nullable code_sha column on both backends, idempotently."""
+    old = ("CREATE TABLE task_index(site TEXT, task_key TEXT, shape_key TEXT, params_json TEXT, map_version INTEGER, "
+           "answer_sig_json TEXT, verified_at TEXT, PRIMARY KEY(site, task_key))")
+    if backend == "sqlite":
+        c = sqlite3.connect(store.DB)
+        c.execute(old)
+        c.commit()
+        c.close()
+    else:
+        import psycopg
+        with psycopg.connect(store.DB_URL, autocommit=True) as c:
+            c.execute(old)
+    assert "code_sha" in _table_cols("task_index")
+    assert "code_sha" in _table_cols("task_index")  # a second connection/migration pass is a no-op
+
+
 def test_shape_code_is_stored_and_runs_where_the_file_is_gone(backend, tmp_path):
     _activate()
     f = tmp_path / "gen" / "price_1234.py"
@@ -167,6 +192,55 @@ def test_indexed_task_verified_without_a_map_only_reuses_a_live_shape(backend):
     assert store.indexed_task(site, task)["path"] == "/live.py"
     assert store.save_shape(site, "price", "book", {}, "/mapped.py", {}, task) == k
     assert store.indexed_task(site, task) is None
+
+
+def test_mapped_shape_code_change_invalidates_indexed_task_without_remap(backend, tmp_path):
+    site, task = "s.org", "Mapped price of A?"
+    v1 = store.save(site, MAP, None, [], 0)
+    store.activate(site, v1)
+    script = tmp_path / "mapped.py"
+    script.write_text("# mapped script v1\n", encoding="utf-8")
+    k = store.save_shape(site, "mapped price of {title}", "book", {"title": "A"}, str(script), {}, task)
+    store.index_task(site, task, k, {"title": "A"}, {})
+    assert store.indexed_task(site, task) is not None
+
+    script.write_text("# mapped script v2\n", encoding="utf-8")
+    assert store.save_shape(site, "mapped price of {title}", "book", {"title": "A"}, str(script), {}, task) == k
+    assert store.indexed_task(site, task) is None
+    store.index_task(site, task, k, {"title": "A"}, {})
+    assert store.indexed_task(site, task) is not None
+
+
+def test_live_shape_task_indexed_while_mapped_survives_remap(backend, tmp_path):
+    """A live-verified shape stays map-independent even when its task was indexed while a map was active."""
+    site, task = "s.org", "Live price of A?"
+    v1 = store.save(site, MAP, None, [], 0)
+    store.activate(site, v1)
+    live = tmp_path / "live.py"
+    live.write_text("# live script v1\n", encoding="utf-8")
+    k = store.save_shape(site, "live price of {title}", "book", {"title": "A"}, str(live), {}, task,
+                         live_verified=True)
+    store.index_task(site, task, k, {"title": "A"}, {})
+    assert store.indexed_task(site, task)["path"] == str(live)
+
+    v2 = store.save(site, {**MAP, "revision": 2}, v1, [], 0)
+    store.activate(site, v2)
+    assert store.indexed_task(site, task)["path"] == str(live)  # versionless: the re-map does not invalidate it
+    sha1 = hashlib.sha256("# live script v1\n".encode("utf-8")).hexdigest()
+    row = store.conn().execute("SELECT map_version, code_sha FROM task_index WHERE site=? AND task_key=?",
+                               (site, task.lower())).fetchone()
+    assert row == (None, sha1)
+
+    live.write_text("# live script v2\n", encoding="utf-8")
+    assert store.save_shape(site, "live price of {title}", "book", {"title": "A"}, str(live), {}, task,
+                            live_verified=True) == k
+    assert store.indexed_task(site, task) is None  # changed live code invalidates the old slot binding
+    store.index_task(site, task, k, {"title": "A"}, {})
+    assert store.indexed_task(site, task)["path"] == str(live)
+    sha2 = hashlib.sha256("# live script v2\n".encode("utf-8")).hexdigest()
+    row = store.conn().execute("SELECT map_version, code_sha FROM task_index WHERE site=? AND task_key=?",
+                               (site, task.lower())).fetchone()
+    assert row == (None, sha2)
 
 
 def test_script_without_source_keeps_old_behaviour(backend):

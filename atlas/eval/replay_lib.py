@@ -11,7 +11,7 @@ export reads a library DB READ-ONLY and writes, per indexed task, exactly what g
   shapes: shape rows (shape, template, slots, fixed, answer_sig, example_task, fingerprint) + the verified script.
           A script is a committed atlas/generated path when that file is byte-identical to the DB source, else the
           DB source itself as deduplicated chunks (each script reassembled with "\\n\\n\\n" and sha256-checked).
-  tasks:  task_index rows (task_key, shape_key, params, answer_sig).
+  tasks:  task_index rows (task_key, shape_key, params, answer_sig, map_version, code_sha).
 Skipped, with counts: signed-in sites (key with '#': their maps and cookies are private), sites whose active map is
 not committed, shapes with no source anywhere. No timestamps or local paths are written; output is deterministic.
 
@@ -92,19 +92,22 @@ def _export(c: sqlite3.Connection, out: Path, atlas: Path) -> dict:
         site_ok[site] = None if ok else "map_not_committed_tasks"
         if ok:
             sites[site] = {"map_version": v, "map_sha": sha}
+    task_cols = {r[1] for r in c.execute("PRAGMA table_info(task_index)")}
+    task_sha_col = "t.code_sha" if "code_sha" in task_cols else "NULL"
     rows = c.execute("SELECT t.site, t.task_key, t.shape_key, t.params_json, t.answer_sig_json, s.shape, s.template, "
                      "s.slots_json, s.path, s.map_version, s.answer_sig_json, s.example_task, s.fixed_json, s.code, "
-                     "s.fingerprint_json, t.map_version FROM task_index t "
+                     f"s.fingerprint_json, t.map_version, {task_sha_col} FROM task_index t "
                      "JOIN shapes s ON s.site=t.site AND s.shape_key=t.shape_key "
                      "ORDER BY t.site, t.task_key").fetchall()
-    for (site, tkey, skey, params, tsig, shape, tmpl, slots, path, mv, ssig, ex, fixed, code, fp, task_mv) in rows:
+    for (site, tkey, skey, params, tsig, shape, tmpl, slots, path, mv, ssig, ex, fixed, code, fp,
+         task_mv, task_sha) in rows:
         if "#" in site:
             skipped["signed_in_tasks"] += 1
             continue
         if site not in sites:
             skipped[site_ok.get(site) or "map_not_committed_tasks"] += 1
             continue
-        if (task_mv is not None and task_mv != sites[site]["map_version"]) or (mv is not None and mv != task_mv):
+        if not store._index_binding_valid(mv, code, task_mv, task_sha, sites[site]["map_version"]):
             skipped["stale_shape_tasks"] += 1  # indexed_task would not replay this binding
             continue
         k = f"{site}|{skey}"
@@ -131,7 +134,7 @@ def _export(c: sqlite3.Connection, out: Path, atlas: Path) -> dict:
                          "fingerprint": json.loads(fp) if fp else None, "live_verified": mv is None,
                          "script": script}
         tasks.append({"site": site, "task_key": tkey, "shape_key": skey, "params": json.loads(params or "{}"),
-                      "answer_sig": json.loads(tsig or "{}")})
+                      "answer_sig": json.loads(tsig or "{}"), "map_version": task_mv, "code_sha": task_sha})
     used = {s["site"] for s in shapes.values()}
     lib = {"schema_version": SCHEMA, "sites": {s: sites[s] for s in sorted(used)},
            "shapes": [shapes[k] for k in sorted(shapes)], "tasks": tasks, "chunks": dict(sorted(chunks.items())),
@@ -184,23 +187,28 @@ def import_(lib_path: Path, into: Path, atlas: Path = ATLAS, scripts_dir: Path |
                            "[]", "{}", 0.0))
                 store.upsert(c, "active", {"site": site, "version": v, "changed_at": store.now(),
                                            "reason": "replay_lib import"})
+            shape_bindings = {}
             for sh in lib["shapes"]:
                 text = texts[(sh["site"], sh["shape_key"])]
                 f = scripts_dir / sh["site"] / sh["script"]["name"]
                 f.parent.mkdir(parents=True, exist_ok=True)
                 f.write_text(text, encoding="utf-8", newline="")
+                shape_mv = None if sh["live_verified"] else maps[sh["site"]][0]
+                shape_bindings[(sh["site"], sh["shape_key"])] = (shape_mv, _sha(text))
                 store.upsert(c, "shapes", {
                     "site": sh["site"], "shape_key": sh["shape_key"], "shape": sh["shape"], "template": sh["template"],
-                    "slots_json": json.dumps(sh["slots"]), "path": str(f.resolve()),
-                    "map_version": None if sh["live_verified"] else maps[sh["site"]][0],
+                    "slots_json": json.dumps(sh["slots"]), "path": str(f.resolve()), "map_version": shape_mv,
                     "answer_sig_json": json.dumps(sh["answer_sig"]), "example_task": sh["example_task"],
                     "verified_at": store.now(), "uses": 0, "fails": 0, "fixed_json": json.dumps(sh["fixed"]),
                     "code": text, "fingerprint_json": json.dumps(sh["fingerprint"]) if sh["fingerprint"] else None})
             for t in lib["tasks"]:
+                shape_mv, shape_sha = shape_bindings[(t["site"], t["shape_key"])]
                 store.upsert(c, "task_index", {
                     "site": t["site"], "task_key": t["task_key"], "shape_key": t["shape_key"],
-                    "params_json": json.dumps(t["params"]), "map_version": maps[t["site"]][0],
-                    "answer_sig_json": json.dumps(t["answer_sig"]), "verified_at": store.now()})
+                    "params_json": json.dumps(t["params"]),
+                    "map_version": t["map_version"] if "map_version" in t else shape_mv,
+                    "answer_sig_json": json.dumps(t["answer_sig"]), "verified_at": store.now(),
+                    "code_sha": t["code_sha"] if "code_sha" in t else shape_sha})
     finally:
         c.close()
     return {"tasks": len(lib["tasks"]), "shapes": len(lib["shapes"]), "sites": len(maps), "db": str(into),
