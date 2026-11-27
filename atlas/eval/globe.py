@@ -17,9 +17,15 @@ from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 
-from atlas import drift, store  # noqa: E402
+from atlas import auth, drift, store  # noqa: E402
 from atlas import scriptgen as sg  # noqa: E402
 from eval import bundles  # noqa: E402
+
+
+def reuse_why(res, entry, site):
+    if res.get("auth_expired") or auth.expired_run(res, site):
+        return "auth_expired"
+    return sg.reuse_check(res, site, store.get(site), entry, exact=True)
 
 
 def _write_bundles(rep, args, seen, started_at) -> None:
@@ -103,7 +109,7 @@ def main() -> int:
         return res
 
     def check(res, entry, site):
-        return sg.reuse_check(res, site, store.get(site), entry, exact=True)
+        return reuse_why(res, entry, site)
 
     t0 = time.perf_counter()
     rep = drift.sweep(run, check, site=args.site)

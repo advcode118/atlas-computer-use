@@ -743,9 +743,28 @@ AUTH_WALL_JS = r"""() => {
   if (!pw.length) return {password: false, login_text: false, login_action: false};
   const text = ((document.body && document.body.innerText) || '').slice(0, 6000);
   const rx = /(sign\s*in|log\s*in|login)/i;
-  const action = pw.some((e) => rx.test((e.form && e.form.action) || ''));
+  const action = pw.some((e) => {
+    try {
+      const u = new URL((e.form && e.form.action) || '', document.baseURI);
+      return rx.test(u.pathname + u.search);
+    } catch (_) { return false; }
+  });
   return {password: true, login_text: rx.test(text), login_action: action};
 }"""
+
+
+LOGIN_PATH_RX = re.compile(r"(?i)/(log-?in|sign-?in|signin|login|auth|sso)(/|$|\?|\.)")
+
+
+def _login_url(url) -> bool:
+    try:
+        parts = urllib.parse.urlsplit(str(url or ""))
+    except (TypeError, ValueError):
+        return False
+    target = parts.path or "/"
+    if parts.query:
+        target += "?" + parts.query
+    return bool(LOGIN_PATH_RX.search(target))
 
 
 def main(run):
@@ -821,15 +840,22 @@ def run_in_browser(browser, run):
         # arrives as a bare 401/403, or as a redirect chain that passes through /login before a public page.
         doc_status = []
         doc_urls = []
+        saw_auth_expiry = False
 
         def _doc_url(url):
+            nonlocal saw_auth_expiry
+            if _login_url(url):
+                saw_auth_expiry = True
             if url and str(url) not in doc_urls:
                 doc_urls.append(str(url))
 
         def _doc_status(resp):
+            nonlocal saw_auth_expiry
             try:
                 if resp.request.is_navigation_request() and resp.frame == page.main_frame:
                     doc_status.append(resp.status)
+                    if resp.status in (401, 403):
+                        saw_auth_expiry = True
                     chain, req = [], resp.request
                     for _ in range(30):  # final request -> redirected_from chain, then back into original order
                         if req is None:
@@ -917,6 +943,8 @@ def run_in_browser(browser, run):
             out["final_status"] = doc_status[-1]
         if doc_urls:
             out["document_urls"] = doc_urls[-20:]
+        if saw_auth_expiry or _login_url(out["final_url"]):
+            out["saw_auth_expiry"] = True
         with __import__("contextlib").suppress(Exception):
             page.evaluate("() => 0")  # a round trip, so a pending __atlasCommitBlocked callback has been delivered
         if blocked:

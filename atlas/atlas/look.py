@@ -346,14 +346,29 @@ class Navigator:
         self.error = None
         self.external = self.needs_sign_in = False
 
+    def prompt_observation(self, observation, secrets=None):
+        secrets = auth.secret_values(self.site) if secrets is None else secrets
+        if not secrets:
+            return observation
+        return replace(observation,
+                       url=auth.redact_exact_text(observation.url, secrets),
+                       title=auth.redact_exact_text(observation.title, secrets),
+                       a11y=auth.redact_exact_text(observation.a11y, secrets),
+                       text=auth.redact_exact_text(observation.text, secrets),
+                       excerpt=auth.redact_exact_text(observation.excerpt, secrets),
+                       headings=auth.redact_exact_data(observation.headings, secrets),
+                       links=auth.redact_exact_data(observation.links, secrets))
+
     def _call(self, observation, deadline, instruction):
         if self.calls >= self.max_calls or time.monotonic() >= deadline:
             return None
+        secrets = auth.secret_values(self.site)
         task_format = self.task.get("answer_format")
         prompt = f"Task: {self.task['task']}\n"
         if task_format:
             prompt += f"Answer format: {task_format}\n"
-        prompt += f"{instruction}\nCurrent page data (JSON):\n{observation.prompt()}"
+        prompt += f"{instruction}\nCurrent page data (JSON):\n{self.prompt_observation(observation, secrets).prompt()}"
+        prompt = auth.redact_exact_text(prompt, secrets)
         result = queue.Queue(maxsize=1)
 
         def call():

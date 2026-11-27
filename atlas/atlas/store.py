@@ -18,6 +18,7 @@ import json
 import os
 import random
 import re
+import secrets
 import sqlite3
 import sys
 import threading
@@ -348,6 +349,32 @@ def template_diff(old: dict | None, new: dict) -> dict:
     return {"added": sorted(set(n) - set(o)), "removed": sorted(set(o) - set(n)), "changed": changed}
 
 
+def _atomic_write(path: Path, text: str) -> None:
+    """Replace path atomically without ever following an existing file at that path."""
+    path = Path(path)
+    for _ in range(100):
+        tmp = path.with_name(f".{path.name}.{os.getpid()}.{secrets.token_hex(8)}.tmp")
+        fd = None
+        try:
+            fd = os.open(tmp, os.O_CREAT | os.O_EXCL | os.O_WRONLY, 0o600)
+        except FileExistsError:
+            continue
+        try:
+            with os.fdopen(fd, "w", encoding="utf-8") as fh:
+                fd = None
+                fh.write(text)
+            os.replace(tmp, path)
+            return
+        except BaseException:
+            if fd is not None:
+                with suppress(OSError):
+                    os.close(fd)
+            with suppress(OSError):
+                os.unlink(tmp)
+            raise
+    raise FileExistsError(f"could not create a unique temporary export file in {path.parent}")
+
+
 @_retry(unique=True)
 def save(site: str, m: dict, parent: int | None, notes: list[str], cost: float, status="candidate") -> int:
     with tx() as c:
@@ -366,12 +393,12 @@ def save(site: str, m: dict, parent: int | None, notes: list[str], cost: float, 
     export_dir = confined_path(out, name)
     export_dir.mkdir(parents=True, exist_ok=True)
     body_pretty = json.dumps(m, indent=1)
-    export_dir.joinpath(f"v{v}.json").write_text(body_pretty, encoding="utf-8")
+    _atomic_write(export_dir.joinpath(f"v{v}.json"), body_pretty)
     if "#" not in site and name != site:  # keep the historical anonymous layout on filesystems that allow it
         with suppress(OSError):
             legacy = confined_path(out, site)
             legacy.mkdir(parents=True, exist_ok=True)
-            legacy.joinpath(f"v{v}.json").write_text(body_pretty, encoding="utf-8")
+            _atomic_write(legacy.joinpath(f"v{v}.json"), body_pretty)
     return v
 
 
@@ -418,15 +445,13 @@ def save_look_candidate(site, prepare) -> int:
         root = EXPORT_PRIVATE if "#" in site else EXPORT
         out = confined_path(root, fs_name(site))
         out.mkdir(parents=True, exist_ok=True)
-        temp = out / f"v{v}.json.tmp"
         pretty = json.dumps(m, indent=1)
-        temp.write_text(pretty, encoding="utf-8")
-        temp.replace(out / f"v{v}.json")
+        _atomic_write(out / f"v{v}.json", pretty)
         if "#" not in site and fs_name(site) != site:  # same compatibility copy as save()
             with suppress(OSError):
                 legacy = confined_path(root, site)
                 legacy.mkdir(parents=True, exist_ok=True)
-                legacy.joinpath(f"v{v}.json").write_text(pretty, encoding="utf-8")
+                _atomic_write(legacy.joinpath(f"v{v}.json"), pretty)
         return added
 
 
@@ -510,8 +535,8 @@ def reindex(site: str, version: int):
 
 
 def _redact_for_site(site: str, value):
-    from .auth import redact_data, secret_values
-    return redact_data(value, secret_values(site))
+    from .auth import redact_exact_data, secret_values
+    return redact_exact_data(value, secret_values(site))
 
 
 def _task_key(task_text: str, site: str | None = None) -> str:
@@ -565,7 +590,8 @@ def save_shape(site: str, shape: str, template: str | None, slots: dict, path: s
     map_version, so a later re-map does not invalidate it."""
     k = shape_key(shape, template, slots)
     with tx() as c:
-        upsert(c, "shapes", {"site": site, "shape_key": k, "shape": shape, "template": template,
+        upsert(c, "shapes", {"site": site, "shape_key": k, "shape": _redact_for_site(site, shape),
+                             "template": template,
                              "slots_json": json.dumps(_redact_for_site(site, slots)), "path": path,
                              "map_version": None if live_verified else active_version(site),
                              "answer_sig_json": json.dumps(_redact_for_site(site, answer_sig)),

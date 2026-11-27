@@ -8,8 +8,10 @@ from __future__ import annotations
 
 import copy
 import json
+import os
 import re
 import threading
+import time
 import urllib.parse
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
@@ -17,9 +19,9 @@ from types import SimpleNamespace
 
 import pytest
 
-from atlas import auth, compiled, drift, store
+from atlas import auth, compiled, drift, look, rt, runtime, store
 from atlas import scriptgen as sg
-from eval import bundles
+from eval import bundles, globe
 
 MEMBER_TOKEN = "member-session-token-5f8f37ed6c1a49f0a693aa3d52a1d912"
 OTHER_TOKEN = "other-user-session-token-84f250bf8d5a4bb4885f1ef6f31de3d7"
@@ -77,7 +79,7 @@ class AuthApp:
                         self._send(302, "", {"Location": "/public"})
                     else:
                         self._send(200, outer.login_html())
-                elif path == "/public":
+                elif path == "/public" or re.fullmatch(r"/public-\d+", path):
                     self._send(200, "<html><body><main><h1>Public</h1><p>View sign in history</p>"
                                     "<button>View sign in history</button></main></body></html>")
                 elif path == "/dashboard":
@@ -460,7 +462,8 @@ def test_task_index_keys_never_use_lossy_redacted_text(harness):
     assert with_secret != store._task_key(f"Use {OTHER_TOKEN}", keyed)
 
 
-@pytest.mark.parametrize("bad", ["", ".", "..", "a/b", "a\\b", "CON", "nul", "COM1", "lpt9", "dot."])
+@pytest.mark.parametrize("bad", ["", ".", "..", "a/b", "a\\b", "CON", "nul", "COM1", "lpt9", "dot.",
+                                 "nul.txt", "com1.txt", "NUL.TXT"])
 def test_auth_filesystem_components_reject_traversal_reserved_and_trailing_dot(harness, bad):
     for site, state in ((bad, "member"), (harness.app.host, bad)):
         with pytest.raises(ValueError):
@@ -588,3 +591,175 @@ def test_direct_compiled_build_never_fetches_for_signed_in_tasks(harness, monkey
         entry, why = compiled.build(code, final_url, "shipped", **kwargs)
         assert entry is None and why == "signed-in run"
     assert calls == []
+
+
+def test_runtime_exact_redaction_preserves_grounding_and_refuses_secret_answers(harness, monkeypatch):
+    current = {}
+    monkeypatch.setattr(runtime, "_run_script", lambda *args: dict(current))
+    final_url = harness.app.base + "/orders/101"
+    current.update(answer="Token: blue", error=None, final_url=final_url, final_text="Page Token: red",
+                   final_title="Order")
+    res = runtime.run_script("unused.py", key=harness.app.host)
+    assert res["answer"] == "Token: blue" and res["final_text"] == "Page Token: red"
+    why = sg.grounding(res, harness.app.host)
+    assert why and "not verbatim" in why  # Token: blue on a Token: red page must not collapse into [REDACTED]
+
+    current.update(answer="Token: red")
+    res = runtime.run_script("unused.py", key=harness.app.host)
+    assert sg.grounding(res, harness.app.host) is None
+
+    write_state(harness)
+    current.update(answer="value " + MEMBER_TOKEN, final_text="value " + MEMBER_TOKEN)
+    res = runtime.run_script("unused.py", key=f"{harness.app.host}#member")
+    assert res["answer"] is None and "session secret" in res["error"]
+    assert MEMBER_TOKEN not in json.dumps(res, ensure_ascii=False)
+
+
+def test_write_file_preserves_valid_params_python_and_rejects_session_secret_literals(harness):
+    write_state(harness)
+    key = f"{harness.app.host}#member"
+    code = ("def run(page, params):\n"
+            "    token = params[\"word\"]\n"
+            "    return token")
+    path = sg.write_file(key, "Preserve the token parameter", code, 1)
+    payload = sg.model_payload(path.read_text(encoding="utf-8"))
+    assert payload == code
+    compile(payload, str(path), "exec")  # exact redaction must never mutate validated Python into a syntax error
+    assert 'token = params["word"]' in payload
+
+    bad = "def run(page, params):\n    return " + repr(MEMBER_TOKEN)
+    with pytest.raises(sg.GuardError) as excinfo:
+        sg.write_file(key, "Never write secrets", bad, 2)
+    assert "session secret" in str(excinfo.value) and MEMBER_TOKEN not in str(excinfo.value)
+
+
+def test_sticky_auth_expiry_survives_more_than_twenty_later_navigations(harness):
+    write_state(harness)
+    key = f"{harness.app.host}#member"
+    harness.app.mode = "chain"
+    harness.app.expire("member")
+    lines = ["def run(page, params):", f"    goto(page, {harness.app.base + '/dashboard'!r})"]
+    for i in range(25):
+        target = f"{harness.app.base}/public-{i}"
+        lines.append(f"    goto(page, {target!r})")
+    lines.append("    return page_title(page)")
+    path = wrapped_script(harness.tmp / "sticky_expiry.py", "open pages", "\n".join(lines))
+    res = sg.execute(path, key=key, params={})
+    assert res["final_url"].endswith("/public-24")
+    assert res.get("document_urls") and len(res["document_urls"]) == 20
+    assert not any(urllib.parse.urlsplit(u).path == "/login" for u in res["document_urls"])
+    assert res.get("saw_auth_expiry") is True
+    assert auth.expired_run(res, key)
+
+
+def test_save_shape_redacts_exact_session_values_in_shape_text_and_json_fields(harness):
+    write_state(harness)
+    key = f"{harness.app.host}#member"
+    install_map(harness, key)
+    path = wrapped_script(harness.tmp / "shape_secret.py", "safe", harness.fake.order_code())
+    shape = f"read {MEMBER_TOKEN} value {{word}}"
+    shape_key = store.save_shape(key, shape, "order", {"word": MEMBER_TOKEN}, str(path), {"kind": "text"},
+                                 f"Read {MEMBER_TOKEN}", {"fixed": MEMBER_TOKEN})
+    row = next(s for s in store.shapes_for(key) if s["key"] == shape_key)
+    assert MEMBER_TOKEN not in json.dumps(row, ensure_ascii=False)
+    assert row["shape"] == f"read {auth.REDACTED} value {{word}}"
+    assert row["slots"]["word"] == auth.REDACTED
+    assert row["fixed"]["fixed"] == auth.REDACTED
+    assert row["example_task"] == f"Read {auth.REDACTED}"
+
+
+def test_look_prompt_redacts_exact_session_values_before_navigator_model(harness, monkeypatch):
+    write_state(harness)
+    key = f"{harness.app.host}#member"
+    prompts = []
+
+    def capture(model, system, user, **kw):
+        prompts.append(user)
+        return {"json": {"action": "done", "target": "", "reason": "captured"}, "usd": 0.0, "latency_s": 0.0}
+
+    monkeypatch.setattr(sg.llm, "call", capture)
+    nav = look.Navigator({"task": "inspect the mirror", "id": "look-redact"}, key, "fake", lambda *_: None)
+    secret_url = harness.app.base + "/mirror?x=" + MEMBER_TOKEN
+    obs = look.Observation(secret_url, 200, "Mirror " + MEMBER_TOKEN, "a11y " + MEMBER_TOKEN,
+                           "text " + MEMBER_TOKEN, "excerpt " + MEMBER_TOKEN, [],
+                           [{"href": secret_url + "&y=1", "text": "link " + MEMBER_TOKEN, "score": 3,
+                             "hidden": False, "index": 0}], False)
+    step = nav._call(obs, time.monotonic() + 5, "instruction " + MEMBER_TOKEN)
+    assert step and prompts
+    assert MEMBER_TOKEN not in prompts[0]
+    data = json.loads(prompts[0].split("Current page data (JSON):\n", 1)[1])
+    values = [data["url"], data["title"], data["text_excerpt"], data["a11y"],
+              data["links"][0]["href"], data["links"][0]["text"]]
+    assert all(auth.REDACTED in value for value in values)
+    assert obs.url == secret_url  # only the model-facing copy is redacted; navigation state is not mutated
+
+
+def test_globe_checks_auth_expiry_before_reuse_check(monkeypatch):
+    expired = {"final_url": "https://x.example/public", "auth_wall": False, "saw_auth_expiry": True}
+    calls = []
+    monkeypatch.setattr(globe.store, "get", lambda _site: {})
+    monkeypatch.setattr(globe.sg, "reuse_check", lambda *args, **kwargs: calls.append((args, kwargs)) or None)
+    assert globe.reuse_why(expired, {}, "x.example#member") == "auth_expired"
+    assert calls == []
+    healthy = {"final_url": "https://x.example/public", "auth_wall": False}
+    assert globe.reuse_why(healthy, {}, "x.example#member") is None
+    assert len(calls) == 1
+
+
+def test_password_form_action_matches_login_path_not_login_hostname():
+    pw = pytest.importorskip("playwright.sync_api")
+    with pw.sync_playwright() as p:
+        browser = p.chromium.launch(headless=True)
+        page = browser.new_page()
+        page.set_content("<form action='https://login.example/account/change-password'>"
+                         "<input type='password' name='new'></form>")
+        wall = page.evaluate(rt.AUTH_WALL_JS)
+        assert wall["password"] is True and wall["login_action"] is False
+        assert not bool(wall["password"] and (wall["login_text"] or wall["login_action"]))
+        page.set_content("<form action='https://example.com/login'><input type='password' name='p'></form>")
+        assert page.evaluate(rt.AUTH_WALL_JS)["login_action"] is True
+        browser.close()
+
+
+def test_atomic_write_uses_exclusive_temp_file_and_replace(tmp_path, monkeypatch):
+    target = tmp_path / "v1.json"
+    target.write_text("old", encoding="utf-8")
+    opened, replaced = [], []
+    real_open, real_replace = os.open, os.replace
+
+    def open_spy(path, flags, mode):
+        opened.append((Path(path), flags, mode))
+        return real_open(path, flags, mode)
+
+    def replace_spy(src, dst):
+        replaced.append((Path(src), Path(dst)))
+        return real_replace(src, dst)
+
+    monkeypatch.setattr(os, "open", open_spy)
+    monkeypatch.setattr(os, "replace", replace_spy)
+    store._atomic_write(target, "new")
+    assert target.read_text(encoding="utf-8") == "new"
+    assert len(opened) == 1 and len(replaced) == 1
+    tmp, flags, mode = opened[0]
+    assert tmp.parent == tmp_path and tmp.name.startswith(".v1.json.") and tmp.name.endswith(".tmp")
+    assert flags & os.O_CREAT and flags & os.O_EXCL and flags & os.O_WRONLY
+    assert mode == 0o600
+    assert replaced == [(tmp, target)] and not tmp.exists()
+
+
+def test_save_and_look_candidate_exports_use_atomic_writer(harness, monkeypatch):
+    key = f"{harness.app.host}#member"
+    calls = []
+    real_atomic_write = store._atomic_write
+
+    def spy(path, text):
+        calls.append(Path(path))
+        return real_atomic_write(path, text)
+
+    monkeypatch.setattr(store, "_atomic_write", spy)
+    install_map(harness, key)
+    export_dir = harness.tmp / "maps_private" / auth.fs_name(key)
+    assert export_dir / "v1.json" in calls
+    calls.clear()
+    assert store.save_look_candidate(key, lambda current: (current, 1)) == 1
+    assert export_dir / "v2.json" in calls

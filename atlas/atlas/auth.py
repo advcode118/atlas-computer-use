@@ -33,8 +33,8 @@ ANON = "anon"
 SEP = "#"
 
 
-_WINDOWS_RESERVED = {"con", "prn", "aux", "nul", *(f"com{i}" for i in range(1, 10)),
-                     *(f"lpt{i}" for i in range(1, 10))}
+_WINDOWS_RESERVED = {"CON", "PRN", "AUX", "NUL", *(f"COM{i}" for i in range(1, 10)),
+                     *(f"LPT{i}" for i in range(1, 10))}
 
 
 def _encode_component(value: str) -> str:
@@ -43,8 +43,9 @@ def _encode_component(value: str) -> str:
     Lowercase letters, digits and the ordinary `. _ - @` characters stay readable. Uppercase ASCII letters are
     percent-encoded even though Windows allows them, so `Member` and `member` can never collide on a
     case-insensitive filesystem; every other unsafe or non-ASCII character is UTF-8 percent-encoded."""
+    stem = value.split(".", 1)[0].upper() if isinstance(value, str) else ""
     if (not isinstance(value, str) or not value or value in (".", "..") or "/" in value or "\\" in value
-            or value.endswith((".", " ")) or value.casefold() in _WINDOWS_RESERVED or SEP in value):
+            or value.endswith((".", " ")) or stem in _WINDOWS_RESERVED or SEP in value):
         raise ValueError(f"unsafe auth filesystem component: {value!r}")
     out = []
     for ch in value:
@@ -236,6 +237,8 @@ def expired_run(res: dict, key: str | None) -> bool:
     legacy text/control fallback is only for older scripts that do not report the key at all."""
     if not is_signed_in(key):
         return False
+    if res.get("saw_auth_expiry"):
+        return True
     statuses = res.get("document_statuses") or []
     if not isinstance(statuses, (list, tuple)):
         statuses = []
@@ -304,14 +307,45 @@ def secret_values(key: str | None) -> list[str]:
     return sorted(set(values), key=len, reverse=True)
 
 
-def redact_text(text, secrets=()):
-    """Replace exact session values and common Authorization/cookie/password serialisations in a string."""
+def contains_secret(value, secrets=()) -> bool:
+    """Whether an exact session value appears anywhere in JSON-like data."""
+    if isinstance(value, str):
+        return any(bool(secret) and secret in value for secret in secrets or ())
+    if isinstance(value, dict):
+        return any(contains_secret(k, secrets) or contains_secret(v, secrets) for k, v in value.items())
+    if isinstance(value, (list, tuple)):
+        return any(contains_secret(v, secrets) for v in value)
+    return False
+
+
+def redact_exact_text(text, secrets=()):
+    """Replace only exact session values in a string (never generic keyword-shaped text)."""
     if not isinstance(text, str):
         return text
     out = text
     for v in secrets or ():
         if v:
             out = out.replace(v, REDACTED)
+    return out
+
+
+def redact_exact_data(value, secrets=()):
+    """Recursively replace only exact session values in JSON-like data."""
+    if isinstance(value, str):
+        return redact_exact_text(value, secrets)
+    if isinstance(value, dict):
+        return {(redact_exact_text(k, secrets) if isinstance(k, str) else k): redact_exact_data(v, secrets)
+                for k, v in value.items()}
+    if isinstance(value, (list, tuple)):
+        return [redact_exact_data(v, secrets) for v in value]
+    return value
+
+
+def redact_text(text, secrets=()):
+    """Replace exact session values and common Authorization/cookie/password serialisations in a string."""
+    if not isinstance(text, str):
+        return text
+    out = redact_exact_text(text, secrets)
     out = _AUTHORIZATION_HEADER.sub(lambda m: m.group(1) + REDACTED, out)
     return _SENSITIVE_ASSIGNMENT.sub(lambda m: m.group(1) + REDACTED, out)
 
