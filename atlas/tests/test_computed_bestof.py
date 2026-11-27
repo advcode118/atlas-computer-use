@@ -427,10 +427,11 @@ def test_astra_r2_regressions(bestof_server):
     site = urlsplit(bestof_server.url).netloc
     url = bestof_server.url + "/shop/page/2"
 
-    # P1: Swapped prices across product cards must NOT ground wrong label-price pair.
+    # P1: Swapped prices across product cards (including a short shared <main> wrapper) must NOT ground.
     swapped_blocks = [
         {"text": "Alpha $30.00", "attrs": ["Alpha"]},
         {"text": "Bravo $10.00", "attrs": ["Bravo"]},
+        {"text": "Alpha $30.00 Bravo $10.00", "attrs": ["Alpha", "Bravo"]},
     ]
     swapped = {
         "answer": {"answer": "Alpha", "op": "min_item", "unit": "$",
@@ -443,6 +444,57 @@ def test_astra_r2_regressions(bestof_server):
         "final_snapshot_ok": True,
     }
     assert "not paired" in sg.grounding(swapped, site)
+
+    # Real Chromium check: swapped prices on /shop/page/2 fail both record_evidence and direct comparison.
+    swap_rt, _ = run_body(bestof_server, f"""
+    goto(page, {url!r})
+    a = record_evidence(page, 'Basic Tablet', '$69.99')
+    b = record_evidence(page, 'Lenovo IdeaTab', '$89.99')
+    return computed_answer('min_item', [a, b], unit='$')
+    """, "swapped card prices in Chromium")
+    assert swap_rt["answer"] is None and "COMPUTATION_UNVERIFIED_LABEL" in (swap_rt["error"] or "")
+
+    swap_direct, _ = run_body(bestof_server, f"""
+    goto(page, {url!r})
+    return {{'answer': 'Basic Tablet', 'op': 'min_item', 'unit': '$',
+             'items': [{{'label': 'Basic Tablet', 'quote': '$69.99'}},
+                       {{'label': 'Lenovo IdeaTab', 'quote': '$89.99'}}]}}
+    """, "swapped card prices direct in Chromium")
+    assert "not paired" in sg.grounding(swap_direct, site)
+
+    # P2-mixed: visit 1 runtime record + visit 2 direct operand on same URL succeed without double-count collision.
+    mixed_visits = {
+        "answer": {"answer": "Bravo", "op": "min_item", "unit": "$",
+                   "items": [{"label": "Alpha", "quote": "$10.00"},
+                             {"label": "Bravo", "quote": "$10.00"}]},
+        "error": None, "final_url": url, "final_text": "Bravo $10.00", "final_all_text": "Bravo $10.00",
+        "final_snapshot_ok": True, "final_visit": 2,
+        "evidence": [
+            {"label": "Alpha", "quote": "$10.00", "value": None, "url": url, "label_verified": True, "visit": 1},
+        ],
+    }
+    assert sg.grounding(mixed_visits, site) is None and mixed_visits["answer"] == "Bravo"
+
+    # P2-legacy: pre-PR min/max signature without computation_answer_form requires canonical formatted answer.
+    legacy_sig = {"requires_evidence": True, "computation_op": "max"}
+    ev_leg = [{"label": "12", "quote": "13", "value": None, "url": url, "label_verified": True}]
+    leg_res = {"answer": "12", "error": None, "final_url": url, "final_text": "12 13", "evidence": ev_leg,
+               "computation": {"op": "max", "evidence_indices": [0],
+                               "computed_value": {"label": "12", "value": "13"},
+                               "formatted": "12: 13", "unit": "", "precision": 0}}
+    assert "legacy min/max" in sg.reuse_check(leg_res, site, None, {"answer_sig": legacy_sig}, exact=True)
+
+    # P2-shadow: broader unparseable quote ('2024: 52 wins') does not shadow exact parseable quote ('52 wins').
+    broad_shadow = {
+        "answer": {"answer": "Red Wings", "op": "max_item",
+                   "items": [{"label": "Red Wings", "quote": "52 wins"}]},
+        "error": None, "final_url": url, "final_text": "Red Wings 52 wins", "final_snapshot_ok": True,
+        "evidence": [
+            {"label": "Red Wings", "quote": "2024: 52 wins", "value": None, "url": url, "label_verified": True},
+            {"label": "Red Wings", "quote": "52 wins", "value": None, "url": url, "label_verified": True},
+        ],
+    }
+    assert sg.grounding(broad_shadow, site) is None and broad_shadow["answer"] == "Red Wings"
 
     # P2-1: Ambiguous label == score ('11' == '11') must NOT authorize score-only replay ('13').
     ev11 = [{"label": "11", "quote": "11", "value": None, "url": url, "label_verified": True}]

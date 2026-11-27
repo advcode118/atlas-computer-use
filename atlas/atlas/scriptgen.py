@@ -740,12 +740,24 @@ def _final_label_verified(label: str, res: dict) -> bool:
             or rt_impl._attr_label_match(label, res.get("final_attr_labels")))
 
 
-def _runtime_evidence_matches(entry: dict, label: str, quote: str) -> bool:
-    if rt_impl._fold_text(entry.get("label")) != rt_impl._fold_text(label):
+def _entry_quote_parseable(entry: dict) -> bool:
+    try:
+        rt_impl._parse_evidence_number(entry)
+        return True
+    except (ValueError, TypeError, ArithmeticError):
         return False
+
+
+def _runtime_evidence_match_rank(entry: dict, label: str, quote: str) -> int:
+    """0 = no match, 1 = substring quote match, 2 = exact folded quote match (both require parseable entry quote)."""
+    if rt_impl._fold_text(entry.get("label")) != rt_impl._fold_text(label):
+        return 0
+    if not _entry_quote_parseable(entry):
+        return 0
     evidence_quote = str(entry.get("quote") or "")
-    return (rt_impl._fold_text(evidence_quote) == rt_impl._fold_text(quote)
-            or bool(rt_impl._quote_occurrences(quote, evidence_quote)))
+    if rt_impl._fold_text(evidence_quote) == rt_impl._fold_text(quote):
+        return 2
+    return 1 if rt_impl._quote_occurrences(quote, evidence_quote) else 0
 
 
 def _normalize_compared_items_answer(res: dict) -> str | None:
@@ -796,16 +808,21 @@ def _normalize_compared_items_answer(res: dict) -> str | None:
         except (ValueError, TypeError, ArithmeticError) as e:
             return f"comparison item {pos} has an ambiguous or invalid numeric quote: {e}"
         match = None
+        match_rank = 0
         unverified_match = None
         for idx, entry in enumerate(existing):
             if idx in used_evidence or not isinstance(entry, dict):
                 continue
-            if _runtime_evidence_matches(entry, label, quote):
-                if entry.get("label_verified") is True:
-                    match = idx
-                    break
-                if unverified_match is None:
-                    unverified_match = idx
+            rank = _runtime_evidence_match_rank(entry, label, quote)
+            if not rank:
+                continue
+            if entry.get("label_verified") is True:
+                if rank > match_rank:
+                    match, match_rank = idx, rank
+                    if rank == 2:
+                        break
+            elif unverified_match is None:
+                unverified_match = idx
         if match is not None:
             used_evidence.add(match)
             matched_indices.append(match)
@@ -826,9 +843,13 @@ def _normalize_compared_items_answer(res: dict) -> str | None:
         missing = [pos for pos, _, quote in final_candidates if not rt_impl._quote_match_spans(quote, final_body)]
         if missing:
             return f"comparison item {missing[0]} quote is not verbatim on the final page"
-        reserved_quotes = [str(existing[idx].get("quote") or "") for idx in used_evidence
-                           if str(existing[idx].get("url") or "") == final_url
-                           and rt_impl._quote_match_spans(str(existing[idx].get("quote") or ""), final_body)]
+        final_visit = res.get("final_visit")
+        reserved_quotes = [
+            str(existing[idx].get("quote") or "") for idx in used_evidence
+            if str(existing[idx].get("url") or "") == final_url
+            and (final_visit is None or existing[idx].get("visit") is None or existing[idx].get("visit") == final_visit)
+            and rt_impl._quote_match_spans(str(existing[idx].get("quote") or ""), final_body)
+        ]
         packed = _pack_quote_spans(reserved_quotes + [quote for _, _, quote in final_candidates], final_body)
         if packed is None:
             return "comparison items are duplicated beyond actual page occurrences or overlap one another"
@@ -1188,6 +1209,10 @@ def contract_mismatch(sig: dict, res: dict) -> str | None:
         got_form = _result_computation_answer_form(res)
         if got_form != want_form:
             return f"computation answer form changed: {got_form!r} vs verified {want_form!r}"
+    elif want and _canonical_computation_op(want) in ("min", "max"):
+        comp = res.get("computation")
+        if isinstance(comp, dict) and res.get("answer") != comp.get("formatted"):
+            return "legacy min/max replay must match the canonical formatted answer"
     return None
 
 

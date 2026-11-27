@@ -748,7 +748,7 @@ PAGE_TEXT_JS = r"""() => {
   const blockCandidates = [];
   for (const node of blockNodes) {
     const t = (node.innerText || node.textContent || "").replace(/\s+/g, " ").trim();
-    if (!t || t.length > 600) continue;
+    if (!t || t.length > 2400) continue;
     const bAttrs = [];
     const seenB = new Set();
     for (const el of [node, ...Array.from(node.querySelectorAll("[title], [aria-label]"))]) {
@@ -941,28 +941,29 @@ def _attr_label_match(label, attr_labels):
 
 
 def _label_colocated_with_quote(label, quote, item_blocks):
-    """Verify `label` and `quote` appear in the same compact DOM card/row block (smallest card holding `quote`).
-    Returns True/False when compact item blocks contain `quote`, or None if no compact block holds `quote`."""
+    """Verify `label` and `quote` appear in the same minimal DOM card/row block holding `quote`.
+    Returns True/False when item blocks contain `quote`, or None if no block holds `quote`."""
     if not isinstance(item_blocks, list) or not item_blocks:
         return None
-    # Collect smallest blocks that contain `quote` (skipping a parent container that holds multiple unrelated cards
-    # when a smaller card block already matches both or holds `quote` directly alongside a label).
     quote_blocks = [b for b in item_blocks if isinstance(b, dict)
                     and _quote_match_spans(quote, str(b.get("text") or ""))]
     if not quote_blocks:
         return None
-    # Check blocks that contain `quote` and also have more text than just the quote itself (card/row level).
-    # Only the tightest card/row containers (length <= min_card_len * 2 + 120) count, preventing page-wide
-    # wrappers from pairing Card A's label with Card B's price.
     q_len = len(_fold_text(quote))
     card_blocks = [b for b in quote_blocks if len(_fold_text(b.get("text") or "")) > q_len or b.get("attrs")]
     if not card_blocks:
         return None
-    min_len = min(len(str(b.get("text") or "")) for b in card_blocks)
-    cap = min(600, max(min_len * 2 + 80, min_len + 160))
-    for b in card_blocks:
-        if len(str(b.get("text") or "")) > cap:
+    # Keep only minimal (innermost) card/row blocks: discard any wrapper whose text strictly contains a smaller
+    # card block that already holds `quote`, so a shared <main> cannot pair Card A's label with Card B's price.
+    card_blocks.sort(key=lambda b: len(str(b.get("text") or "")))
+    folded_texts = [_fold_text(b.get("text") or "") for b in card_blocks]
+    minimal = []
+    for i, b in enumerate(card_blocks):
+        ft = folded_texts[i]
+        if any(len(folded_texts[j]) < len(ft) and folded_texts[j] and folded_texts[j] in ft for j in range(i)):
             continue
+        minimal.append(b)
+    for b in minimal:
         if _quote_occurrences(label, str(b.get("text") or "")) or _attr_label_match(label, b.get("attrs")):
             return True
     return False
@@ -1100,7 +1101,7 @@ def _make_evidence_runtime(active_page, visit):
         else:
             label_verified = bool(_quote_occurrences(label, live_text)) or _attr_label_match(label, d.get("attr_labels"))
         items.append({"label": label, "quote": quote, "value": value_copy, "url": url,
-                      "label_verified": label_verified})
+                      "label_verified": label_verified, "visit": visit["value"]})
         return len(items) - 1
 
     def compute(op: str, indices=None, *, unit: str = "", precision: int = 2):
@@ -1457,6 +1458,7 @@ def run_in_browser(browser, run):
             if computation:
                 out["computation"] = computation
         out["final_url"] = page.url
+        out["final_visit"] = visit["value"]
         out["final_snapshot_ok"] = False
         out["final_snapshot_moved"] = False
         out["final_has_password"] = False
