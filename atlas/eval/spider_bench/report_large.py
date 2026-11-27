@@ -1,9 +1,12 @@
-"""Summary tables for the 60-task run: python report_large.py > results_large/summary.md"""
+"""Summary tables for the 60-task run: python report_large.py [results_dir] > results_large/summary.md"""
 import json
 import statistics as st
+import sys
 from pathlib import Path
 
-RES = Path(__file__).resolve().parent / "results_large"
+HERE = Path(__file__).resolve().parent
+RES = (Path(sys.argv[1]) if len(sys.argv) > 1 and Path(sys.argv[1]).is_absolute()
+       else HERE / (sys.argv[1] if len(sys.argv) > 1 else "results_large"))
 HEAD = "| | correct | mean s | median s | p90 s | calls/task | $/task | $ total |\n|---|---|---|---|---|---|---|---|"
 
 
@@ -35,19 +38,23 @@ def cell(rows, blocked=()):
 
 
 def main():
-    a, s = load("atlas.jsonl"), load("spider.jsonl")
-    rerun = load("spider_rerun.jsonl") if (RES / "spider_rerun.jsonl").exists() else []
+    a = load("atlas.jsonl")
+    spider_dir = RES if (RES / "spider.jsonl").exists() else HERE / "results_large"
+    s = [json.loads(x) for x in (spider_dir / "spider.jsonl").read_text(encoding="utf-8").splitlines() if x.strip()]
+    rerun = ([json.loads(x) for x in (spider_dir / "spider_rerun.jsonl").read_text(encoding="utf-8").splitlines()
+              if x.strip()] if (spider_dir / "spider_rerun.jsonl").exists() else [])
+    all_acts = {r["task_id"] for r in a if r["kind"] == "action"}
     acts = {r["task_id"] for r in a if r["kind"] == "action" and r.get("blocked")}
-    blocked = needs_confirmation(s + rerun) | acts
+    blocked = needs_confirmation(s + rerun) | all_acts
     a, raw = [r for r in a if r["task_id"] not in acts], a
     a2, s2 = ([r for r in rows if r["task_id"] not in blocked] for rows in (a, s))
     print(f"## Like for like: the {len(s2)} tasks spider can do without a person confirming\n\n" + HEAD)
     print(line("Atlas", a2))
     print(line("spider", s2))
-    print(f"\nBlocked, not scored: {len(acts)} action tasks for both tools (a write or login needed a person to "
-          f"confirm it and none was present), plus {len(blocked - acts)} form tasks for spider only, whose action "
-          "spider marked as needing confirmation: "
-          + ", ".join(sorted({r["shape"] for r in s if r["task_id"] in blocked - acts})) + ".")
+    print(f"\nBlocked for spider, not scored in like-for-like: {len(all_acts)} action tasks "
+          f"(Atlas scored {len(all_acts) - len(acts)}/{len(all_acts)} with human confirmation), plus "
+          f"{len(blocked - all_acts)} form tasks for spider only, whose action spider marked as needing confirmation: "
+          + ", ".join(sorted({r["shape"] for r in s if r["task_id"] in blocked - all_acts})) + ".")
     print(f"\n## Atlas on its {len(a)} unblocked tasks\n\n" + HEAD)
     print(line("Atlas", a))
     print("\n## By kind (unblocked tasks only)\n\n" + HEAD)
