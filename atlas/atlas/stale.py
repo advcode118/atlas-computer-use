@@ -16,6 +16,7 @@ from .auth import ctx_kwargs
 from .codegen import classify
 from .crawl import DIGEST_JS, UA, json_shape, visit, Recorder
 from .rt import KV_JS, LINKS_JS, LIST_JS, READ_JS, http_json
+from .verify import Settle
 
 DATA = Path(__file__).resolve().parent.parent / "data"
 
@@ -31,7 +32,10 @@ def _fresh_urls(m, t, page, n=2):
             continue
         try:
             page.goto(src["examples"][-1], wait_until="domcontentloaded", timeout=30000)
-            for a in page.evaluate(LINKS_JS, [c["link_sel"]])[:40]:
+            links = page.evaluate(LINKS_JS, [c["link_sel"]])
+            if not links and Settle()(page):  # links a JS app draws after load
+                links = page.evaluate(LINKS_JS, [c["link_sel"]])
+            for a in links[:40]:
                 ct = classify(m, a["href"])
                 if ct and ct["id"] == t["id"] and a["href"] not in urls and a["href"] not in t["examples"]:
                     urls.append(a["href"]); break
@@ -41,6 +45,7 @@ def _fresh_urls(m, t, page, n=2):
 
 
 REQUIRED = 0.95  # only elements seen on >=95% of instances can make a template "broken" (others are optional)
+DRIFT = 0.85     # DOM fingerprint similarity below this is drift
 
 
 def _req(x):
@@ -57,30 +62,40 @@ def check_template(m, t, page) -> dict:
         except Exception as e:
             problems.append(f"load failed {u}: {str(e)[:60]}"); continue
         r = {"url": u, "missing": [], "missing_optional": []}
+        settle = Settle()  # this loaded page: at most one network-idle wait, only when something reads as missing
+
+        def seen(read):
+            """read() is truthy when the element is there; a JS app may draw it after domcontentloaded."""
+            got = read()
+            if not got and settle(page):
+                got = read()
+            return got
+
         for f in t["fields"]:
-            v = page.evaluate(READ_JS, [f["selector"], f["attr"], None])
-            if v in (None, ""):
+            if not seen(lambda: page.evaluate(READ_JS, [f["selector"], f["attr"], None]) not in (None, "")):
                 (r["missing"] if _req(f) else r["missing_optional"]).append(f"field {f['name']} ({f['selector']})")
         for l in t["lists"]:
-            items = page.evaluate(LIST_JS, [l["item_selector"], [{"name": x["name"], "rel": x["rel"], "attr": x["attr"]} for x in l["fields"]], 3])
-            if not items:
+            if not seen(lambda: page.evaluate(LIST_JS, [l["item_selector"], [{"name": x["name"], "rel": x["rel"], "attr": x["attr"]} for x in l["fields"]], 3])):
                 (r["missing"] if _req(l) else r["missing_optional"]).append(f"list {l['name']} ({l['item_selector']})")
         for k in t["kv"]:
-            if not page.evaluate(KV_JS, [k["selector"]]):
+            if not seen(lambda: page.evaluate(KV_JS, [k["selector"]])):
                 (r["missing"] if _req(k) else r["missing_optional"]).append(f"kv {k['name']} ({k['selector']})")
         for c in m["connectors"]:
             if c["from"] == t["id"] and c.get("labelled") and c.get("verified_presence", 1) >= REQUIRED and c.get("role") != "next_page":
-                if not page.evaluate(LINKS_JS, [c["link_sel"]]):
+                if not seen(lambda: page.evaluate(LINKS_JS, [c["link_sel"]])):
                     r["missing"].append(f"connector {c['id']} {c.get('name')} ({c['link_sel']})")
-        d = page.evaluate(DIGEST_JS)
-        sk = set(d["skeleton"])
-        r["fingerprint"] = round(len(sk & stable) / max(1, len(stable)), 3)
+
+        def similarity():
+            return round(len(set(page.evaluate(DIGEST_JS)["skeleton"]) & stable) / max(1, len(stable)), 3)
+        r["fingerprint"] = similarity()
+        if r["fingerprint"] < DRIFT and settle(page):  # the app shell, not yet the rendered page
+            r["fingerprint"] = similarity()
         pages.append(r)
     if not pages:
         return {"template": t["id"], "status": "unknown", "confidence": 0.0, "problems": problems}
     broken = [p for p in pages if p["missing"]]
     fp = min(p["fingerprint"] for p in pages)
-    status = "broken" if broken else ("drift" if fp < 0.85 else "fresh")
+    status = "broken" if broken else ("drift" if fp < DRIFT else "fresh")
     # confidence: how many instances back the verdict, and how decisive the fingerprint is
     conf = round(min(1.0, len(pages) / 3) * (1.0 if status != "drift" else 0.6), 2)
     return {"template": t["id"], "status": status, "confidence": conf, "fingerprint_min": fp,
@@ -98,17 +113,31 @@ def _outage_status(e: Exception) -> str:
     return "broken"  # answered but unparsable, etc: the endpoint itself drifted
 
 
+def _shape_keys(shape):
+    """Top-level keys of a json_shape: a dict's keys, or ("[]", item keys) for a list of objects."""
+    if isinstance(shape, dict):
+        return set(shape)
+    if isinstance(shape, list):
+        return ("[]", frozenset(shape[0]) if shape and isinstance(shape[0], dict) else None)
+    return None
+
+
 def check_endpoints(m) -> list[dict]:
+    from urllib.parse import quote
     out = []
     for a in m.get("site_actions", []):
         if a["kind"] != "http_json":
             continue
         url = a["url_template"].replace("{query}", "test").replace("{limit}", "3")
+        for p in a.get("params") or []:  # other slots (e.g. a path {id}) take the value seen while mapping
+            if p.get("default") is not None:
+                url = url.replace("{" + p["name"] + "}", quote(str(p["default"]), safe=""))
         try:
             import urllib.request
             req = urllib.request.Request(url, headers={"User-Agent": UA})
             body = json.loads(urllib.request.urlopen(req, timeout=15).read())
-            same = json_shape(body).keys() == (a.get("endpoint_shape") or {}).keys() if isinstance(body, dict) else False
+            want = _shape_keys(a.get("endpoint_shape") or {})
+            same = isinstance(body, (dict, list)) and want is not None and _shape_keys(json_shape(body)) == want
             out.append({"action": a["name"], "status": "fresh" if same else "broken", "keys": list(body)[:8] if isinstance(body, dict) else None})
         except Exception as e:
             out.append({"action": a["name"], "status": _outage_status(e), "error": str(e)[:120]})

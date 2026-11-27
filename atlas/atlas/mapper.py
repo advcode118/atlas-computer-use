@@ -20,6 +20,36 @@ def _shown(t, pages_by_url):
     return inst[:1] + inst[-1:] if len(inst) > 1 else inst[:1]
 
 
+def _term_in(term: str, url: str) -> bool:
+    """The typed term is a whole query value or path segment of url (?q=getting+started, /search/install)."""
+    from urllib.parse import quote, quote_plus
+    return bool(term) and any(re.search(r"[=/]" + re.escape(v) + r"(?:[&#/?]|$)", url or "", re.I)
+                              for v in {quote_plus(term), quote(term, safe="")})
+
+
+def verified_action(a: dict, crawl_data: dict) -> str | None:
+    """Why a site action is usable on its own (crawl evidence), or None. A search form counts when a read-only probe
+    of it carried the typed term to the site (a GET results URL, or a request the page made with it); a JSON action
+    when its endpoint answered JSON while mapping and is a probed search (a {slot} template) or data the page
+    rendered. Used by the activation gate: a search-first app can have no verified page element at all."""
+    if a.get("blocked"):
+        return None
+    if a.get("kind") == "form" and a.get("form_selector") and a.get("input_selector"):
+        for p in crawl_data.get("probes", []):
+            if p.get("form_sel") != a["form_selector"] or p.get("error"):
+                continue
+            reqs = p.get("submit_requests", []) + p.get("typing_requests", [])
+            if _term_in(p.get("term", ""), p.get("landed_url", "")) or any(
+                    r.get("status") == 200 and _term_in(p.get("term", ""), r.get("url", "")) for r in reqs):
+                return f"form {a['name']}: probe {p.get('term')!r} reached the site"
+    if a.get("kind") == "http_json" and a.get("url_template") and a.get("endpoint_shape"):
+        if a.get("source") == "page_load":
+            return f"JSON {a['name']}: the page rendered its data" if a.get("rendered") else None
+        if re.search(r"\{\w+\}", a["url_template"]):
+            return f"JSON {a['name']}: search endpoint answered a probe"
+    return None
+
+
 def map_site(site: str, model: str = "gpt-6.1-sol", recrawl: bool = False, only: list[str] | None = None,
              parent: int | None = None, activate: bool = True, crawl_data: dict | None = None, log=print,
              labeller=None, actions=None) -> dict:
@@ -107,14 +137,24 @@ def map_site(site: str, model: str = "gpt-6.1-sol", recrawl: bool = False, only:
     m["pages"], m["links"] = page_index(crawl_data, cfg, final)
     assign_forms(m, pages_by_url)
     notes += [f"site action rejected: {x}" for x in sa["rejected"]]
-    # Gate: every template must have something usable (an element or a connector) to be activated.
+    # Gate: some template must have something usable (an element or a connector), or the site must have a site
+    # action the crawl verified (a search-first app whose entry point is its search form or JSON search).
     empty = [t["id"] for t in final if not (t["fields"] or t["lists"] or t["kv"]) and not any(c["from"] == t["id"] and c.get("labelled") for c in conns)]
     if empty:
         notes.append(f"templates with nothing usable: {empty}")
+    by_actions = [why for a in m["site_actions"] if (why := verified_action(a, crawl_data))]
+    ok = len(empty) < len(final) or bool(by_actions)
+    if ok and len(empty) >= len(final):
+        note = ("activated through site actions only (" + "; ".join(by_actions) + "): no page kind has a verified "
+                "element or link, so the map covers entry actions, not page structure; read answers from the pages "
+                "those actions render")
+        m["activation"] = {"via": "site_actions", "actions": by_actions, "note": note}
+        m["uncertain"] = [note]
+        notes.append(note)
     v = store.save(site, m, parent, notes, cost)
-    ok = len(empty) < len(final)
     if activate and ok:
-        store.activate(site, v, reason="verified" + (f" (partial re-map of {only})" if only else ""))
+        store.activate(site, v, reason="verified" + (f" (partial re-map of {only})" if only else "") +
+                       (" (site actions only)" if m.get("activation") else ""))
     log(f"saved {site} v{v} ({'active' if activate and ok else 'candidate'}), {len(final)} templates, "
         f"{sum(len(t['fields']) + len(t['lists']) + len(t['kv']) for t in final)} elements, {len(conns)} connectors, "
         f"{len(m['site_actions'])} site actions, ${cost:.4f}, {len(notes)} notes")

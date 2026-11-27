@@ -12,6 +12,38 @@ from .rt import KV_JS, LINKS_JS, LIST_JS, READ_JS
 
 KEEP = 0.3      # below this share of instances an element is dropped
 SOLID = 0.8     # below this it is kept but marked optional/uncertain
+SETTLE_MS = 4000  # longest wait for client-side rendering on one page
+
+
+class Settle:
+    """Client-side rendering. Pages are loaded at domcontentloaded, before a JS app's fetch() has drawn its fields.
+    A page whose selector comes back missing or empty gets ONE wait for network idle (a Playwright timeout is
+    swallowed: long-polling pages never go idle), then the selector is checked again. A page whose selectors match
+    at once never waits, so static sites cost nothing extra. Per loaded page: a new goto needs a new Settle."""
+
+    def __init__(self, timeout_ms: int = SETTLE_MS):
+        self.timeout_ms, self.done = timeout_ms, set()
+
+    def __call__(self, page) -> bool:
+        """Wait on this page the first time only. True when it waited (a re-check may now see more)."""
+        if id(page) in self.done:
+            return False
+        self.done.add(id(page))
+        try:
+            page.wait_for_load_state("networkidle", timeout=self.timeout_ms)
+        except Exception:  # noqa: BLE001 - timeout or a closed page: check what is there
+            pass
+        return True
+
+    def missing(self, pages, present) -> None:
+        """Wait (once) on every page where present(page) is false; the caller's own checks then re-read it."""
+        for p in pages:
+            try:
+                ok = present(p)
+            except Exception:  # noqa: BLE001 - a selector error reads as missing
+                ok = False
+            if not ok:
+                self(p)
 
 
 def relaxations(sel: str) -> list[str]:
@@ -115,6 +147,8 @@ def verify_template(t: dict, label: dict, connectors: list[dict], shown: list[st
             except Exception as e:
                 notes.append(f"could not load {u}: {str(e)[:80]}")
 
+        settle = Settle()  # JS-drawn elements: wait for network idle only on a page where a selector misses
+
         def score_field(sel, attr):
             # a FIELD must match exactly one element; several matches = a per-item value that belongs in a list
             hits = sum(1 for p in pages if (lambda r: r[0] == 1 and r[1] not in (None, ""))(_field_ok(p, sel, attr)))
@@ -124,6 +158,7 @@ def verify_template(t: dict, label: dict, connectors: list[dict], shown: list[st
         anchors = list(dict.fromkeys(f["selector"].split(" ")[0] for f in label["fields"] if " " in f["selector"]))
         for f in label["fields"]:
             sel = f["selector"]
+            settle.missing(pages, lambda p: (lambda r: r[0] >= 1 and r[1] not in (None, ""))(_field_ok(p, sel, f["attr"])))
             dv, values = devalue(sel, pages)
             if values:
                 dv2 = anchor(dv, anchors, pages)
@@ -152,16 +187,17 @@ def verify_template(t: dict, label: dict, connectors: list[dict], shown: list[st
             res["fields"].append({**f, "selector": sel, "stability": round(st, 2), "optional": st < SOLID})
 
         for l in label["lists"]:
+            def list_ok(p, item_sel):
+                try:
+                    items = p.evaluate(LIST_JS, [item_sel, [{"name": x["name"], "rel": x["rel"], "attr": x["attr"]} for x in l["fields"]], 5])
+                except Exception:
+                    items = []
+                filled = [it for it in items if any(v not in (None, "") for v in it.values())]
+                return bool(items) and len(filled) >= max(1, len(items) // 2)
+
             def lscore(item_sel):
-                ok = 0
-                for p in pages:
-                    try:
-                        items = p.evaluate(LIST_JS, [item_sel, [{"name": x["name"], "rel": x["rel"], "attr": x["attr"]} for x in l["fields"]], 5])
-                    except Exception:
-                        items = []
-                    filled = [it for it in items if any(v not in (None, "") for v in it.values())]
-                    ok += 1 if items and len(filled) >= max(1, len(items) // 2) else 0
-                return ok / max(1, len(pages))
+                return sum(1 for p in pages if list_ok(p, item_sel)) / max(1, len(pages))
+            settle.missing(pages, lambda p: list_ok(p, l["item_selector"]))
             st, sel = lscore(l["item_selector"]), l["item_selector"]
             if st < 1.0:
                 for r in relaxations(sel)[:20]:
@@ -193,6 +229,7 @@ def verify_template(t: dict, label: dict, connectors: list[dict], shown: list[st
                         kv = None
                     ok += 1 if kv else 0
                 return ok / max(1, len(pages))
+            settle.missing(pages, lambda p: p.evaluate(KV_JS, [k["selector"]]))
             st, sel = kscore(k["selector"]), k["selector"]
             if st < 1.0:
                 for r in relaxations(sel)[:20]:
@@ -209,6 +246,7 @@ def verify_template(t: dict, label: dict, connectors: list[dict], shown: list[st
         for c in connectors:
             if c["from"] != t["id"]:
                 continue
+            settle.missing(pages, lambda p: p.evaluate(LINKS_JS, [c["link_sel"]]))
             present = sum(1 for p in pages if p.evaluate(LINKS_JS, [c["link_sel"]])) / max(1, len(pages))
             lab = labels.get(c["id"], {})
             res["connectors"].append({**c, **{k: v for k, v in lab.items() if k != "id"},

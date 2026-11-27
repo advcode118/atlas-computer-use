@@ -13,7 +13,7 @@ import re
 import sys
 import time
 from pathlib import Path
-from urllib.parse import quote_plus, urlparse
+from urllib.parse import parse_qsl, quote_plus, urlparse, urlunparse
 
 from . import agents, llm, mapper, store
 from .sites import registrable
@@ -101,9 +101,96 @@ def label_templates(templates, pages_by_url, connectors, model=MODEL_TAG, worker
     return out
 
 
+# JSON the map must not offer as a data action: tracking, sign-in/session, carts, config (path), credentials (query).
+NOT_DATA = re.compile(r"(?i)(?<![a-z0-9])(?:analytics?|collect|beacon|telemetry|track(?:ing)?|pixel|metrics?|log|"
+                      r"log-?in|log-?out|sign-?in|sign-?out|sign-?up|sessions?|o?auth|tokens?|csrf|cart|checkout|basket|"
+                      r"account|consent|config|settings|manifest|add|remove|delete|update|edit|create)(?![a-z0-9])")
+SECRET_KEY = re.compile(r"(?i)key|token|sig|auth|session|secret|pass|cred|nonce|csrf")
+ID_SEG = re.compile(r"^(?:\d+|[0-9a-f]{8,}|[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12})$", re.I)
+MAX_PAGE_JSON = 6
+
+
+def _items(sample):
+    """(items_path, first item) of a JSON sample: a list-valued key of objects, a top-level list of objects
+    (items_path None), or (None, None) for a plain object."""
+    if isinstance(sample, list):
+        return (None, sample[0]) if sample and isinstance(sample[0], dict) else (None, None)
+    path = next((k for k, v in sample.items() if isinstance(v, list) and v and isinstance(v[0], dict)), None)
+    return (path, sample[path][0]) if path else (None, None)
+
+
+def _values(obj, depth=0) -> set[str]:
+    """Distinctive scalar values of a JSON sample (strings and longer numbers), for matching page text."""
+    out = set()
+    if isinstance(obj, (dict, list)):
+        for v in (obj.values() if isinstance(obj, dict) else obj[:2]):
+            if depth < 2:
+                out |= _values(v, depth + 1)
+    elif isinstance(obj, (str, int, float)) and not isinstance(obj, bool):
+        v = str(obj).strip()
+        if len(v) >= 4 and not v.startswith(("http://", "https://", "/")):
+            out.add(v.lower())
+    return out
+
+
+def _page_text(pg: dict) -> str:
+    """What the page rendered, from its digest: title, headings, text leaves, list samples, key-value rows."""
+    bits = [pg.get("title", "")] + [h.get("text", "") for h in pg.get("headings", [])]
+    bits += [x.get("text", "") for x in pg.get("text_leaves", [])]
+    for g in pg.get("item_groups", []):
+        bits += [g.get("sample_text", ""), g.get("second_text", "")] + [f.get("text", "") for f in g.get("fields", [])]
+    bits += [c for kv in pg.get("kv_tables", []) for row in kv.get("rows", []) for c in row]
+    return " \n ".join(b for b in bits if b).lower()
+
+
+def _rendered(sample, pg: dict) -> bool:
+    """The page shows this JSON's data: two of its values, or one long one, appear in the rendered text."""
+    text = _page_text(pg)
+    hits = [v for v in _values(sample) if v in text]
+    return len(hits) >= 2 or any(len(v) >= 8 for v in hits)
+
+
+def _page_json_action(r: dict, pg: dict, site_reg: str, seen: set, used: set) -> dict | None:
+    """A read-only data action from a JSON response the page fetched while loading, if the page rendered it."""
+    u, sample = r.get("url", ""), r.get("sample")
+    pu = urlparse(u)
+    if (r.get("method") != "GET" or "shape" not in r or not isinstance(sample, (dict, list)) or not sample
+            or registrable(pu.netloc) != site_reg or NOT_DATA.search(pu.path)):
+        return None
+    qs = parse_qsl(pu.query, keep_blank_values=True)
+    if any(SECRET_KEY.search(k) for k, _ in qs):
+        return None
+    segs, params = pu.path.split("/"), []
+    for i, sg in enumerate(segs):
+        if sg and ID_SEG.match(sg):  # /api/item/3 -> /api/item/{id}: one action for every item, default = seen value
+            name = "id" if not params else f"id{len(params) + 1}"
+            params.append({"name": name, "description": "path id", "default": sg})
+            segs[i] = "{" + name + "}"
+    path = "/".join(segs)
+    key = (pu.netloc, path, tuple(sorted(k for k, _ in qs)))
+    if key in seen or (pu.netloc, path) in seen or not _rendered(sample, pg):
+        return None
+    seen.add(key)
+    ip, first = _items(sample)
+    fields = {k: k for k, v in (first or {}).items() if isinstance(v, (str, int, float))}
+    named = [x for x in path.split("/") if x and not x.startswith("{")]
+    kind = f"JSON list '{ip}'" if ip else "JSON list" if first else "JSON object"
+    out = {"name": _unique("json_" + _slug("_".join(named[-2:]), "data"), used), "kind": "http_json",
+           "description": f"{kind} the page {urlparse(pg.get('url', '')).path or '/'} renders, from {pu.scheme}://{pu.netloc}{path}",
+           "url_template": urlunparse(pu._replace(path=path, fragment="")), "params": params, "items_path": ip,
+           "fields": dict(list(fields.items())[:8]), "endpoint_shape": r.get("shape"), "source": "page_load",
+           "rendered": True, "query_params": {k: v[:40] for k, v in qs[:8]}}
+    if not first and isinstance(sample, dict):
+        out["keys"] = [k for k, v in sample.items() if isinstance(v, (str, int, float))][:12]
+    return out
+
+
 def site_actions(crawl: dict, templates, model=MODEL_TAG, log=print) -> dict:
-    """GET forms on the first page with exactly one free-text box (a search), and same-site GET JSON endpoints seen
-    while typing (list-valued key = items). Analytics on other domains are skipped by the same-site rule."""
+    """GET forms on the first page with exactly one free-text box (a search); same-site GET JSON endpoints seen
+    while typing into or submitting a probed search (list-valued key = items); and same-site GET JSON the pages
+    fetched while loading whose data they rendered (an app's data API). Analytics on other domains are skipped by
+    the same-site rule; tracking, session and cart endpoints by NOT_DATA. Read-only: these were all observed, never
+    called, while mapping."""
     acts, used = [], set()
     first = crawl["pages"][0] if crawl["pages"] else None
     for f in (first or {}).get("forms", []):
@@ -118,25 +205,37 @@ def site_actions(crawl: dict, templates, model=MODEL_TAG, log=print) -> dict:
     site_reg = registrable(urlparse(first["url"]).netloc) if first else ""
     seen = set()
     for p in crawl.get("probes", []):
-        for r in p.get("typing_requests", []):
-            u = r["url"]
-            base = u.split("?")[0]
-            sample = r.get("sample")
-            if r["method"] != "GET" or "shape" not in r or base in seen or not isinstance(sample, dict):
-                continue
-            if registrable(urlparse(u).netloc) != site_reg:
-                continue
-            items_path = next((k for k, v in sample.items() if isinstance(v, list) and v and isinstance(v[0], dict)), None)
-            if not items_path:
-                continue
-            seen.add(base)
-            term = next((v for v in (quote_plus(p["term"]), p["term"].replace(" ", "%20")) if v in u), None)
-            ut = u.replace(term, "{query}") if term else u
-            fields = {k: k for k, v in sample[items_path][0].items() if isinstance(v, (str, int, float))}
-            acts.append({"name": _unique("json_" + _slug("_".join(urlparse(base).path.split("/")[-2:])), used),
-                         "kind": "http_json", "description": f"JSON list '{items_path}' from {base}",
-                         "url_template": ut, "params": [{"name": "query", "description": "search text"}] if term else [],
-                         "items_path": items_path, "fields": dict(list(fields.items())[:8]), "endpoint_shape": r.get("shape")})
+        for source in ("typing_requests", "submit_requests"):  # autocomplete while typing, results after Enter
+            for r in p.get(source, []):
+                u = r["url"]
+                base = u.split("?")[0]
+                sample = r.get("sample")
+                if r["method"] != "GET" or "shape" not in r or base in seen or not isinstance(sample, dict):
+                    continue
+                if registrable(urlparse(u).netloc) != site_reg:
+                    continue
+                if source == "submit_requests" and NOT_DATA.search(urlparse(u).path):  # analytics fired on Enter
+                    continue
+                items_path = next((k for k, v in sample.items() if isinstance(v, list) and v and isinstance(v[0], dict)), None)
+                if not items_path:
+                    continue
+                seen.add(base)
+                term = next((v for v in (quote_plus(p["term"]), p["term"].replace(" ", "%20")) if v in u), None)
+                ut = u.replace(term, "{query}") if term else u
+                fields = {k: k for k, v in sample[items_path][0].items() if isinstance(v, (str, int, float))}
+                acts.append({"name": _unique("json_" + _slug("_".join(urlparse(base).path.split("/")[-2:])), used),
+                             "kind": "http_json", "description": f"JSON list '{items_path}' from {base}",
+                             "url_template": ut, "params": [{"name": "query", "description": "search text"}] if term else [],
+                             "items_path": items_path, "fields": dict(list(fields.items())[:8]),
+                             "endpoint_shape": r.get("shape"), "source": source.split("_")[0]})
+    pseen = {(urlparse(b).netloc, urlparse(b).path) for b in seen}  # a probed endpoint is not offered twice
+    n_page = 0
+    for pg in crawl.get("pages", []):
+        for r in pg.get("network", []):
+            a = _page_json_action(r, pg, site_reg, pseen, used) if n_page < MAX_PAGE_JSON else None
+            if a:
+                acts.append(a)
+                n_page += 1
     log(f"  code site actions: {[a['name'] for a in acts]}")
     return {"actions": acts, "usd": 0.0, "rejected": []}
 
