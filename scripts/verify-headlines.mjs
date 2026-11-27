@@ -16,20 +16,60 @@ const text = (markup) => markup
   .replace(/<[^>]*>/g, " ")
   .replace(/\s+/g, " ")
   .trim();
-function extractScenarioCard(markup, scenarioId) {
-  const startRe = new RegExp(`<div\\b[^>]*data-break-even-scenario="${scenarioId}"[^>]*>`, "i");
-  const startMatch = startRe.exec(markup);
-  assert.ok(startMatch, `Missing break-even card for ${scenarioId}`);
+function locateScenarioCard(markup, scenarioId) {
+  const marker = `data-break-even-scenario="${scenarioId}"`;
+  const markerIndex = markup.indexOf(marker);
+  assert.notEqual(markerIndex, -1, `Missing break-even card for ${scenarioId}`);
+  const start = markup.lastIndexOf("<div", markerIndex);
+  assert.notEqual(start, -1, `Missing opening div for ${scenarioId}`);
   const tagRe = /<div\b[^>]*>|<\/div>/gi;
-  tagRe.lastIndex = startMatch.index;
+  tagRe.lastIndex = start;
   let depth = 0;
   let match;
   while ((match = tagRe.exec(markup)) !== null) {
     if (match[0].startsWith("</")) depth -= 1;
     else if (!match[0].endsWith("/>")) depth += 1;
-    if (depth === 0) return markup.slice(startMatch.index, tagRe.lastIndex);
+    if (depth === 0) {
+      return {
+        start,
+        end: tagRe.lastIndex,
+        html: markup.slice(start, tagRe.lastIndex),
+      };
+    }
   }
   assert.fail(`Unclosed break-even card for ${scenarioId}`);
+}
+function extractScenarioCard(markup, scenarioId) {
+  return locateScenarioCard(markup, scenarioId).html;
+}
+function hasAttribute(openTag, attrName) {
+  const tag = openTag.toLowerCase();
+  const attr = attrName.toLowerCase();
+  return [` ${attr}=`, ` ${attr} `, ` ${attr}>`, ` ${attr}/>`].some((pattern) => tag.includes(pattern));
+}
+function locateMarkedElement(markup, attrName) {
+  const openTagRe = /<([a-z][\w-]*)\b[^>]*>/gi;
+  const matches = [];
+  for (const openTag of markup.matchAll(openTagRe)) {
+    if (!hasAttribute(openTag[0], attrName)) continue;
+    const openEnd = openTag.index + openTag[0].length;
+    const closeTag = `</${openTag[1].toLowerCase()}>`;
+    const contentEnd = markup.toLowerCase().indexOf(closeTag, openEnd);
+    assert.notEqual(contentEnd, -1, `Unclosed ${attrName} element`);
+    matches.push({ openEnd, contentEnd });
+  }
+  assert.equal(matches.length, 1, `Expected exactly one ${attrName} element`);
+  return matches[0];
+}
+function extractMarkedElementText(markup, attrName) {
+  const element = locateMarkedElement(markup, attrName);
+  return text(markup.slice(element.openEnd, element.contentEnd));
+}
+function replaceMarkedElementText(markup, scenarioId, attrName, replacement) {
+  const card = locateScenarioCard(markup, scenarioId);
+  const element = locateMarkedElement(card.html, attrName);
+  const mutatedCard = card.html.slice(0, element.openEnd) + replacement + card.html.slice(element.contentEnd);
+  return markup.slice(0, card.start) + mutatedCard + markup.slice(card.end);
 }
 const armIds = ["browser_use", "atlas_first", "atlas_reworded", "atlas_new_value", "atlas_repeat"];
 const seconds = (n, places = 1) => `${n.toFixed(places)} s`;
@@ -61,30 +101,96 @@ const historicalScenario = breakEven.model_built_maps;
 const allRecordedScenario = breakEven.all_recorded_map_attempts;
 const zeroCostScenario = breakEven.zero_cost_automaps;
 const breakEvenScenarios = [historicalScenario, zeroCostScenario];
-const scenarioCards = Object.fromEntries(
-  breakEvenScenarios.map((scenario) => [scenario.id, text(extractScenarioCard(html, scenario.id))]),
-);
-for (const scenario of breakEvenScenarios) {
-  assert.ok(
-    scenarioCards[scenario.id].includes(`${scenario.visits_per_task} visits per task`),
-    `${scenario.id}: expected ${scenario.visits_per_task} visits per task inside its own card`,
+const usd = (n) => `$${n.toFixed(4)}`;
+const kpiText = (scenario) => `${scenario.visits_per_task} visits per task`;
+const allAttemptsDisclosure = `Counting all recorded rebuild attempts in dev3_maps.jsonl (${usd(allRecordedScenario.map_cost_total_usd)}): ${allRecordedScenario.visits_per_task} visits per task.`;
+
+function verifyBreakEvenCards(markup) {
+  const rawCards = Object.fromEntries(
+    breakEvenScenarios.map((scenario) => [scenario.id, extractScenarioCard(markup, scenario.id)]),
   );
+  const cards = Object.fromEntries(
+    breakEvenScenarios.map((scenario) => [scenario.id, text(rawCards[scenario.id])]),
+  );
+  for (const scenario of breakEvenScenarios) {
+    assert.equal(
+      extractMarkedElementText(rawCards[scenario.id], "data-break-even-kpi"),
+      kpiText(scenario),
+      `${scenario.id}: KPI must exactly equal its own break-even value`,
+    );
+  }
+  assert.equal(
+    extractMarkedElementText(rawCards[historicalScenario.id], "data-break-even-all-attempts"),
+    allAttemptsDisclosure,
+    "all-attempts disclosure must exactly bind the total cost and break-even count",
+  );
+  return cards;
 }
+
+function expectBreakEvenFailure(mutatedHtml, description) {
+  let failure;
+  try {
+    verifyBreakEvenCards(mutatedHtml);
+  } catch (error) {
+    failure = error;
+  }
+  assert.ok(failure, `Negative check unexpectedly passed: ${description}`);
+  console.log(`Negative check passed: ${description}`);
+}
+
+const scenarioCards = verifyBreakEvenCards(html);
+const historicalKpi = kpiText(historicalScenario);
+const allRecordedKpi = `${allRecordedScenario.visits_per_task} visits per task`;
+const zeroCostKpi = kpiText(zeroCostScenario);
+
+expectBreakEvenFailure(
+  replaceMarkedElementText(html, zeroCostScenario.id, "data-break-even-kpi", allRecordedKpi),
+  `changing the zero-cost KPI from ${zeroCostKpi} to ${allRecordedKpi}`,
+);
+
+const swappedAllAttemptsDisclosure = allAttemptsDisclosure.replace(
+  `${allRecordedScenario.visits_per_task} visits per task`,
+  `${historicalScenario.visits_per_task} visits per task`,
+);
+let swappedHistorical = replaceMarkedElementText(
+  html,
+  historicalScenario.id,
+  "data-break-even-kpi",
+  allRecordedKpi,
+);
+swappedHistorical = replaceMarkedElementText(
+  swappedHistorical,
+  historicalScenario.id,
+  "data-break-even-all-attempts",
+  swappedAllAttemptsDisclosure,
+);
+expectBreakEvenFailure(
+  swappedHistorical,
+  `swapping ${historicalKpi} and ${allRecordedKpi} within the historical card`,
+);
+
+let swappedAcrossCards = replaceMarkedElementText(
+  html,
+  historicalScenario.id,
+  "data-break-even-kpi",
+  zeroCostKpi,
+);
+swappedAcrossCards = replaceMarkedElementText(
+  swappedAcrossCards,
+  zeroCostScenario.id,
+  "data-break-even-kpi",
+  historicalKpi,
+);
+expectBreakEvenFailure(
+  swappedAcrossCards,
+  `swapping ${historicalKpi} and ${zeroCostKpi} between cards`,
+);
+
 const historicalCard = scenarioCards[historicalScenario.id];
 assert.ok(historicalCard.includes(historicalScenario.label), "historical card must use the one-build-per-site label");
 assert.ok(
-  historicalCard.includes(`$${historicalScenario.map_cost_total_usd.toFixed(4)}`),
+  historicalCard.includes(usd(historicalScenario.map_cost_total_usd)),
   "historical card must show the latest-completed-map total",
-);
-assert.ok(historicalCard.includes("all recorded rebuild attempts"), "historical card must disclose all recorded rebuild attempts");
-assert.ok(historicalCard.includes("dev3_maps.jsonl"), "historical card must name dev3_maps.jsonl for the all-attempts disclosure");
-assert.ok(
-  historicalCard.includes(`$${allRecordedScenario.map_cost_total_usd.toFixed(4)}`),
-  "historical card must show the all-recorded-attempts total",
-);
-assert.ok(
-  historicalCard.includes(`${allRecordedScenario.visits_per_task} visits per task`),
-  "historical card must show the all-recorded-attempts break-even",
 );
 const zeroCostCard = scenarioCards[zeroCostScenario.id];
 assert.ok(zeroCostCard.includes(zeroCostScenario.label), "zero-cost card must use the projection label");

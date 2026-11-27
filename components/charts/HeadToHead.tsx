@@ -527,6 +527,7 @@ export function HeadToHead({ data }: HeadToHeadProps) {
         {[data.breakEven.model_built_maps, data.breakEven.zero_cost_automaps].map((scenario) => {
           const isHistorical = scenario.id === data.breakEven.model_built_maps.id;
           const allRecorded = data.breakEven.all_recorded_map_attempts;
+          const allAttemptsDisclosure = `Counting all recorded rebuild attempts in dev3_maps.jsonl (${formatUsd(allRecorded.map_cost_total_usd, 4)}): ${allRecorded.visits_per_task} visits per task.`;
           return (
             <div
               key={scenario.id}
@@ -534,13 +535,14 @@ export function HeadToHead({ data }: HeadToHeadProps) {
               className="d8-stage px-4 py-4"
             >
               <p className="text-xs font-medium text-stone">API-cost break-even · {scenario.label}</p>
-              <p className="d8-kpi-val mt-3 text-warm-ink">{scenario.visits_per_task} visits per task</p>
+              <p data-break-even-kpi className="d8-kpi-val mt-3 text-warm-ink">
+                {scenario.visits_per_task} visits per task
+              </p>
               <p className="mt-1 text-xs leading-relaxed text-faint">
                 {isHistorical ? (
                   <>
-                    Latest completed map spend: {formatUsd(scenario.map_cost_total_usd, 4)}. Counting
-                    all recorded rebuild attempts in dev3_maps.jsonl ({formatUsd(allRecorded.map_cost_total_usd, 4)}):{" "}
-                    {allRecorded.visits_per_task} visits per task.{" "}
+                    Latest completed map spend: {formatUsd(scenario.map_cost_total_usd, 4)}.{" "}
+                    <span data-break-even-all-attempts>{allAttemptsDisclosure}</span>{" "}
                   </>
                 ) : (
                   <>Projection assuming unchanged solve costs. </>
