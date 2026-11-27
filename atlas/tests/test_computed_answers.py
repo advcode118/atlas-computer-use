@@ -13,6 +13,7 @@ from urllib.parse import urlsplit
 
 import pytest
 
+from atlas import rt as rt_impl
 from atlas import scriptgen as sg
 from atlas import store
 
@@ -60,6 +61,19 @@ class ComputedHandler(http.server.BaseHTTPRequestHandler):
         elif path == "/login":
             html = ('<html><body><main><h1>Sign in to continue</h1>'
                     '<input type="password" name="password"></main></body></html>')
+        elif path == "/session/new":
+            html = '<html><body><main><h1>Session sign-in</h1></main></body></html>'
+        elif path == "/boundary100":
+            html = '<html><body><main><h1>Boundary</h1><div id="n">100</div></main></body></html>'
+        elif path == "/boundary-negative":
+            html = '<html><body><main><h1>Boundary</h1><div id="n">-25</div></main></body></html>'
+        elif path == "/once":
+            html = '<html><body><main><h1>Once</h1><div class="price">£10.00</div></main></body></html>'
+        elif path == "/headingonce":
+            html = '<html><body><main><h1>£10.00</h1><p>Only one heading price.</p></main></body></html>'
+        elif path == "/twice":
+            html = ('<html><body><main><h1>Twice</h1><div class="price">£10.00</div>'
+                    '<div class="price">£10.00</div></main></body></html>')
         else:
             html = "missing"
             self.send_html(html, 404)
@@ -155,6 +169,9 @@ def test_count_answer_grounded_and_replays_zero_calls(tmp_path, monkeypatch, com
     assert first["verified"] and first["answer"] == "3" and calls == ["write", "verify"]
     assert len(first["last_run"]["evidence"]) == 3
     assert first["last_run"]["computation"]["op"] == "count"
+    indexed = store.indexed_task(site, task["task"])
+    assert indexed["answer_sig"]["computation_op"] == "count"
+    assert indexed["answer_sig"]["requires_evidence"] is True
     assert "3" not in first["last_run"]["final_text"]
 
     computed_server.state["cheap_items"] = 4
@@ -193,12 +210,11 @@ def test_multipage_price_comparison_grounded(computed_server):
     goto(page, {computed_server.url + '/item/b'!r})
     price_b = read_field(page, '#price')
     b = record_evidence(page, 'Item B', price_b)
-    return computed_answer('compare', [a, b], unit='£',
-        format_str='{{lower_label}} is cheaper than {{higher_label}} by {{difference_text}}')
+    return computed_answer('compare', [a, b], unit='£')
     """
     result, site = run_body(computed_server, body, "compare item prices")
     assert result["error"] is None
-    assert result["answer"] == "Item B is cheaper than Item A by £12.50"
+    assert result["answer"] == "Item B is lower than Item A by £12.50"
     assert result["answer"] not in result["final_text"]
     assert "£25.00" not in result["final_text"]
     assert [e["url"].rsplit("/", 1)[-1] for e in result["evidence"]] == ["a", "b"]
@@ -261,6 +277,229 @@ def test_tampered_computation_or_ungrounded_number_rejected(computed_server):
     plain = {"answer": "£60.00", "error": None, "final_url": result["final_url"],
              "final_text": result["final_text"]}
     assert "not verbatim" in sg.grounding(plain, site)
+
+
+def test_fake_page_object_cannot_mint_evidence(computed_server):
+    result, _ = run_body(computed_server, f"""
+    goto(page, {computed_server.url + '/sum'!r})
+    class FakePage:
+        pass
+    record_evidence(FakePage(), 'fake row', 'Gasket £10.00')
+    """, "mint evidence with a fake page")
+    assert result["answer"] is None
+    assert "UNTRUSTED_PAGE_OBJECT" in result["error"]
+    assert "evidence" not in result
+
+
+def test_format_string_and_unit_injection_rejected(computed_server):
+    result, _ = run_body(computed_server, f"""
+    goto(page, {computed_server.url + '/sum'!r})
+    quote = page.locator('.price-row').first.inner_text()
+    i = record_evidence(page, 'price row', quote)
+    return computed_answer('sum', [i], format_str='{{precision}}')
+    """, "format a computed answer arbitrarily")
+    assert result["answer"] is None
+    assert "format_str" in result["error"]
+
+    entries = [{"label": "price", "quote": "£25.00"}]
+    with pytest.raises(ValueError, match="COMPUTATION_UNIT_INVALID"):
+        rt_impl._compute_operation("sum", entries, unit="Total 100")
+    with pytest.raises(ValueError, match="COMPUTATION_UNIT_INVALID"):
+        rt_impl._compute_operation("sum", entries, unit="{precision}")
+
+
+def test_unverified_labels_never_reach_min_max_or_compare_answers():
+    low = {"label": "Total 100", "quote": "£12.50", "label_verified": False}
+    high = {"label": "injected higher", "quote": "£25.00", "label_verified": True}
+    assert rt_impl._compute_operation("min", [low], unit="£")[0] == "£12.50"
+    compared = rt_impl._compute_operation("compare", [high, low], unit="£")[0]
+    assert "Total 100" not in compared
+    assert compared == "£12.50 is lower than injected higher by £12.50"
+
+
+def test_numeric_quote_boundaries_are_enforced(computed_server):
+    for path, quote in (("/boundary100", "1"), ("/boundary-negative", "25")):
+        result, _ = run_body(computed_server, f"""
+        goto(page, {computed_server.url + path!r})
+        record_evidence(page, 'boundary', {quote!r})
+        """, "evidence a numeric substring")
+        assert result["answer"] is None
+        assert "EVIDENCE_NOT_ON_PAGE" in result["error"]
+
+
+def test_evidence_occurrence_count_prevents_double_counting_but_allows_real_rows(computed_server):
+    once, _ = run_body(computed_server, f"""
+    goto(page, {computed_server.url + '/once'!r})
+    quote = page.locator('.price').inner_text()
+    a = record_evidence(page, 'price', quote)
+    b = record_evidence(page, 'price again', quote)
+    return computed_answer('sum', [a, b], unit='£')
+    """, "double count one price")
+    assert once["answer"] is None
+    assert "EVIDENCE_OCCURRENCE_EXHAUSTED" in once["error"]
+
+    heading_double, _ = run_body(computed_server, f"""
+    goto(page, {computed_server.url + '/headingonce'!r})
+    quote = page.locator('h1').inner_text()
+    record_evidence(page, 'price', quote)
+    return record_evidence(page, 'price', quote)
+    """, "count the heading price twice")
+    assert "EVIDENCE_OCCURRENCE_EXHAUSTED" in heading_double["error"]
+
+    twice, site = run_body(computed_server, f"""
+    goto(page, {computed_server.url + '/twice'!r})
+    rows = page.locator('.price')
+    indices = []
+    for i in range(rows.count()):
+        indices.append(record_evidence(page, 'price row', rows.nth(i).inner_text()))
+    return computed_answer('sum', indices, unit='£')
+    """, "sum two identical real prices")
+    assert twice["error"] is None
+    assert twice["answer"] == "£20.00"
+    assert len(twice["evidence"]) == 2
+    assert sg.grounding(twice, site) is None
+
+    revisited, _ = run_body(computed_server, f"""
+    goto(page, {computed_server.url + '/once'!r})
+    quote = page.locator('.price').inner_text()
+    a = record_evidence(page, 'first visit price', quote)
+    goto(page, {computed_server.url + '/once'!r})
+    b = record_evidence(page, 'second visit price', quote)
+    return computed_answer('sum', [a, b], unit='£')
+    """, "record the same quote on two page visits")
+    assert revisited["error"] is None
+    assert revisited["answer"] == "£20.00"
+
+
+def _reuse_result(op="count"):
+    url = "https://example.test/items"
+    evidence = [{"label": "row", "quote": "1", "value": None, "url": url, "label_verified": False}]
+    if op == "count":
+        computation = {"op": "count", "evidence_indices": [0], "computed_value": 1,
+                       "formatted": "1", "unit": "", "precision": 2}
+        answer = "1"
+    else:
+        computation = {"op": op, "evidence_indices": [0], "computed_value": "1",
+                       "formatted": "1.00", "unit": "", "precision": 2}
+        answer = "1.00"
+    return {"answer": answer, "error": None, "final_url": url, "final_text": "items",
+            "evidence": evidence, "computation": computation}
+
+
+def test_reuse_check_enforces_computation_and_evidence_contract():
+    entry = {"answer_sig": {"requires_evidence": True, "computation_op": "count"}}
+    missing_comp = _reuse_result()
+    missing_comp.pop("computation")
+    assert "required deterministic computation" in sg.reuse_check(missing_comp, "example.test", None, entry, exact=True)
+
+    missing_evidence = _reuse_result()
+    missing_evidence.pop("evidence")
+    assert "required runtime evidence" in sg.reuse_check(missing_evidence, "example.test", None, entry, exact=True)
+
+    changed_op = _reuse_result("sum")
+    assert "computation op changed" in sg.reuse_check(changed_op, "example.test", None, entry, exact=True)
+
+
+def test_computed_binding_skips_and_invalidates_compiled_http(tmp_path, monkeypatch):
+    monkeypatch.setattr(store, "DB", tmp_path / "atlas.db")
+    monkeypatch.setattr(store, "DB_URL", None)
+    site, task_text = "example.test", "sum the item prices"
+    c = store.conn()
+    c.execute("INSERT INTO active VALUES (?, 1, 'now', 'test')", (site,))
+    c.commit()
+    store.save_compiled(site, task_text, {"url": "https://example.test/items", "answer": "1"})
+    assert store.compiled_for(site, task_text)
+
+    sig = {"requires_evidence": True, "computation_op": "sum"}
+    store.index_task(site, task_text, "shape-key", {}, sig)
+    assert store.compiled_for(site, task_text) is None
+
+    script = tmp_path / "computed_script.py"
+    script.write_text("def run(page, params):\n    return '1'\n", encoding="utf-8")
+    shape_task = "sum prices for a shape save"
+    store.save_compiled(site, shape_task, {"url": "https://example.test/items", "answer": "1"})
+    assert store.compiled_for(site, shape_task)
+    store.save_shape(site, "sum item prices", None, {}, str(script), sig, shape_task)
+    assert store.compiled_for(site, shape_task) is None
+
+    def forbidden_compiled_lookup(*args):
+        raise AssertionError("compiled HTTP lookup reached for a computed binding")
+
+    monkeypatch.setattr(store, "compiled_for", forbidden_compiled_lookup)
+    assert sg._http_replay({"task": task_text}, site, None, {"answer_sig": sig}, {"errors": []}, lambda *a: None) is None
+
+
+def test_exact_host_provenance_rejects_sibling_subdomains(monkeypatch):
+    monkeypatch.setenv("ATLAS_ALLOWED_HOST", "a.github.io")
+    assert rt_impl._url_on_allowed_host("https://a.github.io/page")
+    assert rt_impl._url_on_allowed_host("https://www.a.github.io/page")
+    assert not rt_impl._url_on_allowed_host("https://b.github.io/page")
+
+    res = {"answer": "x", "error": None, "final_url": "https://b.github.io/page", "final_text": "x"}
+    assert "off-site" in sg.grounding(res, "a.github.io")
+    res["final_url"] = "https://www.a.github.io/page"
+    assert sg.grounding(res, "a.github.io") is None
+
+    evidence = {"answer": "x", "error": None, "final_url": "https://a.github.io/page", "final_text": "",
+                "evidence": [{"label": "x", "quote": "x", "value": None, "url": "https://b.github.io/page"}]}
+    assert "not on an allowed host" in sg.grounding(evidence, "a.github.io")
+
+
+def test_session_new_capture_and_login_final_url_are_rejected(computed_server):
+    captured, _ = run_body(computed_server, f"""
+    goto(page, {computed_server.url + '/session/new'!r})
+    record_evidence(page, 'session text', 'Session sign-in')
+    """, "record evidence on a session sign-in page")
+    assert captured["answer"] is None
+    assert "EVIDENCE_LOGIN_PAGE" in captured["error"]
+
+    site = urlsplit(computed_server.url).netloc
+    final_login = {"answer": "x", "error": None, "final_url": computed_server.url + "/session/new",
+                   "final_text": "x"}
+    assert "sign-in page" in sg.grounding(final_login, site)
+
+
+def test_signed_currency_ambiguous_quotes_and_exact_fraction_arithmetic():
+    for quote, expected in (("-$1,234.50", "-1234.50"), ("-£34.50", "-34.50"), ("-€10.00", "-10.00")):
+        assert rt_impl._compute_operation("sum", [{"label": "x", "quote": quote}], precision=2)[0] == expected
+
+    entries = [{"label": "negative", "quote": "-$1,234.50"}, {"label": "positive", "quote": "$34.50"}]
+    formatted, raw = rt_impl._compute_operation("sum", entries, precision=2)
+    assert (formatted, raw) == ("-1200.00", "-1200")
+    assert rt_impl._compute_operation("sum", entries, unit="$", precision=2)[0] == "-$1200.00"
+
+    with pytest.raises(ValueError, match="AMBIGUOUS_NUMERIC_QUOTE"):
+        rt_impl._compute_operation("sum", [{"label": "sku", "quote": "SKU 42: $12.50"}])
+
+    huge = 10 ** 28
+    exact_entries = [{"label": "huge", "quote": str(huge)}, {"label": "one", "quote": "1"},
+                     {"label": "negative huge", "quote": f"-{huge}"}]
+    formatted, raw = rt_impl._compute_operation("sum", exact_entries, precision=2)
+    assert (formatted, raw) == ("1.00", "1")
+
+
+def test_verifier_sees_all_computation_operands_in_full_or_grounding_fails():
+    site, url = "example.test", "https://example.test/items"
+
+    def entry(i, quote="1"):
+        return {"label": f"row {i}", "quote": quote, "value": None, "url": url, "label_verified": False}
+
+    evidence = [entry(i) for i in range(90)]
+    long_quote = "x" * 700
+    evidence[89]["quote"] = long_quote
+    res = {"answer": "1", "error": None, "final_url": url, "final_text": "items", "evidence": evidence,
+           "computation": {"op": "count", "evidence_indices": [89], "computed_value": 1,
+                           "formatted": "1", "unit": "", "precision": 2}}
+    shown = sg.observe_text(res)
+    assert "[89]" in shown
+    assert long_quote in shown
+    assert sg.grounding(res, site) is None
+
+    big_evidence = [entry(i, "x" * 1800) for i in range(4)]
+    over_budget = {"answer": "4", "error": None, "final_url": url, "final_text": "items", "evidence": big_evidence,
+                   "computation": {"op": "count", "evidence_indices": [0, 1, 2, 3], "computed_value": 4,
+                                   "formatted": "4", "unit": "", "precision": 2}}
+    assert "exceeds the verifier observation budget" in sg.grounding(over_budget, site)
 
 
 def test_gate_audit_passes_with_computed_helpers(tmp_path, monkeypatch):

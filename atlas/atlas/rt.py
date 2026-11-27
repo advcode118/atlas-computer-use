@@ -724,8 +724,10 @@ ANSWER_AROUND_JS = r"""(ans) => {
 PAGE_TEXT_JS = r"""() => {
   const root = document.querySelector("main") || document.body;
   const raw = root ? (root.innerText || root.textContent || "") : "";
+  const all = document.body ? (document.body.innerText || document.body.textContent || "") : "";
   return {
     text: raw.slice(0, 200000),
+    all_text: all.slice(0, 200000),
     headings: Array.from(document.querySelectorAll("h1, h2, h3, h4, h5, h6")).slice(0, 400).map((node) => {
       return (node.innerText || node.textContent || "").replace(/\s+/g, " ").trim().slice(0, 160);
     }).filter(Boolean)
@@ -742,23 +744,21 @@ BLOCK_TYPES = {"image", "media", "font"}  # never needed to read a page; CSS sta
 EVIDENCE_MAX_ITEMS = 200
 EVIDENCE_MAX_LABEL_CHARS = 200
 EVIDENCE_MAX_QUOTE_CHARS = 2000
-_EVIDENCE_STATE = {"items": [], "computation": None}
-LOGIN_PATH_RX = re.compile(r"(?i)/(log-?in|sign-?in|signin|login|auth|sso)(/|$|\?|\.)")
+UNIT_ALLOWLIST = frozenset({
+    "", "$", "£", "€", "¥", "USD", "GBP", "EUR", "%", "kg", "g", "lb", "oz",
+    "cm", "mm", "m", "km", "mi", "items",
+})
+LOGIN_PATH_RX = re.compile(r"(?i)(?:/(?:log-?in|sign[-_]?in|signin|login|auth|sso)(?:/|$|\?|\.)"
+                           r"|/sessions?/new(?:/|$|\?|\.))")
 PASSWORD_VISIBLE_JS = r"""() => [...document.querySelectorAll('input[type=password]')].some((e) => {
   const r = e.getBoundingClientRect();
   return r.width > 0 && r.height > 0;
 })"""
-NUMERIC_RX = re.compile(r"-?(?:\d[\d,]*(?:\.\d+)?|\.\d+)")
+NUMERIC_RX = re.compile(r"(?:\d[\d,]*(?:\.\d+)?|\.\d+)")
 
 
 def _fold_text(s):
     return " ".join(str(s or "").split()).casefold()
-
-
-def _registrable_host(host):
-    parts = str(host or "").rstrip(".").split(".")
-    two_level = {"co.uk", "ac.uk", "org.uk", "gov.uk", "com.au", "co.jp", "co.nz"}
-    return ".".join(parts[-3:]) if ".".join(parts[-2:]) in two_level else ".".join(parts[-2:])
 
 
 def _netloc_of(value):
@@ -769,8 +769,8 @@ def _netloc_of(value):
 
 
 def _host_key(value):
-    """(registrable host, explicit port), ignoring credentials. Ports stay significant: a different local port
-    is a different service, not the same site."""
+    """(exact host with one leading www. removed, explicit port), ignoring credentials. Subdomains are separate
+    sites: a.github.io and b.github.io must never share evidence or grounding provenance."""
     netloc = _netloc_of(value).rsplit("@", 1)[-1]
     if netloc.startswith("[") and "]" in netloc:  # IPv6 literal
         host, rest = netloc[1:].split("]", 1)
@@ -779,12 +779,10 @@ def _host_key(value):
         host, port = netloc.rsplit(":", 1)
     else:
         host, port = netloc, ""
-    try:  # IP addresses have no registrable domain suffix: compare them in full
-        __import__("ipaddress").ip_address(host)
-        registrable = host
-    except ValueError:
-        registrable = _registrable_host(host)
-    return registrable, port
+    host = host.rstrip(".")
+    if host.startswith("www."):
+        host = host[4:]
+    return host, port
 
 
 def _allowed_host():
@@ -813,104 +811,206 @@ def _login_page(page, url):
     return bool(ev(page, PASSWORD_VISIBLE_JS))
 
 
-def record_evidence(page, label: str, quote: str, value=None):
-    """Verify `quote` is live text on the current allowed page, record it, and return its evidence index.
-    The quote is checked at capture time; scripts cannot evidence text they never saw, off-site text, or a
-    sign-in page. `value` is audit metadata only: arithmetic is always re-parsed from the verified quote."""
-    if not isinstance(label, str) or not label.strip() or len(label.strip()) > EVIDENCE_MAX_LABEL_CHARS:
-        raise ValueError("EVIDENCE_LABEL_INVALID")
-    if not isinstance(quote, str) or not quote.strip():
-        raise ValueError("EVIDENCE_QUOTE_EMPTY")
-    quote = quote.strip()
-    if len(quote) > EVIDENCE_MAX_QUOTE_CHARS:
-        raise ValueError("EVIDENCE_QUOTE_TOO_LONG")
+def _quote_occurrences(normalized_quote, text):
+    """Count non-overlapping folded-text occurrences with numeric/word edges protected. In particular a bare
+    '1' is not present in '100', and '25' is not present in '-25' or '25.5'."""
+    q = _fold_text(normalized_quote)
+    if not q:
+        return 0
+    rx = re.compile(r"(?<![\w.+-])" + re.escape(q) + r"(?![\w.])")
+    return sum(1 for _ in rx.finditer(_fold_text(text)))
+
+
+def _evidence_json_copy(value):
     try:
-        value = json.loads(json.dumps(value))  # a detached JSON copy: later script mutation cannot rewrite evidence
+        return json.loads(json.dumps(value))  # detached: later script mutation cannot rewrite evidence
     except (TypeError, ValueError):
         raise ValueError("EVIDENCE_VALUE_NOT_JSON")
-    url = str(page.url or "")
-    if not _url_on_allowed_host(url):
-        raise ValueError("EVIDENCE_HOST_NOT_ALLOWED")
-    if _login_page(page, url):
-        raise ValueError("EVIDENCE_LOGIN_PAGE")
-    d = ev(page, PAGE_TEXT_JS)
-    if str(page.url or "") != url:
-        raise ValueError("EVIDENCE_PAGE_MOVED")
-    NL = chr(10)
-    heads = NL.join(" ".join(h.split()) for h in d.get("headings") or [] if h.strip())
-    body = d.get("text", "")
-    text = ((heads + NL + body) if heads and body.strip() else (heads or body))[:200000]
-    if _fold_text(quote) not in _fold_text(text):
-        raise ValueError("EVIDENCE_NOT_ON_PAGE")
-    items = _EVIDENCE_STATE["items"]
-    if len(items) >= EVIDENCE_MAX_ITEMS:
-        raise ValueError("EVIDENCE_TOO_MANY")
-    items.append({"label": label.strip(), "quote": quote, "value": value, "url": url})
-    return len(items) - 1
+
+
+def record_evidence(page, label: str, quote: str, value=None):
+    """Placeholder replaced by run_in_browser with the active run's closure-bound recorder."""
+    raise RuntimeError("EVIDENCE_RUNTIME_INACTIVE")
+
+
+def computed_answer(op: str, items=None, *, unit: str = "", precision: int = 2):
+    """Placeholder replaced by run_in_browser with the active run's closure-bound computation."""
+    raise RuntimeError("EVIDENCE_RUNTIME_INACTIVE")
+
+
+def _make_evidence_runtime(active_page, visit):
+    """Evidence ledger private to one run_in_browser call. The ledger itself never leaves this closure during
+    the run: scripts receive only integer indices, and both public functions close over the real Playwright page."""
+    items = []
+    occurrence_counts = {}
+    computation = None
+
+    def record(page, label: str, quote: str, value=None):
+        """Verify `quote` is live text on the current allowed page, record it, and return its evidence index.
+        `value` is audit metadata only: arithmetic is always re-parsed from the verified quote."""
+        if page is not active_page:
+            raise ValueError("UNTRUSTED_PAGE_OBJECT")
+        if not isinstance(label, str) or not label.strip() or len(label.strip()) > EVIDENCE_MAX_LABEL_CHARS:
+            raise ValueError("EVIDENCE_LABEL_INVALID")
+        if not isinstance(quote, str) or not quote.strip():
+            raise ValueError("EVIDENCE_QUOTE_EMPTY")
+        quote = quote.strip()
+        if len(quote) > EVIDENCE_MAX_QUOTE_CHARS:
+            raise ValueError("EVIDENCE_QUOTE_TOO_LONG")
+        value_copy = _evidence_json_copy(value)
+        url = str(page.url or "")
+        if not _url_on_allowed_host(url):
+            raise ValueError("EVIDENCE_HOST_NOT_ALLOWED")
+        if _login_page(page, url):
+            raise ValueError("EVIDENCE_LOGIN_PAGE")
+        d = ev(page, PAGE_TEXT_JS)
+        if str(page.url or "") != url:
+            raise ValueError("EVIDENCE_PAGE_MOVED")
+        NL = chr(10)
+        heads = NL.join(" ".join(h.split()) for h in d.get("headings") or [] if h.strip())
+        body = d.get("text", "")
+        text = ((heads + NL + body) if heads and body.strip() else (heads or body))[:200000]
+        live_text = d.get("all_text") or text  # count the DOM once: headings are already part of document.body
+        normalized = _fold_text(quote)
+        occurrences = _quote_occurrences(normalized, live_text)
+        if not occurrences:
+            raise ValueError("EVIDENCE_NOT_ON_PAGE")
+        if len(items) >= EVIDENCE_MAX_ITEMS:
+            raise ValueError("EVIDENCE_TOO_MANY")
+        key = (url, visit["value"], normalized)
+        seen = occurrence_counts.get(key, 0)
+        if seen >= occurrences:
+            raise ValueError("EVIDENCE_OCCURRENCE_EXHAUSTED")
+        occurrence_counts[key] = seen + 1
+        label = label.strip()
+        label_verified = bool(_quote_occurrences(label, live_text))
+        items.append({"label": label, "quote": quote, "value": value_copy, "url": url,
+                      "label_verified": label_verified})
+        return len(items) - 1
+
+    def compute(op: str, indices=None, *, unit: str = "", precision: int = 2):
+        """Compute from runtime-verified evidence indices and return the exact trusted rendering."""
+        nonlocal computation
+        if computation is not None:
+            raise ValueError("COMPUTATION_ALREADY_RECORDED")
+        if indices is None:
+            indices = list(range(len(items)))
+        elif isinstance(indices, int) and not isinstance(indices, bool):
+            indices = [indices]
+        elif isinstance(indices, (list, tuple)) and all(isinstance(i, int) and not isinstance(i, bool) for i in indices):
+            indices = list(indices)
+        else:
+            raise ValueError("COMPUTATION_ITEMS_INVALID")
+        if not indices or len(set(indices)) != len(indices) or any(i < 0 or i >= len(items) for i in indices):
+            raise ValueError("COMPUTATION_ITEMS_INVALID")
+        entries = [dict(items[i]) for i in indices]
+        formatted, computed_value = _compute_operation(op, entries, unit=unit, precision=precision)
+        canonical_op = {"mean": "avg"}.get(str(op or "").strip().lower(), str(op or "").strip().lower())
+        computation = {"op": canonical_op, "evidence_indices": indices, "computed_value": computed_value,
+                       "formatted": formatted, "unit": unit.strip() if isinstance(unit, str) else unit,
+                       "precision": precision}
+        return formatted
+
+    def finish():
+        """Run boundary: hand out detached copies of the private ledger, then empty it."""
+        nonlocal computation
+        out_items = json.loads(json.dumps(items))
+        out_computation = json.loads(json.dumps(computation)) if computation is not None else None
+        items.clear()
+        occurrence_counts.clear()
+        computation = None
+        return out_items, out_computation
+
+    return record, compute, finish
 
 
 def _parse_evidence_number(entry):
-    from decimal import Decimal, InvalidOperation
+    from fractions import Fraction
     q = str((entry or {}).get("quote") or "").replace("\u2212", "-")
-    m = NUMERIC_RX.search(q)
-    if not m:
+    matches = list(NUMERIC_RX.finditer(q))
+    if not matches:
         raise ValueError(f"COMPUTATION_NO_NUMBER: {q[:80]!r}")
+    if len(matches) != 1:
+        raise ValueError("AMBIGUOUS_NUMERIC_QUOTE")
+    m = matches[0]
+    prefix = q[:m.start()]
+    negative = bool(re.search(r"-\s*(?:[$£€¥]\s*)?$", prefix) or re.search(r"[$£€¥]\s*-\s*$", prefix))
     try:
-        return Decimal(m.group(0).replace(",", ""))
-    except InvalidOperation:
+        n = Fraction(m.group(0).replace(",", ""))
+    except (ValueError, ZeroDivisionError):
         raise ValueError(f"COMPUTATION_BAD_NUMBER: {q[:80]!r}")
+    return -n if negative else n
 
 
-def _decimal_text(d):
-    s = format(d.normalize(), "f")
-    if "." in s:
-        s = s.rstrip("0").rstrip(".")
-    return s or "0"
+def _decimal_text(x):
+    """Exact decimal text for a Fraction with a terminating decimal expansion; exact numerator/denominator
+    text otherwise. Arithmetic before this point never rounds."""
+    from fractions import Fraction
+    x = x if isinstance(x, Fraction) else Fraction(x)
+    den = x.denominator
+    twos = fives = 0
+    while den % 2 == 0:
+        den //= 2
+        twos += 1
+    while den % 5 == 0:
+        den //= 5
+        fives += 1
+    if den != 1:
+        return f"{x.numerator}/{x.denominator}"
+    places = max(twos, fives)
+    scaled = abs(x.numerator) * (2 ** (places - twos)) * (5 ** (places - fives))
+    digits = str(scaled).zfill(places + 1)
+    whole = digits[:-places] if places else digits
+    frac = digits[-places:].rstrip("0") if places else ""
+    sign = "-" if x.numerator < 0 else ""
+    return sign + whole + (("." + frac) if frac else "")
+
+
+def _rounded_decimal(x, precision):
+    """ROUND_HALF_UP to `precision` places, carried out exactly on the Fraction and only then represented
+    as a Decimal for fixed-point formatting."""
+    from decimal import Decimal
+    from fractions import Fraction
+    x = x if isinstance(x, Fraction) else Fraction(x)
+    scale = 10 ** precision
+
+    def half_up_positive(y):
+        return (2 * y.numerator * scale + y.denominator) // (2 * y.denominator)
+
+    n = half_up_positive(abs(x))
+    if x < 0:
+        n = -n
+    return Decimal(n).scaleb(-precision)
 
 
 def _format_decimal(d, precision):
-    from decimal import Decimal, ROUND_HALF_UP
-    quantum = Decimal(1).scaleb(-precision)
-    return format(d.quantize(quantum, rounding=ROUND_HALF_UP), f".{precision}f")
+    return format(_rounded_decimal(d, precision), f".{precision}f")
 
 
 def _with_unit(number_text, unit):
     if not unit:
         return number_text
-    return f"{number_text} {unit}" if unit[0].isalnum() else f"{unit}{number_text}"
+    if unit in {"$", "£", "€", "¥"}:
+        return f"-{unit}{number_text[1:]}" if number_text.startswith("-") else f"{unit}{number_text}"
+    if unit == "%":
+        return f"{number_text}%"
+    return f"{number_text} {unit}"
 
 
-def _format_computed(default, format_str, context):
-    if format_str is None:
-        out = default
-    else:
-        import string
-        if not isinstance(format_str, str) or not format_str.strip() or len(format_str) > 240:
-            raise ValueError("COMPUTATION_FORMAT_INVALID")
-        fields = []
-        for _, field, spec, conversion in string.Formatter().parse(format_str):
-            if field is None:
-                continue
-            if spec or conversion or not re.fullmatch(r"[A-Za-z][A-Za-z0-9_]*", field) or field not in context:
-                raise ValueError("COMPUTATION_FORMAT_INVALID")
-            fields.append(field)
-        if not fields:
-            raise ValueError("COMPUTATION_FORMAT_INVALID")
-        out = format_str.format(**context)
-    out = str(out).strip()
-    if not out or len(out) > 500:
-        raise ValueError("COMPUTATION_FORMAT_INVALID")
-    return out
+def _operand_name(item, value_text):
+    """A label may appear in an answer only when capture verified that exact label on the same page; otherwise
+    the trusted rendering falls back to the exact numeric value."""
+    return item["label"] if item.get("label_verified") is True else value_text
 
 
-def _compute_operation(op, entries, *, unit="", precision=2, format_str=None):
+def _compute_operation(op, entries, *, unit="", precision=2):
     """Pure deterministic computation over verified evidence entries. Also used by scriptgen's defense-in-depth
     re-check; scripts reach it only through computed_answer(), which writes the runtime-owned audit record."""
-    from decimal import Decimal, localcontext
+    from fractions import Fraction
     op = {"mean": "avg"}.get(str(op or "").strip().lower(), str(op or "").strip().lower())
     if op not in {"count", "sum", "avg", "min", "max", "diff", "compare"}:
         raise ValueError(f"COMPUTATION_OP_INVALID: {op!r}")
-    if not isinstance(unit, str) or len(unit.strip()) > 24:
+    if not isinstance(unit, str) or unit.strip() not in UNIT_ALLOWLIST:
         raise ValueError("COMPUTATION_UNIT_INVALID")
     unit = unit.strip()
     if isinstance(precision, bool) or not isinstance(precision, int) or not 0 <= precision <= 8:
@@ -924,38 +1024,28 @@ def _compute_operation(op, entries, *, unit="", precision=2, format_str=None):
             raise ValueError("COMPUTATION_EVIDENCE_INVALID")
     nums = [_parse_evidence_number(it) for it in items] if op != "count" else []
     count = str(len(items))
-    base = {"unit": unit, "count": count, "evidence_count": count, "precision": str(precision)}
-
-    def finish(default, computed_value, context):
-        return _format_computed(default, format_str, {**base, **context}), computed_value
 
     if op == "count":
-        default = _with_unit(count, unit)
-        return finish(default, len(items), {"value": count, "raw_value": count})
-    total = sum(nums, Decimal(0))
+        return _with_unit(count, unit), len(items)
+    total = sum(nums, Fraction(0))
     if op == "sum":
         raw = _decimal_text(total)
         value = _format_decimal(total, precision)
-        return finish(_with_unit(value, unit), raw, {"value": value, "raw_value": raw,
-                                                       "value_text": _with_unit(value, unit)})
+        return _with_unit(value, unit), raw
     if op == "avg":
-        with localcontext() as ctx:
-            ctx.prec = 28
-            mean = total / Decimal(len(nums))
+        mean = total / len(nums)
         raw = _decimal_text(mean)
         value = _format_decimal(mean, precision)
-        return finish(_with_unit(value, unit), raw, {"value": value, "raw_value": raw,
-                                                       "value_text": _with_unit(value, unit)})
+        return _with_unit(value, unit), raw
     if op in ("min", "max"):
         pos = (min if op == "min" else max)(range(len(items)), key=lambda i: (nums[i], -i if op == "max" else i))
         item = items[pos]
         raw = _decimal_text(nums[pos])
         value = _format_decimal(nums[pos], precision)
         value_text = _with_unit(value, unit)
-        default = f"{item['label']}: {value_text}"
+        default = f"{item['label']}: {value_text}" if item.get("label_verified") is True else value_text
         computed = {"label": item["label"], "value": raw}
-        return finish(default, computed, {"label": item["label"], "value": value, "raw_value": raw,
-                                          "value_text": value_text})
+        return default, computed
     if len(items) != 2:
         raise ValueError(f"COMPUTATION_NEEDS_TWO: {op}")
     a, b = nums
@@ -965,66 +1055,22 @@ def _compute_operation(op, entries, *, unit="", precision=2, format_str=None):
     diff_value = _format_decimal(diff, precision)
     diff_text = _with_unit(diff_value, unit)
     raw_a, raw_b = _decimal_text(a), _decimal_text(b)
-    common = {"first_label": first["label"], "second_label": second["label"],
-              "first_value": _format_decimal(a, precision), "second_value": _format_decimal(b, precision),
-              "first_raw_value": raw_a, "second_raw_value": raw_b,
-              "value": diff_value, "raw_value": raw_diff, "difference": diff_value,
-              "raw_difference": raw_diff, "difference_text": diff_text}
     if op == "diff":
-        return finish(diff_text, raw_diff, common)
+        return diff_text, raw_diff
     lower_pos = 0 if a <= b else 1
     higher_pos = 1 - lower_pos
     lower, higher = items[lower_pos], items[higher_pos]
+    lower_value = _with_unit(_format_decimal((a, b)[lower_pos], precision), unit)
+    higher_value = _with_unit(_format_decimal((a, b)[higher_pos], precision), unit)
     equal = a == b
     computed = {"first_label": first["label"], "first_value": raw_a,
                 "second_label": second["label"], "second_value": raw_b,
                 "lower_label": lower["label"], "higher_label": higher["label"],
                 "difference": raw_diff, "equal": equal}
-    default = (f"{first['label']} and {second['label']} are equal at {_with_unit(_format_decimal(a, precision), unit)}"
-               if equal else f"{lower['label']} is lower than {higher['label']} by {diff_text}")
-    return finish(default, computed, {**common, "lower_label": lower["label"], "higher_label": higher["label"],
-                                      "lower_value": _format_decimal((a, b)[lower_pos], precision),
-                                      "higher_value": _format_decimal((a, b)[higher_pos], precision)})
-
-
-def computed_answer(op: str, items=None, *, unit: str = "", precision: int = 2, format_str: str | None = None):
-    """Compute the answer from runtime-verified evidence indices and return the exact formatted string.
-    The script supplies only which evidence to use and presentation choices; Atlas parses and computes the
-    numbers itself and records an audit object that scriptgen independently recomputes."""
-    evidence = _EVIDENCE_STATE["items"]
-    if _EVIDENCE_STATE["computation"] is not None:
-        raise ValueError("COMPUTATION_ALREADY_RECORDED")
-    if items is None:
-        indices = list(range(len(evidence)))
-    elif isinstance(items, int) and not isinstance(items, bool):
-        indices = [items]
-    elif isinstance(items, (list, tuple)) and all(isinstance(i, int) and not isinstance(i, bool) for i in items):
-        indices = list(items)
-    else:
-        raise ValueError("COMPUTATION_ITEMS_INVALID")
-    if not indices or len(set(indices)) != len(indices) or any(i < 0 or i >= len(evidence) for i in indices):
-        raise ValueError("COMPUTATION_ITEMS_INVALID")
-    entries = [dict(evidence[i]) for i in indices]
-    formatted, computed_value = _compute_operation(op, entries, unit=unit, precision=precision,
-                                                   format_str=format_str)
-    canonical_op = {"mean": "avg"}.get(str(op or "").strip().lower(), str(op or "").strip().lower())
-    computation = {"op": canonical_op, "evidence_indices": indices, "computed_value": computed_value,
-                   "formatted": formatted, "unit": unit.strip() if isinstance(unit, str) else unit,
-                   "precision": precision}
-    if format_str is not None:
-        computation["format_str"] = format_str
-    _EVIDENCE_STATE["computation"] = computation
-    return formatted
-
-
-def _evidence_finish():
-    """Run boundary: hand out detached copies of the runtime-owned evidence ledger and reset it for the next script."""
-    items = json.loads(json.dumps(_EVIDENCE_STATE["items"]))
-    computation = json.loads(json.dumps(_EVIDENCE_STATE["computation"])) \
-        if _EVIDENCE_STATE["computation"] is not None else None
-    _EVIDENCE_STATE["items"] = []
-    _EVIDENCE_STATE["computation"] = None
-    return items, computation
+    default = (f"The two values are equal at {_with_unit(_format_decimal(a, precision), unit)}" if equal
+               else f"{_operand_name(lower, lower_value)} is lower than {_operand_name(higher, higher_value)} "
+                    f"by {diff_text}")
+    return default, computed
 
 
 def main(run):
@@ -1096,6 +1142,14 @@ def run_in_browser(browser, run):
             ctx.expose_function("__atlasCommitBlocked", lambda t: blocked.append(str(t)[:120]))
             ctx.add_init_script(COMMIT_GUARD_JS)
         page = ctx.new_page()
+        visit = {"value": 0}  # main-frame navigation count: occurrence budgets are per page visit
+
+        def _nav(frame):
+            if frame == page.main_frame:
+                visit["value"] += 1
+
+        page.on("framenavigated", _nav)
+        evidence_record, evidence_compute, evidence_finish = _make_evidence_runtime(page, visit)
         # Model-written clicks/fills/waits default to Playwright's 30 s; a missing element then holds the whole
         # shot for 30 s before the repair can start. Navigation keeps 30 s (slow sites load, they don't vanish).
         act_ms = int(env.get("ATLAS_ACTION_TIMEOUT_MS", "10000") or 0)
@@ -1122,16 +1176,29 @@ def run_in_browser(browser, run):
                 pass
         ctx.on("request", _req)
         _dl_finish()  # a fresh, empty download sandbox per run
-        _evidence_finish()  # and a fresh, empty evidence ledger
+        run_globals = getattr(run, "__globals__", globals())
+        missing = object()
+        old_record = run_globals.get("record_evidence", missing)
+        old_compute = run_globals.get("computed_answer", missing)
+        run_globals["record_evidence"] = evidence_record
+        run_globals["computed_answer"] = evidence_compute
         try:
             out["answer"] = run(page)
         except Exception as e:  # noqa: BLE001
             out["error"] = f"{type(e).__name__}: {str(e)[:400]}"
         finally:
+            if old_record is missing:
+                run_globals.pop("record_evidence", None)
+            else:
+                run_globals["record_evidence"] = old_record
+            if old_compute is missing:
+                run_globals.pop("computed_answer", None)
+            else:
+                run_globals["computed_answer"] = old_compute
             dls = _dl_finish()
             if dls:
                 out["downloads"] = dls
-            evidence, computation = _evidence_finish()
+            evidence, computation = evidence_finish()
             if evidence:
                 out["evidence"] = evidence
             if computation:

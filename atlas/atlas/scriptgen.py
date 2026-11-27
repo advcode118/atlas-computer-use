@@ -72,8 +72,10 @@ the document an <a href> on the current page links to and returns {filename, ext
 size_bytes, sha256} measured from the file (never goto() the file URL; return values as str, e.g.
 str(d["size_bytes"])); record_evidence(page, label, quote) verifies quote is live on the current allowed page and
 returns its evidence index (use it for values needed later or on another page); computed_answer(op, indices,
-unit="", precision=2, format_str=None) deterministically computes "count", "sum", "avg"/"mean", "min", "max",
-"diff" or "compare" from those verified evidence quotes and returns the formatted answer; re, json, time.
+unit="", precision=2) deterministically computes "count", "sum", "avg"/"mean", "min", "max",
+"diff" or "compare" from those verified evidence quotes and returns the trusted formatted answer. `unit` must be
+one of "", "$", "£", "€", "¥", "USD", "GBP", "EUR", "%", "kg", "g", "lb", "oz", "cm", "mm", "m",
+"km", "mi" or "items"; custom format strings are not supported; re, json, time.
 Anything else via the Playwright `page` object (page.get_by_role, page.get_by_text, page.locator,
 .click(), .fill(), page.wait_for_load_state("networkidle"), page.wait_for_selector, page.url).
 
@@ -89,6 +91,7 @@ Rules:
   For "open page X" tasks return page_title(page).
 - For a count, total/sum, average, min/max, difference or cross-page comparison, NEVER do the arithmetic in the
   script. record_evidence() every input value where it appears (even across pages), then return computed_answer().
+  For arithmetic evidence, quote the tightest text containing exactly one numeric value (not a SKU plus a price).
   For a non-arithmetic answer that appeared only on an earlier page, return the exact runtime-verified evidence quote.
 - When the task asks for SEVERAL values (e.g. a job's title, employer, salary and closing date; an item's name and
   price and the cart total), return a dict {"field_name": "value", ...}: snake_case names for what the task asks,
@@ -198,11 +201,12 @@ FIND_CALLS = {"click", "dblclick", "tap", "get_by_role", "get_by_text", "get_by_
 RT_PRIVATE = {"_DL_STATE", "_dl_finish", "_check_url", "_public_ip", "_resolve_public",
               "_peer_check", "_CheckedHTTP", "_CheckedHTTPS", "_SafeRedirect", "_safe_name", "_sniff",
               "DOWNLOAD_MAX_BYTES", "DOWNLOAD_TIMEOUT_S", "DOWNLOAD_MAX_REDIRECTS", "DOWNLOAD_MAX_FILES",
-              "_EVIDENCE_STATE", "_evidence_finish", "_fold_text", "_registrable_host", "_netloc_of", "_host_key",
-              "_allowed_host", "_url_on_allowed_host", "_login_page", "_parse_evidence_number", "_decimal_text",
-              "_format_decimal", "_with_unit", "_format_computed", "_compute_operation", "LOGIN_PATH_RX",
-              "PASSWORD_VISIBLE_JS", "NUMERIC_RX", "EVIDENCE_MAX_ITEMS", "EVIDENCE_MAX_LABEL_CHARS",
-              "EVIDENCE_MAX_QUOTE_CHARS", "COMMIT_GUARD_JS", "getattr", "setattr", "delattr"}
+              "_fold_text", "_netloc_of", "_host_key", "_allowed_host", "_url_on_allowed_host", "_login_page",
+              "_quote_occurrences", "_evidence_json_copy", "_make_evidence_runtime", "_parse_evidence_number",
+              "_decimal_text", "_rounded_decimal", "_format_decimal", "_with_unit", "_operand_name",
+              "_compute_operation", "LOGIN_PATH_RX", "PASSWORD_VISIBLE_JS", "NUMERIC_RX", "UNIT_ALLOWLIST",
+              "EVIDENCE_MAX_ITEMS", "EVIDENCE_MAX_LABEL_CHARS", "EVIDENCE_MAX_QUOTE_CHARS", "COMMIT_GUARD_JS",
+              "getattr", "setattr", "delattr"}
 # every top-level name rt defines: the script shares rt's module, so it must not rebind any of them
 RT_IMPORTS = {a.name for node in ast.parse(RT).body if isinstance(node, ast.Import) for a in node.names}
 RT_ENTRY = {"main", "run_in_browser"}
@@ -440,19 +444,54 @@ def _downloads_text(res: dict) -> str:
             if rows else "")
 
 
+VERIFIER_EVIDENCE_BUDGET = 6000
+
+
+def _computation_evidence_indices(res: dict) -> set[int]:
+    comp = res.get("computation")
+    indices = comp.get("evidence_indices") if isinstance(comp, dict) else []
+    return {i for i in indices if isinstance(i, int) and not isinstance(i, bool)} if isinstance(indices, list) else set()
+
+
+def _evidence_row(i: int, e: dict, *, full: bool) -> str:
+    if full:
+        value = "" if e.get("value") is None else f" value={json.dumps(e.get('value'), ensure_ascii=False)}"
+        return f"  [{i}] label={str(e.get('label'))!r} quote={str(e.get('quote'))!r}{value} url={e.get('url')}"
+    value = "" if e.get("value") is None else f" value={json.dumps(e.get('value'), ensure_ascii=False)[:120]}"
+    return f"  [{i}] label={str(e.get('label'))[:120]!r} quote={str(e.get('quote'))[:500]!r}{value} url={e.get('url')}"
+
+
+def _selected_evidence_rows(res: dict) -> list[str]:
+    evidence = res.get("evidence") or []
+    if not isinstance(evidence, list):
+        return []
+    return [_evidence_row(i, evidence[i], full=True) for i in sorted(_computation_evidence_indices(res))
+            if 0 <= i < len(evidence) and isinstance(evidence[i], dict)]
+
+
+def computation_operands_over_budget(res: dict) -> bool:
+    """The verifier must see every operand in full. Beyond the observation budget Atlas withholds the answer
+    instead of letting a model judge operands that were truncated away."""
+    rows = _selected_evidence_rows(res)
+    return bool(rows) and len("\n".join(rows)) > VERIFIER_EVIDENCE_BUDGET
+
+
 def _evidence_text(res: dict) -> str:
     evidence = res.get("evidence") or []
     if not isinstance(evidence, list):
         evidence = []
+    selected = _computation_evidence_indices(res)
     rows = []
-    for i, e in enumerate(evidence[:80]):
+    for i, e in enumerate(evidence):
         if not isinstance(e, dict):
             continue
-        value = "" if e.get("value") is None else f" value={json.dumps(e.get('value'), ensure_ascii=False)[:120]}"
-        rows.append(f"  [{i}] label={str(e.get('label'))[:120]!r} quote={str(e.get('quote'))[:500]!r}"
-                    f"{value} url={e.get('url')}")
-    if len(evidence) > 80:
-        rows.append(f"  ... {len(evidence) - 80} more evidence entries")
+        if i in selected:
+            rows.append(_evidence_row(i, e, full=True))  # computation operands are never truncated or omitted
+        elif i < 80:
+            rows.append(_evidence_row(i, e, full=False))
+    shown = sum(1 for i, e in enumerate(evidence) if isinstance(e, dict) and (i in selected or i < 80))
+    if len(evidence) > shown:
+        rows.append(f"  ... {len(evidence) - shown} more unreferenced evidence entries")
     out = ""
     if rows:
         out += ("Recorded evidence (Atlas verified each quote live on its page at capture time):\n"
@@ -507,11 +546,13 @@ def evidence_error(res: dict, site: str) -> str | None:
             return f"evidence entry {i} has an invalid label"
         if not isinstance(e.get("quote"), str) or not e["quote"].strip() or len(e["quote"]) > rt_impl.EVIDENCE_MAX_QUOTE_CHARS:
             return f"evidence entry {i} has an invalid quote"
+        if "label_verified" in e and not isinstance(e.get("label_verified"), bool):
+            return f"evidence entry {i} has an invalid label verification marker"
         url = e.get("url")
         p = urlparse(url if isinstance(url, str) else "")
         if p.scheme not in ("http", "https") or not p.netloc or rt_impl._host_key(p.netloc) != want:
             return f"evidence entry {i} is not on an allowed host: {url}"
-        if auth.LOGIN_URL.search(url):
+        if rt_impl.LOGIN_PATH_RX.search(url):
             return f"evidence entry {i} is on a sign-in page"
         try:
             json.dumps(e.get("value"))
@@ -524,11 +565,13 @@ def computation_error(res: dict, site: str) -> str | None:
     """Independently recompute a runtime computation from its numbered evidence quotes. Any mismatch fails closed."""
     comp = res.get("computation")
     required = {"op", "evidence_indices", "computed_value", "formatted", "unit", "precision"}
-    if not isinstance(comp, dict) or not required <= set(comp):
+    if not isinstance(comp, dict) or not required <= set(comp) or "format_str" in comp:
         return "computation is malformed"
     why = evidence_error(res, site)
     if why:
         return why
+    if computation_operands_over_budget(res):
+        return "computation evidence exceeds the verifier observation budget"
     evidence = res.get("evidence") or []
     op = comp.get("op")
     if op not in {"count", "sum", "avg", "mean", "min", "max", "diff", "compare"}:
@@ -540,7 +583,7 @@ def computation_error(res: dict, site: str) -> str | None:
     try:
         formatted, computed_value = rt_impl._compute_operation(
             op, [evidence[i] for i in indices], unit=comp.get("unit", ""),
-            precision=comp.get("precision", 2), format_str=comp.get("format_str"))
+            precision=comp.get("precision", 2))
     except (ValueError, TypeError, ArithmeticError) as e:
         return f"computation cannot be recomputed: {e}"
     if comp.get("computed_value") != computed_value:
@@ -580,8 +623,10 @@ def grounding(res: dict, site: str) -> str | None:
     elif ans in (None, "", "None", "[]") or not str(ans).strip():
         return "empty answer"
     host = urlparse(res.get("final_url") or "").netloc
-    if not host or registrable(host) != registrable(urlparse("https://" + site).netloc or site):
+    if not host or rt_impl._host_key(host) != rt_impl._host_key(site):
         return f"ended off-site at {res.get('final_url')}"
+    if rt_impl.LOGIN_PATH_RX.search(res.get("final_url") or ""):
+        return f"ended on a sign-in page at {res.get('final_url')}"
     why = evidence_error(res, site)
     if why:
         return why
@@ -762,6 +807,44 @@ def answer_sig(ans) -> dict:
             "kind": kind, "len": len(a), "words": len(a.split())}
 
 
+def _canonical_computation_op(op) -> str:
+    op = str(op or "").strip().lower()
+    return {"mean": "avg"}.get(op, op)
+
+
+def answer_contract_sig(sig: dict, res: dict) -> dict:
+    """Persist the runtime-evidence contract of an accepted answer inside its reuse signature."""
+    out = dict(sig)
+    comp = res.get("computation")
+    if isinstance(comp, dict) and comp.get("op"):
+        out["computation_op"] = _canonical_computation_op(comp.get("op"))
+    if res.get("evidence") or comp is not None:
+        out["requires_evidence"] = True
+    return out
+
+
+def contract_requires_evidence(sig: dict) -> bool:
+    return bool((sig or {}).get("requires_evidence") or (sig or {}).get("computation_op"))
+
+
+def contract_mismatch(sig: dict, res: dict) -> str | None:
+    """A replay must reproduce the same evidence/computation contract as the verified binding it reuses."""
+    sig = sig or {}
+    if contract_requires_evidence(sig):
+        evidence = res.get("evidence")
+        if not isinstance(evidence, list) or not evidence:
+            return "replayed observation lacks required runtime evidence"
+    want = sig.get("computation_op")
+    if want:
+        comp = res.get("computation")
+        if not isinstance(comp, dict):
+            return "replayed observation lacks required deterministic computation"
+        got = _canonical_computation_op(comp.get("op"))
+        if got != _canonical_computation_op(want):
+            return f"computation op changed: {got!r} vs verified {_canonical_computation_op(want)!r}"
+    return None
+
+
 # A label around a value: short, no digits (a number there would be data), no sentence punctuation, at most 5 words.
 LABEL = re.compile(r"[^\d,;!?]{0,40}")
 NEGATION = re.compile(r"(?i)(?:^|\W)(?:not|no|non|never|un|without|excl(?:uding|\.)?)\W*$")
@@ -865,6 +948,9 @@ def reuse_check(res: dict, site: str, m: dict | None, entry: dict, exact: bool, 
     """Code checks for a script run WITHOUT a fresh write: grounding, same final page template, same answer form.
     Applies the verified run's wrap/trim first (so the answer matches what was accepted then). None = accept.
     fixed=True: the answer already has the accepted form (an HTTP replay compiled from an accepted, fixed answer)."""
+    contract_why = contract_mismatch(entry.get("answer_sig") or {}, res)
+    if contract_why:
+        return contract_why
     fix = (entry.get("answer_sig") or {}).get("fix") or {}
     if not fix.get("verify_always") and not fixed:
         res["answer"], why = apply_fix(res.get("answer"), fix, fold(page_text(res)))
@@ -1172,6 +1258,8 @@ def maybe_compile(site: str, task_text: str, path: str, res: dict, wait: bool = 
 def _http_replay(task, site, m, ix, out, tick):
     """Exact repeat over plain HTTP. Returns an accepted result, or None (browser path follows). Every
     CANARY_EVERY-th use also runs the browser: out["canary"] is set and the caller compares the answers."""
+    if contract_requires_evidence(ix.get("answer_sig") or {}):
+        return None  # HTTP replay cannot reproduce live evidence capture or deterministic recomputation
     cx = store.compiled_for(site, task["task"])
     if not cx:
         return None
@@ -1491,7 +1579,7 @@ def solve_script(task: dict, model: str, max_writes: int = 3, verify_model: str 
                 bad = verified_sig_check(entry, res["answer"], exact=(mode == "host"))
             if vj.get("verdict") == "pass" and bad is None:
                 if mode == "host":  # retargeted + verified: save it under the new host, alive across re-maps
-                    sig = {**answer_sig(res["answer"]), "fix": answer_fix(raw, res["answer"])}
+                    sig = answer_contract_sig({**answer_sig(res["answer"]), "fix": answer_fix(raw, res["answer"])}, res)
                     k = store.save_shape(site, entry["shape"], final_template(m, res.get("final_url")),
                                          params, path, sig, task["task"], entry.get("fixed"),
                                          fingerprint=sorted(sk) if sk else None, live_verified=not m)
@@ -1697,7 +1785,7 @@ def solve_script(task: dict, model: str, max_writes: int = 3, verify_model: str 
                 apply_quote(res, vj)
                 t = time.perf_counter()
                 shape = fix_shape(" ".join(str(j.get("shape") or task["task"]).split()), fixed)[:240]
-                sig = {**answer_sig(res["answer"]), "fix": answer_fix(script_answer, res["answer"])}
+                sig = answer_contract_sig({**answer_sig(res["answer"]), "fix": answer_fix(script_answer, res["answer"])}, res)
                 tmpl = final_template(m, res.get("final_url"))
                 fp = drift.entry_fingerprint(code, start)  # entry page skeleton, for later preflight
                 k = store.save_shape(site, shape, tmpl, params, str(path), sig, task["task"], fixed,

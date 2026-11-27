@@ -36,7 +36,8 @@ LOGGED_IN_DENY = (r"(?i)(log-?out|sign-?out|log_out|sign_out|logoff|/log-?in\b|/
                   r"unsubscribe|/cancel|revoke|disconnect|close-?account|/reset|confirm|"
                   r"[?&](action|do|op)=(delete|remove|logout|edit))|"
                   r"\.(pdf|zip|gz|tgz|tar|exe|dmg|msi|deb|rpm|jpg|jpeg|png|gif|svg|webp|mp4|mp3|css|js|xml|json|txt)(\?|$)|^mailto:")
-LOGIN_URL = re.compile(r"(?i)/(log-?in|sign-?in|signin|login|auth|sso)(/|$|\?|\.)")
+LOGIN_URL = re.compile(r"(?i)(?:/(?:log-?in|sign[-_]?in|signin|login|auth|sso)(?:/|$|\?|\.)"
+                       r"|/sessions?/new(?:/|$|\?|\.))")
 
 LOGGED_OUT_JS = r"""() => {
   const vis = (e) => { const r = e.getBoundingClientRect(); return r.width > 0 && r.height > 0; };
