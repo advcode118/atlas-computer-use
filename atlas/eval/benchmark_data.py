@@ -37,7 +37,7 @@ STEPS = ["reuse_lookup", "match_llm", "map_context", "write_llm", "exec", "verif
 
 def jl(name: str) -> list[dict]:
     p = RES / name
-    return [json.loads(l) for l in p.read_text(encoding="utf-8").splitlines() if l.strip()] if p.exists() else []
+    return [json.loads(line) for line in p.read_text(encoding="utf-8").splitlines() if line.strip()] if p.exists() else []
 
 
 def q(xs, p):
@@ -45,13 +45,20 @@ def q(xs, p):
     return round(xs[min(len(xs) - 1, int(p * len(xs)))], 1) if xs else None
 
 
-def summary(rows: list[dict], *, verified: bool) -> dict:
+def is_bookkeeping(row: dict) -> bool:
+    """Spend-only rows are included in cost numerators, never in task pass/fail or latency aggregates."""
+    return bool(row.get("bookkeeping") or row.get("record_type") == "batch_match_spend" or row.get("correct") is None)
+
+
+def summary(rows: list[dict], *, verified: bool, spend_rows: list[dict] | None = None) -> dict:
     n = len(rows)
+    spend_source = list(rows) + list(spend_rows or [])
     lat = [r["latency_s"] for r in rows if r.get("latency_s") is not None]
     out = {"n": n, "passed": sum(bool(r["correct"]) for r in rows),
            "median_s": round(st.median(lat), 1) if lat else None, "mean_s": round(st.mean(lat), 1) if lat else None,
-           "p90_s": q(lat, 0.9), "calls_per_task": round(sum(r.get("llm_calls") or 0 for r in rows) / n, 2) if n else None,
-           "usd_per_task": round(sum(r.get("usd") or 0 for r in rows) / n, 4) if n else None}
+           "p90_s": q(lat, 0.9),
+           "calls_per_task": round(sum(r.get("llm_calls") or 0 for r in spend_source) / n, 2) if n else None,
+           "usd_per_task": round(sum(r.get("usd") or 0 for r in spend_source) / n, 4) if n else None}
     out["pass_pct"] = round(100 * out["passed"] / n, 1) if n else None
     if verified:  # Atlas only answers when verified; a wrong verified answer is a false accept
         out["false_accepts"] = sum(bool(r.get("verified")) and not r["correct"] for r in rows)
@@ -71,7 +78,12 @@ def main(argv=None) -> None:
     base = [r for r in jl("dev3_baseline.jsonl") if not not_run(r)]
     for r in base:
         r["correct"] = bool(r.get("correct"))
-    shape = jl(f"dev3_shape_{a.model}.jsonl")
+    shape_all = jl(f"dev3_shape_{a.model}.jsonl")
+    shape = [r for r in shape_all if not is_bookkeeping(r)]
+    spend_by_phase = defaultdict(list)
+    for r in shape_all:
+        if is_bookkeeping(r):
+            spend_by_phase[r.get("phase")].append(r)
     by_phase = defaultdict(list)
     for r in shape:  # a resumed run may repeat a task: keep the last row per (phase, task)
         by_phase[r["phase"]].append(r)
@@ -89,8 +101,9 @@ def main(argv=None) -> None:
 
     arms = []
 
-    def add(aid, arm, model, scope, rows, verified, like, src):
-        arms.append({"id": aid, "arm": arm, "model": model, "scope": scope, **summary(rows, verified=verified),
+    def add(aid, arm, model, scope, rows, verified, like, src, spend_rows=None):
+        arms.append({"id": aid, "arm": arm, "model": model, "scope": scope,
+                     **summary(rows, verified=verified, spend_rows=spend_rows),
                      "like_for_like": like, "source": src})
 
     add("sol_baseline", "Today's one-shot script (no map, 1-3 shots)", a.model, f"{len(measured)} tasks x 2 reps",
@@ -105,7 +118,7 @@ def main(argv=None) -> None:
         if not rs:
             continue
         add(f"atlas_{ph}", labels[ph], a.model, f"{len(rs)} tasks", rs, True, "same model as reference",
-            f"dev3_shape_{a.model}.jsonl phase {ph}")
+            f"dev3_shape_{a.model}.jsonl phase {ph}", spend_rows=spend_by_phase.get(ph, []))
         if ph == "D":  # only the repeats that ran a saved script (others were refused or had none, and were rewritten)
             ex = [r for r in rs if r.get("path") == "exact"]
             add("atlas_D_exact", "Atlas, exact repeat that ran its saved script", a.model, f"{len(ex)} tasks", ex, True,

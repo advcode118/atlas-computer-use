@@ -25,6 +25,7 @@ import contextlib
 import re
 import threading
 import time
+import uuid
 from pathlib import Path
 
 from . import store
@@ -71,14 +72,15 @@ def plan_waves(tasks: list[dict], reusable=reusable_now) -> list[dict]:
 
 
 def solve_batch(tasks: list[dict], model: str, concurrency: int = 4, per_site: int = 2, solve=None,
-                reusable=reusable_now) -> list[dict]:
+                reusable=reusable_now, batch_id: str | None = None, match_journal=None) -> list[dict]:
     """solve(task) -> result dict; default scriptgen.solve_script(task, model, reuse=True, legacy=False)."""
     if solve is None:
         from .scriptgen import solve_script
 
         def solve(t):
             return solve_script(t, model, reuse=True, legacy=False)
-    bm, prematch = _prematcher(tasks, model)  # (None, None) unless ATLAS_MATCH_BATCH=1
+    batch_id = batch_id or uuid.uuid4().hex
+    bm, prematch = _prematcher(tasks, model, batch_id, match_journal)  # (None, None) unless ATLAS_MATCH_BATCH=1
 
     plan = plan_waves(tasks, reusable)
     wave1_left: dict[str, int] = {}
@@ -126,7 +128,8 @@ def solve_batch(tasks: list[dict], model: str, concurrency: int = 4, per_site: i
                 r = {"answer": None, "verified": False, "errors": [f"{type(e).__name__}: {e}"], "llm_calls": 0,
                      "usd": 0.0}
             with cond:
-                results[i] = {**r, "batch": {**p, "start_s": round(start, 3),
+                results[i] = {**r, "batch": {**p, "batch_id": batch_id, "index": i,
+                                             "start_s": round(start, 3),
                                              "end_s": round(time.perf_counter() - t0, 3)}}
                 running[p["site"]] -= 1
                 if p["wave"] == 1:
@@ -150,13 +153,13 @@ def _scope(bm):
     return batch_matches(bm)
 
 
-def _prematcher(tasks: list[dict], model: str):
+def _prematcher(tasks: list[dict], model: str, batch_id: str, match_journal=None):
     """ATLAS_MATCH_BATCH=1: one match call per (site, wave), made by the first task of that wave to start, so a
     wave-2 batch sees the shapes wave 1 just saved (a match made before wave 1 would say "no shape" and write)."""
     from .scriptgen import MATCH_BATCH_ON, BatchMatches, prematch
     if not MATCH_BATCH_ON():
         return None, None
-    bm = BatchMatches()
+    bm = BatchMatches(batch_id=batch_id, on_call=match_journal)
     locks: dict[tuple[str, int], threading.Lock] = {}
     done: set[tuple[str, int]] = set()
     guard = threading.Lock()
@@ -167,6 +170,7 @@ def _prematcher(tasks: list[dict], model: str):
             lock = locks.setdefault(k, threading.Lock())
         with lock:
             if k not in done:
-                prematch([t for t, p in zip(tasks, plan) if (p["site"], p["wave"]) == k], model, bm, by=i)
+                prematch([t for t, p in zip(tasks, plan) if (p["site"], p["wave"]) == k], model, bm, by=i,
+                         by_task=tasks[i])
                 done.add(k)
     return bm, run

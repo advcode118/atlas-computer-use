@@ -254,10 +254,15 @@ def test_shape_eval_batch_rows_carry_their_batch_match_share(world, monkeypatch)
     t = {**world.task("How much is 'Soumission' to buy?", "new"), "variant": "original", "base_id": "new",
          "kind": "value"}
     first, rows = [], []
-    shape_eval.batch_phase([t], "B", "fake", 1, lambda r, log: first.append((r, log)) or r, rows.extend)
+    out = world.tmp / "shape-rows.jsonl"
+    shape_eval.batch_phase([t], "B", "fake", 1, lambda r, log: first.append((r, log)) or r, rows.extend,
+                           journal_out=out)
     assert len(first) == 1 and first[0][1] is False  # written locally at once, shared log only once settled
     assert len(rows) == 1 and rows[0]["match"]["by"] == "batch" and "batch" not in rows[0]
     assert rows[0]["usd"] == pytest.approx(0.002 + 0.005) and rows[0]["llm_calls"] == pytest.approx(2)
+    journal = [json.loads(line) for line in shape_eval.batch_journal_path(out).read_text(encoding="utf-8").splitlines()]
+    assert len(journal) == 1 and journal[0]["batch_id"] == rows[0]["batch_id"]
+    assert journal[0]["phase"] == "B" and journal[0]["model"] == "fake" and journal[0]["usd"] == pytest.approx(0.002)
 
 
 def test_shape_eval_resettle_rewrites_the_first_write(tmp_path):
@@ -360,6 +365,187 @@ def test_settled_shares_preserve_exact_usd_and_call_totals():
     assert sum(Decimal(str(r["llm_calls"])) for r in rs) == Decimal("1")
     assert rs[0]["usd"] == pytest.approx(0.000053) and rs[0]["llm_calls"] == pytest.approx(0.056)
     assert all(r["usd"] == pytest.approx(0.000033) and r["llm_calls"] == pytest.approx(0.016) for r in rs[1:])
+
+
+def test_batch_match_rounds_ledger_total_before_splitting():
+    """The Luna 420-input/15-output-token case is $0.0000495: settle the ledger-rounded $0.000049, not $0.000050."""
+    from decimal import Decimal
+    raw = sg.llm.cost("gpt-6-luna", {"input_tokens": 420, "output_tokens": 15})
+    ledger = round(raw, 6)
+    assert raw == pytest.approx(0.0000495) and ledger == pytest.approx(0.000049)
+    bm = sg.BatchMatches()
+    bm.calls.append({"usd": raw, "latency_s": 0.1, "n": 2, "by": None})
+    rs = [{"match_batch_call": 0, "usd": 0.0, "llm_calls": 0.0} for _ in range(2)]
+    bm.settle(rs)
+    assert sum(Decimal(str(r["usd"])) for r in rs) == Decimal(str(ledger))
+    assert sum(Decimal(str(r["llm_calls"])) for r in rs) == Decimal("1")
+
+
+def test_numeric_batch_match_key_is_a_paid_miss_and_never_retried(world, monkeypatch):
+    """Malformed matcher output is still a paid call: it is journaled, becomes a miss, and does not fall through
+    to an unplanned second single-task match call."""
+    from atlas import batch
+    world.seed()
+    _batch_on(monkeypatch)
+    world.match = {"key": 123, "params": {"title": "Soumission"}}
+    t = world.task("How much is 'Soumission' to buy?", "bad-key")
+    journal = []
+    rs = batch.solve_batch([t], "fake", concurrency=1, batch_id="batch-test", match_journal=journal.append)
+    assert len(journal) == 1 and journal[0]["usd"] == pytest.approx(0.002)
+    assert journal[0]["batch_id"] == "batch-test" and journal[0]["call"] == 0
+    assert world.calls.count("match_batch") == 1 and "match" not in world.calls
+    assert rs[0]["match"]["by"] == "batch" and rs[0]["match"]["key"] is None
+    assert rs[0]["usd"] == pytest.approx(0.002 + 0.0128 + 0.005)
+
+
+def test_batch_match_charge_is_registered_before_reply_validation(world, monkeypatch):
+    """Even if reply validation itself fails, the completed paid LLM call is already in BatchMatches/journal."""
+    world.seed()
+    world.match = {"key": "k1", "params": {"title": "Soumission"}}
+
+    def invalid_reply(*a, **k):
+        raise ValueError("malformed matcher payload")
+
+    monkeypatch.setattr(sg, "_check_match", invalid_reply)
+    journal = []
+    bm = sg.BatchMatches(batch_id="batch-invalid", on_call=journal.append)
+    t = world.task("How much is 'Soumission' to buy?", "invalid")
+    sg.prematch([t], "fake", bm, by=0, by_task=t)
+    assert len(journal) == 1 and journal[0]["usd"] == pytest.approx(0.002)
+    assert len(bm.calls) == 1 and bm.calls[0]["usd"] == pytest.approx(0.002)
+    pre = bm.take(SITE, t["task"])
+    assert pre["key"] is None and "invalid" in pre["reason"]
+
+
+def test_jsonl_lock_is_process_owned_and_covers_reads(tmp_path):
+    """Aged lock files are never evicted while held; a killed holder's OS lock is released; readers block too."""
+    import os
+    import subprocess
+    import sys
+    from pathlib import Path
+
+    from eval import shape_eval
+
+    out = tmp_path / "rows.jsonl"
+    out.write_text("", encoding="utf-8")
+    lock = Path(str(out) + ".lock")
+    lock.write_bytes(b"\0")
+    old = time.time() - 3600
+    os.utime(lock, (old, old))
+    ready = tmp_path / "ready"
+    atlas = Path(__file__).resolve().parents[1]
+    script = (
+        "import sys,time\n"
+        "from pathlib import Path\n"
+        "from eval.shape_eval import _jsonl_lock\n"
+        "with _jsonl_lock(Path(sys.argv[1]), timeout=10):\n"
+        "    Path(sys.argv[2]).write_text('ready')\n"
+        "    time.sleep(float(sys.argv[3]))\n"
+    )
+
+    def holder(seconds):
+        ready.unlink(missing_ok=True)
+        proc = subprocess.Popen([sys.executable, "-c", script, str(out), str(ready), str(seconds)],
+                                cwd=atlas, stdout=subprocess.DEVNULL, stderr=subprocess.PIPE, text=True)
+        deadline = time.time() + 5
+        while time.time() < deadline and not ready.exists() and proc.poll() is None:
+            time.sleep(0.02)
+        if not ready.exists():
+            err = proc.stderr.read() if proc.poll() is not None else "child did not take the lock"
+            proc.kill()
+            proc.wait()
+            raise AssertionError(err)
+        return proc
+
+    proc = holder(0.7)
+    t0 = time.perf_counter()
+    assert shape_eval.read_rows(out, timeout=5) == []
+    assert time.perf_counter() - t0 >= 0.3  # the reader waited for the other process's lock, not an mtime eviction
+    proc.wait(timeout=5)
+    assert lock.exists()
+
+    proc = holder(30)
+    proc.kill()
+    proc.wait(timeout=5)
+    with shape_eval._jsonl_lock(out, timeout=5):
+        pass  # the OS released the lock when the holder died; no stale-lock deletion was needed
+    assert lock.exists()
+
+
+def test_atomic_write_retries_transient_windows_replace_denial(tmp_path, monkeypatch):
+    from eval import shape_eval
+    target = tmp_path / "rows.jsonl"
+    real_replace = shape_eval.os.replace
+    calls = []
+
+    def flaky_replace(src, dst):
+        calls.append((src, dst))
+        if len(calls) == 1:
+            err = PermissionError(13, "sharing violation")
+            err.winerror = 5
+            raise err
+        return real_replace(src, dst)
+
+    monkeypatch.setattr(shape_eval.os, "replace", flaky_replace)
+    shape_eval._atomic_write(target, "ok\n")
+    assert target.read_text(encoding="utf-8") == "ok\n" and len(calls) == 2
+
+
+def test_resume_settles_provisional_row_from_batch_journal(tmp_path):
+    """Resume finalizes the durable paid measurement instead of rerunning it as a zero-cost exact replay."""
+    from eval import shape_eval
+    out = tmp_path / "rows.jsonl"
+    original = {"phase": "A", "task_id": "paid", "path": "write", "correct": True, "verified": True,
+                "usd": 0.0128, "llm_calls": 1, "solve_usd": 0.0128, "solve_llm_calls": 1,
+                "provisional": True, "settled": False, "batch_id": "batch-dead", "batch_pid": 99999999,
+                "batch_task_index": 0, "match_batch_call": 0}
+    out.write_text(json.dumps(original) + "\n", encoding="utf-8")
+    shape_eval.append_batch_journal(out, {"record_type": "batch_match_call", "batch_id": "batch-dead", "call": 0,
+                                          "usd": 0.002, "llm_calls": 1, "latency_s": 0.1, "by": 0,
+                                          "pid": 99999999, "task_ids": ["paid"], "task_meta": []})
+    got = shape_eval.reconcile_provisional_rows(out)
+    assert len(got) == 1 and got[0]["settled"] is True and got[0]["settlement"] == "journal"
+    assert got[0]["path"] == "write" and got[0]["usd"] == pytest.approx(0.0148)
+    assert got[0]["llm_calls"] == pytest.approx(2)
+    assert ("A", "paid") in shape_eval.done_keys(got)
+    on_disk = [json.loads(line) for line in out.read_text(encoding="utf-8").splitlines()]
+    assert on_disk[0]["usd"] == pytest.approx(0.0148)
+
+
+def test_resume_provisional_row_without_journal_preserves_original_spend(tmp_path):
+    """A legacy/interrupted row with no settlement journal still keeps its measured paid solve cost."""
+    from eval import shape_eval
+    out = tmp_path / "rows.jsonl"
+    row = {"phase": "A", "task_id": "legacy", "path": "write", "correct": True, "usd": 0.0128, "llm_calls": 1,
+           "provisional": True, "settled": False, "match_batch_call": 0}
+    out.write_text(json.dumps(row) + "\n", encoding="utf-8")
+    got = shape_eval.reconcile_provisional_rows(out)
+    assert got[0]["usd"] == pytest.approx(0.0128) and got[0]["llm_calls"] == pytest.approx(1)
+    assert got[0]["settlement"] == "journal_missing" and got[0]["path"] == "write"
+
+
+def test_budget_interrupted_attempts_keep_unique_bookkeeping_rows(world, monkeypatch):
+    """Two interrupted attempts on the same (phase, task) each keep their own $0.002 match charge."""
+    from atlas import llm
+    from eval import shape_eval
+    world.seed()
+    _batch_on(monkeypatch)
+    task = {**world.task("How much is 'Soumission' to buy?", "trigger"), "variant": "original",
+            "base_id": "trigger", "kind": "value"}
+
+    def capped(*a, **k):
+        raise llm.BudgetExceeded("cap")
+
+    monkeypatch.setattr(shape_eval, "run_one", capped)
+    settled = []
+    for _ in range(2):
+        shape_eval.batch_phase([task], "A", "fake", 1, lambda r, log=True: r, settled.extend)
+    rows = [r for r in settled if r.get("bookkeeping") == "batch_match_spend"]
+    assert len(rows) == 2 and len({r["task_id"] for r in rows}) == 2
+    assert all(r["parent_task_id"] == "trigger" for r in rows)
+    assert sum(r["usd"] for r in rows) == pytest.approx(0.004)
+    assert sum(r["llm_calls"] for r in rows) == pytest.approx(2)
+    assert world.calls.count("match_batch") == 2
 
 
 # --- 2. speculative overlap ---------------------------------------------------------------------------------------

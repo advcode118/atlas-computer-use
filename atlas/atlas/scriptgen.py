@@ -970,18 +970,38 @@ class BatchMatches:
     """Batch match answers for ONE solve_batch run (never process-wide, so a later run cannot pick up a stale
     "no shape fits" or pay for an old call). A call's $ goes only to the tasks that used its answer (settle)."""
 
-    def __init__(self):
+    def __init__(self, batch_id: str | None = None, on_call=None):
         self.lock = threading.Lock()
         self.entries: dict[tuple[str, str], dict] = {}
         self.calls: list[dict] = []  # {"usd", "latency_s", "n", "by": batch index of the task that made it}
+        self.batch_id = batch_id
+        self.on_call = on_call
 
-    def add(self, site: str, tasks: list[dict], res: list, r: dict, by: int | None) -> None:
+    def add_call(self, site: str, tasks: list[dict], r: dict, by: int | None, by_task: dict | None = None) -> int:
+        """Register a paid batch-match call before its reply is interpreted; on_call journals it immediately."""
+        usd = round(r["usd"], 6)
         with self.lock:
             cid = len(self.calls)
-            self.calls.append({"usd": r["usd"], "latency_s": r["latency_s"], "n": len(tasks), "by": by})
+            self.calls.append({"usd": usd, "latency_s": r["latency_s"], "n": len(tasks), "by": by})
+        if self.on_call:
+            def meta(t):
+                return {k: t.get(k) for k in ("id", "base_id", "kind", "site", "variant") if t.get(k) is not None}
+            self.on_call({"record_type": "batch_match_call", "batch_id": self.batch_id, "call": cid, "site": site,
+                          "usd": usd, "llm_calls": 1, "latency_s": r["latency_s"], "n": len(tasks), "by": by,
+                          "pid": os.getpid(), "task_ids": [t.get("id") for t in tasks],
+                          "by_task_meta": meta(by_task) if by_task else None,
+                          "task_meta": [meta(t) for t in tasks]})
+        return cid
+
+    def add_answers(self, site: str, tasks: list[dict], res: list, cid: int) -> None:
+        with self.lock:
             for t, (hit, params, why) in zip(tasks, res):
                 self.entries[(site, fold(t["task"]))] = {"key": hit and hit["key"], "params": params,
                                                          "reason": why, "call": cid}
+
+    def add(self, site: str, tasks: list[dict], res: list, r: dict, by: int | None) -> None:
+        cid = self.add_call(site, tasks, r, by)
+        self.add_answers(site, tasks, res, cid)
 
     def take(self, site: str, text: str) -> dict | None:
         with self.lock:
@@ -996,13 +1016,15 @@ class BatchMatches:
                 users.setdefault(r["match_batch_call"], []).append(r)
         for cid, c in enumerate(self.calls):
             who = users.get(cid) or ([results[c["by"]]] if c["by"] is not None and results[c["by"]] else [])
-            usd_shares = _split_units(c["usd"], 1_000_000, len(who))
+            usd = round(c["usd"], 6)  # exactly the ledger's rounding, before integer micro-dollar splitting
+            usd_shares = _split_units(usd, 1_000_000, len(who))
             call_shares = _split_units(1.0, 1_000, len(who))
             for r, usd_share, call_share in zip(who, usd_shares, call_shares):
                 r["usd"] = round(r.get("usd", 0.0) + usd_share, 6)
                 r["llm_calls"] = round(r.get("llm_calls", 0) + call_share, 3)
                 if cid not in users:
-                    r["wasted_usd"] = round(r.get("wasted_usd", 0.0) + c["usd"], 6)
+                    r["wasted_usd"] = round(r.get("wasted_usd", 0.0) + usd, 6)
+                    r["batch_charge_call"] = cid
 
 
 def _split_units(total: float, scale: int, n: int) -> list[float]:
@@ -1030,7 +1052,8 @@ def MATCH_BATCH_ON() -> bool:
     return os.environ.get("ATLAS_MATCH_BATCH", "0") == "1"
 
 
-def prematch(tasks: list[dict], model: str, into: BatchMatches, by: int | None = None) -> dict:
+def prematch(tasks: list[dict], model: str, into: BatchMatches, by: int | None = None,
+             by_task: dict | None = None) -> dict:
     """Batch-match a run's tasks before solving them: one call per site for the tasks that need a match call
     (no exact repeat in the task index, no template_fill). solve_script(reuse=True) inside batch_matches(into)
     uses the answer instead of its own match call when ATLAS_MATCH_BATCH=1 (and the shape still exists).
@@ -1044,9 +1067,18 @@ def prematch(tasks: list[dict], model: str, into: BatchMatches, by: int | None =
         ts = [t for t in ts if shapes and not _exact_repeat(site, t) and not template_fill(t["task"], shapes)[0]]
         if not ts:
             continue
-        got = []
-        res = match_batch(ts, shapes, model, lambda r, phase: got.append(r))
-        into.add(site, ts, res, got[0], by)
+        cids = []
+
+        def charge(r, phase):
+            cids.append(into.add_call(site, ts, r, by, by_task=by_task))
+
+        try:
+            res = match_batch(ts, shapes, model, charge)
+        except Exception as e:  # noqa: BLE001 - a paid but unusable batch reply is a miss, never a retry or crash
+            if not cids:
+                raise
+            res = [(None, {}, f"batch match reply invalid: {type(e).__name__}: {e}") for _ in ts]
+        into.add_answers(site, ts, res, cids[0])
         done[site] = len(ts)
     return done
 
@@ -1058,16 +1090,23 @@ def _exact_repeat(site: str, task: dict) -> bool:
 
 def _check_match(task: dict, shapes: list[dict], j: dict) -> tuple[dict | None, dict, str]:
     """Code checks on a matcher answer: a known shape key, exactly its slot names, values verbatim in the task."""
-    hit = next((s for s in shapes if s["key"] == (j.get("key") or "").strip()), None)
+    if not isinstance(j, dict):
+        return None, {}, "batch reply entry is not an object"
+    key = j.get("key")
+    key = key.strip() if isinstance(key, str) else ""
+    reason = j.get("reason")
+    reason = reason if isinstance(reason, str) else ""
+    hit = next((s for s in shapes if s["key"] == key), None)
     if not hit:
-        return None, {}, j.get("reason") or "no saved shape fits"
+        return None, {}, reason or "no saved shape fits"
     params = j.get("params") if isinstance(j.get("params"), dict) else {}
     if set(params) != set(hit["slots"]):
-        return None, {}, f"slots {sorted(params)} do not match shape slots {sorted(hit['slots'])}"
+        got = sorted(str(k) for k in params)
+        return None, {}, f"slots {got} do not match shape slots {sorted(hit['slots'])}"
     bad = [k for k, v in params.items() if not isinstance(v, str) or not v.strip() or fold(v) not in fold(task["task"])]
     if bad:
         return None, {}, f"slot values not verbatim in the task: {bad}"
-    return hit, {k: v.strip() for k, v in params.items()}, j.get("reason") or ""
+    return hit, {k: v.strip() for k, v in params.items()}, reason
 
 
 def HTTP_ON() -> bool:

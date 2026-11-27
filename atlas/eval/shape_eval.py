@@ -14,6 +14,7 @@ from __future__ import annotations
 
 import argparse
 import contextlib
+import errno
 import json
 import os
 import shutil
@@ -22,6 +23,7 @@ import sys
 import tempfile
 import threading
 import time
+import uuid
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -113,37 +115,77 @@ def done_keys(rows: list[dict]) -> set[tuple]:
     return {row_key(r) for r in rows if not r.get("provisional") and r.get("settled", True) is not False}
 
 
-def read_rows(out: Path) -> list[dict]:
+def _read_rows_unlocked(out: Path) -> list[dict]:
     if not out.exists():
         return []
     return [json.loads(line) for line in out.read_text(encoding="utf-8").splitlines() if line.strip()]
 
 
+def read_rows(out: Path, timeout: float = 120.0) -> list[dict]:
+    with _jsonl_lock(out, timeout=timeout):
+        return _read_rows_unlocked(out)
+
+
+def _lock_fd(fd: int, owner: Path, timeout: float) -> None:
+    """Take an OS-owned lock. The OS releases it when the process dies, so no stale-lock eviction is needed."""
+    deadline = time.monotonic() + timeout
+    while True:
+        try:
+            if os.name == "nt":
+                import msvcrt
+                os.lseek(fd, 0, os.SEEK_SET)
+                msvcrt.locking(fd, msvcrt.LK_LOCK, 1)
+            else:
+                import fcntl
+                fcntl.flock(fd, fcntl.LOCK_EX | fcntl.LOCK_NB)
+            return
+        except OSError as e:
+            if os.name != "nt" and e.errno not in (errno.EACCES, errno.EAGAIN):
+                raise
+            if time.monotonic() >= deadline:
+                raise TimeoutError(f"results lock {owner}") from e
+            time.sleep(0.05)
+
+
+def _unlock_fd(fd: int) -> None:
+    if os.name == "nt":
+        import msvcrt
+        os.lseek(fd, 0, os.SEEK_SET)
+        msvcrt.locking(fd, msvcrt.LK_UNLCK, 1)
+    else:
+        import fcntl
+        fcntl.flock(fd, fcntl.LOCK_UN)
+
+
 @contextlib.contextmanager
-def _jsonl_lock(out: Path):
+def _jsonl_lock(out: Path, timeout: float = 120.0):
     """Cross-process lock for read-modify-write and append operations on one results JSONL."""
     out.parent.mkdir(parents=True, exist_ok=True)
     path = str(out) + ".lock"
-    t0 = time.time()
-    while True:
-        try:
-            fd = os.open(path, os.O_CREAT | os.O_EXCL | os.O_WRONLY)
-            break
-        except FileExistsError:
-            try:
-                if time.time() - os.path.getmtime(path) > 60:
-                    os.remove(path)
-            except OSError:
-                pass
-            if time.time() - t0 > 120:
-                raise TimeoutError(f"results lock {out}")
-            time.sleep(0.05)
+    fd = os.open(path, os.O_CREAT | os.O_RDWR)
     try:
-        yield
+        if os.fstat(fd).st_size == 0:
+            os.write(fd, b"\0")
+        _lock_fd(fd, out, timeout)
+        try:
+            yield
+        finally:
+            _unlock_fd(fd)
     finally:
         os.close(fd)
-        with contextlib.suppress(OSError):
-            os.remove(path)
+
+
+def _replace_with_retry(tmp: str, path: Path, timeout: float = 2.0) -> None:
+    """Windows can transiently deny replace while another process closes a sharing handle; retry inside the lock."""
+    deadline = time.monotonic() + timeout
+    while True:
+        try:
+            os.replace(tmp, path)
+            return
+        except PermissionError as e:
+            if getattr(e, "winerror", None) not in (5, 32) or time.monotonic() >= deadline:
+                raise
+            time.sleep(0.05)
 
 
 def _atomic_write(path: Path, text: str) -> None:
@@ -151,7 +193,7 @@ def _atomic_write(path: Path, text: str) -> None:
     try:
         with os.fdopen(fd, "w", encoding="utf-8") as fh:
             fh.write(text)
-        os.replace(tmp, path)
+        _replace_with_retry(tmp, path)
     except BaseException:
         with contextlib.suppress(OSError):
             os.unlink(tmp)
@@ -169,7 +211,7 @@ def upsert_row(out: Path, row: dict) -> None:
     key = row_key(row)
     with _jsonl_lock(out):
         merged, inserted = [], False
-        for old in read_rows(out):
+        for old in _read_rows_unlocked(out):
             if row_key(old) == key:
                 if not inserted:
                     merged.append(row)
@@ -181,19 +223,203 @@ def upsert_row(out: Path, row: dict) -> None:
         _atomic_write(out, "".join(json.dumps(r, ensure_ascii=False) + "\n" for r in merged))
 
 
-def batch_phase(todo: list[dict], ph: str, model: str, concurrency: int, record, settled) -> None:
+def batch_journal_path(out: Path) -> Path:
+    return Path(str(out) + ".batch_journal.jsonl")
+
+
+def append_batch_journal(out: Path, rec: dict) -> None:
+    """Persist one batch-match charge under the results file's lock, as soon as its paid call completes."""
+    rec = {**rec, "ts": time.strftime("%Y-%m-%dT%H:%M:%S")}
+    with _jsonl_lock(out):
+        with batch_journal_path(out).open("a", encoding="utf-8") as fh:
+            fh.write(json.dumps(rec, ensure_ascii=False) + "\n")
+
+
+def _read_batch_journal_unlocked(out: Path) -> list[dict]:
+    path = batch_journal_path(out)
+    if not path.exists():
+        return []
+    rows = []
+    for line in path.read_text(encoding="utf-8").splitlines():
+        if not line.strip():
+            continue
+        try:
+            rows.append(json.loads(line))
+        except json.JSONDecodeError:
+            pass  # a crash can leave a partial final line; earlier complete charges are still valid
+    return rows
+
+
+def _is_provisional(row: dict) -> bool:
+    return bool(row.get("provisional")) or row.get("settled", True) is False
+
+
+def _pid_alive(pid) -> bool:
+    try:
+        pid = int(pid)
+    except (TypeError, ValueError):
+        return False
+    if pid <= 0:
+        return False
+    try:
+        os.kill(pid, 0)
+    except PermissionError:
+        return True
+    except OSError:
+        return False
+    return True
+
+
+def _batch_task_index(row: dict) -> int:
+    i = row.get("batch_task_index")
+    return i if isinstance(i, int) else 1_000_000_000
+
+
+def _charge(plan: dict, i: int, usd: float, calls: float, wasted: bool = False) -> None:
+    p = plan.setdefault(i, {"usd": 0.0, "calls": 0.0, "wasted_usd": 0.0})
+    p["usd"] += usd
+    p["calls"] += calls
+    if wasted:
+        p["wasted_usd"] += usd
+
+
+def _reconcile_rows(rows: list[dict], journal: list[dict]) -> tuple[list[dict], bool]:
+    """Settle durable provisional rows without rerunning them against a warmed script store.
+
+    The rows carry their own pre-match spend/calls; the journal carries each paid batch-match call. Replaying the
+    original BatchMatches.settle rule from those two durable inputs is deterministic. If a legacy row has no
+    journal entry, its own measured spend is preserved rather than erased by a zero-cost exact replay.
+    """
+    active = set()
+    for row in rows:
+        if not _is_provisional(row) or not row.get("batch_id"):
+            continue
+        pid = row.get("batch_pid")
+        if pid and str(pid) != str(os.getpid()) and _pid_alive(pid):
+            active.add(str(row["batch_id"]))
+    targets = {i for i, row in enumerate(rows)
+               if _is_provisional(row) and str(row.get("batch_id") or "") not in active}
+    if not targets:
+        return rows, False
+    target_batches = {str(rows[i].get("batch_id") or "") for i in targets}
+    calls = {}
+    for rec in journal:
+        if rec.get("record_type") != "batch_match_call":
+            continue
+        bid = str(rec.get("batch_id") or "")
+        if bid not in target_batches:
+            continue
+        try:
+            cid = int(rec.get("call"))
+        except (TypeError, ValueError):
+            continue
+        calls.setdefault((bid, cid), rec)
+
+    from atlas.scriptgen import _split_units
+
+    plan = {}
+    unused = []
+    for (bid, cid), rec in sorted(calls.items()):
+        users = [i for i, row in enumerate(rows)
+                 if not row.get("bookkeeping") and str(row.get("batch_id") or "") == bid
+                 and row.get("match_batch_call") == cid]
+        users.sort(key=lambda i: (_batch_task_index(rows[i]), i))
+        usd = round(float(rec.get("usd") or 0.0), 6)
+        ncalls = float(rec.get("llm_calls") or 1)
+        if users:
+            usd_shares = _split_units(usd, 1_000_000, len(users))
+            call_shares = _split_units(ncalls, 1_000, len(users))
+            for i, usd_share, call_share in zip(users, usd_shares, call_shares):
+                _charge(plan, i, usd_share, call_share)
+            continue
+        trigger = [i for i, row in enumerate(rows)
+                   if not row.get("bookkeeping") and str(row.get("batch_id") or "") == bid
+                   and row.get("batch_task_index") == rec.get("by")]
+        if trigger:
+            _charge(plan, trigger[0], usd, ncalls, wasted=True)
+        else:
+            unused.append((bid, cid, rec))
+
+    out = []
+    for i, row in enumerate(rows):
+        if i not in targets:
+            out.append(row)
+            continue
+        final = {k: v for k, v in row.items() if k != "provisional"}
+        final["settled"] = True
+        own_usd = float(row.get("solve_usd", row.get("usd", 0.0)) or 0.0)
+        own_calls = float(row.get("solve_llm_calls", row.get("llm_calls", 0)) or 0)
+        charge = plan.get(i, {"usd": 0.0, "calls": 0.0, "wasted_usd": 0.0})
+        final["usd"] = round(own_usd + charge["usd"], 6)
+        final["llm_calls"] = round(own_calls + charge["calls"], 3)
+        if charge["wasted_usd"]:
+            final["wasted_usd"] = round(float(row.get("wasted_usd") or 0.0) + charge["wasted_usd"], 6)
+        cid = row.get("match_batch_call")
+        if cid is not None:
+            key = (str(row.get("batch_id") or ""), cid)
+            final["settlement"] = "journal" if key in calls else "journal_missing"
+        elif charge["usd"] or charge["calls"]:
+            final["settlement"] = "journal"
+        else:
+            final["settlement"] = "own"
+        out.append(final)
+
+    existing = {row.get("settlement_key") for row in rows if row.get("bookkeeping")}
+    for bid, cid, rec in unused:
+        key = f"{bid}:{cid}:batch_match_spend"
+        if key in existing:
+            continue
+        task = dict(rec.get("by_task_meta") or (rec.get("task_meta") or [{}])[0] or {})
+        if not task.get("id"):
+            task["id"] = (rec.get("task_ids") or ["batch"])[0] or "batch"
+        same_batch = [row for row in rows if str(row.get("batch_id") or "") == bid]
+        ph = rec.get("phase") or (same_batch[0].get("phase") if same_batch else "A")
+        model = rec.get("model") or (same_batch[0].get("model") if same_batch else "")
+        usd = round(float(rec.get("usd") or 0.0), 6)
+        pseudo = {"errors": ["batch interrupted before settlement"], "llm_calls": rec.get("llm_calls", 1),
+                  "usd": usd, "batch": {"batch_id": bid, "index": rec.get("by"), "start_s": 0.0,
+                                        "end_s": rec.get("latency_s") or 0.0},
+                  "batch_charge_call": cid, "wasted_usd": usd}
+        brow = _batch_spend_row(task, ph, model, pseudo)
+        brow["settlement_key"] = key
+        out.append(brow)
+    return out, True
+
+
+def reconcile_provisional_rows(out: Path) -> list[dict]:
+    """Read rows under the results lock and settle any dead batch's provisional rows in one atomic rewrite."""
+    with _jsonl_lock(out):
+        rows = _read_rows_unlocked(out)
+        merged, changed = _reconcile_rows(rows, _read_batch_journal_unlocked(out))
+        if changed:
+            _atomic_write(out, "".join(json.dumps(r, ensure_ascii=False) + "\n" for r in merged))
+        return merged
+
+
+def batch_phase(todo: list[dict], ph: str, model: str, concurrency: int, record, settled,
+                journal_out: Path | None = None) -> None:
     """One phase through solve_batch. Batch-match rows are provisional until solve_batch settles their match spend."""
     from atlas import batch
     from atlas.scriptgen import MATCH_BATCH_ON
     defer = MATCH_BATCH_ON()
+    batch_id = uuid.uuid4().hex
+    positions = {id(t): i for i, t in enumerate(todo)}
 
     def solve(t):
         row = run_one(t, ph, model)
         if defer:
-            row = {**row, "provisional": True, "settled": False}
+            row = {**row, "provisional": True, "settled": False, "batch_id": batch_id, "batch_pid": os.getpid(),
+                   "batch_task_index": positions.get(id(t)), "solve_usd": row.get("usd", 0.0),
+                   "solve_llm_calls": row.get("llm_calls", 0)}
         return record(row, log=not defer)
 
-    rs = batch.solve_batch(todo, model, concurrency=concurrency, per_site=2, solve=solve)
+    journal = None
+    if journal_out is not None:
+        def journal(rec):
+            append_batch_journal(journal_out, {**rec, "phase": ph, "model": model})
+
+    rs = batch.solve_batch(todo, model, concurrency=concurrency, per_site=2, solve=solve,
+                           batch_id=batch_id, match_journal=journal)
     if defer:
         final = _settled_rows(rs, todo, ph, model)
         for row in final:
@@ -219,14 +445,21 @@ def _batch_spend_row(task: dict, ph: str, model: str, r: dict) -> dict:
     budget = any("BudgetExceeded" in str(e) for e in errs)
     b = r.get("batch") or {}
     latency = round(b.get("end_s", 0.0) - b.get("start_s", 0.0), 2)
-    return {"phase": ph, "variant": task.get("variant"), "task_id": f"{task['id']}__batch_match_spend",
+    charge = r.get("batch_charge_call", r.get("match_batch_call"))
+    batch_id = b.get("batch_id") or r.get("batch_id")
+    attempt = f"{batch_id}_{charge}" if batch_id and charge is not None else uuid.uuid4().hex
+    return {"phase": ph, "variant": task.get("variant"),
+            "task_id": f"{task['id']}__batch_match_spend__{attempt}",
             "base_id": task.get("base_id"), "kind": task.get("kind"), "site": task.get("site"), "model": model,
             "path": "none", "verified": False, "correct": None, "false_accept": False, "answer": None,
             "llm_calls": r.get("llm_calls", 0), "shots": 0, "usd": r.get("usd", 0.0), "latency_s": latency,
             "timing_s": None, "cli_overhead_s": 0.0, "shape_key": None, "shape": None, "params": None,
-            "match": None, "match_batch_call": r.get("match_batch_call"), "shapes_seen": None, "errors": errs[-4:],
+            "match": None, "match_batch_call": r.get("match_batch_call"), "batch_charge_call": charge,
+            "shapes_seen": None, "errors": errs[-4:],
             "grade_reason": "budget_exceeded" if budget else "batch_interrupted", "fault": "bookkeeping",
-            "external": None, "bookkeeping": "batch_match_spend", "parent_task_id": task["id"],
+            "external": None, "bookkeeping": "batch_match_spend", "record_type": "batch_match_spend",
+            "parent_task_id": task["id"], "batch_id": batch_id, "batch_task_index": b.get("index"),
+            "attempt_id": attempt,
             "budget_exceeded": budget, "wasted_usd": r.get("wasted_usd", 0.0), "settled": True,
             "ts": time.strftime("%Y-%m-%dT%H:%M:%S")}
 
@@ -258,7 +491,7 @@ def resettle(rows: list[dict], new: list[dict], out: Path) -> None:
     by = {row_key(r): r for r in final}
     with _jsonl_lock(out):
         merged, seen, replaced = [], set(), set()
-        for row in read_rows(out):
+        for row in _read_rows_unlocked(out):
             key = row_key(row)
             if key in by:
                 if key not in replaced:
@@ -356,8 +589,9 @@ def main() -> None:
     if a.fresh or not EVAL_DB.exists():
         fresh_store()
         out.unlink(missing_ok=True)
+        batch_journal_path(out).unlink(missing_ok=True)
     store.DB = EVAL_DB
-    rows = read_rows(out)
+    rows = reconcile_provisional_rows(out)
     done = done_keys(rows)
     ids = set(a.tasks.split(",")) if a.tasks else None
     spent = llm.claude_spent if a.model.startswith("claude-") else llm.spent
@@ -407,7 +641,7 @@ def main() -> None:
             print(f"STOP: run spent ${spent() - start_spent:.4f} >= ${a.max_usd}", flush=True)
             break
         t_ph = time.perf_counter()
-        batch_phase(todo, ph, a.model, a.batch, record, settled)
+        batch_phase(todo, ph, a.model, a.batch, record, settled, journal_out=out)
         walls[ph] = round(time.perf_counter() - t_ph, 1)
         print(f"phase {ph} done in {walls[ph]:.0f}s", flush=True)
     for ph in ([] if a.batch else a.phases.split(",")):
