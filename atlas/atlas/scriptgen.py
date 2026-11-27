@@ -774,7 +774,7 @@ _NUMERIC_TOKEN = re.compile(
     r"(?:[ \t-]*(?P<unit>metres|meters|metre|meter|centimetres|centimeters|centimetre|centimeter|"
     r"millimetres|millimeters|millimetre|millimeter|kilometres|kilometers|kilometre|kilometer|"
     r"inches|inch|feet|foot|seconds|second|minutes|minute|hours|hour|days|day|years|year|"
-    r"cm|mm|km|ft|in|kg|mg|g|lbs|lb|oz|sec|min|hr|h|m|s|%))?"
+    r"cm|mm|km|ft|kg|mg|g|lbs|lb|oz|sec|min|hr|h|m|s|%))?"
     r"(?![\w.,])"
 )
 _WORD_TOKEN = re.compile(r"[^\W_]+")
@@ -782,7 +782,7 @@ _UNIT_CANONICAL = {"metre": "m", "metres": "m", "meter": "m", "meters": "m",
                    "centimetre": "cm", "centimetres": "cm", "centimeter": "cm", "centimeters": "cm",
                    "millimetre": "mm", "millimetres": "mm", "millimeter": "mm", "millimeters": "mm",
                    "kilometre": "km", "kilometres": "km", "kilometer": "km", "kilometers": "km",
-                   "inch": "in", "inches": "in", "foot": "ft", "feet": "ft",
+                   "inch": "inch", "inches": "inch", "foot": "ft", "feet": "ft",
                    "second": "s", "seconds": "s", "sec": "s", "minute": "min", "minutes": "min",
                    "hour": "h", "hours": "h", "hr": "h"}
 
@@ -790,8 +790,7 @@ _UNIT_CANONICAL = {"metre": "m", "metres": "m", "meter": "m", "meters": "m",
 def _numeric_token_text(match: re.Match) -> str:
     sign = match.group("sign") or ""
     prefix = "-" if sign.startswith(("-", "−")) else "+" if sign.startswith("+") else ""
-    unit = match.group("unit") or ""
-    return prefix + match.group("number") + ("/" + _UNIT_CANONICAL.get(unit, unit) if unit else "")
+    return prefix + match.group("number")
 
 
 def _quote_tokens(s: str) -> list[tuple[str, str]] | None:
@@ -812,6 +811,8 @@ def _quote_tokens(s: str) -> list[tuple[str, str]] | None:
     for m in matches:
         out.extend(("w", w) for w in _WORD_TOKEN.findall(s[pos:m.start()]))
         out.append(("n", _numeric_token_text(m)))
+        if unit := m.group("unit"):
+            out.append(("w", _UNIT_CANONICAL.get(unit, unit)))
         pos = m.end()
     out.extend(("w", w) for w in _WORD_TOKEN.findall(s[pos:]))
     return out
