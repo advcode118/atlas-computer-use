@@ -26,6 +26,7 @@ def _serve() -> None:
         browser = pw.chromium.launch(headless=True)
         proto.write(json.dumps({"ready": True}) + "\n")
         proto.flush()
+        used_approval_transports = set()
         for line in sys.stdin:
             req = json.loads(line)
             t0 = time.perf_counter()
@@ -37,6 +38,13 @@ def _serve() -> None:
                         os.environ.pop(k, None)
                     else:
                         os.environ[k] = v
+                approval_payload = None
+                if req.get("approval"):
+                    approval_payload = json.loads(req["approval"])
+                    transport_id = (approval_payload.get("token_id"), approval_payload.get("page_state_sha"))
+                    if transport_id in used_approval_transports:
+                        raise RuntimeError("APPROVAL_TOKEN_USED: this private approval transport was already used")
+                    used_approval_transports.add(transport_id)
                 src = open(req["path"], encoding="utf-8").read()
                 ns = {"__name__": "atlas_script", "__file__": req["path"]}
                 buf = io.StringIO()
@@ -46,7 +54,7 @@ def _serve() -> None:
                         reply = {"ok": False, "cold": True}
                     else:
                         runner = ns.get("_run_obs") or ns["run"]
-                        res = ns["run_in_browser"](browser, runner)
+                        res = ns["run_in_browser"](browser, runner, _approval_payload=approval_payload)
                         reply = {"ok": True, "result": res}
                 obs = next((l for l in buf.getvalue().splitlines() if l.startswith("ATLAS_OBS ")), None)
                 if obs and reply.get("ok"):

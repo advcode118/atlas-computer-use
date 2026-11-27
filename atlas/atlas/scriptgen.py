@@ -230,7 +230,9 @@ def _commit_helper_nodes(tree) -> set[int]:
     smuggle a direct click into argument evaluation."""
     safe = set()
     for n in ast.walk(tree):
-        if not (isinstance(n, ast.Call) and _call_name(n.func) == COMMIT_HELPER):
+        if isinstance(n, ast.Call) and isinstance(n.func, ast.Attribute) and n.func.attr == COMMIT_HELPER:
+            raise GuardError("commit_with_approval must be the bare runtime helper, not an attribute call")
+        if not (isinstance(n, ast.Call) and isinstance(n.func, ast.Name) and n.func.id == COMMIT_HELPER):
             continue
         if len(n.args) != 2 or any(k.arg != "timeout" for k in n.keywords):
             raise GuardError("commit_with_approval(page, target) takes exactly a page and one locator/selector target")
@@ -1063,13 +1065,16 @@ COMPILE_THREADS: list[threading.Thread] = []
 def maybe_compile(site: str, task_text: str, path: str, res: dict, wait: bool = False,
                   params: dict | None = None) -> None:
     """After a browser run that passed the reuse checks: try to compile an HTTP replay, off the task's clock."""
-    if store.compiled_for(site, task_text) or not isinstance(res.get("answer"), str) or res.get("downloads"):
+    if (store.compiled_for(site, task_text) or not isinstance(res.get("answer"), str) or res.get("downloads")
+            or res.get("used_approval") or res.get("commit_approved") or res.get("pending_approval")):
         return
 
     def work():
         try:
             entry, why = compiled.build(_code_of(path), res.get("final_url") or "", str(res.get("answer") or ""),
-                                        requests=res.get("requests"), params=params)
+                                        requests=res.get("requests"), params=params,
+                                        used_approval=bool(res.get("used_approval") or res.get("commit_approved")),
+                                        pending_approval=res.get("pending_approval"))
             if entry:
                 store.save_compiled(site, task_text, entry)
         except Exception:  # noqa: BLE001 - compiling is an optimisation; a failure leaves the browser path
@@ -1316,6 +1321,9 @@ def solve_script(task: dict, model: str, max_writes: int = 3, verify_model: str 
         if last.get("pending_approval"):
             out["pending_approval"] = last["pending_approval"]
             out["needs_approval"] = True
+        if last.get("used_approval") or last.get("commit_approved"):
+            out["used_approval"] = True
+            out["commit_approved"] = True
         if not out["verified"] and out.get("last_run"):
             # Abstain: an unverified answer is never returned (the caller falls back), and graders see no answer.
             out["last_run"] = {**out["last_run"], "unverified_answer": out["last_run"].get("answer"), "answer": None,
@@ -1528,7 +1536,7 @@ def solve_script(task: dict, model: str, max_writes: int = 3, verify_model: str 
                     out["usd"] += pre["usd"]  # this task's share of its site's batch match call
                     out["llm_calls"] += round(1 / pre["n"], 3)
                 else:
-                    if SPEC_ON():  # overlap: start browser work (or the write) while the match call runs
+                    if SPEC_ON() and approval is None:  # never spend/drop a one-shot approval on a speculative guess
                         g, gp = spec_guess(task["task"], shapes)
                         if g:
                             gp = {**g.get("fixed", {}), **gp}

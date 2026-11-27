@@ -4,6 +4,7 @@ import contextlib
 import hashlib
 import http.server
 import json
+import os
 import threading
 import urllib.parse
 from collections import Counter
@@ -16,6 +17,7 @@ from atlas import compiled, rt, scriptgen, store
 class _WizardState:
     def __init__(self):
         self.price = "$49.99"
+        self.purchase_action = "/purchase"
         self._posts = Counter()
         self._lock = threading.Lock()
 
@@ -42,6 +44,7 @@ def _handler(state):
             self.send_response(status)
             self.send_header("content-type", "text/html; charset=utf-8")
             self.send_header("cache-control", "no-store")
+            self.send_header("content-length", str(len(html)))
             self.end_headers()
             self.wfile.write(html)
 
@@ -75,7 +78,7 @@ def _handler(state):
 <p>Flight LF123, one window seat.</p>
 <p>Total: <strong>{state.price}</strong></p>
 <label>Recipient <input id="recipient" name="recipient" value="Ada Lovelace" readonly></label>
-<form method="post" action="/purchase">
+<form method="post" action="{state.purchase_action}">
   <input type="hidden" name="offer" value="LF123">
   <button id="purchase" type="submit">Purchase Flight</button>
 </form>
@@ -87,6 +90,44 @@ def _handler(state):
             self.send_html(_page_html("Purchase complete", """
 <h1>Purchase complete</h1><p id="status">PAID</p>"""))
 
+        def finish(self):
+            self.send_html(_page_html("Finish review", """
+<h1>Finish review</h1>
+<form id="finish-form" method="post" action="/finish-commit">
+  <button id="finish" type="submit">Finish</button>
+</form>"""))
+
+        def duplicate(self):
+            self.send_html(_page_html("Duplicate commits", """
+<h1>Duplicate commits</h1>
+<form id="f1" method="post" action="/purchase"><button id="buy1" type="submit">Purchase Flight</button></form>
+<form id="f2" method="post" action="/purchase"><button id="buy2" type="submit">Purchase Flight</button></form>"""))
+
+        def canceling(self):
+            self.send_html(_page_html("Canceling listener", """
+<h1>Canceling listener</h1>
+<form id="cancel-form" method="post" action="/purchase">
+  <button id="canceling-buy" type="submit">Purchase Flight</button>
+</form>
+<script>document.getElementById('canceling-buy').addEventListener('click', (ev) => ev.preventDefault());</script>"""))
+
+        def shadow(self):
+            self.send_html(_page_html("Shadow review", """
+<h1>Shadow review</h1>
+<div id="shadow-host"></div>
+<form method="post" action="/purchase"><button id="shadow-buy" type="submit">Purchase Flight</button></form>
+<script>
+document.getElementById('shadow-host').attachShadow({mode: 'open'}).innerHTML =
+  '<input name="shadow-secret" value="one"><span>shadow text</span>';
+</script>"""))
+
+        def iframe_review(self):
+            frame = getattr(state, "base", "").replace("127.0.0.1", "localhost")
+            self.send_html(_page_html("Iframe review", f"""
+<h1>Iframe review</h1>
+<iframe id="foreign" src="{frame}/"></iframe>
+<form method="post" action="/purchase"><button id="iframe-buy" type="submit">Purchase Flight</button></form>"""))
+
         def route_get(self):
             path = urllib.parse.urlsplit(self.path).path
             if path == "/":
@@ -95,6 +136,16 @@ def _handler(state):
                 self.step2()
             elif path == "/review":
                 self.review()
+            elif path == "/finish":
+                self.finish()
+            elif path == "/duplicate":
+                self.duplicate()
+            elif path == "/canceling":
+                self.canceling()
+            elif path == "/shadow":
+                self.shadow()
+            elif path == "/iframe-review":
+                self.iframe_review()
             elif path == "/success":
                 self.success()
             else:
@@ -114,6 +165,8 @@ def _handler(state):
                 self.details_saved()
             elif path == "/purchase":
                 self.success()
+            elif path == "/finish-commit":
+                self.send_html(_page_html("Finish complete", "<h1>Finish complete</h1><p id='status'>DONE</p>"))
             else:
                 self.send_html(_page_html("Missing", "<h1>Missing</h1>"), 404)
 
@@ -308,3 +361,227 @@ def test_static_guard_keeps_plain_commit_clicks_and_helper_shadowing_blocked():
         scriptgen.guard(shadow)
     scriptgen.guard("def run(page, params):\n"
                     "    commit_with_approval(page, page.get_by_role('button', name='Purchase Flight'))\n")
+
+
+def _commit_page(page, base, path, selector):
+    rt.goto(page, base + path)
+    rt.commit_with_approval(page, selector)
+    with contextlib.suppress(Exception):
+        page.wait_for_load_state("networkidle", timeout=5000)
+    return page.locator("body").inner_text()
+
+
+def test_commit_helper_fails_closed_on_neutral_finish_label_and_can_approve_exact_state(browser, wizard_server):
+    def run(page):
+        return _commit_page(page, wizard_server.base, "/finish", "#finish")
+
+    blocked = rt.run_in_browser(browser, run)
+    assert wizard_server.posts("/finish-commit") == 0
+    assert blocked["error"].startswith("COMMIT_BLOCKED")
+    pending = blocked["pending_approval"]
+    assert pending["target_label"] == "Finish"
+    assert pending["form_action"] == wizard_server.base + "/finish-commit"
+    assert pending["form_method"] == "post"
+    assert "button:nth-of-type(1)" in pending["target_identity"]
+
+    approved = rt.run_in_browser(browser, run, approval=rt.approve_commit(pending))
+    assert approved["error"] is None
+    assert approved["used_approval"] is True and approved["commit_approved"] is True
+    assert wizard_server.posts("/finish-commit") == 1
+    assert "DONE" in (approved.get("final_text") or "")
+
+
+def test_identical_purchase_buttons_have_distinct_state_and_approval_does_not_transfer(browser, wizard_server):
+    def states(page):
+        rt.goto(page, wizard_server.base + "/duplicate")
+        return page.evaluate(
+            "() => ['buy1', 'buy2'].map((id) => window.__atlasCommitState(document.getElementById(id)))")
+
+    state_out = rt.run_in_browser(browser, states)
+    first, second = state_out["answer"]
+    assert first["target_label"] == second["target_label"] == "Purchase Flight"
+    assert first["target_identity"] != second["target_identity"]
+    assert first["page_state_sha"] != second["page_state_sha"]
+
+    blocked = rt.run_in_browser(browser, lambda page: _commit_page(page, wizard_server.base, "/duplicate", "#buy1"))
+    pending = blocked["pending_approval"]
+    assert pending["target_identity"] == first["target_identity"]
+    assert pending["page_state_sha"] == first["page_state_sha"]
+
+    wrong_button = rt.run_in_browser(
+        browser, lambda page: _commit_page(page, wizard_server.base, "/duplicate", "#buy2"),
+        approval=rt.approve_commit(pending))
+    assert wrong_button["error"].startswith("APPROVAL_STATE_MISMATCH")
+    assert wizard_server.posts("/purchase") == 0
+
+
+def test_changing_only_form_action_changes_state_and_rejects_approval(browser, wizard_server):
+    def commit(page):
+        return _commit_page(page, wizard_server.base, "/review", "#purchase")
+
+    first = rt.run_in_browser(browser, commit)
+    old_pending = first["pending_approval"]
+    old_action = old_pending["form_action"]
+    wizard_server.purchase_action = "/other-purchase"
+
+    changed = rt.run_in_browser(browser, commit)
+    new_pending = changed["pending_approval"]
+    assert new_pending["form_action"] != old_action
+    assert new_pending["page_state_sha"] != old_pending["page_state_sha"]
+
+    mismatched = rt.run_in_browser(browser, commit, approval=rt.approve_commit(old_pending))
+    assert mismatched["error"].startswith("APPROVAL_STATE_MISMATCH")
+    assert wizard_server.posts("/purchase") == 0
+    assert wizard_server.posts("/other-purchase") == 0
+
+
+def test_canceled_approved_click_leaves_no_activation_for_synchronous_request_submit(browser, wizard_server):
+    # The page listener cancels the approved released click and immediately requestSubmit()s the same form while
+    # any click->submit activation would still be live. Object-identity scoping must not treat it as the click.
+    def commit(page):
+        return _commit_page(page, wizard_server.base, "/canceling", "#canceling-buy")
+
+    pending = rt.run_in_browser(browser, commit)["pending_approval"]
+
+    def cancel_then_submit(page):
+        rt.goto(page, wizard_server.base + "/canceling")
+        page.evaluate("""() => {
+            window.cancelSubmitDone = false;
+            document.getElementById('canceling-buy').addEventListener('click', () => {
+                if (!window.cancelSubmitDone) {
+                    window.cancelSubmitDone = true;
+                    document.getElementById('cancel-form').requestSubmit();
+                }
+            });
+        }""")
+        page.locator("#canceling-buy").click()
+        page.wait_for_timeout(700)
+        return page.locator("body").inner_text()
+
+    out = rt.run_in_browser(browser, cancel_then_submit, approval=rt.approve_commit(pending))
+    assert wizard_server.posts("/purchase") == 0
+    assert out["error"] and "COMMIT_BLOCKED" in out["error"]
+
+
+def test_reload_with_storage_cleared_cannot_reuse_spent_approval(browser, wizard_server):
+    pending = _pending(browser, wizard_server)
+
+    def commit_reload_clear_and_retry(page):
+        rt.goto(page, wizard_server.base + "/review")
+        page.get_by_role("button", name="Purchase Flight").click()
+        page.wait_for_selector("#status", timeout=7000)
+        page.evaluate("() => { sessionStorage.clear(); localStorage.clear(); }")
+        rt.goto(page, wizard_server.base + "/review")
+        page.reload(wait_until="domcontentloaded")
+        page.get_by_role("button", name="Purchase Flight").click()
+        page.wait_for_timeout(700)
+        return page.locator("body").inner_text()
+
+    out = rt.run_in_browser(browser, commit_reload_clear_and_retry, approval=rt.approve_commit(pending))
+    assert wizard_server.posts("/purchase") == 1
+    assert out["used_approval"] is True
+    assert out["error"] and "already used" in out["error"]
+
+
+def test_open_shadow_root_fields_are_part_of_page_state(browser, wizard_server):
+    def states(page):
+        rt.goto(page, wizard_server.base + "/shadow")
+        read = "() => window.__atlasCommitState(document.getElementById('shadow-buy')).page_state_sha"
+        first = page.evaluate(read)
+        page.evaluate("""() => {
+            document.getElementById('shadow-host').shadowRoot.querySelector('input').value = 'two';
+        }""")
+        second = page.evaluate(read)
+        return {"first": first, "second": second}
+
+    out = rt.run_in_browser(browser, states)
+    assert out["answer"]["first"] != out["answer"]["second"]
+
+
+def test_frame_state_cannot_be_approved_incompletely(browser, wizard_server):
+    def commit(page):
+        return _commit_page(page, wizard_server.base, "/iframe-review", "#iframe-buy")
+
+    blocked = rt.run_in_browser(browser, commit)
+    assert blocked["error"].startswith("APPROVAL_UNSUPPORTED_FRAME_STATE")
+    pending = blocked["pending_approval"]
+
+    approved = rt.run_in_browser(browser, commit, approval=rt.approve_commit(pending))
+    assert approved["error"].startswith("APPROVAL_UNSUPPORTED_FRAME_STATE")
+    assert wizard_server.posts("/purchase") == 0
+
+
+def test_ambient_approval_json_is_rejected_and_stripped(browser, wizard_server, monkeypatch):
+    pending = _pending(browser, wizard_server)
+    forged = {**pending, "token_id": "forged-ambient-transport"}
+    monkeypatch.setenv("ATLAS_APPROVAL_JSON", json.dumps(forged))
+
+    out = rt.run_in_browser(browser, lambda page: _commit_page(page, wizard_server.base, "/review", "#purchase"))
+
+    assert out["error"].startswith("APPROVAL_INVALID")
+    assert "ATLAS_APPROVAL_JSON" not in os.environ
+    assert wizard_server.posts("/purchase") == 0
+
+
+def test_click_only_approved_run_is_excluded_from_compilation(monkeypatch):
+    click_only = "def run(page, params):\n    page.locator('#buy').click()\n    return 'PAID'\n"
+    entry, why = compiled.build(click_only, "http://example.test/success", "PAID", used_approval=True)
+    assert entry is None and "approval" in why
+    entry, why = compiled.build(click_only, "http://example.test/success", "PAID", pending_approval={"x": 1})
+    assert entry is None and "approval" in why
+
+    calls = []
+    monkeypatch.setattr(store, "compiled_for", lambda site, task: None)
+
+    def fake_build(*args, **kwargs):
+        calls.append((args, kwargs))
+        return None, "should not build"
+
+    monkeypatch.setattr(compiled, "build", fake_build)
+    scriptgen.maybe_compile("example.test", "buy", "script.py",
+                            {"answer": "PAID", "final_url": "http://example.test/success", "used_approval": True},
+                            wait=True)
+    assert calls == []
+
+
+def test_static_guard_rejects_attribute_commit_helper():
+    with pytest.raises(scriptgen.GuardError, match="bare runtime helper"):
+        scriptgen.guard("def run(page, params):\n"
+                        "    obj.commit_with_approval(page, page.get_by_role('button', name='Purchase Flight'))\n")
+    with pytest.raises(scriptgen.GuardError, match="never confirm"):
+        scriptgen.guard("def run(page, params):\n"
+                        "    page.get_by_role('button', name='Purchase Flight').click()\n")
+
+
+def test_approved_shape_reuse_disables_speculative_execution(tmp_path, monkeypatch):
+    monkeypatch.setenv("ATLAS_SPEC", "1")
+    path = tmp_path / "shape.py"
+    path.write_text("def run(page, params):\n    return 'x'\n", encoding="utf-8")
+    shape = {"key": "shape-key", "path": str(path), "slots": {}, "fixed": {}, "shape": "buy the thing",
+             "example_task": "buy the thing"}
+    task = {"site": "example.test", "start_url": "http://example.test/", "task": "buy the thing"}
+    token = rt.ApprovalToken("purchase", "Purchase Flight", "http://example.test/review", "0" * 64)
+    calls = []
+
+    monkeypatch.setattr(store, "get", lambda site: {"base_url": task["start_url"], "version": 1})
+    monkeypatch.setattr(store, "indexed_task", lambda site, text: None)
+    monkeypatch.setattr(store, "shapes_for", lambda site: [shape])
+    monkeypatch.setattr(scriptgen, "template_fill", lambda text, shapes: (None, {}))
+    monkeypatch.setattr(scriptgen.drift, "intent_candidate", lambda task, site, shapes: (None, {}, "", ""))
+    monkeypatch.setattr(scriptgen, "spec_guess", lambda text, shapes: (shape, {}))
+    monkeypatch.setattr(scriptgen, "_match", lambda task, shapes, model, spend: (shape, {}, "test match"))
+
+    def fake_execute(path, timeout=90, key=None, params=None, approval=None):
+        calls.append({"path": str(path), "approval": approval})
+        return {"answer": None, "error": "COMMIT_BLOCKED: stopped", "final_url": None,
+                "pending_approval": {"action_kind": "purchase", "target_label": "Purchase Flight",
+                                     "url": "http://example.test/review", "page_state_sha": "0" * 64,
+                                     "summary": "purchase"}}
+
+    monkeypatch.setattr(scriptgen, "execute", fake_execute)
+    out = scriptgen.solve_script(task, "offline-model", reuse=True, approval=token)
+
+    assert out["needs_approval"] is True
+    assert len(calls) == 1
+    assert calls[0]["approval"] is token
+    assert "spec" not in out

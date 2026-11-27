@@ -111,7 +111,7 @@ def run_script(path: str, timeout=90, key: str | None = None, params: dict | Non
 
 
 WORKER_ENV = ("ATLAS_STORAGE_STATE", "ATLAS_SIMULATE", "ATLAS_BLOCK_MEDIA", "ATLAS_CONTACT", "ATLAS_COMMIT_GUARD",
-              "ATLAS_DOWNLOAD_EGRESS_NETS", "ATLAS_ACTION_TIMEOUT_MS", "ATLAS_APPROVAL_JSON")
+              "ATLAS_DOWNLOAD_EGRESS_NETS", "ATLAS_ACTION_TIMEOUT_MS")
 
 
 class _Worker:
@@ -124,9 +124,12 @@ class _Worker:
         self.lock = threading.Lock()
 
     def _start(self):
+        env = {**os.environ, "PYTHONIOENCODING": "utf-8"}
+        env.pop("ATLAS_APPROVAL_JSON", None)
+        env.pop("ATLAS_APPROVAL_STDIN", None)
         self.p = subprocess.Popen([sys.executable, "-I", self.script],
                                   stdin=subprocess.PIPE, stdout=subprocess.PIPE, stderr=subprocess.DEVNULL,
-                                  text=True, encoding="utf-8", env={**os.environ, "PYTHONIOENCODING": "utf-8"})
+                                  text=True, encoding="utf-8", env=env)
         self.q = queue.Queue()
         threading.Thread(target=lambda p=self.p, q=self.q: [q.put(line) for line in p.stdout] + [q.put(None)],
                          daemon=True).start()
@@ -140,12 +143,12 @@ class _Worker:
                 self.p.kill()
         self.p = None
 
-    def run(self, path: str, env: dict, timeout: float) -> dict | None:
+    def run(self, path: str, env: dict, timeout: float, approval_json: str | None = None) -> dict | None:
         """Result dict, or None when the script must use the cold path (saved before the worker existed)."""
         with self.lock:
             if not self.p or self.p.poll() is not None:
                 self._start()
-            self.p.stdin.write(json.dumps({"path": path, "env": env}) + "\n")
+            self.p.stdin.write(json.dumps({"path": path, "env": env, "approval": approval_json}) + "\n")
             self.p.stdin.flush()
             try:
                 line = self.q.get(timeout=timeout)
@@ -180,10 +183,10 @@ class _Pool:
                 return self.workers[-1]
         return self.free.get()
 
-    def run(self, path: str, env: dict, timeout: float) -> dict | None:
+    def run(self, path: str, env: dict, timeout: float, approval_json: str | None = None) -> dict | None:
         w = self.take()
         try:
-            return w.run(path, env, timeout)
+            return w.run(path, env, timeout, approval_json=approval_json)
         finally:
             self.free.put(w)
 
@@ -203,10 +206,9 @@ def _run_script(path: str, timeout=90, params: dict | None = None, state: str | 
     except RuntimeError as e:
         return {"answer": None, "error": str(e), "final_url": None, "wall_s": round(time.perf_counter() - t0, 2)}
     if os.environ.get("ATLAS_WORKER", "1") == "1":  # on: replay_bench 20 Nov, median 2.2 s -> 0.94 s, same answers
-        env = {k: os.environ.get(k) for k in WORKER_ENV if k != "ATLAS_APPROVAL_JSON"} | {
-            "ATLAS_PARAMS": json.dumps(params or {}), "ATLAS_STORAGE_STATE": state or "",
-            "ATLAS_APPROVAL_JSON": approval_json}
-        res = WORKER.run(str(Path(path).resolve()), env, timeout)
+        env = {k: os.environ.get(k) for k in WORKER_ENV} | {
+            "ATLAS_PARAMS": json.dumps(params or {}), "ATLAS_STORAGE_STATE": state or ""}
+        res = WORKER.run(str(Path(path).resolve()), env, timeout, approval_json=approval_json)
         if res is not None:
             res["wall_s"] = round(time.perf_counter() - t0, 2)
             res["warm"] = True
@@ -217,12 +219,15 @@ def _run_script(path: str, timeout=90, params: dict | None = None, state: str | 
     try:
         env = {**os.environ, "PYTHONIOENCODING": "utf-8", "ATLAS_PARAMS": json.dumps(params or {}),
                "ATLAS_STORAGE_STATE": state or ""}
+        env.pop("ATLAS_APPROVAL_JSON", None)
+        stdin_data = None
         if approval_json is None:
-            env.pop("ATLAS_APPROVAL_JSON", None)
+            env.pop("ATLAS_APPROVAL_STDIN", None)
         else:
-            env["ATLAS_APPROVAL_JSON"] = approval_json
+            env["ATLAS_APPROVAL_STDIN"] = "1"
+            stdin_data = approval_json + "\n"
         p = subprocess.run([sys.executable, "-I", path], capture_output=True, text=True, encoding="utf-8",
-                           timeout=timeout, env=env)
+                           timeout=timeout, env=env, input=stdin_data)
         # the LAST result line: rt prints it after the script has finished
         line = next((ln for ln in reversed(p.stdout.splitlines()) if ln.startswith("ATLAS_RESULT ")), None)
         res = json.loads(line[len("ATLAS_RESULT "):]) if line else {"answer": None, "error": (p.stderr or "no result")[-400:]}

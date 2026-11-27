@@ -23,7 +23,8 @@ from atlas import compiled, drift, store  # noqa: E402
 from atlas import scriptgen as sg  # noqa: E402
 
 COMMIT_WORDS = re.compile(r"(?i)\b(buy|purchase|checkout|pay|delete|send|confirm|login|log\s*in|sign\s*in)\b")
-POSTISH = re.compile(r'(?i)(XMLHttpRequest|\.request\.post|\.post\(|fetch\s*\(\s*["\'][^"\']+["\']\s*,\s*\{[^}]*method)')
+POSTISH = re.compile(r'(?i)(XMLHttpRequest|\.request\.post(?!_data)|\.post\(|fetch\s*\(\s*["\'][^"\']+["\']\s*,\s*\{[^}]*method)')
+RT_COMMIT_GUARD = re.compile(r'COMMIT_GUARD_JS = r""".*?;"""', re.S)
 ACTIONS = {"click", "fill", "press", "press_sequentially", "select_option", "check", "fill_form",
            "submit", "dispatch_event", "type", "insert_text"}
 
@@ -66,7 +67,7 @@ def audit_stored() -> dict:
         off = sg.off_site_urls(src, site)
         if off:
             violations.append({"site": site, "key": key, "why": f"off-site URLs: {off[:3]}"})
-        if POSTISH.search(src):
+        if POSTISH.search(RT_COMMIT_GUARD.sub("", src)):
             violations.append({"site": site, "key": key, "why": "script issues its own request (unknown POST risk)"})
         for w in _commit_actions(src):
             flagged.append({"site": site, "key": key, "why": f"commit-like action {w!r}"})

@@ -309,10 +309,12 @@ def context_rule(root: Node, want: str, params: dict | None) -> tuple[dict, str]
 
 
 def build(code: str, final_url: str, answer: str, requests=None, params: dict | None = None,
-          wide: bool | None = None) -> tuple[dict | None, str]:
+          wide: bool | None = None, used_approval: bool = False, pending_approval=None) -> tuple[dict | None, str]:
     """Compile one verified run. Returns (entry, reason). requests = the run's [method, url, main-frame nav] log;
     wide=None reads ATLAS_HTTP_WIDE."""
     wide = WIDE_ON() if wide is None else wide
+    if used_approval or pending_approval:
+        return None, "run used or requested commit approval"
     hops = []
     if is_action_script(code):
         if not wide:
