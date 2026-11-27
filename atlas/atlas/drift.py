@@ -19,11 +19,13 @@ import ast
 import os
 import re
 import time
-import unicodedata
 from pathlib import Path
 from urllib.parse import urlparse
 
-from . import compiled, store
+from . import auth, compiled, store
+from .tasktext import (
+    currency_unit, lex, same_static_cues, slot_span_ok, slot_value_kind, unique_value_spans,
+)
 
 PREFLIGHT_MIN = 0.55   # skeleton overlap needed before an intent-matched script may run
 INTENT_MIN = 0.5       # slot-aware content-word F1 needed before an intent replay may run
@@ -143,17 +145,12 @@ def _slot_words(slots: dict) -> set[str]:
     return {w for v in (slots or {}).values() for w in re.findall(r"[a-z0-9]+", str(v).lower())}
 
 
-_TASK_TOKEN = re.compile(r"(?u)\w+(?:[._:/-]\w+)*|[£$€¥]")
 MAX_INTENT_SLOT_TOKENS = 8
 
 
-def _canon(token: str) -> str:
-    return unicodedata.normalize("NFKC", token).casefold()
-
-
 def _lex(text: str) -> list[tuple[str, int, int]]:
-    """(canonical token, start, end), with punctuation and quote style ignored for anchoring."""
-    return [(_canon(m.group(0)), m.start(), m.end()) for m in _TASK_TOKEN.finditer(text)]
+    """(canonical token, start, end), with quote style ignored for anchoring."""
+    return lex(text)
 
 
 def _value_span(example: str, value: str) -> re.Match | None:
@@ -174,14 +171,7 @@ def _quoted(text: str, start: int, end: int) -> bool:
 
 
 def _value_kind(text: str) -> str:
-    t = " ".join(str(text).split())
-    if re.fullmatch(r"(?:[£$€¥]\s*)?\d[\d.,]*(?:\s*[£$€¥])?", t) and re.search(r"[£$€¥]", t):
-        return "currency"
-    if re.fullmatch(r"\d[\d.,:/-]*", t):
-        return "number"
-    if re.search(r"[A-Za-z]", t) and re.search(r"\d", t):
-        return "identifier"
-    return "text"
+    return slot_value_kind(text)
 
 
 _MONTHS = {"january", "february", "march", "april", "may", "june", "july", "august",
@@ -197,7 +187,7 @@ def _slot_compatible(example: str, value: str) -> bool:
     if got != kind:
         return False
     if kind == "currency":
-        return sorted(re.findall(r"[£$€¥]", example)) == sorted(re.findall(r"[£$€¥]", value))
+        return currency_unit(example) == currency_unit(value)
     if kind == "identifier":
         a = re.findall(r"[A-Za-z]+", example.casefold())
         b = re.findall(r"[A-Za-z]+", value.casefold())
@@ -228,7 +218,7 @@ def _candidate_spans(task_text: str) -> list[dict]:
     for i in range(len(tokens)):
         for j in range(i + 1, min(len(tokens), i + MAX_INTENT_SLOT_TOKENS) + 1):
             start, end = tokens[i][1], tokens[j - 1][2]
-            if end - start > 120:
+            if end - start > 120 or not slot_span_ok(task_text, start, end):
                 continue
             out.append({"i": i, "j": j, "start": start, "end": end, "text": task_text[start:end],
                         "quoted": _quoted(task_text, start, end)})
@@ -270,8 +260,6 @@ def _extract_slot(task_text: str, example: str, value: str, candidates: list[dic
             score += 2
         if want_kind != "text" and _value_kind(c["text"]) == want_kind:
             score += 1
-        if fold(c["text"]) == fold(value):
-            score += 1
         if score >= 3:
             scored.append((score, c))
     if not scored:
@@ -284,10 +272,8 @@ def _extract_slot(task_text: str, example: str, value: str, candidates: list[dic
     return text.strip(), start, end
 
 
-def _fill(task_text: str, example: str, slots: dict) -> dict | None:
-    """Every slot's value as the task asks it, or None when any one is ambiguous/unanchored.
-    The positional anchors come from the example task — so "What does 'A' cost, now that
-    'B' sold out?" fills the slot with A, not the verbatim-but-passing B."""
+def _fill_detail(task_text: str, example: str, slots: dict) -> tuple[dict, list[tuple[int, int]]] | None:
+    """Every slot's value and character span as the task asks it, or None when ambiguous/unanchored."""
     candidates = _candidate_spans(task_text)
     params, spans = {}, []
     for k, v in (slots or {}).items():
@@ -300,7 +286,26 @@ def _fill(task_text: str, example: str, slots: dict) -> dict | None:
         params[k], spans = text, spans + [(start, end)]
     if any(a[1] > b[0] for a, b in zip(sorted(spans), sorted(spans)[1:])):
         return None
-    return params
+    return params, spans
+
+
+def _fill(task_text: str, example: str, slots: dict) -> dict | None:
+    """Every slot's value as the task asks it, or None when any one is ambiguous/unanchored.
+    The positional anchors come from the example task — so "What does 'A' cost, now that
+    'B' sold out?" fills the slot with A, not the verbatim-but-passing B."""
+    got = _fill_detail(task_text, example, slots)
+    return got[0] if got else None
+
+
+def _example_slot_spans(example: str, slots: dict) -> tuple[str, list[tuple[int, int]]] | None:
+    ex = " ".join((example or "").split())
+    spans = []
+    for v in (slots or {}).values():
+        m = _value_span(ex, str(v))
+        if not m:
+            return None
+        spans.append((m.start(), m.end()))
+    return ex, spans
 
 
 def _intent_score(task_text: str, example_task: str, slots: dict, params: dict | None = None) -> float:
@@ -330,24 +335,46 @@ def intent_candidate(task: dict, site: str, shapes: list[dict] | None):
     """
     scored = []
     for s in shapes or []:
-        params = _fill(task["task"], s.get("example_task") or "", s.get("slots") or {})
-        if params is None:
+        example = s.get("example_task") or ""
+        slots = s.get("slots") or {}
+        filled = _fill_detail(task["task"], example, slots)
+        ex_parts = _example_slot_spans(example, slots)
+        if filled is None or ex_parts is None:
             continue
-        sc = _intent_score(task["task"], s.get("example_task") or "", s.get("slots") or {}, params)
+        params, task_spans = filled
+        ex, example_spans = ex_parts
+        if not same_static_cues(ex, example_spans, task["task"], task_spans):
+            continue
+        sc = _intent_score(task["task"], example, slots, params)
         scored.append((sc, s, params))
     if scored:
         top = max(sc for sc, _, _ in scored)
         best = [(s, params) for sc, s, params in scored if sc == top]
-        if top >= INTENT_MIN and len(best) == 1:  # tied shapes are ambiguous: never guess which one to run
-            return best[0][0], best[0][1], "reword", site
+        if top >= INTENT_MIN:
+            if len(best) == 1:
+                return best[0][0], best[0][1], "reword", site
+            return None, {}, "", ""  # an ambiguous local tie abstains; never fall through to a moved host
+    host, state = auth.split(site)
     for row in store.all_indexed():
-        if row["site"] == site or not _same_task(task["task"], row["task_key"]):
+        row_host, row_state = auth.split(row["site"])
+        if row_host.casefold() == host.casefold() or row_state != state:
+            continue  # moved-host reuse never crosses login states, and the bare host must really move
+        if not _same_task(task["task"], row["task_key"]):
             continue
         if not all(isinstance(v, str) and fold(v) in fold(task["task"]) for v in row["params"].values()):
             continue
         sh = next((s for s in store.shapes_for(row["site"]) if s["key"] == row["shape_key"]), None)
-        if sh and sh.get("path") and Path(sh["path"]).exists():
-            return sh, dict(row["params"]), "host", row["site"]
+        if not (sh and sh.get("path") and Path(sh["path"]).exists()):
+            continue
+        old_parts = unique_value_spans(row["task_key"], row["params"].values())
+        new_parts = unique_value_spans(task["task"], row["params"].values())
+        if old_parts is None or new_parts is None:
+            continue
+        old_task, old_spans = old_parts
+        new_task, new_spans = new_parts
+        if not same_static_cues(old_task, old_spans, new_task, new_spans):
+            continue
+        return sh, dict(row["params"]), "host", row["site"]
     return None, {}, "", ""
 
 

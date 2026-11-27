@@ -12,7 +12,7 @@ from urllib.parse import parse_qs, unquote, urlsplit
 
 import pytest
 
-from atlas import scriptgen as sg
+from atlas import drift, scriptgen as sg
 from atlas import store
 
 
@@ -365,3 +365,109 @@ def test_new_slot_value_still_requires_verifier_no_false_accept(world):
     assert not got["verified"] and got["answer"] is None
     assert "£45.00" not in str(got.get("answer"))
     assert world.model.calls.count("verify") >= 1
+
+
+# --- Astra review regressions: polarity, state isolation, token fidelity, boundaries and iterative matching -------
+
+def test_cheapest_vs_most_expensive_vetoes_deterministic_reuse(monkeypatch):
+    monkeypatch.setattr(store, "all_indexed", lambda: [])
+    shapes = [{"key": "cheap", "shape": "cheapest {category} book", "slots": {"category": "Mystery"},
+               "example_task": "Which Mystery book is cheapest in the catalogue?"}]
+    hit, _, _, _ = drift.intent_candidate(
+        {"task": "Which Science book is most expensive in the catalogue?"}, "example.test", shapes)
+    assert hit is None
+
+
+def test_under_vs_over_vetoes_deterministic_reuse(monkeypatch):
+    monkeypatch.setattr(store, "all_indexed", lambda: [])
+    shapes = [{"key": "under", "shape": "first {category} book under {max_price}",
+               "slots": {"category": "Mystery", "max_price": "£20"},
+               "example_task": "Which is the first Mystery book under £20 in the catalogue?"}]
+    hit, _, _, _ = drift.intent_candidate(
+        {"task": "Which is the first Science book over £50 in the catalogue?"}, "example.test", shapes)
+    assert hit is None
+
+
+def test_less_than_operator_never_matches_greater_than_operator():
+    shapes = [{"key": "lt", "slots": {"max_price": "$20"},
+               "example_task": "Which books are priced < $20?"}]
+    assert sg.template_fill("Which books are priced > $50?", shapes) == (None, {})
+
+
+def test_signed_numeric_slot_preserves_the_sign():
+    shapes = [{"key": "sign", "slots": {"threshold": "+5"},
+               "example_task": "Which readings are above +5?"}]
+    hit, params = sg.template_fill("Which readings are above -2?", shapes)
+    assert hit and params == {"threshold": "-2"}
+
+
+def test_quoted_identifier_punctuation_is_preserved():
+    shapes = [{"key": "title", "slots": {"title": "A&B"},
+               "example_task": "What does the book 'A&B' cost?"}]
+    hit, params = sg.template_fill("What does the book 'C++' cost?", shapes)
+    assert hit and params == {"title": "C++"}
+    hit, params = sg.template_fill('What does the book "Node.js" cost?', shapes)
+    assert hit and params == {"title": "Node.js"}
+    hit, params = sg.template_fill("What does the book 'x=y' cost?", shapes)
+    assert hit and params == {"title": "x=y"}
+
+
+def test_two_book_question_abstains_instead_of_binding_across_quote_and_clause(monkeypatch):
+    monkeypatch.setattr(store, "all_indexed", lambda: [])
+    shapes = [{"key": "price", "shape": "price of the book {title}", "slots": {"title": "Dune"},
+               "example_task": "What does the book 'Dune' cost?"}]
+    task = "What does the book 'Dune' cost, and what does the book 'Emma' cost?"
+    assert sg.template_fill(task, shapes) == (None, {})
+    hit, _, _, _ = drift.intent_candidate({"task": task}, "example.test", shapes)
+    assert hit is None
+
+
+def test_currency_slot_with_trailing_prose_is_rejected():
+    shapes = [{"key": "lt", "slots": {"max_price": "$20"},
+               "example_task": "Which books are priced < $20?"}]
+    assert sg.template_fill("Which books are priced < $50 excluding shipping?", shapes) == (None, {})
+
+
+def test_long_template_returns_none_without_recursion_error():
+    filler = " ".join(f"filler{i}" for i in range(1500))
+    shapes = [{"key": "long", "slots": {"title": "Dune"},
+               "example_task": f"What does {filler} the book 'Dune' cost?"}]
+    assert sg.template_fill(f"What does {filler} the book 'Emma' cost?", shapes) == (None, {})
+
+
+def _moved_host_shape(path):
+    return {"key": "k", "shape": "price of the book {title}", "slots": {"title": "Dune"},
+            "example_task": "What does the book 'Dune' cost?", "path": str(path)}
+
+
+def test_moved_host_lookup_requires_same_login_state_and_a_different_bare_host(monkeypatch, tmp_path):
+    path = tmp_path / "shape.py"
+    path.write_text("def run(page, params):\n    return None", encoding="utf-8")
+    task_text = "What does the book 'Dune' cost?"
+
+    def row(site):
+        return {"site": site, "task_key": task_text, "shape_key": "k", "params": {"title": "Dune"}}
+
+    def hit(src_site, new_site):
+        monkeypatch.setattr(store, "all_indexed", lambda: [row(src_site)])
+        monkeypatch.setattr(store, "shapes_for", lambda site: [_moved_host_shape(path)] if site == src_site else [])
+        return drift.intent_candidate({"task": task_text}, new_site, [])[0]
+
+    assert hit("old.example.com", "new.example.com") is not None
+    assert hit("old.example.com#member", "new.example.com#member") is not None
+    assert hit("old.example.com#member", "new.example.com") is None
+    assert hit("old.example.com", "new.example.com#member") is None
+    assert hit("old.example.com#member", "new.example.com#other") is None
+    assert hit("example.com#member", "example.com") is None
+
+
+def test_ambiguous_local_shape_tie_abstains_without_moved_host_fallthrough(monkeypatch, tmp_path):
+    path = tmp_path / "shape.py"
+    path.write_text("def run(page, params):\n    return None", encoding="utf-8")
+    task_text = "What does the book 'Emma' cost?"
+    shapes = [{**_moved_host_shape(path), "key": "a"}, {**_moved_host_shape(path), "key": "b"}]
+    monkeypatch.setattr(store, "all_indexed", lambda: [
+        {"site": "old.example.com", "task_key": task_text, "shape_key": "k", "params": {"title": "Emma"}}])
+    monkeypatch.setattr(store, "shapes_for", lambda site: [_moved_host_shape(path)])
+    hit, _, mode, _ = drift.intent_candidate({"task": task_text}, "new.example.com", shapes)
+    assert hit is None and mode == ""
