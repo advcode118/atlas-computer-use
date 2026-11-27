@@ -20,6 +20,38 @@ from .sites import registrable
 
 MODEL_TAG = "none (deterministic)"
 MAX_FIELDS, MAX_LISTS, MAX_KV = 14, 5, 3
+SENSITIVE_CONTROL = re.compile(
+    r"\b(password|passwd|passphrase|credential|secret|token|otp|2fa|auth|authentication|authorization|login|api key|apikey)\b")
+FILTER_CONTROL = re.compile(
+    r"\b(filter|category|categories|type|kind|genre|brand|department|topic|tag|size|colour|color|availability|rating)\b")
+SORT_CONTROL = re.compile(r"\b(sort|order|ordering|sort by|order by)\b")
+SORT_OPTIONS = re.compile(r"\b(low to high|high to low|newest|oldest|relevance|best selling|price ascending|price descending)\b")
+
+
+def _camel_spaced(value) -> str:
+    return re.sub(r"(?<=[a-z0-9])(?=[A-Z])", " ", str(value or ""))
+
+
+def _words(*parts) -> str:
+    return re.sub(r"[^a-z0-9]+", " ", " ".join(_camel_spaced(p) for p in parts).lower()).strip()
+
+
+def _control_param(control: dict, role: str) -> str:
+    raw = control.get("name") or control.get("id") or control.get("label") or control.get("aria") or role
+    return _slug(_camel_spaced(raw), role)
+
+
+def _select_control_role(control: dict) -> str | None:
+    """Classify a captured standalone select as a filter or sort control; other inputs stay form/widget concerns."""
+    hint = _words(control.get("label"), control.get("aria"), control.get("name"), control.get("id"), control.get("cls"))
+    if SENSITIVE_CONTROL.search(hint):
+        return None
+    options = _words(*(o.get("label", "") for o in control.get("options", [])))
+    if SORT_CONTROL.search(hint) or SORT_OPTIONS.search(options):
+        return "sort"
+    if FILTER_CONTROL.search(hint + " " + options):
+        return "filter"
+    return None
 
 
 def _slug(s: str, default: str = "x") -> str:
@@ -102,8 +134,8 @@ def label_templates(templates, pages_by_url, connectors, model=MODEL_TAG, worker
 
 
 def site_actions(crawl: dict, templates, model=MODEL_TAG, log=print) -> dict:
-    """GET forms on the first page with exactly one free-text box (a search), and same-site GET JSON endpoints seen
-    while typing (list-valued key = items). Analytics on other domains are skipped by the same-site rule."""
+    """GET forms on the first page with exactly one free-text box (a search), standalone client-side filter/sort
+    selects, and same-site GET JSON endpoints seen while typing. Analytics on other domains are skipped."""
     acts, used = [], set()
     first = crawl["pages"][0] if crawl["pages"] else None
     for f in (first or {}).get("forms", []):
@@ -115,6 +147,26 @@ def site_actions(crawl: dict, templates, model=MODEL_TAG, log=print) -> dict:
                      "form_selector": f["sel"], "input_selector": boxes[0]["sel"],
                      "params": [{"name": boxes[0].get("name") or "query", "description": "search text"}],
                      "lands_on": f["action"] or ""})
+    controls_seen = set()
+    for pg in crawl.get("pages", []):
+        if pg.get("status") is not None and pg.get("status", 0) >= 400:
+            continue
+        for control in pg.get("select_controls", []):
+            role = _select_control_role(control)
+            options = control.get("options", [])[:15]
+            if not role or len(options) < 2:
+                continue
+            param = _control_param(control, role)
+            key = (role, param, tuple((o.get("value"), o.get("label")) for o in options))
+            if key in controls_seen:
+                continue
+            controls_seen.add(key)
+            label = control.get("label") or control.get("aria") or param.replace("_", " ")
+            base = role if param == role else f"{role}_{param}"
+            acts.append({"name": _unique(base, used), "kind": role,
+                         "description": f"client-side {role} control '{label}'",
+                         "control_selector": control["sel"], "input_selector": control["sel"], "page_url": pg.get("url", ""),
+                         "params": [{"name": param, "description": label, "type": "select", "options": options}]})
     site_reg = registrable(urlparse(first["url"]).netloc) if first else ""
     seen = set()
     for p in crawl.get("probes", []):

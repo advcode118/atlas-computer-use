@@ -176,9 +176,6 @@ def test_iframe_answer_is_grounded_after_guarded_script_reads_it(base, browser):
         raise ProbeFailure(error)
 
 
-@pytest.mark.xfail(strict=True, raises=ProbeFailure, reason=(
-    "crawl.py:97-104 digests after navigation/network settle, but does not scroll to discover more rows"
-))
 def test_infinite_scroll_digest_includes_next_batch(base, page):
     digest = crawl.visit(page, crawl.Recorder(page), f"{base}/infinite-scroll.html")
     feed = next(group for group in digest["item_groups"] if group["sample_text"] == "Initial check-in")
@@ -231,9 +228,6 @@ def test_guarded_script_searches_then_filters_client_results(base, browser):
     assert scriptgen.grounding(result, urlsplit(base).netloc) is None
 
 
-@pytest.mark.xfail(strict=True, raises=ProbeFailure, reason=(
-    "nollm_map.py:109-117,119-141 emits a search action but no action for the standalone client-side filter"
-))
 def test_zero_model_catalog_exposes_search_and_category_filter(base, page):
     digest = crawl.visit(page, crawl.Recorder(page), f"{base}/search-filter.html")
     mapped = nollm_map.site_actions({"pages": [digest]}, [], log=lambda _: None)

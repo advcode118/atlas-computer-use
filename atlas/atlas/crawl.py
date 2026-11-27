@@ -13,9 +13,30 @@ from urllib.robotparser import RobotFileParser
 from playwright.sync_api import sync_playwright
 
 from .auth import ctx_kwargs, logged_out
+from .siteprobe import verdict as site_verdict
 
 DIGEST_JS = (Path(__file__).parent / "digest.js").read_text(encoding="utf-8")
 UA = "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Safari/537.36"  # browser tier = plain Chrome UA, same as the CU harness
+SCROLL_WAIT_MS = int(os.environ.get("ATLAS_SCROLL_WAIT_MS", "500"))
+SCROLL_STATE_JS = r"""() => {
+  const de = document.documentElement, body = document.body || de;
+  const height = Math.max(de ? de.scrollHeight : 0, body ? body.scrollHeight : 0);
+  const client = window.innerHeight || (de && de.clientHeight) || 0;
+  const items = body.querySelectorAll ? body.querySelectorAll('li, article, tr, [role=listitem], [role=row]').length : 0;
+  return {height, client, y: window.scrollY || 0, nodes: body.getElementsByTagName('*').length, items,
+          text: (body.innerText || '').length};
+}"""
+SCROLL_TO_BOTTOM_JS = r"""() => {
+  const de = document.documentElement, body = document.body || de;
+  const height = Math.max(de ? de.scrollHeight : 0, body ? body.scrollHeight : 0);
+  window.scrollTo({top: height, left: 0, behavior: 'instant'});
+}"""
+SCROLL_CHANGED_JS = r"""({nodes, items, text}) => {
+  const body = document.body;
+  if (!body) return false;
+  const nowItems = body.querySelectorAll('li, article, tr, [role=listitem], [role=row]').length;
+  return body.getElementsByTagName('*').length !== nodes || nowItems !== items || (body.innerText || '').length !== text;
+}"""
 
 
 # A locale / currency path prefix: en, de, en-us, en-usd, pt-BR, zh_CN (not a word like "docs" or "api").
@@ -94,6 +115,48 @@ class Recorder:
         return out
 
 
+def _scroll_discovery(page, digest: dict, resp, url: str) -> tuple[bool, dict]:
+    """One bounded read-only scroll probe. Scrolling is the only interaction: no clicks, no form submits, and no
+    retries when the page cannot grow. Returns (redigest?, metadata)."""
+    meta = {"attempted": False, "steps": 0, "changed": False}
+    try:
+        status = resp.status if resp else None
+        method = resp.request.method if resp else ""
+        if not resp or method != "GET" or status is None or status >= 400:
+            meta["reason"] = "not-a-readable-get"
+            return False, meta
+        if site_verdict(status, digest.get("title", "")) in ("site_down", "bot_challenge", "refused"):
+            meta["reason"] = "blocked-or-error"
+            return False, meta
+        before = page.evaluate(SCROLL_STATE_JS)
+        if before["height"] <= before["client"] + 8:
+            meta["reason"] = "not-scrollable"
+            return False, meta
+        if not digest.get("item_groups") and before["items"] < 2:
+            meta["reason"] = "no-repeated-items"
+            return False, meta
+        if logged_out(page, requested=url) or logged_out(page):
+            meta["reason"] = "signed-out"
+            return False, meta
+        meta["attempted"] = True
+        meta["steps"] = 1
+        page.evaluate(SCROLL_TO_BOTTOM_JS)
+        try:
+            page.wait_for_function(SCROLL_CHANGED_JS, arg={
+                "nodes": before["nodes"], "items": before["items"], "text": before["text"],
+            }, timeout=SCROLL_WAIT_MS)
+        except Exception:
+            pass
+        after = page.evaluate(SCROLL_STATE_JS)
+        changed = (after["nodes"], after["items"], after["text"]) != (before["nodes"], before["items"], before["text"])
+        meta.update({"changed": changed, "new_items": max(0, after["items"] - before["items"]),
+                     "wait_ms": SCROLL_WAIT_MS})
+        return changed, meta
+    except Exception as e:
+        meta["error"] = str(e)[:160]
+        return False, meta
+
+
 def visit(page, rec: Recorder, url: str) -> dict:
     t0 = time.perf_counter()
     resp = page.goto(url, wait_until="domcontentloaded", timeout=30000)
@@ -102,6 +165,10 @@ def visit(page, rec: Recorder, url: str) -> dict:
     except Exception:
         pass
     d = page.evaluate(DIGEST_JS)
+    changed, scroll_meta = _scroll_discovery(page, d, resp, url)
+    if changed:
+        d = page.evaluate(DIGEST_JS)
+    d["scroll_discovery"] = scroll_meta
     d["status"] = resp.status if resp else None
     d["requested_url"] = url
     d["load_s"] = round(time.perf_counter() - t0, 2)

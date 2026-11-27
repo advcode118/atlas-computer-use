@@ -203,16 +203,35 @@
     }
     return null;
   };
+  const labelOf = (i) => cut(((i.labels && i.labels[0] && txt(i.labels[0])) || (i.closest('label') && txt(i.closest('label'))) || ''), 50);
   out.forms = formEls.map((f) => ({
     sel: uniq(f), method: (f.getAttribute('method') || 'get').toLowerCase(), action: f.getAttribute('action') || '',
     inputs: [...f.querySelectorAll('input, select, textarea')].filter((i) => i.type !== 'hidden').slice(0, 24).map((i) => ({
       sel: uniq(i), visible: vis(i), name: i.name || '', id: i.id || '', type: i.type || i.tagName.toLowerCase(), placeholder: i.placeholder || '', aria: i.getAttribute('aria-label') || '',
-      label: cut(((i.labels && i.labels[0] && txt(i.labels[0])) || (i.closest('label') && txt(i.closest('label'))) || ''), 50),
+      label: labelOf(i),
       value: (i.type === 'radio' || i.type === 'checkbox') ? (i.value || '') : '',
       options: i.tagName === 'SELECT' ? [...i.options].filter((o) => !(o.disabled && o.hidden)).slice(0, 15).map((o) => cut(o.text, 30) + (o.disabled ? ' (disabled)' : '')) : undefined,
       readonly: !!i.readOnly, widget: widgetOf(i) })),
     hidden: [...f.querySelectorAll('input[type=hidden]')].slice(0, 6).map((i) => [i.name, cut(i.value || '', 30)]),
     ...((b) => ({ submit: b ? uniq(b) : null, submit_text: b ? cut(txt(b) || b.value || '', 30) : null }))(submitOf(f)),
+  }));
+
+  // Standalone selects: client-side filter/sort controls are often outside a real <form> (or in a form with no
+  // submit control). Capture labels and bounded option values so mapping can expose them without touching them.
+  const normWords = (x) => (x || '').replace(/([a-z0-9])([A-Z])/g, '$1 $2').toLowerCase().replace(/[^a-z0-9]+/g, ' ');
+  const sensitiveControl = (x) => /\b(password|passwd|passphrase|credential|secret|token|otp|2fa|auth|authentication|authorization|login|api key|apikey)\b/.test(normWords(x));
+  const strictSubmit = (f) => [...f.querySelectorAll('button, input')].some((b) => b.type === 'submit' || b.type === 'image');
+  out.select_controls = [...document.querySelectorAll('select')].filter((s) => {
+    if (!vis(s) || s.disabled) return false;
+    const form = s.closest('form');
+    if (form && strictSubmit(form)) return false;  // already usable through the ordinary mapped form
+    const label = labelOf(s);
+    const hint = [s.name, s.id, s.getAttribute('aria-label'), label, typeof s.className === 'string' ? s.className : ''].join(' ');
+    return !sensitiveControl(hint);
+  }).slice(0, 24).map((s) => ({
+    sel: uniq(s), name: s.name || '', id: s.id || '', aria: s.getAttribute('aria-label') || '', label: labelOf(s),
+    cls: typeof s.className === 'string' ? cut(s.className, 60) : '', multiple: !!s.multiple,
+    options: [...s.options].filter((o) => !o.disabled).slice(0, 15).map((o) => ({ value: cut(o.value || '', 40), label: cut(o.text || '', 40) })),
   }));
 
   // Link groups: links bucketed by a GENERAL container selector (same on every instance of a template),
