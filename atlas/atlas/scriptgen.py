@@ -354,7 +354,7 @@ def _site_action_context(a: dict) -> str:
         if param.get("name"):
             shown = []
             for option in options[:8]:
-                value, label = _clip_prompt(option.get("value"), 32), _clip_prompt(option.get("label"), 32)
+                value, label = str(option.get("value") or ""), _clip_prompt(option.get("label"), 32)
                 shown.append(f"{value!r}={label!r}")
             more = ", …" if len(options) > 8 else ""
             out += f"; param {param['name']!r} options [{', '.join(shown)}{more}]"

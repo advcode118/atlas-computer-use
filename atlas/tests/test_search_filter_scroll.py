@@ -180,6 +180,173 @@ PAGES = {
   });
 </script>
 """,
+    "/risky-buttons.html": """<!doctype html>
+<title>Risky button labels</title>
+<main>
+  <h1>Risky button labels</h1>
+  <form id="f1" method="get" action="/refine">
+    <select id="control1" name="category"><option value="">All categories</option><option value="tools">Tools</option><option value="parts">Parts</option></select>
+    <button type="button">Checkout</button>
+  </form>
+  <form id="f2" method="get" action="/refine">
+    <select id="control2" name="category"><option value="">All categories</option><option value="tools">Tools</option><option value="parts">Parts</option></select>
+    <button type="button">Purchase</button>
+  </form>
+  <form id="f3" method="get" action="/refine">
+    <select id="control3" name="category"><option value="">All categories</option><option value="tools">Tools</option><option value="parts">Parts</option></select>
+    <input type="button" value="Pay now">
+  </form>
+  <form id="f4" method="get" action="/refine">
+    <select id="control4" name="category"><option value="">All categories</option><option value="tools">Tools</option><option value="parts">Parts</option></select>
+    <button type="button" aria-label="Order items">Open</button>
+  </form>
+  <form id="f5" method="get" action="/refine">
+    <select id="control5" name="category"><option value="">All categories</option><option value="tools">Tools</option><option value="parts">Parts</option></select>
+    <button type="button">Delete</button>
+  </form>
+  <form id="f6" method="get" action="/refine">
+    <select id="controlSafe" name="category"><option value="">All categories</option><option value="tools">Tools</option><option value="parts">Parts</option></select>
+    <button type="button">Refine</button>
+  </form>
+</main>
+""",
+    "/login": """<!doctype html>
+<title>Welcome</title>
+<main>
+  <h1>Welcome</h1>
+  <label for="loginPathFilter">Category</label>
+  <select id="loginPathFilter" name="category">
+    <option value="">All categories</option>
+    <option value="tools">Tools</option>
+    <option value="parts">Parts</option>
+  </select>
+</main>
+""",
+    "/bot-challenge.html": """<!doctype html>
+<title>Just a moment</title>
+<main>
+  <h1>Checking your browser</h1>
+  <label for="challengeFilter">Category</label>
+  <select id="challengeFilter" name="category">
+    <option value="">All categories</option>
+    <option value="tools">Tools</option>
+    <option value="parts">Parts</option>
+  </select>
+</main>
+""",
+    "/embedded-private-options.html": """<!doctype html>
+<title>Embedded private options</title>
+<main>
+  <h1>Embedded private options</h1>
+  <label for="embeddedEmail">Filter</label>
+  <select id="embeddedEmail" name="category">
+    <option value="blue">Blue (team@example.test)</option>
+    <option value="parts">Parts</option>
+  </select>
+  <label for="embeddedToken">Filter</label>
+  <select id="embeddedToken" name="category">
+    <option value="prefix abcdef.ghijkl.mnopqr suffix">Tokenized</option>
+    <option value="parts">Parts</option>
+  </select>
+  <label for="embeddedSecret">Filter</label>
+  <select id="embeddedSecret" name="category">
+    <option value="prefix sk_live_0123456789abcdef suffix">Secret bearing</option>
+    <option value="parts">Parts</option>
+  </select>
+  <label for="embeddedOpaque">Filter</label>
+  <select id="embeddedOpaque" name="category">
+    <option value="prefix abcdef0123456789abcdef01 suffix">Opaque token</option>
+    <option value="parts">Parts</option>
+  </select>
+</main>
+""",
+    "/static-group-scroll.html": """<!doctype html>
+<title>Static group feed</title>
+<main>
+  <h1>Static group feed</h1>
+  <div class="static-tally"><span>Alpha</span><span>Beta</span><span>Gamma</span></div>
+  <ul id="feed"><li>First row</li><li>Second row</li></ul>
+  <div id="feed-end" style="margin-top: 200vh">End of current batch</div>
+</main>
+<script>
+  let started = false;
+  addEventListener('scroll', () => {
+    if (started || document.querySelector('#feed-end').getBoundingClientRect().bottom > innerHeight) return;
+    started = true;
+    setTimeout(() => {
+      const item = document.createElement('li');
+      item.textContent = 'Third row';
+      document.querySelector('#feed').append(item);
+    }, 30);
+  });
+</script>
+""",
+    "/delayed-hostile-scroll.html": """<!doctype html>
+<title>Delayed hostile feed</title>
+<main>
+  <h1>Delayed hostile feed</h1>
+  <ul id="feed"><li>Initial check-in</li><li>Truck assigned</li><li>In transit</li></ul>
+  <div id="feed-end" style="margin-top: 200vh">End of current batch</div>
+</main>
+<script>
+  let started = false;
+  addEventListener('scroll', () => {
+    if (started || document.querySelector('#feed-end').getBoundingClientRect().bottom > innerHeight) return;
+    started = true;
+    setTimeout(() => {
+      const item = document.createElement('li');
+      item.textContent = 'Delayed batch item';
+      document.querySelector('#feed').append(item);
+    }, 20);
+    setTimeout(() => { fetch('/delayed-post', {method: 'POST', body: 'x'}).catch(() => {}); }, 120);
+    setTimeout(() => { window.location.href = '/delayed-navigated.html'; }, 160);
+  });
+</script>
+""",
+    "/delayed-navigated.html": """<!doctype html>
+<title>Delayed navigated away</title>
+<main><h1>Delayed navigated away</h1></main>
+""",
+    "/disabled-controls.html": """<!doctype html>
+<title>Disabled controls</title>
+<main>
+  <h1>Disabled controls</h1>
+  <fieldset disabled>
+    <select id="fieldsetDisabled" name="category">
+      <option value="">All categories</option>
+      <option value="tools">Tools</option>
+      <option value="parts">Parts</option>
+    </select>
+  </fieldset>
+  <label for="optgroupControl">Category</label>
+  <select id="optgroupControl" name="category">
+    <option value="">All categories</option>
+    <optgroup disabled><option value="tools">Tools</option></optgroup>
+    <option value="parts">Parts</option>
+  </select>
+</main>
+""",
+    "/search-scroll.html": """<!doctype html>
+<title>Searchable feed</title>
+<main>
+  <h1>Searchable feed</h1>
+  <form id="feed-search"><input id="q" name="q" type="search"><button type="submit">Search</button></form>
+  <ul id="feed"><li>Initial check-in</li><li>Truck assigned</li><li>In transit</li></ul>
+  <div id="feed-end" style="margin-top: 200vh">End of current batch</div>
+</main>
+<script>
+  let started = false;
+  addEventListener('scroll', () => {
+    if (started || document.querySelector('#feed-end').getBoundingClientRect().bottom > innerHeight) return;
+    started = true;
+    setTimeout(() => {
+      const item = document.createElement('li');
+      item.textContent = 'Arrival scan';
+      document.querySelector('#feed').append(item);
+    }, 20);
+  });
+</script>
+""",
     "/batch.json": """["Arrival scan"]""",
     "/xhr-scroll.html": """<!doctype html>
 <title>XHR feed</title>
@@ -457,6 +624,115 @@ def test_map_context_renders_filter_and_sort_actions(monkeypatch):
     assert "select 'select#sort' on https://shop.test/catalog" in text
     assert "'price-asc'='Price: low to high'" in text
     assert "url None" not in text
+
+
+def test_visible_risky_button_text_inside_form_excludes_select(base, page):
+    digest = crawl.visit(page, crawl.Recorder(page), f"{base}/risky-buttons.html")
+    controls = {control["id"]: control for control in digest["select_controls"]}
+    assert "controlSafe" in controls
+    for control_id in ("control1", "control2", "control3", "control4", "control5"):
+        assert control_id not in controls
+
+
+def test_login_urls_and_bot_challenge_pages_never_publish_select_controls(base, page):
+    digest = crawl.visit(page, crawl.Recorder(page), f"{base}/login")
+    assert digest["title"] == "Welcome"
+    assert digest["select_controls"] == []
+
+    digest = crawl.visit(page, crawl.Recorder(page), f"{base}/bot-challenge.html")
+    assert digest["select_controls"] == []
+
+    for path in ("/login", "/signin", "/auth"):
+        assert crawl._select_controls_blocked({"url": f"https://shop.test{path}", "title": "Welcome"}, 200)
+        pg = _control_page(f"https://shop.test{path}", [_control("select#category")])
+        mapped = nollm_map.site_actions({"pages": [pg]}, [], log=lambda _: None)
+        assert not any(action["kind"] in ("filter", "sort") for action in mapped["actions"])
+
+    challenge = _control_page("https://shop.test/catalog", [_control("select#category")])
+    challenge["title"] = "Just a moment"
+    mapped = nollm_map.site_actions({"pages": [challenge]}, [], log=lambda _: None)
+    assert not any(action["kind"] in ("filter", "sort") for action in mapped["actions"])
+
+
+def test_embedded_email_and_token_option_text_is_rejected_before_capture(base, page):
+    digest = crawl.visit(page, crawl.Recorder(page), f"{base}/embedded-private-options.html")
+    assert digest["select_controls"] == []
+    leaked = json.dumps(digest)
+    for secret in ("team@example.test", "abcdef.ghijkl.mnopqr", "sk_live_0123456789abcdef",
+                   "abcdef0123456789abcdef01"):
+        assert secret not in leaked
+    for option in (
+        {"value": "blue", "label": "Blue (team@example.test)"},
+        {"value": "prefix abcdef.ghijkl.mnopqr suffix", "label": "Tokenized"},
+        {"value": "prefix sk_live_0123456789abcdef suffix", "label": "Secret bearing"},
+        {"value": "prefix abcdef0123456789abcdef01 suffix", "label": "Opaque token"},
+    ):
+        assert nollm_map._private_option(option)
+
+
+def test_unrelated_static_group_does_not_hide_structural_scroll_growth(base, page):
+    digest = crawl.visit(page, crawl.Recorder(page), f"{base}/static-group-scroll.html")
+    feed = next(group for group in digest["item_groups"] if group["sample_text"] == "First row")
+    assert feed["count"] == 3
+    assert digest["scroll_discovery"]["changed"] is True
+    assert digest["scroll_discovery"]["new_items"] == 1
+
+
+def test_scroll_guard_remains_active_for_delayed_posts_and_navigation(base, page):
+    GET_PATHS.clear()
+    POST_PATHS.clear()
+    url = f"{base}/delayed-hostile-scroll.html"
+    digest = crawl.visit(page, crawl.Recorder(page), url)
+    assert digest["scroll_discovery"]["changed"] is True
+    page.wait_for_timeout(300)
+    assert page.url != f"{base}/delayed-navigated.html"
+    assert POST_PATHS == []
+    assert "/delayed-navigated.html" not in GET_PATHS
+    aborted = digest["scroll_discovery"].get("aborted_requests", [])
+    assert any(request["method"] == "POST" and request["url"].endswith("/delayed-post") for request in aborted)
+    assert any(request["navigation"] and request["url"].endswith("/delayed-navigated.html") for request in aborted)
+
+
+def test_crawl_browser_context_blocks_service_workers():
+    assert crawl._browser_context_kwargs()["service_workers"] == "block"
+
+
+def test_effective_disabled_state_includes_fieldset_and_optgroup(base, page):
+    digest = crawl.visit(page, crawl.Recorder(page), f"{base}/disabled-controls.html")
+    controls = {control["id"]: control for control in digest["select_controls"]}
+    assert "fieldsetDisabled" not in controls
+    assert "optgroupControl" in controls
+    values = [option["value"] for option in controls["optgroupControl"]["options"]]
+    assert values == ["", "parts"]
+
+
+def test_map_context_preserves_exact_executable_option_values(monkeypatch):
+    monkeypatch.setattr(scriptgen.lookup, "search", lambda *args, **kwargs: ([], 0.0))
+    monkeypatch.setattr(scriptgen.lookup, "search_pages", lambda *args, **kwargs: ([], 0.0))
+    exact_value = "  keep  multiple   spaces plus a very very very long executable value  "
+    normalized = " ".join(exact_value.split())
+    action = {"name": "filter_category", "kind": "filter", "description": "client-side filter control 'Category'",
+              "control_selector": "select#category", "input_selector": "select#category",
+              "page_url": "https://shop.test/catalog",
+              "params": [{"name": "category", "type": "select", "options": [
+                  {"value": exact_value, "label": "A human readable label that is also quite long"},
+                  {"value": "tools", "label": "Tools"},
+              ]}]}
+    m = {"site": "shop.test", "base_url": "https://shop.test/", "templates": [], "connectors": [],
+         "site_actions": [action], "pages": []}
+    text = scriptgen.map_context(m, "filter tools", "https://shop.test/")
+    assert repr(exact_value) in text
+    assert repr(normalized) not in text
+    assert exact_value[:31] + "…" not in text
+
+
+def test_probe_forms_still_work_after_scroll_guarded_mapping_page(base, page):
+    digest = crawl.visit(page, crawl.Recorder(page), f"{base}/search-scroll.html")
+    assert digest["scroll_discovery"]["changed"] is True
+    probes = crawl.probe_forms(page, crawl.Recorder(page), digest, ["wrench"])
+    assert len(probes) == 1
+    assert "error" not in probes[0]
+    assert probes[0]["landed_url"].startswith(f"{base}/search-scroll.html")
 
 
 def test_zero_scroll_wait_skips_wait_for_function_and_wait_is_clamped(base, page, monkeypatch):

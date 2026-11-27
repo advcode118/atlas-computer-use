@@ -12,7 +12,7 @@ from urllib.robotparser import RobotFileParser
 
 from playwright.sync_api import sync_playwright
 
-from .auth import ctx_kwargs, logged_out
+from .auth import LOGIN_URL, ctx_kwargs, logged_out
 from .siteprobe import verdict as site_verdict
 
 DIGEST_JS = (Path(__file__).parent / "digest.js").read_text(encoding="utf-8")
@@ -139,6 +139,20 @@ class Recorder:
         return out
 
 
+def _browser_context_kwargs() -> dict:
+    return {
+        "user_agent": UA,
+        "viewport": {"width": 1280, "height": 900},
+        **ctx_kwargs(),
+        "service_workers": "block",
+    }
+
+
+def _select_controls_blocked(digest: dict, status: int | None) -> bool:
+    path = urlparse(digest.get("url", "")).path or "/"
+    return bool(LOGIN_URL.search(path)) or site_verdict(status, digest.get("title", "")) == "bot_challenge"
+
+
 def _item_selectors(digest: dict) -> list[str]:
     out = []
     for group in digest.get("item_groups") or []:
@@ -184,30 +198,25 @@ def _scroll_discovery(page, digest: dict, resp, url: str) -> tuple[bool, dict]:
             if request.method != "GET" or navigation:
                 if len(aborted) < 10:
                     aborted.append({"method": request.method, "url": request.url[:160], "navigation": navigation})
+                meta["aborted_requests"] = aborted
                 route.abort()
             else:
                 route.fallback()
 
         page.route("**/*", guard)
-        try:
-            page.evaluate(SCROLL_TO_BOTTOM_JS)
-            if wait_ms > 0:
-                try:
-                    page.wait_for_function(SCROLL_CHANGED_JS, arg={
-                        "counts": before["item_counts"], "items": before["items"],
-                        "selectors": selectors, "useItems": not selectors,
-                    }, timeout=wait_ms)
-                except Exception:
-                    pass
-            after = page.evaluate(SCROLL_STATE_JS, selectors)
-        finally:
+        page.evaluate(SCROLL_TO_BOTTOM_JS)
+        if wait_ms > 0:
             try:
-                page.unroute("**/*", guard)
+                page.wait_for_function(SCROLL_CHANGED_JS, arg={
+                    "counts": before["item_counts"], "items": before["items"],
+                    "selectors": selectors, "useItems": True,
+                }, timeout=wait_ms)
             except Exception:
                 pass
+        after = page.evaluate(SCROLL_STATE_JS, selectors)
         deltas = [max(0, a - b) for a, b in zip(after["item_counts"], before["item_counts"])]
         structural_delta = max(0, after["items"] - before["items"])
-        new_items = max(deltas or [0]) if selectors else structural_delta
+        new_items = max(deltas + [structural_delta])
         changed = new_items > 0
         if aborted:
             meta["aborted_requests"] = aborted
@@ -233,8 +242,11 @@ def visit(page, rec: Recorder, url: str) -> dict:
     changed, scroll_meta = _scroll_discovery(page, d, resp, url)
     if changed:
         d = page.evaluate(DIGEST_JS)
+    status = resp.status if resp else None
+    if _select_controls_blocked(d, status):
+        d["select_controls"] = []
     d["scroll_discovery"] = scroll_meta
-    d["status"] = resp.status if resp else None
+    d["status"] = status
     d["requested_url"] = url
     d["load_s"] = round(time.perf_counter() - t0, 2)
     d["network"] = rec.drain()
@@ -266,24 +278,43 @@ def probe_forms(page, rec: Recorder, digest: dict, terms: list[str]) -> list[dic
 
 
 def _probe_one(page, rec, digest, form, inp, term):
-    if True:
+    probe_context = None
+    try:
+        probe_page = page.context.new_page()
+    except Exception:
+        browser = page.context.browser
+        if browser is None:
+            raise
+        probe_context = browser.new_context(**_browser_context_kwargs())
+        probe_page = probe_context.new_page()
+    probe_rec = Recorder(probe_page)
+    try:
+        probe_page.goto(digest["url"], wait_until="domcontentloaded", timeout=30000)
+        probe_rec.drain()
+        probe_page.click(inp["sel"], timeout=5000)
+        probe_page.wait_for_timeout(600)  # some sites swap the input for a widget on focus; type into whatever has focus
+        probe_page.keyboard.type(term, delay=90)
+        probe_page.wait_for_timeout(1800)
+        typing = probe_rec.drain()
+        focused = probe_page.evaluate(r"() => { const a = document.activeElement; return a ? a.tagName.toLowerCase() + (a.id ? '#' + a.id : '') + (a.className && typeof a.className === 'string' ? '.' + a.className.trim().split(/\s+/).join('.') : '') : null; }")
+        probe_page.keyboard.press("Enter")
+        probe_page.wait_for_load_state("domcontentloaded", timeout=15000)
+        probe_page.wait_for_timeout(800)
+        return {"form_sel": form["sel"], "input_sel": inp["sel"], "input_name": inp["name"],
+                "action": form["action"], "term": term, "focused_after_click": focused, "typing_requests": typing,
+                "landed_url": probe_page.url, "submit_requests": probe_rec.drain()}
+    except Exception as e:
+        return {"form_sel": form["sel"], "input_sel": inp["sel"], "term": term, "error": str(e)[:200]}
+    finally:
         try:
-            page.goto(digest["url"], wait_until="domcontentloaded", timeout=30000)
-            rec.drain()
-            page.click(inp["sel"], timeout=5000)
-            page.wait_for_timeout(600)  # some sites swap the input for a widget on focus; type into whatever has focus
-            page.keyboard.type(term, delay=90)
-            page.wait_for_timeout(1800)
-            typing = rec.drain()
-            focused = page.evaluate(r"() => { const a = document.activeElement; return a ? a.tagName.toLowerCase() + (a.id ? '#' + a.id : '') + (a.className && typeof a.className === 'string' ? '.' + a.className.trim().split(/\s+/).join('.') : '') : null; }")
-            page.keyboard.press("Enter")
-            page.wait_for_load_state("domcontentloaded", timeout=15000)
-            page.wait_for_timeout(800)
-            return {"form_sel": form["sel"], "input_sel": inp["sel"], "input_name": inp["name"],
-                    "action": form["action"], "term": term, "focused_after_click": focused, "typing_requests": typing,
-                    "landed_url": page.url, "submit_requests": rec.drain()}
-        except Exception as e:
-            return {"form_sel": form["sel"], "input_sel": inp["sel"], "term": term, "error": str(e)[:200]}
+            probe_page.close()
+        except Exception:
+            pass
+        if probe_context:
+            try:
+                probe_context.close()
+            except Exception:
+                pass
 
 
 class Robots:
@@ -347,7 +378,7 @@ def crawl(site: str, cfg: dict, log=print) -> dict:
             # Fresh context per page: session state (e.g. "recently viewed" strips) must not leak into the map.
             if ctx:
                 ctx.close()
-            ctx = browser.new_context(user_agent=UA, viewport={"width": 1280, "height": 900}, **ctx_kwargs())
+            ctx = browser.new_context(**_browser_context_kwargs())
             page = ctx.new_page()
             rec = Recorder(page)
             # Prefer the URL whose shape we've seen least: spreads the crawl over page kinds.
@@ -389,7 +420,7 @@ def crawl(site: str, cfg: dict, log=print) -> dict:
             u = pr.get("landed_url")
             if u and u not in seen_urls and robots.allowed(u):
                 ctx.close()
-                ctx = browser.new_context(user_agent=UA, viewport={"width": 1280, "height": 900}, **ctx_kwargs())
+                ctx = browser.new_context(**_browser_context_kwargs())
                 page = ctx.new_page()
                 rec = Recorder(page)
                 try:

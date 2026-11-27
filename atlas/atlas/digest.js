@@ -170,6 +170,25 @@
   }
   out.text_leaves = leaves;
 
+  const emailish = (x) => /[A-Z0-9._%+-]+@[A-Z0-9.-]+\.[A-Z]{2,}/i.test(x || '');
+  const tokenish = (x) => /[A-Za-z0-9_-]{6,}\.[A-Za-z0-9_-]{6,}\.[A-Za-z0-9_-]{6,}/.test(x || '');
+  const secretish = (x) => /\b(?:(?:sk|pk|xox[baprs]?|ghp|github_pat|bearer|token|apikey|api key)[-_ ][a-z0-9_-]{8,}|(?:akia|asia)[a-z0-9]{12,})/i.test(x || '');
+  const opaqueCandidate = (s) => {
+    if (s.length < 24 || new Set(s).size < 8) return false;
+    if (/^[a-f0-9-]{24,}$/i.test(s)) return true;
+    if (s.length < 32 || !/^[A-Za-z0-9+/_-]{32,}={0,2}$/.test(s)) return false;
+    const variety = [/[a-z]/, /[A-Z]/, /\d/].filter((rx) => rx.test(s)).length;
+    return variety >= 2 || (s.length >= 40 && !s.includes('-') && !s.includes('_'));
+  };
+  const opaqueish = (x) => {
+    const s = (x || '').trim();
+    if (!s) return false;
+    if (/^\d{9,}$/.test(s)) return true;
+    return (s.match(/[A-Za-z0-9+/_-]{24,}={0,2}/g) || []).some(opaqueCandidate);
+  };
+  const accountish = (x) => /^(acct|account|user|customer|client|member|payment|card|billing|shipping)(?:[-_ :]?(?:id|number|no))?[-_ :]?[a-z0-9]{3,}$/i.test((x || '').trim());
+  const privateOption = (o) => [o.value || '', o.text || ''].some((x) => emailish(x) || tokenish(x) || secretish(x) || opaqueish(x) || accountish(x));
+
   // Forms (GET forms are safe to probe; POST forms are never submitted by the mapper).
   // Forms. Many demo/SPA pages put inputs in a <div>, not a <form>: treat main as a pseudo-form if it has 2+ inputs outside forms.
   const formEls = [...document.querySelectorAll('form')].filter((f) => vis(f));
@@ -215,7 +234,7 @@
     && dayCells(e) >= 28 && dayCells(e) <= 45;
   const widgetOf = (i) => {
     if (i.tagName === 'SELECT') {
-      const ph = [...i.options].find((o) => o.disabled && (o.selected || o.hidden));
+      const ph = [...i.options].find((o) => o.matches(':disabled') && (o.selected || o.hidden));
       return ph ? {kind: 'select', placeholder: cut(ph.text, 20)} : null;
     }
     if (i.readOnly && !['hidden', 'checkbox', 'radio', 'submit', 'button'].includes(i.type)) {
@@ -238,7 +257,7 @@
       sel: uniq(i), visible: vis(i), name: i.name || '', id: i.id || '', type: i.type || i.tagName.toLowerCase(), placeholder: i.placeholder || '', aria: i.getAttribute('aria-label') || '',
       label: labelOf(i),
       value: (i.type === 'radio' || i.type === 'checkbox') ? (i.value || '') : '',
-      options: i.tagName === 'SELECT' ? [...i.options].filter((o) => !(o.disabled && o.hidden)).slice(0, 15).map((o) => cut(o.text, 30) + (o.disabled ? ' (disabled)' : '')) : undefined,
+      options: i.tagName === 'SELECT' && ![...i.options].some(privateOption) ? [...i.options].filter((o) => !(o.matches(':disabled') && o.hidden)).slice(0, 15).map((o) => cut(o.text, 30) + (o.matches(':disabled') ? ' (disabled)' : '')) : undefined,
       readonly: !!i.readOnly, widget: widgetOf(i) })),
     hidden: [...f.querySelectorAll('input[type=hidden]')].slice(0, 6).map((i) => [i.name, cut(i.value || '', 30)]),
     ...((b) => ({ submit: b ? uniq(b) : null, submit_text: b ? cut(txt(b) || b.value || '', 30) : null }))(submitOf(f)),
@@ -255,10 +274,18 @@
     return controls;
   };
   const strictSubmit = (f) => controlsOf(f).some((b) => ['submit', 'image'].includes(b.type));
+  const riskyButtonLabel = (c) => {
+    const type = (c.type || '').toLowerCase();
+    const buttonish = c.tagName === 'BUTTON' || (c.tagName === 'INPUT' && ['button', 'submit', 'image', 'reset'].includes(type));
+    if (!buttonish || !vis(c)) return false;
+    const label = [c.innerText, c.textContent, c.value, c.getAttribute('aria-label')].filter(Boolean).join(' ');
+    return /\b(checkout|purchase|pay|payment|order|delete)\b/.test(normWords(label));
+  };
   const riskyForm = (f) => {
     if (!f) return false;
     if ((f.getAttribute('method') || 'get').toLowerCase() !== 'get') return true;
     if (strictSubmit(f)) return true;  // ordinary mapped forms already own these controls
+    if (controlsOf(f).some(riskyButtonLabel)) return true;
     const bits = [f.id, f.name, f.getAttribute('action'), f.getAttribute('aria-label'), typeof f.className === 'string' ? f.className : ''];
     for (const c of controlsOf(f)) bits.push(c.name, c.id, c.type, c.getAttribute('aria-label'));
     return /\b(checkout|payment|card|billing|shipping|login|log in|signin|sign in|commit|password|passwd|auth|authentication|credential)\b/.test(normWords(bits.join(' ')));
@@ -278,28 +305,16 @@
     return loginChallengeText(bits.join(' '));
   });
   const headingText = [...document.querySelectorAll('h1, h2, h3, [role=heading]')].slice(0, 12).map(txt).join(' ');
+  const loginUrl = /\/(log-?in|sign-?in|signin|login|auth|sso)(\/|$|\?|\.)/i.test(location.pathname);
+  const challengeTitle = /just a moment|robot challenge|attention required|access denied|are you a robot|checking your browser|verify you are human|captcha|ddos protection|request blocked/i.test(document.title || '');
   const loginPage = !!document.querySelector('input[type=password]') || loginishForm || loginChallengeText(document.title + ' ' + headingText);
-  const emailish = (x) => /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test((x || '').trim());
-  const tokenish = (x) => /^[A-Za-z0-9_-]{6,}\.[A-Za-z0-9_-]{6,}\.[A-Za-z0-9_-]{6,}$/.test((x || '').trim());
-  const secretish = (x) => /^(?:(?:sk|pk|xox[baprs]?|ghp|github_pat|bearer|token|apikey|api key)[-_ ][a-z0-9_-]{8,}|(?:akia|asia)[a-z0-9]{12,})$/i.test((x || '').trim());
-  const opaqueish = (x) => {
-    const s = (x || '').trim();
-    if (!s || /\s/.test(s)) return false;
-    if (/^\d{9,}$/.test(s)) return true;
-    if (s.length < 24 || new Set(s).size < 8) return false;
-    if (/^[a-f0-9-]{24,}$/i.test(s)) return true;
-    if (!/^[A-Za-z0-9+/_-]{32,}={0,2}$/.test(s)) return false;
-    const variety = [/[a-z]/, /[A-Z]/, /\d/].filter((rx) => rx.test(s)).length;
-    return variety >= 2 || (s.length >= 40 && !s.includes('-') && !s.includes('_'));
-  };
-  const accountish = (x) => /^(acct|account|user|customer|client|member|payment|card|billing|shipping)(?:[-_ :]?(?:id|number|no))?[-_ :]?[a-z0-9]{3,}$/i.test((x || '').trim());
-  const privateOption = (o) => [o.value || '', o.text || ''].some((x) => emailish(x) || tokenish(x) || secretish(x) || opaqueish(x) || accountish(x));
-  const exactOptions = (s) => [...s.options].filter((o) => !o.disabled).map((o) => {
+  const suppressSelectControls = loginPage || loginUrl || challengeTitle;
+  const exactOptions = (s) => [...s.options].filter((o) => !o.matches(':disabled')).map((o) => {
     const value = o.value || '';
     return value.length <= 64 ? { value, label: cut(o.text || '', 40) } : null;
   }).filter(Boolean).slice(0, 15);
-  out.select_controls = loginPage ? [] : [...document.querySelectorAll('select')].map((s) => {
-    if (!vis(s) || s.disabled) return null;
+  out.select_controls = suppressSelectControls ? [] : [...document.querySelectorAll('select')].map((s) => {
+    if (!vis(s) || s.matches(':disabled')) return null;
     if (ownerForms(s).some(riskyForm)) return null;
     const label = labelOf(s);
     const hint = [s.name, s.id, s.getAttribute('aria-label'), label, typeof s.className === 'string' ? s.className : ''].join(' ');

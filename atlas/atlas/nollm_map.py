@@ -16,6 +16,8 @@ from pathlib import Path
 from urllib.parse import quote_plus, urlparse
 
 from . import agents, llm, mapper, store
+from .auth import LOGIN_URL
+from .siteprobe import verdict as site_verdict
 from .sites import registrable
 
 MODEL_TAG = "none (deterministic)"
@@ -24,11 +26,11 @@ SENSITIVE_CONTROL = re.compile(
     r"\b(password|passwd|passphrase|credential|secret|token|otp|2fa|auth|authentication|authorization|login|log in|"
     r"signin|sign in|api key|apikey|payment|card|billing|shipping|checkout|account)\b")
 LOGIN_CHALLENGE = re.compile(r"\b(login|log in|signin|sign in|auth|authentication|authorization|challenge|captcha)\b")
-EMAIL_VALUE = re.compile(r"^[^\s@]+@[^\s@]+\.[^\s@]+$")
-TOKEN_VALUE = re.compile(r"^[A-Za-z0-9_-]{6,}\.[A-Za-z0-9_-]{6,}\.[A-Za-z0-9_-]{6,}$")
+EMAIL_VALUE = re.compile(r"[A-Z0-9._%+-]+@[A-Z0-9.-]+\.[A-Z]{2,}", re.I)
+TOKEN_VALUE = re.compile(r"[A-Za-z0-9_-]{6,}\.[A-Za-z0-9_-]{6,}\.[A-Za-z0-9_-]{6,}")
 SECRET_VALUE = re.compile(
-    r"^(?:(?:sk|pk|xox[baprs]?|ghp|github_pat|bearer|token|apikey|api key)[-_ ][a-z0-9_-]{8,}"
-    r"|(?:akia|asia)[a-z0-9]{12,})$", re.I)
+    r"\b(?:(?:sk|pk|xox[baprs]?|ghp|github_pat|bearer|token|apikey|api key)[-_ ][a-z0-9_-]{8,}"
+    r"|(?:akia|asia)[a-z0-9]{12,})", re.I)
 ACCOUNT_IDENTIFIER = re.compile(
     r"^(acct|account|user|customer|client|member|payment|card|billing|shipping)"
     r"(?:[-_ :]?(?:id|number|no))?[-_ :]?[a-z0-9]{3,}$", re.I)
@@ -47,32 +49,40 @@ def _words(*parts) -> str:
     return re.sub(r"[^a-z0-9]+", " ", " ".join(_camel_spaced(p) for p in parts).lower()).strip()
 
 
-def _opaque_value(value) -> bool:
-    s = str(value or "").strip()
-    if not s or re.search(r"\s", s):
-        return False
-    if re.fullmatch(r"\d{9,}", s):
-        return True
+def _opaque_candidate(s: str) -> bool:
     if len(s) < 24 or len(set(s)) < 8:
         return False
     if re.fullmatch(r"[a-f0-9-]{24,}", s, re.I):
         return True
-    if not re.fullmatch(r"[A-Za-z0-9+/_-]{32,}={0,2}", s):
+    if len(s) < 32 or not re.fullmatch(r"[A-Za-z0-9+/_-]{32,}={0,2}", s):
         return False
     variety = sum(bool(re.search(rx, s)) for rx in (r"[a-z]", r"[A-Z]", r"\d"))
     return variety >= 2 or (len(s) >= 40 and "-" not in s and "_" not in s)
 
 
+def _opaque_value(value) -> bool:
+    s = str(value or "").strip()
+    if not s:
+        return False
+    if re.fullmatch(r"\d{9,}", s):
+        return True
+    return any(_opaque_candidate(m.group(0)) for m in re.finditer(r"[A-Za-z0-9+/_-]{24,}={0,2}", s))
+
+
 def _private_option(option: dict) -> bool:
     for value in (option.get("value"), option.get("label")):
         s = str(value or "").strip()
-        if (EMAIL_VALUE.fullmatch(s) or TOKEN_VALUE.fullmatch(s) or SECRET_VALUE.fullmatch(s)
+        if (EMAIL_VALUE.search(s) or TOKEN_VALUE.search(s) or SECRET_VALUE.search(s)
                 or ACCOUNT_IDENTIFIER.fullmatch(s) or _opaque_value(s)):
             return True
     return False
 
 
 def _login_or_challenge_page(page: dict) -> bool:
+    if LOGIN_URL.search(urlparse(page.get("url", "")).path or "/"):
+        return True
+    if site_verdict(page.get("status"), page.get("title", "")) == "bot_challenge":
+        return True
     headings = [h.get("text", "") for h in page.get("headings", [])[:12]]
     if LOGIN_CHALLENGE.search(_words(page.get("title"), *headings)):
         return True
