@@ -13,11 +13,13 @@ python -m eval.shape_eval --model gpt-6.1-sol [--phases A,B,C,D] [--tasks ids] [
 from __future__ import annotations
 
 import argparse
+import contextlib
 import json
 import os
 import shutil
 import statistics
 import sys
+import tempfile
 import threading
 import time
 from pathlib import Path
@@ -102,26 +104,184 @@ def run_one(task: dict, phase: str, model: str) -> dict:
             "ts": time.strftime("%Y-%m-%dT%H:%M:%S")}
 
 
+def row_key(row: dict) -> tuple:
+    return row.get("phase"), row.get("task_id")
+
+
+def done_keys(rows: list[dict]) -> set[tuple]:
+    """Rows safe to skip on resume. A provisional batch row was written before its match spend was settled."""
+    return {row_key(r) for r in rows if not r.get("provisional") and r.get("settled", True) is not False}
+
+
+def read_rows(out: Path) -> list[dict]:
+    if not out.exists():
+        return []
+    return [json.loads(line) for line in out.read_text(encoding="utf-8").splitlines() if line.strip()]
+
+
+@contextlib.contextmanager
+def _jsonl_lock(out: Path):
+    """Cross-process lock for read-modify-write and append operations on one results JSONL."""
+    out.parent.mkdir(parents=True, exist_ok=True)
+    path = str(out) + ".lock"
+    t0 = time.time()
+    while True:
+        try:
+            fd = os.open(path, os.O_CREAT | os.O_EXCL | os.O_WRONLY)
+            break
+        except FileExistsError:
+            try:
+                if time.time() - os.path.getmtime(path) > 60:
+                    os.remove(path)
+            except OSError:
+                pass
+            if time.time() - t0 > 120:
+                raise TimeoutError(f"results lock {out}")
+            time.sleep(0.05)
+    try:
+        yield
+    finally:
+        os.close(fd)
+        with contextlib.suppress(OSError):
+            os.remove(path)
+
+
+def _atomic_write(path: Path, text: str) -> None:
+    fd, tmp = tempfile.mkstemp(prefix=path.name + ".", suffix=".tmp", dir=path.parent)
+    try:
+        with os.fdopen(fd, "w", encoding="utf-8") as fh:
+            fh.write(text)
+        os.replace(tmp, path)
+    except BaseException:
+        with contextlib.suppress(OSError):
+            os.unlink(tmp)
+        raise
+
+
+def append_row(out: Path, row: dict) -> None:
+    with _jsonl_lock(out):
+        with out.open("a", encoding="utf-8") as fh:
+            fh.write(json.dumps(row, ensure_ascii=False) + "\n")
+
+
+def upsert_row(out: Path, row: dict) -> None:
+    """Append a row, replacing any earlier row with the same resume key (used when a provisional row is rerun)."""
+    key = row_key(row)
+    with _jsonl_lock(out):
+        merged, inserted = [], False
+        for old in read_rows(out):
+            if row_key(old) == key:
+                if not inserted:
+                    merged.append(row)
+                    inserted = True
+            else:
+                merged.append(old)
+        if not inserted:
+            merged.append(row)
+        _atomic_write(out, "".join(json.dumps(r, ensure_ascii=False) + "\n" for r in merged))
+
+
 def batch_phase(todo: list[dict], ph: str, model: str, concurrency: int, record, settled) -> None:
-    """One phase through solve_batch. Each row is written locally as it finishes (record(row, log=...)), so an
-    interrupted phase resumes without rerunning finished tasks. With ATLAS_MATCH_BATCH=1 a batch match call's $ is
-    only known once solve_batch has settled it: settled(rows) then gets the rows with their share."""
+    """One phase through solve_batch. Batch-match rows are provisional until solve_batch settles their match spend."""
     from atlas import batch
     from atlas.scriptgen import MATCH_BATCH_ON
     defer = MATCH_BATCH_ON()
-    rs = batch.solve_batch(todo, model, concurrency=concurrency, per_site=2,
-                           solve=lambda t: record(run_one(t, ph, model), log=not defer))
-    if defer:  # a crashed solve (spend cap, lost login) is not a row, as without batch matching
-        settled([{k: v for k, v in r.items() if k != "batch"} for r in rs if "phase" in r])
+
+    def solve(t):
+        row = run_one(t, ph, model)
+        if defer:
+            row = {**row, "provisional": True, "settled": False}
+        return record(row, log=not defer)
+
+    rs = batch.solve_batch(todo, model, concurrency=concurrency, per_site=2, solve=solve)
+    if defer:
+        final = _settled_rows(rs, todo, ph, model)
+        for row in final:
+            _patch_failure_bundle(row)
+        settled(final)
+
+
+def _settled_rows(rs: list[dict], todo: list[dict], ph: str, model: str) -> list[dict]:
+    out = []
+    for i, r in enumerate(rs):
+        if "phase" in r:
+            row = {k: v for k, v in r.items() if k not in ("batch", "provisional")}
+            row["settled"] = True
+            out.append(row)
+        elif r.get("batch") and (r.get("usd", 0.0) or r.get("llm_calls", 0)) and i < len(todo):
+            out.append(_batch_spend_row(todo[i], ph, model, r))
+    return out
+
+
+def _batch_spend_row(task: dict, ph: str, model: str, r: dict) -> dict:
+    """Bookkeeping for batch-match spend whose triggering task left no eval row (normally BudgetExceeded)."""
+    errs = r.get("errors") or []
+    budget = any("BudgetExceeded" in str(e) for e in errs)
+    b = r.get("batch") or {}
+    latency = round(b.get("end_s", 0.0) - b.get("start_s", 0.0), 2)
+    return {"phase": ph, "variant": task.get("variant"), "task_id": f"{task['id']}__batch_match_spend",
+            "base_id": task.get("base_id"), "kind": task.get("kind"), "site": task.get("site"), "model": model,
+            "path": "none", "verified": False, "correct": None, "false_accept": False, "answer": None,
+            "llm_calls": r.get("llm_calls", 0), "shots": 0, "usd": r.get("usd", 0.0), "latency_s": latency,
+            "timing_s": None, "cli_overhead_s": 0.0, "shape_key": None, "shape": None, "params": None,
+            "match": None, "match_batch_call": r.get("match_batch_call"), "shapes_seen": None, "errors": errs[-4:],
+            "grade_reason": "budget_exceeded" if budget else "batch_interrupted", "fault": "bookkeeping",
+            "external": None, "bookkeeping": "batch_match_spend", "parent_task_id": task["id"],
+            "budget_exceeded": budget, "wasted_usd": r.get("wasted_usd", 0.0), "settled": True,
+            "ts": time.strftime("%Y-%m-%dT%H:%M:%S")}
+
+
+def _patch_failure_bundle(row: dict) -> None:
+    if not BUNDLES or row.get("correct") is True:
+        return
+    from eval import bundles
+    path = bundles.bundle_path(BUNDLES["dir"], BUNDLES["run_id"], f"{row.get('phase')}_{row.get('task_id')}")
+    if not path.exists():
+        return
+    try:
+        b = json.loads(path.read_text(encoding="utf-8"))
+        b["atlas_spend"] = {"llm_calls": row.get("llm_calls", 0), "usd": row.get("usd", 0.0)}
+        _atomic_write(path, json.dumps(b, sort_keys=True, indent=2, ensure_ascii=False) + "\n")
+    except Exception as e:  # noqa: BLE001 - bundle bookkeeping must never break the eval
+        print(f"[bundles] warning: could not update settled spend for {row.get('task_id')!r}: "
+              f"{type(e).__name__}: {e}", file=sys.stderr)
 
 
 def resettle(rows: list[dict], new: list[dict], out: Path) -> None:
-    """Swaps settled rows in for their first write and rewrites the results file with them."""
-    by = {(r["phase"], r["task_id"]): r for r in new}
-    rows[:] = [by.get((r["phase"], r["task_id"]), r) for r in rows]
-    tmp = out.with_suffix(out.suffix + ".tmp")
-    tmp.write_text("".join(json.dumps(r, ensure_ascii=False) + "\n" for r in rows), encoding="utf-8")
-    tmp.replace(out)
+    """Swap settled rows in for their provisional writes, merging into the current file so concurrent --tasks
+    processes sharing it do not lose rows. Rows are keyed the same way resume keys them: (phase, task_id)."""
+    final = []
+    for r in new:
+        row = {k: v for k, v in r.items() if k != "provisional"}
+        row["settled"] = True
+        final.append(row)
+    by = {row_key(r): r for r in final}
+    with _jsonl_lock(out):
+        merged, seen, replaced = [], set(), set()
+        for row in read_rows(out):
+            key = row_key(row)
+            if key in by:
+                if key not in replaced:
+                    merged.append(by[key])
+                    replaced.add(key)
+                    seen.add(key)
+            elif key not in seen:
+                merged.append(row)
+                seen.add(key)
+        for row in rows:
+            key = row_key(row)
+            if key not in seen and key not in by:
+                merged.append(row)
+                seen.add(key)
+        for key, row in by.items():
+            if key not in replaced:
+                merged.append(row)
+                replaced.add(key)
+                seen.add(key)
+        _atomic_write(out, "".join(json.dumps(r, ensure_ascii=False) + "\n" for r in merged))
+    rows[:] = merged
+    for row in final:
+        _patch_failure_bundle(row)
 
 
 def _pct(xs, q):
@@ -131,6 +291,8 @@ def _pct(xs, q):
 
 def summarize(rows: list[dict]) -> str:
     from eval.fault import classify_rows
+    book = [r for r in rows if r.get("bookkeeping")]
+    rows = [r for r in rows if not r.get("bookkeeping")]
     classify_rows(rows)  # rows from before 21 Nov have no fault field: probe the site now
     L = ["Pass counts only tasks the site let us attempt: rows that failed because the site was down or challenged "
          "us (external) are left out of n. Every other failure is ours.", "",
@@ -153,6 +315,10 @@ def summarize(rows: list[dict]) -> str:
         for r in rs:
             for k, v in (r.get("timing_s") or {}).items():
                 tim.setdefault((ph, r["path"]), {}).setdefault(k, []).append(v)
+    if book:
+        L += ["", f"Batch bookkeeping rows (spend whose triggering task left no task row; not counted as task "
+                  f"outcomes): {len(book)} row(s), {sum(r.get('llm_calls', 0) for r in book):.2f} calls, "
+                  f"${sum(r.get('usd', 0.0) for r in book):.4f}."]
     L += ["", "Mean seconds per process step, by phase and reuse path (exec = script process wall time, of which "
           "browser_run is time inside the browser):", ""]
     keys = ["reuse_lookup", "match_llm", "map_context", "write_llm", "exec", "browser_run", "verify_llm", "store",
@@ -191,8 +357,8 @@ def main() -> None:
         fresh_store()
         out.unlink(missing_ok=True)
     store.DB = EVAL_DB
-    rows = [json.loads(l) for l in out.read_text(encoding="utf-8").splitlines() if l.strip()] if out.exists() else []
-    done = {(r["phase"], r["task_id"]) for r in rows}
+    rows = read_rows(out)
+    done = done_keys(rows)
     ids = set(a.tasks.split(",")) if a.tasks else None
     spent = llm.claude_spent if a.model.startswith("claude-") else llm.spent
     if a.model.startswith("claude-"):
@@ -206,9 +372,22 @@ def main() -> None:
 
     def record(row, log=True):
         with lock:
-            rows.append(row)
-            with out.open("a", encoding="utf-8") as fh:
-                fh.write(json.dumps(row, ensure_ascii=False) + "\n")
+            key = row_key(row)
+            if any(row_key(old) == key for old in rows):
+                replaced = False
+                updated = []
+                for old in rows:
+                    if row_key(old) == key:
+                        if not replaced:
+                            updated.append(row)
+                            replaced = True
+                    else:
+                        updated.append(old)
+                rows[:] = updated
+                upsert_row(out, row)
+            else:
+                rows.append(row)
+                append_row(out, row)
             if log:
                 store.log_run_opt_in(row)
             mark = {True: "OK ", False: "BAD", None: " --"}[row["correct"]] + ("  FALSE-ACCEPT" if row["false_accept"] else "")
@@ -239,14 +418,7 @@ def main() -> None:
             if spent() - start_spent >= a.max_usd:
                 print(f"STOP: run spent ${spent() - start_spent:.4f} >= ${a.max_usd}", flush=True)
                 break
-            row = run_one(t, ph, a.model)
-            rows.append(row)
-            with out.open("a", encoding="utf-8") as fh:
-                fh.write(json.dumps(row, ensure_ascii=False) + "\n")
-            store.log_run_opt_in(row)  # ATLAS_RUN_TAG=<tag>: also a row in the store's runs table
-            mark ={True: "OK ", False: "BAD", None: " --"}[row["correct"]] + ("  FALSE-ACCEPT" if row["false_accept"] else "")
-            print(f"  {ph} {mark} {t['id']:<40} {row['path']:<6} {row['llm_calls']} calls ${row['usd']:.4f} "
-                  f"{row['latency_s']}s {str(row['answer'])[:40]!r}", flush=True)
+            record(run_one(t, ph, a.model))  # ATLAS_RUN_TAG=<tag>: also a row in the store's runs table
         else:
             walls[ph] = round(time.perf_counter() - t_ph, 1)
             print(f"phase {ph} done in {walls[ph]:.0f}s", flush=True)

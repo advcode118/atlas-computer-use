@@ -270,6 +270,98 @@ def test_shape_eval_resettle_rewrites_the_first_write(tmp_path):
     assert got == rows and [r["usd"] for r in got] == [1.0, 0.007]
 
 
+def test_concurrent_resettle_preserves_other_process_rows(tmp_path):
+    """Another --tasks process may have appended to the same JSONL after this process loaded it: resettle must
+    update only its own rows in the current file, never rewrite the file from this process's stale memory."""
+    from eval import shape_eval
+    out = tmp_path / "r.jsonl"
+    own0 = {"phase": "A", "task_id": "own", "usd": 0.005, "settled": False}
+    other = {"phase": "A", "task_id": "other", "usd": 0.004, "settled": True}
+    rows = [dict(own0)]  # this process's memory, loaded before the other process appended
+    out.write_text(json.dumps(own0) + "\n" + json.dumps(other) + "\n", encoding="utf-8")
+    shape_eval.resettle(rows, [{"phase": "A", "task_id": "own", "usd": 0.007, "settled": True}], out)
+    got = [json.loads(line) for line in out.read_text(encoding="utf-8").splitlines()]
+    by = {(r["phase"], r["task_id"]): r for r in got}
+    assert by[("A", "own")]["usd"] == 0.007 and by[("A", "other")] == other
+
+
+def test_resume_does_not_treat_provisional_row_as_final(tmp_path):
+    """A row written before batch settlement is not a completed task on resume; final and legacy rows are."""
+    from eval import shape_eval
+    rows = [{"phase": "A", "task_id": "legacy-final"},
+            {"phase": "A", "task_id": "settled-final", "settled": True},
+            {"phase": "A", "task_id": "provisional", "settled": False},
+            {"phase": "A", "task_id": "old-provisional", "provisional": True}]
+    assert shape_eval.done_keys(rows) == {("A", "legacy-final"), ("A", "settled-final")}
+    out = tmp_path / "r.jsonl"
+    stale = {"phase": "A", "task_id": "rerun", "settled": False, "usd": 0.005}
+    other = {"phase": "A", "task_id": "other", "settled": True, "usd": 0.004}
+    out.write_text(json.dumps(stale) + "\n" + json.dumps(other) + "\n", encoding="utf-8")
+    final = {"phase": "A", "task_id": "rerun", "settled": True, "usd": 0.0}
+    shape_eval.upsert_row(out, final)
+    assert [json.loads(line) for line in out.read_text(encoding="utf-8").splitlines()] == [final, other]
+
+
+def test_unused_match_spend_recorded_when_trigger_hits_budget_exceeded(world, monkeypatch):
+    """If the task that triggered an unused batch match hits the spend cap, the paid match call still becomes an
+    explicit bookkeeping row (not a normal failed task row, and not invisible eval spend)."""
+    from atlas import llm
+    from eval import shape_eval
+    world.seed()
+    _batch_on(monkeypatch)
+    task = {**world.task("How much is 'Soumission' to buy?", "trigger"), "variant": "original",
+            "base_id": "trigger", "kind": "value"}
+
+    def capped(*a, **k):
+        raise llm.BudgetExceeded("cap")
+
+    monkeypatch.setattr(shape_eval, "run_one", capped)
+    settled = []
+    shape_eval.batch_phase([task], "A", "fake", 1, lambda r, log=True: r, settled.extend)
+    assert world.calls == ["match_batch"] and len(settled) == 1
+    row = settled[0]
+    assert row["bookkeeping"] == "batch_match_spend" and row["parent_task_id"] == "trigger"
+    assert row["task_id"] != "trigger" and row["budget_exceeded"] is True and row["settled"] is True
+    assert row["usd"] == pytest.approx(0.002) and row["llm_calls"] == pytest.approx(1)
+    assert row["correct"] is None and row["fault"] == "bookkeeping"
+    assert "not counted as task outcomes" in shape_eval.summarize(settled)
+
+
+def test_failure_bundle_reflects_settled_batch_spend(world, tmp_path, monkeypatch):
+    """A failure bundle is written before batch settlement; resettle patches its spend to the final row's spend."""
+    import eval.dev3
+    import eval.fault
+    from eval import bundles, shape_eval
+    world.seed()
+    _batch_on(monkeypatch)
+    monkeypatch.setattr(eval.dev3, "grade", lambda task, r: {"pass": False, "reason": "fake failure"})
+    monkeypatch.setattr(eval.fault, "fault_of", lambda task, r, ok: ("ours", None))
+    monkeypatch.setattr(shape_eval, "BUNDLES", {"dir": str(tmp_path / "bundles"), "run_id": "run"})
+    k1 = next(s["key"] for s in store.shapes_for(SITE) if s["shape"].startswith("price"))
+    world.match = {"key": k1, "params": {"title": "Soumission"}}
+    task = {**world.task("How much is 'Soumission' to buy?", "t"), "variant": "original", "base_id": "t",
+            "kind": "value"}
+    settled = []
+    shape_eval.batch_phase([task], "B", "fake", 1, lambda r, log=True: r, settled.extend)
+    assert len(settled) == 1 and settled[0]["usd"] == pytest.approx(0.007)
+    path = bundles.bundle_path(tmp_path / "bundles", "run", "B_t")
+    spend = json.loads(path.read_text(encoding="utf-8"))["atlas_spend"]
+    assert spend == {"llm_calls": settled[0]["llm_calls"], "usd": settled[0]["usd"]}
+
+
+def test_settled_shares_preserve_exact_usd_and_call_totals():
+    """60 consumers of one $0.002 call must still settle to exactly $0.002 and exactly 1 call in aggregate."""
+    from decimal import Decimal
+    bm = sg.BatchMatches()
+    bm.calls.append({"usd": 0.002, "latency_s": 0.1, "n": 60, "by": None})
+    rs = [{"match_batch_call": 0, "usd": 0.0, "llm_calls": 0.0} for _ in range(60)]
+    bm.settle(rs)
+    assert sum(Decimal(str(r["usd"])) for r in rs) == Decimal("0.002")
+    assert sum(Decimal(str(r["llm_calls"])) for r in rs) == Decimal("1")
+    assert rs[0]["usd"] == pytest.approx(0.000053) and rs[0]["llm_calls"] == pytest.approx(0.056)
+    assert all(r["usd"] == pytest.approx(0.000033) and r["llm_calls"] == pytest.approx(0.016) for r in rs[1:])
+
+
 # --- 2. speculative overlap ---------------------------------------------------------------------------------------
 
 def test_spec_guess_needs_every_example_value_in_the_task():

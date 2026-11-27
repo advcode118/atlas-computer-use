@@ -996,11 +996,21 @@ class BatchMatches:
                 users.setdefault(r["match_batch_call"], []).append(r)
         for cid, c in enumerate(self.calls):
             who = users.get(cid) or ([results[c["by"]]] if c["by"] is not None and results[c["by"]] else [])
-            for r in who:
-                r["usd"] = round(r.get("usd", 0.0) + c["usd"] / len(who), 6)
-                r["llm_calls"] = round(r.get("llm_calls", 0) + 1 / len(who), 3)
+            usd_shares = _split_units(c["usd"], 1_000_000, len(who))
+            call_shares = _split_units(1.0, 1_000, len(who))
+            for r, usd_share, call_share in zip(who, usd_shares, call_shares):
+                r["usd"] = round(r.get("usd", 0.0) + usd_share, 6)
+                r["llm_calls"] = round(r.get("llm_calls", 0) + call_share, 3)
                 if cid not in users:
                     r["wasted_usd"] = round(r.get("wasted_usd", 0.0) + c["usd"], 6)
+
+
+def _split_units(total: float, scale: int, n: int) -> list[float]:
+    if n <= 0:
+        return []
+    units = int(round(total * scale))
+    base, remainder = divmod(units, n)
+    return [(base + (remainder if i == 0 else 0)) / scale for i in range(n)]
 
 
 BATCH_MATCHES: contextvars.ContextVar[BatchMatches | None] = contextvars.ContextVar("batch_matches", default=None)
