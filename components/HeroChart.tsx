@@ -127,16 +127,16 @@ export function HeroChart({ hero }: HeroChartProps) {
               </div>
 
               {/* Track + animated bar */}
-              <div className="relative flex h-[30px] items-center overflow-hidden rounded-full bg-bg/85 sm:order-2">
+              <div className="relative flex min-h-[30px] flex-wrap items-center overflow-hidden rounded-full bg-bg/85 sm:order-2">
                 <div
-                  className={`d8-bar-fill h-full shrink-0 rounded-full ${
+                  className={`d8-bar-fill h-[30px] shrink-0 rounded-full ${
                     row.isRepeat ? "min-w-[28px] bg-copper" : "bg-baseline"
                   }`}
                   style={{ width: `${widthPct}%` }}
                   aria-hidden="true"
                 />
                 {row.isRepeat && showWinBadge ? (
-                  <span className="ml-2.5 truncate pr-2 text-xs font-semibold text-copper-soft">
+                  <span className="ml-2.5 min-w-0 max-w-full whitespace-normal break-words py-1 pr-2 text-xs font-semibold leading-tight text-copper-soft">
                     {winBadgeText}
                   </span>
                 ) : null}

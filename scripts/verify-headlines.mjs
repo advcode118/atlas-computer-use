@@ -16,6 +16,21 @@ const text = (markup) => markup
   .replace(/<[^>]*>/g, " ")
   .replace(/\s+/g, " ")
   .trim();
+function extractScenarioCard(markup, scenarioId) {
+  const startRe = new RegExp(`<div\\b[^>]*data-break-even-scenario="${scenarioId}"[^>]*>`, "i");
+  const startMatch = startRe.exec(markup);
+  assert.ok(startMatch, `Missing break-even card for ${scenarioId}`);
+  const tagRe = /<div\b[^>]*>|<\/div>/gi;
+  tagRe.lastIndex = startMatch.index;
+  let depth = 0;
+  let match;
+  while ((match = tagRe.exec(markup)) !== null) {
+    if (match[0].startsWith("</")) depth -= 1;
+    else if (!match[0].endsWith("/>")) depth += 1;
+    if (depth === 0) return markup.slice(startMatch.index, tagRe.lastIndex);
+  }
+  assert.fail(`Unclosed break-even card for ${scenarioId}`);
+}
 const armIds = ["browser_use", "atlas_first", "atlas_reworded", "atlas_new_value", "atlas_repeat"];
 const seconds = (n, places = 1) => `${n.toFixed(places)} s`;
 const [browserArm, firstArm] = head.denominator_40.arms;
@@ -42,17 +57,51 @@ for (const config of head.replay_bench.configs) {
   ]) assert.ok(text(card[1]).includes(claim), `${config.id}: ${claim}`);
 }
 
+const historicalScenario = breakEven.model_built_maps;
+const allRecordedScenario = breakEven.all_recorded_map_attempts;
+const zeroCostScenario = breakEven.zero_cost_automaps;
+const breakEvenScenarios = [historicalScenario, zeroCostScenario];
+const scenarioCards = Object.fromEntries(
+  breakEvenScenarios.map((scenario) => [scenario.id, text(extractScenarioCard(html, scenario.id))]),
+);
+for (const scenario of breakEvenScenarios) {
+  assert.ok(
+    scenarioCards[scenario.id].includes(`${scenario.visits_per_task} visits per task`),
+    `${scenario.id}: expected ${scenario.visits_per_task} visits per task inside its own card`,
+  );
+}
+const historicalCard = scenarioCards[historicalScenario.id];
+assert.ok(historicalCard.includes(historicalScenario.label), "historical card must use the one-build-per-site label");
+assert.ok(
+  historicalCard.includes(`$${historicalScenario.map_cost_total_usd.toFixed(4)}`),
+  "historical card must show the latest-completed-map total",
+);
+assert.ok(historicalCard.includes("all recorded rebuild attempts"), "historical card must disclose all recorded rebuild attempts");
+assert.ok(historicalCard.includes("dev3_maps.jsonl"), "historical card must name dev3_maps.jsonl for the all-attempts disclosure");
+assert.ok(
+  historicalCard.includes(`$${allRecordedScenario.map_cost_total_usd.toFixed(4)}`),
+  "historical card must show the all-recorded-attempts total",
+);
+assert.ok(
+  historicalCard.includes(`${allRecordedScenario.visits_per_task} visits per task`),
+  "historical card must show the all-recorded-attempts break-even",
+);
+const zeroCostCard = scenarioCards[zeroCostScenario.id];
+assert.ok(zeroCostCard.includes(zeroCostScenario.label), "zero-cost card must use the projection label");
+assert.ok(
+  zeroCostCard.toLowerCase().includes("projection assuming unchanged solve costs"),
+  "zero-cost card must disclose the unchanged-solve-cost projection assumption",
+);
+
 const page = text(html);
 for (const claim of [
   `${head.derived.repeat_vs_browser_use_median_speedup} faster`,
   `${head.derived.repeat_vs_browser_use_cost_ratio} cheaper`,
   `vs browser-use ${seconds(browserArm.median_s)}; mean API cost $${firstArm.usd_per_task.toFixed(4)} vs $${browserArm.usd_per_task.toFixed(4)}`,
   "Exact repeats only, after a first write on a pre-mapped site",
-  `${breakEven?.model_built_maps?.visits} visits`,
-  `${breakEven?.zero_cost_automaps?.visits} visits`,
-  "historical model-built maps",
-  "$0 code-only automaps",
-  "visits = ceil((amortized map cost per task + Atlas first-write cost - Atlas exact-repeat cost) / (browser-use cost - Atlas exact-repeat cost))",
+  "one-build-per-site historical estimate",
+  "$0 code-only automap projection",
+  "visits per task = ceil((amortized map cost per task + Atlas first-write cost - Atlas exact-repeat cost) / (browser-use cost - Atlas exact-repeat cost))",
   "tuned benchmark with pre-built maps",
   "no claim here about accuracy on unseen sites",
 ]) assert.ok(page.includes(claim), `Missing claim or qualifier: ${claim}`);

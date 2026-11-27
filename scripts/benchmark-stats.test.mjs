@@ -99,7 +99,9 @@ test("API-cost break-even is derived from the committed rows", () => {
   }
   assert.deepEqual(sites.filter((site) => !latestMaps.has(site)), []);
   const totalMapCost = sites.reduce((sum, site) => sum + (latestMaps.get(site).cost_usd ?? 0), 0);
+  const allRecordedMapCost = mapRows.reduce((sum, row) => sum + (row.cost_usd ?? 0), 0);
   const amortizedMapCost = totalMapCost / first.length;
+  const allRecordedAmortizedMapCost = allRecordedMapCost / first.length;
   const browserCost = mean(browser.map((r) => r.usd));
   const firstCost = mean(first.map((r) => r.usd));
   const repeatCost = mean(repeat.map((r) => r.usd));
@@ -113,24 +115,47 @@ test("API-cost break-even is derived from the committed rows", () => {
   assert.equal(breakEven.atlas_first_write_cost_usd, round(firstCost, 8));
   assert.equal(breakEven.atlas_exact_repeat_cost_usd, round(repeatCost, 8));
   assert.equal(breakEven.repeat_savings_per_visit_usd, round(savingsPerRepeat, 8));
-  assert.equal(breakEven.model_built_maps.unrounded_visits, round(unroundedVisits(amortizedMapCost), 6));
-  assert.equal(breakEven.model_built_maps.visits, visits(amortizedMapCost));
-  assert.equal(breakEven.zero_cost_automaps.unrounded_visits, round(unroundedVisits(0), 6));
-  assert.equal(breakEven.zero_cost_automaps.visits, visits(0));
+
+  const oneBuild = breakEven.model_built_maps;
+  assert.equal(oneBuild.id, "model_built_maps");
+  assert.equal(oneBuild.label, "one-build-per-site historical estimate");
+  assert.equal(oneBuild.map_cost_total_usd, breakEven.model_built_map_cost_total_usd);
+  assert.equal(oneBuild.map_cost_per_task_usd, breakEven.model_built_map_cost_per_task_usd);
+  assert.equal(oneBuild.unrounded_visits_per_task, round(unroundedVisits(amortizedMapCost), 6));
+  assert.equal(oneBuild.visits_per_task, visits(amortizedMapCost));
+
+  const allRecorded = breakEven.all_recorded_map_attempts;
+  assert.equal(allRecorded.label, "all recorded rebuild attempts");
+  assert.equal(allRecorded.recorded_attempts, mapRows.length);
+  assert.equal(allRecorded.recorded_attempts_with_cost, mapRows.filter((row) => typeof row.cost_usd === "number").length);
+  assert.equal(allRecorded.recorded_error_attempts, mapRows.filter((row) => row.error).length);
+  assert.equal(allRecorded.superseded_map_cost_total_usd, round(allRecordedMapCost - totalMapCost, 4));
+  assert.equal(allRecorded.map_cost_total_usd, round(allRecordedMapCost, 4));
+  assert.equal(allRecorded.map_cost_per_task_usd, round(allRecordedAmortizedMapCost, 6));
+  assert.equal(allRecorded.unrounded_visits_per_task, round(unroundedVisits(allRecordedAmortizedMapCost), 6));
+  assert.equal(allRecorded.visits_per_task, visits(allRecordedAmortizedMapCost));
+
+  const zeroCost = breakEven.zero_cost_automaps;
+  assert.equal(zeroCost.id, "zero_cost_automaps");
+  assert.equal(zeroCost.label, "$0 code-only automap projection");
+  assert.equal(zeroCost.map_cost_total_usd, 0);
+  assert.equal(zeroCost.map_cost_per_task_usd, 0);
+  assert.equal(zeroCost.unrounded_visits_per_task, round(unroundedVisits(0), 6));
+  assert.equal(zeroCost.visits_per_task, visits(0));
+
   const atlasCostThrough = (mapCost, visitCount) => mapCost + firstCost + repeatCost * (visitCount - 1);
-  for (const [mapCost, visitCount] of [
-    [amortizedMapCost, breakEven.model_built_maps.visits],
-    [0, breakEven.zero_cost_automaps.visits],
+  for (const [mapCost, scenario] of [
+    [amortizedMapCost, oneBuild],
+    [allRecordedAmortizedMapCost, allRecorded],
+    [0, zeroCost],
   ]) {
-    assert.ok(atlasCostThrough(mapCost, visitCount) <= browserCost * visitCount);
-    assert.ok(atlasCostThrough(mapCost, visitCount - 1) > browserCost * (visitCount - 1));
+    assert.ok(atlasCostThrough(mapCost, scenario.visits_per_task) <= browserCost * scenario.visits_per_task);
+    assert.ok(atlasCostThrough(mapCost, scenario.visits_per_task - 1) > browserCost * (scenario.visits_per_task - 1));
   }
   assert.equal(
     breakEven.formula,
-    "visits = ceil((amortized map cost per task + Atlas first-write cost - Atlas exact-repeat cost) / (browser-use cost - Atlas exact-repeat cost)); the first write is visit 1",
+    "visits per task = ceil((amortized map cost per task + Atlas first-write cost - Atlas exact-repeat cost) / (browser-use cost - Atlas exact-repeat cost)); the first write is visit 1",
   );
-  assert.equal(breakEven.model_built_maps.map_cost_per_task_usd, breakEven.model_built_map_cost_per_task_usd);
-  assert.equal(breakEven.zero_cost_automaps.map_cost_per_task_usd, 0);
   assert.equal(breakEven.sources.model_built_maps, "atlas/eval/results/dev3_maps.jsonl");
   assert.equal(breakEven.sources.zero_cost_automaps, "atlas/eval/results/nollm_maps.jsonl");
   assert.equal(breakEven.sources.zero_cost_summary, "atlas/eval/results/nollm_experiment.md");
