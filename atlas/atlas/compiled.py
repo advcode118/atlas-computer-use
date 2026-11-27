@@ -49,7 +49,22 @@ TYPE_CALLS = {"fill", "type", "press_sequentially", "insert_text", "search_form"
 SEARCH_CALLS = TYPE_CALLS | {"press", "select_option"}  # the only actions a GET search may use
 READ_METHODS = {"GET", "HEAD", "OPTIONS"}
 MUTATING_GET_URL_RX = re.compile(r"(?i)(?:^|/)(?:add(?:[-_ ]?to[-_ ]?)?(?:cart|basket|bag)|addproducttocart|(?:cart|basket|bag)/(?:add|remove|delete|update|change|qty|quantity)|log[-_ ]?out)(?:/|$|[?])")
+HARD_WRITE_URL_RX = re.compile(r"(?i)(?:^|/)(?:pay|payment|check[-_ ]?out|purchase|orders?|place[-_ ]?order|book(?:ing)?|reserve|reservation|transfer|delete)(?:/|$|[?])")
 CONTEXT_K = (12, 24, 48, 72)  # literal context tried on each side of the answer, shortest first
+
+
+class UnsafeReplayURL(ValueError):
+    pass
+
+
+def unsafe_url_reason(url: str) -> str | None:
+    parts = urllib.parse.urlsplit(str(url or ""))
+    endpoint = (parts.path or "/") + (("?" + parts.query) if parts.query else "")
+    if HARD_WRITE_URL_RX.search(endpoint):
+        return "hard-write endpoint"
+    if MUTATING_GET_URL_RX.search(endpoint):
+        return "mutating GET endpoint"
+    return None
 
 
 def WIDE_ON() -> bool:
@@ -252,10 +267,23 @@ def search_hop(code: str, requests, params: dict | None, final_url: str) -> tupl
 
 
 def fetch(url: str, timeout: float = 15.0) -> tuple[str, str, int]:
-    r = httpx.get(url, headers={"User-Agent": UA, "Accept-Language": "en-US,en;q=0.9"}, timeout=timeout,
-                  follow_redirects=True)
-    ctype = r.headers.get("content-type", "")
-    return (r.text if "html" in ctype else ""), str(r.url), r.status_code
+    """GET one URL, checking every redirect target before following it.
+
+    httpx's follow_redirects=True would fetch a hard-write/mutating-GET target before this layer could inspect it,
+    so redirects are walked explicitly."""
+    current = str(url or "")
+    for _ in range(10):
+        unsafe = unsafe_url_reason(current)
+        if unsafe:
+            raise UnsafeReplayURL(f"compiled replay refuses {unsafe}: {current}")
+        r = httpx.get(current, headers={"User-Agent": UA, "Accept-Language": "en-US,en;q=0.9"}, timeout=timeout,
+                      follow_redirects=False)
+        if r.is_redirect and r.headers.get("location"):
+            current = urllib.parse.urljoin(current, r.headers["location"])
+            continue
+        ctype = r.headers.get("content-type", "")
+        return (r.text if "html" in ctype else ""), str(r.url), r.status_code
+    raise UnsafeReplayURL("compiled replay refuses a redirect chain longer than 10 hops")
 
 
 def _shape(ans: str) -> str:
@@ -315,19 +343,27 @@ def build(code: str, final_url: str, answer: str, requests=None, params: dict | 
     wide=None reads ATLAS_HTTP_WIDE."""
     if approved_actions:
         return None, "run performed a human-approved browser action"
+    unsafe_final = unsafe_url_reason(final_url)
+    if unsafe_final:
+        return None, f"final URL is a {unsafe_final}"
     try:
         literals = [n.value for n in ast.walk(ast.parse(code or "")) if isinstance(n, ast.Constant) and isinstance(n.value, str)]
     except SyntaxError:
         literals = [code or ""]
-    if any(MUTATING_GET_URL_RX.search(urllib.parse.urlsplit(x).path or (x if x.startswith("/") else "")) for x in literals):
-        return None, "script references a mutating GET endpoint"
+    for x in literals:
+        if not (x.startswith("/") or "://" in x):
+            continue
+        unsafe = unsafe_url_reason(x)
+        if unsafe:
+            return None, f"script references a {unsafe}"
     for item in requests or []:
         try:
-            method, url = item[0], item[1]
+            url = item[1]
         except (TypeError, IndexError):
             continue
-        if str(method).upper() in READ_METHODS and MUTATING_GET_URL_RX.search(urllib.parse.urlsplit(str(url)).path or "/"):
-            return None, "script references a mutating GET endpoint"
+        unsafe = unsafe_url_reason(str(url))
+        if unsafe:
+            return None, f"run visited a {unsafe}"
     wide = WIDE_ON() if wide is None else wide
     hops = []
     if is_action_script(code):
@@ -338,8 +374,13 @@ def build(code: str, final_url: str, answer: str, requests=None, params: dict | 
         hop, why = search_hop(code, requests, params, final_url)
         if not hop:
             return None, why
+        unsafe_hop = unsafe_url_reason(hop)
+        if unsafe_hop:
+            return None, f"search hop is a {unsafe_hop}"
         try:
             html, url, status = fetch(hop)
+        except UnsafeReplayURL as e:
+            return None, str(e)
         except Exception as e:  # noqa: BLE001
             return None, f"search fetch failed: {type(e).__name__}"
         if status != 200 or not html or not links_to(parse(html), url, final_url):
@@ -349,6 +390,8 @@ def build(code: str, final_url: str, answer: str, requests=None, params: dict | 
         return None, "empty answer"
     try:
         html, url, status = fetch(final_url)
+    except UnsafeReplayURL as e:
+        return None, str(e)
     except Exception as e:  # noqa: BLE001
         return None, f"fetch failed: {type(e).__name__}"
     if status != 200 or not html:
@@ -376,6 +419,11 @@ def replay(entry: dict) -> dict:
     t0 = time.perf_counter()
     if (entry.get("context") or entry.get("hops")) and not WIDE_ON():
         return {"answer": None, "error": "compiled by a wide rule while ATLAS_HTTP_WIDE=0", "run_s": 0.0}
+    for stored in [entry.get("url"), entry.get("final_url"), *(entry.get("hops") or [])]:
+        unsafe = unsafe_url_reason(str(stored or ""))
+        if unsafe:
+            return {"answer": None, "error": f"compiled replay refuses stored {unsafe}: {stored}",
+                    "run_s": round(time.perf_counter() - t0, 3)}
     try:
         for hop in entry.get("hops") or []:  # the search results must still link the final page
             html, url, status = fetch(hop)
@@ -383,6 +431,8 @@ def replay(entry: dict) -> dict:
                 return {"answer": None, "error": f"search hop no longer links the final page (status {status})",
                         "run_s": round(time.perf_counter() - t0, 3)}
         html, url, status = fetch(entry["url"])
+    except UnsafeReplayURL as e:
+        return {"answer": None, "error": str(e), "run_s": round(time.perf_counter() - t0, 3)}
     except Exception as e:  # noqa: BLE001
         return {"answer": None, "error": f"fetch: {type(e).__name__}", "run_s": round(time.perf_counter() - t0, 3)}
     root = parse(html) if html else None

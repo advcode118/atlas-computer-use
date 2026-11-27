@@ -368,3 +368,81 @@ def test_legacy_exact_replay_without_db_source_does_not_execute_the_mutable_path
     monkeypatch.setattr(sg.llm, "call", no_model)
     with pytest.raises(RuntimeError, match="model fallback reached"):
         sg.solve_script(task, "fake", reuse=True, legacy=True)
+
+
+def test_credential_binding_sees_locator_positional_values_and_is_case_sensitive():
+    from atlas import scriptgen as sg
+
+    locator_code = "def run(page, params):\n    page.locator('input[type=password]').fill(params['password'])\n"
+    assert sg.credential_binding_error(locator_code, {"password": "ExactPass1"}, "use password ExactPass1") is None
+    assert sg.credential_binding_error(locator_code, {"password": "exactpass1"}, "use password ExactPass1")
+    type_code = "def run(page, params):\n    page.locator('input[type=password]').type(params['password'])\n"
+    assert sg.credential_binding_error(type_code, {"password": "ExactPass1"}, "use password ExactPass1") is None
+    page_two_arg = "def run(page, params):\n    page.fill('input[type=password]', params['password'])\n"
+    assert sg.credential_binding_error(page_two_arg, {"password": "ExactPass1"}, "use password ExactPass1") is None
+
+
+def test_task_header_and_shape_metadata_redact_password_values(monkeypatch, tmp_path):
+    from atlas import scriptgen as sg
+
+    assert sg.redact_task_credentials("Register with password Demo1234, then save") == (
+        "Register with password [redacted credential], then save")
+    monkeypatch.setattr(sg, "OUT", tmp_path)
+    path = sg.write_file("example.test", "Register with password Demo1234, then save",
+                         "def run(page, params):\n    return 'x'\n", 1)
+    text = path.read_text(encoding="utf-8")
+    assert "Demo1234" not in text
+    assert "[redacted credential]" in text
+
+
+def test_speculative_reuse_is_noninteractive_and_credential_checked(monkeypatch, tmp_path):
+    from atlas import automap, scriptgen as sg
+
+    script = tmp_path / "shape.py"
+    script.write_text("def run(page, params):\n    page.locator('input[type=password]').fill(params['password'])\n",
+                      encoding="utf-8")
+    shape = {"key": "shape1", "shape": "log in", "params": {"password": "ExactPass1"}, "path": str(script),
+             "fixed": {}, "answer_sig": {"kind": "text"}, "example_task": "log in"}
+    monkeypatch.setattr(automap, "ensure_map", lambda *a, **k: ({"site": "s.org", "base_url": "https://s.org/", "version": 1}, {}))
+    monkeypatch.setattr(store, "get", lambda site: {"site": site, "base_url": "https://s.org/", "version": 1})
+    monkeypatch.setattr(store, "indexed_task", lambda *a, **k: None)
+    monkeypatch.setattr(store, "shapes_for", lambda site: [shape])
+    monkeypatch.setattr(sg, "template_fill", lambda *a, **k: (None, {}))
+    monkeypatch.setattr(sg.drift, "INTENT_ON", lambda: False)
+    monkeypatch.setattr(sg, "SPEC_ON", lambda: True)
+    monkeypatch.setattr(sg, "SPEC_WRITE_ON", lambda: False)
+    monkeypatch.setattr(sg, "spec_guess", lambda *a, **k: (shape, {"password": "ExactPass1"}))
+    monkeypatch.setattr(sg, "confirmation_ready_script", lambda path, *a, **k: str(path))
+    monkeypatch.setattr(sg, "_match", lambda *a, **k: (shape, {"password": "ExactPass1"}, "test"))
+    monkeypatch.setattr(sg, "MATCH_BATCH_ON", lambda: False)
+
+    submitted = []
+
+    class Future:
+        def result(self, timeout=None):
+            raise RuntimeError("stop after speculative submission")
+
+    class Pool:
+        def submit(self, fn, *args, **kwargs):
+            submitted.append((fn, args, kwargs))
+            return Future()
+
+    monkeypatch.setattr(sg, "_pool", lambda: Pool())
+
+    def no_execute(*args, **kwargs):
+        raise RuntimeError("stop after speculative submission")
+
+    monkeypatch.setattr(sg, "execute", no_execute)
+    task = {"id": "t", "site": "s.org", "start_url": "https://s.org/", "task": "use password ExactPass1"}
+    with pytest.raises(RuntimeError, match="stop after speculative submission"):
+        sg.solve_script(task, "fake", reuse=True, legacy=False,
+                        confirm_action=lambda req: (_ for _ in ()).throw(AssertionError("interactive")))
+    assert submitted and submitted[0][2]["confirm_action"] is None
+
+    submitted.clear()
+    script.write_text("def run(page, params):\n    page.locator('input[type=password]').fill(params['password'])\n",
+                      encoding="utf-8")
+    monkeypatch.setattr(sg, "spec_guess", lambda *a, **k: (shape, {"password": "exactpass1"}))
+    with pytest.raises(RuntimeError, match="stop after speculative submission"):
+        sg.solve_script(task, "fake", reuse=True, legacy=False)
+    assert not submitted

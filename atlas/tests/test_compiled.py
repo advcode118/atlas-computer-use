@@ -49,3 +49,41 @@ def test_answer_inside_a_longer_element_is_not_compiled(monkeypatch):
     monkeypatch.setattr(c, "fetch", fake_fetch(HTML))
     entry, why = c.build(READ, "u", "In")
     assert entry is None
+
+
+def test_build_and_replay_reject_hard_write_and_mutating_get_urls(monkeypatch):
+    monkeypatch.setattr(c, "fetch", lambda *a, **k: (_ for _ in ()).throw(AssertionError("fetch must not run")))
+    for url in ("https://shop.test/pay", "https://shop.test/checkout", "https://shop.test/add_to_cart"):
+        entry, why = c.build(READ, url, "£51.77")
+        assert entry is None and ("hard-write" in why or "mutating GET" in why), (url, why)
+        assert c.replay({"url": url})["error"].startswith("compiled replay refuses")
+
+    entry, why = c.build(READ, "https://books.test/x", "£51.77", requests=[["GET", "https://books.test/cart/update?id=1", False]])
+    assert entry is None and "mutating GET" in why
+    entry, why = c.build("def run(page):\n    page.goto('/orders')\n    return 'x'", "https://books.test/x", "x")
+    assert entry is None and "hard-write" in why
+
+
+def test_fetch_checks_every_redirect_target_before_following(monkeypatch):
+    class Response:
+        status_code = 302
+        headers = {"location": "/pay"}
+        is_redirect = True
+        url = "https://shop.test/start"
+        text = ""
+
+    calls = []
+
+    def fake_get(url, **kwargs):
+        calls.append((url, kwargs))
+        return Response()
+
+    monkeypatch.setattr(c.httpx, "get", fake_get)
+    try:
+        c.fetch("https://shop.test/start")
+    except c.UnsafeReplayURL as e:
+        assert "/pay" in str(e)
+    else:
+        raise AssertionError("redirect to a hard-write endpoint was not rejected")
+    assert len(calls) == 1
+    assert calls[0][1]["follow_redirects"] is False

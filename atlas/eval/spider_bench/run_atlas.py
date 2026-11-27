@@ -14,10 +14,20 @@ import os
 import sys
 import time
 from pathlib import Path
-from urllib.parse import urlparse
+from urllib.parse import urljoin, urlparse
 
 HERE = Path(__file__).resolve().parent
 ROOT = HERE.parents[1]
+sys.path.insert(0, str(HERE))
+from grade import matches  # noqa: E402
+
+
+def correct_for_task(task: dict, answer, result: dict) -> bool:
+    """Action tasks score only when a human-confirmed action actually executed in the final run."""
+    correct = matches(answer, task["truth"])
+    if task.get("kind") == "action":
+        correct = correct and bool((result.get("last_run") or {}).get("approved_actions"))
+    return correct
 
 
 def main() -> None:
@@ -40,21 +50,29 @@ def main() -> None:
                       ATLAS_CAP_USD=str(args.cap_usd), ATLAS_EXPORT=str(work / "maps"),
                       ATLAS_SCRIPT_CACHE=str(work / "script_cache"))
     sys.path.insert(0, str(ROOT))
-    sys.path.insert(0, str(HERE))
-    from grade import matches
     from atlas import approval, llm, rt, store
     from atlas import scriptgen as sg
 
     def confirmer_for(task, confirmed):
         def confirm(req):
             if args.confirm_policy == "approve-safe":
-                host_ok = rt._host_key(urlparse(req.get("url") or "").netloc) == rt._host_key(task["site"])
+                allowed_host = rt._host_key(task["site"])
+
+                def host_ok(raw, base=""):
+                    text = str(raw or "")
+                    if not text:
+                        return True
+                    resolved = urljoin(str(base or task.get("start_url") or ""), text)
+                    return rt._host_key(urlparse(resolved).netloc) == allowed_host
+
+                page_host_ok = host_ok(req.get("url") or "")
+                destinations = [req.get("form_action"), req.get("target_href"), req.get("control_href")]
+                dest_host_ok = all(host_ok(dest, req.get("url") or "") for dest in destinations if str(dest or "").strip())
                 safe_kind = req.get("action_kind") in {"login", "cart_add", "cart_update", "form_submit"}
                 label = rt._action_norm(req.get("target_label") or "")
-                endpoint = str(req.get("form_action") or "")
-                dest_host_ok = not endpoint or rt._host_key(urlparse(endpoint).netloc) == rt._host_key(task["site"])
-                if (not (host_ok and dest_host_ok and safe_kind) or rt.COMMIT_ACTION_RX.search(label) or label in rt.COMMIT_EXACT_LABELS
-                        or rt.HARD_WRITE_URL_RX.search(endpoint)):
+                endpoint_text = " ".join(str(dest or "") for dest in destinations)
+                if (not (page_host_ok and dest_host_ok and safe_kind) or rt.COMMIT_ACTION_RX.search(label)
+                        or label in rt.COMMIT_EXACT_LABELS or rt.HARD_WRITE_URL_RX.search(endpoint_text)):
                     return None
                 result = approval.approve_action(req)
             else:
@@ -89,13 +107,18 @@ def main() -> None:
         wall = time.perf_counter() - t0
         sg.wait_background()  # background saves finish before the next task, outside its clock
         ans = r.get("answer")
+        executed_confirmed_actions = (r.get("last_run") or {}).get("approved_actions") or []
+        all_confirmed_actions = r.get("all_confirmed_actions") or executed_confirmed_actions
+        correct = correct_for_task(t, ans, r)
         row = {"tool": "atlas", "task_id": t["id"], "shape": t["shape"], "site": t["site"], "answer": ans,
-               "truth": t["truth"][0], "correct": matches(ans, t["truth"]), "kind": t.get("kind"),
+               "truth": t["truth"][0], "correct": correct, "kind": t.get("kind"),
                "verified": bool(r.get("verified")), "path": r.get("reuse") or ("write" if r.get("shots") else "none"),
                "wall_s": round(wall, 2), "llm_calls": r.get("llm_calls", 0), "usd": round(r.get("usd", 0.0), 5),
                "mapped": not had_map and bool(store.get(t["site"])), "timing_s": r.get("timing_s"),
                "errors": [str(e)[:400] for e in (r.get("errors") or [])[-3:]],
-               **({"confirmed_actions": (r.get("last_run") or {}).get("approved_actions")} if (r.get("last_run") or {}).get("approved_actions") else {}),
+               **({"confirmed_actions": executed_confirmed_actions} if executed_confirmed_actions else {}),
+               **({"all_confirmed_actions": all_confirmed_actions}
+                  if all_confirmed_actions and all_confirmed_actions != executed_confirmed_actions else {}),
                **({"needs_approval": True, "pending_approval": r.get("pending_approval")} if r.get("needs_approval") else {})}
         rows.append(row)
         (work / "rows.jsonl").open("a", encoding="utf-8").write(json.dumps(row, ensure_ascii=False) + "\n")

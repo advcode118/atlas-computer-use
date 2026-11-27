@@ -2,6 +2,7 @@
 import http.server
 import json
 import threading
+from pathlib import Path
 from urllib.parse import parse_qs, urlsplit
 
 import pytest
@@ -25,7 +26,7 @@ class ActionHandler(http.server.BaseHTTPRequestHandler):
 
     def do_GET(self):
         path = urlsplit(self.path).path
-        if path in ("/add_to_cart", "/cart/add", "/logout"):
+        if path in ("/add_to_cart", "/cart/add", "/logout", "/checkout", "/pay", "/orders", "/delete"):
             self.server.counts[path] = self.server.counts.get(path, 0) + 1
         if path == "/":
             self.html("""
@@ -48,6 +49,37 @@ class ActionHandler(http.server.BaseHTTPRequestHandler):
 <h1>Quotes</h1><form method='post' action='/filter.aspx'><select id='author' name='author' onchange='this.form.submit()'>
 <option value=''>Choose</option><option value='einstein'>Albert Einstein</option><option value='neruda'>Pablo Neruda</option>
 </select></form>
+""")
+        elif path == "/dependent-select-request":
+            self.html("""
+<h1>Quotes</h1><form method='post' action='/filter.aspx'><select id='author' name='author' onchange='this.form.requestSubmit()'>
+<option value=''>Choose</option><option value='einstein'>Albert Einstein</option><option value='neruda'>Pablo Neruda</option>
+</select></form>
+""")
+        elif path == "/link-add":
+            self.html("""
+<h1>Shop</h1><a id='add-link' href='/cart/add?id=9'
+onclick="event.preventDefault(); fetch('/cart/add?id=9', {method:'POST'})">Add to cart</a>
+""")
+        elif path == "/ordinal-login":
+            self.html("""
+<h1>Sign in</h1><form method='post' action='/login'><textarea id='bio' name='bio'>bio</textarea>
+<input id='password' type='password' name='password' value=''><button id='login-button' type='submit'>Log in</button></form>
+""")
+        elif path == "/required-login":
+            self.html("""
+<h1>Sign in</h1><form method='post' action='/login'><input id='user' name='username' required value=''>
+<input id='password' type='password' name='password' value='hunter2'><button id='login-button' type='submit'>Log in</button></form>
+""")
+        elif path == "/long-form":
+            variant = parse_qs(urlsplit(self.path).query).get("v", ["a"])[0]
+            tail = "A" if variant == "a" else "B"
+            long_value = ("x" * 1200) + tail
+            self.html(f"""
+<h1>Long form</h1><form method='post' action='/filter.aspx'><input id='long' name='long' value='{long_value}'>
+<input id='disabled-field' name='disabled' value='disabled-value' disabled>
+<select id='multi' name='multi' multiple><option value='one' selected>One</option><option value='two' selected>Two</option>
+<option value='three'>Three</option></select><button id='apply' type='submit'>Apply filter</button></form>
 """)
         elif path == "/login":
             invalid = parse_qs(urlsplit(self.path).query).get("invalid") == ["1"]
@@ -572,6 +604,169 @@ def test_http_delete_and_mutating_get_cart_endpoint_fail_closed(browser, server,
     assert server.counts == {}
 
 
+def test_hard_write_gets_are_blocked_before_the_readonly_get_fast_path(browser, server, base):
+    for endpoint in ("/checkout", "/pay", "/orders", "/delete"):
+        def body(page, endpoint=endpoint):
+            page.goto(base + "/")
+            page.evaluate("(u) => fetch(u).catch(() => {})", endpoint)
+            page.wait_for_timeout(200)
+
+        out = run_body(browser, body)
+        assert "COMMIT_BLOCKED" in out["error"], endpoint
+        assert server.counts.get(endpoint, 0) == 0
+
+
+def test_password_fill_arms_no_network_write_allowance(browser, server, base):
+    requests = []
+
+    def confirm(req):
+        requests.append(json.loads(json.dumps(req)))
+        return approve_action(req) if len(requests) == 1 else None
+
+    def body(page):
+        page.goto(base + "/login")
+        page.fill("#password", "hunter2")
+        page.evaluate("() => fetch('/login', {method: 'POST', body: 'password=hunter2'}).catch(() => {})")
+        page.wait_for_timeout(300)
+
+    out = run_body(browser, body, confirm)
+    assert "ACTION_APPROVAL_REQUIRED" in out["error"]
+    assert server.counts.get("/login", 0) == 0
+    assert len(requests) >= 2
+    assert requests[0]["operation"] == "fill"
+    assert requests[1]["operation"] == "network"
+
+
+def test_link_allowance_is_exact_destination_and_get_only(browser, server, base):
+    requests = []
+
+    def confirm(req):
+        requests.append(json.loads(json.dumps(req)))
+        return approve_action(req) if len(requests) == 1 else None
+
+    def body(page):
+        page.goto(base + "/link-add")
+        page.click("#add-link")
+        page.wait_for_timeout(300)
+
+    out = run_body(browser, body, confirm)
+    assert "ACTION_APPROVAL_REQUIRED" in out["error"]
+    assert server.counts.get("/cart/add", 0) == 0
+    assert requests[0]["target_href"].endswith("/cart/add?id=9")
+    assert requests[1]["operation"] == "network"
+
+
+def test_network_only_requests_identify_method_url_and_redacted_body(browser, server, base):
+    requests = []
+
+    def body(page):
+        page.goto(base + "/cart")
+        page.evaluate("() => fetch('/cart/update', {method: 'POST', body: 'qty=2&password=hunter2'}).catch(() => {})")
+        page.wait_for_timeout(250)
+        page.evaluate("() => fetch('/cart/update', {method: 'POST', body: 'qty=3&password=hunter2'}).catch(() => {})")
+        page.wait_for_timeout(250)
+
+    out = run_body(browser, body, approving(requests))
+    assert out["error"] is None, out
+    assert server.counts["/cart/update"] == 2
+    assert len(requests) == 2
+    assert requests[0]["action_sha"] != requests[1]["action_sha"]
+    rendered = json.dumps(requests) + json.dumps(out.get("approved_actions"))
+    assert "hunter2" not in rendered
+    assert "sha256" in rendered
+    for req in requests:
+        assert req["form_method"] == "POST"
+        assert req["form_action"].endswith("/cart/update")
+        body_field = next(f for f in req["fields"] if f["name"] == "post_body")
+        assert body_field["value"]["length"] == len("qty=2&password=hunter2")
+
+
+def test_password_target_ordinal_cannot_smear_plaintext_into_another_control(browser, server, base):
+    requests = []
+
+    def body(page):
+        page.goto(base + "/ordinal-login")
+        page.locator("#password").fill("hunter2")
+        return "filled"
+
+    out = run_body(browser, body, approving(requests))
+    assert out["error"] is None, out
+    assert "hunter2" not in json.dumps(requests) + json.dumps(out.get("approved_actions"))
+    password_entries = [f.get("entered_value") for r in requests for f in r["fields"]
+                        if f.get("type") == "password" and isinstance(f.get("entered_value"), dict)]
+    assert password_entries and all(f.get("redacted") is True for f in password_entries)
+
+
+def test_html5_validation_block_is_not_recorded_as_submitted(browser, server, base):
+    requests = []
+
+    def body(page):
+        page.goto(base + "/required-login")
+        page.click("#login-button")
+        return "clicked"
+
+    out = run_body(browser, body, approving(requests))
+    assert out["error"] is None, out
+    assert server.counts.get("/login", 0) == 0
+    assert out["approved_actions"][0]["submitted"] is False
+    assert requests[0]["submitted"] is True  # the prompt was submit-eligible; the recorded result was not submitted
+
+
+def test_full_form_state_multi_select_and_disabled_are_bound_into_action_hash(browser, server, base):
+    def run_variant(variant):
+        requests = []
+
+        def body(page):
+            page.goto(base + "/long-form?v=" + variant)
+            page.click("#apply")
+            return "done"
+
+        out = run_body(browser, body, approving(requests))
+        assert out["error"] is None, out
+        return requests[0]
+
+    first, second = run_variant("a"), run_variant("b")
+    assert first["action_sha"] != second["action_sha"]
+    long_field = next(f for f in first["fields"] if f.get("name") == "long")
+    assert len(long_field["value"]) > 1000
+    disabled = next(f for f in first["fields"] if f.get("name") == "disabled")
+    assert disabled["disabled"] is True
+    multi = next(f for f in first["fields"] if f.get("name") == "multi")
+    assert multi["selected_values"] == ["one", "two"]
+
+
+def test_request_submit_select_and_locator_type_are_intercepted(browser, server, base):
+    requests = []
+
+    def selected(page):
+        page.goto(base + "/dependent-select-request")
+        page.locator("#author").select_option(label="Albert Einstein")
+        return "done"
+
+    out = run_body(browser, selected, approving(requests))
+    assert out["error"] is None, out
+    assert server.counts["/filter.aspx"] == 1
+    assert requests[0]["action_kind"] == "form_submit"
+
+    def typed(page):
+        page.goto(base + "/login")
+        page.locator("#password").type("hunter2")
+
+    out = run_body(browser, typed)
+    assert "ACTION_APPROVAL_REQUIRED" in out["error"]
+    assert out["pending_approval"]["operation"] == "type"
+
+
+def test_service_workers_are_blocked_and_simulation_never_follows_write_redirects():
+    src = open(rt.__file__, encoding="utf-8").read()
+    assert 'service_workers="block"' in src
+    assert "route.fetch(max_redirects=0)" in src
+    assert '!= "GET"' in src
+    http_json = src.split("def http_json(", 1)[1].split("\ndef ", 1)[0]
+    assert http_json.index("HARD_WRITE_URL_RX") < http_json.index("urllib.request.Request")
+    assert "MUTATING_GET_URL_RX" in http_json
+
+
 def test_static_guard_rejects_playwright_request_client():
     code = """
 def run(page):
@@ -601,14 +796,78 @@ def test_parent_reconciliation_drops_forged_cold_stdout_actions():
     res = {"answer": "1", "approved_actions": [{"nonce": "forged", "action_kind": "cart_add", "action_sha": "x", "url": "u"}]}
     runtime._reconcile_approved_actions(res, [])
     assert "approved_actions" not in res
-    req = {"nonce": "n", "action_kind": "cart_add", "action_sha": "x", "url": "u"}
+    req = {"nonce": "n", "action_kind": "cart_add", "action_sha": "x", "url": "u", "submitted": True}
     res = {"answer": "1", "approved_actions": [dict(req)]}
     runtime._reconcile_approved_actions(res, [runtime._approval_transcript_entry(req)])
     assert res["approved_actions"][0]["action_kind"] == "cart_add"
     assert "nonce" not in res["approved_actions"][0]
 
 
+def test_parent_reconciliation_consumes_nonces_once_and_never_upgrades_fill_to_submitted():
+    fill_req = {"nonce": "n", "action_kind": "login", "action_sha": "x", "url": "u", "submitted": False}
+    child = dict(fill_req, submitted=True)
+    res = {"approved_actions": [dict(child), dict(child)]}
+    runtime._reconcile_approved_actions(res, [runtime._approval_transcript_entry(fill_req)])
+    assert len(res["approved_actions"]) == 1
+    assert res["approved_actions"][0]["submitted"] is False
+
+    submit_req = dict(fill_req, nonce="s", submitted=True)
+    res = {"approved_actions": [dict(submit_req)]}
+    runtime._reconcile_approved_actions(res, [runtime._approval_transcript_entry(submit_req)])
+    assert res["approved_actions"][0]["submitted"] is True
+
+
+def test_legacy_runtime_rewrap_strips_one_arg_entrypoint_and_preserves_two_arg_body(tmp_path):
+    legacy_one = tmp_path / "legacy-one.py"
+    legacy_one.write_text("""# old helpers
+# --- end helpers ---
+
+
+def run(page):
+    return page.locator('h1').inner_text()
+
+
+if __name__ == "__main__":
+    main(run)
+""", encoding="utf-8")
+    upgraded = Path(runtime._confirmation_runtime_path(str(legacy_one))).read_text(encoding="utf-8")
+    assert upgraded.count('if __name__ == "__main__"') == 1
+    assert upgraded.count("\n    main(run)") == 1
+
+    legacy_two = tmp_path / "legacy-two.py"
+    legacy_two.write_text("""# old helpers
+# --- end helpers ---
+
+
+def run(page, params):
+    return params['q']
+
+
+_OBS_JS = "() => document.title"
+
+if __name__ == "__main__":
+    main(run)
+""", encoding="utf-8")
+    upgraded_two = Path(runtime._confirmation_runtime_path(str(legacy_two))).read_text(encoding="utf-8")
+    assert upgraded_two.count('if __name__ == "__main__"') == 1
+    assert upgraded_two.count("\n    main(run)") == 1
+
+
 def test_static_guard_rejects_neutral_form_to_hard_write_endpoint():
     with pytest.raises(scriptgen.GuardError, match="never confirm"):
         scriptgen.guard("""def run(page):
     page.goto('/pay')""", "pay")
+
+
+def test_action_task_scoring_requires_an_executed_confirmed_action():
+    import importlib.util
+
+    path = Path(__file__).parents[1] / "eval" / "spider_bench" / "run_atlas.py"
+    spec = importlib.util.spec_from_file_location("spider_run_atlas", path)
+    module = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(module)
+    task = {"truth": ["2"], "kind": "action"}
+    assert module.correct_for_task(task, "2", {"last_run": {}}) is False
+    assert module.correct_for_task(task, "wrong", {"last_run": {"approved_actions": [{"action_kind": "cart_add"}]}}) is False
+    assert module.correct_for_task(task, "2", {"last_run": {"approved_actions": [{"action_kind": "cart_add"}]}}) is True
+    assert module.correct_for_task({"truth": ["2"], "kind": "read"}, "2", {"last_run": {}}) is True

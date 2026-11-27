@@ -8,7 +8,7 @@ from __future__ import annotations
 import json
 
 REQUIRED = {"nonce", "action_kind", "url", "title", "target_label", "target_selector", "form_action",
-            "form_method", "fields", "page_state_sha", "action_sha", "summary"}
+            "form_method", "fields", "page_state_sha", "action_sha", "summary", "target_href"}
 KINDS = {"login", "cart_add", "cart_update", "form_submit", "write"}
 
 
@@ -47,7 +47,8 @@ def public_action(request: dict) -> dict:
             "target_label": request["target_label"], "target_selector": request["target_selector"],
             "form_action": request["form_action"], "form_method": request["form_method"],
             "fields": json.loads(json.dumps(request["fields"])), "page_state_sha": request["page_state_sha"],
-            "action_sha": request["action_sha"], "summary": request["summary"]}
+            "action_sha": request["action_sha"], "control_href": request.get("control_href") or "",
+            "target_href": request["target_href"], "summary": request["summary"]}
 
 
 def describe(request: dict) -> str:
@@ -59,8 +60,11 @@ def describe(request: dict) -> str:
              f"  selector: {request.get('target_selector')}"]
     if request.get("form_action") or request.get("form_method"):
         lines.append(f"  form:   {str(request.get('form_method') or 'GET').upper()} {request.get('form_action')}")
+    if request.get("target_href") or request.get("control_href"):
+        lines.append(f"  link:   {request.get('target_href') or request.get('control_href')}")
     if request.get("fields"):
-        lines.append("  fields: " + json.dumps(request["fields"], ensure_ascii=False, sort_keys=True))
+        rendered = json.dumps(request["fields"], ensure_ascii=False, sort_keys=True)
+        lines.append("  fields: " + rendered[:4000] + ("…" if len(rendered) > 4000 else ""))
     lines.append(f"  summary: {request.get('summary')}")
     return "\n".join(lines)
 

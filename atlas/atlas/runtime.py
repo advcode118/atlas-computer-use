@@ -7,6 +7,7 @@ import contextlib
 import json
 import os
 import queue
+import re
 import subprocess
 import sys
 import threading
@@ -115,26 +116,43 @@ WORKER_ENV = ("ATLAS_STORAGE_STATE", "ATLAS_SIMULATE", "ATLAS_BLOCK_MEDIA", "ATL
 
 
 def _approval_transcript_entry(request: dict) -> tuple:
-    """The exact approved capability the parent sent: nonce + operation binding, never merely a yes/no."""
+    """The exact approved capability the parent sent: nonce + operation binding, never merely a yes/no.
+
+    The last item records whether the approved request itself was submit-eligible. It is not proof that a submit
+    happened; it only prevents a fill-only approval from being relabelled as a submitted login by child stdout."""
     return (str(request.get("nonce") or ""), str(request.get("action_kind") or ""),
-            str(request.get("action_sha") or ""), str(request.get("url") or ""))
+            str(request.get("action_sha") or ""), str(request.get("url") or ""),
+            bool(request.get("submitted")))
 
 
 def _reconcile_approved_actions(res: dict, transcript: list[tuple]) -> dict:
     """Only actions whose exact nonce/kind/hash/url the parent itself approved may leave the harness.
 
     This is what makes script stdout on the cold path non-authoritative: a forged approved_actions entry without a
-    matching parent-side confirmation is removed. The nonce is single-use and is stripped before returning."""
-    valid = set(transcript)
+    matching parent-side confirmation is removed. Each parent approval is consumed at most once, so a duplicated
+    child nonce cannot duplicate the action. submitted=True survives only when the child runtime observed a submit
+    AND the parent's approved request for that same nonce was submit-eligible. The nonce is stripped before returning."""
+    by_nonce: dict[str, list[tuple]] = {}
+    for entry in transcript or []:
+        if not isinstance(entry, tuple) or len(entry) < 4:
+            continue
+        normalized = (str(entry[0]), str(entry[1]), str(entry[2]), str(entry[3]),
+                      bool(entry[4]) if len(entry) > 4 else False)
+        by_nonce.setdefault(normalized[0], []).append(normalized)
     approved = []
     for action in res.get("approved_actions") or []:
         if not isinstance(action, dict):
             continue
         key = _approval_transcript_entry(action)
-        if key in valid:
-            clean = dict(action)
-            clean.pop("nonce", None)
-            approved.append(clean)
+        entries = by_nonce.get(key[0]) or []
+        pos = next((i for i, entry in enumerate(entries) if entry[:4] == key[:4]), None)
+        if pos is None:
+            continue
+        parent_entry = entries.pop(pos)
+        clean = dict(action)
+        clean.pop("nonce", None)
+        clean["submitted"] = bool(action.get("submitted")) and parent_entry[4]
+        approved.append(clean)
     if approved:
         res["approved_actions"] = approved
     else:
@@ -308,6 +326,15 @@ def _run_cold_interactive(path: str, timeout: float, env: dict, confirm_action) 
     return _reconcile_approved_actions(_cold_result("".join(lines), "".join(err_parts)), transcript)
 
 
+LEGACY_MAIN_ENTRYPOINT_RX = re.compile(
+    r"\n[ \t]*if\s+__name__\s*==\s*(['\"])__main__\1\s*:\s*\n[ \t]+main\s*\([^\n]*\)\s*\Z")
+
+
+def _strip_legacy_entrypoint(body: str) -> str:
+    """Remove the trailing main(run) entrypoint from pre-confirmation scripts before adding the modern wrapper."""
+    return LEGACY_MAIN_ENTRYPOINT_RX.sub("", body).strip()
+
+
 def _confirmation_runtime_path(path: str) -> str:
     """Rewrap a pre-confirmation generated script in the current runtime before any execution path can run it."""
     p = Path(path)
@@ -317,7 +344,7 @@ def _confirmation_runtime_path(path: str) -> str:
         return str(p)
     if "_install_action_interception" in src or "# --- end helpers ---" not in src:
         return str(p)
-    body = src.split("# --- end helpers ---")[-1].split("_OBS_JS =")[0].strip()
+    body = _strip_legacy_entrypoint(src.split("# --- end helpers ---")[-1].split("_OBS_JS =")[0].strip())
     if "def run" not in body:
         return str(p)
     digest = __import__("hashlib").sha256(src.encode("utf-8")).hexdigest()[:12]

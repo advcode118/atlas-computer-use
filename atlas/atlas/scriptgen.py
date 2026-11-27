@@ -221,6 +221,7 @@ RT_PRIVATE = {"_DL_STATE", "_dl_finish", "_check_url", "_public_ip", "_resolve_p
               "_canonical_action_url", "_action_allowance", "_allowance_matches", "_network_action_kind", "_proposal_summary",
               "CART_ADD_URL_RX", "CART_UPDATE_URL_RX", "CART_CONTEXT_RX",
               "_ActionApprovalRequired", "_ApprovalStateMismatch", "_action_norm", "_canonical_sha", "_sha256_text",
+              "PASSWORD_FIELD_RX", "_redact_network_json", "_network_body_summary",
               "_process_action_data", "_action_submitting", "_classify_action", "_target_selector_summary",
               "_action_request_from_data", "_inspect_action", "_approval_mismatches", "_stdio_action_confirm",
               "_same_site_write_url", "_strip_action_approval_env", "_restore_action_approval_env",
@@ -283,7 +284,15 @@ def credential_param_keys(code: str) -> set[str]:
             continue
         constants = [x.value for x in ast.walk(node) if isinstance(x, ast.Constant) and isinstance(x.value, str)]
         credential_target = any(CREDENTIAL.search(x) for x in constants)
-        for arg in node.args[1:] + [k.value for k in node.keywords]:
+        # Locator/ElementHandle.fill(value) and .type(value) put the value in args[0]; Page.fill(selector, value)
+        # and Page.type(selector, text) put it in args[1]. Keywords use value= or text=.
+        positional = []
+        if len(node.args) == 1:
+            positional = [node.args[0]]
+        elif len(node.args) >= 2:
+            positional = [node.args[1]]
+        values = positional + [k.value for k in node.keywords if k.arg in ("value", "text")]
+        for arg in values:
             key = _params_key_access(arg)
             if key and CREDENTIAL.search(key) and (credential_target or CREDENTIAL.search(key)):
                 keys.add(key)
@@ -295,7 +304,7 @@ def credential_binding_error(code: str, params: dict, task_text: str) -> str | N
     bad = []
     for key in sorted(credential_param_keys(code)):
         value = (params or {}).get(key)
-        if not isinstance(value, str) or not value or fold(value) not in fold(task_text):
+        if not isinstance(value, str) or not value or value not in task_text:
             bad.append(key)
     if bad:
         return "credential parameter value(s) not verbatim in the task: " + ",".join(bad)
@@ -305,6 +314,16 @@ def credential_binding_error(code: str, params: dict, task_text: str) -> str | N
 def redact_credential_params(params: dict | None) -> dict:
     """Credential values are execution inputs, never persisted metadata."""
     return {k: ("[redacted credential]" if CREDENTIAL.search(str(k)) else v) for k, v in (params or {}).items()}
+
+
+def redact_task_credentials(task_text: str) -> str:
+    """Task text as safe persisted metadata: task-supplied password values are replaced in place."""
+    text = str(task_text or "")
+
+    def repl(match):
+        return text[match.start():match.start(1)] + "[redacted credential]" + text[match.end(1):match.end()]
+
+    return TASK_PASSWORD.sub(repl, text)
 
 
 def guard(code: str, task_text: str = "") -> None:
@@ -1098,11 +1117,12 @@ def verified_sig_check(entry: dict, ans, exact: bool) -> str | None:
 
 def write_file(site: str, task_text: str, code: str, shot: int) -> Path:
     h = hashlib.sha1(f"{site}|{task_text}|{shot}|{code}".encode()).hexdigest()[:8]
-    slug = re.sub(r"[^a-z0-9]+", "_", task_text.lower())[:40].strip("_")
+    safe_task_text = redact_task_credentials(task_text)
+    slug = re.sub(r"[^a-z0-9]+", "_", safe_task_text.lower())[:40].strip("_")
     safe_site = re.sub(r'[<>:"/\\|?*]+', "_", site)  # hosts with ports are valid sites but invalid Windows paths
     d = OUT / safe_site / "model"
     d.mkdir(parents=True, exist_ok=True)
-    hdr = _MODEL_HEADER + "%s). Task: %s\n" % (shot, " ".join(task_text[:200].split()))
+    hdr = _MODEL_HEADER + "%s). Task: %s\n" % (shot, " ".join(safe_task_text[:200].split()))
     src = hdr + _MODEL_PREFIX + code.strip() + _MODEL_SUFFIX
     p = d / f"{slug}_{h}.py"
     p.write_text(src, encoding="utf-8", newline="")
@@ -1833,6 +1853,8 @@ def solve_script(task: dict, model: str, max_writes: int = 3, verify_model: str 
         tick("exec", t)  # for a speculative run: only the time still spent waiting for it
         timing["browser_run"] = round(timing.get("browser_run", 0.0) + (res.get("run_s") or 0.0), 3)
         out["last_run"] = res
+        if res.get("approved_actions"):
+            out.setdefault("all_confirmed_actions", []).extend(json.loads(json.dumps(res["approved_actions"])))
         return res
 
     def done():
@@ -1952,8 +1974,9 @@ def solve_script(task: dict, model: str, max_writes: int = 3, verify_model: str 
                 if mode == "host":  # retargeted + verified: save it under the new host, alive across re-maps
                     sig = answer_contract_sig({**answer_sig(res["answer"]), "fix": answer_fix(raw, res["answer"])}, res)
                     tmpl = final_template(m, res.get("final_url"))
-                    k = store.save_shape(site, entry["shape"], tmpl, params, path, sig, task["task"],
-                                         entry.get("fixed"), fingerprint=sorted(sk) if sk else None,
+                    k = store.save_shape(site, entry["shape"], tmpl, redact_credential_params(params), path, sig,
+                                         redact_task_credentials(task["task"]), redact_credential_params(entry.get("fixed")),
+                                         fingerprint=sorted(sk) if sk else None,
                                          live_verified=not m,
                                          expected_map_version=(m or {}).get("version"))
                     if k is None:
@@ -2088,11 +2111,17 @@ def solve_script(task: dict, model: str, max_writes: int = 3, verify_model: str 
                             gp = {**g.get("fixed", {}), **gp}
                             spec_path = confirmation_ready_script(g["path"], site, task["task"])
                             if spec_path:
-                                f = _pool().submit(execute, Path(spec_path), key=site, params=gp,
-                                                   **({"confirm_action": confirm_action} if confirm_action else {}))
-                                pending_runs.append(f)
-                                spec_run = (g["key"], gp, f)
-                                out["spec"] = {"run": g["key"]}
+                                cred_why = credential_binding_error(_code_of(spec_path), gp, task["task"])
+                                if cred_why:
+                                    out["errors"].append(f"speculative run skipped: {cred_why}")
+                                else:
+                                    # Speculation is never interactive: a write/login in it must fail closed,
+                                    # never consume the real confirmer or bypass the credential binding check.
+                                    f = _pool().submit(execute, Path(spec_path), key=site, params=gp,
+                                                       confirm_action=None)
+                                    pending_runs.append(f)
+                                    spec_run = (g["key"], gp, f)
+                                    out["spec"] = {"run": g["key"]}
                         elif SPEC_WRITE_ON():
                             write_ctx()
                             spec_write = _pool().submit(write_call, "", ":spec")
@@ -2195,7 +2224,8 @@ def solve_script(task: dict, model: str, max_writes: int = 3, verify_model: str 
                 sig = answer_contract_sig({**answer_sig(res["answer"]), "fix": answer_fix(script_answer, res["answer"])}, res)
                 tmpl = final_template(m, res.get("final_url"))
                 fp = drift.entry_fingerprint(code, start)  # entry page skeleton, for later preflight
-                k = store.save_shape(site, shape, tmpl, redact_credential_params(params), str(path), sig, task["task"], redact_credential_params(fixed),
+                k = store.save_shape(site, shape, tmpl, redact_credential_params(params), str(path), sig,
+                                     redact_task_credentials(task["task"]), redact_credential_params(fixed),
                                      fingerprint=fp, expected_map_version=(m or {}).get("version"))
                 tick("store", t)
                 out["shape_template"] = tmpl
