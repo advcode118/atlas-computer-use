@@ -538,6 +538,8 @@ def save_shape(site: str, shape: str, template: str | None, slots: dict, path: s
                              "verified_at": now(), "uses": 0, "fails": 0, "fixed_json": json.dumps(fixed or {}),
                              "code": read_code(path),
                              "fingerprint_json": json.dumps(sorted(fingerprint)) if fingerprint else None})
+        if (answer_sig or {}).get("requires_evidence") or (answer_sig or {}).get("computation_op"):
+            c.execute("UPDATE compiled SET disabled=1 WHERE site=? AND task_key=?", (site, _task_key(task_text)))
     return k
 
 
@@ -574,6 +576,9 @@ def index_task(site: str, task_text: str, key: str, params: dict, answer_sig: di
         upsert(c, "task_index", {"site": site, "task_key": _task_key(task_text), "shape_key": key,
                                  "params_json": json.dumps(params), "map_version": active_version(site),
                                  "answer_sig_json": json.dumps(answer_sig), "verified_at": now()})
+        if (answer_sig or {}).get("requires_evidence") or (answer_sig or {}).get("computation_op"):
+            # A stale plain-HTTP entry can never reproduce live evidence capture or deterministic recomputation.
+            c.execute("UPDATE compiled SET disabled=1 WHERE site=? AND task_key=?", (site, _task_key(task_text)))
 
 
 def indexed_task(site: str, task_text: str) -> dict | None:
