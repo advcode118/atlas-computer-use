@@ -400,6 +400,84 @@ def test_iframe_only_grounding_requires_exact_host_or_www_alias():
     assert scriptgen.grounding({**res, "final_url": "https://www.example.com/report"}, "example.com") is None
 
 
+def test_post_apply_quote_wrong_host_iframe_replacement_rejected(tmp_path, monkeypatch):
+    monkeypatch.setenv("ATLAS_LOOK", "0")
+    monkeypatch.setenv("ATLAS_WRITES_PARALLEL", "1")
+    monkeypatch.setattr(scriptgen, "OUT", tmp_path / "generated")
+    m = {"site": "docs.github.io", "base_url": "https://docs.github.io/", "version": 1, "templates": []}
+    monkeypatch.setattr(scriptgen.store, "get", lambda site: m)
+    monkeypatch.setattr(scriptgen, "map_context", lambda *a: "MAP")
+    monkeypatch.setattr(scriptgen, "final_template", lambda m, url: "report")
+
+    def call(model, system, user, **kw):
+        if system is scriptgen.WRITER:
+            j = {"shape": "report the harbor", "params": {},
+                 "code": "def run(page, params):\n    return 'North'"}
+        else:
+            j = {"verdict": "pass", "answer_span": "Harbor", "reason": "", "next": ""}
+        return {"json": j, "text": "", "usd": 0.0, "latency_s": 0.0}
+
+    def execute(path, key=None, params=None, timeout=90):
+        return {"answer": "North", "error": None, "final_url": "https://catalog.github.io/report",
+                "final_text": "Depot report North", "frame_texts": ["Harbor inspection"],
+                "frame_text": "Harbor inspection", "final_title": "Report"}
+
+    monkeypatch.setattr(scriptgen.llm, "call", call)
+    monkeypatch.setattr(scriptgen, "execute", execute)
+    task = {"id": "iframe-host", "site": "docs.github.io", "task": "Report the harbor.",
+            "start_url": "https://docs.github.io/"}
+
+    out = scriptgen.solve_script(task, "fake", max_writes=1)
+
+    assert out["verified"] is False
+    assert out["answer"] is None
+    assert any("grounded only in iframe text on a different host" in err for err in out["errors"])
+
+
+def verify_with_payload(monkeypatch, res, payload):
+    monkeypatch.setattr(scriptgen.llm, "call", lambda *a, **k: {
+        "json": payload, "text": "", "usd": 0.0, "latency_s": 0.0,
+    })
+    return scriptgen._verify({"task": "Report the answer.", "id": "quote"}, res, "fake",
+                             lambda r, phase: None, {}, "test")
+
+
+def test_verify_rejects_whitespace_only_scalar_quote(monkeypatch):
+    res = {"answer": "North", "error": None, "final_url": "https://example.com/report",
+           "final_text": "Depot report North", "final_title": "Report"}
+
+    verdict = verify_with_payload(monkeypatch, res, {"verdict": "pass", "answer_span": " \n\t "})
+
+    assert verdict["verdict"] == "fail"
+    assert "whitespace-only" in verdict["reason"]
+
+
+@pytest.mark.parametrize("answer_fields", [
+    {"title": "Hamlet"},
+    {"title": "Hamlet", "author": " \n\t "},
+])
+def test_verify_rejects_missing_or_blank_dict_field_quotes(monkeypatch, answer_fields):
+    res = {"answer": {"title": "Hamlet", "author": "William Shakespeare"}, "error": None,
+           "final_url": "https://example.com/hamlet", "final_text": "Hamlet William Shakespeare",
+           "final_title": "Hamlet"}
+
+    verdict = verify_with_payload(monkeypatch, res, {"verdict": "pass", "answer_fields": answer_fields})
+
+    assert verdict["verdict"] == "fail"
+    assert "missing or not grounded" in verdict["reason"]
+    assert "author" in verdict["reason"]
+
+
+def test_verify_accepts_exact_final_title_quote(monkeypatch):
+    title = "Hamlet: Entire Play"
+    res = {"answer": title, "error": None, "final_url": "https://example.com/hamlet",
+           "final_text": "The complete works navigation", "final_title": title}
+
+    verdict = verify_with_payload(monkeypatch, res, {"verdict": "pass", "answer_span": title})
+
+    assert verdict["verdict"] == "pass"
+
+
 def test_url_fragment_change_is_a_document_mismatch():
     frame = {"id": "main", "loaderId": "loader-1", "url": "https://example.com/report",
              "securityOrigin": "https://example.com"}

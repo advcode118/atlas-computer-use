@@ -571,7 +571,7 @@ def apply_quote(res: dict, vj: dict) -> None:
         return
     span = vj.get("answer_span")
     span = span.strip() if isinstance(span, str) else ""
-    if span and (evidence_contains(res, span) or fold(span) in download_values(res)):
+    if span and _grounded(span, res, evidence_folds(res), download_values(res)):
         res["answer"] = span
 
 
@@ -582,15 +582,20 @@ def verifier_quote_error(res: dict, vj: dict) -> str | None:
     if isinstance(ans, dict):
         q = vj.get("answer_fields")
         if not isinstance(q, dict):
-            return None
+            return "verifier must quote every structured answer field"
         pages, dl = evidence_folds(res), download_values(res)
         bad = []
-        for k, v in q.items():
-            v = str(v) if isinstance(v, (int, float)) and not isinstance(v, bool) else v
-            if not (k in ans and isinstance(v, str) and v.strip() and _grounded(v.strip(), res, pages, dl)):
+        for k in ans:
+            if k not in q:
                 bad.append(str(k))
+                continue
+            v = q[k]
+            v = str(v) if isinstance(v, (int, float)) and not isinstance(v, bool) else v
+            if not (isinstance(v, str) and v.strip() and _grounded(v.strip(), res, pages, dl)):
+                bad.append(str(k))
+        bad.extend(str(k) for k in q if k not in ans)
         if bad:
-            return f"verifier quote(s) for {bad[:4]} are not grounded in one evidence segment"
+            return f"verifier quote(s) for {bad[:4]} are missing or not grounded in one evidence segment"
         return None
     raw_span = vj.get("answer_span")
     if raw_span in (None, ""):
@@ -598,7 +603,9 @@ def verifier_quote_error(res: dict, vj: dict) -> str | None:
     if not isinstance(raw_span, str):
         return "verifier quote is not text"
     span = raw_span.strip()
-    if span and not (evidence_contains(res, span) or fold(span) in download_values(res)):
+    if not span:
+        return "verifier quote is whitespace-only"
+    if not _grounded(span, res, evidence_folds(res), download_values(res)):
         return f"verifier quote {span[:80]!r} is not grounded in one evidence segment"
     return None
 
@@ -1295,7 +1302,7 @@ def patch_repair(task: dict, site: str, m: dict | None, entry: dict, params: dic
         errs.append(f"patched run: verifier: {vj.get('reason', 'fail')}")
         return None
     apply_quote(res2, vj)
-    bad = verified_sig_check(entry, res2["answer"], exact=True)
+    bad = grounding(res2, site) or verified_sig_check(entry, res2["answer"], exact=True)
     if bad is not None:
         errs.append(f"patched run: {bad}")
         return None
@@ -1459,7 +1466,7 @@ def solve_script(task: dict, model: str, max_writes: int = 3, verify_model: str 
             bad = None
             if vj.get("verdict") == "pass":
                 apply_quote(res, vj)
-                bad = verified_sig_check(entry, res["answer"], exact=(mode == "host"))
+                bad = grounding(res, site) or verified_sig_check(entry, res["answer"], exact=(mode == "host"))
             if vj.get("verdict") == "pass" and bad is None:
                 if mode == "host":  # retargeted + verified: save it under the new host, alive across re-maps
                     sig = {**answer_sig(res["answer"]), "fix": answer_fix(raw, res["answer"])}
@@ -1528,6 +1535,7 @@ def solve_script(task: dict, model: str, max_writes: int = 3, verify_model: str 
                     # As on a first write and a shape reuse: the verifier's verbatim quote is the answer. Without
                     # this an exact repeat returned the script's raw '1.8-metre' where the verified run gave '1.8m'.
                     apply_quote(res, vj)
+                    why = grounding(res, site)
                 if why is None:
                     why = verified_sig_check(ix, res["answer"], exact=True)
             if why is None:
@@ -1603,7 +1611,7 @@ def solve_script(task: dict, model: str, max_writes: int = 3, verify_model: str 
                     bad = None
                     if vj.get("verdict") == "pass":
                         apply_quote(res, vj)
-                        bad = verified_sig_check(hit, res["answer"], exact=False)
+                        bad = grounding(res, site) or verified_sig_check(hit, res["answer"], exact=False)
                     if vj.get("verdict") == "pass" and bad is None:
                         if spec_write is not None:
                             out["spec"]["write_used"] = False
@@ -1666,18 +1674,22 @@ def solve_script(task: dict, model: str, max_writes: int = 3, verify_model: str 
                 # The verifier's quote is the answer when it is verbatim on the page (tighter than what the script
                 # returned); otherwise keep the script's grounded answer.
                 apply_quote(res, vj)
-                t = time.perf_counter()
-                shape = fix_shape(" ".join(str(j.get("shape") or task["task"]).split()), fixed)[:240]
-                sig = {**answer_sig(res["answer"]), "fix": answer_fix(script_answer, res["answer"])}
-                tmpl = final_template(m, res.get("final_url"))
-                fp = drift.entry_fingerprint(code, start)  # entry page skeleton, for later preflight
-                k = store.save_shape(site, shape, tmpl, params, str(path), sig, task["task"], fixed,
-                                     fingerprint=fp)
-                tick("store", t)
-                out["shape_template"] = tmpl
-                return "accept", accept(res, None, {"key": k, "shape": shape, "answer_sig": sig},
-                                        {**fixed, **params}, finalize=finalize)
-            why = f"verifier: {vj.get('reason', 'fail')}. Next: {vj.get('next', '')}"
+                quote_why = grounding(res, site)
+                if quote_why is None:
+                    t = time.perf_counter()
+                    shape = fix_shape(" ".join(str(j.get("shape") or task["task"]).split()), fixed)[:240]
+                    sig = {**answer_sig(res["answer"]), "fix": answer_fix(script_answer, res["answer"])}
+                    tmpl = final_template(m, res.get("final_url"))
+                    fp = drift.entry_fingerprint(code, start)  # entry page skeleton, for later preflight
+                    k = store.save_shape(site, shape, tmpl, params, str(path), sig, task["task"], fixed,
+                                         fingerprint=fp)
+                    tick("store", t)
+                    out["shape_template"] = tmpl
+                    return "accept", accept(res, None, {"key": k, "shape": shape, "answer_sig": sig},
+                                            {**fixed, **params}, finalize=finalize)
+                why = quote_why
+            else:
+                why = f"verifier: {vj.get('reason', 'fail')}. Next: {vj.get('next', '')}"
         out["errors"].append(f"shot {shot}: {why}")
         return "fail", (f"\n\nYour previous code:\n{code}\nIt did not finish the task: {why}\n"
                         f"What the script saw at the end:\n{observe_text(res, 4000)}\nWrite corrected code.")
