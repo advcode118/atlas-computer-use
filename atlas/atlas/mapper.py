@@ -2,6 +2,7 @@
 activate if it passes. Also partial re-map of selected templates (used after a staleness check)."""
 from __future__ import annotations
 
+import inspect
 import json
 import re
 import time
@@ -9,11 +10,24 @@ from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
 from urllib.parse import parse_qsl, unquote, unquote_plus, urljoin, urlsplit
 
+from playwright.sync_api import sync_playwright
+
 from . import auth, agents, cluster, store
 from .crawl import crawl
 from .sites import SITES, same_host, spa_url_key
 
 DATA = Path(__file__).resolve().parent.parent / "data"
+
+
+def _accepted_kwargs(fn, kwargs: dict) -> dict:
+    """Drop optional fast-verify kwargs a test double with the old fixed signature cannot accept."""
+    try:
+        params = list(inspect.signature(fn).parameters.values())
+    except (TypeError, ValueError):
+        return kwargs
+    if any(p.kind == inspect.Parameter.VAR_KEYWORD for p in params):
+        return kwargs
+    return {k: v for k, v in kwargs.items() if any(p.name == k for p in params)}
 
 
 def _shown(t, pages_by_url):
@@ -111,17 +125,19 @@ def verified_action(a: dict, crawl_data: dict, site: str | None = None) -> str |
 
 def map_site(site: str, model: str = "gpt-6.1-sol", recrawl: bool = False, only: list[str] | None = None,
              parent: int | None = None, activate: bool = True, crawl_data: dict | None = None, log=print,
-             labeller=None, actions=None, anonymous: bool = False) -> dict:
+             labeller=None, actions=None, anonymous: bool = False, fast: bool = False,
+             crawl_cfg: dict | None = None) -> dict:
     """labeller/actions: swap the two model steps (default agents.label_templates / agents.site_actions), e.g. the
     code-only versions in nollm_map.py, which map a site with zero model calls."""
     labeller, actions = labeller or agents.label_templates, actions or agents.site_actions
     cfg = SITES[site]
+    effective_crawl_cfg = crawl_cfg if crawl_cfg is not None else cfg
     t_start = time.perf_counter()
     cpath = DATA / f"crawl_{site}.json"
     if crawl_data is None:
         if recrawl or not cpath.exists():
             log(f"crawl {site} …")
-            crawl_data = crawl(site, cfg, log=log, anonymous=anonymous)
+            crawl_data = crawl(site, effective_crawl_cfg, log=log, anonymous=anonymous)
             cpath.write_text(json.dumps(crawl_data), encoding="utf-8")
         else:
             crawl_data = json.loads(cpath.read_text(encoding="utf-8"))
@@ -144,13 +160,42 @@ def map_site(site: str, model: str = "gpt-6.1-sol", recrawl: bool = False, only:
 
     t0 = time.perf_counter()
 
-    def ver(t):
-        from .verify import verify_template
-        return t["id"], verify_template(t, labels[t["id"]]["label"], connectors, _shown(t, pages_by_url), log=log,
-                                        anonymous=anonymous)
+    fast_verify = {
+        "max_pages": int((crawl_cfg or {}).get("verify_max_pages", 2)),
+        "settle_ms": int((crawl_cfg or {}).get("verify_settle_ms", 1500)),
+        "block_media": bool((crawl_cfg or {}).get("verify_block_media", True)),
+    }
 
-    with ThreadPoolExecutor(max_workers=3) as ex:
-        verified = dict(ex.map(ver, todo))
+    def ver(t, browser=None):
+        from .verify import verify_template
+        kwargs = {}
+        if fast:
+            extra = dict(fast_verify)
+            if browser is not None:
+                extra["browser"] = browser
+            kwargs = _accepted_kwargs(verify_template, extra)
+        return t["id"], verify_template(t, labels[t["id"]]["label"], connectors, _shown(t, pages_by_url), log=log,
+                                        anonymous=anonymous, **kwargs)
+
+    if fast:
+        # Playwright's sync browser is not thread-safe across worker threads. Fast maps have only a few templates,
+        # so verify them sequentially against one shared browser instead of launching Chromium once per template.
+        verified = {}
+        if todo:
+            from .verify import verify_template as current_verify
+            accepts_browser = "browser" in _accepted_kwargs(current_verify, {"browser": object()})
+            if accepts_browser:
+                with sync_playwright() as pw:
+                    browser = pw.chromium.launch(headless=True)
+                    try:
+                        verified = dict(ver(t, browser=browser) for t in todo)
+                    finally:
+                        browser.close()
+            else:  # an old test double with the fixed pre-fast signature: keep it working
+                verified = dict(ver(t) for t in todo)
+    else:
+        with ThreadPoolExecutor(max_workers=3) as ex:
+            verified = dict(ex.map(ver, todo))
     t_verify = time.perf_counter() - t0
 
     # Assemble. Template ids become the sub-agents' readable names (unique), connectors renamed to match.
