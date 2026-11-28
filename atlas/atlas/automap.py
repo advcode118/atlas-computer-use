@@ -14,6 +14,7 @@ auto-mapped (map that login state explicitly).
 """
 from __future__ import annotations
 
+import inspect
 import json
 import os
 import re
@@ -32,6 +33,45 @@ _FAILED: dict[tuple, tuple[float, dict]] = {}  # (site, sorted seeds) -> (when, 
 
 def ON() -> bool:
     return os.environ.get("ATLAS_AUTOMAP", "1") == "1"
+
+
+def FAST_ON() -> bool:
+    return os.environ.get("ATLAS_AUTOMAP_FAST", "1") == "1"
+
+
+def fast_crawl_config(cfg: dict) -> dict:
+    """A tight first-contact crawl derived from cfg. The saved site config itself is never mutated."""
+    fast = dict(cfg)
+    fast.update({
+        "max_pages": min(cfg.get("max_pages", 60), int(os.environ.get("ATLAS_FAST_MAX_PAGES", "5"))),
+        "per_shape": min(cfg.get("per_shape", 10), 2),
+        "crawl_budget_s": float(os.environ.get("ATLAS_FAST_CRAWL_BUDGET_S", "8.0")),
+        "min_pages": 1,
+        "delay_s": min(cfg.get("delay_s", 0.7), 0.15),
+        "settle_ms": 1200,
+        "block_media": True,
+        "probe_terms": (cfg.get("probe_terms") or [])[:1],
+        "probe_typing_wait_ms": 700,
+        "probe_submit_wait_ms": 400,
+        "verify_max_pages": 2,
+        "verify_settle_ms": 1500,
+        "verify_block_media": True,
+    })
+    return fast
+
+
+def _accepted_kwargs(fn, kwargs: dict) -> dict:
+    """Drop optional fast-mode kwargs a test double with the old fixed signature cannot accept."""
+    if not kwargs:
+        return kwargs
+    try:
+        params = inspect.signature(fn).parameters.values()
+    except (TypeError, ValueError):
+        return kwargs
+    params = list(params)
+    if any(p.kind == inspect.Parameter.VAR_KEYWORD for p in params):
+        return kwargs
+    return {k: v for k, v in kwargs.items() if any(p.name == k for p in params)}
 
 
 def retry_s() -> float:
@@ -178,8 +218,11 @@ def ensure_map(site: str, start_url: str | None, mapper=None, log=lambda *a: Non
                 # which would break other tasks' model calls in a parallel batch.
                 from . import mapper as _mapper
                 from .nollm_map import MODEL_TAG, label_templates, site_actions
+                fast_kwargs = {"fast": FAST_ON()}
+                if FAST_ON():
+                    fast_kwargs["crawl_cfg"] = fast_crawl_config(cfg)
                 r = _mapper.map_site(site, model=MODEL_TAG, log=log, labeller=label_templates, actions=site_actions,
-                                     recrawl=True, anonymous=True)
+                                     recrawl=True, anonymous=True, **_accepted_kwargs(_mapper.map_site, fast_kwargs))
             else:
                 r = mapper(site)
             info["cost"] = r.get("cost", 0.0)
@@ -189,6 +232,8 @@ def ensure_map(site: str, start_url: str | None, mapper=None, log=lambda *a: Non
             return None, info
         m = store.get(site)
         info["mapped"] = bool(m)
+        if m and FAST_ON():
+            info["fast"] = True
         if not m:
             info["external"] = _crawl_block(site)
             if not info["external"]:

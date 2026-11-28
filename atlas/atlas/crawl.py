@@ -1,6 +1,7 @@
 """First-visit crawl: DOM digests, network traffic under each page, and GET-form probes. No model calls."""
 from __future__ import annotations
 
+import inspect
 import json
 import os
 import re
@@ -23,6 +24,28 @@ UA = "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like 
 LOCALE = re.compile(r"^[a-z]{2}(?:[-_][A-Za-z]{2,4})?$")
 CRAWL_BUDGET_S = float(os.environ.get("ATLAS_CRAWL_BUDGET_S", "60"))  # wall time, then map what we have
 CRAWL_MIN_PAGES = 6
+BLOCK_TYPES = {"image", "media", "font"}
+
+
+def _accepted_kwargs(fn, kwargs: dict) -> dict:
+    """Drop optional tuning kwargs a test double with the old fixed signature cannot accept."""
+    try:
+        params = list(inspect.signature(fn).parameters.values())
+    except (TypeError, ValueError):
+        return kwargs
+    if any(p.kind == inspect.Parameter.VAR_KEYWORD for p in params):
+        return kwargs
+    return {k: v for k, v in kwargs.items() if any(p.name == k for p in params)}
+
+
+def install_block_media(ctx) -> None:
+    """Abort heavyweight resources on a context; CSS, JS, XHR/fetch and documents still load."""
+    def block(route):
+        if route.request.resource_type in BLOCK_TYPES:
+            route.abort()
+        else:
+            route.continue_()
+    ctx.route("**/*", block)
 
 
 def canonical_url(url: str) -> str:
@@ -109,11 +132,11 @@ class Recorder:
         return out
 
 
-def visit(page, rec: Recorder, url: str) -> dict:
+def visit(page, rec: Recorder, url: str, settle_ms: int = 4000) -> dict:
     t0 = time.perf_counter()
     resp = page.goto(url, wait_until="domcontentloaded", timeout=30000)
     try:
-        page.wait_for_load_state("networkidle", timeout=4000)
+        page.wait_for_load_state("networkidle", timeout=settle_ms)
     except Exception:
         pass
     d = page.evaluate(DIGEST_JS)
@@ -125,7 +148,8 @@ def visit(page, rec: Recorder, url: str) -> dict:
     return d
 
 
-def probe_forms(page, rec: Recorder, digest: dict, terms: list[str]) -> list[dict]:
+def probe_forms(page, rec: Recorder, digest: dict, terms: list[str],
+                typing_wait_ms: int = 1800, submit_wait_ms: int = 800) -> list[dict]:
     """Type into GET search forms to see the requests fired under the page (autocomplete) and where submit lands.
     POST forms are never touched (mapping is read-only)."""
     probes = []
@@ -142,12 +166,14 @@ def probe_forms(page, rec: Recorder, digest: dict, terms: list[str]) -> list[dic
             continue
         inp = text_inputs[0]
         for term in terms:
-            probes.append(_probe_one(page, rec, digest, form, inp, term))
+            probes.append(_probe_one(page, rec, digest, form, inp, term,
+                                         typing_wait_ms=typing_wait_ms, submit_wait_ms=submit_wait_ms))
         break  # one search form is enough
     return probes
 
 
-def _probe_one(page, rec, digest, form, inp, term):
+def _probe_one(page, rec, digest, form, inp, term, typing_wait_ms: int = 1800,
+                submit_wait_ms: int = 800):
     if True:
         try:
             page.goto(digest["url"], wait_until="domcontentloaded", timeout=30000)
@@ -156,13 +182,13 @@ def _probe_one(page, rec, digest, form, inp, term):
             page.click(inp["sel"], timeout=5000)
             page.wait_for_timeout(600)  # some sites swap the input for a widget on focus; type into whatever has focus
             page.keyboard.type(term, delay=90)
-            page.wait_for_timeout(1800)
+            page.wait_for_timeout(typing_wait_ms)
             typing = rec.drain()
             typing_documents = rec.drain_documents()
             focused = page.evaluate(r"() => { const a = document.activeElement; return a ? a.tagName.toLowerCase() + (a.id ? '#' + a.id : '') + (a.className && typeof a.className === 'string' ? '.' + a.className.trim().split(/\s+/).join('.') : '') : null; }")
             page.keyboard.press("Enter")
             page.wait_for_load_state("domcontentloaded", timeout=15000)
-            page.wait_for_timeout(800)
+            page.wait_for_timeout(submit_wait_ms)
             submit = rec.drain()
             submit_documents = rec.drain_documents()
             return {"form_sel": form["sel"], "input_sel": inp["sel"], "input_name": inp["name"],
@@ -215,13 +241,19 @@ class Robots:
 def crawl(site: str, cfg: dict, log=print, anonymous: bool = False) -> dict:
     allow, deny = re.compile(cfg["allow"]), re.compile(cfg["deny"])
     max_pages, per_shape = cfg["max_pages"], cfg["per_shape"]
+    crawl_budget_s = float(cfg.get("crawl_budget_s", CRAWL_BUDGET_S))
+    min_pages = int(cfg.get("min_pages", CRAWL_MIN_PAGES))
+    settle_ms = int(cfg.get("settle_ms", 4000))
+    block_media = bool(cfg.get("block_media", False))
+    probe_typing_wait_ms = int(cfg.get("probe_typing_wait_ms", 1800))
+    probe_submit_wait_ms = int(cfg.get("probe_submit_wait_ms", 800))
     queue = [canonical_url(u) for u in cfg["seeds"]]
     root_seed = queue[0] if queue else None
     robots = Robots(log)
     robot_delay = max((robots.delay(u) for u in queue), default=0.0)
     delay = max(cfg.get("delay_s", 1.0), robot_delay)
     if robot_delay > 2:  # honour Crawl-delay; keep the crawl to about 5 minutes by mapping fewer pages
-        max_pages = min(max_pages, max(CRAWL_MIN_PAGES, int(300 / robot_delay)))
+        max_pages = min(max_pages, max(min_pages, int(300 / robot_delay)))
         log(f"  crawl-delay {robot_delay:.0f} s: max {max_pages} pages")
     seen_urls, shape_n = set(), Counter()
     errors: list[dict] = []  # pages that failed to load (kept so "no map" can say why)
@@ -230,15 +262,22 @@ def crawl(site: str, cfg: dict, log=print, anonymous: bool = False) -> dict:
     with sync_playwright() as pw:
         browser = pw.chromium.launch(headless=True)
         ctx = page = None
+
+        def new_context():
+            c = browser.new_context(user_agent=UA, viewport={"width": 1280, "height": 900},
+                                    **ctx_kwargs(anonymous=anonymous))
+            if block_media:
+                install_block_media(c)
+            return c
+
         while queue and len(pages) < max_pages:
-            if time.perf_counter() - t0 > CRAWL_BUDGET_S and len(pages) >= CRAWL_MIN_PAGES:
-                log(f"  crawl budget {CRAWL_BUDGET_S:.0f} s reached at {len(pages)} pages")
+            if time.perf_counter() - t0 >= crawl_budget_s and len(pages) >= min_pages:
+                log(f"  crawl budget {crawl_budget_s:.0f} s reached at {len(pages)} pages")
                 break
             # Fresh context per page: session state (e.g. "recently viewed" strips) must not leak into the map.
             if ctx:
                 ctx.close()
-            ctx = browser.new_context(user_agent=UA, viewport={"width": 1280, "height": 900},
-                                      **ctx_kwargs(anonymous=anonymous))
+            ctx = new_context()
             page = ctx.new_page()
             rec = Recorder(page)
             # Prefer the URL whose shape we've seen least: spreads the crawl over page kinds.
@@ -251,7 +290,7 @@ def crawl(site: str, cfg: dict, log=print, anonymous: bool = False) -> dict:
                 continue
             seen_urls.add(url)
             try:
-                d = visit(page, rec, url)
+                d = visit(page, rec, url, **_accepted_kwargs(visit, {"settle_ms": settle_ms}))
             except Exception as e:
                 log(f"  ! {url}: {str(e)[:120]}")
                 errors.append({"url": url, "error": str(e).splitlines()[0][:200]})
@@ -273,30 +312,49 @@ def crawl(site: str, cfg: dict, log=print, anonymous: bool = False) -> dict:
                             and robots.allowed(h):
                         queue.append(h)
             forms = [f for f in d.get("forms") or [] if robots.allowed(urljoin(final, f.get("action") or final))]
-            if cfg.get("probe_terms") and not probes and forms:
-                probes = probe_forms(page, rec, {**d, "forms": forms}, cfg["probe_terms"])
+            probe_budget_open = time.perf_counter() - t0 < crawl_budget_s * 0.75 or min_pages > 1
+            if cfg.get("probe_terms") and not probes and forms and probe_budget_open:
+                probe_kwargs = _accepted_kwargs(probe_forms, {"typing_wait_ms": probe_typing_wait_ms,
+                                                              "submit_wait_ms": probe_submit_wait_ms})
+                probes = probe_forms(page, rec, {**d, "forms": forms}, cfg["probe_terms"], **probe_kwargs)
                 for p in probes:
                     log(f"  probe {p.get('input_sel')}: {len(p.get('typing_requests', []))} requests while typing, landed {p.get('landed_url', p.get('error'))}")
+            elapsed = time.perf_counter() - t0
+            budget_reached = elapsed >= crawl_budget_s and len(pages) >= min_pages
+            if len(pages) >= max_pages or not queue or budget_reached:
+                if budget_reached:
+                    log(f"  crawl budget {crawl_budget_s:.0f} s reached at {len(pages)} pages")
+                break
+            if robot_delay > 0 and elapsed + delay > crawl_budget_s and len(pages) >= min_pages:
+                log(f"  crawl-delay {delay:.0f} s would exceed the {crawl_budget_s:.0f} s budget; "
+                    f"stopping after {len(pages)} page(s)")
+                break
             time.sleep(delay)
         # Where search lands is a page kind too (results page), even if the crawl's allow/deny rules exclude it.
         root_url = cfg.get("base_url") or root_seed or ""
         for pr in probes:
             u = canonical_url(pr.get("landed_url") or "")
             if u and u not in seen_urls and same_host(u, root_url) and robots.allowed(u):
-                ctx.close()
-                ctx = browser.new_context(user_agent=UA, viewport={"width": 1280, "height": 900},
-                                      **ctx_kwargs(anonymous=anonymous))
+                if time.perf_counter() - t0 >= crawl_budget_s and len(pages) >= min_pages:
+                    log(f"  crawl budget {crawl_budget_s:.0f} s reached before a probe landing; skipped")
+                    break
+                if time.perf_counter() - t0 + delay > crawl_budget_s and len(pages) >= min_pages:
+                    log(f"  crawl delay {delay:.0f} s would exceed the budget before a probe landing; skipped")
+                    break
+                time.sleep(delay)
+                if ctx:
+                    ctx.close()
+                ctx = new_context()
                 page = ctx.new_page()
                 rec = Recorder(page)
                 try:
-                    d = visit(page, rec, u)
+                    d = visit(page, rec, u, **_accepted_kwargs(visit, {"settle_ms": settle_ms}))
                     d["via_probe"] = pr["term"]
                     pages.append(d)
                     seen_urls.add(u)
                     log(f"  [probe] {d['status']} {u[:100]}")
                 except Exception as e:
                     log(f"  ! probe landing {u}: {str(e)[:80]}")
-                time.sleep(delay)
         browser.close()
     return {"site": site, "base_url": cfg.get("base_url"), "pages": pages, "probes": probes, "errors": errors,
             "crawl_s": round(time.perf_counter() - t0, 1)}
