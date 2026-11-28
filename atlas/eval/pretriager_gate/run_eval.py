@@ -22,6 +22,7 @@ import re
 import sys
 import tempfile
 import time
+from datetime import datetime, timezone
 from pathlib import Path
 from typing import Any
 
@@ -56,6 +57,7 @@ def configure_isolated_environment(work: str | Path, cap_usd: float) -> dict[str
         "work": root,
         "db": root / "atlas.db",
         "ledger": root / "ledger.json",
+        "claude_ledger": root / "claude_ledger.json",
         "export": root / "maps",
         "script_cache": root / "script_cache",
     }
@@ -66,20 +68,38 @@ def configure_isolated_environment(work: str | Path, cap_usd: float) -> dict[str
         "ATLAS_DB": str(paths["db"]),
         "ATLAS_LEDGER": str(paths["ledger"]),
         "ATLAS_CAP_USD": str(cap_usd),
+        "ATLAS_CLAUDE_LEDGER": str(paths["claude_ledger"]),
+        "ATLAS_CLAUDE_CAP_USD": str(min(float(cap_usd), 8.0)),
         "ATLAS_EXPORT": str(paths["export"]),
         "ATLAS_SCRIPT_CACHE": str(paths["script_cache"]),
     })
     return paths
 
 
+def _clear_preloaded_auto_sites(sites) -> None:
+    """Remove warm auto-site entries imported from the repository before moving _AUTO_DIR."""
+    configured_auto_dir = getattr(sites, "_AUTO_DIR", None)
+    repo_auto_dir = Path(configured_auto_dir) if configured_auto_dir else None
+    if repo_auto_dir and repo_auto_dir.is_dir():
+        for auto_file in repo_auto_dir.glob("*.json"):
+            sites.SITES.pop(auto_file.stem, None)
+    for site, config in list(sites.SITES.items()):
+        if isinstance(config, dict) and config.get("auto") is True:
+            sites.SITES.pop(site, None)
+
+
 def import_atlas_interfaces(paths: dict[str, Path]):
-    """Import the parallel contract/session implementation only after isolation is configured."""
+    """Import the contract/session implementation only after isolation is configured."""
     from atlas import llm  # noqa: PLC0415 - deliberate late import after environment setup
 
     # If another module imported atlas.llm before this runner in the same process, env vars alone
-    # would not move its constants.  Keep the ledger isolated in that case too.
+    # would not move its constants.  Keep every backend ledger isolated in that case too.
     llm.LEDGER = paths["ledger"]
     llm.CAP_USD = float(os.environ["ATLAS_CAP_USD"])
+    if hasattr(llm, "CLAUDE_LEDGER"):
+        llm.CLAUDE_LEDGER = paths["claude_ledger"]
+    if hasattr(llm, "CLAUDE_CAP_USD"):
+        llm.CLAUDE_CAP_USD = min(float(os.environ["ATLAS_CAP_USD"]), 8.0)
     key_file = os.environ.get("ATLAS_OPENAI_KEY_FILE")
     if key_file:
         llm.KEY_FILE = Path(key_file)
@@ -94,9 +114,18 @@ def import_atlas_interfaces(paths: dict[str, Path]):
             "parallel step-contract implementation"
         ) from e
     try:
-        from atlas import runtime, scriptgen as sg  # noqa: PLC0415
+        from atlas import mapper, runtime, scriptgen as sg, sites  # noqa: PLC0415
     except ImportError as e:
-        raise RuntimeError("atlas.runtime and atlas.scriptgen are required") from e
+        raise RuntimeError("atlas.mapper, atlas.sites, atlas.runtime and atlas.scriptgen are required") from e
+
+    _clear_preloaded_auto_sites(sites)
+    sites._AUTO_DIR = paths["work"] / "sites_auto"
+    sites._AUTO_DIR.mkdir(parents=True, exist_ok=True)
+    mapper.DATA = paths["work"] / "crawl_data"
+    mapper.DATA.mkdir(parents=True, exist_ok=True)
+    sg.OUT = paths["work"] / "generated"
+    sg.OUT.mkdir(parents=True, exist_ok=True)
+
     if not hasattr(sg, "solve_step"):
         raise RuntimeError("atlas.scriptgen.solve_step is required; run on a tree containing the Worker 5 implementation")
     if not hasattr(runtime, "open_session"):
@@ -299,6 +328,12 @@ def finish_workflow_row(item: dict[str, Any], step_rows: list[dict[str, Any]], w
 
 
 def run(tasks: list[dict[str, Any]], args: argparse.Namespace) -> list[dict[str, Any]]:
+    existing_db = Path(args.work).resolve() / "atlas.db"
+    if existing_db.exists() and not (getattr(args, "resume", False) or getattr(args, "allow_existing", False)):
+        raise RuntimeError(
+            f"refusing to reuse existing Atlas store {existing_db}; choose a fresh --work directory "
+            "or pass --resume/--allow-existing"
+        )
     paths = configure_isolated_environment(args.work, args.cap_usd)
     StepSpec, sg, runtime, llm = import_atlas_interfaces(paths)
     rows = []
@@ -340,12 +375,21 @@ def run(tasks: list[dict[str, Any]], args: argparse.Namespace) -> list[dict[str,
     return rows
 
 
+def default_work_dir() -> Path:
+    stamp = datetime.now(timezone.utc).strftime("%Y%m%dT%H%M%S%fZ")
+    return Path(tempfile.gettempdir()) / f"atlas-pretriager-gate-{stamp}-{os.getpid()}"
+
+
 def parser() -> argparse.ArgumentParser:
-    default_work = Path(tempfile.gettempdir()) / "atlas-pretriager-gate"
     ap = argparse.ArgumentParser(description=__doc__)
     ap.add_argument("--model", default="gpt-6.1-sol")
     ap.add_argument("--cap-usd", type=float, default=5.0)
-    ap.add_argument("--work", default=str(default_work), help="isolated per-run database, cache, export and ledger directory")
+    ap.add_argument(
+        "--work", default=str(default_work_dir()),
+        help="isolated per-run database, cache, export and ledger directory (fresh timestamped default)",
+    )
+    ap.add_argument("--resume", action="store_true", help="allow an existing --work/atlas.db and continue using it")
+    ap.add_argument("--allow-existing", action="store_true", help="allow an existing --work directory/store without --resume semantics")
     ap.add_argument("--tasks", default=str(HERE / "tasks.json"))
     ap.add_argument("--ids", default="", help="comma-separated task ids")
     ap.add_argument("--groups", default="", help="comma-separated groups")
@@ -367,7 +411,10 @@ def main(argv: list[str] | None = None) -> None:
         print(json.dumps({
             "dry_run": True, "selected": len(tasks), "groups": groups,
             "ids": [task["id"] for task in tasks],
-            "isolated_env": ["ATLAS_DB", "ATLAS_LEDGER", "ATLAS_CAP_USD", "ATLAS_EXPORT", "ATLAS_SCRIPT_CACHE"],
+            "isolated_env": [
+                "ATLAS_DB", "ATLAS_LEDGER", "ATLAS_CAP_USD", "ATLAS_CLAUDE_LEDGER",
+                "ATLAS_CLAUDE_CAP_USD", "ATLAS_EXPORT", "ATLAS_SCRIPT_CACHE",
+            ],
         }, indent=2))
         return
     run(tasks, args)

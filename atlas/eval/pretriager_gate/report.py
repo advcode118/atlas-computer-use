@@ -128,6 +128,24 @@ def _pass_count(rows: list[dict[str, Any]]) -> tuple[int, int, float | None]:
 
 
 def evaluate_gates(rows: list[dict[str, Any]], tasks: list[dict[str, Any]] | None = None) -> dict[str, Any]:
+    expected = len(tasks or [])
+    expected_ids = {str(task.get("id")) for task in (tasks or []) if task.get("id")}
+    unique_ids = {row.get("task_id") for row in rows if row.get("task_id")}
+    covered_id_set = (unique_ids & expected_ids) if expected_ids else unique_ids
+    harness_error_rows = [row for row in rows if row.get("status") == "harness_error"]
+    budget_error_rows = [
+        row for row in rows
+        if any("BudgetExceeded" in str(error) or "budget" in str(error).casefold()
+               for error in (row.get("errors") or []))
+    ]
+    coverage_ok = True
+    if tasks is not None or expected:
+        if expected_ids:
+            complete_coverage = covered_id_set == expected_ids
+        else:
+            complete_coverage = len(unique_ids) == expected
+        coverage_ok = complete_coverage and not harness_error_rows and not budget_error_rows
+
     leaf = gate1_leaf_rows(rows)
     g1_passed, g1_total, g1_rate = _pass_count(leaf)
     gate1 = {
@@ -154,22 +172,24 @@ def evaluate_gates(rows: list[dict[str, Any]], tasks: list[dict[str, Any]] | Non
     }
 
     shape_rows = [row for row in rows if row.get("group") == "shape_new_value"]
-    shape_hits = [row for row in shape_rows if shape_hit(row)]
+    shape_hits = [row for row in shape_rows if shape_hit(row) and passed(row)]
     shape_rate = (len(shape_hits) / len(shape_rows)) if shape_rows else None
     shape_stats = time_stats(shape_rows)
     exact_rows = [row for row in rows if row.get("group") == "exact_repeat"]
     exact_stats = time_stats(exact_rows)
     exact_zero_llm = bool(exact_rows) and all(int(row.get("llm_calls") or 0) == 0 for row in exact_rows)
-    exact_hits = [row for row in exact_rows if exact_hit(row)]
+    exact_hits = [row for row in exact_rows if exact_hit(row) and passed(row)]
+    exact_all_hit = bool(exact_rows) and len(exact_hits) == len(exact_rows)
     gate4 = {
         "pass": bool(shape_rows) and bool(exact_rows)
         and shape_rate is not None and shape_rate >= GATE4_SHAPE_HIT_RATE
         and shape_stats["median"] is not None and shape_stats["median"] <= GATE4_SHAPE_MEDIAN_S
         and exact_stats["median"] is not None and exact_stats["median"] <= GATE4_EXACT_MEDIAN_S
-        and exact_zero_llm,
+        and exact_zero_llm
+        and exact_all_hit,
         "shape_rows": len(shape_rows), "shape_hits": len(shape_hits), "shape_hit_rate": shape_rate,
         "shape": shape_stats, "exact_rows": len(exact_rows), "exact_hits": len(exact_hits),
-        "exact": exact_stats, "exact_zero_llm": exact_zero_llm,
+        "exact": exact_stats, "exact_zero_llm": exact_zero_llm, "exact_all_hit": exact_all_hit,
         "hit_threshold": GATE4_SHAPE_HIT_RATE, "shape_median_threshold": GATE4_SHAPE_MEDIAN_S,
         "exact_median_threshold": GATE4_EXACT_MEDIAN_S,
     }
@@ -201,12 +221,11 @@ def evaluate_gates(rows: list[dict[str, Any]], tasks: list[dict[str, Any]] | Non
 
     total_usd = round(sum(float(row.get("usd") or 0.0) for row in rows), 6)
     successful = sum(1 for row in rows if passed(row))
-    unique_ids = {row.get("task_id") for row in rows if row.get("task_id")}
-    expected = len(tasks or [])
     overall = {
         "rows": len(rows), "tasks_expected": expected or None,
-        "coverage": (len(unique_ids) / expected) if expected else None,
-        "covered_ids": len(unique_ids),
+        "coverage": (len(covered_id_set) / expected) if expected else None,
+        "covered_ids": len(covered_id_set), "coverage_ok": coverage_ok,
+        "harness_errors": len(harness_error_rows), "budget_errors": len(budget_error_rows),
         "passed": successful,
         "false_accepts": len(false_accepts),
         "external_blocks": sum(1 for row in rows if external(row) and row.get("status") == "blocked_policy"),
@@ -216,7 +235,11 @@ def evaluate_gates(rows: list[dict[str, Any]], tasks: list[dict[str, Any]] | Non
         "wall": time_stats(rows),
     }
     gates = {"gate1": gate1, "gate2": gate2, "gate3": gate3, "gate4": gate4, "gate5": gate5}
-    return {"gates": gates, "overall": overall, "all_pass": all(g["pass"] for g in gates.values())}
+    return {
+        "gates": gates,
+        "overall": overall,
+        "all_pass": coverage_ok and all(gate["pass"] for gate in gates.values()),
+    }
 
 
 def _verdict(flag: bool) -> str:
@@ -246,7 +269,8 @@ def render_scorecard(evaluation: dict[str, Any]) -> str:
         f"| Gate 4: shape and exact reuse | shape hits >= {GATE4_SHAPE_HIT_RATE:.0%}, shape median <= "
         f"{GATE4_SHAPE_MEDIAN_S:.0f}s, exact median <= {GATE4_EXACT_MEDIAN_S:.1f}s, exact replay 0 LLM calls | "
         f"shape hits {g4['shape_hits']}/{g4['shape_rows']} ({fmt_rate(g4['shape_hit_rate'])}), "
-        f"shape median {fmt_seconds(g4['shape']['median'])}, exact median {fmt_seconds(g4['exact']['median'])}, "
+        f"shape median {fmt_seconds(g4['shape']['median'])}, exact hits {g4['exact_hits']}/{g4['exact_rows']}, "
+        f"exact median {fmt_seconds(g4['exact']['median'])}, "
         f"exact 0-call rows {'yes' if g4['exact_zero_llm'] else 'no'} | {_verdict(g4['pass'])} |",
         f"| Gate 5: composable leaf capabilities | >= {GATE5_THRESHOLD:.0%} pass and 0 false accepts | "
         f"{g5['passed']}/{g5['total']} ({fmt_rate(g5['rate'])}), false accepts {g5['false_accepts']} | {_verdict(g5['pass'])} |",
@@ -268,6 +292,7 @@ def render_scorecard(evaluation: dict[str, Any]) -> str:
         "|---|---:|",
         f"| rows | {overall['rows']} |",
         f"| pre-registered task coverage | {overall['covered_ids']}/{overall['tasks_expected'] or 'n/a'} ({coverage}) |",
+        f"| coverage complete with no harness/budget-stop rows | {'yes' if overall['coverage_ok'] else 'no'} |",
         f"| passed rows | {overall['passed']} |",
         f"| false accepts | {overall['false_accepts']} |",
         f"| external blocks | {overall['external_blocks']} |",

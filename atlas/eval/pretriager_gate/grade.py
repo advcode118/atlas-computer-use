@@ -109,18 +109,36 @@ def _record_value_equal(actual: Any, expected: Any) -> bool:
 
 
 def grade_extract_records(output: Any, truth_spec: dict[str, Any]) -> bool:
-    """Grade a structured list against its schema and anchor rows.
+    """Grade a structured list against its schema, cardinality, uniqueness, and anchor rows.
 
-    Every returned item must be a dict carrying every required field.  Every anchor record in
-    truth_spec["must_contain"] must have a returned record whose specified fields all match.
+    Every returned item must be a dict carrying exactly the required fields when strict_fields
+    is true.  Every anchor record in truth_spec["must_contain"] must have a returned record
+    whose specified fields all match.  Duplicate normalized rows never pass: an agent cannot
+    inflate a small scrape by repeating one row.
     """
     if not isinstance(output, list):
         return False
     fields = list(truth_spec.get("fields") or [])
+    strict = truth_spec.get("strict_fields", True)
     min_items = int(truth_spec.get("min_items") or 0)
     if len(output) < min_items:
         return False
-    if not all(isinstance(row, dict) and all(field in row for field in fields) for row in output):
+    if truth_spec.get("max_items") is not None and len(output) > int(truth_spec["max_items"]):
+        return False
+    if truth_spec.get("exact_count") is not None and len(output) != int(truth_spec["exact_count"]):
+        return False
+    for row in output:
+        if not isinstance(row, dict):
+            return False
+        if strict and fields and set(row.keys()) != set(fields):
+            return False
+        if not all(field in row for field in fields):
+            return False
+    seen_rows = set()
+    for row in output:
+        normalized_row = tuple(sorted((str(key), normalize(value)) for key, value in row.items()))
+        seen_rows.add(normalized_row)
+    if len(seen_rows) != len(output):
         return False
     for anchor in truth_spec.get("must_contain") or []:
         found = False
