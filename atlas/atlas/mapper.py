@@ -13,7 +13,7 @@ from urllib.parse import parse_qsl, unquote, unquote_plus, urljoin, urlsplit
 from playwright.sync_api import sync_playwright
 
 from . import auth, agents, cluster, store
-from .crawl import crawl
+from .crawl import _origin, crawl
 from .sites import SITES, same_host, spa_url_key
 
 DATA = Path(__file__).resolve().parent.parent / "data"
@@ -161,21 +161,25 @@ def map_site(site: str, model: str = "gpt-6.1-sol", recrawl: bool = False, only:
     t0 = time.perf_counter()
 
     robot_delay_s = float(crawl_data.get("robot_delay_s") or 0.0)
+    raw_delays = crawl_data.get("robot_delays_by_origin") or {}
+    delays_by_origin = {str(origin): float(delay) for origin, delay in raw_delays.items()
+                        if isinstance(delay, (int, float))} if isinstance(raw_delays, dict) else {}
     fast_verify = {
         "max_pages": int((crawl_cfg or {}).get("verify_max_pages", 2)),
         "settle_ms": int((crawl_cfg or {}).get("verify_settle_ms", 1500)),
         "block_media": bool((crawl_cfg or {}).get("verify_block_media", True)),
         "delay_s": robot_delay_s,
+        "delays_by_origin": delays_by_origin,
     }
 
     def ver(t, browser=None):
         from .verify import verify_template
-        kwargs = {}
+        extra = {"delays_by_origin": delays_by_origin}
         if fast:
-            extra = dict(fast_verify)
+            extra = {**extra, **fast_verify}
             if browser is not None:
                 extra["browser"] = browser
-            kwargs = _accepted_kwargs(verify_template, extra)
+        kwargs = _accepted_kwargs(verify_template, extra)
         return t["id"], verify_template(t, labels[t["id"]]["label"], connectors, _shown(t, pages_by_url), log=log,
                                         anonymous=anonymous, **kwargs)
 
@@ -186,18 +190,35 @@ def map_site(site: str, model: str = "gpt-6.1-sol", recrawl: bool = False, only:
 
         def verify_all(browser=None):
             out = {}
-            next_allowed_at = 0.0
+            next_allowed_by_origin: dict[str, float] = {}
+            last_by_origin = crawl_data.get("last_navigation_by_origin") or {}
+            if isinstance(last_by_origin, dict):
+                for origin, last in last_by_origin.items():
+                    delay = delays_by_origin.get(origin, robot_delay_s)
+                    if delay > 0 and isinstance(last, (int, float)):
+                        next_allowed_by_origin[origin] = float(last) + delay
+            legacy_next_allowed_at = 0.0
             last_crawl_nav = crawl_data.get("last_navigation_monotonic")
-            if robot_delay_s > 0 and isinstance(last_crawl_nav, (int, float)):
-                next_allowed_at = float(last_crawl_nav) + robot_delay_s
+            if not last_by_origin and robot_delay_s > 0 and isinstance(last_crawl_nav, (int, float)):
+                legacy_next_allowed_at = float(last_crawl_nav) + robot_delay_s
             for template in todo:
-                wait_s = next_allowed_at - time.monotonic()
-                if robot_delay_s > 0 and wait_s > 0:
+                examples = template.get("examples") or []
+                first_origin = _origin(examples[0]) if examples else ""
+                wait_s = next_allowed_by_origin.get(first_origin, 0.0) - time.monotonic()
+                wait_s = max(wait_s, legacy_next_allowed_at - time.monotonic())
+                if wait_s > 0:
                     time.sleep(wait_s)
                 key, value = ver(template, browser=browser) if browser is not None else ver(template)
                 out[key] = value
-                if robot_delay_s > 0:
-                    next_allowed_at = time.monotonic() + robot_delay_s
+                now = time.monotonic()
+                page_cap = fast_verify["max_pages"]
+                origins = dict.fromkeys(_origin(u) for u in examples[:page_cap])
+                for origin in origins:
+                    delay = delays_by_origin.get(origin, robot_delay_s)
+                    if delay > 0:
+                        next_allowed_by_origin[origin] = now + delay
+                if not last_by_origin and robot_delay_s > 0:
+                    legacy_next_allowed_at = now + robot_delay_s
             return out
 
         if todo:

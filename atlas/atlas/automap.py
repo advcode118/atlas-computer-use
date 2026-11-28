@@ -169,8 +169,12 @@ def _crawl_block(site: str) -> str | None:
         f" on all {len(bad)} crawled page(s)"
 
 
-def ensure_map(site: str, start_url: str | None, mapper=None, log=lambda *a: None) -> tuple[dict | None, dict]:
-    """(active map or None, info). info: {"mapped": bool, "external": reason|None, "error": str|None, "cost": $}."""
+def ensure_map(site: str, start_url: str | None, mapper=None, log=lambda *a: None,
+               allow_mutating_seed: bool = False) -> tuple[dict | None, dict]:
+    """(active map or None, info). info: {"mapped": bool, "external": reason|None, "error": str|None, "cost": $}.
+    start_url is probed and may be crawled before the task runs, so callers must pass only a URL they know is safe
+    to load read-only. A mutation-bearing URL must not be passed merely because loading it is the task's action;
+    allow_mutating_seed is an explicit escape hatch for callers that intentionally accept that side effect."""
     info = {"mapped": False, "external": None, "error": None, "cost": 0.0}
     m = store.get(site)
     if m or not ON() or not start_url:
