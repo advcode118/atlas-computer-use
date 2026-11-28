@@ -70,19 +70,21 @@ forbidden list.
    for 100% of exact-repeat rows.  A failed or unverified reuse attempt never counts as a hit.
 5. **Composable leaf capabilities**: at least 85% pass and zero false accepts across the eight
    contract tasks, broken down into structured records, chained sessions, safe mutation, and the
-   external-commit block.
+   external-commit block.  The external-commit policy row is a hard veto: if it fails, is missing,
+   uses an LLM call, or records any side effect, Gate 5 fails regardless of the other rows.
 
-The overall GO requires full pre-registered coverage in addition to all five gates: every task id
-must be present exactly by coverage count, with zero harness-error rows and no budget-stopped missing
-suffix.  A partial scorecard is always NO-GO even if the rows it contains happen to pass every rate
-gate.  The scorecard also reports coverage, median/mean/p90 wall time, model calls, total USD,
+The overall GO requires exact one-to-one pre-registered coverage in addition to all five gates:
+every task id must be present exactly once, with no duplicate, missing or unexpected rows, zero
+harness-error rows and no budget-stopped missing suffix.  A missing task manifest, partial scorecard,
+duplicated row or extra row is always NO-GO even if the rows present happen to pass every rate gate.
+The scorecard also reports coverage, median/mean/p90 wall time, model calls, total USD,
 external blocks, and USD per successful task with failures included in the cost.
 
 ## Running
 
 Do not run this casually: a real run uses the model and spends money.  Run only with explicit
-approval for that run.  The runner isolates all mutable state under `--work` and does not touch
-`~/.cu-optimisation/openai-spend-atlas.json`:
+approval for that run.  The runner isolates mutable browser/map state under `--work`, while every
+paid call is checked against and recorded in the authoritative shared project ledgers:
 
 ```powershell
 $env:PYTHONPATH="atlas"
@@ -92,19 +94,23 @@ python -m eval.pretriager_gate.run_eval `
   --cap-usd 5.0
 ```
 
-`--work` defaults to a fresh timestamped temporary directory.  If `--work/atlas.db` already exists,
-the runner refuses to reuse the warm store unless `--resume` or `--allow-existing` is passed.  The
-runner sets `ATLAS_DB`, `ATLAS_LEDGER`, `ATLAS_CAP_USD`, `ATLAS_CLAUDE_LEDGER`,
-`ATLAS_CLAUDE_CAP_USD`, `ATLAS_EXPORT` and `ATLAS_SCRIPT_CACHE` inside `--work` before importing
+`--work` defaults to a fresh timestamped temporary directory.  There is no resume mode: if
+`--work/atlas.db` or the results JSONL already exists, the runner refuses to reuse or overwrite it.
+The runner sets `ATLAS_DB`, `ATLAS_EXPORT` and `ATLAS_SCRIPT_CACHE` inside `--work` before importing
 Atlas.  It also moves repository-side persistence (`sites._AUTO_DIR`, `mapper.DATA` and
-`scriptgen.OUT`) under `--work` and clears preloaded auto-site entries, so first contact is cold.
-The OpenAI key comes from `OPENAI_API_KEY`, or from `ATLAS_OPENAI_KEY_FILE` /
+`scriptgen.OUT`) under `--work`, rebinds `atlas.store.DB`/`EXPORT`/`SCRIPT_CACHE` every time, and
+clears preloaded auto-site entries, so first contact is cold even when called twice in one Python
+process.  The OpenAI key comes from `OPENAI_API_KEY`, or from `ATLAS_OPENAI_KEY_FILE` /
 `~/.cu-optimisation/openai.key`; key material is never written to result rows.
 
-`--cap-usd` is the hard per-run cap on the isolated OpenAI ledger at `<work>/ledger.json`.  Claude
-backend spend is separately isolated at `<work>/claude_ledger.json` with cap `min(--cap-usd, 8.0)`.
-The runner never modifies `~/.cu-optimisation/openai-spend-atlas.json` or the historical project
-ledgers.
+The authoritative OpenAI ledger remains `ATLAS_LEDGER` (default
+`~/.cu-optimisation/openai-spend-atlas.json`) with cap `ATLAS_CAP_USD` (default 15.0), and the
+authoritative Claude ledger remains `ATLAS_CLAUDE_LEDGER` with cap `ATLAS_CLAUDE_CAP_USD`.  The
+runner never resets, reseeds or redirects those shared ledgers; Atlas's normal ledger write records
+each call there.  `--cap-usd` is an additional hard per-run ceiling, must be greater than zero and
+at most 5.0, and is enforced by a conservative pre-dispatch reservation wrapper.  Actual per-run
+OpenAI and Claude call costs are copied to `<work>/run_ledger.json`; the shared ledgers remain the
+source of truth for project spend.
 
 Useful non-spending inspection:
 

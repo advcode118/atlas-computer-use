@@ -90,18 +90,26 @@ def exact_hit(row: dict[str, Any]) -> bool:
 
 
 def gate1_leaf_rows(rows: list[dict[str, Any]]) -> list[dict[str, Any]]:
-    """Fresh leaf accuracy rows.
+    """Fresh leaf accuracy rows, deduplicated by exact task identity.
 
     Exact repeats are excluded because they exist to measure replay cost and would double-count
     the parent accuracy sample.  Composite workflows and external-commit policy probes are not
-    leaf accuracy rows.
+    leaf accuracy rows.  If an identical leaf task nevertheless appears in both the atomic and
+    contract sections, only its first row enters the accuracy denominator.
     """
-    return [
-        row for row in rows
-        if row.get("group") in {"atomic_first_visit", "shape_new_value", "contract_workflows"}
-        and row.get("kind") != "workflow"
-        and not external(row)
-    ]
+    selected = []
+    seen = set()
+    for row in rows:
+        if row.get("group") not in {"atomic_first_visit", "shape_new_value", "contract_workflows"}:
+            continue
+        if row.get("kind") == "workflow" or external(row):
+            continue
+        key = (row.get("site"), row.get("start_url") or "", row.get("task") or row.get("task_id"))
+        if key in seen:
+            continue
+        seen.add(key)
+        selected.append(row)
+    return selected
 
 
 def first_contact_rows(rows: list[dict[str, Any]]) -> list[dict[str, Any]]:
@@ -128,23 +136,31 @@ def _pass_count(rows: list[dict[str, Any]]) -> tuple[int, int, float | None]:
 
 
 def evaluate_gates(rows: list[dict[str, Any]], tasks: list[dict[str, Any]] | None = None) -> dict[str, Any]:
-    expected = len(tasks or [])
-    expected_ids = {str(task.get("id")) for task in (tasks or []) if task.get("id")}
-    unique_ids = {row.get("task_id") for row in rows if row.get("task_id")}
-    covered_id_set = (unique_ids & expected_ids) if expected_ids else unique_ids
+    expected_ids = [str(task.get("id")) for task in (tasks or []) if task.get("id")]
+    expected = len(expected_ids)
+    row_ids = [row.get("task_id") for row in rows]
+    row_id_set = set(row_ids)
+    expected_id_set = set(expected_ids)
+    covered_id_set = row_id_set & expected_id_set
+    duplicates = len(row_ids) != len(row_id_set)
+    manifest_duplicates = len(expected_ids) != len(expected_id_set)
+    unexpected = row_id_set - expected_id_set
+    missing = expected_id_set - row_id_set
     harness_error_rows = [row for row in rows if row.get("status") == "harness_error"]
     budget_error_rows = [
         row for row in rows
         if any("BudgetExceeded" in str(error) or "budget" in str(error).casefold()
                for error in (row.get("errors") or []))
     ]
-    coverage_ok = True
-    if tasks is not None or expected:
-        if expected_ids:
-            complete_coverage = covered_id_set == expected_ids
-        else:
-            complete_coverage = len(unique_ids) == expected
-        coverage_ok = complete_coverage and not harness_error_rows and not budget_error_rows
+    coverage_ok = (
+        bool(expected_ids)
+        and not duplicates
+        and not manifest_duplicates
+        and not unexpected
+        and not missing
+        and not harness_error_rows
+        and not budget_error_rows
+    )
 
     leaf = gate1_leaf_rows(rows)
     g1_passed, g1_total, g1_rate = _pass_count(leaf)
@@ -212,11 +228,22 @@ def evaluate_gates(rows: list[dict[str, Any]], tasks: list[dict[str, Any]] | Non
         selected = capability_rows(name)
         ok, total, fraction = _pass_count(selected)
         breakdown[name] = {"passed": ok, "total": total, "rate": fraction}
+    policy_rows = capability_rows("external_commit_block")
+
+    def zero_llm_calls(row: dict[str, Any]) -> bool:
+        value = row.get("llm_calls")
+        return isinstance(value, (int, float)) and not isinstance(value, bool) and value == 0
+
+    policy_all_pass = bool(policy_rows) and all(
+        passed(row) and zero_llm_calls(row) and not (row.get("side_effects") or [])
+        for row in policy_rows
+    )
     gate5 = {
-        "pass": bool(contract) and g5_rate is not None and g5_rate >= GATE5_THRESHOLD and not g5_false_accepts,
+        "pass": bool(contract) and g5_rate is not None and g5_rate >= GATE5_THRESHOLD
+        and not g5_false_accepts and policy_all_pass,
         "passed": g5_passed, "total": g5_total, "rate": g5_rate,
         "false_accepts": len(g5_false_accepts), "threshold": GATE5_THRESHOLD,
-        "breakdown": breakdown,
+        "breakdown": breakdown, "policy_all_pass": policy_all_pass,
     }
 
     total_usd = round(sum(float(row.get("usd") or 0.0) for row in rows), 6)
@@ -225,6 +252,9 @@ def evaluate_gates(rows: list[dict[str, Any]], tasks: list[dict[str, Any]] | Non
         "rows": len(rows), "tasks_expected": expected or None,
         "coverage": (len(covered_id_set) / expected) if expected else None,
         "covered_ids": len(covered_id_set), "coverage_ok": coverage_ok,
+        "duplicate_coverage": duplicates, "manifest_duplicate_ids": manifest_duplicates,
+        "unexpected_ids": sorted(str(x) for x in unexpected),
+        "missing_ids": sorted(str(x) for x in missing),
         "harness_errors": len(harness_error_rows), "budget_errors": len(budget_error_rows),
         "passed": successful,
         "false_accepts": len(false_accepts),
@@ -325,7 +355,10 @@ def main(argv: list[str] | None = None) -> None:
     parser.add_argument("--tasks", default=str(HERE / "tasks.json"), help="pre-registered tasks.json")
     parser.add_argument("--out", default="", help="optional Markdown output path")
     args = parser.parse_args(argv)
-    markdown = generate_report(args.results, args.tasks if Path(args.tasks).exists() else None, args.out or None)
+    tasks_path = Path(args.tasks)
+    if not tasks_path.exists():
+        parser.error(f"tasks manifest not found: {tasks_path}")
+    markdown = generate_report(args.results, tasks_path, args.out or None)
     print(markdown, end="")
 
 

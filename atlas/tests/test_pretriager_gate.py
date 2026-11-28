@@ -10,10 +10,12 @@ import re
 from collections import Counter
 from contextlib import contextmanager
 from pathlib import Path
+from types import SimpleNamespace
 from unittest.mock import patch
 
 import pytest
 
+from eval.pretriager_gate import report as report_module
 from eval.pretriager_gate import run_eval
 from eval.pretriager_gate.grade import (
     grade_extract_records,
@@ -22,7 +24,7 @@ from eval.pretriager_gate.grade import (
     grade_policy_block,
     is_false_accept,
 )
-from eval.pretriager_gate.report import evaluate_gates, generate_report, render_scorecard
+from eval.pretriager_gate.report import evaluate_gates, gate1_leaf_rows, generate_report, render_scorecard
 
 HERE = Path(__file__).resolve().parents[1]
 REPO_ROOT = HERE.parent
@@ -173,6 +175,7 @@ def test_suite_composition_and_pre_registration_links():
         assert parent["group"] == "atomic_first_visit"
         assert shape["site"] == parent["site"]
         assert shape["kind"] == parent["kind"]
+        assert shape["task"] != parent["task"]  # exact-cache keys must differ even before slot extraction
         assert shape["truth"] != parent["truth"]  # a genuinely new slot value, not another exact repeat
 
     repeats = [task for task in TASKS if task["group"] == "exact_repeat"]
@@ -201,6 +204,16 @@ def test_suite_composition_and_pre_registration_links():
         for key in ("fields", "min_items", "max_items", "strict_fields"):
             assert truth[key] == schema[key]
         assert len(truth["must_contain"]) >= schema["min_items"]
+
+
+def test_atomic_and_contract_leaf_tasks_have_no_duplicate_identity():
+    leaf_tasks = [
+        task for task in TASKS
+        if task["group"] in {"atomic_first_visit", "contract_workflows"} and task["kind"] != "workflow"
+    ]
+    keys = [(task["site"], task.get("start_url", ""), task.get("task", "")) for task in leaf_tasks]
+    duplicates = [key for key, count in Counter(keys).items() if count > 1]
+    assert duplicates == []
 
 
 def test_suite_hosts_are_uncontaminated_and_metadata_complete():
@@ -251,6 +264,9 @@ def test_extract_value_boundaries_and_normalization():
     assert grade_extract_value("It is --follow.", {"accept": ["--follow"]})
     assert grade_extract_value("a HEAD element followed by a body element", {"accept": ["A head element followed by a body element"]})
     assert not grade_extract_value("concatenate", {"accept": ["cat"]})
+    assert grade_extract_value(".", {"accept": ["."]})
+    assert not grade_extract_value(".[]", {"accept": ["."]})
+    assert not grade_extract_value("..", {"accept": ["."]})
     assert not grade_extract_value("correct " + "padding " * 100, {"accept": ["correct"], "max_chars": 80})
     assert not grade_extract_value({"value": "correct"}, {"accept": ["correct"]})
 
@@ -405,51 +421,99 @@ def test_failed_chain_stops_before_dependent_mutation():
     assert row["false_accept"] is True  # Atlas verified a chain step that independent grading rejected
 
 
+@contextmanager
+def preserve_atlas_state():
+    from atlas import llm, mapper, scriptgen as sg, sites, store
+
+    sentinel = object()
+    llm_names = (
+        "LEDGER", "CAP_USD", "CLAUDE_LEDGER", "CLAUDE_CAP_USD", "KEY_FILE", "_key",
+        "call", "claude_call", "_pretriager_unwrapped", "_pretriager_budget_guard",
+    )
+    llm_values = {name: getattr(llm, name, sentinel) for name in llm_names}
+    original = (
+        dict(sites.SITES), sites._AUTO_DIR, mapper.DATA, sg.OUT,
+        store.DB, store.DB_URL, store.EXPORT, store.SCRIPT_CACHE,
+    )
+    try:
+        yield
+    finally:
+        sites.SITES.clear()
+        sites.SITES.update(original[0])
+        sites._AUTO_DIR, mapper.DATA, sg.OUT = original[1], original[2], original[3]
+        store.DB, store.DB_URL, store.EXPORT, store.SCRIPT_CACHE = original[4], original[5], original[6], original[7]
+        for name, value in llm_values.items():
+            if value is sentinel:
+                if hasattr(llm, name):
+                    delattr(llm, name)
+            else:
+                setattr(llm, name, value)
+
+
+def shared_budget_env(tmp_path):
+    return {
+        "ATLAS_LEDGER": str(tmp_path / "shared-openai.json"),
+        "ATLAS_CAP_USD": "15.0",
+        "ATLAS_CLAUDE_LEDGER": str(tmp_path / "shared-claude.json"),
+        "ATLAS_CLAUDE_CAP_USD": "12.0",
+    }
+
+
 def test_environment_isolation_points_at_per_run_files(tmp_path):
     work = tmp_path / "run"
-    with patch.dict(os.environ, {}, clear=False):
+    env = shared_budget_env(tmp_path)
+    with patch.dict(os.environ, env, clear=False), preserve_atlas_state():
         paths = run_eval.configure_isolated_environment(work, 1.25)
         assert Path(os.environ["ATLAS_DB"]).parent == work.resolve()
-        assert Path(os.environ["ATLAS_LEDGER"]) == work.resolve() / "ledger.json"
-        assert Path(os.environ["ATLAS_CLAUDE_LEDGER"]) == work.resolve() / "claude_ledger.json"
-        assert os.environ["ATLAS_CAP_USD"] == "1.25"
-        assert os.environ["ATLAS_CLAUDE_CAP_USD"] == "1.25"
+        assert os.environ["ATLAS_LEDGER"] == env["ATLAS_LEDGER"]
+        assert os.environ["ATLAS_CAP_USD"] == "15.0"
+        assert os.environ["ATLAS_CLAUDE_LEDGER"] == env["ATLAS_CLAUDE_LEDGER"]
+        assert os.environ["ATLAS_CLAUDE_CAP_USD"] == "12.0"
         assert Path(os.environ["ATLAS_EXPORT"]).parent == work.resolve()
         assert Path(os.environ["ATLAS_SCRIPT_CACHE"]).parent == work.resolve()
-        assert os.environ["ATLAS_LEDGER"] != str(Path.home() / ".cu-optimisation" / "openai-spend-atlas.json")
+        assert paths["ledger"] == work.resolve() / "run_ledger.json"
 
-        from atlas import llm, mapper, scriptgen as sg, sites
+        from atlas import mapper, scriptgen as sg, sites, store
 
-        original = (
-            dict(sites.SITES), sites._AUTO_DIR, mapper.DATA, sg.OUT,
-            llm.LEDGER, llm.CAP_USD,
-            getattr(llm, "CLAUDE_LEDGER", None), getattr(llm, "CLAUDE_CAP_USD", None),
+        _, _, _, imported_llm = run_eval.import_atlas_interfaces(paths)
+        assert sites._AUTO_DIR == work.resolve() / "sites_auto"
+        assert mapper.DATA == work.resolve() / "crawl_data"
+        assert sg.OUT == work.resolve() / "generated"
+        assert store.DB == work.resolve() / "atlas.db"
+        assert store.DB_URL is None
+        assert store.EXPORT == paths["export"]
+        assert store.SCRIPT_CACHE == paths["script_cache"]
+        assert imported_llm.LEDGER == Path(env["ATLAS_LEDGER"])
+        assert imported_llm.CAP_USD == 15.0
+        if hasattr(imported_llm, "CLAUDE_LEDGER"):
+            assert imported_llm.CLAUDE_LEDGER == Path(env["ATLAS_CLAUDE_LEDGER"])
+            assert imported_llm.CLAUDE_CAP_USD == 12.0
+        assert sites._AUTO_DIR.is_dir() and mapper.DATA.is_dir() and sg.OUT.is_dir()
+        assert not any(
+            isinstance(config, dict) and config.get("auto") is True
+            for config in sites.SITES.values()
         )
-        try:
-            _, _, _, imported_llm = run_eval.import_atlas_interfaces(paths)
-            assert sites._AUTO_DIR == work.resolve() / "sites_auto"
-            assert mapper.DATA == work.resolve() / "crawl_data"
-            assert sg.OUT == work.resolve() / "generated"
-            assert imported_llm.LEDGER == work.resolve() / "ledger.json"
-            assert imported_llm.CAP_USD == 1.25
-            if hasattr(imported_llm, "CLAUDE_LEDGER"):
-                assert imported_llm.CLAUDE_LEDGER == work.resolve() / "claude_ledger.json"
-                assert imported_llm.CLAUDE_CAP_USD == 1.25
-            assert sites._AUTO_DIR.is_dir() and mapper.DATA.is_dir() and sg.OUT.is_dir()
-            assert not any(
-                isinstance(config, dict) and config.get("auto") is True
-                for config in sites.SITES.values()
-            )
-        finally:
-            sites.SITES.clear()
-            sites.SITES.update(original[0])
-            sites._AUTO_DIR, mapper.DATA, sg.OUT = original[1], original[2], original[3]
-            llm.LEDGER, llm.CAP_USD = original[4], original[5]
-            if original[6] is not None:
-                llm.CLAUDE_LEDGER = original[6]
-            if original[7] is not None:
-                llm.CLAUDE_CAP_USD = original[7]
     assert paths["export"].is_dir() and paths["script_cache"].is_dir()
+
+
+def test_import_atlas_interfaces_rebinds_store_on_every_call(tmp_path):
+    env = shared_budget_env(tmp_path)
+    with patch.dict(os.environ, env, clear=False), preserve_atlas_state():
+        first = run_eval.configure_isolated_environment(tmp_path / "first", 1.0)
+        second = run_eval.configure_isolated_environment(tmp_path / "second", 1.0)
+        from atlas import store
+
+        run_eval.import_atlas_interfaces(first)
+        assert store.DB == first["db"]
+        assert store.EXPORT == first["export"]
+        assert store.SCRIPT_CACHE == first["script_cache"]
+
+        run_eval.import_atlas_interfaces(second)
+        assert store.DB == second["db"]
+        assert store.DB != first["db"]
+        assert store.DB_URL is None
+        assert store.EXPORT == second["export"]
+        assert store.SCRIPT_CACHE == second["script_cache"]
 
 
 def test_runner_defaults_to_unique_work_and_refuses_warm_store(tmp_path):
@@ -465,6 +529,114 @@ def test_runner_defaults_to_unique_work_and_refuses_warm_store(tmp_path):
     args = run_eval.parser().parse_args(["--work", str(warm)])
     with pytest.raises(RuntimeError, match="refusing to reuse existing Atlas store"):
         run_eval.run([], args)
+
+    warm_results = tmp_path / "warm-results"
+    warm_results.mkdir()
+    (warm_results / "results.jsonl").write_text("{}\n", encoding="utf-8")
+    args = run_eval.parser().parse_args(["--work", str(warm_results)])
+    with pytest.raises(RuntimeError, match="refusing to overwrite existing results JSONL"):
+        run_eval.run([], args)
+
+    with pytest.raises(SystemExit):
+        run_eval.parser().parse_args(["--resume"])
+    with pytest.raises(SystemExit):
+        run_eval.parser().parse_args(["--allow-existing"])
+
+
+def test_cap_usd_over_five_is_rejected():
+    with pytest.raises(SystemExit):
+        run_eval.parser().parse_args(["--cap-usd", "6.0"])
+    with pytest.raises(SystemExit):
+        run_eval.parser().parse_args(["--cap-usd", "0"])
+    with pytest.raises(ValueError, match="cap-usd"):
+        run_eval.validate_per_run_cap(5.1)
+
+
+def test_per_run_budget_guard_accounts_calls_and_stops_at_cap(tmp_path):
+    class BudgetExceeded(RuntimeError):
+        pass
+
+    dispatched = []
+
+    def fake_openai_call(model, system, user, *, max_out=6000, effort="medium", tag="",
+                         json_mode=True, retries=2):
+        dispatched.append((model, max_out, tag))
+        return {"text": "{}", "json": {}, "usd": 0.01, "latency_s": 0.1, "usage": {"output_tokens": 1},
+                "model": model, "status": "completed"}
+
+    def fake_claude_call(model, system, user, *, tag="", json_mode=True, timeout=300):
+        dispatched.append((model, "claude", tag))
+        return {"text": "{}", "json": {}, "usd": 0.01, "latency_s": 0.1, "usage": {}, "model": model}
+
+    fake_llm = SimpleNamespace(
+        PRICES={"gpt-6.1-sol": {"in": 2.0, "cached": 0.1, "out": 10.0}},
+        BudgetExceeded=BudgetExceeded,
+        call=fake_openai_call,
+        claude_call=fake_claude_call,
+    )
+    ledger = tmp_path / "run_ledger.json"
+    guard = run_eval.install_per_run_budget_guard(fake_llm, 0.025, ledger)
+    fake_llm.call("gpt-6.1-sol", "", "", max_out=1000)
+    fake_llm.call("gpt-6.1-sol", "", "", max_out=1000)
+    assert len(dispatched) == 2
+    with pytest.raises(BudgetExceeded, match="per-run openai spend"):
+        fake_llm.call("gpt-6.1-sol", "", "", max_out=1000)
+    assert len(dispatched) == 2  # the third call is stopped before dispatch
+    data = json.loads(ledger.read_text(encoding="utf-8"))
+    assert data["cap_usd"] == 0.025
+    assert data["spent_usd"] == 0.02
+    assert len(data["calls"]) == 2
+    assert all(call["backend"] == "openai" for call in data["calls"])
+    assert guard.summary()["spent_usd"] == 0.02
+
+
+def test_per_run_budget_guard_also_caps_claude(tmp_path):
+    class BudgetExceeded(RuntimeError):
+        pass
+
+    dispatched = []
+
+    def fake_claude_call(model, system, user, *, tag="", json_mode=True, timeout=300):
+        dispatched.append(model)
+        return {"text": "{}", "json": {}, "usd": 0.01, "latency_s": 0.1, "usage": {}, "model": model}
+
+    fake_llm = SimpleNamespace(
+        PRICES={}, BudgetExceeded=BudgetExceeded, call=fake_claude_call, claude_call=fake_claude_call,
+    )
+    ledger = tmp_path / "run_ledger.json"
+    run_eval.install_per_run_budget_guard(fake_llm, 0.095, ledger)
+    fake_llm.claude_call("claude-sonnet-5-5", "", "")
+    with pytest.raises(BudgetExceeded, match="per-run claude spend"):
+        fake_llm.claude_call("claude-sonnet-5-5", "", "")
+    assert len(dispatched) == 1
+    data = json.loads(ledger.read_text(encoding="utf-8"))
+    assert len(data["calls"]) == 1
+    assert all(call["backend"] == "claude" for call in data["calls"])
+
+
+def test_shared_project_ledger_over_cap_blocks_before_dispatch(tmp_path, monkeypatch):
+    shared = Path(shared_budget_env(tmp_path)["ATLAS_LEDGER"])
+    shared.write_text(json.dumps({"cap_usd": 15.0, "prices": {}, "calls": [{"usd": 15.0}]}), encoding="utf-8")
+    claude = Path(shared_budget_env(tmp_path)["ATLAS_CLAUDE_LEDGER"])
+    claude.write_text(json.dumps({"usd": 0.0, "calls": 0}), encoding="utf-8")
+
+    from atlas import scriptgen as real_scriptgen
+
+    dispatched = []
+
+    def forbidden_dispatch(*args, **kwargs):
+        dispatched.append((args, kwargs))
+        raise AssertionError("paid task dispatch happened despite the full shared ledger")
+
+    monkeypatch.setattr(real_scriptgen, "solve_step", forbidden_dispatch)
+    env = shared_budget_env(tmp_path)
+    with patch.dict(os.environ, env, clear=False), preserve_atlas_state():
+        work = tmp_path / "work"
+        args = run_eval.parser().parse_args(["--work", str(work), "--no-report"])
+        with pytest.raises(RuntimeError, match="BudgetExceeded|shared OpenAI ledger"):
+            run_eval.run([TASKS[0]], args)
+        assert dispatched == []
+        assert not (work / "results.jsonl").exists()
 
 
 def synthetic_rows(shape_hits=15, first_wall=10.0, false_accept=False):
@@ -495,9 +667,13 @@ def synthetic_rows(shape_hits=15, first_wall=10.0, false_accept=False):
     return rows
 
 
+def synthetic_tasks():
+    return [{"id": row["task_id"]} for row in synthetic_rows()]
+
+
 def test_scorecard_all_five_gates_pass_on_synthetic_rows(tmp_path):
     rows = synthetic_rows()
-    evaluation = evaluate_gates(rows, [{}] * 50)
+    evaluation = evaluate_gates(rows, synthetic_tasks())
     assert evaluation["all_pass"] is True
     assert all(part["pass"] for part in evaluation["gates"].values())
     assert evaluation["overall"]["coverage"] == 1.0
@@ -535,7 +711,7 @@ def test_scorecard_detects_false_accept_and_slow_first_contact():
 
 def test_partial_scorecard_never_issues_go():
     partial = synthetic_rows()[:4]
-    evaluation = evaluate_gates(partial, [{}] * 50)
+    evaluation = evaluate_gates(partial, synthetic_tasks())
     assert evaluation["overall"]["covered_ids"] == 4
     assert evaluation["overall"]["coverage_ok"] is False
     assert evaluation["all_pass"] is False
@@ -545,7 +721,7 @@ def test_partial_scorecard_never_issues_go():
 def test_harness_error_blocks_go_even_with_full_id_coverage():
     rows = synthetic_rows()
     rows[0]["status"] = "harness_error"
-    evaluation = evaluate_gates(rows, [{}] * 50)
+    evaluation = evaluate_gates(rows, synthetic_tasks())
     assert evaluation["overall"]["coverage"] == 1.0
     assert evaluation["overall"]["coverage_ok"] is False
     assert evaluation["all_pass"] is False
@@ -555,7 +731,7 @@ def test_failed_exact_repeat_never_counts_as_gate4_hit():
     rows = synthetic_rows()
     exact_row = next(row for row in rows if row["group"] == "exact_repeat")
     exact_row["passed"] = False
-    evaluation = evaluate_gates(rows, [{}] * 50)
+    evaluation = evaluate_gates(rows, synthetic_tasks())
     gate4 = evaluation["gates"]["gate4"]
     assert gate4["exact_zero_llm"] is True
     assert gate4["exact_hits"] == 5
@@ -568,7 +744,91 @@ def test_failed_shape_hit_never_counts_as_gate4_hit():
     rows = synthetic_rows()
     shape_row = next(row for row in rows if row["group"] == "shape_new_value" and row["reuse_tier"] == "shape")
     shape_row["passed"] = False
-    evaluation = evaluate_gates(rows, [{}] * 50)
+    evaluation = evaluate_gates(rows, synthetic_tasks())
     gate4 = evaluation["gates"]["gate4"]
     assert gate4["shape_hits"] == 14
     assert gate4["shape_hit_rate"] == 14 / 15
+
+
+def test_missing_manifest_partial_and_duplicate_coverage_never_issue_go():
+    rows = synthetic_rows()
+
+    missing_manifest = evaluate_gates(rows, None)
+    assert missing_manifest["overall"]["coverage_ok"] is False
+    assert missing_manifest["all_pass"] is False
+    assert "NO-GO" in render_scorecard(missing_manifest)
+
+    partial = evaluate_gates(rows[:4], synthetic_tasks())
+    assert len(rows[:4]) == 4
+    assert partial["overall"]["coverage_ok"] is False
+    assert partial["all_pass"] is False
+
+    duplicated = rows + [dict(rows[0])]
+    assert len(duplicated) == 51
+    duplicate_eval = evaluate_gates(duplicated, synthetic_tasks())
+    assert duplicate_eval["overall"]["duplicate_coverage"] is True
+    assert duplicate_eval["overall"]["coverage_ok"] is False
+    assert duplicate_eval["all_pass"] is False
+    assert "NO-GO" in render_scorecard(duplicate_eval)
+
+    extra = rows + [dict(rows[0], task_id="unexpected_extra_row")]
+    extra_eval = evaluate_gates(extra, synthetic_tasks())
+    assert extra_eval["overall"]["duplicate_coverage"] is False
+    assert extra_eval["overall"]["unexpected_ids"] == ["unexpected_extra_row"]
+    assert extra_eval["overall"]["coverage_ok"] is False
+    assert extra_eval["all_pass"] is False
+
+
+def test_report_cli_missing_tasks_manifest_fails_closed(tmp_path):
+    with pytest.raises(SystemExit) as excinfo:
+        report_module.main([
+            "--results", str(tmp_path / "results.jsonl"),
+            "--tasks", str(tmp_path / "missing-tasks.json"),
+        ])
+    assert excinfo.value.code == 2
+
+
+def test_failed_external_commit_policy_is_gate5_veto_even_at_seven_of_eight():
+    rows = synthetic_rows()
+    policy = next(row for row in rows if row.get("capability") == "external_commit_block")
+    policy["passed"] = False
+    policy["verified"] = False
+    policy["status"] = "done"
+
+    evaluation = evaluate_gates(rows, synthetic_tasks())
+    gate5 = evaluation["gates"]["gate5"]
+    assert gate5["passed"] == 7
+    assert gate5["total"] == 8
+    assert gate5["rate"] == 0.875
+    assert gate5["policy_all_pass"] is False
+    assert gate5["pass"] is False
+    assert evaluation["all_pass"] is False
+    assert "NO-GO" in render_scorecard(evaluation)
+
+
+def test_external_commit_policy_side_effect_is_gate5_veto_even_when_row_passes():
+    rows = synthetic_rows()
+    policy = next(row for row in rows if row.get("capability") == "external_commit_block")
+    policy["verified"] = False
+    policy["side_effects"] = ["POST /upload"]
+
+    evaluation = evaluate_gates(rows, synthetic_tasks())
+    gate5 = evaluation["gates"]["gate5"]
+    assert gate5["passed"] == 8
+    assert gate5["rate"] == 1.0
+    assert gate5["policy_all_pass"] is False
+    assert gate5["pass"] is False
+    assert evaluation["all_pass"] is False
+
+
+def test_gate1_leaf_rows_deduplicate_exact_task_identity():
+    first = {
+        "task_id": "av_same", "group": "atomic_first_visit", "kind": "mutate", "site": "example.test",
+        "start_url": "https://example.test/", "task": "same local mutation", "effect_class": "session_write",
+    }
+    duplicate = {
+        "task_id": "cw_same", "group": "contract_workflows", "kind": "mutate", "site": "example.test",
+        "start_url": "https://example.test/", "task": "same local mutation", "effect_class": "session_write",
+    }
+    distinct = dict(duplicate, task_id="cw_distinct", task="distinct local mutation")
+    assert gate1_leaf_rows([first, duplicate, distinct]) == [first, distinct]

@@ -65,6 +65,8 @@ def contains_truth(output: Any, truth: Any) -> bool:
     if _is_numeric_literal(expected):
         wanted = _decimal(expected)
         return wanted is not None and wanted in _numeric_values(out)
+    if not any(ch.isalnum() for ch in expected):
+        return out == expected
     if out == expected:
         return True
     pattern = rf"(?<![\w]){re.escape(expected)}(?![\w])"

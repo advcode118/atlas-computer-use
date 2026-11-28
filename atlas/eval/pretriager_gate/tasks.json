@@ -297,7 +297,7 @@
     "kind": "extract_value",
     "site": "postman-echo.com",
     "start_url": "https://postman-echo.com/get?atlas_slot=alpha",
-    "task": "In the JSON response shown by this Postman Echo GET URL, what value does the args object contain for atlas_slot? Return only the value.",
+    "task": "In the JSON response shown by this Postman Echo GET URL, what value does the args object contain for atlas_slot in the alpha variant? Return only the value.",
     "effect_class": "read_only",
     "truth": {
       "accept": [
@@ -902,7 +902,7 @@
     "kind": "extract_value",
     "site": "postman-echo.com",
     "start_url": "https://postman-echo.com/get?atlas_slot=beta",
-    "task": "In the JSON response shown by this Postman Echo GET URL, what value does the args object contain for atlas_slot? Return only the value.",
+    "task": "In the JSON response shown by this Postman Echo GET URL, what value does the args object contain for atlas_slot in the beta variant? Return only the value.",
     "effect_class": "read_only",
     "truth": {
       "accept": [
@@ -1424,15 +1424,15 @@
     "kind": "mutate",
     "site": "testautomationpractice.blogspot.com",
     "start_url": "https://testautomationpractice.blogspot.com/",
-    "task": "In the Automation Testing Practice dynamic button demo, click the button labelled START. When its visible label changes, return only the exact new label.",
+    "task": "In the Automation Testing Practice date range demo, enter start date 2026-01-02 and end date 2026-01-05, press Submit, and when the result appears return only the exact result message.",
     "effect_class": "session_write",
     "truth": {
       "accept": [
-        "STOP"
+        "You selected a range of 3 days."
       ],
-      "max_chars": 30,
+      "max_chars": 60,
       "text_contains": [
-        "STOP"
+        "You selected a range of 3 days."
       ]
     },
     "allow_mutation_retry": false,
@@ -1441,7 +1441,7 @@
       "method": "live HTTP GET plus end-to-end Playwright Chromium; no LLM or paid API call",
       "http_status": 200,
       "robots": "task path allowed by robots.txt or no robots.txt is published; no Crawl-delay over 3s observed",
-      "notes": "The safe dynamic-button mutation was repeated end-to-end in a fresh Chromium session and returned the verbatim label STOP."
+      "notes": "The client-side date-range control was exercised end-to-end in fresh Chromium with start date 2026-01-02 and end date 2026-01-05, returning the verbatim message 'You selected a range of 3 days.'"
     },
     "capability": "safe_mutate"
   },
