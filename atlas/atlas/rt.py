@@ -1133,7 +1133,7 @@ def _compute_operation(op, entries, *, unit="", precision=2):
     re-check; scripts reach it only through computed_answer(), which writes the runtime-owned audit record."""
     from fractions import Fraction
     op = {"mean": "avg"}.get(str(op or "").strip().lower(), str(op or "").strip().lower())
-    if op not in {"count", "sum", "avg", "min", "max", "diff", "compare"}:
+    if op not in {"count", "sum", "avg", "min", "max", "argmin", "argmax", "diff", "compare"}:
         raise ValueError(f"COMPUTATION_OP_INVALID: {op!r}")
     if not isinstance(unit, str) or unit.strip() not in UNIT_ALLOWLIST:
         raise ValueError("COMPUTATION_UNIT_INVALID")
@@ -1162,10 +1162,16 @@ def _compute_operation(op, entries, *, unit="", precision=2):
         raw = _decimal_text(mean)
         value = _format_decimal(mean, precision)
         return _with_unit(value, unit), raw
-    if op in ("min", "max"):
-        pos = (min if op == "min" else max)(range(len(items)), key=lambda i: (nums[i], -i if op == "max" else i))
+    if op in ("min", "max", "argmin", "argmax"):
+        minimizing = op in ("min", "argmin")
+        pos = (min if minimizing else max)(range(len(items)),
+                                           key=lambda i: (nums[i], i if minimizing else -i))
         item = items[pos]
         raw = _decimal_text(nums[pos])
+        if op in ("argmin", "argmax"):
+            if item.get("label_verified") is not True:
+                raise ValueError("COMPUTATION_LABEL_UNVERIFIED")
+            return item["label"], {"label": item["label"], "value": raw}
         value = _format_decimal(nums[pos], precision)
         value_text = _with_unit(value, unit)
         default = f"{item['label']}: {value_text}" if item.get("label_verified") is True else value_text
@@ -1241,32 +1247,69 @@ COMMIT_GUARD_JS = r"""(() => {
 })();"""
 
 
-def run_in_browser(browser, run):
+def run_in_browser(browser, run, session_ctx=None, session_page=None, keep_open=False):
     """One task in a fresh context of an open browser (used by main() and by the warm worker, atlas/worker.py)."""
     env = __import__("os").environ
     out = {"answer": None, "error": None, "final_url": None}
-    ss = env.get("ATLAS_STORAGE_STATE")  # signed-in runs: cookies from a temp file
-    ctx = browser.new_context(user_agent=UA, **({"storage_state": ss} if ss else {}))
+    persistent = session_ctx is not None and session_page is not None
+    page = session_page if persistent else None
+    if env.get("ATLAS_EFFECT_CLASS") == "external_commit" and env.get("ATLAS_COMMIT_APPROVED") != "1":
+        out["error"] = "COMMIT_BLOCKED: external_commit requires explicit approval"
+        out["session_alive"] = bool(persistent and keep_open and page is not None and not page.is_closed())
+        return out
+    if persistent:
+        ctx = session_ctx
+    else:
+        ss = env.get("ATLAS_STORAGE_STATE")  # signed-in runs: cookies from a temp file
+        ctx = browser.new_context(user_agent=UA, **({"storage_state": ss} if ss else {}))
+    blocked = []
+    nav_listener = req_listener = None
     try:
-        if env.get("ATLAS_BLOCK_MEDIA", "1") == "1":  # on: replay_bench 20 Nov, 74/74 same answers
-            ctx.route("**/*", lambda route: route.abort() if route.request.resource_type in BLOCK_TYPES
-                      else route.fallback())
+        ctx._atlas_block_media = env.get("ATLAS_BLOCK_MEDIA", "1") == "1"
+        if ctx._atlas_block_media and not getattr(ctx, "_atlas_media_route_installed", False):
+            media_context_ref = __import__("weakref").ref(ctx)
+
+            def _media(route):
+                context = media_context_ref()
+                block = getattr(context, "_atlas_block_media", True) if context is not None else True
+                if block and route.request.resource_type in BLOCK_TYPES:
+                    return route.abort()
+                return route.fallback()
+            ctx.route("**/*", _media)  # on: replay_bench 20 Nov, 74/74 same answers
+            ctx._atlas_media_route_installed = True
         sim = [tuple(x.split("=", 1)) for x in env.get("ATLAS_SIMULATE", "").split(";") if "=" in x]
-        if sim:  # simulated redesign (demo only): rename class/id tokens in HTML documents
+        ctx._atlas_simulate = sim
+        if sim and not getattr(ctx, "_atlas_simulate_route_installed", False):
+            sim_context_ref = __import__("weakref").ref(ctx)
+
             def _h(route):
-                if route.request.resource_type != "document":
+                # simulated redesign (demo only): rename class/id tokens in HTML documents
+                context = sim_context_ref()
+                sim_now = getattr(context, "_atlas_simulate", []) if context is not None else []
+                if not sim_now or route.request.resource_type != "document":
                     return route.fallback()
                 resp = route.fetch()
                 body = resp.text()
-                for a, b in sim:
+                for a, b in sim_now:
                     body = re.sub(r"(?<=[\s\"'.#-])" + re.escape(a) + r"(?=[\s\"'])", b, body)
                 route.fulfill(response=resp, body=body)
             ctx.route("**/*", _h)
-        blocked = []
+            ctx._atlas_simulate_route_installed = True
         if env.get("ATLAS_COMMIT_GUARD", "1") == "1":
-            ctx.expose_function("__atlasCommitBlocked", lambda t: blocked.append(str(t)[:120]))
-            ctx.add_init_script(COMMIT_GUARD_JS)
-        page = ctx.new_page()
+            if not getattr(ctx, "_atlas_commit_guard_installed", False):
+                context_ref = __import__("weakref").ref(ctx)
+
+                def _commit_blocked(t):
+                    context = context_ref()
+                    sink = getattr(context, "_atlas_blocked_sink", None) if context is not None else None
+                    if sink is not None:
+                        sink.append(str(t)[:120])
+                ctx.expose_function("__atlasCommitBlocked", _commit_blocked)
+                ctx.add_init_script(COMMIT_GUARD_JS)
+                ctx._atlas_commit_guard_installed = True
+            ctx._atlas_blocked_sink = blocked
+        if page is None:
+            page = ctx.new_page()
         visit = {"value": 0}  # main-frame navigation count: occurrence budgets are per page visit
 
         def _nav(frame):
@@ -1274,6 +1317,7 @@ def run_in_browser(browser, run):
                 visit["value"] += 1
 
         page.on("framenavigated", _nav)
+        nav_listener = _nav
         evidence_record, evidence_compute, evidence_finish = _make_evidence_runtime(page, visit)
         # Model-written clicks/fills/waits default to Playwright's 30 s; a missing element then holds the whole
         # shot for 30 s before the repair can start. Navigation keeps 30 s (slow sites load, they don't vanish).
@@ -1300,6 +1344,7 @@ def run_in_browser(browser, run):
             except Exception:  # noqa: BLE001
                 pass
         ctx.on("request", _req)
+        req_listener = _req
         _dl_finish()  # a fresh, empty download sandbox per run
         run_globals = getattr(run, "__globals__", globals())
         missing = object()
@@ -1341,7 +1386,18 @@ def run_in_browser(browser, run):
             # Long pages: the answer can sit past the 200,000-char read. Keep the body text around it for Atlas's own
             # grounding (full_text). Graders keep using final_text, so grading is unchanged.
             ans = out.get("answer")
-            vals = [str(v).strip() for v in (ans.values() if isinstance(ans, dict) else [ans]) if v is not None]
+            if isinstance(ans, dict):
+                raw_vals = list(ans.values())
+            elif isinstance(ans, list):
+                raw_vals = []
+                for rec in ans:
+                    if isinstance(rec, dict):
+                        raw_vals.extend(v for v in rec.values() if isinstance(v, str))
+                    elif isinstance(rec, str):
+                        raw_vals.append(rec)
+            else:
+                raw_vals = [ans]
+            vals = [str(v).strip() for v in raw_vals if v is not None]
 
             def fold(x):
                 return " ".join(x.split()).casefold()
@@ -1363,6 +1419,16 @@ def run_in_browser(browser, run):
             out["error"] = (f"COMMIT_BLOCKED: Atlas never confirms, books, pays or checks out; the click on "
                             f"{blocked[0]!r} was cancelled. Stop on the availability / cart / review page.")
     finally:
-        ctx.close()
+        if nav_listener is not None:
+            with __import__("contextlib").suppress(Exception):
+                page.remove_listener("framenavigated", nav_listener)
+        if req_listener is not None:
+            with __import__("contextlib").suppress(Exception):
+                ctx.remove_listener("request", req_listener)
+        if getattr(ctx, "_atlas_blocked_sink", None) is blocked:
+            ctx._atlas_blocked_sink = None
+        if not persistent or not keep_open:
+            ctx.close()
+    out["session_alive"] = bool(persistent and keep_open and page is not None and not page.is_closed())
     return out
 # --- end helpers ---
