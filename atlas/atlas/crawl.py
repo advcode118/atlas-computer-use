@@ -149,7 +149,8 @@ def visit(page, rec: Recorder, url: str, settle_ms: int = 4000) -> dict:
 
 
 def probe_forms(page, rec: Recorder, digest: dict, terms: list[str],
-                typing_wait_ms: int = 1800, submit_wait_ms: int = 800) -> list[dict]:
+                typing_wait_ms: int = 1800, submit_wait_ms: int = 800,
+                before_navigate=None, after_navigate=None) -> list[dict]:
     """Type into GET search forms to see the requests fired under the page (autocomplete) and where submit lands.
     POST forms are never touched (mapping is read-only)."""
     probes = []
@@ -166,39 +167,59 @@ def probe_forms(page, rec: Recorder, digest: dict, terms: list[str],
             continue
         inp = text_inputs[0]
         for term in terms:
-            probes.append(_probe_one(page, rec, digest, form, inp, term,
-                                         typing_wait_ms=typing_wait_ms, submit_wait_ms=submit_wait_ms))
+            probe = _probe_one(page, rec, digest, form, inp, term,
+                               typing_wait_ms=typing_wait_ms, submit_wait_ms=submit_wait_ms,
+                               before_navigate=before_navigate, after_navigate=after_navigate)
+            if probe is None:
+                break
+            probes.append(probe)
         break  # one search form is enough
     return probes
 
 
 def _probe_one(page, rec, digest, form, inp, term, typing_wait_ms: int = 1800,
-                submit_wait_ms: int = 800):
-    if True:
+                submit_wait_ms: int = 800, before_navigate=None, after_navigate=None):
+    def allowed():
+        return before_navigate() if before_navigate is not None else True
+
+    def navigated():
+        if after_navigate is not None:
+            after_navigate()
+
+    if not allowed():
+        return None
+    try:
         try:
             page.goto(digest["url"], wait_until="domcontentloaded", timeout=30000)
-            rec.drain()
-            rec.drain_documents()
-            page.click(inp["sel"], timeout=5000)
-            page.wait_for_timeout(600)  # some sites swap the input for a widget on focus; type into whatever has focus
-            page.keyboard.type(term, delay=90)
-            page.wait_for_timeout(typing_wait_ms)
-            typing = rec.drain()
-            typing_documents = rec.drain_documents()
-            focused = page.evaluate(r"() => { const a = document.activeElement; return a ? a.tagName.toLowerCase() + (a.id ? '#' + a.id : '') + (a.className && typeof a.className === 'string' ? '.' + a.className.trim().split(/\s+/).join('.') : '') : null; }")
+        finally:
+            navigated()
+        rec.drain()
+        rec.drain_documents()
+        page.click(inp["sel"], timeout=5000)
+        page.wait_for_timeout(600)  # some sites swap the input for a widget on focus; type into whatever has focus
+        page.keyboard.type(term, delay=90)
+        page.wait_for_timeout(typing_wait_ms)
+        typing = rec.drain()
+        typing_documents = rec.drain_documents()
+        focused = page.evaluate(r"() => { const a = document.activeElement; return a ? a.tagName.toLowerCase() + (a.id ? '#' + a.id : '') + (a.className && typeof a.className === 'string' ? '.' + a.className.trim().split(/\s+/).join('.') : '') : null; }")
+        if not allowed():
+            return None
+        try:
             page.keyboard.press("Enter")
             page.wait_for_load_state("domcontentloaded", timeout=15000)
             page.wait_for_timeout(submit_wait_ms)
-            submit = rec.drain()
-            submit_documents = rec.drain_documents()
-            return {"form_sel": form["sel"], "input_sel": inp["sel"], "input_name": inp["name"],
-                    "source_page": digest["url"], "form_action": form["action"],
-                    "action": form["action"], "term": term, "focused_after_click": focused, "typing_requests": typing,
-                    "typing_documents": typing_documents, "landed_url": page.url, "submit_requests": submit,
-                    "submit_documents": submit_documents, "document_requests": typing_documents + submit_documents}
-        except Exception as e:
-            return {"form_sel": form["sel"], "input_sel": inp["sel"], "source_page": digest.get("url", ""),
-                    "form_action": form.get("action", ""), "term": term, "error": str(e)[:200]}
+        finally:
+            navigated()
+        submit = rec.drain()
+        submit_documents = rec.drain_documents()
+        return {"form_sel": form["sel"], "input_sel": inp["sel"], "input_name": inp["name"],
+                "source_page": digest["url"], "form_action": form["action"],
+                "action": form["action"], "term": term, "focused_after_click": focused, "typing_requests": typing,
+                "typing_documents": typing_documents, "landed_url": page.url, "submit_requests": submit,
+                "submit_documents": submit_documents, "document_requests": typing_documents + submit_documents}
+    except Exception as e:
+        return {"form_sel": form["sel"], "input_sel": inp["sel"], "source_page": digest.get("url", ""),
+                "form_action": form.get("action", ""), "term": term, "error": str(e)[:200]}
 
 
 class Robots:
@@ -259,6 +280,41 @@ def crawl(site: str, cfg: dict, log=print, anonymous: bool = False) -> dict:
     errors: list[dict] = []  # pages that failed to load (kept so "no map" can say why)
     pages, probes = [], []
     t0 = time.perf_counter()
+    next_allowed_at = 0.0
+    last_navigation_at = None
+
+    def _budget_left():
+        return max(0.0, crawl_budget_s - (time.perf_counter() - t0))
+
+    def _respect_delay(budget_left):
+        nonlocal next_allowed_at
+        if delay <= 0:
+            return True
+        wait_s = next_allowed_at - time.monotonic()
+        if wait_s <= 0:
+            return True
+        if robot_delay > 0 and min_pages == 1 and wait_s > budget_left and len(pages) >= min_pages:
+            return False
+        time.sleep(wait_s)
+        return True
+
+    def _mark_navigation():
+        nonlocal next_allowed_at, last_navigation_at
+        last_navigation_at = time.monotonic()
+        if delay > 0:
+            next_allowed_at = last_navigation_at + delay
+
+    def before_navigate():
+        return _respect_delay(_budget_left())
+
+    def visit_throttled(page, rec, url):
+        if not before_navigate():
+            return None
+        try:
+            return visit(page, rec, url, **_accepted_kwargs(visit, {"settle_ms": settle_ms}))
+        finally:
+            _mark_navigation()
+
     with sync_playwright() as pw:
         browser = pw.chromium.launch(headless=True)
         ctx = page = None
@@ -290,11 +346,14 @@ def crawl(site: str, cfg: dict, log=print, anonymous: bool = False) -> dict:
                 continue
             seen_urls.add(url)
             try:
-                d = visit(page, rec, url, **_accepted_kwargs(visit, {"settle_ms": settle_ms}))
+                d = visit_throttled(page, rec, url)
             except Exception as e:
                 log(f"  ! {url}: {str(e)[:120]}")
                 errors.append({"url": url, "error": str(e).splitlines()[0][:200]})
                 continue
+            if d is None:
+                log(f"  crawl-delay {delay:.0f} s would exceed the {crawl_budget_s:.0f} s budget; skipped")
+                break
             final = canonical_url(d["url"])
             if cfg.get("signed_in") and logged_out(page, requested=url):
                 # Never map signed-out pages under a signed-in key: the sign-in expired or the link logs out.
@@ -315,7 +374,9 @@ def crawl(site: str, cfg: dict, log=print, anonymous: bool = False) -> dict:
             probe_budget_open = time.perf_counter() - t0 < crawl_budget_s * 0.75 or min_pages > 1
             if cfg.get("probe_terms") and not probes and forms and probe_budget_open:
                 probe_kwargs = _accepted_kwargs(probe_forms, {"typing_wait_ms": probe_typing_wait_ms,
-                                                              "submit_wait_ms": probe_submit_wait_ms})
+                                                              "submit_wait_ms": probe_submit_wait_ms,
+                                                              "before_navigate": before_navigate,
+                                                              "after_navigate": _mark_navigation})
                 probes = probe_forms(page, rec, {**d, "forms": forms}, cfg["probe_terms"], **probe_kwargs)
                 for p in probes:
                     log(f"  probe {p.get('input_sel')}: {len(p.get('typing_requests', []))} requests while typing, landed {p.get('landed_url', p.get('error'))}")
@@ -329,7 +390,6 @@ def crawl(site: str, cfg: dict, log=print, anonymous: bool = False) -> dict:
                 log(f"  crawl-delay {delay:.0f} s would exceed the {crawl_budget_s:.0f} s budget; "
                     f"stopping after {len(pages)} page(s)")
                 break
-            time.sleep(delay)
         # Where search lands is a page kind too (results page), even if the crawl's allow/deny rules exclude it.
         root_url = cfg.get("base_url") or root_seed or ""
         for pr in probes:
@@ -338,17 +398,16 @@ def crawl(site: str, cfg: dict, log=print, anonymous: bool = False) -> dict:
                 if time.perf_counter() - t0 >= crawl_budget_s and len(pages) >= min_pages:
                     log(f"  crawl budget {crawl_budget_s:.0f} s reached before a probe landing; skipped")
                     break
-                if time.perf_counter() - t0 + delay > crawl_budget_s and len(pages) >= min_pages:
-                    log(f"  crawl delay {delay:.0f} s would exceed the budget before a probe landing; skipped")
-                    break
-                time.sleep(delay)
                 if ctx:
                     ctx.close()
                 ctx = new_context()
                 page = ctx.new_page()
                 rec = Recorder(page)
                 try:
-                    d = visit(page, rec, u, **_accepted_kwargs(visit, {"settle_ms": settle_ms}))
+                    d = visit_throttled(page, rec, u)
+                    if d is None:
+                        log(f"  crawl delay {delay:.0f} s would exceed the budget before a probe landing; skipped")
+                        break
                     d["via_probe"] = pr["term"]
                     pages.append(d)
                     seen_urls.add(u)
@@ -357,4 +416,5 @@ def crawl(site: str, cfg: dict, log=print, anonymous: bool = False) -> dict:
                     log(f"  ! probe landing {u}: {str(e)[:80]}")
         browser.close()
     return {"site": site, "base_url": cfg.get("base_url"), "pages": pages, "probes": probes, "errors": errors,
+            "robot_delay_s": robot_delay, "last_navigation_monotonic": last_navigation_at,
             "crawl_s": round(time.perf_counter() - t0, 1)}

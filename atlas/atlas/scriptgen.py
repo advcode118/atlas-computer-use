@@ -638,6 +638,10 @@ def grounding(res: dict, site: str, spec: contract.StepSpec | None = None) -> st
     if res.get("error"):
         return f"script error: {res['error']}"
     ans = res.get("answer")
+    if spec is not None and spec.task_kind == "extract_records" and not isinstance(ans, list):
+        return "extract_records task must return a list of record dicts, got " + type(ans).__name__
+    if spec is not None and spec.task_kind == "extract_value" and isinstance(ans, list):
+        return "extract_value task must return a single value, not list"
     if isinstance(ans, list):
         if spec is not None and spec.task_kind != "extract_records":
             return "list answer does not match the step contract task_kind"
@@ -917,8 +921,7 @@ def answer_fix(script_answer, accepted) -> dict:
     the same digit-free label is there again; anything else means every reuse must be verified.
     Structured answers: one fix per field; any field that needs the verifier makes the whole answer need it."""
     if isinstance(script_answer, list) or isinstance(accepted, list):
-        return {"wrap": None, "verify_always": not (isinstance(script_answer, list)
-                and isinstance(accepted, list) and script_answer == accepted)}
+        return {"wrap": None, "verify_always": True}
     if isinstance(script_answer, dict) or isinstance(accepted, dict):
         if not (isinstance(script_answer, dict) and isinstance(accepted, dict)) or set(script_answer) != set(accepted):
             return {"wrap": None, "verify_always": True}
@@ -969,10 +972,28 @@ def apply_fix(ans, fix: dict, page: str):
 def sig_mismatch(sig: dict, ans, exact: bool) -> str | None:
     """None if the answer has the verified answer's form. exact = same task again (tight), else a new slot value."""
     if sig and sig.get("records"):
-        if not isinstance(ans, list) or not ans or not isinstance(ans[0], dict):
+        if not isinstance(ans, list) or not ans:
             return "answer kind changed: records vs verified non-record value"
-        if sorted(ans[0].keys()) != sig.get("fields", []):
-            return f"record fields changed: {sorted(ans[0].keys())} vs verified {sig.get('fields', [])}"
+        fields = sig.get("fields", [])
+        for index, row in enumerate(ans):
+            if not isinstance(row, dict):
+                return f"record {index} is not a dict of fields"
+            if not all(isinstance(key, str) for key in row):
+                return f"record {index} has a non-string field name"
+            if sorted(row.keys()) != fields:
+                return f"record {index} fields changed: {sorted(row.keys())} vs verified {fields}"
+        count = len(ans)
+        min_count = sig.get("min_count")
+        if isinstance(min_count, int) and not isinstance(min_count, bool) and count < min_count:
+            return f"record count {count} is fewer than the verified minimum {min_count}"
+        max_count = sig.get("max_count")
+        if isinstance(max_count, int) and not isinstance(max_count, bool) and count > max_count:
+            return f"record count {count} is more than the verified maximum {max_count}"
+        verified_count = sig.get("count")
+        if exact and isinstance(verified_count, int) and not isinstance(verified_count, bool) and verified_count > 0:
+            lo, hi = max(1, verified_count // 2), max(verified_count + 1, verified_count * 2)
+            if not lo <= count <= hi:
+                return f"record count {count} outside {lo}-{hi} (verified {verified_count})"
         return None
     if isinstance(ans, list):
         return "answer kind changed: records vs verified non-record value"
@@ -1388,11 +1409,59 @@ def _match_value_spans(task_text: str, values) -> tuple[str, list[tuple[int, int
     return norm, first, all_spans
 
 
+def _assigned_value_spans(task_text: str, params: dict) -> tuple[tuple[str, list, list] | None, str]:
+    """Unique/non-overlapping slot spans for a matcher answer, or the precise reason none exist."""
+    items = list((params or {}).items())
+    unique = unique_value_spans(task_text, [v for _, v in items])
+    if unique is not None:
+        norm, spans = unique
+        return (norm, spans, spans), ""
+    norm = normalize_number_signs(" ".join(str(task_text).split()))
+    keys, occurrences = [], {}
+    for k, v in items:
+        pattern = value_match_pattern(str(v))
+        if not pattern:
+            return None, "slot values have no clean occurrence in the task"
+        matches = [(m.start(), m.end()) for m in re.finditer(pattern, norm, re.I)
+                   if slot_span_ok(norm, m.start(), m.end())]
+        if not matches:
+            return None, "slot values have no clean occurrence in the task"
+        keys.append(k)
+        occurrences[k] = matches
+    if not keys:
+        return (norm, [], []), ""
+    chosen = {}
+    order = sorted(keys, key=lambda k: len(occurrences[k]))
+
+    def clear(a, b):
+        return a[1] <= b[0] or b[1] <= a[0]
+
+    def search(i):
+        if i == len(order):
+            return True
+        k = order[i]
+        for span in occurrences[k]:
+            if not all(clear(span, other) for other in chosen.values()):
+                continue
+            chosen[k] = span
+            if search(i + 1):
+                return True
+            del chosen[k]
+        return False
+
+    if not search(0):
+        return None, "slot values overlap or are not distinct in the task"
+    assigned = [chosen[k] for k in keys]
+    flat = sorted({span for spans in occurrences.values() for span in spans})
+    mask = flat if all(clear(a, b) for a, b in zip(flat, flat[1:])) else assigned
+    return (norm, assigned, mask), ""
+
+
 def _match_static_cues(task_text: str, hit: dict, params: dict) -> bool:
     """The matcher may choose a shape only when its non-slot comparison/polarity cues are identical."""
     example = " ".join((hit.get("example_task") or "").split())
     example_spans = _slot_spans(example, hit.get("slots") or {})
-    task_parts = _match_value_spans(task_text, params.values())
+    task_parts, _ = _assigned_value_spans(task_text, params)
     if example_spans is None or task_parts is None:
         return False
     task_norm, _, task_mask_spans = task_parts
@@ -1487,13 +1556,16 @@ def _check_match(task: dict, shapes: list[dict], j: dict) -> tuple[dict | None, 
                 and not _slot_compatible(str(hit["slots"].get(k, "")), v)]
     if bad_kind:
         return None, {}, f"slot values do not match the shape's value kind: {bad_kind}"
-    task_parts = _match_value_spans(task["task"], params.values())
+    task_parts, span_why = _assigned_value_spans(task["task"], params)
     if task_parts is None:
-        return None, {}, "slot values have no clean occurrence in the task"
-    task_norm, task_spans, _ = task_parts
+        return None, {}, span_why
+    task_norm, task_spans, task_mask_spans = task_parts
     if any(not slot_span_ok(task_norm, start, end) for start, end in task_spans):
         return None, {}, "slot values cross a quote, clause or comparison boundary"
-    if not _match_static_cues(task["task"], hit, params):
+    example = " ".join((hit.get("example_task") or "").split())
+    example_spans = _slot_spans(example, hit.get("slots") or {})
+    if example_spans is None or not same_static_cues(
+            example, [(a, b) for a, b, _ in example_spans], task_norm, task_mask_spans):
         return None, {}, "comparison/polarity cues differ from the saved example"
     return hit, params, j.get("reason") or ""
 
@@ -1546,9 +1618,11 @@ def maybe_compile(site: str, task_text: str, path: str, res: dict, wait: bool = 
         th.join()
 
 
-def _http_replay(task, site, m, ix, out, tick):
+def _http_replay(task, site, m, ix, out, tick, spec: contract.StepSpec | None = None):
     """Exact repeat over plain HTTP. Returns an accepted result, or None (browser path follows). Every
     CANARY_EVERY-th use also runs the browser: out["canary"] is set and the caller compares the answers."""
+    if spec is not None and (spec.postcondition or {}).get("require_side_effect"):
+        return None  # a plain HTTP replay has no browser side effect to check
     if contract_requires_evidence(ix.get("answer_sig") or {}):
         return None  # HTTP replay cannot reproduce live evidence capture or deterministic recomputation
     expected_sha = exact_binding_sha(ix)
@@ -1559,7 +1633,7 @@ def _http_replay(task, site, m, ix, out, tick):
     res = compiled.replay(cx)
     tick("http", t)
     res["answer"] = clean_answer(res.get("answer"))
-    why = res.get("error") or reuse_check(res, site, m, ix, exact=True, fixed=True)
+    why = res.get("error") or reuse_check(res, site, m, ix, exact=True, fixed=True, spec=spec)
     if why:
         out["errors"].append(f"http replay refused: {why}")
         return None
@@ -1660,7 +1734,7 @@ def wait_background(timeout: float = 300) -> None:
 
 def patch_repair(task: dict, site: str, m: dict | None, entry: dict, params: dict, res: dict, why: str,
                  model: str, verify_model: str | None, spend, run_fn=None, errors: list | None = None,
-                 label: str = "patch", shared: bool = True) -> tuple | None:
+                 label: str = "patch", shared: bool = True, spec: contract.StepSpec | None = None) -> tuple | None:
     """ONE repair call on a refused replay: the PATCHER may replace, insert or prepend steps; the patched
     code goes through guard() and off-site checks like a write, then the same reuse checks and the verifier.
     On a verified run the saved script body is replaced (update_shape_script) — the script heals itself — but
@@ -1669,6 +1743,10 @@ def patch_repair(task: dict, site: str, m: dict | None, entry: dict, params: dic
     task's exact repeats replay without a verifier, is left alone.
     Returns (path, res) when healed, else None. Callers enforce the one-patch-per-task limit themselves."""
     errs = errors if errors is not None else []
+    if (spec is not None and (spec.effect_class != "read_only" or spec.task_kind == "mutate")
+            and not spec.allow_mutation_retry):
+        errs.append("patch skipped: a mutating step may not execute a second browser run")
+        return None
     code = _code_of(entry["path"])
     if not code.strip():
         return None
@@ -1700,7 +1778,7 @@ def patch_repair(task: dict, site: str, m: dict | None, entry: dict, params: dic
     run = run_fn or (lambda p, pa: execute(Path(p), key=site, params=pa))
     res2 = run(path, {**entry.get("fixed", {}), **params})
     res2["answer"] = clean_answer(res2.get("answer"))
-    why2 = reuse_check(res2, site, m, entry, exact=True, verifier_next=True)
+    why2 = reuse_check(res2, site, m, entry, exact=True, verifier_next=True, spec=spec)
     if why2 is not None:
         errs.append(f"patched run: {why2}")
         return None
@@ -1751,9 +1829,11 @@ def solve_script(task: dict, model: str, max_writes: int = 3, verify_model: str 
     before shapes existed (keyed by task text only). out["timing_s"] has seconds per phase."""
     t0 = time.perf_counter()
     spec = contract.StepSpec.from_task(task)
-    side_effect_step = spec.effect_class != "read_only" or spec.task_kind == "mutate"
+    is_mutating = spec.effect_class != "read_only" or spec.task_kind == "mutate"
+    side_effect_step = is_mutating
     stateful_step = bool(spec.session_id) or side_effect_step
-    skip_reuse = bool(spec.session_id) or spec.effect_class == "external_commit"
+    skip_reuse = bool(spec.session_id) or spec.effect_class != "read_only" or spec.task_kind == "mutate"
+    mutation_no_retry = is_mutating and not spec.allow_mutation_retry
     commit_approved = bool(spec.approved_commit)
     site = site_of(task)
     m = store.get(site)
@@ -1776,6 +1856,7 @@ def solve_script(task: dict, model: str, max_writes: int = 3, verify_model: str 
         timing[phase] = round(timing.get(phase, 0.0) + r["latency_s"], 3)
 
     pending_runs: list[Future] = []  # speculative browser runs; any other run waits for them (one browser at a time)
+    mutation_executed = [False]
 
     def run(path, params=None, fut=None):
         t = time.perf_counter()
@@ -1784,13 +1865,22 @@ def solve_script(task: dict, model: str, max_writes: int = 3, verify_model: str 
                 with contextlib.suppress(Exception):
                     f.result()
         pending_runs.clear()
-        if fut:
-            res = fut.result()
-        elif spec.session_id or spec.effect_class != "read_only" or commit_approved:
-            res = execute(Path(path), key=site, params=params, session_id=spec.session_id,
-                          effect_class=spec.effect_class, commit_approved=commit_approved)
-        else:  # keep legacy execute(path, key=..., params=...) test doubles fully compatible
-            res = execute(Path(path), key=site, params=params)
+        if mutation_no_retry:
+            mutation_executed[0] = True
+        try:
+            if fut:
+                res = fut.result()
+            elif spec.session_id or spec.effect_class != "read_only" or commit_approved:
+                res = execute(Path(path), key=site, params=params, session_id=spec.session_id,
+                              effect_class=spec.effect_class, commit_approved=commit_approved)
+            else:  # keep legacy execute(path, key=..., params=...) test doubles fully compatible
+                res = execute(Path(path), key=site, params=params)
+        except Exception as e:
+            if not mutation_no_retry:
+                raise
+            res = {"answer": None, "error": f"{type(e).__name__}: {e}", "final_url": start or "",
+                   "final_text": "", "full_text": "", "final_links": [], "requests": [], "evidence": [],
+                   "downloads": [], "run_s": 0.0}
         res["answer"] = clean_answer(res.get("answer"))
         tick("exec", t)  # for a speculative run: only the time still spent waiting for it
         timing["browser_run"] = round(timing.get("browser_run", 0.0) + (res.get("run_s") or 0.0), 3)
@@ -1849,11 +1939,12 @@ def solve_script(task: dict, model: str, max_writes: int = 3, verify_model: str 
     def try_patch(entry, params, res, why, shared=True):
         """Fix 3: a refused replay gets ONE repair call whose edits may replace, insert or prepend steps
         in the saved script (a new cookie banner heals by prepending a dismissal). One call per task."""
-        if not drift.PATCH_ON() or patched[0] or not entry or not Path(entry["path"]).exists():
+        if (not drift.PATCH_ON() or patched[0] or not entry or not Path(entry["path"]).exists()
+                or (mutation_no_retry and mutation_executed[0])):
             return None
         patched[0] = True
         got = patch_repair(task, site, m, entry, params, res, why, model, verify_model, spend,
-                           run_fn=lambda p, pa: run(p, pa), errors=out["errors"], shared=shared)
+                           run_fn=lambda p, pa: run(p, pa), errors=out["errors"], shared=shared, spec=spec)
         if not got:
             return None
         path, res2 = got
@@ -1886,6 +1977,7 @@ def solve_script(task: dict, model: str, max_writes: int = 3, verify_model: str 
             out["errors"].append(f"intent {entry['key']}: {why}")
             return None
         path = entry["path"]
+        orig_slots = dict((entry or {}).get("slots") or {})
         if mode == "host":
             try:
                 new_code = drift.retarget(code, src, site)
@@ -1921,18 +2013,21 @@ def solve_script(task: dict, model: str, max_writes: int = 3, verify_model: str 
                     else:
                         entry = {"key": k, "shape": entry["shape"], "answer_sig": sig,
                                  "shape_code_sha": _file_sha(path), "shape_map_version": (m or {}).get("version")}
-                slots = entry.get("slots") or {}
+                slots = orig_slots
                 same_values = all(fold(params.get(k)) == fold(v) for k, v in slots.items())
                 tier = ("intent" if same_values else "shape") if mode == "reword" else "intent_host"
                 return accept(res, tier, entry, params)
             why = bad or f"verifier: {vj.get('reason', 'fail')}. Next: {vj.get('next', '')}"
         store.shape_used(site, entry["key"], False)
         out["errors"].append(f"intent {entry['key']} refused: {why}")
+        if mutation_no_retry:
+            out["errors"].append("mutating step already executed in the browser; refusing replay repair or retry")
+            return done()
         return None
 
     if not m:
         from . import automap
-        if reuse:
+        if reuse and not skip_reuse:
             got = try_intent("host")  # a moved domain may already have this task's script on the old host
             if got is not None:
                 return got
@@ -1975,7 +2070,8 @@ def solve_script(task: dict, model: str, max_writes: int = 3, verify_model: str 
         tick("reuse_lookup", t)
         if ix and Path(ix["path"]).exists():  # exact repeat: stored slot values, code checks only
             always_verify = (ix["answer_sig"].get("fix") or {}).get("verify_always")
-            hres = _http_replay(task, site, m, ix, out, tick) if HTTP_ON() and not always_verify and not stateful_step else None
+            hres = (_http_replay(task, site, m, ix, out, tick, spec=spec)
+                    if HTTP_ON() and not always_verify and not stateful_step else None)
             if hres is not None:
                 return accept(hres, "exact_http", ix, ix["params"], index=False)
             res = run(ix["path"], ix["params"])
@@ -2001,6 +2097,9 @@ def solve_script(task: dict, model: str, max_writes: int = 3, verify_model: str 
                 return accept(res, "exact", ix, ix["params"], index=False)
             store.shape_used(site, ix["key"], False)
             out["errors"].append(f"exact replay refused: {why}")
+            if mutation_no_retry:
+                out["errors"].append("mutating step already executed in the browser; refusing replay repair or retry")
+                return done()
             got = try_patch(ix, ix["params"], res, why)
             if got is not None:
                 return got
@@ -2073,6 +2172,9 @@ def solve_script(task: dict, model: str, max_writes: int = 3, verify_model: str 
                     why = bad or f"verifier: {vj.get('reason', 'fail')}. Next: {vj.get('next', '')}"
                 store.shape_used(site, hit["key"], False)
                 out["errors"].append(f"shape {hit['key']} refused: {why}")
+                if mutation_no_retry:
+                    out["errors"].append("mutating step already executed in the browser; refusing replay repair or retry")
+                    return done()
                 got = try_patch(hit, params, res, why, shared=False)
                 if got is not None:
                     return got
@@ -2110,8 +2212,8 @@ def solve_script(task: dict, model: str, max_writes: int = 3, verify_model: str 
         out["shots"] += 1
         res = run(path, {**fixed, **params})
         why = grounding(res, site, spec)
-        if why is not None and side_effect_step and contract.observed_side_effects(res) and not spec.allow_mutation_retry:
-            out["errors"].append("mutation side effect already observed; refusing blind retry (allow_mutation_retry=False)")
+        if mutation_no_retry and why is not None:
+            out["errors"].append("mutating step already executed in the browser; refusing retry (allow_mutation_retry=False)")
             return "stop", ""
         if "SIGN_IN_REQUIRED" in str(res.get("error") or ""):
             out["errors"].append(f"shot {shot}: needs a signed-in state; map and run with auth_state (no repair)")
@@ -2130,9 +2232,17 @@ def solve_script(task: dict, model: str, max_writes: int = 3, verify_model: str 
                 # The verifier's quote is the answer when it is verbatim on the page (tighter than what the script
                 # returned); otherwise keep the script's grounded answer.
                 apply_quote(res, vj)
+                if skip_reuse:
+                    return "accept", accept(res, None, None, {**fixed, **params}, finalize=finalize, index=False)
                 t = time.perf_counter()
                 shape = fix_shape(" ".join(str(j.get("shape") or task["task"]).split()), fixed)[:240]
                 sig = answer_contract_sig({**answer_sig(res["answer"]), "fix": answer_fix(script_answer, res["answer"])}, res)
+                schema = spec.output_schema or {}
+                if spec.task_kind == "extract_records" and sig.get("records"):
+                    if isinstance(schema.get("min_items"), int) and not isinstance(schema.get("min_items"), bool):
+                        sig["min_count"] = schema["min_items"]
+                    if isinstance(schema.get("max_items"), int) and not isinstance(schema.get("max_items"), bool):
+                        sig["max_count"] = schema["max_items"]
                 tmpl = final_template(m, res.get("final_url"))
                 fp = drift.entry_fingerprint(code, start)  # entry page skeleton, for later preflight
                 k = store.save_shape(site, shape, tmpl, params, str(path), sig, task["task"], fixed,
@@ -2147,6 +2257,9 @@ def solve_script(task: dict, model: str, max_writes: int = 3, verify_model: str 
                              "shape_map_version": (m or {}).get("version")}
                 return "accept", accept(res, None, entry, {**fixed, **params}, finalize=finalize)
             why = f"verifier: {vj.get('reason', 'fail')}. Next: {vj.get('next', '')}"
+        if mutation_no_retry:
+            out["errors"].append("mutating step already executed in the browser; refusing retry (allow_mutation_retry=False)")
+            return "stop", ""
         out["errors"].append(f"shot {shot}: {why}")
         return "fail", (f"\n\nYour previous code:\n{code}\nIt did not finish the task: {why}\n"
                         f"What the script saw at the end:\n{observe_text(res, 4000)}\nWrite corrected code.")
@@ -2165,6 +2278,8 @@ def solve_script(task: dict, model: str, max_writes: int = 3, verify_model: str 
 
     def finish_failure(shot):
         res = out.get("last_run") or {}
+        if mutation_no_retry and mutation_executed[0]:
+            return done()
         if not look_on or out.get("external") or out.get("needs_sign_in") or not (start or res.get("final_url")):
             return done()
         if "SIGN_IN_REQUIRED" in str(res.get("error") or ""):

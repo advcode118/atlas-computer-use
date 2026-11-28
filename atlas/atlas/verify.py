@@ -3,6 +3,7 @@ over-specified selectors, compute stability, and flag uncertainty. No model call
 from __future__ import annotations
 
 import re
+import time
 
 from playwright.sync_api import sync_playwright
 
@@ -147,7 +148,7 @@ def _required_candidate(x: dict) -> bool:
 
 def verify_template(t: dict, label: dict, connectors: list[dict], shown: list[str], log=print,
                     anonymous: bool = False, browser=None, max_pages: int = 8, settle_ms: int = SETTLE_MS,
-                    block_media: bool = False) -> dict:
+                    block_media: bool = False, delay_s: float = 0.0) -> dict:
     """Returns the final template entry (fields/lists/kv with selectors and stability) + notes."""
     if browser is None:
         with sync_playwright() as pw:
@@ -155,10 +156,12 @@ def verify_template(t: dict, label: dict, connectors: list[dict], shown: list[st
             try:
                 return verify_template(t, label, connectors, shown, log=log, anonymous=anonymous,
                                        browser=owned_browser, max_pages=max_pages, settle_ms=settle_ms,
-                                       block_media=block_media)
+                                       block_media=block_media, delay_s=delay_s)
             finally:
                 owned_browser.close()
 
+    if delay_s > 2.0:
+        max_pages = min(max_pages, 1)
     urls = t["examples"][:max_pages]
     held_out = [u for u in urls if u not in shown]
     notes = list(t.get("uncertain", [])) + [f"sub-agent: {u}" for u in label.get("uncertain", [])]
@@ -172,13 +175,20 @@ def verify_template(t: dict, label: dict, connectors: list[dict], shown: list[st
         from . import simulate
         simulate.install(ctx)  # no-op unless ATLAS_SIMULATE is set (redesign demos)
         pages = []
+        next_allowed_at = 0.0
         for u in urls:
+            wait_s = next_allowed_at - time.monotonic()
+            if wait_s > 0:
+                time.sleep(wait_s)
             p = ctx.new_page()
             try:
                 p.goto(u, wait_until="domcontentloaded", timeout=15000 if max_pages <= 3 else 30000)
                 pages.append(p)
             except Exception as e:
                 notes.append(f"could not load {u}: {str(e)[:80]}")
+            finally:
+                if delay_s > 0:
+                    next_allowed_at = time.monotonic() + delay_s
 
         settle = Settle(timeout_ms=settle_ms)  # wait for network idle only when a required selector misses
         conn_labels = {c["id"]: c for c in label["connectors"]}
