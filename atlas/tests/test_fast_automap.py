@@ -246,9 +246,10 @@ def test_fast_map_verifies_templates_sequentially_on_one_shared_browser(isolated
             return False
 
     def fake_verify(t, label, connectors, shown, log=print, anonymous=False, browser=None, max_pages=8,
-                    settle_ms=4000, block_media=False, delay_s=0.0):
+                    settle_ms=4000, block_media=False, delay_s=0.0, delays_by_origin=None):
         verify_calls.append({"id": t["id"], "browser": browser, "max_pages": max_pages,
-                             "settle_ms": settle_ms, "block_media": block_media, "delay_s": delay_s})
+                             "settle_ms": settle_ms, "block_media": block_media, "delay_s": delay_s,
+                             "delays_by_origin": delays_by_origin})
         return {"fields": [], "lists": [], "kv": [], "connectors": [], "notes": [], "verified_on": 0, "held_out": 0}
 
     def no_threadpool(*a, **k):
@@ -257,7 +258,9 @@ def test_fast_map_verifies_templates_sequentially_on_one_shared_browser(isolated
     monkeypatch.setattr(mapper, "sync_playwright", lambda: FakePlaywright())
     monkeypatch.setattr(mapper, "ThreadPoolExecutor", no_threadpool)
     monkeypatch.setattr(verify, "verify_template", fake_verify)
-    crawl_data = {**_crawl_data(site), "robot_delay_s": 0.01, "last_navigation_monotonic": time.monotonic() - 1.0}
+    delays = {f"https://{site}": 0.01}
+    crawl_data = {**_crawl_data(site), "robot_delay_s": 0.01, "robot_delays_by_origin": delays,
+                  "last_navigation_monotonic": time.monotonic() - 1.0}
     mapper.map_site(site, crawl_data=crawl_data, labeller=_labeller, actions=_actions, log=QUIET,
                     fast=True, crawl_cfg={"verify_max_pages": 2, "verify_settle_ms": 1500,
                                           "verify_block_media": True})
@@ -266,6 +269,7 @@ def test_fast_map_verifies_templates_sequentially_on_one_shared_browser(isolated
     assert all(c["browser"] is shared_browser for c in verify_calls)
     assert [(c["max_pages"], c["settle_ms"], c["block_media"]) for c in verify_calls] == [(2, 1500, True)] * 2
     assert [c["delay_s"] for c in verify_calls] == [0.01, 0.01]
+    assert [c["delays_by_origin"] for c in verify_calls] == [delays, delays]
 
 
 def test_full_map_keeps_the_legacy_verify_call_signature(isolated, monkeypatch):
@@ -445,3 +449,113 @@ def test_verify_template_respects_crawl_delay_and_fast_mode_verifies_at_most_one
             assert limited["verified_on"] == 1
         finally:
             browser.close()
+
+
+@pytest.fixture
+def two_origin_servers():
+    class OriginHandler(http.server.BaseHTTPRequestHandler):
+        delay = 0.0
+        hits = []
+        peer = ""
+        label = "origin"
+
+        def log_message(self, *args):
+            pass
+
+        def _send(self, body, ctype="text/html"):
+            data = body.encode()
+            self.send_response(200)
+            self.send_header("Content-Type", ctype)
+            self.send_header("Content-Length", str(len(data)))
+            self.end_headers()
+            self.wfile.write(data)
+
+        def do_GET(self):
+            cls = type(self)
+            cls.hits.append((time.monotonic(), self.path))
+            if self.path == "/robots.txt":
+                return self._send(f"User-agent: *\nCrawl-delay: {cls.delay}\n", "text/plain")
+            if self.path == "/":
+                body = f"<html><h1>{cls.label} root</h1><a href='{cls.peer}/one'>peer one</a><a href='/two'>two</a></html>"
+            elif self.path == "/one":
+                body = f"<html><h1>{cls.label} one</h1><a href='/two'>two</a></html>"
+            else:
+                body = f"<html><h1>{cls.label} two</h1></html>"
+            return self._send(body)
+
+    class OriginA(OriginHandler):
+        delay = 2
+        hits = []
+        label = "alpha"
+
+    class OriginB(OriginHandler):
+        delay = 1
+        hits = []
+        label = "beta"
+
+    server_a = http.server.ThreadingHTTPServer(("127.0.0.1", 0), OriginA)
+    server_b = http.server.ThreadingHTTPServer(("127.0.0.1", 0), OriginB)
+    workers = []
+    for server in (server_a, server_b):
+        worker = threading.Thread(target=server.serve_forever, daemon=True)
+        worker.start()
+        workers.append(worker)
+    root_a = f"http://127.0.0.1:{server_a.server_port}"
+    root_b = f"http://127.0.0.1:{server_b.server_port}"
+    OriginA.peer = root_b
+    try:
+        yield {"a": (root_a, OriginA), "b": (root_b, OriginB)}
+    finally:
+        for server in (server_a, server_b):
+            server.shutdown()
+            server.server_close()
+        for worker in workers:
+            worker.join(timeout=2)
+
+
+def test_crawl_enforces_each_origins_own_robots_crawl_delay(two_origin_servers):
+    root_a, handler_a = two_origin_servers["a"]
+    root_b, handler_b = two_origin_servers["b"]
+    cfg = {"base_url": root_a + "/", "seeds": [root_a + "/"], "allow": r"^http://127\.0\.0\.1:",
+           "deny": r"(?!)", "max_pages": 4, "per_shape": 5, "delay_s": 0.01, "probe_terms": [],
+           "crawl_budget_s": 8.0, "min_pages": 1, "settle_ms": 80, "block_media": True}
+
+    data = crawl.crawl("two-origins.test", cfg, log=QUIET)
+
+    a_hits = [(at, path) for at, path in handler_a.hits if path != "/robots.txt"]
+    b_hits = [(at, path) for at, path in handler_b.hits if path != "/robots.txt"]
+    assert len(a_hits) == len(b_hits) == 2
+    assert a_hits[1][0] - a_hits[0][0] >= 1.97, (a_hits, b_hits)
+    assert b_hits[1][0] - b_hits[0][0] >= 0.97
+    combined = sorted([(at, "a", path) for at, path in a_hits] + [(at, "b", path) for at, path in b_hits])
+    first_b = next(i for i, hit in enumerate(combined) if hit[1] == "b")
+    assert combined[first_b][0] - combined[first_b - 1][0] < 1.75  # not gated on alpha's 2 s delay
+    assert data["robot_delays_by_origin"][root_a] == 2
+    assert data["robot_delays_by_origin"][root_b] == 1
+    assert data["robot_delay_s"] == 2
+    assert len(data["pages"]) == 4
+
+
+def test_verify_template_enforces_each_origins_own_delay(two_origin_servers):
+    root_a, handler_a = two_origin_servers["a"]
+    root_b, handler_b = two_origin_servers["b"]
+    label = {"fields": [{"name": "title", "selector": "h1", "attr": "text"}], "lists": [], "kv": [],
+             "connectors": [], "uncertain": []}
+    urls = [root_a + "/one", root_b + "/one", root_b + "/two", root_a + "/two"]
+    delays = {root_a: 1.0, root_b: 0.15}
+    with sync_playwright() as pw:
+        browser = pw.chromium.launch(headless=True)
+        try:
+            res = verify.verify_template({"id": "item", "examples": urls, "uncertain": []}, label, [], urls[:1],
+                                         log=QUIET, browser=browser, max_pages=4, settle_ms=50,
+                                         block_media=True, delay_s=0.0, delays_by_origin=delays)
+        finally:
+            browser.close()
+
+    assert res["verified_on"] == 4
+    a_hits = [(at, path) for at, path in handler_a.hits if path != "/robots.txt"]
+    b_hits = [(at, path) for at, path in handler_b.hits if path != "/robots.txt"]
+    assert len(a_hits) == len(b_hits) == 2
+    assert a_hits[1][0] - a_hits[0][0] >= 0.97
+    assert 0.12 <= b_hits[1][0] - b_hits[0][0] < 0.75
+    assert b_hits[0][0] - a_hits[0][0] < 0.75  # beta starts without waiting for alpha's 1 s delay

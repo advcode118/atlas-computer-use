@@ -1927,6 +1927,7 @@ def solve_script(task: dict, model: str, max_writes: int = 3, verify_model: str 
                 if "shape_map_version" in entry:
                     expected["expected_map_version"] = entry["shape_map_version"]
                 accepted_sig = answer_contract_sig(entry.get("answer_sig") or {}, res)
+                accepted_sig["_start_url"] = start or ""
                 indexed = store.index_task(site, task["task"], entry["key"], params or {}, accepted_sig, **expected)
                 if indexed is False:
                     out["errors"].append("not indexed: the shape changed while this task was being solved")
@@ -2031,19 +2032,22 @@ def solve_script(task: dict, model: str, max_writes: int = 3, verify_model: str 
             got = try_intent("host")  # a moved domain may already have this task's script on the old host
             if got is not None:
                 return got
-        t = time.perf_counter()
-        m, info = automap.ensure_map(site, start)
-        tick("automap", t)
-        out["automap"] = info
-        if not m:
-            if info.get("external"):
-                out["external"] = info["external"]
-            out["errors"].append(f"no active map for {site}: {info.get('external') or info.get('error')}")
-            if not look_on or out.get("external"):
-                return done()
+        if is_mutating:
+            out["automap"] = {"mapped": False, "skipped": "mutating_step"}
         else:
-            out["map_version"] = m.get("version")
-            start = start or m["base_url"]
+            t = time.perf_counter()
+            m, info = automap.ensure_map(site, start)
+            tick("automap", t)
+            out["automap"] = info
+            if not m:
+                if info.get("external"):
+                    out["external"] = info["external"]
+                out["errors"].append(f"no active map for {site}: {info.get('external') or info.get('error')}")
+                if not look_on or out.get("external"):
+                    return done()
+            else:
+                out["map_version"] = m.get("version")
+                start = start or m["base_url"]
 
     ctx_box: list[str] = []
 
@@ -2068,6 +2072,10 @@ def solve_script(task: dict, model: str, max_writes: int = 3, verify_model: str 
         t = time.perf_counter()
         ix = store.indexed_task(site, task["task"])
         tick("reuse_lookup", t)
+        if ix:
+            stored_start = (ix.get("answer_sig") or {}).get("_start_url")
+            if stored_start and start and stored_start.rstrip("/") != start.rstrip("/"):
+                ix = None
         if ix and Path(ix["path"]).exists():  # exact repeat: stored slot values, code checks only
             always_verify = (ix["answer_sig"].get("fix") or {}).get("verify_always")
             hres = (_http_replay(task, site, m, ix, out, tick, spec=spec)
@@ -2103,15 +2111,16 @@ def solve_script(task: dict, model: str, max_writes: int = 3, verify_model: str 
             got = try_patch(ix, ix["params"], res, why)
             if got is not None:
                 return got
-        elif legacy:
+        elif legacy and not skip_reuse and spec.task_kind == "extract_value" and not spec.postcondition:
             hit = store.verified_script(site, task["task"])
             if hit and Path(hit).exists():
                 res = run(hit)
                 out["scripts"].append(hit)
-                if grounding(res, site) is None:
+                why = grounding(res, site, spec=spec)
+                if why is None:
                     out.update(shots=1, reused=hit, answer=res["answer"], ok_run=True, verified=True, reuse="legacy")
                     return done()
-                out["errors"].append(f"cached script failed: {grounding(res, site)}")
+                out["errors"].append(f"cached script failed: {why}")
         t = time.perf_counter()
         shapes = [s for s in store.shapes_for(site) if Path(s["path"]).exists()]
         tick("reuse_lookup", t)
@@ -2278,6 +2287,8 @@ def solve_script(task: dict, model: str, max_writes: int = 3, verify_model: str 
 
     def finish_failure(shot):
         res = out.get("last_run") or {}
+        if spec.session_id or is_mutating or spec.task_kind == "extract_records":
+            return done()
         if mutation_no_retry and mutation_executed[0]:
             return done()
         if not look_on or out.get("external") or out.get("needs_sign_in") or not (start or res.get("final_url")):
@@ -2377,7 +2388,9 @@ def solve_script(task: dict, model: str, max_writes: int = 3, verify_model: str 
             ))
         return done()
 
-    if not m:
+    unmapped_mutating_write = (is_mutating and bool(start) and urlparse(start).scheme in ("http", "https")
+                               and bool(urlparse(start).netloc))
+    if not m and not unmapped_mutating_write:
         return finish_failure(0)
 
     write_ctx()

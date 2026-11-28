@@ -448,3 +448,115 @@ def test_moved_host_remap_survives_concurrent_shape_save_miss(monkeypatch, tmp_p
     out = sg.solve_script(task, "model", reuse=True)
     assert out["verified"] is True
     assert out["reuse"] == "intent_host"
+
+
+def test_exact_cache_start_url_mismatch_falls_through_and_indexes_new_start(monkeypatch, tmp_path):
+    install_writer_run(monkeypatch, [run_res()])
+    indexed = []
+    monkeypatch.setattr(sg.store, "index_task",
+                        lambda site, text, key, params, sig, **kw: indexed.append(sig) or True)
+    alpha = "https://example.test/get?foo=alpha"
+    beta = "https://example.test/get?foo=beta"
+    cached = tmp_path / "cached.py"
+    cached.write_text("def run(page, params):\n    return 'alpha'", encoding="utf-8")
+    ix = {"key": "shape-key", "shape": "readiness", "params": {}, "path": str(cached), "fixed": {},
+          "answer_sig": {"_start_url": alpha}, "template": None}
+    monkeypatch.setattr(sg.store, "indexed_task", lambda site, text: ix)
+    monkeypatch.setattr(sg.store, "shapes_for", lambda site: [])
+
+    task = {"task": "Read the echoed value", "site": "example.test", "start_url": beta, "id": "exact-start"}
+    out = sg.solve_script(task, "model", reuse=True, legacy=False)
+
+    assert out["verified"] is True
+    assert out["reuse"] is None
+    assert out["llm_calls"] == 2  # a wrong-start exact hit would have used zero model calls
+    assert indexed and indexed[0]["_start_url"] == beta
+    assert sg.sig_mismatch(indexed[0], "ready", exact=True) is None
+
+
+@pytest.mark.parametrize("extra", [
+    {"task_kind": "mutate"},
+    {"effect_class": "session_write"},
+])
+def test_cold_mutating_step_skips_automap_and_still_uses_writer(monkeypatch, extra):
+    calls, runs = install_writer_run(monkeypatch, [run_res()])
+    monkeypatch.setattr(sg.store, "get", lambda site: None)
+    automap_calls, probes = [], []
+    monkeypatch.setattr(automap, "ensure_map", lambda *a, **k: automap_calls.append((a, k)))
+    monkeypatch.setattr(sg.siteprobe, "probe", lambda *a, **k: probes.append((a, k)))
+    task = {"task": "Set the demo cookie", "site": "example.test",
+            "start_url": "https://example.test/cookies/set?demo=yes", "id": "cold-mutate", **extra}
+
+    out = sg.solve_script(task, "model", reuse=False)
+
+    assert automap_calls == [] and probes == []
+    assert out["automap"] == {"mapped": False, "skipped": "mutating_step"}
+    assert len(runs) == 1
+    assert out["verified"] is True
+    assert "No active map" in calls["write"][0]
+
+
+@pytest.mark.parametrize("extra", [
+    {"task_kind": "extract_records"},
+    {"postcondition": {"text_contains": "ready"}},
+    {"session_id": "sess-1"},
+    {"task_kind": "mutate", "effect_class": "session_write"},
+])
+def test_legacy_replay_is_blocked_for_step_contracts(monkeypatch, tmp_path, extra):
+    install_writer_run(monkeypatch, [run_res()])
+    hit = tmp_path / "legacy.py"
+    hit.write_text("def run(page):\n    return 'ready'", encoding="utf-8")
+    monkeypatch.setattr(sg.store, "indexed_task", lambda site, text: None)
+    monkeypatch.setattr(sg.store, "verified_script", lambda site, text: str(hit))
+    monkeypatch.setattr(sg.store, "shapes_for", lambda site: [])
+    monkeypatch.setattr(sg.siteprobe, "probe", lambda url, **k: {
+        "url": url, "status": 200, "title": "", "verdict": "ok", "error": ""})
+    task = {"task": "Read the status", "site": "example.test", "start_url": "https://example.test/",
+            "id": "legacy-contract", **extra}
+
+    out = sg.solve_script(task, "model", max_writes=1, reuse=True, legacy=True)
+
+    assert str(hit) not in out["scripts"]
+    assert out.get("reuse") != "legacy"
+
+
+def test_legacy_replay_still_allowed_for_plain_extract_value(monkeypatch, tmp_path):
+    calls, _ = install_writer_run(monkeypatch, [run_res()])
+    hit = tmp_path / "legacy.py"
+    hit.write_text("def run(page):\n    return 'ready'", encoding="utf-8")
+    monkeypatch.setattr(sg.store, "indexed_task", lambda site, text: None)
+    monkeypatch.setattr(sg.store, "verified_script", lambda site, text: str(hit))
+    task = {"task": "Read the status", "site": "example.test", "start_url": "https://example.test/",
+            "id": "legacy-plain"}
+
+    out = sg.solve_script(task, "model", reuse=True, legacy=True)
+
+    assert out["reuse"] == "legacy"
+    assert out["verified"] is True
+    assert calls["write"] == []
+
+
+@pytest.mark.parametrize("extra", [
+    {"session_id": "sess-1"},
+    {"task_kind": "mutate", "effect_class": "session_write", "allow_mutation_retry": True},
+    {"task_kind": "extract_records"},
+])
+def test_atlas_look_fallback_is_disabled_for_session_mutation_and_records(monkeypatch, extra):
+    bad = run_res(answer="missing", final_text="nothing useful", full_text="nothing useful")
+    install_writer_run(monkeypatch, [bad])
+    monkeypatch.setenv("ATLAS_LOOK", "1")
+    monkeypatch.setattr(sg.siteprobe, "probe", lambda url, **k: {
+        "url": url, "status": 200, "title": "", "verdict": "ok", "error": ""})
+    from atlas import look
+
+    class ForbiddenNavigator:
+        def __init__(self, *args, **kwargs):
+            raise AssertionError("ATLAS_LOOK launched a fresh browser for a step-contract task")
+
+    monkeypatch.setattr(look, "Navigator", ForbiddenNavigator)
+    task = {"task": "Read the status", "site": "example.test", "start_url": "https://example.test/",
+            "id": "look-contract", **extra}
+
+    out = sg.solve_script(task, "model", max_writes=1, reuse=False)
+
+    assert out["verified"] is False

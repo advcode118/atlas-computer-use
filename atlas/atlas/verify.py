@@ -8,7 +8,7 @@ import time
 from playwright.sync_api import sync_playwright
 
 from .auth import ctx_kwargs
-from .crawl import UA, install_block_media
+from .crawl import UA, _origin, install_block_media
 from .rt import KV_JS, LINKS_JS, LIST_JS, READ_JS
 
 KEEP = 0.3      # below this share of instances an element is dropped
@@ -148,7 +148,8 @@ def _required_candidate(x: dict) -> bool:
 
 def verify_template(t: dict, label: dict, connectors: list[dict], shown: list[str], log=print,
                     anonymous: bool = False, browser=None, max_pages: int = 8, settle_ms: int = SETTLE_MS,
-                    block_media: bool = False, delay_s: float = 0.0) -> dict:
+                    block_media: bool = False, delay_s: float = 0.0,
+                    delays_by_origin: dict[str, float] | None = None) -> dict:
     """Returns the final template entry (fields/lists/kv with selectors and stability) + notes."""
     if browser is None:
         with sync_playwright() as pw:
@@ -156,7 +157,8 @@ def verify_template(t: dict, label: dict, connectors: list[dict], shown: list[st
             try:
                 return verify_template(t, label, connectors, shown, log=log, anonymous=anonymous,
                                        browser=owned_browser, max_pages=max_pages, settle_ms=settle_ms,
-                                       block_media=block_media, delay_s=delay_s)
+                                       block_media=block_media, delay_s=delay_s,
+                                       delays_by_origin=delays_by_origin)
             finally:
                 owned_browser.close()
 
@@ -175,9 +177,12 @@ def verify_template(t: dict, label: dict, connectors: list[dict], shown: list[st
         from . import simulate
         simulate.install(ctx)  # no-op unless ATLAS_SIMULATE is set (redesign demos)
         pages = []
-        next_allowed_at = 0.0
+        next_allowed_by_origin: dict[str, float] = {}
+        robot_delays = delays_by_origin or {}
         for u in urls:
-            wait_s = next_allowed_at - time.monotonic()
+            origin = _origin(u)
+            origin_delay = float(robot_delays.get(origin, delay_s) or 0.0)
+            wait_s = next_allowed_by_origin.get(origin, 0.0) - time.monotonic()
             if wait_s > 0:
                 time.sleep(wait_s)
             p = ctx.new_page()
@@ -187,8 +192,8 @@ def verify_template(t: dict, label: dict, connectors: list[dict], shown: list[st
             except Exception as e:
                 notes.append(f"could not load {u}: {str(e)[:80]}")
             finally:
-                if delay_s > 0:
-                    next_allowed_at = time.monotonic() + delay_s
+                if origin_delay > 0:
+                    next_allowed_by_origin[origin] = time.monotonic() + origin_delay
 
         settle = Settle(timeout_ms=settle_ms)  # wait for network idle only when a required selector misses
         conn_labels = {c["id"]: c for c in label["connectors"]}

@@ -53,6 +53,11 @@ def canonical_url(url: str) -> str:
     return spa_url_key(url)
 
 
+def _origin(url: str) -> str:
+    p = urlparse(url)
+    return f"{p.scheme}://{p.netloc}"
+
+
 def shape(url: str) -> str:
     """Coarse URL shape used to spread the crawl over different kinds of page."""
     p = urlparse(url)
@@ -179,20 +184,31 @@ def probe_forms(page, rec: Recorder, digest: dict, terms: list[str],
 
 def _probe_one(page, rec, digest, form, inp, term, typing_wait_ms: int = 1800,
                 submit_wait_ms: int = 800, before_navigate=None, after_navigate=None):
-    def allowed():
-        return before_navigate() if before_navigate is not None else True
+    def allowed(url):
+        return before_navigate(url) if before_navigate is not None else True
 
-    def navigated():
+    def navigated(url):
         if after_navigate is not None:
-            after_navigate()
+            after_navigate(url)
 
-    if not allowed():
+    def finish_navigation(target):
+        navigated(target)
+        try:
+            landed = page.url
+        except Exception:
+            landed = ""
+        if landed and _origin(landed) != _origin(target):
+            navigated(landed)
+
+    source_url = digest.get("url") or ""
+    submit_url = urljoin(source_url, form.get("action") or source_url)
+    if not allowed(source_url):
         return None
     try:
         try:
             page.goto(digest["url"], wait_until="domcontentloaded", timeout=30000)
         finally:
-            navigated()
+            finish_navigation(source_url)
         rec.drain()
         rec.drain_documents()
         page.click(inp["sel"], timeout=5000)
@@ -202,14 +218,14 @@ def _probe_one(page, rec, digest, form, inp, term, typing_wait_ms: int = 1800,
         typing = rec.drain()
         typing_documents = rec.drain_documents()
         focused = page.evaluate(r"() => { const a = document.activeElement; return a ? a.tagName.toLowerCase() + (a.id ? '#' + a.id : '') + (a.className && typeof a.className === 'string' ? '.' + a.className.trim().split(/\s+/).join('.') : '') : null; }")
-        if not allowed():
+        if not allowed(submit_url):
             return None
         try:
             page.keyboard.press("Enter")
             page.wait_for_load_state("domcontentloaded", timeout=15000)
             page.wait_for_timeout(submit_wait_ms)
         finally:
-            navigated()
+            finish_navigation(submit_url)
         submit = rec.drain()
         submit_documents = rec.drain_documents()
         return {"form_sel": form["sel"], "input_sel": inp["sel"], "input_name": inp["name"],
@@ -271,26 +287,34 @@ def crawl(site: str, cfg: dict, log=print, anonymous: bool = False) -> dict:
     queue = [canonical_url(u) for u in cfg["seeds"]]
     root_seed = queue[0] if queue else None
     robots = Robots(log)
-    robot_delay = max((robots.delay(u) for u in queue), default=0.0)
-    delay = max(cfg.get("delay_s", 1.0), robot_delay)
-    if robot_delay > 2:  # honour Crawl-delay; keep the crawl to about 5 minutes by mapping fewer pages
-        max_pages = min(max_pages, max(min_pages, int(300 / robot_delay)))
-        log(f"  crawl-delay {robot_delay:.0f} s: max {max_pages} pages")
+    configured_delay = float(cfg.get("delay_s", 1.0))
+    seed_robot_delay = max((robots.delay(u) for u in queue), default=0.0)
+    if seed_robot_delay > 2:  # honour Crawl-delay; keep the crawl to about 5 minutes by mapping fewer pages
+        max_pages = min(max_pages, max(min_pages, int(300 / seed_robot_delay)))
+        log(f"  crawl-delay {seed_robot_delay:.0f} s: max {max_pages} pages")
     seen_urls, shape_n = set(), Counter()
     errors: list[dict] = []  # pages that failed to load (kept so "no map" can say why)
     pages, probes = [], []
     t0 = time.perf_counter()
-    next_allowed_at = 0.0
+    next_allowed_by_origin: dict[str, float] = {}
+    delays_by_origin: dict[str, float] = {}
+    last_navigation_by_origin: dict[str, float] = {}
     last_navigation_at = None
 
     def _budget_left():
         return max(0.0, crawl_budget_s - (time.perf_counter() - t0))
 
-    def _respect_delay(budget_left):
-        nonlocal next_allowed_at
-        if delay <= 0:
+    def _delay_for(url):
+        origin = _origin(url)
+        robot_delay = robots.delay(url)
+        delays_by_origin[origin] = robot_delay
+        return origin, robot_delay, max(configured_delay, robot_delay)
+
+    def _respect_delay(url, budget_left):
+        origin, robot_delay, origin_delay = _delay_for(url)
+        if origin_delay <= 0:
             return True
-        wait_s = next_allowed_at - time.monotonic()
+        wait_s = next_allowed_by_origin.get(origin, 0.0) - time.monotonic()
         if wait_s <= 0:
             return True
         if robot_delay > 0 and min_pages == 1 and wait_s > budget_left and len(pages) >= min_pages:
@@ -298,22 +322,30 @@ def crawl(site: str, cfg: dict, log=print, anonymous: bool = False) -> dict:
         time.sleep(wait_s)
         return True
 
-    def _mark_navigation():
-        nonlocal next_allowed_at, last_navigation_at
-        last_navigation_at = time.monotonic()
-        if delay > 0:
-            next_allowed_at = last_navigation_at + delay
+    def _mark_navigation(url):
+        nonlocal last_navigation_at
+        origin, _, origin_delay = _delay_for(url)
+        at = time.monotonic()
+        last_navigation_at = at
+        last_navigation_by_origin[origin] = at
+        if origin_delay > 0:
+            next_allowed_by_origin[origin] = at + origin_delay
 
-    def before_navigate():
-        return _respect_delay(_budget_left())
+    def before_navigate(url):
+        return _respect_delay(url, _budget_left())
 
     def visit_throttled(page, rec, url):
-        if not before_navigate():
+        if not before_navigate(url):
             return None
+        d = None
         try:
-            return visit(page, rec, url, **_accepted_kwargs(visit, {"settle_ms": settle_ms}))
+            d = visit(page, rec, url, **_accepted_kwargs(visit, {"settle_ms": settle_ms}))
+            return d
         finally:
-            _mark_navigation()
+            _mark_navigation(url)
+            final_url = (d or {}).get("url")
+            if final_url and _origin(final_url) != _origin(url):
+                _mark_navigation(final_url)
 
     with sync_playwright() as pw:
         browser = pw.chromium.launch(headless=True)
@@ -352,8 +384,8 @@ def crawl(site: str, cfg: dict, log=print, anonymous: bool = False) -> dict:
                 errors.append({"url": url, "error": str(e).splitlines()[0][:200]})
                 continue
             if d is None:
-                log(f"  crawl-delay {delay:.0f} s would exceed the {crawl_budget_s:.0f} s budget; skipped")
-                break
+                log(f"  crawl-delay {_delay_for(url)[2]:.0f} s would exceed the {crawl_budget_s:.0f} s budget; skipped")
+                continue
             final = canonical_url(d["url"])
             if cfg.get("signed_in") and logged_out(page, requested=url):
                 # Never map signed-out pages under a signed-in key: the sign-in expired or the link logs out.
@@ -386,8 +418,14 @@ def crawl(site: str, cfg: dict, log=print, anonymous: bool = False) -> dict:
                 if budget_reached:
                     log(f"  crawl budget {crawl_budget_s:.0f} s reached at {len(pages)} pages")
                 break
-            if robot_delay > 0 and elapsed + delay > crawl_budget_s and len(pages) >= min_pages:
-                log(f"  crawl-delay {delay:.0f} s would exceed the {crawl_budget_s:.0f} s budget; "
+            pending_waits = []
+            for next_url in queue:
+                if next_url in seen_urls or shape_n[shape(next_url)] >= per_shape:
+                    continue
+                next_origin, _, _ = _delay_for(next_url)
+                pending_waits.append(max(0.0, next_allowed_by_origin.get(next_origin, 0.0) - time.monotonic()))
+            if pending_waits and len(pages) >= min_pages and min(pending_waits) > _budget_left():
+                log(f"  crawl-delay would exceed the {crawl_budget_s:.0f} s budget; "
                     f"stopping after {len(pages)} page(s)")
                 break
         # Where search lands is a page kind too (results page), even if the crawl's allow/deny rules exclude it.
@@ -406,7 +444,7 @@ def crawl(site: str, cfg: dict, log=print, anonymous: bool = False) -> dict:
                 try:
                     d = visit_throttled(page, rec, u)
                     if d is None:
-                        log(f"  crawl delay {delay:.0f} s would exceed the budget before a probe landing; skipped")
+                        log(f"  crawl delay {_delay_for(u)[2]:.0f} s would exceed the budget before a probe landing; skipped")
                         break
                     d["via_probe"] = pr["term"]
                     pages.append(d)
@@ -416,5 +454,8 @@ def crawl(site: str, cfg: dict, log=print, anonymous: bool = False) -> dict:
                     log(f"  ! probe landing {u}: {str(e)[:80]}")
         browser.close()
     return {"site": site, "base_url": cfg.get("base_url"), "pages": pages, "probes": probes, "errors": errors,
-            "robot_delay_s": robot_delay, "last_navigation_monotonic": last_navigation_at,
+            "robot_delay_s": max(delays_by_origin.values(), default=0.0),
+            "robot_delays_by_origin": dict(delays_by_origin),
+            "last_navigation_monotonic": last_navigation_at,
+            "last_navigation_by_origin": dict(last_navigation_by_origin),
             "crawl_s": round(time.perf_counter() - t0, 1)}
