@@ -160,10 +160,12 @@ def map_site(site: str, model: str = "gpt-6.1-sol", recrawl: bool = False, only:
 
     t0 = time.perf_counter()
 
+    robot_delay_s = float(crawl_data.get("robot_delay_s") or 0.0)
     fast_verify = {
         "max_pages": int((crawl_cfg or {}).get("verify_max_pages", 2)),
         "settle_ms": int((crawl_cfg or {}).get("verify_settle_ms", 1500)),
         "block_media": bool((crawl_cfg or {}).get("verify_block_media", True)),
+        "delay_s": robot_delay_s,
     }
 
     def ver(t, browser=None):
@@ -181,6 +183,23 @@ def map_site(site: str, model: str = "gpt-6.1-sol", recrawl: bool = False, only:
         # Playwright's sync browser is not thread-safe across worker threads. Fast maps have only a few templates,
         # so verify them sequentially against one shared browser instead of launching Chromium once per template.
         verified = {}
+
+        def verify_all(browser=None):
+            out = {}
+            next_allowed_at = 0.0
+            last_crawl_nav = crawl_data.get("last_navigation_monotonic")
+            if robot_delay_s > 0 and isinstance(last_crawl_nav, (int, float)):
+                next_allowed_at = float(last_crawl_nav) + robot_delay_s
+            for template in todo:
+                wait_s = next_allowed_at - time.monotonic()
+                if robot_delay_s > 0 and wait_s > 0:
+                    time.sleep(wait_s)
+                key, value = ver(template, browser=browser) if browser is not None else ver(template)
+                out[key] = value
+                if robot_delay_s > 0:
+                    next_allowed_at = time.monotonic() + robot_delay_s
+            return out
+
         if todo:
             from .verify import verify_template as current_verify
             accepts_browser = "browser" in _accepted_kwargs(current_verify, {"browser": object()})
@@ -188,11 +207,11 @@ def map_site(site: str, model: str = "gpt-6.1-sol", recrawl: bool = False, only:
                 with sync_playwright() as pw:
                     browser = pw.chromium.launch(headless=True)
                     try:
-                        verified = dict(ver(t, browser=browser) for t in todo)
+                        verified = verify_all(browser=browser)
                     finally:
                         browser.close()
             else:  # an old test double with the fixed pre-fast signature: keep it working
-                verified = dict(ver(t) for t in todo)
+                verified = verify_all()
     else:
         with ThreadPoolExecutor(max_workers=3) as ex:
             verified = dict(ex.map(ver, todo))

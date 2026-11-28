@@ -246,9 +246,9 @@ def test_fast_map_verifies_templates_sequentially_on_one_shared_browser(isolated
             return False
 
     def fake_verify(t, label, connectors, shown, log=print, anonymous=False, browser=None, max_pages=8,
-                    settle_ms=4000, block_media=False):
+                    settle_ms=4000, block_media=False, delay_s=0.0):
         verify_calls.append({"id": t["id"], "browser": browser, "max_pages": max_pages,
-                             "settle_ms": settle_ms, "block_media": block_media})
+                             "settle_ms": settle_ms, "block_media": block_media, "delay_s": delay_s})
         return {"fields": [], "lists": [], "kv": [], "connectors": [], "notes": [], "verified_on": 0, "held_out": 0}
 
     def no_threadpool(*a, **k):
@@ -257,13 +257,15 @@ def test_fast_map_verifies_templates_sequentially_on_one_shared_browser(isolated
     monkeypatch.setattr(mapper, "sync_playwright", lambda: FakePlaywright())
     monkeypatch.setattr(mapper, "ThreadPoolExecutor", no_threadpool)
     monkeypatch.setattr(verify, "verify_template", fake_verify)
-    mapper.map_site(site, crawl_data=_crawl_data(site), labeller=_labeller, actions=_actions, log=QUIET,
+    crawl_data = {**_crawl_data(site), "robot_delay_s": 0.01, "last_navigation_monotonic": time.monotonic() - 1.0}
+    mapper.map_site(site, crawl_data=crawl_data, labeller=_labeller, actions=_actions, log=QUIET,
                     fast=True, crawl_cfg={"verify_max_pages": 2, "verify_settle_ms": 1500,
                                           "verify_block_media": True})
     assert launches == [True] and closed == [True]
     assert len(verify_calls) == 2
     assert all(c["browser"] is shared_browser for c in verify_calls)
     assert [(c["max_pages"], c["settle_ms"], c["block_media"]) for c in verify_calls] == [(2, 1500, True)] * 2
+    assert [c["delay_s"] for c in verify_calls] == [0.01, 0.01]
 
 
 def test_full_map_keeps_the_legacy_verify_call_signature(isolated, monkeypatch):
@@ -343,3 +345,103 @@ def test_large_robots_crawl_delay_still_maps_the_root_without_a_trailing_wait(cr
     assert [p["url"] for p in data["pages"]] == [root]
     assert elapsed < 10.0  # Crawl-delay is 30 s: no second request is made, so no trailing sleep is needed.
     assert not any(hit.startswith("/other") for hit in CrawlDelayHandler.hits)
+
+
+class SearchCrawlDelayHandler(http.server.BaseHTTPRequestHandler):
+    hits = []
+    robots_body = "User-agent: *\nAllow: /\n"
+
+    def log_message(self, *args):
+        pass
+
+    def _send(self, body, ctype="text/html"):
+        data = body.encode()
+        self.send_response(200)
+        self.send_header("Content-Type", ctype)
+        self.send_header("Content-Length", str(len(data)))
+        self.end_headers()
+        self.wfile.write(data)
+
+    def do_GET(self):
+        type(self).hits.append((time.monotonic(), self.path))
+        if self.path == "/robots.txt":
+            return self._send(self.robots_body, "text/plain")
+        if self.path.startswith("/search"):
+            return self._send("<html><body><h1>Results</h1><p>lamp</p></body></html>")
+        return self._send("""<html><body><h1>Root</h1>
+            <form method="get" action="/search"><input type="search" name="q"></form>
+            </body></html>""")
+
+
+def test_search_probe_and_landing_never_violate_robots_crawl_delay(monkeypatch):
+    delay = 0.25
+    monkeypatch.setattr(crawl.Robots, "delay", lambda self, url: delay)
+    SearchCrawlDelayHandler.hits = []
+    with http.server.ThreadingHTTPServer(("127.0.0.1", 0), SearchCrawlDelayHandler) as server:
+        worker = threading.Thread(target=server.serve_forever, daemon=True)
+        worker.start()
+        root = f"http://127.0.0.1:{server.server_port}/"
+        cfg = {"base_url": root, "seeds": [root], "allow": r"^http://127\.0\.0\.1:", "deny": r"(?!)",
+               "max_pages": 3, "per_shape": 2, "delay_s": 0.05, "probe_terms": ["lamp"],
+               "crawl_budget_s": 8.0, "min_pages": 1, "settle_ms": 100, "block_media": True,
+               "probe_typing_wait_ms": 50, "probe_submit_wait_ms": 50}
+        try:
+            data = crawl.crawl("search-delay.test", cfg, log=QUIET)
+        finally:
+            server.shutdown()
+            worker.join()
+    document_hits = [(at, path) for at, path in SearchCrawlDelayHandler.hits if path != "/robots.txt"]
+    assert data["robot_delay_s"] == delay
+    assert data["probes"] and len(data["probes"]) == 1
+    assert sum(1 for p in data["pages"] if p.get("via_probe")) == 1
+    assert len(document_hits) >= 4  # root, probe reload, submit landing, probe-landing verification
+    gaps = [b[0] - a[0] for a, b in zip(document_hits, document_hits[1:])]
+    assert all(gap >= delay - 0.03 for gap in gaps)
+
+
+def test_crawl_delay_five_skips_probe_submit_instead_of_breaking_the_fast_budget():
+    class FiveSecondDelay(SearchCrawlDelayHandler):
+        hits = []
+        robots_body = "User-agent: *\nCrawl-delay: 5\n"
+
+    with http.server.ThreadingHTTPServer(("127.0.0.1", 0), FiveSecondDelay) as server:
+        worker = threading.Thread(target=server.serve_forever, daemon=True)
+        worker.start()
+        root = f"http://127.0.0.1:{server.server_port}/"
+        cfg = {"base_url": root, "seeds": [root], "allow": r"^http://127\.0\.0\.1:", "deny": r"(?!)",
+               "max_pages": 3, "per_shape": 2, "delay_s": 0.05, "probe_terms": ["q"],
+               "crawl_budget_s": 7.0, "min_pages": 1, "settle_ms": 100, "block_media": True,
+               "probe_typing_wait_ms": 50, "probe_submit_wait_ms": 50}
+        try:
+            data = crawl.crawl("five-second-delay.test", cfg, log=QUIET)
+        finally:
+            server.shutdown()
+            worker.join()
+    hits = [(at, path) for at, path in FiveSecondDelay.hits if path != "/robots.txt"]
+    assert data["robot_delay_s"] == 5
+    assert data["probes"] == []  # the submit would have required another 5 s inside the fast crawl budget
+    assert [path for _, path in hits] == ["/", "/"]
+    assert hits[1][0] - hits[0][0] >= 4.9
+    assert not any(path.startswith("/search") for _, path in hits)
+
+
+def test_verify_template_respects_crawl_delay_and_fast_mode_verifies_at_most_one_page(monkeypatch):
+    label = {"fields": [{"name": "title", "selector": "h1", "attr": "text"}], "lists": [], "kv": [],
+             "connectors": [], "uncertain": []}
+    urls = ["data:text/html," + urllib.parse.quote(f"<html><body><h1>Item {i}</h1></body></html>")
+            for i in range(2)]
+    with sync_playwright() as pw:
+        browser = pw.chromium.launch(headless=True)
+        try:
+            start = time.monotonic()
+            res = verify.verify_template({"id": "item", "examples": urls, "uncertain": []}, label, [], urls[:1],
+                                         log=QUIET, browser=browser, max_pages=2, settle_ms=50,
+                                         block_media=True, delay_s=0.2)
+            assert res["verified_on"] == 2
+            assert time.monotonic() - start >= 0.17
+            limited = verify.verify_template({"id": "item", "examples": urls, "uncertain": []}, label, [], urls[:1],
+                                             log=QUIET, browser=browser, max_pages=2, settle_ms=50,
+                                             block_media=True, delay_s=2.5)
+            assert limited["verified_on"] == 1
+        finally:
+            browser.close()

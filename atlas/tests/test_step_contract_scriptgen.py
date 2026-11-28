@@ -35,7 +35,7 @@ def run_res(answer="ready", **kw):
     return res
 
 
-def install_writer_run(monkeypatch, run_results, writer_payloads=None):
+def install_writer_run(monkeypatch, run_results, writer_payloads=None, verifier_payloads=None):
     """Install a deterministic writer/verifier/browser triple for solve_script."""
     calls, runs = {"write": [], "verify": []}, []
 
@@ -49,7 +49,9 @@ def install_writer_run(monkeypatch, run_results, writer_payloads=None):
             return llm_payload(payload)
         if system == sg.VERIFIER:
             calls["verify"].append(user)
-            return llm_payload({"verdict": "pass", "answer_span": "ready", "reason": "grounded"})
+            payload = verifier_payloads[len(calls["verify"]) - 1] if verifier_payloads else {
+                "verdict": "pass", "answer_span": "ready", "reason": "grounded"}
+            return llm_payload(payload)
         raise AssertionError("unexpected prompt")
 
     def fake_run_script(path, **kw):
@@ -126,7 +128,7 @@ def test_mutation_side_effect_refuses_blind_retry(monkeypatch):
     assert len(runs) == 1
     assert len(calls["write"]) == 1
     assert out["verified"] is False
-    assert "mutation side effect already observed; refusing blind retry" in out["errors"][-1]
+    assert "mutating step already executed in the browser; refusing retry" in out["errors"][-1]
 
 
 def test_records_grounding_schema_hrefs_postcondition_and_legacy_behavior():
@@ -155,7 +157,7 @@ def test_list_answer_helpers_do_not_flatten_or_crash():
     assert json.loads(sg._show(cleaned))[0]["name"] == "Alpha"
     assert sg.answer_sig(cleaned) == {"records": True, "fields": ["count", "name"], "count": 2}
     assert sg.answer_fix(records, cleaned)["verify_always"] is True
-    assert sg.answer_fix(cleaned, cleaned)["verify_always"] is False
+    assert sg.answer_fix(cleaned, cleaned)["verify_always"] is True
     assert sg.sig_mismatch({"records": True, "fields": ["count", "name"]}, cleaned, False) is None
     assert sg.sig_mismatch({"records": True, "fields": ["other"]}, cleaned, False)
     res = run_res(answer=cleaned)
@@ -248,3 +250,201 @@ def test_real_chromium_extract_records_and_href_grounding(tmp_path, monkeypatch)
         server.shutdown()
         server.server_close()
         thread.join(timeout=2)
+
+
+def test_mutating_verifier_rejection_executes_only_once_even_with_post(monkeypatch):
+    res = run_res(answer="ready", requests=[{"method": "POST", "url": "https://example.test/cart"}])
+    calls, runs = install_writer_run(
+        monkeypatch, [res],
+        verifier_payloads=[{"verdict": "fail", "reason": "confirmation missing", "next": "check the cart"}])
+    task = {"task": "Add one pencil to the cart", "site": "example.test", "start_url": "https://example.test/",
+            "id": "mut-verifier", "task_kind": "mutate", "effect_class": "session_write",
+            "allow_mutation_retry": False}
+    out = sg.solve_script(task, "model", max_writes=3, reuse=False)
+    assert len(runs) == len(calls["write"]) == len(calls["verify"]) == 1
+    assert out["verified"] is False
+    assert "mutating step already executed in the browser" in out["errors"][-1]
+
+
+def test_mutating_ast_guard_rejection_may_retry_before_any_browser_execution(monkeypatch):
+    bad_code = "import os\ndef run(page, params):\n    return os.getcwd()"
+    writers = [
+        {"shape": "write", "params": {}, "code": bad_code},
+        {"shape": "write", "params": {}, "code": 'def run(page, params):\n    return "ready"'},
+    ]
+    calls, runs = install_writer_run(monkeypatch, [run_res(answer="not there", final_text="nothing")],
+                                     writer_payloads=writers)
+    task = {"task": "Add one pencil to the cart", "site": "example.test", "start_url": "https://example.test/",
+            "id": "mut-guard", "task_kind": "mutate", "effect_class": "session_write",
+            "allow_mutation_retry": False}
+    out = sg.solve_script(task, "model", max_writes=3, reuse=False)
+    assert len(calls["write"]) == 2  # the first attempt never reached the browser
+    assert len(runs) == 1
+    assert out["verified"] is False
+
+
+@pytest.mark.parametrize("extra", [
+    {"session_id": "sess-1"},
+    {"task_kind": "mutate", "effect_class": "session_write", "allow_mutation_retry": False},
+])
+def test_stateful_and_mutating_successes_never_enter_reuse_cache(monkeypatch, extra):
+    install_writer_run(monkeypatch, [run_res()])
+    saved, indexed = [], []
+    monkeypatch.setattr(sg.store, "save_shape", lambda *a, **k: saved.append((a, k)) or "shape-key")
+    monkeypatch.setattr(sg.store, "index_task", lambda *a, **k: indexed.append((a, k)) or True)
+    task = {"task": "Read the status", "site": "example.test", "start_url": "https://example.test/",
+            "id": "stateful", **extra}
+    out = sg.solve_script(task, "model", reuse=True)
+    assert out["verified"] is True
+    assert saved == indexed == []
+
+
+def test_stateful_solve_does_not_consult_host_intent_before_automap(monkeypatch):
+    install_writer_run(monkeypatch, [run_res()])
+    monkeypatch.setattr(sg.store, "get", lambda site: None)
+
+    def no_intent(*args):
+        raise AssertionError("host intent must not run for a stateful step")
+
+    monkeypatch.setattr(drift, "intent_candidate", no_intent)
+    mapped = {"site": "example.test", "base_url": "https://example.test/", "version": 1,
+              "templates": [], "pages": [], "links": [], "connectors": [], "site_actions": []}
+    monkeypatch.setattr(automap, "ensure_map", lambda site, start: (mapped, {"mapped": True}))
+    task = {"task": "Read the status", "site": "example.test", "start_url": "https://example.test/",
+            "id": "stateful-host", "session_id": "sess-1"}
+    assert sg.solve_script(task, "model", reuse=True)["verified"] is True
+
+
+def test_extract_records_rejects_scalar_and_extract_value_rejects_list():
+    spec = contract.StepSpec.from_task({"task": "List items", "site": "example.test", "id": "r",
+                                        "task_kind": "extract_records"})
+    why = sg.grounding(run_res(answer="Alpha", final_text="Alpha", full_text="Alpha"), "example.test", spec)
+    assert why == "extract_records task must return a list of record dicts, got str"
+    value_spec = contract.StepSpec.from_task({"task": "Read one value", "site": "example.test", "id": "v",
+                                              "task_kind": "extract_value"})
+    why = sg.grounding(run_res(answer=[{"name": "Alpha"}], final_text="Alpha", full_text="Alpha"),
+                       "example.test", value_spec)
+    assert why == "extract_value task must return a single value, not list"
+
+
+def test_extract_records_schema_count_bounds_are_stored_in_the_reuse_signature(monkeypatch):
+    rows = [{"name": "Alpha"}, {"name": "Beta"}]
+    install_writer_run(monkeypatch, [run_res(answer=rows, final_text="Alpha Beta", full_text="Alpha Beta")])
+    saved = []
+    monkeypatch.setattr(sg.store, "save_shape", lambda *a, **k: saved.append((a, k)) or "shape-key")
+    task = {"task": "List items", "site": "example.test", "start_url": "https://example.test/",
+            "id": "records-bounds", "task_kind": "extract_records",
+            "output_schema": {"fields": ["name"], "min_items": 2, "max_items": 2}}
+    assert sg.solve_script(task, "model", reuse=False)["verified"] is True
+    sig = saved[0][0][5]
+    assert sig["min_count"] == sig["max_count"] == 2
+
+
+def test_record_answers_stay_excluded_from_http_compile(monkeypatch):
+    monkeypatch.setattr(sg.store, "compiled_for", lambda *a, **k: None)
+    monkeypatch.setattr(sg.compiled, "build", lambda *a, **k: pytest.fail("record answers must not compile"))
+    res = run_res(answer=[{"name": "Alpha"}], requests=[])
+    sg.maybe_compile("example.test", "List items", "unused.py", res, wait=True)
+
+
+def test_record_signature_checks_every_row_and_count_bounds():
+    sig = {"records": True, "fields": ["count", "name"], "count": 2, "min_count": 2}
+    good = [{"name": "Alpha", "count": "2"}, {"name": "Beta", "count": "3"}]
+    assert sg.sig_mismatch(sig, good, exact=True) is None
+    bad_row = [good[0], {"name": "Beta"}]
+    assert "record 1 fields changed" in sg.sig_mismatch(sig, bad_row, exact=True)
+    assert "record 1 is not a dict" in sg.sig_mismatch(sig, [good[0], "Beta"], exact=True)
+    assert "non-string field name" in sg.sig_mismatch(sig, [good[0], {"name": "Beta", 1: "3"}], exact=True)
+    assert "fewer than the verified minimum" in sg.sig_mismatch(sig, good[:1], exact=True)
+    many = good * 3
+    assert "record count 6 outside" in sg.sig_mismatch({"records": True, "fields": ["count", "name"], "count": 2},
+                                                       many, exact=True)
+
+
+def test_http_replay_skips_side_effect_postcondition_and_passes_spec_to_reuse_check(monkeypatch):
+    task = {"task": "Read the status", "site": "example.test", "id": "http-contract"}
+    ix = {"key": "shape-key", "params": {}, "answer_sig": {}, "shape_code_sha": "sha", "shape_map_version": 1}
+    side_effect = contract.StepSpec.from_task({**task, "postcondition": {"require_side_effect": True}})
+    monkeypatch.setattr(sg.store, "compiled_for", lambda *a, **k: pytest.fail("compiled replay must not be read"))
+    assert sg._http_replay(task, "example.test", {}, ix, {"errors": []}, lambda *a: None,
+                           spec=side_effect) is None
+
+    spec = contract.StepSpec.from_task({**task, "postcondition": {"url_contains": "/status"}})
+    captured = {}
+    monkeypatch.setattr(sg.store, "binding_sha", lambda *a, **k: "binding")
+    monkeypatch.setattr(sg.store, "compiled_for", lambda *a, **k: {"uses": 0})
+    monkeypatch.setattr(sg.compiled, "replay", lambda cx: run_res())
+
+    def checking_reuse(res, site, m, entry, **kw):
+        captured["spec"] = kw.get("spec")
+        return "postcondition url_contains failed"
+
+    monkeypatch.setattr(sg, "reuse_check", checking_reuse)
+    out = {"errors": []}
+    assert sg._http_replay(task, "example.test", {}, ix, out, lambda *a: None, spec=spec) is None
+    assert captured["spec"] is spec
+    assert "postcondition url_contains failed" in out["errors"][0]
+
+
+def test_patch_repair_enforces_postcondition_spec_and_mutating_no_retry(monkeypatch, tmp_path):
+    task = {"task": "Read the status", "site": "example.test", "id": "patch-contract"}
+    spec = contract.StepSpec.from_task({**task, "postcondition": {"url_contains": "/status"}})
+    source = tmp_path / "old.py"
+    source.write_text('def run(page, params):\n    return "ready"')
+    entry = {"key": "shape-key", "path": str(source), "fixed": {}, "answer_sig": {}}
+    monkeypatch.setattr(drift, "numbered_steps", lambda code: "1: run")
+    monkeypatch.setattr(drift, "apply_patch", lambda code, edits: code)
+    monkeypatch.setattr(sg.llm, "call", lambda *a, **k: llm_payload({"edits": [{"op": "replace", "line": 1, "code": "x"}]}))
+    monkeypatch.setattr(sg, "OUT", tmp_path)
+    captured = {}
+
+    def checking_reuse(res, site, m, entry, **kw):
+        captured["spec"] = kw.get("spec")
+        return "postcondition url_contains failed"
+
+    monkeypatch.setattr(sg, "reuse_check", checking_reuse)
+    errors = []
+    got = sg.patch_repair(task, "example.test", {}, entry, {}, run_res(), "stale", "model", None,
+                          lambda *a: None, run_fn=lambda p, pa: run_res(), errors=errors, spec=spec)
+    assert got is None
+    assert captured["spec"] is spec
+    assert "patched run: postcondition url_contains failed" in errors
+
+    mutating = contract.StepSpec.from_task({**task, "task_kind": "mutate", "effect_class": "session_write",
+                                            "allow_mutation_retry": False})
+    errors = []
+    assert sg.patch_repair(task, "example.test", {}, entry, {}, run_res(), "stale", "model", None,
+                           lambda *a: None, run_fn=lambda p, pa: pytest.fail("must not execute"),
+                           errors=errors, spec=mutating) is None
+    assert errors == ["patch skipped: a mutating step may not execute a second browser run"]
+
+
+def test_repeated_slot_fallback_rejects_duplicate_values_for_distinct_slots():
+    hit = {"key": "compare", "shape": "compare {a} and {b}", "slots": {"a": "Rome", "b": "Milan"},
+           "example_task": "Compare Rome and Milan"}
+    task = {"task": "Compare Rome and Milan"}
+    got, _, why = sg._check_match(task, [hit], {"key": "compare", "params": {"a": "Rome", "b": "Rome"}})
+    assert got is None
+    assert why == "slot values overlap or are not distinct in the task"
+    got, params, _ = sg._check_match(task, [hit], {"key": "compare", "params": {"a": "Rome", "b": "Milan"}})
+    assert got is hit and params == {"a": "Rome", "b": "Milan"}
+
+
+def test_moved_host_remap_survives_concurrent_shape_save_miss(monkeypatch, tmp_path):
+    install_writer_run(monkeypatch, [run_res()])
+    monkeypatch.setattr(sg.store, "get", lambda site: None)
+    monkeypatch.setattr(automap, "ensure_map", lambda *a, **k: pytest.fail("host intent should answer first"))
+    monkeypatch.setattr(sg.store, "save_shape", lambda *a, **k: None)  # a concurrent re-map wins the race
+    source = tmp_path / "source.py"
+    code = 'def run(page, params):\n    return "ready"'
+    source.write_text(code)
+    entry = {"key": "old-key", "path": str(source), "shape": "readiness", "fixed": {},
+             "slots": {"thing": "ready"}, "answer_sig": {}, "template": None}
+    monkeypatch.setattr(drift, "intent_candidate", lambda *a: (entry, {}, "host", "old.example"))
+    monkeypatch.setattr(drift, "preflight", lambda *a: (True, {"fingerprint"}, None))
+    monkeypatch.setattr(drift, "retarget", lambda c, src, dst: c)
+    task = {"task": "Read the status", "site": "example.test", "start_url": "https://example.test/",
+            "id": "moved-host"}
+    out = sg.solve_script(task, "model", reuse=True)
+    assert out["verified"] is True
+    assert out["reuse"] == "intent_host"

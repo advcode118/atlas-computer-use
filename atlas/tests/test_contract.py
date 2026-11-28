@@ -530,3 +530,12 @@ def test_receipt_from_solve_requires_dict_output_and_task():
         receipt_from_solve(spec(), "not a dict")
     with pytest.raises(ValueError):
         receipt_from_solve({}, solve_out())
+
+
+def test_extract_records_contract_rejects_scalars_and_enforces_count_bounds():
+    assert validate_records_grounding("Alpha", "Alpha") == "records must be a non-empty list"
+    schema = {"fields": ["name"], "min_items": 2, "max_items": 2}
+    rows = [{"name": "Alpha"}, {"name": "Beta"}]
+    assert validate_records_grounding(rows, "Alpha Beta", schema=schema) is None
+    assert "min_items" in validate_records_grounding(rows[:1], "Alpha Beta", schema=schema)
+    assert "max_items" in validate_records_grounding(rows * 2, "Alpha Beta", schema=schema)
