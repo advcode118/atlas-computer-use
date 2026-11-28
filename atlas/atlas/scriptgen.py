@@ -38,7 +38,7 @@ from concurrent.futures import FIRST_COMPLETED, Future, ThreadPoolExecutor, wait
 from pathlib import Path
 from urllib.parse import urlparse
 
-from . import auth, compiled, drift, llm, lookup, siteprobe, store
+from . import auth, compiled, contract, drift, llm, lookup, siteprobe, store
 from . import rt as rt_impl
 from .actions import catalog
 from .codegen import classify
@@ -58,8 +58,9 @@ Playwright (sync API). The site was mapped BEFOREHAND: page kinds, verified CSS 
 are listed below. Use them; do not explore. Return JSON {"reasoning": "<=3 short lines", "shape": "...",
 "params": {"name": "value"}, "code": "def run(page, params):\\n ..."}.
 The script is REUSED later for tasks of the same shape with other values, so:
-- params: every task-specific detail a similar task would change (the book title, package, colour, command, section,
-  search term, form values), each copied VERBATIM from the task. {} if nothing varies.
+- params: every varying entity, title, code, command, status code, year, number, query, search term or form value,
+  each copied VERBATIM from the task. Never leave params={} when the task asks about a specific item or value;
+  {} only when nothing varies.
 - In the code read them as params["name"]; never hard-code those values.
 - shape: one line naming the question kind with the slots in braces, e.g. "price of the book {title} on its product
   page". It must not contain the slot values.
@@ -77,7 +78,9 @@ size_bytes, sha256} measured from the file (never goto() the file URL; return va
 str(d["size_bytes"])); record_evidence(page, label, quote) verifies quote is live on the current allowed page and
 returns its evidence index (use it for values needed later or on another page); computed_answer(op, indices,
 unit="", precision=2) deterministically computes "count", "sum", "avg"/"mean", "min", "max",
-"diff" or "compare" from those verified evidence quotes and returns the trusted formatted answer. `unit` must be
+"diff", "compare", "argmin" or "argmax" from those verified evidence quotes and returns the trusted formatted
+answer. For "which item has the lowest/highest value?" use "argmin"/"argmax" and return the exact value from
+computed_answer(...) unmodified. `unit` must be
 one of "", "$", "£", "€", "¥", "USD", "GBP", "EUR", "%", "kg", "g", "lb", "oz", "cm", "mm", "m",
 "km", "mi" or "items"; custom format strings are not supported; re, json, time.
 Anything else via the Playwright `page` object (page.get_by_role, page.get_by_text, page.locator,
@@ -151,7 +154,8 @@ MATCHER = """You match a new task on one website to saved, verified scripts. Eac
 question (its shape) and takes slot values. Return JSON {"key": "<shape key or empty>", "params": {"slot": "value"},
 "reason": "<one line>"}.
 - Pick a shape only if it answers exactly the kind of question the task asks, on the same kind of page, and needs
-  nothing the task does not give. A similar topic is not enough. If none fits exactly, return key "".
+  nothing the task does not give. A task asking the SAME kind of question about a DIFFERENT item or value, even
+  slightly reworded, SHOULD match that shape. A similar topic is not enough. If none fits exactly, return key "".
 - Fill every slot of the chosen shape with text copied VERBATIM from the new task (no rewording, no translation)."""
 
 PATCHER = """A saved browser script no longer finishes its task — the site changed around it. You get the script's
@@ -424,6 +428,16 @@ def answer_window(res: dict, limit: int, width: int = 1500) -> str:
     only exists past 200,000 chars, so an answer at char 6,000-200,000 used to get no window and the verifier said
     "the page text shown is truncated" about a right answer."""
     a = res.get("answer")
+    if isinstance(a, list):  # sample a few record field values without flattening the records to a string
+        vals, seen = [], set()
+        for rec in a[:4]:
+            if isinstance(rec, dict):
+                for v in list(rec.values())[:4]:
+                    if isinstance(v, str) and v not in seen:
+                        vals.append(v)
+                        seen.add(v)
+        return "".join(answer_window({**res, "answer": v}, limit, width // 2)
+                       for v in vals[:8] if fold(v) not in download_values(res))
     if isinstance(a, dict):  # one window per field that lies past the shown text
         return "".join(answer_window({**res, "answer": v}, limit, width // 2)
                        for v in a.values() if isinstance(v, str) and fold(v) not in download_values(res))
@@ -439,7 +453,7 @@ def answer_window(res: dict, limit: int, width: int = 1500) -> str:
 
 
 def _show(ans) -> str:
-    return json.dumps(ans, ensure_ascii=False) if isinstance(ans, dict) else repr(ans)
+    return json.dumps(ans, ensure_ascii=False) if isinstance(ans, (dict, list)) else repr(ans)
 
 
 def _downloads_text(res: dict) -> str:
@@ -579,7 +593,7 @@ def computation_error(res: dict, site: str) -> str | None:
         return "computation evidence exceeds the verifier observation budget"
     evidence = res.get("evidence") or []
     op = comp.get("op")
-    if op not in {"count", "sum", "avg", "mean", "min", "max", "diff", "compare"}:
+    if op not in {"count", "sum", "avg", "mean", "min", "max", "argmin", "argmax", "diff", "compare"}:
         return f"computation op is not allowed: {op!r}"
     indices = comp.get("evidence_indices")
     if not isinstance(indices, list) or not indices or len(set(indices)) != len(indices) \
@@ -611,18 +625,25 @@ def _evidence_grounded(v: str, quotes: set[str]) -> bool:
 
 def _grounded(v: str, res: dict, page: str, dl: set[str]) -> bool:
     f = fold(v)
-    return f in page or f == fold(res.get("final_title")) or f in dl
+    hrefs = contract.normalize_hrefs(res.get("final_links"))
+    return f in page or f == fold(res.get("final_title")) or f in dl or f in hrefs
 
 
-def grounding(res: dict, site: str) -> str | None:
+def grounding(res: dict, site: str, spec: contract.StepSpec | None = None) -> str | None:
     """Code checks that need no model. Returns a failure reason or None.
-    A single answer must be verbatim on the final page (or be its title, or a value Atlas measured from a file the
-    run downloaded). Runtime-verified evidence is an additional grounding path: a computation must recompute exactly,
-    and a non-arithmetic multi-page answer must match one of the verified evidence quotes."""
+    A single answer must be verbatim on the final page (or be its title, a link href, or a value Atlas measured
+    from a file the run downloaded). Runtime-verified evidence is an additional grounding path. Structured records
+    are validated field-by-field against the page, links, downloads and evidence; contract postconditions are
+    deterministic and fail closed."""
     if res.get("error"):
         return f"script error: {res['error']}"
     ans = res.get("answer")
-    if isinstance(ans, dict):
+    if isinstance(ans, list):
+        if spec is not None and spec.task_kind != "extract_records":
+            return "list answer does not match the step contract task_kind"
+        if not ans:
+            return "empty answer"
+    elif isinstance(ans, dict):
         if not ans or len(ans) > MAX_FIELDS:
             return f"structured answer needs 1-{MAX_FIELDS} fields, got {len(ans)}"
     elif ans in (None, "", "None", "[]") or not str(ans).strip():
@@ -635,11 +656,27 @@ def grounding(res: dict, site: str) -> str | None:
     why = evidence_error(res, site)
     if why:
         return why
+
+    def postcondition_error() -> str | None:
+        if spec is not None and spec.postcondition:
+            return contract.check_postcondition(spec, res)
+        return None
+
     if res.get("computation") is not None:
-        if isinstance(ans, dict):
+        if isinstance(ans, (dict, list)):
             return "a deterministic computation answers one value, not a structured object"
-        return computation_error(res, site)
+        why = computation_error(res, site)
+        if why:
+            return why
+        return postcondition_error()
     page, dl, quotes = fold(page_text(res)), download_values(res), evidence_quotes(res)
+    if isinstance(ans, list):
+        why = contract.validate_records_grounding(
+            ans, page_text(res), res.get("final_links"), res.get("final_title") or "", dl, quotes,
+            schema=(spec.output_schema if spec else None))
+        if why:
+            return why
+        return postcondition_error()
     if isinstance(ans, dict):
         for k, v in ans.items():
             if not isinstance(k, str) or not k.strip():
@@ -649,11 +686,11 @@ def grounding(res: dict, site: str) -> str | None:
             if not _grounded(v, res, page, dl) and not _evidence_grounded(v, quotes):
                 suffix = ", in a recorded download, or in verified evidence" if quotes else " or in a recorded download"
                 return f"field {k!r} value {v[:120]!r} is not verbatim on the final page{suffix}"
-        return None
+        return postcondition_error()
     if not _grounded(str(ans), res, page, dl) and not _evidence_grounded(str(ans), quotes):
         suffix = " or in verified evidence" if quotes else ""
         return f"answer {str(ans)[:120]!r} is not verbatim on the final page{suffix}"
-    return None
+    return postcondition_error()
 
 
 def apply_quote(res: dict, vj: dict) -> None:
@@ -662,6 +699,8 @@ def apply_quote(res: dict, vj: dict) -> None:
     if res.get("computation") is not None:
         return  # the deterministic computation, not a page quote, is the canonical answer
     ans = res.get("answer")
+    if isinstance(ans, list):
+        return  # a record list is already the grounded answer; one scalar quote must not overwrite it
     if isinstance(ans, dict):
         q = vj.get("answer_fields")
         if isinstance(q, dict):
@@ -674,7 +713,8 @@ def apply_quote(res: dict, vj: dict) -> None:
         return
     span = vj.get("answer_span")
     span = span.strip() if isinstance(span, str) else ""
-    if span and (fold(span) in fold(page_text(res)) or fold(span) in download_values(res)):
+    page, dl = fold(page_text(res)), download_values(res)
+    if span and _grounded(span, res, page, dl):
         res["answer"] = span
 
 
@@ -786,6 +826,8 @@ def clean_answer(ans):
     """Strip icon glyphs and pilcrows at the edges ('GDScript reference\\uf0c1'): private-use and format characters
     are not part of any value. The result is still a verbatim piece of the page. A structured answer is cleaned
     field by field (numbers become their decimal text, e.g. a download's size_bytes)."""
+    if isinstance(ans, list):
+        return [clean_answer(item) for item in ans]
     if isinstance(ans, dict):
         return {(k.strip() if isinstance(k, str) else k):
                 clean_answer(str(v) if isinstance(v, (int, float)) and not isinstance(v, bool) else v)
@@ -804,6 +846,9 @@ def clean_answer(ans):
 def answer_sig(ans) -> dict:
     """The form of an accepted answer: punctuation around it, whether it is a number, its size. Compared on reuse.
     A structured answer has one form per field."""
+    if isinstance(ans, list):
+        return {"records": True, "fields": sorted(ans[0].keys()) if ans and isinstance(ans[0], dict) else [],
+                "count": len(ans)}
     if isinstance(ans, dict):
         return {"fields": {k: answer_sig(v) for k, v in ans.items()}}
     a = " ".join(str(ans or "").split())
@@ -871,6 +916,9 @@ def answer_fix(script_answer, accepted) -> dict:
     2026' -> '1 December 2026', 'Total £1.00 GBP incl. VAT' -> '£1.00') is trimmed in code, and only when exactly
     the same digit-free label is there again; anything else means every reuse must be verified.
     Structured answers: one fix per field; any field that needs the verifier makes the whole answer need it."""
+    if isinstance(script_answer, list) or isinstance(accepted, list):
+        return {"wrap": None, "verify_always": not (isinstance(script_answer, list)
+                and isinstance(accepted, list) and script_answer == accepted)}
     if isinstance(script_answer, dict) or isinstance(accepted, dict):
         if not (isinstance(script_answer, dict) and isinstance(accepted, dict)) or set(script_answer) != set(accepted):
             return {"wrap": None, "verify_always": True}
@@ -902,7 +950,7 @@ def apply_fix(ans, fix: dict, page: str):
                 if why:
                     return ans, f"field {k!r}: {why}"
         return out, None
-    if ans in (None, "") or isinstance(ans, dict):
+    if isinstance(ans, list) or ans in (None, "") or isinstance(ans, dict):
         return ans, None
     if fix.get("wrap"):
         pre, suf = fix["wrap"]
@@ -920,6 +968,14 @@ def apply_fix(ans, fix: dict, page: str):
 
 def sig_mismatch(sig: dict, ans, exact: bool) -> str | None:
     """None if the answer has the verified answer's form. exact = same task again (tight), else a new slot value."""
+    if sig and sig.get("records"):
+        if not isinstance(ans, list) or not ans or not isinstance(ans[0], dict):
+            return "answer kind changed: records vs verified non-record value"
+        if sorted(ans[0].keys()) != sig.get("fields", []):
+            return f"record fields changed: {sorted(ans[0].keys())} vs verified {sig.get('fields', [])}"
+        return None
+    if isinstance(ans, list):
+        return "answer kind changed: records vs verified non-record value"
     if sig and "fields" in sig:
         if not isinstance(ans, dict) or set(ans) != set(sig["fields"]):
             return f"answer fields changed: {sorted(ans) if isinstance(ans, dict) else 'single value'} " \
@@ -949,7 +1005,7 @@ def final_template(m: dict | None, url: str | None) -> str | None:
 
 
 def reuse_check(res: dict, site: str, m: dict | None, entry: dict, exact: bool, verifier_next: bool = False,
-                fixed: bool = False) -> str | None:
+                fixed: bool = False, spec: contract.StepSpec | None = None) -> str | None:
     """Code checks for a script run WITHOUT a fresh write: grounding, same final page template, same answer form.
     Applies the verified run's wrap/trim first (so the answer matches what was accepted then). None = accept.
     fixed=True: the answer already has the accepted form (an HTTP replay compiled from an accepted, fixed answer)."""
@@ -965,7 +1021,7 @@ def reuse_check(res: dict, site: str, m: dict | None, entry: dict, exact: bool, 
             res["fix_deferred"] = why
         elif why:
             return why
-    why = grounding(res, site)
+    why = grounding(res, site, spec)
     if why:
         return why
     want = entry.get("template")
@@ -1038,19 +1094,58 @@ def model_payload(source: str) -> str:
     return source
 
 
-def execute(path: Path, timeout: int = 90, key: str | None = None, params: dict | None = None) -> dict:
+def execute(path: Path, timeout: int = 90, key: str | None = None, params: dict | None = None,
+            session_id: str | None = None, effect_class: str | None = None,
+            commit_approved: bool = False) -> dict:
     # rt.py is intentionally standalone, so the per-run site allowlist travels in the harness-owned ATLAS_PARAMS
     # channel. It is overlaid here (a writer-declared slot of the same name can never replace it) and is not part
     # of the shape's stored params.
     if key:
         params = {**(params or {}), "__atlas_allowed_host": auth.split(key)[0]}
-    return run_script(str(path), timeout=timeout, key=key, params=params)
+    return run_script(str(path), timeout=timeout, key=key, params=params, session_id=session_id,
+                      effect_class=effect_class, commit_approved=commit_approved)
+
+
+def _contract_prompt(spec: contract.StepSpec, verifier: bool = False) -> str:
+    """Concise contract instructions appended only for typed non-default steps or persistent sessions."""
+    if spec.task_kind == "extract_value" and not spec.session_id:
+        return ""
+    lines = []
+    if spec.session_id:
+        lines.append(
+            "Persistent browser session: `page` is already open and carries state from earlier steps. Check "
+            "page.url first (`if not page.url or page.url == \"about:blank\": goto(page, START_URL)`); "
+            "if it is already on the right page/app, do not reload or navigate away.")
+    schema = json.dumps(spec.output_schema or {}, ensure_ascii=False, sort_keys=True)
+    if spec.task_kind == "extract_records":
+        lines.append(
+            ("Contract task kind extract_records: the answer must be a JSON list of objects matching schema "
+             f"{schema}; validate every record, field and row against the final page text/links and pass only "
+             "when they accurately match the page.") if verifier else
+            ("Contract task kind extract_records: return a list[dict] (JSON list of objects) matching schema "
+             f"{schema}. Copy every string value verbatim from the page or an element's href attribute; never "
+             "compute, invent or complete values."))
+    elif spec.task_kind == "navigate":
+        lines.append(
+            "Contract task kind navigate: verify that the final URL and page are the target requested by the "
+            "task (and satisfy any postconditions)." if verifier else
+            "Contract task kind navigate: navigate to the target page, end on that URL, and return "
+            "page_title(page) or the specifically requested value.")
+    elif spec.task_kind == "mutate":
+        lines.append(
+            "Contract task kind mutate: pass only if the final page reflects the intended non-committing "
+            "state change." if verifier else
+            "Contract task kind mutate: perform only the requested non-committing UI/form state change "
+            "(never buy, pay, delete or commit unless explicitly approved) and return a verbatim "
+            "confirmation/state value from the updated page.")
+    return "\n" + "\n".join(lines) if lines else ""
 
 
 def _verify(task: dict, res: dict, model: str, spend, out: dict, label: str) -> dict:
     """Verifier call(s) on a finished run; an unreadable verdict is asked again, never counted as a fail."""
+    spec = contract.StepSpec.from_task(task)
     vin = (f"Task: {task['task']}\n" + (f"Answer format: {task['answer_format']}\n" if task.get("answer_format") else "")
-           + observe_text(res))
+           + _contract_prompt(spec, verifier=True) + "\n" + observe_text(res))
     vj = {}
     for _ in range(2):
         v = llm.call(model, VERIFIER, vin, max_out=800, tag=f"verify:{task.get('id', '')}")
@@ -1272,15 +1367,36 @@ def template_fill(task_text: str, shapes: list[dict]) -> tuple[dict | None, dict
     return hits[0] if len(hits) == 1 else (None, {})
 
 
+def _match_value_spans(task_text: str, values) -> tuple[str, list[tuple[int, int]], list[tuple[int, int]]] | None:
+    """Spans for matcher static checks. Prefer unique occurrences; when a legitimate value is repeated,
+    require at least one clean occurrence and return every occurrence for cue masking."""
+    unique = unique_value_spans(task_text, values)
+    if unique is not None:
+        norm, spans = unique
+        return norm, spans, spans
+    norm = normalize_number_signs(task_text)
+    first, all_spans = [], []
+    for value in values:
+        pattern = value_match_pattern(str(value))
+        if not pattern:
+            return None
+        matches = [m for m in re.finditer(pattern, norm, re.I) if slot_span_ok(norm, m.start(), m.end())]
+        if not matches:
+            return None
+        first.append((matches[0].start(), matches[0].end()))
+        all_spans.extend((m.start(), m.end()) for m in matches)
+    return norm, first, all_spans
+
+
 def _match_static_cues(task_text: str, hit: dict, params: dict) -> bool:
     """The matcher may choose a shape only when its non-slot comparison/polarity cues are identical."""
     example = " ".join((hit.get("example_task") or "").split())
     example_spans = _slot_spans(example, hit.get("slots") or {})
-    task_parts = unique_value_spans(task_text, params.values())
+    task_parts = _match_value_spans(task_text, params.values())
     if example_spans is None or task_parts is None:
         return False
-    task_norm, task_spans = task_parts
-    return same_static_cues(example, [(a, b) for a, b, _ in example_spans], task_norm, task_spans)
+    task_norm, _, task_mask_spans = task_parts
+    return same_static_cues(example, [(a, b) for a, b, _ in example_spans], task_norm, task_mask_spans)
 
 
 def _listing(shapes: list[dict]) -> str:
@@ -1371,10 +1487,10 @@ def _check_match(task: dict, shapes: list[dict], j: dict) -> tuple[dict | None, 
                 and not _slot_compatible(str(hit["slots"].get(k, "")), v)]
     if bad_kind:
         return None, {}, f"slot values do not match the shape's value kind: {bad_kind}"
-    task_parts = unique_value_spans(task["task"], params.values())
+    task_parts = _match_value_spans(task["task"], params.values())
     if task_parts is None:
-        return None, {}, "slot values are not unique in the task"
-    task_norm, task_spans = task_parts
+        return None, {}, "slot values have no clean occurrence in the task"
+    task_norm, task_spans, _ = task_parts
     if any(not slot_span_ok(task_norm, start, end) for start, end in task_spans):
         return None, {}, "slot values cross a quote, clause or comparison boundary"
     if not _match_static_cues(task["task"], hit, params):
@@ -1634,6 +1750,11 @@ def solve_script(task: dict, model: str, max_writes: int = 3, verify_model: str 
     """reuse=True: exact repeat (0 calls) -> same shape (match + verify) -> write. legacy=False skips scripts saved
     before shapes existed (keyed by task text only). out["timing_s"] has seconds per phase."""
     t0 = time.perf_counter()
+    spec = contract.StepSpec.from_task(task)
+    side_effect_step = spec.effect_class != "read_only" or spec.task_kind == "mutate"
+    stateful_step = bool(spec.session_id) or side_effect_step
+    skip_reuse = bool(spec.session_id) or spec.effect_class == "external_commit"
+    commit_approved = bool(spec.approved_commit)
     site = site_of(task)
     m = store.get(site)
     start = task.get("start_url") or (m and m["base_url"])
@@ -1663,7 +1784,13 @@ def solve_script(task: dict, model: str, max_writes: int = 3, verify_model: str 
                 with contextlib.suppress(Exception):
                     f.result()
         pending_runs.clear()
-        res = fut.result() if fut else execute(Path(path), key=site, params=params)
+        if fut:
+            res = fut.result()
+        elif spec.session_id or spec.effect_class != "read_only" or commit_approved:
+            res = execute(Path(path), key=site, params=params, session_id=spec.session_id,
+                          effect_class=spec.effect_class, commit_approved=commit_approved)
+        else:  # keep legacy execute(path, key=..., params=...) test doubles fully compatible
+            res = execute(Path(path), key=site, params=params)
         res["answer"] = clean_answer(res.get("answer"))
         tick("exec", t)  # for a speculative run: only the time still spent waiting for it
         timing["browser_run"] = round(timing.get("browser_run", 0.0) + (res.get("run_s") or 0.0), 3)
@@ -1685,6 +1812,12 @@ def solve_script(task: dict, model: str, max_writes: int = 3, verify_model: str 
                                                        if k not in ("total", "other", "browser_run")
                                                        and not k.endswith("_bg")), 3)
         return out
+
+    policy_err = contract.check_policy(spec)
+    if policy_err is not None:
+        out["blocked_policy"] = True
+        out["errors"].append(policy_err)
+        return done()
 
     def accept(res, how, entry=None, params=None, finalize=True, index=True):
         t = time.perf_counter()
@@ -1767,7 +1900,7 @@ def solve_script(task: dict, model: str, max_writes: int = 3, verify_model: str 
         res = run(path, params)
         out["scripts"].append(path)
         raw = res.get("answer")
-        why = reuse_check(res, site, m, entry, exact=(mode == "host"), verifier_next=True)
+        why = reuse_check(res, site, m, entry, exact=(mode == "host"), verifier_next=True, spec=spec)
         if why is None:
             vj = _verify(task, res, verify_model or model, spend, out, f"intent {mode}")
             bad = None
@@ -1788,7 +1921,10 @@ def solve_script(task: dict, model: str, max_writes: int = 3, verify_model: str 
                     else:
                         entry = {"key": k, "shape": entry["shape"], "answer_sig": sig,
                                  "shape_code_sha": _file_sha(path), "shape_map_version": (m or {}).get("version")}
-                return accept(res, "intent" if mode == "reword" else "intent_host", entry, params)
+                slots = entry.get("slots") or {}
+                same_values = all(fold(params.get(k)) == fold(v) for k, v in slots.items())
+                tier = ("intent" if same_values else "shape") if mode == "reword" else "intent_host"
+                return accept(res, tier, entry, params)
             why = bad or f"verifier: {vj.get('reason', 'fail')}. Next: {vj.get('next', '')}"
         store.shape_used(site, entry["key"], False)
         out["errors"].append(f"intent {entry['key']} refused: {why}")
@@ -1821,7 +1957,8 @@ def solve_script(task: dict, model: str, max_writes: int = 3, verify_model: str 
             t = time.perf_counter()
             context = map_context(m, task["task"], start) if m else f"Site {site}. START_URL = {start}. No active map."
             ctx_box.append(context + f"\n\nTask: {task['task']}" +
-                           (f"\nAnswer format: {task['answer_format']}" if task.get("answer_format") else ""))
+                           (f"\nAnswer format: {task['answer_format']}" if task.get("answer_format") else "") +
+                           _contract_prompt(spec))
             tick("map_context", t)
         return ctx_box[0]
 
@@ -1830,18 +1967,20 @@ def solve_script(task: dict, model: str, max_writes: int = 3, verify_model: str 
 
     feedback = ""
     spec_write: Future | None = None
+    if skip_reuse:
+        reuse = False
     if reuse and m:
         t = time.perf_counter()
         ix = store.indexed_task(site, task["task"])
         tick("reuse_lookup", t)
         if ix and Path(ix["path"]).exists():  # exact repeat: stored slot values, code checks only
             always_verify = (ix["answer_sig"].get("fix") or {}).get("verify_always")
-            hres = _http_replay(task, site, m, ix, out, tick) if HTTP_ON() and not always_verify else None
+            hres = _http_replay(task, site, m, ix, out, tick) if HTTP_ON() and not always_verify and not stateful_step else None
             if hres is not None:
                 return accept(hres, "exact_http", ix, ix["params"], index=False)
             res = run(ix["path"], ix["params"])
             out["scripts"].append(ix["path"])
-            why = reuse_check(res, site, m, ix, exact=True, verifier_next=bool(always_verify))
+            why = reuse_check(res, site, m, ix, exact=True, verifier_next=bool(always_verify), spec=spec)
             if why is None and always_verify:
                 vj = _verify(task, res, verify_model or model, spend, out, "exact")
                 why = None if vj.get("verdict") == "pass" else f"verifier: {vj.get('reason', 'fail')}"
@@ -1856,7 +1995,7 @@ def solve_script(task: dict, model: str, max_writes: int = 3, verify_model: str 
                     agree = compiled.same_answer(out.pop("canary_answer"), res["answer"])
                     store.compiled_used(site, task["task"], agree, expected_binding_sha=exact_binding_sha(ix))
                     out["canary"] = agree
-                elif HTTP_ON() and not always_verify:
+                elif HTTP_ON() and not always_verify and not stateful_step:
                     maybe_compile(site, task["task"], ix["path"], res, params=ix["params"],
                                   code_sha=ix.get("shape_code_sha"), binding=compile_binding(ix))
                 return accept(res, "exact", ix, ix["params"], index=False)
@@ -1895,7 +2034,7 @@ def solve_script(task: dict, model: str, max_writes: int = 3, verify_model: str 
                     out["usd"] += pre["usd"]  # this task's share of its site's batch match call
                     out["llm_calls"] += round(1 / pre["n"], 3)
                 else:
-                    if SPEC_ON():  # overlap: start browser work (or the write) while the match call runs
+                    if SPEC_ON() and not stateful_step:  # overlap: start browser work (or the write) while the match call runs
                         g, gp = spec_guess(task["task"], shapes)
                         if g:
                             gp = {**g.get("fixed", {}), **gp}
@@ -1919,7 +2058,7 @@ def solve_script(task: dict, model: str, max_writes: int = 3, verify_model: str 
                     use = spec_run[2] if same else None
                 res = run(hit["path"], params, use)
                 out["scripts"].append(hit["path"])
-                why = reuse_check(res, site, m, hit, exact=False, verifier_next=True)
+                why = reuse_check(res, site, m, hit, exact=False, verifier_next=True, spec=spec)
                 if why is None:  # this slot value was never verified: the verifier checks this run
                     vj = _verify(task, res, verify_model or model, spend, out, "shape")
                     bad = None
@@ -1970,7 +2109,10 @@ def solve_script(task: dict, model: str, max_writes: int = 3, verify_model: str 
         out["scripts"].append(str(path))
         out["shots"] += 1
         res = run(path, {**fixed, **params})
-        why = grounding(res, site)
+        why = grounding(res, site, spec)
+        if why is not None and side_effect_step and contract.observed_side_effects(res) and not spec.allow_mutation_retry:
+            out["errors"].append("mutation side effect already observed; refusing blind retry (allow_mutation_retry=False)")
+            return "stop", ""
         if "SIGN_IN_REQUIRED" in str(res.get("error") or ""):
             out["errors"].append(f"shot {shot}: needs a signed-in state; map and run with auth_state (no repair)")
             out["needs_sign_in"] = True
@@ -2014,11 +2156,11 @@ def solve_script(task: dict, model: str, max_writes: int = 3, verify_model: str 
         if isinstance(res["answer"], dict):  # every field verbatim in the rendered page text (not just the title)
             page = fold(page_text(res))
             bad = [k for k, v in res["answer"].items() if not (isinstance(v, str) and fold(v) and fold(v) in page)]
-            return grounding(res, site) or (f"fields not verbatim in the rendered page text: {bad}" if bad else None)
+            return grounding(res, site, spec) or (f"fields not verbatim in the rendered page text: {bad}" if bad else None)
         answer = fold(res["answer"])
         if not answer:
             return "empty answer"
-        return grounding(res, site) or (None if answer in fold(page_text(res))
+        return grounding(res, site, spec) or (None if answer in fold(page_text(res))
                                         else "answer is not verbatim in the rendered page text")
 
     def finish_failure(shot):
@@ -2132,7 +2274,7 @@ def solve_script(task: dict, model: str, max_writes: int = 3, verify_model: str 
         else:
             out["spec"]["write_used"] = True
             first = [(spec_write, "write_llm")]
-    elif WRITES_PARALLEL() > 1 and not feedback:  # first write: N writers at once, first verified one wins
+    elif WRITES_PARALLEL() > 1 and not feedback and not stateful_step:  # first write: N writers at once, first verified one wins
         n = min(WRITES_PARALLEL(), max_writes)
         first = [(_pool().submit(write_call, DIVERSE if i else "", f":p{i + 1}"), "write_llm_bg") for i in range(n)]
         out["parallel_writes"] = n
@@ -2161,3 +2303,18 @@ def solve_script(task: dict, model: str, max_writes: int = 3, verify_model: str 
     for g, _ in first:
         _charge_late(g, out, spend)
     return finish_failure(shot)
+
+
+def solve_step(spec: contract.StepSpec | dict, model: str, max_writes: int = 3,
+                 verify_model: str | None = None, reuse: bool = True,
+                 legacy: bool = False) -> contract.ExecutionReceipt:
+    """Solve a Step/Skill Contract step and return its typed execution receipt.
+
+    solve_script remains the plain-task API; this wrapper only normalizes the contract, forwards the
+    same task dictionary, and maps the resulting run into an ExecutionReceipt.
+    """
+    spec = contract.StepSpec.from_task(spec)
+    task_dict = spec.to_task_dict()
+    out = solve_script(task_dict, model, max_writes=max_writes, verify_model=verify_model,
+                       reuse=reuse, legacy=legacy)
+    return contract.receipt_from_solve(spec, out, site=site_of(task_dict))

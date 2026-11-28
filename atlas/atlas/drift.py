@@ -329,6 +329,14 @@ def _same_task(a: str, b: str) -> bool:
     return len(wa & wb) / max(1, len(wa | wb)) >= HOST_MIN
 
 
+def _new_value_cues(text: str) -> tuple[list[str], list[str]]:
+    """Numbers and quoted literals that identify which entities a zero-slot task asks about."""
+    norm = normalize_number_signs(text.casefold())
+    numbers = sorted(re.findall(r"\d+(?:[.,]\d+)?", norm))
+    quoted = sorted(m.group(1).strip() for q in "'\"“‘" for m in re.finditer(re.escape(q) + r"([^" + re.escape(q) + r"]+)", text))
+    return numbers, quoted
+
+
 def intent_candidate(task: dict, site: str, shapes: list[dict] | None):
     """(shape entry, params, mode, src_site) or (None, {}, "", "").
 
@@ -340,6 +348,14 @@ def intent_candidate(task: dict, site: str, shapes: list[dict] | None):
     for s in shapes or []:
         example = s.get("example_task") or ""
         slots = s.get("slots") or {}
+        fixed = s.get("fixed") or {}
+        # A shape whose fixed values name other entities cannot answer this new-value task.
+        if any(isinstance(v, str) and fold(v) not in fold(task["task"]) for v in fixed.values()):
+            continue
+        # A zero-slot shape has no parameterization that could retarget it: changed numbers or quoted
+        # literals mean this is a new-value task, not a rewording of the example.
+        if not slots and _new_value_cues(task["task"]) != _new_value_cues(example):
+            continue
         filled = _fill_detail(task["task"], example, slots)
         ex_parts = _example_slot_spans(example, slots)
         if filled is None or ex_parts is None:
