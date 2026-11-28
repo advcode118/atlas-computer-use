@@ -199,8 +199,10 @@ COMMIT = re.compile(r"(?i)(?<![a-z])(confirm[\s_-]+(?:and[\s_-]+pay|my[\s_-]+boo
                     r"|place[\s_-]+(?:my[\s_-]+)?(?:order|booking)|purchase|pay[\s_-]+now|pay[\s_-]+[£$€]\s?\d|buy[\s_-]+now"
                     r"|(?<![\w-])check[\s-]?out(?![\w-])(?!\s*(?:date|day|time|from|on|in)\b)"
                     r"|proceed[\s_-]+to[\s_-]+(?:checkout|payment)|submit[\s_-]+(?:order|booking|reservation|payment)"
-                    r"|delete[\s_-]+(?:my[\s_-]+)?account|transfer[\s_-]+(?:funds|money)|(?:book|reserve)(?![a-z]))"
-                    r"(?![a-z])|^\W*(?:confirm|pay)\W*$|(?<![\w-])[#.]confirm(?:[-_](?:btn|button))?(?![\w-])")
+                    r"|delete[\s_-]+(?:my[\s_-]+)?account|transfer[\s_-]+(?:funds|money)"
+                    r"|book[\s_-]+(?:now|a[\s_-]+(?:room|flight|table|ticket|trip|stay|slot|appointment|car|hotel)"
+                    r"|this|it|room|flight|table|ticket|trip|stay|appointment|slot|online)|reserve(?![a-z]))"
+                    r"(?![a-z])|^\W*(?:confirm|pay|book|reserve)\W*$|(?<![\w-])[#.]confirm(?:[-_](?:btn|button))?(?![\w-])")
 # the visible text inside Playwright text selectors: button:has-text('Confirm'), text=Confirm, :text("Pay now")
 SEL_TEXT = re.compile(r"""(?:has-text|:text|:text-is)\(\s*['"](.*?)['"]\s*\)|(?:^|>>\s*)text\s*=\s*['"]?(.*?)['"]?\s*(?:>>|$)""")
 FIND_CALLS = {"click", "dblclick", "tap", "get_by_role", "get_by_text", "get_by_label", "get_by_title", "locator",
@@ -222,6 +224,7 @@ RT_PRIVATE = {"_DL_STATE", "_dl_finish", "_check_url", "_public_ip", "_resolve_p
               "MUTATING_GET_URL_RX", "_redacted_value", "_select_proposals", "_canonical_host_port",
               "_canonical_action_url", "_action_allowance", "_allowance_matches", "_network_action_kind", "_proposal_summary",
               "CART_ADD_URL_RX", "CART_UPDATE_URL_RX", "CART_CONTEXT_RX",
+              "THIRD_PARTY_BEACON_HOST_RX", "THIRD_PARTY_GOOGLE_BEACON_PATH_RX", "_is_third_party_telemetry",
               "_ActionApprovalRequired", "_ApprovalStateMismatch", "_action_norm", "_canonical_sha", "_sha256_text",
               "PASSWORD_FIELD_RX", "_redact_network_json", "_network_body_summary",
               "_HttpJsonRedirect", "_sha256_bytes", "_content_type_base", "_request_post_data_bytes", "_decode_utf8",

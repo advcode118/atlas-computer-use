@@ -49,7 +49,7 @@ def _serve() -> None:
                         runner = ns.get("_run_obs") or ns["run"]
 
                         def confirm(req):
-                            proto.write(json.dumps({"confirm_request": req}, ensure_ascii=False) + "\n")
+                            proto.write(json.dumps({"confirm_request": req}) + "\n")
                             proto.flush()
                             line = sys.stdin.readline()
                             try:

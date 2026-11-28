@@ -1234,7 +1234,7 @@ def main(run):
 # Runtime safety net (every run, incl. 0-call replays): a click on, or a form submit by, a control whose label
 # confirms a booking/order/payment or checks out is cancelled before the page sees it, and the run fails.
 COMMIT_GUARD_JS = r"""(() => {
-  const RX = /(^|[^a-z])(confirm[\s_-]*(and|&)[\s_-]*pay|confirm[\s_-]+(my[\s_-]+)?(booking|reservation|order|purchase|payment)|complete[\s_-]+(my[\s_-]+)?(booking|reservation|order|purchase|payment)|place[\s_-]+(my[\s_-]+)?(order|booking)|purchase|pay[\s_-]+now|pay[\s_-]+[£$€]\s?\d|buy[\s_-]+now|(proceed|continue|go)[\s_-]+to[\s_-]+(checkout|check out|payment)|check[\s-]?out(?![\s-]*(date|day|time|from|on|in)\b)|submit[\s_-]+(order|booking|reservation|payment)|delete[\s_-]+(my[\s_-]+)?account|transfer[\s_-]+(funds|money)|book|reserve)([^a-z]|$)/i;
+  const RX = /(^|[^a-z])(confirm[\s_-]*(and|&)[\s_-]*pay|confirm[\s_-]+(my[\s_-]+)?(booking|reservation|order|purchase|payment)|complete[\s_-]+(my[\s_-]+)?(booking|reservation|order|purchase|payment)|place[\s_-]+(my[\s_-]+)?(order|booking)|purchase|pay[\s_-]+now|pay[\s_-]+[£$€]\s?\d|buy[\s_-]+now|(proceed|continue|go)[\s_-]+to[\s_-]+(checkout|check out|payment)|check[\s-]?out(?![\s-]*(date|day|time|from|on|in)\b)|submit[\s_-]+(order|booking|reservation|payment)|delete[\s_-]+(my[\s_-]+)?account|transfer[\s_-]+(funds|money)|book[\s_-]+(now|a[\s_-]+(room|flight|table|ticket|trip|stay|slot|appointment|car|hotel)|this|it|room|flight|table|ticket|trip|stay|appointment|slot|online)|reserve)([^a-z]|$)/i;
   const EXACT = /^\W*(confirm|pay|book|reserve)\W*$/i;
   const norm = (x) => (typeof x === 'string' ? x : '').replace(/\s+/g, ' ').trim().slice(0, 200);
   const hit = (c) => {
@@ -1400,14 +1400,23 @@ COMMIT_ACTION_RX = re.compile(
     r"pay(?: now| \d| \$?\d)|buy now|(?:proceed|continue|go) to (?:checkout|check out|payment)|"
     r"(?:checkout|check out)(?!\s*(?:date|day|time|from|on|in)\b)|submit (?:order|booking|reservation|payment)|"
     r"delete(?:\s+(?:my|your|this|that|the))?(?:\s+(?:account|profile|user|item|order|booking|reservation))?"
-    r"|transfer(?: (?:funds|money))?|book|reserve)(?![a-z0-9])")
+    r"|transfer(?: (?:funds|money))?|book (?:now|a (?:room|flight|table|ticket|trip|stay|slot|appointment|car|hotel)|"
+    r"this|it|room|flight|table|ticket|trip|stay|appointment|slot|online)|reserve)(?![a-z0-9])")
 COMMIT_EXACT_LABELS = {"confirm", "pay", "book", "reserve", "delete", "order", "purchase", "checkout", "transfer"}
 LOGIN_LABEL_RX = re.compile(r"(?<![a-z0-9])(?:log in|login|sign in|signin)(?![a-z0-9])")
 CART_ADD_RX = re.compile(r"(?<![a-z0-9])add(?: to)?(?: the)? (?:cart|basket|bag)(?![a-z0-9])")
 CART_UPDATE_RX = re.compile(r"(?<![a-z0-9])(?:update(?: shopping)? cart|apply quantity|remove from cart)(?![a-z0-9])")
-CART_ADD_URL_RX = re.compile(r"(?i)(?:/(?:cart|basket|bag)/(?:add|insert)|/add[-_ ]?(?:to[-_ ]?)?(?:cart|basket|bag))")
+CART_ADD_URL_RX = re.compile(
+    r"(?i)(?:/(?:cart|basket|bag)/(?:add|insert)|/add[-_ ]?(?:to[-_ ]?)?(?:cart|basket|bag)|/addproducttocart)")
 CART_UPDATE_URL_RX = re.compile(r"(?i)/(?:cart|basket|bag)/(?:update|change|remove|qty|quantity)")
 CART_CONTEXT_RX = re.compile(r"(?<![a-z0-9])(?:cart|basket|bag)(?![a-z0-9])")
+THIRD_PARTY_BEACON_HOST_RX = re.compile(
+    r"(?i)(?:^|\.)(?:google-analytics\.com|googletagmanager\.com|doubleclick\.net|googlesyndication\.com|"
+    r"googleadservices\.com|fundingchoicesmessages\.google\.com|adtrafficquality\.google|termly\.io|"
+    r"cookiebot\.com|cookielaw\.org|onetrust\.com|sentry\.io|hotjar\.com|clarity\.ms|cloudflareinsights\.com|"
+    r"segment\.io|mixpanel\.com|amplitude\.com|plausible\.io|bat\.bing\.com|connect\.facebook\.net|"
+    r"px\.ads\.linkedin\.com)$")
+THIRD_PARTY_GOOGLE_BEACON_PATH_RX = re.compile(r"(?i)^/(?:rmkt|ccm|pagead|pcs|g/collect|j/collect)(?:/|$|[?])")
 MUTATING_GET_URL_RX = re.compile(
     r"(?i)(?:^|/)(?:add(?:[-_ ]?to[-_ ]?)?(?:cart|basket|bag)|addproducttocart"
     r"|(?:cart|basket|bag)/(?:add|remove|delete|update|change|qty|quantity)|log[-_ ]?out)(?:/|$|[?])")
@@ -2071,7 +2080,7 @@ def _approval_mismatches(approval, request: dict) -> list[str]:
 
 def _stdio_action_confirm(request: dict):
     """Cold-subprocess confirmation bridge. The harness owns stdin/stdout and replies with {"confirm_reply": ...}."""
-    print("ATLAS_CONFIRM_REQUEST " + json.dumps(request, ensure_ascii=False), flush=True)
+    print("ATLAS_CONFIRM_REQUEST " + json.dumps(request), flush=True)
     line = sys.stdin.readline()
     try:
         reply = json.loads(line)
@@ -2080,6 +2089,20 @@ def _stdio_action_confirm(request: dict):
     if isinstance(reply, dict) and "confirm_reply" in reply:
         return reply.get("confirm_reply")
     return reply if isinstance(reply, dict) else None
+
+
+def _is_third_party_telemetry(url: str, page) -> bool:
+    """Known third-party analytics/ad/consent beacons: aborted silently so they never leak data or break read-only pages."""
+    if _same_site_write_url(url, page):
+        return False
+    parts = urllib.parse.urlsplit(str(url or ""))
+    host = (parts.hostname or "").lower()
+    path = parts.path or "/"
+    if not host:
+        return False
+    if THIRD_PARTY_BEACON_HOST_RX.search(host):
+        return True
+    return bool((host == "google.com" or host.endswith(".google.com")) and THIRD_PARTY_GOOGLE_BEACON_PATH_RX.search(path))
 
 
 def _same_site_write_url(url: str, page) -> bool:
@@ -2412,6 +2435,16 @@ def run_in_browser(browser, run, confirm_action=None):
             if action_state["fatal"] is None:
                 action_state["fatal"] = {"error": error, "pending": pending}
 
+        def _safe_abort(route, error_code=None):
+            with __import__("contextlib").suppress(Exception):
+                return route.abort(error_code) if error_code else route.abort()
+
+        def _safe_fulfill(route, **kwargs):
+            try:
+                return route.fulfill(**kwargs)
+            except Exception:  # noqa: BLE001 - navigation may dispose an in-flight subresource response
+                return _safe_abort(route)
+
         def _fetch_checked(route, request, method: str):
             """Fetch with redirects disabled, validate the hop, then hand the validated response back to Chromium.
 
@@ -2421,7 +2454,7 @@ def run_in_browser(browser, run, confirm_action=None):
             try:
                 resp = route.fetch(max_redirects=0)
             except Exception:  # noqa: BLE001 - a failed verification fetch is the same network failure to the page
-                return route.abort()
+                return _safe_abort(route)
             first_response = resp
             check_response = resp
             current_url = str(request.url or "")
@@ -2438,11 +2471,11 @@ def run_in_browser(browser, run, confirm_action=None):
                 error = _redirect_write_error(dest, next_method)
                 if error:
                     _note_action_fatal(error)
-                    return route.abort("blockedbyclient")
+                    return _safe_abort(route, "blockedbyclient")
                 hops += 1
                 if hops > 10 or next_method not in ("GET", "HEAD"):
                     _note_action_fatal("ACTION_APPROVAL_REQUIRED: redirect chain could not be verified safely")
-                    return route.abort("blockedbyclient")
+                    return _safe_abort(route, "blockedbyclient")
                 try:
                     # Chromium does not necessarily re-route redirect hops after a fulfilled 3xx, so validate the
                     # chain ourselves first. Only non-mutating GET/HEAD hops are fetched for validation.
@@ -2452,20 +2485,20 @@ def run_in_browser(browser, run, confirm_action=None):
                     location = str((check_response.headers or {}).get("location") or "")
                 except Exception:  # noqa: BLE001 - if a hop cannot be inspected it cannot be followed
                     _note_action_fatal("ACTION_APPROVAL_REQUIRED: redirect chain could not be verified safely")
-                    return route.abort("blockedbyclient")
+                    return _safe_abort(route, "blockedbyclient")
             if first_response is not check_response or int(first_response.status or 0) in REDIRECT_STATUSES:
-                return route.fulfill(response=first_response)
+                return _safe_fulfill(route, response=first_response)
             if method != "GET":
-                return route.fulfill(response=resp)
+                return _safe_fulfill(route, response=resp)
             if sim and request.resource_type == "document":
                 try:
                     body = resp.text()
                     for a, b in sim:
                         body = re.sub(r"(?<=[\s\"'.#-])" + re.escape(a) + r"(?=[\s\"'])", b, body)
-                    return route.fulfill(response=resp, body=body)
+                    return _safe_fulfill(route, response=resp, body=body)
                 except Exception:  # noqa: BLE001
-                    return route.abort()
-            return route.fulfill(response=resp)
+                    return _safe_abort(route)
+            return _safe_fulfill(route, response=resp)
 
         def _write_guard(route):
             """Fail closed on every mutation and validate every redirect hop before Chromium can follow it."""
@@ -2475,11 +2508,15 @@ def run_in_browser(browser, run, confirm_action=None):
             path = parts.path or "/"
             endpoint = path + (("?" + parts.query) if parts.query else "")
             if env.get("ATLAS_BLOCK_MEDIA", "1") == "1" and request.resource_type in BLOCK_TYPES:
-                return route.abort()
+                return _safe_abort(route)
+            if request.resource_type != "document" and _is_third_party_telemetry(request.url, page) \
+                    and not (HARD_WRITE_URL_RX.search(endpoint) or CART_ADD_URL_RX.search(path)
+                             or CART_UPDATE_URL_RX.search(path) or LOGIN_PATH_RX.search(path)):
+                return _safe_abort(route, "blockedbyclient")
             if HARD_WRITE_URL_RX.search(endpoint):
                 _note_action_fatal("COMMIT_BLOCKED: checkout, payment, order, booking, deletion and funds-transfer "
                                    "endpoints are never approvable")
-                return route.abort("blockedbyclient")
+                return _safe_abort(route, "blockedbyclient")
             mutating_get = method in ("GET", "HEAD") and bool(MUTATING_GET_URL_RX.search(path))
             mutating_method = method in WRITE_METHODS
             if not (mutating_get or mutating_method):

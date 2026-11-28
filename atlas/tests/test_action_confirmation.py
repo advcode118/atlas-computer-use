@@ -1078,3 +1078,54 @@ def test_action_task_scoring_requires_an_executed_confirmed_action():
     assert module.correct_for_task(login_task, "2", {"last_run": {"approved_actions": [{"action_kind": "cart_add", "submitted": True}]}}) is False
     assert module.correct_for_task(login_task, "2", {"last_run": {"approved_actions": [{"action_kind": "login", "submitted": True}]}}) is True
     assert module.correct_for_task({"truth": ["2"], "kind": "read"}, "2", {"last_run": {}}) is True
+
+
+def test_health_book_link_is_not_blocked_as_booking_while_book_now_is_blocked():
+    assert not rt.COMMIT_ACTION_RX.search(rt._action_norm("Health Book"))
+    assert not scriptgen.commit_literal("Health Book")
+    assert rt.COMMIT_ACTION_RX.search(rt._action_norm("Book now"))
+    assert scriptgen.commit_literal("Book now")
+    assert "book" in rt.COMMIT_EXACT_LABELS
+    assert scriptgen.commit_literal("Book")
+    assert rt._network_action_kind("https://demowebshop.tricentis.com/addproducttocart/catalog/31/1/1") == "cart_add"
+
+
+def test_third_party_telemetry_beacon_aborted_without_killing_read_only_page():
+    class FakePage:
+        url = "https://www.scrapethissite.com/pages/simple/"
+
+    assert rt._is_third_party_telemetry("https://www.google.com/rmkt/collect/950945448/?en=gtag.config", FakePage())
+    assert rt._is_third_party_telemetry("https://www.google-analytics.com/g/collect?v=2", FakePage())
+    assert rt._is_third_party_telemetry("https://app.termly.io/api/v1/snippets/websites/abc/statistics", FakePage())
+    assert rt._is_third_party_telemetry("https://fundingchoicesmessages.google.com/el/abc", FakePage())
+    assert not rt._is_third_party_telemetry("https://localhost:8080/cart/add?id=beacon", FakePage())
+    assert not rt._is_third_party_telemetry("https://www.scrapethissite.com/login", FakePage())
+
+
+def test_worker_confirmation_handles_non_ascii_form_text(tmp_path, server, base, monkeypatch):
+    script = tmp_path / "unicode_confirm.py"
+    body = f"""def run(page):
+    page.goto({base + '/post-form'!r})
+    page.locator('#fq').fill('André Gide — café')
+    page.locator('#apply').click()
+    page.wait_for_load_state('domcontentloaded')
+    return page.locator('body').inner_text()
+"""
+    script.write_text(
+        f"# ATLAS_RT_SHA: {runtime._current_rt_sha()}\n"
+        + Path(rt.__file__).read_text(encoding="utf-8")
+        + "\n\n"
+        + body
+        + '\nif __name__ == "__main__":\n    main(run)\n',
+        encoding="utf-8",
+    )
+    seen = []
+
+    def confirm(req):
+        seen.append(req)
+        return approve_action(req)
+
+    monkeypatch.setenv("ATLAS_WORKER", "1")
+    res = runtime._run_script(str(script), timeout=20, confirm_action=confirm)
+    assert res["error"] is None
+    assert seen and any("André Gide" in json.dumps(r.get("fields"), ensure_ascii=False) for r in seen)

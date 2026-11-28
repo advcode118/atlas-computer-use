@@ -160,6 +160,17 @@ def _reconcile_approved_actions(res: dict, transcript: list[tuple]) -> dict:
     return res
 
 
+def _drain_lines(stream, q: queue.Queue) -> None:
+    """Read lines into q and always signal EOF, even if decoding or the pipe raises."""
+    try:
+        for line in stream:
+            q.put(line)
+    except Exception:  # noqa: BLE001
+        pass
+    finally:
+        q.put(None)
+
+
 class _Worker:
     """Client for atlas/worker.py (a warm Chromium in its own process). Killed and respawned on timeout/crash."""
 
@@ -170,12 +181,12 @@ class _Worker:
         self.lock = threading.Lock()
 
     def _start(self):
-        self.p = subprocess.Popen([sys.executable, "-I", self.script],
+        self.p = subprocess.Popen([sys.executable, "-X", "utf8", "-I", self.script],
                                   stdin=subprocess.PIPE, stdout=subprocess.PIPE, stderr=subprocess.DEVNULL,
-                                  text=True, encoding="utf-8", env={**os.environ, "PYTHONIOENCODING": "utf-8"})
+                                  text=True, encoding="utf-8", errors="replace",
+                                  env={**os.environ, "PYTHONIOENCODING": "utf-8"})
         self.q = queue.Queue()
-        threading.Thread(target=lambda p=self.p, q=self.q: [q.put(line) for line in p.stdout] + [q.put(None)],
-                         daemon=True).start()
+        threading.Thread(target=_drain_lines, args=(self.p.stdout, self.q), daemon=True).start()
         ready = self.q.get(timeout=60)
         if not ready or not json.loads(ready).get("ready"):
             raise RuntimeError("worker did not start")
@@ -217,7 +228,7 @@ class _Worker:
                 if isinstance(approval, dict) and approval.get("approved") is True:
                     transcript.append(_approval_transcript_entry(reply["confirm_request"]))
                 try:
-                    self.p.stdin.write(json.dumps({"confirm_reply": approval}, ensure_ascii=False) + "\n")
+                    self.p.stdin.write(json.dumps({"confirm_reply": approval}) + "\n")
                     self.p.stdin.flush()
                 except (BrokenPipeError, OSError):
                     self.kill()
@@ -278,11 +289,11 @@ def _cold_result(stdout: str, stderr: str) -> dict:
 def _run_cold_interactive(path: str, timeout: float, env: dict, confirm_action) -> dict:
     """Cold subprocess with the stdin/stdout confirmation bridge; human decision time pauses the timeout."""
     env = {**env, "ATLAS_CONFIRM_STDIO": "1"}
-    p = subprocess.Popen([sys.executable, "-I", path], stdin=subprocess.PIPE, stdout=subprocess.PIPE,
-                         stderr=subprocess.PIPE, text=True, encoding="utf-8", env=env)
+    p = subprocess.Popen([sys.executable, "-X", "utf8", "-I", path], stdin=subprocess.PIPE, stdout=subprocess.PIPE,
+                         stderr=subprocess.PIPE, text=True, encoding="utf-8", errors="replace", env=env)
     out_q: queue.Queue = queue.Queue()
     err_parts: list[str] = []
-    threading.Thread(target=lambda: [out_q.put(line) for line in p.stdout] + [out_q.put(None)], daemon=True).start()
+    threading.Thread(target=_drain_lines, args=(p.stdout, out_q), daemon=True).start()
     threading.Thread(target=lambda: err_parts.extend(p.stderr.readlines()), daemon=True).start()
     lines: list[str] = []
     transcript = []
@@ -309,7 +320,7 @@ def _run_cold_interactive(path: str, timeout: float, env: dict, confirm_action) 
         if isinstance(approval, dict) and approval.get("approved") is True:
             transcript.append(_approval_transcript_entry(request))
         try:
-            p.stdin.write(json.dumps({"confirm_reply": approval}, ensure_ascii=False) + "\n")
+            p.stdin.write(json.dumps({"confirm_reply": approval}) + "\n")
             p.stdin.flush()
         except (BrokenPipeError, OSError):
             break
@@ -388,8 +399,8 @@ def _run_script(path: str, timeout=90, params: dict | None = None, state: str | 
         res = _run_cold_interactive(str(path), timeout, env, confirm_action)
     else:
         try:
-            p = subprocess.run([sys.executable, "-I", path], capture_output=True, text=True, encoding="utf-8",
-                               timeout=timeout, env=env)
+            p = subprocess.run([sys.executable, "-X", "utf8", "-I", path], capture_output=True, text=True,
+                               encoding="utf-8", errors="replace", timeout=timeout, env=env)
             res = _reconcile_approved_actions(_cold_result(p.stdout, p.stderr), [])
         except subprocess.TimeoutExpired:
             res = {"answer": None, "error": f"TIMEOUT after {timeout}s"}
