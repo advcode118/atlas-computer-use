@@ -1,5 +1,7 @@
 """Persistent browser sessions and deterministic argmin/argmax runtime operations. Local fixtures only."""
+import contextlib
 import http.server
+import json
 import threading
 from pathlib import Path
 from textwrap import dedent, indent
@@ -141,12 +143,77 @@ def test_persistent_session_preserves_state_isolates_sessions_and_close_destroys
     assert runtime.close_session("main-session") is True
     assert runtime.close_session("main-session") is False
     destroyed = runtime.run_script(fresh_read, session_id="main-session")
-    assert destroyed["error"] is None
-    assert destroyed["answer"]["dom"] == "initial"
-    assert destroyed["answer"]["storage"] is None
-    assert "manual=one" not in destroyed["answer"]["cookies"]
-    assert runtime.close_session("main-session") is True
+    assert destroyed["answer"] is None
+    assert destroyed["error"] == "SESSION_LOST: session 'main-session' was closed or lost"
     assert runtime.close_session("other-session") is True
+
+
+def test_session_identity_mismatch_fails_closed_and_leaves_bound_session_intact(tmp_path, session_server, monkeypatch):
+    def write_state(name, value):
+        path = tmp_path / name
+        state = {"cookies": [{"name": "auth", "value": value, "domain": "127.0.0.1", "path": "/",
+                              "expires": -1, "httpOnly": False, "secure": False, "sameSite": "Lax"}],
+                 "origins": []}
+        path.write_text(json.dumps(state), encoding="utf-8")
+        return path
+
+    state_paths = {"example.test#alpha": write_state("alpha-state.json", "alpha"),
+                   "example.test#beta": write_state("beta-state.json", "beta")}
+
+    @contextlib.contextmanager
+    def fake_state_file(key):
+        yield str(state_paths[key])
+
+    monkeypatch.setattr(runtime.auth, "state_file", fake_state_file)
+    first = write_run_script(tmp_path, "identity_first.py", f"""
+        goto(page, {session_server.url + '/start'!r})
+        page.evaluate("() => localStorage.setItem('identity_marker', 'alpha')")
+        return 'alpha-session'
+    """)
+    mismatched_script = write_run_script(tmp_path, "identity_mismatch.py", f"""
+        goto(page, {session_server.url + '/start'!r})
+        page.evaluate("() => localStorage.setItem('identity_marker', 'beta')")
+        return {{'cookies': page.evaluate("() => document.cookie")}}
+    """)
+    read_identity = write_run_script(tmp_path, "identity_read.py", """
+        return {
+            'storage': page.evaluate("() => localStorage.getItem('identity_marker')"),
+            'cookies': page.evaluate("() => document.cookie"),
+        }
+    """)
+
+    session_id = "identity-bound-session"
+    try:
+        bound = runtime.run_script(first, key="example.test#alpha", session_id=session_id)
+        assert bound["error"] is None and bound["answer"] == "alpha-session"
+
+        mismatched = runtime.run_script(mismatched_script, key="example.test#beta", session_id=session_id)
+        assert mismatched["answer"] is None
+        assert mismatched["error"] == "SESSION_IDENTITY_MISMATCH: session_id is bound to a different auth identity"
+
+        original = runtime.run_script(read_identity, key="example.test#alpha", session_id=session_id)
+        assert original["error"] is None
+        assert original["answer"]["storage"] == "alpha"
+        assert "auth=alpha" in original["answer"]["cookies"]
+        assert "auth=beta" not in original["answer"]["cookies"]
+    finally:
+        runtime.close_session(session_id)
+
+
+def test_page_closed_session_is_not_silently_recreated(tmp_path):
+    close_page = write_run_script(tmp_path, "close_page.py", """
+        page.close()
+        return 'closed'
+    """)
+    simple = write_run_script(tmp_path, "after_close.py", "return 'ran'")
+    session_id = "page-closed-session"
+    first = runtime.run_script(close_page, session_id=session_id)
+    assert first["answer"] == "closed" and first["error"] is None
+    assert first["session_alive"] is False
+
+    reused = runtime.run_script(simple, session_id=session_id)
+    assert reused["answer"] is None
+    assert reused["error"] == f"SESSION_LOST: session {session_id!r} was closed or lost"
 
 
 def test_legacy_run_in_browser_signature_uses_trusted_runtime_for_sessions(tmp_path):
@@ -164,6 +231,29 @@ def test_legacy_run_in_browser_signature_uses_trusted_runtime_for_sessions(tmp_p
     assert result["session_alive"] is True and result["session_id"] == "legacy-session"
     assert runtime.close_session("legacy-session") is True
 
+    stateless = runtime.run_script(str(legacy))
+    assert stateless["answer"] == "trusted-runtime"
+    assert stateless["error"] is None
+
+
+def test_session_without_callable_run_never_falls_back_to_cold(tmp_path, monkeypatch):
+    no_runner = tmp_path / "no_runner.py"
+    no_runner.write_text("print('no callable runner')\n", encoding="utf-8")
+    result = runtime.run_script(str(no_runner), session_id="unsupported-script-session")
+    assert result["answer"] is None
+    assert result["error"] == "SESSION_UNSUPPORTED_SCRIPT: saved script has no callable run()"
+    assert runtime.close_session("unsupported-script-session") is False
+
+    def forbidden_cold_dispatch(*args, **kwargs):
+        raise AssertionError("cold subprocess dispatch reached")
+
+    monkeypatch.setattr(runtime.WORKER, "run", lambda *args, **kwargs: None)
+    monkeypatch.setattr(runtime.subprocess, "run", forbidden_cold_dispatch)
+    refused = runtime._run_script(str(no_runner), session_id="no-cold-fallback")
+    assert refused["answer"] is None
+    assert refused["error"] == "persistent session_id cannot fall back to cold execution"
+    assert "wall_s" in refused
+
 
 def test_effect_class_fail_closed_and_commit_approval(tmp_path, monkeypatch):
     script = write_run_script(tmp_path, "effect.py", "return 'ran'")
@@ -177,6 +267,24 @@ def test_effect_class_fail_closed_and_commit_approval(tmp_path, monkeypatch):
     monkeypatch.setenv("ATLAS_WORKER", "0")
     refused = runtime.run_script(script, session_id="needs-worker")
     assert refused == {"answer": None, "error": "persistent session_id requires ATLAS_WORKER=1"}
+
+
+@pytest.mark.parametrize("worker_enabled", ["0", "1"])
+def test_external_commit_blocks_before_worker_or_cold_dispatch_even_for_legacy_scripts(tmp_path, monkeypatch,
+                                                                                       worker_enabled):
+    legacy = tmp_path / "legacy_no_guard.py"
+    legacy.write_text("def run(page):\n    return 'ran'\n", encoding="utf-8")
+    monkeypatch.setenv("ATLAS_WORKER", worker_enabled)
+
+    def forbidden_dispatch(*args, **kwargs):
+        raise AssertionError("script dispatch reached")
+
+    monkeypatch.setattr(runtime.WORKER, "run", forbidden_dispatch)
+    monkeypatch.setattr(runtime.subprocess, "run", forbidden_dispatch)
+    expected = {"answer": None, "error": "COMMIT_BLOCKED: external_commit requires explicit approval",
+                "blocked_policy": True, "wall_s": 0.0}
+    assert runtime.run_script(str(legacy), effect_class="external_commit", commit_approved=False) == expected
+    assert runtime._run_script(str(legacy), effect_class=" External_Commit ", commit_approved=False) == expected
 
 
 def test_open_session_generates_ids_and_closes_on_exit(monkeypatch):
@@ -246,6 +354,22 @@ def test_same_session_is_pinned_to_the_same_worker_and_close_uses_it(tmp_path, m
         pool.kill()
 
 
+def test_closed_session_stays_closed_across_a_worker_restart(tmp_path, monkeypatch):
+    pool = fake_pool(tmp_path, monkeypatch, 1)
+    try:
+        pool.run("first", {}, 10, session_id="closed-pinned")
+        assert pool.close_session("closed-pinned") is True
+        worker = pool.workers[0]
+        worker.kill()
+        recovered = pool.run("stateless", {}, 10)
+        assert recovered["answer"] == "stateless"
+        reused = pool.run("again", {}, 10, session_id="closed-pinned")
+        assert reused == {"answer": None, "error": "SESSION_LOST: session 'closed-pinned' was closed or lost",
+                          "session_alive": False}
+    finally:
+        pool.kill()
+
+
 def test_worker_restart_drops_session_pins_even_when_a_stateless_run_recovers_it(tmp_path, monkeypatch):
     pool = fake_pool(tmp_path, monkeypatch, 1)
     try:
@@ -255,6 +379,10 @@ def test_worker_restart_drops_session_pins_even_when_a_stateless_run_recovers_it
         recovered = pool.run("stateless", {}, 10)
         assert recovered["answer"] == "stateless" and worker.generation == 2
         assert "pinned" not in pool.session_workers
+        assert "pinned" in pool.dead_sessions
+        lost = pool.run("again", {}, 10, session_id="pinned")
+        assert lost == {"answer": None, "error": "SESSION_LOST: worker holding session 'pinned' exited",
+                        "session_alive": False}
     finally:
         pool.kill()
 
@@ -271,5 +399,49 @@ def test_stateless_and_session_work_do_not_deadlock_one_worker_and_timeout_drops
         timed_out = pool.run("hang", {}, 0.2, session_id="pinned")
         assert timed_out["error"].startswith("TIMEOUT")
         assert "pinned" not in pool.session_workers
+        assert "pinned" in pool.dead_sessions
+        lost = pool.run("again", {}, 10, session_id="pinned")
+        assert lost == {"answer": None, "error": "SESSION_LOST: worker holding session 'pinned' exited",
+                        "session_alive": False}
+    finally:
+        pool.kill()
+
+
+def test_session_capacity_fails_loudly_without_evicting_live_sessions(tmp_path, monkeypatch):
+    pytest.importorskip("playwright.sync_api")
+    launcher = tmp_path / "capacity_worker.py"
+    launcher.write_text(
+        "import sys\n"
+        f"sys.path.insert(0, {str(ATLAS)!r})\n"
+        "from atlas import worker\n"
+        "worker.MAX_SESSIONS = 2\n"
+        "worker._serve()\n",
+        encoding="utf-8",
+    )
+    mark = write_run_script(tmp_path, "capacity_mark.py", """
+        page.evaluate("() => { window.capacityMarker = 'set' }")
+        return 'marked'
+    """)
+    read_marker = write_run_script(tmp_path, "capacity_read.py", """
+        return page.evaluate("() => window.capacityMarker || ''")
+    """)
+    monkeypatch.setenv("ATLAS_WORKERS", "1")
+    pool = runtime._Pool(factory=lambda: runtime._Worker(str(launcher)))
+    try:
+        for session_id in ("capacity-one", "capacity-two"):
+            result = pool.run(mark, {}, 20, session_id=session_id, session_identity="capacity-identity")
+            assert result["answer"] == "marked" and result.get("error") is None
+
+        rejected = pool.run(mark, {}, 20, session_id="capacity-three", session_identity="capacity-identity")
+        assert rejected == {"answer": None,
+                            "error": "SESSION_CAPACITY_EXCEEDED: max 2 active sessions reached; close an existing session first"}
+
+        for session_id in ("capacity-one", "capacity-two"):
+            preserved = pool.run(read_marker, {}, 20, session_id=session_id, session_identity="capacity-identity")
+            assert preserved["answer"] == "set" and preserved.get("error") is None
+
+        assert pool.close_session("capacity-one") is True
+        accepted = pool.run(mark, {}, 20, session_id="capacity-three", session_identity="capacity-identity")
+        assert accepted["answer"] == "marked" and accepted.get("error") is None
     finally:
         pool.kill()

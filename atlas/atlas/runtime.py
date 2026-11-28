@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import atexit
 import contextlib
+import hashlib
 import json
 import os
 import queue
@@ -101,18 +102,50 @@ def pages_summary(site: str, task_text: str) -> str:
         f"- {h['url']}  [{'visited' if h['visited'] else 'link'}] {h['label'][:90]}" for h in hits)
 
 
+def _storage_state_fingerprint(state: str | None) -> str:
+    if not state:
+        return ""
+    try:
+        path = Path(state)
+        if not path.is_file():
+            return ""
+        return hashlib.sha256(path.read_bytes()).hexdigest()
+    except OSError:
+        return ""
+
+
+def _session_identity(auth_key: str | None, state: str | None) -> str:
+    return json.dumps([auth_key or "", _storage_state_fingerprint(state)], separators=(",", ":"))
+
+
+def _commit_blocked() -> dict:
+    return {"answer": None, "error": "COMMIT_BLOCKED: external_commit requires explicit approval",
+            "blocked_policy": True, "wall_s": 0.0}
+
+
+def _external_commit_blocked(effect_class: str | None, commit_approved: bool) -> bool:
+    return str(effect_class or "").strip().casefold() == "external_commit" and not commit_approved
+
+
 def run_script(path: str, timeout=90, key: str | None = None, params: dict | None = None,
                session_id: str | None = None, effect_class: str | None = None,
                commit_approved: bool = False) -> dict:
     """key = map key ("<site>" or "<site>#<state>"): a signed-in state's cookies are handed to the script via a
     temporary file named in ATLAS_STORAGE_STATE (never written into the script). params = slot values for a
     parameterised script, passed as JSON in ATLAS_PARAMS. Safe to call from several threads (atlas/batch.py):
-    the state file goes in the script's own env, not os.environ."""
+    the state file goes in the script's own env, not os.environ.
+
+    session_id is a workflow-continuity handle within one trusted caller, not a multi-tenant OS isolation
+    boundary. When it is set, the worker request carries a deterministic session_identity derived from
+    (auth key, storage-state fingerprint), and the worker fails closed rather than reusing a context across
+    authenticated identities."""
+    if _external_commit_blocked(effect_class, commit_approved):
+        return _commit_blocked()
     with auth.state_file(key) if key else contextlib.nullcontext(os.environ.get("ATLAS_STORAGE_STATE")) as ss:
         if session_id is None and effect_class is None and not commit_approved:
             return _run_script(path, timeout, params, ss)
         return _run_script(path, timeout, params, ss, session_id=session_id, effect_class=effect_class,
-                           commit_approved=commit_approved)
+                           commit_approved=commit_approved, auth_key=key)
 
 
 WORKER_ENV = ("ATLAS_STORAGE_STATE", "ATLAS_SIMULATE", "ATLAS_BLOCK_MEDIA", "ATLAS_CONTACT", "ATLAS_COMMIT_GUARD",
@@ -151,13 +184,17 @@ class _Worker:
                 self.p.kill()
         self.p = None
 
-    def run(self, path: str, env: dict, timeout: float, session_id: str | None = None) -> dict | None:
-        """Result dict, or None when the script must use the cold path (saved before the worker existed)."""
+    def run(self, path: str, env: dict, timeout: float, session_id: str | None = None,
+            session_identity: str | None = None) -> dict | None:
+        """Result dict, or None when a stateless script must use the cold path."""
         with self.lock:
             if not self.p or self.p.poll() is not None:
                 self._start()
+            request = {"path": path, "env": env, "session_id": session_id}
+            if session_id:
+                request["session_identity"] = session_identity or ""
             try:
-                self.p.stdin.write(json.dumps({"path": path, "env": env, "session_id": session_id}) + "\n")
+                self.p.stdin.write(json.dumps(request) + "\n")
                 self.p.stdin.flush()
                 line = self.q.get(timeout=timeout)
             except queue.Empty:
@@ -208,6 +245,8 @@ class _Pool:
         self.lock = threading.Lock()
         self.cond = threading.Condition(self.lock)
         self.session_workers: dict[str, _Worker] = {}
+        self.dead_sessions: set[str] = set()
+        self.closed_sessions: set[str] = set()
 
     def _limit(self) -> int:
         try:
@@ -242,20 +281,28 @@ class _Pool:
     def _take_session(self, session_id: str):
         with self.cond:
             while True:
+                if session_id in self.dead_sessions or session_id in self.closed_sessions:
+                    return None
                 w = self.session_workers.get(session_id)
                 if w is not None and w not in self.workers:
                     self.session_workers.pop(session_id, None)
+                    self.dead_sessions.add(session_id)
                     w = None
                 if w is not None:
                     if w in self.busy:
                         pass
                     elif self._dead(w):
                         self._drop_sessions_locked(w)
+                        if session_id in self.dead_sessions:
+                            return None
                         w = None
                     else:
                         self.busy.add(w)
                         return w
                 if w is None:
+                    for candidate in self.workers:
+                        if candidate not in self.busy and self._dead(candidate):
+                            self._drop_sessions_locked(candidate)
                     w = self._free_locked()
                     if w is not None:
                         self.busy.add(w)
@@ -281,24 +328,42 @@ class _Pool:
         except Exception:  # noqa: BLE001
             return False
 
-    def _drop_sessions_locked(self, w) -> None:
+    def _drop_sessions_locked(self, w, keep: str | None = None) -> None:
         for sid, owner in list(self.session_workers.items()):
-            if owner is w:
+            if owner is w and sid != keep:
                 self.session_workers.pop(sid, None)
+                self.dead_sessions.add(sid)
 
-    def run(self, path: str, env: dict, timeout: float, session_id: str | None = None) -> dict | None:
+    @staticmethod
+    def _session_lost(session_id: str) -> dict:
+        return {"answer": None, "error": f"SESSION_LOST: worker holding session {session_id!r} exited",
+                "session_alive": False}
+
+    @staticmethod
+    def _session_closed(session_id: str) -> dict:
+        return {"answer": None, "error": f"SESSION_LOST: session {session_id!r} was closed or lost",
+                "session_alive": False}
+
+    def run(self, path: str, env: dict, timeout: float, session_id: str | None = None,
+            session_identity: str | None = None) -> dict | None:
         w = self._take_session(session_id) if session_id else self.take()
+        if w is None:
+            with self.cond:
+                dead = session_id in self.dead_sessions
+            return self._session_lost(session_id) if dead else self._session_closed(session_id)
         generation = getattr(w, "generation", 0)
         try:
             if session_id:
-                return w.run(path, env, timeout, session_id=session_id)
+                return w.run(path, env, timeout, session_id=session_id, session_identity=session_identity)
             return w.run(path, env, timeout)
         finally:
             restarted = bool(generation) and generation != getattr(w, "generation", generation)
-            dead = self._dead(w) or restarted
-            if dead:
+            if self._dead(w):
                 with self.cond:
                     self._drop_sessions_locked(w)
+            elif restarted:
+                with self.cond:
+                    self._drop_sessions_locked(w, keep=session_id)
             self.release(w)
 
     def close_session(self, session_id: str) -> bool:
@@ -312,9 +377,11 @@ class _Pool:
         finally:
             dead = self._dead(w)
             with self.cond:
-                self.session_workers.pop(session_id, None)
                 if dead:
                     self._drop_sessions_locked(w)
+                else:
+                    self.session_workers.pop(session_id, None)
+                    self.closed_sessions.add(session_id)
             self.release(w)
         return closed
 
@@ -354,7 +421,9 @@ def open_session(session_id: str | None = None) -> SessionHandle:
 
 def _run_script(path: str, timeout=90, params: dict | None = None, state: str | None = None,
                 session_id: str | None = None, effect_class: str | None = None,
-                commit_approved: bool = False) -> dict:
+                commit_approved: bool = False, auth_key: str | None = None) -> dict:
+    if _external_commit_blocked(effect_class, commit_approved):
+        return _commit_blocked()
     t0 = time.perf_counter()
     if session_id and os.environ.get("ATLAS_WORKER", "1") != "1":
         return {"answer": None, "error": "persistent session_id requires ATLAS_WORKER=1"}
@@ -367,11 +436,16 @@ def _run_script(path: str, timeout=90, params: dict | None = None, state: str | 
     if os.environ.get("ATLAS_WORKER", "1") == "1":  # on: replay_bench 20 Nov, median 2.2 s -> 0.94 s, same answers
         env = {k: os.environ.get(k) for k in WORKER_ENV} | effect_env | {"ATLAS_PARAMS": json.dumps(params or {}),
                                                                          "ATLAS_STORAGE_STATE": state or ""}
-        res = WORKER.run(str(Path(path).resolve()), env, timeout, session_id=session_id)
+        session_identity = _session_identity(auth_key, state) if session_id else ""
+        res = WORKER.run(str(Path(path).resolve()), env, timeout, session_id=session_id,
+                         session_identity=session_identity)
         if res is not None:
             res["wall_s"] = round(time.perf_counter() - t0, 2)
             res["warm"] = True
             return res
+        if session_id:
+            return {"answer": None, "error": "persistent session_id cannot fall back to cold execution",
+                    "wall_s": round(time.perf_counter() - t0, 2)}
     try:
         env = {**os.environ, **effect_env, "PYTHONIOENCODING": "utf-8", "ATLAS_PARAMS": json.dumps(params or {}),
                "ATLAS_STORAGE_STATE": state or ""}
