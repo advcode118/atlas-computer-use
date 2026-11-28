@@ -2074,8 +2074,16 @@ def solve_script(task: dict, model: str, max_writes: int = 3, verify_model: str 
         tick("reuse_lookup", t)
         if ix:
             stored_start = (ix.get("answer_sig") or {}).get("_start_url")
-            if stored_start and start and stored_start.rstrip("/") != start.rstrip("/"):
-                ix = None
+            if start:
+                if stored_start:
+                    if stored_start.rstrip("/") != start.rstrip("/"):
+                        ix = None
+                elif Path(ix["path"]).exists():
+                    first_url = drift.first_goto(_code_of(ix["path"]))
+                    if first_url and first_url.rstrip("/") != start.rstrip("/"):
+                        ix = None
+                    elif not first_url and urlparse(start).query:
+                        ix = None
         if ix and Path(ix["path"]).exists():  # exact repeat: stored slot values, code checks only
             always_verify = (ix["answer_sig"].get("fix") or {}).get("verify_always")
             hres = (_http_replay(task, site, m, ix, out, tick, spec=spec)

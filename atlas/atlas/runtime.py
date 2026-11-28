@@ -339,9 +339,11 @@ class _Pool:
         except Exception:  # noqa: BLE001
             return False
 
-    def _drop_sessions_locked(self, w) -> None:
+    def _drop_sessions_locked(self, w, max_generation: int | None = None) -> None:
         for sid, owner in list(self.session_workers.items()):
             if owner is w:
+                if max_generation is not None and self.session_generations.get(sid, 0) > max_generation:
+                    continue
                 self.session_workers.pop(sid, None)
                 self.session_generations.pop(sid, None)
                 self.dead_sessions.add(sid)
@@ -393,10 +395,14 @@ class _Pool:
                 return result
             return w.run(path, env, timeout)
         finally:
-            restarted = bool(generation) and generation != getattr(w, "generation", generation)
-            if self._dead(w) or restarted:
+            cur_gen = getattr(w, "generation", generation)
+            restarted = bool(generation) and generation != cur_gen
+            if self._dead(w):
                 with self.cond:
                     self._drop_sessions_locked(w)
+            elif restarted:
+                with self.cond:
+                    self._drop_sessions_locked(w, max_generation=generation)
             self.release(w)
 
     def close_session(self, session_id: str) -> bool:

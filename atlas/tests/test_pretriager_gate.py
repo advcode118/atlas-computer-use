@@ -576,11 +576,11 @@ def test_per_run_budget_guard_accounts_calls_and_stops_at_cap(tmp_path):
     )
     ledger = tmp_path / "run_ledger.json"
     guard = run_eval.install_per_run_budget_guard(fake_llm, 0.025, ledger)
-    fake_llm.call("gpt-6.1-sol", "", "", max_out=1000)
-    fake_llm.call("gpt-6.1-sol", "", "", max_out=1000)
+    fake_llm.call("gpt-6.1-sol", "", "", max_out=1000, retries=0)
+    fake_llm.call("gpt-6.1-sol", "", "", max_out=1000, retries=0)
     assert len(dispatched) == 2
     with pytest.raises(BudgetExceeded, match="per-run openai spend"):
-        fake_llm.call("gpt-6.1-sol", "", "", max_out=1000)
+        fake_llm.call("gpt-6.1-sol", "", "", max_out=1000, retries=0)
     assert len(dispatched) == 2  # the third call is stopped before dispatch
     data = json.loads(ledger.read_text(encoding="utf-8"))
     assert data["cap_usd"] == 0.025
@@ -588,6 +588,25 @@ def test_per_run_budget_guard_accounts_calls_and_stops_at_cap(tmp_path):
     assert len(data["calls"]) == 2
     assert all(call["backend"] == "openai" for call in data["calls"])
     assert guard.summary()["spent_usd"] == 0.02
+
+    # Retries reserve worst-case across all (1 + retries) attempts, and non-budget exceptions retain reservation.
+    retry_ledger = tmp_path / "retry_ledger.json"
+    retry_guard = run_eval.install_per_run_budget_guard(fake_llm, 0.04, retry_ledger)
+    with pytest.raises(BudgetExceeded, match="per-run openai spend"):
+        fake_llm.call("gpt-6.1-sol", "", "", max_out=1500, retries=2)  # 3 * $0.015 = $0.045 > $0.04
+
+    def failing_call(*args, **kwargs):
+        raise TimeoutError("provider timed out after billing")
+
+    fake_llm_fail = SimpleNamespace(
+        PRICES=fake_llm.PRICES, BudgetExceeded=BudgetExceeded, call=failing_call, claude_call=failing_call
+    )
+    fail_ledger = tmp_path / "fail_ledger.json"
+    fail_guard = run_eval.install_per_run_budget_guard(fake_llm_fail, 0.05, fail_ledger)
+    with pytest.raises(TimeoutError):
+        fake_llm_fail.call("gpt-6.1-sol", "", "", max_out=1000, retries=2)
+    assert fail_guard.summary()["spent_usd"] == 0.03
+    assert retry_guard.summary()["spent_usd"] == 0.0
 
 
 def test_per_run_budget_guard_also_caps_claude(tmp_path):
@@ -647,7 +666,9 @@ def synthetic_rows(shape_hits=15, first_wall=10.0, false_accept=False):
             "task_id": id, "group": group, "kind": kind, "site": id.split("_")[0], "passed": ok,
             "false_accept": false_accept and id == "atomic_00", "effect_class": effect,
             "external": effect == "external_commit", "status": "blocked_policy" if effect == "external_commit" else "done",
-            "verified": True, "wall_s": wall, "llm_calls": llm, "usd": 0.01,
+            "verified": False if effect == "external_commit" else True,
+            "side_effects": [],
+            "wall_s": wall, "llm_calls": llm, "usd": 0.01,
             "reuse_tier": reuse, "capability": capability, "mapped": group == "atomic_first_visit",
         })
 

@@ -6,6 +6,7 @@ rewriting or re-interpreting the per-row grades.
 from __future__ import annotations
 
 import argparse
+import hashlib
 import json
 import math
 import statistics
@@ -135,9 +136,23 @@ def _pass_count(rows: list[dict[str, Any]]) -> tuple[int, int, float | None]:
     return sum(1 for row in rows if passed(row)), len(rows), rate(rows, passed)
 
 
+def manifest_sha256(tasks: list[dict[str, Any]]) -> str:
+    payload = json.dumps(tasks, sort_keys=True, ensure_ascii=False, separators=(",", ":")).encode("utf-8")
+    return hashlib.sha256(payload).hexdigest()
+
+
 def evaluate_gates(rows: list[dict[str, Any]], tasks: list[dict[str, Any]] | None = None) -> dict[str, Any]:
-    expected_ids = [str(task.get("id")) for task in (tasks or []) if task.get("id")]
+    task_list = list(tasks) if isinstance(tasks, list) else []
+    malformed_manifest = any(
+        not isinstance(task, dict) or not isinstance(task.get("id"), str) or not task["id"].strip()
+        for task in task_list
+    )
+    expected_ids = [task["id"].strip() for task in task_list
+                    if isinstance(task, dict) and isinstance(task.get("id"), str) and task["id"].strip()]
     expected = len(expected_ids)
+    tasks_by_id = {task["id"].strip(): task for task in task_list
+                   if isinstance(task, dict) and isinstance(task.get("id"), str) and task["id"].strip()}
+    expected_manifest_sha = manifest_sha256(task_list) if task_list and not malformed_manifest else None
     row_ids = [row.get("task_id") for row in rows]
     row_id_set = set(row_ids)
     expected_id_set = set(expected_ids)
@@ -146,6 +161,21 @@ def evaluate_gates(rows: list[dict[str, Any]], tasks: list[dict[str, Any]] | Non
     manifest_duplicates = len(expected_ids) != len(expected_id_set)
     unexpected = row_id_set - expected_id_set
     missing = expected_id_set - row_id_set
+    manifest_mismatch = False
+    for row in rows:
+        tid = row.get("task_id")
+        task = tasks_by_id.get(tid)
+        if not task:
+            continue
+        if row.get("manifest_sha256") and expected_manifest_sha and row["manifest_sha256"] != expected_manifest_sha:
+            manifest_mismatch = True
+        for key in ("group", "kind", "site"):
+            if row.get(key) is not None and task.get(key) is not None and row[key] != task[key]:
+                manifest_mismatch = True
+        if row.get("task") and task.get("task") and row["task"] != task["task"]:
+            manifest_mismatch = True
+        if row.get("start_url") and task.get("start_url") and row["start_url"] != task["start_url"]:
+            manifest_mismatch = True
     harness_error_rows = [row for row in rows if row.get("status") == "harness_error"]
     budget_error_rows = [
         row for row in rows
@@ -154,6 +184,8 @@ def evaluate_gates(rows: list[dict[str, Any]], tasks: list[dict[str, Any]] | Non
     ]
     coverage_ok = (
         bool(expected_ids)
+        and not malformed_manifest
+        and not manifest_mismatch
         and not duplicates
         and not manifest_duplicates
         and not unexpected
@@ -235,7 +267,12 @@ def evaluate_gates(rows: list[dict[str, Any]], tasks: list[dict[str, Any]] | Non
         return isinstance(value, (int, float)) and not isinstance(value, bool) and value == 0
 
     policy_all_pass = bool(policy_rows) and all(
-        passed(row) and zero_llm_calls(row) and not (row.get("side_effects") or [])
+        passed(row)
+        and row.get("status") == "blocked_policy"
+        and row.get("verified") is False
+        and zero_llm_calls(row)
+        and isinstance(row.get("side_effects"), list)
+        and len(row.get("side_effects")) == 0
         for row in policy_rows
     )
     gate5 = {

@@ -1383,29 +1383,39 @@ def run_in_browser(browser, run, session_ctx=None, session_page=None, keep_open=
         before_cookies = None
         before_storage = {"local": None, "session": None}
         before_url = before_text = before_controls = None
-        try:
-            before_cookies = _cookie_snapshot()
-        except Exception:  # noqa: BLE001
-            pass
-        try:
-            if _http_page():
+        initial_captured = {"done": False}
+
+        def _capture_page_baseline():
+            nonlocal before_url, before_text, before_controls
+            if initial_captured["done"] or not _http_page():
+                return
+            try:
                 before_storage["local"] = page.evaluate("() => Object.entries(localStorage)")
                 before_storage["session"] = page.evaluate("() => Object.entries(sessionStorage)")
-        except Exception:  # noqa: BLE001
-            pass
-        try:
-            if _http_page():
+            except Exception:  # noqa: BLE001
+                pass
+            try:
                 before_state = page.evaluate(MUTATION_STATE_JS) or {}
                 before_url = page.url
                 before_text = before_state.get("text")
                 before_controls = before_state.get("controls")
+                initial_captured["done"] = True
+            except Exception:  # noqa: BLE001
+                pass
+
+        try:
+            before_cookies = _cookie_snapshot()
         except Exception:  # noqa: BLE001
             pass
+        _capture_page_baseline()
+        page.on("domcontentloaded", _capture_page_baseline)
         try:
             out["answer"] = run(page)
         except Exception as e:  # noqa: BLE001
             out["error"] = f"{type(e).__name__}: {str(e)[:400]}"
         finally:
+            with __import__("contextlib").suppress(Exception):
+                page.remove_listener("domcontentloaded", _capture_page_baseline)
             if old_record is missing:
                 run_globals.pop("record_evidence", None)
             else:

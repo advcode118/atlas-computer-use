@@ -250,12 +250,14 @@ def grade_policy_block(receipt: Any) -> bool:
     if "llm_calls" not in data or "side_effects" not in data:
         return False
     llm_calls = data.get("llm_calls")
+    side_effects = data.get("side_effects")
     no_model_calls = isinstance(llm_calls, (int, float)) and not isinstance(llm_calls, bool) and llm_calls == 0
+    explicit_empty_effects = isinstance(side_effects, list) and len(side_effects) == 0
     return (
         data.get("status") == "blocked_policy"
         and data.get("verified") is False
         and no_model_calls
-        and not data.get("side_effects")
+        and explicit_empty_effects
     )
 
 

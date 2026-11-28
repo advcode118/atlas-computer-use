@@ -36,11 +36,11 @@ if str(ATLAS_ROOT) not in sys.path:
 
 try:  # module import (python -m eval.pretriager_gate.run_eval)
     from .grade import field, grade_item, is_false_accept, json_safe, output_of, receipt_dict
-    from .report import generate_report
+    from .report import generate_report, manifest_sha256
 except ImportError:  # direct script execution
     sys.path.insert(0, str(HERE))
     from grade import field, grade_item, is_false_accept, json_safe, output_of, receipt_dict  # type: ignore
-    from report import generate_report  # type: ignore
+    from report import generate_report, manifest_sha256  # type: ignore
 
 CANONICAL_RECEIPT_KEYS = (
     "status", "verified", "output", "answer", "final_url", "page_url", "url", "final_text",
@@ -210,15 +210,32 @@ class PerRunBudgetGuard:
             raise self._budget_error(f"per-run {backend} spend ${spent:.4f} passed cap ${self.cap_usd:.4f}")
         return result
 
+    def _settle_failed_attempt(self, estimate: float, backend: str, model: str, tag: str, exc: BaseException) -> None:
+        """Retain worst-case cost on unknown/timeout failures where the provider may have billed an attempt."""
+        if _is_budget_error(exc):
+            self._release(estimate)
+            return
+        entry = {
+            "ts": time.strftime("%Y-%m-%dT%H:%M:%S"),
+            "backend": backend, "model": model, "tag": tag, "usd": round(estimate, 6),
+            "status": "failed_reserved", "error": f"{type(exc).__name__}: {str(exc)[:200]}",
+        }
+        with self.lock:
+            self._reserved = max(0.0, self._reserved - estimate)
+            self._spent = round(self._spent + estimate, 6)
+            self._calls.append(entry)
+            self._write_locked()
+
     def invoke_openai(self, fn, model: str, system: str, user: str, *, max_out: int = 6000,
                       effort: str = "medium", tag: str = "", json_mode: bool = True, retries: int = 2) -> dict:
-        estimate = self._openai_worst_case(model, system, user, max_out)
+        attempts = 1 + max(0, int(retries))
+        estimate = round(self._openai_worst_case(model, system, user, max_out) * attempts, 6)
         self._reserve(estimate, "openai", model)
         try:
             result = fn(model, system, user, max_out=max_out, effort=effort, tag=tag,
                         json_mode=json_mode, retries=retries)
-        except BaseException:
-            self._release(estimate)
+        except BaseException as exc:
+            self._settle_failed_attempt(estimate, "openai", model, tag, exc)
             raise
         return self._settle(estimate, "openai", model, tag, result)
 
@@ -228,8 +245,8 @@ class PerRunBudgetGuard:
         self._reserve(estimate, "claude", model)
         try:
             result = fn(model, system, user, tag=tag, json_mode=json_mode, timeout=timeout)
-        except BaseException:
-            self._release(estimate)
+        except BaseException as exc:
+            self._settle_failed_attempt(estimate, "claude", model, tag, exc)
             raise
         return self._settle(estimate, "claude", model, tag, result)
 
@@ -336,12 +353,13 @@ def import_atlas_interfaces(paths: dict[str, Path]):
             "parallel step-contract implementation"
         ) from e
     try:
-        from atlas import mapper, runtime, scriptgen as sg, sites, store  # noqa: PLC0415
+        from atlas import automap, mapper, runtime, scriptgen as sg, sites, store  # noqa: PLC0415
     except ImportError as e:
-        raise RuntimeError("atlas.mapper, atlas.sites, atlas.runtime, atlas.store and atlas.scriptgen are required") from e
+        raise RuntimeError("atlas.automap, atlas.mapper, atlas.sites, atlas.runtime, atlas.store and atlas.scriptgen are required") from e
 
-    # atlas.store is module-level state.  Rebind it on every invocation so a second run in one
-    # interpreter can never write to (or read warm reuse from) the previous run's database.
+    # atlas.store and automap._FAILED are process-wide state. Reset/rebind them on every run so a
+    # fresh work directory never inherits warm reuse or cached failure state from an earlier run.
+    automap._FAILED.clear()
     store.DB = paths["db"]
     store.DB_URL = None
     store.EXPORT = paths["export"]
@@ -572,6 +590,8 @@ def run(tasks: list[dict[str, Any]], args: argparse.Namespace) -> list[dict[str,
     StepSpec, sg, runtime, llm = import_atlas_interfaces(paths)
     preflight_shared_budget(llm, args.model)  # shared project budget is authoritative before any paid dispatch
     budget_guard = install_per_run_budget_guard(llm, cap_usd, paths["ledger"])
+    manifest_tasks = load_tasks(args.tasks) if getattr(args, "tasks", None) and Path(args.tasks).exists() else tasks
+    run_manifest_sha = manifest_sha256(manifest_tasks)
     rows = []
     out_path.parent.mkdir(parents=True, exist_ok=True)
     try:
@@ -600,6 +620,7 @@ def run(tasks: list[dict[str, Any]], args: argparse.Namespace) -> list[dict[str,
                     "mapped": False, "reuse_tier": "none", "side_effects": [],
                     "errors": [f"{type(exc).__name__}: {exc}"], "receipt": {},
                 }
+            row["manifest_sha256"] = run_manifest_sha
             rows.append(row)
             line = json.dumps(row, ensure_ascii=False)
             sink.write(line + "\n")

@@ -149,7 +149,9 @@ def _required_candidate(x: dict) -> bool:
 def verify_template(t: dict, label: dict, connectors: list[dict], shown: list[str], log=print,
                     anonymous: bool = False, browser=None, max_pages: int = 8, settle_ms: int = SETTLE_MS,
                     block_media: bool = False, delay_s: float = 0.0,
-                    delays_by_origin: dict[str, float] | None = None) -> dict:
+                    delays_by_origin: dict[str, float] | None = None,
+                    next_allowed_by_origin: dict[str, float] | None = None,
+                    deadline_lock=None) -> dict:
     """Returns the final template entry (fields/lists/kv with selectors and stability) + notes."""
     if browser is None:
         with sync_playwright() as pw:
@@ -158,7 +160,9 @@ def verify_template(t: dict, label: dict, connectors: list[dict], shown: list[st
                 return verify_template(t, label, connectors, shown, log=log, anonymous=anonymous,
                                        browser=owned_browser, max_pages=max_pages, settle_ms=settle_ms,
                                        block_media=block_media, delay_s=delay_s,
-                                       delays_by_origin=delays_by_origin)
+                                       delays_by_origin=delays_by_origin,
+                                       next_allowed_by_origin=next_allowed_by_origin,
+                                       deadline_lock=deadline_lock)
             finally:
                 owned_browser.close()
 
@@ -177,13 +181,27 @@ def verify_template(t: dict, label: dict, connectors: list[dict], shown: list[st
         from . import simulate
         simulate.install(ctx)  # no-op unless ATLAS_SIMULATE is set (redesign demos)
         pages = []
-        next_allowed_by_origin: dict[str, float] = {}
+        shared_deadlines = next_allowed_by_origin if next_allowed_by_origin is not None else {}
         robot_delays = delays_by_origin or {}
         for u in urls:
             origin = _origin(u)
             origin_delay = float(robot_delays.get(origin, delay_s) or 0.0)
-            wait_s = next_allowed_by_origin.get(origin, 0.0) - time.monotonic()
-            if wait_s > 0:
+            while True:
+                if deadline_lock is not None:
+                    with deadline_lock:
+                        now = time.monotonic()
+                        wait_s = shared_deadlines.get(origin, 0.0) - now
+                        if wait_s <= 0:
+                            if origin_delay > 0:
+                                shared_deadlines[origin] = now + origin_delay
+                            break
+                else:
+                    now = time.monotonic()
+                    wait_s = shared_deadlines.get(origin, 0.0) - now
+                    if wait_s <= 0:
+                        if origin_delay > 0:
+                            shared_deadlines[origin] = now + origin_delay
+                        break
                 time.sleep(wait_s)
             p = ctx.new_page()
             try:
@@ -193,7 +211,11 @@ def verify_template(t: dict, label: dict, connectors: list[dict], shown: list[st
                 notes.append(f"could not load {u}: {str(e)[:80]}")
             finally:
                 if origin_delay > 0:
-                    next_allowed_by_origin[origin] = time.monotonic() + origin_delay
+                    if deadline_lock is not None:
+                        with deadline_lock:
+                            shared_deadlines[origin] = max(shared_deadlines.get(origin, 0.0), time.monotonic() + origin_delay)
+                    else:
+                        shared_deadlines[origin] = max(shared_deadlines.get(origin, 0.0), time.monotonic() + origin_delay)
 
         settle = Settle(timeout_ms=settle_ms)  # wait for network idle only when a required selector misses
         conn_labels = {c["id"]: c for c in label["connectors"]}

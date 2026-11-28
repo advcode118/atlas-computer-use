@@ -5,6 +5,7 @@ from __future__ import annotations
 import inspect
 import json
 import re
+import threading
 import time
 from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
@@ -172,11 +173,32 @@ def map_site(site: str, model: str = "gpt-6.1-sol", recrawl: bool = False, only:
         "delays_by_origin": delays_by_origin,
     }
 
+    shared_deadlines: dict[str, float] = {}
+    deadline_lock = threading.Lock()
+    last_by_origin = crawl_data.get("last_navigation_by_origin") or {}
+    if isinstance(last_by_origin, dict):
+        for origin, last in last_by_origin.items():
+            delay = delays_by_origin.get(origin, robot_delay_s)
+            if delay > 0 and isinstance(last, (int, float)):
+                shared_deadlines[origin] = float(last) + delay
+    last_crawl_nav = crawl_data.get("last_navigation_monotonic")
+    if not last_by_origin and robot_delay_s > 0 and isinstance(last_crawl_nav, (int, float)):
+        for template in todo:
+            for u in template.get("examples") or []:
+                origin = _origin(u)
+                if origin:
+                    shared_deadlines[origin] = max(shared_deadlines.get(origin, 0.0), float(last_crawl_nav) + robot_delay_s)
+
     def ver(t, browser=None):
         from .verify import verify_template
-        extra = {"delays_by_origin": delays_by_origin}
+        extra = {
+            "delay_s": robot_delay_s,
+            "delays_by_origin": delays_by_origin,
+            "next_allowed_by_origin": shared_deadlines,
+            "deadline_lock": deadline_lock,
+        }
         if fast:
-            extra = {**extra, **fast_verify}
+            extra = {**extra, **fast_verify, "next_allowed_by_origin": shared_deadlines, "deadline_lock": deadline_lock}
             if browser is not None:
                 extra["browser"] = browser
         kwargs = _accepted_kwargs(verify_template, extra)
@@ -190,35 +212,24 @@ def map_site(site: str, model: str = "gpt-6.1-sol", recrawl: bool = False, only:
 
         def verify_all(browser=None):
             out = {}
-            next_allowed_by_origin: dict[str, float] = {}
-            last_by_origin = crawl_data.get("last_navigation_by_origin") or {}
-            if isinstance(last_by_origin, dict):
-                for origin, last in last_by_origin.items():
-                    delay = delays_by_origin.get(origin, robot_delay_s)
-                    if delay > 0 and isinstance(last, (int, float)):
-                        next_allowed_by_origin[origin] = float(last) + delay
-            legacy_next_allowed_at = 0.0
-            last_crawl_nav = crawl_data.get("last_navigation_monotonic")
-            if not last_by_origin and robot_delay_s > 0 and isinstance(last_crawl_nav, (int, float)):
-                legacy_next_allowed_at = float(last_crawl_nav) + robot_delay_s
+            from .verify import verify_template as current_verify
+            uses_shared = "next_allowed_by_origin" in _accepted_kwargs(current_verify, {"next_allowed_by_origin": {}})
             for template in todo:
                 examples = template.get("examples") or []
-                first_origin = _origin(examples[0]) if examples else ""
-                wait_s = next_allowed_by_origin.get(first_origin, 0.0) - time.monotonic()
-                wait_s = max(wait_s, legacy_next_allowed_at - time.monotonic())
-                if wait_s > 0:
-                    time.sleep(wait_s)
+                if not uses_shared:
+                    first_origin = _origin(examples[0]) if examples else ""
+                    wait_s = shared_deadlines.get(first_origin, 0.0) - time.monotonic()
+                    if wait_s > 0:
+                        time.sleep(wait_s)
                 key, value = ver(template, browser=browser) if browser is not None else ver(template)
                 out[key] = value
-                now = time.monotonic()
-                page_cap = fast_verify["max_pages"]
-                origins = dict.fromkeys(_origin(u) for u in examples[:page_cap])
-                for origin in origins:
-                    delay = delays_by_origin.get(origin, robot_delay_s)
-                    if delay > 0:
-                        next_allowed_by_origin[origin] = now + delay
-                if not last_by_origin and robot_delay_s > 0:
-                    legacy_next_allowed_at = now + robot_delay_s
+                if not uses_shared:
+                    now = time.monotonic()
+                    page_cap = fast_verify["max_pages"]
+                    for origin in dict.fromkeys(_origin(u) for u in examples[:page_cap]):
+                        delay = delays_by_origin.get(origin, robot_delay_s)
+                        if delay > 0:
+                            shared_deadlines[origin] = max(shared_deadlines.get(origin, 0.0), now + delay)
             return out
 
         if todo:
