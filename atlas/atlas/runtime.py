@@ -124,7 +124,8 @@ def _commit_blocked() -> dict:
 
 
 def _external_commit_blocked(effect_class: str | None, commit_approved: bool) -> bool:
-    return str(effect_class or "").strip().casefold() == "external_commit" and not commit_approved
+    approved = commit_approved is True
+    return str(effect_class or "").strip().casefold() == "external_commit" and not approved
 
 
 def run_script(path: str, timeout=90, key: str | None = None, params: dict | None = None,
@@ -185,10 +186,14 @@ class _Worker:
         self.p = None
 
     def run(self, path: str, env: dict, timeout: float, session_id: str | None = None,
-            session_identity: str | None = None) -> dict | None:
+            session_identity: str | None = None, existing_session: bool = False) -> dict | None:
         """Result dict, or None when a stateless script must use the cold path."""
         with self.lock:
             if not self.p or self.p.poll() is not None:
+                if existing_session:
+                    return {"answer": None,
+                            "error": f"SESSION_LOST: worker holding session {session_id!r} exited",
+                            "session_alive": False}
                 self._start()
             request = {"path": path, "env": env, "session_id": session_id}
             if session_id:
@@ -245,6 +250,7 @@ class _Pool:
         self.lock = threading.Lock()
         self.cond = threading.Condition(self.lock)
         self.session_workers: dict[str, _Worker] = {}
+        self.session_generations: dict[str, int] = {}
         self.dead_sessions: set[str] = set()
         self.closed_sessions: set[str] = set()
 
@@ -278,14 +284,18 @@ class _Pool:
                     return w
                 self.cond.wait()
 
-    def _take_session(self, session_id: str):
+    def _take_session(self, session_id: str, with_state: bool = False):
+        def done(w, existing: bool):
+            return (w, existing) if with_state else w
+
         with self.cond:
             while True:
                 if session_id in self.dead_sessions or session_id in self.closed_sessions:
-                    return None
+                    return done(None, False)
                 w = self.session_workers.get(session_id)
                 if w is not None and w not in self.workers:
                     self.session_workers.pop(session_id, None)
+                    self.session_generations.pop(session_id, None)
                     self.dead_sessions.add(session_id)
                     w = None
                 if w is not None:
@@ -294,11 +304,11 @@ class _Pool:
                     elif self._dead(w):
                         self._drop_sessions_locked(w)
                         if session_id in self.dead_sessions:
-                            return None
+                            return done(None, False)
                         w = None
                     else:
                         self.busy.add(w)
-                        return w
+                        return done(w, True)
                 if w is None:
                     for candidate in self.workers:
                         if candidate not in self.busy and self._dead(candidate):
@@ -307,7 +317,8 @@ class _Pool:
                     if w is not None:
                         self.busy.add(w)
                         self.session_workers[session_id] = w
-                        return w
+                        self.session_generations[session_id] = getattr(w, "generation", 0)
+                        return done(w, False)
                 self.cond.wait()
 
     def release(self, w) -> None:
@@ -328,10 +339,11 @@ class _Pool:
         except Exception:  # noqa: BLE001
             return False
 
-    def _drop_sessions_locked(self, w, keep: str | None = None) -> None:
+    def _drop_sessions_locked(self, w) -> None:
         for sid, owner in list(self.session_workers.items()):
-            if owner is w and sid != keep:
+            if owner is w:
                 self.session_workers.pop(sid, None)
+                self.session_generations.pop(sid, None)
                 self.dead_sessions.add(sid)
 
     @staticmethod
@@ -346,7 +358,10 @@ class _Pool:
 
     def run(self, path: str, env: dict, timeout: float, session_id: str | None = None,
             session_identity: str | None = None) -> dict | None:
-        w = self._take_session(session_id) if session_id else self.take()
+        if session_id:
+            w, existing_session = self._take_session(session_id, with_state=True)
+        else:
+            w, existing_session = self.take(), False
         if w is None:
             with self.cond:
                 dead = session_id in self.dead_sessions
@@ -354,16 +369,34 @@ class _Pool:
         generation = getattr(w, "generation", 0)
         try:
             if session_id:
-                return w.run(path, env, timeout, session_id=session_id, session_identity=session_identity)
+                if existing_session:
+                    try:
+                        process_gone = w.p is None or w.p.poll() is not None
+                    except Exception:  # noqa: BLE001 - fail closed when the process state cannot be read
+                        process_gone = True
+                    with self.cond:
+                        stale = (self.session_workers.get(session_id) is not w or
+                                 getattr(w, "generation", 0) != self.session_generations.get(session_id))
+                    if process_gone or stale:
+                        with self.cond:
+                            self._drop_sessions_locked(w)
+                            self.session_workers.pop(session_id, None)
+                            self.session_generations.pop(session_id, None)
+                            self.dead_sessions.add(session_id)
+                        return self._session_lost(session_id)
+                result = w.run(path, env, timeout, session_id=session_id, session_identity=session_identity,
+                               existing_session=existing_session)
+                if not existing_session and result is not None:
+                    with self.cond:
+                        if self.session_workers.get(session_id) is w and not self._dead(w):
+                            self.session_generations[session_id] = getattr(w, "generation", 0)
+                return result
             return w.run(path, env, timeout)
         finally:
             restarted = bool(generation) and generation != getattr(w, "generation", generation)
-            if self._dead(w):
+            if self._dead(w) or restarted:
                 with self.cond:
                     self._drop_sessions_locked(w)
-            elif restarted:
-                with self.cond:
-                    self._drop_sessions_locked(w, keep=session_id)
             self.release(w)
 
     def close_session(self, session_id: str) -> bool:
@@ -381,6 +414,7 @@ class _Pool:
                     self._drop_sessions_locked(w)
                 else:
                     self.session_workers.pop(session_id, None)
+                    self.session_generations.pop(session_id, None)
                     self.closed_sessions.add(session_id)
             self.release(w)
         return closed
@@ -389,6 +423,7 @@ class _Pool:
         with self.cond:
             workers = list(self.workers)
             self.session_workers.clear()
+            self.session_generations.clear()
         for w in workers:
             w.kill()
 
@@ -430,8 +465,8 @@ def _run_script(path: str, timeout=90, params: dict | None = None, state: str | 
     effect_env = {}
     if effect_class is not None:
         effect_env["ATLAS_EFFECT_CLASS"] = effect_class
-        effect_env["ATLAS_COMMIT_APPROVED"] = "1" if commit_approved else ""
-    elif commit_approved:
+        effect_env["ATLAS_COMMIT_APPROVED"] = "1" if commit_approved is True else "0"
+    elif commit_approved is True:
         effect_env["ATLAS_COMMIT_APPROVED"] = "1"
     if os.environ.get("ATLAS_WORKER", "1") == "1":  # on: replay_bench 20 Nov, median 2.2 s -> 0.94 s, same answers
         env = {k: os.environ.get(k) for k in WORKER_ENV} | effect_env | {"ATLAS_PARAMS": json.dumps(params or {}),

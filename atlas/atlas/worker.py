@@ -148,6 +148,11 @@ def _serve() -> None:
                         buf = io.StringIO()
                         with contextlib.redirect_stdout(buf):
                             exec(compile(src, req["path"], "exec"), ns)  # noqa: S102 - guarded model code, see scriptgen.guard
+                            trusted_names = {"download_file", "_dl_finish", "_DL_STATE", "record_evidence", "computed_answer"}
+                            for helper_name, helper in vars(TRUSTED_RT).items():
+                                if helper_name in trusted_names or (callable(helper) and
+                                                                    getattr(helper, "__module__", None) == TRUSTED_RT.__name__):
+                                    ns[helper_name] = helper
                             runner = ns.get("_run_obs") or ns.get("run")
                             if not callable(runner):
                                 if session_id:

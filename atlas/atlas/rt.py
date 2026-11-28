@@ -735,6 +735,26 @@ PAGE_TEXT_JS = r"""() => {
 }"""
 
 
+MUTATION_STATE_JS = r"""() => {
+  const root = document.querySelector("main") || document.body;
+  const clean = (s) => (s || "").replace(/\s+/g, " ").trim();
+  const text = clean(root ? (root.innerText || root.textContent || "") : "").slice(0, 20000);
+  const controls = Array.from(document.querySelectorAll("button, input, select, textarea, [role=button]")).slice(0, 300).map((el, index) => [
+    index,
+    el.tagName.toLowerCase(),
+    el.getAttribute("type") || "",
+    clean(el.innerText || el.textContent || "").slice(0, 120),
+    el.getAttribute("aria-label") || "",
+    el.getAttribute("aria-expanded") || "",
+    el.getAttribute("aria-pressed") || "",
+    !!el.disabled,
+    !!el.checked,
+    typeof el.value === "string" ? el.value.slice(0, 200) : ""
+  ]);
+  return {text, controls};
+}"""
+
+
 BLOCK_TYPES = {"image", "media", "font"}  # never needed to read a page; CSS stays (innerText depends on it)
 
 
@@ -1253,7 +1273,8 @@ def run_in_browser(browser, run, session_ctx=None, session_page=None, keep_open=
     out = {"answer": None, "error": None, "final_url": None}
     persistent = session_ctx is not None and session_page is not None
     page = session_page if persistent else None
-    if env.get("ATLAS_EFFECT_CLASS") == "external_commit" and env.get("ATLAS_COMMIT_APPROVED") != "1":
+    if (str(env.get("ATLAS_EFFECT_CLASS") or "").strip().casefold() == "external_commit"
+            and env.get("ATLAS_COMMIT_APPROVED") != "1"):
         out["error"] = "COMMIT_BLOCKED: external_commit requires explicit approval"
         out["session_alive"] = bool(persistent and keep_open and page is not None and not page.is_closed())
         return out
@@ -1352,6 +1373,34 @@ def run_in_browser(browser, run, session_ctx=None, session_page=None, keep_open=
         old_compute = run_globals.get("computed_answer", missing)
         run_globals["record_evidence"] = evidence_record
         run_globals["computed_answer"] = evidence_compute
+
+        def _cookie_snapshot():
+            return {(c["name"], c.get("domain", ""), c.get("path", "")): c.get("value") for c in ctx.cookies()}
+
+        def _http_page():
+            return page.url.startswith(("http://", "https://"))
+
+        before_cookies = None
+        before_storage = {"local": None, "session": None}
+        before_url = before_text = before_controls = None
+        try:
+            before_cookies = _cookie_snapshot()
+        except Exception:  # noqa: BLE001
+            pass
+        try:
+            if _http_page():
+                before_storage["local"] = page.evaluate("() => Object.entries(localStorage)")
+                before_storage["session"] = page.evaluate("() => Object.entries(sessionStorage)")
+        except Exception:  # noqa: BLE001
+            pass
+        try:
+            if _http_page():
+                before_state = page.evaluate(MUTATION_STATE_JS) or {}
+                before_url = page.url
+                before_text = before_state.get("text")
+                before_controls = before_state.get("controls")
+        except Exception:  # noqa: BLE001
+            pass
         try:
             out["answer"] = run(page)
         except Exception as e:  # noqa: BLE001
@@ -1365,6 +1414,70 @@ def run_in_browser(browser, run, session_ctx=None, session_page=None, keep_open=
                 run_globals.pop("computed_answer", None)
             else:
                 run_globals["computed_answer"] = old_compute
+
+            mutations = []
+            after_cookies = None
+            try:
+                after_cookies = _cookie_snapshot()
+            except Exception:  # noqa: BLE001
+                pass
+            if before_cookies is not None and after_cookies is not None:
+                changed_names = sorted({key[0] for key in set(before_cookies) | set(after_cookies)
+                                        if before_cookies.get(key) != after_cookies.get(key)})
+                if changed_names:
+                    mutations.append({"kind": "cookie_change", "names": changed_names})
+
+            def _storage_map(entries):
+                try:
+                    return {str(k): v for k, v in entries}
+                except Exception:  # noqa: BLE001
+                    return {}
+
+            after_storage = {"local": None, "session": None}
+            try:
+                if _http_page():
+                    after_storage["local"] = page.evaluate("() => Object.entries(localStorage)")
+                    after_storage["session"] = page.evaluate("() => Object.entries(sessionStorage)")
+            except Exception:  # noqa: BLE001
+                pass
+            for storage_key, scope in (("local", "localStorage"), ("session", "sessionStorage")):
+                before_entries = before_storage.get(storage_key)
+                after_entries = after_storage.get(storage_key)
+                if before_entries is None or after_entries is None:
+                    continue
+                before_map = _storage_map(before_entries)
+                after_map = _storage_map(after_entries)
+                changed_keys = sorted(str(key) for key in set(before_map) | set(after_map)
+                                      if before_map.get(key) != after_map.get(key))
+                if changed_keys:
+                    mutations.append({"kind": "storage_change", "scope": scope, "keys": changed_keys})
+
+            after_url = after_text = after_controls = None
+            try:
+                if _http_page():
+                    after_state = page.evaluate(MUTATION_STATE_JS) or {}
+                    after_url = page.url
+                    after_text = after_state.get("text")
+                    after_controls = after_state.get("controls")
+            except Exception:  # noqa: BLE001
+                pass
+
+            def _write_request(req):
+                if isinstance(req, (list, tuple)) and req:
+                    method = req[0]
+                elif isinstance(req, dict):
+                    method = req.get("method")
+                else:
+                    return False
+                return str(method or "").upper() not in ("GET", "HEAD", "OPTIONS")
+
+            effect = str(env.get("ATLAS_EFFECT_CLASS") or "").strip().casefold()
+            if (effect in ("session_write", "external_commit") and not any(_write_request(req) for req in reqs)
+                    and not mutations and before_url and after_url == before_url and after_text is not None
+                    and (after_text != before_text or after_controls != before_controls)):
+                mutations.append({"kind": "dom_change", "url": page.url})
+            if mutations:
+                out["mutations"] = mutations
             dls = _dl_finish()
             if dls:
                 out["downloads"] = dls
