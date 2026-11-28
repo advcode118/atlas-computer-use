@@ -2,7 +2,9 @@
 import contextlib
 import http.server
 import json
+import os
 import threading
+import time
 from pathlib import Path
 from textwrap import dedent, indent
 from types import SimpleNamespace
@@ -13,6 +15,7 @@ from atlas import rt, runtime
 
 ATLAS = Path(__file__).resolve().parents[1]
 RT_SOURCE = (ATLAS / "atlas" / "rt.py").read_text(encoding="utf-8")
+DOWNLOAD_PDF = b"%PDF-1.7\n" + b"x" * 5000 + b"\n%%EOF\n"
 
 
 class SessionHandler(http.server.BaseHTTPRequestHandler):
@@ -40,6 +43,14 @@ class SessionHandler(http.server.BaseHTTPRequestHandler):
             padding = "x" * 201000
             html = f"<html><body><main><h1>Long</h1><p>{padding}</p><span>needle record</span><b>42</b></main></body></html>"
             self.send_html(html)
+        elif self.path == "/download-page":
+            self.send_html('<html><body><main><a id="pdf" href="/form.pdf">PDF</a></main></body></html>')
+        elif self.path == "/form.pdf":
+            self.send_response(200)
+            self.send_header("Content-Type", "application/pdf")
+            self.send_header("Content-Length", str(len(DOWNLOAD_PDF)))
+            self.end_headers()
+            self.wfile.write(DOWNLOAD_PDF)
         else:
             self.send_html("missing", 404)
 
@@ -269,6 +280,31 @@ def test_effect_class_fail_closed_and_commit_approval(tmp_path, monkeypatch):
     assert refused == {"answer": None, "error": "persistent session_id requires ATLAS_WORKER=1"}
 
 
+def test_external_commit_rejects_non_boolean_commit_approval(tmp_path, monkeypatch):
+    script = write_run_script(tmp_path, "strict_approval.py", "return 'ran'")
+
+    def forbidden_dispatch(*args, **kwargs):
+        raise AssertionError("script dispatch reached")
+
+    monkeypatch.setattr(runtime.WORKER, "run", forbidden_dispatch)
+    monkeypatch.setattr(runtime.subprocess, "run", forbidden_dispatch)
+    expected = {"answer": None, "error": "COMMIT_BLOCKED: external_commit requires explicit approval",
+                "blocked_policy": True, "wall_s": 0.0}
+    for approved in ("false", "true", 1, None):
+        assert runtime.run_script(script, effect_class="external_commit", commit_approved=approved) == expected
+        assert runtime._run_script(script, effect_class="external_commit", commit_approved=approved) == expected
+
+    captured = []
+
+    def capture_env(path, env, timeout, **kwargs):
+        captured.append(env)
+        return {"answer": "ran", "error": None}
+
+    monkeypatch.setattr(runtime.WORKER, "run", capture_env)
+    assert runtime.run_script(script, effect_class="read_only", commit_approved="false")["answer"] == "ran"
+    assert captured[0]["ATLAS_COMMIT_APPROVED"] == "0"
+
+
 @pytest.mark.parametrize("worker_enabled", ["0", "1"])
 def test_external_commit_blocks_before_worker_or_cold_dispatch_even_for_legacy_scripts(tmp_path, monkeypatch,
                                                                                        worker_enabled):
@@ -300,6 +336,110 @@ def test_open_session_generates_ids_and_closes_on_exit(monkeypatch):
     with runtime.SessionHandle("direct") as direct:
         assert direct == "direct"
     assert closed == [generated, "named", "direct"]
+
+
+def run_on_open_page(url, run):
+    pw = pytest.importorskip("playwright.sync_api")
+    with pw.sync_playwright() as p:
+        browser = p.chromium.launch(headless=True)
+        try:
+            ctx = browser.new_context()
+            try:
+                page = ctx.new_page()
+                page.goto(url, wait_until="domcontentloaded")
+                return rt.run_in_browser(browser, run, session_ctx=ctx, session_page=page, keep_open=True)
+            finally:
+                ctx.close()
+        finally:
+            browser.close()
+
+
+def test_cookie_setting_get_populates_mutation_receipt(session_server, monkeypatch):
+    monkeypatch.delenv("ATLAS_EFFECT_CLASS", raising=False)
+    pw = pytest.importorskip("playwright.sync_api")
+
+    def run(page):
+        page.goto(session_server.url + "/start", wait_until="domcontentloaded")
+        return "done"
+
+    with pw.sync_playwright() as p:
+        browser = p.chromium.launch(headless=True)
+        out = rt.run_in_browser(browser, run)
+        browser.close()
+    assert out["error"] is None
+    assert {"kind": "cookie_change", "names": ["fixture_cookie"]} in out.get("mutations", [])
+
+
+def test_localstorage_change_populates_mutation_receipt(session_server, monkeypatch):
+    monkeypatch.setenv("ATLAS_EFFECT_CLASS", "session_write")
+
+    def run(page):
+        page.evaluate("() => localStorage.setItem('mutation_marker', 'set')")
+        return "done"
+
+    out = run_on_open_page(session_server.url + "/start", run)
+    assert out["error"] is None
+    assert {"kind": "storage_change", "scope": "localStorage", "keys": ["mutation_marker"]} in out.get("mutations", [])
+
+
+def test_dom_only_change_populates_mutation_receipt(session_server, monkeypatch):
+    monkeypatch.setenv("ATLAS_EFFECT_CLASS", "session_write")
+
+    def run(page):
+        page.click("#mark")
+        return "done"
+
+    out = run_on_open_page(session_server.url + "/start", run)
+    assert out["error"] is None
+    assert out.get("mutations") == [{"kind": "dom_change", "url": session_server.url + "/start"}]
+
+
+def test_button_state_change_populates_mutation_receipt(session_server, monkeypatch):
+    monkeypatch.setenv("ATLAS_EFFECT_CLASS", "session_write")
+
+    def run(page):
+        page.evaluate("() => document.getElementById('mark').setAttribute('aria-pressed', 'true')")
+        return "done"
+
+    out = run_on_open_page(session_server.url + "/start", run)
+    assert out["error"] is None
+    assert out.get("mutations") == [{"kind": "dom_change", "url": session_server.url + "/start"}]
+
+
+def test_warm_worker_download_uses_shared_trusted_state_and_cleans_sandbox(tmp_path, session_server, monkeypatch):
+    pytest.importorskip("playwright.sync_api")
+    launcher = tmp_path / "download_worker.py"
+    launcher.write_text(
+        "import sys\n"
+        f"sys.path.insert(0, {str(ATLAS)!r})\n"
+        "from atlas import worker\n"
+        "real_public_ip = worker.TRUSTED_RT._public_ip\n"
+        "def public_loopback(addr):\n"
+        "    if str(addr) == '127.0.0.1':\n"
+        "        return None\n"
+        "    return real_public_ip(addr)\n"
+        "worker.TRUSTED_RT._public_ip = public_loopback\n"
+        "worker._serve()\n",
+        encoding="utf-8",
+    )
+    download = write_run_script(tmp_path, "warm_download.py", f"""
+        goto(page, {session_server.url + '/download-page'!r})
+        meta = download_file(page, '#pdf')
+        return {{'meta': meta, 'sandbox': _DL_STATE['dir']}}
+    """)
+    monkeypatch.setenv("ATLAS_WORKERS", "1")
+    pool = runtime._Pool(factory=lambda: runtime._Worker(str(launcher)))
+    try:
+        result = pool.run(download, {}, 20)
+    finally:
+        pool.kill()
+    assert result["error"] is None
+    meta = result["answer"]["meta"]
+    assert meta["filename"] == "form.pdf" and meta["file_type"] == "pdf"
+    assert meta["size_bytes"] == len(DOWNLOAD_PDF)
+    assert result["downloads"] == [meta]
+    sandbox = result["answer"]["sandbox"]
+    assert sandbox and not os.path.exists(sandbox)
 
 
 FAKE_SESSION_WORKER = r'''
@@ -354,6 +494,34 @@ def test_same_session_is_pinned_to_the_same_worker_and_close_uses_it(tmp_path, m
         pool.kill()
 
 
+def test_same_session_waiting_for_a_busy_worker_is_treated_as_existing(tmp_path, monkeypatch):
+    pool = fake_pool(tmp_path, monkeypatch, 1)
+    flags = []
+    original_run = runtime._Worker.run
+
+    def recording_run(self, *args, **kwargs):
+        if kwargs.get("session_id") == "shared":
+            flags.append(kwargs.get("existing_session"))
+        return original_run(self, *args, **kwargs)
+
+    monkeypatch.setattr(runtime._Worker, "run", recording_run)
+    try:
+        first_out = []
+
+        def first():
+            first_out.append(pool.run("slow", {"SLEEP": "0.25"}, 10, session_id="shared"))
+
+        thread = threading.Thread(target=first)
+        thread.start()
+        time.sleep(0.05)
+        second = pool.run("fast", {}, 10, session_id="shared")
+        thread.join()
+        assert first_out[0]["answer"] == "slow" and second["answer"] == "fast"
+        assert flags == [False, True]
+    finally:
+        pool.kill()
+
+
 def test_closed_session_stays_closed_across_a_worker_restart(tmp_path, monkeypatch):
     pool = fake_pool(tmp_path, monkeypatch, 1)
     try:
@@ -383,6 +551,58 @@ def test_worker_restart_drops_session_pins_even_when_a_stateless_run_recovers_it
         lost = pool.run("again", {}, 10, session_id="pinned")
         assert lost == {"answer": None, "error": "SESSION_LOST: worker holding session 'pinned' exited",
                         "session_alive": False}
+    finally:
+        pool.kill()
+
+
+def test_worker_run_existing_session_never_restarts_dead_process(tmp_path, monkeypatch):
+    pool = fake_pool(tmp_path, monkeypatch, 1)
+    try:
+        first = pool.run("first", {}, 10, session_id="pinned")
+        assert first["answer"] == "first"
+        worker = pool.session_workers["pinned"]
+        generation = worker.generation
+        assert pool.session_generations["pinned"] == generation
+        worker.kill()
+        lost = worker.run("again", {}, 10, session_id="pinned", existing_session=True)
+        assert lost == {"answer": None, "error": "SESSION_LOST: worker holding session 'pinned' exited",
+                        "session_alive": False}
+        assert worker.generation == generation and worker.p is None
+    finally:
+        pool.kill()
+
+
+def test_worker_death_between_checkout_and_run_fails_closed_without_dispatch(tmp_path, monkeypatch):
+    pool = fake_pool(tmp_path, monkeypatch, 1)
+    try:
+        first = pool.run("first", {}, 10, session_id="race-session")
+        assert first["answer"] == "first"
+        worker = pool.session_workers["race-session"]
+        generation = worker.generation
+        original_take_session = pool._take_session
+        kill_once = {"done": False}
+
+        def kill_after_checkout(session_id, with_state=False):
+            taken = original_take_session(session_id, with_state=with_state)
+            w = taken[0] if with_state else taken
+            if session_id == "race-session" and not kill_once["done"]:
+                kill_once["done"] = True
+                w.kill()
+            return taken
+
+        monkeypatch.setattr(pool, "_take_session", kill_after_checkout)
+        lost = pool.run("second", {}, 10, session_id="race-session")
+        assert lost == {"answer": None, "error": "SESSION_LOST: worker holding session 'race-session' exited",
+                        "session_alive": False}
+        assert worker.generation == generation
+        assert "race-session" not in pool.session_workers
+        assert "race-session" not in pool.session_generations
+        assert "race-session" in pool.dead_sessions
+
+        recovered = pool.run("stateless", {}, 10)
+        assert recovered["answer"] == "stateless"
+        reused = pool.run("second", {}, 10, session_id="race-session")
+        assert reused == lost
     finally:
         pool.kill()
 
