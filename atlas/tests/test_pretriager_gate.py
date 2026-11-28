@@ -6,10 +6,13 @@ from __future__ import annotations
 
 import json
 import os
+import re
 from collections import Counter
 from contextlib import contextmanager
 from pathlib import Path
 from unittest.mock import patch
+
+import pytest
 
 from eval.pretriager_gate import run_eval
 from eval.pretriager_gate.grade import (
@@ -22,50 +25,131 @@ from eval.pretriager_gate.grade import (
 from eval.pretriager_gate.report import evaluate_gates, generate_report, render_scorecard
 
 HERE = Path(__file__).resolve().parents[1]
+REPO_ROOT = HERE.parent
 TASKS_PATH = HERE / "eval" / "pretriager_gate" / "tasks.json"
 TASKS = json.loads(TASKS_PATH.read_text(encoding="utf-8"))
 
-FORBIDDEN_HOSTS = {
-    "archlinux.org", "arxiv.org", "automationexercise.com", "automationintesting.online", "babeljs.io",
-    "blazedemo.com", "books.toscrape.com", "commonmark.org", "crates.io", "datatracker.ietf.org",
-    "demo.guru99.com", "demoqa.com", "demowebshop.tricentis.com", "dev.mysql.com", "devdocs.io",
-    "developer.mozilla.org", "docs.godotengine.org", "docs.python.org", "en.wikipedia.org", "exiftool.org",
-    "expressjs.com", "ffmpeg.org", "fishshell.com", "formy-project.herokuapp.com", "hex.pm",
-    "learn.microsoft.com", "letcode.in", "meta.discourse.org", "metacpan.org", "musicbrainz.org",
-    "news.ycombinator.com", "package.elm-lang.org", "pypi.org", "quotes.toscrape.com", "shakespeare.mit.edu",
-    "specifications.freedesktop.org", "the-internet.herokuapp.com", "webscraper.io", "www.colorhexa.com",
-    "www.crummy.com", "www.erlang.org", "www.eso.org", "www.fileformat.info", "www.gov.uk",
-    "www.khronos.org", "www.rfc-editor.org", "www.saucedemo.com", "www.scrapethissite.com",
+SCAN_DIRS = ("docs", "atlas/eval", "atlas/maps", "atlas/data", "atlas/docs", "data")
+SCAN_SUFFIXES = {".md", ".json", ".jsonl", ".py", ".txt", ".html"}
+URL_RE = re.compile(r"https?://[^\s<>\"')\]\}]+", re.IGNORECASE)
+HOST_RE = re.compile(
+    r"(?<![\w@/%.-])(?:[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?\.)+[a-z]{2,63}(?![\w-])",
+    re.IGNORECASE,
+)
+HOST_SHAPE_RE = re.compile(r"(?:[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?\.)+[a-z]{2,63}\Z")
+FILE_EXTENSIONS = {
+    "json", "jsonl", "md", "py", "txt", "html", "htm", "js", "jsx", "ts", "tsx", "css",
+    "png", "jpg", "jpeg", "gif", "svg", "yaml", "yml", "toml", "lock", "log", "csv",
+    "sqlite", "sqlite3", "db", "xml", "map", "woff", "woff2", "ico", "zip", "gz", "pdf",
+    "sh", "bat", "ps1", "exe", "dll", "gitignore",
+}
+# Compact public-suffix rules covering the platform and multi-part suffixes used in this repository.
+# The list is intentionally conservative for the evaluation: ordinary domains still compare by their
+# final two labels, while hosted-user subdomains compare by their owned deployment hostname.
+PLATFORM_PUBLIC_SUFFIXES = {
+    "blogspot.com", "github.io", "herokuapp.com", "netlify.app", "vercel.app", "pages.dev",
+    "web.app", "firebaseapp.com", "amazonaws.com", "azurewebsites.net", "cloudapp.net",
+}
+MULTI_PART_PUBLIC_SUFFIXES = {
+    "co.uk", "org.uk", "ac.uk", "gov.uk", "ltd.uk", "plc.uk", "me.uk", "net.uk", "nhs.uk",
+    "com.au", "net.au", "org.au", "edu.au", "gov.au", "co.nz", "org.nz", "net.nz", "ac.nz",
+    "govt.nz", "co.jp", "or.jp", "ne.jp", "ac.jp", "go.jp", "com.br", "org.br", "net.br",
+    "com.cn", "net.cn", "org.cn", "com.sg", "net.sg", "org.sg", "com.my", "net.my", "org.my",
+    "co.in", "net.in", "org.in", "ac.in", "gov.in", "co.za", "org.za", "net.za", "com.mx",
+    "org.mx", "net.mx", "com.hk", "org.hk", "net.hk", "com.tw", "org.tw", "net.tw", "co.kr",
+    "or.kr", "ne.kr", "ac.kr", "go.kr",
 }
 
 
-def host_aliases(host: str) -> set[str]:
-    host = host.casefold().strip(".")
-    bare = host[4:] if host.startswith("www.") else host
-    return {host, bare, "www." + bare}
+def registrable_domain(host: str) -> str:
+    """Return the effective registrable domain (eTLD+1) for repository-overlap checks."""
+    normalized = host.strip(".").casefold()
+    parts = normalized.split(".")
+    if len(parts) <= 2:
+        return normalized
+    for suffix in sorted(PLATFORM_PUBLIC_SUFFIXES, key=len, reverse=True):
+        if normalized == suffix:
+            return normalized
+        if normalized.endswith("." + suffix):
+            prefix = normalized[: -(len(suffix) + 1)].split(".")
+            return f"{prefix[-1]}.{suffix}"
+    final_two = ".".join(parts[-2:])
+    if final_two in MULTI_PART_PUBLIC_SUFFIXES and len(parts) >= 3:
+        return ".".join(parts[-3:])
+    return final_two
 
 
-def host_is_forbidden(host: str) -> bool:
-    aliases = host_aliases(host)
-    for forbidden in FORBIDDEN_HOSTS:
-        forbidden_aliases = host_aliases(forbidden)
-        if aliases & forbidden_aliases:
-            return True
-        for candidate in aliases:
-            for seen in forbidden_aliases:
-                if candidate.endswith("." + seen) or seen.endswith("." + candidate):
-                    return True
-    return False
+def _add_host(host: str | None, hosts: set[str], domains: set[str]) -> None:
+    if not host:
+        return
+    normalized = host.strip(".").casefold()
+    if "@" in normalized:
+        normalized = normalized.rsplit("@", 1)[1]
+    normalized = normalized.split(":", 1)[0]
+    if not HOST_SHAPE_RE.fullmatch(normalized):
+        return
+    if normalized.rsplit(".", 1)[1] in FILE_EXTENSIONS:
+        return
+    hosts.add(normalized)
+    domains.add(registrable_domain(normalized))
+
+
+def scan_repository_hosts(root: Path = REPO_ROOT) -> tuple[set[str], set[str]]:
+    """Scan historical repository material for every referenced hostname and eTLD+1.
+
+    This deliberately scans both explicit URLs and bare host-like references. It excludes only the
+    suite being reviewed and this test file; every file under the pre-triager suite is new evidence,
+    not historical contamination.
+    """
+    hosts: set[str] = set()
+    domains: set[str] = set()
+    for dirname in SCAN_DIRS:
+        base = root / dirname
+        if not base.is_dir():
+            continue
+        for path in base.rglob("*"):
+            if not path.is_file() or path.suffix.casefold() not in SCAN_SUFFIXES:
+                continue
+            relative = path.relative_to(root).as_posix().casefold()
+            if relative.startswith("atlas/eval/pretriager_gate/"):
+                continue
+            if relative == "atlas/tests/test_pretriager_gate.py":
+                continue
+            text = path.read_text(encoding="utf-8", errors="ignore")
+            for match in URL_RE.finditer(text):
+                try:
+                    from urllib.parse import urlparse
+                    _add_host(urlparse(match.group(0).rstrip(".,;:")).hostname, hosts, domains)
+                except ValueError:
+                    continue
+            for match in HOST_RE.finditer(text):
+                _add_host(match.group(0), hosts, domains)
+    return hosts, domains
 
 
 def all_hosts(task: dict) -> set[str]:
     from urllib.parse import urlparse
 
-    hosts = {urlparse(task["start_url"]).netloc.casefold()}
+    hosts = {urlparse(task["start_url"]).hostname.casefold()}
     for step in task.get("steps", []):
         if step.get("start_url"):
-            hosts.add(urlparse(step["start_url"]).netloc.casefold())
+            hosts.add(urlparse(step["start_url"]).hostname.casefold())
     return hosts
+
+
+def test_repository_contamination_scanner_finds_references(tmp_path):
+    (tmp_path / "docs").mkdir()
+    sample = tmp_path / "docs" / "sample.md"
+    sample.write_text(
+        "see https://docs.example.com/a and example.co.uk plus testautomationpractice.blogspot.com",
+        encoding="utf-8",
+    )
+    hosts, domains = scan_repository_hosts(tmp_path)
+    assert "docs.example.com" in hosts
+    assert "example.com" in domains
+    assert "example.co.uk" in domains
+    assert "testautomationpractice.blogspot.com" in domains
+    assert "blogspot.com" not in domains
 
 
 def test_suite_composition_and_pre_registration_links():
@@ -110,13 +194,26 @@ def test_suite_composition_and_pre_registration_links():
     assert len(record_tasks) >= 4
     for task in record_tasks:
         schema = task["output_schema"]
+        truth = task["truth"]
         assert schema["fields"] and schema["min_items"] >= 3
-        assert task["truth"]["fields"] == schema["fields"]
-        assert len(task["truth"]["must_contain"]) >= schema["min_items"]
+        assert schema["strict_fields"] is True
+        assert schema["max_items"] >= schema["min_items"]
+        for key in ("fields", "min_items", "max_items", "strict_fields"):
+            assert truth[key] == schema[key]
+        assert len(truth["must_contain"]) >= schema["min_items"]
 
 
 def test_suite_hosts_are_uncontaminated_and_metadata_complete():
-    assert not any(host_is_forbidden(host) for task in TASKS for host in all_hosts(task))
+    historical_hosts, historical_domains = scan_repository_hosts()
+    overlaps = []
+    for task in TASKS:
+        for host in all_hosts(task):
+            host_overlap = host in historical_hosts
+            domain = registrable_domain(host)
+            domain_overlap = domain in historical_domains
+            if host_overlap or domain_overlap:
+                overlaps.append((task["id"], host, domain, host_overlap, domain_overlap))
+    assert overlaps == []
     assert len({host for task in TASKS if task["group"] == "atomic_first_visit" for host in all_hosts(task)}) == 15
     for task in TASKS:
         verification = task.get("verification") or {}
@@ -130,6 +227,11 @@ def test_suite_hosts_are_uncontaminated_and_metadata_complete():
         assert 2 <= len(workflow["steps"]) <= 3
         assert all(step.get("session_id") is None for step in workflow["steps"])
         assert all(step.get("effect_class") != "external_commit" for step in workflow["steps"])
+        for step in workflow["steps"]:
+            if step["kind"] == "mutate":
+                accepted = step["truth"].get("accept") or []
+                assert accepted
+                assert all(token not in {"added", "filtered"} for token in accepted)
 
     mutations = [task for task in TASKS if task["kind"] == "mutate"]
     assert any(task["effect_class"] == "session_write" and task.get("allow_mutation_retry") is False for task in mutations)
@@ -157,6 +259,8 @@ def test_extract_records_schema_anchor_matching():
     truth = {
         "fields": ["value", "description", "reference"],
         "min_items": 3,
+        "max_items": 3,
+        "strict_fields": True,
         "must_contain": [
             {"value": "200", "description": "OK", "reference": "RFC 9110, Section 15.3.1"},
             {"value": "201", "description": "Created", "reference": "RFC 9110, Section 15.3.2"},
@@ -173,8 +277,19 @@ def test_extract_records_schema_anchor_matching():
     wrong[1]["description"] = "OK"
     assert not grade_extract_records(wrong, truth)
     assert not grade_extract_records({"records": rows}, truth)
-    missing_field = rows + [{"value": "203"}]
+    missing_field = [dict(rows[0]), dict(rows[1]), {"value": "203"}]
     assert not grade_extract_records(missing_field, truth)
+    extra_field = [dict(row, unexpected="x") for row in rows]
+    assert not grade_extract_records(extra_field, truth)
+    extra_row = rows + [{"value": "203", "description": "Non-Authoritative Information", "reference": "RFC 9110"}]
+    assert not grade_extract_records(extra_row, truth)  # max_items is enforced
+    duplicates = [rows[0], rows[0], rows[1]]
+    assert not grade_extract_records(duplicates, truth)
+    non_strict = {**truth, "strict_fields": False, "max_items": 4}
+    assert grade_extract_records(extra_row, non_strict)
+    exact = {**truth, "exact_count": 3}
+    assert grade_extract_records(rows, exact)
+    assert not grade_extract_records(rows[:2], exact)
 
 
 def test_navigate_mutate_abstain_and_false_accept():
@@ -296,11 +411,60 @@ def test_environment_isolation_points_at_per_run_files(tmp_path):
         paths = run_eval.configure_isolated_environment(work, 1.25)
         assert Path(os.environ["ATLAS_DB"]).parent == work.resolve()
         assert Path(os.environ["ATLAS_LEDGER"]) == work.resolve() / "ledger.json"
+        assert Path(os.environ["ATLAS_CLAUDE_LEDGER"]) == work.resolve() / "claude_ledger.json"
         assert os.environ["ATLAS_CAP_USD"] == "1.25"
+        assert os.environ["ATLAS_CLAUDE_CAP_USD"] == "1.25"
         assert Path(os.environ["ATLAS_EXPORT"]).parent == work.resolve()
         assert Path(os.environ["ATLAS_SCRIPT_CACHE"]).parent == work.resolve()
         assert os.environ["ATLAS_LEDGER"] != str(Path.home() / ".cu-optimisation" / "openai-spend-atlas.json")
+
+        from atlas import llm, mapper, scriptgen as sg, sites
+
+        original = (
+            dict(sites.SITES), sites._AUTO_DIR, mapper.DATA, sg.OUT,
+            llm.LEDGER, llm.CAP_USD,
+            getattr(llm, "CLAUDE_LEDGER", None), getattr(llm, "CLAUDE_CAP_USD", None),
+        )
+        try:
+            _, _, _, imported_llm = run_eval.import_atlas_interfaces(paths)
+            assert sites._AUTO_DIR == work.resolve() / "sites_auto"
+            assert mapper.DATA == work.resolve() / "crawl_data"
+            assert sg.OUT == work.resolve() / "generated"
+            assert imported_llm.LEDGER == work.resolve() / "ledger.json"
+            assert imported_llm.CAP_USD == 1.25
+            if hasattr(imported_llm, "CLAUDE_LEDGER"):
+                assert imported_llm.CLAUDE_LEDGER == work.resolve() / "claude_ledger.json"
+                assert imported_llm.CLAUDE_CAP_USD == 1.25
+            assert sites._AUTO_DIR.is_dir() and mapper.DATA.is_dir() and sg.OUT.is_dir()
+            assert not any(
+                isinstance(config, dict) and config.get("auto") is True
+                for config in sites.SITES.values()
+            )
+        finally:
+            sites.SITES.clear()
+            sites.SITES.update(original[0])
+            sites._AUTO_DIR, mapper.DATA, sg.OUT = original[1], original[2], original[3]
+            llm.LEDGER, llm.CAP_USD = original[4], original[5]
+            if original[6] is not None:
+                llm.CLAUDE_LEDGER = original[6]
+            if original[7] is not None:
+                llm.CLAUDE_CAP_USD = original[7]
     assert paths["export"].is_dir() and paths["script_cache"].is_dir()
+
+
+def test_runner_defaults_to_unique_work_and_refuses_warm_store(tmp_path):
+    first = run_eval.parser().parse_args([]).work
+    second = run_eval.parser().parse_args([]).work
+    assert first != second
+    assert Path(first).name.startswith("atlas-pretriager-gate-")
+    assert Path(first).name != "atlas-pretriager-gate"
+
+    warm = tmp_path / "warm"
+    warm.mkdir()
+    (warm / "atlas.db").write_text("warm store", encoding="utf-8")
+    args = run_eval.parser().parse_args(["--work", str(warm)])
+    with pytest.raises(RuntimeError, match="refusing to reuse existing Atlas store"):
+        run_eval.run([], args)
 
 
 def synthetic_rows(shape_hits=15, first_wall=10.0, false_accept=False):
@@ -315,7 +479,7 @@ def synthetic_rows(shape_hits=15, first_wall=10.0, false_accept=False):
             "reuse_tier": reuse, "capability": capability, "mapped": group == "atomic_first_visit",
         })
 
-    for i in range(15):
+    for i in range(21):
         add(f"atomic_{i:02d}", "atomic_first_visit", "extract_value", wall=first_wall)
     for i in range(15):
         add(f"shape_{i:02d}", "shape_new_value", "extract_value", wall=5.0,
@@ -336,8 +500,9 @@ def test_scorecard_all_five_gates_pass_on_synthetic_rows(tmp_path):
     evaluation = evaluate_gates(rows, [{}] * 50)
     assert evaluation["all_pass"] is True
     assert all(part["pass"] for part in evaluation["gates"].values())
-    assert evaluation["overall"]["coverage"] == 44 / 50  # synthetic file has 44 unique rows
-    assert evaluation["overall"]["usd_per_success"] == round(44 * 0.01 / 44, 6)
+    assert evaluation["overall"]["coverage"] == 1.0
+    assert evaluation["overall"]["coverage_ok"] is True
+    assert evaluation["overall"]["usd_per_success"] == round(50 * 0.01 / 50, 6)
     markdown = render_scorecard(evaluation)
     assert "Overall Go/No-Go: **GO**" in markdown
     assert markdown.count(" PASS |") == 5
@@ -366,3 +531,44 @@ def test_scorecard_detects_false_accept_and_slow_first_contact():
     weak_eval = evaluate_gates(weak_reuse)
     assert weak_eval["gates"]["gate4"]["pass"] is False
     assert weak_eval["gates"]["gate4"]["shape_hit_rate"] == 9 / 15
+
+
+def test_partial_scorecard_never_issues_go():
+    partial = synthetic_rows()[:4]
+    evaluation = evaluate_gates(partial, [{}] * 50)
+    assert evaluation["overall"]["covered_ids"] == 4
+    assert evaluation["overall"]["coverage_ok"] is False
+    assert evaluation["all_pass"] is False
+    assert "NO-GO" in render_scorecard(evaluation)
+
+
+def test_harness_error_blocks_go_even_with_full_id_coverage():
+    rows = synthetic_rows()
+    rows[0]["status"] = "harness_error"
+    evaluation = evaluate_gates(rows, [{}] * 50)
+    assert evaluation["overall"]["coverage"] == 1.0
+    assert evaluation["overall"]["coverage_ok"] is False
+    assert evaluation["all_pass"] is False
+
+
+def test_failed_exact_repeat_never_counts_as_gate4_hit():
+    rows = synthetic_rows()
+    exact_row = next(row for row in rows if row["group"] == "exact_repeat")
+    exact_row["passed"] = False
+    evaluation = evaluate_gates(rows, [{}] * 50)
+    gate4 = evaluation["gates"]["gate4"]
+    assert gate4["exact_zero_llm"] is True
+    assert gate4["exact_hits"] == 5
+    assert gate4["exact_all_hit"] is False
+    assert gate4["pass"] is False
+    assert evaluation["all_pass"] is False
+
+
+def test_failed_shape_hit_never_counts_as_gate4_hit():
+    rows = synthetic_rows()
+    shape_row = next(row for row in rows if row["group"] == "shape_new_value" and row["reuse_tier"] == "shape")
+    shape_row["passed"] = False
+    evaluation = evaluate_gates(rows, [{}] * 50)
+    gate4 = evaluation["gates"]["gate4"]
+    assert gate4["shape_hits"] == 14
+    assert gate4["shape_hit_rate"] == 14 / 15

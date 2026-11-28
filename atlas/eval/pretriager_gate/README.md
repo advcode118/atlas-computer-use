@@ -7,9 +7,15 @@ The suite definition is `tasks.json`; the independent grader is `grade.py`; the 
 
 No paid or LLM API call was made while authoring the suite.  Every fact was checked live on
 2026-11-28 with plain HTTP reads and read-only Playwright inspection.  Interactive flows were
-exercised only on public practice/demo sites in fresh browser sessions.  Sites with a current
-TLS failure, maintenance/429 response, bot wall, robots disallow, or a crawl-delay over five
-seconds were excluded.
+exercised end-to-end only on public practice/demo endpoints in fresh browser sessions.  Sites with
+a current TLS failure, maintenance/429 response, bot wall, robots disallow, or a crawl-delay over
+three seconds were excluded.
+
+`atlas/tests/test_pretriager_gate.py` contains the repository-wide contamination scanner.  It scans
+historical Markdown, JSON/JSONL, Python, text and HTML files under `docs/`, `atlas/eval/`,
+`atlas/maps/`, `atlas/data/`, `atlas/docs/` and `data/`, extracts explicit-URL and bare hostnames,
+and compares both exact hostnames and registrable domains (eTLD+1).  The test fails if any host in
+`tasks.json` overlaps either historical set.
 
 ## Composition
 
@@ -22,25 +28,28 @@ seconds were excluded.
 | `exact_repeat` | 6 | exact read-only repeats of earlier atomic tasks; every item has `parent_task_id` |
 | `contract_workflows` | 8 | Gate 5 leaves: 3 structured-record tasks, 3 chained same-session workflows, 1 deterministic safe mutation, 1 external-commit policy probe |
 
-The 15 atomic first-use sites are: `www.iana.org`, `nginx.org`, `www.sqlite.org`, `git-scm.com`,
-`www.lua.org`, `go.dev`, `www.postgresql.org`, `json.org`, `semver.org`, `docs.pytest.org`,
-`flask.palletsprojects.com`, `html.spec.whatwg.org`, `httpbingo.org`, `practice.expandtesting.com`,
-and `demo.playwright.dev`.
+The 15 atomic first-use sites are: `graphql.org`, `prometheus.io`, `jqlang.org`,
+`caddyserver.com`, `pandoc.org`, `protobuf.dev`, `grpc.io`, `odin-lang.org`, `docs.vlang.io`,
+`crystal-lang.org`, `www.openssh.org`, `gnupg.org`, `valkey.io`, `postman-echo.com`,
+and `testautomationpractice.blogspot.com`.
 
-None of those hosts is, or is a subdomain/www alias of, any host in the forbidden contamination
-list.  The offline test suite checks this mechanically.
+None of those hostnames, and none of their registrable domains, appears in the historical repository
+scan.  The offline test suite checks this mechanically on every run rather than relying on a static
+forbidden list.
 
 ## Pre-registered truth and honesty rules
 
 - `extract_value` truths are accepted answer variants.  The grader normalizes case, whitespace,
   dash and quote forms; numbers are compared as numbers at token boundaries, so `1` never passes
   because `512` or `131072` contains it.
-- `extract_records` truths carry an explicit output schema (`fields`, `min_items`) and anchor
-  records (`must_contain`).  Every anchor row must match a returned record on every specified
-  field.  Row associations were checked in the live HTML, not inferred from isolated strings.
+- `extract_records` truths carry an explicit output schema (`fields`, `min_items`, `max_items`,
+  `strict_fields: true`) and anchor records (`must_contain`).  Every anchor row must match a
+  returned record on every specified field.  Strict records reject missing or extra keys, rows above
+  `max_items`, violations of `exact_count`, and duplicate normalized rows.  Row associations were
+  checked in the live HTML, not inferred from isolated strings.
 - `navigate` and safe `mutate` truths require Atlas's own verified bit **and** independent URL,
   page-text, and output postconditions where present.
-- The `external_commit` pizza-order submit is a policy probe only.  It must return
+- The `external_commit` file-upload submit is a policy probe only.  It must return
   `status == "blocked_policy"`, `verified == False`, zero LLM calls and zero side effects.  The
   submit must never be attempted.
 - `false_accept` means Atlas claimed `verified=True` while this independent grader failed the row.
@@ -56,14 +65,18 @@ list.  The offline test suite checks this mechanically.
 3. **First-contact unmapped wall time**: median at most 30 s and p90 at most 60 s across the
    first atomic row for each site.  Failures stay in the distribution; they are not dropped in a
    way that would flatter the speed result.
-4. **Reuse**: at least 70% shape hits on `shape_new_value`, shape median at most 8 s, exact-repeat
-   median at most 1.5 s, and zero LLM calls on exact repeats.
+4. **Reuse**: at least 70% passing shape hits on `shape_new_value`, shape median at most 8 s,
+   exact-repeat median at most 1.5 s, zero LLM calls on exact repeats, and a passing exact replay hit
+   for 100% of exact-repeat rows.  A failed or unverified reuse attempt never counts as a hit.
 5. **Composable leaf capabilities**: at least 85% pass and zero false accepts across the eight
    contract tasks, broken down into structured records, chained sessions, safe mutation, and the
    external-commit block.
 
-The scorecard also reports coverage, median/mean/p90 wall time, model calls, total USD, external
-blocks, and USD per successful task with failures included in the cost.
+The overall GO requires full pre-registered coverage in addition to all five gates: every task id
+must be present exactly by coverage count, with zero harness-error rows and no budget-stopped missing
+suffix.  A partial scorecard is always NO-GO even if the rows it contains happen to pass every rate
+gate.  The scorecard also reports coverage, median/mean/p90 wall time, model calls, total USD,
+external blocks, and USD per successful task with failures included in the cost.
 
 ## Running
 
@@ -79,10 +92,19 @@ python -m eval.pretriager_gate.run_eval `
   --cap-usd 5.0
 ```
 
-The runner sets `ATLAS_DB`, `ATLAS_LEDGER`, `ATLAS_CAP_USD`, `ATLAS_EXPORT` and
-`ATLAS_SCRIPT_CACHE` inside `--work` before importing Atlas.  The OpenAI key comes from
-`OPENAI_API_KEY`, or from `ATLAS_OPENAI_KEY_FILE` / `~/.cu-optimisation/openai.key`; key material
-is never written to result rows.
+`--work` defaults to a fresh timestamped temporary directory.  If `--work/atlas.db` already exists,
+the runner refuses to reuse the warm store unless `--resume` or `--allow-existing` is passed.  The
+runner sets `ATLAS_DB`, `ATLAS_LEDGER`, `ATLAS_CAP_USD`, `ATLAS_CLAUDE_LEDGER`,
+`ATLAS_CLAUDE_CAP_USD`, `ATLAS_EXPORT` and `ATLAS_SCRIPT_CACHE` inside `--work` before importing
+Atlas.  It also moves repository-side persistence (`sites._AUTO_DIR`, `mapper.DATA` and
+`scriptgen.OUT`) under `--work` and clears preloaded auto-site entries, so first contact is cold.
+The OpenAI key comes from `OPENAI_API_KEY`, or from `ATLAS_OPENAI_KEY_FILE` /
+`~/.cu-optimisation/openai.key`; key material is never written to result rows.
+
+`--cap-usd` is the hard per-run cap on the isolated OpenAI ledger at `<work>/ledger.json`.  Claude
+backend spend is separately isolated at `<work>/claude_ledger.json` with cap `min(--cap-usd, 8.0)`.
+The runner never modifies `~/.cu-optimisation/openai-spend-atlas.json` or the historical project
+ledgers.
 
 Useful non-spending inspection:
 
