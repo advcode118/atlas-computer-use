@@ -94,7 +94,10 @@ class StepSpec:
             raise TypeError(f"task must be a dict or StepSpec, got {type(task).__name__}")
         if "task" not in task:
             raise ValueError("task dict requires a 'task' field")
-        task_kind = normalize_task_kind(task.get("task_kind"))
+        raw_kind = task.get("task_kind")
+        if not raw_kind and isinstance(task.get("kind"), str) and task["kind"].strip().casefold() in TASK_KINDS:
+            raw_kind = task["kind"]
+        task_kind = normalize_task_kind(raw_kind)
         return cls(
             task=task["task"],
             site=task.get("site"),
@@ -146,7 +149,9 @@ class ExecutionReceipt:
     output_type: str = "none"
     final_url: str | None = None
     final_title: str | None = None
+    final_text: str | None = None
     final_template: str | None = None
+    mapped: bool = False
     session_id: str | None = None
     session_alive: bool = False
     side_effects: list[dict] = field(default_factory=list)
@@ -507,7 +512,9 @@ def receipt_from_solve(spec: StepSpec | dict, out: dict, site: str | None = None
         output_type=infer_output_type(output),
         final_url=view.get("final_url"),
         final_title=view.get("final_title"),
+        final_text=(str(view["final_text"])[:20000] if isinstance(view.get("final_text"), str) else None),
         final_template=view.get("final_template") or view.get("shape_template"),
+        mapped=bool((out.get("automap") or {}).get("mapped") or out.get("mapped")),
         session_id=view.get("session_id") or step.session_id,
         session_alive=bool(view.get("session_alive")),
         side_effects=observed_side_effects(view),

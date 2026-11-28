@@ -272,7 +272,13 @@ def finish_workflow_row(item: dict[str, Any], step_rows: list[dict[str, Any]], w
         errors.append(session_error)
     llm_calls = sum(step["llm_calls"] for step in step_rows)
     usd = round(sum(step["usd"] for step in step_rows), 6)
-    timing_values = [float(step["timing_s"]) for step in step_rows if step.get("timing_s") is not None]
+    timing_values = []
+    for step in step_rows:
+        ts = step.get("timing_s")
+        if isinstance(ts, dict) and ts.get("total") is not None:
+            timing_values.append(float(ts["total"]))
+        elif isinstance(ts, (int, float)) and not isinstance(ts, bool):
+            timing_values.append(float(ts))
     side_effects = []
     for step in step_rows:
         effects = step.get("side_effects") or []

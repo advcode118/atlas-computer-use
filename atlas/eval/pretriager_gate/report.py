@@ -23,7 +23,7 @@ GATE4_SHAPE_MEDIAN_S = 8.0
 GATE4_EXACT_MEDIAN_S = 1.5
 GATE5_THRESHOLD = 0.85
 SHAPE_TIERS = {"shape", "shape_hit", "shape_reuse", "parameterized_shape", "slot_reuse", "template_reuse"}
-EXACT_TIERS = {"exact", "exact_hit", "exact_repeat", "exact_replay", "replay", "cache_hit"}
+EXACT_TIERS = {"exact", "exact_http", "exact_hit", "exact_repeat", "exact_replay", "replay", "cache_hit"}
 
 
 def load_jsonl(path: str | Path) -> list[dict[str, Any]]:
