@@ -7,46 +7,20 @@ import json
 import re
 import time
 from concurrent.futures import ThreadPoolExecutor, TimeoutError as FutureTimeoutError, wait
-from dataclasses import dataclass, replace as dataclass_replace
+from dataclasses import replace as dataclass_replace
 from typing import Any, Callable
 from urllib.parse import urlparse, urlunparse
 
 from .. import llm, providers, runtime, scriptgen
 from ..contract import ExecutionReceipt, StepSpec
-from . import safety as safety_policy
 from .compute import ComputeError, evaluate
 from .models import GoalSpec, StepTrace, TriagerAction, TriagerResult, receipt_public_dict
 from .safety import (BudgetTracker, Budgets, commit_block_reason, default_start_url,
-                     effective_effect_class, external_commit_intent, host_matches, normalize_host,
+                     effective_effect_class, external_commit_intent, normalize_host,
                      validate_start_url)
 from .site_registry import SiteRegistry
 
-try:
-    from .safety import GrantedScope, check_scope
-except ImportError:  # FALLBACK until the sibling safety-scope change lands; keep semantics fail-closed.
-    @dataclass(frozen=True)
-    class GrantedScope:  # type: ignore[no-redef]
-        hosts: frozenset[str] | None
-        auth_states: frozenset[str]
-        commit_approved: bool
-
-    def check_scope(action: dict, scope: GrantedScope) -> str | None:  # type: ignore[no-redef]
-        """Minimal local scope guard with the same contract as safety.check_scope."""
-        host = action.get("host") or action.get("site") or action.get("start_url")
-        normalized = normalize_host(host) if isinstance(host, str) else None
-        if scope.hosts is not None:
-            granted = [normalize_host(h) for h in scope.hosts]
-            granted = [h for h in granted if h]
-            if not normalized:
-                return "action does not declare a host within the caller-granted scope"
-            if not any(host_matches(normalized, allowed) for allowed in granted):
-                return f"host {normalized!r} is outside the caller-granted scope"
-        auth_state = action.get("auth_state")
-        if auth_state and auth_state not in scope.auth_states:
-            return f"auth_state {auth_state!r} was not granted by the caller"
-        if action.get("effect_class") == "external_commit" and not scope.commit_approved:
-            return "external commit requires explicit caller approval"
-        return None
+from .safety import GrantedScope, check_scope, classify_effect
 
 
 PLANNER_SYSTEM = """You are the planning and reasoning stage of Atlas Triager.
@@ -830,20 +804,11 @@ class TriagerEngine:
                                       latency=time.perf_counter() - t0)
 
     def _classified_effect(self, task: str, declared: str | None, task_kind: str) -> str:
-        """Use safety.classify_effect when available, with the legacy lexical gate as fallback."""
-        classifier = getattr(safety_policy, "classify_effect", None)
-        if callable(classifier):
-            try:
-                params = inspect.signature(classifier).parameters
-            except (TypeError, ValueError):
-                params = {}
-            if len(params) >= 3:
-                classified = classifier(task, declared, task_kind)
-            else:
-                classified = classifier(task, declared)
-            if isinstance(classified, str) and classified.strip():
-                return classified.strip().casefold()
-        return effective_effect_class(task, declared, task_kind)
+        """The stronger of the irreversible-text classifier and the task-kind/lexical gate (never downgrades)."""
+        rank = {"read_only": 0, "session_write": 1, "external_commit": 2}
+        a = effective_effect_class(task, declared, task_kind)
+        b = classify_effect(task, a or declared or "read_only")
+        return max((a, b), key=lambda e: rank.get(e, 2))
 
     def _check_action_scope(self, action: dict[str, Any]) -> str | None:
         """Fail-closed caller-scope check for a leaf or mapping action."""
