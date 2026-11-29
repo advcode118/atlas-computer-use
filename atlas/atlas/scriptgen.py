@@ -1015,8 +1015,17 @@ def _slot_skip(code_tree) -> set[int]:
     return skip
 
 
-_ORDINAL_WORDS = {"first", "second", "third", "fourth", "fifth", "sixth", "seventh", "eighth", "ninth", "tenth"}
-_CARDINAL_WORDS = {"zero", "one", "two", "three", "four", "five", "six", "seven", "eight", "nine", "ten"}
+_ORDINAL_WORDS = {
+    "first", "second", "third", "fourth", "fifth", "sixth", "seventh", "eighth", "ninth", "tenth",
+    "eleventh", "twelfth", "thirteenth", "fourteenth", "fifteenth", "sixteenth", "seventeenth",
+    "eighteenth", "nineteenth", "twentieth",
+}
+_CARDINAL_WORDS = {
+    "zero", "one", "two", "three", "four", "five", "six", "seven", "eight", "nine", "ten",
+    "eleven", "twelve", "thirteen", "fourteen", "fifteen", "sixteen", "seventeen", "eighteen",
+    "nineteen", "twenty", "thirty", "forty", "fifty", "sixty", "seventy", "eighty", "ninety",
+    "hundred", "thousand",
+}
 
 
 def _matches_start_url(url: str, start_url: str) -> bool:
@@ -1291,7 +1300,7 @@ def sig_mismatch(sig: dict, ans, exact: bool) -> str | None:
     if (exact and s["kind"] != sig["kind"]) or {s["kind"], sig["kind"]} == {"number", "text"}:
         return f"answer kind changed: {s['kind']} vs verified {sig['kind']}"
     lo, hi = ((0.5 * sig["len"], 2 * sig["len"] + 8) if exact
-              else (1 if sig["len"] <= 12 else 0.25 * sig["len"], 4 * sig["len"] + 20))
+              else (1, 4 * sig["len"] + 20))
     if not lo <= s["len"] <= hi:
         return f"answer length {s['len']} outside {lo:.0f}-{hi:.0f} (verified {sig['len']})"
     return None
@@ -1421,7 +1430,9 @@ def _contract_prompt(spec: contract.StepSpec, verifier: bool = False) -> str:
              "when they accurately match the page.") if verifier else
             ("Contract task kind extract_records: return a list[dict] (JSON list of objects) matching schema "
              f"{schema}. Copy every string value verbatim from the page or an element's href attribute; never "
-             "compute, invent or complete values."))
+             "compute, invent or complete values. For HTML tables, read data rows from tbody (skipping header "
+             "rows with <th>); if a row-count or table check fails, include the observed table headers and row "
+             "counts in the RuntimeError message."))
     elif spec.task_kind == "navigate":
         lines.append(
             "Contract task kind navigate: verify that the final URL and page are the target requested by the "
@@ -2647,6 +2658,14 @@ def solve_script(task: dict, model: str, max_writes: int = 3, verify_model: str 
                     if isinstance(schema.get("max_items"), int) and not isinstance(schema.get("max_items"), bool):
                         sig["max_count"] = schema["max_items"]
                 tmpl = final_template(m, res.get("final_url"))
+                existing = {
+                    s["key"]: s for s in (store.shapes_for(site) or [])
+                    if isinstance(s, dict) and s.get("key")
+                }
+                prev = existing.get(store.shape_key(shape, tmpl, params))
+                if prev and " ".join(str(prev.get("example_task") or "").lower().split()) != " ".join(task["task"].lower().split()):
+                    tag = hashlib.sha1(task["task"].lower().encode("utf-8")).hexdigest()[:6]
+                    shape = f"{shape[:228]} [{tag}]"
                 fp = drift.entry_fingerprint(code, start)  # entry page skeleton, for later preflight
                 k = store.save_shape(site, shape, tmpl, params, str(path), sig, task["task"], fixed,
                                      fingerprint=fp, live_verified=not m,

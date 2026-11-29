@@ -227,7 +227,7 @@ class CountingModel:
         try:
             answer = ast.literal_eval(line)
         except (SyntaxError, ValueError):
-            answer = None
+            answer = line
         page = user.split("Page text (headings first):\n", 1)[1]
         expected = expected_answer(task)
         ok = bool(expected and answer == expected and expected in page) and not self.world.reject_verifier

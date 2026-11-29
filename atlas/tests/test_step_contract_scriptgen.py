@@ -1176,3 +1176,58 @@ def test_mutation_no_retry_records_shot_failure_reason(monkeypatch):
     assert out["verified"] is False
     assert any("target control missing" in e for e in out["errors"])
     assert any("allow_mutation_retry=False" in e for e in out["errors"])
+
+
+def test_shape_reuse_short_scalar_and_cardinal_words_and_no_shape_clobber(monkeypatch, tmp_path):
+    url_sig = sg.answer_sig('"https://github.com/shuding/nextra"')
+    assert sg.sig_mismatch(url_sig, "true", exact=False) is None
+    assert sg.sig_mismatch(url_sig, "true", exact=True) is not None
+    assert sg.sig_mismatch(url_sig, "x" * 200, exact=False) is not None
+
+    table_code = (
+        "def run(page, params):\n"
+        "    words = 'zero one two three four five six seven eight nine ten eleven twelve thirteen fourteen fifteen'\n"
+        "    return params['count']\n"
+    )
+    assert sg.slot_literals(table_code, {"count": "fourteen"}) == []
+    hard_code = "def run(page, params):\n    target = 'fourteen'\n    return params['count']\n"
+    assert sg.slot_literals(hard_code, {"count": "fourteen"}) == ["fourteen"]
+
+    db = tmp_path / "atlas.db"
+    real_save_shape, real_index_task = sg.store.save_shape, sg.store.index_task
+    monkeypatch.setattr(sg.store, "DB", db)
+    monkeypatch.setattr(sg, "OUT", tmp_path / "gen")
+    monkeypatch.setattr(sg.drift, "entry_fingerprint", lambda code, start: None)
+    writer_a = {
+        "shape": "default of {prop}",
+        "params": {"prop": "repo"},
+        "code": "def run(page, params):\n    return params['prop']",
+    }
+    writer_b = {
+        "shape": "default of {prop}",
+        "params": {"prop": "darkMode"},
+        "code": "def run(page, params):\n    val = params['prop']\n    return val",
+    }
+    m = {"site": "example.test", "version": 1, "base_url": "https://example.test/", "templates": [],
+         "connectors": [], "site_actions": [], "pages": []}
+    c = sg.store.conn()
+    c.execute("INSERT INTO active VALUES (?, 1, 'now', 'test')", ("example.test",))
+    c.commit()
+    install_writer_run(
+        monkeypatch,
+        [run_res(answer="repo", final_text="repo darkMode", full_text="repo darkMode"),
+         run_res(answer="darkMode", final_text="repo darkMode", full_text="repo darkMode")],
+        writer_payloads=[writer_a, writer_b],
+    )
+    monkeypatch.setattr(sg.store, "get", lambda site, version=None: m if site == "example.test" else None)
+    monkeypatch.setattr(sg.store, "save_shape", real_save_shape)
+    monkeypatch.setattr(sg.store, "index_task", real_index_task)
+    task_a = {"task": "What is the default for repo?", "site": "example.test",
+              "start_url": "https://example.test/props", "id": "a"}
+    task_b = {"task": "What is the default for darkMode?", "site": "example.test",
+              "start_url": "https://example.test/props", "id": "b"}
+    assert sg.solve_script(task_a, "model", reuse=False)["verified"] is True
+    assert sg.solve_script(task_b, "model", reuse=False)["verified"] is True
+    assert sg.store.indexed_task("example.test", task_a["task"]) is not None
+    assert sg.store.indexed_task("example.test", task_b["task"]) is not None
+    assert len(sg.store.shapes_for("example.test")) == 2
