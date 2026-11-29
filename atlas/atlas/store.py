@@ -51,9 +51,9 @@ CREATE TABLE IF NOT EXISTS shapes(site TEXT, shape_key TEXT, shape TEXT, templat
 -- HTTP replays compiled from a verified browser run of an indexed task (atlas/compiled.py).
 CREATE TABLE IF NOT EXISTS compiled(site TEXT, task_key TEXT, entry_json TEXT, map_version INTEGER, made_at TEXT,
   uses INTEGER DEFAULT 0, canary_ok INTEGER DEFAULT 0, canary_fail INTEGER DEFAULT 0, disabled INTEGER DEFAULT 0,
-  code_sha TEXT, shape_key TEXT, params_json TEXT, binding_sha TEXT, PRIMARY KEY(site, task_key));
+  code_sha TEXT, shape_key TEXT, params_json TEXT, binding_sha TEXT, contract_key TEXT, PRIMARY KEY(site, task_key));
 CREATE TABLE IF NOT EXISTS task_index(site TEXT, task_key TEXT, shape_key TEXT, params_json TEXT, map_version INTEGER,
-  answer_sig_json TEXT, verified_at TEXT, code_sha TEXT, task_text TEXT, PRIMARY KEY(site, task_key));
+  answer_sig_json TEXT, verified_at TEXT, code_sha TEXT, task_text TEXT, contract_key TEXT, PRIMARY KEY(site, task_key));
 -- Bench / eval result rows (one JSON row per task result), so runs can land in the shared DB, not only in JSONL.
 CREATE TABLE IF NOT EXISTS runs(id INTEGER PRIMARY KEY AUTOINCREMENT, tag TEXT, ts TEXT, task_id TEXT, row_json TEXT);
 CREATE INDEX IF NOT EXISTS runs_tag ON runs(tag);
@@ -86,9 +86,9 @@ CREATE TABLE IF NOT EXISTS shapes(site TEXT, shape_key TEXT, shape TEXT, templat
   fails INTEGER DEFAULT 0, fixed_json TEXT, code TEXT, fingerprint_json TEXT, PRIMARY KEY(site, shape_key));
 CREATE TABLE IF NOT EXISTS compiled(site TEXT, task_key TEXT, entry_json TEXT, map_version INTEGER, made_at TEXT,
   uses INTEGER DEFAULT 0, canary_ok INTEGER DEFAULT 0, canary_fail INTEGER DEFAULT 0, disabled INTEGER DEFAULT 0,
-  code_sha TEXT, shape_key TEXT, params_json TEXT, binding_sha TEXT, PRIMARY KEY(site, task_key));
+  code_sha TEXT, shape_key TEXT, params_json TEXT, binding_sha TEXT, contract_key TEXT, PRIMARY KEY(site, task_key));
 CREATE TABLE IF NOT EXISTS task_index(site TEXT, task_key TEXT, shape_key TEXT, params_json TEXT, map_version INTEGER,
-  answer_sig_json TEXT, verified_at TEXT, code_sha TEXT, task_text TEXT, PRIMARY KEY(site, task_key));
+  answer_sig_json TEXT, verified_at TEXT, code_sha TEXT, task_text TEXT, contract_key TEXT, PRIMARY KEY(site, task_key));
 CREATE TABLE IF NOT EXISTS runs(id BIGINT GENERATED ALWAYS AS IDENTITY PRIMARY KEY, tag TEXT, ts TEXT, task_id TEXT,
   row_json JSONB);
 CREATE INDEX IF NOT EXISTS runs_tag ON runs(tag);
@@ -104,8 +104,8 @@ COLS = {t: tuple(v.split()) for t, v in {
     "shapes": "site shape_key shape template slots_json path map_version answer_sig_json example_task verified_at "
               "uses fails fixed_json code fingerprint_json",
     "compiled": "site task_key entry_json map_version made_at uses canary_ok canary_fail disabled code_sha "
-              "shape_key params_json binding_sha",
-    "task_index": "site task_key shape_key params_json map_version answer_sig_json verified_at code_sha task_text",
+              "shape_key params_json binding_sha contract_key",
+    "task_index": "site task_key shape_key params_json map_version answer_sig_json verified_at code_sha task_text contract_key",
     "runs": "tag ts task_id row_json"}.items()}
 
 _UNSET = object()
@@ -170,6 +170,8 @@ def _pg(url: str) -> PG:
                     c.execute("ALTER TABLE compiled ADD COLUMN IF NOT EXISTS binding_sha TEXT")
                     c.execute("ALTER TABLE task_index ADD COLUMN IF NOT EXISTS task_text TEXT")
                     c.execute("ALTER TABLE scripts ADD COLUMN IF NOT EXISTS task_text TEXT")
+                    c.execute("ALTER TABLE task_index ADD COLUMN IF NOT EXISTS contract_key TEXT")
+                    c.execute("ALTER TABLE compiled ADD COLUMN IF NOT EXISTS contract_key TEXT")
                 _pg_ready.add(url)
     return c
 
@@ -187,7 +189,8 @@ def _sqlite(path: Path) -> sqlite3.Connection:
               "ALTER TABLE compiled ADD COLUMN shape_key TEXT", "ALTER TABLE compiled ADD COLUMN params_json TEXT",
               "ALTER TABLE compiled ADD COLUMN binding_sha TEXT",
               # 29 Nov: exact reuse keys on the original task text; legacy normalized-key rows have no task_text
-              "ALTER TABLE task_index ADD COLUMN task_text TEXT", "ALTER TABLE scripts ADD COLUMN task_text TEXT"):
+              "ALTER TABLE task_index ADD COLUMN task_text TEXT", "ALTER TABLE scripts ADD COLUMN task_text TEXT",
+              "ALTER TABLE task_index ADD COLUMN contract_key TEXT", "ALTER TABLE compiled ADD COLUMN contract_key TEXT"):
         try:
             c.execute(q)
         except sqlite3.OperationalError:
@@ -712,7 +715,7 @@ def _index_binding_valid(shape_mv: int | None, shape_code: str | None, task_mv: 
 
 @_retry
 def index_task(site: str, task_text: str, key: str, params: dict, answer_sig: dict,
-               expected_code_sha=_UNSET, expected_map_version=_UNSET) -> bool:
+               expected_code_sha=_UNSET, expected_map_version=_UNSET, contract_key: str = "") -> bool:
     """Index a task against the shape's current verified identity. When the caller passes the identity
     it verified, the shape row is locked/read in the same write transaction and a mismatch refuses the
     index rather than stamping the task with a script it never ran. Returns whether the binding was written."""
@@ -739,7 +742,8 @@ def index_task(site: str, task_text: str, key: str, params: dict, answer_sig: di
                         "WHERE site=? AND task_key=? AND task_text=task_key", (site, task_key)).fetchone()
         upsert(c, "task_index", {"site": site, "task_key": task_key, "task_text": task_key, "shape_key": key,
                                  "params_json": params_json, "map_version": mv,
-                                 "answer_sig_json": sig_json, "verified_at": now(), "code_sha": sha})
+                                 "answer_sig_json": sig_json, "verified_at": now(), "code_sha": sha,
+                                 "contract_key": contract_key})
         if old is None or tuple(old) != (key, params_json, mv, sig_json, sha):
             c.execute("DELETE FROM compiled WHERE site=? AND task_key=?", (site, task_key))
         if (answer_sig or {}).get("requires_evidence") or (answer_sig or {}).get("computation_op"):
@@ -748,15 +752,16 @@ def index_task(site: str, task_text: str, key: str, params: dict, answer_sig: di
     return True
 
 
-def indexed_task(site: str, task_text: str) -> dict | None:
+def indexed_task(site: str, task_text: str, contract_key: str = "") -> dict | None:
     """Reuse a verified binding on the active map, or a map-independent live binding.
     A mapped shape must match the task's version and the active version; a live-verified shape has no
     map requirement but must still be the same script the task was indexed against."""
     r = conn().execute(f"SELECT {_SHAPE_COLUMNS}, s.code, s.map_version, t.params_json, t.answer_sig_json, "
                        "t.map_version, t.code_sha, a.version "
                        "FROM task_index t JOIN shapes s ON s.site=t.site AND s.shape_key=t.shape_key "
-                       "LEFT JOIN active a ON a.site=t.site WHERE t.site=? AND t.task_key=? AND t.task_text=t.task_key",
-                       (site, _task_key(task_text))).fetchone()
+                       "LEFT JOIN active a ON a.site=t.site WHERE t.site=? AND t.task_key=? AND t.task_text=? "
+                       "AND COALESCE(t.contract_key, '')=?",
+                       (site, _task_key(task_text), _task_key(task_text), contract_key)).fetchone()
     if not r:
         return None
     sh = _shape_entry(r)
@@ -820,7 +825,7 @@ def update_shape_script(site: str, key: str, path: str, expected_code_sha=_UNSET
 
 @_retry
 def save_compiled(site: str, task_text: str, entry: dict, expected_code_sha: str | None = None,
-                  expected_binding: dict | None = None) -> bool:
+                  expected_binding: dict | None = None, contract_key: str = "") -> bool:
     """Store an HTTP replay only while it is bound to the exact valid indexed binding it was compiled
     from: shape key, canonical params, script hash, binding map version and verified answer signature.
     A compile finished after a concurrent rebind is refused instead of overwriting the new binding's row."""
@@ -837,12 +842,12 @@ def save_compiled(site: str, task_text: str, entry: dict, expected_code_sha: str
         # Lock in the same shape -> task order as index_task. The first task read only discovers the shape key;
         # the binding is re-read under FOR UPDATE after the shape is locked.
         if isinstance(c, PG):
-            first = c.execute("SELECT shape_key FROM task_index WHERE site=? AND task_key=? AND task_text=task_key",
-                              (site, task_key)).fetchone()
+            first = c.execute("SELECT shape_key FROM task_index WHERE site=? AND task_key=? AND COALESCE(contract_key, '')=?",
+                              (site, task_key, contract_key)).fetchone()
         else:
             c.execute("BEGIN IMMEDIATE")
-            first = c.execute("SELECT shape_key FROM task_index WHERE site=? AND task_key=? AND task_text=task_key",
-                              (site, task_key)).fetchone()
+            first = c.execute("SELECT shape_key FROM task_index WHERE site=? AND task_key=? AND COALESCE(contract_key, '')=?",
+                              (site, task_key, contract_key)).fetchone()
         if not first:
             return False
         q = "SELECT code, map_version FROM shapes WHERE site=? AND shape_key=?"
@@ -854,11 +859,11 @@ def save_compiled(site: str, task_text: str, entry: dict, expected_code_sha: str
             return False
         code, shape_mv = s
         q = ("SELECT shape_key, params_json, code_sha, map_version, answer_sig_json FROM task_index "
-             "WHERE site=? AND task_key=? AND task_text=task_key")
+             "WHERE site=? AND task_key=? AND COALESCE(contract_key, '')=?")
         if isinstance(c, PG):
-            t = c.execute(q + " FOR UPDATE", (site, task_key)).fetchone()
+            t = c.execute(q + " FOR UPDATE", (site, task_key, contract_key)).fetchone()
         else:
-            t = c.execute(q, (site, task_key)).fetchone()
+            t = c.execute(q, (site, task_key, contract_key)).fetchone()
         if not t or t[0] != first[0]:
             return False
         task_shape, params_json, task_sha, task_mv, task_sig = t
@@ -881,11 +886,13 @@ def save_compiled(site: str, task_text: str, entry: dict, expected_code_sha: str
                                "entry_json": json.dumps(entry, ensure_ascii=False),
                                "map_version": task_mv, "made_at": now(), "code_sha": task_sha,
                                "shape_key": task_shape, "params_json": params_json,
-                               "binding_sha": binding_sha(task_shape, params_json, task_sha, task_mv, task_sig)})
+                               "binding_sha": binding_sha(task_shape, params_json, task_sha, task_mv, task_sig),
+                               "contract_key": contract_key})
     return True
 
 
-def compiled_for(site: str, task_text: str, expected_binding_sha: str | None = None) -> dict | None:
+def compiled_for(site: str, task_text: str, expected_binding_sha: str | None = None,
+                 contract_key: str = "") -> dict | None:
     """An enabled HTTP replay for this exact task only while the compiled row still carries the current
     valid indexed binding exactly: shape key, params, script hash, binding map version and answer signature.
     With expected_binding_sha, a row for any other binding is invisible to a replay that started earlier."""
@@ -896,8 +903,9 @@ def compiled_for(site: str, task_text: str, expected_binding_sha: str | None = N
                   "FROM compiled x JOIN task_index t ON t.site=x.site AND t.task_key=x.task_key "
                   "JOIN shapes s ON s.site=t.site AND s.shape_key=t.shape_key "
                   "LEFT JOIN active a ON a.site=t.site "
-                  "WHERE x.site=? AND x.task_key=? AND t.task_text=t.task_key AND x.disabled=0",
-                  (site, _task_key(task_text))).fetchone()
+                  "WHERE x.site=? AND x.task_key=? AND t.task_text=? AND COALESCE(x.contract_key, '')=? "
+                  "AND COALESCE(t.contract_key, '')=? AND x.disabled=0",
+                  (site, _task_key(task_text), _task_key(task_text), contract_key, contract_key)).fetchone()
     if not r:
         return None
     (entry_json, uses, compiled_sha, compiled_shape, compiled_params, compiled_binding, compiled_mv,
@@ -920,13 +928,13 @@ def compiled_for(site: str, task_text: str, expected_binding_sha: str | None = N
 
 @_retry
 def compiled_used(site: str, task_text: str, canary: bool | None = None,
-                  expected_binding_sha: str | None = None) -> bool:
+                  expected_binding_sha: str | None = None, contract_key: str = "") -> bool:
     """canary None = plain use; True = canary agreed; False = canary disagreed (disables the row).
     With expected_binding_sha the counters never move a row installed by a concurrent rebind."""
     col = {None: "uses = uses + 1", True: "uses = uses + 1, canary_ok = canary_ok + 1",
            False: "canary_fail = canary_fail + 1, disabled = 1"}[canary]
-    q = f"UPDATE compiled SET {col} WHERE site=? AND task_key=?"
-    params = [site, _task_key(task_text)]
+    q = f"UPDATE compiled SET {col} WHERE site=? AND task_key=? AND COALESCE(contract_key, '')=?"
+    params = [site, _task_key(task_text), contract_key]
     if expected_binding_sha is not None:
         q += " AND binding_sha=?"
         params.append(expected_binding_sha)

@@ -1753,9 +1753,26 @@ def run_in_browser(browser, run, session_ctx=None, session_page=None, keep_open=
             except Exception:  # noqa: BLE001
                 return False
 
+        def _network_response_result(response):
+            """Detached JSON/text data returned to the script; trusted evidence is captured only by the listener."""
+            try:
+                raw = response.body() or b""
+            except Exception as e:  # noqa: BLE001
+                raise RuntimeError(f"NETWORK_JSON: response body could not be read: {type(e).__name__}") from e
+            truncated = len(raw) > NETWORK_JSON_MAX_BODY_BYTES
+            text = raw[:NETWORK_JSON_MAX_BODY_BYTES].decode("utf-8", errors="replace")
+            if truncated:
+                return text
+            try:
+                return json.loads(text)
+            except (TypeError, ValueError):
+                return text
+
         def _network_json_impl(active_page, url_contains=None, action=None, timeout_ms=10000):
-            """Return a captured same-site JSON body, optionally after running an action that triggers it."""
+            """Return a same-site JSON body, optionally after running an action that triggers it."""
             _note_call("rt", "network_json")  # a same-site read of the page's own fetched data
+            if active_page is not page:
+                raise ValueError("UNTRUSTED_PAGE_OBJECT")
             if action is not None and not callable(action):
                 raise RuntimeError("NETWORK_JSON: action must be callable")
             needle = str(url_contains or "").casefold()
@@ -1764,15 +1781,14 @@ def run_in_browser(browser, run, session_ctx=None, session_page=None, keep_open=
                 for entry in reversed(network_entries):
                     if not needle or needle in str(entry.get("url") or "").casefold():
                         return _network_entry_result(entry)
-            with active_page.expect_response(
+            # The wait is bound to the runtime-owned page, never to a caller-supplied stand-in.  The listener
+            # alone writes network_entries; this helper only returns the body it observed to the script.
+            with page.expect_response(
                     lambda response: _network_response_matches(response, url_contains),
                     timeout=timeout_ms) as waiting:
                 if action is not None:
                     action()
-            entry = _capture_network_response(waiting.value)
-            if entry is None:
-                raise RuntimeError("NETWORK_JSON: matching response was not captured within the evidence bounds")
-            return _network_entry_result(entry)
+            return _network_response_result(waiting.value)
 
         _dl_finish()  # a fresh, empty download sandbox per run
         run_globals = getattr(run, "__globals__", globals())

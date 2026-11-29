@@ -36,6 +36,7 @@ import time
 import unicodedata
 import urllib.parse
 from collections import Counter
+from collections.abc import Callable
 from concurrent.futures import FIRST_COMPLETED, Future, ThreadPoolExecutor, wait
 from pathlib import Path
 from urllib.parse import urlparse
@@ -908,7 +909,7 @@ def grounding(res: dict, site: str, spec: contract.StepSpec | None = None) -> st
         attribute_values=res.get("final_attributes"), attribute_details=res.get("final_attribute_details"),
         page_snapshots=res.get("page_snapshots"),
         page_snapshots_truncated=bool(res.get("page_snapshots_truncated")),
-        network_json=res.get("network_json"))
+        network_json=res.get("network_json"), allowed_host=auth.split(site)[0])
 
     def remember_notes() -> None:
         if notes:
@@ -920,7 +921,7 @@ def grounding(res: dict, site: str, spec: contract.StepSpec | None = None) -> st
             schema=schema, page_url=res.get("final_url"), attribute_values=res.get("final_attributes"),
             attribute_details=res.get("final_attribute_details"), page_snapshots=res.get("page_snapshots"),
             page_snapshots_truncated=bool(res.get("page_snapshots_truncated")),
-            network_json=res.get("network_json"), notes_out=notes)
+            network_json=res.get("network_json"), allowed_host=auth.split(site)[0], notes_out=notes)
         if why:
             return why
         remember_notes()
@@ -952,14 +953,15 @@ def grounding(res: dict, site: str, spec: contract.StepSpec | None = None) -> st
     return postcondition_error()
 
 
-def apply_quote(res: dict, vj: dict) -> None:
+def apply_quote(res: dict, vj: dict, schema: dict | None = None) -> str | None:
     """A passing verdict's verbatim quote becomes the answer (tighter than the script's return). Structured answers:
-    each quoted field replaces its value only if the quote is itself grounded (page text or a recorded download)."""
+    each quoted field replaces its value only if the quote is itself grounded (page text or a recorded download).
+    The post-quote object is schema-coerced and type-validated before acceptance/indexing."""
     if res.get("computation") is not None:
-        return  # the deterministic computation, not a page quote, is the canonical answer
+        return None  # the deterministic computation, not a page quote, is the canonical answer
     ans = res.get("answer")
     if isinstance(ans, list):
-        return  # a record list is already the grounded answer; one scalar quote must not overwrite it
+        return None  # a record list is already the grounded answer; one scalar quote must not overwrite it
     if isinstance(ans, dict):
         q = vj.get("answer_fields")
         if isinstance(q, dict):
@@ -969,12 +971,16 @@ def apply_quote(res: dict, vj: dict) -> None:
                 if k in new and isinstance(v, str) and v.strip() and _grounded(v.strip(), res, page, dl):
                     new[k] = v.strip()
             res["answer"] = new
-        return
+        if schema is not None:
+            contract.coerce_records_schema_types(res["answer"], schema)
+            return contract.validate_schema_types(res["answer"], schema)
+        return None
     span = vj.get("answer_span")
     span = span.strip() if isinstance(span, str) else ""
     page, dl = fold(page_text(res)), download_values(res)
     if span and _grounded(span, res, page, dl):
         res["answer"] = span
+    return None
 
 
 URL_LIT = re.compile(r"https?://[^\s'\"\)]+")
@@ -1522,12 +1528,20 @@ class LeafDeadline(Exception):
     """The caller's run deadline passed: start no new model call or script run (solve_script abstains)."""
 
 
-# Absolute time.monotonic() deadline of the solve_script on this thread (None = unbounded).
-_LEAF_DEADLINE: contextvars.ContextVar[float | None] = contextvars.ContextVar("atlas_leaf_deadline", default=None)
+# Absolute time.monotonic() deadline of the solve_script on this thread, or a zero-arg callable returning
+# the caller's current absolute deadline (None = unbounded).  Callables are evaluated at every check so an
+# engine extension is visible to sibling leaves already running.
+_LEAF_DEADLINE: contextvars.ContextVar[float | Callable[[], float] | None] = contextvars.ContextVar(
+    "atlas_leaf_deadline", default=None)
+
+
+def _leaf_deadline_value() -> float | None:
+    deadline = _LEAF_DEADLINE.get()
+    return deadline() if callable(deadline) else deadline
 
 
 def _check_deadline(what: str) -> None:
-    deadline = _LEAF_DEADLINE.get()
+    deadline = _leaf_deadline_value()
     if deadline is not None and time.monotonic() >= deadline:
         raise LeafDeadline(f"deadline passed before {what}")
 
@@ -1535,7 +1549,7 @@ def _check_deadline(what: str) -> None:
 def _llm(model: str, system: str, user: str, *, what: str, **kw) -> dict:
     """llm.call that never starts past the leaf deadline and hands that deadline to the call's own retries."""
     _check_deadline(what)
-    deadline = _LEAF_DEADLINE.get()
+    deadline = _leaf_deadline_value()
     if deadline is not None:
         kw["deadline"] = deadline  # only when set: keeps llm.call test doubles without a deadline kwarg working
     return llm.call(model, system, user, **kw)
@@ -2060,9 +2074,9 @@ def exact_binding_sha(entry: dict) -> str:
 
 def maybe_compile(site: str, task_text: str, path: str, res: dict, wait: bool = False,
                   params: dict | None = None, code_sha: str | None = None,
-                  binding: dict | None = None) -> None:
+                  binding: dict | None = None, contract_key: str = "") -> None:
     """After a browser run that passed the reuse checks: try to compile an HTTP replay, off the task's clock."""
-    if store.compiled_for(site, task_text) or not isinstance(res.get("answer"), str) or res.get("downloads") \
+    if store.compiled_for(site, task_text, **({"contract_key": contract_key} if contract_key else {})) or not isinstance(res.get("answer"), str) or res.get("downloads") \
             or res.get("evidence") or res.get("computation"):
         return  # HTTP replay cannot reproduce multi-page evidence capture or deterministic recomputation
 
@@ -2071,7 +2085,8 @@ def maybe_compile(site: str, task_text: str, path: str, res: dict, wait: bool = 
             entry, why = compiled.build(_code_of(path), res.get("final_url") or "", str(res.get("answer") or ""),
                                         requests=res.get("requests"), params=params)
             if entry:
-                store.save_compiled(site, task_text, entry, expected_code_sha=code_sha, expected_binding=binding)
+                store.save_compiled(site, task_text, entry, expected_code_sha=code_sha, expected_binding=binding,
+                                   **({"contract_key": contract_key} if contract_key else {}))
         except Exception:  # noqa: BLE001 - compiling is an optimisation; a failure leaves the browser path
             pass
     th = threading.Thread(target=work)
@@ -2082,6 +2097,8 @@ def maybe_compile(site: str, task_text: str, path: str, res: dict, wait: bool = 
 
 
 def _http_replay(task, site, m, ix, out, tick, spec: contract.StepSpec | None = None, audit=None):
+    contract_key = contract.output_contract_key(spec) if spec is not None else ""
+    contract_kwargs = {"contract_key": contract_key} if contract_key else {}
     """Exact repeat over plain HTTP. Returns an accepted result, or None (browser path follows). Every
     CANARY_EVERY-th use also runs the browser: out["canary"] is set and the caller compares the answers."""
     if spec is not None and (spec.postcondition or {}).get("require_side_effect"):
@@ -2089,7 +2106,7 @@ def _http_replay(task, site, m, ix, out, tick, spec: contract.StepSpec | None = 
     if contract_requires_evidence(ix.get("answer_sig") or {}):
         return None  # HTTP replay cannot reproduce live evidence capture or deterministic recomputation
     expected_sha = exact_binding_sha(ix)
-    cx = store.compiled_for(site, task["task"], expected_binding_sha=expected_sha)
+    cx = store.compiled_for(site, task["task"], expected_binding_sha=expected_sha, **contract_kwargs)
     if not cx:
         return None
     t = time.perf_counter()
@@ -2107,7 +2124,7 @@ def _http_replay(task, site, m, ix, out, tick, spec: contract.StepSpec | None = 
     if (cx["uses"] + 1) % compiled.CANARY_EVERY == 0:
         out["canary"], out["canary_answer"] = False, res["answer"]
         return None
-    store.compiled_used(site, task["task"], expected_binding_sha=expected_sha)
+    store.compiled_used(site, task["task"], expected_binding_sha=expected_sha, **contract_kwargs)
     out["last_run"] = res
     return res
 
@@ -2253,8 +2270,8 @@ def patch_repair(task: dict, site: str, m: dict | None, entry: dict, params: dic
     if vj.get("verdict") != "pass":
         errs.append(f"patched run: verifier: {vj.get('reason', 'fail')}")
         return None
-    apply_quote(res2, vj)
-    bad = verified_sig_check(entry, res2["answer"], exact=shared)
+    schema_bad = apply_quote(res2, vj, schema=(spec.output_schema if spec is not None else None))
+    bad = schema_bad or verified_sig_check(entry, res2["answer"], exact=shared)
     if bad is not None:
         errs.append(f"patched run: {bad}")
         return None
@@ -2291,7 +2308,7 @@ DIVERSE = ("\n\nYou are one of two writers working on this task at the same time
 
 
 def solve_script(task: dict, model: str, max_writes: int = 3, verify_model: str | None = None, reuse: bool = False,
-                 legacy: bool = True, deadline: float | None = None) -> dict:
+                 legacy: bool = True, deadline: float | Callable[[], float] | None = None) -> dict:
     """reuse=True: exact repeat (0 calls) -> same shape (match + verify) -> write. legacy=False skips scripts saved
     before shapes existed (keyed by task text only). out["timing_s"] has seconds per phase.
 
@@ -2319,6 +2336,8 @@ def _solve_script(task: dict, model: str, max_writes: int, verify_model: str | N
                   box: dict) -> dict:
     t0 = time.perf_counter()
     spec = contract.StepSpec.from_task(task)
+    exact_contract_key = contract.output_contract_key(spec)
+    exact_contract_kwargs = {"contract_key": exact_contract_key} if exact_contract_key else {}
     is_mutating = spec.effect_class != "read_only" or spec.task_kind == "mutate"
     side_effect_step = is_mutating
     stateful_step = bool(spec.session_id) or side_effect_step
@@ -2342,8 +2361,17 @@ def _solve_script(task: dict, model: str, max_writes: int, verify_model: str | N
         timing[phase] = round(timing.get(phase, 0.0) + time.perf_counter() - since, 3)
 
     def spend(r, phase):
-        out["llm_calls"] += 1
+        attempts = r.get("attempts", 1)
+        if isinstance(attempts, bool) or not isinstance(attempts, (int, float)) or attempts < 1:
+            attempts = 1
+        out["llm_calls"] += int(attempts)
         out["usd"] += r["usd"]
+        try:
+            held = float(r.get("usd_reserved") or 0.0)
+        except (TypeError, ValueError):
+            held = 0.0
+        if held > 0:
+            out["usd_held"] = round(out.get("usd_held", 0.0) + held, 6)
         out["llm_s"] += r["latency_s"]
         timing[phase] = round(timing.get(phase, 0.0) + r["latency_s"], 3)
 
@@ -2490,7 +2518,8 @@ def _solve_script(task: dict, model: str, max_writes: int, verify_model: str | N
                     base_sig = dict(parent_sig)
                 accepted_sig = answer_contract_sig(base_sig, res)
                 accepted_sig["_start_url"] = start or ""
-                indexed = store.index_task(site, task["task"], entry["key"], params or {}, accepted_sig, **expected)
+                indexed = store.index_task(site, task["task"], entry["key"], params or {}, accepted_sig, **expected,
+                                        **exact_contract_kwargs)
                 if indexed is False:
                     out["errors"].append("not indexed: the shape changed while this task was being solved")
         tick("store", t)
@@ -2571,8 +2600,8 @@ def _solve_script(task: dict, model: str, max_writes: int, verify_model: str | N
             vj = _verify(task, res, verify_model or model, spend, out, f"intent {mode}")
             bad = None
             if vj.get("verdict") == "pass":
-                apply_quote(res, vj)
-                bad = verified_sig_check(entry, res["answer"], exact=(mode == "host"))
+                bad = apply_quote(res, vj, schema=(spec.output_schema if spec is not None else None)) or verified_sig_check(
+                    entry, res["answer"], exact=(mode == "host"))
             if vj.get("verdict") == "pass" and bad is None:
                 if mode == "host":  # retargeted + verified: save it under the new host, alive across re-maps
                     sig = answer_contract_sig({**answer_sig(res["answer"]), "fix": answer_fix(raw, res["answer"])}, res)
@@ -2654,7 +2683,7 @@ def _solve_script(task: dict, model: str, max_writes: int, verify_model: str | N
         reuse = False
     if reuse and (m or mapless_live):
         t = time.perf_counter()
-        ix = store.indexed_task(site, task["task"])
+        ix = store.indexed_task(site, task["task"], **exact_contract_kwargs)
         tick("reuse_lookup", t)
         if ix:
             stored_start = (ix.get("answer_sig") or {}).get("_start_url")
@@ -2683,17 +2712,20 @@ def _solve_script(task: dict, model: str, max_writes: int, verify_model: str | N
                 if why is None:
                     # As on a first write and a shape reuse: the verifier's verbatim quote is the answer. Without
                     # this an exact repeat returned the script's raw '1.8-metre' where the verified run gave '1.8m'.
-                    apply_quote(res, vj)
+                    schema_bad = apply_quote(res, vj, schema=(spec.output_schema if spec is not None else None))
+                    if schema_bad is not None:
+                        why = schema_bad
                 if why is None:
                     why = verified_sig_check(ix, res["answer"], exact=True)
             if why is None:
                 if out.get("canary") is not None:  # the browser checked a compiled HTTP replay
                     agree = compiled.same_answer(out.pop("canary_answer"), res["answer"])
-                    store.compiled_used(site, task["task"], agree, expected_binding_sha=exact_binding_sha(ix))
+                    store.compiled_used(site, task["task"], agree, expected_binding_sha=exact_binding_sha(ix),
+                                        **exact_contract_kwargs)
                     out["canary"] = agree
                 elif HTTP_ON() and not always_verify and not stateful_step:
                     maybe_compile(site, task["task"], ix["path"], res, params=ix["params"],
-                                  code_sha=ix.get("shape_code_sha"), binding=compile_binding(ix))
+                                  code_sha=ix.get("shape_code_sha"), binding=compile_binding(ix), contract_key=exact_contract_key)
                 return accept(res, "exact", ix, ix["params"], index=False)
             store.shape_used(site, ix["key"], False)
             out["errors"].append(f"exact replay refused: {why}")
@@ -2703,7 +2735,7 @@ def _solve_script(task: dict, model: str, max_writes: int, verify_model: str | N
             got = try_patch(ix, ix["params"], res, why)
             if got is not None:
                 return got
-        elif legacy and not skip_reuse and spec.task_kind == "extract_value" and not spec.postcondition:
+        elif legacy and not exact_contract_key and not skip_reuse and spec.task_kind == "extract_value" and not spec.postcondition:
             hit = store.verified_script(site, task["task"])
             if hit and Path(hit).exists():
                 res = run(hit)
@@ -2764,8 +2796,8 @@ def _solve_script(task: dict, model: str, max_writes: int, verify_model: str | N
                     vj = _verify(task, res, verify_model or model, spend, out, "shape")
                     bad = None
                     if vj.get("verdict") == "pass":
-                        apply_quote(res, vj)
-                        bad = verified_sig_check(hit, res["answer"], exact=False)
+                        bad = apply_quote(res, vj, schema=(spec.output_schema if spec is not None else None)) or verified_sig_check(
+                            hit, res["answer"], exact=False)
                     if vj.get("verdict") == "pass" and bad is None:
                         if spec_write is not None:
                             out["spec"]["write_used"] = False
@@ -2841,7 +2873,11 @@ def _solve_script(task: dict, model: str, max_writes: int, verify_model: str | N
             if vj.get("verdict") == "pass":
                 # The verifier's quote is the answer when it is verbatim on the page (tighter than what the script
                 # returned); otherwise keep the script's grounded answer.
-                apply_quote(res, vj)
+                schema_bad = apply_quote(res, vj, schema=(spec.output_schema if spec is not None else None))
+                if schema_bad is not None:
+                    vj = {**vj, "verdict": "fail", "reason": schema_bad}
+                if vj.get("verdict") != "pass":
+                    return "retry", f"verifier: {vj.get('reason', 'fail')}. Next: {vj.get('next', '')}"
                 if skip_reuse:
                     return "accept", accept(res, None, None, {**fixed, **params}, finalize=finalize, index=False)
                 t = time.perf_counter()
@@ -2958,16 +2994,18 @@ def _solve_script(task: dict, model: str, max_writes: int, verify_model: str | N
                         if vj.get("verdict") == "pass":
                             span = vj.get("answer_span")
                             refined = None
+                            schema_bad = None
                             if isinstance(candidate["answer"], dict):  # per-field quotes, each grounded
                                 refined = {**candidate}
-                                apply_quote(refined, vj)
+                                schema_bad = apply_quote(refined, vj, schema=(spec.output_schema if spec is not None else None))
                             elif isinstance(span, str):
                                 refined = {**candidate, "answer": span.strip()}
-                            if refined is not None and check_fallback(refined) is None:
+                            if refined is not None and schema_bad is None and check_fallback(refined) is None:
                                 candidate = refined
-                            out.update(answer=candidate["answer"], ok_run=True, verified=True,
-                                       last_run=candidate, fallback_answer=True)
-                            rung, outcome = 3, "fallback_answer"
+                            if locals().get("schema_bad") is None:
+                                out.update(answer=candidate["answer"], ok_run=True, verified=True,
+                                           last_run=candidate, fallback_answer=True)
+                                rung, outcome = 3, "fallback_answer"
                         else:
                             why = f"verifier: {vj.get('reason', 'fail')}"
                     if why is not None:
@@ -3050,7 +3088,8 @@ def _solve_script(task: dict, model: str, max_writes: int, verify_model: str | N
 
 def solve_step(spec: contract.StepSpec | dict, model: str, max_writes: int = 3,
                  verify_model: str | None = None, reuse: bool = True,
-                 legacy: bool = False, deadline: float | None = None) -> contract.ExecutionReceipt:
+                 legacy: bool = False,
+                 deadline: float | Callable[[], float] | None = None) -> contract.ExecutionReceipt:
     """Solve a Step/Skill Contract step and return its typed execution receipt.
 
     solve_script remains the plain-task API; this wrapper only normalizes the contract, forwards the

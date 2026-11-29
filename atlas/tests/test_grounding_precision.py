@@ -1,0 +1,151 @@
+"""Regression tests for precision fixes in grounding, exact reuse, accounting and deadlines."""
+import time
+
+from atlas import scriptgen as sg, store
+from atlas.contract import receipt_from_solve, validate_records_grounding, validate_value_grounding
+from test_contract_requests import SITE, TwoAttemptWorld
+
+
+def value_grounded(value, **kw):
+    page_text = kw.pop("page_text_folded", "")
+    return validate_value_grounding(value, page_text, **kw)
+
+
+def test_earlier_page_snapshots_are_limited_to_the_allowed_host():
+    snapshots = [{"url": "https://evil.test/offsite", "title": "", "text": "secret 42", "links": []}]
+    grounded, _note = value_grounded(
+        "42", page_url="https://site.test/final", page_snapshots=snapshots, allowed_host="site.test")
+    assert not grounded
+    snapshots[0]["url"] = "https://site.test/earlier"
+    grounded, note = value_grounded(
+        "42", page_url="https://site.test/final", page_snapshots=snapshots, allowed_host="site.test")
+    assert grounded and "https://site.test/earlier" in (note or "")
+
+
+def test_numeric_scalars_are_compared_as_whole_currency_aware_values():
+    network = [{"url": "https://site.test/api", "status": 200, "json": {"quantity": 1e-5}}]
+    grounded, _ = value_grounded("1", page_url="https://site.test/page", network_json=network)
+    assert not grounded
+    grounded, _ = value_grounded("1e-5", page_url="https://site.test/page", network_json=network)
+    assert grounded
+
+    assert not value_grounded("5", page_text_folded="ratio .5", page_url="https://site.test/page")[0]
+    assert value_grounded(".5", page_text_folded="ratio .5", page_url="https://site.test/page")[0]
+    assert not value_grounded("USD 12", page_text_folded="EUR 12", page_url="https://site.test/page")[0]
+    assert value_grounded("12", page_text_folded="EUR 12", page_url="https://site.test/page")[0]
+    assert value_grounded("USD -12", page_text_folded="charge -$12", page_url="https://site.test/page")[0]
+    assert not value_grounded("12", page_text_folded="charge -$12", page_url="https://site.test/page")[0]
+
+
+def test_href_grounding_compares_the_url_resolved_against_its_page():
+    links = [["Manual", "https://docs.test/manual"], ["SKU", "https://site.test/sku/AB"]]
+    common = {"final_links": links, "page_url": "https://site.test/start", "allowed_host": "site.test"}
+    assert not value_grounded("/manual", **common)[0]
+    assert not value_grounded("/sku/ab", **common)[0]
+    grounded, note = value_grounded("/sku/AB", **common)
+    assert grounded
+    assert 'captured href "https://site.test/sku/AB"' in (note or "")
+    grounded, _ = value_grounded("https://site.test/manual", final_links=[["M", "/manual#section"]], **{
+        k: v for k, v in common.items() if k != "final_links"})
+    assert grounded
+
+
+def test_verifier_answer_fields_are_coerced_and_validated_after_replacement():
+    res = {"answer": {"rating": 4.5}, "final_text": "rating 4.5", "final_links": [], "downloads": []}
+    vj = {"verdict": "pass", "answer_fields": {"rating": "4.5"}}
+    bad = sg.apply_quote(res, vj, schema={"properties": {"rating": {"type": "number"}}})
+    assert bad is None
+    assert res["answer"] == {"rating": 4.5}
+    assert isinstance(res["answer"]["rating"], float)
+
+    res = {"answer": {"rating": 4.5}, "final_text": "rating high", "final_links": [], "downloads": []}
+    vj = {"verdict": "pass", "answer_fields": {"rating": "high"}}
+    bad = sg.apply_quote(res, vj, schema={"properties": {"rating": {"type": "number"}}})
+    assert bad and "schema type number" in bad
+
+
+def test_persistent_exact_reuse_is_bound_to_the_output_contract(monkeypatch, tmp_path):
+    monkeypatch.setenv("ATLAS_HTTP", "0")
+    world = TwoAttemptWorld(monkeypatch, tmp_path, [{}])
+    store.conn().execute("INSERT INTO active(site, version, changed_at, reason) VALUES(?,?,?,?)",
+                         (SITE, 1, "now", "test")).connection.commit()
+    calls = 0
+    original = world.call
+
+    def counted(model, system, user, **kw):
+        nonlocal calls
+        calls += 1
+        got = original(model, system, user, **kw)
+        if system is sg.VERIFIER:
+            got["json"]["answer_span"] = ""  # no quote rewrite: an exact repeat is truly zero-call
+        return got
+
+    monkeypatch.setattr(sg.llm, "call", counted)
+    base = {"id": "t", "site": SITE, "start_url": f"https://{SITE}/",
+            "task": "What is the total on the service page?", "answer_format": "with the pound sign"}
+    first = sg.solve_script(dict(base), "fake", reuse=True)
+    assert first["verified"], first.get("errors")
+    after_first = calls
+
+    same = sg.solve_script(dict(base), "fake", reuse=True)
+    assert same["reuse"] == "exact", (same.get("errors"), same.get("match"), same.get("reuse"), same.get("verified"))
+    assert calls == after_first
+
+    changed = dict(base, answer_format="digits only")
+    different = sg.solve_script(changed, "fake", reuse=True)
+    assert different["reuse"] != "exact"
+    assert calls > after_first
+    assert different["verified"]
+
+
+def test_leaf_spend_counts_real_attempts_and_reports_held_reservations(monkeypatch, tmp_path):
+    class CostWorld(TwoAttemptWorld):
+        def call(self, model, system, user, **kw):
+            got = super().call(model, system, user, **kw)
+            if system is sg.VERIFIER:
+                got.update(usd=0.01, attempts=1)
+            else:
+                got.update(usd=0.02, attempts=2, usd_reserved=0.04)
+            return got
+
+    world = CostWorld(monkeypatch, tmp_path, [{}])
+    task = {"id": "t", "site": SITE, "start_url": f"https://{SITE}/", "task": "What is the total?"}
+    out = sg.solve_script(task, "fake")
+    assert world.executed == 1
+    assert out["llm_calls"] == 3
+    assert out["usd"] == 0.03
+    receipt = receipt_from_solve(task, out)
+    assert receipt.evidence["usd_held"] == 0.04
+
+
+def test_leaf_deadline_accepts_a_float(monkeypatch, tmp_path):
+    TwoAttemptWorld(monkeypatch, tmp_path, [{}])
+    task = {"id": "t", "site": SITE, "start_url": f"https://{SITE}/", "task": "What is the total?"}
+    out = sg.solve_script(task, "fake", deadline=time.monotonic() - 1)
+    assert out.get("deadline_expired") is True, out
+
+
+def test_leaf_deadline_callable_is_reevaluated(monkeypatch, tmp_path):
+    world = TwoAttemptWorld(monkeypatch, tmp_path, [{}])
+    current = [time.monotonic() + 30]
+    original = world.call
+
+    def refreshing_writer(model, system, user, **kw):
+        got = original(model, system, user, **kw)
+        if system is not sg.VERIFIER:
+            current[0] = time.monotonic() - 1
+        return got
+
+    monkeypatch.setattr(sg.llm, "call", refreshing_writer)
+    task = {"id": "t", "site": SITE, "start_url": f"https://{SITE}/", "task": "What is the total?"}
+    out = sg.solve_script(task, "fake", deadline=lambda: current[0])
+    assert out.get("deadline_expired") is True, out
+    assert any("deadline passed" in err for err in out["errors"])
+
+
+def test_structured_record_numeric_precision_is_whole_value_only():
+    why = validate_records_grounding(
+        [{"quantity": "1"}], "", page_url="https://site.test/page",
+        network_json=[{"url": "https://site.test/api", "status": 200, "json": {"quantity": 1e-5}}],
+        schema={"fields": ["quantity"]})
+    assert why and "not grounded" in why

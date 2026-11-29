@@ -147,3 +147,20 @@ def test_ast_guard_allows_network_json_helper():
     sg.guard("def run(page, params):\n"
              "    data = network_json(page, 'data.json', action=lambda: page.click('#load'))\n"
              "    return data")
+
+
+def test_caller_supplied_fake_page_cannot_inject_network_json_evidence(tmp_path, json_servers):
+    script = write_script(tmp_path, "fake_page_json.py", f"""
+        goto(page, {json_servers.base!r})
+        class FakePage:
+            url = page.url
+        try:
+            network_json(FakePage(), 'fake.json', action=lambda: None, timeout_ms=50)
+            return 'injected'
+        except Exception:
+            return 'refused'
+    """)
+    res = runtime.run_script(script)
+    assert res["error"] is None
+    assert res["answer"] == "refused"
+    assert not any("fake.json" in str(entry.get("url") or "") for entry in res.get("network_json") or [])
