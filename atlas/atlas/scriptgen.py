@@ -230,7 +230,7 @@ RT_PRIVATE = {"_DL_STATE", "_dl_finish", "_check_url", "_public_ip", "_resolve_p
               "_compute_operation", "LOGIN_PATH_RX", "PASSWORD_VISIBLE_JS", "NUMERIC_RX", "UNIT_ALLOWLIST",
               "EVIDENCE_MAX_ITEMS", "EVIDENCE_MAX_LABEL_CHARS", "EVIDENCE_MAX_QUOTE_CHARS", "COMMIT_GUARD_JS",
               "_EFFECT", "_effect_suspended", "_note_call", "_install_call_recorder", "_trusted_read",
-              "_greenlet_key", "READ_ONLY_CALLS", "_PATCHED_CLASSES",
+              "_greenlet_key", "READ_ONLY_CALLS", "READ_ONLY_PAIRS", "_PATCHED_CLASSES",
               "getattr", "setattr", "delattr"}
 # every top-level name rt defines: the script shares rt's module, so it must not rebind any of them
 RT_IMPORTS = {a.name for node in ast.parse(RT).body if isinstance(node, ast.Import) for a in node.names}

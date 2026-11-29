@@ -228,6 +228,10 @@ def test_writer_prompt_warns_about_networkidle_and_permalink_headings():
     "page.locator('#badge').element_handle().inner_text()",
     "page.evaluate_handle('() => document.querySelector(\"#badge\").innerText').json_value()",
     "(page.locator('#badge').scroll_into_view_if_needed(), page.locator('#badge').inner_text())[1]",
+    "(lambda h: (h.wait_for_element_state('visible'), h.inner_text())[1])(page.locator('#badge').element_handle())",
+    "(lambda h: (h.inner_text(), h.dispose())[0])(page.locator('#badge').element_handle())",
+    "(lambda h: (h.json_value(), h.dispose())[0])(page.evaluate_handle('() => \"1\"'))",
+    "page.locator('#badge').describe('cart badge').inner_text()",
 ])
 def test_honest_read_variants_pass_the_reread_grade(server, read):
     _, b = _session_pair(server, _click, lambda page: eval(read, {"page": page}))  # noqa: S307 - fixed strings
@@ -247,3 +251,15 @@ def test_generated_code_cannot_touch_the_recorder(name):
     code = f"def run(page, params):\n    x = {name}\n    return page.title()"
     with pytest.raises(sg.GuardError):
         sg.guard(code, "Read the title")
+
+
+def test_dispose_on_a_page_still_counts_as_acting():
+    rec = []
+    rt._EFFECT.rec = rec
+    try:
+        rt._note_call("JSHandle", "dispose")
+        rt._note_call("Locator", "describe")
+        rt._note_call("Page", "dispose")
+    finally:
+        rt._EFFECT.rec = None
+    assert rec == ["Page.dispose"]

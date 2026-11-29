@@ -61,6 +61,9 @@ is_detached is_closed viewport_size aria_snapshot cookies storage_state pages
 set_default_timeout set_default_navigation_timeout
 element_handle element_handles json_value as_element get_property get_properties scroll_into_view_if_needed
 """.split())
+# Read-only only on these classes (dispose on a Page or BrowserContext would not be).
+READ_ONLY_PAIRS = frozenset({"ElementHandle.wait_for_element_state", "ElementHandle.dispose", "JSHandle.dispose",
+                             "ElementHandle.owner_frame", "Locator.describe", "Locator.within"})
 # Route is not patched: the harness's own request routing calls route.fallback/continue_ during every run; a script
 # that installs a route is already recorded through Page.route / BrowserContext.route.
 _PATCHED_CLASSES = ("Page", "Frame", "Locator", "FrameLocator", "ElementHandle", "JSHandle", "Keyboard", "Mouse",
@@ -98,6 +101,8 @@ def _note_call(cls_name, name):
     if rec is None or name in READ_ONLY_CALLS or _EFFECT.__dict__.get("susp", {}).get(_greenlet_key()):
         return
     call = f"{cls_name}.{name}"
+    if call in READ_ONLY_PAIRS:
+        return
     if call not in rec and len(rec) < 40:
         rec.append(call)
 
