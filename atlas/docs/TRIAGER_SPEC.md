@@ -79,7 +79,9 @@ Proposed clean, disjoint module breakdown (ready for parallel Neon Swarm workers
 
 ### Key Design Decisions to Avoid Common Failure Modes
 
-1. **Deterministic Computation Tool (`compute`)**: LLMs frequently make subtle floating-point or multi-item sorting/sum mistakes (`57.31 - 54.86`, `537.99 / 306.99`, ranking 4 categories). Giving the triager a safe, AST-restricted arithmetic/sorting/aggregation tool (`sum`, `min`, `max`, `round`, `sorted`, arithmetic over extracted receipt values) eliminates silly math errors without overfitting to any domain!
+1. **Deterministic Computation Tool (`compute`)**: LLMs frequently make subtle floating-point or multi-item sorting/sum mistakes (differences of prices, ratios, ranking several groups). A safe, AST-restricted arithmetic/sorting/aggregation tool (`sum`, `min`, `max`, `round`, `sorted`, arithmetic over extracted receipt values) removes those errors without depending on any domain.
+
+> Claim discipline: `triager_eval_v1` was inspected while the harness was designed, so it is a **development set**. A headline accuracy claim needs a fresh, pre-registered set (see `AGENTS.md`).
 2. **Smart Map-Reuse vs Automap**:
    - Before calling any leaf step on host $H$, `site_registry.inspect_site(H)` reports: `mapped: bool`, `map_version`, `templates_summary`, `callable_actions_count`, `verified_shapes_count`.
    - If `mapped=True`, the triager reuses the existing map & actions immediately (0 mapping latency).
