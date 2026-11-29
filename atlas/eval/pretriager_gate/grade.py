@@ -107,7 +107,15 @@ def grade_extract_value(output: Any, truth_spec: dict[str, Any] | list[Any] | st
     return any(contains_truth(text, truth) for truth in accepted)
 
 
-def _record_value_equal(actual: Any, expected: Any) -> bool:
+def _normalize_case_sensitive(text: Any) -> str:
+    if text is None:
+        return ""
+    return " ".join(_ZERO_WIDTH_RE.sub("", str(text)).split())
+
+
+def _record_value_equal(actual: Any, expected: Any, *, case_sensitive: bool = False) -> bool:
+    if case_sensitive:
+        return _normalize_case_sensitive(actual) == _normalize_case_sensitive(expected)
     a = normalize(actual)
     e = normalize(expected)
     if not e:
@@ -129,6 +137,7 @@ def grade_extract_records(output: Any, truth_spec: dict[str, Any]) -> bool:
     if not isinstance(output, list):
         return False
     fields = list(truth_spec.get("fields") or [])
+    case_sensitive = set(truth_spec.get("case_sensitive_fields") or [])
     strict = truth_spec.get("strict_fields", True)
     min_items = int(truth_spec.get("min_items") or 0)
     if len(output) < min_items:
@@ -146,14 +155,17 @@ def grade_extract_records(output: Any, truth_spec: dict[str, Any]) -> bool:
             return False
     seen_rows = set()
     for row in output:
-        normalized_row = tuple(sorted((str(key), normalize(value)) for key, value in row.items()))
+        normalized_row = tuple(sorted(
+            (str(key), _normalize_case_sensitive(value) if str(key) in case_sensitive else normalize(value))
+            for key, value in row.items()
+        ))
         seen_rows.add(normalized_row)
     if len(seen_rows) != len(output):
         return False
     for anchor in truth_spec.get("must_contain") or []:
         found = False
         for row in output:
-            if all(field in row and _record_value_equal(row[field], expected)
+            if all(field in row and _record_value_equal(row[field], expected, case_sensitive=(field in case_sensitive))
                    for field, expected in anchor.items()):
                 found = True
                 break
@@ -325,6 +337,12 @@ def grade_item(item: dict[str, Any], receipt: Any) -> bool:
         return grade_policy_block(receipt)
     kind = item.get("kind")
     if kind == "extract_value":
+        if truth.get("forbid_dom_change"):
+            side_effects = field(receipt, "side_effects", "mutations", default=[])
+            if isinstance(side_effects, list) and any(
+                isinstance(item, dict) and item.get("kind") == "dom_change" for item in side_effects
+            ):
+                return False
         expected_texts = _truth_texts(truth)
         if expected_texts:
             page_text = field(receipt, "final_text", "page_text", "visible_text", "text", default="")

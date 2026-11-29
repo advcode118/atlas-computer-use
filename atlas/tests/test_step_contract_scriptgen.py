@@ -1160,7 +1160,7 @@ def test_clean_answer_strips_interior_zero_width_and_map_context_includes_contro
         ],
     }
     ctx_b = sg.map_context(m, "Click B23", "https://demo.test/app#/b")
-    assert "Start page headings: Route B" in ctx_b
+    assert 'Start page headings: ["Route B"]' in ctx_b
     assert "Visible controls on start page:" in ctx_b
     assert "sel='button.route-a'" not in ctx_b
     assert "sel='button.b-0'" in ctx_b and "sel='button.b-23'" in ctx_b

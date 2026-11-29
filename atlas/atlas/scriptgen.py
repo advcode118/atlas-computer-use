@@ -422,12 +422,16 @@ def map_context(m: dict, task_text: str, start_url: str) -> str:
         if sel:
             L.append("Form field selectors:")
             L += sel[:8]
-    start_norm = spa_url_key(start_url or "").rstrip("/")
+    def _page_match_key(u: str) -> str:
+        k = spa_url_key(u or "")
+        return k if "#" in k else k.rstrip("/")
+
+    start_norm = _page_match_key(start_url or "")
     if start_norm:
         start_headings = []
         ctrl_lines = []
         for p in m.get("pages", []):
-            if spa_url_key(p.get("url") or "").rstrip("/") == start_norm:
+            if _page_match_key(p.get("url") or "") == start_norm:
                 start_headings = [str(h).strip() for h in (p.get("headings") or [])[:24] if str(h).strip()]
                 for c in (p.get("controls") or [])[:24]:
                     if not isinstance(c, dict) or not c.get("sel"):
@@ -442,7 +446,7 @@ def map_context(m: dict, task_text: str, start_url: str) -> str:
                     ctrl_lines.append("  - " + " ".join(parts))
                 break
         if start_headings:
-            L.append("Start page headings: " + " | ".join(start_headings))
+            L.append("Start page headings: " + json.dumps(start_headings, ensure_ascii=False))
         if ctrl_lines:
             L.append("Visible controls on start page:")
             L += ctrl_lines

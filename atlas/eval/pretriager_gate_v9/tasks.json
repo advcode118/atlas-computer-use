@@ -344,6 +344,9 @@
         "token",
         "description"
       ],
+      "case_sensitive_fields": [
+        "token"
+      ],
       "min_items": 7,
       "max_items": 7,
       "strict_fields": true,
@@ -383,6 +386,9 @@
       "fields": [
         "token",
         "description"
+      ],
+      "case_sensitive_fields": [
+        "token"
       ],
       "min_items": 7,
       "max_items": 7,
@@ -1260,7 +1266,8 @@
           "max_chars": 77,
           "text_contains": [
             "Control the active tab with value and onValueChange. Go to Payment Account Info Payment Preferences Payment Manage your subscription plan, view invoices, and update your payment method."
-          ]
+          ],
+          "forbid_dom_change": true
         },
         "effect_class": "read_only",
         "start_url": "https://primereact.dev/docs/styled/components/tabs",
@@ -1354,7 +1361,8 @@
           "max_chars": 77,
           "text_contains": [
             "Control the active tab with value and onValueChange. Go to Payment Account Info Payment Preferences Payment Manage your subscription plan, view invoices, and update your payment method."
-          ]
+          ],
+          "forbid_dom_change": true
         },
         "effect_class": "read_only",
         "start_url": "https://primereact.dev/docs/styled/components/tabs",
@@ -1410,7 +1418,8 @@
           "max_chars": 3,
           "text_contains": [
             "Item One Item Two Item Three Two Configuration Direction horizontal"
-          ]
+          ],
+          "forbid_dom_change": true
         },
         "effect_class": "read_only",
         "start_url": "https://vuetifyjs.com/en/components/tabs/",

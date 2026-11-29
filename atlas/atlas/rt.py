@@ -723,31 +723,37 @@ ANSWER_AROUND_JS = r"""(ans) => {
 
 PAGE_TEXT_JS = r"""() => {
   const root = document.querySelector("main") || document.body;
-  const cvAuto = [];
-  for (const el of document.querySelectorAll("*")) {
-    if (getComputedStyle(el).contentVisibility === "auto") {
-      cvAuto.push([el, el.style.contentVisibility]);
-      el.style.contentVisibility = "visible";
-    }
-  }
-  let raw = "", all = "", headings = [];
-  try {
-    raw = root ? (root.innerText || root.textContent || "") : "";
-    all = document.body ? (document.body.innerText || document.body.textContent || "") : "";
-    headings = Array.from(document.querySelectorAll("h1, h2, h3, h4, h5, h6")).slice(0, 400).map((node) => {
-      return (node.innerText || node.textContent || "").replace(/\s+/g, " ").trim().slice(0, 160);
-    }).filter(Boolean);
-  } finally {
-    for (const [el, prev] of cvAuto) {
-      el.style.contentVisibility = prev;
-    }
-  }
   const clean = (s) => (s || "").replace(/\s+/g, " ").trim();
   const vis = (el) => {
     const r = el.getBoundingClientRect();
     const cs = getComputedStyle(el);
-    return r.width > 0 && r.height > 0 && cs.visibility !== "hidden" && cs.display !== "none";
+    return r.width > 0 && r.height > 0 && cs.visibility !== "hidden" && cs.display !== "none" && cs.contentVisibility !== "hidden";
   };
+  const cvAuto = [];
+  for (const el of document.querySelectorAll("*")) {
+    if (getComputedStyle(el).contentVisibility === "auto") {
+      cvAuto.push([el, el.hasAttribute("style"), el.getAttribute("style")]);
+      el.style.setProperty("content-visibility", "visible", "important");
+    }
+  }
+  let raw = "", all = "", headings = [];
+  try {
+    raw = root ? (root.innerText || "") : "";
+    all = document.body ? (document.body.innerText || "") : "";
+    headings = Array.from(document.querySelectorAll("h1, h2, h3, h4, h5, h6"))
+      .filter(vis)
+      .slice(0, 400)
+      .map((node) => clean(node.innerText || "").slice(0, 160))
+      .filter(Boolean);
+  } finally {
+    for (const [el, hadAttr, prevAttr] of cvAuto) {
+      if (hadAttr) {
+        el.setAttribute("style", prevAttr || "");
+      } else {
+        el.removeAttribute("style");
+      }
+    }
+  }
   const inputs = [];
   for (const el of (root || document).querySelectorAll("input, textarea, select")) {
     if (inputs.length >= 40) break;
