@@ -404,3 +404,71 @@ def test_lock_wait_shrinks_the_attempt_http_timeout(monkeypatch, tmp_path):
     monkeypatch.setattr(llm.httpx, "post", post)
     llm.call("gpt-6-luna", "", "json", max_out=1, retries=0, timeout=240, deadline=clock.now + 10)
     assert seen == [6]
+
+
+def test_callable_deadline_is_reevaluated_for_retry_timeout_caps(monkeypatch, tmp_path):
+    clock = _clocked(monkeypatch, tmp_path)
+    posts = []
+
+    class ServerError:
+        status_code = 503
+        text = "unavailable"
+
+    def post(*a, **k):
+        posts.append(k["timeout"])
+        clock.now += 4
+        return ServerError()
+
+    monkeypatch.setattr(llm.httpx, "post", post)
+    end = clock.now + 10
+    with pytest.raises(llm.CallFailed):
+        llm.call("gpt-6-luna", "", "json", max_out=10, retries=2, timeout=240, deadline=lambda: end)
+    assert posts == [10, 1]
+
+
+def _claude_stream(cost=0.01):
+    return [
+        {"type": "system", "subtype": "init", "apiKeySource": "none", "model": "claude-sonnet-5-5"},
+        {"type": "result", "is_error": False, "result": '{"a": 1}', "total_cost_usd": cost,
+         "duration_ms": 100, "duration_api_ms": 100, "modelUsage": {"claude-sonnet-5-5": {}}},
+    ]
+
+
+def _fake_claude(monkeypatch, tmp_path):
+    import shutil
+    import subprocess
+    monkeypatch.setattr(llm, "CLAUDE_LEDGER", tmp_path / "claude.json")
+    monkeypatch.setattr(llm, "LEDGER", tmp_path / "openai.json")
+    monkeypatch.setattr(llm, "_auth_ok", [{"authMethod": "oauth_token", "_checked_epoch": llm.time.time()}])
+    monkeypatch.setattr(shutil, "which", lambda name: "/usr/bin/claude")
+    seen = []
+
+    def run(cmd, **kw):
+        seen.append(cmd)
+        out = "\n".join(json.dumps(e) for e in _claude_stream())
+        return subprocess.CompletedProcess(cmd, 0, stdout=out, stderr="")
+
+    monkeypatch.setattr(subprocess, "run", run)
+    return seen
+
+
+def test_claude_call_reserves_allowance_passes_budget_flag_and_settles(monkeypatch, tmp_path):
+    seen = _fake_claude(monkeypatch, tmp_path)
+    monkeypatch.setenv("ATLAS_CLAUDE_CALL_ALLOWANCE_USD", "0.25")
+    out = llm.claude_call("claude-sonnet", "sys", "hi")
+    assert out["json"] == {"a": 1}
+    call = seen[-1]
+    assert call[call.index("--max-budget-usd") + 1] == "0.25"
+    led = json.loads(llm.CLAUDE_LEDGER.read_text())
+    assert led["reservations"] == {} and led["calls"] == 1 and led["usd"] == 0.01
+    assert led["log"][0]["reserved_usd"] == 0.25
+
+
+def test_claude_reservation_counts_against_cap_before_launch(monkeypatch, tmp_path):
+    _fake_claude(monkeypatch, tmp_path)
+    monkeypatch.setattr(llm, "CLAUDE_CAP_USD", 0.50)
+    monkeypatch.setenv("ATLAS_CLAUDE_CALL_ALLOWANCE_USD", "0.50")
+    llm.CLAUDE_LEDGER.parent.mkdir(parents=True, exist_ok=True)
+    llm.CLAUDE_LEDGER.write_text(json.dumps({"usd": 0.01, "calls": 0, "reservations": {}}), encoding="utf-8")
+    with pytest.raises(llm.BudgetExceeded, match="allowance"):
+        llm.claude_call("claude-sonnet", "sys", "hi")

@@ -410,29 +410,41 @@ def _schema_fields(schema: dict) -> tuple[list[str] | None, str | None]:
 def schema_field_types(schema: dict | None) -> dict[str, str]:
     """Declared scalar types per record field.
 
-    The triager's compact schema uses ``field_types`` (or ``types``); JSON-schema-shaped callers may use
-    ``properties`` either at the top level or under ``items``. Unknown or malformed entries simply grant no
-    type-based grounding exception.
+    The triager's compact schema may be ``{"stock_count": "int"}`` directly, or use ``field_types``/``types``;
+    JSON-schema-shaped callers may use ``properties`` either at the top level or under ``items``. Unknown or
+    malformed entries simply grant no type-based grounding exception.
     """
     if not isinstance(schema, dict):
         return {}
     out: dict[str, str] = {}
+    aliases = {"int": "integer", "float": "number", "double": "number", "decimal": "number",
+               "bool": "boolean", "str": "string"}
+    valid = {"string", "number", "integer", "boolean"}
 
-    def note(name: Any, value: Any, replace: bool = False) -> None:
+    def canonical(value: Any) -> str | None:
         if isinstance(value, dict):
             value = value.get("type")
-        if not isinstance(name, str) or not name.strip() or not isinstance(value, str):
-            return
-        name = name.strip()
-        kind = value.strip().casefold()
-        if kind in {"string", "number", "integer", "boolean"} and (replace or name not in out):
-            out[name] = kind
+        if not isinstance(value, str):
+            return None
+        kind = aliases.get(value.strip().casefold(), value.strip().casefold())
+        return kind if kind in valid else None
+
+    def note(name: Any, value: Any, replace: bool = False) -> None:
+        kind = canonical(value)
+        if isinstance(name, str) and name.strip() and kind and (replace or name.strip() not in out):
+            out[name.strip()] = kind
 
     for key in ("field_types", "types"):
         raw = schema.get(key)
         if isinstance(raw, dict):
             for name, value in raw.items():
                 note(name, value, replace=True)
+    known = {"field_types", "types", "properties", "items", "fields", "strict_fields", "min_items", "max_items"}
+    if schema and not (set(schema) & known):
+        compact = {name.strip(): kind for name, value in schema.items()
+                   if isinstance(name, str) and name.strip() and (kind := canonical(value))}
+        if len(compact) == len(schema):
+            out.update(compact)
     containers = [schema]
     if isinstance(schema.get("items"), dict):
         containers.append(schema["items"])
@@ -531,27 +543,66 @@ class _NumericValue:
     currency: str | None = None
 
 
+_DOLLAR_UNSPECIFIED = "<dollar>"
+# ISO codes whose unit is a dollar. A bare "$" means only "some dollar currency": it is not evidence for USD in
+# particular, but it is compatible with an explicit dollar code nearby.
+_DOLLAR_ISO = frozenset(
+    "AUD BBD BMD BND BSD BZD CAD FJD GYD HKD JMD KYD LRD NAD NZD SBD SGD TTD TWD USD XCD ZWL".split()
+)
+
+
 def _canonical_currency(value: Any) -> str | None:
     if not isinstance(value, str) or not value.strip():
         return None
     text = value.strip()
     upper = text.upper()
-    aliases = {"$": "USD", "£": "GBP", "€": "EUR", "¥": "JPY"}
+    if text == "$":
+        return _DOLLAR_UNSPECIFIED
+    aliases = {"£": "GBP", "€": "EUR", "¥": "JPY"}
     if text in aliases:
         return aliases[text]
     return upper if upper in _CURRENCY_ISO else text
 
 
 def _currency_compatible(required: str | None, found: str | None) -> bool:
-    """A currency-carrying answer needs the same currency; a bare number may meet any currency-marked number."""
-    return required is None or (found is not None and required == found)
+    """A bare number may meet any currency-marked number. A bare "$" is an unspecified dollar, not USD."""
+    if required is None:
+        return True
+    if found is None:
+        return False
+    if required == found:
+        return True
+    if required == _DOLLAR_UNSPECIFIED:
+        return found in _DOLLAR_ISO
+    if found == _DOLLAR_UNSPECIFIED:
+        return required in _DOLLAR_ISO
+    return False
 
 
-def _numeric_from_match(match) -> _NumericValue | None:
+def _leading_iso_before(match) -> str | None:
+    """An ISO code immediately beside a symbol-led numeric token (``CAD $12``)."""
+    before = match.string[:match.start()]
+    lead = re.search(r"(?<![A-Za-z0-9_])([A-Za-z]{3})\s+$", before)
+    if lead and lead.group(1).upper() in _CURRENCY_ISO:
+        return lead.group(1)
+    return None
+
+
+def _numeric_from_match(match, leading_iso: str | None = None) -> _NumericValue | None:
     prefix = match.group("prefix_currency")
     suffix = match.group("suffix_currency")
-    if prefix and suffix:  # one scalar carries at most one currency
-        return None
+    lead = leading_iso or _leading_iso_before(match)
+    markers = [x for x in (lead, prefix, suffix) if x]
+    iso_markers = [x for x in markers if x.upper() in _CURRENCY_ISO]
+    symbol_markers = [x for x in markers if x.upper() not in _CURRENCY_ISO]
+    if len(iso_markers) > 1 or len(symbol_markers) > 1 or len(markers) > 2:
+        return None  # one scalar carries at most one ISO code and one symbol
+    if iso_markers:
+        currency = iso_markers[0].upper()  # an explicit ISO code beside the number takes precedence
+    elif symbol_markers:
+        currency = _canonical_currency(symbol_markers[0])
+    else:
+        currency = None
     signs = [x for x in (match.group("sign_before_currency"), match.group("sign_after_currency"),
                          match.group("sign_only")) if x]
     if len(signs) > 1:
@@ -565,15 +616,23 @@ def _numeric_from_match(match) -> _NumericValue | None:
     if not value.is_finite():
         return None
     mantissa = re.split(r"[eE]", digits, maxsplit=1)[0]
-    return _NumericValue(value, "." in mantissa, _canonical_currency(prefix or suffix))
+    return _NumericValue(value, "." in mantissa, currency)
 
 
 def _parse_numeric_value(text: Any) -> _NumericValue | None:
     """The complete numeric scalar in `text`, including sign, exponent/leading point and any currency."""
     if isinstance(text, bool) or not isinstance(text, (str, int, float)):
         return None
-    match = _NUMBER_TOKEN_RE.fullmatch(str(text).strip())
-    return _numeric_from_match(match) if match else None
+    scalar = str(text).strip()
+    match = _NUMBER_TOKEN_RE.fullmatch(scalar)
+    if match:
+        return _numeric_from_match(match)
+    lead = re.fullmatch(r"([A-Za-z]{3})\s+(.+)", scalar, re.S)
+    if lead and lead.group(1).upper() in _CURRENCY_ISO:
+        nested = _NUMBER_TOKEN_RE.fullmatch(lead.group(2).strip())
+        if nested:
+            return _numeric_from_match(nested, leading_iso=lead.group(1))
+    return None
 
 
 def _iter_numeric_tokens(text: Any):
@@ -593,7 +652,7 @@ def _url_like(value: str) -> bool:
     value = value.strip()
     if not value or any(ch.isspace() for ch in value):
         return False
-    if value.lower().startswith(("http://", "https://")) or value.startswith(("/", "./", "../")):
+    if value.lower().startswith(("http://", "https://")) or value.startswith(("/", "./", "../", "?", "#")):
         return True
     path = value.split("?", 1)[0].split("#", 1)[0]
     if re.search(r"\.(?:html?|php|aspx?|jsp|shtml|pdf)$", path):
@@ -819,8 +878,8 @@ def _snapshot_url_allowed(url: Any, page_url: str | None, allowed_host: str | No
 def _resolved_url_key(value: Any, page_url: str | None) -> tuple | None:
     """Canonical comparison key for a URL resolved against the page carrying its link.
 
-    Fragments are ignored. Scheme and host fold case; path and query remain case-sensitive. Empty paths are
-    the root path, default ports are implicit, and trailing path slashes keep Atlas's established normalization.
+    Scheme and host fold case; path, query and fragment remain case-sensitive. Empty paths are the root path,
+    default ports are implicit, and trailing path slashes keep Atlas's established normalization.
     """
     if not isinstance(value, str) or not _url_like(value):
         return None
@@ -838,7 +897,16 @@ def _resolved_url_key(value: Any, page_url: str | None) -> tuple | None:
     path = parts.path or "/"
     if len(path) > 1 and path.endswith("/"):
         path = path.rstrip("/") or "/"
-    return scheme, parts.hostname.rstrip(".").lower(), port, path, parts.query
+    return scheme, parts.hostname.rstrip(".").lower(), port, path, parts.query, parts.fragment
+
+
+def _resolved_url_keys_match(claimed: tuple | None, captured: tuple | None) -> bool:
+    """Compare resolved keys. A claimed fragment is exact; no claimed fragment ignores the href's fragment."""
+    if claimed is None or captured is None or claimed[:5] != captured[:5]:
+        return False
+    claimed_fragment = claimed[5] if len(claimed) > 5 else ""
+    captured_fragment = captured[5] if len(captured) > 5 else ""
+    return not claimed_fragment or claimed_fragment == captured_fragment
 
 
 def _build_evidence_pages(page_text: Any, final_links: list | None, final_title: Any,
@@ -938,7 +1006,7 @@ def _value_grounding_in_pages(text: str, evidence_pages: list[dict], downloads: 
 
         claimed_url = _resolved_url_key(text, evidence["url"] or None)
         link = next((row for row in evidence["link_rows"]
-                     if claimed_url is not None and row.get("resolved") == claimed_url), None)
+                     if _resolved_url_keys_match(claimed_url, row.get("resolved"))), None)
         if link is not None:
             link_text = link["text"] or "(no visible link text)"
             return True, _grounding_note(
@@ -953,6 +1021,19 @@ def _value_grounding_in_pages(text: str, evidence_pages: list[dict], downloads: 
         return True, _grounding_note(
             context, f'value observed in same-site JSON response {row["url"]} at {row["path"]}; excerpt "{excerpt}"')
     return False, None
+
+
+def boolean_literal_grounded(value: Any, page_text: Any) -> bool:
+    """Whether a JSON bool has a conservative literal token on the page.
+
+    Only the standalone literals true/false and yes/no count. Phrases such as "in stock" or "unavailable"
+    are domain-specific interpretations, not boolean literals, so they never ground a bool here.
+    """
+    if not isinstance(value, bool):
+        return False
+    tokens = ("true", "yes") if value else ("false", "no")
+    folded = fold_text(page_text)
+    return any(re.search(rf"(?<![a-z0-9]){re.escape(token)}(?![a-z0-9])", folded) for token in tokens)
 
 
 def validate_value_grounding(value: Any, page_text_folded: str, final_links: list | None = None,
@@ -996,16 +1077,27 @@ def coerce_records_schema_types(records: Any, schema: dict | None) -> Any:
         if not isinstance(record, dict):
             continue
         for name, kind in types.items():
-            if kind not in {"number", "integer"} or not isinstance(record.get(name), str):
+            if not isinstance(record.get(name), str):
+                continue
+            if kind == "boolean":
+                token = fold_text(record[name])
+                if token in ("true", "yes"):
+                    record[name] = True
+                elif token in ("false", "no"):
+                    record[name] = False
+                continue
+            if kind not in {"number", "integer"}:
                 continue
             parsed = _parse_numeric_value(record[name])
             if parsed is None:
                 continue
             value = parsed.value
             integral = value == value.to_integral_value()
-            if kind == "integer" and not integral:
+            if kind == "integer":
+                if integral:
+                    record[name] = int(value)
                 continue
-            if kind == "integer" or not parsed.has_decimal_point:
+            if integral:
                 record[name] = int(value)
                 continue
             coerced = float(value)

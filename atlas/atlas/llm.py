@@ -12,6 +12,7 @@ import re
 import threading
 import time
 import uuid
+from collections.abc import Callable
 from pathlib import Path
 
 import httpx
@@ -258,9 +259,13 @@ def valid_usage(usage) -> bool:
     return cached is not None and cached <= inp
 
 
+def _deadline_value(deadline: float | Callable[[], float | None] | None) -> float | None:
+    return deadline() if callable(deadline) else deadline
+
+
 def call(model: str, system: str, user: str, *, max_out: int = 6000, effort: str = "medium",
          tag: str = "", json_mode: bool = True, retries: int = 2, json_schema: dict | None = None,
-         timeout: float = 240, deadline: float | None = None) -> dict:
+         timeout: float = 240, deadline: float | Callable[[], float | None] | None = None) -> dict:
     """One Responses call. Returns {text, json, usd, latency_s, usage, model, status, attempts, usd_reserved}.
 
     ``deadline`` is an optional absolute ``time.monotonic()`` value.  No attempt, retry or backoff starts past
@@ -272,8 +277,9 @@ def call(model: str, system: str, user: str, *, max_out: int = 6000, effort: str
     returned with ``usd`` set to that worst case and ``usage_unverified`` true, and it is never settled at $0.
     """
     if model.startswith("claude-"):
-        if deadline is not None:
-            timeout = max(0.001, min(timeout, deadline - time.monotonic()))
+        current_deadline = _deadline_value(deadline)
+        if current_deadline is not None:
+            timeout = max(0.001, min(timeout, current_deadline - time.monotonic()))
         return claude_call(model, system, user, tag=tag, json_mode=json_mode, timeout=timeout,
                            json_schema=json_schema)
     if model not in PRICES:
@@ -307,7 +313,8 @@ def call(model: str, system: str, user: str, *, max_out: int = 6000, effort: str
         return cls(message, attempts=sent, usd_settled=0.0, usd_reserved=round(held, 6))
 
     def remaining() -> float | None:
-        return None if deadline is None else deadline - time.monotonic()
+        current = _deadline_value(deadline)
+        return None if current is None else current - time.monotonic()
 
     def backoff(seconds: float) -> bool:
         """Sleep before a retry; False when the retry could not start before the deadline."""
@@ -519,6 +526,79 @@ def _read_claude_ledger() -> dict:
         raise BudgetExceeded(f"Claude ledger {CLAUDE_LEDGER} unreadable ({type(e).__name__}); refusing to run")
 
 
+def _write_claude_ledger(led: dict) -> None:
+    CLAUDE_LEDGER.parent.mkdir(parents=True, exist_ok=True)
+    tmp = CLAUDE_LEDGER.with_name(f"{CLAUDE_LEDGER.name}.{os.getpid()}.{threading.get_ident()}.{uuid.uuid4().hex}.tmp")
+    tmp.write_text(json.dumps(led), encoding="utf-8")
+    tmp.replace(CLAUDE_LEDGER)
+
+
+def _claude_call_allowance() -> float:
+    raw = os.environ.get("ATLAS_CLAUDE_CALL_ALLOWANCE_USD", "0.50")
+    try:
+        allowance = float(raw)
+    except (TypeError, ValueError) as e:
+        raise BudgetExceeded(f"ATLAS_CLAUDE_CALL_ALLOWANCE_USD {raw!r} is not a number") from e
+    if not math.isfinite(allowance) or allowance <= 0:
+        raise BudgetExceeded("ATLAS_CLAUDE_CALL_ALLOWANCE_USD must be a finite positive number")
+    return allowance
+
+
+def _claude_reservations(led: dict) -> dict:
+    reservations = led.setdefault("reservations", {})
+    if not isinstance(reservations, dict):
+        raise BudgetExceeded(f"Claude ledger {CLAUDE_LEDGER} has a malformed reservations object")
+    return reservations
+
+
+def _claude_reserved_total(led: dict) -> float:
+    return sum(float(r.get("usd") or 0.0) for r in _claude_reservations(led).values() if isinstance(r, dict))
+
+
+def _reserve_claude_call(model: str, tag: str) -> tuple[str, float]:
+    """Atomically admit one Claude CLI call and persist its allowance before the prompt is sent."""
+    allowance = _claude_call_allowance()
+    reservation_id = uuid.uuid4().hex
+    with _lock:
+        led = _read_claude_ledger()
+        spent_total = float(led.get("usd") or 0.0)
+        total = spent_total + _claude_reserved_total(led)
+        if total + allowance > CLAUDE_CAP_USD:
+            raise BudgetExceeded(
+                f"Claude ledger spent/reserved ${total:.4f}; call allowance ${allowance:.4f} would pass "
+                f"cap ${CLAUDE_CAP_USD}"
+            )
+        if _overhead.get("stop"):
+            raise BudgetExceeded(_overhead["stop"])
+        calls = int(led.get("calls") or 0)
+        if CLAUDE_MAX_CALLS and calls >= CLAUDE_MAX_CALLS:
+            raise BudgetExceeded(f"Claude ledger reached {calls} calls (cap {CLAUDE_MAX_CALLS})")
+        _claude_reservations(led)[reservation_id] = {
+            "ts": time.strftime("%Y-%m-%dT%H:%M:%S"), "created_epoch": time.time(), "model": model,
+            "tag": tag, "usd": allowance, "status": "reserved",
+        }
+        _write_claude_ledger(led)
+    return reservation_id, allowance
+
+
+def _release_claude_reservation(reservation_id: str) -> None:
+    with _lock:
+        led = _read_claude_ledger()
+        _claude_reservations(led).pop(reservation_id, None)
+        _write_claude_ledger(led)
+
+
+def _mark_claude_unreconciled(reservation_id: str, reason: str) -> None:
+    with _lock:
+        led = _read_claude_ledger()
+        reservation = _claude_reservations(led).get(reservation_id)
+        if isinstance(reservation, dict):
+            reservation["status"] = "unreconciled"
+            reservation["reason"] = reason[:300]
+            reservation["unreconciled_ts"] = time.strftime("%Y-%m-%dT%H:%M:%S")
+            _write_claude_ledger(led)
+
+
 def _claude_ledger() -> dict:
     with _lock:
         return _read_claude_ledger()
@@ -609,71 +689,78 @@ def claude_call(model: str, system: str, user: str, *, tag: str = "", json_mode:
     import subprocess
     if model not in CLAUDE_MODELS:
         raise ValueError(f"unknown model {model}")
-    if claude_spent() >= CLAUDE_CAP_USD:
-        raise BudgetExceeded(f"Claude ledger ${claude_spent():.4f} reached cap ${CLAUDE_CAP_USD}")
-    if _overhead.get("stop"):
-        raise BudgetExceeded(_overhead["stop"])
-    if CLAUDE_MAX_CALLS and claude_calls() >= CLAUDE_MAX_CALLS:
-        raise BudgetExceeded(f"Claude ledger reached {claude_calls()} calls (cap {CLAUDE_MAX_CALLS})")
-    exe = shutil.which("claude")
-    if not exe:
-        raise RuntimeError("claude CLI not found")
-    require_claude_subscription(exe)
-    prompt = user + (chr(10) * 2 + "Answer with one JSON object only, no prose, no code fences." if json_mode else "")
-    t0 = time.perf_counter()
-    p = subprocess.run([exe, "-p", "--model", CLAUDE_MODELS[model], "--tools", "", "--output-format", "stream-json",
-                        "--verbose", "--no-session-persistence", "--strict-mcp-config", "--setting-sources", "",
-                        "--system-prompt", system]
-                       + (["--json-schema", json.dumps(json_schema, separators=(",", ":"))] if json_schema is not None else []),
-                       input=prompt, capture_output=True, text=True, encoding="utf-8",
-                       timeout=timeout, cwd=str(Path.home()), env=claude_env())
-    dt = time.perf_counter() - t0
+    reservation_id = None
+    sent = False
     try:
-        env = parse_stream(p.stdout)
-    except Exception:
-        raise RuntimeError(f"claude CLI failed: {(p.stderr or p.stdout)[-300:]}")
-    text = env.get("result") or ""
-    usd = float(env.get("total_cost_usd") or 0.0)
-    if env.get("is_error"):
-        # The CLI reports API errors (usage limit, 429, auth) as a normal JSON envelope whose "result" is the error
-        # text. Never hand that to callers as model output: a writer would "write" it and the run would record
-        # dozens of fake abstains. A usage limit stops the run like the spend cap does.
-        msg = f"claude CLI error ({env.get('api_error_status') or env.get('terminal_reason')}): {text[:200]}"
-        if env.get("api_error_status") == 429 or "limit" in text.lower():
-            raise BudgetExceeded(msg)
-        raise RuntimeError(msg)
-    key_source = env["_init"].get("apiKeySource")
-    if key_source != "none":
-        # Fail closed: a subscription login reports apiKeySource "none". A missing init event or field means we
-        # can't prove the call stayed off the API, so stop rather than risk billing it.
-        raise NotSubscription(f"claude CLI did not confirm a subscription login (apiKeySource={key_source!r}); stopping")
-    used = sorted((env.get("modelUsage") or {}).keys()) or [env["_init"].get("model")]
-    api_s = (env.get("duration_api_ms") or 0) / 1000
-    overhead = max(0.0, dt - api_s)
-    windows = (env["_limits"].get("unifiedWindows") or {})
-    util = {k: w.get("utilization") for k, w in windows.items() if isinstance(w, dict)}
-    with _lock:
-        _overhead["s"] += overhead
-        led = _read_claude_ledger()
-        led.setdefault("usd", 0.0)
-        led.setdefault("calls", 0)
-        led["usd"] = round(led["usd"] + usd, 6)
-        led["calls"] += 1
-        led.setdefault("log", []).append({
-            "ts": time.strftime("%Y-%m-%dT%H:%M:%S"), "tag": tag, "model": model, "model_used": used,
-            "api_key_source": key_source, "wall_s": round(dt, 3), "duration_ms": env.get("duration_ms"),
-            "duration_api_ms": env.get("duration_api_ms"), "cli_overhead_s": round(overhead, 3),
-            "usd_api_equiv": round(usd, 6), "utilization": util})
-        CLAUDE_LEDGER.parent.mkdir(parents=True, exist_ok=True)
-        tmp = CLAUDE_LEDGER.with_suffix(".tmp")  # atomic, like the OpenAI ledger: readers never see half a file
-        tmp.write_text(json.dumps(led))
-        tmp.replace(CLAUDE_LEDGER)
-    hot = {k: v for k, v in util.items() if isinstance(v, (int, float)) and v >= CLAUDE_MAX_UTILIZATION}
-    js = parse_json(text) if json_mode or (text or "").strip().startswith("{") else None
-    out = {"text": text, "json": js, "usd": usd, "latency_s": round(dt, 3), "usage": env.get("usage"), "model": model,
-           "billing": "claude-cli-subscription", "model_used": used, "duration_ms": env.get("duration_ms"),
-           "duration_api_ms": env.get("duration_api_ms"), "cli_overhead_s": round(overhead, 3)}
-    if hot:
-        # This reply is good and recorded; the next call would eat the last of the plan's window.
-        _overhead.setdefault("stop", f"subscription utilization {hot} >= {CLAUDE_MAX_UTILIZATION}")
-    return out
+        reservation_id, allowance = _reserve_claude_call(model, tag)
+        exe = shutil.which("claude")
+        if not exe:
+            raise RuntimeError("claude CLI not found")
+        require_claude_subscription(exe)
+        prompt = user + (chr(10) * 2 + "Answer with one JSON object only, no prose, no code fences." if json_mode else "")
+        allowance_text = f"{allowance:.6f}".rstrip("0").rstrip(".")
+        argv = [exe, "-p", "--model", CLAUDE_MODELS[model], "--tools", "", "--output-format", "stream-json",
+                "--verbose", "--no-session-persistence", "--strict-mcp-config", "--setting-sources", "",
+                "--max-budget-usd", allowance_text, "--system-prompt", system]
+        if json_schema is not None:
+            argv.extend(["--json-schema", json.dumps(json_schema, separators=(",", ":"))])
+        t0 = time.perf_counter()
+        sent = True  # after launch, a CLI failure can still mean subscription usage was consumed
+        p = subprocess.run(argv, input=prompt, capture_output=True, text=True, encoding="utf-8",
+                           timeout=timeout, cwd=str(Path.home()), env=claude_env())
+        dt = time.perf_counter() - t0
+        try:
+            env = parse_stream(p.stdout)
+        except Exception:
+            raise RuntimeError(f"claude CLI failed: {(p.stderr or p.stdout)[-300:]}")
+        text = env.get("result") or ""
+        usd = float(env.get("total_cost_usd") or 0.0)
+        if env.get("is_error"):
+            # The CLI reports API errors (usage limit, 429, auth) as a normal JSON envelope whose "result" is the
+            # error text. Never hand that to callers as model output.
+            msg = f"claude CLI error ({env.get('api_error_status') or env.get('terminal_reason')}): {text[:200]}"
+            if env.get("api_error_status") == 429 or "limit" in text.lower():
+                raise BudgetExceeded(msg)
+            raise RuntimeError(msg)
+        key_source = env["_init"].get("apiKeySource")
+        if key_source != "none":
+            raise NotSubscription(
+                f"claude CLI did not confirm a subscription login (apiKeySource={key_source!r}); stopping")
+        used = sorted((env.get("modelUsage") or {}).keys()) or [env["_init"].get("model")]
+        api_s = (env.get("duration_api_ms") or 0) / 1000
+        overhead = max(0.0, dt - api_s)
+        windows = (env["_limits"].get("unifiedWindows") or {})
+        util = {k: w.get("utilization") for k, w in windows.items() if isinstance(w, dict)}
+        with _lock:
+            _overhead["s"] += overhead
+            led = _read_claude_ledger()
+            _claude_reservations(led).pop(reservation_id, None)  # settle allowance and actual use atomically
+            led.setdefault("usd", 0.0)
+            led.setdefault("calls", 0)
+            led["usd"] = round(led["usd"] + usd, 6)
+            led["calls"] += 1
+            led.setdefault("log", []).append({
+                "ts": time.strftime("%Y-%m-%dT%H:%M:%S"), "tag": tag, "model": model, "model_used": used,
+                "api_key_source": key_source, "wall_s": round(dt, 3), "duration_ms": env.get("duration_ms"),
+                "duration_api_ms": env.get("duration_api_ms"), "cli_overhead_s": round(overhead, 3),
+                "usd_api_equiv": round(usd, 6), "utilization": util, "reservation_id": reservation_id,
+                "reserved_usd": allowance})
+            _write_claude_ledger(led)
+        reservation_id = None
+        hot = {k: v for k, v in util.items() if isinstance(v, (int, float)) and v >= CLAUDE_MAX_UTILIZATION}
+        js = parse_json(text) if json_mode or (text or "").strip().startswith("{") else None
+        out = {"text": text, "json": js, "usd": usd, "latency_s": round(dt, 3), "usage": env.get("usage"),
+               "model": model, "billing": "claude-cli-subscription", "model_used": used,
+               "duration_ms": env.get("duration_ms"), "duration_api_ms": env.get("duration_api_ms"),
+               "cli_overhead_s": round(overhead, 3)}
+        if hot:
+            # This reply is good and recorded; the next call would eat the last of the plan's window.
+            _overhead.setdefault("stop", f"subscription utilization {hot} >= {CLAUDE_MAX_UTILIZATION}")
+        return out
+    except BaseException as e:
+        if reservation_id is not None:
+            if sent:
+                _mark_claude_unreconciled(reservation_id, f"{type(e).__name__}: {str(e)[:240]}")
+            else:
+                _release_claude_reservation(reservation_id)
+        raise

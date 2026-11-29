@@ -1,7 +1,12 @@
 """Offline checks for the model-written script path: static guard, grounding checks, verified-script cache."""
+import json
+import tempfile
+from pathlib import Path
+
 import pytest
 
-from atlas import store
+from atlas import contract, store
+from atlas import scriptgen as sg
 from atlas.llm import parse_json
 from atlas.scriptgen import GuardError, grounding, guard
 
@@ -211,6 +216,47 @@ def test_writer_does_not_end_on_a_search_result_url():
     assert "A search-result URL is not that page" in sg.WRITER
 
 
+def test_approved_commit_post_verify_schema_failure_is_single_shot(monkeypatch):
+    writes, posts = [], []
+
+    def fake_llm(model, system, user, **kw):
+        if system == sg.WRITER:
+            writes.append(user)
+            payload = {"shape": "place order", "params": {},
+                       "code": "def run(page, params):\n    return {}"}
+        else:
+            payload = {"verdict": "pass", "reason": "confirmation shown",
+                       "answer_fields": {"receipt_id": "pending"}}
+        return {"json": payload, "text": json.dumps(payload), "usd": 0.0, "latency_s": 0.0}
+
+    def fake_execute(path, **kw):
+        posts.append(("POST", "https://shop.test/order"))
+        return {"answer": {"receipt_id": "pending"}, "error": None, "final_url": "https://shop.test/order",
+                "final_text": "receipt pending", "full_text": "receipt pending", "final_title": "Order",
+                "final_links": [], "requests": [["POST", "https://shop.test/order", False, False]],
+                "evidence": [], "downloads": [], "run_s": 0.01}
+
+    monkeypatch.setattr(sg, "OUT", Path(tempfile.mkdtemp()))
+    monkeypatch.setattr(sg.llm, "call", fake_llm)
+    monkeypatch.setattr(sg, "execute", fake_execute)
+    monkeypatch.setattr(sg.store, "get", lambda site: {"site": site, "base_url": "https://shop.test/", "version": 1,
+                                                       "templates": [], "pages": [], "links": [], "connectors": [],
+                                                       "site_actions": []})
+    monkeypatch.setattr(sg, "map_context", lambda *a, **k: "map")
+    task = {"task": "Place the approved order and return its receipt id", "site": "shop.test",
+            "start_url": "https://shop.test/", "id": "order", "task_kind": "mutate",
+            "effect_class": "external_commit", "approved_commit": True, "allow_mutation_retry": True,
+            "output_schema": {"properties": {"receipt_id": {"type": "integer"}}}}
+    out = sg.solve_script(task, "model", max_writes=3, reuse=False)
+    assert len(posts) == len(writes) == 1
+    assert out["verified"] is False
+    assert any("schema type integer" in e for e in out["errors"])
+    assert any("mutating step already executed" in e for e in out["errors"])
+    receipt = contract.receipt_from_solve(task, out)
+    assert not receipt.ok and receipt.verified is False
+    assert any("schema type integer" in e for e in receipt.errors)
+
+
 def test_zero_call_exact_replay_does_not_rewrite_a_newer_binding(monkeypatch, tmp_path):
     """The exact replay already started from a valid binding. If the task is corrected to item B while
     that replay is in flight, accepting the old replay must not index it back to item A."""
@@ -369,3 +415,42 @@ def test_legacy_exact_replay_without_db_source_does_not_execute_the_mutable_path
     monkeypatch.setattr(sg.llm, "call", no_model)
     with pytest.raises(RuntimeError, match="model fallback reached"):
         sg.solve_script(task, "fake", reuse=True, legacy=True)
+
+
+def test_shape_reuse_requires_the_current_target_not_the_donor_target():
+    hit = {"slots": {"person": "person a"}, "fixed": {},
+           "answer_sig": {"_final_url": "https://site.test/people/person-a"}}
+    params = {"person": "person b"}
+    task = "When was person b born?"
+    donor_res = {"answer": "1960", "final_url": "https://site.test/people/person-a",
+                 "final_text": "person a born 1960", "final_links": []}
+    assert sg.shape_target_refusal(task, donor_res, hit, params)
+
+    current_res = {"answer": "1970", "final_url": "https://site.test/people/person-b",
+                   "final_text": "person b born 1970", "final_links": []}
+    assert sg.shape_target_refusal(task, current_res, hit, params) is None
+
+    same_params = {"person": "person a"}
+    same_task = "When was person a born?"
+    assert sg.shape_target_refusal(same_task, donor_res, hit, same_params) is None
+
+
+def test_shape_reuse_ignores_donor_record_count_bounds_but_exact_reuse_keeps_them():
+    sig = {"records": True, "fields": ["title"], "count": 19, "min_count": 19, "max_count": 19}
+    rows = [{"title": f"row {i}"} for i in range(16)]
+    assert sg.sig_mismatch(sig, rows, exact=False) is None
+    assert "fewer than the verified minimum" in sg.sig_mismatch(sig, rows, exact=True)
+
+
+def test_slot_literals_allows_parameterized_url_prefix_but_not_a_whole_slot_literal():
+    prefix_code = "def run(page, params):\n    u = 'https://site/info/rfc' + str(params['n'])\n    return u"
+    assert sg.slot_literals(prefix_code, {"n": "rfc9110"}) == []
+    whole_code = "def run(page, params):\n    u = 'rfc9110' + str(params['n'])\n    return u"
+    assert sg.slot_literals(whole_code, {"n": "rfc9110"}) == ["rfc9110"]
+    fstring_code = "def run(page, params):\n    u = f'https://site/info/rfc{params[chr(110)]}'\n    return u"
+    assert sg.slot_literals(fstring_code, {"n": "rfc9110"}) == []
+
+
+def test_compact_schema_type_names_are_canonicalized():
+    got = contract.schema_field_types({"stock_count": "int", "price": "float", "ok": "bool", "name": "str"})
+    assert got == {"stock_count": "integer", "price": "number", "ok": "boolean", "name": "string"}

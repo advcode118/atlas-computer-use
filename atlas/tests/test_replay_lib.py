@@ -50,7 +50,8 @@ def _fixture(tmp_path, *, signed_in=False, live=False, code_in_db=True, commit_s
                                        "params_json": json.dumps({"title": "Sharp Objects"}),
                                        "map_version": None if live else 1,
                                        "answer_sig_json": "{}", "verified_at": "t",
-                                       "code_sha": hashlib.sha256(CODE.encode("utf-8")).hexdigest()})
+                                       "code_sha": hashlib.sha256(CODE.encode("utf-8")).hexdigest(),
+                                       "contract_key": ""})
     c.commit()
     c.close()
     return db, atlas
@@ -223,7 +224,7 @@ def test_schema_1_lib_imports_shapes_but_no_exact_tasks(tmp_path, monkeypatch):
     out = tmp_path / "lib.json"
     replay_lib.export(db, out, atlas=atlas)
     lib = json.loads(out.read_text(encoding="utf-8"))
-    assert lib["schema_version"] == 2 and lib["tasks"][0]["task_text"] == "title of sharp objects"
+    assert lib["schema_version"] == 3 and lib["tasks"][0]["task_text"] == "title of sharp objects"
     lib["schema_version"] = 1
     for task in lib["tasks"]:
         task.pop("task_text")
@@ -333,3 +334,27 @@ def test_replay_lib_cli_reports_errors(tmp_path, capsys):
     assert replay_lib.main(["export", "--db", str(tmp_path / "missing.db"), "--out", str(tmp_path / "o.json")]) == 2
     assert "no library DB" in capsys.readouterr().err
     assert not (tmp_path / "o.json").exists()
+
+
+def test_round_trip_preserves_contract_key_and_unknown_contract_is_shape_only(tmp_path, monkeypatch):
+    db, atlas = _fixture(tmp_path)
+    out = tmp_path / "lib.json"
+    replay_lib.export(db, out, atlas=atlas)
+    lib = json.loads(out.read_text(encoding="utf-8"))
+    assert lib["tasks"][0]["contract_key"] == ""
+
+    imported = tmp_path / "imported.db"
+    replay_lib.import_(out, imported, atlas=atlas)
+    _use_db(monkeypatch, imported)
+    assert store.indexed_task(SITE, "title of sharp objects") is not None
+
+    for task in lib["tasks"]:
+        task["contract_key"] = None
+    unknown = tmp_path / "unknown.json"
+    unknown.write_text(json.dumps(lib), encoding="utf-8")
+    unknown_db = tmp_path / "unknown.db"
+    got = replay_lib.import_(unknown, unknown_db, atlas=atlas, trust_legacy_tasks=True)
+    assert got["tasks"] == 0 and got["unknown_contract_tasks_skipped"] == 1
+    _use_db(monkeypatch, unknown_db)
+    assert store.indexed_task(SITE, "title of sharp objects") is None
+    assert store.shapes_for(SITE)  # shape reuse survives; exact reuse does not

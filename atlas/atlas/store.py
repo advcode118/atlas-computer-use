@@ -760,7 +760,7 @@ def indexed_task(site: str, task_text: str, contract_key: str = "") -> dict | No
                        "t.map_version, t.code_sha, a.version "
                        "FROM task_index t JOIN shapes s ON s.site=t.site AND s.shape_key=t.shape_key "
                        "LEFT JOIN active a ON a.site=t.site WHERE t.site=? AND t.task_key=? AND t.task_text=? "
-                       "AND COALESCE(t.contract_key, '')=?",
+                       "AND t.contract_key=?",
                        (site, _task_key(task_text), _task_key(task_text), contract_key)).fetchone()
     if not r:
         return None
@@ -842,11 +842,11 @@ def save_compiled(site: str, task_text: str, entry: dict, expected_code_sha: str
         # Lock in the same shape -> task order as index_task. The first task read only discovers the shape key;
         # the binding is re-read under FOR UPDATE after the shape is locked.
         if isinstance(c, PG):
-            first = c.execute("SELECT shape_key FROM task_index WHERE site=? AND task_key=? AND COALESCE(contract_key, '')=?",
+            first = c.execute("SELECT shape_key FROM task_index WHERE site=? AND task_key=? AND contract_key=?",
                               (site, task_key, contract_key)).fetchone()
         else:
             c.execute("BEGIN IMMEDIATE")
-            first = c.execute("SELECT shape_key FROM task_index WHERE site=? AND task_key=? AND COALESCE(contract_key, '')=?",
+            first = c.execute("SELECT shape_key FROM task_index WHERE site=? AND task_key=? AND contract_key=?",
                               (site, task_key, contract_key)).fetchone()
         if not first:
             return False
@@ -859,7 +859,7 @@ def save_compiled(site: str, task_text: str, entry: dict, expected_code_sha: str
             return False
         code, shape_mv = s
         q = ("SELECT shape_key, params_json, code_sha, map_version, answer_sig_json FROM task_index "
-             "WHERE site=? AND task_key=? AND COALESCE(contract_key, '')=?")
+             "WHERE site=? AND task_key=? AND contract_key=?")
         if isinstance(c, PG):
             t = c.execute(q + " FOR UPDATE", (site, task_key, contract_key)).fetchone()
         else:
@@ -903,8 +903,8 @@ def compiled_for(site: str, task_text: str, expected_binding_sha: str | None = N
                   "FROM compiled x JOIN task_index t ON t.site=x.site AND t.task_key=x.task_key "
                   "JOIN shapes s ON s.site=t.site AND s.shape_key=t.shape_key "
                   "LEFT JOIN active a ON a.site=t.site "
-                  "WHERE x.site=? AND x.task_key=? AND t.task_text=? AND COALESCE(x.contract_key, '')=? "
-                  "AND COALESCE(t.contract_key, '')=? AND x.disabled=0",
+                  "WHERE x.site=? AND x.task_key=? AND t.task_text=? AND x.contract_key=? "
+                  "AND t.contract_key=? AND x.disabled=0",
                   (site, _task_key(task_text), _task_key(task_text), contract_key, contract_key)).fetchone()
     if not r:
         return None
@@ -933,7 +933,7 @@ def compiled_used(site: str, task_text: str, canary: bool | None = None,
     With expected_binding_sha the counters never move a row installed by a concurrent rebind."""
     col = {None: "uses = uses + 1", True: "uses = uses + 1, canary_ok = canary_ok + 1",
            False: "canary_fail = canary_fail + 1, disabled = 1"}[canary]
-    q = f"UPDATE compiled SET {col} WHERE site=? AND task_key=? AND COALESCE(contract_key, '')=?"
+    q = f"UPDATE compiled SET {col} WHERE site=? AND task_key=? AND contract_key=?"
     params = [site, _task_key(task_text), contract_key]
     if expected_binding_sha is not None:
         q += " AND binding_sha=?"

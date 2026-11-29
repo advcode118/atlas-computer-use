@@ -850,9 +850,16 @@ def _evidence_grounded(v: str, quotes: set[str]) -> bool:
 
 
 def _grounded(v: str, res: dict, page: str, dl: set[str]) -> bool:
-    f = fold(v)
-    hrefs = contract.normalize_hrefs(res.get("final_links"))
-    return f in page or f == fold(res.get("final_title")) or f in dl or f in hrefs
+    """Verifier replacement grounding, using the same complete-number and resolved-URL rules as the answer."""
+    page_url = res.get("final_url")
+    grounded, _note = contract.validate_value_grounding(
+        v, page, context="verifier replacement", final_links=res.get("final_links"),
+        final_title_folded=res.get("final_title") or "", download_vals=dl,
+        evidence_quotes=evidence_quotes(res), page_url=page_url,
+        attribute_values=res.get("final_attributes"), attribute_details=res.get("final_attribute_details"),
+        page_snapshots=res.get("page_snapshots"), page_snapshots_truncated=bool(res.get("page_snapshots_truncated")),
+        network_json=res.get("network_json"), allowed_host=urlparse(page_url or "").netloc)
+    return grounded
 
 
 def grounding(res: dict, site: str, spec: contract.StepSpec | None = None) -> str | None:
@@ -928,13 +935,20 @@ def grounding(res: dict, site: str, spec: contract.StepSpec | None = None) -> st
         contract.coerce_records_schema_types(ans, schema)  # the verifier sees the schema-declared JSON types
         return postcondition_error()
     if isinstance(ans, dict):
+        field_types = contract.schema_field_types(schema)
+        page = page_text(res)
         for k, v in ans.items():
             if not isinstance(k, str) or not k.strip():
                 return "a structured answer field has no name"
+            if isinstance(v, bool):
+                if field_types.get(k) != "boolean" or not contract.boolean_literal_grounded(v, page):
+                    return (f"field {k!r} is a boolean without a schema declaration and a literal "
+                            "true/false/yes/no token on the page")
+                continue
             if not isinstance(v, str) or not v.strip():
                 return f"field {k!r} is empty or not text ({type(v).__name__})"
             grounded, note = contract.validate_value_grounding(
-                v, page_text(res), context=f"field {k!r}", **value_kwargs)
+                v, page, context=f"field {k!r}", **value_kwargs)
             if not grounded:
                 suffix = ", in a recorded download, or in verified evidence" if quotes else " or in a recorded download"
                 return f"field {k!r} value {v[:120]!r} is not verbatim on the final page{suffix}"
@@ -1123,6 +1137,29 @@ def _exempt_word_table_tokens(text: str) -> set[str]:
     return set()
 
 
+def _expr_reads_params(node) -> bool:
+    for child in ast.walk(node):
+        if (isinstance(child, ast.Subscript) and isinstance(child.value, ast.Name) and child.value.id == "params"):
+            return True
+        if (isinstance(child, ast.Call) and isinstance(child.func, ast.Attribute) and child.func.attr == "get"
+                and isinstance(child.func.value, ast.Name) and child.func.value.id == "params"):
+            return True
+    return False
+
+
+def _parameter_joined_literal_ids(tree) -> set[int]:
+    """Constants concatenated/interpolated with a params value: URL prefixes are construction context, not slots."""
+    ids = set()
+    for node in ast.walk(tree):
+        joined = (isinstance(node, ast.BinOp) and isinstance(node.op, ast.Add) and _expr_reads_params(node)) or (
+            isinstance(node, ast.JoinedStr) and any(isinstance(v, ast.FormattedValue) and _expr_reads_params(v)
+                                                    for v in node.values))
+        if joined:
+            ids |= {id(c) for c in ast.walk(node)
+                    if isinstance(c, ast.Constant) and isinstance(c.value, str)}
+    return ids
+
+
 def slot_literals(code: str, params: dict | None, start_url: str | None = None) -> list[str]:
     """String literals in a script that hard-code a word of a slot value the script also takes from params, e.g.
     ['hdmi'] while params['query'] == 'hdmi cable', or 'London Kensington' while params['location'] == 'London'.
@@ -1137,11 +1174,15 @@ def slot_literals(code: str, params: dict | None, start_url: str | None = None) 
     has_start = isinstance(start_url, str) and bool(start_url.strip())
     tree = ast.parse(code)
     skip = _slot_skip(tree)
+    joined = _parameter_joined_literal_ids(tree)
     hits = []
     for n in ast.walk(tree):
         if not (isinstance(n, ast.Constant) and isinstance(n.value, str)) or id(n) in skip:
             continue
         v = n.value
+        whole_slot = any(fold(v.strip()) == fold(str(value)) for value in (params or {}).values())
+        if id(n) in joined and not whole_slot:
+            continue
         exempt = set()
         if URL_LIT.fullmatch(v.strip()):
             if has_start and _matches_start_url(v, start_url):
@@ -1333,10 +1374,10 @@ def sig_mismatch(sig: dict, ans, exact: bool) -> str | None:
                 return f"record {index} fields changed: {sorted(row.keys())} vs verified {fields}"
         count = len(ans)
         min_count = sig.get("min_count")
-        if isinstance(min_count, int) and not isinstance(min_count, bool) and count < min_count:
+        if exact and isinstance(min_count, int) and not isinstance(min_count, bool) and count < min_count:
             return f"record count {count} is fewer than the verified minimum {min_count}"
         max_count = sig.get("max_count")
-        if isinstance(max_count, int) and not isinstance(max_count, bool) and count > max_count:
+        if exact and isinstance(max_count, int) and not isinstance(max_count, bool) and count > max_count:
             return f"record count {count} is more than the verified maximum {max_count}"
         verified_count = sig.get("count")
         if exact and isinstance(verified_count, int) and not isinstance(verified_count, bool) and verified_count > 0:
@@ -1379,6 +1420,55 @@ def sig_mismatch(sig: dict, ans, exact: bool) -> str | None:
 
 def final_template(m: dict | None, url: str | None) -> str | None:
     return (classify(m, url) or {}).get("id") if m and url else None
+
+
+def _same_url_value(a: str | None, b: str | None) -> bool:
+    return bool(a and b) and str(a).rstrip("/") == str(b).rstrip("/")
+
+
+def _target_variants(value) -> list[str]:
+    text = " ".join(str(value or "").split())
+    if not text:
+        return []
+    parts = re.findall(r"[a-z0-9]+", text.casefold())
+    variants = [text]
+    if len(parts) > 1:
+        variants.extend(["-".join(parts), "_".join(parts)])
+    return list(dict.fromkeys(v for v in variants if len(v) >= 2))
+
+
+def _target_reflected(value, res: dict) -> bool:
+    """The current slot value must be visible in the run's own target evidence: URL, page, links, JSON or output."""
+    links = "\n".join(str(x) for row in (res.get("final_links") or []) for x in row)
+    answer = json.dumps(res.get("answer"), ensure_ascii=False) if isinstance(res.get("answer"), (dict, list)) else str(
+        res.get("answer") or "")
+    network = json.dumps(res.get("network_json"), ensure_ascii=False) if res.get("network_json") else ""
+    haystack = "\n".join([urllib.parse.unquote_plus(str(res.get("final_url") or "")), page_text(res),
+                          str(res.get("final_title") or ""), links, network, answer])
+    return any(_word_bounded_search(haystack, needle) for needle in _target_variants(value))
+
+
+def shape_target_refusal(task_text: str, res: dict, hit: dict, params: dict) -> str | None:
+    """Refuse a donor run that is not demonstrably bound to THIS task's slot values."""
+    slots = hit.get("slots") or {}
+    changed = []
+    for key, donor in slots.items():
+        if key in (hit.get("fixed") or {}) or key not in params:
+            continue
+        current = params.get(key)
+        if not str(current or "").strip():
+            return f"shape slot {key!r} is empty for the current task"
+        if not any(_word_bounded_search(task_text, needle) for needle in _target_variants(current)):
+            return f"shape slot {key!r} value {str(current)[:80]!r} is not in the current task text"
+        if fold(current) != fold(donor):
+            changed.append((key, donor, current))
+            if not _target_reflected(current, res):
+                return (f"shape run does not reflect current slot {key!r} value {str(current)[:80]!r} "
+                        "in its final URL, page, or output")
+    donor_final = (hit.get("answer_sig") or {}).get("_final_url")
+    if changed and _same_url_value(res.get("final_url"), donor_final):
+        return "shape run ended on the donor target's final URL for different slot values"
+    return None
 
 
 def reuse_check(res: dict, site: str, m: dict | None, entry: dict, exact: bool, verifier_next: bool = False,
@@ -1547,9 +1637,9 @@ def _check_deadline(what: str) -> None:
 
 
 def _llm(model: str, system: str, user: str, *, what: str, **kw) -> dict:
-    """llm.call that never starts past the leaf deadline and hands that deadline to the call's own retries."""
+    """llm.call that never starts past the leaf deadline and hands the live deadline reader to its retries."""
     _check_deadline(what)
-    deadline = _leaf_deadline_value()
+    deadline = _LEAF_DEADLINE.get()
     if deadline is not None:
         kw["deadline"] = deadline  # only when set: keeps llm.call test doubles without a deadline kwarg working
     return llm.call(model, system, user, **kw)
@@ -2426,10 +2516,21 @@ def _solve_script(task: dict, model: str, max_writes: int, verify_model: str | N
             _check_deadline("a script run")  # a speculative run already started; waiting for it starts nothing
         t = time.perf_counter()
         settle_pending(keep=fut)
-        if mutation_no_retry:
-            mutation_executed[0] = True
+        repeat_blocked = False
+        if is_mutating and fut is None:
+            # Admission is the last statement before browser execution: whatever happens after it (grounding,
+            # verifier, schema validation or repair), this solve never executes a second mutating script.
+            if mutation_executed[0]:
+                repeat_blocked = True
+            else:
+                mutation_executed[0] = True
         try:
-            if fut:
+            if repeat_blocked:
+                res = {"answer": None, "error": "MUTATION_REPEAT_BLOCKED: mutating step already executed a script",
+                       "final_url": start or "", "final_text": "", "full_text": "", "final_links": [],
+                       "requests": [], "evidence": [], "downloads": [], "run_s": 0.0,
+                       "mutation_repeat_blocked": True}
+            elif fut:
                 res = fut.result()
             elif spec.session_id or spec.effect_class != "read_only" or commit_approved:
                 res = execute(Path(path), key=site, params=params, session_id=spec.session_id,
@@ -2437,7 +2538,7 @@ def _solve_script(task: dict, model: str, max_writes: int, verify_model: str | N
             else:  # keep legacy execute(path, key=..., params=...) test doubles fully compatible
                 res = execute(Path(path), key=site, params=params)
         except Exception as e:
-            if not mutation_no_retry:
+            if not is_mutating:
                 note_request_audit({}, log_lost=True)
                 raise
             res = {"answer": None, "error": f"{type(e).__name__}: {e}", "final_url": start or "",
@@ -2507,9 +2608,15 @@ def _solve_script(task: dict, model: str, max_writes: int, verify_model: str | N
                     elif "fix" in parent_sig:
                         base_sig["fix"] = parent_sig["fix"]
                     if base_sig.get("records"):
-                        for bound_k in ("min_count", "max_count"):
-                            if bound_k in parent_sig:
-                                base_sig[bound_k] = parent_sig[bound_k]
+                        # Donor count bounds belong to the donor's exact task, not to a new target. This task's
+                        # exact row carries only ITS schema bounds (or no count bounds when it declares none).
+                        schema = spec.output_schema or {}
+                        for bound_k, schema_k in (("min_count", "min_items"), ("max_count", "max_items")):
+                            value = schema.get(schema_k)
+                            if isinstance(value, int) and not isinstance(value, bool):
+                                base_sig[bound_k] = value
+                            else:
+                                base_sig.pop(bound_k, None)
                     if parent_sig.get("requires_evidence"):
                         base_sig["requires_evidence"] = True
                     if parent_sig.get("computation_op"):
@@ -2532,7 +2639,7 @@ def _solve_script(task: dict, model: str, max_writes: int, verify_model: str | N
         """Fix 3: a refused replay gets ONE repair call whose edits may replace, insert or prepend steps
         in the saved script (a new cookie banner heals by prepending a dismissal). One call per task."""
         if (not drift.PATCH_ON() or patched[0] or not entry or not Path(entry["path"]).exists()
-                or (mutation_no_retry and mutation_executed[0])):
+                or (is_mutating and mutation_executed[0])):
             return None
         patched[0] = True
         got = patch_repair(task, site, m, entry, params, res, why, model, verify_model, spend,
@@ -2595,7 +2702,8 @@ def _solve_script(task: dict, model: str, max_writes: int, verify_model: str | N
         res = run(path, params)
         out["scripts"].append(path)
         raw = res.get("answer")
-        why = reuse_check(res, site, m, entry, exact=(mode == "host"), verifier_next=True, spec=spec)
+        why = ((shape_target_refusal(task["task"], res, entry, params) if mode != "host" else None)
+               or reuse_check(res, site, m, entry, exact=(mode == "host"), verifier_next=True, spec=spec))
         if why is None:
             vj = _verify(task, res, verify_model or model, spend, out, f"intent {mode}")
             bad = None
@@ -2605,6 +2713,7 @@ def _solve_script(task: dict, model: str, max_writes: int, verify_model: str | N
             if vj.get("verdict") == "pass" and bad is None:
                 if mode == "host":  # retargeted + verified: save it under the new host, alive across re-maps
                     sig = answer_contract_sig({**answer_sig(res["answer"]), "fix": answer_fix(raw, res["answer"])}, res)
+                    sig["_final_url"] = res.get("final_url") or ""
                     tmpl = final_template(m, res.get("final_url"))
                     k = store.save_shape(site, entry["shape"], tmpl, params, path, sig, task["task"],
                                          entry.get("fixed"), fingerprint=sorted(sk) if sk else None,
@@ -2791,7 +2900,8 @@ def _solve_script(task: dict, model: str, max_writes: int, verify_model: str | N
                 res = run(hit["path"], params, use)
                 out["scripts"].append(hit["path"])
                 raw = dict(res["answer"]) if isinstance(res.get("answer"), dict) else res.get("answer")
-                why = reuse_check(res, site, m, hit, exact=False, verifier_next=True, spec=spec)
+                why = shape_target_refusal(task["task"], res, hit, params) or reuse_check(
+                    res, site, m, hit, exact=False, verifier_next=True, spec=spec)
                 if why is None:  # this slot value was never verified: the verifier checks this run
                     vj = _verify(task, res, verify_model or model, spend, out, "shape")
                     bad = None
@@ -2853,9 +2963,10 @@ def _solve_script(task: dict, model: str, max_writes: int, verify_model: str | N
                 out["needs_sign_in"] = True
             out["errors"].append("mutating step ended on a terminal signal; refusing retry")
             return "stop", ""
-        if mutation_no_retry and why is not None:
+        if is_mutating and mutation_executed[0] and why is not None:
             out["errors"].append(f"shot {shot}: {why}")
-            out["errors"].append("mutating step already executed in the browser; refusing retry (allow_mutation_retry=False)")
+            suffix = " (allow_mutation_retry=False)" if not spec.allow_mutation_retry else ""
+            out["errors"].append(f"mutating step already executed in the browser; refusing retry{suffix}")
             return "stop", ""
         if "SIGN_IN_REQUIRED" in str(res.get("error") or ""):
             out["errors"].append(f"shot {shot}: needs a signed-in state; map and run with auth_state (no repair)")
@@ -2876,51 +2987,53 @@ def _solve_script(task: dict, model: str, max_writes: int, verify_model: str | N
                 schema_bad = apply_quote(res, vj, schema=(spec.output_schema if spec is not None else None))
                 if schema_bad is not None:
                     vj = {**vj, "verdict": "fail", "reason": schema_bad}
-                if vj.get("verdict") != "pass":
-                    return "retry", f"verifier: {vj.get('reason', 'fail')}. Next: {vj.get('next', '')}"
-                if skip_reuse:
-                    return "accept", accept(res, None, None, {**fixed, **params}, finalize=finalize, index=False)
-                t = time.perf_counter()
-                shape = fix_shape(" ".join(str(j.get("shape") or task["task"]).split()), fixed)[:240]
-                sig = answer_contract_sig({**answer_sig(res["answer"]), "fix": answer_fix(script_answer, res["answer"])}, res)
-                schema = spec.output_schema or {}
-                if spec.task_kind == "extract_records" and sig.get("records"):
-                    if isinstance(schema.get("min_items"), int) and not isinstance(schema.get("min_items"), bool):
-                        sig["min_count"] = schema["min_items"]
-                    if isinstance(schema.get("max_items"), int) and not isinstance(schema.get("max_items"), bool):
-                        sig["max_count"] = schema["max_items"]
-                tmpl = final_template(m, res.get("final_url"))
-                existing = {
-                    s["key"]: s for s in (store.shapes_for(site) or [])
-                    if isinstance(s, dict) and s.get("key")
-                }
-                task_norm = " ".join(task["task"].lower().split())
-                base_shape = shape
-                attempt_n = 0
-                while True:
-                    prev = existing.get(store.shape_key(shape, tmpl, params))
-                    if not prev or " ".join(str(prev.get("example_task") or "").lower().split()) == task_norm:
-                        break
-                    attempt_n += 1
-                    salt = task_norm if attempt_n == 1 else f"{task_norm}#{attempt_n}"
-                    tag = hashlib.sha1(salt.encode("utf-8")).hexdigest()[:10]
-                    shape = f"{base_shape[:224]} [{tag}]"
-                fp = drift.entry_fingerprint(code, start)  # entry page skeleton, for later preflight
-                k = store.save_shape(site, shape, tmpl, params, str(path), sig, task["task"], fixed,
-                                     fingerprint=fp, live_verified=not m,
-                                     expected_map_version=(m or {}).get("version"))
-                tick("store", t)
-                out["shape_template"] = tmpl
-                entry = None
-                if k is None:
-                    out["errors"].append("shape not saved: the map changed while this task was being solved")
-                else:
-                    entry = {"key": k, "shape": shape, "answer_sig": sig, "shape_code_sha": _file_sha(path),
-                             "shape_map_version": (m or {}).get("version")}
-                return "accept", accept(res, None, entry, {**fixed, **params}, finalize=finalize)
+                if vj.get("verdict") == "pass":
+                    if skip_reuse:
+                        return "accept", accept(res, None, None, {**fixed, **params}, finalize=finalize, index=False)
+                    t = time.perf_counter()
+                    shape = fix_shape(" ".join(str(j.get("shape") or task["task"]).split()), fixed)[:240]
+                    sig = answer_contract_sig({**answer_sig(res["answer"]), "fix": answer_fix(script_answer, res["answer"])}, res)
+                    sig["_final_url"] = res.get("final_url") or ""
+                    schema = spec.output_schema or {}
+                    if spec.task_kind == "extract_records" and sig.get("records"):
+                        if isinstance(schema.get("min_items"), int) and not isinstance(schema.get("min_items"), bool):
+                            sig["min_count"] = schema["min_items"]
+                        if isinstance(schema.get("max_items"), int) and not isinstance(schema.get("max_items"), bool):
+                            sig["max_count"] = schema["max_items"]
+                    tmpl = final_template(m, res.get("final_url"))
+                    existing = {
+                        s["key"]: s for s in (store.shapes_for(site) or [])
+                        if isinstance(s, dict) and s.get("key")
+                    }
+                    task_norm = " ".join(task["task"].lower().split())
+                    base_shape = shape
+                    attempt_n = 0
+                    while True:
+                        prev = existing.get(store.shape_key(shape, tmpl, params))
+                        if not prev or " ".join(str(prev.get("example_task") or "").lower().split()) == task_norm:
+                            break
+                        attempt_n += 1
+                        salt = task_norm if attempt_n == 1 else f"{task_norm}#{attempt_n}"
+                        tag = hashlib.sha1(salt.encode("utf-8")).hexdigest()[:10]
+                        shape = f"{base_shape[:224]} [{tag}]"
+                    fp = drift.entry_fingerprint(code, start)  # entry page skeleton, for later preflight
+                    k = store.save_shape(site, shape, tmpl, params, str(path), sig, task["task"], fixed,
+                                         fingerprint=fp, live_verified=not m,
+                                         expected_map_version=(m or {}).get("version"))
+                    tick("store", t)
+                    out["shape_template"] = tmpl
+                    entry = None
+                    if k is None:
+                        out["errors"].append("shape not saved: the map changed while this task was being solved")
+                    else:
+                        entry = {"key": k, "shape": shape, "answer_sig": sig, "shape_code_sha": _file_sha(path),
+                                 "shape_map_version": (m or {}).get("version")}
+                    return "accept", accept(res, None, entry, {**fixed, **params}, finalize=finalize)
             why = f"verifier: {vj.get('reason', 'fail')}. Next: {vj.get('next', '')}"
-        if mutation_no_retry:
-            out["errors"].append("mutating step already executed in the browser; refusing retry (allow_mutation_retry=False)")
+        if is_mutating and mutation_executed[0]:
+            out["errors"].append(f"shot {shot}: {why}")
+            suffix = " (allow_mutation_retry=False)" if not spec.allow_mutation_retry else ""
+            out["errors"].append(f"mutating step already executed in the browser; refusing retry{suffix}")
             return "stop", ""
         out["errors"].append(f"shot {shot}: {why}")
         return "fail", (f"\n\nYour previous code:\n{code}\nIt did not finish the task: {why}\n"

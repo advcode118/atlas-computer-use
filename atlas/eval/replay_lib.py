@@ -43,8 +43,8 @@ from atlas import store  # noqa: E402
 ATLAS = Path(__file__).resolve().parents[1]  # .../atlas (holds maps/ and generated/)
 REPO = ATLAS.parent
 DEFAULT_LIB = ATLAS / "eval" / "replay_lib.json"
-SCHEMA = 2  # 2: tasks carry task_text (exact reuse keys on the original task text)
-READABLE_SCHEMAS = {1, 2}
+SCHEMA = 3  # 3: tasks also carry contract_key; 2: task_text exact keys
+READABLE_SCHEMAS = {1, 2, 3}
 SEP = "\n\n\n"
 
 
@@ -103,13 +103,14 @@ def _export(c: sqlite3.Connection, out: Path, atlas: Path) -> dict:
     task_cols = {r[1] for r in c.execute("PRAGMA table_info(task_index)")}
     task_sha_col = "t.code_sha" if "code_sha" in task_cols else "NULL"
     task_text_col = "t.task_text" if "task_text" in task_cols else "NULL"
+    contract_col = "t.contract_key" if "contract_key" in task_cols else "NULL"
     rows = c.execute("SELECT t.site, t.task_key, t.shape_key, t.params_json, t.answer_sig_json, s.shape, s.template, "
                      "s.slots_json, s.path, s.map_version, s.answer_sig_json, s.example_task, s.fixed_json, s.code, "
-                     f"s.fingerprint_json, t.map_version, {task_sha_col}, {task_text_col} FROM task_index t "
+                     f"s.fingerprint_json, t.map_version, {task_sha_col}, {task_text_col}, {contract_col} FROM task_index t "
                      "JOIN shapes s ON s.site=t.site AND s.shape_key=t.shape_key "
                      "ORDER BY t.site, t.task_key").fetchall()
     for (site, tkey, skey, params, tsig, shape, tmpl, slots, path, mv, ssig, ex, fixed, code, fp,
-         task_mv, task_sha, task_text) in rows:
+         task_mv, task_sha, task_text, contract_key) in rows:
         if "#" in site:
             skipped["signed_in_tasks"] += 1
             continue
@@ -147,7 +148,7 @@ def _export(c: sqlite3.Connection, out: Path, atlas: Path) -> dict:
             continue
         tasks.append({"site": site, "task_key": tkey, "task_text": task_text, "shape_key": skey,
                       "params": json.loads(params or "{}"), "answer_sig": json.loads(tsig or "{}"),
-                      "map_version": task_mv, "code_sha": task_sha})
+                      "map_version": task_mv, "code_sha": task_sha, "contract_key": contract_key})
     used = {s["site"] for s in shapes.values()}
     lib = {"schema_version": SCHEMA, "sites": {s: sites[s] for s in sorted(used)},
            "shapes": [shapes[k] for k in sorted(shapes)], "tasks": tasks, "chunks": dict(sorted(chunks.items())),
@@ -218,9 +219,13 @@ def import_(lib_path: Path, into: Path, atlas: Path = ATLAS, scripts_dir: Path |
             imported_tasks = 0
             legacy_tasks = 0
             legacy_key_tasks = 0
+            unknown_contract_tasks = 0
             for t in lib["tasks"]:
                 if t.get("task_text") is None or t["task_text"] != t["task_key"]:
                     legacy_key_tasks += 1  # old lowercased key: the original task text is unknown -> shape only
+                    continue
+                if "contract_key" not in t or t.get("contract_key") is None:
+                    unknown_contract_tasks += 1  # the output contract is unknown: shape reuse only, never exact
                     continue
                 legacy = "map_version" not in t or "code_sha" not in t
                 if legacy:
@@ -234,13 +239,14 @@ def import_(lib_path: Path, into: Path, atlas: Path = ATLAS, scripts_dir: Path |
                     "params_json": json.dumps(t["params"]),
                     "map_version": t["map_version"] if "map_version" in t else shape_mv,
                     "answer_sig_json": json.dumps(t["answer_sig"]), "verified_at": store.now(),
-                    "code_sha": t["code_sha"] if "code_sha" in t else shape_sha})
+                    "code_sha": t["code_sha"] if "code_sha" in t else shape_sha,
+                    "contract_key": t["contract_key"]})
                 imported_tasks += 1
     finally:
         c.close()
     return {"tasks": imported_tasks, "shapes": len(lib["shapes"]), "sites": len(maps), "db": str(into),
             "scripts": str(scripts_dir), "legacy_tasks_skipped": 0 if trust_legacy_tasks else legacy_tasks,
-            "legacy_key_tasks_skipped": legacy_key_tasks}
+            "legacy_key_tasks_skipped": legacy_key_tasks, "unknown_contract_tasks_skipped": unknown_contract_tasks}
 
 
 def main(argv=None) -> int:

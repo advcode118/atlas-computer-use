@@ -2,7 +2,8 @@
 import time
 
 from atlas import scriptgen as sg, store
-from atlas.contract import receipt_from_solve, validate_records_grounding, validate_value_grounding
+from atlas.contract import (coerce_records_schema_types, receipt_from_solve, validate_records_grounding,
+                            validate_value_grounding)
 from test_contract_requests import SITE, TwoAttemptWorld
 
 
@@ -149,3 +150,59 @@ def test_structured_record_numeric_precision_is_whole_value_only():
         network_json=[{"url": "https://site.test/api", "status": 200, "json": {"quantity": 1e-5}}],
         schema={"fields": ["quantity"]})
     assert why and "not grounded" in why
+
+
+def test_numeric_schema_coercion_uses_value_integrality_not_decimal_spelling():
+    rows = [{"n": "1e-5"}, {"n": "1e3"}, {"n": "2.50"}, {"n": "-0.5"}]
+    coerce_records_schema_types(rows, {"properties": {"n": {"type": "number"}}})
+    assert rows[0]["n"] == 1e-5 and isinstance(rows[0]["n"], float)
+    assert rows[1]["n"] == 1000 and isinstance(rows[1]["n"], int)
+    assert rows[2]["n"] == 2.5 and isinstance(rows[2]["n"], float)
+    assert rows[3]["n"] == -0.5 and isinstance(rows[3]["n"], float)
+
+
+def test_currency_codes_symbols_and_unspecified_dollar_grounding():
+    page_url = "https://site.test/page"
+    assert not value_grounded("USD 12", page_text_folded="CAD $12", page_url=page_url)[0]
+    assert value_grounded("CAD 12", page_text_folded="CAD $12", page_url=page_url)[0]
+    assert value_grounded("$12.00", page_text_folded="Price: $12.00 USD", page_url=page_url)[0]
+    assert not value_grounded("$12.00", page_text_folded="Price: 12.00 EUR", page_url=page_url)[0]
+    assert value_grounded("EUR 12", page_text_folded="Price: €12", page_url=page_url)[0]
+    assert value_grounded("GBP 12", page_text_folded="Price: £12", page_url=page_url)[0]
+    assert not value_grounded("EUR 12", page_text_folded="Price: £12", page_url=page_url)[0]
+
+
+def test_href_claimed_fragments_are_exact_and_relative_references_resolve():
+    links = [["db", "https://a.test/db#yes"], ["page", "https://a.test/db?p=2"], ["frag", "https://a.test/db#x"]]
+    common = {"final_links": links, "page_url": "https://a.test/db", "allowed_host": "a.test"}
+    assert value_grounded("https://a.test/db#yes", **common)[0]
+    assert not value_grounded("https://a.test/db#no", **common)[0]
+    assert value_grounded("https://a.test/db", **common)[0]  # no claimed fragment: the href fragment is incidental
+    assert value_grounded("?p=2", **common)[0]
+    assert value_grounded("#x", **common)[0]
+
+
+def test_verifier_replacements_use_strict_numeric_and_url_grounding():
+    res = {"answer": "1e-5", "final_text": "rate 1e-5", "final_url": "https://site.test/page",
+           "final_links": [], "downloads": []}
+    sg.apply_quote(res, {"answer_span": "1"})
+    assert res["answer"] == "1e-5"
+
+    res = {"answer": "/sku/AB", "final_text": "sku", "final_url": "https://site.test/page",
+           "final_links": [["SKU", "https://site.test/sku/AB"]], "downloads": []}
+    sg.apply_quote(res, {"answer_span": "/sku/ab"})
+    assert res["answer"] == "/sku/AB"
+
+
+def test_boolean_object_fields_require_a_schema_and_literal_page_token():
+    import atlas.contract as c
+    spec = c.StepSpec.from_task({"task": "Is it in stock?",
+                                 "output_schema": {"properties": {"in_stock": {"type": "boolean"}}}})
+    res = {"answer": {"in_stock": True}, "final_url": "https://site.test/", "final_text": "stock true",
+           "final_links": []}
+    assert sg.grounding(res, "site.test", spec) is None
+    res["final_text"] = "in stock"
+    assert sg.grounding(res, "site.test", spec)
+    res["answer"] = {"in_stock": False}
+    res["final_text"] = "stock no"
+    assert sg.grounding(res, "site.test", spec) is None
