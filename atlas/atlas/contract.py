@@ -47,9 +47,12 @@ def normalize_effect_class(value: str | None, task_kind: str = "extract_value") 
     return effect
 
 
+_ZERO_WIDTH_RE = re.compile(r"[\u200b\u200c\u200d\ufeff\u00ad]")
+
+
 def fold_text(s: Any) -> str:
-    """Whitespace, dash-sign, and case folding shared by contract grounding checks."""
-    text = "" if s is None else str(s)
+    """Whitespace, zero-width break, dash-sign, and case folding shared by contract grounding checks."""
+    text = "" if s is None else _ZERO_WIDTH_RE.sub("", str(s))
     return " ".join(text.replace("\u2212", "-").replace("\u2013", "-").split()).casefold()
 
 

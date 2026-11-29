@@ -121,7 +121,8 @@ Rules:
   `<table>`. When a page has multiple demos/examples and the task asks for "the first ...", scope to the first visible
   matching container/control (e.g. `.first`) instead of failing on `count() > 1`. In Playwright Python,
   `Locator.filter()` only accepts `has`, `has_not`, `has_text`, `has_not_text` (never `visible=True`; use `:visible`
-  or `.is_visible()`). After clicks that change content, wait (wait_for_load_state("networkidle") or wait_for_selector).
+  or `.is_visible()`). On large tables (many rows), prefer a single `page.evaluate(...)` over looping `.inner_text()`
+  across every row in Python. After clicks that change content, wait (wait_for_load_state("networkidle") or wait_for_selector).
 - Never type a password or credential that the task does not spell out (not one shown on the page, not an
   invented one). When the TASK itself gives one (e.g. "register with user name x and password Demo1234"), type
   exactly that value, written as a string literal in the code (not via params). If the page needs a sign-in the
@@ -420,6 +421,26 @@ def map_context(m: dict, task_text: str, start_url: str) -> str:
         if sel:
             L.append("Form field selectors:")
             L += sel[:8]
+    start_norm = (start_url or "").split("#", 1)[0].rstrip("/")
+    if start_norm:
+        ctrl_lines = []
+        for p in m.get("pages", []):
+            if (p.get("url") or "").split("#", 1)[0].rstrip("/") == start_norm:
+                for c in (p.get("controls") or [])[:16]:
+                    if not isinstance(c, dict) or not c.get("sel"):
+                        continue
+                    parts = [f"sel={c['sel']!r}"]
+                    if c.get("role"):
+                        parts.append(f"role={c['role']!r}")
+                    if c.get("text"):
+                        parts.append(f"text={c['text']!r}")
+                    if c.get("aria"):
+                        parts.append(f"aria={c['aria']!r}")
+                    ctrl_lines.append("  - " + " ".join(parts))
+                break
+        if ctrl_lines:
+            L.append("Visible controls on start page:")
+            L += ctrl_lines
     return "\n".join(L)
 
 
@@ -698,8 +719,11 @@ def observe_text(res: dict, limit: int = 6000) -> str:
             f"Page text (headings first):\n{(res.get('final_text') or '')[:limit]}" + answer_window(res, limit))
 
 
+_ZERO_WIDTH = re.compile(r"[\u200b\u200c\u200d\ufeff\u00ad]")
+
+
 def fold(s) -> str:
-    return " ".join(normalize_number_signs(str(s or "")).split()).casefold()
+    return " ".join(normalize_number_signs(_ZERO_WIDTH.sub("", str(s or ""))).split()).casefold()
 
 
 MAX_FIELDS = 12
@@ -1080,7 +1104,7 @@ def clean_answer(ans):
                 for k, v in ans.items()}
     if not isinstance(ans, str):
         return ans
-    a = ans
+    a = _ZERO_WIDTH.sub("", ans)
     while a and (unicodedata.category(a[0]) in ("Co", "Cf") or unicodedata.category(a[-1]) in ("Co", "Cf")
                  or EDGE_JUNK.search(a)):
         a = EDGE_JUNK.sub("", a)

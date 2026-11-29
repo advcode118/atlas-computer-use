@@ -24,11 +24,14 @@ _NUMERIC_RE = re.compile(r"(?<![\w.])[-+]?\d[\d,]*(?:\.\d+)?(?![\w.])")
 _NUMERIC_LITERAL_RE = re.compile(r"[-+]?\d[\d,]*(?:\.\d+)?")
 
 
+_ZERO_WIDTH_RE = re.compile(r"[\u200b\u200c\u200d\ufeff\u00ad]")
+
+
 def normalize(value: Any) -> str:
-    """Case/space/dash/quote-folded text used for grading comparisons."""
+    """Case/space/dash/quote/zero-width-folded text used for grading comparisons."""
     if value is None:
         return ""
-    text = unicodedata.normalize("NFKC", str(value)).translate(_DASHES).translate(_QUOTES)
+    text = _ZERO_WIDTH_RE.sub("", unicodedata.normalize("NFKC", str(value))).translate(_DASHES).translate(_QUOTES)
     return " ".join(text.casefold().split())
 
 
@@ -95,7 +98,7 @@ def grade_extract_value(output: Any, truth_spec: dict[str, Any] | list[Any] | st
     if not accepted:
         return False
     max_chars = int(truth_spec.get("max_chars", 240)) if isinstance(truth_spec, dict) else 240
-    text = " ".join(str(output).split())
+    text = " ".join(_ZERO_WIDTH_RE.sub("", str(output)).split())
     if not text or len(text) > max_chars:
         return False
     return any(contains_truth(text, truth) for truth in accepted)

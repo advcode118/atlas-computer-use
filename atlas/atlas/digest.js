@@ -208,7 +208,7 @@
     inputs: [...f.querySelectorAll('input, select, textarea')].filter((i) => i.type !== 'hidden').slice(0, 24).map((i) => ({
       sel: uniq(i), visible: vis(i), name: i.name || '', id: i.id || '', type: i.type || i.tagName.toLowerCase(), placeholder: i.placeholder || '', aria: i.getAttribute('aria-label') || '',
       label: cut(((i.labels && i.labels[0] && txt(i.labels[0])) || (i.closest('label') && txt(i.closest('label'))) || ''), 50),
-      value: (i.type === 'radio' || i.type === 'checkbox') ? (i.value || '') : '',
+      value: (i.type !== 'password' && typeof i.value === 'string') ? cut(i.value, 40) : '',
       options: i.tagName === 'SELECT' ? [...i.options].filter((o) => !(o.disabled && o.hidden)).slice(0, 15).map((o) => cut(o.text, 30) + (o.disabled ? ' (disabled)' : '')) : undefined,
       readonly: !!i.readOnly, widget: widgetOf(i) })),
     hidden: [...f.querySelectorAll('input[type=hidden]')].slice(0, 6).map((i) => [i.name, cut(i.value || '', 30)]),
@@ -239,6 +239,15 @@
     if (g.hrefs.length < 80) { g.hrefs.push(href); g.texts.push(cut(txt(a) || a.getAttribute('title') || '', 50)); }
   }
   out.link_groups = Object.values(lg).filter((g) => count(g.sel) > 0).sort((a, b) => b.hrefs.length - a.hrefs.length).slice(0, 120);
-  out.buttons = [...main.querySelectorAll('button, [role=button]')].slice(0, 10).map((b) => ({ sel: uniq(b), text: cut(txt(b), 40) }));
+  out.buttons = [...main.querySelectorAll('button, [role=button], [role=tab], [role=switch], [role=spinbutton]')]
+    .filter((b) => vis(b) && !b.closest('nav, [role=navigation], header, footer'))
+    .slice(0, 24)
+    .map((b) => ({
+      sel: uniq(b),
+      tag: b.tagName.toLowerCase(),
+      role: b.getAttribute('role') || '',
+      text: cut(txt(b), 40),
+      aria: cut(b.getAttribute('aria-label') || b.getAttribute('title') || '', 60),
+    }));
   return out;
 }

@@ -330,10 +330,12 @@ def page_index(crawl_data, cfg, templates):
         if p.get("status") != 200:
             continue
         t = classify(m_stub, p["url"])
+        controls = [c for c in (p.get("buttons") or [])[:24] if isinstance(c, dict)]
         pages.append({"url": p["url"], "title": p.get("title", "")[:120],
                       "h1": next((h["text"] for h in p.get("headings", []) if h["tag"] == "h1"), "")[:120],
                       "headings": [h["text"][:60] for h in p.get("headings", [])[:10]],
-                      "template": t["id"] if t else None})
+                      "template": t["id"] if t else None,
+                      **({"controls": controls} if controls else {})})
         seen.add(p["url"])
     links = {}
     for p in crawl_data["pages"]:

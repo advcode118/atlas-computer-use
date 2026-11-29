@@ -1128,6 +1128,30 @@ def test_show_omits_python_repr_quotes_and_answer_sig_allows_bool_number_shape_r
     assert sg.sig_mismatch(sg.answer_sig("1024"), "unknown", exact=False) is not None
 
 
+def test_clean_answer_strips_interior_zero_width_and_map_context_includes_controls(monkeypatch):
+    assert sg.clean_answer("/api\u200b/v1\u200b/Books\u200b/{id}") == "/api/v1/Books/{id}"
+    assert sg.fold("/api\u200b/v1\u200b/Books\u200b/{id}") == sg.fold("/api/v1/Books/{id}")
+
+    monkeypatch.setattr(sg.lookup, "search_pages", lambda site, task, k=20: ([], []))
+    m = {
+        "site": "demo.test",
+        "base_url": "https://demo.test/",
+        "templates": [],
+        "connectors": [],
+        "site_actions": [],
+        "pages": [{
+            "url": "https://demo.test/widget",
+            "title": "Widget",
+            "h1": "Widget",
+            "headings": ["Widget"],
+            "controls": [{"sel": "button.inc", "tag": "button", "role": "", "text": "+", "aria": "Increase"}],
+        }],
+    }
+    ctx = sg.map_context(m, "Increment the widget", "https://demo.test/widget")
+    assert "Visible controls on start page:" in ctx
+    assert "sel='button.inc'" in ctx and "aria='Increase'" in ctx
+
+
 def test_mutation_no_retry_records_shot_failure_reason(monkeypatch):
     bad = run_res(answer=None, error="RuntimeError: target control missing", final_text="menu", full_text="menu")
     install_writer_run(monkeypatch, [bad])
