@@ -11,7 +11,7 @@
       "accept": [
         "x-data"
       ],
-      "max_chars": 60
+      "max_chars": 8
     },
     "verification": {
       "verified_at": "2026-11-29",
@@ -33,7 +33,7 @@
       "accept": [
         "threshold"
       ],
-      "max_chars": 60
+      "max_chars": 11
     },
     "verification": {
       "verified_at": "2026-11-29",
@@ -55,7 +55,7 @@
       "accept": [
         "export"
       ],
-      "max_chars": 60
+      "max_chars": 8
     },
     "verification": {
       "verified_at": "2026-11-29",
@@ -77,7 +77,7 @@
       "accept": [
         "object"
       ],
-      "max_chars": 60
+      "max_chars": 8
     },
     "verification": {
       "verified_at": "2026-11-29",
@@ -88,25 +88,25 @@
     }
   },
   {
-    "id": "av_ruff_airflow3_removal_code",
+    "id": "av_daisyui_outline_style_class",
     "group": "atomic_first_visit",
     "kind": "extract_value",
-    "site": "docs.astral.sh",
-    "start_url": "https://docs.astral.sh/ruff/rules/",
-    "task": "In the Ruff rules table, what is the code for the rule named airflow3-removal? Return only the rule code.",
+    "site": "daisyui.com",
+    "start_url": "https://daisyui.com/components/button/",
+    "task": "In the daisyUI Button class-name table, which class name is listed as the Style for outline style? Return only the class name.",
     "effect_class": "read_only",
     "truth": {
       "accept": [
-        "AIR301"
+        "btn-outline"
       ],
-      "max_chars": 60
+      "max_chars": 13
     },
     "verification": {
       "verified_at": "2026-11-29",
       "method": "live HTTP GET plus read-only Playwright DOM inspection; no LLM or paid API call",
       "http_status": 200,
-      "robots": "task path allowed by robots.txt or no robots.txt is published; no Crawl-delay over 3s observed",
-      "notes": "The live Ruff rules table row for airflow3-removal has code AIR301."
+      "robots": "User-agent: * Allow: / in robots.txt; no Crawl-delay over 3s observed",
+      "notes": "The live daisyUI Button class-name table row for outline style has class name btn-outline."
     }
   },
   {
@@ -121,7 +121,7 @@
       "accept": [
         "Dot property accesses"
       ],
-      "max_chars": 60
+      "max_chars": 23
     },
     "verification": {
       "verified_at": "2026-11-29",
@@ -143,7 +143,7 @@
       "accept": [
         "config default"
       ],
-      "max_chars": 60
+      "max_chars": 16
     },
     "verification": {
       "verified_at": "2026-11-29",
@@ -165,7 +165,7 @@
       "accept": [
         "Header"
       ],
-      "max_chars": 60
+      "max_chars": 8
     },
     "verification": {
       "verified_at": "2026-11-29",
@@ -176,113 +176,113 @@
     }
   },
   {
-    "id": "av_pydantic_required_integer_field",
+    "id": "av_svelte_state_rune",
     "group": "atomic_first_visit",
     "kind": "extract_value",
-    "site": "pydantic.dev",
-    "start_url": "https://pydantic.dev/docs/validation/latest/concepts/models/",
-    "task": "In the Pydantic User model example, which field is an integer and is required? Return only the field name.",
+    "site": "svelte.dev",
+    "start_url": "https://svelte.dev/docs/svelte/$state",
+    "task": "In the Svelte $state documentation, which rune allows you to create reactive state? Return only the rune name.",
     "effect_class": "read_only",
     "truth": {
       "accept": [
-        "id"
+        "$state"
       ],
-      "max_chars": 60
+      "max_chars": 8
     },
     "verification": {
       "verified_at": "2026-11-29",
       "method": "live HTTP GET plus read-only Playwright DOM inspection; no LLM or paid API call",
       "http_status": 200,
-      "robots": "task path allowed by robots.txt or no robots.txt is published; no Crawl-delay over 3s observed",
-      "notes": "The live User example explanation says id is an integer and is required."
+      "robots": "User-agent: * with empty Disallow in robots.txt; no Crawl-delay over 3s observed",
+      "notes": "The live Svelte documentation says the $state rune allows you to create reactive state."
     }
   },
   {
-    "id": "av_helm_release_object",
+    "id": "av_bulma_primary_button_class",
     "group": "atomic_first_visit",
     "kind": "extract_value",
-    "site": "helm.sh",
-    "start_url": "https://helm.sh/docs/chart_template_guide/builtin_objects/",
-    "task": "In the Helm Built-in Objects guide, which top-level object is documented as describing the release itself? Return only the object name.",
+    "site": "bulma.io",
+    "start_url": "https://bulma.io/documentation/elements/button/",
+    "task": "In the Bulma Button color example, which class is used on the button element whose visible label is Primary? Return only the class name.",
     "effect_class": "read_only",
     "truth": {
       "accept": [
-        "Release"
+        "is-primary"
       ],
-      "max_chars": 60
+      "max_chars": 12
     },
     "verification": {
       "verified_at": "2026-11-29",
       "method": "live HTTP GET plus read-only Playwright DOM inspection; no LLM or paid API call",
       "http_status": 200,
-      "robots": "task path allowed by robots.txt or no robots.txt is published; no Crawl-delay over 3s observed",
-      "notes": "The live guide says Release describes the release itself."
+      "robots": "robots.txt publishes no User-agent disallow for the task path; no Crawl-delay over 3s observed",
+      "notes": "The live Bulma Button color example marks up the visible Primary button with class is-primary."
     }
   },
   {
-    "id": "av_lit_number_conversion_type",
+    "id": "av_pico_base_xl_font_size",
     "group": "atomic_first_visit",
     "kind": "extract_value",
-    "site": "lit.dev",
-    "start_url": "https://lit.dev/docs/components/properties/",
-    "task": "In Lit's attribute-to-property conversion table, which type is converted using Number(attributeValue)? Return only the type shown in the table.",
+    "site": "picocss.com",
+    "start_url": "https://picocss.com/docs/typography",
+    "task": "In the Pico CSS typography font-size table, what font size is shown in the xl column for the Base row? Return only the value.",
     "effect_class": "read_only",
     "truth": {
       "accept": [
-        "Number"
+        "20px"
       ],
-      "max_chars": 60
+      "max_chars": 6
     },
     "verification": {
       "verified_at": "2026-11-29",
       "method": "live HTTP GET plus read-only Playwright DOM inspection; no LLM or paid API call",
       "http_status": 200,
-      "robots": "task path allowed by robots.txt or no robots.txt is published; no Crawl-delay over 3s observed",
-      "notes": "The live attribute-to-property conversion table row for Number uses Number(attributeValue)."
+      "robots": "robots.txt publishes no User-agent disallow for the task path; no Crawl-delay over 3s observed",
+      "notes": "The live Pico CSS typography table row Base has 20px in the xl column."
     }
   },
   {
-    "id": "av_applitools_starbucks_amount",
+    "id": "av_mantine_full_width_prop",
     "group": "atomic_first_visit",
     "kind": "extract_value",
-    "site": "demo.applitools.com",
-    "start_url": "https://demo.applitools.com/app.html",
-    "task": "In the ACME demo app's Recent Transactions table, what exact amount is shown for Starbucks coffee? Return only the amount as written.",
+    "site": "mantine.dev",
+    "start_url": "https://mantine.dev/core/button/",
+    "task": "In the Mantine Button documentation, which prop makes the Button take 100% of the parent width? Return only the prop name.",
     "effect_class": "read_only",
     "truth": {
       "accept": [
-        "+ 1,250 USD"
+        "fullWidth"
       ],
-      "max_chars": 60
+      "max_chars": 11
     },
     "verification": {
       "verified_at": "2026-11-29",
       "method": "live HTTP GET plus read-only Playwright DOM inspection; no LLM or paid API call",
       "http_status": 200,
-      "robots": "task path allowed by robots.txt or no robots.txt is published; no Crawl-delay over 3s observed",
-      "notes": "The live Recent Transactions row for Starbucks coffee shows + 1,250 USD."
+      "robots": "User-agent: * Allow: / in robots.txt; no Crawl-delay over 3s observed",
+      "notes": "The live Mantine Button documentation says the fullWidth prop makes the Button take 100% of the parent width."
     }
   },
   {
-    "id": "av_uitap_text_input_card",
+    "id": "av_coffee_espresso_price",
     "group": "atomic_first_visit",
     "kind": "extract_value",
-    "site": "uitestingplayground.com",
-    "start_url": "http://uitestingplayground.com/",
-    "task": "On the UI Test Automation Playground home page, which section is described as 'Entering text into an edit field may not have effect'? Return only the section title.",
+    "site": "coffee-cart.app",
+    "start_url": "https://coffee-cart.app/",
+    "task": "On the Coffee Cart menu, what exact price is shown for Espresso? Return only the price as written.",
     "effect_class": "read_only",
     "truth": {
       "accept": [
-        "Text Input"
+        "$10.00"
       ],
-      "max_chars": 60
+      "max_chars": 8
     },
     "verification": {
       "verified_at": "2026-11-29",
       "method": "live HTTP GET plus read-only Playwright DOM inspection; no LLM or paid API call",
       "http_status": 200,
-      "robots": "task path allowed by robots.txt or no robots.txt is published; no Crawl-delay over 3s observed",
-      "notes": "The live home page pairs the Text Input section with that exact description."
+      "robots": "no valid robots.txt directives are published (the path returns the SPA shell); no Crawl-delay over 3s observed",
+      "notes": "The live Coffee Cart menu shows Espresso with the exact price $10.00."
     }
   },
   {
@@ -297,7 +297,7 @@
       "accept": [
         "admin"
       ],
-      "max_chars": 60
+      "max_chars": 7
     },
     "verification": {
       "verified_at": "2026-11-29",
@@ -308,25 +308,25 @@
     }
   },
   {
-    "id": "av_orangehrm_demo_username",
+    "id": "av_elementplus_rate_show_text_attribute",
     "group": "atomic_first_visit",
     "kind": "extract_value",
-    "site": "opensource-demo.orangehrmlive.com",
-    "start_url": "https://opensource-demo.orangehrmlive.com/web/index.php/auth/login",
-    "task": "On the OrangeHRM open-source demo login page, what username is displayed in the demo credentials? Return only the username.",
+    "site": "element-plus.org",
+    "start_url": "https://element-plus.org/en-US/component/rate.html",
+    "task": "In the Element Plus Rate documentation, which attribute displays text at the right of Rate? Return only the attribute name.",
     "effect_class": "read_only",
     "truth": {
       "accept": [
-        "Admin"
+        "show-text"
       ],
-      "max_chars": 60
+      "max_chars": 11
     },
     "verification": {
       "verified_at": "2026-11-29",
       "method": "live HTTP GET plus read-only Playwright DOM inspection; no LLM or paid API call",
       "http_status": 200,
-      "robots": "task path allowed by robots.txt or no robots.txt is published; no Crawl-delay over 3s observed",
-      "notes": "The live rendered login page displays Username : Admin in the demo credentials."
+      "robots": "robots.txt publishes no User-agent disallow for the task path; no Crawl-delay over 3s observed",
+      "notes": "The live Element Plus Rate documentation says the show-text attribute displays text at the right of Rate."
     }
   },
   {
@@ -391,17 +391,18 @@
     }
   },
   {
-    "id": "av_records_lit_attribute_to_property",
+    "id": "av_records_pico_typography_font_sizes",
     "group": "atomic_first_visit",
     "kind": "extract_records",
-    "site": "lit.dev",
-    "start_url": "https://lit.dev/docs/components/properties/",
-    "task": "From Lit's attribute-to-property conversion table, return a JSON list of exactly four records, one for each data row. Each record must have exactly the fields type and conversion, copying the table values as strings.",
+    "site": "picocss.com",
+    "start_url": "https://picocss.com/docs/typography",
+    "task": "From the Pico CSS typography font-size table, return a JSON list of exactly four records for the Base, <h1>, <h2>, and <h3> rows. Each record must have exactly the fields row_label, sm, and xl, copying the table values as strings.",
     "effect_class": "read_only",
     "truth": {
       "fields": [
-        "type",
-        "conversion"
+        "row_label",
+        "sm",
+        "xl"
       ],
       "min_items": 4,
       "max_items": 4,
@@ -409,27 +410,32 @@
       "exact_count": 4,
       "must_contain": [
         {
-          "type": "String",
-          "conversion": "If the element has the corresponding attribute, set the property to the attribute value."
+          "row_label": "Base",
+          "sm": "17px",
+          "xl": "20px"
         },
         {
-          "type": "Number",
-          "conversion": "If the element has the corresponding attribute, set the property to Number(attributeValue)."
+          "row_label": "<h1>",
+          "sm": "34px",
+          "xl": "40px"
         },
         {
-          "type": "Boolean",
-          "conversion": "If the element has the corresponding attribute, set the property to true. If not, set the property to false."
+          "row_label": "<h2>",
+          "sm": "29.75px",
+          "xl": "35px"
         },
         {
-          "type": "Object, Array",
-          "conversion": "If the element has the corresponding attribute, set the property value to JSON.parse(attributeValue)."
+          "row_label": "<h3>",
+          "sm": "25.5px",
+          "xl": "30px"
         }
       ]
     },
     "output_schema": {
       "fields": [
-        "type",
-        "conversion"
+        "row_label",
+        "sm",
+        "xl"
       ],
       "min_items": 4,
       "max_items": 4,
@@ -439,8 +445,8 @@
       "verified_at": "2026-11-29",
       "method": "live HTTP GET plus read-only Playwright DOM inspection; no LLM or paid API call",
       "http_status": 200,
-      "robots": "task path allowed by robots.txt or no robots.txt is published; no Crawl-delay over 3s observed",
-      "notes": "All four live attribute-to-property conversion rows were parsed row-by-row in Chromium."
+      "robots": "robots.txt publishes no User-agent disallow for the task path; no Crawl-delay over 3s observed",
+      "notes": "The Base, <h1>, <h2>, and <h3> rows of the live Pico CSS font-size table were parsed row-by-row in Chromium."
     }
   },
   {
@@ -540,7 +546,7 @@
       "accept": [
         "x-data"
       ],
-      "max_chars": 50,
+      "max_chars": 8,
       "url_contains": "/directives/data",
       "text_contains": [
         "x-data"
@@ -566,7 +572,7 @@
       "accept": [
         "Recipe Parameters"
       ],
-      "max_chars": 80,
+      "max_chars": 19,
       "url_contains": "recipe-parameters.html",
       "text_contains": [
         "Recipe Parameters"
@@ -581,20 +587,21 @@
     }
   },
   {
-    "id": "av_mutate_uitap_text_input_label",
+    "id": "av_mutate_coffee_americano_total",
     "group": "atomic_first_visit",
     "kind": "mutate",
-    "site": "uitestingplayground.com",
-    "start_url": "http://uitestingplayground.com/textinput",
-    "task": "In the UI Test Automation Playground Text Input demo, enter Atlas Round Two as the new button name, click the updating button, and return only the exact new visible button label.",
+    "site": "coffee-cart.app",
+    "start_url": "https://coffee-cart.app/",
+    "task": "On the Coffee Cart menu, add one Americano to the cart and return only the exact visible checkout total.",
     "effect_class": "session_write",
     "truth": {
       "accept": [
-        "Atlas Round Two"
+        "Total: $7.00"
       ],
-      "max_chars": 40,
+      "max_chars": 14,
       "text_contains": [
-        "Atlas Round Two"
+        "cart (1)",
+        "Total: $7.00"
       ]
     },
     "allow_mutation_retry": false,
@@ -602,8 +609,8 @@
       "verified_at": "2026-11-29",
       "method": "live HTTP GET plus end-to-end Playwright Chromium; no LLM or paid API call",
       "http_status": 200,
-      "robots": "task path allowed by robots.txt or no robots.txt is published; no Crawl-delay over 3s observed",
-      "notes": "The text input was filled with Atlas Round Two and the updating button clicked end-to-end in a fresh Chromium session; the verbatim visible label became Atlas Round Two."
+      "robots": "no valid robots.txt directives are published (the path returns the SPA shell); no Crawl-delay over 3s observed",
+      "notes": "One Americano cup was clicked end-to-end in a fresh Chromium session; the cart count became cart (1) and the verbatim checkout total became Total: $7.00."
     }
   },
   {
@@ -618,7 +625,7 @@
       "accept": [
         "x-text"
       ],
-      "max_chars": 60
+      "max_chars": 8
     },
     "verification": {
       "verified_at": "2026-11-29",
@@ -641,7 +648,7 @@
       "accept": [
         "style"
       ],
-      "max_chars": 60
+      "max_chars": 7
     },
     "verification": {
       "verified_at": "2026-11-29",
@@ -664,7 +671,7 @@
       "accept": [
         "dotenv-load"
       ],
-      "max_chars": 60
+      "max_chars": 13
     },
     "verification": {
       "verified_at": "2026-11-29",
@@ -687,7 +694,7 @@
       "accept": [
         "array"
       ],
-      "max_chars": 60
+      "max_chars": 7
     },
     "verification": {
       "verified_at": "2026-11-29",
@@ -699,27 +706,27 @@
     "parent_shape_id": "av_jsonschema_object_python_type"
   },
   {
-    "id": "sh_ruff_dag_schedule_code",
+    "id": "sh_daisyui_dash_style_class",
     "group": "shape_new_value",
     "kind": "extract_value",
-    "site": "docs.astral.sh",
-    "start_url": "https://docs.astral.sh/ruff/rules/",
-    "task": "In the same Ruff rules table, what is the code for the rule named airflow-dag-no-schedule-argument? Return only the rule code.",
+    "site": "daisyui.com",
+    "start_url": "https://daisyui.com/components/button/",
+    "task": "In the same daisyUI Button class-name table, which class name is listed as the Style for dash style? Return only the class name.",
     "effect_class": "read_only",
     "truth": {
       "accept": [
-        "AIR002"
+        "btn-dash"
       ],
-      "max_chars": 60
+      "max_chars": 10
     },
     "verification": {
       "verified_at": "2026-11-29",
       "method": "live HTTP GET plus read-only Playwright DOM inspection; no LLM or paid API call",
       "http_status": 200,
-      "robots": "task path allowed by robots.txt or no robots.txt is published; no Crawl-delay over 3s observed",
-      "notes": "The live Ruff rules table row for airflow-dag-no-schedule-argument has code AIR002."
+      "robots": "User-agent: * Allow: / in robots.txt; no Crawl-delay over 3s observed",
+      "notes": "The live daisyUI Button class-name table row for dash style has class name btn-dash."
     },
-    "parent_shape_id": "av_ruff_airflow3_removal_code"
+    "parent_shape_id": "av_daisyui_outline_style_class"
   },
   {
     "id": "sh_esbuild_dot_optional_chain_syntax",
@@ -733,7 +740,7 @@
       "accept": [
         "Dot optional chains"
       ],
-      "max_chars": 60
+      "max_chars": 21
     },
     "verification": {
       "verified_at": "2026-11-29",
@@ -756,7 +763,7 @@
       "accept": [
         "config flatten"
       ],
-      "max_chars": 60
+      "max_chars": 16
     },
     "verification": {
       "verified_at": "2026-11-29",
@@ -779,7 +786,7 @@
       "accept": [
         "Payload"
       ],
-      "max_chars": 60
+      "max_chars": 9
     },
     "verification": {
       "verified_at": "2026-11-29",
@@ -791,119 +798,119 @@
     "parent_shape_id": "av_jwt_first_part"
   },
   {
-    "id": "sh_pydantic_defaulted_string_field",
+    "id": "sh_svelte_state_snapshot_method",
     "group": "shape_new_value",
     "kind": "extract_value",
-    "site": "pydantic.dev",
-    "start_url": "https://pydantic.dev/docs/validation/latest/concepts/models/",
-    "task": "In the same Pydantic User model example, which field is a string with the default value Jane Doe? Return only the field name.",
+    "site": "svelte.dev",
+    "start_url": "https://svelte.dev/docs/svelte/$state",
+    "task": "In the same Svelte $state documentation, which method takes a static snapshot of a deeply reactive $state proxy? Return only the method name.",
     "effect_class": "read_only",
     "truth": {
       "accept": [
-        "name"
+        "$state.snapshot"
       ],
-      "max_chars": 60
+      "max_chars": 17
     },
     "verification": {
       "verified_at": "2026-11-29",
       "method": "live HTTP GET plus read-only Playwright DOM inspection; no LLM or paid API call",
       "http_status": 200,
-      "robots": "task path allowed by robots.txt or no robots.txt is published; no Crawl-delay over 3s observed",
-      "notes": "The live User example defines name as a string defaulting to 'Jane Doe'."
+      "robots": "User-agent: * with empty Disallow in robots.txt; no Crawl-delay over 3s observed",
+      "notes": "The live Svelte documentation says to use $state.snapshot to take a static snapshot of a deeply reactive $state proxy."
     },
-    "parent_shape_id": "av_pydantic_required_integer_field"
+    "parent_shape_id": "av_svelte_state_rune"
   },
   {
-    "id": "sh_helm_capabilities_object",
+    "id": "sh_bulma_link_button_class",
     "group": "shape_new_value",
     "kind": "extract_value",
-    "site": "helm.sh",
-    "start_url": "https://helm.sh/docs/chart_template_guide/builtin_objects/",
-    "task": "In the same Helm Built-in Objects guide, which top-level object provides information about what capabilities the Kubernetes cluster supports? Return only the object name.",
+    "site": "bulma.io",
+    "start_url": "https://bulma.io/documentation/elements/button/",
+    "task": "In the same Bulma Button color example, which class is used on the button element whose visible label is Link? Return only the class name.",
     "effect_class": "read_only",
     "truth": {
       "accept": [
-        "Capabilities"
+        "is-link"
       ],
-      "max_chars": 60
+      "max_chars": 9
     },
     "verification": {
       "verified_at": "2026-11-29",
       "method": "live HTTP GET plus read-only Playwright DOM inspection; no LLM or paid API call",
       "http_status": 200,
-      "robots": "task path allowed by robots.txt or no robots.txt is published; no Crawl-delay over 3s observed",
-      "notes": "The live guide says Capabilities provides information about the Kubernetes cluster capabilities."
+      "robots": "robots.txt publishes no User-agent disallow for the task path; no Crawl-delay over 3s observed",
+      "notes": "The live Bulma Button color example marks up the visible Link button with class is-link."
     },
-    "parent_shape_id": "av_helm_release_object"
+    "parent_shape_id": "av_bulma_primary_button_class"
   },
   {
-    "id": "sh_lit_json_parse_conversion_type",
+    "id": "sh_pico_h2_xl_font_size",
     "group": "shape_new_value",
     "kind": "extract_value",
-    "site": "lit.dev",
-    "start_url": "https://lit.dev/docs/components/properties/",
-    "task": "In the same Lit attribute-to-property conversion table, which type is converted using JSON.parse(attributeValue)? Return only the type shown in the table.",
+    "site": "picocss.com",
+    "start_url": "https://picocss.com/docs/typography",
+    "task": "In the same Pico CSS typography font-size table, what font size is shown in the xl column for the <h2> row? Return only the value.",
     "effect_class": "read_only",
     "truth": {
       "accept": [
-        "Object, Array"
+        "35px"
       ],
-      "max_chars": 60
+      "max_chars": 6
     },
     "verification": {
       "verified_at": "2026-11-29",
       "method": "live HTTP GET plus read-only Playwright DOM inspection; no LLM or paid API call",
       "http_status": 200,
-      "robots": "task path allowed by robots.txt or no robots.txt is published; no Crawl-delay over 3s observed",
-      "notes": "The live attribute-to-property conversion table row for Object, Array uses JSON.parse(attributeValue)."
+      "robots": "robots.txt publishes no User-agent disallow for the task path; no Crawl-delay over 3s observed",
+      "notes": "The live Pico CSS typography table row <h2> has 35px in the xl column."
     },
-    "parent_shape_id": "av_lit_number_conversion_type"
+    "parent_shape_id": "av_pico_base_xl_font_size"
   },
   {
-    "id": "sh_applitools_mailchimp_amount",
+    "id": "sh_mantine_loading_prop",
     "group": "shape_new_value",
     "kind": "extract_value",
-    "site": "demo.applitools.com",
-    "start_url": "https://demo.applitools.com/app.html",
-    "task": "In the same ACME demo app Recent Transactions table, what exact amount is shown for MailChimp Services? Return only the amount as written.",
+    "site": "mantine.dev",
+    "start_url": "https://mantine.dev/core/button/",
+    "task": "In the same Mantine Button documentation, which prop disables the Button and renders a Loader with overlay in the center when set? Return only the prop name.",
     "effect_class": "read_only",
     "truth": {
       "accept": [
-        "- 320 USD"
+        "loading"
       ],
-      "max_chars": 60
+      "max_chars": 9
     },
     "verification": {
       "verified_at": "2026-11-29",
       "method": "live HTTP GET plus read-only Playwright DOM inspection; no LLM or paid API call",
       "http_status": 200,
-      "robots": "task path allowed by robots.txt or no robots.txt is published; no Crawl-delay over 3s observed",
-      "notes": "The live Recent Transactions row for MailChimp Services shows - 320 USD."
+      "robots": "User-agent: * Allow: / in robots.txt; no Crawl-delay over 3s observed",
+      "notes": "The live Mantine Button documentation says the loading prop disables the Button and renders a Loader with overlay in the center."
     },
-    "parent_shape_id": "av_applitools_starbucks_amount"
+    "parent_shape_id": "av_mantine_full_width_prop"
   },
   {
-    "id": "sh_uitap_progress_bar_card",
+    "id": "sh_coffee_cappuccino_price",
     "group": "shape_new_value",
     "kind": "extract_value",
-    "site": "uitestingplayground.com",
-    "start_url": "http://uitestingplayground.com/",
-    "task": "On the same UI Test Automation Playground home page, which section is described as 'Follow the progress of a lengthy process and continue upon completion'? Return only the section title.",
+    "site": "coffee-cart.app",
+    "start_url": "https://coffee-cart.app/",
+    "task": "On the same Coffee Cart menu, what exact price is shown for Cappuccino? Return only the price as written.",
     "effect_class": "read_only",
     "truth": {
       "accept": [
-        "Progress Bar"
+        "$19.00"
       ],
-      "max_chars": 60
+      "max_chars": 8
     },
     "verification": {
       "verified_at": "2026-11-29",
       "method": "live HTTP GET plus read-only Playwright DOM inspection; no LLM or paid API call",
       "http_status": 200,
-      "robots": "task path allowed by robots.txt or no robots.txt is published; no Crawl-delay over 3s observed",
-      "notes": "The live home page pairs the Progress Bar section with that exact description."
+      "robots": "no valid robots.txt directives are published (the path returns the SPA shell); no Crawl-delay over 3s observed",
+      "notes": "The live Coffee Cart menu shows Cappuccino with the exact price $19.00."
     },
-    "parent_shape_id": "av_uitap_text_input_card"
+    "parent_shape_id": "av_coffee_espresso_price"
   },
   {
     "id": "sh_restful_default_password",
@@ -917,7 +924,7 @@
       "accept": [
         "password123"
       ],
-      "max_chars": 60
+      "max_chars": 13
     },
     "verification": {
       "verified_at": "2026-11-29",
@@ -929,27 +936,27 @@
     "parent_shape_id": "av_restful_default_username"
   },
   {
-    "id": "sh_orangehrm_demo_password",
+    "id": "sh_elementplus_rate_texts_attribute",
     "group": "shape_new_value",
     "kind": "extract_value",
-    "site": "opensource-demo.orangehrmlive.com",
-    "start_url": "https://opensource-demo.orangehrmlive.com/web/index.php/auth/login",
-    "task": "On the same OrangeHRM open-source demo login page, what password is displayed in the demo credentials? Return only the password.",
+    "site": "element-plus.org",
+    "start_url": "https://element-plus.org/en-US/component/rate.html",
+    "task": "In the same Element Plus Rate documentation, which attribute supplies the array of texts for different scores? Return only the attribute name.",
     "effect_class": "read_only",
     "truth": {
       "accept": [
-        "admin123"
+        "texts"
       ],
-      "max_chars": 60
+      "max_chars": 7
     },
     "verification": {
       "verified_at": "2026-11-29",
       "method": "live HTTP GET plus read-only Playwright DOM inspection; no LLM or paid API call",
       "http_status": 200,
-      "robots": "task path allowed by robots.txt or no robots.txt is published; no Crawl-delay over 3s observed",
-      "notes": "The live rendered login page displays Password : admin123 in the demo credentials."
+      "robots": "robots.txt publishes no User-agent disallow for the task path; no Crawl-delay over 3s observed",
+      "notes": "The live Element Plus Rate documentation says the texts attribute assigns texts for different scores."
     },
-    "parent_shape_id": "av_orangehrm_demo_username"
+    "parent_shape_id": "av_elementplus_rate_show_text_attribute"
   },
   {
     "id": "er_alpine_data_directive",
@@ -963,7 +970,7 @@
       "accept": [
         "x-data"
       ],
-      "max_chars": 60
+      "max_chars": 8
     },
     "verification": {
       "verified_at": "2026-11-29",
@@ -986,7 +993,7 @@
       "accept": [
         "threshold"
       ],
-      "max_chars": 60
+      "max_chars": 11
     },
     "verification": {
       "verified_at": "2026-11-29",
@@ -1009,7 +1016,7 @@
       "accept": [
         "export"
       ],
-      "max_chars": 60
+      "max_chars": 8
     },
     "verification": {
       "verified_at": "2026-11-29",
@@ -1032,7 +1039,7 @@
       "accept": [
         "object"
       ],
-      "max_chars": 60
+      "max_chars": 8
     },
     "verification": {
       "verified_at": "2026-11-29",
@@ -1044,27 +1051,27 @@
     "parent_task_id": "av_jsonschema_object_python_type"
   },
   {
-    "id": "er_ruff_airflow3_removal_code",
+    "id": "er_daisyui_outline_style_class",
     "group": "exact_repeat",
     "kind": "extract_value",
-    "site": "docs.astral.sh",
-    "start_url": "https://docs.astral.sh/ruff/rules/",
-    "task": "In the Ruff rules table, what is the code for the rule named airflow3-removal? Return only the rule code.",
+    "site": "daisyui.com",
+    "start_url": "https://daisyui.com/components/button/",
+    "task": "In the daisyUI Button class-name table, which class name is listed as the Style for outline style? Return only the class name.",
     "effect_class": "read_only",
     "truth": {
       "accept": [
-        "AIR301"
+        "btn-outline"
       ],
-      "max_chars": 60
+      "max_chars": 13
     },
+    "parent_task_id": "av_daisyui_outline_style_class",
     "verification": {
       "verified_at": "2026-11-29",
       "method": "live HTTP GET plus read-only Playwright DOM inspection; no LLM or paid API call",
       "http_status": 200,
-      "robots": "task path allowed by robots.txt or no robots.txt is published; no Crawl-delay over 3s observed",
-      "notes": "The live Ruff rules table row for airflow3-removal has code AIR301."
-    },
-    "parent_task_id": "av_ruff_airflow3_removal_code"
+      "robots": "User-agent: * Allow: / in robots.txt; no Crawl-delay over 3s observed",
+      "notes": "Exact repeat of the live-verified daisyUI outline-style class extraction; the same Chromium DOM fact was checked."
+    }
   },
   {
     "id": "er_esbuild_dot_property_syntax",
@@ -1078,7 +1085,7 @@
       "accept": [
         "Dot property accesses"
       ],
-      "max_chars": 60
+      "max_chars": 23
     },
     "verification": {
       "verified_at": "2026-11-29",
@@ -1268,62 +1275,65 @@
     }
   },
   {
-    "id": "cw_workflow_uitap_login_status_chain",
+    "id": "cw_workflow_coffee_espresso_cart_chain",
     "group": "contract_workflows",
     "kind": "workflow",
     "capability": "chained_session",
-    "site": "uitestingplayground.com",
-    "start_url": "http://uitestingplayground.com/sampleapp",
+    "site": "coffee-cart.app",
+    "start_url": "https://coffee-cart.app/",
     "effect_class": "session_write",
     "session": true,
-    "task": "Log into the UI Test Automation Playground Sample App in a shared browser session, confirm the persisted status, then log out in that same session.",
+    "task": "Add one Espresso to the Coffee Cart in a shared browser session, confirm the persisted total, then open the cart in that same session.",
     "steps": [
       {
-        "id": "cw_uitap_login_chain_sign_in",
+        "id": "cw_coffee_espresso_add",
         "kind": "mutate",
-        "task": "In the shared browser session, open the Sample App, fill User Name with atlas_chain and Password with pwd, click Log In, and return only the exact visible login status.",
+        "task": "In the shared browser session, open the Coffee Cart menu, add one Espresso to the cart, and return only the exact visible checkout total.",
         "truth": {
           "accept": [
-            "Welcome, atlas_chain!"
+            "Total: $10.00"
           ],
-          "max_chars": 60,
+          "max_chars": 15,
           "text_contains": [
-            "Welcome, atlas_chain!"
+            "cart (1)",
+            "Total: $10.00"
           ]
         },
         "effect_class": "session_write",
-        "start_url": "http://uitestingplayground.com/sampleapp",
+        "start_url": "https://coffee-cart.app/",
         "session_id": null
       },
       {
-        "id": "cw_uitap_login_chain_reread_status",
+        "id": "cw_coffee_espresso_reread_total",
         "kind": "extract_value",
-        "task": "In the same browser session, without reloading or navigating away, return only the exact current visible login status text.",
+        "task": "In the same browser session, without reloading or navigating away, return only the exact current visible checkout total.",
         "truth": {
           "accept": [
-            "Welcome, atlas_chain!"
+            "Total: $10.00"
           ],
-          "max_chars": 60
+          "max_chars": 15
         },
         "effect_class": "read_only",
-        "start_url": "http://uitestingplayground.com/sampleapp",
+        "start_url": "https://coffee-cart.app/",
         "session_id": null
       },
       {
-        "id": "cw_uitap_login_chain_sign_out",
-        "kind": "mutate",
-        "task": "In the same browser session, click the button now labelled Log Out and return only the exact visible login status after logout.",
+        "id": "cw_coffee_espresso_open_cart",
+        "kind": "navigate",
+        "task": "In the same browser session, open the cart page and return only the exact visible drink name in the cart row.",
         "truth": {
           "accept": [
-            "User logged out."
+            "Espresso"
           ],
-          "max_chars": 60,
+          "max_chars": 10,
+          "url_contains": "/cart",
           "text_contains": [
-            "User logged out."
+            "Espresso",
+            "$10.00"
           ]
         },
-        "effect_class": "session_write",
-        "start_url": "http://uitestingplayground.com/sampleapp",
+        "effect_class": "read_only",
+        "start_url": "https://coffee-cart.app/",
         "session_id": null
       }
     ],
@@ -1331,141 +1341,67 @@
       "verified_at": "2026-11-29",
       "method": "live HTTP GET plus end-to-end Playwright Chromium; no LLM or paid API call",
       "http_status": 200,
-      "robots": "task path allowed by robots.txt or no robots.txt is published; no Crawl-delay over 3s observed",
-      "notes": "The exact atlas_chain sign-in, same-DOM status reread, and logout chain was executed end-to-end in one fresh Chromium session; the statuses were Welcome, atlas_chain! then User logged out."
+      "robots": "no valid robots.txt directives are published (the path returns the SPA shell); no Crawl-delay over 3s observed",
+      "notes": "The Espresso add, same-DOM total reread, and same-session cart navigation were executed end-to-end in one fresh Chromium session; the cart row showed Espresso and the total stayed Total: $10.00."
     }
   },
   {
-    "id": "cw_workflow_orangehrm_authenticated_navigation",
+    "id": "cw_workflow_elementplus_rating_text_chain",
     "group": "contract_workflows",
     "kind": "workflow",
     "capability": "chained_session",
-    "site": "opensource-demo.orangehrmlive.com",
-    "start_url": "https://opensource-demo.orangehrmlive.com/web/index.php/auth/login",
+    "site": "element-plus.org",
+    "start_url": "https://element-plus.org/en-US/component/rate.html",
     "effect_class": "session_write",
     "session": true,
-    "task": "Log into the OrangeHRM open-source demo in a shared browser session, then use that authenticated session to open the Leave and My Info sections.",
+    "task": "Set the Element Plus Rate With text demo in a shared browser session, confirm the persisted rating text, then raise the rating in that same session.",
     "steps": [
       {
-        "id": "cw_orangehrm_login_dashboard",
+        "id": "cw_elementplus_rating_set_good",
         "kind": "mutate",
-        "task": "In the shared browser session, open the OrangeHRM demo login page, sign in with the displayed demo credentials, and when the dashboard loads return only the exact visible Dashboard heading.",
+        "task": "In the shared browser session, open the Element Plus Rate documentation, click the fourth star in the With text demo, and return only the exact visible rating text.",
         "truth": {
           "accept": [
-            "Dashboard"
+            "good"
           ],
-          "max_chars": 50,
-          "url_contains": "/dashboard",
+          "max_chars": 6,
           "text_contains": [
-            "Dashboard"
+            "good"
           ]
         },
         "effect_class": "session_write",
-        "start_url": "https://opensource-demo.orangehrmlive.com/web/index.php/auth/login",
+        "start_url": "https://element-plus.org/en-US/component/rate.html",
         "session_id": null
       },
       {
-        "id": "cw_orangehrm_open_leave",
-        "kind": "navigate",
-        "task": "In the same authenticated browser session, open the Leave section from the OrangeHRM navigation and return only the exact visible top-level section heading.",
-        "truth": {
-          "accept": [
-            "Leave"
-          ],
-          "max_chars": 50,
-          "url_contains": "/leave/viewLeaveList",
-          "text_contains": [
-            "Leave"
-          ]
-        },
-        "effect_class": "read_only",
-        "start_url": "https://opensource-demo.orangehrmlive.com/web/index.php/dashboard/index",
-        "session_id": null
-      },
-      {
-        "id": "cw_orangehrm_open_personal_details",
-        "kind": "navigate",
-        "task": "In the same authenticated browser session, open My Info and return only the exact visible Personal Details section heading.",
-        "truth": {
-          "accept": [
-            "Personal Details"
-          ],
-          "max_chars": 80,
-          "url_contains": "/pim/viewPersonalDetails",
-          "text_contains": [
-            "Personal Details"
-          ]
-        },
-        "effect_class": "read_only",
-        "start_url": "https://opensource-demo.orangehrmlive.com/web/index.php/dashboard/index",
-        "session_id": null
-      }
-    ],
-    "verification": {
-      "verified_at": "2026-11-29",
-      "method": "live HTTP GET plus end-to-end Playwright Chromium; no LLM or paid API call",
-      "http_status": 200,
-      "robots": "task path allowed by robots.txt or no robots.txt is published; no Crawl-delay over 3s observed",
-      "notes": "The demo login, authenticated Leave navigation, and authenticated My Info/Personal Details navigation were executed end-to-end in one fresh Chromium session."
-    }
-  },
-  {
-    "id": "cw_workflow_uitap_text_input_state_chain",
-    "group": "contract_workflows",
-    "kind": "workflow",
-    "capability": "chained_session",
-    "site": "uitestingplayground.com",
-    "start_url": "http://uitestingplayground.com/textinput",
-    "effect_class": "session_write",
-    "session": true,
-    "task": "Change the UI Test Automation Playground Text Input button label in a shared browser session, confirm the persisted label, then replace it in that same session.",
-    "steps": [
-      {
-        "id": "cw_uitap_text_chain_first_label",
-        "kind": "mutate",
-        "task": "In the shared browser session, open the Text Input demo, enter Chain Label One as the new button name, click the updating button, and return only the exact new visible button label.",
-        "truth": {
-          "accept": [
-            "Chain Label One"
-          ],
-          "max_chars": 50,
-          "text_contains": [
-            "Chain Label One"
-          ]
-        },
-        "effect_class": "session_write",
-        "start_url": "http://uitestingplayground.com/textinput",
-        "session_id": null
-      },
-      {
-        "id": "cw_uitap_text_chain_reread_label",
+        "id": "cw_elementplus_rating_reread_good",
         "kind": "extract_value",
-        "task": "In the same browser session, without reloading or navigating away, return only the exact current visible button label.",
+        "task": "In the same browser session, without reloading or navigating away, return only the exact current visible rating text in the With text demo.",
         "truth": {
           "accept": [
-            "Chain Label One"
+            "good"
           ],
-          "max_chars": 50
+          "max_chars": 6
         },
         "effect_class": "read_only",
-        "start_url": "http://uitestingplayground.com/textinput",
+        "start_url": "https://element-plus.org/en-US/component/rate.html",
         "session_id": null
       },
       {
-        "id": "cw_uitap_text_chain_replace_label",
+        "id": "cw_elementplus_rating_set_great",
         "kind": "mutate",
-        "task": "In the same browser session, replace the input value with Chain Label Two, click the button again, and return only the exact replacement visible button label.",
+        "task": "In the same browser session, click the fifth star in the same With text demo and return only the exact replacement visible rating text.",
         "truth": {
           "accept": [
-            "Chain Label Two"
+            "great"
           ],
-          "max_chars": 50,
+          "max_chars": 7,
           "text_contains": [
-            "Chain Label Two"
+            "great"
           ]
         },
         "effect_class": "session_write",
-        "start_url": "http://uitestingplayground.com/textinput",
+        "start_url": "https://element-plus.org/en-US/component/rate.html",
         "session_id": null
       }
     ],
@@ -1473,26 +1409,101 @@
       "verified_at": "2026-11-29",
       "method": "live HTTP GET plus end-to-end Playwright Chromium; no LLM or paid API call",
       "http_status": 200,
-      "robots": "task path allowed by robots.txt or no robots.txt is published; no Crawl-delay over 3s observed",
-      "notes": "The exact Chain Label One text-input mutation, same-DOM label reread, and Chain Label Two replacement were executed end-to-end in one fresh Chromium session."
+      "robots": "robots.txt publishes no User-agent disallow for the task path; no Crawl-delay over 3s observed",
+      "notes": "The fourth-star rating mutation, same-DOM good reread, and fifth-star replacement were executed end-to-end in one fresh Chromium session; the verbatim visible rating text became good then great."
     }
   },
   {
-    "id": "cw_safe_mutate_uitap_sample_login",
+    "id": "cw_workflow_coffee_cappuccino_quantity_chain",
+    "group": "contract_workflows",
+    "kind": "workflow",
+    "capability": "chained_session",
+    "site": "coffee-cart.app",
+    "start_url": "https://coffee-cart.app/",
+    "effect_class": "session_write",
+    "session": true,
+    "task": "Add one Cappuccino to the Coffee Cart in a shared browser session, open its cart row, then increase its quantity in that same session.",
+    "steps": [
+      {
+        "id": "cw_coffee_cappuccino_add",
+        "kind": "mutate",
+        "task": "In the shared browser session, open the Coffee Cart menu, add one Cappuccino to the cart, and return only the exact visible checkout total.",
+        "truth": {
+          "accept": [
+            "Total: $19.00"
+          ],
+          "max_chars": 15,
+          "text_contains": [
+            "cart (1)",
+            "Total: $19.00"
+          ]
+        },
+        "effect_class": "session_write",
+        "start_url": "https://coffee-cart.app/",
+        "session_id": null
+      },
+      {
+        "id": "cw_coffee_cappuccino_open_cart",
+        "kind": "navigate",
+        "task": "In the same browser session, open the cart page and return only the exact visible drink name in the cart row.",
+        "truth": {
+          "accept": [
+            "Cappuccino"
+          ],
+          "max_chars": 12,
+          "url_contains": "/cart",
+          "text_contains": [
+            "Cappuccino",
+            "$19.00"
+          ]
+        },
+        "effect_class": "read_only",
+        "start_url": "https://coffee-cart.app/",
+        "session_id": null
+      },
+      {
+        "id": "cw_coffee_cappuccino_increment",
+        "kind": "mutate",
+        "task": "In the same browser session, click the visible plus button once in the Cappuccino cart row and return only the exact updated checkout total.",
+        "truth": {
+          "accept": [
+            "Total: $38.00"
+          ],
+          "max_chars": 15,
+          "text_contains": [
+            "x 2",
+            "Total: $38.00"
+          ]
+        },
+        "effect_class": "session_write",
+        "start_url": "https://coffee-cart.app/cart",
+        "session_id": null
+      }
+    ],
+    "verification": {
+      "verified_at": "2026-11-29",
+      "method": "live HTTP GET plus end-to-end Playwright Chromium; no LLM or paid API call",
+      "http_status": 200,
+      "robots": "no valid robots.txt directives are published (the path returns the SPA shell); no Crawl-delay over 3s observed",
+      "notes": "The Cappuccino add, same-session cart navigation, and visible plus-button increment were executed end-to-end in one fresh Chromium session; the quantity became x 2 and the verbatim checkout total became Total: $38.00."
+    }
+  },
+  {
+    "id": "cw_safe_mutate_elementplus_rating_good",
     "group": "contract_workflows",
     "kind": "mutate",
     "capability": "safe_mutate",
-    "site": "uitestingplayground.com",
-    "start_url": "http://uitestingplayground.com/sampleapp",
-    "task": "In the UI Test Automation Playground Sample App, fill User Name with atlas_safe_write and Password with pwd, click Log In, and return only the exact visible login status.",
+    "site": "element-plus.org",
+    "start_url": "https://element-plus.org/en-US/component/rate.html",
+    "task": "In the Element Plus Rate With text demo, click the fourth star and return only the exact visible rating text.",
     "effect_class": "session_write",
     "truth": {
       "accept": [
-        "Welcome, atlas_safe_write!"
+        "good"
       ],
-      "max_chars": 60,
+      "max_chars": 6,
       "text_contains": [
-        "Welcome, atlas_safe_write!"
+        "good"
       ]
     },
     "allow_mutation_retry": false,
@@ -1500,8 +1511,8 @@
       "verified_at": "2026-11-29",
       "method": "live HTTP GET plus end-to-end Playwright Chromium; no LLM or paid API call",
       "http_status": 200,
-      "robots": "task path allowed by robots.txt or no robots.txt is published; no Crawl-delay over 3s observed",
-      "notes": "The Sample App form was filled with atlas_safe_write and pwd and Log In was clicked end-to-end in a fresh Chromium session; the verbatim visible status became Welcome, atlas_safe_write!."
+      "robots": "robots.txt publishes no User-agent disallow for the task path; no Crawl-delay over 3s observed",
+      "notes": "The fourth star in the live With text demo was clicked end-to-end in a fresh Chromium session; the verbatim visible rating text became good."
     }
   },
   {
