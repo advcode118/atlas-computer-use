@@ -10,7 +10,9 @@ from collections import Counter
 from pathlib import Path
 from urllib.parse import urlparse
 
+from atlas.rt import LOGIN_PATH_RX
 from eval.pretriager_gate import run_eval
+from eval.pretriager_gate.grade import grade_extract_value
 
 HERE = Path(__file__).resolve().parents[1]
 REPO_ROOT = HERE.parent
@@ -44,6 +46,54 @@ MULTI_PART_PUBLIC_SUFFIXES = {
     "org.mx", "net.mx", "com.hk", "org.hk", "net.hk", "com.tw", "org.tw", "net.tw", "co.kr",
     "or.kr", "ne.kr", "ac.kr", "go.kr",
 }
+HISTORICAL_DENIED_HOSTS = {
+    "helm.sh",
+    "uitestingplayground.com",
+    "docs.astral.sh",
+    "astral.sh",
+    "opensource-demo.orangehrmlive.com",
+    "orangehrmlive.com",
+    "pydantic.dev",
+    "lit.dev",
+    "applitools.com",
+    "demo.applitools.com",
+    "example.cypress.io",
+    "cypress.io",
+    "qaplayground.dev",
+    "htmx.org",
+    "todomvc.com",
+    "eviltester.com",
+    "testpages.eviltester.com",
+    "demoqa.com",
+    "the-internet.herokuapp.com",
+    "expandtesting.com",
+    "practice.expandtesting.com",
+    "webdriveruniversity.com",
+    "vite.dev",
+    "tiangolo.com",
+    "fastapi.tiangolo.com",
+    "vuejs.org",
+    "ziglang.org",
+    "crystal-lang.org",
+    "clojure.org",
+    "elixir-lang.org",
+    "tailwindcss.com",
+    "react.dev",
+    "playwright.dev",
+    "selenium.dev",
+    "httpbin.org",
+    "demoblaze.com",
+    "advantageonlineshopping.com",
+    "shoelace.style",
+    "webawesome.com",
+    "naiveui.com",
+    "testautomationpractice.blogspot.com",
+}
+CREDENTIAL_INSTRUCTION_RX = re.compile(
+    r"(?i)(?:\b(?:log|sign)\s*in\b|\blogin\b|\benter(?:ing)?\s+(?:a\s+|the\s+)?(?:password|credentials?)\b|"
+    r"\bfill\s+(?:a\s+|the\s+)?(?:password|credentials?)\b|\btype\s+(?:a\s+|the\s+)?(?:password|credentials?)\b|"
+    r"\bdisplayed\s+(?:demo\s+)?credentials?\b)"
+)
 
 
 def registrable_domain(host: str) -> str:
@@ -64,7 +114,7 @@ def registrable_domain(host: str) -> str:
     return final_two
 
 
-def _add_host(host: str | None, hosts: set[str], domains: set[str]) -> None:
+def _add_host(host: str | None, hosts: set[str], domains: set[str], *, explicit_url: bool = False) -> None:
     if not host:
         return
     normalized = host.strip(".").casefold()
@@ -73,7 +123,7 @@ def _add_host(host: str | None, hosts: set[str], domains: set[str]) -> None:
     normalized = normalized.split(":", 1)[0]
     if not HOST_SHAPE_RE.fullmatch(normalized):
         return
-    if normalized.rsplit(".", 1)[1] in FILE_EXTENSIONS:
+    if not explicit_url and normalized.rsplit(".", 1)[1] in FILE_EXTENSIONS:
         return
     hosts.add(normalized)
     domains.add(registrable_domain(normalized))
@@ -102,7 +152,12 @@ def scan_repository_hosts(root: Path = REPO_ROOT) -> tuple[set[str], set[str]]:
             text = path.read_text(encoding="utf-8", errors="ignore")
             for match in URL_RE.finditer(text):
                 try:
-                    _add_host(urlparse(match.group(0).rstrip(".,;:")).hostname, hosts, domains)
+                    _add_host(
+                        urlparse(match.group(0).rstrip(".,;:")).hostname,
+                        hosts,
+                        domains,
+                        explicit_url=True,
+                    )
                 except ValueError:
                     continue
             for match in HOST_RE.finditer(text):
@@ -132,12 +187,45 @@ def test_repository_contamination_scanner_finds_references(tmp_path):
     assert "herokuapp.com" not in domains
 
 
+def test_contamination_scanner_never_treats_url_tlds_as_filenames(tmp_path):
+    (tmp_path / "docs").mkdir()
+    (tmp_path / "docs" / "urls.md").write_text(
+        "https://docs.astral.sh/ruff/rules/ https://www.nushell.sh/book/configuration.html "
+        "https://svelte.dev/docs https://example.cypress.io/todo https://coffee-cart.app/ "
+        "https://mantine.dev/core/button/ https://example.org/page https://example.net/page",
+        encoding="utf-8",
+    )
+    hosts, domains = scan_repository_hosts(tmp_path)
+    assert {
+        "docs.astral.sh",
+        "www.nushell.sh",
+        "svelte.dev",
+        "example.cypress.io",
+        "coffee-cart.app",
+        "mantine.dev",
+        "example.org",
+        "example.net",
+    } <= hosts
+    assert {"astral.sh", "nushell.sh", "svelte.dev", "cypress.io", "coffee-cart.app", "mantine.dev"} <= domains
+
+
 def test_registrable_domain_rules_cover_suite_platforms():
     assert registrable_domain("docs.astral.sh") == "astral.sh"
     assert registrable_domain("www.nushell.sh") == "nushell.sh"
     assert registrable_domain("esbuild.github.io") == "esbuild.github.io"
     assert registrable_domain("restful-booker.herokuapp.com") == "restful-booker.herokuapp.com"
     assert registrable_domain("opensource-demo.orangehrmlive.com") == "orangehrmlive.com"
+
+
+def test_historical_denylist_covers_pre_atlas_hosts_and_subdomains():
+    for host in (
+        "helm.sh",
+        "uitestingplayground.com",
+        "docs.astral.sh",
+        "astral.sh",
+        "opensource-demo.orangehrmlive.com",
+    ):
+        assert host in HISTORICAL_DENIED_HOSTS or registrable_domain(host) in HISTORICAL_DENIED_HOSTS
 
 
 def test_suite_composition_and_pre_registration_links():
@@ -197,6 +285,51 @@ def test_suite_composition_and_pre_registration_links():
     assert all(task.get("capability") == "chained_session" for task in contract if task["kind"] == "workflow")
 
 
+def test_extract_value_caps_are_tight_and_parent_shape_answers_do_not_cross_grade():
+    by_id = {task["id"]: task for task in TASKS}
+    extract_specs = []
+    for task in TASKS:
+        if task["kind"] == "extract_value":
+            extract_specs.append(task)
+        extract_specs.extend(step for step in task.get("steps", []) if step["kind"] == "extract_value")
+    for spec in extract_specs:
+        accepted = spec["truth"]["accept"]
+        assert accepted
+        assert spec["truth"]["max_chars"] == max(len(str(value)) for value in accepted) + 2
+        for value in accepted:
+            assert grade_extract_value(str(value), spec["truth"])
+
+    shapes = [task for task in TASKS if task["group"] == "shape_new_value"]
+    assert len(shapes) == 15
+    for shape in shapes:
+        parent = by_id[shape["parent_shape_id"]]
+        parent_answer = str(parent["truth"]["accept"][0])
+        shape_answer = str(shape["truth"]["accept"][0])
+        combined = f"{parent_answer} / {shape_answer}"
+        assert not grade_extract_value(combined, parent["truth"])
+        assert not grade_extract_value(combined, shape["truth"])
+        assert not grade_extract_value(parent_answer, shape["truth"])
+        assert not grade_extract_value(shape_answer, parent["truth"])
+        if shape["id"] == "sh_jwt_second_part":
+            jwt_combined = "Header, Payload, Signature"
+            assert not grade_extract_value(jwt_combined, parent["truth"])
+            assert not grade_extract_value(jwt_combined, shape["truth"])
+
+
+def test_no_task_uses_a_login_url_or_page_displayed_credentials():
+    for task in TASKS:
+        urls = [task["start_url"]]
+        texts = [task.get("task", "")]
+        for step in task.get("steps", []):
+            if step.get("start_url"):
+                urls.append(step["start_url"])
+            texts.append(step.get("task", ""))
+        for url in urls:
+            assert not LOGIN_PATH_RX.search(urlparse(url).path), (task["id"], url)
+        for text in texts:
+            assert not CREDENTIAL_INSTRUCTION_RX.search(text), (task["id"], text)
+
+
 def test_extract_records_schemas_are_explicit_and_strict():
     record_tasks = [task for task in TASKS if task["kind"] == "extract_records"]
     assert len(record_tasks) == 6
@@ -241,6 +374,13 @@ def test_suite_hosts_are_uncontaminated_and_verification_metadata_complete():
             if host_overlap or domain_overlap:
                 overlaps.append((task["id"], host, domain, host_overlap, domain_overlap))
     assert overlaps == []
+    denied_overlaps = []
+    for task in TASKS:
+        for host in all_hosts(task):
+            domain = registrable_domain(host)
+            if host in HISTORICAL_DENIED_HOSTS or domain in HISTORICAL_DENIED_HOSTS:
+                denied_overlaps.append((task["id"], host, domain))
+    assert denied_overlaps == []
     assert len({host for task in TASKS if task["group"] == "atomic_first_visit" for host in all_hosts(task)}) == 15
 
     for task in TASKS:
@@ -257,8 +397,8 @@ def test_workflows_are_stateful_chains_and_mutations_are_observable():
     assert len(workflows) == 3
     assert len({task["site"] for task in workflows}) >= 2
     assert {
-        "uitestingplayground.com",
-        "opensource-demo.orangehrmlive.com",
+        "coffee-cart.app",
+        "element-plus.org",
     } <= {task["site"] for task in workflows}
     for workflow in workflows:
         assert workflow["session"] is True
