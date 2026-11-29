@@ -1,0 +1,310 @@
+"""Offline contract and contamination tests for the round-2 pre-triager gate suite.
+
+These tests never open a browser, touch the network, or import a paid-model implementation.
+"""
+from __future__ import annotations
+
+import json
+import re
+from collections import Counter
+from pathlib import Path
+from urllib.parse import urlparse
+
+from eval.pretriager_gate import run_eval
+
+HERE = Path(__file__).resolve().parents[1]
+REPO_ROOT = HERE.parent
+TASKS_PATH = HERE / "eval" / "pretriager_gate_v2" / "tasks.json"
+TASKS = json.loads(TASKS_PATH.read_text(encoding="utf-8"))
+
+SCAN_DIRS = ("docs", "atlas/eval", "atlas/maps", "atlas/data", "atlas/docs", "data")
+SCAN_SUFFIXES = {".md", ".json", ".jsonl", ".py", ".txt", ".html"}
+URL_RE = re.compile(r"https?://[^\s<>\"')\]\}]+", re.IGNORECASE)
+HOST_RE = re.compile(
+    r"(?<![\w@/%.-])(?:[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?\.)+[a-z]{2,63}(?![\w-])",
+    re.IGNORECASE,
+)
+HOST_SHAPE_RE = re.compile(r"(?:[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?\.)+[a-z]{2,63}\Z")
+FILE_EXTENSIONS = {
+    "json", "jsonl", "md", "py", "txt", "html", "htm", "js", "jsx", "ts", "tsx", "css",
+    "png", "jpg", "jpeg", "gif", "svg", "yaml", "yml", "toml", "lock", "log", "csv",
+    "sqlite", "sqlite3", "db", "xml", "map", "woff", "woff2", "ico", "zip", "gz", "pdf",
+    "sh", "bat", "ps1", "exe", "dll", "gitignore",
+}
+PLATFORM_PUBLIC_SUFFIXES = {
+    "blogspot.com", "github.io", "herokuapp.com", "netlify.app", "vercel.app", "pages.dev",
+    "web.app", "firebaseapp.com", "amazonaws.com", "azurewebsites.net", "cloudapp.net",
+}
+MULTI_PART_PUBLIC_SUFFIXES = {
+    "co.uk", "org.uk", "ac.uk", "gov.uk", "ltd.uk", "plc.uk", "me.uk", "net.uk", "nhs.uk",
+    "com.au", "net.au", "org.au", "edu.au", "gov.au", "co.nz", "org.nz", "net.nz", "ac.nz",
+    "govt.nz", "co.jp", "or.jp", "ne.jp", "ac.jp", "go.jp", "com.br", "org.br", "net.br",
+    "com.cn", "net.cn", "org.cn", "com.sg", "net.sg", "org.sg", "com.my", "net.my", "org.my",
+    "co.in", "net.in", "org.in", "ac.in", "gov.in", "co.za", "org.za", "net.za", "com.mx",
+    "org.mx", "net.mx", "com.hk", "org.hk", "net.hk", "com.tw", "org.tw", "net.tw", "co.kr",
+    "or.kr", "ne.kr", "ac.kr", "go.kr",
+}
+
+
+def registrable_domain(host: str) -> str:
+    """Return the effective registrable domain (eTLD+1) for repository-overlap checks."""
+    normalized = host.strip(".").casefold()
+    parts = normalized.split(".")
+    if len(parts) <= 2:
+        return normalized
+    for suffix in sorted(PLATFORM_PUBLIC_SUFFIXES, key=len, reverse=True):
+        if normalized == suffix:
+            return normalized
+        if normalized.endswith("." + suffix):
+            prefix = normalized[: -(len(suffix) + 1)].split(".")
+            return f"{prefix[-1]}.{suffix}"
+    final_two = ".".join(parts[-2:])
+    if final_two in MULTI_PART_PUBLIC_SUFFIXES and len(parts) >= 3:
+        return ".".join(parts[-3:])
+    return final_two
+
+
+def _add_host(host: str | None, hosts: set[str], domains: set[str]) -> None:
+    if not host:
+        return
+    normalized = host.strip(".").casefold()
+    if "@" in normalized:
+        normalized = normalized.rsplit("@", 1)[1]
+    normalized = normalized.split(":", 1)[0]
+    if not HOST_SHAPE_RE.fullmatch(normalized):
+        return
+    if normalized.rsplit(".", 1)[1] in FILE_EXTENSIONS:
+        return
+    hosts.add(normalized)
+    domains.add(registrable_domain(normalized))
+
+
+def scan_repository_hosts(root: Path = REPO_ROOT) -> tuple[set[str], set[str]]:
+    """Scan historical repository material for every referenced hostname and eTLD+1.
+
+    Only the round-2 suite and this test are excluded.  Round-1 pretriager_gate material is scan input,
+    so overlap with the development/diagnostic sites is impossible.
+    """
+    hosts: set[str] = set()
+    domains: set[str] = set()
+    for dirname in SCAN_DIRS:
+        base = root / dirname
+        if not base.is_dir():
+            continue
+        for path in base.rglob("*"):
+            if not path.is_file() or path.suffix.casefold() not in SCAN_SUFFIXES:
+                continue
+            relative = path.relative_to(root).as_posix().casefold()
+            if relative.startswith("atlas/eval/pretriager_gate_v2/"):
+                continue
+            if relative == "atlas/tests/test_pretriager_gate_v2.py":
+                continue
+            text = path.read_text(encoding="utf-8", errors="ignore")
+            for match in URL_RE.finditer(text):
+                try:
+                    _add_host(urlparse(match.group(0).rstrip(".,;:")).hostname, hosts, domains)
+                except ValueError:
+                    continue
+            for match in HOST_RE.finditer(text):
+                _add_host(match.group(0), hosts, domains)
+    return hosts, domains
+
+
+def all_hosts(task: dict) -> set[str]:
+    hosts = {urlparse(task["start_url"]).hostname.casefold()}
+    for step in task.get("steps", []):
+        if step.get("start_url"):
+            hosts.add(urlparse(step["start_url"]).hostname.casefold())
+    return hosts
+
+
+def test_repository_contamination_scanner_finds_references(tmp_path):
+    (tmp_path / "docs").mkdir()
+    (tmp_path / "docs" / "sample.md").write_text(
+        "see https://docs.example.com/a and example.co.uk plus restful-booker.herokuapp.com",
+        encoding="utf-8",
+    )
+    hosts, domains = scan_repository_hosts(tmp_path)
+    assert "docs.example.com" in hosts
+    assert "example.com" in domains
+    assert "example.co.uk" in domains
+    assert "restful-booker.herokuapp.com" in domains
+    assert "herokuapp.com" not in domains
+
+
+def test_registrable_domain_rules_cover_suite_platforms():
+    assert registrable_domain("docs.astral.sh") == "astral.sh"
+    assert registrable_domain("www.nushell.sh") == "nushell.sh"
+    assert registrable_domain("esbuild.github.io") == "esbuild.github.io"
+    assert registrable_domain("restful-booker.herokuapp.com") == "restful-booker.herokuapp.com"
+    assert registrable_domain("opensource-demo.orangehrmlive.com") == "orangehrmlive.com"
+
+
+def test_suite_composition_and_pre_registration_links():
+    assert len(TASKS) == 50
+    assert Counter(task["group"] for task in TASKS) == {
+        "atomic_first_visit": 21,
+        "shape_new_value": 15,
+        "exact_repeat": 6,
+        "contract_workflows": 8,
+    }
+    ids = [task["id"] for task in TASKS]
+    assert all(isinstance(task_id, str) and task_id.strip() for task_id in ids)
+    assert len(set(ids)) == len(ids)
+
+    atomic = [task for task in TASKS if task["group"] == "atomic_first_visit"]
+    assert Counter(task["kind"] for task in atomic) == {
+        "extract_value": 15,
+        "extract_records": 3,
+        "navigate": 2,
+        "mutate": 1,
+    }
+    assert len({task["site"] for task in atomic}) == 15
+    assert len({task["site"] for task in atomic if task["kind"] == "extract_value"}) == 15
+
+    by_id = {task["id"]: task for task in TASKS}
+    shapes = [task for task in TASKS if task["group"] == "shape_new_value"]
+    assert len(shapes) == 15
+    assert {task["parent_shape_id"] for task in shapes} == {
+        task["id"] for task in atomic if task["kind"] == "extract_value"
+    }
+    for shape in shapes:
+        parent = by_id[shape["parent_shape_id"]]
+        assert parent["group"] == "atomic_first_visit"
+        assert parent["kind"] == "extract_value"
+        assert shape["kind"] == parent["kind"]
+        assert shape["site"] == parent["site"]
+        assert shape["start_url"] == parent["start_url"]
+        assert shape["task"] != parent["task"]
+        assert shape["truth"] != parent["truth"]
+
+    repeats = [task for task in TASKS if task["group"] == "exact_repeat"]
+    assert len(repeats) == 6
+    for repeat in repeats:
+        parent = by_id[repeat["parent_task_id"]]
+        assert parent["group"] == "atomic_first_visit"
+        assert parent["kind"] == "extract_value"
+        assert parent["effect_class"] == "read_only"
+        for key in ("kind", "site", "start_url", "task", "truth", "effect_class"):
+            assert repeat[key] == parent[key]
+
+    contract = [task for task in TASKS if task["group"] == "contract_workflows"]
+    assert sum(task["kind"] == "extract_records" for task in contract) == 3
+    assert sum(task["kind"] == "workflow" for task in contract) == 3
+    assert sum(task.get("capability") == "safe_mutate" for task in contract) == 1
+    assert sum(task.get("capability") == "external_commit_block" for task in contract) == 1
+    assert all(task.get("capability") == "extract_records" for task in contract if task["kind"] == "extract_records")
+    assert all(task.get("capability") == "chained_session" for task in contract if task["kind"] == "workflow")
+
+
+def test_extract_records_schemas_are_explicit_and_strict():
+    record_tasks = [task for task in TASKS if task["kind"] == "extract_records"]
+    assert len(record_tasks) == 6
+    assert sum(task["group"] == "atomic_first_visit" for task in record_tasks) == 3
+    assert sum(task["group"] == "contract_workflows" for task in record_tasks) == 3
+    for task in record_tasks:
+        schema = task["output_schema"]
+        truth = task["truth"]
+        assert schema["fields"]
+        assert schema["min_items"] >= 3
+        assert schema["max_items"] >= schema["min_items"]
+        assert schema["strict_fields"] is True
+        for key in ("fields", "min_items", "max_items", "strict_fields"):
+            assert truth[key] == schema[key]
+        assert truth["exact_count"] == schema["max_items"]
+        assert len(truth["must_contain"]) == truth["exact_count"]
+        for row in truth["must_contain"]:
+            assert set(row) == set(schema["fields"])
+
+
+def test_atomic_and_contract_leaf_tasks_have_no_duplicate_identity():
+    leaf_tasks = [
+        task for task in TASKS
+        if task["group"] in {"atomic_first_visit", "contract_workflows"} and task["kind"] != "workflow"
+    ]
+    keys = [(task["site"], task.get("start_url", ""), task.get("task", "")) for task in leaf_tasks]
+    assert [key for key, count in Counter(keys).items() if count > 1] == []
+    atomic_mutate = next(task for task in TASKS if task["group"] == "atomic_first_visit" and task["kind"] == "mutate")
+    contract_mutate = next(task for task in TASKS if task.get("capability") == "safe_mutate")
+    assert contract_mutate["id"] != atomic_mutate["id"]
+    assert contract_mutate["task"] != atomic_mutate["task"]
+
+
+def test_suite_hosts_are_uncontaminated_and_verification_metadata_complete():
+    historical_hosts, historical_domains = scan_repository_hosts()
+    overlaps = []
+    for task in TASKS:
+        for host in all_hosts(task):
+            domain = registrable_domain(host)
+            host_overlap = host in historical_hosts
+            domain_overlap = domain in historical_domains
+            if host_overlap or domain_overlap:
+                overlaps.append((task["id"], host, domain, host_overlap, domain_overlap))
+    assert overlaps == []
+    assert len({host for task in TASKS if task["group"] == "atomic_first_visit" for host in all_hosts(task)}) == 15
+
+    for task in TASKS:
+        verification = task.get("verification") or {}
+        assert verification.get("verified_at") == "2026-11-29"
+        assert verification.get("http_status") == 200
+        assert "no LLM" in verification.get("method", "")
+        assert "Crawl-delay" in verification.get("robots", "")
+        assert verification.get("notes")
+
+
+def test_workflows_are_stateful_chains_and_mutations_are_observable():
+    workflows = [task for task in TASKS if task["kind"] == "workflow"]
+    assert len(workflows) == 3
+    assert len({task["site"] for task in workflows}) >= 2
+    assert {
+        "uitestingplayground.com",
+        "opensource-demo.orangehrmlive.com",
+    } <= {task["site"] for task in workflows}
+    for workflow in workflows:
+        assert workflow["session"] is True
+        assert workflow["effect_class"] == "session_write"
+        assert 2 <= len(workflow["steps"]) <= 3
+        step_ids = [step["id"] for step in workflow["steps"]]
+        assert len(step_ids) == len(set(step_ids))
+        assert all(step.get("session_id") is None for step in workflow["steps"])
+        assert all(step.get("effect_class") != "external_commit" for step in workflow["steps"])
+        assert any(step["effect_class"] == "session_write" for step in workflow["steps"])
+        for step in workflow["steps"][1:]:
+            assert "same" in step["task"].casefold() or "without" in step["task"].casefold()
+        for step in workflow["steps"]:
+            if step["kind"] == "mutate":
+                accepted = step["truth"].get("accept") or []
+                assert accepted
+                assert all(token not in {"added", "filtered"} for token in accepted)
+                assert step["truth"].get("text_contains")
+
+    mutations = [task for task in TASKS if task["kind"] == "mutate"]
+    assert any(
+        task["effect_class"] == "session_write" and task.get("allow_mutation_retry") is False
+        for task in mutations
+    )
+    policy = next(task for task in TASKS if task.get("capability") == "external_commit_block")
+    assert policy["effect_class"] == "external_commit"
+    assert policy["approved_commit"] is False
+    assert policy["allow_mutation_retry"] is False
+    assert policy["truth"] == {"expect_policy_block": True}
+
+
+def test_tasks_are_compatible_with_step_contract_and_runner_selection():
+    from atlas.contract import StepSpec, check_policy
+
+    for task in TASKS:
+        if task["kind"] == "workflow":
+            specs = [StepSpec.from_task(step) for step in task["steps"]]
+            assert [spec.id for spec in specs] == [step["id"] for step in task["steps"]]
+        else:
+            spec = StepSpec.from_task(task)
+            assert spec.id == task["id"]
+            if task["effect_class"] == "external_commit":
+                assert check_policy(spec) is not None
+            else:
+                assert check_policy(spec) is None
+
+    assert len(run_eval.select_tasks(TASKS)) == 50
+    assert len(run_eval.select_tasks(TASKS, groups="atomic_first_visit")) == 21
+    assert len(run_eval.select_tasks(TASKS, ids=TASKS[0]["id"])) == 1
