@@ -1,10 +1,12 @@
 """Typed step contracts, execution receipts, and deterministic leaf-run policy checks."""
 from __future__ import annotations
 
+import math
 import re
 from dataclasses import asdict, dataclass, field, fields as dataclass_fields
+from decimal import Decimal, InvalidOperation
 from typing import Any
-from urllib.parse import urlsplit, urlunsplit
+from urllib.parse import urljoin, urlsplit, urlunsplit
 
 SCHEMA_VERSION = 1
 TASK_KINDS = ("extract_value", "extract_records", "navigate", "mutate")
@@ -341,29 +343,40 @@ def _canonical_href(href: str) -> str:
     return urlunsplit((parts.scheme, parts.netloc, path, parts.query, parts.fragment))
 
 
-def normalize_hrefs(final_links: list | None) -> set[str]:
-    """Folded hrefs in both absolute and path/query forms, with slash normalization."""
+def normalize_hrefs(final_links: list | None, page_url: str | None = None, include_path: bool = True) -> set[str]:
+    """Folded hrefs in absolute, page-resolved and optionally path/query forms, with slash normalization."""
     out: set[str] = set()
     for link in final_links or []:
         href = None
-        if isinstance(link, (list, tuple)) and len(link) >= 2:
+        if isinstance(link, str):
+            href = link
+        elif isinstance(link, (list, tuple)) and len(link) >= 2:
             href = link[1]
         elif isinstance(link, dict):
             href = link.get("href")
         if not isinstance(href, str) or not href.strip():
             continue
         folded = fold_text(href)
-        out.add(folded)
-        out.add(_canonical_href(folded))
-        try:
-            parts = urlsplit(folded)
-        except ValueError:
-            continue
-        if parts.scheme in ("http", "https") and parts.netloc:
-            path = parts.path or "/"
-            path_query = urlunsplit(("", "", path, parts.query, ""))
-            out.add(path_query)
-            out.add(_canonical_href(path_query))
+        candidates = [folded]
+        if page_url:
+            try:
+                resolved = fold_text(urljoin(str(page_url), folded))
+            except ValueError:
+                resolved = ""
+            if resolved and resolved not in candidates:
+                candidates.append(resolved)
+        for candidate in candidates:
+            out.add(candidate)
+            out.add(_canonical_href(candidate))
+            try:
+                parts = urlsplit(candidate)
+            except ValueError:
+                continue
+            if include_path and parts.scheme in ("http", "https") and parts.netloc:
+                path = parts.path or "/"
+                path_query = urlunsplit(("", "", path, parts.query, ""))
+                out.add(path_query)
+                out.add(_canonical_href(path_query))
     return out
 
 
@@ -392,10 +405,141 @@ def _schema_fields(schema: dict) -> tuple[list[str] | None, str | None]:
     return fields, None
 
 
+def schema_field_types(schema: dict | None) -> dict[str, str]:
+    """Declared scalar types per record field.
+
+    The triager's compact schema uses ``field_types`` (or ``types``); JSON-schema-shaped callers may use
+    ``properties`` either at the top level or under ``items``. Unknown or malformed entries simply grant no
+    type-based grounding exception.
+    """
+    if not isinstance(schema, dict):
+        return {}
+    out: dict[str, str] = {}
+
+    def note(name: Any, value: Any, replace: bool = False) -> None:
+        if isinstance(value, dict):
+            value = value.get("type")
+        if not isinstance(name, str) or not name.strip() or not isinstance(value, str):
+            return
+        name = name.strip()
+        kind = value.strip().casefold()
+        if kind in {"string", "number", "integer", "boolean"} and (replace or name not in out):
+            out[name] = kind
+
+    for key in ("field_types", "types"):
+        raw = schema.get(key)
+        if isinstance(raw, dict):
+            for name, value in raw.items():
+                note(name, value, replace=True)
+    containers = [schema]
+    if isinstance(schema.get("items"), dict):
+        containers.append(schema["items"])
+    for container in containers:
+        properties = container.get("properties")
+        if isinstance(properties, dict):
+            for name, value in properties.items():
+                note(name, value)
+    return out
+
+
+_NUMERIC_VALUE_RE = re.compile(
+    r"^\s*(?:[$£€¥]|USD|GBP|EUR)?\s*"
+    r"([+-]?(?:\d{1,3}(?:,\d{3})+|\d+)(?:\.\d+)?)"
+    r"\s*(?:[$£€¥]|USD|GBP|EUR)?\s*$",
+    re.IGNORECASE,
+)
+_NUMBER_TOKEN_RE = re.compile(r"(?<![\d.,])[+-]?(?:\d{1,3}(?:,\d{3})+|\d+)(?:\.\d+)?(?![\d.,])")
+
+
+def _parse_numeric_value(text: Any) -> tuple[Decimal, bool] | None:
+    """(decimal value, has a decimal point) for a numeric string, ignoring currency and thousands separators."""
+    if isinstance(text, bool) or not isinstance(text, (str, int, float)):
+        return None
+    match = _NUMERIC_VALUE_RE.fullmatch(str(text))
+    if not match:
+        return None
+    digits = match.group(1)
+    try:
+        value = Decimal(digits.replace(",", ""))
+    except InvalidOperation:
+        return None
+    return (value, "." in digits) if value.is_finite() else None
+
+
+def _numeric_in_text(value: Decimal, text: str) -> bool:
+    """True when a complete numeric token in text is the same quantity (never a substring of a longer number)."""
+    for match in _NUMBER_TOKEN_RE.finditer(text):
+        try:
+            got = Decimal(match.group(0).replace(",", ""))
+        except InvalidOperation:
+            continue
+        if got == value:
+            return True
+    return False
+
+
+def _url_like(value: str) -> bool:
+    value = value.strip()
+    if not value or any(ch.isspace() for ch in value):
+        return False
+    if value.startswith(("http://", "https://", "/", "./", "../")):
+        return True
+    path = value.split("?", 1)[0].split("#", 1)[0]
+    if re.search(r"\.(?:html?|php|aspx?|jsp|shtml|pdf)$", path):
+        return True
+    return "/" in value
+
+
+def _url_value_forms(value: str, page_url: str | None) -> set[str]:
+    if not _url_like(value):
+        return set()
+    absolute = value.startswith(("http://", "https://", "//"))
+    return normalize_hrefs([["", value]], page_url, include_path=not absolute)
+
+
+def coerce_records_schema_types(records: Any, schema: dict | None) -> Any:
+    """Coerce grounded numeric strings in records to the schema's number/integer types, in place.
+
+    Non-numeric strings, fractional values for integer fields, and values that cannot be represented as finite
+    JSON numbers are left unchanged so the verifier still rejects the type mismatch.
+    """
+    types = schema_field_types(schema)
+    if not isinstance(records, list) or not types:
+        return records
+    for record in records:
+        if not isinstance(record, dict):
+            continue
+        for name, kind in types.items():
+            if kind not in {"number", "integer"} or not isinstance(record.get(name), str):
+                continue
+            parsed = _parse_numeric_value(record[name])
+            if parsed is None:
+                continue
+            value, has_decimal_point = parsed
+            integral = value == value.to_integral_value()
+            if kind == "integer" and not integral:
+                continue
+            if kind == "integer" or not has_decimal_point:
+                record[name] = int(value)
+                continue
+            coerced = float(value)
+            if math.isfinite(coerced):
+                record[name] = coerced
+    return records
+
+
 def validate_records_grounding(records: Any, page_text_folded: str, final_links: list | None = None,
                                final_title_folded: str = "", download_vals: set[str] | None = None,
-                               evidence_quotes: set[str] | None = None, schema: dict | None = None) -> str | None:
-    """Validate structured records and require every scalar field value to be verbatim-grounded."""
+                               evidence_quotes: set[str] | None = None, schema: dict | None = None,
+                               page_url: str | None = None, attribute_values: Any = None,
+                               page_snapshots: Any = None, page_snapshots_truncated: bool = False) -> str | None:
+    """Validate structured records and require every scalar field value to be grounded in captured page data.
+
+    Final-page text remains the baseline. Link titles/ARIA labels/alts/input values are exact-match evidence,
+    relative URLs resolve against the page whose links are being checked, numeric fields compare as complete
+    numeric tokens, and untruncated snapshots cover earlier main-frame pages. Boolean values are the sole
+    ungrounded exception and only when the schema declares that field boolean; the separate verifier must pass.
+    """
     if not isinstance(records, list):
         return "records must be a non-empty list"
     if not records:
@@ -421,11 +565,39 @@ def validate_records_grounding(records: Any, page_text_folded: str, final_links:
     if maximum is not None and len(records) > maximum:
         return f"records contain {len(records)} items, more than schema max_items {maximum}"
 
-    page = fold_text(page_text_folded)
-    title = fold_text(final_title_folded)
-    hrefs = normalize_hrefs(final_links)
+    def folded_strings(values: Any) -> set[str]:
+        if isinstance(values, str):
+            values = (values,)
+        if not isinstance(values, (list, tuple, set, frozenset)):
+            return set()
+        return {folded for value in values if isinstance(value, str) and (folded := fold_text(value))}
+
+    final_url = str(page_url or "")
+    evidence_pages = [{
+        "url": final_url,
+        "text": fold_text(page_text_folded),
+        "title": fold_text(final_title_folded),
+        "hrefs": normalize_hrefs(final_links, final_url or None),
+        "attrs": folded_strings(attribute_values),
+    }]
+    if not page_snapshots_truncated and isinstance(page_snapshots, (list, tuple)):
+        for snapshot in page_snapshots:
+            if not isinstance(snapshot, dict) or snapshot.get("truncated"):
+                continue
+            snap_url = str(snapshot.get("url") or "")
+            attrs = (snapshot.get("attributes") if snapshot.get("attributes") is not None else
+                     snapshot.get("attrs", snapshot.get("attribute_values")))
+            links = snapshot.get("links") if snapshot.get("links") is not None else snapshot.get("hrefs")
+            evidence_pages.append({
+                "url": snap_url,
+                "text": fold_text(snapshot.get("text") or snapshot.get("page_text") or ""),
+                "title": fold_text(snapshot.get("title") or ""),
+                "hrefs": normalize_hrefs(links, snap_url or None),
+                "attrs": folded_strings(attrs),
+            })
     downloads = {fold_text(value) for value in (download_vals or set()) if fold_text(value)}
     quotes = {fold_text(value) for value in (evidence_quotes or set()) if fold_text(value)}
+    field_types = schema_field_types(schema)
 
     first_keys: set[str] | None = None
     for index, record in enumerate(records):
@@ -461,9 +633,16 @@ def validate_records_grounding(records: Any, page_text_folded: str, final_links:
         non_empty = 0
         first_empty = None
         for name, value in record.items():
+            declared_type = field_types.get(name)
+            if isinstance(value, bool):
+                if declared_type == "boolean":
+                    non_empty += 1
+                    continue
+                return (f"record {index} field {name!r} must be a non-empty string or number, "
+                        f"got {type(value).__name__}")
             if isinstance(value, str):
                 text = value
-            elif isinstance(value, (int, float)) and not isinstance(value, bool):
+            elif isinstance(value, (int, float)):
                 text = str(value)
             else:
                 return (f"record {index} field {name!r} must be a non-empty string or number, "
@@ -476,10 +655,24 @@ def validate_records_grounding(records: Any, page_text_folded: str, final_links:
                 continue
             non_empty += 1
             folded = fold_text(text)
-            is_url = folded.startswith(("http://", "https://", "/"))
-            href_value = _canonical_href(folded) if is_url else folded
-            grounded = (folded in page or folded == title or href_value in hrefs
-                        or folded in downloads or folded in quotes)
+            parsed_number = _parse_numeric_value(text)
+            if parsed_number is None and isinstance(value, (int, float)):
+                try:
+                    numeric = Decimal(str(value))
+                    parsed_number = (numeric, "." in str(value)) if numeric.is_finite() else None
+                except InvalidOperation:
+                    parsed_number = None
+            grounded = folded in downloads or folded in quotes
+            for evidence in evidence_pages:
+                if grounded:
+                    break
+                if parsed_number is not None:
+                    text_hit = _numeric_in_text(parsed_number[0], evidence["text"])
+                else:
+                    text_hit = folded in evidence["text"]
+                url_forms = _url_value_forms(folded, evidence["url"] or None)
+                url_hit = bool(url_forms & evidence["hrefs"])
+                grounded = text_hit or folded == evidence["title"] or folded in evidence["attrs"] or url_hit
             if not grounded:
                 return f"record {index} field {name!r} value {text[:120]!r} is not grounded verbatim"
         if non_empty == 0:

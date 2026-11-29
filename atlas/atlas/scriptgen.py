@@ -106,6 +106,7 @@ Rules:
   price and the cart total), return a dict {"field_name": "value", ...}: snake_case names for what the task asks,
   each value a str copied verbatim from the final page (or from download_file's result). Every value is checked on
   its own; return the bare value, not its label ("1 December 2026", not "Closing date: 1 December 2026").
+  For records, return field values exactly as shown on the page or in its attributes, and resolve links to absolute URLs.
 - Never hard-code a slot value or any word of it (no ['hdmi'] keyword lists, no 'London Kensington' suggestion,
   no URL with the value in it): derive every task-specific word from params, e.g.
   words = params["query"].lower().split().
@@ -885,11 +886,15 @@ def grounding(res: dict, site: str, spec: contract.StepSpec | None = None) -> st
         return postcondition_error()
     page, dl, quotes = fold(page_text(res)), download_values(res), evidence_quotes(res)
     if isinstance(ans, list):
+        schema = spec.output_schema if spec else None
         why = contract.validate_records_grounding(
             ans, page_text(res), res.get("final_links"), res.get("final_title") or "", dl, quotes,
-            schema=(spec.output_schema if spec else None))
+            schema=schema, page_url=res.get("final_url"), attribute_values=res.get("final_attributes"),
+            page_snapshots=res.get("page_snapshots"),
+            page_snapshots_truncated=bool(res.get("page_snapshots_truncated")))
         if why:
             return why
+        contract.coerce_records_schema_types(ans, schema)  # the verifier sees the schema-declared JSON types
         return postcondition_error()
     if isinstance(ans, dict):
         for k, v in ans.items():

@@ -107,6 +107,16 @@ def _note_call(cls_name, name):
         rec.append(call)
 
 
+def _capture_after_script_call():
+    capture = getattr(_EFFECT, "snapshot_capture", None)
+    if capture is None or _EFFECT.__dict__.get("susp", {}).get(_greenlet_key()):
+        return
+    try:
+        capture()
+    except Exception:  # noqa: BLE001 - provenance capture must never break the script
+        pass
+
+
 def _install_call_recorder():
     if getattr(_install_call_recorder, "done", False):
         return
@@ -128,7 +138,9 @@ def _install_call_recorder():
                 @functools.wraps(fn)
                 def inner(self, *args, **kwargs):
                     _note_call(cls_name, name)
-                    return fn(self, *args, **kwargs)
+                    result = fn(self, *args, **kwargs)
+                    _capture_after_script_call()
+                    return result
                 return inner
             setattr(cls, name, wrap())
     _install_call_recorder.done = True
@@ -167,8 +179,18 @@ def norm(s):
 def goto(page, url):
     if page.url.startswith("http") and not urllib.parse.urlparse(url).scheme:  # "/hamlet/" relative to the page
         url = urllib.parse.urljoin(page.url, url)
+
+    def capture_snapshot():
+        capture = getattr(page, "_atlas_capture_snapshot", None)
+        if callable(capture):
+            try:
+                capture()
+            except Exception:  # noqa: BLE001 - evidence capture must never break navigation
+                pass
+
     try:
         page.goto(url, wait_until="domcontentloaded", timeout=30000)
+        capture_snapshot()
     except Exception as e:  # noqa: BLE001
         # A search box that navigates while typing (autocomplete) can still be loading when the script jumps
         # to a URL: let that navigation settle, then go where the script asked, once.
@@ -179,6 +201,7 @@ def goto(page, url):
         except Exception:  # noqa: BLE001
             pass
         page.goto(url, wait_until="domcontentloaded", timeout=30000)
+        capture_snapshot()
 
 
 @_trusted_read
@@ -882,13 +905,50 @@ PAGE_TEXT_JS = r"""() => {
     }
     inputs.push([label.slice(0, 80) || el.tagName.toLowerCase(), val.slice(0, 200)]);
   }
+  let captureTruncated = false;
+  const attributes = [];
+  const attrSeen = new Set();
+  for (const el of document.querySelectorAll("[title], [aria-label], [alt], [value], input, textarea, select")) {
+    if (attributes.length >= 400) { captureTruncated = true; break; }
+    const type = (el.getAttribute("type") || "").toLowerCase();
+    const ac = (el.getAttribute("autocomplete") || "").toLowerCase();
+    if (type === "password" || type === "hidden" || ac.includes("password") || !vis(el)) continue;
+    for (const name of ["title", "aria-label", "alt", "value"]) {
+      const rawAttr = name === "value" && "value" in el ? el.value : el.getAttribute(name);
+      const val = clean(typeof rawAttr === "string" ? rawAttr : "");
+      if (!val) continue;
+      if (val.length > 500) { captureTruncated = true; continue; }
+      if (!attrSeen.has(val)) {
+        attrSeen.add(val);
+        attributes.push(val);
+      }
+    }
+  }
+  const links = [];
+  for (const a of document.querySelectorAll("a[href]")) {
+    if (links.length >= 300) { captureTruncated = true; break; }
+    if (!vis(a)) continue;
+    const href = a.href || a.getAttribute("href") || "";
+    if (!href) continue;
+    if (href.length > 1200) { captureTruncated = true; continue; }
+    links.push([clean(a.innerText || a.textContent || "").slice(0, 80), href]);
+  }
   return {
     text: raw.slice(0, 200000),
     all_text: all.slice(0, 200000),
+    text_length: raw.length,
+    all_text_length: all.length,
+    title: document.title || "",
     headings,
-    inputs
+    inputs,
+    attributes,
+    links,
+    capture_truncated: captureTruncated
   };
 }"""
+
+PAGE_SNAPSHOT_TEXT_CHARS = 50000
+PAGE_SNAPSHOT_TOTAL_CHARS = 2000000
 
 
 MUTATION_STATE_JS = r"""() => {
@@ -1453,6 +1513,7 @@ def run_in_browser(browser, run, session_ctx=None, session_page=None, keep_open=
         ctx = browser.new_context(user_agent=UA, **({"storage_state": ss} if ss else {}))
     blocked = []
     nav_listener = req_listener = None
+    snapshot_listeners = []
     try:
         ctx._atlas_block_media = env.get("ATLAS_BLOCK_MEDIA", "1") == "1"
         if ctx._atlas_block_media and not getattr(ctx, "_atlas_media_route_installed", False):
@@ -1579,6 +1640,106 @@ def run_in_browser(browser, run, session_ctx=None, session_page=None, keep_open=
         def _http_page():
             return page.url.startswith(("http://", "https://"))
 
+        snapshots_by_url = {}
+        snapshot_sizes = {}
+        snapshot_total = {"chars": 0, "truncated": False}
+
+        def _snapshot_size(snap):
+            size = len(snap.get("url") or "") + len(snap.get("title") or "") + len(snap.get("text") or "")
+            size += sum(len(value) for value in snap.get("attributes") or [])
+            for link in snap.get("links") or []:
+                if isinstance(link, (list, tuple)) and len(link) >= 2:
+                    size += len(str(link[0])) + len(str(link[1]))
+                elif isinstance(link, str):
+                    size += len(link)
+            return size
+
+        def _read_page_snapshot():
+            if not _http_page():
+                return None
+            url = _nav_url(page.url)
+            if not url:
+                return None
+            try:
+                with _effect_suspended():  # harness-owned provenance capture, not the script acting
+                    data = page.evaluate(PAGE_TEXT_JS) or {}
+            except Exception:  # noqa: BLE001 - a page can disappear while a navigation event is being handled
+                return None
+            if not isinstance(data, dict):
+                return None
+            newline = chr(10)
+            headings = newline.join(" ".join(str(h).split()) for h in data.get("headings") or [] if str(h).strip())
+            body = str(data.get("text") or "")
+            text = ((headings + newline + body) if headings and body.strip() else (headings or body))
+            truncated = bool(data.get("capture_truncated"))
+            try:
+                raw_length = int(data.get("text_length") or len(body))
+            except (TypeError, ValueError):
+                raw_length = len(body)
+            if raw_length > len(body) or len(text) > PAGE_SNAPSHOT_TEXT_CHARS:
+                truncated = True
+            text = text[:PAGE_SNAPSHOT_TEXT_CHARS]
+            title = str(data.get("title") or "")
+            if len(title) > 500:
+                title = title[:500]
+                truncated = True
+            attributes = []
+            for value in data.get("attributes") or []:
+                if len(attributes) >= 400:
+                    truncated = True
+                    break
+                if isinstance(value, str) and value and len(value) <= 500:
+                    attributes.append(value)
+                else:
+                    truncated = True
+            links = []
+            for item in data.get("links") or []:
+                if len(links) >= 300:
+                    truncated = True
+                    break
+                if (isinstance(item, (list, tuple)) and len(item) >= 2 and isinstance(item[1], str)
+                        and len(item[1]) <= 1200):
+                    links.append([str(item[0])[:80], item[1]])
+                else:
+                    truncated = True
+            return {"url": url, "title": title, "text": text, "attributes": attributes,
+                    "links": links, "truncated": truncated}
+
+        def _capture_page_snapshot(force=False):
+            url = _nav_url(page.url)
+            if not url:
+                return None
+            if not force and url in snapshots_by_url:
+                return snapshots_by_url[url]
+            snap = _read_page_snapshot()
+            if snap is None:
+                return None
+            size = _snapshot_size(snap)
+            old_size = snapshot_sizes.get(url, 0)
+            new_total = snapshot_total["chars"] - old_size + size
+            if len(snapshots_by_url) >= 50 and url not in snapshots_by_url or new_total > PAGE_SNAPSHOT_TOTAL_CHARS:
+                snapshot_total["truncated"] = True
+                return snapshots_by_url.get(url)
+            snapshots_by_url[url] = snap
+            snapshot_sizes[url] = size
+            snapshot_total["chars"] = new_total
+            return snap
+
+        def _snapshot_domcontentloaded():
+            _capture_page_snapshot()
+
+        def _snapshot_load():
+            _capture_page_snapshot(force=True)
+
+        page.on("domcontentloaded", _snapshot_domcontentloaded)
+        page.on("load", _snapshot_load)
+        snapshot_listeners.extend((("domcontentloaded", _snapshot_domcontentloaded), ("load", _snapshot_load)))
+        try:
+            page._atlas_capture_snapshot = lambda: _capture_page_snapshot(force=True)
+        except Exception:  # noqa: BLE001
+            pass
+        _capture_page_snapshot(force=True)  # persistent sessions can start already sitting on their evidence page
+
         before_cookies = None
         before_storage = {"local": None, "session": None}
         before_url = before_text = before_controls = None
@@ -1614,12 +1775,19 @@ def run_in_browser(browser, run, session_ctx=None, session_page=None, keep_open=
         page.on("domcontentloaded", _capture_page_baseline)
         _install_call_recorder()
         script_calls = _EFFECT.rec = []
+        old_capture = getattr(_EFFECT, "snapshot_capture", missing)
+        _EFFECT.snapshot_capture = lambda: _capture_page_snapshot()
         try:
             out["answer"] = run(page)
         except Exception as e:  # noqa: BLE001
             out["error"] = f"{type(e).__name__}: {str(e)[:400]}"
         finally:
             _EFFECT.rec = None
+            if old_capture is missing:
+                with __import__("contextlib").suppress(Exception):
+                    delattr(_EFFECT, "snapshot_capture")
+            else:
+                _EFFECT.snapshot_capture = old_capture
             out["script_calls"] = list(script_calls)
             with __import__("contextlib").suppress(Exception):
                 page.remove_listener("domcontentloaded", _capture_page_baseline)
@@ -1693,6 +1861,11 @@ def run_in_browser(browser, run, session_ctx=None, session_page=None, keep_open=
                 out["evidence"] = evidence
             if computation:
                 out["computation"] = computation
+        _capture_page_snapshot(force=True)
+        if snapshots_by_url:
+            out["page_snapshots"] = list(snapshots_by_url.values())
+        if snapshot_total["truncated"]:
+            out["page_snapshots_truncated"] = True
         _finish_visited_urls()
         out["final_url"] = page.url
         try:
@@ -1706,6 +1879,10 @@ def run_in_browser(browser, run, session_ctx=None, session_page=None, keep_open=
             out["final_text"] = ((heads + NL + body) if heads and body.strip() else (heads or body))[:200000]
             if d.get("inputs"):
                 out["final_inputs"] = d["inputs"]
+            if d.get("attributes"):
+                out["final_attributes"] = d["attributes"]
+            if d.get("links"):
+                out["final_links"] = d["links"]
             # Long pages: the answer can sit past the 200,000-char read. Keep the body text around it for Atlas's own
             # grounding (full_text). Graders keep using final_text, so grading is unchanged.
             ans = out.get("answer")
@@ -1745,6 +1922,11 @@ def run_in_browser(browser, run, session_ctx=None, session_page=None, keep_open=
         if nav_listener is not None:
             with __import__("contextlib").suppress(Exception):
                 page.remove_listener("framenavigated", nav_listener)
+        for event_name, listener in snapshot_listeners:
+            with __import__("contextlib").suppress(Exception):
+                page.remove_listener(event_name, listener)
+        with __import__("contextlib").suppress(Exception):
+            delattr(page, "_atlas_capture_snapshot")
         if req_listener is not None:
             with __import__("contextlib").suppress(Exception):
                 ctx.remove_listener("request", req_listener)
