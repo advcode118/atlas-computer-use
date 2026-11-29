@@ -29,6 +29,10 @@ def add_parser(subparsers):
     p.add_argument("--max-steps", type=int, default=14)
     p.add_argument("--max-time-s", type=float, default=600.0)
     p.add_argument("--max-parallel", type=int, default=3)
+    p.add_argument("--grant-host", dest="granted_hosts", action="append", default=None,
+                   help="restrict leaf/mapping execution to this host; repeatable (default: unrestricted)")
+    p.add_argument("--grant-auth-state", dest="granted_auth_states", action="append", default=None,
+                   help="permit this named auth state for leaf steps; repeatable (default: none)")
     return p
 
 
@@ -43,6 +47,8 @@ def run(args) -> int:
         max_steps=args.max_steps,
         max_time_s=args.max_time_s,
         max_parallel=args.max_parallel,
+        granted_hosts=args.granted_hosts,
+        granted_auth_states=args.granted_auth_states,
     )
     payload = result.to_dict()
     text = json.dumps(payload, ensure_ascii=False, indent=1)

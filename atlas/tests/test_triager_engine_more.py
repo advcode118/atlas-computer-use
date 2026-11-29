@@ -96,7 +96,7 @@ def test_run_output_shape_is_grader_compatible_and_json_serializable():
     result = triage("read", complete=planner([plan]), solve_step=lambda s, m, **k: receipt(s, "x"))
     assert isinstance(result, TriagerResult)
     out = result.to_run_output()
-    assert set(out) == {"status", "result", "receipts", "nav_log", "network_urls"}
+    assert set(out) == {"status", "result", "receipts", "nav_log", "network_urls", "requests", "redirect_chain"}
     assert out["status"] == "completed"
     assert out["nav_log"] == ["http://one.test/"]
     assert out["receipts"][0]["ok"] is True
@@ -149,7 +149,7 @@ def test_request_approval_terminal_and_approved_commit_path():
 
 
 def test_leaf_rejects_unsupported_provider_and_non_medium_effort():
-    with pytest.raises(ValueError, match="not a supported leaf execution model"):
+    with pytest.raises(ValueError, match="not executable as an Atlas leaf"):
         TriagerEngine(leaf_model="devin:swe-2-1-medium", complete=lambda *a, **k: None,
                       solve_step=lambda *a, **k: None)
     with pytest.raises(ValueError, match="leaf effort"):

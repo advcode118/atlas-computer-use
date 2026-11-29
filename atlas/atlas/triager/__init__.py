@@ -4,12 +4,13 @@ API note for the eval runner:
 
     triage(goal, triager_model=..., leaf_model=..., commit_approved=False, *,
            complete=None, solve_step=None, registry=None, max_turns=8, max_steps=14,
-           max_time_s=600.0, max_parallel=3, metadata=None) -> TriagerResult
+           max_time_s=600.0, max_parallel=3, metadata=None, granted_hosts=None,
+           granted_auth_states=None) -> TriagerResult
 
 ``TriagerResult`` fields are: ``status``, ``result``, ``reason``, ``receipts``, ``traces``,
 ``planner_calls``, ``planner_usd``, ``planner_latency_s``, ``leaf_llm_calls``, ``leaf_usd``,
-``latency_s``, ``triager_model``, ``leaf_model``, ``provider_responses``, ``errors`` and
-``metadata``.  Convenience properties: ``ok``, ``model_calls`` and ``usd``.
+``latency_s``, ``triager_model``, ``leaf_model``, ``leaf_provider``, ``leaf_billing_mode``,
+``provider_responses``, ``errors`` and ``metadata``. Convenience properties: ``ok``, ``model_calls`` and ``usd``.
 
 The run-dict shape to hand to the locked grader is ``TriagerResult.to_run_output()``:
 

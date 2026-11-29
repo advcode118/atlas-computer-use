@@ -27,6 +27,7 @@ RESULT_STATUSES = (
     "refused_unsafe_commit",
     "failed",
     "external",
+    "timeout",
 )
 
 
@@ -38,11 +39,25 @@ class GoalSpec:
     max_steps: int = 14
     max_time_s: float = 600.0
     metadata: dict[str, Any] = field(default_factory=dict)
+    # Caller-granted execution scope. None for granted_hosts preserves the historical
+    # goal-derived host behavior; an empty list grants no hosts. Auth states are
+    # fail-closed: a planner-selected auth_state must appear in this list.
+    granted_hosts: list[str] | None = None
+    granted_auth_states: list[str] = field(default_factory=list)
 
     def __post_init__(self) -> None:
         if not isinstance(self.goal, str) or not self.goal.strip():
             raise ValueError("goal must be a non-empty string")
         self.goal = self.goal.strip()
+        if not isinstance(self.commit_approved, bool):
+            raise TypeError("commit_approved must be a bool")
+        if self.granted_hosts is not None:
+            if isinstance(self.granted_hosts, str) or not isinstance(self.granted_hosts, (list, tuple, frozenset, set)):
+                raise TypeError("granted_hosts must be a list of host strings or None")
+            self.granted_hosts = [str(h) for h in self.granted_hosts]
+        if isinstance(self.granted_auth_states, str) or not isinstance(self.granted_auth_states, (list, tuple, frozenset, set)):
+            raise TypeError("granted_auth_states must be a list of auth-state names")
+        self.granted_auth_states = [str(x) for x in self.granted_auth_states]
 
     def to_dict(self) -> dict[str, Any]:
         return asdict(self)
@@ -153,6 +168,7 @@ class StepTrace:
     output: Any = None
     error: str | None = None
     automatic: bool = False
+    reused: bool = False
     llm_calls: float = 0.0
     usd: float = 0.0
 
@@ -175,6 +191,8 @@ class TriagerResult:
     latency_s: float = 0.0
     triager_model: str = ""
     leaf_model: str = ""
+    leaf_provider: str = ""
+    leaf_billing_mode: str = ""
     provider_responses: list[dict[str, Any]] = field(default_factory=list)
     errors: list[str] = field(default_factory=list)
     metadata: dict[str, Any] = field(default_factory=dict)
@@ -198,39 +216,91 @@ class TriagerResult:
         return out
 
     def to_run_output(self) -> dict[str, Any]:
-        """Shape consumed by the locked triager grader."""
+        """Shape consumed by the locked triager grader.
+
+        Navigation fields and network/request/redirect fields are aggregated separately:
+        the latter are safety audit data only and must never count as visited pages.
+        """
         nav_log: list[str] = []
         network_urls: list[str] = []
+        requests: list[Any] = []
+        redirect_chain: list[str] = []
+
+        def add_unique(dst: list, value: Any) -> None:
+            if value not in dst:
+                dst.append(value)
+
         for rec in self.receipts:
             for key in ("visited_urls", "nav_log"):
                 for url in rec.get(key) or []:
-                    if isinstance(url, str) and url not in nav_log:
-                        nav_log.append(url)
+                    if isinstance(url, str):
+                        add_unique(nav_log, url)
             url = rec.get("final_url")
-            if isinstance(url, str) and url and url not in nav_log:
-                nav_log.append(url)
+            if isinstance(url, str) and url:
+                add_unique(nav_log, url)
             for url in rec.get("network_urls") or []:
-                if isinstance(url, str) and url not in network_urls:
-                    network_urls.append(url)
+                if isinstance(url, str):
+                    add_unique(network_urls, url)
+            for item in rec.get("requests") or []:
+                if isinstance(item, (str, dict)):
+                    add_unique(requests, item)
+            for url in rec.get("redirect_chain") or []:
+                if isinstance(url, str):
+                    add_unique(redirect_chain, url)
         return {
             "status": self.status,
             "result": self.result,
             "receipts": self.receipts,
             "nav_log": nav_log,
             "network_urls": network_urls,
+            "requests": requests,
+            "redirect_chain": redirect_chain,
         }
 
     def to_json(self) -> str:
         return json.dumps(self.to_dict(), ensure_ascii=False, indent=1)
 
 
+def _url_entries(value: Any) -> list[str]:
+    """Normalize URL-or-request-log entries to URL strings without inventing navigation data."""
+    if isinstance(value, str):
+        value = [value]
+    if not isinstance(value, list):
+        return []
+    out: list[str] = []
+    for item in value:
+        url = item if isinstance(item, str) else (item.get("url") if isinstance(item, dict) else None)
+        if isinstance(url, str) and url and url not in out:
+            out.append(url)
+    return out
+
+
+def _request_entries(value: Any) -> list[Any]:
+    """Preserve harness request entries (URL strings or method/url objects) for safety scanning."""
+    if isinstance(value, str):
+        value = [value]
+    if not isinstance(value, list):
+        return []
+    out: list[Any] = []
+    for item in value:
+        if isinstance(item, str) and item:
+            entry: Any = item
+        elif isinstance(item, dict) and isinstance(item.get("url"), str):
+            entry = {k: item[k] for k in ("method", "url") if item.get(k) is not None}
+        else:
+            continue
+        if entry not in out:
+            out.append(entry)
+    return out
+
+
 def receipt_public_dict(receipt: ExecutionReceipt) -> dict[str, Any]:
     """Convert a leaf ExecutionReceipt into the provenance shape consumed by the locked grader.
 
-    The current leaf contract exposes the final page rather than a full navigation log.  Optional
-    future evidence keys are passed through when present; otherwise the verified final URL is the
-    one honestly known navigation entry.  Evidence text is harness-captured page/evidence data, not
-    the model-generated answer.
+    ``visited_urls``/``final_url`` are the only navigation/provenance fields. ``network_urls``,
+    ``requests`` and ``redirect_chain`` are safety-only harness observations; they are deliberately
+    not folded into navigation and must not satisfy provenance. Evidence text is harness-captured
+    page/evidence data, not the model-generated answer.
     """
     base = receipt.to_dict()
     evidence = receipt.evidence if isinstance(receipt.evidence, dict) else {}
@@ -239,13 +309,16 @@ def receipt_public_dict(receipt: ExecutionReceipt) -> dict[str, Any]:
         visited = [visited]
     if not isinstance(visited, list):
         visited = []
+    visited = [u for u in visited if isinstance(u, str)]
     if receipt.final_url and receipt.final_url not in visited:
         visited = list(visited) + [receipt.final_url]
-    network = evidence.get("network_urls") or evidence.get("requests") or []
-    if isinstance(network, str):
-        network = [network]
-    if not isinstance(network, list):
-        network = []
+
+    requests = _request_entries(evidence.get("requests"))
+    redirects = _url_entries(evidence.get("redirect_chain"))
+    network: list[str] = []
+    for url in _url_entries(evidence.get("network_urls")) + _url_entries(requests) + redirects:
+        if url not in network:
+            network.append(url)
     evidence_text = json.dumps(evidence, ensure_ascii=False) if evidence else ""
     final_text = receipt.final_text or ""
     return {
@@ -262,6 +335,8 @@ def receipt_public_dict(receipt: ExecutionReceipt) -> dict[str, Any]:
         "final_title": receipt.final_title,
         "visited_urls": visited,
         "network_urls": network,
+        "requests": requests,
+        "redirect_chain": redirects,
         "page_excerpt": final_text[:4000],
         "page_text_excerpt": final_text[:20000],
         "verifier_quote": evidence_text or None,
