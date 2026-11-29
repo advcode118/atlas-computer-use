@@ -169,6 +169,24 @@ def _crawl_block(site: str) -> str | None:
         f" on all {len(bad)} crawled page(s)"
 
 
+def _crawl_has_ok_page(site: str) -> bool:
+    """True only when the crawl recorded at least one reachable HTTP-200 same-site page."""
+    from .mapper import DATA
+    p = DATA / f"crawl_{site}.json"
+    if not p.exists():
+        return False
+    try:
+        crawl = json.loads(p.read_text(encoding="utf-8"))
+    except (OSError, json.JSONDecodeError):
+        return False
+    for pg in crawl.get("pages") or []:
+        if pg.get("status") == 200 and siteprobe.verdict(pg.get("status"), pg.get("title") or "") == "ok":
+            url = pg.get("url") or pg.get("requested_url") or ""
+            if not url or same_host(url, _canonical_site_seed(site)):
+                return True
+    return False
+
+
 def ensure_map(site: str, start_url: str | None, mapper=None, log=lambda *a: None,
                allow_mutating_seed: bool = False) -> tuple[dict | None, dict]:
     """(active map or None, info). info: {"mapped": bool, "external": reason|None, "error": str|None, "cost": $}.
@@ -242,7 +260,8 @@ def ensure_map(site: str, start_url: str | None, mapper=None, log=lambda *a: Non
             info["external"] = _crawl_block(site)
             if not info["external"] and not info["error"]:
                 info["error"] = "mapped, but no template had anything usable (map kept as candidate)"
-                info["no_usable_templates"] = True
+                if _crawl_has_ok_page(site):
+                    info["no_usable_templates"] = True
             _remember_failure(key, info)
         else:
             _forget_site_failures(site)

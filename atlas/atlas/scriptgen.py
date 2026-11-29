@@ -466,7 +466,11 @@ def answer_window(res: dict, limit: int, width: int = 1500) -> str:
         return "".join(answer_window({**res, "answer": v}, limit, width // 2)
                        for v in a.values() if isinstance(v, str) and fold(v) not in download_values(res))
     ans, full = _flat_text(str(a or "")), page_text(res)
-    if not ans or not full or _word_bounded_search((res.get("final_text") or "")[:limit], ans):
+    if not ans or not full:
+        return ""
+    final_raw = res.get("final_text") or ""
+    raw_match = _word_bounded_search(final_raw, ans)
+    if raw_match is not None and raw_match.end() <= limit:
         return ""
     flat = _flat_text(full)
     match = _word_bounded_search(flat, ans)  # a real occurrence, not the same letters inside another word
@@ -2170,7 +2174,7 @@ def solve_script(task: dict, model: str, max_writes: int = 3, verify_model: str 
 
     if not m:
         from . import automap
-        if reuse and not skip_reuse and auth.split(site)[1] == auth.ANON:
+        if reuse and not skip_reuse and automap.ON() and auth.split(site)[1] == auth.ANON:
             got = try_intent("host")  # a moved domain may already have this task's script on the old host
             if got is not None:
                 return got
@@ -2191,7 +2195,7 @@ def solve_script(task: dict, model: str, max_writes: int = 3, verify_model: str 
                 out["errors"].append(f"no active map for {site}: {info.get('external') or info.get('error')}")
                 hard_stop = (bool(out.get("external")) or not automap.ON()
                              or auth.split(site)[1] != auth.ANON
-                             or str(info.get("error") or "").startswith("mapping failed:"))
+                             or not info.get("no_usable_templates"))
                 if hard_stop:
                     return done()
                 mapless_live = bool(info.get("no_usable_templates") and not out.get("needs_sign_in") and start)

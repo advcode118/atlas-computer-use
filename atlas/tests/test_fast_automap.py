@@ -110,6 +110,10 @@ def test_no_usable_templates_is_a_soft_reachable_signal_and_survives_failure_cac
 
     def empty_mapper(site):
         calls.append(site)
+        (mapper.DATA / f"crawl_{site}.json").write_text(
+            json.dumps({"site": site, "pages": [{"url": f"https://{site}/api", "status": 200, "title": ""}]}),
+            encoding="utf-8",
+        )
         return {"cost": 0.0}
 
     m, info = automap.ensure_map("untemplated.test", "https://untemplated.test/api", mapper=empty_mapper)
@@ -121,6 +125,19 @@ def test_no_usable_templates_is_a_soft_reachable_signal_and_survives_failure_cac
     assert m is None and cached["cached"] is True
     assert cached["no_usable_templates"] is True
     assert len(calls) == 1
+
+    def not_found_mapper(site):
+        (mapper.DATA / f"crawl_{site}.json").write_text(
+            json.dumps({"site": site, "pages": [{"url": f"https://{site}/missing", "status": 404, "title": "Not Found"}]}),
+            encoding="utf-8",
+        )
+        return {"cost": 0.0}
+
+    m3, info3 = automap.ensure_map("missing404.test", "https://missing404.test/missing", mapper=not_found_mapper)
+    assert m3 is None and not info3.get("no_usable_templates")
+
+    m4, info4 = automap.ensure_map("emptycrawl.test", "https://emptycrawl.test/", mapper=lambda site: {"cost": 0.0})
+    assert m4 is None and not info4.get("no_usable_templates")
 
 
 def test_verify_template_reuses_a_supplied_browser_and_honours_fast_limits(monkeypatch):
