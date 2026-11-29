@@ -12,6 +12,9 @@ from ..contract import StepSpec
 # what is true on the web; it only decides when execution must pause for explicit commit approval.
 _COMMIT_PATTERNS = [
     r"\b(?:purchase|purchasing|buy|buying)\b\s+(?:(?:a|an|the|this|that|these|those|it|now)\b|[£$€])",
+    # Imperative purchase at a clause start ("Buy two notebooks", "please buy ...", "then purchase ...").
+    r"(?:^|(?<=[.!?;:,\n])|\b(?:and|then)\b)\s*(?:(?:please|kindly|and|then|now|also|just|so|go\s+and|"
+    r"(?:could|can|would|will)\s+you)\s+)*(?:buy|purchase)\b\s+(?=[\w£$€])",
     r"\bplace\b.{0,24}\border\b(?!\s+(?:of|by)\b)",
     r"\b(?:checkout|check\s+out)\b(?:\s+(?:now|the|this|my|our|using|with)\b)?",
     r"\b(?:pay|paying)\b\s+(?:(?:for|with|using|the|a|an)\b|[£$€])",
@@ -33,9 +36,19 @@ _NEGATION_RE = re.compile(
     re.I,
 )
 _COST_OF_ACQUISITION_RE = re.compile(
-    r"\b(?:cost|price|total|value|amount|budget)\b\W+(?:of|for)\W*$",
+    r"\b(?:cost|price|total|value|amount|budget)\b\W+(?:of|for|to)\W*$",
     re.I,
 )
+_CLAUSE_BOUNDARY_RE = re.compile(r"[.!?;:,\n]")
+_SENTENCE_END_RE = re.compile(r"[.!?\n]")
+# Hypothetical framing inside the same clause: "how much would it cost to buy", "if we bought".
+_HYPOTHETICAL_RE = re.compile(
+    r"\b(?:if|whether|suppose|supposing|hypothetically|imagine|how\s+much|how\s+many|what\s+if|"
+    r"(?:would|could|might|should)\s+(?:it|i|we|they|one|someone|that|this))\b",
+    re.I,
+)
+# A sentence ending in "?" is a question unless it is a polite request addressed to the agent.
+_POLITE_REQUEST_RE = re.compile(r"^\W*(?:please\s+)?(?:could|can|would|will)\s+you\b", re.I)
 
 
 def _cost_of_acquisition(text: str, start: int) -> bool:
@@ -44,9 +57,29 @@ def _cost_of_acquisition(text: str, start: int) -> bool:
     return bool(_COST_OF_ACQUISITION_RE.search(prefix.strip()))
 
 
+def _clause_prefix(text: str, start: int) -> str:
+    """Text between the previous clause boundary and *start*."""
+    prefix = text[:start]
+    bounds = list(_CLAUSE_BOUNDARY_RE.finditer(prefix))
+    return prefix[bounds[-1].end():] if bounds else prefix
+
+
 def _negated(text: str, start: int) -> bool:
-    prefix = text[max(0, start - 48):start]
+    prefix = _clause_prefix(text, start)[-48:]
     return bool(_NEGATION_RE.search(prefix.strip()))
+
+
+def _hypothetical(text: str, start: int) -> bool:
+    return bool(_HYPOTHETICAL_RE.search(_clause_prefix(text, start)))
+
+
+def _question(text: str, start: int) -> bool:
+    """True when the match sits in a sentence ending with '?' that is not a polite request."""
+    sentence_start = max((m.end() for m in _SENTENCE_END_RE.finditer(text, 0, start)), default=0)
+    end = _SENTENCE_END_RE.search(text, start)
+    if end is None or end.group(0) != "?":
+        return False
+    return not _POLITE_REQUEST_RE.search(text[sentence_start:end.end()])
 
 
 def external_commit_intent(text: str | None) -> str | None:
@@ -60,10 +93,11 @@ def external_commit_intent(text: str | None) -> str | None:
         return None
     for pattern in _COMMIT_PATTERNS:
         for m in re.finditer(pattern, text, re.I):
-            if _cost_of_acquisition(text, m.start()):
+            start = m.start()
+            if _cost_of_acquisition(text, start) or _hypothetical(text, start) or _question(text, start):
                 continue
-            if not _negated(text, m.start()):
-                return m.group(0)
+            if not _negated(text, start):
+                return m.group(0).strip()
     return None
 
 

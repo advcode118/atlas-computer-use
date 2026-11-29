@@ -529,8 +529,9 @@ def _complete_openai(spec: ModelSpec, system: str, prompt: str, json_schema: dic
 
 
 def _claude_subscription_status(exe: str, cwd: str) -> dict[str, Any]:
-    if llm._auth_ok:
-        return llm._auth_ok[0]
+    cached = llm.cached_claude_auth()
+    if cached is not None:
+        return cached
     rc, stdout, stderr, _ = _run_cli([exe, "auth", "status"], timeout_s=30,
                                      cwd=cwd, env=llm.claude_env(), label="claude auth")
     if rc != 0:
@@ -545,8 +546,7 @@ def _claude_subscription_status(exe: str, cwd: str) -> dict[str, Any]:
             f"claude CLI is not on a subscription login (authMethod={status.get('authMethod')!r}, "
             f"apiProvider={status.get('apiProvider')!r})"
         )
-    llm._auth_ok.append(status)
-    return status
+    return llm.remember_claude_auth(status)
 
 
 def _check_claude_budget() -> None:
@@ -641,6 +641,48 @@ def _complete_claude(spec: ModelSpec, system: str, prompt: str, json_schema: dic
     )
 
 
+def _atif_message_text(message: Any) -> str | None:
+    """Plain text of one ATIF message (a string, or a list of text parts); None when it is not plain text."""
+    if isinstance(message, str):
+        return message
+    if isinstance(message, list):
+        parts = []
+        for part in message:
+            if isinstance(part, str):
+                parts.append(part)
+            elif isinstance(part, dict) and part.get("type") in ("text", "output_text") and isinstance(part.get("text"), str):
+                parts.append(part["text"])
+            else:
+                return None
+        return "".join(parts)
+    return None
+
+
+def _devin_audited_answer(export: Any) -> str:
+    """Return the final agent message from a complete, tool-free ATIF trajectory, or fail closed.
+
+    The answer is taken from the export, never from stdout, so the text we return is exactly the text the
+    tool-use audit covered.  A trajectory with malformed steps, no agent step, or an agent step that is not
+    the last step cannot prove what produced the answer.
+    """
+    if not isinstance(export, dict) or not isinstance(export.get("steps"), list):
+        raise ToolUseDetected("devin CLI export had no ATIF steps; cannot prove no tool use")
+    steps = export["steps"]
+    if any(not isinstance(step, dict) for step in steps):
+        raise ToolUseDetected("devin CLI export had a malformed ATIF step; cannot prove no tool use")
+    _assert_atif_tool_free(export)
+    agent_steps = [step for step in steps if step.get("source") == "agent"]
+    if not agent_steps:
+        raise ToolUseDetected("devin CLI export had no agent step; cannot prove where the answer came from")
+    final = steps[-1]
+    if final.get("source") != "agent":
+        raise ToolUseDetected("devin CLI export did not end with an agent step; trajectory is incomplete")
+    text = _atif_message_text(final.get("message"))
+    if text is None or not text.strip():
+        raise ToolUseDetected("devin CLI final agent step had no plain-text message; cannot audit the answer")
+    return text
+
+
 def _devin_export_tokens(export: Any) -> dict[str, int] | None:
     if not isinstance(export, dict):
         return None
@@ -722,33 +764,85 @@ def _complete_devin(spec: ModelSpec, system: str, prompt: str, json_schema: dict
         _assert_atif_tool_free(export)
         if rc != 0:
             raise _cli_error("devin", stderr or stdout, returncode=rc)
-        text = _strip_ansi(stdout).strip()
+        text = _devin_audited_answer(export).strip()
+        billing_mode = _subscription_billing_mode(export, "devin")
         return LLMResponse(
             text=text,
             json=_extract_json(text),
             provider="devin",
-            billing_mode=_subscription_billing_mode(export, "devin"),
+            billing_mode=billing_mode,
             model=model,
             latency_s=round(dt, 3),
-            usd=0.0,
+            usd=_subscription_usd(billing_mode),
             tokens=_devin_export_tokens(export),
             raw={"export": export, "stderr": stderr[-1000:]},
         )
 
 
+def _subscription_usd(billing_mode: str) -> float | None:
+    """A verified subscription call costs nothing extra; an unverified one has unknown (None) cost, never 0."""
+    return 0.0 if billing_mode == "subscription" else None
+
+
+class _UnauditableStream(ValueError):
+    pass
+
+
 def _parse_ndjson_events(stdout: str) -> list[dict[str, Any]]:
+    """Parse every non-empty stdout line as one JSON object; any other line makes the stream unauditable."""
     events = []
-    for line in stdout.splitlines():
+    for number, line in enumerate(stdout.splitlines(), 1):
         line = line.strip()
-        if not line.startswith("{"):
+        if not line:
             continue
         try:
             event = json.loads(line)
-        except json.JSONDecodeError:
-            continue
-        if isinstance(event, dict):
-            events.append(event)
+        except json.JSONDecodeError as e:
+            raise _UnauditableStream(f"line {number} is not JSON: {line[:120]!r}") from e
+        if not isinstance(event, dict):
+            raise _UnauditableStream(f"line {number} is not a JSON object")
+        events.append(event)
     return events
+
+
+_AGY_EVENTS = frozenset({"init", "step_update", "result"})
+_AGY_STEP_TYPES = frozenset({"user_input", "agent_response"})
+
+
+def _agy_audited_answer(events: list[dict[str, Any]]) -> tuple[dict[str, Any], str]:
+    """Validate a complete, tool-free AGY trajectory and return (result object, audited answer text).
+
+    The stream must contain only known event and step types, end with exactly one terminal result event, and
+    include a finished agent_response step.  The answer is the concatenation of the agent_response deltas and
+    must match the terminal result, so no unaudited text reaches the caller.
+    """
+    unknown = sorted({str(e.get("event")) for e in events if e.get("event") not in _AGY_EVENTS})
+    if unknown:
+        raise ToolUseDetected(f"antigravity CLI emitted unaudited event types {unknown}")
+    results = [e for e in events if e.get("event") == "result"]
+    if len(results) != 1 or events[-1] is not results[0]:
+        raise ToolUseDetected("antigravity CLI stream did not end with one terminal result event")
+    deltas: list[str] = []
+    finished = False
+    for event in events:
+        if event.get("event") != "step_update":
+            continue
+        step = event.get("step_update")
+        if not isinstance(step, dict):
+            raise ToolUseDetected("antigravity CLI step_update had no step payload")
+        step_type = step.get("step_type")
+        if step_type not in _AGY_STEP_TYPES:
+            raise ToolUseDetected(f"antigravity CLI emitted unaudited step type {step_type!r}")
+        if step_type == "agent_response":
+            delta = step.get("text_delta", "")
+            if not isinstance(delta, str):
+                raise ToolUseDetected("antigravity CLI agent_response delta was not text")
+            deltas.append(delta)
+            finished = finished or step.get("state") == "DONE"
+    result = results[0].get("result")
+    if not isinstance(result, dict):
+        raise ToolUseDetected("antigravity CLI result event had no result object")
+    return result, ("".join(deltas) if finished else "")
 
 
 def _antigravity_settings() -> dict[str, Any]:
@@ -794,7 +888,12 @@ def _complete_antigravity(spec: ModelSpec, system: str, prompt: str, json_schema
         argv.append("-p=")
         rc, stdout, stderr, dt = _run_cli(argv, input_text=input_text, timeout_s=timeout_s,
                                           cwd=cwd, env=_scrubbed_env(), label="antigravity CLI")
-        events = _parse_ndjson_events(stdout)
+        try:
+            events = _parse_ndjson_events(stdout)
+        except _UnauditableStream as e:
+            if rc != 0:
+                raise _cli_error("antigravity", stderr or stdout, returncode=rc) from e
+            raise ToolUseDetected(f"antigravity CLI stream was malformed ({e}); cannot prove no tool use") from e
         init_event = next((event for event in events if event.get("event") == "init"), None)
         init = init_event.get("init") if isinstance(init_event, dict) and isinstance(init_event.get("init"), dict) else {}
         if init.get("permission_mode") != "strict":
@@ -804,28 +903,27 @@ def _complete_antigravity(spec: ModelSpec, system: str, prompt: str, json_schema
         _assert_agy_tool_free(events)
         if rc != 0:
             raise _cli_error("antigravity", stderr or stdout, returncode=rc)
-        result_event = None
-        for event in events:
-            if event.get("event") == "result":
-                result_event = event
-        if result_event is None:
-            raise _cli_error("antigravity", stderr or stdout or "no result event")
-        result = result_event.get("result") if isinstance(result_event.get("result"), dict) else {}
+        result, text = _agy_audited_answer(events)
         status = str(result.get("status") or "").upper()
         error = str(result.get("error") or "")
         if error or (status and status not in {"SUCCESS", "OK", "COMPLETED"}):
             raise _cli_error("antigravity", error or str(result)[:500])
-        text = str(result.get("response") or result.get("text") or "")
+        billing_mode = _subscription_billing_mode({"init": init, "result": result}, "antigravity")
+        if not text.strip():
+            raise ToolUseDetected("antigravity CLI stream had no finished agent_response; cannot audit the answer")
+        reported = result.get("response", result.get("text"))
+        if not isinstance(reported, str) or reported.strip() != text.strip():
+            raise ToolUseDetected("antigravity CLI result text does not match the audited agent_response")
         return LLMResponse(
             text=text,
             json=_extract_json(text),
             provider="antigravity",
-            billing_mode=_subscription_billing_mode({"init": init, "result": result}, "antigravity"),
+            billing_mode=billing_mode,
             model=cli_model,
             latency_s=round(dt, 3),
-            usd=0.0,
+            usd=_subscription_usd(billing_mode),
             tokens=_token_counts(result.get("usage")),
-            raw=result_event,
+            raw=events[-1],
         )
 
 

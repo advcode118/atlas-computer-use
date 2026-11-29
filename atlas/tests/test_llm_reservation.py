@@ -91,15 +91,103 @@ def test_json_schema_is_included_in_worst_case_reservation(monkeypatch, tmp_path
     assert seen[1] > seen[0]
 
 
-def test_stale_reservation_is_released(monkeypatch, tmp_path):
-    setup_ledger(monkeypatch, tmp_path)
-    old = time.time() - llm.STALE_RESERVATION_S - 5
+def test_aged_reservation_is_never_released_and_still_counts(monkeypatch, tmp_path):
+    # A reservation left by a crashed process stays on disk and counts against the cap, however old it is.
+    setup_ledger(monkeypatch, tmp_path, cap=1.5)
     (tmp_path / "ledger.json").write_text(json.dumps({
-        "cap_usd": 100.0, "prices": llm.PRICES, "calls": [],
-        "reservations": {"old": {"created_epoch": old, "usd": 1.0, "status": "reserved"}},
+        "cap_usd": 1.5, "prices": llm.PRICES, "calls": [],
+        "reservations": {"old": {"created_epoch": time.time() - 30 * 86400, "ts": "2026-01-01T00:00:00",
+                                 "usd": 1.0, "status": "reserved"}},
     }))
-    assert llm.reserved() == 0.0
-    assert json.loads((tmp_path / "ledger.json").read_text())["reservations"] == {}
+    assert not hasattr(llm, "STALE_RESERVATION_S")
+    assert llm.reserved() == 1.0
+    assert "old" in json.loads((tmp_path / "ledger.json").read_text())["reservations"]
+    with pytest.raises(llm.BudgetExceeded):
+        llm._reserve("gpt-6-luna", 0.6, "t", "medium")
+
+
+def _ledger(tmp_path):
+    return json.loads((tmp_path / "ledger.json").read_text())
+
+
+@pytest.mark.parametrize("exc", [
+    httpx.ReadTimeout("read timed out"),
+    httpx.RemoteProtocolError("server disconnected"),
+    httpx.ReadError("connection reset by peer"),
+    httpx.WriteTimeout("write timed out"),
+])
+def test_ambiguous_transport_failure_keeps_reservation_unreconciled(monkeypatch, tmp_path, exc):
+    setup_ledger(monkeypatch, tmp_path)
+
+    def post(*a, **k):
+        raise exc
+
+    monkeypatch.setattr(llm.httpx, "post", post)
+    with pytest.raises(RuntimeError, match="failed after retries"):
+        llm.call("gpt-6-luna", "", "json", max_out=10, retries=1)
+    held = list(_ledger(tmp_path)["reservations"].values())
+    assert len(held) == 2 and all(r["status"] == "unreconciled" for r in held)
+    assert llm.reserved() == round(sum(r["usd"] for r in held), 6) > 0
+    assert llm.summary()["unreconciled"] == 2
+
+
+def test_server_error_and_malformed_success_stay_reserved(monkeypatch, tmp_path):
+    setup_ledger(monkeypatch, tmp_path)
+
+    class ServerError:
+        status_code = 502
+        text = "bad gateway"
+
+    class Malformed(Resp):
+        def json(self):
+            raise ValueError("not json")
+
+    responses = [ServerError(), Malformed({})]
+    monkeypatch.setattr(llm.httpx, "post", lambda *a, **k: responses.pop(0))
+    with pytest.raises(RuntimeError, match="failed after retries"):
+        llm.call("gpt-6-luna", "", "json", max_out=10, retries=1)
+    held = list(_ledger(tmp_path)["reservations"].values())
+    assert sorted(r["reason"].split(":")[0] for r in held) == ["HTTP 502", "malformed success"]
+    assert _ledger(tmp_path)["calls"] == []
+
+
+@pytest.mark.parametrize("status, text", [(401, "invalid api key"), (400, "bad request"), (422, "invalid schema"),
+                                          (429, "rate limit reached for requests")])
+def test_known_unbilled_http_errors_release_immediately(monkeypatch, tmp_path, status, text):
+    setup_ledger(monkeypatch, tmp_path)
+
+    class Err:
+        status_code = status
+
+    Err.text = text
+    monkeypatch.setattr(llm.httpx, "post", lambda *a, **k: Err())
+    with pytest.raises(RuntimeError):
+        llm.call("gpt-6-luna", "", "json", max_out=10, retries=0)
+    assert _ledger(tmp_path)["reservations"] == {} and llm.reserved() == 0.0
+
+
+def test_crash_between_reserve_and_settle_leaves_reservation_counting(monkeypatch, tmp_path):
+    setup_ledger(monkeypatch, tmp_path)
+
+    def post(*a, **k):
+        raise KeyboardInterrupt
+
+    monkeypatch.setattr(llm.httpx, "post", post)
+    with pytest.raises(KeyboardInterrupt):
+        llm.call("gpt-6-luna", "", "json", max_out=10, retries=0)
+    held = list(_ledger(tmp_path)["reservations"].values())
+    assert len(held) == 1 and llm.reserved() == round(held[0]["usd"], 6) > 0
+
+
+def test_manual_reconcile_replaces_hold_with_actual_charge(monkeypatch, tmp_path):
+    setup_ledger(monkeypatch, tmp_path)
+    monkeypatch.setattr(llm.httpx, "post", lambda *a, **k: (_ for _ in ()).throw(httpx.ReadTimeout("t")))
+    with pytest.raises(RuntimeError):
+        llm.call("gpt-6-luna", "", "json", max_out=10, retries=0)
+    rid = next(iter(_ledger(tmp_path)["reservations"]))
+    llm.reconcile_reservation(rid, 0.0003)
+    assert llm.reserved() == 0.0 and llm.spent() == 0.0003
+    assert _ledger(tmp_path)["calls"][0]["reconciled_from"] == rid
 
 
 def test_timeout_is_passed_to_httpx(monkeypatch, tmp_path):

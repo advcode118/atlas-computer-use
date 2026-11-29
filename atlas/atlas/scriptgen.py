@@ -2255,6 +2255,31 @@ def solve_script(task: dict, model: str, max_writes: int = 3, verify_model: str 
     pending_runs: list[Future] = []  # speculative browser runs; any other run waits for them (one browser at a time)
     mutation_executed = [False]
     script_calls_all: list[str] = []  # Playwright calls outside the read-only allowlist, across every attempt
+    # Request and redirect evidence across every attempt, so a write sent by an attempt that was later repaired
+    # still reaches the receipt.  Bounded; overflow marks the audit incomplete instead of dropping entries silently.
+    requests_all: list = []
+    redirects_all: list[str] = []
+    request_audit_cap = contract.MAX_REQUEST_EVIDENCE
+
+    def note_request_audit(res: dict, log_lost: bool = False) -> None:
+        truncated = log_lost
+        log = res.get("requests")
+        for req in log if isinstance(log, (list, tuple)) else ():
+            if len(requests_all) >= request_audit_cap:
+                truncated = True
+                break
+            requests_all.append(req)
+        chain = res.get("redirect_chain")
+        for hop in chain if isinstance(chain, (list, tuple)) else ():
+            if len(redirects_all) >= request_audit_cap:
+                truncated = True
+                break
+            redirects_all.append(hop)
+        out["requests_all"] = list(requests_all)
+        if redirects_all:
+            out["redirect_chain"] = list(redirects_all)
+        if truncated:
+            out["requests_truncated"] = True
 
     def run(path, params=None, fut=None):
         t = time.perf_counter()
@@ -2279,6 +2304,9 @@ def solve_script(task: dict, model: str, max_writes: int = 3, verify_model: str 
             res = {"answer": None, "error": f"{type(e).__name__}: {e}", "final_url": start or "",
                    "final_text": "", "full_text": "", "final_links": [], "requests": [], "evidence": [],
                    "downloads": [], "run_s": 0.0}
+            note_request_audit(res, log_lost=True)  # the crashed run's request log is unknown
+        else:
+            note_request_audit(res)
         for call in res.get("script_calls") or []:  # every attempt's actions, not only the last attempt's
             if call not in script_calls_all:
                 script_calls_all.append(call)

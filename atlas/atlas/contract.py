@@ -209,7 +209,9 @@ def observed_side_effects(res: dict | None) -> list[dict]:
     if not isinstance(res, dict):
         return []
     out: list[dict] = []
-    for req in res.get("requests") or []:
+    # requests_all is the solver's log across every attempt; prefer it so a repaired attempt's write still counts
+    log = res.get("requests_all") if isinstance(res.get("requests_all"), (list, tuple)) else res.get("requests")
+    for req in log or []:
         method = url = None
         if isinstance(req, (list, tuple)) and len(req) >= 2:
             method, url = req[0], req[1]
@@ -527,7 +529,10 @@ def _merge_visited_urls(*values: Any, limit: int = 50) -> list[str]:
     return merged
 
 
-_MAX_REQUEST_EVIDENCE = 200
+MAX_REQUEST_EVIDENCE = 200
+_MAX_REQUEST_EVIDENCE = MAX_REQUEST_EVIDENCE
+REQUEST_AUDIT_TRUNCATED = ("request audit truncated: more requests or redirects than the evidence cap were "
+                           "observed, so this step's network side effects are unverifiable")
 _ATTEMPT_LIST_KEYS = ("attempts", "runs", "run_results", "tries")
 _AGGREGATE_REQUEST_KEYS = ("requests_all", "all_requests", "request_log")
 
@@ -604,15 +609,16 @@ def _request_logs(out: dict) -> list[list]:
     return logs
 
 
-def _request_evidence(out: dict, limit: int = _MAX_REQUEST_EVIDENCE) -> list[dict[str, str]]:
+def _request_evidence(out: dict, limit: int = _MAX_REQUEST_EVIDENCE) -> tuple[list[dict[str, str]], bool]:
+    """Merged request evidence and whether it overflowed *limit* (overflow is never dropped silently)."""
     merged: list[dict[str, str]] = []
     for raw_log in _request_logs(out):
         entries = _normalised_requests(raw_log)
         if entries:
             _append_log_without_copy_overlap(merged, entries)
-        if len(merged) >= limit:
-            return merged[:limit]
-    return merged
+        if len(merged) > limit:
+            return merged[:limit], True
+    return merged, False
 
 
 def _chain_urls(value: Any) -> list[str]:
@@ -644,7 +650,7 @@ def _explicit_redirect_chains(out: dict) -> list[list[str]]:
     return chains
 
 
-def _redirect_chain_evidence(out: dict, limit: int = _MAX_REQUEST_EVIDENCE) -> list[str]:
+def _redirect_chain_evidence(out: dict, limit: int = _MAX_REQUEST_EVIDENCE) -> tuple[list[str], bool]:
     merged: list[str] = []
     for chain in _explicit_redirect_chains(out):
         if chain and len(chain) <= len(merged) and merged[-len(chain):] == chain:
@@ -663,7 +669,7 @@ def _redirect_chain_evidence(out: dict, limit: int = _MAX_REQUEST_EVIDENCE) -> l
             if navigation_urls and len(navigation_urls) <= len(merged) and merged[-len(navigation_urls):] == navigation_urls:
                 continue
             merged.extend(navigation_urls)
-    return merged[:limit]
+    return merged[:limit], len(merged) > limit
 
 
 def receipt_from_solve(spec: StepSpec | dict, out: dict, site: str | None = None) -> ExecutionReceipt:
@@ -697,12 +703,17 @@ def receipt_from_solve(spec: StepSpec | dict, out: dict, site: str | None = None
                                        out.get("visited_urls"))
     if visited_urls:
         evidence["visited_urls"] = visited_urls
-    requests = _request_evidence(out)
+    requests, requests_overflow = _request_evidence(out)
     if requests:
         evidence["requests"] = requests
-    redirect_chain = _redirect_chain_evidence(out)
+    redirect_chain, redirects_overflow = _redirect_chain_evidence(out)
     if redirect_chain:
         evidence["redirect_chain"] = redirect_chain
+    errors = _error_list(out.get("errors"))
+    if requests_overflow or redirects_overflow or out.get("requests_truncated") or last_run.get("requests_truncated"):
+        # Fail closed: downstream safety must treat an incomplete request audit as unverifiable, not as clean.
+        evidence["requests_truncated"] = True
+        errors.append(REQUEST_AUDIT_TRUNCATED)
     timing = out.get("timing_s")
     external = out.get("external")
 
@@ -731,6 +742,6 @@ def receipt_from_solve(spec: StepSpec | dict, out: dict, site: str | None = None
         usd=float(out.get("usd") or 0.0),
         latency_s=float(out.get("latency_s") or 0.0),
         timing_s=dict(timing) if isinstance(timing, dict) else {},
-        errors=_error_list(out.get("errors")),
+        errors=errors,
         external=external if isinstance(external, str) else None,
     )

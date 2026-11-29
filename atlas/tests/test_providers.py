@@ -166,13 +166,15 @@ def test_devin_cli_isolation_atif_and_unverified_billing(monkeypatch):
             export_path = Path(self.argv[self.argv.index("--export") + 1])
             export_path.write_text(json.dumps({
                 "schema_version": "ATIF-v1.7",
-                "steps": [{"step_id": 1, "source": "user", "message": "prompt"}],
+                "steps": [{"step_id": 1, "source": "user", "message": "prompt"},
+                          {"step_id": 2, "source": "agent", "message": 'done\n```json\n{"ok": true}\n```',
+                           "tool_calls": []}],
                 "final_metrics": {"total_prompt_tokens": 100, "total_completion_tokens": 5,
-                                  "total_cached_tokens": 60, "total_steps": 1},
+                                  "total_cached_tokens": 60, "total_steps": 2},
             }), encoding="utf-8")
             self.prompt_text = Path(self.argv[self.argv.index("--prompt-file") + 1]).read_text(encoding="utf-8")
             self.config = json.loads(Path(self.argv[self.argv.index("--config") + 1]).read_text(encoding="utf-8"))
-            return 'done\n```json\n{"ok": true}\n```', ""
+            return '{"ok": false, "note": "stdout is not audited"}', ""
 
     def popen(argv, **kwargs):
         proc = DevinProcess(argv, **kwargs)
@@ -184,7 +186,7 @@ def test_devin_cli_isolation_atif_and_unverified_billing(monkeypatch):
     r = providers.complete("devin:swe-2-1-medium", "system text", "user text", json_schema=schema, timeout_s=9)
 
     assert r.provider == "devin" and r.billing_mode == "subscription_unverified" and r.model == "swe-2-1-medium"
-    assert r.json == {"ok": True} and r.usd == 0.0
+    assert r.json == {"ok": True} and r.usd is None  # unverified billing is unknown cost, never zero
     assert r.tokens == {"input": 100, "output": 5, "cached": 60, "total": 105}
     proc = made[0]
     argv = proc.argv
@@ -231,11 +233,17 @@ def test_devin_missing_atif_fails_closed(monkeypatch):
         providers.complete("devin:swe-2-1-medium", "system", "user")
 
 
-def _agy_stream(result_obj, *, permission="strict", extra_init=None, extra_events=()):
+def _agy_stream(result_obj, *, permission="strict", extra_init=None, extra_events=(), answer_steps=None):
     init = {"model": "gemini-4-neon-high", "permission_mode": permission}
     if extra_init:
         init.update(extra_init)
-    events = [{"event": "init", "init": init}, *extra_events, {"event": "result", "result": result_obj}]
+    if answer_steps is None:
+        response = result_obj.get("response") or ""
+        answer_steps = [{"event": "step_update", "step_update": {
+            "step_index": 1, "state": "DONE", "step_type": "agent_response", "text_delta": response}}] if response else []
+    events = [{"event": "init", "init": init},
+              {"event": "step_update", "step_update": {"step_index": 0, "state": "DONE", "step_type": "user_input"}},
+              *extra_events, *answer_steps, {"event": "result", "result": result_obj}]
     return "\n".join(json.dumps(e) for e in events) + "\n"
 
 
@@ -264,7 +272,7 @@ def test_antigravity_stream_json_isolation_and_unverified_billing(monkeypatch):
     r = providers.complete("neon@high", "system text", "user text", json_schema=schema, timeout_s=8)
 
     assert r.provider == "antigravity" and r.billing_mode == "subscription_unverified"
-    assert r.model == "gemini-4-neon-high" and r.json == {"ok": True}
+    assert r.model == "gemini-4-neon-high" and r.json == {"ok": True} and r.usd is None
     assert r.tokens == {"input": 11, "output": 3, "cached": 4, "thinking": 2, "total": 20}
     proc = made[0]
     argv = proc.argv
@@ -415,3 +423,130 @@ def test_antigravity_subagent_step_fails_closed_without_payload():
     events = [{"event": "step_update", "step_update": {"step_index": 2, "state": "DONE", "step_type": "subagent"}}]
     with pytest.raises(providers.ToolUseDetected, match="subagent"):
         providers._assert_agy_tool_free(events)
+
+
+def _devin_with_export(monkeypatch, export, stdout='{"ok": true}'):
+    monkeypatch.setattr(providers.shutil, "which", lambda name: f"/fake/{name}")
+
+    class DevinProcess(_FakeProcess):
+        def communicate(self, input=None, timeout=None):
+            Path(self.argv[self.argv.index("--export") + 1]).write_text(json.dumps(export), encoding="utf-8")
+            return stdout, ""
+
+    monkeypatch.setattr(providers.subprocess, "Popen", lambda argv, **kwargs: DevinProcess(argv, **kwargs))
+
+
+@pytest.mark.parametrize("steps, match", [
+    ([], "no agent step"),
+    ([{"step_id": 1, "source": "user", "message": "prompt"}], "no agent step"),
+    ([{"step_id": 1, "source": "user", "message": "prompt"}, "garbage"], "malformed ATIF step"),
+    ([{"step_id": 1, "source": "agent", "message": '{"ok": true}'},
+      {"step_id": 2, "source": "user", "message": "more"}], "did not end with an agent step"),
+    ([{"step_id": 1, "source": "user", "message": "prompt"},
+      {"step_id": 2, "source": "agent", "message": ""}], "no plain-text message"),
+    ([{"step_id": 1, "source": "user", "message": "prompt"},
+      {"step_id": 2, "source": "agent", "message": {"blob": 1}}], "no plain-text message"),
+])
+def test_devin_requires_complete_audited_trajectory(monkeypatch, steps, match):
+    _devin_with_export(monkeypatch, {"schema_version": "ATIF-v1.7", "steps": steps})
+    with pytest.raises(providers.ToolUseDetected, match=match):
+        providers.complete("devin:swe-2-1-medium", "system", "user")
+
+
+def test_devin_answer_comes_from_final_agent_step_not_stdout(monkeypatch):
+    _devin_with_export(monkeypatch, {"schema_version": "ATIF-v1.7", "steps": [
+        {"step_id": 1, "source": "user", "message": "prompt"},
+        {"step_id": 2, "source": "agent", "message": [{"type": "text", "text": '{"answer": "audited"}'}],
+         "tool_calls": []},
+    ]}, stdout='{"answer": "stdout-only"}')
+    r = providers.complete("devin:swe-2-1-medium", "system", "user")
+    assert r.json == {"answer": "audited"} and r.usd is None
+
+
+def _agy_with_stdout(monkeypatch, stdout):
+    monkeypatch.setattr(providers.shutil, "which", lambda name: f"/fake/{name}")
+
+    class AgyProcess(_FakeProcess):
+        def communicate(self, input=None, timeout=None):
+            return stdout, ""
+
+    monkeypatch.setattr(providers.subprocess, "Popen", lambda argv, **kwargs: AgyProcess(argv, **kwargs))
+
+
+_OK = {"status": "SUCCESS", "response": '{"ok": true}'}
+_STRAY_DELTA = json.dumps({"event": "step_update", "step_update": {
+    "step_index": 3, "state": "DONE", "step_type": "agent_response", "text_delta": "x"}})
+
+
+@pytest.mark.parametrize("stdout, match", [
+    (_agy_stream(_OK).replace('{"event": "step_update"', 'not-json {"event": "step_update"', 1), "malformed"),
+    (_agy_stream(_OK) + "[1, 2]\n", "malformed"),
+    (_agy_stream(_OK).rsplit("\n", 2)[0] + "\n", "terminal result"),
+    (_agy_stream(_OK) + _STRAY_DELTA + "\n", "terminal result"),
+    (_agy_stream(_OK, extra_events=[{"event": "telemetry"}]), "unaudited event"),
+    (_agy_stream(_OK, extra_events=[{"event": "step_update", "step_update": {
+        "step_index": 1, "state": "DONE", "step_type": "mystery"}}]), "unaudited step type"),
+    (_agy_stream(_OK, answer_steps=[]), "no finished agent_response"),
+    (_agy_stream(_OK, answer_steps=[{"event": "step_update", "step_update": {
+        "step_index": 1, "state": "DONE", "step_type": "agent_response", "text_delta": '{"ok": false}'}}]),
+     "does not match"),
+])
+def test_antigravity_requires_complete_audited_stream(monkeypatch, stdout, match):
+    _agy_with_stdout(monkeypatch, stdout)
+    with pytest.raises(providers.ToolUseDetected, match=match):
+        providers.complete("neon", "system", "user")
+
+
+def test_antigravity_answer_is_assembled_from_audited_deltas(monkeypatch):
+    steps = [{"event": "step_update", "step_update": {"step_index": 1, "state": "ACTIVE",
+                                                      "step_type": "agent_response", "text_delta": '{"ok": '}},
+             {"event": "step_update", "step_update": {"step_index": 1, "state": "DONE",
+                                                      "step_type": "agent_response", "text_delta": "true}\n"}}]
+    _agy_with_stdout(monkeypatch, _agy_stream({"status": "SUCCESS", "response": '{"ok": true}\n'}, answer_steps=steps))
+    r = providers.complete("neon", "system", "user")
+    assert r.text == '{"ok": true}\n' and r.json == {"ok": True}
+    assert r.billing_mode == "subscription_unverified" and r.usd is None
+
+
+def test_claude_auth_status_is_rechecked_when_cache_is_older_than_ttl(monkeypatch, tmp_path):
+    _isolate_llm(monkeypatch, tmp_path)
+    monkeypatch.setattr(providers.shutil, "which", lambda name: f"/fake/{name}")
+    auth_checks = []
+
+    class ClaudeProcess(_FakeProcess):
+        def communicate(self, input=None, timeout=None):
+            if self.argv[1:] == ["auth", "status"]:
+                auth_checks.append(1)
+                return json.dumps({"loggedIn": True, "authMethod": "claude.ai", "apiProvider": "firstParty"}), ""
+            return _claude_stream(), ""
+
+    monkeypatch.setattr(providers.subprocess, "Popen", ClaudeProcess)
+    providers.complete("opus", "system", "user")
+    providers.complete("opus", "system", "user")
+    assert len(auth_checks) == 1  # fresh cache reused
+    llm._auth_ok[-1]["_checked_epoch"] -= llm.AUTH_RECHECK_S + 1
+    providers.complete("opus", "system", "user")
+    assert len(auth_checks) == 2  # stale cache re-checked
+    llm._auth_ok[:] = [{"loggedIn": True, "authMethod": "claude.ai", "apiProvider": "firstParty"}]
+    providers.complete("opus", "system", "user")
+    assert len(auth_checks) == 3  # an unstamped entry is never trusted
+
+
+def test_claude_logout_after_cache_expiry_fails_closed(monkeypatch, tmp_path):
+    _isolate_llm(monkeypatch, tmp_path)
+    monkeypatch.setattr(providers.shutil, "which", lambda name: f"/fake/{name}")
+    state = {"logged_in": True}
+
+    class ClaudeProcess(_FakeProcess):
+        def communicate(self, input=None, timeout=None):
+            if self.argv[1:] == ["auth", "status"]:
+                return json.dumps({"loggedIn": state["logged_in"], "authMethod": "claude.ai",
+                                   "apiProvider": "firstParty"}), ""
+            return _claude_stream(), ""
+
+    monkeypatch.setattr(providers.subprocess, "Popen", ClaudeProcess)
+    providers.complete("opus", "system", "user")
+    state["logged_in"] = False
+    llm._auth_ok[-1]["_checked_epoch"] -= llm.AUTH_RECHECK_S + 1
+    with pytest.raises(providers.ProviderUnavailable, match="subscription login"):
+        providers.complete("opus", "system", "user")

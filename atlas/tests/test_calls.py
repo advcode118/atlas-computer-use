@@ -307,7 +307,7 @@ def test_claude_cli_error_envelope_raises(monkeypatch, tmp_path):
     import shutil
     monkeypatch.setattr(shutil, "which", lambda name: "/usr/bin/claude")
 
-    monkeypatch.setattr(llm, "_auth_ok", [{"authMethod": "oauth_token"}])
+    monkeypatch.setattr(llm, "_auth_ok", [{"authMethod": "oauth_token", "_checked_epoch": llm.time.time()}])
 
     def fake(result, status):
         env = {"type": "result", "result": result, "is_error": True, "api_error_status": status, "total_cost_usd": 0}

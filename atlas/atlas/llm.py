@@ -89,36 +89,11 @@ def _write_ledger(led: dict) -> None:
     tmp.replace(LEDGER)
 
 
-STALE_RESERVATION_S = 15 * 60
-
-
 def _reservation_map(led: dict) -> dict:
     reservations = led.setdefault("reservations", {})
     if not isinstance(reservations, dict):
         raise RuntimeError(f"OpenAI spend ledger {LEDGER} has a malformed reservations object")
     return reservations
-
-
-def _reservation_epoch(reservation: dict) -> float:
-    created = reservation.get("created_epoch")
-    if isinstance(created, (int, float)) and not isinstance(created, bool):
-        return float(created)
-    ts = reservation.get("ts")
-    if isinstance(ts, str):
-        try:
-            return time.mktime(time.strptime(ts, "%Y-%m-%dT%H:%M:%S"))
-        except ValueError:
-            pass
-    return 0.0
-
-
-def _release_stale_reservations(led: dict, now: float | None = None) -> bool:
-    now = time.time() if now is None else now
-    stale = [rid for rid, reservation in _reservation_map(led).items()
-             if now - _reservation_epoch(reservation if isinstance(reservation, dict) else {}) > STALE_RESERVATION_S]
-    for rid in stale:
-        _reservation_map(led).pop(rid, None)
-    return bool(stale)
 
 
 def _ledger_totals(led: dict) -> tuple[float, float]:
@@ -132,19 +107,13 @@ def _ledger_totals(led: dict) -> tuple[float, float]:
 
 def spent() -> float:
     with _lock:
-        led = _load()
-        if _release_stale_reservations(led):
-            _write_ledger(led)
-        spent_total, _ = _ledger_totals(led)
+        spent_total, _ = _ledger_totals(_load())
         return round(spent_total, 6)
 
 
 def reserved() -> float:
     with _lock:
-        led = _load()
-        if _release_stale_reservations(led):
-            _write_ledger(led)
-        _, reserved_total = _ledger_totals(led)
+        _, reserved_total = _ledger_totals(_load())
         return round(reserved_total, 6)
 
 
@@ -152,7 +121,6 @@ def _reserve(model: str, worst: float, tag: str, effort: str) -> str:
     reservation_id = uuid.uuid4().hex
     with _lock:
         led = _load()
-        _release_stale_reservations(led)
         spent_total, reserved_total = _ledger_totals(led)
         total = spent_total + reserved_total
         if total + worst > CAP_USD:
@@ -168,13 +136,53 @@ def _reserve(model: str, worst: float, tag: str, effort: str) -> str:
 
 
 def _finish_reservation(reservation_id: str, entry: dict | None) -> None:
+    """Settle a reservation: record the actual call, or release it after a known-unbilled failure."""
     with _lock:
         led = _load()
-        _release_stale_reservations(led)
         _reservation_map(led).pop(reservation_id, None)
         if entry is not None:
             led.setdefault("calls", []).append(entry)
         _write_ledger(led)
+
+
+def _mark_unreconciled(reservation_id: str, reason: str) -> None:
+    """Keep an ambiguous charge reserved at its worst case.
+
+    A read timeout, a reset after the request was sent, a 5xx or a malformed 200 can all follow a request the
+    provider accepted and billed.  The worst-case reservation therefore stays on the ledger and keeps counting
+    against the cap until someone reconciles it by hand with ``reconcile_reservation``.  There is no age-based
+    release, and a crash between reserve and settle leaves the reservation in place for the same reason.
+    """
+    with _lock:
+        led = _load()
+        reservation = _reservation_map(led).get(reservation_id)
+        if isinstance(reservation, dict):
+            reservation["status"] = "unreconciled"
+            reservation["reason"] = reason[:300]
+            reservation["unreconciled_ts"] = time.strftime("%Y-%m-%dT%H:%M:%S")
+            _write_ledger(led)
+
+
+def reconcile_reservation(reservation_id: str, actual_usd: float) -> None:
+    """Manual reconciliation: replace a held reservation with the actual charge from the provider's billing."""
+    actual = float(actual_usd)
+    if actual < 0:
+        raise ValueError("actual_usd must be non-negative")
+    with _lock:
+        led = _load()
+        reservation = _reservation_map(led).pop(reservation_id, None)
+        if not isinstance(reservation, dict):
+            raise KeyError(reservation_id)
+        led.setdefault("calls", []).append({
+            "ts": time.strftime("%Y-%m-%dT%H:%M:%S"), "model": reservation.get("model"), "tag": reservation.get("tag"),
+            "effort": reservation.get("effort"), "usd": round(actual, 6), "status": "reconciled",
+            "reconciled_from": reservation_id, "reserved_usd": reservation.get("usd"),
+        })
+        _write_ledger(led)
+
+
+# Failures raised before any request bytes reach the provider: nothing can have been billed.
+_UNSENT_ERRORS = (httpx.ConnectError, httpx.ConnectTimeout, httpx.PoolTimeout, httpx.UnsupportedProtocol)
 
 
 def cost(model: str, usage: dict) -> float:
@@ -225,8 +233,15 @@ def call(model: str, system: str, user: str, *, max_out: int = 6000, effort: str
         try:
             r = httpx.post("https://api.openai.com/v1/responses", json=body, timeout=timeout,
                            headers={"Authorization": f"Bearer {key}"})
-        except httpx.HTTPError as e:
+        except _UNSENT_ERRORS as e:
             _finish_reservation(reservation, None)
+            last_err = e
+            if attempt < retries:
+                time.sleep(3 * (attempt + 1))
+            continue
+        except httpx.HTTPError as e:
+            # Read timeouts and resets can follow an accepted request; keep the worst case reserved.
+            _mark_unreconciled(reservation, f"{type(e).__name__}: {e}")
             last_err = e
             if attempt < retries:
                 time.sleep(3 * (attempt + 1))
@@ -236,14 +251,26 @@ def call(model: str, system: str, user: str, *, max_out: int = 6000, effort: str
             # a provider-side spend or quota limit never clears on retry; stop the run instead of burning reservations
             _finish_reservation(reservation, None)
             raise BudgetExceeded(f"OpenAI provider limit: HTTP 429: {r.text[:300]}")
-        if r.status_code in (429, 500, 502, 503, 504):
+        if r.status_code == 429:
+            # an explicit rate limit is refused before generation
             _finish_reservation(reservation, None)
             last_err = RuntimeError(f"HTTP {r.status_code}: {r.text[:300]}")
             if attempt < retries:
                 time.sleep(5 * (attempt + 1))
             continue
+        if r.status_code in (500, 502, 503, 504):
+            # a server error can arrive after generation started, so the charge is unknown
+            _mark_unreconciled(reservation, f"HTTP {r.status_code}")
+            last_err = RuntimeError(f"HTTP {r.status_code}: {r.text[:300]}")
+            if attempt < retries:
+                time.sleep(5 * (attempt + 1))
+            continue
         if r.status_code != 200:
-            _finish_reservation(reservation, None)
+            if 400 <= r.status_code < 500:
+                # auth and validation errors are rejected before generation
+                _finish_reservation(reservation, None)
+            else:
+                _mark_unreconciled(reservation, f"HTTP {r.status_code}")
             raise RuntimeError(f"HTTP {r.status_code}: {r.text[:500]}")
         try:
             data = r.json()
@@ -262,8 +289,9 @@ def call(model: str, system: str, user: str, *, max_out: int = 6000, effort: str
                 "reasoning_tokens": (usage.get("output_tokens_details") or {}).get("reasoning_tokens", 0),
                 "usd": round(usd, 6), "latency_s": round(latency, 2), "status": data.get("status"),
             }
-        except (AttributeError, TypeError, ValueError) as e:
-            _finish_reservation(reservation, None)
+        except (AttributeError, TypeError, ValueError, KeyError) as e:
+            # a malformed 200 still followed a completed, billable request
+            _mark_unreconciled(reservation, f"malformed success: {type(e).__name__}: {e}")
             last_err = e
             if attempt < retries:
                 time.sleep(3 * (attempt + 1))
@@ -310,7 +338,11 @@ def summary() -> dict:
         b = by.setdefault(c["model"], {"calls": 0, "usd": 0.0})
         b["calls"] += 1
         b["usd"] = round(b["usd"] + c["usd"], 5)
-    return {"spent_usd": spent(), "cap_usd": CAP_USD, "by_model": by}
+    unreconciled = [r for r in led.get("reservations", {}).values()
+                    if isinstance(r, dict) and r.get("status") == "unreconciled"]
+    return {"spent_usd": spent(), "reserved_usd": reserved(), "cap_usd": CAP_USD, "by_model": by,
+            "unreconciled": len(unreconciled),
+            "unreconciled_usd": round(sum(float(r.get("usd") or 0.0) for r in unreconciled), 6)}
 
 
 # --- Claude backend (stand-in while the OpenAI org limit blocks calls) -------------------------------------------
@@ -333,6 +365,9 @@ API_BILLED_ENV = ("ANTHROPIC_API_KEY", "ANTHROPIC_AUTH_TOKEN")
 SUBSCRIPTION_AUTH = ("oauth_token", "claude.ai", "claudeai", "oauth")
 _overhead = {"s": 0.0}
 _auth_ok: list = []
+# A cached `claude auth status` result is re-checked after this many seconds; the per-response apiKeySource check
+# still runs on every call.
+AUTH_RECHECK_S = 600.0
 
 
 class NotSubscription(RuntimeError):
@@ -373,12 +408,34 @@ def claude_overhead_s() -> float:
     return _overhead["s"]
 
 
+def cached_claude_auth() -> dict | None:
+    """The last subscription auth check if it is younger than AUTH_RECHECK_S; otherwise None (re-check).
+
+    An entry without a check timestamp was not produced by our checker and is treated as stale.
+    """
+    if _auth_ok:
+        status = _auth_ok[-1]
+        checked = status.get("_checked_epoch") if isinstance(status, dict) else None
+        if (isinstance(checked, (int, float)) and not isinstance(checked, bool)
+                and 0 <= time.time() - checked < AUTH_RECHECK_S):
+            return status
+        _auth_ok.clear()
+    return None
+
+
+def remember_claude_auth(status: dict) -> dict:
+    stamped = {**status, "_checked_epoch": time.time()}
+    _auth_ok[:] = [stamped]
+    return stamped
+
+
 def require_claude_subscription(exe: str | None = None) -> dict:
     """Refuse to run unless `claude auth status`, under claude_env(), reports a subscription login."""
     import shutil
     import subprocess
-    if _auth_ok:
-        return _auth_ok[0]
+    cached = cached_claude_auth()
+    if cached is not None:
+        return cached
     exe = exe or shutil.which("claude")
     if not exe:
         raise RuntimeError("claude CLI not found")
@@ -391,8 +448,7 @@ def require_claude_subscription(exe: str | None = None) -> dict:
     if not st.get("loggedIn") or st.get("authMethod") not in SUBSCRIPTION_AUTH or st.get("apiProvider") != "firstParty":
         raise NotSubscription(f"claude CLI is not on a subscription login (authMethod={st.get('authMethod')!r}, "
                               f"apiProvider={st.get('apiProvider')!r}); refusing to bill the API")
-    _auth_ok.append(st)
-    return st
+    return remember_claude_auth(st)
 
 
 def parse_stream(stdout: str) -> dict:

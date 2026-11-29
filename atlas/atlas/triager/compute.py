@@ -152,6 +152,11 @@ def _sum(values, start=0, key=None):
     if key is not None:
         keyfn = _key_function(key)
         values = [keyfn(item) for item in values]
+    # Restrict sum() to numbers: list/tuple/str start values would concatenate collections whose
+    # size is only checked after allocation, so they are rejected before any addition happens.
+    for label, item in (("start", start), *((f"element {i}", v) for i, v in enumerate(values))):
+        if not (_plain_int(item) or isinstance(item, float)):
+            raise ComputeError(f"sum() accepts only numeric operands; {label} is {type(item).__name__}")
     if _plain_int(start) and all(_plain_int(item) for item in values):
         addends = [start, *values]
         max_bits = max(item.bit_length() for item in addends)
@@ -160,7 +165,7 @@ def _sum(values, start=0, key=None):
         predicted = max_bits if nonzero <= 1 else max_bits + (nonzero - 1).bit_length()
         if predicted > _MAX_INT_BITS:
             raise ComputeError("sum result exceeds safety bit-length limit")
-    return sum(values, start)
+    return _check_size(sum(values, start))
 
 
 def pluck(values, path):

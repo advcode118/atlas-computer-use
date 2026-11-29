@@ -1,3 +1,5 @@
+import pytest
+
 from atlas.contract import StepSpec
 from atlas.triager.safety import (Budgets, BudgetTracker, GrantedScope, check_scope, classify_effect,
                                   commit_block_reason, default_start_url, effective_effect_class,
@@ -18,6 +20,36 @@ def test_external_commit_intent_obeys_negation_and_ignores_benign_wording():
     assert external_commit_intent("arrange the entries in order") is None
     assert external_commit_intent("pay attention to the due column") is None
     assert external_commit_intent("inspect the laboratory catalog") is None
+
+
+@pytest.mark.parametrize("text", [
+    "Buy two notebooks.",
+    "buy 3 pens",
+    "Please buy two notebooks.",
+    "please purchase two notebooks",
+    "Could you buy two notebooks?",
+    "Find the cheapest notebook, then buy two of them.",
+    "Open the shop and buy two notebooks",
+])
+def test_imperative_purchase_is_an_external_commit(text):
+    assert external_commit_intent(text) is not None
+    assert classify_effect(text, "read_only") == "external_commit"
+
+
+@pytest.mark.parametrize("text", [
+    "Don't buy two notebooks.",
+    "Please do not buy two notebooks.",
+    "Never buy anything; only read the prices.",
+    "How much would it cost to buy two notebooks?",
+    "how much would it cost to buy the notebooks",
+    "If we bought two notebooks, what would the total be",
+    "Should I buy the notebooks?",
+    "Which notebook should I buy?",
+    "What is the price to buy two notebooks",
+])
+def test_negated_hypothetical_and_question_purchase_wording_is_not_a_commit(text):
+    assert external_commit_intent(text) is None
+    assert classify_effect(text, "read_only") == "read_only"
 
 
 def test_effect_class_is_upgraded_by_lexical_commit_gate():

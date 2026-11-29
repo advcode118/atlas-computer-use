@@ -72,6 +72,32 @@ def test_compute_rejects_oversized_results_before_allocation(expr):
         evaluate(expr, inputs)
 
 
+@pytest.mark.parametrize("expr", [
+    "sum(parts, start=[])",
+    "sum(parts, [])",
+    "sum(lists, [])",
+    "sum(words)",
+    "sum(rows, key='tags')",
+    "sum(v, start='')",
+    "sum(flags)",
+])
+def test_compute_sum_rejects_non_numeric_operands(expr):
+    inputs = {
+        "parts": [[0] * 900] * 20,
+        "lists": [[1], [2]],
+        "words": ["a", "b"],
+        "rows": [{"tags": ["x"]}, {"tags": ["y"]}],
+        "v": [1, 2],
+        "flags": [True, False],
+    }
+    with pytest.raises(ComputeError, match="numeric"):
+        evaluate(expr, inputs)
+
+
+def test_compute_sum_accepts_ints_and_floats():
+    assert evaluate("sum(v, 0.5)", {"v": [1, 2.25]}) == 3.75
+
+
 def test_compute_caps_integer_bit_length():
     assert evaluate("1 << 4095") == 2 ** 4095
     with pytest.raises(ComputeError):
