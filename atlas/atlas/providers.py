@@ -8,7 +8,6 @@ is restricted to standard-speed SWE-2.1 models.
 from __future__ import annotations
 
 import json
-import math
 import os
 import re
 import shutil
@@ -389,37 +388,107 @@ def _complete_openai(spec: ModelSpec, system: str, prompt: str, json_schema: dic
     )
 
 
+def _claude_subscription_status(exe: str) -> dict[str, Any]:
+    if llm._auth_ok:
+        return llm._auth_ok[0]
+    rc, stdout, stderr, _ = _run_cli([exe, "auth", "status"], timeout_s=30,
+                                     cwd=str(Path.home()), env=llm.claude_env(), label="claude auth")
+    if rc != 0:
+        raise ProviderUnavailable(f"claude auth status failed: {_strip_ansi(stderr or stdout)[-300:]}")
+    try:
+        status = json.loads(stdout)
+    except json.JSONDecodeError as e:
+        raise ProviderUnavailable(f"claude auth status unreadable: {_strip_ansi(stdout or stderr)[-300:]}") from e
+    if (not status.get("loggedIn") or status.get("authMethod") not in llm.SUBSCRIPTION_AUTH
+            or status.get("apiProvider") != "firstParty"):
+        raise ProviderUnavailable(
+            f"claude CLI is not on a subscription login (authMethod={status.get('authMethod')!r}, "
+            f"apiProvider={status.get('apiProvider')!r})"
+        )
+    llm._auth_ok.append(status)
+    return status
+
+
+def _check_claude_budget() -> None:
+    if llm.claude_spent() >= llm.CLAUDE_CAP_USD:
+        raise llm.BudgetExceeded(f"Claude ledger ${llm.claude_spent():.4f} reached cap ${llm.CLAUDE_CAP_USD}")
+    stop = llm._overhead.get("stop")
+    if stop:
+        raise llm.BudgetExceeded(stop)
+    if llm.CLAUDE_MAX_CALLS and llm.claude_calls() >= llm.CLAUDE_MAX_CALLS:
+        raise llm.BudgetExceeded(f"Claude ledger reached {llm.claude_calls()} calls (cap {llm.CLAUDE_MAX_CALLS})")
+
+
+def _record_claude_call(model: str, envelope: dict[str, Any], wall_s: float) -> float:
+    usd = float(envelope.get("total_cost_usd") or 0.0)
+    api_s = (envelope.get("duration_api_ms") or 0) / 1000
+    overhead = max(0.0, wall_s - api_s)
+    used = sorted((envelope.get("modelUsage") or {}).keys()) or [model]
+    limits = envelope.get("rate_limit_info") if isinstance(envelope.get("rate_limit_info"), dict) else {}
+    windows = limits.get("unifiedWindows") or {}
+    utilization = {k: w.get("utilization") for k, w in windows.items() if isinstance(w, dict)}
+    with llm._lock:
+        llm._overhead["s"] += overhead
+        led = llm._read_claude_ledger()
+        led.setdefault("usd", 0.0)
+        led.setdefault("calls", 0)
+        led["usd"] = round(led["usd"] + usd, 6)
+        led["calls"] += 1
+        led.setdefault("log", []).append({
+            "ts": time.strftime("%Y-%m-%dT%H:%M:%S"), "tag": "providers", "model": model,
+            "model_used": used, "api_key_source": envelope.get("apiKeySource"),
+            "wall_s": round(wall_s, 3), "duration_ms": envelope.get("duration_ms"),
+            "duration_api_ms": envelope.get("duration_api_ms"), "cli_overhead_s": round(overhead, 3),
+            "usd_api_equiv": round(usd, 6), "utilization": utilization,
+        })
+        llm.CLAUDE_LEDGER.parent.mkdir(parents=True, exist_ok=True)
+        tmp = llm.CLAUDE_LEDGER.with_suffix(".tmp")
+        tmp.write_text(json.dumps(led), encoding="utf-8")
+        tmp.replace(llm.CLAUDE_LEDGER)
+    hot = {k: v for k, v in utilization.items() if isinstance(v, (int, float)) and v >= llm.CLAUDE_MAX_UTILIZATION}
+    if hot:
+        llm._overhead.setdefault("stop", f"subscription utilization {hot} >= {llm.CLAUDE_MAX_UTILIZATION}")
+    return usd
+
+
 def _complete_claude(spec: ModelSpec, system: str, prompt: str, json_schema: dict | None,
                      timeout_s: float) -> LLMResponse:
+    exe = _executable("claude")
+    _check_claude_budget()
+    _claude_subscription_status(exe)
+    user_prompt = prompt + "\n\nAnswer with one JSON object only, no prose, no code fences."
+    argv = [exe, "-p", "--model", spec.model, "--tools", "", "--output-format", "json",
+            "--no-session-persistence", "--strict-mcp-config", "--setting-sources", "",
+            "--system-prompt", system]
+    if spec.effort:
+        argv.extend(["--effort", spec.effort])
+    if json_schema is not None:
+        argv.extend(["--json-schema", json.dumps(json_schema, separators=(",", ":"), ensure_ascii=False)])
+    rc, stdout, stderr, dt = _run_cli(argv, input_text=user_prompt, timeout_s=timeout_s,
+                                      cwd=str(Path.home()), env=llm.claude_env(), label="claude CLI")
+    if rc != 0:
+        raise _cli_error("claude", stderr or stdout, returncode=rc)
     try:
-        r = llm.claude_call(spec.model, system, prompt, output_format="json", effort=spec.effort,
-                            json_schema=json_schema, timeout=max(1, math.ceil(timeout_s)))
-    except llm.NotSubscription as e:
-        raise ProviderUnavailable(str(e)) from e
-    except llm.BudgetExceeded as e:
-        msg = str(e)
-        if msg.startswith("claude CLI error") and _is_auth_or_rate_error(msg):
-            raise ProviderUnavailable(msg) from e
-        raise
-    except subprocess.TimeoutExpired as e:
-        raise ProviderUnavailable(f"claude CLI timed out after {timeout_s:g}s") from e
-    except RuntimeError as e:
-        msg = str(e)
-        if "claude cli not found" in msg.lower() or _is_auth_or_rate_error(msg):
-            raise ProviderUnavailable(msg) from e
-        raise
-    text = r.get("text") or ""
-    usd = r.get("usd")
+        envelope = json.loads(stdout)
+    except json.JSONDecodeError as e:
+        raise RuntimeError(f"claude CLI returned non-JSON output: {_strip_ansi(stdout or stderr)[-300:]}") from e
+    text = envelope.get("result") or ""
+    if envelope.get("is_error"):
+        detail = f"claude CLI error ({envelope.get('api_error_status') or envelope.get('terminal_reason')}): {text[:200]}"
+        if envelope.get("api_error_status") == 429 or _is_auth_or_rate_error(detail):
+            raise ProviderUnavailable(detail)
+        raise RuntimeError(detail)
+    usd = _record_claude_call(spec.model, envelope, dt)
     return LLMResponse(
         text=text,
-        json=_extract_json(text) if _extract_json(text) is not None else r.get("json"),
+        json=_extract_json(text),
         provider="claude",
         billing_mode="subscription",
         model=spec.model,
-        latency_s=float(r.get("latency_s") or 0.0),
-        usd=None if usd is None else float(usd),
-        tokens=_token_counts(r.get("usage"), input_includes_cached=False),
-        raw=r,
+        latency_s=round(dt, 3),
+        usd=usd,
+        tokens=_token_counts(envelope.get("usage"), input_includes_cached=False),
+        raw=envelope,
     )
 
 

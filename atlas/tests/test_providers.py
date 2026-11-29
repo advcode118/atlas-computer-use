@@ -1,7 +1,6 @@
 import json
 import subprocess
 from pathlib import Path
-from types import SimpleNamespace
 
 import pytest
 
@@ -76,21 +75,32 @@ def test_claude_json_envelope_from_cli(monkeypatch, tmp_path):
     monkeypatch.setattr(providers.shutil, "which", lambda name: f"/fake/{name}")
     runs = []
 
-    def fake_run(argv, **kwargs):
-        runs.append((argv, kwargs))
-        if argv[1:] == ["auth", "status"]:
-            return SimpleNamespace(stdout=json.dumps({
-                "loggedIn": True, "authMethod": "claude.ai", "apiProvider": "firstParty"}), stderr="", returncode=0)
-        envelope = {
-            "type": "result", "is_error": False,
-            "result": "before ```json\n{\"ok\": true}\n``` after",
-            "total_cost_usd": 0.0125,
-            "usage": {"input_tokens": 20, "output_tokens": 4, "cache_read_input_tokens": 5},
-            "duration_ms": 900, "duration_api_ms": 800,
-        }
-        return SimpleNamespace(stdout=json.dumps(envelope), stderr="", returncode=0)
+    class ClaudeProcess:
+        returncode = 0
+        pid = 4321
 
-    monkeypatch.setattr(providers.subprocess, "run", fake_run)
+        def __init__(self, argv, **kwargs):
+            self.argv = argv
+            self.kwargs = kwargs
+
+        def communicate(self, input=None, timeout=None):
+            runs.append((self.argv, self.kwargs, input, timeout))
+            if self.argv[1:] == ["auth", "status"]:
+                return json.dumps({
+                    "loggedIn": True, "authMethod": "claude.ai", "apiProvider": "firstParty"}), ""
+            envelope = {
+                "type": "result", "is_error": False,
+                "result": "before ```json\n{\"ok\": true}\n``` after",
+                "total_cost_usd": 0.0125,
+                "usage": {"input_tokens": 20, "output_tokens": 4, "cache_read_input_tokens": 5},
+                "duration_ms": 900, "duration_api_ms": 800,
+            }
+            return json.dumps(envelope), ""
+
+        def kill(self):
+            pass
+
+    monkeypatch.setattr(providers.subprocess, "Popen", ClaudeProcess)
     schema = {"type": "object", "properties": {"ok": {"type": "boolean"}}}
     r = providers.complete("opus", "system text", "user text", json_schema=schema, timeout_s=7)
 
@@ -100,15 +110,15 @@ def test_claude_json_envelope_from_cli(monkeypatch, tmp_path):
     assert r.tokens == {"input": 20, "output": 4, "cached": 5, "total": 29}
     cli_calls = [x for x in runs if x[0][1:] != ["auth", "status"]]
     assert len(cli_calls) == 1
-    argv, kwargs = cli_calls[0]
+    argv, kwargs, prompt, timeout = cli_calls[0]
     assert argv[1] == "-p"
     assert argv[argv.index("--model") + 1] == "claude-opus-5-5"
     assert argv[argv.index("--output-format") + 1] == "json"
     assert argv[argv.index("--tools") + 1] == ""
     assert "--no-session-persistence" in argv
     assert argv[argv.index("--system-prompt") + 1] == "system text"
-    assert kwargs["input"].startswith("user text")
-    assert kwargs["encoding"] == "utf-8" and kwargs["timeout"] == 7
+    assert prompt.startswith("user text")
+    assert kwargs["encoding"] == "utf-8" and timeout == 7
     assert json.loads((tmp_path / "claude-ledger.json").read_text())["calls"] == 1
 
 
@@ -257,14 +267,14 @@ def test_timeout_kills_process_and_raises_unavailable(monkeypatch):
 
 
 def test_claude_usage_limit_can_use_explicit_fallback(monkeypatch):
-    def rate_limited(*args, **kwargs):
-        raise llm.BudgetExceeded("claude CLI error (429): usage limit reached")
+    def rate_limited(spec, system, prompt, schema, timeout_s):
+        raise providers.ProviderUnavailable("claude CLI error (429): usage limit reached")
 
     def fallback(spec, system, prompt, schema, timeout_s):
         return providers.LLMResponse('{"ok": true}', {"ok": True}, "openai", "api", spec.model,
                                      0.1, 0.0, None)
 
-    monkeypatch.setattr(llm, "claude_call", rate_limited)
+    monkeypatch.setattr(providers, "_complete_claude", rate_limited)
     monkeypatch.setattr(providers, "_complete_openai", fallback)
     r = providers.complete("opus", "system", "user", fallback="sol")
     assert r.json == {"ok": True} and r.fallback_from == "claude:claude-opus-5-5"
