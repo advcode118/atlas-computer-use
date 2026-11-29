@@ -21,7 +21,7 @@ def add_parser(subparsers):
     p.add_argument("--triager-model", default=DEFAULT_TRIAGER_MODEL,
                    help=f"planner model spec (default: {DEFAULT_TRIAGER_MODEL})")
     p.add_argument("--leaf-model", default=DEFAULT_LEAF_MODEL,
-                   help=f"leaf script/verifier model spec (default: {DEFAULT_LEAF_MODEL})")
+                   help=f"leaf script/verifier model spec; OpenAI/Claude, medium effort (default: {DEFAULT_LEAF_MODEL})")
     p.add_argument("--json-out", help="write the full TriagerResult JSON to this file")
     p.add_argument("--commit-approved", action="store_true",
                    help="explicitly approve external-commit steps for this run")

@@ -182,9 +182,14 @@ class TriagerEngine:
     ):
         self.triager_model = triager_model
         self.leaf_model = leaf_model
-        leaf_provider = str(leaf_model or "").split(":", 1)[0].strip().casefold() if ":" in str(leaf_model or "") else ""
+        leaf_text = str(leaf_model or "")
+        leaf_provider = leaf_text.split(":", 1)[0].strip().casefold() if ":" in leaf_text else ""
         if leaf_provider in ("devin", "antigravity", "agy"):
             raise ValueError(f"{leaf_provider} is not a supported leaf execution model; use an OpenAI or Claude leaf model")
+        if "@" in leaf_text:
+            leaf_effort = leaf_text.rsplit("@", 1)[1].strip().casefold()
+            if leaf_effort and leaf_effort != "medium":
+                raise ValueError("leaf effort other than medium is not supported by the current script-generation path")
         self.leaf_model_name = _leaf_model_name(leaf_model)
         self.complete = complete or _default_complete
         self.solve_step = solve_step or scriptgen.solve_step

@@ -1,7 +1,9 @@
 import json
 
+import pytest
+
 from atlas.contract import ExecutionReceipt
-from atlas.triager import TriagerResult, triage
+from atlas.triager import TriagerEngine, TriagerResult, triage
 from atlas.triager.models import receipt_public_dict
 from atlas.triager.site_registry import SiteReport
 
@@ -144,3 +146,13 @@ def test_request_approval_terminal_and_approved_commit_path():
     assert approved.status == "completed"
     assert specs and specs[0].approved_commit is True
     assert specs[0].effect_class == "external_commit"
+
+
+def test_leaf_rejects_unsupported_provider_and_non_medium_effort():
+    with pytest.raises(ValueError, match="not a supported leaf execution model"):
+        TriagerEngine(leaf_model="devin:swe-2-1-medium", complete=lambda *a, **k: None,
+                      solve_step=lambda *a, **k: None)
+    with pytest.raises(ValueError, match="leaf effort"):
+        TriagerEngine(leaf_model="openai:gpt-6.1-sol@high", complete=lambda *a, **k: None,
+                      solve_step=lambda *a, **k: None)
+
