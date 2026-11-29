@@ -34,6 +34,7 @@ import threading
 import time
 import unicodedata
 import urllib.parse
+from collections import Counter
 from concurrent.futures import FIRST_COMPLETED, Future, ThreadPoolExecutor, wait
 from pathlib import Path
 from urllib.parse import urlparse
@@ -420,9 +421,25 @@ def map_context(m: dict, task_text: str, start_url: str) -> str:
     return "\n".join(L)
 
 
+def _inputs_lines(res: dict) -> list[str]:
+    rows = []
+    for item in (res.get("final_inputs") or [])[:40]:
+        if isinstance(item, (list, tuple)) and len(item) == 2:
+            lbl, val = str(item[0] or "").strip(), str(item[1] or "").strip()
+            if val:
+                rows.append(f"{lbl}: {val}" if lbl else val)
+    return rows
+
+
 def page_text(res: dict) -> str:
     """Everything the run read on its final page: the 200,000-char CU read plus, on long pages, the whole body."""
-    return (res.get("final_text") or "") + ("\n" + res["full_text"] if res.get("full_text") else "")
+    parts = [res.get("final_text") or ""]
+    if res.get("full_text"):
+        parts.append(res["full_text"])
+    inputs = _inputs_lines(res)
+    if inputs:
+        parts.append("\n".join(inputs))
+    return "\n".join(p for p in parts if p)
 
 
 def _flat_text(s) -> str:
@@ -662,8 +679,11 @@ def _evidence_text(res: dict) -> str:
 def observe_text(res: dict, limit: int = 6000) -> str:
     links = "\n".join(f"  [{t}] {h}" for t, h in (res.get("final_links") or [])[:60])
     ctl = ", ".join(res.get("final_controls") or [])
+    inputs = _inputs_lines(res)
+    inputs_block = ("Form input values:\n" + "\n".join(f"  {row}" for row in inputs) + "\n") if inputs else ""
     return (f"Final URL: {res.get('final_url')}\nTitle: {res.get('final_title')}\nError: {res.get('error')}\n"
             f"Answer returned: {_show(res.get('answer'))}\n{_evidence_text(res)}{_downloads_text(res)}"
+            f"{inputs_block}"
             f"Links on the page:\n{links}\n"
             f"Buttons/tabs: {ctl}\n"
             f"Page text (headings first):\n{(res.get('final_text') or '')[:limit]}" + answer_window(res, limit))
@@ -864,12 +884,18 @@ URL_LIT = re.compile(r"https?://[^\s'\"\)]+")
 
 
 def _url_host_from_literal(url: str) -> str:
-    """Host of a literal or regex URL pattern (unescaping \\. / \\- and trimming trailing regex metachars)."""
+    """Host[:port] of a literal or regex URL pattern; never truncates across userinfo (@) or alternation (|)."""
+    p = urlparse(url)
+    if "@" in p.netloc:
+        return p.netloc.rsplit("@", 1)[-1].lower()
     scheme_end = url.find("://")
-    rest = url[scheme_end + 3:] if scheme_end != -1 else url
-    host = re.split(r"[/\s'\"()\[\]^$|*+?{]", rest, maxsplit=1)[0]
-    host = host.replace(r"\.", ".").replace(r"\-", "-").rstrip("\\")
-    return urlparse("https://" + host).netloc.lower()
+    after_scheme = url[scheme_end + 3:] if scheme_end != -1 else url
+    before_slash = after_scheme.split("/", 1)[0]
+    if "@" not in before_slash:
+        m = re.fullmatch(r"([A-Za-z0-9-]+(?:\\?\.[A-Za-z0-9-]+)+(?::\d+)?)(?:\(\?:|\$)?", before_slash)
+        if m:
+            return m.group(1).replace(r"\.", ".").lower()
+    return p.netloc.lower()
 
 
 def off_site_urls(code: str, site: str) -> list[str]:
@@ -1445,7 +1471,7 @@ def _slot_spans(example: str, slots: dict) -> list[tuple[int, int, str]] | None:
         pattern = value_match_pattern(str(v))
         if not pattern:
             return None
-        ms = [(m.start(), m.end()) for m in re.finditer(pattern, ex, re.I)]
+        ms = [(m.start(1), m.end(1)) for m in re.finditer(rf"(?=({pattern}))", ex, re.I)]
         if not ms:
             return None
         occurrences[k] = ms
@@ -1560,6 +1586,37 @@ def _template_extract(pattern: list[tuple[str | None, str]], task_text: str, slo
     return _template_extract_detail(pattern, task_text, slots)[0]
 
 
+_SLOT_FILTER_CUES = {"exclude", "include", "minus", "plus"}
+_EQUALITY_LOOKUP_PREFIX = re.compile(
+    r"(?:(?:default|value|equals|is|named|labeled|labelled|called|code|status)\s+|[:=]\s*)$",
+    re.I,
+)
+
+
+def _slot_filter_cues_ok(example_slots: dict, new_params: dict) -> bool:
+    """Multiset of filter cues inside each slot must match the example slot (blocks added or doubled exclusions)."""
+    for k, v in (new_params or {}).items():
+        ex_val = str((example_slots or {}).get(k, ""))
+        ex_counts = Counter(c[0] for c in comparison_cues(ex_val) if c and c[0] in _SLOT_FILTER_CUES)
+        new_counts = Counter(c[0] for c in comparison_cues(str(v)) if c and c[0] in _SLOT_FILTER_CUES)
+        if new_counts != ex_counts:
+            return False
+    return True
+
+
+def _is_equality_lookup_number_slot(example: str, example_spans: list[tuple[int, int, str]] | None, key: str) -> bool:
+    """True only when a numeric example slot is explicitly introduced as a value/default equality lookup
+    (not a count or quantifier such as 'List 10 cities' or 'at least 10')."""
+    if not example_spans:
+        return False
+    span = next(((a, b) for a, b, k in example_spans if k == key), None)
+    if span is None:
+        return False
+    prefix = example[:span[0]].rstrip(" '\"\u2018\u201c")
+    return bool(_EQUALITY_LOOKUP_PREFIX.search(prefix + " ") if prefix and prefix[-1].isalnum()
+                else _EQUALITY_LOOKUP_PREFIX.search(prefix))
+
+
 def template_fill(task_text: str, shapes: list[dict]) -> tuple[dict | None, dict]:
     """No-model match: the task has the example task's wording with other slot values. Only an unambiguous single
     hit counts; values are pieces of the task by construction. The verifier still checks the run."""
@@ -1574,6 +1631,8 @@ def template_fill(task_text: str, shapes: list[dict]) -> tuple[dict | None, dict
         if params is not None and example_spans is not None:
             cue_spans = [(a, b) for a, b, _ in example_spans]
             if not same_static_cues(example, cue_spans, task_text, task_spans):
+                continue
+            if not _slot_filter_cues_ok(s["slots"], params):
                 continue
             hits.append((s, params))
     return hits[0] if len(hits) == 1 else (None, {})
@@ -1730,9 +1789,6 @@ def prematch(tasks: list[dict], model: str) -> dict:
     return done
 
 
-_SLOT_FILTER_CUES = {"exclude", "include", "minus", "plus"}
-
-
 def _check_match(task: dict, shapes: list[dict], j: dict) -> tuple[dict | None, dict, str]:
     """Code checks on a matcher answer: a known shape key, exactly its slot names, values verbatim in the task."""
     hit = next((s for s in shapes if s["key"] == (j.get("key") or "").strip()), None)
@@ -1756,17 +1812,15 @@ def _check_match(task: dict, shapes: list[dict], j: dict) -> tuple[dict | None, 
         if ex_kind == "currency" and not _slot_compatible(ex_val, v):
             bad_kind.append(k)
         elif ex_kind == "number" and not _slot_compatible(ex_val, v):
-            # Allow text table/key lookups (e.g. default value "10" -> "red bold") only when there are no
-            # comparison/ordering cues anywhere and the candidate has no digits or comparison cues.
-            if example_cues or re.search(r"\d", v) or comparison_cues(v):
-                bad_kind.append(k)
-        else:
-            ex_filters = {c[0] for c in comparison_cues(ex_val) if c and c[0] in _SLOT_FILTER_CUES}
-            new_filters = {c[0] for c in comparison_cues(v) if c and c[0] in _SLOT_FILTER_CUES}
-            if new_filters - ex_filters:
+            # Allow text table/key lookups (e.g. default value "10" -> "red bold") only when the numeric
+            # example slot is explicitly an equality lookup, with zero comparison cues or digits.
+            if (example_cues or re.search(r"\d", v) or comparison_cues(v)
+                    or not _is_equality_lookup_number_slot(example, example_spans, k)):
                 bad_kind.append(k)
     if bad_kind:
         return None, {}, f"slot values do not match the shape's value kind: {bad_kind}"
+    if not _slot_filter_cues_ok(hit.get("slots") or {}, params):
+        return None, {}, "slot values alter filter cues from the saved example"
     task_parts, span_why = _assigned_value_spans(task["task"], params)
     if task_parts is None:
         return None, {}, span_why

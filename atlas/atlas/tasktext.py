@@ -98,9 +98,9 @@ def currency_unit(text: str) -> list[str]:
 
 
 _OPERATOR_SPAN = re.compile(r"<=|>=|!=|<|>|=")
-_BALANCED_TAG = re.compile(r"</?[A-Za-z][A-Za-z0-9:_-]*>")
+_BALANCED_TAG = re.compile(r"(?<!\w)</?[A-Za-z][A-Za-z0-9:_-]*>(?!\w)")
 _CLAUSE_SPAN = re.compile(
-    r"\.\s|(?:[?!](?=\s|$)|;)|,(?:\s+(?:and|or|but|then|so|while|whereas|what|which|who|where|when|how)\b|$)|[\r\n]",
+    r"\.\s|(?:[?!](?=\s|$)|;)|,(?:\s+(?:and|or|nor|but|yet|then|so|while|whereas|what|which|who|where|when|how)\b|$)|[\r\n]",
     re.I,
 )
 
@@ -252,8 +252,24 @@ def comparison_cues(text: str) -> tuple[tuple[str, ...], ...]:
             cues.append(("unavailable",))
             i += 3
             continue
+        if tokens[i:i + 3] == ["no", "less", "than"]:
+            cues.append(("ge",))
+            i += 3
+            continue
+        if tokens[i:i + 3] == ["no", "more", "than"]:
+            cues.append(("le",))
+            i += 3
+            continue
         if tokens[i:i + 2] == ["in", "stock"]:
             cues.append(("available",))
+            i += 2
+            continue
+        if tokens[i:i + 2] == ["at", "least"]:
+            cues.append(("ge",))
+            i += 2
+            continue
+        if tokens[i:i + 2] in (["at", "most"], ["up", "to"]):
+            cues.append(("le",))
             i += 2
             continue
         cue = _CUE_WORDS.get(tokens[i]) or _CUE_OPS.get(tokens[i])

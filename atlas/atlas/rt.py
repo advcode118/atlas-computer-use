@@ -725,12 +725,40 @@ PAGE_TEXT_JS = r"""() => {
   const root = document.querySelector("main") || document.body;
   const raw = root ? (root.innerText || root.textContent || "") : "";
   const all = document.body ? (document.body.innerText || document.body.textContent || "") : "";
+  const clean = (s) => (s || "").replace(/\s+/g, " ").trim();
+  const vis = (el) => {
+    const r = el.getBoundingClientRect();
+    const cs = getComputedStyle(el);
+    return r.width > 0 && r.height > 0 && cs.visibility !== "hidden" && cs.display !== "none";
+  };
+  const inputs = [];
+  for (const el of (root || document).querySelectorAll("input, textarea, select")) {
+    if (inputs.length >= 40) break;
+    const type = (el.getAttribute("type") || "").toLowerCase();
+    const ac = (el.getAttribute("autocomplete") || "").toLowerCase();
+    if (type === "password" || type === "hidden" || ac.includes("password") || !vis(el)) continue;
+    const val = el.tagName === "SELECT"
+      ? clean((el.options && el.selectedIndex >= 0 && el.options[el.selectedIndex].text) || el.value || "")
+      : clean(typeof el.value === "string" ? el.value : "");
+    if (!val) continue;
+    let label = clean(el.getAttribute("aria-label") || el.getAttribute("placeholder") || el.getAttribute("name") || "");
+    if (!label && el.id) {
+      const lbl = document.querySelector(`label[for="${CSS.escape(el.id)}"]`);
+      if (lbl) label = clean(lbl.innerText || lbl.textContent || "");
+    }
+    if (!label) {
+      const wrap = el.closest("label");
+      if (wrap) label = clean(wrap.innerText || wrap.textContent || "");
+    }
+    inputs.push([label.slice(0, 80) || el.tagName.toLowerCase(), val.slice(0, 200)]);
+  }
   return {
     text: raw.slice(0, 200000),
     all_text: all.slice(0, 200000),
     headings: Array.from(document.querySelectorAll("h1, h2, h3, h4, h5, h6")).slice(0, 400).map((node) => {
       return (node.innerText || node.textContent || "").replace(/\s+/g, " ").trim().slice(0, 160);
-    }).filter(Boolean)
+    }).filter(Boolean),
+    inputs
   };
 }"""
 
@@ -1506,6 +1534,8 @@ def run_in_browser(browser, run, session_ctx=None, session_page=None, keep_open=
             heads = NL.join(" ".join(h.split()) for h in d.get("headings") or [] if h.strip())
             body = d.get("text", "")
             out["final_text"] = ((heads + NL + body) if heads and body.strip() else (heads or body))[:200000]
+            if d.get("inputs"):
+                out["final_inputs"] = d["inputs"]
             # Long pages: the answer can sit past the 200,000-char read. Keep the body text around it for Atlas's own
             # grounding (full_text). Graders keep using final_text, so grading is unchanged.
             ans = out.get("answer")

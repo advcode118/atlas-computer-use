@@ -871,6 +871,9 @@ def test_off_site_urls_allows_same_site_regex_and_blocks_foreign_regex():
     assert sg.off_site_urls(r're.compile(r"https://coffee-cart\.app(?:/|$)")', "coffee-cart.app") == []
     assert sg.off_site_urls(r're.compile(r"https://www\.example-app\.org/docs(?:/|$)")', "example-app.org") == []
     assert sg.off_site_urls(r're.compile(r"https://evil\.example(?:/|$)")', "coffee-cart.app") != []
+    # Userinfo (@) or regex alternation (|) must never smuggle a foreign host past the guard.
+    assert sg.off_site_urls('goto(page, "https://coffee-cart.app(x)@evil.example/p")', "coffee-cart.app") != []
+    assert sg.off_site_urls(r're.compile(r"https://coffee-cart\.app|evil\.example")', "coffee-cart.app") != []
 
 
 def test_shape_match_allows_inline_code_tags_nested_slots_and_non_comparison_table_lookups():
@@ -937,13 +940,51 @@ def test_shape_match_allows_inline_code_tags_nested_slots_and_non_comparison_tab
     )
     assert hit is None
 
-    # Filter cue injection via comma still rejected.
+    # Filter cue injection via comma still rejected in BOTH _check_match and template_fill.
     hit, _, _ = sg._check_match(
         {"task": "Which setting loads a .env file, excluding defaults?"},
         [sh_comma],
         {"key": "comma", "params": {"description": "loads a .env file, excluding defaults"}, "reason": "bad"},
     )
     assert hit is None
+    assert sg.template_fill("Which setting loads a .env file, excluding defaults?", [sh_comma]) == (None, {})
+
+    # Doubling an exclusion cue when example already had one is rejected (multiset check).
+    sh_ex1 = {"key": "ex1", "slots": {"description": "loads files excluding cache"},
+              "example_task": "Which setting loads files excluding cache?"}
+    hit, _, _ = sg._check_match(
+        {"task": "Which setting loads files excluding cache, excluding defaults?"},
+        [sh_ex1],
+        {"key": "ex1", "params": {"description": "loads files excluding cache, excluding defaults"}, "reason": "bad"},
+    )
+    assert hit is None
+
+    # Count / threshold numeric slots must reject text substitution ("List 10 cities" -> "coastal", "at least 10").
+    sh_count = {"key": "cnt", "slots": {"n": "10"}, "example_task": "List 10 cities"}
+    assert sg._check_match(
+        {"task": "List coastal cities"}, [sh_count],
+        {"key": "cnt", "params": {"n": "coastal"}, "reason": "bad"},
+    )[0] is None
+    sh_atleast = {"key": "ge", "slots": {"n": "10"}, "example_task": "Show items with at least 10 stars"}
+    assert sg._check_match(
+        {"task": "Show items with at least red bold stars"}, [sh_atleast],
+        {"key": "ge", "params": {"n": "red bold"}, "reason": "bad"},
+    )[0] is None
+
+    # Overlapping ambiguous slot matches ("A A" in "A A A in blue A A") return None.
+    assert sg._slot_spans("A A A in blue A A", {"a": "A A", "b": "blue A A"}) is None
+
+    # Embedded comparisons ("low<score>high") and coordinating ", yet " clauses are rejected by slot_span_ok.
+    from atlas.tasktext import slot_span_ok
+    assert slot_span_ok("low<score>high", 0, len("low<score>high")) is False
+    assert slot_span_ok("uses names, yet skips empty ones", 0, len("uses names, yet skips empty ones")) is False
+
+
+def test_observe_and_page_text_include_final_inputs():
+    res = {"final_url": "https://example.test/", "final_title": "Demo", "final_text": "Enter number:",
+           "final_inputs": [["Enter number:", "2"]], "answer": "2"}
+    assert "Enter number:: 2" in sg.page_text(res)
+    assert "Form input values:\n  Enter number:: 2" in sg.observe_text(res, 6000)
 
 
 def test_mutation_no_retry_records_shot_failure_reason(monkeypatch):

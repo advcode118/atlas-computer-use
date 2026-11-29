@@ -593,10 +593,11 @@
       "accept": [
         "1"
       ],
-      "max_chars": 3,
+      "max_chars": 1,
       "text_contains": [
         "Enter number:"
-      ]
+      ],
+      "require_side_effects": true
     },
     "allow_mutation_retry": false,
     "verification": {
@@ -1299,10 +1300,11 @@
           "accept": [
             "1"
           ],
-          "max_chars": 3,
+          "max_chars": 1,
           "text_contains": [
             "Enter number:"
-          ]
+          ],
+          "require_side_effects": true
         },
         "effect_class": "session_write",
         "start_url": "https://zagjs.com/components/react/number-input",
@@ -1316,7 +1318,7 @@
           "accept": [
             "1"
           ],
-          "max_chars": 3
+          "max_chars": 1
         },
         "effect_class": "read_only",
         "start_url": "https://zagjs.com/components/react/number-input",
@@ -1330,10 +1332,11 @@
           "accept": [
             "2"
           ],
-          "max_chars": 3,
+          "max_chars": 1,
           "text_contains": [
             "Enter number:"
-          ]
+          ],
+          "require_side_effects": true
         },
         "effect_class": "session_write",
         "start_url": "https://zagjs.com/components/react/number-input",
@@ -1370,7 +1373,8 @@
           "max_chars": 22,
           "text_contains": [
             "Tab content for Home"
-          ]
+          ],
+          "require_side_effects": true
         },
         "effect_class": "session_write",
         "start_url": "https://react-bootstrap.github.io/docs/components/tabs/",
@@ -1401,7 +1405,8 @@
           "max_chars": 25,
           "text_contains": [
             "Tab content for Profile"
-          ]
+          ],
+          "require_side_effects": true
         },
         "effect_class": "session_write",
         "start_url": "https://react-bootstrap.github.io/docs/components/tabs/",
@@ -1435,10 +1440,11 @@
           "accept": [
             "1"
           ],
-          "max_chars": 3,
+          "max_chars": 1,
           "text_contains": [
             "Enter number:"
-          ]
+          ],
+          "require_side_effects": true
         },
         "effect_class": "session_write",
         "start_url": "https://zagjs.com/components/react/number-input",
@@ -1452,10 +1458,11 @@
           "accept": [
             "0"
           ],
-          "max_chars": 3,
+          "max_chars": 1,
           "text_contains": [
             "Enter number:"
-          ]
+          ],
+          "require_side_effects": true
         },
         "effect_class": "session_write",
         "start_url": "https://zagjs.com/components/react/number-input",
@@ -1469,7 +1476,7 @@
           "accept": [
             "0"
           ],
-          "max_chars": 3
+          "max_chars": 1
         },
         "effect_class": "read_only",
         "start_url": "https://zagjs.com/components/react/number-input",
@@ -1499,7 +1506,8 @@
       "max_chars": 22,
       "text_contains": [
         "Tab content for Home"
-      ]
+      ],
+      "require_side_effects": true
     },
     "capability": "safe_mutate",
     "allow_mutation_retry": false,

@@ -69,7 +69,9 @@ def contains_truth(output: Any, truth: Any) -> bool:
         return out == expected
     if out == expected:
         return True
-    pattern = rf"(?<![\w]){re.escape(expected)}(?![\w])"
+    left = r"(?<![\w])(?<!\d\.)" if expected[0].isdigit() else r"(?<![\w])"
+    right = r"(?![\w])(?!\.\d)" if expected[-1].isdigit() else r"(?![\w])"
+    pattern = rf"{left}{re.escape(expected)}{right}"
     return re.search(pattern, out) is not None
 
 
@@ -237,6 +239,11 @@ def grade_navigate_or_mutate(receipt: Any, truth_spec: dict[str, Any]) -> bool:
         if reported is not None:
             text_ok = text_ok and reported
         if not text_ok:
+            return False
+
+    if truth_spec.get("require_side_effects"):
+        side_effects = field(receipt, "side_effects", "mutations", default=[])
+        if not isinstance(side_effects, list) or len(side_effects) == 0:
             return False
 
     if _accepted(truth_spec):

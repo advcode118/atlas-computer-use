@@ -364,7 +364,8 @@ def test_extract_value_caps_are_tight_and_parent_shape_answers_do_not_cross_grad
     for spec in extract_specs:
         accepted = spec["truth"]["accept"]
         assert accepted
-        assert spec["truth"]["max_chars"] == max(len(str(value)) for value in accepted) + 2
+        max_len = max(len(str(value)) for value in accepted)
+        assert max_len <= spec["truth"]["max_chars"] <= max_len + 2
         for value in accepted:
             assert grade_extract_value(str(value), spec["truth"])
 
@@ -514,3 +515,31 @@ def test_tasks_are_compatible_with_step_contract_and_runner_selection():
     assert len(run_eval.select_tasks(TASKS)) == 50
     assert len(run_eval.select_tasks(TASKS, groups="atomic_first_visit")) == 21
     assert len(run_eval.select_tasks(TASKS, ids=TASKS[0]["id"])) == 1
+
+
+def test_negative_controls_reject_ambiguous_workflow_and_decimal_currency_extensions():
+    from eval.pretriager_gate import grade
+
+    by_id = {task["id"]: task for task in TASKS}
+
+    # Decimal extension "$1600.5" must never pass "$1600".
+    vite = by_id["av_vitepress_col3_cool_value"]
+    assert grade.grade_extract_value("$1600", vite["truth"]) is True
+    assert grade.grade_extract_value("$1600.5", vite["truth"]) is False
+    assert grade.contains_truth("$1600.5", "$1600") is False
+
+    # Unchanged receipt with "1/2" and no side effects must fail every Zag workflow step.
+    zag = by_id["cw_workflow_zag_increment_twice_chain"]
+    fake_receipt = {
+        "verified": True,
+        "output": "1/2",
+        "final_text": "Enter number:",
+        "side_effects": [],
+    }
+    for step in zag["steps"]:
+        assert grade.grade_item(step, fake_receipt) is False
+    # Mutate step with right value "1" but empty side_effects must still fail.
+    no_effect = {"verified": True, "output": "1", "final_text": "Enter number:", "side_effects": []}
+    assert grade.grade_item(zag["steps"][0], no_effect) is False
+    with_effect = {**no_effect, "side_effects": [{"kind": "dom_change", "url": zag["start_url"]}]}
+    assert grade.grade_item(zag["steps"][0], with_effect) is True
