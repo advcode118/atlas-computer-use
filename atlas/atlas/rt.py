@@ -723,8 +723,25 @@ ANSWER_AROUND_JS = r"""(ans) => {
 
 PAGE_TEXT_JS = r"""() => {
   const root = document.querySelector("main") || document.body;
-  const raw = root ? (root.innerText || root.textContent || "") : "";
-  const all = document.body ? (document.body.innerText || document.body.textContent || "") : "";
+  const cvAuto = [];
+  for (const el of document.querySelectorAll("*")) {
+    if (getComputedStyle(el).contentVisibility === "auto") {
+      cvAuto.push([el, el.style.contentVisibility]);
+      el.style.contentVisibility = "visible";
+    }
+  }
+  let raw = "", all = "", headings = [];
+  try {
+    raw = root ? (root.innerText || root.textContent || "") : "";
+    all = document.body ? (document.body.innerText || document.body.textContent || "") : "";
+    headings = Array.from(document.querySelectorAll("h1, h2, h3, h4, h5, h6")).slice(0, 400).map((node) => {
+      return (node.innerText || node.textContent || "").replace(/\s+/g, " ").trim().slice(0, 160);
+    }).filter(Boolean);
+  } finally {
+    for (const [el, prev] of cvAuto) {
+      el.style.contentVisibility = prev;
+    }
+  }
   const clean = (s) => (s || "").replace(/\s+/g, " ").trim();
   const vis = (el) => {
     const r = el.getBoundingClientRect();
@@ -755,9 +772,7 @@ PAGE_TEXT_JS = r"""() => {
   return {
     text: raw.slice(0, 200000),
     all_text: all.slice(0, 200000),
-    headings: Array.from(document.querySelectorAll("h1, h2, h3, h4, h5, h6")).slice(0, 400).map((node) => {
-      return (node.innerText || node.textContent || "").replace(/\s+/g, " ").trim().slice(0, 160);
-    }).filter(Boolean),
+    headings,
     inputs
   };
 }"""

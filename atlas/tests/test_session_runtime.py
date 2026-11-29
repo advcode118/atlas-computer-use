@@ -46,6 +46,14 @@ class SessionHandler(http.server.BaseHTTPRequestHandler):
             padding = "x" * 201000
             html = f"<html><body><main><h1>Long</h1><p>{padding}</p><span>needle record</span><b>42</b></main></body></html>"
             self.send_html(html)
+        elif self.path == "/content-vis":
+            html = """<html><body><main><h1>Top</h1>
+<div style="height:4000px">spacer</div>
+<div id="cv-auto" style="content-visibility:auto;contain-intrinsic-size:100px">offscreen-auto-text</div>
+<div id="cv-hidden" style="content-visibility:hidden">truly-hidden-cv</div>
+<div id="disp-none" style="display:none">truly-hidden-none</div>
+</main></body></html>"""
+            self.send_html(html)
         elif self.path == "/download-page":
             self.send_html('<html><body><main><a id="pdf" href="/form.pdf">PDF</a></main></body></html>')
         elif self.path == "/form.pdf":
@@ -438,6 +446,18 @@ def test_hidden_input_ignored_and_aria_switch_and_digest_password_guarded(sessio
     forms = digest_out["answer"]["forms"]
     pw_inputs = [inp for f in forms for inp in f["inputs"] if inp["id"] == "revealed-pw"]
     assert pw_inputs and pw_inputs[0]["value"] == ""
+
+
+def test_page_text_captures_content_visibility_auto_without_leaking_hidden(session_server):
+    def check_cv(page):
+        before = page.evaluate("() => document.getElementById('cv-auto').style.contentVisibility")
+        return before
+
+    out = run_on_open_page(session_server.url + "/content-vis", check_cv)
+    assert out["error"] is None
+    assert "offscreen-auto-text" in out["final_text"]
+    assert "truly-hidden-cv" not in out["final_text"]
+    assert "truly-hidden-none" not in out["final_text"]
 
 
 def test_warm_worker_download_uses_shared_trusted_state_and_cleans_sandbox(tmp_path, session_server, monkeypatch):

@@ -122,7 +122,8 @@ Rules:
   matching container/control (e.g. `.first`) instead of failing on `count() > 1`. In Playwright Python,
   `Locator.filter()` only accepts `has`, `has_not`, `has_text`, `has_not_text` (never `visible=True`; use `:visible`
   or `.is_visible()`). On large tables (many rows), prefer a single `page.evaluate(...)` over looping `.inner_text()`
-  across every row in Python. After clicks that change content, wait (wait_for_load_state("networkidle") or wait_for_selector).
+  across every row in Python. If a below-the-fold element returns empty `innerText` (e.g. CSS `content-visibility: auto`),
+  scroll it into view or read `textContent`. After clicks that change content, wait (wait_for_load_state("networkidle") or wait_for_selector).
 - Never type a password or credential that the task does not spell out (not one shown on the page, not an
   invented one). When the TASK itself gives one (e.g. "register with user name x and password Demo1234"), type
   exactly that value, written as a string literal in the code (not via params). If the page needs a sign-in the
@@ -423,9 +424,11 @@ def map_context(m: dict, task_text: str, start_url: str) -> str:
             L += sel[:8]
     start_norm = spa_url_key(start_url or "").rstrip("/")
     if start_norm:
+        start_headings = []
         ctrl_lines = []
         for p in m.get("pages", []):
             if spa_url_key(p.get("url") or "").rstrip("/") == start_norm:
+                start_headings = [str(h).strip() for h in (p.get("headings") or [])[:24] if str(h).strip()]
                 for c in (p.get("controls") or [])[:24]:
                     if not isinstance(c, dict) or not c.get("sel"):
                         continue
@@ -438,6 +441,8 @@ def map_context(m: dict, task_text: str, start_url: str) -> str:
                         parts.append(f"aria={c['aria']!r}")
                     ctrl_lines.append("  - " + " ".join(parts))
                 break
+        if start_headings:
+            L.append("Start page headings: " + " | ".join(start_headings))
         if ctrl_lines:
             L.append("Visible controls on start page:")
             L += ctrl_lines
