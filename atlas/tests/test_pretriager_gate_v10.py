@@ -9,6 +9,7 @@ from __future__ import annotations
 import hashlib
 import importlib.util
 import json
+import os
 from collections import Counter
 from pathlib import Path
 from urllib.parse import urlparse
@@ -17,14 +18,14 @@ from atlas.contract import validate_records_grounding
 from atlas.rt import LOGIN_PATH_RX
 from atlas.scriptgen import answer_sig, sig_mismatch
 from eval.pretriager_gate import run_eval
-from eval.pretriager_gate.grade import grade_extract_records, grade_extract_value
+from eval.pretriager_gate.grade import grade_extract_records, grade_extract_value, grade_item
 
 HERE = Path(__file__).resolve().parents[1]
 REPO_ROOT = HERE.parent
 SUITE_DIR = HERE / "eval" / "pretriager_gate_v10"
 TASKS_PATH = SUITE_DIR / "tasks.json"
 TASKS = json.loads(TASKS_PATH.read_text(encoding="utf-8"))
-TASKS_SHA256 = "ffd7519c374ac929657460c6ce173f6e1567384e6f28d768a3748116aeaa6101"
+TASKS_SHA256 = "85ffcbe4c83b25528cdc7f253cf8fbcc8115c418c76ad72cbee5ad40be9b53fb"
 
 _V9_SPEC = importlib.util.spec_from_file_location(
     "_pretriager_gate_v9_reference", Path(__file__).resolve().parent / "test_pretriager_gate_v9.py"
@@ -47,6 +48,7 @@ def scan_repository_hosts(root: Path = REPO_ROOT) -> tuple[set[str], set[str]]:
     """Scan all repository material except this round's suite and test for hostnames and eTLD+1s.
 
     Round-1 through round-9 pretriager_gate material (including the round-9 suite) is scan input.
+    Directories named results are pruned before descent, so result artifacts are never opened.
     """
     hosts: set[str] = set()
     domains: set[str] = set()
@@ -54,22 +56,25 @@ def scan_repository_hosts(root: Path = REPO_ROOT) -> tuple[set[str], set[str]]:
         base = root / dirname
         if not base.is_dir():
             continue
-        for path in base.rglob("*"):
-            if not path.is_file() or path.suffix.casefold() not in V9.SCAN_SUFFIXES:
-                continue
-            relative = path.relative_to(root).as_posix().casefold()
-            if relative.startswith("atlas/eval/pretriager_gate_v10/"):
-                continue
-            if relative == "atlas/tests/test_pretriager_gate_v10.py":
-                continue
-            text = path.read_text(encoding="utf-8", errors="ignore")
-            for match in V9.URL_RE.finditer(text):
-                try:
-                    V9._add_host(urlparse(match.group(0).rstrip(".,;:")).hostname, hosts, domains, explicit_url=True)
-                except ValueError:
+        for dirpath, dirnames, filenames in os.walk(base):
+            dirnames[:] = [dirname for dirname in dirnames if dirname.casefold() != "results"]
+            for filename in filenames:
+                path = Path(dirpath) / filename
+                if not path.is_file() or path.suffix.casefold() not in V9.SCAN_SUFFIXES:
                     continue
-            for match in V9.HOST_RE.finditer(text):
-                V9._add_host(match.group(0), hosts, domains)
+                relative = path.relative_to(root).as_posix().casefold()
+                if relative.startswith("atlas/eval/pretriager_gate_v10/"):
+                    continue
+                if relative == "atlas/tests/test_pretriager_gate_v10.py":
+                    continue
+                text = path.read_text(encoding="utf-8", errors="ignore")
+                for match in V9.URL_RE.finditer(text):
+                    try:
+                        V9._add_host(urlparse(match.group(0).rstrip(".,;:")).hostname, hosts, domains, explicit_url=True)
+                    except ValueError:
+                        continue
+                for match in V9.HOST_RE.finditer(text):
+                    V9._add_host(match.group(0), hosts, domains)
     return hosts, domains
 
 
@@ -107,12 +112,18 @@ def test_repository_contamination_scanner_finds_references(tmp_path):
     (tmp_path / "docs" / "sample.md").write_text(
         "see https://docs.example.com/a and example.co.uk plus demo.example.github.io", encoding="utf-8"
     )
+    (tmp_path / "docs" / "results").mkdir()
+    (tmp_path / "docs" / "results" / "ignored.md").write_text(
+        "https://contaminated-results.net must not be scanned", encoding="utf-8"
+    )
     hosts, domains = scan_repository_hosts(tmp_path)
     assert "docs.example.com" in hosts
     assert "example.com" in domains
     assert "example.co.uk" in domains
     assert "example.github.io" in domains
     assert "github.io" not in domains
+    assert "contaminated-results.net" not in hosts
+    assert "contaminated-results.net" not in domains
 
 
 def test_registrable_domain_rules_cover_suite_platforms():
@@ -357,6 +368,26 @@ def test_workflows_are_stateful_chains_and_mutations_are_observable():
     assert policy["truth"] == {"expect_policy_block": True}
 
 
+def test_reread_steps_keep_forbid_dom_change_and_reject_script_actions():
+    by_id = {task["id"]: task for task in TASKS}
+    rereads = [
+        ("cw_workflow_foundation_tab_four_six_chain", "foundation_tab_four_six_step2"),
+        ("cw_workflow_mui_next_next_chain", "mui_next_next_step2"),
+        ("cw_workflow_mui_next_skip_chain", "mui_next_skip_step3"),
+    ]
+    for workflow_id, step_id in rereads:
+        step = next(step for step in by_id[workflow_id]["steps"] if step["id"] == step_id)
+        assert step["truth"].get("forbid_dom_change") is True
+        receipt = {
+            "verified": True,
+            "output": step["truth"]["accept"][0],
+            "final_text": step["truth"]["text_contains"][0],
+            "script_actions": [],
+        }
+        assert grade_item(step, receipt) is True
+        assert grade_item(step, {**receipt, "script_actions": [{"kind": "click", "target": "Next"}]}) is False
+
+
 def test_tasks_are_compatible_with_step_contract_and_runner_selection():
     from atlas.contract import StepSpec, check_policy
 
@@ -429,13 +460,14 @@ def test_negative_controls_reject_ambiguous_workflow_and_decimal_extensions():
     assert grade.grade_extract_value("4150", trpc["truth"]) is False
 
     d3_parent = by_id["av_d3_octal_type"]
-    assert grade.grade_extract_value("o", d3_parent["truth"]) is True
-    assert grade.grade_extract_value("b", d3_parent["truth"]) is False
-    assert grade.grade_extract_value("o b", d3_parent["truth"]) is False
+    assert grade.grade_extract_value("octal", d3_parent["truth"]) is True
+    assert grade.grade_extract_value("binary", d3_parent["truth"]) is False
+    assert grade.grade_extract_value("octal binary", d3_parent["truth"]) is False
 
     dayjs = by_id["av_dayjs_lt_english_format"]
-    assert grade.grade_extract_value("h:mm A", dayjs["truth"]) is True
-    assert grade.grade_extract_value("h:mm:ss A", dayjs["truth"]) is False
+    assert grade.grade_extract_value("18", dayjs["truth"]) is True
+    assert grade.grade_extract_value("2018", dayjs["truth"]) is False
+    assert grade.grade_extract_value("180", dayjs["truth"]) is False
 
     mutate_specs = [
         task for task in TASKS if task["kind"] == "mutate" and task.get("effect_class") != "external_commit"

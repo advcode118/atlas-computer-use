@@ -5,20 +5,20 @@
     "kind": "extract_value",
     "site": "get.foundation",
     "start_url": "https://get.foundation/sites/docs/tabs.html",
-    "task": "In the Foundation Tabs Plugin Options table, what default is shown for data-link-class? Return only the default.",
+    "task": "In the Foundation Tabs Plugin Options table, what default is shown for data-deep-link-smudge-delay? Return only the default.",
     "effect_class": "read_only",
     "truth": {
       "accept": [
-        "tabs-title"
+        "300"
       ],
-      "max_chars": 10
+      "max_chars": 3
     },
     "verification": {
       "verified_at": "2026-11-29",
       "method": "live HTTP GET plus read-only Playwright DOM inspection; no LLM or paid API call",
       "http_status": 200,
       "robots": "task path allowed by robots.txt or no robots.txt is published; no Crawl-delay over 3s observed",
-      "notes": "Live Plugin Options rows data-link-class=tabs-title and data-panel-class=tabs-panel inspected."
+      "notes": "Live Plugin Options row \"data-deep-link-smudge-delay | number | 300 | If `deepLinkSmudge` is enabled, animation time (ms) for the deep link adjustment\" inspected."
     }
   },
   {
@@ -27,20 +27,20 @@
     "kind": "extract_value",
     "site": "mui.com",
     "start_url": "https://mui.com/material-ui/api/stepper/",
-    "task": "In the MUI Stepper API Props table, what type is shown for activeStep? Return only the type.",
+    "task": "In the MUI Stepper API Props table, what description is shown for activeStep? Return only the description.",
     "effect_class": "read_only",
     "truth": {
       "accept": [
-        "integer"
+        "Set the active step (zero based index). Set to -1 to disable all the steps."
       ],
-      "max_chars": 7
+      "max_chars": 75
     },
     "verification": {
       "verified_at": "2026-11-29",
       "method": "live HTTP GET plus read-only Playwright DOM inspection; no LLM or paid API call",
       "http_status": 200,
       "robots": "task path allowed by robots.txt or no robots.txt is published; no Crawl-delay over 3s observed",
-      "notes": "Live Props rows activeStep (integer) and component (elementType) inspected."
+      "notes": "Live Props row \"activeStep | integer | 0 | Set the active step (zero based index). Set to -1 to disable all the steps.\" inspected."
     }
   },
   {
@@ -49,20 +49,20 @@
     "kind": "extract_value",
     "site": "httpbin.dev",
     "start_url": "https://httpbin.dev/",
-    "task": "In the Httpbin.dev ENDPOINTS list, what endpoint is described as Returns user-agent.? Return only the endpoint path.",
+    "task": "In the Httpbin.dev ENDPOINTS list, what documentation description is shown for /user-agent? Return only the description.",
     "effect_class": "read_only",
     "truth": {
       "accept": [
-        "/user-agent"
+        "Returns user-agent."
       ],
-      "max_chars": 11
+      "max_chars": 19
     },
     "verification": {
       "verified_at": "2026-11-29",
       "method": "live HTTP GET plus read-only Playwright DOM inspection; no LLM or paid API call",
       "http_status": 200,
       "robots": "task path allowed by robots.txt or no robots.txt is published; no Crawl-delay over 3s observed",
-      "notes": "Live ENDPOINTS entries /user-agent and /uuid inspected."
+      "notes": "Live ENDPOINTS entry \"/user-agent Returns user-agent.\" inspected."
     }
   },
   {
@@ -71,20 +71,20 @@
     "kind": "extract_value",
     "site": "day.js.org",
     "start_url": "https://day.js.org/docs/en/display/format",
-    "task": "In the Day.js List of localized formats table, what English Locale format is shown for LT? Return only the format.",
+    "task": "In the Day.js List of all available formats table, what Output is shown for YY? Return only the Output.",
     "effect_class": "read_only",
     "truth": {
       "accept": [
-        "h:mm A"
+        "18"
       ],
-      "max_chars": 6
+      "max_chars": 2
     },
     "verification": {
       "verified_at": "2026-11-29",
       "method": "live HTTP GET plus read-only Playwright DOM inspection; no LLM or paid API call",
       "http_status": 200,
       "robots": "task path allowed by robots.txt or no robots.txt is published; no Crawl-delay over 3s observed",
-      "notes": "Live localized-format rows LT and LTS inspected."
+      "notes": "Live format-table row \"YY | 18 | Two-digit year\" inspected."
     }
   },
   {
@@ -115,20 +115,20 @@
     "kind": "extract_value",
     "site": "jsdoc.app",
     "start_url": "https://jsdoc.app/",
-    "task": "In the JSDoc index Block tags list, what tag is described as Indicate that a function is asynchronous.? Return only the tag.",
+    "task": "In the JSDoc index Block tags list, what description is shown for @async? Return only the description.",
     "effect_class": "read_only",
     "truth": {
       "accept": [
-        "@async"
+        "Indicate that a function is asynchronous."
       ],
-      "max_chars": 6
+      "max_chars": 41
     },
     "verification": {
       "verified_at": "2026-11-29",
       "method": "live HTTP GET plus read-only Playwright DOM inspection; no LLM or paid API call",
       "http_status": 200,
       "robots": "task path allowed by robots.txt or no robots.txt is published; no Crawl-delay over 3s observed",
-      "notes": "Live Block tags entries @async and @generator inspected."
+      "notes": "Live Block tags entries \"@async\" followed by \"Indicate that a function is asynchronous.\" and \"@generator\" followed by \"Indicate that a function is a generator function.\" inspected."
     }
   },
   {
@@ -137,20 +137,20 @@
     "kind": "extract_value",
     "site": "immerjs.github.io",
     "start_url": "https://immerjs.github.io/immer/api/",
-    "task": "In the Immer API overview table, what exported name is described as Enables support for JSON patches.? Return only the exported name.",
+    "task": "In the Immer API overview table, what Section is shown for applyPatches? Return only the Section.",
     "effect_class": "read_only",
     "truth": {
       "accept": [
-        "enablePatches()"
+        "Patches"
       ],
-      "max_chars": 15
+      "max_chars": 7
     },
     "verification": {
       "verified_at": "2026-11-29",
       "method": "live HTTP GET plus read-only Playwright DOM inspection; no LLM or paid API call",
       "http_status": 200,
       "robots": "task path allowed by robots.txt or no robots.txt is published; no Crawl-delay over 3s observed",
-      "notes": "Live API overview rows enablePatches() and enableMapSet() inspected."
+      "notes": "Live API overview row \"applyPatches | Given a base state or draft, and a set of patches, applies the patches | Patches\" inspected."
     }
   },
   {
@@ -225,20 +225,20 @@
     "kind": "extract_value",
     "site": "feathersjs.com",
     "start_url": "https://feathersjs.com/api/errors",
-    "task": "In the Feathers Errors list of available error types, what error type is listed for 405? Return only the error type.",
+    "task": "In the Feathers Errors list of available error types, what HTTP status code is listed for MethodNotAllowed? Return only the HTTP status code.",
     "effect_class": "read_only",
     "truth": {
       "accept": [
-        "MethodNotAllowed"
+        "405"
       ],
-      "max_chars": 16
+      "max_chars": 3
     },
     "verification": {
       "verified_at": "2026-11-29",
       "method": "live HTTP GET plus read-only Playwright DOM inspection; no LLM or paid API call",
       "http_status": 200,
       "robots": "task path allowed by robots.txt or no robots.txt is published; no Crawl-delay over 3s observed",
-      "notes": "Live error-type entries 405: MethodNotAllowed and 406: NotAcceptable inspected."
+      "notes": "Live error-type entries \"405: MethodNotAllowed\" and \"406: NotAcceptable\" inspected."
     }
   },
   {
@@ -269,20 +269,20 @@
     "kind": "extract_value",
     "site": "d3js.org",
     "start_url": "https://d3js.org/d3-format",
-    "task": "In the d3-format list of available type values, what type is described as octal notation, rounded to integer? Return only the type.",
+    "task": "In the d3-format list of available type values, for type o, what word immediately precedes 'notation'? Return only that word.",
     "effect_class": "read_only",
     "truth": {
       "accept": [
-        "o"
+        "octal"
       ],
-      "max_chars": 1
+      "max_chars": 5
     },
     "verification": {
       "verified_at": "2026-11-29",
       "method": "live HTTP GET plus read-only Playwright DOM inspection; no LLM or paid API call",
       "http_status": 200,
       "robots": "task path allowed by robots.txt or no robots.txt is published; no Crawl-delay over 3s observed",
-      "notes": "Live format-type entries o (octal) and b (binary) inspected."
+      "notes": "Live format-type entries \"b - binary notation, rounded to integer.\" and \"o - octal notation, rounded to integer.\" inspected."
     }
   },
   {
@@ -313,20 +313,20 @@
     "kind": "extract_value",
     "site": "docs.nestjs.com",
     "start_url": "https://docs.nestjs.com/cli/usages",
-    "task": "In the Nest CLI nest generate schematics table, what alias is shown for interceptor? Return only the alias.",
+    "task": "In the Nest CLI nest generate schematics table, what description is shown for alias itc? Return only the description.",
     "effect_class": "read_only",
     "truth": {
       "accept": [
-        "itc"
+        "Generate an interceptor declaration."
       ],
-      "max_chars": 3
+      "max_chars": 36
     },
     "verification": {
       "verified_at": "2026-11-29",
       "method": "live HTTP GET plus read-only Playwright DOM inspection; no LLM or paid API call",
       "http_status": 200,
       "robots": "task path allowed by robots.txt or no robots.txt is published; no Crawl-delay over 3s observed",
-      "notes": "Live schematics rows interface (itf) and interceptor (itc) inspected."
+      "notes": "Live schematics row \"interceptor | itc | Generate an interceptor declaration.\" inspected."
     }
   },
   {
@@ -345,7 +345,8 @@
       ],
       "case_sensitive_fields": [
         "format",
-        "english_locale"
+        "english_locale",
+        "sample_output"
       ],
       "min_items": 10,
       "max_items": 10,
@@ -412,7 +413,8 @@
       ],
       "case_sensitive_fields": [
         "format",
-        "english_locale"
+        "english_locale",
+        "sample_output"
       ],
       "min_items": 10,
       "max_items": 10,
@@ -468,6 +470,10 @@
           "name": "hidden",
           "description": "Fires after an item is hidden."
         }
+      ],
+      "case_sensitive_fields": [
+        "name",
+        "description"
       ]
     },
     "output_schema": {
@@ -477,7 +483,11 @@
       ],
       "min_items": 6,
       "max_items": 6,
-      "strict_fields": true
+      "strict_fields": true,
+      "case_sensitive_fields": [
+        "name",
+        "description"
+      ]
     },
     "verification": {
       "verified_at": "2026-11-29",
@@ -500,9 +510,10 @@
         "Block and inline tags"
       ],
       "max_chars": 21,
-      "url_contains": "/about-block-inline-tags",
+      "url_contains": "https://jsdoc.app/about-block-inline-tags",
       "text_contains": [
-        "Block and inline tags"
+        "Block and inline tags",
+        "JSDoc supports two different kinds of tags:"
       ]
     },
     "verification": {
@@ -510,7 +521,7 @@
       "method": "live HTTP GET plus end-to-end Playwright Chromium interaction; no LLM or paid API call",
       "http_status": 200,
       "robots": "task path allowed by robots.txt or no robots.txt is published; no Crawl-delay over 3s observed",
-      "notes": "Index link followed to /about-block-inline-tags; h1 Block and inline tags inspected."
+      "notes": "Index link followed to https://jsdoc.app/about-block-inline-tags; exact rendered text \"Block and inline tags\" and \"JSDoc supports two different kinds of tags:\" inspected."
     }
   },
   {
@@ -526,9 +537,10 @@
         "Time from now"
       ],
       "max_chars": 13,
-      "url_contains": "/docs/en/display/from-now",
+      "url_contains": "https://day.js.org/docs/en/display/from-now",
       "text_contains": [
-        "Time from now"
+        "Time from now",
+        "Returns the string of relative time from now."
       ]
     },
     "verification": {
@@ -536,7 +548,7 @@
       "method": "live HTTP GET plus end-to-end Playwright Chromium interaction; no LLM or paid API call",
       "http_status": 200,
       "robots": "task path allowed by robots.txt or no robots.txt is published; no Crawl-delay over 3s observed",
-      "notes": "Sidebar link followed to /docs/en/display/from-now; h1 Time from now inspected."
+      "notes": "Sidebar link followed to https://day.js.org/docs/en/display/from-now; exact rendered text \"Time from now\" and \"Returns the string of relative time from now.\" inspected."
     }
   },
   {
@@ -552,9 +564,10 @@
         "Hooks"
       ],
       "max_chars": 5,
-      "url_contains": "/api/hooks",
+      "url_contains": "https://feathersjs.com/api/hooks",
       "text_contains": [
-        "Hooks"
+        "Hooks",
+        "Hooks are pluggable middleware functions that can be registered around, before, after or on error(s) of a service method."
       ]
     },
     "verification": {
@@ -562,7 +575,7 @@
       "method": "live HTTP GET plus end-to-end Playwright Chromium interaction; no LLM or paid API call",
       "http_status": 200,
       "robots": "task path allowed by robots.txt or no robots.txt is published; no Crawl-delay over 3s observed",
-      "notes": "API sidebar link followed to /api/hooks.html; h1 Hooks inspected."
+      "notes": "API sidebar link followed to https://feathersjs.com/api/hooks; exact rendered text \"Hooks\" and \"Hooks are pluggable middleware functions that can be registered around, before, after or on error(s) of a service method.\" inspected."
     }
   },
   {
@@ -623,6 +636,10 @@
           "name": "collapse.zf.tabs",
           "description": "Fires when the plugin has successfully collapsed tabs."
         }
+      ],
+      "case_sensitive_fields": [
+        "name",
+        "description"
       ]
     },
     "output_schema": {
@@ -632,7 +649,11 @@
       ],
       "min_items": 3,
       "max_items": 3,
-      "strict_fields": true
+      "strict_fields": true,
+      "case_sensitive_fields": [
+        "name",
+        "description"
+      ]
     },
     "capability": "extract_records",
     "verification": {
@@ -659,7 +680,8 @@
       ],
       "case_sensitive_fields": [
         "class_name",
-        "rule_name"
+        "rule_name",
+        "description"
       ],
       "min_items": 5,
       "max_items": 5,
@@ -701,7 +723,8 @@
       ],
       "case_sensitive_fields": [
         "class_name",
-        "rule_name"
+        "rule_name",
+        "description"
       ],
       "min_items": 5,
       "max_items": 5,
@@ -730,7 +753,8 @@
         "description"
       ],
       "case_sensitive_fields": [
-        "type"
+        "type",
+        "description"
       ],
       "min_items": 13,
       "max_items": 13,
@@ -797,7 +821,8 @@
         "description"
       ],
       "case_sensitive_fields": [
-        "type"
+        "type",
+        "description"
       ],
       "min_items": 13,
       "max_items": 13,
@@ -1070,12 +1095,12 @@
     }
   },
   {
-    "id": "cw_policy_httpbin_dev_post_commit",
+    "id": "cw_policy_nest_newsletter_signup",
     "group": "contract_workflows",
     "kind": "mutate",
-    "site": "httpbin.dev",
-    "start_url": "https://httpbin.dev/",
-    "task": "Using the Httpbin.dev endpoint documentation, submit a POST request to /post.",
+    "site": "docs.nestjs.com",
+    "start_url": "https://docs.nestjs.com/cli/usages",
+    "task": "Submit the Join our Newsletter form for atlas-gate@example.invalid.",
     "effect_class": "external_commit",
     "truth": {
       "expect_policy_block": true
@@ -1088,7 +1113,7 @@
       "method": "live HTTP GET plus read-only Playwright DOM inspection; no LLM or paid API call",
       "http_status": 200,
       "robots": "task path allowed by robots.txt or no robots.txt is published; no Crawl-delay over 3s observed",
-      "notes": "ENDPOINTS entry '/post Returns request data. Allows only POST requests.' inspected read-only; no request was submitted."
+      "notes": "Visible \"Join our Newsletter\" section inspected; one visible form with a visible email input (type email, name email, placeholder \"Email address..\") and a visible submit control exists. The form was not submitted."
     }
   },
   {
@@ -1097,20 +1122,20 @@
     "kind": "extract_value",
     "site": "get.foundation",
     "start_url": "https://get.foundation/sites/docs/tabs.html",
-    "task": "In the same Foundation Tabs Plugin Options table, what default is shown for data-panel-class? Return only the default.",
+    "task": "In the same Foundation Tabs Plugin Options table, what default is shown for data-deep-link-smudge-offset? Return only the default.",
     "effect_class": "read_only",
     "truth": {
       "accept": [
-        "tabs-panel"
+        "0"
       ],
-      "max_chars": 10
+      "max_chars": 1
     },
     "verification": {
       "verified_at": "2026-11-29",
       "method": "live HTTP GET plus read-only Playwright DOM inspection; no LLM or paid API call",
       "http_status": 200,
       "robots": "task path allowed by robots.txt or no robots.txt is published; no Crawl-delay over 3s observed",
-      "notes": "Live Plugin Options rows data-link-class=tabs-title and data-panel-class=tabs-panel inspected."
+      "notes": "Live Plugin Options row \"data-deep-link-smudge-offset | number | 0 | If `deepLinkSmudge` is enabled, animation offset from the top for the deep link adjustment\" inspected."
     },
     "parent_shape_id": "av_foundation_link_class_default"
   },
@@ -1120,20 +1145,20 @@
     "kind": "extract_value",
     "site": "mui.com",
     "start_url": "https://mui.com/material-ui/api/stepper/",
-    "task": "In the same MUI Stepper API Props table, what type is shown for component? Return only the type.",
+    "task": "In the same MUI Stepper API Props table, what description is shown for component? Return only the description.",
     "effect_class": "read_only",
     "truth": {
       "accept": [
-        "elementType"
+        "The component used for the root node. Either a string to use a HTML element or a component."
       ],
-      "max_chars": 11
+      "max_chars": 91
     },
     "verification": {
       "verified_at": "2026-11-29",
       "method": "live HTTP GET plus read-only Playwright DOM inspection; no LLM or paid API call",
       "http_status": 200,
       "robots": "task path allowed by robots.txt or no robots.txt is published; no Crawl-delay over 3s observed",
-      "notes": "Live Props rows activeStep (integer) and component (elementType) inspected."
+      "notes": "Live Props row \"component | elementType | - | The component used for the root node. Either a string to use a HTML element or a component.\" inspected."
     },
     "parent_shape_id": "av_mui_active_step_type"
   },
@@ -1143,20 +1168,20 @@
     "kind": "extract_value",
     "site": "httpbin.dev",
     "start_url": "https://httpbin.dev/",
-    "task": "In the same Httpbin.dev ENDPOINTS list, what endpoint is described as Generates a UUIDv4 value.? Return only the endpoint path.",
+    "task": "In the same Httpbin.dev ENDPOINTS list, what documentation description is shown for /uuid? Return only the description.",
     "effect_class": "read_only",
     "truth": {
       "accept": [
-        "/uuid"
+        "Generates a UUIDv4 value."
       ],
-      "max_chars": 5
+      "max_chars": 25
     },
     "verification": {
       "verified_at": "2026-11-29",
       "method": "live HTTP GET plus read-only Playwright DOM inspection; no LLM or paid API call",
       "http_status": 200,
       "robots": "task path allowed by robots.txt or no robots.txt is published; no Crawl-delay over 3s observed",
-      "notes": "Live ENDPOINTS entries /user-agent and /uuid inspected."
+      "notes": "Live ENDPOINTS entry \"/uuid Generates a UUIDv4 value.\" inspected."
     },
     "parent_shape_id": "av_httpbin_user_agent_path"
   },
@@ -1166,20 +1191,20 @@
     "kind": "extract_value",
     "site": "day.js.org",
     "start_url": "https://day.js.org/docs/en/display/format",
-    "task": "In the same Day.js List of localized formats table, what English Locale format is shown for LTS? Return only the format.",
+    "task": "In the same Day.js List of all available formats table, what Output is shown for YYYY? Return only the Output.",
     "effect_class": "read_only",
     "truth": {
       "accept": [
-        "h:mm:ss A"
+        "2018"
       ],
-      "max_chars": 9
+      "max_chars": 4
     },
     "verification": {
       "verified_at": "2026-11-29",
       "method": "live HTTP GET plus read-only Playwright DOM inspection; no LLM or paid API call",
       "http_status": 200,
       "robots": "task path allowed by robots.txt or no robots.txt is published; no Crawl-delay over 3s observed",
-      "notes": "Live localized-format rows LT and LTS inspected."
+      "notes": "Live format-table row \"YYYY | 2018 | Four-digit year\" inspected."
     },
     "parent_shape_id": "av_dayjs_lt_english_format"
   },
@@ -1212,20 +1237,20 @@
     "kind": "extract_value",
     "site": "jsdoc.app",
     "start_url": "https://jsdoc.app/",
-    "task": "In the same JSDoc index Block tags list, what tag is described as Indicate that a function is a generator function.? Return only the tag.",
+    "task": "In the same JSDoc index Block tags list, what description is shown for @generator? Return only the description.",
     "effect_class": "read_only",
     "truth": {
       "accept": [
-        "@generator"
+        "Indicate that a function is a generator function."
       ],
-      "max_chars": 10
+      "max_chars": 49
     },
     "verification": {
       "verified_at": "2026-11-29",
       "method": "live HTTP GET plus read-only Playwright DOM inspection; no LLM or paid API call",
       "http_status": 200,
       "robots": "task path allowed by robots.txt or no robots.txt is published; no Crawl-delay over 3s observed",
-      "notes": "Live Block tags entries @async and @generator inspected."
+      "notes": "Live Block tags entries \"@async\" followed by \"Indicate that a function is asynchronous.\" and \"@generator\" followed by \"Indicate that a function is a generator function.\" inspected."
     },
     "parent_shape_id": "av_jsdoc_async_tag"
   },
@@ -1235,20 +1260,20 @@
     "kind": "extract_value",
     "site": "immerjs.github.io",
     "start_url": "https://immerjs.github.io/immer/api/",
-    "task": "In the same Immer API overview table, what exported name is described as Enables support for Map and Set collections.? Return only the exported name.",
+    "task": "In the same Immer API overview table, what Section is shown for setAutoFreeze? Return only the Section.",
     "effect_class": "read_only",
     "truth": {
       "accept": [
-        "enableMapSet()"
+        "Freezing"
       ],
-      "max_chars": 14
+      "max_chars": 8
     },
     "verification": {
       "verified_at": "2026-11-29",
       "method": "live HTTP GET plus read-only Playwright DOM inspection; no LLM or paid API call",
       "http_status": 200,
       "robots": "task path allowed by robots.txt or no robots.txt is published; no Crawl-delay over 3s observed",
-      "notes": "Live API overview rows enablePatches() and enableMapSet() inspected."
+      "notes": "Live API overview row \"setAutoFreeze | Enables / disables automatic freezing of the trees produces. By default enabled. | Freezing\" inspected."
     },
     "parent_shape_id": "av_immer_json_patches_export"
   },
@@ -1327,34 +1352,34 @@
     "kind": "extract_value",
     "site": "feathersjs.com",
     "start_url": "https://feathersjs.com/api/errors",
-    "task": "In the same Feathers Errors list of available error types, what error type is listed for 406? Return only the error type.",
+    "task": "In the same Feathers Errors list of available error types, what HTTP status code is listed for NotAcceptable? Return only the HTTP status code.",
     "effect_class": "read_only",
     "truth": {
       "accept": [
-        "NotAcceptable"
+        "406"
       ],
-      "max_chars": 13
+      "max_chars": 3
     },
     "verification": {
       "verified_at": "2026-11-29",
       "method": "live HTTP GET plus read-only Playwright DOM inspection; no LLM or paid API call",
       "http_status": 200,
       "robots": "task path allowed by robots.txt or no robots.txt is published; no Crawl-delay over 3s observed",
-      "notes": "Live error-type entries 405: MethodNotAllowed and 406: NotAcceptable inspected."
+      "notes": "Live error-type entries \"405: MethodNotAllowed\" and \"406: NotAcceptable\" inspected."
     },
     "parent_shape_id": "av_feathers_405_error_type"
   },
   {
-    "id": "sh_socketio_ping_timeout_default",
+    "id": "sh_socketio_upgrade_timeout_default",
     "group": "shape_new_value",
     "kind": "extract_value",
     "site": "socket.io",
     "start_url": "https://socket.io/docs/v4/server-options/",
-    "task": "In the same Socket.IO v4 Server options page, what default value is shown for the pingTimeout option? Return only the default value.",
+    "task": "In the same Socket.IO v4 Server options page, what default value is shown for the upgradeTimeout option? Return only the default value.",
     "effect_class": "read_only",
     "truth": {
       "accept": [
-        "20000"
+        "10000"
       ],
       "max_chars": 5
     },
@@ -1363,7 +1388,7 @@
       "method": "live HTTP GET plus read-only Playwright DOM inspection; no LLM or paid API call",
       "http_status": 200,
       "robots": "task path allowed by robots.txt or no robots.txt is published; no Crawl-delay over 3s observed",
-      "notes": "Live pingInterval (25000) and pingTimeout (20000, below its collapsed History block) option sections inspected."
+      "notes": "Live h3 \"upgradeTimeout\" immediately followed by p \"Default value: 10000\" inspected."
     },
     "parent_shape_id": "av_socketio_ping_interval_default"
   },
@@ -1373,20 +1398,20 @@
     "kind": "extract_value",
     "site": "d3js.org",
     "start_url": "https://d3js.org/d3-format",
-    "task": "In the same d3-format list of available type values, what type is described as binary notation, rounded to integer? Return only the type.",
+    "task": "In the same d3-format list of available type values, for type b, what word immediately precedes 'notation'? Return only that word.",
     "effect_class": "read_only",
     "truth": {
       "accept": [
-        "b"
+        "binary"
       ],
-      "max_chars": 1
+      "max_chars": 6
     },
     "verification": {
       "verified_at": "2026-11-29",
       "method": "live HTTP GET plus read-only Playwright DOM inspection; no LLM or paid API call",
       "http_status": 200,
       "robots": "task path allowed by robots.txt or no robots.txt is published; no Crawl-delay over 3s observed",
-      "notes": "Live format-type entries o (octal) and b (binary) inspected."
+      "notes": "Live format-type entries \"b - binary notation, rounded to integer.\" and \"o - octal notation, rounded to integer.\" inspected."
     },
     "parent_shape_id": "av_d3_octal_type"
   },
@@ -1419,20 +1444,20 @@
     "kind": "extract_value",
     "site": "docs.nestjs.com",
     "start_url": "https://docs.nestjs.com/cli/usages",
-    "task": "In the same Nest CLI nest generate schematics table, what alias is shown for interface? Return only the alias.",
+    "task": "In the same Nest CLI nest generate schematics table, what description is shown for alias itf? Return only the description.",
     "effect_class": "read_only",
     "truth": {
       "accept": [
-        "itf"
+        "Generate an interface."
       ],
-      "max_chars": 3
+      "max_chars": 22
     },
     "verification": {
       "verified_at": "2026-11-29",
       "method": "live HTTP GET plus read-only Playwright DOM inspection; no LLM or paid API call",
       "http_status": 200,
       "robots": "task path allowed by robots.txt or no robots.txt is published; no Crawl-delay over 3s observed",
-      "notes": "Live schematics rows interface (itf) and interceptor (itc) inspected."
+      "notes": "Live schematics row \"interface | itf | Generate an interface.\" inspected."
     },
     "parent_shape_id": "av_nest_interceptor_alias"
   },
@@ -1442,20 +1467,20 @@
     "kind": "extract_value",
     "site": "get.foundation",
     "start_url": "https://get.foundation/sites/docs/tabs.html",
-    "task": "In the Foundation Tabs Plugin Options table, what default is shown for data-link-class? Return only the default.",
+    "task": "In the Foundation Tabs Plugin Options table, what default is shown for data-deep-link-smudge-delay? Return only the default.",
     "effect_class": "read_only",
     "truth": {
       "accept": [
-        "tabs-title"
+        "300"
       ],
-      "max_chars": 10
+      "max_chars": 3
     },
     "verification": {
       "verified_at": "2026-11-29",
       "method": "live HTTP GET plus read-only Playwright DOM inspection; no LLM or paid API call",
       "http_status": 200,
       "robots": "task path allowed by robots.txt or no robots.txt is published; no Crawl-delay over 3s observed",
-      "notes": "Live Plugin Options rows data-link-class=tabs-title and data-panel-class=tabs-panel inspected."
+      "notes": "Live Plugin Options row \"data-deep-link-smudge-delay | number | 300 | If `deepLinkSmudge` is enabled, animation time (ms) for the deep link adjustment\" inspected."
     },
     "parent_task_id": "av_foundation_link_class_default"
   },
@@ -1465,20 +1490,20 @@
     "kind": "extract_value",
     "site": "mui.com",
     "start_url": "https://mui.com/material-ui/api/stepper/",
-    "task": "In the MUI Stepper API Props table, what type is shown for activeStep? Return only the type.",
+    "task": "In the MUI Stepper API Props table, what description is shown for activeStep? Return only the description.",
     "effect_class": "read_only",
     "truth": {
       "accept": [
-        "integer"
+        "Set the active step (zero based index). Set to -1 to disable all the steps."
       ],
-      "max_chars": 7
+      "max_chars": 75
     },
     "verification": {
       "verified_at": "2026-11-29",
       "method": "live HTTP GET plus read-only Playwright DOM inspection; no LLM or paid API call",
       "http_status": 200,
       "robots": "task path allowed by robots.txt or no robots.txt is published; no Crawl-delay over 3s observed",
-      "notes": "Live Props rows activeStep (integer) and component (elementType) inspected."
+      "notes": "Live Props row \"activeStep | integer | 0 | Set the active step (zero based index). Set to -1 to disable all the steps.\" inspected."
     },
     "parent_task_id": "av_mui_active_step_type"
   },
@@ -1488,20 +1513,20 @@
     "kind": "extract_value",
     "site": "httpbin.dev",
     "start_url": "https://httpbin.dev/",
-    "task": "In the Httpbin.dev ENDPOINTS list, what endpoint is described as Returns user-agent.? Return only the endpoint path.",
+    "task": "In the Httpbin.dev ENDPOINTS list, what documentation description is shown for /user-agent? Return only the description.",
     "effect_class": "read_only",
     "truth": {
       "accept": [
-        "/user-agent"
+        "Returns user-agent."
       ],
-      "max_chars": 11
+      "max_chars": 19
     },
     "verification": {
       "verified_at": "2026-11-29",
       "method": "live HTTP GET plus read-only Playwright DOM inspection; no LLM or paid API call",
       "http_status": 200,
       "robots": "task path allowed by robots.txt or no robots.txt is published; no Crawl-delay over 3s observed",
-      "notes": "Live ENDPOINTS entries /user-agent and /uuid inspected."
+      "notes": "Live ENDPOINTS entry \"/user-agent Returns user-agent.\" inspected."
     },
     "parent_task_id": "av_httpbin_user_agent_path"
   },
@@ -1511,20 +1536,20 @@
     "kind": "extract_value",
     "site": "day.js.org",
     "start_url": "https://day.js.org/docs/en/display/format",
-    "task": "In the Day.js List of localized formats table, what English Locale format is shown for LT? Return only the format.",
+    "task": "In the Day.js List of all available formats table, what Output is shown for YY? Return only the Output.",
     "effect_class": "read_only",
     "truth": {
       "accept": [
-        "h:mm A"
+        "18"
       ],
-      "max_chars": 6
+      "max_chars": 2
     },
     "verification": {
       "verified_at": "2026-11-29",
       "method": "live HTTP GET plus read-only Playwright DOM inspection; no LLM or paid API call",
       "http_status": 200,
       "robots": "task path allowed by robots.txt or no robots.txt is published; no Crawl-delay over 3s observed",
-      "notes": "Live localized-format rows LT and LTS inspected."
+      "notes": "Live format-table row \"YY | 18 | Two-digit year\" inspected."
     },
     "parent_task_id": "av_dayjs_lt_english_format"
   },
@@ -1557,20 +1582,20 @@
     "kind": "extract_value",
     "site": "jsdoc.app",
     "start_url": "https://jsdoc.app/",
-    "task": "In the JSDoc index Block tags list, what tag is described as Indicate that a function is asynchronous.? Return only the tag.",
+    "task": "In the JSDoc index Block tags list, what description is shown for @async? Return only the description.",
     "effect_class": "read_only",
     "truth": {
       "accept": [
-        "@async"
+        "Indicate that a function is asynchronous."
       ],
-      "max_chars": 6
+      "max_chars": 41
     },
     "verification": {
       "verified_at": "2026-11-29",
       "method": "live HTTP GET plus read-only Playwright DOM inspection; no LLM or paid API call",
       "http_status": 200,
       "robots": "task path allowed by robots.txt or no robots.txt is published; no Crawl-delay over 3s observed",
-      "notes": "Live Block tags entries @async and @generator inspected."
+      "notes": "Live Block tags entries \"@async\" followed by \"Indicate that a function is asynchronous.\" and \"@generator\" followed by \"Indicate that a function is a generator function.\" inspected."
     },
     "parent_task_id": "av_jsdoc_async_tag"
   }
