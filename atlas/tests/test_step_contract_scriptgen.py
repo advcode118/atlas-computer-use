@@ -1034,6 +1034,15 @@ def test_slot_literals_skips_start_url_and_ordinal_tables_but_flags_other_hardco
     assert sg.slot_literals(spa_code, {"item": "hdmi"}, start_url="https://docs.example.test/#/") == [
         "https://docs.example.test/#/hdmi"
     ]
+    # Adding a #slot fragment when start_url had no fragment must still be flagged.
+    added_frag = (
+        "def run(page, params):\n"
+        "    goto(page, 'https://docs.example.test/config#checksumBehavior')\n"
+        "    return params['setting']\n"
+    )
+    assert sg.slot_literals(
+        added_frag, {"setting": "checksumBehavior"}, start_url="https://docs.example.test/config"
+    ) == ["https://docs.example.test/config#checksumBehavior"]
     # A non-start URL containing the slot word is still flagged.
     hard_url = (
         "def run(page, params):\n"
@@ -1083,6 +1092,25 @@ def test_check_match_handles_repeated_non_cue_slot_in_example_and_rejects_repeat
         {"task": "Return the last item of the first list."},
         [sh_cue],
         {"key": "cue", "params": {"ord": "last"}, "reason": "bad"},
+    )[0] is None
+
+    # Masking "cheap" inside "cheapest" must NEVER erase the "min" comparison cue.
+    sh_cheap = {
+        "key": "cheap",
+        "slots": {"tag": "cheap"},
+        "example_task": "List the cheapest item tagged cheap",
+    }
+    assert sg._check_match(
+        {"task": "List the item tagged red"},
+        [sh_cheap],
+        {"key": "cheap", "params": {"tag": "red"}, "reason": "bad"},
+    )[0] is None
+
+    # Replacement carrying a new ordering cue ("last title") must also be rejected in the repeated-slot fallback.
+    assert sg._check_match(
+        {"task": "In the same comparison table, what format is listed for last title? Return only the format."},
+        [sh_rep],
+        {"key": "fmt", "params": {"filename": "last title", "field": "format"}, "reason": "bad"},
     )[0] is None
 
 

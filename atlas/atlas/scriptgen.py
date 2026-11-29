@@ -988,11 +988,17 @@ _ORDINAL_WORDS = {"first", "second", "third", "fourth", "fifth", "sixth", "seven
 _CARDINAL_WORDS = {"zero", "one", "two", "three", "four", "five", "six", "seven", "eight", "nine", "ten"}
 
 
-def _norm_url_for_slot(url: str) -> str:
-    """Canonical URL for exact start_url comparison; strips non-SPA #anchors and path trailing slash, keeping query and SPA #/ routes."""
-    u = urllib.parse.urlsplit(url.strip())
-    frag = u.fragment if u.fragment.startswith(("/", "!")) else ""
-    return urllib.parse.urlunsplit((u.scheme.lower(), u.netloc.lower(), u.path.rstrip("/") or "/", u.query, frag))
+def _matches_start_url(url: str, start_url: str) -> bool:
+    """True when `url` is `start_url` (allowing path trailing-slash normalization, or dropping a non-SPA #anchor
+    that was already on `start_url`, while never exempting an added/changed #fragment, query, or SPA route)."""
+    uv = urllib.parse.urlsplit(url.strip())
+    us = urllib.parse.urlsplit(start_url.strip())
+    if (uv.scheme.lower(), uv.netloc.lower(), uv.path.rstrip("/") or "/", uv.query) != (
+            us.scheme.lower(), us.netloc.lower(), us.path.rstrip("/") or "/", us.query):
+        return False
+    if uv.fragment == us.fragment:
+        return True
+    return not uv.fragment and bool(us.fragment) and not us.fragment.startswith(("/", "!"))
 
 
 def _exempt_word_table_tokens(text: str) -> set[str]:
@@ -1017,7 +1023,7 @@ def slot_literals(code: str, params: dict | None, start_url: str | None = None) 
              if len(w) >= 3 and w not in SLOT_STOP}
     if not words:
         return []
-    start_norm = _norm_url_for_slot(start_url) if isinstance(start_url, str) and start_url.strip() else ""
+    has_start = isinstance(start_url, str) and bool(start_url.strip())
     tree = ast.parse(code)
     skip = _slot_skip(tree)
     hits = []
@@ -1027,7 +1033,7 @@ def slot_literals(code: str, params: dict | None, start_url: str | None = None) 
         v = n.value
         exempt = set()
         if URL_LIT.fullmatch(v.strip()):
-            if start_norm and _norm_url_for_slot(v) == start_norm:
+            if has_start and _matches_start_url(v, start_url):
                 continue
             u = urllib.parse.urlsplit(v.strip())
             texts = [urllib.parse.unquote_plus(u.path + " " + u.query + " " + u.fragment)]
@@ -1852,9 +1858,13 @@ def _check_match(task: dict, shapes: list[dict], j: dict) -> tuple[dict | None, 
         example_mask_spans = [(a, b) for a, b, _ in example_spans]
     else:
         ex_parts, _ = _assigned_value_spans(example, hit.get("slots") or {})
-        # Allow repeated-slot cue masking (e.g. "what default ... Return only the default") only when no
-        # slot value itself carries a comparison/ordering/filter cue that masking might hide.
-        if ex_parts is not None and not any(comparison_cues(str(v)) for v in (hit.get("slots") or {}).values()):
+        # Allow repeated-slot cue masking (e.g. "what default ... Return only the default") only when neither
+        # saved nor replacement slot values carry cues AND masking does not erase any cue from example text
+        # (e.g. masking "cheap" inside "cheapest").
+        if (ex_parts is not None
+                and not any(comparison_cues(str(v)) for v in (hit.get("slots") or {}).values())
+                and not any(comparison_cues(str(v)) for v in params.values())
+                and comparison_cues(mask_spans(ex_parts[0], ex_parts[2])) == comparison_cues(ex_parts[0])):
             example_norm, example_mask_spans = ex_parts[0], ex_parts[2]
         else:
             example_norm, example_mask_spans = None, None
