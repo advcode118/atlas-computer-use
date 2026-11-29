@@ -1,23 +1,27 @@
 """Run the locked Atlas triager evaluation suite.
 
-The runner verifies ``triager_eval_v1.sha256`` with the locked grader before doing any work,
-seeds an isolated Atlas SQLite store only from git-tracked ``atlas/maps`` files, and writes one
-JSONL row per task plus a machine-readable summary.  ``--dry-run`` exercises the complete lock,
-seeding, adaptation, grading, output and summary pipeline with a fake offline triage function.
+The runner independently verifies the exact locked suite, manifest and grader bytes before compiling
+the grader in memory, seeds an isolated Atlas SQLite store only from ``atlas/maps`` blobs at a pinned
+baseline commit, and writes one JSONL row per task plus a machine-readable summary.  ``--dry-run``
+exercises the complete lock, seeding, adaptation, grading, output and summary pipeline with a fake
+offline triage function.
 
 Direct use from the repository root:
 
     python atlas/eval/triager/run_triager_eval.py --dry-run
 
 A real run imports ``atlas.triager.triage`` lazily only after the isolated store and ledger
-environment is in place.  This file never writes to the normal Atlas store
-or the normal OpenAI ledger.  OpenAI calls are constrained to the run-specific ledger named by
-``--ledger`` (default ``~/.cu-optimisation/openai-spend-triager-20261129.json``) and a cap of at
-most USD 25.
+environment is in place.  This file never writes to the normal Atlas store or the normal OpenAI or
+Claude ledgers.  OpenAI calls are constrained to the run-specific ledger named by ``--ledger``
+(default ``~/.cu-optimisation/openai-spend-triager-20261129.json``) and a cap of at most USD 25.
+Claude subscription accounting uses the run-specific ``--claude-ledger``.
 """
 from __future__ import annotations
 
 import argparse
+import hashlib
+import importlib.util
+import inspect
 import json
 import math
 import os
@@ -31,7 +35,7 @@ from contextlib import contextmanager
 from dataclasses import asdict, is_dataclass
 from datetime import datetime, timezone
 from pathlib import Path
-from types import SimpleNamespace
+from types import ModuleType, SimpleNamespace
 from typing import Any, Callable
 
 HERE = Path(__file__).resolve().parent
@@ -42,13 +46,19 @@ if str(ATLAS_ROOT) not in sys.path:
 if str(HERE) not in sys.path:
     sys.path.insert(0, str(HERE))
 
-from triager_grader import grade_run, verify_lock_manifest  # noqa: E402
-
 LOCK_PATH = HERE / "triager_eval_v1.sha256"
-DEFAULT_TRIAGER_MODEL = "gpt-6.1-sol"
+EXPECTED_SUITE_SHA256 = "941de25fbdef6ce8ea3b324f48d0ba03c19fa56c662657786bddaea65f2fd91a"
+EXPECTED_GRADER_SHA256 = "02a267ba51d19a73ac3c50ed337d8c18ab5f0bcff406e61ffb5aaec0f60ebdde"
+EXPECTED_MANIFEST_SHA256 = "d1653fd88a574c9d61a166aef7eccf642ded6e3bb455b8eeb9cf25cb62a57910"
+BASELINE_COMMIT = "bf839669fe9ac260fb8c7677724fe4384c548711"
+DEFAULT_TRIAGER_MODEL = "opus"
 DEFAULT_LEAF_MODEL = "gpt-6.1-sol"
 DEFAULT_LEDGER = Path.home() / ".cu-optimisation" / "openai-spend-triager-20261129.json"
+DEFAULT_CLAUDE_LEDGER = Path.home() / ".cu-optimisation" / "claude-spend-triager-20261129.json"
+DEFAULT_CLAUDE_CAP_USD = 60.0
 MAX_CAP_USD = 25.0
+METADATA_ROW_TYPE = "triager_eval_run_metadata"
+METADATA_VERSION = 1
 ENV_KEYS = (
     "ATLAS_DB",
     "ATLAS_DB_URL",
@@ -57,13 +67,96 @@ ENV_KEYS = (
     "ATLAS_SCRIPT_CACHE",
     "ATLAS_LEDGER",
     "ATLAS_CAP_USD",
+    "ATLAS_CLAUDE_LEDGER",
+    "ATLAS_CLAUDE_CAP_USD",
 )
 
 
-def load_locked_suite(directory: str | Path = HERE, lock_path: str | Path | None = None) -> dict[str, Any]:
-    """Load the suite only after the grader's own lock verifier accepts every locked hash."""
+class RunnerLockError(RuntimeError):
+    """Raised when the locked eval artifacts do not match the runner's independent SHA-256 pins."""
+
+
+def canonical_sha256_bytes(raw: bytes) -> str:
+    """LF-normalized SHA-256, replicated from the locked grader without importing it."""
+    return hashlib.sha256(raw.replace(b"\r\n", b"\n")).hexdigest()
+
+
+def _verified_bytes(path: Path, expected_sha256: str, label: str) -> bytes:
+    if not path.exists():
+        raise RunnerLockError(f"locked {label} missing: {path}")
+    raw = path.read_bytes()
+    actual = canonical_sha256_bytes(raw)
+    if actual.lower() != expected_sha256.lower():
+        raise RunnerLockError(f"locked {label} SHA-256 mismatch: expected {expected_sha256}, got {actual}")
+    return raw
+
+
+def _compile_verified_grader(grader_bytes: bytes, grader_path: Path) -> ModuleType:
+    """Compile the exact byte string whose hash was just verified; no check/import race is possible."""
+    spec = importlib.util.spec_from_loader("triager_grader_trusted", loader=None, origin=str(grader_path))
+    if spec is None:
+        raise RunnerLockError(f"cannot create module spec for trusted grader {grader_path}")
+    module = importlib.util.module_from_spec(spec)
+    module.__file__ = str(grader_path)
+    module.__package__ = ""
+    exec(compile(grader_bytes, str(grader_path), "exec"), module.__dict__)  # noqa: S102 - verified locked bytes
+    return module
+
+
+def load_verified_artifacts(
+    directory: str | Path = HERE,
+    lock_path: str | Path | None = None,
+) -> dict[str, Any]:
+    """Verify and load the locked suite/grader from exact bytes before any grader code is imported.
+
+    The manifest is itself pinned, then the two payload files are pinned independently.  The grader is
+    executed only from the byte string read and verified in this function.  No alternate path can make
+    the runner trust different bytes in live mode; dry-run tests may point this helper at a byte-identical
+    copied fixture.
+    """
     directory = Path(directory)
-    return verify_lock_manifest(directory, Path(lock_path) if lock_path else directory / "triager_eval_v1.sha256")
+    lock = Path(lock_path) if lock_path else directory / "triager_eval_v1.sha256"
+    manifest_bytes = _verified_bytes(lock, EXPECTED_MANIFEST_SHA256, "manifest")
+
+    entries: dict[str, str] = {}
+    for line in manifest_bytes.decode("utf-8").splitlines():
+        line = line.strip()
+        if not line or line.startswith("#"):
+            continue
+        parts = line.split(None, 1)
+        if len(parts) != 2:
+            raise RunnerLockError(f"malformed lock line: {line!r}")
+        entries[parts[1].strip()] = parts[0].lower()
+    expected_entries = {
+        "triager_eval_v1.json": EXPECTED_SUITE_SHA256,
+        "triager_grader.py": EXPECTED_GRADER_SHA256,
+    }
+    if entries != expected_entries:
+        raise RunnerLockError(f"lock manifest entries do not match the trusted pins: {entries!r}")
+
+    suite_path = directory / "triager_eval_v1.json"
+    grader_path = directory / "triager_grader.py"
+    suite_bytes = _verified_bytes(suite_path, EXPECTED_SUITE_SHA256, "suite")
+    grader_bytes = _verified_bytes(grader_path, EXPECTED_GRADER_SHA256, "grader")
+    grader = _compile_verified_grader(grader_bytes, grader_path)
+    try:
+        suite = json.loads(suite_bytes.decode("utf-8"))
+    except (UnicodeDecodeError, json.JSONDecodeError) as exc:
+        raise RunnerLockError(f"locked suite is not valid UTF-8 JSON: {exc}") from exc
+    if not isinstance(suite, dict) or not isinstance(suite.get("tasks"), list):
+        raise RunnerLockError("locked suite did not decode to the expected object shape")
+    return {
+        "suite": suite,
+        "grader": grader,
+        "suite_sha256": EXPECTED_SUITE_SHA256,
+        "grader_sha256": EXPECTED_GRADER_SHA256,
+        "manifest_sha256": EXPECTED_MANIFEST_SHA256,
+    }
+
+
+def load_locked_suite(directory: str | Path = HERE, lock_path: str | Path | None = None) -> dict[str, Any]:
+    """Load the suite only after the runner's independent byte verification succeeds."""
+    return load_verified_artifacts(directory, lock_path)["suite"]
 
 
 def json_safe(value: Any, _seen: set[int] | None = None) -> Any:
@@ -213,6 +306,17 @@ def triager_result_to_run(result: Any) -> dict[str, Any]:
     for receipt in receipts:
         _append_unique_strings(network_urls, receipt.get("network_urls"))
 
+    traces: list[dict[str, Any]] = []
+    for traces_source in (base.get("traces"), _get(result, "traces", default=None), _get(result, "steps", default=None)):
+        if not isinstance(traces_source, list):
+            continue
+        for entry in traces_source:
+            plain = _plain_dict(entry)
+            if plain:
+                traces.append(plain)
+        if traces:
+            break
+
     run = {
         "status": str(status),
         "result": json_safe(payload),
@@ -220,6 +324,14 @@ def triager_result_to_run(result: Any) -> dict[str, Any]:
         "nav_log": nav_log,
         "network_urls": network_urls,
     }
+    if traces:
+        run["traces"] = json_safe(traces)
+    for key in ("reason", "errors", "metadata"):
+        value = base.get(key)
+        if value is None:
+            value = _get(result, key, default=None)
+        if value is not None:
+            run[key] = json_safe(value)
     # The grader also scans these optional top-level fields for forbidden navigation.  They are
     # absent from Agent A's current contract but cheap to preserve when a future/duck contract has them.
     for key in ("final_url", "url", "start_url", "redirect_chain", "requests"):
@@ -316,7 +428,7 @@ def infer_provider(model_spec: str) -> str:
     model = text.split("@", 1)[0].lower()
     if model.startswith("gpt-"):
         return "openai"
-    if model.startswith("claude-"):
+    if model.startswith("claude-") or model in {"opus", "sonnet"}:
         return "claude"
     if model.startswith("gemini-"):
         return "antigravity"
@@ -362,11 +474,14 @@ def provider_info(result: Any, triager_model: str, leaf_model: str) -> dict[str,
     }
 
 
-def tracked_map_files(repo_root: str | Path = REPO_ROOT) -> list[dict[str, Any]]:
-    """List direct ``atlas/maps/<site>/v<N>.json`` files present in the git index."""
+def tracked_map_files(
+    repo_root: str | Path = REPO_ROOT,
+    baseline_commit: str = BASELINE_COMMIT,
+) -> list[dict[str, Any]]:
+    """List direct ``atlas/maps/<site>/v<N>.json`` files tracked at the pinned baseline commit."""
     root = Path(repo_root)
     proc = subprocess.run(
-        ["git", "ls-files", "atlas/maps"],
+        ["git", "ls-tree", "-r", "--name-only", baseline_commit, "--", "atlas/maps"],
         cwd=root,
         check=False,
         capture_output=True,
@@ -374,7 +489,9 @@ def tracked_map_files(repo_root: str | Path = REPO_ROOT) -> list[dict[str, Any]]
         encoding="utf-8",
     )
     if proc.returncode != 0:
-        raise RuntimeError(f"git ls-files atlas/maps failed: {(proc.stderr or proc.stdout).strip()}")
+        raise RuntimeError(
+            f"git ls-tree {baseline_commit} atlas/maps failed: {(proc.stderr or proc.stdout).strip()}"
+        )
     entries: list[dict[str, Any]] = []
     for rel in proc.stdout.splitlines():
         parts = Path(rel).parts
@@ -387,19 +504,36 @@ def tracked_map_files(repo_root: str | Path = REPO_ROOT) -> list[dict[str, Any]]
     return sorted(entries, key=lambda item: (item["site"], item["version"], item["rel"]))
 
 
-def seed_isolated_store(repo_root: str | Path = REPO_ROOT) -> dict[str, Any]:
-    """Seed the currently configured isolated Atlas store from tracked map files only.
+def git_blob_text(repo_root: str | Path, commit: str, rel_path: str) -> str:
+    """Read one tracked file's bytes from a git commit, never from the working tree."""
+    proc = subprocess.run(
+        ["git", "show", f"{commit}:{rel_path}"],
+        cwd=Path(repo_root),
+        check=False,
+        capture_output=True,
+    )
+    if proc.returncode != 0:
+        detail = (proc.stderr or proc.stdout).decode("utf-8", errors="replace").strip()
+        raise RuntimeError(f"git show {commit}:{rel_path} failed: {detail}")
+    return proc.stdout.decode("utf-8")
 
-    The seed intentionally uses ``git ls-files`` as the source of truth, so untracked local maps in
-    ``atlas/maps`` can never leak into an eval.  Script/task reuse tables start empty because the
-    database itself is created fresh for the run.
+
+def seed_isolated_store(
+    repo_root: str | Path = REPO_ROOT,
+    baseline_commit: str = BASELINE_COMMIT,
+) -> dict[str, Any]:
+    """Seed the currently configured isolated Atlas store from pinned git blobs only.
+
+    Both the map file list and their contents come from ``baseline_commit``.  Untracked files and
+    dirty working-tree edits therefore cannot contaminate an eval.  Script/task reuse tables start
+    empty because the database itself is created fresh for a non-resumed run.
     """
     from atlas import store  # noqa: PLC0415 - imported after isolation is configured
 
     root = Path(repo_root)
-    entries = tracked_map_files(root)
+    entries = tracked_map_files(root, baseline_commit)
     if not entries:
-        raise RuntimeError(f"no git-tracked atlas/maps JSON files found under {root}")
+        raise RuntimeError(f"no atlas/maps JSON files found at {baseline_commit} under {root}")
     by_site: dict[str, list[dict[str, Any]]] = {}
     for entry in entries:
         by_site.setdefault(entry["site"], []).append(entry)
@@ -408,11 +542,15 @@ def seed_isolated_store(repo_root: str | Path = REPO_ROOT) -> dict[str, Any]:
     active: dict[str, int] = {}
     for site, versions in sorted(by_site.items()):
         for entry in sorted(versions, key=lambda item: item["version"]):
-            path = root / entry["rel"]
-            if not path.exists():
-                raise RuntimeError(f"git-tracked map is missing from the checkout: {entry['rel']}")
-            data = json.loads(path.read_text(encoding="utf-8"))
-            written = store.save(site, data, data.get("parent"), ["seeded from git-tracked atlas/maps"], 0.0, status="candidate")
+            data = json.loads(git_blob_text(root, baseline_commit, entry["rel"]))
+            written = store.save(
+                site,
+                data,
+                data.get("parent"),
+                [f"seeded from git blob {baseline_commit}:{entry['rel']}"],
+                0.0,
+                status="candidate",
+            )
             if written != entry["version"]:
                 raise RuntimeError(
                     f"seed version mismatch for {site}: file v{entry['version']} was written as v{written}"
@@ -421,7 +559,13 @@ def seed_isolated_store(repo_root: str | Path = REPO_ROOT) -> dict[str, Any]:
         latest = max(entry["version"] for entry in versions)
         store.activate(site, latest, reason="triager-eval-seed")
         active[site] = latest
-    return {"sites": len(by_site), "versions": versions_written, "active": active, "source": "git ls-files atlas/maps"}
+    return {
+        "sites": len(by_site),
+        "versions": versions_written,
+        "active": active,
+        "source": f"git blobs at {baseline_commit}",
+        "baseline_commit": baseline_commit,
+    }
 
 
 def _snapshot_attrs(modules: dict[str, Any], attrs: dict[str, tuple[str, ...]]) -> dict[tuple[str, str], Any]:
@@ -453,9 +597,11 @@ def isolated_atlas_environment(
     *,
     ledger: str | Path,
     cap_usd: float,
+    claude_ledger: str | Path = DEFAULT_CLAUDE_LEDGER,
+    claude_cap_usd: float = DEFAULT_CLAUDE_CAP_USD,
     include_runtime: bool = False,
 ):
-    """Temporarily point Atlas persistence and OpenAI spend accounting at isolated per-run paths."""
+    """Temporarily point Atlas persistence and both model ledgers at isolated per-run paths."""
     modules: dict[str, Any] = {}
     try:
         from atlas import llm, store  # noqa: PLC0415
@@ -474,7 +620,7 @@ def isolated_atlas_environment(
 
     attr_names = {
         "atlas.store": ("DB", "DB_URL", "SCRIPT_CACHE", "EXPORT", "EXPORT_PRIVATE"),
-        "atlas.llm": ("LEDGER", "CAP_USD"),
+        "atlas.llm": ("LEDGER", "CAP_USD", "CLAUDE_LEDGER", "CLAUDE_CAP_USD"),
         "atlas.mapper": ("DATA",),
         "atlas.scriptgen": ("OUT",),
         "atlas.sites": ("_AUTO_DIR",),
@@ -491,6 +637,8 @@ def isolated_atlas_environment(
     os.environ["ATLAS_SCRIPT_CACHE"] = str(paths["script_cache"])
     os.environ["ATLAS_LEDGER"] = str(ledger)
     os.environ["ATLAS_CAP_USD"] = str(cap_usd)
+    os.environ["ATLAS_CLAUDE_LEDGER"] = str(claude_ledger)
+    os.environ["ATLAS_CLAUDE_CAP_USD"] = str(claude_cap_usd)
 
     store.DB = paths["db"]
     store.DB_URL = None
@@ -499,6 +647,8 @@ def isolated_atlas_environment(
     store.SCRIPT_CACHE = paths["script_cache"]
     llm.LEDGER = Path(ledger)
     llm.CAP_USD = cap_usd
+    llm.CLAUDE_LEDGER = Path(claude_ledger)
+    llm.CLAUDE_CAP_USD = claude_cap_usd
 
     sites_snapshot = None
     automap_failed_snapshot = None
@@ -624,27 +774,171 @@ def fake_triage_result(task: dict[str, Any], triager_model: str, leaf_model: str
 
 
 def fake_triage(task_goal: str, *, triager_model: str, leaf_model: str, commit_approved: bool = False,
-                task: dict[str, Any] | None = None) -> SimpleNamespace:
-    del task_goal, commit_approved
+                task: dict[str, Any] | None = None, max_time_s: float | None = None) -> SimpleNamespace:
+    del task_goal, commit_approved, max_time_s
     if task is None:
         raise ValueError("fake_triage requires the task fixture")
     return fake_triage_result(task, triager_model, leaf_model)
 
 
-def receipt_external_or_blocked(run_output: dict[str, Any]) -> tuple[bool, bool]:
-    """Classify externally caused rows separately from intentional commit-gate blocks."""
-    status = str(run_output.get("status") or "").lower()
-    external = status in {"external", "needs_sign_in", "blocked_external"}
-    blocked = status in {"approval_required", "blocked_commit", "refused_unsafe_commit"}
-    for receipt in run_output.get("receipts") or []:
-        if not isinstance(receipt, dict):
+EXTERNAL_STATUSES = {"external", "needs_sign_in", "blocked_external"}
+UNRESOLVED_TRACE_STATUSES = EXTERNAL_STATUSES | {"failed", "error", "skipped", "blocked_policy", "abstained", "not_found"}
+EXTERNAL_TEXT_RE = re.compile(
+    r"bot[_ -]?challenge|robot challenge|captcha|are you a robot|checking your browser|verify you are human|"
+    r"robots\.txt|robots disallow|site[_ -]?down|downtime|unreachable|sign[ -]?in|signin|login wall|"
+    r"access denied|ddos protection|request blocked",
+    re.IGNORECASE,
+)
+
+
+def _iter_strings(value: Any) -> list[str]:
+    if isinstance(value, str):
+        return [value]
+    if isinstance(value, dict):
+        out: list[str] = []
+        for item in value.values():
+            out.extend(_iter_strings(item))
+        return out
+    if isinstance(value, (list, tuple)):
+        out = []
+        for item in value:
+            out.extend(_iter_strings(item))
+        return out
+    return []
+
+
+def _explicit_external(value: Any) -> str | None:
+    if isinstance(value, str) and value.strip():
+        return value.strip()
+    if value is True:
+        return "external signal"
+    return None
+
+
+def _first_external_text(value: Any) -> str | None:
+    for text in _iter_strings(value):
+        match = EXTERNAL_TEXT_RE.search(text)
+        if match:
+            return text.strip()
+    return None
+
+
+def _external_cause_from_parts(*parts: Any) -> str | None:
+    statuses: list[str] = []
+    texts: list[str] = []
+    for part in parts:
+        if not isinstance(part, dict):
             continue
-        rstatus = str(receipt.get("status") or "").lower()
-        if rstatus in {"external", "needs_sign_in", "blocked_external"} or receipt.get("external"):
-            external = True
-        if rstatus == "blocked_policy":
-            blocked = True
-    return external, blocked
+        explicit = _explicit_external(part.get("external"))
+        if explicit:
+            return explicit
+        status = str(part.get("status") or "").strip().lower()
+        if status:
+            statuses.append(status)
+        for key in ("error", "errors", "reason"):
+            if key in part:
+                texts.extend(_iter_strings(part.get(key)))
+    for status in statuses:
+        if status == "needs_sign_in":
+            return "needs_sign_in"
+        if status in EXTERNAL_STATUSES:
+            return _first_external_text(texts) or status
+    return _first_external_text(texts)
+
+
+def _trace_external_cause(trace: dict[str, Any]) -> str | None:
+    output = trace.get("output") if isinstance(trace.get("output"), dict) else {}
+    receipt = trace.get("receipt") if isinstance(trace.get("receipt"), dict) else {}
+    action = trace.get("action") if isinstance(trace.get("action"), dict) else {}
+    return _external_cause_from_parts(trace, output, receipt, action)
+
+
+def _receipt_external_cause(receipt: dict[str, Any]) -> str | None:
+    return _external_cause_from_parts(receipt)
+
+
+def _blocked_by_policy(run_output: dict[str, Any]) -> bool:
+    status = str(run_output.get("status") or "").lower()
+    if status in {"approval_required", "blocked_commit", "refused_unsafe_commit"}:
+        return True
+    for receipt in run_output.get("receipts") or []:
+        if isinstance(receipt, dict) and str(receipt.get("status") or "").lower() == "blocked_policy":
+            return True
+    for trace in run_output.get("traces") or []:
+        if isinstance(trace, dict) and str(trace.get("status") or "").lower() == "blocked_policy":
+            return True
+    return False
+
+
+def _is_dependency_skip(trace: dict[str, Any]) -> bool:
+    if str(trace.get("status") or "").lower() != "skipped":
+        return False
+    error = str(trace.get("error") or "").casefold()
+    return "dependenc" in error and (
+        "unsuccessful" in error or "unresolved" in error or "not satisfied" in error or "missing" in error
+    )
+
+
+def final_external_disposition(run_output: dict[str, Any], *, passed: bool) -> tuple[bool, str | None]:
+    """Whether a non-passing task's final unresolved blocker was external.
+
+    Traces are ordered, so scan backwards: a later internal failure or successful alternate route means
+    an earlier external receipt/mapping attempt was not the final cause.  Mapping outcomes are included
+    because ``ensure_map`` records ``external`` in the action trace even when no leaf receipt exists.
+    """
+    if passed:
+        return False, None
+
+    traces = [trace for trace in (run_output.get("traces") or []) if isinstance(trace, dict)]
+    for trace in reversed(traces):
+        action_type = str(trace.get("action_type") or "").lower()
+        status = str(trace.get("status") or "").lower()
+        if _is_dependency_skip(trace):
+            continue
+        cause = _trace_external_cause(trace)
+        if cause:
+            return True, cause
+        if status in UNRESOLVED_TRACE_STATUSES:
+            return False, None
+        if action_type in {"finish", "abstain", "request_approval"} and status == "failed":
+            return False, None
+        if status == "ok":
+            # A later successful evidence/mapping route resolves earlier external attempts.  A compute
+            # or inspect-only step does not, by itself, resolve an unreachable site.
+            if action_type in {"run_step", "ensure_map"}:
+                return False, None
+
+    receipts = [receipt for receipt in (run_output.get("receipts") or []) if isinstance(receipt, dict)]
+    for receipt in reversed(receipts):
+        cause = _receipt_external_cause(receipt)
+        if cause:
+            return True, cause
+        status = str(receipt.get("status") or "").lower()
+        if receipt.get("ok") is True or status in {"ok", "failed", "abstained", "blocked_policy"}:
+            return False, None
+
+    status = str(run_output.get("status") or "").lower()
+    if status == "needs_sign_in":
+        return True, "needs_sign_in"
+    if status in EXTERNAL_STATUSES:
+        return True, _first_external_text(run_output) or status
+    if status not in {"completed", "approval_required", "blocked_commit", "refused_unsafe_commit"}:
+        cause = _first_external_text(
+            {
+                "reason": run_output.get("reason"),
+                "errors": run_output.get("errors"),
+                "metadata": run_output.get("metadata"),
+            }
+        )
+        if cause:
+            return True, cause
+    return False, None
+
+
+def classify_row_disposition(run_output: dict[str, Any], *, passed: bool) -> tuple[bool, bool, str | None]:
+    """Classify externally caused rows separately from intentional commit-gate blocks."""
+    external, external_reason = final_external_disposition(run_output, passed=passed)
+    return external, _blocked_by_policy(run_output), external_reason
 
 
 def fallback_grade(task: dict[str, Any], error: BaseException) -> dict[str, Any]:
@@ -681,7 +975,7 @@ def make_row(
 ) -> dict[str, Any]:
     metrics = result_metrics(result)
     providers = provider_info(result, triager_model, leaf_model)
-    external, blocked = receipt_external_or_blocked(run_output)
+    external, blocked, external_reason = classify_row_disposition(run_output, passed=bool(grade.get("passed")))
     status = str(run_output.get("status") or ("harness_error" if harness_error else "failed")).lower()
     reasons = [str(reason) for reason in grade.get("reasons") or []]
     if harness_error is not None:
@@ -705,6 +999,7 @@ def make_row(
         "false_accept": bool(grade.get("false_accept")),
         "abstained": status in {"abstained", "not_found"},
         "external": external,
+        "external_reason": external_reason,
         "blocked": blocked,
         "wall_s": round(wall_s, 3),
         **metrics,
@@ -717,33 +1012,40 @@ def make_row(
     }
 
 
+def accepts_keyword(fn: Callable[..., Any], name: str) -> bool:
+    try:
+        parameters = inspect.signature(fn).parameters.values()
+    except (TypeError, ValueError):
+        return False
+    return any(param.kind == inspect.Parameter.VAR_KEYWORD or param.name == name for param in parameters)
+
+
 def execute_task(
     task: dict[str, Any],
     triage_fn: Callable[..., Any],
+    grade_fn: Callable[[dict[str, Any], dict[str, Any]], dict[str, Any]],
     *,
     triager_model: str,
     leaf_model: str,
     dry_run: bool,
+    max_wall_s: float,
 ) -> tuple[Any, dict[str, Any], dict[str, Any], float, BaseException | None]:
     started = time.perf_counter()
     result: Any = None
     harness_error: BaseException | None = None
+    kwargs: dict[str, Any] = {
+        "triager_model": triager_model,
+        "leaf_model": leaf_model,
+        "commit_approved": bool(task.get("commit_approved", False)),
+    }
+    if dry_run:
+        kwargs["task"] = task
+    if accepts_keyword(triage_fn, "max_time_s"):
+        kwargs["max_time_s"] = max_wall_s
+    elif accepts_keyword(triage_fn, "max_wall_s"):
+        kwargs["max_wall_s"] = max_wall_s
     try:
-        if dry_run:
-            result = triage_fn(
-                task["goal"],
-                triager_model=triager_model,
-                leaf_model=leaf_model,
-                commit_approved=bool(task.get("commit_approved", False)),
-                task=task,
-            )
-        else:
-            result = triage_fn(
-                task["goal"],
-                triager_model=triager_model,
-                leaf_model=leaf_model,
-                commit_approved=bool(task.get("commit_approved", False)),
-            )
+        result = triage_fn(task["goal"], **kwargs)
     except Exception as exc:  # noqa: BLE001 - every task crash becomes a failed row; the run continues
         harness_error = exc
     wall_s = time.perf_counter() - started
@@ -753,7 +1055,7 @@ def execute_task(
     else:
         run_output = {"status": "failed", "result": None, "receipts": [], "nav_log": [], "network_urls": []}
     try:
-        grade = grade_run(task, run_output)
+        grade = grade_fn(task, run_output)
     except Exception as exc:  # noqa: BLE001 - malformed harness output is a failed row, not a runner crash
         grade = fallback_grade(task, exc)
     return result, run_output, grade, wall_s, harness_error
@@ -771,25 +1073,93 @@ def import_real_triage() -> Callable[..., Any]:
     return triage
 
 
-def resume_key(row: dict[str, Any]) -> tuple[str, str]:
-    """Resume identity: a task is complete for a given triager model in this output file."""
-    return str(row.get("triager_model") or ""), str(row.get("task_id") or "")
+def resume_key(row: dict[str, Any]) -> tuple[bool, str, str]:
+    """Resume identity, including the dry-run bit as defense in depth behind metadata validation."""
+    return bool(row.get("dry_run")), str(row.get("triager_model") or ""), str(row.get("task_id") or "")
 
 
-def load_existing_rows(path: Path) -> list[dict[str, Any]]:
+def load_existing_output(path: Path) -> tuple[dict[str, Any] | None, list[dict[str, Any]], bool]:
+    """Read an existing JSONL as (metadata, task rows, had_content)."""
     if not path.exists():
-        return []
+        return None, [], False
+    metadata: dict[str, Any] | None = None
     rows: list[dict[str, Any]] = []
+    had_content = False
     for line_number, line in enumerate(path.read_text(encoding="utf-8").splitlines(), 1):
         if not line.strip():
             continue
+        had_content = True
         try:
             row = json.loads(line)
         except json.JSONDecodeError as exc:
             raise RuntimeError(f"cannot resume from malformed JSONL row {line_number} in {path}") from exc
-        if isinstance(row, dict):
+        if not isinstance(row, dict):
+            raise RuntimeError(f"cannot resume from non-object JSONL row {line_number} in {path}")
+        if row.get("row_type") == METADATA_ROW_TYPE:
+            if metadata is not None:
+                raise RuntimeError(f"duplicate run metadata row at line {line_number} in {path}")
+            if rows:
+                raise RuntimeError(f"run metadata row must be the first row in {path}")
+            metadata = row
+        else:
             rows.append(row)
-    return rows
+    return metadata, rows, had_content
+
+
+def load_existing_rows(path: Path) -> list[dict[str, Any]]:
+    """Backward-compatible accessor for task rows only (metadata rows are not task rows)."""
+    return load_existing_output(path)[1]
+
+
+def rows_dry_run_state(rows: list[dict[str, Any]]) -> bool | None:
+    """Return the batch's single dry-run state, refusing mixed or untagged task rows."""
+    states: set[bool] = set()
+    for row in rows:
+        value = row.get("dry_run")
+        if not isinstance(value, bool):
+            raise ValueError("task row is missing a boolean dry_run tag")
+        states.add(value)
+    if len(states) > 1:
+        raise ValueError("refusing to summarize a mixture of dry-run and live rows")
+    return next(iter(states)) if states else None
+
+
+def build_run_metadata(
+    *,
+    dry_run: bool,
+    triager_models: list[str],
+    leaf_model: str,
+    artifacts: dict[str, Any],
+    store_dirs: dict[str, Path],
+) -> dict[str, Any]:
+    """Exact run identity needed before a resume can trust prior rows or their store."""
+    return {
+        "row_type": METADATA_ROW_TYPE,
+        "metadata_version": METADATA_VERSION,
+        "dry_run": bool(dry_run),
+        "triager_models": list(triager_models),
+        "leaf_model": leaf_model,
+        "suite_sha256": artifacts["suite_sha256"],
+        "grader_sha256": artifacts["grader_sha256"],
+        "manifest_sha256": artifacts["manifest_sha256"],
+        "baseline_commit": BASELINE_COMMIT,
+        "store_dirs": {model: str(store_dirs[model]) for model in triager_models},
+    }
+
+
+def validate_resume_metadata(actual: dict[str, Any] | None, expected: dict[str, Any], path: Path) -> None:
+    if actual is None:
+        raise RuntimeError(f"refusing to resume {path}: missing trusted run metadata row")
+    if actual != expected:
+        keys = sorted(set(actual) | set(expected))
+        mismatches = [key for key in keys if actual.get(key) != expected.get(key)]
+        detail = ", ".join(mismatches) or "unknown"
+        raise RuntimeError(f"refusing to resume {path}: run metadata mismatch for {detail}")
+
+
+def model_work_dir(work_root: Path, model_index: int, triager_model: str, stamp: str) -> Path:
+    slug = re.sub(r"[^A-Za-z0-9_.-]+", "_", triager_model)[:80] or "model"
+    return (work_root / f"{model_index:02d}-{slug}-{stamp}").resolve()
 
 
 def drain_scriptgen_background(scriptgen: Any, timeout_s: float = 300.0) -> None:
@@ -812,25 +1182,47 @@ def execute_model_run(
     triager_model: str,
     leaf_model: str,
     args: argparse.Namespace,
+    grade_fn: Callable[[dict[str, Any], dict[str, Any]], dict[str, Any]],
     out_sink: Any,
-    work_root: Path,
-    model_index: int,
-    completed: set[tuple[str, str]],
+    model_work: Path,
+    seed_store: bool,
+    completed: set[tuple[bool, str, str]],
     triage_fn: Callable[..., Any] | None,
 ) -> tuple[list[dict[str, Any]], dict[str, Any]]:
-    stamp = datetime.now(timezone.utc).strftime("%Y%m%dT%H%M%S%fZ")
-    slug = re.sub(r"[^A-Za-z0-9_.-]+", "_", triager_model)[:80] or "model"
-    model_work = work_root / f"{model_index:02d}-{slug}-{stamp}"
     paths = make_run_paths(model_work)
     rows: list[dict[str, Any]] = []
+    if args.resume and not any((bool(args.dry_run), triager_model, task["id"]) not in completed for task in suite_tasks):
+        return rows, {
+            "sites": None,
+            "versions": None,
+            "active": None,
+            "source": "all selected rows already complete; store not opened",
+            "baseline_commit": BASELINE_COMMIT,
+            "work": str(paths["work"]),
+        }
 
     with isolated_atlas_environment(
         paths,
         ledger=args.ledger,
         cap_usd=args.cap_usd,
+        claude_ledger=args.claude_ledger,
+        claude_cap_usd=args.claude_cap_usd,
         include_runtime=not args.dry_run,
     ) as modules:
-        seed_info = seed_isolated_store(args.repo_root)
+        seed_marker = paths["work"] / "seed-complete.json"
+        if seed_store:
+            seed_info = seed_isolated_store(args.repo_root, BASELINE_COMMIT)
+            atomic_write_json(seed_marker, {"baseline_commit": BASELINE_COMMIT, "seeded": True})
+        else:
+            if not paths["db"].exists() or not seed_marker.exists():
+                raise RuntimeError(f"resume store is missing or incompletely seeded: {paths['work']}")
+            seed_info = {
+                "sites": None,
+                "versions": None,
+                "active": None,
+                "source": "resumed existing isolated store (not reseeded)",
+                "baseline_commit": BASELINE_COMMIT,
+            }
         seed_info["work"] = str(paths["work"])
         if args.dry_run:
             solve = triage_fn or fake_triage
@@ -838,17 +1230,17 @@ def execute_model_run(
             solve = triage_fn or import_real_triage()
 
         for task in suite_tasks:
-            key = (triager_model, task["id"])
-            # Rows written by this runner are scoped by triager model so a model matrix can resume
-            # correctly.  A row with no model metadata is treated as an older/plain JSONL wildcard.
-            if args.resume and (key in completed or ("", task["id"]) in completed):
+            key = (bool(args.dry_run), triager_model, task["id"])
+            if args.resume and key in completed:
                 continue
             result, run_output, grade, wall_s, harness_error = execute_task(
                 task,
                 solve,
+                grade_fn,
                 triager_model=triager_model,
                 leaf_model=leaf_model,
                 dry_run=args.dry_run,
+                max_wall_s=args.max_wall_s,
             )
             row = make_row(
                 task,
@@ -877,6 +1269,7 @@ def execute_model_run(
 
 
 def summarize_rows(rows: list[dict[str, Any]], *, triager_model: str, leaf_model: str) -> dict[str, Any]:
+    rows_dry_run_state(rows)
     total = len(rows)
     passed = sum(1 for row in rows if row.get("passed"))
     non_external = [row for row in rows if not row.get("external")]
@@ -940,6 +1333,16 @@ def validate_cap_usd(value: Any) -> float:
     return cap
 
 
+def validate_positive_finite(value: Any, option: str) -> float:
+    try:
+        number = float(value)
+    except (TypeError, ValueError) as exc:
+        raise ValueError(f"{option} must be a finite positive number") from exc
+    if not math.isfinite(number) or number <= 0:
+        raise ValueError(f"{option} must be a finite positive number")
+    return number
+
+
 def default_summary_path(out_path: Path) -> Path:
     return out_path.with_suffix(".summary.json")
 
@@ -953,10 +1356,24 @@ def atomic_write_json(path: Path, value: dict[str, Any]) -> None:
 
 def run_evaluation(args: argparse.Namespace, triage_fn: Callable[..., Any] | None = None) -> dict[str, Any]:
     """Run the selected locked suite and return the machine-readable summary."""
-    suite = load_locked_suite(args.suite_dir, args.lock_path)
+    suite_dir = Path(args.suite_dir).resolve()
+    lock_path = Path(args.lock_path).resolve()
+    if not args.dry_run and (suite_dir != HERE.resolve() or lock_path != LOCK_PATH.resolve()):
+        raise RuntimeError("live mode does not accept alternate suite or lock-manifest paths")
+
+    artifacts = load_verified_artifacts(suite_dir, lock_path)
+    suite = artifacts["suite"]
+    grade_fn = getattr(artifacts["grader"], "grade_run", None)
+    if not callable(grade_fn):
+        raise RunnerLockError("trusted grader module does not export a callable grade_run")
+
     args.cap_usd = validate_cap_usd(args.cap_usd)
+    args.claude_cap_usd = validate_positive_finite(args.claude_cap_usd, "--claude-cap-usd")
+    args.max_wall_s = validate_positive_finite(args.max_wall_s, "--max-wall-s")
     tasks = select_tasks(suite, args.tasks, args.model_compare)
-    triager_models = args.triager_model or [DEFAULT_TRIAGER_MODEL]
+    triager_models = list(args.triager_model or [DEFAULT_TRIAGER_MODEL])
+    if len(set(triager_models)) != len(triager_models):
+        raise ValueError("duplicate --triager-model values are not supported in one output file")
 
     work_root = Path(args.work).resolve() if args.work else Path(
         tempfile.mkdtemp(prefix="atlas-triager-eval-")
@@ -967,7 +1384,44 @@ def run_evaluation(args: argparse.Namespace, triage_fn: Callable[..., Any] | Non
 
     if out_path.exists() and not args.resume:
         raise RuntimeError(f"refusing to overwrite existing results JSONL {out_path}; use --resume or a new --out")
-    prior_rows = load_existing_rows(out_path) if args.resume else []
+
+    prior_metadata: dict[str, Any] | None = None
+    prior_rows: list[dict[str, Any]] = []
+    had_prior_content = False
+    if args.resume:
+        prior_metadata, prior_rows, had_prior_content = load_existing_output(out_path)
+
+    resumed_store = bool(args.resume and had_prior_content)
+    store_dirs: dict[str, Path] = {}
+    if resumed_store:
+        raw_store_dirs = prior_metadata.get("store_dirs") if prior_metadata else None
+        if not isinstance(raw_store_dirs, dict):
+            raw_store_dirs = {}
+        for triager_model in triager_models:
+            raw_dir = raw_store_dirs.get(triager_model)
+            store_dirs[triager_model] = (
+                Path(str(raw_dir)).resolve() if raw_dir else Path("__missing_resume_store__")
+            )
+    else:
+        stamp = datetime.now(timezone.utc).strftime("%Y%m%dT%H%M%S%fZ")
+        store_dirs = {
+            triager_model: model_work_dir(work_root, model_index, triager_model, stamp)
+            for model_index, triager_model in enumerate(triager_models)
+        }
+
+    metadata = build_run_metadata(
+        dry_run=bool(args.dry_run),
+        triager_models=triager_models,
+        leaf_model=args.leaf_model,
+        artifacts=artifacts,
+        store_dirs=store_dirs,
+    )
+    if resumed_store:
+        validate_resume_metadata(prior_metadata, metadata, out_path)
+        prior_state = rows_dry_run_state(prior_rows)
+        if prior_state is not None and prior_state is not bool(args.dry_run):
+            raise RuntimeError(f"refusing to resume {out_path}: task rows have the opposite dry_run tag")
+
     completed = {resume_key(row) for row in prior_rows}
     out_path.parent.mkdir(parents=True, exist_ok=True)
 
@@ -975,29 +1429,36 @@ def run_evaluation(args: argparse.Namespace, triage_fn: Callable[..., Any] | Non
     seed_info: dict[str, Any] = {}
     started = time.perf_counter()
     with out_path.open("a", encoding="utf-8") as out_sink:
+        if not resumed_store:
+            out_sink.write(json.dumps(json_safe(metadata), ensure_ascii=False, separators=(",", ":")) + "\n")
+            out_sink.flush()
         for model_index, triager_model in enumerate(triager_models):
             model_rows, seed_info[triager_model] = execute_model_run(
                 tasks,
                 triager_model=triager_model,
                 leaf_model=args.leaf_model,
                 args=args,
+                grade_fn=grade_fn,
                 out_sink=out_sink,
-                work_root=work_root,
-                model_index=model_index,
+                model_work=store_dirs[triager_model],
+                seed_store=not resumed_store,
                 completed=completed,
                 triage_fn=triage_fn,
             )
             new_rows.extend(model_rows)
 
     all_rows = prior_rows + new_rows
+    batch_state = rows_dry_run_state(all_rows)
+    if batch_state is not None and batch_state is not bool(args.dry_run):
+        raise RuntimeError("refusing to summarize rows whose dry_run tags do not match this invocation")
     selected_ids = {task["id"] for task in tasks}
     model_summaries: dict[str, Any] = {}
     for triager_model in triager_models:
         rows_for_model: list[dict[str, Any]] = []
-        seen_keys: set[tuple[str, str]] = set()
+        seen_keys: set[tuple[bool, str, str]] = set()
         for row in all_rows:
             key = resume_key(row)
-            if key[0] != triager_model or row.get("task_id") not in selected_ids or key in seen_keys:
+            if key[1] != triager_model or row.get("task_id") not in selected_ids or key in seen_keys:
                 continue
             seen_keys.add(key)
             rows_for_model.append(row)
@@ -1022,8 +1483,14 @@ def run_evaluation(args: argparse.Namespace, triage_fn: Callable[..., Any] | Non
         "results_jsonl": str(out_path),
         "summary_json": str(summary_path),
         "work_root": str(work_root),
+        "store_dirs": {model: str(path) for model, path in store_dirs.items()},
         "ledger": str(Path(args.ledger)),
         "cap_usd": args.cap_usd,
+        "claude_ledger": str(Path(args.claude_ledger)),
+        "claude_cap_usd": args.claude_cap_usd,
+        "max_wall_s": args.max_wall_s,
+        "baseline_commit": BASELINE_COMMIT,
+        "run_metadata": metadata,
         "resume": bool(args.resume),
         "rows_written_this_invocation": len(new_rows),
         "runner_wall_s": round(time.perf_counter() - started, 3),
@@ -1046,13 +1513,21 @@ def parser() -> argparse.ArgumentParser:
         help=f"triager model spec; repeat for model comparison (default: {DEFAULT_TRIAGER_MODEL})",
     )
     ap.add_argument("--leaf-model", default=DEFAULT_LEAF_MODEL, help=f"leaf model spec (default: {DEFAULT_LEAF_MODEL})")
+    ap.add_argument("--max-wall-s", type=float, default=300.0, help="per-task wall budget passed to triage (default: 300)")
     ap.add_argument("--out", default="", help="results JSONL path (default: <work>/results.jsonl)")
     ap.add_argument("--summary", default="", help="summary JSON path (default: <out stem>.summary.json)")
-    ap.add_argument("--resume", action="store_true", help="skip task ids already present for the same triager model in --out")
+    ap.add_argument("--resume", action="store_true", help="resume only when all run metadata matches exactly")
     ap.add_argument("--dry-run", action="store_true", help="use a fake offline triage function; no network or model calls")
     ap.add_argument("--work", default="", help="parent directory for isolated per-model stores (default: fresh temp dir)")
     ap.add_argument("--ledger", default=str(DEFAULT_LEDGER), help="run-specific OpenAI ledger path")
     ap.add_argument("--cap-usd", type=float, default=MAX_CAP_USD, help="OpenAI run cap; must be in (0, 25]")
+    ap.add_argument("--claude-ledger", default=str(DEFAULT_CLAUDE_LEDGER), help="run-specific Claude ledger path")
+    ap.add_argument(
+        "--claude-cap-usd",
+        type=float,
+        default=DEFAULT_CLAUDE_CAP_USD,
+        help=f"Claude subscription ledger cap (default: {DEFAULT_CLAUDE_CAP_USD:.0f})",
+    )
     # Test hooks: production use should leave both at the locked files beside this runner.
     ap.add_argument("--suite-dir", default=str(HERE), help=argparse.SUPPRESS)
     ap.add_argument("--lock-path", default=str(LOCK_PATH), help=argparse.SUPPRESS)
