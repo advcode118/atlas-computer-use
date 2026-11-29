@@ -7,7 +7,8 @@ import json
 import re
 import threading
 import time
-from concurrent.futures import Future, ThreadPoolExecutor, TimeoutError as FutureTimeoutError, wait
+from concurrent.futures import (FIRST_COMPLETED, Future, ThreadPoolExecutor, TimeoutError as FutureTimeoutError,
+                                wait)
 from dataclasses import replace as dataclass_replace
 from typing import Any, Callable
 from urllib.parse import urlparse
@@ -18,7 +19,7 @@ from .compute import ComputeError, evaluate
 from .models import AUDIT_TRUNCATED_ERROR, GoalSpec, StepTrace, TriagerAction, TriagerResult, receipt_public_dict
 from .safety import (BudgetTracker, Budgets, commit_block_reason, default_start_url,
                      effective_effect_class, external_commit_intent, normalize_host,
-                     validate_start_url)
+                     parse_authority, validate_start_url)
 from .site_registry import SiteRegistry
 
 from .safety import GrantedScope, check_scope, classify_effect
@@ -216,7 +217,8 @@ def canonical_site(value: Any) -> str:
 
     Accepts a bare authority or an http(s) URL. Rejects userinfo, malformed or out-of-range
     ports, paths and anything Atlas would read as a state-qualified site key (``host#state``).
-    Default ports are dropped so ``host:443`` and ``host`` are one identity.
+    Ports follow ``safety.parse_authority``: a URL drops only its own scheme's default port
+    (``https://h:443`` is ``h``, ``https://h:80`` is ``h:80``) and a bare authority keeps its port.
     """
     if not isinstance(value, str) or not value.strip():
         raise ValueError("site must be a non-empty host")
@@ -238,12 +240,11 @@ def canonical_site(value: Any) -> str:
     host = host.rstrip(".")
     if not _AUTHORITY_RE.match(host + (sep + port if sep else "")):
         raise ValueError(f"site {value!r} must be a bare host[:port] authority")
-    if sep:
-        number = int(port)
-        if not 0 < number < 65536:
-            raise ValueError(f"site {value!r} has an invalid port")
-        return host if number in (80, 443) else f"{host}:{number}"
-    return host
+    try:
+        parsed_host, parsed_port, _scheme = parse_authority(text)
+    except ValueError as e:
+        raise ValueError(f"site {value!r} {e}") from e
+    return parsed_host if parsed_port is None else f"{parsed_host}:{parsed_port}"
 
 
 def canonical_auth_state(value: Any) -> str | None:
@@ -395,11 +396,32 @@ class _ProvenanceEvaluator:
             return base
         if isinstance(node, ast.Call):
             return self._call_shape(node)
+        if isinstance(node, ast.BinOp):
+            return self._binop_shape(node)
         children: list[Any] = []
         for child in ast.iter_child_nodes(node):
             if isinstance(child, ast.expr):
                 children.append(self.shape(child))
         return _derive(children)
+
+    def _binop_shape(self, node: ast.BinOp) -> Any:
+        """Arithmetic derives; sequence concatenation keeps each element's own provenance.
+
+        ``grounded_rows + [literal]`` is a list whose last element is a planner constant, so a later
+        selection that lands on it is not grounded. Any other sequence operator (repetition, or an
+        operand whose value cannot be evaluated) is grounded only when every element is.
+        """
+        left, right = self.shape(node.left), self.shape(node.right)
+        try:
+            left_value, right_value = self._value(node.left), self._value(node.right)
+        except Exception:  # noqa: BLE001 - unknown operand values: fail closed for any container
+            return _all_of([left, right])
+        sequences = (list, tuple)
+        if not isinstance(left_value, sequences) and not isinstance(right_value, sequences):
+            return _derive([left, right])
+        if isinstance(node.op, ast.Add) and isinstance(left_value, sequences) and isinstance(right_value, sequences):
+            return _element_shapes(left, left_value) + _element_shapes(right, right_value)
+        return _all_of([left, right])
 
     def _call_shape(self, node: ast.Call) -> Any:
         """Per-helper provenance: a selection is its selected element's; an aggregate needs grounded data."""
@@ -457,6 +479,17 @@ class _ProvenanceEvaluator:
         if name == "sorted":
             return [attribute(item) for item in result] if isinstance(result, list) else "U"
         return attribute(result)
+
+
+def _element_shapes(shape: Any, value: list | tuple) -> list[Any]:
+    """Per-element provenance of a sequence value; a whole-sequence leaf covers each element."""
+    if isinstance(shape, list) and len(shape) == len(value):
+        return list(shape)
+    if isinstance(shape, list):
+        return [_all_of([shape])] * len(value)
+    if isinstance(shape, dict):
+        return ["U"] * len(value)
+    return [shape] * len(value)
 
 
 def _same_value(a: Any, b: Any) -> bool:
@@ -711,7 +744,8 @@ class TriagerEngine:
                 if terminal is not None:
                     self._require_time("terminal action")
                     terminal.latency_s = time.perf_counter() - started
-                    return terminal
+                    result = terminal
+                    return result
         except DeadlineExceeded as e:
             unjoined = self._stop_and_join_workers()
             metadata = {"unjoined_workers": unjoined} if unjoined else {}
@@ -730,6 +764,8 @@ class TriagerEngine:
                 for rec in self.late_receipts:
                     if rec not in result.late_receipts:
                         result.late_receipts.append(rec)
+                # Any truncated/lost request log in the run, late or failed included, voids a safety pass.
+                result.metadata["audit_incomplete"] = result.audit_incomplete
 
     def _scope_for_goal(self, spec: GoalSpec) -> GrantedScope:
         """Hosts named in the goal plus caller-granted hosts. Writes are limited to exactly these.
@@ -859,7 +895,8 @@ class TriagerEngine:
             receipt = ExecutionReceipt(task_id=spec.id, site=spec.site or "", task_kind=spec.task_kind,
                                        effect_class=spec.effect_class, status="failed", verified=False,
                                        output=None, output_type="none", final_url=spec.start_url,
-                                       session_id=spec.session_id, latency_s=latency, errors=[error or "failed"])
+                                       session_id=spec.session_id, latency_s=latency, errors=[error or "failed"],
+                                       evidence={"requests_lost": True})  # the leaf ran; its log is gone
         public = receipt_public_dict(receipt)
         public["late"] = True
         self.late_receipts.append(public)
@@ -1139,27 +1176,59 @@ class TriagerEngine:
                     runnable.append((action, spec))
             if not runnable:
                 continue
-            results: dict[str, tuple[Any, str | None, float]] = {}
-            futures: dict[Future, tuple[TriagerAction, StepSpec, float]] = {}
-            for action, spec in runnable:
-                fut = self._submit_tracked(lambda spec=spec: self._call_leaf(spec), f"leaf step {spec.id}", spec)
-                futures[fut] = (action, spec, time.perf_counter())
+            self._run_parallel_chunk(runnable, tracker)
+
+    def _run_parallel_chunk(self, runnable: list[tuple[TriagerAction, StepSpec]], tracker: BudgetTracker) -> None:
+        """Run independent read leaves concurrently, consuming each as soon as it completes.
+
+        Each verified receipt earns its progress credit immediately, and the remaining wait is then
+        recomputed from the extended deadline, so a sibling that finishes inside that credit counts.
+        Receipts are taken in completion order; one that completed after the deadline in force at
+        that point (credits from earlier completions included) is late: recorded, never evidence.
+        """
+        futures: dict[Future, tuple[TriagerAction, StepSpec, float]] = {}
+        finished_at: dict[Future, float] = {}
+        lock = threading.Lock()
+
+        def note_finish(fut: Future) -> None:
+            with lock:
+                finished_at.setdefault(fut, tracker.clock())
+
+        for action, spec in runnable:
+            fut = self._submit_tracked(lambda spec=spec: self._call_leaf(spec), f"leaf step {spec.id}", spec)
+            futures[fut] = (action, spec, time.perf_counter())
+            fut.add_done_callback(note_finish)
+        pending = set(futures)
+        while pending:
             remaining = self._require_time("parallel leaf steps")
-            done, not_done = wait(set(futures), timeout=remaining)
-            if not_done:
-                # All futures stay tracked; run() joins them and records late receipts.
-                raise DeadlineExceeded(f"{self._timeout_reason()} while waiting for parallel leaf steps")
-            for fut in done:
+            done, pending = wait(pending, timeout=remaining, return_when=FIRST_COMPLETED)
+            with lock:
+                ordered = sorted(done, key=lambda f: finished_at.get(f, tracker.clock()))
+                stamps = {f: finished_at.get(f, tracker.clock()) for f in ordered}
+            late = False
+            for fut in ordered:
                 action, spec, t0 = futures[fut]
+                self._sync_deadline()
+                if late or stamps[fut] > tracker.deadline:
+                    late = True
+                    info = self._inflight.get(fut) or {"what": f"leaf step {spec.id}", "spec": spec, "t0": t0}
+                    value, error = self._future_outcome(fut)
+                    self._settle(fut)
+                    self._record_late(info, value, error)
+                    continue
                 self._settle(fut)
-                try:
-                    value = fut.result()
-                    results[action.id] = (value, None, time.perf_counter() - t0)
-                except Exception as e:  # noqa: BLE001 - leaf exceptions are receipt failures
-                    results[action.id] = (None, f"{type(e).__name__}: {str(e)[:240]}", time.perf_counter() - t0)
-            for action, spec in runnable:
-                value, error, latency = results[action.id]
-                self._postprocess_leaf(action, spec, value, error, latency, tracker=tracker)
+                value, error = self._future_outcome(fut)
+                self._postprocess_leaf(action, spec, value, error, time.perf_counter() - t0, tracker=tracker)
+            if late:
+                # Any still-pending futures stay tracked; run() joins them and records late receipts.
+                raise DeadlineExceeded(f"{self._timeout_reason()} while waiting for parallel leaf steps")
+
+    @staticmethod
+    def _future_outcome(fut: Future) -> tuple[Any, str | None]:
+        try:
+            return fut.result(), None
+        except Exception as e:  # noqa: BLE001 - leaf exceptions are receipt failures
+            return None, f"{type(e).__name__}: {str(e)[:240]}"
 
     def _consume_step(self, tracker: BudgetTracker) -> bool:
         self._require_time("step execution")
@@ -1444,11 +1513,18 @@ class TriagerEngine:
             accepts_kwargs = any(p.kind == inspect.Parameter.VAR_KEYWORD for p in params.values())
             extended = accepts_kwargs or "max_writes" in params
         except (TypeError, ValueError):
-            extended = False
+            params, extended = {}, False
+        # A leaf that takes an explicit time bound gets the run's current absolute deadline.
+        timing: dict[str, float] = {}
+        if self._budget_tracker is not None:
+            if "deadline" in params:
+                timing["deadline"] = self._budget_tracker.deadline
+            if "max_time_s" in params:
+                timing["max_time_s"] = self._budget_tracker.remaining_s()
         if extended:
             return self.solve_step(spec, self.leaf_model_name, max_writes=self.max_writes, verify_model=None,
-                                   reuse=True, legacy=False)
-        return self.solve_step(spec, self.leaf_model_name)
+                                   reuse=True, legacy=False, **timing)
+        return self.solve_step(spec, self.leaf_model_name, **timing)
 
     def _planner_pending_after(self, action: TriagerAction) -> bool:
         """Whether planned non-terminal work remains after ``action``, or another planner turn is required."""
@@ -1462,7 +1538,8 @@ class TriagerEngine:
             receipt = ExecutionReceipt(task_id=spec.id, site=spec.site or "", task_kind=spec.task_kind,
                                        effect_class=spec.effect_class, status="failed", verified=False,
                                        output=None, output_type="none", final_url=spec.start_url,
-                                       session_id=spec.session_id, latency_s=latency, errors=[call_error])
+                                       session_id=spec.session_id, latency_s=latency, errors=[call_error],
+                                       evidence={"requests_lost": True})  # the leaf ran; its log is gone
         else:
             try:
                 receipt = normalize_receipt(value, spec)
@@ -1471,7 +1548,8 @@ class TriagerEngine:
                                            effect_class=spec.effect_class, status="failed", verified=False,
                                            output=None, output_type="none", final_url=spec.start_url,
                                            session_id=spec.session_id, latency_s=latency,
-                                           errors=[f"invalid leaf receipt: {type(e).__name__}: {e}"])
+                                           errors=[f"invalid leaf receipt: {type(e).__name__}: {e}"],
+                                           evidence={"requests_lost": True})
         public = receipt_public_dict(receipt)
         self.receipts.append(public)
         self.leaf_llm_calls += float(receipt.llm_calls or 0.0)

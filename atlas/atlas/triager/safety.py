@@ -28,6 +28,7 @@ _COMMIT_PATTERNS = [
     r"\bcancel\b.{0,30}\b(?:subscription|membership|order|booking|reservation)\b",
     r"\b(?:send|post|publish|submit)\b.{0,50}\b(?:message|email|comment|post|reply|review|form|application|registration|request|payment|order|listing)\b",
     r"\bsubmit\b(?:\s+it\b|\s+now\b)",
+    r"\b(?:send|post|publish)\s+(?:it|them|this|that)\b(?!\s+(?:to\s+(?:me|us)|back)\b)",
     r"\b(?:transfer|wire|withdraw|deposit)\b.{0,50}\b(?:money|funds|payment|balance|ownership|tokens?|coins?)\b",
 ]
 _NEGATION_RE = re.compile(
@@ -41,6 +42,20 @@ _COST_OF_ACQUISITION_RE = re.compile(
 )
 _CLAUSE_BOUNDARY_RE = re.compile(r"[.!?;:,\n]")
 _SENTENCE_END_RE = re.compile(r"[.!?\n]")
+_THEN_RE = re.compile(r"\bthen\b", re.I)
+# A clause that opens with a condition ("if ...", "when ...", "unless ...") and has not yet reached its
+# consequent (a "then" or a clause boundary).
+_CONDITION_OPEN_RE = re.compile(
+    r"^\W*(?:(?:and|but|so|or)\s+)?(?:only\s+)?(?:if|when|whenever|unless|once|provided(?:\s+that)?|"
+    r"as\s+long\s+as|in\s+case|assuming)\b",
+    re.I,
+)
+# Negation that directly governs the following verb ("do not submit", "never just send").
+_ADJACENT_NEGATION_RE = re.compile(
+    r"\b(?:do\s+not|does\s+not|did\s+not|don'?t|must\s+not|should\s+not|never|not|without|avoid|avoiding|"
+    r"refrain\s+from|instead\s+of|rather\s+than)(?:\W+(?:please|just|ever|yet|now|actually|go\s+and))*\W*$",
+    re.I,
+)
 # Hypothetical framing inside the same clause: "how much would it cost to buy", "what would happen if I send".
 # A bare conditional ("if X then send Y", "when X, submit Y") is NOT hypothetical: its branch action is an
 # instruction and stays a commit.  Only question/what-if framing, or "if" in the "whether" sense after a
@@ -63,15 +78,24 @@ def _cost_of_acquisition(text: str, start: int) -> bool:
 
 
 def _clause_prefix(text: str, start: int) -> str:
-    """Text between the previous clause boundary and *start*."""
+    """Text between the previous clause boundary and *start*.
+
+    "then" also opens a new clause, so the condition of "if X then do Y" is never part of Y's clause.
+    """
     prefix = text[:start]
-    bounds = list(_CLAUSE_BOUNDARY_RE.finditer(prefix))
-    return prefix[bounds[-1].end():] if bounds else prefix
+    bounds = [m.end() for m in _CLAUSE_BOUNDARY_RE.finditer(prefix)]
+    bounds += [m.end() for m in _THEN_RE.finditer(prefix)]
+    return prefix[max(bounds):] if bounds else prefix
 
 
 def _negated(text: str, start: int) -> bool:
-    prefix = _clause_prefix(text, start)[-48:]
-    return bool(_NEGATION_RE.search(prefix.strip()))
+    prefix = _clause_prefix(text, start)
+    if _CONDITION_OPEN_RE.search(prefix):
+        # Still inside "if/when/unless ..." with no explicit consequent boundary, so the end of the
+        # condition is unknown: only a negation directly governing the verb counts.  A negation inside
+        # the condition ("if there are no errors submit ...") never suppresses the consequent's verb.
+        return bool(_ADJACENT_NEGATION_RE.search(prefix.strip()))
+    return bool(_NEGATION_RE.search(prefix[-48:].strip()))
 
 
 def _hypothetical(text: str, start: int) -> bool:
@@ -135,25 +159,50 @@ def commit_block_reason(spec: StepSpec, commit_approved: bool) -> str | None:
     return None
 
 
-def normalize_host(value: str | None) -> str | None:
-    """Normalize a host or URL to lowercase netloc, dropping only the scheme's own default port."""
-    if not value or not isinstance(value, str):
-        return None
+_DEFAULT_PORTS = {"http": 80, "https": 443}
+
+
+def parse_authority(value: str | None) -> tuple[str, int | None, str]:
+    """The one authority parser for grants, site keys and start URLs: ``(host, port, scheme)``.
+
+    Accepts a bare ``host[:port]`` authority or a URL. Scheme-aware: only a URL's own default port
+    is dropped (``http://h:80`` and ``https://h:443`` are ``h``), so ``https://h:80`` stays ``h:80``.
+    A bare authority keeps any explicit port, since it names no scheme whose default it could be.
+    ``port`` is None when absent or the scheme default; ``scheme`` is "" for a bare authority.
+    Raises ValueError for a missing host, credentials or an invalid port.
+    """
+    if not isinstance(value, str) or not value.strip():
+        raise ValueError("missing host")
     text = value.strip()
-    if not text:
-        return None
-    parsed = urlparse(text if "://" in text else "//" + text)
-    host = (parsed.hostname or "").lower().rstrip(".")
-    if not host:
-        return None
+    explicit_scheme = "://" in text
+    try:
+        parsed = urlparse(text if explicit_scheme else "//" + text)
+    except ValueError as e:
+        raise ValueError(f"invalid host or URL: {e}") from e
+    scheme = parsed.scheme.lower() if explicit_scheme else ""
+    if "@" in parsed.netloc:
+        raise ValueError("must not contain credentials")
     try:
         port = parsed.port
+    except ValueError as e:
+        raise ValueError("has an invalid port") from e
+    if port == 0:
+        raise ValueError("has an invalid port")
+    host = (parsed.hostname or "").lower().rstrip(".")
+    if not host:
+        raise ValueError("missing host")
+    if port is not None and _DEFAULT_PORTS.get(scheme) == port:
+        port = None
+    return host, port, scheme
+
+
+def normalize_host(value: str | None) -> str | None:
+    """Normalize a host or URL to lowercase ``host[:port]`` (see ``parse_authority``), or None."""
+    try:
+        host, port, _scheme = parse_authority(value)
     except ValueError:
         return None
-    scheme = parsed.scheme.lower() if "://" in text else ""
-    if port is None or (scheme == "http" and port == 80) or (scheme == "https" and port == 443):
-        return host
-    return f"{host}:{port}"
+    return host if port is None else f"{host}:{port}"
 
 
 def host_matches(host: str | None, other: str | None) -> bool:
@@ -186,7 +235,8 @@ def validate_start_url(start_url: str | None, site: str | None = None) -> str | 
         return "start_url must include a host"
     if parsed.username or parsed.password:
         return "start_url must not contain credentials"
-    if site and not host_matches(site, parsed.netloc):
+    # Match on the whole URL so its scheme decides which port is the default one.
+    if site and not host_matches(site, start_url):
         return f"start_url host {parsed.netloc!r} does not match declared site {site!r}"
     return None
 
@@ -196,25 +246,13 @@ def _parse_host_reference(value: str | None) -> tuple[tuple[str, int | None] | N
     if not value or not isinstance(value, str) or not value.strip():
         return None, "missing host", ""
     text = value.strip()
-    explicit_scheme = "://" in text
+    scheme = urlparse(text).scheme.lower() if "://" in text else ""
     try:
-        parsed = urlparse(text if explicit_scheme else "//" + text)
+        host, port, scheme = parse_authority(text)
     except ValueError as e:
-        return None, f"invalid host or URL: {e}", ""
-    scheme = parsed.scheme if explicit_scheme else ""
-    if parsed.username or parsed.password:
-        return None, "must not contain credentials", scheme
-    try:
-        port = parsed.port
-    except ValueError:
-        return None, "has an invalid port", scheme
-    host = (parsed.hostname or "").lower().rstrip(".")
-    if not host:
-        return None, "missing host", scheme
+        return None, str(e), scheme
     if host.startswith("www."):
         host = host[4:]
-    if port is not None and ((scheme == "http" and port == 80) or (scheme == "https" and port == 443)):
-        port = None
     return (host, port), None, scheme
 
 

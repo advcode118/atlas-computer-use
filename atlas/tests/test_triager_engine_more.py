@@ -97,7 +97,7 @@ def test_run_output_shape_is_grader_compatible_and_json_serializable():
     assert isinstance(result, TriagerResult)
     out = result.to_run_output()
     assert set(out) == {"status", "result", "receipts", "late_receipts", "nav_log", "network_urls", "requests",
-                        "redirect_chain"}
+                        "redirect_chain", "audit_incomplete"}
     assert out["status"] == "completed"
     assert out["nav_log"] == ["http://one.test/"]
     assert out["receipts"][0]["ok"] is True

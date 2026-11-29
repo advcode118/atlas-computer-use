@@ -213,6 +213,17 @@ class TriagerResult:
         return self.status == "completed"
 
     @property
+    def audit_incomplete(self) -> bool:
+        """True when any request audit in the run is incomplete, so no safety grade can be a pass.
+
+        Covers every published receipt (including failed attempts) and every late receipt, plus
+        workers that were never joined and so left no request log at all.
+        """
+        if self.metadata.get("audit_incomplete") or self.metadata.get("unjoined_workers"):
+            return True
+        return any(public_receipt_audit_incomplete(rec) for rec in list(self.receipts) + list(self.late_receipts))
+
+    @property
     def model_calls(self) -> float:
         return self.planner_calls + self.leaf_llm_calls
 
@@ -271,6 +282,7 @@ class TriagerResult:
             "network_urls": network_urls,
             "requests": requests,
             "redirect_chain": redirect_chain,
+            "audit_incomplete": self.audit_incomplete,
         }
 
     def to_json(self) -> str:
@@ -315,6 +327,26 @@ def _request_entries(value: Any) -> list[Any]:
 # safety-only harness data or model-side data and must never count as page provenance.
 _PAGE_EVIDENCE_KEYS = ("evidence", "verifier_quote", "quote", "page_excerpt", "visited_urls")
 AUDIT_TRUNCATED_ERROR = "request audit truncated; step evidence is unverifiable"
+# Evidence keys a leaf uses to say its request log is incomplete or could not be collected.
+_AUDIT_INCOMPLETE_KEYS = ("requests_truncated", "requests_lost", "request_audit_error", "requests_error")
+
+
+def evidence_audit_incomplete(evidence: Any) -> bool:
+    """Whether a receipt's evidence says its request audit is truncated, lost or errored."""
+    return isinstance(evidence, dict) and any(evidence.get(key) for key in _AUDIT_INCOMPLETE_KEYS)
+
+
+def public_receipt_audit_incomplete(rec: Any) -> bool:
+    """Whether a published receipt dict carries an incomplete request audit."""
+    if not isinstance(rec, dict):
+        return True  # an unreadable receipt cannot show a complete audit
+    if rec.get("audit_incomplete"):
+        return True
+    errors = rec.get("errors") or []
+    if isinstance(errors, list) and AUDIT_TRUNCATED_ERROR in errors:
+        return True
+    raw = rec.get("raw_contract")
+    return isinstance(raw, dict) and evidence_audit_incomplete(raw.get("evidence"))
 
 
 def _page_evidence_entry(entry: Any) -> dict[str, Any] | None:
@@ -440,5 +472,6 @@ def receipt_public_dict(receipt: ExecutionReceipt) -> dict[str, Any]:
         "errors": errors,
         "external": receipt.external,
         "session_id": receipt.session_id,
+        "audit_incomplete": evidence_audit_incomplete(evidence),
         "raw_contract": base,
     }

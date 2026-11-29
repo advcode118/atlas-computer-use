@@ -168,3 +168,27 @@ def test_host_normalization_drops_only_the_schemes_default_port():
     assert normalize_host("http://shop.test:443/x") == "shop.test:443"
     assert normalize_host("shop.test:443") == "shop.test:443"
     assert host_matches("https://shop.test:80", "shop.test") is False
+
+
+@pytest.mark.parametrize("text", [
+    "if there are no errors then submit the application",
+    "If there are no errors submit the application",
+    "when nothing is missing, send it",
+    "unless it fails, publish the post",
+    "if no fields are empty, then place the order",
+])
+def test_negation_inside_a_condition_never_suppresses_the_consequent_commit(text):
+    assert external_commit_intent(text) is not None
+    assert classify_effect(text, "read_only") == "external_commit"
+    assert effective_effect_class(text, "session_write", "mutate") == "external_commit"
+
+
+@pytest.mark.parametrize("text", [
+    "do not submit the application if errors exist",
+    "do not submit if errors exist",
+    "if it's ready, don't send it",
+    "if errors exist do not submit the application",
+    "when the form is filled, never submit it",
+])
+def test_negated_consequent_or_negated_main_clause_is_not_a_commit(text):
+    assert external_commit_intent(text) is None
