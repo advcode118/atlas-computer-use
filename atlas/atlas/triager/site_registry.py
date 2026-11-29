@@ -145,20 +145,7 @@ class SiteRegistry:
             return out
         seed = start_url or default_start_url(key)
         try:
-            if existing.mapped and stale and self.mapper is not None:
-                # Injected mappers can intentionally re-map a host whose active map evidence says is stale.
-                # The stock automap entry point is conservative and reuses an active map; do not bypass it
-                # unless the caller supplied a remap-capable mapper for this run.
-                result = self.mapper(key)
-                m = store.get(key)
-                info = {"mapped": bool(m), "external": None, "error": None if m else "stale re-map produced no active map",
-                        "cost": float((result or {}).get("cost", 0.0)) if isinstance(result, dict) else 0.0,
-                        "stale_refresh": True}
-            else:
-                m, info = automap.ensure_map(key, seed, mapper=self.mapper, log=log)
-                if existing.mapped and stale:
-                    info = dict(info or {})
-                    info["stale_refresh"] = "reused_active_map; stock automap does not force re-mapping"
+            m, info = automap.ensure_map(key, seed, mapper=self.mapper, log=log, force=bool(stale))
         except Exception as e:  # noqa: BLE001 - mapping failure must become evidence, not a crash
             m, info = None, {"mapped": False, "external": None,
                              "error": f"mapping failed: {type(e).__name__}: {str(e)[:200]}", "cost": 0.0}

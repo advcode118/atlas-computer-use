@@ -84,3 +84,24 @@ def test_ensure_map_runs_once_per_host_and_caches_failure(monkeypatch):
     assert first == second
     assert len(calls) == 1
     assert first[1]["error"] == "no usable map"
+
+
+def test_ensure_map_stale_forces_automap_refresh(monkeypatch):
+    m = _map()
+    monkeypatch.setattr(store, "get", lambda site, version=None: m if site == "example.test" else None)
+    monkeypatch.setattr(store, "shapes_for", lambda site: [])
+    monkeypatch.setattr(store, "all_indexed", lambda: [])
+    calls = []
+
+    def fake_ensure(site, start_url, **kwargs):
+        calls.append((site, start_url, kwargs))
+        return m, {"mapped": True, "external": None, "error": None, "cost": 0.0, "forced": True,
+                   "new_active_map": True}
+
+    monkeypatch.setattr(automap, "ensure_map", fake_ensure)
+    reg = SiteRegistry()
+    got, info = reg.ensure_map("example.test", "http://example.test/", stale=True)
+    assert got is m
+    assert info["forced"] is True
+    assert info["new_active_map"] is True
+    assert calls[0][2]["force"] is True

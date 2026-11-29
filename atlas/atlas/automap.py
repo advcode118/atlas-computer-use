@@ -200,25 +200,29 @@ def _crawl_has_ok_page(site: str, start_url: str | None = None) -> bool:
 
 
 def ensure_map(site: str, start_url: str | None, mapper=None, log=lambda *a: None,
-               allow_mutating_seed: bool = False) -> tuple[dict | None, dict]:
+               allow_mutating_seed: bool = False, force: bool = False) -> tuple[dict | None, dict]:
     """(active map or None, info). info: {"mapped": bool, "external": reason|None, "error": str|None, "cost": $}.
     start_url is probed and may be crawled before the task runs, so callers must pass only a URL they know is safe
     to load read-only. A mutation-bearing URL must not be passed merely because loading it is the task's action;
-    allow_mutating_seed is an explicit escape hatch for callers that intentionally accept that side effect."""
+    allow_mutating_seed is an explicit escape hatch for callers that intentionally accept that side effect.
+    force=True attempts a fresh map even when an active map exists; callers use it only with staleness evidence."""
     info = {"mapped": False, "external": None, "error": None, "cost": 0.0}
     m = store.get(site)
-    if m or not ON() or not start_url:
+    if (m and not force) or not ON() or not start_url:
         if not m:
             info["error"] = "no active map" + ("" if start_url else " and no start URL")
         return m, info
+    if force:
+        info["forced"] = True
+        info["previous_map_version"] = m.get("version") if isinstance(m, dict) else None
     if auth.split(site)[1] != auth.ANON:  # never crawl a signed-in key without its sign-in, logout guard and deny list
         info["error"] = f"no active map for signed-in key {site}: automap maps anonymous sites only (map this login state first)"
         return None, info
     with _GUARD:
         lock = _LOCKS.setdefault(site, threading.Lock())
     with lock:
-        m = store.get(site)  # another task mapped it while this one waited
-        if m:
+        m = store.get(site)  # another task mapped (or force-remapped) it while this one waited
+        if m and (not force or not isinstance(m, dict) or m.get("version") != info.get("previous_map_version")):
             return m, info
         from .sites import SITES, auto_config, register
         cfg = SITES.get(site)
@@ -234,7 +238,7 @@ def ensure_map(site: str, start_url: str | None, mapper=None, log=lambda *a: Non
         now = time.time()
         _prune_failed(now)
         hit = _FAILED.get(key)
-        if hit and now - hit[0] < retry_s():  # same seeds failed a moment ago: do not crawl them again
+        if hit and not force and now - hit[0] < retry_s():  # same seeds failed a moment ago: do not crawl them again
             cached = {**hit[1], "cost": 0.0, "cached": True, "error": (hit[1].get("error") or "automap failed") +
                       f" (these {len(cfg['seeds'])} seed(s) failed {now - hit[0]:.0f} s ago; not re-crawled "
                       "until ATLAS_AUTOMAP_RETRY_S passes or a task brings a new start URL)"}
@@ -274,6 +278,8 @@ def ensure_map(site: str, start_url: str | None, mapper=None, log=lambda *a: Non
             return None, info
         m = store.get(site)
         info["mapped"] = bool(m)
+        if force and isinstance(m, dict):
+            info["new_active_map"] = m.get("version") != info.get("previous_map_version")
         if m and FAST_ON():
             info["fast"] = True
         if not m:
