@@ -188,7 +188,8 @@ def test_spec_run_is_thrown_away_when_the_matcher_disagrees(world, monkeypatch):
     got = sg.solve_script(world.task("What does the book 'Tipping the Velvet' cost, now that 'Sharp Objects' is sold out?"), "fake",
                           reuse=True)
     assert got["answer"] == "£53.74" and got["spec"]["run_used"] is False
-    assert [t for _, t in world.runs] == ["Sharp Objects", "Tipping the Velvet"]
+    # the discarded guess either ran first or was cancelled before it started; the matcher's value runs last
+    assert [t for _, t in world.runs] in (["Sharp Objects", "Tipping the Velvet"], ["Tipping the Velvet"])
 
 
 def test_spec_run_wasted_when_matcher_misses_then_write(world, monkeypatch):

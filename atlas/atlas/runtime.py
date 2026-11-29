@@ -202,15 +202,16 @@ class _Worker:
                 self.p.stdin.write(json.dumps(request) + "\n")
                 self.p.stdin.flush()
                 line = self.q.get(timeout=timeout)
+            # requests_lost: the script may have navigated or written before it died, but its request log is gone
             except queue.Empty:
                 self.kill()
-                return {"answer": None, "error": f"TIMEOUT after {timeout}s"}
+                return {"answer": None, "error": f"TIMEOUT after {timeout}s", "requests_lost": True}
             except (BrokenPipeError, OSError, ValueError):
                 self.kill()
-                return {"answer": None, "error": "worker crashed"}
+                return {"answer": None, "error": "worker crashed", "requests_lost": True}
             if line is None:
                 self.kill()
-                return {"answer": None, "error": "worker crashed"}
+                return {"answer": None, "error": "worker crashed", "requests_lost": True}
             reply = json.loads(line)
             if reply.get("cold"):
                 return None
@@ -500,7 +501,7 @@ def _run_script(path: str, timeout=90, params: dict | None = None, state: str | 
             o = json.loads(obs[len("ATLAS_OBS "):])
             res["final_links"], res["final_controls"] = o.get("links"), o.get("controls")
     except subprocess.TimeoutExpired:
-        res = {"answer": None, "error": f"TIMEOUT after {timeout}s"}
+        res = {"answer": None, "error": f"TIMEOUT after {timeout}s", "requests_lost": True}
     res["wall_s"] = round(time.perf_counter() - t0, 2)
     return res
 

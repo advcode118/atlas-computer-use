@@ -2018,7 +2018,7 @@ def maybe_compile(site: str, task_text: str, path: str, res: dict, wait: bool = 
         th.join()
 
 
-def _http_replay(task, site, m, ix, out, tick, spec: contract.StepSpec | None = None):
+def _http_replay(task, site, m, ix, out, tick, spec: contract.StepSpec | None = None, audit=None):
     """Exact repeat over plain HTTP. Returns an accepted result, or None (browser path follows). Every
     CANARY_EVERY-th use also runs the browser: out["canary"] is set and the caller compares the answers."""
     if spec is not None and (spec.postcondition or {}).get("require_side_effect"):
@@ -2032,6 +2032,12 @@ def _http_replay(task, site, m, ix, out, tick, spec: contract.StepSpec | None = 
     t = time.perf_counter()
     res = compiled.replay(cx)
     tick("http", t)
+    if not isinstance(res.get("requests"), list):
+        # The replay sends only GETs: its search hops, then the compiled page (none when a wide rule is off).
+        sent = [] if (cx.get("context") or cx.get("hops")) and not compiled.WIDE_ON() else             [*(cx.get("hops") or []), cx.get("url")]
+        res["requests"] = [["GET", u, True, False] for u in sent if isinstance(u, str) and u]
+    if audit is not None:
+        audit(res)  # a refused replay's GETs stay in the step's audit when the browser path follows
     res["answer"] = clean_answer(res.get("answer"))
     why = res.get("error") or reuse_check(res, site, m, ix, exact=True, fixed=True, spec=spec)
     if why:
@@ -2267,8 +2273,11 @@ def solve_script(task: dict, model: str, max_writes: int = 3, verify_model: str 
     request_audit_cap = contract.MAX_REQUEST_EVIDENCE
 
     def note_request_audit(res: dict, log_lost: bool = False) -> None:
-        truncated = log_lost
         log = res.get("requests")
+        # An attempt with no request list (worker timeout or kill, crash, lost reply) may have navigated or written
+        # before it died. Its log is unknown, so the audit across attempts stays incomplete even after a repair.
+        truncated = (log_lost or not isinstance(log, (list, tuple)) or bool(res.get("requests_lost"))
+                     or bool(res.get("requests_truncated")))
         for req in log if isinstance(log, (list, tuple)) else ():
             if len(requests_all) >= request_audit_cap:
                 truncated = True
@@ -2286,13 +2295,23 @@ def solve_script(task: dict, model: str, max_writes: int = 3, verify_model: str 
         if truncated:
             out["requests_truncated"] = True
 
+    def settle_pending(keep: Future | None = None) -> None:
+        """Wait for speculative runs nobody will use (one browser at a time). A run that started still touched the
+        site, so its request log joins the audit, or marks it incomplete; one cancelled before it started never ran."""
+        for f in pending_runs:
+            if f is keep or f.cancel():
+                continue
+            try:
+                spec_res = f.result()
+            except Exception:  # noqa: BLE001 - the discarded run's log is unknown
+                note_request_audit({}, log_lost=True)
+            else:
+                note_request_audit(spec_res if isinstance(spec_res, dict) else {})
+        pending_runs.clear()
+
     def run(path, params=None, fut=None):
         t = time.perf_counter()
-        for f in pending_runs:
-            if f is not fut:
-                with contextlib.suppress(Exception):
-                    f.result()
-        pending_runs.clear()
+        settle_pending(keep=fut)
         if mutation_no_retry:
             mutation_executed[0] = True
         try:
@@ -2305,6 +2324,7 @@ def solve_script(task: dict, model: str, max_writes: int = 3, verify_model: str 
                 res = execute(Path(path), key=site, params=params)
         except Exception as e:
             if not mutation_no_retry:
+                note_request_audit({}, log_lost=True)
                 raise
             res = {"answer": None, "error": f"{type(e).__name__}: {e}", "final_url": start or "",
                    "final_text": "", "full_text": "", "final_links": [], "requests": [], "evidence": [],
@@ -2323,6 +2343,7 @@ def solve_script(task: dict, model: str, max_writes: int = 3, verify_model: str 
         return res
 
     def done():
+        settle_pending()  # a speculative run still in flight is part of this step's audit
         if not out["verified"] and out.get("last_run"):
             # Abstain: an unverified answer is never returned (the caller falls back), and graders see no answer.
             out["last_run"] = {**out["last_run"], "unverified_answer": out["last_run"].get("answer"), "answer": None,
@@ -2562,7 +2583,7 @@ def solve_script(task: dict, model: str, max_writes: int = 3, verify_model: str 
                         ix = None
         if ix and Path(ix["path"]).exists():  # exact repeat: stored slot values, code checks only
             always_verify = (ix["answer_sig"].get("fix") or {}).get("verify_always")
-            hres = (_http_replay(task, site, m, ix, out, tick, spec=spec)
+            hres = (_http_replay(task, site, m, ix, out, tick, spec=spec, audit=note_request_audit)
                     if HTTP_ON() and not always_verify and not stateful_step else None)
             if hres is not None:
                 return accept(hres, "exact_http", ix, ix["params"], index=False)
@@ -2808,10 +2829,7 @@ def solve_script(task: dict, model: str, max_writes: int = 3, verify_model: str 
 
         from . import escalation, look
 
-        for f in pending_runs:
-            with contextlib.suppress(Exception):
-                f.result()
-        pending_runs.clear()
+        settle_pending()
         since = time.perf_counter()
         started_at = datetime.now(timezone.utc).isoformat()
         previous_calls = out["llm_calls"]
