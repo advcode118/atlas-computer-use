@@ -21,6 +21,8 @@ def main():
     a = sub.add_parser("versions"); a.add_argument("site")
     a = sub.add_parser("rollback"); a.add_argument("site"); a.add_argument("version", type=int)
     a = sub.add_parser("spend")
+    from .triager.cli import add_parser as add_triage_parser
+    add_triage_parser(sub)
     args = ap.parse_args()
     from . import llm, lookup, store
     if args.cmd == "map":
@@ -81,3 +83,6 @@ def main():
         print(f"active → v{args.version}")
     elif args.cmd == "spend":
         print(json.dumps(llm.summary(), indent=1))
+    elif args.cmd == "triage":
+        from .triager.cli import run as run_triage
+        raise SystemExit(run_triage(args))

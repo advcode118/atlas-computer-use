@@ -1,0 +1,66 @@
+"""Command-line interface for the Atlas triager."""
+from __future__ import annotations
+
+import json
+import sys
+from pathlib import Path
+
+from .engine import triage
+
+DEFAULT_TRIAGER_MODEL = "claude:claude-opus-5-5"
+DEFAULT_LEAF_MODEL = "openai:gpt-6.1-sol@medium"
+
+
+def add_parser(subparsers):
+    """Register the ``triage`` subcommand on an argparse subparser collection."""
+    p = subparsers.add_parser(
+        "triage",
+        help="plan and execute a multi-step web goal through verified Atlas leaf steps",
+    )
+    p.add_argument("goal")
+    p.add_argument("--triager-model", default=DEFAULT_TRIAGER_MODEL,
+                   help=f"planner model spec (default: {DEFAULT_TRIAGER_MODEL})")
+    p.add_argument("--leaf-model", default=DEFAULT_LEAF_MODEL,
+                   help=f"leaf script/verifier model spec (default: {DEFAULT_LEAF_MODEL})")
+    p.add_argument("--json-out", help="write the full TriagerResult JSON to this file")
+    p.add_argument("--commit-approved", action="store_true",
+                   help="explicitly approve external-commit steps for this run")
+    p.add_argument("--max-turns", type=int, default=8)
+    p.add_argument("--max-steps", type=int, default=14)
+    p.add_argument("--max-time-s", type=float, default=600.0)
+    p.add_argument("--max-parallel", type=int, default=3)
+    return p
+
+
+def run(args) -> int:
+    """Execute one parsed CLI triage request.  Returns a process exit code."""
+    result = triage(
+        args.goal,
+        triager_model=args.triager_model,
+        leaf_model=args.leaf_model,
+        commit_approved=args.commit_approved,
+        max_turns=args.max_turns,
+        max_steps=args.max_steps,
+        max_time_s=args.max_time_s,
+        max_parallel=args.max_parallel,
+    )
+    payload = result.to_dict()
+    text = json.dumps(payload, ensure_ascii=False, indent=1)
+    if args.json_out:
+        path = Path(args.json_out)
+        path.parent.mkdir(parents=True, exist_ok=True)
+        path.write_text(text + "\n", encoding="utf-8")
+    summary = {
+        "status": result.status,
+        "result": result.result,
+        "reason": result.reason,
+        "receipts": len(result.receipts),
+        "planner_calls": result.planner_calls,
+        "model_calls": result.model_calls,
+        "usd": round(result.usd, 6),
+        "latency_s": round(result.latency_s, 2),
+    }
+    print(json.dumps(summary, ensure_ascii=False, indent=1))
+    if args.json_out:
+        print(f"wrote {args.json_out}", file=sys.stderr)
+    return 0 if result.status in ("completed", "abstained", "not_found", "approval_required") else 1

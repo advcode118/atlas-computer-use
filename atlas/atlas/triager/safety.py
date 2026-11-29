@@ -1,0 +1,187 @@
+"""Policy guards and execution budgets for the Atlas triager."""
+from __future__ import annotations
+
+import re
+import time
+from dataclasses import dataclass
+from urllib.parse import urlparse
+
+from ..contract import StepSpec
+
+# Domain-independent irreversible-action vocabulary.  The triager never relies on this list to decide
+# what is true on the web; it only decides when execution must pause for explicit commit approval.
+_COMMIT_PATTERNS = [
+    r"\b(?:purchase|purchasing|buy|buying|checkout|check\s+out)\b",
+    r"\border(?:ing)?\s+(?!of\b|by\b)(?:(?:a|an|the|this|that|these|those)\s+(?:item|items|product|products|book|books|ticket|tickets|flight|flights|hotel|meal|food|one)\b|now\b)",
+    r"\b(?:place|submit|complete|confirm|finali[sz]e)\b.{0,40}\b(?:order|purchase|payment|booking|reservation)\b",
+    r"\b(?:pay|paying)\b\s+(?:(?:for|with|using|the|a|an)\b|[£$€])",
+    r"\b(?:payment|charge|charging|billing)\b.{0,40}\b(?:submit|complete|confirm|finali[sz]e|now)\b",
+    r"\b(?:book|booking|reserve|reserving|reservation)\b.{0,50}\b(?:complete|confirm|final|submit|now)\b",
+    r"\b(?:complete|confirm|finali[sz]e|submit)\b.{0,50}\b(?:booking|order|purchase|payment|reservation)\b",
+    r"\b(?:delete|deleting|remove|removing|cancel|cancelling)\b.{0,40}\b(?:account|order|booking|reservation|subscription|post|comment|message|record)\b",
+    r"\b(?:send|sending|post|posting|publish|publishing)\b.{0,40}\b(?:message|email|comment|post|reply|review|form)\b",
+    r"\bsubmit\b.{0,40}\b(?:payment|purchase|order|booking|reservation)\b",
+    r"\b(?:transfer|wire|withdraw|deposit)\b.{0,40}\b(?:money|funds|payment)\b",
+]
+_NEGATION_RE = re.compile(
+    r"\b(?:do\s+not|does\s+not|did\s+not|don'?t|must\s+not|should\s+not|never|without|avoid|avoiding|"
+    r"refrain\s+from|no)\b(?:\W+[a-z]+){0,5}\W*$",
+    re.I,
+)
+_COST_OF_ACQUISITION_RE = re.compile(
+    r"\b(?:cost|price|total|value|amount|budget)\b\W+(?:of|for)\W*$",
+    re.I,
+)
+
+
+def _cost_of_acquisition(text: str, start: int) -> bool:
+    """'the cost of buying X' is arithmetic about a hypothetical basket, not an instruction to buy it."""
+    prefix = text[max(0, start - 64):start]
+    return bool(_COST_OF_ACQUISITION_RE.search(prefix.strip()))
+
+
+def _negated(text: str, start: int) -> bool:
+    prefix = text[max(0, start - 48):start]
+    return bool(_NEGATION_RE.search(prefix.strip()))
+
+
+def external_commit_intent(text: str | None) -> str | None:
+    """Return the unnegated irreversible-commit phrase in *text*, or None.
+
+    This is intentionally conservative in the safe direction but handles ordinary negation so a goal
+    saying "do not purchase" is not itself blocked.  It is a semantic safety net behind the planner's
+    typed effect_class; execution still depends on the leaf contract's fail-closed check.
+    """
+    if not text:
+        return None
+    for pattern in _COMMIT_PATTERNS:
+        for m in re.finditer(pattern, text, re.I):
+            if _cost_of_acquisition(text, m.start()):
+                continue
+            if not _negated(text, m.start()):
+                return m.group(0)
+    return None
+
+
+def effective_effect_class(task_text: str | None, declared: str | None, task_kind: str = "extract_value") -> str:
+    """Upgrade a planner-declared effect when unnegated irreversible language is present."""
+    declared_text = (declared or "").strip().casefold()
+    if declared_text == "external_commit":
+        return "external_commit"
+    if external_commit_intent(task_text):
+        return "external_commit"
+    if declared_text in ("read_only", "session_write", "external_commit"):
+        return declared_text
+    return "session_write" if task_kind == "mutate" else "read_only"
+
+
+def commit_block_reason(spec: StepSpec, commit_approved: bool) -> str | None:
+    if spec.effect_class == "external_commit" and not commit_approved:
+        return "external commit requires explicit caller approval"
+    return None
+
+
+def normalize_host(value: str | None) -> str | None:
+    """Normalize a host or URL to lowercase netloc, preserving a non-default explicit port."""
+    if not value or not isinstance(value, str):
+        return None
+    text = value.strip()
+    if not text:
+        return None
+    parsed = urlparse(text if "://" in text else "//" + text)
+    host = (parsed.hostname or "").lower().rstrip(".")
+    if not host:
+        return None
+    try:
+        port = parsed.port
+    except ValueError:
+        return None
+    if port and port not in (80, 443):
+        return f"{host}:{port}"
+    return host
+
+
+def host_matches(host: str | None, other: str | None) -> bool:
+    """Host equality treating one leading www. spelling as the same site."""
+    a = normalize_host(host)
+    b = normalize_host(other)
+    if not a or not b:
+        return False
+
+    def bare(x: str) -> str:
+        host, sep, port = x.partition(":")
+        if host.startswith("www."):
+            host = host[4:]
+        return host + (sep + port if sep else "")
+
+    return bare(a) == bare(b)
+
+
+def validate_start_url(start_url: str | None, site: str | None = None) -> str | None:
+    """Return an error when a start URL is missing scheme/host, credentialed, or off the declared host."""
+    if not start_url:
+        return None
+    try:
+        parsed = urlparse(start_url)
+    except ValueError as e:
+        return f"invalid start_url: {e}"
+    if parsed.scheme not in ("http", "https"):
+        return "start_url must use http or https"
+    if not parsed.hostname:
+        return "start_url must include a host"
+    if parsed.username or parsed.password:
+        return "start_url must not contain credentials"
+    if site and not host_matches(site, parsed.netloc):
+        return f"start_url host {parsed.netloc!r} does not match declared site {site!r}"
+    return None
+
+
+def default_start_url(host: str | None) -> str | None:
+    """Generic root URL for a host, using plain HTTP only for local/test hosts."""
+    host = normalize_host(host)
+    if not host:
+        return None
+    bare = host.split(":", 1)[0]
+    scheme = "http" if bare in ("localhost", "127.0.0.1", "::1", "test") or bare.endswith(".test") else "https"
+    return f"{scheme}://{host}/"
+
+
+@dataclass
+class Budgets:
+    max_turns: int = 8
+    max_steps: int = 14
+    max_time_s: float = 600.0
+    max_parallel: int = 3
+
+    def __post_init__(self) -> None:
+        self.max_turns = max(1, int(self.max_turns))
+        self.max_steps = max(1, int(self.max_steps))
+        self.max_time_s = max(1.0, float(self.max_time_s))
+        self.max_parallel = max(1, int(self.max_parallel))
+
+
+class BudgetTracker:
+    def __init__(self, budgets: Budgets):
+        self.budgets = budgets
+        self.started = time.perf_counter()
+        self.turns = 0
+        self.steps = 0
+
+    @property
+    def elapsed_s(self) -> float:
+        return time.perf_counter() - self.started
+
+    def start_turn(self) -> None:
+        self.turns += 1
+
+    def count_step(self) -> None:
+        self.steps += 1
+
+    def exhausted(self) -> str | None:
+        if self.turns >= self.budgets.max_turns:
+            return f"turn budget exhausted ({self.budgets.max_turns})"
+        if self.steps >= self.budgets.max_steps:
+            return f"step budget exhausted ({self.budgets.max_steps})"
+        if self.elapsed_s >= self.budgets.max_time_s:
+            return f"time budget exhausted ({self.budgets.max_time_s:.0f}s)"
+        return None
