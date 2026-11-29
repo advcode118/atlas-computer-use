@@ -127,7 +127,11 @@ Rules:
   (wait_for_selector / locator.wait_for). Never wait for "networkidle" or pass wait_until="networkidle": docs sites keep
   background requests open, so it times out. Headings and links on docs sites often carry permalink glyphs in their
   names ("Controlled#", "# Usage", "¶", "Link to ..."): match them with an unanchored, case-insensitive regex or
-  has_text (re.compile(r"\\bcontrolled\\b", re.I)), never an exact or ^...$ name.
+  has_text (re.compile(r"\\bcontrolled\\b", re.I)), never an exact or ^...$ name. A task may name a demo by
+  combining a section and a subsection heading ("Linear horizontal stepper" = heading "Horizontal stepper", then
+  subheading "Linear"): locate it from the start-page headings list, never by inventing one combined heading name.
+  page.wait_for_function takes the JS expression first and everything else as keywords
+  (page.wait_for_function(js, arg=value, timeout=5000)); never pass arg positionally.
 - Never type a password or credential that the task does not spell out (not one shown on the page, not an
   invented one). When the TASK itself gives one (e.g. "register with user name x and password Demo1234"), type
   exactly that value, written as a string literal in the code (not via params). If the page needs a sign-in the

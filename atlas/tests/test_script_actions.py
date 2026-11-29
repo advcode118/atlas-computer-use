@@ -263,3 +263,8 @@ def test_dispose_on_a_page_still_counts_as_acting():
     finally:
         rt._EFFECT.rec = None
     assert rec == ["Page.dispose"]
+
+
+def test_writer_prompt_covers_round10_script_bugs():
+    assert "never pass arg positionally" in sg.WRITER
+    assert "never by inventing one combined heading name" in sg.WRITER
