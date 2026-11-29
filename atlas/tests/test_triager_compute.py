@@ -46,3 +46,37 @@ def test_compute_requires_expression_and_bounds_string_size():
         evaluate("", {})
     with pytest.raises(ComputeError):
         evaluate("'" + ("x" * 10050) + "'", {})
+
+
+def test_compute_allows_bounded_shifts_formatting_and_joins():
+    assert evaluate("1 << 12") == 4096
+    assert evaluate("'%s-%03d' % ('part', 7)") == "part-007"
+    assert evaluate("join(parts, sep='-')", {"parts": ["a", "b", "c"]}) == "a-b-c"
+    assert evaluate("','.join(parts)", {"parts": ["a", "b"]}) == "a,b"
+
+
+@pytest.mark.parametrize("expr", [
+    "[0] * 10**9",
+    "'a' * 10**9",
+    "[0] * 1000 * 1000",
+    "([0] * 1000) * 1000",
+    "10**10**10",
+    "2**2**2**2**2",
+    "1 << 10**9",
+    "'%1000000000s' % 'a'",
+    "join(parts)",
+])
+def test_compute_rejects_oversized_results_before_allocation(expr):
+    inputs = {"parts": ["x" * 5000, "y" * 5000, "z"]}
+    with pytest.raises(ComputeError):
+        evaluate(expr, inputs)
+
+
+def test_compute_caps_integer_bit_length():
+    assert evaluate("1 << 4095") == 2 ** 4095
+    with pytest.raises(ComputeError):
+        evaluate("1 << 4096")
+    with pytest.raises(ComputeError):
+        evaluate("(1 << 4095) + (1 << 4095)")
+    with pytest.raises(ComputeError):
+        evaluate("(1 << 2048) * (1 << 2049)")

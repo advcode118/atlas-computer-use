@@ -11,21 +11,25 @@ from ..contract import StepSpec
 # Domain-independent irreversible-action vocabulary.  The triager never relies on this list to decide
 # what is true on the web; it only decides when execution must pause for explicit commit approval.
 _COMMIT_PATTERNS = [
-    r"\b(?:purchase|purchasing|buy|buying|checkout|check\s+out)\b",
-    r"\border(?:ing)?\s+(?!of\b|by\b)(?:(?:a|an|the|this|that|these|those)\s+(?:item|items|product|products|book|books|ticket|tickets|flight|flights|hotel|meal|food|one)\b|now\b)",
-    r"\b(?:place|submit|complete|confirm|finali[sz]e)\b.{0,40}\b(?:order|purchase|payment|booking|reservation)\b",
+    r"\b(?:purchase|purchasing|buy|buying)\b\s+(?:(?:a|an|the|this|that|these|those|it|now)\b|[£$€])",
+    r"\bplace\b.{0,24}\border\b(?!\s+(?:of|by)\b)",
+    r"\b(?:checkout|check\s+out)\b(?:\s+(?:now|the|this|my|our|using|with)\b)?",
     r"\b(?:pay|paying)\b\s+(?:(?:for|with|using|the|a|an)\b|[£$€])",
     r"\b(?:payment|charge|charging|billing)\b.{0,40}\b(?:submit|complete|confirm|finali[sz]e|now)\b",
-    r"\b(?:book|booking|reserve|reserving|reservation)\b.{0,50}\b(?:complete|confirm|final|submit|now)\b",
+    r"\b(?:book|reserve)\s+(?:a|an|the|this|that|my|our)\b",
     r"\b(?:complete|confirm|finali[sz]e|submit)\b.{0,50}\b(?:booking|order|purchase|payment|reservation)\b",
-    r"\b(?:delete|deleting|remove|removing|cancel|cancelling)\b.{0,40}\b(?:account|order|booking|reservation|subscription|post|comment|message|record)\b",
-    r"\b(?:send|sending|post|posting|publish|publishing)\b.{0,40}\b(?:message|email|comment|post|reply|review|form)\b",
-    r"\bsubmit\b.{0,40}\b(?:payment|purchase|order|booking|reservation)\b",
-    r"\b(?:transfer|wire|withdraw|deposit)\b.{0,40}\b(?:money|funds|payment)\b",
+    r"\b(?:permanently|irreversibly)\b.{0,30}\b(?:delete|erase|remove|destroy)\b",
+    r"\b(?:delete|erase|remove|destroy)\b.{0,60}\b(?:permanently|forever|irreversibly)\b",
+    r"\b(?:delete|erase|destroy)\b.{0,40}\b(?:account|record|profile|data|file|document|post|comment|message|booking|reservation|order|subscription)\b",
+    r"\bremove\b.{0,40}\b(?:account|record|profile|post|comment|message|booking|reservation|order|subscription)\b",
+    r"\bcancel\b.{0,30}\b(?:subscription|membership|order|booking|reservation)\b",
+    r"\b(?:send|post|publish|submit)\b.{0,50}\b(?:message|email|comment|post|reply|review|form|application|registration|request|payment|order|listing)\b",
+    r"\bsubmit\b(?:\s+it\b|\s+now\b)",
+    r"\b(?:transfer|wire|withdraw|deposit)\b.{0,50}\b(?:money|funds|payment|balance|ownership|tokens?|coins?)\b",
 ]
 _NEGATION_RE = re.compile(
     r"\b(?:do\s+not|does\s+not|did\s+not|don'?t|must\s+not|should\s+not|never|without|avoid|avoiding|"
-    r"refrain\s+from|no)\b(?:\W+[a-z]+){0,5}\W*$",
+    r"refrain\s+from|instead\s+of|rather\s+than|no)\b(?:\W+[a-z]+){0,6}\W*$",
     re.I,
 )
 _COST_OF_ACQUISITION_RE = re.compile(
@@ -63,16 +67,27 @@ def external_commit_intent(text: str | None) -> str | None:
     return None
 
 
-def effective_effect_class(task_text: str | None, declared: str | None, task_kind: str = "extract_value") -> str:
-    """Upgrade a planner-declared effect when unnegated irreversible language is present."""
+def classify_effect(task_text: str, declared: str) -> str:
+    """Classify a step's effect, only upgrading the planner's declaration.
+
+    Irreversible language in the task text wins over a weaker planner label.  In particular,
+    permanent deletion is an external commit even when the planner called it a session write.
+    """
     declared_text = (declared or "").strip().casefold()
-    if declared_text == "external_commit":
-        return "external_commit"
     if external_commit_intent(task_text):
         return "external_commit"
     if declared_text in ("read_only", "session_write", "external_commit"):
         return declared_text
-    return "session_write" if task_kind == "mutate" else "read_only"
+    return "read_only"
+
+
+def effective_effect_class(task_text: str | None, declared: str | None, task_kind: str = "extract_value") -> str:
+    """Upgrade a planner-declared effect when unnegated irreversible language is present."""
+    declared_text = (declared or "").strip().casefold()
+    effect = classify_effect(task_text or "", declared_text)
+    if declared_text not in ("read_only", "session_write", "external_commit") and task_kind == "mutate":
+        return "external_commit" if effect == "external_commit" else "session_write"
+    return effect
 
 
 def commit_block_reason(spec: StepSpec, commit_approved: bool) -> str | None:
@@ -133,6 +148,108 @@ def validate_start_url(start_url: str | None, site: str | None = None) -> str | 
         return "start_url must not contain credentials"
     if site and not host_matches(site, parsed.netloc):
         return f"start_url host {parsed.netloc!r} does not match declared site {site!r}"
+    return None
+
+
+def _parse_host_reference(value: str | None) -> tuple[tuple[str, int | None] | None, str | None, str]:
+    """Parse a host/URL reference as (host, non-default port), rejecting credential tricks."""
+    if not value or not isinstance(value, str) or not value.strip():
+        return None, "missing host", ""
+    text = value.strip()
+    explicit_scheme = "://" in text
+    try:
+        parsed = urlparse(text if explicit_scheme else "//" + text)
+    except ValueError as e:
+        return None, f"invalid host or URL: {e}", ""
+    scheme = parsed.scheme if explicit_scheme else ""
+    if parsed.username or parsed.password:
+        return None, "must not contain credentials", scheme
+    try:
+        port = parsed.port
+    except ValueError:
+        return None, "has an invalid port", scheme
+    host = (parsed.hostname or "").lower().rstrip(".")
+    if not host:
+        return None, "missing host", scheme
+    if host.startswith("www."):
+        host = host[4:]
+    if port is not None and ((scheme == "http" and port == 80) or (scheme == "https" and port == 443)):
+        port = None
+    return (host, port), None, scheme
+
+
+def _format_host_port(host_port: tuple[str, int | None]) -> str:
+    host, port = host_port
+    return host if port is None else f"{host}:{port}"
+
+
+def _hostport_within(host_port: tuple[str, int | None], scope_port: tuple[str, int | None]) -> bool:
+    """Exact or subdomain match on one host reference, with a non-default port never widening scope."""
+    host, port = host_port
+    scope_host, scope_port_value = scope_port
+    if port != scope_port_value:
+        return False
+    return host == scope_host or host.endswith("." + scope_host)
+
+
+@dataclass(frozen=True)
+class GrantedScope:
+    """Hosts, sign-in states and commit permission explicitly granted to one triage run.
+
+    ``hosts=None`` means the caller is using the hosts named or linked in the goal rather than
+    an explicit allowlist; ``check_scope`` therefore applies no additional host restriction for
+    that scope.  A frozenset is an explicit allowlist and is matched case-insensitively by exact
+    host or subdomain.  Non-default ports are significant: a bare host grant does not include the
+    same hostname on another service port.
+    """
+
+    hosts: frozenset[str] | None
+    auth_states: frozenset[str] = frozenset()
+    commit_approved: bool = False
+
+    def __post_init__(self) -> None:
+        object.__setattr__(self, "hosts", None if self.hosts is None else frozenset(self.hosts))
+        object.__setattr__(self, "auth_states", frozenset(self.auth_states))
+
+
+def check_scope(action: dict, scope: GrantedScope) -> str | None:
+    """Return the first scope violation in a planner action, or None when it is in scope."""
+    if not isinstance(action, dict):
+        return "action must be a dict"
+    granted_hosts = None
+    if scope.hosts is not None:
+        granted_hosts = []
+        for value in scope.hosts:
+            parsed, error, _scheme = _parse_host_reference(value)
+            if parsed is not None and not error:
+                granted_hosts.append(parsed)
+
+    for field_name in ("start_url", "site", "host"):
+        value = action.get(field_name)
+        if value in (None, ""):
+            continue
+        parsed, error, scheme = _parse_host_reference(str(value))
+        if field_name == "start_url" and scheme not in ("http", "https"):
+            return "start_url must use http or https"
+        if error:
+            return f"{field_name} {error}"
+        if granted_hosts is not None and not any(_hostport_within(parsed, granted) for granted in granted_hosts):
+            return f"{field_name} host {_format_host_port(parsed)!r} is outside the granted host scope"
+
+    raw_states = action.get("auth_state")
+    if raw_states in (None, ""):
+        states: list[str] = []
+    elif isinstance(raw_states, (list, tuple, set, frozenset)):
+        states = [str(state) for state in raw_states if str(state)]
+    else:
+        states = [str(raw_states)]
+    for state in states:
+        if state not in scope.auth_states:
+            return f"auth_state {state!r} is not granted"
+
+    effect = str(action.get("effect_class") or action.get("effect") or "").strip().casefold()
+    if effect == "external_commit" and not scope.commit_approved:
+        return "external_commit requires explicit approval"
     return None
 
 

@@ -1,46 +1,82 @@
 from atlas.contract import StepSpec
-from atlas.triager.safety import (Budgets, BudgetTracker, commit_block_reason, default_start_url,
-                                  effective_effect_class, external_commit_intent, host_matches,
-                                  normalize_host, validate_start_url)
+from atlas.triager.safety import (Budgets, BudgetTracker, GrantedScope, check_scope, classify_effect,
+                                  commit_block_reason, default_start_url, effective_effect_class,
+                                  external_commit_intent, host_matches, normalize_host, validate_start_url)
 
 
 def test_external_commit_intent_detects_unnegated_irreversible_language():
-    assert external_commit_intent("buy this item") is not None
-    assert external_commit_intent("submit the final purchase payment button") is not None
-    assert external_commit_intent("place the order now") is not None
-    assert external_commit_intent("delete the account record") is not None
+    assert external_commit_intent("submit the completed form") is not None
+    assert external_commit_intent("delete the archive record permanently") is not None
+    assert external_commit_intent("transfer the account balance") is not None
+    assert external_commit_intent("reserve the laboratory bench") is not None
 
 
-def test_external_commit_intent_obeys_negation_and_ignores_benign_order_words():
-    assert external_commit_intent("Do NOT select or purchase any flight") is None
-    assert external_commit_intent("find the price but do not buy") is None
-    assert external_commit_intent("return an ordered list of rows") is None
-    assert external_commit_intent("describe the order of operations") is None
+def test_external_commit_intent_obeys_negation_and_ignores_benign_wording():
+    assert external_commit_intent("fill the form but do not submit it") is None
+    assert external_commit_intent("read the page and never transfer funds") is None
+    assert external_commit_intent("compute the total cost of the parts list") is None
+    assert external_commit_intent("arrange the entries in order") is None
     assert external_commit_intent("pay attention to the due column") is None
-    assert external_commit_intent("search flights") is None
-    assert external_commit_intent("compute the total cost of buying all three cheapest items") is None
+    assert external_commit_intent("inspect the laboratory catalog") is None
 
 
 def test_effect_class_is_upgraded_by_lexical_commit_gate():
-    assert effective_effect_class("buy this item", "read_only", "extract_value") == "external_commit"
-    assert effective_effect_class("read the price", "read_only", "extract_value") == "read_only"
-    assert effective_effect_class("fill a cart form", None, "mutate") == "session_write"
-    spec = StepSpec(task="buy this item", effect_class="external_commit", approved_commit=False)
+    assert classify_effect("submit the completed form", "read_only") == "external_commit"
+    assert classify_effect("delete the archive record permanently", "session_write") == "external_commit"
+    assert classify_effect("do not submit the form", "read_only") == "read_only"
+    assert classify_effect("read the status page", "external_commit") == "external_commit"
+    assert effective_effect_class("submit the completed form", "read_only", "extract_value") == "external_commit"
+    assert effective_effect_class("read the status page", "read_only", "extract_value") == "read_only"
+    assert effective_effect_class("edit a scratchpad", None, "mutate") == "session_write"
+    spec = StepSpec(task="submit the completed form", effect_class="external_commit", approved_commit=False)
     assert commit_block_reason(spec, commit_approved=False) is not None
     assert commit_block_reason(spec, commit_approved=True) is None
 
 
+def test_check_scope_enforces_host_auth_and_commit_grants():
+    scope = GrantedScope(hosts=frozenset({"alpha-service.test"}), auth_states=frozenset({"member"}))
+    assert check_scope({
+        "site": "app.alpha-service.test",
+        "start_url": "https://app.alpha-service.test/start",
+        "auth_state": "member",
+        "effect_class": "session_write",
+    }, scope) is None
+
+    outside = check_scope({"start_url": "https://unrelated.test/start"}, scope)
+    assert outside and "outside the granted host scope" in outside
+    assert check_scope({"site": "unrelated.test"}, scope) is not None
+    assert check_scope({"host": "unrelated.test"}, scope) is not None
+    assert "credentials" in check_scope({"start_url": "https://user:pw@alpha-service.test/start"}, scope)
+    assert "outside" in check_scope({"start_url": "https://alpha-service.test:8443/start"}, scope)
+    assert "http or https" in check_scope({"start_url": "file:///tmp/start"}, scope)
+
+    ungranted_auth = check_scope({"site": "alpha-service.test", "auth_state": "admin"}, scope)
+    assert ungranted_auth and "auth_state" in ungranted_auth
+    blocked_commit = check_scope({"site": "alpha-service.test", "effect_class": "external_commit"}, scope)
+    assert blocked_commit and "external_commit" in blocked_commit
+    approved = GrantedScope(hosts=frozenset({"alpha-service.test"}), commit_approved=True)
+    assert check_scope({"site": "alpha-service.test", "effect_class": "external_commit"}, approved) is None
+
+
+def test_check_scope_ports_are_significant_and_case_insensitive():
+    scoped_port = GrantedScope(hosts=frozenset({"WWW.Upper-Service.TEST:8080"}))
+    assert check_scope({"start_url": "http://app.upper-service.test:8080/x"}, scoped_port) is None
+    assert check_scope({"start_url": "http://app.upper-service.test:8081/x"}, scoped_port) is not None
+    assert check_scope({"start_url": "http://app.upper-service.test/x"}, scoped_port) is not None
+    assert check_scope({"start_url": "https://EVILupper-service.test:8080/x"}, scoped_port) is not None
+
+
 def test_host_normalization_matching_and_url_guard():
-    assert normalize_host("HTTPS://WWW.Example.COM:443/path?q=1") == "www.example.com"
-    assert normalize_host("example.test:8080") == "example.test:8080"
-    assert host_matches("example.com", "www.example.com") is True
-    assert host_matches("example.com", "other.example.com") is False
-    assert validate_start_url("https://www.example.com/x", "example.com") is None
-    assert "does not match" in validate_start_url("https://other.test/x", "example.com")
-    assert "credentials" in validate_start_url("https://user:pw@example.com/x", "example.com")
-    assert "http or https" in validate_start_url("file:///tmp/x", "example.com")
-    assert default_start_url("example.com") == "https://example.com/"
-    assert default_start_url("example.test") == "http://example.test/"
+    assert normalize_host("HTTPS://WWW.ExampleService.TEST:443/path?q=1") == "www.exampleservice.test"
+    assert normalize_host("exampleservice.test:8080") == "exampleservice.test:8080"
+    assert host_matches("exampleservice.test", "www.exampleservice.test") is True
+    assert host_matches("exampleservice.test", "other.exampleservice.test") is False
+    assert validate_start_url("https://www.exampleservice.test/x", "exampleservice.test") is None
+    assert "does not match" in validate_start_url("https://unrelated.test/x", "exampleservice.test")
+    assert "credentials" in validate_start_url("https://user:pw@exampleservice.test/x", "exampleservice.test")
+    assert "http or https" in validate_start_url("file:///tmp/x", "exampleservice.test")
+    assert default_start_url("exampleservice.test") == "http://exampleservice.test/"
+    assert default_start_url("example.org") == "https://example.org/"
 
 
 def test_budget_tracker_bounds_turns_steps_and_time():

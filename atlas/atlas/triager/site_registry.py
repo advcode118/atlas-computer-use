@@ -51,7 +51,8 @@ class SiteRegistry:
     def __init__(self, *, mapper: Callable | None = None, now: Callable[[], float] = time.time):
         self.mapper = mapper
         self.now = now
-        self._ensure_cache: dict[str, tuple[dict | None, dict]] = {}
+        self._ensure_cache: dict[tuple[str, int | None], tuple[dict | None, dict]] = {}
+        self._stale_refresh_cache: dict[tuple[str, int | None], tuple[dict | None, dict]] = {}
         self._inspect_cache: dict[str, tuple[float, SiteReport]] = {}
         self.inspect_ttl_s = 2.0
 
@@ -127,22 +128,31 @@ class SiteRegistry:
                    log: Callable[..., None] = lambda *a: None) -> tuple[dict | None, dict]:
         """Return an active map, first-contact mapping only when needed.
 
-        A host already mapped and not marked stale is reused immediately.  Once an ensure attempt has
-        completed for a host in this run, later calls return the cached attempt instead of crawling again.
+        Cache entries are keyed by the host and the active map version observed for this run.  A
+        stale signal bypasses a reuse decision for that version and forces at most one remap per
+        (host, version); a newly activated version gets its own cache key.
         """
         key = normalize_host(host) or (host or "").strip().lower()
         if not key:
             return None, {"mapped": False, "external": None, "error": "missing host", "cost": 0.0}
-        if key in self._ensure_cache:
-            return self._ensure_cache[key]
+
         existing = self.inspect_site(key, refresh=True)
+        map_version = existing.map_version if existing.mapped else None
+        cache_key = (key, map_version)
+        if stale:
+            if cache_key in self._stale_refresh_cache:
+                return self._stale_refresh_cache[cache_key]
+        elif cache_key in self._ensure_cache:
+            return self._ensure_cache[cache_key]
+
         if existing.mapped and not stale:
             m = store.get(key)
             info = {"mapped": True, "external": None, "error": None, "cost": 0.0, "reused": True,
                     "map_version": existing.map_version}
             out = (m, info)
-            self._ensure_cache[key] = out
+            self._ensure_cache[cache_key] = out
             return out
+
         seed = start_url or default_start_url(key)
         try:
             m, info = automap.ensure_map(key, seed, mapper=self.mapper, log=log, force=bool(stale))
@@ -151,10 +161,18 @@ class SiteRegistry:
                              "error": f"mapping failed: {type(e).__name__}: {str(e)[:200]}", "cost": 0.0}
         info = dict(info or {})
         info["cache_key"] = key
+        if stale:
+            info["stale"] = stale
         out = (m, info)
-        self._ensure_cache[key] = out
+        self._ensure_cache[cache_key] = out
+        if stale:
+            self._stale_refresh_cache[cache_key] = out
+        result_version = m.get("version") if isinstance(m, dict) else map_version
+        if isinstance(result_version, int) and result_version != map_version:
+            self._ensure_cache[(key, result_version)] = out
         self.inspect_site(key, refresh=True)
         return out
 
     def cache_snapshot(self) -> dict[str, Any]:
-        return {host: {"mapped": bool(m), "info": dict(info)} for host, (m, info) in self._ensure_cache.items()}
+        return {f"{host}@{version or 0}": {"mapped": bool(m), "info": dict(info)}
+                for (host, version), (m, info) in self._ensure_cache.items()}

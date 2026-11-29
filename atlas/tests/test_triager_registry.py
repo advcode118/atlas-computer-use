@@ -105,3 +105,35 @@ def test_ensure_map_stale_forces_automap_refresh(monkeypatch):
     assert info["forced"] is True
     assert info["new_active_map"] is True
     assert calls[0][2]["force"] is True
+
+
+def test_reuse_decision_does_not_suppress_later_stale_remap(monkeypatch):
+    m = _map()
+    monkeypatch.setattr(store, "get", lambda site, version=None: m if site == "example.test" else None)
+    monkeypatch.setattr(store, "shapes_for", lambda site: [])
+    monkeypatch.setattr(store, "all_indexed", lambda: [])
+    calls = []
+
+    def fake_ensure(site, start_url, **kwargs):
+        calls.append((site, start_url, kwargs))
+        return m, {"mapped": True, "external": None, "error": None, "cost": 0.0, "forced": True,
+                   "new_active_map": True}
+
+    monkeypatch.setattr(automap, "ensure_map", fake_ensure)
+    reg = SiteRegistry()
+
+    reused, reused_info = reg.ensure_map("example.test", "http://example.test/")
+    assert reused is m
+    assert reused_info["reused"] is True
+    assert calls == []
+
+    remapped, remap_info = reg.ensure_map("example.test", "http://example.test/", stale=True)
+    assert remapped is m
+    assert remap_info["forced"] is True
+    assert len(calls) == 1
+    assert calls[0][2]["force"] is True
+
+    repeated, repeated_info = reg.ensure_map("example.test", "http://example.test/", stale=True)
+    assert repeated is m
+    assert repeated_info["forced"] is True
+    assert len(calls) == 1

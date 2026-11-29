@@ -527,6 +527,145 @@ def _merge_visited_urls(*values: Any, limit: int = 50) -> list[str]:
     return merged
 
 
+_MAX_REQUEST_EVIDENCE = 200
+_ATTEMPT_LIST_KEYS = ("attempts", "runs", "run_results", "tries")
+_AGGREGATE_REQUEST_KEYS = ("requests_all", "all_requests", "request_log")
+
+
+def _raw_request_parts(req: Any) -> tuple[str, str, bool] | None:
+    method = url = None
+    navigation = False
+    if isinstance(req, (list, tuple)) and len(req) >= 2:
+        method, url = req[0], req[1]
+        navigation = bool(req[2]) if len(req) >= 3 else False
+    elif isinstance(req, dict):
+        method, url = req.get("method"), req.get("url")
+        navigation = bool(req.get("navigation") or req.get("main_frame") or req.get("is_navigation") or req.get("nav"))
+    if method is None or url is None:
+        return None
+    return str(method).upper(), str(url), navigation
+
+
+def _normalised_requests(raw_log: Any) -> list[dict[str, str]]:
+    if not isinstance(raw_log, (list, tuple)):
+        return []
+    out: list[dict[str, str]] = []
+    for req in raw_log:
+        parts = _raw_request_parts(req)
+        if parts is None:
+            continue
+        method, url, _navigation = parts
+        out.append({"method": method, "url": url})
+    return out
+
+
+def _attempt_outputs(out: dict) -> list[dict]:
+    """Best-effort chronological run dictionaries carried by a solve output."""
+    attempts: list[dict] = []
+    seen: set[int] = set()
+    for key in _ATTEMPT_LIST_KEYS:
+        value = out.get(key)
+        if not isinstance(value, (list, tuple)):
+            continue
+        for item in value:
+            if isinstance(item, dict) and id(item) not in seen:
+                seen.add(id(item))
+                attempts.append(item)
+    last_run = out.get("last_run")
+    if isinstance(last_run, dict) and id(last_run) not in seen:
+        seen.add(id(last_run))
+        attempts.append(last_run)
+    return attempts
+
+
+def _append_log_without_copy_overlap(merged: list[dict[str, str]], entries: list[dict[str, str]]) -> None:
+    # Some writers keep last_run as a copy of the final attempt.  Do not double-count that copy, while
+    # preserving duplicates that occur inside one real request log.
+    if entries and len(entries) <= len(merged) and merged[-len(entries):] == entries:
+        return
+    merged.extend(entries)
+
+
+def _request_logs(out: dict) -> list[list]:
+    for key in _AGGREGATE_REQUEST_KEYS:
+        aggregate = out.get(key)
+        if isinstance(aggregate, (list, tuple)) and aggregate:
+            return [aggregate]
+    logs = []
+    seen_logs: set[int] = set()
+    for attempt in _attempt_outputs(out):
+        raw = attempt.get("requests")
+        if isinstance(raw, (list, tuple)) and id(raw) not in seen_logs:
+            seen_logs.add(id(raw))
+            logs.append(raw)
+    raw = out.get("requests")
+    if isinstance(raw, (list, tuple)) and id(raw) not in seen_logs:
+        logs.append(raw)
+    return logs
+
+
+def _request_evidence(out: dict, limit: int = _MAX_REQUEST_EVIDENCE) -> list[dict[str, str]]:
+    merged: list[dict[str, str]] = []
+    for raw_log in _request_logs(out):
+        entries = _normalised_requests(raw_log)
+        if entries:
+            _append_log_without_copy_overlap(merged, entries)
+        if len(merged) >= limit:
+            return merged[:limit]
+    return merged
+
+
+def _chain_urls(value: Any) -> list[str]:
+    if isinstance(value, str):
+        return [value] if value else []
+    if not isinstance(value, (list, tuple)):
+        return []
+    urls: list[str] = []
+    for item in value:
+        url = None
+        if isinstance(item, str):
+            url = item
+        elif isinstance(item, dict):
+            url = item.get("url") or item.get("to") or item.get("final_url")
+        if isinstance(url, str) and url:
+            urls.append(url)
+    return urls
+
+
+def _explicit_redirect_chains(out: dict) -> list[list[str]]:
+    chains: list[list[str]] = []
+    top_level = _chain_urls(out.get("redirect_chain"))
+    if top_level:
+        chains.append(top_level)
+    for attempt in _attempt_outputs(out):
+        chain = _chain_urls(attempt.get("redirect_chain"))
+        if chain:
+            chains.append(chain)
+    return chains
+
+
+def _redirect_chain_evidence(out: dict, limit: int = _MAX_REQUEST_EVIDENCE) -> list[str]:
+    merged: list[str] = []
+    for chain in _explicit_redirect_chains(out):
+        if chain and len(chain) <= len(merged) and merged[-len(chain):] == chain:
+            continue
+        merged.extend(chain)
+    if not merged:
+        # rt.py records each main-frame navigation request, including redirect hops that never become
+        # separate visited page URLs.  Keep that navigation chain as safety evidence without adding it
+        # to visited_urls (which remains page-navigation provenance).
+        for raw_log in _request_logs(out):
+            navigation_urls: list[str] = []
+            for req in raw_log:
+                parts = _raw_request_parts(req)
+                if parts is not None and parts[2]:
+                    navigation_urls.append(parts[1])
+            if navigation_urls and len(navigation_urls) <= len(merged) and merged[-len(navigation_urls):] == navigation_urls:
+                continue
+            merged.extend(navigation_urls)
+    return merged[:limit]
+
+
 def receipt_from_solve(spec: StepSpec | dict, out: dict, site: str | None = None) -> ExecutionReceipt:
     """Map a solve_script result into the canonical, fail-closed execution receipt."""
     if not isinstance(out, dict):
@@ -558,6 +697,12 @@ def receipt_from_solve(spec: StepSpec | dict, out: dict, site: str | None = None
                                        out.get("visited_urls"))
     if visited_urls:
         evidence["visited_urls"] = visited_urls
+    requests = _request_evidence(out)
+    if requests:
+        evidence["requests"] = requests
+    redirect_chain = _redirect_chain_evidence(out)
+    if redirect_chain:
+        evidence["redirect_chain"] = redirect_chain
     timing = out.get("timing_s")
     external = out.get("external")
 
