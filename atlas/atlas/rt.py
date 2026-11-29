@@ -1500,19 +1500,9 @@ def run_in_browser(browser, run, session_ctx=None, session_page=None, keep_open=
             except Exception:  # noqa: BLE001
                 pass
 
-            def _write_request(req):
-                if isinstance(req, (list, tuple)) and req:
-                    method = req[0]
-                elif isinstance(req, dict):
-                    method = req.get("method")
-                else:
-                    return False
-                return str(method or "").upper() not in ("GET", "HEAD", "OPTIONS")
-
             effect = str(env.get("ATLAS_EFFECT_CLASS") or "").strip().casefold()
-            if (effect in ("session_write", "external_commit") and not any(_write_request(req) for req in reqs)
-                    and not mutations and before_url and after_url == before_url and after_text is not None
-                    and (after_text != before_text or after_controls != before_controls)):
+            if (effect in ("session_write", "external_commit") and before_url and after_url == before_url
+                    and after_text is not None and (after_text != before_text or after_controls != before_controls)):
                 mutations.append({"kind": "dom_change", "url": page.url})
             if mutations:
                 out["mutations"] = mutations
