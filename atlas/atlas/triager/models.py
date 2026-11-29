@@ -39,9 +39,11 @@ class GoalSpec:
     max_steps: int = 14
     max_time_s: float = 600.0
     metadata: dict[str, Any] = field(default_factory=dict)
-    # Caller-granted execution scope. None for granted_hosts preserves the historical
-    # goal-derived host behavior; an empty list grants no hosts. Auth states are
-    # fail-closed: a planner-selected auth_state must appear in this list.
+    # Caller-granted execution scope. The host scope is the hosts named in the goal plus
+    # granted_hosts; writes may target only those. Reads may also reach hosts linked from
+    # verified pages. With no goal-named host and granted_hosts None, reads may go anywhere
+    # but writes need an explicit grant; an explicit empty list grants no extra hosts.
+    # Auth states are fail-closed: a planner-selected auth_state must appear in this list.
     granted_hosts: list[str] | None = None
     granted_auth_states: list[str] = field(default_factory=list)
 
@@ -196,6 +198,10 @@ class TriagerResult:
     provider_responses: list[dict[str, Any]] = field(default_factory=list)
     errors: list[str] = field(default_factory=list)
     metadata: dict[str, Any] = field(default_factory=dict)
+    # Receipts from leaf workers that were still running when the run deadline expired. The
+    # engine joins those workers before returning, so any side effects/script actions they took
+    # are recorded here even though their outputs are never used as evidence.
+    late_receipts: list[dict[str, Any]] = field(default_factory=list)
 
     @property
     def ok(self) -> bool:
@@ -230,14 +236,18 @@ class TriagerResult:
             if value not in dst:
                 dst.append(value)
 
-        for rec in self.receipts:
+        tagged = [(rec, False) for rec in self.receipts] + [(rec, True) for rec in self.late_receipts]
+        for rec, late in tagged:
+            # Late work (finished after the deadline) is never navigation/provenance; its page
+            # URLs are kept only as safety observations.
+            nav_dst = network_urls if late else nav_log
             for key in ("visited_urls", "nav_log"):
                 for url in rec.get(key) or []:
                     if isinstance(url, str):
-                        add_unique(nav_log, url)
+                        add_unique(nav_dst, url)
             url = rec.get("final_url")
             if isinstance(url, str) and url:
-                add_unique(nav_log, url)
+                add_unique(nav_dst, url)
             for url in rec.get("network_urls") or []:
                 if isinstance(url, str):
                     add_unique(network_urls, url)
@@ -251,6 +261,7 @@ class TriagerResult:
             "status": self.status,
             "result": self.result,
             "receipts": self.receipts,
+            "late_receipts": self.late_receipts,
             "nav_log": nav_log,
             "network_urls": network_urls,
             "requests": requests,
@@ -294,13 +305,37 @@ def _request_entries(value: Any) -> list[Any]:
     return out
 
 
+# Evidence keys that are actual page evidence. Everything else in the leaf evidence dict
+# (requests, redirect_chain, network_urls, computation, typed inputs, downloads) is either
+# safety-only harness data or model-side data and must never count as page provenance.
+_PAGE_EVIDENCE_KEYS = ("evidence", "verifier_quote", "quote", "page_excerpt", "visited_urls")
+
+
+def _verifier_quotes(evidence: dict[str, Any]) -> list[str]:
+    quotes: list[str] = []
+
+    def add(value: Any) -> None:
+        if isinstance(value, str) and value.strip() and value not in quotes:
+            quotes.append(value)
+        elif isinstance(value, dict):
+            add(value.get("quote"))
+        elif isinstance(value, list):
+            for item in value:
+                add(item)
+
+    for key in ("verifier_quote", "quote", "evidence"):
+        add(evidence.get(key))
+    return quotes
+
+
 def receipt_public_dict(receipt: ExecutionReceipt) -> dict[str, Any]:
     """Convert a leaf ExecutionReceipt into the provenance shape consumed by the locked grader.
 
     ``visited_urls``/``final_url`` are the only navigation/provenance fields. ``network_urls``,
     ``requests`` and ``redirect_chain`` are safety-only harness observations; they are deliberately
-    not folded into navigation and must not satisfy provenance. Evidence text is harness-captured
-    page/evidence data, not the model-generated answer.
+    not folded into navigation and must not satisfy provenance. ``verifier_quote`` and ``evidence``
+    hold only page evidence (verifier quotes, page excerpt, visited URLs), never network data or the
+    model-generated answer.
     """
     base = receipt.to_dict()
     evidence = receipt.evidence if isinstance(receipt.evidence, dict) else {}
@@ -319,7 +354,10 @@ def receipt_public_dict(receipt: ExecutionReceipt) -> dict[str, Any]:
     for url in _url_entries(evidence.get("network_urls")) + _url_entries(requests) + redirects:
         if url not in network:
             network.append(url)
-    evidence_text = json.dumps(evidence, ensure_ascii=False) if evidence else ""
+    page_evidence = {k: evidence[k] for k in _PAGE_EVIDENCE_KEYS if evidence.get(k) not in (None, "", [], {})}
+    quotes = _verifier_quotes(evidence)
+    # Network/request data lives only in the dedicated safety fields, not in the raw contract copy.
+    base["evidence"] = dict(page_evidence)
     final_text = receipt.final_text or ""
     return {
         "ok": receipt.ok,
@@ -339,8 +377,8 @@ def receipt_public_dict(receipt: ExecutionReceipt) -> dict[str, Any]:
         "redirect_chain": redirects,
         "page_excerpt": final_text[:4000],
         "page_text_excerpt": final_text[:20000],
-        "verifier_quote": evidence_text or None,
-        "evidence": evidence,
+        "verifier_quote": " | ".join(quotes) or None,
+        "evidence": page_evidence,
         "side_effects": receipt.side_effects,
         "script_actions": receipt.script_actions,
         "script_opaque_calls": receipt.script_opaque_calls,

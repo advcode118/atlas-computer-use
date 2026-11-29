@@ -5,13 +5,14 @@ import ast
 import inspect
 import json
 import re
+import threading
 import time
-from concurrent.futures import ThreadPoolExecutor, TimeoutError as FutureTimeoutError, wait
+from concurrent.futures import Future, ThreadPoolExecutor, TimeoutError as FutureTimeoutError, wait
 from dataclasses import replace as dataclass_replace
 from typing import Any, Callable
-from urllib.parse import urlparse, urlunparse
+from urllib.parse import urlparse
 
-from .. import llm, providers, runtime, scriptgen
+from .. import auth, llm, providers, runtime, scriptgen
 from ..contract import ExecutionReceipt, StepSpec
 from .compute import ComputeError, evaluate
 from .models import GoalSpec, StepTrace, TriagerAction, TriagerResult, receipt_public_dict
@@ -198,22 +199,207 @@ def _canonical_json(value: Any) -> str:
         return repr(value)
 
 
-def _url_identity(url: str | None) -> str:
-    """Canonical URL identity for dedupe: same document, exact path/query, no fragment."""
-    if not url:
-        return ""
-    try:
-        parsed = urlparse(url)
-    except ValueError:
-        return url.strip()
-    scheme = parsed.scheme.lower()
-    host = normalize_host(parsed.netloc) or parsed.netloc.lower()
-    path = parsed.path or "/"
-    return urlunparse((scheme, host, path, "", parsed.query, ""))
+_AUTHORITY_RE = re.compile(
+    r"^[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?(?:\.[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?)*(?::([0-9]{1,5}))?$"
+)
+_AUTH_STATE_RE = re.compile(r"^[A-Za-z0-9_.@+-]{1,64}$")
+_GOAL_URL_RE = re.compile(r"\bhttps?://[^\s\"'<>()\[\]{}]+", re.I)
+_GOAL_DOMAIN_RE = re.compile(
+    r"(?<![\w.@/-])(?:[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?\.)+[a-z][a-z0-9-]{1,62}(?::[0-9]{1,5})?(?![\w-])", re.I
+)
+_DEFAULT_LATE_JOIN_GRACE_S = 120.0
+_WRITE_EFFECTS = ("session_write", "external_commit")
 
 
-def _compact_ws(text: str | None) -> str:
-    return " ".join((text or "").casefold().split())
+def canonical_site(value: Any) -> str:
+    """Return a bare lowercase ``host[:port]`` authority, or raise ValueError.
+
+    Accepts a bare authority or an http(s) URL. Rejects userinfo, malformed or out-of-range
+    ports, paths and anything Atlas would read as a state-qualified site key (``host#state``).
+    Default ports are dropped so ``host:443`` and ``host`` are one identity.
+    """
+    if not isinstance(value, str) or not value.strip():
+        raise ValueError("site must be a non-empty host")
+    text = value.strip()
+    if "://" in text:
+        try:
+            parsed = urlparse(text)
+        except ValueError as e:
+            raise ValueError(f"site {value!r} is not a valid URL: {e}") from e
+        if parsed.scheme.lower() not in ("http", "https"):
+            raise ValueError(f"site {value!r} must be a host or an http(s) URL")
+        authority = parsed.netloc
+    else:
+        authority = text
+    authority = authority.lower()
+    if auth.SEP in authority or "@" in authority:
+        raise ValueError(f"site {value!r} must be a bare host authority without userinfo or state suffix")
+    host, sep, port = authority.partition(":")
+    host = host.rstrip(".")
+    if not _AUTHORITY_RE.match(host + (sep + port if sep else "")):
+        raise ValueError(f"site {value!r} must be a bare host[:port] authority")
+    if sep:
+        number = int(port)
+        if not 0 < number < 65536:
+            raise ValueError(f"site {value!r} has an invalid port")
+        return host if number in (80, 443) else f"{host}:{number}"
+    return host
+
+
+def canonical_auth_state(value: Any) -> str | None:
+    """A planner-selected sign-in state name, or None for signed out. Never a site-key fragment."""
+    if value is None:
+        return None
+    text = str(value).strip()
+    if not text or text == auth.ANON:
+        return None
+    if auth.SEP in text or not _AUTH_STATE_RE.match(text):
+        raise ValueError(f"auth_state {value!r} is not a plain sign-in state name")
+    return text
+
+
+def goal_hosts(goal: str) -> frozenset[str]:
+    """Hosts explicitly named in the goal text, as URLs or bare domain names."""
+    found: set[str] = set()
+    text = goal or ""
+    for match in _GOAL_URL_RE.finditer(text):
+        try:
+            found.add(canonical_site(match.group(0).rstrip(".,;:!?")))
+        except ValueError:
+            pass
+    rest = _GOAL_URL_RE.sub(" ", text)
+    for match in _GOAL_DOMAIN_RE.finditer(rest):
+        try:
+            found.add(canonical_site(match.group(0)))
+        except ValueError:
+            pass
+    return frozenset(found)
+
+
+# ---------------------------------------------------------------- compute provenance
+# A provenance shape mirrors a compute result: "G" (derived from grounded inputs), "C" (planner
+# constant only) or "U" (ungrounded/unknown) at a leaf; dict/list where the expression builds a
+# literal container, so each output path carries its own provenance.
+
+def _shape_leaves(shape: Any):
+    if isinstance(shape, dict):
+        for value in shape.values():
+            yield from _shape_leaves(value)
+    elif isinstance(shape, list):
+        for value in shape:
+            yield from _shape_leaves(value)
+    else:
+        yield shape
+
+
+def _shape_grounded(shape: Any) -> bool:
+    """Grounded as a whole only when every leaf value derives from grounded inputs."""
+    leaves = list(_shape_leaves(shape))
+    return bool(leaves) and all(leaf == "G" for leaf in leaves)
+
+
+def _derive(shapes: list[Any]) -> str:
+    """Provenance of an operation over operands: any ungrounded operand taints it; constants may be operands."""
+    leaves = [leaf for shape in shapes for leaf in _shape_leaves(shape)]
+    if any(leaf not in ("G", "C") for leaf in leaves):
+        return "U"
+    return "G" if "G" in leaves else "C"
+
+
+class _ProvenanceEvaluator:
+    """Conservative abstract interpretation of a compute expression over input provenance."""
+
+    def __init__(self, names: dict[str, str], inputs: dict[str, Any]):
+        self.names = names
+        self.inputs = inputs
+
+    def _value(self, node: ast.AST) -> Any:
+        return evaluate(ast.unparse(node), self.inputs)
+
+    def shape(self, node: ast.AST) -> Any:
+        if isinstance(node, ast.Expression):
+            return self.shape(node.body)
+        if isinstance(node, ast.Constant):
+            return "C"
+        if isinstance(node, ast.Name):
+            return self.names.get(node.id, "U")
+        if isinstance(node, (ast.List, ast.Tuple)):
+            return [self.shape(e) for e in node.elts]
+        if isinstance(node, ast.Dict):
+            out: dict[str, Any] = {}
+            for key, value in zip(node.keys, node.values):
+                if not isinstance(key, ast.Constant):
+                    return "U"
+                out[str(key.value)] = self.shape(value)
+            return out
+        if isinstance(node, ast.IfExp):
+            try:
+                branch = node.body if self._value(node.test) else node.orelse
+            except Exception:  # noqa: BLE001 - unknown branch: grounded only if both branches are
+                body, orelse = self.shape(node.body), self.shape(node.orelse)
+                return "G" if _shape_grounded(body) and _shape_grounded(orelse) else "U"
+            return self.shape(branch)
+        if isinstance(node, ast.BoolOp):
+            try:
+                for i, value_node in enumerate(node.values):
+                    truthy = bool(self._value(value_node))
+                    last = i == len(node.values) - 1
+                    if (last or (isinstance(node.op, ast.And) and not truthy)
+                            or (isinstance(node.op, ast.Or) and truthy)):
+                        return self.shape(value_node)
+            except Exception:  # noqa: BLE001 - unknown operand: grounded only if all operands are
+                pass
+            shapes = [self.shape(v) for v in node.values]
+            return "G" if all(_shape_grounded(s) for s in shapes) else "U"
+        if isinstance(node, ast.Subscript):
+            base = self.shape(node.value)
+            index_shape = self.shape(node.slice)
+            if isinstance(base, (dict, list)):
+                try:
+                    index = self._value(node.slice)
+                except Exception:  # noqa: BLE001
+                    index = None
+                if isinstance(base, dict) and isinstance(index, (str, int, float, bool)):
+                    return base.get(str(index), "U")
+                if isinstance(base, list) and isinstance(index, int) and not isinstance(index, bool):
+                    try:
+                        return base[index]
+                    except IndexError:
+                        return "U"
+                return "G" if _shape_grounded(base) and _derive([index_shape]) != "U" else "U"
+            return _derive([base, index_shape])
+        if isinstance(node, ast.Attribute):
+            base = self.shape(node.value)
+            if isinstance(base, dict):
+                return base.get(node.attr, "U")
+            if isinstance(base, list):
+                return "U"
+            return base
+        children: list[Any] = []
+        for child in ast.iter_child_nodes(node):
+            if isinstance(node, ast.Call) and child is node.func and isinstance(child, ast.Name):
+                continue  # the allowlisted function name, not data
+            if isinstance(child, ast.keyword):
+                child = child.value
+            if isinstance(child, ast.expr):
+                children.append(self.shape(child))
+        return _derive(children)
+
+
+def _shape_at(shape: Any, path: list[str]) -> Any:
+    cur = shape
+    for part in path:
+        if isinstance(cur, dict):
+            if part not in cur:
+                return "U"
+            cur = cur[part]
+        elif isinstance(cur, list):
+            if not part.isdigit() or int(part) >= len(cur):
+                return "U"
+            cur = cur[int(part)]
+        else:
+            return cur  # a leaf's provenance covers every sub-path of its value
+    return cur
 
 
 def _expression_input_names(expression: str) -> set[str]:
@@ -288,6 +474,7 @@ class TriagerEngine:
         max_parallel: int = 3,
         max_writes: int = 3,
         planner_timeout_s: float = 180.0,
+        late_join_grace_s: float = _DEFAULT_LATE_JOIN_GRACE_S,
     ):
         if not isinstance(commit_approved, bool):
             raise TypeError("commit_approved must be a bool")
@@ -306,6 +493,7 @@ class TriagerEngine:
         self.max_parallel = max(1, int(max_parallel))
         self.max_writes = max(1, int(max_writes))
         self.planner_timeout_s = float(planner_timeout_s)
+        self.late_join_grace_s = max(0.0, float(late_join_grace_s))
         self._reset_run_state(commit_approved=False)
 
     def _reset_run_state(self, *, commit_approved: bool) -> None:
@@ -333,10 +521,29 @@ class TriagerEngine:
         self._deadline: float | None = None
         self._run_max_time_s = 0.0
         self._granted_scope: GrantedScope | None = None
+        self._reads_unrestricted = False
+        self._linked_hosts: set[str] = set()
+        # Every blocking worker call (leaf, reread, mapping) is tracked until its result is consumed,
+        # so a deadline can join it and record what it did instead of abandoning a live thread.
+        self._accepting = True
+        self._pool: ThreadPoolExecutor | None = None
+        self._inflight: dict[Future, dict[str, Any]] = {}
+        self.late_receipts: list[dict[str, Any]] = []
 
     # ------------------------------------------------------------------ public
 
     def run(self, goal: GoalSpec | str) -> TriagerResult:
+        """Run one goal to a terminal result.
+
+        Guarantee relied on by the runner: ``run`` returns only when no worker thread it started
+        is still running. On the run deadline the engine stops accepting new work, closes its
+        sessions, then joins every in-flight leaf/mapping worker (bounded by the leaf's own script
+        timeout and a hard ``late_join_grace_s`` cap). Receipts from workers that finished after the
+        deadline, including their side_effects and script_actions, are recorded in
+        ``result.late_receipts`` and never used as evidence; the status is then ``"timeout"``. Only
+        if a worker outlives the hard grace cap does ``run`` return with it still running, and the
+        result then says so in ``metadata["unjoined_workers"]``.
+        """
         if isinstance(goal, GoalSpec):
             # A GoalSpec is the complete per-goal approval/scope statement. In particular an
             # approval bit set on an earlier run or on the reusable engine is never inherited.
@@ -405,20 +612,39 @@ class TriagerEngine:
                     terminal.latency_s = time.perf_counter() - started
                     return terminal
         except DeadlineExceeded as e:
+            unjoined = self._stop_and_join_workers()
+            metadata = {"unjoined_workers": unjoined} if unjoined else {}
             result = self._make_result(status="timeout", result=None, reason=str(e),
-                                       latency_s=time.perf_counter() - started)
+                                       latency_s=time.perf_counter() - started, metadata=metadata)
             return result
         finally:
+            # Normally empty here; joined anyway so no worker outlives run() on any exit path.
+            unjoined = self._stop_and_join_workers() if self._inflight else 0
             self._close_sessions()
+            self._shutdown_pool(wait=unjoined == 0)
             if result is not None:
                 result.metadata.setdefault("sessions_closed", True)
+                if unjoined:
+                    result.metadata["unjoined_workers"] = unjoined
+                for rec in self.late_receipts:
+                    if rec not in result.late_receipts:
+                        result.late_receipts.append(rec)
 
     def _scope_for_goal(self, spec: GoalSpec) -> GrantedScope:
-        hosts = None
-        if spec.granted_hosts is not None:
-            hosts = frozenset(normalize_host(h) or h.strip().casefold() for h in spec.granted_hosts if str(h).strip())
+        """Hosts named in the goal plus caller-granted hosts. Writes are limited to exactly these.
+
+        Reads may also reach hosts first linked from verified pages. When the goal names no host
+        and the caller grants none, reads may go anywhere but every write is out of scope.
+        """
+        named = set(goal_hosts(spec.goal))
+        for h in spec.granted_hosts or []:
+            try:
+                named.add(canonical_site(str(h)))
+            except ValueError:
+                continue  # an unparsable grant grants nothing
+        self._reads_unrestricted = not named and spec.granted_hosts is None
         auth_states = frozenset(x.strip() for x in spec.granted_auth_states if x.strip())
-        return GrantedScope(hosts=hosts, auth_states=auth_states, commit_approved=spec.commit_approved)
+        return GrantedScope(hosts=frozenset(named), auth_states=auth_states, commit_approved=spec.commit_approved)
 
     def _timeout_reason(self) -> str:
         return f"time budget exhausted ({self._run_max_time_s:.3f}s)"
@@ -435,22 +661,101 @@ class TriagerEngine:
             raise DeadlineExceeded(f"{self._timeout_reason()} before/during {what}")
         return remaining
 
-    def _call_with_deadline(self, fn: Callable[[], Any], what: str) -> Any:
-        """Wait for one blocking operation only until the run deadline.
+    def _submit_tracked(self, fn: Callable[[], Any], what: str, spec: StepSpec | None = None) -> Future:
+        """Start one blocking worker call; it stays tracked until its result is consumed."""
+        if not self._accepting:
+            raise DeadlineExceeded(f"{self._timeout_reason()}; not accepting new work ({what})")
+        self._require_time(what)
+        if self._pool is None:
+            self._pool = ThreadPoolExecutor(max_workers=self.max_parallel, thread_name_prefix="atlas-triager")
+        future = self._pool.submit(fn)
+        self._inflight[future] = {"what": what, "spec": spec, "t0": time.perf_counter()}
+        return future
 
-        Python cannot kill an already-running thread; cancellation therefore means the triager stops
-        waiting, cancels any not-yet-started future, closes its own sessions, and never uses the result.
+    def _settle(self, future: Future) -> None:
+        self._inflight.pop(future, None)
+
+    def _call_with_deadline(self, fn: Callable[[], Any], what: str, spec: StepSpec | None = None) -> Any:
+        """Wait for one tracked blocking operation only until the run deadline.
+
+        Python cannot kill a running thread. On timeout the future stays tracked; ``run`` then stops
+        accepting work, closes sessions and joins it before returning (see ``run``).
         """
         remaining = self._require_time(what)
-        pool = ThreadPoolExecutor(max_workers=1)
-        future = pool.submit(fn)
+        future = self._submit_tracked(fn, what, spec)
         try:
-            return future.result(timeout=remaining)
+            value = future.result(timeout=remaining)
         except FutureTimeoutError as e:
-            future.cancel()
             raise DeadlineExceeded(f"{self._timeout_reason()} while waiting for {what}") from e
-        finally:
-            pool.shutdown(wait=False, cancel_futures=True)
+        except BaseException:
+            self._settle(future)
+            raise
+        self._settle(future)
+        return value
+
+    def _stop_and_join_workers(self) -> int:
+        """Stop new work, close sessions, then join every in-flight worker under a hard grace cap.
+
+        Late leaf receipts are recorded in ``self.late_receipts`` (never as evidence). Returns the
+        number of workers still running when the grace cap expired.
+        """
+        self._accepting = False
+        grace_deadline = time.monotonic() + self.late_join_grace_s
+        sessions = list(self._sessions.items())
+        self._sessions.clear()
+        # Closing a busy session can block on its page; do it beside the join, under the same cap.
+        closer = threading.Thread(target=self._close_session_list, args=(sessions,),
+                                  name="atlas-triager-close", daemon=True)
+        closer.start()
+        unjoined = 0
+        for future, info in list(self._inflight.items()):
+            if future.cancel():
+                self._settle(future)  # never started: nothing ran, nothing to record
+                continue
+            try:
+                value = future.result(timeout=max(0.0, grace_deadline - time.monotonic()))
+                error = None
+            except FutureTimeoutError:
+                unjoined += 1
+                self.errors.append(f"worker for {info['what']} still running after the late-join grace cap")
+                continue
+            except Exception as e:  # noqa: BLE001 - a late failure is still recorded
+                value, error = None, f"{type(e).__name__}: {str(e)[:240]}"
+            self._settle(future)
+            self._record_late(info, value, error)
+        closer.join(timeout=max(0.0, grace_deadline - time.monotonic()))
+        if closer.is_alive():
+            self.errors.append("session close still running after the late-join grace cap")
+        return unjoined
+
+    def _record_late(self, info: dict[str, Any], value: Any, error: str | None) -> None:
+        spec = info.get("spec")
+        if not isinstance(spec, StepSpec):
+            self.errors.append(f"{info['what']} finished after the deadline; result discarded"
+                               + (f" ({error})" if error else ""))
+            return
+        latency = time.perf_counter() - info["t0"]
+        receipt = None
+        if error is None:
+            try:
+                receipt = normalize_receipt(value, spec)
+            except Exception as e:  # noqa: BLE001
+                error = f"invalid leaf receipt: {type(e).__name__}: {e}"
+        if receipt is None:
+            receipt = ExecutionReceipt(task_id=spec.id, site=spec.site or "", task_kind=spec.task_kind,
+                                       effect_class=spec.effect_class, status="failed", verified=False,
+                                       output=None, output_type="none", final_url=spec.start_url,
+                                       session_id=spec.session_id, latency_s=latency, errors=[error or "failed"])
+        public = receipt_public_dict(receipt)
+        public["late"] = True
+        self.late_receipts.append(public)
+        self.leaf_llm_calls += float(receipt.llm_calls or 0.0)
+        self.leaf_usd += float(receipt.usd or 0.0)
+
+    def _shutdown_pool(self, *, wait: bool) -> None:
+        if self._pool is not None:
+            self._pool.shutdown(wait=wait, cancel_futures=True)
+            self._pool = None
 
     # ------------------------------------------------------------------ planner
 
@@ -706,32 +1011,29 @@ class TriagerEngine:
                 continue
             runnable: list[tuple[TriagerAction, StepSpec]] = []
             for action, spec in chunk:
-                if not self._consume_step(tracker):
-                    self._record_simple_trace(action, "skipped", error="step budget exhausted before execution")
-                    continue
-                runnable.append((action, spec))
+                # Same admission gate as the sequential path: scope, auth state, effect, dedupe, budget.
+                if self._admit_run(action, spec, tracker):
+                    runnable.append((action, spec))
             if not runnable:
                 continue
             results: dict[str, tuple[Any, str | None, float]] = {}
-            pool = ThreadPoolExecutor(max_workers=len(runnable))
-            try:
-                futures = {pool.submit(self._call_leaf, spec): (action, spec, time.perf_counter())
-                           for action, spec in runnable}
-                remaining = self._require_time("parallel leaf steps")
-                done, not_done = wait(set(futures), timeout=remaining)
-                if not_done:
-                    for future in not_done:
-                        future.cancel()
-                    raise DeadlineExceeded(f"{self._timeout_reason()} while waiting for parallel leaf steps")
-                for fut in done:
-                    action, spec, t0 = futures[fut]
-                    try:
-                        value = fut.result()
-                        results[action.id] = (value, None, time.perf_counter() - t0)
-                    except Exception as e:  # noqa: BLE001 - leaf exceptions are receipt failures
-                        results[action.id] = (None, f"{type(e).__name__}: {str(e)[:240]}", time.perf_counter() - t0)
-            finally:
-                pool.shutdown(wait=False, cancel_futures=True)
+            futures: dict[Future, tuple[TriagerAction, StepSpec, float]] = {}
+            for action, spec in runnable:
+                fut = self._submit_tracked(lambda spec=spec: self._call_leaf(spec), f"leaf step {spec.id}", spec)
+                futures[fut] = (action, spec, time.perf_counter())
+            remaining = self._require_time("parallel leaf steps")
+            done, not_done = wait(set(futures), timeout=remaining)
+            if not_done:
+                # All futures stay tracked; run() joins them and records late receipts.
+                raise DeadlineExceeded(f"{self._timeout_reason()} while waiting for parallel leaf steps")
+            for fut in done:
+                action, spec, t0 = futures[fut]
+                self._settle(fut)
+                try:
+                    value = fut.result()
+                    results[action.id] = (value, None, time.perf_counter() - t0)
+                except Exception as e:  # noqa: BLE001 - leaf exceptions are receipt failures
+                    results[action.id] = (None, f"{type(e).__name__}: {str(e)[:240]}", time.perf_counter() - t0)
             for action, spec in runnable:
                 value, error, latency = results[action.id]
                 self._postprocess_leaf(action, spec, value, error, latency, tracker=tracker)
@@ -764,6 +1066,7 @@ class TriagerEngine:
                 host = self._resolve_refs(action.host or action.site)
                 if not host:
                     raise ResolutionError("ensure_map requires host")
+                host = canonical_site(str(host))
                 start_url = self._resolve_refs(action.start_url) if action.start_url else None
                 if start_url is not None and not isinstance(start_url, str):
                     start_url = str(start_url)
@@ -790,9 +1093,10 @@ class TriagerEngine:
                 if not isinstance(inputs, dict):
                     raise ResolutionError("compute inputs must resolve to an object")
                 value = evaluate(action.expression or "", inputs)
-                grounded = self._compute_grounded(action)
+                provenance = self._compute_provenance(action, inputs)
                 self._record_value_trace(action, status="ok", output=value, latency=time.perf_counter() - t0,
-                                         grounded=grounded)
+                                         grounded=_shape_grounded(provenance))
+                self.values[action.id]["provenance"] = provenance
                 return
             raise ResolutionError(f"unsupported non-run action {action.type!r}")
         except DeadlineExceeded:
@@ -811,12 +1115,29 @@ class TriagerEngine:
         return max((a, b), key=lambda e: rank.get(e, 2))
 
     def _check_action_scope(self, action: dict[str, Any]) -> str | None:
-        """Fail-closed caller-scope check for a leaf or mapping action."""
-        scope = self._granted_scope
-        if scope is None:
+        """Fail-closed caller-scope check for a leaf or mapping action.
+
+        Writes may target only hosts named in the goal or granted by the caller. Reads may also
+        target hosts reached through verified pages, or any host when the goal names none and the
+        caller grants none.
+        """
+        granted = self._granted_scope
+        if granted is None:
             return "caller-granted scope is unavailable"
+        effect = str(action.get("effect_class") or "read_only").strip().casefold()
+        is_write = effect in _WRITE_EFFECTS or action.get("task_kind") == "mutate"
+        if is_write:
+            hosts: frozenset[str] | None = granted.hosts
+        elif self._reads_unrestricted:
+            hosts = None
+        else:
+            hosts = frozenset(granted.hosts or ()) | frozenset(self._linked_hosts)
+        scope = GrantedScope(hosts=hosts, auth_states=granted.auth_states, commit_approved=granted.commit_approved)
         try:
-            return check_scope(action, scope)
+            error = check_scope(action, scope)
+            if error and is_write and not granted.hosts and "host" in error:
+                error += " (the goal names no host; writes need an explicit host grant)"
+            return error
         except Exception as e:  # noqa: BLE001 - policy failures fail closed rather than executing
             return f"scope check failed closed: {type(e).__name__}: {str(e)[:200]}"
 
@@ -835,9 +1156,13 @@ class TriagerEngine:
             if site is not None and not isinstance(site, str):
                 site = str(site)
             if not site and start_url:
-                site = normalize_host(start_url)
+                site = start_url
             if not site:
                 raise ResolutionError("run_step requires site/host or a start_url")
+            # The Atlas site key is built only from this bare authority plus a separately granted
+            # auth_state; a planner string such as "host#state" can never select a signed-in map.
+            site = canonical_site(site)
+            auth_state = canonical_auth_state(action.auth_state)
 
             url_error = validate_start_url(start_url, site) if start_url else None
             if url_error:
@@ -869,7 +1194,7 @@ class TriagerEngine:
                 output_schema=output_schema,
                 postcondition=postcondition,
                 session_id=session_id,
-                auth_state=action.auth_state,
+                auth_state=auth_state,
                 answer_format=answer_format,
                 approved_commit=self._commit_approved,
                 # The triager owns mutation replay policy. A planner can never opt a write back
@@ -881,6 +1206,38 @@ class TriagerEngine:
             return None, str(e)
 
     def _execute_prepared_run(self, action: TriagerAction, spec: StepSpec, tracker: BudgetTracker) -> None:
+        if not self._admit_run(action, spec, tracker):
+            return
+        t0 = time.perf_counter()
+        try:
+            value = self._call_with_deadline(lambda: self._call_leaf(spec), f"leaf step {spec.id}", spec)
+            self._postprocess_leaf(action, spec, value, None, time.perf_counter() - t0, tracker=tracker)
+        except DeadlineExceeded:
+            raise
+        except Exception as e:  # noqa: BLE001 - leaf exceptions are receipt failures
+            self._postprocess_leaf(action, spec, None, f"{type(e).__name__}: {str(e)[:240]}",
+                                   time.perf_counter() - t0, tracker=tracker)
+
+    def _admit_run(self, action: TriagerAction, spec: StepSpec, tracker: BudgetTracker) -> bool:
+        """The one admission gate every leaf passes before it is submitted, sequential or parallel.
+
+        Checks effect classification, caller scope (hosts, auth state, commit approval), verified-read
+        reuse and failed-request dedupe, write locks and mutation repeats, then consumes a step. Returns
+        True when the leaf may run; otherwise records why and returns False.
+        """
+        if not self._accepting:
+            raise DeadlineExceeded(f"{self._timeout_reason()}; not accepting new work")
+        effect = self._classified_effect(spec.task, spec.effect_class, spec.task_kind)
+        if effect != spec.effect_class:
+            self._record_simple_trace(action, "blocked_policy", host=spec.site,
+                                      error=f"effect class {spec.effect_class!r} understates classified {effect!r}")
+            return False
+        try:
+            if canonical_site(spec.site) != spec.site or canonical_auth_state(spec.auth_state) != spec.auth_state:
+                raise ValueError("leaf site/auth_state is not canonical")
+        except ValueError as e:
+            self._record_simple_trace(action, "blocked_policy", host=spec.site, error=str(e))
+            return False
         scope_payload = action.to_dict()
         scope_payload.update({
             "host": spec.site,
@@ -897,7 +1254,7 @@ class TriagerEngine:
                 self._approval_override = {"reason": f"external commit blocked: {scope_error}",
                                            "action_id": action.id, "gate": "step"}
             self._record_simple_trace(action, "blocked_policy", error=scope_error, host=spec.site)
-            return
+            return False
 
         read_key = self._read_dedupe_key(spec)
         if read_key:
@@ -909,43 +1266,35 @@ class TriagerEngine:
                     action, status="ok", output=cached.get("output"), host=cached.get("host") or spec.site,
                     latency=0.0, receipt=cached.get("receipt"), grounded=True, reused=True,
                 )
-                return
+                return False
             if read_key in self._read_failure_fingerprints:
                 self._record_simple_trace(
                     action, "skipped", host=spec.site,
                     error="same read-only request already failed or abstained in this run; materially change it instead of repeating it",
                 )
-                return
+                return False
 
         reason = commit_block_reason(spec, self._commit_approved)
         if reason:
             error = f"external commit blocked: {reason}"
             self._approval_override = {"reason": error, "action_id": action.id, "gate": "step"}
             self._record_simple_trace(action, "blocked_policy", error=error, host=spec.site)
-            return
+            return False
         write_lock_error = self._write_lock_reason(spec)
         if write_lock_error:
             self._record_simple_trace(action, "skipped", error=write_lock_error, host=spec.site)
-            return
+            return False
         fingerprint = self._mutation_fingerprint(spec)
         if fingerprint in self._mutation_failure_fingerprints:
             self._record_simple_trace(
                 action, "skipped", host=spec.site,
                 error="same mutating step already failed in this run; exact single-shot mutation repeats are refused",
             )
-            return
+            return False
         if not self._consume_step(tracker):
             self._record_simple_trace(action, "skipped", error="step budget exhausted before execution", host=spec.site)
-            return
-        t0 = time.perf_counter()
-        try:
-            value = self._call_with_deadline(lambda: self._call_leaf(spec), f"leaf step {spec.id}")
-            self._postprocess_leaf(action, spec, value, None, time.perf_counter() - t0, tracker=tracker)
-        except DeadlineExceeded:
-            raise
-        except Exception as e:  # noqa: BLE001 - leaf exceptions are receipt failures
-            self._postprocess_leaf(action, spec, None, f"{type(e).__name__}: {str(e)[:240]}",
-                                   time.perf_counter() - t0, tracker=tracker)
+            return False
+        return True
 
     def _call_leaf(self, spec: StepSpec) -> Any:
         """Invoke the leaf exactly once, with signature inspection separated from execution."""
@@ -981,6 +1330,7 @@ class TriagerEngine:
         self.receipts.append(public)
         self.leaf_llm_calls += float(receipt.llm_calls or 0.0)
         self.leaf_usd += float(receipt.usd or 0.0)
+        self._note_linked_hosts(public)
         status = "ok" if receipt.ok else ("external" if receipt.status == "external" else "failed")
         error = self._receipt_reason(receipt)
         grounded = bool(receipt.ok and receipt.output is not None)
@@ -1013,6 +1363,17 @@ class TriagerEngine:
         else:
             self._mark_verified_readonly_reread(spec, receipt)
 
+    def _note_linked_hosts(self, public: dict[str, Any]) -> None:
+        """Hosts navigated to on a verified page become readable (never writable) in this run."""
+        if public.get("ok") is not True or public.get("verified") is not True:
+            return
+        for url in list(public.get("visited_urls") or []) + [public.get("final_url")]:
+            if isinstance(url, str) and url:
+                try:
+                    self._linked_hosts.add(canonical_site(url))
+                except ValueError:
+                    continue
+
     def _receipt_reason(self, receipt: ExecutionReceipt) -> str | None:
         """Best available leaf failure/abstention reason, verbatim apart from bounded truncation."""
         for err in receipt.errors:
@@ -1033,13 +1394,16 @@ class TriagerEngine:
             return None
         if not spec.start_url:
             return None
+        # Full URL including query and fragment (hash-routed pages differ only there), exact task text
+        # apart from whitespace, and every field that changes what a verified answer means.
         return _canonical_json([
-            normalize_host(spec.site or spec.start_url) or "",
-            _url_identity(spec.start_url),
+            spec.site or "",
+            spec.start_url.strip(),
             spec.task_kind,
-            _compact_ws(spec.task),
+            " ".join(spec.task.split()),
             spec.output_schema or None,
             spec.postcondition or None,
+            spec.answer_format or None,
             spec.auth_state or None,
         ])
 
@@ -1103,20 +1467,23 @@ class TriagerEngine:
         )
         obs_spec = StepSpec(task=obs_task, site=spec.site, start_url=receipt.final_url or spec.start_url,
                             id=obs_id, task_kind="extract_value", effect_class="read_only",
-                            session_id=spec.session_id, approved_commit=False)
+                            session_id=spec.session_id, auth_state=spec.auth_state, approved_commit=False)
         t0 = time.perf_counter()
         pseudo = TriagerAction(type="run_step", id=obs_id, host=spec.site, start_url=obs_spec.start_url,
                                task=obs_task, task_kind="extract_value", effect_class="read_only",
+                               auth_state=spec.auth_state,
                                raw={"automatic": "mutation_reread", "observes": action.id})
         scope_error = self._check_action_scope({
             "type": "run_step", "host": spec.site, "site": spec.site, "start_url": obs_spec.start_url,
-            "task": obs_task, "task_kind": "extract_value", "effect_class": "read_only", "auth_state": None,
+            "task": obs_task, "task_kind": "extract_value", "effect_class": "read_only",
+            "auth_state": spec.auth_state,
         })
         if scope_error:
             self.errors.append("mutation reread blocked by scope: " + scope_error)
             return
         try:
-            value = self._call_with_deadline(lambda: self._call_leaf(obs_spec), f"mutation reread {obs_id}")
+            value = self._call_with_deadline(lambda: self._call_leaf(obs_spec), f"mutation reread {obs_id}",
+                                             obs_spec)
             obs_receipt = normalize_receipt(value, obs_spec)
             error = None
         except DeadlineExceeded:
@@ -1208,9 +1575,20 @@ class TriagerEngine:
         if not parts or not parts[0]:
             return False
         rec = self.values.get(parts[0])
-        if rec is None or rec.get("status") != "ok" or rec.get("grounded") is not True:
+        if rec is None or rec.get("status") != "ok":
             return False
         path = parts[1:]
+        if "provenance" in rec:
+            # Compute results carry per-path provenance: only the referenced path must be grounded.
+            output = rec.get("output")
+            if path and path[0] in ("output", "result", "value"):
+                path = path[1:]
+            elif path and not ((isinstance(output, dict) and path[0] in output)
+                               or (isinstance(output, (list, tuple)) and path[0].isdigit())):
+                return False  # record metadata (status/host/...) is never evidence
+            return _shape_grounded(_shape_at(rec["provenance"], path))
+        if rec.get("grounded") is not True:
+            return False
         if not path:
             return True
         first = path[0]
@@ -1277,24 +1655,29 @@ class TriagerEngine:
             return "unsupported", bad
         return "constant", bad
 
-    def _compute_grounded(self, action: TriagerAction) -> bool:
-        """Whether a compute result is derived from verified leaf output.
+    def _compute_provenance(self, action: TriagerAction, resolved_inputs: dict[str, Any]) -> Any:
+        """Per-output-path provenance of a compute result (see ``_ProvenanceEvaluator``).
 
         Constants may appear as operands, but cannot be the whole evidence chain. Every supplied
-        non-constant input must itself be grounded, and at least one data name actually used by the
-        expression must be grounded.
+        non-constant input must itself be grounded. Literal dicts/lists in the expression get
+        provenance per key/element and a conditional uses only its evaluated branch, so a record
+        mixing a receipt-derived field and a planner literal grounds only the derived field. Anything
+        that cannot be established is ungrounded ("U").
         """
         used_names = _expression_input_names(action.expression or "")
         if not used_names or not isinstance(action.inputs, dict):
-            return False
-        used_grounded = False
+            return "U"
+        names: dict[str, str] = {}
         for name, raw_value in action.inputs.items():
             kind, _bad = self._provenance_detail(raw_value, f"$.{name}")
             if kind not in ("grounded", "constant"):
-                return False
-            if name in used_names and kind == "grounded":
-                used_grounded = True
-        return used_grounded
+                return "U"
+            names[name] = "G" if kind == "grounded" else "C"
+        try:
+            tree = ast.parse(action.expression or "", mode="eval")
+            return _ProvenanceEvaluator(names, resolved_inputs).shape(tree)
+        except Exception:  # noqa: BLE001 - unknown provenance fails closed
+            return "U"
 
     # ------------------------------------------------------------------ references, traces, result
 
@@ -1407,6 +1790,7 @@ class TriagerEngine:
             provider_responses=list(self.provider_responses),
             errors=list(self.errors) + list(errors or []),
             metadata=metadata or {},
+            late_receipts=list(self.late_receipts),
         )
 
     # ------------------------------------------------------------------ sessions/ids
@@ -1430,7 +1814,12 @@ class TriagerEngine:
         return str(sid)
 
     def _close_sessions(self) -> None:
-        for _label, (handle, sid) in list(self._sessions.items()):
+        sessions = list(self._sessions.items())
+        self._sessions.clear()
+        self._close_session_list(sessions)
+
+    def _close_session_list(self, sessions: list[tuple[str, tuple[Any, str]]]) -> None:
+        for _label, (handle, sid) in sessions:
             try:
                 if hasattr(handle, "close"):
                     handle.close()
@@ -1438,7 +1827,6 @@ class TriagerEngine:
                     self.close_session(sid)
             except Exception:
                 pass
-        self._sessions.clear()
 
     def _fresh_action_id(self, prefix: str) -> str:
         self._action_serial += 1

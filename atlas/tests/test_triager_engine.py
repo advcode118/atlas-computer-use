@@ -172,7 +172,8 @@ def test_failed_mutation_triggers_action_free_reread_and_exact_repeat_is_refused
             return receipt(spec, status="failed", verified=False, errors=["write failed"])
         return receipt(spec, {"state": "quantity remains 1"}, actions=[])
 
-    result = triage("change a cart value", complete=planner([first, second, third]), solve_step=solve, max_turns=4)
+    result = triage("change a cart value", complete=planner([first, second, third]), solve_step=solve, max_turns=4,
+                    granted_hosts=["shop.test"])
     assert result.status in ("abstained", "not_found")
     ids = [s.id for s in calls]
     assert ids[0] == "mut"

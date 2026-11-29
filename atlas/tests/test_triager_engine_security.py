@@ -80,11 +80,13 @@ def test_reused_engine_resets_evidence_and_never_inherits_commit_approval():
         return receipt(spec, True)
 
     engine = TriagerEngine(complete=planner([plan, plan]), solve_step=solve)
-    first = engine.run(GoalSpec("submit the payment and complete the purchase", commit_approved=True))
+    first = engine.run(GoalSpec("submit the payment and complete the purchase", commit_approved=True,
+                                granted_hosts=["shop.test"]))
     assert first.status == "completed"
     assert len(first.receipts) == 1
 
-    second = engine.run(GoalSpec("continue a neutral workflow", commit_approved=False))
+    second = engine.run(GoalSpec("continue a neutral workflow", commit_approved=False,
+                                 granted_hosts=["shop.test"]))
     assert second.status == "approval_required"
     assert second.receipts == []
     assert len(calls) == 1, "the second goal must not inherit the first goal's approval"
@@ -110,7 +112,8 @@ def test_planner_cannot_enable_leaf_mutation_retry_and_typeerror_does_not_retry_
     retry_plan = {"actions": [{"type": "run_step", "id": "mut", "task": "set a preference",
                                "site": "one.test", "start_url": "http://one.test/", "task_kind": "mutate",
                                "effect_class": "session_write", "allow_mutation_retry": True}]}
-    result = triage("change state", complete=planner([retry_plan]), solve_step=solve, max_turns=1)
+    result = triage("change state", complete=planner([retry_plan]), solve_step=solve, max_turns=1,
+                    granted_hosts=["one.test"])
     assert result.status == "failed"
     assert [s.id for s in calls].count("mut") == 1
     assert len(calls) == 2 and "reread" in calls[1].id, "the second call is the separate observation, not a retry"
@@ -142,7 +145,8 @@ def test_failed_write_invalidates_batch_writes_and_unlocks_only_after_verified_r
             return receipt(spec, {"state": "quantity unchanged"}, actions=[])
         return receipt(spec, {"done": True}, actions=[{"type": "fill"}])
 
-    result = triage("change cart", complete=planner([first, second]), solve_step=solve, max_turns=3)
+    result = triage("change cart", complete=planner([first, second]), solve_step=solve, max_turns=3,
+                    granted_hosts=["shop.test"])
     assert result.status in ("abstained", "not_found")
     ids = [s.id for s in calls]
     assert ids[0] == "mut"

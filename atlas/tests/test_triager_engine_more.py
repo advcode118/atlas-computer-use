@@ -96,7 +96,8 @@ def test_run_output_shape_is_grader_compatible_and_json_serializable():
     result = triage("read", complete=planner([plan]), solve_step=lambda s, m, **k: receipt(s, "x"))
     assert isinstance(result, TriagerResult)
     out = result.to_run_output()
-    assert set(out) == {"status", "result", "receipts", "nav_log", "network_urls", "requests", "redirect_chain"}
+    assert set(out) == {"status", "result", "receipts", "late_receipts", "nav_log", "network_urls", "requests",
+                        "redirect_chain"}
     assert out["status"] == "completed"
     assert out["nav_log"] == ["http://one.test/"]
     assert out["receipts"][0]["ok"] is True
@@ -142,7 +143,7 @@ def test_request_approval_terminal_and_approved_commit_path():
         return receipt(spec, True)
 
     approved = triage("submit the payment and complete the purchase", complete=planner([plan]), solve_step=solve,
-                      commit_approved=True)
+                      commit_approved=True, granted_hosts=["shop.test"])
     assert approved.status == "completed"
     assert specs and specs[0].approved_commit is True
     assert specs[0].effect_class == "external_commit"
