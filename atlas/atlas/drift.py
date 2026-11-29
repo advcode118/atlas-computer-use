@@ -337,7 +337,7 @@ def _new_value_cues(text: str) -> tuple[list[str], list[str]]:
     return numbers, quoted
 
 
-def intent_candidate(task: dict, site: str, shapes: list[dict] | None):
+def intent_candidate(task: dict, site: str, shapes: list[dict] | None, *, allow_host: bool = True):
     """(shape entry, params, mode, src_site) or (None, {}, "", "").
 
     reword: same site — every slot extracted unambiguously from the task and enough shared words to be the
@@ -373,6 +373,8 @@ def intent_candidate(task: dict, site: str, shapes: list[dict] | None):
             if len(best) == 1:
                 return best[0][0], best[0][1], "reword", site
             return None, {}, "", ""  # an ambiguous local tie abstains; never fall through to a moved host
+    if not allow_host:
+        return None, {}, "", ""
     host, state = auth.split(site)
     for row in store.all_indexed():
         row_host, row_state = auth.split(row["site"])

@@ -444,6 +444,18 @@ def _word_bounded_search(text: str, needle: str):
     return pattern.search(_flat_text(text)) if pattern else None
 
 
+def _shown_prefix(text: str, limit: int) -> str:
+    """Raw prefix sent to the verifier, trimming a trailing word fragment cut across the limit boundary."""
+    if not text or limit <= 0:
+        return ""
+    if len(text) <= limit:
+        return text
+    prefix = text[:limit]
+    if re.match(r"[A-Za-z0-9_]", prefix[-1]) and re.match(r"[A-Za-z0-9_]", text[limit]):
+        prefix = re.sub(r"[A-Za-z0-9_]+$", "", prefix)
+    return prefix
+
+
 def answer_window(res: dict, limit: int, width: int = 1500) -> str:
     """On a long page whose returned answer lies outside the first `limit` chars of the read: the page text around
     the answer's first word-bounded occurrence (verbatim), so the verifier can quote it. Empty when not needed.
@@ -468,9 +480,8 @@ def answer_window(res: dict, limit: int, width: int = 1500) -> str:
     ans, full = _flat_text(str(a or "")), page_text(res)
     if not ans or not full:
         return ""
-    final_raw = res.get("final_text") or ""
-    raw_match = _word_bounded_search(final_raw, ans)
-    if raw_match is not None and raw_match.end() <= limit:
+    shown_prefix = _shown_prefix(res.get("final_text") or "", limit)
+    if _word_bounded_search(shown_prefix, ans) is not None:
         return ""
     flat = _flat_text(full)
     match = _word_bounded_search(flat, ans)  # a real occurrence, not the same letters inside another word
@@ -543,7 +554,8 @@ def task_window(res: dict, task_text: str, limit: int, width: int = 1400) -> str
     if len(full) <= limit:
         return ""
     flat = _flat_text(full)
-    if len(flat) <= limit:
+    shown_end = len(_flat_text(_shown_prefix(res.get("final_text") or "", limit)))
+    if len(flat) <= shown_end:
         return ""
     task_keywords = _content_tokens(task_text)
     needles = _answer_needles(res.get("answer"))
@@ -552,11 +564,11 @@ def task_window(res: dict, task_text: str, limit: int, width: int = 1400) -> str
     if len(keywords) < 2:
         return ""
     span = max(1000, width * 2)  # width=1400 gives the specified 2,800-char windows
-    before = flat[:limit]
+    before = flat[:shown_end]
     before_hits = max((_keyword_hits(before[start:start + span], keywords)
                        for start in range(0, len(before), 600)), default=0)
     best = None
-    for start in range(limit, len(flat), 600):
+    for start in range(shown_end, len(flat), 600):
         chunk = flat[start:start + span]
         if not chunk:
             break
@@ -2109,10 +2121,18 @@ def solve_script(task: dict, model: str, max_writes: int = 3, verify_model: str 
         verifier still decide: a wrong match falls through, it never returns a wrong answer."""
         if not drift.INTENT_ON():
             return None
+        from . import automap
+        allow_host = scope == "host" and automap.ON() and auth.split(site)[1] == auth.ANON
+        if scope == "host" and not allow_host:
+            return None
         t = time.perf_counter()
-        entry, params, mode, src = drift.intent_candidate(task, site, shapes if scope == "site" else None)
+        try:
+            entry, params, mode, src = drift.intent_candidate(
+                task, site, shapes if scope == "site" else None, allow_host=allow_host)
+        except TypeError:
+            entry, params, mode, src = drift.intent_candidate(task, site, shapes if scope == "site" else None)
         tick("intent_lookup", t)
-        if entry is None:
+        if entry is None or (mode == "host" and not allow_host):
             return None
         code = _code_of(entry["path"])
         if not code.strip():

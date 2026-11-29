@@ -775,3 +775,75 @@ def test_atlas_look_fallback_is_disabled_for_session_mutation_and_records(monkey
     out = sg.solve_script(task, "model", max_writes=1, reuse=False)
 
     assert out["verified"] is False
+
+
+def test_automap_no_usable_templates_requires_task_start_url_ok(monkeypatch, tmp_path):
+    from atlas import mapper, sites
+    monkeypatch.setattr(mapper, "DATA", tmp_path)
+    monkeypatch.setattr(sg.store, "get", lambda site: None)
+    monkeypatch.setattr(automap, "_FAILED", {})
+    site = "multi-seed.test"
+    monkeypatch.setitem(sites.SITES, site, sites.auto_config(f"https://{site}/first"))
+    probed = []
+    monkeypatch.setattr(automap.siteprobe, "probe", lambda url, **k: probed.append(url) or {
+        "url": url, "status": 200, "title": "", "verdict": "ok", "error": ""})
+
+    def fake_mapper(s):
+        (tmp_path / f"crawl_{s}.json").write_text(json.dumps({
+            "pages": [
+                {"url": f"https://{s}/first", "requested_url": f"https://{s}/first", "status": 200, "title": ""},
+                {"url": f"https://{s}/next", "requested_url": f"https://{s}/next", "status": 503, "title": "Unavailable"},
+            ],
+            "errors": [],
+        }), encoding="utf-8")
+        return {"cost": 0.0}
+
+    m, info = automap.ensure_map(site, f"https://{site}/next", mapper=fake_mapper)
+    assert m is None
+    assert probed == [f"https://{site}/first"]
+    assert not info.get("no_usable_templates")
+
+
+def test_answer_window_handles_whitespace_heavy_prefix_and_boundary_word_cut():
+    raw_ws = (" " * 10000) + ("filler " * 350) + "TARGET_TOKEN appears right here."
+    assert len(raw_ws) > 12000
+    assert "TARGET_TOKEN" not in raw_ws[:12000]
+    res = {"answer": "TARGET_TOKEN", "final_text": raw_ws, "full_text": raw_ws}
+    win = sg.answer_window(res, limit=12000)
+    assert "TARGET_TOKEN" in win
+
+    # A word split across the raw prefix boundary must not suppress a real word-bounded match later on the page.
+    prefix_pad = "a " * 5998 + "x"  # 11997 chars
+    split_text = prefix_pad + "Interface" + (" more" * 100) + " scalar Int is signed."
+    assert split_text[:12000].endswith("Int")
+    res_split = {"answer": "Int", "final_text": split_text, "full_text": split_text}
+    win_split = sg.answer_window(res_split, limit=12000)
+    assert "scalar Int is signed" in win_split
+
+
+def test_mapped_site_try_intent_does_not_cross_host_when_automap_off(monkeypatch, tmp_path):
+    install_writer_run(monkeypatch, [run_res()])
+    monkeypatch.setenv("ATLAS_AUTOMAP", "0")
+    local_script = tmp_path / "local.py"
+    local_script.write_text("def run(page, params):\n    return 'other'", encoding="utf-8")
+    foreign_script = tmp_path / "foreign.py"
+    foreign_script.write_text("def run(page, params):\n    return 'ready'", encoding="utf-8")
+    local_shapes = [{
+        "key": "local-other", "shape": "different task", "path": str(local_script),
+        "slots": {"item": "Beta"}, "fixed": {}, "example_task": "Read Beta price", "answer_sig": {},
+    }]
+    monkeypatch.setattr(sg.store, "shapes_for", lambda site: local_shapes)
+    monkeypatch.setattr(sg.store, "indexed_task", lambda site, text: None)
+    all_indexed_called = []
+    monkeypatch.setattr(sg.store, "all_indexed", lambda: all_indexed_called.append(True) or [
+        {"site": "other.test", "task_key": "Read the status", "shape_key": "k", "params": {}}])
+    monkeypatch.setattr(sg, "_match", lambda *a, **k: (None, {}, "no match"))
+    monkeypatch.setattr(drift, "preflight", lambda *a: (True, {"fp"}, None))
+    task = {"task": "Read the status", "site": "example.test", "start_url": "https://example.test/",
+            "id": "mapped-no-cross-host"}
+
+    out = sg.solve_script(task, "model", max_writes=1, reuse=True)
+
+    assert all_indexed_called == []
+    assert out.get("reuse") != "intent_host"
+    assert out["verified"] is True

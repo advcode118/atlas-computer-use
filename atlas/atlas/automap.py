@@ -169,8 +169,13 @@ def _crawl_block(site: str) -> str | None:
         f" on all {len(bad)} crawled page(s)"
 
 
-def _crawl_has_ok_page(site: str) -> bool:
-    """True only when the crawl recorded at least one reachable HTTP-200 same-site page."""
+def _match_url_key(url: str) -> str:
+    p = urlparse(spa_url_key(url))
+    return p._replace(scheme=p.scheme.lower(), netloc=p.netloc.lower(), path=p.path or "/").geturl()
+
+
+def _crawl_has_ok_page(site: str, start_url: str | None = None) -> bool:
+    """True only when the crawl recorded a reachable HTTP-200 same-site page for the task's start URL."""
     from .mapper import DATA
     p = DATA / f"crawl_{site}.json"
     if not p.exists():
@@ -179,11 +184,18 @@ def _crawl_has_ok_page(site: str) -> bool:
         crawl = json.loads(p.read_text(encoding="utf-8"))
     except (OSError, json.JSONDecodeError):
         return False
+    wanted = _match_url_key(start_url) if start_url else None
     for pg in crawl.get("pages") or []:
         if pg.get("status") == 200 and siteprobe.verdict(pg.get("status"), pg.get("title") or "") == "ok":
-            url = pg.get("url") or pg.get("requested_url") or ""
-            if not url or same_host(url, _canonical_site_seed(site)):
-                return True
+            final_url = pg.get("url") or ""
+            req_url = pg.get("requested_url") or ""
+            if final_url and not same_host(final_url, _canonical_site_seed(site)):
+                continue
+            if wanted:
+                pg_keys = {_match_url_key(u) for u in (req_url, final_url) if u}
+                if wanted not in pg_keys:
+                    continue
+            return True
     return False
 
 
@@ -223,9 +235,12 @@ def ensure_map(site: str, start_url: str | None, mapper=None, log=lambda *a: Non
         _prune_failed(now)
         hit = _FAILED.get(key)
         if hit and now - hit[0] < retry_s():  # same seeds failed a moment ago: do not crawl them again
-            return None, {**hit[1], "cost": 0.0, "cached": True, "error": (hit[1].get("error") or "automap failed") +
-                          f" (these {len(cfg['seeds'])} seed(s) failed {now - hit[0]:.0f} s ago; not re-crawled "
-                          "until ATLAS_AUTOMAP_RETRY_S passes or a task brings a new start URL)"}
+            cached = {**hit[1], "cost": 0.0, "cached": True, "error": (hit[1].get("error") or "automap failed") +
+                      f" (these {len(cfg['seeds'])} seed(s) failed {now - hit[0]:.0f} s ago; not re-crawled "
+                      "until ATLAS_AUTOMAP_RETRY_S passes or a task brings a new start URL)"}
+            if cached.get("no_usable_templates") and not _crawl_has_ok_page(site, start_url):
+                cached.pop("no_usable_templates", None)
+            return None, cached
         probe_url = (cfg.get("seeds") or [cfg.get("base_url")])[0]
         pre = siteprobe.probe(probe_url)
         why = siteprobe.external_reason(pre)
@@ -260,7 +275,7 @@ def ensure_map(site: str, start_url: str | None, mapper=None, log=lambda *a: Non
             info["external"] = _crawl_block(site)
             if not info["external"] and not info["error"]:
                 info["error"] = "mapped, but no template had anything usable (map kept as candidate)"
-                if _crawl_has_ok_page(site):
+                if _crawl_has_ok_page(site, start_url):
                     info["no_usable_templates"] = True
             _remember_failure(key, info)
         else:
