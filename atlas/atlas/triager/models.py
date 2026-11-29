@@ -190,6 +190,8 @@ class TriagerResult:
     traces: list[dict[str, Any]] = field(default_factory=list)
     planner_calls: int = 0
     planner_usd: float = 0.0
+    # Worst-case planner dollars still held by unreconciled retry reservations; possible spend, not settled usd.
+    planner_usd_held: float = 0.0
     # Planner calls whose cost is unknown (unverified subscription billing); their cost is not in planner_usd.
     usd_unknown_calls: int = 0
     planner_latency_s: float = 0.0
@@ -283,6 +285,7 @@ class TriagerResult:
             "requests": requests,
             "redirect_chain": redirect_chain,
             "audit_incomplete": self.audit_incomplete,
+            "planner_usd_held": self.planner_usd_held,
         }
 
     def to_json(self) -> str:

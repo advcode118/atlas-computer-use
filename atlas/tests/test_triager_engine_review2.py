@@ -401,4 +401,5 @@ def test_failed_planner_call_still_counts_sent_attempts_and_spend():
                         solve_step=lambda *a, **k: None)
     res = eng.run("Report the title of the page at https://example.test/")
     assert res.planner_calls == 2
-    assert abs(res.planner_usd - 0.06) < 1e-9
+    assert abs(res.planner_usd - 0.01) < 1e-9
+    assert abs(res.planner_usd_held - 0.05) < 1e-9

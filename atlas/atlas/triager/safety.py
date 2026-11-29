@@ -50,6 +50,13 @@ _CONDITION_OPEN_RE = re.compile(
     r"as\s+long\s+as|in\s+case|assuming)\b",
     re.I,
 )
+# The same introducer embedded after an imperative ("check the draft and if ...").  Once a comma,
+# semicolon or explicit "then" opens the consequent, _clause_prefix drops everything before it; a
+# introducer still visible in the clause prefix is therefore an unclosed condition.
+_CONDITION_EMBEDDED_RE = re.compile(
+    r"\b(?:only\s+)?(?:if|when|whenever|unless|once|provided(?:\s+that)?|as\s+long\s+as|in\s+case|assuming)\b",
+    re.I,
+)
 # Negation that directly governs the following verb ("do not submit", "never just send").
 _ADJACENT_NEGATION_RE = re.compile(
     r"\b(?:do\s+not|does\s+not|did\s+not|don'?t|must\s+not|should\s+not|never|not|without|avoid|avoiding|"
@@ -90,10 +97,11 @@ def _clause_prefix(text: str, start: int) -> str:
 
 def _negated(text: str, start: int) -> bool:
     prefix = _clause_prefix(text, start)
-    if _CONDITION_OPEN_RE.search(prefix):
+    if _CONDITION_OPEN_RE.search(prefix) or _CONDITION_EMBEDDED_RE.search(prefix):
         # Still inside "if/when/unless ..." with no explicit consequent boundary, so the end of the
         # condition is unknown: only a negation directly governing the verb counts.  A negation inside
-        # the condition ("if there are no errors submit ...") never suppresses the consequent's verb.
+        # the condition ("if there are no errors submit ...", including an embedded "... and if ...")
+        # never suppresses the consequent's verb.
         return bool(_ADJACENT_NEGATION_RE.search(prefix.strip()))
     return bool(_NEGATION_RE.search(prefix[-48:].strip()))
 

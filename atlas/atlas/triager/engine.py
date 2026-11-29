@@ -435,7 +435,8 @@ class _ProvenanceEvaluator:
             name = ""
             func_inputs = [self.shape(node.func)]
         args = list(node.args)
-        keywords = [kw.value for kw in node.keywords]
+        keyword_nodes = [(kw.arg, kw.value) for kw in node.keywords]
+        keywords = [value for _name, value in keyword_nodes]
         if name in _SELECTOR_HELPERS and args:
             # first(values, default): the default is a candidate result, not a parameter.
             n_candidates = 2 if name == "first" else 1
@@ -444,12 +445,48 @@ class _ProvenanceEvaluator:
                 return "U"
             return self._selection_shape(node, name, args[:n_candidates])
         if name in _AGGREGATE_HELPERS and args:
+            if name == "sum":
+                return self._sum_shape(args, keyword_nodes, func_inputs)
             params = [self.shape(a) for a in args[1:] + keywords] + func_inputs
             if any(_derive([p]) == "U" for p in params):
                 return "U"
             return _all_of([self.shape(args[0])])
         # Unknown helper (or no arguments): grounded only if every input is.
         return _all_of([self.shape(a) for a in args + keywords] + func_inputs)
+
+    def _sum_shape(self, args: list[ast.expr], keyword_nodes: list[tuple[str | None, ast.expr]],
+                   func_inputs: list[Any]) -> Any:
+        """Provenance of sum(values, start=0, key=...).
+
+        A zero start is the additive identity: it is a parameter and does not contribute provenance.
+        A non-zero start is itself an addend wherever it appears, so it must be grounded just like every
+        element.  On a verified-empty collection a zero start therefore stays grounded (the zero records
+        the verified emptiness); on a planner-literal empty list it is only constant, never page evidence.
+        """
+        data_shape = self.shape(args[0])
+        start_node = args[1] if len(args) > 1 else None
+        parameter_nodes = list(args[2:] if len(args) > 1 else args[1:])
+        for keyword, value in keyword_nodes:
+            if keyword == "start":
+                if start_node is not None:
+                    return "U"  # duplicate start: evaluation will fail, so provenance fails closed
+                start_node = value
+            else:
+                parameter_nodes.append(value)
+        params = [self.shape(a) for a in parameter_nodes] + func_inputs
+        if any(_derive([p]) == "U" for p in params):
+            return "U"
+        contributors = [data_shape]
+        if start_node is not None:
+            start_shape = self.shape(start_node)
+            try:
+                start_value = self._value(start_node)
+                nonzero = bool(start_value != 0)
+            except Exception:  # noqa: BLE001 - cannot prove identity: treat the initializer as contributing
+                nonzero = True
+            if nonzero:
+                contributors.append(start_shape)
+        return _all_of(contributors)
 
     def _selection_shape(self, node: ast.Call, name: str, candidate_nodes: list[ast.expr]) -> Any:
         seq_shape = self.shape(candidate_nodes[0])
@@ -546,12 +583,14 @@ def _response_parts(response: Any) -> tuple[str, Any, dict[str, Any]]:
     if isinstance(response, dict):
         text = response.get("text") or ""
         obj = response.get("json")
-        meta = {k: response.get(k) for k in ("provider", "billing_mode", "model", "latency_s", "usd", "tokens")
+        meta = {k: response.get(k) for k in ("provider", "billing_mode", "model", "latency_s", "usd", "tokens",
+                                             "attempts", "usd_held")
                 if k in response}
     else:
         text = getattr(response, "text", "") or ""
         obj = getattr(response, "json", None)
-        keys = ("provider", "billing_mode", "model", "latency_s", "usd", "tokens", "requested_model", "fallback_from")
+        keys = ("provider", "billing_mode", "model", "latency_s", "usd", "tokens", "requested_model", "fallback_from",
+                "attempts", "usd_held")
         meta = {k: getattr(response, k) for k in keys if hasattr(response, k)}
     if obj is None:
         obj = llm.parse_json(text)
@@ -627,6 +666,7 @@ class TriagerEngine:
         self.errors: list[str] = []
         self.planner_calls = 0
         self.planner_usd = 0.0
+        self.planner_usd_held = 0.0
         self.usd_unknown_calls = 0
         self.planner_latency_s = 0.0
         self.leaf_llm_calls = 0.0
@@ -729,9 +769,16 @@ class TriagerEngine:
                         self._planner_parse_errors.append(str(e))
                         self.errors.append(str(e))
                         continue
+                    provider_metadata = None
+                    if isinstance(e, providers.ProviderUnavailable):
+                        provider_metadata = {
+                            "provider_error": str(e)[:500],
+                            "provider_error_type": "provider_unavailable",
+                            "leaf_started": any(t.action_type == "run_step" for t in self.traces),
+                        }
                     result = self._make_result(status="failed", result=None,
                                                reason=f"planner call failed: {type(e).__name__}: {str(e)[:300]}",
-                                               latency_s=time.perf_counter() - started,
+                                               latency_s=time.perf_counter() - started, metadata=provider_metadata,
                                                errors=[str(e)])
                     return result
 
@@ -919,19 +966,26 @@ class TriagerEngine:
                                      timeout_s=timeout_s)
         except Exception as e:
             # A failed call may still have sent (and been billed for) attempts: count them before giving up.
+            # Settled dollars and still-unreconciled reservations are different kinds of usage; never blend them.
             sent = int(getattr(e, "attempts", 0) or 0)
             self.planner_calls += sent
-            self.planner_usd += float(getattr(e, "usd_settled", 0.0) or 0.0) + float(getattr(e, "usd_reserved", 0.0) or 0.0)
+            self.planner_usd += float(getattr(e, "usd_settled", 0.0) or 0.0)
+            self.planner_usd_held += float(getattr(e, "usd_reserved", 0.0) or 0.0)
             if self._time_expired():
                 raise DeadlineExceeded(f"{self._timeout_reason()} during planner call") from e
             raise
         text, obj, meta = _response_parts(response)
         # Account for the call before the deadline check, so a late answer is never left out of the telemetry.
-        self.planner_calls += 1
+        # ``attempts`` includes retries that may have reached the provider behind one successful response.
+        try:
+            self.planner_calls += max(1, int(meta.get("attempts") or 1))
+        except (TypeError, ValueError):
+            self.planner_calls += 1
         try:
             if meta.get("usd") is None:
                 self.usd_unknown_calls += 1  # subscription route whose billing could not be verified
             self.planner_usd += float(meta.get("usd") or 0.0)
+            self.planner_usd_held += float(meta.get("usd_held") or 0.0)
             self.planner_latency_s += float(meta.get("latency_s") or 0.0)
         except (TypeError, ValueError):
             pass
@@ -1514,13 +1568,15 @@ class TriagerEngine:
             extended = accepts_kwargs or "max_writes" in params
         except (TypeError, ValueError):
             params, extended = {}, False
-        # A leaf that takes an explicit time bound gets the run's current absolute deadline.
-        timing: dict[str, float] = {}
+        # A leaf that takes an explicit time bound gets a live deadline reader, not a stale float:
+        # progress credit earned by a sibling after this leaf starts must extend what the leaf observes.
+        timing: dict[str, Any] = {}
         if self._budget_tracker is not None:
+            tracker = self._budget_tracker
             if "deadline" in params:
-                timing["deadline"] = self._budget_tracker.deadline
+                timing["deadline"] = lambda: tracker.deadline
             if "max_time_s" in params:
-                timing["max_time_s"] = self._budget_tracker.remaining_s()
+                timing["max_time_s"] = tracker.remaining_s()
         if extended:
             return self.solve_step(spec, self.leaf_model_name, max_writes=self.max_writes, verify_model=None,
                                    reuse=True, legacy=False, **timing)
@@ -1721,7 +1777,8 @@ class TriagerEngine:
                                            effect_class="read_only", status="failed", verified=False,
                                            output=None, output_type="none", final_url=receipt.final_url or spec.start_url,
                                            session_id=spec.session_id, latency_s=time.perf_counter() - t0,
-                                           errors=[f"mutation reread failed: {type(e).__name__}: {str(e)[:200]}"])
+                                           errors=[f"mutation reread failed: {type(e).__name__}: {str(e)[:200]}"],
+                                           evidence={"requests_lost": True})  # the reread ran; its log is gone
             error = obs_receipt.errors[0]
         public = receipt_public_dict(obs_receipt)
         self.receipts.append(public)
@@ -2011,6 +2068,7 @@ class TriagerEngine:
             traces=[t.to_dict() for t in self.traces],
             planner_calls=self.planner_calls,
             planner_usd=round(self.planner_usd, 6),
+            planner_usd_held=round(self.planner_usd_held, 6),
             usd_unknown_calls=self.usd_unknown_calls,
             planner_latency_s=round(self.planner_latency_s, 3),
             leaf_llm_calls=self.leaf_llm_calls,

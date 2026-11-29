@@ -971,8 +971,8 @@ def test_execution_env_pins_policy_vars_but_not_isolation_paths_or_secrets():
         "ATLAS_OPENAI_KEY_FILE": "/k", "OPENAI_API_KEY": "sk-secret", "ATLAS_SESSION_TOKEN": "t", "HOME": "/h",
     }
     assert runner.execution_env(env) == {
-        "ATLAS_AUTH_DIR": "/auth", "ATLAS_AUTOMAP": "0", "ATLAS_SPEC": "0", "ATLAS_WORKERS": "3",
-        "OPENAI_BASE_URL": "https://x", "OPENAI_MODEL": "gpt-6.1-sol",
+        "ATLAS_AUTH_DIR": "/auth", "ATLAS_AUTOMAP": "0", "ATLAS_SPEC": "0", "ATLAS_WRITES_PARALLEL": "1",
+        "ATLAS_WORKERS": "3", "OPENAI_BASE_URL": "https://x", "OPENAI_MODEL": "gpt-6.1-sol",
     }
 
 
@@ -1081,20 +1081,22 @@ def test_adapter_keeps_engine_audit_incomplete_flag():
     assert runner.audit_incomplete(runner.triager_result_to_run(result))
 
 
-def test_runner_forces_speculative_writer_off_and_records_it(tmp_path: Path, monkeypatch):
+def test_runner_forces_writer_policy_and_records_it(tmp_path: Path, monkeypatch):
     install_fake_seed(monkeypatch)
     monkeypatch.setenv("ATLAS_SPEC", "1")
+    monkeypatch.setenv("ATLAS_WRITES_PARALLEL", "0")
     seen = []
 
     def triage(goal, *, triager_model, leaf_model, commit_approved=False, task=None):
-        seen.append(os.environ.get("ATLAS_SPEC"))
+        seen.append((os.environ.get("ATLAS_SPEC"), os.environ.get("ATLAS_WRITES_PARALLEL")))
         return runner.fake_triage(goal, triager_model=triager_model, leaf_model=leaf_model,
                                   commit_approved=commit_approved, task=task)
 
     summary = runner.run_evaluation(parse_args(tmp_path, SMALL_ID, repeat=1), triage_fn=triage)
-    assert seen == ["0", "0"]
-    assert os.environ["ATLAS_SPEC"] == "1"  # restored after the run
+    assert seen == [("0", "1"), ("0", "1")]
+    assert os.environ["ATLAS_SPEC"] == "1" and os.environ["ATLAS_WRITES_PARALLEL"] == "0"  # restored
     assert summary["run_metadata"]["execution_env"]["ATLAS_SPEC"] == "0"
+    assert summary["run_metadata"]["execution_env"]["ATLAS_WRITES_PARALLEL"] == "1"
 
 
 def test_interrupted_cold_task_reruns_cold_ineligible_on_its_reused_store(tmp_path: Path, monkeypatch):
@@ -1116,7 +1118,8 @@ def test_interrupted_cold_task_reruns_cold_ineligible_on_its_reused_store(tmp_pa
     assert model["tasks_completed"] == 2 and model["tasks_passed"] == 2  # pass/fail still counts it
     assert model["cold_ineligible_rows"] == 1
     cold = model["passes"]["cold"]
-    assert cold["tasks"] == 2 and cold["passed"] == 2 and cold["cold_ineligible_rows"] == 1
+    assert cold["tasks"] == 1 and cold["passed"] == 1 and cold["cold_ineligible_rows"] == 1
+    assert cold["cold_ineligible_outcomes"] == {"passed": 1, "failed": 0}
     small_wall = rows[SMALL_ID]["wall_s"]
     assert cold["wall_s"] == {"median": small_wall, "mean": small_wall, "p90": small_wall}
 
@@ -1145,3 +1148,37 @@ def test_pass_breakdown_counts_failed_and_unknown_receipts_and_unknown_cost_call
     assert passes["cold"]["usd"]["triager_unknown_cost_calls"] == 2
     assert passes["warm"]["usd"]["triager_unknown_cost_calls"] == 1
     assert passes["by_index"]["1"]["usd"]["triager_unknown_cost_calls"] == 1
+
+
+def test_provider_unavailable_before_any_leaf_is_a_separate_harness_row(tmp_path: Path, monkeypatch):
+    install_fake_seed(monkeypatch)
+    from atlas import providers  # noqa: PLC0415
+    from atlas.triager import triage as engine_triage  # noqa: PLC0415
+    leaves = []
+
+    def triage(goal, *, triager_model, leaf_model, commit_approved=False, task=None):
+        def complete(model, system, prompt, json_schema=None, timeout_s=180):
+            raise providers.ProviderUnavailable("quota exhausted; not logged in")
+
+        def solve(spec, model, **kwargs):
+            leaves.append(spec.id)
+            raise AssertionError("a pre-leaf planner outage must not start a leaf")
+
+        return engine_triage(goal, triager_model=triager_model, leaf_model=leaf_model,
+                             commit_approved=commit_approved, complete=complete, solve_step=solve)
+
+    summary = runner.run_evaluation(parse_args(tmp_path, SMALL_ID, repeat=1), triage_fn=triage)
+    rows = [r for r in read_jsonl(tmp_path / "results.jsonl") if "row_type" not in r]
+    assert len(rows) == 2 and leaves == []
+    assert {r["harness_error"] for r in rows} == {"provider_unavailable"}
+    assert all("quota exhausted; not logged in" in r["reason"] for r in rows)
+    assert all(r["passed"] is False for r in rows)
+
+    model = summary["models"]["opus"]
+    assert model["tasks_completed"] == 2  # rows and their spend/telemetry stay in the overall totals
+    assert model["provider_unavailable_rows"] == 2
+    assert model["pass_rate_excluding_external"] is None  # no scored rows remain in the denominator
+    cold = model["passes"]["cold"]
+    assert cold["tasks"] == 0 and cold["pass_rate"] is None
+    assert cold["provider_unavailable_rows"] == 1
+    assert cold["provider_unavailable_outcomes"] == {"passed": 0, "failed": 1}

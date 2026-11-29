@@ -8,6 +8,7 @@ is restricted to standard-speed SWE-2.1 models.
 from __future__ import annotations
 
 import json
+import math
 import os
 import re
 import shutil
@@ -15,6 +16,7 @@ import signal
 import subprocess
 import tempfile
 import time
+import uuid
 from contextlib import contextmanager
 from dataclasses import dataclass
 from pathlib import Path
@@ -610,17 +612,88 @@ def _claude_subscription_status(exe: str, cwd: str) -> dict[str, Any]:
     return llm.remember_claude_auth(status)
 
 
-def _check_claude_budget() -> None:
-    if llm.claude_spent() >= llm.CLAUDE_CAP_USD:
-        raise llm.BudgetExceeded(f"Claude ledger ${llm.claude_spent():.4f} reached cap ${llm.CLAUDE_CAP_USD}")
-    stop = llm._overhead.get("stop")
-    if stop:
-        raise llm.BudgetExceeded(stop)
-    if llm.CLAUDE_MAX_CALLS and llm.claude_calls() >= llm.CLAUDE_MAX_CALLS:
-        raise llm.BudgetExceeded(f"Claude ledger reached {llm.claude_calls()} calls (cap {llm.CLAUDE_MAX_CALLS})")
+def _claude_call_allowance() -> float:
+    """Bounded API-equivalent allowance reserved for one Claude CLI call before it starts."""
+    raw = os.environ.get("ATLAS_CLAUDE_CALL_ALLOWANCE_USD", "0.50")
+    try:
+        allowance = float(raw)
+    except (TypeError, ValueError) as e:
+        raise llm.BudgetExceeded(f"ATLAS_CLAUDE_CALL_ALLOWANCE_USD {raw!r} is not a number") from e
+    if not math.isfinite(allowance) or allowance <= 0:
+        raise llm.BudgetExceeded("ATLAS_CLAUDE_CALL_ALLOWANCE_USD must be a finite positive number")
+    return allowance
 
 
-def _record_claude_call(model: str, envelope: dict[str, Any], wall_s: float) -> float:
+def _claude_reservations(led: dict[str, Any]) -> dict[str, Any]:
+    reservations = led.setdefault("reservations", {})
+    if not isinstance(reservations, dict):
+        raise llm.BudgetExceeded(f"Claude ledger {llm.CLAUDE_LEDGER} has a malformed reservations object")
+    return reservations
+
+
+def _claude_reserved_total(led: dict[str, Any]) -> float:
+    return sum(float(r.get("usd") or 0.0) for r in _claude_reservations(led).values() if isinstance(r, dict))
+
+
+def _write_claude_ledger(led: dict[str, Any]) -> None:
+    llm.CLAUDE_LEDGER.parent.mkdir(parents=True, exist_ok=True)
+    tmp = llm.CLAUDE_LEDGER.with_name(
+        f"{llm.CLAUDE_LEDGER.name}.{os.getpid()}.{uuid.uuid4().hex}.tmp"
+    )
+    tmp.write_text(json.dumps(led), encoding="utf-8")
+    tmp.replace(llm.CLAUDE_LEDGER)
+
+
+def _reserve_claude_call(model: str) -> tuple[str, float]:
+    """Atomically admit one call and persist its worst-case allowance before any prompt is sent."""
+    allowance = _claude_call_allowance()
+    reservation_id = uuid.uuid4().hex
+    with llm._lock:
+        led = llm._read_claude_ledger()
+        spent = float(led.get("usd") or 0.0)
+        reserved = _claude_reserved_total(led)
+        total = spent + reserved
+        if total + allowance > llm.CLAUDE_CAP_USD:
+            raise llm.BudgetExceeded(
+                f"Claude ledger spent/reserved ${total:.4f}; call allowance ${allowance:.4f} would pass "
+                f"cap ${llm.CLAUDE_CAP_USD}"
+            )
+        stop = llm._overhead.get("stop")
+        if stop:
+            raise llm.BudgetExceeded(stop)
+        calls = int(led.get("calls") or 0)
+        if llm.CLAUDE_MAX_CALLS and calls >= llm.CLAUDE_MAX_CALLS:
+            raise llm.BudgetExceeded(f"Claude ledger reached {calls} calls (cap {llm.CLAUDE_MAX_CALLS})")
+        _claude_reservations(led)[reservation_id] = {
+            "ts": time.strftime("%Y-%m-%dT%H:%M:%S"), "created_epoch": time.time(), "model": model,
+            "tag": "providers", "usd": allowance, "status": "reserved",
+        }
+        _write_claude_ledger(led)
+    return reservation_id, allowance
+
+
+def _release_claude_reservation(reservation_id: str) -> None:
+    """Release a reservation whose prompt was never sent to the model."""
+    with llm._lock:
+        led = llm._read_claude_ledger()
+        _claude_reservations(led).pop(reservation_id, None)
+        _write_claude_ledger(led)
+
+
+def _mark_claude_unreconciled(reservation_id: str, reason: str) -> None:
+    """Keep a post-send failure's allowance held: subscription usage may already be consumed."""
+    with llm._lock:
+        led = llm._read_claude_ledger()
+        reservation = _claude_reservations(led).get(reservation_id)
+        if isinstance(reservation, dict):
+            reservation["status"] = "unreconciled"
+            reservation["reason"] = reason[:300]
+            reservation["unreconciled_ts"] = time.strftime("%Y-%m-%dT%H:%M:%S")
+            _write_claude_ledger(led)
+
+
+def _record_claude_call(model: str, envelope: dict[str, Any], wall_s: float,
+                        reservation_id: str | None = None) -> float:
     usd = float(envelope.get("total_cost_usd") or 0.0)
     api_s = (envelope.get("duration_api_ms") or 0) / 1000
     overhead = max(0.0, wall_s - api_s)
@@ -634,6 +707,9 @@ def _record_claude_call(model: str, envelope: dict[str, Any], wall_s: float) -> 
     with llm._lock:
         llm._overhead["s"] += overhead
         led = llm._read_claude_ledger()
+        if reservation_id is not None:
+            # Settle the allowance into the CLI-reported API-equivalent usage in the same ledger write.
+            _claude_reservations(led).pop(reservation_id, None)
         led.setdefault("usd", 0.0)
         led.setdefault("calls", 0)
         led["usd"] = round(led["usd"] + usd, 6)
@@ -644,11 +720,9 @@ def _record_claude_call(model: str, envelope: dict[str, Any], wall_s: float) -> 
             "wall_s": round(wall_s, 3), "duration_ms": envelope.get("duration_ms"),
             "duration_api_ms": envelope.get("duration_api_ms"), "cli_overhead_s": round(overhead, 3),
             "usd_api_equiv": round(usd, 6), "utilization": utilization,
+            "reservation_id": reservation_id,
         })
-        llm.CLAUDE_LEDGER.parent.mkdir(parents=True, exist_ok=True)
-        tmp = llm.CLAUDE_LEDGER.with_suffix(".tmp")
-        tmp.write_text(json.dumps(led), encoding="utf-8")
-        tmp.replace(llm.CLAUDE_LEDGER)
+        _write_claude_ledger(led)
     hot = {k: v for k, v in utilization.items() if isinstance(v, (int, float)) and v >= llm.CLAUDE_MAX_UTILIZATION}
     if hot:
         llm._overhead.setdefault("stop", f"subscription utilization {hot} >= {llm.CLAUDE_MAX_UTILIZATION}")
@@ -658,48 +732,66 @@ def _record_claude_call(model: str, envelope: dict[str, Any], wall_s: float) -> 
 def _complete_claude(spec: ModelSpec, system: str, prompt: str, json_schema: dict | None,
                      timeout_s: float) -> LLMResponse:
     exe = _executable("claude")
-    _check_claude_budget()
-    user_prompt = prompt + chr(10) + chr(10) + "Answer with one JSON object only, no prose, no code fences."
-    with _workdir("atlas-claude-") as td:
-        _claude_subscription_status(exe, td)
-        argv = [exe, "-p", "--model", spec.model, "--tools", "", "--output-format", "stream-json",
-                "--verbose", "--no-session-persistence", "--strict-mcp-config", "--setting-sources", "",
-                "--system-prompt", system]
-        if spec.effort:
-            argv.extend(["--effort", spec.effort])
-        if json_schema is not None:
-            argv.extend(["--json-schema", json.dumps(json_schema, separators=(",", ":"), ensure_ascii=False)])
-        rc, stdout, stderr, dt = _run_cli(argv, input_text=user_prompt, timeout_s=timeout_s,
-                                          cwd=td, env=llm.claude_env(), label="claude CLI")
-    if rc != 0:
-        raise _cli_error("claude", stderr or stdout, returncode=rc)
+    reservation_id: str | None = None
+    sent = False
     try:
-        envelope = llm.parse_stream(stdout)
-    except (RuntimeError, TypeError, ValueError) as e:
-        raise RuntimeError(f"claude CLI returned unreadable stream-json: {_strip_ansi(stdout or stderr)[-300:]}") from e
-    text = envelope.get("result") or ""
-    if envelope.get("is_error"):
-        detail = f"claude CLI error ({envelope.get('api_error_status') or envelope.get('terminal_reason')}): {text[:200]}"
-        if envelope.get("api_error_status") == 429 or _is_auth_or_rate_error(detail):
-            raise ProviderUnavailable(detail)
-        raise RuntimeError(detail)
-    init = envelope.get("_init") if isinstance(envelope.get("_init"), dict) else {}
-    if init.get("apiKeySource") != "none":
-        raise ProviderUnavailable(
-            f"claude CLI did not confirm subscription billing per response (apiKeySource={init.get('apiKeySource')!r})"
+        reservation_id, _allowance = _reserve_claude_call(spec.model)
+        user_prompt = prompt + chr(10) + chr(10) + "Answer with one JSON object only, no prose, no code fences."
+        with _workdir("atlas-claude-") as td:
+            _claude_subscription_status(exe, td)
+            argv = [exe, "-p", "--model", spec.model, "--tools", "", "--output-format", "stream-json",
+                    "--verbose", "--no-session-persistence", "--strict-mcp-config", "--setting-sources", "",
+                    "--system-prompt", system]
+            if spec.effort:
+                argv.extend(["--effort", spec.effort])
+            if json_schema is not None:
+                argv.extend(["--json-schema", json.dumps(json_schema, separators=(",", ":"), ensure_ascii=False)])
+            sent = True  # after this point a CLI failure can still mean subscription usage was consumed
+            rc, stdout, stderr, dt = _run_cli(argv, input_text=user_prompt, timeout_s=timeout_s,
+                                              cwd=td, env=llm.claude_env(), label="claude CLI")
+        if rc != 0:
+            raise _cli_error("claude", stderr or stdout, returncode=rc)
+        try:
+            envelope = llm.parse_stream(stdout)
+        except (RuntimeError, TypeError, ValueError) as e:
+            raise RuntimeError(
+                f"claude CLI returned unreadable stream-json: {_strip_ansi(stdout or stderr)[-300:]}"
+            ) from e
+        text = envelope.get("result") or ""
+        if envelope.get("is_error"):
+            detail = (
+                f"claude CLI error ({envelope.get('api_error_status') or envelope.get('terminal_reason')}): "
+                f"{text[:200]}"
+            )
+            if envelope.get("api_error_status") == 429 or _is_auth_or_rate_error(detail):
+                raise ProviderUnavailable(detail)
+            raise RuntimeError(detail)
+        init = envelope.get("_init") if isinstance(envelope.get("_init"), dict) else {}
+        if init.get("apiKeySource") != "none":
+            raise ProviderUnavailable(
+                f"claude CLI did not confirm subscription billing per response (apiKeySource={init.get('apiKeySource')!r})"
+            )
+        usd = _record_claude_call(spec.model, envelope, dt, reservation_id=reservation_id)
+        reservation_id = None  # settled into the actual ledger entry atomically
+        return LLMResponse(
+            text=text,
+            json=_extract_json(text),
+            provider="claude",
+            billing_mode="subscription",
+            model=spec.model,
+            latency_s=round(dt, 3),
+            usd=usd,
+            tokens=_token_counts(envelope.get("usage"), input_includes_cached=False),
+            raw=envelope,
         )
-    usd = _record_claude_call(spec.model, envelope, dt)
-    return LLMResponse(
-        text=text,
-        json=_extract_json(text),
-        provider="claude",
-        billing_mode="subscription",
-        model=spec.model,
-        latency_s=round(dt, 3),
-        usd=usd,
-        tokens=_token_counts(envelope.get("usage"), input_includes_cached=False),
-        raw=envelope,
-    )
+        # release before model launch, hold unreconciled after it
+    except BaseException as e:
+        if reservation_id is not None:
+            if sent:
+                _mark_claude_unreconciled(reservation_id, f"{type(e).__name__}: {str(e)[:240]}")
+            else:
+                _release_claude_reservation(reservation_id)
+        raise
 
 
 def _atif_message_text(message: Any) -> str | None:

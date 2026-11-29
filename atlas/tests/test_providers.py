@@ -151,7 +151,9 @@ def test_claude_fails_closed_when_response_does_not_verify_subscription(monkeypa
     monkeypatch.setattr(providers.subprocess, "Popen", ClaudeProcess)
     with pytest.raises(providers.ProviderUnavailable, match="subscription billing"):
         providers.complete("opus", "system", "user")
-    assert not (tmp_path / "claude-ledger.json").exists()
+    ledger = json.loads((tmp_path / "claude-ledger.json").read_text())
+    assert ledger["usd"] == 0.0 and ledger["calls"] == 0
+    assert [r["status"] for r in ledger["reservations"].values()] == ["unreconciled"]
 
 
 def test_devin_cli_isolation_atif_and_unverified_billing(monkeypatch):
@@ -672,3 +674,83 @@ def test_llm_response_defaults_to_one_attempt_and_nothing_held():
     r = providers.LLMResponse(text="", json=None, provider="claude", billing_mode="subscription", model="m",
                               latency_s=0.0, usd=None, tokens=None)
     assert (r.attempts, r.usd_held) == (1, 0.0)
+
+
+def _patch_local_claude(monkeypatch):
+    monkeypatch.setattr(providers, "_executable", lambda name: "/fake/claude")
+    monkeypatch.setattr(providers, "_claude_subscription_status", lambda exe, cwd: {})
+
+
+def test_claude_parallel_calls_reserve_allowance_under_the_cap(monkeypatch, tmp_path):
+    import threading
+
+    _isolate_llm(monkeypatch, tmp_path)
+    monkeypatch.setattr(llm, "CLAUDE_CAP_USD", 0.75)
+    monkeypatch.setenv("ATLAS_CLAUDE_CALL_ALLOWANCE_USD", "0.50")
+    _patch_local_claude(monkeypatch)
+    entered = threading.Event()
+    release = threading.Event()
+    box = {}
+
+    def fake_run_cli(argv, **kwargs):
+        entered.set()
+        assert release.wait(3)
+        return 0, _claude_stream(), "", 0.01
+
+    def first_call():
+        try:
+            box["response"] = providers.complete("opus", "system", "user")
+        except Exception as e:  # noqa: BLE001 - asserted in the main thread
+            box["error"] = e
+
+    monkeypatch.setattr(providers, "_run_cli", fake_run_cli)
+    thread = threading.Thread(target=first_call)
+    thread.start()
+    assert entered.wait(2)
+    with pytest.raises(llm.BudgetExceeded, match="spent/reserved"):
+        providers.complete("opus", "system", "user")
+    release.set()
+    thread.join(3)
+    assert not thread.is_alive() and "error" not in box
+    ledger = json.loads((tmp_path / "claude-ledger.json").read_text())
+    assert ledger["calls"] == 1 and ledger["usd"] == pytest.approx(0.0125)
+    assert ledger["reservations"] == {}
+
+
+def test_claude_failure_before_send_releases_and_after_send_holds_reservation(monkeypatch, tmp_path):
+    _isolate_llm(monkeypatch, tmp_path)
+    monkeypatch.setattr(llm, "CLAUDE_CAP_USD", 0.60)
+    monkeypatch.setenv("ATLAS_CLAUDE_CALL_ALLOWANCE_USD", "0.50")
+    monkeypatch.setattr(providers, "_executable", lambda name: "/fake/claude")
+    calls = []
+
+    def no_run_cli(argv, **kwargs):
+        calls.append(argv)
+        raise AssertionError("model CLI must not start")
+
+    monkeypatch.setattr(providers, "_run_cli", no_run_cli)
+
+    def bad_auth(exe, cwd):
+        raise providers.ProviderUnavailable("not logged in")
+
+    monkeypatch.setattr(providers, "_claude_subscription_status", bad_auth)
+    with pytest.raises(providers.ProviderUnavailable, match="not logged in"):
+        providers.complete("opus", "system", "user")
+    ledger = json.loads((tmp_path / "claude-ledger.json").read_text())
+    assert ledger["usd"] == 0.0 and ledger["reservations"] == {} and calls == []
+
+    _patch_local_claude(monkeypatch)
+
+    def failing_run_cli(argv, **kwargs):
+        calls.append(argv)
+        return 1, "", "boom", 0.01
+
+    monkeypatch.setattr(providers, "_run_cli", failing_run_cli)
+    with pytest.raises(RuntimeError, match="boom"):
+        providers.complete("opus", "system", "user")
+    ledger = json.loads((tmp_path / "claude-ledger.json").read_text())
+    reservations = list(ledger["reservations"].values())
+    assert ledger["usd"] == 0.0 and len(reservations) == 1
+    assert reservations[0]["status"] == "unreconciled" and reservations[0]["usd"] == pytest.approx(0.5)
+    with pytest.raises(llm.BudgetExceeded, match="spent/reserved"):
+        providers.complete("opus", "system", "user")

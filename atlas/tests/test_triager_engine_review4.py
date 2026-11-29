@@ -205,8 +205,8 @@ def test_leaf_with_a_deadline_parameter_receives_the_current_absolute_deadline()
     before = time.monotonic()
     result = _audit_run(solve, max_time_s=60.0)
     assert result.status == "completed"
-    assert len(seen) == 1 and isinstance(seen[0], float)
-    assert before + 59.0 < seen[0] <= time.monotonic() + 60.0
+    assert len(seen) == 1 and callable(seen[0]) and not isinstance(seen[0], float)
+    assert before + 59.0 < seen[0]() <= time.monotonic() + 60.0
 
 
 # ---------------------------------------------------------------- 10. scheme-aware port scope

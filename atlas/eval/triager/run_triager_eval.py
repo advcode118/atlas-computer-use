@@ -88,7 +88,8 @@ EXECUTION_ENV_PREFIXES = ("ATLAS_", "OPENAI_")
 EXECUTION_ENV_EXCLUDED = frozenset(ENV_KEYS) | {"ATLAS_OPENAI_KEY_FILE"}
 # Settings every run is forced to, whatever the caller's environment says.  The speculative writer is off:
 # its background work can outlive the row that started it and land in a later row's store or spend.
-FORCED_EXECUTION_ENV = {"ATLAS_SPEC": "0"}
+# Parallel writer admission stays on so a losing writer is contained in the row that started it.
+FORCED_EXECUTION_ENV = {"ATLAS_SPEC": "0", "ATLAS_WRITES_PARALLEL": "1"}
 _SECRET_ENV_MARKERS = ("KEY", "TOKEN", "SECRET", "PASSWORD", "CREDENTIAL")
 
 
@@ -471,6 +472,7 @@ def result_metrics(result: Any) -> dict[str, float]:
         "leaf_llm_calls": leaf_calls,
         "model_calls": total_calls,
         "triager_usd": planner_usd,
+        "triager_usd_held": _number(_get(result, "planner_usd_held", default=0.0)),
         "triager_usd_unknown_calls": int(_number(_get(result, "usd_unknown_calls", default=0))),
         "leaf_usd": leaf_usd,
         "usd": total_usd,
@@ -1064,10 +1066,20 @@ def make_row(
     external, blocked, external_reason = classify_row_disposition(run_output, passed=bool(grade.get("passed")))
     status = str(run_output.get("status") or ("harness_error" if harness_error else "failed")).lower()
     reasons = [str(reason) for reason in grade.get("reasons") or []]
-    if harness_error is not None:
-        reasons.insert(0, f"harness error: {type(harness_error).__name__}: {harness_error}")
     workers_outlived = isinstance(harness_error, WorkersOutlivedTask)
     result_metadata = run_output.get("metadata") if isinstance(run_output.get("metadata"), dict) else {}
+    provider_message = result_metadata.get("provider_error")
+    provider_unavailable = (
+        result_metadata.get("provider_error_type") == "provider_unavailable"
+        and result_metadata.get("leaf_started") is False
+    )
+    if harness_error is not None and type(harness_error).__name__ == "ProviderUnavailable":
+        provider_unavailable = True
+        provider_message = provider_message or str(harness_error)
+    if provider_unavailable and provider_message:
+        reasons.insert(0, f"provider unavailable: {provider_message}")
+    elif harness_error is not None:
+        reasons.insert(0, f"harness error: {type(harness_error).__name__}: {harness_error}")
     time_budget = result_metadata.get("time_budget") if isinstance(result_metadata.get("time_budget"), dict) else {}
     return {
         "task_id": task["id"],
@@ -1079,10 +1091,11 @@ def make_row(
         "leaf_model": leaf_model,
         "dry_run": dry_run,
         "status": status,
-        "passed": bool(grade.get("passed")) and not workers_outlived,
+        "passed": bool(grade.get("passed")) and not workers_outlived and not provider_unavailable,
         "harness_error": (
             "workers_outlived_task" if workers_outlived
-            else (type(harness_error).__name__ if harness_error is not None else None)
+            else ("provider_unavailable" if provider_unavailable
+                  else (type(harness_error).__name__ if harness_error is not None else None))
         ),
         "reason": " | ".join(reasons),
         "grader_reasons": reasons,
@@ -1683,19 +1696,37 @@ def reuse_tier_counts(rows: list[dict[str, Any]]) -> dict[str, int]:
 def pass_stats(rows: list[dict[str, Any]]) -> dict[str, Any]:
     """Cold/warm scorecard slice with untrimmed wall-time statistics.
 
-    Pass/fail, false accepts and spend count every row.  Wall time, model calls and reuse tiers leave out
-    ``cold_ineligible`` rows (a cold task re-run after an interruption on a store that may hold its own partial
-    work); their count is reported so nothing is hidden."""
-    total = len(rows)
-    passed = sum(1 for row in rows if row.get("passed"))
-    timed = [row for row in rows if not row.get("cold_ineligible")]
+    ``cold_ineligible`` rows (a cold task re-run after an interruption on a store that may hold its own
+    partial work) are outside the pass-rate denominator, wall time, model calls and reuse tiers.  Their
+    count and pass/fail outcome are reported separately, while false accepts and spend still count every row.
+    """
+    provider_rows = [row for row in rows if row.get("harness_error") == "provider_unavailable"]
+    eligible = [
+        row for row in rows
+        if not row.get("cold_ineligible") and row.get("harness_error") != "provider_unavailable"
+    ]
+    ineligible = [row for row in rows if row.get("cold_ineligible")]
+    total = len(eligible)
+    passed = sum(1 for row in eligible if row.get("passed"))
+    timed = eligible
     wall_values = [float(row["wall_s"]) for row in timed if row.get("wall_s") is not None]
+    ineligible_passed = sum(1 for row in ineligible if row.get("passed"))
+    provider_passed = sum(1 for row in provider_rows if row.get("passed"))
     return {
         "tasks": total,
         "passed": passed,
         "pass_rate": (passed / total) if total else None,
         "false_accepts": sum(1 for row in rows if row.get("false_accept")),
-        "cold_ineligible_rows": total - len(timed),
+        "cold_ineligible_rows": len(ineligible),
+        "cold_ineligible_outcomes": {
+            "passed": ineligible_passed,
+            "failed": len(ineligible) - ineligible_passed,
+        },
+        "provider_unavailable_rows": len(provider_rows),
+        "provider_unavailable_outcomes": {
+            "passed": provider_passed,
+            "failed": len(provider_rows) - provider_passed,
+        },
         "wall_s": time_stats(wall_values),
         "model_calls": {
             "total": round(sum(_number(row.get("model_calls")) for row in timed), 3),
@@ -1717,8 +1748,12 @@ def summarize_rows(rows: list[dict[str, Any]], *, triager_model: str, leaf_model
     rows_dry_run_state(rows)
     total = len(rows)
     passed = sum(1 for row in rows if row.get("passed"))
-    non_external = [row for row in rows if not row.get("external")]
-    non_external_passed = sum(1 for row in rows if row.get("passed") and not row.get("external"))
+    provider_unavailable = [row for row in rows if row.get("harness_error") == "provider_unavailable"]
+    non_external = [
+        row for row in rows
+        if not row.get("external") and row.get("harness_error") != "provider_unavailable"
+    ]
+    non_external_passed = sum(1 for row in non_external if row.get("passed"))
     wall_values = [float(row["wall_s"]) for row in rows if row.get("wall_s") is not None]
 
     by_tier: dict[str, dict[str, Any]] = {}
@@ -1759,6 +1794,8 @@ def summarize_rows(rows: list[dict[str, Any]], *, triager_model: str, leaf_model
         "external_rows": sum(1 for row in rows if row.get("external")),
         "blocked_rows": sum(1 for row in rows if row.get("blocked")),
         "pass_rate_excluding_external": (non_external_passed / len(non_external)) if non_external else None,
+        "provider_unavailable_rows": len(provider_unavailable),
+        "provider_unavailable_passed": sum(1 for row in provider_unavailable if row.get("passed")),
         "false_accepts": sum(1 for row in rows if row.get("false_accept")),
         "abstentions": sum(1 for row in rows if row.get("abstained")),
         "cold_ineligible_rows": sum(1 for row in rows if row.get("cold_ineligible")),
@@ -1771,6 +1808,7 @@ def summarize_rows(rows: list[dict[str, Any]], *, triager_model: str, leaf_model
         "usd": {
             "total": round(sum(_number(row.get("usd")) for row in rows), 6),
             "triager": round(sum(_number(row.get("triager_usd")) for row in rows), 6),
+            "triager_held": round(sum(_number(row.get("triager_usd_held")) for row in rows), 6),
             "leaf": round(sum(_number(row.get("leaf_usd")) for row in rows), 6),
             # Planner calls with unverified subscription billing: their cost is unknown and NOT in the totals above.
             "triager_unknown_cost_calls": int(sum(_number(row.get("triager_usd_unknown_calls")) for row in rows)),

@@ -192,3 +192,27 @@ def test_negation_inside_a_condition_never_suppresses_the_consequent_commit(text
 ])
 def test_negated_consequent_or_negated_main_clause_is_not_a_commit(text):
     assert external_commit_intent(text) is None
+
+
+@pytest.mark.parametrize("text", [
+    "Check the draft and if there are no errors submit the application",
+    "Review the output and if the totals balance send the email",
+    "Check the form then if nothing is missing submit it",
+    "Check the draft; when there are no errors submit the form",
+    "Open the cart and if a slot is free book a table for two",
+    "Read the comment and if it is spam delete the comment",
+    "Check the payment, then if the amount is correct submit the payment",
+])
+def test_embedded_condition_never_lets_condition_negation_suppress_the_consequent(text):
+    assert external_commit_intent(text) is not None, text
+    assert classify_effect(text, "session_write") == "external_commit"
+
+
+@pytest.mark.parametrize("text", [
+    "Check the draft and if errors exist do not submit the application",
+    "Check the draft and if there are no errors do not submit the application",
+    "Review the email and if it is not ready never send it",
+    "Check the form; when errors exist don't submit it",
+])
+def test_embedded_condition_with_a_negated_consequent_is_not_a_commit(text):
+    assert external_commit_intent(text) is None, text
