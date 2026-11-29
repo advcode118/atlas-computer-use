@@ -1552,7 +1552,9 @@ def run_in_browser(browser, run, session_ctx=None, session_page=None, keep_open=
             try:
                 nav = r.is_navigation_request() and r.frame.parent_frame is None
                 write = r.method not in ("GET", "HEAD", "OPTIONS")
-                if (nav or write) and len(reqs) < 300:
+                if (nav or write) and len(reqs) >= 300:
+                    out["requests_truncated"] = True  # the audit is incomplete; downstream treats it as unverifiable
+                elif nav or write:
                     try:
                         body = (r.post_data or "") if write else ""
                     except Exception:  # noqa: BLE001 - binary body: count it as sending the value

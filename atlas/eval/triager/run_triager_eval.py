@@ -424,6 +424,7 @@ def result_metrics(result: Any) -> dict[str, float]:
         "leaf_llm_calls": leaf_calls,
         "model_calls": total_calls,
         "triager_usd": planner_usd,
+        "triager_usd_unknown_calls": int(_number(_get(result, "usd_unknown_calls", default=0))),
         "leaf_usd": leaf_usd,
         "usd": total_usd,
         "result_latency_s": _number(_get(result, "latency_s", default=0.0)),
@@ -1457,6 +1458,8 @@ def summarize_rows(rows: list[dict[str, Any]], *, triager_model: str, leaf_model
             "total": round(sum(_number(row.get("usd")) for row in rows), 6),
             "triager": round(sum(_number(row.get("triager_usd")) for row in rows), 6),
             "leaf": round(sum(_number(row.get("leaf_usd")) for row in rows), 6),
+            # Planner calls with unverified subscription billing: their cost is unknown and NOT in the totals above.
+            "triager_unknown_cost_calls": int(sum(_number(row.get("triager_usd_unknown_calls")) for row in rows)),
         },
         "providers": providers,
         "billing_modes": billing_modes,

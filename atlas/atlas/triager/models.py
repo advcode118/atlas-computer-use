@@ -187,6 +187,8 @@ class TriagerResult:
     traces: list[dict[str, Any]] = field(default_factory=list)
     planner_calls: int = 0
     planner_usd: float = 0.0
+    # Planner calls whose cost is unknown (unverified subscription billing); their cost is not in planner_usd.
+    usd_unknown_calls: int = 0
     planner_latency_s: float = 0.0
     leaf_llm_calls: float = 0.0
     leaf_usd: float = 0.0

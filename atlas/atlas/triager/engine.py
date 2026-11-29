@@ -505,6 +505,7 @@ class TriagerEngine:
         self.errors: list[str] = []
         self.planner_calls = 0
         self.planner_usd = 0.0
+        self.usd_unknown_calls = 0
         self.planner_latency_s = 0.0
         self.leaf_llm_calls = 0.0
         self.leaf_usd = 0.0
@@ -774,6 +775,8 @@ class TriagerEngine:
         self.planner_calls += 1
         text, obj, meta = _response_parts(response)
         try:
+            if meta.get("usd") is None:
+                self.usd_unknown_calls += 1  # subscription route whose billing could not be verified
             self.planner_usd += float(meta.get("usd") or 0.0)
             self.planner_latency_s += float(meta.get("latency_s") or 0.0)
         except (TypeError, ValueError):
@@ -1333,14 +1336,19 @@ class TriagerEngine:
         self._note_linked_hosts(public)
         status = "ok" if receipt.ok else ("external" if receipt.status == "external" else "failed")
         error = self._receipt_reason(receipt)
-        grounded = bool(receipt.ok and receipt.output is not None)
+        # An incomplete request audit cannot show the step stayed within its effect class: never use it as evidence.
+        audit_truncated = bool((receipt.evidence or {}).get("requests_truncated"))
+        if audit_truncated and status == "ok":
+            status = "failed"
+            error = error or "request audit truncated; step evidence is unverifiable"
+        grounded = bool(receipt.ok and receipt.output is not None and not audit_truncated)
         self._record_value_trace(action, status=status, output=receipt.output, host=receipt.site or spec.site,
                                  error=error, latency=latency, receipt=public, grounded=grounded,
                                  llm_calls=float(receipt.llm_calls or 0.0), usd=float(receipt.usd or 0.0))
 
         read_key = self._read_dedupe_key(spec)
         if read_key:
-            if receipt.ok and receipt.output is not None:
+            if grounded:
                 self._read_receipt_cache[read_key] = {
                     "action_id": action.id,
                     "output": receipt.output,
@@ -1779,6 +1787,7 @@ class TriagerEngine:
             traces=[t.to_dict() for t in self.traces],
             planner_calls=self.planner_calls,
             planner_usd=round(self.planner_usd, 6),
+            usd_unknown_calls=self.usd_unknown_calls,
             planner_latency_s=round(self.planner_latency_s, 3),
             leaf_llm_calls=self.leaf_llm_calls,
             leaf_usd=round(self.leaf_usd, 6),
