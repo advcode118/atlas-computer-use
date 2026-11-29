@@ -475,7 +475,7 @@ def _agy_with_stdout(monkeypatch, stdout):
 
 _OK = {"status": "SUCCESS", "response": '{"ok": true}'}
 _STRAY_DELTA = json.dumps({"event": "step_update", "step_update": {
-    "step_index": 3, "state": "DONE", "step_type": "agent_response", "text_delta": "x"}})
+    "step_index": 2, "state": "DONE", "step_type": "agent_response", "text_delta": "x"}})
 
 
 @pytest.mark.parametrize("stdout, match", [
@@ -550,3 +550,109 @@ def test_claude_logout_after_cache_expiry_fails_closed(monkeypatch, tmp_path):
     llm._auth_ok[-1]["_checked_epoch"] -= llm.AUTH_RECHECK_S + 1
     with pytest.raises(providers.ProviderUnavailable, match="subscription login"):
         providers.complete("opus", "system", "user")
+
+
+# Shapes captured from real free smoke calls on 29 Nov 2026 (devin swe-2-1-medium, agy gemini-4-neon-medium).
+# Message bodies are shortened; the step numbering, sources and event order are as captured.
+_CAPTURED_DEVIN_SOURCES = ["system"] * 6 + ["user", "system", "agent"]
+
+
+def _captured_devin_export(drop_first: int = 0, skip: int | None = None):
+    steps = [{"step_id": i, "source": source, "message": f"{source} message {i}"}
+             for i, source in enumerate(_CAPTURED_DEVIN_SOURCES, 1)]
+    steps[-1].update(message='{"ok": true, "n": 2}', tool_calls=[],
+                     metrics={"prompt_tokens": 6320, "completion_tokens": 78})
+    if skip is not None:
+        steps = [step for step in steps if step["step_id"] != skip]
+    steps = steps[drop_first:]
+    return {"schema_version": "ATIF-v1.7", "steps": steps,
+            "final_metrics": {"total_prompt_tokens": 6320, "total_completion_tokens": 78,
+                              "total_cached_tokens": 0, "total_steps": len(_CAPTURED_DEVIN_SOURCES)}}
+
+
+def test_devin_captured_export_passes_the_audit(monkeypatch):
+    _devin_with_export(monkeypatch, _captured_devin_export())
+    r = providers.complete("devin:swe-2-1-medium", "system", "user")
+    assert r.json == {"ok": True, "n": 2}
+
+
+@pytest.mark.parametrize("export", [
+    _captured_devin_export(drop_first=3),  # export starts at step 4
+    _captured_devin_export(skip=5),        # a step id is missing
+])
+def test_devin_export_with_missing_steps_fails_closed(monkeypatch, export):
+    if export["steps"][0]["step_id"] != 1:
+        export["final_metrics"].pop("total_steps")  # the id check alone must catch a late start
+    _devin_with_export(monkeypatch, export)
+    with pytest.raises(providers.ToolUseDetected, match="not contiguous"):
+        providers.complete("devin:swe-2-1-medium", "system", "user")
+
+
+def test_devin_export_step_count_must_match_final_metrics(monkeypatch):
+    export = _captured_devin_export()
+    export["final_metrics"]["total_steps"] = 12
+    _devin_with_export(monkeypatch, export)
+    with pytest.raises(providers.ToolUseDetected, match="reports 12 steps"):
+        providers.complete("devin:swe-2-1-medium", "system", "user")
+
+
+def _captured_agy_events(indices=(0, 1, 1)):
+    conv = "827b495e-e4df-4da5-95e0-7bb6619fba0e"
+    usage = {"input_tokens": 10515, "output_tokens": 44, "thinking_tokens": 32, "cache_read_tokens": 0,
+             "total_tokens": 10559}
+    steps = [
+        {"conversation_id": conv, "step_index": indices[0], "state": "DONE", "step_type": "user_input"},
+        {"conversation_id": conv, "step_index": indices[1], "state": "ACTIVE", "step_type": "agent_response",
+         "text_delta": '{"ok": true,'},
+        {"conversation_id": conv, "step_index": indices[2], "state": "DONE", "step_type": "agent_response",
+         "text_delta": ' "n": 2}\n', "duration_seconds": 3.27, "usage": usage},
+    ]
+    return [
+        {"event": "init", "conversation_id": conv,
+         "init": {"model": "gemini-4-neon-medium", "permission_mode": "strict"}},
+        *({"event": "step_update", "step_update": step} for step in steps),
+        {"event": "result", "result": {"conversation_id": conv, "status": "SUCCESS",
+                                       "response": '{"ok": true, "n": 2}\n', "num_turns": 1, "usage": usage}},
+    ]
+
+
+def _ndjson(events):
+    return "".join(json.dumps(event, separators=(",", ":")) + "\n" for event in events)
+
+
+def test_antigravity_captured_stream_passes_the_audit(monkeypatch):
+    _agy_with_stdout(monkeypatch, _ndjson(_captured_agy_events()))
+    r = providers.complete("neon", "system", "user")
+    assert r.json == {"ok": True, "n": 2}
+
+
+@pytest.mark.parametrize("indices", [(3, 4, 4), (0, 2, 2), (0, 1, 0), (0, 1, "1"), (0, 1, True)])
+def test_antigravity_non_contiguous_step_indices_fail_closed(monkeypatch, indices):
+    _agy_with_stdout(monkeypatch, _ndjson(_captured_agy_events(indices)))
+    with pytest.raises(providers.ToolUseDetected, match="not contiguous"):
+        providers.complete("neon", "system", "user")
+
+
+def test_openai_call_gets_an_absolute_deadline_from_timeout(monkeypatch):
+    seen = []
+
+    def fake_call(model, system, user, **kw):
+        seen.append(kw)
+        return {"text": "{}", "json": {}, "usd": 0.0, "latency_s": 0.0, "usage": {}}
+
+    monkeypatch.setattr(llm, "call", fake_call)
+    before = providers.time.monotonic()
+    providers.complete("sol", "system", "user", timeout_s=30)
+    after = providers.time.monotonic()
+    assert before + 30 <= seen[0]["deadline"] <= after + 30
+
+
+def test_openai_rate_limit_keeps_attempt_accounting(monkeypatch):
+    def fake_call(model, system, user, **kw):
+        raise llm.CallFailed("OpenAI call failed after retries: HTTP 429: rate limit", attempts=3,
+                             usd_settled=0.0, usd_reserved=0.25)
+
+    monkeypatch.setattr(llm, "call", fake_call)
+    with pytest.raises(providers.ProviderUnavailable) as info:
+        providers.complete("sol", "system", "user")
+    assert (info.value.attempts, info.value.usd_reserved) == (3, 0.25)

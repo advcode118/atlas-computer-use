@@ -219,3 +219,153 @@ def test_success_settles_reservation_to_actual_cost(monkeypatch, tmp_path):
     worst = (llm._input_token_upper_bound("", "json") * llm.PRICES["gpt-6-luna"]["in"]
              + 6000 * llm.PRICES["gpt-6-luna"]["out"]) / 1e6
     assert actual < worst
+
+
+def _worst(max_out, user="json"):
+    return (llm._input_token_upper_bound("", user) * llm.PRICES["gpt-6-luna"]["in"]
+            + max_out * llm.PRICES["gpt-6-luna"]["out"]) / 1e6
+
+
+@pytest.mark.parametrize("usage", [
+    None, {}, {"input_tokens": 5}, {"input_tokens": -1, "output_tokens": 1},
+    {"input_tokens": float("nan"), "output_tokens": 1}, {"input_tokens": 1, "output_tokens": float("inf")},
+    {"input_tokens": True, "output_tokens": 1}, {"input_tokens": "10", "output_tokens": 1},
+    {"input_tokens": 1.5, "output_tokens": 1},
+    {"input_tokens": 1, "output_tokens": 1, "input_tokens_details": {"cached_tokens": -3}},
+    {"input_tokens": 1, "output_tokens": 1, "input_tokens_details": {"cached_tokens": 5}},
+])
+def test_success_without_valid_usage_keeps_worst_case_held(monkeypatch, tmp_path, usage):
+    setup_ledger(monkeypatch, tmp_path)
+    monkeypatch.setattr(llm.httpx, "post", lambda *a, **k: Resp(usage))
+    out = llm.call("gpt-6-luna", "", "json", max_out=100, retries=0)
+    worst = _worst(100)
+    assert out["text"] == '{"ok": true}' and out["usage_unverified"] is True
+    assert out["usd"] == pytest.approx(worst) and out["usd_reserved"] == round(worst, 6)
+    led = _ledger(tmp_path)
+    assert led["calls"] == []  # never settled at $0
+    held = list(led["reservations"].values())
+    assert len(held) == 1 and held[0]["status"] == "unreconciled"
+    assert held[0]["reason"].startswith("success without valid usage")
+    assert llm.reserved() == round(worst, 6) and llm.spent() == 0.0
+
+
+@pytest.mark.parametrize("bad", [float("nan"), float("inf"), -0.01, "abc", None, True])
+def test_reconcile_rejects_non_finite_or_negative_amounts(monkeypatch, tmp_path, bad):
+    setup_ledger(monkeypatch, tmp_path)
+    monkeypatch.setattr(llm.httpx, "post", lambda *a, **k: Resp(None))
+    llm.call("gpt-6-luna", "", "json", max_out=10, retries=0)
+    rid = next(iter(_ledger(tmp_path)["reservations"]))
+    with pytest.raises(ValueError):
+        llm.reconcile_reservation(rid, bad)
+    assert rid in _ledger(tmp_path)["reservations"]  # the hold is untouched
+
+
+class _Clock:
+    """A fake monotonic clock that time.sleep advances, so deadline tests run instantly."""
+
+    def __init__(self):
+        self.now = 1000.0
+
+    def monotonic(self):
+        return self.now
+
+    def sleep(self, seconds):
+        self.now += seconds
+
+
+def _clocked(monkeypatch, tmp_path):
+    setup_ledger(monkeypatch, tmp_path)
+    clock = _Clock()
+    monkeypatch.setattr(llm.time, "monotonic", clock.monotonic)
+    monkeypatch.setattr(llm.time, "sleep", clock.sleep)
+    return clock
+
+
+def test_deadline_caps_each_attempt_http_timeout(monkeypatch, tmp_path):
+    clock = _clocked(monkeypatch, tmp_path)
+    seen = []
+
+    def post(*a, **k):
+        seen.append(k["timeout"])
+        return Resp({"input_tokens": 1, "output_tokens": 1})
+
+    monkeypatch.setattr(llm.httpx, "post", post)
+    out = llm.call("gpt-6-luna", "", "json", max_out=1, retries=0, timeout=240, deadline=clock.now + 12)
+    assert seen == [12] and out["attempts"] == 1 and out["usd_reserved"] == 0.0
+
+
+def test_timeout_after_send_never_retries_past_deadline_and_reports_the_attempt(monkeypatch, tmp_path):
+    clock = _clocked(monkeypatch, tmp_path)
+    posts = []
+
+    def post(*a, **k):
+        posts.append(k["timeout"])
+        clock.now += k["timeout"]  # the read timed out after using the whole allowance
+        raise httpx.ReadTimeout("read timed out")
+
+    monkeypatch.setattr(llm.httpx, "post", post)
+    with pytest.raises(llm.CallTimedOut) as info:
+        llm.call("gpt-6-luna", "", "json", max_out=10, retries=2, timeout=240, deadline=clock.now + 20)
+    assert posts == [20]  # one attempt, capped at the time left; no retry or backoff past the deadline
+    assert info.value.attempts == 1 and info.value.usd_settled == 0.0
+    assert info.value.usd_reserved == round(_worst(10), 6) == llm.reserved()
+
+
+def test_backoff_that_would_cross_the_deadline_is_not_started(monkeypatch, tmp_path):
+    clock = _clocked(monkeypatch, tmp_path)
+    posts = []
+
+    class ServerError:
+        status_code = 503
+        text = "unavailable"
+
+    def post(*a, **k):
+        posts.append(1)
+        return ServerError()
+
+    monkeypatch.setattr(llm.httpx, "post", post)
+    start = clock.now
+    with pytest.raises(llm.CallFailed) as info:
+        llm.call("gpt-6-luna", "", "json", max_out=10, retries=2, deadline=start + 4)  # 5s backoff > 4s left
+    assert len(posts) == 1 and clock.now == start  # no sleep was started
+    assert info.value.attempts == 1 and info.value.usd_reserved == round(_worst(10), 6)
+
+
+def test_expired_deadline_sends_nothing(monkeypatch, tmp_path):
+    clock = _clocked(monkeypatch, tmp_path)
+    monkeypatch.setattr(llm.httpx, "post", lambda *a, **k: pytest.fail("must not send"))
+    with pytest.raises(llm.CallTimedOut) as info:
+        llm.call("gpt-6-luna", "", "json", max_out=10, deadline=clock.now)
+    assert info.value.attempts == 0 and info.value.usd_reserved == 0.0
+    assert llm.reserved() == 0.0  # nothing was even reserved
+
+
+def test_success_after_ambiguous_attempt_reports_every_sent_attempt(monkeypatch, tmp_path):
+    setup_ledger(monkeypatch, tmp_path)
+
+    class ServerError:
+        status_code = 502
+        text = "bad gateway"
+
+    responses = [ServerError(), Resp({"input_tokens": 1, "output_tokens": 1})]
+    monkeypatch.setattr(llm.httpx, "post", lambda *a, **k: responses.pop(0))
+    out = llm.call("gpt-6-luna", "", "json", max_out=10, retries=1)
+    assert out["attempts"] == 2 and out["usd_reserved"] == round(_worst(10), 6)
+    assert out["usd"] == llm.cost("gpt-6-luna", {"input_tokens": 1, "output_tokens": 1})
+
+
+def test_exhausted_retries_after_read_timeouts_raise_call_timed_out(monkeypatch, tmp_path):
+    setup_ledger(monkeypatch, tmp_path)
+    monkeypatch.setattr(llm.httpx, "post", lambda *a, **k: (_ for _ in ()).throw(httpx.ReadTimeout("t")))
+    with pytest.raises(llm.CallTimedOut, match="failed after retries") as info:
+        llm.call("gpt-6-luna", "", "json", max_out=10, retries=1)
+    assert info.value.attempts == 2 and info.value.usd_reserved == round(2 * _worst(10), 6)
+
+
+def test_connect_errors_are_not_counted_as_sent(monkeypatch, tmp_path):
+    setup_ledger(monkeypatch, tmp_path)
+    monkeypatch.setattr(llm.httpx, "post", lambda *a, **k: (_ for _ in ()).throw(httpx.ConnectError("down")))
+    with pytest.raises(llm.CallFailed) as info:
+        llm.call("gpt-6-luna", "", "json", max_out=10, retries=1)
+    assert not isinstance(info.value, llm.CallTimedOut)
+    assert info.value.attempts == 0 and info.value.usd_reserved == 0.0

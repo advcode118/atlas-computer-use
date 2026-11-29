@@ -377,10 +377,40 @@ def _atif_tool_uses(export: Any) -> list[str]:
     return uses
 
 
+def _is_index(value: Any) -> bool:
+    return isinstance(value, int) and not isinstance(value, bool)
+
+
+def _assert_atif_steps_contiguous(trajectory: Any, path: str = "trajectory") -> None:
+    """Every ATIF trajectory (subagents included) must number its steps 1, 2, 3, ... with no gap.
+
+    An export that starts later (say at step 4) or skips an id has dropped steps, and a dropped step may be
+    the tool call the audit is meant to find.
+    """
+    if not isinstance(trajectory, dict):
+        return
+    steps = trajectory.get("steps") or []
+    if any(not isinstance(step, dict) for step in steps):
+        raise ToolUseDetected(f"devin CLI export {path} had a malformed ATIF step; cannot prove no tool use")
+    ids = [step.get("step_id") for step in steps]
+    if ids != list(range(1, len(ids) + 1)):
+        shown = ids[:8] + (["..."] if len(ids) > 8 else [])
+        raise ToolUseDetected(f"devin CLI export {path} step ids are not contiguous from 1 ({shown}); "
+                              "steps may be missing, cannot prove no tool use")
+    metrics = trajectory.get("final_metrics")
+    total = metrics.get("total_steps") if isinstance(metrics, dict) else None
+    if _is_index(total) and total != len(steps):
+        raise ToolUseDetected(f"devin CLI export {path} reports {total} steps but contains {len(steps)}; "
+                              "steps may be missing, cannot prove no tool use")
+    for child_index, child in enumerate(trajectory.get("subagent_trajectories") or [], 1):
+        _assert_atif_steps_contiguous(child, f"{path}.subagent{child_index}")
+
+
 def _assert_atif_tool_free(export: Any) -> None:
     uses = _atif_tool_uses(export)
     if uses:
         raise ToolUseDetected("devin CLI used tools despite isolation: " + "; ".join(uses[:5]))
+    _assert_atif_steps_contiguous(export)
 
 
 def _agy_tool_uses(events: list[dict[str, Any]]) -> list[str]:
@@ -398,10 +428,29 @@ def _agy_tool_uses(events: list[dict[str, Any]]) -> list[str]:
     return uses
 
 
+def _assert_agy_steps_contiguous(events: list[dict[str, Any]]) -> None:
+    """AGY step indices must start at 0 and only stay the same (another update of the current step) or move to
+    the next index.  A stream that starts later, skips an index or goes back has steps we never audited."""
+    expected_next = 0
+    current = None
+    for event in events:
+        if event.get("event") != "step_update" or not isinstance(event.get("step_update"), dict):
+            continue
+        index = event["step_update"].get("step_index")
+        if not _is_index(index) or (index != current and index != expected_next):
+            raise ToolUseDetected(
+                f"antigravity CLI step index {index!r} is not contiguous (expected {current!r} or {expected_next}); "
+                "steps may be missing, cannot prove no tool use"
+            )
+        if index == expected_next:
+            current, expected_next = index, index + 1
+
+
 def _assert_agy_tool_free(events: list[dict[str, Any]]) -> None:
     uses = _agy_tool_uses(events)
     if uses:
         raise ToolUseDetected("antigravity CLI used tools despite isolation: " + "; ".join(uses[:5]))
+    _assert_agy_steps_contiguous(events)
 
 
 @contextmanager
@@ -502,16 +551,23 @@ def _cli_error(provider: str, message: str, *, returncode: int | None = None) ->
 
 def _complete_openai(spec: ModelSpec, system: str, prompt: str, json_schema: dict | None,
                      timeout_s: float) -> LLMResponse:
+    # The whole call, retries and backoff included, must finish within timeout_s.
+    deadline = time.monotonic() + timeout_s
     try:
         r = llm.call(spec.model, system, prompt, effort=spec.effort or "medium", json_schema=json_schema,
-                     timeout=timeout_s)
+                     timeout=timeout_s, deadline=deadline)
     except FileNotFoundError as e:
         raise ProviderUnavailable("openai API key file is missing") from e
     except llm.BudgetExceeded:
         raise
     except RuntimeError as e:
         if _is_auth_or_rate_error(str(e)):
-            raise ProviderUnavailable(f"openai API unavailable: {e}") from e
+            unavailable = ProviderUnavailable(f"openai API unavailable: {e}")
+            # keep the spend accounting of llm.CallFailed (attempts, usd_settled, usd_reserved) for the caller
+            for name in ("attempts", "usd_settled", "usd_reserved"):
+                if hasattr(e, name):
+                    setattr(unavailable, name, getattr(e, name))
+            raise unavailable from e
         raise
     text = r.get("text") or ""
     usd = r.get("usd")

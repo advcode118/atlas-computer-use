@@ -6,6 +6,7 @@ allowance) would take total spend past the cap. Spend is written after every cal
 from __future__ import annotations
 
 import json
+import math
 import os
 import re
 import threading
@@ -165,9 +166,12 @@ def _mark_unreconciled(reservation_id: str, reason: str) -> None:
 
 def reconcile_reservation(reservation_id: str, actual_usd: float) -> None:
     """Manual reconciliation: replace a held reservation with the actual charge from the provider's billing."""
-    actual = float(actual_usd)
-    if actual < 0:
-        raise ValueError("actual_usd must be non-negative")
+    try:
+        actual = float(actual_usd)
+    except (TypeError, ValueError) as e:
+        raise ValueError("actual_usd must be a finite, non-negative number") from e
+    if isinstance(actual_usd, bool) or not math.isfinite(actual) or actual < 0:
+        raise ValueError("actual_usd must be a finite, non-negative number")
     with _lock:
         led = _load()
         reservation = _reservation_map(led).pop(reservation_id, None)
@@ -197,11 +201,79 @@ def _input_token_upper_bound(system: str, user: str, schema_text: str = "") -> i
     return max(1, len(system.encode("utf-8")) + len(user.encode("utf-8")) + len(schema_text.encode("utf-8")) + 512)
 
 
+class CallFailed(RuntimeError):
+    """An OpenAI call that produced no usable reply after every allowed attempt.
+
+    Fields, so a caller can count what this call may have spent even though it raised:
+
+    - ``attempts``: requests that may have reached the provider, including ones that later timed out, were reset,
+      or got a 5xx.  Requests refused before any bytes were sent (connect errors) are not counted.
+    - ``usd_settled``: dollars settled on the ledger as known charges for those attempts.
+    - ``usd_reserved``: worst-case dollars still held on the ledger as ``unreconciled`` reservations for attempts
+      whose charge is unknown (timeouts, resets, 5xx, malformed or usage-less 200s).  Treat it as possible spend.
+    """
+
+    def __init__(self, message: str, *, attempts: int = 0, usd_settled: float = 0.0, usd_reserved: float = 0.0):
+        super().__init__(message)
+        self.attempts = attempts
+        self.usd_settled = usd_settled
+        self.usd_reserved = usd_reserved
+
+
+class CallTimedOut(CallFailed):
+    """The call ran out of time (its own ``deadline``, or an HTTP timeout after a request was sent).
+
+    It carries the same ``attempts`` / ``usd_settled`` / ``usd_reserved`` fields as ``CallFailed``.
+    """
+
+
+def _count(value) -> int | None:
+    """A token count: a finite, non-negative integer (a float with an integral value is accepted)."""
+    if isinstance(value, bool) or not isinstance(value, (int, float)):
+        return None
+    if not math.isfinite(value) or value < 0 or value != int(value):
+        return None
+    return int(value)
+
+
+def valid_usage(usage) -> bool:
+    """True when ``usage`` has finite, non-negative input/output token counts we can price.
+
+    Optional detail counts (cached, reasoning) must be valid too when present, and cached cannot exceed input.
+    """
+    if not isinstance(usage, dict):
+        return False
+    inp, out = _count(usage.get("input_tokens")), _count(usage.get("output_tokens"))
+    if inp is None or out is None:
+        return False
+    for details_key, key in (("input_tokens_details", "cached_tokens"), ("output_tokens_details", "reasoning_tokens")):
+        details = usage.get(details_key)
+        if details is None:
+            continue
+        if not isinstance(details, dict):
+            return False
+        if details.get(key) is not None and _count(details.get(key)) is None:
+            return False
+    cached = _count((usage.get("input_tokens_details") or {}).get("cached_tokens") or 0)
+    return cached is not None and cached <= inp
+
+
 def call(model: str, system: str, user: str, *, max_out: int = 6000, effort: str = "medium",
          tag: str = "", json_mode: bool = True, retries: int = 2, json_schema: dict | None = None,
-         timeout: float = 240) -> dict:
-    """One Responses call. Returns {text, json, usd, latency_s, usage, model}."""
+         timeout: float = 240, deadline: float | None = None) -> dict:
+    """One Responses call. Returns {text, json, usd, latency_s, usage, model, status, attempts, usd_reserved}.
+
+    ``deadline`` is an optional absolute ``time.monotonic()`` value.  No attempt, retry or backoff starts past
+    it, and each attempt's HTTP timeout is capped at the time left.  ``attempts`` counts every request that may
+    have reached the provider; ``usd_reserved`` is the worst case still held unreconciled for this call's
+    attempts.  A failure raises ``CallFailed`` (``CallTimedOut`` for a timeout) carrying the same counts.
+
+    A 200 without valid usage cannot be priced: its worst case stays reserved as ``unreconciled``, the reply is
+    returned with ``usd`` set to that worst case and ``usage_unverified`` true, and it is never settled at $0.
+    """
     if model.startswith("claude-"):
+        if deadline is not None:
+            timeout = max(0.001, min(timeout, deadline - time.monotonic()))
         return claude_call(model, system, user, tag=tag, json_mode=json_mode, timeout=timeout,
                            json_schema=json_schema)
     if model not in PRICES:
@@ -226,83 +298,134 @@ def call(model: str, system: str, user: str, *, max_out: int = 6000, effort: str
     est_in = _input_token_upper_bound(system, body["input"][0]["content"], schema_text)
     worst = (est_in * PRICES[model]["in"] + max_out * PRICES[model]["out"]) / 1e6
     key = _key()
-    last_err = None
-    for attempt in range(retries + 1):
-        reservation = _reserve(model, worst, tag, effort)
-        t0 = time.perf_counter()
-        try:
-            r = httpx.post("https://api.openai.com/v1/responses", json=body, timeout=timeout,
-                           headers={"Authorization": f"Bearer {key}"})
-        except _UNSENT_ERRORS as e:
-            _finish_reservation(reservation, None)
-            last_err = e
-            if attempt < retries:
-                time.sleep(3 * (attempt + 1))
-            continue
-        except httpx.HTTPError as e:
-            # Read timeouts and resets can follow an accepted request; keep the worst case reserved.
-            _mark_unreconciled(reservation, f"{type(e).__name__}: {e}")
-            last_err = e
-            if attempt < retries:
-                time.sleep(3 * (attempt + 1))
-            continue
-        latency = time.perf_counter() - t0
-        if r.status_code == 429 and any(code in r.text for code in _QUOTA_CODES):
-            # a provider-side spend or quota limit never clears on retry; stop the run instead of burning reservations
-            _finish_reservation(reservation, None)
-            raise BudgetExceeded(f"OpenAI provider limit: HTTP 429: {r.text[:300]}")
-        if r.status_code == 429:
-            # an explicit rate limit is refused before generation
-            _finish_reservation(reservation, None)
-            last_err = RuntimeError(f"HTTP {r.status_code}: {r.text[:300]}")
-            if attempt < retries:
-                time.sleep(5 * (attempt + 1))
-            continue
-        if r.status_code in (500, 502, 503, 504):
-            # a server error can arrive after generation started, so the charge is unknown
-            _mark_unreconciled(reservation, f"HTTP {r.status_code}")
-            last_err = RuntimeError(f"HTTP {r.status_code}: {r.text[:300]}")
-            if attempt < retries:
-                time.sleep(5 * (attempt + 1))
-            continue
-        if r.status_code != 200:
-            if 400 <= r.status_code < 500:
-                # auth and validation errors are rejected before generation
+    last_err: BaseException | None = None
+    sent = 0  # requests that may have reached the provider
+    held = 0.0  # worst case kept unreconciled for attempts whose charge is unknown
+
+    def failure(message: str, timed_out: bool) -> CallFailed:
+        cls = CallTimedOut if timed_out else CallFailed
+        return cls(message, attempts=sent, usd_settled=0.0, usd_reserved=round(held, 6))
+
+    def remaining() -> float | None:
+        return None if deadline is None else deadline - time.monotonic()
+
+    def backoff(seconds: float) -> bool:
+        """Sleep before a retry; False when the retry could not start before the deadline."""
+        left = remaining()
+        if left is not None and left <= seconds:
+            return False
+        time.sleep(seconds)
+        return True
+
+    try:
+        for attempt in range(retries + 1):
+            left = remaining()
+            if left is not None and left <= 0:
+                raise failure(f"OpenAI call deadline reached before attempt {attempt + 1}"
+                              + (f"; last error: {last_err}" if last_err else ""), True)
+            attempt_timeout = timeout if left is None else min(timeout, left)
+            more = attempt < retries
+            reservation = _reserve(model, worst, tag, effort)
+            t0 = time.perf_counter()
+            try:
+                r = httpx.post("https://api.openai.com/v1/responses", json=body, timeout=attempt_timeout,
+                               headers={"Authorization": f"Bearer {key}"})
+            except _UNSENT_ERRORS as e:
                 _finish_reservation(reservation, None)
-            else:
+                last_err = e
+                if more and backoff(3 * (attempt + 1)):
+                    continue
+                break
+            except httpx.HTTPError as e:
+                # Read timeouts and resets can follow an accepted request; keep the worst case reserved.
+                sent += 1
+                held += worst
+                _mark_unreconciled(reservation, f"{type(e).__name__}: {e}")
+                last_err = e
+                if more and backoff(3 * (attempt + 1)):
+                    continue
+                break
+            sent += 1
+            latency = time.perf_counter() - t0
+            if r.status_code == 429 and any(code in r.text for code in _QUOTA_CODES):
+                # a provider-side spend or quota limit never clears on retry; stop the run instead of burning reservations
+                _finish_reservation(reservation, None)
+                raise BudgetExceeded(f"OpenAI provider limit: HTTP 429: {r.text[:300]}")
+            if r.status_code == 429:
+                # an explicit rate limit is refused before generation
+                _finish_reservation(reservation, None)
+                last_err = RuntimeError(f"HTTP {r.status_code}: {r.text[:300]}")
+                if more and backoff(5 * (attempt + 1)):
+                    continue
+                break
+            if r.status_code in (500, 502, 503, 504):
+                # a server error can arrive after generation started, so the charge is unknown
+                held += worst
                 _mark_unreconciled(reservation, f"HTTP {r.status_code}")
-            raise RuntimeError(f"HTTP {r.status_code}: {r.text[:500]}")
-        try:
-            data = r.json()
-            usage = data.get("usage") or {}
-            usd = cost(model, usage)
-            text = "".join(
-                part.get("text", "")
-                for item in data.get("output", []) if item.get("type") == "message"
-                for part in item.get("content", []) if part.get("type") in ("output_text", "text")
-            )
-            entry = {
-                "ts": time.strftime("%Y-%m-%dT%H:%M:%S"), "model": model, "tag": tag, "effort": effort,
-                "input_tokens": usage.get("input_tokens", 0),
-                "cached_tokens": (usage.get("input_tokens_details") or {}).get("cached_tokens", 0),
-                "output_tokens": usage.get("output_tokens", 0),
-                "reasoning_tokens": (usage.get("output_tokens_details") or {}).get("reasoning_tokens", 0),
-                "usd": round(usd, 6), "latency_s": round(latency, 2), "status": data.get("status"),
-            }
-        except (AttributeError, TypeError, ValueError, KeyError) as e:
-            # a malformed 200 still followed a completed, billable request
-            _mark_unreconciled(reservation, f"malformed success: {type(e).__name__}: {e}")
-            last_err = e
-            if attempt < retries:
-                time.sleep(3 * (attempt + 1))
-            continue
-        _finish_reservation(reservation, entry)
-        parsed = None
-        if json_mode or text.strip().startswith("{"):
-            parsed = parse_json(text)
-        return {"text": text, "json": parsed, "usd": usd, "latency_s": latency, "usage": usage,
-                "model": model, "status": data.get("status")}
-    raise RuntimeError(f"OpenAI call failed after retries: {last_err}")
+                last_err = RuntimeError(f"HTTP {r.status_code}: {r.text[:300]}")
+                if more and backoff(5 * (attempt + 1)):
+                    continue
+                break
+            if r.status_code != 200:
+                if 400 <= r.status_code < 500:
+                    # auth and validation errors are rejected before generation
+                    _finish_reservation(reservation, None)
+                else:
+                    held += worst
+                    _mark_unreconciled(reservation, f"HTTP {r.status_code}")
+                raise failure(f"HTTP {r.status_code}: {r.text[:500]}", False)
+            try:
+                data = r.json()
+                usage = data.get("usage")
+                text = "".join(
+                    part.get("text", "")
+                    for item in data.get("output", []) if item.get("type") == "message"
+                    for part in item.get("content", []) if part.get("type") in ("output_text", "text")
+                )
+                entry = None
+                usd = worst
+                if valid_usage(usage):
+                    usd = cost(model, usage)
+                    entry = {
+                        "ts": time.strftime("%Y-%m-%dT%H:%M:%S"), "model": model, "tag": tag, "effort": effort,
+                        "input_tokens": usage.get("input_tokens", 0),
+                        "cached_tokens": (usage.get("input_tokens_details") or {}).get("cached_tokens", 0),
+                        "output_tokens": usage.get("output_tokens", 0),
+                        "reasoning_tokens": (usage.get("output_tokens_details") or {}).get("reasoning_tokens", 0),
+                        "usd": round(usd, 6), "latency_s": round(latency, 2), "status": data.get("status"),
+                    }
+            except (AttributeError, TypeError, ValueError, KeyError) as e:
+                # a malformed 200 still followed a completed, billable request
+                held += worst
+                _mark_unreconciled(reservation, f"malformed success: {type(e).__name__}: {e}")
+                last_err = e
+                if more and backoff(3 * (attempt + 1)):
+                    continue
+                break
+            if entry is None:
+                # A billable reply without priceable usage is never settled at $0: the worst case stays held.
+                held += worst
+                _mark_unreconciled(reservation, f"success without valid usage: {str(usage)[:200]}")
+                usage = usage if isinstance(usage, dict) else {}
+            else:
+                _finish_reservation(reservation, entry)
+            parsed = None
+            if json_mode or text.strip().startswith("{"):
+                parsed = parse_json(text)
+            out = {"text": text, "json": parsed, "usd": usd, "latency_s": latency, "usage": usage,
+                   "model": model, "status": data.get("status"), "attempts": sent, "usd_reserved": round(held, 6)}
+            if entry is None:
+                out["usage_unverified"] = True
+            return out
+    except BudgetExceeded as e:
+        # earlier attempts of this call may already hold reservations; let the caller count them
+        e.attempts, e.usd_settled, e.usd_reserved = sent, 0.0, round(held, 6)
+        raise
+    left = remaining()
+    timed_out = (isinstance(last_err, httpx.TimeoutException) and not isinstance(last_err, _UNSENT_ERRORS)) or (
+        left is not None and left <= 0)
+    raise failure(f"OpenAI call failed after retries: {last_err}", timed_out)
+
 
 def parse_json(text: str):
     """Pull one JSON object out of a model reply.

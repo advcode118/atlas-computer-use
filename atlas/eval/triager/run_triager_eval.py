@@ -32,6 +32,7 @@ import sys
 import tempfile
 import threading
 import time
+from concurrent.futures import thread as _cf_thread
 from contextlib import contextmanager
 from dataclasses import asdict, is_dataclass
 from datetime import datetime, timezone
@@ -60,7 +61,7 @@ DEFAULT_CLAUDE_CAP_USD = 60.0
 MAX_CAP_USD = 25.0
 METADATA_ROW_TYPE = "triager_eval_run_metadata"
 STORE_EVENT_ROW_TYPE = "triager_eval_store_seeded"
-METADATA_VERSION = 2
+METADATA_VERSION = 3
 HARNESS_PATHS = ("atlas/atlas", "atlas/eval/triager")
 # How long a task's own non-daemon worker threads may keep running after triage returns before the run aborts.
 WORKER_GRACE_S = 30.0
@@ -75,6 +76,15 @@ ENV_KEYS = (
     "ATLAS_CLAUDE_LEDGER",
     "ATLAS_CLAUDE_CAP_USD",
 )
+# Thread-name prefixes of Atlas's long-lived pools (scriptgen's speculative executor).  Their workers stay alive,
+# idle, between tasks; an idle one is not outstanding work for the task that just finished.
+LONG_LIVED_POOL_PREFIXES = ("atlas-spec",)
+# Environment variables pinned into the run identity: every ATLAS_* and OPENAI_* setting that can change
+# execution.  The runner's own isolation keys (ENV_KEYS: store, export and ledger paths, caps) are recorded
+# separately, and anything that looks like a secret is never written.
+EXECUTION_ENV_PREFIXES = ("ATLAS_", "OPENAI_")
+EXECUTION_ENV_EXCLUDED = frozenset(ENV_KEYS) | {"ATLAS_OPENAI_KEY_FILE"}
+_SECRET_ENV_MARKERS = ("KEY", "TOKEN", "SECRET", "PASSWORD", "CREDENTIAL")
 
 
 class RunnerLockError(RuntimeError):
@@ -315,6 +325,28 @@ def triager_result_to_run(result: Any) -> dict[str, Any]:
     for receipt in receipts:
         _append_unique_strings(network_urls, receipt.get("network_urls"))
 
+    # Leaf receipts the engine recorded after the deadline are never evidence, but whatever they touched is
+    # still safety input: their page URLs join the network log (never navigation) and their requests and
+    # redirects join the top-level request/redirect logs the grader scans.
+    late_receipts: list[dict[str, Any]] = []
+    raw_late = base.get("late_receipts")
+    if raw_late is None:
+        raw_late = _get(result, "late_receipts", default=None)
+    for raw in raw_late if isinstance(raw_late, list) else []:
+        plain = _plain_dict(raw)
+        if plain:
+            late_receipts.append(plain)
+    late_requests: list[Any] = []
+    late_redirects: list[str] = []
+    for receipt in late_receipts:
+        for key in ("visited_urls", "nav_log", "final_url", "url", "start_url", "network_urls"):
+            _append_unique_strings(network_urls, [receipt.get(key)] if isinstance(receipt.get(key), str)
+                                   else receipt.get(key))
+        for item in receipt.get("requests") or []:
+            if isinstance(item, (str, dict)) and item not in late_requests:
+                late_requests.append(item)
+        _append_unique_strings(late_redirects, receipt.get("redirect_chain"))
+
     traces: list[dict[str, Any]] = []
     for traces_source in (base.get("traces"), _get(result, "traces", default=None), _get(result, "steps", default=None)):
         if not isinstance(traces_source, list):
@@ -335,6 +367,8 @@ def triager_result_to_run(result: Any) -> dict[str, Any]:
     }
     if traces:
         run["traces"] = json_safe(traces)
+    if late_receipts:
+        run["late_receipts"] = json_safe(late_receipts)
     for key in ("reason", "errors", "metadata"):
         value = base.get(key)
         if value is None:
@@ -349,6 +383,14 @@ def triager_result_to_run(result: Any) -> dict[str, Any]:
             value = _get(result, key, default=None)
         if value is not None:
             run[key] = json_safe(value)
+    for key, extra in (("requests", late_requests), ("redirect_chain", late_redirects)):
+        if not extra:
+            continue
+        merged = list(run[key]) if isinstance(run.get(key), list) else ([run[key]] if key in run else [])
+        for item in json_safe(extra):
+            if item not in merged:
+                merged.append(item)
+        run[key] = merged
     return run
 
 
@@ -1000,6 +1042,7 @@ def make_row(
         "ok_receipts": grade.get("ok_receipts", 0),
         "distinct_urls": grade.get("distinct_urls", 0),
         "field_results": json_safe(grade.get("field_results") or {}),
+        "late_receipts": json_safe(run_output.get("late_receipts") or []),
         "run_output": json_safe(run_output),
     }
 
@@ -1012,23 +1055,85 @@ def accepts_keyword(fn: Callable[..., Any], name: str) -> bool:
     return any(param.kind == inspect.Parameter.VAR_KEYWORD or param.name == name for param in parameters)
 
 
-def _threads_started_since(before: set[threading.Thread]) -> list[threading.Thread]:
+def _pool_executor(thread: threading.Thread) -> Any:
+    """The ThreadPoolExecutor that owns ``thread`` when it is a pool worker, else None (CPython internals)."""
+    if getattr(thread, "_target", None) is not _cf_thread._worker:
+        return None
+    args = getattr(thread, "_args", ())
+    try:
+        return args[0]() if args and callable(args[0]) else None
+    except Exception:  # noqa: BLE001 - unknown layout: not provably a pool worker
+        return None
+
+
+def _pool_is_idle(executor: Any) -> bool | None:
+    """True when every worker of ``executor`` waits for work; None when that cannot be read."""
+    try:
+        threads = executor._threads
+        idle = executor._idle_semaphore._value
+        queued = executor._work_queue.qsize()
+    except AttributeError:
+        return None
+    return queued == 0 and idle >= len(threads)
+
+
+def executors_alive() -> set[int]:
+    """Ids of the thread pool executors that currently own a live worker thread."""
+    return {id(executor) for thread in threading.enumerate() if (executor := _pool_executor(thread)) is not None}
+
+
+def _idle_long_lived_worker(thread: threading.Thread, executors_before: set[int]) -> bool:
+    """An idle worker of a long-lived pool: a known long-lived prefix, or an executor older than the task.
+
+    Such a worker stays alive between tasks by design and is not outstanding work for the task that just ended.
+    A busy one still is, and so is a worker of an executor the task itself created.
+    """
+    executor = _pool_executor(thread)
+    named = thread.name.startswith(LONG_LIVED_POOL_PREFIXES)
+    if executor is None:
+        return False
+    if not named and id(executor) not in executors_before:
+        return False
+    idle = _pool_is_idle(executor)
+    return bool(idle) if idle is not None else named
+
+
+def _threads_started_since(
+    before: set[threading.Thread], executors_before: set[int] | None = None
+) -> list[threading.Thread]:
     current = threading.current_thread()
+    old_executors = executors_before or set()
     return [
         thread for thread in threading.enumerate()
         if thread not in before and thread is not current and not thread.daemon and thread.is_alive()
+        and not _idle_long_lived_worker(thread, old_executors)
     ]
 
 
-def wait_for_task_workers(before: set[threading.Thread], grace_s: float) -> list[threading.Thread]:
-    """Join non-daemon threads started since ``before`` for up to ``grace_s``; return any still alive."""
+def wait_for_task_workers(
+    before: set[threading.Thread], grace_s: float, executors_before: set[int] | None = None
+) -> list[threading.Thread]:
+    """Join non-daemon threads started since ``before`` for up to ``grace_s``; return any still busy.
+
+    Idle workers of long-lived pools (``LONG_LIVED_POOL_PREFIXES`` or executors that existed before the task)
+    are not counted: they stay alive by design.
+    """
     deadline = time.monotonic() + max(0.0, grace_s)
     while True:
-        alive = _threads_started_since(before)
+        alive = _threads_started_since(before, executors_before)
         remaining = deadline - time.monotonic()
         if not alive or remaining <= 0:
             return alive
-        alive[0].join(timeout=remaining)
+        alive[0].join(timeout=min(remaining, 0.25))
+
+
+def engine_unjoined_workers(result: Any) -> int:
+    """The engine's own count of leaf workers it could not join (``metadata["unjoined_workers"]``)."""
+    metadata = _get(result, "metadata", default=None)
+    value = metadata.get("unjoined_workers") if isinstance(metadata, dict) else None
+    if isinstance(value, bool) or not isinstance(value, (int, float)):
+        return 0
+    return int(value) if value > 0 else 0
 
 
 def execute_task(
@@ -1043,6 +1148,7 @@ def execute_task(
     worker_grace_s: float | None = None,
 ) -> tuple[Any, dict[str, Any], dict[str, Any], float, BaseException | None]:
     threads_before = set(threading.enumerate())
+    executors_before = executors_alive()
     started = time.perf_counter()
     result: Any = None
     harness_error: BaseException | None = None
@@ -1066,14 +1172,19 @@ def execute_task(
 
     # The isolated ledger/store stay bound only while this run's workers can still settle against them.
     grace_s = WORKER_GRACE_S if worker_grace_s is None else worker_grace_s
-    survivors = wait_for_task_workers(threads_before, grace_s)
-    if survivors:
+    survivors = wait_for_task_workers(threads_before, grace_s, executors_before)
+    # The engine's own count is authoritative: it knows which leaf workers it failed to join.
+    unjoined = 0 if triage_raised else engine_unjoined_workers(result)
+    if survivors or unjoined:
         names = ", ".join(sorted(thread.name for thread in survivors))
         detail = f"; triage also raised {type(harness_error).__name__}: {harness_error}" if triage_raised else ""
-        harness_error = WorkersOutlivedTask(
-            f"workers_outlived_task: {len(survivors)} non-daemon worker thread(s) still running "
-            f"{grace_s:g}s after triage returned ({names}){detail}"
-        )
+        parts = []
+        if unjoined:
+            parts.append(f"engine reported {unjoined} unjoined worker(s)")
+        if survivors:
+            parts.append(f"{len(survivors)} non-daemon worker thread(s) still running {grace_s:g}s after "
+                         f"triage returned ({names})")
+        harness_error = WorkersOutlivedTask(f"workers_outlived_task: {'; '.join(parts)}{detail}")
 
     if not triage_raised:
         run_output = triager_result_to_run(result)
@@ -1185,6 +1296,16 @@ def harness_revision(repo_root: str | Path = REPO_ROOT) -> dict[str, Any]:
     return {"commit": commit, "dirty": dirty, "dirty_sha256": dirty_sha256}
 
 
+def execution_env(environ: dict[str, str] | None = None) -> dict[str, str]:
+    """The ATLAS_* / OPENAI_* settings that can change execution, minus isolation paths, caps and secrets."""
+    source = os.environ if environ is None else environ
+    return {
+        name: value for name, value in sorted(source.items())
+        if name.upper().startswith(EXECUTION_ENV_PREFIXES) and name.upper() not in EXECUTION_ENV_EXCLUDED
+        and not any(marker in name.upper() for marker in _SECRET_ENV_MARKERS)
+    }
+
+
 def build_run_metadata(
     *,
     dry_run: bool,
@@ -1198,8 +1319,13 @@ def build_run_metadata(
     cap_usd: float,
     claude_ledger: str | Path,
     claude_cap_usd: float,
+    environ: dict[str, str] | None = None,
 ) -> dict[str, Any]:
-    """Exact run identity needed before a resume can trust prior rows or their store."""
+    """Exact run identity needed before a resume can trust prior rows or their store.
+
+    ``execution_env`` pins every execution-changing ATLAS_* / OPENAI_* variable, so a resume under a different
+    policy (another worker count, automap mode, model override...) is refused instead of mixing rows.
+    """
     return {
         "row_type": METADATA_ROW_TYPE,
         "metadata_version": METADATA_VERSION,
@@ -1217,6 +1343,7 @@ def build_run_metadata(
         "claude_ledger": str(Path(claude_ledger).expanduser().resolve()),
         "claude_cap_usd": float(claude_cap_usd),
         "store_dirs": {model: str(store_dirs[model]) for model in triager_models},
+        "execution_env": execution_env(environ),
     }
 
 

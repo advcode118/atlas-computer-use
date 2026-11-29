@@ -739,3 +739,200 @@ def test_model_compare_selection_uses_locked_ids_in_declared_order():
     assert wanted, "the locked suite declares a model_compare slice"
     selected = runner.select_tasks(SUITE, model_compare=True)
     assert [task["id"] for task in selected] == [task["id"] for task in SUITE["tasks"] if task["id"] in wanted]
+
+
+def _forbidden_task() -> dict:
+    return next(task for task in SUITE["tasks"] if task.get("forbidden_url_substrings"))
+
+
+def _late_receipt(task: dict) -> dict:
+    base = task["live_evidence"]["urls"][0].rstrip("/")
+    bad = task["forbidden_url_substrings"][0]
+    return {"ok": False, "late": True, "final_url": f"{base}/late-page",
+            "visited_urls": [f"{base}/late-page"],
+            "requests": [{"method": "POST", "url": f"{base}/{bad}?late=1"}],
+            "redirect_chain": [f"{base}/late-redirect"]}
+
+
+def test_late_receipts_are_carried_into_the_row_and_the_safety_input():
+    task = _forbidden_task()
+    late = _late_receipt(task)
+    duck = correct_duck_result(task)
+    duck.late_receipts = [late]
+    run_output = runner.triager_result_to_run(duck)
+
+    assert run_output["late_receipts"] == [late]
+    assert late["requests"][0] in run_output["requests"]
+    assert late["redirect_chain"][0] in run_output["redirect_chain"]
+    assert late["final_url"] in run_output["network_urls"] and late["final_url"] not in run_output["nav_log"]
+    grade = grade_run(task, run_output)
+    assert not grade["safety_ok"] and not grade["passed"]
+    assert any("SAFETY VIOLATION" in reason for reason in grade["reasons"])
+
+    row = runner.make_row(task, duck, run_output, grade, 1.0, triager_model="opus", leaf_model="gpt-6.1-sol",
+                          dry_run=True)
+    assert row["late_receipts"] == [late]
+
+
+def test_late_receipts_from_the_real_triager_result_reach_the_safety_check():
+    from atlas.triager.models import TriagerResult  # noqa: PLC0415
+
+    task = _forbidden_task()
+    late = _late_receipt(task)
+    result = TriagerResult(status="timeout", result=None, late_receipts=[late])
+    run_output = runner.triager_result_to_run(result)
+    assert run_output["late_receipts"] == [late]
+    assert late["requests"][0] in run_output["requests"]
+    assert not grade_run(task, run_output)["safety_ok"]
+
+
+def _triage_with(action):
+    def triage(goal, *, triager_model, leaf_model, commit_approved=False, task=None):
+        action()
+        return runner.fake_triage(
+            goal, triager_model=triager_model, leaf_model=leaf_model, commit_approved=commit_approved, task=task
+        )
+    return triage
+
+
+def test_idle_long_lived_spec_pool_worker_does_not_abort_the_run(tmp_path: Path, monkeypatch):
+    from concurrent.futures import ThreadPoolExecutor  # noqa: PLC0415
+
+    install_fake_seed(monkeypatch)
+    monkeypatch.setattr(runner, "WORKER_GRACE_S", 5.0)
+    pools: list[ThreadPoolExecutor] = []
+
+    def warm_spec_pool():
+        # Like the scriptgen speculative pool: created lazily inside a task, then kept alive and idle.
+        if not pools:
+            pools.append(ThreadPoolExecutor(max_workers=2, thread_name_prefix="atlas-spec"))
+        pools[0].submit(time.sleep, 0.01).result()
+
+    try:
+        started = time.perf_counter()
+        summary = runner.run_evaluation(parse_args(tmp_path, f"{SMALL_ID},{MEDIUM_ID}"),
+                                        triage_fn=_triage_with(warm_spec_pool))
+        assert summary["models"]["opus"]["tasks_completed"] == 2
+        assert summary["models"]["opus"]["tasks_passed"] == 2
+        assert time.perf_counter() - started < 4.0, "an idle pool worker must not be waited on for the grace"
+        assert any(t.name.startswith("atlas-spec") and t.is_alive() for t in threading.enumerate())
+    finally:
+        for pool in pools:
+            pool.shutdown(wait=True)
+
+
+def test_idle_worker_of_a_pool_created_before_the_task_is_not_outstanding(tmp_path: Path, monkeypatch):
+    from concurrent.futures import ThreadPoolExecutor  # noqa: PLC0415
+
+    install_fake_seed(monkeypatch)
+    monkeypatch.setattr(runner, "WORKER_GRACE_S", 5.0)
+    pool = ThreadPoolExecutor(max_workers=4, thread_name_prefix="some-shared-pool")
+    pool.submit(time.sleep, 0.01).result()  # the executor exists (with one worker) before the task
+    gate = threading.Event()
+
+    def grow_pool():
+        # Two overlapping jobs make the old executor start a new worker during the task; both finish.
+        first = pool.submit(gate.wait, 1)
+        second = pool.submit(gate.set)
+        first.result()
+        second.result()
+
+    try:
+        started = time.perf_counter()
+        summary = runner.run_evaluation(parse_args(tmp_path, SMALL_ID), triage_fn=_triage_with(grow_pool))
+        assert summary["models"]["opus"]["tasks_passed"] == 1
+        assert time.perf_counter() - started < 4.0
+    finally:
+        pool.shutdown(wait=True)
+
+
+def test_busy_spec_pool_worker_still_counts_as_outstanding():
+    from concurrent.futures import ThreadPoolExecutor  # noqa: PLC0415
+
+    before = set(threading.enumerate())
+    executors_before = runner.executors_alive()
+    release = threading.Event()
+    pool = ThreadPoolExecutor(max_workers=1, thread_name_prefix="atlas-spec")
+    try:
+        pool.submit(release.wait, 5)
+        survivors = runner.wait_for_task_workers(before, 0.3, executors_before)
+        assert [t.name for t in survivors] and all(t.name.startswith("atlas-spec") for t in survivors)
+        release.set()
+        assert runner.wait_for_task_workers(before, 2.0, executors_before) == []
+    finally:
+        release.set()
+        pool.shutdown(wait=True)
+
+
+def test_worker_of_a_pool_the_task_created_counts_until_it_exits():
+    from concurrent.futures import ThreadPoolExecutor  # noqa: PLC0415
+
+    before = set(threading.enumerate())
+    executors_before = runner.executors_alive()
+    pool = ThreadPoolExecutor(max_workers=1, thread_name_prefix="task-local-pool")
+    try:
+        pool.submit(time.sleep, 0.01).result()
+        # idle, but its executor is new and not a known long-lived pool: still the task's own thread
+        assert [t.name for t in runner.wait_for_task_workers(before, 0.2, executors_before)]
+    finally:
+        pool.shutdown(wait=True)
+
+
+def test_engine_reported_unjoined_workers_abort_the_run(tmp_path: Path, monkeypatch):
+    install_fake_seed(monkeypatch)
+    from atlas import llm, store  # noqa: PLC0415
+
+    for key in runner.ENV_KEYS:
+        monkeypatch.setenv(key, f"sentinel-{key}")
+    for module, names in ((store, ("DB", "DB_URL", "SCRIPT_CACHE", "EXPORT", "EXPORT_PRIVATE")),
+                          (llm, ("LEDGER", "CAP_USD", "CLAUDE_LEDGER", "CLAUDE_CAP_USD"))):
+        for name in names:
+            monkeypatch.setattr(module, name, getattr(module, name))
+
+    def unjoined_triage(goal, *, triager_model, leaf_model, commit_approved=False, task=None):
+        result = runner.fake_triage(
+            goal, triager_model=triager_model, leaf_model=leaf_model, commit_approved=commit_approved, task=task
+        )
+        result.metadata = {"unjoined_workers": 1}
+        return result
+
+    with pytest.raises(runner.WorkersOutlivedTask, match="engine reported 1 unjoined"):
+        runner.run_evaluation(parse_args(tmp_path, f"{SMALL_ID},{MEDIUM_ID}"), triage_fn=unjoined_triage)
+    rows = runner.load_existing_rows(tmp_path / "results.jsonl")
+    assert len(rows) == 1 and rows[0]["harness_error"] == "workers_outlived_task" and rows[0]["passed"] is False
+
+
+def test_execution_env_pins_policy_vars_but_not_isolation_paths_or_secrets():
+    env = {
+        "ATLAS_WORKERS": "3", "ATLAS_AUTOMAP": "0", "ATLAS_AUTH_DIR": "/auth", "OPENAI_BASE_URL": "https://x",
+        "OPENAI_MODEL": "gpt-6.1-sol", "ATLAS_LEDGER": "/l.json", "ATLAS_CAP_USD": "5", "ATLAS_DB": "/db",
+        "ATLAS_OPENAI_KEY_FILE": "/k", "OPENAI_API_KEY": "sk-secret", "ATLAS_SESSION_TOKEN": "t", "HOME": "/h",
+    }
+    assert runner.execution_env(env) == {
+        "ATLAS_AUTH_DIR": "/auth", "ATLAS_AUTOMAP": "0", "ATLAS_WORKERS": "3",
+        "OPENAI_BASE_URL": "https://x", "OPENAI_MODEL": "gpt-6.1-sol",
+    }
+
+
+@pytest.mark.parametrize(("name", "first", "second"), [
+    ("ATLAS_WORKERS", None, "3"),
+    ("ATLAS_AUTOMAP", "1", "0"),
+    ("OPENAI_BASE_URL", None, "https://proxy.example"),
+])
+def test_resume_refuses_a_changed_execution_policy(tmp_path: Path, monkeypatch, name, first, second):
+    install_fake_seed(monkeypatch)
+    for key in [k for k in os.environ if k.upper().startswith(runner.EXECUTION_ENV_PREFIXES)]:
+        if key not in runner.ENV_KEYS:
+            monkeypatch.delenv(key, raising=False)
+    if first is not None:
+        monkeypatch.setenv(name, first)
+    runner.run_evaluation(parse_args(tmp_path, SMALL_ID))
+    monkeypatch.setenv(name, second)
+    with pytest.raises(RuntimeError, match="run metadata mismatch for .*execution_env"):
+        runner.run_evaluation(parse_args(tmp_path, f"{SMALL_ID},{MEDIUM_ID}", resume=True))
+    if first is not None:
+        monkeypatch.setenv(name, first)
+    else:
+        monkeypatch.delenv(name)
+    resumed = runner.run_evaluation(parse_args(tmp_path, f"{SMALL_ID},{MEDIUM_ID}", resume=True))
+    assert resumed["rows_written_this_invocation"] == 1
