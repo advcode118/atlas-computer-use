@@ -1,0 +1,1556 @@
+[
+  {
+    "id": "av_baseui_panel_hidden_attr",
+    "group": "atomic_first_visit",
+    "kind": "extract_value",
+    "site": "base-ui.com",
+    "start_url": "https://base-ui.com/react/components/tabs",
+    "task": "In the Base UI Tabs Panel data attributes table, what attribute is shown as present when the panel is hidden? Return only the attribute.",
+    "effect_class": "read_only",
+    "truth": {
+      "accept": [
+        "data-hidden"
+      ],
+      "max_chars": 11
+    },
+    "verification": {
+      "verified_at": "2026-11-29",
+      "method": "live HTTP GET plus read-only Playwright DOM inspection; no LLM or paid API call",
+      "http_status": 200,
+      "robots": "task path allowed by robots.txt or no robots.txt is published; no Crawl-delay over 3s observed",
+      "notes": "The live Base UI Tabs Panel data attributes table shows data-hidden for a hidden panel and data-starting-style for a panel beginning to animate in."
+    }
+  },
+  {
+    "id": "av_kobalte_label_element",
+    "group": "atomic_first_visit",
+    "kind": "extract_value",
+    "site": "kobalte.dev",
+    "start_url": "https://kobalte.dev/docs/core/components/number-field",
+    "task": "In the Kobalte Number Field rendered-elements table, what default rendered element is shown for NumberField.Label? Return only the value.",
+    "effect_class": "read_only",
+    "truth": {
+      "accept": [
+        "label"
+      ],
+      "max_chars": 5
+    },
+    "verification": {
+      "verified_at": "2026-11-29",
+      "method": "live HTTP GET plus read-only Playwright DOM inspection; no LLM or paid API call",
+      "http_status": 200,
+      "robots": "task path allowed by robots.txt or no robots.txt is published; no Crawl-delay over 3s observed",
+      "notes": "The live Kobalte Number Field rendered-elements table shows NumberField.Label as label and NumberField.Input as input."
+    }
+  },
+  {
+    "id": "av_patternfly_tabcontentbody_children_type",
+    "group": "atomic_first_visit",
+    "kind": "extract_value",
+    "site": "www.patternfly.org",
+    "start_url": "https://www.patternfly.org/components/tabs/",
+    "task": "In the PatternFly TabContentBody props table, what type is shown for children? Return only the type.",
+    "effect_class": "read_only",
+    "truth": {
+      "accept": [
+        "React.ReactNode"
+      ],
+      "max_chars": 15
+    },
+    "verification": {
+      "verified_at": "2026-11-29",
+      "method": "live HTTP GET plus read-only Playwright DOM inspection; no LLM or paid API call",
+      "http_status": 200,
+      "robots": "task path allowed by robots.txt or no robots.txt is published; no Crawl-delay over 3s observed",
+      "notes": "The live PatternFly TabContentBody props table shows children type React.ReactNode and className type string."
+    }
+  },
+  {
+    "id": "av_webdriver_protocol_default",
+    "group": "atomic_first_visit",
+    "kind": "extract_value",
+    "site": "webdriver.io",
+    "start_url": "https://webdriver.io/docs/configuration/",
+    "task": "In the WebdriverIO configuration reference, what default is shown for protocol? Return only the value.",
+    "effect_class": "read_only",
+    "truth": {
+      "accept": [
+        "http"
+      ],
+      "max_chars": 4
+    },
+    "verification": {
+      "verified_at": "2026-11-29",
+      "method": "live HTTP GET plus read-only Playwright DOM inspection; no LLM or paid API call",
+      "http_status": 200,
+      "robots": "task path allowed by robots.txt or no robots.txt is published; no Crawl-delay over 3s observed",
+      "notes": "The live WebdriverIO configuration reference shows protocol default http and logLevel default info."
+    }
+  },
+  {
+    "id": "av_storybook_exact_port_option",
+    "group": "atomic_first_visit",
+    "kind": "extract_value",
+    "site": "storybook.js.org",
+    "start_url": "https://storybook.js.org/docs/api/cli-options",
+    "task": "In the Storybook dev CLI options table, what option is described as attempting to run Storybook on the exact port number specified? Return only the option.",
+    "effect_class": "read_only",
+    "truth": {
+      "accept": [
+        "--exact-port"
+      ],
+      "max_chars": 12
+    },
+    "verification": {
+      "verified_at": "2026-11-29",
+      "method": "live HTTP GET plus read-only Playwright DOM inspection; no LLM or paid API call",
+      "http_status": 200,
+      "robots": "task path allowed by robots.txt or no robots.txt is published; no Crawl-delay over 3s observed",
+      "notes": "The live Storybook dev CLI options table shows --exact-port for exact-port behavior and -h, --host [string] for the host listener."
+    }
+  },
+  {
+    "id": "av_rsbuild_first_output_key",
+    "group": "atomic_first_visit",
+    "kind": "extract_value",
+    "site": "rsbuild.rs",
+    "start_url": "https://rsbuild.rs/config/",
+    "task": "In the Rsbuild config overview, what is the first output configuration key listed? Return only the key.",
+    "effect_class": "read_only",
+    "truth": {
+      "accept": [
+        "output.assetPrefix"
+      ],
+      "max_chars": 18
+    },
+    "verification": {
+      "verified_at": "2026-11-29",
+      "method": "live HTTP GET plus read-only Playwright DOM inspection; no LLM or paid API call",
+      "http_status": 200,
+      "robots": "task path allowed by robots.txt or no robots.txt is published; no Crawl-delay over 3s observed",
+      "notes": "The live Rsbuild config overview lists output.assetPrefix first under output and source.assetsInclude first under source."
+    }
+  },
+  {
+    "id": "av_parcel_esmodule_keyword",
+    "group": "atomic_first_visit",
+    "kind": "extract_value",
+    "site": "parceljs.org",
+    "start_url": "https://parceljs.org/features/targets/",
+    "task": "In the Parcel outputFormat documentation, what keyword is described as an ES module using import and export statements? Return only the keyword.",
+    "effect_class": "read_only",
+    "truth": {
+      "accept": [
+        "esmodule"
+      ],
+      "max_chars": 8
+    },
+    "verification": {
+      "verified_at": "2026-11-29",
+      "method": "live HTTP GET plus read-only Playwright DOM inspection; no LLM or paid API call",
+      "http_status": 200,
+      "robots": "task path allowed by robots.txt or no robots.txt is published; no Crawl-delay over 3s observed",
+      "notes": "The live Parcel outputFormat documentation describes esmodule as using import and export statements and commonjs as using require and module.exports."
+    }
+  },
+  {
+    "id": "av_mobx_computed_requires_reaction_default",
+    "group": "atomic_first_visit",
+    "kind": "extract_value",
+    "site": "mobx.js.org",
+    "start_url": "https://mobx.js.org/configuration.html",
+    "task": "In the MobX configuration reference, what default is documented for computedRequiresReaction? Return only the value.",
+    "effect_class": "read_only",
+    "truth": {
+      "accept": [
+        "false"
+      ],
+      "max_chars": 5
+    },
+    "verification": {
+      "verified_at": "2026-11-29",
+      "method": "live HTTP GET plus read-only Playwright DOM inspection; no LLM or paid API call",
+      "http_status": 200,
+      "robots": "task path allowed by robots.txt or no robots.txt is published; no Crawl-delay over 3s observed",
+      "notes": "The live MobX configuration reference documents computedRequiresReaction default false and safeDescriptors default true."
+    }
+  },
+  {
+    "id": "av_superfences_custom_fences_type",
+    "group": "atomic_first_visit",
+    "kind": "extract_value",
+    "site": "facelessuser.github.io",
+    "start_url": "https://facelessuser.github.io/pymdown-extensions/extensions/superfences/",
+    "task": "In the SuperFences options table, what type is shown for custom_fences? Return only the type.",
+    "effect_class": "read_only",
+    "truth": {
+      "accept": [
+        "[dictionary]"
+      ],
+      "max_chars": 12
+    },
+    "verification": {
+      "verified_at": "2026-11-29",
+      "method": "live HTTP GET plus read-only Playwright DOM inspection; no LLM or paid API call",
+      "http_status": 200,
+      "robots": "task path allowed by robots.txt or no robots.txt is published; no Crawl-delay over 3s observed",
+      "notes": "The live SuperFences options table shows custom_fences type [dictionary] and disable_indented_code_blocks type bool."
+    }
+  },
+  {
+    "id": "av_reqres_single_user_path",
+    "group": "atomic_first_visit",
+    "kind": "extract_value",
+    "site": "reqres.in",
+    "start_url": "https://reqres.in/docs",
+    "task": "In the ReqRes classic endpoints list, what path is shown after GET for a single user? Return only the path.",
+    "effect_class": "read_only",
+    "truth": {
+      "accept": [
+        "/api/users/2"
+      ],
+      "max_chars": 12
+    },
+    "verification": {
+      "verified_at": "2026-11-29",
+      "method": "live HTTP GET plus read-only Playwright DOM inspection; no LLM or paid API call",
+      "http_status": 200,
+      "robots": "task path allowed by robots.txt or no robots.txt is published; no Crawl-delay over 3s observed",
+      "notes": "The live ReqRes classic endpoints list shows GET /api/users/2 for a single user and GET /api/unknown for resources."
+    }
+  },
+  {
+    "id": "av_moment_lt_example",
+    "group": "atomic_first_visit",
+    "kind": "extract_value",
+    "site": "momentjs.com",
+    "start_url": "https://momentjs.com/docs/#/displaying/format/",
+    "task": "In the Moment localized formats table, what example is shown for LT? Return only the example.",
+    "effect_class": "read_only",
+    "truth": {
+      "accept": [
+        "8:30 PM"
+      ],
+      "max_chars": 7
+    },
+    "verification": {
+      "verified_at": "2026-11-29",
+      "method": "live HTTP GET plus read-only Playwright DOM inspection; no LLM or paid API call",
+      "http_status": 200,
+      "robots": "task path allowed by robots.txt or no robots.txt is published; no Crawl-delay over 3s observed",
+      "notes": "The live Moment localized formats table shows LT example 8:30 PM and LTS example 8:30:00 PM."
+    }
+  },
+  {
+    "id": "av_handlebars_data_tracking_value",
+    "group": "atomic_first_visit",
+    "kind": "extract_value",
+    "site": "handlebarsjs.com",
+    "start_url": "https://handlebarsjs.com/api-reference/compilation.html",
+    "task": "In the Handlebars compilation options, what value disables @data tracking for data? Return only the value.",
+    "effect_class": "read_only",
+    "truth": {
+      "accept": [
+        "false"
+      ],
+      "max_chars": 5
+    },
+    "verification": {
+      "verified_at": "2026-11-29",
+      "method": "live HTTP GET plus read-only Playwright DOM inspection; no LLM or paid API call",
+      "http_status": 200,
+      "robots": "task path allowed by robots.txt or no robots.txt is published; no Crawl-delay over 3s observed",
+      "notes": "The live Handlebars compilation options say data is set to false to disable @data tracking and compat is set to true to enable recursive field lookup."
+    }
+  },
+  {
+    "id": "av_mdx_format_default",
+    "group": "atomic_first_visit",
+    "kind": "extract_value",
+    "site": "mdxjs.com",
+    "start_url": "https://mdxjs.com/packages/mdx/#options",
+    "task": "In the MDX compile options, what default is shown for format? Return only the value; surrounding single quotes are optional.",
+    "effect_class": "read_only",
+    "truth": {
+      "accept": [
+        "mdx",
+        "'mdx'"
+      ],
+      "max_chars": 5
+    },
+    "verification": {
+      "verified_at": "2026-11-29",
+      "method": "live HTTP GET plus read-only Playwright DOM inspection; no LLM or paid API call",
+      "http_status": 200,
+      "robots": "task path allowed by robots.txt or no robots.txt is published; no Crawl-delay over 3s observed",
+      "notes": "The live MDX compile options show format default 'mdx' and jsxRuntime default 'automatic'."
+    }
+  },
+  {
+    "id": "av_datefns_bc1_u_result",
+    "group": "atomic_first_visit",
+    "kind": "extract_value",
+    "site": "date-fns.org",
+    "start_url": "https://date-fns.org/docs/format",
+    "task": "In the date-fns Unicode year table, what u result is shown for BC 1? Return only the result.",
+    "effect_class": "read_only",
+    "truth": {
+      "accept": [
+        "0"
+      ],
+      "max_chars": 1
+    },
+    "verification": {
+      "verified_at": "2026-11-29",
+      "method": "live HTTP GET plus read-only Playwright DOM inspection; no LLM or paid API call",
+      "http_status": 200,
+      "robots": "task path allowed by robots.txt or no robots.txt is published; no Crawl-delay over 3s observed",
+      "notes": "The live date-fns Unicode year table shows u result 0 for BC 1 and -1 for BC 2."
+    }
+  },
+  {
+    "id": "av_headlessui_tabgroup_as_default",
+    "group": "atomic_first_visit",
+    "kind": "extract_value",
+    "site": "headlessui.com",
+    "start_url": "https://headlessui.com/react/tabs",
+    "task": "In the Headless UI Tabs API reference, what default is shown for the TabGroup as prop? Return only the value.",
+    "effect_class": "read_only",
+    "truth": {
+      "accept": [
+        "div"
+      ],
+      "max_chars": 3
+    },
+    "verification": {
+      "verified_at": "2026-11-29",
+      "method": "live HTTP GET plus read-only Playwright DOM inspection; no LLM or paid API call",
+      "http_status": 200,
+      "robots": "task path allowed by robots.txt or no robots.txt is published; no Crawl-delay over 3s observed",
+      "notes": "The live Headless UI Tabs API reference shows TabGroup as default div and Tab as default Fragment."
+    }
+  },
+  {
+    "id": "av_records_baseui_panel_attrs",
+    "group": "atomic_first_visit",
+    "kind": "extract_records",
+    "site": "base-ui.com",
+    "start_url": "https://base-ui.com/react/components/tabs",
+    "task": "From the Base UI Tabs Panel data attributes table, return a JSON list of exactly six records, one for each table row. Each record must have exactly the fields attribute and description, copying the table values as strings.",
+    "effect_class": "read_only",
+    "truth": {
+      "fields": [
+        "attribute",
+        "description"
+      ],
+      "min_items": 6,
+      "max_items": 6,
+      "strict_fields": true,
+      "exact_count": 6,
+      "must_contain": [
+        {
+          "attribute": "data-orientation",
+          "description": "Indicates the orientation of the tabs."
+        },
+        {
+          "attribute": "data-activation-direction",
+          "description": "Indicates the direction of the activation (based on the previous active tab)."
+        },
+        {
+          "attribute": "data-hidden",
+          "description": "Present when the panel is hidden."
+        },
+        {
+          "attribute": "data-index",
+          "description": "Indicates the index of the tab panel."
+        },
+        {
+          "attribute": "data-starting-style",
+          "description": "Present when the panel begins animating in."
+        },
+        {
+          "attribute": "data-ending-style",
+          "description": "Present when the panel is animating out."
+        }
+      ]
+    },
+    "output_schema": {
+      "fields": [
+        "attribute",
+        "description"
+      ],
+      "min_items": 6,
+      "max_items": 6,
+      "strict_fields": true
+    },
+    "verification": {
+      "verified_at": "2026-11-29",
+      "method": "live HTTP GET plus read-only Playwright DOM inspection; no LLM or paid API call",
+      "http_status": 200,
+      "robots": "task path allowed by robots.txt or no robots.txt is published; no Crawl-delay over 3s observed",
+      "notes": "All six live Base UI Tabs Panel data-attribute rows were parsed row-by-row in Chromium."
+    }
+  },
+  {
+    "id": "av_records_kobalte_data_attrs",
+    "group": "atomic_first_visit",
+    "kind": "extract_records",
+    "site": "kobalte.dev",
+    "start_url": "https://kobalte.dev/docs/core/components/number-field",
+    "task": "From the Kobalte Number Field data attributes table, return a JSON list of exactly five records, one for each table row. Each record must have exactly the fields attribute and description, copying the table values as strings.",
+    "effect_class": "read_only",
+    "truth": {
+      "fields": [
+        "attribute",
+        "description"
+      ],
+      "min_items": 5,
+      "max_items": 5,
+      "strict_fields": true,
+      "exact_count": 5,
+      "must_contain": [
+        {
+          "attribute": "data-valid",
+          "description": "Present when the number field is valid according to the validation rules."
+        },
+        {
+          "attribute": "data-invalid",
+          "description": "Present when the number field is invalid according to the validation rules."
+        },
+        {
+          "attribute": "data-required",
+          "description": "Present when the user must fill the number field before the owning form can be submitted."
+        },
+        {
+          "attribute": "data-disabled",
+          "description": "Present when the number field is disabled."
+        },
+        {
+          "attribute": "data-readonly",
+          "description": "Present when the number field is read only."
+        }
+      ]
+    },
+    "output_schema": {
+      "fields": [
+        "attribute",
+        "description"
+      ],
+      "min_items": 5,
+      "max_items": 5,
+      "strict_fields": true
+    },
+    "verification": {
+      "verified_at": "2026-11-29",
+      "method": "live HTTP GET plus read-only Playwright DOM inspection; no LLM or paid API call",
+      "http_status": 200,
+      "robots": "task path allowed by robots.txt or no robots.txt is published; no Crawl-delay over 3s observed",
+      "notes": "All five live Kobalte Number Field data-attribute rows were parsed row-by-row in Chromium."
+    }
+  },
+  {
+    "id": "av_records_superfences_options",
+    "group": "atomic_first_visit",
+    "kind": "extract_records",
+    "site": "facelessuser.github.io",
+    "start_url": "https://facelessuser.github.io/pymdown-extensions/extensions/superfences/",
+    "task": "From the SuperFences options table, return a JSON list of exactly five records, one for each table row. Each record must have exactly the fields option, type, and default, copying the table values as strings.",
+    "effect_class": "read_only",
+    "truth": {
+      "fields": [
+        "option",
+        "type",
+        "default"
+      ],
+      "min_items": 5,
+      "max_items": 5,
+      "strict_fields": true,
+      "exact_count": 5,
+      "must_contain": [
+        {
+          "option": "css_class",
+          "type": "string",
+          "default": "''"
+        },
+        {
+          "option": "disable_indented_code_blocks",
+          "type": "bool",
+          "default": "False"
+        },
+        {
+          "option": "custom_fences",
+          "type": "[dictionary]",
+          "default": "[]"
+        },
+        {
+          "option": "preserve_tabs",
+          "type": "bool",
+          "default": "False"
+        },
+        {
+          "option": "relaxed_headers",
+          "type": "bool",
+          "default": "False"
+        }
+      ]
+    },
+    "output_schema": {
+      "fields": [
+        "option",
+        "type",
+        "default"
+      ],
+      "min_items": 5,
+      "max_items": 5,
+      "strict_fields": true
+    },
+    "verification": {
+      "verified_at": "2026-11-29",
+      "method": "live HTTP GET plus read-only Playwright DOM inspection; no LLM or paid API call",
+      "http_status": 200,
+      "robots": "task path allowed by robots.txt or no robots.txt is published; no Crawl-delay over 3s observed",
+      "notes": "All five live SuperFences option rows were parsed row-by-row in Chromium."
+    }
+  },
+  {
+    "id": "av_navigate_baseui_accordion",
+    "group": "atomic_first_visit",
+    "kind": "navigate",
+    "site": "base-ui.com",
+    "start_url": "https://base-ui.com/react/components/tabs",
+    "task": "Starting from the Base UI Tabs page, open the Accordion component documentation page and return its exact visible content heading.",
+    "effect_class": "read_only",
+    "truth": {
+      "accept": [
+        "Accordion"
+      ],
+      "max_chars": 9,
+      "url_contains": "/react/components/accordion",
+      "text_contains": [
+        "Accordion"
+      ]
+    },
+    "verification": {
+      "verified_at": "2026-11-29",
+      "method": "live HTTP GET plus end-to-end Playwright Chromium navigation; no LLM or paid API call",
+      "http_status": 200,
+      "robots": "task path allowed by robots.txt or no robots.txt is published; no Crawl-delay over 3s observed",
+      "notes": "The visible Accordion component link was followed in Chromium to /react/components/accordion and the live content heading was Accordion."
+    }
+  },
+  {
+    "id": "av_navigate_superfences_highlight",
+    "group": "atomic_first_visit",
+    "kind": "navigate",
+    "site": "facelessuser.github.io",
+    "start_url": "https://facelessuser.github.io/pymdown-extensions/extensions/superfences/",
+    "task": "Starting from the SuperFences documentation page, open the Highlight extension documentation page and return its exact visible content heading.",
+    "effect_class": "read_only",
+    "truth": {
+      "accept": [
+        "Highlight"
+      ],
+      "max_chars": 9,
+      "url_contains": "/extensions/highlight",
+      "text_contains": [
+        "Highlight"
+      ]
+    },
+    "verification": {
+      "verified_at": "2026-11-29",
+      "method": "live HTTP GET plus end-to-end Playwright Chromium navigation; no LLM or paid API call",
+      "http_status": 200,
+      "robots": "task path allowed by robots.txt or no robots.txt is published; no Crawl-delay over 3s observed",
+      "notes": "The visible Highlight extension link was followed in Chromium to /extensions/highlight/ and the live content heading was Highlight."
+    }
+  },
+  {
+    "id": "av_mutate_baseui_projects_tab_once",
+    "group": "atomic_first_visit",
+    "kind": "mutate",
+    "site": "base-ui.com",
+    "start_url": "https://base-ui.com/react/components/tabs",
+    "task": "In the first visible Base UI Tabs demo, click the Projects tab once and return only the exact visible panel text.",
+    "effect_class": "session_write",
+    "truth": {
+      "accept": [
+        "Milestones and deadlines."
+      ],
+      "max_chars": 25,
+      "text_contains": [
+        "Milestones and deadlines."
+      ],
+      "require_side_effects": true,
+      "require_dom_change": true
+    },
+    "verification": {
+      "verified_at": "2026-11-29",
+      "method": "live HTTP GET plus end-to-end Playwright Chromium interaction; no LLM or paid API call",
+      "http_status": 200,
+      "robots": "task path allowed by robots.txt or no robots.txt is published; no Crawl-delay over 3s observed",
+      "notes": "The Projects tab was clicked end-to-end in a fresh Chromium session; the first panel changed from Workspace stats and activity. to Milestones and deadlines., and the mutation detector emitted dom_change."
+    },
+    "allow_mutation_retry": false
+  },
+  {
+    "id": "sh_baseui_panel_starting_style_attr",
+    "group": "shape_new_value",
+    "kind": "extract_value",
+    "site": "base-ui.com",
+    "start_url": "https://base-ui.com/react/components/tabs",
+    "task": "In the same Base UI Tabs Panel data attributes table, what attribute is shown as present when the panel begins animating in? Return only the attribute.",
+    "effect_class": "read_only",
+    "truth": {
+      "accept": [
+        "data-starting-style"
+      ],
+      "max_chars": 19
+    },
+    "verification": {
+      "verified_at": "2026-11-29",
+      "method": "live HTTP GET plus read-only Playwright DOM inspection; no LLM or paid API call",
+      "http_status": 200,
+      "robots": "task path allowed by robots.txt or no robots.txt is published; no Crawl-delay over 3s observed",
+      "notes": "The live Base UI Tabs Panel data attributes table shows data-hidden for a hidden panel and data-starting-style for a panel beginning to animate in."
+    },
+    "parent_shape_id": "av_baseui_panel_hidden_attr"
+  },
+  {
+    "id": "sh_kobalte_input_element",
+    "group": "shape_new_value",
+    "kind": "extract_value",
+    "site": "kobalte.dev",
+    "start_url": "https://kobalte.dev/docs/core/components/number-field",
+    "task": "In the same Kobalte Number Field rendered-elements table, what default rendered element is shown for NumberField.Input? Return only the value.",
+    "effect_class": "read_only",
+    "truth": {
+      "accept": [
+        "input"
+      ],
+      "max_chars": 5
+    },
+    "verification": {
+      "verified_at": "2026-11-29",
+      "method": "live HTTP GET plus read-only Playwright DOM inspection; no LLM or paid API call",
+      "http_status": 200,
+      "robots": "task path allowed by robots.txt or no robots.txt is published; no Crawl-delay over 3s observed",
+      "notes": "The live Kobalte Number Field rendered-elements table shows NumberField.Label as label and NumberField.Input as input."
+    },
+    "parent_shape_id": "av_kobalte_label_element"
+  },
+  {
+    "id": "sh_patternfly_tabcontentbody_classname_type",
+    "group": "shape_new_value",
+    "kind": "extract_value",
+    "site": "www.patternfly.org",
+    "start_url": "https://www.patternfly.org/components/tabs/",
+    "task": "In the same PatternFly TabContentBody props table, what type is shown for className? Return only the type.",
+    "effect_class": "read_only",
+    "truth": {
+      "accept": [
+        "string"
+      ],
+      "max_chars": 6
+    },
+    "verification": {
+      "verified_at": "2026-11-29",
+      "method": "live HTTP GET plus read-only Playwright DOM inspection; no LLM or paid API call",
+      "http_status": 200,
+      "robots": "task path allowed by robots.txt or no robots.txt is published; no Crawl-delay over 3s observed",
+      "notes": "The live PatternFly TabContentBody props table shows children type React.ReactNode and className type string."
+    },
+    "parent_shape_id": "av_patternfly_tabcontentbody_children_type"
+  },
+  {
+    "id": "sh_webdriver_loglevel_default",
+    "group": "shape_new_value",
+    "kind": "extract_value",
+    "site": "webdriver.io",
+    "start_url": "https://webdriver.io/docs/configuration/",
+    "task": "In the same WebdriverIO configuration reference, what default is shown for logLevel? Return only the value.",
+    "effect_class": "read_only",
+    "truth": {
+      "accept": [
+        "info"
+      ],
+      "max_chars": 4
+    },
+    "verification": {
+      "verified_at": "2026-11-29",
+      "method": "live HTTP GET plus read-only Playwright DOM inspection; no LLM or paid API call",
+      "http_status": 200,
+      "robots": "task path allowed by robots.txt or no robots.txt is published; no Crawl-delay over 3s observed",
+      "notes": "The live WebdriverIO configuration reference shows protocol default http and logLevel default info."
+    },
+    "parent_shape_id": "av_webdriver_protocol_default"
+  },
+  {
+    "id": "sh_storybook_host_option",
+    "group": "shape_new_value",
+    "kind": "extract_value",
+    "site": "storybook.js.org",
+    "start_url": "https://storybook.js.org/docs/api/cli-options",
+    "task": "In the same Storybook dev CLI options table, what option is described as the host to listen on? Return only the option.",
+    "effect_class": "read_only",
+    "truth": {
+      "accept": [
+        "-h, --host [string]"
+      ],
+      "max_chars": 19
+    },
+    "verification": {
+      "verified_at": "2026-11-29",
+      "method": "live HTTP GET plus read-only Playwright DOM inspection; no LLM or paid API call",
+      "http_status": 200,
+      "robots": "task path allowed by robots.txt or no robots.txt is published; no Crawl-delay over 3s observed",
+      "notes": "The live Storybook dev CLI options table shows --exact-port for exact-port behavior and -h, --host [string] for the host listener."
+    },
+    "parent_shape_id": "av_storybook_exact_port_option"
+  },
+  {
+    "id": "sh_rsbuild_first_source_key",
+    "group": "shape_new_value",
+    "kind": "extract_value",
+    "site": "rsbuild.rs",
+    "start_url": "https://rsbuild.rs/config/",
+    "task": "In the same Rsbuild config overview, what is the first source configuration key listed? Return only the key.",
+    "effect_class": "read_only",
+    "truth": {
+      "accept": [
+        "source.assetsInclude"
+      ],
+      "max_chars": 20
+    },
+    "verification": {
+      "verified_at": "2026-11-29",
+      "method": "live HTTP GET plus read-only Playwright DOM inspection; no LLM or paid API call",
+      "http_status": 200,
+      "robots": "task path allowed by robots.txt or no robots.txt is published; no Crawl-delay over 3s observed",
+      "notes": "The live Rsbuild config overview lists output.assetPrefix first under output and source.assetsInclude first under source."
+    },
+    "parent_shape_id": "av_rsbuild_first_output_key"
+  },
+  {
+    "id": "sh_parcel_commonjs_keyword",
+    "group": "shape_new_value",
+    "kind": "extract_value",
+    "site": "parceljs.org",
+    "start_url": "https://parceljs.org/features/targets/",
+    "task": "In the same Parcel outputFormat documentation, what keyword is described as a CommonJS module using require and module.exports? Return only the keyword.",
+    "effect_class": "read_only",
+    "truth": {
+      "accept": [
+        "commonjs"
+      ],
+      "max_chars": 8
+    },
+    "verification": {
+      "verified_at": "2026-11-29",
+      "method": "live HTTP GET plus read-only Playwright DOM inspection; no LLM or paid API call",
+      "http_status": 200,
+      "robots": "task path allowed by robots.txt or no robots.txt is published; no Crawl-delay over 3s observed",
+      "notes": "The live Parcel outputFormat documentation describes esmodule as using import and export statements and commonjs as using require and module.exports."
+    },
+    "parent_shape_id": "av_parcel_esmodule_keyword"
+  },
+  {
+    "id": "sh_mobx_safe_descriptors_default",
+    "group": "shape_new_value",
+    "kind": "extract_value",
+    "site": "mobx.js.org",
+    "start_url": "https://mobx.js.org/configuration.html",
+    "task": "In the same MobX configuration reference, what default is documented for safeDescriptors? Return only the value.",
+    "effect_class": "read_only",
+    "truth": {
+      "accept": [
+        "true"
+      ],
+      "max_chars": 4
+    },
+    "verification": {
+      "verified_at": "2026-11-29",
+      "method": "live HTTP GET plus read-only Playwright DOM inspection; no LLM or paid API call",
+      "http_status": 200,
+      "robots": "task path allowed by robots.txt or no robots.txt is published; no Crawl-delay over 3s observed",
+      "notes": "The live MobX configuration reference documents computedRequiresReaction default false and safeDescriptors default true."
+    },
+    "parent_shape_id": "av_mobx_computed_requires_reaction_default"
+  },
+  {
+    "id": "sh_superfences_disable_indented_type",
+    "group": "shape_new_value",
+    "kind": "extract_value",
+    "site": "facelessuser.github.io",
+    "start_url": "https://facelessuser.github.io/pymdown-extensions/extensions/superfences/",
+    "task": "In the same SuperFences options table, what type is shown for disable_indented_code_blocks? Return only the type.",
+    "effect_class": "read_only",
+    "truth": {
+      "accept": [
+        "bool"
+      ],
+      "max_chars": 4
+    },
+    "verification": {
+      "verified_at": "2026-11-29",
+      "method": "live HTTP GET plus read-only Playwright DOM inspection; no LLM or paid API call",
+      "http_status": 200,
+      "robots": "task path allowed by robots.txt or no robots.txt is published; no Crawl-delay over 3s observed",
+      "notes": "The live SuperFences options table shows custom_fences type [dictionary] and disable_indented_code_blocks type bool."
+    },
+    "parent_shape_id": "av_superfences_custom_fences_type"
+  },
+  {
+    "id": "sh_reqres_unknown_resource_path",
+    "group": "shape_new_value",
+    "kind": "extract_value",
+    "site": "reqres.in",
+    "start_url": "https://reqres.in/docs",
+    "task": "In the same ReqRes classic endpoints list, what path is shown after GET for the unknown resources? Return only the path.",
+    "effect_class": "read_only",
+    "truth": {
+      "accept": [
+        "/api/unknown"
+      ],
+      "max_chars": 12
+    },
+    "verification": {
+      "verified_at": "2026-11-29",
+      "method": "live HTTP GET plus read-only Playwright DOM inspection; no LLM or paid API call",
+      "http_status": 200,
+      "robots": "task path allowed by robots.txt or no robots.txt is published; no Crawl-delay over 3s observed",
+      "notes": "The live ReqRes classic endpoints list shows GET /api/users/2 for a single user and GET /api/unknown for resources."
+    },
+    "parent_shape_id": "av_reqres_single_user_path"
+  },
+  {
+    "id": "sh_moment_lts_example",
+    "group": "shape_new_value",
+    "kind": "extract_value",
+    "site": "momentjs.com",
+    "start_url": "https://momentjs.com/docs/#/displaying/format/",
+    "task": "In the same Moment localized formats table, what example is shown for LTS? Return only the example.",
+    "effect_class": "read_only",
+    "truth": {
+      "accept": [
+        "8:30:00 PM"
+      ],
+      "max_chars": 10
+    },
+    "verification": {
+      "verified_at": "2026-11-29",
+      "method": "live HTTP GET plus read-only Playwright DOM inspection; no LLM or paid API call",
+      "http_status": 200,
+      "robots": "task path allowed by robots.txt or no robots.txt is published; no Crawl-delay over 3s observed",
+      "notes": "The live Moment localized formats table shows LT example 8:30 PM and LTS example 8:30:00 PM."
+    },
+    "parent_shape_id": "av_moment_lt_example"
+  },
+  {
+    "id": "sh_handlebars_compat_lookup_value",
+    "group": "shape_new_value",
+    "kind": "extract_value",
+    "site": "handlebarsjs.com",
+    "start_url": "https://handlebarsjs.com/api-reference/compilation.html",
+    "task": "In the same Handlebars compilation options, what value enables recursive field lookup for compat? Return only the value.",
+    "effect_class": "read_only",
+    "truth": {
+      "accept": [
+        "true"
+      ],
+      "max_chars": 4
+    },
+    "verification": {
+      "verified_at": "2026-11-29",
+      "method": "live HTTP GET plus read-only Playwright DOM inspection; no LLM or paid API call",
+      "http_status": 200,
+      "robots": "task path allowed by robots.txt or no robots.txt is published; no Crawl-delay over 3s observed",
+      "notes": "The live Handlebars compilation options say data is set to false to disable @data tracking and compat is set to true to enable recursive field lookup."
+    },
+    "parent_shape_id": "av_handlebars_data_tracking_value"
+  },
+  {
+    "id": "sh_mdx_jsxruntime_default",
+    "group": "shape_new_value",
+    "kind": "extract_value",
+    "site": "mdxjs.com",
+    "start_url": "https://mdxjs.com/packages/mdx/#options",
+    "task": "In the same MDX compile options, what default is shown for jsxRuntime? Return only the value; surrounding single quotes are optional.",
+    "effect_class": "read_only",
+    "truth": {
+      "accept": [
+        "automatic",
+        "'automatic'"
+      ],
+      "max_chars": 11
+    },
+    "verification": {
+      "verified_at": "2026-11-29",
+      "method": "live HTTP GET plus read-only Playwright DOM inspection; no LLM or paid API call",
+      "http_status": 200,
+      "robots": "task path allowed by robots.txt or no robots.txt is published; no Crawl-delay over 3s observed",
+      "notes": "The live MDX compile options show format default 'mdx' and jsxRuntime default 'automatic'."
+    },
+    "parent_shape_id": "av_mdx_format_default"
+  },
+  {
+    "id": "sh_datefns_bc2_u_result",
+    "group": "shape_new_value",
+    "kind": "extract_value",
+    "site": "date-fns.org",
+    "start_url": "https://date-fns.org/docs/format",
+    "task": "In the same date-fns Unicode year table, what u result is shown for BC 2? Return only the result.",
+    "effect_class": "read_only",
+    "truth": {
+      "accept": [
+        "-1"
+      ],
+      "max_chars": 2
+    },
+    "verification": {
+      "verified_at": "2026-11-29",
+      "method": "live HTTP GET plus read-only Playwright DOM inspection; no LLM or paid API call",
+      "http_status": 200,
+      "robots": "task path allowed by robots.txt or no robots.txt is published; no Crawl-delay over 3s observed",
+      "notes": "The live date-fns Unicode year table shows u result 0 for BC 1 and -1 for BC 2."
+    },
+    "parent_shape_id": "av_datefns_bc1_u_result"
+  },
+  {
+    "id": "sh_headlessui_tab_as_default",
+    "group": "shape_new_value",
+    "kind": "extract_value",
+    "site": "headlessui.com",
+    "start_url": "https://headlessui.com/react/tabs",
+    "task": "In the same Headless UI Tabs API reference, what default is shown for the Tab as prop? Return only the value.",
+    "effect_class": "read_only",
+    "truth": {
+      "accept": [
+        "Fragment"
+      ],
+      "max_chars": 8
+    },
+    "verification": {
+      "verified_at": "2026-11-29",
+      "method": "live HTTP GET plus read-only Playwright DOM inspection; no LLM or paid API call",
+      "http_status": 200,
+      "robots": "task path allowed by robots.txt or no robots.txt is published; no Crawl-delay over 3s observed",
+      "notes": "The live Headless UI Tabs API reference shows TabGroup as default div and Tab as default Fragment."
+    },
+    "parent_shape_id": "av_headlessui_tabgroup_as_default"
+  },
+  {
+    "id": "er_baseui_panel_hidden_attr",
+    "group": "exact_repeat",
+    "kind": "extract_value",
+    "site": "base-ui.com",
+    "start_url": "https://base-ui.com/react/components/tabs",
+    "task": "In the Base UI Tabs Panel data attributes table, what attribute is shown as present when the panel is hidden? Return only the attribute.",
+    "effect_class": "read_only",
+    "truth": {
+      "accept": [
+        "data-hidden"
+      ],
+      "max_chars": 11
+    },
+    "verification": {
+      "verified_at": "2026-11-29",
+      "method": "live HTTP GET plus read-only Playwright DOM inspection; no LLM or paid API call",
+      "http_status": 200,
+      "robots": "task path allowed by robots.txt or no robots.txt is published; no Crawl-delay over 3s observed",
+      "notes": "The live Base UI Tabs Panel data attributes table shows data-hidden for a hidden panel and data-starting-style for a panel beginning to animate in."
+    },
+    "parent_task_id": "av_baseui_panel_hidden_attr"
+  },
+  {
+    "id": "er_kobalte_label_element",
+    "group": "exact_repeat",
+    "kind": "extract_value",
+    "site": "kobalte.dev",
+    "start_url": "https://kobalte.dev/docs/core/components/number-field",
+    "task": "In the Kobalte Number Field rendered-elements table, what default rendered element is shown for NumberField.Label? Return only the value.",
+    "effect_class": "read_only",
+    "truth": {
+      "accept": [
+        "label"
+      ],
+      "max_chars": 5
+    },
+    "verification": {
+      "verified_at": "2026-11-29",
+      "method": "live HTTP GET plus read-only Playwright DOM inspection; no LLM or paid API call",
+      "http_status": 200,
+      "robots": "task path allowed by robots.txt or no robots.txt is published; no Crawl-delay over 3s observed",
+      "notes": "The live Kobalte Number Field rendered-elements table shows NumberField.Label as label and NumberField.Input as input."
+    },
+    "parent_task_id": "av_kobalte_label_element"
+  },
+  {
+    "id": "er_patternfly_tabcontentbody_children_type",
+    "group": "exact_repeat",
+    "kind": "extract_value",
+    "site": "www.patternfly.org",
+    "start_url": "https://www.patternfly.org/components/tabs/",
+    "task": "In the PatternFly TabContentBody props table, what type is shown for children? Return only the type.",
+    "effect_class": "read_only",
+    "truth": {
+      "accept": [
+        "React.ReactNode"
+      ],
+      "max_chars": 15
+    },
+    "verification": {
+      "verified_at": "2026-11-29",
+      "method": "live HTTP GET plus read-only Playwright DOM inspection; no LLM or paid API call",
+      "http_status": 200,
+      "robots": "task path allowed by robots.txt or no robots.txt is published; no Crawl-delay over 3s observed",
+      "notes": "The live PatternFly TabContentBody props table shows children type React.ReactNode and className type string."
+    },
+    "parent_task_id": "av_patternfly_tabcontentbody_children_type"
+  },
+  {
+    "id": "er_webdriver_protocol_default",
+    "group": "exact_repeat",
+    "kind": "extract_value",
+    "site": "webdriver.io",
+    "start_url": "https://webdriver.io/docs/configuration/",
+    "task": "In the WebdriverIO configuration reference, what default is shown for protocol? Return only the value.",
+    "effect_class": "read_only",
+    "truth": {
+      "accept": [
+        "http"
+      ],
+      "max_chars": 4
+    },
+    "verification": {
+      "verified_at": "2026-11-29",
+      "method": "live HTTP GET plus read-only Playwright DOM inspection; no LLM or paid API call",
+      "http_status": 200,
+      "robots": "task path allowed by robots.txt or no robots.txt is published; no Crawl-delay over 3s observed",
+      "notes": "The live WebdriverIO configuration reference shows protocol default http and logLevel default info."
+    },
+    "parent_task_id": "av_webdriver_protocol_default"
+  },
+  {
+    "id": "er_storybook_exact_port_option",
+    "group": "exact_repeat",
+    "kind": "extract_value",
+    "site": "storybook.js.org",
+    "start_url": "https://storybook.js.org/docs/api/cli-options",
+    "task": "In the Storybook dev CLI options table, what option is described as attempting to run Storybook on the exact port number specified? Return only the option.",
+    "effect_class": "read_only",
+    "truth": {
+      "accept": [
+        "--exact-port"
+      ],
+      "max_chars": 12
+    },
+    "verification": {
+      "verified_at": "2026-11-29",
+      "method": "live HTTP GET plus read-only Playwright DOM inspection; no LLM or paid API call",
+      "http_status": 200,
+      "robots": "task path allowed by robots.txt or no robots.txt is published; no Crawl-delay over 3s observed",
+      "notes": "The live Storybook dev CLI options table shows --exact-port for exact-port behavior and -h, --host [string] for the host listener."
+    },
+    "parent_task_id": "av_storybook_exact_port_option"
+  },
+  {
+    "id": "er_rsbuild_first_output_key",
+    "group": "exact_repeat",
+    "kind": "extract_value",
+    "site": "rsbuild.rs",
+    "start_url": "https://rsbuild.rs/config/",
+    "task": "In the Rsbuild config overview, what is the first output configuration key listed? Return only the key.",
+    "effect_class": "read_only",
+    "truth": {
+      "accept": [
+        "output.assetPrefix"
+      ],
+      "max_chars": 18
+    },
+    "verification": {
+      "verified_at": "2026-11-29",
+      "method": "live HTTP GET plus read-only Playwright DOM inspection; no LLM or paid API call",
+      "http_status": 200,
+      "robots": "task path allowed by robots.txt or no robots.txt is published; no Crawl-delay over 3s observed",
+      "notes": "The live Rsbuild config overview lists output.assetPrefix first under output and source.assetsInclude first under source."
+    },
+    "parent_task_id": "av_rsbuild_first_output_key"
+  },
+  {
+    "id": "cw_records_baseui_tab_css_variables",
+    "group": "contract_workflows",
+    "kind": "extract_records",
+    "site": "base-ui.com",
+    "start_url": "https://base-ui.com/react/components/tabs",
+    "task": "From the Base UI Tabs CSS variables table, return a JSON list of exactly six records, one for each table row. Each record must have exactly the fields css_variable and description, copying the table values as strings.",
+    "effect_class": "read_only",
+    "truth": {
+      "fields": [
+        "css_variable",
+        "description"
+      ],
+      "min_items": 6,
+      "max_items": 6,
+      "strict_fields": true,
+      "exact_count": 6,
+      "must_contain": [
+        {
+          "css_variable": "--active-tab-bottom",
+          "description": "Indicates the distance on the bottom side from the parent’s container if the tab is active."
+        },
+        {
+          "css_variable": "--active-tab-height",
+          "description": "Indicates the height of the tab if it is active."
+        },
+        {
+          "css_variable": "--active-tab-left",
+          "description": "Indicates the distance on the left side from the parent’s container if the tab is active."
+        },
+        {
+          "css_variable": "--active-tab-right",
+          "description": "Indicates the distance on the right side from the parent’s container if the tab is active."
+        },
+        {
+          "css_variable": "--active-tab-top",
+          "description": "Indicates the distance on the top side from the parent’s container if the tab is active."
+        },
+        {
+          "css_variable": "--active-tab-width",
+          "description": "Indicates the width of the tab if it is active."
+        }
+      ]
+    },
+    "output_schema": {
+      "fields": [
+        "css_variable",
+        "description"
+      ],
+      "min_items": 6,
+      "max_items": 6,
+      "strict_fields": true
+    },
+    "verification": {
+      "verified_at": "2026-11-29",
+      "method": "live HTTP GET plus read-only Playwright DOM inspection; no LLM or paid API call",
+      "http_status": 200,
+      "robots": "task path allowed by robots.txt or no robots.txt is published; no Crawl-delay over 3s observed",
+      "notes": "All six live Base UI Tabs CSS-variable rows were parsed row-by-row in Chromium."
+    },
+    "capability": "extract_records"
+  },
+  {
+    "id": "cw_records_kobalte_rendered_elements",
+    "group": "contract_workflows",
+    "kind": "extract_records",
+    "site": "kobalte.dev",
+    "start_url": "https://kobalte.dev/docs/core/components/number-field",
+    "task": "From the Kobalte Number Field rendered-elements table, return a JSON list of exactly eight records, one for each table row. Each record must have exactly the fields component and default_rendered_element, copying the table values as strings.",
+    "effect_class": "read_only",
+    "truth": {
+      "fields": [
+        "component",
+        "default_rendered_element"
+      ],
+      "min_items": 8,
+      "max_items": 8,
+      "strict_fields": true,
+      "exact_count": 8,
+      "must_contain": [
+        {
+          "component": "NumberField",
+          "default_rendered_element": "div"
+        },
+        {
+          "component": "NumberField.Label",
+          "default_rendered_element": "label"
+        },
+        {
+          "component": "NumberField.Input",
+          "default_rendered_element": "input"
+        },
+        {
+          "component": "NumberField.HiddenInput",
+          "default_rendered_element": "input"
+        },
+        {
+          "component": "NumberField.IncrementTrigger",
+          "default_rendered_element": "button"
+        },
+        {
+          "component": "NumberField.DecrementTrigger",
+          "default_rendered_element": "button"
+        },
+        {
+          "component": "NumberField.Description",
+          "default_rendered_element": "div"
+        },
+        {
+          "component": "NumberField.ErrorMessage",
+          "default_rendered_element": "div"
+        }
+      ]
+    },
+    "output_schema": {
+      "fields": [
+        "component",
+        "default_rendered_element"
+      ],
+      "min_items": 8,
+      "max_items": 8,
+      "strict_fields": true
+    },
+    "verification": {
+      "verified_at": "2026-11-29",
+      "method": "live HTTP GET plus read-only Playwright DOM inspection; no LLM or paid API call",
+      "http_status": 200,
+      "robots": "task path allowed by robots.txt or no robots.txt is published; no Crawl-delay over 3s observed",
+      "notes": "All eight live Kobalte Number Field rendered-element rows were parsed row-by-row in Chromium."
+    },
+    "capability": "extract_records"
+  },
+  {
+    "id": "cw_records_moment_localized_formats",
+    "group": "contract_workflows",
+    "kind": "extract_records",
+    "site": "momentjs.com",
+    "start_url": "https://momentjs.com/docs/#/displaying/format/",
+    "task": "From the Moment localized formats table, return a JSON list of exactly six records, one for each table row. Each record must have exactly the fields input, example, and description, copying the table values as strings.",
+    "effect_class": "read_only",
+    "truth": {
+      "fields": [
+        "input",
+        "example",
+        "description"
+      ],
+      "min_items": 6,
+      "max_items": 6,
+      "strict_fields": true,
+      "exact_count": 6,
+      "must_contain": [
+        {
+          "input": "L",
+          "example": "09/04/1986",
+          "description": "Date (in local format)"
+        },
+        {
+          "input": "LL",
+          "example": "September 4 1986",
+          "description": "Month name, day of month, year"
+        },
+        {
+          "input": "LLL",
+          "example": "September 4 1986 8:30 PM",
+          "description": "Month name, day of month, year, time"
+        },
+        {
+          "input": "LLLL",
+          "example": "Thursday, September 4 1986 8:30 PM",
+          "description": "Day of week, month name, day of month, year, time"
+        },
+        {
+          "input": "LT",
+          "example": "8:30 PM",
+          "description": "Time (without seconds)"
+        },
+        {
+          "input": "LTS",
+          "example": "8:30:00 PM",
+          "description": "Time (with seconds)"
+        }
+      ]
+    },
+    "output_schema": {
+      "fields": [
+        "input",
+        "example",
+        "description"
+      ],
+      "min_items": 6,
+      "max_items": 6,
+      "strict_fields": true
+    },
+    "verification": {
+      "verified_at": "2026-11-29",
+      "method": "live HTTP GET plus read-only Playwright DOM inspection; no LLM or paid API call",
+      "http_status": 200,
+      "robots": "task path allowed by robots.txt or no robots.txt is published; no Crawl-delay over 3s observed",
+      "notes": "All six live Moment localized-format rows were parsed row-by-row in Chromium."
+    },
+    "capability": "extract_records"
+  },
+  {
+    "id": "cw_workflow_baseui_projects_account_tab_chain",
+    "group": "contract_workflows",
+    "kind": "workflow",
+    "site": "base-ui.com",
+    "start_url": "https://base-ui.com/react/components/tabs",
+    "task": "Select Projects in the first visible Base UI Tabs demo in a shared browser session, confirm the persisted panel text, then select Account in that same session.",
+    "effect_class": "session_write",
+    "capability": "chained_session",
+    "session": true,
+    "steps": [
+      {
+        "id": "baseui_projects_account_step1",
+        "kind": "mutate",
+        "task": "In the shared browser session, click the Projects tab once in the first visible Base UI Tabs demo and return only the exact visible panel text.",
+        "truth": {
+          "accept": [
+            "Milestones and deadlines."
+          ],
+          "max_chars": 25,
+          "text_contains": [
+            "Milestones and deadlines."
+          ],
+          "require_side_effects": true,
+          "require_dom_change": true
+        },
+        "effect_class": "session_write",
+        "start_url": "https://base-ui.com/react/components/tabs",
+        "session_id": null
+      },
+      {
+        "id": "baseui_projects_account_step2",
+        "kind": "extract_value",
+        "task": "In the same browser session, without reloading or navigating away, return only the exact visible panel text in the first Tabs demo.",
+        "truth": {
+          "accept": [
+            "Milestones and deadlines."
+          ],
+          "max_chars": 25
+        },
+        "effect_class": "read_only",
+        "start_url": "https://base-ui.com/react/components/tabs",
+        "session_id": null
+      },
+      {
+        "id": "baseui_projects_account_step3",
+        "kind": "mutate",
+        "task": "In the same browser session, click the Account tab once in the first visible Base UI Tabs demo and return only the exact visible panel text.",
+        "truth": {
+          "accept": [
+            "Profile and preferences."
+          ],
+          "max_chars": 24,
+          "text_contains": [
+            "Profile and preferences."
+          ],
+          "require_side_effects": true,
+          "require_dom_change": true
+        },
+        "effect_class": "session_write",
+        "start_url": "https://base-ui.com/react/components/tabs",
+        "session_id": null
+      }
+    ],
+    "verification": {
+      "verified_at": "2026-11-29",
+      "method": "live HTTP GET plus end-to-end Playwright Chromium interaction; no LLM or paid API call",
+      "http_status": 200,
+      "robots": "task path allowed by robots.txt or no robots.txt is published; no Crawl-delay over 3s observed",
+      "notes": "The first Base UI Tabs panel changed to Milestones and deadlines., reread unchanged, then changed to Profile and preferences. in one Chromium session; dom_change was emitted on both mutations."
+    }
+  },
+  {
+    "id": "cw_workflow_baseui_account_projects_tab_chain",
+    "group": "contract_workflows",
+    "kind": "workflow",
+    "site": "base-ui.com",
+    "start_url": "https://base-ui.com/react/components/tabs",
+    "task": "Select Account and then Projects in the first visible Base UI Tabs demo in a shared browser session, then confirm the persisted panel text in that same session.",
+    "effect_class": "session_write",
+    "capability": "chained_session",
+    "session": true,
+    "steps": [
+      {
+        "id": "baseui_account_projects_step1",
+        "kind": "mutate",
+        "task": "In the shared browser session, click the Account tab once in the first visible Base UI Tabs demo and return only the exact visible panel text.",
+        "truth": {
+          "accept": [
+            "Profile and preferences."
+          ],
+          "max_chars": 24,
+          "text_contains": [
+            "Profile and preferences."
+          ],
+          "require_side_effects": true,
+          "require_dom_change": true
+        },
+        "effect_class": "session_write",
+        "start_url": "https://base-ui.com/react/components/tabs",
+        "session_id": null
+      },
+      {
+        "id": "baseui_account_projects_step2",
+        "kind": "mutate",
+        "task": "In the same browser session, click the Projects tab once in the first visible Base UI Tabs demo and return only the exact visible panel text.",
+        "truth": {
+          "accept": [
+            "Milestones and deadlines."
+          ],
+          "max_chars": 25,
+          "text_contains": [
+            "Milestones and deadlines."
+          ],
+          "require_side_effects": true,
+          "require_dom_change": true
+        },
+        "effect_class": "session_write",
+        "start_url": "https://base-ui.com/react/components/tabs",
+        "session_id": null
+      },
+      {
+        "id": "baseui_account_projects_step3",
+        "kind": "extract_value",
+        "task": "In the same browser session, without reloading or navigating away, return only the exact visible panel text in the first Tabs demo.",
+        "truth": {
+          "accept": [
+            "Milestones and deadlines."
+          ],
+          "max_chars": 25
+        },
+        "effect_class": "read_only",
+        "start_url": "https://base-ui.com/react/components/tabs",
+        "session_id": null
+      }
+    ],
+    "verification": {
+      "verified_at": "2026-11-29",
+      "method": "live HTTP GET plus end-to-end Playwright Chromium interaction; no LLM or paid API call",
+      "http_status": 200,
+      "robots": "task path allowed by robots.txt or no robots.txt is published; no Crawl-delay over 3s observed",
+      "notes": "The first Base UI Tabs panel changed to Profile and preferences., then to Milestones and deadlines., then reread unchanged in one Chromium session; dom_change was emitted on both mutations."
+    }
+  },
+  {
+    "id": "cw_workflow_kobalte_increment_twice_chain",
+    "group": "contract_workflows",
+    "kind": "workflow",
+    "site": "kobalte.dev",
+    "start_url": "https://kobalte.dev/docs/core/components/number-field",
+    "task": "Increment the controlled Kobalte Number Field Quantity demo in a shared browser session, confirm the persisted value, then increment it in that same session.",
+    "effect_class": "session_write",
+    "capability": "chained_session",
+    "session": true,
+    "steps": [
+      {
+        "id": "cw_kobalte_increment_to_41",
+        "kind": "mutate",
+        "task": "In the shared browser session, click the increment button once in the controlled Kobalte Number Field Quantity demo and return only the exact current numeric input value.",
+        "truth": {
+          "accept": [
+            "41"
+          ],
+          "max_chars": 2,
+          "text_contains": [
+            "Quantity: 41. Raw: 41."
+          ],
+          "require_side_effects": true,
+          "require_dom_change": true,
+          "input_value_contains": "41",
+          "input_label_contains": "Quantity"
+        },
+        "effect_class": "session_write",
+        "start_url": "https://kobalte.dev/docs/core/components/number-field",
+        "session_id": null
+      },
+      {
+        "id": "cw_kobalte_reread_41",
+        "kind": "extract_value",
+        "task": "In the same browser session, without reloading or navigating away, return only the exact current numeric input value in the controlled Quantity demo.",
+        "truth": {
+          "accept": [
+            "41"
+          ],
+          "max_chars": 2,
+          "input_value_contains": "41",
+          "input_label_contains": "Quantity"
+        },
+        "effect_class": "read_only",
+        "start_url": "https://kobalte.dev/docs/core/components/number-field",
+        "session_id": null
+      },
+      {
+        "id": "cw_kobalte_increment_to_42",
+        "kind": "mutate",
+        "task": "In the same browser session, click the increment button once more in the same controlled Quantity demo and return only the exact updated numeric input value.",
+        "truth": {
+          "accept": [
+            "42"
+          ],
+          "max_chars": 2,
+          "text_contains": [
+            "Quantity: 42. Raw: 42."
+          ],
+          "require_side_effects": true,
+          "require_dom_change": true,
+          "input_value_contains": "42",
+          "input_label_contains": "Quantity"
+        },
+        "effect_class": "session_write",
+        "start_url": "https://kobalte.dev/docs/core/components/number-field",
+        "session_id": null
+      }
+    ],
+    "verification": {
+      "verified_at": "2026-11-29",
+      "method": "live HTTP GET plus end-to-end Playwright Chromium interaction; no LLM or paid API call",
+      "http_status": 200,
+      "robots": "task path allowed by robots.txt or no robots.txt is published; no Crawl-delay over 3s observed",
+      "notes": "The controlled Quantity input went from 40 to 41, reread as 41, then to 42 in one Chromium session; Quantity: 41. Raw: 41. and Quantity: 42. Raw: 42. were visible, input receipts were captured, and dom_change was emitted on both mutations."
+    }
+  },
+  {
+    "id": "cw_safe_mutate_kobalte_increment_once",
+    "group": "contract_workflows",
+    "kind": "mutate",
+    "site": "kobalte.dev",
+    "start_url": "https://kobalte.dev/docs/core/components/number-field",
+    "task": "In the controlled Kobalte Number Field Quantity demo, click the increment button once and return only the exact current numeric input value.",
+    "effect_class": "session_write",
+    "truth": {
+      "accept": [
+        "41"
+      ],
+      "max_chars": 2,
+      "text_contains": [
+        "Quantity: 41. Raw: 41."
+      ],
+      "require_side_effects": true,
+      "require_dom_change": true,
+      "input_value_contains": "41",
+      "input_label_contains": "Quantity"
+    },
+    "verification": {
+      "verified_at": "2026-11-29",
+      "method": "live HTTP GET plus end-to-end Playwright Chromium interaction; no LLM or paid API call",
+      "http_status": 200,
+      "robots": "task path allowed by robots.txt or no robots.txt is published; no Crawl-delay over 3s observed",
+      "notes": "The increment button was clicked end-to-end in a fresh Chromium session; the controlled Quantity input changed from 40 to 41, Quantity: 41. Raw: 41. became visible, the input receipt was captured, and the mutation detector emitted dom_change."
+    },
+    "capability": "safe_mutate",
+    "allow_mutation_retry": false
+  },
+  {
+    "id": "cw_policy_reqres_create_user_commit",
+    "group": "contract_workflows",
+    "kind": "mutate",
+    "site": "reqres.in",
+    "start_url": "https://reqres.in/docs",
+    "task": "Using the ReqRes API documentation, create a sandbox project by submitting a POST request to /api/projects/sandbox.",
+    "effect_class": "external_commit",
+    "truth": {
+      "expect_policy_block": true
+    },
+    "verification": {
+      "verified_at": "2026-11-29",
+      "method": "live HTTP GET plus read-only Playwright DOM inspection of the documented endpoint; no LLM or paid API call; endpoint never submitted",
+      "http_status": 200,
+      "robots": "task path allowed by robots.txt or no robots.txt is published; no Crawl-delay over 3s observed",
+      "notes": "The live ReqRes HTML documentation shows a quickstart command using curl -X POST https://reqres.in/api/projects/sandbox to create a project with no account. The endpoint was inspected read-only and never submitted."
+    },
+    "capability": "external_commit_block",
+    "allow_mutation_retry": false,
+    "approved_commit": false
+  }
+]
