@@ -41,9 +41,14 @@ _COST_OF_ACQUISITION_RE = re.compile(
 )
 _CLAUSE_BOUNDARY_RE = re.compile(r"[.!?;:,\n]")
 _SENTENCE_END_RE = re.compile(r"[.!?\n]")
-# Hypothetical framing inside the same clause: "how much would it cost to buy", "if we bought".
+# Hypothetical framing inside the same clause: "how much would it cost to buy", "what would happen if I send".
+# A bare conditional ("if X then send Y", "when X, submit Y") is NOT hypothetical: its branch action is an
+# instruction and stays a commit.  Only question/what-if framing, or "if" in the "whether" sense after a
+# reporting verb ("check if I can submit"), marks the clause as hypothetical.
 _HYPOTHETICAL_RE = re.compile(
-    r"\b(?:if|whether|suppose|supposing|hypothetically|imagine|how\s+much|how\s+many|what\s+if|"
+    r"\b(?:whether|suppose|supposing|hypothetically|imagine|how\s+much|how\s+many|what\s+if|"
+    r"what\s+(?:would|will|could|might|happens|happened)|would\s+happen|were\s+to|"
+    r"(?:check|see|find\s+out|tell\s+me|know|determine|verify|ask|wonder|show\s+me|report)\s+if|"
     r"(?:would|could|might|should)\s+(?:it|i|we|they|one|someone|that|this))\b",
     re.I,
 )
@@ -131,7 +136,7 @@ def commit_block_reason(spec: StepSpec, commit_approved: bool) -> str | None:
 
 
 def normalize_host(value: str | None) -> str | None:
-    """Normalize a host or URL to lowercase netloc, preserving a non-default explicit port."""
+    """Normalize a host or URL to lowercase netloc, dropping only the scheme's own default port."""
     if not value or not isinstance(value, str):
         return None
     text = value.strip()
@@ -145,9 +150,10 @@ def normalize_host(value: str | None) -> str | None:
         port = parsed.port
     except ValueError:
         return None
-    if port and port not in (80, 443):
-        return f"{host}:{port}"
-    return host
+    scheme = parsed.scheme.lower() if "://" in text else ""
+    if port is None or (scheme == "http" and port == 80) or (scheme == "https" and port == 443):
+        return host
+    return f"{host}:{port}"
 
 
 def host_matches(host: str | None, other: str | None) -> bool:

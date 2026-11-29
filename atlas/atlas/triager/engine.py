@@ -15,7 +15,7 @@ from urllib.parse import urlparse
 from .. import auth, llm, providers, runtime, scriptgen
 from ..contract import ExecutionReceipt, StepSpec
 from .compute import ComputeError, evaluate
-from .models import GoalSpec, StepTrace, TriagerAction, TriagerResult, receipt_public_dict
+from .models import AUDIT_TRUNCATED_ERROR, GoalSpec, StepTrace, TriagerAction, TriagerResult, receipt_public_dict
 from .safety import (BudgetTracker, Budgets, commit_block_reason, default_start_url,
                      effective_effect_class, external_commit_intent, normalize_host,
                      validate_start_url)
@@ -299,11 +299,28 @@ def _shape_grounded(shape: Any) -> bool:
 
 
 def _derive(shapes: list[Any]) -> str:
-    """Provenance of an operation over operands: any ungrounded operand taints it; constants may be operands."""
+    """Arithmetic over operands: any ungrounded operand taints it; constants may be operands (``p * 100``)."""
     leaves = [leaf for shape in shapes for leaf in _shape_leaves(shape)]
     if any(leaf not in ("G", "C") for leaf in leaves):
         return "U"
     return "G" if "G" in leaves else "C"
+
+
+def _all_of(shapes: list[Any]) -> str:
+    """Selection/aggregation over candidates: grounded only when every candidate is grounded."""
+    leaves = [leaf for shape in shapes for leaf in _shape_leaves(shape)]
+    if leaves and all(leaf == "G" for leaf in leaves):
+        return "G"
+    if all(leaf == "C" for leaf in leaves):
+        return "C"
+    return "U"
+
+
+# Helpers whose result is one (or a reordering) of their input elements, and helpers whose result
+# aggregates or converts their first (data) argument. Other arguments are parameters (key, default,
+# ndigits, path, comparison value) and may be planner constants, but never ungrounded values.
+_SELECTOR_HELPERS = {"first", "min", "max", "sorted"}
+_AGGREGATE_HELPERS = {"sum", "len", "round", "abs", "int", "float", "str", "bool", "list", "join", "pluck", "where"}
 
 
 class _ProvenanceEvaluator:
@@ -367,7 +384,8 @@ class _ProvenanceEvaluator:
                     except IndexError:
                         return "U"
                 return "G" if _shape_grounded(base) and _derive([index_shape]) != "U" else "U"
-            return _derive([base, index_shape])
+            # The selected element carries its container's provenance, whatever selected it.
+            return "U" if _derive([index_shape]) == "U" else base
         if isinstance(node, ast.Attribute):
             base = self.shape(node.value)
             if isinstance(base, dict):
@@ -375,15 +393,77 @@ class _ProvenanceEvaluator:
             if isinstance(base, list):
                 return "U"
             return base
+        if isinstance(node, ast.Call):
+            return self._call_shape(node)
         children: list[Any] = []
         for child in ast.iter_child_nodes(node):
-            if isinstance(node, ast.Call) and child is node.func and isinstance(child, ast.Name):
-                continue  # the allowlisted function name, not data
-            if isinstance(child, ast.keyword):
-                child = child.value
             if isinstance(child, ast.expr):
                 children.append(self.shape(child))
         return _derive(children)
+
+    def _call_shape(self, node: ast.Call) -> Any:
+        """Per-helper provenance: a selection is its selected element's; an aggregate needs grounded data."""
+        if isinstance(node.func, ast.Name):
+            name = node.func.id
+            func_inputs: list[Any] = []
+        elif isinstance(node.func, ast.Attribute) and node.func.attr == "join":
+            name = "join"  # "sep".join(values): the separator is a parameter
+            func_inputs = [self.shape(node.func.value)]
+        else:
+            name = ""
+            func_inputs = [self.shape(node.func)]
+        args = list(node.args)
+        keywords = [kw.value for kw in node.keywords]
+        if name in _SELECTOR_HELPERS and args:
+            # first(values, default): the default is a candidate result, not a parameter.
+            n_candidates = 2 if name == "first" else 1
+            params = [self.shape(a) for a in args[n_candidates:] + keywords] + func_inputs
+            if any(_derive([p]) == "U" for p in params):
+                return "U"
+            return self._selection_shape(node, name, args[:n_candidates])
+        if name in _AGGREGATE_HELPERS and args:
+            params = [self.shape(a) for a in args[1:] + keywords] + func_inputs
+            if any(_derive([p]) == "U" for p in params):
+                return "U"
+            return _all_of([self.shape(args[0])])
+        # Unknown helper (or no arguments): grounded only if every input is.
+        return _all_of([self.shape(a) for a in args + keywords] + func_inputs)
+
+    def _selection_shape(self, node: ast.Call, name: str, candidate_nodes: list[ast.expr]) -> Any:
+        seq_shape = self.shape(candidate_nodes[0])
+        default_shape = self.shape(candidate_nodes[1]) if len(candidate_nodes) > 1 else "C"
+        try:
+            seq_value = self._value(candidate_nodes[0])
+            result = self._value(node)
+        except Exception:  # noqa: BLE001 - selection not attributable: every candidate must be grounded
+            return _all_of([seq_shape, default_shape] if name == "first" else [seq_shape])
+        if not isinstance(seq_shape, list):
+            # A whole grounded (or constant) sequence: every element shares its provenance.
+            if name == "first" and not seq_value:
+                return default_shape
+            return _all_of([seq_shape])
+        if not isinstance(seq_value, (list, tuple)) or len(seq_value) != len(seq_shape):
+            return _all_of([seq_shape, default_shape] if name == "first" else [seq_shape])
+
+        def attribute(item: Any) -> Any:
+            # Every candidate equal to the selected value could be the one selected.
+            matches = [seq_shape[i] for i, value in enumerate(seq_value) if _same_value(value, item)]
+            if len(matches) == 1:
+                return matches[0]
+            return _all_of(matches) if matches else "U"
+
+        if name == "first":
+            return seq_shape[0] if seq_value else default_shape
+        if name == "sorted":
+            return [attribute(item) for item in result] if isinstance(result, list) else "U"
+        return attribute(result)
+
+
+def _same_value(a: Any, b: Any) -> bool:
+    try:
+        return type(a) is type(b) and a == b
+    except Exception:  # noqa: BLE001
+        return False
 
 
 def _shape_at(shape: Any, path: list[str]) -> Any:
@@ -447,10 +527,19 @@ def _response_parts(response: Any) -> tuple[str, Any, dict[str, Any]]:
 
 def normalize_receipt(value: Any, spec: StepSpec) -> ExecutionReceipt:
     if isinstance(value, ExecutionReceipt):
-        return value
-    if isinstance(value, dict):
-        return ExecutionReceipt.from_dict(value)
-    raise TypeError(f"solve_step returned {type(value).__name__}, expected ExecutionReceipt or dict")
+        receipt = value
+    elif isinstance(value, dict):
+        receipt = ExecutionReceipt.from_dict(value)
+    else:
+        raise TypeError(f"solve_step returned {type(value).__name__}, expected ExecutionReceipt or dict")
+    # An incomplete request audit cannot show the step stayed within its effect class. The receipt is
+    # failed and unverified everywhere downstream: published provenance, read reuse, write unlocks.
+    if isinstance(receipt.evidence, dict) and receipt.evidence.get("requests_truncated"):
+        errors = list(receipt.errors or [])
+        if AUDIT_TRUNCATED_ERROR not in errors:
+            errors.insert(0, AUDIT_TRUNCATED_ERROR)
+        receipt = dataclass_replace(receipt, status="failed", verified=False, errors=errors)
+    return receipt
 
 
 class TriagerEngine:
@@ -1336,12 +1425,8 @@ class TriagerEngine:
         self._note_linked_hosts(public)
         status = "ok" if receipt.ok else ("external" if receipt.status == "external" else "failed")
         error = self._receipt_reason(receipt)
-        # An incomplete request audit cannot show the step stayed within its effect class: never use it as evidence.
-        audit_truncated = bool((receipt.evidence or {}).get("requests_truncated"))
-        if audit_truncated and status == "ok":
-            status = "failed"
-            error = error or "request audit truncated; step evidence is unverifiable"
-        grounded = bool(receipt.ok and receipt.output is not None and not audit_truncated)
+        # normalize_receipt already failed any receipt whose request audit was truncated.
+        grounded = bool(receipt.ok and receipt.output is not None)
         self._record_value_trace(action, status=status, output=receipt.output, host=receipt.site or spec.site,
                                  error=error, latency=latency, receipt=public, grounded=grounded,
                                  llm_calls=float(receipt.llm_calls or 0.0), usd=float(receipt.usd or 0.0))
@@ -1403,12 +1488,12 @@ class TriagerEngine:
         if not spec.start_url:
             return None
         # Full URL including query and fragment (hash-routed pages differ only there), exact task text
-        # apart from whitespace, and every field that changes what a verified answer means.
+        # apart from leading/trailing whitespace, and every field that changes what a verified answer means.
         return _canonical_json([
             spec.site or "",
             spec.start_url.strip(),
             spec.task_kind,
-            " ".join(spec.task.split()),
+            spec.task.strip(),
             spec.output_schema or None,
             spec.postcondition or None,
             spec.answer_format or None,

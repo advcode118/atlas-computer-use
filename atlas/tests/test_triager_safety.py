@@ -124,3 +124,47 @@ def test_budget_tracker_bounds_turns_steps_and_time():
     tracker = BudgetTracker(Budgets(max_turns=5, max_steps=5, max_time_s=1))
     tracker.started -= 2.0
     assert "time budget" in tracker.exhausted()
+
+
+@pytest.mark.parametrize("text", [
+    "If the draft is ready then send the email",
+    "if the draft is ready, send the email",
+    "Send the message if the draft is ready",
+    "When the form is complete, submit the application",
+    "Submit the order when the cart total is correct",
+    "If the price is under $20, buy the book",
+    "If the comment is spam then delete the comment",
+    "Once the review is approved, publish the post",
+    "If a slot is free, book a table for two",
+    "Could you send the email if the draft is ready?",
+])
+def test_conditional_instruction_branch_is_an_external_commit(text):
+    assert external_commit_intent(text) is not None, text
+    assert classify_effect(text, "session_write") == "external_commit"
+
+
+@pytest.mark.parametrize("text", [
+    "What would happen if I send the email?",
+    "Tell me what would happen if we send the payment",
+    "What happens if I delete the comment",
+    "How much would it cost to buy the book?",
+    "how much would it cost to buy the book",
+    "Would it be possible to publish the post?",
+    "If I book a table, what would the deposit be?",
+    "Should I submit the form if the draft is ready?",
+    "Check whether I can submit the application",
+    "Check if I can submit the application",
+    "Do not send the email if the draft is not ready",
+])
+def test_question_about_a_hypothetical_action_is_not_a_commit(text):
+    assert external_commit_intent(text) is None, text
+    assert classify_effect(text, "read_only") == "read_only"
+
+
+def test_host_normalization_drops_only_the_schemes_default_port():
+    assert normalize_host("https://shop.test:443/x") == "shop.test"
+    assert normalize_host("http://shop.test:80/x") == "shop.test"
+    assert normalize_host("https://shop.test:80/x") == "shop.test:80"
+    assert normalize_host("http://shop.test:443/x") == "shop.test:443"
+    assert normalize_host("shop.test:443") == "shop.test:443"
+    assert host_matches("https://shop.test:80", "shop.test") is False

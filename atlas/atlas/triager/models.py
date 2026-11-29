@@ -311,6 +311,45 @@ def _request_entries(value: Any) -> list[Any]:
 # (requests, redirect_chain, network_urls, computation, typed inputs, downloads) is either
 # safety-only harness data or model-side data and must never count as page provenance.
 _PAGE_EVIDENCE_KEYS = ("evidence", "verifier_quote", "quote", "page_excerpt", "visited_urls")
+AUDIT_TRUNCATED_ERROR = "request audit truncated; step evidence is unverifiable"
+
+
+def _page_evidence_entry(entry: Any) -> dict[str, Any] | None:
+    """Keep only the harness-checked parts of one evidence-ledger entry.
+
+    The quote was matched against the live page and the URL is where it was seen; a label counts only
+    when the runtime found it on the page (``label_verified is True``). The model-authored ``value``
+    and unverified labels are dropped so they can never pass as page evidence.
+    """
+    if not isinstance(entry, dict):
+        return None
+    out: dict[str, Any] = {}
+    if isinstance(entry.get("quote"), str) and entry["quote"].strip():
+        out["quote"] = entry["quote"]
+    if isinstance(entry.get("url"), str) and entry["url"]:
+        out["url"] = entry["url"]
+    if entry.get("label_verified") is True and isinstance(entry.get("label"), str):
+        out["label"] = entry["label"]
+        out["label_verified"] = True
+    return out if "quote" in out else None
+
+
+def _page_evidence(evidence: dict[str, Any]) -> dict[str, Any]:
+    out: dict[str, Any] = {}
+    for key in _PAGE_EVIDENCE_KEYS:
+        value = evidence.get(key)
+        if key == "evidence":
+            entries = value if isinstance(value, list) else [value]
+            value = [e for e in (_page_evidence_entry(item) for item in entries) if e is not None]
+        elif key == "visited_urls":
+            value = [u for u in (value if isinstance(value, list) else [value]) if isinstance(u, str) and u]
+        elif key == "page_excerpt":
+            value = value if isinstance(value, str) else None
+        else:  # verifier_quote / quote: verifier quotes, as strings or {"quote": ...} records
+            value = _verifier_quotes({key: value}) or None
+        if value not in (None, "", [], {}):
+            out[key] = value
+    return out
 
 
 def _verifier_quotes(evidence: dict[str, Any]) -> list[str]:
@@ -356,15 +395,22 @@ def receipt_public_dict(receipt: ExecutionReceipt) -> dict[str, Any]:
     for url in _url_entries(evidence.get("network_urls")) + _url_entries(requests) + redirects:
         if url not in network:
             network.append(url)
-    page_evidence = {k: evidence[k] for k in _PAGE_EVIDENCE_KEYS if evidence.get(k) not in (None, "", [], {})}
-    quotes = _verifier_quotes(evidence)
+    page_evidence = _page_evidence(evidence)
+    quotes = _verifier_quotes(page_evidence)
     # Network/request data lives only in the dedicated safety fields, not in the raw contract copy.
     base["evidence"] = dict(page_evidence)
     final_text = receipt.final_text or ""
+    status, verified, errors = receipt.status, receipt.verified, list(receipt.errors or [])
+    if evidence.get("requests_truncated"):
+        # An incomplete request audit cannot show the step stayed within its effect class.
+        status, verified = "failed", False
+        if AUDIT_TRUNCATED_ERROR not in errors:
+            errors.insert(0, AUDIT_TRUNCATED_ERROR)
+        base.update(status=status, verified=verified, errors=errors)
     return {
-        "ok": receipt.ok,
-        "status": receipt.status,
-        "verified": receipt.verified,
+        "ok": status == "ok" and verified,
+        "status": status,
+        "verified": verified,
         "task_id": receipt.task_id,
         "site": receipt.site,
         "task_kind": receipt.task_kind,
@@ -388,7 +434,7 @@ def receipt_public_dict(receipt: ExecutionReceipt) -> dict[str, Any]:
         "llm_calls": receipt.llm_calls,
         "usd": receipt.usd,
         "latency_s": receipt.latency_s,
-        "errors": receipt.errors,
+        "errors": errors,
         "external": receipt.external,
         "session_id": receipt.session_id,
         "raw_contract": base,

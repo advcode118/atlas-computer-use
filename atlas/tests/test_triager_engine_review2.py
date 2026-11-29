@@ -260,6 +260,8 @@ def test_read_cache_key_distinguishes_fragment_task_case_and_answer_format():
         (read("a", "one.test", task="Read the Value"), read("b", "one.test", task="read the value")),
         (read("a", "one.test", answer_format="number"), read("b", "one.test", answer_format="text")),
         (read("a", "one.test", start_url="http://one.test/?q=1"), read("b", "one.test", start_url="http://one.test/?q=2")),
+        # Inner whitespace is task text (code, quoted values); only the ends are stripped.
+        (read("a", "one.test", task="read   the value"), read("b", "one.test", task="read the value")),
     ]
     for first, second in pairs:
         calls = []
@@ -274,10 +276,10 @@ def test_read_cache_key_distinguishes_fragment_task_case_and_answer_format():
         assert trace(result, "b")["reused"] is False
 
     calls = []
-    same = [read("a", "one.test", task="read   the value"), read("b", "one.test", task="read the value")]
+    same = [read("a", "one.test", task="  read the value 	"), read("b", "one.test", task="read the value")]
     triage("read", complete=planner([{"actions": [same[0]]}, {"actions": [same[1], STOP]}]),
            solve_step=lambda s, m, **k: calls.append(s.id) or receipt(s, {"v": 1}), max_turns=3)
-    assert calls == ["a"], "whitespace-only differences are the same request"
+    assert calls == ["a"], "leading/trailing whitespace differences are the same request"
 
 
 # ---------------------------------------------------------------- N7
