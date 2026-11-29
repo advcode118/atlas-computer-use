@@ -976,6 +976,11 @@ def _slot_skip(code_tree) -> set[int]:
             skip |= {id(k) for k in n.keys if k is not None}
         if isinstance(n, ast.Raise):
             skip |= {id(c) for c in ast.walk(n)}
+        if isinstance(n, (ast.List, ast.Tuple, ast.Set)) and len(n.elts) >= 3:
+            if all(isinstance(e, ast.Constant) and isinstance(e.value, str) for e in n.elts):
+                vals = {e.value.strip().casefold() for e in n.elts}
+                if len(vals & _ORDINAL_WORDS) >= 3 or len(vals & _CARDINAL_WORDS) >= 3:
+                    skip |= {id(e) for e in n.elts if e.value.strip().casefold() in (_ORDINAL_WORDS | _CARDINAL_WORDS)}
     return skip
 
 
@@ -983,10 +988,21 @@ _ORDINAL_WORDS = {"first", "second", "third", "fourth", "fifth", "sixth", "seven
 _CARDINAL_WORDS = {"zero", "one", "two", "three", "four", "five", "six", "seven", "eight", "nine", "ten"}
 
 
-def _is_word_table(text: str) -> bool:
-    """True for general ordinal/cardinal lookup tables (e.g. 'first second third ...'), not hard-coded slot values."""
+def _norm_url_for_slot(url: str) -> str:
+    """Canonical URL for exact start_url comparison; normalizes path trailing slash without touching query/fragment."""
+    u = urllib.parse.urlsplit(url.strip())
+    return urllib.parse.urlunsplit((u.scheme.lower(), u.netloc.lower(), u.path.rstrip("/") or "/", u.query, u.fragment))
+
+
+def _exempt_word_table_tokens(text: str) -> set[str]:
+    """Words exempted only because this literal contains a >=3-word ordinal or cardinal lookup table."""
     toks = set(re.findall(r"[a-z]+", text.casefold()))
-    return len(toks & _ORDINAL_WORDS) >= 3 or len(toks & _CARDINAL_WORDS) >= 3
+    exempt = set()
+    if len(toks & _ORDINAL_WORDS) >= 3:
+        exempt |= _ORDINAL_WORDS
+    if len(toks & _CARDINAL_WORDS) >= 3:
+        exempt |= _CARDINAL_WORDS
+    return exempt
 
 
 def slot_literals(code: str, params: dict | None, start_url: str | None = None) -> list[str]:
@@ -1000,7 +1016,7 @@ def slot_literals(code: str, params: dict | None, start_url: str | None = None) 
              if len(w) >= 3 and w not in SLOT_STOP}
     if not words:
         return []
-    start_norm = start_url.strip().rstrip("/") if isinstance(start_url, str) and start_url.strip() else ""
+    start_norm = _norm_url_for_slot(start_url) if isinstance(start_url, str) and start_url.strip() else ""
     tree = ast.parse(code)
     skip = _slot_skip(tree)
     hits = []
@@ -1008,19 +1024,22 @@ def slot_literals(code: str, params: dict | None, start_url: str | None = None) 
         if not (isinstance(n, ast.Constant) and isinstance(n.value, str)) or id(n) in skip:
             continue
         v = n.value
+        exempt = set()
         if URL_LIT.fullmatch(v.strip()):
-            if start_norm and v.strip().rstrip("/") == start_norm:
+            if start_norm and _norm_url_for_slot(v) == start_norm:
                 continue
             u = urllib.parse.urlsplit(v.strip())
             texts = [urllib.parse.unquote_plus(u.path + " " + u.query + " " + u.fragment)]
         elif _selectorish(v):
             texts = [g for m in SEL_TEXT.finditer(v) for g in m.groups() if g]
-        elif _is_word_table(v):
-            continue
         else:
+            exempt = _exempt_word_table_tokens(v)
             texts = [v]
+        check_words = words - exempt
+        if not check_words:
+            continue
         low = " ".join(texts).casefold()
-        if any(re.search(r"(?<![a-z0-9])" + re.escape(w) + r"(?![a-z0-9])", low) for w in words):
+        if any(re.search(r"(?<![a-z0-9])" + re.escape(w) + r"(?![a-z0-9])", low) for w in check_words):
             hits.append(v)
     return hits
 
@@ -1220,12 +1239,13 @@ def sig_mismatch(sig: dict, ans, exact: bool) -> str | None:
     if not sig or "kind" not in sig:
         return None
     s = answer_sig(ans)
-    has_unit = any(
-        bool(re.search(r"[£€¥%#°]", f"{d.get('lead', '')}{d.get('trail', '')}"))
-        or (d.get("kind") != "text" and "$" in f"{d.get('lead', '')}{d.get('trail', '')}")
-        for d in (s, sig)
-    )
-    if (exact or has_unit) and (s["lead"], s["trail"]) != (sig["lead"], sig["trail"]):
+
+    def _edge_has_unit(edge: str, kind: str) -> bool:
+        return bool(re.search(r"[£€¥%#°]", edge)) or (kind != "text" and "$" in edge)
+
+    lead_strict = exact or _edge_has_unit(s["lead"], s["kind"]) or _edge_has_unit(sig["lead"], sig["kind"])
+    trail_strict = exact or _edge_has_unit(s["trail"], s["kind"]) or _edge_has_unit(sig["trail"], sig["kind"])
+    if (lead_strict and s["lead"] != sig["lead"]) or (trail_strict and s["trail"] != sig["trail"]):
         return f"answer form changed: {s['lead']!r}..{s['trail']!r} vs verified {sig['lead']!r}..{sig['trail']!r}"
     if (exact and s["kind"] != sig["kind"]) or {s["kind"], sig["kind"]} == {"number", "text"}:
         return f"answer kind changed: {s['kind']} vs verified {sig['kind']}"

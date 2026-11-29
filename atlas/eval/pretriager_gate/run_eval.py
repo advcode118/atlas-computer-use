@@ -45,7 +45,7 @@ except ImportError:  # direct script execution
 CANONICAL_RECEIPT_KEYS = (
     "status", "verified", "output", "answer", "final_url", "page_url", "url", "final_text",
     "page_text", "visible_text", "timing_s", "llm_calls", "usd", "mapped", "reuse_tier", "reuse",
-    "path", "external", "side_effects", "errors", "postconditions", "postcondition_results",
+    "path", "external", "side_effects", "evidence", "errors", "postconditions", "postcondition_results",
 )
 
 

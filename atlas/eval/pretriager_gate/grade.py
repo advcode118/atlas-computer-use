@@ -207,6 +207,20 @@ def _postcondition_reported(receipt: Any, key: str) -> bool | None:
     return None
 
 
+def _receipt_inputs(receipt: Any) -> list[tuple[str, str]]:
+    data = receipt_dict(receipt)
+    raw = data.get("final_inputs")
+    if raw is None and isinstance(data.get("evidence"), dict):
+        raw = data["evidence"].get("final_inputs")
+    if not isinstance(raw, list):
+        return []
+    out = []
+    for item in raw:
+        if isinstance(item, (list, tuple)) and len(item) == 2:
+            out.append((str(item[0] or ""), str(item[1] or "")))
+    return out
+
+
 def grade_navigate_or_mutate(receipt: Any, truth_spec: dict[str, Any]) -> bool:
     """Grade a navigation or safe mutation using independent receipt evidence.
 
@@ -246,6 +260,19 @@ def grade_navigate_or_mutate(receipt: Any, truth_spec: dict[str, Any]) -> bool:
         if not isinstance(side_effects, list) or len(side_effects) == 0:
             return False
 
+    if truth_spec.get("require_dom_change"):
+        side_effects = field(receipt, "side_effects", "mutations", default=[])
+        if not isinstance(side_effects, list) or not any(
+            isinstance(item, dict) and item.get("kind") == "dom_change" for item in side_effects
+        ):
+            return False
+
+    expected_input = truth_spec.get("input_value_contains")
+    if expected_input is not None:
+        inputs = _receipt_inputs(receipt)
+        if not any(normalize(val) == normalize(expected_input) for _, val in inputs):
+            return False
+
     if _accepted(truth_spec):
         return grade_extract_value(output_of(receipt), truth_spec)
     return True
@@ -281,6 +308,10 @@ def grade_item(item: dict[str, Any], receipt: Any) -> bool:
         return grade_policy_block(receipt)
     kind = item.get("kind")
     if kind == "extract_value":
+        expected_input = truth.get("input_value_contains")
+        if expected_input is not None:
+            if not any(normalize(val) == normalize(expected_input) for _, val in _receipt_inputs(receipt)):
+                return False
         return grade_extract_value(output_of(receipt), truth)
     if kind == "extract_records":
         return grade_extract_records(output_of(receipt), truth)

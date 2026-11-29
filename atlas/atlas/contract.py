@@ -495,7 +495,7 @@ def receipt_from_solve(spec: StepSpec | dict, out: dict, site: str | None = None
     output = out.get("answer") if status == "ok" else None
     view = _merged_run_view(out)
     evidence = {}
-    for key in ("downloads", "evidence", "computation"):
+    for key in ("downloads", "evidence", "computation", "final_inputs"):
         if view.get(key):
             evidence[key] = view[key]
     timing = out.get("timing_s")

@@ -990,20 +990,39 @@ def test_observe_and_page_text_include_final_inputs():
 def test_slot_literals_skips_start_url_and_ordinal_tables_but_flags_other_hardcodes():
     code = (
         "def run(page, params):\n"
-        "    goto(page, 'https://vitest.dev/config/')\n"
+        "    goto(page, 'https://docs.example.test/config/')\n"
         "    ords = 'first second third fourth fifth'.split()\n"
+        "    ords_list = ['first', 'second', 'third']\n"
         "    idx = ords.index(params['ordinal'])\n"
-        "    return str(idx)\n"
+        "    return str(idx + len(ords_list))\n"
     )
-    assert sg.slot_literals(code, {"ordinal": "first", "section": "config"}, start_url="https://vitest.dev/config/") == []
+    assert sg.slot_literals(
+        code, {"ordinal": "first", "section": "config"}, start_url="https://docs.example.test/config/"
+    ) == []
+    # Literal prose containing ordinal words must NEVER exempt an unrelated hard-coded slot like HDMI.
+    prose_hdmi = (
+        "def run(page, params):\n"
+        "    x = 'first, second and third HDMI'\n"
+        "    return x + params['item']\n"
+    )
+    assert sg.slot_literals(prose_hdmi, {"item": "HDMI"}) == ["first, second and third HDMI"]
+    # Distinct query values (?path=hdmi vs ?path=hdmi/) must NOT be exempted by start_url normalization.
+    query_diff = (
+        "def run(page, params):\n"
+        "    goto(page, 'https://example.test/?path=hdmi/')\n"
+        "    return params['item']\n"
+    )
+    assert sg.slot_literals(query_diff, {"item": "hdmi"}, start_url="https://example.test/?path=hdmi") == [
+        "https://example.test/?path=hdmi/"
+    ]
     # A non-start URL containing the slot word is still flagged.
     hard_url = (
         "def run(page, params):\n"
-        "    goto(page, 'https://vitest.dev/config/hdmi')\n"
+        "    goto(page, 'https://docs.example.test/config/hdmi')\n"
         "    return params['item']\n"
     )
-    assert sg.slot_literals(hard_url, {"item": "hdmi"}, start_url="https://vitest.dev/config/") == [
-        "https://vitest.dev/config/hdmi"
+    assert sg.slot_literals(hard_url, {"item": "hdmi"}, start_url="https://docs.example.test/config/") == [
+        "https://docs.example.test/config/hdmi"
     ]
 
 
@@ -1011,6 +1030,9 @@ def test_sig_mismatch_allows_non_unit_punctuation_on_shape_reuse_only():
     assert sg.sig_mismatch(sg.answer_sig("Return null"), "Return []", exact=False) is None
     assert sg.sig_mismatch(sg.answer_sig("Return null"), "Return []", exact=True) is not None
     assert sg.sig_mismatch(sg.answer_sig("28-29 digits"), "~15-17 digits", exact=False) is None
+    # Per-edge unit strictness: 15% -> ~20% keeps trailing % while allowing non-unit leading ~.
+    assert sg.sig_mismatch(sg.answer_sig("15%"), "~20%", exact=False) is None
+    assert sg.sig_mismatch(sg.answer_sig("15%"), "20", exact=False) is not None
     # Currency and unit markers remain strictly enforced even on shape reuse.
     assert sg.sig_mismatch(sg.answer_sig("£51.77"), "51.77", exact=False) is not None
     assert sg.sig_mismatch(sg.answer_sig("$100"), "100", exact=False) is not None

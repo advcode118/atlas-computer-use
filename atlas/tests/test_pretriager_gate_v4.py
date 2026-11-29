@@ -595,6 +595,16 @@ def test_negative_controls_reject_ambiguous_workflow_and_decimal_extensions():
         }
         assert grade.grade_item(spec, unchanged) is False
         changed = {**unchanged, "side_effects": [{"kind": "dom_change", "url": spec["start_url"]}]}
+        if truth.get("input_value_contains") is not None:
+            # Cookie-only side effect or stale input value must fail.
+            cookie_only = {
+                **unchanged,
+                "side_effects": [{"kind": "cookie_change", "names": ["_ga"]}],
+                "evidence": {"final_inputs": [["Label", "3"]]},
+            }
+            assert grade.grade_item(spec, cookie_only) is False
+            assert grade.grade_item(spec, changed) is False
+            changed["evidence"] = {"final_inputs": [["Label", truth["input_value_contains"]]]}
         assert grade.grade_item(spec, changed) is True
 
     ark = by_id["av_mutate_ark_increment_once"]
@@ -603,5 +613,6 @@ def test_negative_controls_reject_ambiguous_workflow_and_decimal_extensions():
         "output": "4/5",
         "final_text": ark["truth"]["text_contains"][0],
         "side_effects": [{"kind": "dom_change", "url": ark["start_url"]}],
+        "evidence": {"final_inputs": [["Label", "4"]]},
     }
     assert grade.grade_item(ark, ambiguous) is False

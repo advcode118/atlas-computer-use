@@ -559,7 +559,9 @@
       "text_contains": [
         "A field that allows user input of numeric values."
       ],
-      "require_side_effects": true
+      "require_side_effects": true,
+      "input_value_contains": "4",
+      "require_dom_change": true
     },
     "allow_mutation_retry": false,
     "verification": {
@@ -1251,7 +1253,9 @@
           "text_contains": [
             "A field that allows user input of numeric values."
           ],
-          "require_side_effects": true
+          "require_side_effects": true,
+          "input_value_contains": "4",
+          "require_dom_change": true
         },
         "effect_class": "session_write",
         "start_url": "https://ark-ui.com/docs/components/number-input",
@@ -1265,7 +1269,8 @@
           "accept": [
             "4"
           ],
-          "max_chars": 1
+          "max_chars": 1,
+          "input_value_contains": "4"
         },
         "effect_class": "read_only",
         "start_url": "https://ark-ui.com/docs/components/number-input",
@@ -1283,7 +1288,9 @@
           "text_contains": [
             "A field that allows user input of numeric values."
           ],
-          "require_side_effects": true
+          "require_side_effects": true,
+          "input_value_contains": "5",
+          "require_dom_change": true
         },
         "effect_class": "session_write",
         "start_url": "https://ark-ui.com/docs/components/number-input",
@@ -1321,7 +1328,9 @@
           "text_contains": [
             "A field that allows user input of numeric values."
           ],
-          "require_side_effects": true
+          "require_side_effects": true,
+          "input_value_contains": "4",
+          "require_dom_change": true
         },
         "effect_class": "session_write",
         "start_url": "https://ark-ui.com/docs/components/number-input",
@@ -1339,7 +1348,9 @@
           "text_contains": [
             "A field that allows user input of numeric values."
           ],
-          "require_side_effects": true
+          "require_side_effects": true,
+          "input_value_contains": "3",
+          "require_dom_change": true
         },
         "effect_class": "session_write",
         "start_url": "https://ark-ui.com/docs/components/number-input",
@@ -1353,7 +1364,8 @@
           "accept": [
             "3"
           ],
-          "max_chars": 1
+          "max_chars": 1,
+          "input_value_contains": "3"
         },
         "effect_class": "read_only",
         "start_url": "https://ark-ui.com/docs/components/number-input",
@@ -1382,7 +1394,7 @@
       {
         "id": "cw_radix_select_password",
         "kind": "mutate",
-        "task": "In the shared browser session, open the Radix Tabs page, click the Password tab in the first demo, and return only the exact first sentence of the visible tab panel.",
+        "task": "In the shared browser session, open the Radix Tabs page, click the Password tab in the first demo, and return only the exact introductory paragraph of the visible tab panel.",
         "truth": {
           "accept": [
             "Change your password here. After saving, you'll be logged out."
@@ -1400,7 +1412,7 @@
       {
         "id": "cw_radix_reread_password",
         "kind": "extract_value",
-        "task": "In the same browser session, without reloading or navigating away, return only the exact first sentence of the current visible tab panel in the first demo.",
+        "task": "In the same browser session, without reloading or navigating away, return only the exact introductory paragraph of the current visible tab panel in the first demo.",
         "truth": {
           "accept": [
             "Change your password here. After saving, you'll be logged out."
@@ -1414,7 +1426,7 @@
       {
         "id": "cw_radix_select_account",
         "kind": "mutate",
-        "task": "In the same browser session, click the Account tab in the same first demo and return only the exact first sentence of the replacement visible tab panel.",
+        "task": "In the same browser session, click the Account tab in the same first demo and return only the exact introductory paragraph of the replacement visible tab panel.",
         "truth": {
           "accept": [
             "Make changes to your account here. Click save when you're done."
@@ -1444,7 +1456,7 @@
     "kind": "mutate",
     "site": "www.radix-ui.com",
     "start_url": "https://www.radix-ui.com/primitives/docs/components/tabs",
-    "task": "In the first Radix Tabs demo, click the Password tab and return only the exact first sentence of the visible tab panel.",
+    "task": "In the first Radix Tabs demo, click the Password tab and return only the exact introductory paragraph of the visible tab panel.",
     "effect_class": "session_write",
     "truth": {
       "accept": [
