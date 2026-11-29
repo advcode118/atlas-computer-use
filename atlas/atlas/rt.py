@@ -1539,6 +1539,15 @@ def run_in_browser(browser, run, session_ctx=None, session_page=None, keep_open=
                 mutations.append({"kind": "dom_change", "url": page.url})
             if mutations:
                 out["mutations"] = mutations
+            # Did this run change observable page state? scriptgen uses it to tell a mutating step that failed
+            # before acting (safe to repair once) from one that already acted (never re-run). complete=False means
+            # the state could not be compared, which callers must treat as "may have changed".
+            out["state_probe"] = {
+                "complete": bool(initial_captured["done"] and after_text is not None),
+                "dom_changed": bool(after_text is not None and (after_text != before_text
+                                                                or after_controls != before_controls)),
+                "url_changed": bool(before_url and after_url and after_url != before_url),
+            }
             dls = _dl_finish()
             if dls:
                 out["downloads"] = dls

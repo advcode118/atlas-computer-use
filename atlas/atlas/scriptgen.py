@@ -829,6 +829,27 @@ def _grounded(v: str, res: dict, page: str, dl: set[str]) -> bool:
     return f in page or f == fold(res.get("final_title")) or f in dl or f in hrefs
 
 
+def observed_state_change(res: dict | None) -> bool:
+    """True unless the run proves it changed nothing: no DOM/control/URL change in the runtime's state probe and
+    no non-GET request. A missing or incomplete probe (crashed run, legacy executor) counts as a change, so a
+    mutating step is only re-run when the browser shows it never acted. Cookie and storage writes are not
+    evidence: docs sites set theme/analytics keys on load, and a real UI mutation also changes the DOM."""
+    if not isinstance(res, dict):
+        return True
+    probe = res.get("state_probe")
+    if not isinstance(probe, dict) or not probe.get("complete"):
+        return True
+    if probe.get("dom_changed") or probe.get("url_changed"):
+        return True
+    if any(isinstance(m, dict) and m.get("kind") == "dom_change" for m in res.get("mutations") or []):
+        return True
+    for r in res.get("requests") or []:
+        method = r[0] if isinstance(r, (list, tuple)) and r else (r.get("method") if isinstance(r, dict) else None)
+        if str(method or "GET").upper() not in ("GET", "HEAD", "OPTIONS"):
+            return True
+    return False
+
+
 def grounding(res: dict, site: str, spec: contract.StepSpec | None = None) -> str | None:
     """Code checks that need no model. Returns a failure reason or None.
     A single answer must be verbatim on the final page (or be its title, a link href, or a value Atlas measured
@@ -2241,7 +2262,16 @@ def solve_script(task: dict, model: str, max_writes: int = 3, verify_model: str 
         timing[phase] = round(timing.get(phase, 0.0) + r["latency_s"], 3)
 
     pending_runs: list[Future] = []  # speculative browser runs; any other run waits for them (one browser at a time)
-    mutation_executed = [False]
+    mutation_executed = [False]  # a mutating run showed (or could not rule out) a state change
+    mutation_retries = [0]  # repairs allowed after a mutating run that provably changed nothing (max 1)
+
+    def mutation_refuses_retry():
+        """A mutating step may be re-run once, and only when no run so far changed observable state."""
+        if mutation_executed[0] or mutation_retries[0] >= 1:
+            return True
+        mutation_retries[0] += 1
+        out["errors"].append("mutating step failed before any observed state change; allowing one repair")
+        return False
 
     def run(path, params=None, fut=None):
         t = time.perf_counter()
@@ -2250,8 +2280,6 @@ def solve_script(task: dict, model: str, max_writes: int = 3, verify_model: str 
                 with contextlib.suppress(Exception):
                     f.result()
         pending_runs.clear()
-        if mutation_no_retry:
-            mutation_executed[0] = True
         try:
             if fut:
                 res = fut.result()
@@ -2266,6 +2294,8 @@ def solve_script(task: dict, model: str, max_writes: int = 3, verify_model: str 
             res = {"answer": None, "error": f"{type(e).__name__}: {e}", "final_url": start or "",
                    "final_text": "", "full_text": "", "final_links": [], "requests": [], "evidence": [],
                    "downloads": [], "run_s": 0.0}
+        if mutation_no_retry and observed_state_change(res):
+            mutation_executed[0] = True
         res["answer"] = clean_answer(res.get("answer"))
         tick("exec", t)  # for a speculative run: only the time still spent waiting for it
         timing["browser_run"] = round(timing.get("browser_run", 0.0) + (res.get("run_s") or 0.0), 3)
@@ -2658,8 +2688,11 @@ def solve_script(task: dict, model: str, max_writes: int = 3, verify_model: str 
         why = grounding(res, site, spec)
         if mutation_no_retry and why is not None:
             out["errors"].append(f"shot {shot}: {why}")
-            out["errors"].append("mutating step already executed in the browser; refusing retry (allow_mutation_retry=False)")
-            return "stop", ""
+            if mutation_refuses_retry():
+                out["errors"].append("mutating step already executed in the browser; refusing retry (allow_mutation_retry=False)")
+                return "stop", ""
+            return "fail", (f"\n\nYour previous code failed before changing anything on the page: {why}\n"
+                            f"What the script saw at the end:\n{observe_text(res, 4000)}\nWrite corrected code.")
         if "SIGN_IN_REQUIRED" in str(res.get("error") or ""):
             out["errors"].append(f"shot {shot}: needs a signed-in state; map and run with auth_state (no repair)")
             out["needs_sign_in"] = True
@@ -2719,8 +2752,12 @@ def solve_script(task: dict, model: str, max_writes: int = 3, verify_model: str 
                 return "accept", accept(res, None, entry, {**fixed, **params}, finalize=finalize)
             why = f"verifier: {vj.get('reason', 'fail')}. Next: {vj.get('next', '')}"
         if mutation_no_retry:
-            out["errors"].append("mutating step already executed in the browser; refusing retry (allow_mutation_retry=False)")
-            return "stop", ""
+            out["errors"].append(f"shot {shot}: {why}")
+            if mutation_refuses_retry():
+                out["errors"].append("mutating step already executed in the browser; refusing retry (allow_mutation_retry=False)")
+                return "stop", ""
+            return "fail", (f"\n\nYour previous code:\n{code}\nIt did not finish the task: {why}\n"
+                            f"What the script saw at the end:\n{observe_text(res, 4000)}\nWrite corrected code.")
         out["errors"].append(f"shot {shot}: {why}")
         return "fail", (f"\n\nYour previous code:\n{code}\nIt did not finish the task: {why}\n"
                         f"What the script saw at the end:\n{observe_text(res, 4000)}\nWrite corrected code.")

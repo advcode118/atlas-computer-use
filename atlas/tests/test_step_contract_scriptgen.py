@@ -1292,3 +1292,67 @@ def test_shape_reuse_indexes_child_with_child_answer_signature(monkeypatch, tmp_
     assert child_ix is not None
     assert sg.sig_mismatch(child_ix["answer_sig"], "true", exact=True) is None
     assert sg.sig_mismatch(child_ix["answer_sig"], parent_url, exact=True) is not None
+
+
+NO_CHANGE = {"complete": True, "dom_changed": False, "url_changed": False}
+MUT_TASK = {"task": "Add one pencil to the cart", "site": "example.test", "start_url": "https://example.test/",
+            "id": "mut-probe", "task_kind": "mutate", "effect_class": "session_write", "allow_mutation_retry": False}
+
+
+def test_mutating_step_that_changed_nothing_gets_one_repair(monkeypatch):
+    failed = run_res(answer=None, error="TimeoutError: heading not found", final_text="nothing",
+                     state_probe=NO_CHANGE, mutations=[{"kind": "cookie_change", "names": ["theme"]}])
+    calls, runs = install_writer_run(monkeypatch, [failed, run_res()])
+    out = sg.solve_script(MUT_TASK, "model", max_writes=3, reuse=False)
+    assert len(runs) == len(calls["write"]) == 2
+    assert out["verified"] is True
+    assert any("failed before any observed state change" in e for e in out["errors"])
+
+
+def test_mutating_step_never_gets_a_second_no_change_repair(monkeypatch):
+    failed = run_res(answer=None, error="TimeoutError: heading not found", final_text="nothing",
+                     state_probe=NO_CHANGE)
+    calls, runs = install_writer_run(monkeypatch, [failed, failed, run_res()])
+    out = sg.solve_script(MUT_TASK, "model", max_writes=3, reuse=False)
+    assert len(runs) == 2
+    assert out["verified"] is False
+    assert "mutating step already executed in the browser; refusing retry" in out["errors"][-1]
+
+
+@pytest.mark.parametrize("evidence", [
+    {"state_probe": {**NO_CHANGE, "dom_changed": True}},
+    {"state_probe": {**NO_CHANGE, "url_changed": True}},
+    {"state_probe": NO_CHANGE, "mutations": [{"kind": "dom_change", "url": "https://example.test/"}]},
+    {"state_probe": NO_CHANGE, "requests": [["POST", "https://example.test/cart", False, False]]},
+    {"state_probe": {**NO_CHANGE, "complete": False}},
+    {},  # no probe at all: a crashed or legacy run may have acted
+])
+def test_mutating_step_with_state_change_evidence_is_never_rerun(monkeypatch, evidence):
+    failed = run_res(answer=None, error="RuntimeError: confirmation missing", final_text="nothing", **evidence)
+    calls, runs = install_writer_run(monkeypatch, [failed, run_res()])
+    out = sg.solve_script(MUT_TASK, "model", max_writes=3, reuse=False)
+    assert len(runs) == len(calls["write"]) == 1
+    assert out["verified"] is False
+    assert "mutating step already executed in the browser; refusing retry" in out["errors"][-1]
+
+
+def test_mutating_verifier_rejection_without_change_gets_one_repair(monkeypatch):
+    calls, runs = install_writer_run(
+        monkeypatch, [run_res(state_probe=NO_CHANGE), run_res()],
+        verifier_payloads=[{"verdict": "fail", "reason": "never clicked", "next": "click it"},
+                           {"verdict": "pass", "answer_span": "ready", "reason": "grounded"}])
+    out = sg.solve_script(MUT_TASK, "model", max_writes=3, reuse=False)
+    assert len(runs) == 2
+    assert out["verified"] is True
+
+
+def test_observed_state_change_rules():
+    assert sg.observed_state_change(None) is True
+    assert sg.observed_state_change({}) is True
+    assert sg.observed_state_change({"state_probe": NO_CHANGE}) is False
+    assert sg.observed_state_change({"state_probe": NO_CHANGE,
+                                     "requests": [["GET", "https://x/", True, False]]}) is False
+    assert sg.observed_state_change({"state_probe": NO_CHANGE,
+                                     "mutations": [{"kind": "storage_change", "keys": ["k"]}]}) is False
+    assert sg.observed_state_change({"state_probe": NO_CHANGE,
+                                     "requests": [{"method": "PUT", "url": "https://x/"}]}) is True
