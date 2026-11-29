@@ -1042,14 +1042,15 @@ def _matches_start_url(url: str, start_url: str) -> bool:
 
 
 def _exempt_word_table_tokens(text: str) -> set[str]:
-    """Words exempted only because this literal contains a >=3-word ordinal or cardinal lookup table."""
+    """Words exempted only when the literal itself is a pure >=3-word ordinal or cardinal lookup table."""
     toks = set(re.findall(r"[a-z]+", text.casefold()))
-    exempt = set()
-    if len(toks & _ORDINAL_WORDS) >= 3:
-        exempt |= _ORDINAL_WORDS
-    if len(toks & _CARDINAL_WORDS) >= 3:
-        exempt |= _CARDINAL_WORDS
-    return exempt
+    if len(toks) < 3:
+        return set()
+    if toks <= _ORDINAL_WORDS:
+        return _ORDINAL_WORDS
+    if toks <= _CARDINAL_WORDS:
+        return _CARDINAL_WORDS
+    return set()
 
 
 def slot_literals(code: str, params: dict | None, start_url: str | None = None) -> list[str]:
@@ -1430,9 +1431,9 @@ def _contract_prompt(spec: contract.StepSpec, verifier: bool = False) -> str:
              "when they accurately match the page.") if verifier else
             ("Contract task kind extract_records: return a list[dict] (JSON list of objects) matching schema "
              f"{schema}. Copy every string value verbatim from the page or an element's href attribute; never "
-             "compute, invent or complete values. For HTML tables, read data rows from tbody (skipping header "
-             "rows with <th>); if a row-count or table check fails, include the observed table headers and row "
-             "counts in the RuntimeError message."))
+             "compute, invent or complete values. For HTML tables, read data rows from tbody (skipping thead or "
+             "column-header rows, not data rows using <th scope='row'>); if a row-count or table check fails, "
+             "include the observed table headers and row counts in the RuntimeError message."))
     elif spec.task_kind == "navigate":
         lines.append(
             "Contract task kind navigate: verify that the final URL and page are the target requested by the "
@@ -2284,7 +2285,9 @@ def solve_script(task: dict, model: str, max_writes: int = 3, verify_model: str 
         out["errors"].append(policy_err)
         return done()
 
-    def accept(res, how, entry=None, params=None, finalize=True, index=True):
+    _RAW_UNSET = object()
+
+    def accept(res, how, entry=None, params=None, finalize=True, index=True, raw_answer=_RAW_UNSET):
         t = time.perf_counter()
         out.update(answer=res["answer"], ok_run=True, verified=True, reuse=how)
         if res.get("drift"):
@@ -2301,7 +2304,24 @@ def solve_script(task: dict, model: str, max_writes: int = 3, verify_model: str 
                     expected["expected_code_sha"] = entry["shape_code_sha"]
                 if "shape_map_version" in entry:
                     expected["expected_map_version"] = entry["shape_map_version"]
-                accepted_sig = answer_contract_sig(entry.get("answer_sig") or {}, res)
+                parent_sig = entry.get("answer_sig") or {}
+                if how in ("shape", "intent", "patched"):
+                    base_sig = answer_sig(res["answer"])
+                    if raw_answer is not _RAW_UNSET:
+                        base_sig["fix"] = answer_fix(raw_answer, res["answer"])
+                    elif "fix" in parent_sig:
+                        base_sig["fix"] = parent_sig["fix"]
+                    if base_sig.get("records"):
+                        for bound_k in ("min_count", "max_count"):
+                            if bound_k in parent_sig:
+                                base_sig[bound_k] = parent_sig[bound_k]
+                    if parent_sig.get("requires_evidence"):
+                        base_sig["requires_evidence"] = True
+                    if parent_sig.get("computation_op"):
+                        base_sig["computation_op"] = parent_sig["computation_op"]
+                else:
+                    base_sig = dict(parent_sig)
+                accepted_sig = answer_contract_sig(base_sig, res)
                 accepted_sig["_start_url"] = start or ""
                 indexed = store.index_task(site, task["task"], entry["key"], params or {}, accepted_sig, **expected)
                 if indexed is False:
@@ -2403,7 +2423,8 @@ def solve_script(task: dict, model: str, max_writes: int = 3, verify_model: str 
                 slots = orig_slots
                 same_values = all(fold(params.get(k)) == fold(v) for k, v in slots.items())
                 tier = ("intent" if same_values else "shape") if mode == "reword" else "intent_host"
-                return accept(res, tier, entry, params)
+                raw_copy = dict(raw) if isinstance(raw, dict) else raw
+                return accept(res, tier, entry, params, raw_answer=raw_copy)
             why = bad or f"verifier: {vj.get('reason', 'fail')}. Next: {vj.get('next', '')}"
         store.shape_used(site, entry["key"], False)
         out["errors"].append(f"intent {entry['key']} refused: {why}")
@@ -2570,6 +2591,7 @@ def solve_script(task: dict, model: str, max_writes: int = 3, verify_model: str 
                     use = spec_run[2] if same else None
                 res = run(hit["path"], params, use)
                 out["scripts"].append(hit["path"])
+                raw = dict(res["answer"]) if isinstance(res.get("answer"), dict) else res.get("answer")
                 why = reuse_check(res, site, m, hit, exact=False, verifier_next=True, spec=spec)
                 if why is None:  # this slot value was never verified: the verifier checks this run
                     vj = _verify(task, res, verify_model or model, spend, out, "shape")
@@ -2581,7 +2603,7 @@ def solve_script(task: dict, model: str, max_writes: int = 3, verify_model: str 
                         if spec_write is not None:
                             out["spec"]["write_used"] = False
                             _charge_late(spec_write, out, spend)
-                        return accept(res, "shape", hit, params)
+                        return accept(res, "shape", hit, params, raw_answer=raw)
                     why = bad or f"verifier: {vj.get('reason', 'fail')}. Next: {vj.get('next', '')}"
                 store.shape_used(site, hit["key"], False)
                 out["errors"].append(f"shape {hit['key']} refused: {why}")
@@ -2662,10 +2684,17 @@ def solve_script(task: dict, model: str, max_writes: int = 3, verify_model: str 
                     s["key"]: s for s in (store.shapes_for(site) or [])
                     if isinstance(s, dict) and s.get("key")
                 }
-                prev = existing.get(store.shape_key(shape, tmpl, params))
-                if prev and " ".join(str(prev.get("example_task") or "").lower().split()) != " ".join(task["task"].lower().split()):
-                    tag = hashlib.sha1(task["task"].lower().encode("utf-8")).hexdigest()[:6]
-                    shape = f"{shape[:228]} [{tag}]"
+                task_norm = " ".join(task["task"].lower().split())
+                base_shape = shape
+                attempt_n = 0
+                while True:
+                    prev = existing.get(store.shape_key(shape, tmpl, params))
+                    if not prev or " ".join(str(prev.get("example_task") or "").lower().split()) == task_norm:
+                        break
+                    attempt_n += 1
+                    salt = task_norm if attempt_n == 1 else f"{task_norm}#{attempt_n}"
+                    tag = hashlib.sha1(salt.encode("utf-8")).hexdigest()[:10]
+                    shape = f"{base_shape[:224]} [{tag}]"
                 fp = drift.entry_fingerprint(code, start)  # entry page skeleton, for later preflight
                 k = store.save_shape(site, shape, tmpl, params, str(path), sig, task["task"], fixed,
                                      fingerprint=fp, live_verified=not m,

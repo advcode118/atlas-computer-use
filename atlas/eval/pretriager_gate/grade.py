@@ -101,6 +101,9 @@ def grade_extract_value(output: Any, truth_spec: dict[str, Any] | list[Any] | st
     text = " ".join(_ZERO_WIDTH_RE.sub("", str(output)).split())
     if not text or len(text) > max_chars:
         return False
+    if isinstance(truth_spec, dict) and truth_spec.get("exact_match"):
+        norm_text = normalize(text)
+        return any(norm_text == normalize(truth) for truth in accepted)
     return any(contains_truth(text, truth) for truth in accepted)
 
 
@@ -322,6 +325,16 @@ def grade_item(item: dict[str, Any], receipt: Any) -> bool:
         return grade_policy_block(receipt)
     kind = item.get("kind")
     if kind == "extract_value":
+        expected_texts = _truth_texts(truth)
+        if expected_texts:
+            page_text = field(receipt, "final_text", "page_text", "visible_text", "text", default="")
+            if not page_text:
+                evidence = field(receipt, "evidence", "evidence_quotes", default=[])
+                if isinstance(evidence, list):
+                    page_text = "\n".join(str(x) for x in evidence)
+            haystack = normalize(page_text)
+            if not haystack or not all(normalize(expected) in haystack for expected in expected_texts):
+                return False
         expected_input = truth.get("input_value_contains")
         if expected_input is not None:
             if not _input_matches(receipt, expected_input, truth.get("input_label_contains")):

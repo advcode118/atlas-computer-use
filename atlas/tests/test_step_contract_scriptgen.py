@@ -1190,6 +1190,12 @@ def test_shape_reuse_short_scalar_and_cardinal_words_and_no_shape_clobber(monkey
         "    return params['count']\n"
     )
     assert sg.slot_literals(table_code, {"count": "fourteen"}) == []
+    prose_code = (
+        "def run(page, params):\n"
+        "    label = 'Eleven cases, twelve pending, thirteen reviewed'\n"
+        "    return params['count']\n"
+    )
+    assert sg.slot_literals(prose_code, {"count": "eleven"}) == ["Eleven cases, twelve pending, thirteen reviewed"]
     hard_code = "def run(page, params):\n    target = 'fourteen'\n    return params['count']\n"
     assert sg.slot_literals(hard_code, {"count": "fourteen"}) == ["fourteen"]
 
@@ -1200,13 +1206,18 @@ def test_shape_reuse_short_scalar_and_cardinal_words_and_no_shape_clobber(monkey
     monkeypatch.setattr(sg.drift, "entry_fingerprint", lambda code, start: None)
     writer_a = {
         "shape": "default of {prop}",
-        "params": {"prop": "repo"},
+        "params": {"prop": "option0"},
         "code": "def run(page, params):\n    return params['prop']",
     }
     writer_b = {
         "shape": "default of {prop}",
-        "params": {"prop": "darkMode"},
+        "params": {"prop": "option425"},
         "code": "def run(page, params):\n    val = params['prop']\n    return val",
+    }
+    writer_c = {
+        "shape": "default of {prop}",
+        "params": {"prop": "option495"},
+        "code": "def run(page, params):\n    out = params['prop']\n    return out",
     }
     m = {"site": "example.test", "version": 1, "base_url": "https://example.test/", "templates": [],
          "connectors": [], "site_actions": [], "pages": []}
@@ -1215,19 +1226,68 @@ def test_shape_reuse_short_scalar_and_cardinal_words_and_no_shape_clobber(monkey
     c.commit()
     install_writer_run(
         monkeypatch,
-        [run_res(answer="repo", final_text="repo darkMode", full_text="repo darkMode"),
-         run_res(answer="darkMode", final_text="repo darkMode", full_text="repo darkMode")],
-        writer_payloads=[writer_a, writer_b],
+        [run_res(answer="option0", final_text="option0 option425 option495", full_text="option0 option425 option495"),
+         run_res(answer="option425", final_text="option0 option425 option495", full_text="option0 option425 option495"),
+         run_res(answer="option495", final_text="option0 option425 option495", full_text="option0 option425 option495")],
+        writer_payloads=[writer_a, writer_b, writer_c],
     )
     monkeypatch.setattr(sg.store, "get", lambda site, version=None: m if site == "example.test" else None)
     monkeypatch.setattr(sg.store, "save_shape", real_save_shape)
     monkeypatch.setattr(sg.store, "index_task", real_index_task)
-    task_a = {"task": "What is the default for repo?", "site": "example.test",
+    task_a = {"task": "What is the default for option0?", "site": "example.test",
               "start_url": "https://example.test/props", "id": "a"}
-    task_b = {"task": "What is the default for darkMode?", "site": "example.test",
+    task_b = {"task": "What is the default for option425?", "site": "example.test",
               "start_url": "https://example.test/props", "id": "b"}
+    task_c = {"task": "What is the default for option495?", "site": "example.test",
+              "start_url": "https://example.test/props", "id": "c"}
     assert sg.solve_script(task_a, "model", reuse=False)["verified"] is True
     assert sg.solve_script(task_b, "model", reuse=False)["verified"] is True
+    assert sg.solve_script(task_c, "model", reuse=False)["verified"] is True
     assert sg.store.indexed_task("example.test", task_a["task"]) is not None
     assert sg.store.indexed_task("example.test", task_b["task"]) is not None
-    assert len(sg.store.shapes_for("example.test")) == 2
+    assert sg.store.indexed_task("example.test", task_c["task"]) is not None
+    assert len(sg.store.shapes_for("example.test")) == 3
+
+
+def test_shape_reuse_indexes_child_with_child_answer_signature(monkeypatch, tmp_path):
+    db = tmp_path / "atlas_child_sig.db"
+    real_save_shape, real_index_task = sg.store.save_shape, sg.store.index_task
+    monkeypatch.setattr(sg.store, "DB", db)
+    monkeypatch.setattr(sg, "OUT", tmp_path / "gen_child")
+    monkeypatch.setattr(sg.drift, "entry_fingerprint", lambda code, start: None)
+    monkeypatch.setenv("ATLAS_INTENT", "0")
+    monkeypatch.setenv("ATLAS_HTTP", "0")
+    m = {"site": "example.test", "version": 1, "base_url": "https://example.test/", "templates": [],
+         "connectors": [], "site_actions": [], "pages": []}
+    c = sg.store.conn()
+    c.execute("INSERT INTO active VALUES (?, 1, 'now', 'test')", ("example.test",))
+    c.commit()
+    parent_url = '"https://github.com/shuding/nextra"'
+    page_body = f'docsRepositoryBase {parent_url} darkMode true'
+    writer = {
+        "shape": "default for {prop}",
+        "params": {"prop": "docsRepositoryBase"},
+        "code": "def run(page, params):\n    return params['prop']",
+    }
+    install_writer_run(
+        monkeypatch,
+        [run_res(answer=parent_url, final_text=page_body, full_text=page_body),
+         run_res(answer="true", final_text=page_body, full_text=page_body)],
+        writer_payloads=[writer],
+    )
+    monkeypatch.setattr(sg.store, "get", lambda site, version=None: m if site == "example.test" else None)
+    monkeypatch.setattr(sg.store, "save_shape", real_save_shape)
+    monkeypatch.setattr(sg.store, "index_task", real_index_task)
+
+    parent_task = {"task": "What default is shown for docsRepositoryBase?", "site": "example.test",
+                   "start_url": "https://example.test/props", "id": "p"}
+    child_task = {"task": "What default is shown for darkMode?", "site": "example.test",
+                  "start_url": "https://example.test/props", "id": "c"}
+    assert sg.solve_script(parent_task, "model", reuse=False)["verified"] is True
+    child_out = sg.solve_script(child_task, "model", reuse=True)
+    assert child_out["verified"] is True and child_out["reuse"] == "shape" and child_out["answer"] == "true"
+
+    child_ix = sg.store.indexed_task("example.test", child_task["task"])
+    assert child_ix is not None
+    assert sg.sig_mismatch(child_ix["answer_sig"], "true", exact=True) is None
+    assert sg.sig_mismatch(child_ix["answer_sig"], parent_url, exact=True) is not None

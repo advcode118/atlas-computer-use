@@ -619,7 +619,7 @@ def test_workflows_are_stateful_chains_and_mutations_are_observable():
                     value = step["truth"]["input_value_contains"]
                     assert step["truth"]["text_contains"] == [f"Quantity: {value}. Raw: {value}."]
                 else:
-                    assert step["truth"]["text_contains"] == accepted
+                    assert step["truth"]["text_contains"] == [f"View source Overview Projects Account {accepted[0]}"]
 
     mutations = [task for task in TASKS if task["kind"] == "mutate"]
     assert any(
@@ -810,3 +810,36 @@ def test_negative_controls_reject_ambiguous_workflow_and_decimal_extensions():
     assert grade.grade_item(base, wrong_tab) is False
     for wf_id in ("cw_workflow_baseui_projects_account_tab_chain", "cw_workflow_baseui_account_projects_tab_chain"):
         assert grade.grade_item(by_id[wf_id]["steps"][0], wrong_tab) is False
+
+    second_demo_only = {
+        "verified": True,
+        "output": "Milestones and deadlines.",
+        "final_text": (
+            "View source\nOverview\nProjects\nAccount\nWorkspace stats and activity.\n"
+            "letting panels slide in from the correct side.\nOverview\nProjects\nAccount\nMilestones and deadlines."
+        ),
+        "side_effects": [{"kind": "dom_change", "url": base["start_url"]}],
+    }
+    assert grade.grade_item(base, second_demo_only) is False
+    assert grade.grade_item(by_id["cw_workflow_baseui_projects_account_tab_chain"]["steps"][0], second_demo_only) is False
+    assert grade.grade_item(by_id["cw_workflow_baseui_projects_account_tab_chain"]["steps"][1], second_demo_only) is False
+
+    kobalte_reread = by_id["cw_workflow_kobalte_increment_twice_chain"]["steps"][1]
+    stale_controlled = {
+        "verified": True,
+        "output": "41",
+        "final_text": "Quantity: 40. Raw: 40.",
+        "evidence": {"final_inputs": [["Quantity", "41"], ["Quantity", "40"]]},
+    }
+    assert grade.grade_item(kobalte_reread, stale_controlled) is False
+    fresh_controlled = {**stale_controlled, "final_text": "Quantity: 41. Raw: 41."}
+    assert grade.grade_item(kobalte_reread, fresh_controlled) is True
+
+    mdx_parent = by_id["av_mdx_format_default"]
+    mdx_child = by_id["sh_mdx_jsxruntime_default"]
+    assert grade.grade_extract_value("mdx", mdx_parent["truth"]) is True
+    assert grade.grade_extract_value("'mdx'", mdx_parent["truth"]) is True
+    assert grade.grade_extract_value(".mdx", mdx_parent["truth"]) is False
+    assert grade.grade_extract_value("automatic", mdx_child["truth"]) is True
+    assert grade.grade_extract_value("'automatic'", mdx_child["truth"]) is True
+    assert grade.grade_extract_value("!automatic", mdx_child["truth"]) is False

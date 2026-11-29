@@ -225,7 +225,7 @@
     "kind": "extract_value",
     "site": "momentjs.com",
     "start_url": "https://momentjs.com/docs/#/displaying/format/",
-    "task": "In the Moment localized formats table, what example is shown for LT? Return only the example.",
+    "task": "In the Moment Locale aware formats table, what example is shown for LT? Return only the example.",
     "effect_class": "read_only",
     "truth": {
       "accept": [
@@ -276,7 +276,8 @@
         "mdx",
         "'mdx'"
       ],
-      "max_chars": 5
+      "max_chars": 5,
+      "exact_match": true
     },
     "verification": {
       "verified_at": "2026-11-29",
@@ -578,7 +579,7 @@
       ],
       "max_chars": 25,
       "text_contains": [
-        "Milestones and deadlines."
+        "View source Overview Projects Account Milestones and deadlines."
       ],
       "require_side_effects": true,
       "require_dom_change": true
@@ -828,7 +829,7 @@
     "kind": "extract_value",
     "site": "momentjs.com",
     "start_url": "https://momentjs.com/docs/#/displaying/format/",
-    "task": "In the same Moment localized formats table, what example is shown for LTS? Return only the example.",
+    "task": "In the same Moment Locale aware formats table, what example is shown for LTS? Return only the example.",
     "effect_class": "read_only",
     "truth": {
       "accept": [
@@ -881,7 +882,8 @@
         "automatic",
         "'automatic'"
       ],
-      "max_chars": 11
+      "max_chars": 11,
+      "exact_match": true
     },
     "verification": {
       "verified_at": "2026-11-29",
@@ -1214,7 +1216,7 @@
     "kind": "extract_records",
     "site": "momentjs.com",
     "start_url": "https://momentjs.com/docs/#/displaying/format/",
-    "task": "From the Moment localized formats table, return a JSON list of exactly six records, one for each table row. Each record must have exactly the fields input, example, and description, copying the table values as strings.",
+    "task": "From the Moment Locale aware formats table, return a JSON list of exactly six records, one for each table row. Each record must have exactly the fields input, example, and description, copying the table values as strings.",
     "effect_class": "read_only",
     "truth": {
       "fields": [
@@ -1299,7 +1301,7 @@
           ],
           "max_chars": 25,
           "text_contains": [
-            "Milestones and deadlines."
+            "View source Overview Projects Account Milestones and deadlines."
           ],
           "require_side_effects": true,
           "require_dom_change": true
@@ -1316,7 +1318,10 @@
           "accept": [
             "Milestones and deadlines."
           ],
-          "max_chars": 25
+          "max_chars": 25,
+          "text_contains": [
+            "View source Overview Projects Account Milestones and deadlines."
+          ]
         },
         "effect_class": "read_only",
         "start_url": "https://base-ui.com/react/components/tabs",
@@ -1332,7 +1337,7 @@
           ],
           "max_chars": 24,
           "text_contains": [
-            "Profile and preferences."
+            "View source Overview Projects Account Profile and preferences."
           ],
           "require_side_effects": true,
           "require_dom_change": true
@@ -1371,7 +1376,7 @@
           ],
           "max_chars": 24,
           "text_contains": [
-            "Profile and preferences."
+            "View source Overview Projects Account Profile and preferences."
           ],
           "require_side_effects": true,
           "require_dom_change": true
@@ -1390,7 +1395,7 @@
           ],
           "max_chars": 25,
           "text_contains": [
-            "Milestones and deadlines."
+            "View source Overview Projects Account Milestones and deadlines."
           ],
           "require_side_effects": true,
           "require_dom_change": true
@@ -1407,7 +1412,10 @@
           "accept": [
             "Milestones and deadlines."
           ],
-          "max_chars": 25
+          "max_chars": 25,
+          "text_contains": [
+            "View source Overview Projects Account Milestones and deadlines."
+          ]
         },
         "effect_class": "read_only",
         "start_url": "https://base-ui.com/react/components/tabs",
@@ -1463,6 +1471,9 @@
             "41"
           ],
           "max_chars": 2,
+          "text_contains": [
+            "Quantity: 41. Raw: 41."
+          ],
           "input_value_contains": "41",
           "input_label_contains": "Quantity"
         },
