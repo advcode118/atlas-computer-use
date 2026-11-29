@@ -6,6 +6,8 @@ import os
 import shutil
 import subprocess
 import sys
+import threading
+import time
 from pathlib import Path
 from types import SimpleNamespace
 
@@ -17,6 +19,19 @@ if str(TRIAGER_DIR) not in sys.path:
 
 import run_triager_eval as runner  # noqa: E402
 from triager_grader import canonical_sha256_file, grade_run  # noqa: E402
+
+# Task ids come from the loaded locked suite at test time, never from hard-coded names.
+SUITE = runner.load_locked_suite()
+
+
+def first_task(tier: str) -> dict:
+    return next(task for task in SUITE["tasks"] if task["tier"] == tier)
+
+
+SMALL_ID = first_task("small")["id"]
+MEDIUM_ID = first_task("medium")["id"]
+FIXTURE_HOST = "example.test"
+FIXED_REVISION = {"commit": "0" * 40, "dirty": False, "dirty_sha256": None}
 
 
 def copy_locked_files(destination: Path) -> None:
@@ -31,7 +46,7 @@ def test_lock_check_uses_independent_pins_and_refuses_tampered_copy(tmp_path: Pa
 
     copy_locked_files(tmp_path)
     artifacts = runner.load_verified_artifacts(tmp_path)
-    assert artifacts["suite"]["suite_id"] == "triager_eval_v1"
+    assert artifacts["suite"]["suite_id"] == SUITE["suite_id"]
     assert artifacts["grader"].__name__ == "triager_grader_trusted"
     assert callable(artifacts["grader"].grade_run)
 
@@ -49,7 +64,7 @@ def test_lock_check_uses_independent_pins_and_refuses_tampered_copy(tmp_path: Pa
 
 
 def test_live_mode_rejects_alternate_suite_or_manifest_paths(tmp_path: Path):
-    args = parse_args(tmp_path, "S1_books_price_diff", dry_run=False)
+    args = parse_args(tmp_path, SMALL_ID, dry_run=False)
     args.suite_dir = str(tmp_path / "elsewhere")
     with pytest.raises(RuntimeError, match="live mode does not accept alternate"):
         runner.run_evaluation(args)
@@ -67,27 +82,34 @@ def git(repo: Path, *args: str) -> str:
     return proc.stdout.strip()
 
 
-def test_seeding_uses_only_pinned_git_blobs(tmp_path: Path):
-    repo = tmp_path / "repo"
-    source = runner.REPO_ROOT / "atlas" / "maps" / "books.toscrape.com" / "v1.json"
-    tracked = repo / "atlas" / "maps" / "books.toscrape.com"
-    tracked.mkdir(parents=True)
-    shutil.copy2(source, tracked / "v1.json")
-    subprocess.run(["git", "init", "-q"], cwd=repo, check=True)
-    subprocess.run(["git", "add", "atlas/maps/books.toscrape.com/v1.json"], cwd=repo, check=True)
+def commit_all(repo: Path, message: str) -> str:
+    subprocess.run(["git", "add", "-A"], cwd=repo, check=True)
     subprocess.run(
-        ["git", "-c", "user.name=Triager Test", "-c", "user.email=triager@example.invalid", "commit", "-qm", "seed"],
+        ["git", "-c", "user.name=Triager Test", "-c", "user.email=triager@example.invalid", "commit", "-qm", message],
         cwd=repo,
         check=True,
     )
-    commit = git(repo, "rev-parse", "HEAD")
+    return git(repo, "rev-parse", "HEAD")
 
-    tampered = json.loads((tracked / "v1.json").read_text(encoding="utf-8"))
+
+def invented_map(host: str) -> dict:
+    return {"site": host, "base_url": f"https://{host}/", "templates": [], "connectors": []}
+
+
+def test_seeding_uses_only_pinned_git_blobs(tmp_path: Path):
+    repo = tmp_path / "repo"
+    tracked = repo / "atlas" / "maps" / FIXTURE_HOST
+    tracked.mkdir(parents=True)
+    (tracked / "v1.json").write_text(json.dumps(invented_map(FIXTURE_HOST)), encoding="utf-8")
+    subprocess.run(["git", "init", "-q"], cwd=repo, check=True)
+    commit = commit_all(repo, "seed")
+
+    tampered = invented_map(FIXTURE_HOST)
     tampered["working_tree_sentinel"] = "must not seed"
     (tracked / "v1.json").write_text(json.dumps(tampered), encoding="utf-8")
-    untracked = repo / "atlas" / "maps" / "untracked.example"
+    untracked = repo / "atlas" / "maps" / "untracked.example.test"
     untracked.mkdir(parents=True)
-    shutil.copy2(source, untracked / "v1.json")
+    (untracked / "v1.json").write_text(json.dumps(invented_map("untracked.example.test")), encoding="utf-8")
 
     paths = runner.make_run_paths(tmp_path / "isolated")
     with runner.isolated_atlas_environment(
@@ -102,10 +124,10 @@ def test_seeding_uses_only_pinned_git_blobs(tmp_path: Path):
 
         assert info["sites"] == 1
         assert info["baseline_commit"] == commit
-        assert info["active"] == {"books.toscrape.com": 1}
-        assert store.active_version("books.toscrape.com") == 1
-        assert store.active_version("untracked.example") is None
-        assert "working_tree_sentinel" not in json.dumps(store.get("books.toscrape.com"))
+        assert info["active"] == {FIXTURE_HOST: 1}
+        assert store.active_version(FIXTURE_HOST) == 1
+        assert store.active_version("untracked.example.test") is None
+        assert "working_tree_sentinel" not in json.dumps(store.get(FIXTURE_HOST))
         assert list(paths["script_cache"].iterdir()) == []
 
 
@@ -131,10 +153,18 @@ def test_claude_ledger_environment_is_isolated_and_restored(tmp_path: Path, monk
     assert os.environ["ATLAS_CLAUDE_CAP_USD"] == "12"
 
 
-def correct_duck_result(task: dict, *, wrong: bool = False) -> SimpleNamespace:
+def wrong_payload(task: dict) -> dict:
+    """The correct payload with its first numeric field moved far from the locked value."""
     payload = runner.fake_answer_payload(task)
-    if wrong:
-        payload["price_diff_gbp"] = 9.99
+    for field, spec in task["checks"].items():
+        if spec["type"] in {"number_close", "int_exact"}:
+            payload[field] = spec["value"] + 1000
+            return payload
+    raise AssertionError(f"{task['id']} has no numeric check to perturb")
+
+
+def correct_duck_result(task: dict, *, wrong: bool = False) -> SimpleNamespace:
+    payload = wrong_payload(task) if wrong else runner.fake_answer_payload(task)
     urls = list(task["live_evidence"]["urls"])
     receipt = {
         "ok": True,
@@ -156,12 +186,12 @@ def correct_duck_result(task: dict, *, wrong: bool = False) -> SimpleNamespace:
 
 
 def test_adapter_output_is_graded_for_correct_and_rejected_for_wrong_answer():
-    suite = runner.load_locked_suite()
-    task = next(item for item in suite["tasks"] if item["id"] == "S1_books_price_diff")
+    task = first_task("small")
+    expected = runner.fake_answer_payload(task)
 
     correct = runner.triager_result_to_run(correct_duck_result(task))
     assert set(correct) == {"status", "result", "receipts", "nav_log", "network_urls", "traces"}
-    assert correct["result"]["price_diff_gbp"] == 1.97
+    assert correct["result"] == expected
     assert correct["traces"][0]["receipt"]["ok"] is True
     correct_grade = grade_run(task, correct)
     assert correct_grade["passed"], correct_grade["reasons"]
@@ -212,6 +242,8 @@ def parse_args(
     dry_run: bool = True,
     leaf_model: str | None = None,
     max_wall_s: float | None = None,
+    triager_models: list[str] | None = None,
+    extra: list[str] | None = None,
 ):
     argv = [
         "--tasks", tasks,
@@ -228,10 +260,14 @@ def parse_args(
         argv.extend(["--leaf-model", leaf_model])
     if max_wall_s is not None:
         argv.extend(["--max-wall-s", str(max_wall_s)])
+    for model in triager_models or []:
+        argv.extend(["--triager-model", model])
+    argv.extend(extra or [])
     return runner.parser().parse_args(argv)
 
 
 def install_fake_seed(monkeypatch) -> list[tuple[str, str]]:
+    """Fake seeding plus a fixed harness revision, so concurrent commits in this checkout cannot flake resumes."""
     calls: list[tuple[str, str]] = []
 
     def fake_seed(repo_root, baseline_commit):
@@ -242,6 +278,7 @@ def install_fake_seed(monkeypatch) -> list[tuple[str, str]]:
         return {"sites": 0, "versions": 0, "active": {}, "source": "test", "baseline_commit": baseline_commit}
 
     monkeypatch.setattr(runner, "seed_isolated_store", fake_seed)
+    monkeypatch.setattr(runner, "harness_revision", lambda repo_root=None: dict(FIXED_REVISION))
     return calls
 
 
@@ -251,7 +288,7 @@ def read_jsonl(path: Path) -> list[dict]:
 
 def test_resume_metadata_store_reuse_and_summary_includes_prior_rows(tmp_path: Path, monkeypatch):
     seed_calls = install_fake_seed(monkeypatch)
-    first = runner.run_evaluation(parse_args(tmp_path, "S1_books_price_diff"))
+    first = runner.run_evaluation(parse_args(tmp_path, SMALL_ID))
     assert first["rows_written_this_invocation"] == 1
     assert first["triager_models"] == ["opus"]
     assert len(seed_calls) == 1
@@ -265,12 +302,14 @@ def test_resume_metadata_store_reuse_and_summary_includes_prior_rows(tmp_path: P
     assert first_lines[0]["grader_sha256"] == runner.EXPECTED_GRADER_SHA256
     assert first_lines[0]["manifest_sha256"] == runner.EXPECTED_MANIFEST_SHA256
     assert first_lines[0]["baseline_commit"] == runner.BASELINE_COMMIT
+    assert first_lines[0]["harness_revision"] == FIXED_REVISION
+    assert first_lines[0]["max_wall_s"] == 300.0
+    assert first_lines[0]["ledger"] == str((tmp_path / "ledger.json").resolve())
+    assert first_lines[0]["claude_ledger"] == str((tmp_path / "claude-ledger.json").resolve())
     original_store_dir = first_lines[0]["store_dirs"]["opus"]
     assert first["store_dirs"]["opus"] == original_store_dir
 
-    second = runner.run_evaluation(
-        parse_args(tmp_path, "S1_books_price_diff,S3_the_internet_dues_sum", resume=True)
-    )
+    second = runner.run_evaluation(parse_args(tmp_path, f"{SMALL_ID},{MEDIUM_ID}", resume=True))
     assert second["rows_written_this_invocation"] == 1
     assert len(seed_calls) == 1, "resume must reuse the original store rather than seeding a fresh one"
     assert second["store_dirs"]["opus"] == original_store_dir
@@ -279,7 +318,7 @@ def test_resume_metadata_store_reuse_and_summary_includes_prior_rows(tmp_path: P
     rows = [row for row in lines if row.get("row_type") != runner.METADATA_ROW_TYPE]
     assert len(lines) == 3
     assert len(rows) == 2
-    assert [row["task_id"] for row in rows] == ["S1_books_price_diff", "S3_the_internet_dues_sum"]
+    assert [row["task_id"] for row in rows] == [SMALL_ID, MEDIUM_ID]
     assert all(row["dry_run"] is True for row in rows)
     model_summary = second["models"]["opus"]
     assert model_summary["tasks_completed"] == 2
@@ -289,13 +328,13 @@ def test_resume_metadata_store_reuse_and_summary_includes_prior_rows(tmp_path: P
 
 def test_resume_refuses_dry_run_rows_for_live_score_and_missing_metadata(tmp_path: Path, monkeypatch):
     install_fake_seed(monkeypatch)
-    runner.run_evaluation(parse_args(tmp_path, "S1_books_price_diff"))
+    runner.run_evaluation(parse_args(tmp_path, SMALL_ID))
     with pytest.raises(RuntimeError, match="run metadata mismatch"):
-        runner.run_evaluation(parse_args(tmp_path, "S1_books_price_diff", resume=True, dry_run=False))
+        runner.run_evaluation(parse_args(tmp_path, SMALL_ID, resume=True, dry_run=False))
 
     legacy = tmp_path / "legacy.jsonl"
-    legacy.write_text(json.dumps({"task_id": "S1_books_price_diff", "triager_model": "opus", "dry_run": True}) + "\n")
-    args = parse_args(tmp_path, "S1_books_price_diff", resume=True)
+    legacy.write_text(json.dumps({"task_id": SMALL_ID, "triager_model": "opus", "dry_run": True}) + "\n")
+    args = parse_args(tmp_path, SMALL_ID, resume=True)
     args.out = str(legacy)
     with pytest.raises(RuntimeError, match="missing trusted run metadata"):
         runner.run_evaluation(args)
@@ -303,13 +342,159 @@ def test_resume_refuses_dry_run_rows_for_live_score_and_missing_metadata(tmp_pat
 
 def test_resume_refuses_tampered_metadata_fields(tmp_path: Path, monkeypatch):
     install_fake_seed(monkeypatch)
-    runner.run_evaluation(parse_args(tmp_path, "S1_books_price_diff"))
+    runner.run_evaluation(parse_args(tmp_path, SMALL_ID))
     path = tmp_path / "results.jsonl"
     lines = read_jsonl(path)
     lines[0]["leaf_model"] = "tampered-leaf"
     path.write_text("".join(json.dumps(line, separators=(",", ":")) + "\n" for line in lines), encoding="utf-8")
     with pytest.raises(RuntimeError, match="leaf_model"):
-        runner.run_evaluation(parse_args(tmp_path, "S1_books_price_diff", resume=True))
+        runner.run_evaluation(parse_args(tmp_path, SMALL_ID, resume=True))
+
+
+@pytest.mark.parametrize(
+    ("field", "resume_kwargs"),
+    [
+        ("max_wall_s", {"max_wall_s": 123.0}),
+        ("ledger", {"extra": ["--ledger", "other-ledger.json"]}),
+        ("cap_usd", {"extra": ["--cap-usd", "5"]}),
+        ("claude_ledger", {"extra": ["--claude-ledger", "other-claude-ledger.json"]}),
+        ("claude_cap_usd", {"extra": ["--claude-cap-usd", "7"]}),
+        ("leaf_model", {"leaf_model": "other-leaf"}),
+        ("triager_models", {"triager_models": ["opus", "sonnet"]}),
+    ],
+)
+def test_resume_identity_rejects_changed_run_settings(tmp_path: Path, monkeypatch, field, resume_kwargs):
+    install_fake_seed(monkeypatch)
+    runner.run_evaluation(parse_args(tmp_path, SMALL_ID))
+    with pytest.raises(RuntimeError, match=f"run metadata mismatch for .*{field}"):
+        runner.run_evaluation(parse_args(tmp_path, SMALL_ID, resume=True, **resume_kwargs))
+
+
+@pytest.mark.parametrize(
+    "changed",
+    [
+        {"commit": "1" * 40},
+        {"dirty": True, "dirty_sha256": "a" * 64},
+    ],
+)
+def test_resume_identity_rejects_changed_harness_revision(tmp_path: Path, monkeypatch, changed):
+    install_fake_seed(monkeypatch)
+    runner.run_evaluation(parse_args(tmp_path, SMALL_ID))
+    monkeypatch.setattr(runner, "harness_revision", lambda repo_root=None: {**FIXED_REVISION, **changed})
+    with pytest.raises(RuntimeError, match="run metadata mismatch for harness_revision"):
+        runner.run_evaluation(parse_args(tmp_path, SMALL_ID, resume=True))
+
+
+def test_harness_revision_tracks_head_and_dirty_harness_paths(tmp_path: Path):
+    repo = tmp_path / "repo"
+    (repo / "atlas" / "atlas").mkdir(parents=True)
+    (repo / "atlas" / "eval" / "triager").mkdir(parents=True)
+    (repo / "atlas" / "atlas" / "engine.py").write_text("x = 1\n", encoding="utf-8")
+    (repo / "atlas" / "eval" / "triager" / "runner.py").write_text("y = 1\n", encoding="utf-8")
+    (repo / "README.md").write_text("outside\n", encoding="utf-8")
+    subprocess.run(["git", "init", "-q"], cwd=repo, check=True)
+    head = commit_all(repo, "base")
+
+    clean = runner.harness_revision(repo)
+    assert clean == {"commit": head, "dirty": False, "dirty_sha256": None}
+
+    (repo / "README.md").write_text("outside edit does not matter\n", encoding="utf-8")
+    assert runner.harness_revision(repo) == clean
+
+    (repo / "atlas" / "atlas" / "engine.py").write_text("x = 2\n", encoding="utf-8")
+    edited = runner.harness_revision(repo)
+    assert edited["commit"] == head and edited["dirty"] is True and edited["dirty_sha256"]
+
+    (repo / "atlas" / "atlas" / "engine.py").write_text("x = 3\n", encoding="utf-8")
+    assert runner.harness_revision(repo)["dirty_sha256"] != edited["dirty_sha256"]
+
+    (repo / "atlas" / "atlas" / "engine.py").write_text("x = 1\n", encoding="utf-8")
+    (repo / "atlas" / "eval" / "triager" / "new.py").write_text("z = 1\n", encoding="utf-8")
+    assert runner.harness_revision(repo)["dirty"] is True
+
+    moved = commit_all(repo, "next")
+    assert runner.harness_revision(repo) == {"commit": moved, "dirty": False, "dirty_sha256": None}
+
+
+class Interrupted(BaseException):
+    """Stands in for a kill/Ctrl-C: not an Exception, so it escapes the per-task crash handler."""
+
+
+def interrupting_triage(should_interrupt):
+    def triage(goal, *, triager_model, leaf_model, commit_approved=False, task=None):
+        if should_interrupt(triager_model, task["id"]):
+            raise Interrupted()
+        return runner.fake_triage(
+            goal, triager_model=triager_model, leaf_model=leaf_model, commit_approved=commit_approved, task=task
+        )
+
+    return triage
+
+
+def test_resume_starts_unstarted_models_on_a_fresh_seeded_store(tmp_path: Path, monkeypatch):
+    seed_calls = install_fake_seed(monkeypatch)
+    tasks = f"{SMALL_ID},{MEDIUM_ID}"
+    models = ["model-a", "model-b"]
+    with pytest.raises(Interrupted):
+        runner.run_evaluation(
+            parse_args(tmp_path, tasks, triager_models=models),
+            triage_fn=interrupting_triage(lambda model, task_id: model == "model-a" and task_id == MEDIUM_ID),
+        )
+    assert len(seed_calls) == 1, "model-b never started"
+    metadata = read_jsonl(tmp_path / "results.jsonl")[0]
+    recorded_b = Path(metadata["store_dirs"]["model-b"])
+    assert not recorded_b.exists()
+
+    summary = runner.run_evaluation(parse_args(tmp_path, tasks, triager_models=models, resume=True))
+    assert len(seed_calls) == 2, "model-a reuses its store; only model-b is seeded"
+    assert summary["store_dirs"]["model-a"] == metadata["store_dirs"]["model-a"]
+    assert summary["store_dirs"]["model-b"] == str(recorded_b)
+    assert runner.store_is_seeded(recorded_b)
+    lines = read_jsonl(tmp_path / "results.jsonl")
+    events = [line for line in lines if line.get("row_type") == runner.STORE_EVENT_ROW_TYPE]
+    assert [(event["triager_model"], event["store_dir"]) for event in events] == [("model-b", str(recorded_b))]
+    assert summary["models"]["model-a"]["tasks_completed"] == 2
+    assert summary["models"]["model-b"]["tasks_completed"] == 2
+
+    # A third resume is a no-op that trusts the recorded event and does not reseed.
+    again = runner.run_evaluation(parse_args(tmp_path, tasks, triager_models=models, resume=True))
+    assert again["rows_written_this_invocation"] == 0
+    assert len(seed_calls) == 2
+
+
+def test_resume_never_reuses_a_rowless_models_partial_store(tmp_path: Path, monkeypatch):
+    seed_calls = install_fake_seed(monkeypatch)
+    models = ["model-a", "model-b"]
+    with pytest.raises(Interrupted):
+        runner.run_evaluation(
+            parse_args(tmp_path, SMALL_ID, triager_models=models),
+            triage_fn=interrupting_triage(lambda model, task_id: model == "model-b"),
+        )
+    metadata = read_jsonl(tmp_path / "results.jsonl")[0]
+    recorded_b = Path(metadata["store_dirs"]["model-b"])
+    assert runner.store_is_seeded(recorded_b), "model-b was seeded before its first task was interrupted"
+
+    summary = runner.run_evaluation(parse_args(tmp_path, SMALL_ID, triager_models=models, resume=True))
+    assert len(seed_calls) == 3
+    fresh_b = Path(summary["store_dirs"]["model-b"])
+    assert fresh_b != recorded_b and runner.store_is_seeded(fresh_b)
+    events = [line for line in read_jsonl(tmp_path / "results.jsonl")
+              if line.get("row_type") == runner.STORE_EVENT_ROW_TYPE]
+    assert [event["store_dir"] for event in events] == [str(fresh_b)]
+
+
+def test_resume_rejects_a_model_with_rows_whose_original_store_is_gone(tmp_path: Path, monkeypatch):
+    install_fake_seed(monkeypatch)
+    models = ["model-a", "model-b"]
+    with pytest.raises(Interrupted):
+        runner.run_evaluation(
+            parse_args(tmp_path, f"{SMALL_ID},{MEDIUM_ID}", triager_models=models),
+            triage_fn=interrupting_triage(lambda model, task_id: model == "model-a" and task_id == MEDIUM_ID),
+        )
+    metadata = read_jsonl(tmp_path / "results.jsonl")[0]
+    (Path(metadata["store_dirs"]["model-a"]) / "atlas.db").unlink()
+    with pytest.raises(RuntimeError, match="model-a has prior rows but its original store"):
+        runner.run_evaluation(parse_args(tmp_path, f"{SMALL_ID},{MEDIUM_ID}", triager_models=models, resume=True))
 
 
 def test_task_crash_is_recorded_and_the_run_continues(tmp_path: Path, monkeypatch):
@@ -329,14 +514,16 @@ def test_task_crash_is_recorded_and_the_run_continues(tmp_path: Path, monkeypatc
         )
 
     summary = runner.run_evaluation(
-        parse_args(tmp_path, "S1_books_price_diff,S3_the_internet_dues_sum"),
+        parse_args(tmp_path, f"{SMALL_ID},{MEDIUM_ID}"),
         triage_fn=flaky_triage,
     )
     rows = runner.load_existing_rows(tmp_path / "results.jsonl")
     assert len(rows) == 2
     assert rows[0]["passed"] is False
+    assert rows[0]["harness_error"] == "RuntimeError"
     assert "boom" in rows[0]["reason"]
     assert rows[1]["passed"] is True
+    assert rows[1]["harness_error"] is None
     assert summary["models"]["opus"]["tasks_completed"] == 2
 
 
@@ -355,10 +542,70 @@ def test_max_wall_budget_is_passed_when_triage_accepts_it(tmp_path: Path, monkey
         )
 
     runner.run_evaluation(
-        parse_args(tmp_path, "S1_books_price_diff", max_wall_s=7.5),
+        parse_args(tmp_path, SMALL_ID, max_wall_s=7.5),
         triage_fn=budget_triage,
     )
     assert budgets == [7.5]
+
+
+def test_worker_that_outlives_its_task_aborts_the_run_with_isolation_left_bound(tmp_path: Path, monkeypatch):
+    install_fake_seed(monkeypatch)
+    from atlas import llm, store  # noqa: PLC0415
+
+    # Let monkeypatch restore the process-global bindings that the aborted run deliberately leaves in place.
+    for key in runner.ENV_KEYS:
+        monkeypatch.setenv(key, f"sentinel-{key}")
+    for module, names in ((store, ("DB", "DB_URL", "SCRIPT_CACHE", "EXPORT", "EXPORT_PRIVATE")),
+                          (llm, ("LEDGER", "CAP_USD", "CLAUDE_LEDGER", "CLAUDE_CAP_USD"))):
+        for name in names:
+            monkeypatch.setattr(module, name, getattr(module, name))
+    monkeypatch.setattr(runner, "WORKER_GRACE_S", 0.2)
+
+    release = threading.Event()
+    leaked: list[threading.Thread] = []
+
+    def leaky_triage(goal, *, triager_model, leaf_model, commit_approved=False, task=None):
+        worker = threading.Thread(target=release.wait, name="leaked-leaf-worker")
+        worker.start()
+        leaked.append(worker)
+        return runner.fake_triage(
+            goal, triager_model=triager_model, leaf_model=leaf_model, commit_approved=commit_approved, task=task
+        )
+
+    try:
+        with pytest.raises(runner.WorkersOutlivedTask, match="leaked-leaf-worker"):
+            runner.run_evaluation(parse_args(tmp_path, f"{SMALL_ID},{MEDIUM_ID}"), triage_fn=leaky_triage)
+        assert len(leaked) == 1, "the run must abort instead of starting the next task"
+        assert os.environ["ATLAS_LEDGER"] == str(tmp_path / "ledger.json")
+        assert os.environ["ATLAS_CLAUDE_LEDGER"] == str(tmp_path / "claude-ledger.json")
+        assert llm.LEDGER == tmp_path / "ledger.json"
+        assert str(store.DB).startswith(str((tmp_path / "work").resolve()))
+        rows = runner.load_existing_rows(tmp_path / "results.jsonl")
+        assert len(rows) == 1
+        assert rows[0]["task_id"] == SMALL_ID
+        assert rows[0]["harness_error"] == "workers_outlived_task"
+        assert rows[0]["passed"] is False
+        assert not (tmp_path / "results.summary.json").exists()
+    finally:
+        release.set()
+        for worker in leaked:
+            worker.join(timeout=5)
+
+
+def test_worker_that_finishes_within_grace_does_not_abort(tmp_path: Path, monkeypatch):
+    install_fake_seed(monkeypatch)
+    monkeypatch.setenv("ATLAS_LEDGER", "sentinel-ledger")
+    monkeypatch.setattr(runner, "WORKER_GRACE_S", 5.0)
+
+    def settling_triage(goal, *, triager_model, leaf_model, commit_approved=False, task=None):
+        threading.Thread(target=time.sleep, args=(0.05,), name="settling-worker").start()
+        return runner.fake_triage(
+            goal, triager_model=triager_model, leaf_model=leaf_model, commit_approved=commit_approved, task=task
+        )
+
+    summary = runner.run_evaluation(parse_args(tmp_path, SMALL_ID), triage_fn=settling_triage)
+    assert summary["models"]["opus"]["tasks_passed"] == 1
+    assert os.environ["ATLAS_LEDGER"] == "sentinel-ledger"
 
 
 def test_external_mapping_trace_without_leaf_receipt_is_external():
@@ -379,6 +626,61 @@ def test_external_mapping_trace_without_leaf_receipt_is_external():
     external, reason = runner.final_external_disposition(run_output, passed=False)
     assert external is True
     assert "bot_challenge" in reason
+
+
+def test_typed_sign_in_leaf_receipt_is_external():
+    receipt = {"ok": False, "status": "needs_sign_in", "external": None, "final_url": f"https://{FIXTURE_HOST}/login"}
+    run_output = {
+        "status": "abstained",
+        "result": None,
+        "receipts": [receipt],
+        "traces": [
+            {"action_type": "run_step", "status": "failed", "receipt": receipt},
+            {"action_type": "abstain", "status": "ok", "action": {"reason": "could not read the page"}},
+        ],
+    }
+    assert runner.final_external_disposition(run_output, passed=False) == (True, "needs_sign_in")
+    receipts_only = dict(run_output, traces=[])
+    assert runner.final_external_disposition(receipts_only, passed=False) == (True, "needs_sign_in")
+
+
+@pytest.mark.parametrize(
+    "run_output",
+    [
+        {  # planner abstains claiming a sign-in wall; no receipt, no mapping trace
+            "status": "abstained",
+            "result": None,
+            "reason": "sign-in required to view this page",
+            "receipts": [],
+            "traces": [{"action_type": "abstain", "status": "ok", "action": {"reason": "sign-in required"}}],
+        },
+        {  # planner text only, at the top level and in errors/metadata
+            "status": "needs_sign_in",
+            "result": None,
+            "reason": "bot challenge / captcha / robots.txt disallow",
+            "errors": ["site down: unreachable"],
+            "metadata": {"note": "login wall"},
+            "receipts": [],
+        },
+        {  # an ensure_map "external" trace whose cause has no typed automap/crawl class
+            "status": "abstained",
+            "result": None,
+            "receipts": [],
+            "traces": [
+                {"action_type": "ensure_map", "status": "external",
+                 "output": {"mapped": False, "external": "the planner thinks a sign-in is needed"},
+                 "action": {"reason": "sign-in required"}},
+            ],
+        },
+        {  # a failed leaf receipt whose prose mentions a challenge but whose status is internal
+            "status": "abstained",
+            "result": None,
+            "receipts": [{"ok": False, "status": "failed", "errors": ["captcha? selector missing"]}],
+        },
+    ],
+)
+def test_planner_text_never_makes_a_row_external(run_output):
+    assert runner.final_external_disposition(run_output, passed=False) == (False, None)
 
 
 def test_dependency_skip_after_external_mapping_still_classifies_external_cause():
@@ -411,7 +713,7 @@ def test_external_receipt_does_not_exclude_row_when_later_route_succeeds():
         "result": {"answer": "ok"},
         "receipts": [
             {"status": "external", "external": "site_down: HTTP 503"},
-            {"status": "ok", "ok": True, "final_url": "https://example.test/final"},
+            {"status": "ok", "ok": True, "final_url": f"https://{FIXTURE_HOST}/final"},
         ],
         "traces": [],
     }
@@ -433,13 +735,7 @@ def test_later_internal_failure_is_not_external_even_after_external_receipt():
 
 
 def test_model_compare_selection_uses_locked_ids_in_declared_order():
-    suite = runner.load_locked_suite()
-    selected = runner.select_tasks(suite, model_compare=True)
-    assert [task["id"] for task in selected] == [
-        "S2_quotes_author_age_gap",
-        "S3_the_internet_dues_sum",
-        "M1_books_branching_winner",
-        "M4_rfc_obsolescence_chain",
-        "L2_cross_site_ecommerce_audit",
-        "L3_scrapethissite_oscar_hockey",
-    ]
+    wanted = set(SUITE["model_compare_task_ids"])
+    assert wanted, "the locked suite declares a model_compare slice"
+    selected = runner.select_tasks(SUITE, model_compare=True)
+    assert [task["id"] for task in selected] == [task["id"] for task in SUITE["tasks"] if task["id"] in wanted]

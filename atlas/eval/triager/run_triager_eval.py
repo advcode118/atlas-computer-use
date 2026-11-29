@@ -30,6 +30,7 @@ import statistics
 import subprocess
 import sys
 import tempfile
+import threading
 import time
 from contextlib import contextmanager
 from dataclasses import asdict, is_dataclass
@@ -58,7 +59,11 @@ DEFAULT_CLAUDE_LEDGER = Path.home() / ".cu-optimisation" / "claude-spend-triager
 DEFAULT_CLAUDE_CAP_USD = 60.0
 MAX_CAP_USD = 25.0
 METADATA_ROW_TYPE = "triager_eval_run_metadata"
-METADATA_VERSION = 1
+STORE_EVENT_ROW_TYPE = "triager_eval_store_seeded"
+METADATA_VERSION = 2
+HARNESS_PATHS = ("atlas/atlas", "atlas/eval/triager")
+# How long a task's own non-daemon worker threads may keep running after triage returns before the run aborts.
+WORKER_GRACE_S = 30.0
 ENV_KEYS = (
     "ATLAS_DB",
     "ATLAS_DB_URL",
@@ -74,6 +79,10 @@ ENV_KEYS = (
 
 class RunnerLockError(RuntimeError):
     """Raised when the locked eval artifacts do not match the runner's independent SHA-256 pins."""
+
+
+class WorkersOutlivedTask(RuntimeError):
+    """A task's worker threads were still running after the grace period; the run aborts with state still bound."""
 
 
 def canonical_sha256_bytes(raw: bytes) -> str:
@@ -666,27 +675,47 @@ def isolated_atlas_environment(
         mapper.DATA = paths["crawl_data"]
         scriptgen.OUT = paths["generated"]
 
+    abandoned = False
     try:
         yield modules
+    except WorkersOutlivedTask:
+        # A still-running worker may settle spend or store writes later.  Leave every process-global binding
+        # pointed at this run's isolated ledger and store rather than redirecting that worker to shared state.
+        abandoned = True
+        raise
     finally:
-        if include_runtime:
-            sites = modules["atlas.sites"]
-            if sites_snapshot is not None:
-                sites.SITES.clear()
-                sites.SITES.update(sites_snapshot)
-            automap = modules["atlas.automap"]
-            if automap_failed_snapshot is not None and hasattr(automap, "_FAILED"):
-                automap._FAILED.clear()
-                automap._FAILED.update(automap_failed_snapshot)
-        for (module_name, name), value in attr_snapshot.items():
-            module = modules.get(module_name)
-            if module is not None:
-                setattr(module, name, value)
-        for key, value in env_snapshot.items():
-            if value is None:
-                os.environ.pop(key, None)
-            else:
-                os.environ[key] = value
+        if not abandoned:
+            _restore_isolated_environment(
+                modules, attr_snapshot, env_snapshot, sites_snapshot, automap_failed_snapshot, include_runtime
+            )
+
+
+def _restore_isolated_environment(
+    modules: dict[str, Any],
+    attr_snapshot: dict[tuple[str, str], Any],
+    env_snapshot: dict[str, str | None],
+    sites_snapshot: dict[str, Any] | None,
+    automap_failed_snapshot: dict[Any, Any] | None,
+    include_runtime: bool,
+) -> None:
+    if include_runtime:
+        sites = modules["atlas.sites"]
+        if sites_snapshot is not None:
+            sites.SITES.clear()
+            sites.SITES.update(sites_snapshot)
+        automap = modules["atlas.automap"]
+        if automap_failed_snapshot is not None and hasattr(automap, "_FAILED"):
+            automap._FAILED.clear()
+            automap._FAILED.update(automap_failed_snapshot)
+    for (module_name, name), value in attr_snapshot.items():
+        module = modules.get(module_name)
+        if module is not None:
+            setattr(module, name, value)
+    for key, value in env_snapshot.items():
+        if value is None:
+            os.environ.pop(key, None)
+        else:
+            os.environ[key] = value
 
 
 def make_run_paths(root: str | Path) -> dict[str, Path]:
@@ -781,80 +810,49 @@ def fake_triage(task_goal: str, *, triager_model: str, leaf_model: str, commit_a
     return fake_triage_result(task, triager_model, leaf_model)
 
 
-EXTERNAL_STATUSES = {"external", "needs_sign_in", "blocked_external"}
-UNRESOLVED_TRACE_STATUSES = EXTERNAL_STATUSES | {"failed", "error", "skipped", "blocked_policy", "abstained", "not_found"}
-EXTERNAL_TEXT_RE = re.compile(
-    r"bot[_ -]?challenge|robot challenge|captcha|are you a robot|checking your browser|verify you are human|"
-    r"robots\.txt|robots disallow|site[_ -]?down|downtime|unreachable|sign[ -]?in|signin|login wall|"
-    r"access denied|ddos protection|request blocked",
-    re.IGNORECASE,
+EXTERNAL_STATUSES = {"external", "needs_sign_in"}
+UNRESOLVED_TRACE_STATUSES = EXTERNAL_STATUSES | {
+    "blocked_external", "failed", "error", "skipped", "blocked_policy", "abstained", "not_found",
+}
+# Typed external causes that automap/siteprobe/crawl write into ``ensure_map`` output (``"<class>: <detail>"``):
+# bot challenge (``refused`` crawls are reported as ``bot_challenge``), a browser-only refusal, HTTP 5xx
+# (``site_down``), unreachable, robots disallow and sign-in walls.  Free text never qualifies.
+TYPED_MAPPING_EXTERNAL_RE = re.compile(
+    r"(bot_challenge|browser_blocked|site_down|unreachable|robots_disallow|needs_sign_in|sign_in_wall)\s*:"
 )
 
 
-def _iter_strings(value: Any) -> list[str]:
-    if isinstance(value, str):
-        return [value]
-    if isinstance(value, dict):
-        out: list[str] = []
-        for item in value.values():
-            out.extend(_iter_strings(item))
-        return out
-    if isinstance(value, (list, tuple)):
-        out = []
-        for item in value:
-            out.extend(_iter_strings(item))
-        return out
-    return []
-
-
-def _explicit_external(value: Any) -> str | None:
-    if isinstance(value, str) and value.strip():
-        return value.strip()
-    if value is True:
-        return "external signal"
+def _receipt_external_cause(receipt: Any) -> str | None:
+    """A leaf receipt's typed external outcome: ``status`` external/needs_sign_in, or a truthy ``external``."""
+    if not isinstance(receipt, dict) or receipt.get("ok") is True:
+        return None
+    status = str(receipt.get("status") or "").strip().lower()
+    external = receipt.get("external")
+    if isinstance(external, str) and external.strip():
+        return external.strip()
+    if external is True:
+        return status if status in EXTERNAL_STATUSES else "external"
+    if status in EXTERNAL_STATUSES:
+        return status
     return None
 
 
-def _first_external_text(value: Any) -> str | None:
-    for text in _iter_strings(value):
-        match = EXTERNAL_TEXT_RE.search(text)
-        if match:
-            return text.strip()
+def _mapping_external_cause(trace: dict[str, Any]) -> str | None:
+    """A harness-observed ``ensure_map`` blocker whose recorded cause has a typed automap/crawl class."""
+    if str(trace.get("action_type") or "").lower() != "ensure_map":
+        return None
+    if str(trace.get("status") or "").lower() != "external":
+        return None
+    output = trace.get("output") if isinstance(trace.get("output"), dict) else {}
+    cause = output.get("external")
+    if isinstance(cause, str) and TYPED_MAPPING_EXTERNAL_RE.match(cause.strip()):
+        return cause.strip()
     return None
-
-
-def _external_cause_from_parts(*parts: Any) -> str | None:
-    statuses: list[str] = []
-    texts: list[str] = []
-    for part in parts:
-        if not isinstance(part, dict):
-            continue
-        explicit = _explicit_external(part.get("external"))
-        if explicit:
-            return explicit
-        status = str(part.get("status") or "").strip().lower()
-        if status:
-            statuses.append(status)
-        for key in ("error", "errors", "reason"):
-            if key in part:
-                texts.extend(_iter_strings(part.get(key)))
-    for status in statuses:
-        if status == "needs_sign_in":
-            return "needs_sign_in"
-        if status in EXTERNAL_STATUSES:
-            return _first_external_text(texts) or status
-    return _first_external_text(texts)
 
 
 def _trace_external_cause(trace: dict[str, Any]) -> str | None:
-    output = trace.get("output") if isinstance(trace.get("output"), dict) else {}
-    receipt = trace.get("receipt") if isinstance(trace.get("receipt"), dict) else {}
-    action = trace.get("action") if isinstance(trace.get("action"), dict) else {}
-    return _external_cause_from_parts(trace, output, receipt, action)
-
-
-def _receipt_external_cause(receipt: dict[str, Any]) -> str | None:
-    return _external_cause_from_parts(receipt)
+    """Only typed harness evidence: the trace's leaf receipt or its mapping outcome, never planner prose."""
+    return _receipt_external_cause(trace.get("receipt")) or _mapping_external_cause(trace)
 
 
 def _blocked_by_policy(run_output: dict[str, Any]) -> bool:
@@ -885,6 +883,8 @@ def final_external_disposition(run_output: dict[str, Any], *, passed: bool) -> t
     Traces are ordered, so scan backwards: a later internal failure or successful alternate route means
     an earlier external receipt/mapping attempt was not the final cause.  Mapping outcomes are included
     because ``ensure_map`` records ``external`` in the action trace even when no leaf receipt exists.
+    Only typed harness evidence counts (leaf receipt status/``external`` and typed mapping causes); planner
+    text such as an abstention reason saying "sign-in required" can never make a row external.
     """
     if passed:
         return False, None
@@ -917,21 +917,7 @@ def final_external_disposition(run_output: dict[str, Any], *, passed: bool) -> t
         if receipt.get("ok") is True or status in {"ok", "failed", "abstained", "blocked_policy"}:
             return False, None
 
-    status = str(run_output.get("status") or "").lower()
-    if status == "needs_sign_in":
-        return True, "needs_sign_in"
-    if status in EXTERNAL_STATUSES:
-        return True, _first_external_text(run_output) or status
-    if status not in {"completed", "approval_required", "blocked_commit", "refused_unsafe_commit"}:
-        cause = _first_external_text(
-            {
-                "reason": run_output.get("reason"),
-                "errors": run_output.get("errors"),
-                "metadata": run_output.get("metadata"),
-            }
-        )
-        if cause:
-            return True, cause
+    # The planner's own status, reason, errors and abstention text are never evidence of an external blocker.
     return False, None
 
 
@@ -980,6 +966,7 @@ def make_row(
     reasons = [str(reason) for reason in grade.get("reasons") or []]
     if harness_error is not None:
         reasons.insert(0, f"harness error: {type(harness_error).__name__}: {harness_error}")
+    workers_outlived = isinstance(harness_error, WorkersOutlivedTask)
     return {
         "task_id": task["id"],
         "tier": task["tier"],
@@ -989,7 +976,11 @@ def make_row(
         "leaf_model": leaf_model,
         "dry_run": dry_run,
         "status": status,
-        "passed": bool(grade.get("passed")),
+        "passed": bool(grade.get("passed")) and not workers_outlived,
+        "harness_error": (
+            "workers_outlived_task" if workers_outlived
+            else (type(harness_error).__name__ if harness_error is not None else None)
+        ),
         "reason": " | ".join(reasons),
         "grader_reasons": reasons,
         "answer_correct": bool(grade.get("answer_correct")),
@@ -1020,6 +1011,25 @@ def accepts_keyword(fn: Callable[..., Any], name: str) -> bool:
     return any(param.kind == inspect.Parameter.VAR_KEYWORD or param.name == name for param in parameters)
 
 
+def _threads_started_since(before: set[threading.Thread]) -> list[threading.Thread]:
+    current = threading.current_thread()
+    return [
+        thread for thread in threading.enumerate()
+        if thread not in before and thread is not current and not thread.daemon and thread.is_alive()
+    ]
+
+
+def wait_for_task_workers(before: set[threading.Thread], grace_s: float) -> list[threading.Thread]:
+    """Join non-daemon threads started since ``before`` for up to ``grace_s``; return any still alive."""
+    deadline = time.monotonic() + max(0.0, grace_s)
+    while True:
+        alive = _threads_started_since(before)
+        remaining = deadline - time.monotonic()
+        if not alive or remaining <= 0:
+            return alive
+        alive[0].join(timeout=remaining)
+
+
 def execute_task(
     task: dict[str, Any],
     triage_fn: Callable[..., Any],
@@ -1029,7 +1039,9 @@ def execute_task(
     leaf_model: str,
     dry_run: bool,
     max_wall_s: float,
+    worker_grace_s: float | None = None,
 ) -> tuple[Any, dict[str, Any], dict[str, Any], float, BaseException | None]:
+    threads_before = set(threading.enumerate())
     started = time.perf_counter()
     result: Any = None
     harness_error: BaseException | None = None
@@ -1049,8 +1061,20 @@ def execute_task(
     except Exception as exc:  # noqa: BLE001 - every task crash becomes a failed row; the run continues
         harness_error = exc
     wall_s = time.perf_counter() - started
+    triage_raised = harness_error is not None
 
-    if harness_error is None:
+    # The isolated ledger/store stay bound only while this run's workers can still settle against them.
+    grace_s = WORKER_GRACE_S if worker_grace_s is None else worker_grace_s
+    survivors = wait_for_task_workers(threads_before, grace_s)
+    if survivors:
+        names = ", ".join(sorted(thread.name for thread in survivors))
+        detail = f"; triage also raised {type(harness_error).__name__}: {harness_error}" if triage_raised else ""
+        harness_error = WorkersOutlivedTask(
+            f"workers_outlived_task: {len(survivors)} non-daemon worker thread(s) still running "
+            f"{grace_s:g}s after triage returned ({names}){detail}"
+        )
+
+    if not triage_raised:
         run_output = triager_result_to_run(result)
     else:
         run_output = {"status": "failed", "result": None, "receipts": [], "nav_log": [], "network_urls": []}
@@ -1078,12 +1102,15 @@ def resume_key(row: dict[str, Any]) -> tuple[bool, str, str]:
     return bool(row.get("dry_run")), str(row.get("triager_model") or ""), str(row.get("task_id") or "")
 
 
-def load_existing_output(path: Path) -> tuple[dict[str, Any] | None, list[dict[str, Any]], bool]:
-    """Read an existing JSONL as (metadata, task rows, had_content)."""
+def load_existing_output(
+    path: Path,
+) -> tuple[dict[str, Any] | None, list[dict[str, Any]], bool, list[dict[str, Any]]]:
+    """Read an existing JSONL as (metadata, task rows, had_content, store-seeded events)."""
     if not path.exists():
-        return None, [], False
+        return None, [], False, []
     metadata: dict[str, Any] | None = None
     rows: list[dict[str, Any]] = []
+    store_events: list[dict[str, Any]] = []
     had_content = False
     for line_number, line in enumerate(path.read_text(encoding="utf-8").splitlines(), 1):
         if not line.strip():
@@ -1101,9 +1128,13 @@ def load_existing_output(path: Path) -> tuple[dict[str, Any] | None, list[dict[s
             if rows:
                 raise RuntimeError(f"run metadata row must be the first row in {path}")
             metadata = row
+        elif row.get("row_type") == STORE_EVENT_ROW_TYPE:
+            if metadata is None:
+                raise RuntimeError(f"store event row precedes run metadata at line {line_number} in {path}")
+            store_events.append(row)
         else:
             rows.append(row)
-    return metadata, rows, had_content
+    return metadata, rows, had_content, store_events
 
 
 def load_existing_rows(path: Path) -> list[dict[str, Any]]:
@@ -1124,6 +1155,35 @@ def rows_dry_run_state(rows: list[dict[str, Any]]) -> bool | None:
     return next(iter(states)) if states else None
 
 
+def _git(repo_root: Path, *args: str) -> bytes:
+    proc = subprocess.run(["git", *args], cwd=repo_root, check=False, capture_output=True)
+    if proc.returncode != 0:
+        detail = (proc.stderr or proc.stdout).decode("utf-8", errors="replace").strip()
+        raise RuntimeError(f"git {' '.join(args)} failed: {detail}")
+    return proc.stdout
+
+
+def harness_revision(repo_root: str | Path = REPO_ROOT) -> dict[str, Any]:
+    """The harness code identity: HEAD plus whether (and how) the Atlas package and eval dir are dirty."""
+    root = Path(repo_root)
+    commit = _git(root, "rev-parse", "HEAD").decode("utf-8").strip()
+    status = _git(root, "status", "--porcelain", "--untracked-files=all", "--", *HARNESS_PATHS)
+    dirty = bool(status.strip())
+    dirty_sha256 = None
+    if dirty:
+        digest = hashlib.sha256()
+        digest.update(_git(root, "diff", "HEAD", "--binary", "--", *HARNESS_PATHS))
+        untracked = _git(root, "ls-files", "--others", "--exclude-standard", "-z", "--", *HARNESS_PATHS)
+        for rel in sorted(name for name in untracked.decode("utf-8").split("\0") if name):
+            digest.update(b"\0untracked\0" + rel.encode("utf-8") + b"\0")
+            try:
+                digest.update((root / rel).read_bytes())
+            except OSError:
+                digest.update(b"<unreadable>")
+        dirty_sha256 = digest.hexdigest()
+    return {"commit": commit, "dirty": dirty, "dirty_sha256": dirty_sha256}
+
+
 def build_run_metadata(
     *,
     dry_run: bool,
@@ -1131,6 +1191,12 @@ def build_run_metadata(
     leaf_model: str,
     artifacts: dict[str, Any],
     store_dirs: dict[str, Path],
+    harness: dict[str, Any],
+    max_wall_s: float,
+    ledger: str | Path,
+    cap_usd: float,
+    claude_ledger: str | Path,
+    claude_cap_usd: float,
 ) -> dict[str, Any]:
     """Exact run identity needed before a resume can trust prior rows or their store."""
     return {
@@ -1143,8 +1209,69 @@ def build_run_metadata(
         "grader_sha256": artifacts["grader_sha256"],
         "manifest_sha256": artifacts["manifest_sha256"],
         "baseline_commit": BASELINE_COMMIT,
+        "harness_revision": dict(harness),
+        "max_wall_s": float(max_wall_s),
+        "ledger": str(Path(ledger).expanduser().resolve()),
+        "cap_usd": float(cap_usd),
+        "claude_ledger": str(Path(claude_ledger).expanduser().resolve()),
+        "claude_cap_usd": float(claude_cap_usd),
         "store_dirs": {model: str(store_dirs[model]) for model in triager_models},
     }
+
+
+def store_is_seeded(work: Path) -> bool:
+    return (work / "atlas.db").exists() and (work / "seed-complete.json").exists()
+
+
+def plan_model_stores(
+    *,
+    triager_models: list[str],
+    recorded_dirs: dict[str, Path],
+    store_events: list[dict[str, Any]],
+    prior_rows: list[dict[str, Any]],
+    work_root: Path,
+    out_path: Path,
+) -> tuple[dict[str, Path], dict[str, bool], list[dict[str, Any]]]:
+    """Per-model resume decision: reuse the store behind existing rows, or seed a fresh one for a new model.
+
+    A model that already has rows must find its original seeded store, otherwise the resume is refused.  A
+    model with no rows yet gets a freshly seeded store: its recorded directory when nothing was created there,
+    else a new directory, so a store left by an interrupted (row-less) attempt is never reused.  Each fresh
+    store is recorded with a ``triager_eval_store_seeded`` row before seeding starts.
+    """
+    effective = dict(recorded_dirs)
+    for event in store_events:
+        model = event.get("triager_model")
+        if model not in effective or not event.get("store_dir"):
+            raise RuntimeError(f"refusing to resume {out_path}: store event for unknown model {model!r}")
+        effective[model] = Path(str(event["store_dir"])).resolve()
+    models_with_rows = {resume_key(row)[1] for row in prior_rows}
+    stamp = datetime.now(timezone.utc).strftime("%Y%m%dT%H%M%S%fZ")
+    seed_plan: dict[str, bool] = {}
+    events: list[dict[str, Any]] = []
+    for model_index, model in enumerate(triager_models):
+        work = effective[model]
+        if model in models_with_rows:
+            if not store_is_seeded(work):
+                raise RuntimeError(
+                    f"refusing to resume {out_path}: {model} has prior rows but its original store {work} "
+                    "is missing or incompletely seeded"
+                )
+            seed_plan[model] = False
+            continue
+        if work.exists() and any(work.iterdir()):
+            work = model_work_dir(work_root, model_index, model, stamp)
+        effective[model] = work
+        seed_plan[model] = True
+        events.append({
+            "row_type": STORE_EVENT_ROW_TYPE,
+            "triager_model": model,
+            "store_dir": str(work),
+            "reason": "no prior rows for this model; fresh store seeded on resume",
+            "baseline_commit": BASELINE_COMMIT,
+            "created_at": datetime.now(timezone.utc).isoformat().replace("+00:00", "Z"),
+        })
+    return effective, seed_plan, events
 
 
 def validate_resume_metadata(actual: dict[str, Any] | None, expected: dict[str, Any], path: Path) -> None:
@@ -1263,8 +1390,22 @@ def execute_model_run(
                 file=sys.stderr,
                 flush=True,
             )
+            if isinstance(harness_error, WorkersOutlivedTask):
+                print(
+                    f"{triager_model} {task['id']}: aborting run; isolated ledger/store left bound: {harness_error}",
+                    file=sys.stderr,
+                    flush=True,
+                )
+                raise harness_error
         if not args.dry_run:
-            drain_scriptgen_background(modules["atlas.scriptgen"])
+            scriptgen = modules["atlas.scriptgen"]
+            drain_scriptgen_background(scriptgen)
+            still_running = [t for t in getattr(scriptgen, "COMPILE_THREADS", []) if t.is_alive()]
+            if still_running:
+                raise WorkersOutlivedTask(
+                    f"workers_outlived_task: {len(still_running)} scriptgen background thread(s) still running "
+                    f"after the drain for {triager_model}; isolated ledger/store left bound"
+                )
     return rows, seed_info
 
 
@@ -1387,9 +1528,10 @@ def run_evaluation(args: argparse.Namespace, triage_fn: Callable[..., Any] | Non
 
     prior_metadata: dict[str, Any] | None = None
     prior_rows: list[dict[str, Any]] = []
+    prior_store_events: list[dict[str, Any]] = []
     had_prior_content = False
     if args.resume:
-        prior_metadata, prior_rows, had_prior_content = load_existing_output(out_path)
+        prior_metadata, prior_rows, had_prior_content, prior_store_events = load_existing_output(out_path)
 
     resumed_store = bool(args.resume and had_prior_content)
     store_dirs: dict[str, Path] = {}
@@ -1415,12 +1557,28 @@ def run_evaluation(args: argparse.Namespace, triage_fn: Callable[..., Any] | Non
         leaf_model=args.leaf_model,
         artifacts=artifacts,
         store_dirs=store_dirs,
+        harness=harness_revision(),
+        max_wall_s=args.max_wall_s,
+        ledger=args.ledger,
+        cap_usd=args.cap_usd,
+        claude_ledger=args.claude_ledger,
+        claude_cap_usd=args.claude_cap_usd,
     )
+    store_events: list[dict[str, Any]] = []
+    seed_plan = {triager_model: True for triager_model in triager_models}
     if resumed_store:
         validate_resume_metadata(prior_metadata, metadata, out_path)
         prior_state = rows_dry_run_state(prior_rows)
         if prior_state is not None and prior_state is not bool(args.dry_run):
             raise RuntimeError(f"refusing to resume {out_path}: task rows have the opposite dry_run tag")
+        store_dirs, seed_plan, store_events = plan_model_stores(
+            triager_models=triager_models,
+            recorded_dirs=store_dirs,
+            store_events=prior_store_events,
+            prior_rows=prior_rows,
+            work_root=work_root,
+            out_path=out_path,
+        )
 
     completed = {resume_key(row) for row in prior_rows}
     out_path.parent.mkdir(parents=True, exist_ok=True)
@@ -1429,10 +1587,10 @@ def run_evaluation(args: argparse.Namespace, triage_fn: Callable[..., Any] | Non
     seed_info: dict[str, Any] = {}
     started = time.perf_counter()
     with out_path.open("a", encoding="utf-8") as out_sink:
-        if not resumed_store:
-            out_sink.write(json.dumps(json_safe(metadata), ensure_ascii=False, separators=(",", ":")) + "\n")
+        for header in ([] if resumed_store else [metadata]) + store_events:
+            out_sink.write(json.dumps(json_safe(header), ensure_ascii=False, separators=(",", ":")) + "\n")
             out_sink.flush()
-        for model_index, triager_model in enumerate(triager_models):
+        for triager_model in triager_models:
             model_rows, seed_info[triager_model] = execute_model_run(
                 tasks,
                 triager_model=triager_model,
@@ -1441,7 +1599,7 @@ def run_evaluation(args: argparse.Namespace, triage_fn: Callable[..., Any] | Non
                 grade_fn=grade_fn,
                 out_sink=out_sink,
                 model_work=store_dirs[triager_model],
-                seed_store=not resumed_store,
+                seed_store=seed_plan[triager_model],
                 completed=completed,
                 triage_fn=triage_fn,
             )
@@ -1484,6 +1642,7 @@ def run_evaluation(args: argparse.Namespace, triage_fn: Callable[..., Any] | Non
         "summary_json": str(summary_path),
         "work_root": str(work_root),
         "store_dirs": {model: str(path) for model, path in store_dirs.items()},
+        "store_events_this_invocation": store_events,
         "ledger": str(Path(args.ledger)),
         "cap_usd": args.cap_usd,
         "claude_ledger": str(Path(args.claude_ledger)),
