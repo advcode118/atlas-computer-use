@@ -856,13 +856,17 @@ class TriagerEngine:
         try:
             response = self.complete(self.triager_model, PLANNER_SYSTEM, prompt, json_schema=None,
                                      timeout_s=timeout_s)
-        except Exception:
+        except Exception as e:
+            # A failed call may still have sent (and been billed for) attempts: count them before giving up.
+            sent = int(getattr(e, "attempts", 0) or 0)
+            self.planner_calls += sent
+            self.planner_usd += float(getattr(e, "usd_settled", 0.0) or 0.0) + float(getattr(e, "usd_reserved", 0.0) or 0.0)
             if self._time_expired():
-                raise DeadlineExceeded(f"{self._timeout_reason()} during planner call")
+                raise DeadlineExceeded(f"{self._timeout_reason()} during planner call") from e
             raise
-        self._require_time("planner call")
-        self.planner_calls += 1
         text, obj, meta = _response_parts(response)
+        # Account for the call before the deadline check, so a late answer is never left out of the telemetry.
+        self.planner_calls += 1
         try:
             if meta.get("usd") is None:
                 self.usd_unknown_calls += 1  # subscription route whose billing could not be verified
@@ -872,6 +876,7 @@ class TriagerEngine:
             pass
         if meta:
             self.provider_responses.append(meta)
+        self._require_time("planner call")
         if obj is None:
             raise PlannerError(f"planner returned no JSON object: {text[:240]!r}")
         raw_actions = self._extract_action_objects(obj)

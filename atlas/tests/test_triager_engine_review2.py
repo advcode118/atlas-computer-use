@@ -384,3 +384,21 @@ def test_goal_named_host_allows_writes_there_only_and_linked_hosts_are_read_only
     assert "unlinked" not in calls and "w-linked" not in calls
     assert trace(result, "unlinked")["status"] == "blocked_policy"
     assert trace(result, "w-linked")["status"] == "blocked_policy"
+
+
+def test_failed_planner_call_still_counts_sent_attempts_and_spend():
+    from atlas.triager.engine import TriagerEngine
+
+    class Sent(RuntimeError):
+        attempts = 2
+        usd_settled = 0.01
+        usd_reserved = 0.05
+
+    def complete(*_a, **_k):
+        raise Sent("timed out after sending")
+
+    eng = TriagerEngine(triager_model="opus", leaf_model="gpt-6.1-sol", complete=complete,
+                        solve_step=lambda *a, **k: None)
+    res = eng.run("Report the title of the page at https://example.test/")
+    assert res.planner_calls == 2
+    assert abs(res.planner_usd - 0.06) < 1e-9
