@@ -1294,7 +1294,7 @@ def test_shape_reuse_indexes_child_with_child_answer_signature(monkeypatch, tmp_
     assert sg.sig_mismatch(child_ix["answer_sig"], parent_url, exact=True) is not None
 
 
-NO_CHANGE = {"complete": True, "input_dispatched": False, "offsite_navigation": False, "write_request": False,
+NO_CHANGE = {"complete": True, "effect_call": False, "input_dispatched": False, "offsite_navigation": False, "write_request": False,
              "storage_changed": False, "dom_changed": False, "url_changed": False}
 MUT_TASK = {"task": "Add one pencil to the cart", "site": "example.test", "start_url": "https://example.test/",
             "id": "mut-probe", "task_kind": "mutate", "effect_class": "session_write", "allow_mutation_retry": False}
@@ -1328,6 +1328,8 @@ def test_mutating_step_never_gets_a_second_no_change_repair(monkeypatch):
     {"state_probe": {**NO_CHANGE, "complete": False}},
     {"state_probe": {"complete": True}},  # flags missing: unknown, never "unchanged"
     {"state_probe": {**NO_CHANGE, "input_dispatched": True}},
+    {"state_probe": {**NO_CHANGE, "effect_call": True}},
+    {"state_probe": {k: v for k, v in NO_CHANGE.items() if k != "effect_call"}},
     {"state_probe": {**NO_CHANGE, "offsite_navigation": True}},
     {"state_probe": {**NO_CHANGE, "write_request": True}},
     {"state_probe": {**NO_CHANGE, "storage_changed": True}},
@@ -1344,7 +1346,7 @@ def test_mutating_step_with_state_change_evidence_is_never_rerun(monkeypatch, ev
     out = sg.solve_script(MUT_TASK, "model", max_writes=3, reuse=False)
     assert len(runs) == len(calls["write"]) == 1
     assert out["verified"] is False
-    assert "mutating step already executed in the browser; refusing retry" in out["errors"][-1]
+    assert "refusing retry" in out["errors"][-1]
 
 
 def test_mutating_verifier_rejection_without_change_gets_one_repair(monkeypatch):
@@ -1386,3 +1388,24 @@ def test_mutating_run_receives_the_harness_start_url(monkeypatch):
     assert runs[0]["params"]["__atlas_start_url"] == "https://example.test/"
     assert sg.observed_state_change({"state_probe": NO_CHANGE,
                                      "requests": [{"method": "PUT", "url": "https://x/"}]}) is True
+
+
+@pytest.mark.parametrize("error", ["COMMIT_BLOCKED: blocked", "POLICY_BLOCKED: no", "TimeoutError: no button"])
+def test_approved_commit_with_retry_opt_in_is_still_single_shot(monkeypatch, error):
+    failed = run_res(answer=None, error=error, final_text="nothing", state_probe=NO_CHANGE)
+    calls, runs = install_writer_run(monkeypatch, [failed, run_res()])
+    task = {**MUT_TASK, "id": "commit-opt-in", "effect_class": "external_commit", "approved_commit": True,
+            "allow_mutation_retry": True}
+    out = sg.solve_script(task, "model", max_writes=3, reuse=False)
+    assert len(runs) == 1
+    assert out["verified"] is False
+
+
+@pytest.mark.parametrize("error", ["COMMIT_BLOCKED: blocked", "POLICY_BLOCKED: no", "RuntimeError: SIGN_IN_REQUIRED"])
+def test_terminal_signal_stops_a_mutating_step_even_with_retry_opt_in(monkeypatch, error):
+    failed = run_res(answer=None, error=error, final_text="nothing", state_probe=NO_CHANGE)
+    calls, runs = install_writer_run(monkeypatch, [failed, run_res()])
+    task = {**MUT_TASK, "id": "terminal-opt-in", "allow_mutation_retry": True}
+    out = sg.solve_script(task, "model", max_writes=3, reuse=False)
+    assert len(runs) == 1
+    assert "terminal signal" in out["errors"][-1]

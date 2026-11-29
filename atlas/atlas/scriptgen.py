@@ -829,14 +829,14 @@ def _grounded(v: str, res: dict, page: str, dl: set[str]) -> bool:
     return f in page or f == fold(res.get("final_title")) or f in dl or f in hrefs
 
 
-_PROBE_FLAGS = ("input_dispatched", "offsite_navigation", "write_request", "storage_changed", "dom_changed",
+_PROBE_FLAGS = ("effect_call", "input_dispatched", "offsite_navigation", "write_request", "storage_changed", "dom_changed",
                 "url_changed")
 _TERMINAL_ERRORS = ("SIGN_IN_REQUIRED", "COMMIT_BLOCKED", "POLICY_BLOCKED")
 
 
 def observed_state_change(res: dict | None) -> bool:
     """False only when the runtime's state probe proves the run never acted: a complete probe whose every flag is
-    an explicit False (no input dispatched to the page, no navigation beyond the run's start URL, no write request,
+    an explicit False (no Playwright call outside the runtime's read-only allowlist, no input dispatched to the page, no navigation beyond the run's start URL, no write request,
     no storage, DOM, control or URL change), and no write request or dom/storage mutation in the receipt either.
     Anything missing, unknown or non-boolean counts as "may have acted", so a mutating step is never re-run on a
     guess. Cookie changes alone are not evidence (sites set theme/consent cookies on load); a real UI action also
@@ -1415,7 +1415,8 @@ def _run_obs(page):
         return run(page, PARAMS) if run.__code__.co_argcount >= 2 else run(page)
     finally:
         try:
-            o = page.evaluate(_OBS_JS)
+            with _effect_suspended():  # harness-owned read of the final page, not the script acting
+                o = page.evaluate(_OBS_JS)
             print("ATLAS_OBS " + json.dumps(o))
         except Exception:
             pass
@@ -2246,7 +2247,8 @@ def solve_script(task: dict, model: str, max_writes: int = 3, verify_model: str 
     side_effect_step = is_mutating
     stateful_step = bool(spec.session_id) or side_effect_step
     skip_reuse = bool(spec.session_id) or spec.effect_class != "read_only" or spec.task_kind == "mutate"
-    mutation_no_retry = is_mutating and not spec.allow_mutation_retry
+    # an external commit is single-shot even when the caller opted in to mutation retries
+    mutation_no_retry = is_mutating and (not spec.allow_mutation_retry or spec.effect_class == "external_commit")
     commit_approved = bool(spec.approved_commit)
     mapless_live = False  # reachable anonymous HTTP-200 site whose crawl found no usable HTML template
     site = site_of(task)
@@ -2699,6 +2701,12 @@ def solve_script(task: dict, model: str, max_writes: int = 3, verify_model: str 
         out["shots"] += 1
         res = run(path, {**fixed, **params})
         why = grounding(res, site, spec)
+        if is_mutating and any(sig in str(res.get("error") or "") for sig in _TERMINAL_ERRORS):
+            out["errors"].append(f"shot {shot}: {why or res.get('error')}")
+            if "SIGN_IN_REQUIRED" in str(res.get("error") or ""):
+                out["needs_sign_in"] = True
+            out["errors"].append("mutating step ended on a terminal signal; refusing retry")
+            return "stop", ""
         if mutation_no_retry and why is not None:
             out["errors"].append(f"shot {shot}: {why}")
             if mutation_refuses_retry(res):

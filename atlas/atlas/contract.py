@@ -218,7 +218,21 @@ def observed_side_effects(res: dict | None) -> list[dict]:
     for mutation in res.get("mutations") or []:
         if isinstance(mutation, dict):
             out.append(dict(mutation))
+    # The runtime's state probe (rt.state_probe) for every effect class, so a read-only step that clicked, changed
+    # the page or reloaded is visible on its receipt. These are observations, not writes: require_side_effect
+    # ignores them (OBSERVED_ONLY_EFFECTS).
+    probe = res.get("state_probe")
+    if isinstance(probe, dict):
+        if probe.get("input_dispatched") is True:
+            out.append({"kind": "page_input"})
+        if probe.get("dom_changed") is True:
+            out.append({"kind": "page_change"})
+        if any(probe.get(k) is True for k in ("navigated", "offsite_navigation", "url_changed")):
+            out.append({"kind": "navigation"})
     return out
+
+
+OBSERVED_ONLY_EFFECTS = frozenset({"page_input", "page_change", "navigation"})
 
 
 def _text_list(value: Any) -> list[str] | None:
@@ -293,7 +307,8 @@ def check_postcondition(spec: StepSpec, res: dict) -> str | None:
         if isinstance(answer, list) and len(answer) > maximum:
             return f"postcondition max_items failed: {len(answer)} items is more than {maximum}"
 
-    if post.get("require_side_effect") and not observed_side_effects(res):
+    if post.get("require_side_effect") and not [e for e in observed_side_effects(res)
+                                                if e.get("kind") not in OBSERVED_ONLY_EFFECTS]:
         return "postcondition require_side_effect failed: no side effect was observed"
     return None
 
