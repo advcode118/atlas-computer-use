@@ -117,9 +117,11 @@ Rules:
 - Prefer map selectors and known URLs. When a needed element is not in the map, locate it by visible text or role
   (page.get_by_role("link", name=..., exact=True), page.get_by_text(...)), or inspect visible interactive DOM
   candidates live (buttons, `[role=button]`, headings/cards, labels) instead of guessing an unverified attribute
-  selector. In Playwright Python, `Locator.filter()` only accepts `has`, `has_not`, `has_text`, `has_not_text`
-  (never `visible=True`; use `:visible` or `.is_visible()`). After clicks that change content, wait
-  (wait_for_load_state("networkidle") or wait_for_selector).
+  selector. Docs/API references may use tables, definition lists (`<dl>`), headings, or cards rather than an HTML
+  `<table>`. When a page has multiple demos/examples and the task asks for "the first ...", scope to the first visible
+  matching container/control (e.g. `.first`) instead of failing on `count() > 1`. In Playwright Python,
+  `Locator.filter()` only accepts `has`, `has_not`, `has_text`, `has_not_text` (never `visible=True`; use `:visible`
+  or `.is_visible()`). After clicks that change content, wait (wait_for_load_state("networkidle") or wait_for_selector).
 - Never type a password or credential that the task does not spell out (not one shown on the page, not an
   invented one). When the TASK itself gives one (e.g. "register with user name x and password Demo1234"), type
   exactly that value, written as a string literal in the code (not via params). If the page needs a sign-in the
@@ -977,16 +979,28 @@ def _slot_skip(code_tree) -> set[int]:
     return skip
 
 
-def slot_literals(code: str, params: dict | None) -> list[str]:
+_ORDINAL_WORDS = {"first", "second", "third", "fourth", "fifth", "sixth", "seventh", "eighth", "ninth", "tenth"}
+_CARDINAL_WORDS = {"zero", "one", "two", "three", "four", "five", "six", "seven", "eight", "nine", "ten"}
+
+
+def _is_word_table(text: str) -> bool:
+    """True for general ordinal/cardinal lookup tables (e.g. 'first second third ...'), not hard-coded slot values."""
+    toks = set(re.findall(r"[a-z]+", text.casefold()))
+    return len(toks & _ORDINAL_WORDS) >= 3 or len(toks & _CARDINAL_WORDS) >= 3
+
+
+def slot_literals(code: str, params: dict | None, start_url: str | None = None) -> list[str]:
     """String literals in a script that hard-code a word of a slot value the script also takes from params, e.g.
     ['hdmi'] while params['query'] == 'hdmi cable', or 'London Kensington' while params['location'] == 'London'.
     Such a script answers this task but silently keeps the old value when the shape is reused for another one.
     CSS selectors are skipped ('.suit' for slot 'suit' is a page's class name, not the value) except the text inside
-    a text selector (a:has-text('HDMI')); in a URL only the path and query count (not the site's own host name)."""
+    a text selector (a:has-text('HDMI')); in a URL only the path and query count (not the site's own host name, and
+    never the task's own constant start_url)."""
     words = {w for v in (params or {}).values() for w in re.findall(r"[a-z0-9][a-z0-9+#-]*", str(v).casefold())
              if len(w) >= 3 and w not in SLOT_STOP}
     if not words:
         return []
+    start_norm = start_url.strip().rstrip("/") if isinstance(start_url, str) and start_url.strip() else ""
     tree = ast.parse(code)
     skip = _slot_skip(tree)
     hits = []
@@ -995,10 +1009,14 @@ def slot_literals(code: str, params: dict | None) -> list[str]:
             continue
         v = n.value
         if URL_LIT.fullmatch(v.strip()):
+            if start_norm and v.strip().rstrip("/") == start_norm:
+                continue
             u = urllib.parse.urlsplit(v.strip())
             texts = [urllib.parse.unquote_plus(u.path + " " + u.query + " " + u.fragment)]
         elif _selectorish(v):
             texts = [g for m in SEL_TEXT.finditer(v) for g in m.groups() if g]
+        elif _is_word_table(v):
+            continue
         else:
             texts = [v]
         low = " ".join(texts).casefold()
@@ -1202,7 +1220,12 @@ def sig_mismatch(sig: dict, ans, exact: bool) -> str | None:
     if not sig or "kind" not in sig:
         return None
     s = answer_sig(ans)
-    if (s["lead"], s["trail"]) != (sig["lead"], sig["trail"]):
+    has_unit = any(
+        bool(re.search(r"[£€¥%#°]", f"{d.get('lead', '')}{d.get('trail', '')}"))
+        or (d.get("kind") != "text" and "$" in f"{d.get('lead', '')}{d.get('trail', '')}")
+        for d in (s, sig)
+    )
+    if (exact or has_unit) and (s["lead"], s["trail"]) != (sig["lead"], sig["trail"]):
         return f"answer form changed: {s['lead']!r}..{s['trail']!r} vs verified {sig['lead']!r}..{sig['trail']!r}"
     if (exact and s["kind"] != sig["kind"]) or {s["kind"], sig["kind"]} == {"number", "text"}:
         return f"answer kind changed: {s['kind']} vs verified {sig['kind']}"
@@ -2497,7 +2520,7 @@ def solve_script(task: dict, model: str, max_writes: int = 3, verify_model: str 
             if off:
                 raise GuardError(f"URL(s) not on {site}: {off[:3]} (check the host spelling; stay on the site)")
             params, fixed = check_params(code, j.get("params"), task["task"])
-            hard = [] if skip_reuse else slot_literals(code, params)
+            hard = [] if skip_reuse else slot_literals(code, params, start_url=start)
             if hard and not hard_warned[0]:
                 hard_warned[0] = True
                 raise GuardError(f"the code hard-codes slot words as literals {hard[:4]}; read every task-specific "

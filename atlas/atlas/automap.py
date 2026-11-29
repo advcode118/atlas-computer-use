@@ -43,18 +43,18 @@ def fast_crawl_config(cfg: dict) -> dict:
     """A tight first-contact crawl derived from cfg. The saved site config itself is never mutated."""
     fast = dict(cfg)
     fast.update({
-        "max_pages": min(cfg.get("max_pages", 60), int(os.environ.get("ATLAS_FAST_MAX_PAGES", "5"))),
+        "max_pages": min(cfg.get("max_pages", 60), int(os.environ.get("ATLAS_FAST_MAX_PAGES", "3"))),
         "per_shape": min(cfg.get("per_shape", 10), 2),
-        "crawl_budget_s": float(os.environ.get("ATLAS_FAST_CRAWL_BUDGET_S", "8.0")),
+        "crawl_budget_s": float(os.environ.get("ATLAS_FAST_CRAWL_BUDGET_S", "5.0")),
         "min_pages": 1,
         "delay_s": min(cfg.get("delay_s", 0.7), 0.15),
-        "settle_ms": 1200,
+        "settle_ms": 800,
         "block_media": True,
         "probe_terms": (cfg.get("probe_terms") or [])[:1],
         "probe_typing_wait_ms": 700,
         "probe_submit_wait_ms": 400,
-        "verify_max_pages": 2,
-        "verify_settle_ms": 1500,
+        "verify_max_pages": 1,
+        "verify_settle_ms": 900,
         "verify_block_media": True,
     })
     return fast

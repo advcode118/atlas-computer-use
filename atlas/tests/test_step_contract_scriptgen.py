@@ -987,6 +987,37 @@ def test_observe_and_page_text_include_final_inputs():
     assert "Form input values:\n  Enter number:: 2" in sg.observe_text(res, 6000)
 
 
+def test_slot_literals_skips_start_url_and_ordinal_tables_but_flags_other_hardcodes():
+    code = (
+        "def run(page, params):\n"
+        "    goto(page, 'https://vitest.dev/config/')\n"
+        "    ords = 'first second third fourth fifth'.split()\n"
+        "    idx = ords.index(params['ordinal'])\n"
+        "    return str(idx)\n"
+    )
+    assert sg.slot_literals(code, {"ordinal": "first", "section": "config"}, start_url="https://vitest.dev/config/") == []
+    # A non-start URL containing the slot word is still flagged.
+    hard_url = (
+        "def run(page, params):\n"
+        "    goto(page, 'https://vitest.dev/config/hdmi')\n"
+        "    return params['item']\n"
+    )
+    assert sg.slot_literals(hard_url, {"item": "hdmi"}, start_url="https://vitest.dev/config/") == [
+        "https://vitest.dev/config/hdmi"
+    ]
+
+
+def test_sig_mismatch_allows_non_unit_punctuation_on_shape_reuse_only():
+    assert sg.sig_mismatch(sg.answer_sig("Return null"), "Return []", exact=False) is None
+    assert sg.sig_mismatch(sg.answer_sig("Return null"), "Return []", exact=True) is not None
+    assert sg.sig_mismatch(sg.answer_sig("28-29 digits"), "~15-17 digits", exact=False) is None
+    # Currency and unit markers remain strictly enforced even on shape reuse.
+    assert sg.sig_mismatch(sg.answer_sig("£51.77"), "51.77", exact=False) is not None
+    assert sg.sig_mismatch(sg.answer_sig("$100"), "100", exact=False) is not None
+    assert sg.sig_mismatch(sg.answer_sig("#ff6666"), "ff6666", exact=False) is not None
+    assert sg.sig_mismatch(sg.answer_sig("1024"), "unknown", exact=False) is not None
+
+
 def test_mutation_no_retry_records_shot_failure_reason(monkeypatch):
     bad = run_res(answer=None, error="RuntimeError: target control missing", final_text="menu", full_text="menu")
     install_writer_run(monkeypatch, [bad])

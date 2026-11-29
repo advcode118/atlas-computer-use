@@ -45,19 +45,19 @@ def test_fast_crawl_config_tightens_without_mutating_the_saved_config(monkeypatc
     cfg = {"max_pages": 60, "per_shape": 10, "delay_s": 0.7, "probe_terms": ["one", "two", "three"],
            "custom": "kept"}
     fast = automap.fast_crawl_config(cfg)
-    assert fast["max_pages"] == 5 and fast["per_shape"] == 2 and fast["crawl_budget_s"] == 8.0
-    assert fast["min_pages"] == 1 and fast["delay_s"] == 0.15 and fast["settle_ms"] == 1200
+    assert fast["max_pages"] == 3 and fast["per_shape"] == 2 and fast["crawl_budget_s"] == 5.0
+    assert fast["min_pages"] == 1 and fast["delay_s"] == 0.15 and fast["settle_ms"] == 800
     assert fast["block_media"] is True and fast["probe_terms"] == ["one"]
     assert fast["probe_typing_wait_ms"] == 700 and fast["probe_submit_wait_ms"] == 400
-    assert fast["verify_max_pages"] == 2 and fast["verify_settle_ms"] == 1500
+    assert fast["verify_max_pages"] == 1 and fast["verify_settle_ms"] == 900
     assert fast["verify_block_media"] is True and fast["custom"] == "kept"
     assert cfg == {"max_pages": 60, "per_shape": 10, "delay_s": 0.7,
                    "probe_terms": ["one", "two", "three"], "custom": "kept"}
 
-    monkeypatch.setenv("ATLAS_FAST_MAX_PAGES", "3")
+    monkeypatch.setenv("ATLAS_FAST_MAX_PAGES", "2")
     monkeypatch.setenv("ATLAS_FAST_CRAWL_BUDGET_S", "4.5")
     fast = automap.fast_crawl_config(cfg)
-    assert fast["max_pages"] == 3 and fast["crawl_budget_s"] == 4.5
+    assert fast["max_pages"] == 2 and fast["crawl_budget_s"] == 4.5
 
 
 def _activate_empty_map(site):
@@ -82,7 +82,7 @@ def test_ensure_map_passes_fast_options_and_marks_an_active_fast_map(isolated, m
     assert m and info["mapped"] and info["fast"] is True
     assert captured["fast"] is True
     fast_cfg = captured["crawl_cfg"]
-    assert fast_cfg["max_pages"] == 5 and fast_cfg["crawl_budget_s"] == 8.0
+    assert fast_cfg["max_pages"] == 3 and fast_cfg["crawl_budget_s"] == 5.0
     assert fast_cfg["probe_terms"] == ["getting started"]
     saved_cfg = sites.SITES["fast-options.test"]
     assert saved_cfg["max_pages"] == 60 and saved_cfg["per_shape"] == 10
