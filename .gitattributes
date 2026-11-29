@@ -1,0 +1,4 @@
+# Locked eval files must check out byte-identical to their pinned hashes on every platform.
+atlas/eval/triager/triager_eval_v1.json -text
+atlas/eval/triager/triager_grader.py -text
+atlas/eval/triager/triager_eval_v1.sha256 -text
