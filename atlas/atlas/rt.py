@@ -907,9 +907,11 @@ PAGE_TEXT_JS = r"""() => {
   }
   let captureTruncated = false;
   const attributes = [];
+  const attributeDetails = [];
   const attrSeen = new Set();
+  const attrDetailSeen = new Set();
   for (const el of document.querySelectorAll("[title], [aria-label], [alt], [value], input, textarea, select")) {
-    if (attributes.length >= 400) { captureTruncated = true; break; }
+    if (attributes.length >= 400 || attributeDetails.length >= 400) { captureTruncated = true; break; }
     const type = (el.getAttribute("type") || "").toLowerCase();
     const ac = (el.getAttribute("autocomplete") || "").toLowerCase();
     if (type === "password" || type === "hidden" || ac.includes("password") || !vis(el)) continue;
@@ -921,6 +923,12 @@ PAGE_TEXT_JS = r"""() => {
       if (!attrSeen.has(val)) {
         attrSeen.add(val);
         attributes.push(val);
+      }
+      const tag = el.tagName.toLowerCase();
+      const detailKey = tag + "\u0000" + name + "\u0000" + val;
+      if (!attrDetailSeen.has(detailKey)) {
+        attrDetailSeen.add(detailKey);
+        attributeDetails.push([tag, name, val]);
       }
     }
   }
@@ -942,6 +950,7 @@ PAGE_TEXT_JS = r"""() => {
     headings,
     inputs,
     attributes,
+    attribute_details: attributeDetails,
     links,
     capture_truncated: captureTruncated
   };
@@ -1053,6 +1062,33 @@ def _url_on_allowed_host(url):
     return bool(allowed) and _host_key(p.netloc) == _host_key(allowed)
 
 
+NETWORK_JSON_MAX_RESPONSES = 60
+NETWORK_JSON_MAX_BODY_BYTES = 256 * 1024
+NETWORK_JSON_MAX_TOTAL_BYTES = 2 * 1024 * 1024
+NETWORK_JSON_RESOURCE_TYPES = frozenset({"fetch", "xhr"})
+
+
+def _json_content_type(content_type):
+    base = str(content_type or "").split(";", 1)[0].strip().lower()
+    return base in ("application/json", "text/json") or base.endswith("+json")
+
+
+def _network_json_same_site(url, page_url):
+    """Same host[:port] as the allowed site when one is configured, otherwise as the page being read."""
+    if _url_on_allowed_host(url):
+        return True
+    try:
+        response = urllib.parse.urlsplit(str(url or ""))
+        page = urllib.parse.urlsplit(str(page_url or ""))
+    except Exception:  # noqa: BLE001
+        return False
+    if response.scheme not in ("http", "https") or not response.netloc:
+        return False
+    if page.scheme not in ("http", "https") or not page.netloc:
+        return False
+    return _host_key(response.netloc) == _host_key(page.netloc)
+
+
 def _login_url(url):
     """Login routes are a path property: a next=/login query parameter is not a login page, and a fragment is not a route."""
     return bool(LOGIN_PATH_RX.search(urllib.parse.urlsplit(str(url or "")).path))
@@ -1129,6 +1165,11 @@ def _evidence_json_copy(value):
         return json.loads(json.dumps(value))  # detached: later script mutation cannot rewrite evidence
     except (TypeError, ValueError):
         raise ValueError("EVIDENCE_VALUE_NOT_JSON")
+
+
+def network_json(page, url_contains=None, action=None, timeout_ms=10000):
+    """Placeholder replaced by run_in_browser with the active run's closure-bound JSON capture lookup."""
+    raise RuntimeError("NETWORK_JSON_RUNTIME_INACTIVE")
 
 
 def record_evidence(page, label: str, quote: str, value=None):
@@ -1512,7 +1553,7 @@ def run_in_browser(browser, run, session_ctx=None, session_page=None, keep_open=
         ss = env.get("ATLAS_STORAGE_STATE")  # signed-in runs: cookies from a temp file
         ctx = browser.new_context(user_agent=UA, **({"storage_state": ss} if ss else {}))
     blocked = []
-    nav_listener = req_listener = None
+    nav_listener = req_listener = network_listener = None
     snapshot_listeners = []
     try:
         ctx._atlas_block_media = env.get("ATLAS_BLOCK_MEDIA", "1") == "1"
@@ -1626,13 +1667,122 @@ def run_in_browser(browser, run, session_ctx=None, session_page=None, keep_open=
                 pass
         ctx.on("request", _req)
         req_listener = _req
+
+        network_entries = []
+        network_pending = []
+        network_seen = {}
+        network_state = {"total_bytes": 0, "truncated": False}
+
+        def _network_entry_result(entry):
+            if "json" in entry:
+                return json.loads(json.dumps(entry["json"]))  # detached: script edits never rewrite capture
+            return str(entry.get("text") or "")
+
+        def _capture_network_response(response):
+            """Store one bounded same-site fetch/XHR JSON body; never let capture break the script."""
+            try:
+                request = response.request
+                if request.resource_type not in NETWORK_JSON_RESOURCE_TYPES:
+                    return None
+                if not _json_content_type(response.headers.get("content-type")):
+                    return None
+                if not _network_json_same_site(response.url, page.url):
+                    return None
+                if len(network_entries) >= NETWORK_JSON_MAX_RESPONSES:
+                    network_state["truncated"] = True
+                    return None
+                raw = response.body() or b""
+                key = (response.url, int(response.status), len(raw), hash(raw))
+                if key in network_seen:
+                    return network_seen[key]
+                truncated = len(raw) > NETWORK_JSON_MAX_BODY_BYTES
+                stored = raw[:NETWORK_JSON_MAX_BODY_BYTES]
+                remaining = max(0, NETWORK_JSON_MAX_TOTAL_BYTES - network_state["total_bytes"])
+                if len(stored) > remaining:
+                    stored = stored[:remaining]
+                    truncated = True
+                text = stored.decode("utf-8", errors="replace")
+                entry = {"url": response.url, "status": int(response.status)}
+                if truncated:
+                    entry["text"] = text
+                    entry["truncated"] = True
+                    network_state["truncated"] = True
+                else:
+                    try:
+                        entry["json"] = json.loads(text)
+                    except (TypeError, ValueError):
+                        entry["text"] = text
+                network_entries.append(entry)
+                network_seen[key] = entry
+                network_state["total_bytes"] += len(stored)
+                return entry
+            except Exception:  # noqa: BLE001 - provenance capture must never break the run
+                return None
+
+        def _drain_network_pending():
+            while network_pending:
+                _capture_network_response(network_pending.pop(0))
+
+        def _network_request_finished(request):
+            """Queue completed JSON responses; bodies are read outside Playwright's event callback."""
+            try:
+                if request.resource_type not in NETWORK_JSON_RESOURCE_TYPES:
+                    return
+                response = request.response()
+                if response is None or not _json_content_type(response.headers.get("content-type")):
+                    return
+                if not _network_json_same_site(response.url, page.url):
+                    return
+                if len(network_pending) >= NETWORK_JSON_MAX_RESPONSES:
+                    network_state["truncated"] = True
+                else:
+                    network_pending.append(response)
+            except Exception:  # noqa: BLE001
+                pass
+
+        page.on("requestfinished", _network_request_finished)
+        network_listener = _network_request_finished
+
+        def _network_response_matches(response, url_contains):
+            try:
+                needle = str(url_contains or "").casefold()
+                return (response.request.resource_type in NETWORK_JSON_RESOURCE_TYPES
+                        and _json_content_type(response.headers.get("content-type"))
+                        and _network_json_same_site(response.url, page.url)
+                        and (not needle or needle in response.url.casefold()))
+            except Exception:  # noqa: BLE001
+                return False
+
+        def _network_json_impl(active_page, url_contains=None, action=None, timeout_ms=10000):
+            """Return a captured same-site JSON body, optionally after running an action that triggers it."""
+            _note_call("rt", "network_json")  # a same-site read of the page's own fetched data
+            if action is not None and not callable(action):
+                raise RuntimeError("NETWORK_JSON: action must be callable")
+            needle = str(url_contains or "").casefold()
+            if action is None:
+                _drain_network_pending()
+                for entry in reversed(network_entries):
+                    if not needle or needle in str(entry.get("url") or "").casefold():
+                        return _network_entry_result(entry)
+            with active_page.expect_response(
+                    lambda response: _network_response_matches(response, url_contains),
+                    timeout=timeout_ms) as waiting:
+                if action is not None:
+                    action()
+            entry = _capture_network_response(waiting.value)
+            if entry is None:
+                raise RuntimeError("NETWORK_JSON: matching response was not captured within the evidence bounds")
+            return _network_entry_result(entry)
+
         _dl_finish()  # a fresh, empty download sandbox per run
         run_globals = getattr(run, "__globals__", globals())
         missing = object()
         old_record = run_globals.get("record_evidence", missing)
         old_compute = run_globals.get("computed_answer", missing)
+        old_network_json = run_globals.get("network_json", missing)
         run_globals["record_evidence"] = _trusted_read(evidence_record)  # fixed read of a visible quote
         run_globals["computed_answer"] = evidence_compute
+        run_globals["network_json"] = _network_json_impl
 
         def _cookie_snapshot():
             return {(c["name"], c.get("domain", ""), c.get("path", "")): c.get("value") for c in ctx.cookies()}
@@ -1647,6 +1797,9 @@ def run_in_browser(browser, run, session_ctx=None, session_page=None, keep_open=
         def _snapshot_size(snap):
             size = len(snap.get("url") or "") + len(snap.get("title") or "") + len(snap.get("text") or "")
             size += sum(len(value) for value in snap.get("attributes") or [])
+            for detail in snap.get("attribute_details") or []:
+                if isinstance(detail, (list, tuple)):
+                    size += sum(len(str(part)) for part in detail[:3])
             for link in snap.get("links") or []:
                 if isinstance(link, (list, tuple)) and len(link) >= 2:
                     size += len(str(link[0])) + len(str(link[1]))
@@ -1692,6 +1845,16 @@ def run_in_browser(browser, run, session_ctx=None, session_page=None, keep_open=
                     attributes.append(value)
                 else:
                     truncated = True
+            attribute_details = []
+            for detail in data.get("attribute_details") or []:
+                if len(attribute_details) >= 400:
+                    truncated = True
+                    break
+                if (isinstance(detail, (list, tuple)) and len(detail) >= 3
+                        and all(isinstance(part, str) for part in detail[:3]) and len(detail[2]) <= 500):
+                    attribute_details.append([detail[0][:40], detail[1][:40], detail[2]])
+                else:
+                    truncated = True
             links = []
             for item in data.get("links") or []:
                 if len(links) >= 300:
@@ -1703,7 +1866,7 @@ def run_in_browser(browser, run, session_ctx=None, session_page=None, keep_open=
                 else:
                     truncated = True
             return {"url": url, "title": title, "text": text, "attributes": attributes,
-                    "links": links, "truncated": truncated}
+                    "attribute_details": attribute_details, "links": links, "truncated": truncated}
 
         def _capture_page_snapshot(force=False):
             url = _nav_url(page.url)
@@ -1799,6 +1962,10 @@ def run_in_browser(browser, run, session_ctx=None, session_page=None, keep_open=
                 run_globals.pop("computed_answer", None)
             else:
                 run_globals["computed_answer"] = old_compute
+            if old_network_json is missing:
+                run_globals.pop("network_json", None)
+            else:
+                run_globals["network_json"] = old_network_json
 
             mutations = []
             after_cookies = None
@@ -1861,6 +2028,11 @@ def run_in_browser(browser, run, session_ctx=None, session_page=None, keep_open=
                 out["evidence"] = evidence
             if computation:
                 out["computation"] = computation
+            _drain_network_pending()
+            if network_entries:
+                out["network_json"] = json.loads(json.dumps(network_entries))
+            if network_state["truncated"]:
+                out["network_json_truncated"] = True
         _capture_page_snapshot(force=True)
         if snapshots_by_url:
             out["page_snapshots"] = list(snapshots_by_url.values())
@@ -1881,6 +2053,8 @@ def run_in_browser(browser, run, session_ctx=None, session_page=None, keep_open=
                 out["final_inputs"] = d["inputs"]
             if d.get("attributes"):
                 out["final_attributes"] = d["attributes"]
+            if d.get("attribute_details"):
+                out["final_attribute_details"] = d["attribute_details"]
             if d.get("links"):
                 out["final_links"] = d["links"]
             # Long pages: the answer can sit past the 200,000-char read. Keep the body text around it for Atlas's own
@@ -1930,6 +2104,9 @@ def run_in_browser(browser, run, session_ctx=None, session_page=None, keep_open=
         if req_listener is not None:
             with __import__("contextlib").suppress(Exception):
                 ctx.remove_listener("request", req_listener)
+        if network_listener is not None:
+            with __import__("contextlib").suppress(Exception):
+                page.remove_listener("requestfinished", network_listener)
         if getattr(ctx, "_atlas_blocked_sink", None) is blocked:
             ctx._atlas_blocked_sink = None
         if not persistent or not keep_open:

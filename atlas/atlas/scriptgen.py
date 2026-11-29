@@ -74,7 +74,8 @@ row/item/paragraph containing phrase; page_title(page); fill_form(page, {selecto
 choose(page, select_sel, option_text) picks the ENABLED option of a <select> (skips disabled placeholder options);
 type_and_pick(page, input_sel, text, pick=None) types into an autocomplete box and clicks the suggestion containing
 `pick` (default `text`); pick_date(page, input_sel, date_text) sets a datepicker behind a read-only input (opens
-it, pages to the month, clicks the day; date_text like "4 December 2026"); download_file(page, link_sel) downloads
+it, pages to the month, clicks the day; date_text like "4 December 2026"); network_json(page, url_contains=None,
+action=None) waits for or reuses a same-site fetch/XHR JSON response and returns its parsed body; download_file(page, link_sel) downloads
 the document an <a href> on the current page links to and returns {filename, extension, file_type, content_type,
 size_bytes, sha256} measured from the file (never goto() the file URL; return values as str, e.g.
 str(d["size_bytes"])); record_evidence(page, label, quote) verifies quote is live on the current allowed page and
@@ -107,6 +108,7 @@ Rules:
   each value a str copied verbatim from the final page (or from download_file's result). Every value is checked on
   its own; return the bare value, not its label ("1 December 2026", not "Closing date: 1 December 2026").
   For records, return field values exactly as shown on the page or in its attributes, and resolve links to absolute URLs.
+  If a page loads its data dynamically (tabs, AJAX, infinite scroll), prefer network_json(...) to capture the JSON the page fetches rather than scraping a partially rendered DOM.
 - Never hard-code a slot value or any word of it (no ['hdmi'] keyword lists, no 'London Kensington' suggestion,
   no URL with the value in it): derive every task-specific word from params, e.g.
   words = params["query"].lower().split().
@@ -151,7 +153,8 @@ Return JSON {"verdict": "pass"|"fail", "answer_span": "...", "reason": "...", "n
   "Deterministic computation" section is shown, the computed answer need not appear on the final page; pass only if
   the numbered recorded evidence quotes are the correct inputs for the task and the formatted computation matches the
   answer. When "Recorded evidence" is shown without a computation, the answer may exactly match one of those quotes
-  even though it appeared on an earlier page.
+  even though it appeared on an earlier page. Values backed by a grounding note are observed in the page's attributes,
+  links, earlier visited pages, or same-site JSON responses even when absent from the visible page text.
 - answer_span: copy, character for character from the page text, exactly the requested value as written there,
   following the task's answer format (default: the bare value such as "1.8m", not a sentence; for "open page"
   tasks: the page's main heading). If the page states it more than once in different forms, pick the mention whose
@@ -232,7 +235,9 @@ RT_PRIVATE = {"_DL_STATE", "_dl_finish", "_check_url", "_public_ip", "_resolve_p
               "_login_url", "_quote_match_spans", "_quote_occurrences", "_evidence_json_copy",
               "_make_evidence_runtime", "_parse_evidence_number",
               "_decimal_text", "_rounded_decimal", "_format_decimal", "_with_unit", "_operand_name",
-              "_compute_operation", "LOGIN_PATH_RX", "PASSWORD_VISIBLE_JS", "NUMERIC_RX", "UNIT_ALLOWLIST",
+              "_compute_operation", "_json_content_type", "_network_json_same_site", "NETWORK_JSON_MAX_RESPONSES",
+              "NETWORK_JSON_MAX_BODY_BYTES", "NETWORK_JSON_MAX_TOTAL_BYTES", "NETWORK_JSON_RESOURCE_TYPES",
+              "LOGIN_PATH_RX", "PASSWORD_VISIBLE_JS", "NUMERIC_RX", "UNIT_ALLOWLIST",
               "EVIDENCE_MAX_ITEMS", "EVIDENCE_MAX_LABEL_CHARS", "EVIDENCE_MAX_QUOTE_CHARS", "COMMIT_GUARD_JS",
               "_EFFECT", "_effect_suspended", "_note_call", "_install_call_recorder", "_trusted_read",
               "_greenlet_key", "READ_ONLY_CALLS", "READ_ONLY_PAIRS", "_PATCHED_CLASSES",
@@ -338,7 +343,7 @@ def guard(code: str, task_text: str = "") -> None:
 # calls that only read, type, pick a date or record runtime evidence: their literals never name a control to commit with
 READ_CALLS = {"pick_date", "read_kv", "read_field", "read_list", "find_text", "fill", "type", "press_sequentially",
               "input_value", "get_attribute", "inner_text", "text_content", "get_by_label", "get_by_placeholder",
-              "page_title", "answer", "wait_for_timeout", "record_evidence", "computed_answer"}
+              "page_title", "answer", "wait_for_timeout", "record_evidence", "computed_answer", "network_json"}
 
 
 def _control_literals(node, top: bool):
@@ -726,6 +731,14 @@ def _evidence_text(res: dict) -> str:
     return out
 
 
+def _grounding_notes_text(res: dict) -> str:
+    notes = [str(note) for note in (res.get("grounding_notes") or [])[:120] if str(note).strip()]
+    if not notes:
+        return ""
+    return ("Grounding notes (Atlas matched these answer values in captured non-text or earlier-page evidence):\n"
+            + "\n".join(f"  - {note[:200]}" for note in notes) + "\n")
+
+
 def observe_text(res: dict, limit: int = 6000) -> str:
     links = "\n".join(f"  [{t}] {h}" for t, h in (res.get("final_links") or [])[:60])
     ctl = ", ".join(res.get("final_controls") or [])
@@ -733,7 +746,7 @@ def observe_text(res: dict, limit: int = 6000) -> str:
     inputs_block = ("Form input values:\n" + "\n".join(f"  {row}" for row in inputs) + "\n") if inputs else ""
     return (f"Final URL: {res.get('final_url')}\nTitle: {res.get('final_title')}\nError: {res.get('error')}\n"
             f"Answer returned: {_show(res.get('answer'))}\n{_evidence_text(res)}{_downloads_text(res)}"
-            f"{inputs_block}"
+            f"{_grounding_notes_text(res)}{inputs_block}"
             f"Links on the page:\n{links}\n"
             f"Buttons/tabs: {ctl}\n"
             f"Page text (headings first):\n{(res.get('final_text') or '')[:limit]}" + answer_window(res, limit))
@@ -846,6 +859,7 @@ def grounding(res: dict, site: str, spec: contract.StepSpec | None = None) -> st
     from a file the run downloaded). Runtime-verified evidence is an additional grounding path. Structured records
     are validated field-by-field against the page, links, downloads and evidence; contract postconditions are
     deterministic and fail closed."""
+    res.pop("grounding_notes", None)
     if res.get("error"):
         return f"script error: {res['error']}"
     ans = res.get("answer")
@@ -884,16 +898,31 @@ def grounding(res: dict, site: str, spec: contract.StepSpec | None = None) -> st
         if why:
             return why
         return postcondition_error()
-    page, dl, quotes = fold(page_text(res)), download_values(res), evidence_quotes(res)
+    dl, quotes = download_values(res), evidence_quotes(res)
+    schema = spec.output_schema if spec else None
+    notes: list[str] = []
+    value_kwargs = dict(
+        final_links=res.get("final_links"), final_title_folded=res.get("final_title") or "",
+        download_vals=dl, evidence_quotes=quotes, schema=schema, page_url=res.get("final_url"),
+        attribute_values=res.get("final_attributes"), attribute_details=res.get("final_attribute_details"),
+        page_snapshots=res.get("page_snapshots"),
+        page_snapshots_truncated=bool(res.get("page_snapshots_truncated")),
+        network_json=res.get("network_json"))
+
+    def remember_notes() -> None:
+        if notes:
+            res["grounding_notes"] = list(notes)
+
     if isinstance(ans, list):
-        schema = spec.output_schema if spec else None
         why = contract.validate_records_grounding(
             ans, page_text(res), res.get("final_links"), res.get("final_title") or "", dl, quotes,
             schema=schema, page_url=res.get("final_url"), attribute_values=res.get("final_attributes"),
-            page_snapshots=res.get("page_snapshots"),
-            page_snapshots_truncated=bool(res.get("page_snapshots_truncated")))
+            attribute_details=res.get("final_attribute_details"), page_snapshots=res.get("page_snapshots"),
+            page_snapshots_truncated=bool(res.get("page_snapshots_truncated")),
+            network_json=res.get("network_json"), notes_out=notes)
         if why:
             return why
+        remember_notes()
         contract.coerce_records_schema_types(ans, schema)  # the verifier sees the schema-declared JSON types
         return postcondition_error()
     if isinstance(ans, dict):
@@ -902,13 +931,23 @@ def grounding(res: dict, site: str, spec: contract.StepSpec | None = None) -> st
                 return "a structured answer field has no name"
             if not isinstance(v, str) or not v.strip():
                 return f"field {k!r} is empty or not text ({type(v).__name__})"
-            if not _grounded(v, res, page, dl) and not _evidence_grounded(v, quotes):
+            grounded, note = contract.validate_value_grounding(
+                v, page_text(res), context=f"field {k!r}", **value_kwargs)
+            if not grounded:
                 suffix = ", in a recorded download, or in verified evidence" if quotes else " or in a recorded download"
                 return f"field {k!r} value {v[:120]!r} is not verbatim on the final page{suffix}"
+            if note and note not in notes and len(notes) < contract.GROUNDING_NOTE_MAX_ITEMS:
+                notes.append(note)
+        remember_notes()
+        contract.coerce_records_schema_types(ans, schema)  # object answers get the same declared JSON types
         return postcondition_error()
-    if not _grounded(str(ans), res, page, dl) and not _evidence_grounded(str(ans), quotes):
+    grounded, note = contract.validate_value_grounding(str(ans), page_text(res), context="answer", **value_kwargs)
+    if not grounded:
         suffix = " or in verified evidence" if quotes else ""
         return f"answer {str(ans)[:120]!r} is not verbatim on the final page{suffix}"
+    if note:
+        notes.append(note)
+        remember_notes()
     return postcondition_error()
 
 

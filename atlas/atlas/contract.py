@@ -1,6 +1,7 @@
 """Typed step contracts, execution receipts, and deterministic leaf-run policy checks."""
 from __future__ import annotations
 
+import json
 import math
 import re
 from dataclasses import asdict, dataclass, field, fields as dataclass_fields
@@ -497,16 +498,342 @@ def _url_value_forms(value: str, page_url: str | None) -> set[str]:
     return normalize_hrefs([["", value]], page_url, include_path=not absolute)
 
 
-def coerce_records_schema_types(records: Any, schema: dict | None) -> Any:
-    """Coerce grounded numeric strings in records to the schema's number/integer types, in place.
+GROUNDING_NOTE_MAX_ITEMS = 120
+GROUNDING_NOTE_MAX_CHARS = 200
+_PARSE_UNSET = object()
+_JSON_MISSING = object()
 
-    Non-numeric strings, fractional values for integer fields, and values that cannot be represented as finite
-    JSON numbers are left unchanged so the verifier still rejects the type mismatch.
+
+def _folded_strings(values: Any) -> set[str]:
+    if isinstance(values, str):
+        values = (values,)
+    if not isinstance(values, (list, tuple, set, frozenset)):
+        return set()
+    return {folded for value in values if isinstance(value, str) and (folded := fold_text(value))}
+
+
+def _clip_note(text: Any) -> str:
+    note = " ".join(str(text or "").split())
+    if len(note) > GROUNDING_NOTE_MAX_CHARS:
+        note = note[:GROUNDING_NOTE_MAX_CHARS - 3].rstrip() + "..."
+    return note
+
+
+def _grounding_note(context: str, detail: str) -> str:
+    return _clip_note(f"{context}: {detail}" if context else detail)
+
+
+def _append_grounding_note(notes: list[str], note: str | None) -> None:
+    if note and note not in notes and len(notes) < GROUNDING_NOTE_MAX_ITEMS:
+        notes.append(note)
+
+
+def _host_key(value: Any) -> tuple[str, str]:
+    """(host without one leading www., explicit port), matching rt.py's same-site rule."""
+    text = str(value or "").strip().split("#", 1)[0]
+    netloc = urlsplit(text).netloc.lower() if "://" in text else text.split("/", 1)[0].lower()
+    netloc = netloc.rsplit("@", 1)[-1]
+    if netloc.startswith("[") and "]" in netloc:
+        host, rest = netloc[1:].split("]", 1)
+        port = rest[1:] if rest.startswith(":") else ""
+    elif ":" in netloc:
+        host, port = netloc.rsplit(":", 1)
+    else:
+        host, port = netloc, ""
+    host = host.rstrip(".")
+    if host.startswith("www."):
+        host = host[4:]
+    return host, port
+
+
+def _same_site_url(url: Any, page_url: Any) -> bool:
+    try:
+        response = urlsplit(str(url or ""))
+        page = urlsplit(str(page_url or ""))
+    except ValueError:
+        return False
+    if response.scheme not in ("http", "https") or not response.netloc:
+        return False
+    if page.scheme not in ("http", "https") or not page.netloc:
+        return False
+    return _host_key(response.netloc) == _host_key(page.netloc)
+
+
+def _json_child_path(path: str, key: Any) -> str:
+    if isinstance(key, int):
+        return f"{path}[{key}]"
+    key_text = str(key)
+    if re.fullmatch(r"[A-Za-z_][A-Za-z0-9_]*", key_text):
+        return f"{path}.{key_text}"
+    return f"{path}[{json.dumps(key_text, ensure_ascii=False)}]"
+
+
+def _flatten_json_scalars(value: Any, path: str, rows: list[dict], url: str,
+                          limit: int = 4000, depth: int = 0) -> None:
+    if len(rows) >= limit or depth > 10:
+        return
+    if isinstance(value, str) or (isinstance(value, (int, float)) and not isinstance(value, bool)):
+        text = str(value)
+        folded = fold_text(text)
+        if folded:
+            rows.append({"url": url, "path": path, "value": value, "text": text, "folded": folded})
+        return
+    if isinstance(value, dict):
+        for key, child in value.items():
+            _flatten_json_scalars(child, _json_child_path(path, key), rows, url, limit, depth + 1)
+    elif isinstance(value, (list, tuple)):
+        for index, child in enumerate(value):
+            _flatten_json_scalars(child, f"{path}[{index}]", rows, url, limit, depth + 1)
+
+
+def network_json_scalars(network_json: Any, page_url: str | None) -> list[dict]:
+    """Flattened scalar values from captured same-site JSON response bodies, with response provenance."""
+    if not isinstance(network_json, (list, tuple)) or not page_url:
+        return []
+    rows: list[dict] = []
+    for entry in network_json:
+        if not isinstance(entry, dict):
+            continue
+        url = entry.get("url")
+        if not isinstance(url, str) or not _same_site_url(url, page_url):
+            continue
+        data = entry.get("json", _JSON_MISSING)
+        if data is _JSON_MISSING and isinstance(entry.get("text"), str):
+            try:
+                data = json.loads(entry["text"])
+            except (TypeError, ValueError):
+                continue
+        if data is not _JSON_MISSING:
+            _flatten_json_scalars(data, "$", rows, url)
+    return rows
+
+
+def _network_json_row(text: str, rows: list[dict]) -> dict | None:
+    folded = fold_text(text)
+    if not folded:
+        return None
+    parsed_number = _parse_numeric_value(text)
+    for row in rows:
+        haystack = row.get("folded") or ""
+        if parsed_number is not None:
+            if _numeric_in_text(parsed_number[0], haystack):
+                return row
+        elif folded == haystack:
+            return row
+    return None
+
+
+def network_json_grounding(value: Any, network_json: Any, page_url: str | None) -> dict | None:
+    """The first same-site JSON scalar grounding `value`, or None (cross-site captures never count)."""
+    return _network_json_row(str(value), network_json_scalars(network_json, page_url))
+
+
+def _excerpt_around(text: Any, start: int, end: int, width: int = 70) -> str:
+    raw = str(text or "")
+    start = max(0, start - width)
+    end = min(len(raw), end + width)
+    snippet = " ".join(raw[start:end].split())
+    return ("..." if start else "") + snippet + ("..." if end < len(raw) else "")
+
+
+def _text_excerpt(text: Any, needle: Any) -> str:
+    raw = str(text or "")
+    needle_text = str(needle or "")
+    index = raw.casefold().find(needle_text.casefold()) if needle_text else -1
+    if index >= 0:
+        return _excerpt_around(raw, index, index + len(needle_text))
+    flat = " ".join(raw.split())
+    folded_needle = fold_text(needle_text)
+    index = flat.casefold().find(folded_needle) if folded_needle else -1
+    if index >= 0:
+        return _excerpt_around(flat, index, index + len(folded_needle))
+    return " ".join(raw.split())[:160]
+
+
+def _numeric_excerpt(value: Decimal, text: Any) -> str:
+    raw = str(text or "")
+    for source in (raw, fold_text(raw)):
+        for match in _NUMBER_TOKEN_RE.finditer(source):
+            try:
+                got = Decimal(match.group(0).replace(",", ""))
+            except InvalidOperation:
+                continue
+            if got == value:
+                return _excerpt_around(source, match.start(), match.end())
+    return ""
+
+
+def _link_text_href(link: Any) -> tuple[str, str | None]:
+    if isinstance(link, str):
+        return "", link
+    if isinstance(link, (list, tuple)) and len(link) >= 2:
+        href = link[1] if isinstance(link[1], str) else None
+        return str(link[0] or ""), href
+    if isinstance(link, dict):
+        href = link.get("href")
+        return str(link.get("text") or link.get("label") or ""), href if isinstance(href, str) else None
+    return "", None
+
+
+def _attribute_detail_parts(item: Any) -> tuple[str, str, str] | None:
+    if isinstance(item, dict):
+        tag, name, value = item.get("tag"), item.get("name") or item.get("attribute"), item.get("value")
+    elif isinstance(item, (list, tuple)) and len(item) >= 3:
+        tag, name, value = item[0], item[1], item[2]
+    else:
+        return None
+    if not all(isinstance(part, str) for part in (tag, name, value)) or not value.strip():
+        return None
+    return tag.strip().lower() or "element", name.strip() or "attribute", value
+
+
+def _build_evidence_pages(page_text: Any, final_links: list | None, final_title: Any,
+                          page_url: str | None, attribute_values: Any, attribute_details: Any,
+                          page_snapshots: Any, page_snapshots_truncated: bool) -> list[dict]:
+    pages = []
+
+    def add_page(url: str, text: Any, title: Any, links: Any, attrs: Any, details: Any, final: bool) -> None:
+        link_rows = []
+        hrefs = set()
+        for link in links or []:
+            link_text, href = _link_text_href(link)
+            if not href:
+                continue
+            forms = normalize_hrefs([link], url or None)
+            if not forms:
+                continue
+            hrefs |= forms
+            link_rows.append({"text": link_text, "href": href, "forms": forms})
+        detail_rows = []
+        attr_values = _folded_strings(attrs)
+        for item in details or []:
+            parts = _attribute_detail_parts(item)
+            if parts is None:
+                continue
+            tag, name, value = parts
+            detail_rows.append({"tag": tag, "name": name, "value": value, "folded": fold_text(value)})
+            attr_values.add(fold_text(value))
+        pages.append({
+            "url": str(url or ""), "text": fold_text(text), "text_raw": str(text or ""),
+            "title": fold_text(title), "title_raw": str(title or ""), "hrefs": hrefs,
+            "link_rows": link_rows, "attrs": attr_values, "attribute_details": detail_rows,
+            "final": final,
+        })
+
+    final_url = str(page_url or "")
+    add_page(final_url, page_text, final_title, final_links, attribute_values, attribute_details, True)
+    if not page_snapshots_truncated and isinstance(page_snapshots, (list, tuple)):
+        for snapshot in page_snapshots:
+            if not isinstance(snapshot, dict) or snapshot.get("truncated"):
+                continue
+            attrs = (snapshot.get("attributes") if snapshot.get("attributes") is not None else
+                     snapshot.get("attrs", snapshot.get("attribute_values")))
+            details = (snapshot.get("attribute_details") if snapshot.get("attribute_details") is not None
+                       else snapshot.get("attr_details"))
+            links = snapshot.get("links") if snapshot.get("links") is not None else snapshot.get("hrefs")
+            add_page(str(snapshot.get("url") or ""), snapshot.get("text") or snapshot.get("page_text") or "",
+                     snapshot.get("title") or "", links, attrs, details, False)
+    return pages
+
+
+def _value_grounding_in_pages(text: str, evidence_pages: list[dict], downloads: set[str], quotes: set[str],
+                              context: str, network_rows: list[dict] | None = None,
+                              parsed_number: Any = _PARSE_UNSET) -> tuple[bool, str | None]:
+    """Ground one scalar and, when the verifier cannot see that source directly, explain it."""
+    folded = fold_text(text)
+    if not folded:
+        return False, None
+    if parsed_number is _PARSE_UNSET:
+        parsed_number = _parse_numeric_value(text)
+    if folded in downloads or folded in quotes:
+        return True, None
+
+    for evidence in evidence_pages:
+        where = evidence["url"] or "the final page"
+        if parsed_number is not None:
+            text_hit = _numeric_in_text(parsed_number[0], evidence["text"])
+        else:
+            text_hit = folded in evidence["text"]
+        if text_hit:
+            if parsed_number is not None:
+                excerpt = _numeric_excerpt(parsed_number[0], evidence["text_raw"]) or str(text)
+                return True, _grounding_note(context, f'numeric value {text!r} matched "{excerpt}" on page {where}')
+            if not evidence["final"]:
+                excerpt = _text_excerpt(evidence["text_raw"], text)
+                return True, _grounding_note(
+                    context, f'value appeared in text on earlier visited page {where}; excerpt "{excerpt}"')
+            return True, None
+
+        if folded == evidence["title"]:
+            if evidence["final"]:
+                return True, None
+            excerpt = _text_excerpt(evidence["title_raw"], text)
+            return True, _grounding_note(
+                context, f'value appeared in the title of earlier visited page {where}; excerpt "{excerpt}"')
+
+        if folded in evidence["attrs"]:
+            detail = next((item for item in evidence["attribute_details"] if item["folded"] == folded), None)
+            if detail:
+                source = f'<{detail["tag"]} {detail["name"]}="{detail["value"]}">'
+            else:
+                source = f'attribute value "{text}"'
+            return True, _grounding_note(context, f"{source} on page {where}")
+
+        url_forms = _url_value_forms(folded, evidence["url"] or None)
+        link = next((row for row in evidence["link_rows"] if url_forms & row["forms"]), None)
+        if link is not None:
+            link_text = link["text"] or "(no visible link text)"
+            return True, _grounding_note(
+                context, f'value "{text}" is the href of link text "{link_text}" on page {where}')
+
+    row = _network_json_row(text, network_rows or [])
+    if row is not None:
+        if parsed_number is not None:
+            excerpt = _numeric_excerpt(parsed_number[0], row["text"]) or str(row["value"])
+        else:
+            excerpt = _text_excerpt(row["text"], text)
+        return True, _grounding_note(
+            context, f'value observed in same-site JSON response {row["url"]} at {row["path"]}; excerpt "{excerpt}"')
+    return False, None
+
+
+def validate_value_grounding(value: Any, page_text_folded: str, final_links: list | None = None,
+                             final_title_folded: str = "", download_vals: set[str] | None = None,
+                             evidence_quotes: set[str] | None = None, schema: dict | None = None,
+                             page_url: str | None = None, attribute_values: Any = None,
+                             attribute_details: Any = None, page_snapshots: Any = None,
+                             page_snapshots_truncated: bool = False, network_json: Any = None,
+                             context: str = "value") -> tuple[bool, str | None]:
+    """Ground one scalar against the same captured evidence as record fields.
+
+    Returns (grounded, verifier note). The note is present only for evidence the verifier does not see in the
+    final page text itself (attributes, link hrefs, earlier pages, numeric formatting, or same-site JSON)."""
+    del schema  # scalar object fields use the caller's schema only for coercion, not for grounding shape
+    pages = _build_evidence_pages(page_text_folded, final_links, final_title_folded, page_url,
+                                  attribute_values, attribute_details, page_snapshots, page_snapshots_truncated)
+    downloads = {fold_text(value) for value in (download_vals or set()) if fold_text(value)}
+    quotes = {fold_text(value) for value in (evidence_quotes or set()) if fold_text(value)}
+    rows = network_json_scalars(network_json, page_url)
+    return _value_grounding_in_pages(str(value), pages, downloads, quotes, context, rows)
+
+
+def coerce_records_schema_types(records: Any, schema: dict | None) -> Any:
+    """Coerce grounded numeric strings to the schema's number/integer types, in place.
+
+    Works on a list of record dicts or on one object answer. Non-numeric strings, fractional values for integer
+    fields, and values that cannot be represented as finite JSON numbers are left unchanged so the verifier
+    still rejects the type mismatch.
     """
     types = schema_field_types(schema)
-    if not isinstance(records, list) or not types:
+    if isinstance(records, dict):
+        rows = [records]
+    elif isinstance(records, list):
+        rows = records
+    else:
         return records
-    for record in records:
+    if not types:
+        return records
+    for record in rows:
         if not isinstance(record, dict):
             continue
         for name, kind in types.items():
@@ -532,14 +859,20 @@ def validate_records_grounding(records: Any, page_text_folded: str, final_links:
                                final_title_folded: str = "", download_vals: set[str] | None = None,
                                evidence_quotes: set[str] | None = None, schema: dict | None = None,
                                page_url: str | None = None, attribute_values: Any = None,
-                               page_snapshots: Any = None, page_snapshots_truncated: bool = False) -> str | None:
+                               attribute_details: Any = None, page_snapshots: Any = None,
+                               page_snapshots_truncated: bool = False, network_json: Any = None,
+                               notes_out: list[str] | None = None) -> str | None:
     """Validate structured records and require every scalar field value to be grounded in captured page data.
 
     Final-page text remains the baseline. Link titles/ARIA labels/alts/input values are exact-match evidence,
     relative URLs resolve against the page whose links are being checked, numeric fields compare as complete
-    numeric tokens, and untruncated snapshots cover earlier main-frame pages. Boolean values are the sole
-    ungrounded exception and only when the schema declares that field boolean; the separate verifier must pass.
+    numeric tokens, untruncated snapshots cover earlier main-frame pages, and captured same-site JSON response
+    scalars are evidence from the site's own data. Boolean values are the sole ungrounded exception and only
+    when the schema declares that field boolean; the separate verifier must pass. When notes_out is supplied,
+    accepted values backed by evidence invisible in final page text get bounded verifier grounding notes.
     """
+    if notes_out is not None:
+        notes_out.clear()
     if not isinstance(records, list):
         return "records must be a non-empty list"
     if not records:
@@ -565,39 +898,15 @@ def validate_records_grounding(records: Any, page_text_folded: str, final_links:
     if maximum is not None and len(records) > maximum:
         return f"records contain {len(records)} items, more than schema max_items {maximum}"
 
-    def folded_strings(values: Any) -> set[str]:
-        if isinstance(values, str):
-            values = (values,)
-        if not isinstance(values, (list, tuple, set, frozenset)):
-            return set()
-        return {folded for value in values if isinstance(value, str) and (folded := fold_text(value))}
-
     final_url = str(page_url or "")
-    evidence_pages = [{
-        "url": final_url,
-        "text": fold_text(page_text_folded),
-        "title": fold_text(final_title_folded),
-        "hrefs": normalize_hrefs(final_links, final_url or None),
-        "attrs": folded_strings(attribute_values),
-    }]
-    if not page_snapshots_truncated and isinstance(page_snapshots, (list, tuple)):
-        for snapshot in page_snapshots:
-            if not isinstance(snapshot, dict) or snapshot.get("truncated"):
-                continue
-            snap_url = str(snapshot.get("url") or "")
-            attrs = (snapshot.get("attributes") if snapshot.get("attributes") is not None else
-                     snapshot.get("attrs", snapshot.get("attribute_values")))
-            links = snapshot.get("links") if snapshot.get("links") is not None else snapshot.get("hrefs")
-            evidence_pages.append({
-                "url": snap_url,
-                "text": fold_text(snapshot.get("text") or snapshot.get("page_text") or ""),
-                "title": fold_text(snapshot.get("title") or ""),
-                "hrefs": normalize_hrefs(links, snap_url or None),
-                "attrs": folded_strings(attrs),
-            })
+    evidence_pages = _build_evidence_pages(page_text_folded, final_links, final_title_folded, final_url,
+                                           attribute_values, attribute_details, page_snapshots,
+                                           page_snapshots_truncated)
     downloads = {fold_text(value) for value in (download_vals or set()) if fold_text(value)}
     quotes = {fold_text(value) for value in (evidence_quotes or set()) if fold_text(value)}
+    network_rows = network_json_scalars(network_json, final_url)
     field_types = schema_field_types(schema)
+    grounding_notes: list[str] = []
 
     first_keys: set[str] | None = None
     for index, record in enumerate(records):
@@ -654,7 +963,6 @@ def validate_records_grounding(records: Any, page_text_folded: str, final_links:
                     first_empty = name
                 continue
             non_empty += 1
-            folded = fold_text(text)
             parsed_number = _parse_numeric_value(text)
             if parsed_number is None and isinstance(value, (int, float)):
                 try:
@@ -662,21 +970,16 @@ def validate_records_grounding(records: Any, page_text_folded: str, final_links:
                     parsed_number = (numeric, "." in str(value)) if numeric.is_finite() else None
                 except InvalidOperation:
                     parsed_number = None
-            grounded = folded in downloads or folded in quotes
-            for evidence in evidence_pages:
-                if grounded:
-                    break
-                if parsed_number is not None:
-                    text_hit = _numeric_in_text(parsed_number[0], evidence["text"])
-                else:
-                    text_hit = folded in evidence["text"]
-                url_forms = _url_value_forms(folded, evidence["url"] or None)
-                url_hit = bool(url_forms & evidence["hrefs"])
-                grounded = text_hit or folded == evidence["title"] or folded in evidence["attrs"] or url_hit
+            context = f"record {index} field {name!r}"
+            grounded, note = _value_grounding_in_pages(
+                text, evidence_pages, downloads, quotes, context, network_rows, parsed_number)
             if not grounded:
                 return f"record {index} field {name!r} value {text[:120]!r} is not grounded verbatim"
+            _append_grounding_note(grounding_notes, note)
         if non_empty == 0:
             return f"record {index} field {first_empty!r} is empty"
+    if notes_out is not None:
+        notes_out.extend(grounding_notes[:GROUNDING_NOTE_MAX_ITEMS])
     return None
 
 
