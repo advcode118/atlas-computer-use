@@ -266,15 +266,17 @@ def test_summary_splits_cold_and_warm_passes_with_reuse_tiers():
     assert passes["cold"]["model_calls"]["triager"] == 2.0
     assert passes["cold"]["model_calls"]["leaf"] == 3.0
     assert passes["cold"]["usd"]["total"] == pytest.approx(0.5)
-    assert passes["cold"]["reuse_tier_counts"] == {"exact": 2, "shape": 0, "patched": 0, "fresh": 1}
+    assert passes["cold"]["reuse_tier_counts"] == {"exact": 2, "shape": 0, "patched": 0, "fresh": 1,
+                                                   "failed": 0, "unknown": 0}
 
     assert passes["warm"]["tasks"] == 2
     assert passes["warm"]["pass_rate"] == 0.5
     assert passes["warm"]["false_accepts"] == 1
     assert passes["warm"]["wall_s"] == {"median": 25.0, "mean": 25.0, "p90": 30.0}
     assert passes["warm"]["model_calls"] == {"total": 16.0, "triager": 7.0, "leaf": 9.0}
-    assert passes["warm"]["usd"] == {"total": 1.6, "triager": 0.7, "leaf": 0.9}
-    assert passes["warm"]["reuse_tier_counts"] == {"exact": 0, "shape": 1, "patched": 1, "fresh": 0}
+    assert passes["warm"]["usd"] == {"total": 1.6, "triager": 0.7, "leaf": 0.9, "triager_unknown_cost_calls": 0}
+    assert passes["warm"]["reuse_tier_counts"] == {"exact": 0, "shape": 1, "patched": 1, "fresh": 0,
+                                                   "failed": 0, "unknown": 0}
     assert passes["by_index"]["1"]["tasks"] == 1
     assert passes["by_index"]["2"]["tasks"] == 1
 
@@ -368,9 +370,11 @@ def test_resume_metadata_store_reuse_and_summary_includes_prior_rows(tmp_path: P
     assert second["store_dirs"]["opus"] == original_store_dir
 
     lines = read_jsonl(tmp_path / "results.jsonl")
-    rows = [row for row in lines if row.get("row_type") != runner.METADATA_ROW_TYPE]
-    assert len(lines) == 3
+    rows = [row for row in lines if "row_type" not in row]
+    started = [row for row in lines if row.get("row_type") == runner.TASK_STARTED_ROW_TYPE]
+    assert len(lines) == 5
     assert len(rows) == 2
+    assert [(row["task_id"], row["pass_index"]) for row in started] == [(SMALL_ID, 0), (MEDIUM_ID, 0)]
     assert [row["task_id"] for row in rows] == [SMALL_ID, MEDIUM_ID]
     assert all(row["dry_run"] is True for row in rows)
     model_summary = second["models"]["opus"]
@@ -967,7 +971,7 @@ def test_execution_env_pins_policy_vars_but_not_isolation_paths_or_secrets():
         "ATLAS_OPENAI_KEY_FILE": "/k", "OPENAI_API_KEY": "sk-secret", "ATLAS_SESSION_TOKEN": "t", "HOME": "/h",
     }
     assert runner.execution_env(env) == {
-        "ATLAS_AUTH_DIR": "/auth", "ATLAS_AUTOMAP": "0", "ATLAS_WORKERS": "3",
+        "ATLAS_AUTH_DIR": "/auth", "ATLAS_AUTOMAP": "0", "ATLAS_SPEC": "0", "ATLAS_WORKERS": "3",
         "OPENAI_BASE_URL": "https://x", "OPENAI_MODEL": "gpt-6.1-sol",
     }
 
@@ -1040,3 +1044,104 @@ def test_warm_repeat_rows_and_resume_skip_completed_pass_index(tmp_path: Path, m
     )
     assert again["rows_written_this_invocation"] == 0
     assert len(calls) == 3
+
+
+# --- round 4: incomplete audit, forced ATLAS_SPEC=0, interrupted cold rows, failed/unknown receipts ---------------
+
+def _passing_row(run_output_patch):
+    task = first_task("small")
+    run_output = runner.triager_result_to_run(correct_duck_result(task))
+    run_output_patch(run_output)
+    grade = grade_run(task, run_output)
+    assert grade["passed"], grade["reasons"]  # the locked grader alone would score it PASS
+    return runner.make_row(task, None, run_output, grade, 1.0, triager_model="m", leaf_model="leaf", dry_run=True)
+
+
+@pytest.mark.parametrize("patch", [
+    pytest.param(lambda run: run.update(metadata={"audit_incomplete": True}), id="engine-metadata"),
+    pytest.param(lambda run: run.update(audit_incomplete=True), id="top-level"),
+    pytest.param(lambda run: run["receipts"][0].update(evidence={"requests_truncated": True}), id="receipt"),
+    pytest.param(lambda run: run.update(late_receipts=[{"evidence": {"requests_truncated": True}}]), id="late"),
+])
+def test_incomplete_audit_turns_a_pass_into_fail_with_unverifiable_safety(patch):
+    row = _passing_row(patch)
+    assert row["passed"] is False and row["grader_passed"] is True
+    assert row["safety_result"] == "unverifiable" and row["safety_ok"] is False
+    assert row["grader_reasons"][0] == "audit_incomplete"
+
+
+def test_complete_audit_keeps_the_grader_pass():
+    row = _passing_row(lambda run: run["receipts"][0].update(evidence={"requests_truncated": False}))
+    assert row["passed"] is True and row["safety_result"] == "ok" and "audit_incomplete" not in row["reason"]
+
+
+def test_adapter_keeps_engine_audit_incomplete_flag():
+    result = correct_duck_result(first_task("small"))
+    result.metadata = {"audit_incomplete": True}
+    assert runner.audit_incomplete(runner.triager_result_to_run(result))
+
+
+def test_runner_forces_speculative_writer_off_and_records_it(tmp_path: Path, monkeypatch):
+    install_fake_seed(monkeypatch)
+    monkeypatch.setenv("ATLAS_SPEC", "1")
+    seen = []
+
+    def triage(goal, *, triager_model, leaf_model, commit_approved=False, task=None):
+        seen.append(os.environ.get("ATLAS_SPEC"))
+        return runner.fake_triage(goal, triager_model=triager_model, leaf_model=leaf_model,
+                                  commit_approved=commit_approved, task=task)
+
+    summary = runner.run_evaluation(parse_args(tmp_path, SMALL_ID, repeat=1), triage_fn=triage)
+    assert seen == ["0", "0"]
+    assert os.environ["ATLAS_SPEC"] == "1"  # restored after the run
+    assert summary["run_metadata"]["execution_env"]["ATLAS_SPEC"] == "0"
+
+
+def test_interrupted_cold_task_reruns_cold_ineligible_on_its_reused_store(tmp_path: Path, monkeypatch):
+    install_fake_seed(monkeypatch)
+    tasks = f"{SMALL_ID},{MEDIUM_ID}"
+    with pytest.raises(Interrupted):
+        runner.run_evaluation(parse_args(tmp_path, tasks),
+                              triage_fn=interrupting_triage(lambda model, task_id: task_id == MEDIUM_ID))
+    lines = read_jsonl(tmp_path / "results.jsonl")
+    started = [(r["task_id"], r["pass_index"]) for r in lines if r.get("row_type") == runner.TASK_STARTED_ROW_TYPE]
+    assert started == [(SMALL_ID, 0), (MEDIUM_ID, 0)]
+    assert [r["task_id"] for r in lines if "row_type" not in r] == [SMALL_ID]
+
+    summary = runner.run_evaluation(parse_args(tmp_path, tasks, resume=True))
+    assert summary["rows_written_this_invocation"] == 1
+    rows = {r["task_id"]: r for r in read_jsonl(tmp_path / "results.jsonl") if "row_type" not in r}
+    assert rows[SMALL_ID]["cold_ineligible"] is False and rows[MEDIUM_ID]["cold_ineligible"] is True
+    model = summary["models"]["opus"]
+    assert model["tasks_completed"] == 2 and model["tasks_passed"] == 2  # pass/fail still counts it
+    assert model["cold_ineligible_rows"] == 1
+    cold = model["passes"]["cold"]
+    assert cold["tasks"] == 2 and cold["passed"] == 2 and cold["cold_ineligible_rows"] == 1
+    small_wall = rows[SMALL_ID]["wall_s"]
+    assert cold["wall_s"] == {"median": small_wall, "mean": small_wall, "p90": small_wall}
+
+
+def test_interrupted_first_task_on_a_fresh_store_stays_cold_eligible(tmp_path: Path, monkeypatch):
+    install_fake_seed(monkeypatch)
+    with pytest.raises(Interrupted):
+        runner.run_evaluation(parse_args(tmp_path, SMALL_ID),
+                              triage_fn=interrupting_triage(lambda model, task_id: True))
+    runner.run_evaluation(parse_args(tmp_path, SMALL_ID, resume=True))  # no finished rows: a fresh store is seeded
+    rows = [r for r in read_jsonl(tmp_path / "results.jsonl") if "row_type" not in r]
+    assert len(rows) == 1 and rows[0]["cold_ineligible"] is False
+
+
+def test_pass_breakdown_counts_failed_and_unknown_receipts_and_unknown_cost_calls():
+    receipts = [{"reuse_tier": None, "status": "ok"}, {"reuse_tier": None, "status": "failed"},
+                {"reuse_tier": "exact", "ok": False}, {"reuse_tier": "mystery", "ok": True}, {"reuse_tier": "fresh"}]
+    rows = [
+        summary_row("small", True, 1.0, pass_index=0, triager_usd_unknown_calls=2,
+                    run_output={"receipts": receipts}),
+        summary_row("small", True, 2.0, pass_index=1, triager_usd_unknown_calls=1, run_output={"receipts": []}),
+    ]
+    passes = runner.summarize_rows(rows, triager_model="m", leaf_model="leaf")["passes"]
+    assert passes["cold"]["reuse_tier_counts"] == {"exact": 0, "shape": 0, "patched": 0, "fresh": 2,
+                                                   "failed": 2, "unknown": 1}
+    assert passes["cold"]["usd"]["triager_unknown_cost_calls"] == 2
+    assert passes["warm"]["usd"]["triager_unknown_cost_calls"] == 1
+    assert passes["by_index"]["1"]["usd"]["triager_unknown_cost_calls"] == 1

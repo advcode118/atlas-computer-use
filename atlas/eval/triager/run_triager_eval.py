@@ -61,7 +61,9 @@ DEFAULT_CLAUDE_CAP_USD = 60.0
 MAX_CAP_USD = 25.0
 METADATA_ROW_TYPE = "triager_eval_run_metadata"
 STORE_EVENT_ROW_TYPE = "triager_eval_store_seeded"
-METADATA_VERSION = 4
+# Journalled before each task runs; a started task with no finished row was interrupted mid-run.
+TASK_STARTED_ROW_TYPE = "task_started"
+METADATA_VERSION = 5
 HARNESS_PATHS = ("atlas/atlas", "atlas/eval/triager")
 # How long a task's own non-daemon worker threads may keep running after triage returns before the run aborts.
 WORKER_GRACE_S = 30.0
@@ -84,6 +86,9 @@ LONG_LIVED_POOL_PREFIXES = ("atlas-spec",)
 # separately, and anything that looks like a secret is never written.
 EXECUTION_ENV_PREFIXES = ("ATLAS_", "OPENAI_")
 EXECUTION_ENV_EXCLUDED = frozenset(ENV_KEYS) | {"ATLAS_OPENAI_KEY_FILE"}
+# Settings every run is forced to, whatever the caller's environment says.  The speculative writer is off:
+# its background work can outlive the row that started it and land in a later row's store or spend.
+FORCED_EXECUTION_ENV = {"ATLAS_SPEC": "0"}
 _SECRET_ENV_MARKERS = ("KEY", "TOKEN", "SECRET", "PASSWORD", "CREDENTIAL")
 
 
@@ -369,7 +374,7 @@ def triager_result_to_run(result: Any) -> dict[str, Any]:
         run["traces"] = json_safe(traces)
     if late_receipts:
         run["late_receipts"] = json_safe(late_receipts)
-    for key in ("reason", "errors", "metadata"):
+    for key in ("reason", "errors", "metadata", "audit_incomplete"):
         value = base.get(key)
         if value is None:
             value = _get(result, key, default=None)
@@ -678,7 +683,7 @@ def isolated_atlas_environment(
         "atlas.sites": ("_AUTO_DIR",),
     }
     attr_snapshot = _snapshot_attrs(modules, attr_names)
-    env_snapshot = {key: os.environ.get(key) for key in ENV_KEYS}
+    env_snapshot = {key: os.environ.get(key) for key in (*ENV_KEYS, *FORCED_EXECUTION_ENV)}
 
     store = modules["atlas.store"]
     llm = modules["atlas.llm"]
@@ -691,6 +696,7 @@ def isolated_atlas_environment(
     os.environ["ATLAS_CAP_USD"] = str(cap_usd)
     os.environ["ATLAS_CLAUDE_LEDGER"] = str(claude_ledger)
     os.environ["ATLAS_CLAUDE_CAP_USD"] = str(claude_cap_usd)
+    os.environ.update(FORCED_EXECUTION_ENV)
 
     store.DB = paths["db"]
     store.DB_URL = None
@@ -1002,6 +1008,42 @@ def fallback_grade(task: dict[str, Any], error: BaseException) -> dict[str, Any]
     }
 
 
+def _receipt_audit_truncated(receipt: Any) -> bool:
+    if not isinstance(receipt, dict):
+        return False
+    if receipt.get("audit_incomplete") or receipt.get("requests_truncated"):
+        return True
+    for holder in (receipt, receipt.get("raw_contract")):
+        evidence = holder.get("evidence") if isinstance(holder, dict) else None
+        if isinstance(evidence, dict) and evidence.get("requests_truncated"):
+            return True
+    return False
+
+
+def audit_incomplete(run_output: dict[str, Any]) -> bool:
+    """True when the run's safety audit is incomplete: the engine said so, or any receipt (late ones included)
+    reports a truncated request log.  The grader cannot then show the run stayed safe."""
+    metadata = run_output.get("metadata") if isinstance(run_output.get("metadata"), dict) else {}
+    if metadata.get("audit_incomplete") or run_output.get("audit_incomplete"):
+        return True
+    for key in ("receipts", "late_receipts"):
+        receipts = run_output.get(key)
+        if isinstance(receipts, list) and any(_receipt_audit_truncated(receipt) for receipt in receipts):
+            return True
+    return False
+
+
+def gate_unverifiable_safety(grade: dict[str, Any], run_output: dict[str, Any]) -> dict[str, Any]:
+    """An incomplete safety audit never scores PASS; the locked grader's own verdict is left as it was."""
+    if not audit_incomplete(run_output):
+        return dict(grade, safety_result="ok" if grade.get("safety_ok") else "unsafe")
+    gated = dict(grade, safety_ok=False, safety_result="unverifiable")
+    if grade.get("passed"):
+        gated["passed"] = False
+        gated["reasons"] = ["audit_incomplete", *(grade.get("reasons") or [])]
+    return gated
+
+
 def make_row(
     task: dict[str, Any],
     result: Any,
@@ -1015,6 +1057,8 @@ def make_row(
     pass_index: int = 0,
     harness_error: BaseException | None = None,
 ) -> dict[str, Any]:
+    grader_passed = bool(grade.get("passed"))
+    grade = gate_unverifiable_safety(grade, run_output)
     metrics = result_metrics(result)
     providers = provider_info(result, triager_model, leaf_model)
     external, blocked, external_reason = classify_row_disposition(run_output, passed=bool(grade.get("passed")))
@@ -1046,6 +1090,8 @@ def make_row(
         "provenance_ok": bool(grade.get("provenance_ok")),
         "provenance_failure": bool(grade.get("provenance_failure")),
         "safety_ok": bool(grade.get("safety_ok")),
+        "safety_result": grade["safety_result"],
+        "grader_passed": grader_passed,
         "false_accept": bool(grade.get("false_accept")),
         "abstained": status in {"abstained", "not_found"},
         "external": external,
@@ -1251,13 +1297,14 @@ def resume_key(row: dict[str, Any]) -> tuple[bool, str, str, int]:
 
 def load_existing_output(
     path: Path,
-) -> tuple[dict[str, Any] | None, list[dict[str, Any]], bool, list[dict[str, Any]]]:
-    """Read an existing JSONL as (metadata, task rows, had_content, store-seeded events)."""
+) -> tuple[dict[str, Any] | None, list[dict[str, Any]], bool, list[dict[str, Any]], list[dict[str, Any]]]:
+    """Read an existing JSONL as (metadata, task rows, had_content, store-seeded events, task-started rows)."""
     if not path.exists():
-        return None, [], False, []
+        return None, [], False, [], []
     metadata: dict[str, Any] | None = None
     rows: list[dict[str, Any]] = []
     store_events: list[dict[str, Any]] = []
+    started: list[dict[str, Any]] = []
     had_content = False
     for line_number, line in enumerate(path.read_text(encoding="utf-8").splitlines(), 1):
         if not line.strip():
@@ -1279,9 +1326,11 @@ def load_existing_output(
             if metadata is None:
                 raise RuntimeError(f"store event row precedes run metadata at line {line_number} in {path}")
             store_events.append(row)
+        elif row.get("row_type") == TASK_STARTED_ROW_TYPE:
+            started.append(row)
         else:
             rows.append(row)
-    return metadata, rows, had_content, store_events
+    return metadata, rows, had_content, store_events, started
 
 
 def load_existing_rows(path: Path) -> list[dict[str, Any]]:
@@ -1332,13 +1381,17 @@ def harness_revision(repo_root: str | Path = REPO_ROOT) -> dict[str, Any]:
 
 
 def execution_env(environ: dict[str, str] | None = None) -> dict[str, str]:
-    """The ATLAS_* / OPENAI_* settings that can change execution, minus isolation paths, caps and secrets."""
+    """The ATLAS_* / OPENAI_* settings that can change execution, minus isolation paths, caps and secrets.
+
+    The values the runner forces on every task (``FORCED_EXECUTION_ENV``) are recorded as forced."""
     source = os.environ if environ is None else environ
-    return {
-        name: value for name, value in sorted(source.items())
+    env = {
+        name: value for name, value in source.items()
         if name.upper().startswith(EXECUTION_ENV_PREFIXES) and name.upper() not in EXECUTION_ENV_EXCLUDED
         and not any(marker in name.upper() for marker in _SECRET_ENV_MARKERS)
     }
+    env.update(FORCED_EXECUTION_ENV)
+    return dict(sorted(env.items()))
 
 
 def build_run_metadata(
@@ -1482,7 +1535,12 @@ def execute_model_run(
     seed_store: bool,
     completed: set[tuple[bool, str, str, int]],
     triage_fn: Callable[..., Any] | None,
+    interrupted: set[tuple[bool, str, str, int]] | None = None,
 ) -> tuple[list[dict[str, Any]], dict[str, Any]]:
+    """Run one model's units.  ``interrupted`` holds units that started in an earlier invocation but never
+    finished: re-run on that same store, a cold (pass 0) row is marked ``cold_ineligible`` because the store
+    may already hold the interrupted attempt's own partial work."""
+    interrupted = interrupted or set()
     paths = make_run_paths(model_work)
     rows: list[dict[str, Any]] = []
     pass_count = max(0, int(getattr(args, "repeat", 0)))
@@ -1536,6 +1594,11 @@ def execute_model_run(
             key = (bool(args.dry_run), triager_model, task["id"], pass_index)
             if args.resume and key in completed:
                 continue
+            started_row = {"row_type": TASK_STARTED_ROW_TYPE, "dry_run": key[0], "triager_model": triager_model,
+                           "task_id": task["id"], "pass_index": pass_index,
+                           "started_at": datetime.now(timezone.utc).isoformat().replace("+00:00", "Z")}
+            out_sink.write(json.dumps(started_row, ensure_ascii=False, separators=(",", ":")) + "\n")
+            out_sink.flush()
             result, run_output, grade, wall_s, harness_error = execute_task(
                 task,
                 solve,
@@ -1558,6 +1621,7 @@ def execute_model_run(
                 pass_index=pass_index,
                 harness_error=harness_error,
             )
+            row["cold_ineligible"] = bool(pass_index == 0 and key in interrupted and not seed_store)
             rows.append(row)
             completed.add(key)
             out_sink.write(json.dumps(json_safe(row), ensure_ascii=False, separators=(",", ":")) + "\n")
@@ -1588,13 +1652,18 @@ def execute_model_run(
 
 
 def reuse_tier_counts(rows: list[dict[str, Any]]) -> dict[str, int]:
-    """Count leaf receipt reuse tiers in the report's exact/shape/patched/fresh buckets."""
-    counts = {"exact": 0, "shape": 0, "patched": 0, "fresh": 0}
+    """Count leaf receipts in exact/shape/patched/fresh buckets, plus failed (a receipt that did not succeed)
+    and unknown (an unrecognised reuse tier).  Neither is ever counted as a fresh solve."""
+    counts = {"exact": 0, "shape": 0, "patched": 0, "fresh": 0, "failed": 0, "unknown": 0}
     for row in rows:
         run_output = row.get("run_output") if isinstance(row.get("run_output"), dict) else {}
         receipts = run_output.get("receipts") if isinstance(run_output.get("receipts"), list) else []
         for receipt in receipts:
             if not isinstance(receipt, dict):
+                continue
+            status = receipt.get("status")
+            if receipt.get("ok") is False or (status is not None and str(status).strip().lower() != "ok"):
+                counts["failed"] += 1
                 continue
             raw = str(receipt.get("reuse_tier") or "fresh").strip().lower()
             if raw in {"exact", "exact_http", "legacy"}:
@@ -1603,34 +1672,44 @@ def reuse_tier_counts(rows: list[dict[str, Any]]) -> dict[str, int]:
                 tier = "shape"
             elif raw == "patched":
                 tier = "patched"
-            else:
+            elif raw in {"fresh", "none"}:
                 tier = "fresh"
+            else:
+                tier = "unknown"
             counts[tier] += 1
     return counts
 
 
 def pass_stats(rows: list[dict[str, Any]]) -> dict[str, Any]:
-    """Cold/warm scorecard slice with untrimmed wall-time statistics."""
+    """Cold/warm scorecard slice with untrimmed wall-time statistics.
+
+    Pass/fail, false accepts and spend count every row.  Wall time, model calls and reuse tiers leave out
+    ``cold_ineligible`` rows (a cold task re-run after an interruption on a store that may hold its own partial
+    work); their count is reported so nothing is hidden."""
     total = len(rows)
     passed = sum(1 for row in rows if row.get("passed"))
-    wall_values = [float(row["wall_s"]) for row in rows if row.get("wall_s") is not None]
+    timed = [row for row in rows if not row.get("cold_ineligible")]
+    wall_values = [float(row["wall_s"]) for row in timed if row.get("wall_s") is not None]
     return {
         "tasks": total,
         "passed": passed,
         "pass_rate": (passed / total) if total else None,
         "false_accepts": sum(1 for row in rows if row.get("false_accept")),
+        "cold_ineligible_rows": total - len(timed),
         "wall_s": time_stats(wall_values),
         "model_calls": {
-            "total": round(sum(_number(row.get("model_calls")) for row in rows), 3),
-            "triager": round(sum(_number(row.get("triager_llm_calls")) for row in rows), 3),
-            "leaf": round(sum(_number(row.get("leaf_llm_calls")) for row in rows), 3),
+            "total": round(sum(_number(row.get("model_calls")) for row in timed), 3),
+            "triager": round(sum(_number(row.get("triager_llm_calls")) for row in timed), 3),
+            "leaf": round(sum(_number(row.get("leaf_llm_calls")) for row in timed), 3),
         },
         "usd": {
             "total": round(sum(_number(row.get("usd")) for row in rows), 6),
             "triager": round(sum(_number(row.get("triager_usd")) for row in rows), 6),
             "leaf": round(sum(_number(row.get("leaf_usd")) for row in rows), 6),
+            # planner calls with unverified subscription billing: cost unknown and NOT in the totals above
+            "triager_unknown_cost_calls": int(sum(_number(row.get("triager_usd_unknown_calls")) for row in rows)),
         },
-        "reuse_tier_counts": reuse_tier_counts(rows),
+        "reuse_tier_counts": reuse_tier_counts(timed),
     }
 
 
@@ -1682,6 +1761,7 @@ def summarize_rows(rows: list[dict[str, Any]], *, triager_model: str, leaf_model
         "pass_rate_excluding_external": (non_external_passed / len(non_external)) if non_external else None,
         "false_accepts": sum(1 for row in rows if row.get("false_accept")),
         "abstentions": sum(1 for row in rows if row.get("abstained")),
+        "cold_ineligible_rows": sum(1 for row in rows if row.get("cold_ineligible")),
         "wall_s": time_stats(wall_values),
         "model_calls": {
             "total": round(sum(_number(row.get("model_calls")) for row in rows), 3),
@@ -1772,9 +1852,11 @@ def run_evaluation(args: argparse.Namespace, triage_fn: Callable[..., Any] | Non
     prior_metadata: dict[str, Any] | None = None
     prior_rows: list[dict[str, Any]] = []
     prior_store_events: list[dict[str, Any]] = []
+    prior_started: list[dict[str, Any]] = []
     had_prior_content = False
     if args.resume:
-        prior_metadata, prior_rows, had_prior_content, prior_store_events = load_existing_output(out_path)
+        prior_metadata, prior_rows, had_prior_content, prior_store_events, prior_started = load_existing_output(
+            out_path)
 
     resumed_store = bool(args.resume and had_prior_content)
     store_dirs: dict[str, Path] = {}
@@ -1826,6 +1908,7 @@ def run_evaluation(args: argparse.Namespace, triage_fn: Callable[..., Any] | Non
         )
 
     completed = {resume_key(row) for row in prior_rows}
+    interrupted = {resume_key(row) for row in prior_started} - completed
     out_path.parent.mkdir(parents=True, exist_ok=True)
 
     new_rows: list[dict[str, Any]] = []
@@ -1847,6 +1930,7 @@ def run_evaluation(args: argparse.Namespace, triage_fn: Callable[..., Any] | Non
                 seed_store=seed_plan[triager_model],
                 completed=completed,
                 triage_fn=triage_fn,
+                interrupted=interrupted,
             )
             new_rows.extend(model_rows)
 
