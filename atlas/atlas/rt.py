@@ -766,19 +766,31 @@ PAGE_TEXT_JS = r"""() => {
 MUTATION_STATE_JS = r"""() => {
   const root = document.querySelector("main") || document.body;
   const clean = (s) => (s || "").replace(/\s+/g, " ").trim();
+  const vis = (el) => {
+    const cs = getComputedStyle(el);
+    if (cs.display === "none" || cs.visibility === "hidden") return false;
+    const r = el.getBoundingClientRect();
+    return r.width > 0 && r.height > 0;
+  };
   const text = clean(root ? (root.innerText || root.textContent || "") : "").slice(0, 20000);
-  const controls = Array.from(document.querySelectorAll("button, input, select, textarea, [role=button]")).slice(0, 300).map((el, index) => [
-    index,
-    el.tagName.toLowerCase(),
-    el.getAttribute("type") || "",
-    clean(el.innerText || el.textContent || "").slice(0, 120),
-    el.getAttribute("aria-label") || "",
-    el.getAttribute("aria-expanded") || "",
-    el.getAttribute("aria-pressed") || "",
-    !!el.disabled,
-    !!el.checked,
-    typeof el.value === "string" ? el.value.slice(0, 200) : ""
-  ]);
+  const sel = "button, input, select, textarea, [role=button], [role=switch], [role=tab], [role=checkbox], [role=radio]";
+  const controls = Array.from(document.querySelectorAll(sel))
+    .filter((el) => (el.getAttribute("type") || "").toLowerCase() !== "hidden" && vis(el))
+    .slice(0, 300)
+    .map((el, index) => [
+      index,
+      el.tagName.toLowerCase(),
+      el.getAttribute("type") || "",
+      clean(el.innerText || el.textContent || "").slice(0, 120),
+      el.getAttribute("aria-label") || "",
+      el.getAttribute("aria-expanded") || "",
+      el.getAttribute("aria-pressed") || "",
+      el.getAttribute("aria-checked") || "",
+      el.getAttribute("aria-selected") || "",
+      !!el.disabled,
+      !!el.checked,
+      typeof el.value === "string" ? el.value.slice(0, 200) : ""
+    ]);
   return {text, controls};
 }"""
 

@@ -37,6 +37,9 @@ class SessionHandler(http.server.BaseHTTPRequestHandler):
             html = """<html><body><main><h1>Session fixture</h1>
 <div id="dom-state">initial</div>
 <button id="mark" onclick="document.getElementById('dom-state').textContent='dom-ready'">mark</button>
+<input id="secret-hidden" type="hidden" value="v1" />
+<div id="toggle" role="switch" aria-checked="false" style="width:40px;height:20px">off</div>
+<form id="pw-form"><input id="revealed-pw" type="text" autocomplete="current-password" value="s3cr3t" /></form>
 </main></body></html>"""
             self.send_html(html, cookie=True)
         elif self.path == "/long":
@@ -404,6 +407,37 @@ def test_button_state_change_populates_mutation_receipt(session_server, monkeypa
     out = run_on_open_page(session_server.url + "/start", run)
     assert out["error"] is None
     assert out.get("mutations") == [{"kind": "dom_change", "url": session_server.url + "/start"}]
+
+
+def test_hidden_input_ignored_and_aria_switch_and_digest_password_guarded(session_server, monkeypatch):
+    monkeypatch.setenv("ATLAS_EFFECT_CLASS", "session_write")
+
+    def mutate_hidden_only(page):
+        page.evaluate("() => { document.getElementById('secret-hidden').value = 'v2'; }")
+        return "done"
+
+    hidden_out = run_on_open_page(session_server.url + "/start", mutate_hidden_only)
+    assert hidden_out["error"] is None
+    assert not hidden_out.get("mutations")
+
+    def toggle_aria_switch(page):
+        page.evaluate("() => document.getElementById('toggle').setAttribute('aria-checked', 'true')")
+        return "done"
+
+    switch_out = run_on_open_page(session_server.url + "/start", toggle_aria_switch)
+    assert switch_out["error"] is None
+    assert switch_out.get("mutations") == [{"kind": "dom_change", "url": session_server.url + "/start"}]
+
+    digest_js = (ATLAS / "atlas" / "digest.js").read_text(encoding="utf-8")
+
+    def run_digest(page):
+        return page.evaluate(digest_js)
+
+    digest_out = run_on_open_page(session_server.url + "/start", run_digest)
+    assert digest_out["error"] is None
+    forms = digest_out["answer"]["forms"]
+    pw_inputs = [inp for f in forms for inp in f["inputs"] if inp["id"] == "revealed-pw"]
+    assert pw_inputs and pw_inputs[0]["value"] == ""
 
 
 def test_warm_worker_download_uses_shared_trusted_state_and_cleans_sandbox(tmp_path, session_server, monkeypatch):

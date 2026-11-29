@@ -208,7 +208,7 @@
     inputs: [...f.querySelectorAll('input, select, textarea')].filter((i) => i.type !== 'hidden').slice(0, 24).map((i) => ({
       sel: uniq(i), visible: vis(i), name: i.name || '', id: i.id || '', type: i.type || i.tagName.toLowerCase(), placeholder: i.placeholder || '', aria: i.getAttribute('aria-label') || '',
       label: cut(((i.labels && i.labels[0] && txt(i.labels[0])) || (i.closest('label') && txt(i.closest('label'))) || ''), 50),
-      value: (i.type !== 'password' && typeof i.value === 'string') ? cut(i.value, 40) : '',
+      value: (i.type !== 'password' && !(i.getAttribute('autocomplete') || '').toLowerCase().includes('password') && typeof i.value === 'string') ? cut(i.value, 40) : '',
       options: i.tagName === 'SELECT' ? [...i.options].filter((o) => !(o.disabled && o.hidden)).slice(0, 15).map((o) => cut(o.text, 30) + (o.disabled ? ' (disabled)' : '')) : undefined,
       readonly: !!i.readOnly, widget: widgetOf(i) })),
     hidden: [...f.querySelectorAll('input[type=hidden]')].slice(0, 6).map((i) => [i.name, cut(i.value || '', 30)]),

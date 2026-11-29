@@ -1139,17 +1139,30 @@ def test_clean_answer_strips_interior_zero_width_and_map_context_includes_contro
         "templates": [],
         "connectors": [],
         "site_actions": [],
-        "pages": [{
-            "url": "https://demo.test/widget",
-            "title": "Widget",
-            "h1": "Widget",
-            "headings": ["Widget"],
-            "controls": [{"sel": "button.inc", "tag": "button", "role": "", "text": "+", "aria": "Increase"}],
-        }],
+        "pages": [
+            {
+                "url": "https://demo.test/app#/a",
+                "title": "Route A",
+                "h1": "Route A",
+                "headings": ["Route A"],
+                "controls": [{"sel": "button.route-a", "tag": "button", "role": "", "text": "A", "aria": "Route A"}],
+            },
+            {
+                "url": "https://demo.test/app#/b",
+                "title": "Route B",
+                "h1": "Route B",
+                "headings": ["Route B"],
+                "controls": [
+                    {"sel": f"button.b-{i}", "tag": "button", "role": "", "text": f"B{i}", "aria": f"Action {i}"}
+                    for i in range(24)
+                ],
+            },
+        ],
     }
-    ctx = sg.map_context(m, "Increment the widget", "https://demo.test/widget")
-    assert "Visible controls on start page:" in ctx
-    assert "sel='button.inc'" in ctx and "aria='Increase'" in ctx
+    ctx_b = sg.map_context(m, "Click B23", "https://demo.test/app#/b")
+    assert "Visible controls on start page:" in ctx_b
+    assert "sel='button.route-a'" not in ctx_b
+    assert "sel='button.b-0'" in ctx_b and "sel='button.b-23'" in ctx_b
 
 
 def test_mutation_no_retry_records_shot_failure_reason(monkeypatch):

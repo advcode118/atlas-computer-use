@@ -44,7 +44,7 @@ from . import rt as rt_impl
 from .actions import catalog
 from .codegen import classify
 from .runtime import forms_summary, run_script, site_of
-from .sites import registrable
+from .sites import registrable, spa_url_key
 from .tasktext import (
     comparison_cues, currency_unit, lex, mask_spans, normalize_number_signs, same_static_cues, slot_span_ok,
     slot_value_kind, unique_value_spans, value_match_pattern,
@@ -421,12 +421,12 @@ def map_context(m: dict, task_text: str, start_url: str) -> str:
         if sel:
             L.append("Form field selectors:")
             L += sel[:8]
-    start_norm = (start_url or "").split("#", 1)[0].rstrip("/")
+    start_norm = spa_url_key(start_url or "").rstrip("/")
     if start_norm:
         ctrl_lines = []
         for p in m.get("pages", []):
-            if (p.get("url") or "").split("#", 1)[0].rstrip("/") == start_norm:
-                for c in (p.get("controls") or [])[:16]:
+            if spa_url_key(p.get("url") or "").rstrip("/") == start_norm:
+                for c in (p.get("controls") or [])[:24]:
                     if not isinstance(c, dict) or not c.get("sel"):
                         continue
                     parts = [f"sel={c['sel']!r}"]

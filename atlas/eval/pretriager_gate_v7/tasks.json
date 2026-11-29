@@ -564,7 +564,7 @@
       ],
       "max_chars": 23,
       "text_contains": [
-        "Get started with Turborepo in a few moments using:"
+        "npx create-turbo@latest"
       ],
       "require_side_effects": true,
       "require_dom_change": true
@@ -1286,7 +1286,7 @@
           ],
           "max_chars": 23,
           "text_contains": [
-            "Get started with Turborepo in a few moments using:"
+            "npx create-turbo@latest"
           ],
           "require_side_effects": true,
           "require_dom_change": true
@@ -1319,7 +1319,7 @@
           ],
           "max_chars": 28,
           "text_contains": [
-            "Get started with Turborepo in a few moments using:"
+            "yarn dlx create-turbo@latest"
           ],
           "require_side_effects": true,
           "require_dom_change": true
@@ -1358,7 +1358,7 @@
           ],
           "max_chars": 23,
           "text_contains": [
-            "Get started with Turborepo in a few moments using:"
+            "npx create-turbo@latest"
           ],
           "require_side_effects": true,
           "require_dom_change": true
@@ -1377,7 +1377,7 @@
           ],
           "max_chars": 28,
           "text_contains": [
-            "Get started with Turborepo in a few moments using:"
+            "pnpm dlx create-turbo@latest"
           ],
           "require_side_effects": true,
           "require_dom_change": true

@@ -738,3 +738,13 @@ def test_negative_controls_reject_ambiguous_workflow_and_decimal_extensions():
         "evidence": {"final_inputs": [["Age", "19"]]},
     }
     assert grade.grade_item(base, ambiguous) is False
+
+    wrong_tab = {
+        "verified": True,
+        "output": "npx create-turbo@latest",
+        "final_text": "Get started with Turborepo in a few moments using:\npnpm dlx create-turbo@latest",
+        "side_effects": [{"kind": "dom_change", "url": base["start_url"]}],
+    }
+    assert grade.grade_item(base, wrong_tab) is False
+    for wf_id in ("cw_workflow_turbo_npm_yarn_tab_chain", "cw_workflow_turbo_npm_pnpm_tab_chain"):
+        assert grade.grade_item(by_id[wf_id]["steps"][0], wrong_tab) is False
