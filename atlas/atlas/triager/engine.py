@@ -39,8 +39,8 @@ Action types:
    "task_kind":"extract_value|extract_records|navigate|mutate",
    "effect_class":"read_only|session_write|external_commit",
    "output_schema":{},"postcondition":{},"session":"<optional label>","depends_on":["step-0"]}
-   For extract_records, output_schema may use {"fields":["field-a","field-b"],"min_items":1,"max_items":100,
-   "strict_fields":true}; postcondition may use url_contains, url_regex, text_contains, not_text_contains, min_items
+   For extract_records, output_schema may use {"fields":["name","amount"],"field_types":{"name":"string","amount":"number"},"min_items":1,"max_items":100,
+   "strict_fields":true}; declare field_types for every numeric or boolean field. postcondition may use url_contains, url_regex, text_contains, not_text_contains, min_items
    or max_items. Make each step atomic. Use extract_records for tables/lists. Use mutate only for in-session changes. Use
    external_commit only for irreversible outside-world submission/payment/deletion/sending. Reuse the same session
    label only when later browser state genuinely depends on an earlier step. The context lists active session labels/ids.
@@ -610,6 +610,9 @@ class TriagerEngine:
         self._commit_approved = commit_approved
         self._deadline: float | None = None
         self._run_max_time_s = 0.0
+        self._budget_tracker: BudgetTracker | None = None
+        self._planner_batch_work_ids: set[str] = set()
+        self._planner_batch_has_terminal = False
         self._granted_scope: GrantedScope | None = None
         self._reads_unrestricted = False
         self._linked_hosts: set[str] = set()
@@ -642,13 +645,21 @@ class TriagerEngine:
             spec = GoalSpec(str(goal), commit_approved=self._default_commit_approved)
         self._close_sessions()
         self._reset_run_state(commit_approved=spec.commit_approved)
-        self._run_max_time_s = max(0.0, float(spec.max_time_s))
-        self._deadline = time.monotonic() + self._run_max_time_s
+        budgets = Budgets(
+            max_turns=spec.max_turns,
+            max_steps=spec.max_steps,
+            max_time_s=spec.max_time_s,
+            hard_max_time_s=spec.hard_max_time_s,
+            mapping_allowance_s=spec.mapping_allowance_s,
+            progress_credit_s=spec.progress_credit_s,
+            max_parallel=self.max_parallel,
+        )
+        tracker = BudgetTracker(budgets)
+        self._budget_tracker = tracker
+        self._run_max_time_s = budgets.max_time_s
+        self._deadline = tracker.deadline
         self._granted_scope = self._scope_for_goal(spec)
         started = time.perf_counter()
-        budgets = Budgets(max_turns=spec.max_turns, max_steps=spec.max_steps, max_time_s=spec.max_time_s,
-                          max_parallel=self.max_parallel)
-        tracker = BudgetTracker(budgets)
         result: TriagerResult | None = None
         try:
             commit_phrase = external_commit_intent(spec.goal)
@@ -736,17 +747,30 @@ class TriagerEngine:
         auth_states = frozenset(x.strip() for x in spec.granted_auth_states if x.strip())
         return GrantedScope(hosts=frozenset(named), auth_states=auth_states, commit_approved=spec.commit_approved)
 
+    def _sync_deadline(self) -> None:
+        if self._budget_tracker is not None:
+            self._deadline = self._budget_tracker.deadline
+
     def _timeout_reason(self) -> str:
+        if self._budget_tracker is not None:
+            return f"time budget exhausted ({self._budget_tracker.deadline_offset_s:.3f}s)"
         return f"time budget exhausted ({self._run_max_time_s:.3f}s)"
 
     def _time_expired(self) -> bool:
+        if self._budget_tracker is not None:
+            self._sync_deadline()
+            return self._budget_tracker.time_expired()
         return self._deadline is not None and time.monotonic() >= self._deadline
 
     def _require_time(self, what: str) -> float:
-        """Return seconds remaining on the single run deadline, or raise once expired."""
-        if self._deadline is None:
+        """Return seconds remaining on the current adaptive run deadline, or raise once expired."""
+        if self._budget_tracker is not None:
+            self._sync_deadline()
+            remaining = self._budget_tracker.deadline - self._budget_tracker.clock()
+        elif self._deadline is not None:
+            remaining = self._deadline - time.monotonic()
+        else:
             return float("inf")
-        remaining = self._deadline - time.monotonic()
         if remaining <= 0:
             raise DeadlineExceeded(f"{self._timeout_reason()} before/during {what}")
         return remaining
@@ -1015,6 +1039,8 @@ class TriagerEngine:
         terminal_actions = [a for a in actions if a.type in ("finish", "abstain", "request_approval")]
         work_actions = [a for a in actions if a.type not in ("finish", "abstain", "request_approval")]
         pending = list(work_actions)
+        self._planner_batch_work_ids = {a.id for a in work_actions}
+        self._planner_batch_has_terminal = bool(terminal_actions)
 
         while pending:
             self._require_time("action batch")
@@ -1137,7 +1163,7 @@ class TriagerEngine:
 
     def _consume_step(self, tracker: BudgetTracker) -> bool:
         self._require_time("step execution")
-        if tracker.steps >= tracker.budgets.max_steps or tracker.elapsed_s >= tracker.budgets.max_time_s:
+        if tracker.steps >= tracker.budgets.max_steps or tracker.time_expired():
             return False
         tracker.count_step()
         return True
@@ -1175,10 +1201,27 @@ class TriagerEngine:
                 scope_error = self._check_action_scope(scope_payload)
                 if scope_error:
                     raise ResolutionError(scope_error)
-                m, info = self._call_with_deadline(
-                    lambda: self.registry.ensure_map(str(host), start_url, stale=action.stale),
-                    "ensure_map",
-                )
+                cache_tokens: set[int] = set()
+                for cache_name in ("_ensure_cache", "_stale_refresh_cache"):
+                    cache = getattr(self.registry, cache_name, None)
+                    if isinstance(cache, dict):
+                        cache_tokens.update(id(cached) for cached in cache.values())
+                mapping_duration = [0.0]
+
+                def ensure_mapping():
+                    inner_t0 = time.monotonic()
+                    try:
+                        return self.registry.ensure_map(str(host), start_url, stale=action.stale)
+                    finally:
+                        mapping_duration[0] = time.monotonic() - inner_t0
+
+                ensure_result = self._call_with_deadline(ensure_mapping, "ensure_map")
+                mapping_duration_s = mapping_duration[0]
+                m, info = ensure_result
+                cache_or_reuse_hit = id(ensure_result) in cache_tokens or bool(info.get("cached") or info.get("reused"))
+                if m and info.get("mapped") is True and not cache_or_reuse_hit:
+                    tracker.add_mapping_credit(mapping_duration_s)
+                    self._sync_deadline()
                 status = "ok" if m else ("external" if info.get("external") else "failed")
                 error = info.get("external") or info.get("error")
                 self._record_value_trace(action, status=status, output={"mapped": bool(m), **dict(info)},
@@ -1407,6 +1450,12 @@ class TriagerEngine:
                                    reuse=True, legacy=False)
         return self.solve_step(spec, self.leaf_model_name)
 
+    def _planner_pending_after(self, action: TriagerAction) -> bool:
+        """Whether planned non-terminal work remains after ``action``, or another planner turn is required."""
+        remaining = set(self._planner_batch_work_ids)
+        remaining.discard(action.id)
+        return bool(remaining) or not self._planner_batch_has_terminal
+
     def _postprocess_leaf(self, action: TriagerAction, spec: StepSpec, value: Any,
                           call_error: str | None, latency: float, tracker: BudgetTracker | None = None) -> None:
         if call_error is not None:
@@ -1432,6 +1481,9 @@ class TriagerEngine:
         error = self._receipt_reason(receipt)
         # normalize_receipt already failed any receipt whose request audit was truncated.
         grounded = bool(receipt.ok and receipt.output is not None)
+        if receipt.ok and tracker is not None:
+            tracker.add_progress_credit(pending_work=self._planner_pending_after(action))
+            self._sync_deadline()
         self._record_value_trace(action, status=status, output=receipt.output, host=receipt.site or spec.site,
                                  error=error, latency=latency, receipt=public, grounded=grounded,
                                  llm_calls=float(receipt.llm_calls or 0.0), usd=float(receipt.usd or 0.0))
@@ -1852,6 +1904,7 @@ class TriagerEngine:
                           action=action.to_dict(), receipt=receipt, output=output, error=error,
                           reused=reused, llm_calls=llm_calls, usd=usd)
         self.traces.append(trace)
+        self._planner_batch_work_ids.discard(action.id)
         record = {"status": status, "output": output, "type": action.type,
                   "host": trace.host, "error": error, "grounded": bool(grounded and status == "ok")}
         if receipt:
@@ -1869,6 +1922,9 @@ class TriagerEngine:
     def _make_result(self, *, status: str, result: Any = None, reason: str | None = None,
                      latency_s: float = 0.0, metadata: dict | None = None,
                      errors: list[str] | None = None) -> TriagerResult:
+        merged_metadata = dict(metadata or {})
+        if self._budget_tracker is not None:
+            merged_metadata["time_budget"] = self._budget_tracker.time_budget_metadata()
         return TriagerResult(
             status=status,
             result=result,
@@ -1888,7 +1944,7 @@ class TriagerEngine:
             leaf_billing_mode=self.leaf_billing_mode,
             provider_responses=list(self.provider_responses),
             errors=list(self.errors) + list(errors or []),
-            metadata=metadata or {},
+            metadata=merged_metadata,
             late_receipts=list(self.late_receipts),
         )
 
@@ -1941,7 +1997,9 @@ def triage(goal: str | GoalSpec, *, triager_model: Any = "claude:claude-opus-5-5
            leaf_model: Any = "openai:gpt-6.1-sol@medium", commit_approved: bool = False,
            complete: Callable | None = None, solve_step: Callable | None = None,
            registry: SiteRegistry | None = None, max_turns: int = 8, max_steps: int = 14,
-           max_time_s: float = 600.0, max_parallel: int = 3, metadata: dict | None = None,
+           max_time_s: float = 600.0, hard_max_time_s: float = 1500.0,
+           mapping_allowance_s: float = 300.0, progress_credit_s: float = 45.0,
+           max_parallel: int = 3, metadata: dict | None = None,
            granted_hosts: list[str] | None = None, granted_auth_states: list[str] | None = None) -> TriagerResult:
     """Programmatic triage API.
 
@@ -1965,7 +2023,9 @@ def triage(goal: str | GoalSpec, *, triager_model: Any = "claude:claude-opus-5-5
     else:
         spec = GoalSpec(
             str(goal), commit_approved=commit_approved, max_turns=max_turns, max_steps=max_steps,
-            max_time_s=max_time_s, metadata=dict(metadata or {}), granted_hosts=granted_hosts,
+            max_time_s=max_time_s, hard_max_time_s=hard_max_time_s,
+            mapping_allowance_s=mapping_allowance_s, progress_credit_s=progress_credit_s,
+            metadata=dict(metadata or {}), granted_hosts=granted_hosts,
             granted_auth_states=list(granted_auth_states or []),
         )
     engine = TriagerEngine(triager_model=triager_model, leaf_model=leaf_model, complete=complete,

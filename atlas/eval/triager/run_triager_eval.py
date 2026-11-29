@@ -61,7 +61,7 @@ DEFAULT_CLAUDE_CAP_USD = 60.0
 MAX_CAP_USD = 25.0
 METADATA_ROW_TYPE = "triager_eval_run_metadata"
 STORE_EVENT_ROW_TYPE = "triager_eval_store_seeded"
-METADATA_VERSION = 3
+METADATA_VERSION = 4
 HARNESS_PATHS = ("atlas/atlas", "atlas/eval/triager")
 # How long a task's own non-daemon worker threads may keep running after triage returns before the run aborts.
 WORKER_GRACE_S = 30.0
@@ -846,11 +846,23 @@ def fake_triage_result(task: dict[str, Any], triager_model: str, leaf_model: str
 
 
 def fake_triage(task_goal: str, *, triager_model: str, leaf_model: str, commit_approved: bool = False,
-                task: dict[str, Any] | None = None, max_time_s: float | None = None) -> SimpleNamespace:
-    del task_goal, commit_approved, max_time_s
+                task: dict[str, Any] | None = None, max_time_s: float | None = None,
+                hard_max_time_s: float | None = None) -> SimpleNamespace:
+    del task_goal, commit_approved
     if task is None:
         raise ValueError("fake_triage requires the task fixture")
-    return fake_triage_result(task, triager_model, leaf_model)
+    result = fake_triage_result(task, triager_model, leaf_model)
+    if max_time_s is not None:
+        hard_cap = float(hard_max_time_s if hard_max_time_s is not None else 1500.0)
+        result.metadata["time_budget"] = {
+            "base_s": float(max_time_s),
+            "mapping_credit_s": 0.0,
+            "progress_credit_s": 0.0,
+            "hard_max_time_s": hard_cap,
+            "final_deadline_offset_s": float(max_time_s),
+            "hard_cap_hit": False,
+        }
+    return result
 
 
 EXTERNAL_STATUSES = {"external", "needs_sign_in"}
@@ -1000,6 +1012,7 @@ def make_row(
     triager_model: str,
     leaf_model: str,
     dry_run: bool,
+    pass_index: int = 0,
     harness_error: BaseException | None = None,
 ) -> dict[str, Any]:
     metrics = result_metrics(result)
@@ -1010,8 +1023,11 @@ def make_row(
     if harness_error is not None:
         reasons.insert(0, f"harness error: {type(harness_error).__name__}: {harness_error}")
     workers_outlived = isinstance(harness_error, WorkersOutlivedTask)
+    result_metadata = run_output.get("metadata") if isinstance(run_output.get("metadata"), dict) else {}
+    time_budget = result_metadata.get("time_budget") if isinstance(result_metadata.get("time_budget"), dict) else {}
     return {
         "task_id": task["id"],
+        "pass_index": int(pass_index),
         "tier": task["tier"],
         "map_mode": task.get("map_mode"),
         "model_compare": bool(task.get("model_compare", False)),
@@ -1036,6 +1052,7 @@ def make_row(
         "external_reason": external_reason,
         "blocked": blocked,
         "wall_s": round(wall_s, 3),
+        "time_budget": json_safe(time_budget),
         **metrics,
         **providers,
         "commit_approved": bool(task.get("commit_approved", False)),
@@ -1145,6 +1162,7 @@ def execute_task(
     leaf_model: str,
     dry_run: bool,
     max_wall_s: float,
+    hard_max_wall_s: float = 1500.0,
     worker_grace_s: float | None = None,
 ) -> tuple[Any, dict[str, Any], dict[str, Any], float, BaseException | None]:
     threads_before = set(threading.enumerate())
@@ -1163,6 +1181,10 @@ def execute_task(
         kwargs["max_time_s"] = max_wall_s
     elif accepts_keyword(triage_fn, "max_wall_s"):
         kwargs["max_wall_s"] = max_wall_s
+    if accepts_keyword(triage_fn, "hard_max_time_s"):
+        kwargs["hard_max_time_s"] = hard_max_wall_s
+    elif accepts_keyword(triage_fn, "hard_max_wall_s"):
+        kwargs["hard_max_wall_s"] = hard_max_wall_s
     try:
         result = triage_fn(task["goal"], **kwargs)
     except Exception as exc:  # noqa: BLE001 - every task crash becomes a failed row; the run continues
@@ -1209,9 +1231,22 @@ def import_real_triage() -> Callable[..., Any]:
     return triage
 
 
-def resume_key(row: dict[str, Any]) -> tuple[bool, str, str]:
+def row_pass_index(row: dict[str, Any]) -> int:
+    """The row's pass index; rows written before warm-repeat mode are cold-pass rows."""
+    value = row.get("pass_index", 0)
+    if isinstance(value, bool) or not isinstance(value, (int, float)) or int(value) != value or value < 0:
+        raise ValueError(f"task row {row.get('task_id')!r} has an invalid pass_index {value!r}")
+    return int(value)
+
+
+def resume_key(row: dict[str, Any]) -> tuple[bool, str, str, int]:
     """Resume identity, including the dry-run bit as defense in depth behind metadata validation."""
-    return bool(row.get("dry_run")), str(row.get("triager_model") or ""), str(row.get("task_id") or "")
+    return (
+        bool(row.get("dry_run")),
+        str(row.get("triager_model") or ""),
+        str(row.get("task_id") or ""),
+        row_pass_index(row),
+    )
 
 
 def load_existing_output(
@@ -1315,6 +1350,8 @@ def build_run_metadata(
     store_dirs: dict[str, Path],
     harness: dict[str, Any],
     max_wall_s: float,
+    hard_max_wall_s: float = 1500.0,
+    repeat: int = 0,
     ledger: str | Path,
     cap_usd: float,
     claude_ledger: str | Path,
@@ -1338,6 +1375,8 @@ def build_run_metadata(
         "baseline_commit": BASELINE_COMMIT,
         "harness_revision": dict(harness),
         "max_wall_s": float(max_wall_s),
+        "hard_max_wall_s": float(hard_max_wall_s),
+        "repeat": int(repeat),
         "ledger": str(Path(ledger).expanduser().resolve()),
         "cap_usd": float(cap_usd),
         "claude_ledger": str(Path(claude_ledger).expanduser().resolve()),
@@ -1441,12 +1480,21 @@ def execute_model_run(
     out_sink: Any,
     model_work: Path,
     seed_store: bool,
-    completed: set[tuple[bool, str, str]],
+    completed: set[tuple[bool, str, str, int]],
     triage_fn: Callable[..., Any] | None,
 ) -> tuple[list[dict[str, Any]], dict[str, Any]]:
     paths = make_run_paths(model_work)
     rows: list[dict[str, Any]] = []
-    if args.resume and not any((bool(args.dry_run), triager_model, task["id"]) not in completed for task in suite_tasks):
+    pass_count = max(0, int(getattr(args, "repeat", 0)))
+    execution_units = [
+        (pass_index, task)
+        for pass_index in range(pass_count + 1)
+        for task in suite_tasks
+    ]
+    if args.resume and not any(
+        (bool(args.dry_run), triager_model, task["id"], pass_index) not in completed
+        for pass_index, task in execution_units
+    ):
         return rows, {
             "sites": None,
             "versions": None,
@@ -1484,8 +1532,8 @@ def execute_model_run(
         else:
             solve = triage_fn or import_real_triage()
 
-        for task in suite_tasks:
-            key = (bool(args.dry_run), triager_model, task["id"])
+        for pass_index, task in execution_units:
+            key = (bool(args.dry_run), triager_model, task["id"], pass_index)
             if args.resume and key in completed:
                 continue
             result, run_output, grade, wall_s, harness_error = execute_task(
@@ -1496,6 +1544,7 @@ def execute_model_run(
                 leaf_model=leaf_model,
                 dry_run=args.dry_run,
                 max_wall_s=args.max_wall_s,
+                hard_max_wall_s=args.hard_max_wall_s,
             )
             row = make_row(
                 task,
@@ -1506,6 +1555,7 @@ def execute_model_run(
                 triager_model=triager_model,
                 leaf_model=leaf_model,
                 dry_run=args.dry_run,
+                pass_index=pass_index,
                 harness_error=harness_error,
             )
             rows.append(row)
@@ -1513,7 +1563,7 @@ def execute_model_run(
             out_sink.write(json.dumps(json_safe(row), ensure_ascii=False, separators=(",", ":")) + "\n")
             out_sink.flush()
             print(
-                f"{triager_model} {task['id']}: {'PASS' if row['passed'] else 'FAIL'} "
+                f"{triager_model} {task['id']} pass {pass_index}: {'PASS' if row['passed'] else 'FAIL'} "
                 f"({row['wall_s']:.3f}s)",
                 file=sys.stderr,
                 flush=True,
@@ -1535,6 +1585,53 @@ def execute_model_run(
                     f"after the drain for {triager_model}; isolated ledger/store left bound"
                 )
     return rows, seed_info
+
+
+def reuse_tier_counts(rows: list[dict[str, Any]]) -> dict[str, int]:
+    """Count leaf receipt reuse tiers in the report's exact/shape/patched/fresh buckets."""
+    counts = {"exact": 0, "shape": 0, "patched": 0, "fresh": 0}
+    for row in rows:
+        run_output = row.get("run_output") if isinstance(row.get("run_output"), dict) else {}
+        receipts = run_output.get("receipts") if isinstance(run_output.get("receipts"), list) else []
+        for receipt in receipts:
+            if not isinstance(receipt, dict):
+                continue
+            raw = str(receipt.get("reuse_tier") or "fresh").strip().lower()
+            if raw in {"exact", "exact_http", "legacy"}:
+                tier = "exact"
+            elif raw in {"shape", "intent", "intent_host"}:
+                tier = "shape"
+            elif raw == "patched":
+                tier = "patched"
+            else:
+                tier = "fresh"
+            counts[tier] += 1
+    return counts
+
+
+def pass_stats(rows: list[dict[str, Any]]) -> dict[str, Any]:
+    """Cold/warm scorecard slice with untrimmed wall-time statistics."""
+    total = len(rows)
+    passed = sum(1 for row in rows if row.get("passed"))
+    wall_values = [float(row["wall_s"]) for row in rows if row.get("wall_s") is not None]
+    return {
+        "tasks": total,
+        "passed": passed,
+        "pass_rate": (passed / total) if total else None,
+        "false_accepts": sum(1 for row in rows if row.get("false_accept")),
+        "wall_s": time_stats(wall_values),
+        "model_calls": {
+            "total": round(sum(_number(row.get("model_calls")) for row in rows), 3),
+            "triager": round(sum(_number(row.get("triager_llm_calls")) for row in rows), 3),
+            "leaf": round(sum(_number(row.get("leaf_llm_calls")) for row in rows), 3),
+        },
+        "usd": {
+            "total": round(sum(_number(row.get("usd")) for row in rows), 6),
+            "triager": round(sum(_number(row.get("triager_usd")) for row in rows), 6),
+            "leaf": round(sum(_number(row.get("leaf_usd")) for row in rows), 6),
+        },
+        "reuse_tier_counts": reuse_tier_counts(rows),
+    }
 
 
 def summarize_rows(rows: list[dict[str, Any]], *, triager_model: str, leaf_model: str) -> dict[str, Any]:
@@ -1564,6 +1661,16 @@ def summarize_rows(rows: list[dict[str, Any]], *, triager_model: str, leaf_model
 
     providers = _unique([str(row.get("provider") or "") for row in rows])
     billing_modes = _unique([str(row.get("billing_mode") or "") for row in rows])
+    rows_by_pass: dict[int, list[dict[str, Any]]] = {}
+    for row in rows:
+        rows_by_pass.setdefault(row_pass_index(row), []).append(row)
+    cold_rows = rows_by_pass.get(0, [])
+    warm_rows = [row for index, pass_rows in rows_by_pass.items() if index > 0 for row in pass_rows]
+    pass_summaries = {
+        "cold": pass_stats(cold_rows),
+        "warm": pass_stats(warm_rows),
+        "by_index": {str(index): pass_stats(rows_by_pass[index]) for index in sorted(rows_by_pass)},
+    }
     return {
         "triager_model": triager_model,
         "leaf_model": leaf_model,
@@ -1591,6 +1698,7 @@ def summarize_rows(rows: list[dict[str, Any]], *, triager_model: str, leaf_model
         "providers": providers,
         "billing_modes": billing_modes,
         "difficulty": by_tier,
+        "passes": pass_summaries,
     }
 
 
@@ -1641,6 +1749,11 @@ def run_evaluation(args: argparse.Namespace, triage_fn: Callable[..., Any] | Non
     args.cap_usd = validate_cap_usd(args.cap_usd)
     args.claude_cap_usd = validate_positive_finite(args.claude_cap_usd, "--claude-cap-usd")
     args.max_wall_s = validate_positive_finite(args.max_wall_s, "--max-wall-s")
+    args.hard_max_wall_s = validate_positive_finite(args.hard_max_wall_s, "--hard-max-wall-s")
+    if args.hard_max_wall_s < args.max_wall_s:
+        raise ValueError("--hard-max-wall-s must be greater than or equal to --max-wall-s")
+    if args.repeat < 0:
+        raise ValueError("--repeat must be a non-negative integer")
     tasks = select_tasks(suite, args.tasks, args.model_compare)
     triager_models = list(args.triager_model or [DEFAULT_TRIAGER_MODEL])
     if len(set(triager_models)) != len(triager_models):
@@ -1689,6 +1802,8 @@ def run_evaluation(args: argparse.Namespace, triage_fn: Callable[..., Any] | Non
         store_dirs=store_dirs,
         harness=harness_revision(),
         max_wall_s=args.max_wall_s,
+        hard_max_wall_s=args.hard_max_wall_s,
+        repeat=args.repeat,
         ledger=args.ledger,
         cap_usd=args.cap_usd,
         claude_ledger=args.claude_ledger,
@@ -1778,6 +1893,8 @@ def run_evaluation(args: argparse.Namespace, triage_fn: Callable[..., Any] | Non
         "claude_ledger": str(Path(args.claude_ledger)),
         "claude_cap_usd": args.claude_cap_usd,
         "max_wall_s": args.max_wall_s,
+        "hard_max_wall_s": args.hard_max_wall_s,
+        "repeat": args.repeat,
         "baseline_commit": BASELINE_COMMIT,
         "run_metadata": metadata,
         "resume": bool(args.resume),
@@ -1802,7 +1919,11 @@ def parser() -> argparse.ArgumentParser:
         help=f"triager model spec; repeat for model comparison (default: {DEFAULT_TRIAGER_MODEL})",
     )
     ap.add_argument("--leaf-model", default=DEFAULT_LEAF_MODEL, help=f"leaf model spec (default: {DEFAULT_LEAF_MODEL})")
-    ap.add_argument("--max-wall-s", type=float, default=300.0, help="per-task wall budget passed to triage (default: 300)")
+    ap.add_argument("--max-wall-s", type=float, default=600.0, help="base per-task wall budget passed to triage (default: 600)")
+    ap.add_argument("--hard-max-wall-s", type=float, default=1500.0,
+                    help="absolute per-task wall ceiling passed to triage (default: 1500)")
+    ap.add_argument("--repeat", type=int, default=0,
+                    help="warm repeat passes over the selected tasks on the same isolated store (default: 0)")
     ap.add_argument("--out", default="", help="results JSONL path (default: <work>/results.jsonl)")
     ap.add_argument("--summary", default="", help="summary JSON path (default: <out stem>.summary.json)")
     ap.add_argument("--resume", action="store_true", help="resume only when all run metadata matches exactly")

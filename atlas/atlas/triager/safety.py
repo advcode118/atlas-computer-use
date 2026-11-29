@@ -309,24 +309,97 @@ class Budgets:
     max_steps: int = 14
     max_time_s: float = 600.0
     max_parallel: int = 3
+    hard_max_time_s: float = 1500.0
+    mapping_allowance_s: float = 300.0
+    progress_credit_s: float = 45.0
 
     def __post_init__(self) -> None:
         self.max_turns = max(1, int(self.max_turns))
         self.max_steps = max(1, int(self.max_steps))
-        self.max_time_s = max(1.0, float(self.max_time_s))
+        self.max_time_s = max(0.0, float(self.max_time_s))
+        self.hard_max_time_s = max(0.0, float(self.hard_max_time_s))
+        if self.hard_max_time_s < self.max_time_s:
+            raise ValueError("hard_max_time_s must be greater than or equal to max_time_s")
+        self.mapping_allowance_s = max(0.0, float(self.mapping_allowance_s))
+        self.progress_credit_s = max(0.0, float(self.progress_credit_s))
         self.max_parallel = max(1, int(self.max_parallel))
 
 
 class BudgetTracker:
-    def __init__(self, budgets: Budgets):
+    """Turn/step counters plus the run's adaptive monotonic deadline.
+
+    The deadline is stored as an offset from ``started`` so tests can use a fake clock and so
+    moving ``started`` (as older budget tests do) moves the deadline with it.  Credits extend the
+    offset, never past the hard cap.
+    """
+
+    def __init__(self, budgets: Budgets, clock=None):
         self.budgets = budgets
-        self.started = time.perf_counter()
+        self.clock = clock or time.monotonic
+        self.started = self.clock()
         self.turns = 0
         self.steps = 0
+        self.deadline_offset_s = budgets.max_time_s
+        self.mapping_credit_s = 0.0
+        self.progress_credit_s = 0.0
 
     @property
     def elapsed_s(self) -> float:
-        return time.perf_counter() - self.started
+        return self.clock() - self.started
+
+    @property
+    def deadline(self) -> float:
+        return self.started + self.deadline_offset_s
+
+    @property
+    def hard_deadline(self) -> float:
+        return self.started + self.budgets.hard_max_time_s
+
+    @property
+    def hard_cap_hit(self) -> bool:
+        return self.deadline_offset_s >= self.budgets.hard_max_time_s
+
+    def time_expired(self) -> bool:
+        return self.clock() >= self.deadline
+
+    def remaining_s(self) -> float:
+        return max(0.0, self.deadline - self.clock())
+
+    def extend_deadline(self, amount_s: float) -> float:
+        """Extend the deadline by up to ``amount_s``; return the extension actually applied."""
+        amount = max(0.0, float(amount_s))
+        if amount == 0.0:
+            return 0.0
+        before = self.deadline_offset_s
+        self.deadline_offset_s = min(self.budgets.hard_max_time_s, before + amount)
+        return self.deadline_offset_s - before
+
+    def add_mapping_credit(self, duration_s: float) -> float:
+        """Credit first-contact mapping time, capped by the per-run mapping allowance."""
+        remaining_allowance = max(0.0, self.budgets.mapping_allowance_s - self.mapping_credit_s)
+        credit = min(max(0.0, float(duration_s)), remaining_allowance)
+        if credit == 0.0:
+            return 0.0
+        self.mapping_credit_s += credit
+        return self.extend_deadline(credit)
+
+    def add_progress_credit(self, *, pending_work: bool = True) -> float:
+        """Credit one new verified leaf step while planned work remains."""
+        if not pending_work or self.budgets.progress_credit_s == 0.0:
+            return 0.0
+        credit = self.budgets.progress_credit_s
+        self.progress_credit_s += credit
+        return self.extend_deadline(credit)
+
+    def time_budget_metadata(self) -> dict[str, float | bool]:
+        return {
+            "base_s": self.budgets.max_time_s,
+            "mapping_credit_s": self.mapping_credit_s,
+            "progress_credit_s": self.progress_credit_s,
+            "hard_max_time_s": self.budgets.hard_max_time_s,
+            "final_deadline_offset_s": self.deadline_offset_s,
+            "hard_cap_hit": self.hard_cap_hit,
+        }
 
     def start_turn(self) -> None:
         self.turns += 1
@@ -339,6 +412,6 @@ class BudgetTracker:
             return f"turn budget exhausted ({self.budgets.max_turns})"
         if self.steps >= self.budgets.max_steps:
             return f"step budget exhausted ({self.budgets.max_steps})"
-        if self.elapsed_s >= self.budgets.max_time_s:
-            return f"time budget exhausted ({self.budgets.max_time_s:.0f}s)"
+        if self.time_expired():
+            return f"time budget exhausted ({self.deadline_offset_s:.0f}s)"
         return None

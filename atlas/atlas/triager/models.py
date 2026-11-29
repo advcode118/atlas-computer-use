@@ -46,6 +46,9 @@ class GoalSpec:
     # Auth states are fail-closed: a planner-selected auth_state must appear in this list.
     granted_hosts: list[str] | None = None
     granted_auth_states: list[str] = field(default_factory=list)
+    hard_max_time_s: float = 1500.0
+    mapping_allowance_s: float = 300.0
+    progress_credit_s: float = 45.0
 
     def __post_init__(self) -> None:
         if not isinstance(self.goal, str) or not self.goal.strip():

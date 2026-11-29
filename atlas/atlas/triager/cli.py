@@ -27,7 +27,10 @@ def add_parser(subparsers):
                    help="explicitly approve external-commit steps for this run")
     p.add_argument("--max-turns", type=int, default=8)
     p.add_argument("--max-steps", type=int, default=14)
-    p.add_argument("--max-time-s", type=float, default=600.0)
+    p.add_argument("--max-wall-s", "--max-time-s", dest="max_time_s", type=float, default=600.0,
+                   help="base per-goal wall-time budget in seconds (default: 600)")
+    p.add_argument("--hard-max-wall-s", dest="hard_max_time_s", type=float, default=1500.0,
+                   help="absolute per-goal wall-time ceiling in seconds (default: 1500)")
     p.add_argument("--max-parallel", type=int, default=3)
     p.add_argument("--grant-host", dest="granted_hosts", action="append", default=None,
                    help="restrict leaf/mapping execution to this host; repeatable (default: unrestricted)")
@@ -46,6 +49,7 @@ def run(args) -> int:
         max_turns=args.max_turns,
         max_steps=args.max_steps,
         max_time_s=args.max_time_s,
+        hard_max_time_s=args.hard_max_time_s,
         max_parallel=args.max_parallel,
         granted_hosts=args.granted_hosts,
         granted_auth_states=args.granted_auth_states,

@@ -234,6 +234,51 @@ def test_summary_time_stats_difficulty_breakdown_and_mixed_row_refusal():
         runner.summarize_rows([{"tier": "small", "passed": True}], triager_model="m", leaf_model="leaf")
 
 
+def test_summary_splits_cold_and_warm_passes_with_reuse_tiers():
+    def run_output(*tiers):
+        return {"receipts": [{"reuse_tier": tier} for tier in tiers]}
+
+    rows = [
+        summary_row(
+            "small", True, 10.0,
+            pass_index=0, model_calls=5, triager_llm_calls=2, leaf_llm_calls=3,
+            usd=0.5, triager_usd=0.2, leaf_usd=0.3,
+            run_output=run_output("exact", "legacy", None),
+        ),
+        summary_row(
+            "small", False, 20.0,
+            pass_index=1, false_accept=True, model_calls=7, triager_llm_calls=3, leaf_llm_calls=4,
+            usd=0.7, triager_usd=0.3, leaf_usd=0.4,
+            run_output=run_output("shape"),
+        ),
+        summary_row(
+            "small", True, 30.0,
+            pass_index=2, model_calls=9, triager_llm_calls=4, leaf_llm_calls=5,
+            usd=0.9, triager_usd=0.4, leaf_usd=0.5,
+            run_output=run_output("patched"),
+        ),
+    ]
+    summary = runner.summarize_rows(rows, triager_model="m", leaf_model="leaf")
+    passes = summary["passes"]
+    assert passes["cold"]["tasks"] == 1
+    assert passes["cold"]["pass_rate"] == 1.0
+    assert passes["cold"]["wall_s"] == {"median": 10.0, "mean": 10.0, "p90": 10.0}
+    assert passes["cold"]["model_calls"]["triager"] == 2.0
+    assert passes["cold"]["model_calls"]["leaf"] == 3.0
+    assert passes["cold"]["usd"]["total"] == pytest.approx(0.5)
+    assert passes["cold"]["reuse_tier_counts"] == {"exact": 2, "shape": 0, "patched": 0, "fresh": 1}
+
+    assert passes["warm"]["tasks"] == 2
+    assert passes["warm"]["pass_rate"] == 0.5
+    assert passes["warm"]["false_accepts"] == 1
+    assert passes["warm"]["wall_s"] == {"median": 25.0, "mean": 25.0, "p90": 30.0}
+    assert passes["warm"]["model_calls"] == {"total": 16.0, "triager": 7.0, "leaf": 9.0}
+    assert passes["warm"]["usd"] == {"total": 1.6, "triager": 0.7, "leaf": 0.9}
+    assert passes["warm"]["reuse_tier_counts"] == {"exact": 0, "shape": 1, "patched": 1, "fresh": 0}
+    assert passes["by_index"]["1"]["tasks"] == 1
+    assert passes["by_index"]["2"]["tasks"] == 1
+
+
 def parse_args(
     tmp_path: Path,
     tasks: str,
@@ -242,6 +287,8 @@ def parse_args(
     dry_run: bool = True,
     leaf_model: str | None = None,
     max_wall_s: float | None = None,
+    hard_max_wall_s: float | None = None,
+    repeat: int | None = None,
     triager_models: list[str] | None = None,
     extra: list[str] | None = None,
 ):
@@ -260,6 +307,10 @@ def parse_args(
         argv.extend(["--leaf-model", leaf_model])
     if max_wall_s is not None:
         argv.extend(["--max-wall-s", str(max_wall_s)])
+    if hard_max_wall_s is not None:
+        argv.extend(["--hard-max-wall-s", str(hard_max_wall_s)])
+    if repeat is not None:
+        argv.extend(["--repeat", str(repeat)])
     for model in triager_models or []:
         argv.extend(["--triager-model", model])
     argv.extend(extra or [])
@@ -303,7 +354,9 @@ def test_resume_metadata_store_reuse_and_summary_includes_prior_rows(tmp_path: P
     assert first_lines[0]["manifest_sha256"] == runner.EXPECTED_MANIFEST_SHA256
     assert first_lines[0]["baseline_commit"] == runner.BASELINE_COMMIT
     assert first_lines[0]["harness_revision"] == FIXED_REVISION
-    assert first_lines[0]["max_wall_s"] == 300.0
+    assert first_lines[0]["max_wall_s"] == 600.0
+    assert first_lines[0]["hard_max_wall_s"] == 1500.0
+    assert first_lines[0]["repeat"] == 0
     assert first_lines[0]["ledger"] == str((tmp_path / "ledger.json").resolve())
     assert first_lines[0]["claude_ledger"] == str((tmp_path / "claude-ledger.json").resolve())
     original_store_dir = first_lines[0]["store_dirs"]["opus"]
@@ -355,6 +408,8 @@ def test_resume_refuses_tampered_metadata_fields(tmp_path: Path, monkeypatch):
     ("field", "resume_kwargs"),
     [
         ("max_wall_s", {"max_wall_s": 123.0}),
+        ("hard_max_wall_s", {"hard_max_wall_s": 900.0}),
+        ("repeat", {"repeat": 1}),
         ("ledger", {"extra": ["--ledger", "other-ledger.json"]}),
         ("cap_usd", {"extra": ["--cap-usd", "5"]}),
         ("claude_ledger", {"extra": ["--claude-ledger", "other-claude-ledger.json"]}),
@@ -527,12 +582,13 @@ def test_task_crash_is_recorded_and_the_run_continues(tmp_path: Path, monkeypatc
     assert summary["models"]["opus"]["tasks_completed"] == 2
 
 
-def test_max_wall_budget_is_passed_when_triage_accepts_it(tmp_path: Path, monkeypatch):
+def test_wall_budgets_are_passed_when_triage_accepts_them(tmp_path: Path, monkeypatch):
     install_fake_seed(monkeypatch)
     budgets = []
 
-    def budget_triage(goal, *, triager_model, leaf_model, commit_approved=False, task=None, max_time_s=None):
-        budgets.append(max_time_s)
+    def budget_triage(goal, *, triager_model, leaf_model, commit_approved=False, task=None, max_time_s=None,
+                      hard_max_time_s=None):
+        budgets.append((max_time_s, hard_max_time_s))
         return runner.fake_triage(
             goal,
             triager_model=triager_model,
@@ -541,11 +597,13 @@ def test_max_wall_budget_is_passed_when_triage_accepts_it(tmp_path: Path, monkey
             task=task,
         )
 
-    runner.run_evaluation(
-        parse_args(tmp_path, SMALL_ID, max_wall_s=7.5),
+    summary = runner.run_evaluation(
+        parse_args(tmp_path, SMALL_ID, max_wall_s=7.5, hard_max_wall_s=30.0),
         triage_fn=budget_triage,
     )
-    assert budgets == [7.5]
+    assert budgets == [(7.5, 30.0)]
+    assert summary["run_metadata"]["max_wall_s"] == 7.5
+    assert summary["run_metadata"]["hard_max_wall_s"] == 30.0
 
 
 def test_worker_that_outlives_its_task_aborts_the_run_with_isolation_left_bound(tmp_path: Path, monkeypatch):
@@ -936,3 +994,49 @@ def test_resume_refuses_a_changed_execution_policy(tmp_path: Path, monkeypatch, 
         monkeypatch.delenv(name)
     resumed = runner.run_evaluation(parse_args(tmp_path, f"{SMALL_ID},{MEDIUM_ID}", resume=True))
     assert resumed["rows_written_this_invocation"] == 1
+
+
+def test_warm_repeat_rows_and_resume_skip_completed_pass_index(tmp_path: Path, monkeypatch):
+    seed_calls = install_fake_seed(monkeypatch)
+    calls = []
+
+    def partially_interrupted_triage(goal, *, triager_model, leaf_model, commit_approved=False, task=None):
+        calls.append(task["id"])
+        if len(calls) == 2:
+            raise Interrupted()
+        return runner.fake_triage(
+            goal,
+            triager_model=triager_model,
+            leaf_model=leaf_model,
+            commit_approved=commit_approved,
+            task=task,
+        )
+
+    with pytest.raises(Interrupted):
+        runner.run_evaluation(parse_args(tmp_path, SMALL_ID, repeat=1), triage_fn=partially_interrupted_triage)
+    rows = runner.load_existing_rows(tmp_path / "results.jsonl")
+    assert len(rows) == 1
+    assert rows[0]["pass_index"] == 0
+
+    summary = runner.run_evaluation(
+        parse_args(tmp_path, SMALL_ID, repeat=1, resume=True),
+        triage_fn=partially_interrupted_triage,
+    )
+    assert len(calls) == 3, "the completed cold row was not rerun; only the missing warm row was"
+    assert len(seed_calls) == 1, "the warm pass resumes the same isolated store"
+    rows = runner.load_existing_rows(tmp_path / "results.jsonl")
+    assert [row["pass_index"] for row in rows] == [0, 1]
+    assert [row["task_id"] for row in rows] == [SMALL_ID, SMALL_ID]
+    assert summary["rows_written_this_invocation"] == 1
+    model_summary = summary["models"]["opus"]
+    assert model_summary["tasks_completed"] == 2
+    assert model_summary["passes"]["cold"]["tasks"] == 1
+    assert model_summary["passes"]["warm"]["tasks"] == 1
+    assert summary["run_metadata"]["repeat"] == 1
+
+    again = runner.run_evaluation(
+        parse_args(tmp_path, SMALL_ID, repeat=1, resume=True),
+        triage_fn=partially_interrupted_triage,
+    )
+    assert again["rows_written_this_invocation"] == 0
+    assert len(calls) == 3
