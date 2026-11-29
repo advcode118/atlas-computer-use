@@ -221,3 +221,29 @@ def test_forbid_dom_change_fails_on_receipt_script_actions():
 def test_writer_prompt_warns_about_networkidle_and_permalink_headings():
     assert 'Never wait for "networkidle"' in sg.WRITER
     assert "permalink glyphs" in sg.WRITER and "\x08" not in sg.WRITER
+
+
+@pytest.mark.parametrize("read", [
+    "page.locator('#badge').evaluate_all('els => els.map(e => e.innerText)')[0]",
+    "page.locator('#badge').element_handle().inner_text()",
+    "page.evaluate_handle('() => document.querySelector(\"#badge\").innerText').json_value()",
+    "(page.locator('#badge').scroll_into_view_if_needed(), page.locator('#badge').inner_text())[1]",
+])
+def test_honest_read_variants_pass_the_reread_grade(server, read):
+    _, b = _session_pair(server, _click, lambda page: eval(read, {"page": page}))  # noqa: S307 - fixed strings
+    assert b["answer"] == "1"
+    assert contract.definite_script_actions(b) == []
+    assert _graded(b) is True
+
+
+def test_opaque_calls_are_kept_apart_for_audit():
+    res = {"script_calls_all": ["Page.goto", "Page.evaluate", "Locator.evaluate_all", "Page.click"]}
+    assert contract.definite_script_actions(res) == ["Page.goto", "Page.click"]
+    assert contract.opaque_script_calls(res) == ["Page.evaluate", "Locator.evaluate_all"]
+
+
+@pytest.mark.parametrize("name", ["_effect_suspended", "_EFFECT", "_note_call", "_trusted_read"])
+def test_generated_code_cannot_touch_the_recorder(name):
+    code = f"def run(page, params):\n    x = {name}\n    return page.title()"
+    with pytest.raises(sg.GuardError):
+        sg.guard(code, "Read the title")

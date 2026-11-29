@@ -161,6 +161,8 @@ class ExecutionReceipt:
     # Playwright calls the step's scripts made outside the runtime's read-only allowlist, across every attempt,
     # minus opaque evaluate-style reads (inconclusive). Empty for a step that only read the page.
     script_actions: list[str] = field(default_factory=list)
+    # evaluate-style calls (opaque page JS) kept apart: inconclusive, but auditable
+    script_opaque_calls: list[str] = field(default_factory=list)
     evidence: dict = field(default_factory=dict)
     reuse_tier: str | None = None
     llm_calls: float = 0.0
@@ -226,15 +228,22 @@ def observed_side_effects(res: dict | None) -> list[dict]:
 
 # evaluate-style calls run opaque page JS: a reread may legitimately read the DOM that way, so they are
 # inconclusive rather than proof of acting
-_OPAQUE_READ_CALLS = frozenset({"evaluate", "evaluate_handle", "eval_on_selector", "eval_on_selector_all",
-                                "wait_for_function"})
+_OPAQUE_READ_CALLS = frozenset({"evaluate", "evaluate_all", "evaluate_handle", "eval_on_selector",
+                                "eval_on_selector_all", "wait_for_function"})
+
+
+def _script_calls(res: dict | None) -> list[str]:
+    if not isinstance(res, dict):
+        return []
+    return [str(c) for c in (res.get("script_calls_all") or res.get("script_calls") or []) if isinstance(c, str)]
 
 
 def definite_script_actions(res: dict | None) -> list[str]:
-    if not isinstance(res, dict):
-        return []
-    calls = res.get("script_calls_all") or res.get("script_calls") or []
-    return [str(c) for c in calls if isinstance(c, str) and c.rsplit(".", 1)[-1] not in _OPAQUE_READ_CALLS]
+    return [c for c in _script_calls(res) if c.rsplit(".", 1)[-1] not in _OPAQUE_READ_CALLS]
+
+
+def opaque_script_calls(res: dict | None) -> list[str]:
+    return [c for c in _script_calls(res) if c.rsplit(".", 1)[-1] in _OPAQUE_READ_CALLS]
 
 
 def _text_list(value: Any) -> list[str] | None:
@@ -547,6 +556,7 @@ def receipt_from_solve(spec: StepSpec | dict, out: dict, site: str | None = None
         session_alive=bool(view.get("session_alive")),
         side_effects=observed_side_effects(view),
         script_actions=definite_script_actions(view),
+        script_opaque_calls=opaque_script_calls(view),
         evidence=evidence,
         reuse_tier=out.get("reuse") or out.get("reuse_tier"),
         llm_calls=float(out.get("llm_calls") or 0.0),

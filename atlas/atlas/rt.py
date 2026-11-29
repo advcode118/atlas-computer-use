@@ -59,6 +59,7 @@ all_inner_texts all_text_contents wait_for wait_for_selector wait_for_timeout wa
 query_selector query_selector_all title content frames main_frame frame child_frames parent_frame name url
 is_detached is_closed viewport_size aria_snapshot cookies storage_state pages
 set_default_timeout set_default_navigation_timeout
+element_handle element_handles json_value as_element get_property get_properties scroll_into_view_if_needed
 """.split())
 # Route is not patched: the harness's own request routing calls route.fallback/continue_ during every run; a script
 # that installs a route is already recorded through Page.route / BrowserContext.route.
@@ -727,6 +728,7 @@ def _sniff(head, ext, ctype):
 
 
 def download_file(page, link, max_bytes=None):
+    _note_call("rt", "download_file")  # a network request
     """Download the document a link ON THE CURRENT PAGE points to (an <a href>, e.g. a PDF on an assets/CDN host).
     GET only; public http(s) hosts only (every redirect hop is checked); at most 25 MB; into a per-run sandbox
     directory that Atlas deletes after the run. Returns metadata read from the bytes and headers:
