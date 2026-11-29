@@ -240,8 +240,9 @@ def ensure_map(site: str, start_url: str | None, mapper=None, log=lambda *a: Non
             info["fast"] = True
         if not m:
             info["external"] = _crawl_block(site)
-            if not info["external"]:
+            if not info["external"] and not info["error"]:
                 info["error"] = "mapped, but no template had anything usable (map kept as candidate)"
+                info["no_usable_templates"] = True
             _remember_failure(key, info)
         else:
             _forget_site_failures(site)

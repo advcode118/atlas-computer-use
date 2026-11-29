@@ -64,6 +64,7 @@ The script is REUSED later for tasks of the same shape with other values, so:
 - In the code read them as params["name"]; never hard-code those values.
 - shape: one line naming the question kind with the slots in braces, e.g. "price of the book {title} on its product
   page". It must not contain the slot values.
+- Make scripts robust to new params values: normalize whitespace/case and match by key terms from params (not brittle full-sentence literal matches), and put every varying target item/phrase/identifier in params so similar tasks reuse the script directly.
 
 Available without import (already defined): goto(page, url); read_field(page, sel, attr="text");
 read_list(page, item_sel, {"name": ("rel_sel", "text"|"href"|attr)}, limit); read_kv(page, table_sel, key=None);
@@ -156,6 +157,7 @@ question (its shape) and takes slot values. Return JSON {"key": "<shape key or e
 - Pick a shape only if it answers exactly the kind of question the task asks, on the same kind of page, and needs
   nothing the task does not give. A task asking the SAME kind of question about a DIFFERENT item or value, even
   slightly reworded, SHOULD match that shape. A similar topic is not enough. If none fits exactly, return key "".
+- If a saved shape asks the same kind of lookup/extraction on the same page/site for a different target item, option, command, type, or description, match it and copy the new slot value(s) verbatim from the new task.
 - Fill every slot of the chosen shape with text copied VERBATIM from the new task (no rewording, no translation)."""
 
 PATCHER = """A saved browser script no longer finishes its task — the site changed around it. You get the script's
@@ -420,9 +422,31 @@ def page_text(res: dict) -> str:
     return (res.get("final_text") or "") + ("\n" + res["full_text"] if res.get("full_text") else "")
 
 
+def _flat_text(s) -> str:
+    return " ".join(normalize_number_signs(str(s or "")).split())
+
+
+def _word_pattern(text: str):
+    """Case-insensitive needle regex with ASCII word edges only where the needle itself starts/ends in a word."""
+    needle = _flat_text(text)
+    if not needle:
+        return None
+    pattern = re.escape(needle)
+    if needle[0].isalnum():
+        pattern = r"(?<![A-Za-z0-9_])" + pattern
+    if needle[-1].isalnum():
+        pattern += r"(?![A-Za-z0-9_])"
+    return re.compile(pattern, re.I)
+
+
+def _word_bounded_search(text: str, needle: str):
+    pattern = _word_pattern(needle)
+    return pattern.search(_flat_text(text)) if pattern else None
+
+
 def answer_window(res: dict, limit: int, width: int = 1500) -> str:
     """On a long page whose returned answer lies outside the first `limit` chars of the read: the page text around
-    the answer's first occurrence (verbatim), so the verifier can quote it. Empty when not needed.
+    the answer's first word-bounded occurrence (verbatim), so the verifier can quote it. Empty when not needed.
 
     Searches everything the run read (page_text: final_text, then full_text). With the 200,000-char read, full_text
     only exists past 200,000 chars, so an answer at char 6,000-200,000 used to get no window and the verifier said
@@ -441,15 +465,110 @@ def answer_window(res: dict, limit: int, width: int = 1500) -> str:
     if isinstance(a, dict):  # one window per field that lies past the shown text
         return "".join(answer_window({**res, "answer": v}, limit, width // 2)
                        for v in a.values() if isinstance(v, str) and fold(v) not in download_values(res))
-    ans, full = str(a or "").strip(), page_text(res)
-    if not ans or not full or fold(ans) in fold((res.get("final_text") or "")[:limit]):
+    ans, full = _flat_text(str(a or "")), page_text(res)
+    if not ans or not full or _word_bounded_search((res.get("final_text") or "")[:limit], ans):
         return ""
-    flat = " ".join(full.split())
-    i = flat.casefold().find(" ".join(ans.split()).casefold())
-    if i < 0:
+    flat = _flat_text(full)
+    match = _word_bounded_search(flat, ans)  # a real occurrence, not the same letters inside another word
+    if match is None:
         return ""
-    return (f"\nPage text around the returned answer (chars {max(0, i - width)}-{i + len(ans) + width} of the "
-            f"page body, verbatim):\n...{flat[max(0, i - width): i + len(ans) + width]}...")
+    i, end = match.start(), match.end()
+    return (f"\nPage text around the returned answer (chars {max(0, i - width)}-{end + width} of the "
+            f"page body, verbatim):\n...{flat[max(0, i - width): end + width]}...")
+
+
+TASK_WINDOW_STOP = {
+    "a", "an", "and", "are", "as", "at", "be", "been", "being", "by", "can", "could", "did", "do", "does",
+    "for", "from", "get", "give", "how", "in", "into", "is", "it", "its", "of", "on", "or", "page", "please",
+    "read", "report", "show", "site", "task", "tell", "that", "the", "their", "them", "there", "they", "this",
+    "to", "use", "using", "was", "were", "what", "when", "where", "which", "who", "why", "will", "with", "you",
+    "your",
+}
+
+
+def _content_tokens(text: str) -> set[str]:
+    out = set()
+    for token in re.findall(r"[a-z0-9][a-z0-9+#.-]*", _flat_text(text).casefold()):
+        token = token.strip(".")
+        if len(token) >= 3 and token not in TASK_WINDOW_STOP:
+            out.add(token)
+    return out
+
+
+def _answer_needles(ans, limit: int = 8) -> list[str]:
+    """Scalar answer text, or a few scalar field values from record/structured answers, as exact page needles."""
+    out = []
+
+    def add(value):
+        if value is None or len(out) >= limit:
+            return
+        text = _flat_text(str(value))
+        if text and text not in out:
+            out.append(text)
+
+    def walk(value, depth=0):
+        if len(out) >= limit or depth > 3:
+            return
+        if isinstance(value, dict):
+            for item in value.values():
+                walk(item, depth + 1)
+        elif isinstance(value, list):
+            for row in value[:4]:
+                if isinstance(row, dict):
+                    for item in list(row.values())[:6]:
+                        walk(item, depth + 1)
+                else:
+                    walk(row, depth + 1)
+        else:
+            add(value)
+
+    walk(ans)
+    return out
+
+
+def _keyword_hits(text: str, keywords: set[str]) -> int:
+    return sum(1 for keyword in keywords if _word_bounded_search(text, keyword))
+
+
+def task_window(res: dict, task_text: str, limit: int, width: int = 1400) -> str:
+    """The best task-relevant verbatim excerpt beyond the verifier's prefix of a long page, or empty.
+
+    This is information retrieval over text Atlas already captured live: it never generates or completes page text.
+    Chunks are ranked by unique task/answer keywords, with a bonus for a word-bounded occurrence of the answer."""
+    full = page_text(res)
+    if len(full) <= limit:
+        return ""
+    flat = _flat_text(full)
+    if len(flat) <= limit:
+        return ""
+    task_keywords = _content_tokens(task_text)
+    needles = _answer_needles(res.get("answer"))
+    answer_keywords = set().union(*(_content_tokens(n) for n in needles)) if needles else set()
+    keywords = task_keywords | answer_keywords
+    if len(keywords) < 2:
+        return ""
+    span = max(1000, width * 2)  # width=1400 gives the specified 2,800-char windows
+    before = flat[:limit]
+    before_hits = max((_keyword_hits(before[start:start + span], keywords)
+                       for start in range(0, len(before), 600)), default=0)
+    best = None
+    for start in range(limit, len(flat), 600):
+        chunk = flat[start:start + span]
+        if not chunk:
+            break
+        hits = _keyword_hits(chunk, keywords)
+        answer_hit = any(_word_bounded_search(chunk, needle) for needle in needles)
+        score = hits + (2 if answer_hit else 0)
+        if best is None or score > best[0]:
+            best = (score, hits, answer_hit, start, chunk)
+    if best is None:
+        return ""
+    _, hits, answer_hit, start, chunk = best
+    task_hits = _keyword_hits(chunk, task_keywords)
+    if hits < 2 or not (hits > before_hits or (answer_hit and task_hits)):
+        return ""
+    end = start + len(chunk)
+    return (f"\nMost task-relevant page excerpt (verbatim, chars {start}-{end}):\n...{chunk}...")
 
 
 def _show(ans) -> str:
@@ -732,6 +851,14 @@ def off_site_urls(code: str, site: str) -> list[str]:
     return [u for u in URL_LIT.findall(code) if registrable(urlparse(u).netloc.lower()) != want]
 
 
+def _json_serializable(value) -> bool:
+    try:
+        json.dumps(value, ensure_ascii=False, allow_nan=False)
+    except (TypeError, ValueError):
+        return False
+    return True
+
+
 def check_params(code: str, params, task_text: str) -> tuple[dict, dict]:
     """Split the writer's slots into (kept, fixed). A slot is kept only if its value is verbatim in the task AND the
     code reads it by name (params["k"] / params.get("k")). Anything else is FIXED: the script still answers this
@@ -739,8 +866,17 @@ def check_params(code: str, params, task_text: str) -> tuple[dict, dict]:
     rejecting them cost 4 of 40 dev3 tasks); a reused slot value is always checked by the verifier anyway."""
     if not isinstance(params, dict):
         return {}, {}
-    clean = {k.strip(): v.strip() for k, v in params.items() if isinstance(k, str) and isinstance(v, str)
-             and k.strip() and v.strip()}
+    clean = {}
+    for k, v in params.items():
+        if not isinstance(k, str) or not k.strip() or v is None:
+            continue
+        if isinstance(v, str):
+            v = v.strip()
+            if not v:
+                continue
+        elif not _json_serializable(v):
+            continue
+        clean[k.strip()] = v
     read = set()
     for n in ast.walk(ast.parse(code)):
         if (isinstance(n, ast.Subscript) and isinstance(n.value, ast.Name) and n.value.id == "params"
@@ -750,7 +886,8 @@ def check_params(code: str, params, task_text: str) -> tuple[dict, dict]:
                 and isinstance(n.func.value, ast.Name) and n.func.value.id == "params" and n.args
                 and isinstance(n.args[0], ast.Constant)):
             read.add(n.args[0].value)
-    kept = {k: v for k, v in clean.items() if k in read and fold(v) in fold(task_text)}
+    kept = {k: v for k, v in clean.items()
+            if isinstance(v, str) and k in read and fold(v) in fold(task_text)}
     return kept, {k: v for k, v in clean.items() if k not in kept}
 
 
@@ -819,7 +956,7 @@ def slot_literals(code: str, params: dict | None) -> list[str]:
 def fix_shape(shape: str, fixed: dict) -> str:
     """Write fixed slot values into the shape so the matcher never offers this script for other values."""
     for k, v in fixed.items():
-        shape = shape.replace("{" + k + "}", v)
+        shape = shape.replace("{" + k + "}", str(v))
     return shape
 
 
@@ -1159,6 +1296,9 @@ def _contract_prompt(spec: contract.StepSpec, verifier: bool = False) -> str:
             "Contract task kind mutate: perform only the requested non-committing UI/form state change "
             "(never buy, pay, delete or commit unless explicitly approved) and return a verbatim "
             "confirmation/state value from the updated page.")
+        if not verifier:
+            lines.append(
+                "For native <input type='date'> fields use .fill('YYYY-MM-DD') directly (not pick_date); prefer accessible role/label/placeholder locators and wait for the visible updated state before reading the return value.")
     return "\n" + "\n".join(lines) if lines else ""
 
 
@@ -1166,7 +1306,8 @@ def _verify(task: dict, res: dict, model: str, spend, out: dict, label: str) -> 
     """Verifier call(s) on a finished run; an unreadable verdict is asked again, never counted as a fail."""
     spec = contract.StepSpec.from_task(task)
     vin = (f"Task: {task['task']}\n" + (f"Answer format: {task['answer_format']}\n" if task.get("answer_format") else "")
-           + _contract_prompt(spec, verifier=True) + "\n" + observe_text(res))
+           + _contract_prompt(spec, verifier=True) + "\n" + observe_text(res, limit=12000)
+           + task_window(res, task["task"], 12000))
     vj = {}
     for _ in range(2):
         v = llm.call(model, VERIFIER, vin, max_out=800, tag=f"verify:{task.get('id', '')}")
@@ -1778,7 +1919,7 @@ def patch_repair(task: dict, site: str, m: dict | None, entry: dict, params: dic
     run = run_fn or (lambda p, pa: execute(Path(p), key=site, params=pa))
     res2 = run(path, {**entry.get("fixed", {}), **params})
     res2["answer"] = clean_answer(res2.get("answer"))
-    why2 = reuse_check(res2, site, m, entry, exact=True, verifier_next=True, spec=spec)
+    why2 = reuse_check(res2, site, m, entry, exact=shared, verifier_next=True, spec=spec)
     if why2 is not None:
         errs.append(f"patched run: {why2}")
         return None
@@ -1787,7 +1928,7 @@ def patch_repair(task: dict, site: str, m: dict | None, entry: dict, params: dic
         errs.append(f"patched run: verifier: {vj.get('reason', 'fail')}")
         return None
     apply_quote(res2, vj)
-    bad = verified_sig_check(entry, res2["answer"], exact=True)
+    bad = verified_sig_check(entry, res2["answer"], exact=shared)
     if bad is not None:
         errs.append(f"patched run: {bad}")
         return None
@@ -1835,6 +1976,7 @@ def solve_script(task: dict, model: str, max_writes: int = 3, verify_model: str 
     skip_reuse = bool(spec.session_id) or spec.effect_class != "read_only" or spec.task_kind == "mutate"
     mutation_no_retry = is_mutating and not spec.allow_mutation_retry
     commit_approved = bool(spec.approved_commit)
+    mapless_live = False  # reachable anonymous HTTP-200 site whose crawl found no usable HTML template
     site = site_of(task)
     m = store.get(site)
     start = task.get("start_url") or (m and m["base_url"])
@@ -2028,12 +2170,16 @@ def solve_script(task: dict, model: str, max_writes: int = 3, verify_model: str 
 
     if not m:
         from . import automap
-        if reuse and not skip_reuse:
+        if reuse and not skip_reuse and auth.split(site)[1] == auth.ANON:
             got = try_intent("host")  # a moved domain may already have this task's script on the old host
             if got is not None:
                 return got
         if is_mutating:
             out["automap"] = {"mapped": False, "skipped": "mutating_step"}
+            if auth.split(site)[1] != auth.ANON:
+                out["errors"].append(f"no active map for signed-in key {site}: automap maps anonymous sites only "
+                                     "(map this login state first)")
+                return done()
         else:
             t = time.perf_counter()
             m, info = automap.ensure_map(site, start)
@@ -2043,7 +2189,13 @@ def solve_script(task: dict, model: str, max_writes: int = 3, verify_model: str 
                 if info.get("external"):
                     out["external"] = info["external"]
                 out["errors"].append(f"no active map for {site}: {info.get('external') or info.get('error')}")
-                if not look_on or out.get("external"):
+                hard_stop = (bool(out.get("external")) or not automap.ON()
+                             or auth.split(site)[1] != auth.ANON
+                             or str(info.get("error") or "").startswith("mapping failed:"))
+                if hard_stop:
+                    return done()
+                mapless_live = bool(info.get("no_usable_templates") and not out.get("needs_sign_in") and start)
+                if not mapless_live and not look_on:
                     return done()
             else:
                 out["map_version"] = m.get("version")
@@ -2068,7 +2220,7 @@ def solve_script(task: dict, model: str, max_writes: int = 3, verify_model: str 
     spec_write: Future | None = None
     if skip_reuse:
         reuse = False
-    if reuse and m:
+    if reuse and (m or mapless_live):
         t = time.perf_counter()
         ix = store.indexed_task(site, task["task"])
         tick("reuse_lookup", t)
@@ -2212,7 +2364,7 @@ def solve_script(task: dict, model: str, max_writes: int = 3, verify_model: str 
             if off:
                 raise GuardError(f"URL(s) not on {site}: {off[:3]} (check the host spelling; stay on the site)")
             params, fixed = check_params(code, j.get("params"), task["task"])
-            hard = slot_literals(code, params)
+            hard = [] if skip_reuse else slot_literals(code, params)
             if hard and not hard_warned[0]:
                 hard_warned[0] = True
                 raise GuardError(f"the code hard-codes slot words as literals {hard[:4]}; read every task-specific "
@@ -2263,7 +2415,8 @@ def solve_script(task: dict, model: str, max_writes: int = 3, verify_model: str 
                 tmpl = final_template(m, res.get("final_url"))
                 fp = drift.entry_fingerprint(code, start)  # entry page skeleton, for later preflight
                 k = store.save_shape(site, shape, tmpl, params, str(path), sig, task["task"], fixed,
-                                     fingerprint=fp, expected_map_version=(m or {}).get("version"))
+                                     fingerprint=fp, live_verified=not m,
+                                     expected_map_version=(m or {}).get("version"))
                 tick("store", t)
                 out["shape_template"] = tmpl
                 entry = None
@@ -2396,9 +2549,9 @@ def solve_script(task: dict, model: str, max_writes: int = 3, verify_model: str 
             ))
         return done()
 
-    unmapped_mutating_write = (is_mutating and bool(start) and urlparse(start).scheme in ("http", "https")
-                               and bool(urlparse(start).netloc))
-    if not m and not unmapped_mutating_write:
+    unmapped_mutating_write = (is_mutating and auth.split(site)[1] == auth.ANON and bool(start)
+                               and urlparse(start).scheme in ("http", "https") and bool(urlparse(start).netloc))
+    if not m and not (unmapped_mutating_write or mapless_live):
         return finish_failure(0)
 
     write_ctx()

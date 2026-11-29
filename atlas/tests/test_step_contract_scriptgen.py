@@ -166,6 +166,80 @@ def test_list_answer_helpers_do_not_flatten_or_crash():
     assert sg.answer_window({**res, "final_text": "x" * 5000 + " Alpha Beta"}, limit=100) != ""
 
 
+def test_check_params_preserves_json_serializable_nonstring_fixed_values():
+    code = (
+        "def run(page, params):\n"
+        "    fields = params['fields']\n"
+        "    count = params.get('row_count')\n"
+        "    query = params['query']\n"
+        "    missing = params['missing']\n"
+        "    return {'fields': fields, 'count': count, 'query': query, 'missing': missing}"
+    )
+    params = {
+        "fields": ["name", "url"],
+        "row_count": 3,
+        "query": "hdmi cable",
+        "missing": "not in the task",
+        "unused": "hdmi cable",
+        "flag": True,
+        "config": {"timeout": 2.5},
+        "bad": object(),
+        "none": None,
+        "empty": "  ",
+        42: "non-string key",
+    }
+    kept, fixed = sg.check_params(code, params, "Extract 3 fields for hdmi cable")
+    assert kept == {"query": "hdmi cable"}
+    assert fixed["fields"] == ["name", "url"]
+    assert fixed["row_count"] == 3
+    assert fixed["missing"] == "not in the task"
+    assert fixed["unused"] == "hdmi cable"  # verbatim, but never read by the code
+    assert fixed["flag"] is True and fixed["config"] == {"timeout": 2.5}
+    assert not {"bad", "none", "empty", 42} & set(fixed)
+
+    shaped = sg.fix_shape("extract {fields} rows {row_count} for {query}", fixed)
+    assert "{fields}" not in shaped and "{row_count}" not in shaped
+    sg.slot_literals(code, {**fixed, **kept})
+    sg.hardcoded_values("", "fields = ['name']", fixed)
+    sg._norm_params(fixed)
+
+
+def test_answer_window_uses_word_boundaries_before_and_inside_the_page():
+    base = "getting started interface"
+    final_text = base + " " + "filler " * 80 + "GET Int reference"
+    res = {"answer": "GET", "final_text": final_text, "full_text": ""}
+    for answer in ("GET", "Int"):
+        window = sg.answer_window({**res, "answer": answer}, limit=len(base))
+        assert window and "GET Int reference" in window
+    visible = {"answer": "GET", "final_text": "GET reference " + "filler " * 100, "full_text": ""}
+    assert sg.answer_window(visible, limit=5) == ""
+
+
+def test_task_window_surfaces_the_relevant_section_of_a_long_page_to_verify(monkeypatch):
+    filler = "lorem ipsum dolor sit amet " * 1200
+    section = ("flux capacitor adapter calibration fails with FluxCalibrationError when the adapter "
+               "raise logic detects bad calibration")
+    page = filler[:18000] + section + filler[18000:30000]
+    res = run_res(answer="FluxCalibrationError", final_text=page, full_text="")
+    task_text = "What exception does the flux capacitor adapter raise when calibration fails?"
+    window = sg.task_window(res, task_text, 12000)
+    assert "Most task-relevant page excerpt" in window
+    assert "FluxCalibrationError" in window and "adapter raise logic" in window
+
+    prompts = []
+
+    def fake_llm(model, system, user, **kw):
+        prompts.append(user)
+        return llm_payload({"verdict": "pass", "answer_span": "FluxCalibrationError", "reason": "shown"})
+
+    monkeypatch.setattr(sg.llm, "call", fake_llm)
+    task = {"task": task_text, "site": "example.test", "start_url": "https://example.test/", "id": "long-page"}
+    verdict = sg._verify(task, res, "model", lambda *a: None, {"errors": []}, "test")
+    assert verdict["verdict"] == "pass"
+    assert "Most task-relevant page excerpt" in prompts[0]
+    assert "adapter raise logic" in prompts[0]
+
+
 def test_argmin_argmax_computation_is_grounded():
     evidence = [
         {"label": "Alpha price", "quote": "Alpha $8", "url": "https://example.test/", "value": 8, "label_verified": True, "snippet": "Alpha $8"},
@@ -419,6 +493,66 @@ def test_patch_repair_enforces_postcondition_spec_and_mutating_no_retry(monkeypa
     assert errors == ["patch skipped: a mutating step may not execute a second browser run"]
 
 
+def test_patch_repair_new_value_shape_uses_nonexact_signature_checks(monkeypatch, tmp_path):
+    source = tmp_path / "old.py"
+    source.write_text('def run(page, params):\n    return "rune"', encoding="utf-8")
+    sig = {**sg.answer_sig("rune"), "fix": {"wrap": None, "verify_always": True}}
+    entry = {"key": "shape-key", "path": str(source), "fixed": {}, "answer_sig": sig}
+    monkeypatch.setattr(drift, "numbered_steps", lambda code: "1: run")
+    monkeypatch.setattr(drift, "apply_patch",
+                        lambda code, edits: 'def run(page, params):\n    return params["name"]')
+    monkeypatch.setattr(sg.llm, "call",
+                        lambda *a, **k: llm_payload({"edits": [{"op": "replace", "step": 1, "code": "x"}]}))
+    monkeypatch.setattr(sg, "OUT", tmp_path)
+    monkeypatch.setattr(sg, "_verify", lambda *a, **k: {"verdict": "pass", "answer_span": "i64"})
+    exact_calls = []
+    original_verified_sig_check = sg.verified_sig_check
+
+    def checking_reuse(*args, **kw):
+        exact_calls.append(("reuse", kw["exact"]))
+        return None
+
+    def checking_verified_sig(entry, answer, exact):
+        exact_calls.append(("verified", exact))
+        return original_verified_sig_check(entry, answer, exact)
+
+    monkeypatch.setattr(sg, "reuse_check", checking_reuse)
+    monkeypatch.setattr(sg, "verified_sig_check", checking_verified_sig)
+    res = run_res(answer="i64", final_text="The type is i64", full_text="The type is i64")
+    got = sg.patch_repair({"task": "What type is i64?", "site": "example.test", "id": "new-value"},
+                          "example.test", None, entry, {}, res, "stale", "model", None,
+                          lambda *a: None, run_fn=lambda p, pa: res, errors=[], shared=False)
+    assert got is not None
+    assert exact_calls == [("reuse", False), ("verified", False)]
+    assert sg.sig_mismatch(sig, "i64", exact=True)
+    assert sg.sig_mismatch(sig, "i64", exact=False) is None
+
+
+def test_stateful_slot_literals_do_not_waste_a_rewrite(monkeypatch):
+    code = "def run(page, params):\n    marker = 'Alpha'\n    return params['item']"
+    writer = {"shape": "status of {item}", "params": {"item": "Alpha"}, "code": code}
+    calls, runs = install_writer_run(monkeypatch, [run_res()], writer_payloads=[writer])
+    task = {"task": "Read the status for Alpha", "site": "example.test", "start_url": "https://example.test/",
+            "id": "stateful-literal", "session_id": "sess-1"}
+    out = sg.solve_script(task, "model", max_writes=2, reuse=False)
+    assert out["verified"] is True
+    assert len(calls["write"]) == len(runs) == 1  # session state is never reused, so the rewrite gate is skipped
+
+
+def test_general_writer_matcher_and_mutate_prompt_clarity():
+    assert ("Make scripts robust to new params values: normalize whitespace/case and match by key terms from params "
+            "(not brittle full-sentence literal matches), and put every varying target item/phrase/identifier in "
+            "params so similar tasks reuse the script directly.") in sg.WRITER
+    assert ("If a saved shape asks the same kind of lookup/extraction on the same page/site for a different target "
+            "item, option, command, type, or description, match it and copy the new slot value(s) verbatim from "
+            "the new task.") in sg.MATCHER
+    spec = contract.StepSpec.from_task({"task": "Set the date", "site": "example.test", "id": "date",
+                                        "task_kind": "mutate"})
+    assert ("For native <input type='date'> fields use .fill('YYYY-MM-DD') directly (not pick_date); prefer "
+            "accessible role/label/placeholder locators and wait for the visible updated state before reading "
+            "the return value.") in sg._contract_prompt(spec)
+
+
 def test_repeated_slot_fallback_rejects_duplicate_values_for_distinct_slots():
     hit = {"key": "compare", "shape": "compare {a} and {b}", "slots": {"a": "Rome", "b": "Milan"},
            "example_task": "Compare Rome and Milan"}
@@ -472,6 +606,87 @@ def test_exact_cache_start_url_mismatch_falls_through_and_indexes_new_start(monk
     assert out["llm_calls"] == 2  # a wrong-start exact hit would have used zero model calls
     assert indexed and indexed[0]["_start_url"] == beta
     assert sg.sig_mismatch(indexed[0], "ready", exact=True) is None
+
+
+def test_reachable_untemplated_site_solves_mapless_and_reuses_live_shape(monkeypatch):
+    writer = {
+        "shape": "status of {item}",
+        "params": {"item": "Alpha"},
+        "code": "def run(page, params):\n    return params['item']",
+    }
+    calls, runs = install_writer_run(monkeypatch, [run_res()], writer_payloads=[writer])
+    monkeypatch.setenv("ATLAS_INTENT", "0")
+    monkeypatch.setenv("ATLAS_HTTP", "0")
+    monkeypatch.setattr(sg.store, "get", lambda site: None)
+    info = {"mapped": False, "external": None,
+            "error": "mapped, but no template had anything usable (map kept as candidate)",
+            "cost": 0.0, "no_usable_templates": True}
+    automap_calls = []
+    monkeypatch.setattr(automap, "ensure_map",
+                        lambda site, start: automap_calls.append((site, start)) or (None, dict(info)))
+    saved = []
+    monkeypatch.setattr(sg.store, "save_shape", lambda *a, **k: saved.append((a, k)) or "shape-key")
+    monkeypatch.setattr(sg.store, "shape_used", lambda *a, **k: None)
+    monkeypatch.setattr(sg.store, "index_task", lambda *a, **k: True)
+    first_task = {"task": "Read the status for Alpha", "site": "example.test",
+                  "start_url": "https://example.test/status", "id": "mapless-first"}
+
+    first = sg.solve_script(first_task, "model", reuse=False)
+
+    assert first["verified"] is True and len(calls["write"]) == 1
+    assert "No active map" in calls["write"][0]
+    assert saved and saved[0][1]["live_verified"] is True
+    args, _ = saved[0]
+    shape_entry = {"key": "shape-key", "shape": args[1], "template": args[2], "slots": args[3],
+                   "path": args[4], "answer_sig": args[5], "example_task": first_task["task"],
+                   "fixed": args[7] or {}}
+    indexed_calls, shape_calls = [], []
+    monkeypatch.setattr(sg.store, "indexed_task",
+                        lambda site, text: indexed_calls.append(text) or None)
+    monkeypatch.setattr(sg.store, "shapes_for",
+                        lambda site: shape_calls.append(site) or [shape_entry])
+    monkeypatch.setattr(sg, "template_fill", lambda *a: (None, {}))
+    monkeypatch.setattr(sg, "_match", lambda task, shapes, model, spend:
+                        (shape_entry, {"item": "Beta"}, "test match"))
+    second_task = {"task": "Read the status for Beta", "site": "example.test",
+                   "start_url": "https://example.test/status", "id": "mapless-second"}
+
+    second = sg.solve_script(second_task, "model", reuse=True, legacy=False)
+
+    assert second["verified"] is True and second["reuse"] == "shape"
+    assert indexed_calls == [second_task["task"]] and shape_calls == ["example.test"]
+    assert len(calls["write"]) == 1  # the second task reused the live-verified shape instead of writing again
+    assert runs[-1]["params"]["item"] == "Beta"
+
+
+def test_mapless_fallback_still_stops_for_external_or_automap_off(monkeypatch):
+    real_ensure_map = automap.ensure_map
+    calls, _ = install_writer_run(monkeypatch, [run_res()])
+    monkeypatch.setattr(sg.store, "get", lambda site: None)
+    monkeypatch.setattr(automap, "ensure_map", lambda site, start: (None, {
+        "mapped": False, "external": "bot_challenge: HTTP 403", "error": None, "cost": 0.0}))
+    task = {"task": "Read the status", "site": "example.test", "start_url": "https://example.test/",
+            "id": "mapless-external"}
+    out = sg.solve_script(task, "model", reuse=False)
+    assert out["external"].startswith("bot_challenge") and out["llm_calls"] == out["shots"] == 0
+
+    monkeypatch.setenv("ATLAS_AUTOMAP", "0")
+    monkeypatch.setattr(automap, "ensure_map", real_ensure_map)
+    out = sg.solve_script({**task, "id": "mapless-off"}, "model", reuse=False)
+    assert out["llm_calls"] == out["shots"] == 0
+    assert calls["write"] == []
+
+
+def test_unmapped_signed_in_key_never_falls_through_to_a_writer(monkeypatch):
+    calls, runs = install_writer_run(monkeypatch, [run_res()])
+    monkeypatch.setattr(sg.store, "get", lambda site: None)
+    task = {"task": "Set the demo preference", "site": "example.test#member",
+            "start_url": "https://example.test/settings", "id": "signed-unmapped",
+            "task_kind": "mutate", "effect_class": "session_write"}
+    out = sg.solve_script(task, "model", reuse=True)
+    assert out["llm_calls"] == out["shots"] == 0
+    assert calls["write"] == [] and runs == []
+    assert "no active map for signed-in key" in out["errors"][0]
 
 
 @pytest.mark.parametrize("extra", [

@@ -105,6 +105,24 @@ def test_ensure_map_drops_fast_kwargs_for_a_legacy_fixed_signature_map_site(isol
     assert "no template had anything usable" in info["error"]
 
 
+def test_no_usable_templates_is_a_soft_reachable_signal_and_survives_failure_cache(isolated):
+    calls = []
+
+    def empty_mapper(site):
+        calls.append(site)
+        return {"cost": 0.0}
+
+    m, info = automap.ensure_map("untemplated.test", "https://untemplated.test/api", mapper=empty_mapper)
+    assert m is None
+    assert info["error"] == "mapped, but no template had anything usable (map kept as candidate)"
+    assert info["no_usable_templates"] is True and not info["external"]
+
+    m, cached = automap.ensure_map("untemplated.test", "https://untemplated.test/api", mapper=empty_mapper)
+    assert m is None and cached["cached"] is True
+    assert cached["no_usable_templates"] is True
+    assert len(calls) == 1
+
+
 def test_verify_template_reuses_a_supplied_browser_and_honours_fast_limits(monkeypatch):
     def no_launch():
         raise AssertionError("verify_template launched a browser despite being given one")
