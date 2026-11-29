@@ -185,16 +185,16 @@ def _crawl_has_ok_page(site: str, start_url: str | None = None) -> bool:
     except (OSError, json.JSONDecodeError):
         return False
     wanted = _match_url_key(start_url) if start_url else None
+    canonical = _canonical_site_seed(site)
     for pg in crawl.get("pages") or []:
         if pg.get("status") == 200 and siteprobe.verdict(pg.get("status"), pg.get("title") or "") == "ok":
             final_url = pg.get("url") or ""
             req_url = pg.get("requested_url") or ""
-            if final_url and not same_host(final_url, _canonical_site_seed(site)):
+            urls = [u for u in (req_url, final_url) if u]
+            if not urls or any(not same_host(u, canonical) for u in urls):
                 continue
-            if wanted:
-                pg_keys = {_match_url_key(u) for u in (req_url, final_url) if u}
-                if wanted not in pg_keys:
-                    continue
+            if wanted and wanted not in {_match_url_key(u) for u in urls}:
+                continue
             return True
     return False
 
@@ -238,7 +238,12 @@ def ensure_map(site: str, start_url: str | None, mapper=None, log=lambda *a: Non
             cached = {**hit[1], "cost": 0.0, "cached": True, "error": (hit[1].get("error") or "automap failed") +
                       f" (these {len(cfg['seeds'])} seed(s) failed {now - hit[0]:.0f} s ago; not re-crawled "
                       "until ATLAS_AUTOMAP_RETRY_S passes or a task brings a new start URL)"}
-            if cached.get("no_usable_templates") and not _crawl_has_ok_page(site, start_url):
+            if not cached.get("external") and (hit[1].get("error") or "").startswith("mapped, but no template"):
+                if _crawl_has_ok_page(site, start_url):
+                    cached["no_usable_templates"] = True
+                else:
+                    cached.pop("no_usable_templates", None)
+            else:
                 cached.pop("no_usable_templates", None)
             return None, cached
         probe_url = (cfg.get("seeds") or [cfg.get("base_url")])[0]

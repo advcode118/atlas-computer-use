@@ -802,6 +802,16 @@ def test_automap_no_usable_templates_requires_task_start_url_ok(monkeypatch, tmp
     assert m is None
     assert probed == [f"https://{site}/first"]
     assert not info.get("no_usable_templates")
+    # Cached hit for /first still sees its own 200 crawl record.
+    m_first, info_first = automap.ensure_map(site, f"https://{site}/first", mapper=fake_mapper)
+    assert m_first is None and info_first.get("cached") is True
+    assert info_first.get("no_usable_templates") is True
+    # Foreign requested_url must never satisfy same-host reachability.
+    (tmp_path / f"crawl_{site}.json").write_text(json.dumps({
+        "pages": [{"requested_url": "https://other.test/first", "status": 200, "title": ""}],
+        "errors": [],
+    }), encoding="utf-8")
+    assert automap._crawl_has_ok_page(site, "https://other.test/first") is False
 
 
 def test_answer_window_handles_whitespace_heavy_prefix_and_boundary_word_cut():
@@ -819,6 +829,14 @@ def test_answer_window_handles_whitespace_heavy_prefix_and_boundary_word_cut():
     res_split = {"answer": "Int", "final_text": split_text, "full_text": split_text}
     win_split = sg.answer_window(res_split, limit=12000)
     assert "scalar Int is signed" in win_split
+
+    # Unicode boundary cut (e.g. café inside caféine) is also trimmed before prefix check.
+    uni_pad = "a " * 5998  # 11996 chars
+    uni_text = uni_pad + "caféine" + (" more" * 100) + " standalone café here."
+    assert uni_text[:12000].endswith("café")
+    res_uni = {"answer": "café", "final_text": uni_text, "full_text": uni_text}
+    win_uni = sg.answer_window(res_uni, limit=12000)
+    assert "standalone café here" in win_uni
 
 
 def test_mapped_site_try_intent_does_not_cross_host_when_automap_off(monkeypatch, tmp_path):

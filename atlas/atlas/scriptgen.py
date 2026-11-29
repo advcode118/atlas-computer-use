@@ -427,15 +427,15 @@ def _flat_text(s) -> str:
 
 
 def _word_pattern(text: str):
-    """Case-insensitive needle regex with ASCII word edges only where the needle itself starts/ends in a word."""
+    """Case-insensitive needle regex with Unicode word edges only where the needle itself starts/ends in a word."""
     needle = _flat_text(text)
     if not needle:
         return None
     pattern = re.escape(needle)
-    if needle[0].isalnum():
-        pattern = r"(?<![A-Za-z0-9_])" + pattern
-    if needle[-1].isalnum():
-        pattern += r"(?![A-Za-z0-9_])"
+    if needle[0].isalnum() or needle[0] == "_":
+        pattern = r"(?<!\w)" + pattern
+    if needle[-1].isalnum() or needle[-1] == "_":
+        pattern += r"(?!\w)"
     return re.compile(pattern, re.I)
 
 
@@ -451,8 +451,8 @@ def _shown_prefix(text: str, limit: int) -> str:
     if len(text) <= limit:
         return text
     prefix = text[:limit]
-    if re.match(r"[A-Za-z0-9_]", prefix[-1]) and re.match(r"[A-Za-z0-9_]", text[limit]):
-        prefix = re.sub(r"[A-Za-z0-9_]+$", "", prefix)
+    if (prefix[-1].isalnum() or prefix[-1] == "_") and (text[limit].isalnum() or text[limit] == "_"):
+        prefix = re.sub(r"\w+$", "", prefix)
     return prefix
 
 
@@ -2130,6 +2130,9 @@ def solve_script(task: dict, model: str, max_writes: int = 3, verify_model: str 
             entry, params, mode, src = drift.intent_candidate(
                 task, site, shapes if scope == "site" else None, allow_host=allow_host)
         except TypeError:
+            if not allow_host:
+                tick("intent_lookup", t)
+                return None
             entry, params, mode, src = drift.intent_candidate(task, site, shapes if scope == "site" else None)
         tick("intent_lookup", t)
         if entry is None or (mode == "host" and not allow_host):
