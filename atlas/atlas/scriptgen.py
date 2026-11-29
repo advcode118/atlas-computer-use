@@ -989,9 +989,10 @@ _CARDINAL_WORDS = {"zero", "one", "two", "three", "four", "five", "six", "seven"
 
 
 def _norm_url_for_slot(url: str) -> str:
-    """Canonical URL for exact start_url comparison; normalizes path trailing slash without touching query/fragment."""
+    """Canonical URL for exact start_url comparison; strips non-SPA #anchors and path trailing slash, keeping query and SPA #/ routes."""
     u = urllib.parse.urlsplit(url.strip())
-    return urllib.parse.urlunsplit((u.scheme.lower(), u.netloc.lower(), u.path.rstrip("/") or "/", u.query, u.fragment))
+    frag = u.fragment if u.fragment.startswith(("/", "!")) else ""
+    return urllib.parse.urlunsplit((u.scheme.lower(), u.netloc.lower(), u.path.rstrip("/") or "/", u.query, frag))
 
 
 def _exempt_word_table_tokens(text: str) -> set[str]:
@@ -1846,8 +1847,19 @@ def _check_match(task: dict, shapes: list[dict], j: dict) -> tuple[dict | None, 
     params = {k: normalize_number_signs(v.strip()) for k, v in params.items()}
     example = " ".join((hit.get("example_task") or "").split())
     example_spans = _slot_spans(example, hit.get("slots") or {})
-    example_cues = (comparison_cues(mask_spans(example, [(a, b) for a, b, _ in example_spans]))
-                    if example_spans is not None else ())
+    if example_spans is not None:
+        example_norm = normalize_number_signs(example)
+        example_mask_spans = [(a, b) for a, b, _ in example_spans]
+    else:
+        ex_parts, _ = _assigned_value_spans(example, hit.get("slots") or {})
+        # Allow repeated-slot cue masking (e.g. "what default ... Return only the default") only when no
+        # slot value itself carries a comparison/ordering/filter cue that masking might hide.
+        if ex_parts is not None and not any(comparison_cues(str(v)) for v in (hit.get("slots") or {}).values()):
+            example_norm, example_mask_spans = ex_parts[0], ex_parts[2]
+        else:
+            example_norm, example_mask_spans = None, None
+    example_cues = (comparison_cues(mask_spans(example_norm, example_mask_spans))
+                    if example_norm is not None else ())
     bad_kind = []
     for k, v in params.items():
         ex_val = str(hit["slots"].get(k, ""))
@@ -1870,8 +1882,8 @@ def _check_match(task: dict, shapes: list[dict], j: dict) -> tuple[dict | None, 
     task_norm, task_spans, task_mask_spans = task_parts
     if any(not slot_span_ok(task_norm, start, end) for start, end in task_spans):
         return None, {}, "slot values cross a quote, clause or comparison boundary"
-    if example_spans is None or not same_static_cues(
-            example, [(a, b) for a, b, _ in example_spans], task_norm, task_mask_spans):
+    if example_norm is None or not same_static_cues(
+            example_norm, example_mask_spans, task_norm, task_mask_spans):
         return None, {}, "comparison/polarity cues differ from the saved example"
     return hit, params, j.get("reason") or ""
 

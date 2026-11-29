@@ -1015,6 +1015,25 @@ def test_slot_literals_skips_start_url_and_ordinal_tables_but_flags_other_hardco
     assert sg.slot_literals(query_diff, {"item": "hdmi"}, start_url="https://example.test/?path=hdmi") == [
         "https://example.test/?path=hdmi/"
     ]
+    # Ordinary #anchor fragment on start_url is ignored when matching goto(page, base_url),
+    # while SPA #/ routes remain distinct.
+    anchor_code = (
+        "def run(page, params):\n"
+        "    goto(page, 'https://docs.example.test/http_client.html')\n"
+        "    return params['url']\n"
+    )
+    assert sg.slot_literals(
+        anchor_code, {"url": "http client"},
+        start_url="https://docs.example.test/http_client.html#relative-urls",
+    ) == []
+    spa_code = (
+        "def run(page, params):\n"
+        "    goto(page, 'https://docs.example.test/#/hdmi')\n"
+        "    return params['item']\n"
+    )
+    assert sg.slot_literals(spa_code, {"item": "hdmi"}, start_url="https://docs.example.test/#/") == [
+        "https://docs.example.test/#/hdmi"
+    ]
     # A non-start URL containing the slot word is still flagged.
     hard_url = (
         "def run(page, params):\n"
@@ -1038,6 +1057,33 @@ def test_sig_mismatch_allows_non_unit_punctuation_on_shape_reuse_only():
     assert sg.sig_mismatch(sg.answer_sig("$100"), "100", exact=False) is not None
     assert sg.sig_mismatch(sg.answer_sig("#ff6666"), "ff6666", exact=False) is not None
     assert sg.sig_mismatch(sg.answer_sig("1024"), "unknown", exact=False) is not None
+
+
+def test_check_match_handles_repeated_non_cue_slot_in_example_and_rejects_repeated_cue_slot():
+    # "format" appears twice in example ("what format ... Return only the format"), carries no comparison cue.
+    sh_rep = {
+        "key": "fmt",
+        "slots": {"filename": "app.conf", "field": "format"},
+        "example_task": "In the comparison table, what format is listed for app.conf? Return only the format.",
+    }
+    hit, params, _ = sg._check_match(
+        {"task": "In the same comparison table, what format is listed for extra.conf? Return only the format."},
+        [sh_rep],
+        {"key": "fmt", "params": {"filename": "extra.conf", "field": "format"}, "reason": "same table"},
+    )
+    assert hit is sh_rep and params == {"filename": "extra.conf", "field": "format"}
+
+    # Repeated cue-bearing slot ("first") must NOT fall back to multi-masking.
+    sh_cue = {
+        "key": "cue",
+        "slots": {"ord": "first"},
+        "example_task": "Return the first item of the first list.",
+    }
+    assert sg._check_match(
+        {"task": "Return the last item of the first list."},
+        [sh_cue],
+        {"key": "cue", "params": {"ord": "last"}, "reason": "bad"},
+    )[0] is None
 
 
 def test_mutation_no_retry_records_shot_failure_reason(monkeypatch):
