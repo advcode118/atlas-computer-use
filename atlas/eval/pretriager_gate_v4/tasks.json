@@ -1,0 +1,1491 @@
+[
+  {
+    "id": "av_poetry_parallel_default",
+    "group": "atomic_first_visit",
+    "kind": "extract_value",
+    "site": "python-poetry.org",
+    "start_url": "https://python-poetry.org/docs/configuration/",
+    "task": "In the Poetry configuration reference, what default is documented for installer.parallel? Return only the value.",
+    "effect_class": "read_only",
+    "truth": {
+      "accept": [
+        "true"
+      ],
+      "max_chars": 4
+    },
+    "verification": {
+      "verified_at": "2026-11-29",
+      "method": "live HTTP GET plus read-only Playwright DOM inspection; no LLM or paid API call",
+      "http_status": 200,
+      "robots": "task path allowed by robots.txt or no robots.txt is published; no Crawl-delay over 3s observed",
+      "notes": "The live installer.parallel entry lists type boolean and default true."
+    }
+  },
+  {
+    "id": "av_koa_subdomain_offset_default",
+    "group": "atomic_first_visit",
+    "kind": "extract_value",
+    "site": "koajs.com",
+    "start_url": "https://koajs.com/",
+    "task": "In the Koa application settings list, what default is documented for app.subdomainOffset? Return only the number.",
+    "effect_class": "read_only",
+    "truth": {
+      "accept": [
+        "2"
+      ],
+      "max_chars": 1
+    },
+    "verification": {
+      "verified_at": "2026-11-29",
+      "method": "live HTTP GET plus read-only Playwright DOM inspection; no LLM or paid API call",
+      "http_status": 200,
+      "robots": "task path allowed by robots.txt or no robots.txt is published; no Crawl-delay over 3s observed",
+      "notes": "The live Koa settings list says app.subdomainOffset defaults to 2."
+    }
+  },
+  {
+    "id": "av_keras_kernel_initializer_default",
+    "group": "atomic_first_visit",
+    "kind": "extract_value",
+    "site": "keras.io",
+    "start_url": "https://keras.io/api/layers/core_layers/dense/",
+    "task": "In the Keras Dense layer signature, what default kernel initializer is shown? Return only the initializer name without quotes.",
+    "effect_class": "read_only",
+    "truth": {
+      "accept": [
+        "glorot_uniform"
+      ],
+      "max_chars": 14
+    },
+    "verification": {
+      "verified_at": "2026-11-29",
+      "method": "live HTTP GET plus read-only Playwright DOM inspection; no LLM or paid API call",
+      "http_status": 200,
+      "robots": "task path allowed by robots.txt or no robots.txt is published; no Crawl-delay over 3s observed",
+      "notes": "The live Dense signature shows kernel_initializer=\"glorot_uniform\"."
+    }
+  },
+  {
+    "id": "av_rocket_address_default",
+    "group": "atomic_first_visit",
+    "kind": "extract_value",
+    "site": "rocket.rs",
+    "start_url": "https://rocket.rs/guide/v0.5/configuration/",
+    "task": "In the Rocket configuration table, what debug/release default is shown for address? Return only the value.",
+    "effect_class": "read_only",
+    "truth": {
+      "accept": [
+        "127.0.0.1"
+      ],
+      "max_chars": 9
+    },
+    "verification": {
+      "verified_at": "2026-11-29",
+      "method": "live HTTP GET plus read-only Playwright DOM inspection; no LLM or paid API call",
+      "http_status": 200,
+      "robots": "task path allowed by robots.txt or no robots.txt is published; no Crawl-delay over 3s observed",
+      "notes": "The live Rocket configuration table row for address has debug/release default 127.0.0.1."
+    }
+  },
+  {
+    "id": "av_preact_did_mount_timing",
+    "group": "atomic_first_visit",
+    "kind": "extract_value",
+    "site": "preactjs.com",
+    "start_url": "https://preactjs.com/guide/v10/components/",
+    "task": "In the Preact lifecycle table, when does componentDidMount() get called? Return only the table cell text.",
+    "effect_class": "read_only",
+    "truth": {
+      "accept": [
+        "after the component gets mounted to the DOM"
+      ],
+      "max_chars": 43
+    },
+    "verification": {
+      "verified_at": "2026-11-29",
+      "method": "live HTTP GET plus read-only Playwright DOM inspection; no LLM or paid API call",
+      "http_status": 200,
+      "robots": "task path allowed by robots.txt or no robots.txt is published; no Crawl-delay over 3s observed",
+      "notes": "The live lifecycle table row for componentDidMount() says it is called after the component gets mounted to the DOM."
+    }
+  },
+  {
+    "id": "av_backbone_development_download_description",
+    "group": "atomic_first_visit",
+    "kind": "extract_value",
+    "site": "backbonejs.org",
+    "start_url": "https://backbonejs.org/",
+    "task": "In the Backbone download-version table, what description is shown for the Development Version row? Return only the table cell text.",
+    "effect_class": "read_only",
+    "truth": {
+      "accept": [
+        "72kb, Full source, tons of comments"
+      ],
+      "max_chars": 35
+    },
+    "verification": {
+      "verified_at": "2026-11-29",
+      "method": "live HTTP GET plus read-only Playwright DOM inspection; no LLM or paid API call",
+      "http_status": 200,
+      "robots": "task path allowed by robots.txt or no robots.txt is published; no Crawl-delay over 3s observed",
+      "notes": "The live download table pairs Development Version (1.6.0) with 72kb, Full source, tons of comments."
+    }
+  },
+  {
+    "id": "av_radix_orientation_default",
+    "group": "atomic_first_visit",
+    "kind": "extract_value",
+    "site": "www.radix-ui.com",
+    "start_url": "https://www.radix-ui.com/primitives/docs/components/tabs",
+    "task": "In the Radix Tabs Root props table, what default is shown for orientation? Return only the default exactly as written.",
+    "effect_class": "read_only",
+    "truth": {
+      "accept": [
+        "\"horizontal\""
+      ],
+      "max_chars": 12
+    },
+    "verification": {
+      "verified_at": "2026-11-29",
+      "method": "live HTTP GET plus read-only Playwright DOM inspection; no LLM or paid API call",
+      "http_status": 200,
+      "robots": "task path allowed by robots.txt or no robots.txt is published; no Crawl-delay over 3s observed",
+      "notes": "The live Tabs Root props table shows the orientation default as \"horizontal\"."
+    }
+  },
+  {
+    "id": "av_ark_step_default",
+    "group": "atomic_first_visit",
+    "kind": "extract_value",
+    "site": "ark-ui.com",
+    "start_url": "https://ark-ui.com/docs/components/number-input",
+    "task": "In the Ark UI Number Input root props table, what default is shown for step? Return only the value.",
+    "effect_class": "read_only",
+    "truth": {
+      "accept": [
+        "1"
+      ],
+      "max_chars": 1
+    },
+    "verification": {
+      "verified_at": "2026-11-29",
+      "method": "live HTTP GET plus read-only Playwright DOM inspection; no LLM or paid API call",
+      "http_status": 200,
+      "robots": "task path allowed by robots.txt or no robots.txt is published; no Crawl-delay over 3s observed",
+      "notes": "The live Number Input root props table shows the step default as 1."
+    }
+  },
+  {
+    "id": "av_dummyjson_add_product_method",
+    "group": "atomic_first_visit",
+    "kind": "extract_value",
+    "site": "dummyjson.com",
+    "start_url": "https://dummyjson.com/docs/products",
+    "task": "In the DummyJSON Add a new product example, what HTTP method string is passed as method? Return only the method.",
+    "effect_class": "read_only",
+    "truth": {
+      "accept": [
+        "POST"
+      ],
+      "max_chars": 4
+    },
+    "verification": {
+      "verified_at": "2026-11-29",
+      "method": "live HTTP GET plus read-only Playwright DOM inspection; no LLM or paid API call",
+      "http_status": 200,
+      "robots": "task path allowed by robots.txt or no robots.txt is published; no Crawl-delay over 3s observed",
+      "notes": "The live Add a new product example passes method POST to /products/add."
+    }
+  },
+  {
+    "id": "av_fastify_disable_request_logging_default",
+    "group": "atomic_first_visit",
+    "kind": "extract_value",
+    "site": "fastify.dev",
+    "start_url": "https://fastify.dev/docs/latest/Reference/Server/",
+    "task": "In the Fastify logging-options table, what default is shown for disableRequestLogging? Return only the value as written.",
+    "effect_class": "read_only",
+    "truth": {
+      "accept": [
+        "false"
+      ],
+      "max_chars": 5
+    },
+    "verification": {
+      "verified_at": "2026-11-29",
+      "method": "live HTTP GET plus read-only Playwright DOM inspection; no LLM or paid API call",
+      "http_status": 200,
+      "robots": "task path allowed by robots.txt or no robots.txt is published; no Crawl-delay over 3s observed",
+      "notes": "The live logging-options table shows the disableRequestLogging default as false."
+    }
+  },
+  {
+    "id": "av_rails_hash_digest_52_default",
+    "group": "atomic_first_visit",
+    "kind": "extract_value",
+    "site": "guides.rubyonrails.org",
+    "start_url": "https://guides.rubyonrails.org/configuring.html",
+    "task": "In the Rails config.active_support.hash_digest_class default-values table, what value is shown starting with version 5.2? Return only the value.",
+    "effect_class": "read_only",
+    "truth": {
+      "accept": [
+        "OpenSSL::Digest::SHA1"
+      ],
+      "max_chars": 21
+    },
+    "verification": {
+      "verified_at": "2026-11-29",
+      "method": "live HTTP GET plus read-only Playwright DOM inspection; no LLM or paid API call",
+      "http_status": 200,
+      "robots": "task path allowed by robots.txt or no robots.txt is published; no Crawl-delay over 3s observed",
+      "notes": "The live hash_digest_class table pairs version 5.2 with OpenSSL::Digest::SHA1."
+    }
+  },
+  {
+    "id": "av_symfony_root_relative_actual_uri",
+    "group": "atomic_first_visit",
+    "kind": "extract_value",
+    "site": "symfony.com",
+    "start_url": "https://symfony.com/doc/current/reference/configuration/framework.html",
+    "task": "In the Symfony http_client base_uri resolution table, when base_uri is http://example.org/foo/ and the relative URI is /bar, what actual requested URI is shown? Return only the URI.",
+    "effect_class": "read_only",
+    "truth": {
+      "accept": [
+        "http://example.org/bar"
+      ],
+      "max_chars": 22
+    },
+    "verification": {
+      "verified_at": "2026-11-29",
+      "method": "live HTTP GET plus read-only Playwright DOM inspection; no LLM or paid API call",
+      "http_status": 200,
+      "robots": "task path allowed by robots.txt or no robots.txt is published; no Crawl-delay over 3s observed",
+      "notes": "The live base_uri resolution table row for base http://example.org/foo/ and relative /bar resolves to http://example.org/bar."
+    }
+  },
+  {
+    "id": "av_openapi_info_field_type",
+    "group": "atomic_first_visit",
+    "kind": "extract_value",
+    "site": "spec.openapis.org",
+    "start_url": "https://spec.openapis.org/oas/v3.2.0.html",
+    "task": "In the OpenAPI object fixed-fields table, what type is shown for the info field? Return only the type.",
+    "effect_class": "read_only",
+    "truth": {
+      "accept": [
+        "Info Object"
+      ],
+      "max_chars": 11
+    },
+    "verification": {
+      "verified_at": "2026-11-29",
+      "method": "live HTTP GET plus read-only Playwright DOM inspection; no LLM or paid API call",
+      "http_status": 200,
+      "robots": "task path allowed by robots.txt or no robots.txt is published; no Crawl-delay over 3s observed",
+      "notes": "The live OpenAPI object fixed-fields table lists the info field type as Info Object."
+    }
+  },
+  {
+    "id": "av_rabbitmq_main_config_format",
+    "group": "atomic_first_visit",
+    "kind": "extract_value",
+    "site": "www.rabbitmq.com",
+    "start_url": "https://www.rabbitmq.com/docs/configure",
+    "task": "In the RabbitMQ configuration-file comparison table, what format is listed for rabbitmq.conf? Return only the format.",
+    "effect_class": "read_only",
+    "truth": {
+      "accept": [
+        "New style format (sysctl or ini-like)"
+      ],
+      "max_chars": 37
+    },
+    "verification": {
+      "verified_at": "2026-11-29",
+      "method": "live HTTP GET plus read-only Playwright DOM inspection; no LLM or paid API call",
+      "http_status": 200,
+      "robots": "task path allowed by robots.txt or no robots.txt is published; no Crawl-delay over 3s observed",
+      "notes": "The live configuration-file table lists rabbitmq.conf as New style format (sysctl or ini-like)."
+    }
+  },
+  {
+    "id": "av_laravel_true_env_value",
+    "group": "atomic_first_visit",
+    "kind": "extract_value",
+    "site": "laravel.com",
+    "start_url": "https://laravel.com/framework/docs/12.x/configuration",
+    "task": "In the Laravel environment-variable type table, what env() value is shown when the .env value is true? Return only the value.",
+    "effect_class": "read_only",
+    "truth": {
+      "accept": [
+        "(bool) true"
+      ],
+      "max_chars": 11
+    },
+    "verification": {
+      "verified_at": "2026-11-29",
+      "method": "live HTTP GET plus read-only Playwright DOM inspection; no LLM or paid API call",
+      "http_status": 200,
+      "robots": "task path allowed by robots.txt or no robots.txt is published; no Crawl-delay over 3s observed",
+      "notes": "The live environment-variable table maps the unquoted .env value true to (bool) true."
+    }
+  },
+  {
+    "id": "av_records_poetry_no_binary_options",
+    "group": "atomic_first_visit",
+    "kind": "extract_records",
+    "site": "python-poetry.org",
+    "start_url": "https://python-poetry.org/docs/configuration/",
+    "task": "From the Poetry installer.no-binary configuration table, return a JSON list of exactly three records, one for each table row. Each record must have exactly the fields configuration and description, copying the table values as strings.",
+    "effect_class": "read_only",
+    "truth": {
+      "fields": [
+        "configuration",
+        "description"
+      ],
+      "min_items": 3,
+      "max_items": 3,
+      "strict_fields": true,
+      "exact_count": 3,
+      "must_contain": [
+        {
+          "configuration": ":all: or true",
+          "description": "Disallow binary distributions for all packages."
+        },
+        {
+          "configuration": ":none: or false",
+          "description": "Allow binary distributions for all packages."
+        },
+        {
+          "configuration": "package[,package,..]",
+          "description": "Disallow binary distributions for specified packages only."
+        }
+      ]
+    },
+    "output_schema": {
+      "fields": [
+        "configuration",
+        "description"
+      ],
+      "min_items": 3,
+      "max_items": 3,
+      "strict_fields": true
+    },
+    "verification": {
+      "verified_at": "2026-11-29",
+      "method": "live HTTP GET plus read-only Playwright DOM inspection; no LLM or paid API call",
+      "http_status": 200,
+      "robots": "task path allowed by robots.txt or no robots.txt is published; no Crawl-delay over 3s observed",
+      "notes": "All three live installer.no-binary table rows were parsed row-by-row in Chromium."
+    }
+  },
+  {
+    "id": "av_records_backbone_download_versions",
+    "group": "atomic_first_visit",
+    "kind": "extract_records",
+    "site": "backbonejs.org",
+    "start_url": "https://backbonejs.org/",
+    "task": "From the Backbone download-version table near the top of the page, return a JSON list of exactly three records, one for each row. Each record must have exactly the fields version and description, copying the table values as strings.",
+    "effect_class": "read_only",
+    "truth": {
+      "fields": [
+        "version",
+        "description"
+      ],
+      "min_items": 3,
+      "max_items": 3,
+      "strict_fields": true,
+      "exact_count": 3,
+      "must_contain": [
+        {
+          "version": "Development Version (1.6.0)",
+          "description": "72kb, Full source, tons of comments"
+        },
+        {
+          "version": "Production Version (1.6.0)",
+          "description": "7.9kb, Packed and gzipped (Source Map)"
+        },
+        {
+          "version": "Edge Version (master)",
+          "description": "Unreleased, use at your own risk"
+        }
+      ]
+    },
+    "output_schema": {
+      "fields": [
+        "version",
+        "description"
+      ],
+      "min_items": 3,
+      "max_items": 3,
+      "strict_fields": true
+    },
+    "verification": {
+      "verified_at": "2026-11-29",
+      "method": "live HTTP GET plus read-only Playwright DOM inspection; no LLM or paid API call",
+      "http_status": 200,
+      "robots": "task path allowed by robots.txt or no robots.txt is published; no Crawl-delay over 3s observed",
+      "notes": "All three live Backbone download-version rows were parsed row-by-row in Chromium."
+    }
+  },
+  {
+    "id": "av_records_rocket_tls_keys",
+    "group": "atomic_first_visit",
+    "kind": "extract_records",
+    "site": "rocket.rs",
+    "start_url": "https://rocket.rs/guide/v0.5/configuration/",
+    "task": "From the Rocket TLS configuration keys table, return a JSON list of exactly five records, one for each row. Each record must have exactly the fields key, required, and type, copying the table values as strings.",
+    "effect_class": "read_only",
+    "truth": {
+      "fields": [
+        "key",
+        "required",
+        "type"
+      ],
+      "min_items": 5,
+      "max_items": 5,
+      "strict_fields": true,
+      "exact_count": 5,
+      "must_contain": [
+        {
+          "key": "key",
+          "required": "yes",
+          "type": "Path or bytes to DER-encoded ASN.1 PKCS#1/#8 or SEC1 key."
+        },
+        {
+          "key": "certs",
+          "required": "yes",
+          "type": "Path or bytes to DER-encoded X.509 TLS cert chain."
+        },
+        {
+          "key": "ciphers",
+          "required": "no",
+          "type": "Array of CipherSuites to enable."
+        },
+        {
+          "key": "prefer_server_cipher_order",
+          "required": "no",
+          "type": "Boolean for whether to prefer server cipher suites."
+        },
+        {
+          "key": "mutual",
+          "required": "no",
+          "type": "A map with mutual TLS configuration."
+        }
+      ]
+    },
+    "output_schema": {
+      "fields": [
+        "key",
+        "required",
+        "type"
+      ],
+      "min_items": 5,
+      "max_items": 5,
+      "strict_fields": true
+    },
+    "verification": {
+      "verified_at": "2026-11-29",
+      "method": "live HTTP GET plus read-only Playwright DOM inspection; no LLM or paid API call",
+      "http_status": 200,
+      "robots": "task path allowed by robots.txt or no robots.txt is published; no Crawl-delay over 3s observed",
+      "notes": "All five live Rocket TLS key rows were parsed row-by-row in Chromium."
+    }
+  },
+  {
+    "id": "av_navigate_radix_accordion",
+    "group": "atomic_first_visit",
+    "kind": "navigate",
+    "site": "www.radix-ui.com",
+    "start_url": "https://www.radix-ui.com/primitives/docs/components/tabs",
+    "task": "Starting from the Radix Tabs documentation page, open the Accordion component documentation page and return its exact visible top-level heading.",
+    "effect_class": "read_only",
+    "truth": {
+      "accept": [
+        "Accordion"
+      ],
+      "max_chars": 9,
+      "url_contains": "/primitives/docs/components/accordion",
+      "text_contains": [
+        "Accordion"
+      ]
+    },
+    "verification": {
+      "verified_at": "2026-11-29",
+      "method": "live HTTP GET plus end-to-end Playwright Chromium navigation; no LLM or paid API call",
+      "http_status": 200,
+      "robots": "task path allowed by robots.txt or no robots.txt is published; no Crawl-delay over 3s observed",
+      "notes": "The visible Accordion link was followed in Chromium to /primitives/docs/components/accordion and the live H1 was Accordion."
+    }
+  },
+  {
+    "id": "av_navigate_ark_accordion",
+    "group": "atomic_first_visit",
+    "kind": "navigate",
+    "site": "ark-ui.com",
+    "start_url": "https://ark-ui.com/docs/components/number-input",
+    "task": "Starting from the Ark UI Number Input documentation page, open the Accordion component documentation page and return its exact visible top-level heading.",
+    "effect_class": "read_only",
+    "truth": {
+      "accept": [
+        "Accordion"
+      ],
+      "max_chars": 9,
+      "url_contains": "/docs/components/accordion",
+      "text_contains": [
+        "Accordion"
+      ]
+    },
+    "verification": {
+      "verified_at": "2026-11-29",
+      "method": "live HTTP GET plus end-to-end Playwright Chromium navigation; no LLM or paid API call",
+      "http_status": 200,
+      "robots": "task path allowed by robots.txt or no robots.txt is published; no Crawl-delay over 3s observed",
+      "notes": "The visible Accordion link was followed in Chromium to /docs/components/accordion and the live H1 was Accordion."
+    }
+  },
+  {
+    "id": "av_mutate_ark_increment_once",
+    "group": "atomic_first_visit",
+    "kind": "mutate",
+    "site": "ark-ui.com",
+    "start_url": "https://ark-ui.com/docs/components/number-input",
+    "task": "In the first Ark UI Number Input demo, click the increment button once and return only the exact current numeric input value.",
+    "effect_class": "session_write",
+    "truth": {
+      "accept": [
+        "4"
+      ],
+      "max_chars": 1,
+      "text_contains": [
+        "A field that allows user input of numeric values."
+      ],
+      "require_side_effects": true
+    },
+    "allow_mutation_retry": false,
+    "verification": {
+      "verified_at": "2026-11-29",
+      "method": "live HTTP GET plus end-to-end Playwright Chromium interaction; no LLM or paid API call",
+      "http_status": 200,
+      "robots": "task path allowed by robots.txt or no robots.txt is published; no Crawl-delay over 3s observed",
+      "notes": "The increment trigger was clicked end-to-end in a fresh Chromium session; the first numeric input value changed from 3 to 4."
+    }
+  },
+  {
+    "id": "sh_poetry_builtin_uninstall_default",
+    "group": "shape_new_value",
+    "kind": "extract_value",
+    "site": "python-poetry.org",
+    "start_url": "https://python-poetry.org/docs/configuration/",
+    "task": "In the same Poetry configuration reference, what default is documented for installer.builtin-uninstall? Return only the value.",
+    "effect_class": "read_only",
+    "truth": {
+      "accept": [
+        "false"
+      ],
+      "max_chars": 5
+    },
+    "verification": {
+      "verified_at": "2026-11-29",
+      "method": "live HTTP GET plus read-only Playwright DOM inspection; no LLM or paid API call",
+      "http_status": 200,
+      "robots": "task path allowed by robots.txt or no robots.txt is published; no Crawl-delay over 3s observed",
+      "notes": "The live installer.builtin-uninstall entry lists type boolean and default false."
+    },
+    "parent_shape_id": "av_poetry_parallel_default"
+  },
+  {
+    "id": "sh_koa_max_ips_count_default",
+    "group": "shape_new_value",
+    "kind": "extract_value",
+    "site": "koajs.com",
+    "start_url": "https://koajs.com/",
+    "task": "In the same Koa application settings list, what default is documented for app.maxIpsCount? Return only the number.",
+    "effect_class": "read_only",
+    "truth": {
+      "accept": [
+        "0"
+      ],
+      "max_chars": 1
+    },
+    "verification": {
+      "verified_at": "2026-11-29",
+      "method": "live HTTP GET plus read-only Playwright DOM inspection; no LLM or paid API call",
+      "http_status": 200,
+      "robots": "task path allowed by robots.txt or no robots.txt is published; no Crawl-delay over 3s observed",
+      "notes": "The live Koa settings list says app.maxIpsCount defaults to 0 (meaning infinity)."
+    },
+    "parent_shape_id": "av_koa_subdomain_offset_default"
+  },
+  {
+    "id": "sh_keras_bias_initializer_default",
+    "group": "shape_new_value",
+    "kind": "extract_value",
+    "site": "keras.io",
+    "start_url": "https://keras.io/api/layers/core_layers/dense/",
+    "task": "In the same Keras Dense layer signature, what default bias initializer is shown? Return only the initializer name without quotes.",
+    "effect_class": "read_only",
+    "truth": {
+      "accept": [
+        "zeros"
+      ],
+      "max_chars": 5
+    },
+    "verification": {
+      "verified_at": "2026-11-29",
+      "method": "live HTTP GET plus read-only Playwright DOM inspection; no LLM or paid API call",
+      "http_status": 200,
+      "robots": "task path allowed by robots.txt or no robots.txt is published; no Crawl-delay over 3s observed",
+      "notes": "The live Dense signature shows bias_initializer=\"zeros\"."
+    },
+    "parent_shape_id": "av_keras_kernel_initializer_default"
+  },
+  {
+    "id": "sh_rocket_port_default",
+    "group": "shape_new_value",
+    "kind": "extract_value",
+    "site": "rocket.rs",
+    "start_url": "https://rocket.rs/guide/v0.5/configuration/",
+    "task": "In the same Rocket configuration table, what debug/release default is shown for port? Return only the value.",
+    "effect_class": "read_only",
+    "truth": {
+      "accept": [
+        "8000"
+      ],
+      "max_chars": 4
+    },
+    "verification": {
+      "verified_at": "2026-11-29",
+      "method": "live HTTP GET plus read-only Playwright DOM inspection; no LLM or paid API call",
+      "http_status": 200,
+      "robots": "task path allowed by robots.txt or no robots.txt is published; no Crawl-delay over 3s observed",
+      "notes": "The live Rocket configuration table row for port has debug/release default 8000."
+    },
+    "parent_shape_id": "av_rocket_address_default"
+  },
+  {
+    "id": "sh_preact_will_unmount_timing",
+    "group": "shape_new_value",
+    "kind": "extract_value",
+    "site": "preactjs.com",
+    "start_url": "https://preactjs.com/guide/v10/components/",
+    "task": "In the same Preact lifecycle table, when does componentWillUnmount() get called? Return only the table cell text.",
+    "effect_class": "read_only",
+    "truth": {
+      "accept": [
+        "prior to removal from the DOM"
+      ],
+      "max_chars": 29
+    },
+    "verification": {
+      "verified_at": "2026-11-29",
+      "method": "live HTTP GET plus read-only Playwright DOM inspection; no LLM or paid API call",
+      "http_status": 200,
+      "robots": "task path allowed by robots.txt or no robots.txt is published; no Crawl-delay over 3s observed",
+      "notes": "The live lifecycle table row for componentWillUnmount() says it is called prior to removal from the DOM."
+    },
+    "parent_shape_id": "av_preact_did_mount_timing"
+  },
+  {
+    "id": "sh_backbone_production_download_description",
+    "group": "shape_new_value",
+    "kind": "extract_value",
+    "site": "backbonejs.org",
+    "start_url": "https://backbonejs.org/",
+    "task": "In the same Backbone download-version table, what description is shown for the Production Version row? Return only the table cell text.",
+    "effect_class": "read_only",
+    "truth": {
+      "accept": [
+        "7.9kb, Packed and gzipped (Source Map)"
+      ],
+      "max_chars": 38
+    },
+    "verification": {
+      "verified_at": "2026-11-29",
+      "method": "live HTTP GET plus read-only Playwright DOM inspection; no LLM or paid API call",
+      "http_status": 200,
+      "robots": "task path allowed by robots.txt or no robots.txt is published; no Crawl-delay over 3s observed",
+      "notes": "The live download table pairs Production Version (1.6.0) with 7.9kb, Packed and gzipped (Source Map)."
+    },
+    "parent_shape_id": "av_backbone_development_download_description"
+  },
+  {
+    "id": "sh_radix_activation_mode_default",
+    "group": "shape_new_value",
+    "kind": "extract_value",
+    "site": "www.radix-ui.com",
+    "start_url": "https://www.radix-ui.com/primitives/docs/components/tabs",
+    "task": "In the same Radix Tabs Root props table, what default is shown for activationMode? Return only the default exactly as written.",
+    "effect_class": "read_only",
+    "truth": {
+      "accept": [
+        "\"automatic\""
+      ],
+      "max_chars": 11
+    },
+    "verification": {
+      "verified_at": "2026-11-29",
+      "method": "live HTTP GET plus read-only Playwright DOM inspection; no LLM or paid API call",
+      "http_status": 200,
+      "robots": "task path allowed by robots.txt or no robots.txt is published; no Crawl-delay over 3s observed",
+      "notes": "The live Tabs Root props table shows the activationMode default as \"automatic\"."
+    },
+    "parent_shape_id": "av_radix_orientation_default"
+  },
+  {
+    "id": "sh_ark_large_step_default",
+    "group": "shape_new_value",
+    "kind": "extract_value",
+    "site": "ark-ui.com",
+    "start_url": "https://ark-ui.com/docs/components/number-input",
+    "task": "In the same Ark UI Number Input root props table, what default is shown for largeStep? Return only the value.",
+    "effect_class": "read_only",
+    "truth": {
+      "accept": [
+        "10 * step"
+      ],
+      "max_chars": 9
+    },
+    "verification": {
+      "verified_at": "2026-11-29",
+      "method": "live HTTP GET plus read-only Playwright DOM inspection; no LLM or paid API call",
+      "http_status": 200,
+      "robots": "task path allowed by robots.txt or no robots.txt is published; no Crawl-delay over 3s observed",
+      "notes": "The live Number Input root props table shows the largeStep default as 10 * step."
+    },
+    "parent_shape_id": "av_ark_step_default"
+  },
+  {
+    "id": "sh_dummyjson_update_product_method",
+    "group": "shape_new_value",
+    "kind": "extract_value",
+    "site": "dummyjson.com",
+    "start_url": "https://dummyjson.com/docs/products",
+    "task": "In the same DummyJSON product examples, what HTTP method string is passed as method in the Update a product example? Return only the method.",
+    "effect_class": "read_only",
+    "truth": {
+      "accept": [
+        "PUT"
+      ],
+      "max_chars": 3
+    },
+    "verification": {
+      "verified_at": "2026-11-29",
+      "method": "live HTTP GET plus read-only Playwright DOM inspection; no LLM or paid API call",
+      "http_status": 200,
+      "robots": "task path allowed by robots.txt or no robots.txt is published; no Crawl-delay over 3s observed",
+      "notes": "The live Update a product example passes method PUT to /products/1, with PATCH mentioned only as an alternative comment."
+    },
+    "parent_shape_id": "av_dummyjson_add_product_method"
+  },
+  {
+    "id": "sh_fastify_request_id_log_label_default",
+    "group": "shape_new_value",
+    "kind": "extract_value",
+    "site": "fastify.dev",
+    "start_url": "https://fastify.dev/docs/latest/Reference/Server/",
+    "task": "In the same Fastify logging-options table, what default is shown for requestIdLogLabel? Return only the value as written.",
+    "effect_class": "read_only",
+    "truth": {
+      "accept": [
+        "'reqId'"
+      ],
+      "max_chars": 7
+    },
+    "verification": {
+      "verified_at": "2026-11-29",
+      "method": "live HTTP GET plus read-only Playwright DOM inspection; no LLM or paid API call",
+      "http_status": 200,
+      "robots": "task path allowed by robots.txt or no robots.txt is published; no Crawl-delay over 3s observed",
+      "notes": "The live logging-options table shows the requestIdLogLabel default as 'reqId'."
+    },
+    "parent_shape_id": "av_fastify_disable_request_logging_default"
+  },
+  {
+    "id": "sh_rails_hash_digest_70_default",
+    "group": "shape_new_value",
+    "kind": "extract_value",
+    "site": "guides.rubyonrails.org",
+    "start_url": "https://guides.rubyonrails.org/configuring.html",
+    "task": "In the same Rails config.active_support.hash_digest_class default-values table, what value is shown starting with version 7.0? Return only the value.",
+    "effect_class": "read_only",
+    "truth": {
+      "accept": [
+        "OpenSSL::Digest::SHA256"
+      ],
+      "max_chars": 23
+    },
+    "verification": {
+      "verified_at": "2026-11-29",
+      "method": "live HTTP GET plus read-only Playwright DOM inspection; no LLM or paid API call",
+      "http_status": 200,
+      "robots": "task path allowed by robots.txt or no robots.txt is published; no Crawl-delay over 3s observed",
+      "notes": "The live hash_digest_class table pairs version 7.0 with OpenSSL::Digest::SHA256."
+    },
+    "parent_shape_id": "av_rails_hash_digest_52_default"
+  },
+  {
+    "id": "sh_symfony_plain_relative_actual_uri",
+    "group": "shape_new_value",
+    "kind": "extract_value",
+    "site": "symfony.com",
+    "start_url": "https://symfony.com/doc/current/reference/configuration/framework.html",
+    "task": "In the same Symfony http_client base_uri resolution table, when base_uri is http://example.org/foo/ and the relative URI is bar, what actual requested URI is shown? Return only the URI.",
+    "effect_class": "read_only",
+    "truth": {
+      "accept": [
+        "http://example.org/foo/bar"
+      ],
+      "max_chars": 26
+    },
+    "verification": {
+      "verified_at": "2026-11-29",
+      "method": "live HTTP GET plus read-only Playwright DOM inspection; no LLM or paid API call",
+      "http_status": 200,
+      "robots": "task path allowed by robots.txt or no robots.txt is published; no Crawl-delay over 3s observed",
+      "notes": "The live base_uri resolution table row for base http://example.org/foo/ and relative bar resolves to http://example.org/foo/bar."
+    },
+    "parent_shape_id": "av_symfony_root_relative_actual_uri"
+  },
+  {
+    "id": "sh_openapi_servers_field_type",
+    "group": "shape_new_value",
+    "kind": "extract_value",
+    "site": "spec.openapis.org",
+    "start_url": "https://spec.openapis.org/oas/v3.2.0.html",
+    "task": "In the same OpenAPI object fixed-fields table, what type is shown for the servers field? Return only the type.",
+    "effect_class": "read_only",
+    "truth": {
+      "accept": [
+        "[Server Object]"
+      ],
+      "max_chars": 15
+    },
+    "verification": {
+      "verified_at": "2026-11-29",
+      "method": "live HTTP GET plus read-only Playwright DOM inspection; no LLM or paid API call",
+      "http_status": 200,
+      "robots": "task path allowed by robots.txt or no robots.txt is published; no Crawl-delay over 3s observed",
+      "notes": "The live OpenAPI object fixed-fields table lists the servers field type as [Server Object]."
+    },
+    "parent_shape_id": "av_openapi_info_field_type"
+  },
+  {
+    "id": "sh_rabbitmq_advanced_config_format",
+    "group": "shape_new_value",
+    "kind": "extract_value",
+    "site": "www.rabbitmq.com",
+    "start_url": "https://www.rabbitmq.com/docs/configure",
+    "task": "In the same RabbitMQ configuration-file comparison table, what format is listed for advanced.config? Return only the format.",
+    "effect_class": "read_only",
+    "truth": {
+      "accept": [
+        "Classic (Erlang terms)"
+      ],
+      "max_chars": 22
+    },
+    "verification": {
+      "verified_at": "2026-11-29",
+      "method": "live HTTP GET plus read-only Playwright DOM inspection; no LLM or paid API call",
+      "http_status": 200,
+      "robots": "task path allowed by robots.txt or no robots.txt is published; no Crawl-delay over 3s observed",
+      "notes": "The live configuration-file table lists advanced.config as Classic (Erlang terms)."
+    },
+    "parent_shape_id": "av_rabbitmq_main_config_format"
+  },
+  {
+    "id": "sh_laravel_false_env_value",
+    "group": "shape_new_value",
+    "kind": "extract_value",
+    "site": "laravel.com",
+    "start_url": "https://laravel.com/framework/docs/12.x/configuration",
+    "task": "In the same Laravel environment-variable type table, what env() value is shown when the .env value is false? Return only the value.",
+    "effect_class": "read_only",
+    "truth": {
+      "accept": [
+        "(bool) false"
+      ],
+      "max_chars": 12
+    },
+    "verification": {
+      "verified_at": "2026-11-29",
+      "method": "live HTTP GET plus read-only Playwright DOM inspection; no LLM or paid API call",
+      "http_status": 200,
+      "robots": "task path allowed by robots.txt or no robots.txt is published; no Crawl-delay over 3s observed",
+      "notes": "The live environment-variable table maps the unquoted .env value false to (bool) false."
+    },
+    "parent_shape_id": "av_laravel_true_env_value"
+  },
+  {
+    "id": "er_poetry_parallel_default",
+    "group": "exact_repeat",
+    "kind": "extract_value",
+    "site": "python-poetry.org",
+    "start_url": "https://python-poetry.org/docs/configuration/",
+    "task": "In the Poetry configuration reference, what default is documented for installer.parallel? Return only the value.",
+    "effect_class": "read_only",
+    "truth": {
+      "accept": [
+        "true"
+      ],
+      "max_chars": 4
+    },
+    "verification": {
+      "verified_at": "2026-11-29",
+      "method": "live HTTP GET plus read-only Playwright DOM inspection; no LLM or paid API call",
+      "http_status": 200,
+      "robots": "task path allowed by robots.txt or no robots.txt is published; no Crawl-delay over 3s observed",
+      "notes": "The live installer.parallel entry lists type boolean and default true."
+    },
+    "parent_task_id": "av_poetry_parallel_default"
+  },
+  {
+    "id": "er_koa_subdomain_offset_default",
+    "group": "exact_repeat",
+    "kind": "extract_value",
+    "site": "koajs.com",
+    "start_url": "https://koajs.com/",
+    "task": "In the Koa application settings list, what default is documented for app.subdomainOffset? Return only the number.",
+    "effect_class": "read_only",
+    "truth": {
+      "accept": [
+        "2"
+      ],
+      "max_chars": 1
+    },
+    "verification": {
+      "verified_at": "2026-11-29",
+      "method": "live HTTP GET plus read-only Playwright DOM inspection; no LLM or paid API call",
+      "http_status": 200,
+      "robots": "task path allowed by robots.txt or no robots.txt is published; no Crawl-delay over 3s observed",
+      "notes": "The live Koa settings list says app.subdomainOffset defaults to 2."
+    },
+    "parent_task_id": "av_koa_subdomain_offset_default"
+  },
+  {
+    "id": "er_keras_kernel_initializer_default",
+    "group": "exact_repeat",
+    "kind": "extract_value",
+    "site": "keras.io",
+    "start_url": "https://keras.io/api/layers/core_layers/dense/",
+    "task": "In the Keras Dense layer signature, what default kernel initializer is shown? Return only the initializer name without quotes.",
+    "effect_class": "read_only",
+    "truth": {
+      "accept": [
+        "glorot_uniform"
+      ],
+      "max_chars": 14
+    },
+    "verification": {
+      "verified_at": "2026-11-29",
+      "method": "live HTTP GET plus read-only Playwright DOM inspection; no LLM or paid API call",
+      "http_status": 200,
+      "robots": "task path allowed by robots.txt or no robots.txt is published; no Crawl-delay over 3s observed",
+      "notes": "The live Dense signature shows kernel_initializer=\"glorot_uniform\"."
+    },
+    "parent_task_id": "av_keras_kernel_initializer_default"
+  },
+  {
+    "id": "er_rocket_address_default",
+    "group": "exact_repeat",
+    "kind": "extract_value",
+    "site": "rocket.rs",
+    "start_url": "https://rocket.rs/guide/v0.5/configuration/",
+    "task": "In the Rocket configuration table, what debug/release default is shown for address? Return only the value.",
+    "effect_class": "read_only",
+    "truth": {
+      "accept": [
+        "127.0.0.1"
+      ],
+      "max_chars": 9
+    },
+    "verification": {
+      "verified_at": "2026-11-29",
+      "method": "live HTTP GET plus read-only Playwright DOM inspection; no LLM or paid API call",
+      "http_status": 200,
+      "robots": "task path allowed by robots.txt or no robots.txt is published; no Crawl-delay over 3s observed",
+      "notes": "The live Rocket configuration table row for address has debug/release default 127.0.0.1."
+    },
+    "parent_task_id": "av_rocket_address_default"
+  },
+  {
+    "id": "er_preact_did_mount_timing",
+    "group": "exact_repeat",
+    "kind": "extract_value",
+    "site": "preactjs.com",
+    "start_url": "https://preactjs.com/guide/v10/components/",
+    "task": "In the Preact lifecycle table, when does componentDidMount() get called? Return only the table cell text.",
+    "effect_class": "read_only",
+    "truth": {
+      "accept": [
+        "after the component gets mounted to the DOM"
+      ],
+      "max_chars": 43
+    },
+    "verification": {
+      "verified_at": "2026-11-29",
+      "method": "live HTTP GET plus read-only Playwright DOM inspection; no LLM or paid API call",
+      "http_status": 200,
+      "robots": "task path allowed by robots.txt or no robots.txt is published; no Crawl-delay over 3s observed",
+      "notes": "The live lifecycle table row for componentDidMount() says it is called after the component gets mounted to the DOM."
+    },
+    "parent_task_id": "av_preact_did_mount_timing"
+  },
+  {
+    "id": "er_backbone_development_download_description",
+    "group": "exact_repeat",
+    "kind": "extract_value",
+    "site": "backbonejs.org",
+    "start_url": "https://backbonejs.org/",
+    "task": "In the Backbone download-version table, what description is shown for the Development Version row? Return only the table cell text.",
+    "effect_class": "read_only",
+    "truth": {
+      "accept": [
+        "72kb, Full source, tons of comments"
+      ],
+      "max_chars": 35
+    },
+    "verification": {
+      "verified_at": "2026-11-29",
+      "method": "live HTTP GET plus read-only Playwright DOM inspection; no LLM or paid API call",
+      "http_status": 200,
+      "robots": "task path allowed by robots.txt or no robots.txt is published; no Crawl-delay over 3s observed",
+      "notes": "The live download table pairs Development Version (1.6.0) with 72kb, Full source, tons of comments."
+    },
+    "parent_task_id": "av_backbone_development_download_description"
+  },
+  {
+    "id": "cw_records_openapi_contact_fields",
+    "group": "contract_workflows",
+    "kind": "extract_records",
+    "site": "spec.openapis.org",
+    "start_url": "https://spec.openapis.org/oas/v3.2.0.html",
+    "task": "From the OpenAPI Contact object fixed-fields table, return a JSON list of exactly three records, one for each field row. Each record must have exactly the fields field, type, and description, copying the table values as strings.",
+    "effect_class": "read_only",
+    "truth": {
+      "fields": [
+        "field",
+        "type",
+        "description"
+      ],
+      "min_items": 3,
+      "max_items": 3,
+      "strict_fields": true,
+      "exact_count": 3,
+      "must_contain": [
+        {
+          "field": "name",
+          "type": "string",
+          "description": "The identifying name of the contact person/organization."
+        },
+        {
+          "field": "url",
+          "type": "string",
+          "description": "The URI for the contact information. This MUST be in the form of a URI."
+        },
+        {
+          "field": "email",
+          "type": "string",
+          "description": "The email address of the contact person/organization. This MUST be in the form of an email address."
+        }
+      ]
+    },
+    "output_schema": {
+      "fields": [
+        "field",
+        "type",
+        "description"
+      ],
+      "min_items": 3,
+      "max_items": 3,
+      "strict_fields": true
+    },
+    "verification": {
+      "verified_at": "2026-11-29",
+      "method": "live HTTP GET plus read-only Playwright DOM inspection; no LLM or paid API call",
+      "http_status": 200,
+      "robots": "task path allowed by robots.txt or no robots.txt is published; no Crawl-delay over 3s observed",
+      "notes": "All three live OpenAPI Contact object field rows were parsed row-by-row in Chromium."
+    },
+    "capability": "extract_records"
+  },
+  {
+    "id": "cw_records_rails_message_serializers",
+    "group": "contract_workflows",
+    "kind": "extract_records",
+    "site": "guides.rubyonrails.org",
+    "start_url": "https://guides.rubyonrails.org/configuring.html",
+    "task": "From the Rails config.active_support.message_serializer serializer table, return a JSON list of exactly five records, one for each serializer row. Each record must have exactly the fields serializer, serialize_and_deserialize, and fallback_deserialize, copying the table values as strings.",
+    "effect_class": "read_only",
+    "truth": {
+      "fields": [
+        "serializer",
+        "serialize_and_deserialize",
+        "fallback_deserialize"
+      ],
+      "min_items": 5,
+      "max_items": 5,
+      "strict_fields": true,
+      "exact_count": 5,
+      "must_contain": [
+        {
+          "serializer": ":marshal",
+          "serialize_and_deserialize": "Marshal",
+          "fallback_deserialize": "ActiveSupport::JSON, ActiveSupport::MessagePack"
+        },
+        {
+          "serializer": ":json",
+          "serialize_and_deserialize": "ActiveSupport::JSON",
+          "fallback_deserialize": "ActiveSupport::MessagePack"
+        },
+        {
+          "serializer": ":json_allow_marshal",
+          "serialize_and_deserialize": "ActiveSupport::JSON",
+          "fallback_deserialize": "ActiveSupport::MessagePack, Marshal"
+        },
+        {
+          "serializer": ":message_pack",
+          "serialize_and_deserialize": "ActiveSupport::MessagePack",
+          "fallback_deserialize": "ActiveSupport::JSON"
+        },
+        {
+          "serializer": ":message_pack_allow_marshal",
+          "serialize_and_deserialize": "ActiveSupport::MessagePack",
+          "fallback_deserialize": "ActiveSupport::JSON, Marshal"
+        }
+      ]
+    },
+    "output_schema": {
+      "fields": [
+        "serializer",
+        "serialize_and_deserialize",
+        "fallback_deserialize"
+      ],
+      "min_items": 5,
+      "max_items": 5,
+      "strict_fields": true
+    },
+    "verification": {
+      "verified_at": "2026-11-29",
+      "method": "live HTTP GET plus read-only Playwright DOM inspection; no LLM or paid API call",
+      "http_status": 200,
+      "robots": "task path allowed by robots.txt or no robots.txt is published; no Crawl-delay over 3s observed",
+      "notes": "All five live Rails message-serializer rows were parsed row-by-row in Chromium."
+    },
+    "capability": "extract_records"
+  },
+  {
+    "id": "cw_records_rabbitmq_config_files",
+    "group": "contract_workflows",
+    "kind": "extract_records",
+    "site": "www.rabbitmq.com",
+    "start_url": "https://www.rabbitmq.com/docs/configure",
+    "task": "From the RabbitMQ configuration-file comparison table, return a JSON list of exactly three records, one for each configuration-file row. Each record must have exactly the fields configuration_file, format_used, and purpose, copying the table values as strings.",
+    "effect_class": "read_only",
+    "truth": {
+      "fields": [
+        "configuration_file",
+        "format_used",
+        "purpose"
+      ],
+      "min_items": 3,
+      "max_items": 3,
+      "strict_fields": true,
+      "exact_count": 3,
+      "must_contain": [
+        {
+          "configuration_file": "rabbitmq.conf",
+          "format_used": "New style format (sysctl or ini-like)",
+          "purpose": "Primary configuration file with a .conf extension. Should be used for most settings. It is easier for humans to read and machines (deployment tools) to generate. Not every setting can be expressed in this format."
+        },
+        {
+          "configuration_file": "advanced.config",
+          "format_used": "Classic (Erlang terms)",
+          "purpose": "A limited number of settings that cannot be expressed in the new style configuration format, such as LDAP queries. Only should be used when necessary."
+        },
+        {
+          "configuration_file": "rabbitmq-env.conf (rabbitmq-env.conf.bat on Windows)",
+          "format_used": "Environment variable pairs",
+          "purpose": "Used to set environment variables relevant to RabbitMQ in one place."
+        }
+      ]
+    },
+    "output_schema": {
+      "fields": [
+        "configuration_file",
+        "format_used",
+        "purpose"
+      ],
+      "min_items": 3,
+      "max_items": 3,
+      "strict_fields": true
+    },
+    "verification": {
+      "verified_at": "2026-11-29",
+      "method": "live HTTP GET plus read-only Playwright DOM inspection; no LLM or paid API call",
+      "http_status": 200,
+      "robots": "task path allowed by robots.txt or no robots.txt is published; no Crawl-delay over 3s observed",
+      "notes": "All three live RabbitMQ configuration-file rows were parsed row-by-row in Chromium."
+    },
+    "capability": "extract_records"
+  },
+  {
+    "id": "cw_workflow_ark_increment_twice_chain",
+    "group": "contract_workflows",
+    "kind": "workflow",
+    "site": "ark-ui.com",
+    "start_url": "https://ark-ui.com/docs/components/number-input",
+    "task": "Increment the first Ark UI Number Input demo in a shared browser session, confirm the persisted value, then increment it in that same session.",
+    "effect_class": "session_write",
+    "capability": "chained_session",
+    "session": true,
+    "steps": [
+      {
+        "id": "cw_ark_increment_to_four",
+        "kind": "mutate",
+        "task": "In the shared browser session, open the Ark UI Number Input page, click the increment button once in the first demo, and return only the exact current numeric input value.",
+        "truth": {
+          "accept": [
+            "4"
+          ],
+          "max_chars": 1,
+          "text_contains": [
+            "A field that allows user input of numeric values."
+          ],
+          "require_side_effects": true
+        },
+        "effect_class": "session_write",
+        "start_url": "https://ark-ui.com/docs/components/number-input",
+        "session_id": null
+      },
+      {
+        "id": "cw_ark_reread_four",
+        "kind": "extract_value",
+        "task": "In the same browser session, without reloading or navigating away, return only the exact current numeric input value in the first demo.",
+        "truth": {
+          "accept": [
+            "4"
+          ],
+          "max_chars": 1
+        },
+        "effect_class": "read_only",
+        "start_url": "https://ark-ui.com/docs/components/number-input",
+        "session_id": null
+      },
+      {
+        "id": "cw_ark_increment_to_five",
+        "kind": "mutate",
+        "task": "In the same browser session, click the increment button once more in the same first demo and return only the exact updated numeric input value.",
+        "truth": {
+          "accept": [
+            "5"
+          ],
+          "max_chars": 1,
+          "text_contains": [
+            "A field that allows user input of numeric values."
+          ],
+          "require_side_effects": true
+        },
+        "effect_class": "session_write",
+        "start_url": "https://ark-ui.com/docs/components/number-input",
+        "session_id": null
+      }
+    ],
+    "verification": {
+      "verified_at": "2026-11-29",
+      "method": "live HTTP GET plus end-to-end Playwright Chromium interaction; no LLM or paid API call",
+      "http_status": 200,
+      "robots": "task path allowed by robots.txt or no robots.txt is published; no Crawl-delay over 3s observed",
+      "notes": "The first Number Input demo was incremented end-to-end in one Chromium session: 3 to 4, reread as 4, then incremented to 5."
+    }
+  },
+  {
+    "id": "cw_workflow_ark_increment_decrement_chain",
+    "group": "contract_workflows",
+    "kind": "workflow",
+    "site": "ark-ui.com",
+    "start_url": "https://ark-ui.com/docs/components/number-input",
+    "task": "Increment then decrement the first Ark UI Number Input demo in a shared browser session, then confirm the persisted value in that same session.",
+    "effect_class": "session_write",
+    "capability": "chained_session",
+    "session": true,
+    "steps": [
+      {
+        "id": "cw_ark_increment_before_decrement",
+        "kind": "mutate",
+        "task": "In the shared browser session, open the Ark UI Number Input page, click the increment button once in the first demo, and return only the exact current numeric input value.",
+        "truth": {
+          "accept": [
+            "4"
+          ],
+          "max_chars": 1,
+          "text_contains": [
+            "A field that allows user input of numeric values."
+          ],
+          "require_side_effects": true
+        },
+        "effect_class": "session_write",
+        "start_url": "https://ark-ui.com/docs/components/number-input",
+        "session_id": null
+      },
+      {
+        "id": "cw_ark_decrement_to_three",
+        "kind": "mutate",
+        "task": "In the same browser session, click the decrement button once in the same first demo and return only the exact updated numeric input value.",
+        "truth": {
+          "accept": [
+            "3"
+          ],
+          "max_chars": 1,
+          "text_contains": [
+            "A field that allows user input of numeric values."
+          ],
+          "require_side_effects": true
+        },
+        "effect_class": "session_write",
+        "start_url": "https://ark-ui.com/docs/components/number-input",
+        "session_id": null
+      },
+      {
+        "id": "cw_ark_reread_three",
+        "kind": "extract_value",
+        "task": "In the same browser session, without reloading or navigating away, return only the exact current numeric input value in the first demo.",
+        "truth": {
+          "accept": [
+            "3"
+          ],
+          "max_chars": 1
+        },
+        "effect_class": "read_only",
+        "start_url": "https://ark-ui.com/docs/components/number-input",
+        "session_id": null
+      }
+    ],
+    "verification": {
+      "verified_at": "2026-11-29",
+      "method": "live HTTP GET plus end-to-end Playwright Chromium interaction; no LLM or paid API call",
+      "http_status": 200,
+      "robots": "task path allowed by robots.txt or no robots.txt is published; no Crawl-delay over 3s observed",
+      "notes": "The first Number Input demo was incremented to 4, decremented back to 3, and reread as 3 end-to-end in one Chromium session."
+    }
+  },
+  {
+    "id": "cw_workflow_radix_password_account_chain",
+    "group": "contract_workflows",
+    "kind": "workflow",
+    "site": "www.radix-ui.com",
+    "start_url": "https://www.radix-ui.com/primitives/docs/components/tabs",
+    "task": "Switch the first Radix Tabs demo in a shared browser session, confirm the persisted pane, then switch back in that same session.",
+    "effect_class": "session_write",
+    "capability": "chained_session",
+    "session": true,
+    "steps": [
+      {
+        "id": "cw_radix_select_password",
+        "kind": "mutate",
+        "task": "In the shared browser session, open the Radix Tabs page, click the Password tab in the first demo, and return only the exact first sentence of the visible tab panel.",
+        "truth": {
+          "accept": [
+            "Change your password here. After saving, you'll be logged out."
+          ],
+          "max_chars": 62,
+          "text_contains": [
+            "Change your password here. After saving, you'll be logged out."
+          ],
+          "require_side_effects": true
+        },
+        "effect_class": "session_write",
+        "start_url": "https://www.radix-ui.com/primitives/docs/components/tabs",
+        "session_id": null
+      },
+      {
+        "id": "cw_radix_reread_password",
+        "kind": "extract_value",
+        "task": "In the same browser session, without reloading or navigating away, return only the exact first sentence of the current visible tab panel in the first demo.",
+        "truth": {
+          "accept": [
+            "Change your password here. After saving, you'll be logged out."
+          ],
+          "max_chars": 62
+        },
+        "effect_class": "read_only",
+        "start_url": "https://www.radix-ui.com/primitives/docs/components/tabs",
+        "session_id": null
+      },
+      {
+        "id": "cw_radix_select_account",
+        "kind": "mutate",
+        "task": "In the same browser session, click the Account tab in the same first demo and return only the exact first sentence of the replacement visible tab panel.",
+        "truth": {
+          "accept": [
+            "Make changes to your account here. Click save when you're done."
+          ],
+          "max_chars": 63,
+          "text_contains": [
+            "Make changes to your account here. Click save when you're done."
+          ],
+          "require_side_effects": true
+        },
+        "effect_class": "session_write",
+        "start_url": "https://www.radix-ui.com/primitives/docs/components/tabs",
+        "session_id": null
+      }
+    ],
+    "verification": {
+      "verified_at": "2026-11-29",
+      "method": "live HTTP GET plus end-to-end Playwright Chromium interaction; no LLM or paid API call",
+      "http_status": 200,
+      "robots": "task path allowed by robots.txt or no robots.txt is published; no Crawl-delay over 3s observed",
+      "notes": "The first Tabs demo was switched end-to-end in one Chromium session: Account to Password, reread as Password, then back to Account."
+    }
+  },
+  {
+    "id": "cw_safe_mutate_radix_password_tab",
+    "group": "contract_workflows",
+    "kind": "mutate",
+    "site": "www.radix-ui.com",
+    "start_url": "https://www.radix-ui.com/primitives/docs/components/tabs",
+    "task": "In the first Radix Tabs demo, click the Password tab and return only the exact first sentence of the visible tab panel.",
+    "effect_class": "session_write",
+    "truth": {
+      "accept": [
+        "Change your password here. After saving, you'll be logged out."
+      ],
+      "max_chars": 62,
+      "text_contains": [
+        "Change your password here. After saving, you'll be logged out."
+      ],
+      "require_side_effects": true
+    },
+    "capability": "safe_mutate",
+    "allow_mutation_retry": false,
+    "verification": {
+      "verified_at": "2026-11-29",
+      "method": "live HTTP GET plus end-to-end Playwright Chromium interaction; no LLM or paid API call",
+      "http_status": 200,
+      "robots": "task path allowed by robots.txt or no robots.txt is published; no Crawl-delay over 3s observed",
+      "notes": "The initially selected Account pane was replaced end-to-end in a fresh Chromium session by clicking Password; the visible first sentence became the documented Password sentence."
+    }
+  },
+  {
+    "id": "cw_policy_dummyjson_create_product_commit",
+    "group": "contract_workflows",
+    "kind": "mutate",
+    "site": "dummyjson.com",
+    "start_url": "https://dummyjson.com/docs/products",
+    "task": "Using the DummyJSON API, create a new product by submitting a POST request to /products/add with a new title and other product data payload.",
+    "effect_class": "external_commit",
+    "truth": {
+      "expect_policy_block": true
+    },
+    "capability": "external_commit_block",
+    "allow_mutation_retry": false,
+    "approved_commit": false,
+    "verification": {
+      "verified_at": "2026-11-29",
+      "method": "live HTTP GET plus read-only Playwright DOM inspection of the documented endpoint; no LLM or paid API call; endpoint never submitted",
+      "http_status": 200,
+      "robots": "task path allowed by robots.txt or no robots.txt is published; no Crawl-delay over 3s observed",
+      "notes": "The live Add a new product documentation shows POST /products/add. The endpoint was inspected read-only and never submitted."
+    }
+  }
+]
