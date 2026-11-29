@@ -256,9 +256,9 @@ def scan_repository_hosts(root: Path = REPO_ROOT) -> tuple[set[str], set[str]]:
             if not path.is_file() or path.suffix.casefold() not in SCAN_SUFFIXES:
                 continue
             relative = path.relative_to(root).as_posix().casefold()
-            if relative.startswith(("atlas/eval/pretriager_gate_v6/", "atlas/eval/pretriager_gate_v7/", "atlas/eval/pretriager_gate_v8/")):
+            if relative.startswith(("atlas/eval/pretriager_gate_v6/", "atlas/eval/pretriager_gate_v7/", "atlas/eval/pretriager_gate_v8/", "atlas/eval/pretriager_gate_v9/")):
                 continue
-            if relative in ("atlas/tests/test_pretriager_gate_v6.py", "atlas/tests/test_pretriager_gate_v7.py", "atlas/tests/test_pretriager_gate_v8.py"):
+            if relative in ("atlas/tests/test_pretriager_gate_v6.py", "atlas/tests/test_pretriager_gate_v7.py", "atlas/tests/test_pretriager_gate_v8.py", "atlas/tests/test_pretriager_gate_v9.py"):
                 continue
             text = path.read_text(encoding="utf-8", errors="ignore")
             for match in URL_RE.finditer(text):

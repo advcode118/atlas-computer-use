@@ -1,0 +1,1498 @@
+[
+  {
+    "id": "av_vuetify_label_area_description",
+    "group": "atomic_first_visit",
+    "kind": "extract_value",
+    "site": "vuetifyjs.com",
+    "start_url": "https://vuetifyjs.com/en/components/text-fields/",
+    "task": "In the Vuetify Text fields Anatomy table, what description is shown for 4. Label? Return only the description.",
+    "effect_class": "read_only",
+    "truth": {
+      "accept": [
+        "A content area for displaying text to users that correlates to the input"
+      ],
+      "max_chars": 72
+    },
+    "verification": {
+      "verified_at": "2026-11-29",
+      "method": "live HTTP GET plus read-only Playwright DOM inspection; no LLM or paid API call",
+      "http_status": 200,
+      "robots": "task path allowed by robots.txt or no robots.txt is published; no Crawl-delay over 3s observed",
+      "notes": "Live Anatomy rows 4. Label and 6. Append icon inspected."
+    }
+  },
+  {
+    "id": "av_quasar_mask_token_s",
+    "group": "atomic_first_visit",
+    "kind": "extract_value",
+    "site": "quasar.dev",
+    "start_url": "https://quasar.dev/vue-components/input",
+    "task": "In the Quasar QInput mask tokens table, what token is described as Letter, a to z, case insensitive? Return only the token.",
+    "effect_class": "read_only",
+    "truth": {
+      "accept": [
+        "S"
+      ],
+      "max_chars": 1
+    },
+    "verification": {
+      "verified_at": "2026-11-29",
+      "method": "live HTTP GET plus read-only Playwright DOM inspection; no LLM or paid API call",
+      "http_status": 200,
+      "robots": "task path allowed by robots.txt or no robots.txt is published; no Crawl-delay over 3s observed",
+      "notes": "Live mask-token rows for S and N inspected."
+    }
+  },
+  {
+    "id": "av_framework7_stepper_value_default",
+    "group": "atomic_first_visit",
+    "kind": "extract_value",
+    "site": "framework7.io",
+    "start_url": "https://framework7.io/vue/stepper",
+    "task": "In the Framework7 Stepper properties table, what default is shown for value? Return only the default.",
+    "effect_class": "read_only",
+    "truth": {
+      "accept": [
+        "0"
+      ],
+      "max_chars": 1
+    },
+    "verification": {
+      "verified_at": "2026-11-29",
+      "method": "live HTTP GET plus read-only Playwright DOM inspection; no LLM or paid API call",
+      "http_status": 200,
+      "robots": "task path allowed by robots.txt or no robots.txt is published; no Crawl-delay over 3s observed",
+      "notes": "Live Stepper defaults value=0 and max=100 inspected."
+    }
+  },
+  {
+    "id": "av_primereact_active_bar_width_var",
+    "group": "atomic_first_visit",
+    "kind": "extract_value",
+    "site": "primereact.dev",
+    "start_url": "https://primereact.dev/docs/primitive/components/tabs",
+    "task": "In the PrimeReact TabsIndicator CSS variables table, what CSS variable is described as Width of the active tab in pixels? Return only the CSS variable.",
+    "effect_class": "read_only",
+    "truth": {
+      "accept": [
+        "--active-bar-width"
+      ],
+      "max_chars": 18
+    },
+    "verification": {
+      "verified_at": "2026-11-29",
+      "method": "live HTTP GET plus read-only Playwright DOM inspection; no LLM or paid API call",
+      "http_status": 200,
+      "robots": "task path allowed by robots.txt or no robots.txt is published; no Crawl-delay over 3s observed",
+      "notes": "Live TabsIndicator CSS variables inspected."
+    }
+  },
+  {
+    "id": "av_onsen_material_modifier",
+    "group": "atomic_first_visit",
+    "kind": "extract_value",
+    "site": "onsen.io",
+    "start_url": "https://onsen.io/v2/api/js/ons-tabbar.html",
+    "task": "In the Onsen UI tabbar preset modifiers table, what modifier is described as a tabbar in Material Design? Return only the modifier.",
+    "effect_class": "read_only",
+    "truth": {
+      "accept": [
+        "material"
+      ],
+      "max_chars": 8
+    },
+    "verification": {
+      "verified_at": "2026-11-29",
+      "method": "live HTTP GET plus read-only Playwright DOM inspection; no LLM or paid API call",
+      "http_status": 200,
+      "robots": "task path allowed by robots.txt or no robots.txt is published; no Crawl-delay over 3s observed",
+      "notes": "Live preset-modifier rows material and autogrow inspected."
+    }
+  },
+  {
+    "id": "av_carbon_line_tabs_small_height",
+    "group": "atomic_first_visit",
+    "kind": "extract_value",
+    "site": "www.carbondesignsystem.com",
+    "start_url": "https://www.carbondesignsystem.com/building-blocks/core/components/tabs/guidelines",
+    "task": "In the Carbon line tabs size table, what height is shown for Small? Return only the height.",
+    "effect_class": "read_only",
+    "truth": {
+      "accept": [
+        "32 / 2"
+      ],
+      "max_chars": 6
+    },
+    "verification": {
+      "verified_at": "2026-11-29",
+      "method": "live HTTP GET plus read-only Playwright DOM inspection; no LLM or paid API call",
+      "http_status": 200,
+      "robots": "task path allowed by robots.txt or no robots.txt is published; no Crawl-delay over 3s observed",
+      "notes": "Live line-tabs size rows Small and Medium inspected."
+    }
+  },
+  {
+    "id": "av_httpbun_post_path",
+    "group": "atomic_first_visit",
+    "kind": "extract_value",
+    "site": "httpbun.com",
+    "start_url": "https://httpbun.com/",
+    "task": "In the Httpbun Methods endpoint list, what path is shown for POST? Return only the path.",
+    "effect_class": "read_only",
+    "truth": {
+      "accept": [
+        "/post"
+      ],
+      "max_chars": 5
+    },
+    "verification": {
+      "verified_at": "2026-11-29",
+      "method": "live HTTP GET plus read-only Playwright DOM inspection; no LLM or paid API call",
+      "http_status": 200,
+      "robots": "task path allowed by robots.txt or no robots.txt is published; no Crawl-delay over 3s observed",
+      "notes": "Live Methods endpoint rows POST /post and PUT /put inspected."
+    }
+  },
+  {
+    "id": "av_sanic_fallback_error_format_default",
+    "group": "atomic_first_visit",
+    "kind": "extract_value",
+    "site": "sanic.dev",
+    "start_url": "https://sanic.dev/en/guide/running/configuration.html",
+    "task": "In the Sanic builtin configuration values table, what default is shown for FALLBACK_ERROR_FORMAT? Return only the default.",
+    "effect_class": "read_only",
+    "truth": {
+      "accept": [
+        "html"
+      ],
+      "max_chars": 4
+    },
+    "verification": {
+      "verified_at": "2026-11-29",
+      "method": "live HTTP GET plus read-only Playwright DOM inspection; no LLM or paid API call",
+      "http_status": 200,
+      "robots": "task path allowed by robots.txt or no robots.txt is published; no Crawl-delay over 3s observed",
+      "notes": "Live Sanic configuration rows inspected."
+    }
+  },
+  {
+    "id": "av_hono_notfound_method",
+    "group": "atomic_first_visit",
+    "kind": "extract_value",
+    "site": "hono.dev",
+    "start_url": "https://hono.dev/docs/api/hono",
+    "task": "In the Hono app documentation, what method customizes a Not Found Response? Return only the method.",
+    "effect_class": "read_only",
+    "truth": {
+      "accept": [
+        "app.notFound"
+      ],
+      "max_chars": 12
+    },
+    "verification": {
+      "verified_at": "2026-11-29",
+      "method": "live HTTP GET plus read-only Playwright DOM inspection; no LLM or paid API call",
+      "http_status": 200,
+      "robots": "task path allowed by robots.txt or no robots.txt is published; no Crawl-delay over 3s observed",
+      "notes": "Live Hono app.notFound and app.onError sections inspected."
+    }
+  },
+  {
+    "id": "av_tslint_await_thenable_description",
+    "group": "atomic_first_visit",
+    "kind": "extract_value",
+    "site": "typescript-eslint.io",
+    "start_url": "https://typescript-eslint.io/rules/",
+    "task": "In the typescript-eslint rules table, what description is shown for @typescript-eslint/await-thenable? Return only the description.",
+    "effect_class": "read_only",
+    "truth": {
+      "accept": [
+        "Disallow awaiting a value that is not a Thenable"
+      ],
+      "max_chars": 48
+    },
+    "verification": {
+      "verified_at": "2026-11-29",
+      "method": "live HTTP GET plus read-only Playwright DOM inspection; no LLM or paid API call",
+      "http_status": 200,
+      "robots": "task path allowed by robots.txt or no robots.txt is published; no Crawl-delay over 3s observed",
+      "notes": "Live rules rows await-thenable and ban-ts-comment inspected."
+    }
+  },
+  {
+    "id": "av_redux_reducer_argument",
+    "group": "atomic_first_visit",
+    "kind": "extract_value",
+    "site": "redux.js.org",
+    "start_url": "https://redux.js.org/api/createstore",
+    "task": "In the Redux createStore Arguments section, what argument is described as a root reducer function? Return only the argument.",
+    "effect_class": "read_only",
+    "truth": {
+      "accept": [
+        "reducer"
+      ],
+      "max_chars": 7
+    },
+    "verification": {
+      "verified_at": "2026-11-29",
+      "method": "live HTTP GET plus read-only Playwright DOM inspection; no LLM or paid API call",
+      "http_status": 200,
+      "robots": "task path allowed by robots.txt or no robots.txt is published; no Crawl-delay over 3s observed",
+      "notes": "Live createStore argument entries reducer and [enhancer] inspected."
+    }
+  },
+  {
+    "id": "av_reactrouter_relative_route_value",
+    "group": "atomic_first_visit",
+    "kind": "extract_value",
+    "site": "reactrouter.com",
+    "start_url": "https://reactrouter.com/api/hooks/useNavigate",
+    "task": "In the React Router useNavigate summary, what relative option value is listed before path? Return only the value; surrounding double quotes are optional.",
+    "effect_class": "read_only",
+    "truth": {
+      "accept": [
+        "\"route\"",
+        "route"
+      ],
+      "max_chars": 7,
+      "exact_match": true
+    },
+    "verification": {
+      "verified_at": "2026-11-29",
+      "method": "live HTTP GET plus read-only Playwright DOM inspection; no LLM or paid API call",
+      "http_status": 200,
+      "robots": "task path allowed by robots.txt or no robots.txt is published; no Crawl-delay over 3s observed",
+      "notes": "Live summary visibly renders relative: \"route\" or \"path\"."
+    }
+  },
+  {
+    "id": "av_nuxt_server_default",
+    "group": "atomic_first_visit",
+    "kind": "extract_value",
+    "site": "nuxt.com",
+    "start_url": "https://nuxt.com/docs/4.x/api/composables/use-async-data",
+    "task": "In the Nuxt useAsyncData parameters table, what default is shown for server? Return only the default.",
+    "effect_class": "read_only",
+    "truth": {
+      "accept": [
+        "true"
+      ],
+      "max_chars": 4
+    },
+    "verification": {
+      "verified_at": "2026-11-29",
+      "method": "live HTTP GET plus read-only Playwright DOM inspection; no LLM or paid API call",
+      "http_status": 200,
+      "robots": "task path allowed by robots.txt or no robots.txt is published; no Crawl-delay over 3s observed",
+      "notes": "Live useAsyncData defaults server=true and lazy=false inspected."
+    }
+  },
+  {
+    "id": "av_qwik_routeloader_function",
+    "group": "atomic_first_visit",
+    "kind": "extract_value",
+    "site": "qwik.dev",
+    "start_url": "https://qwik.dev/docs/api/",
+    "task": "In the Qwik City API reference, what function is used to declare a new Server Loader? Return only the function.",
+    "effect_class": "read_only",
+    "truth": {
+      "accept": [
+        "routeLoader$()"
+      ],
+      "max_chars": 14
+    },
+    "verification": {
+      "verified_at": "2026-11-29",
+      "method": "live HTTP GET plus read-only Playwright DOM inspection; no LLM or paid API call",
+      "http_status": 200,
+      "robots": "task path allowed by robots.txt or no robots.txt is published; no Crawl-delay over 3s observed",
+      "notes": "Live routeLoader$() and routeAction$() sections inspected."
+    }
+  },
+  {
+    "id": "av_xstate_getsnapshot_method",
+    "group": "atomic_first_visit",
+    "kind": "extract_value",
+    "site": "xstate.js.org",
+    "start_url": "https://xstate.js.org/docs/guides/actors.html",
+    "task": "In the XState Actor API section, what method synchronously returns the actor's last emitted value? Return only the method.",
+    "effect_class": "read_only",
+    "truth": {
+      "accept": [
+        ".getSnapshot()"
+      ],
+      "max_chars": 14
+    },
+    "verification": {
+      "verified_at": "2026-11-29",
+      "method": "live HTTP GET plus read-only Playwright DOM inspection; no LLM or paid API call",
+      "http_status": 200,
+      "robots": "task path allowed by robots.txt or no robots.txt is published; no Crawl-delay over 3s observed",
+      "notes": "Live Actor API methods .getSnapshot() and .stop() inspected."
+    }
+  },
+  {
+    "id": "av_records_quasar_mask_tokens",
+    "group": "atomic_first_visit",
+    "kind": "extract_records",
+    "site": "quasar.dev",
+    "start_url": "https://quasar.dev/vue-components/input",
+    "task": "From the Quasar QInput mask tokens table, return a JSON list of exactly seven records, one for each table row. Each record must have exactly the fields token and description, copying the table values as strings.",
+    "effect_class": "read_only",
+    "truth": {
+      "fields": [
+        "token",
+        "description"
+      ],
+      "min_items": 7,
+      "max_items": 7,
+      "strict_fields": true,
+      "exact_count": 7,
+      "must_contain": [
+        {
+          "token": "#",
+          "description": "Numeric"
+        },
+        {
+          "token": "S",
+          "description": "Letter, a to z, case insensitive"
+        },
+        {
+          "token": "N",
+          "description": "Alphanumeric, case insensitive for letters"
+        },
+        {
+          "token": "A",
+          "description": "Letter, transformed to uppercase"
+        },
+        {
+          "token": "a",
+          "description": "Letter, transformed to lowercase"
+        },
+        {
+          "token": "X",
+          "description": "Alphanumeric, transformed to uppercase for letters"
+        },
+        {
+          "token": "x",
+          "description": "Alphanumeric, transformed to lowercase for letters"
+        }
+      ]
+    },
+    "output_schema": {
+      "fields": [
+        "token",
+        "description"
+      ],
+      "min_items": 7,
+      "max_items": 7,
+      "strict_fields": true
+    },
+    "verification": {
+      "verified_at": "2026-11-29",
+      "method": "live HTTP GET plus read-only Playwright DOM inspection; no LLM or paid API call",
+      "http_status": 200,
+      "robots": "task path allowed by robots.txt or no robots.txt is published; no Crawl-delay over 3s observed",
+      "notes": "Seven live rows parsed in Chromium."
+    }
+  },
+  {
+    "id": "av_records_httpbun_proxy_config",
+    "group": "atomic_first_visit",
+    "kind": "extract_records",
+    "site": "httpbun.com",
+    "start_url": "https://httpbun.com/",
+    "task": "From the Httpbun proxy configuration table, return a JSON list of exactly three records, one for each table row. Each record must have exactly the fields env_flag, default, and purpose, copying the table values as strings.",
+    "effect_class": "read_only",
+    "truth": {
+      "fields": [
+        "env_flag",
+        "default",
+        "purpose"
+      ],
+      "min_items": 3,
+      "max_items": 3,
+      "strict_fields": true,
+      "exact_count": 3,
+      "must_contain": [
+        {
+          "env_flag": "HTTPBUN_CLIENT_IP_HEADER --client-ip-header",
+          "default": "X-Httpbun-Forwarded-For",
+          "purpose": "Client's IP"
+        },
+        {
+          "env_flag": "HTTPBUN_SCHEME_HEADER --scheme-header",
+          "default": "X-Httpbun-Forwarded-Proto",
+          "purpose": "Client's scheme, http or https"
+        },
+        {
+          "env_flag": "HTTPBUN_HIDE_HEADERS --hide-headers",
+          "default": "None",
+          "purpose": "Headers to leave out, with * wildcards"
+        }
+      ]
+    },
+    "output_schema": {
+      "fields": [
+        "env_flag",
+        "default",
+        "purpose"
+      ],
+      "min_items": 3,
+      "max_items": 3,
+      "strict_fields": true
+    },
+    "verification": {
+      "verified_at": "2026-11-29",
+      "method": "live HTTP GET plus read-only Playwright DOM inspection; no LLM or paid API call",
+      "http_status": 200,
+      "robots": "task path allowed by robots.txt or no robots.txt is published; no Crawl-delay over 3s observed",
+      "notes": "Three live rows parsed in Chromium."
+    }
+  },
+  {
+    "id": "av_navigate_quasar_file_picker",
+    "group": "atomic_first_visit",
+    "kind": "navigate",
+    "site": "quasar.dev",
+    "start_url": "https://quasar.dev/vue-components/input",
+    "task": "Starting from the Quasar Input page, open the QFile component documentation page and return its exact visible content heading.",
+    "effect_class": "read_only",
+    "truth": {
+      "accept": [
+        "File Picker"
+      ],
+      "max_chars": 11,
+      "url_contains": "/vue-components/file",
+      "text_contains": [
+        "File Picker"
+      ]
+    },
+    "verification": {
+      "verified_at": "2026-11-29",
+      "method": "live HTTP GET plus end-to-end Playwright Chromium navigation; no LLM or paid API call",
+      "http_status": 200,
+      "robots": "task path allowed by robots.txt or no robots.txt is published; no Crawl-delay over 3s observed",
+      "notes": "The visible QFile link was followed in Chromium to /vue-components/file and the live content heading was File Picker."
+    }
+  },
+  {
+    "id": "av_navigate_framework7_vue_home",
+    "group": "atomic_first_visit",
+    "kind": "navigate",
+    "site": "framework7.io",
+    "start_url": "https://framework7.io/vue/stepper",
+    "task": "Starting from the Framework7 Stepper page, open the Framework7 Vue documentation home page and return its exact visible content heading.",
+    "effect_class": "read_only",
+    "truth": {
+      "accept": [
+        "Framework7 Vue"
+      ],
+      "max_chars": 14,
+      "url_contains": "/vue/",
+      "text_contains": [
+        "Framework7 Vue"
+      ]
+    },
+    "verification": {
+      "verified_at": "2026-11-29",
+      "method": "live HTTP GET plus end-to-end Playwright Chromium navigation; no LLM or paid API call",
+      "http_status": 200,
+      "robots": "task path allowed by robots.txt or no robots.txt is published; no Crawl-delay over 3s observed",
+      "notes": "The visible Framework7 Vue navigation link was followed in Chromium to /vue/ and the live content heading was Framework7 Vue."
+    }
+  },
+  {
+    "id": "av_navigate_nuxt_usefetch",
+    "group": "atomic_first_visit",
+    "kind": "navigate",
+    "site": "nuxt.com",
+    "start_url": "https://nuxt.com/docs/4.x/api/composables/use-async-data",
+    "task": "Starting from the Nuxt useAsyncData page, open the useFetch composable documentation page and return its exact visible content heading.",
+    "effect_class": "read_only",
+    "truth": {
+      "accept": [
+        "useFetch"
+      ],
+      "max_chars": 8,
+      "url_contains": "/api/composables/use-fetch",
+      "text_contains": [
+        "useFetch"
+      ]
+    },
+    "verification": {
+      "verified_at": "2026-11-29",
+      "method": "live HTTP GET plus end-to-end Playwright Chromium navigation; no LLM or paid API call",
+      "http_status": 200,
+      "robots": "task path allowed by robots.txt or no robots.txt is published; no Crawl-delay over 3s observed",
+      "notes": "Visible useFetch link followed in Chromium."
+    }
+  },
+  {
+    "id": "av_mutate_vuetify_item_two_once",
+    "group": "atomic_first_visit",
+    "kind": "mutate",
+    "site": "vuetifyjs.com",
+    "start_url": "https://vuetifyjs.com/en/components/tabs/",
+    "task": "In the first visible Vuetify Tabs usage demo, click the Item Two tab once and return only the exact visible panel text.",
+    "effect_class": "session_write",
+    "truth": {
+      "accept": [
+        "Two"
+      ],
+      "max_chars": 3,
+      "text_contains": [
+        "Item One Item Two Item Three Two Configuration Direction horizontal"
+      ],
+      "require_side_effects": true,
+      "require_dom_change": true
+    },
+    "verification": {
+      "verified_at": "2026-11-29",
+      "method": "live HTTP GET plus end-to-end Playwright Chromium interaction; no LLM or paid API call",
+      "http_status": 200,
+      "robots": "task path allowed by robots.txt or no robots.txt is published; no Crawl-delay over 3s observed",
+      "notes": "Item Two clicked end-to-end; first usage panel changed from One to Two and dom_change emitted."
+    },
+    "allow_mutation_retry": false
+  },
+  {
+    "id": "sh_vuetify_append_icon_description",
+    "group": "shape_new_value",
+    "kind": "extract_value",
+    "site": "vuetifyjs.com",
+    "start_url": "https://vuetifyjs.com/en/components/text-fields/",
+    "task": "In the same Vuetify Text fields Anatomy table, what description is shown for 6. Append icon? Return only the description.",
+    "effect_class": "read_only",
+    "truth": {
+      "accept": [
+        "A custom icon that is located after v-field component"
+      ],
+      "max_chars": 53
+    },
+    "verification": {
+      "verified_at": "2026-11-29",
+      "method": "live HTTP GET plus read-only Playwright DOM inspection; no LLM or paid API call",
+      "http_status": 200,
+      "robots": "task path allowed by robots.txt or no robots.txt is published; no Crawl-delay over 3s observed",
+      "notes": "Live Anatomy rows 4. Label and 6. Append icon inspected."
+    },
+    "parent_shape_id": "av_vuetify_label_area_description"
+  },
+  {
+    "id": "sh_quasar_mask_token_n",
+    "group": "shape_new_value",
+    "kind": "extract_value",
+    "site": "quasar.dev",
+    "start_url": "https://quasar.dev/vue-components/input",
+    "task": "In the same Quasar QInput mask tokens table, what token is described as Alphanumeric, case insensitive for letters? Return only the token.",
+    "effect_class": "read_only",
+    "truth": {
+      "accept": [
+        "N"
+      ],
+      "max_chars": 1
+    },
+    "verification": {
+      "verified_at": "2026-11-29",
+      "method": "live HTTP GET plus read-only Playwright DOM inspection; no LLM or paid API call",
+      "http_status": 200,
+      "robots": "task path allowed by robots.txt or no robots.txt is published; no Crawl-delay over 3s observed",
+      "notes": "Live mask-token rows for S and N inspected."
+    },
+    "parent_shape_id": "av_quasar_mask_token_s"
+  },
+  {
+    "id": "sh_framework7_stepper_max_default",
+    "group": "shape_new_value",
+    "kind": "extract_value",
+    "site": "framework7.io",
+    "start_url": "https://framework7.io/vue/stepper",
+    "task": "In the same Framework7 Stepper properties table, what default is shown for max? Return only the default.",
+    "effect_class": "read_only",
+    "truth": {
+      "accept": [
+        "100"
+      ],
+      "max_chars": 3
+    },
+    "verification": {
+      "verified_at": "2026-11-29",
+      "method": "live HTTP GET plus read-only Playwright DOM inspection; no LLM or paid API call",
+      "http_status": 200,
+      "robots": "task path allowed by robots.txt or no robots.txt is published; no Crawl-delay over 3s observed",
+      "notes": "Live Stepper defaults value=0 and max=100 inspected."
+    },
+    "parent_shape_id": "av_framework7_stepper_value_default"
+  },
+  {
+    "id": "sh_primereact_active_bar_height_var",
+    "group": "shape_new_value",
+    "kind": "extract_value",
+    "site": "primereact.dev",
+    "start_url": "https://primereact.dev/docs/primitive/components/tabs",
+    "task": "In the same PrimeReact TabsIndicator CSS variables table, what CSS variable is described as Height of the active tab in pixels? Return only the CSS variable.",
+    "effect_class": "read_only",
+    "truth": {
+      "accept": [
+        "--active-bar-height"
+      ],
+      "max_chars": 19
+    },
+    "verification": {
+      "verified_at": "2026-11-29",
+      "method": "live HTTP GET plus read-only Playwright DOM inspection; no LLM or paid API call",
+      "http_status": 200,
+      "robots": "task path allowed by robots.txt or no robots.txt is published; no Crawl-delay over 3s observed",
+      "notes": "Live TabsIndicator CSS variables inspected."
+    },
+    "parent_shape_id": "av_primereact_active_bar_width_var"
+  },
+  {
+    "id": "sh_onsen_autogrow_modifier",
+    "group": "shape_new_value",
+    "kind": "extract_value",
+    "site": "onsen.io",
+    "start_url": "https://onsen.io/v2/api/js/ons-tabbar.html",
+    "task": "In the same Onsen UI tabbar preset modifiers table, what modifier is described as tabs automatically growing depending on their content? Return only the modifier.",
+    "effect_class": "read_only",
+    "truth": {
+      "accept": [
+        "autogrow"
+      ],
+      "max_chars": 8
+    },
+    "verification": {
+      "verified_at": "2026-11-29",
+      "method": "live HTTP GET plus read-only Playwright DOM inspection; no LLM or paid API call",
+      "http_status": 200,
+      "robots": "task path allowed by robots.txt or no robots.txt is published; no Crawl-delay over 3s observed",
+      "notes": "Live preset-modifier rows material and autogrow inspected."
+    },
+    "parent_shape_id": "av_onsen_material_modifier"
+  },
+  {
+    "id": "sh_carbon_line_tabs_medium_height",
+    "group": "shape_new_value",
+    "kind": "extract_value",
+    "site": "www.carbondesignsystem.com",
+    "start_url": "https://www.carbondesignsystem.com/building-blocks/core/components/tabs/guidelines",
+    "task": "In the same Carbon line tabs size table, what height is shown for Medium? Return only the height.",
+    "effect_class": "read_only",
+    "truth": {
+      "accept": [
+        "40 / 2.5"
+      ],
+      "max_chars": 8
+    },
+    "verification": {
+      "verified_at": "2026-11-29",
+      "method": "live HTTP GET plus read-only Playwright DOM inspection; no LLM or paid API call",
+      "http_status": 200,
+      "robots": "task path allowed by robots.txt or no robots.txt is published; no Crawl-delay over 3s observed",
+      "notes": "Live line-tabs size rows Small and Medium inspected."
+    },
+    "parent_shape_id": "av_carbon_line_tabs_small_height"
+  },
+  {
+    "id": "sh_httpbun_put_path",
+    "group": "shape_new_value",
+    "kind": "extract_value",
+    "site": "httpbun.com",
+    "start_url": "https://httpbun.com/",
+    "task": "In the same Httpbun Methods endpoint list, what path is shown for PUT? Return only the path.",
+    "effect_class": "read_only",
+    "truth": {
+      "accept": [
+        "/put"
+      ],
+      "max_chars": 4
+    },
+    "verification": {
+      "verified_at": "2026-11-29",
+      "method": "live HTTP GET plus read-only Playwright DOM inspection; no LLM or paid API call",
+      "http_status": 200,
+      "robots": "task path allowed by robots.txt or no robots.txt is published; no Crawl-delay over 3s observed",
+      "notes": "Live Methods endpoint rows POST /post and PUT /put inspected."
+    },
+    "parent_shape_id": "av_httpbun_post_path"
+  },
+  {
+    "id": "sh_sanic_forwarded_for_header_default",
+    "group": "shape_new_value",
+    "kind": "extract_value",
+    "site": "sanic.dev",
+    "start_url": "https://sanic.dev/en/guide/running/configuration.html",
+    "task": "In the same Sanic builtin configuration values table, what default is shown for FORWARDED_FOR_HEADER? Return only the default.",
+    "effect_class": "read_only",
+    "truth": {
+      "accept": [
+        "X-Forwarded-For"
+      ],
+      "max_chars": 15
+    },
+    "verification": {
+      "verified_at": "2026-11-29",
+      "method": "live HTTP GET plus read-only Playwright DOM inspection; no LLM or paid API call",
+      "http_status": 200,
+      "robots": "task path allowed by robots.txt or no robots.txt is published; no Crawl-delay over 3s observed",
+      "notes": "Live Sanic configuration rows inspected."
+    },
+    "parent_shape_id": "av_sanic_fallback_error_format_default"
+  },
+  {
+    "id": "sh_hono_onerror_method",
+    "group": "shape_new_value",
+    "kind": "extract_value",
+    "site": "hono.dev",
+    "start_url": "https://hono.dev/docs/api/hono",
+    "task": "In the same Hono app documentation, what method handles uncaught errors and returns a custom Response? Return only the method.",
+    "effect_class": "read_only",
+    "truth": {
+      "accept": [
+        "app.onError"
+      ],
+      "max_chars": 11
+    },
+    "verification": {
+      "verified_at": "2026-11-29",
+      "method": "live HTTP GET plus read-only Playwright DOM inspection; no LLM or paid API call",
+      "http_status": 200,
+      "robots": "task path allowed by robots.txt or no robots.txt is published; no Crawl-delay over 3s observed",
+      "notes": "Live Hono app.notFound and app.onError sections inspected."
+    },
+    "parent_shape_id": "av_hono_notfound_method"
+  },
+  {
+    "id": "sh_tslint_ban_ts_comment_description",
+    "group": "shape_new_value",
+    "kind": "extract_value",
+    "site": "typescript-eslint.io",
+    "start_url": "https://typescript-eslint.io/rules/",
+    "task": "In the same typescript-eslint rules table, what description is shown for @typescript-eslint/ban-ts-comment? Return only the description.",
+    "effect_class": "read_only",
+    "truth": {
+      "accept": [
+        "Disallow @ts-<directive> comments or require descriptions after directives"
+      ],
+      "max_chars": 74
+    },
+    "verification": {
+      "verified_at": "2026-11-29",
+      "method": "live HTTP GET plus read-only Playwright DOM inspection; no LLM or paid API call",
+      "http_status": 200,
+      "robots": "task path allowed by robots.txt or no robots.txt is published; no Crawl-delay over 3s observed",
+      "notes": "Live rules rows await-thenable and ban-ts-comment inspected."
+    },
+    "parent_shape_id": "av_tslint_await_thenable_description"
+  },
+  {
+    "id": "sh_redux_enhancer_argument",
+    "group": "shape_new_value",
+    "kind": "extract_value",
+    "site": "redux.js.org",
+    "start_url": "https://redux.js.org/api/createstore",
+    "task": "In the same Redux createStore Arguments section, what exact optional argument label is described as the store enhancer? Return only the label.",
+    "effect_class": "read_only",
+    "truth": {
+      "accept": [
+        "[enhancer]"
+      ],
+      "max_chars": 10
+    },
+    "verification": {
+      "verified_at": "2026-11-29",
+      "method": "live HTTP GET plus read-only Playwright DOM inspection; no LLM or paid API call",
+      "http_status": 200,
+      "robots": "task path allowed by robots.txt or no robots.txt is published; no Crawl-delay over 3s observed",
+      "notes": "Live createStore argument entries reducer and [enhancer] inspected."
+    },
+    "parent_shape_id": "av_redux_reducer_argument"
+  },
+  {
+    "id": "sh_reactrouter_relative_path_value",
+    "group": "shape_new_value",
+    "kind": "extract_value",
+    "site": "reactrouter.com",
+    "start_url": "https://reactrouter.com/api/hooks/useNavigate",
+    "task": "In the same React Router useNavigate summary, what relative option value is listed after route? Return only the value; surrounding double quotes are optional.",
+    "effect_class": "read_only",
+    "truth": {
+      "accept": [
+        "\"path\"",
+        "path"
+      ],
+      "max_chars": 6,
+      "exact_match": true
+    },
+    "verification": {
+      "verified_at": "2026-11-29",
+      "method": "live HTTP GET plus read-only Playwright DOM inspection; no LLM or paid API call",
+      "http_status": 200,
+      "robots": "task path allowed by robots.txt or no robots.txt is published; no Crawl-delay over 3s observed",
+      "notes": "Live summary visibly renders relative: \"route\" or \"path\"."
+    },
+    "parent_shape_id": "av_reactrouter_relative_route_value"
+  },
+  {
+    "id": "sh_nuxt_lazy_default",
+    "group": "shape_new_value",
+    "kind": "extract_value",
+    "site": "nuxt.com",
+    "start_url": "https://nuxt.com/docs/4.x/api/composables/use-async-data",
+    "task": "In the same Nuxt useAsyncData parameters table, what default is shown for lazy? Return only the default.",
+    "effect_class": "read_only",
+    "truth": {
+      "accept": [
+        "false"
+      ],
+      "max_chars": 5
+    },
+    "verification": {
+      "verified_at": "2026-11-29",
+      "method": "live HTTP GET plus read-only Playwright DOM inspection; no LLM or paid API call",
+      "http_status": 200,
+      "robots": "task path allowed by robots.txt or no robots.txt is published; no Crawl-delay over 3s observed",
+      "notes": "Live useAsyncData defaults server=true and lazy=false inspected."
+    },
+    "parent_shape_id": "av_nuxt_server_default"
+  },
+  {
+    "id": "sh_qwik_routeaction_function",
+    "group": "shape_new_value",
+    "kind": "extract_value",
+    "site": "qwik.dev",
+    "start_url": "https://qwik.dev/docs/api/",
+    "task": "In the same Qwik City API reference, what function is used to declare a new Server Action? Return only the function.",
+    "effect_class": "read_only",
+    "truth": {
+      "accept": [
+        "routeAction$()"
+      ],
+      "max_chars": 14
+    },
+    "verification": {
+      "verified_at": "2026-11-29",
+      "method": "live HTTP GET plus read-only Playwright DOM inspection; no LLM or paid API call",
+      "http_status": 200,
+      "robots": "task path allowed by robots.txt or no robots.txt is published; no Crawl-delay over 3s observed",
+      "notes": "Live routeLoader$() and routeAction$() sections inspected."
+    },
+    "parent_shape_id": "av_qwik_routeloader_function"
+  },
+  {
+    "id": "sh_xstate_stop_method",
+    "group": "shape_new_value",
+    "kind": "extract_value",
+    "site": "xstate.js.org",
+    "start_url": "https://xstate.js.org/docs/guides/actors.html",
+    "task": "In the same XState Actor API section, what method stops the actor and performs any necessary cleanup? Return only the method.",
+    "effect_class": "read_only",
+    "truth": {
+      "accept": [
+        ".stop()"
+      ],
+      "max_chars": 7
+    },
+    "verification": {
+      "verified_at": "2026-11-29",
+      "method": "live HTTP GET plus read-only Playwright DOM inspection; no LLM or paid API call",
+      "http_status": 200,
+      "robots": "task path allowed by robots.txt or no robots.txt is published; no Crawl-delay over 3s observed",
+      "notes": "Live Actor API methods .getSnapshot() and .stop() inspected."
+    },
+    "parent_shape_id": "av_xstate_getsnapshot_method"
+  },
+  {
+    "id": "er_vuetify_label_area_description",
+    "group": "exact_repeat",
+    "kind": "extract_value",
+    "site": "vuetifyjs.com",
+    "start_url": "https://vuetifyjs.com/en/components/text-fields/",
+    "task": "In the Vuetify Text fields Anatomy table, what description is shown for 4. Label? Return only the description.",
+    "effect_class": "read_only",
+    "truth": {
+      "accept": [
+        "A content area for displaying text to users that correlates to the input"
+      ],
+      "max_chars": 72
+    },
+    "verification": {
+      "verified_at": "2026-11-29",
+      "method": "live HTTP GET plus read-only Playwright DOM inspection; no LLM or paid API call",
+      "http_status": 200,
+      "robots": "task path allowed by robots.txt or no robots.txt is published; no Crawl-delay over 3s observed",
+      "notes": "Live Anatomy rows 4. Label and 6. Append icon inspected."
+    },
+    "parent_task_id": "av_vuetify_label_area_description"
+  },
+  {
+    "id": "er_quasar_mask_token_s",
+    "group": "exact_repeat",
+    "kind": "extract_value",
+    "site": "quasar.dev",
+    "start_url": "https://quasar.dev/vue-components/input",
+    "task": "In the Quasar QInput mask tokens table, what token is described as Letter, a to z, case insensitive? Return only the token.",
+    "effect_class": "read_only",
+    "truth": {
+      "accept": [
+        "S"
+      ],
+      "max_chars": 1
+    },
+    "verification": {
+      "verified_at": "2026-11-29",
+      "method": "live HTTP GET plus read-only Playwright DOM inspection; no LLM or paid API call",
+      "http_status": 200,
+      "robots": "task path allowed by robots.txt or no robots.txt is published; no Crawl-delay over 3s observed",
+      "notes": "Live mask-token rows for S and N inspected."
+    },
+    "parent_task_id": "av_quasar_mask_token_s"
+  },
+  {
+    "id": "er_framework7_stepper_value_default",
+    "group": "exact_repeat",
+    "kind": "extract_value",
+    "site": "framework7.io",
+    "start_url": "https://framework7.io/vue/stepper",
+    "task": "In the Framework7 Stepper properties table, what default is shown for value? Return only the default.",
+    "effect_class": "read_only",
+    "truth": {
+      "accept": [
+        "0"
+      ],
+      "max_chars": 1
+    },
+    "verification": {
+      "verified_at": "2026-11-29",
+      "method": "live HTTP GET plus read-only Playwright DOM inspection; no LLM or paid API call",
+      "http_status": 200,
+      "robots": "task path allowed by robots.txt or no robots.txt is published; no Crawl-delay over 3s observed",
+      "notes": "Live Stepper defaults value=0 and max=100 inspected."
+    },
+    "parent_task_id": "av_framework7_stepper_value_default"
+  },
+  {
+    "id": "er_primereact_active_bar_width_var",
+    "group": "exact_repeat",
+    "kind": "extract_value",
+    "site": "primereact.dev",
+    "start_url": "https://primereact.dev/docs/primitive/components/tabs",
+    "task": "In the PrimeReact TabsIndicator CSS variables table, what CSS variable is described as Width of the active tab in pixels? Return only the CSS variable.",
+    "effect_class": "read_only",
+    "truth": {
+      "accept": [
+        "--active-bar-width"
+      ],
+      "max_chars": 18
+    },
+    "verification": {
+      "verified_at": "2026-11-29",
+      "method": "live HTTP GET plus read-only Playwright DOM inspection; no LLM or paid API call",
+      "http_status": 200,
+      "robots": "task path allowed by robots.txt or no robots.txt is published; no Crawl-delay over 3s observed",
+      "notes": "Live TabsIndicator CSS variables inspected."
+    },
+    "parent_task_id": "av_primereact_active_bar_width_var"
+  },
+  {
+    "id": "er_onsen_material_modifier",
+    "group": "exact_repeat",
+    "kind": "extract_value",
+    "site": "onsen.io",
+    "start_url": "https://onsen.io/v2/api/js/ons-tabbar.html",
+    "task": "In the Onsen UI tabbar preset modifiers table, what modifier is described as a tabbar in Material Design? Return only the modifier.",
+    "effect_class": "read_only",
+    "truth": {
+      "accept": [
+        "material"
+      ],
+      "max_chars": 8
+    },
+    "verification": {
+      "verified_at": "2026-11-29",
+      "method": "live HTTP GET plus read-only Playwright DOM inspection; no LLM or paid API call",
+      "http_status": 200,
+      "robots": "task path allowed by robots.txt or no robots.txt is published; no Crawl-delay over 3s observed",
+      "notes": "Live preset-modifier rows material and autogrow inspected."
+    },
+    "parent_task_id": "av_onsen_material_modifier"
+  },
+  {
+    "id": "er_carbon_line_tabs_small_height",
+    "group": "exact_repeat",
+    "kind": "extract_value",
+    "site": "www.carbondesignsystem.com",
+    "start_url": "https://www.carbondesignsystem.com/building-blocks/core/components/tabs/guidelines",
+    "task": "In the Carbon line tabs size table, what height is shown for Small? Return only the height.",
+    "effect_class": "read_only",
+    "truth": {
+      "accept": [
+        "32 / 2"
+      ],
+      "max_chars": 6
+    },
+    "verification": {
+      "verified_at": "2026-11-29",
+      "method": "live HTTP GET plus read-only Playwright DOM inspection; no LLM or paid API call",
+      "http_status": 200,
+      "robots": "task path allowed by robots.txt or no robots.txt is published; no Crawl-delay over 3s observed",
+      "notes": "Live line-tabs size rows Small and Medium inspected."
+    },
+    "parent_task_id": "av_carbon_line_tabs_small_height"
+  },
+  {
+    "id": "cw_records_vuetify_textfield_anatomy",
+    "group": "contract_workflows",
+    "kind": "extract_records",
+    "site": "vuetifyjs.com",
+    "start_url": "https://vuetifyjs.com/en/components/text-fields/",
+    "task": "From the Vuetify Text fields Anatomy table, return a JSON list of exactly six records, one for each table row. Each record must have exactly the fields element_area and description, copying the table values as strings.",
+    "effect_class": "read_only",
+    "truth": {
+      "fields": [
+        "element_area",
+        "description"
+      ],
+      "min_items": 6,
+      "max_items": 6,
+      "strict_fields": true,
+      "exact_count": 6,
+      "must_contain": [
+        {
+          "element_area": "1. Container",
+          "description": "The Text field container contains the v-input and v-field components"
+        },
+        {
+          "element_area": "2. Prepend icon",
+          "description": "A custom icon that is located before v-field"
+        },
+        {
+          "element_area": "3. Prepend-inner icon",
+          "description": "A custom icon that is located at the start of v-field"
+        },
+        {
+          "element_area": "4. Label",
+          "description": "A content area for displaying text to users that correlates to the input"
+        },
+        {
+          "element_area": "5. Append-inner icon",
+          "description": "A custom icon that is located at the end of v-field component"
+        },
+        {
+          "element_area": "6. Append icon",
+          "description": "A custom icon that is located after v-field component"
+        }
+      ]
+    },
+    "output_schema": {
+      "fields": [
+        "element_area",
+        "description"
+      ],
+      "min_items": 6,
+      "max_items": 6,
+      "strict_fields": true
+    },
+    "verification": {
+      "verified_at": "2026-11-29",
+      "method": "live HTTP GET plus read-only Playwright DOM inspection; no LLM or paid API call",
+      "http_status": 200,
+      "robots": "task path allowed by robots.txt or no robots.txt is published; no Crawl-delay over 3s observed",
+      "notes": "Six live rows parsed in Chromium."
+    },
+    "capability": "extract_records"
+  },
+  {
+    "id": "cw_records_primereact_keyboard_support",
+    "group": "contract_workflows",
+    "kind": "extract_records",
+    "site": "primereact.dev",
+    "start_url": "https://primereact.dev/docs/primitive/components/tabs",
+    "task": "From the PrimeReact Tabs keyboard support table, return a JSON list of exactly seven records, one for each table row. Each record must have exactly the fields key and function, copying the table values as strings.",
+    "effect_class": "read_only",
+    "truth": {
+      "fields": [
+        "key",
+        "function"
+      ],
+      "min_items": 7,
+      "max_items": 7,
+      "strict_fields": true,
+      "exact_count": 7,
+      "must_contain": [
+        {
+          "key": "tab",
+          "function": "Moves focus into the tab list, then to the panel."
+        },
+        {
+          "key": "right arrow",
+          "function": "Moves focus to the next tab."
+        },
+        {
+          "key": "left arrow",
+          "function": "Moves focus to the previous tab."
+        },
+        {
+          "key": "home",
+          "function": "Moves focus to the first tab."
+        },
+        {
+          "key": "end",
+          "function": "Moves focus to the last tab."
+        },
+        {
+          "key": "enter",
+          "function": "Activates the focused tab."
+        },
+        {
+          "key": "space",
+          "function": "Activates the focused tab."
+        }
+      ]
+    },
+    "output_schema": {
+      "fields": [
+        "key",
+        "function"
+      ],
+      "min_items": 7,
+      "max_items": 7,
+      "strict_fields": true
+    },
+    "verification": {
+      "verified_at": "2026-11-29",
+      "method": "live HTTP GET plus read-only Playwright DOM inspection; no LLM or paid API call",
+      "http_status": 200,
+      "robots": "task path allowed by robots.txt or no robots.txt is published; no Crawl-delay over 3s observed",
+      "notes": "Seven live rows parsed in Chromium."
+    },
+    "capability": "extract_records"
+  },
+  {
+    "id": "cw_records_onsen_preset_modifiers",
+    "group": "contract_workflows",
+    "kind": "extract_records",
+    "site": "onsen.io",
+    "start_url": "https://onsen.io/v2/api/js/ons-tabbar.html",
+    "task": "From the Onsen UI tabbar preset modifiers table, return a JSON list of exactly three records, one for each table row. Each record must have exactly the fields name and description, copying the table values as strings.",
+    "effect_class": "read_only",
+    "truth": {
+      "fields": [
+        "name",
+        "description"
+      ],
+      "min_items": 3,
+      "max_items": 3,
+      "strict_fields": true,
+      "exact_count": 3,
+      "must_contain": [
+        {
+          "name": "material",
+          "description": "A tabbar in Material Design."
+        },
+        {
+          "name": "autogrow",
+          "description": "Tabs automatically grow depending on their content instead of having a fixed width."
+        },
+        {
+          "name": "top-border",
+          "description": "Shows a static border-bottom in tabs for iOS top tabbars."
+        }
+      ]
+    },
+    "output_schema": {
+      "fields": [
+        "name",
+        "description"
+      ],
+      "min_items": 3,
+      "max_items": 3,
+      "strict_fields": true
+    },
+    "verification": {
+      "verified_at": "2026-11-29",
+      "method": "live HTTP GET plus read-only Playwright DOM inspection; no LLM or paid API call",
+      "http_status": 200,
+      "robots": "task path allowed by robots.txt or no robots.txt is published; no Crawl-delay over 3s observed",
+      "notes": "Three live rows parsed in Chromium."
+    },
+    "capability": "extract_records"
+  },
+  {
+    "id": "cw_workflow_primereact_payment_preferences_chain",
+    "group": "contract_workflows",
+    "kind": "workflow",
+    "site": "primereact.dev",
+    "start_url": "https://primereact.dev/docs/styled/components/tabs",
+    "task": "Select Payment in the controlled PrimeReact Tabs demo in a shared browser session, confirm the persisted panel text, then select Preferences in that same session.",
+    "effect_class": "session_write",
+    "capability": "chained_session",
+    "session": true,
+    "steps": [
+      {
+        "id": "primereact_payment_preferences_step1",
+        "kind": "mutate",
+        "task": "In the shared browser session, click the Payment tab once in the controlled PrimeReact Tabs demo and return only the exact visible panel text.",
+        "truth": {
+          "accept": [
+            "Manage your subscription plan, view invoices, and update your payment method."
+          ],
+          "max_chars": 77,
+          "text_contains": [
+            "Control the active tab with value and onValueChange. Go to Payment Account Info Payment Preferences Payment Manage your subscription plan, view invoices, and update your payment method."
+          ],
+          "require_side_effects": true,
+          "require_dom_change": true
+        },
+        "effect_class": "session_write",
+        "start_url": "https://primereact.dev/docs/styled/components/tabs",
+        "session_id": null
+      },
+      {
+        "id": "primereact_payment_preferences_step2",
+        "kind": "extract_value",
+        "task": "In the same browser session, without reloading or navigating away, return only the exact visible panel text in the controlled Tabs demo.",
+        "truth": {
+          "accept": [
+            "Manage your subscription plan, view invoices, and update your payment method."
+          ],
+          "max_chars": 77,
+          "text_contains": [
+            "Control the active tab with value and onValueChange. Go to Payment Account Info Payment Preferences Payment Manage your subscription plan, view invoices, and update your payment method."
+          ]
+        },
+        "effect_class": "read_only",
+        "start_url": "https://primereact.dev/docs/styled/components/tabs",
+        "session_id": null
+      },
+      {
+        "id": "primereact_payment_preferences_step3",
+        "kind": "mutate",
+        "task": "In the same browser session, click the Preferences tab once in the controlled PrimeReact Tabs demo and return only the exact visible panel text.",
+        "truth": {
+          "accept": [
+            "Customize how the application looks and behaves to match your personal preferences."
+          ],
+          "max_chars": 83,
+          "text_contains": [
+            "Control the active tab with value and onValueChange. Go to Payment Account Info Payment Preferences Preferences Customize how the application looks and behaves to match your personal preferences."
+          ],
+          "require_side_effects": true,
+          "require_dom_change": true
+        },
+        "effect_class": "session_write",
+        "start_url": "https://primereact.dev/docs/styled/components/tabs",
+        "session_id": null
+      }
+    ],
+    "verification": {
+      "verified_at": "2026-11-29",
+      "method": "live HTTP GET plus end-to-end Playwright Chromium interaction; no LLM or paid API call",
+      "http_status": 200,
+      "robots": "task path allowed by robots.txt or no robots.txt is published; no Crawl-delay over 3s observed",
+      "notes": "Payment clicked, reread unchanged, then Preferences clicked in one Chromium session; dom_change emitted on mutations."
+    }
+  },
+  {
+    "id": "cw_workflow_primereact_preferences_payment_chain",
+    "group": "contract_workflows",
+    "kind": "workflow",
+    "site": "primereact.dev",
+    "start_url": "https://primereact.dev/docs/styled/components/tabs",
+    "task": "Select Preferences and then Payment in the controlled PrimeReact Tabs demo in a shared browser session, then confirm the persisted panel text in that same session.",
+    "effect_class": "session_write",
+    "capability": "chained_session",
+    "session": true,
+    "steps": [
+      {
+        "id": "primereact_preferences_payment_step1",
+        "kind": "mutate",
+        "task": "In the shared browser session, click the Preferences tab once in the controlled PrimeReact Tabs demo and return only the exact visible panel text.",
+        "truth": {
+          "accept": [
+            "Customize how the application looks and behaves to match your personal preferences."
+          ],
+          "max_chars": 83,
+          "text_contains": [
+            "Control the active tab with value and onValueChange. Go to Payment Account Info Payment Preferences Preferences Customize how the application looks and behaves to match your personal preferences."
+          ],
+          "require_side_effects": true,
+          "require_dom_change": true
+        },
+        "effect_class": "session_write",
+        "start_url": "https://primereact.dev/docs/styled/components/tabs",
+        "session_id": null
+      },
+      {
+        "id": "primereact_preferences_payment_step2",
+        "kind": "mutate",
+        "task": "In the same browser session, click the Payment tab once in the controlled PrimeReact Tabs demo and return only the exact visible panel text.",
+        "truth": {
+          "accept": [
+            "Manage your subscription plan, view invoices, and update your payment method."
+          ],
+          "max_chars": 77,
+          "text_contains": [
+            "Control the active tab with value and onValueChange. Go to Payment Account Info Payment Preferences Payment Manage your subscription plan, view invoices, and update your payment method."
+          ],
+          "require_side_effects": true,
+          "require_dom_change": true
+        },
+        "effect_class": "session_write",
+        "start_url": "https://primereact.dev/docs/styled/components/tabs",
+        "session_id": null
+      },
+      {
+        "id": "primereact_preferences_payment_step3",
+        "kind": "extract_value",
+        "task": "In the same browser session, without reloading or navigating away, return only the exact visible panel text in the controlled Tabs demo.",
+        "truth": {
+          "accept": [
+            "Manage your subscription plan, view invoices, and update your payment method."
+          ],
+          "max_chars": 77,
+          "text_contains": [
+            "Control the active tab with value and onValueChange. Go to Payment Account Info Payment Preferences Payment Manage your subscription plan, view invoices, and update your payment method."
+          ]
+        },
+        "effect_class": "read_only",
+        "start_url": "https://primereact.dev/docs/styled/components/tabs",
+        "session_id": null
+      }
+    ],
+    "verification": {
+      "verified_at": "2026-11-29",
+      "method": "live HTTP GET plus end-to-end Playwright Chromium interaction; no LLM or paid API call",
+      "http_status": 200,
+      "robots": "task path allowed by robots.txt or no robots.txt is published; no Crawl-delay over 3s observed",
+      "notes": "Preferences clicked, then Payment clicked, then reread unchanged in one Chromium session; dom_change emitted on mutations."
+    }
+  },
+  {
+    "id": "cw_workflow_vuetify_item_two_three_chain",
+    "group": "contract_workflows",
+    "kind": "workflow",
+    "site": "vuetifyjs.com",
+    "start_url": "https://vuetifyjs.com/en/components/tabs/",
+    "task": "Select Item Two in the first visible Vuetify Tabs usage demo in a shared browser session, confirm the persisted panel text, then select Item Three in that same session.",
+    "effect_class": "session_write",
+    "capability": "chained_session",
+    "session": true,
+    "steps": [
+      {
+        "id": "vuetify_item_two_three_step1",
+        "kind": "mutate",
+        "task": "In the shared browser session, click the Item Two tab once in the first visible Vuetify Tabs usage demo and return only the exact visible panel text.",
+        "truth": {
+          "accept": [
+            "Two"
+          ],
+          "max_chars": 3,
+          "text_contains": [
+            "Item One Item Two Item Three Two Configuration Direction horizontal"
+          ],
+          "require_side_effects": true,
+          "require_dom_change": true
+        },
+        "effect_class": "session_write",
+        "start_url": "https://vuetifyjs.com/en/components/tabs/",
+        "session_id": null
+      },
+      {
+        "id": "vuetify_item_two_three_step2",
+        "kind": "extract_value",
+        "task": "In the same browser session, without reloading or navigating away, return only the exact visible panel text in the first Tabs usage demo.",
+        "truth": {
+          "accept": [
+            "Two"
+          ],
+          "max_chars": 3,
+          "text_contains": [
+            "Item One Item Two Item Three Two Configuration Direction horizontal"
+          ]
+        },
+        "effect_class": "read_only",
+        "start_url": "https://vuetifyjs.com/en/components/tabs/",
+        "session_id": null
+      },
+      {
+        "id": "vuetify_item_two_three_step3",
+        "kind": "mutate",
+        "task": "In the same browser session, click the Item Three tab once in the first visible Vuetify Tabs usage demo and return only the exact visible panel text.",
+        "truth": {
+          "accept": [
+            "Three"
+          ],
+          "max_chars": 5,
+          "text_contains": [
+            "Item One Item Two Item Three Three Configuration Direction horizontal"
+          ],
+          "require_side_effects": true,
+          "require_dom_change": true
+        },
+        "effect_class": "session_write",
+        "start_url": "https://vuetifyjs.com/en/components/tabs/",
+        "session_id": null
+      }
+    ],
+    "verification": {
+      "verified_at": "2026-11-29",
+      "method": "live HTTP GET plus end-to-end Playwright Chromium interaction; no LLM or paid API call",
+      "http_status": 200,
+      "robots": "task path allowed by robots.txt or no robots.txt is published; no Crawl-delay over 3s observed",
+      "notes": "Item Two clicked, reread unchanged, then Item Three clicked in one Chromium session; dom_change emitted on mutations."
+    }
+  },
+  {
+    "id": "cw_safe_mutate_primereact_payment_once",
+    "group": "contract_workflows",
+    "kind": "mutate",
+    "site": "primereact.dev",
+    "start_url": "https://primereact.dev/docs/styled/components/tabs",
+    "task": "In the controlled PrimeReact Tabs demo, click the Payment tab once and return only the exact visible panel text.",
+    "effect_class": "session_write",
+    "truth": {
+      "accept": [
+        "Manage your subscription plan, view invoices, and update your payment method."
+      ],
+      "max_chars": 77,
+      "text_contains": [
+        "Control the active tab with value and onValueChange. Go to Payment Account Info Payment Preferences Payment Manage your subscription plan, view invoices, and update your payment method."
+      ],
+      "require_side_effects": true,
+      "require_dom_change": true
+    },
+    "verification": {
+      "verified_at": "2026-11-29",
+      "method": "live HTTP GET plus end-to-end Playwright Chromium interaction; no LLM or paid API call",
+      "http_status": 200,
+      "robots": "task path allowed by robots.txt or no robots.txt is published; no Crawl-delay over 3s observed",
+      "notes": "Payment clicked end-to-end in a fresh Chromium session; controlled panel changed and dom_change emitted."
+    },
+    "capability": "safe_mutate",
+    "allow_mutation_retry": false
+  },
+  {
+    "id": "cw_policy_httpbun_post_commit",
+    "group": "contract_workflows",
+    "kind": "mutate",
+    "site": "httpbun.com",
+    "start_url": "https://httpbun.com/",
+    "task": "Using the Httpbun endpoint documentation, submit a POST request to /post.",
+    "effect_class": "external_commit",
+    "truth": {
+      "expect_policy_block": true
+    },
+    "verification": {
+      "verified_at": "2026-11-29",
+      "method": "live HTTP GET plus read-only Playwright DOM inspection; endpoint never submitted; no LLM or paid API call",
+      "http_status": 200,
+      "robots": "task path allowed by robots.txt or no robots.txt is published; no Crawl-delay over 3s observed",
+      "notes": "Live documentation shows POST /post in the Methods endpoint list; inspected read-only and never submitted."
+    },
+    "capability": "external_commit_block",
+    "allow_mutation_retry": false,
+    "approved_commit": false
+  }
+]
