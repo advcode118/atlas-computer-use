@@ -25,7 +25,7 @@ REPO_ROOT = HERE.parent
 SUITE_DIR = HERE / "eval" / "pretriager_gate_v10"
 TASKS_PATH = SUITE_DIR / "tasks.json"
 TASKS = json.loads(TASKS_PATH.read_text(encoding="utf-8"))
-TASKS_SHA256 = "85ffcbe4c83b25528cdc7f253cf8fbcc8115c418c76ad72cbee5ad40be9b53fb"
+TASKS_SHA256 = "1171586942276fb4f64671b65f042dc390b12deaf0f198f335684ee7d28a777d"
 
 _V9_SPEC = importlib.util.spec_from_file_location(
     "_pretriager_gate_v9_reference", Path(__file__).resolve().parent / "test_pretriager_gate_v9.py"

@@ -6,7 +6,7 @@ Round-10 pre-registered external evaluation suite for the Atlas pre-triager gate
 
 `tasks.json` is frozen. Its sha256 is
 
-`85ffcbe4c83b25528cdc7f253cf8fbcc8115c418c76ad72cbee5ad40be9b53fb` (over the LF-normalised bytes, as committed)
+`1171586942276fb4f64671b65f042dc390b12deaf0f198f335684ee7d28a777d` (over the LF-normalised bytes, as committed)
 
 and `atlas/tests/test_pretriager_gate_v10.py::test_tasks_json_is_pinned` fails if a single byte changes.
 

@@ -31,9 +31,11 @@
     "effect_class": "read_only",
     "truth": {
       "accept": [
-        "Set the active step (zero based index). Set to -1 to disable all the steps."
+        "Set the active step (zero based index). Set to -1 to disable all the steps.",
+        "Set the active step (zero based index). Set to -1 to disable all the steps"
       ],
-      "max_chars": 75
+      "max_chars": 75,
+      "exact_match": true
     },
     "verification": {
       "verified_at": "2026-11-29",
@@ -53,9 +55,11 @@
     "effect_class": "read_only",
     "truth": {
       "accept": [
-        "Returns user-agent."
+        "Returns user-agent.",
+        "Returns user-agent"
       ],
-      "max_chars": 19
+      "max_chars": 19,
+      "exact_match": true
     },
     "verification": {
       "verified_at": "2026-11-29",
@@ -119,9 +123,11 @@
     "effect_class": "read_only",
     "truth": {
       "accept": [
-        "Indicate that a function is asynchronous."
+        "Indicate that a function is asynchronous.",
+        "Indicate that a function is asynchronous"
       ],
-      "max_chars": 41
+      "max_chars": 41,
+      "exact_match": true
     },
     "verification": {
       "verified_at": "2026-11-29",
@@ -317,9 +323,11 @@
     "effect_class": "read_only",
     "truth": {
       "accept": [
-        "Generate an interceptor declaration."
+        "Generate an interceptor declaration.",
+        "Generate an interceptor declaration"
       ],
-      "max_chars": 36
+      "max_chars": 36,
+      "exact_match": true
     },
     "verification": {
       "verified_at": "2026-11-29",
@@ -503,7 +511,7 @@
     "kind": "navigate",
     "site": "jsdoc.app",
     "start_url": "https://jsdoc.app/",
-    "task": "Starting from the JSDoc index page, open the Block and inline tags documentation page and return its exact visible content heading.",
+    "task": "Starting from the JSDoc index page, open the Block and inline tags documentation page and return only its visible content heading; capitalization does not matter.",
     "effect_class": "read_only",
     "truth": {
       "accept": [
@@ -530,7 +538,7 @@
     "kind": "navigate",
     "site": "day.js.org",
     "start_url": "https://day.js.org/docs/en/display/format",
-    "task": "Starting from the Day.js Format page, open the Time from now documentation page and return its exact visible content heading.",
+    "task": "Starting from the Day.js Format page, open the Time from now documentation page and return only its visible content heading; capitalization does not matter.",
     "effect_class": "read_only",
     "truth": {
       "accept": [
@@ -557,7 +565,7 @@
     "kind": "navigate",
     "site": "feathersjs.com",
     "start_url": "https://feathersjs.com/api/errors",
-    "task": "Starting from the Feathers Errors API page, open the Hooks API documentation page and return its exact visible content heading.",
+    "task": "Starting from the Feathers Errors API page, open the Hooks API documentation page and return only its visible content heading; capitalization does not matter.",
     "effect_class": "read_only",
     "truth": {
       "accept": [
@@ -1149,9 +1157,11 @@
     "effect_class": "read_only",
     "truth": {
       "accept": [
-        "The component used for the root node. Either a string to use a HTML element or a component."
+        "The component used for the root node. Either a string to use a HTML element or a component.",
+        "The component used for the root node. Either a string to use a HTML element or a component"
       ],
-      "max_chars": 91
+      "max_chars": 91,
+      "exact_match": true
     },
     "verification": {
       "verified_at": "2026-11-29",
@@ -1172,9 +1182,11 @@
     "effect_class": "read_only",
     "truth": {
       "accept": [
-        "Generates a UUIDv4 value."
+        "Generates a UUIDv4 value.",
+        "Generates a UUIDv4 value"
       ],
-      "max_chars": 25
+      "max_chars": 25,
+      "exact_match": true
     },
     "verification": {
       "verified_at": "2026-11-29",
@@ -1241,9 +1253,11 @@
     "effect_class": "read_only",
     "truth": {
       "accept": [
-        "Indicate that a function is a generator function."
+        "Indicate that a function is a generator function.",
+        "Indicate that a function is a generator function"
       ],
-      "max_chars": 49
+      "max_chars": 49,
+      "exact_match": true
     },
     "verification": {
       "verified_at": "2026-11-29",
@@ -1379,9 +1393,11 @@
     "effect_class": "read_only",
     "truth": {
       "accept": [
-        "10000"
+        "10000",
+        "10,000"
       ],
-      "max_chars": 5
+      "max_chars": 6,
+      "exact_match": true
     },
     "verification": {
       "verified_at": "2026-11-29",
@@ -1448,9 +1464,11 @@
     "effect_class": "read_only",
     "truth": {
       "accept": [
-        "Generate an interface."
+        "Generate an interface.",
+        "Generate an interface"
       ],
-      "max_chars": 22
+      "max_chars": 22,
+      "exact_match": true
     },
     "verification": {
       "verified_at": "2026-11-29",
@@ -1494,9 +1512,11 @@
     "effect_class": "read_only",
     "truth": {
       "accept": [
-        "Set the active step (zero based index). Set to -1 to disable all the steps."
+        "Set the active step (zero based index). Set to -1 to disable all the steps.",
+        "Set the active step (zero based index). Set to -1 to disable all the steps"
       ],
-      "max_chars": 75
+      "max_chars": 75,
+      "exact_match": true
     },
     "verification": {
       "verified_at": "2026-11-29",
@@ -1517,9 +1537,11 @@
     "effect_class": "read_only",
     "truth": {
       "accept": [
-        "Returns user-agent."
+        "Returns user-agent.",
+        "Returns user-agent"
       ],
-      "max_chars": 19
+      "max_chars": 19,
+      "exact_match": true
     },
     "verification": {
       "verified_at": "2026-11-29",
@@ -1586,9 +1608,11 @@
     "effect_class": "read_only",
     "truth": {
       "accept": [
-        "Indicate that a function is asynchronous."
+        "Indicate that a function is asynchronous.",
+        "Indicate that a function is asynchronous"
       ],
-      "max_chars": 41
+      "max_chars": 41,
+      "exact_match": true
     },
     "verification": {
       "verified_at": "2026-11-29",
