@@ -1,6 +1,7 @@
 """Audit completeness across attempts: a lost request log stays lost after a later repair (fail closed)."""
 from concurrent.futures import Future
 
+import httpx
 import pytest
 
 from atlas import contract, store
@@ -119,18 +120,55 @@ def test_started_speculative_run_without_a_log_is_lost(monkeypatch, tmp_path):
     _assert_fail_closed(out, receipt_from_solve(TASK, out))
 
 
-def test_compiled_replay_contributes_its_gets(monkeypatch):
-    cx = {"url": f"https://{SITE}/total", "hops": [f"https://{SITE}/search?q=total"], "uses": 0}
+def _http_world(monkeypatch, handler, cx):
+    """Real compiled.replay over an httpx MockTransport: the audit sees what was actually put on the wire."""
     monkeypatch.setattr(sg, "exact_binding_sha", lambda ix: "sha")
     monkeypatch.setattr(store, "compiled_for", lambda *a, **kw: cx)
     monkeypatch.setattr(sg.compiled, "WIDE_ON", lambda: True)
-    monkeypatch.setattr(sg.compiled, "replay", lambda entry: {"answer": None, "error": "selector matched 0 elements"})
+    monkeypatch.setattr(sg.compiled, "_TRANSPORT", httpx.MockTransport(handler))
     seen = []
     out = {"errors": []}
     got = sg._http_replay(TASK, SITE, {}, {"answer_sig": {}}, out, lambda *a: None, audit=seen.append)
+    return got, out, seen
+
+
+def _html(body: str) -> httpx.Response:
+    return httpx.Response(200, html=f"<html><body>{body}</body></html>")
+
+
+def test_compiled_replay_audits_redirect_hops_it_actually_sent(monkeypatch):
+    search, moved, final = (f"https://{SITE}/search?q=total", f"https://{SITE}/results?q=total",
+                            f"https://{SITE}/total")
+    pages = {search: httpx.Response(302, headers={"location": moved}),
+             moved: _html(f'<a href="{final}">total</a>'),
+             final: httpx.Response(404, text="gone")}  # not HTML: the replay reads no answer
+    cx = {"url": final, "hops": [search], "uses": 0}
+    got, out, seen = _http_world(monkeypatch, lambda req: pages[str(req.url)], cx)
     assert got is None and out["errors"][0].startswith("http replay refused")  # refused: the browser path follows
-    assert seen and seen[0]["requests"] == [["GET", f"https://{SITE}/search?q=total", True, False],
-                                            ["GET", f"https://{SITE}/total", True, False]]
+    assert seen and seen[0]["requests"] == [["GET", search, True, False], ["GET", moved, True, False],
+                                            ["GET", final, True, False]]
+
+
+def test_compiled_replay_failure_does_not_invent_unreached_hops(monkeypatch):
+    search, final = f"https://{SITE}/search?q=total", f"https://{SITE}/total"
+
+    def handler(req):
+        raise httpx.ConnectError("refused", request=req)
+    cx = {"url": final, "hops": [search], "uses": 0}
+    got, out, seen = _http_world(monkeypatch, handler, cx)
+    assert got is None and "fetch: ConnectError" in out["errors"][0]
+    # The failed send to the first hop is recorded; the final page was never reached, so it is not.
+    assert seen[0]["requests"] == [["GET", search, True, False]]
+
+
+def test_compiled_replay_without_a_log_leaves_the_audit_incomplete(monkeypatch):
+    cx = {"url": f"https://{SITE}/total", "uses": 0}
+    monkeypatch.setattr(sg, "exact_binding_sha", lambda ix: "sha")
+    monkeypatch.setattr(store, "compiled_for", lambda *a, **kw: cx)
+    monkeypatch.setattr(sg.compiled, "replay", lambda entry: {"answer": None, "error": "selector matched 0 elements"})
+    seen = []
+    sg._http_replay(TASK, SITE, {}, {"answer_sig": {}}, {"errors": []}, lambda *a: None, audit=seen.append)
+    assert "requests" not in seen[0]  # nothing synthesized from the configured URL
 
 
 def test_normal_two_attempt_log_is_complete(monkeypatch, tmp_path):

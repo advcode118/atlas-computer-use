@@ -27,6 +27,7 @@ ATLAS_HTTP_WIDE=1 (default off) adds two rules, each with the same replay checks
 from __future__ import annotations
 
 import ast
+import contextvars
 import json
 import os
 import re
@@ -274,11 +275,41 @@ def search_hop(code: str, requests, params: dict | None, final_url: str) -> tupl
     return hits[-1], "ok"
 
 
+class _Sends(list):
+    """URLs a replay's fetches actually put on the wire (each redirect hop is its own request)."""
+    observed = False  # set by the real fetch; a stand-in fetch (tests) that logs nothing counts as one GET
+
+
+_SEND_LOG: contextvars.ContextVar[_Sends | None] = contextvars.ContextVar("atlas_compiled_sends", default=None)
+_TRANSPORT: httpx.BaseTransport | None = None  # offline tests inject an httpx.MockTransport
+
+
 def fetch(url: str, timeout: float = 15.0) -> tuple[str, str, int]:
-    r = httpx.get(url, headers={"User-Agent": UA, "Accept-Language": "en-US,en;q=0.9"}, timeout=timeout,
-                  follow_redirects=True)
+    sends = _SEND_LOG.get()
+    if sends is not None:
+        sends.observed = True
+
+    def on_request(request: httpx.Request) -> None:  # runs for every request sent, redirect hops included
+        if sends is not None:
+            sends.append(str(request.url))
+
+    with httpx.Client(headers={"User-Agent": UA, "Accept-Language": "en-US,en;q=0.9"}, timeout=timeout,
+                      follow_redirects=True, transport=_TRANSPORT, event_hooks={"request": [on_request]}) as cl:
+        r = cl.get(url)
     ctype = r.headers.get("content-type", "")
     return (r.text if "html" in ctype else ""), str(r.url), r.status_code
+
+
+def _logged_fetch(url: str, requests: list) -> tuple[str, str, int]:
+    """fetch(url), appending each request it actually sent (incl. redirects and a send that then failed) to
+    requests as [method, url, main-frame nav, sends a slot value]. A fetch never reached logs nothing."""
+    sends = _Sends()
+    token = _SEND_LOG.set(sends)
+    try:
+        return fetch(url)
+    finally:
+        _SEND_LOG.reset(token)
+        requests.extend(["GET", u, True, False] for u in (sends if sends.observed else [url]))
 
 
 def _shape(ans: str) -> str:
@@ -382,21 +413,22 @@ def replay(entry: dict) -> dict:
     """Same result shape as a browser run (answer, final_url, final_text, error, run_s)."""
     t0 = time.perf_counter()
     visited = []
+    sent = []  # what this replay really sent, for the attempt audit (never the configured hops)
     if (entry.get("context") or entry.get("hops")) and not WIDE_ON():
         return {"answer": None, "error": "compiled by a wide rule while ATLAS_HTTP_WIDE=0", "run_s": 0.0,
-                "visited_urls": visited}
+                "visited_urls": visited, "requests": sent}
     try:
         for hop in entry.get("hops") or []:  # the search results must still link the final page
-            html, url, status = fetch(hop)
+            html, url, status = _logged_fetch(hop, sent)
             _append_visited(visited, url)
             if not html or not links_to(parse(html), url, entry["url"]):
                 return {"answer": None, "error": f"search hop no longer links the final page (status {status})",
-                        "run_s": round(time.perf_counter() - t0, 3), "visited_urls": visited}
-        html, url, status = fetch(entry["url"])
+                        "run_s": round(time.perf_counter() - t0, 3), "visited_urls": visited, "requests": sent}
+        html, url, status = _logged_fetch(entry["url"], sent)
         _finish_visited(visited, url)
     except Exception as e:  # noqa: BLE001
         return {"answer": None, "error": f"fetch: {type(e).__name__}", "run_s": round(time.perf_counter() - t0, 3),
-                "visited_urls": visited}
+                "visited_urls": visited, "requests": sent}
     root = parse(html) if html else None
     ans, hits = extract(root, entry) if root else (None, 0)
     title = next((norm(text_of(n)) for n in walk(root) if n.tag == "title"), "") if root else ""
@@ -406,7 +438,7 @@ def replay(entry: dict) -> dict:
             **({"full_text": around} if around else {}),
             "error": None if ans else f"selector matched {hits} {'pieces' if entry.get('context') else 'elements'} "
                                       f"(status {status})",
-            "run_s": round(time.perf_counter() - t0, 3), "http": True, "visited_urls": visited}
+            "run_s": round(time.perf_counter() - t0, 3), "http": True, "visited_urls": visited, "requests": sent}
 
 def same_answer(a, b) -> bool:
     return norm(str(a or "")).casefold() == norm(str(b or "")).casefold()

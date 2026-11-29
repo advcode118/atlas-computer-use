@@ -67,10 +67,11 @@ def test_verified_script_cache_is_tied_to_active_version(tmp_path, monkeypatch):
     script = tmp_path / "x.py"
     script.write_text("def run(page):\n    return 'x'\n", encoding="utf-8")
     store.save_verified_script("s.org", "Open  the Docs", str(script))
-    assert store.verified_script("s.org", "open the docs") is not None
+    assert store.verified_script("s.org", " Open  the Docs ") is not None  # only outer whitespace is stripped
+    assert store.verified_script("s.org", "open the docs") is None  # case / inner spaces are not an exact hit
     c.execute("UPDATE active SET version=4 WHERE site='s.org'")  # re-map / heal -> old scripts are not reused
     c.commit()
-    assert store.verified_script("s.org", "open the docs") is None
+    assert store.verified_script("s.org", "Open  the Docs") is None
 
 
 @pytest.mark.parametrize("code", [

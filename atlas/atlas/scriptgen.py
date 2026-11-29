@@ -26,6 +26,7 @@ from __future__ import annotations
 
 import ast
 import contextlib
+import contextvars
 import hashlib
 import json
 import os
@@ -1517,6 +1518,29 @@ def _contract_prompt(spec: contract.StepSpec, verifier: bool = False) -> str:
     return "\n" + "\n".join(lines) if lines else ""
 
 
+class LeafDeadline(Exception):
+    """The caller's run deadline passed: start no new model call or script run (solve_script abstains)."""
+
+
+# Absolute time.monotonic() deadline of the solve_script on this thread (None = unbounded).
+_LEAF_DEADLINE: contextvars.ContextVar[float | None] = contextvars.ContextVar("atlas_leaf_deadline", default=None)
+
+
+def _check_deadline(what: str) -> None:
+    deadline = _LEAF_DEADLINE.get()
+    if deadline is not None and time.monotonic() >= deadline:
+        raise LeafDeadline(f"deadline passed before {what}")
+
+
+def _llm(model: str, system: str, user: str, *, what: str, **kw) -> dict:
+    """llm.call that never starts past the leaf deadline and hands that deadline to the call's own retries."""
+    _check_deadline(what)
+    deadline = _LEAF_DEADLINE.get()
+    if deadline is not None:
+        kw["deadline"] = deadline  # only when set: keeps llm.call test doubles without a deadline kwarg working
+    return llm.call(model, system, user, **kw)
+
+
 def _verify(task: dict, res: dict, model: str, spend, out: dict, label: str) -> dict:
     """Verifier call(s) on a finished run; an unreadable verdict is asked again, never counted as a fail."""
     spec = contract.StepSpec.from_task(task)
@@ -1525,7 +1549,7 @@ def _verify(task: dict, res: dict, model: str, spend, out: dict, label: str) -> 
            + task_window(res, task["task"], 12000))
     vj = {}
     for _ in range(2):
-        v = llm.call(model, VERIFIER, vin, max_out=800, tag=f"verify:{task.get('id', '')}")
+        v = _llm(model, VERIFIER, vin, what="verify", max_out=800, tag=f"verify:{task.get('id', '')}")
         spend(v, "verify_llm")
         vj = v["json"] if isinstance(v["json"], dict) and v["json"].get("verdict") in ("pass", "fail") else {}
         if vj:
@@ -1559,7 +1583,7 @@ def verify_batch(items: list[tuple[dict, dict]], model: str, spend=None, limit: 
     body = "\n\n".join(f"=== Run {i} ===\nTask: {t['task']}\n" +
                        (f"Answer format: {t['answer_format']}\n" if t.get("answer_format") else "") +
                        observe_text(res, limit) for i, (t, res) in enumerate(items, 1))
-    r = llm.call(model, VERIFIER_BATCH, body, max_out=300 + 250 * len(items), tag=f"verify_batch:{len(items)}")
+    r = _llm(model, VERIFIER_BATCH, body, what="verify", max_out=300 + 250 * len(items), tag=f"verify_batch:{len(items)}")
     if spend:
         spend(r, "verify_llm")
     got = (r["json"] or {}).get("runs") if isinstance(r["json"], dict) else None
@@ -1886,8 +1910,8 @@ def _listing(shapes: list[dict]) -> str:
 
 def _match(task: dict, shapes: list[dict], model: str, spend) -> tuple[dict | None, dict, str]:
     """One small call: which saved shape answers this task, with which slot values. Checked in code."""
-    r = llm.call(model, MATCHER, f"New task: {task['task']}\n\nSaved scripts:\n{_listing(shapes)}", max_out=600,
-                 tag=f"match:{task.get('id', '')}")
+    r = _llm(model, MATCHER, f"New task: {task['task']}\n\nSaved scripts:\n{_listing(shapes)}", what="match",
+             max_out=600, tag=f"match:{task.get('id', '')}")
     spend(r, "match_llm")
     return _check_match(task, shapes, r["json"] if isinstance(r["json"], dict) else {})
 
@@ -1905,8 +1929,8 @@ def match_batch(tasks: list[dict], shapes: list[dict], model: str, spend=None) -
     if not tasks:
         return []
     body = "\n".join(f"{i}. {t['task']}" for i, t in enumerate(tasks, 1))
-    r = llm.call(model, MATCHER_BATCH, f"New tasks:\n{body}\n\nSaved scripts:\n{_listing(shapes)}",
-                 max_out=300 + 250 * len(tasks), tag=f"match_batch:{tasks[0].get('site', '')}:{len(tasks)}")
+    r = _llm(model, MATCHER_BATCH, f"New tasks:\n{body}\n\nSaved scripts:\n{_listing(shapes)}", what="match",
+             max_out=300 + 250 * len(tasks), tag=f"match_batch:{tasks[0].get('site', '')}:{len(tasks)}")
     if spend:
         spend(r, "match_llm")
     ms = (r["json"] or {}).get("matches") if isinstance(r["json"], dict) else None
@@ -2071,10 +2095,8 @@ def _http_replay(task, site, m, ix, out, tick, spec: contract.StepSpec | None = 
     t = time.perf_counter()
     res = compiled.replay(cx)
     tick("http", t)
-    if not isinstance(res.get("requests"), list):
-        # The replay sends only GETs: its search hops, then the compiled page (none when a wide rule is off).
-        sent = [] if (cx.get("context") or cx.get("hops")) and not compiled.WIDE_ON() else             [*(cx.get("hops") or []), cx.get("url")]
-        res["requests"] = [["GET", u, True, False] for u in sent if isinstance(u, str) and u]
+    # compiled.replay logs what it actually sent (redirect hops and failed sends included, unreached hops not). A
+    # result without that log (a crash or a stand-in) leaves the audit incomplete instead of guessing the GETs.
     if audit is not None:
         audit(res)  # a refused replay's GETs stay in the step's audit when the browser path follows
     res["answer"] = clean_answer(res.get("answer"))
@@ -2200,10 +2222,10 @@ def patch_repair(task: dict, site: str, m: dict | None, entry: dict, params: dic
     except drift.PatchError as e:
         errs.append(f"patch: {e}")
         return None
-    r = llm.call(model, PATCHER,
-                 f"Task: {task['task']}\n\nScript steps:\n{steps}\n\nReplay failure: {why}\n\n"
-                 f"What it saw at the end:\n{observe_text(res, 3000)}",
-                 max_out=2500, tag=f"patch:{task.get('id', '')}")
+    r = _llm(model, PATCHER,
+             f"Task: {task['task']}\n\nScript steps:\n{steps}\n\nReplay failure: {why}\n\n"
+             f"What it saw at the end:\n{observe_text(res, 3000)}",
+             what="repair", max_out=2500, tag=f"patch:{task.get('id', '')}")
     spend(r, "patch_llm")
     j = r["json"] if isinstance(r["json"], dict) else {}
     edits = j.get("edits")
@@ -2269,9 +2291,32 @@ DIVERSE = ("\n\nYou are one of two writers working on this task at the same time
 
 
 def solve_script(task: dict, model: str, max_writes: int = 3, verify_model: str | None = None, reuse: bool = False,
-                 legacy: bool = True) -> dict:
+                 legacy: bool = True, deadline: float | None = None) -> dict:
     """reuse=True: exact repeat (0 calls) -> same shape (match + verify) -> write. legacy=False skips scripts saved
-    before shapes existed (keyed by task text only). out["timing_s"] has seconds per phase."""
+    before shapes existed (keyed by task text only). out["timing_s"] has seconds per phase.
+
+    deadline: optional absolute time.monotonic() value. No write, repair, verify or match call and no new script run
+    starts after it; the step then abstains (out["deadline_expired"], the reason in out["errors"]). A call already in
+    flight gets the same deadline for its own retries."""
+    box: dict = {}
+    token = _LEAF_DEADLINE.set(deadline)
+    try:
+        return _solve_script(task, model, max_writes, verify_model, reuse, legacy, box)
+    except LeafDeadline as e:
+        if "out" not in box:
+            raise
+        out = box["out"]
+        out["deadline_expired"] = True
+        out["errors"].append(f"leaf {e}; abstaining")
+        if not out["verified"]:
+            out["answer"] = None
+        return box["done"]()
+    finally:
+        _LEAF_DEADLINE.reset(token)
+
+
+def _solve_script(task: dict, model: str, max_writes: int, verify_model: str | None, reuse: bool, legacy: bool,
+                  box: dict) -> dict:
     t0 = time.perf_counter()
     spec = contract.StepSpec.from_task(task)
     is_mutating = spec.effect_class != "read_only" or spec.task_kind == "mutate"
@@ -2349,6 +2394,8 @@ def solve_script(task: dict, model: str, max_writes: int = 3, verify_model: str 
         pending_runs.clear()
 
     def run(path, params=None, fut=None):
+        if fut is None:
+            _check_deadline("a script run")  # a speculative run already started; waiting for it starts nothing
         t = time.perf_counter()
         settle_pending(keep=fut)
         if mutation_no_retry:
@@ -2398,6 +2445,7 @@ def solve_script(task: dict, model: str, max_writes: int = 3, verify_model: str 
                                                        and not k.endswith("_bg")), 3)
         return out
 
+    box.update(out=out, done=done)
     policy_err = contract.check_policy(spec)
     if policy_err is not None:
         out["blocked_policy"] = True
@@ -2598,7 +2646,7 @@ def solve_script(task: dict, model: str, max_writes: int = 3, verify_model: str 
         return ctx_box[0]
 
     def write_call(extra: str = "", tag: str = ""):
-        return llm.call(model, WRITER, write_ctx() + extra, max_out=3000, tag=f"script:{task.get('id', '')}{tag}")
+        return _llm(model, WRITER, write_ctx() + extra, what="write", max_out=3000, tag=f"script:{task.get('id', '')}{tag}")
 
     feedback = ""
     spec_write: Future | None = None
@@ -2869,6 +2917,7 @@ def solve_script(task: dict, model: str, max_writes: int = 3, verify_model: str 
         from . import escalation, look
 
         settle_pending()
+        _check_deadline("the look fallback")  # its navigator calls the model directly
         since = time.perf_counter()
         started_at = datetime.now(timezone.utc).isoformat()
         previous_calls = out["llm_calls"]
@@ -3001,14 +3050,15 @@ def solve_script(task: dict, model: str, max_writes: int = 3, verify_model: str 
 
 def solve_step(spec: contract.StepSpec | dict, model: str, max_writes: int = 3,
                  verify_model: str | None = None, reuse: bool = True,
-                 legacy: bool = False) -> contract.ExecutionReceipt:
+                 legacy: bool = False, deadline: float | None = None) -> contract.ExecutionReceipt:
     """Solve a Step/Skill Contract step and return its typed execution receipt.
 
     solve_script remains the plain-task API; this wrapper only normalizes the contract, forwards the
-    same task dictionary, and maps the resulting run into an ExecutionReceipt.
+    same task dictionary, and maps the resulting run into an ExecutionReceipt. ``deadline`` (absolute
+    time.monotonic()) stops new model calls and script runs once passed; the receipt is then abstained.
     """
     spec = contract.StepSpec.from_task(spec)
     task_dict = spec.to_task_dict()
     out = solve_script(task_dict, model, max_writes=max_writes, verify_model=verify_model,
-                       reuse=reuse, legacy=legacy)
+                       reuse=reuse, legacy=legacy, deadline=deadline)
     return contract.receipt_from_solve(spec, out, site=site_of(task_dict))

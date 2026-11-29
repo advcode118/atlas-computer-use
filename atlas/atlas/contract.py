@@ -449,7 +449,9 @@ _NUMERIC_VALUE_RE = re.compile(
     r"\s*(?:[$£€¥]|USD|GBP|EUR)?\s*$",
     re.IGNORECASE,
 )
-_NUMBER_TOKEN_RE = re.compile(r"(?<![\d.,])[+-]?(?:\d{1,3}(?:,\d{3})+|\d+)(?:\.\d+)?(?![\d.,])")
+# A whole numeric token: never part of a longer number, but sentence punctuation around it ("costs £53.74.",
+# "1, 2 and 3") does not hide it. A "." or "," only extends a number when a digit follows (or precedes) it.
+_NUMBER_TOKEN_RE = re.compile(r"(?<!\d)(?<!\d[.,])[+-]?(?:\d{1,3}(?:,\d{3})+|\d+)(?:\.\d+)?(?!\d|[.,]\d)")
 
 
 def _parse_numeric_value(text: Any) -> tuple[Decimal, bool] | None:

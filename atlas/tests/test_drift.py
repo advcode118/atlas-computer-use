@@ -415,3 +415,55 @@ def test_scriptgen_indexes_with_the_verified_shape_identity(world, monkeypatch):
     assert calls
     assert calls[-1]["expected_code_sha"] == hashlib.sha256(row[0].encode("utf-8")).hexdigest()
     assert calls[-1]["expected_map_version"] == row[1] == 1
+
+
+def test_exact_repeat_end_to_end_is_zero_call_and_case_sensitive(world):
+    """Solve once (fake writer + verifier), then the identical text again: an exact hit with no model call.
+    A case-changed wording is never an exact hit (it may only go through shape reuse and its verifier)."""
+    first = sg.solve_script(world.task(EX), "fake", reuse=True)
+    assert first["verified"] and first["reuse"] is None and first["llm_calls"] >= 2
+    assert store.indexed_task(SITE, EX) is not None
+
+    calls_before = len(world.calls)
+    again = sg.solve_script(world.task(EX), "fake", reuse=True)
+    assert again["verified"] and again["reuse"] == "exact" and again["answer"] == "£47.82"
+    assert again["llm_calls"] == 0 and len(world.calls) == calls_before
+
+    assert store.indexed_task(SITE, EX.upper()) is None
+    variant = sg.solve_script(world.task(EX.upper()), "fake", reuse=True)
+    assert variant["reuse"] != "exact"
+
+
+# --- Leaf deadline: no new model call or script run starts after the caller's deadline ---------------------------
+
+def test_expired_deadline_starts_nothing_and_abstains(world):
+    receipt = sg.solve_step(world.task(EX), "fake", deadline=time.monotonic() - 1)
+    assert receipt.status == "abstained" and not receipt.verified and receipt.output is None
+    assert world.calls == [] and world.runs == []
+    assert any("deadline passed" in e for e in receipt.errors)
+
+
+def test_deadline_passing_during_the_write_stops_the_run_and_verify(world, monkeypatch):
+    seen = []
+    real_call = world.call
+
+    def slow_write(model, system, user, **kw):
+        seen.append(kw.get("deadline"))
+        got = real_call(model, system, user, **kw)
+        time.sleep(0.15)  # the write returns after the leaf deadline
+        return got
+    monkeypatch.setattr(sg.llm, "call", slow_write)
+    deadline = time.monotonic() + 0.1
+    out = sg.solve_script(world.task(EX), "fake", reuse=True, deadline=deadline)
+    assert world.calls == ["write"] and world.runs == []  # no script run, no verifier, no repair write
+    assert seen == [deadline]  # the in-flight call got the same deadline for its own retries
+    assert out["deadline_expired"] and not out["verified"] and out["answer"] is None
+    assert "leaf deadline passed before a script run; abstaining" in out["errors"]
+
+
+def test_no_deadline_keeps_llm_call_kwargs_unchanged(world, monkeypatch):
+    seen = []
+    real_call = world.call
+    monkeypatch.setattr(sg.llm, "call", lambda m, s, u, **kw: seen.append("deadline" in kw) or real_call(m, s, u, **kw))
+    out = sg.solve_script(world.task(EX), "fake", reuse=True)
+    assert out["verified"] and seen and not any(seen)
