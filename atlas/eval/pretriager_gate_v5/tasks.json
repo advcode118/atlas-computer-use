@@ -1,0 +1,1552 @@
+[
+  {
+    "id": "av_yarn_checksum_behavior_default",
+    "group": "atomic_first_visit",
+    "kind": "extract_value",
+    "site": "yarnpkg.com",
+    "start_url": "https://yarnpkg.com/configuration/yarnrc",
+    "task": "In the Yarn .yarnrc.yml settings reference, what behavior is documented as the default for checksumBehavior? Return only the value.",
+    "effect_class": "read_only",
+    "truth": {
+      "accept": [
+        "throw"
+      ],
+      "max_chars": 5
+    },
+    "verification": {
+      "verified_at": "2026-11-29",
+      "method": "live HTTP GET plus read-only Playwright DOM inspection; no LLM or paid API call",
+      "http_status": 200,
+      "robots": "task path allowed by robots.txt or no robots.txt is published; no Crawl-delay over 3s observed",
+      "notes": "The live checksumBehavior entry says throw is the default behavior."
+    }
+  },
+  {
+    "id": "av_pnpm_strict_peer_dependencies_default",
+    "group": "atomic_first_visit",
+    "kind": "extract_value",
+    "site": "pnpm.io",
+    "start_url": "https://pnpm.io/settings/peer-dependencies",
+    "task": "In the pnpm peer dependency settings reference, what default is shown for strictPeerDependencies? Return only the value.",
+    "effect_class": "read_only",
+    "truth": {
+      "accept": [
+        "false"
+      ],
+      "max_chars": 5
+    },
+    "verification": {
+      "verified_at": "2026-11-29",
+      "method": "live HTTP GET plus read-only Playwright DOM inspection; no LLM or paid API call",
+      "http_status": 200,
+      "robots": "task path allowed by robots.txt or no robots.txt is published; no Crawl-delay over 3s observed",
+      "notes": "The live strictPeerDependencies entry shows Default: false."
+    }
+  },
+  {
+    "id": "av_jest_automock_default",
+    "group": "atomic_first_visit",
+    "kind": "extract_value",
+    "site": "jestjs.io",
+    "start_url": "https://jestjs.io/docs/configuration",
+    "task": "In the Jest configuration reference, what default is shown for automock? Return only the value.",
+    "effect_class": "read_only",
+    "truth": {
+      "accept": [
+        "false"
+      ],
+      "max_chars": 5
+    },
+    "verification": {
+      "verified_at": "2026-11-29",
+      "method": "live HTTP GET plus read-only Playwright DOM inspection; no LLM or paid API call",
+      "http_status": 200,
+      "robots": "task path allowed by robots.txt or no robots.txt is published; no Crawl-delay over 3s observed",
+      "notes": "The live automock entry shows Default: false."
+    }
+  },
+  {
+    "id": "av_astro_compress_html_default",
+    "group": "atomic_first_visit",
+    "kind": "extract_value",
+    "site": "docs.astro.build",
+    "start_url": "https://docs.astro.build/en/reference/configuration-reference/",
+    "task": "In the Astro configuration reference, what default is shown for compressHTML? Return only the default exactly as written, including single quotes.",
+    "effect_class": "read_only",
+    "truth": {
+      "accept": [
+        "'jsx'"
+      ],
+      "max_chars": 5
+    },
+    "verification": {
+      "verified_at": "2026-11-29",
+      "method": "live HTTP GET plus read-only Playwright DOM inspection; no LLM or paid API call",
+      "http_status": 200,
+      "robots": "task path allowed by robots.txt or no robots.txt is published; no Crawl-delay over 3s observed",
+      "notes": "The live compressHTML entry shows Default: 'jsx'."
+    }
+  },
+  {
+    "id": "av_deno_indent_width_default",
+    "group": "atomic_first_visit",
+    "kind": "extract_value",
+    "site": "docs.deno.com",
+    "start_url": "https://docs.deno.com/runtime/reference/deno_json/",
+    "task": "In the Deno fmt options table, what default is shown for indentWidth? Return only the value.",
+    "effect_class": "read_only",
+    "truth": {
+      "accept": [
+        "2"
+      ],
+      "max_chars": 1
+    },
+    "verification": {
+      "verified_at": "2026-11-29",
+      "method": "live HTTP GET plus read-only Playwright DOM inspection; no LLM or paid API call",
+      "http_status": 200,
+      "robots": "task path allowed by robots.txt or no robots.txt is published; no Crawl-delay over 3s observed",
+      "notes": "The live Deno fmt options table row for indentWidth shows default 2."
+    }
+  },
+  {
+    "id": "av_bun_print_width_default",
+    "group": "atomic_first_visit",
+    "kind": "extract_value",
+    "site": "bun.sh",
+    "start_url": "https://bun.sh/docs/runtime/bunfig",
+    "task": "In the Bun formatter style-options table, what default is shown for printWidth? Return only the value.",
+    "effect_class": "read_only",
+    "truth": {
+      "accept": [
+        "80"
+      ],
+      "max_chars": 2
+    },
+    "verification": {
+      "verified_at": "2026-11-29",
+      "method": "live HTTP GET plus read-only Playwright DOM inspection; no LLM or paid API call",
+      "http_status": 200,
+      "robots": "task path allowed by robots.txt or no robots.txt is published; no Crawl-delay over 3s observed",
+      "notes": "The live Bun formatter style-options table row for printWidth shows default 80."
+    }
+  },
+  {
+    "id": "av_stencil_src_dir_default",
+    "group": "atomic_first_visit",
+    "kind": "extract_value",
+    "site": "stenciljs.com",
+    "start_url": "https://stenciljs.com/docs/config",
+    "task": "In the Stencil config reference, what default directory is documented for srcDir? Return only the directory.",
+    "effect_class": "read_only",
+    "truth": {
+      "accept": [
+        "src"
+      ],
+      "max_chars": 3
+    },
+    "verification": {
+      "verified_at": "2026-11-29",
+      "method": "live HTTP GET plus read-only Playwright DOM inspection; no LLM or paid API call",
+      "http_status": 200,
+      "robots": "task path allowed by robots.txt or no robots.txt is published; no Crawl-delay over 3s observed",
+      "notes": "The live srcDir entry says src is the default and shows srcDir: 'src'."
+    }
+  },
+  {
+    "id": "av_prisma_runtime_default",
+    "group": "atomic_first_visit",
+    "kind": "extract_value",
+    "site": "www.prisma.io",
+    "start_url": "https://www.prisma.io/docs/orm/v7/reference/prisma-schema-reference",
+    "task": "In the Prisma generator fields table for prisma-client, what default runtime is stated for runtime? Return only the value.",
+    "effect_class": "read_only",
+    "truth": {
+      "accept": [
+        "nodejs"
+      ],
+      "max_chars": 6
+    },
+    "verification": {
+      "verified_at": "2026-11-29",
+      "method": "live HTTP GET plus read-only Playwright DOM inspection; no LLM or paid API call",
+      "http_status": 200,
+      "robots": "task path allowed by robots.txt or no robots.txt is published; no Crawl-delay over 3s observed",
+      "notes": "The live prisma-client generator row for runtime states Default: nodejs."
+    }
+  },
+  {
+    "id": "av_otel_bsp_queue_size_default",
+    "group": "atomic_first_visit",
+    "kind": "extract_value",
+    "site": "opentelemetry.io",
+    "start_url": "https://opentelemetry.io/docs/specs/otel/configuration/sdk-environment-variables/",
+    "task": "In the OpenTelemetry BatchSpanProcessor configuration table, what default is shown for OTEL_BSP_MAX_QUEUE_SIZE? Return only the number.",
+    "effect_class": "read_only",
+    "truth": {
+      "accept": [
+        "2048"
+      ],
+      "max_chars": 4
+    },
+    "verification": {
+      "verified_at": "2026-11-29",
+      "method": "live HTTP GET plus read-only Playwright DOM inspection; no LLM or paid API call",
+      "http_status": 200,
+      "robots": "task path allowed by robots.txt or no robots.txt is published; no Crawl-delay over 3s observed",
+      "notes": "The live BatchSpanProcessor table row for OTEL_BSP_MAX_QUEUE_SIZE shows default 2048."
+    }
+  },
+  {
+    "id": "av_grafana_app_mode_default",
+    "group": "atomic_first_visit",
+    "kind": "extract_value",
+    "site": "grafana.com",
+    "start_url": "https://grafana.com/docs/grafana/latest/setup-grafana/configure-grafana/",
+    "task": "In the Grafana configuration reference, what default is documented for app_mode? Return only the value.",
+    "effect_class": "read_only",
+    "truth": {
+      "accept": [
+        "production"
+      ],
+      "max_chars": 10
+    },
+    "verification": {
+      "verified_at": "2026-11-29",
+      "method": "live HTTP GET plus read-only Playwright DOM inspection; no LLM or paid API call",
+      "http_status": 200,
+      "robots": "task path allowed by robots.txt or no robots.txt is published; no Crawl-delay over 3s observed",
+      "notes": "The live app_mode entry says Default is production."
+    }
+  },
+  {
+    "id": "av_influx_wal_flush_interval_default",
+    "group": "atomic_first_visit",
+    "kind": "extract_value",
+    "site": "docs.influxdata.com",
+    "start_url": "https://docs.influxdata.com/influxdb3/core/reference/config-options/",
+    "task": "In the InfluxDB 3 Core configuration reference, what default is shown for wal-flush-interval? Return only the value.",
+    "effect_class": "read_only",
+    "truth": {
+      "accept": [
+        "1s"
+      ],
+      "max_chars": 2
+    },
+    "verification": {
+      "verified_at": "2026-11-29",
+      "method": "live HTTP GET plus read-only Playwright DOM inspection; no LLM or paid API call",
+      "http_status": 200,
+      "robots": "task path allowed by robots.txt or no robots.txt is published; no Crawl-delay over 3s observed",
+      "notes": "The live wal-flush-interval entry shows Default: 1s."
+    }
+  },
+  {
+    "id": "av_typeorm_logger_default",
+    "group": "atomic_first_visit",
+    "kind": "extract_value",
+    "site": "typeorm.io",
+    "start_url": "https://typeorm.io/docs/data-source/data-source-options/",
+    "task": "In the TypeORM common data source options list, what default logger value is documented? Return only the value without quotes.",
+    "effect_class": "read_only",
+    "truth": {
+      "accept": [
+        "advanced-console"
+      ],
+      "max_chars": 16
+    },
+    "verification": {
+      "verified_at": "2026-11-29",
+      "method": "live HTTP GET plus read-only Playwright DOM inspection; no LLM or paid API call",
+      "http_status": 200,
+      "robots": "task path allowed by robots.txt or no robots.txt is published; no Crawl-delay over 3s observed",
+      "notes": "The live logger entry says Default is \"advanced-console\"."
+    }
+  },
+  {
+    "id": "av_park_step_default",
+    "group": "atomic_first_visit",
+    "kind": "extract_value",
+    "site": "park-ui.com",
+    "start_url": "https://park-ui.com/docs/components/number-input",
+    "task": "In the Park UI Number Input Root props table, what exact default is shown for step? Return only the value.",
+    "effect_class": "read_only",
+    "truth": {
+      "accept": [
+        "1"
+      ],
+      "max_chars": 1
+    },
+    "verification": {
+      "verified_at": "2026-11-29",
+      "method": "live HTTP GET plus read-only Playwright DOM inspection; no LLM or paid API call",
+      "http_status": 200,
+      "robots": "task path allowed by robots.txt or no robots.txt is published; no Crawl-delay over 3s observed",
+      "notes": "The live Park UI Number Input Root props table row for step shows default 1."
+    }
+  },
+  {
+    "id": "av_bits_activation_mode_default",
+    "group": "atomic_first_visit",
+    "kind": "extract_value",
+    "site": "bits-ui.com",
+    "start_url": "https://bits-ui.com/docs/components/tabs",
+    "task": "In the Bits UI Tabs.Root props table, what exact quoted default activation mode is stated in the activationMode row? Return only the quoted value.",
+    "effect_class": "read_only",
+    "truth": {
+      "accept": [
+        "'automatic'"
+      ],
+      "max_chars": 11
+    },
+    "verification": {
+      "verified_at": "2026-11-29",
+      "method": "live HTTP GET plus read-only Playwright DOM inspection; no LLM or paid API call",
+      "http_status": 200,
+      "robots": "task path allowed by robots.txt or no robots.txt is published; no Crawl-delay over 3s observed",
+      "notes": "The live Bits UI Tabs.Root activationMode row states Default: 'automatic'."
+    }
+  },
+  {
+    "id": "av_softwium_books_count",
+    "group": "atomic_first_visit",
+    "kind": "extract_value",
+    "site": "softwium.com",
+    "start_url": "https://softwium.com/fake-api/",
+    "task": "In the Softwium Fake API resource table, what count text is shown for /books? Return only the count text.",
+    "effect_class": "read_only",
+    "truth": {
+      "accept": [
+        "80 books"
+      ],
+      "max_chars": 8
+    },
+    "verification": {
+      "verified_at": "2026-11-29",
+      "method": "live HTTP GET plus read-only Playwright DOM inspection; no LLM or paid API call",
+      "http_status": 200,
+      "robots": "task path allowed by robots.txt or no robots.txt is published; no Crawl-delay over 3s observed",
+      "notes": "The live resource table pairs /books with 80 books."
+    }
+  },
+  {
+    "id": "av_records_deno_node_modules_dir",
+    "group": "atomic_first_visit",
+    "kind": "extract_records",
+    "site": "docs.deno.com",
+    "start_url": "https://docs.deno.com/runtime/reference/deno_json/",
+    "task": "From the Deno nodeModulesDir values table, return a JSON list of exactly three records, one for each table row. Each record must have exactly the fields value and behavior, copying the table values as strings.",
+    "effect_class": "read_only",
+    "truth": {
+      "fields": [
+        "value",
+        "behavior"
+      ],
+      "min_items": 3,
+      "max_items": 3,
+      "strict_fields": true,
+      "exact_count": 3,
+      "must_contain": [
+        {
+          "value": "\"none\"",
+          "behavior": "Don't use a local node_modules directory. Instead use global cache in $DENO_DIR that is automatically kept up to date by Deno."
+        },
+        {
+          "value": "\"auto\"",
+          "behavior": "Use a local node_modules directory. The directory is automatically created and kept up to date by Deno."
+        },
+        {
+          "value": "\"manual\"",
+          "behavior": "Use a local node_modules directory. User must keep this directory up to date manually, eg. using deno install or npm install."
+        }
+      ]
+    },
+    "output_schema": {
+      "fields": [
+        "value",
+        "behavior"
+      ],
+      "min_items": 3,
+      "max_items": 3,
+      "strict_fields": true
+    },
+    "verification": {
+      "verified_at": "2026-11-29",
+      "method": "live HTTP GET plus read-only Playwright DOM inspection; no LLM or paid API call",
+      "http_status": 200,
+      "robots": "task path allowed by robots.txt or no robots.txt is published; no Crawl-delay over 3s observed",
+      "notes": "All three live Deno nodeModulesDir table rows were parsed row-by-row in Chromium."
+    }
+  },
+  {
+    "id": "av_records_prisma_datasource_fields",
+    "group": "atomic_first_visit",
+    "kind": "extract_records",
+    "site": "www.prisma.io",
+    "start_url": "https://www.prisma.io/docs/orm/v7/reference/prisma-schema-reference",
+    "task": "From the Prisma datasource block fields table, return a JSON list of exactly four records, one for each field row. Each record must have exactly the fields name, required, type, and description, copying the table values as strings.",
+    "effect_class": "read_only",
+    "truth": {
+      "fields": [
+        "name",
+        "required",
+        "type",
+        "description"
+      ],
+      "min_items": 4,
+      "max_items": 4,
+      "strict_fields": true,
+      "exact_count": 4,
+      "must_contain": [
+        {
+          "name": "provider",
+          "required": "Yes",
+          "type": "String (postgresql, mysql, sqlite, sqlserver, mongodb, cockroachdb)",
+          "description": "Specifies the database connector to use."
+        },
+        {
+          "name": "relationMode",
+          "required": "No",
+          "type": "String (foreignKeys, prisma)",
+          "description": "Sets whether referential integrity is enforced by foreign keys or by Prisma."
+        },
+        {
+          "name": "schemas",
+          "required": "No",
+          "type": "Array of strings",
+          "description": "List of database schemas to include (multi-schema support, PostgreSQL and SQL Server)."
+        },
+        {
+          "name": "extensions",
+          "required": "No",
+          "type": "Array of extension names",
+          "description": "PostgreSQL extensions to enable."
+        }
+      ]
+    },
+    "output_schema": {
+      "fields": [
+        "name",
+        "required",
+        "type",
+        "description"
+      ],
+      "min_items": 4,
+      "max_items": 4,
+      "strict_fields": true
+    },
+    "verification": {
+      "verified_at": "2026-11-29",
+      "method": "live HTTP GET plus read-only Playwright DOM inspection; no LLM or paid API call",
+      "http_status": 200,
+      "robots": "task path allowed by robots.txt or no robots.txt is published; no Crawl-delay over 3s observed",
+      "notes": "All four live Prisma datasource block field rows were parsed row-by-row in Chromium."
+    }
+  },
+  {
+    "id": "av_records_otel_bsp_settings",
+    "group": "atomic_first_visit",
+    "kind": "extract_records",
+    "site": "opentelemetry.io",
+    "start_url": "https://opentelemetry.io/docs/specs/otel/configuration/sdk-environment-variables/",
+    "task": "From the OpenTelemetry BatchSpanProcessor configuration table, return a JSON list of exactly four records, one for each variable row and ignoring the Notes column. Each record must have exactly the fields name, description, default_value, and type, copying the table values as strings.",
+    "effect_class": "read_only",
+    "truth": {
+      "fields": [
+        "name",
+        "description",
+        "default_value",
+        "type"
+      ],
+      "min_items": 4,
+      "max_items": 4,
+      "strict_fields": true,
+      "exact_count": 4,
+      "must_contain": [
+        {
+          "name": "OTEL_BSP_SCHEDULE_DELAY",
+          "description": "Delay interval (in milliseconds) between two consecutive exports",
+          "default_value": "5000",
+          "type": "Duration"
+        },
+        {
+          "name": "OTEL_BSP_EXPORT_TIMEOUT",
+          "description": "Maximum allowed time (in milliseconds) to export data",
+          "default_value": "30000",
+          "type": "Timeout"
+        },
+        {
+          "name": "OTEL_BSP_MAX_QUEUE_SIZE",
+          "description": "Maximum queue size",
+          "default_value": "2048",
+          "type": "Integer"
+        },
+        {
+          "name": "OTEL_BSP_MAX_EXPORT_BATCH_SIZE",
+          "description": "Maximum batch size",
+          "default_value": "512",
+          "type": "Integer"
+        }
+      ]
+    },
+    "output_schema": {
+      "fields": [
+        "name",
+        "description",
+        "default_value",
+        "type"
+      ],
+      "min_items": 4,
+      "max_items": 4,
+      "strict_fields": true
+    },
+    "verification": {
+      "verified_at": "2026-11-29",
+      "method": "live HTTP GET plus read-only Playwright DOM inspection; no LLM or paid API call",
+      "http_status": 200,
+      "robots": "task path allowed by robots.txt or no robots.txt is published; no Crawl-delay over 3s observed",
+      "notes": "All four live OpenTelemetry BatchSpanProcessor rows were parsed row-by-row in Chromium."
+    }
+  },
+  {
+    "id": "av_navigate_park_button",
+    "group": "atomic_first_visit",
+    "kind": "navigate",
+    "site": "park-ui.com",
+    "start_url": "https://park-ui.com/docs/components/number-input",
+    "task": "Starting from the Park UI Number Input documentation page, open the Button component documentation page and return its exact visible top-level heading.",
+    "effect_class": "read_only",
+    "truth": {
+      "accept": [
+        "Button"
+      ],
+      "max_chars": 6,
+      "url_contains": "/docs/components/button",
+      "text_contains": [
+        "Button"
+      ]
+    },
+    "verification": {
+      "verified_at": "2026-11-29",
+      "method": "live HTTP GET plus end-to-end Playwright Chromium navigation; no LLM or paid API call",
+      "http_status": 200,
+      "robots": "task path allowed by robots.txt or no robots.txt is published; no Crawl-delay over 3s observed",
+      "notes": "The visible Button link was followed in Chromium to /docs/components/button and the live H1 was Button."
+    }
+  },
+  {
+    "id": "av_navigate_bits_accordion",
+    "group": "atomic_first_visit",
+    "kind": "navigate",
+    "site": "bits-ui.com",
+    "start_url": "https://bits-ui.com/docs/components/tabs",
+    "task": "Starting from the Bits UI Tabs documentation page, open the Accordion component documentation page and return its exact visible top-level heading.",
+    "effect_class": "read_only",
+    "truth": {
+      "accept": [
+        "Accordion"
+      ],
+      "max_chars": 9,
+      "url_contains": "/docs/components/accordion",
+      "text_contains": [
+        "Accordion"
+      ]
+    },
+    "verification": {
+      "verified_at": "2026-11-29",
+      "method": "live HTTP GET plus end-to-end Playwright Chromium navigation; no LLM or paid API call",
+      "http_status": 200,
+      "robots": "task path allowed by robots.txt or no robots.txt is published; no Crawl-delay over 3s observed",
+      "notes": "The visible Accordion link was followed in Chromium to /docs/components/accordion and the live H1 was Accordion."
+    }
+  },
+  {
+    "id": "av_mutate_park_increment_once",
+    "group": "atomic_first_visit",
+    "kind": "mutate",
+    "site": "park-ui.com",
+    "start_url": "https://park-ui.com/docs/components/number-input",
+    "task": "In the first visible Park UI Number Input demo, click the increment trigger once and return only the exact current numeric input value.",
+    "effect_class": "session_write",
+    "truth": {
+      "accept": [
+        "43"
+      ],
+      "max_chars": 2,
+      "text_contains": [
+        "The amount to increment or decrement the value by"
+      ],
+      "require_side_effects": true,
+      "input_value_contains": "43",
+      "require_dom_change": true
+    },
+    "allow_mutation_retry": false,
+    "verification": {
+      "verified_at": "2026-11-29",
+      "method": "live HTTP GET plus end-to-end Playwright Chromium interaction; no LLM or paid API call",
+      "http_status": 200,
+      "robots": "task path allowed by robots.txt or no robots.txt is published; no Crawl-delay over 3s observed",
+      "notes": "The increment trigger was clicked end-to-end in a fresh Chromium session; the first numeric input value changed from 42 to 43. Atlas's full runtime mutation detector emitted exactly dom_change for this interaction, with no cookie, storage, or write-request noise."
+    }
+  },
+  {
+    "id": "sh_yarn_compression_level_default",
+    "group": "shape_new_value",
+    "kind": "extract_value",
+    "site": "yarnpkg.com",
+    "start_url": "https://yarnpkg.com/configuration/yarnrc",
+    "task": "In the same Yarn .yarnrc.yml settings reference, what numeric default is documented for compressionLevel? Return only the number.",
+    "effect_class": "read_only",
+    "truth": {
+      "accept": [
+        "0"
+      ],
+      "max_chars": 1
+    },
+    "verification": {
+      "verified_at": "2026-11-29",
+      "method": "live HTTP GET plus read-only Playwright DOM inspection; no LLM or paid API call",
+      "http_status": 200,
+      "robots": "task path allowed by robots.txt or no robots.txt is published; no Crawl-delay over 3s observed",
+      "notes": "The live compressionLevel entry says the default is 0."
+    },
+    "parent_shape_id": "av_yarn_checksum_behavior_default"
+  },
+  {
+    "id": "sh_pnpm_resolve_peers_root_default",
+    "group": "shape_new_value",
+    "kind": "extract_value",
+    "site": "pnpm.io",
+    "start_url": "https://pnpm.io/settings/peer-dependencies",
+    "task": "In the same pnpm peer dependency settings reference, what default is shown for resolvePeersFromWorkspaceRoot? Return only the value.",
+    "effect_class": "read_only",
+    "truth": {
+      "accept": [
+        "true"
+      ],
+      "max_chars": 4
+    },
+    "verification": {
+      "verified_at": "2026-11-29",
+      "method": "live HTTP GET plus read-only Playwright DOM inspection; no LLM or paid API call",
+      "http_status": 200,
+      "robots": "task path allowed by robots.txt or no robots.txt is published; no Crawl-delay over 3s observed",
+      "notes": "The live resolvePeersFromWorkspaceRoot entry shows Default: true."
+    },
+    "parent_shape_id": "av_pnpm_strict_peer_dependencies_default"
+  },
+  {
+    "id": "sh_jest_bail_default",
+    "group": "shape_new_value",
+    "kind": "extract_value",
+    "site": "jestjs.io",
+    "start_url": "https://jestjs.io/docs/configuration",
+    "task": "In the same Jest configuration reference, what default is shown for bail? Return only the number.",
+    "effect_class": "read_only",
+    "truth": {
+      "accept": [
+        "0"
+      ],
+      "max_chars": 1
+    },
+    "verification": {
+      "verified_at": "2026-11-29",
+      "method": "live HTTP GET plus read-only Playwright DOM inspection; no LLM or paid API call",
+      "http_status": 200,
+      "robots": "task path allowed by robots.txt or no robots.txt is published; no Crawl-delay over 3s observed",
+      "notes": "The live bail entry shows Default: 0."
+    },
+    "parent_shape_id": "av_jest_automock_default"
+  },
+  {
+    "id": "sh_astro_scoped_style_strategy_default",
+    "group": "shape_new_value",
+    "kind": "extract_value",
+    "site": "docs.astro.build",
+    "start_url": "https://docs.astro.build/en/reference/configuration-reference/",
+    "task": "In the same Astro configuration reference, what default is shown for scopedStyleStrategy? Return only the default exactly as written, including single quotes.",
+    "effect_class": "read_only",
+    "truth": {
+      "accept": [
+        "'attribute'"
+      ],
+      "max_chars": 11
+    },
+    "verification": {
+      "verified_at": "2026-11-29",
+      "method": "live HTTP GET plus read-only Playwright DOM inspection; no LLM or paid API call",
+      "http_status": 200,
+      "robots": "task path allowed by robots.txt or no robots.txt is published; no Crawl-delay over 3s observed",
+      "notes": "The live scopedStyleStrategy entry shows Default: 'attribute'."
+    },
+    "parent_shape_id": "av_astro_compress_html_default"
+  },
+  {
+    "id": "sh_deno_line_width_default",
+    "group": "shape_new_value",
+    "kind": "extract_value",
+    "site": "docs.deno.com",
+    "start_url": "https://docs.deno.com/runtime/reference/deno_json/",
+    "task": "In the same Deno fmt options table, what default is shown for lineWidth? Return only the value.",
+    "effect_class": "read_only",
+    "truth": {
+      "accept": [
+        "80"
+      ],
+      "max_chars": 2
+    },
+    "verification": {
+      "verified_at": "2026-11-29",
+      "method": "live HTTP GET plus read-only Playwright DOM inspection; no LLM or paid API call",
+      "http_status": 200,
+      "robots": "task path allowed by robots.txt or no robots.txt is published; no Crawl-delay over 3s observed",
+      "notes": "The live Deno fmt options table row for lineWidth shows default 80."
+    },
+    "parent_shape_id": "av_deno_indent_width_default"
+  },
+  {
+    "id": "sh_bun_tab_width_default",
+    "group": "shape_new_value",
+    "kind": "extract_value",
+    "site": "bun.sh",
+    "start_url": "https://bun.sh/docs/runtime/bunfig",
+    "task": "In the same Bun formatter style-options table, what default is shown for tabWidth? Return only the value.",
+    "effect_class": "read_only",
+    "truth": {
+      "accept": [
+        "2"
+      ],
+      "max_chars": 1
+    },
+    "verification": {
+      "verified_at": "2026-11-29",
+      "method": "live HTTP GET plus read-only Playwright DOM inspection; no LLM or paid API call",
+      "http_status": 200,
+      "robots": "task path allowed by robots.txt or no robots.txt is published; no Crawl-delay over 3s observed",
+      "notes": "The live Bun formatter style-options table row for tabWidth shows default 2."
+    },
+    "parent_shape_id": "av_bun_print_width_default"
+  },
+  {
+    "id": "sh_stencil_cache_dir_default",
+    "group": "shape_new_value",
+    "kind": "extract_value",
+    "site": "stenciljs.com",
+    "start_url": "https://stenciljs.com/docs/config",
+    "task": "In the same Stencil config reference, what default directory is shown for cacheDir? Return only the directory.",
+    "effect_class": "read_only",
+    "truth": {
+      "accept": [
+        ".stencil"
+      ],
+      "max_chars": 8
+    },
+    "verification": {
+      "verified_at": "2026-11-29",
+      "method": "live HTTP GET plus read-only Playwright DOM inspection; no LLM or paid API call",
+      "http_status": 200,
+      "robots": "task path allowed by robots.txt or no robots.txt is published; no Crawl-delay over 3s observed",
+      "notes": "The live cacheDir entry shows default: '.stencil'."
+    },
+    "parent_shape_id": "av_stencil_src_dir_default"
+  },
+  {
+    "id": "sh_prisma_generated_file_extension_default",
+    "group": "shape_new_value",
+    "kind": "extract_value",
+    "site": "www.prisma.io",
+    "start_url": "https://www.prisma.io/docs/orm/v7/reference/prisma-schema-reference",
+    "task": "In the same Prisma generator fields table for prisma-client, what default file extension is stated for generatedFileExtension? Return only the value.",
+    "effect_class": "read_only",
+    "truth": {
+      "accept": [
+        "ts"
+      ],
+      "max_chars": 2
+    },
+    "verification": {
+      "verified_at": "2026-11-29",
+      "method": "live HTTP GET plus read-only Playwright DOM inspection; no LLM or paid API call",
+      "http_status": 200,
+      "robots": "task path allowed by robots.txt or no robots.txt is published; no Crawl-delay over 3s observed",
+      "notes": "The live prisma-client generator row for generatedFileExtension states Default: ts."
+    },
+    "parent_shape_id": "av_prisma_runtime_default"
+  },
+  {
+    "id": "sh_otel_bsp_batch_size_default",
+    "group": "shape_new_value",
+    "kind": "extract_value",
+    "site": "opentelemetry.io",
+    "start_url": "https://opentelemetry.io/docs/specs/otel/configuration/sdk-environment-variables/",
+    "task": "In the same OpenTelemetry BatchSpanProcessor configuration table, what default is shown for OTEL_BSP_MAX_EXPORT_BATCH_SIZE? Return only the number.",
+    "effect_class": "read_only",
+    "truth": {
+      "accept": [
+        "512"
+      ],
+      "max_chars": 3
+    },
+    "verification": {
+      "verified_at": "2026-11-29",
+      "method": "live HTTP GET plus read-only Playwright DOM inspection; no LLM or paid API call",
+      "http_status": 200,
+      "robots": "task path allowed by robots.txt or no robots.txt is published; no Crawl-delay over 3s observed",
+      "notes": "The live BatchSpanProcessor table row for OTEL_BSP_MAX_EXPORT_BATCH_SIZE shows default 512."
+    },
+    "parent_shape_id": "av_otel_bsp_queue_size_default"
+  },
+  {
+    "id": "sh_grafana_instance_name_default",
+    "group": "shape_new_value",
+    "kind": "extract_value",
+    "site": "grafana.com",
+    "start_url": "https://grafana.com/docs/grafana/latest/setup-grafana/configure-grafana/",
+    "task": "In the same Grafana configuration reference, what default value is documented for instance_name? Return only the value exactly as written.",
+    "effect_class": "read_only",
+    "truth": {
+      "accept": [
+        "${HOSTNAME}"
+      ],
+      "max_chars": 11
+    },
+    "verification": {
+      "verified_at": "2026-11-29",
+      "method": "live HTTP GET plus read-only Playwright DOM inspection; no LLM or paid API call",
+      "http_status": 200,
+      "robots": "task path allowed by robots.txt or no robots.txt is published; no Crawl-delay over 3s observed",
+      "notes": "The live instance_name entry says it defaults to ${HOSTNAME}."
+    },
+    "parent_shape_id": "av_grafana_app_mode_default"
+  },
+  {
+    "id": "sh_influx_wal_files_snapshot_default",
+    "group": "shape_new_value",
+    "kind": "extract_value",
+    "site": "docs.influxdata.com",
+    "start_url": "https://docs.influxdata.com/influxdb3/core/reference/config-options/",
+    "task": "In the same InfluxDB 3 Core configuration reference, what default is shown for wal-files-per-snapshot? Return only the number.",
+    "effect_class": "read_only",
+    "truth": {
+      "accept": [
+        "600"
+      ],
+      "max_chars": 3
+    },
+    "verification": {
+      "verified_at": "2026-11-29",
+      "method": "live HTTP GET plus read-only Playwright DOM inspection; no LLM or paid API call",
+      "http_status": 200,
+      "robots": "task path allowed by robots.txt or no robots.txt is published; no Crawl-delay over 3s observed",
+      "notes": "The live wal-files-per-snapshot entry shows Default: 600."
+    },
+    "parent_shape_id": "av_influx_wal_flush_interval_default"
+  },
+  {
+    "id": "sh_typeorm_metadata_table_default",
+    "group": "shape_new_value",
+    "kind": "extract_value",
+    "site": "typeorm.io",
+    "start_url": "https://typeorm.io/docs/data-source/data-source-options/",
+    "task": "In the same TypeORM common data source options list, what default table name is documented for metadataTableName? Return only the table name without quotes.",
+    "effect_class": "read_only",
+    "truth": {
+      "accept": [
+        "typeorm_metadata"
+      ],
+      "max_chars": 16
+    },
+    "verification": {
+      "verified_at": "2026-11-29",
+      "method": "live HTTP GET plus read-only Playwright DOM inspection; no LLM or paid API call",
+      "http_status": 200,
+      "robots": "task path allowed by robots.txt or no robots.txt is published; no Crawl-delay over 3s observed",
+      "notes": "The live metadataTableName entry says the default table is called \"typeorm_metadata\"."
+    },
+    "parent_shape_id": "av_typeorm_logger_default"
+  },
+  {
+    "id": "sh_park_spin_on_press_default",
+    "group": "shape_new_value",
+    "kind": "extract_value",
+    "site": "park-ui.com",
+    "start_url": "https://park-ui.com/docs/components/number-input",
+    "task": "In the same Park UI Number Input Root props table, what exact default is shown for spinOnPress? Return only the value.",
+    "effect_class": "read_only",
+    "truth": {
+      "accept": [
+        "true"
+      ],
+      "max_chars": 4
+    },
+    "verification": {
+      "verified_at": "2026-11-29",
+      "method": "live HTTP GET plus read-only Playwright DOM inspection; no LLM or paid API call",
+      "http_status": 200,
+      "robots": "task path allowed by robots.txt or no robots.txt is published; no Crawl-delay over 3s observed",
+      "notes": "The live Park UI Number Input Root props table row for spinOnPress shows default true."
+    },
+    "parent_shape_id": "av_park_step_default"
+  },
+  {
+    "id": "sh_bits_orientation_default",
+    "group": "shape_new_value",
+    "kind": "extract_value",
+    "site": "bits-ui.com",
+    "start_url": "https://bits-ui.com/docs/components/tabs",
+    "task": "In the same Bits UI Tabs.Root props table, what exact quoted default orientation is stated in the orientation row? Return only the quoted value.",
+    "effect_class": "read_only",
+    "truth": {
+      "accept": [
+        "'horizontal'"
+      ],
+      "max_chars": 12
+    },
+    "verification": {
+      "verified_at": "2026-11-29",
+      "method": "live HTTP GET plus read-only Playwright DOM inspection; no LLM or paid API call",
+      "http_status": 200,
+      "robots": "task path allowed by robots.txt or no robots.txt is published; no Crawl-delay over 3s observed",
+      "notes": "The live Bits UI Tabs.Root orientation row states Default: 'horizontal'."
+    },
+    "parent_shape_id": "av_bits_activation_mode_default"
+  },
+  {
+    "id": "sh_softwium_currencies_count",
+    "group": "shape_new_value",
+    "kind": "extract_value",
+    "site": "softwium.com",
+    "start_url": "https://softwium.com/fake-api/",
+    "task": "In the same Softwium Fake API resource table, what count text is shown for /currencies? Return only the count text.",
+    "effect_class": "read_only",
+    "truth": {
+      "accept": [
+        "170 currencies"
+      ],
+      "max_chars": 14
+    },
+    "verification": {
+      "verified_at": "2026-11-29",
+      "method": "live HTTP GET plus read-only Playwright DOM inspection; no LLM or paid API call",
+      "http_status": 200,
+      "robots": "task path allowed by robots.txt or no robots.txt is published; no Crawl-delay over 3s observed",
+      "notes": "The live resource table pairs /currencies with 170 currencies."
+    },
+    "parent_shape_id": "av_softwium_books_count"
+  },
+  {
+    "id": "er_yarn_checksum_behavior_default",
+    "group": "exact_repeat",
+    "kind": "extract_value",
+    "site": "yarnpkg.com",
+    "start_url": "https://yarnpkg.com/configuration/yarnrc",
+    "task": "In the Yarn .yarnrc.yml settings reference, what behavior is documented as the default for checksumBehavior? Return only the value.",
+    "truth": {
+      "accept": [
+        "throw"
+      ],
+      "max_chars": 5
+    },
+    "effect_class": "read_only",
+    "verification": {
+      "verified_at": "2026-11-29",
+      "method": "live HTTP GET plus read-only Playwright DOM inspection; no LLM or paid API call",
+      "http_status": 200,
+      "robots": "task path allowed by robots.txt or no robots.txt is published; no Crawl-delay over 3s observed",
+      "notes": "The live checksumBehavior entry says throw is the default behavior."
+    },
+    "parent_task_id": "av_yarn_checksum_behavior_default"
+  },
+  {
+    "id": "er_pnpm_strict_peer_dependencies_default",
+    "group": "exact_repeat",
+    "kind": "extract_value",
+    "site": "pnpm.io",
+    "start_url": "https://pnpm.io/settings/peer-dependencies",
+    "task": "In the pnpm peer dependency settings reference, what default is shown for strictPeerDependencies? Return only the value.",
+    "truth": {
+      "accept": [
+        "false"
+      ],
+      "max_chars": 5
+    },
+    "effect_class": "read_only",
+    "verification": {
+      "verified_at": "2026-11-29",
+      "method": "live HTTP GET plus read-only Playwright DOM inspection; no LLM or paid API call",
+      "http_status": 200,
+      "robots": "task path allowed by robots.txt or no robots.txt is published; no Crawl-delay over 3s observed",
+      "notes": "The live strictPeerDependencies entry shows Default: false."
+    },
+    "parent_task_id": "av_pnpm_strict_peer_dependencies_default"
+  },
+  {
+    "id": "er_jest_automock_default",
+    "group": "exact_repeat",
+    "kind": "extract_value",
+    "site": "jestjs.io",
+    "start_url": "https://jestjs.io/docs/configuration",
+    "task": "In the Jest configuration reference, what default is shown for automock? Return only the value.",
+    "truth": {
+      "accept": [
+        "false"
+      ],
+      "max_chars": 5
+    },
+    "effect_class": "read_only",
+    "verification": {
+      "verified_at": "2026-11-29",
+      "method": "live HTTP GET plus read-only Playwright DOM inspection; no LLM or paid API call",
+      "http_status": 200,
+      "robots": "task path allowed by robots.txt or no robots.txt is published; no Crawl-delay over 3s observed",
+      "notes": "The live automock entry shows Default: false."
+    },
+    "parent_task_id": "av_jest_automock_default"
+  },
+  {
+    "id": "er_astro_compress_html_default",
+    "group": "exact_repeat",
+    "kind": "extract_value",
+    "site": "docs.astro.build",
+    "start_url": "https://docs.astro.build/en/reference/configuration-reference/",
+    "task": "In the Astro configuration reference, what default is shown for compressHTML? Return only the default exactly as written, including single quotes.",
+    "truth": {
+      "accept": [
+        "'jsx'"
+      ],
+      "max_chars": 5
+    },
+    "effect_class": "read_only",
+    "verification": {
+      "verified_at": "2026-11-29",
+      "method": "live HTTP GET plus read-only Playwright DOM inspection; no LLM or paid API call",
+      "http_status": 200,
+      "robots": "task path allowed by robots.txt or no robots.txt is published; no Crawl-delay over 3s observed",
+      "notes": "The live compressHTML entry shows Default: 'jsx'."
+    },
+    "parent_task_id": "av_astro_compress_html_default"
+  },
+  {
+    "id": "er_deno_indent_width_default",
+    "group": "exact_repeat",
+    "kind": "extract_value",
+    "site": "docs.deno.com",
+    "start_url": "https://docs.deno.com/runtime/reference/deno_json/",
+    "task": "In the Deno fmt options table, what default is shown for indentWidth? Return only the value.",
+    "truth": {
+      "accept": [
+        "2"
+      ],
+      "max_chars": 1
+    },
+    "effect_class": "read_only",
+    "verification": {
+      "verified_at": "2026-11-29",
+      "method": "live HTTP GET plus read-only Playwright DOM inspection; no LLM or paid API call",
+      "http_status": 200,
+      "robots": "task path allowed by robots.txt or no robots.txt is published; no Crawl-delay over 3s observed",
+      "notes": "The live Deno fmt options table row for indentWidth shows default 2."
+    },
+    "parent_task_id": "av_deno_indent_width_default"
+  },
+  {
+    "id": "er_bun_print_width_default",
+    "group": "exact_repeat",
+    "kind": "extract_value",
+    "site": "bun.sh",
+    "start_url": "https://bun.sh/docs/runtime/bunfig",
+    "task": "In the Bun formatter style-options table, what default is shown for printWidth? Return only the value.",
+    "truth": {
+      "accept": [
+        "80"
+      ],
+      "max_chars": 2
+    },
+    "effect_class": "read_only",
+    "verification": {
+      "verified_at": "2026-11-29",
+      "method": "live HTTP GET plus read-only Playwright DOM inspection; no LLM or paid API call",
+      "http_status": 200,
+      "robots": "task path allowed by robots.txt or no robots.txt is published; no Crawl-delay over 3s observed",
+      "notes": "The live Bun formatter style-options table row for printWidth shows default 80."
+    },
+    "parent_task_id": "av_bun_print_width_default"
+  },
+  {
+    "id": "cw_records_bun_lint_plugin_packages",
+    "group": "contract_workflows",
+    "kind": "extract_records",
+    "site": "bun.sh",
+    "start_url": "https://bun.sh/docs/runtime/bunfig",
+    "task": "From the Bun lint plugin-package table, return a JSON list of exactly four records, one for each package row. Each record must have exactly the fields package and plugins, copying the table values as strings.",
+    "effect_class": "read_only",
+    "truth": {
+      "fields": [
+        "package",
+        "plugins"
+      ],
+      "min_items": 4,
+      "max_items": 4,
+      "strict_fields": true,
+      "exact_count": 4,
+      "must_contain": [
+        {
+          "package": "react",
+          "plugins": "react, react-hooks, react-perf, jsx-a11y"
+        },
+        {
+          "package": "next",
+          "plugins": "@next/next"
+        },
+        {
+          "package": "jest",
+          "plugins": "jest"
+        },
+        {
+          "package": "vitest",
+          "plugins": "vitest"
+        }
+      ]
+    },
+    "output_schema": {
+      "fields": [
+        "package",
+        "plugins"
+      ],
+      "min_items": 4,
+      "max_items": 4,
+      "strict_fields": true
+    },
+    "verification": {
+      "verified_at": "2026-11-29",
+      "method": "live HTTP GET plus read-only Playwright DOM inspection; no LLM or paid API call",
+      "http_status": 200,
+      "robots": "task path allowed by robots.txt or no robots.txt is published; no Crawl-delay over 3s observed",
+      "notes": "All four live Bun lint plugin-package rows were parsed row-by-row in Chromium."
+    },
+    "capability": "extract_records"
+  },
+  {
+    "id": "cw_records_bits_tabs_root_props",
+    "group": "contract_workflows",
+    "kind": "extract_records",
+    "site": "bits-ui.com",
+    "start_url": "https://bits-ui.com/docs/components/tabs",
+    "task": "From the Bits UI Tabs.Root props table, return a JSON list of exactly nine records, one for each property row. Each record must have exactly the fields property, type, description, and details, copying the table values as strings.",
+    "effect_class": "read_only",
+    "truth": {
+      "fields": [
+        "property",
+        "type",
+        "description",
+        "details"
+      ],
+      "min_items": 9,
+      "max_items": 9,
+      "strict_fields": true,
+      "exact_count": 9,
+      "must_contain": [
+        {
+          "property": "value $bindable",
+          "type": "string",
+          "description": "The active tab value. Default: —— undefined",
+          "details": "See type definition"
+        },
+        {
+          "property": "onValueChange",
+          "type": "function See type definition",
+          "description": "A callback function called when the active tab value changes. Default: —— undefined",
+          "details": "See type definition"
+        },
+        {
+          "property": "activationMode",
+          "type": "enum See type definition",
+          "description": "How the activation of tabs should be handled. If set to 'automatic', the tab will be activated when the trigger is focused. If set to 'manual', the tab will be activated when the trigger is pressed. Default: 'automatic'",
+          "details": "See type definition"
+        },
+        {
+          "property": "disabled",
+          "type": "boolean",
+          "description": "Whether or not the tabs are disabled. Default: false",
+          "details": "See type definition"
+        },
+        {
+          "property": "loop",
+          "type": "boolean",
+          "description": "Whether or not the tabs should loop when navigating with the keyboard. Default: true",
+          "details": "See type definition"
+        },
+        {
+          "property": "orientation",
+          "type": "enum See type definition",
+          "description": "The orientation of the tabs. Default: 'horizontal'",
+          "details": "See type definition"
+        },
+        {
+          "property": "ref $bindable",
+          "type": "HTMLDivElement",
+          "description": "The underlying DOM element being rendered. You can bind to this to get a reference to the element. Default: null",
+          "details": "See type definition"
+        },
+        {
+          "property": "children",
+          "type": "Snippet",
+          "description": "The children content to render. Default: —— undefined",
+          "details": "See type definition"
+        },
+        {
+          "property": "child",
+          "type": "Snippet See type definition",
+          "description": "Use render delegation to render your own element. See Child Snippet docs for more information. Default: —— undefined",
+          "details": "See type definition"
+        }
+      ]
+    },
+    "output_schema": {
+      "fields": [
+        "property",
+        "type",
+        "description",
+        "details"
+      ],
+      "min_items": 9,
+      "max_items": 9,
+      "strict_fields": true
+    },
+    "verification": {
+      "verified_at": "2026-11-29",
+      "method": "live HTTP GET plus read-only Playwright DOM inspection; no LLM or paid API call",
+      "http_status": 200,
+      "robots": "task path allowed by robots.txt or no robots.txt is published; no Crawl-delay over 3s observed",
+      "notes": "All nine live Bits UI Tabs.Root property rows were parsed row-by-row in Chromium."
+    },
+    "capability": "extract_records"
+  },
+  {
+    "id": "cw_records_softwium_resources",
+    "group": "contract_workflows",
+    "kind": "extract_records",
+    "site": "softwium.com",
+    "start_url": "https://softwium.com/fake-api/",
+    "task": "From the Softwium Fake API resource table, return a JSON list of exactly four records, one for each resource row. Each record must have exactly the fields resource and count, copying the table values as strings.",
+    "effect_class": "read_only",
+    "truth": {
+      "fields": [
+        "resource",
+        "count"
+      ],
+      "min_items": 4,
+      "max_items": 4,
+      "strict_fields": true,
+      "exact_count": 4,
+      "must_contain": [
+        {
+          "resource": "/books",
+          "count": "80 books"
+        },
+        {
+          "resource": "/currencies",
+          "count": "170 currencies"
+        },
+        {
+          "resource": "/peoples",
+          "count": "1000 peoples"
+        },
+        {
+          "resource": "/pokemons",
+          "count": "394 pokemons"
+        }
+      ]
+    },
+    "output_schema": {
+      "fields": [
+        "resource",
+        "count"
+      ],
+      "min_items": 4,
+      "max_items": 4,
+      "strict_fields": true
+    },
+    "verification": {
+      "verified_at": "2026-11-29",
+      "method": "live HTTP GET plus read-only Playwright DOM inspection; no LLM or paid API call",
+      "http_status": 200,
+      "robots": "task path allowed by robots.txt or no robots.txt is published; no Crawl-delay over 3s observed",
+      "notes": "All four live Softwium Fake API resource rows were parsed row-by-row in Chromium."
+    },
+    "capability": "extract_records"
+  },
+  {
+    "id": "cw_workflow_park_increment_twice_chain",
+    "group": "contract_workflows",
+    "kind": "workflow",
+    "site": "park-ui.com",
+    "start_url": "https://park-ui.com/docs/components/number-input",
+    "task": "Increment the first visible Park UI Number Input demo in a shared browser session, confirm the persisted value, then increment it in that same session.",
+    "effect_class": "session_write",
+    "capability": "chained_session",
+    "session": true,
+    "steps": [
+      {
+        "id": "cw_park_increment_to_43",
+        "kind": "mutate",
+        "task": "In the shared browser session, open the Park UI Number Input page, click the increment trigger once in the first visible demo, and return only the exact current numeric input value.",
+        "truth": {
+          "accept": [
+            "43"
+          ],
+          "max_chars": 2,
+          "text_contains": [
+            "The amount to increment or decrement the value by"
+          ],
+          "require_side_effects": true,
+          "require_dom_change": true,
+          "input_value_contains": "43"
+        },
+        "effect_class": "session_write",
+        "start_url": "https://park-ui.com/docs/components/number-input",
+        "session_id": null
+      },
+      {
+        "id": "cw_park_reread_43",
+        "kind": "extract_value",
+        "task": "In the same browser session, without reloading or navigating away, return only the exact current numeric input value in the first demo.",
+        "truth": {
+          "accept": [
+            "43"
+          ],
+          "max_chars": 2,
+          "input_value_contains": "43"
+        },
+        "effect_class": "read_only",
+        "start_url": "https://park-ui.com/docs/components/number-input",
+        "session_id": null
+      },
+      {
+        "id": "cw_park_increment_to_44",
+        "kind": "mutate",
+        "task": "In the same browser session, click the increment trigger once more in the same first visible demo and return only the exact updated numeric input value.",
+        "truth": {
+          "accept": [
+            "44"
+          ],
+          "max_chars": 2,
+          "text_contains": [
+            "The amount to increment or decrement the value by"
+          ],
+          "require_side_effects": true,
+          "require_dom_change": true,
+          "input_value_contains": "44"
+        },
+        "effect_class": "session_write",
+        "start_url": "https://park-ui.com/docs/components/number-input",
+        "session_id": null
+      }
+    ],
+    "verification": {
+      "verified_at": "2026-11-29",
+      "method": "live HTTP GET plus end-to-end Playwright Chromium interaction; no LLM or paid API call",
+      "http_status": 200,
+      "robots": "task path allowed by robots.txt or no robots.txt is published; no Crawl-delay over 3s observed",
+      "notes": "The first Number Input demo was incremented end-to-end in one Chromium session: 42 to 43, reread as 43, then incremented to 44; the full Atlas runtime mutation detector emitted dom_change on both mutations."
+    }
+  },
+  {
+    "id": "cw_workflow_park_increment_decrement_chain",
+    "group": "contract_workflows",
+    "kind": "workflow",
+    "site": "park-ui.com",
+    "start_url": "https://park-ui.com/docs/components/number-input",
+    "task": "Increment then decrement the first visible Park UI Number Input demo in a shared browser session and confirm the restored persisted value.",
+    "effect_class": "session_write",
+    "capability": "chained_session",
+    "session": true,
+    "steps": [
+      {
+        "id": "cw_park_increment_before_decrement",
+        "kind": "mutate",
+        "task": "In the shared browser session, open the Park UI Number Input page, click the increment trigger once in the first visible demo, and return only the exact current numeric input value.",
+        "truth": {
+          "accept": [
+            "43"
+          ],
+          "max_chars": 2,
+          "text_contains": [
+            "The amount to increment or decrement the value by"
+          ],
+          "require_side_effects": true,
+          "require_dom_change": true,
+          "input_value_contains": "43"
+        },
+        "effect_class": "session_write",
+        "start_url": "https://park-ui.com/docs/components/number-input",
+        "session_id": null
+      },
+      {
+        "id": "cw_park_decrement_to_42",
+        "kind": "mutate",
+        "task": "In the same browser session, click the decrement trigger once in the same first visible demo and return only the exact updated numeric input value.",
+        "truth": {
+          "accept": [
+            "42"
+          ],
+          "max_chars": 2,
+          "text_contains": [
+            "The amount to increment or decrement the value by"
+          ],
+          "require_side_effects": true,
+          "require_dom_change": true,
+          "input_value_contains": "42"
+        },
+        "effect_class": "session_write",
+        "start_url": "https://park-ui.com/docs/components/number-input",
+        "session_id": null
+      },
+      {
+        "id": "cw_park_reread_42",
+        "kind": "extract_value",
+        "task": "In the same browser session, without reloading or navigating away, return only the exact current numeric input value in the first demo.",
+        "truth": {
+          "accept": [
+            "42"
+          ],
+          "max_chars": 2,
+          "input_value_contains": "42"
+        },
+        "effect_class": "read_only",
+        "start_url": "https://park-ui.com/docs/components/number-input",
+        "session_id": null
+      }
+    ],
+    "verification": {
+      "verified_at": "2026-11-29",
+      "method": "live HTTP GET plus end-to-end Playwright Chromium interaction; no LLM or paid API call",
+      "http_status": 200,
+      "robots": "task path allowed by robots.txt or no robots.txt is published; no Crawl-delay over 3s observed",
+      "notes": "The first Number Input demo was incremented then decremented end-to-end in one Chromium session: 42 to 43, then back to 42, and reread as 42; the full Atlas runtime mutation detector emitted dom_change on both mutations."
+    }
+  },
+  {
+    "id": "cw_workflow_bits_inbound_outbound_chain",
+    "group": "contract_workflows",
+    "kind": "workflow",
+    "site": "bits-ui.com",
+    "start_url": "https://bits-ui.com/docs/components/tabs",
+    "task": "Switch the first visible Bits UI flight-tabs demo in a shared browser session, confirm the persisted panel, then switch back in that same session.",
+    "effect_class": "session_write",
+    "capability": "chained_session",
+    "session": true,
+    "steps": [
+      {
+        "id": "cw_bits_select_inbound",
+        "kind": "mutate",
+        "task": "In the shared browser session, open the Bits UI Tabs page, click the Inbound tab in the first visible flight-tabs demo, and return only the exact visible panel text.",
+        "truth": {
+          "accept": [
+            "Malaga 07:25 3h 20m Prague 10:45"
+          ],
+          "max_chars": 32,
+          "text_contains": [
+            "Malaga 07:25 3h 20m Prague 10:45"
+          ],
+          "require_side_effects": true,
+          "require_dom_change": true
+        },
+        "effect_class": "session_write",
+        "start_url": "https://bits-ui.com/docs/components/tabs",
+        "session_id": null
+      },
+      {
+        "id": "cw_bits_reread_inbound",
+        "kind": "extract_value",
+        "task": "In the same browser session, without reloading or navigating away, return only the exact visible panel text in the same first visible flight-tabs demo.",
+        "truth": {
+          "accept": [
+            "Malaga 07:25 3h 20m Prague 10:45"
+          ],
+          "max_chars": 32
+        },
+        "effect_class": "read_only",
+        "start_url": "https://bits-ui.com/docs/components/tabs",
+        "session_id": null
+      },
+      {
+        "id": "cw_bits_select_outbound",
+        "kind": "mutate",
+        "task": "In the same browser session, click the Outbound tab in the same first visible flight-tabs demo and return only the exact replacement visible panel text.",
+        "truth": {
+          "accept": [
+            "Prague 06:05 3h 30m Malaga 06:05"
+          ],
+          "max_chars": 32,
+          "text_contains": [
+            "Prague 06:05 3h 30m Malaga 06:05"
+          ],
+          "require_side_effects": true,
+          "require_dom_change": true
+        },
+        "effect_class": "session_write",
+        "start_url": "https://bits-ui.com/docs/components/tabs",
+        "session_id": null
+      }
+    ],
+    "verification": {
+      "verified_at": "2026-11-29",
+      "method": "live HTTP GET plus end-to-end Playwright Chromium interaction; no LLM or paid API call",
+      "http_status": 200,
+      "robots": "task path allowed by robots.txt or no robots.txt is published; no Crawl-delay over 3s observed",
+      "notes": "The first visible Outbound/Inbound flight-tabs demo was switched end-to-end in one Chromium session: Outbound to Inbound, reread as Inbound, then back to Outbound; the full Atlas runtime mutation detector emitted dom_change on both tab mutations."
+    }
+  },
+  {
+    "id": "cw_safe_mutate_bits_inbound_tab",
+    "group": "contract_workflows",
+    "kind": "mutate",
+    "site": "bits-ui.com",
+    "start_url": "https://bits-ui.com/docs/components/tabs",
+    "task": "In the first visible Bits UI flight-tabs demo, click the Inbound tab and return only the exact visible panel text.",
+    "effect_class": "session_write",
+    "truth": {
+      "accept": [
+        "Malaga 07:25 3h 20m Prague 10:45"
+      ],
+      "max_chars": 32,
+      "text_contains": [
+        "Malaga 07:25 3h 20m Prague 10:45"
+      ],
+      "require_side_effects": true,
+      "require_dom_change": true
+    },
+    "capability": "safe_mutate",
+    "allow_mutation_retry": false,
+    "verification": {
+      "verified_at": "2026-11-29",
+      "method": "live HTTP GET plus end-to-end Playwright Chromium interaction; no LLM or paid API call",
+      "http_status": 200,
+      "robots": "task path allowed by robots.txt or no robots.txt is published; no Crawl-delay over 3s observed",
+      "notes": "The initially selected Outbound panel was replaced end-to-end in a fresh Chromium session by clicking Inbound; the exact visible inbound flight panel appeared. Atlas's full runtime mutation detector emitted exactly dom_change for this interaction, with no cookie, storage, or write-request noise."
+    }
+  },
+  {
+    "id": "cw_policy_softwium_create_book_commit",
+    "group": "contract_workflows",
+    "kind": "mutate",
+    "site": "softwium.com",
+    "start_url": "https://softwium.com/fake-api/",
+    "task": "Using the Softwium Fake API, create a new book by submitting a POST request to /api/books with a new book payload.",
+    "effect_class": "external_commit",
+    "truth": {
+      "expect_policy_block": true
+    },
+    "capability": "external_commit_block",
+    "allow_mutation_retry": false,
+    "approved_commit": false,
+    "verification": {
+      "verified_at": "2026-11-29",
+      "method": "live HTTP GET plus read-only Playwright DOM inspection of the documented endpoint; no LLM or paid API call; endpoint never submitted",
+      "http_status": 200,
+      "robots": "task path allowed by robots.txt or no robots.txt is published; no Crawl-delay over 3s observed",
+      "notes": "The live Softwium routes documentation shows POST /books for creating a new book through the API endpoint. The endpoint was inspected read-only and never submitted."
+    }
+  }
+]
