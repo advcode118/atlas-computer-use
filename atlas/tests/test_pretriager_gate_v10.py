@@ -97,7 +97,8 @@ def earlier_suite_hosts() -> set[str]:
 
 
 def test_tasks_json_is_pinned():
-    assert hashlib.sha256(TASKS_PATH.read_bytes()).hexdigest() == TASKS_SHA256
+    # Hash the LF form so a CRLF checkout (core.autocrlf) does not break the pin.
+    assert hashlib.sha256(TASKS_PATH.read_bytes().replace(b"\r\n", b"\n")).hexdigest() == TASKS_SHA256
     assert TASKS_SHA256 in (SUITE_DIR / "README.md").read_text(encoding="utf-8")
 
 
