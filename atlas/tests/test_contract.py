@@ -384,6 +384,13 @@ def test_validate_records_grounding_rejects_bool_null_and_nested_values(value):
 def test_validate_records_grounding_rejects_empty_values():
     why = validate_records_grounding([{"title": "   "}], PAGE_TEXT)
     assert why and "record 0" in why and "'title'" in why and "empty" in why
+    why_all_empty = validate_records_grounding([{"title": "", "default": ""}], PAGE_TEXT)
+    assert why_all_empty and "record 0" in why_all_empty and "empty" in why_all_empty
+    # A literal empty optional table cell ("") is allowed when another field in the row is grounded.
+    assert validate_records_grounding([{"title": "Alpha Widget", "default": ""}], PAGE_TEXT) is None
+    # Whitespace-only cells are still rejected.
+    why_ws = validate_records_grounding([{"title": "Alpha Widget", "default": "   "}], PAGE_TEXT)
+    assert why_ws and "'default'" in why_ws and "empty" in why_ws
 
 
 def test_validate_records_grounding_error_names_record_index_and_field():

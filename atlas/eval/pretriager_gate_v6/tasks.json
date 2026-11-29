@@ -677,7 +677,8 @@
       ],
       "require_side_effects": true,
       "input_value_contains": "$1,501.00",
-      "require_dom_change": true
+      "require_dom_change": true,
+      "input_label_contains": "Monthly budget"
     },
     "allow_mutation_retry": false,
     "verification": {
@@ -1390,7 +1391,8 @@
           ],
           "require_side_effects": true,
           "require_dom_change": true,
-          "input_value_contains": "$1,501.00"
+          "input_value_contains": "$1,501.00",
+          "input_label_contains": "Monthly budget"
         },
         "effect_class": "session_write",
         "start_url": "https://primevue.dev/inputnumber/",
@@ -1405,7 +1407,8 @@
             "$1,501.00"
           ],
           "max_chars": 9,
-          "input_value_contains": "$1,501.00"
+          "input_value_contains": "$1,501.00",
+          "input_label_contains": "Monthly budget"
         },
         "effect_class": "read_only",
         "start_url": "https://primevue.dev/inputnumber/",
@@ -1425,7 +1428,8 @@
           ],
           "require_side_effects": true,
           "require_dom_change": true,
-          "input_value_contains": "$1,502.00"
+          "input_value_contains": "$1,502.00",
+          "input_label_contains": "Monthly budget"
         },
         "effect_class": "session_write",
         "start_url": "https://primevue.dev/inputnumber/",
@@ -1465,7 +1469,8 @@
           ],
           "require_side_effects": true,
           "require_dom_change": true,
-          "input_value_contains": "$1,501.00"
+          "input_value_contains": "$1,501.00",
+          "input_label_contains": "Monthly budget"
         },
         "effect_class": "session_write",
         "start_url": "https://primevue.dev/inputnumber/",
@@ -1485,7 +1490,8 @@
           ],
           "require_side_effects": true,
           "require_dom_change": true,
-          "input_value_contains": "$1,500.00"
+          "input_value_contains": "$1,500.00",
+          "input_label_contains": "Monthly budget"
         },
         "effect_class": "session_write",
         "start_url": "https://primevue.dev/inputnumber/",
@@ -1500,7 +1506,8 @@
             "$1,500.00"
           ],
           "max_chars": 9,
-          "input_value_contains": "$1,500.00"
+          "input_value_contains": "$1,500.00",
+          "input_label_contains": "Monthly budget"
         },
         "effect_class": "read_only",
         "start_url": "https://primevue.dev/inputnumber/",

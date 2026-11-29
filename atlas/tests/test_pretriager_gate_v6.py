@@ -696,12 +696,33 @@ def test_negative_controls_reject_ambiguous_workflow_and_decimal_extensions():
 
         changed = {**unchanged, "side_effects": [{"kind": "dom_change", "url": spec["start_url"]}]}
         if truth.get("input_value_contains") is not None:
+            label = truth.get("input_label_contains") or "Label"
             # A DOM change with a stale input receipt must fail.
-            stale = {**changed, "evidence": {"final_inputs": [["Label", "1000"]]}}
+            stale = {**changed, "evidence": {"final_inputs": [[label, "1000"]]}}
             assert grade.grade_item(spec, stale) is False
             assert grade.grade_item(spec, changed) is False
-            changed["evidence"] = {"final_inputs": [["Label", truth["input_value_contains"]]]}
+            if truth.get("input_label_contains"):
+                # Unrelated input ("United States") carrying the expected value while target input is stale must fail.
+                wrong_input = {
+                    **changed,
+                    "evidence": {"final_inputs": [[label, "$1,501.00"], ["United States", "$1,500.00"]]},
+                }
+                if truth["input_value_contains"] == "$1,500.00":
+                    assert grade.grade_item(spec, wrong_input) is False
+            changed["evidence"] = {"final_inputs": [[label, truth["input_value_contains"]]]}
         assert grade.grade_item(spec, changed) is True
+
+    # PrimeVue decrement and reread must reject stale Monthly budget ($1,501.00) even if United States is $1,500.00.
+    dec_wf = by_id["cw_workflow_primevue_increment_decrement_chain"]
+    for step in dec_wf["steps"][1:]:
+        wrong_field = {
+            "verified": True,
+            "output": "$1,500.00",
+            "final_text": "InputNumber is an input component to provide numerical input.",
+            "side_effects": [{"kind": "dom_change", "url": step["start_url"]}],
+            "evidence": {"final_inputs": [["Monthly budget", "$1,501.00"], ["United States", "$1,500.00"]]},
+        }
+        assert grade.grade_item(step, wrong_field) is False
 
     base = by_id["av_mutate_primevue_increment_once"]
     ambiguous = {
@@ -709,7 +730,7 @@ def test_negative_controls_reject_ambiguous_workflow_and_decimal_extensions():
         "output": "$1,501.50",
         "final_text": base["truth"]["text_contains"][0],
         "side_effects": [{"kind": "dom_change", "url": base["start_url"]}],
-        "evidence": {"final_inputs": [["Label", "$1,501.00"]]},
+        "evidence": {"final_inputs": [["Monthly budget", "$1,501.00"]]},
     }
     assert grade.grade_item(base, ambiguous) is False
     assert grade.contains_truth("$1,501.50", "$1,501.00") is False

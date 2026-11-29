@@ -428,6 +428,8 @@ def validate_records_grounding(records: Any, page_text_folded: str, final_links:
                 if extra:
                     return f"record {index} field {extra[0]!r} is not allowed by strict_fields"
 
+        non_empty = 0
+        first_empty = None
         for name, value in record.items():
             if isinstance(value, str):
                 text = value
@@ -437,7 +439,12 @@ def validate_records_grounding(records: Any, page_text_folded: str, final_links:
                 return (f"record {index} field {name!r} must be a non-empty string or number, "
                         f"got {type(value).__name__}")
             if not text.strip():
-                return f"record {index} field {name!r} is empty"
+                if text != "":
+                    return f"record {index} field {name!r} is empty"
+                if first_empty is None:
+                    first_empty = name
+                continue
+            non_empty += 1
             folded = fold_text(text)
             is_url = folded.startswith(("http://", "https://", "/"))
             href_value = _canonical_href(folded) if is_url else folded
@@ -445,6 +452,8 @@ def validate_records_grounding(records: Any, page_text_folded: str, final_links:
                         or folded in downloads or folded in quotes)
             if not grounded:
                 return f"record {index} field {name!r} value {text[:120]!r} is not grounded verbatim"
+        if non_empty == 0:
+            return f"record {index} field {first_empty!r} is empty"
     return None
 
 

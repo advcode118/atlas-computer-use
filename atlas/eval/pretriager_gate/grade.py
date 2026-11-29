@@ -221,6 +221,18 @@ def _receipt_inputs(receipt: Any) -> list[tuple[str, str]]:
     return out
 
 
+def _input_matches(receipt: Any, expected_value: Any, expected_label: Any = None) -> bool:
+    want_val = normalize(expected_value)
+    want_lbl = normalize(expected_label) if expected_label is not None else ""
+    for lbl, val in _receipt_inputs(receipt):
+        if normalize(val) != want_val:
+            continue
+        if want_lbl and want_lbl not in normalize(lbl):
+            continue
+        return True
+    return False
+
+
 def grade_navigate_or_mutate(receipt: Any, truth_spec: dict[str, Any]) -> bool:
     """Grade a navigation or safe mutation using independent receipt evidence.
 
@@ -269,8 +281,7 @@ def grade_navigate_or_mutate(receipt: Any, truth_spec: dict[str, Any]) -> bool:
 
     expected_input = truth_spec.get("input_value_contains")
     if expected_input is not None:
-        inputs = _receipt_inputs(receipt)
-        if not any(normalize(val) == normalize(expected_input) for _, val in inputs):
+        if not _input_matches(receipt, expected_input, truth_spec.get("input_label_contains")):
             return False
 
     if _accepted(truth_spec):
@@ -310,7 +321,7 @@ def grade_item(item: dict[str, Any], receipt: Any) -> bool:
     if kind == "extract_value":
         expected_input = truth.get("input_value_contains")
         if expected_input is not None:
-            if not any(normalize(val) == normalize(expected_input) for _, val in _receipt_inputs(receipt)):
+            if not _input_matches(receipt, expected_input, truth.get("input_label_contains")):
                 return False
         return grade_extract_value(output_of(receipt), truth)
     if kind == "extract_records":
