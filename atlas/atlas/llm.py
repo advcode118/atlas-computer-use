@@ -10,6 +10,7 @@ import os
 import re
 import threading
 import time
+import uuid
 from pathlib import Path
 
 import httpx
@@ -78,11 +79,102 @@ def _key() -> str:
 def _load() -> dict:
     if LEDGER.exists():
         return json.loads(LEDGER.read_text())
-    return {"cap_usd": CAP_USD, "prices": PRICES, "calls": []}
+    return {"cap_usd": CAP_USD, "prices": PRICES, "calls": [], "reservations": {}}
+
+
+def _write_ledger(led: dict) -> None:
+    LEDGER.parent.mkdir(parents=True, exist_ok=True)
+    tmp = LEDGER.with_name(f"{LEDGER.name}.{os.getpid()}.{threading.get_ident()}.{uuid.uuid4().hex}.tmp")
+    tmp.write_text(json.dumps(led, indent=1), encoding="utf-8")
+    tmp.replace(LEDGER)
+
+
+STALE_RESERVATION_S = 15 * 60
+
+
+def _reservation_map(led: dict) -> dict:
+    reservations = led.setdefault("reservations", {})
+    if not isinstance(reservations, dict):
+        raise RuntimeError(f"OpenAI spend ledger {LEDGER} has a malformed reservations object")
+    return reservations
+
+
+def _reservation_epoch(reservation: dict) -> float:
+    created = reservation.get("created_epoch")
+    if isinstance(created, (int, float)) and not isinstance(created, bool):
+        return float(created)
+    ts = reservation.get("ts")
+    if isinstance(ts, str):
+        try:
+            return time.mktime(time.strptime(ts, "%Y-%m-%dT%H:%M:%S"))
+        except ValueError:
+            pass
+    return 0.0
+
+
+def _release_stale_reservations(led: dict, now: float | None = None) -> bool:
+    now = time.time() if now is None else now
+    stale = [rid for rid, reservation in _reservation_map(led).items()
+             if now - _reservation_epoch(reservation if isinstance(reservation, dict) else {}) > STALE_RESERVATION_S]
+    for rid in stale:
+        _reservation_map(led).pop(rid, None)
+    return bool(stale)
+
+
+def _ledger_totals(led: dict) -> tuple[float, float]:
+    calls = led.setdefault("calls", [])
+    if not isinstance(calls, list):
+        raise RuntimeError(f"OpenAI spend ledger {LEDGER} has a malformed calls object")
+    spent_total = sum(float(c.get("usd") or 0.0) for c in calls if isinstance(c, dict))
+    reserved_total = sum(float(r.get("usd") or 0.0) for r in _reservation_map(led).values() if isinstance(r, dict))
+    return spent_total, reserved_total
 
 
 def spent() -> float:
-    return round(sum(c["usd"] for c in _load()["calls"]), 6)
+    with _lock:
+        led = _load()
+        if _release_stale_reservations(led):
+            _write_ledger(led)
+        spent_total, _ = _ledger_totals(led)
+        return round(spent_total, 6)
+
+
+def reserved() -> float:
+    with _lock:
+        led = _load()
+        if _release_stale_reservations(led):
+            _write_ledger(led)
+        _, reserved_total = _ledger_totals(led)
+        return round(reserved_total, 6)
+
+
+def _reserve(model: str, worst: float, tag: str, effort: str) -> str:
+    reservation_id = uuid.uuid4().hex
+    with _lock:
+        led = _load()
+        _release_stale_reservations(led)
+        spent_total, reserved_total = _ledger_totals(led)
+        total = spent_total + reserved_total
+        if total + worst > CAP_USD:
+            raise BudgetExceeded(
+                f"spent/reserved ${total:.4f}; worst case ${worst:.4f} would pass cap ${CAP_USD}"
+            )
+        _reservation_map(led)[reservation_id] = {
+            "ts": time.strftime("%Y-%m-%dT%H:%M:%S"), "created_epoch": time.time(), "model": model,
+            "tag": tag, "effort": effort, "usd": worst, "status": "reserved",
+        }
+        _write_ledger(led)
+    return reservation_id
+
+
+def _finish_reservation(reservation_id: str, entry: dict | None) -> None:
+    with _lock:
+        led = _load()
+        _release_stale_reservations(led)
+        _reservation_map(led).pop(reservation_id, None)
+        if entry is not None:
+            led.setdefault("calls", []).append(entry)
+        _write_ledger(led)
 
 
 def cost(model: str, usage: dict) -> float:
@@ -93,18 +185,19 @@ def cost(model: str, usage: dict) -> float:
     return ((inp - cached) * p["in"] + cached * p["cached"] + out * p["out"]) / 1e6
 
 
+def _input_token_upper_bound(system: str, user: str, schema_text: str = "") -> int:
+    return max(1, len(system.encode("utf-8")) + len(user.encode("utf-8")) + len(schema_text.encode("utf-8")) + 512)
+
+
 def call(model: str, system: str, user: str, *, max_out: int = 6000, effort: str = "medium",
-         tag: str = "", json_mode: bool = True, retries: int = 2, json_schema: dict | None = None) -> dict:
+         tag: str = "", json_mode: bool = True, retries: int = 2, json_schema: dict | None = None,
+         timeout: float = 240) -> dict:
     """One Responses call. Returns {text, json, usd, latency_s, usage, model}."""
     if model.startswith("claude-"):
-        return claude_call(model, system, user, tag=tag, json_mode=json_mode, json_schema=json_schema)
+        return claude_call(model, system, user, tag=tag, json_mode=json_mode, timeout=timeout,
+                           json_schema=json_schema)
     if model not in PRICES:
         raise ValueError(f"unknown model {model}")
-    est_in = (len(system) + len(user)) / 3.2  # chars per token, deliberately low (overestimates tokens)
-    worst = (est_in * PRICES[model]["in"] + max_out * PRICES[model]["out"]) / 1e6
-    with _lock:
-        if spent() + worst > CAP_USD:
-            raise BudgetExceeded(f"spent ${spent():.4f}; worst case ${worst:.4f} would pass cap ${CAP_USD}")
     body = {
         "model": model,
         "instructions": system,
@@ -113,62 +206,75 @@ def call(model: str, system: str, user: str, *, max_out: int = 6000, effort: str
         "reasoning": {"effort": effort},
         "store": False,
     }
+    schema_text = ""
     if json_schema is not None:
+        schema_text = json.dumps(json_schema, ensure_ascii=False)
         body["text"] = {"format": {"type": "json_schema", "name": "atlas_response", "schema": json_schema,
                                    "strict": True}}
     elif json_mode:
         body["text"] = {"format": {"type": "json_object"}}
         if "json" not in user.lower():  # the API requires the word in the input
             body["input"][0]["content"] = user + "\n\nAnswer with one JSON object."
+    est_in = _input_token_upper_bound(system, body["input"][0]["content"], schema_text)
+    worst = (est_in * PRICES[model]["in"] + max_out * PRICES[model]["out"]) / 1e6
+    key = _key()
     last_err = None
     for attempt in range(retries + 1):
+        reservation = _reserve(model, worst, tag, effort)
         t0 = time.perf_counter()
         try:
-            r = httpx.post("https://api.openai.com/v1/responses", json=body, timeout=240,
-                           headers={"Authorization": f"Bearer {_key()}"})
+            r = httpx.post("https://api.openai.com/v1/responses", json=body, timeout=timeout,
+                           headers={"Authorization": f"Bearer {key}"})
         except httpx.HTTPError as e:
+            _finish_reservation(reservation, None)
             last_err = e
-            time.sleep(3 * (attempt + 1))
+            if attempt < retries:
+                time.sleep(3 * (attempt + 1))
             continue
         latency = time.perf_counter() - t0
         if r.status_code == 429 and any(code in r.text for code in _QUOTA_CODES):
             # a provider-side spend or quota limit never clears on retry; stop the run instead of burning reservations
+            _finish_reservation(reservation, None)
             raise BudgetExceeded(f"OpenAI provider limit: HTTP 429: {r.text[:300]}")
         if r.status_code in (429, 500, 502, 503, 504):
+            _finish_reservation(reservation, None)
             last_err = RuntimeError(f"HTTP {r.status_code}: {r.text[:300]}")
-            time.sleep(5 * (attempt + 1))
+            if attempt < retries:
+                time.sleep(5 * (attempt + 1))
             continue
         if r.status_code != 200:
+            _finish_reservation(reservation, None)
             raise RuntimeError(f"HTTP {r.status_code}: {r.text[:500]}")
-        data = r.json()
-        usage = data.get("usage") or {}
-        usd = cost(model, usage)
-        text = "".join(
-            part.get("text", "")
-            for item in data.get("output", []) if item.get("type") == "message"
-            for part in item.get("content", []) if part.get("type") in ("output_text", "text")
-        )
-        with _lock:
-            led = _load()
-            led["calls"].append({
+        try:
+            data = r.json()
+            usage = data.get("usage") or {}
+            usd = cost(model, usage)
+            text = "".join(
+                part.get("text", "")
+                for item in data.get("output", []) if item.get("type") == "message"
+                for part in item.get("content", []) if part.get("type") in ("output_text", "text")
+            )
+            entry = {
                 "ts": time.strftime("%Y-%m-%dT%H:%M:%S"), "model": model, "tag": tag, "effort": effort,
                 "input_tokens": usage.get("input_tokens", 0),
                 "cached_tokens": (usage.get("input_tokens_details") or {}).get("cached_tokens", 0),
                 "output_tokens": usage.get("output_tokens", 0),
                 "reasoning_tokens": (usage.get("output_tokens_details") or {}).get("reasoning_tokens", 0),
                 "usd": round(usd, 6), "latency_s": round(latency, 2), "status": data.get("status"),
-            })
-            LEDGER.parent.mkdir(parents=True, exist_ok=True)
-            tmp = LEDGER.with_suffix(".tmp")
-            tmp.write_text(json.dumps(led, indent=1))
-            tmp.replace(LEDGER)
+            }
+        except (AttributeError, TypeError, ValueError) as e:
+            _finish_reservation(reservation, None)
+            last_err = e
+            if attempt < retries:
+                time.sleep(3 * (attempt + 1))
+            continue
+        _finish_reservation(reservation, entry)
         parsed = None
         if json_mode or text.strip().startswith("{"):
             parsed = parse_json(text)
         return {"text": text, "json": parsed, "usd": usd, "latency_s": latency, "usage": usage,
                 "model": model, "status": data.get("status")}
     raise RuntimeError(f"OpenAI call failed after retries: {last_err}")
-
 
 def parse_json(text: str):
     """Pull one JSON object out of a model reply.

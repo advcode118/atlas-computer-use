@@ -27,6 +27,10 @@ class ProviderUnavailable(Exception):
     """The selected provider is missing, unauthenticated, rate-limited, or timed out."""
 
 
+class ToolUseDetected(ProviderUnavailable):
+    """A CLI planner used or attempted a tool despite the no-tool boundary."""
+
+
 @dataclass(frozen=True)
 class ModelSpec:
     provider: str
@@ -264,6 +268,142 @@ def _strip_ansi(text: str) -> str:
     return re.sub(r"\x1b\[[0-?]*[ -/]*[@-~]", "", text or "")
 
 
+_SECRET_ENV_MARKERS = (
+    "API_KEY", "AUTH_TOKEN", "OAUTH_TOKEN", "ACCESS_TOKEN", "ACCESS_KEY", "SECRET_KEY",
+    "SESSION_TOKEN", "PRIVATE_KEY", "APPLICATION_CREDENTIALS", "CREDENTIALS",
+)
+_CREDENTIAL_ENV_NAMES = {
+    "OPENAI_KEY", "GOOGLE_CREDENTIALS", "GOOGLE_SERVICE_ACCOUNT", "GCLOUD_SERVICE_KEY",
+    "SERVICE_ACCOUNT_KEY", "AZURE_OPENAI_KEY",
+}
+
+
+def _scrubbed_env(environ: dict[str, str] | None = None) -> dict[str, str]:
+    source = os.environ if environ is None else environ
+    clean = {}
+    for key, value in source.items():
+        normalized = key.upper().replace("-", "_")
+        if normalized in _CREDENTIAL_ENV_NAMES or any(marker in normalized for marker in _SECRET_ENV_MARKERS):
+            continue
+        clean[key] = value
+    return clean
+
+
+_BILLING_SCOPE_KEYS = {
+    "apikeysource", "api_key_source", "credentialsource", "credential_source", "authmethod", "auth_method",
+    "billingmode", "billing_mode", "billing", "accounttype", "account_type", "auth", "credentials",
+    "credential", "identity",
+}
+
+
+def _billing_evidence(payload: Any) -> list[Any]:
+    found = []
+
+    def compact_key(key: Any) -> str:
+        return re.sub(r"[^a-z0-9]", "", str(key).lower())
+
+    scope_keys = {compact_key(k) for k in _BILLING_SCOPE_KEYS}
+
+    def walk(value: Any, in_scope: bool = False) -> None:
+        if isinstance(value, dict):
+            for key, child in value.items():
+                child_scope = in_scope or compact_key(key) in scope_keys
+                if isinstance(child, (dict, list)):
+                    walk(child, child_scope)
+                elif child_scope:
+                    found.append(child)
+        elif isinstance(value, list):
+            for child in value:
+                walk(child, in_scope)
+        elif in_scope:
+            found.append(value)
+
+    walk(payload)
+    return found
+
+
+def _subscription_billing_mode(payload: Any, provider: str) -> str:
+    evidence = _billing_evidence(payload)
+    if not evidence:
+        return "subscription_unverified"
+    for value in evidence:
+        if value is None:
+            raise ProviderUnavailable(f"{provider} CLI exposed no verifiable billing identity")
+        normalized = re.sub(r"[^a-z0-9]", "", str(value).lower())
+        subscription = (
+            normalized in {"none", "subscription", "oauth", "googleaccount", "googleoauth"}
+            or "subscription" in normalized or "oauth" in normalized or "googleaccount" in normalized
+        )
+        api_billed = (
+            "apikey" in normalized or normalized in {"api", "paidapi", "vertex", "serviceaccount"}
+            or "serviceaccount" in normalized or "paid" in normalized
+        )
+        if api_billed or not subscription:
+            raise ProviderUnavailable(
+                f"{provider} CLI did not confirm subscription billing (identity={value!r}); refusing the response"
+            )
+    return "subscription"
+
+
+def _atif_tool_uses(export: Any) -> list[str]:
+    uses = []
+
+    def walk(trajectory: Any, path: str) -> None:
+        if not isinstance(trajectory, dict):
+            return
+        for index, step in enumerate(trajectory.get("steps") or [], 1):
+            if not isinstance(step, dict):
+                continue
+            label = f"{path} step {step.get('step_id', index)}"
+            calls = step.get("tool_calls") or []
+            if isinstance(calls, dict):
+                calls = [calls]
+            for call in calls:
+                if call:
+                    name = call.get("function_name") if isinstance(call, dict) else None
+                    uses.append(f"{label} tool_calls {name or 'unknown'}")
+            for key in ("tool_call", "toolCall"):
+                call = step.get(key)
+                if call:
+                    name = call.get("function_name") if isinstance(call, dict) else None
+                    uses.append(f"{label} {key} {name or 'unknown'}")
+            observation = step.get("observation")
+            if isinstance(observation, dict) and observation.get("results"):
+                uses.append(f"{label} observation results")
+        for child_index, child in enumerate(trajectory.get("subagent_trajectories") or [], 1):
+            walk(child, f"{path}.subagent{child_index}")
+
+    walk(export, "trajectory")
+    return uses
+
+
+def _assert_atif_tool_free(export: Any) -> None:
+    uses = _atif_tool_uses(export)
+    if uses:
+        raise ToolUseDetected("devin CLI used tools despite isolation: " + "; ".join(uses[:5]))
+
+
+def _agy_tool_uses(events: list[dict[str, Any]]) -> list[str]:
+    uses = []
+    for event in events:
+        if event.get("event") != "step_update" or not isinstance(event.get("step_update"), dict):
+            continue
+        step = event["step_update"]
+        label = f"step {step.get('step_index', '?')}"
+        tool_info = step.get("tool_info") if isinstance(step.get("tool_info"), dict) else {}
+        if step.get("step_type") == "tool" or step.get("tool_name") or tool_info:
+            uses.append(f"{label} tool {step.get('tool_name') or tool_info.get('name') or 'unknown'}")
+        if step.get("subagent_info"):
+            uses.append(f"{label} subagent")
+    return uses
+
+
+def _assert_agy_tool_free(events: list[dict[str, Any]]) -> None:
+    uses = _agy_tool_uses(events)
+    if uses:
+        raise ToolUseDetected("antigravity CLI used tools despite isolation: " + "; ".join(uses[:5]))
+
+
 @contextmanager
 def _workdir(prefix: str):
     """Temporary empty cwd with best-effort cleanup tolerating short Windows file locks."""
@@ -362,9 +502,9 @@ def _cli_error(provider: str, message: str, *, returncode: int | None = None) ->
 
 def _complete_openai(spec: ModelSpec, system: str, prompt: str, json_schema: dict | None,
                      timeout_s: float) -> LLMResponse:
-    del timeout_s
     try:
-        r = llm.call(spec.model, system, prompt, effort=spec.effort or "medium", json_schema=json_schema)
+        r = llm.call(spec.model, system, prompt, effort=spec.effort or "medium", json_schema=json_schema,
+                     timeout=timeout_s)
     except FileNotFoundError as e:
         raise ProviderUnavailable("openai API key file is missing") from e
     except llm.BudgetExceeded:
@@ -388,11 +528,11 @@ def _complete_openai(spec: ModelSpec, system: str, prompt: str, json_schema: dic
     )
 
 
-def _claude_subscription_status(exe: str) -> dict[str, Any]:
+def _claude_subscription_status(exe: str, cwd: str) -> dict[str, Any]:
     if llm._auth_ok:
         return llm._auth_ok[0]
     rc, stdout, stderr, _ = _run_cli([exe, "auth", "status"], timeout_s=30,
-                                     cwd=str(Path.home()), env=llm.claude_env(), label="claude auth")
+                                     cwd=cwd, env=llm.claude_env(), label="claude auth")
     if rc != 0:
         raise ProviderUnavailable(f"claude auth status failed: {_strip_ansi(stderr or stdout)[-300:]}")
     try:
@@ -424,9 +564,12 @@ def _record_claude_call(model: str, envelope: dict[str, Any], wall_s: float) -> 
     api_s = (envelope.get("duration_api_ms") or 0) / 1000
     overhead = max(0.0, wall_s - api_s)
     used = sorted((envelope.get("modelUsage") or {}).keys()) or [model]
-    limits = envelope.get("rate_limit_info") if isinstance(envelope.get("rate_limit_info"), dict) else {}
+    limits = envelope.get("_limits") if isinstance(envelope.get("_limits"), dict) else {}
+    if not limits and isinstance(envelope.get("rate_limit_info"), dict):
+        limits = envelope["rate_limit_info"]
     windows = limits.get("unifiedWindows") or {}
     utilization = {k: w.get("utilization") for k, w in windows.items() if isinstance(w, dict)}
+    api_key_source = (envelope.get("_init") or {}).get("apiKeySource") if isinstance(envelope.get("_init"), dict) else None
     with llm._lock:
         llm._overhead["s"] += overhead
         led = llm._read_claude_ledger()
@@ -436,7 +579,7 @@ def _record_claude_call(model: str, envelope: dict[str, Any], wall_s: float) -> 
         led["calls"] += 1
         led.setdefault("log", []).append({
             "ts": time.strftime("%Y-%m-%dT%H:%M:%S"), "tag": "providers", "model": model,
-            "model_used": used, "api_key_source": envelope.get("apiKeySource"),
+            "model_used": used, "api_key_source": api_key_source,
             "wall_s": round(wall_s, 3), "duration_ms": envelope.get("duration_ms"),
             "duration_api_ms": envelope.get("duration_api_ms"), "cli_overhead_s": round(overhead, 3),
             "usd_api_equiv": round(usd, 6), "utilization": utilization,
@@ -455,29 +598,35 @@ def _complete_claude(spec: ModelSpec, system: str, prompt: str, json_schema: dic
                      timeout_s: float) -> LLMResponse:
     exe = _executable("claude")
     _check_claude_budget()
-    _claude_subscription_status(exe)
-    user_prompt = prompt + "\n\nAnswer with one JSON object only, no prose, no code fences."
-    argv = [exe, "-p", "--model", spec.model, "--tools", "", "--output-format", "json",
-            "--no-session-persistence", "--strict-mcp-config", "--setting-sources", "",
-            "--system-prompt", system]
-    if spec.effort:
-        argv.extend(["--effort", spec.effort])
-    if json_schema is not None:
-        argv.extend(["--json-schema", json.dumps(json_schema, separators=(",", ":"), ensure_ascii=False)])
-    rc, stdout, stderr, dt = _run_cli(argv, input_text=user_prompt, timeout_s=timeout_s,
-                                      cwd=str(Path.home()), env=llm.claude_env(), label="claude CLI")
+    user_prompt = prompt + chr(10) + chr(10) + "Answer with one JSON object only, no prose, no code fences."
+    with _workdir("atlas-claude-") as td:
+        _claude_subscription_status(exe, td)
+        argv = [exe, "-p", "--model", spec.model, "--tools", "", "--output-format", "stream-json",
+                "--verbose", "--no-session-persistence", "--strict-mcp-config", "--setting-sources", "",
+                "--system-prompt", system]
+        if spec.effort:
+            argv.extend(["--effort", spec.effort])
+        if json_schema is not None:
+            argv.extend(["--json-schema", json.dumps(json_schema, separators=(",", ":"), ensure_ascii=False)])
+        rc, stdout, stderr, dt = _run_cli(argv, input_text=user_prompt, timeout_s=timeout_s,
+                                          cwd=td, env=llm.claude_env(), label="claude CLI")
     if rc != 0:
         raise _cli_error("claude", stderr or stdout, returncode=rc)
     try:
-        envelope = json.loads(stdout)
-    except json.JSONDecodeError as e:
-        raise RuntimeError(f"claude CLI returned non-JSON output: {_strip_ansi(stdout or stderr)[-300:]}") from e
+        envelope = llm.parse_stream(stdout)
+    except (RuntimeError, TypeError, ValueError) as e:
+        raise RuntimeError(f"claude CLI returned unreadable stream-json: {_strip_ansi(stdout or stderr)[-300:]}") from e
     text = envelope.get("result") or ""
     if envelope.get("is_error"):
         detail = f"claude CLI error ({envelope.get('api_error_status') or envelope.get('terminal_reason')}): {text[:200]}"
         if envelope.get("api_error_status") == 429 or _is_auth_or_rate_error(detail):
             raise ProviderUnavailable(detail)
         raise RuntimeError(detail)
+    init = envelope.get("_init") if isinstance(envelope.get("_init"), dict) else {}
+    if init.get("apiKeySource") != "none":
+        raise ProviderUnavailable(
+            f"claude CLI did not confirm subscription billing per response (apiKeySource={init.get('apiKeySource')!r})"
+        )
     usd = _record_claude_call(spec.model, envelope, dt)
     return LLMResponse(
         text=text,
@@ -514,6 +663,37 @@ def _devin_export_tokens(export: Any) -> dict[str, int] | None:
     return totals if seen else None
 
 
+_DEVIN_DISABLED_TOOLS = [
+    "read", "edit", "write", "exec", "grep", "glob", "find_file_by_name", "webfetch", "web_search",
+    "notebook_read", "notebook_edit", "todo_write", "skill", "ask_user_question", "run_subagent",
+    "read_subagent", "mcp_list_servers", "mcp_list_tools", "mcp_call_tool", "mcp_read_resource",
+    "request_scope", "get_output", "kill_shell", "write_to_process",
+]
+
+
+def _devin_config() -> dict[str, Any]:
+    return {
+        "permission_mode": "auto",
+        "disabled_tools": _DEVIN_DISABLED_TOOLS,
+        "subagents_enabled": False,
+        "permissions": {
+            "deny": _DEVIN_DISABLED_TOOLS + [
+                "mcp__*", "Read(/**)", "Read(**)", "Write(/**)", "Write(**)",
+            ],
+        },
+        "read_config_from": {
+            "agents_standard": False, "cursor": False, "windsurf": False, "claude": False,
+            "copilot": False, "codex": False, "kiro": False, "opencode": False, "zed": False,
+        },
+    }
+
+
+def _empty_child(root: Path) -> str:
+    work = root / "empty-cwd"
+    work.mkdir()
+    return str(work)
+
+
 def _complete_devin(spec: ModelSpec, system: str, prompt: str, json_schema: dict | None,
                     timeout_s: float) -> LLMResponse:
     model = _devin_model_id(spec)
@@ -521,28 +701,33 @@ def _complete_devin(spec: ModelSpec, system: str, prompt: str, json_schema: dict
     combined = _combined_prompt(system, prompt, json_schema)
     with _workdir("atlas-devin-") as td:
         root = Path(td)
+        cwd = _empty_child(root)
         prompt_file = root / "prompt.txt"
         export_file = root / "export.json"
+        config_file = root / "config.json"
         prompt_file.write_text(combined, encoding="utf-8")
+        config_file.write_text(json.dumps(_devin_config(), separators=(",", ":")), encoding="utf-8")
         argv = [
             exe, "--process-model", "in-process", "--model", model,
-            "--respect-workspace-trust", "false", "--verbosity", "0",
-            "--prompt-file", str(prompt_file), "--export", str(export_file), "--print",
+            "--respect-workspace-trust", "false", "--verbosity", "0", "--permission-mode", "auto",
+            "--config", str(config_file), "--prompt-file", str(prompt_file), "--export", str(export_file), "--print",
         ]
-        rc, stdout, stderr, dt = _run_cli(argv, timeout_s=timeout_s, cwd=td, label="devin CLI")
-        if rc != 0:
-            raise _cli_error("devin", stderr or stdout, returncode=rc)
-        export: Any = {}
+        rc, stdout, stderr, dt = _run_cli(argv, timeout_s=timeout_s, cwd=cwd, env=_scrubbed_env(), label="devin CLI")
         try:
             export = json.loads(export_file.read_text(encoding="utf-8"))
-        except (OSError, json.JSONDecodeError):
-            export = {}
+        except (OSError, json.JSONDecodeError) as e:
+            raise ToolUseDetected("devin CLI export was missing or unreadable; cannot prove no tool use") from e
+        if not isinstance(export, dict) or not isinstance(export.get("steps"), list):
+            raise ToolUseDetected("devin CLI export had no ATIF steps; cannot prove no tool use")
+        _assert_atif_tool_free(export)
+        if rc != 0:
+            raise _cli_error("devin", stderr or stdout, returncode=rc)
         text = _strip_ansi(stdout).strip()
         return LLMResponse(
             text=text,
             json=_extract_json(text),
             provider="devin",
-            billing_mode="subscription",
+            billing_mode=_subscription_billing_mode(export, "devin"),
             model=model,
             latency_s=round(dt, 3),
             usd=0.0,
@@ -566,6 +751,23 @@ def _parse_ndjson_events(stdout: str) -> list[dict[str, Any]]:
     return events
 
 
+def _antigravity_settings() -> dict[str, Any]:
+    return {
+        "agentMode": "plan",
+        "toolPermission": "strict",
+        "allowNonWorkspaceAccess": False,
+        "enableTerminalSandbox": True,
+        "useG1Credits": False,
+        "modelProvider": "",
+        "permissions": {
+            "deny": [
+                "read_file(*)", "write_file(*)", "command(*)", "read_url(*)", "execute_url(*)",
+                "download_url(*)", "mcp(*)",
+            ],
+        },
+    }
+
+
 def _complete_antigravity(spec: ModelSpec, system: str, prompt: str, json_schema: dict | None,
                           timeout_s: float) -> LLMResponse:
     exe = _executable("agy")
@@ -578,21 +780,30 @@ def _complete_antigravity(spec: ModelSpec, system: str, prompt: str, json_schema
             "content": [{"type": "text", "text": combined}],
         },
     }
-    input_text = json.dumps(message, ensure_ascii=False, separators=(",", ":")) + "\n"
+    input_text = json.dumps(message, ensure_ascii=False, separators=(",", ":")) + chr(10)
     with _workdir("atlas-agy-") as td:
+        cwd = _empty_child(Path(td))
+        settings = json.dumps(_antigravity_settings(), separators=(",", ":"), ensure_ascii=False)
         argv = [
             exe, "--input-format", "stream-json", "--output-format", "stream-json",
-            "--model", cli_model, "--disable-slash-commands", "--mode", "plan",
-            "--print-timeout", f"{timeout_s:g}s",
+            "--model", cli_model, "--disable-slash-commands", "--mode", "plan", "--sandbox",
+            "--settings", settings, "--print-timeout", f"{timeout_s:g}s",
         ]
         if json_schema is not None:
             argv.extend(["--json-schema", json.dumps(json_schema, separators=(",", ":"), ensure_ascii=False)])
         argv.append("-p=")
         rc, stdout, stderr, dt = _run_cli(argv, input_text=input_text, timeout_s=timeout_s,
-                                          cwd=td, label="antigravity CLI")
+                                          cwd=cwd, env=_scrubbed_env(), label="antigravity CLI")
+        events = _parse_ndjson_events(stdout)
+        init_event = next((event for event in events if event.get("event") == "init"), None)
+        init = init_event.get("init") if isinstance(init_event, dict) and isinstance(init_event.get("init"), dict) else {}
+        if init.get("permission_mode") != "strict":
+            raise ProviderUnavailable(
+                f"antigravity CLI did not confirm strict permissions (permission_mode={init.get('permission_mode')!r})"
+            )
+        _assert_agy_tool_free(events)
         if rc != 0:
             raise _cli_error("antigravity", stderr or stdout, returncode=rc)
-        events = _parse_ndjson_events(stdout)
         result_event = None
         for event in events:
             if event.get("event") == "result":
@@ -609,7 +820,7 @@ def _complete_antigravity(spec: ModelSpec, system: str, prompt: str, json_schema
             text=text,
             json=_extract_json(text),
             provider="antigravity",
-            billing_mode="subscription",
+            billing_mode=_subscription_billing_mode({"init": init, "result": result}, "antigravity"),
             model=cli_model,
             latency_s=round(dt, 3),
             usd=0.0,
@@ -663,6 +874,7 @@ __all__ = [
     "LLMResponse",
     "ModelSpec",
     "ProviderUnavailable",
+    "ToolUseDetected",
     "available",
     "complete",
     "parse_model_spec",
