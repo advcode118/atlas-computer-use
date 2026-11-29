@@ -475,6 +475,7 @@ def result_metrics(result: Any) -> dict[str, float]:
         "triager_usd_held": _number(_get(result, "planner_usd_held", default=0.0)),
         "triager_usd_unknown_calls": int(_number(_get(result, "usd_unknown_calls", default=0))),
         "leaf_usd": leaf_usd,
+        "leaf_usd_held": _number(_get(result, "leaf_usd_held", default=0.0)),
         "usd": total_usd,
         "result_latency_s": _number(_get(result, "latency_s", default=0.0)),
     }
@@ -1072,10 +1073,10 @@ def make_row(
     provider_unavailable = (
         result_metadata.get("provider_error_type") == "provider_unavailable"
         and result_metadata.get("leaf_started") is False
+        and not run_output.get("receipts")
+        and not run_output.get("late_receipts")
+        and harness_error is None
     )
-    if harness_error is not None and type(harness_error).__name__ == "ProviderUnavailable":
-        provider_unavailable = True
-        provider_message = provider_message or str(harness_error)
     if provider_unavailable and provider_message:
         reasons.insert(0, f"provider unavailable: {provider_message}")
     elif harness_error is not None:
@@ -1222,6 +1223,7 @@ def execute_task(
     dry_run: bool,
     max_wall_s: float,
     hard_max_wall_s: float = 1500.0,
+    no_progress_turns: int = 4,
     worker_grace_s: float | None = None,
 ) -> tuple[Any, dict[str, Any], dict[str, Any], float, BaseException | None]:
     threads_before = set(threading.enumerate())
@@ -1240,6 +1242,8 @@ def execute_task(
         kwargs["max_time_s"] = max_wall_s
     elif accepts_keyword(triage_fn, "max_wall_s"):
         kwargs["max_wall_s"] = max_wall_s
+    if accepts_keyword(triage_fn, "no_progress_turns"):
+        kwargs["no_progress_turns"] = no_progress_turns
     if accepts_keyword(triage_fn, "hard_max_time_s"):
         kwargs["hard_max_time_s"] = hard_max_wall_s
     elif accepts_keyword(triage_fn, "hard_max_wall_s"):
@@ -1417,6 +1421,7 @@ def build_run_metadata(
     harness: dict[str, Any],
     max_wall_s: float,
     hard_max_wall_s: float = 1500.0,
+    no_progress_turns: int = 4,
     repeat: int = 0,
     ledger: str | Path,
     cap_usd: float,
@@ -1442,6 +1447,7 @@ def build_run_metadata(
         "harness_revision": dict(harness),
         "max_wall_s": float(max_wall_s),
         "hard_max_wall_s": float(hard_max_wall_s),
+        "no_progress_turns": int(no_progress_turns),
         "repeat": int(repeat),
         "ledger": str(Path(ledger).expanduser().resolve()),
         "cap_usd": float(cap_usd),
@@ -1621,6 +1627,7 @@ def execute_model_run(
                 dry_run=args.dry_run,
                 max_wall_s=args.max_wall_s,
                 hard_max_wall_s=args.hard_max_wall_s,
+                no_progress_turns=args.no_progress_turns,
             )
             row = make_row(
                 task,
@@ -1870,6 +1877,8 @@ def run_evaluation(args: argparse.Namespace, triage_fn: Callable[..., Any] | Non
     args.hard_max_wall_s = validate_positive_finite(args.hard_max_wall_s, "--hard-max-wall-s")
     if args.hard_max_wall_s < args.max_wall_s:
         raise ValueError("--hard-max-wall-s must be greater than or equal to --max-wall-s")
+    if args.no_progress_turns < 1:
+        raise ValueError("--no-progress-turns must be a positive integer")
     if args.repeat < 0:
         raise ValueError("--repeat must be a non-negative integer")
     tasks = select_tasks(suite, args.tasks, args.model_compare)
@@ -1923,6 +1932,7 @@ def run_evaluation(args: argparse.Namespace, triage_fn: Callable[..., Any] | Non
         harness=harness_revision(),
         max_wall_s=args.max_wall_s,
         hard_max_wall_s=args.hard_max_wall_s,
+        no_progress_turns=args.no_progress_turns,
         repeat=args.repeat,
         ledger=args.ledger,
         cap_usd=args.cap_usd,
@@ -2044,6 +2054,8 @@ def parser() -> argparse.ArgumentParser:
     ap.add_argument("--max-wall-s", type=float, default=600.0, help="base per-task wall budget passed to triage (default: 600)")
     ap.add_argument("--hard-max-wall-s", type=float, default=1500.0,
                     help="absolute per-task wall ceiling passed to triage (default: 1500)")
+    ap.add_argument("--no-progress-turns", type=int, default=4,
+                    help="stop after this many consecutive planner turns without new progress (default: 4)")
     ap.add_argument("--repeat", type=int, default=0,
                     help="warm repeat passes over the selected tasks on the same isolated store (default: 0)")
     ap.add_argument("--out", default="", help="results JSONL path (default: <work>/results.jsonl)")

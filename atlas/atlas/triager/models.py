@@ -2,6 +2,7 @@
 from __future__ import annotations
 
 import json
+import math
 import time
 from dataclasses import asdict, dataclass, field
 from typing import Any
@@ -35,8 +36,7 @@ RESULT_STATUSES = (
 class GoalSpec:
     goal: str
     commit_approved: bool = False
-    max_turns: int = 8
-    max_steps: int = 14
+    no_progress_turns: int = 4
     max_time_s: float = 600.0
     metadata: dict[str, Any] = field(default_factory=dict)
     # Caller-granted execution scope. The host scope is the hosts named in the goal plus
@@ -56,6 +56,10 @@ class GoalSpec:
         self.goal = self.goal.strip()
         if not isinstance(self.commit_approved, bool):
             raise TypeError("commit_approved must be a bool")
+        if isinstance(self.no_progress_turns, bool) or not isinstance(self.no_progress_turns, int):
+            raise TypeError("no_progress_turns must be an integer")
+        if self.no_progress_turns < 1:
+            raise ValueError("no_progress_turns must be at least 1")
         if self.granted_hosts is not None:
             if isinstance(self.granted_hosts, str) or not isinstance(self.granted_hosts, (list, tuple, frozenset, set)):
                 raise TypeError("granted_hosts must be a list of host strings or None")
@@ -197,6 +201,8 @@ class TriagerResult:
     planner_latency_s: float = 0.0
     leaf_llm_calls: float = 0.0
     leaf_usd: float = 0.0
+    # Worst-case leaf dollars still held by unreconciled retry reservations; possible spend, not settled usd.
+    leaf_usd_held: float = 0.0
     latency_s: float = 0.0
     triager_model: str = ""
     leaf_model: str = ""
@@ -286,6 +292,7 @@ class TriagerResult:
             "redirect_chain": redirect_chain,
             "audit_incomplete": self.audit_incomplete,
             "planner_usd_held": self.planner_usd_held,
+            "leaf_usd_held": self.leaf_usd_held,
         }
 
     def to_json(self) -> str:
@@ -405,6 +412,16 @@ def _verifier_quotes(evidence: dict[str, Any]) -> list[str]:
     for key in ("verifier_quote", "quote", "evidence"):
         add(evidence.get(key))
     return quotes
+
+
+def receipt_usd_held(receipt: ExecutionReceipt) -> float:
+    """Unsettled worst-case leaf dollars recorded as receipt telemetry, never page evidence."""
+    evidence = receipt.evidence if isinstance(receipt.evidence, dict) else {}
+    try:
+        value = float(evidence.get("usd_held") or 0.0)
+    except (TypeError, ValueError):
+        return 0.0
+    return value if math.isfinite(value) and value > 0 else 0.0
 
 
 def receipt_public_dict(receipt: ExecutionReceipt) -> dict[str, Any]:

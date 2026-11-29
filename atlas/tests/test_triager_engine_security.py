@@ -114,7 +114,8 @@ def test_planner_cannot_enable_leaf_mutation_retry_and_typeerror_does_not_retry_
                                "effect_class": "session_write", "allow_mutation_retry": True}]}
     result = triage("change state", complete=planner([retry_plan]), solve_step=solve, max_turns=1,
                     granted_hosts=["one.test"])
-    assert result.status == "failed"
+    assert result.status == "abstained"
+    assert result.reason == "no progress"
     assert [s.id for s in calls].count("mut") == 1
     assert len(calls) == 2 and "reread" in calls[1].id, "the second call is the separate observation, not a retry"
     assert calls[0].allow_mutation_retry is False

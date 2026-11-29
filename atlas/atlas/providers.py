@@ -735,13 +735,13 @@ def _complete_claude(spec: ModelSpec, system: str, prompt: str, json_schema: dic
     reservation_id: str | None = None
     sent = False
     try:
-        reservation_id, _allowance = _reserve_claude_call(spec.model)
+        reservation_id, allowance = _reserve_claude_call(spec.model)
         user_prompt = prompt + chr(10) + chr(10) + "Answer with one JSON object only, no prose, no code fences."
         with _workdir("atlas-claude-") as td:
             _claude_subscription_status(exe, td)
             argv = [exe, "-p", "--model", spec.model, "--tools", "", "--output-format", "stream-json",
                     "--verbose", "--no-session-persistence", "--strict-mcp-config", "--setting-sources", "",
-                    "--system-prompt", system]
+                    "--max-budget-usd", str(allowance), "--system-prompt", system]
             if spec.effort:
                 argv.extend(["--effort", spec.effort])
             if json_schema is not None:

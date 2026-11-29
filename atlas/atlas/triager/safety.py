@@ -43,6 +43,13 @@ _COST_OF_ACQUISITION_RE = re.compile(
 _CLAUSE_BOUNDARY_RE = re.compile(r"[.!?;:,\n]")
 _SENTENCE_END_RE = re.compile(r"[.!?\n]")
 _THEN_RE = re.compile(r"\bthen\b", re.I)
+_IF_SO_RE = re.compile(r"\bif\s+so\b", re.I)
+# In "check whether X and submit Y" / "check if X and if so submit Y", the reporting clause
+# ends at the coordinator; the later imperative is classified on its own.
+_REPORTING_CLAUSE_END_RE = re.compile(
+    r"\b(?:and|but|or)\s+(?:(?:if\s+so|then)\s+)?(?:please\s+)?$",
+    re.I,
+)
 # A clause that opens with a condition ("if ...", "when ...", "unless ...") and has not yet reached its
 # consequent (a "then" or a clause boundary).
 _CONDITION_OPEN_RE = re.compile(
@@ -92,6 +99,7 @@ def _clause_prefix(text: str, start: int) -> str:
     prefix = text[:start]
     bounds = [m.end() for m in _CLAUSE_BOUNDARY_RE.finditer(prefix)]
     bounds += [m.end() for m in _THEN_RE.finditer(prefix)]
+    bounds += [m.end() for m in _IF_SO_RE.finditer(prefix)]
     return prefix[max(bounds):] if bounds else prefix
 
 
@@ -107,7 +115,10 @@ def _negated(text: str, start: int) -> bool:
 
 
 def _hypothetical(text: str, start: int) -> bool:
-    return bool(_HYPOTHETICAL_RE.search(_clause_prefix(text, start)))
+    prefix = _clause_prefix(text, start)
+    if _REPORTING_CLAUSE_END_RE.search(prefix):
+        return False
+    return bool(_HYPOTHETICAL_RE.search(prefix))
 
 
 def _question(text: str, start: int) -> bool:
@@ -351,8 +362,8 @@ def default_start_url(host: str | None) -> str | None:
 
 @dataclass
 class Budgets:
-    max_turns: int = 8
-    max_steps: int = 14
+    sanity_max_turns: int = 200
+    sanity_max_actions: int = 400
     max_time_s: float = 600.0
     max_parallel: int = 3
     hard_max_time_s: float = 1500.0
@@ -360,8 +371,8 @@ class Budgets:
     progress_credit_s: float = 45.0
 
     def __post_init__(self) -> None:
-        self.max_turns = max(1, int(self.max_turns))
-        self.max_steps = max(1, int(self.max_steps))
+        self.sanity_max_turns = max(1, int(self.sanity_max_turns))
+        self.sanity_max_actions = max(1, int(self.sanity_max_actions))
         self.max_time_s = max(0.0, float(self.max_time_s))
         self.hard_max_time_s = max(0.0, float(self.hard_max_time_s))
         if self.hard_max_time_s < self.max_time_s:
@@ -453,11 +464,21 @@ class BudgetTracker:
     def count_step(self) -> None:
         self.steps += 1
 
+    def action_budget_metadata(self) -> dict[str, int | bool]:
+        return {
+            "sanity_max_turns": self.budgets.sanity_max_turns,
+            "sanity_max_actions": self.budgets.sanity_max_actions,
+            "turns": self.turns,
+            "actions": self.steps,
+            "turn_ceiling_hit": self.turns >= self.budgets.sanity_max_turns,
+            "action_ceiling_hit": self.steps >= self.budgets.sanity_max_actions,
+        }
+
     def exhausted(self) -> str | None:
-        if self.turns >= self.budgets.max_turns:
-            return f"turn budget exhausted ({self.budgets.max_turns})"
-        if self.steps >= self.budgets.max_steps:
-            return f"step budget exhausted ({self.budgets.max_steps})"
+        if self.turns >= self.budgets.sanity_max_turns:
+            return f"turn sanity ceiling exhausted ({self.budgets.sanity_max_turns})"
+        if self.steps >= self.budgets.sanity_max_actions:
+            return f"action sanity ceiling exhausted ({self.budgets.sanity_max_actions})"
         if self.time_expired():
             return f"time budget exhausted ({self.deadline_offset_s:.0f}s)"
         return None

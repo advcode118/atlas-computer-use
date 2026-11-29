@@ -16,7 +16,8 @@ from urllib.parse import urlparse
 from .. import auth, llm, providers, runtime, scriptgen
 from ..contract import ExecutionReceipt, StepSpec
 from .compute import ComputeError, evaluate
-from .models import AUDIT_TRUNCATED_ERROR, GoalSpec, StepTrace, TriagerAction, TriagerResult, receipt_public_dict
+from .models import (AUDIT_TRUNCATED_ERROR, TERMINAL_ACTIONS, GoalSpec, StepTrace, TriagerAction, TriagerResult,
+                     receipt_public_dict, receipt_usd_held)
 from .safety import (BudgetTracker, Budgets, commit_block_reason, default_start_url,
                      effective_effect_class, external_commit_intent, normalize_host,
                      parse_authority, validate_start_url)
@@ -49,6 +50,7 @@ Action types:
    "depends_on":["step-1"]} — deterministic arithmetic/comparison/sorting over verified values. Supported functions:
    len, sum, min, max, sorted, round, abs, int, float, str, bool, list, pluck, where, first. For sorted/min/max/sum,
    key may be a field-path string; pluck(rows, "field") extracts a field list and where(rows, "field", "<", value) filters.
+   extract_records output is a top-level list: reference it as @step.output, then index or aggregate its records in compute.
 5. {"type":"finish","id":"finish","result":<final JSON result>,"sources":["step-1","calc-1"]} — only when every web
    fact in result is grounded in successful verified receipts or computes derived from them.
 6. {"type":"abstain","id":"abstain","result":{"found":false},"reason":"<why>"} — when evidence is missing, blocked,
@@ -71,6 +73,8 @@ Planning rules:
 - A leaf should extract raw page data (extract_records, or extract_value with an output_schema of simple fields).
   Do arithmetic, filtering, comparisons and ranking in a compute action, not by embedding them in the leaf task text.
 - Once compute over verified receipts is enough to answer, emit finish immediately in that same planning turn.
+- To name a winner or group label that appears in the goal, select it with compute over verified values (for example, "X" if a > b else "Y").
+- When a field is present only on some records, do not make it a required typed field on every record; extract the always-present fields and ask for the sparse marker as a separate list or an optional string field.
 - After a leaf abstains or fails, never repeat the same request. Any retry on the same page must materially change
   the request, for example fewer fields or raw records instead of an aggregate; otherwise choose another evidence path.
 - Do not emit more actions than needed. Replan after observing receipts only when the next action depends on what was found.
@@ -157,6 +161,17 @@ def _jsonable(value: Any) -> Any:
         return value
     except (TypeError, ValueError):
         return repr(value)
+
+
+def _describe_output_shape(value: Any) -> str:
+    if isinstance(value, list):
+        if value and all(isinstance(item, dict) for item in value):
+            keys = sorted({str(key) for item in value[:10] for key in item.keys()})
+            return f"list of {len(value)} dicts with fields [{', '.join(keys[:12])}]"
+        return f"list of {len(value)}"
+    if isinstance(value, dict):
+        return "dict with keys [" + ", ".join(map(str, list(value.keys())[:16])) + "]"
+    return type(value).__name__
 
 
 def _shrink(value: Any, *, depth: int = 0, max_depth: int = 5, max_items: int = 24, max_chars: int = 700) -> Any:
@@ -317,6 +332,28 @@ def _all_of(shapes: list[Any]) -> str:
     return "U"
 
 
+def _shape_has_goal_label(shape: Any) -> bool:
+    return any(leaf == "L" for leaf in _shape_leaves(shape))
+
+
+def _shape_replace_goal_labels(shape: Any, replacement: str) -> Any:
+    """Replace goal-label leaves, preserving container structure and all non-label provenance."""
+    if shape == "L":
+        return replacement
+    if isinstance(shape, dict):
+        return {key: _shape_replace_goal_labels(value, replacement) for key, value in shape.items()}
+    if isinstance(shape, list):
+        return [_shape_replace_goal_labels(value, replacement) for value in shape]
+    return shape
+
+
+def _shape_after_grounded_selection(shape: Any, selector_shape: Any) -> Any:
+    """A goal label becomes evidence only through a grounded selector; otherwise it fails closed."""
+    if not _shape_has_goal_label(shape):
+        return shape
+    return _shape_replace_goal_labels(shape, "G" if _shape_grounded(selector_shape) else "U")
+
+
 # Helpers whose result is one (or a reordering) of their input elements, and helpers whose result
 # aggregates or converts their first (data) argument. Other arguments are parameters (key, default,
 # ndigits, path, comparison value) and may be planner constants, but never ungrounded values.
@@ -327,9 +364,10 @@ _AGGREGATE_HELPERS = {"sum", "len", "round", "abs", "int", "float", "str", "bool
 class _ProvenanceEvaluator:
     """Conservative abstract interpretation of a compute expression over input provenance."""
 
-    def __init__(self, names: dict[str, str], inputs: dict[str, Any]):
+    def __init__(self, names: dict[str, str], inputs: dict[str, Any], goal_text: str = ""):
         self.names = names
         self.inputs = inputs
+        self.goal_text = goal_text or ""
 
     def _value(self, node: ast.AST) -> Any:
         return evaluate(ast.unparse(node), self.inputs)
@@ -338,6 +376,9 @@ class _ProvenanceEvaluator:
         if isinstance(node, ast.Expression):
             return self.shape(node.body)
         if isinstance(node, ast.Constant):
+            if (isinstance(node.value, str) and node.value.strip() and
+                    re.search(r"(?<!\w)" + re.escape(node.value) + r"(?!\w)", self.goal_text)):
+                return "L"
             return "C"
         if isinstance(node, ast.Name):
             return self.names.get(node.id, "U")
@@ -351,12 +392,14 @@ class _ProvenanceEvaluator:
                 out[str(key.value)] = self.shape(value)
             return out
         if isinstance(node, ast.IfExp):
+            test_shape = self.shape(node.test)
             try:
                 branch = node.body if self._value(node.test) else node.orelse
             except Exception:  # noqa: BLE001 - unknown branch: grounded only if both branches are
-                body, orelse = self.shape(node.body), self.shape(node.orelse)
+                body = _shape_after_grounded_selection(self.shape(node.body), test_shape)
+                orelse = _shape_after_grounded_selection(self.shape(node.orelse), test_shape)
                 return "G" if _shape_grounded(body) and _shape_grounded(orelse) else "U"
-            return self.shape(branch)
+            return _shape_after_grounded_selection(self.shape(branch), test_shape)
         if isinstance(node, ast.BoolOp):
             try:
                 for i, value_node in enumerate(node.values):
@@ -371,10 +414,12 @@ class _ProvenanceEvaluator:
             return "G" if all(_shape_grounded(s) for s in shapes) else "U"
         if isinstance(node, ast.Subscript):
             base = self.shape(node.value)
-            index_shape = self.shape(node.slice)
+            index_node = node.slice
+            constant_index = isinstance(index_node, ast.Constant) and isinstance(index_node.value, (str, int))
+            index_shape = "C" if constant_index else self.shape(index_node)
             if isinstance(base, (dict, list)):
                 try:
-                    index = self._value(node.slice)
+                    index = self._value(index_node)
                 except Exception:  # noqa: BLE001
                     index = None
                 if isinstance(base, dict) and isinstance(index, (str, int, float, bool)):
@@ -385,7 +430,8 @@ class _ProvenanceEvaluator:
                     except IndexError:
                         return "U"
                 return "G" if _shape_grounded(base) and _derive([index_shape]) != "U" else "U"
-            # The selected element carries its container's provenance, whatever selected it.
+            # A constant dict/list key is addressing syntax, not answer evidence; the selected
+            # element carries its container's provenance.
             return "U" if _derive([index_shape]) == "U" else base
         if isinstance(node, ast.Attribute):
             base = self.shape(node.value)
@@ -423,6 +469,10 @@ class _ProvenanceEvaluator:
             return _element_shapes(left, left_value) + _element_shapes(right, right_value)
         return _all_of([left, right])
 
+    def _parameter_shape(self, node: ast.AST) -> Any:
+        shape = self.shape(node)
+        return "C" if shape == "L" else shape
+
     def _call_shape(self, node: ast.Call) -> Any:
         """Per-helper provenance: a selection is its selected element's; an aggregate needs grounded data."""
         if isinstance(node.func, ast.Name):
@@ -440,14 +490,14 @@ class _ProvenanceEvaluator:
         if name in _SELECTOR_HELPERS and args:
             # first(values, default): the default is a candidate result, not a parameter.
             n_candidates = 2 if name == "first" else 1
-            params = [self.shape(a) for a in args[n_candidates:] + keywords] + func_inputs
+            params = [self._parameter_shape(a) for a in args[n_candidates:] + keywords] + func_inputs
             if any(_derive([p]) == "U" for p in params):
                 return "U"
             return self._selection_shape(node, name, args[:n_candidates])
         if name in _AGGREGATE_HELPERS and args:
             if name == "sum":
                 return self._sum_shape(args, keyword_nodes, func_inputs)
-            params = [self.shape(a) for a in args[1:] + keywords] + func_inputs
+            params = [self._parameter_shape(a) for a in args[1:] + keywords] + func_inputs
             if any(_derive([p]) == "U" for p in params):
                 return "U"
             return _all_of([self.shape(args[0])])
@@ -473,7 +523,7 @@ class _ProvenanceEvaluator:
                 start_node = value
             else:
                 parameter_nodes.append(value)
-        params = [self.shape(a) for a in parameter_nodes] + func_inputs
+        params = [self._parameter_shape(a) for a in parameter_nodes] + func_inputs
         if any(_derive([p]) == "U" for p in params):
             return "U"
         contributors = [data_shape]
@@ -488,6 +538,19 @@ class _ProvenanceEvaluator:
                 contributors.append(start_shape)
         return _all_of(contributors)
 
+    def _selection_key_path(self, node: ast.Call, name: str) -> str | None:
+        key_node = node.args[1] if name in ("min", "max", "sorted") and len(node.args) > 1 else None
+        for keyword in node.keywords:
+            if keyword.arg == "key":
+                key_node = keyword.value
+        if key_node is None:
+            return None
+        try:
+            value = self._value(key_node)
+        except Exception:  # noqa: BLE001
+            return None
+        return value if isinstance(value, str) and value else None
+
     def _selection_shape(self, node: ast.Call, name: str, candidate_nodes: list[ast.expr]) -> Any:
         seq_shape = self.shape(candidate_nodes[0])
         default_shape = self.shape(candidate_nodes[1]) if len(candidate_nodes) > 1 else "C"
@@ -497,16 +560,30 @@ class _ProvenanceEvaluator:
         except Exception:  # noqa: BLE001 - selection not attributable: every candidate must be grounded
             return _all_of([seq_shape, default_shape] if name == "first" else [seq_shape])
         if not isinstance(seq_shape, list):
-            # A whole grounded (or constant) sequence: every element shares its provenance.
             if name == "first" and not seq_value:
                 return default_shape
             return _all_of([seq_shape])
         if not isinstance(seq_value, (list, tuple)) or len(seq_value) != len(seq_shape):
             return _all_of([seq_shape, default_shape] if name == "first" else [seq_shape])
 
+        key_path = self._selection_key_path(node, name)
+        key_parts = key_path.split(".") if key_path else []
+
+        def key_grounded(item_shape: Any) -> bool:
+            return bool(key_parts) and _shape_grounded(_shape_at(item_shape, key_parts))
+
+        # A winning label is comparison provenance only when every candidate's comparison key
+        # is grounded; otherwise an unmeasured candidate could have won.
+        all_keys_grounded = bool(key_parts) and all(key_grounded(item_shape) for item_shape in seq_shape)
+
+        def candidate_shape(index: int) -> Any:
+            shape = seq_shape[index]
+            if all_keys_grounded and key_grounded(shape):
+                return _shape_replace_goal_labels(shape, "G")
+            return shape
+
         def attribute(item: Any) -> Any:
-            # Every candidate equal to the selected value could be the one selected.
-            matches = [seq_shape[i] for i, value in enumerate(seq_value) if _same_value(value, item)]
+            matches = [candidate_shape(i) for i, value in enumerate(seq_value) if _same_value(value, item)]
             if len(matches) == 1:
                 return matches[0]
             return _all_of(matches) if matches else "U"
@@ -671,6 +748,7 @@ class TriagerEngine:
         self.planner_latency_s = 0.0
         self.leaf_llm_calls = 0.0
         self.leaf_usd = 0.0
+        self.leaf_usd_held = 0.0
         self._planner_parse_errors: list[str] = []
         self._sessions: dict[str, tuple[Any, str]] = {}
         self._mutation_failure_fingerprints: set[str] = set()
@@ -686,6 +764,13 @@ class TriagerEngine:
         self._budget_tracker: BudgetTracker | None = None
         self._planner_batch_work_ids: set[str] = set()
         self._planner_batch_has_terminal = False
+        self._goal_text = ""
+        self._leaf_started = False
+        self._progress_counters = {"leaf": 0, "compute": 0, "mapping": 0}
+        self._grounded_compute_values: set[str] = set()
+        self._successful_mappings: set[tuple[str, Any]] = set()
+        self._no_progress_streak = 0
+        self._action_failure_counts: dict[str, int] = {}
         self._granted_scope: GrantedScope | None = None
         self._reads_unrestricted = False
         self._linked_hosts: set[str] = set()
@@ -718,9 +803,8 @@ class TriagerEngine:
             spec = GoalSpec(str(goal), commit_approved=self._default_commit_approved)
         self._close_sessions()
         self._reset_run_state(commit_approved=spec.commit_approved)
+        self._goal_text = spec.goal
         budgets = Budgets(
-            max_turns=spec.max_turns,
-            max_steps=spec.max_steps,
             max_time_s=spec.max_time_s,
             hard_max_time_s=spec.hard_max_time_s,
             mapping_allowance_s=spec.mapping_allowance_s,
@@ -768,13 +852,16 @@ class TriagerEngine:
                     if isinstance(e, PlannerError):
                         self._planner_parse_errors.append(str(e))
                         self.errors.append(str(e))
+                        if self._note_turn_no_progress(self._progress_total(), spec.no_progress_turns):
+                            result = self._no_progress_result(started, spec)
+                            return result
                         continue
                     provider_metadata = None
                     if isinstance(e, providers.ProviderUnavailable):
                         provider_metadata = {
                             "provider_error": str(e)[:500],
                             "provider_error_type": "provider_unavailable",
-                            "leaf_started": any(t.action_type == "run_step" for t in self.traces),
+                            "leaf_started": self._leaf_started,
                         }
                     result = self._make_result(status="failed", result=None,
                                                reason=f"planner call failed: {type(e).__name__}: {str(e)[:300]}",
@@ -782,7 +869,16 @@ class TriagerEngine:
                                                errors=[str(e)])
                     return result
 
+                repeated = self._repeated_failed_action(actions)
+                if repeated is not None:
+                    self._record_simple_trace(repeated, "skipped", error="identical action already failed twice; stopping for no progress")
+                    result = self._no_progress_result(started, spec, repeated=repeated)
+                    return result
+                progress_before = self._progress_total()
                 terminal = self._execute_batch(actions, tracker)
+                if terminal is None and self._note_turn_no_progress(progress_before, spec.no_progress_turns):
+                    result = self._no_progress_result(started, spec)
+                    return result
                 if self._approval_override is not None:
                     over = self._approval_override
                     result = self._make_result(status="approval_required", result=None, reason=over["reason"],
@@ -867,6 +963,8 @@ class TriagerEngine:
             self._pool = ThreadPoolExecutor(max_workers=self.max_parallel, thread_name_prefix="atlas-triager")
         future = self._pool.submit(fn)
         self._inflight[future] = {"what": what, "spec": spec, "t0": time.perf_counter()}
+        if isinstance(spec, StepSpec):
+            self._leaf_started = True
         return future
 
     def _settle(self, future: Future) -> None:
@@ -949,6 +1047,7 @@ class TriagerEngine:
         self.late_receipts.append(public)
         self.leaf_llm_calls += float(receipt.llm_calls or 0.0)
         self.leaf_usd += float(receipt.usd or 0.0)
+        self.leaf_usd_held += receipt_usd_held(receipt)
 
     def _shutdown_pool(self, *, wait: bool) -> None:
         if self._pool is not None:
@@ -1105,13 +1204,16 @@ class TriagerEngine:
                 "kind": kind,
                 "host": rec.get("host"),
                 "final_url": rec.get("final_url"),
+                "output_type": type(rec.get("output")).__name__,
+                "shape": _describe_output_shape(rec.get("output")),
                 "output": _shrink(rec.get("output"), max_items=10, max_chars=320),
             })
 
         ctx = {
             "goal": spec.goal,
             "commit_approved": bool(spec.commit_approved),
-            "budgets": {"max_turns": spec.max_turns, "max_steps": spec.max_steps, "max_time_s": spec.max_time_s},
+            "budgets": {"no_progress_turns": spec.no_progress_turns, "max_time_s": spec.max_time_s,
+                        "sanity_max_turns": 200, "sanity_max_actions": 400},
             "already_verified_facts": verified_facts,
             "observations_newest_last": observations,
             "sessions": {label: sid for label, (_handle, sid) in self._sessions.items()},
@@ -1286,7 +1388,7 @@ class TriagerEngine:
 
     def _consume_step(self, tracker: BudgetTracker) -> bool:
         self._require_time("step execution")
-        if tracker.steps >= tracker.budgets.max_steps or tracker.time_expired():
+        if tracker.steps >= tracker.budgets.sanity_max_actions or tracker.time_expired():
             return False
         tracker.count_step()
         return True
@@ -1352,13 +1454,28 @@ class TriagerEngine:
                                          latency=time.perf_counter() - t0)
                 return
             if action.type == "compute":
-                inputs = self._resolve_refs(action.inputs)
+                try:
+                    parsed_expression = ast.parse(action.expression or "", mode="eval")
+                except SyntaxError as e:
+                    raise ResolutionError(f"compute expression is invalid: {e}") from e
+                if any(isinstance(node, ast.Slice) for node in ast.walk(parsed_expression)):
+                    raise ResolutionError("compute slices are not supported; use first, where, or explicit indices")
+                try:
+                    inputs = self._resolve_refs(action.inputs)
+                except ResolutionError as e:
+                    raise ResolutionError(self._reference_error_detail(e)) from e
                 if not isinstance(inputs, dict):
                     raise ResolutionError("compute inputs must resolve to an object")
                 value = evaluate(action.expression or "", inputs)
                 provenance = self._compute_provenance(action, inputs)
+                grounded = _shape_grounded(provenance)
+                if grounded:
+                    key = _canonical_json(value)
+                    if key not in self._grounded_compute_values:
+                        self._grounded_compute_values.add(key)
+                        self._progress_counters["compute"] += 1
                 self._record_value_trace(action, status="ok", output=value, latency=time.perf_counter() - t0,
-                                         grounded=_shape_grounded(provenance))
+                                         grounded=grounded)
                 self.values[action.id]["provenance"] = provenance
                 return
             raise ResolutionError(f"unsupported non-run action {action.type!r}")
@@ -1438,6 +1555,23 @@ class TriagerEngine:
                     raise ResolutionError(url_error)
 
             output_schema = self._resolve_refs(action.output_schema) if action.output_schema else None
+            if output_schema is not None:
+                if not isinstance(output_schema, dict):
+                    raise ResolutionError("output_schema must be an object")
+                output_schema = dict(output_schema)
+                aliases = {"int": "integer", "float": "number", "bool": "boolean", "str": "string", "list": "array", "dict": "object"}
+                field_types = output_schema.get("field_types")
+                if field_types is not None:
+                    if not isinstance(field_types, dict):
+                        raise ResolutionError("output_schema field_types must be an object")
+                    normalized = {}
+                    for field, type_name in field_types.items():
+                        if not isinstance(type_name, str):
+                            raise ResolutionError(f"output_schema field_types.{field} must be a string")
+                        normalized[field] = aliases.get(type_name.strip().casefold(), type_name.strip().casefold())
+                    output_schema["field_types"] = normalized
+                if "type" in output_schema and isinstance(output_schema["type"], str):
+                    output_schema["type"] = aliases.get(output_schema["type"].strip().casefold(), output_schema["type"].strip().casefold())
             postcondition = self._resolve_refs(action.postcondition) if action.postcondition else None
             effect = self._classified_effect(task, action.effect_class, action.task_kind)
             session_label = action.session
@@ -1610,11 +1744,14 @@ class TriagerEngine:
         self.receipts.append(public)
         self.leaf_llm_calls += float(receipt.llm_calls or 0.0)
         self.leaf_usd += float(receipt.usd or 0.0)
+        self.leaf_usd_held += receipt_usd_held(receipt)
         self._note_linked_hosts(public)
         status = "ok" if receipt.ok else ("external" if receipt.status == "external" else "failed")
         error = self._receipt_reason(receipt)
         # normalize_receipt already failed any receipt whose request audit was truncated.
         grounded = bool(receipt.ok and receipt.output is not None)
+        if receipt.ok:
+            self._progress_counters["leaf"] += 1
         if receipt.ok and tracker is not None:
             tracker.add_progress_credit(pending_work=self._planner_pending_after(action))
             self._sync_deadline()
@@ -1725,6 +1862,32 @@ class TriagerEngine:
             if lock.get("reread_verified") and int(lock.get("failed_turn") or 0) < self._turn_index:
                 del self._write_locks[key]
 
+    def _available_paths(self, value: Any, prefix: str = "output", depth: int = 0) -> list[str]:
+        if depth > 3:
+            return [prefix + "..."]
+        if isinstance(value, dict):
+            out = [prefix + " (dict keys: " + ", ".join(map(str, list(value)[:12])) + ")"]
+            for key, child in list(value.items())[:8]:
+                if isinstance(child, (dict, list, tuple)):
+                    out.extend(self._available_paths(child, f"{prefix}.{key}", depth + 1))
+            return out
+        if isinstance(value, (list, tuple)):
+            out = [f"{prefix} (list of {len(value)})"]
+            if value and isinstance(value[0], dict):
+                out.extend(self._available_paths(value[0], f"{prefix}.0", depth + 1))
+            return out
+        return [prefix]
+
+    def _reference_error_detail(self, error: Exception) -> str:
+        roots = []
+        for action_id, rec in self.values.items():
+            if rec.get("status") != "ok":
+                continue
+            paths = "; ".join(self._available_paths(rec.get("output"), f"@{action_id}.output")[:5])
+            roots.append(paths)
+        available = " | ".join(roots[-4:]) or "none"
+        return f"compute reference could not be resolved: {error}; available fields/paths: {available}"
+
     # ------------------------------------------------------------------ mutation observation
 
     def _mutation_fingerprint(self, spec: StepSpec) -> str | None:
@@ -1784,6 +1947,9 @@ class TriagerEngine:
         self.receipts.append(public)
         self.leaf_llm_calls += float(obs_receipt.llm_calls or 0.0)
         self.leaf_usd += float(obs_receipt.usd or 0.0)
+        self.leaf_usd_held += receipt_usd_held(obs_receipt)
+        if obs_receipt.ok:
+            self._progress_counters["leaf"] += 1
         if obs_receipt.script_actions:
             error = (error + "; " if error else "") + "mutation reread was not action-free; its state observation is not trusted"
         status = "ok" if obs_receipt.ok and not obs_receipt.script_actions else "failed"
@@ -1801,6 +1967,63 @@ class TriagerEngine:
             "automatic": True, "observes": action.id, "verified": obs_receipt.verified,
             "final_url": public.get("final_url"), "grounded": bool(status == "ok" and obs_receipt.output is not None),
         }
+
+    # ------------------------------------------------------------------ progress stopping
+
+    def _progress_total(self) -> int:
+        return sum(self._progress_counters.values())
+
+    def _note_turn_no_progress(self, before: int, limit: int) -> bool:
+        if self._progress_total() > before:
+            self._no_progress_streak = 0
+        else:
+            self._no_progress_streak += 1
+        return self._no_progress_streak >= max(1, int(limit))
+
+    def _no_progress_result(self, started: float, spec: GoalSpec, repeated: TriagerAction | None = None) -> TriagerResult:
+        metadata = {"no_progress": {
+            "consecutive_turns": self._no_progress_streak,
+            "no_progress_turns": spec.no_progress_turns,
+        }}
+        if repeated is not None:
+            metadata["no_progress"]["repeated_action_type"] = repeated.type
+        return self._make_result(status="abstained", result=None, reason="no progress",
+                                 latency_s=time.perf_counter() - started, metadata=metadata)
+
+    def _normalized_action_param(self, value: Any) -> Any:
+        if isinstance(value, dict):
+            if set(value) == {"$ref"} and isinstance(value.get("$ref"), str):
+                token = value["$ref"].strip().lstrip("@")
+                parts = token.split(".")
+                return {"$ref": "@*" + ("." + ".".join(parts[1:]) if len(parts) > 1 else "")}
+            return {str(k): self._normalized_action_param(v) for k, v in sorted(value.items(), key=lambda kv: str(kv[0]))}
+        if isinstance(value, (list, tuple)):
+            return [self._normalized_action_param(v) for v in value]
+        if isinstance(value, str):
+            text = " ".join(value.split()).casefold()
+            exact = _REF_EXACT_RE.match(text)
+            if exact:
+                parts = exact.group(1).split(".")
+                return "@*" + ("." + ".".join(parts[1:]) if len(parts) > 1 else "")
+            def repl(match: re.Match) -> str:
+                parts = match.group(1).split(".")
+                return "{{*" + ("." + ".".join(parts[1:]) if len(parts) > 1 else "") + "}}"
+            return _REF_TEMPLATE_RE.sub(repl, text)
+        return value
+
+    def _action_fingerprint(self, action: TriagerAction) -> str:
+        payload = action.to_dict()
+        for key in ("id", "depends_on", "raw"):
+            payload.pop(key, None)
+        return _canonical_json(self._normalized_action_param(payload))
+
+    def _repeated_failed_action(self, actions: list[TriagerAction]) -> TriagerAction | None:
+        for action in actions:
+            if action.type in TERMINAL_ACTIONS:
+                continue
+            if self._action_failure_counts.get(self._action_fingerprint(action), 0) >= 2:
+                return action
+        return None
 
     # ------------------------------------------------------------------ terminal actions
 
@@ -1960,7 +2183,7 @@ class TriagerEngine:
             names[name] = "G" if kind == "grounded" else "C"
         try:
             tree = ast.parse(action.expression or "", mode="eval")
-            return _ProvenanceEvaluator(names, resolved_inputs).shape(tree)
+            return _ProvenanceEvaluator(names, resolved_inputs, goal_text=self._goal_text).shape(tree)
         except Exception:  # noqa: BLE001 - unknown provenance fails closed
             return "U"
 
@@ -2049,6 +2272,11 @@ class TriagerEngine:
                 "receipt_status": receipt.get("status"),
             })
         self.values[action.id] = record
+        dependency_skip = status == "skipped" and error and "dependenc" in error.casefold()
+        if (action.type not in TERMINAL_ACTIONS and status != "ok" and not dependency_skip
+                and not action.raw.get("automatic")):
+            key = self._action_fingerprint(action)
+            self._action_failure_counts[key] = self._action_failure_counts.get(key, 0) + 1
 
     def _record_simple_trace(self, action: TriagerAction, status: str, *, output: Any = None,
                              error: str | None = None, host: str | None = None, latency: float = 0.0) -> None:
@@ -2060,6 +2288,7 @@ class TriagerEngine:
         merged_metadata = dict(metadata or {})
         if self._budget_tracker is not None:
             merged_metadata["time_budget"] = self._budget_tracker.time_budget_metadata()
+            merged_metadata["budgets"] = self._budget_tracker.action_budget_metadata()
         return TriagerResult(
             status=status,
             result=result,
@@ -2073,6 +2302,7 @@ class TriagerEngine:
             planner_latency_s=round(self.planner_latency_s, 3),
             leaf_llm_calls=self.leaf_llm_calls,
             leaf_usd=round(self.leaf_usd, 6),
+            leaf_usd_held=round(self.leaf_usd_held, 6),
             latency_s=latency_s,
             triager_model=str(self.triager_model),
             leaf_model=str(self.leaf_model),
@@ -2132,8 +2362,8 @@ class TriagerEngine:
 def triage(goal: str | GoalSpec, *, triager_model: Any = "claude:claude-opus-5-5",
            leaf_model: Any = "openai:gpt-6.1-sol@medium", commit_approved: bool = False,
            complete: Callable | None = None, solve_step: Callable | None = None,
-           registry: SiteRegistry | None = None, max_turns: int = 8, max_steps: int = 14,
-           max_time_s: float = 600.0, hard_max_time_s: float = 1500.0,
+           registry: SiteRegistry | None = None, max_turns: int | None = None, max_steps: int | None = None,
+           no_progress_turns: int = 4, max_time_s: float = 600.0, hard_max_time_s: float = 1500.0,
            mapping_allowance_s: float = 300.0, progress_credit_s: float = 45.0,
            max_parallel: int = 3, metadata: dict | None = None,
            granted_hosts: list[str] | None = None, granted_auth_states: list[str] | None = None) -> TriagerResult:
@@ -2158,7 +2388,7 @@ def triage(goal: str | GoalSpec, *, triager_model: Any = "claude:claude-opus-5-5
             spec = dataclass_replace(spec, **updates)
     else:
         spec = GoalSpec(
-            str(goal), commit_approved=commit_approved, max_turns=max_turns, max_steps=max_steps,
+            str(goal), commit_approved=commit_approved, no_progress_turns=no_progress_turns,
             max_time_s=max_time_s, hard_max_time_s=hard_max_time_s,
             mapping_allowance_s=mapping_allowance_s, progress_credit_s=progress_credit_s,
             metadata=dict(metadata or {}), granted_hosts=granted_hosts,

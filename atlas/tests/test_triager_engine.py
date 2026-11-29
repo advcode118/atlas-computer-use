@@ -190,7 +190,8 @@ def test_host_guard_rejects_offsite_start_url_before_leaf_execution():
                          "start_url": "http://two.test/"}]}
     calls = []
     result = triage("read", complete=planner([plan]), solve_step=lambda s, m, **k: calls.append(s))
-    assert result.status == "failed"
+    assert result.status == "abstained"
+    assert result.reason == "no progress"
     assert calls == []
     assert "does not match" in result.traces[0]["error"]
 
@@ -201,7 +202,8 @@ def test_compute_action_failure_is_visible_and_blocks_dependents():
         {"type": "compute", "id": "after", "expression": "1+1", "inputs": {}, "depends_on": ["bad"]},
     ]}
     result = triage("compute", complete=planner([plan]), solve_step=lambda s, m, **k: receipt(s, 1), max_turns=1)
-    assert result.status == "failed"
+    assert result.status == "abstained"
+    assert result.reason == "no progress"
     statuses = {t["action_id"]: t["status"] for t in result.traces}
     assert statuses["bad"] == "failed"
     assert statuses["after"] == "skipped"

@@ -112,16 +112,16 @@ def test_host_normalization_matching_and_url_guard():
 
 
 def test_budget_tracker_bounds_turns_steps_and_time():
-    tracker = BudgetTracker(Budgets(max_turns=1, max_steps=1, max_time_s=60))
+    tracker = BudgetTracker(Budgets(sanity_max_turns=1, sanity_max_actions=1, max_time_s=60))
     assert tracker.exhausted() is None
     tracker.start_turn()
-    assert "turn budget" in tracker.exhausted()
+    assert "turn sanity ceiling" in tracker.exhausted()
 
-    tracker = BudgetTracker(Budgets(max_turns=5, max_steps=1, max_time_s=60))
+    tracker = BudgetTracker(Budgets(sanity_max_turns=5, sanity_max_actions=1, max_time_s=60))
     tracker.count_step()
-    assert "step budget" in tracker.exhausted()
+    assert "action sanity ceiling" in tracker.exhausted()
 
-    tracker = BudgetTracker(Budgets(max_turns=5, max_steps=5, max_time_s=1))
+    tracker = BudgetTracker(Budgets(sanity_max_turns=5, sanity_max_actions=5, max_time_s=1))
     tracker.started -= 2.0
     assert "time budget" in tracker.exhausted()
 
@@ -216,3 +216,22 @@ def test_embedded_condition_never_lets_condition_negation_suppress_the_consequen
 ])
 def test_embedded_condition_with_a_negated_consequent_is_not_a_commit(text):
     assert external_commit_intent(text) is None, text
+
+
+@pytest.mark.parametrize("text", [
+    "Check if the form is complete and if so submit it",
+    "Check whether the form is complete and if so submit it",
+    "Verify if the payment details are valid and if so submit the payment",
+    "Find out if the draft is ready and if so send the email",
+    "See if the cart total is correct and if so place the order",
+    "Determine whether the review is final and if so publish the post",
+    "Check if the form is complete and submit it",
+])
+def test_reporting_condition_does_not_exempt_a_later_commit_clause(text):
+    assert external_commit_intent(text) is not None, text
+    assert classify_effect(text, "read_only") == "external_commit"
+
+
+def test_reporting_condition_with_a_negated_later_clause_is_not_a_commit():
+    assert external_commit_intent("Check if the form is complete and if so do not submit it") is None
+    assert external_commit_intent("Check whether I can submit the application") is None

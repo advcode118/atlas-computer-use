@@ -223,7 +223,7 @@ def test_hard_cap_is_never_exceeded_with_repeated_progress(clock):
         max_steps=10,
     )
     budget = time_budget(result)
-    assert budget["progress_credit_s"] == pytest.approx(135.0)
+    assert budget["progress_credit_s"] == pytest.approx(45.0 * len(result.receipts))
     assert budget["final_deadline_offset_s"] == pytest.approx(160.0)
     assert budget["hard_cap_hit"] is True
 
