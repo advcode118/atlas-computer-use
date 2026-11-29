@@ -610,7 +610,14 @@ def task_window(res: dict, task_text: str, limit: int, width: int = 1400) -> str
 
 
 def _show(ans) -> str:
-    return json.dumps(ans, ensure_ascii=False) if isinstance(ans, (dict, list)) else repr(ans)
+    """Render an answer for verifier/repair prompts without wrapping plain strings in Python repr() quotes."""
+    if isinstance(ans, (dict, list)):
+        return json.dumps(ans, ensure_ascii=False)
+    if ans is None:
+        return "None"
+    if isinstance(ans, str):
+        return ans if ("\n" not in ans and "\r" not in ans and ans == ans.strip()) else json.dumps(ans, ensure_ascii=False)
+    return repr(ans)
 
 
 def _downloads_text(res: dict) -> str:
@@ -1091,7 +1098,10 @@ def answer_sig(ans) -> dict:
     if isinstance(ans, dict):
         return {"fields": {k: answer_sig(v) for k, v in ans.items()}}
     a = " ".join(str(ans or "").split())
-    kind = "number" if re.fullmatch(r"[\d.,]+", a) else "digits" if re.search(r"\d", a) else "text"
+    kind = ("number" if re.fullmatch(r"[\d.,]+", a)
+            else "bool" if a.casefold() in ("true", "false")
+            else "digits" if re.search(r"\d", a)
+            else "text")
     return {"lead": re.match(r"^[^\w\s]*", a).group(0), "trail": re.search(r"[^\w\s]*$", a).group(0),
             "kind": kind, "len": len(a), "words": len(a.split())}
 
@@ -1256,7 +1266,8 @@ def sig_mismatch(sig: dict, ans, exact: bool) -> str | None:
         return f"answer form changed: {s['lead']!r}..{s['trail']!r} vs verified {sig['lead']!r}..{sig['trail']!r}"
     if (exact and s["kind"] != sig["kind"]) or {s["kind"], sig["kind"]} == {"number", "text"}:
         return f"answer kind changed: {s['kind']} vs verified {sig['kind']}"
-    lo, hi = (0.5 * sig["len"], 2 * sig["len"] + 8) if exact else (0.25 * sig["len"], 4 * sig["len"] + 20)
+    lo, hi = ((0.5 * sig["len"], 2 * sig["len"] + 8) if exact
+              else (1 if sig["len"] <= 12 else 0.25 * sig["len"], 4 * sig["len"] + 20))
     if not lo <= s["len"] <= hi:
         return f"answer length {s['len']} outside {lo:.0f}-{hi:.0f} (verified {sig['len']})"
     return None

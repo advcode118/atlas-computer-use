@@ -1114,6 +1114,20 @@ def test_check_match_handles_repeated_non_cue_slot_in_example_and_rejects_repeat
     )[0] is None
 
 
+def test_show_omits_python_repr_quotes_and_answer_sig_allows_bool_number_shape_reuse():
+    assert sg._show("advanced-console") == "advanced-console"
+    assert sg._show("${HOSTNAME}") == "${HOSTNAME}"
+    assert sg._show("'quoted'") == "'quoted'"
+    assert sg._show(None) == "None"
+    assert sg._show(["a"]) == '["a"]'
+    assert sg.answer_sig("false")["kind"] == "bool"
+    assert sg.answer_sig("true")["kind"] == "bool"
+    assert sg.sig_mismatch(sg.answer_sig("false"), "0", exact=False) is None
+    assert sg.sig_mismatch(sg.answer_sig("1"), "true", exact=False) is None
+    assert sg.sig_mismatch(sg.answer_sig("false"), "0", exact=True) is not None
+    assert sg.sig_mismatch(sg.answer_sig("1024"), "unknown", exact=False) is not None
+
+
 def test_mutation_no_retry_records_shot_failure_reason(monkeypatch):
     bad = run_res(answer=None, error="RuntimeError: target control missing", final_text="menu", full_text="menu")
     install_writer_run(monkeypatch, [bad])
