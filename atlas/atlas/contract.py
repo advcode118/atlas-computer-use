@@ -158,6 +158,9 @@ class ExecutionReceipt:
     session_id: str | None = None
     session_alive: bool = False
     side_effects: list[dict] = field(default_factory=list)
+    # Playwright calls the step's scripts made outside the runtime's read-only allowlist, across every attempt,
+    # minus opaque evaluate-style reads (inconclusive). Empty for a step that only read the page.
+    script_actions: list[str] = field(default_factory=list)
     evidence: dict = field(default_factory=dict)
     reuse_tier: str | None = None
     llm_calls: float = 0.0
@@ -218,21 +221,20 @@ def observed_side_effects(res: dict | None) -> list[dict]:
     for mutation in res.get("mutations") or []:
         if isinstance(mutation, dict):
             out.append(dict(mutation))
-    # The runtime's state probe (rt.state_probe) for every effect class, so a read-only step that clicked, changed
-    # the page or reloaded is visible on its receipt. These are observations, not writes: require_side_effect
-    # ignores them (OBSERVED_ONLY_EFFECTS).
-    probe = res.get("state_probe")
-    if isinstance(probe, dict):
-        if probe.get("input_dispatched") is True:
-            out.append({"kind": "page_input"})
-        if probe.get("dom_changed") is True:
-            out.append({"kind": "page_change"})
-        if any(probe.get(k) is True for k in ("navigated", "offsite_navigation", "url_changed")):
-            out.append({"kind": "navigation"})
     return out
 
 
-OBSERVED_ONLY_EFFECTS = frozenset({"page_input", "page_change", "navigation"})
+# evaluate-style calls run opaque page JS: a reread may legitimately read the DOM that way, so they are
+# inconclusive rather than proof of acting
+_OPAQUE_READ_CALLS = frozenset({"evaluate", "evaluate_handle", "eval_on_selector", "eval_on_selector_all",
+                                "wait_for_function"})
+
+
+def definite_script_actions(res: dict | None) -> list[str]:
+    if not isinstance(res, dict):
+        return []
+    calls = res.get("script_calls_all") or res.get("script_calls") or []
+    return [str(c) for c in calls if isinstance(c, str) and c.rsplit(".", 1)[-1] not in _OPAQUE_READ_CALLS]
 
 
 def _text_list(value: Any) -> list[str] | None:
@@ -307,8 +309,7 @@ def check_postcondition(spec: StepSpec, res: dict) -> str | None:
         if isinstance(answer, list) and len(answer) > maximum:
             return f"postcondition max_items failed: {len(answer)} items is more than {maximum}"
 
-    if post.get("require_side_effect") and not [e for e in observed_side_effects(res)
-                                                if e.get("kind") not in OBSERVED_ONLY_EFFECTS]:
+    if post.get("require_side_effect") and not observed_side_effects(res):
         return "postcondition require_side_effect failed: no side effect was observed"
     return None
 
@@ -545,6 +546,7 @@ def receipt_from_solve(spec: StepSpec | dict, out: dict, site: str | None = None
         session_id=view.get("session_id") or step.session_id,
         session_alive=bool(view.get("session_alive")),
         side_effects=observed_side_effects(view),
+        script_actions=definite_script_actions(view),
         evidence=evidence,
         reuse_tier=out.get("reuse") or out.get("reuse_tier"),
         llm_calls=float(out.get("llm_calls") or 0.0),

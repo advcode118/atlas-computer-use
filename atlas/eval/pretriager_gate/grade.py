@@ -339,12 +339,12 @@ def grade_item(item: dict[str, Any], receipt: Any) -> bool:
     if kind == "extract_value":
         if truth.get("forbid_dom_change"):
             side_effects = field(receipt, "side_effects", "mutations", default=[])
-            # a reread must not act: no recorded DOM write, and none of the runtime probe's observations
-            # (input dispatched to the page, page content changed, any navigation including a reload)
             if isinstance(side_effects, list) and any(
-                isinstance(item, dict) and item.get("kind") in ("dom_change", "page_input", "page_change", "navigation")
-                for item in side_effects
+                isinstance(item, dict) and item.get("kind") == "dom_change" for item in side_effects
             ):
+                return False
+            # a reread must only read: any definite script action (click, hover, typing, reload/navigation) fails
+            if field(receipt, "script_actions", default=[]):
                 return False
         expected_texts = _truth_texts(truth)
         if expected_texts:

@@ -46,10 +46,10 @@ LINKS_JS = r"""([sel]) => [...document.querySelectorAll(sel)].map((a) => ({
   href: a.href, text: (a.innerText || a.textContent || '').replace(/\s+/g, ' ').trim(), title: a.getAttribute('title') || '' }))"""
 
 
-# Call-level proof for mutating-step repair. While a script runs, every public Playwright call it makes is
-# classified; anything outside READ_ONLY_CALLS (clicks, hovers, typing, evaluate with model JS, request contexts,
-# navigation other than to the step's start page) marks the run as having possibly acted. Only a run that stopped
-# before its first such call may be repaired. Harness-owned reads suspend recording (_effect_suspended).
+# Script-action recorder. While a model script runs, every public Playwright call it makes outside
+# READ_ONLY_CALLS is listed in the run result's `script_calls` (clicks, hovers, typing, evaluate, screenshots,
+# request contexts, navigation incl. reloads). The receipt carries them as `script_actions`, so a grader can tell a
+# reread that only read from one that reloaded or re-clicked. Harness-owned reads suspend recording per greenlet.
 _EFFECT = __import__("threading").local()
 READ_ONLY_CALLS = frozenset("""
 locator get_by_role get_by_text get_by_label get_by_placeholder get_by_alt_text get_by_title get_by_test_id
@@ -57,14 +57,13 @@ frame_locator content_frame owner nth first last filter and_ or_ all count inner
 get_attribute input_value is_visible is_hidden is_enabled is_disabled is_checked is_editable bounding_box
 all_inner_texts all_text_contents wait_for wait_for_selector wait_for_timeout wait_for_load_state wait_for_url
 query_selector query_selector_all title content frames main_frame frame child_frames parent_frame name url
-is_detached is_closed viewport_size screenshot aria_snapshot highlight cookies storage_state pages
+is_detached is_closed viewport_size aria_snapshot cookies storage_state pages
 set_default_timeout set_default_navigation_timeout
 """.split())
-_NAV_CALLS = frozenset({"goto"})
+# Route is not patched: the harness's own request routing calls route.fallback/continue_ during every run; a script
+# that installs a route is already recorded through Page.route / BrowserContext.route.
 _PATCHED_CLASSES = ("Page", "Frame", "Locator", "FrameLocator", "ElementHandle", "JSHandle", "Keyboard", "Mouse",
-                    "Touchscreen", "BrowserContext", "APIRequestContext", "Clock", "Tracing")
-# Route is not patched: the harness's own request routing calls route.fallback/continue_ during every run, and a
-# script that installs a route is already recorded through Page.route / BrowserContext.route.
+                    "Touchscreen", "BrowserContext", "APIRequestContext", "Worker", "Clock", "Tracing")
 
 
 def _greenlet_key():
@@ -93,28 +92,24 @@ class _effect_suspended:
         return False
 
 
-def _note_effect(cls_name, name, args, kwargs):
+def _note_call(cls_name, name):
     rec = getattr(_EFFECT, "rec", None)
-    if rec is None or rec.get("effect") or _EFFECT.__dict__.get("susp", {}).get(_greenlet_key()):
+    if rec is None or name in READ_ONLY_CALLS or _EFFECT.__dict__.get("susp", {}).get(_greenlet_key()):
         return
-    if name in READ_ONLY_CALLS:
-        return
-    if name in _NAV_CALLS and cls_name in ("Page", "Frame"):
-        url = args[0] if args else kwargs.get("url")
-        if url is not None and _nav_key(url) in rec["allowed"]:
-            return
-    rec["effect"] = f"{cls_name}.{name}"
+    call = f"{cls_name}.{name}"
+    if call not in rec and len(rec) < 40:
+        rec.append(call)
 
 
-def _install_effect_recorder():
-    if getattr(_install_effect_recorder, "done", False):
-        return True
+def _install_call_recorder():
+    if getattr(_install_call_recorder, "done", False):
+        return
     try:
         import functools
         import inspect
         from playwright import sync_api
     except Exception:  # noqa: BLE001
-        return False
+        return
     for cls_name in _PATCHED_CLASSES:
         cls = getattr(sync_api, cls_name, None)
         if cls is None:
@@ -126,12 +121,11 @@ def _install_effect_recorder():
             def wrap(fn=fn, name=name, cls_name=cls_name):
                 @functools.wraps(fn)
                 def inner(self, *args, **kwargs):
-                    _note_effect(cls_name, name, args, kwargs)
+                    _note_call(cls_name, name)
                     return fn(self, *args, **kwargs)
                 return inner
             setattr(cls, name, wrap())
-    _install_effect_recorder.done = True
-    return True
+    _install_call_recorder.done = True
 
 
 def _trusted_read(fn):
@@ -258,6 +252,7 @@ def follow(page, link_sel, match, match_by="text", next_sel=None, max_pages=25):
 
 
 def http_json(url, items_path=None, fields=None):
+    _note_call("rt", "http_json")  # a network request
     """No-browser tier: call the JSON endpoint the map found under the page."""
     # Non-browser requests identify themselves honestly (no browser UA); add contact info via ATLAS_CONTACT.
     contact = __import__("os").environ.get("ATLAS_CONTACT", "")
@@ -1403,45 +1398,6 @@ def main(run):
 
 # Runtime safety net (every run, incl. 0-call replays): a click on, or a form submit by, a control whose label
 # confirms a booking/order/payment or checks out is cancelled before the page sees it, and the run fails.
-# Records that the page received user-style input (Playwright click/fill/press/check/select, or element.click()
-# from evaluate). A mutating step may only be repaired when this latch proves no input was dispatched.
-INPUT_LATCH_JS = r"""(() => {
-  if (window.__atlasInputLatch) return;
-  const latch = window.__atlasInputLatch = {n: 0};
-  const types = ["pointerdown", "pointerup", "mousedown", "mouseup", "click", "dblclick", "auxclick",
-                 "contextmenu", "keydown", "keypress", "keyup", "beforeinput", "input", "change", "submit",
-                 "reset", "touchstart", "touchend", "drop", "paste", "cut"];
-  const seen = (ev) => {
-    latch.n += 1;
-    try { if (window.__atlasInputSeen) window.__atlasInputSeen(String(ev.type)); } catch (e) {}
-  };
-  const hook = (target) => { for (const t of types) target.addEventListener(t, seen, {capture: true, passive: true}); };
-  hook(window);
-  const attach = Element.prototype.attachShadow;
-  if (attach) {
-    Element.prototype.attachShadow = function (opts) { const root = attach.call(this, opts); hook(root); return root; };
-  }
-})();"""
-
-
-def _run_start_url():
-    """Harness-owned start URL of a mutating step (scriptgen adds it to ATLAS_PARAMS), or ""."""
-    try:
-        params = json.loads(__import__("os").environ.get("ATLAS_PARAMS") or "{}")
-    except Exception:
-        return ""
-    return str(params.get("__atlas_start_url") or "").strip() if isinstance(params, dict) else ""
-
-
-def _nav_key(url):
-    """Compare navigation targets ignoring scheme, a leading www. and a trailing slash; query and fragment count."""
-    p = urllib.parse.urlsplit(str(url or ""))
-    host = (p.hostname or "").casefold()
-    host = host[4:] if host.startswith("www.") else host
-    port = f":{p.port}" if p.port else ""
-    return f"{host}{port}{p.path.rstrip('/')}?{p.query}#{p.fragment}"
-
-
 COMMIT_GUARD_JS = r"""(() => {
   const RX = /(^|[^a-z])(confirm[\s_-]*(and|&)[\s_-]*pay|confirm[\s_-]+(my[\s_-]+)?(booking|reservation|order|purchase|payment)|complete[\s_-]+(my[\s_-]+)?(booking|reservation|order|purchase|payment)|place[\s_-]+(my[\s_-]+)?(order|booking)|pay[\s_-]+now|pay[\s_-]+[£$€]\s?\d|buy[\s_-]+now|(proceed|continue|go)[\s_-]+to[\s_-]+(checkout|check out|payment)|check[\s-]?out(?![\s-]*(date|day|time|from|on|in)\b)|submit[\s_-]+(order|booking|reservation|payment))([^a-z]|$)/i;
   const EXACT = /^\W*(confirm|pay)\W*$/i;
@@ -1534,44 +1490,13 @@ def run_in_browser(browser, run, session_ctx=None, session_page=None, keep_open=
                 ctx.add_init_script(COMMIT_GUARD_JS)
                 ctx._atlas_commit_guard_installed = True
             ctx._atlas_blocked_sink = blocked
-        input_sink = []
-        latch_ok = True
-        try:
-            if not getattr(ctx, "_atlas_input_latch_installed", False):
-                latch_ctx_ref = __import__("weakref").ref(ctx)
-
-                def _input_seen(t):
-                    context = latch_ctx_ref()
-                    sink = getattr(context, "_atlas_input_sink", None) if context is not None else None
-                    if sink is not None:
-                        sink.append(str(t)[:40])
-                ctx.expose_function("__atlasInputSeen", _input_seen)
-                ctx.add_init_script(INPUT_LATCH_JS)
-                ctx._atlas_input_latch_installed = True
-            ctx._atlas_input_sink = input_sink
-        except Exception:  # noqa: BLE001 - no latch means "may have acted"
-            latch_ok = False
         if page is None:
             page = ctx.new_page()
-        latch_start = {}
-        if latch_ok and page.url.startswith(("http://", "https://")):
-            for frame in list(page.frames):  # a persistent page loaded before the init script existed
-                try:
-                    frame.evaluate(INPUT_LATCH_JS)
-                    latch_start[id(frame)] = (frame, frame.evaluate("() => window.__atlasInputLatch.n"))
-                except Exception:  # noqa: BLE001
-                    latch_ok = False
-        run_start_url = page.url if page.url.startswith(("http://", "https://")) else ""
-        nav_urls = []
         visit = {"value": 0}  # main-frame navigation count: occurrence budgets are per page visit
 
         def _nav(frame):
             if frame == page.main_frame:
                 visit["value"] += 1
-                if len(nav_urls) < 200:
-                    nav_urls.append(frame.url)
-                elif nav_urls[-1] is not None:
-                    nav_urls.append(None)  # overflow: history incomplete, counts as off-site
 
         page.on("framenavigated", _nav)
         nav_listener = _nav
@@ -1585,22 +1510,9 @@ def run_in_browser(browser, run, session_ctx=None, session_page=None, keep_open=
         # [method, url, main-frame navigation, sends a slot value]: read-only evidence for HTTP replay (compiled.py)
         reqs = out["requests"] = []
         vals = [str(v).casefold() for k, v in json.loads(env.get("ATLAS_PARAMS") or "{}").items()
-                if k not in ("__atlas_allowed_host", "__atlas_start_url") and str(v).strip()]
-
-        req_flags = {"write": False, "lost": False}
-        nav_requests = []  # every navigation request URL, any frame, before redirects or responses
+                if k != "__atlas_allowed_host" and str(v).strip()]
 
         def _req(r):
-            try:
-                if r.method not in ("GET", "HEAD", "OPTIONS"):
-                    req_flags["write"] = True  # latched before the bounded log below
-                if r.is_navigation_request():
-                    if len(nav_requests) < 200:
-                        nav_requests.append(r.url)
-                    elif nav_requests[-1] is not None:
-                        nav_requests.append(None)
-            except Exception:  # noqa: BLE001
-                req_flags["lost"] = True
             try:
                 nav = r.is_navigation_request() and r.frame.parent_frame is None
                 write = r.method not in ("GET", "HEAD", "OPTIONS")
@@ -1612,7 +1524,7 @@ def run_in_browser(browser, run, session_ctx=None, session_page=None, keep_open=
                     sent = urllib.parse.unquote_plus(r.url + " " + body).casefold() if write else ""
                     reqs.append([r.method, r.url, nav, any(v in sent for v in vals)])
             except Exception:  # noqa: BLE001
-                req_flags["lost"] = True
+                pass
         ctx.on("request", _req)
         req_listener = _req
         _dl_finish()  # a fresh, empty download sandbox per run
@@ -1620,7 +1532,7 @@ def run_in_browser(browser, run, session_ctx=None, session_page=None, keep_open=
         missing = object()
         old_record = run_globals.get("record_evidence", missing)
         old_compute = run_globals.get("computed_answer", missing)
-        run_globals["record_evidence"] = evidence_record
+        run_globals["record_evidence"] = _trusted_read(evidence_record)  # fixed read of a visible quote
         run_globals["computed_answer"] = evidence_compute
 
         def _cookie_snapshot():
@@ -1635,7 +1547,7 @@ def run_in_browser(browser, run, session_ctx=None, session_page=None, keep_open=
         initial_captured = {"done": False}
 
         def _capture_page_baseline():
-            with _effect_suspended():
+            with _effect_suspended():  # harness-owned read, not the script acting
                 _capture_page_baseline_inner()
 
         def _capture_page_baseline_inner():
@@ -1646,7 +1558,7 @@ def run_in_browser(browser, run, session_ctx=None, session_page=None, keep_open=
                 before_storage["local"] = page.evaluate("() => Object.entries(localStorage)")
                 before_storage["session"] = page.evaluate("() => Object.entries(sessionStorage)")
             except Exception:  # noqa: BLE001
-                before_storage["unreadable"] = True
+                pass
             try:
                 before_state = page.evaluate(MUTATION_STATE_JS) or {}
                 before_url = page.url
@@ -1662,16 +1574,15 @@ def run_in_browser(browser, run, session_ctx=None, session_page=None, keep_open=
             pass
         _capture_page_baseline()
         page.on("domcontentloaded", _capture_page_baseline)
-        recorder_ok = _install_effect_recorder()
-        _EFFECT.rec = {"effect": None,
-                       "allowed": {_nav_key(u) for u in (run_start_url, _run_start_url()) if u}}
+        _install_call_recorder()
+        script_calls = _EFFECT.rec = []
         try:
             out["answer"] = run(page)
         except Exception as e:  # noqa: BLE001
             out["error"] = f"{type(e).__name__}: {str(e)[:400]}"
         finally:
-            effect_call = (getattr(_EFFECT, "rec", None) or {}).get("effect")
             _EFFECT.rec = None
+            out["script_calls"] = list(script_calls)
             with __import__("contextlib").suppress(Exception):
                 page.remove_listener("domcontentloaded", _capture_page_baseline)
             if old_record is missing:
@@ -1736,46 +1647,6 @@ def run_in_browser(browser, run, session_ctx=None, session_page=None, keep_open=
                 mutations.append({"kind": "dom_change", "url": page.url})
             if mutations:
                 out["mutations"] = mutations
-            # Repair gate for mutating steps (scriptgen.observed_state_change). The proof of inaction is
-            # call-level: effect_call is the first Playwright call the script made outside READ_ONLY_CALLS. The page
-            # observations below are extra refusal reasons only. Every flag must be an explicit False for a repair;
-            # complete=False (any observation missing or unreadable) means the run may have acted.
-            with _effect_suspended():
-                input_seen = bool(input_sink)
-                latch_read = latch_ok
-                for frame in (list(page.frames) if latch_ok else []):
-                    try:
-                        n = frame.evaluate("() => (window.__atlasInputLatch || {n: null}).n")
-                    except Exception:  # noqa: BLE001
-                        latch_read = False
-                        continue
-                    if n is None:
-                        latch_read = False
-                        continue
-                    base = latch_start.get(id(frame))
-                    if n > (base[1] if base and base[0] is frame else 0):
-                        input_seen = True
-                input_seen = input_seen or bool(input_sink)
-            allowed = {_nav_key(u) for u in (run_start_url, _run_start_url()) if u}
-            offsite = any(u is None or (u.startswith(("http://", "https://")) and _nav_key(u) not in allowed)
-                          for u in nav_urls + nav_requests)
-            storage_read = not before_storage.get("unreadable") and (
-                not _http_page() or all(after_storage.get(k) is not None for k in ("local", "session")))
-            out["state_probe"] = {
-                "complete": bool(recorder_ok and initial_captured["done"] and after_text is not None and latch_read
-                                 and storage_read and not req_flags["lost"]),
-                "effect_call": bool(effect_call),
-                "input_dispatched": bool(input_seen),
-                "offsite_navigation": bool(offsite),
-                "write_request": bool(req_flags["write"]),
-                "storage_changed": any(m.get("kind") == "storage_change" for m in mutations),
-                "dom_changed": bool(after_text is not None and (after_text != before_text
-                                                                or after_controls != before_controls)),
-                "url_changed": bool(before_url and after_url and after_url != before_url),
-                "navigated": bool(nav_urls),  # any main-frame navigation during the run, even back to the start
-            }
-            if effect_call:
-                out["state_probe_effect"] = effect_call
             dls = _dl_finish()
             if dls:
                 out["downloads"] = dls

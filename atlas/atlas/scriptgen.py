@@ -86,7 +86,7 @@ computed_answer(...) unmodified. `unit` must be
 one of "", "$", "£", "€", "¥", "USD", "GBP", "EUR", "%", "kg", "g", "lb", "oz", "cm", "mm", "m",
 "km", "mi" or "items"; custom format strings are not supported; re, json, time.
 Anything else via the Playwright `page` object (page.get_by_role, page.get_by_text, page.locator,
-.click(), .fill(), page.wait_for_load_state("networkidle"), page.wait_for_selector, page.url).
+.click(), .fill(), page.wait_for_selector, locator.wait_for, page.url).
 
 Rules:
 - Start with goto(page, START_URL) unless a known page URL takes you straight to the target (prefer that: fewer steps).
@@ -123,7 +123,11 @@ Rules:
   `Locator.filter()` only accepts `has`, `has_not`, `has_text`, `has_not_text` (never `visible=True`; use `:visible`
   or `.is_visible()`). On large tables (many rows), prefer a single `page.evaluate(...)` over looping `.inner_text()`
   across every row in Python. If a below-the-fold element returns empty `innerText` (e.g. CSS `content-visibility: auto`),
-  scroll it into view or read `textContent`. After clicks that change content, wait (wait_for_load_state("networkidle") or wait_for_selector).
+  scroll it into view or read `textContent`. After clicks that change content, wait for the changed element
+  (wait_for_selector / locator.wait_for). Never wait for "networkidle" or pass wait_until="networkidle": docs sites keep
+  background requests open, so it times out. Headings and links on docs sites often carry permalink glyphs in their
+  names ("Controlled#", "# Usage", "¶", "Link to ..."): match them with an unanchored, case-insensitive regex or
+  has_text (re.compile(r"\\bcontrolled\\b", re.I)), never an exact or ^...$ name.
 - Never type a password or credential that the task does not spell out (not one shown on the page, not an
   invented one). When the TASK itself gives one (e.g. "register with user name x and password Demo1234"), type
   exactly that value, written as a string literal in the code (not via params). If the page needs a sign-in the
@@ -827,35 +831,6 @@ def _grounded(v: str, res: dict, page: str, dl: set[str]) -> bool:
     f = fold(v)
     hrefs = contract.normalize_hrefs(res.get("final_links"))
     return f in page or f == fold(res.get("final_title")) or f in dl or f in hrefs
-
-
-_PROBE_FLAGS = ("effect_call", "input_dispatched", "offsite_navigation", "write_request", "storage_changed", "dom_changed",
-                "url_changed")
-_TERMINAL_ERRORS = ("SIGN_IN_REQUIRED", "COMMIT_BLOCKED", "POLICY_BLOCKED")
-
-
-def observed_state_change(res: dict | None) -> bool:
-    """False only when the runtime's state probe proves the run never acted: a complete probe whose every flag is
-    an explicit False (no Playwright call outside the runtime's read-only allowlist, no input dispatched to the page, no navigation beyond the run's start URL, no write request,
-    no storage, DOM, control or URL change), and no write request or dom/storage mutation in the receipt either.
-    Anything missing, unknown or non-boolean counts as "may have acted", so a mutating step is never re-run on a
-    guess. Cookie changes alone are not evidence (sites set theme/consent cookies on load); a real UI action also
-    trips the input latch."""
-    if not isinstance(res, dict):
-        return True
-    probe = res.get("state_probe")
-    if not isinstance(probe, dict) or probe.get("complete") is not True:
-        return True
-    if any(probe.get(flag) is not False for flag in _PROBE_FLAGS):
-        return True
-    if any(isinstance(m, dict) and m.get("kind") in ("dom_change", "storage_change")
-           for m in res.get("mutations") or []):
-        return True
-    for r in res.get("requests") or []:
-        method = r[0] if isinstance(r, (list, tuple)) and r else (r.get("method") if isinstance(r, dict) else None)
-        if str(method or "").upper() not in ("GET", "HEAD", "OPTIONS"):
-            return True
-    return False
 
 
 def grounding(res: dict, site: str, spec: contract.StepSpec | None = None) -> str | None:
@@ -2272,19 +2247,8 @@ def solve_script(task: dict, model: str, max_writes: int = 3, verify_model: str 
         timing[phase] = round(timing.get(phase, 0.0) + r["latency_s"], 3)
 
     pending_runs: list[Future] = []  # speculative browser runs; any other run waits for them (one browser at a time)
-    mutation_executed = [False]  # a mutating run showed (or could not rule out) a state change
-    mutation_retries = [0]  # repairs allowed after a mutating run that provably changed nothing (max 1)
-
-    def mutation_refuses_retry(res=None):
-        """A mutating step may be re-run once, and only when no run so far could have acted. Approved external
-        commits and runs that ended on a terminal signal (sign-in, commit/policy block) are never re-run."""
-        err = str((res or {}).get("error") or "")
-        if (mutation_executed[0] or mutation_retries[0] >= 1 or spec.effect_class == "external_commit"
-                or any(sig in err for sig in _TERMINAL_ERRORS)):
-            return True
-        mutation_retries[0] += 1
-        out["errors"].append("mutating step failed before any observed state change; allowing one repair")
-        return False
+    mutation_executed = [False]
+    script_calls_all: list[str] = []  # Playwright calls outside the read-only allowlist, across every attempt
 
     def run(path, params=None, fut=None):
         t = time.perf_counter()
@@ -2293,8 +2257,8 @@ def solve_script(task: dict, model: str, max_writes: int = 3, verify_model: str 
                 with contextlib.suppress(Exception):
                     f.result()
         pending_runs.clear()
-        if mutation_no_retry and start:  # harness-owned: lets the runtime tell a start-page visit from an action
-            params = {**(params or {}), "__atlas_start_url": start}
+        if mutation_no_retry:
+            mutation_executed[0] = True
         try:
             if fut:
                 res = fut.result()
@@ -2309,8 +2273,10 @@ def solve_script(task: dict, model: str, max_writes: int = 3, verify_model: str 
             res = {"answer": None, "error": f"{type(e).__name__}: {e}", "final_url": start or "",
                    "final_text": "", "full_text": "", "final_links": [], "requests": [], "evidence": [],
                    "downloads": [], "run_s": 0.0}
-        if mutation_no_retry and observed_state_change(res):
-            mutation_executed[0] = True
+        for call in res.get("script_calls") or []:  # every attempt's actions, not only the last attempt's
+            if call not in script_calls_all:
+                script_calls_all.append(call)
+        res["script_calls_all"] = list(script_calls_all)
         res["answer"] = clean_answer(res.get("answer"))
         tick("exec", t)  # for a speculative run: only the time still spent waiting for it
         timing["browser_run"] = round(timing.get("browser_run", 0.0) + (res.get("run_s") or 0.0), 3)
@@ -2701,7 +2667,8 @@ def solve_script(task: dict, model: str, max_writes: int = 3, verify_model: str 
         out["shots"] += 1
         res = run(path, {**fixed, **params})
         why = grounding(res, site, spec)
-        if is_mutating and any(sig in str(res.get("error") or "") for sig in _TERMINAL_ERRORS):
+        if is_mutating and any(sig in str(res.get("error") or "") for sig in
+                               ("SIGN_IN_REQUIRED", "COMMIT_BLOCKED", "POLICY_BLOCKED")):
             out["errors"].append(f"shot {shot}: {why or res.get('error')}")
             if "SIGN_IN_REQUIRED" in str(res.get("error") or ""):
                 out["needs_sign_in"] = True
@@ -2709,13 +2676,8 @@ def solve_script(task: dict, model: str, max_writes: int = 3, verify_model: str 
             return "stop", ""
         if mutation_no_retry and why is not None:
             out["errors"].append(f"shot {shot}: {why}")
-            if mutation_refuses_retry(res):
-                if "SIGN_IN_REQUIRED" in str(res.get("error") or ""):
-                    out["needs_sign_in"] = True
-                out["errors"].append("mutating step already executed in the browser; refusing retry (allow_mutation_retry=False)")
-                return "stop", ""
-            return "fail", (f"\n\nYour previous code failed before changing anything on the page: {why}\n"
-                            f"What the script saw at the end:\n{observe_text(res, 4000)}\nWrite corrected code.")
+            out["errors"].append("mutating step already executed in the browser; refusing retry (allow_mutation_retry=False)")
+            return "stop", ""
         if "SIGN_IN_REQUIRED" in str(res.get("error") or ""):
             out["errors"].append(f"shot {shot}: needs a signed-in state; map and run with auth_state (no repair)")
             out["needs_sign_in"] = True
@@ -2775,12 +2737,8 @@ def solve_script(task: dict, model: str, max_writes: int = 3, verify_model: str 
                 return "accept", accept(res, None, entry, {**fixed, **params}, finalize=finalize)
             why = f"verifier: {vj.get('reason', 'fail')}. Next: {vj.get('next', '')}"
         if mutation_no_retry:
-            out["errors"].append(f"shot {shot}: {why}")
-            if mutation_refuses_retry(res):
-                out["errors"].append("mutating step already executed in the browser; refusing retry (allow_mutation_retry=False)")
-                return "stop", ""
-            return "fail", (f"\n\nYour previous code:\n{code}\nIt did not finish the task: {why}\n"
-                            f"What the script saw at the end:\n{observe_text(res, 4000)}\nWrite corrected code.")
+            out["errors"].append("mutating step already executed in the browser; refusing retry (allow_mutation_retry=False)")
+            return "stop", ""
         out["errors"].append(f"shot {shot}: {why}")
         return "fail", (f"\n\nYour previous code:\n{code}\nIt did not finish the task: {why}\n"
                         f"What the script saw at the end:\n{observe_text(res, 4000)}\nWrite corrected code.")
