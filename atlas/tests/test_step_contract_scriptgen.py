@@ -1294,7 +1294,8 @@ def test_shape_reuse_indexes_child_with_child_answer_signature(monkeypatch, tmp_
     assert sg.sig_mismatch(child_ix["answer_sig"], parent_url, exact=True) is not None
 
 
-NO_CHANGE = {"complete": True, "dom_changed": False, "url_changed": False}
+NO_CHANGE = {"complete": True, "input_dispatched": False, "offsite_navigation": False, "write_request": False,
+             "storage_changed": False, "dom_changed": False, "url_changed": False}
 MUT_TASK = {"task": "Add one pencil to the cart", "site": "example.test", "start_url": "https://example.test/",
             "id": "mut-probe", "task_kind": "mutate", "effect_class": "session_write", "allow_mutation_retry": False}
 
@@ -1325,10 +1326,20 @@ def test_mutating_step_never_gets_a_second_no_change_repair(monkeypatch):
     {"state_probe": NO_CHANGE, "mutations": [{"kind": "dom_change", "url": "https://example.test/"}]},
     {"state_probe": NO_CHANGE, "requests": [["POST", "https://example.test/cart", False, False]]},
     {"state_probe": {**NO_CHANGE, "complete": False}},
+    {"state_probe": {"complete": True}},  # flags missing: unknown, never "unchanged"
+    {"state_probe": {**NO_CHANGE, "input_dispatched": True}},
+    {"state_probe": {**NO_CHANGE, "offsite_navigation": True}},
+    {"state_probe": {**NO_CHANGE, "write_request": True}},
+    {"state_probe": {**NO_CHANGE, "storage_changed": True}},
+    {"state_probe": {**NO_CHANGE, "dom_changed": None}},
+    {"state_probe": NO_CHANGE, "mutations": [{"kind": "storage_change", "scope": "sessionStorage", "keys": ["qty"]}]},
+    {"state_probe": NO_CHANGE, "error": "RuntimeError: SIGN_IN_REQUIRED"},
+    {"state_probe": NO_CHANGE, "error": "COMMIT_BLOCKED: Atlas never confirms"},
     {},  # no probe at all: a crashed or legacy run may have acted
 ])
 def test_mutating_step_with_state_change_evidence_is_never_rerun(monkeypatch, evidence):
-    failed = run_res(answer=None, error="RuntimeError: confirmation missing", final_text="nothing", **evidence)
+    failed = run_res(**{"answer": None, "error": "RuntimeError: confirmation missing", "final_text": "nothing",
+                        **evidence})
     calls, runs = install_writer_run(monkeypatch, [failed, run_res()])
     out = sg.solve_script(MUT_TASK, "model", max_writes=3, reuse=False)
     assert len(runs) == len(calls["write"]) == 1
@@ -1353,6 +1364,25 @@ def test_observed_state_change_rules():
     assert sg.observed_state_change({"state_probe": NO_CHANGE,
                                      "requests": [["GET", "https://x/", True, False]]}) is False
     assert sg.observed_state_change({"state_probe": NO_CHANGE,
-                                     "mutations": [{"kind": "storage_change", "keys": ["k"]}]}) is False
+                                     "mutations": [{"kind": "cookie_change", "names": ["theme"]}]}) is False
+    assert sg.observed_state_change({"state_probe": NO_CHANGE,
+                                     "mutations": [{"kind": "storage_change", "keys": ["k"]}]}) is True
+    assert sg.observed_state_change({"state_probe": {"complete": True}}) is True
+    assert sg.observed_state_change({"state_probe": {**NO_CHANGE, "complete": "yes"}}) is True
+
+
+def test_approved_external_commit_stays_single_shot_without_change(monkeypatch):
+    failed = run_res(answer=None, error="TimeoutError: no button", final_text="nothing", state_probe=NO_CHANGE)
+    calls, runs = install_writer_run(monkeypatch, [failed, run_res()])
+    task = {**MUT_TASK, "id": "commit", "effect_class": "external_commit", "approved_commit": True}
+    out = sg.solve_script(task, "model", max_writes=3, reuse=False)
+    assert len(runs) == 1
+    assert out["verified"] is False
+
+
+def test_mutating_run_receives_the_harness_start_url(monkeypatch):
+    calls, runs = install_writer_run(monkeypatch, [run_res()])
+    sg.solve_script(MUT_TASK, "model", max_writes=3, reuse=False)
+    assert runs[0]["params"]["__atlas_start_url"] == "https://example.test/"
     assert sg.observed_state_change({"state_probe": NO_CHANGE,
                                      "requests": [{"method": "PUT", "url": "https://x/"}]}) is True

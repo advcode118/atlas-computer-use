@@ -1298,6 +1298,45 @@ def main(run):
 
 # Runtime safety net (every run, incl. 0-call replays): a click on, or a form submit by, a control whose label
 # confirms a booking/order/payment or checks out is cancelled before the page sees it, and the run fails.
+# Records that the page received user-style input (Playwright click/fill/press/check/select, or element.click()
+# from evaluate). A mutating step may only be repaired when this latch proves no input was dispatched.
+INPUT_LATCH_JS = r"""(() => {
+  if (window.__atlasInputLatch) return;
+  const latch = window.__atlasInputLatch = {n: 0};
+  const types = ["pointerdown", "pointerup", "mousedown", "mouseup", "click", "dblclick", "auxclick",
+                 "contextmenu", "keydown", "keypress", "keyup", "beforeinput", "input", "change", "submit",
+                 "reset", "touchstart", "touchend", "drop", "paste", "cut"];
+  const seen = (ev) => {
+    latch.n += 1;
+    try { if (window.__atlasInputSeen) window.__atlasInputSeen(String(ev.type)); } catch (e) {}
+  };
+  const hook = (target) => { for (const t of types) target.addEventListener(t, seen, {capture: true, passive: true}); };
+  hook(window);
+  const attach = Element.prototype.attachShadow;
+  if (attach) {
+    Element.prototype.attachShadow = function (opts) { const root = attach.call(this, opts); hook(root); return root; };
+  }
+})();"""
+
+
+def _run_start_url():
+    """Harness-owned start URL of a mutating step (scriptgen adds it to ATLAS_PARAMS), or ""."""
+    try:
+        params = json.loads(__import__("os").environ.get("ATLAS_PARAMS") or "{}")
+    except Exception:
+        return ""
+    return str(params.get("__atlas_start_url") or "").strip() if isinstance(params, dict) else ""
+
+
+def _nav_key(url):
+    """Compare navigation targets ignoring scheme, a leading www. and a trailing slash; query and fragment count."""
+    p = urllib.parse.urlsplit(str(url or ""))
+    host = (p.hostname or "").casefold()
+    host = host[4:] if host.startswith("www.") else host
+    port = f":{p.port}" if p.port else ""
+    return f"{host}{port}{p.path.rstrip('/')}?{p.query}#{p.fragment}"
+
+
 COMMIT_GUARD_JS = r"""(() => {
   const RX = /(^|[^a-z])(confirm[\s_-]*(and|&)[\s_-]*pay|confirm[\s_-]+(my[\s_-]+)?(booking|reservation|order|purchase|payment)|complete[\s_-]+(my[\s_-]+)?(booking|reservation|order|purchase|payment)|place[\s_-]+(my[\s_-]+)?(order|booking)|pay[\s_-]+now|pay[\s_-]+[£$€]\s?\d|buy[\s_-]+now|(proceed|continue|go)[\s_-]+to[\s_-]+(checkout|check out|payment)|check[\s-]?out(?![\s-]*(date|day|time|from|on|in)\b)|submit[\s_-]+(order|booking|reservation|payment))([^a-z]|$)/i;
   const EXACT = /^\W*(confirm|pay)\W*$/i;
@@ -1390,13 +1429,42 @@ def run_in_browser(browser, run, session_ctx=None, session_page=None, keep_open=
                 ctx.add_init_script(COMMIT_GUARD_JS)
                 ctx._atlas_commit_guard_installed = True
             ctx._atlas_blocked_sink = blocked
+        input_sink = []
+        latch_ok = True
+        try:
+            if not getattr(ctx, "_atlas_input_latch_installed", False):
+                latch_ctx_ref = __import__("weakref").ref(ctx)
+
+                def _input_seen(t):
+                    context = latch_ctx_ref()
+                    sink = getattr(context, "_atlas_input_sink", None) if context is not None else None
+                    if sink is not None:
+                        sink.append(str(t)[:40])
+                ctx.expose_function("__atlasInputSeen", _input_seen)
+                ctx.add_init_script(INPUT_LATCH_JS)
+                ctx._atlas_input_latch_installed = True
+            ctx._atlas_input_sink = input_sink
+        except Exception:  # noqa: BLE001 - no latch means "may have acted"
+            latch_ok = False
         if page is None:
             page = ctx.new_page()
+        if latch_ok and page.url.startswith(("http://", "https://")):
+            for frame in list(page.frames):  # a persistent page loaded before the init script existed
+                try:
+                    frame.evaluate(INPUT_LATCH_JS)
+                except Exception:  # noqa: BLE001
+                    latch_ok = False
+        run_start_url = page.url if page.url.startswith(("http://", "https://")) else ""
+        nav_urls = []
         visit = {"value": 0}  # main-frame navigation count: occurrence budgets are per page visit
 
         def _nav(frame):
             if frame == page.main_frame:
                 visit["value"] += 1
+                if len(nav_urls) < 200:
+                    nav_urls.append(frame.url)
+                elif nav_urls[-1] is not None:
+                    nav_urls.append(None)  # overflow: history incomplete, counts as off-site
 
         page.on("framenavigated", _nav)
         nav_listener = _nav
@@ -1410,9 +1478,16 @@ def run_in_browser(browser, run, session_ctx=None, session_page=None, keep_open=
         # [method, url, main-frame navigation, sends a slot value]: read-only evidence for HTTP replay (compiled.py)
         reqs = out["requests"] = []
         vals = [str(v).casefold() for k, v in json.loads(env.get("ATLAS_PARAMS") or "{}").items()
-                if k != "__atlas_allowed_host" and str(v).strip()]
+                if k not in ("__atlas_allowed_host", "__atlas_start_url") and str(v).strip()]
+
+        req_flags = {"write": False, "lost": False}
 
         def _req(r):
+            try:
+                if r.method not in ("GET", "HEAD", "OPTIONS"):
+                    req_flags["write"] = True  # latched before the bounded log below
+            except Exception:  # noqa: BLE001
+                req_flags["lost"] = True
             try:
                 nav = r.is_navigation_request() and r.frame.parent_frame is None
                 write = r.method not in ("GET", "HEAD", "OPTIONS")
@@ -1424,7 +1499,7 @@ def run_in_browser(browser, run, session_ctx=None, session_page=None, keep_open=
                     sent = urllib.parse.unquote_plus(r.url + " " + body).casefold() if write else ""
                     reqs.append([r.method, r.url, nav, any(v in sent for v in vals)])
             except Exception:  # noqa: BLE001
-                pass
+                req_flags["lost"] = True
         ctx.on("request", _req)
         req_listener = _req
         _dl_finish()  # a fresh, empty download sandbox per run
@@ -1539,11 +1614,29 @@ def run_in_browser(browser, run, session_ctx=None, session_page=None, keep_open=
                 mutations.append({"kind": "dom_change", "url": page.url})
             if mutations:
                 out["mutations"] = mutations
-            # Did this run change observable page state? scriptgen uses it to tell a mutating step that failed
-            # before acting (safe to repair once) from one that already acted (never re-run). complete=False means
-            # the state could not be compared, which callers must treat as "may have changed".
+            # Repair gate for mutating steps (scriptgen.observed_state_change). Every flag must be an explicit
+            # False for a repair; complete=False or any True means the run may have acted. Snapshot equality alone
+            # never proves inaction: the input latch and the navigation history carry that proof.
+            input_seen = bool(input_sink)
+            latch_read = latch_ok
+            for frame in (list(page.frames) if latch_ok else []):
+                try:
+                    if (frame.evaluate("() => (window.__atlasInputLatch || {n: 0}).n") or 0) > 0:
+                        input_seen = True
+                except Exception:  # noqa: BLE001 - an unreadable main frame leaves the latch unproven
+                    if frame == page.main_frame:
+                        latch_read = False
+            input_seen = input_seen or bool(input_sink)
+            allowed = {_nav_key(u) for u in (run_start_url, _run_start_url()) if u}
+            offsite = any(u is None or (u.startswith(("http://", "https://")) and _nav_key(u) not in allowed)
+                          for u in nav_urls)
             out["state_probe"] = {
-                "complete": bool(initial_captured["done"] and after_text is not None),
+                "complete": bool(initial_captured["done"] and after_text is not None and latch_read
+                                 and not req_flags["lost"]),
+                "input_dispatched": bool(input_seen),
+                "offsite_navigation": bool(offsite),
+                "write_request": bool(req_flags["write"]),
+                "storage_changed": any(m.get("kind") == "storage_change" for m in mutations),
                 "dom_changed": bool(after_text is not None and (after_text != before_text
                                                                 or after_controls != before_controls)),
                 "url_changed": bool(before_url and after_url and after_url != before_url),
