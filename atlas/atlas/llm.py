@@ -94,10 +94,10 @@ def cost(model: str, usage: dict) -> float:
 
 
 def call(model: str, system: str, user: str, *, max_out: int = 6000, effort: str = "medium",
-         tag: str = "", json_mode: bool = True, retries: int = 2) -> dict:
+         tag: str = "", json_mode: bool = True, retries: int = 2, json_schema: dict | None = None) -> dict:
     """One Responses call. Returns {text, json, usd, latency_s, usage, model}."""
     if model.startswith("claude-"):
-        return claude_call(model, system, user, tag=tag, json_mode=json_mode)
+        return claude_call(model, system, user, tag=tag, json_mode=json_mode, json_schema=json_schema)
     if model not in PRICES:
         raise ValueError(f"unknown model {model}")
     est_in = (len(system) + len(user)) / 3.2  # chars per token, deliberately low (overestimates tokens)
@@ -113,7 +113,10 @@ def call(model: str, system: str, user: str, *, max_out: int = 6000, effort: str
         "reasoning": {"effort": effort},
         "store": False,
     }
-    if json_mode:
+    if json_schema is not None:
+        body["text"] = {"format": {"type": "json_schema", "name": "atlas_response", "schema": json_schema,
+                                   "strict": True}}
+    elif json_mode:
         body["text"] = {"format": {"type": "json_object"}}
         if "json" not in user.lower():  # the API requires the word in the input
             body["input"][0]["content"] = user + "\n\nAnswer with one JSON object."
@@ -216,7 +219,8 @@ CLAUDE_MAX_CALLS = int(os.environ.get("ATLAS_CLAUDE_MAX_CALLS", "0"))
 # Stop before the subscription window runs out: the CLI reports utilization (0-1) per window.
 CLAUDE_MAX_UTILIZATION = float(os.environ.get("ATLAS_CLAUDE_MAX_UTILIZATION", "0.9"))
 # Pinned ids: an alias such as "sonnet" moves to a newer model without telling us.
-CLAUDE_MODELS = {"claude-opus": "opus", "claude-sonnet": "claude-sonnet-5-5", "claude-sonnet-5-5": "claude-sonnet-5-5"}
+CLAUDE_MODELS = {"claude-opus": "claude-opus-5-5", "claude-opus-5-5": "claude-opus-5-5",
+                 "claude-sonnet": "claude-sonnet-5-5", "claude-sonnet-5-5": "claude-sonnet-5-5"}
 # Credentials that make `claude -p` bill the API instead of the subscription. In -p mode an ANTHROPIC_API_KEY in the
 # environment is always used when present, ahead of the subscription login.
 API_BILLED_ENV = ("ANTHROPIC_API_KEY", "ANTHROPIC_AUTH_TOKEN")
@@ -308,7 +312,8 @@ def parse_stream(stdout: str) -> dict:
     return env
 
 
-def claude_call(model: str, system: str, user: str, *, tag: str = "", json_mode: bool = True, timeout: int = 300) -> dict:
+def claude_call(model: str, system: str, user: str, *, tag: str = "", json_mode: bool = True, timeout: int = 300,
+                json_schema: dict | None = None) -> dict:
     import shutil
     import subprocess
     if model not in CLAUDE_MODELS:
@@ -327,7 +332,9 @@ def claude_call(model: str, system: str, user: str, *, tag: str = "", json_mode:
     t0 = time.perf_counter()
     p = subprocess.run([exe, "-p", "--model", CLAUDE_MODELS[model], "--tools", "", "--output-format", "stream-json",
                         "--verbose", "--no-session-persistence", "--strict-mcp-config", "--setting-sources", "",
-                        "--system-prompt", system], input=prompt, capture_output=True, text=True, encoding="utf-8",
+                        "--system-prompt", system]
+                       + (["--json-schema", json.dumps(json_schema, separators=(",", ":"))] if json_schema is not None else []),
+                       input=prompt, capture_output=True, text=True, encoding="utf-8",
                        timeout=timeout, cwd=str(Path.home()), env=claude_env())
     dt = time.perf_counter() - t0
     try:
