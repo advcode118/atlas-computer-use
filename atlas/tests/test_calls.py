@@ -404,12 +404,16 @@ def test_claude_call_caps_and_utilization_stop(monkeypatch, tmp_path):
 
 
 def test_claude_call_fails_closed_without_api_key_source(monkeypatch, tmp_path):
+    import json
+
     import pytest
     for init in ({k: v for k, v in STREAM[0].items() if k != "apiKeySource"}, {**STREAM[0], "apiKeySource": None}):
         llm, _ = _cli(monkeypatch, tmp_path, [init, STREAM[2]])
         with pytest.raises(llm.NotSubscription):
             llm.claude_call("claude-sonnet", "sys", "hi")
-        assert not (tmp_path / "led.json").exists()  # nothing recorded as a subscription call
+        led = json.loads((tmp_path / "led.json").read_text())  # no subscription call is settled
+        assert led.get("usd", 0.0) == 0.0 and led.get("calls", 0) == 0 and not led.get("log")
+        assert all(r.get("status") == "unreconciled" for r in led.get("reservations", {}).values())
     llm, _ = _cli(monkeypatch, tmp_path, [STREAM[2]])  # no init event at all
     with pytest.raises(llm.NotSubscription):
         llm.claude_call("claude-sonnet", "sys", "hi")
