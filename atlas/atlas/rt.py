@@ -1500,10 +1500,39 @@ def run_in_browser(browser, run, session_ctx=None, session_page=None, keep_open=
         if page is None:
             page = ctx.new_page()
         visit = {"value": 0}  # main-frame navigation count: occurrence budgets are per page visit
+        visited_urls = []
+        visited_seen = set()
+
+        def _nav_url(value):
+            try:
+                url = urllib.parse.urldefrag(str(value or ""))[0]
+                parts = urllib.parse.urlsplit(url)
+            except Exception:  # noqa: BLE001 - provenance capture must never break the run
+                return ""
+            return url if parts.scheme in ("http", "https") and parts.netloc else ""
+
+        def _remember_url(value):
+            url = _nav_url(value)
+            if not url or url in visited_seen or len(visited_urls) >= 50:
+                return
+            visited_seen.add(url)
+            visited_urls.append(url)
+
+        def _finish_visited_urls():
+            final = _nav_url(page.url)
+            if final and final not in visited_seen:
+                if len(visited_urls) >= 50:
+                    visited_seen.discard(visited_urls.pop())
+                visited_seen.add(final)
+                visited_urls.append(final)
+            out["visited_urls"] = list(visited_urls)
+
+        _remember_url(page.url)
 
         def _nav(frame):
             if frame == page.main_frame:
                 visit["value"] += 1
+                _remember_url(frame.url)
 
         page.on("framenavigated", _nav)
         nav_listener = _nav
@@ -1662,6 +1691,7 @@ def run_in_browser(browser, run, session_ctx=None, session_page=None, keep_open=
                 out["evidence"] = evidence
             if computation:
                 out["computation"] = computation
+        _finish_visited_urls()
         out["final_url"] = page.url
         try:
             # Same page read as the CU harness (headings first, then main||body innerText, 200,000 chars =

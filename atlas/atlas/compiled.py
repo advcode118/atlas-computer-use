@@ -216,6 +216,30 @@ def _same_url(a: str, b: str) -> bool:
     return k(a) == k(b)
 
 
+def _nav_url(value) -> str:
+    try:
+        url = urllib.parse.urldefrag(str(value or ""))[0]
+        parts = urllib.parse.urlsplit(url)
+    except ValueError:
+        return ""
+    return url if parts.scheme in ("http", "https") and parts.netloc else ""
+
+
+def _append_visited(urls: list[str], value) -> None:
+    url = _nav_url(value)
+    if url and url not in urls and len(urls) < 50:
+        urls.append(url)
+
+
+def _finish_visited(urls: list[str], value) -> None:
+    url = _nav_url(value)
+    if not url or url in urls:
+        return
+    if len(urls) >= 50:
+        urls.pop()
+    urls.append(url)
+
+
 def links_to(root: Node, base: str, target: str) -> bool:
     return any(_same_url(urllib.parse.urljoin(base, n.attrs["href"]), target)
                for n in walk(root) if n.tag == "a" and n.attrs.get("href"))
@@ -357,17 +381,22 @@ def build(code: str, final_url: str, answer: str, requests=None, params: dict | 
 def replay(entry: dict) -> dict:
     """Same result shape as a browser run (answer, final_url, final_text, error, run_s)."""
     t0 = time.perf_counter()
+    visited = []
     if (entry.get("context") or entry.get("hops")) and not WIDE_ON():
-        return {"answer": None, "error": "compiled by a wide rule while ATLAS_HTTP_WIDE=0", "run_s": 0.0}
+        return {"answer": None, "error": "compiled by a wide rule while ATLAS_HTTP_WIDE=0", "run_s": 0.0,
+                "visited_urls": visited}
     try:
         for hop in entry.get("hops") or []:  # the search results must still link the final page
             html, url, status = fetch(hop)
+            _append_visited(visited, url)
             if not html or not links_to(parse(html), url, entry["url"]):
                 return {"answer": None, "error": f"search hop no longer links the final page (status {status})",
-                        "run_s": round(time.perf_counter() - t0, 3)}
+                        "run_s": round(time.perf_counter() - t0, 3), "visited_urls": visited}
         html, url, status = fetch(entry["url"])
+        _finish_visited(visited, url)
     except Exception as e:  # noqa: BLE001
-        return {"answer": None, "error": f"fetch: {type(e).__name__}", "run_s": round(time.perf_counter() - t0, 3)}
+        return {"answer": None, "error": f"fetch: {type(e).__name__}", "run_s": round(time.perf_counter() - t0, 3),
+                "visited_urls": visited}
     root = parse(html) if html else None
     ans, hits = extract(root, entry) if root else (None, 0)
     title = next((norm(text_of(n)) for n in walk(root) if n.tag == "title"), "") if root else ""
@@ -377,7 +406,7 @@ def replay(entry: dict) -> dict:
             **({"full_text": around} if around else {}),
             "error": None if ans else f"selector matched {hits} {'pieces' if entry.get('context') else 'elements'} "
                                       f"(status {status})",
-            "run_s": round(time.perf_counter() - t0, 3), "http": True}
+            "run_s": round(time.perf_counter() - t0, 3), "http": True, "visited_urls": visited}
 
 def same_answer(a, b) -> bool:
     return norm(str(a or "")).casefold() == norm(str(b or "")).casefold()

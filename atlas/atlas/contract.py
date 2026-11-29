@@ -510,6 +510,23 @@ def _error_list(value: Any) -> list[str]:
     return [str(value)]
 
 
+def _merge_visited_urls(*values: Any, limit: int = 50) -> list[str]:
+    merged: list[str] = []
+    for value in values:
+        if isinstance(value, str):
+            items = (value,)
+        elif isinstance(value, (list, tuple)):
+            items = value
+        else:
+            continue
+        for item in items:
+            if isinstance(item, str) and item and item not in merged:
+                if len(merged) >= limit:
+                    return merged
+                merged.append(item)
+    return merged
+
+
 def receipt_from_solve(spec: StepSpec | dict, out: dict, site: str | None = None) -> ExecutionReceipt:
     """Map a solve_script result into the canonical, fail-closed execution receipt."""
     if not isinstance(out, dict):
@@ -535,6 +552,12 @@ def receipt_from_solve(spec: StepSpec | dict, out: dict, site: str | None = None
     for key in ("downloads", "evidence", "computation", "final_inputs"):
         if view.get(key):
             evidence[key] = view[key]
+    last_run = out.get("last_run") if isinstance(out.get("last_run"), dict) else {}
+    existing_evidence = view.get("evidence") if isinstance(view.get("evidence"), dict) else {}
+    visited_urls = _merge_visited_urls(existing_evidence.get("visited_urls"), last_run.get("visited_urls"),
+                                       out.get("visited_urls"))
+    if visited_urls:
+        evidence["visited_urls"] = visited_urls
     timing = out.get("timing_s")
     external = out.get("external")
 
