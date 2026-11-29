@@ -865,3 +865,95 @@ def test_mapped_site_try_intent_does_not_cross_host_when_automap_off(monkeypatch
     assert all_indexed_called == []
     assert out.get("reuse") != "intent_host"
     assert out["verified"] is True
+
+
+def test_off_site_urls_allows_same_site_regex_and_blocks_foreign_regex():
+    assert sg.off_site_urls(r're.compile(r"https://coffee-cart\.app(?:/|$)")', "coffee-cart.app") == []
+    assert sg.off_site_urls(r're.compile(r"https://www\.example-app\.org/docs(?:/|$)")', "example-app.org") == []
+    assert sg.off_site_urls(r're.compile(r"https://evil\.example(?:/|$)")', "coffee-cart.app") != []
+
+
+def test_shape_match_allows_inline_code_tags_nested_slots_and_non_comparison_table_lookups():
+    # 1. Nested slot inside another slot ("Style" inside "outline style") resolves uniquely.
+    sh_nested = {
+        "key": "nested",
+        "shape": "class for {category} {description}",
+        "slots": {"category": "Style", "description": "outline style"},
+        "example_task": "In the table, which class is listed as the Style for outline style?",
+    }
+    hit, params, _ = sg._check_match(
+        {"task": "In the same table, which class is listed as the Style for dash style?"},
+        [sh_nested],
+        {"key": "nested", "params": {"category": "Style", "description": "dash style"}, "reason": "same table"},
+    )
+    assert hit is sh_nested and params == {"category": "Style", "description": "dash style"}
+
+    # 2. Inline optional chaining (?), HTML tags (<h2>), and appositive commas pass slot_span_ok.
+    sh_code = {"key": "code", "slots": {"example": "x.foo_"},
+               "example_task": "Which syntax row has the example x.foo_?"}
+    hit, params, _ = sg._check_match(
+        {"task": "In the same table, which syntax row has the example x?.foo_?"},
+        [sh_code],
+        {"key": "code", "params": {"example": "x?.foo_"}, "reason": "same table"},
+    )
+    assert hit is sh_code and params == {"example": "x?.foo_"}
+
+    sh_tag = {"key": "tag", "slots": {"column": "xl", "row": "Base"},
+              "example_task": "What font size is shown in the xl column for the Base row?"}
+    hit, params, _ = sg._check_match(
+        {"task": "In the same table, what font size is shown in the xl column for the <h2> row?"},
+        [sh_tag],
+        {"key": "tag", "params": {"column": "xl", "row": "<h2>"}, "reason": "same table"},
+    )
+    assert hit is sh_tag and params == {"column": "xl", "row": "<h2>"}
+
+    sh_comma = {"key": "comma", "slots": {"description": "exports all variables"},
+                "example_task": "Which setting exports all variables?"}
+    hit, params, _ = sg._check_match(
+        {"task": "In the same table, which setting loads a .env file, if present?"},
+        [sh_comma],
+        {"key": "comma", "params": {"description": "loads a .env file, if present"}, "reason": "same table"},
+    )
+    assert hit is sh_comma and params == {"description": "loads a .env file, if present"}
+
+    # 3. Pure equality table lookup allows numeric example ("10") -> text value ("red bold"),
+    # while numeric comparison tasks and filter-cue injections stay strictly rejected.
+    sh_eq = {"key": "eq", "slots": {"default_value": "10"},
+             "example_task": "Which option has the default value 10?"}
+    hit, params, _ = sg._check_match(
+        {"task": "In the same table, which option has the default value 'red bold'?"},
+        [sh_eq],
+        {"key": "eq", "params": {"default_value": "red bold"}, "reason": "same table"},
+    )
+    assert hit is sh_eq and params == {"default_value": "red bold"}
+
+    # Numeric comparison still rejects text substitution and trailing prose.
+    sh_cmp = {"key": "cmp", "slots": {"threshold": "10"},
+              "example_task": "Which options are above 10?"}
+    hit, _, _ = sg._check_match(
+        {"task": "Which options are above red bold?"},
+        [sh_cmp],
+        {"key": "cmp", "params": {"threshold": "red bold"}, "reason": "bad"},
+    )
+    assert hit is None
+
+    # Filter cue injection via comma still rejected.
+    hit, _, _ = sg._check_match(
+        {"task": "Which setting loads a .env file, excluding defaults?"},
+        [sh_comma],
+        {"key": "comma", "params": {"description": "loads a .env file, excluding defaults"}, "reason": "bad"},
+    )
+    assert hit is None
+
+
+def test_mutation_no_retry_records_shot_failure_reason(monkeypatch):
+    bad = run_res(answer=None, error="RuntimeError: target control missing", final_text="menu", full_text="menu")
+    install_writer_run(monkeypatch, [bad])
+    monkeypatch.setattr(sg.store, "get", lambda site: None)
+    task = {"task": "Add item", "site": "example.test", "start_url": "https://example.test/",
+            "id": "mut-log", "task_kind": "mutate", "effect_class": "session_write",
+            "allow_mutation_retry": False}
+    out = sg.solve_script(task, "model", max_writes=3, reuse=False)
+    assert out["verified"] is False
+    assert any("target control missing" in e for e in out["errors"])
+    assert any("allow_mutation_retry=False" in e for e in out["errors"])

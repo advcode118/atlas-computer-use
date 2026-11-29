@@ -98,7 +98,11 @@ def currency_unit(text: str) -> list[str]:
 
 
 _OPERATOR_SPAN = re.compile(r"<=|>=|!=|<|>|=")
-_CLAUSE_SPAN = re.compile(r"\.\s|[?!;]|,(?=\s|$)|[\r\n]")
+_BALANCED_TAG = re.compile(r"</?[A-Za-z][A-Za-z0-9:_-]*>")
+_CLAUSE_SPAN = re.compile(
+    r"\.\s|(?:[?!](?=\s|$)|;)|,(?:\s+(?:and|or|but|then|so|while|whereas|what|which|who|where|when|how)\b|$)|[\r\n]",
+    re.I,
+)
 
 
 def _quote_delimiters(text: str) -> list[int]:
@@ -147,8 +151,10 @@ def slot_span_ok(text: str, start: int, end: int) -> bool:
     if _quote_delimiters(t) and not balanced:
         return False
     quoted = balanced or _enclosed_in_quotes(text, start, end)
-    if not quoted and (_CLAUSE_SPAN.search(t) or _OPERATOR_SPAN.search(t)):
-        return False
+    if not quoted:
+        t_no_tags = _BALANCED_TAG.sub("", t)
+        if _CLAUSE_SPAN.search(t) or _OPERATOR_SPAN.search(t_no_tags):
+            return False
     return True
 
 

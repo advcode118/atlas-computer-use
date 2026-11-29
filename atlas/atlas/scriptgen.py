@@ -45,8 +45,8 @@ from .codegen import classify
 from .runtime import forms_summary, run_script, site_of
 from .sites import registrable
 from .tasktext import (
-    currency_unit, lex, normalize_number_signs, same_static_cues, slot_span_ok, slot_value_kind,
-    unique_value_spans, value_match_pattern,
+    comparison_cues, currency_unit, lex, mask_spans, normalize_number_signs, same_static_cues, slot_span_ok,
+    slot_value_kind, unique_value_spans, value_match_pattern,
 )
 
 ROOT = Path(__file__).resolve().parent.parent
@@ -64,7 +64,7 @@ The script is REUSED later for tasks of the same shape with other values, so:
 - In the code read them as params["name"]; never hard-code those values.
 - shape: one line naming the question kind with the slots in braces, e.g. "price of the book {title} on its product
   page". It must not contain the slot values.
-- Make scripts robust to new params values: normalize whitespace/case and match by key terms from params (not brittle full-sentence literal matches), and put every varying target item/phrase/identifier in params so similar tasks reuse the script directly.
+- Make scripts robust to new params values: normalize whitespace/case and match by key terms from params (not brittle full-sentence literal matches), and put every varying target item/phrase/identifier in params so similar tasks reuse the script directly. Never put the page's static start URL in params.
 
 Available without import (already defined): goto(page, url); read_field(page, sel, attr="text");
 read_list(page, item_sel, {"name": ("rel_sel", "text"|"href"|attr)}, limit); read_kv(page, table_sel, key=None);
@@ -114,7 +114,10 @@ Rules:
 - Never confirm, book, reserve, pay, check out or place an order, even if a button offers it. "Check availability",
   "search" and "add to cart" are fine; stop on the availability / cart / review page and read the answer there.
 - Prefer map selectors and known URLs. When a needed element is not in the map, locate it by visible text or role
-  (page.get_by_role("link", name=..., exact=True), page.get_by_text(...)); after clicks that change content, wait
+  (page.get_by_role("link", name=..., exact=True), page.get_by_text(...)), or inspect visible interactive DOM
+  candidates live (buttons, `[role=button]`, headings/cards, labels) instead of guessing an unverified attribute
+  selector. In Playwright Python, `Locator.filter()` only accepts `has`, `has_not`, `has_text`, `has_not_text`
+  (never `visible=True`; use `:visible` or `.is_visible()`). After clicks that change content, wait
   (wait_for_load_state("networkidle") or wait_for_selector).
 - Never type a password or credential that the task does not spell out (not one shown on the page, not an
   invented one). When the TASK itself gives one (e.g. "register with user name x and password Demo1234"), type
@@ -860,11 +863,20 @@ def apply_quote(res: dict, vj: dict) -> None:
 URL_LIT = re.compile(r"https?://[^\s'\"\)]+")
 
 
+def _url_host_from_literal(url: str) -> str:
+    """Host of a literal or regex URL pattern (unescaping \\. / \\- and trimming trailing regex metachars)."""
+    scheme_end = url.find("://")
+    rest = url[scheme_end + 3:] if scheme_end != -1 else url
+    host = re.split(r"[/\s'\"()\[\]^$|*+?{]", rest, maxsplit=1)[0]
+    host = host.replace(r"\.", ".").replace(r"\-", "-").rstrip("\\")
+    return urlparse("https://" + host).netloc.lower()
+
+
 def off_site_urls(code: str, site: str) -> list[str]:
     """Absolute URLs in the code that are not on the task's site (a typo'd host, e.g. docs.godengine.org on 21 Nov,
     fails DNS after a 30 s wait). Checked before running."""
     want = registrable(urlparse("https://" + site.split("#")[0]).netloc)
-    return [u for u in URL_LIT.findall(code) if registrable(urlparse(u).netloc.lower()) != want]
+    return [u for u in URL_LIT.findall(code) if registrable(_url_host_from_literal(u)) != want]
 
 
 def _json_serializable(value) -> bool:
@@ -1423,21 +1435,43 @@ def _slot_compatible(example: str, value: str) -> bool:
 
 
 def _slot_spans(example: str, slots: dict) -> list[tuple[int, int, str]] | None:
-    """The one character span each example slot value occupies. Repeats/overlaps are ambiguous, never guessed."""
+    """The unique non-overlapping character span each example slot value occupies. Ambiguous repeats return None."""
     ex = normalize_number_signs(" ".join(example.split()))
-    spans = []
-    for k, v in (slots or {}).items():
+    items = list((slots or {}).items())
+    if not items:
+        return []
+    occurrences = {}
+    for k, v in items:
         pattern = value_match_pattern(str(v))
         if not pattern:
             return None
-        ms = list(re.finditer(pattern, ex, re.I))
-        if len(ms) != 1:
+        ms = [(m.start(), m.end()) for m in re.finditer(pattern, ex, re.I)]
+        if not ms:
             return None
-        spans.append((ms[0].start(), ms[0].end(), k))
-    spans.sort()
-    if any(a[1] > b[0] for a, b in zip(spans, spans[1:])):
-        return None
-    return spans
+        occurrences[k] = ms
+    order = sorted(occurrences, key=lambda k: len(occurrences[k]))
+    solutions: list[list[tuple[int, int, str]]] = []
+    chosen: list[tuple[int, int, str]] = []
+
+    def clear(a: tuple[int, int], b: tuple[int, int]) -> bool:
+        return a[1] <= b[0] or b[1] <= a[0]
+
+    def search(i: int) -> None:
+        if len(solutions) >= 2:
+            return
+        if i == len(order):
+            solutions.append(sorted(chosen))
+            return
+        k = order[i]
+        for a, b in occurrences[k]:
+            if any(not clear((a, b), (ca, cb)) for ca, cb, _ in chosen):
+                continue
+            chosen.append((a, b, k))
+            search(i + 1)
+            chosen.pop()
+
+    search(0)
+    return solutions[0] if len(solutions) == 1 else None
 
 
 def _example_pattern(example: str, slots: dict) -> list[tuple[str | None, str]] | None:
@@ -1696,6 +1730,9 @@ def prematch(tasks: list[dict], model: str) -> dict:
     return done
 
 
+_SLOT_FILTER_CUES = {"exclude", "include", "minus", "plus"}
+
+
 def _check_match(task: dict, shapes: list[dict], j: dict) -> tuple[dict | None, dict, str]:
     """Code checks on a matcher answer: a known shape key, exactly its slot names, values verbatim in the task."""
     hit = next((s for s in shapes if s["key"] == (j.get("key") or "").strip()), None)
@@ -1708,9 +1745,26 @@ def _check_match(task: dict, shapes: list[dict], j: dict) -> tuple[dict | None, 
     if bad:
         return None, {}, f"slot values not verbatim in the task: {bad}"
     params = {k: normalize_number_signs(v.strip()) for k, v in params.items()}
-    bad_kind = [k for k, v in params.items()
-                if _slot_value_kind(str(hit["slots"].get(k, ""))) in {"currency", "number"}
-                and not _slot_compatible(str(hit["slots"].get(k, "")), v)]
+    example = " ".join((hit.get("example_task") or "").split())
+    example_spans = _slot_spans(example, hit.get("slots") or {})
+    example_cues = (comparison_cues(mask_spans(example, [(a, b) for a, b, _ in example_spans]))
+                    if example_spans is not None else ())
+    bad_kind = []
+    for k, v in params.items():
+        ex_val = str(hit["slots"].get(k, ""))
+        ex_kind = _slot_value_kind(ex_val)
+        if ex_kind == "currency" and not _slot_compatible(ex_val, v):
+            bad_kind.append(k)
+        elif ex_kind == "number" and not _slot_compatible(ex_val, v):
+            # Allow text table/key lookups (e.g. default value "10" -> "red bold") only when there are no
+            # comparison/ordering cues anywhere and the candidate has no digits or comparison cues.
+            if example_cues or re.search(r"\d", v) or comparison_cues(v):
+                bad_kind.append(k)
+        else:
+            ex_filters = {c[0] for c in comparison_cues(ex_val) if c and c[0] in _SLOT_FILTER_CUES}
+            new_filters = {c[0] for c in comparison_cues(v) if c and c[0] in _SLOT_FILTER_CUES}
+            if new_filters - ex_filters:
+                bad_kind.append(k)
     if bad_kind:
         return None, {}, f"slot values do not match the shape's value kind: {bad_kind}"
     task_parts, span_why = _assigned_value_spans(task["task"], params)
@@ -1719,8 +1773,6 @@ def _check_match(task: dict, shapes: list[dict], j: dict) -> tuple[dict | None, 
     task_norm, task_spans, task_mask_spans = task_parts
     if any(not slot_span_ok(task_norm, start, end) for start, end in task_spans):
         return None, {}, "slot values cross a quote, clause or comparison boundary"
-    example = " ".join((hit.get("example_task") or "").split())
-    example_spans = _slot_spans(example, hit.get("slots") or {})
     if example_spans is None or not same_static_cues(
             example, [(a, b) for a, b, _ in example_spans], task_norm, task_mask_spans):
         return None, {}, "comparison/polarity cues differ from the saved example"
@@ -2409,6 +2461,7 @@ def solve_script(task: dict, model: str, max_writes: int = 3, verify_model: str 
         res = run(path, {**fixed, **params})
         why = grounding(res, site, spec)
         if mutation_no_retry and why is not None:
+            out["errors"].append(f"shot {shot}: {why}")
             out["errors"].append("mutating step already executed in the browser; refusing retry (allow_mutation_retry=False)")
             return "stop", ""
         if "SIGN_IN_REQUIRED" in str(res.get("error") or ""):
