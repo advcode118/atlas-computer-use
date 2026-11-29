@@ -393,7 +393,7 @@ def _agy_tool_uses(events: list[dict[str, Any]]) -> list[str]:
         tool_info = step.get("tool_info") if isinstance(step.get("tool_info"), dict) else {}
         if step.get("step_type") == "tool" or step.get("tool_name") or tool_info:
             uses.append(f"{label} tool {step.get('tool_name') or tool_info.get('name') or 'unknown'}")
-        if step.get("subagent_info"):
+        if step.get("step_type") == "subagent" or step.get("subagent_info"):
             uses.append(f"{label} subagent")
     return uses
 

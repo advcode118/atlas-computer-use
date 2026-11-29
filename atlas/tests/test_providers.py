@@ -409,3 +409,9 @@ def test_available_checks_local_presence(monkeypatch, tmp_path):
     assert not providers.available("openai")
     key.write_text("not-a-real-key", encoding="utf-8")
     assert providers.available("openai")
+
+
+def test_antigravity_subagent_step_fails_closed_without_payload():
+    events = [{"event": "step_update", "step_update": {"step_index": 2, "state": "DONE", "step_type": "subagent"}}]
+    with pytest.raises(providers.ToolUseDetected, match="subagent"):
+        providers._assert_agy_tool_free(events)
