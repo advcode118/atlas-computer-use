@@ -50,6 +50,9 @@ class LLMResponse:
     tokens: dict[str, int] | None
     raw: Any = None
     fallback_from: str | None = None
+    # requests that may have reached the provider (retries included) and worst-case dollars still held unreconciled
+    attempts: int = 1
+    usd_held: float = 0.0
 
 
 _PROVIDER_NAMES = {
@@ -581,6 +584,8 @@ def _complete_openai(spec: ModelSpec, system: str, prompt: str, json_schema: dic
         usd=None if usd is None else float(usd),
         tokens=_token_counts(r.get("usage")),
         raw=r,
+        attempts=int(r.get("attempts") or 1),
+        usd_held=float(r.get("usd_reserved") or 0.0),
     )
 
 

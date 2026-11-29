@@ -41,7 +41,7 @@ CREATE TABLE IF NOT EXISTS events(ts TEXT, site TEXT, version INTEGER, event TEX
 CREATE VIRTUAL TABLE IF NOT EXISTS action_fts USING fts5(site UNINDEXED, version UNINDEXED, action UNINDEXED, doc);
 CREATE VIRTUAL TABLE IF NOT EXISTS page_fts USING fts5(site UNINDEXED, url UNINDEXED, visited UNINDEXED, label UNINDEXED, doc);
 CREATE TABLE IF NOT EXISTS scripts(site TEXT, task_key TEXT, path TEXT, map_version INTEGER, verified_at TEXT,
-  PRIMARY KEY(site, task_key));
+  task_text TEXT, PRIMARY KEY(site, task_key));
 -- Reuse by task SHAPE: one verified script per (map key = site#login state, page template, question kind), with
 -- named slots for the details. A task is matched to a shape and its slots filled; the script runs with those values.
 CREATE TABLE IF NOT EXISTS shapes(site TEXT, shape_key TEXT, shape TEXT, template TEXT, slots_json TEXT, path TEXT,
@@ -53,7 +53,7 @@ CREATE TABLE IF NOT EXISTS compiled(site TEXT, task_key TEXT, entry_json TEXT, m
   uses INTEGER DEFAULT 0, canary_ok INTEGER DEFAULT 0, canary_fail INTEGER DEFAULT 0, disabled INTEGER DEFAULT 0,
   code_sha TEXT, shape_key TEXT, params_json TEXT, binding_sha TEXT, PRIMARY KEY(site, task_key));
 CREATE TABLE IF NOT EXISTS task_index(site TEXT, task_key TEXT, shape_key TEXT, params_json TEXT, map_version INTEGER,
-  answer_sig_json TEXT, verified_at TEXT, code_sha TEXT, PRIMARY KEY(site, task_key));
+  answer_sig_json TEXT, verified_at TEXT, code_sha TEXT, task_text TEXT, PRIMARY KEY(site, task_key));
 -- Bench / eval result rows (one JSON row per task result), so runs can land in the shared DB, not only in JSONL.
 CREATE TABLE IF NOT EXISTS runs(id INTEGER PRIMARY KEY AUTOINCREMENT, tag TEXT, ts TEXT, task_id TEXT, row_json TEXT);
 CREATE INDEX IF NOT EXISTS runs_tag ON runs(tag);
@@ -80,7 +80,7 @@ CREATE TABLE IF NOT EXISTS page_fts(site TEXT, url TEXT, visited INTEGER, label 
 CREATE INDEX IF NOT EXISTS page_fts_site ON page_fts(site);
 CREATE INDEX IF NOT EXISTS page_fts_tsv ON page_fts USING GIN(tsv);
 CREATE TABLE IF NOT EXISTS scripts(site TEXT, task_key TEXT, path TEXT, map_version INTEGER, verified_at TEXT,
-  code TEXT, PRIMARY KEY(site, task_key));
+  code TEXT, task_text TEXT, PRIMARY KEY(site, task_key));
 CREATE TABLE IF NOT EXISTS shapes(site TEXT, shape_key TEXT, shape TEXT, template TEXT, slots_json TEXT, path TEXT,
   map_version INTEGER, answer_sig_json TEXT, example_task TEXT, verified_at TEXT, uses INTEGER DEFAULT 0,
   fails INTEGER DEFAULT 0, fixed_json TEXT, code TEXT, fingerprint_json TEXT, PRIMARY KEY(site, shape_key));
@@ -88,7 +88,7 @@ CREATE TABLE IF NOT EXISTS compiled(site TEXT, task_key TEXT, entry_json TEXT, m
   uses INTEGER DEFAULT 0, canary_ok INTEGER DEFAULT 0, canary_fail INTEGER DEFAULT 0, disabled INTEGER DEFAULT 0,
   code_sha TEXT, shape_key TEXT, params_json TEXT, binding_sha TEXT, PRIMARY KEY(site, task_key));
 CREATE TABLE IF NOT EXISTS task_index(site TEXT, task_key TEXT, shape_key TEXT, params_json TEXT, map_version INTEGER,
-  answer_sig_json TEXT, verified_at TEXT, code_sha TEXT, PRIMARY KEY(site, task_key));
+  answer_sig_json TEXT, verified_at TEXT, code_sha TEXT, task_text TEXT, PRIMARY KEY(site, task_key));
 CREATE TABLE IF NOT EXISTS runs(id BIGINT GENERATED ALWAYS AS IDENTITY PRIMARY KEY, tag TEXT, ts TEXT, task_id TEXT,
   row_json JSONB);
 CREATE INDEX IF NOT EXISTS runs_tag ON runs(tag);
@@ -100,12 +100,12 @@ COLS = {t: tuple(v.split()) for t, v in {
     "versions": "site version parent status created_at sha map_json notes_json diff_json cost_usd",
     "active": "site version changed_at reason", "events": "ts site version event detail",
     "action_fts": "site version action doc", "page_fts": "site url visited label doc",
-    "scripts": "site task_key path map_version verified_at code",
+    "scripts": "site task_key path map_version verified_at code task_text",
     "shapes": "site shape_key shape template slots_json path map_version answer_sig_json example_task verified_at "
               "uses fails fixed_json code fingerprint_json",
     "compiled": "site task_key entry_json map_version made_at uses canary_ok canary_fail disabled code_sha "
               "shape_key params_json binding_sha",
-    "task_index": "site task_key shape_key params_json map_version answer_sig_json verified_at code_sha",
+    "task_index": "site task_key shape_key params_json map_version answer_sig_json verified_at code_sha task_text",
     "runs": "tag ts task_id row_json"}.items()}
 
 _UNSET = object()
@@ -168,6 +168,8 @@ def _pg(url: str) -> PG:
                     c.execute("ALTER TABLE compiled ADD COLUMN IF NOT EXISTS shape_key TEXT")
                     c.execute("ALTER TABLE compiled ADD COLUMN IF NOT EXISTS params_json TEXT")
                     c.execute("ALTER TABLE compiled ADD COLUMN IF NOT EXISTS binding_sha TEXT")
+                    c.execute("ALTER TABLE task_index ADD COLUMN IF NOT EXISTS task_text TEXT")
+                    c.execute("ALTER TABLE scripts ADD COLUMN IF NOT EXISTS task_text TEXT")
                 _pg_ready.add(url)
     return c
 
@@ -183,7 +185,9 @@ def _sqlite(path: Path) -> sqlite3.Connection:
               "ALTER TABLE scripts ADD COLUMN code TEXT", "ALTER TABLE shapes ADD COLUMN fingerprint_json TEXT",
               "ALTER TABLE task_index ADD COLUMN code_sha TEXT", "ALTER TABLE compiled ADD COLUMN code_sha TEXT",
               "ALTER TABLE compiled ADD COLUMN shape_key TEXT", "ALTER TABLE compiled ADD COLUMN params_json TEXT",
-              "ALTER TABLE compiled ADD COLUMN binding_sha TEXT"):
+              "ALTER TABLE compiled ADD COLUMN binding_sha TEXT",
+              # 29 Nov: exact reuse keys on the original task text; legacy normalized-key rows have no task_text
+              "ALTER TABLE task_index ADD COLUMN task_text TEXT", "ALTER TABLE scripts ADD COLUMN task_text TEXT"):
         try:
             c.execute(q)
         except sqlite3.OperationalError:
@@ -525,7 +529,13 @@ def reindex(site: str, version: int):
 
 
 def _task_key(task_text: str) -> str:
-    return " ".join(task_text.lower().split())
+    """The EXACT-reuse key: the original task text with only outer whitespace stripped.
+
+    Case and inner whitespace are kept, so two requests that differ only there never share an exact replay;
+    a near-duplicate wording goes through shape reuse (slot fill + verifier) instead. Rows written before this
+    key changed hold a lowercased, space-collapsed key and no ``task_text``; exact lookups require
+    ``task_text`` to equal the key, so such legacy rows are never an exact hit."""
+    return task_text.strip()
 
 
 def canonical_params_json(params: dict | None) -> str:
@@ -569,7 +579,8 @@ def binding_sha(shape_key: str | None, params, code_sha: str | None, map_version
 def save_verified_script(site: str, task_text: str, path: str) -> None:
     """A model-written script that passed grounding + verification; the same task can re-run it with no model call."""
     with tx() as c:
-        upsert(c, "scripts", {"site": site, "task_key": _task_key(task_text), "path": path,
+        key = _task_key(task_text)
+        upsert(c, "scripts", {"site": site, "task_key": key, "path": path, "task_text": key,
                               "map_version": active_version(site), "verified_at": now(), "code": read_code(path)})
 
 
@@ -577,7 +588,7 @@ def verified_script(site: str, task_text: str) -> str | None:
     """Only scripts verified against the currently active map version are reused (a re-map invalidates them)."""
     c = conn()
     r = c.execute("SELECT s.path, s.code FROM scripts s JOIN active a ON a.site=s.site AND a.version=s.map_version "
-                  "WHERE s.site=? AND s.task_key=?", (site, _task_key(task_text))).fetchone()
+                  "WHERE s.site=? AND s.task_key=? AND s.task_text=s.task_key", (site, _task_key(task_text))).fetchone()
     return r and local_script(r[0], r[1])
 
 
@@ -725,8 +736,8 @@ def index_task(site: str, task_text: str, key: str, params: dict, answer_sig: di
         params_json = canonical_params_json(params)
         sig_json = canonical_sig_json(answer_sig)
         old = c.execute("SELECT shape_key, params_json, map_version, answer_sig_json, code_sha FROM task_index "
-                        "WHERE site=? AND task_key=?", (site, task_key)).fetchone()
-        upsert(c, "task_index", {"site": site, "task_key": task_key, "shape_key": key,
+                        "WHERE site=? AND task_key=? AND task_text=task_key", (site, task_key)).fetchone()
+        upsert(c, "task_index", {"site": site, "task_key": task_key, "task_text": task_key, "shape_key": key,
                                  "params_json": params_json, "map_version": mv,
                                  "answer_sig_json": sig_json, "verified_at": now(), "code_sha": sha})
         if old is None or tuple(old) != (key, params_json, mv, sig_json, sha):
@@ -744,7 +755,7 @@ def indexed_task(site: str, task_text: str) -> dict | None:
     r = conn().execute(f"SELECT {_SHAPE_COLUMNS}, s.code, s.map_version, t.params_json, t.answer_sig_json, "
                        "t.map_version, t.code_sha, a.version "
                        "FROM task_index t JOIN shapes s ON s.site=t.site AND s.shape_key=t.shape_key "
-                       "LEFT JOIN active a ON a.site=t.site WHERE t.site=? AND t.task_key=?",
+                       "LEFT JOIN active a ON a.site=t.site WHERE t.site=? AND t.task_key=? AND t.task_text=t.task_key",
                        (site, _task_key(task_text))).fetchone()
     if not r:
         return None
@@ -763,7 +774,8 @@ def indexed_task(site: str, task_text: str) -> dict | None:
 
 def all_indexed() -> list[dict]:
     """Every indexed task on every site — the pool the cross-host intent lookup searches (drift.py)."""
-    rows = conn().execute("SELECT site, task_key, shape_key, params_json FROM task_index").fetchall()
+    rows = conn().execute("SELECT site, task_key, shape_key, params_json FROM task_index "
+                          "WHERE task_text=task_key").fetchall()  # legacy normalized-key rows are not exact
     return [{"site": r[0], "task_key": r[1], "shape_key": r[2], "params": json.loads(r[3] or "{}")}
             for r in rows]
 
@@ -825,11 +837,11 @@ def save_compiled(site: str, task_text: str, entry: dict, expected_code_sha: str
         # Lock in the same shape -> task order as index_task. The first task read only discovers the shape key;
         # the binding is re-read under FOR UPDATE after the shape is locked.
         if isinstance(c, PG):
-            first = c.execute("SELECT shape_key FROM task_index WHERE site=? AND task_key=?",
+            first = c.execute("SELECT shape_key FROM task_index WHERE site=? AND task_key=? AND task_text=task_key",
                               (site, task_key)).fetchone()
         else:
             c.execute("BEGIN IMMEDIATE")
-            first = c.execute("SELECT shape_key FROM task_index WHERE site=? AND task_key=?",
+            first = c.execute("SELECT shape_key FROM task_index WHERE site=? AND task_key=? AND task_text=task_key",
                               (site, task_key)).fetchone()
         if not first:
             return False
@@ -842,7 +854,7 @@ def save_compiled(site: str, task_text: str, entry: dict, expected_code_sha: str
             return False
         code, shape_mv = s
         q = ("SELECT shape_key, params_json, code_sha, map_version, answer_sig_json FROM task_index "
-             "WHERE site=? AND task_key=?")
+             "WHERE site=? AND task_key=? AND task_text=task_key")
         if isinstance(c, PG):
             t = c.execute(q + " FOR UPDATE", (site, task_key)).fetchone()
         else:
@@ -884,7 +896,8 @@ def compiled_for(site: str, task_text: str, expected_binding_sha: str | None = N
                   "FROM compiled x JOIN task_index t ON t.site=x.site AND t.task_key=x.task_key "
                   "JOIN shapes s ON s.site=t.site AND s.shape_key=t.shape_key "
                   "LEFT JOIN active a ON a.site=t.site "
-                  "WHERE x.site=? AND x.task_key=? AND x.disabled=0", (site, _task_key(task_text))).fetchone()
+                  "WHERE x.site=? AND x.task_key=? AND t.task_text=t.task_key AND x.disabled=0",
+                  (site, _task_key(task_text))).fetchone()
     if not r:
         return None
     (entry_json, uses, compiled_sha, compiled_shape, compiled_params, compiled_binding, compiled_mv,

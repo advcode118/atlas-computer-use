@@ -369,3 +369,38 @@ def test_connect_errors_are_not_counted_as_sent(monkeypatch, tmp_path):
         llm.call("gpt-6-luna", "", "json", max_out=10, retries=1)
     assert not isinstance(info.value, llm.CallTimedOut)
     assert info.value.attempts == 0 and info.value.usd_reserved == 0.0
+
+
+def test_deadline_spent_waiting_for_the_ledger_lock_releases_the_hold_and_sends_nothing(monkeypatch, tmp_path):
+    clock = _clocked(monkeypatch, tmp_path)
+    real_reserve = llm._reserve
+
+    def slow_reserve(*a, **k):
+        clock.now += 30  # the ledger lock was held by another process past the deadline
+        return real_reserve(*a, **k)
+
+    monkeypatch.setattr(llm, "_reserve", slow_reserve)
+    monkeypatch.setattr(llm.httpx, "post", lambda *a, **k: pytest.fail("must not send"))
+    with pytest.raises(llm.CallTimedOut) as info:
+        llm.call("gpt-6-luna", "", "json", max_out=10, retries=2, deadline=clock.now + 10)
+    assert info.value.attempts == 0 and info.value.usd_reserved == 0.0
+    assert llm.reserved() == 0.0 and not _ledger(tmp_path).get("reservations")
+
+
+def test_lock_wait_shrinks_the_attempt_http_timeout(monkeypatch, tmp_path):
+    clock = _clocked(monkeypatch, tmp_path)
+    real_reserve = llm._reserve
+    seen = []
+
+    def slow_reserve(*a, **k):
+        clock.now += 4
+        return real_reserve(*a, **k)
+
+    def post(*a, **k):
+        seen.append(k["timeout"])
+        return Resp({"input_tokens": 1, "output_tokens": 1})
+
+    monkeypatch.setattr(llm, "_reserve", slow_reserve)
+    monkeypatch.setattr(llm.httpx, "post", post)
+    llm.call("gpt-6-luna", "", "json", max_out=1, retries=0, timeout=240, deadline=clock.now + 10)
+    assert seen == [6]

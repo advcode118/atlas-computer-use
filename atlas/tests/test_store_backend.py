@@ -134,7 +134,7 @@ def test_shape_code_is_stored_and_runs_where_the_file_is_gone(backend, tmp_path)
     assert sh["path"] == first["path"]
     assert open(sh["path"], encoding="utf-8").read() == "def run(page, params):\n    return 'x'\n"
     assert sh["fixed"] == {"cur": "GBP"}
-    ix = store.indexed_task("s.org", "price of a?")
+    ix = store.indexed_task("s.org", "Price of A?")
     assert ix["path"] == sh["path"] and ix["params"] == {"title": "A"}
     store.shape_used("s.org", k, True)
     store.shape_used("s.org", k, False)
@@ -239,7 +239,7 @@ def test_live_shape_task_indexed_while_mapped_survives_remap(backend, tmp_path):
     assert open(store.indexed_task(site, task)["path"], encoding="utf-8").read() == "# live script v1\n"
     sha1 = hashlib.sha256(live.read_bytes()).hexdigest()
     row = store.conn().execute("SELECT map_version, code_sha FROM task_index WHERE site=? AND task_key=?",
-                               (site, task.lower())).fetchone()
+                               (site, store._task_key(task))).fetchone()
     assert row == (None, sha1)
 
     live.write_text("# live script v2\n", encoding="utf-8")
@@ -250,7 +250,7 @@ def test_live_shape_task_indexed_while_mapped_survives_remap(backend, tmp_path):
     assert open(store.indexed_task(site, task)["path"], encoding="utf-8").read() == "# live script v2\n"
     sha2 = hashlib.sha256(live.read_bytes()).hexdigest()
     row = store.conn().execute("SELECT map_version, code_sha FROM task_index WHERE site=? AND task_key=?",
-                               (site, task.lower())).fetchone()
+                               (site, store._task_key(task))).fetchone()
     assert row == (None, sha2)
 
 
@@ -275,7 +275,7 @@ def test_verified_script_materialises(backend, tmp_path):
     f.write_text("print(1)\n", encoding="utf-8")
     store.save_verified_script("s.org", "Open the docs", str(f))
     f.unlink()
-    p = store.verified_script("s.org", "open the docs")
+    p = store.verified_script("s.org", "Open the docs")
     assert p != str(f) and open(p, encoding="utf-8").read() == "print(1)\n"
 
 
@@ -286,13 +286,13 @@ def test_compiled_upsert_counters_and_canary(backend, tmp_path):
     k = store.save_shape("s.org", "task shape", "book", {}, str(f), {}, "Task")
     store.index_task("s.org", "Task", k, {}, {})
     assert store.save_compiled("s.org", "Task", {"steps": [1]}) is True
-    store.compiled_used("s.org", "task")
-    store.compiled_used("s.org", "task", True)
-    assert store.compiled_for("s.org", "task") == {"steps": [1], "uses": 2}
+    store.compiled_used("s.org", "Task")
+    store.compiled_used("s.org", "Task", True)
+    assert store.compiled_for("s.org", "Task") == {"steps": [1], "uses": 2}
     assert store.save_compiled("s.org", "Task", {"steps": [2]}) is True  # rebuilt: counters back to zero
-    assert store.compiled_for("s.org", "task") == {"steps": [2], "uses": 0}
-    store.compiled_used("s.org", "task", False)
-    assert store.compiled_for("s.org", "task") is None
+    assert store.compiled_for("s.org", "Task") == {"steps": [2], "uses": 0}
+    store.compiled_used("s.org", "Task", False)
+    assert store.compiled_for("s.org", "Task") is None
 
 
 def test_runs_rows(backend, monkeypatch):
@@ -363,8 +363,8 @@ def test_migrate_sqlite_to_backend(backend, tmp_path, monkeypatch):
     assert store.active_version("s.org") == 1
     sh = store.shapes_for("s.org")
     assert len(sh) == 1 and open(sh[0]["path"], encoding="utf-8").read().endswith("return 2\n")
-    assert store.indexed_task("s.org", "price of a?")["key"] == k
-    assert store.compiled_for("s.org", "price of a?")["url"] == "https://s.org/book/a"
+    assert store.indexed_task("s.org", "Price of A?")["key"] == k
+    assert store.compiled_for("s.org", "Price of A?")["url"] == "https://s.org/book/a"
     assert lookup.search("s.org", "price of the book")[0][0]["action"] == "read_book"
     assert len(store.conn().execute("SELECT * FROM page_fts").fetchall()) == 2
     assert [r["task_id"] for r in store.runs("bench")] == ["x"]
@@ -468,11 +468,11 @@ def test_compiled_never_serves_a_replaced_or_rebound_script(backend, tmp_path):
     assert store.compiled_for("s.org", task)["url"] == "https://s.org/x"
     sha1 = hashlib.sha256(script.read_bytes()).hexdigest()
     row = store.conn().execute("SELECT code_sha FROM compiled WHERE site=? AND task_key=?",
-                               ("s.org", task.lower())).fetchone()
+                               ("s.org", store._task_key(task))).fetchone()
     assert row == (sha1,)
 
     c = store.conn()
-    c.execute("UPDATE compiled SET code_sha='not-the-script' WHERE site=? AND task_key=?", ("s.org", task.lower()))
+    c.execute("UPDATE compiled SET code_sha='not-the-script' WHERE site=? AND task_key=?", ("s.org", store._task_key(task)))
     c.commit()
     c.close()
     assert store.compiled_for("s.org", task) is None  # a wrong hash never serves, even before invalidation
@@ -581,7 +581,7 @@ def test_delayed_compile_after_rebind_is_refused_and_stale_binding_never_serves(
     binding_b = {**binding_a, "params": {"title": "B"}}
     assert store.save_compiled("s.org", task, {"url": "https://s.org/b"}, expected_binding=binding_b) is True
     row = store.conn().execute("SELECT shape_key, params_json, code_sha, map_version, binding_sha FROM compiled "
-                               "WHERE site=? AND task_key=?", ("s.org", task.lower())).fetchone()
+                               "WHERE site=? AND task_key=?", ("s.org", store._task_key(task))).fetchone()
     assert row == (key, store.canonical_params_json({"title": "B"}), sha, 3,
                    store.binding_sha(key, {"title": "B"}, sha, 3, "{}"))
     assert store.compiled_for("s.org", task)["url"] == "https://s.org/b"
@@ -589,7 +589,7 @@ def test_delayed_compile_after_rebind_is_refused_and_stale_binding_never_serves(
     # Even if a compiled row survives a direct/concurrent rebind, read-time binding validation fails closed.
     c = store.conn()
     c.execute("UPDATE task_index SET params_json=? WHERE site=? AND task_key=?",
-              (store.canonical_params_json({"title": "A"}), "s.org", task.lower()))
+              (store.canonical_params_json({"title": "A"}), "s.org", store._task_key(task)))
     c.commit()
     c.close()
     assert store.compiled_for("s.org", task) is None

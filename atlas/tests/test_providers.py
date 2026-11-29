@@ -656,3 +656,19 @@ def test_openai_rate_limit_keeps_attempt_accounting(monkeypatch):
     with pytest.raises(providers.ProviderUnavailable) as info:
         providers.complete("sol", "system", "user")
     assert (info.value.attempts, info.value.usd_reserved) == (3, 0.25)
+
+
+def test_openai_success_after_retries_reports_attempts_and_held_spend(monkeypatch):
+    def fake_call(model, system, user, **kw):
+        return {"text": "{}", "json": {}, "usd": 0.002, "latency_s": 0.1,
+                "usage": {"input_tokens": 1, "output_tokens": 1}, "attempts": 3, "usd_reserved": 0.4}
+
+    monkeypatch.setattr(llm, "call", fake_call)
+    r = providers.complete("sol", "system", "user")
+    assert (r.attempts, r.usd_held) == (3, 0.4)
+
+
+def test_llm_response_defaults_to_one_attempt_and_nothing_held():
+    r = providers.LLMResponse(text="", json=None, provider="claude", billing_mode="subscription", model="m",
+                              latency_s=0.0, usd=None, tokens=None)
+    assert (r.attempts, r.usd_held) == (1, 0.0)

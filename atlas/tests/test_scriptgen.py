@@ -244,7 +244,7 @@ def test_zero_call_exact_replay_does_not_rewrite_a_newer_binding(monkeypatch, tm
     got = sg.solve_script(task, "fake", reuse=True, legacy=False)
     assert got["verified"] and got["reuse"] == "exact" and got["llm_calls"] == 0
     row = store.conn().execute("SELECT params_json FROM task_index WHERE site=? AND task_key=?",
-                               (site, task_text.lower())).fetchone()
+                               (site, store._task_key(task_text))).fetchone()
     assert json.loads(row[0]) == {"item": "B"}
 
 

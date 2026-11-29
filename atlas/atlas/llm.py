@@ -323,9 +323,15 @@ def call(model: str, system: str, user: str, *, max_out: int = 6000, effort: str
             if left is not None and left <= 0:
                 raise failure(f"OpenAI call deadline reached before attempt {attempt + 1}"
                               + (f"; last error: {last_err}" if last_err else ""), True)
-            attempt_timeout = timeout if left is None else min(timeout, left)
             more = attempt < retries
             reservation = _reserve(model, worst, tag, effort)
+            # Waiting on the ledger lock can use up the deadline: recheck before sending anything.
+            left = remaining()
+            if left is not None and left <= 0:
+                _finish_reservation(reservation, None)  # nothing was sent for this reservation
+                raise failure(f"OpenAI call deadline reached while reserving attempt {attempt + 1}"
+                              + (f"; last error: {last_err}" if last_err else ""), True)
+            attempt_timeout = timeout if left is None else min(timeout, left)
             t0 = time.perf_counter()
             try:
                 r = httpx.post("https://api.openai.com/v1/responses", json=body, timeout=attempt_timeout,
