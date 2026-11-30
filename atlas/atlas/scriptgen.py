@@ -41,7 +41,7 @@ from concurrent.futures import FIRST_COMPLETED, Future, ThreadPoolExecutor, wait
 from pathlib import Path
 from urllib.parse import urlparse
 
-from . import auth, compiled, contract, drift, llm, lookup, siteprobe, store
+from . import auth, compiled, contract, drift, llm, lookup, recordbind, siteprobe, store
 from . import rt as rt_impl
 from .actions import catalog
 from .codegen import classify
@@ -252,6 +252,8 @@ RT_PRIVATE = {"_DL_STATE", "_dl_finish", "_check_url", "_public_ip", "_resolve_p
               "EVIDENCE_MAX_ITEMS", "EVIDENCE_MAX_LABEL_CHARS", "EVIDENCE_MAX_QUOTE_CHARS", "COMMIT_GUARD_JS",
               "_EFFECT", "_effect_suspended", "_note_call", "_install_call_recorder", "_trusted_read",
               "_greenlet_key", "READ_ONLY_CALLS", "READ_ONLY_PAIRS", "_PATCHED_CLASSES",
+              "RECORD_SNAPSHOT_JS", "RECORD_PROBE_JS", "_RECORD_NO_PROBE", "RECORD_MAX_NODES", "RECORD_MAX_CHARS",
+              "RECORD_MAX_ATTR_CHARS", "RECORD_MAX_SNAPSHOTS", "RECORD_MAX_TOTAL_NODES", "_capture_after_script_call",
               "getattr", "setattr", "delattr"}
 # every top-level name rt defines: the script shares rt's module, so it must not rebind any of them
 RT_IMPORTS = {a.name for node in ast.parse(RT).body if isinstance(node, ast.Import) for a in node.names}
@@ -772,7 +774,7 @@ def observe_text(res: dict, limit: int = 6000) -> str:
     inputs_block = ("Form input values:\n" + "\n".join(f"  {row}" for row in inputs) + "\n") if inputs else ""
     return (f"Final URL: {res.get('final_url')}\nTitle: {res.get('final_title')}\nError: {res.get('error')}\n"
             f"Answer returned: {_show(res.get('answer'))}\n{_evidence_text(res)}{_downloads_text(res)}"
-            f"{_grounding_notes_text(res)}{inputs_block}"
+            f"{_grounding_notes_text(res)}{recordbind.evidence_text(res.get('record_binding'))}{inputs_block}"
             f"Links on the page:\n{links}\n"
             f"Buttons/tabs: {ctl}\n"
             f"Page text (headings first):\n{(res.get('final_text') or '')[:limit]}" + answer_window(res, limit))
@@ -898,7 +900,33 @@ def _grounded(v: str, res: dict, page: str, dl: set[str]) -> bool:
     return grounded
 
 
-def grounding(res: dict, site: str, spec: contract.StepSpec | None = None) -> str | None:
+def grounding(res: dict, site: str, spec: contract.StepSpec | None = None, params: dict | None = None,
+              slot_roles: dict | None = None) -> str | None:
+    """Legacy grounding, then record-bound evidence (recordbind.py) as an additional hard gate.
+
+    Record mode never accepts what legacy rejects. It can reject what legacy accepts: values that resolve in
+    harness-owned record snapshots but not inside one record (or not inside the record of the step's identity
+    slot). When record binding cannot run for the whole answer, the legacy result stands unchanged.
+    res["record_binding"] records the mode, coverage and bound record excerpts for the verifier."""
+    res.pop("record_binding", None)
+    why = _legacy_grounding(res, site, spec)
+    if why is not None:
+        return why
+    binding = recordbind.bind_answer(res, schema=spec.output_schema if spec is not None else None,
+                                     identity=recordbind.identity_slots(params, slot_roles))
+    res["record_binding"] = binding
+    if binding.get("mode") == recordbind.MODE_RECORD and not binding.get("ok"):
+        return f"record-bound evidence: {binding.get('reason')}"
+    return None
+
+
+def identity_unproven(res: dict) -> bool:
+    """The step has an identity slot that record-bound evidence did not bind (zero-call reuse must verify)."""
+    binding = res.get("record_binding") or {}
+    return bool(binding.get("identity")) and not binding.get("identity_bound")
+
+
+def _legacy_grounding(res: dict, site: str, spec: contract.StepSpec | None = None) -> str | None:
     """Code checks that need no model. Returns a failure reason or None.
     A single answer must be verbatim on the final page (or be its title, a link href, or a value Atlas measured
     from a file the run downloaded). Runtime-verified evidence is an additional grounding path. Structured records
@@ -1034,7 +1062,9 @@ def apply_quote(res: dict, vj: dict, schema: dict | None = None) -> str | None:
             for k, v in q.items():
                 v = str(v) if isinstance(v, (int, float)) and not isinstance(v, bool) else v
                 if k in new and isinstance(v, str) and v.strip() and _grounded(v.strip(), res, page, dl):
-                    new[k] = v.strip()
+                    trial = {**new, k: v.strip()}
+                    if recordbind.quote_keeps_binding(res, trial, schema):
+                        new[k] = v.strip()
             res["answer"] = new
         if schema is not None:
             contract.coerce_records_schema_types(res["answer"], schema)
@@ -1662,7 +1692,7 @@ def shape_target_refusal(task_text: str, res: dict, hit: dict, params: dict,
 
 
 def reuse_check(res: dict, site: str, m: dict | None, entry: dict, exact: bool, verifier_next: bool = False,
-                fixed: bool = False, spec: contract.StepSpec | None = None) -> str | None:
+                fixed: bool = False, spec: contract.StepSpec | None = None, params: dict | None = None) -> str | None:
     """Code checks for a script run WITHOUT a fresh write: grounding, same final page template, same answer form.
     Applies the verified run's wrap/trim first (so the answer matches what was accepted then). None = accept.
     fixed=True: the answer already has the accepted form (an HTTP replay compiled from an accepted, fixed answer)."""
@@ -1678,7 +1708,7 @@ def reuse_check(res: dict, site: str, m: dict | None, entry: dict, exact: bool, 
             res["fix_deferred"] = why
         elif why:
             return why
-    why = grounding(res, site, spec)
+    why = grounding(res, site, spec, params=params, slot_roles=entry.get("slot_roles"))
     if why:
         return why
     want = entry.get("template")
@@ -2402,9 +2432,13 @@ def _http_replay(task, site, m, ix, out, tick, spec: contract.StepSpec | None = 
     res["answer"] = clean_answer(res.get("answer"))
     why = (res.get("error")
            or shape_target_refusal(task["task"], res, ix, ix.get("params") or {}, start_url=task.get("start_url"))
-           or reuse_check(res, site, m, ix, exact=True, fixed=True, spec=spec))
+           or reuse_check(res, site, m, ix, exact=True, fixed=True, spec=spec, params=ix.get("params") or {}))
     if why:
         out["errors"].append(f"http replay refused: {why}")
+        return None
+    if identity_unproven(res):
+        # zero-call HTTP replay needs record-bound identity; the browser path (and its verifier) follows
+        out["errors"].append("http replay refused: identity slot not bound to the replayed record")
         return None
     if (cx["uses"] + 1) % compiled.CANARY_EVERY == 0:
         out["canary"], out["canary_answer"] = False, res["answer"]
@@ -2549,7 +2583,7 @@ def patch_repair(task: dict, site: str, m: dict | None, entry: dict, params: dic
     res2 = run(path, run_params)
     res2["answer"] = clean_answer(res2.get("answer"))
     why2 = (shape_target_refusal(task["task"], res2, entry, run_params, start_url=task.get("start_url"))
-            or reuse_check(res2, site, m, entry, exact=shared, verifier_next=True, spec=spec))
+            or reuse_check(res2, site, m, entry, exact=shared, verifier_next=True, spec=spec, params=run_params))
     if why2 is not None:
         errs.append(f"patched run: {why2}")
         return None
@@ -2938,7 +2972,8 @@ def _solve_script(task: dict, model: str, max_writes: int, verify_model: str | N
         raw = res.get("answer")
         why = ((shape_target_refusal(task["task"], res, entry, params, start_url=start)
                 if mode != "host" else None)
-               or reuse_check(res, site, m, entry, exact=(mode == "host"), verifier_next=True, spec=spec))
+               or reuse_check(res, site, m, entry, exact=(mode == "host"), verifier_next=True, spec=spec,
+                              params=params))
         if why is None:
             vj = _verify(task, res, verify_model or model, spend, out, f"intent {mode}")
             bad = None
@@ -3050,7 +3085,12 @@ def _solve_script(task: dict, model: str, max_writes: int, verify_model: str | N
             res = run(ix["path"], ix["params"])
             out["scripts"].append(ix["path"])
             why = (shape_target_refusal(task["task"], res, ix, ix.get("params") or {}, start_url=start)
-                   or reuse_check(res, site, m, ix, exact=True, verifier_next=bool(always_verify), spec=spec))
+                   or reuse_check(res, site, m, ix, exact=True, verifier_next=bool(always_verify), spec=spec,
+                                  params=ix.get("params") or {}))
+            if why is None and not always_verify and identity_unproven(res):
+                # Zero-call exact replay needs record-bound identity; without it the verifier checks this run.
+                always_verify = True
+                out["identity_verify"] = True
             if why is None and always_verify:
                 vj = _verify(task, res, verify_model or model, spend, out, "exact")
                 why = None if vj.get("verdict") == "pass" else f"verifier: {vj.get('reason', 'fail')}"
@@ -3140,7 +3180,7 @@ def _solve_script(task: dict, model: str, max_writes: int, verify_model: str | N
                 out["scripts"].append(hit["path"])
                 raw = dict(res["answer"]) if isinstance(res.get("answer"), dict) else res.get("answer")
                 why = shape_target_refusal(task["task"], res, hit, params, start_url=start) or reuse_check(
-                    res, site, m, hit, exact=False, verifier_next=True, spec=spec)
+                    res, site, m, hit, exact=False, verifier_next=True, spec=spec, params=params)
                 if why is None:  # this slot value was never verified: the verifier checks this run
                     vj = _verify(task, res, verify_model or model, spend, out, "shape")
                     bad = None
@@ -3194,7 +3234,7 @@ def _solve_script(task: dict, model: str, max_writes: int, verify_model: str | N
         out["scripts"].append(str(path))
         out["shots"] += 1
         res = run(path, {**fixed, **params})
-        why = grounding(res, site, spec)
+        why = grounding(res, site, spec, params={**fixed, **params})
         if is_mutating and any(sig in str(res.get("error") or "") for sig in
                                ("SIGN_IN_REQUIRED", "COMMIT_BLOCKED", "POLICY_BLOCKED")):
             out["errors"].append(f"shot {shot}: {why or res.get('error')}")

@@ -446,9 +446,18 @@ def replay(entry: dict) -> dict:
     text = page_text(root) if root else ""
     primary = primary_heading(root) if root else ""
     around = answer_around(page_full(root), ans) if root and ans and len(text) >= 200000 else ""
+    snaps = []
+    if root is not None:
+        from . import recordbind  # harness-owned record snapshot of the page this replay fetched itself
+        try:
+            snaps = [recordbind.snapshot_from_tree(root, url, title)]
+        except Exception:  # noqa: BLE001 - evidence capture never breaks a replay; no snapshot = legacy
+            snaps = []
     return {"answer": ans, "final_url": url, "final_text": text, "final_title": title,
             "final_primary_heading": primary,
             **({"full_text": around} if around else {}),
+            **({"record_snapshots": snaps} if snaps and not snaps[0]["truncated"] else {}),
+            **({"record_snapshots_truncated": True} if snaps and snaps[0]["truncated"] else {}),
             "error": None if ans else f"selector matched {hits} {'pieces' if entry.get('context') else 'elements'} "
                                       f"(status {status})",
             "run_s": round(time.perf_counter() - t0, 3), "http": True, "visited_urls": visited, "requests": sent}

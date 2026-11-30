@@ -107,14 +107,21 @@ def _note_call(cls_name, name):
         rec.append(call)
 
 
-def _capture_after_script_call():
-    capture = getattr(_EFFECT, "snapshot_capture", None)
-    if capture is None or _EFFECT.__dict__.get("susp", {}).get(_greenlet_key()):
+def _capture_after_script_call(name=None):
+    if _EFFECT.__dict__.get("susp", {}).get(_greenlet_key()):
         return
-    try:
-        capture()
-    except Exception:  # noqa: BLE001 - provenance capture must never break the script
-        pass
+    capture = getattr(_EFFECT, "snapshot_capture", None)
+    if capture is not None:
+        try:
+            capture()
+        except Exception:  # noqa: BLE001 - provenance capture must never break the script
+            pass
+    record = getattr(_EFFECT, "record_capture", None)
+    if record is not None and name not in _RECORD_NO_PROBE:
+        try:
+            record()
+        except Exception:  # noqa: BLE001 - record capture is evidence, never a reason to break the script
+            pass
 
 
 def _install_call_recorder():
@@ -139,7 +146,7 @@ def _install_call_recorder():
                 def inner(self, *args, **kwargs):
                     _note_call(cls_name, name)
                     result = fn(self, *args, **kwargs)
-                    _capture_after_script_call()
+                    _capture_after_script_call(name)
                     return result
                 return inner
             setattr(cls, name, wrap())
@@ -1004,6 +1011,143 @@ MUTATION_STATE_JS = r"""() => {
 
 
 BLOCK_TYPES = {"image", "media", "font"}  # never needed to read a page; CSS stays (innerText depends on it)
+
+# --- Record-bound evidence (harness-owned; the script never calls or sees it) ------------------------------
+# After script calls and after the script returns, the runtime walks the live DOM with this fixed function and
+# keeps one bounded snapshot per distinct document state. Each element is [parent, sig, start, end, flags]: its
+# subtree text is text[start:end] (whitespace collapsed, a space at block boundaries). Password, hidden and
+# modified form controls never contribute values: only the server-sent default of an UNMODIFIED control is
+# recorded, so text a script typed is never certified. Hidden (display:none) subtrees are kept and flagged:
+# binding may use them, legacy grounding still requires the value to be visible somewhere.
+RECORD_MAX_NODES = 20000  # elements per document snapshot
+RECORD_MAX_CHARS = 1000000  # text characters per document snapshot
+RECORD_MAX_ATTR_CHARS = 1000
+RECORD_MAX_SNAPSHOTS = 20  # distinct document states per run
+RECORD_MAX_TOTAL_NODES = 60000  # across the snapshots shipped in the result
+RECORD_SNAPSHOT_JS = r"""([maxNodes, maxChars, maxAttr]) => {
+  const out = {url: location.href, title: (document.title || "").replace(/\s+/g, " ").trim(),
+               nodes: [], sigs: [], text: "", attrs: [], ctl: [], truncated: false};
+  const body = document.body;
+  if (!body) return out;
+  const SKIP = new Set(["SCRIPT", "STYLE", "NOSCRIPT", "TEMPLATE", "HEAD", "IFRAME", "OBJECT", "svg", "SVG"]);
+  const INLINE = new Set(["A", "ABBR", "B", "BDI", "BDO", "CITE", "CODE", "DATA", "DFN", "EM", "FONT", "I", "KBD",
+                          "MARK", "Q", "S", "SAMP", "SMALL", "SPAN", "STRONG", "SUB", "SUP", "TIME", "U", "VAR",
+                          "WBR", "LABEL"]);
+  const sigIndex = new Map();
+  const chunks = [];
+  let len = 0, lastSpace = true;
+  const add = (s) => {
+    if (!s) return;
+    if (lastSpace && s.charCodeAt(0) === 32) s = s.slice(1);
+    if (!s) return;
+    chunks.push(s); len += s.length; lastSpace = s.charCodeAt(s.length - 1) === 32;
+  };
+  const boundary = () => { if (!lastSpace) { chunks.push(" "); len += 1; lastSpace = true; } };
+  const clean = (s) => (s || "").replace(/\s+/g, " ").trim();
+  const sigOf = (el) => {
+    const tag = el.tagName.toLowerCase();
+    const cls = typeof el.className === "string" ? el.className.split(/\s+/).filter(Boolean).sort().join(".") : "";
+    const key = cls ? tag + "." + cls : tag;
+    let i = sigIndex.get(key);
+    if (i === undefined) { i = out.sigs.length; sigIndex.set(key, i); out.sigs.push(key); }
+    return i;
+  };
+  const attr = (idx, name, value) => {
+    const v = clean(value);
+    if (!v) return;
+    if (v.length > maxAttr) { out.truncated = true; return; }
+    out.attrs.push([idx, name, v]);
+  };
+  const visit = (el, parent, hiddenAbove) => {
+    if (out.truncated) return;
+    if (SKIP.has(el.tagName)) return;
+    if (out.nodes.length >= maxNodes || len > maxChars) { out.truncated = true; return; }
+    const tag = el.tagName;
+    const type = (el.getAttribute("type") || "").toLowerCase();
+    const ac = (el.getAttribute("autocomplete") || "").toLowerCase();
+    const secret = (tag === "INPUT" && (type === "password" || type === "hidden")) || ac.includes("password");
+    let hidden = hiddenAbove, display = "";
+    if (!hidden) {
+      try {
+        const cs = getComputedStyle(el);
+        display = cs.display || "";
+        hidden = display === "none" || cs.visibility === "hidden" || el.hidden === true;
+      } catch (e) { hidden = el.hidden === true; }
+    }
+    const block = hidden || !(display.startsWith("inline") || display === "contents"
+                              || (display === "" && INLINE.has(tag)));
+    const idx = out.nodes.length;
+    let flags = hidden ? 1 : 0;
+    if (tag === "H1" || (el.getAttribute("role") === "heading" && el.getAttribute("aria-level") === "1")) flags |= 2;
+    else if (tag === "H2") flags |= 4;
+    else if (/^H[3-6]$/.test(tag) || el.getAttribute("role") === "heading") flags |= 8;
+    const node = [parent, sigOf(el), 0, 0, flags];
+    out.nodes.push(node);
+    if (block) boundary();
+    node[2] = len;
+    if (!secret) {
+      if ((tag === "A" || tag === "AREA") && el.hasAttribute("href")) attr(idx, "href", el.href || el.getAttribute("href"));
+      for (const name of ["title", "aria-label", "alt", "datetime"]) {
+        if (el.hasAttribute(name)) attr(idx, name, el.getAttribute(name));
+      }
+      if (tag === "INPUT") {
+        const def = el.getAttribute("value");
+        if ((type === "checkbox" || type === "radio")) {
+          if (el.checked === el.defaultChecked) out.ctl.push([idx, el.defaultChecked ? 1 : 0]);
+          if (def !== null) attr(idx, "value", def);
+        } else if (def !== null && el.value === def) {
+          attr(idx, "value", def);
+        }
+      } else if (["BUTTON", "OPTION", "DATA", "METER", "PROGRESS", "LI", "PARAM"].includes(tag) && el.hasAttribute("value")) {
+        attr(idx, "value", el.getAttribute("value"));
+      }
+      for (const name of ["aria-checked", "aria-pressed", "aria-selected"]) {
+        const v = (el.getAttribute(name) || "").toLowerCase();
+        if (v === "true" || v === "false") out.ctl.push([idx, v === "true" ? 1 : 0]);
+      }
+    }
+    const modifiedText = tag === "TEXTAREA" && el.value !== el.defaultValue;
+    for (let c = el.firstChild; c; c = c.nextSibling) {
+      if (out.truncated) break;
+      if (c.nodeType === 3) {
+        if (!secret && !modifiedText) add(c.data.replace(/\s+/g, " "));
+      } else if (c.nodeType === 1) {
+        if (c.tagName === "BR") { boundary(); continue; }
+        visit(c, idx, hidden);
+      }
+    }
+    node[3] = len;
+    if (block) boundary();
+  };
+  try { visit(body, -1, false); } catch (e) { out.truncated = true; }
+  out.text = chunks.join("");
+  if (out.text.length > maxChars) out.truncated = true;
+  return JSON.stringify(out);  // one string: Playwright's structured serialisation of 20k arrays is ~15x slower
+}"""
+RECORD_PROBE_JS = r"""() => {
+  const b = document.body;
+  if (!b) return null;
+  let h = 0x811c9dc5;
+  const mix = (s) => { for (let i = 0; i < s.length; i += 1) { h ^= s.charCodeAt(i); h = Math.imul(h, 16777619); } };
+  mix(b.textContent || "");
+  const all = b.getElementsByTagName("*");
+  for (let i = 0; i < all.length; i += 1) {
+    const el = all[i];
+    mix(typeof el.className === "string" ? el.className : "");
+    mix(el.getAttribute("style") || "");
+    if (el.hidden) mix("h");
+  }
+  for (const el of b.querySelectorAll("input, textarea, select")) {  // control state only feeds the hash
+    mix(String(el.value || "")); mix(el.checked ? "c1" : "c0");
+  }
+  return [location.href, all.length, h >>> 0];
+}"""
+# Builder calls return no page data and change nothing: no record probe after them.
+_RECORD_NO_PROBE = frozenset("""
+locator get_by_role get_by_text get_by_label get_by_placeholder get_by_alt_text get_by_title get_by_test_id
+frame_locator content_frame owner nth first last filter and_ or_ url main_frame frames frame child_frames
+parent_frame name is_closed is_detached set_default_timeout set_default_navigation_timeout viewport_size
+""".split())
 
 
 # --- Runtime-verified evidence and deterministic computed answers -----------------------------------------
@@ -1930,6 +2074,96 @@ def run_in_browser(browser, run, session_ctx=None, session_page=None, keep_open=
             pass
         _capture_page_snapshot(force=True)  # persistent sessions can start already sitting on their evidence page
 
+        record_snaps = []
+        record_state = {"truncated": False, "last": {}, "hashes": set()}
+
+        def _capture_record_snapshot():
+            """Harness-owned DOM record snapshot of the current document state (deduplicated, bounded)."""
+            if not _http_page():
+                return
+            try:
+                with _effect_suspended():
+                    probe = page.evaluate(RECORD_PROBE_JS)
+            except Exception:  # noqa: BLE001 - a navigation in flight; the next call or the final capture retries
+                return
+            if not isinstance(probe, list) or len(probe) != 3:
+                return
+            doc = "d%d" % visit["value"]
+            fingerprint = tuple(probe)
+            if record_state["last"].get(doc) == fingerprint:
+                return
+            if len(record_snaps) >= RECORD_MAX_SNAPSHOTS:
+                record_state["truncated"] = True  # a later document state was not captured: legacy grounding
+                return
+            try:
+                with _effect_suspended():
+                    data = page.evaluate(RECORD_SNAPSHOT_JS,
+                                         [RECORD_MAX_NODES, RECORD_MAX_CHARS, RECORD_MAX_ATTR_CHARS])
+                digest = hash(data) if isinstance(data, str) else None
+                if digest is not None and digest in record_state["hashes"]:
+                    record_state["last"][doc] = fingerprint  # same content as a kept snapshot
+                    return
+                data = json.loads(data) if isinstance(data, str) else None
+            except Exception:  # noqa: BLE001
+                return
+            if not isinstance(data, dict) or not isinstance(data.get("nodes"), list):
+                return
+            record_snaps.append({
+                "id": "%s.s%d" % (doc, len(record_snaps)), "doc": doc, "url": str(data.get("url") or ""),
+                "title": str(data.get("title") or "")[:500], "text": str(data.get("text") or ""),
+                "nodes": data.get("nodes") or [], "sigs": data.get("sigs") or [], "attrs": data.get("attrs") or [],
+                "ctl": data.get("ctl") or [], "truncated": bool(data.get("truncated"))})
+            record_state["last"][doc] = fingerprint
+            record_state["hashes"].add(digest)
+
+        def _record_load():
+            _capture_record_snapshot()
+
+        page.on("load", _record_load)
+        snapshot_listeners.append(("load", _record_load))
+
+        def _record_needles(answer):
+            vals = []
+
+            def walk(node):
+                if isinstance(node, dict):
+                    for item in list(node.values())[:64]:
+                        walk(item)
+                elif isinstance(node, (list, tuple)):
+                    for item in list(node)[:200]:
+                        walk(item)
+                elif isinstance(node, (str, int, float)) and not isinstance(node, bool):
+                    text = " ".join(str(node).split()).casefold()
+                    if text:
+                        vals.append(text)
+            walk(answer)
+            return vals[:400]
+
+        def _finish_record_snapshots():
+            """Ship only snapshots that contain an answer value. Any truncation, even in a snapshot that is not
+            shipped, makes the result legacy-only: a dropped part could have been the true source."""
+            _capture_record_snapshot()
+            truncated = record_state["truncated"] or any(snap["truncated"] for snap in record_snaps)
+            needles = _record_needles(out.get("answer"))
+            kept, total = [], 0
+            for snap in record_snaps:
+                hay = " ".join(snap["text"].split()).casefold()
+                attrs = [" ".join(str(a[2]).split()).casefold() for a in snap["attrs"]
+                         if isinstance(a, list) and len(a) == 3]
+                if not any(n in hay or any(n in a for a in attrs) for n in needles):
+                    continue
+                total += len(snap["nodes"])
+                if total > RECORD_MAX_TOTAL_NODES:
+                    truncated = True
+                    break
+                kept.append(snap)
+            if kept:
+                out["record_snapshots"] = kept
+            if truncated:
+                out["record_snapshots_truncated"] = True
+            if record_snaps:
+                out["record_snapshots_captured"] = len(record_snaps)
+
         before_cookies = None
         before_storage = {"local": None, "session": None}
         before_url = before_text = before_controls = None
@@ -1966,7 +2200,9 @@ def run_in_browser(browser, run, session_ctx=None, session_page=None, keep_open=
         _install_call_recorder()
         script_calls = _EFFECT.rec = []
         old_capture = getattr(_EFFECT, "snapshot_capture", missing)
+        old_record_capture = getattr(_EFFECT, "record_capture", missing)
         _EFFECT.snapshot_capture = lambda: _capture_page_snapshot()
+        _EFFECT.record_capture = _capture_record_snapshot
         try:
             out["answer"] = run(page)
         except Exception as e:  # noqa: BLE001
@@ -1978,6 +2214,11 @@ def run_in_browser(browser, run, session_ctx=None, session_page=None, keep_open=
                     delattr(_EFFECT, "snapshot_capture")
             else:
                 _EFFECT.snapshot_capture = old_capture
+            if old_record_capture is missing:
+                with __import__("contextlib").suppress(Exception):
+                    delattr(_EFFECT, "record_capture")
+            else:
+                _EFFECT.record_capture = old_record_capture
             out["script_calls"] = list(script_calls)
             with __import__("contextlib").suppress(Exception):
                 page.remove_listener("domcontentloaded", _capture_page_baseline)
@@ -2061,6 +2302,8 @@ def run_in_browser(browser, run, session_ctx=None, session_page=None, keep_open=
             if network_state["truncated"]:
                 out["network_json_truncated"] = True
         _capture_page_snapshot(force=True)
+        with __import__("contextlib").suppress(Exception):
+            _finish_record_snapshots()
         if snapshots_by_url:
             out["page_snapshots"] = list(snapshots_by_url.values())
         if snapshot_total["truncated"]:

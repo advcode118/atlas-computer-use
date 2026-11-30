@@ -342,7 +342,17 @@ def test_same_target_exact_replay_with_identity_stays_zero_call(monkeypatch, tmp
     site = _solver_world(monkeypatch, tmp_path)
     key = _save_alice_shape(tmp_path, site)
     _index_alice_exact(site, key)
-    monkeypatch.setattr(sg, "execute", lambda *a, **k: _person_res("alice", "1970"))
+    from atlas import recordbind
+
+    def execute(*a, **k):
+        # Zero-call exact replay of an identity slot needs record-bound identity: the fake run carries the
+        # harness-owned record snapshot every real browser run has (built from its page).
+        res = _person_res("alice", "1970")
+        html = ("<html><head><title>Alice profile</title></head><body><main><h1>Alice profile</h1>"
+                "<p>Born 1970</p></main></body></html>")
+        res["record_snapshots"] = [recordbind.snapshot_from_html(html, res["final_url"])]
+        return res
+    monkeypatch.setattr(sg, "execute", execute)
 
     def no_model(*a, **k):
         pytest.fail("same-target exact replay should not call the model")

@@ -417,9 +417,20 @@ def test_scriptgen_indexes_with_the_verified_shape_identity(world, monkeypatch):
     assert calls[-1]["expected_map_version"] == row[1] == 1
 
 
-def test_exact_repeat_end_to_end_is_zero_call_and_case_sensitive(world):
+def test_exact_repeat_end_to_end_is_zero_call_and_case_sensitive(world, monkeypatch):
     """Solve once (fake writer + verifier), then the identical text again: an exact hit with no model call.
-    A case-changed wording is never an exact hit (it may only go through shape reuse and its verifier)."""
+    A case-changed wording is never an exact hit (it may only go through shape reuse and its verifier).
+    Zero-call exact replay of an identity slot ('title') needs record-bound identity, so the fake run carries the
+    harness-owned record snapshot every real browser run has (built from its page text)."""
+    from atlas import recordbind
+
+    def execute(*a, **k):
+        res = world.execute(*a, **k)
+        if res.get("answer"):
+            html = f"<html><body><main><p>{res['final_text']}</p></main></body></html>"
+            res["record_snapshots"] = [recordbind.snapshot_from_html(html, res["final_url"])]
+        return res
+    monkeypatch.setattr(sg, "execute", execute)
     first = sg.solve_script(world.task(EX), "fake", reuse=True)
     assert first["verified"] and first["reuse"] is None and first["llm_calls"] >= 2
     assert store.indexed_task(SITE, EX) is not None
