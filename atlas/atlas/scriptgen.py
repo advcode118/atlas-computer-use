@@ -213,8 +213,18 @@ class GuardError(Exception):
     pass
 
 
+class LeafInfraFailure(Exception):
+    """Terminal browser/worker infrastructure failure; never a script-quality signal."""
+
+    def __init__(self, result: dict):
+        super().__init__(str(result.get("error") or "infrastructure failure"))
+        self.result = result
+
+
 ENTER = {"fill", "type", "press_sequentially", "insert_text", "press"}  # calls that put a value into a field
-CONTROL_CHANNEL_NAMES = {"browser", "browser_context", "APIRequestContext"}
+# Capabilities, not identifier spelling: these attributes are refused on ANY receiver (page.request, page.context,
+# frame.page.context, page.browser, x.unroute(...), ...). A bare local name such as `browser` is ordinary data: no
+# runtime global by that name exists in the script's module, and imports are limited to ALLOWED_IMPORTS.
 CONTROL_CHANNEL_ATTRS = {"request", "context", "unroute", "route_from_har", "browser", "browser_context",
                          "expose_function", "expose_binding", "add_init_script", "set_extra_http_headers"}
 EVALUATE_CALLS = {"evaluate", "ev", "evaluate_handle", "eval_on_selector", "eval_on_selector_all"}
@@ -333,8 +343,6 @@ def guard(code: str, task_text: str = "") -> None:
             mods = [a.name.split(".")[0] for a in n.names] if isinstance(n, ast.Import) else [(n.module or "").split(".")[0]]
             if any(mo not in ALLOWED_IMPORTS for mo in mods):
                 raise GuardError(f"import not allowed: {mods}")
-        if isinstance(n, ast.Name) and n.id in CONTROL_CHANNEL_NAMES:
-            raise GuardError(f"unaudited network/browser-control channel not allowed: {n.id}")
         if isinstance(n, ast.Name) and (n.id in BANNED_NAMES or n.id in RT_PRIVATE
                                         or (n.id in RT_ENTRY and not isinstance(n.ctx, ast.Load))):
             raise GuardError(f"name not allowed: {n.id}")
@@ -922,6 +930,10 @@ def grounding(res: dict, site: str, spec: contract.StepSpec | None = None) -> st
             return f"structured answer needs 1-{MAX_FIELDS} fields, got {len(ans)}"
     elif ans in (None, "", "None", "[]") or not str(ans).strip():
         return "empty answer"
+    schema = spec.output_schema if spec else None
+    key_bad = contract.validate_output_keys(ans, schema)
+    if key_bad:
+        return key_bad
     host = urlparse(res.get("final_url") or "").netloc
     if not host or rt_impl._host_key(host) != rt_impl._host_key(site):
         return f"ended off-site at {res.get('final_url')}"
@@ -944,7 +956,6 @@ def grounding(res: dict, site: str, spec: contract.StepSpec | None = None) -> st
             return why
         return postcondition_error()
     dl, quotes = download_values(res), evidence_quotes(res)
-    schema = spec.output_schema if spec else None
     notes: list[str] = []
     value_kwargs = dict(
         final_links=res.get("final_links"), final_title_folded=res.get("final_title") or "",
@@ -972,7 +983,7 @@ def grounding(res: dict, site: str, spec: contract.StepSpec | None = None) -> st
             return why
         remember_notes()
         contract.coerce_records_schema_types(ans, schema)  # the verifier sees the schema-declared JSON types
-        schema_bad = contract.validate_schema_types(ans, schema)
+        schema_bad = contract.validate_output_contract(ans, schema)
         if schema_bad:
             return schema_bad
         return postcondition_error()
@@ -1002,6 +1013,9 @@ def grounding(res: dict, site: str, spec: contract.StepSpec | None = None) -> st
                 notes.append(note)
         remember_notes()
         contract.coerce_records_schema_types(ans, schema)  # object answers get the same declared JSON types
+        schema_bad = contract.validate_output_contract(ans, schema)
+        if schema_bad:
+            return schema_bad
         return postcondition_error()
     grounded, note = contract.validate_value_grounding(str(ans), page_text(res), context="answer", **value_kwargs)
     if not grounded:
@@ -1025,7 +1039,7 @@ def apply_quote(res: dict, vj: dict, schema: dict | None = None) -> str | None:
         # the post-coercion row types so no replay/replacement path can carry an invalid typed row forward.
         if schema is not None:
             contract.coerce_records_schema_types(ans, schema)
-            return contract.validate_schema_types(ans, schema)
+            return contract.validate_output_contract(ans, schema)
         return None
     if isinstance(ans, dict):
         q = vj.get("answer_fields")
@@ -1038,7 +1052,7 @@ def apply_quote(res: dict, vj: dict, schema: dict | None = None) -> str | None:
             res["answer"] = new
         if schema is not None:
             contract.coerce_records_schema_types(res["answer"], schema)
-            return contract.validate_schema_types(res["answer"], schema)
+            return contract.validate_output_contract(res["answer"], schema)
         return None
     span = vj.get("answer_span")
     span = span.strip() if isinstance(span, str) else ""
@@ -2349,6 +2363,21 @@ def compile_binding(entry: dict) -> dict:
             "sig_json": store.canonical_sig_json(sig)}
 
 
+def exact_forced_shape_mismatch(ix: dict, shape_id: str) -> str | None:
+    """Why an indexed exact hit may not serve a forced shape_id (None = it may)."""
+    if str(ix.get("key") or "") != str(shape_id):
+        return f"indexed binding is shape {ix.get('key')!r}, not the forced shape {shape_id!r}"
+    if not ix.get("shape_code_sha"):
+        return "indexed binding has no verified code binding"
+    params = ix.get("params")
+    if not isinstance(params, dict):
+        return "indexed binding has no params"
+    missing = sorted(k for k in (ix.get("slots") or {}) if k not in params and k not in (ix.get("fixed") or {}))
+    if missing:
+        return f"indexed binding params miss the shape's slot(s) {missing[:3]}"
+    return None
+
+
 def exact_binding_sha(entry: dict) -> str:
     """The store digest of the indexed binding this replay started from."""
     b = compile_binding(entry)
@@ -2403,6 +2432,8 @@ def _http_replay(task, site, m, ix, out, tick, spec: contract.StepSpec | None = 
     why = (res.get("error")
            or shape_target_refusal(task["task"], res, ix, ix.get("params") or {}, start_url=task.get("start_url"))
            or reuse_check(res, site, m, ix, exact=True, fixed=True, spec=spec))
+    if why is None and (out.get("requests_truncated") or res.get("requests_truncated")):
+        why = contract.REQUEST_AUDIT_TRUNCATED  # an incomplete audit is never credited or accepted
     if why:
         out["errors"].append(f"http replay refused: {why}")
         return None
@@ -2503,7 +2534,8 @@ def wait_background(timeout: float = 300) -> None:
 
 def patch_repair(task: dict, site: str, m: dict | None, entry: dict, params: dict, res: dict, why: str,
                  model: str, verify_model: str | None, spend, run_fn=None, errors: list | None = None,
-                 label: str = "patch", shared: bool = True, spec: contract.StepSpec | None = None) -> tuple | None:
+                 label: str = "patch", shared: bool = True, spec: contract.StepSpec | None = None,
+                 audit_gate=None) -> tuple | None:
     """ONE repair call on a refused replay: the PATCHER may replace, insert or prepend steps; the patched
     code goes through guard() and off-site checks like a write, then the same reuse checks and the verifier.
     On a verified run the saved script body is replaced (update_shape_script) — the script heals itself — but
@@ -2573,6 +2605,10 @@ def patch_repair(task: dict, site: str, m: dict | None, entry: dict, params: dic
             expected["expected_code_sha"] = entry["shape_code_sha"]
         if "shape_map_version" in entry:
             expected["expected_map_version"] = entry["shape_map_version"]
+        gate_why = audit_gate() if audit_gate is not None else None
+        if gate_why:
+            errs.append(f"patched script not saved: {gate_why}")
+            return None
         if not store.update_shape_script(site, entry["key"], str(path), **expected):
             errs.append("patched run verified, but the shape changed before the patch could be saved")
     return path, res2
@@ -2628,6 +2664,10 @@ def solve_script(task: dict, model: str, max_writes: int = 3, verify_model: str 
     token = _LEAF_DEADLINE.set(deadline)
     try:
         return _solve_script(task, model, max_writes, verify_model, reuse, legacy, box, shape_id=shape_id)
+    except LeafInfraFailure:
+        if "out" not in box:
+            raise
+        return box["done"]()
     except LeafDeadline as e:
         if "out" not in box:
             raise
@@ -2707,6 +2747,33 @@ def _solve_script(task: dict, model: str, max_writes: int, verify_model: str | N
     requests_all: list = []
     redirects_all: list[str] = []
     request_audit_cap = contract.MAX_REQUEST_EVIDENCE
+    infra_failure: list[dict] = []
+
+    def note_infra_failure(res: dict) -> None:
+        if not isinstance(res, dict) or not res.get("infra_error"):
+            return
+        if not infra_failure:
+            infra_failure.append(res)
+        kind = str(res.get("infra_kind") or "unknown")
+        out["infra_error"] = True
+        out["infra_kind"] = kind
+        try:
+            restarts = int(res.get("infra_restarts") or 0)
+        except (TypeError, ValueError):
+            restarts = 0
+        out["infra_restarts"] = max(int(out.get("infra_restarts") or 0), restarts)
+
+    def terminalize_infra_failure() -> None:
+        if not infra_failure:
+            return
+        res = infra_failure[0]
+        note_infra_failure(res)
+        kind = str(out.get("infra_kind") or "unknown")
+        detail = str(res.get("error") or "browser/worker infrastructure failure")
+        msg = f"infrastructure failure ({kind}): {detail}"
+        out.update(answer=None, ok_run=False, verified=False, reuse=None)
+        if msg not in out["errors"]:
+            out["errors"].append(msg)
 
     def note_request_audit(res: dict, log_lost: bool = False) -> None:
         log = res.get("requests")
@@ -2742,7 +2809,11 @@ def _solve_script(task: dict, model: str, max_writes: int, verify_model: str | N
             except Exception:  # noqa: BLE001 - the discarded run's log is unknown
                 note_request_audit({}, log_lost=True)
             else:
-                note_request_audit(spec_res if isinstance(spec_res, dict) else {})
+                if isinstance(spec_res, dict):
+                    note_request_audit(spec_res)
+                    note_infra_failure(spec_res)
+                else:
+                    note_request_audit({})
         pending_runs.clear()
 
     def run(path, params=None, fut=None):
@@ -2750,6 +2821,8 @@ def _solve_script(task: dict, model: str, max_writes: int, verify_model: str | N
             _check_deadline("a script run")  # a speculative run already started; waiting for it starts nothing
         t = time.perf_counter()
         settle_pending(keep=fut)
+        if infra_failure:
+            raise LeafInfraFailure(infra_failure[0])
         repeat_blocked = False
         if is_mutating and fut is None:
             # Admission is the last statement before browser execution: whatever happens after it (grounding,
@@ -2781,6 +2854,10 @@ def _solve_script(task: dict, model: str, max_writes: int, verify_model: str | N
             note_request_audit(res, log_lost=True)  # the crashed run's request log is unknown
         else:
             note_request_audit(res)
+        note_infra_failure(res)
+        if infra_failure:
+            out["last_run"] = res
+            raise LeafInfraFailure(res)
         for call in res.get("script_calls") or []:  # every attempt's actions, not only the last attempt's
             if call not in script_calls_all:
                 script_calls_all.append(call)
@@ -2793,6 +2870,7 @@ def _solve_script(task: dict, model: str, max_writes: int, verify_model: str | N
 
     def done():
         settle_pending()  # a speculative run still in flight is part of this step's audit
+        terminalize_infra_failure()
         if not out["verified"] and out.get("last_run"):
             # Abstain: an unverified answer is never returned (the caller falls back), and graders see no answer.
             out["last_run"] = {**out["last_run"], "unverified_answer": out["last_run"].get("answer"), "answer": None,
@@ -2817,7 +2895,28 @@ def _solve_script(task: dict, model: str, max_writes: int, verify_model: str | N
 
     _RAW_UNSET = object()
 
+    def audit_refusal() -> str | None:
+        """Finalize the step's request audit (speculative runs included) BEFORE anything is saved, indexed or
+        credited. An incomplete audit makes the step's network side effects unverifiable, so it is never
+        persisted as a verified script, shape, binding or compiled replay."""
+        settle_pending()
+        if (out.get("requests_truncated") or contract._request_evidence(out)[1]
+                or contract._redirect_chain_evidence(out)[1]):
+            return contract.REQUEST_AUDIT_TRUNCATED
+        return None
+
+    def refuse_unaudited(why: str) -> None:
+        out.update(answer=None, ok_run=False, verified=False, reuse=None)
+        out["requests_truncated"] = True
+        msg = f"not accepted or saved: {why}"
+        if msg not in out["errors"]:
+            out["errors"].append(msg)
+
     def accept(res, how, entry=None, params=None, finalize=True, index=True, raw_answer=_RAW_UNSET):
+        gate_why = audit_refusal()
+        if gate_why:
+            refuse_unaudited(gate_why)
+            return done() if finalize else out
         t = time.perf_counter()
         out.update(answer=res["answer"], ok_run=True, verified=True, reuse=how)
         if res.get("drift"):
@@ -2877,7 +2976,8 @@ def _solve_script(task: dict, model: str, max_writes: int, verify_model: str | N
             return None
         patched[0] = True
         got = patch_repair(task, site, m, entry, params, res, why, model, verify_model, spend,
-                           run_fn=lambda p, pa: run(p, pa), errors=out["errors"], shared=shared, spec=spec)
+                           run_fn=lambda p, pa: run(p, pa), errors=out["errors"], shared=shared, spec=spec,
+                           audit_gate=audit_refusal)
         if not got:
             return None
         path, res2 = got
@@ -2946,6 +3046,10 @@ def _solve_script(task: dict, model: str, max_writes: int, verify_model: str | N
                 bad = apply_quote(res, vj, schema=(spec.output_schema if spec is not None else None)) or verified_sig_check(
                     entry, res["answer"], exact=(mode == "host"))
             if vj.get("verdict") == "pass" and bad is None:
+                gate_why = audit_refusal()
+                if gate_why:
+                    refuse_unaudited(gate_why)
+                    return done()
                 if mode == "host":  # retargeted + verified: save it under the new host, alive across re-maps
                     sig = answer_contract_sig({**answer_sig(res["answer"]), "fix": answer_fix(raw, res["answer"])}, res)
                     sig["_final_url"] = res.get("final_url") or ""
@@ -2975,7 +3079,7 @@ def _solve_script(task: dict, model: str, max_writes: int, verify_model: str | N
 
     if not m:
         from . import automap
-        if reuse and not skip_reuse and automap.ON() and auth.split(site)[1] == auth.ANON:
+        if reuse and not skip_reuse and not shape_id and automap.ON() and auth.split(site)[1] == auth.ANON:
             got = try_intent("host")  # a moved domain may already have this task's script on the old host
             if got is not None:
                 return got
@@ -3029,6 +3133,13 @@ def _solve_script(task: dict, model: str, max_writes: int, verify_model: str | N
         t = time.perf_counter()
         ix = store.indexed_task(site, task["task"], **exact_contract_kwargs)
         tick("reuse_lookup", t)
+        if ix and shape_id:
+            # A forced shape constrains exact reuse BEFORE the browser or HTTP lookup: the hit must be that shape,
+            # bound to its current code, with params covering its slots (contract key and start URL below).
+            why_forced = exact_forced_shape_mismatch(ix, shape_id)
+            if why_forced:
+                out["errors"].append(f"exact replay skipped: {why_forced}")
+                ix = None
         if ix:
             stored_start = (ix.get("answer_sig") or {}).get("_start_url")
             if start:
@@ -3063,6 +3174,10 @@ def _solve_script(task: dict, model: str, max_writes: int, verify_model: str | N
                 if why is None:
                     why = verified_sig_check(ix, res["answer"], exact=True)
             if why is None:
+                gate_why = audit_refusal()
+                if gate_why:
+                    refuse_unaudited(gate_why)
+                    return done()
                 if out.get("canary") is not None:  # the browser checked a compiled HTTP replay
                     agree = compiled.same_answer(out.pop("canary_answer"), res["answer"])
                     store.compiled_used(site, task["task"], agree, expected_binding_sha=exact_binding_sha(ix),
@@ -3080,13 +3195,18 @@ def _solve_script(task: dict, model: str, max_writes: int, verify_model: str | N
             got = try_patch(ix, ix["params"], res, why)
             if got is not None:
                 return got
-        elif legacy and not exact_contract_key and not skip_reuse and spec.task_kind == "extract_value" and not spec.postcondition:
+        elif (legacy and not shape_id and not exact_contract_key and not skip_reuse
+              and spec.task_kind == "extract_value" and not spec.postcondition):
             hit = store.verified_script(site, task["task"])
             if hit and Path(hit).exists():
                 res = run(hit)
                 out["scripts"].append(hit)
                 why = grounding(res, site, spec=spec)
                 if why is None:
+                    gate_why = audit_refusal()
+                    if gate_why:
+                        refuse_unaudited(gate_why)
+                        return done()
                     out.update(shots=1, reused=hit, answer=res["answer"], ok_run=True, verified=True, reuse="legacy")
                     return done()
                 out["errors"].append(f"cached script failed: {why}")
@@ -3227,6 +3347,10 @@ def _solve_script(task: dict, model: str, max_writes: int, verify_model: str | N
                 if schema_bad is not None:
                     vj = {**vj, "verdict": "fail", "reason": schema_bad}
                 if vj.get("verdict") == "pass":
+                    gate_why = audit_refusal()
+                    if gate_why:  # before save_shape: an unaudited write is never stored as a verified shape
+                        refuse_unaudited(gate_why)
+                        return "stop", ""
                     if skip_reuse:
                         return "accept", accept(res, None, None, {**fixed, **params}, finalize=finalize, index=False)
                     t = time.perf_counter()
@@ -3355,9 +3479,14 @@ def _solve_script(task: dict, model: str, max_writes: int, verify_model: str | N
                             if refined is not None and schema_bad is None and check_fallback(refined) is None:
                                 candidate = refined
                             if locals().get("schema_bad") is None:
-                                out.update(answer=candidate["answer"], ok_run=True, verified=True,
-                                           last_run=candidate, fallback_answer=True)
-                                rung, outcome = 3, "fallback_answer"
+                                gate_why = audit_refusal()
+                                if gate_why:
+                                    refuse_unaudited(gate_why)
+                                    why = gate_why
+                                else:
+                                    out.update(answer=candidate["answer"], ok_run=True, verified=True,
+                                               last_run=candidate, fallback_answer=True)
+                                    rung, outcome = 3, "fallback_answer"
                         else:
                             why = f"verifier: {vj.get('reason', 'fail')}"
                     if why is not None:

@@ -116,7 +116,8 @@ class World:
         time.sleep(0.05)
         ans = self.pages.get(title, "")
         return {"answer": ans or None, "final_url": "https://books.toscrape.com/catalogue/x/index.html",
-                "final_text": f"{title} {ans} In stock", "error": None if ans else "not found", "run_s": 0.05}
+                "final_text": f"{title} {ans} In stock", "error": None if ans else "not found", "run_s": 0.05,
+                "requests": []}
 
     def seed(self, shapes=SHAPES):
         for s in shapes:  # the script files only need to exist; the fake browser never reads them

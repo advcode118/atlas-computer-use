@@ -148,7 +148,7 @@ class Fake:
         title = (params or {}).get("title")
         ans, text = self.pages[title]
         return {"answer": ans, "final_url": "https://books.toscrape.com/catalogue/x/index.html", "final_text": text,
-                "error": None, "run_s": 0.5}
+                "error": None, "run_s": 0.5, "requests": []}
 
 
 def test_solve_script_exact_then_shape(tmp_path, monkeypatch):

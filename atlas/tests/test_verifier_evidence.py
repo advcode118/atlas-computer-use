@@ -74,8 +74,9 @@ def test_object_answer_numeric_strings_are_coerced_before_verification():
     assert '"publication_year": 2024' in verifier_input and '"rating": 4.5' in verifier_input
 
 
-def test_object_answer_fractional_integer_string_is_left_for_the_verifier_to_reject():
+def test_object_answer_fractional_integer_string_is_an_output_contract_failure():
     schema = {"properties": {"publication_year": {"type": "integer"}}}
     res = result_res({"publication_year": "2024.5"}, final_text="Publication year 2024.5")
-    assert sg.grounding(res, "example.test", value_spec(schema)) is None
+    why = sg.grounding(res, "example.test", value_spec(schema))
+    assert why and "publication_year" in why and "schema type integer" in why
     assert res["answer"] == {"publication_year": "2024.5"}

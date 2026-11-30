@@ -1304,14 +1304,16 @@ def test_shape_reuse_indexes_child_with_child_answer_signature(monkeypatch, tmp_
 @pytest.mark.parametrize("body", [
     "return page.request.get('https://example.test/api')",
     "request = page.request\n    return request.get('https://example.test/api')",
-    "return APIRequestContext",
     "return page.context",
     "return page.main_frame.context",
+    "return page.main_frame.page.context.request",
+    "frame = page.main_frame\n    return frame.page.context",
+    "loc = page.locator('h1')\n    return loc.page.request.get('https://example.test/api')",
     "page.unroute('**/*')\n    return 'ready'",
     "page.route_from_har('fixture.har')\n    return 'ready'",
-    "return browser",
+    "x = page\n    x.unroute('**/*')\n    return 'ready'",
     "return page.browser",
-    "return browser_context",
+    "return page.browser_context",
     "page.expose_function('atlasHook', lambda: None)\n    return 'ready'",
     "page.expose_binding('atlasHook', lambda: None)\n    return 'ready'",
     "page.on('websocket', lambda ws: None)\n    return 'ready'",
@@ -1325,6 +1327,16 @@ def test_guard_rejects_unaudited_network_and_browser_channels(body):
     code = "def run(page, params):\n    " + body
     with pytest.raises(sg.GuardError, match="unaudited network/browser-control channel"):
         sg.guard(code, "Read the status")
+
+
+@pytest.mark.parametrize("body", [
+    "browser = page.locator('.ua').inner_text()\n    return browser",
+    "browser_context = read_field(page, 'h1')\n    return browser_context",
+    "APIRequestContext = 'docs'\n    return APIRequestContext",
+    "for browser in ('Chrome', 'Firefox'):\n        pass\n    return browser",
+])
+def test_guard_accepts_ordinary_local_names_that_spell_a_capability(body):
+    sg.guard("def run(page, params):\n    " + body, "Which browser is listed?")
 
 
 def test_guard_still_accepts_ordinary_dom_read_click_fill_and_evaluate():

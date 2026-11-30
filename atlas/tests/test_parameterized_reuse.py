@@ -277,7 +277,15 @@ class LocalWorld:
         self.shape_kind = kind
         code = {"price1": price1_code, "price2": price2_code, "filter": filter_code}[kind](self.base)
         path = sg.write_file("fixture", example, code, 1)  # a valid generated script; the map key never enters its name
-        key = store.save_shape(self.site, shape, "page", slots, str(path), sg.answer_sig(answer), example)
+        if kind == "price2":
+            donor_url = (self.base + "/product/" + slug(slots["category"]) + "/" + slug(slots["title"]) + ".html")
+        elif kind == "filter":
+            maximum = re.sub(r"[^0-9.]", "", slots["max_price"])
+            donor_url = self.base + "/category/" + slug(slots["category"]) + ".html?max=" + maximum
+        else:
+            donor_url = self.base + "/book/" + slug(slots["title"]) + ".html"
+        sig = {**sg.answer_sig(answer), "_final_url": donor_url}
+        key = store.save_shape(self.site, shape, "page", slots, str(path), sig, example)
         self.shape_key = key
 
         def matcher(task: str, kind=kind, key=key):

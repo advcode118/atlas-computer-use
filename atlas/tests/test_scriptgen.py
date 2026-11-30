@@ -284,7 +284,7 @@ def test_zero_call_exact_replay_does_not_rewrite_a_newer_binding(monkeypatch, tm
 
     def execute(path, **kwargs):
         store.index_task(site, task_text, key, {"item": "B"}, {})  # a newer verified correction lands mid-replay
-        return {"answer": "£1", "final_url": "https://s.org/item/A", "final_text": "£1", "error": None}
+        return {"answer": "£1", "final_url": "https://s.org/item/A", "final_text": "£1", "error": None, "requests": []}
 
     monkeypatch.setattr(sg, "execute", execute)
     monkeypatch.setattr(sg, "reuse_check", lambda *args, **kwargs: None)
@@ -362,7 +362,7 @@ def _http_exact_world(monkeypatch, tmp_path, uses):
     monkeypatch.setattr(store, "shape_used", lambda *a: None)
     monkeypatch.setattr(sg, "reuse_check", lambda *a, **k: None)
     monkeypatch.setattr(sg.compiled, "replay", lambda cx: {
-        "answer": "x", "error": None, "final_url": "https://s.org/x", "final_text": "x"})
+        "answer": "x", "error": None, "final_url": "https://s.org/x", "final_text": "x", "requests": []})
     return sg, ix, expected, seen
 
 
@@ -380,7 +380,7 @@ def test_http_canary_accounting_is_pinned_to_the_indexed_binding(monkeypatch, tm
 
     sg, ix, expected, seen = _http_exact_world(monkeypatch, tmp_path, uses=compiled_replay.CANARY_EVERY - 1)
     monkeypatch.setattr(sg, "execute", lambda *a, **k: {
-        "answer": "x", "error": None, "final_url": "https://s.org/x", "final_text": "x", "run_s": 0.1})
+        "answer": "x", "error": None, "final_url": "https://s.org/x", "final_text": "x", "run_s": 0.1, "requests": []})
     task = {"id": "t", "site": "s.org", "start_url": "https://s.org/", "task": "Exact?"}
     got = sg.solve_script(task, "fake", reuse=True, legacy=False)
     assert got["reuse"] == "exact" and got["canary"] is True

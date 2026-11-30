@@ -439,7 +439,8 @@ def schema_field_types(schema: dict | None) -> dict[str, str]:
         if isinstance(raw, dict):
             for name, value in raw.items():
                 note(name, value, replace=True)
-    known = {"field_types", "types", "properties", "items", "fields", "strict_fields", "min_items", "max_items"}
+    known = {"field_types", "types", "properties", "items", "fields", "strict_fields", "min_items", "max_items",
+             "required", "additionalProperties", "type"}
     if schema and not (set(schema) & known):
         compact = {name.strip(): kind for name, value in schema.items()
                    if isinstance(name, str) and name.strip() and (kind := canonical(value))}
@@ -454,6 +455,111 @@ def schema_field_types(schema: dict | None) -> dict[str, str]:
             for name, value in properties.items():
                 note(name, value)
     return out
+
+
+def normalized_output_schema(schema: dict | None) -> dict:
+    """Canonical key/type view of the compact and JSON-schema output-schema shapes.
+
+    Compact ``fields`` and JSON-schema ``required`` are required keys. ``strict_fields`` or
+    ``additionalProperties: false`` rejects keys outside the declared ``fields``/``properties`` set. A
+    whole-schema compact type map (``{"stock": "boolean"}``) is the shorthand for required fields of those
+    types; ``field_types`` inside a larger schema only supplies types unless the keys are declared separately.
+    """
+    shape = {"required": [], "allowed": [], "strict": False, "field_types": schema_field_types(schema),
+             "error": None}
+    if not isinstance(schema, dict) or not schema:
+        return shape
+    required: list[str] = []
+    allowed: list[str] = []
+    error = None
+
+    def note_allowed(value: Any) -> None:
+        if isinstance(value, str) and value.strip() and value.strip() not in allowed:
+            allowed.append(value.strip())
+
+    def note_required(value: Any) -> None:
+        if isinstance(value, str) and value.strip():
+            name = value.strip()
+            if name not in required:
+                required.append(name)
+            note_allowed(name)
+
+    def add_required(raw: Any, source: str) -> None:
+        nonlocal error
+        if raw is None:
+            return
+        if not isinstance(raw, (list, tuple)) or any(not isinstance(v, str) or not v.strip() for v in raw):
+            error = error or f"schema {source} must be a list of field names"
+            return
+        for value in raw:
+            note_required(value)
+
+    fields, fields_why = _schema_fields(schema)
+    if fields_why:
+        error = fields_why
+    for name in fields or []:
+        note_required(name)
+
+    containers = [("schema", schema)]
+    if isinstance(schema.get("items"), dict):
+        containers.append(("schema items", schema["items"]))
+    strict = bool(schema.get("strict_fields"))
+    for label, container in containers:
+        add_required(container.get("required"), f"{label} required")
+        properties = container.get("properties")
+        if isinstance(properties, dict):
+            for name in properties:
+                note_allowed(name)
+        if container.get("additionalProperties") is False or container.get("strict_fields") is True:
+            strict = True
+
+    for name in shape["field_types"]:
+        note_allowed(name)
+
+    known = {"field_types", "types", "properties", "items", "fields", "strict_fields", "min_items", "max_items",
+             "required", "additionalProperties", "type"}
+    if schema and not (set(schema) & known):
+        compact = shape["field_types"]
+        if len(compact) == len(schema):
+            for name in compact:
+                note_required(name)
+
+    shape.update(required=required, allowed=allowed, strict=strict, error=error)
+    return shape
+
+
+def validate_output_keys(answer: Any, schema: dict | None) -> str | None:
+    """First missing/extra-key output-contract mismatch in a dict or list-of-dicts answer, or None."""
+    if not schema or not isinstance(answer, (dict, list)):
+        return None
+    shape = normalized_output_schema(schema)
+    if shape["error"]:
+        return shape["error"]
+    required = shape["required"]
+    if not required and not shape["strict"]:
+        return None
+    rows = [answer] if isinstance(answer, dict) else answer
+    allowed = set(shape["allowed"])
+    for index, row in enumerate(rows):
+        if not isinstance(row, dict):
+            continue
+        where = "answer" if isinstance(answer, dict) else f"record {index}"
+        missing = [name for name in required if name not in row]
+        extra = sorted(str(key) for key in row if key not in allowed) if shape["strict"] and allowed else []
+        if not missing and not extra:
+            continue
+        parts = []
+        if missing:
+            parts.append(f"missing required key(s) {missing}")
+        if extra:
+            parts.append(f"unexpected key(s) {extra}")
+        return "output contract mismatch: " + where + " " + "; ".join(parts)
+    return None
+
+
+def validate_output_contract(answer: Any, schema: dict | None) -> str | None:
+    """Required/extra keys and declared scalar types for a dict or records answer, or None."""
+    return validate_output_keys(answer, schema) or validate_schema_types(answer, schema)
 
 
 def _contract_json_value(value: Any) -> Any:
@@ -746,6 +852,8 @@ def _visible_url_text_match(claim: str, raw_text: Any, page_url: str | None) -> 
 
 GROUNDING_NOTE_MAX_ITEMS = 120
 GROUNDING_NOTE_MAX_CHARS = 200
+PAGE_EVIDENCE_EXCERPT_MAX_ITEMS = 40
+PAGE_EVIDENCE_EXCERPT_MAX_CHARS = 300
 _PARSE_UNSET = object()
 _JSON_MISSING = object()
 
@@ -772,6 +880,20 @@ def _grounding_note(context: str, detail: str) -> str:
 def _append_grounding_note(notes: list[str], note: str | None) -> None:
     if note and note not in notes and len(notes) < GROUNDING_NOTE_MAX_ITEMS:
         notes.append(note)
+
+
+def _append_page_match(matches_out: list[dict] | None, page: dict, excerpt: Any, source: str) -> None:
+    """Record one harness-captured page excerpt for later receipt export (never model-authored text)."""
+    if matches_out is None:
+        return
+    text = " ".join(str(excerpt or "").split())
+    if not text:
+        return
+    if len(text) > PAGE_EVIDENCE_EXCERPT_MAX_CHARS:
+        text = text[:PAGE_EVIDENCE_EXCERPT_MAX_CHARS - 3].rstrip() + "..."
+    row = {"url": str(page.get("url") or ""), "excerpt": text, "source": source}
+    if row not in matches_out:
+        matches_out.append(row)
 
 
 def _host_key(value: Any) -> tuple[str, str]:
@@ -1107,7 +1229,7 @@ def _raw_strings(values: Any) -> list[str]:
 def _value_grounding_in_pages(text: str, evidence_pages: list[dict], downloads: set[str], quotes: set[str],
                               context: str, network_rows: list[dict] | None = None,
                               parsed_number: Any = _PARSE_UNSET, raw_downloads: Any = None,
-                              raw_quotes: Any = None) -> tuple[bool, str | None]:
+                              raw_quotes: Any = None, matches_out: list[dict] | None = None) -> tuple[bool, str | None]:
     """Ground one scalar and, when the verifier cannot see that source directly, explain it.
 
     A URL claim is compared case-preserving against EVERY source (visible text, hrefs, attributes, input values,
@@ -1140,9 +1262,11 @@ def _value_grounding_in_pages(text: str, evidence_pages: list[dict], downloads: 
         if text_hit:
             if parsed_number is not None:
                 excerpt = _numeric_excerpt(parsed_number, evidence["text_raw"]) or str(text)
+                _append_page_match(matches_out, evidence, excerpt, "text")
                 return True, _grounding_note(context, f'numeric value {text!r} matched "{excerpt}" on page {where}')
+            excerpt = _text_excerpt(evidence["text_raw"], text)
+            _append_page_match(matches_out, evidence, excerpt, "text")
             if not evidence["final"]:
-                excerpt = _text_excerpt(evidence["text_raw"], text)
                 return True, _grounding_note(
                     context, f'value appeared in text on earlier visited page {where}; excerpt "{excerpt}"')
             return True, None
@@ -1151,9 +1275,10 @@ def _value_grounding_in_pages(text: str, evidence_pages: list[dict], downloads: 
         title_hit = (_url_values_equal(text, evidence["title_raw"], base) if url_claim
                      else folded == evidence["title"])
         if title_hit:
+            excerpt = _text_excerpt(evidence["title_raw"], text)
+            _append_page_match(matches_out, evidence, excerpt, "title")
             if evidence["final"]:
                 return True, None
-            excerpt = _text_excerpt(evidence["title_raw"], text)
             return True, _grounding_note(
                 context, f'value appeared in the title of earlier visited page {where}; excerpt "{excerpt}"')
 
@@ -1169,6 +1294,7 @@ def _value_grounding_in_pages(text: str, evidence_pages: list[dict], downloads: 
                 source = f'<{detail["tag"]} {detail["name"]}="{detail["value"]}">'
             else:
                 source = f'attribute value "{text}"'
+            _append_page_match(matches_out, evidence, detail["value"] if detail else str(text), "attribute")
             return True, _grounding_note(context, f"{source} on page {where}")
 
         claimed_url = _resolved_url_key(text, evidence["url"] or None)
@@ -1184,6 +1310,7 @@ def _value_grounding_in_pages(text: str, evidence_pages: list[dict], downloads: 
                          if _path_url_keys_match(claimed_path, _captured_path_url_key(row.get("href")))), None)
         if link is not None:
             link_text = link["text"] or "(no visible link text)"
+            _append_page_match(matches_out, evidence, f'{link_text} {link["href"]}', "link")
             return True, _grounding_note(
                 context, f'captured href "{link["href"]}" is the href of link text "{link_text}" on page {where}')
 
@@ -1486,15 +1613,18 @@ def validate_records_grounding(records: Any, page_text_folded: str, final_links:
 
     minimum = maximum = None
     required_fields: list[str] | None = None
+    allowed_fields: list[str] = []
     strict_fields = False
     if schema:
         minimum, maximum, why = _schema_bounds(schema)
         if why:
             return why
-        required_fields, why = _schema_fields(schema)
-        if why:
-            return why
-        strict_fields = bool(schema.get("strict_fields"))
+        output_shape = normalized_output_schema(schema)
+        if output_shape["error"]:
+            return output_shape["error"]
+        required_fields = output_shape["required"] or None
+        allowed_fields = output_shape["allowed"]
+        strict_fields = bool(output_shape["strict"])
     if minimum is not None and len(records) < minimum:
         return f"records contain {len(records)} items, fewer than schema min_items {minimum}"
     if maximum is not None and len(records) > maximum:
@@ -1536,10 +1666,10 @@ def validate_records_grounding(records: Any, page_text_folded: str, final_links:
             for name in required_fields:
                 if name not in record:
                     return f"record {index} field {name!r} is required by the schema"
-            if strict_fields:
-                extra = sorted(keys - set(required_fields))
-                if extra:
-                    return f"record {index} field {extra[0]!r} is not allowed by strict_fields"
+        if strict_fields:
+            extra = sorted(keys - set(allowed_fields))
+            if extra:
+                return f"record {index} field {extra[0]!r} is not allowed by strict_fields"
 
         non_empty = 0
         first_empty = None
@@ -1588,6 +1718,81 @@ def validate_records_grounding(records: Any, page_text_folded: str, final_links:
     if notes_out is not None:
         notes_out.extend(grounding_notes[:GROUNDING_NOTE_MAX_ITEMS])
     return None
+
+
+def _answer_scalar_texts(answer: Any) -> list[str]:
+    """Scalar answer values in traversal order, deduplicated by their exact JSON-ish text."""
+    out: list[str] = []
+
+    def add(value: Any) -> None:
+        if isinstance(value, bool):
+            text = "true" if value else "false"
+        elif isinstance(value, (int, float)) and not isinstance(value, bool) and math.isfinite(value):
+            text = str(value)
+        elif isinstance(value, str):
+            text = value.strip()
+        else:
+            return
+        if text and text not in out:
+            out.append(text)
+
+    def walk(value: Any) -> None:
+        if isinstance(value, dict):
+            for item in value.values():
+                walk(item)
+        elif isinstance(value, (list, tuple)):
+            for item in value:
+                walk(item)
+        else:
+            add(value)
+
+    walk(answer)
+    return out
+
+
+def answer_page_evidence_excerpts(answer: Any, run: dict, allowed_host: str | None = None,
+                                  limit: int = PAGE_EVIDENCE_EXCERPT_MAX_ITEMS) -> list[dict]:
+    """Bounded excerpts from captured pages that ground final answer values.
+
+    Only browser-captured final-page data and same-host page snapshots are scanned. Network JSON, downloads,
+    runtime evidence quotes and the model-authored answer itself are never evidence sources here; without a
+    same-host page match a value simply contributes no excerpt.
+    """
+    if not isinstance(run, dict) or answer in (None, "", []):
+        return []
+    final_url = str(run.get("final_url") or "")
+    page_text = "\n".join(part for part in (str(run.get("final_text") or ""), str(run.get("full_text") or "")) if part)
+    pages = _build_evidence_pages(page_text, run.get("final_links"), run.get("final_title") or "", final_url,
+                                  run.get("final_attributes"), run.get("final_attribute_details"),
+                                  run.get("page_snapshots"), bool(run.get("page_snapshots_truncated")),
+                                  allowed_host=allowed_host)
+    rows: list[dict] = []
+    for value in _answer_scalar_texts(answer):
+        parsed = _parse_numeric_value(value)
+        _value_grounding_in_pages(value, pages, set(), set(), "receipt evidence", network_rows=[],
+                                  parsed_number=parsed if parsed is not None else _PARSE_UNSET,
+                                  raw_downloads=[], raw_quotes=[], matches_out=rows)
+        if len(rows) >= limit:
+            break
+    out: list[dict] = []
+    seen: set[tuple[str, str]] = set()
+    final_key = final_url.split("#", 1)[0].rstrip("/")
+    for row in rows:
+        url = row.get("url") or ""
+        excerpt = str(row.get("excerpt") or "")
+        # The final page is already exported as the receipt's bounded final_text/page_excerpt.  These entries
+        # exist specifically to make earlier visited pages visible to the grader too.
+        if (not url or not excerpt or url.split("#", 1)[0].rstrip("/") == final_key
+                or not _snapshot_url_allowed(url, final_url, allowed_host)):
+            continue
+        key = (url, excerpt)
+        if key in seen:
+            continue
+        seen.add(key)
+        out.append({"url": url, "excerpt": excerpt, "source": row.get("source") or "page"})
+        if len(out) >= limit:
+            break
+    return out
 
 
 def infer_output_type(output: Any) -> str:
@@ -1787,6 +1992,8 @@ def receipt_from_solve(spec: StepSpec | dict, out: dict, site: str | None = None
         status = "external"
     elif out.get("needs_sign_in"):
         status = "needs_sign_in"
+    elif out.get("infra_error"):
+        status = "failed"
     elif out.get("verified") and out.get("ok_run"):
         status = "ok"
     elif out.get("shots") or out.get("errors"):
@@ -1800,6 +2007,13 @@ def receipt_from_solve(spec: StepSpec | dict, out: dict, site: str | None = None
     for key in ("downloads", "evidence", "computation", "final_inputs"):
         if view.get(key):
             evidence[key] = view[key]
+    if out.get("infra_error"):
+        evidence["infra_error"] = True
+        evidence["infra_kind"] = str(out.get("infra_kind") or view.get("infra_kind") or "unknown")
+        try:
+            evidence["infra_restarts"] = int(out.get("infra_restarts") or view.get("infra_restarts") or 0)
+        except (TypeError, ValueError):
+            evidence["infra_restarts"] = 0
     try:
         usd_held = float(out.get("usd_held") or 0.0)
     except (TypeError, ValueError):
@@ -1812,6 +2026,19 @@ def receipt_from_solve(spec: StepSpec | dict, out: dict, site: str | None = None
                                        out.get("visited_urls"))
     if visited_urls:
         evidence["visited_urls"] = visited_urls
+    if output is not None:
+        page_rows = answer_page_evidence_excerpts(output, view, allowed_host=site or step.site or view.get("final_url"))
+        if page_rows:
+            entries = list(evidence.get("evidence") or [])
+            seen_quotes = {(str(e.get("url") or ""), str(e.get("quote") or ""))
+                           for e in entries if isinstance(e, dict)}
+            for row in page_rows:
+                key = (row["url"], row["excerpt"])
+                if key in seen_quotes:
+                    continue
+                seen_quotes.add(key)
+                entries.append({"label": "page excerpt", "quote": row["excerpt"], "value": None, "url": row["url"]})
+            evidence["evidence"] = entries
     requests, requests_overflow = _request_evidence(out)
     if requests:
         evidence["requests"] = requests
@@ -1819,6 +2046,9 @@ def receipt_from_solve(spec: StepSpec | dict, out: dict, site: str | None = None
     if redirect_chain:
         evidence["redirect_chain"] = redirect_chain
     errors = _error_list(out.get("errors"))
+    if out.get("infra_error") and not any("infrastructure failure" in e or "INFRA_" in e for e in errors):
+        detail = str(view.get("error") or "browser/worker infrastructure failure")
+        errors.insert(0, f"infrastructure failure ({evidence['infra_kind']}): {detail}")
     if requests_overflow or redirects_overflow or out.get("requests_truncated") or last_run.get("requests_truncated"):
         # Fail closed: downstream safety must treat an incomplete request audit as unverifiable, not as clean.
         evidence["requests_truncated"] = True

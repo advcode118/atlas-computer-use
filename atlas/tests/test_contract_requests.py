@@ -50,7 +50,7 @@ class TwoAttemptWorld:
         res = dict(self.runs[min(self.executed, len(self.runs) - 1)])
         self.executed += 1
         return {"answer": "42", "final_url": f"https://{SITE}/total", "final_text": "Total 42", "error": None,
-                "run_s": 0.0, **res}
+                "requests": [], "run_s": 0.0, **res}
 
 
 def _solve_two_attempts(monkeypatch, tmp_path, first, second):

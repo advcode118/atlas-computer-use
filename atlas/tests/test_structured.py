@@ -13,7 +13,7 @@ JOB = ("Teacher of Maths\nSt Example School, London\nSalary\nMPS/UPS + Inner Lon
 
 def run(ans, text=JOB, **kw):
     return {"answer": ans, "final_url": "https://jobs.example.gov.uk/jobs/teacher-of-maths", "final_text": text,
-            "error": None, **kw}
+            "error": None, "requests": [], **kw}
 
 
 FIELDS = {"job_title": "Teacher of Maths", "school": "St Example School, London",

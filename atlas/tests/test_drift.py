@@ -105,12 +105,13 @@ class World:
         time.sleep(0.01)
         if n <= self.fail_runs:
             return {"answer": None, "final_url": f"https://{key or self.site}/",
-                    "final_text": "We use cookies", "error": "TimeoutError: locator.click: overlay intercepts"}
+                    "final_text": "We use cookies", "error": "TimeoutError: locator.click: overlay intercepts",
+                    "requests": []}
         ans = self.pages.get(title, "")
         host = key or self.site
         return {"answer": ans or None, "final_url": f"https://{host}/catalogue/x/index.html",
                 "final_text": f"{title} costs {ans}. In stock.", "error": None if ans else "not found",
-                "run_s": 0.01}
+                "run_s": 0.01, "requests": []}
 
     def seed(self, shape=SHAPE, slots=None, site=SITE, task=EX, fingerprint=None, code=None):
         self._seed_n = getattr(self, "_seed_n", 0) + 1
@@ -365,10 +366,10 @@ def test_globe_sweep_counts(world, monkeypatch):
     def run(path, params, site):
         src = Path(path).read_text()
         if "a.crumb" in src:
-            return {"answer": None, "final_url": f"https://{site}/x", "final_text": "oops", "error": "TimeoutError"}
+            return {"answer": None, "final_url": f"https://{site}/x", "final_text": "oops", "error": "TimeoutError", "requests": []}
         if "td.upc" in src:
-            return {"answer": "£53.74", "final_url": f"https://{site}/v2/p", "final_text": "now £53.74", "error": None}
-        return {"answer": "£47.82", "final_url": f"https://{site}/p", "final_text": "it costs £47.82", "error": None}
+            return {"answer": "£53.74", "final_url": f"https://{site}/v2/p", "final_text": "now £53.74", "error": None, "requests": []}
+        return {"answer": "£47.82", "final_url": f"https://{site}/p", "final_text": "it costs £47.82", "error": None, "requests": []}
 
     def check(res, entry, site):
         return sg.reuse_check(res, site, world.maps.get(site), entry, exact=True)
