@@ -148,15 +148,15 @@ def test_r1_r3_replayed_write_discards_evidence_and_fallback_cannot_see_it(isola
     assert first.status == "completed"
     write = [{"kind": "http_write", "method": "POST", "url": "http://one.test/api"}]
     def replay_solve(spec, model, **kw):
-        if spec.id == "read":
+        if spec.id.startswith("planreplay"):
             return receipt(spec, "discarded-replay-output", side_effects=write)
         return receipt(spec, "fresh")
     fallback = planner([read_plan(action_id="freshread", finish_id="freshdone")])
     second = triage("get answer", complete=fallback, solve_step=replay_solve)
-    assert second.metadata["plan_reuse"] == "fallback"
-    assert fallback.state["calls"] == 1
-    assert "discarded-replay-output" not in fallback.state["prompts"][0]
-    assert [r["task_id"] for r in second.receipts] == ["freshread"]
+    assert second.status == "failed"
+    assert second.metadata["plan_reuse"] == "failed"
+    assert fallback.state["calls"] == 0
+    assert second.receipts == []
     assert len(second.discarded_receipts) == 1
     assert second.discarded_receipts[0]["not_evidence"] is True
     assert second.discarded_receipts[0]["evidence_status"] == "discarded_not_evidence"

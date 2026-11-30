@@ -266,7 +266,7 @@ def test_summary_splits_cold_and_warm_passes_with_reuse_tiers():
     assert passes["cold"]["model_calls"]["triager"] == 2.0
     assert passes["cold"]["model_calls"]["leaf"] == 3.0
     assert passes["cold"]["usd"]["total"] == pytest.approx(0.5)
-    assert passes["cold"]["reuse_tier_counts"] == {"exact": 2, "shape": 0, "patched": 0, "action_exact": 0, "action_shape": 0, "action_created": 0, "fresh": 1,
+    assert passes["cold"]["reuse_tier_counts"] == {"exact": 2, "shape": 0, "patched": 0, "action_exact": 0, "action_shape": 0, "action_created": 0, "fresh": 1, "fresh_read": 0,
                                                    "failed": 0, "unknown": 0}
 
     assert passes["warm"]["tasks"] == 2
@@ -274,8 +274,9 @@ def test_summary_splits_cold_and_warm_passes_with_reuse_tiers():
     assert passes["warm"]["false_accepts"] == 1
     assert passes["warm"]["wall_s"] == {"median": 25.0, "mean": 25.0, "p90": 30.0}
     assert passes["warm"]["model_calls"] == {"total": 16.0, "triager": 7.0, "leaf": 9.0}
-    assert passes["warm"]["usd"] == {"total": 1.6, "triager": 0.7, "leaf": 0.9, "leaf_held": 0.0, "triager_unknown_cost_calls": 0}
-    assert passes["warm"]["reuse_tier_counts"] == {"exact": 0, "shape": 1, "patched": 1, "action_exact": 0, "action_shape": 0, "action_created": 0, "fresh": 0,
+    assert passes["warm"]["usd"] == {"total": 1.6, "triager": 0.7, "leaf": 0.9, "leaf_held": 0.0, "triager_held": 0.0,
+                                             "triager_unknown_cost_calls": 0}
+    assert passes["warm"]["reuse_tier_counts"] == {"exact": 0, "shape": 1, "patched": 1, "action_exact": 0, "action_shape": 0, "action_created": 0, "fresh": 0, "fresh_read": 0,
                                                    "failed": 0, "unknown": 0}
     assert passes["by_index"]["1"]["tasks"] == 1
     assert passes["by_index"]["2"]["tasks"] == 1
@@ -647,7 +648,9 @@ def test_worker_that_outlives_its_task_aborts_the_run_with_isolation_left_bound(
         assert rows[0]["task_id"] == SMALL_ID
         assert rows[0]["harness_error"] == "workers_outlived_task"
         assert rows[0]["passed"] is False
-        assert not (tmp_path / "results.summary.json").exists()
+        interrupted_summary = json.loads((tmp_path / "results.summary.json").read_text(encoding="utf-8"))
+        assert interrupted_summary["complete"] is False
+        assert interrupted_summary["rows_written_this_invocation"] == 1
     finally:
         release.set()
         for worker in leaked:
@@ -1143,7 +1146,7 @@ def test_pass_breakdown_counts_failed_and_unknown_receipts_and_unknown_cost_call
         summary_row("small", True, 2.0, pass_index=1, triager_usd_unknown_calls=1, run_output={"receipts": []}),
     ]
     passes = runner.summarize_rows(rows, triager_model="m", leaf_model="leaf")["passes"]
-    assert passes["cold"]["reuse_tier_counts"] == {"exact": 0, "shape": 0, "patched": 0, "action_exact": 0, "action_shape": 0, "action_created": 0, "fresh": 2,
+    assert passes["cold"]["reuse_tier_counts"] == {"exact": 0, "shape": 0, "patched": 0, "action_exact": 0, "action_shape": 0, "action_created": 0, "fresh": 2, "fresh_read": 0,
                                                    "failed": 2, "unknown": 1}
     assert passes["cold"]["usd"]["triager_unknown_cost_calls"] == 2
     assert passes["warm"]["usd"]["triager_unknown_cost_calls"] == 1
@@ -1182,3 +1185,40 @@ def test_provider_unavailable_before_any_leaf_is_a_separate_harness_row(tmp_path
     assert cold["tasks"] == 0 and cold["pass_rate"] is None
     assert cold["provider_unavailable_rows"] == 1
     assert cold["provider_unavailable_outcomes"] == {"passed": 0, "failed": 1}
+
+
+def test_summary_is_refreshed_incomplete_after_every_row_and_complete_at_end(tmp_path: Path, monkeypatch):
+    install_fake_seed(monkeypatch)
+    writes = []
+    original = runner.atomic_write_json
+
+    def spy(path, value):
+        writes.append((Path(path), bool(value.get("complete")), int(value.get("rows_written_this_invocation") or 0)))
+        original(path, value)
+
+    monkeypatch.setattr(runner, "atomic_write_json", spy)
+    summary = runner.run_evaluation(parse_args(tmp_path, SMALL_ID, repeat=1))
+    row_writes = [item for item in writes if item[0] == tmp_path / "results.summary.json"]
+    assert row_writes[:-1] == [(tmp_path / "results.summary.json", False, 1),
+                               (tmp_path / "results.summary.json", False, 2)]
+    assert row_writes[-1][1] is True
+    assert summary["complete"] is True
+    assert json.loads((tmp_path / "results.summary.json").read_text(encoding="utf-8"))["complete"] is True
+
+
+def test_summarize_mode_rebuilds_summary_from_results_without_running(tmp_path: Path, monkeypatch, capsys):
+    install_fake_seed(monkeypatch)
+    original = runner.run_evaluation(parse_args(tmp_path, SMALL_ID, repeat=1))
+    summary_path = tmp_path / "results.summary.json"
+    summary_path.unlink()
+
+    def forbidden_triage(*args, **kwargs):
+        raise AssertionError("--summarize must not run tasks")
+
+    rebuilt = runner.main(["--summarize", str(tmp_path / "results.jsonl")])
+    capsys.readouterr()
+    assert rebuilt["reconstructed_from_results"] is True
+    assert rebuilt["complete"] is True
+    assert rebuilt["models"]["opus"]["tasks_completed"] == original["models"]["opus"]["tasks_completed"]
+    assert rebuilt["models"]["opus"]["passes"]["cold"]["tasks"] == original["models"]["opus"]["passes"]["cold"]["tasks"]
+    assert summary_path.exists()

@@ -15,7 +15,7 @@ from typing import Any, Callable
 from urllib.parse import urlparse
 
 from .. import auth, llm, providers, runtime, scriptgen, store
-from ..contract import ExecutionReceipt, StepSpec
+from ..contract import ExecutionReceipt, StepSpec, output_contract_key
 from .compute import ComputeError, evaluate
 from .models import (AUDIT_TRUNCATED_ERROR, TERMINAL_ACTIONS, GoalSpec, StepTrace, TriagerAction, TriagerResult,
                      receipt_public_dict, receipt_usd_held)
@@ -114,6 +114,12 @@ class DeadlineExceeded(RuntimeError):
 
 class PlanReplayError(RuntimeError):
     """A cached plan could not reproduce its verified evidence chain."""
+
+    def __init__(self, message: str, *, action: Any = None, spec: Any = None, receipt: dict[str, Any] | None = None):
+        super().__init__(message)
+        self.action = action
+        self.spec = spec
+        self.receipt = receipt if isinstance(receipt, dict) else {}
 
 
 _REF_TEMPLATE_RE = re.compile(r"\{\{\s*@?([A-Za-z0-9_-]+(?:\.[A-Za-z0-9_\-]+)*)\s*\}\}")
@@ -1025,6 +1031,9 @@ class TriagerEngine:
         self._commit_operations_used = 0
         self._commit_reservations: dict[str, int] = {}
         self._approval_violation: dict[str, Any] | None = None
+        self._unsafe_replay_operation_keys: set[str] = set()
+        self._create_action_prior_ids: dict[str, set[str]] = {}
+        self._run_started_epoch = 0
         # Every blocking worker call (leaf, reread, mapping) is tracked until its result is consumed,
         # so a deadline can join it and record what it did instead of abandoning a live thread.
         self._accepting = True
@@ -1054,6 +1063,7 @@ class TriagerEngine:
             spec = GoalSpec(str(goal), commit_approved=self._default_commit_approved)
         self._close_sessions()
         self._reset_run_state(commit_approved=spec.commit_approved, approved_commit_count=spec.approved_commit_count)
+        self._run_started_epoch = int(time.time())
         self._goal_text = spec.goal
         budgets = Budgets(
             max_time_s=spec.max_time_s,
@@ -1139,6 +1149,13 @@ class TriagerEngine:
                     return result
                 progress_before = self._progress_total()
                 terminal = self._execute_batch(actions, tracker)
+                if self._approval_violation is not None:
+                    result = self._make_result(
+                        status="failed", result=None,
+                        reason=str(self._approval_violation.get("error") or "approval violation"),
+                        latency_s=time.perf_counter() - started,
+                    )
+                    return result
                 if terminal is None and self._note_turn_no_progress(progress_before, spec.no_progress_turns):
                     result = self._no_progress_result(started, spec)
                     return result
@@ -1259,11 +1276,9 @@ class TriagerEngine:
         return None
 
     @staticmethod
-    def _receipt_write_or_audit_unsafe(receipt: dict[str, Any]) -> bool:
+    def _receipt_observed_write(receipt: dict[str, Any]) -> bool:
         if not isinstance(receipt, dict):
-            return True
-        if receipt.get("audit_incomplete"):
-            return True
+            return False
         for effect in receipt.get("side_effects") or []:
             if isinstance(effect, dict) and effect.get("kind") == "http_write":
                 return True
@@ -1271,6 +1286,21 @@ class TriagerEngine:
             if isinstance(req, dict) and str(req.get("method") or "GET").upper() not in {"GET", "HEAD", "OPTIONS"}:
                 return True
         return False
+
+    @classmethod
+    def _receipt_write_or_audit_unsafe(cls, receipt: dict[str, Any]) -> bool:
+        if not isinstance(receipt, dict):
+            return True
+        return bool(receipt.get("audit_incomplete")) or cls._receipt_observed_write(receipt)
+
+    @staticmethod
+    def _unsafe_operation_key(spec: StepSpec) -> str:
+        """Physical browser-operation identity used after an unexpected replay write."""
+        return _canonical_json([
+            auth.keyed(spec.site or "", spec.auth_state), spec.session_id or "", spec.start_url or "",
+            " ".join((spec.task or "").split()).casefold(), spec.output_schema or None,
+            spec.postcondition or None, spec.answer_format or None,
+        ])
 
     def _run_contains_write_step(self) -> bool:
         for trace in self.traces:
@@ -1381,9 +1411,9 @@ class TriagerEngine:
                 except (TypeError, ValueError):
                     continue
                 if parsed_probe.task_kind == "mutate" or parsed_probe.effect_class != "read_only":
-                    continue
+                    return
                 if self._receipt_write_or_audit_unsafe(receipt):
-                    continue
+                    return
                 # collect() also closes over the premise leaf's own declared/reference dependencies.
                 collect(premise_trace.action_id)
 
@@ -1561,7 +1591,8 @@ class TriagerEngine:
                 public = trace.receipt if trace is not None and isinstance(trace.receipt, dict) else {}
                 if self._receipt_write_or_audit_unsafe(public):
                     raise PlanReplayError(
-                        f"replayed read-only leaf {action.id} observed a write side effect or an incomplete request audit"
+                        f"replayed read-only leaf {action.id} observed a write side effect or an incomplete request audit",
+                        action=action, spec=spec, receipt=public,
                     )
                 expected = action.raw.get("verified_output", missing_output)
                 got = (self.values.get(action.id) or {}).get("output")
@@ -1650,9 +1681,32 @@ class TriagerEngine:
             self._discard_replay_evidence(evidence_snapshot)
             self._plan_reuse_status = "interrupted"
             raise
-        except Exception as e:  # noqa: BLE001 - a failed replay falls back to ordinary planning in this run
+        except Exception as e:  # noqa: BLE001 - a failed replay falls back unless it already caused a write
             self._discard_replay_evidence(evidence_snapshot)
             reason = str(e)[:500] or type(e).__name__
+            receipt = getattr(e, "receipt", {}) if isinstance(e, PlanReplayError) else {}
+            spec = getattr(e, "spec", None) if isinstance(e, PlanReplayError) else None
+            if spec is not None and self._receipt_observed_write(receipt):
+                # The supposedly replayed read already wrote. Its output is discarded, the physical operation is
+                # blocked forever in this run, and ordinary planning must not dispatch the same write again.
+                self._unsafe_replay_operation_keys.add(self._unsafe_operation_key(spec))
+                read_key = self._read_dedupe_key(spec)
+                if read_key:
+                    self._read_failure_fingerprints.add(read_key)
+                fingerprint = self._mutation_fingerprint(spec)
+                if fingerprint:
+                    self._mutation_failure_fingerprints.add(fingerprint)
+                self._plan_reuse_status = "failed"
+                self._plan_reuse_fallback_reason = reason
+                try:
+                    plan_cache.mark_stale(key, reason)
+                except Exception:  # noqa: BLE001
+                    pass
+                return self._make_result(
+                    status="failed", result=None,
+                    reason="plan replay observed an unexpected write side effect; run stopped: " + reason,
+                    latency_s=time.perf_counter() - started,
+                )
             self._plan_reuse_status = "fallback"
             self._plan_reuse_fallback_reason = reason
             try:
@@ -2017,6 +2071,11 @@ class TriagerEngine:
                                                   error="dependencies unresolved or cyclic: " + self._dependency_state(action))
                 break
             self._execute_ready(ready, tracker)
+            if self._approval_violation is not None:
+                for action in pending:
+                    if action not in ready:
+                        self._record_simple_trace(action, "skipped", error="approval violation; write admission stopped")
+                break
             done = {a.id for a in ready}
             skipped_or_not_done = []
             for a in pending:
@@ -2024,6 +2083,8 @@ class TriagerEngine:
                     skipped_or_not_done.append(a)
             pending = skipped_or_not_done
 
+        if self._approval_violation is not None:
+            return None
         for terminal in terminal_actions:
             self._require_time("terminal action")
             state = self._dependency_state(terminal)
@@ -2082,6 +2143,10 @@ class TriagerEngine:
 
         # Sequential actions include sessioned/mutating writes, duplicate-host reads, and non-browser actions.
         for item in sequential:
+            if self._approval_violation is not None:
+                action = item[0] if isinstance(item, tuple) else item
+                self._record_simple_trace(action, "skipped", error="approval violation; execution stopped")
+                continue
             if isinstance(item, tuple):
                 action, spec = item
                 self._execute_prepared_run(action, spec, tracker)
@@ -2175,7 +2240,14 @@ class TriagerEngine:
                 host = self._resolve_refs(action.host or action.site)
                 if not host:
                     raise ResolutionError("inspect_site requires host")
-                report = self.registry.inspect_site(str(host), refresh=True)
+                bare_host = canonical_site(str(host))
+                auth_state = canonical_auth_state(action.auth_state)
+                scope_payload = action.to_dict()
+                scope_payload.update({"host": bare_host, "site": bare_host, "auth_state": auth_state})
+                scope_error = self._check_action_scope(scope_payload)
+                if scope_error:
+                    raise ResolutionError(scope_error)
+                report = self.registry.inspect_site(auth.keyed(bare_host, auth_state), refresh=True)
                 status = "failed" if report.error else "ok"
                 self._record_value_trace(action, status=status, output=report.to_dict(), host=report.host,
                                          error=report.error, latency=time.perf_counter() - t0)
@@ -2191,11 +2263,14 @@ class TriagerEngine:
                 url_error = validate_start_url(start_url, str(host)) if start_url else None
                 if url_error:
                     raise ResolutionError(url_error)
+                auth_state = canonical_auth_state(action.auth_state)
                 scope_payload = action.to_dict()
-                scope_payload.update({"host": str(host), "site": str(host), "start_url": start_url})
+                scope_payload.update({"host": str(host), "site": str(host), "start_url": start_url,
+                                      "auth_state": auth_state})
                 scope_error = self._check_action_scope(scope_payload)
                 if scope_error:
                     raise ResolutionError(scope_error)
+                keyed_host = auth.keyed(str(host), auth_state)
                 cache_tokens: set[int] = set()
                 for cache_name in ("_ensure_cache", "_stale_refresh_cache"):
                     cache = getattr(self.registry, cache_name, None)
@@ -2206,7 +2281,7 @@ class TriagerEngine:
                 def ensure_mapping():
                     inner_t0 = time.monotonic()
                     try:
-                        return self.registry.ensure_map(str(host), start_url, stale=action.stale)
+                        return self.registry.ensure_map(keyed_host, start_url, stale=action.stale)
                     finally:
                         mapping_duration[0] = time.monotonic() - inner_t0
 
@@ -2249,7 +2324,8 @@ class TriagerEngine:
                 if not isinstance(inputs, dict):
                     raise ResolutionError("compute inputs must resolve to an object")
                 value = evaluate(action.expression or "", inputs)
-                provenance = self._compute_provenance(action, inputs)
+                provenance, origin_shape = self._compute_provenance(action, inputs)
+                origin_paths = self._flatten_origin_paths(origin_shape)
                 grounded = _shape_grounded(provenance)
                 if grounded:
                     key = _canonical_json(value)
@@ -2259,12 +2335,7 @@ class TriagerEngine:
                 self._record_value_trace(action, status="ok", output=value, latency=time.perf_counter() - t0,
                                          grounded=grounded)
                 self.values[action.id]["provenance"] = provenance
-                source_origins: set[str] = set()
-                for raw_input in (action.inputs or {}).values():
-                    token = self._reference_token(raw_input)
-                    if token is not None:
-                        source_origins.update(self._reference_origin_paths(token))
-                self.values[action.id]["source_origins"] = sorted(source_origins)
+                self.values[action.id]["origin_paths"] = origin_paths
                 return
             raise ResolutionError(f"unsupported non-run action {action.type!r}")
         except DeadlineExceeded:
@@ -2507,8 +2578,15 @@ class TriagerEngine:
         if not self._admit_run(action, spec, tracker):
             return
         if action.type == "create_action":
+            store_key = auth.keyed(spec.site or "", spec.auth_state)
             try:
-                mapped, map_info = self.registry.ensure_map(auth.keyed(spec.site or "", spec.auth_state), spec.start_url, stale=False)
+                self._create_action_prior_ids[action.id] = {
+                    str(sig.get("action_id") or "") for sig in actions_api.action_signatures(store_key)
+                }
+            except Exception:  # noqa: BLE001 - absence of a readable registry is treated as no prior actions
+                self._create_action_prior_ids[action.id] = set()
+            try:
+                mapped, map_info = self.registry.ensure_map(store_key, spec.start_url, stale=False)
             except Exception as e:  # noqa: BLE001 - mapping is an external boundary
                 self._record_simple_trace(action, "failed", host=spec.site,
                                           error=f"ensure_map before create_action failed: {type(e).__name__}: {str(e)[:220]}")
@@ -2559,6 +2637,15 @@ class TriagerEngine:
             "effect_class": spec.effect_class,
             "auth_state": spec.auth_state,
         })
+        if self._is_write_spec(spec) and self._approval_violation is not None:
+            error = str(self._approval_violation.get("error") or "approval violation; further writes are stopped")
+            self._record_simple_trace(action, "blocked_policy", error=error, host=spec.site)
+            return False
+        unsafe_key = self._unsafe_operation_key(spec)
+        if unsafe_key in self._unsafe_replay_operation_keys:
+            self._record_simple_trace(action, "blocked_policy", host=spec.site,
+                                      error="operation observed causing a write during plan replay; it is never re-dispatched")
+            return False
         scope_error = self._check_action_scope(scope_payload)
         if scope_error:
             if spec.effect_class == "external_commit" and not self._commit_approved:
@@ -2625,6 +2712,7 @@ class TriagerEngine:
             return False
         if spec.effect_class == "external_commit":
             self._commit_approvals_remaining -= implied_commits
+            self._commit_operations_reserved += implied_commits
             self._commit_reservations[action.id] = implied_commits
         return True
 
@@ -2710,7 +2798,8 @@ class TriagerEngine:
             store_key = auth.keyed(spec.site or "", spec.auth_state)
             created_sig = None
             try:
-                indexed = store.indexed_task(store_key, spec.task)
+                contract_key = output_contract_key(spec)
+                indexed = store.indexed_task(store_key, spec.task, contract_key)
                 shape_key = str((indexed or {}).get("shape_key") or (indexed or {}).get("key") or "")
                 shape = next((row for row in store.shapes_for(store_key) if str(row.get("key")) == shape_key), None) if shape_key else None
                 slots = shape.get("slots") if isinstance(shape, dict) and isinstance(shape.get("slots"), dict) else {}
@@ -2718,10 +2807,30 @@ class TriagerEngine:
                 variable = {str(k): v for k, v in slots.items() if k not in fixed}
                 values_match = (sorted(variable) == sorted(declared)
                                 and all(str(variable.get(name)) == str(declared.get(name)) for name in variable))
+                all_bindings = actions_api.shape_bindings(store_key)
+                contract_bindings = [row for row in all_bindings
+                                     if str(row.get("contract_key") or "") == contract_key]
                 if (shape and values_match and indexed and indexed.get("shape_code_sha")
                         and str(shape.get("example_task") or "").strip() == spec.task):
-                    created_sig = actions_api.signature_from_shape(store_key, shape,
-                                                                   bindings=actions_api.shape_bindings(store_key))
+                    created_sig = actions_api.signature_from_shape(store_key, shape, bindings=contract_bindings)
+                if created_sig is not None:
+                    # An action is created in this run only when its id is new or its contract-matching
+                    # binding/shape verification happened at or after this run started.
+                    def _stamp(value: Any) -> int:
+                        text = str(value or "")
+                        for fmt in ("%Y-%m-%dT%H:%M:%S", "%Y-%m-%d %H:%M:%S"):
+                            try:
+                                return int(time.mktime(time.strptime(text[:19], fmt)))
+                            except (TypeError, ValueError, OverflowError):
+                                pass
+                        return 0
+                    matching = [row for row in contract_bindings if str(row.get("shape_key") or "") == shape_key]
+                    newest = max([_stamp(row.get("verified_at")) for row in matching] +
+                                 [_stamp(shape.get("verified_at"))] + [0])
+                    prior_ids = self._create_action_prior_ids.get(action.id, set())
+                    fresh = str(created_sig.get("action_id") or "") not in prior_ids or newest >= self._run_started_epoch
+                    if not fresh:
+                        created_sig = None
             except Exception:  # noqa: BLE001 - the verified receipt remains first-class evidence
                 created_sig = None
             if created_sig is not None:
@@ -2734,6 +2843,8 @@ class TriagerEngine:
             operations = observed_external_operations(public)
             self._commit_operations_used += operations
             reserved = int(self._commit_reservations.get(action.id) or 0)
+            if operations > reserved:
+                self._commit_approvals_remaining = max(0, self._commit_approvals_remaining - (operations - reserved))
             if operations > reserved and self._approval_violation is None:
                 self._approval_violation = {
                     "action_id": action.id,
@@ -3211,10 +3322,96 @@ class TriagerEngine:
         root_rec = self.values.get(parts[0]) or {}
         if root_rec.get("receipt_origin"):
             return {".".join([str(root_rec["receipt_origin"]), *parts[1:]])}
-        transitive = root_rec.get("source_origins")
-        if isinstance(transitive, list):
-            return {str(x) for x in transitive if isinstance(x, str) and x}
+        origin_paths = root_rec.get("origin_paths")
+        if isinstance(origin_paths, dict):
+            path = ".".join(parts[1:])
+            if path in origin_paths:
+                value = origin_paths[path]
+                return None if value is None else {str(x) for x in value if isinstance(x, str) and x}
+            return None
         return set()
+
+    @staticmethod
+    def _flatten_origin_shape(shape: Any) -> set[str] | None:
+        if shape is None:
+            return None
+        if isinstance(shape, (set, frozenset)):
+            return set(shape)
+        if isinstance(shape, dict):
+            out: set[str] = set()
+            for child in shape.values():
+                flat = TriagerEngine._flatten_origin_shape(child)
+                if flat is None:
+                    return None
+                out.update(flat)
+            return out
+        if isinstance(shape, list):
+            out = set()
+            for child in shape:
+                flat = TriagerEngine._flatten_origin_shape(child)
+                if flat is None:
+                    return None
+                out.update(flat)
+            return out
+        return None
+
+    @classmethod
+    def _flatten_origin_paths(cls, shape: Any) -> dict[str, list[str] | None]:
+        out: dict[str, list[str] | None] = {}
+        def walk(node: Any, path: str) -> None:
+            flat = cls._flatten_origin_shape(node)
+            out[path] = None if flat is None else sorted(flat)
+            if isinstance(node, dict):
+                for key, child in node.items():
+                    walk(child, f"{path}.{key}" if path else str(key))
+            elif isinstance(node, list):
+                for index, child in enumerate(node):
+                    walk(child, f"{path}.{index}" if path else str(index))
+        walk(shape, "")
+        return out
+
+    def _expression_origin_shape(self, node: ast.AST, origins: dict[str, frozenset[str] | None]) -> Any:
+        if isinstance(node, ast.Expression):
+            return self._expression_origin_shape(node.body, origins)
+        if isinstance(node, ast.Constant):
+            return frozenset()
+        if isinstance(node, ast.Name):
+            return origins.get(node.id)
+        if isinstance(node, (ast.List, ast.Tuple)):
+            return [self._expression_origin_shape(child, origins) for child in node.elts]
+        if isinstance(node, ast.Dict):
+            result: dict[str, Any] = {}
+            for key, child in zip(node.keys, node.values):
+                if not isinstance(key, ast.Constant):
+                    return None
+                result[str(key.value)] = self._expression_origin_shape(child, origins)
+            return result
+        if isinstance(node, ast.Attribute):
+            base = self._expression_origin_shape(node.value, origins)
+            return base.get(node.attr) if isinstance(base, dict) else base
+        if isinstance(node, ast.Subscript):
+            base = self._expression_origin_shape(node.value, origins)
+            try:
+                index = evaluate(ast.unparse(node.slice), {})
+            except Exception:  # noqa: BLE001
+                return None
+            if isinstance(base, dict) and isinstance(index, (str, int, float)) and not isinstance(index, bool):
+                return base.get(str(index))
+            if isinstance(base, list) and isinstance(index, int) and not isinstance(index, bool):
+                try:
+                    return base[index]
+                except IndexError:
+                    return None
+            return base
+        merged: set[str] = set()
+        for child in ast.iter_child_nodes(node):
+            if not isinstance(child, ast.expr):
+                continue
+            flat = self._flatten_origin_shape(self._expression_origin_shape(child, origins))
+            if flat is None:
+                return None
+            merged.update(flat)
+        return frozenset(merged)
 
     def _compute_provenance(self, action: TriagerAction, resolved_inputs: dict[str, Any]) -> Any:
         """Per-output-path provenance of a compute result (see ``_ProvenanceEvaluator``).
@@ -3227,25 +3424,27 @@ class TriagerEngine:
         """
         used_names = _expression_input_names(action.expression or "")
         if not used_names or not isinstance(action.inputs, dict):
-            return "U"
+            return "U", None
         names: dict[str, str] = {}
         origins: dict[str, frozenset[str] | None] = {}
         for name, raw_value in action.inputs.items():
             kind, _bad = self._provenance_detail(raw_value, f"$.{name}")
             if kind not in ("grounded", "constant"):
-                return "U"
+                return "U", None
             names[name] = "G" if kind == "grounded" else "C"
             token = self._reference_token(raw_value)
             if token is None:
                 origins[name] = frozenset() if kind == "constant" else None
             else:
-                origins[name] = frozenset(self._reference_origin_paths(token))
+                paths = self._reference_origin_paths(token)
+                origins[name] = None if paths is None else frozenset(paths)
         try:
             tree = ast.parse(action.expression or "", mode="eval")
-            return _ProvenanceEvaluator(names, resolved_inputs, goal_text=self._goal_text,
-                                        input_origins=origins).shape(tree)
+            evaluator = _ProvenanceEvaluator(names, resolved_inputs, goal_text=self._goal_text,
+                                             input_origins=origins)
+            return evaluator.shape(tree), self._expression_origin_shape(tree, origins)
         except Exception:  # noqa: BLE001 - unknown provenance fails closed
-            return "U"
+            return "U", None
 
     # ------------------------------------------------------------------ references, traces, result
 

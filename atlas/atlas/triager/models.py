@@ -143,7 +143,9 @@ class TriagerAction:
         inputs = data.get("inputs") or {}
         if not isinstance(inputs, dict):
             raise ValueError("compute inputs must be an object")
-        params = {} if "params" not in data or data.get("params") is None else data.get("params")
+        if "params" in data and data.get("params") is None:
+            raise ValueError("action params must be an object, not null")
+        params = {} if "params" not in data else data.get("params")
         if not isinstance(params, dict):
             raise ValueError("action params must be an object")
         ident = data.get("id") or data.get("name") or ""

@@ -296,6 +296,9 @@ def triager_result_to_run(result: Any) -> dict[str, Any]:
         plain = _plain_dict(raw)
         if not plain:
             return
+        evidence_status = str(plain.get("evidence_status") or "").casefold()
+        if plain.get("not_evidence") is True or plain.get("discarded") is True or "discard" in evidence_status:
+            return
         try:
             key = json.dumps(json_safe(plain), sort_keys=True, ensure_ascii=False)
         except (TypeError, ValueError):
@@ -304,11 +307,18 @@ def triager_result_to_run(result: Any) -> dict[str, Any]:
             seen_receipts.add(key)
             receipts.append(plain)
 
-    direct_receipts = base.get("receipts") or _get(result, "receipts", default=[]) or []
+    receipts_marker = object()
+    direct_receipts = base.get("receipts", receipts_marker)
+    if direct_receipts is receipts_marker:
+        direct_receipts = _get(result, "receipts", default=receipts_marker)
     if isinstance(direct_receipts, list):
         for receipt in direct_receipts:
             add_receipt(receipt)
-    if not receipts:
+    elif direct_receipts is not receipts_marker:
+        # A present but malformed/null receipts field is still authoritative: do not reconstruct
+        # evidence the run output deliberately did not provide.
+        pass
+    if direct_receipts is receipts_marker and not receipts:
         for steps_name in ("steps", "traces"):
             steps = _get(result, steps_name, default=[]) or []
             if not isinstance(steps, list):
@@ -1568,6 +1578,7 @@ def execute_model_run(
     completed: set[tuple[bool, str, str, int]],
     triage_fn: Callable[..., Any] | None,
     interrupted: set[tuple[bool, str, str, int]] | None = None,
+    row_callback: Callable[[dict[str, Any]], None] | None = None,
 ) -> tuple[list[dict[str, Any]], dict[str, Any]]:
     """Run one model's units.  ``interrupted`` holds units that started in an earlier invocation but never
     finished: re-run on that same store, a cold (pass 0) row is marked ``cold_ineligible`` because the store
@@ -1661,6 +1672,8 @@ def execute_model_run(
             completed.add(key)
             out_sink.write(json.dumps(json_safe(row), ensure_ascii=False, separators=(",", ":")) + "\n")
             out_sink.flush()
+            if row_callback is not None:
+                row_callback(row)
             print(
                 f"{triager_model} {task['id']} pass {pass_index}: {'PASS' if row['passed'] else 'FAIL'} "
                 f"({row['wall_s']:.3f}s)",
@@ -1703,7 +1716,7 @@ def plan_reuse_counts(rows: list[dict[str, Any]]) -> dict[str, int]:
 def reuse_tier_counts(rows: list[dict[str, Any]]) -> dict[str, int]:
     """Count leaf receipts in exact/shape/patched/fresh buckets, plus failed (a receipt that did not succeed)
     and unknown (an unrecognised reuse tier).  Neither is ever counted as a fresh solve."""
-    counts = {"exact": 0, "shape": 0, "patched": 0, "action_exact": 0, "action_shape": 0, "action_created": 0, "fresh": 0, "failed": 0, "unknown": 0}
+    counts = {"exact": 0, "shape": 0, "patched": 0, "action_exact": 0, "action_shape": 0, "action_created": 0, "fresh": 0, "fresh_read": 0, "failed": 0, "unknown": 0}
     for row in rows:
         run_output = row.get("run_output") if isinstance(row.get("run_output"), dict) else {}
         receipts = run_output.get("receipts") if isinstance(run_output.get("receipts"), list) else []
@@ -1725,6 +1738,8 @@ def reuse_tier_counts(rows: list[dict[str, Any]]) -> dict[str, int]:
                 tier = raw
             elif raw in {"fresh", "none"}:
                 tier = "fresh"
+            elif raw == "fresh_read":
+                tier = "fresh_read"
             else:
                 tier = "unknown"
             counts[tier] += 1
@@ -1776,6 +1791,7 @@ def pass_stats(rows: list[dict[str, Any]]) -> dict[str, Any]:
             "triager": round(sum(_number(row.get("triager_usd")) for row in rows), 6),
             "leaf": round(sum(_number(row.get("leaf_usd")) for row in rows), 6),
             "leaf_held": round(sum(_number(row.get("leaf_usd_held")) for row in rows), 6),
+            "triager_held": round(sum(_number(row.get("triager_usd_held")) for row in rows), 6),
             # planner calls with unverified subscription billing: cost unknown and NOT in the totals above
             "triager_unknown_cost_calls": int(sum(_number(row.get("triager_usd_unknown_calls")) for row in rows)),
         },
@@ -1892,6 +1908,56 @@ def atomic_write_json(path: Path, value: dict[str, Any]) -> None:
     tmp.replace(path)
 
 
+def summarize_results_file(results_path: str | Path, *, summary_path: str | Path | None = None,
+                           suite_dir: str | Path = HERE, lock_path: str | Path = LOCK_PATH) -> dict[str, Any]:
+    """Reconstruct a summary from an existing results JSONL without running any task."""
+    path = Path(results_path).resolve()
+    metadata, rows, _had_content, store_events, started_rows = load_existing_output(path)
+    if metadata is None:
+        raise RuntimeError(f"cannot summarize {path}: missing trusted run metadata row")
+    artifacts = load_verified_artifacts(Path(suite_dir).resolve(), Path(lock_path).resolve())
+    if metadata.get("suite_sha256") != artifacts.get("suite_sha256"):
+        raise RuntimeError(f"cannot summarize {path}: suite hash does not match the locked suite")
+    suite = artifacts["suite"]
+    models = [str(model) for model in metadata.get("triager_models") or []]
+    leaf_model = str(metadata.get("leaf_model") or DEFAULT_LEAF_MODEL)
+    completed = {resume_key(row) for row in rows}
+    interrupted = {resume_key(row) for row in started_rows} - completed
+    selected_ids = list(dict.fromkeys(str(row.get("task_id") or "") for row in rows if row.get("task_id")))
+    model_summaries: dict[str, Any] = {}
+    for model in models:
+        rows_for_model: list[dict[str, Any]] = []
+        seen: set[tuple[bool, str, str, int, bool]] = set()
+        for row in rows:
+            key = resume_key(row)
+            if key[1] != model or key in seen:
+                continue
+            seen.add(key)
+            rows_for_model.append(row)
+        model_summaries[model] = summarize_rows(rows_for_model, triager_model=model, leaf_model=leaf_model)
+        model_summaries[model]["tasks_selected"] = len(selected_ids)
+    out_summary_path = Path(summary_path).resolve() if summary_path else default_summary_path(path)
+    summary = {
+        "suite_id": suite.get("suite_id"), "suite_version": suite.get("version"),
+        "created_at": datetime.now(timezone.utc).isoformat().replace("+00:00", "Z"),
+        "complete": not interrupted, "reconstructed_from_results": True,
+        "dry_run": bool(metadata.get("dry_run")),
+        "selection": {"mode": "reconstructed", "task_ids": selected_ids},
+        "triager_models": models, "leaf_model": leaf_model,
+        "results_jsonl": str(path), "summary_json": str(out_summary_path), "work_root": str(path.parent),
+        "store_dirs": dict(metadata.get("store_dirs") or {}), "store_events_this_invocation": store_events,
+        "ledger": metadata.get("ledger"), "cap_usd": metadata.get("cap_usd"),
+        "claude_ledger": metadata.get("claude_ledger"), "claude_cap_usd": metadata.get("claude_cap_usd"),
+        "max_wall_s": metadata.get("max_wall_s"), "hard_max_wall_s": metadata.get("hard_max_wall_s"),
+        "repeat": metadata.get("repeat"), "plan_reuse": bool(metadata.get("plan_reuse", True)),
+        "baseline_commit": metadata.get("baseline_commit", BASELINE_COMMIT), "run_metadata": metadata,
+        "resume": False, "rows_written_this_invocation": 0, "runner_wall_s": 0.0,
+        "seeded_stores": {}, "models": model_summaries,
+    }
+    atomic_write_json(out_summary_path, summary)
+    return summary
+
+
 def run_evaluation(args: argparse.Namespace, triage_fn: Callable[..., Any] | None = None) -> dict[str, Any]:
     """Run the selected locked suite and return the machine-readable summary."""
     suite_dir = Path(args.suite_dir).resolve()
@@ -1994,9 +2060,53 @@ def run_evaluation(args: argparse.Namespace, triage_fn: Callable[..., Any] | Non
     interrupted = {resume_key(row) for row in prior_started} - completed
     out_path.parent.mkdir(parents=True, exist_ok=True)
 
-    new_rows: list[dict[str, Any]] = []
     seed_info: dict[str, Any] = {}
     started = time.perf_counter()
+    current_rows = list(prior_rows)
+
+    def write_current_summary(complete: bool) -> dict[str, Any]:
+        batch_state = rows_dry_run_state(current_rows)
+        if batch_state is not None and batch_state is not bool(args.dry_run):
+            raise RuntimeError("refusing to summarize rows whose dry_run tags do not match this invocation")
+        selected_ids = {task["id"] for task in tasks}
+        model_summaries: dict[str, Any] = {}
+        for model in triager_models:
+            rows_for_model: list[dict[str, Any]] = []
+            seen_keys: set[tuple[bool, str, str, int, bool]] = set()
+            for row in current_rows:
+                key = resume_key(row)
+                if key[1] != model or row.get("task_id") not in selected_ids or key in seen_keys:
+                    continue
+                seen_keys.add(key)
+                rows_for_model.append(row)
+            model_summaries[model] = summarize_rows(rows_for_model, triager_model=model, leaf_model=args.leaf_model)
+            model_summaries[model]["tasks_selected"] = len(tasks)
+        summary = {
+            "suite_id": suite.get("suite_id"), "suite_version": suite.get("version"),
+            "created_at": datetime.now(timezone.utc).isoformat().replace("+00:00", "Z"),
+            "complete": bool(complete), "dry_run": bool(args.dry_run),
+            "selection": {"mode": "model_compare" if args.model_compare else ("tasks" if args.tasks else "all"),
+                          "task_ids": [task["id"] for task in tasks]},
+            "triager_models": triager_models, "leaf_model": args.leaf_model,
+            "results_jsonl": str(out_path), "summary_json": str(summary_path), "work_root": str(work_root),
+            "store_dirs": {model: str(path) for model, path in store_dirs.items()},
+            "store_events_this_invocation": store_events,
+            "ledger": str(Path(args.ledger)), "cap_usd": args.cap_usd,
+            "claude_ledger": str(Path(args.claude_ledger)), "claude_cap_usd": args.claude_cap_usd,
+            "max_wall_s": args.max_wall_s, "hard_max_wall_s": args.hard_max_wall_s,
+            "repeat": args.repeat, "plan_reuse": not args.no_plan_reuse, "baseline_commit": BASELINE_COMMIT,
+            "run_metadata": metadata, "resume": bool(args.resume),
+            "rows_written_this_invocation": len(current_rows) - len(prior_rows),
+            "runner_wall_s": round(time.perf_counter() - started, 3),
+            "seeded_stores": seed_info, "models": model_summaries,
+        }
+        atomic_write_json(summary_path, summary)
+        return summary
+
+    def note_completed_row(row: dict[str, Any]) -> None:
+        current_rows.append(row)
+        write_current_summary(complete=False)
+
     with out_path.open("a", encoding="utf-8") as out_sink:
         for header in ([] if resumed_store else [metadata]) + store_events:
             out_sink.write(json.dumps(json_safe(header), ensure_ascii=False, separators=(",", ":")) + "\n")
@@ -2014,65 +2124,10 @@ def run_evaluation(args: argparse.Namespace, triage_fn: Callable[..., Any] | Non
                 completed=completed,
                 triage_fn=triage_fn,
                 interrupted=interrupted,
+                row_callback=note_completed_row,
             )
-            new_rows.extend(model_rows)
 
-    all_rows = prior_rows + new_rows
-    batch_state = rows_dry_run_state(all_rows)
-    if batch_state is not None and batch_state is not bool(args.dry_run):
-        raise RuntimeError("refusing to summarize rows whose dry_run tags do not match this invocation")
-    selected_ids = {task["id"] for task in tasks}
-    model_summaries: dict[str, Any] = {}
-    for triager_model in triager_models:
-        rows_for_model: list[dict[str, Any]] = []
-        seen_keys: set[tuple[bool, str, str, int, bool]] = set()
-        for row in all_rows:
-            key = resume_key(row)
-            if key[1] != triager_model or row.get("task_id") not in selected_ids or key in seen_keys:
-                continue
-            seen_keys.add(key)
-            rows_for_model.append(row)
-        model_summaries[triager_model] = summarize_rows(
-            rows_for_model,
-            triager_model=triager_model,
-            leaf_model=args.leaf_model,
-        )
-        model_summaries[triager_model]["tasks_selected"] = len(tasks)
-
-    summary = {
-        "suite_id": suite.get("suite_id"),
-        "suite_version": suite.get("version"),
-        "created_at": datetime.now(timezone.utc).isoformat().replace("+00:00", "Z"),
-        "dry_run": bool(args.dry_run),
-        "selection": {
-            "mode": "model_compare" if args.model_compare else ("tasks" if args.tasks else "all"),
-            "task_ids": [task["id"] for task in tasks],
-        },
-        "triager_models": triager_models,
-        "leaf_model": args.leaf_model,
-        "results_jsonl": str(out_path),
-        "summary_json": str(summary_path),
-        "work_root": str(work_root),
-        "store_dirs": {model: str(path) for model, path in store_dirs.items()},
-        "store_events_this_invocation": store_events,
-        "ledger": str(Path(args.ledger)),
-        "cap_usd": args.cap_usd,
-        "claude_ledger": str(Path(args.claude_ledger)),
-        "claude_cap_usd": args.claude_cap_usd,
-        "max_wall_s": args.max_wall_s,
-        "hard_max_wall_s": args.hard_max_wall_s,
-        "repeat": args.repeat,
-        "plan_reuse": not args.no_plan_reuse,
-        "baseline_commit": BASELINE_COMMIT,
-        "run_metadata": metadata,
-        "resume": bool(args.resume),
-        "rows_written_this_invocation": len(new_rows),
-        "runner_wall_s": round(time.perf_counter() - started, 3),
-        "seeded_stores": seed_info,
-        "models": model_summaries,
-    }
-    atomic_write_json(summary_path, summary)
-    return summary
+    return write_current_summary(complete=True)
 
 
 def parser() -> argparse.ArgumentParser:
@@ -2097,6 +2152,8 @@ def parser() -> argparse.ArgumentParser:
     ap.add_argument("--no-plan-reuse", action="store_true",
                     help="disable goal-level verified plan replay (default: enabled)")
     ap.add_argument("--out", default="", help="results JSONL path (default: <work>/results.jsonl)")
+    ap.add_argument("--summarize", default="", metavar="RESULTS_JSONL",
+                    help="rebuild the summary from an existing results JSONL without running tasks")
     ap.add_argument("--summary", default="", help="summary JSON path (default: <out stem>.summary.json)")
     ap.add_argument("--resume", action="store_true", help="resume only when all run metadata matches exactly")
     ap.add_argument("--dry-run", action="store_true", help="use a fake offline triage function; no network or model calls")
@@ -2120,7 +2177,11 @@ def parser() -> argparse.ArgumentParser:
 def main(argv: list[str] | None = None) -> dict[str, Any]:
     args = parser().parse_args(argv)
     try:
-        summary = run_evaluation(args)
+        if args.summarize:
+            summary = summarize_results_file(args.summarize, summary_path=args.summary or None,
+                                             suite_dir=args.suite_dir, lock_path=args.lock_path)
+        else:
+            summary = run_evaluation(args)
     except (ValueError, RuntimeError) as exc:
         print(f"run_triager_eval: error: {exc}", file=sys.stderr)
         raise SystemExit(2) from exc
