@@ -1,5 +1,8 @@
 import json
+import os
 import subprocess
+import sys
+import time
 from pathlib import Path
 
 import pytest
@@ -193,6 +196,7 @@ def test_devin_cli_isolation_atif_and_unverified_billing(monkeypatch):
     proc = made[0]
     argv = proc.argv
     assert argv[argv.index("--model") + 1] == "swe-2-1-medium"
+    assert argv[argv.index("--process-model") + 1] == "in-process"
     assert argv[argv.index("--permission-mode") + 1] == "auto"
     assert argv[argv.index("--respect-workspace-trust") + 1] == "false"
     assert Path(proc.kwargs["cwd"]).name == "empty-cwd"
@@ -201,7 +205,10 @@ def test_devin_cli_isolation_atif_and_unverified_billing(monkeypatch):
     assert "mcp__*" in proc.config["permissions"]["deny"]
     assert "Read(/**)" in proc.config["permissions"]["deny"]
     assert proc.config["subagents_enabled"] is False
-    assert "SYSTEM INSTRUCTIONS\nsystem text" in proc.prompt_text
+    assert proc.config["read_config_from"]["cloud"] is False
+    assert proc.config["auto_update"] is False and proc.config["otel"]["enabled"] is False
+    assert proc.prompt_text.startswith("/ask SYSTEM INSTRUCTIONS\nsystem text")
+    assert r.attempts == 1 and r.raw["process_model"] == "in-process" and r.raw["ask_mode"] is True
 
 
 def test_devin_atif_tool_call_fails_closed(monkeypatch):
@@ -364,6 +371,174 @@ def test_timeout_kills_process_and_raises_unavailable(monkeypatch):
     with pytest.raises(providers.ProviderUnavailable, match="timed out"):
         providers.complete("devin:swe-2-1-medium", "system", "user", timeout_s=0.01)
     assert made[0].killed
+
+
+def _ok_devin_export():
+    return {"schema_version": "ATIF-v1.7", "steps": [
+        {"step_id": 1, "source": "user", "message": "prompt"},
+        {"step_id": 2, "source": "agent", "message": '{"ok": true}', "tool_calls": []},
+    ], "final_metrics": {"total_steps": 2}}
+
+
+def test_devin_timeout_retries_once_inside_the_deadline(monkeypatch):
+    monkeypatch.setattr(providers.shutil, "which", lambda name: f"/fake/{name}")
+    monkeypatch.setattr(providers, "_kill_process_tree", lambda proc: proc.kill())
+    made = []
+
+    class FlakyProcess(_FakeProcess):
+        def communicate(self, input=None, timeout=None):
+            self.timeouts = getattr(self, "timeouts", []) + [timeout]
+            if self.index == 1:
+                raise subprocess.TimeoutExpired(self.argv, timeout)
+            Path(self.argv[self.argv.index("--export") + 1]).write_text(
+                json.dumps(_ok_devin_export()), encoding="utf-8")
+            return "", ""
+
+    def popen(argv, **kwargs):
+        proc = FlakyProcess(argv, **kwargs)
+        proc.index = len(made) + 1
+        made.append(proc)
+        return proc
+
+    monkeypatch.setattr(providers.subprocess, "Popen", popen)
+    r = providers.complete("devin:swe-2-1-medium", "system", "user", timeout_s=30)
+    assert r.json == {"ok": True} and r.attempts == 2
+    assert len(made) == 2 and made[0].killed
+    assert made[0].timeouts[0] == pytest.approx(30 * providers._DEVIN_FIRST_ATTEMPT_FRACTION)
+    assert made[1].timeouts[0] > made[0].timeouts[0] and made[1].timeouts[0] <= 30
+    assert [x["result"] for x in r.raw["attempts_meta"]] == ["timeout", "finished"]
+
+
+def test_devin_retried_attempt_is_still_atif_audited(monkeypatch):
+    monkeypatch.setattr(providers.shutil, "which", lambda name: f"/fake/{name}")
+    monkeypatch.setattr(providers, "_kill_process_tree", lambda proc: proc.kill())
+    export = _ok_devin_export()
+    export["steps"][1]["tool_calls"] = [{"function_name": "read", "arguments": {}}]
+    made = []
+
+    class FlakyProcess(_FakeProcess):
+        def communicate(self, input=None, timeout=None):
+            if len(made) == 1 and not self.killed:
+                raise subprocess.TimeoutExpired(self.argv, timeout)
+            Path(self.argv[self.argv.index("--export") + 1]).write_text(json.dumps(export), encoding="utf-8")
+            return '{"ok": true}', ""
+
+    def popen(argv, **kwargs):
+        proc = FlakyProcess(argv, **kwargs)
+        made.append(proc)
+        return proc
+
+    monkeypatch.setattr(providers.subprocess, "Popen", popen)
+    with pytest.raises(providers.ToolUseDetected, match="read") as raised:
+        providers.complete("devin:swe-2-1-medium", "system", "user", timeout_s=30)
+    assert len(made) == 2 and raised.value.attempts == 2
+
+
+def test_devin_timeout_does_not_retry_without_enough_deadline(monkeypatch):
+    monkeypatch.setattr(providers.shutil, "which", lambda name: f"/fake/{name}")
+    monkeypatch.setattr(providers, "_kill_process_tree", lambda proc: proc.kill())
+    made = []
+
+    class TimeoutProcess(_FakeProcess):
+        def communicate(self, input=None, timeout=None):
+            raise subprocess.TimeoutExpired(self.argv, timeout)
+
+    def popen(argv, **kwargs):
+        proc = TimeoutProcess(argv, **kwargs)
+        made.append(proc)
+        return proc
+
+    monkeypatch.setattr(providers.subprocess, "Popen", popen)
+    with pytest.raises(providers.ProviderUnavailable, match="timed out") as raised:
+        providers.complete("devin:swe-2-1-medium", "system", "user", timeout_s=5)
+    assert len(made) == 1 and raised.value.attempts == 1
+
+
+def test_devin_timeout_retries_at_most_once(monkeypatch):
+    monkeypatch.setattr(providers.shutil, "which", lambda name: f"/fake/{name}")
+    monkeypatch.setattr(providers, "_kill_process_tree", lambda proc: proc.kill())
+    made = []
+
+    class TimeoutProcess(_FakeProcess):
+        def communicate(self, input=None, timeout=None):
+            raise subprocess.TimeoutExpired(self.argv, timeout)
+
+    def popen(argv, **kwargs):
+        proc = TimeoutProcess(argv, **kwargs)
+        made.append(proc)
+        return proc
+
+    monkeypatch.setattr(providers.subprocess, "Popen", popen)
+    with pytest.raises(providers.ProviderUnavailable, match="timed out") as raised:
+        providers.complete("devin:swe-2-1-medium", "system", "user", timeout_s=30)
+    assert len(made) == 2 and raised.value.attempts == 2
+
+
+def test_devin_warm_flag_and_ask_opt_out_change_only_the_requested_knobs(monkeypatch):
+    monkeypatch.setattr(providers.shutil, "which", lambda name: f"/fake/{name}")
+    monkeypatch.setenv("ATLAS_DEVIN_WARM", "1")
+    monkeypatch.setenv("ATLAS_DEVIN_ASK", "0")
+    made = []
+
+    class DevinProcess(_FakeProcess):
+        def communicate(self, input=None, timeout=None):
+            Path(self.argv[self.argv.index("--export") + 1]).write_text(
+                json.dumps(_ok_devin_export()), encoding="utf-8")
+            self.prompt_text = Path(self.argv[self.argv.index("--prompt-file") + 1]).read_text(encoding="utf-8")
+            return "", ""
+
+    def popen(argv, **kwargs):
+        proc = DevinProcess(argv, **kwargs)
+        made.append(proc)
+        return proc
+
+    monkeypatch.setattr(providers.subprocess, "Popen", popen)
+    r = providers.complete("devin:swe-2-1-medium", "system", "user")
+    argv = made[0].argv
+    assert argv[argv.index("--process-model") + 1] == "daemon"
+    assert not made[0].prompt_text.startswith("/ask ")
+    assert r.raw["process_model"] == "daemon" and r.raw["ask_mode"] is False
+
+
+def _pid_running(pid: int) -> bool:
+    if os.name == "nt":
+        out = subprocess.run(["tasklist", "/FI", f"PID eq {pid}"], capture_output=True,
+                             text=True, check=False).stdout
+        return any(line.split()[1:2] == [str(pid)] for line in out.splitlines() if line.split())
+    try:
+        os.kill(pid, 0)
+    except ProcessLookupError:
+        return False
+    except PermissionError:
+        return True
+    return True
+
+
+def test_kill_process_tree_replies_no_live_children(tmp_path):
+    child_code = "import time; time.sleep(60)"
+    parent_code = (
+        "import subprocess,sys,time,pathlib;"
+        f"p=subprocess.Popen([sys.executable,'-c',{child_code!r}]);"
+        "pathlib.Path(sys.argv[1]).write_text(str(p.pid));time.sleep(60)"
+    )
+    kwargs = {"stdout": subprocess.DEVNULL, "stderr": subprocess.DEVNULL}
+    if os.name != "nt":
+        kwargs["start_new_session"] = True
+    parent = subprocess.Popen([sys.executable, "-c", parent_code, str(tmp_path / "child.pid")], **kwargs)
+    pid_file = tmp_path / "child.pid"
+    for _ in range(100):
+        if pid_file.exists():
+            break
+        time.sleep(0.02)
+    assert pid_file.exists()
+    child_pid = int(pid_file.read_text())
+    providers._kill_process_tree(parent)
+    parent.wait(timeout=5)
+    for _ in range(100):
+        if not _pid_running(child_pid):
+            break
+        time.sleep(0.02)
+    assert not _pid_running(child_pid)
 
 
 def test_claude_usage_limit_can_use_explicit_fallback(monkeypatch):

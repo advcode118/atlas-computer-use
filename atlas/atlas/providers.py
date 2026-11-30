@@ -33,6 +33,10 @@ class ToolUseDetected(ProviderUnavailable):
     """A CLI planner used or attempted a tool despite the no-tool boundary."""
 
 
+class _CliTimedOut(ProviderUnavailable):
+    """A subprocess hit its per-attempt timeout after the process had started."""
+
+
 @dataclass(frozen=True)
 class ModelSpec:
     provider: str
@@ -523,7 +527,7 @@ def _run_cli(argv: list[str], *, input_text: str | None = None, timeout_s: float
             proc.communicate(timeout=5)
         except subprocess.TimeoutExpired:
             pass
-        raise ProviderUnavailable(f"{label} timed out after {timeout_s:g}s") from e
+        raise _CliTimedOut(f"{label} timed out after {timeout_s:g}s") from e
     return proc.returncode or 0, stdout or "", stderr or "", time.perf_counter() - t0
 
 
@@ -892,7 +896,8 @@ _DEVIN_DISABLED_TOOLS = [
     "read", "edit", "write", "exec", "grep", "glob", "find_file_by_name", "webfetch", "web_search",
     "notebook_read", "notebook_edit", "todo_write", "skill", "ask_user_question", "run_subagent",
     "read_subagent", "mcp_list_servers", "mcp_list_tools", "mcp_call_tool", "mcp_read_resource",
-    "request_scope", "get_output", "kill_shell", "write_to_process",
+    "request_scope", "get_output", "kill_shell", "write_to_process", "browser_preview", "close_browser_preview",
+    "read_page_content",
 ]
 
 
@@ -901,6 +906,18 @@ def _devin_config() -> dict[str, Any]:
         "permission_mode": "auto",
         "disabled_tools": _DEVIN_DISABLED_TOOLS,
         "subagents_enabled": False,
+        "auto_update": False,
+        "show_hints": False,
+        "notify": "never",
+        "theme_mode": "nocolor",
+        "attribution": False,
+        "typewriter": False,
+        "disable_osc": True,
+        "include_gitignored_files": False,
+        "respect_gitignore": False,
+        "process_model": "in-process",
+        "agent": {"show_history_on_continue": False, "verbosity": 0},
+        "otel": {"enabled": False},
         "permissions": {
             "deny": _DEVIN_DISABLED_TOOLS + [
                 "mcp__*", "Read(/**)", "Read(**)", "Write(/**)", "Write(**)",
@@ -909,6 +926,7 @@ def _devin_config() -> dict[str, Any]:
         "read_config_from": {
             "agents_standard": False, "cursor": False, "windsurf": False, "claude": False,
             "copilot": False, "codex": False, "kiro": False, "opencode": False, "zed": False,
+            "cloud": False,
         },
     }
 
@@ -919,46 +937,112 @@ def _empty_child(root: Path) -> str:
     return str(work)
 
 
+_DEVIN_FIRST_ATTEMPT_FRACTION = 0.65
+_DEVIN_MIN_RETRY_REMAINING_S = 10.0
+
+
+def _devin_env_flag(name: str, default: bool = False) -> bool:
+    raw = os.environ.get(name)
+    if raw is None:
+        return default
+    return raw.strip().lower() in {"1", "true", "yes", "on"}
+
+
+def _devin_first_attempt_timeout(timeout_s: float) -> float:
+    first = timeout_s * _DEVIN_FIRST_ATTEMPT_FRACTION
+    if timeout_s - first < _DEVIN_MIN_RETRY_REMAINING_S:
+        return timeout_s
+    return max(0.001, first)
+
+
 def _complete_devin(spec: ModelSpec, system: str, prompt: str, json_schema: dict | None,
                     timeout_s: float) -> LLMResponse:
     model = _devin_model_id(spec)
     exe = _executable("devin")
     combined = _combined_prompt(system, prompt, json_schema)
+    ask_mode = _devin_env_flag("ATLAS_DEVIN_ASK", default=True)
+    if ask_mode:
+        combined = "/ask " + combined
+    warm = _devin_env_flag("ATLAS_DEVIN_WARM")
+    process_model = "daemon" if warm else "in-process"
+    started = time.perf_counter()
+    deadline = time.monotonic() + timeout_s
+    attempts = 0
+    attempt_log = []
     with _workdir("atlas-devin-") as td:
         root = Path(td)
         cwd = _empty_child(root)
         prompt_file = root / "prompt.txt"
-        export_file = root / "export.json"
         config_file = root / "config.json"
         prompt_file.write_text(combined, encoding="utf-8")
         config_file.write_text(json.dumps(_devin_config(), separators=(",", ":")), encoding="utf-8")
-        argv = [
-            exe, "--process-model", "in-process", "--model", model,
-            "--respect-workspace-trust", "false", "--verbosity", "0", "--permission-mode", "auto",
-            "--config", str(config_file), "--prompt-file", str(prompt_file), "--export", str(export_file), "--print",
-        ]
-        rc, stdout, stderr, dt = _run_cli(argv, timeout_s=timeout_s, cwd=cwd, env=_scrubbed_env(), label="devin CLI")
+        first_timeout = _devin_first_attempt_timeout(timeout_s)
+        rc = stdout = stderr = None
+        dt = 0.0
+        export_file = None
+        for attempt in (1, 2):
+            left = deadline - time.monotonic()
+            if left <= 0:
+                break
+            attempt_timeout = min(first_timeout if attempt == 1 else left, left)
+            export_file = root / f"export-{attempt}.json"
+            argv = [
+                exe, "--process-model", process_model, "--model", model,
+                "--respect-workspace-trust", "false", "--verbosity", "0", "--permission-mode", "auto",
+                "--config", str(config_file), "--prompt-file", str(prompt_file),
+                "--export", str(export_file), "--print",
+            ]
+            try:
+                rc, stdout, stderr, dt = _run_cli(argv, timeout_s=attempt_timeout, cwd=cwd,
+                                                  env=_scrubbed_env(), label="devin CLI")
+            except _CliTimedOut as e:
+                attempts = attempt
+                attempt_log.append({"attempt": attempt, "timeout_s": round(attempt_timeout, 3),
+                                    "result": "timeout"})
+                left = deadline - time.monotonic()
+                if attempt == 1 and left >= _DEVIN_MIN_RETRY_REMAINING_S:
+                    continue
+                elapsed = time.perf_counter() - started
+                error = ProviderUnavailable(
+                    f"devin CLI timed out after {elapsed:g}s across {attempts} attempt(s)"
+                )
+                error.attempts = attempts
+                raise error from e
+            attempts = attempt
+            attempt_log.append({"attempt": attempt, "timeout_s": round(attempt_timeout, 3),
+                                "elapsed_s": round(dt, 3), "result": "finished", "returncode": rc})
+            break
+        if attempts == 0 or rc is None or export_file is None:
+            error = ProviderUnavailable("devin CLI deadline reached before an attempt could finish")
+            error.attempts = attempts
+            raise error
         try:
-            export = json.loads(export_file.read_text(encoding="utf-8"))
-        except (OSError, json.JSONDecodeError) as e:
-            raise ToolUseDetected("devin CLI export was missing or unreadable; cannot prove no tool use") from e
-        if not isinstance(export, dict) or not isinstance(export.get("steps"), list):
-            raise ToolUseDetected("devin CLI export had no ATIF steps; cannot prove no tool use")
-        _assert_atif_tool_free(export)
-        if rc != 0:
-            raise _cli_error("devin", stderr or stdout, returncode=rc)
-        text = _devin_audited_answer(export).strip()
-        billing_mode = _subscription_billing_mode(export, "devin")
+            try:
+                export = json.loads(export_file.read_text(encoding="utf-8"))
+            except (OSError, json.JSONDecodeError) as e:
+                raise ToolUseDetected("devin CLI export was missing or unreadable; cannot prove no tool use") from e
+            if not isinstance(export, dict) or not isinstance(export.get("steps"), list):
+                raise ToolUseDetected("devin CLI export had no ATIF steps; cannot prove no tool use")
+            _assert_atif_tool_free(export)
+            if rc != 0:
+                raise _cli_error("devin", stderr or stdout, returncode=rc)
+            text = _devin_audited_answer(export).strip()
+            billing_mode = _subscription_billing_mode(export, "devin")
+        except Exception as e:
+            e.attempts = attempts
+            raise
         return LLMResponse(
             text=text,
             json=_extract_json(text),
             provider="devin",
             billing_mode=billing_mode,
             model=model,
-            latency_s=round(dt, 3),
+            latency_s=round(time.perf_counter() - started, 3),
             usd=_subscription_usd(billing_mode),
             tokens=_devin_export_tokens(export),
-            raw={"export": export, "stderr": stderr[-1000:]},
+            raw={"export": export, "stderr": stderr[-1000:], "attempts_meta": attempt_log,
+                 "ask_mode": ask_mode, "process_model": process_model},
+            attempts=attempts,
         )
 
 
