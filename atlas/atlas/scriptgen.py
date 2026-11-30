@@ -1988,12 +1988,10 @@ def _target_identity_path(value, res: dict, bindings: dict | None = None) -> str
     if isinstance(answer, (str, int, float)) and not isinstance(answer, bool):
         answer_text = str(answer)
         captured = res.get("final_row_texts")
-        if isinstance(captured, list) and captured:
-            units = [" ".join(str(row).split()) for row in captured if str(row).strip()]
-        else:
-            text = str(res.get("full_text") or res.get("final_text") or "")
-            units = [line.strip() for line in text.splitlines() if line.strip()]
-        # Captured element rows/lines only: a blank-line text block is not a result row and cannot prove identity.
+        units = ([" ".join(str(row).split()) for row in captured if str(row).strip()]
+                 if isinstance(captured, list) else [])
+        # Captured element rows/cards only: text lines and blank-line blocks are not result rows. If the
+        # browser did not capture the value and target in one row element, there is no zero-call row identity.
         for unit in units:
             if len(unit) <= 1000 and _target_text_reflected(answer_text, unit) and _target_text_reflected(value, unit):
                 return "row"

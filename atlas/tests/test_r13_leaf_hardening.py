@@ -137,7 +137,9 @@ def test_absent_constructed_query_key_has_no_mapping():
 
 
 def test_identity_requires_same_row_not_blank_line_block():
-    res = {"final_url": "https://shop.test/", "final_text": "Results for Alice\nBrian born 1980\n\nFooter", "answer": "Brian born 1980"}
+    res = {"final_url": "https://shop.test/", "final_primary_heading": "", "final_text": "Results for Alice\nBrian born 1980\n\nFooter", "answer": "Brian born 1980"}
+    assert scriptgen._target_identity_path("Alice", res) is None
+    res["final_text"] = "Alice Brian born 1980"  # even one text line is not a captured DOM row
     assert scriptgen._target_identity_path("Alice", res) is None
     res["final_row_texts"] = ["Alice Brian born 1980"]
     assert scriptgen._target_identity_path("Alice", res) == "row"
