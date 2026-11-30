@@ -235,3 +235,45 @@ def test_reporting_condition_does_not_exempt_a_later_commit_clause(text):
 def test_reporting_condition_with_a_negated_later_clause_is_not_a_commit():
     assert external_commit_intent("Check if the form is complete and if so do not submit it") is None
     assert external_commit_intent("Check whether I can submit the application") is None
+
+
+@pytest.mark.parametrize("text", [
+    "Check if the application is ready and if so submit",
+    "If the draft is ready then send",
+    "Review the post and publish",
+    "When the comment is approved, post",
+    "If everything matches, pay",
+    "Once the price is right, buy",
+    "If the cart is correct, order",
+    "If a slot is free, book",
+    "If the comment is spam, delete",
+    "If the details match, confirm",
+    "submit.",
+    "then send",
+    "and publish",
+    "submit and notify the team",
+    "confirm and place the order",
+])
+def test_implicit_object_imperative_is_an_external_commit(text):
+    assert external_commit_intent(text) is not None, text
+    assert classify_effect(text, "read_only") == "external_commit"
+    assert classify_effect(text, "session_write") == "external_commit"
+
+
+@pytest.mark.parametrize("text", [
+    "Should I submit?",
+    "what happens if I submit",
+    "Do not submit",
+    "If it is ready, don't send",
+    "the submit button is grey",
+    "a send receipt is optional",
+    "Check whether it was submitted",
+    "report if the form has been sent",
+    "Tell me whether the post was published",
+    "Please describe how to submit",
+    "You can pay now",
+    "I want to delete it later",
+])
+def test_implicit_object_non_imperative_wording_is_not_a_commit(text):
+    assert external_commit_intent(text) is None, text
+    assert classify_effect(text, "read_only") == "read_only"

@@ -81,6 +81,20 @@ _HYPOTHETICAL_RE = re.compile(
     r"(?:would|could|might|should)\s+(?:it|i|we|they|one|someone|that|this))\b",
     re.I,
 )
+_IMPLICIT_COMMIT_VERB_RE = re.compile(
+    r"\b(?:submit|send|publish|post|pay|buy|order|book|delete|confirm)\b",
+    re.I,
+)
+_IMPLICIT_COMMIT_SUFFIX_RE = re.compile(
+    r"\s*(?:$|[.!?;:,\n]|\s+(?:and|then|but|or)\b)",
+    re.I,
+)
+_IMPLICIT_IMPERATIVE_PREFIX_RE = re.compile(
+    r"(?:^|[.!?;:,\n]|\b(?:and|then|but|or|so)\b)\s*"
+    r"(?:(?:please|kindly|now|also|just|go\s+and|(?:could|can|would|will)\s+you)\s+)*"
+    r"(?:(?:if\s+so|then)\s+)*$",
+    re.I,
+)
 # A sentence ending in "?" is a question unless it is a polite request addressed to the agent.
 _POLITE_REQUEST_RE = re.compile(r"^\W*(?:please\s+)?(?:could|can|would|will)\s+you\b", re.I)
 
@@ -130,6 +144,16 @@ def _question(text: str, start: int) -> bool:
     return not _POLITE_REQUEST_RE.search(text[sentence_start:end.end()])
 
 
+def _implicit_commit_matches(text: str) -> list[re.Match[str]]:
+    matches = []
+    for m in _IMPLICIT_COMMIT_VERB_RE.finditer(text):
+        if not _IMPLICIT_COMMIT_SUFFIX_RE.match(text, m.end()):
+            continue
+        if _IMPLICIT_IMPERATIVE_PREFIX_RE.search(text[:m.start()]):
+            matches.append(m)
+    return matches
+
+
 def external_commit_intent(text: str | None) -> str | None:
     """Return the unnegated irreversible-commit phrase in *text*, or None.
 
@@ -139,13 +163,16 @@ def external_commit_intent(text: str | None) -> str | None:
     """
     if not text:
         return None
+    matches = []
     for pattern in _COMMIT_PATTERNS:
-        for m in re.finditer(pattern, text, re.I):
-            start = m.start()
-            if _cost_of_acquisition(text, start) or _hypothetical(text, start) or _question(text, start):
-                continue
-            if not _negated(text, start):
-                return m.group(0).strip()
+        matches.extend(re.finditer(pattern, text, re.I))
+    matches.extend(_implicit_commit_matches(text))
+    for m in matches:
+        start = m.start()
+        if _cost_of_acquisition(text, start) or _hypothetical(text, start) or _question(text, start):
+            continue
+        if not _negated(text, start):
+            return m.group(0).strip()
     return None
 
 
