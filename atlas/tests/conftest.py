@@ -23,3 +23,6 @@ def _isolated_atlas_store(tmp_path, monkeypatch):
     from atlas import store
     monkeypatch.setattr(store, "DB", tmp_path / "atlas.db")
     monkeypatch.setattr(store, "DB_URL", None)
+    # Map exports too: a test that saves a map must never write into the repo's tracked atlas/maps/.
+    monkeypatch.setattr(store, "EXPORT", tmp_path / "maps")
+    monkeypatch.setattr(store, "EXPORT_PRIVATE", tmp_path / "maps_private")
