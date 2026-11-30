@@ -496,6 +496,74 @@ def validate_param_name(name: Any) -> bool:
     return isinstance(name, str) and bool(_PARAM_NAME_RE.fullmatch(name))
 
 
+def align_declared_params(slot_donors: dict[str, Any], declared: dict[str, Any]) -> tuple[dict[str, str] | None, dict[str, Any], str | None]:
+    """Map create_action-declared names onto stored slot names by exact donor value.
+
+    Returns ``(aliases, fixed_constants, error)`` where aliases are planner-name -> stored-slot.
+    Slots not claimed by declared planner params are constants for this created action.  Any missing,
+    duplicate or contested value match is ambiguous: callers must keep the action donor-value-only.
+    """
+    slots = {str(name): value for name, value in (slot_donors or {}).items()}
+    params = {str(name): str(value) for name, value in (declared or {}).items()}
+    aliases: dict[str, str] = {}
+    used: dict[str, str] = {}
+    problems: list[str] = []
+    for planner_name, value in sorted(params.items()):
+        matches = sorted(slot for slot, donor in slots.items() if str(donor) == value)
+        if len(matches) != 1:
+            problems.append(
+                f"{planner_name!r} matches {len(matches)} stored slot(s) for value {value!r}"
+            )
+            continue
+        slot = matches[0]
+        if slot in used and used[slot] != planner_name:
+            problems.append(f"value for {planner_name!r} is contested with {used[slot]!r} at slot {slot!r}")
+            continue
+        aliases[planner_name] = slot
+        used[slot] = planner_name
+    if len(aliases) != len(params) or problems:
+        detail = "; ".join(problems) or "declared params do not cover distinct stored slot donor values"
+        return None, {}, "ambiguous planner-param-to-shape-slot mapping: " + detail
+    fixed = {slot: donor for slot, donor in slots.items() if slot not in used}
+    return aliases, fixed, None
+
+
+def apply_param_aliases(signature: dict[str, Any], aliases: dict[str, str] | None,
+                        fixed_constants: dict[str, Any] | None, *, error: str | None = None) -> dict[str, Any]:
+    """Return a signature callable under planner-declared aliases, or donor-only when ambiguous."""
+    out = json.loads(json.dumps(signature, ensure_ascii=False, default=str))
+    canonical_params = dict(out.get("params") or {})
+    out["shape_example_params"] = dict(out.get("example_params") or {})
+    if error:
+        out["donor_value_only"] = True
+        out["param_alias_error"] = error
+        for detail in canonical_params.values():
+            if isinstance(detail, dict):
+                detail["parameterisable"] = False
+                detail["fixed_reason"] = error
+        return out
+    aliases = {str(k): str(v) for k, v in (aliases or {}).items()}
+    fixed_constants = {str(k): v for k, v in (fixed_constants or {}).items()}
+    aliased_params: dict[str, Any] = {}
+    example_params: dict[str, Any] = {}
+    for planner_name, slot in sorted(aliases.items()):
+        detail = canonical_params.get(slot)
+        if not isinstance(detail, dict):
+            continue
+        copied = dict(detail)
+        copied["canonical_param"] = slot
+        aliased_params[planner_name] = copied
+        example_params[planner_name] = copied.get("example")
+    out["params"] = aliased_params
+    out["param_names"] = sorted(aliased_params)
+    out["example_params"] = example_params
+    out["param_aliases"] = aliases
+    out["fixed_params"] = fixed_constants
+    if fixed_constants:
+        out["fixed_constant_params"] = sorted(fixed_constants)
+    return out
+
+
 def validate_params(signature: dict[str, Any], params: dict[str, Any]) -> tuple[dict[str, str] | None, str | None]:
     """Require exactly the shape's variable slots and normalize scalar values for script params."""
     expected = sorted((signature.get("params") or {}).keys())
@@ -513,6 +581,7 @@ def validate_params(signature: dict[str, Any], params: dict[str, Any]) -> tuple[
                       + ", ".join(expected))
     out: dict[str, str] = {}
     details = signature.get("params") or {}
+    aliases = signature.get("param_aliases") if isinstance(signature.get("param_aliases"), dict) else {}
     for name in expected:
         value = params.get(name)
         if value is None or isinstance(value, (bool, dict, list, tuple, set)):
@@ -525,7 +594,8 @@ def validate_params(signature: dict[str, Any], params: dict[str, Any]) -> tuple[
         if detail.get("parameterisable") is False and text != donor:
             reason = detail.get("fixed_reason") or "its donor position is ambiguous"
             return None, f"param {name!r} is not parameterisable ({reason}); use the donor value {donor!r}"
-        out[name] = text
+        canonical = str(aliases.get(name) or name)
+        out[canonical] = text
     return out, None
 
 

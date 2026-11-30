@@ -373,3 +373,124 @@ def test_leaf_identity_evidence_is_trusted_and_explicit_negative_does_not_fall_b
     fallback = receipt(spec, {"heading": "chair"})
     fallback.evidence = {}
     assert TriagerEngine._param_value_reflected("chair", fallback, "item") is True
+
+
+def seed_created_shape(spec, tmp_path, slots):
+    script = tmp_path / ("created_" + spec.id.replace("-", "_") + ".py")
+    script.write_text("def run(page, params):\n    return params\n", encoding="utf-8")
+    contract = {"task_kind": spec.task_kind, "effect_class": spec.effect_class, "start_url": spec.start_url}
+    key = store.save_shape(spec.site, "read PEP {pep} metadata", None, slots, str(script),
+                           {"kind": "str"}, spec.task, step_contract=contract)
+    store.index_task(spec.site, spec.task, key, dict(slots), {"kind": "str", "_start_url": spec.start_url})
+    return key
+
+
+def test_create_action_aliases_planner_param_by_value_and_later_call_binds_canonical_slot(isolated_store, tmp_path):
+    registry = FakeRegistry()
+    slots = {"pep": "8", "created_header": "Created", "author_header": "Author"}
+    created_keys = []
+    forced_seen = []
+
+    def solve(spec, model, **kw):
+        if spec.id == "make":
+            created_keys.append(seed_created_shape(spec, tmp_path, slots))
+            return receipt(spec, "created", calls=1.0)
+        forced_seen.append(getattr(spec, "forced_params", None))
+        return receipt(spec, "pep answer", tier="shape", calls=0.0)
+
+    def complete(model, system, prompt, json_schema=None, timeout_s=180):
+        if not created_keys:
+            response = {"actions": [
+                {"type": "create_action", "id": "make", "site": "pep.test", "start_url": "http://pep.test/8",
+                 "task": "read PEP 8 metadata", "task_kind": "extract_value", "params": {"pep_number": "8"}},
+            ]}
+        else:
+            aid = actions_api.action_id_for("pep.test", created_keys[0])
+            response = {"actions": [
+                {"type": "call_action", "id": "read", "action_id": aid, "params": {"pep_number": "8"},
+                 "depends_on": ["make"]},
+                {"type": "finish", "id": "done", "result": {"answer": "@read.output"},
+                 "depends_on": ["read"], "sources": ["read"]},
+            ]}
+        return {"json": response, "text": "", "usd": 0.0, "latency_s": 0.0, "attempts": 1}
+
+    from atlas.triager.engine import TriagerEngine
+    from atlas.triager.models import GoalSpec
+    engine = TriagerEngine(complete=complete, solve_step=solve, registry=registry)
+    result = engine.run(GoalSpec("create and call a PEP metadata action"))
+    assert result.status == "completed", result.reason
+    sig = engine.values["make"]["action"]["signature"]
+    assert sig["param_aliases"] == {"pep_number": "pep"}
+    assert sig["param_names"] == ["pep_number"]
+    assert sig["fixed_params"] == {"created_header": "Created", "author_header": "Author"}
+    assert forced_seen == [{"pep": "8", "created_header": "Created", "author_header": "Author"}]
+    assert result.result == {"answer": "pep answer"}
+
+
+def test_create_action_ambiguous_value_mapping_stays_donor_value_only_and_records_why(isolated_store, tmp_path):
+    registry = FakeRegistry()
+    slots = {"pep": "8", "alternate_pep": "8", "created_header": "Created"}
+
+    def solve(spec, model, **kw):
+        seed_created_shape(spec, tmp_path, slots)
+        return receipt(spec, "created", calls=1.0)
+
+    create = {"actions": [
+        {"type": "create_action", "id": "make", "site": "pep.test", "start_url": "http://pep.test/8",
+         "task": "read PEP 8 metadata", "task_kind": "extract_value", "params": {"pep_number": "8"}},
+        {"type": "finish", "id": "done", "result": {"answer": "@make.output"}, "depends_on": ["make"], "sources": ["make"]},
+    ]}
+    from atlas.triager.engine import TriagerEngine
+    from atlas.triager.models import GoalSpec
+    engine = TriagerEngine(complete=planner([create]), solve_step=solve, registry=registry)
+    result = engine.run(GoalSpec("create an ambiguous PEP action"))
+    assert result.status == "completed", result.reason
+    sig = engine.values["make"]["action"]["signature"]
+    assert sig["donor_value_only"] is True
+    assert "ambiguous planner-param-to-shape-slot mapping" in sig["param_alias_error"]
+    assert "param_aliases" not in sig
+    assert all(not detail["parameterisable"] for detail in sig["params"].values())
+    params, error = actions_api.validate_params(sig, {"pep": "9", "alternate_pep": "8", "created_header": "Created"})
+    assert params is None and "not parameterisable" in error
+
+
+def test_create_action_alias_mapping_is_carried_into_cached_plan_replay(isolated_store, tmp_path):
+    registry = FakeRegistry()
+    slots = {"pep": "8", "created_header": "Created", "author_header": "Author"}
+    forced_seen = []
+
+    def solve(spec, model, **kw):
+        forced = getattr(spec, "forced_params", None)
+        if not forced and not store.shapes_for(spec.site):
+            seed_created_shape(spec, tmp_path, slots)
+        if forced:
+            forced_seen.append(dict(forced))
+        return receipt(spec, "created", calls=0.0)
+
+    goal = "make a reusable aliased PEP action and report it"
+    create = {"actions": [
+        {"type": "create_action", "id": "make", "site": "pep.test", "start_url": "http://pep.test/8",
+         "task": "read PEP 8 metadata", "task_kind": "extract_value", "params": {"pep_number": "8"}},
+        {"type": "finish", "id": "done", "result": {"answer": "@make.output"}, "depends_on": ["make"], "sources": ["make"]},
+    ]}
+    from atlas.triager.engine import TriagerEngine
+    from atlas.triager.models import GoalSpec
+    engine = TriagerEngine(complete=planner([create]), solve_step=solve, registry=registry)
+    first = engine.run(GoalSpec(goal))
+    assert first.status == "completed", first.reason
+    files = list((isolated_store / "plans").glob("*.json"))
+    assert len(files) == 1
+    payload = json.loads(files[0].read_text(encoding="utf-8"))
+    stored = next(action for action in payload["actions"] if action["type"] == "call_action")
+    assert stored["params"] == {"pep_number": "8"}
+    assert stored["param_aliases"] == {"pep_number": "pep"}
+    assert stored["fixed_params"] == {"created_header": "Created", "author_header": "Author"}
+
+    def forbidden_planner(*args, **kwargs):
+        raise AssertionError("warm aliased create-action chain must replay without planner calls")
+
+    forced_seen.clear()
+    second = triage(goal, complete=forbidden_planner, solve_step=solve, registry=registry)
+    assert second.status == "completed", second.reason
+    assert second.metadata["plan_reuse"] == "hit"
+    assert forced_seen == [{"pep": "8", "created_header": "Created", "author_header": "Author"}]

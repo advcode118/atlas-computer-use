@@ -1,5 +1,7 @@
 """Offline tests for goal-level plan reuse and round-7 safety fixes."""
 
+import threading
+import time
 from pathlib import Path
 
 import pytest
@@ -395,3 +397,93 @@ def test_runner_summary_counts_plan_reuse():
     assert stats["plan_reuse_counts"] == {"hit": 1, "miss": 1, "fallback": 1, "disabled": 0, "interrupted": 0, "unknown": 0}
     row = {"dry_run": True, "triager_model": "m", "task_id": "t", "pass_index": 0, "plan_reuse": True}
     assert runner.resume_key(row) != runner.resume_key({**row, "plan_reuse": False})
+
+
+
+def test_passive_tracker_posts_and_browser_storage_do_not_block_plan_save_or_replay(isolated_store):
+    def solve(spec, model, **kw):
+        out = make_receipt(spec, "answer")
+        out.evidence = {"requests": [
+            {"method": "POST", "url": "https://app.termly.io/api/v1/snippets/websites/abc/statistics"},
+            {"method": "POST", "url": "https://pagead2.googlesyndication.com/ccm/collect?x=1"},
+            {"method": "POST", "url": "https://one.test/form", "kind": "form_navigation"},
+        ]}
+        out.side_effects = [
+            {"kind": "http_write", "method": "POST", "url": "https://app.termly.io/api/v1/snippets/websites/abc/statistics"},
+            {"kind": "cookie_write", "name": "termly"},
+            {"kind": "storage_write", "area": "localStorage", "key": "consent"},
+        ]
+        return out
+
+    first = triage("get passive answer", complete=planner([read_plan()]), solve_step=solve)
+    assert first.status == "completed"
+    assert first.metadata["plan_save"] == "saved"
+    assert cache_files(isolated_store)
+
+    def forbidden_planner(*args, **kwargs):
+        raise AssertionError("planner must not be called on a passive-receipt plan hit")
+
+    second = triage("get passive answer", complete=forbidden_planner, solve_step=solve)
+    assert second.status == "completed", second.reason
+    assert second.metadata["plan_reuse"] == "hit"
+
+
+def test_same_site_json_write_still_prevents_plan_save(isolated_store):
+    def solve(spec, model, **kw):
+        out = make_receipt(spec, "answer")
+        out.evidence = {"requests": [
+            {"method": "POST", "url": "http://one.test/api/items", "kind": "xhr"},
+        ]}
+        return out
+
+    result = triage("get write-guard answer", complete=planner([read_plan()]), solve_step=solve)
+    assert result.status == "completed"
+    assert result.metadata["plan_save"].startswith("ineligible:receipt_write_or_audit_unsafe")
+    assert cache_files(isolated_store) == []
+
+
+def test_replay_runs_independent_same_host_leaves_in_parallel_and_dependent_leaf_waits(isolated_store):
+    plan = {"actions": [
+        {"type": "run_step", "id": "a", "task": "read a", "site": "one.test", "start_url": "http://one.test/a"},
+        {"type": "run_step", "id": "b", "task": "read b", "site": "one.test", "start_url": "http://one.test/b"},
+        {"type": "run_step", "id": "dep", "task": "read dependent", "site": "one.test",
+         "start_url": "http://one.test/dep", "depends_on": ["a", "b"]},
+        {"type": "finish", "id": "done", "result": {"answer": "@dep.output"},
+         "depends_on": ["dep"], "sources": ["a", "b", "dep"]},
+    ]}
+    events = {}
+    lock = threading.Lock()
+
+    def solve(spec, model, **kw):
+        with lock:
+            events[spec.id] = {"start": time.perf_counter(), "task": spec.task}
+        time.sleep(0.12)
+        with lock:
+            events[spec.id]["end"] = time.perf_counter()
+        if "dependent" in spec.task:
+            return make_receipt(spec, "depout")
+        return make_receipt(spec, "aval" if "read a" in spec.task else "bval")
+
+    first = triage("parallel replay goal", complete=planner([plan]), solve_step=solve, max_parallel=3)
+    assert first.status == "completed", first.reason
+    assert first.metadata["plan_save"] == "saved"
+    events.clear()
+
+    def forbidden_planner(*args, **kwargs):
+        raise AssertionError("planner must not be called on a replay hit")
+
+    second = triage("parallel replay goal", complete=forbidden_planner, solve_step=solve, max_parallel=3)
+    assert second.status == "completed", second.reason
+    assert second.metadata["plan_reuse"] == "hit"
+    by_task = {}
+    for event in events.values():
+        if event["task"] == "read a":
+            by_task["a"] = event
+        elif event["task"] == "read b":
+            by_task["b"] = event
+        elif event["task"] == "read dependent":
+            by_task["dep"] = event
+    assert set(by_task) == {"a", "b", "dep"}
+    overlap = min(by_task["a"]["end"], by_task["b"]["end"]) - max(by_task["a"]["start"], by_task["b"]["start"])
+    assert overlap > 0.05
+    assert by_task["dep"]["start"] >= max(by_task["a"]["end"], by_task["b"]["end"]) - 0.01

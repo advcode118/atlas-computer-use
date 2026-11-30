@@ -288,8 +288,7 @@ def observed_side_effects(res: dict | None) -> list[dict]:
         if method is None or url is None:
             continue
         method_text = str(method).upper()
-        if (method_text not in _READ_METHODS and not request_is_telemetry(req)
-                and not request_is_form_navigation(req)):
+        if method_text not in _READ_METHODS and request_is_write_for_read_only(req, res.get("final_url")):
             out.append({"kind": "http_write", "method": method_text, "url": str(url)})
     for mutation in res.get("mutations") or []:
         if isinstance(mutation, dict):
@@ -2177,6 +2176,101 @@ def request_is_telemetry(req: Any) -> bool:
 def request_is_form_navigation(req: Any) -> bool:
     """A runtime-classified benign POST form navigation: a reversible read, never an external write."""
     return request_kind(req) == "form_navigation"
+
+
+def request_is_session_operation(req: Any) -> bool:
+    """A runtime-classified reversible browser-session operation, never a site content write."""
+    return request_kind(req) == "session_operation"
+
+
+def request_is_passive_classification(req: Any) -> bool:
+    """Positive capture classifications that are not writes for read-only evidence eligibility."""
+    return request_is_telemetry(req) or request_is_form_navigation(req) or request_is_session_operation(req)
+
+
+_PASSIVE_TRACKER_ENDPOINTS = (
+    ("termly.io", r"(?:^|/)api/v\d+/snippets/websites/[^/?#]+/statistics(?:[/?#]|$)|(?:^|/)(?:collect|consent|track)(?:[/?#]|$)"),
+    ("googlesyndication.com", r"(?:^|/)(?:ccm/collect|pagead/|collect)(?:[/?#]|$)"),
+    ("google-analytics.com", r"(?:^|/)(?:g/collect|mp/collect|collect)(?:[/?#]|$)"),
+    ("googletagmanager.com", r"(?:^|/)collect(?:[/?#]|$)"),
+    ("doubleclick.net", r"(?:^|/)(?:activity|collect|pixel)(?:[/?#]|$)"),
+    ("facebook.net", r"(?:^|/)tr(?:[/?#]|$)"),
+    ("clarity.ms", r"(?:^|/)collect(?:[/?#]|$)"),
+    ("hotjar.com", r"(?:^|/)(?:collect|api/v\d+/client)(?:[/?#]|$)"),
+    ("mixpanel.com", r"(?:^|/)(?:track|engage)(?:[/?#]|$)"),
+    ("segment.io", r"(?:^|/)v\d+/(?:track|page|screen)(?:[/?#]|$)"),
+    ("sentry.io", r"(?:^|/)api/\d+/envelope(?:[/?#]|$)"),
+)
+
+
+def _host_is_or_under(host: str, suffix: str) -> bool:
+    host = str(host or "").strip().rstrip(".").casefold()
+    suffix = str(suffix or "").strip().rstrip(".").casefold()
+    return bool(host and suffix) and (host == suffix or host.endswith("." + suffix))
+
+
+def _url_or_site_parts(value: Any):
+    text = str(value or "").strip()
+    if not text:
+        return None
+    if "://" not in text:
+        text = "https://" + text.split("#", 1)[0]
+    try:
+        parts = urlsplit(text)
+    except ValueError:
+        return None
+    if parts.scheme not in ("http", "https") or not parts.netloc:
+        return None
+    return parts
+
+
+def request_is_passive_third_party_tracker(req: Any, page_or_site: Any = None) -> bool:
+    """A positively identified passive consent/ad/analytics POST outside the target site.
+
+    This is intentionally narrower than "third-party POST": both the host and the endpoint shape
+    must identify a tracker/consent beacon, the request must be outside the page's site, and the
+    capture must not say it carries a task slot value. Unknown or unclassified writes stay writes.
+    """
+    method = url = None
+    if isinstance(req, dict):
+        method, url = req.get("method"), req.get("url")
+    elif isinstance(req, (list, tuple)) and len(req) >= 2:
+        method, url = req[0], req[1]
+    if method is None or url is None or str(method).upper() in _READ_METHODS:
+        return False
+    if isinstance(req, dict) and bool(req.get("sends_slot") or req.get("slot") or req.get("carries_slot")):
+        return False
+    if isinstance(req, (list, tuple)) and len(req) >= 4 and bool(req[3]):
+        return False
+    try:
+        target = urlsplit(str(url))
+    except ValueError:
+        return False
+    if target.scheme not in ("http", "https") or not target.netloc:
+        return False
+    page = _url_or_site_parts(page_or_site)
+    if page is None or _host_key(target.netloc) == _host_key(page.netloc):
+        return False
+    target_host = _host_key(target.netloc)[0]
+    path = str(target.path or "/").casefold()
+    for suffix, pattern in _PASSIVE_TRACKER_ENDPOINTS:
+        if _host_is_or_under(target_host, suffix) and re.search(pattern, path, re.I):
+            return True
+    return False
+
+
+def request_is_write_for_read_only(req: Any, page_or_site: Any = None) -> bool:
+    """Whether one captured non-read request is a write for read-only plan eligibility."""
+    method = None
+    if isinstance(req, dict):
+        method = req.get("method")
+    elif isinstance(req, (list, tuple)) and req:
+        method = req[0]
+    if method is None or str(method).upper() in _READ_METHODS:
+        return False
+    if request_is_passive_classification(req):
+        return False
+    return not request_is_passive_third_party_tracker(req, page_or_site)
 
 
 def _normalised_requests(raw_log: Any) -> list[dict[str, str]]:

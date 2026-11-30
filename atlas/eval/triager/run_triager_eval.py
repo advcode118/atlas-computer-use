@@ -1111,6 +1111,7 @@ def make_row(
         "leaf_model": leaf_model,
         "dry_run": dry_run,
         "plan_reuse": bool(plan_reuse),
+        "plan_save": result_metadata.get("plan_save"),
         "status": status,
         "passed": bool(grade.get("passed")) and not workers_outlived and not provider_unavailable and not budget_stop,
         "harness_error": (
@@ -1726,7 +1727,7 @@ def execute_model_run(
                 row_callback(row)
             print(
                 f"{triager_model} {task['id']} pass {pass_index}: {'PASS' if row['passed'] else 'FAIL'} "
-                f"({row['wall_s']:.3f}s)",
+                f"({row['wall_s']:.3f}s) plan_save={row.get('plan_save') or '-'}",
                 file=sys.stderr,
                 flush=True,
             )
