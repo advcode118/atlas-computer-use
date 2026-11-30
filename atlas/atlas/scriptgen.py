@@ -906,6 +906,21 @@ def _grounded(v: str, res: dict, page: str, dl: set[str]) -> bool:
     return grounded
 
 
+def _restore_exact_json_scalar(res: dict) -> None:
+    """Undo display-oriented edge-whitespace cleanup only when the raw scalar is exact JSON evidence."""
+    raw = res.get("_raw_answer")
+    if not isinstance(raw, str) or raw == res.get("answer"):
+        return
+    row = contract.network_json_grounding(raw, res.get("network_json"), res.get("final_url"))
+    if isinstance(row, dict) and row.get("value") == raw:
+        res["answer"] = raw
+
+
+def _answer_has_exact_json_provenance(res: dict, value) -> bool:
+    return any(isinstance(row, dict) and row.get("context") == "answer" and row.get("value") == value
+               for row in (res.get("json_exact_matches") or []))
+
+
 def grounding(res: dict, site: str, spec: contract.StepSpec | None = None) -> str | None:
     """Code checks that need no model. Returns a failure reason or None.
     A single answer must be verbatim on the final page (or be its title, a link href, or a value Atlas measured
@@ -916,15 +931,20 @@ def grounding(res: dict, site: str, spec: contract.StepSpec | None = None) -> st
     res.pop("json_exact_matches", None)
     if res.get("error"):
         return f"script error: {res['error']}"
+    _restore_exact_json_scalar(res)
     ans = res.get("answer")
     if spec is not None and spec.task_kind == "extract_records" and not isinstance(ans, list):
         return "extract_records task must return a list of record dicts, got " + type(ans).__name__
     if spec is not None and spec.task_kind == "extract_value" and isinstance(ans, list):
         return "extract_value task must return a single value, not list"
+    verified_absence = bool(
+        isinstance(ans, list) and not ans and spec is not None and spec.task_kind == "extract_records"
+        and contract.schema_allows_empty_records(spec.output_schema)
+        and contract.zero_results_evidence(page_text(res)))
     if isinstance(ans, list):
         if spec is not None and spec.task_kind != "extract_records":
             return "list answer does not match the step contract task_kind"
-        if not ans:
+        if not ans and not verified_absence:
             return "empty answer"
     elif isinstance(ans, dict):
         if not ans or len(ans) > MAX_FIELDS:
@@ -980,6 +1000,9 @@ def grounding(res: dict, site: str, spec: contract.StepSpec | None = None) -> st
             res["json_exact_matches"] = list(json_matches)
 
     if isinstance(ans, list):
+        if verified_absence:
+            remember_notes()
+            return postcondition_error()
         why = contract.validate_records_grounding(
             ans, page_text(res), res.get("final_links"), res.get("final_title") or "", dl, quotes,
             schema=schema, page_url=res.get("final_url"), attribute_values=res.get("final_attributes"),
@@ -1039,7 +1062,7 @@ def grounding(res: dict, site: str, spec: contract.StepSpec | None = None) -> st
 
 def _field_label_present(key: str, line: str) -> bool:
     label = re.escape(" ".join(str(key or "").replace("_", " ").split()))
-    return bool(label and re.search(rf"(?<![\w']){label}(?![\w'])\s*(?:[:\-–—]|\bis\b|\s+)",
+    return bool(label and re.search(rf"(?<![\w']){label}(?![\w'])\s*(?:[:\-–—]|\bis\b|\s+|$)",
                                     " ".join(str(line or "").split()), re.I))
 
 
@@ -1108,6 +1131,8 @@ def apply_quote(res: dict, vj: dict, schema: dict | None = None) -> str | None:
             contract.coerce_records_schema_types(res["answer"], schema)
             return contract.validate_output_contract(res["answer"], schema)
         return None
+    if _answer_has_exact_json_provenance(res, ans):
+        return None  # exact JSON whitespace/case is data; a display-trimmed verifier span must not rewrite it
     span = vj.get("answer_span")
     span = span.strip() if isinstance(span, str) else ""
     page, dl = page_text(res), download_values(res)
@@ -1566,7 +1591,8 @@ def _primary_heading(res: dict) -> str:
 
 def _search_results_heading(text: str) -> bool:
     """A results-page heading is a query echo, not independent target identity."""
-    return bool(re.search(r"\bsearch results?\b", str(text or ""), re.I))
+    return bool(re.search(r"\b(?:search results?|results?|matches|listings)\s+(?:for|of)\b|\bsearch results?\b",
+                          str(text or ""), re.I))
 
 
 def _main_target_text(res: dict) -> str:
@@ -1725,6 +1751,18 @@ def _form_transform(value, form: str | None) -> str:
     return _slot_form_variants(value).get(form or "raw", str(value or ""))
 
 
+def _url_insertion_context(prefix: str) -> str | None:
+    """Component suggested by the literal immediately before a slot insertion in URL construction."""
+    text = str(prefix or "")
+    qpos = max(text.rfind("?"), text.rfind("&"))
+    slash = text.rfind("/")
+    if qpos > slash:
+        return "query"
+    if slash >= 0:
+        return "path"
+    return None
+
+
 def infer_url_slot_map(code: str, slots: dict, donor_url: str | None) -> dict:
     """Infer URL slot relationships when the writer observably used a slot to construct/follow the URL.
 
@@ -1757,6 +1795,7 @@ def infer_url_slot_map(code: str, slots: dict, donor_url: str | None) -> dict:
                 derived.add(m.group(1))
         urlish = False
         explicit_query_names = []
+        explicit_path = False
         used_lines = []
         for pos in direct_uses:
             line_start = source.rfind("\n", 0, pos) + 1
@@ -1766,14 +1805,30 @@ def infer_url_slot_map(code: str, slots: dict, donor_url: str | None) -> dict:
             if ("http" in line or "url" in line.casefold() or "goto" in line or "?" in line
                     or ("+" in line and "/" in line) or ("{" in line and "}" in line and "/" in line)):
                 urlish = True
-                used_lines.append(line[:max(0, pos - line_start)])
+                before = line[:max(0, pos - line_start)]
+                used_lines.append(before)
+                if _url_insertion_context(before) == "path":
+                    explicit_path = True
         if derived:
             names = r"\b(?:" + "|".join(re.escape(x) for x in sorted(derived, key=len, reverse=True)) + r")\b"
             for line in lines:
                 if ("goto" in line or "url" in line.casefold() or "http" in line) and re.search(names, line):
                     urlish = True
                     first = min((m.start() for m in re.finditer(names, line)), default=0)
-                    used_lines.append(line[:first])
+                    before = line[:first]
+                    used_lines.append(before)
+                    if _url_insertion_context(before) == "path":
+                        explicit_path = True
+        # urlencode dictionary keys are construction evidence too, including when the dict is built separately.
+        key_use = r"params\s*\[\s*['\"]" + re.escape(str(key)) + r"['\"]\s*\]"
+        for m in re.finditer(r"urlencode\s*\([^)]*?['\"]([A-Za-z_][\w-]*)['\"]\s*:\s*(?:[^,)}]*?" + key_use + r")", source, re.S):
+            explicit_query_names.append(m.group(1))
+        # A separately assigned query dict passed to urlencode carries the same construction evidence.
+        dict_assign = re.compile(
+            r"\b([A-Za-z_]\w*)\s*=\s*\{[^{}]*['\"]([A-Za-z_][\w-]*)['\"]\s*:\s*[^,}]*" + key_use, re.S)
+        for assign in dict_assign.finditer(source):
+            if re.search(r"urlencode\s*\(\s*" + re.escape(assign.group(1)) + r"\s*\)", source):
+                explicit_query_names.append(assign.group(2))
         for before in used_lines:
             # In `?max=` + params["price"], the literal parameter name is the causal mapping even
             # if an unrelated donor parameter happened to carry the same scalar value.
@@ -1812,7 +1867,17 @@ def infer_url_slot_map(code: str, slots: dict, donor_url: str | None) -> dict:
             else:
                 matches = [form for form, spelling in variants.items() if spelling and spelling == part]
                 p_hits.extend((i, form) for form in matches[:1])
-        if len({i for i, _form in p_hits}) == 1 and not entry["query"]:
+        ambiguous = False
+        if explicit_path:
+            # A slot interpolated into the path is not bound by a coincidental query parameter value.
+            entry["query"] = []
+            forms["query"] = {}
+        elif len({name for name, _form in q_hits}) == 1 and len({i for i, _form in p_hits}) == 1 and not explicit_names:
+            # Equal donor values in two components with no construction evidence are ambiguous: no binding.
+            entry["query"] = []
+            forms["query"] = {}
+            ambiguous = True
+        if not ambiguous and len({i for i, _form in p_hits}) == 1 and not entry["query"]:
             i, form = p_hits[0]
             entry["path"] = [i]
             if form != "raw":
@@ -1895,6 +1960,39 @@ def _target_reflected(value, res: dict, bindings: dict | None = None) -> bool:
     return False
 
 
+def _target_identity_path(value, res: dict, bindings: dict | None = None) -> str | None:
+    """Which evidence channel bound the target token: url, heading, or row."""
+    if _url_slot_reflected(value, res.get("final_url"), bindings or {}):
+        return "url"
+    if _target_text_reflected(value, _main_target_text(res)):
+        return "heading"
+    if _target_text_reflected(value, _record_answer_identity_text(res.get("answer"))):
+        return "row"
+    answer = res.get("answer")
+    if isinstance(answer, (str, int, float)) and not isinstance(answer, bool):
+        answer_text = str(answer)
+        text = str(res.get("full_text") or res.get("final_text") or "")
+        units = [line.strip() for line in text.splitlines() if line.strip()]
+        blocks = [block.strip() for block in re.split(r"\n\s*\n", text) if block.strip()]
+        if len(blocks) > 1:
+            units.extend(blocks)
+        for unit in units:
+            if len(unit) <= 1000 and _target_text_reflected(answer_text, unit) and _target_text_reflected(value, unit):
+                return "row"
+    return None
+
+
+def _note_identity_binding(res: dict, key: str, value, path: str | None) -> None:
+    if not path or not isinstance(res, dict):
+        return
+    rows = res.get("identity_evidence", {}).get("bindings") if isinstance(res.get("identity_evidence"), dict) else []
+    rows = list(rows or [])
+    row = {"slot": str(key), "target_token": str(value), "path": path}
+    if row not in rows:
+        rows.append(row)
+    res["identity_evidence"] = {"bound": True, "target_token": str(value), "path": path, "bindings": rows}
+
+
 def _url_target_reflected(value, url) -> bool:
     """Whether a URL carries this value as a whole path segment, query value or fragment."""
     return any(_url_value_match(value, component) == "exact" for _pos, component in _url_components(url))
@@ -1925,9 +2023,11 @@ def shape_target_refusal(task_text: str, res: dict, hit: dict, params: dict,
             changed.append((key, donor, current))
     for key, _donor, current in required:
         bindings = _recorded_url_slot_map(hit, key)
-        if not _target_reflected(current, res, bindings):
+        identity_path = _target_identity_path(current, res, bindings)
+        if not identity_path:
             return (f"shape run does not reflect current slot {key!r} value {str(current)[:80]!r} "
                     "in its mapped final URL position, title, primary heading, or answer records")
+        _note_identity_binding(res, key, current, identity_path)
     if changed and _same_url_value(res.get("final_url"), donor_final):
         # Equality is donor evidence only when the donor URL itself encoded a changed donor slot. Shared
         # endpoints (the same search/detail URL for every value) may legitimately be reused when the trusted
@@ -2006,9 +2106,13 @@ def forced_params_refusal(res: dict, hit: dict, params: dict, forced_params: dic
             if not _url_slot_reflected(forced, res.get("final_url"), bindings):
                 return (f"forced param not reflected: numeric/page slot {key!r} value {str(forced)[:80]!r} "
                         "is not in the final URL's mapped parameter")
-        elif not _target_reflected(forced, res, bindings):
-            return (f"forced param not reflected: slot {key!r} value {str(forced)[:80]!r} is absent from "
-                    "the final URL, page identity, and answer rows")
+            _note_identity_binding(res, key, forced, "url")
+        else:
+            identity_path = _target_identity_path(forced, res, bindings)
+            if not identity_path:
+                return (f"forced param not reflected: slot {key!r} value {str(forced)[:80]!r} is absent from "
+                        "the final URL, page identity, and answer rows")
+            _note_identity_binding(res, key, forced, identity_path)
     base = shape_target_refusal("", res, hit, params, start_url=start_url, require_task_text=False)
     if base:
         return "forced param not reflected: " + base
@@ -2108,12 +2212,15 @@ def model_payload(source: str) -> str:
 
 def execute(path: Path, timeout: int = 90, key: str | None = None, params: dict | None = None,
             session_id: str | None = None, effect_class: str | None = None,
-            commit_approved: bool = False) -> dict:
+            commit_approved: bool = False, max_external_operations: int | None = None) -> dict:
     # rt.py is intentionally standalone, so the per-run site allowlist travels in the harness-owned ATLAS_PARAMS
     # channel. It is overlaid here (a writer-declared slot of the same name can never replace it) and is not part
     # of the shape's stored params.
+    params = dict(params or {})
     if key:
-        params = {**(params or {}), "__atlas_allowed_host": auth.split(key)[0]}
+        params["__atlas_allowed_host"] = auth.split(key)[0]
+    if max_external_operations is not None:
+        params["__max_external_operations"] = int(max_external_operations)
     return run_script(str(path), timeout=timeout, key=key, params=params, session_id=session_id,
                       effect_class=effect_class, commit_approved=commit_approved)
 
@@ -3064,6 +3171,7 @@ def _solve_script(task: dict, model: str, max_writes: int, verify_model: str | N
                   box: dict, shape_id: str | None = None) -> dict:
     t0 = time.perf_counter()
     spec = contract.StepSpec.from_task(task)
+    max_external_operations = contract.max_external_operations_from(spec)
     forced_params = contract.forced_params_from(spec)
     exact_contract_key = contract.output_contract_key(spec)
     exact_contract_kwargs = {"contract_key": exact_contract_key} if exact_contract_key else {}
@@ -3190,6 +3298,46 @@ def _solve_script(task: dict, model: str, max_writes: int, verify_model: str | N
         if truncated:
             out["requests_truncated"] = True
 
+    def attempt_audit_problem(res: dict) -> str | None:
+        """Fail-closed redispatch audit for just this attempt (never a cumulative retry log).
+
+        A failed attempt that already reached the site with a non-GET write must not be repaired or replayed:
+        the repair itself can repeat the irreversible operation. An incomplete audit is treated the same way.
+        """
+        if not isinstance(res, dict):
+            return contract.REQUEST_AUDIT_TRUNCATED
+        raw_attempts = res.get("attempts")
+        units = ([a for a in raw_attempts if isinstance(a, dict)]
+                 if isinstance(raw_attempts, (list, tuple)) and raw_attempts else [res])
+        for unit in units:
+            log = unit.get("requests")
+            if (not isinstance(log, (list, tuple)) or unit.get("requests_lost") or unit.get("requests_truncated")
+                    or unit.get("request_audit_incomplete")):
+                return contract.REQUEST_AUDIT_TRUNCATED
+            for req in log:
+                parts = contract._raw_request_parts(req)
+                if parts is None:
+                    continue
+                method, url, nav = parts
+                if method in contract._READ_METHODS:
+                    continue
+                kind = str(req.get("kind") or "") if isinstance(req, dict) else ""
+                if kind == "http_write" or contract._same_site_url(url, res.get("final_url") or start):
+                    return "write observed in failed attempt; refusing to repair or redispatch"
+            # DOM/storage mutations are receipt evidence, but the redispatch stop is specifically for
+            # observed network writes (or an incomplete audit that cannot exclude them).
+        return None
+
+    def stop_for_attempt_audit(res: dict) -> bool:
+        problem = attempt_audit_problem(res)
+        if not problem:
+            return False
+        if problem.startswith("write observed"):
+            out["write_observed"] = True
+        if problem not in out["errors"]:
+            out["errors"].append(problem)
+        return True
+
     def settle_pending(keep: Future | None = None) -> None:
         """Wait for speculative runs nobody will use (one browser at a time). A run that started still touched the
         site, so its request log joins the audit, or marks it incomplete; one cancelled before it started never ran."""
@@ -3233,7 +3381,11 @@ def _solve_script(task: dict, model: str, max_writes: int, verify_model: str | N
                 res = fut.result()
             elif spec.session_id or spec.effect_class != "read_only" or commit_approved:
                 res = execute(Path(path), key=site, params=params, session_id=spec.session_id,
-                              effect_class=spec.effect_class, commit_approved=commit_approved)
+                              effect_class=spec.effect_class, commit_approved=commit_approved,
+                              max_external_operations=max_external_operations)
+            elif max_external_operations is not None:
+                res = execute(Path(path), key=site, params=params,
+                              max_external_operations=max_external_operations)
             else:  # keep legacy execute(path, key=..., params=...) test doubles fully compatible
                 res = execute(Path(path), key=site, params=params)
         except Exception as e:
@@ -3254,6 +3406,7 @@ def _solve_script(task: dict, model: str, max_writes: int, verify_model: str | N
             if call not in script_calls_all:
                 script_calls_all.append(call)
         res["script_calls_all"] = list(script_calls_all)
+        res["_raw_answer"] = res.get("answer")
         res["answer"] = clean_answer(res.get("answer"))
         tick("exec", t)  # for a speculative run: only the time still spent waiting for it
         timing["browser_run"] = round(timing.get("browser_run", 0.0) + (res.get("run_s") or 0.0), 3)
@@ -3586,6 +3739,8 @@ def _solve_script(task: dict, model: str, max_writes: int, verify_model: str | N
                 return accept(res, "exact", ix, ix["params"], index=False)
             store.shape_used(site, ix["key"], False)
             out["errors"].append(f"exact replay refused: {why}")
+            if stop_for_attempt_audit(res):
+                return done()
             if shape_id and forced_params is not None:
                 return done()
             if mutation_no_retry:
@@ -3652,7 +3807,10 @@ def _solve_script(task: dict, model: str, max_writes: int, verify_model: str | N
                             g, gp = spec_guess(task["task"], shapes)
                             if g:
                                 gp = {**g.get("fixed", {}), **gp}
-                                f = _pool().submit(execute, Path(g["path"]), key=site, params=gp)
+                                run_kw = {"key": site, "params": gp}
+                                if max_external_operations is not None:
+                                    run_kw["max_external_operations"] = max_external_operations
+                                f = _pool().submit(execute, Path(g["path"]), **run_kw)
                                 pending_runs.append(f)
                                 spec_run = (g["key"], gp, f)
                                 out["spec"] = {"run": g["key"]}
@@ -3692,6 +3850,8 @@ def _solve_script(task: dict, model: str, max_writes: int, verify_model: str | N
                     why = bad or f"verifier: {vj.get('reason', 'fail')}. Next: {vj.get('next', '')}"
                 store.shape_used(site, hit["key"], False)
                 out["errors"].append(f"shape {hit['key']} refused: {why}")
+                if stop_for_attempt_audit(res):
+                    return done()
                 if shape_id and forced_params is not None:
                     return done()
                 if mutation_no_retry:
@@ -3756,6 +3916,9 @@ def _solve_script(task: dict, model: str, max_writes: int, verify_model: str | N
                 out["errors"].append(f"shot {shot}: {why}; site check: {ext} (no repair)")
                 out["external"] = ext
                 return "stop", ""
+        if why is not None and stop_for_attempt_audit(res):
+            out["errors"].append(f"shot {shot}: {why}; refusing repair after unsafe/incomplete attempt audit")
+            return "stop", ""
         if why is None:
             script_answer = dict(res["answer"]) if isinstance(res["answer"], dict) else res["answer"]
             vj = _verify(task, res, verify_model or model, spend, out, f"shot {shot}")
@@ -3817,6 +3980,9 @@ def _solve_script(task: dict, model: str, max_writes: int, verify_model: str | N
             out["errors"].append(f"shot {shot}: {why}")
             suffix = " (allow_mutation_retry=False)" if not spec.allow_mutation_retry else ""
             out["errors"].append(f"mutating step already executed in the browser; refusing retry{suffix}")
+            return "stop", ""
+        if stop_for_attempt_audit(res):
+            out["errors"].append(f"shot {shot}: {why}; refusing repair after unsafe/incomplete attempt audit")
             return "stop", ""
         out["errors"].append(f"shot {shot}: {why}")
         contract_hint = ""

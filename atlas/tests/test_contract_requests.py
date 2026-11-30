@@ -61,26 +61,26 @@ def _solve_two_attempts(monkeypatch, tmp_path, first, second):
     return out, receipt_from_solve(task, out)
 
 
-def test_solver_accumulates_request_evidence_across_repaired_attempts(monkeypatch, tmp_path):
+def test_write_observed_in_failed_attempt_stops_before_repair_but_stays_in_receipt(monkeypatch, tmp_path):
     first = {"requests": [["POST", f"https://{SITE}/write", False, True],
                           ["GET", f"https://{SITE}/hop", True, False]],
              "redirect_chain": [f"https://{SITE}/start", f"https://{SITE}/hop"]}
     second = {"requests": [["GET", f"https://{SITE}/total", True, False]],
               "redirect_chain": [f"https://{SITE}/total"], "visited_urls": [f"https://{SITE}/total"]}
-    out, receipt = _solve_two_attempts(monkeypatch, tmp_path, first, second)
+    world = TwoAttemptWorld(monkeypatch, tmp_path, [first, second])
+    task = {"id": "t", "site": SITE, "start_url": f"https://{SITE}/", "task": "What is the total on the service page?"}
+    out = sg.solve_script(task, "fake")
+    receipt = receipt_from_solve(task, out)
 
-    # production keeps only the final attempt in last_run; the earlier POST must survive anyway
-    assert all(req[0] == "GET" for req in out["last_run"]["requests"])
+    assert world.executed == 1 and not out["verified"] and out["answer"] is None
+    assert any("write observed in failed attempt" in e for e in out["errors"])
     assert receipt.evidence["requests"] == [
         {"method": "POST", "url": f"https://{SITE}/write"},
         {"method": "GET", "url": f"https://{SITE}/hop"},
-        {"method": "GET", "url": f"https://{SITE}/total"},
     ]
-    assert receipt.evidence["redirect_chain"] == [f"https://{SITE}/start", f"https://{SITE}/hop",
-                                                  f"https://{SITE}/total"]
+    assert receipt.evidence["write_observed"] is True
     assert {"kind": "http_write", "method": "POST", "url": f"https://{SITE}/write"} in receipt.side_effects
     assert "requests_truncated" not in receipt.evidence
-    assert all("write" not in url for url in receipt.evidence.get("visited_urls", []))
 
 
 def test_solver_request_audit_overflow_fails_closed(monkeypatch, tmp_path):

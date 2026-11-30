@@ -88,6 +88,28 @@ def forced_params_from(task: Any) -> dict | None:
     return None
 
 
+def max_external_operations_from(task: Any) -> int | None:
+    """Leaf-side irreversible-operation allowance carried as contract metadata.
+
+    The engine initially duck-types ``spec.max_external_operations``; some adapters instead carry
+    ``params["__max_external_operations"]``. Either spelling must survive the legacy task-dict bridge.
+    """
+    if isinstance(task, dict):
+        direct = task.get("max_external_operations")
+        params = task.get("params")
+    else:
+        direct = getattr(task, "max_external_operations", None)
+        params = getattr(task, "params", None)
+    value = direct
+    if value is None and isinstance(params, dict):
+        value = params.get("__max_external_operations")
+    if value is None:
+        return None
+    if isinstance(value, bool) or not isinstance(value, int) or value < 0:
+        raise TypeError("max_external_operations must be a non-negative integer or None")
+    return value
+
+
 @dataclass
 class StepSpec:
     task: str
@@ -104,6 +126,7 @@ class StepSpec:
     approved_commit: bool = False
     allow_mutation_retry: bool = False
     forced_params: dict | None = None
+    max_external_operations: int | None = None
 
     def __post_init__(self) -> None:
         if not isinstance(self.task, str):
@@ -116,6 +139,7 @@ class StepSpec:
             raise TypeError("postcondition must be a dict or None")
         if self.forced_params is not None and not isinstance(self.forced_params, dict):
             raise TypeError("forced_params must be a dict or None")
+        self.max_external_operations = max_external_operations_from(self)
         for name in ("approved_commit", "allow_mutation_retry"):
             value = getattr(self, name)
             if value is None:
@@ -151,6 +175,7 @@ class StepSpec:
             approved_commit=task.get("approved_commit", False),
             allow_mutation_retry=task.get("allow_mutation_retry", False),
             forced_params=forced_params_from(task),
+            max_external_operations=max_external_operations_from(task),
         )
 
     def to_task_dict(self) -> dict:
@@ -173,6 +198,9 @@ class StepSpec:
         forced = forced_params_from(self)
         if forced is not None:
             out["forced_params"] = forced
+        max_ops = max_external_operations_from(self)
+        if max_ops is not None:
+            out["max_external_operations"] = max_ops
         return out
 
     def to_dict(self) -> dict:
@@ -569,10 +597,18 @@ def validate_output_keys(answer: Any, schema: dict | None) -> str | None:
     if not schema or not isinstance(schema, dict):
         return None
     declared = str(schema.get("type") or "").strip().casefold()
-    object_schema = declared == "object" or (not declared and ("required" in schema or "properties" in schema))
+    # Normalize before the scalar early return: compact object schemas are object contracts even when
+    # they omit the JSON-schema ``type: object`` key.
+    shape = normalized_output_schema(schema)
+    if shape["error"]:
+        return shape["error"]
     array_schema = declared == "array" or (not declared and any(k in schema for k in ("items", "min_items", "max_items")))
+    compact_object = (not array_schema) and bool(shape["required"] or (shape["strict"] and shape["allowed"]))
     scalar_schema = declared in {"string", "number", "integer", "boolean", "str", "int", "float", "bool"}
-    if object_schema and not isinstance(answer, dict):
+    explicit_object = declared == "object" or (not declared and ("required" in schema or "properties" in schema))
+    if explicit_object and not isinstance(answer, dict):
+        return f"output contract mismatch: answer must be an object, got {type(answer).__name__}"
+    if compact_object and not isinstance(answer, (dict, list)):
         return f"output contract mismatch: answer must be an object, got {type(answer).__name__}"
     if array_schema and not isinstance(answer, list):
         return f"output contract mismatch: answer must be an array, got {type(answer).__name__}"
@@ -580,9 +616,6 @@ def validate_output_keys(answer: Any, schema: dict | None) -> str | None:
         return f"output contract mismatch: answer must be a scalar, got {type(answer).__name__}"
     if not isinstance(answer, (dict, list)):
         return None
-    shape = normalized_output_schema(schema)
-    if shape["error"]:
-        return shape["error"]
     required = shape["required"]
     if not required and not shape["strict"]:
         return None
@@ -1962,6 +1995,31 @@ def answer_page_evidence_excerpts(answer: Any, run: dict, allowed_host: str | No
     return out
 
 
+_ZERO_RESULTS_RE = re.compile(
+    r"(?:\b0\s+(?:results?|records?|items?|matches?|entries)\b"
+    r"|\bno\s+(?:matching\s+)?(?:results?|records?|items?|matches?|entries)\b"
+    r"|\bnothing\s+(?:found|matched)\b|\b0\s+found\b)",
+    re.I,
+)
+
+
+def schema_allows_empty_records(schema: dict | None) -> bool:
+    """Whether an array/records schema explicitly or implicitly permits zero rows."""
+    if not isinstance(schema, dict) or not schema:
+        return False
+    declared = str(schema.get("type") or "").strip().casefold()
+    array_schema = declared == "array" or "items" in schema or "min_items" in schema or "max_items" in schema
+    if not array_schema:
+        return False
+    minimum = schema.get("min_items")
+    return minimum is None or minimum == 0
+
+
+def zero_results_evidence(page_text: Any) -> bool:
+    """Visible page evidence that the absence of records is itself the correct answer."""
+    return bool(_ZERO_RESULTS_RE.search(str(page_text or "")))
+
+
 def infer_output_type(output: Any) -> str:
     if isinstance(output, list):
         return "records"
@@ -2153,8 +2211,12 @@ def receipt_from_solve(spec: StepSpec | dict, out: dict, site: str | None = None
         raise TypeError(f"solve output must be a dict, got {type(out).__name__}")
     step = StepSpec.from_task(spec)
 
+    approval_overrun = bool(out.get("approval_overrun")
+                            or (isinstance(out.get("last_run"), dict) and out["last_run"].get("approval_overrun")))
     if out.get("blocked_policy"):
         status = "blocked_policy"
+    elif approval_overrun:
+        status = "failed"
     elif out.get("external"):
         status = "external"
     elif out.get("needs_sign_in"):
@@ -2238,6 +2300,26 @@ def receipt_from_solve(spec: StepSpec | dict, out: dict, site: str | None = None
         # Fail closed: downstream safety must treat an incomplete request audit as unverifiable, not as clean.
         evidence["requests_truncated"] = True
         errors.append(REQUEST_AUDIT_TRUNCATED)
+    if approval_overrun:
+        evidence["approval_overrun"] = True
+        overrun_error = "approval overrun: max_external_operations reached; further external writes were aborted"
+        if overrun_error not in errors:
+            errors.insert(0, overrun_error)
+    if bool(view.get("write_observed") or any(e.get("kind") == "http_write" for e in observed_side_effects(view))):
+        evidence["write_observed"] = True
+    identity = view.get("identity_evidence")
+    if out.get("verified") and out.get("ok_run") and isinstance(identity, dict) and identity.get("bound"):
+        bindings = identity.get("bindings") if isinstance(identity.get("bindings"), list) else []
+        first = next((b for b in bindings if isinstance(b, dict)), {})
+        token = str(identity.get("target_token") or first.get("target_token") or "")
+        path = str(identity.get("path") or first.get("path") or "")
+        evidence["identity_bound"] = True
+        evidence["identity_target"] = token
+        evidence["identity_path"] = path
+        evidence["target_token"] = token
+        evidence["evidence_path"] = path
+        if bindings:
+            evidence["identity_bindings"] = bindings
     timing = out.get("timing_s")
     external = out.get("external")
 

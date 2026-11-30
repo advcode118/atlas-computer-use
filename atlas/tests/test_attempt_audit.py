@@ -31,10 +31,10 @@ def _assert_fail_closed(out, receipt):
     {"answer": None, "error": "TIMEOUT after 90s", "requests_lost": True},  # runtime worker timeout/kill dict
     {"answer": None, "error": "worker crashed", "requests": None},  # any attempt result without a request list
 ])
-def test_lost_attempt_log_fails_closed_despite_a_successful_repair(monkeypatch, tmp_path, lost):
+def test_lost_attempt_log_stops_before_any_repair(monkeypatch, tmp_path, lost):
     world = _world(monkeypatch, tmp_path, [lost, FINAL])
     out = sg.solve_script(TASK, "fake")
-    assert world.executed == 2 and not out["verified"] and out["answer"] is None, out.get("errors")
+    assert world.executed == 1 and not out["verified"] and out["answer"] is None, out.get("errors")
     _assert_fail_closed(out, receipt_from_solve(TASK, out))
 
 

@@ -871,6 +871,20 @@ def _devin_audited_answer(export: Any) -> str:
     return text
 
 
+def _atif_structurally_empty(export: Any) -> bool:
+    """A parseable partial export that still cannot evidence an audited final agent answer."""
+    if not isinstance(export, dict) or not isinstance(export.get("steps"), list) or not export.get("steps"):
+        return True
+    steps = [step for step in export["steps"] if isinstance(step, dict)]
+    if len(steps) != len(export["steps"]):
+        return True
+    agent_steps = [step for step in steps if step.get("source") == "agent"]
+    if not agent_steps or steps[-1].get("source") != "agent":
+        return True
+    text = _atif_message_text(steps[-1].get("message"))
+    return text is None or not text.strip()
+
+
 def _devin_export_tokens(export: Any) -> dict[str, int] | None:
     if not isinstance(export, dict):
         return None
@@ -1008,6 +1022,8 @@ def _complete_devin(spec: ModelSpec, system: str, prompt: str, json_schema: dict
                     try:
                         first_export = json.loads(export_file.read_text(encoding="utf-8"))
                         first_uses = _atif_tool_uses(first_export)
+                        if _atif_structurally_empty(first_export):
+                            first_attempt_unaudited = True
                     except (OSError, json.JSONDecodeError, TypeError):
                         first_attempt_unaudited = True
                     if first_uses:
@@ -1058,7 +1074,7 @@ def _complete_devin(spec: ModelSpec, system: str, prompt: str, json_schema: dict
             tokens=_devin_export_tokens(export),
             raw={"export": export, "stderr": stderr[-1000:], "attempts_meta": attempt_log,
                  "ask_mode": ask_mode, "process_model": process_model,
-                 **({"first_attempt_unaudited": True} if first_attempt_unaudited else {})},
+                 "first_attempt_unaudited": bool(first_attempt_unaudited)},
             attempts=attempts,
             first_attempt_unaudited=first_attempt_unaudited,
         )

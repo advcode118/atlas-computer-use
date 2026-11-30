@@ -490,6 +490,35 @@ def test_devin_timeout_retry_without_first_export_is_marked_unaudited(monkeypatc
     assert r.first_attempt_unaudited is True
 
 
+def test_devin_structurally_empty_first_export_is_marked_unaudited(monkeypatch):
+    monkeypatch.setattr(providers.shutil, "which", lambda name: f"/fake/{name}")
+    monkeypatch.setattr(providers, "_kill_process_tree", lambda proc: proc.kill())
+    made = []
+
+    class FlakyProcess(_FakeProcess):
+        def communicate(self, input=None, timeout=None):
+            self.calls = getattr(self, "calls", 0) + 1
+            if len(made) == 1 and self.calls == 1:
+                empty = {"schema_version": "ATIF-v1.7", "steps": []}
+                Path(self.argv[self.argv.index("--export") + 1]).write_text(json.dumps(empty), encoding="utf-8")
+                raise subprocess.TimeoutExpired(self.argv, timeout)
+            if len(made) == 1:
+                return "", ""
+            Path(self.argv[self.argv.index("--export") + 1]).write_text(
+                json.dumps(_ok_devin_export()), encoding="utf-8")
+            return "", ""
+
+    def popen(argv, **kwargs):
+        proc = FlakyProcess(argv, **kwargs)
+        made.append(proc)
+        return proc
+
+    monkeypatch.setattr(providers.subprocess, "Popen", popen)
+    r = providers.complete("devin:swe-2-1-medium", "system", "user", timeout_s=30)
+    assert r.attempts == 2 and r.first_attempt_unaudited is True
+    assert r.raw["first_attempt_unaudited"] is True
+
+
 def test_devin_timeout_does_not_retry_without_enough_deadline(monkeypatch):
     monkeypatch.setattr(providers.shutil, "which", lambda name: f"/fake/{name}")
     monkeypatch.setattr(providers, "_kill_process_tree", lambda proc: proc.kill())

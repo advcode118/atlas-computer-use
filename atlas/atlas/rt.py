@@ -1130,6 +1130,20 @@ def _allowed_host():
     return str(params.get("__atlas_allowed_host") or "").strip() if isinstance(params, dict) else ""
 
 
+def _external_write_allowance(env):
+    try:
+        params = json.loads(env.get("ATLAS_PARAMS") or "{}")
+    except Exception:  # noqa: BLE001
+        return None
+    if not isinstance(params, dict) or "__max_external_operations" not in params:
+        return None
+    try:
+        value = int(params.get("__max_external_operations"))
+    except (TypeError, ValueError):
+        return 0  # malformed allowance fails closed
+    return max(0, value)
+
+
 def _url_on_allowed_host(url):
     p = urllib.parse.urlsplit(str(url or ""))
     if p.scheme not in ("http", "https") or not p.netloc:
@@ -1668,6 +1682,33 @@ def run_in_browser(browser, run, session_ctx=None, session_page=None, keep_open=
                 route.fulfill(response=resp, body=body)
             ctx.route("**/*", _h)
             ctx._atlas_simulate_route_installed = True
+        write_allowance = _external_write_allowance(env)
+        write_budget = {"count": 0, "over": False, "limit": write_allowance}
+        if write_allowance is not None:
+            if not getattr(ctx, "_atlas_write_budget_route_installed", False):
+                write_context_ref = __import__("weakref").ref(ctx)
+
+                def _write_budget(route):
+                    context = write_context_ref()
+                    sink = getattr(context, "_atlas_write_budget_sink", None) if context is not None else None
+                    request = route.request
+                    method = str(getattr(request, "method", "GET") or "GET").upper()
+                    write = method not in ("GET", "HEAD", "OPTIONS")
+                    url = str(getattr(request, "url", "") or "")
+                    same_site = _url_on_allowed_host(url)
+                    # Without an allowed host every non-GET HTTP(S) write is treated conservatively as in scope.
+                    if not same_site and not _allowed_host():
+                        same_site = urllib.parse.urlsplit(url).scheme in ("http", "https")
+                    if not write or not same_site or sink is None:
+                        return route.fallback()
+                    if sink["count"] >= int(sink.get("limit") or 0):
+                        sink["over"] = True
+                        return route.abort()
+                    sink["count"] += 1
+                    return route.fallback()
+                ctx.route("**/*", _write_budget)
+                ctx._atlas_write_budget_route_installed = True
+            ctx._atlas_write_budget_sink = write_budget
         if env.get("ATLAS_COMMIT_GUARD", "1") == "1":
             if not getattr(ctx, "_atlas_commit_guard_installed", False):
                 context_ref = __import__("weakref").ref(ctx)
@@ -2191,6 +2232,12 @@ def run_in_browser(browser, run, session_ctx=None, session_page=None, keep_open=
             out["final_text"] = ""
         with __import__("contextlib").suppress(Exception):
             page.evaluate("() => 0")  # a round trip, so a pending __atlasCommitBlocked callback has been delivered
+        if write_allowance is not None and write_budget.get("over"):
+            out["approval_overrun"] = True
+            out["external_write_count"] = int(write_budget.get("count") or 0)
+            out["answer"] = None
+            out["error"] = ("APPROVAL_OVERRUN: max_external_operations reached; "
+                            "further same-site external writes were aborted")
         if blocked:
             out["answer"] = None
             out["error"] = (f"COMMIT_BLOCKED: Atlas never confirms, books, pays or checks out; the click on "
@@ -2212,6 +2259,8 @@ def run_in_browser(browser, run, session_ctx=None, session_page=None, keep_open=
                 page.remove_listener("requestfinished", network_listener)
         if getattr(ctx, "_atlas_blocked_sink", None) is blocked:
             ctx._atlas_blocked_sink = None
+        if getattr(ctx, "_atlas_write_budget_sink", None) is write_budget:
+            ctx._atlas_write_budget_sink = None
         if not persistent or not keep_open:
             ctx.close()
     out["session_alive"] = bool(persistent and keep_open and page is not None and not page.is_closed())

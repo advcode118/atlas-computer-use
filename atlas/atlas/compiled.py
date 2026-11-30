@@ -64,6 +64,7 @@ class Node:
         style = (attrs.get("style") or "").replace(" ", "").lower()
         aria = (attrs.get("aria-hidden") or "").strip().lower()
         self.hidden = ("hidden" in attrs or aria in {"true", "1", "yes"}
+                       or (tag in {"dialog", "details"} and "open" not in attrs)
                        or "display:none" in style or "visibility:hidden" in style or "visibility:collapse" in style)
 
     @property
