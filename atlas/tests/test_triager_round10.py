@@ -293,7 +293,7 @@ def test_r11_external_leaf_receives_remaining_operation_allowance(isolated_store
     result = triage("place order", complete=planner([plan]), solve_step=solve,
                     commit_approved=True, approved_commit_count=3, granted_hosts=["one.test"])
     assert result.status == "completed"
-    assert seen == [3]
+    assert seen == [1]
 
 
 def test_r11_same_second_prior_binding_is_not_action_created(isolated_store, tmp_path):

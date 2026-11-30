@@ -247,6 +247,20 @@ def _implicit_commit_matches(text: str) -> list[re.Match[str]]:
     return matches
 
 
+def _parenthetical_imperative_commit_matches(text: str) -> list[re.Match[str]]:
+    """Imperative commit verbs inside parentheses, including objectful imperatives.
+
+    Parentheses are clause boundaries, not exemptions.  The broad patterns and the objectless
+    imperative matcher miss forms such as ``(buy two tickets)`` and ``(please submit)`` even though
+    they are instructions inside their own clause.  Scan the verb positions directly; the normal
+    negation, question, hypothetical and search-form checks below still apply at each position.
+    """
+    return [
+        m for m in _COMMIT_VERB_RE.finditer(text)
+        if _inside_parenthetical(text, m.start()) and _imperative_inside_parenthetical(text, m.start())
+    ]
+
+
 def external_commit_intent(text: str | None) -> str | None:
     """Return the unnegated irreversible-commit phrase in *text*, or None.
 
@@ -260,6 +274,7 @@ def external_commit_intent(text: str | None) -> str | None:
     for pattern in _COMMIT_PATTERNS:
         matches.extend(re.finditer(pattern, text, re.I))
     matches.extend(_implicit_commit_matches(text))
+    matches.extend(_parenthetical_imperative_commit_matches(text))
     matches.sort(key=lambda m: (m.start(), m.end()))
     for m in matches:
         # Broad commit patterns can span coordinated verbs and parenthesized prohibitions. Judge each
