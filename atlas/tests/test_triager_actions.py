@@ -104,13 +104,74 @@ def test_call_action_new_params_uses_forced_shape_path(isolated_store, tmp_path)
     seen = []
 
     def solve(spec, model, **kw):
-        seen.append((spec.task, spec.start_url, kw.get("shape_id"), kw.get("reuse")))
-        return receipt(spec, "30", tier="shape", calls=1.0)
+        seen.append((spec.task, spec.start_url, kw.get("shape_id"), kw.get("reuse"), getattr(spec, "forced_params", None)))
+        return receipt(spec, "30 for table", tier="shape", calls=1.0)
 
     result = triage("get the table price", complete=planner([call_plan(action_id, {"item": "table"})]), solve_step=solve)
     assert result.status == "completed"
-    assert seen == [("read the price for table", "http://one.test/table", key, True)]
+    assert seen == [("read the price for table", "http://one.test/table", key, True, {"item": "table"})]
     assert result.receipts[0]["reuse_tier"] == "action_shape"
+
+
+def seed_url_only_shape(tmp_path, host="one.test", item="chair"):
+    version = store.save(host, {"host": host, "base_url": f"http://{host}/", "templates": [], "connectors": [], "pages": []}, None, [], 0.0, status="candidate")
+    store.activate(host, version, reason="test")
+    script = tmp_path / "url_only_shape.py"
+    script.write_text("def run(page, params):\n    return params\n", encoding="utf-8")
+    contract = {"task_kind": "extract_records", "effect_class": "read_only", "start_url": f"http://{host}/search?q={item}"}
+    key = store.save_shape(host, "read the search results", None, {"item": item}, str(script), {"kind": "str"},
+                           "read the search results", step_contract=contract)
+    assert key
+    store.index_task(host, "read the search results", key, {"item": item}, {"kind": "str", "_start_url": contract["start_url"]})
+    return key, actions_api.action_id_for(host, key)
+
+
+def test_call_action_refuses_changed_param_without_task_substitution_span(isolated_store, tmp_path):
+    _key, action_id = seed_url_only_shape(tmp_path)
+    calls = []
+    stop = {"actions": [{"type": "abstain", "id": "stop", "result": None}]}
+
+    def solve(spec, model, **kw):
+        calls.append(spec.id)
+        return receipt(spec)
+
+    result = triage("get table rows", complete=planner([call_plan(action_id, {"item": "table"}), stop]), solve_step=solve)
+    assert result.status == "abstained"
+    assert calls == []
+    errors = " ".join(str(t.get("error")) for t in result.traces)
+    assert "cannot be bound safely" in errors
+    assert "create_action or run_step" in errors
+
+
+def test_call_action_receipt_is_failed_when_changed_param_is_not_reflected(isolated_store, tmp_path):
+    _key, action_id = seed_shape(tmp_path)
+    stop = {"actions": [{"type": "abstain", "id": "stop", "result": None}]}
+
+    def solve(spec, model, **kw):
+        # Simulate the donor binding contamination: the task/URL were rebound, but the receipt still
+        # reports the donor page and donor-only output.
+        out = receipt(spec, "12 for chair", tier="shape", calls=1.0)
+        out.final_url = "http://one.test/chair"
+        return out
+
+    result = triage("get the table price", complete=planner([call_plan(action_id, {"item": "table"}), stop]), solve_step=solve)
+    assert result.status == "abstained"
+    errors = " ".join(str(t.get("error")) for t in result.traces)
+    assert "call_action param not reflected: item" in errors
+    assert result.receipts[0]["ok"] is False
+
+
+def test_call_action_receipt_can_reflect_changed_param_in_output(isolated_store, tmp_path):
+    _key, action_id = seed_shape(tmp_path)
+
+    def solve(spec, model, **kw):
+        out = receipt(spec, "30 for table", tier="shape", calls=1.0)
+        out.final_url = "http://one.test/chair"  # output evidence, rather than URL spelling, carries the reflection
+        return out
+
+    result = triage("get the table price", complete=planner([call_plan(action_id, {"item": "table"})]), solve_step=solve)
+    assert result.status == "completed", result.reason
+    assert result.result == {"answer": "30 for table"}
 
 
 def test_unknown_action_id_is_immediate_planner_error_without_leaf(isolated_store, tmp_path):
@@ -199,6 +260,48 @@ def test_create_action_maps_writes_returns_signature_and_later_call_works(isolat
     assert second.status == "completed"
     assert second.result == {"answer": "12"}
     assert second.receipts[0]["reuse_tier"] == "action_exact"
+
+
+def test_create_action_chain_is_saved_as_call_action_and_warm_plan_hits(isolated_store, tmp_path):
+    registry = FakeRegistry()
+
+    def solve(spec, model, **kw):
+        if spec.id == "make" and not getattr(spec, "forced_params", None):
+            script = tmp_path / "created_for_replay.py"
+            script.write_text("def run(page, params):\n    return params\n", encoding="utf-8")
+            contract = {"task_kind": spec.task_kind, "effect_class": spec.effect_class, "start_url": spec.start_url}
+            key = store.save_shape(spec.site, "read the price for {item}", None, {"item": "chair"}, str(script),
+                                   {"kind": "str"}, spec.task, step_contract=contract)
+            store.index_task(spec.site, spec.task, key, {"item": "chair"}, {"kind": "str", "_start_url": spec.start_url})
+        return receipt(spec, "created", calls=0.0)
+
+    goal = "make a reusable price action and report its answer"
+    create = {"actions": [
+        {"type": "create_action", "id": "make", "site": "new.test", "start_url": "http://new.test/chair",
+         "task": "read the price for chair", "task_kind": "extract_value", "params": {"item": "chair"}},
+        {"type": "finish", "id": "done", "result": {"answer": "@make.output"}, "depends_on": ["make"], "sources": ["make"]},
+    ]}
+    from atlas.triager.engine import TriagerEngine
+    from atlas.triager.models import GoalSpec
+    engine = TriagerEngine(complete=planner([create]), solve_step=solve, registry=registry)
+    first = engine.run(GoalSpec(goal))
+    assert first.status == "completed", first.reason
+    files = list((isolated_store / "plans").glob("*.json"))
+    assert len(files) == 1
+    payload = json.loads(files[0].read_text(encoding="utf-8"))
+    stored = next(action for action in payload["actions"] if action["id"] == "make")
+    assert stored["type"] == "call_action"
+    assert stored["action_id"].startswith("new.test:")
+    assert stored["params"] == {"item": "chair"}
+
+    def forbidden_planner(*args, **kwargs):
+        raise AssertionError("warm create-action chain must replay without planner calls")
+
+    second = triage(goal, complete=forbidden_planner, solve_step=solve, registry=registry)
+    assert second.status == "completed", second.reason
+    assert second.result == {"answer": "created"}
+    assert second.planner_calls == 0
+    assert second.metadata["plan_reuse"] == "hit"
 
 
 def test_create_action_rejects_params_not_in_task_or_url(isolated_store):

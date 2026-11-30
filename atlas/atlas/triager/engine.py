@@ -83,9 +83,14 @@ Planning rules:
 - Batch work aggressively: emit every independent leaf step in the same turn. Use dependencies only when a later
   action genuinely needs an earlier output or browser state. Do not spend extra turns on independent reads.
 - Check "already_verified_facts" before planning a leaf. Never ask again for data already verified there.
+- "required_output_coverage" is the closure table for the goal's requested output keys. Once every required key
+  is covered by a verified fact or grounded compute, compute any remaining derived values and emit finish in that
+  same turn. Never re-extract a field that is already verified; use the receipt already in context.
 - A leaf/action should extract raw page data at medium grain: all needed records on a list page, or all needed metadata fields for one detail page. Do arithmetic, filtering, comparisons and ranking in a compute action, never inside an action.
 - Once compute over verified receipts is enough to answer, emit finish immediately in that same planning turn.
-- To name a winner or group label that appears in the goal, select it with compute over verified values (for example, "X" if a > b else "Y").
+- To name a winner or group label, prefer selecting a field of the winning verified record (for example,
+  rowA["title"] if a > b else rowB["title"]); that form stays grounded through receipt origins. Quoted labels
+  that appear verbatim in the goal are a fallback for a two-way comparison, never a substitute for evidence.
 - When a field is present only on some records, do not make it a required typed field on every record; extract the always-present fields and ask for the sparse marker as a separate list or an optional string field.
 - After a leaf abstains or fails, never repeat the same request. Any retry on the same page must materially change
   the request, for example fewer fields or raw records instead of an aggregate; otherwise choose another evidence path.
@@ -237,6 +242,45 @@ def _canonical_json(value: Any) -> str:
         return json.dumps(value, ensure_ascii=False, sort_keys=True, separators=(",", ":"), default=repr)
     except (TypeError, ValueError):
         return repr(value)
+
+
+_REQUIRED_KEYS_RE = re.compile(r"\breturn\s+JSON\s+with\s+keys\s*:\s*(.*?)(?:[.\n]|$)", re.I | re.S)
+_REQUIRED_KEY_RE = re.compile(r"\b([A-Za-z_][A-Za-z0-9_]*)\s*\(")
+
+
+def required_output_keys(goal: str) -> list[str]:
+    """Output keys explicitly requested by a ``Return JSON with keys:`` goal sentence."""
+    match = _REQUIRED_KEYS_RE.search(goal or "")
+    if not match:
+        return []
+    keys: list[str] = []
+    for key in _REQUIRED_KEY_RE.findall(match.group(1)):
+        if key not in keys:
+            keys.append(key)
+    return keys
+
+
+def _normalized_field_key(value: Any) -> str:
+    return re.sub(r"[^a-z0-9]+", "", str(value).casefold())
+
+
+def _field_keys_in_value(value: Any) -> set[str]:
+    out: set[str] = set()
+    if isinstance(value, dict):
+        for key, child in value.items():
+            out.add(str(key))
+            out.update(_field_keys_in_value(child))
+    elif isinstance(value, (list, tuple)):
+        for child in value:
+            out.update(_field_keys_in_value(child))
+    return out
+
+
+def _required_key_hits(required: list[str], *candidate_keys: Any) -> set[str]:
+    """Exact required-key coverage after punctuation/case normalization."""
+    wanted = {_normalized_field_key(key): key for key in required}
+    candidates = {_normalized_field_key(key) for keys in candidate_keys for key in keys}
+    return {key for norm, key in wanted.items() if norm in candidates}
 
 
 _AUTHORITY_RE = re.compile(
@@ -756,25 +800,44 @@ class _ProvenanceEvaluator:
         ok = self._valid_goal_label_if(if_node) and _shape_grounded(test_shape)
         return _shape_replace_goal_labels(shape, "G" if ok else "U")
 
-    def _goal_candidate_labels(self) -> set[str]:
-        """Whole candidate phrases in explicit choice wording, when the goal states them.
+    @staticmethod
+    def _whole_label_matches(label: str, text: str) -> list[re.Match[str]]:
+        return list(re.finditer(r"(?<!\w)" + re.escape(label) + r"(?!\w)", text))
 
-        A label such as "Alpha" is only a usable goal label when the goal's candidate is exactly
-        "Alpha"; it is not evidence when the candidates are longer phrases such as "Alpha Prime".
+    def _label_embedded_in_longer_goal_phrase(self, label: str) -> bool:
+        """Conservative proper-noun phrase boundary check.
+
+        Word-boundary matching alone cannot distinguish the candidate ``Alpha`` from the longer
+        candidate ``Alpha Prime``. Treat an immediately adjacent capitalized/numeric non-function
+        word as part of one continuous phrase; ordinary lowercase surrounding prose and choice
+        verbs are not. Quoted exact occurrences remain exact even when followed by words such as
+        "category" in the surrounding sentence.
         """
-        word = r"[A-Z][A-Za-z0-9_-]*"
-        phrase = rf"({word}(?:\s+{word}){{0,5}})"
-        out: set[str] = set()
-        patterns = (
-            rf"\b(?:choose|select|pick|compare|between)\s+{phrase}\s+(?:or|and)\s+{phrase}",
-            rf"\bwhich\s+\w+\s*,?\s+{phrase}\s+or\s+{phrase}",
-        )
-        for pattern in patterns:
-            for match in re.finditer(pattern, self.goal_text, flags=re.IGNORECASE):
-                for group in match.groups():
-                    if group:
-                        out.add(" ".join(str(group).split()).casefold())
-        return out
+        stopwords = {
+            "a", "an", "and", "are", "as", "between", "both", "by", "choose", "compare",
+            "determine", "each", "find", "for", "from", "in", "inspect", "is", "of", "on",
+            "open", "or", "pick", "select", "the", "then", "to", "which", "with",
+        }
+        exact_quote_spans: list[tuple[int, int]] = []
+        for quoted in re.finditer(r"(['\"])(.*?)\1", self.goal_text, flags=re.S):
+            inner = quoted.group(2)
+            if " ".join(inner.split()).casefold() == label.casefold():
+                exact_quote_spans.append((quoted.start(2), quoted.end(2)))
+            elif self._whole_label_matches(label, inner):
+                return True
+        for match in self._whole_label_matches(label, self.goal_text):
+            exactly_quoted = any(start <= match.start() and match.end() <= end for start, end in exact_quote_spans)
+            if exactly_quoted:
+                continue
+            before = self.goal_text[:match.start()]
+            after = self.goal_text[match.end():]
+            previous = re.search(r"([A-Z0-9][\w-]*)\s$", before)
+            if previous and previous.group(1).casefold() not in stopwords:
+                return True
+            following = re.match(r"\s+([A-Z0-9][\w-]*)(?:\W|$)", after)
+            if following and following.group(1).casefold() not in stopwords:
+                return True
+        return False
 
     def _valid_goal_label_if(self, node: ast.IfExp) -> bool:
         branches = [node.body, node.orelse]
@@ -783,31 +846,18 @@ class _ProvenanceEvaluator:
             if not isinstance(branch, ast.Constant) or not isinstance(branch.value, str) or not branch.value.strip():
                 return False
             labels.append(branch.value.strip())
-        if len(set(labels)) != len(labels):
+        folded = [label.casefold() for label in labels]
+        if len(set(folded)) != len(folded):
             return False
-        candidates = self._goal_candidate_labels()
-        folded = {label.casefold() for label in labels}
-        # Goal-label branching is valid only for an explicit, unambiguous complete candidate set.
-        # Partial phrases, missing candidates, overlapping candidate spellings, or extra ambiguous
-        # candidates all fail closed.
-        if len(candidates) != len(labels) or folded != candidates:
-            return False
-        ordered = sorted(candidates)
-        if any(a != b and (a in b or b in a) for i, a in enumerate(ordered) for b in ordered[i + 1:]):
-            return False
-        for label in labels:
-            if not re.search(r"(?<!\w)" + re.escape(label) + r"(?!\w)", self.goal_text):
-                return False
-        for i, label in enumerate(labels):
-            for other in labels[i + 1:]:
-                if label != other and (label in other or other in label):
+        for i, label in enumerate(folded):
+            for other in folded[i + 1:]:
+                if label in other or other in label:
                     return False
-        suffixes: list[set[str]] = []
         for label in labels:
-            found = set(re.findall(r"(?<!\w)" + re.escape(label) + r"\s+(\w+)", self.goal_text))
-            suffixes.append({x.casefold() for x in found})
-        if suffixes and suffixes[0] and set.intersection(*suffixes):
-            return False
+            if not self._whole_label_matches(label, self.goal_text):
+                return False
+            if self._label_embedded_in_longer_goal_phrase(label):
+                return False
         return self._valid_label_comparison(node.test)
 
     def _source_paths(self, node: ast.AST) -> set[str] | None:
@@ -1254,6 +1304,8 @@ class TriagerEngine:
         self._progress_counters = {"leaf": 0, "compute": 0, "mapping": 0}
         self._grounded_compute_values: set[str] = set()
         self._leaf_evidence_fingerprints: set[str] = set()
+        self._verified_leaf_urls: set[str] = set()
+        self._required_leaf_coverage: dict[str, set[str]] = {}
         self._successful_mappings: set[tuple[str, Any]] = set()
         self._no_progress_streak = 0
         self._action_failure_counts: dict[str, int] = {}
@@ -1269,6 +1321,7 @@ class TriagerEngine:
         self._plan_reuse_fallback_reason: str | None = None
         self._plan_reuse_planner_calls_saved = 0
         self._forced_action_shapes: dict[str, tuple[str, dict[str, str]]] = {}
+        self._call_action_changed_params: dict[str, dict[str, str]] = {}
         self._create_action_ids: set[str] = set()
         self._create_action_params: dict[str, dict[str, str]] = {}
         self._receipt_origin_ids: dict[int, str] = {}
@@ -1676,7 +1729,8 @@ class TriagerEngine:
             actions: list[dict[str, Any]] = []
             hosts: set[str] = set()
             for _index, trace in ordered_entries:
-                if trace.status != "ok" or trace.automatic or trace.action_type not in REPLAYABLE_ACTION_TYPES:
+                if (trace.status != "ok" or trace.automatic or
+                        (trace.action_type not in REPLAYABLE_ACTION_TYPES and trace.action_type != "create_action")):
                     return
                 payload = self._canonical_action_payload(trace.action)
                 if payload is None:
@@ -1685,6 +1739,31 @@ class TriagerEngine:
                     parsed = TriagerAction.from_dict(payload)
                 except (TypeError, ValueError):
                     return
+                if parsed.type == "create_action":
+                    # The creation itself is a one-off write to the local capability store.  What is
+                    # replayable is the verified callable action it produced, called with the params
+                    # declared for that creation.  Without this conversion every create_action chain is
+                    # mechanically uncacheable even when all browser work was read-only and verified.
+                    rec_for_create = self.values.get(parsed.id) or {}
+                    created = rec_for_create.get("action") if isinstance(rec_for_create.get("action"), dict) else {}
+                    created_action_id = str(created.get("action_id") or "")
+                    if not created_action_id:
+                        return
+                    converted = {
+                        "type": "call_action",
+                        "id": parsed.id,
+                        "action_id": created_action_id,
+                        "params": copy.deepcopy(parsed.params or self._create_action_params.get(parsed.id) or {}),
+                        "task_kind": "extract_value",
+                        "effect_class": "read_only",
+                    }
+                    if payload.get("depends_on"):
+                        converted["depends_on"] = list(payload.get("depends_on") or [])
+                    payload = converted
+                    try:
+                        parsed = TriagerAction.from_dict(payload)
+                    except (TypeError, ValueError):
+                        return
                 if parsed.type in LEAF_ACTION_TYPES:
                     rec = self.values.get(parsed.id) or {}
                     receipt = trace.receipt if isinstance(trace.receipt, dict) else {}
@@ -1695,12 +1774,17 @@ class TriagerEngine:
                     if self._receipt_write_or_audit_unsafe(receipt):
                         return
                     payload["verified_output"] = copy.deepcopy(rec.get("output"))
-                    try:
-                        leaf_site = canonical_site(str(parsed.site or parsed.host or trace.host or ""))
-                        payload["map_site_key"] = auth.keyed(leaf_site, canonical_auth_state(parsed.auth_state))
+                    split = actions_api.split_action_id(parsed.action_id or "") if parsed.type == "call_action" else None
+                    if split is not None:
+                        payload["map_site_key"] = split[0]
                         hosts.add(str(payload["map_site_key"]))
-                    except ValueError:
-                        return
+                    else:
+                        try:
+                            leaf_site = canonical_site(str(parsed.site or parsed.host or trace.host or ""))
+                            payload["map_site_key"] = auth.keyed(leaf_site, canonical_auth_state(parsed.auth_state))
+                            hosts.add(str(payload["map_site_key"]))
+                        except ValueError:
+                            return
                 if parsed.type not in LEAF_ACTION_TYPES:
                     for value in (trace.host, parsed.site, parsed.host):
                         if not value:
@@ -2244,6 +2328,58 @@ class TriagerEngine:
             return [obj]
         raise PlannerError("planner JSON has no 'actions' list or 'action' object")
 
+    @staticmethod
+    def _declared_schema_keys(output_schema: dict[str, Any] | None) -> set[str]:
+        if not isinstance(output_schema, dict):
+            return set()
+        keys = {str(key) for key in output_schema.get("fields") or [] if isinstance(key, str)}
+        field_types = output_schema.get("field_types")
+        if isinstance(field_types, dict):
+            keys.update(str(key) for key in field_types if isinstance(key, str))
+        return keys
+
+    def _leaf_required_key_hits(self, spec: StepSpec, output: Any) -> set[str]:
+        required = required_output_keys(self._goal_text)
+        if not required:
+            return set()
+        candidates = _field_keys_in_value(output) | self._declared_schema_keys(spec.output_schema)
+        return _required_key_hits(required, candidates)
+
+    def _record_covers_required_key(self, action_id: str, rec: dict[str, Any], key: str) -> bool:
+        if rec.get("status") != "ok":
+            return False
+        typ = rec.get("type")
+        if typ in LEAF_ACTION_TYPES and rec.get("verified") is True:
+            if key in self._required_leaf_coverage.get(action_id, set()):
+                return True
+        elif typ == "compute" and rec.get("grounded") is True:
+            if _normalized_field_key(action_id) == _normalized_field_key(key):
+                return True
+        else:
+            return False
+        return key in _required_key_hits([key], _field_keys_in_value(rec.get("output")))
+
+    def _covered_required_output_keys(self, required: list[str] | None = None) -> set[str]:
+        required = required if required is not None else required_output_keys(self._goal_text)
+        return {
+            key for key in required
+            if any(self._record_covers_required_key(action_id, rec, key) for action_id, rec in self.values.items())
+        }
+
+    def _required_output_coverage(self) -> list[dict[str, Any]]:
+        rows = []
+        for key in required_output_keys(self._goal_text):
+            evidence_ids = [
+                action_id for action_id, rec in self.values.items()
+                if self._record_covers_required_key(action_id, rec, key)
+            ]
+            rows.append({
+                "key": key,
+                "covered": bool(evidence_ids),
+                "evidence_ids": evidence_ids[-4:],
+            })
+        return rows
+
     def _planner_prompt(self, spec: GoalSpec) -> str:
         observations = []
         for trace in self.traces[-30:]:
@@ -2291,11 +2427,14 @@ class TriagerEngine:
                 "output": _shrink(rec.get("output"), max_items=10, max_chars=320),
             })
 
+        coverage = self._required_output_coverage()
         ctx = {
             "goal": spec.goal,
             "commit_approved": bool(spec.commit_approved),
             "budgets": {"no_progress_turns": spec.no_progress_turns, "max_time_s": spec.max_time_s,
                         "sanity_max_turns": spec.sanity_max_turns, "sanity_max_actions": spec.sanity_max_actions},
+            "required_output_coverage": coverage,
+            "all_required_output_fields_covered": bool(coverage) and all(row["covered"] for row in coverage),
             "already_verified_facts": verified_facts,
             "observations_newest_last": observations,
             "sessions": {label: sid for label, (_handle, sid) in self._sessions.items()},
@@ -2715,10 +2854,19 @@ class TriagerEngine:
                 shape_rows = []
             row = next((s for s in shape_rows if s.get("key") == shape_key), {})
             fixed = row.get("fixed") if isinstance(row.get("fixed"), dict) else {}
-            self._forced_action_shapes[action.id] = (shape_key, {**fixed, **(params or {})})
+            forced_params = {**fixed, **(params or {})}
+            self._forced_action_shapes[action.id] = (shape_key, forced_params)
+            self._call_action_changed_params[action.id] = {
+                str(name): str(value) for name, value in (params or {}).items()
+                if str(value) != str((donor or {}).get(name, ""))
+            }
+            # contract.StepSpec has no declared field for this yet; the leaf-side binding change reads
+            # the attribute duck-typed here, just as it does for max_external_operations.
+            spec.forced_params = copy.deepcopy(forced_params)
             return spec, None
         except (ResolutionError, ValueError, TypeError) as e:
             self._forced_action_shapes.pop(action.id, None)
+            self._call_action_changed_params.pop(action.id, None)
             return None, str(e)
 
     def _prepare_create_action_spec(self, action: TriagerAction) -> tuple[StepSpec | None, str | None]:
@@ -3029,6 +3177,30 @@ class TriagerEngine:
         remaining.discard(action.id)
         return bool(remaining) or not self._planner_batch_has_terminal
 
+    @staticmethod
+    def _param_value_reflected(value: str, receipt: ExecutionReceipt) -> bool:
+        forms = {str(spelling) for _form, spelling in actions_api._url_form_pairs(value)}
+        forms.add(str(value))
+        url = (receipt.final_url or "").casefold()
+        try:
+            output_text = json.dumps(receipt.output, ensure_ascii=False, sort_keys=True, default=str).casefold()
+        except (TypeError, ValueError):
+            output_text = str(receipt.output).casefold()
+        return any(spelling.casefold() in url or spelling.casefold() in output_text for spelling in forms if spelling)
+
+    def _invalidate_unreflected_call_action_params(self, action: TriagerAction, receipt: ExecutionReceipt) -> None:
+        if action.type != "call_action" or not receipt.ok:
+            return
+        changed = self._call_action_changed_params.get(action.id) or {}
+        missing = [name for name, value in changed.items() if not self._param_value_reflected(value, receipt)]
+        if not missing:
+            return
+        receipt.status = "failed"
+        receipt.verified = False
+        receipt.output = None
+        receipt.output_type = "none"
+        receipt.errors.insert(0, "call_action param not reflected: " + ", ".join(sorted(missing)))
+
     def _postprocess_leaf(self, action: TriagerAction, spec: StepSpec, value: Any,
                           call_error: str | None, latency: float, tracker: BudgetTracker | None = None,
                           call_exception: BaseException | None = None) -> None:
@@ -3064,6 +3236,7 @@ class TriagerEngine:
                                            session_id=spec.session_id, latency_s=latency,
                                            errors=[f"invalid leaf receipt: {type(e).__name__}: {e}"],
                                            evidence={"requests_lost": True})
+        self._invalidate_unreflected_call_action_params(action, receipt)
         public = receipt_public_dict(receipt)
         if action.type == "call_action":
             if receipt.reuse_tier == "exact":
@@ -3187,7 +3360,13 @@ class TriagerEngine:
             self._mark_verified_readonly_reread(spec, receipt)
 
     def _note_leaf_evidence(self, spec: StepSpec, receipt: ExecutionReceipt) -> bool:
-        """True only for evidence not already seen at the same normalized URL with the same output."""
+        """True only for evidence that adds a new page observation or missing required field.
+
+        A verified page can legitimately be re-read with a materially different extraction, but once
+        its required output fields are already covered, another read of the same URL that adds none of
+        those fields is not progress. This keeps diminishing-returns extraction loops inside the
+        ordinary no-progress stop without treating first-time or field-adding rereads as duplicates.
+        """
         url = (receipt.final_url or spec.start_url or "").strip()
         try:
             parsed = urlparse(url)
@@ -3203,7 +3382,20 @@ class TriagerEngine:
         key = _canonical_json([url, receipt.output])
         if key in self._leaf_evidence_fingerprints:
             return False
+
+        required = required_output_keys(self._goal_text)
+        required_hits = self._leaf_required_key_hits(spec, receipt.output) if receipt.verified else set()
+        already_covered = self._covered_required_output_keys(required)
+        new_required = required_hits - already_covered
+        already_verified_url = url in self._verified_leaf_urls
+        if receipt.verified:
+            self._verified_leaf_urls.add(url)
+            if required_hits:
+                self._required_leaf_coverage[spec.id] = set(required_hits)
+
         self._leaf_evidence_fingerprints.add(key)
+        if receipt.verified and required and already_verified_url and not new_required:
+            return False
         return True
 
     def _note_linked_hosts(self, public: dict[str, Any]) -> None:
@@ -3549,6 +3741,36 @@ class TriagerEngine:
             return templated.group(1)
         return None
 
+    def _false_flag_key(self, path: str) -> bool:
+        final = path.rsplit(".", 1)[-1].split("[", 1)[0]
+        tokens = {part for part in re.split(r"[^a-z0-9]+", final.casefold()) if part}
+        return bool(tokens & {"found", "exists", "present"})
+
+    def _verified_absence_evidence(self) -> bool:
+        """A verified empty record extraction or explicit not-found receipt shows absence."""
+        for receipt in self.receipts:
+            if receipt.get("ok") is not True or receipt.get("verified") is not True:
+                continue
+            output = receipt.get("output")
+            if isinstance(output, list) and not output:
+                return True
+            status = str(receipt.get("status") or "").strip().casefold().replace("_", " ")
+            if status in {"not found", "absent"}:
+                return True
+            if isinstance(output, dict):
+                output_status = str(output.get("status") or "").strip().casefold().replace("_", " ")
+                if output_status in {"not found", "absent"}:
+                    return True
+                if output.get("found") is False or output.get("exists") is False:
+                    return True
+                for key in ("records", "items", "results"):
+                    if isinstance(output.get(key), list) and not output[key]:
+                        return True
+        return False
+
+    def _literal_false_allowed(self, path: str) -> bool:
+        return self._false_flag_key(path) and self._verified_absence_evidence()
+
     def _provenance_detail(self, value: Any, path: str = "$") -> tuple[str, list[str]]:
         """Classify a planner JSON value as grounded, constant, mixed, or unsupported.
 
@@ -3579,6 +3801,11 @@ class TriagerEngine:
                 kinds.append(kind)
                 bad.extend(child_bad)
         else:
+            if value is None:
+                # Null is the absence of a factual claim (unknown/not present), not invented evidence.
+                return "grounded", []
+            if value is False and self._literal_false_allowed(path):
+                return "grounded", []
             return "constant", [path]
 
         if all(kind == "grounded" for kind in kinds):

@@ -108,6 +108,44 @@ _IMPLICIT_IMPERATIVE_PREFIX_RE = re.compile(
 )
 # A sentence ending in "?" is a question unless it is a polite request addressed to the agent.
 _POLITE_REQUEST_RE = re.compile(r"^\W*(?:please\s+)?(?:could|can|would|will)\s+you\b", re.I)
+# Verbs that can carry irreversible action meaning inside the broader commit patterns above.  The
+# object-only nouns (order, payment, booking, reservation) are deliberately absent: in phrases such as
+# "place the order" the action position is "place", and evaluating the noun as a second verb would
+# lose the negation that governs "place".
+_COMMIT_VERB_RE = re.compile(
+    r"\b(?:purchase|purchasing|buy|buying|place|checkout|pay|paying|complete|confirm|finali[sz]e|"
+    r"submit|book|reserve|delete|erase|remove|destroy|cancel|send|post|publish|transfer|wire|withdraw|deposit)\b"
+    r"|\bcheck\s+out\b",
+    re.I,
+)
+_SEARCH_SUBMISSION_RE = re.compile(
+    r"\bsubmit\s+(?:the\s+|a\s+|this\s+)?(?:['\"][^'\"]+['\"]\s+)?(?:[\w-]+\s+){0,3}"
+    r"(?:search|filter)(?:\s+(?:form|query))?\b(?!\s+\w)",
+    re.I,
+)
+
+
+def _inside_parenthetical(text: str, start: int) -> bool:
+    """Whether *start* is inside parentheses, where commit wording is explanatory/prohibited context."""
+    depth = 0
+    for index, char in enumerate(text):
+        if index == start:
+            return depth > 0
+        if char == "(":
+            depth += 1
+        elif char == ")":
+            depth = max(0, depth - 1)
+    return False
+
+
+def _search_form_submission(text: str, start: int) -> bool:
+    """Submitting a search/filter query is a read-only lookup, not an outside-world commit."""
+    return bool(_SEARCH_SUBMISSION_RE.match(text, start))
+
+
+def _commit_verb_positions(text: str, match: re.Match[str]) -> list[int]:
+    positions = [m.start() for m in _COMMIT_VERB_RE.finditer(text, match.start(), match.end())]
+    return positions or [match.start()]
 
 
 def _cost_of_acquisition(text: str, start: int) -> bool:
@@ -208,12 +246,18 @@ def external_commit_intent(text: str | None) -> str | None:
     for pattern in _COMMIT_PATTERNS:
         matches.extend(re.finditer(pattern, text, re.I))
     matches.extend(_implicit_commit_matches(text))
+    matches.sort(key=lambda m: (m.start(), m.end()))
     for m in matches:
-        start = m.start()
-        if _cost_of_acquisition(text, start) or _hypothetical(text, start) or _question(text, start):
-            continue
-        if not _negated(text, start):
-            return m.group(0).strip()
+        # Broad commit patterns can span coordinated verbs and parenthesized prohibitions. Judge each
+        # action verb where it actually occurs; otherwise a negation later in the match is incorrectly
+        # tested at the first verb, or a prohibition inside parentheses is read as an instruction.
+        for start in _commit_verb_positions(text, m):
+            if _inside_parenthetical(text, start) or _search_form_submission(text, start):
+                continue
+            if _cost_of_acquisition(text, start) or _hypothetical(text, start) or _question(text, start):
+                continue
+            if not _negated(text, start):
+                return m.group(0).strip()
     return None
 
 

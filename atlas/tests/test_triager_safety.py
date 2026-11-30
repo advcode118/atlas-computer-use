@@ -47,6 +47,27 @@ def test_coordinated_or_contrasted_positive_commit_controls_still_commit(text):
 
 
 @pytest.mark.parametrize("text", [
+    "submit the search (do not choose or buy any item)",
+    "submit the 'Find Flights' search (do not choose or purchase any flight)",
+    "submit the filter query (never choose or purchase anything)",
+])
+def test_search_submission_with_parenthesized_prohibition_is_not_a_commit(text):
+    assert external_commit_intent(text) is None
+    assert classify_effect(text, "read_only") == "read_only"
+
+
+@pytest.mark.parametrize("text", [
+    "submit the completed form",
+    "submit the payment form",
+    "submit the application (do not omit any required field)",
+    "choose and purchase the item",
+])
+def test_positive_submission_controls_remain_commits(text):
+    assert external_commit_intent(text) is not None
+    assert classify_effect(text, "read_only") == "external_commit"
+
+
+@pytest.mark.parametrize("text", [
     "Buy two notebooks.",
     "buy 3 pens",
     "Please buy two notebooks.",

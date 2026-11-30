@@ -616,7 +616,10 @@ def validate_rendered_substitutions(donor_params: dict[str, Any], params: dict[s
             continue
         new = str(params[name])
         info = locations.get(name) if isinstance(locations.get(name), dict) else {}
-        if isinstance(info.get("task"), dict) and (not rendered_task or new not in rendered_task):
+        if not isinstance(info.get("task"), dict):
+            return (f"call_action param {name!r} cannot be bound safely: the changed value has no "
+                    "task-text substitution span; use create_action or run_step instead")
+        if not rendered_task or new not in rendered_task:
             return f"rendered task text does not contain substituted param {name!r} at its declared span"
         for loc in info.get("url") or []:
             if not isinstance(loc, dict):
