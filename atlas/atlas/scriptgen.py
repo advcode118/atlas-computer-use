@@ -88,6 +88,7 @@ answer. For "which item has the lowest/highest value?" use "argmin"/"argmax" and
 computed_answer(...) unmodified. `unit` must be
 one of "", "$", "£", "€", "¥", "USD", "GBP", "EUR", "%", "kg", "g", "lb", "oz", "cm", "mm", "m",
 "km", "mi" or "items"; custom format strings are not supported; re, json, time.
+Prefer read_field/read_list/read_kv/network_json for extraction because they enable exact grounding; use hand-rolled page.evaluate extraction only when those helpers cannot express it.
 Anything else via the Playwright `page` object (page.get_by_role, page.get_by_text, page.locator,
 .click(), .fill(), page.wait_for_selector, locator.wait_for, page.url).
 
@@ -242,7 +243,9 @@ RT_PRIVATE = {"_DL_STATE", "_dl_finish", "_check_url", "_public_ip", "_resolve_p
               "LOGIN_PATH_RX", "PASSWORD_VISIBLE_JS", "NUMERIC_RX", "UNIT_ALLOWLIST",
               "EVIDENCE_MAX_ITEMS", "EVIDENCE_MAX_LABEL_CHARS", "EVIDENCE_MAX_QUOTE_CHARS", "COMMIT_GUARD_JS",
               "_EFFECT", "_effect_suspended", "_note_call", "_install_call_recorder", "_trusted_read",
-              "_greenlet_key", "READ_ONLY_CALLS", "READ_ONLY_PAIRS", "_PATCHED_CLASSES",
+              "_greenlet_key", "_PROVENANCE", "_record_provenance", "_make_provenance_runtime",
+              "_record_json_provenance", "_json_provenance_scalar", "_provenance_kind", "_LOCATOR_BODY",
+              "PROVENANCE_MAX_ENTRIES", "PROVENANCE_MAX_RAW_CHARS", "PROVENANCE_MAX_TEXT_CHARS", "READ_ONLY_CALLS", "READ_ONLY_PAIRS", "_PATCHED_CLASSES",
               "getattr", "setattr", "delattr"}
 # every top-level name rt defines: the script shares rt's module, so it must not rebind any of them
 RT_IMPORTS = {a.name for node in ast.parse(RT).body if isinstance(node, ast.Import) for a in node.names}
@@ -733,7 +736,22 @@ def _evidence_text(res: dict) -> str:
     return out
 
 
+def _provenance_text(res: dict) -> str:
+    rows = res.get("provenance_evidence") or []
+    if res.get("grounding_mode") != "provenance" or not rows:
+        return ""
+    lines = []
+    for row in rows[:80]:
+        lines.append("  - context={context} kind={kind} raw={raw} locator={locator} url={url} title={title} record={record}".format(
+            context=row.get("context", ""), kind=row.get("kind", ""), raw=repr(str(row.get("raw", ""))[:250]),
+            title=repr(str(row.get("title", ""))[:160]),
+            locator=str(row.get("locator", ""))[:180], url=str(row.get("url", ""))[:250],
+            record=str(row.get("record_excerpt", ""))[:300]))
+    return "Exact extraction provenance (authoritative grounding evidence):\n" + "\n".join(lines) + "\n"
+
 def _grounding_notes_text(res: dict) -> str:
+    if res.get("grounding_mode") == "provenance" and res.get("provenance_evidence"):
+        return ""
     notes = [str(note) for note in (res.get("grounding_notes") or [])[:120] if str(note).strip()]
     if not notes:
         return ""
@@ -748,7 +766,7 @@ def observe_text(res: dict, limit: int = 6000) -> str:
     inputs_block = ("Form input values:\n" + "\n".join(f"  {row}" for row in inputs) + "\n") if inputs else ""
     return (f"Final URL: {res.get('final_url')}\nTitle: {res.get('final_title')}\nError: {res.get('error')}\n"
             f"Answer returned: {_show(res.get('answer'))}\n{_evidence_text(res)}{_downloads_text(res)}"
-            f"{_grounding_notes_text(res)}{inputs_block}"
+            f"{_provenance_text(res)}{_grounding_notes_text(res)}{inputs_block}"
             f"Links on the page:\n{links}\n"
             f"Buttons/tabs: {ctl}\n"
             f"Page text (headings first):\n{(res.get('final_text') or '')[:limit]}" + answer_window(res, limit))
@@ -862,13 +880,15 @@ def _grounded(v: str, res: dict, page: str, dl: set[str]) -> bool:
     return grounded
 
 
-def grounding(res: dict, site: str, spec: contract.StepSpec | None = None) -> str | None:
+def grounding(res: dict, site: str, spec: contract.StepSpec | None = None, params: dict | None = None) -> str | None:
     """Code checks that need no model. Returns a failure reason or None.
     A single answer must be verbatim on the final page (or be its title, a link href, or a value Atlas measured
     from a file the run downloaded). Runtime-verified evidence is an additional grounding path. Structured records
     are validated field-by-field against the page, links, downloads and evidence; contract postconditions are
     deterministic and fail closed."""
     res.pop("grounding_notes", None)
+    res.pop("provenance_evidence", None)
+    res["grounding_mode"] = "fallback"
     if res.get("error"):
         return f"script error: {res['error']}"
     ans = res.get("answer")
@@ -910,13 +930,35 @@ def grounding(res: dict, site: str, spec: contract.StepSpec | None = None) -> st
     dl, quotes = download_values(res), evidence_quotes(res)
     schema = spec.output_schema if spec else None
     notes: list[str] = []
+    prov = contract.init_provenance_report(res.get("provenance"), bool(res.get("provenance_truncated")))
     value_kwargs = dict(
         final_links=res.get("final_links"), final_title_folded=res.get("final_title") or "",
         download_vals=dl, evidence_quotes=quotes, schema=schema, page_url=res.get("final_url"),
         attribute_values=res.get("final_attributes"), attribute_details=res.get("final_attribute_details"),
         page_snapshots=res.get("page_snapshots"),
         page_snapshots_truncated=bool(res.get("page_snapshots_truncated")),
-        network_json=res.get("network_json"), allowed_host=auth.split(site)[0])
+        network_json=res.get("network_json"), allowed_host=auth.split(site)[0],
+        provenance_report=prov)
+
+
+    def finish_provenance(params=None) -> str | None:
+        mode = contract.provenance_mode(prov)
+        res["grounding_mode"] = mode
+        rows = contract._provenance_evidence_rows(prov)
+        if rows:
+            res["provenance_evidence"] = rows
+        if mode != "provenance" or not params:
+            return None
+        haystacks = [" ".join(str(row.get(k) or "") for k in ("record_excerpt", "title", "url")).casefold()
+                     for row in rows]
+        for value in params.values():
+            token = " ".join(str(value).split())
+            if len(token) < 3 or slot_value_kind(token) in ("currency", "number"):
+                continue
+            variants = _target_variants(token)
+            if not any(_word_bounded_search(hay, variant) for hay in haystacks for variant in variants):
+                return f"identifying slot value {str(value)[:80]!r} is absent from provenance record evidence"
+        return None
 
     def remember_notes() -> None:
         if notes:
@@ -928,7 +970,8 @@ def grounding(res: dict, site: str, spec: contract.StepSpec | None = None) -> st
             schema=schema, page_url=res.get("final_url"), attribute_values=res.get("final_attributes"),
             attribute_details=res.get("final_attribute_details"), page_snapshots=res.get("page_snapshots"),
             page_snapshots_truncated=bool(res.get("page_snapshots_truncated")),
-            network_json=res.get("network_json"), allowed_host=auth.split(site)[0], notes_out=notes)
+            network_json=res.get("network_json"), allowed_host=auth.split(site)[0], notes_out=notes,
+            provenance_report=prov)
         if why:
             return why
         remember_notes()
@@ -936,6 +979,9 @@ def grounding(res: dict, site: str, spec: contract.StepSpec | None = None) -> st
         schema_bad = contract.validate_schema_types(ans, schema)
         if schema_bad:
             return schema_bad
+        why = finish_provenance(params)
+        if why:
+            return why
         return postcondition_error()
     if isinstance(ans, dict):
         field_types = contract.schema_field_types(schema)
@@ -944,7 +990,8 @@ def grounding(res: dict, site: str, spec: contract.StepSpec | None = None) -> st
             if not isinstance(k, str) or not k.strip():
                 return "a structured answer field has no name"
             if isinstance(v, bool):
-                if field_types.get(k) != "boolean" or not contract.boolean_literal_grounded(v, page):
+                bool_grounded, _bool_note = contract.validate_value_grounding(v, page, context=f"field {k!r}", **value_kwargs)
+                if field_types.get(k) != "boolean" or not (bool_grounded or contract.boolean_literal_grounded(v, page)):
                     return (f"field {k!r} is a boolean without a schema declaration and a literal "
                             "true/false/yes/no token on the page")
                 continue
@@ -959,14 +1006,20 @@ def grounding(res: dict, site: str, spec: contract.StepSpec | None = None) -> st
                 notes.append(note)
         remember_notes()
         contract.coerce_records_schema_types(ans, schema)  # object answers get the same declared JSON types
+        why = finish_provenance(params)
+        if why:
+            return why
         return postcondition_error()
-    grounded, note = contract.validate_value_grounding(str(ans), page_text(res), context="answer", **value_kwargs)
+    grounded, note = contract.validate_value_grounding(ans, page_text(res), context="answer", **value_kwargs)
     if not grounded:
         suffix = " or in verified evidence" if quotes else ""
         return f"answer {str(ans)[:120]!r} is not verbatim on the final page{suffix}"
     if note:
         notes.append(note)
         remember_notes()
+    why = finish_provenance(params)
+    if why:
+        return why
     return postcondition_error()
 
 
@@ -977,6 +1030,12 @@ def apply_quote(res: dict, vj: dict, schema: dict | None = None) -> str | None:
     if res.get("computation") is not None:
         return None  # the deterministic computation, not a page quote, is the canonical answer
     ans = res.get("answer")
+
+    def quote_replaced() -> None:
+        # A verifier rewrite was not itself extracted through a read helper, so it cannot claim provenance mode.
+        res["grounding_mode"] = "fallback"
+        res.pop("provenance_evidence", None)
+
     if isinstance(ans, list):
         # A record list is already the grounded answer; one scalar quote must not overwrite it. Still re-check
         # the post-coercion row types so no replay/replacement path can carry an invalid typed row forward.
@@ -988,11 +1047,15 @@ def apply_quote(res: dict, vj: dict, schema: dict | None = None) -> str | None:
         q = vj.get("answer_fields")
         if isinstance(q, dict):
             page, dl, new = fold(page_text(res)), download_values(res), dict(ans)
+            changed = False
             for k, v in q.items():
                 v = str(v) if isinstance(v, (int, float)) and not isinstance(v, bool) else v
                 if k in new and isinstance(v, str) and v.strip() and _grounded(v.strip(), res, page, dl):
+                    changed = changed or new[k] != v.strip()
                     new[k] = v.strip()
             res["answer"] = new
+            if changed:
+                quote_replaced()
         if schema is not None:
             contract.coerce_records_schema_types(res["answer"], schema)
             return contract.validate_schema_types(res["answer"], schema)
@@ -1001,6 +1064,8 @@ def apply_quote(res: dict, vj: dict, schema: dict | None = None) -> str | None:
     span = span.strip() if isinstance(span, str) else ""
     page, dl = fold(page_text(res)), download_values(res)
     if span and _grounded(span, res, page, dl):
+        if res.get("answer") != span:
+            quote_replaced()
         res["answer"] = span
     return None
 
@@ -1479,7 +1544,7 @@ def shape_target_refusal(task_text: str, res: dict, hit: dict, params: dict,
 
 
 def reuse_check(res: dict, site: str, m: dict | None, entry: dict, exact: bool, verifier_next: bool = False,
-                fixed: bool = False, spec: contract.StepSpec | None = None) -> str | None:
+                fixed: bool = False, spec: contract.StepSpec | None = None, params: dict | None = None) -> str | None:
     """Code checks for a script run WITHOUT a fresh write: grounding, same final page template, same answer form.
     Applies the verified run's wrap/trim first (so the answer matches what was accepted then). None = accept.
     fixed=True: the answer already has the accepted form (an HTTP replay compiled from an accepted, fixed answer)."""
@@ -1495,7 +1560,7 @@ def reuse_check(res: dict, site: str, m: dict | None, entry: dict, exact: bool, 
             res["fix_deferred"] = why
         elif why:
             return why
-    why = grounding(res, site, spec)
+    why = grounding(res, site, spec, params=params)
     if why:
         return why
     want = entry.get("template")
@@ -2366,7 +2431,7 @@ def patch_repair(task: dict, site: str, m: dict | None, entry: dict, params: dic
     res2 = run(path, run_params)
     res2["answer"] = clean_answer(res2.get("answer"))
     why2 = (shape_target_refusal(task["task"], res2, entry, run_params, start_url=task.get("start_url"))
-            or reuse_check(res2, site, m, entry, exact=shared, verifier_next=True, spec=spec))
+            or reuse_check(res2, site, m, entry, exact=shared, verifier_next=True, spec=spec, params=run_params))
     if why2 is not None:
         errs.append(f"patched run: {why2}")
         return None
@@ -2600,6 +2665,10 @@ def _solve_script(task: dict, model: str, max_writes: int, verify_model: str | N
     def accept(res, how, entry=None, params=None, finalize=True, index=True, raw_answer=_RAW_UNSET):
         t = time.perf_counter()
         out.update(answer=res["answer"], ok_run=True, verified=True, reuse=how)
+        if res.get("grounding_mode"):
+            out["grounding_mode"] = res["grounding_mode"]
+        if res.get("provenance_evidence"):
+            out["provenance_evidence"] = res["provenance_evidence"]
         if res.get("drift"):
             out["drift"] = res["drift"]
         if entry:
@@ -2718,7 +2787,7 @@ def _solve_script(task: dict, model: str, max_writes: int, verify_model: str | N
         raw = res.get("answer")
         why = ((shape_target_refusal(task["task"], res, entry, params, start_url=start)
                 if mode != "host" else None)
-               or reuse_check(res, site, m, entry, exact=(mode == "host"), verifier_next=True, spec=spec))
+               or reuse_check(res, site, m, entry, exact=(mode == "host"), verifier_next=True, spec=spec, params=params))
         if why is None:
             vj = _verify(task, res, verify_model or model, spend, out, f"intent {mode}")
             bad = None
@@ -2830,7 +2899,7 @@ def _solve_script(task: dict, model: str, max_writes: int, verify_model: str | N
             res = run(ix["path"], ix["params"])
             out["scripts"].append(ix["path"])
             why = (shape_target_refusal(task["task"], res, ix, ix.get("params") or {}, start_url=start)
-                   or reuse_check(res, site, m, ix, exact=True, verifier_next=bool(always_verify), spec=spec))
+                   or reuse_check(res, site, m, ix, exact=True, verifier_next=bool(always_verify), spec=spec, params=ix.get("params") or {}))
             if why is None and always_verify:
                 vj = _verify(task, res, verify_model or model, spend, out, "exact")
                 why = None if vj.get("verdict") == "pass" else f"verifier: {vj.get('reason', 'fail')}"
@@ -2867,7 +2936,10 @@ def _solve_script(task: dict, model: str, max_writes: int, verify_model: str | N
                 out["scripts"].append(hit)
                 why = grounding(res, site, spec=spec)
                 if why is None:
-                    out.update(shots=1, reused=hit, answer=res["answer"], ok_run=True, verified=True, reuse="legacy")
+                    out.update(shots=1, reused=hit, answer=res["answer"], ok_run=True, verified=True, reuse="legacy",
+                               grounding_mode=res.get("grounding_mode", "fallback"))
+                    if res.get("provenance_evidence"):
+                        out["provenance_evidence"] = res["provenance_evidence"]
                     return done()
                 out["errors"].append(f"cached script failed: {why}")
         t = time.perf_counter()
@@ -2917,7 +2989,7 @@ def _solve_script(task: dict, model: str, max_writes: int, verify_model: str | N
                 out["scripts"].append(hit["path"])
                 raw = dict(res["answer"]) if isinstance(res.get("answer"), dict) else res.get("answer")
                 why = shape_target_refusal(task["task"], res, hit, params, start_url=start) or reuse_check(
-                    res, site, m, hit, exact=False, verifier_next=True, spec=spec)
+                    res, site, m, hit, exact=False, verifier_next=True, spec=spec, params=params)
                 if why is None:  # this slot value was never verified: the verifier checks this run
                     vj = _verify(task, res, verify_model or model, spend, out, "shape")
                     bad = None
@@ -2971,7 +3043,11 @@ def _solve_script(task: dict, model: str, max_writes: int, verify_model: str | N
         out["scripts"].append(str(path))
         out["shots"] += 1
         res = run(path, {**fixed, **params})
-        why = grounding(res, site, spec)
+        why = grounding(res, site, spec, params={**fixed, **params})
+        if res.get("grounding_mode"):
+            out["grounding_mode"] = res["grounding_mode"]
+        if res.get("provenance_evidence"):
+            out["provenance_evidence"] = res["provenance_evidence"]
         if is_mutating and any(sig in str(res.get("error") or "") for sig in
                                ("SIGN_IN_REQUIRED", "COMMIT_BLOCKED", "POLICY_BLOCKED")):
             out["errors"].append(f"shot {shot}: {why or res.get('error')}")

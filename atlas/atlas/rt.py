@@ -8,42 +8,87 @@ import urllib.request
 
 UA = "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Safari/537.36"  # browser tier = plain Chrome UA, same as the CU harness
 
-READ_JS = r"""([sel, attr, scope]) => {
+_LOCATOR_BODY = r"""
+  const atlasCssPath = (el) => {
+    if (!el || el.nodeType !== 1) return '';
+    const esc = (s) => (window.CSS && CSS.escape) ? CSS.escape(s) : String(s).replace(/[^A-Za-z0-9_-]/g, '\\$&');
+    const parts = [];
+    for (let cur = el; cur && cur.nodeType === 1; cur = cur.parentElement) {
+      if (cur.id) { parts.unshift('#' + esc(cur.id)); break; }
+      const tag = cur.tagName.toLowerCase();
+      if (cur === cur.ownerDocument.body) { parts.unshift('body'); break; }
+      const parent = cur.parentElement;
+      if (!parent) { parts.unshift(tag); break; }
+      const same = [...parent.children].filter((x) => x.tagName === cur.tagName);
+      parts.unshift(tag + ':nth-of-type(' + (same.indexOf(cur) + 1) + ')');
+    }
+    return parts.join(' > ');
+  };
+  const atlasNorm = (x) => (x || '').replace(/\s+/g, ' ').trim();
+  const atlasRaw = (el, attr) => {
+    if (!el) return null;
+    if (attr === 'text') return el.innerText || el.textContent || '';
+    if (attr === 'href') return el.href || el.getAttribute('href');
+    if (attr === 'class') return el.className;
+    if (attr === 'value' && 'value' in el) return el.value;
+    return el.getAttribute(attr);
+  };
+"""
+
+READ_JS = r"""([sel, attr, scope]) => {""" + _LOCATOR_BODY + r"""
   const root = scope ? document.querySelector(scope) : document;
   if (!root) return null;
   const el = root.querySelector(sel);
   if (!el) return null;
-  if (attr === 'text') return (el.innerText || el.textContent || '').replace(/\s+/g, ' ').trim();
-  if (attr === 'href') return el.href || el.getAttribute('href');
-  if (attr === 'class') return el.className;
-  return el.getAttribute(attr);
+  const raw = atlasRaw(el, attr);
+  if (raw === null || raw === undefined) return null;
+  const text = String(raw);
+  return {value: attr === 'text' ? atlasNorm(text) : text, raw: text,
+          locator: atlasCssPath(el), tag: el.tagName.toLowerCase()};
 }"""
 
-LIST_JS = r"""([itemSel, fields, limit]) => {
-  const val = (el, attr) => !el ? null : attr === 'text' ? (el.innerText || el.textContent || '').replace(/\s+/g, ' ').trim()
-    : attr === 'href' ? (el.href || el.getAttribute('href')) : attr === 'class' ? el.className : el.getAttribute(attr);
-  return [...document.querySelectorAll(itemSel)].slice(0, limit).map((it) => {
-    const o = {};
-    for (const f of fields) { const el = f.rel ? it.querySelector(f.rel) : it; o[f.name] = val(el, f.attr); }
-    return o;
+LIST_JS = r"""([itemSel, fields, limit]) => {""" + _LOCATOR_BODY + r"""
+  return [...document.querySelectorAll(itemSel)].slice(0, limit).map((it, index) => {
+    const o = {}, meta = [];
+    for (const f of fields) {
+      const attr = f.attr || 'text';
+      const el = f.rel ? it.querySelector(f.rel) : it;
+      const raw = atlasRaw(el, attr);
+      const text = raw === null || raw === undefined ? null : String(raw);
+      o[f.name] = text === null ? null : (attr === 'text' ? atlasNorm(text) : text);
+      meta.push({name: f.name, attr, raw: text, locator: atlasCssPath(el), tag: el ? el.tagName.toLowerCase() : ''});
+    }
+    return {index, values: o, meta, excerpt: atlasNorm(it.innerText || it.textContent || '').slice(0, 500),
+            container_locator: atlasCssPath(it)};
   });
 }"""
 
-KV_JS = r"""([sel]) => {
+KV_JS = r"""([sel]) => {""" + _LOCATOR_BODY + r"""
   const t = document.querySelector(sel);
   if (!t) return null;
-  const out = {};
-  const txt = (e) => (e.innerText || e.textContent || '').replace(/\s+/g, ' ').trim();
-  if (t.tagName === 'DL') { for (const dt of t.querySelectorAll(':scope > dt')) if (dt.nextElementSibling) out[txt(dt)] = txt(dt.nextElementSibling); return out; }
+  const out = {}, meta = [];
+  const txt = (e) => atlasNorm(e ? (e.innerText || e.textContent || '') : '');
+  const add = (key, el) => {
+    const raw = el ? (el.innerText || el.textContent || '') : '';
+    out[key] = txt(el);
+    meta.push({key, raw: String(raw), locator: atlasCssPath(el)});
+  };
+  if (t.tagName === 'DL') {
+    for (const dt of t.querySelectorAll(':scope > dt')) if (dt.nextElementSibling) add(txt(dt), dt.nextElementSibling);
+    return {values: out, meta};
+  }
   for (const tr of t.querySelectorAll('tr')) {
     const th = tr.querySelector(':scope > th'), td = tr.querySelector(':scope > td');
-    if (th && td && txt(th) && !(txt(th) in out)) out[txt(th)] = txt(td);
+    if (th && td && txt(th) && !(txt(th) in out)) add(txt(th), td);
   }
-  return out;
+  return {values: out, meta};
 }"""
 
-LINKS_JS = r"""([sel]) => [...document.querySelectorAll(sel)].map((a) => ({
-  href: a.href, text: (a.innerText || a.textContent || '').replace(/\s+/g, ' ').trim(), title: a.getAttribute('title') || '' }))"""
+LINKS_JS = r"""([sel]) => {""" + _LOCATOR_BODY + r"""
+  return [...document.querySelectorAll(sel)].map((a) => ({
+    href: a.href, text: (a.innerText || a.textContent || '').replace(/\s+/g, ' ').trim(),
+    title: a.getAttribute('title') || '', locator: atlasCssPath(a) }));
+}"""
 
 
 # Script-action recorder. While a model script runs, every public Playwright call it makes outside
@@ -216,27 +261,133 @@ def expect_page(page, regexes, label, base_host=None):
         raise RuntimeError(f"PAGE_MISMATCH: expected {label}, got {page.url}")
 
 
+PROVENANCE_MAX_ENTRIES = 5000
+PROVENANCE_MAX_RAW_CHARS = 2000
+PROVENANCE_MAX_TEXT_CHARS = 500
+_PROVENANCE = __import__("threading").local()
+
+
+def _provenance_kind(attr):
+    attr = str(attr or "text")
+    if attr == "text":
+        return "text"
+    if attr == "href":
+        return "href"
+    if attr == "value":
+        return "input value"
+    return attr
+
+
+def _make_provenance_runtime(active_page):
+    """Per-run extraction ledger. Helpers write only through the closure installed by run_in_browser."""
+    entries = []
+    truncated = {"value": False}
+    titles = {}
+
+    def record(page, value, raw, kind, locator="", record_index=None, record_excerpt="",
+               record_container="", source_url=None):
+        try:
+            if page is not active_page or raw is None:
+                return
+            raw_text = str(raw)
+            if raw_text == "":
+                return
+            if len(entries) >= PROVENANCE_MAX_ENTRIES or len(raw_text) > PROVENANCE_MAX_RAW_CHARS:
+                truncated["value"] = True
+                return
+            page_url = str(page.url or "")
+            if page_url not in titles:
+                try:
+                    titles[page_url] = str(page.title() or "")[:PROVENANCE_MAX_TEXT_CHARS]
+                except Exception:  # noqa: BLE001 - provenance capture must never break the script
+                    titles[page_url] = ""
+            title = titles[page_url]
+            try:
+                value_repr = type(value).__name__ + ":" + repr(value)[:300]
+            except Exception:  # noqa: BLE001
+                value_repr = type(value).__name__
+            entry = {"value_repr": value_repr, "raw": raw_text, "kind": str(kind or "text")[:80],
+                     "url": page_url, "title": title,
+                     "locator": str(locator or "")[:PROVENANCE_MAX_TEXT_CHARS]}
+            if isinstance(record_index, int) and not isinstance(record_index, bool):
+                entry["record_index"] = record_index
+            if record_excerpt:
+                entry["record_excerpt"] = " ".join(str(record_excerpt).split())[:PROVENANCE_MAX_TEXT_CHARS]
+            if record_container:
+                entry["record_container"] = str(record_container)[:PROVENANCE_MAX_TEXT_CHARS]
+            if source_url:
+                entry["source_url"] = str(source_url)[:1200]
+            entries.append(entry)
+        except Exception:  # noqa: BLE001 - provenance capture must never break the script
+            pass
+
+    def finish():
+        out = json.loads(json.dumps(entries))
+        was_truncated = truncated["value"]
+        entries.clear()
+        truncated["value"] = False
+        return out, was_truncated
+
+    return record, finish
+
+
+def _record_provenance(page, value, raw, kind, locator="", record_index=None, record_excerpt="",
+                       record_container="", source_url=None):
+    recorder = getattr(_PROVENANCE, "recorder", None)
+    if recorder is not None:
+        recorder(page, value, raw, kind, locator, record_index, record_excerpt, record_container, source_url)
+
+
 @_trusted_read
 def read_field(page, selector, attr="text"):
-    v = ev(page, READ_JS, [selector, attr, None])
-    if v is None:
+    meta = ev(page, READ_JS, [selector, attr, None])
+    if meta is None:
         raise RuntimeError(f"SELECTOR_MISSING: {selector}")
+    if not isinstance(meta, dict):  # legacy test doubles for evaluate return the bare value
+        return meta
+    v = meta.get("value")
+    _record_provenance(page, v, meta.get("raw"), _provenance_kind(attr), meta.get("locator"))
     return v
 
 
 @_trusted_read
 def read_list(page, item_selector, fields, limit=100):
-    items = ev(page, LIST_JS, [item_selector, fields, limit])
-    if not items:
+    if isinstance(fields, dict):  # writer-facing shorthand: {"name": ("relative selector", "text")}
+        fields = [{"name": name, "rel": (spec[0] if isinstance(spec, (list, tuple)) and spec else spec),
+                   "attr": (spec[1] if isinstance(spec, (list, tuple)) and len(spec) > 1 else "text")}
+                  for name, spec in fields.items()]
+    rows = ev(page, LIST_JS, [item_selector, fields, limit])
+    if not rows:
         raise RuntimeError(f"SELECTOR_MISSING: list {item_selector}")
+    if not isinstance(rows[0], dict) or "values" not in rows[0]:  # legacy test doubles return bare row dicts
+        return rows
+    items = []
+    for row in rows:
+        values = dict(row.get("values") or {})
+        items.append(values)
+        for meta in row.get("meta") or []:
+            if not isinstance(meta, dict) or meta.get("raw") is None:
+                continue
+            name = meta.get("name")
+            _record_provenance(page, values.get(name), meta.get("raw"), _provenance_kind(meta.get("attr")),
+                               meta.get("locator"), row.get("index"), row.get("excerpt"),
+                               row.get("container_locator"))
     return items
 
 
 @_trusted_read
 def read_kv(page, selector, key=None):
-    kv = ev(page, KV_JS, [selector])
-    if kv is None:
+    payload = ev(page, KV_JS, [selector])
+    if payload is None:
         raise RuntimeError(f"SELECTOR_MISSING: {selector}")
+    if not isinstance(payload, dict) or "values" not in payload:  # legacy test doubles return the bare mapping
+        kv = payload
+    else:
+        kv = payload.get("values") or {}
+        for meta in payload.get("meta") or []:
+            if isinstance(meta, dict) and meta.get("raw") is not None:
+                key_text = meta.get("key")
+                _record_provenance(page, kv.get(key_text), meta.get("raw"), "text", meta.get("locator"))
     if key is None:
         return kv
     k = norm(key)
@@ -269,6 +420,7 @@ def follow(page, link_sel, match, match_by="text", next_sel=None, max_pages=25):
                     best = a
                     break
         if best:
+            _record_provenance(page, best["href"], best["href"], "href", best.get("locator"))
             goto(page, best["href"])
             return best["href"]
         if not next_sel:
@@ -344,7 +496,7 @@ def answer(results, spec):
     return str(v)
 
 
-FIND_JS = r"""([phrase, scope]) => {
+FIND_JS = r"""([phrase, scope]) => {""" + _LOCATOR_BODY + r"""
   const want = phrase.toLowerCase().replace(/\s+/g, ' ').trim();
   const txt = (e) => (e.innerText || e.textContent || '').replace(/\s+/g, ' ').trim();
   const order = ['tr', 'li', 'dt', 'dd', 'p', 'h1', 'h2', 'h3', 'h4', 'td', 'th', 'pre', 'code', 'div', 'section'];
@@ -353,10 +505,10 @@ FIND_JS = r"""([phrase, scope]) => {
     for (const e of document.querySelectorAll(tag)) {
       const t = txt(e);
       if (t && t.length < 600 && t.toLowerCase().includes(want)) {
-        let s = t;
-        if (tag === 'dt' && e.nextElementSibling) s = t + ' : ' + txt(e.nextElementSibling);
-        if (/^h[1-4]$/.test(tag) && e.nextElementSibling) s = t + ' : ' + txt(e.nextElementSibling).slice(0, 300);
-        out.push(s);
+        let s = t, source = e, composite = false;
+        if (tag === 'dt' && e.nextElementSibling) { s = t + ' : ' + txt(e.nextElementSibling); source = e.nextElementSibling; composite = true; }
+        if (/^h[1-4]$/.test(tag) && e.nextElementSibling) { s = t + ' : ' + txt(e.nextElementSibling).slice(0, 300); composite = true; }
+        out.push({text: s, raw: s, locator: atlasCssPath(source), composite});
         if (out.length >= 5) return out;
       }
     }
@@ -372,13 +524,31 @@ def find_text(page, phrase):
     hits = ev(page, FIND_JS, [str(phrase), None])
     if not hits:
         raise RuntimeError(f"TEXT_NOT_FOUND: {phrase!r}")
-    return hits[0]
+    hit = hits[0]
+    if not isinstance(hit, dict):  # legacy test doubles return bare strings
+        return hit
+    text = hit.get("text") or ""
+    if not hit.get("composite"):
+        _record_provenance(page, text, hit.get("raw"), "text", hit.get("locator"),
+                           record_excerpt=text[:PROVENANCE_MAX_TEXT_CHARS])
+    return text
 
 
 @_trusted_read
 def page_title(page):
-    h = ev(page, "() => { const h = document.querySelector('h1'); return h ? (h.innerText || '').trim() : ''; }")
-    return h or page.title()
+    meta = ev(page, """() => {
+      const h = document.querySelector('h1');
+      return {text: h ? (h.innerText || '').trim() : '', title: document.title || '',
+              locator: h ? 'h1' : 'document.title'};
+    }""")
+    if isinstance(meta, dict) and meta.get("text"):
+        text = meta["text"]
+        _record_provenance(page, text, text, "text", meta.get("locator"))
+        return text
+    title = page.title()
+    if title:
+        _record_provenance(page, title, title, "text", "document.title")
+    return title
 
 
 def fill_form(page, fields, values=None, submit_sel=None):
@@ -418,7 +588,7 @@ def fill_form(page, fields, values=None, submit_sel=None):
 
 
 # --- Widgets that are not plain inputs (general: datepickers, typeaheads, selects with placeholder options) ---
-CHOOSE_JS = r"""(s, want) => {
+CHOOSE_JS = r"""(s, want) => {""" + _LOCATOR_BODY + r"""
   if (!s || s.tagName !== 'SELECT') return {error: 'not a <select>'};
   const norm = (x) => (x || '').replace(/\s+/g, ' ').trim().toLowerCase();
   const w = norm(want);
@@ -427,7 +597,7 @@ CHOOSE_JS = r"""(s, want) => {
   const hit = opts.find((o) => ok(o) && norm(o.text) === w) || opts.find((o) => ok(o) && norm(o.value) === w);
   if (!hit) return {error: 'no enabled option ' + JSON.stringify(want) + '; enabled: ' +
     JSON.stringify(opts.filter(ok).map((o) => o.text.trim()).slice(0, 30))};
-  return {index: hit.index, text: hit.text.trim()};
+  return {index: hit.index, text: hit.text.trim(), raw: hit.text, locator: atlasCssPath(hit)};
 }"""
 
 
@@ -439,6 +609,7 @@ def choose(page, select_sel, label):
     r = loc.evaluate(CHOOSE_JS, str(label), timeout=8000)
     if r.get("error"):
         raise RuntimeError(f"CHOOSE: {select_sel}: " + r["error"])
+    _record_provenance(page, r["text"], r.get("raw") or r["text"], "text", r.get("locator"))
     loc.select_option(index=r["index"], timeout=8000)
     return r["text"]
 
@@ -613,7 +784,9 @@ def pick_date(page, input_sel, date_text, max_months=24):
             raise RuntimeError("DATEPICKER: " + r["error"])
         if r.get("picked"):
             page.wait_for_timeout(400)
-            return loc.input_value(timeout=5000)
+            value = loc.input_value(timeout=5000)
+            _record_provenance(page, value, value, "input value", input_sel)
+            return value
         page.wait_for_timeout(300)
     raise RuntimeError("DATEPICKER: month not reached")
 
@@ -1165,6 +1338,52 @@ def _evidence_json_copy(value):
         return json.loads(json.dumps(value))  # detached: later script mutation cannot rewrite evidence
     except (TypeError, ValueError):
         raise ValueError("EVIDENCE_VALUE_NOT_JSON")
+
+
+def _json_provenance_scalar(value):
+    if isinstance(value, str):
+        return value
+    if isinstance(value, bool):
+        return "true" if value else "false"
+    if isinstance(value, (int, float)) and not isinstance(value, bool):
+        try:
+            return json.dumps(value, separators=(",", ":"), allow_nan=False)
+        except (TypeError, ValueError):
+            return None
+    return None
+
+
+def _record_json_provenance(page, data, source_url):
+    """Record every scalar leaf of a JSON body returned by network_json, with array-object indexes."""
+    def compact(value):
+        try:
+            return json.dumps(value, ensure_ascii=False, separators=(",", ":"))[:PROVENANCE_MAX_TEXT_CHARS]
+        except (TypeError, ValueError):
+            return ""
+
+    def walk(value, path, record_index=None, record_excerpt="", record_container="", depth=0):
+        if depth > 10:
+            return
+        raw = _json_provenance_scalar(value)
+        if raw is not None:
+            _record_provenance(page, value, raw, "json:" + path, path, record_index,
+                               record_excerpt, record_container, source_url)
+            return
+        if isinstance(value, dict):
+            for key, child in value.items():
+                if re.fullmatch(r"[A-Za-z_][A-Za-z0-9_]*", str(key)):
+                    child_path = path + "." + str(key)
+                else:
+                    child_path = path + "[" + json.dumps(str(key), ensure_ascii=False) + "]"
+                walk(child, child_path, record_index, record_excerpt, record_container, depth + 1)
+        elif isinstance(value, list):
+            for index, child in enumerate(value):
+                child_index = index if isinstance(child, dict) else record_index
+                child_excerpt = compact(child) if isinstance(child, dict) else record_excerpt
+                child_container = path + "[]" if isinstance(child, dict) else record_container
+                walk(child, f"{path}[{index}]", child_index, child_excerpt, child_container, depth + 1)
+
+    walk(data, "$")
 
 
 def network_json(page, url_contains=None, action=None, timeout_ms=10000):
@@ -1780,7 +1999,9 @@ def run_in_browser(browser, run, session_ctx=None, session_page=None, keep_open=
                 _drain_network_pending()
                 for entry in reversed(network_entries):
                     if not needle or needle in str(entry.get("url") or "").casefold():
-                        return _network_entry_result(entry)
+                        result = _network_entry_result(entry)
+                        _record_json_provenance(page, result, entry.get("url"))
+                        return result
             # The wait is bound to the runtime-owned page, never to a caller-supplied stand-in.  The listener
             # alone writes network_entries; this helper only returns the body it observed to the script.
             with page.expect_response(
@@ -1788,17 +2009,23 @@ def run_in_browser(browser, run, session_ctx=None, session_page=None, keep_open=
                     timeout=timeout_ms) as waiting:
                 if action is not None:
                     action()
-            return _network_response_result(waiting.value)
+            response = waiting.value
+            result = _network_response_result(response)
+            _record_json_provenance(page, result, response.url)
+            return result
 
         _dl_finish()  # a fresh, empty download sandbox per run
+        provenance_record, provenance_finish = _make_provenance_runtime(page)
         run_globals = getattr(run, "__globals__", globals())
         missing = object()
         old_record = run_globals.get("record_evidence", missing)
         old_compute = run_globals.get("computed_answer", missing)
         old_network_json = run_globals.get("network_json", missing)
+        old_provenance = getattr(_PROVENANCE, "recorder", missing)
         run_globals["record_evidence"] = _trusted_read(evidence_record)  # fixed read of a visible quote
         run_globals["computed_answer"] = evidence_compute
         run_globals["network_json"] = _network_json_impl
+        _PROVENANCE.recorder = provenance_record
 
         def _cookie_snapshot():
             return {(c["name"], c.get("domain", ""), c.get("path", "")): c.get("value") for c in ctx.cookies()}
@@ -1967,6 +2194,16 @@ def run_in_browser(browser, run, session_ctx=None, session_page=None, keep_open=
                     delattr(_EFFECT, "snapshot_capture")
             else:
                 _EFFECT.snapshot_capture = old_capture
+            if old_provenance is missing:
+                with __import__("contextlib").suppress(Exception):
+                    delattr(_PROVENANCE, "recorder")
+            else:
+                _PROVENANCE.recorder = old_provenance
+            provenance, provenance_was_truncated = provenance_finish()
+            if provenance:
+                out["provenance"] = provenance
+            if provenance_was_truncated:
+                out["provenance_truncated"] = True
             out["script_calls"] = list(script_calls)
             with __import__("contextlib").suppress(Exception):
                 page.remove_listener("domcontentloaded", _capture_page_baseline)

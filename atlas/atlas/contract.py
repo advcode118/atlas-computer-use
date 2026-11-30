@@ -850,6 +850,132 @@ def network_json_grounding(value: Any, network_json: Any, page_url: str | None) 
     return _network_json_row(str(value), network_json_scalars(network_json, page_url))
 
 
+PROVENANCE_EVIDENCE_MAX_ITEMS = 80
+
+
+def _exact_ws(value: Any) -> str:
+    """The declared exact-provenance normalization: whitespace collapse only (never case folding)."""
+    return " ".join(str(value).split())
+
+
+def init_provenance_report(provenance: Any = None, provenance_truncated: bool = False) -> dict:
+    """Mutable exact-grounding state shared by the scalar/dict/record checks of one answer."""
+    entries = []
+    oversized = isinstance(provenance, (list, tuple)) and len(provenance) > 5000
+    if not provenance_truncated and isinstance(provenance, (list, tuple)):
+        for item in provenance[:5000]:
+            if not isinstance(item, dict):
+                continue
+            raw, kind, url = item.get("raw"), item.get("kind"), item.get("url")
+            if not all(isinstance(x, str) for x in (raw, kind, url)) or not raw or len(raw) > 5000:
+                continue
+            entry = {k: item[k] for k in ("value_repr", "raw", "kind", "url", "title", "locator",
+                                          "record_index", "record_excerpt", "record_container", "source_url")
+                     if k in item}
+            entries.append(entry)
+    return {"entries": entries, "truncated": bool(provenance_truncated or oversized), "matched": 0,
+            "unmatched": 0, "evidence": []}
+
+
+def _provenance_host_allowed(url: Any, page_url: str | None, allowed_host: str | None) -> bool:
+    try:
+        parts = urlsplit(str(url or ""))
+    except ValueError:
+        return False
+    if parts.scheme not in ("http", "https") or not parts.netloc or _LOGIN_PATH_RX.search(parts.path):
+        return False
+    if allowed_host and str(allowed_host).strip():
+        return _host_key(parts.netloc) == _host_key(allowed_host)
+    try:
+        final = urlsplit(str(page_url or ""))
+    except ValueError:
+        return False
+    return bool(final.scheme in ("http", "https") and final.netloc
+                and _host_key(parts.netloc) == _host_key(final.netloc))
+
+
+def _exact_boolean_match(value: bool, raw: str) -> bool:
+    token = _exact_ws(raw).casefold()
+    return token in (("true", "yes") if value else ("false", "no"))
+
+
+def _exact_provenance_value(value: Any, raw: str, kind: str, base_url: str | None) -> bool:
+    """Exact typed equality with one captured raw source string.
+
+    Strings compare after whitespace collapse only. Complete numeric scalars compare numerically with currency
+    still directional. URLs resolve against the source page and compare the strict canonical tuple, including the
+    fragment and the case of path/query/fragment. JSON booleans and yes/no text ground typed booleans only as complete tokens.
+    """
+    if isinstance(value, bool):
+        return _exact_boolean_match(value, raw)
+    answer = _exact_ws(value)
+    source = _exact_ws(raw)
+    if not answer or not source:
+        return False
+    if answer == source:
+        return True
+    answer_number = _parse_numeric_value(answer)
+    source_number = _parse_numeric_value(source)
+    if (answer_number is not None and source_number is not None and answer_number.value == source_number.value
+            and _currency_compatible(answer_number.currency, source_number.currency)):
+        return True
+    if kind == "href" or (_visible_url_claim(answer) and _visible_url_claim(source)):
+        answered = _resolved_url_key(answer, base_url)
+        captured = _resolved_url_key(source, base_url)
+        return answered is not None and answered == captured
+    return False
+
+
+def _prov_lookup(report: dict, value: Any, page_url: str | None, allowed_host: str | None) -> tuple[str, list[dict], dict | None]:
+    """(matched|unmatched|bad_host, host-allowed exact candidates, an off-host exact candidate)."""
+    if report.get("truncated") or not report.get("entries"):
+        report["unmatched"] += 1
+        return "unmatched", [], None
+    candidates, off_host = [], None
+    for entry in report["entries"]:
+        if not _exact_provenance_value(value, entry.get("raw", ""), entry.get("kind", ""), entry.get("url") or page_url):
+            continue
+        source = entry.get("source_url")
+        if (_provenance_host_allowed(entry.get("url"), page_url, allowed_host)
+                and (not source or _provenance_host_allowed(source, page_url, allowed_host))):
+            candidates.append(entry)
+        elif off_host is None:
+            off_host = entry
+    if candidates:
+        report["matched"] += 1
+        return "matched", candidates, None
+    if off_host is not None:
+        return "bad_host", [], off_host
+    report["unmatched"] += 1
+    return "unmatched", [], None
+
+
+def _prov_key(entry: dict) -> tuple[Any, str]:
+    return entry.get("record_index"), str(entry.get("record_container") or "")
+
+
+def _prov_add_evidence(report: dict, context: str, entry: dict) -> None:
+    if len(report["evidence"]) >= PROVENANCE_EVIDENCE_MAX_ITEMS:
+        return
+    row = {"context": context}
+    for key in ("raw", "kind", "url", "title", "locator", "record_index", "record_excerpt",
+                "record_container", "source_url"):
+        if key in entry:
+            row[key] = entry[key]
+    report["evidence"].append(row)
+
+
+def provenance_mode(report: dict | None) -> str:
+    """Receipt-level grounding mode: provenance only when every checked scalar used exact provenance."""
+    if report and report.get("matched") and not report.get("unmatched") and not report.get("truncated"):
+        return "provenance"
+    return "fallback"
+
+
+def _provenance_evidence_rows(report: dict | None) -> list[dict]:
+    return list((report or {}).get("evidence") or [])[:PROVENANCE_EVIDENCE_MAX_ITEMS]
+
+
 def _excerpt_around(text: Any, start: int, end: int, width: int = 70) -> str:
     raw = str(text or "")
     start = max(0, start - width)
@@ -1100,12 +1226,22 @@ def validate_value_grounding(value: Any, page_text_folded: str, final_links: lis
                              page_url: str | None = None, attribute_values: Any = None,
                              attribute_details: Any = None, page_snapshots: Any = None,
                              page_snapshots_truncated: bool = False, network_json: Any = None,
-                             allowed_host: str | None = None, context: str = "value") -> tuple[bool, str | None]:
-    """Ground one scalar against the same captured evidence as record fields.
+                             allowed_host: str | None = None, context: str = "value",
+                             provenance: Any = None, provenance_truncated: bool = False,
+                             provenance_report: dict | None = None) -> tuple[bool, str | None]:
+    """Ground one scalar, preferring exact extraction-time provenance when a raw source matches.
 
-    Returns (grounded, verifier note). The note is present only for evidence the verifier does not see in the
-    final page text itself (attributes, link hrefs, earlier pages, numeric formatting, or same-site JSON)."""
+    Returns (grounded, verifier note). Exact provenance matches are reported through ``provenance_report``;
+    unmatched values use the unchanged page/link/download/snapshot/JSON fallback path."""
     del schema  # scalar object fields use the caller's schema only for coercion, not for grounding shape
+    report = provenance_report if provenance_report is not None else init_provenance_report(
+        provenance, provenance_truncated)
+    status, candidates, off_host = _prov_lookup(report, value, page_url, allowed_host)
+    if status == "bad_host":
+        return False, _grounding_note(context, f'exact provenance for {str(value)[:80]!r} is off the allowed host')
+    if candidates:
+        _prov_add_evidence(report, context, candidates[0])
+        return True, None
     pages = _build_evidence_pages(page_text_folded, final_links, final_title_folded, page_url,
                                   attribute_values, attribute_details, page_snapshots, page_snapshots_truncated,
                                   allowed_host=allowed_host)
@@ -1170,7 +1306,9 @@ def validate_records_grounding(records: Any, page_text_folded: str, final_links:
                                page_url: str | None = None, attribute_values: Any = None,
                                attribute_details: Any = None, page_snapshots: Any = None,
                                page_snapshots_truncated: bool = False, network_json: Any = None,
-                               allowed_host: str | None = None, notes_out: list[str] | None = None) -> str | None:
+                               allowed_host: str | None = None, notes_out: list[str] | None = None,
+                               provenance: Any = None, provenance_truncated: bool = False,
+                               provenance_report: dict | None = None) -> str | None:
     """Validate structured records and require every scalar field value to be grounded in captured page data.
 
     Final-page text remains the baseline. Link titles/ARIA labels/alts/input values are exact-match evidence,
@@ -1216,6 +1354,8 @@ def validate_records_grounding(records: Any, page_text_folded: str, final_links:
     network_rows = network_json_scalars(network_json, final_url)
     field_types = schema_field_types(schema)
     grounding_notes: list[str] = []
+    report = provenance_report if provenance_report is not None else init_provenance_report(
+        provenance, provenance_truncated)
 
     first_keys: set[str] | None = None
     for index, record in enumerate(records):
@@ -1250,10 +1390,23 @@ def validate_records_grounding(records: Any, page_text_folded: str, final_links:
 
         non_empty = 0
         first_empty = None
+        prov_matches = []
         for name, value in record.items():
             declared_type = field_types.get(name)
+            context = f"record {index} field {name!r}"
             if isinstance(value, bool):
+                status, candidates, off_host = _prov_lookup(report, value, final_url, allowed_host)
+                if status == "bad_host":
+                    return f"record {index} field {name!r} exact provenance is off the allowed host"
+                if candidates and declared_type == "boolean":
+                    non_empty += 1
+                    prov_matches.append((context, candidates))
+                    continue
                 if declared_type == "boolean":
+                    # Once extraction provenance exists, a boolean may not pass merely because the schema declared it;
+                    # it still needs either its exact raw token or a standalone boolean literal in fallback evidence.
+                    if report.get("entries") and not boolean_literal_grounded(value, page_text_folded):
+                        return f"record {index} field {name!r} boolean is not grounded in a true/false/yes/no token"
                     non_empty += 1
                     continue
                 return (f"record {index} field {name!r} must be a non-empty string or number, "
@@ -1271,14 +1424,33 @@ def validate_records_grounding(records: Any, page_text_folded: str, final_links:
                 if first_empty is None:
                     first_empty = name
                 continue
+            status, candidates, off_host = _prov_lookup(report, value, final_url, allowed_host)
+            if status == "bad_host":
+                return f"record {index} field {name!r} exact provenance is off the allowed host"
             non_empty += 1
             parsed_number = _parse_numeric_value(text)
-            context = f"record {index} field {name!r}"
+            if candidates:
+                prov_matches.append((context, candidates))
+                _grounded, provenance_shadow_note = _value_grounding_in_pages(
+                    text, evidence_pages, downloads, quotes, context, network_rows, parsed_number)
+                _append_grounding_note(grounding_notes, provenance_shadow_note)
+                continue
+
             grounded, note = _value_grounding_in_pages(
                 text, evidence_pages, downloads, quotes, context, network_rows, parsed_number)
             if not grounded:
                 return f"record {index} field {name!r} value {text[:120]!r} is not grounded verbatim"
             _append_grounding_note(grounding_notes, note)
+        if prov_matches:
+            common = None
+            for _context, candidates in prov_matches:
+                keys = {_prov_key(entry) for entry in candidates}
+                common = keys if common is None else common & keys
+            if not common:
+                return f"record {index} fields come from different record containers"
+            for context, candidates in prov_matches:
+                chosen = next((entry for entry in candidates if _prov_key(entry) in common), candidates[0])
+                _prov_add_evidence(report, context, chosen)
         if non_empty == 0:
             return f"record {index} field {first_empty!r} is empty"
     if notes_out is not None:
@@ -1496,6 +1668,10 @@ def receipt_from_solve(spec: StepSpec | dict, out: dict, site: str | None = None
     for key in ("downloads", "evidence", "computation", "final_inputs"):
         if view.get(key):
             evidence[key] = view[key]
+    if view.get("grounding_mode"):
+        evidence["grounding_mode"] = view["grounding_mode"]
+    if view.get("provenance_evidence"):
+        evidence["provenance"] = view["provenance_evidence"]
     try:
         usd_held = float(out.get("usd_held") or 0.0)
     except (TypeError, ValueError):

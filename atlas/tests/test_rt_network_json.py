@@ -39,7 +39,7 @@ class JsonPages(http.server.BaseHTTPRequestHandler):
             return self._send(json.dumps({"blob": "x" * 300000}), "application/json")
         cross = getattr(self.server, "cross_base", "http://127.0.0.1:1")
         html = f"""<html><head><title>Dynamic shell</title></head><body><main>
-<h1>Dynamic shell</h1><button id="load">Load</button><button id="cross">Cross</button><button id="large">Large</button>
+<h1>Dynamic shell</h1><ul><li class="item"><span class="name">Alpha</span> <span class="price">12</span></li><li class="item"><span class="name">Beta</span> <span class="price">13</span></li></ul><table class="specs"><tr><th>Alpha</th><td>12</td></tr></table><button id="load">Load</button><button id="cross">Cross</button><button id="large">Large</button>
 <script>
 document.getElementById('load').addEventListener('click', () => fetch('/data.json').catch(() => {{}}));
 document.getElementById('cross').addEventListener('click', () => fetch({(cross + '/cross.json')!r}).catch(() => {{}}));
@@ -97,6 +97,53 @@ def test_network_json_action_captures_records_and_grounding_accepts_same_site_js
     assert sg.grounding(res, host, record_spec()) is None
     notes = "\n".join(res.get("grounding_notes") or [])
     assert "same-site JSON response" in notes and "/data.json" in notes and "AJAX Alpha" in notes
+    assert any(row.get("kind", "").startswith("json:") and row.get("record_index") == 0
+               for row in res.get("provenance") or [])
+
+
+def test_read_list_captures_exact_record_provenance(tmp_path, json_servers):
+    script = write_script(tmp_path, "read_list.py", f"""
+        goto(page, {json_servers.base!r})
+        return read_list(page, 'li.item', {{'title': ('.name', 'text'), 'price': ('.price', 'text')}})[:1]
+    """)
+    res = runtime.run_script(script)
+    assert res["error"] is None
+    assert res["answer"] == [{"title": "Alpha", "price": "12"}]
+    alpha = next(row for row in res["provenance"] if row["raw"] == "Alpha")
+    price = next(row for row in res["provenance"] if row["raw"] == "12")
+    assert alpha["record_index"] == price["record_index"] == 0
+    assert "Alpha" in alpha["record_excerpt"] and alpha["locator"]
+    assert alpha["kind"] == "text" and alpha["title"] == "Dynamic shell"
+    assert alpha["url"] == res["final_url"]
+    host = urlparse(res["final_url"]).netloc
+    assert sg.grounding(res, host, record_spec()) is None
+    assert res["grounding_mode"] == "provenance"
+
+
+def test_read_field_and_read_kv_capture_provenance(tmp_path, json_servers):
+    script = write_script(tmp_path, "read_field_kv.py", f"""
+        goto(page, {json_servers.base!r})
+        return {{'heading': read_field(page, 'h1'), 'alpha': read_kv(page, 'table.specs', 'Alpha')}}
+    """)
+    res = runtime.run_script(script)
+    assert res["error"] is None
+    assert res["answer"] == {"heading": "Dynamic shell", "alpha": "12"}
+    assert {row["kind"] for row in res["provenance"]} == {"text"}
+    host = urlparse(res["final_url"]).netloc
+    assert sg.grounding(res, host) is None
+    assert res["grounding_mode"] == "provenance"
+
+
+def test_hand_written_evaluate_uses_fallback_grounding(tmp_path, json_servers):
+    script = write_script(tmp_path, "manual_evaluate.py", f"""
+        goto(page, {json_servers.base!r})
+        return page.evaluate("document.querySelector('.name').textContent")
+    """)
+    res = runtime.run_script(script)
+    assert res["error"] is None and res["answer"] == "Alpha" and not res.get("provenance")
+    host = urlparse(res["final_url"]).netloc
+    assert sg.grounding(res, host) is None
+    assert res["grounding_mode"] == "fallback"
 
 
 def test_cross_site_json_never_grounds_a_value(tmp_path, json_servers):
