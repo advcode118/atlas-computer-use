@@ -152,6 +152,57 @@ def run_script(path: str, timeout=90, key: str | None = None, params: dict | Non
 WORKER_ENV = ("ATLAS_STORAGE_STATE", "ATLAS_SIMULATE", "ATLAS_BLOCK_MEDIA", "ATLAS_CONTACT", "ATLAS_COMMIT_GUARD",
               "ATLAS_DOWNLOAD_EGRESS_NETS", "ATLAS_ACTION_TIMEOUT_MS", "ATLAS_EFFECT_CLASS",
               "ATLAS_COMMIT_APPROVED")
+INFRA_RESTARTS_DEFAULT = 3
+_INFRA_ERROR_SIGNATURES = (
+    ("target crashed", "target_crashed"),
+    ("target page, context or browser has been closed", "target_closed"),
+    ("browser has been closed", "browser_closed"),
+    ("browser disconnected", "browser_disconnected"),
+)
+
+
+def _infra_crash_kind(result: dict | None) -> str | None:
+    """Infrastructure crash kind for a worker result, or None for an ordinary script failure."""
+    if not isinstance(result, dict):
+        return None
+    if result.get("infra_error") and isinstance(result.get("infra_kind"), str):
+        return result["infra_kind"]
+    error = str(result.get("error") or "").casefold()
+    for signature, kind in _INFRA_ERROR_SIGNATURES:
+        if signature in error:
+            return kind
+    if result.get("browser_connected") is False:
+        return "browser_disconnected"
+    if error.strip() == "worker crashed":
+        return "worker_crashed"
+    if result.get("worker_exited"):
+        return "worker_process_exit"
+    return None
+
+
+def _infra_restart_limit() -> int:
+    try:
+        return max(0, int(os.environ.get("ATLAS_INFRA_RESTARTS", INFRA_RESTARTS_DEFAULT)))
+    except (TypeError, ValueError):
+        return INFRA_RESTARTS_DEFAULT
+
+
+def _read_only_retryable(effect_class: str | None, session_id: str | None) -> bool:
+    return session_id is None and str(effect_class or "read_only").strip().casefold() == "read_only"
+
+
+def _infra_error_message(result: dict) -> str:
+    detail = str(result.get("error") or "").strip()
+    if detail.startswith("INFRA_"):
+        return detail
+    kind = result.get("infra_kind")
+    if kind == "browser_disconnected":
+        prefix = "INFRA_BROWSER_DISCONNECTED"
+    elif kind in ("worker_crashed", "worker_process_exit"):
+        prefix = "INFRA_WORKER_CRASH"
+    else:
+        prefix = "INFRA_BROWSER_CRASH"
+    return f"{prefix}: {detail}" if detail else prefix
 
 
 class _Worker:
@@ -208,14 +259,19 @@ class _Worker:
                 return {"answer": None, "error": f"TIMEOUT after {timeout}s", "requests_lost": True}
             except (BrokenPipeError, OSError, ValueError):
                 self.kill()
-                return {"answer": None, "error": "worker crashed", "requests_lost": True}
+                return {"answer": None, "error": "worker crashed", "requests_lost": True,
+                        "infra_error": True, "infra_kind": "worker_crashed"}
             if line is None:
                 self.kill()
-                return {"answer": None, "error": "worker crashed", "requests_lost": True}
+                return {"answer": None, "error": "worker crashed", "requests_lost": True,
+                        "infra_error": True, "infra_kind": "worker_crashed"}
             reply = json.loads(line)
             if reply.get("cold"):
                 return None
-            return reply["result"] if reply.get("ok") else {"answer": None, "error": reply.get("error")}
+            out = reply["result"] if reply.get("ok") else {"answer": None, "error": reply.get("error")}
+            if "browser_connected" in reply:
+                out["browser_connected"] = reply["browser_connected"]
+            return out
 
     def close_session(self, session_id: str, timeout: float = 15.0) -> bool:
         with self.lock:
@@ -359,8 +415,28 @@ class _Pool:
         return {"answer": None, "error": f"SESSION_LOST: session {session_id!r} was closed or lost",
                 "session_alive": False}
 
+    def _finish_run_result(self, w, result: dict | None, generation: int, report_restarts: bool) -> dict | None:
+        if result is None:
+            return None
+        if report_restarts and bool(generation) and generation != getattr(w, "generation", generation):
+            result["_worker_restarted"] = True
+        kind = _infra_crash_kind(result)
+        try:
+            process_exited = hasattr(w, "p") and w.p is not None and w.p.poll() is not None
+        except Exception:  # noqa: BLE001
+            process_exited = True
+        if kind is None and process_exited:
+            kind = "worker_process_exit"
+            result["worker_exited"] = True
+        if kind is not None:
+            w.kill()
+            result["answer"] = None
+            result["infra_error"] = True
+            result["infra_kind"] = kind
+        return result
+
     def run(self, path: str, env: dict, timeout: float, session_id: str | None = None,
-            session_identity: str | None = None) -> dict | None:
+            session_identity: str | None = None, report_restarts: bool = False) -> dict | None:
         if session_id:
             w, existing_session = self._take_session(session_id, with_state=True)
         else:
@@ -389,12 +465,13 @@ class _Pool:
                         return self._session_lost(session_id)
                 result = w.run(path, env, timeout, session_id=session_id, session_identity=session_identity,
                                existing_session=existing_session)
+                result = self._finish_run_result(w, result, generation, report_restarts)
                 if not existing_session and result is not None:
                     with self.cond:
                         if self.session_workers.get(session_id) is w and not self._dead(w):
                             self.session_generations[session_id] = getattr(w, "generation", 0)
                 return result
-            return w.run(path, env, timeout)
+            return self._finish_run_result(w, w.run(path, env, timeout), generation, report_restarts)
         finally:
             cur_gen = getattr(w, "generation", generation)
             restarted = bool(generation) and generation != cur_gen
@@ -479,15 +556,38 @@ def _run_script(path: str, timeout=90, params: dict | None = None, state: str | 
         env = {k: os.environ.get(k) for k in WORKER_ENV} | effect_env | {"ATLAS_PARAMS": json.dumps(params or {}),
                                                                          "ATLAS_STORAGE_STATE": state or ""}
         session_identity = _session_identity(auth_key, state) if session_id else ""
-        res = WORKER.run(str(Path(path).resolve()), env, timeout, session_id=session_id,
-                         session_identity=session_identity)
-        if res is not None:
+        retryable = _read_only_retryable(effect_class, session_id)
+        restart_cap = _infra_restart_limit()
+        infra_restarts = 0
+        restart_credit = False
+        while True:
+            res = WORKER.run(str(Path(path).resolve()), env, timeout, session_id=session_id,
+                             session_identity=session_identity, report_restarts=True)
+            if res is None:
+                break
+            if res.pop("_worker_restarted", False):
+                if restart_credit:
+                    restart_credit = False
+                else:
+                    infra_restarts += 1
+            elif restart_credit:
+                restart_credit = False
+            kind = _infra_crash_kind(res)
+            if kind is not None:
+                res["infra_error"] = True
+                res.setdefault("infra_kind", kind)
+                res["error"] = _infra_error_message(res)
+                if retryable and infra_restarts < restart_cap:
+                    infra_restarts += 1
+                    restart_credit = True
+                    continue
+            res["infra_restarts"] = infra_restarts
             res["wall_s"] = round(time.perf_counter() - t0, 2)
             res["warm"] = True
             return res
         if session_id:
             return {"answer": None, "error": "persistent session_id cannot fall back to cold execution",
-                    "wall_s": round(time.perf_counter() - t0, 2)}
+                    "wall_s": round(time.perf_counter() - t0, 2), "infra_restarts": infra_restarts}
     try:
         env = {**os.environ, **effect_env, "PYTHONIOENCODING": "utf-8", "ATLAS_PARAMS": json.dumps(params or {}),
                "ATLAS_STORAGE_STATE": state or ""}
@@ -502,6 +602,7 @@ def _run_script(path: str, timeout=90, params: dict | None = None, state: str | 
             res["final_links"], res["final_controls"] = o.get("links"), o.get("controls")
     except subprocess.TimeoutExpired:
         res = {"answer": None, "error": f"TIMEOUT after {timeout}s", "requests_lost": True}
+    res.setdefault("infra_restarts", 0)
     res["wall_s"] = round(time.perf_counter() - t0, 2)
     return res
 
