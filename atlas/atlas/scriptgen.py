@@ -921,6 +921,47 @@ def _answer_has_exact_json_provenance(res: dict, value) -> bool:
                for row in (res.get("json_exact_matches") or []))
 
 
+MAX_LIST_FIELD_ITEMS = 50
+_JOIN_SPLIT = re.compile(r"\s*[,;]\s*|\s+(?:and|&)\s+")
+
+
+def _list_field_grounding_error(k: str, items: list, page: str, value_kwargs: dict, notes: list) -> str | None:
+    if not items or len(items) > MAX_LIST_FIELD_ITEMS:
+        return f"list field {k!r} needs 1-{MAX_LIST_FIELD_ITEMS} items, got {len(items)}"
+    for i, item in enumerate(items):
+        if isinstance(item, (int, float)) and not isinstance(item, bool):
+            item = str(item)
+        if not isinstance(item, str) or not item.strip():
+            return f"field {k!r} item {i} is empty or not text ({type(item).__name__})"
+        if len(re.findall(r"\w", item)) < 2:
+            return f"field {k!r} item {item[:40]!r} is too short to ground as a list element"
+        grounded, note = contract.validate_value_grounding(item, page, context=f"field {k!r} item {i}",
+                                                           **value_kwargs)
+        if not grounded:
+            return f"field {k!r} item {item[:120]!r} is not verbatim on the final page or in a recorded download"
+        if note and note not in notes and len(notes) < contract.GROUNDING_NOTE_MAX_ITEMS:
+            notes.append(note)
+    return None
+
+
+def _joined_parts_grounding(k: str, v: str, page: str, value_kwargs: dict) -> tuple[bool, str | None]:
+    """Whether a comma/semicolon/'and'-joined value is a list of parts that are each grounded separately.
+
+    Every part must be a non-trivial (2+ word characters) grounded value; a single ungrounded part fails it."""
+    parts = [p.strip() for p in _JOIN_SPLIT.split(str(v or "")) if p.strip()]
+    if len(parts) < 2 or len(parts) > MAX_LIST_FIELD_ITEMS:
+        return False, None
+    for part in parts:
+        if len(re.findall(r"\w", part)) < 2:
+            return False, None
+        grounded, _note = contract.validate_value_grounding(part, page, context=f"field {k!r} part",
+                                                            **value_kwargs)
+        if not grounded:
+            return False, None
+    return True, (f"field {k!r}: value is a joined list; each of its {len(parts)} separated parts is grounded "
+                  "on the page individually, not as one contiguous span")
+
+
 def grounding(res: dict, site: str, spec: contract.StepSpec | None = None) -> str | None:
     """Code checks that need no model. Returns a failure reason or None.
     A single answer must be verbatim on the final page (or be its title, a link href, or a value Atlas measured
@@ -1037,10 +1078,19 @@ def grounding(res: dict, site: str, spec: contract.StepSpec | None = None) -> st
                     return (f"field {k!r} is a boolean without a schema declaration and a true/false/yes/no "
                             "token bound to the field's label, column or control on the page")
                 continue
+            if isinstance(v, list):
+                # A list field (authors, tags): every element must itself be a grounded non-empty scalar.
+                why = _list_field_grounding_error(k, v, page, value_kwargs, notes)
+                if why:
+                    return why
+                continue
             if not isinstance(v, str) or not v.strip():
                 return f"field {k!r} is empty or not text ({type(v).__name__})"
             grounded, note = contract.validate_value_grounding(
                 v, page, context=f"field {k!r}", **value_kwargs)
+            if not grounded:
+                # A joined list ("A, B, C") whose separately displayed parts are each grounded on the page.
+                grounded, note = _joined_parts_grounding(k, v, page, value_kwargs)
             if not grounded:
                 suffix = ", in a recorded download, or in verified evidence" if quotes else " or in a recorded download"
                 return f"field {k!r} value {v[:120]!r} is not verbatim on the final page{suffix}"
@@ -1283,7 +1333,41 @@ def _exempt_word_table_tokens(text: str) -> set[str]:
     return set()
 
 
-def slot_literals(code: str, params: dict | None, start_url: str | None = None) -> list[str]:
+def _field_label_vocabulary(tree, schema: dict | None = None) -> set[str]:
+    """Output field names (schema keys and dict-literal keys in the code) and their alphabetic words.
+
+    ``{'created': ...}`` / ``out['created']`` / ``row.get('Created:')`` name a schema field or a page label, not a
+    task value, even when the writer also exposes the label as a slot (``params['created_header'] == 'Created'``).
+    """
+    names: set[str] = set()
+    if isinstance(schema, dict):
+        names |= set(contract.schema_field_types(schema))
+        for container in (schema, schema.get("properties"), (schema.get("items") or {}) if isinstance(
+                schema.get("items"), dict) else None):
+            if isinstance(container, dict):
+                names |= {k for k in container if isinstance(k, str)}
+        names |= {k for k in schema.get("required") or [] if isinstance(k, str)}
+    for n in ast.walk(tree):
+        # Only the RETURNED object's keys are output field names; a lookup table's keys may be slot values.
+        if isinstance(n, ast.Return) and isinstance(n.value, ast.Dict):
+            names |= {k.value for k in n.value.keys if isinstance(k, ast.Constant) and isinstance(k.value, str)}
+    vocab: set[str] = set()
+    for name in names:
+        norm = _label_norm(name)
+        if not norm or len(norm) > 60:
+            continue
+        vocab.add(norm)
+        vocab |= {w for w in norm.split() if w.isalpha() and len(w) >= 4
+                  and w not in _ORDINAL_WORDS and w not in _CARDINAL_WORDS}  # 'first_author' never exempts 'first'
+    return vocab
+
+
+def _label_norm(text: str) -> str:
+    return " ".join(re.sub(r"[_\-:]+", " ", str(text or "")).casefold().split())
+
+
+def slot_literals(code: str, params: dict | None, start_url: str | None = None,
+                  schema: dict | None = None) -> list[str]:
     """String literals in a script that hard-code a word of a slot value the script also takes from params, e.g.
     ['hdmi'] while params['query'] == 'hdmi cable', or 'London Kensington' while params['location'] == 'London'.
     Such a script answers this task but silently keeps the old value when the shape is reused for another one.
@@ -1309,11 +1393,14 @@ def slot_literals(code: str, params: dict | None, start_url: str | None = None) 
     has_start = isinstance(start_url, str) and bool(start_url.strip())
     tree = ast.parse(code)
     skip = _slot_skip(tree)
+    labels = _field_label_vocabulary(tree, schema)
     hits = []
     for n in ast.walk(tree):
         if not (isinstance(n, ast.Constant) and isinstance(n.value, str)) or id(n) in skip:
             continue
         v = n.value
+        if labels and _label_norm(v) in labels:
+            continue  # a schema field name / page label word, never a whole task value
         if URL_LIT.fullmatch(v.strip()):
             if has_start and _matches_start_url(v, start_url):
                 continue
@@ -1373,7 +1460,9 @@ def answer_sig(ans) -> dict:
         return {"records": True, "fields": sorted(ans[0].keys()) if ans and isinstance(ans[0], dict) else [],
                 "count": len(ans)}
     if isinstance(ans, dict):
-        return {"fields": {k: answer_sig(v) for k, v in ans.items()}}
+        return {"fields": {k: ({"scalar_list": True, "count": len(v)}
+                               if isinstance(v, list) and not any(isinstance(x, dict) for x in v) else answer_sig(v))
+                           for k, v in ans.items()}}
     a = " ".join(str(ans or "").split())
     kind = ("number" if re.fullmatch(r"[\d.,]+", a)
             else "bool" if a.casefold() in ("true", "false")
@@ -1497,6 +1586,11 @@ def apply_fix(ans, fix: dict, page: str):
 
 def sig_mismatch(sig: dict, ans, exact: bool) -> str | None:
     """None if the answer has the verified answer's form. exact = same task again (tight), else a new slot value."""
+    if sig and sig.get("scalar_list"):
+        # A list-valued object field (authors, tags): a non-empty list of scalar text items, never records.
+        if not isinstance(ans, list) or not ans or any(isinstance(x, (dict, list)) for x in ans):
+            return "list field changed: verified a non-empty list of scalar items"
+        return None
     if sig and sig.get("records"):
         if isinstance(ans, list) and not ans and sig.get("empty_results_verified"):
             return None  # a verified zero-results page may be exactly replayed as zero rows
@@ -2022,7 +2116,8 @@ def infer_url_slot_map(code: str, slots: dict, donor_url: str | None) -> dict:
                 q_hits.extend((name, form) for form in matches[:1])
         explicit_names = list(dict.fromkeys(explicit_query_names))
         explicit_hits = [(name, form) for name, form in q_hits if name in explicit_names]
-        explicit_missing = bool(explicit_names) and not any(name in {n for n, _raw in query_rows} for n in explicit_names)
+        donor_query_names = {n for n, _raw in query_rows}
+        explicit_missing = bool(explicit_names) and not any(n in donor_query_names for n in explicit_names)
         if len({name for name, _form in explicit_hits}) == 1:
             name, form = explicit_hits[0]
             entry["query"] = [name]
@@ -4111,7 +4206,7 @@ def _solve_script(task: dict, model: str, max_writes: int, verify_model: str | N
             if off:
                 raise GuardError(f"URL(s) not on {site}: {off[:3]} (check the host spelling; stay on the site)")
             params, fixed = check_params(code, j.get("params"), task["task"])
-            hard = [] if skip_reuse else slot_literals(code, params, start_url=start)
+            hard = [] if skip_reuse else slot_literals(code, params, start_url=start, schema=spec.output_schema)
             if hard and not hard_warned[0]:
                 hard_warned[0] = True
                 raise GuardError(f"the code hard-codes slot words as literals {hard[:4]}; read every task-specific "

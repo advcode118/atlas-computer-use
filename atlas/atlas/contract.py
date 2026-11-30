@@ -854,10 +854,40 @@ def _iter_numeric_tokens(text: Any):
             yield parsed, match.start(), match.end()
 
 
+_MONTH_WORD = (r"(?:jan(?:uary)?|feb(?:ruary)?|mar(?:ch)?|apr(?:il)?|may|june?|july?|aug(?:ust)?|"
+               r"sep(?:t(?:ember)?)?|oct(?:ober)?|nov(?:ember)?|dec(?:ember)?)")
+# Compound date tokens whose hyphen/slash/dot separators hide a complete 4-digit year from the plain numeric scan
+# ("05-Jul-2001" scans as the negative number -2001; "2001-07-05" has no complete token at all).
+_DATE_YEAR_RES = (
+    re.compile(rf"(?<![A-Za-z0-9])\d{{1,2}}([-/. ]){_MONTH_WORD}\1(?P<year>\d{{4}})(?![A-Za-z0-9]|[.,]\d)", re.I),
+    re.compile(rf"(?<![A-Za-z0-9]){_MONTH_WORD}-(?P<year>\d{{4}})(?![A-Za-z0-9]|[.,]\d)", re.I),
+    re.compile(r"(?<![\w.,+-])(?P<year>\d{4})([-/.])\d{1,2}\2\d{1,2}(?![\w-]|[.,]\d)"),
+    re.compile(r"(?<![\w.,+-])\d{1,2}([-/.])\d{1,2}\1(?P<year>\d{4})(?![\w-]|[.,]\d)"),
+)
+
+
+def _iter_date_year_tokens(text: Any):
+    """Complete 4-digit year components of date tokens, as unsigned, currency-free integers."""
+    source = str(text or "")
+    for rx in _DATE_YEAR_RES:
+        for match in rx.finditer(source):
+            yield _NumericValue(Decimal(match.group("year")), False, None), match.start("year"), match.end("year")
+
+
 def _numeric_in_text(value: _NumericValue, text: str) -> bool:
-    """True when a complete numeric token in text is the same quantity with a compatible currency."""
-    return any(got.value == value.value and _currency_compatible(value.currency, got.currency)
-               for got, _start, _end in _iter_numeric_tokens(text))
+    """True when a complete numeric token in text is the same quantity with a compatible currency.
+
+    A plain integer may also be a complete year component of a date token on the page (``2001`` in
+    ``05-Jul-2001``); digit boundaries still apply, so ``200`` or ``001`` never match inside it."""
+    if any(got.value == value.value and _currency_compatible(value.currency, got.currency)
+           for got, _start, _end in _iter_numeric_tokens(text)):
+        return True
+    return _year_value(value) and any(got.value == value.value for got, _s, _e in _iter_date_year_tokens(text))
+
+
+def _year_value(value: _NumericValue) -> bool:
+    return (value.currency is None and not value.has_decimal_point and value.value == value.value.to_integral_value()
+            and 1000 <= value.value <= 2999)
 
 
 def _url_like(value: str) -> bool:
@@ -1187,6 +1217,10 @@ def _numeric_excerpt(value: _NumericValue, text: Any) -> str:
         for got, start, end in _iter_numeric_tokens(source):
             if got.value == value.value and _currency_compatible(value.currency, got.currency):
                 return _excerpt_around(source, start, end)
+        if _year_value(value):
+            for got, start, end in _iter_date_year_tokens(source):
+                if got.value == value.value:
+                    return _excerpt_around(source, start, end)
     return ""
 
 

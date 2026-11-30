@@ -1202,6 +1202,13 @@ _SESSION_OPERATION_RX = re.compile(
 _COMMIT_WRITE_RX = re.compile(
     r"(?i)(?:^|[/?&._=-])(?:checkout|check[-_]?out|orders?|purchase|payments?|pay|booking|bookings?|confirm|confirmation|reserve|reservation)"
     r"(?:[/?&._=-]|$)")
+# Path words that are commit vocabulary only on their own: travel/booking sites routinely POST a read-only
+# availability SEARCH to e.g. /reserve.php. A positively identified benign search form may navigate there.
+_STRONG_COMMIT_WRITE_RX = re.compile(
+    r"(?i)(?:^|[/?&._=-])(?:checkout|check[-_]?out|orders?|purchase|payments?|pay|confirm|confirmation)"
+    r"(?:[/?&._=-]|$)")
+_SEARCH_SUBMIT_RX = re.compile(
+    r"(?i)^\s*(?:find|search|show|filter|look[-_ ]?up|browse|view|list|refine|apply\s+filters?|check\s+availability)\b")
 _FORM_COMMIT_RX = re.compile(
     r"(?i)(?:^|[\s/?&._=+:-])(?:purchase|payments?|pay|checkout|check[-_ ]?out|confirm(?:ation)?|"
     r"place[-_ ]?order|delete|send|publish|subscribe|register|sign[-_ ]?in|log(?:in|[-_ ]?in))"
@@ -1309,7 +1316,7 @@ def _form_nav_url_key(url: str) -> str:
     return urllib.parse.urlunsplit((parts.scheme, parts.netloc, parts.path or "/", parts.query, ""))
 
 
-def _safe_form_navigation(request, env, form_events) -> bool:
+def _safe_form_navigation(request, env, form_events, require_search_label=False) -> bool:
     """A POST main-frame navigation provably came from a benign search/filter-style form."""
     if str(env.get("ATLAS_EFFECT_CLASS") or "").strip().casefold() != "read_only":
         return False
@@ -1341,6 +1348,8 @@ def _safe_form_navigation(request, env, form_events) -> bool:
     target = urllib.parse.urlsplit(wanted)
     actionish = (target.path or "") + (("?" + target.query) if target.query else "")
     label = str(match.get("submit_label") or "")
+    if require_search_label and not _SEARCH_SUBMIT_RX.search(" ".join(label.split())):
+        return False
     return not _FORM_COMMIT_RX.search(label + " " + actionish)
 
 
@@ -1365,8 +1374,14 @@ def _write_request_class(request, env, form_events=None):
     target = urllib.parse.urlsplit(url)
     pathish = (target.path or "") + (("?" + target.query) if target.query else "")
     effect = str(env.get("ATLAS_EFFECT_CLASS") or "").strip().casefold()
-    if _COMMIT_WRITE_RX.search(pathish):
+    if _STRONG_COMMIT_WRITE_RX.search(pathish):
         return "external_commit"  # commit vocabulary always wins over a telemetry-looking suffix
+    if _COMMIT_WRITE_RX.search(pathish):
+        # reserve/booking paths: only a read_only main-frame POST from a form whose submit control is
+        # positively a search ("Find Flights") and that has no password/payment/credential/file field.
+        if _safe_form_navigation(request, env, form_events, require_search_label=True):
+            return "form_navigation"
+        return "external_commit"
     if _safe_form_navigation(request, env, form_events):
         return "form_navigation"
     if effect == "session_write" and _SESSION_OPERATION_RX.search(pathish):
@@ -1869,13 +1884,12 @@ FORM_NAV_GUARD_JS = r"""(() => {
   const clean = (s) => (s || "").replace(/\s+/g, " ").trim();
   const credentialName = /(?:^|[^a-z])(?:user(?:name)?|login|email|pass(?:word)?|passwd|credential|otp|secret|token)(?:[^a-z]|$)/i;
   const paymentName = /(?:card(?:number)?|ccnum|cc-number|cvc|cvv|expiry|expiration|iban|accountnumber)/i;
-  document.addEventListener("submit", (ev) => {
+  const report = (form, explicitSubmitter) => {
     try {
-      const form = ev.target;
       if (!form || form.tagName !== "FORM") return;
       const method = clean(form.getAttribute("method") || "get").toLowerCase();
       if (method !== "post") return;
-      const submitter = ev.submitter || form.querySelector("button:not([type=button]):not([type=reset]), input[type=submit], input[type=image]");
+      const submitter = explicitSubmitter || form.querySelector("button:not([type=button]):not([type=reset]), input[type=submit], input[type=image]");
       const submitLabel = clean(submitter ? (submitter.innerText || submitter.value || submitter.getAttribute("aria-label") || submitter.getAttribute("name") || "") : "").slice(0, 160);
       let password = false, payment = false, credential = false, fileUpload = false;
       for (const el of form.querySelectorAll("input, textarea, select")) {
@@ -1896,7 +1910,16 @@ FORM_NAV_GUARD_JS = r"""(() => {
       };
       if (window.__atlasFormNavigation) window.__atlasFormNavigation(JSON.stringify(data));
     } catch (_) {}
-  }, true);
+  };
+  document.addEventListener("submit", (ev) => report(ev.target, ev.submitter), true);
+  // form.submit() navigates without firing a submit event; report the same facts before it does.
+  try {
+    const nativeSubmit = HTMLFormElement.prototype.submit;
+    HTMLFormElement.prototype.submit = function () {
+      report(this, null);
+      return nativeSubmit.apply(this, arguments);
+    };
+  } catch (_) {}
 })();"""
 
 
