@@ -5,9 +5,16 @@ import time
 from dataclasses import asdict, dataclass, field
 from typing import Any, Callable
 
-from .. import actions, automap, store
+from .. import actions, auth, automap, store
 from . import actions_api
 from .safety import default_start_url, normalize_host
+
+
+def normalize_site_key(host: str) -> str:
+    """Normalize the bare host while preserving an Atlas ``#auth-state`` qualifier."""
+    bare, state = auth.split(str(host or "").strip())
+    key = normalize_host(bare) or bare.strip().lower()
+    return auth.keyed(key, state) if key else ""
 
 
 @dataclass
@@ -70,7 +77,7 @@ class SiteRegistry:
         self.inspect_ttl_s = 2.0
 
     def inspect_site(self, host: str, *, refresh: bool = False) -> SiteReport:
-        key = normalize_host(host) or (host or "").strip().lower()
+        key = normalize_site_key(host)
         if not key:
             return SiteReport(host=str(host or ""), mapped=False, error="missing host")
         if not refresh and key in self._inspect_cache:
@@ -150,7 +157,7 @@ class SiteRegistry:
         stale signal bypasses a reuse decision for that version and forces at most one remap per
         (host, version); a newly activated version gets its own cache key.
         """
-        key = normalize_host(host) or (host or "").strip().lower()
+        key = normalize_site_key(host)
         if not key:
             return None, {"mapped": False, "external": None, "error": "missing host", "cost": 0.0}
 
@@ -171,7 +178,8 @@ class SiteRegistry:
             self._ensure_cache[cache_key] = out
             return out
 
-        seed = start_url or default_start_url(key)
+        bare_key, _auth_state = auth.split(key)
+        seed = start_url or default_start_url(bare_key)
         try:
             m, info = automap.ensure_map(key, seed, mapper=self.mapper, log=log, force=bool(stale))
         except Exception as e:  # noqa: BLE001 - mapping failure must become evidence, not a crash

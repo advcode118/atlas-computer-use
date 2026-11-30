@@ -32,7 +32,7 @@ def clock(monkeypatch):
 def receipt(spec, output=None, *, status="ok", verified=True):
     return ExecutionReceipt(
         task_id=spec.id,
-        site=spec.site or "",
+        site=(spec.site or "") + ("#" + spec.auth_state if getattr(spec, "auth_state", None) and getattr(spec, "auth_state", None) != "anon" else ""),
         task_kind=spec.task_kind,
         effect_class=spec.effect_class,
         status=status,
@@ -40,6 +40,7 @@ def receipt(spec, output=None, *, status="ok", verified=True):
         output=output if status == "ok" else None,
         output_type="str" if isinstance(output, str) else "none",
         final_url=spec.start_url,
+        session_id=spec.session_id,
         final_text=str(output) if output is not None else "",
         errors=[] if status == "ok" else ["leaf abstained"],
     )

@@ -22,7 +22,7 @@ def make_receipt(spec, output=None, *, ok=True, effect_class=None):
     effect = effect_class or spec.effect_class
     return ExecutionReceipt(
         task_id=spec.id,
-        site=spec.site or "",
+        site=(spec.site or "") + ("#" + spec.auth_state if getattr(spec, "auth_state", None) and getattr(spec, "auth_state", None) != "anon" else ""),
         task_kind=spec.task_kind,
         effect_class=effect,
         status="ok" if ok else "failed",
@@ -30,6 +30,7 @@ def make_receipt(spec, output=None, *, ok=True, effect_class=None):
         output=output if ok else None,
         output_type="dict" if isinstance(output, dict) else ("str" if ok else "none"),
         final_url=spec.start_url,
+        session_id=spec.session_id,
         final_text=str(output or ""),
         errors=[] if ok else ["boom"],
     )
@@ -188,7 +189,7 @@ def test_no_plan_reuse_disables_lookup_and_save(isolated_store):
     assert first.status == "completed"
     comp = planner([read_plan(action_id="fresh", finish_id="freshdone")])
     second = triage("get answer", complete=comp, solve_step=solve, plan_reuse=False)
-    assert second.metadata["plan_reuse"] == "miss"
+    assert second.metadata["plan_reuse"] == "disabled"
     assert second.metadata["plan_reuse_enabled"] is False
     assert comp.state["calls"] == 1
     assert len(cache_files(isolated_store)) == 1

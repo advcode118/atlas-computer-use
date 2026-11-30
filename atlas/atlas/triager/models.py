@@ -143,7 +143,7 @@ class TriagerAction:
         inputs = data.get("inputs") or {}
         if not isinstance(inputs, dict):
             raise ValueError("compute inputs must be an object")
-        params = data.get("params") or {}
+        params = {} if "params" not in data or data.get("params") is None else data.get("params")
         if not isinstance(params, dict):
             raise ValueError("action params must be an object")
         ident = data.get("id") or data.get("name") or ""
@@ -202,6 +202,7 @@ class StepTrace:
     output: Any = None
     error: str | None = None
     automatic: bool = False
+    turn_index: int = 0
     reused: bool = False
     llm_calls: float = 0.0
     usd: float = 0.0
@@ -240,6 +241,9 @@ class TriagerResult:
     # engine joins those workers before returning, so any side effects/script actions they took
     # are recorded here even though their outputs are never used as evidence.
     late_receipts: list[dict[str, Any]] = field(default_factory=list)
+    # Receipts produced by a failed plan replay. They are retained for safety/spend audit only,
+    # are marked not evidence, and are never exposed to the planner or grader as evidence receipts.
+    discarded_receipts: list[dict[str, Any]] = field(default_factory=list)
 
     @property
     def ok(self) -> bool:
@@ -254,7 +258,8 @@ class TriagerResult:
         """
         if self.metadata.get("audit_incomplete") or self.metadata.get("unjoined_workers"):
             return True
-        return any(public_receipt_audit_incomplete(rec) for rec in list(self.receipts) + list(self.late_receipts))
+        return any(public_receipt_audit_incomplete(rec)
+                   for rec in list(self.receipts) + list(self.late_receipts) + list(self.discarded_receipts))
 
     @property
     def model_calls(self) -> float:
@@ -285,7 +290,8 @@ class TriagerResult:
             if value not in dst:
                 dst.append(value)
 
-        tagged = [(rec, False) for rec in self.receipts] + [(rec, True) for rec in self.late_receipts]
+        tagged = ([(rec, False) for rec in self.receipts] + [(rec, True) for rec in self.late_receipts]
+                  + [(rec, True) for rec in self.discarded_receipts])
         for rec, late in tagged:
             # Late work (finished after the deadline) is never navigation/provenance; its page
             # URLs are kept only as safety observations.
@@ -311,6 +317,7 @@ class TriagerResult:
             "result": self.result,
             "receipts": self.receipts,
             "late_receipts": self.late_receipts,
+            "discarded_receipts": self.discarded_receipts,
             "nav_log": nav_log,
             "network_urls": network_urls,
             "requests": requests,

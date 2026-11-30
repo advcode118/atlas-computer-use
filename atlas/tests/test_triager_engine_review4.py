@@ -14,7 +14,7 @@ from atlas.triager.safety import GrantedScope, check_scope, normalize_host, vali
 def receipt(spec, output=None, *, status="ok", verified=True, evidence=None):
     return ExecutionReceipt(
         task_id=spec.id,
-        site=spec.site or "",
+        site=(spec.site or "") + ("#" + spec.auth_state if getattr(spec, "auth_state", None) and getattr(spec, "auth_state", None) != "anon" else ""),
         task_kind=spec.task_kind,
         effect_class=spec.effect_class,
         status=status,

@@ -11,7 +11,7 @@ from atlas.triager.site_registry import SiteReport
 def receipt(spec, output=None, *, status="ok", verified=True):
     return ExecutionReceipt(
         task_id=spec.id,
-        site=spec.site or "",
+        site=(spec.site or "") + ("#" + spec.auth_state if getattr(spec, "auth_state", None) and getattr(spec, "auth_state", None) != "anon" else ""),
         task_kind=spec.task_kind,
         effect_class=spec.effect_class,
         status=status,
@@ -19,6 +19,7 @@ def receipt(spec, output=None, *, status="ok", verified=True):
         output=output if status == "ok" else None,
         output_type="dict" if isinstance(output, dict) else "str",
         final_url=spec.start_url,
+        session_id=spec.session_id,
         final_text=json.dumps(output) if output is not None else "",
     )
 
@@ -97,7 +98,7 @@ def test_run_output_shape_is_grader_compatible_and_json_serializable():
     assert isinstance(result, TriagerResult)
     out = result.to_run_output()
     assert set(out) == {"status", "result", "receipts", "late_receipts", "nav_log", "network_urls", "requests",
-                        "redirect_chain", "audit_incomplete", "planner_usd_held", "leaf_usd_held"}
+                        "redirect_chain", "audit_incomplete", "planner_usd_held", "leaf_usd_held", "discarded_receipts"}
     assert out["status"] == "completed"
     assert out["nav_log"] == ["http://one.test/"]
     assert out["receipts"][0]["ok"] is True

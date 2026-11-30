@@ -8,7 +8,7 @@ from atlas.triager.engine import triage
 def receipt(spec, output=None, *, status="ok", verified=True, url=None, text=None, actions=None, errors=None):
     return ExecutionReceipt(
         task_id=spec.id,
-        site=spec.site or "",
+        site=(spec.site or "") + ("#" + spec.auth_state if getattr(spec, "auth_state", None) and getattr(spec, "auth_state", None) != "anon" else ""),
         task_kind=spec.task_kind,
         effect_class=spec.effect_class,
         status=status,

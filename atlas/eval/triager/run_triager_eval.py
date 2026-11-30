@@ -1775,6 +1775,7 @@ def pass_stats(rows: list[dict[str, Any]]) -> dict[str, Any]:
             "total": round(sum(_number(row.get("usd")) for row in rows), 6),
             "triager": round(sum(_number(row.get("triager_usd")) for row in rows), 6),
             "leaf": round(sum(_number(row.get("leaf_usd")) for row in rows), 6),
+            "leaf_held": round(sum(_number(row.get("leaf_usd_held")) for row in rows), 6),
             # planner calls with unverified subscription billing: cost unknown and NOT in the totals above
             "triager_unknown_cost_calls": int(sum(_number(row.get("triager_usd_unknown_calls")) for row in rows)),
         },
@@ -1849,6 +1850,7 @@ def summarize_rows(rows: list[dict[str, Any]], *, triager_model: str, leaf_model
             "triager": round(sum(_number(row.get("triager_usd")) for row in rows), 6),
             "triager_held": round(sum(_number(row.get("triager_usd_held")) for row in rows), 6),
             "leaf": round(sum(_number(row.get("leaf_usd")) for row in rows), 6),
+            "leaf_held": round(sum(_number(row.get("leaf_usd_held")) for row in rows), 6),
             # Planner calls with unverified subscription billing: their cost is unknown and NOT in the totals above.
             "triager_unknown_cost_calls": int(sum(_number(row.get("triager_usd_unknown_calls")) for row in rows)),
         },

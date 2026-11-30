@@ -9,7 +9,7 @@ import json
 import re
 import time
 from typing import Any
-from urllib.parse import quote, quote_plus
+from urllib.parse import quote, quote_plus, urlsplit, urlunsplit
 
 from .. import store
 
@@ -130,6 +130,181 @@ def _binding_for(shape: dict[str, Any], bindings: list[dict[str, Any]] | None) -
     return rows[0]
 
 
+def _exact_spans(text: str, needle: str) -> list[tuple[int, int]]:
+    """Every exact occurrence, including self-overlapping ones, as half-open character spans."""
+    if not text or not needle:
+        return []
+    return [(m.start(), m.start() + len(needle)) for m in re.finditer(r"(?=" + re.escape(needle) + r")", text)]
+
+
+def _overlap(a: tuple[int, int], b: tuple[int, int]) -> bool:
+    return a[0] < b[1] and b[0] < a[1]
+
+
+def _task_slot_locations(example_task: str, donor_params: dict[str, Any]) -> dict[str, dict[str, Any]]:
+    """Unique donor-value spans in the task text; repeats/overlaps are not parameterisable there."""
+    text = str(example_task or "")
+    names = [str(name) for name in donor_params or {}]
+    spans: dict[str, tuple[int, int] | None] = {}
+    problems: dict[str, str] = {}
+    for name in names:
+        value = str((donor_params or {}).get(name) or "")
+        found = _exact_spans(text, value)
+        if len(found) == 1:
+            spans[name] = found[0]
+        elif len(found) > 1:
+            spans[name] = None
+            problems[name] = "donor value appears more than once in the task template"
+        else:
+            spans[name] = None
+    for i, name in enumerate(names):
+        if spans.get(name) is None:
+            continue
+        for other in names[i + 1:]:
+            if spans.get(other) is not None and _overlap(spans[name], spans[other]):
+                problems[name] = problems[other] = "donor slot values overlap in the task template"
+                spans[name] = spans[other] = None
+    return {
+        name: {
+            "location": ({"start": spans[name][0], "end": spans[name][1]} if spans.get(name) is not None else None),
+            "problem": problems.get(name),
+        }
+        for name in names
+    }
+
+
+def _url_form_pairs(value: Any) -> list[tuple[str, str]]:
+    text = str(value)
+    parts = re.findall(r"[a-z0-9]+", text.casefold())
+    pairs = [
+        ("raw", text),
+        ("quote", quote(text, safe="")),
+        ("quote_plus", quote_plus(text)),
+    ]
+    if parts:
+        pairs.extend([
+            ("dash", "-".join(parts)),
+            ("underscore", "_".join(parts)),
+            ("compact", "".join(parts)),
+        ])
+    return [(form, spelling) for form, spelling in pairs if spelling]
+
+
+def _value_as_form(value: str, form: str, component: str) -> str:
+    if form == "quote":
+        return quote(value, safe="")
+    if form == "quote_plus":
+        return quote_plus(value)
+    parts = re.findall(r"[a-z0-9]+", value.casefold())
+    if form == "dash":
+        return "-".join(parts)
+    if form == "underscore":
+        return "_".join(parts)
+    if form == "compact":
+        return "".join(parts)
+    # A raw donor spelling stays raw for ordinary scalar text.  Characters that would change URL
+    # syntax are encoded instead of allowed to smuggle extra path/query structure into the component.
+    if component == "query":
+        return quote_plus(value) if re.search(r"[\s&#=+%]", value) else value
+    return quote(value, safe="") if re.search(r"[\s/?#%]", value) else value
+
+
+def _url_slot_locations(template: str | None, donor_params: dict[str, Any]) -> dict[str, dict[str, Any]]:
+    """Unique donor-value positions inside path/query/fragment, never the host or scheme."""
+    names = [str(name) for name in donor_params or {}]
+    out: dict[str, dict[str, Any]] = {name: {"locations": [], "problem": None} for name in names}
+    if not template:
+        return out
+    try:
+        parts = urlsplit(str(template))
+    except ValueError:
+        for name in names:
+            out[name]["problem"] = "start URL template is invalid"
+        return out
+    components = {"path": parts.path or "", "query": parts.query or "", "fragment": parts.fragment or ""}
+    per_slot_spans: dict[str, dict[str, list[tuple[int, int, str]]]] = {}
+    for name in names:
+        donor = str((donor_params or {}).get(name) or "")
+        component_spans: dict[str, list[tuple[int, int, str]]] = {}
+        problems: list[str] = []
+        for component, text in components.items():
+            by_span: dict[tuple[int, int], str] = {}
+            for form, spelling in _url_form_pairs(donor):
+                for start, end in _exact_spans(text, spelling):
+                    by_span.setdefault((start, end), form)
+            if len(by_span) > 1:
+                problems.append(f"donor value appears more than once in URL {component}")
+                component_spans[component] = []
+            elif by_span:
+                (start, end), form = next(iter(by_span.items()))
+                component_spans[component] = [(start, end, form)]
+            else:
+                component_spans[component] = []
+        per_slot_spans[name] = component_spans
+        if problems:
+            out[name]["problem"] = "; ".join(problems)
+    # Overlaps between different slots in one URL component make both sides ambiguous there.
+    for component in components:
+        occupants: list[tuple[str, tuple[int, int, str]]] = []
+        for name in names:
+            occupants.extend((name, span) for span in per_slot_spans.get(name, {}).get(component, []))
+        for i, (name, span) in enumerate(occupants):
+            for other, other_span in occupants[i + 1:]:
+                if name != other and _overlap(span[:2], other_span[:2]):
+                    per_slot_spans[name][component] = []
+                    per_slot_spans[other][component] = []
+                    problem = f"donor slot values overlap in URL {component}"
+                    out[name]["problem"] = out[other]["problem"] = problem
+    for name in names:
+        locations = []
+        for component in ("path", "query", "fragment"):
+            for start, end, form in per_slot_spans.get(name, {}).get(component, []):
+                locations.append({"component": component, "start": start, "end": end, "form": form})
+        out[name]["locations"] = locations
+    return out
+
+
+def build_slot_locations(example_task: str, start_url: str | None, donor_params: dict[str, Any]) -> dict[str, dict[str, Any]]:
+    """Persist positional slot locations in a planner-facing signature.
+
+    A slot is parameterisable only when every donor-text/URL component where its donor value occurs
+    gives one unique, non-overlapping position.  Otherwise it remains callable with the donor value
+    but a different value is rejected before execution.
+    """
+    task_locations = _task_slot_locations(str(example_task or ""), donor_params)
+    url_locations = _url_slot_locations(start_url, donor_params)
+    out: dict[str, dict[str, Any]] = {}
+    for name in donor_params or {}:
+        key = str(name)
+        problems = []
+        for problem in (task_locations.get(key, {}).get("problem"), url_locations.get(key, {}).get("problem")):
+            if problem and problem not in problems:
+                problems.append(problem)
+        task_location = task_locations.get(key, {}).get("location")
+        url_locs = url_locations.get(key, {}).get("locations") or []
+        if task_location is None and not url_locs:
+            problems.append("donor value has no unambiguous substitution location in task or start_url")
+        out[key] = {
+            "task": task_location,
+            "url": url_locs,
+            "parameterisable": not problems,
+            "reason": "; ".join(problems) or None,
+        }
+    return out
+
+
+def _replace_spans(text: str, replacements: list[tuple[int, int, str]]) -> str:
+    """Apply replacements positionally against the original text in one non-cascading pass."""
+    ordered = sorted(replacements, key=lambda item: item[0], reverse=True)
+    for (start, end, _new), (next_start, next_end, _next_new) in zip(ordered, ordered[1:]):
+        if next_end > start:
+            raise ValueError("slot substitution locations overlap")
+    out = text
+    for start, end, new in ordered:
+        out = out[:start] + new + out[end:]
+    return out
+
+
 def signature_from_shape(site_key: str, shape: dict[str, Any], *, bindings: list[dict[str, Any]] | None = None) -> dict[str, Any] | None:
     if not isinstance(shape, dict) or not shape.get("key"):
         return None
@@ -142,11 +317,18 @@ def signature_from_shape(site_key: str, shape: dict[str, Any], *, bindings: list
         step_contract["start_url"] = start_url.strip()
     slots = shape.get("slots") if isinstance(shape.get("slots"), dict) else {}
     fixed = shape.get("fixed") if isinstance(shape.get("fixed"), dict) else {}
-    params = {
-        str(name): {"example": value, "required": True}
-        for name, value in sorted(slots.items())
-        if isinstance(name, str) and name not in fixed
-    }
+    donor_params = {str(name): value for name, value in sorted(slots.items()) if isinstance(name, str) and name not in fixed}
+    slot_locations = build_slot_locations(str(shape.get("example_task") or ""), step_contract.get("start_url"), donor_params)
+    params = {}
+    for name, value in donor_params.items():
+        location = slot_locations.get(name) or {}
+        params[name] = {
+            "example": value,
+            "required": True,
+            "parameterisable": bool(location.get("parameterisable")),
+        }
+        if location.get("reason"):
+            params[name]["fixed_reason"] = location["reason"]
     uses = int(shape.get("uses") or 0)
     fails = int(shape.get("fails") or 0)
     return {
@@ -161,6 +343,7 @@ def signature_from_shape(site_key: str, shape: dict[str, Any], *, bindings: list
         "params": params,
         "param_names": sorted(params),
         "example_params": {name: detail["example"] for name, detail in params.items()},
+        "slot_locations": slot_locations,
         "start_url_template": step_contract.get("start_url"),
         "task_kind": step_contract["task_kind"],
         "effect_class": step_contract["effect_class"],
@@ -287,6 +470,7 @@ def validate_params(signature: dict[str, Any], params: dict[str, Any]) -> tuple[
         return None, ("params do not match action signature (" + "; ".join(bits) + "); expected params: "
                       + ", ".join(expected))
     out: dict[str, str] = {}
+    details = signature.get("params") or {}
     for name in expected:
         value = params.get(name)
         if value is None or isinstance(value, (bool, dict, list, tuple, set)):
@@ -294,55 +478,80 @@ def validate_params(signature: dict[str, Any], params: dict[str, Any]) -> tuple[
         text = str(value).strip()
         if not text:
             return None, f"param {name!r} must be non-empty"
+        detail = details.get(name) if isinstance(details.get(name), dict) else {}
+        donor = str(detail.get("example") or "")
+        if detail.get("parameterisable") is False and text != donor:
+            reason = detail.get("fixed_reason") or "its donor position is ambiguous"
+            return None, f"param {name!r} is not parameterisable ({reason}); use the donor value {donor!r}"
         out[name] = text
     return out, None
 
 
-def render_task_text(example_task: str, donor_params: dict[str, Any], params: dict[str, str]) -> tuple[str | None, str | None]:
-    """Render the stored donor task with new slot values, preserving its exact static wording."""
+def _locations(example_task: str, start_url: str | None, donor_params: dict[str, Any],
+               slot_locations: dict[str, Any] | None) -> dict[str, dict[str, Any]]:
+    if isinstance(slot_locations, dict) and slot_locations:
+        return {str(k): (v if isinstance(v, dict) else {}) for k, v in slot_locations.items()}
+    return build_slot_locations(example_task, start_url, donor_params)
+
+
+def render_task_text(example_task: str, donor_params: dict[str, Any], params: dict[str, str],
+                     slot_locations: dict[str, Any] | None = None) -> tuple[str | None, str | None]:
+    """Render donor task text by one positional pass at recorded slot spans."""
     text = str(example_task or "")
     if not text.strip():
         return None, "stored action has no donor task template"
     donor = {str(k): str(v) for k, v in (donor_params or {}).items()}
-    replacements: dict[str, str] = {}
+    locations = _locations(text, None, donor, slot_locations)
+    replacements: list[tuple[int, int, str]] = []
     for name, old in donor.items():
-        if name not in params:
+        if name not in params or str(params[name]) == old:
             continue
-        new = str(params[name])
-        if old in replacements and replacements[old] != new:
-            return None, f"donor slots collapse to the same value {old!r}; the task template cannot be rebuilt unambiguously"
-        replacements[old] = new
-    missing = [old for old in replacements if old and old not in text]
-    if missing:
-        return None, "donor parameter value(s) not found in the stored task template: " + ", ".join(sorted(set(missing)))
-    if not replacements:
-        return text.strip(), None
-    pattern = re.compile("|".join(re.escape(x) for x in sorted(replacements, key=len, reverse=True)))
-    rendered = pattern.sub(lambda match: replacements[match.group(0)], text)
-    return rendered.strip(), None
+        info = locations.get(name) or {}
+        if info.get("parameterisable") is False:
+            return None, f"param {name!r} is not parameterisable: {info.get('reason') or 'ambiguous donor position'}"
+        loc = info.get("task") if isinstance(info.get("task"), dict) else None
+        if loc is not None:
+            replacements.append((int(loc.get("start")), int(loc.get("end")), str(params[name])))
+    try:
+        return _replace_spans(text, replacements).strip(), None
+    except ValueError as e:
+        return None, str(e)
 
 
-def _url_forms(value: str) -> list[str]:
-    text = str(value)
-    parts = re.findall(r"[a-z0-9]+", text.casefold())
-    forms = [text, quote(text, safe=""), quote_plus(text)]
-    if parts:
-        forms.extend(["-".join(parts), "_".join(parts), "".join(parts)])
-    return list(dict.fromkeys(x for x in forms if x))
-
-
-def render_start_url(template: str | None, donor_params: dict[str, Any], params: dict[str, str]) -> str | None:
-    """Substitute slot values in a donor start URL, including common encoded/slug spellings."""
+def render_start_url_checked(template: str | None, donor_params: dict[str, Any], params: dict[str, str],
+                             slot_locations: dict[str, Any] | None = None) -> tuple[str | None, str | None]:
+    """Render a URL by positional replacement inside path/query/fragment components."""
     if not template:
-        return None
-    out = str(template)
-    for name, donor_value in (donor_params or {}).items():
-        if name not in params:
+        return None, None
+    try:
+        parts = urlsplit(str(template))
+    except ValueError as e:
+        return None, f"stored action start_url is invalid: {e}"
+    donor = {str(k): str(v) for k, v in (donor_params or {}).items()}
+    locations = _locations("", str(template), donor, slot_locations)
+    by_component: dict[str, list[tuple[int, int, str]]] = {"path": [], "query": [], "fragment": []}
+    for name, old in donor.items():
+        if name not in params or str(params[name]) == old:
             continue
-        old_forms = _url_forms(str(donor_value))
-        new_forms = _url_forms(str(params[name]))
-        for old, new in zip(old_forms, new_forms):
-            if old and old in out:
-                out = out.replace(old, new)
-                break
-    return out
+        info = locations.get(name) or {}
+        if info.get("parameterisable") is False:
+            return None, f"param {name!r} is not parameterisable: {info.get('reason') or 'ambiguous donor position'}"
+        for loc in info.get("url") or []:
+            if not isinstance(loc, dict) or loc.get("component") not in by_component:
+                continue
+            component = str(loc["component"])
+            new_text = _value_as_form(str(params[name]), str(loc.get("form") or "raw"), component)
+            by_component[component].append((int(loc.get("start")), int(loc.get("end")), new_text))
+    components = {"path": parts.path or "", "query": parts.query or "", "fragment": parts.fragment or ""}
+    try:
+        rendered = {name: _replace_spans(text, by_component[name]) for name, text in components.items()}
+    except ValueError as e:
+        return None, str(e)
+    return urlunsplit((parts.scheme, parts.netloc, rendered["path"], rendered["query"], rendered["fragment"])), None
+
+
+def render_start_url(template: str | None, donor_params: dict[str, Any], params: dict[str, str],
+                     slot_locations: dict[str, Any] | None = None) -> str | None:
+    """Compatibility wrapper; callers that need planner-facing errors use render_start_url_checked."""
+    rendered, error = render_start_url_checked(template, donor_params, params, slot_locations)
+    return rendered if error is None else None

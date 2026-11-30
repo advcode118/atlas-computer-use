@@ -22,7 +22,7 @@ def isolated_store(tmp_path, monkeypatch):
 
 def receipt(spec, output="answer", *, tier=None, calls=0.0, ok=True):
     return ExecutionReceipt(
-        task_id=spec.id, site=spec.site or "", task_kind=spec.task_kind,
+        task_id=spec.id, site=(spec.site or "") + ("#" + spec.auth_state if getattr(spec, "auth_state", None) and getattr(spec, "auth_state", None) != "anon" else ""), task_kind=spec.task_kind,
         effect_class=spec.effect_class, status="ok" if ok else "failed", verified=ok,
         output=output if ok else None, output_type="str" if ok else "none",
         final_url=spec.start_url, final_text=str(output or ""), reuse_tier=tier,
@@ -180,7 +180,7 @@ def test_create_action_maps_writes_returns_signature_and_later_call_works(isolat
     create = {"actions": [
         {"type": "create_action", "id": "make", "site": "new.test", "start_url": "http://new.test/chair",
          "task": "read the price for chair", "task_kind": "extract_value", "params": {"item": "chair"}},
-        {"type": "finish", "id": "done", "result": {"answer": "@make.output.receipt_output"}, "depends_on": ["make"], "sources": ["make"]},
+        {"type": "finish", "id": "done", "result": {"answer": "@make.output"}, "depends_on": ["make"], "sources": ["make"]},
     ]}
     from atlas.triager.engine import TriagerEngine
     from atlas.triager.models import GoalSpec
@@ -189,10 +189,12 @@ def test_create_action_maps_writes_returns_signature_and_later_call_works(isolat
     assert first.status == "completed"
     assert registry.calls == ["new.test"]
     out = engine.values["make"]["output"]
-    assert out["action_id"].startswith("new.test:")
+    assert out == "created"
+    action_meta = engine.values["make"]["action"]
+    assert action_meta["action_id"].startswith("new.test:")
     assert first.receipts[0]["reuse_tier"] == "action_created"
 
-    aid = out["action_id"]
+    aid = action_meta["action_id"]
     second = triage("get chair price", complete=planner([call_plan(aid, {"item": "chair"})]), solve_step=solve)
     assert second.status == "completed"
     assert second.result == {"answer": "12"}

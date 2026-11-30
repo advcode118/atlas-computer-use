@@ -274,7 +274,7 @@ def test_summary_splits_cold_and_warm_passes_with_reuse_tiers():
     assert passes["warm"]["false_accepts"] == 1
     assert passes["warm"]["wall_s"] == {"median": 25.0, "mean": 25.0, "p90": 30.0}
     assert passes["warm"]["model_calls"] == {"total": 16.0, "triager": 7.0, "leaf": 9.0}
-    assert passes["warm"]["usd"] == {"total": 1.6, "triager": 0.7, "leaf": 0.9, "triager_unknown_cost_calls": 0}
+    assert passes["warm"]["usd"] == {"total": 1.6, "triager": 0.7, "leaf": 0.9, "leaf_held": 0.0, "triager_unknown_cost_calls": 0}
     assert passes["warm"]["reuse_tier_counts"] == {"exact": 0, "shape": 1, "patched": 1, "action_exact": 0, "action_shape": 0, "action_created": 0, "fresh": 0,
                                                    "failed": 0, "unknown": 0}
     assert passes["by_index"]["1"]["tasks"] == 1

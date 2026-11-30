@@ -3,9 +3,10 @@ from atlas.triager.engine import triage
 
 
 def receipt(spec, output=None, evidence=None):
-    return ExecutionReceipt(task_id=spec.id, site=spec.site or "", task_kind=spec.task_kind,
+    return ExecutionReceipt(task_id=spec.id, site=(spec.site or "") + ("#" + spec.auth_state if getattr(spec, "auth_state", None) and getattr(spec, "auth_state", None) != "anon" else ""), task_kind=spec.task_kind,
         effect_class=spec.effect_class, status="ok", verified=True, output=output,
         output_type="dict" if isinstance(output, dict) else "str", final_url=spec.start_url,
+        session_id=spec.session_id,
         final_text=str(output), evidence=dict(evidence or {}))
 
 
