@@ -933,6 +933,9 @@ def grounding(res: dict, site: str, spec: contract.StepSpec | None = None) -> st
             return why
         remember_notes()
         contract.coerce_records_schema_types(ans, schema)  # the verifier sees the schema-declared JSON types
+        schema_bad = contract.validate_schema_types(ans, schema)
+        if schema_bad:
+            return schema_bad
         return postcondition_error()
     if isinstance(ans, dict):
         field_types = contract.schema_field_types(schema)
@@ -975,7 +978,12 @@ def apply_quote(res: dict, vj: dict, schema: dict | None = None) -> str | None:
         return None  # the deterministic computation, not a page quote, is the canonical answer
     ans = res.get("answer")
     if isinstance(ans, list):
-        return None  # a record list is already the grounded answer; one scalar quote must not overwrite it
+        # A record list is already the grounded answer; one scalar quote must not overwrite it. Still re-check
+        # the post-coercion row types so no replay/replacement path can carry an invalid typed row forward.
+        if schema is not None:
+            contract.coerce_records_schema_types(ans, schema)
+            return contract.validate_schema_types(ans, schema)
+        return None
     if isinstance(ans, dict):
         q = vj.get("answer_fields")
         if isinstance(q, dict):
@@ -1137,29 +1145,6 @@ def _exempt_word_table_tokens(text: str) -> set[str]:
     return set()
 
 
-def _expr_reads_params(node) -> bool:
-    for child in ast.walk(node):
-        if (isinstance(child, ast.Subscript) and isinstance(child.value, ast.Name) and child.value.id == "params"):
-            return True
-        if (isinstance(child, ast.Call) and isinstance(child.func, ast.Attribute) and child.func.attr == "get"
-                and isinstance(child.func.value, ast.Name) and child.func.value.id == "params"):
-            return True
-    return False
-
-
-def _parameter_joined_literal_ids(tree) -> set[int]:
-    """Constants concatenated/interpolated with a params value: URL prefixes are construction context, not slots."""
-    ids = set()
-    for node in ast.walk(tree):
-        joined = (isinstance(node, ast.BinOp) and isinstance(node.op, ast.Add) and _expr_reads_params(node)) or (
-            isinstance(node, ast.JoinedStr) and any(isinstance(v, ast.FormattedValue) and _expr_reads_params(v)
-                                                    for v in node.values))
-        if joined:
-            ids |= {id(c) for c in ast.walk(node)
-                    if isinstance(c, ast.Constant) and isinstance(c.value, str)}
-    return ids
-
-
 def slot_literals(code: str, params: dict | None, start_url: str | None = None) -> list[str]:
     """String literals in a script that hard-code a word of a slot value the script also takes from params, e.g.
     ['hdmi'] while params['query'] == 'hdmi cable', or 'London Kensington' while params['location'] == 'London'.
@@ -1174,15 +1159,11 @@ def slot_literals(code: str, params: dict | None, start_url: str | None = None) 
     has_start = isinstance(start_url, str) and bool(start_url.strip())
     tree = ast.parse(code)
     skip = _slot_skip(tree)
-    joined = _parameter_joined_literal_ids(tree)
     hits = []
     for n in ast.walk(tree):
         if not (isinstance(n, ast.Constant) and isinstance(n.value, str)) or id(n) in skip:
             continue
         v = n.value
-        whole_slot = any(fold(v.strip()) == fold(str(value)) for value in (params or {}).values())
-        if id(n) in joined and not whole_slot:
-            continue
         exempt = set()
         if URL_LIT.fullmatch(v.strip()):
             if has_start and _matches_start_url(v, start_url):
@@ -1437,18 +1418,39 @@ def _target_variants(value) -> list[str]:
     return list(dict.fromkeys(v for v in variants if len(v) >= 2))
 
 
+def _main_target_text(res: dict) -> str:
+    """The target-identifying text Atlas can trust: document title and heading evidence, never body/link text.
+
+    The browser and HTTP readers put visible headings before the body in final_text but do not preserve their
+    count. The first non-empty line is therefore the only heading-like line that can be recovered conservatively;
+    test doubles and future readers may supply structured final_headings/headings explicitly.
+    """
+    parts = []
+    for key in ("final_title", "main_heading", "final_heading"):
+        value = str(res.get(key) or "").strip()
+        if value:
+            parts.append(value)
+    headings = res.get("final_headings") if res.get("final_headings") is not None else res.get("headings")
+    if isinstance(headings, (list, tuple)):
+        parts.extend(str(h).strip() for h in headings[:24] if str(h).strip())
+    first_line = next((line.strip() for line in str(res.get("final_text") or "").splitlines() if line.strip()), "")
+    if first_line:
+        parts.append(first_line)
+    return "\n".join(dict.fromkeys(parts))
+
+
 def _target_reflected(value, res: dict) -> bool:
-    """The current slot value must be visible in the run's own target evidence: URL, page, links, JSON or output."""
-    links = "\n".join(str(x) for row in (res.get("final_links") or []) for x in row)
-    answer = json.dumps(res.get("answer"), ensure_ascii=False) if isinstance(res.get("answer"), (dict, list)) else str(
-        res.get("answer") or "")
-    network = json.dumps(res.get("network_json"), ensure_ascii=False) if res.get("network_json") else ""
-    haystack = "\n".join([urllib.parse.unquote_plus(str(res.get("final_url") or "")), page_text(res),
-                          str(res.get("final_title") or ""), links, network, answer])
+    """The current slot value must be visible in the final URL or the main title/heading evidence.
+
+    Body text, link rows, network JSON and the returned answer are deliberately not evidence here: a sidebar
+    link or a copied wrong answer otherwise makes a donor page look like the requested target.
+    """
+    haystack = "\n".join([urllib.parse.unquote_plus(str(res.get("final_url") or "")), _main_target_text(res)])
     return any(_word_bounded_search(haystack, needle) for needle in _target_variants(value))
 
 
-def shape_target_refusal(task_text: str, res: dict, hit: dict, params: dict) -> str | None:
+def shape_target_refusal(task_text: str, res: dict, hit: dict, params: dict,
+                         start_url: str | None = None) -> str | None:
     """Refuse a donor run that is not demonstrably bound to THIS task's slot values."""
     slots = hit.get("slots") or {}
     changed = []
@@ -1456,15 +1458,20 @@ def shape_target_refusal(task_text: str, res: dict, hit: dict, params: dict) -> 
         if key in (hit.get("fixed") or {}) or key not in params:
             continue
         current = params.get(key)
+        if fold(current) == fold(donor):
+            continue  # same target: exact and reworded reuse need no additional target proof
         if not str(current or "").strip():
             return f"shape slot {key!r} is empty for the current task"
         if not any(_word_bounded_search(task_text, needle) for needle in _target_variants(current)):
             return f"shape slot {key!r} value {str(current)[:80]!r} is not in the current task text"
-        if fold(current) != fold(donor):
-            changed.append((key, donor, current))
-            if not _target_reflected(current, res):
-                return (f"shape run does not reflect current slot {key!r} value {str(current)[:80]!r} "
-                        "in its final URL, page, or output")
+        changed.append((key, donor, current))
+    final_url = str(res.get("final_url") or "")
+    if changed and start_url and _matches_start_url(final_url, start_url):
+        return None  # the run ended on the explicitly requested target URL itself
+    for key, _donor, current in changed:
+        if not _target_reflected(current, res):
+            return (f"shape run does not reflect current slot {key!r} value {str(current)[:80]!r} "
+                    "in its final URL or main title/heading")
     donor_final = (hit.get("answer_sig") or {}).get("_final_url")
     if changed and _same_url_value(res.get("final_url"), donor_final):
         return "shape run ended on the donor target's final URL for different slot values"
@@ -1648,7 +1655,9 @@ def _llm(model: str, system: str, user: str, *, what: str, **kw) -> dict:
 def _verify(task: dict, res: dict, model: str, spend, out: dict, label: str) -> dict:
     """Verifier call(s) on a finished run; an unreadable verdict is asked again, never counted as a fail."""
     spec = contract.StepSpec.from_task(task)
-    vin = (f"Task: {task['task']}\n" + (f"Answer format: {task['answer_format']}\n" if task.get("answer_format") else "")
+    vin = (f"Task: {task['task']}\n"
+           + (f"Start URL: {task['start_url']}\n" if task.get("start_url") else "")
+           + (f"Answer format: {task['answer_format']}\n" if task.get("answer_format") else "")
            + _contract_prompt(spec, verifier=True) + "\n" + observe_text(res, limit=12000)
            + task_window(res, task["task"], 12000))
     vj = {}
@@ -1685,6 +1694,7 @@ def verify_batch(items: list[tuple[dict, dict]], model: str, spend=None, limit: 
     if not items:
         return []
     body = "\n\n".join(f"=== Run {i} ===\nTask: {t['task']}\n" +
+                       (f"Start URL: {t['start_url']}\n" if t.get("start_url") else "") +
                        (f"Answer format: {t['answer_format']}\n" if t.get("answer_format") else "") +
                        observe_text(res, limit) for i, (t, res) in enumerate(items, 1))
     r = _llm(model, VERIFIER_BATCH, body, what="verify", max_out=300 + 250 * len(items), tag=f"verify_batch:{len(items)}")
@@ -2207,7 +2217,9 @@ def _http_replay(task, site, m, ix, out, tick, spec: contract.StepSpec | None = 
     if audit is not None:
         audit(res)  # a refused replay's GETs stay in the step's audit when the browser path follows
     res["answer"] = clean_answer(res.get("answer"))
-    why = res.get("error") or reuse_check(res, site, m, ix, exact=True, fixed=True, spec=spec)
+    why = (res.get("error")
+           or shape_target_refusal(task["task"], res, ix, ix.get("params") or {}, start_url=task.get("start_url"))
+           or reuse_check(res, site, m, ix, exact=True, fixed=True, spec=spec))
     if why:
         out["errors"].append(f"http replay refused: {why}")
         return None
@@ -2350,9 +2362,11 @@ def patch_repair(task: dict, site: str, m: dict | None, entry: dict, params: dic
         return None
     path = write_file(site, task["task"], new_code, "patch")
     run = run_fn or (lambda p, pa: execute(Path(p), key=site, params=pa))
-    res2 = run(path, {**entry.get("fixed", {}), **params})
+    run_params = {**entry.get("fixed", {}), **params}
+    res2 = run(path, run_params)
     res2["answer"] = clean_answer(res2.get("answer"))
-    why2 = reuse_check(res2, site, m, entry, exact=shared, verifier_next=True, spec=spec)
+    why2 = (shape_target_refusal(task["task"], res2, entry, run_params, start_url=task.get("start_url"))
+            or reuse_check(res2, site, m, entry, exact=shared, verifier_next=True, spec=spec))
     if why2 is not None:
         errs.append(f"patched run: {why2}")
         return None
@@ -2702,7 +2716,8 @@ def _solve_script(task: dict, model: str, max_writes: int, verify_model: str | N
         res = run(path, params)
         out["scripts"].append(path)
         raw = res.get("answer")
-        why = ((shape_target_refusal(task["task"], res, entry, params) if mode != "host" else None)
+        why = ((shape_target_refusal(task["task"], res, entry, params, start_url=start)
+                if mode != "host" else None)
                or reuse_check(res, site, m, entry, exact=(mode == "host"), verifier_next=True, spec=spec))
         if why is None:
             vj = _verify(task, res, verify_model or model, spend, out, f"intent {mode}")
@@ -2814,7 +2829,8 @@ def _solve_script(task: dict, model: str, max_writes: int, verify_model: str | N
                 return accept(hres, "exact_http", ix, ix["params"], index=False)
             res = run(ix["path"], ix["params"])
             out["scripts"].append(ix["path"])
-            why = reuse_check(res, site, m, ix, exact=True, verifier_next=bool(always_verify), spec=spec)
+            why = (shape_target_refusal(task["task"], res, ix, ix.get("params") or {}, start_url=start)
+                   or reuse_check(res, site, m, ix, exact=True, verifier_next=bool(always_verify), spec=spec))
             if why is None and always_verify:
                 vj = _verify(task, res, verify_model or model, spend, out, "exact")
                 why = None if vj.get("verdict") == "pass" else f"verifier: {vj.get('reason', 'fail')}"
@@ -2900,7 +2916,7 @@ def _solve_script(task: dict, model: str, max_writes: int, verify_model: str | N
                 res = run(hit["path"], params, use)
                 out["scripts"].append(hit["path"])
                 raw = dict(res["answer"]) if isinstance(res.get("answer"), dict) else res.get("answer")
-                why = shape_target_refusal(task["task"], res, hit, params) or reuse_check(
+                why = shape_target_refusal(task["task"], res, hit, params, start_url=start) or reuse_check(
                     res, site, m, hit, exact=False, verifier_next=True, spec=spec)
                 if why is None:  # this slot value was never verified: the verifier checks this run
                     vj = _verify(task, res, verify_model or model, spend, out, "shape")

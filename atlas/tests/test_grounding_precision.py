@@ -34,7 +34,8 @@ def test_numeric_scalars_are_compared_as_whole_currency_aware_values():
     assert value_grounded(".5", page_text_folded="ratio .5", page_url="https://site.test/page")[0]
     assert not value_grounded("USD 12", page_text_folded="EUR 12", page_url="https://site.test/page")[0]
     assert value_grounded("12", page_text_folded="EUR 12", page_url="https://site.test/page")[0]
-    assert value_grounded("USD -12", page_text_folded="charge -$12", page_url="https://site.test/page")[0]
+    assert not value_grounded("USD -12", page_text_folded="charge -$12", page_url="https://site.test/page")[0]
+    assert value_grounded("USD -12", page_text_folded="charge -$12 USD", page_url="https://site.test/page")[0]
     assert not value_grounded("12", page_text_folded="charge -$12", page_url="https://site.test/page")[0]
 
 
@@ -63,6 +64,17 @@ def test_verifier_answer_fields_are_coerced_and_validated_after_replacement():
     vj = {"verdict": "pass", "answer_fields": {"rating": "high"}}
     bad = sg.apply_quote(res, vj, schema={"properties": {"rating": {"type": "number"}}})
     assert bad and "schema type number" in bad
+
+
+def test_verifier_record_lists_are_type_validated_after_coercion():
+    schema = {"price": "int"}
+    res = {"answer": [{"price": "unknown"}], "final_text": "unknown", "final_links": [], "downloads": []}
+    bad = sg.apply_quote(res, {"verdict": "pass"}, schema=schema)
+    assert bad and "schema type integer" in bad
+
+    res = {"answer": [{"price": "12"}], "final_text": "12", "final_links": [], "downloads": []}
+    bad = sg.apply_quote(res, {"verdict": "pass"}, schema=schema)
+    assert bad is None and res["answer"] == [{"price": 12}]
 
 
 def test_persistent_exact_reuse_is_bound_to_the_output_contract(monkeypatch, tmp_path):
@@ -206,3 +218,43 @@ def test_boolean_object_fields_require_a_schema_and_literal_page_token():
     res["answer"] = {"in_stock": False}
     res["final_text"] = "stock no"
     assert sg.grounding(res, "site.test", spec) is None
+
+
+def test_unspecified_dollar_evidence_never_proves_a_specific_dollar_code():
+    page_url = "https://site.test/page"
+    assert not value_grounded("USD 12", page_text_folded="Price: $12", page_url=page_url)[0]
+    assert not value_grounded("CAD 12", page_text_folded="Price: $12", page_url=page_url)[0]
+    assert value_grounded("$12", page_text_folded="Price: USD 12", page_url=page_url)[0]
+    assert value_grounded("$12", page_text_folded="Price: $12 USD", page_url=page_url)[0]
+
+
+def test_visible_url_claims_match_complete_case_preserving_tokens():
+    assert not value_grounded("#man", page_text_folded="See https://site.test/docs#Manual",
+                              page_url="https://site.test/docs")[0]
+    assert value_grounded("#man", page_text_folded="See https://site.test/docs#man",
+                          page_url="https://site.test/docs")[0]
+    assert not value_grounded("?p=2", page_text_folded="Open /list?p=20 now",
+                              page_url="https://site.test/list")[0]
+    assert value_grounded("?p=2", page_text_folded="Open /list?p=2 now",
+                          page_url="https://site.test/list")[0]
+    assert value_grounded("?p=2", page_text_folded="Open (/list?p=2).",
+                          page_url="https://site.test/list")[0]
+
+
+def test_verifier_url_replacement_cannot_clip_a_longer_displayed_url():
+    res = {"answer": "https://site.test/docs", "final_text": "See https://site.test/docs#Manual",
+           "final_url": "https://site.test/docs", "final_links": [], "downloads": []}
+    sg.apply_quote(res, {"answer_span": "#man"})
+    assert res["answer"] == "https://site.test/docs"
+
+    res = {"answer": "/list", "final_text": "Open /list?p=20", "final_url": "https://site.test/list",
+           "final_links": [], "downloads": []}
+    sg.apply_quote(res, {"answer_span": "?p=2"})
+    assert res["answer"] == "/list"
+
+
+def test_record_boolean_strings_require_standalone_evidence_tokens():
+    schema = {"fields": ["applied"], "field_types": {"applied": "boolean"}}
+    why = validate_records_grounding([{"applied": "no"}], "Nobody applied", schema=schema)
+    assert why and "not grounded" in why
+    assert validate_records_grounding([{"applied": "no"}], "Applicants: no", schema=schema) is None

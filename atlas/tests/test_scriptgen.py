@@ -450,6 +450,11 @@ def test_slot_literals_allows_parameterized_url_prefix_but_not_a_whole_slot_lite
     fstring_code = "def run(page, params):\n    u = f'https://site/info/rfc{params[chr(110)]}'\n    return u"
     assert sg.slot_literals(fstring_code, {"n": "rfc9110"}) == []
 
+    joined = "def run(page, params):\n    u = '/person/alice?view=' + params['view']\n    return u"
+    assert sg.slot_literals(joined, {"person": "alice", "view": "bio"}) == ["/person/alice?view="]
+    invariant = "def run(page, params):\n    u = '/person/' + params['person'] + '?view=' + params['view']\n    return u"
+    assert sg.slot_literals(invariant, {"person": "alice", "view": "bio"}) == []
+
 
 def test_compact_schema_type_names_are_canonicalized():
     got = contract.schema_field_types({"stock_count": "int", "price": "float", "ok": "bool", "name": "str"})

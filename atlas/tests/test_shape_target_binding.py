@@ -1,0 +1,223 @@
+import json
+
+import pytest
+
+from atlas import scriptgen as sg
+from atlas import store
+
+
+PEOPLE = "https://people.test"
+BOB_URL = f"{PEOPLE}/people/bob"
+ALICE_URL = f"{PEOPLE}/people/alice"
+
+
+def _shape_hit():
+    return {
+        "key": "shape1",
+        "slots": {"person": "alice"},
+        "fixed": {},
+        "answer_sig": {"_final_url": ALICE_URL, "fix": {}},
+    }
+
+
+def _person_res(person, year, *, extra_text="", final_url=None):
+    return {
+        "answer": year,
+        "error": None,
+        "final_url": final_url or f"{PEOPLE}/people/{person}",
+        "final_title": f"{person.title()} profile",
+        "final_text": f"{person.title()} profile\nBorn {year}\n{extra_text}",
+        "full_text": f"{person.title()} profile\nBorn {year}\n{extra_text}",
+        "final_links": [],
+        "downloads": [],
+        "evidence": [],
+        "requests": [],
+        "run_s": 0.01,
+    }
+
+
+def test_target_binding_uses_url_or_main_heading_not_sidebar_or_body():
+    hit = _shape_hit()
+    task_text = "When was bob born?"
+    res = _person_res("alice", "1970", extra_text="Sidebar: bob\nbob is mentioned in the body")
+    res["final_links"] = [["bob", BOB_URL]]
+    why = sg.shape_target_refusal(task_text, res, hit, {"person": "bob"}, start_url=BOB_URL)
+    assert why and "does not reflect current slot" in why
+
+    res = _person_res("alice", "1970", final_url="https://people.test/people/other")
+    res["final_title"] = ""
+    res["final_text"] = "Team bob profile\nBorn 1970"
+    assert sg.shape_target_refusal(task_text, res, hit, {"person": "bob"}, start_url=BOB_URL) is None
+
+
+def test_target_binding_accepts_start_url_canonical_form_and_same_target_reuse():
+    hit = _shape_hit()
+    task_text = "When was bob born?"
+    res = _person_res("alice", "1970", final_url=BOB_URL + "/")
+    res["final_title"] = res["final_headings"] = ["Profile"]
+    res["final_text"] = "Profile\nBorn 1970"
+    assert sg.shape_target_refusal(task_text, res, hit, {"person": "bob"}, start_url=BOB_URL) is None
+
+    same_target_task = "When was alice born?"
+    assert sg.shape_target_refusal(same_target_task, _person_res("alice", "1970"), hit, {"person": "alice"}) is None
+
+
+def _solver_world(monkeypatch, tmp_path):
+    site = "people.test"
+    monkeypatch.setenv("ATLAS_HTTP", "0")
+    monkeypatch.setenv("ATLAS_SPEC", "0")
+    monkeypatch.setattr(store, "DB", tmp_path / "store.db")
+    monkeypatch.setattr(store, "DB_URL", None)
+    monkeypatch.setattr(store, "SCRIPT_CACHE", tmp_path / "script-cache")
+    monkeypatch.setattr(sg, "OUT", tmp_path / "generated")
+    c = store.conn()
+    c.execute("INSERT INTO active VALUES (?, 1, 'now', 'test')", (site,))
+    c.commit()
+    c.close()
+    monkeypatch.setattr(store, "get", lambda s, v=None: {
+        "site": s, "base_url": PEOPLE + "/", "version": 1, "templates": [], "pages": [], "links": [],
+        "connectors": [], "site_actions": []})
+    monkeypatch.setattr(sg, "map_context", lambda *a, **k: "people map")
+    monkeypatch.setattr(sg.drift, "PATCH_ON", lambda: False)
+    return site
+
+
+def _save_alice_shape(tmp_path, site):
+    script = tmp_path / "alice_shape.py"
+    script.write_text("def run(page, params):\n    return '1970'\n", encoding="utf-8")
+    sig = {"_final_url": ALICE_URL, "fix": {}}
+    key = store.save_shape(site, "when was {person} born?", None, {"person": "alice"}, str(script), sig,
+                           "When was alice born?")
+    assert key
+    return key
+
+
+def _fake_llm(verifier_prompts):
+    def call(model, system, user, **kw):
+        if system == sg.VERIFIER:
+            verifier_prompts.append(user)
+            payload = {"verdict": "pass", "answer_span": "1980", "reason": "ok", "next": ""}
+        elif system == sg.WRITER:
+            payload = {"shape": "when was {person} born?", "params": {"person": "bob"},
+                       "code": "def run(page, params):\n    person = params['person']\n    return '1980'"}
+        else:
+            raise AssertionError(f"unexpected model prompt: {system[:80]}")
+        return {"json": payload, "text": json.dumps(payload), "usd": 0.0, "latency_s": 0.0}
+    return call
+
+
+def test_shape_reuse_wrong_person_falls_through_to_verified_fresh_write(monkeypatch, tmp_path):
+    site = _solver_world(monkeypatch, tmp_path)
+    _save_alice_shape(tmp_path, site)
+    runs = []
+    verifier_prompts = []
+
+    def execute(path, **kw):
+        runs.append((str(path), dict(kw.get("params") or {})))
+        if len(runs) == 1:
+            res = _person_res("alice", "1970", extra_text="Sidebar: bob")
+            res["final_links"] = [["bob", BOB_URL]]
+            return res
+        return _person_res("bob", "1980")
+
+    monkeypatch.setattr(sg, "execute", execute)
+    monkeypatch.setattr(sg.llm, "call", _fake_llm(verifier_prompts))
+    task = {"id": "bob-shape", "site": site, "start_url": BOB_URL, "task": "When was bob born?"}
+    out = sg.solve_script(task, "model", reuse=True, legacy=False)
+
+    assert len(runs) == 2
+    assert runs[0][1] == {"person": "bob"}
+    assert out["verified"] is True and out["answer"] == "1980"
+    assert any("does not reflect current slot" in e for e in out["errors"])
+    assert verifier_prompts
+    assert "Task: When was bob born?\nStart URL: https://people.test/people/bob\n" in verifier_prompts[0]
+
+
+def test_shape_reuse_same_target_still_runs_without_a_fresh_write(monkeypatch, tmp_path):
+    site = _solver_world(monkeypatch, tmp_path)
+    _save_alice_shape(tmp_path, site)
+    runs = []
+    verifier_prompts = []
+
+    def execute(path, **kw):
+        runs.append(dict(kw.get("params") or {}))
+        return _person_res("alice", "1970")
+
+    def call(model, system, user, **kw):
+        assert system == sg.VERIFIER
+        verifier_prompts.append(user)
+        payload = {"verdict": "pass", "answer_span": "1970", "reason": "ok", "next": ""}
+        return {"json": payload, "text": json.dumps(payload), "usd": 0.0, "latency_s": 0.0}
+
+    monkeypatch.setattr(sg, "execute", execute)
+    monkeypatch.setattr(sg.llm, "call", call)
+    task = {"id": "alice-shape", "site": site, "start_url": ALICE_URL, "task": "When was alice born?"}
+    out = sg.solve_script(task, "model", reuse=True, legacy=False)
+
+    assert len(runs) == 1 and runs[0] == {"person": "alice"}
+    assert out["verified"] is True and out["answer"] == "1970"
+    assert out["reuse"] == "shape"
+
+
+def test_patch_repair_rejects_a_wrong_person_run_before_verifying(monkeypatch, tmp_path):
+    path = tmp_path / "shape.py"
+    path.write_text("def run(page, params):\n    return params['person']\n", encoding="utf-8")
+    entry = {**_shape_hit(), "path": str(path)}
+    task = {"id": "bob-patch", "site": "people.test", "start_url": BOB_URL, "task": "When was bob born?"}
+    errors = []
+
+    def call(model, system, user, **kw):
+        assert system == sg.PATCHER
+        payload = {"edits": [{"op": "replace", "step": 1, "code": "return params['person']"}], "reason": "retarget"}
+        return {"json": payload, "text": json.dumps(payload), "usd": 0.0, "latency_s": 0.0}
+
+    monkeypatch.setattr(sg.llm, "call", call)
+    monkeypatch.setattr(sg, "write_file", lambda *a: tmp_path / "patched.py")
+    monkeypatch.setattr(sg, "reuse_check", lambda *a, **k: None)
+    monkeypatch.setattr(sg, "_verify", lambda *a, **k: pytest.fail("wrong target reached the verifier"))
+
+    got = sg.patch_repair(task, "people.test", None, entry, {"person": "bob"}, {}, "drift", "model", None,
+                          lambda r, phase: None, run_fn=lambda p, pa: _person_res("alice", "1970"), errors=errors)
+    assert got is None
+    assert any("does not reflect current slot" in e for e in errors)
+
+
+def test_patch_repair_accepts_the_requested_target(monkeypatch, tmp_path):
+    path = tmp_path / "shape.py"
+    path.write_text("def run(page, params):\n    return params['person']\n", encoding="utf-8")
+    entry = {**_shape_hit(), "path": str(path)}
+    task = {"id": "bob-patch", "site": "people.test", "start_url": BOB_URL, "task": "When was bob born?"}
+
+    def call(model, system, user, **kw):
+        payload = {"edits": [{"op": "replace", "step": 1, "code": "return '1980'"}], "reason": "retarget"}
+        return {"json": payload, "text": json.dumps(payload), "usd": 0.0, "latency_s": 0.0}
+
+    monkeypatch.setattr(sg.llm, "call", call)
+    monkeypatch.setattr(sg, "write_file", lambda *a: tmp_path / "patched.py")
+    monkeypatch.setattr(sg, "reuse_check", lambda *a, **k: None)
+    monkeypatch.setattr(sg, "_verify", lambda *a, **k: {"verdict": "pass", "answer_span": "1980"})
+    monkeypatch.setattr(sg, "verified_sig_check", lambda *a, **k: None)
+    monkeypatch.setattr(sg.store, "update_shape_script", lambda *a, **k: True)
+
+    got = sg.patch_repair(task, "people.test", None, entry, {"person": "bob"}, {}, "drift", "model", None,
+                          lambda r, phase: None, run_fn=lambda p, pa: _person_res("bob", "1980"), errors=[])
+    assert got is not None and got[1]["answer"] == "1980"
+
+
+def test_compiled_http_replay_rejects_wrong_person_and_accepts_requested_target(monkeypatch):
+    ix = {**_shape_hit(), "params": {"person": "bob"}}
+    task = {"task": "When was bob born?", "start_url": BOB_URL}
+    monkeypatch.setattr(store, "compiled_for", lambda *a, **k: {"uses": 1})
+    monkeypatch.setattr(sg.compiled, "CANARY_EVERY", 999)
+    monkeypatch.setattr(sg, "reuse_check", lambda *a, **k: None)
+    monkeypatch.setattr(store, "compiled_used", lambda *a, **k: True)
+
+    monkeypatch.setattr(sg.compiled, "replay", lambda cx: _person_res("alice", "1970"))
+    out = {"errors": []}
+    assert sg._http_replay(task, "people.test", None, ix, out, lambda *a: None) is None
+    assert any("does not reflect current slot" in e for e in out["errors"])
+
+    monkeypatch.setattr(sg.compiled, "replay", lambda cx: _person_res("bob", "1980"))
+    out = {"errors": []}
+    got = sg._http_replay(task, "people.test", None, ix, out, lambda *a: None)
+    assert got is not None and got["answer"] == "1980"

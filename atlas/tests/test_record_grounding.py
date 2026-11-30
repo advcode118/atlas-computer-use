@@ -175,13 +175,17 @@ def test_schema_numeric_strings_are_coerced_after_grounding_and_before_verificat
     assert isinstance(res["answer"][0]["count"], int)
 
 
-def test_schema_numeric_coercion_leaves_non_numeric_and_fractional_integer_strings_unchanged():
+def test_schema_numeric_type_mismatches_are_rejected_after_coercion():
     schema = {"fields": ["price", "count"], "field_types": {"price": "number", "count": "integer"}}
     res = result_res([{"price": "not-a-price", "count": "1.5"}],
                      final_text="not-a-price 1.5", full_text="")
     why = sg.grounding(res, "example.test", record_spec(schema))
-    assert why is None  # both strings are verbatim; the verifier remains responsible for type mismatches
+    assert why and "schema type number" in why
     assert res["answer"] == [{"price": "not-a-price", "count": "1.5"}]
+
+    res = result_res([{"price": "51.77", "count": "1.5"}], final_text="Price £51.77 Count 1.5")
+    why = sg.grounding(res, "example.test", record_spec(schema))
+    assert why and "schema type integer" in why
 
 
 class RecordPages(http.server.BaseHTTPRequestHandler):

@@ -29,16 +29,28 @@ PRICES = {
 }
 
 class _Lock:
-    """Cross-process + cross-thread lock (lock file created with O_EXCL), so parallel runs can't lose ledger
-    entries or both pass the cap check."""
-    _t = threading.RLock()
+    """Cross-process + cross-thread lock for one ledger file (lock file created with O_EXCL).
+
+    The ledger path is resolved when the lock is taken, so tests/embedders can patch the module path and each
+    ledger family (OpenAI vs Claude) serializes on its own lock file rather than whichever OpenAI ledger a
+    process happens to use.
+    """
+
+    _t = threading.RLock()  # in-process serialization is tiny compared with the cross-process lock file
+
+    def __init__(self, ledger_name: str = "LEDGER"):
+        self.ledger_name = ledger_name
+
+    def _ledger(self) -> Path:
+        return Path(globals()[self.ledger_name])
 
     def __enter__(self):
         self._t.acquire()
         try:
+            ledger = self._ledger()
             # A fresh machine (or CI runner) has no ledger folder yet; os.open below would raise FileNotFoundError.
-            LEDGER.parent.mkdir(parents=True, exist_ok=True)
-            path = str(LEDGER) + ".lock"
+            ledger.parent.mkdir(parents=True, exist_ok=True)
+            path = str(ledger) + ".lock"
             t0 = time.time()
             while True:
                 try:
@@ -60,11 +72,11 @@ class _Lock:
 
     def __exit__(self, *a):
         os.close(self.fd)
-        os.remove(str(LEDGER) + ".lock")
+        os.remove(str(self._ledger()) + ".lock")
         self._t.release()
 
 
-_lock = _Lock()
+_lock = _Lock("LEDGER")
 
 
 class BudgetExceeded(RuntimeError):
@@ -495,6 +507,7 @@ CLAUDE_MAX_UTILIZATION = float(os.environ.get("ATLAS_CLAUDE_MAX_UTILIZATION", "0
 # Pinned ids: an alias such as "sonnet" moves to a newer model without telling us.
 CLAUDE_MODELS = {"claude-opus": "claude-opus-5-5", "claude-opus-5-5": "claude-opus-5-5",
                  "claude-sonnet": "claude-sonnet-5-5", "claude-sonnet-5-5": "claude-sonnet-5-5"}
+_claude_lock = _Lock("CLAUDE_LEDGER")
 # Credentials that make `claude -p` bill the API instead of the subscription. In -p mode an ANTHROPIC_API_KEY in the
 # environment is always used when present, ahead of the subscription login.
 API_BILLED_ENV = ("ANTHROPIC_API_KEY", "ANTHROPIC_AUTH_TOKEN")
@@ -516,7 +529,7 @@ def claude_env() -> dict:
 
 
 def _read_claude_ledger() -> dict:
-    """Read the Claude ledger (caller holds _lock, which is not reentrant across its lock file).
+    """Read the Claude ledger (caller holds _claude_lock, which is not reentrant across its lock file).
     Missing means nothing spent yet; unreadable fails closed."""
     try:
         return json.loads(CLAUDE_LEDGER.read_text())
@@ -559,7 +572,7 @@ def _reserve_claude_call(model: str, tag: str) -> tuple[str, float]:
     """Atomically admit one Claude CLI call and persist its allowance before the prompt is sent."""
     allowance = _claude_call_allowance()
     reservation_id = uuid.uuid4().hex
-    with _lock:
+    with _claude_lock:
         led = _read_claude_ledger()
         spent_total = float(led.get("usd") or 0.0)
         total = spent_total + _claude_reserved_total(led)
@@ -582,14 +595,14 @@ def _reserve_claude_call(model: str, tag: str) -> tuple[str, float]:
 
 
 def _release_claude_reservation(reservation_id: str) -> None:
-    with _lock:
+    with _claude_lock:
         led = _read_claude_ledger()
         _claude_reservations(led).pop(reservation_id, None)
         _write_claude_ledger(led)
 
 
 def _mark_claude_unreconciled(reservation_id: str, reason: str) -> None:
-    with _lock:
+    with _claude_lock:
         led = _read_claude_ledger()
         reservation = _claude_reservations(led).get(reservation_id)
         if isinstance(reservation, dict):
@@ -600,7 +613,7 @@ def _mark_claude_unreconciled(reservation_id: str, reason: str) -> None:
 
 
 def _claude_ledger() -> dict:
-    with _lock:
+    with _claude_lock:
         return _read_claude_ledger()
 
 
@@ -731,7 +744,7 @@ def claude_call(model: str, system: str, user: str, *, tag: str = "", json_mode:
         overhead = max(0.0, dt - api_s)
         windows = (env["_limits"].get("unifiedWindows") or {})
         util = {k: w.get("utilization") for k, w in windows.items() if isinstance(w, dict)}
-        with _lock:
+        with _claude_lock:
             _overhead["s"] += overhead
             led = _read_claude_ledger()
             _claude_reservations(led).pop(reservation_id, None)  # settle allowance and actual use atomically

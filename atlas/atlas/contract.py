@@ -565,18 +565,18 @@ def _canonical_currency(value: Any) -> str | None:
 
 
 def _currency_compatible(required: str | None, found: str | None) -> bool:
-    """A bare number may meet any currency-marked number. A bare "$" is an unspecified dollar, not USD."""
+    """Whether page evidence ``found`` may support the answer's currency ``required``.
+
+    Compatibility is directional: explicit dollar-code evidence may support a bare "$" answer, but a bare "$"
+    on the page never proves one particular dollar code (USD, CAD, ...) in the answer.
+    """
     if required is None:
         return True
     if found is None:
         return False
     if required == found:
         return True
-    if required == _DOLLAR_UNSPECIFIED:
-        return found in _DOLLAR_ISO
-    if found == _DOLLAR_UNSPECIFIED:
-        return required in _DOLLAR_ISO
-    return False
+    return required == _DOLLAR_UNSPECIFIED and found in _DOLLAR_ISO
 
 
 def _leading_iso_before(match) -> str | None:
@@ -665,6 +665,59 @@ def _url_value_forms(value: str, page_url: str | None) -> set[str]:
         return set()
     absolute = value.lower().startswith(("http://", "https://")) or value.startswith("//")
     return normalize_hrefs([["", value]], page_url, include_path=not absolute)
+
+
+def _visible_url_claim(value: Any) -> bool:
+    """Whether a scalar is a URL claim rather than ordinary slash-containing text.
+
+    This intentionally excludes plain dates such as 10/12/2026 while covering absolute URLs, root/relative URL
+    references, fragments, queries and path-like references. URL claims are never grounded as substrings of
+    longer displayed URLs.
+    """
+    if not isinstance(value, str) or not _url_like(value):
+        return False
+    text = value.strip()
+    lower = text.lower()
+    if lower.startswith(("http://", "https://")) or text.startswith(("//", "/", "./", "../", "?", "#")):
+        return True
+    path = text.split("?", 1)[0].split("#", 1)[0]
+    if re.fullmatch(r"\d{1,4}(?:/\d{1,4}){1,3}", path):
+        return False
+    if re.search(r"\.(?:html?|php|aspx?|jsp|shtml|pdf)$", path, re.I):
+        return True
+    return "/" in text and bool(re.search(r"[A-Za-z%]", text))
+
+
+def _visible_url_tokens(text: Any) -> list[str]:
+    """Complete whitespace-delimited URL tokens in visible text, preserving case.
+
+    A token is never cut apart: `#Manual` stays `#Manual` and `/list?p=20` stays `/list?p=20`, so a shorter
+    claim cannot match inside either one. Edge punctuation added by prose is ignored; a genuinely ambiguous
+    token simply fails closed.
+    """
+    out, seen = [], set()
+    for raw in re.split(r"\s+", str(text or "")):
+        token = raw.strip("\"'`<>()[]{}").rstrip(".,;:!?").strip("\"'`<>()[]{}")
+        if token and _visible_url_claim(token) and token not in seen:
+            seen.add(token)
+            out.append(token)
+    return out
+
+
+def _visible_url_text_match(claim: str, raw_text: Any, page_url: str | None) -> bool:
+    """Whether a URL claim exactly matches a complete visible URL token on this page.
+
+    Visible-text matching is stricter than captured-href matching: a fragment is part of the complete displayed
+    URL, never an incidental suffix. Resolution still lets a relative token and its absolute claim compare equal.
+    """
+    text = claim.strip()
+    tokens = _visible_url_tokens(raw_text)
+    if any(token == text for token in tokens):
+        return True
+    claimed = _resolved_url_key(claim, page_url)
+    if claimed is None:
+        return False
+    return any(claimed == _resolved_url_key(token, page_url) for token in tokens)
 
 
 GROUNDING_NOTE_MAX_ITEMS = 120
@@ -972,11 +1025,16 @@ def _value_grounding_in_pages(text: str, evidence_pages: list[dict], downloads: 
         parsed_number = _parse_numeric_value(text)
     if folded in downloads or folded in quotes:
         return True, None
+    url_claim = parsed_number is None and _visible_url_claim(text)
 
     for evidence in evidence_pages:
         where = evidence["url"] or "the final page"
         if parsed_number is not None:
             text_hit = _numeric_in_text(parsed_number, evidence["text"])
+        elif url_claim:
+            text_hit = _visible_url_text_match(text, evidence["text_raw"], evidence["url"] or None)
+        elif folded in ("true", "false", "yes", "no"):
+            text_hit = re.search(rf"(?<!\w){re.escape(folded)}(?!\w)", evidence["text"]) is not None
         else:
             text_hit = folded in evidence["text"]
         if text_hit:
@@ -1033,7 +1091,7 @@ def boolean_literal_grounded(value: Any, page_text: Any) -> bool:
         return False
     tokens = ("true", "yes") if value else ("false", "no")
     folded = fold_text(page_text)
-    return any(re.search(rf"(?<![a-z0-9]){re.escape(token)}(?![a-z0-9])", folded) for token in tokens)
+    return any(re.search(rf"(?<!\w){re.escape(token)}(?!\w)", folded) for token in tokens)
 
 
 def validate_value_grounding(value: Any, page_text_folded: str, final_links: list | None = None,

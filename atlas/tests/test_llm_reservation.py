@@ -472,3 +472,68 @@ def test_claude_reservation_counts_against_cap_before_launch(monkeypatch, tmp_pa
     llm.CLAUDE_LEDGER.write_text(json.dumps({"usd": 0.01, "calls": 0, "reservations": {}}), encoding="utf-8")
     with pytest.raises(llm.BudgetExceeded, match="allowance"):
         llm.claude_call("claude-sonnet", "sys", "hi")
+
+
+def test_claude_reservation_lock_follows_the_claude_ledger_across_processes(tmp_path):
+    """One shared Claude ledger stays capped even when the two routes/processes use different OpenAI ledgers."""
+    import os
+    import subprocess
+    import sys
+    import textwrap
+    from pathlib import Path
+
+    project = Path(__file__).resolve().parents[1]
+    child = tmp_path / "reserve_child.py"
+    child.write_text(textwrap.dedent("""
+        import sys
+        import time
+        from pathlib import Path
+
+        from atlas import llm, providers
+
+        backend, hold_s, ready_path = sys.argv[1], float(sys.argv[2]), sys.argv[3]
+        try:
+            if backend == "providers":
+                reservation_id, _allowance = providers._reserve_claude_call("claude-opus")
+            else:
+                reservation_id, _allowance = llm._reserve_claude_call("claude-opus", "probe")
+        except llm.BudgetExceeded:
+            print("denied", flush=True)
+            raise SystemExit(0)
+        print("reserved", flush=True)
+        Path(ready_path).write_text("ready", encoding="utf-8")
+        time.sleep(hold_s)
+        if backend == "providers":
+            providers._release_claude_reservation(reservation_id)
+        else:
+            llm._release_claude_reservation(reservation_id)
+    """), encoding="utf-8")
+
+    claude_ledger = tmp_path / "shared-claude.json"
+    ready_a = tmp_path / "a.ready"
+    env_base = os.environ.copy()
+    env_base["PYTHONPATH"] = str(project) + os.pathsep + env_base.get("PYTHONPATH", "")
+    env_base["ATLAS_CLAUDE_LEDGER"] = str(claude_ledger)
+    env_base["ATLAS_CLAUDE_CAP_USD"] = "0.50"
+    env_base["ATLAS_CLAUDE_CALL_ALLOWANCE_USD"] = "0.50"
+
+    def spawn(backend, openai_name, hold_s, ready):
+        env = dict(env_base)
+        env["ATLAS_LEDGER"] = str(tmp_path / openai_name)
+        return subprocess.Popen([sys.executable, str(child), backend, str(hold_s), str(ready)],
+                                stdout=subprocess.PIPE, stderr=subprocess.PIPE, text=True, env=env)
+
+    first = spawn("llm", "openai-a.json", 0.6, ready_a)
+    deadline = time.monotonic() + 5
+    while not ready_a.exists() and first.poll() is None and time.monotonic() < deadline:
+        time.sleep(0.02)
+    assert ready_a.exists(), f"first reservation did not start: {first.poll()}"
+
+    second = spawn("providers", "openai-b.json", 0.0, tmp_path / "b.ready")
+    second_out, second_err = second.communicate(timeout=10)
+    first_out, first_err = first.communicate(timeout=10)
+
+    assert first_out.strip() == "reserved" and first_err == ""
+    assert second_out.strip() == "denied", second_out + second_err
+    ledger = json.loads(claude_ledger.read_text())
+    assert ledger["reservations"] == {}

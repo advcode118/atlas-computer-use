@@ -648,7 +648,7 @@ def _reserve_claude_call(model: str) -> tuple[str, float]:
     """Atomically admit one call and persist its worst-case allowance before any prompt is sent."""
     allowance = _claude_call_allowance()
     reservation_id = uuid.uuid4().hex
-    with llm._lock:
+    with llm._claude_lock:
         led = llm._read_claude_ledger()
         spent = float(led.get("usd") or 0.0)
         reserved = _claude_reserved_total(led)
@@ -674,7 +674,7 @@ def _reserve_claude_call(model: str) -> tuple[str, float]:
 
 def _release_claude_reservation(reservation_id: str) -> None:
     """Release a reservation whose prompt was never sent to the model."""
-    with llm._lock:
+    with llm._claude_lock:
         led = llm._read_claude_ledger()
         _claude_reservations(led).pop(reservation_id, None)
         _write_claude_ledger(led)
@@ -682,7 +682,7 @@ def _release_claude_reservation(reservation_id: str) -> None:
 
 def _mark_claude_unreconciled(reservation_id: str, reason: str) -> None:
     """Keep a post-send failure's allowance held: subscription usage may already be consumed."""
-    with llm._lock:
+    with llm._claude_lock:
         led = llm._read_claude_ledger()
         reservation = _claude_reservations(led).get(reservation_id)
         if isinstance(reservation, dict):
@@ -704,7 +704,7 @@ def _record_claude_call(model: str, envelope: dict[str, Any], wall_s: float,
     windows = limits.get("unifiedWindows") or {}
     utilization = {k: w.get("utilization") for k, w in windows.items() if isinstance(w, dict)}
     api_key_source = (envelope.get("_init") or {}).get("apiKeySource") if isinstance(envelope.get("_init"), dict) else None
-    with llm._lock:
+    with llm._claude_lock:
         llm._overhead["s"] += overhead
         led = llm._read_claude_ledger()
         if reservation_id is not None:
