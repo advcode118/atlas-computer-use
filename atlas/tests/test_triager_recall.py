@@ -449,3 +449,50 @@ def test_coverage_does_not_unwrap_related_subject_fields_and_same_url_values_are
     assert engine._note_leaf_evidence(spec, january) is True
     assert engine._note_leaf_evidence(spec, february) is True
     assert engine._note_leaf_evidence(spec, repeat) is False
+
+
+def test_recall_two_leaf_pep_labels_bind_by_single_entity_url_slug():
+    plan = {"actions": [
+        leaf("pep8", "pep-0008"),
+        leaf("pep20", "pep-0020"),
+        compute("earlier", '"PEP 8" if year8 < year20 else "PEP 20"',
+                {"year8": "@pep8.output.year", "year20": "@pep20.output.year"}, ["pep8", "pep20"]),
+        finish({"earlier_pep": "@earlier.output"}, ["earlier"]),
+    ]}
+    result = run_plan(plan, {
+        "pep8": {"number": 8, "year": 2001},
+        "pep20": {"number": 20, "year": 2004},
+    }, "Which of PEP 8 and PEP 20 is earlier?")
+    assert result.status == "completed", result.reason
+    assert result.result == {"earlier_pep": "PEP 8"}
+
+
+def test_precision_two_leaf_pep_labels_swapped_relative_to_urls_are_refused():
+    plan = {"actions": [
+        leaf("pep8", "pep-0008"),
+        leaf("pep20", "pep-0020"),
+        compute("earlier", '"PEP 20" if year8 < year20 else "PEP 8"',
+                {"year8": "@pep8.output.year", "year20": "@pep20.output.year"}, ["pep8", "pep20"]),
+        finish({"earlier_pep": "@earlier.output"}, ["earlier"]),
+    ]}
+    result = run_plan(plan, {
+        "pep8": {"number": 8, "year": 2001},
+        "pep20": {"number": 20, "year": 2004},
+    }, "Which of PEP 8 and PEP 20 is earlier?")
+    assert result.status == "abstained"
+    assert "literal or ungrounded" in (result.reason or "")
+
+
+def test_precision_one_leaf_two_pep_entities_cannot_use_leaf_text_label_binding():
+    shared_leaf = dict(leaf("peps", "pep-index"), task="read PEP 8 and PEP 20")
+    plan = {"actions": [
+        shared_leaf,
+        compute("earlier", '"PEP 20" if year8 < year20 else "PEP 8"',
+                {"year8": "@peps.output.0.year", "year20": "@peps.output.1.year"}, ["peps"]),
+        finish({"earlier_pep": "@earlier.output"}, ["earlier"]),
+    ]}
+    result = run_plan(plan, {
+        "peps": [{"number": 8, "year": 2001}, {"number": 20, "year": 2004}],
+    }, "Which of PEP 8 and PEP 20 is earlier?")
+    assert result.status == "abstained"
+    assert "literal or ungrounded" in (result.reason or "")

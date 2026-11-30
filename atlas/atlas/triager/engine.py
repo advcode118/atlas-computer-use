@@ -351,6 +351,62 @@ def _subject_key_in_text(key: str, text: str) -> bool:
     return bool(needle and re.search(r"(?<![a-z0-9])" + re.escape(needle) + r"(?![a-z0-9])", haystack))
 
 
+def _normalized_alnum_token(token: str) -> str:
+    """Lowercase one alphanumeric token, ignoring leading zeroes in every digit run."""
+    return re.sub(r"\d+", lambda match: match.group(0).lstrip("0") or "0", token.casefold())
+
+
+def _normalized_alnum_tokens(text: str) -> list[str]:
+    return [_normalized_alnum_token(token) for token in re.findall(r"[a-z0-9]+", (text or "").casefold())]
+
+
+def _label_core_spans(label: str, text: str) -> list[tuple[int, int]]:
+    """Token spans whose normalized alphanumeric core equals ``label``'s core.
+
+    Comparing contiguous token spans rather than plain substrings keeps ``PEP 8`` from matching
+    ``pep-0080`` while still allowing spelling variants such as ``pep-0008`` and ``PEP-8``.
+    """
+    label_tokens = _normalized_alnum_tokens(label)
+    text_tokens = _normalized_alnum_tokens(text)
+    if not label_tokens or not text_tokens:
+        return []
+    label_core = "".join(label_tokens)
+    spans = []
+    for start in range(len(text_tokens)):
+        for end in range(start + 1, len(text_tokens) + 1):
+            if "".join(text_tokens[start:end]) == label_core:
+                spans.append((start, end))
+    return spans
+
+
+def _specific_label_matches(labels: set[str] | frozenset[str], text: str) -> set[str]:
+    """Labels identified in text, preferring a longer overlapping contestant phrase."""
+    matches: list[tuple[str, tuple[int, int]]] = []
+    for label in labels:
+        for span in _label_core_spans(label, text):
+            matches.append((label, span))
+    specific = set()
+    for label, span in matches:
+        contained = any(
+            other != label and other_span[0] <= span[0] and span[1] <= other_span[1]
+            and other_span != span
+            for other, other_span in matches
+        )
+        if not contained:
+            specific.add(label)
+    return specific
+
+
+def _url_path_text(url: str) -> str:
+    try:
+        parsed = urlparse(url)
+    except ValueError:
+        return str(url or "")
+    if parsed.scheme and parsed.netloc:
+        return parsed.path or ""
+    return str(url or "").split("?", 1)[0].split("#", 1)[0]
+
+
 _AUTHORITY_RE = re.compile(
     r"^[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?(?:\.[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?)*(?::([0-9]{1,5}))?$"
 )
@@ -769,17 +825,44 @@ _SELECTOR_HELPERS = {"first", "min", "max", "sorted"}
 _AGGREGATE_HELPERS = {"sum", "len", "round", "abs", "int", "float", "str", "bool", "list", "join", "pluck", "where"}
 
 # Comparative language is domain-independent ordering evidence.  Output keys such as max_tablet do
-# not match these word-boundary patterns because '_' is a word character.
+# not match these word-boundary patterns because '_' is a word character.  Bare more/most/less/least
+# are deliberately absent from the generic patterns: their object determines the metric, so they are
+# resolved separately and unresolved uses fail closed.
 _MAX_ORDER_RE = re.compile(
-    r"\b(?:max|maximum|maximal|greatest|highest|largest|biggest|most|more|higher|greater|larger|"
-    r"bigger|later|latest|pricier|priciest|costlier|costliest|longer|longest)\b",
+    r"\b(?:max|maximum|maximal|greatest|highest|largest|biggest|higher|greater|larger|"
+    r"bigger|longer|longest)\b",
     re.I,
 )
 _MIN_ORDER_RE = re.compile(
-    r"\b(?:min|minimum|minimal|least|lowest|smallest|fewest|cheapest|cheaper|lower|less|smaller|"
-    r"fewer|earlier|earliest|soonest|shorter|shortest)\b",
+    r"\b(?:min|minimum|minimal|lowest|smallest|fewest|lower|smaller|fewer|shorter|shortest)\b",
     re.I,
 )
+_MODIFIER_RE = r"(?:(more|most|less|least)\s+)?"
+_COST_MIN_ORDER_RE = re.compile(
+    r"\b" + _MODIFIER_RE +
+    r"(?:affordable|cheap|cheaper|cheapest|inexpensive|low(?:er|est)?(?:\s+|-)cost|"
+    r"low(?:\s+|-)priced|budget(?:\s+|-)friendly)\b",
+    re.I,
+)
+_COST_MAX_ORDER_RE = re.compile(
+    r"\b" + _MODIFIER_RE +
+    r"(?:expensive|costly|costlier|costliest|pricey|pricier|priciest|"
+    r"high(?:er|est)?(?:\s+|-)cost|high(?:\s+|-)priced)\b",
+    re.I,
+)
+_TIME_MIN_ORDER_RE = re.compile(
+    r"\b" + _MODIFIER_RE + r"(?:earlier|earliest|older|oldest|first|sooner|soonest)\b",
+    re.I,
+)
+_TIME_MAX_ORDER_RE = re.compile(
+    r"\b" + _MODIFIER_RE + r"(?:later|latest|newer|newest|last)\b",
+    re.I,
+)
+_UNRESOLVED_ORDER_RE = re.compile(
+    r"\b(?:better|best|worse|worst|preferable|preferred|superior|inferior)\b",
+    re.I,
+)
+_MORE_ORDER_RE = re.compile(r"\b(?:more|most|less|least)\b", re.I)
 
 
 class _ProvenanceEvaluator:
@@ -955,7 +1038,8 @@ class _ProvenanceEvaluator:
                     return True
         return False
 
-    def _operand_binds_label(self, operand: ast.AST, label: str, peer_operand: ast.AST | None = None) -> bool:
+    def _operand_binds_label(self, operand: ast.AST, label: str, peer_operand: ast.AST | None = None,
+                             contestant_labels: frozenset[str] | None = None) -> bool:
         if self.label_binding is None:
             return False
         paths = self._source_paths(operand)
@@ -968,17 +1052,71 @@ class _ProvenanceEvaluator:
             return bool(self.label_binding(
                 frozenset(paths), label,
                 frozenset(peer_paths) if peer_paths is not None else None,
+                contestant_labels,
             ))
         except Exception:  # noqa: BLE001 - label evidence fails closed
             return False
 
+    @staticmethod
+    def _flip_direction(direction: str) -> str:
+        return "min" if direction == "max" else "max"
+
     def _requested_order_direction(self) -> str | None:
-        """The extremum requested by the goal, when comparative wording states one unambiguously."""
-        wants_max = bool(_MAX_ORDER_RE.search(self.goal_text))
-        wants_min = bool(_MIN_ORDER_RE.search(self.goal_text))
-        if wants_max == wants_min:
-            return None
-        return "max" if wants_max else "min"
+        """The extremum requested by the goal, or ``unresolved`` for an unknown comparison.
+
+        Inverse-cost and temporal words carry their own polarity (``more affordable`` is a minimum,
+        while ``more expensive`` is a maximum).  Other ``more``/``less`` phrases select a maximum or
+        minimum of their stated metric.  Judgment words such as ``better`` do not state which metric
+        or ordering to use, so label evidence fails closed rather than guessing.
+        """
+        goal = self.goal_text.casefold()
+        directions: set[str] = set()
+        explicit = False
+        unresolved = False
+        masked = goal
+
+        def blank(match: re.Match[str]) -> None:
+            nonlocal masked
+            masked = masked[:match.start()] + " " * (match.end() - match.start()) + masked[match.end():]
+
+        def add_specific(pattern: re.Pattern[str], base_direction: str) -> None:
+            nonlocal explicit
+            for match in pattern.finditer(goal):
+                explicit = True
+                direction = base_direction
+                modifier = (match.group(1) or "").casefold()
+                if modifier in {"less", "least"}:
+                    direction = self._flip_direction(direction)
+                directions.add(direction)
+                blank(match)
+
+        # Specific inverse/direct meanings win over the bare modifier: "more affordable" means the
+        # minimum price, while "more expensive" means the maximum.
+        add_specific(_COST_MIN_ORDER_RE, "min")
+        add_specific(_COST_MAX_ORDER_RE, "max")
+        add_specific(_TIME_MIN_ORDER_RE, "min")
+        add_specific(_TIME_MAX_ORDER_RE, "max")
+
+        if _UNRESOLVED_ORDER_RE.search(masked):
+            explicit = True
+            unresolved = True
+
+        for pattern, direction in ((_MAX_ORDER_RE, "max"), (_MIN_ORDER_RE, "min")):
+            for match in pattern.finditer(masked):
+                explicit = True
+                directions.add(direction)
+                blank(match)
+
+        for match in _MORE_ORDER_RE.finditer(masked):
+            explicit = True
+            directions.add("max" if match.group(0).casefold() in {"more", "most"} else "min")
+            blank(match)
+
+        if unresolved or len(directions) > 1:
+            return "unresolved" if explicit else None
+        if len(directions) == 1:
+            return next(iter(directions))
+        return None
 
     def _valid_label_comparison(self, node: ast.AST, labels: list[str]) -> bool:
         if not isinstance(node, ast.Compare) or len(node.ops) != 1 or len(node.comparators) != 1:
@@ -1015,13 +1153,16 @@ class _ProvenanceEvaluator:
         # a minimum, the same operator selects the left operand directly.  If the goal states no
         # extremum, retain the conservative direct reading used for neutral "which wins" comparisons.
         direction = self._requested_order_direction()
+        if direction == "unresolved":
+            return False
         less_than = isinstance(node.ops[0], (ast.Lt, ast.LtE))
         inverted = ((direction == "max" and less_than)
                     or (direction == "min" and not less_than))
         body_operand = right_node if inverted else left_node
         orelse_operand = left_node if inverted else right_node
-        return (self._operand_binds_label(body_operand, labels[0], orelse_operand)
-                and self._operand_binds_label(orelse_operand, labels[1], body_operand))
+        contestants = frozenset(labels)
+        return (self._operand_binds_label(body_operand, labels[0], orelse_operand, contestants)
+                and self._operand_binds_label(orelse_operand, labels[1], body_operand, contestants))
 
     def _binop_shape(self, node: ast.BinOp) -> Any:
         """Arithmetic derives; sequence concatenation keeps each element's own provenance.
@@ -4045,22 +4186,18 @@ class TriagerEngine:
         haystack = "-".join(re.findall(r"[a-z0-9]+", text.casefold()))
         return bool(needle and re.search(r"(?<![a-z0-9])" + re.escape(needle) + r"(?![a-z0-9])", haystack))
 
-    def _finish_target_phrases(self, cited: list[tuple[dict[str, Any], dict[str, Any]]]) -> set[str]:
-        """Identity phrases grounded in cited positive receipts, plus explicit goal noun phrases."""
+    def _finish_target_phrases(self) -> set[str]:
+        """The target entity phrases requested by the goal itself.
+
+        Receipt identities are deliberately not unioned in here: a positive receipt about B is not
+        evidence that an empty search for B says anything about the different goal target A.
+        """
         targets: set[str] = set()
-        for _action, receipt in cited:
-            output = receipt.get("output")
-            records = output if isinstance(output, list) else [output]
-            if isinstance(output, dict):
-                for key in ("target", "subject", "result", "record"):
-                    if isinstance(output.get(key), dict):
-                        records.append(output[key])
-            for record in records:
-                if isinstance(record, dict):
-                    targets.update(str(v) for v in self._identity_texts(record) if isinstance(v, str) and v)
         for _delimiter, quoted in re.findall(r"(['\"])(.*?)\1", self._goal_text):
             if quoted.strip():
                 targets.add(quoted.strip())
+        if targets:
+            return targets
         leading_stopwords = {
             "a", "an", "and", "are", "as", "at", "be", "by", "does", "do", "find", "for", "from",
             "in", "is", "it", "of", "on", "open", "or", "return", "the", "to", "what", "which", "with",
@@ -4076,7 +4213,7 @@ class TriagerEngine:
 
     def _target_specific_absence_evidence(self, sources: frozenset[str] | set[str] | None) -> bool:
         cited = self._cited_leaf_evidence(sources)
-        targets = set(self._finish_target_phrases(cited))
+        targets = set(self._finish_target_phrases())
         stopwords = {
             "a", "an", "and", "are", "as", "at", "be", "bool", "by", "does", "do", "exist", "exists",
             "find", "for", "from", "in", "is", "it", "json", "keys", "of", "on", "or", "return", "the", "to",
@@ -4160,10 +4297,15 @@ class TriagerEngine:
         return None
 
     def _finish_reference_subject_mismatch(self, token: str) -> tuple[str, str] | None:
-        """Subject mismatch in a final reference, followed back to receipt origins through computes."""
+        """Subject mismatch at the originating receipt, followed back through computes."""
         candidates: list[tuple[str, list[str]]] = []
+        token_parts = token.strip().lstrip("@").split(".")
+        root_rec = self.values.get(token_parts[0]) if token_parts and token_parts[0] else None
         direct_parts = self._reference_value_path_parts(token)
-        if direct_parts:
+        # Wrapper keys introduced by a compute (for example ``details.price``) are output shaping,
+        # not evidence identity.  Only a direct leaf receipt may be inspected at its reference path;
+        # compute references are checked at the receipt-origin paths below.
+        if direct_parts and isinstance(root_rec, dict) and root_rec.get("receipt_origin"):
             candidates.append((".".join(direct_parts), direct_parts))
         try:
             origin_paths = self._reference_origin_paths(token)
@@ -4405,7 +4547,8 @@ class TriagerEngine:
         return out
 
     def _origin_label_bound(self, paths: frozenset[str] | set[str], label: str,
-                            peer_paths: frozenset[str] | set[str] | None = None) -> bool:
+                            peer_paths: frozenset[str] | set[str] | None = None,
+                            contestant_labels: frozenset[str] | set[str] | None = None) -> bool:
         """Whether every compared operand is demonstrably about ``label``.
 
         Strong evidence is exact equality in an identity/label field of the record containing the
@@ -4436,11 +4579,20 @@ class TriagerEngine:
         def in_goal_text(value: str) -> bool:
             return bool(re.search(r"(?<!\w)" + re.escape(value) + r"(?!\w)", self._goal_text))
 
-        row_identities_are_contestants = any(
-            bool(identity) and in_goal_text(identity)
-            for labels in per_path_labels
-            for identity in labels
-        )
+        contestants = {str(candidate) for candidate in (contestant_labels or set())}
+        contestant_casefold = {candidate.casefold() for candidate in contestants}
+        if contestants:
+            row_identities_are_contestants = any(
+                bool(identity) and str(identity).casefold() in contestant_casefold
+                for labels in per_path_labels
+                for identity in labels
+            )
+        else:
+            row_identities_are_contestants = any(
+                bool(identity) and in_goal_text(identity)
+                for labels in per_path_labels
+                for identity in labels
+            )
         if row_identities_are_contestants:
             return False
         if len(roots) != 1:
@@ -4465,14 +4617,16 @@ class TriagerEngine:
         if trace is not None and isinstance(trace.action, dict):
             task = str(trace.action.get("task") or "")
             start_url = str(trace.action.get("start_url") or start_url)
-        if re.search(r"(?<!\w)" + re.escape(label) + r"(?!\w)", task):
-            return True
-        parts = re.findall(r"[a-z0-9]+", label.casefold())
-        if not parts:
-            return False
-        normalized_label = "-".join(parts)
-        haystack = "-".join(re.findall(r"[a-z0-9]+", (task + " " + start_url).casefold()))
-        return bool(normalized_label and re.search(r"(?<![a-z0-9])" + re.escape(normalized_label) + r"(?![a-z0-9])", haystack))
+        url_path = _url_path_text(start_url)
+        if contestants:
+            # Task/URL context is evidence only for a single-entity receipt.  If the leaf text
+            # names both contestants, a bare aggregate could just as easily have come from either
+            # entity; overlapping nested labels count only their most specific phrase (so a
+            # "Black Tea" page is not also evidence for a separate "Tea" contestant).
+            matched = (_specific_label_matches(contestants, task)
+                       | _specific_label_matches(contestants, url_path))
+            return label in matched and len(matched) == 1
+        return bool(_label_core_spans(label, task) or _label_core_spans(label, url_path))
 
     def _compute_provenance(self, action: TriagerAction, resolved_inputs: dict[str, Any]) -> Any:
         """Per-output-path provenance of a compute result (see ``_ProvenanceEvaluator``).
