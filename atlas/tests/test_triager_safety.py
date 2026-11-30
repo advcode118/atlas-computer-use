@@ -341,3 +341,27 @@ def test_search_form_submission_with_a_purpose_clause_is_read_only():
 def test_negated_parenthesized_prohibition_does_not_negate_later_clause():
     assert external_commit_intent("Review the draft (do not delete it) and send the email") is not None
     assert external_commit_intent("submit the search (do not choose or purchase any item)") is None
+
+
+# Live recall regression (full-18 v5): a metadata field named "Post-History" inside a "rows such as …"
+# list was classified as the imperative "post" and blocked a read-only step.  Hyphenated compounds and
+# enumeration items are nouns; genuine imperatives (objectless, parenthetical, conditional) stay commits.
+@pytest.mark.parametrize("text", [
+    "List every row of the header field list (rows such as Author, Status, Created, Python-Version, Post-History).",
+    "Read the header fields (e.g. Author, Post-History, Send-Date) and return them.",
+    "Return every entry as a raw record (Author, Status, Post-History).",
+    "Extract fields like Order-Id, Book-Title and Send-Date from the table.",
+])
+def test_hyphenated_and_enumerated_field_names_are_not_commits(text):
+    assert classify_effect(text, "read_only") == "read_only"
+
+
+@pytest.mark.parametrize("text", [
+    "Check the draft and if there are no errors submit it.",
+    "Review the page (buy two tickets).",
+    "Review the draft (please submit).",
+    "Fill the form and then post.",
+    "Post the comment on the thread.",
+])
+def test_real_imperative_commits_still_gated_after_enumeration_fix(text):
+    assert classify_effect(text, "read_only") == "external_commit"

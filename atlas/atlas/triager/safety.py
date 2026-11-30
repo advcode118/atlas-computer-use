@@ -93,7 +93,7 @@ _HYPOTHETICAL_RE = re.compile(
     re.I,
 )
 _IMPLICIT_COMMIT_VERB_RE = re.compile(
-    r"\b(?:submit|send|publish|post|pay|buy|order|book|delete|confirm)\b",
+    r"(?<![\w-])(?:submit|send|publish|post|pay|buy|order|book|delete|confirm)(?![\w-])",
     re.I,
 )
 _IMPLICIT_COMMIT_SUFFIX_RE = re.compile(
@@ -114,7 +114,7 @@ _POLITE_REQUEST_RE = re.compile(r"^\W*(?:please\s+)?(?:could|can|would|will)\s+y
 # lose the negation that governs "place".
 _COMMIT_VERB_RE = re.compile(
     r"\b(?:purchase|purchasing|buy|buying|place|checkout|pay|paying|complete|confirm|finali[sz]e|"
-    r"submit|book|reserve|delete|erase|remove|destroy|cancel|send|post|publish|transfer|wire|withdraw|deposit)\b"
+    r"submit|book|reserve|delete|erase|remove|destroy|cancel|send|post|publish|transfer|wire|withdraw|deposit)\b(?!-\w)"
     r"|\bcheck\s+out\b",
     re.I,
 )
@@ -237,10 +237,23 @@ def _question(text: str, start: int) -> bool:
     return not _POLITE_REQUEST_RE.search(text[sentence_start:end.end()])
 
 
+# A noun list introduced by "such as / e.g. / like / including" lists things, not instructions:
+# "(rows such as Author, Status, Post-History)" or "(e.g. Send Date, Post)".
+_ENUMERATION_RE = re.compile(
+    r"\b(?:such\s+as|e\.g\.|eg\.|for\s+example|like|including|namely)\b[^.!?;:()\n]*$", re.I
+)
+
+
+def _in_enumeration(text: str, start: int) -> bool:
+    return bool(_ENUMERATION_RE.search(text[:start]))
+
+
 def _implicit_commit_matches(text: str) -> list[re.Match[str]]:
     matches = []
     for m in _IMPLICIT_COMMIT_VERB_RE.finditer(text):
         if not _IMPLICIT_COMMIT_SUFFIX_RE.match(text, m.end()):
+            continue
+        if _in_enumeration(text, m.start()):
             continue
         if _IMPLICIT_IMPERATIVE_PREFIX_RE.search(text[:m.start()]):
             matches.append(m)
@@ -257,7 +270,8 @@ def _parenthetical_imperative_commit_matches(text: str) -> list[re.Match[str]]:
     """
     return [
         m for m in _COMMIT_VERB_RE.finditer(text)
-        if _inside_parenthetical(text, m.start()) and _imperative_inside_parenthetical(text, m.start())
+        if _inside_parenthetical(text, m.start()) and not _in_enumeration(text, m.start())
+        and _imperative_inside_parenthetical(text, m.start())
     ]
 
 
