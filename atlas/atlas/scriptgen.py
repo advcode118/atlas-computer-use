@@ -3698,7 +3698,9 @@ def _solve_script(task: dict, model: str, max_writes: int, verify_model: str | N
                               effect_class=spec.effect_class, commit_approved=commit_approved,
                               max_external_operations=max_external_operations)
             elif max_external_operations is not None:
-                res = execute(Path(path), key=site, params=params,
+                # The browser's write guard recognises benign POST search forms only on a declared read_only
+                # step, so the allowance must travel with its effect class (never an unset/unknown one).
+                res = execute(Path(path), key=site, params=params, effect_class=spec.effect_class,
                               max_external_operations=max_external_operations)
             else:  # keep legacy execute(path, key=..., params=...) test doubles fully compatible
                 res = execute(Path(path), key=site, params=params)
@@ -4138,6 +4140,7 @@ def _solve_script(task: dict, model: str, max_writes: int, verify_model: str | N
                                 run_kw = {"key": site, "params": gp}
                                 if max_external_operations is not None:
                                     run_kw["max_external_operations"] = max_external_operations
+                                    run_kw["effect_class"] = spec.effect_class
                                 out["browser_dispatch_started"] = True  # marked before the executor receives it
                                 f = _pool().submit(execute, Path(g["path"]), **run_kw)
                                 pending_runs.append(f)

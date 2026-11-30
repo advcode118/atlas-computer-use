@@ -240,3 +240,26 @@ def test_reserve_path_classification_requires_search_label():
     Req.url = "https://blazedemo.test/purchase.php"
     assert rt._write_request_class(Req(), env, form_events=[{**ev("Find Flights")[0], "action": Req.url}]) \
         == "external_commit"
+
+
+# S5 live: a read_only leaf with an external-operation allowance was dispatched WITHOUT its effect class, so the
+# browser guard never saw ATLAS_EFFECT_CLASS=read_only and refused the benign search form POST.
+def test_read_only_allowance_dispatch_carries_effect_class(monkeypatch, tmp_path):
+    from test_contract_requests import SITE, TwoAttemptWorld
+
+    world = TwoAttemptWorld(monkeypatch, tmp_path, [{}])
+    monkeypatch.setattr(sg.siteprobe, "probe", lambda url: {})
+    monkeypatch.setattr(sg.siteprobe, "external_reason", lambda probe: None)
+    seen = []
+    base_execute = world.execute
+
+    def execute(path, key=None, params=None, timeout=90, **kw):
+        seen.append(kw)
+        return base_execute(path, key=key, params=params, timeout=timeout)
+
+    monkeypatch.setattr(sg, "execute", execute)
+    task = {"id": "t", "site": SITE, "start_url": f"https://{SITE}/",
+            "task": "What is the total on the service page?", "max_external_operations": 0}
+    sg.solve_script(task, "fake")
+    assert seen and all(kw.get("effect_class") == "read_only" and kw.get("max_external_operations") == 0
+                        for kw in seen), seen
