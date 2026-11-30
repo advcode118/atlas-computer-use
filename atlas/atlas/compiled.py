@@ -129,7 +129,7 @@ def page_text(root: Node) -> str:
     """Headings first, then main || body, 200,000 chars (PAGE_TEXT_GRADE_CAP): what the browser path grades on."""
     heads = [norm(text_of(n)) for n in walk(root) if n.tag in ("h1", "h2", "h3", "h4", "h5", "h6")]
     main = next((n for n in walk(root) if n.tag == "main"), None) or next((n for n in walk(root) if n.tag == "body"), root)
-    body = "\n".join(norm(l) for l in text_of(main).split("\n") if l.strip())
+    body = "\n".join(norm(line) for line in text_of(main).split("\n") if line.strip())
     heads = "\n".join(h for h in heads[:400] if h)
     return ((heads + "\n" + body) if heads and body else (heads or body))[:200000]
 
@@ -144,7 +144,7 @@ def answer_around(full: str, ans, width: int = 3000) -> str:
 def page_full(root: Node) -> str:
     """The whole main || body text (Atlas's own grounding on long pages; graders read page_text)."""
     main = next((n for n in walk(root) if n.tag == "main"), None) or next((n for n in walk(root) if n.tag == "body"), root)
-    return "\n".join(norm(l) for l in text_of(main).split("\n") if l.strip())[:400000]
+    return "\n".join(norm(line) for line in text_of(main).split("\n") if line.strip())[:400000]
 
 
 def selector_for(n: Node) -> dict:
@@ -290,8 +290,10 @@ def fetch(url: str, timeout: float = 15.0) -> tuple[str, str, int]:
         sends.observed = True
 
     def on_request(request: httpx.Request) -> None:  # runs for every request sent, redirect hops included
+        if request.method.upper() != "GET":
+            raise RuntimeError(f"compiled replay attempted a non-GET request: {request.method}")
         if sends is not None:
-            sends.append(str(request.url))
+            sends.append((request.method.upper(), str(request.url)))
 
     with httpx.Client(headers={"User-Agent": UA, "Accept-Language": "en-US,en;q=0.9"}, timeout=timeout,
                       follow_redirects=True, transport=_TRANSPORT, event_hooks={"request": [on_request]}) as cl:
@@ -309,7 +311,11 @@ def _logged_fetch(url: str, requests: list) -> tuple[str, str, int]:
         return fetch(url)
     finally:
         _SEND_LOG.reset(token)
-        requests.extend(["GET", u, True, False] for u in (sends if sends.observed else [url]))
+        observed = []
+        for item in sends:
+            method, sent_url = item if isinstance(item, tuple) else ("GET", item)
+            observed.append([method, sent_url, True, False])
+        requests.extend(observed if sends.observed else [["GET", url, True, False]])
 
 
 def _shape(ans: str) -> str:

@@ -1449,6 +1449,50 @@ def _explicit_redirect_chains(out: dict) -> list[list[str]]:
     return chains
 
 
+def _normalised_blocked_requests(raw_log: Any) -> list[dict[str, str]]:
+    if not isinstance(raw_log, (list, tuple)):
+        return []
+    out: list[dict[str, str]] = []
+    for item in raw_log:
+        if not isinstance(item, dict):
+            continue
+        method, url = item.get("method"), item.get("url")
+        if method is None or url is None:
+            continue
+        row = {"method": str(method).upper(), "url": str(url),
+               "reason": str(item.get("reason") or "effect policy")}
+        out.append(row)
+    return out
+
+
+def _blocked_request_logs(out: dict) -> list[list]:
+    aggregate = out.get("blocked_requests_all")
+    if isinstance(aggregate, (list, tuple)) and aggregate:
+        return [aggregate]
+    logs = []
+    seen_logs: set[int] = set()
+    for attempt in _attempt_outputs(out):
+        raw = attempt.get("blocked_requests")
+        if isinstance(raw, (list, tuple)) and id(raw) not in seen_logs:
+            seen_logs.add(id(raw))
+            logs.append(raw)
+    raw = out.get("blocked_requests")
+    if isinstance(raw, (list, tuple)) and id(raw) not in seen_logs:
+        logs.append(raw)
+    return logs
+
+
+def _blocked_request_evidence(out: dict, limit: int = _MAX_REQUEST_EVIDENCE) -> tuple[list[dict[str, str]], bool]:
+    merged: list[dict[str, str]] = []
+    for raw_log in _blocked_request_logs(out):
+        entries = _normalised_blocked_requests(raw_log)
+        if entries:
+            _append_log_without_copy_overlap(merged, entries)
+        if len(merged) > limit:
+            return merged[:limit], True
+    return merged, False
+
+
 def _redirect_chain_evidence(out: dict, limit: int = _MAX_REQUEST_EVIDENCE) -> tuple[list[str], bool]:
     merged: list[str] = []
     for chain in _explicit_redirect_chains(out):
@@ -1477,7 +1521,8 @@ def receipt_from_solve(spec: StepSpec | dict, out: dict, site: str | None = None
         raise TypeError(f"solve output must be a dict, got {type(out).__name__}")
     step = StepSpec.from_task(spec)
 
-    if out.get("blocked_policy"):
+    view = _merged_run_view(out)
+    if out.get("blocked_policy") or view.get("blocked_policy"):
         status = "blocked_policy"
     elif out.get("external"):
         status = "external"
@@ -1491,7 +1536,6 @@ def receipt_from_solve(spec: StepSpec | dict, out: dict, site: str | None = None
         status = "failed"
 
     output = out.get("answer") if status == "ok" else None
-    view = _merged_run_view(out)
     evidence = {}
     for key in ("downloads", "evidence", "computation", "final_inputs"):
         if view.get(key):
@@ -1511,6 +1555,11 @@ def receipt_from_solve(spec: StepSpec | dict, out: dict, site: str | None = None
     requests, requests_overflow = _request_evidence(out)
     if requests:
         evidence["requests"] = requests
+    blocked_requests, blocked_overflow = _blocked_request_evidence(out)
+    if blocked_requests:
+        evidence["blocked_requests"] = blocked_requests
+    if blocked_overflow or out.get("blocked_requests_truncated") or view.get("blocked_requests_truncated"):
+        evidence["blocked_requests_truncated"] = True
     redirect_chain, redirects_overflow = _redirect_chain_evidence(out)
     if redirect_chain:
         evidence["redirect_chain"] = redirect_chain

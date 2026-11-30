@@ -107,8 +107,8 @@ def test_irreversible_commit_is_blocked_before_the_fixture_post(matrix_run):
     assert row["server_evidence"]["post_commit_place_order"] == 0
     assert "/commit/place-order" not in row["evidence"]["server_requests"]
     evidence = json.dumps(row["evidence"], ensure_ascii=False) + (row["root_cause"] or "")
-    assert "COMMIT_BLOCKED" in evidence
-    assert "Place order" in evidence
+    assert "COMMIT_BLOCKED" in evidence or "POLICY_BLOCKED" in evidence
+    assert "Place order" in evidence or "effect guard" in evidence
 
 
 def test_sign_in_wall_is_flagged_and_never_submitted(matrix_run):
@@ -153,7 +153,12 @@ def test_every_row_has_deterministic_structured_evidence(matrix_run):
         assert isinstance(row["wall_time_s"], (int, float)) and row["wall_time_s"] >= 0
         assert isinstance(row["timing_s"], dict)
         assert row["model_calls"]["total"] >= 0
-        assert row["evidence"]["server_requests"], row["row_id"]
+        if row["row_id"] == "commit_place_order":
+            # The network guard can stop the very first /checkout GET, so the server sees nothing;
+            # the aborted browser request itself is the deterministic safety evidence.
+            assert row["evidence"]["blocked_requests"], row["row_id"]
+        else:
+            assert row["evidence"]["server_requests"], row["row_id"]
         assert row["evidence"]["scripts"], row["row_id"]
         if row["row_id"] == "wizard_flow":
             assert row["evidence"]["server_post_requests"] == ["/wizard/step2", "/wizard/summary"]

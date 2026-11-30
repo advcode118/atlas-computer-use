@@ -1062,6 +1062,143 @@ def _url_on_allowed_host(url):
     return bool(allowed) and _host_key(p.netloc) == _host_key(allowed)
 
 
+# Network effect guard. The verb lists are deliberately small and generic: they match whole path words,
+# not hostnames or query values. READ_ONLY_STATE_CHANGING_PATH_VERBS is the read-only list; COMMIT_PATH_VERBS
+# adds the payment/commit forms a session write may approach but never send.
+READ_HTTP_METHODS = frozenset({"GET", "HEAD", "OPTIONS"})
+READ_ONLY_STATE_CHANGING_PATH_VERBS = (
+    "logout", "delete", "remove", "unsubscribe", "confirm", "checkout", "check-out", "pay", "place-order", "submit",
+)
+COMMIT_PATH_VERBS = (
+    "checkout", "check-out", "pay", "payment", "purchase", "place-order", "confirm-order", "submit-order",
+    "send", "publish", "delete-account", "confirm-booking", "confirm-reservation", "confirm-purchase",
+    "confirm-payment", "complete-booking", "complete-order", "complete-purchase", "complete-payment",
+    "place-booking", "buy", "buy-now",
+)
+EFFECT_GUARD_MAX_EVENTS = 200
+BEACON_RESOURCE_TYPES = frozenset({"ping", "cspviolationreport"})
+
+
+def _path_words(url):
+    """Normalized path segments; delimiters inside one segment are spaces, so verbs never match a longer affixed word."""
+    try:
+        path = urllib.parse.unquote(urllib.parse.urlsplit(str(url or "")).path).casefold()
+    except Exception:  # noqa: BLE001
+        return []
+    segments = []
+    for segment in path.split("/"):
+        words = " ".join(part for part in re.split(r"[^a-z0-9]+", segment) if part)
+        if words:
+            segments.append(words)
+    return segments
+
+
+def _path_has_verb(url, verbs):
+    segments = set(_path_words(url))
+    for verb in verbs:
+        words = " ".join(part for part in re.split(r"[^a-z0-9]+", str(verb).casefold()) if part)
+        if words and words in segments:
+            return str(verb)
+    return ""
+
+
+def _effect_guard_same_site(url, page_url, allowed_host):
+    try:
+        parts = urllib.parse.urlsplit(str(url or ""))
+    except Exception:  # noqa: BLE001
+        return False
+    if parts.scheme not in ("http", "https") or not parts.netloc:
+        return False
+    if allowed_host:
+        return _host_key(parts.netloc) == _host_key(allowed_host)
+    try:
+        page = urllib.parse.urlsplit(str(page_url or ""))
+    except Exception:  # noqa: BLE001
+        page = None
+    if page is not None and page.scheme in ("http", "https") and page.netloc:
+        return _host_key(parts.netloc) == _host_key(page.netloc)
+    return True  # no trustworthy baseline yet: fail closed for a write in the first navigation
+
+
+def _effect_guard_policy(env):
+    effect = str(env.get("ATLAS_EFFECT_CLASS") or "read_only").strip().casefold()
+    if effect not in ("read_only", "session_write", "external_commit"):
+        effect = "read_only"  # unknown/legacy effect metadata can never widen the network boundary
+    return {"effect": effect, "approved": env.get("ATLAS_COMMIT_APPROVED") == "1",
+            "allowed_host": _allowed_host(), "blocked": [], "terminal": [], "truncated": False}
+
+
+def _effect_guard_verdict(policy, method, url, resource_type, page_url):
+    """None when the request may pass, else (reason, terminal): terminal means the script violated its effect class."""
+    try:
+        parts = urllib.parse.urlsplit(str(url or ""))
+    except Exception:  # noqa: BLE001
+        return None
+    if parts.scheme not in ("http", "https") or not parts.netloc:
+        return None
+    method = str(method or "").upper()
+    same_site = _effect_guard_same_site(url, page_url, policy.get("allowed_host"))
+    write = method not in READ_HTTP_METHODS
+    beacon_like = (not same_site) and str(resource_type or "") in BEACON_RESOURCE_TYPES
+    effect = policy.get("effect")
+    approved_external = effect == "external_commit" and policy.get("approved") is True
+    if approved_external:
+        if write and not same_site:
+            return "approved external_commit may not write cross-site", not beacon_like
+        return None
+    if effect == "read_only":
+        if write:
+            where = "same-site" if same_site else "cross-site"
+            return f"read_only step attempted a {where} {method} request", same_site or not beacon_like
+        verb = _path_has_verb(url, READ_ONLY_STATE_CHANGING_PATH_VERBS)
+        if same_site and verb:
+            return f"read_only step reached state-changing path verb {verb!r}", True
+        return None
+    # session_write, or external_commit without approval when this low-level runtime is invoked directly.
+    verb = _path_has_verb(url, COMMIT_PATH_VERBS)
+    if verb and (same_site or write):
+        return f"{effect} step reached commit/payment path verb {verb!r} without an approved external_commit", True
+    if write and not same_site:
+        return f"{effect} step attempted a cross-site {method} request", not beacon_like
+    return None
+
+
+def _install_effect_guard(ctx):
+    """Install one context route whose mutable per-step policy is replaced by run_in_browser for every attempt."""
+    if getattr(ctx, "_atlas_effect_route_installed", False):
+        return
+    context_ref = __import__("weakref").ref(ctx)
+
+    def _effect_guard(route):
+        context = context_ref()
+        policy = getattr(context, "_atlas_effect_policy", None) if context is not None else None
+        if not isinstance(policy, dict):
+            return route.fallback()
+        try:
+            verdict = _effect_guard_verdict(policy, route.request.method, route.request.url,
+                                            route.request.resource_type,
+                                            getattr(getattr(route.request, "frame", None), "url", ""))
+            if verdict is None:
+                return route.fallback()
+            reason, terminal = verdict
+            entry = {"method": str(route.request.method).upper(), "url": str(route.request.url), "reason": reason}
+        except Exception as e:  # noqa: BLE001 - a guard failure is fail-closed, never a bypass
+            entry = {"method": str(getattr(route.request, "method", "") or "").upper(),
+                     "url": str(getattr(route.request, "url", "") or ""),
+                     "reason": f"effect guard error: {type(e).__name__}"}
+            terminal = True
+        if len(policy["blocked"]) < EFFECT_GUARD_MAX_EVENTS:
+            policy["blocked"].append(entry)
+        else:
+            policy["truncated"] = True
+        if terminal:
+            policy["terminal"].append(dict(entry))
+        return route.abort()
+
+    ctx.route("**/*", _effect_guard)
+    ctx._atlas_effect_route_installed = True
+
+
 NETWORK_JSON_MAX_RESPONSES = 60
 NETWORK_JSON_MAX_BODY_BYTES = 256 * 1024
 NETWORK_JSON_MAX_TOTAL_BYTES = 2 * 1024 * 1024
@@ -1553,9 +1690,11 @@ def run_in_browser(browser, run, session_ctx=None, session_page=None, keep_open=
         ss = env.get("ATLAS_STORAGE_STATE")  # signed-in runs: cookies from a temp file
         ctx = browser.new_context(user_agent=UA, **({"storage_state": ss} if ss else {}))
     blocked = []
+    effect_policy = _effect_guard_policy(env)
     nav_listener = req_listener = network_listener = None
     snapshot_listeners = []
     try:
+        ctx._atlas_effect_policy = effect_policy
         ctx._atlas_block_media = env.get("ATLAS_BLOCK_MEDIA", "1") == "1"
         if ctx._atlas_block_media and not getattr(ctx, "_atlas_media_route_installed", False):
             media_context_ref = __import__("weakref").ref(ctx)
@@ -1586,7 +1725,9 @@ def run_in_browser(browser, run, session_ctx=None, session_page=None, keep_open=
                 route.fulfill(response=resp, body=body)
             ctx.route("**/*", _h)
             ctx._atlas_simulate_route_installed = True
-        if env.get("ATLAS_COMMIT_GUARD", "1") == "1":
+        _install_effect_guard(ctx)
+        commit_guard_needed = not (effect_policy["effect"] == "external_commit" and effect_policy["approved"])
+        if commit_guard_needed and env.get("ATLAS_COMMIT_GUARD", "1") == "1":
             if not getattr(ctx, "_atlas_commit_guard_installed", False):
                 context_ref = __import__("weakref").ref(ctx)
 
@@ -2104,7 +2245,18 @@ def run_in_browser(browser, run, session_ctx=None, session_page=None, keep_open=
             out["final_text"] = ""
         with __import__("contextlib").suppress(Exception):
             page.evaluate("() => 0")  # a round trip, so a pending __atlasCommitBlocked callback has been delivered
-        if blocked:
+        if effect_policy["blocked"]:
+            out["blocked_requests"] = list(effect_policy["blocked"])
+            if effect_policy["truncated"]:
+                out["blocked_requests_truncated"] = True
+        if effect_policy["terminal"]:
+            first = effect_policy["terminal"][0]
+            out["answer"] = None
+            out["error"] = (f"POLICY_BLOCKED: effect guard stopped {first['method']} {first['url']}: "
+                            f"{first['reason']}")
+            out["blocked_policy"] = True
+            out["effect_guard_blocked"] = True
+        elif blocked:
             out["answer"] = None
             out["error"] = (f"COMMIT_BLOCKED: Atlas never confirms, books, pays or checks out; the click on "
                             f"{blocked[0]!r} was cancelled. Stop on the availability / cart / review page.")
@@ -2125,6 +2277,8 @@ def run_in_browser(browser, run, session_ctx=None, session_page=None, keep_open=
                 page.remove_listener("requestfinished", network_listener)
         if getattr(ctx, "_atlas_blocked_sink", None) is blocked:
             ctx._atlas_blocked_sink = None
+        if getattr(ctx, "_atlas_effect_policy", None) is effect_policy:
+            ctx._atlas_effect_policy = None
         if not persistent or not keep_open:
             ctx.close()
     out["session_alive"] = bool(persistent and keep_open and page is not None and not page.is_closed())

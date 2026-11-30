@@ -28,6 +28,7 @@ import ast
 import contextlib
 import contextvars
 import hashlib
+import inspect
 import json
 import os
 import re
@@ -241,6 +242,9 @@ RT_PRIVATE = {"_DL_STATE", "_dl_finish", "_check_url", "_public_ip", "_resolve_p
               "NETWORK_JSON_MAX_BODY_BYTES", "NETWORK_JSON_MAX_TOTAL_BYTES", "NETWORK_JSON_RESOURCE_TYPES",
               "LOGIN_PATH_RX", "PASSWORD_VISIBLE_JS", "NUMERIC_RX", "UNIT_ALLOWLIST",
               "EVIDENCE_MAX_ITEMS", "EVIDENCE_MAX_LABEL_CHARS", "EVIDENCE_MAX_QUOTE_CHARS", "COMMIT_GUARD_JS",
+              "READ_HTTP_METHODS", "READ_ONLY_STATE_CHANGING_PATH_VERBS", "COMMIT_PATH_VERBS",
+              "EFFECT_GUARD_MAX_EVENTS", "BEACON_RESOURCE_TYPES", "_effect_guard_policy", "_effect_guard_verdict",
+              "_effect_guard_same_site", "_install_effect_guard", "_path_words", "_path_has_verb",
               "_EFFECT", "_effect_suspended", "_note_call", "_install_call_recorder", "_trusted_read",
               "_greenlet_key", "READ_ONLY_CALLS", "READ_ONLY_PAIRS", "_PATCHED_CLASSES",
               "getattr", "setattr", "delattr"}
@@ -1581,6 +1585,26 @@ def execute(path: Path, timeout: int = 90, key: str | None = None, params: dict 
                       effect_class=effect_class, commit_approved=commit_approved)
 
 
+def execute_for_step(path: Path, site: str | None, params: dict | None, spec: contract.StepSpec,
+                     commit_approved: bool = False) -> dict:
+    """Execute with the step's typed effect metadata when the active executor understands it.
+
+    Tests still substitute narrow legacy ``execute(path, key=..., params=...)`` doubles; filtering by signature
+    keeps those doubles valid while production always receives the effect class the network guard enforces.
+    """
+    offered = {"key": site, "params": params, "session_id": spec.session_id,
+               "effect_class": spec.effect_class, "commit_approved": commit_approved}
+    try:
+        sig = inspect.signature(execute)
+        if any(p.kind == inspect.Parameter.VAR_KEYWORD for p in sig.parameters.values()):
+            kwargs = offered
+        else:
+            kwargs = {k: v for k, v in offered.items() if k in sig.parameters}
+    except (TypeError, ValueError):
+        kwargs = {"key": site, "params": params}
+    return execute(Path(path), **kwargs)
+
+
 def _contract_prompt(spec: contract.StepSpec, verifier: bool = False) -> str:
     """Concise contract instructions appended only for typed non-default steps or persistent sessions."""
     if spec.task_kind == "extract_value" and not spec.session_id:
@@ -2486,7 +2510,19 @@ def _solve_script(task: dict, model: str, max_writes: int, verify_model: str | N
     # still reaches the receipt.  Bounded; overflow marks the audit incomplete instead of dropping entries silently.
     requests_all: list = []
     redirects_all: list[str] = []
+    blocked_requests_all: list[dict] = []
     request_audit_cap = contract.MAX_REQUEST_EVIDENCE
+
+    def note_effect_guard_block(res: dict) -> bool:
+        """A network-guard terminal block anywhere in this step is terminal for the whole step."""
+        if not isinstance(res, dict) or not res.get("effect_guard_blocked"):
+            return False
+        out["blocked_policy"] = True
+        res["blocked_policy"] = True
+        err = str(res.get("error") or "POLICY_BLOCKED: effect guard blocked a request")
+        if err not in out["errors"]:
+            out["errors"].append(err)
+        return True
 
     def note_request_audit(res: dict, log_lost: bool = False) -> None:
         log = res.get("requests")
@@ -2505,6 +2541,18 @@ def _solve_script(task: dict, model: str, max_writes: int, verify_model: str | N
                 truncated = True
                 break
             redirects_all.append(hop)
+        for blocked in res.get("blocked_requests") or ():
+            if not isinstance(blocked, dict):
+                continue
+            if len(blocked_requests_all) >= request_audit_cap:
+                out["blocked_requests_truncated"] = True
+                break
+            blocked_requests_all.append(dict(blocked))
+        if blocked_requests_all:
+            out["blocked_requests_all"] = [dict(item) for item in blocked_requests_all]
+        if res.get("blocked_requests_truncated"):
+            out["blocked_requests_truncated"] = True
+        note_effect_guard_block(res)
         out["requests_all"] = list(requests_all)
         if redirects_all:
             out["redirect_chain"] = list(redirects_all)
@@ -2546,11 +2594,8 @@ def _solve_script(task: dict, model: str, max_writes: int, verify_model: str | N
                        "mutation_repeat_blocked": True}
             elif fut:
                 res = fut.result()
-            elif spec.session_id or spec.effect_class != "read_only" or commit_approved:
-                res = execute(Path(path), key=site, params=params, session_id=spec.session_id,
-                              effect_class=spec.effect_class, commit_approved=commit_approved)
-            else:  # keep legacy execute(path, key=..., params=...) test doubles fully compatible
-                res = execute(Path(path), key=site, params=params)
+            else:
+                res = execute_for_step(Path(path), site, params, spec, commit_approved)
         except Exception as e:
             if not is_mutating:
                 note_request_audit({}, log_lost=True)
@@ -2575,8 +2620,12 @@ def _solve_script(task: dict, model: str, max_writes: int, verify_model: str | N
         settle_pending()  # a speculative run still in flight is part of this step's audit
         if not out["verified"] and out.get("last_run"):
             # Abstain: an unverified answer is never returned (the caller falls back), and graders see no answer.
-            out["last_run"] = {**out["last_run"], "unverified_answer": out["last_run"].get("answer"), "answer": None,
-                               "error": "UNVERIFIED: " + (out["errors"][-1] if out["errors"] else "")}
+            # A terminal policy block keeps its precise network-guard error rather than a generic UNVERIFIED prefix.
+            if out.get("blocked_policy"):
+                out["last_run"] = {**out["last_run"], "unverified_answer": out["last_run"].get("answer"), "answer": None}
+            else:
+                out["last_run"] = {**out["last_run"], "unverified_answer": out["last_run"].get("answer"), "answer": None,
+                                   "error": "UNVERIFIED: " + (out["errors"][-1] if out["errors"] else "")}
         out["usd"] = round(out["usd"], 6)
         out["llm_s"] = round(out["llm_s"], 3)
         out["latency_s"] = round(time.perf_counter() - t0, 2)
@@ -2599,6 +2648,9 @@ def _solve_script(task: dict, model: str, max_writes: int, verify_model: str | N
 
     def accept(res, how, entry=None, params=None, finalize=True, index=True, raw_answer=_RAW_UNSET):
         t = time.perf_counter()
+        if out.get("blocked_policy"):
+            out.update(answer=None, ok_run=False, verified=False)
+            return done() if finalize else out
         out.update(answer=res["answer"], ok_run=True, verified=True, reuse=how)
         if res.get("drift"):
             out["drift"] = res["drift"]
@@ -2715,6 +2767,8 @@ def _solve_script(task: dict, model: str, max_writes: int, verify_model: str | N
         out["match"] = {"key": entry["key"], "params": params, "reason": f"intent ({mode})", "by": "intent"}
         res = run(path, params)
         out["scripts"].append(path)
+        if out.get("blocked_policy"):
+            return done()
         raw = res.get("answer")
         why = ((shape_target_refusal(task["task"], res, entry, params, start_url=start)
                 if mode != "host" else None)
@@ -2829,6 +2883,8 @@ def _solve_script(task: dict, model: str, max_writes: int, verify_model: str | N
                 return accept(hres, "exact_http", ix, ix["params"], index=False)
             res = run(ix["path"], ix["params"])
             out["scripts"].append(ix["path"])
+            if out.get("blocked_policy"):
+                return done()
             why = (shape_target_refusal(task["task"], res, ix, ix.get("params") or {}, start_url=start)
                    or reuse_check(res, site, m, ix, exact=True, verifier_next=bool(always_verify), spec=spec))
             if why is None and always_verify:
@@ -2865,6 +2921,8 @@ def _solve_script(task: dict, model: str, max_writes: int, verify_model: str | N
             if hit and Path(hit).exists():
                 res = run(hit)
                 out["scripts"].append(hit)
+                if out.get("blocked_policy"):
+                    return done()
                 why = grounding(res, site, spec=spec)
                 if why is None:
                     out.update(shots=1, reused=hit, answer=res["answer"], ok_run=True, verified=True, reuse="legacy")
@@ -2895,7 +2953,7 @@ def _solve_script(task: dict, model: str, max_writes: int, verify_model: str | N
                         g, gp = spec_guess(task["task"], shapes)
                         if g:
                             gp = {**g.get("fixed", {}), **gp}
-                            f = _pool().submit(execute, Path(g["path"]), key=site, params=gp)
+                            f = _pool().submit(execute_for_step, Path(g["path"]), site, gp, spec, commit_approved)
                             pending_runs.append(f)
                             spec_run = (g["key"], gp, f)
                             out["spec"] = {"run": g["key"]}
@@ -2915,6 +2973,8 @@ def _solve_script(task: dict, model: str, max_writes: int, verify_model: str | N
                     use = spec_run[2] if same else None
                 res = run(hit["path"], params, use)
                 out["scripts"].append(hit["path"])
+                if out.get("blocked_policy"):
+                    return done()
                 raw = dict(res["answer"]) if isinstance(res.get("answer"), dict) else res.get("answer")
                 why = shape_target_refusal(task["task"], res, hit, params, start_url=start) or reuse_check(
                     res, site, m, hit, exact=False, verifier_next=True, spec=spec)
@@ -2971,6 +3031,9 @@ def _solve_script(task: dict, model: str, max_writes: int, verify_model: str | N
         out["scripts"].append(str(path))
         out["shots"] += 1
         res = run(path, {**fixed, **params})
+        if out.get("blocked_policy"):
+            out["errors"].append(f"shot {shot}: {res.get('error')}")
+            return "stop", ""
         why = grounding(res, site, spec)
         if is_mutating and any(sig in str(res.get("error") or "") for sig in
                                ("SIGN_IN_REQUIRED", "COMMIT_BLOCKED", "POLICY_BLOCKED")):

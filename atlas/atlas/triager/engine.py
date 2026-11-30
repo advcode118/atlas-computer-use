@@ -2315,7 +2315,20 @@ class TriagerEngine:
         self.leaf_usd += float(receipt.usd or 0.0)
         self.leaf_usd_held += receipt_usd_held(receipt)
         self._note_linked_hosts(public)
-        status = "ok" if receipt.ok else ("external" if receipt.status == "external" else "failed")
+        evidence = receipt.evidence if isinstance(receipt.evidence, dict) else {}
+        network_policy_block = receipt.status == "blocked_policy" and bool(evidence.get("blocked_requests"))
+        if network_policy_block:
+            detail = self._receipt_reason(receipt) or "the network effect guard blocked a request"
+            self._approval_override = {"reason": f"network effect guard blocked step {spec.id}: {detail}",
+                                       "action_id": action.id, "gate": "network_effect_guard"}
+        if receipt.ok:
+            status = "ok"
+        elif receipt.status == "external":
+            status = "external"
+        elif receipt.status == "blocked_policy":
+            status = "blocked_policy"
+        else:
+            status = "failed"
         error = self._receipt_reason(receipt)
         # normalize_receipt already failed any receipt whose request audit was truncated.
         grounded = bool(receipt.ok and receipt.output is not None)
