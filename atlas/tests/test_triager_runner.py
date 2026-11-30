@@ -1187,6 +1187,46 @@ def test_provider_unavailable_before_any_leaf_is_a_separate_harness_row(tmp_path
     assert cold["provider_unavailable_outcomes"] == {"passed": 0, "failed": 1}
 
 
+def test_budget_stop_before_any_leaf_stops_remaining_units_and_is_not_scored(tmp_path: Path, monkeypatch):
+    install_fake_seed(monkeypatch)
+    from atlas import llm  # noqa: PLC0415
+    from atlas.triager import triage as engine_triage  # noqa: PLC0415
+    leaves = []
+
+    def triage(goal, *, triager_model, leaf_model, commit_approved=False, task=None):
+        def complete(model, system, prompt, json_schema=None, timeout_s=180):
+            raise llm.BudgetExceeded("subscription utilization {'five_hour': 0.94} >= 0.9")
+
+        def solve(spec, model, **kwargs):
+            leaves.append(spec.id)
+            raise AssertionError("a pre-leaf planner budget stop must not start a leaf")
+
+        return engine_triage(goal, triager_model=triager_model, leaf_model=leaf_model,
+                             commit_approved=commit_approved, complete=complete, solve_step=solve)
+
+    summary = runner.run_evaluation(parse_args(tmp_path, SMALL_ID, repeat=1), triage_fn=triage)
+    rows = [r for r in read_jsonl(tmp_path / "results.jsonl") if "row_type" not in r]
+    assert len(rows) == 1, "the remaining pass unit must be left unrun after the first budget stop"
+    assert leaves == []
+    row = rows[0]
+    assert row["harness_error"] == "budget_stop"
+    assert "subscription utilization" in row["reason"]
+    assert row["passed"] is False
+    assert summary["complete"] is False
+    model = summary["models"]["opus"]
+    assert model["budget_stop_rows"] == 1
+    assert model["pass_rate_excluding_external"] is None
+    cold = model["passes"]["cold"]
+    assert cold["tasks"] == 0 and cold["pass_rate"] is None
+    assert cold["budget_stop_rows"] == 1
+    assert cold["budget_stop_outcomes"] == {"passed": 0, "failed": 1}
+
+    resumed = runner.run_evaluation(parse_args(tmp_path, SMALL_ID, repeat=1, resume=True), triage_fn=triage)
+    resumed_rows = [r for r in read_jsonl(tmp_path / "results.jsonl") if "row_type" not in r]
+    assert len(resumed_rows) == 2, "resume must be able to continue the unit left unrun"
+    assert resumed["complete"] is True
+
+
 def test_summary_is_refreshed_incomplete_after_every_row_and_complete_at_end(tmp_path: Path, monkeypatch):
     install_fake_seed(monkeypatch)
     writes = []
@@ -1204,6 +1244,23 @@ def test_summary_is_refreshed_incomplete_after_every_row_and_complete_at_end(tmp
     assert row_writes[-1][1] is True
     assert summary["complete"] is True
     assert json.loads((tmp_path / "results.summary.json").read_text(encoding="utf-8"))["complete"] is True
+
+
+def test_summarize_truncated_jsonl_compares_against_persisted_unit_set(tmp_path: Path, monkeypatch):
+    install_fake_seed(monkeypatch)
+    original = runner.run_evaluation(parse_args(tmp_path, SMALL_ID, repeat=1))
+    assert original["complete"] is True
+    lines = read_jsonl(tmp_path / "results.jsonl")
+    finished_indexes = [i for i, row in enumerate(lines) if "row_type" not in row]
+    assert len(finished_indexes) == 2
+    truncated_path = tmp_path / "truncated.jsonl"
+    truncated_path.write_text(
+        "".join(json.dumps(row, separators=(",", ":")) + "\n" for row in lines[:finished_indexes[0] + 1]),
+        encoding="utf-8",
+    )
+    rebuilt = runner.summarize_results_file(truncated_path, summary_path=tmp_path / "truncated.summary.json")
+    assert rebuilt["complete"] is False
+    assert rebuilt["models"]["opus"]["tasks_completed"] == 1
 
 
 def test_summarize_mode_rebuilds_summary_from_results_without_running(tmp_path: Path, monkeypatch, capsys):

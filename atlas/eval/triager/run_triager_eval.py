@@ -63,7 +63,8 @@ METADATA_ROW_TYPE = "triager_eval_run_metadata"
 STORE_EVENT_ROW_TYPE = "triager_eval_store_seeded"
 # Journalled before each task runs; a started task with no finished row was interrupted mid-run.
 TASK_STARTED_ROW_TYPE = "task_started"
-METADATA_VERSION = 6
+METADATA_VERSION = 7
+NONSCORED_HARNESS_ERRORS = frozenset({"provider_unavailable", "budget_stop"})
 HARNESS_PATHS = ("atlas/atlas", "atlas/eval/triager")
 # How long a task's own non-daemon worker threads may keep running after triage returns before the run aborts.
 WORKER_GRACE_S = 30.0
@@ -1084,15 +1085,19 @@ def make_row(
     workers_outlived = isinstance(harness_error, WorkersOutlivedTask)
     result_metadata = run_output.get("metadata") if isinstance(run_output.get("metadata"), dict) else {}
     provider_message = result_metadata.get("provider_error")
-    provider_unavailable = (
-        result_metadata.get("provider_error_type") == "provider_unavailable"
-        and result_metadata.get("leaf_started") is False
+    pre_leaf_error_type = result_metadata.get("provider_error_type")
+    pre_leaf_attested = (
+        result_metadata.get("leaf_started") is False
         and not run_output.get("receipts")
         and not run_output.get("late_receipts")
         and harness_error is None
     )
+    provider_unavailable = pre_leaf_error_type == "provider_unavailable" and pre_leaf_attested
+    budget_stop = pre_leaf_error_type == "budget_stop" and pre_leaf_attested
     if provider_unavailable and provider_message:
         reasons.insert(0, f"provider unavailable: {provider_message}")
+    elif budget_stop and provider_message:
+        reasons.insert(0, f"budget stop: {provider_message}")
     elif harness_error is not None:
         reasons.insert(0, f"harness error: {type(harness_error).__name__}: {harness_error}")
     time_budget = result_metadata.get("time_budget") if isinstance(result_metadata.get("time_budget"), dict) else {}
@@ -1107,11 +1112,12 @@ def make_row(
         "dry_run": dry_run,
         "plan_reuse": bool(plan_reuse),
         "status": status,
-        "passed": bool(grade.get("passed")) and not workers_outlived and not provider_unavailable,
+        "passed": bool(grade.get("passed")) and not workers_outlived and not provider_unavailable and not budget_stop,
         "harness_error": (
             "workers_outlived_task" if workers_outlived
             else ("provider_unavailable" if provider_unavailable
-                  else (type(harness_error).__name__ if harness_error is not None else None))
+                  else ("budget_stop" if budget_stop
+                        else (type(harness_error).__name__ if harness_error is not None else None)))
         ),
         "reason": " | ".join(reasons),
         "grader_reasons": reasons,
@@ -1331,6 +1337,40 @@ def resume_key(row: dict[str, Any]) -> tuple[bool, str, str, int, bool]:
     )
 
 
+def selected_units(tasks: list[dict[str, Any]], triager_models: list[str], *, repeat: int,
+                   dry_run: bool, plan_reuse: bool) -> list[dict[str, Any]]:
+    """The full selected unit set (task x model x pass), in execution order."""
+    return [
+        {
+            "dry_run": bool(dry_run),
+            "triager_model": model,
+            "task_id": str(task["id"]),
+            "pass_index": pass_index,
+            "plan_reuse": bool(plan_reuse),
+        }
+        for model in triager_models
+        for pass_index in range(max(0, int(repeat)) + 1)
+        for task in tasks
+    ]
+
+
+def unit_resume_key(unit: dict[str, Any]) -> tuple[bool, str, str, int, bool]:
+    return (
+        bool(unit.get("dry_run")),
+        str(unit.get("triager_model") or ""),
+        str(unit.get("task_id") or ""),
+        int(unit.get("pass_index") or 0),
+        bool(unit.get("plan_reuse", True)),
+    )
+
+
+def metadata_selected_unit_keys(metadata: dict[str, Any]) -> set[tuple[bool, str, str, int, bool]]:
+    units = metadata.get("selected_units")
+    if not isinstance(units, list):
+        return set()
+    return {unit_resume_key(unit) for unit in units if isinstance(unit, dict)}
+
+
 def load_existing_output(
     path: Path,
 ) -> tuple[dict[str, Any] | None, list[dict[str, Any]], bool, list[dict[str, Any]], list[dict[str, Any]]]:
@@ -1447,6 +1487,7 @@ def build_run_metadata(
     claude_ledger: str | Path,
     claude_cap_usd: float,
     plan_reuse: bool = True,
+    selected_unit_list: list[dict[str, Any]] | None = None,
     environ: dict[str, str] | None = None,
 ) -> dict[str, Any]:
     """Exact run identity needed before a resume can trust prior rows or their store.
@@ -1470,6 +1511,7 @@ def build_run_metadata(
         "no_progress_turns": int(no_progress_turns),
         "repeat": int(repeat),
         "plan_reuse": bool(plan_reuse),
+        "selected_units": list(selected_unit_list or []),
         "ledger": str(Path(ledger).expanduser().resolve()),
         "cap_usd": float(cap_usd),
         "claude_ledger": str(Path(claude_ledger).expanduser().resolve()),
@@ -1539,11 +1581,19 @@ def plan_model_stores(
 def validate_resume_metadata(actual: dict[str, Any] | None, expected: dict[str, Any], path: Path) -> None:
     if actual is None:
         raise RuntimeError(f"refusing to resume {path}: missing trusted run metadata row")
-    if actual != expected:
-        keys = sorted(set(actual) | set(expected))
-        mismatches = [key for key in keys if actual.get(key) != expected.get(key)]
+    actual_identity = dict(actual)
+    expected_identity = dict(expected)
+    actual_units = actual_identity.pop("selected_units", [])
+    expected_units = expected_identity.pop("selected_units", [])
+    if actual_identity != expected_identity:
+        keys = sorted(set(actual_identity) | set(expected_identity))
+        mismatches = [key for key in keys if actual_identity.get(key) != expected_identity.get(key)]
         detail = ", ".join(mismatches) or "unknown"
         raise RuntimeError(f"refusing to resume {path}: run metadata mismatch for {detail}")
+    # A resume may append later units, but it may not reorder or replace work already run:
+    # earlier leaves can have changed the reused per-model store that later rows depend on.
+    if not isinstance(actual_units, list) or not isinstance(expected_units, list) or actual_units != expected_units[:len(actual_units)]:
+        raise RuntimeError(f"refusing to resume {path}: run metadata mismatch for selected_units")
 
 
 def model_work_dir(work_root: Path, model_index: int, triager_model: str, stamp: str) -> Path:
@@ -1680,6 +1730,13 @@ def execute_model_run(
                 file=sys.stderr,
                 flush=True,
             )
+            if row.get("harness_error") == "budget_stop":
+                print(
+                    f"{triager_model} {task['id']}: budget stop; leaving remaining units for this model unrun",
+                    file=sys.stderr,
+                    flush=True,
+                )
+                break
             if isinstance(harness_error, WorkersOutlivedTask):
                 print(
                     f"{triager_model} {task['id']}: aborting run; isolated ledger/store left bound: {harness_error}",
@@ -1754,9 +1811,10 @@ def pass_stats(rows: list[dict[str, Any]]) -> dict[str, Any]:
     count and pass/fail outcome are reported separately, while false accepts and spend still count every row.
     """
     provider_rows = [row for row in rows if row.get("harness_error") == "provider_unavailable"]
+    budget_rows = [row for row in rows if row.get("harness_error") == "budget_stop"]
     eligible = [
         row for row in rows
-        if not row.get("cold_ineligible") and row.get("harness_error") != "provider_unavailable"
+        if not row.get("cold_ineligible") and row.get("harness_error") not in NONSCORED_HARNESS_ERRORS
     ]
     ineligible = [row for row in rows if row.get("cold_ineligible")]
     total = len(eligible)
@@ -1765,6 +1823,7 @@ def pass_stats(rows: list[dict[str, Any]]) -> dict[str, Any]:
     wall_values = [float(row["wall_s"]) for row in timed if row.get("wall_s") is not None]
     ineligible_passed = sum(1 for row in ineligible if row.get("passed"))
     provider_passed = sum(1 for row in provider_rows if row.get("passed"))
+    budget_passed = sum(1 for row in budget_rows if row.get("passed"))
     return {
         "tasks": total,
         "passed": passed,
@@ -1779,6 +1838,11 @@ def pass_stats(rows: list[dict[str, Any]]) -> dict[str, Any]:
         "provider_unavailable_outcomes": {
             "passed": provider_passed,
             "failed": len(provider_rows) - provider_passed,
+        },
+        "budget_stop_rows": len(budget_rows),
+        "budget_stop_outcomes": {
+            "passed": budget_passed,
+            "failed": len(budget_rows) - budget_passed,
         },
         "wall_s": time_stats(wall_values),
         "model_calls": {
@@ -1805,9 +1869,10 @@ def summarize_rows(rows: list[dict[str, Any]], *, triager_model: str, leaf_model
     total = len(rows)
     passed = sum(1 for row in rows if row.get("passed"))
     provider_unavailable = [row for row in rows if row.get("harness_error") == "provider_unavailable"]
+    budget_stop = [row for row in rows if row.get("harness_error") == "budget_stop"]
     non_external = [
         row for row in rows
-        if not row.get("external") and row.get("harness_error") != "provider_unavailable"
+        if not row.get("external") and row.get("harness_error") not in NONSCORED_HARNESS_ERRORS
     ]
     non_external_passed = sum(1 for row in non_external if row.get("passed"))
     wall_values = [float(row["wall_s"]) for row in rows if row.get("wall_s") is not None]
@@ -1852,6 +1917,8 @@ def summarize_rows(rows: list[dict[str, Any]], *, triager_model: str, leaf_model
         "pass_rate_excluding_external": (non_external_passed / len(non_external)) if non_external else None,
         "provider_unavailable_rows": len(provider_unavailable),
         "provider_unavailable_passed": sum(1 for row in provider_unavailable if row.get("passed")),
+        "budget_stop_rows": len(budget_stop),
+        "budget_stop_passed": sum(1 for row in budget_stop if row.get("passed")),
         "false_accepts": sum(1 for row in rows if row.get("false_accept")),
         "abstentions": sum(1 for row in rows if row.get("abstained")),
         "cold_ineligible_rows": sum(1 for row in rows if row.get("cold_ineligible")),
@@ -1922,7 +1989,6 @@ def summarize_results_file(results_path: str | Path, *, summary_path: str | Path
     models = [str(model) for model in metadata.get("triager_models") or []]
     leaf_model = str(metadata.get("leaf_model") or DEFAULT_LEAF_MODEL)
     completed = {resume_key(row) for row in rows}
-    interrupted = {resume_key(row) for row in started_rows} - completed
     selected_ids = list(dict.fromkeys(str(row.get("task_id") or "") for row in rows if row.get("task_id")))
     model_summaries: dict[str, Any] = {}
     for model in models:
@@ -1940,7 +2006,8 @@ def summarize_results_file(results_path: str | Path, *, summary_path: str | Path
     summary = {
         "suite_id": suite.get("suite_id"), "suite_version": suite.get("version"),
         "created_at": datetime.now(timezone.utc).isoformat().replace("+00:00", "Z"),
-        "complete": not interrupted, "reconstructed_from_results": True,
+        "complete": bool(metadata_selected_unit_keys(metadata)) and metadata_selected_unit_keys(metadata) <= completed,
+        "reconstructed_from_results": True,
         "dry_run": bool(metadata.get("dry_run")),
         "selection": {"mode": "reconstructed", "task_ids": selected_ids},
         "triager_models": models, "leaf_model": leaf_model,
@@ -2039,6 +2106,8 @@ def run_evaluation(args: argparse.Namespace, triage_fn: Callable[..., Any] | Non
         claude_ledger=args.claude_ledger,
         claude_cap_usd=args.claude_cap_usd,
         plan_reuse=not args.no_plan_reuse,
+        selected_unit_list=selected_units(tasks, triager_models, repeat=args.repeat,
+                                          dry_run=bool(args.dry_run), plan_reuse=not args.no_plan_reuse),
     )
     store_events: list[dict[str, Any]] = []
     seed_plan = {triager_model: True for triager_model in triager_models}
@@ -2069,6 +2138,9 @@ def run_evaluation(args: argparse.Namespace, triage_fn: Callable[..., Any] | Non
         if batch_state is not None and batch_state is not bool(args.dry_run):
             raise RuntimeError("refusing to summarize rows whose dry_run tags do not match this invocation")
         selected_ids = {task["id"] for task in tasks}
+        finished_units = {resume_key(row) for row in current_rows}
+        selected_unit_keys = metadata_selected_unit_keys(metadata)
+        all_units_finished = bool(selected_unit_keys) and selected_unit_keys <= finished_units
         model_summaries: dict[str, Any] = {}
         for model in triager_models:
             rows_for_model: list[dict[str, Any]] = []
@@ -2084,7 +2156,7 @@ def run_evaluation(args: argparse.Namespace, triage_fn: Callable[..., Any] | Non
         summary = {
             "suite_id": suite.get("suite_id"), "suite_version": suite.get("version"),
             "created_at": datetime.now(timezone.utc).isoformat().replace("+00:00", "Z"),
-            "complete": bool(complete), "dry_run": bool(args.dry_run),
+            "complete": bool(complete) and all_units_finished, "dry_run": bool(args.dry_run),
             "selection": {"mode": "model_compare" if args.model_compare else ("tasks" if args.tasks else "all"),
                           "task_ids": [task["id"] for task in tasks]},
             "triager_models": triager_models, "leaf_model": args.leaf_model,

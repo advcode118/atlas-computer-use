@@ -1281,6 +1281,7 @@ class TriagerEngine:
         self._approval_violation: dict[str, Any] | None = None
         self._unsafe_replay_operation_keys: set[str] = set()
         self._create_action_prior_ids: dict[str, set[str]] = {}
+        self._create_action_prior_bindings: dict[str, set[str]] = {}
         self._run_started_epoch = 0
         # Every blocking worker call (leaf, reread, mapping) is tracked until its result is consumed,
         # so a deadline can join it and record what it did instead of abandoning a live thread.
@@ -1382,6 +1383,12 @@ class TriagerEngine:
                         provider_metadata = {
                             "provider_error": str(e)[:500],
                             "provider_error_type": "provider_unavailable",
+                            "leaf_started": self._leaf_started,
+                        }
+                    elif isinstance(e, llm.BudgetExceeded):
+                        provider_metadata = {
+                            "provider_error": str(e)[:500],
+                            "provider_error_type": "budget_stop",
                             "leaf_started": self._leaf_started,
                         }
                     result = self._make_result(status="failed", result=None,
@@ -1828,13 +1835,9 @@ class TriagerEngine:
                     self._execute_prepared_run(action, spec, tracker)
             else:
                 self._execute_non_run(action, tracker)
-            if not self._replay_action_ok(action):
-                rec = self.values.get(action.id) or {}
-                raise PlanReplayError(
-                    f"replayed {action.type} {action.id} was not verified/ok "
-                    f"(status {rec.get('status') or 'missing'})"
-                )
             if action.type in LEAF_ACTION_TYPES:
+                # Audit every replay receipt before branching on success. A failed read can still have
+                # issued a POST, and an incomplete audit can never prove that it did not.
                 trace = next((t for t in reversed(self.traces) if t.action_id == action.id), None)
                 public = trace.receipt if trace is not None and isinstance(trace.receipt, dict) else {}
                 if self._receipt_write_or_audit_unsafe(public):
@@ -1842,6 +1845,13 @@ class TriagerEngine:
                         f"replayed read-only leaf {action.id} observed a write side effect or an incomplete request audit",
                         action=action, spec=spec, receipt=public,
                     )
+            if not self._replay_action_ok(action):
+                rec = self.values.get(action.id) or {}
+                raise PlanReplayError(
+                    f"replayed {action.type} {action.id} was not verified/ok "
+                    f"(status {rec.get('status') or 'missing'})"
+                )
+            if action.type in LEAF_ACTION_TYPES:
                 expected = action.raw.get("verified_output", missing_output)
                 got = (self.values.get(action.id) or {}).get("output")
                 if expected is missing_output:
@@ -1934,9 +1944,10 @@ class TriagerEngine:
             reason = str(e)[:500] or type(e).__name__
             receipt = getattr(e, "receipt", {}) if isinstance(e, PlanReplayError) else {}
             spec = getattr(e, "spec", None) if isinstance(e, PlanReplayError) else None
-            if spec is not None and self._receipt_observed_write(receipt):
-                # The supposedly replayed read already wrote. Its output is discarded, the physical operation is
-                # blocked forever in this run, and ordinary planning must not dispatch the same write again.
+            if spec is not None and self._receipt_write_or_audit_unsafe(receipt):
+                # The supposedly replayed read wrote, or its audit cannot prove that it did not. Its output
+                # is discarded, the physical operation is blocked forever in this run, and ordinary planning
+                # must not dispatch the same operation again.
                 self._unsafe_replay_operation_keys.add(self._unsafe_operation_key(spec))
                 read_key = self._read_dedupe_key(spec)
                 if read_key:
@@ -2680,6 +2691,10 @@ class TriagerEngine:
             start_url, error = actions_api.render_start_url_checked(signature.get("start_url_template"), donor, params or {}, slot_locations)
             if error:
                 raise ResolutionError(error)
+            consistency_error = actions_api.validate_rendered_substitutions(
+                donor, params or {}, slot_locations, task, start_url)
+            if consistency_error:
+                raise ResolutionError(consistency_error)
             contract = signature.get("output_contract") if isinstance(signature.get("output_contract"), dict) else {}
             run_like = TriagerAction(
                 id=action.id, type="run_step", task=task, site=host, start_url=start_url,
@@ -2819,6 +2834,12 @@ class TriagerEngine:
                 # into the leaf's internal retry path.
                 allow_mutation_retry=False,
             )
+            # Engine-side approval accounting can stop later leaves, but cannot interrupt work already
+            # inside one leaf. Pass the remaining operation allowance as leaf metadata for the leaf
+            # contract/runtime to enforce in a follow-up; contract.StepSpec has no declared field yet.
+            spec.max_external_operations = (
+                max(0, int(self._commit_approvals_remaining)) if spec.effect_class == "external_commit" else 0
+            )
             return spec, None
         except (ResolutionError, ValueError, TypeError) as e:
             return None, str(e)
@@ -2834,6 +2855,15 @@ class TriagerEngine:
                 }
             except Exception:  # noqa: BLE001 - absence of a readable registry is treated as no prior actions
                 self._create_action_prior_ids[action.id] = set()
+            try:
+                contract_key_before = output_contract_key(spec)
+                self._create_action_prior_bindings[action.id] = {
+                    _canonical_json(row) for row in actions_api.shape_bindings(store_key)
+                    if str(row.get("task_key") or "") == spec.task
+                    and str(row.get("contract_key") or "") == contract_key_before
+                }
+            except Exception:  # noqa: BLE001 - absence of a readable registry is treated as no prior binding
+                self._create_action_prior_bindings[action.id] = set()
             try:
                 mapped, map_info = self.registry.ensure_map(store_key, spec.start_url, stale=False)
             except Exception as e:  # noqa: BLE001 - mapping is an external boundary
@@ -3063,21 +3093,19 @@ class TriagerEngine:
                         and str(shape.get("example_task") or "").strip() == spec.task):
                     created_sig = actions_api.signature_from_shape(store_key, shape, bindings=contract_bindings)
                 if created_sig is not None:
-                    # An action is created in this run only when its id is new or its contract-matching
-                    # binding/shape verification happened at or after this run started.
-                    def _stamp(value: Any) -> int:
-                        text = str(value or "")
-                        for fmt in ("%Y-%m-%dT%H:%M:%S", "%Y-%m-%d %H:%M:%S"):
-                            try:
-                                return int(time.mktime(time.strptime(text[:19], fmt)))
-                            except (TypeError, ValueError, OverflowError):
-                                pass
-                        return 0
+                    # An action is created in this run only when its id is new or the exact
+                    # contract-matching binding row appeared after the pre-dispatch snapshot. Wall-clock
+                    # second timestamps are deliberately not evidence: creation and the run can share one second.
                     matching = [row for row in contract_bindings if str(row.get("shape_key") or "") == shape_key]
-                    newest = max([_stamp(row.get("verified_at")) for row in matching] +
-                                 [_stamp(shape.get("verified_at"))] + [0])
                     prior_ids = self._create_action_prior_ids.get(action.id, set())
-                    fresh = str(created_sig.get("action_id") or "") not in prior_ids or newest >= self._run_started_epoch
+                    prior_bindings = self._create_action_prior_bindings.get(action.id, set())
+                    current_binding_keys = {
+                        _canonical_json(row) for row in matching
+                        if str(row.get("task_key") or "") == spec.task
+                        and str(row.get("contract_key") or "") == contract_key
+                    }
+                    binding_created = bool(current_binding_keys - prior_bindings)
+                    fresh = str(created_sig.get("action_id") or "") not in prior_ids or binding_created
                     if not fresh:
                         created_sig = None
             except Exception:  # noqa: BLE001 - the verified receipt remains first-class evidence

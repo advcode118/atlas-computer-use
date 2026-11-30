@@ -251,3 +251,64 @@ def test_r10_pass_stats_and_reuse_counts_expose_triager_held_and_fresh_read():
     assert stats["usd"]["triager_held"] == 0.7
     assert stats["reuse_tier_counts"]["fresh_read"] == 1
     assert stats["reuse_tier_counts"]["unknown"] == 0
+
+
+def test_r11_failed_replay_post_is_audited_before_status_and_stops_without_fallback(isolated_store):
+    read_plan = {"actions": [leaf("read"), finish({"answer": "@read.output"}, ["read"])]}
+    first = triage("get replay write answer", complete=planner([read_plan]), solve_step=lambda s, m, **kw: receipt(s, "cold"))
+    assert first.status == "completed"
+    write = [{"kind": "http_write", "method": "POST", "url": "http://one.test/api"}]
+    calls = []
+    def solve(spec, model, **kw):
+        calls.append(spec.id)
+        return receipt(spec, ok=False, side_effects=write)
+    fallback = planner([{"actions": [leaf("read"), finish({"answer": "@read.output"}, ["read"], "done2")]}])
+    second = triage("get replay write answer", complete=fallback, solve_step=solve)
+    assert second.status == "failed"
+    assert second.metadata["plan_reuse"] == "failed"
+    assert fallback.state["calls"] == 0
+    assert calls and all(call.startswith("planreplay") for call in calls)
+    assert "unexpected write side effect" in (second.reason or "")
+
+
+def test_r11_changed_param_without_exact_task_span_is_refused_instead_of_partially_rendered():
+    locations = build_slot_locations(
+        "Open invoice 1 for q1", "http://one.test/invoices/1", {"invoice": "1"},
+        "Open invoice {invoice} for Q1")
+    rendered, error = render_task_text(
+        "Open invoice 1 for q1", {"invoice": "1"}, {"invoice": "2"}, locations)
+    assert rendered is None
+    assert "no exact declared substitution span" in error
+
+
+def test_r11_external_leaf_receives_remaining_operation_allowance(isolated_store):
+    plan = {"actions": [
+        leaf("w1", task="place order", task_kind="mutate", effect_class="external_commit"),
+        finish({"answer": "@w1.output"}, ["w1"]),
+    ]}
+    seen = []
+    def solve(spec, model, **kw):
+        seen.append(getattr(spec, "max_external_operations", None))
+        return receipt(spec, "done")
+    result = triage("place order", complete=planner([plan]), solve_step=solve,
+                    commit_approved=True, approved_commit_count=3, granted_hosts=["one.test"])
+    assert result.status == "completed"
+    assert seen == [3]
+
+
+def test_r11_same_second_prior_binding_is_not_action_created(isolated_store, tmp_path):
+    import time
+    from atlas.contract import StepSpec
+    spec = StepSpec(id="seed", task="read chair", site="one.test", start_url="http://one.test/chair")
+    seed_created_shape(spec, tmp_path)
+    stamp = time.strftime("%Y-%m-%dT%H:%M:%S")
+    conn = store.conn()
+    conn.execute("UPDATE task_index SET verified_at=? WHERE site=?", (stamp, "one.test"))
+    conn.execute("UPDATE shapes SET verified_at=? WHERE site=?", (stamp, "one.test"))
+    conn.commit()
+    engine = TriagerEngine(complete=planner([create_plan()]), solve_step=lambda s, m, **kw: receipt(s, "created"),
+                           registry=FakeRegistry())
+    result = engine.run(GoalSpec("make action"))
+    assert result.status == "completed"
+    assert result.receipts[0]["reuse_tier"] == "fresh_read"
+    assert "action" not in engine.values["make"]

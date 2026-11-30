@@ -557,6 +557,9 @@ def render_task_text(example_task: str, donor_params: dict[str, Any], params: di
             if text[start:end] != old:
                 return None, f"param {name!r} recorded task span does not contain its donor value"
             replacements.append((start, end, str(params[name])))
+        elif old and old in text:
+            return None, (f"param {name!r} cannot be rendered safely: its donor value appears in the task text "
+                          "but no exact declared substitution span is available")
     try:
         return _replace_spans(text, replacements).strip(), None
     except ValueError as e:
@@ -599,6 +602,31 @@ def render_start_url_checked(template: str | None, donor_params: dict[str, Any],
     except ValueError as e:
         return None, str(e)
     return urlunsplit((parts.scheme, parts.netloc, rendered["path"], rendered["query"], rendered["fragment"])), None
+
+
+def validate_rendered_substitutions(donor_params: dict[str, Any], params: dict[str, str],
+                                    slot_locations: dict[str, Any] | None,
+                                    rendered_task: str | None, rendered_url: str | None) -> str | None:
+    """Post-render consistency check: every declared donor span now carries the new value."""
+    locations = slot_locations if isinstance(slot_locations, dict) else {}
+    for name, old in (donor_params or {}).items():
+        name = str(name)
+        old = str(old)
+        if name not in params or str(params[name]) == old:
+            continue
+        new = str(params[name])
+        info = locations.get(name) if isinstance(locations.get(name), dict) else {}
+        if isinstance(info.get("task"), dict) and (not rendered_task or new not in rendered_task):
+            return f"rendered task text does not contain substituted param {name!r} at its declared span"
+        for loc in info.get("url") or []:
+            if not isinstance(loc, dict):
+                continue
+            form = str(loc.get("form") or "raw")
+            component = str(loc.get("component") or "path")
+            expected = _value_as_form(new, form, component)
+            if not rendered_url or expected not in rendered_url:
+                return f"rendered start_url does not contain substituted param {name!r} at its declared span"
+    return None
 
 
 def render_start_url(template: str | None, donor_params: dict[str, Any], params: dict[str, str],
