@@ -166,7 +166,16 @@ def test_solve_script_exact_then_shape(tmp_path, monkeypatch):
     fake = Fake({"Sharp Objects": ("£47.82", "Sharp Objects £47.82 In stock"),
                  "Tipping the Velvet": ("£53.74", "Tipping the Velvet £53.74 In stock")})
     monkeypatch.setattr(sg.llm, "call", fake.call)
-    monkeypatch.setattr(sg, "execute", fake.execute)
+    from atlas import recordbind
+
+    def execute(*a, **k):
+        # Zero-call exact replay of an identity slot ('title') needs record-bound identity: the fake run carries
+        # the harness-owned record snapshot every real browser run has (built from its page text).
+        res = fake.execute(*a, **k)
+        html = f"<html><body><main><p>{res['final_text']}</p></main></body></html>"
+        res["record_snapshots"] = [recordbind.snapshot_from_html(html, res["final_url"])]
+        return res
+    monkeypatch.setattr(sg, "execute", execute)
     task = {"id": "t1", "site": "books.toscrape.com", "start_url": "https://books.toscrape.com/", "task": TASK}
 
     first = sg.solve_script(task, "fake", reuse=True)

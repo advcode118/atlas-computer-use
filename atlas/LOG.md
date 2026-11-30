@@ -593,3 +593,20 @@ Rerun 26 Nov after merging main (#118–#127: page read 8,000 → 200,000 chars,
 navigation), same command and 76 shots: exec mean 3.02 → 2.57 s, median 1.47 → 1.46, p90 3.61 → 3.87, sum
 458.6 → 391.0 s (152 runs per config); 2 pairs hit a 30 s wait in `before`; 152/152 same answer and same
 success/fail. Both configs got slower than on 22 Nov (bigger page read, site speed); the gap held (−67.6 s).
+
+## 30 Nov — EXP-B2 record-bound evidence (branch atlas/exp-record-evidence)
+
+**BUILT, $0, 0 model calls, offline only.** v2 of leaf grounding after the rejected field-provenance attempt.
+The runtime (not the script) snapshots the DOM with a fixed harness function after script calls and after the
+script returns: one snapshot per distinct document state, document ids per main-frame navigation, element
+records with ancestry, text ranges, allowlisted attributes and non-text markers (classes, data-*, aria state,
+SVG icon title/use). Password/hidden inputs and script-modified controls never contribute values. HTTP replay
+builds the same snapshot from the HTML it fetched. `recordbind.py` binds every answer record to ONE container of
+ONE snapshot (or one JSON object) and, for the step's entity slot, to the identity's own record or a detail
+page's h1/h2/title; a query URL alone is never identity. Legacy grounding always runs first and is unchanged:
+record mode only adds rejects (mixed records, identity bound to another record), except that a boolean whose
+only evidence is its own row's marker grounds through legacy's control-state path. No snapshot, an unresolved
+value, nested values or any truncation = legacy for the whole answer. Zero-call exact/HTTP replay of an
+identity slot without record-bound identity goes to the verifier. verify.py and stale.py untouched.
+Suite vs base e9f8112: no branch-only failures (3 test doubles updated to carry the runtime snapshot);
+resilience bench 18/18 both; capability matrix rows identical.
