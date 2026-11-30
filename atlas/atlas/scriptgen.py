@@ -2166,6 +2166,37 @@ def infer_url_slot_map(code: str, slots: dict, donor_url: str | None) -> dict:
     return out
 
 
+def url_slot_map_reason(code: str, slots: dict, donor_url: str | None, mapping: dict) -> str | None:
+    """Why ``infer_url_slot_map`` recorded no binding, per slot (None when a mapping exists or there are no slots).
+
+    Persisted as ``slot_map_reason`` so an empty ``_url_slot_map`` is observable instead of silent.
+    """
+    if mapping:
+        return None
+    if not slots:
+        return "no slots"
+    if not _url_components(donor_url):
+        return "no absolute final URL"
+    source = str(code or "")
+    reasons = []
+    for key, donor in slots.items():
+        donor_text = str(donor or "")
+        if not donor_text:
+            why = "empty donor value"
+        elif not re.search(r"params\s*\[\s*['\"]" + re.escape(str(key)) + r"['\"]\s*\]", source):
+            why = "script never reads params[{!r}] (literal or navigation-only target)".format(str(key))
+        else:
+            in_url = _url_target_reflected(donor_text, donor_url) or bool(_url_slug_positions(donor_text, donor_url))
+            if _ast_slot_url_evidence(source, str(key)).get("urlish"):
+                why = ("used in URL construction but the value has no unique final-URL component" if in_url else
+                       "used in URL construction but the value is absent from the final URL")
+            else:
+                why = ("value appears in the final URL but the script does not build the URL from it" if in_url
+                       else "not used in URL construction and absent from the final URL")
+        reasons.append(f"{key}: {why}")
+    return "; ".join(reasons)
+
+
 def _url_slot_reflected(value, url, bindings: dict) -> bool:
     """The current value occupies the slot's recorded URL parameter/segment position(s).
 
@@ -2236,10 +2267,23 @@ def _target_reflected(value, res: dict, bindings: dict | None = None) -> bool:
     return False
 
 
-def _target_identity_path(value, res: dict, bindings: dict | None = None) -> str | None:
-    """Which evidence channel bound the target token: url, heading, or row."""
+def _target_identity_path(value, res: dict, bindings: dict | None = None, *, key=None, donor=None,
+                          donor_final=None, start_urls=()) -> str | None:
+    """Which evidence channel bound the target token: url, donor_url, url_slug, heading, or row.
+
+    ``donor``/``donor_final`` are the shape's verified donor slot value and final URL; ``start_urls`` the replay's
+    start URL(s). Without them only the mapped-URL, heading and row channels (plus legacy slug matching) apply.
+    """
     if _url_slot_reflected(value, res.get("final_url"), bindings or {}):
         return "url"
+    if _donor_final_identity(value, res, donor, donor_final, start_urls):
+        return "donor_url"
+    recorded = any((bindings or {}).get(component) for component in ("query", "path", "fragment"))
+    # A recorded URL binding is authoritative about where and how the slot is spelled; slug matching is only
+    # for slots with no recorded binding.
+    if not recorded and _url_slug_identity(value, res.get("final_url"), key=key, donor=donor,
+                                           donor_final=donor_final):
+        return "url_slug"
     if _target_text_reflected(value, _main_target_text(res)):
         return "heading"
     answer = res.get("answer")
@@ -2272,6 +2316,113 @@ def _url_target_reflected(value, url) -> bool:
     return any(_url_value_match(value, component) == "exact" for _pos, component in _url_components(url))
 
 
+def _canonical_final_url(url) -> str:
+    """Comparable final-URL identity: lower-case scheme/host, ordinary fragment dropped, trailing slash and
+    query-parameter order ignored. Path and query values keep their case."""
+    try:
+        parts = urllib.parse.urlsplit(spa_url_key(str(url or "")))
+        port = parts.port
+    except ValueError:
+        return ""
+    if not parts.netloc or not parts.hostname:
+        return ""
+    scheme = parts.scheme.lower()
+    host = parts.hostname.lower()
+    if port is not None and not ((scheme == "http" and port == 80) or (scheme == "https" and port == 443)):
+        host = f"{host}:{port}"
+    query = urllib.parse.urlencode(sorted(urllib.parse.parse_qsl(parts.query, keep_blank_values=True)))
+    return urllib.parse.urlunsplit((scheme, host, parts.path.rstrip("/") or "/", query, parts.fragment))
+
+
+def _strip_marks(text) -> str:
+    """Text with diacritics stripped, case preserved (Café -> Cafe)."""
+    decomposed = unicodedata.normalize("NFKD", str(text or ""))
+    return "".join(ch for ch in decomposed if not unicodedata.combining(ch))
+
+
+def _slug_fold(text) -> str:
+    """Case-folded text with diacritics stripped (Café -> cafe)."""
+    return _strip_marks(text).casefold()
+
+
+def _url_slug_positions(value, url) -> dict[tuple, tuple[str, frozenset]]:
+    """Whole path segments / query values of ``url`` that spell this TEXT value as a slug.
+
+    Returns {component position: (numeric-suffix separator "" | "-" | "_", case forms)}, where the case forms
+    are "exact" (the component keeps the value's letter case) and/or "folded" (the component is lower case).
+    A component matches when, case
+    folded and diacritics stripped, it equals the value's words joined by "-", "_" or " ", optionally followed
+    by "-<digits>" or "_<digits>" (``science-fiction_16``). Substrings of longer words never match ("Lap" is not
+    ``laptops``). Numeric values never match here: an unbound number in a URL (``page_size=50`` for £50) is not
+    identity evidence.
+    """
+    if contract._parse_numeric_value(str(value)) is not None:
+        return {}
+    words = re.findall(r"[a-z0-9]+", _slug_fold(value))
+    if not words or not any(re.search(r"[a-z]", w) for w in words):
+        return {}
+    pattern = re.compile("(?:" + "|".join(re.escape(sep.join(words)) for sep in ("-", "_", " "))
+                         + r")(?:([-_])\d+)?")
+    exact_words = re.findall(r"[A-Za-z0-9]+", _strip_marks(value))
+    out: dict[tuple, tuple[str, frozenset]] = {}
+    for pos, component in _url_components(url):
+        if pos[0] not in ("path", "query"):
+            continue
+        spaced = " ".join(_strip_marks(component).split())
+        m = pattern.fullmatch(spaced.casefold())
+        if m:
+            core = spaced[:m.start(1)] if m.group(1) else spaced
+            forms = set()
+            if core == core.lower():
+                forms.add("folded")
+            if re.findall(r"[A-Za-z0-9]+", core) == exact_words:
+                forms.add("exact")
+            out[pos] = (m.group(1) or "", frozenset(forms))
+    return out
+
+
+def _url_slug_identity(value, url, key=None, donor=None, donor_final=None) -> bool:
+    """Unbound slug evidence that the final URL names this slot value.
+
+    Without donor information (legacy callers) any whole-component slug match counts. With a donor, the match
+    must sit where the donor's verified final URL spelled the donor value, in the same suffix and case form
+    (a case-preserving ``/sku/AB`` donor never binds ``/sku/cd``): a changed
+    value must replace the donor's token (``/computers/laptops`` -> ``/computers/tablets``), so a parent segment
+    (``computers``) or a numbered sibling (``rocky-2`` for a donor ``rocky``) is not identity. When the donor URL
+    never carried the donor value, only an unchanged value with no recorded donor URL may use a plain segment.
+    """
+    if key is not None and "page" in str(key).casefold():
+        return False
+    found = _url_slug_positions(value, url)
+    if not found:
+        return False
+    if donor is None:
+        return True
+    donor_found = _url_slug_positions(donor, donor_final) if donor_final else {}
+    if not donor_found:
+        return fold(value) == fold(donor) and not donor_final and any(sep == "" for sep, _f in found.values())
+    for pos, (sep, forms) in found.items():
+        donor_sep, donor_forms = donor_found.get(pos, (None, frozenset()))
+        if donor_sep == sep and forms & donor_forms:
+            return True
+    return False
+
+
+def _donor_final_identity(value, res: dict, donor, donor_final, start_urls=()) -> bool:
+    """Exact replay with an UNCHANGED slot that reproduced the donor's verified, navigated-to final URL.
+
+    The donor run was verified on that page for the same value, so reaching the same canonical URL is the same
+    target. The final URL must differ from the replay's start URL: a page the script never left (a shared
+    listing/table start page) says nothing about which entity it read, so that case keeps the row/heading rules.
+    """
+    if donor is None or fold(value) != fold(donor):
+        return False
+    final = _canonical_final_url(res.get("final_url"))
+    if not final or final != _canonical_final_url(donor_final):
+        return False
+    return not any(final == _canonical_final_url(start) for start in start_urls if start)
+
+
 def shape_target_refusal(task_text: str, res: dict, hit: dict, params: dict,
                          start_url: str | None = None, require_task_text: bool = True) -> str | None:
     """Refuse a replay that is not demonstrably bound to THIS task's slot values.
@@ -2295,9 +2446,11 @@ def shape_target_refusal(task_text: str, res: dict, hit: dict, params: dict,
                                              for needle in _target_variants(current)):
                 return f"shape slot {key!r} value {str(current)[:80]!r} is not in the current task text"
             changed.append((key, donor, current))
-    for key, _donor, current in required:
+    start_urls = (start_url, (hit.get("answer_sig") or {}).get("_start_url"))
+    for key, donor, current in required:
         bindings = _recorded_url_slot_map(hit, key)
-        identity_path = _target_identity_path(current, res, bindings)
+        identity_path = _target_identity_path(current, res, bindings, key=key, donor=donor,
+                                              donor_final=donor_final, start_urls=start_urls)
         if not identity_path:
             return (f"shape run does not reflect current slot {key!r} value {str(current)[:80]!r} "
                     "in its mapped final URL position, title, primary heading, or answer records")
@@ -2306,7 +2459,8 @@ def shape_target_refusal(task_text: str, res: dict, hit: dict, params: dict,
         # Equality is donor evidence only when the donor URL itself encoded a changed donor slot. Shared
         # endpoints (the same search/detail URL for every value) may legitimately be reused when the trusted
         # title/heading or answer record reflects the current value.
-        if any(_url_target_reflected(donor, donor_final) for _key, donor, _current in changed):
+        if any(_url_target_reflected(donor, donor_final) or _url_slug_positions(donor, donor_final)
+               for _key, donor, _current in changed):
             return "shape run ended on the donor target's final URL for different slot values"
     return None
 
@@ -2382,7 +2536,10 @@ def forced_params_refusal(res: dict, hit: dict, params: dict, forced_params: dic
                         "is not in the final URL's mapped parameter")
             _note_identity_binding(res, key, forced, "url")
         else:
-            identity_path = _target_identity_path(forced, res, bindings)
+            identity_path = _target_identity_path(
+                forced, res, bindings, key=key, donor=slots.get(key),
+                donor_final=(hit.get("answer_sig") or {}).get("_final_url"),
+                start_urls=(start_url, (hit.get("answer_sig") or {}).get("_start_url")))
             if not identity_path:
                 return (f"forced param not reflected: slot {key!r} value {str(forced)[:80]!r} is absent from "
                         "the final URL, page identity, and answer rows")
@@ -3920,6 +4077,10 @@ def _solve_script(task: dict, model: str, max_writes: int, verify_model: str | N
                     sig["_final_url"] = res.get("final_url") or ""
                     sig["_url_slot_map"] = ((entry.get("answer_sig") or {}).get("_url_slot_map")
                                             or infer_url_slot_map(new_code, entry.get("slots") or params, sig["_final_url"]))
+                    reason = url_slot_map_reason(new_code, entry.get("slots") or params, sig["_final_url"],
+                                                 sig["_url_slot_map"])
+                    if reason:
+                        sig["slot_map_reason"] = reason
                     tmpl = final_template(m, res.get("final_url"))
                     k = store.save_shape(site, entry["shape"], tmpl, params, path, sig, task["task"],
                                          entry.get("fixed"), fingerprint=sorted(sk) if sk else None,
@@ -4272,6 +4433,9 @@ def _solve_script(task: dict, model: str, max_writes: int, verify_model: str | N
                     sig = answer_contract_sig({**answer_sig(res["answer"]), "fix": answer_fix(script_answer, res["answer"])}, res)
                     sig["_final_url"] = res.get("final_url") or ""
                     sig["_url_slot_map"] = infer_url_slot_map(code, params, sig["_final_url"])
+                    reason = url_slot_map_reason(code, params, sig["_final_url"], sig["_url_slot_map"])
+                    if reason:
+                        sig["slot_map_reason"] = reason
                     schema = spec.output_schema or {}
                     if spec.task_kind == "extract_records" and sig.get("records"):
                         if isinstance(schema.get("min_items"), int) and not isinstance(schema.get("min_items"), bool):
