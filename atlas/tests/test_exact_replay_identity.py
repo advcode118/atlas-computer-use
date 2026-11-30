@@ -131,3 +131,31 @@ def test_slot_map_reason_explains_an_empty_mapping():
     reason2 = sg.url_slot_map_reason(code2, {"category": "Laptops"}, LAPTOPS, {})
     assert reason2 == "category: value appears in the final URL but the script does not build the URL from it"
     assert sg.url_slot_map_reason(code2, {"category": "Laptops"}, LAPTOPS, {"category": {"path": [5]}}) is None
+
+
+def _paged_hit(page="1", donor_final=LAPTOPS):
+    return {"key": "e5753f39c5f8", "slots": {"category": "laptops", "page_number": page}, "fixed": {},
+            "answer_sig": {"_final_url": donor_final, "_start_url": LAPTOPS, "_url_slot_map": {}, "records": True}}
+
+
+def test_unchanged_first_page_on_the_donor_start_page_is_accepted():
+    # r6 live M3: page 1 is the unparameterised start page, so the page slot has no URL binding
+    params = {"category": "laptops", "page_number": "1"}
+    res = _listing_res(LAPTOPS)
+    assert sg.forced_params_refusal(res, _paged_hit(), params, dict(params), start_url=LAPTOPS) is None
+    assert {b["slot"]: b["path"] for b in res["identity_evidence"]["bindings"]}["page_number"] == "donor_url"
+
+
+def test_page_slots_other_than_an_unchanged_first_page_still_need_the_url_binding():
+    # page 2 whose donor ended on the start URL (click pagination, URL unchanged): no URL evidence
+    params = {"category": "laptops", "page_number": "2"}
+    why = sg.forced_params_refusal(_listing_res(LAPTOPS), _paged_hit("2"), params, dict(params), start_url=LAPTOPS)
+    assert why and "numeric/page slot 'page_number'" in why
+    # changed page value back on the donor's URL
+    params = {"category": "laptops", "page_number": "1"}
+    why = sg.forced_params_refusal(_listing_res(LAPTOPS), _paged_hit("3"), params, dict(params), start_url=LAPTOPS)
+    assert why and "numeric/page slot 'page_number'" in why
+    # page 1 that did not land on the donor's final URL
+    why = sg.forced_params_refusal(_listing_res(f"{LAPTOPS}?page=4"), _paged_hit(), params, dict(params),
+                                   start_url=LAPTOPS)
+    assert why and "numeric/page slot 'page_number'" in why

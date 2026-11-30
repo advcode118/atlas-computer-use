@@ -2276,7 +2276,7 @@ def _target_identity_path(value, res: dict, bindings: dict | None = None, *, key
     """
     if _url_slot_reflected(value, res.get("final_url"), bindings or {}):
         return "url"
-    if _donor_final_identity(value, res, donor, donor_final, start_urls):
+    if _donor_final_identity(value, res, donor, donor_final, start_urls, key=key):
         return "donor_url"
     recorded = any((bindings or {}).get(component) for component in ("query", "path", "fragment"))
     # A recorded URL binding is authoritative about where and how the slot is spelled; slug matching is only
@@ -2408,18 +2408,28 @@ def _url_slug_identity(value, url, key=None, donor=None, donor_final=None) -> bo
     return False
 
 
-def _donor_final_identity(value, res: dict, donor, donor_final, start_urls=()) -> bool:
+def _first_page_slot(key, value) -> bool:
+    parsed = contract._parse_numeric_value(str(value))
+    return (key is not None and "page" in str(key).casefold() and parsed is not None
+            and parsed.currency is None and parsed.value == 1)
+
+
+def _donor_final_identity(value, res: dict, donor, donor_final, start_urls=(), key=None) -> bool:
     """Exact replay with an UNCHANGED slot that reproduced the donor's verified, navigated-to final URL.
 
     The donor run was verified on that page for the same value, so reaching the same canonical URL is the same
     target. The final URL must differ from the replay's start URL: a page the script never left (a shared
     listing/table start page) says nothing about which entity it read, so that case keeps the row/heading rules.
+    One exception: an unchanged FIRST-page slot (``page_number=1``) on the donor's own final URL is the start page
+    itself, which sites usually leave out of the URL; no click-pagination can have been skipped to reach it.
     """
     if donor is None or fold(value) != fold(donor):
         return False
     final = _canonical_final_url(res.get("final_url"))
     if not final or final != _canonical_final_url(donor_final):
         return False
+    if _first_page_slot(key, value):
+        return True
     return not any(final == _canonical_final_url(start) for start in start_urls if start)
 
 
@@ -2530,16 +2540,19 @@ def forced_params_refusal(res: dict, hit: dict, params: dict, forced_params: dic
             return (f"forced param not reflected: slot {key!r} ran with {str(current)[:80]!r} "
                     f"instead of forced value {str(forced)[:80]!r}")
         bindings = _recorded_url_slot_map(hit, key)
+        donor_final = (hit.get("answer_sig") or {}).get("_final_url")
+        start_urls = (start_url, (hit.get("answer_sig") or {}).get("_start_url"))
         if _forced_requires_url_param(key, forced):
-            if not _url_slot_reflected(forced, res.get("final_url"), bindings):
+            if _url_slot_reflected(forced, res.get("final_url"), bindings):
+                _note_identity_binding(res, key, forced, "url")
+            elif _donor_final_identity(forced, res, slots.get(key), donor_final, start_urls, key=key):
+                _note_identity_binding(res, key, forced, "donor_url")
+            else:
                 return (f"forced param not reflected: numeric/page slot {key!r} value {str(forced)[:80]!r} "
                         "is not in the final URL's mapped parameter")
-            _note_identity_binding(res, key, forced, "url")
         else:
-            identity_path = _target_identity_path(
-                forced, res, bindings, key=key, donor=slots.get(key),
-                donor_final=(hit.get("answer_sig") or {}).get("_final_url"),
-                start_urls=(start_url, (hit.get("answer_sig") or {}).get("_start_url")))
+            identity_path = _target_identity_path(forced, res, bindings, key=key, donor=slots.get(key),
+                                                  donor_final=donor_final, start_urls=start_urls)
             if not identity_path:
                 return (f"forced param not reflected: slot {key!r} value {str(forced)[:80]!r} is absent from "
                         "the final URL, page identity, and answer rows")
