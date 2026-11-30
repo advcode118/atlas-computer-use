@@ -778,7 +778,18 @@ def _complete_claude(spec: ModelSpec, system: str, prompt: str, json_schema: dic
             raise ProviderUnavailable(
                 f"claude CLI did not confirm subscription billing per response (apiKeySource={init.get('apiKeySource')!r})"
             )
-        usd = _record_claude_call(spec.model, envelope, dt, reservation_id=reservation_id)
+        cost_error = None
+        try:
+            llm.claude_cost_usd(envelope)
+        except RuntimeError as e:
+            cost_error = e
+        if cost_error is not None:
+            _mark_claude_unreconciled(reservation_id, f"{type(cost_error).__name__}: {str(cost_error)[:240]}")
+            usd = None
+            usd_held = allowance
+        else:
+            usd = _record_claude_call(spec.model, envelope, dt, reservation_id=reservation_id)
+            usd_held = 0.0
         reservation_id = None  # settled into the actual ledger entry atomically
         return LLMResponse(
             text=text,
@@ -790,6 +801,7 @@ def _complete_claude(spec: ModelSpec, system: str, prompt: str, json_schema: dic
             usd=usd,
             tokens=_token_counts(envelope.get("usage"), input_includes_cached=False),
             raw=envelope,
+            usd_held=usd_held,
         )
         # release before model launch, hold unreconciled after it
     except BaseException as e:

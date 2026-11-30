@@ -929,8 +929,7 @@ def grounding(res: dict, site: str, spec: contract.StepSpec | None = None) -> st
             attribute_details=res.get("final_attribute_details"), page_snapshots=res.get("page_snapshots"),
             page_snapshots_truncated=bool(res.get("page_snapshots_truncated")),
             network_json=res.get("network_json"), allowed_host=auth.split(site)[0], notes_out=notes,
-            control_states=(res.get("final_control_states") or res.get("control_states")
-                            or res.get("final_controls")))
+            control_states=res.get("final_control_states") or res.get("control_states"))
         if why:
             return why
         remember_notes()

@@ -759,34 +759,45 @@ def claude_call(model: str, system: str, user: str, *, tag: str = "", json_mode:
         if key_source != "none":
             raise NotSubscription(
                 f"claude CLI did not confirm a subscription login (apiKeySource={key_source!r}); stopping")
-        usd = claude_cost_usd(env)
+        cost_error = None
+        try:
+            usd = claude_cost_usd(env)
+        except RuntimeError as e:
+            cost_error = e
+            usd = 0.0
         used = sorted((env.get("modelUsage") or {}).keys()) or [env["_init"].get("model")]
         api_s = (env.get("duration_api_ms") or 0) / 1000
         overhead = max(0.0, dt - api_s)
         windows = (env["_limits"].get("unifiedWindows") or {})
         util = {k: w.get("utilization") for k, w in windows.items() if isinstance(w, dict)}
-        with _claude_lock:
-            _overhead["s"] += overhead
-            led = _read_claude_ledger()
-            _claude_reservations(led).pop(reservation_id, None)  # settle allowance and actual use atomically
-            led.setdefault("usd", 0.0)
-            led.setdefault("calls", 0)
-            led["usd"] = round(led["usd"] + usd, 6)
-            led["calls"] += 1
-            led.setdefault("log", []).append({
-                "ts": time.strftime("%Y-%m-%dT%H:%M:%S"), "tag": tag, "model": model, "model_used": used,
-                "api_key_source": key_source, "wall_s": round(dt, 3), "duration_ms": env.get("duration_ms"),
-                "duration_api_ms": env.get("duration_api_ms"), "cli_overhead_s": round(overhead, 3),
-                "usd_api_equiv": round(usd, 6), "utilization": util, "reservation_id": reservation_id,
-                "reserved_usd": allowance})
-            _write_claude_ledger(led)
+        if cost_error is not None:
+            _mark_claude_unreconciled(reservation_id, f"{type(cost_error).__name__}: {str(cost_error)[:240]}")
+        else:
+            with _claude_lock:
+                _overhead["s"] += overhead
+                led = _read_claude_ledger()
+                _claude_reservations(led).pop(reservation_id, None)  # settle allowance and actual use atomically
+                led.setdefault("usd", 0.0)
+                led.setdefault("calls", 0)
+                led["usd"] = round(led["usd"] + usd, 6)
+                led["calls"] += 1
+                led.setdefault("log", []).append({
+                    "ts": time.strftime("%Y-%m-%dT%H:%M:%S"), "tag": tag, "model": model, "model_used": used,
+                    "api_key_source": key_source, "wall_s": round(dt, 3), "duration_ms": env.get("duration_ms"),
+                    "duration_api_ms": env.get("duration_api_ms"), "cli_overhead_s": round(overhead, 3),
+                    "usd_api_equiv": round(usd, 6), "utilization": util, "reservation_id": reservation_id,
+                    "reserved_usd": allowance})
+                _write_claude_ledger(led)
         reservation_id = None
         hot = {k: v for k, v in util.items() if isinstance(v, (int, float)) and v >= CLAUDE_MAX_UTILIZATION}
         js = parse_json(text) if json_mode or (text or "").strip().startswith("{") else None
         out = {"text": text, "json": js, "usd": usd, "latency_s": round(dt, 3), "usage": env.get("usage"),
                "model": model, "billing": "claude-cli-subscription", "model_used": used,
                "duration_ms": env.get("duration_ms"), "duration_api_ms": env.get("duration_api_ms"),
-               "cli_overhead_s": round(overhead, 3)}
+               "cli_overhead_s": round(overhead, 3), "attempts": 1,
+               "usd_reserved": allowance if cost_error is not None else 0.0}
+        if cost_error is not None:
+            out["cost_unverified"] = True
         if hot:
             # This reply is good and recorded; the next call would eat the last of the plan's window.
             _overhead.setdefault("stop", f"subscription utilization {hot} >= {CLAUDE_MAX_UTILIZATION}")

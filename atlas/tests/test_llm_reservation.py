@@ -434,7 +434,7 @@ def _claude_stream(cost=0.01):
     ]
 
 
-def _fake_claude(monkeypatch, tmp_path):
+def _fake_claude(monkeypatch, tmp_path, events=None, error=None, run_kwargs=None):
     import shutil
     import subprocess
     monkeypatch.setattr(llm, "CLAUDE_LEDGER", tmp_path / "claude.json")
@@ -445,7 +445,11 @@ def _fake_claude(monkeypatch, tmp_path):
 
     def run(cmd, **kw):
         seen.append(cmd)
-        out = "\n".join(json.dumps(e) for e in _claude_stream())
+        if run_kwargs is not None:
+            run_kwargs.append(kw)
+        if error is not None:
+            raise error
+        out = "\n".join(json.dumps(e) for e in (events if events is not None else _claude_stream()))
         return subprocess.CompletedProcess(cmd, 0, stdout=out, stderr="")
 
     monkeypatch.setattr(subprocess, "run", run)
@@ -472,6 +476,69 @@ def test_claude_reservation_counts_against_cap_before_launch(monkeypatch, tmp_pa
     llm.CLAUDE_LEDGER.write_text(json.dumps({"usd": 0.01, "calls": 0, "reservations": {}}), encoding="utf-8")
     with pytest.raises(llm.BudgetExceeded, match="allowance"):
         llm.claude_call("claude-sonnet", "sys", "hi")
+
+
+def test_claude_missing_total_cost_keeps_the_hold_unreconciled(monkeypatch, tmp_path):
+    events = _claude_stream()
+    del events[1]["total_cost_usd"]
+    _fake_claude(monkeypatch, tmp_path, events=events)
+    monkeypatch.setenv("ATLAS_CLAUDE_CALL_ALLOWANCE_USD", "0.25")
+    out = llm.claude_call("claude-sonnet", "sys", "hi")
+    assert out["json"] == {"a": 1}
+    assert out["usd"] == 0.0 and out["usd_reserved"] == 0.25 and out["cost_unverified"] is True
+    led = json.loads(llm.CLAUDE_LEDGER.read_text())
+    reservation = next(iter(led["reservations"].values()))
+    assert reservation["status"] == "unreconciled" and reservation["usd"] == 0.25
+    assert led["calls"] == 0 and led["usd"] == 0.0
+
+
+def test_claude_post_send_failure_carries_the_held_amount(monkeypatch, tmp_path):
+    _fake_claude(monkeypatch, tmp_path, error=RuntimeError("cli crashed"))
+    monkeypatch.setenv("ATLAS_CLAUDE_CALL_ALLOWANCE_USD", "0.25")
+    with pytest.raises(RuntimeError, match="cli crashed") as raised:
+        llm.claude_call("claude-sonnet", "sys", "hi")
+    assert raised.value.attempts == 1
+    assert raised.value.usd_settled == 0.0
+    assert raised.value.usd_reserved == 0.25
+    led = json.loads(llm.CLAUDE_LEDGER.read_text())
+    assert next(iter(led["reservations"].values()))["status"] == "unreconciled"
+
+
+def test_claude_deadline_is_rechecked_after_auth_and_caps_the_prompt_timeout(monkeypatch, tmp_path):
+    run_kwargs = []
+    _fake_claude(monkeypatch, tmp_path, run_kwargs=run_kwargs)
+    clock = type("Clock", (), {"now": 100.0})()
+
+    def monotonic():
+        return clock.now
+
+    def slow_auth(exe):
+        clock.now += 8.0
+        return {"loggedIn": True}
+
+    monkeypatch.setattr(llm.time, "monotonic", monotonic)
+    monkeypatch.setattr(llm, "require_claude_subscription", slow_auth)
+    end = 110.0
+    out = llm.call("claude-sonnet", "sys", "hi", timeout=300, deadline=lambda: end)
+    assert out["json"] == {"a": 1}
+    assert run_kwargs[-1]["timeout"] == pytest.approx(2.0)
+
+
+def test_claude_deadline_expiry_before_prompt_releases_the_reservation(monkeypatch, tmp_path):
+    run_kwargs = []
+    _fake_claude(monkeypatch, tmp_path, run_kwargs=run_kwargs)
+    clock = type("Clock", (), {"now": 100.0})()
+
+    def slow_auth(exe):
+        clock.now += 11.0
+        return {"loggedIn": True}
+
+    monkeypatch.setattr(llm.time, "monotonic", lambda: clock.now)
+    monkeypatch.setattr(llm, "require_claude_subscription", slow_auth)
+    with pytest.raises(llm.CallTimedOut, match="before the prompt"):
+        llm.claude_call("claude-sonnet", "sys", "hi", timeout=300, deadline=lambda: 110.0)
+    assert run_kwargs == []
+    assert json.loads(llm.CLAUDE_LEDGER.read_text())["reservations"] == {}
 
 
 def test_claude_reservation_lock_follows_the_claude_ledger_across_processes(tmp_path):

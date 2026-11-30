@@ -764,14 +764,13 @@ def test_claude_missing_total_cost_stays_unreconciled_in_provider_route(monkeypa
     monkeypatch.setenv("ATLAS_CLAUDE_CALL_ALLOWANCE_USD", "0.50")
     _patch_local_claude(monkeypatch)
     events = [json.loads(line) for line in _claude_stream().splitlines()]
-    del events[1]["total_cost_usd"]
+    del events[2]["total_cost_usd"]
     stdout = "\n".join(json.dumps(event) for event in events)
     monkeypatch.setattr(providers, "_run_cli", lambda argv, **kwargs: (0, stdout, "", 0.01))
 
-    with pytest.raises(RuntimeError, match="total_cost_usd") as raised:
-        providers.complete("opus", "system", "user")
-    assert raised.value.attempts == 1
-    assert raised.value.usd_reserved == pytest.approx(0.5)
+    response = providers.complete("opus", "system", "user")
+    assert response.json == {"ok": True}
+    assert response.usd is None and response.usd_held == pytest.approx(0.5) and response.attempts == 1
     ledger = json.loads((tmp_path / "claude-ledger.json").read_text())
     reservation = next(iter(ledger["reservations"].values()))
     assert reservation["status"] == "unreconciled" and reservation["usd"] == pytest.approx(0.5)

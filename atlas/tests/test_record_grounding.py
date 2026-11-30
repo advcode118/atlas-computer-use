@@ -141,7 +141,7 @@ def test_boolean_value_is_accepted_only_with_row_associated_value_evidence():
     assert validate_records_grounding([{"name": "Alpha", "in_stock": True}], "Alpha yes", schema=schema) is None
     assert validate_records_grounding([{"name": "Alpha", "in_stock": False}], "Alpha no", schema=schema) is None
 
-    for page in ("Status unknown", "Beta yes\nAlpha unknown", "Nobody applied"):
+    for page in ("Alpha status unknown", "Beta yes\nAlpha unknown", "Alpha nobody applied"):
         why = validate_records_grounding([{"name": "Alpha", "in_stock": True}], page, schema=schema)
         assert why and "boolean without evidence" in why
 
@@ -150,8 +150,8 @@ def test_boolean_value_can_use_a_captured_row_control_state():
     schema = {"fields": ["in_stock"], "properties": {"in_stock": {"type": "boolean"}}}
     record = [{"name": "Alpha", "in_stock": True}]
     controls = [{"label": "Alpha in stock", "checked": True}]
-    assert validate_records_grounding(record, "", schema=schema, control_states=controls) is None
-    why = validate_records_grounding(record, "", schema=schema,
+    assert validate_records_grounding(record, "Alpha", schema=schema, control_states=controls) is None
+    why = validate_records_grounding(record, "Alpha", schema=schema,
                                      control_states=[{"label": "Beta in stock", "checked": True}])
     assert why and "boolean without evidence" in why
 
@@ -176,6 +176,16 @@ def result_res(answer, **overrides):
            "final_links": [], "requests": [], "evidence": [], "downloads": []}
     res.update(overrides)
     return res
+
+
+def test_solver_grounding_requires_native_boolean_row_value_evidence():
+    schema = {"fields": ["name", "in_stock"], "field_types": {"in_stock": "boolean"}}
+    res = result_res([{"name": "Alpha", "in_stock": True}], final_text="Alpha status unknown", full_text="")
+    why = sg.grounding(res, "example.test", record_spec(schema))
+    assert why and "boolean without evidence" in why
+
+    res = result_res([{"name": "Alpha", "in_stock": True}], final_text="Alpha yes", full_text="")
+    assert sg.grounding(res, "example.test", record_spec(schema)) is None
 
 
 def test_schema_numeric_strings_are_coerced_after_grounding_and_before_verification():

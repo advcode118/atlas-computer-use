@@ -1169,7 +1169,11 @@ def _boolean_tokens(value: bool) -> tuple[str, ...]:
 
 
 def _boolean_association_terms(record: dict, name: str) -> list[str]:
-    """Visible row anchors for a boolean control/token: other scalar row values, plus the field label."""
+    """Visible row anchors for a boolean control/token.
+
+    Other scalar row values are the row association. The field label is only a fallback for a single-field
+    row; otherwise a same-labelled control for a different row would look like evidence for this one.
+    """
     terms = []
     for other, value in record.items():
         if other == name or isinstance(value, bool) or not isinstance(value, (str, int, float)):
@@ -1177,9 +1181,10 @@ def _boolean_association_terms(record: dict, name: str) -> list[str]:
         folded = fold_text(value)
         if len(folded) >= 2:
             terms.append(folded)
-    label = fold_text(re.sub(r"[_\-]+", " ", str(name)))
-    if len(label) >= 3:
-        terms.append(label)
+    if not terms:
+        label = fold_text(re.sub(r"[_\-]+", " ", str(name)))
+        if len(label) >= 3:
+            terms.append(label)
     return list(dict.fromkeys(terms))
 
 
