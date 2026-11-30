@@ -107,7 +107,8 @@ def test_listing_identity_is_row_local_and_detail_heading_still_passes():
                  full_text="Search results for Alice\nBrian born 1980")
     assert sg.shape_target_refusal("When was alice born?", brian, hit, {"person": "alice"})
     alice_row = dict(base, final_text="Search results for Alice\nAlice born 1980",
-                     full_text="Search results for Alice\nAlice born 1980")
+                     full_text="Search results for Alice\nAlice born 1980",
+                     final_row_texts=["Alice born 1980"])
     assert sg.shape_target_refusal("When was alice born?", alice_row, hit, {"person": "alice"}) is None
     detail = dict(base, final_title="Alice profile", final_primary_heading="Alice profile",
                   final_text="Alice profile\nBorn 1980", full_text="Alice profile\nBorn 1980")

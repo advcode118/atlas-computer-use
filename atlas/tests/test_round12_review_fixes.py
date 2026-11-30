@@ -63,7 +63,7 @@ def test_results_heading_is_not_identity_but_answer_row_is_and_receipt_carries_p
     assert sg.shape_target_refusal("When was Alice born?", res, hit, {"name": "Alice"})
 
     row = dict(res, final_text="Brian born 1980\nAlice born 1981", full_text="Brian born 1980\nAlice born 1981",
-               answer="1981")
+               final_row_texts=["Alice born 1981"], answer="1981")
     assert sg.shape_target_refusal("When was Alice born?", row, hit, {"name": "Alice"}) is None
     assert row["identity_evidence"]["path"] == "row"
     out = {"answer": "1981", "verified": True, "ok_run": True, "last_run": row, "errors": []}
