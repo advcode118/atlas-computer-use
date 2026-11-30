@@ -26,6 +26,7 @@ from __future__ import annotations
 
 import ast
 import contextlib
+import copy
 import contextvars
 import hashlib
 import json
@@ -909,15 +910,38 @@ def grounding(res: dict, site: str, spec: contract.StepSpec | None = None, param
     slot). When record binding cannot run for the whole answer, the legacy result stands unchanged.
     res["record_binding"] records the mode, coverage and bound record excerpts for the verifier."""
     res.pop("record_binding", None)
+    schema = spec.output_schema if spec is not None else None
+    identity = recordbind.identity_slots(params, slot_roles)
     why = _legacy_grounding(res, site, spec)
     if why is not None:
-        return why
-    binding = recordbind.bind_answer(res, schema=spec.output_schema if spec is not None else None,
-                                     identity=recordbind.identity_slots(params, slot_roles))
+        return why if not _marker_relief(res, site, spec, schema, identity) else None
+    binding = recordbind.bind_answer(res, schema=schema, identity=identity)
     res["record_binding"] = binding
     if binding.get("mode") == recordbind.MODE_RECORD and not binding.get("ok"):
         return f"record-bound evidence: {binding.get('reason')}"
     return None
+
+
+def _marker_relief(res: dict, site: str, spec, schema: dict | None, identity: dict) -> bool:
+    """A boolean field whose only evidence is a non-text marker of its own record (an icon, class or data
+    attribute naming the field) grounds through legacy's control-state path: record-bound evidence turns the
+    marker into a harness-derived control state labelled with the field and the record's text. Every other
+    value still needs legacy grounding, and the whole answer must bind record-bound (identity included)."""
+    if not res.get("record_snapshots") or res.get("computation") is not None:
+        return False
+    binding = recordbind.bind_answer(res, schema=schema, identity=identity)
+    controls = recordbind.marker_controls(binding)
+    if not controls:
+        return False
+    trial = copy.deepcopy({k: v for k, v in res.items() if k != "record_snapshots"})
+    trial["final_control_states"] = list(res.get("final_control_states") or res.get("control_states") or []) + controls
+    if _legacy_grounding(trial, site, spec) is not None:
+        return False
+    res["answer"] = trial.get("answer")  # legacy's schema coercion of the accepted answer
+    if trial.get("grounding_notes"):
+        res["grounding_notes"] = trial["grounding_notes"]
+    res["record_binding"] = {**binding, "marker_relief": True}
+    return True
 
 
 def identity_unproven(res: dict) -> bool:

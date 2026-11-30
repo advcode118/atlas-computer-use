@@ -1029,7 +1029,7 @@ RECORD_SNAPSHOT_JS = r"""([maxNodes, maxChars, maxAttr]) => {
                nodes: [], sigs: [], text: "", attrs: [], ctl: [], truncated: false};
   const body = document.body;
   if (!body) return out;
-  const SKIP = new Set(["SCRIPT", "STYLE", "NOSCRIPT", "TEMPLATE", "HEAD", "IFRAME", "OBJECT", "svg", "SVG"]);
+  const SKIP = new Set(["SCRIPT", "STYLE", "NOSCRIPT", "TEMPLATE", "HEAD", "IFRAME", "OBJECT"]);
   const INLINE = new Set(["A", "ABBR", "B", "BDI", "BDO", "CITE", "CODE", "DATA", "DFN", "EM", "FONT", "I", "KBD",
                           "MARK", "Q", "S", "SAMP", "SMALL", "SPAN", "STRONG", "SUB", "SUP", "TIME", "U", "VAR",
                           "WBR", "LABEL"]);
@@ -1046,7 +1046,7 @@ RECORD_SNAPSHOT_JS = r"""([maxNodes, maxChars, maxAttr]) => {
   const clean = (s) => (s || "").replace(/\s+/g, " ").trim();
   const sigOf = (el) => {
     const tag = el.tagName.toLowerCase();
-    const cls = typeof el.className === "string" ? el.className.split(/\s+/).filter(Boolean).sort().join(".") : "";
+    const cls = (el.getAttribute("class") || "").split(/\s+/).filter(Boolean).sort().join(".");
     const key = cls ? tag + "." + cls : tag;
     let i = sigIndex.get(key);
     if (i === undefined) { i = out.sigs.length; sigIndex.set(key, i); out.sigs.push(key); }
@@ -1105,6 +1105,24 @@ RECORD_SNAPSHOT_JS = r"""([maxNodes, maxChars, maxAttr]) => {
         const v = (el.getAttribute(name) || "").toLowerCase();
         if (v === "true" || v === "false") out.ctl.push([idx, v === "true" ? 1 : 0]);
       }
+      // Non-text markers (a row's state shown only by an icon, class or attribute): data-* names/values,
+      // aria-current/role, and an SVG icon's <title> or <use> reference. Classes are in the signature.
+      const marks = [];
+      for (const a of el.attributes) {
+        if (a.name.startsWith("data-") && a.name.length <= 60) marks.push(a.name.slice(5), (a.value || "").slice(0, 80));
+      }
+      for (const name of ["aria-current", "role"]) if (el.hasAttribute(name)) marks.push(name, el.getAttribute(name));
+      if (tag.toLowerCase() === "svg") {
+        const t = el.querySelector("title");
+        if (t) marks.push(t.textContent || "");
+        for (const u of el.querySelectorAll("use")) marks.push(u.getAttribute("href") || u.getAttribute("xlink:href") || "");
+      }
+      if (marks.length) attr(idx, "marker", marks.join(" ").slice(0, maxAttr));
+    }
+    if (tag.toLowerCase() === "svg") {  // an icon is one marker leaf: its drawing primitives are not records
+      node[3] = len;
+      if (block) boundary();
+      return;
     }
     const modifiedText = tag === "TEXTAREA" && el.value !== el.defaultValue;
     for (let c = el.firstChild; c; c = c.nextSibling) {

@@ -75,6 +75,24 @@ PAGES = {
                              "</tbody></table>"),
     "/kv": lambda q: page("Member", "<div class='card'><div class='line'><span>Alice Smith</span> <span>admin</span>"
                           "</div><div class='line'><span>Joined</span> <span>2020</span></div></div>"),
+    "/winners": lambda q: page("Results", "<h1>Results</h1><table><tbody>"
+                               "<tr class='result'><td>Alice Smith</td><td>12 pts</td><td class='badge'>"
+                               "<svg class='icon' viewBox='0 0 8 8'><title>Winner</title><use href='#trophy'></use>"
+                               "</svg></td></tr>"
+                               "<tr class='result'><td>Brian Jones</td><td>9 pts</td><td class='badge'></td></tr>"
+                               "<tr class='result'><td>Carla Diaz</td><td>7 pts</td><td class='badge'></td></tr>"
+                               "</tbody></table>"),
+    "/winners-class": lambda q: page("Results", "<h1>Results</h1><ul class='board'>"
+                                     "<li class='entry is-winner' data-place='1'><b>Alice Smith</b> 12 pts</li>"
+                                     "<li class='entry' data-place='2'><b>Brian Jones</b> 9 pts</li>"
+                                     "<li class='entry not-winner' data-place='3'><b>Carla Diaz</b> 7 pts</li></ul>"),
+    "/stock-data": lambda q: page("Stock", "<h1>Stock</h1><div class='grid'>"
+                                  "<div class='item' data-in-stock='true'><span>Widget</span> <span>$5</span></div>"
+                                  "<div class='item'><span>Gadget</span> <span>$7</span></div></div>"),
+    "/striped": lambda q: page("People", "<h1>People</h1><table><tbody>"
+                               "<tr class='row odd active'><td>Alice Smith</td><td class='price sale'>$5</td></tr>"
+                               "<tr class='row even'><td>Brian Jones</td><td class='price'>$7</td></tr>"
+                               "</tbody></table>"),
     "/json": lambda q: page("Data", "<h1>Data</h1><p id='s'>Loading</p>", head=(
         "<script>fetch('/api/people').then(r => r.json()).then(() => "
         "{ document.getElementById('s').textContent = 'Loaded'; });</script>")),
@@ -201,8 +219,9 @@ def test_dict_answer_of_one_entity_gets_the_same_record_rule(tmp_path, site):
 def test_query_url_naming_alice_with_brians_row_is_rejected(tmp_path, site):
     res = answer_run(tmp_path, site, "/filtered?person=Alice%20Smith", "$7")
     assert sg._legacy_grounding(copy.deepcopy(res), site.host, StepSpec(task="t")) is None
-    # base shape-target evidence accepts it: the final URL query names Alice
-    assert sg._target_reflected("Alice Smith", res)
+    # base shape-target evidence accepts it when the donor URL mapped the slot to this query parameter
+    bindings = sg._url_slot_bindings("Alice Smith", res["final_url"])
+    assert bindings and sg._target_reflected("Alice Smith", res, bindings)
     why = check(res, site, params={"person": "Alice Smith"})
     assert why and "identity 'Alice Smith'" in why and "different record" in why
     # without any Alice on the page the identity is unproven: zero-call reuse must go to the verifier
@@ -427,7 +446,8 @@ def test_truncated_capture_means_legacy_mode_never_partial_trust(monkeypatch, si
 
 def test_exact_replay_reuse_check_on_a_shared_listing_with_two_people(tmp_path, site):
     params = {"person": "Alice Smith"}
-    hit = {"slots": dict(params), "params": dict(params), "answer_sig": {}}
+    donor_url = site.base + "/people?person=Alice%20Smith"  # the verified run's URL mapped the slot to ?person=
+    hit = {"slots": dict(params), "params": dict(params), "answer_sig": {"_final_url": donor_url}}
     task = "What is the price for person Alice Smith?"
     STATE["order"] = ["Brian Jones", "Alice Smith"]  # the listing re-ordered: the replay now reads Brian's row
     res = run_script(tmp_path, f"""
@@ -435,7 +455,7 @@ def test_exact_replay_reuse_check_on_a_shared_listing_with_two_people(tmp_path, 
         return page.inner_text('tr.person >> nth=0 >> td.price')
     """)
     assert res["answer"] == "$7"
-    assert sg.shape_target_refusal(task, res, hit, params) is None  # base target evidence: the URL names Alice
+    assert sg.shape_target_refusal(task, res, hit, params) is None  # base: the mapped URL slot names Alice
     why = sg.reuse_check(res, site.host, None, hit, exact=True, params=params)
     assert why and "identity 'Alice Smith'" in why
     STATE["order"] = ["Alice Smith", "Brian Jones"]
@@ -506,7 +526,7 @@ def test_http_replay_takes_its_own_record_snapshot_and_binds_identity(monkeypatc
     monkeypatch.setattr(sg.compiled, "_TRANSPORT", httpx.MockTransport(lambda request: httpx.Response(200, html=listing)))
     url = "https://people.test/people?person=Alice%20Smith"
     params = {"person": "Alice Smith"}
-    ix = {"slots": dict(params), "params": dict(params), "answer_sig": {}}
+    ix = {"slots": dict(params), "params": dict(params), "answer_sig": {"_final_url": url}}
     task = {"task": "What is the price for person Alice Smith?"}
     monkeypatch.setattr(sg, "exact_binding_sha", lambda ix: "sha")
     monkeypatch.setattr(sg.compiled, "CANARY_EVERY", 999)
@@ -529,3 +549,72 @@ def test_static_snapshot_never_records_password_or_hidden_values():
     snap = recordbind.snapshot_from_html(html, "https://x.test/account")
     blob = json.dumps(snap)
     assert "hunter2" not in blob and "tok-secret-9" not in blob and "Default Nick" in blob
+
+
+# --- non-text row markers: a row's state shown only by an icon, class or attribute ----------------------------
+
+WINNER_SCHEMA = {"name": "string", "winner": "boolean"}
+
+
+def test_icon_only_row_state_binds_a_boolean_to_its_own_row(tmp_path, site):
+    answer = [{"name": "Alice Smith", "winner": True}, {"name": "Brian Jones", "winner": False}]
+    res = answer_run(tmp_path, site, "/winners", answer)
+    spec = StepSpec(task="t", task_kind="extract_records", output_schema=WINNER_SCHEMA)
+    # legacy alone has no text, label or control for the icon-only state
+    assert sg._legacy_grounding(copy.deepcopy(res), site.host, spec)
+    assert check(res, site, kind="extract_records", schema=WINNER_SCHEMA) is None
+    binding = res["record_binding"]
+    assert binding["mode"] == "record" and binding["marker_relief"] is True
+    assert binding["records"][0]["markers"]["winner"]["value"] is True
+    assert "winner" in binding["records"][0]["markers"]["winner"]["marker"]
+    assert "non-text marker" in sg.observe_text(res)
+
+
+@pytest.mark.parametrize("answer", [
+    [{"name": "Alice Smith", "winner": False}],
+    [{"name": "Brian Jones", "winner": True}],
+    [{"name": "Alice Smith", "winner": True}, {"name": "Carla Diaz", "winner": True}]])
+def test_marker_state_of_another_row_is_rejected(tmp_path, site, answer):
+    res = answer_run(tmp_path, site, "/winners", answer)
+    assert check(res, site, kind="extract_records", schema=WINNER_SCHEMA)
+
+
+def test_class_and_negated_class_markers_bind_per_row(tmp_path, site):
+    good = [{"name": "Alice Smith", "winner": True}, {"name": "Brian Jones", "winner": False},
+            {"name": "Carla Diaz", "winner": False}]
+    res = answer_run(tmp_path, site, "/winners-class", good)
+    assert check(res, site, kind="extract_records", schema=WINNER_SCHEMA) is None
+    res = answer_run(tmp_path, site, "/winners-class", [{"name": "Carla Diaz", "winner": True}])
+    assert check(res, site, kind="extract_records", schema=WINNER_SCHEMA)  # `not-winner` is the negated marker
+
+
+def test_data_attribute_marker_on_a_dict_answer(tmp_path, site):
+    schema = {"name": "string", "in_stock": "boolean"}
+    res = answer_run(tmp_path, site, "/stock-data", {"name": "Widget", "in_stock": True})
+    assert check(res, site, schema=schema) is None and res["record_binding"].get("marker_relief")
+    res = answer_run(tmp_path, site, "/stock-data", {"name": "Gadget", "in_stock": True})
+    assert check(res, site, schema=schema)
+    res = answer_run(tmp_path, site, "/stock-data", {"name": "Gadget", "in_stock": False})
+    assert check(res, site, schema=schema) is None  # no marker on Gadget's row while Widget's row has one
+
+
+def test_marker_relief_never_grounds_a_missing_text_value(tmp_path, site):
+    res = answer_run(tmp_path, site, "/winners", [{"name": "Zed Zebra", "winner": True}])
+    assert check(res, site, kind="extract_records", schema=WINNER_SCHEMA)
+
+
+def test_static_snapshot_captures_icon_and_data_markers():
+    html = ("<html><body><table><tbody><tr class='r' data-state='winner'><td>A</td>"
+            "<td><svg><title>Trophy</title><use href='#gold'></use></svg></td></tr></tbody></table></body></html>")
+    snap = recordbind._Snap(recordbind.snapshot_from_html(html, "https://x.test/"))
+    tokens = set().union(*(snap.markers(i) for i in range(len(snap.parent))))
+    assert {"winner", "trophy", "gold", "state"} <= tokens
+
+
+def test_per_row_state_classes_do_not_hide_cross_row_mixing(tmp_path, site):
+    res = answer_run(tmp_path, site, "/striped", {"name": "Alice Smith", "price": "$7"})
+    assert check(res, site)
+    res = answer_run(tmp_path, site, "/striped", "$7")
+    assert check(res, site, params={"person": "Alice Smith"})
+    res = answer_run(tmp_path, site, "/striped", {"name": "Alice Smith", "price": "$5"})
+    assert check(res, site) is None and mode(res) == "record"

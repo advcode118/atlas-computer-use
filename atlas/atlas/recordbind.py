@@ -192,6 +192,10 @@ class _Snap:
             if isinstance(item, list) and len(item) == 2 and isinstance(item[0], int) and 0 <= item[0] < n:
                 self.ctl.append((item[0], bool(item[1])))
         self._numeric = None
+        self._markers: dict[int, list[str]] | None = None
+        self._marker_tokens: dict[int, frozenset] = {}
+        self.marker_nodes: dict[tuple, set[int]] = {}
+        self.marker_cache: dict[str, tuple[list[int], list[int]]] = {}
         self._folded = None
         self._child_starts: dict[int, list[int]] = {}
         self._parallel: dict[int, bool] = {}
@@ -262,13 +266,17 @@ class _Snap:
             prev = a
         return None
 
-    def _child_sigs(self, i: int) -> frozenset:
-        return frozenset(self.sig[c] for c in self.children[i])
+    def _child_tags(self, i: int) -> frozenset:
+        return frozenset(self.tag(c) for c in self.children[i])
 
     def similar(self, x: int, y: int) -> bool:
-        if self.sig[x] != self.sig[y]:
+        """Same tag, a shared class (state classes such as `is-winner`, `odd`/`even` or `active` differ per row)
+        or both classless, and a similar child structure (by child tag)."""
+        tx, *cx = self.sig[x].split(".")
+        ty, *cy = self.sig[y].split(".")
+        if tx != ty or (bool(cx) != bool(cy)) or (cx and not set(cx) & set(cy)):
             return False
-        fx, fy = self._child_sigs(x), self._child_sigs(y)
+        fx, fy = self._child_tags(x), self._child_tags(y)
         if not fx and not fy:
             return True
         return bool(fx | fy) and len(fx & fy) / len(fx | fy) >= 0.5
@@ -298,7 +306,8 @@ class _Snap:
         return best
 
     def rel(self, top: int, node: int) -> tuple:
-        """Relative slot path from top (exclusive) to node: (signature, nth same-signature sibling) steps."""
+        """Relative slot path from top (exclusive) to node: (tag, nth same-tag sibling) steps. Tags, not
+        signatures: a per-row state class on a cell must not move the cell's slot."""
         key = (top, node)
         if key not in self._rel:
             steps = []
@@ -306,19 +315,35 @@ class _Snap:
                 if a == top:
                     break
                 p = self.parent[a]
-                same = [c for c in self.children[p] if self.sig[c] == self.sig[a]]
-                steps.append((self.sig[a], same.index(a)))
+                same = [c for c in self.children[p] if self.tag(c) == self.tag(a)]
+                steps.append((self.tag(a), same.index(a)))
             self._rel[key] = tuple(reversed(steps))
         return self._rel[key]
 
-    def follow(self, top: int, path: tuple) -> int | None:
+    def follow(self, top: int, path: tuple, partial: bool = False) -> int | None:
+        """The node at a relative slot path. partial=True returns the deepest existing step instead (an empty
+        badge cell is still the row's badge slot) unless not even the first step exists."""
         cur = top
-        for sig, nth in path:
-            same = [c for c in self.children[cur] if self.sig[c] == sig]
+        for depth, (tag, nth) in enumerate(path):
+            same = [c for c in self.children[cur] if self.tag(c) == tag]
             if nth >= len(same):
-                return None
+                return cur if partial and depth > 0 else None
             cur = same[nth]
         return cur
+
+    def markers(self, i: int) -> frozenset:
+        """Folded name tokens of an element's non-text markers: classes, data-*/aria-current/role, SVG icon
+        title/use reference, and aria-label/title/alt."""
+        if self._markers is None:
+            self._markers = {}
+            for idx, name, value in self.attrs:
+                if name in ("marker", "aria-label", "title", "alt"):
+                    self._markers.setdefault(idx, []).append(value)
+        if i not in self._marker_tokens:
+            classes = self.sig[i].split(".")[1:]
+            raw = " ".join(classes + self._markers.get(i, []))
+            self._marker_tokens[i] = frozenset(_name_tokens(raw))
+        return self._marker_tokens[i]
 
     def heading(self, i: int) -> bool:
         return bool(self.flags[i] & (_FLAG_H1 | _FLAG_H2))
@@ -356,7 +381,33 @@ def _value_kind(value: Any, declared: str | None) -> str | None:
 _BOOL_TOKENS = {True: ("yes", "true"), False: ("no", "false")}
 
 
-def _dom_candidates(snap: _Snap, value: Any, kind: str) -> list[int] | None:
+_MARKER_STOP = frozenset("is has have the of a an icon icons flag status state marker bool fa fas far svg".split())
+_MARKER_NEGATION = frozenset("no not non none out off false without un never".split())
+
+
+def _marker_nodes(snap: _Snap, key: str) -> tuple[list[int], list[int]]:
+    """(positive, negated) elements whose markers name the field: class `winner`/`is-winner`, data-winner,
+    an icon titled 'Winner'; `out-of-stock`/`not-winner` are the field's negated markers."""
+    cached = snap.marker_cache.get(key)
+    if cached is not None:
+        return cached
+    want = {t for t in _name_tokens(key) if len(t) >= 3 and t not in _MARKER_STOP}
+    pos, neg = [], []
+    if want:
+        for i in range(len(snap.parent)):
+            tokens = snap.markers(i)
+            if want <= tokens:
+                (neg if tokens & _MARKER_NEGATION else pos).append(i)
+    snap.marker_cache[key] = (pos, neg)
+    return pos, neg
+
+
+def _marker_row(snap: _Snap, node: int) -> int | None:
+    """The record row of a marker: its nearest repeated ancestor-or-self that carries text (not an icon cell)."""
+    return next((a for a in snap.ancestors(node) if snap.parallel(a) and snap.node_text(a)), None)
+
+
+def _dom_candidates(snap: _Snap, value: Any, kind: str, key: str = "") -> list[int] | None:
     """Element indices carrying the value; None when ambiguous beyond the candidate cap."""
     found: list[int] = []
     seen: set[int] = set()
@@ -375,6 +426,20 @@ def _dom_candidates(snap: _Snap, value: Any, kind: str) -> list[int] | None:
             for a, b in _token_spans(snap.text, token, casefold=True, folded=snap.folded):
                 if not add(snap.deepest(a, b)):
                     return None
+        pos, neg = _marker_nodes(snap, key) if key else ([], [])
+        marked = set(pos if value else neg)
+        if not value and pos:
+            # A row whose siblings carry the field's marker and which carries none itself: false by absence.
+            rows = {r for r in (_marker_row(snap, n) for n in pos) if r is not None}
+            for row in rows:
+                parent = snap.parent[row]
+                for sib in snap.children[parent] if parent >= 0 else []:
+                    if sib not in rows and snap.similar(sib, row) and not any(snap.inside(n, sib) for n in pos):
+                        marked.add(sib)
+        for idx in sorted(marked):
+            if not add(idx):
+                return None
+        snap.marker_nodes[(key, value)] = marked
         return found
     if kind == "number":
         claim = contract._parse_numeric_value(value)
@@ -456,9 +521,9 @@ def _split(snap: _Snap, a: int, ka: str, b: int, kb: str) -> bool:
     ra, rb = snap.rel(A, a), snap.rel(B, b)
     if ra == rb:
         return False  # the same slot in sibling rows: one field per row (KV rows)
-    a_in_b, b_in_a = snap.follow(B, ra), snap.follow(A, rb)
+    a_in_b, b_in_a = snap.follow(B, ra, partial=True), snap.follow(A, rb, partial=True)
     if a_in_b is None or b_in_a is None:
-        return False  # the siblings are not complete parallel records for both fields
+        return False  # the siblings do not both have a slot for both fields (different structures)
     if _label_like(snap.node_text(a_in_b), kb) or _label_like(snap.node_text(b_in_a), ka):
         return False  # KV lines: the other row's slot is the label of this field
     return True
@@ -778,7 +843,7 @@ def _bind_answer(res: dict, schema: dict | None, identity: dict[str, str]) -> di
         for snap in snaps:
             cands = []
             for vi, (key, value, kind) in enumerate(unit):
-                nodes = _dom_candidates(snap, value, kind)
+                nodes = _dom_candidates(snap, value, kind, key)
                 if nodes is None:
                     raise _BudgetExhausted
                 dom_seen[vi] = dom_seen[vi] or bool(nodes)
@@ -837,6 +902,7 @@ def _bind_answer(res: dict, schema: dict | None, identity: dict[str, str]) -> di
            "reason": first_reject or "", "identity": sorted(identity), "_identity_map": dict(identity),
            "identity_bound": bool(identity) and first_reject is None and unproven_units == 0,
            "identity_unproven_records": unproven_units, "records": bound[:EVIDENCE_MAX_UNITS],
+           "_all_records": bound,
            "records_omitted": max(0, len(bound) - EVIDENCE_MAX_UNITS)}
     return out
 
@@ -863,15 +929,36 @@ def _unit_evidence(ui: int, unit: list, unit_bound: tuple) -> dict:
     nodes = [n for _k, n in assignment]
     top = snap.lca(nodes)
     container = next((a for a in snap.ancestors(top) if snap.parallel(a)), top)
-    return {"unit": ui, "space": "dom", "document": snap.doc, "snapshot": snap.id, "url": snap.url,
-            "record_id": f"{snap.id}#{container}",
-            "container": _excerpt(snap.node_text(container), CONTAINER_EXCERPT_CHARS),
-            "fields": {k: _excerpt(snap.node_text(n), FIELD_EXCERPT_CHARS) for k, n in assignment}}
+    values = {k: v for k, v, _kind in unit}
+    markers = {}
+    for k, n in assignment:
+        v = values.get(k)
+        if isinstance(v, bool) and n in snap.marker_nodes.get((k, v), set()):
+            tokens = " ".join(sorted(snap.markers(n))) or "(no marker on this row)"
+            markers[k] = {"value": v, "marker": _excerpt(f"<{snap.sig[n]}> {tokens}", FIELD_EXCERPT_CHARS)}
+    out = {"unit": ui, "space": "dom", "document": snap.doc, "snapshot": snap.id, "url": snap.url,
+           "record_id": f"{snap.id}#{container}",
+           "container": _excerpt(snap.node_text(container), CONTAINER_EXCERPT_CHARS),
+           "fields": {k: _excerpt(snap.node_text(n), FIELD_EXCERPT_CHARS) for k, n in assignment}}
+    if markers:
+        out["markers"] = markers
+        row_text = _excerpt(snap.node_text(container), 2000)
+        out["_controls"] = [{"checked": m["value"], "label": f"{k.replace('_', ' ')} {row_text}",
+                             "source": "atlas record marker"} for k, m in markers.items()]
+    return out
+
+
+def marker_controls(binding: dict | None) -> list[dict]:
+    """Harness-derived control states for boolean fields bound to a non-text marker of their own record."""
+    if not isinstance(binding, dict) or binding.get("mode") != MODE_RECORD or not binding.get("ok"):
+        return []
+    return [c for item in binding.get("_all_records") or [] for c in item.get("_controls") or []]
 
 
 SNAPSHOT_MAX_NODES = 20000
+RECORD_MAX_ATTR = 1000
 SNAPSHOT_MAX_CHARS = 1000000
-_STATIC_SKIP = {"script", "style", "noscript", "template", "head", "svg", "iframe", "object"}
+_STATIC_SKIP = {"script", "style", "noscript", "template", "head", "iframe", "object"}
 _STATIC_INLINE = {"a", "abbr", "b", "bdi", "bdo", "cite", "code", "data", "dfn", "em", "font", "i", "kbd", "mark", "q",
                   "s", "samp", "small", "span", "strong", "sub", "sup", "time", "u", "var", "wbr", "label", "img",
                   "input", "button", "select", "option", "textarea"}
@@ -947,6 +1034,26 @@ def snapshot_from_tree(root: Any, url: str, title: str = "", snap_id: str = "h0"
             for name in ("aria-checked", "aria-pressed", "aria-selected"):
                 if (attrs.get(name) or "").lower() in ("true", "false"):
                     out["ctl"].append([idx, 1 if attrs[name].lower() == "true" else 0])
+            marks = []
+            for name, value in attrs.items():
+                if name.startswith("data-") and len(name) <= 60:
+                    marks += [name[5:], str(value or "")[:80]]
+            for name in ("aria-current", "role"):
+                if name in attrs:
+                    marks += [name, str(attrs[name] or "")]
+            if node.tag == "svg":
+                for sub in _walk_static(node):
+                    if sub.tag == "title":
+                        marks.append(" ".join(k for k in sub.kids if isinstance(k, str)))
+                    elif sub.tag == "use":
+                        marks.append(sub.attrs.get("href") or sub.attrs.get("xlink:href") or "")
+            if marks:
+                out["attrs"].append([idx, "marker", _collapse(" ".join(marks))[:RECORD_MAX_ATTR]])
+        if node.tag == "svg":  # an icon is one marker leaf
+            entry[3] = state["len"]
+            if block:
+                boundary()
+            return
         for kid in node.kids:
             if out["truncated"]:
                 break
@@ -1005,6 +1112,8 @@ def evidence_text(binding: dict | None) -> str:
     rows, used, cut = [], len(head), False
     for item in binding.get("records") or []:
         fields = "; ".join(f"{k}={v!r}" for k, v in (item.get("fields") or {}).items())
+        for k, m in (item.get("markers") or {}).items():
+            fields += f"; {k}={m.get('value')} from non-text marker {m.get('marker')!r}"
         row = (f"  record {item.get('unit')}: {item.get('space')} {item.get('document')} {item.get('url')} "
                f"id {item.get('record_id')}" + (f" container {item.get('container')!r}" if item.get("container")
                                                  else "") + f" fields {fields}")
