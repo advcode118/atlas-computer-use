@@ -134,6 +134,17 @@ def page_text(root: Node) -> str:
     return ((heads + "\n" + body) if heads and body else (heads or body))[:200000]
 
 
+def primary_heading(root: Node) -> str:
+    """The only distinct heading at the top level present (same rule as rt.PAGE_TEXT_JS), else ""."""
+    levelled = [(int(n.tag[1]), norm(text_of(n))) for n in walk(root) if n.tag in ("h1", "h2", "h3", "h4", "h5", "h6")]
+    levelled = [x for x in levelled if x[1]]
+    if not levelled:
+        return ""
+    top = min(level for level, _text in levelled)
+    tops = list(dict.fromkeys(text for level, text in levelled if level == top))
+    return tops[0] if len(tops) == 1 else ""
+
+
 def answer_around(full: str, ans, width: int = 3000) -> str:
     """The text around the answer's first occurrence in the whole body (same as rt.ANSWER_AROUND_JS)."""
     flat = " ".join(full.split())
@@ -433,8 +444,10 @@ def replay(entry: dict) -> dict:
     ans, hits = extract(root, entry) if root else (None, 0)
     title = next((norm(text_of(n)) for n in walk(root) if n.tag == "title"), "") if root else ""
     text = page_text(root) if root else ""
+    primary = primary_heading(root) if root else ""
     around = answer_around(page_full(root), ans) if root and ans and len(text) >= 200000 else ""
     return {"answer": ans, "final_url": url, "final_text": text, "final_title": title,
+            "final_primary_heading": primary,
             **({"full_text": around} if around else {}),
             "error": None if ans else f"selector matched {hits} {'pieces' if entry.get('context') else 'elements'} "
                                       f"(status {status})",

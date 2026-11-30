@@ -866,15 +866,25 @@ PAGE_TEXT_JS = r"""() => {
       el.style.setProperty("content-visibility", "visible", "important");
     }
   }
-  let raw = "", all = "", headings = [];
+  let raw = "", all = "", headings = [], primaryHeading = "";
   try {
     raw = root ? (root.innerText || "") : "";
     all = document.body ? (document.body.innerText || "") : "";
-    headings = Array.from(document.querySelectorAll("h1, h2, h3, h4, h5, h6"))
-      .filter(vis)
+    const headingNodes = Array.from(document.querySelectorAll("h1, h2, h3, h4, h5, h6")).filter(vis);
+    headings = headingNodes
       .slice(0, 400)
       .map((node) => clean(node.innerText || "").slice(0, 160))
       .filter(Boolean);
+    // The single PRIMARY heading: the only distinct heading at the top level present (one h1, or no h1 and one
+    // h2, ...). Sibling headings at the top level (cards, directory sections) give none.
+    const levelled = headingNodes
+      .map((node) => [Number(node.tagName.slice(1)), clean(node.innerText || "").slice(0, 160)])
+      .filter((x) => x[1]);
+    if (levelled.length) {
+      const top = Math.min(...levelled.map((x) => x[0]));
+      const tops = Array.from(new Set(levelled.filter((x) => x[0] === top).map((x) => x[1])));
+      if (tops.length === 1) primaryHeading = tops[0];
+    }
   } finally {
     for (const [el, hadAttr, prevAttr] of cvAuto) {
       if (hadAttr) {
@@ -948,6 +958,7 @@ PAGE_TEXT_JS = r"""() => {
     all_text_length: all.length,
     title: document.title || "",
     headings,
+    primary_heading: primaryHeading,
     inputs,
     attributes,
     attribute_details: attributeDetails,
@@ -2068,6 +2079,8 @@ def run_in_browser(browser, run, session_ctx=None, session_page=None, keep_open=
             out["final_text"] = ((heads + NL + body) if heads and body.strip() else (heads or body))[:200000]
             if heading_list:
                 out["final_headings"] = heading_list[:24]
+            # Target identity uses only this single primary heading (scriptgen._primary_heading), never the list.
+            out["final_primary_heading"] = " ".join(str(d.get("primary_heading") or "").split())
             if d.get("inputs"):
                 out["final_inputs"] = d["inputs"]
             if d.get("attributes"):

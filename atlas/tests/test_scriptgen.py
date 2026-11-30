@@ -278,8 +278,9 @@ def test_zero_call_exact_replay_does_not_rewrite_a_newer_binding(monkeypatch, tm
     task_text = "Price of the item?"
     script = tmp_path / "shape.py"
     script.write_text("def run(page, params):\n    return params['item']\n", encoding="utf-8")
-    key = store.save_shape(site, "price of {item}", "book", {"item": "A"}, str(script), {}, task_text)
-    store.index_task(site, task_text, key, {"item": "A"}, {})
+    donor_sig = {"_final_url": "https://s.org/item/A"}  # the verified save records its final URL
+    key = store.save_shape(site, "price of {item}", "book", {"item": "A"}, str(script), donor_sig, task_text)
+    store.index_task(site, task_text, key, {"item": "A"}, donor_sig)
 
     def execute(path, **kwargs):
         store.index_task(site, task_text, key, {"item": "B"}, {})  # a newer verified correction lands mid-replay

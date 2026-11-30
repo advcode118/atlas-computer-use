@@ -223,7 +223,7 @@ def test_compiled_http_replay_rejects_wrong_person_and_accepts_requested_target(
     assert got is not None and got["answer"] == "1980"
 
 
-def test_shared_directory_url_is_not_target_identity_but_the_answer_record_can_be():
+def test_shared_directory_url_is_not_target_identity_and_a_dict_answer_cannot_echo_it():
     hit = _shape_hit()
     task_text = "When was alice born?"
     res = _person_res("alice", "1970", final_url=f"{PEOPLE}/people")
@@ -231,8 +231,106 @@ def test_shared_directory_url_is_not_target_identity_but_the_answer_record_can_b
     res["final_text"] = "People directory\nAlice appears in a row and was born 1970"
     assert sg.shape_target_refusal(task_text, res, hit, {"person": "alice"})
 
-    record_res = dict(res, answer={"person": "alice", "born": "1970"})
-    assert sg.shape_target_refusal(task_text, record_res, hit, {"person": "alice"}) is None
+    # A script can echo params['person'] next to another entity's value: a dict answer is never identity.
+    dict_res = dict(res, answer={"person": "alice", "born": "1970"})
+    assert sg.shape_target_refusal(task_text, dict_res, hit, {"person": "alice"})
+
+
+def _directory_res(headings, primary=None):
+    res = _person_res("bob", "1950", final_url=f"{PEOPLE}/people")
+    res["final_title"] = "People directory"
+    res["final_headings"] = headings
+    res["final_text"] = "\n".join(headings) + "\nBob born 1950\nAlice born 1970"
+    if primary is not None:
+        res["final_primary_heading"] = primary
+    return res
+
+
+def test_sibling_headings_never_establish_target_identity():
+    hit = _shape_hit()
+    task_text = "When was alice born?"
+    # Bob and Alice are separate card headings on one shared directory page: Bob's year is not Alice's.
+    for res in (_directory_res(["People directory", "Bob", "Alice"], primary="People directory"),
+                _directory_res(["Bob", "Alice"], primary=""),
+                _directory_res(["Bob", "Alice"]),
+                _directory_res(["Alice", "Bob"])):
+        why = sg.shape_target_refusal(task_text, res, hit, {"person": "alice"})
+        assert why and "does not reflect current slot" in why
+    # The single primary heading is identity.
+    res = _directory_res(["Alice"], primary="Alice")
+    assert sg.shape_target_refusal(task_text, res, hit, {"person": "alice"}) is None
+
+
+def test_primary_heading_reader_rule():
+    from atlas import compiled
+    assert compiled.primary_heading(compiled.parse("<h1>Alice</h1><h2>Bob</h2><h2>Carol</h2>")) == "Alice"
+    assert compiled.primary_heading(compiled.parse("<h2>Bob</h2><h2>Alice</h2>")) == ""
+    assert compiled.primary_heading(compiled.parse("<h1>Bob</h1><h1>Alice</h1>")) == ""
+    assert compiled.primary_heading(compiled.parse("<h2>Alice</h2><h3>Born</h3>")) == "Alice"
+
+
+def test_shared_directory_exact_replay_never_returns_a_sibling_cards_value_zero_call(monkeypatch, tmp_path):
+    site = _solver_world(monkeypatch, tmp_path)
+    key = _save_alice_shape(tmp_path, site)
+    _index_alice_exact(site, key)
+    monkeypatch.setattr(sg, "execute", lambda *a, **k: _directory_res(["Bob", "Alice"], primary=""))
+
+    def call(model, system, user, **kw):
+        if system == sg.VERIFIER:
+            payload = {"verdict": "fail", "answer_span": "", "reason": "not alice", "next": ""}
+        else:
+            payload = {"shape": "when was {person} born?", "params": {"person": "alice"},
+                       "code": "def run(page, params):\n    return None"}
+        return {"json": payload, "text": json.dumps(payload), "usd": 0.0, "latency_s": 0.0}
+
+    monkeypatch.setattr(sg.llm, "call", call)
+    task = {"id": "alice-dir", "site": site, "start_url": f"{PEOPLE}/people", "task": "When was alice born?"}
+    out = sg.solve_script(task, "model", reuse=True, legacy=False)
+    assert not (out.get("verified") and out.get("answer") == "1950")
+    assert out.get("reuse") != "exact"
+    assert any("exact replay refused" in e for e in out["errors"])
+
+
+SHOP = "https://shop.test"
+
+
+def _price_hit():
+    return {"key": "price1", "slots": {"price": "£20"}, "fixed": {},
+            "answer_sig": {"_final_url": f"{SHOP}/books?max=20", "fix": {}}}
+
+
+def _price_res(url, title="Books"):
+    return {"answer": "7", "error": None, "final_url": url, "final_title": title, "final_primary_heading": title,
+            "final_text": f"{title}\n7 books", "final_links": [], "requests": []}
+
+
+def test_numeric_slot_binds_only_to_the_mapped_url_parameter():
+    task_text = "How many books cost under £50?"
+    params = {"price": "£50"}
+    # page_size=50 is not the parameter the shape maps the price slot to
+    why = sg.shape_target_refusal(task_text, _price_res(f"{SHOP}/books?max=20&page_size=50"), _price_hit(), params)
+    assert why and "does not reflect current slot" in why
+    # £50.99 in the title is a different number, and a numeric mismatch is final (no text fallback)
+    why = sg.shape_target_refusal(task_text, _price_res(f"{SHOP}/books?max=20", "Books £50.99"), _price_hit(),
+                                  params)
+    assert why and "does not reflect current slot" in why
+    # a bare 50 in the title is not the £50 slot either
+    assert sg.shape_target_refusal(task_text, _price_res(f"{SHOP}/books?max=20", "Top 50 books"), _price_hit(),
+                                   params)
+    # the mapped `max` parameter legitimately carries the unitless value
+    assert sg.shape_target_refusal(task_text, _price_res(f"{SHOP}/books?max=50&page_size=50"), _price_hit(),
+                                   params) is None
+    # an explicit compatible currency in the title is still identity
+    assert sg.shape_target_refusal(task_text, _price_res(f"{SHOP}/books", "Books under £50"), _price_hit(),
+                                   params) is None
+
+
+def test_url_slot_binding_is_case_preserving_when_the_donor_was():
+    hit = {"key": "sku", "slots": {"sku": "AB"}, "fixed": {}, "answer_sig": {"_final_url": f"{SHOP}/sku/AB"}}
+    res = _price_res(f"{SHOP}/sku/cd", title="")
+    assert sg.shape_target_refusal("Price of sku CD?", res, hit, {"sku": "CD"})
+    res["final_url"] = f"{SHOP}/sku/CD"
+    assert sg.shape_target_refusal("Price of sku CD?", res, hit, {"sku": "CD"}) is None
 
 
 def _index_alice_exact(site, key):

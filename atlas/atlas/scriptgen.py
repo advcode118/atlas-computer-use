@@ -1443,43 +1443,46 @@ def _target_variants(value) -> list[str]:
     return list(dict.fromkeys(v for v in variants if v))
 
 
-def _main_target_text(res: dict) -> str:
-    """The target-identifying text Atlas can trust: document title and heading evidence, never body/link text.
+def _primary_heading(res: dict) -> str:
+    """The page's single PRIMARY heading, or "" when the page has none or several.
 
-    The browser and HTTP readers put visible headings before the body in final_text but do not preserve their
-    count. The first non-empty line is therefore the only heading-like line that can be recovered conservatively;
-    test doubles and future readers may supply structured final_headings/headings explicitly.
+    Readers supply ``final_primary_heading`` (the only visible h1, or the only heading at the top level present).
+    Several sibling headings (cards, directory sections) are never identity: a shared page listing Bob and Alice
+    as separate headings would otherwise bind either name to whichever value the script read. Test doubles that
+    give only a structured heading list count it only when it holds exactly one heading; readers that give no
+    structured headings fall back to the first text line (headings are emitted first).
     """
-    parts = []
-    for key in ("final_title", "main_heading", "final_heading"):
-        value = str(res.get(key) or "").strip()
+    if "final_primary_heading" in res:
+        return " ".join(str(res.get("final_primary_heading") or "").split())
+    for key in ("main_heading", "final_heading"):
+        value = " ".join(str(res.get(key) or "").split())
         if value:
-            parts.append(value)
+            return value
     headings = res.get("final_headings") if res.get("final_headings") is not None else res.get("headings")
     if isinstance(headings, (list, tuple)):
-        parts.extend(str(h).strip() for h in headings[:24] if str(h).strip())
-    first_line = next((line.strip() for line in str(res.get("final_text") or "").splitlines() if line.strip()), "")
-    if first_line:
-        parts.append(first_line)
+        items = list(dict.fromkeys(" ".join(str(h).split()) for h in headings if str(h).strip()))
+        return items[0] if len(items) == 1 else ""
+    return next((line.strip() for line in str(res.get("final_text") or "").splitlines() if line.strip()), "")
+
+
+def _main_target_text(res: dict) -> str:
+    """The target-identifying text Atlas can trust: the document title and the single primary heading only."""
+    parts = []
+    title = res.get("final_title")
+    title = " ".join(title.split()) if isinstance(title, str) else ""
+    if title:
+        parts.append(title)
+    heading = _primary_heading(res)
+    if heading:
+        parts.append(heading)
     return "\n".join(dict.fromkeys(parts))
 
 
-def _final_url_identity_text(url) -> str:
-    """Path/query/fragment evidence from the final URL; never its shared scheme or host."""
-    text = str(url or "")
-    if not text:
+def _record_answer_identity_text(answer) -> str:
+    """String fields of a list-of-records answer. A scalar or single dict answer is never its own identity:
+    a script can echo the requested slot value into a dict next to another entity's value."""
+    if not isinstance(answer, (list, tuple)):
         return ""
-    try:
-        parsed = urllib.parse.urlparse(text)
-    except (TypeError, ValueError):
-        parsed = urllib.parse.urlparse("")
-    if parsed.scheme and parsed.netloc:
-        text = "\n".join(part for part in (parsed.path, parsed.query, parsed.fragment) if part)
-    return urllib.parse.unquote_plus(text)
-
-
-def _structured_answer_identity_text(answer) -> str:
-    """String values in the record/field structure the answer was read from (never a bare scalar answer)."""
     parts = []
 
     def walk(node, *, nested=False):
@@ -1498,52 +1501,108 @@ def _structured_answer_identity_text(answer) -> str:
     return "\n".join(dict.fromkeys(parts))
 
 
-def _numeric_target_reflected(value, text: str) -> bool:
-    """Complete-number target evidence in a URL/query/title.
-
-    Encoded forms often omit a currency unit (`max=50` for slot `£50`), so unitless evidence may support a
-    currency slot here. Explicit incompatible currency evidence never does; this affects only target identity,
-    never answer grounding.
-    """
-    wanted = contract._parse_numeric_value(str(value))
-    if wanted is None:
-        return False
+def _numeric_text_reflected(wanted, text: str) -> bool:
+    """A complete numeric token in title/heading text with the same value and unit: `£50` needs a compatible
+    currency token (never a bare `50` or `£50.99`), and a unitless slot needs a unitless token."""
     for got, _start, _end in contract._iter_numeric_tokens(text):
         if got.value != wanted.value:
             continue
-        if wanted.currency is None and got.currency is not None:
-            continue
-        if (wanted.currency is not None and got.currency is not None
-                and not contract._currency_compatible(wanted.currency, got.currency)):
-            continue
-        return True
+        if wanted.currency is None:
+            if got.currency is None:
+                return True
+        elif contract._currency_compatible(wanted.currency, got.currency):
+            return True
     return False
 
 
 def _target_text_reflected(value, text: str) -> bool:
-    if _numeric_target_reflected(value, text):
-        return True
+    """Title/heading/record evidence. A numeric slot is compared numerically only: a numeric mismatch is final."""
+    wanted = contract._parse_numeric_value(str(value))
+    if wanted is not None:
+        return _numeric_text_reflected(wanted, text)
     return any(_word_bounded_search(text, needle) for needle in _target_variants(value))
 
 
-def _target_reflected(value, res: dict) -> bool:
-    """The current slot value must be visible in final-URL identity evidence, the main title/heading,
-    or the structured record/field the answer was read from.
+def _url_components(url) -> list[tuple[tuple, str]]:
+    """((kind, position), raw value) for each path segment, query parameter and the fragment of an absolute URL.
+    Values are percent-decoded but case-preserved; the shared scheme and host are never components."""
+    try:
+        parsed = urllib.parse.urlparse(str(url or ""))
+    except (TypeError, ValueError):
+        return []
+    if not (parsed.scheme and parsed.netloc):
+        return []
+    out = []
+    for i, seg in enumerate(s for s in parsed.path.split("/") if s):
+        out.append((("path", i), urllib.parse.unquote(seg)))
+    seen: dict = {}
+    for k, v in urllib.parse.parse_qsl(parsed.query, keep_blank_values=True):
+        n = seen[k] = seen.get(k, -1) + 1
+        out.append((("query", k, n), v))
+    if parsed.fragment:
+        out.append((("fragment",), urllib.parse.unquote(parsed.fragment)))
+    return out
 
-    Body text, link rows, network JSON and a bare scalar answer are deliberately not evidence here: a sidebar
-    link or a copied wrong answer otherwise makes a donor page look like the requested target. A shared host
-    or directory/listing URL alone is not identity either; only the path, query and fragment are considered.
+
+def _url_value_match(value, component: str) -> str | None:
+    """How a slot value matches one WHOLE URL component: "exact" (case-preserved), "folded" (slug/case variant
+    of a text value) or None. Numeric values compare numerically only; a unitless component may carry a currency
+    slot (`max=50` for `£50`) because the caller has already bound this component to the slot."""
+    comp = " ".join(str(component or "").split())
+    if not comp:
+        return None
+    wanted = contract._parse_numeric_value(str(value))
+    if wanted is not None:
+        got = contract._parse_numeric_value(comp)
+        if got is None or got.value != wanted.value:
+            return None
+        if got.currency is not None and not contract._currency_compatible(wanted.currency, got.currency):
+            return None
+        return "exact"
+    variants = _target_variants(value)
+    if comp in variants:
+        return "exact"
+    if comp.casefold() in {v.casefold() for v in variants}:
+        return "folded"
+    return None
+
+
+def _url_slot_bindings(donor_value, donor_url) -> dict:
+    """{component position: match mode} where the donor's final URL carries the donor slot value."""
+    return {pos: mode for pos, raw in _url_components(donor_url)
+            if (mode := _url_value_match(donor_value, raw))}
+
+
+def _url_slot_reflected(value, url, bindings: dict) -> bool:
+    """The current value sits at EVERY URL position the shape maps to this slot (same case when the donor's was
+    case-exact). With no mapped position the URL is not identity evidence: `page_size=50` never proves `£50`."""
+    if not bindings:
+        return False
+    current = dict(_url_components(url))
+    for pos, mode in bindings.items():
+        got = _url_value_match(value, current.get(pos, ""))
+        if got is None or (mode == "exact" and got != "exact"):
+            return False
+    return True
+
+
+def _target_reflected(value, res: dict, bindings: dict | None = None) -> bool:
+    """The current slot value must be at the final-URL position mapped to the slot, in the document title or
+    single primary heading, or in a list-of-records answer.
+
+    Body text, secondary/sibling headings, link rows, network JSON and a scalar or dict answer are deliberately
+    not evidence here: a sidebar link, a second card heading or an echoed slot value otherwise makes a donor
+    page look like the requested target.
     """
-    haystack = "\n".join([
-        _final_url_identity_text(res.get("final_url")),
-        _main_target_text(res),
-        _structured_answer_identity_text(res.get("answer")),
-    ])
+    if _url_slot_reflected(value, res.get("final_url"), bindings or {}):
+        return True
+    haystack = "\n".join([_main_target_text(res), _record_answer_identity_text(res.get("answer"))])
     return _target_text_reflected(value, haystack)
 
 
 def _url_target_reflected(value, url) -> bool:
-    return _target_text_reflected(value, _final_url_identity_text(url))
+    """Whether a URL carries this value as a whole path segment, query value or fragment."""
+    return bool(_url_slot_bindings(value, url))
 
 
 def shape_target_refusal(task_text: str, res: dict, hit: dict, params: dict,
@@ -1554,6 +1613,9 @@ def shape_target_refusal(task_text: str, res: dict, hit: dict, params: dict,
     and correct answer form say nothing about which entity the replay actually read.
     """
     slots = hit.get("slots") or {}
+    donor_final = (hit.get("answer_sig") or {}).get("_final_url")
+    # An indexed exact binding's own signature pairs with ITS params; a shape signature pairs with the slots.
+    url_donor = (hit.get("params") or {}) if hit.get("task_answer_sig") else slots
     required = []
     changed = []
     for key, donor in slots.items():
@@ -1568,10 +1630,10 @@ def shape_target_refusal(task_text: str, res: dict, hit: dict, params: dict,
                 return f"shape slot {key!r} value {str(current)[:80]!r} is not in the current task text"
             changed.append((key, donor, current))
     for key, _donor, current in required:
-        if not _target_reflected(current, res):
+        bindings = _url_slot_bindings(url_donor.get(key, _donor), donor_final) if donor_final else {}
+        if not _target_reflected(current, res, bindings):
             return (f"shape run does not reflect current slot {key!r} value {str(current)[:80]!r} "
-                    "in its final URL, main title/heading, or answer record")
-    donor_final = (hit.get("answer_sig") or {}).get("_final_url")
+                    "in its mapped final URL position, title, primary heading, or answer records")
     if changed and _same_url_value(res.get("final_url"), donor_final):
         # Equality is donor evidence only when the donor URL itself encoded a changed donor slot. Shared
         # endpoints (the same search/detail URL for every value) may legitimately be reused when the trusted
