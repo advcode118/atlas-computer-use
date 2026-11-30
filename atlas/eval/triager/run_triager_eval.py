@@ -1590,9 +1590,9 @@ def validate_resume_metadata(actual: dict[str, Any] | None, expected: dict[str, 
         mismatches = [key for key in keys if actual_identity.get(key) != expected_identity.get(key)]
         detail = ", ".join(mismatches) or "unknown"
         raise RuntimeError(f"refusing to resume {path}: run metadata mismatch for {detail}")
-    # A resume may append later units, but it may not reorder or replace work already run:
-    # earlier leaves can have changed the reused per-model store that later rows depend on.
-    if not isinstance(actual_units, list) or not isinstance(expected_units, list) or actual_units != expected_units[:len(actual_units)]:
+    # A resume must reproduce exactly the selection that was journalled before dispatch.  Extending it
+    # after an interruption would mix rows planned under two different selections on one reused store.
+    if not isinstance(actual_units, list) or not isinstance(expected_units, list) or actual_units != expected_units:
         raise RuntimeError(f"refusing to resume {path}: run metadata mismatch for selected_units")
 
 

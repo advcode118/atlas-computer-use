@@ -276,6 +276,52 @@ def _field_keys_in_value(value: Any) -> set[str]:
     return out
 
 
+def _coverage_record_subject(row: dict[str, Any], index: int) -> str:
+    """Best structural subject label for one record; the row position is the fallback."""
+    for key in ("id", "name", "title", "label", "item", "slug", "upc", "sku"):
+        value = row.get(key)
+        if isinstance(value, (str, int, float)) and not isinstance(value, bool) and str(value):
+            return f"{key}:{value}"
+    return f"#{index}"
+
+
+def _coverage_field_entries(value: Any) -> dict[str, set[tuple[str, str]]]:
+    """Direct output-field coverage as ``field -> {(subject, canonical value)}``.
+
+    Only top-level object fields, explicit target/result record fields, and direct fields of records
+    count as the requested fact.  Nested contexts such as ``related.price`` describe another subject
+    and are deliberately not unwrapped into coverage for top-level ``price``.
+    """
+    entries: dict[str, set[tuple[str, str]]] = {}
+
+    def add(key: Any, subject: str, field_value: Any) -> None:
+        if isinstance(field_value, (dict, list, tuple)):
+            return
+        entries.setdefault(str(key), set()).add((subject, _canonical_json(field_value)))
+
+    def add_row(row: Any, index: int, container_subject: str = "") -> None:
+        if not isinstance(row, dict):
+            return
+        subject = container_subject or _coverage_record_subject(row, index)
+        for key, child in row.items():
+            add(key, subject, child)
+
+    if isinstance(value, dict):
+        for key, child in value.items():
+            add(key, "", child)
+            key_text = str(key).casefold()
+            if isinstance(child, dict) and key_text in {"target", "subject", "result", "record"}:
+                for child_key, grandchild in child.items():
+                    add(child_key, str(key), grandchild)
+            elif isinstance(child, list) and key_text in {"records", "items", "results", "rows"}:
+                for index, row in enumerate(child):
+                    add_row(row, index)
+    elif isinstance(value, (list, tuple)):
+        for index, row in enumerate(value):
+            add_row(row, index)
+    return entries
+
+
 def _required_key_hits(required: list[str], *candidate_keys: Any) -> set[str]:
     """Exact required-key coverage after punctuation/case normalization."""
     wanted = {_normalized_field_key(key): key for key in required}
@@ -705,11 +751,14 @@ class _ProvenanceEvaluator:
     """Conservative abstract interpretation of a compute expression over input provenance."""
 
     def __init__(self, names: dict[str, str], inputs: dict[str, Any], goal_text: str = "",
-                 input_origins: dict[str, Any] | None = None):
+                 input_origins: dict[str, Any] | None = None,
+                 label_binding: Any = None, origin_canonicalizer: Any = None):
         self.names = names
         self.inputs = inputs
         self.goal_text = goal_text or ""
         self.input_origins = input_origins or {}
+        self.label_binding = label_binding
+        self.origin_canonicalizer = origin_canonicalizer
 
     def _value(self, node: ast.AST) -> Any:
         return evaluate(ast.unparse(node), self.inputs)
@@ -804,14 +853,13 @@ class _ProvenanceEvaluator:
     def _whole_label_matches(label: str, text: str) -> list[re.Match[str]]:
         return list(re.finditer(r"(?<!\w)" + re.escape(label) + r"(?!\w)", text))
 
-    def _label_embedded_in_longer_goal_phrase(self, label: str) -> bool:
-        """Conservative proper-noun phrase boundary check.
+    def _label_has_standalone_goal_occurrence(self, label: str) -> bool:
+        """Whether ``label`` occurs as its own contestant phrase, not only inside a longer one.
 
-        Word-boundary matching alone cannot distinguish the candidate ``Alpha`` from the longer
-        candidate ``Alpha Prime``. Treat an immediately adjacent capitalized/numeric non-function
-        word as part of one continuous phrase; ordinary lowercase surrounding prose and choice
-        verbs are not. Quoted exact occurrences remain exact even when followed by words such as
-        "category" in the surrounding sentence.
+        Word-boundary matching alone cannot distinguish candidate ``Alpha`` from the longer candidate
+        ``Alpha Prime``.  An occurrence adjacent to a capitalized/numeric non-function word is part of
+        that longer phrase.  A separate unembedded occurrence is still valid, which is what makes a
+        genuine ``Tea`` / ``Black Tea`` comparison legitimate.
         """
         stopwords = {
             "a", "an", "and", "are", "as", "between", "both", "by", "choose", "compare",
@@ -821,21 +869,21 @@ class _ProvenanceEvaluator:
         exact_quote_spans: list[tuple[int, int]] = []
         for quoted in re.finditer(r"(['\"])(.*?)\1", self.goal_text, flags=re.S):
             inner = quoted.group(2)
-            if " ".join(inner.split()).casefold() == label.casefold():
+            if " ".join(inner.split()) == label:
                 exact_quote_spans.append((quoted.start(2), quoted.end(2)))
-            elif self._whole_label_matches(label, inner):
-                return True
         for match in self._whole_label_matches(label, self.goal_text):
-            exactly_quoted = any(start <= match.start() and match.end() <= end for start, end in exact_quote_spans)
-            if exactly_quoted:
-                continue
+            if any(start <= match.start() and match.end() <= end for start, end in exact_quote_spans):
+                return True
             before = self.goal_text[:match.start()]
             after = self.goal_text[match.end():]
+            embedded = False
             previous = re.search(r"([A-Z0-9][\w-]*)\s$", before)
             if previous and previous.group(1).casefold() not in stopwords:
-                return True
+                embedded = True
             following = re.match(r"\s+([A-Z0-9][\w-]*)(?:\W|$)", after)
             if following and following.group(1).casefold() not in stopwords:
+                embedded = True
+            if not embedded:
                 return True
         return False
 
@@ -846,29 +894,23 @@ class _ProvenanceEvaluator:
             if not isinstance(branch, ast.Constant) or not isinstance(branch.value, str) or not branch.value.strip():
                 return False
             labels.append(branch.value.strip())
-        folded = [label.casefold() for label in labels]
-        if len(set(folded)) != len(folded):
+        if len(set(labels)) != len(labels):
             return False
-        for i, label in enumerate(folded):
-            for other in folded[i + 1:]:
-                if label in other or other in label:
-                    return False
         for label in labels:
-            if not self._whole_label_matches(label, self.goal_text):
+            # Labels must occur as whole phrases with the same spelling/case as the goal.  Binding to
+            # the compared records below is what excludes partial candidates such as "Tea" for "Black Tea"
+            # when "Tea" itself is not a contestant, while still permitting a legitimate Tea/Black Tea pair.
+            if not self._label_has_standalone_goal_occurrence(label):
                 return False
-            if self._label_embedded_in_longer_goal_phrase(label):
-                return False
-        return self._valid_label_comparison(node.test)
+        return self._valid_label_comparison(node.test, labels)
 
     def _source_paths(self, node: ast.AST) -> set[str] | None:
-        """Flatten the value-aware per-path origins of one expression.
-
-        This deliberately uses the origin evaluator rather than appending attribute names to a
-        flattened container origin: a container's fields can have distinct origins, and helper
-        selection/filtering must preserve the selected element's own path.
-        """
+        """Flatten canonical value-aware per-path origins of one expression."""
         shape = _OriginEvaluator(self.input_origins, self.inputs).shape(node)
-        return _flatten_origin_shape(shape)
+        paths = _flatten_origin_shape(shape)
+        if paths is None or self.origin_canonicalizer is None:
+            return paths
+        return {self.origin_canonicalizer(path) for path in paths}
 
     @staticmethod
     def _paths_overlap(left: set[str], right: set[str]) -> bool:
@@ -878,13 +920,34 @@ class _ProvenanceEvaluator:
                     return True
         return False
 
-    def _valid_label_comparison(self, node: ast.AST) -> bool:
+    def _operand_binds_label(self, operand: ast.AST, label: str) -> bool:
+        if self.label_binding is None:
+            return False
+        paths = self._source_paths(operand)
+        if paths is None or not paths:
+            return False
+        try:
+            return bool(self.label_binding(frozenset(paths), label))
+        except Exception:  # noqa: BLE001 - label evidence fails closed
+            return False
+
+    def _valid_label_comparison(self, node: ast.AST, labels: list[str]) -> bool:
         if not isinstance(node, ast.Compare) or len(node.ops) != 1 or len(node.comparators) != 1:
+            return False
+        if not isinstance(node.ops[0], (ast.Lt, ast.LtE, ast.Gt, ast.GtE)):
             return False
         left_node = node.left
         right_node = node.comparators[0]
         try:
             if ast.unparse(left_node) == ast.unparse(right_node):
+                return False
+            left_value = self._value(left_node)
+            right_value = self._value(right_node)
+        except Exception:  # noqa: BLE001
+            return False
+        # Equality does not select a winner for either branch, even under <=/>=.
+        try:
+            if left_value == right_value:
                 return False
         except Exception:  # noqa: BLE001
             return False
@@ -896,7 +959,12 @@ class _ProvenanceEvaluator:
         right_paths = self._source_paths(right_node)
         if left_paths is None or right_paths is None or not left_paths or not right_paths:
             return False
-        return not self._paths_overlap(left_paths, right_paths)
+        if self._paths_overlap(left_paths, right_paths):
+            return False
+        # The body label belongs to the left operand and the orelse label to the right operand:
+        # whichever way the comparison evaluates, the taken label is the operand selected by that operator.
+        return (self._operand_binds_label(left_node, labels[0])
+                and self._operand_binds_label(right_node, labels[1]))
 
     def _binop_shape(self, node: ast.BinOp) -> Any:
         """Arithmetic derives; sequence concatenation keeps each element's own provenance.
@@ -1306,6 +1374,7 @@ class TriagerEngine:
         self._leaf_evidence_fingerprints: set[str] = set()
         self._verified_leaf_urls: set[str] = set()
         self._required_leaf_coverage: dict[str, set[str]] = {}
+        self._required_leaf_values: dict[str, set[str]] = {}
         self._successful_mappings: set[tuple[str, Any]] = set()
         self._no_progress_streak = 0
         self._action_failure_counts: dict[str, int] = {}
@@ -1757,6 +1826,10 @@ class TriagerEngine:
                         "task_kind": "extract_value",
                         "effect_class": "read_only",
                     }
+                    if parsed.auth_state:
+                        # The auth-qualified action_id alone is not enough: call_action validates that
+                        # its explicit auth_state agrees with that key before execution.
+                        converted["auth_state"] = parsed.auth_state
                     if payload.get("depends_on"):
                         converted["depends_on"] = list(payload.get("depends_on") or [])
                     payload = converted
@@ -2342,7 +2415,7 @@ class TriagerEngine:
         required = required_output_keys(self._goal_text)
         if not required:
             return set()
-        candidates = _field_keys_in_value(output) | self._declared_schema_keys(spec.output_schema)
+        candidates = set(_coverage_field_entries(output)) | self._declared_schema_keys(spec.output_schema)
         return _required_key_hits(required, candidates)
 
     def _record_covers_required_key(self, action_id: str, rec: dict[str, Any], key: str) -> bool:
@@ -2357,7 +2430,7 @@ class TriagerEngine:
                 return True
         else:
             return False
-        return key in _required_key_hits([key], _field_keys_in_value(rec.get("output")))
+        return key in _required_key_hits([key], set(_coverage_field_entries(rec.get("output"))))
 
     def _covered_required_output_keys(self, required: list[str] | None = None) -> set[str]:
         required = required if required is not None else required_output_keys(self._goal_text)
@@ -2983,14 +3056,39 @@ class TriagerEngine:
                 allow_mutation_retry=False,
             )
             # Engine-side approval accounting can stop later leaves, but cannot interrupt work already
-            # inside one leaf. Pass the remaining operation allowance as leaf metadata for the leaf
-            # contract/runtime to enforce in a follow-up; contract.StepSpec has no declared field yet.
+            # inside one leaf. The contractual leaf handoff is the declared StepSpec field
+            # ``spec.max_external_operations``; leaf-side enforcement is owned by the leaf runtime.
             spec.max_external_operations = (
                 max(0, int(self._commit_approvals_remaining)) if spec.effect_class == "external_commit" else 0
             )
             return spec, None
         except (ResolutionError, ValueError, TypeError) as e:
             return None, str(e)
+
+    @staticmethod
+    def _create_action_binding_snapshot(store_key: str, spec: StepSpec, params: dict[str, str]) -> set[str]:
+        """Exact indexed-binding identities for this create, independent of the bounded action catalog.
+
+        Identity is shape + exact task + output-contract key + exact params.  Verification timestamps,
+        answer-signature details and catalog ranking are deliberately not part of it, so an upsert of a
+        pre-existing binding is not mistaken for creation merely because that shape was outside the
+        planner-facing top-N catalog.
+        """
+        contract_key = output_contract_key(spec)
+        wanted_params = {str(k): str(v) for k, v in (params or {}).items()}
+        try:
+            rows = actions_api.shape_bindings(store_key)
+        except Exception:  # noqa: BLE001 - absence of a readable registry is treated as no prior binding
+            rows = []
+        out = set()
+        for row in rows:
+            row_params = row.get("params") if isinstance(row.get("params"), dict) else {}
+            normalized = {str(k): str(v) for k, v in row_params.items()}
+            if (str(row.get("task_key") or "") == spec.task
+                    and str(row.get("contract_key") or "") == contract_key
+                    and normalized == wanted_params):
+                out.add(_canonical_json([row.get("shape_key"), row.get("task_key"), contract_key, normalized]))
+        return out
 
     def _execute_prepared_run(self, action: TriagerAction, spec: StepSpec, tracker: BudgetTracker) -> None:
         if not self._admit_run(action, spec, tracker):
@@ -3003,15 +3101,9 @@ class TriagerEngine:
                 }
             except Exception:  # noqa: BLE001 - absence of a readable registry is treated as no prior actions
                 self._create_action_prior_ids[action.id] = set()
-            try:
-                contract_key_before = output_contract_key(spec)
-                self._create_action_prior_bindings[action.id] = {
-                    _canonical_json(row) for row in actions_api.shape_bindings(store_key)
-                    if str(row.get("task_key") or "") == spec.task
-                    and str(row.get("contract_key") or "") == contract_key_before
-                }
-            except Exception:  # noqa: BLE001 - absence of a readable registry is treated as no prior binding
-                self._create_action_prior_bindings[action.id] = set()
+            self._create_action_prior_bindings[action.id] = self._create_action_binding_snapshot(
+                store_key, spec, self._create_action_params.get(action.id) or {}
+            )
             try:
                 mapped, map_info = self.registry.ensure_map(store_key, spec.start_url, stale=False)
             except Exception as e:  # noqa: BLE001 - mapping is an external boundary
@@ -3178,7 +3270,73 @@ class TriagerEngine:
         return bool(remaining) or not self._planner_batch_has_terminal
 
     @staticmethod
-    def _param_value_reflected(value: str, receipt: ExecutionReceipt) -> bool:
+    def _leaf_identity_evidence(param: str, value: str, receipt: ExecutionReceipt) -> bool | None:
+        """Verified leaf target-binding evidence for one changed param, or None when absent.
+
+        The leaf-owned contract is ``receipt.evidence["identity_bound"]``: a bool applying to every
+        target parameter, or a mapping keyed by parameter name/value.  ``target_evidence`` and
+        ``target_identity`` are accepted as detail-carrying spellings of the same leaf assertion.
+        An explicit false/empty entry is negative evidence, not an invitation to fall back.
+        """
+        evidence = receipt.evidence if isinstance(receipt.evidence, dict) else {}
+        present = [key for key in ("identity_bound", "target_evidence", "target_identity") if key in evidence]
+        if not present:
+            return None
+
+        def scalar_matches(entry: Any) -> bool:
+            if isinstance(entry, bool):
+                return entry
+            if entry is None:
+                return False
+            if isinstance(entry, (str, int, float)):
+                return str(entry).casefold() == str(value).casefold()
+            return bool(entry)
+
+        for key in present:
+            entry = evidence.get(key)
+            if isinstance(entry, dict):
+                if param in entry:
+                    return scalar_matches(entry[param])
+                if str(value) in entry:
+                    return scalar_matches(entry[str(value)])
+                named = entry.get("param", entry.get("name", entry.get("param_name")))
+                if named is not None and str(named) != param:
+                    return False
+                target = entry.get("value", entry.get("target", entry.get("param_value")))
+                if target is not None and not scalar_matches(target):
+                    return False
+                for marker in ("bound", "ok", "passed", "verified"):
+                    if marker in entry:
+                        return bool(entry[marker])
+                if target is not None:
+                    return True
+                return bool(entry)
+            if isinstance(entry, list):
+                matching = []
+                for item in entry:
+                    if not isinstance(item, dict):
+                        matching.append(item)
+                        continue
+                    named = item.get("param", item.get("name", item.get("param_name")))
+                    if named is not None and str(named) != param:
+                        continue
+                    target = item.get("value", item.get("target", item.get("param_value")))
+                    if target is not None and str(target).casefold() != str(value).casefold():
+                        continue
+                    matching.append(item)
+                if matching:
+                    return all(scalar_matches(item.get("bound", item.get("ok", item)))
+                               if isinstance(item, dict) else scalar_matches(item)
+                               for item in matching)
+                return False
+            return scalar_matches(entry)
+        return None
+
+    @classmethod
+    def _param_value_reflected(cls, value: str, receipt: ExecutionReceipt, param: str = "") -> bool:
+        evidence_verdict = cls._leaf_identity_evidence(param, value, receipt)
+        if evidence_verdict is not None:
+            return evidence_verdict
         forms = {str(spelling) for _form, spelling in actions_api._url_form_pairs(value)}
         forms.add(str(value))
         url = (receipt.final_url or "").casefold()
@@ -3192,7 +3350,7 @@ class TriagerEngine:
         if action.type != "call_action" or not receipt.ok:
             return
         changed = self._call_action_changed_params.get(action.id) or {}
-        missing = [name for name, value in changed.items() if not self._param_value_reflected(value, receipt)]
+        missing = [name for name, value in changed.items() if not self._param_value_reflected(value, receipt, name)]
         if not missing:
             return
         receipt.status = "failed"
@@ -3266,20 +3424,13 @@ class TriagerEngine:
                         and str(shape.get("example_task") or "").strip() == spec.task):
                     created_sig = actions_api.signature_from_shape(store_key, shape, bindings=contract_bindings)
                 if created_sig is not None:
-                    # An action is created in this run only when its id is new or the exact
-                    # contract-matching binding row appeared after the pre-dispatch snapshot. Wall-clock
-                    # second timestamps are deliberately not evidence: creation and the run can share one second.
-                    matching = [row for row in contract_bindings if str(row.get("shape_key") or "") == shape_key]
-                    prior_ids = self._create_action_prior_ids.get(action.id, set())
+                    # Creation is exactly the appearance of this contract+params binding after the
+                    # pre-dispatch snapshot.  Catalog rank/id visibility is not evidence: a shape outside
+                    # the bounded planner catalog still exists and must not be counted as newly created.
                     prior_bindings = self._create_action_prior_bindings.get(action.id, set())
-                    current_binding_keys = {
-                        _canonical_json(row) for row in matching
-                        if str(row.get("task_key") or "") == spec.task
-                        and str(row.get("contract_key") or "") == contract_key
-                    }
+                    current_binding_keys = self._create_action_binding_snapshot(store_key, spec, declared)
                     binding_created = bool(current_binding_keys - prior_bindings)
-                    fresh = str(created_sig.get("action_id") or "") not in prior_ids or binding_created
-                    if not fresh:
+                    if not binding_created:
                         created_sig = None
             except Exception:  # noqa: BLE001 - the verified receipt remains first-class evidence
                 created_sig = None
@@ -3387,14 +3538,28 @@ class TriagerEngine:
         required_hits = self._leaf_required_key_hits(spec, receipt.output) if receipt.verified else set()
         already_covered = self._covered_required_output_keys(required)
         new_required = required_hits - already_covered
+        entries = _coverage_field_entries(receipt.output)
+        observed_values: dict[str, set[str]] = {key: set() for key in required_hits}
+        wanted = {_normalized_field_key(key): key for key in required_hits}
+        for field, subject_values in entries.items():
+            required_key = wanted.get(_normalized_field_key(field))
+            if required_key is not None:
+                observed_values[required_key].update(value for _subject, value in subject_values)
+        new_operand_values = {
+            key: values - self._required_leaf_values.get(key, set())
+            for key, values in observed_values.items()
+        }
+        has_new_operand_value = any(new_operand_values.values())
         already_verified_url = url in self._verified_leaf_urls
         if receipt.verified:
             self._verified_leaf_urls.add(url)
             if required_hits:
                 self._required_leaf_coverage[spec.id] = set(required_hits)
+                for key, values in observed_values.items():
+                    self._required_leaf_values.setdefault(key, set()).update(values)
 
         self._leaf_evidence_fingerprints.add(key)
-        if receipt.verified and required and already_verified_url and not new_required:
+        if receipt.verified and required and already_verified_url and not new_required and not has_new_operand_value:
             return False
         return True
 
@@ -3673,7 +3838,7 @@ class TriagerEngine:
             reason = "finish refused: no successful verified leaf receipt grounds the answer"
             self._record_simple_trace(action, "failed", error=reason)
             return self._make_result(status="abstained", result=None, reason=reason)
-        provenance, bad_paths = self._provenance_detail(action.result)
+        provenance, bad_paths = self._provenance_detail(action.result, finish_sources=set(action.sources))
         if provenance != "grounded":
             detail = ", ".join(bad_paths[:6]) or "$"
             reason = ("finish refused: final result contains literal or ungrounded values at " + detail +
@@ -3713,6 +3878,11 @@ class TriagerEngine:
             return _shape_grounded(_shape_at(rec["provenance"], path))
         if rec.get("grounded") is not True:
             return False
+        try:
+            if self._resolve_reference(token) is None:
+                return False
+        except ResolutionError:
+            return False
         if not path:
             return True
         first = path[0]
@@ -3746,32 +3916,109 @@ class TriagerEngine:
         tokens = {part for part in re.split(r"[^a-z0-9]+", final.casefold()) if part}
         return bool(tokens & {"found", "exists", "present"})
 
-    def _verified_absence_evidence(self) -> bool:
-        """A verified empty record extraction or explicit not-found receipt shows absence."""
-        for receipt in self.receipts:
-            if receipt.get("ok") is not True or receipt.get("verified") is not True:
-                continue
-            output = receipt.get("output")
-            if isinstance(output, list) and not output:
+    @staticmethod
+    def _verified_absence_output(output: Any, status: str = "") -> bool:
+        """A verified empty extraction or explicit not-found receipt shows absence for its query."""
+        normalized_status = str(status or "").strip().casefold().replace("_", " ")
+        if normalized_status in {"not found", "absent"}:
+            return True
+        if isinstance(output, list) and not output:
+            return True
+        if isinstance(output, dict):
+            output_status = str(output.get("status") or "").strip().casefold().replace("_", " ")
+            if output_status in {"not found", "absent"}:
                 return True
-            status = str(receipt.get("status") or "").strip().casefold().replace("_", " ")
-            if status in {"not found", "absent"}:
+            if output.get("found") is False or output.get("exists") is False:
                 return True
-            if isinstance(output, dict):
-                output_status = str(output.get("status") or "").strip().casefold().replace("_", " ")
-                if output_status in {"not found", "absent"}:
+            for key in ("records", "items", "results"):
+                if isinstance(output.get(key), list) and not output[key]:
                     return True
-                if output.get("found") is False or output.get("exists") is False:
-                    return True
-                for key in ("records", "items", "results"):
-                    if isinstance(output.get(key), list) and not output[key]:
-                        return True
         return False
 
-    def _literal_false_allowed(self, path: str) -> bool:
-        return self._false_flag_key(path) and self._verified_absence_evidence()
+    def _cited_leaf_evidence(self, sources: frozenset[str] | set[str] | None) -> list[tuple[dict[str, Any], dict[str, Any]]]:
+        """(leaf action, public receipt) pairs explicitly cited by finish."""
+        if not sources:
+            return []
+        out = []
+        for trace in self.traces:
+            if trace.action_id not in sources or not isinstance(trace.action, dict):
+                continue
+            if trace.action.get("type") not in {"run_step", "call_action", "create_action"}:
+                continue
+            receipt = trace.receipt if isinstance(trace.receipt, dict) else {"output": trace.output}
+            if receipt.get("ok") is True and receipt.get("verified") is True:
+                out.append((trace.action, receipt))
+        return out
 
-    def _provenance_detail(self, value: Any, path: str = "$") -> tuple[str, list[str]]:
+    @staticmethod
+    def _target_text_matches(target: str, text: str) -> bool:
+        if re.search(r"(?<!\w)" + re.escape(target) + r"(?!\w)", text):
+            return True
+        parts = re.findall(r"[a-z0-9]+", target.casefold())
+        if not parts:
+            return False
+        needle = "-".join(parts)
+        haystack = "-".join(re.findall(r"[a-z0-9]+", text.casefold()))
+        return bool(needle and re.search(r"(?<![a-z0-9])" + re.escape(needle) + r"(?![a-z0-9])", haystack))
+
+    def _finish_target_phrases(self, cited: list[tuple[dict[str, Any], dict[str, Any]]]) -> set[str]:
+        """Identity phrases grounded in cited positive receipts, plus explicit goal noun phrases."""
+        targets: set[str] = set()
+        for _action, receipt in cited:
+            output = receipt.get("output")
+            records = output if isinstance(output, list) else [output]
+            if isinstance(output, dict):
+                for key in ("target", "subject", "result", "record"):
+                    if isinstance(output.get(key), dict):
+                        records.append(output[key])
+            for record in records:
+                if isinstance(record, dict):
+                    targets.update(str(v) for v in self._identity_texts(record) if isinstance(v, str) and v)
+        for quoted in re.findall(r"(['\"])(.*?)\1", self._goal_text):
+            if quoted.strip():
+                targets.add(quoted.strip())
+        for phrase in re.findall(r"\b[A-Z][\w-]*(?:\s+[A-Z][\w-]*)*\b", self._goal_text):
+            if phrase.strip() and phrase.strip().casefold() not in {"json", "url"}:
+                targets.add(phrase.strip())
+        return targets
+
+    def _target_specific_absence_evidence(self, sources: frozenset[str] | set[str] | None) -> bool:
+        cited = self._cited_leaf_evidence(sources)
+        targets = set(self._finish_target_phrases(cited))
+        stopwords = {
+            "a", "an", "and", "are", "as", "at", "be", "bool", "by", "does", "do", "exist", "exists",
+            "find", "for", "from", "in", "is", "it", "json", "keys", "of", "on", "or", "return", "the", "to",
+            "what", "which", "with",
+        }
+        targets.update(token for token in re.findall(r"[a-z][a-z0-9-]+", self._goal_text.casefold())
+                       if token not in stopwords and len(token) >= 3)
+        if not targets:
+            return False
+        for action, receipt in cited:
+            if not self._verified_absence_output(receipt.get("output"), str(receipt.get("status") or "")):
+                continue
+            context = " ".join(str(x or "") for x in (action.get("task"), action.get("start_url"), receipt.get("final_url")))
+            if any(self._target_text_matches(target, context) for target in targets):
+                return True
+        return False
+
+    def _literal_false_allowed(self, path: str, sources: frozenset[str] | set[str] | None = None) -> bool:
+        return self._false_flag_key(path) and self._target_specific_absence_evidence(sources)
+
+    def _literal_null_allowed(self, path: str, sources: frozenset[str] | set[str] | None = None) -> bool:
+        """Null is not a claim; it must never contradict a cited grounded value for the same field."""
+        final = path.rsplit(".", 1)[-1].split("[", 1)[0]
+        wanted = _normalized_field_key(final)
+        for _action, receipt in self._cited_leaf_evidence(sources):
+            for field, subject_values in _coverage_field_entries(receipt.get("output")).items():
+                if _normalized_field_key(field) != wanted:
+                    continue
+                if any(value != "null" for _subject, value in subject_values):
+                    return False
+        return True
+
+    def _provenance_detail(self, value: Any, path: str = "$",
+                           finish_sources: frozenset[str] | set[str] | None = None) -> tuple[str, list[str]]:
         """Classify a planner JSON value as grounded, constant, mixed, or unsupported.
 
         Only structural references count. A copied literal is never provenance, even if it happens
@@ -3788,7 +4035,7 @@ class TriagerEngine:
             kinds: list[str] = []
             bad: list[str] = []
             for key, child in value.items():
-                kind, child_bad = self._provenance_detail(child, f"{path}.{key}")
+                kind, child_bad = self._provenance_detail(child, f"{path}.{key}", finish_sources)
                 kinds.append(kind)
                 bad.extend(child_bad)
         elif isinstance(value, (list, tuple)):
@@ -3797,14 +4044,14 @@ class TriagerEngine:
             kinds = []
             bad = []
             for i, child in enumerate(value):
-                kind, child_bad = self._provenance_detail(child, f"{path}[{i}]")
+                kind, child_bad = self._provenance_detail(child, f"{path}[{i}]", finish_sources)
                 kinds.append(kind)
                 bad.extend(child_bad)
         else:
-            if value is None:
-                # Null is the absence of a factual claim (unknown/not present), not invented evidence.
+            if value is None and self._literal_null_allowed(path, finish_sources):
+                # Null is the absence of a factual claim, but only when it does not contradict cited evidence.
                 return "grounded", []
-            if value is False and self._literal_false_allowed(path):
+            if value is False and self._literal_false_allowed(path, finish_sources):
                 return "grounded", []
             return "constant", [path]
 
@@ -3900,6 +4147,119 @@ class TriagerEngine:
     def _expression_origin_shape(self, node: ast.AST, origins: dict[str, Any], inputs: dict[str, Any]) -> Any:
         return _OriginEvaluator(origins, inputs).shape(node)
 
+    def _canonical_origin_path(self, path: str) -> str:
+        """Resolve negative list indices in one receipt-origin path to absolute positions."""
+        parts = str(path).split(".")
+        if not parts or not parts[0]:
+            return str(path)
+        rec = self.values.get(parts[0]) or {}
+        cur = rec.get("output")
+        out = [parts[0]]
+        for part in parts[1:]:
+            if isinstance(cur, (list, tuple)):
+                try:
+                    index = int(part)
+                except (TypeError, ValueError):
+                    out.append(part)
+                    cur = None
+                    continue
+                if index < 0:
+                    index += len(cur)
+                out.append(str(index))
+                if 0 <= index < len(cur):
+                    cur = cur[index]
+                else:
+                    cur = None
+            elif isinstance(cur, dict) and part in cur:
+                out.append(part)
+                cur = cur[part]
+            else:
+                out.append(part)
+                cur = None
+        return ".".join(out)
+
+    def _origin_value_chain(self, path: str) -> tuple[list[dict[str, Any]], str] | None:
+        """Return dict ancestors and the root id for a canonical origin path."""
+        canonical = self._canonical_origin_path(path)
+        parts = canonical.split(".")
+        if not parts or not parts[0]:
+            return None
+        rec = self.values.get(parts[0]) or {}
+        cur = rec.get("output")
+        ancestors = [cur] if isinstance(cur, dict) else []
+        for part in parts[1:]:
+            if isinstance(cur, dict):
+                if part not in cur:
+                    return None
+                cur = cur[part]
+            elif isinstance(cur, (list, tuple)):
+                try:
+                    index = int(part)
+                    cur = cur[index]
+                except (TypeError, ValueError, IndexError):
+                    return None
+            else:
+                return None
+            if isinstance(cur, dict):
+                ancestors.append(cur)
+        return ancestors, parts[0]
+
+    @staticmethod
+    def _identity_texts(record: dict[str, Any]) -> set[str]:
+        """Exact direct identity/label-field spellings in one record."""
+        out = set()
+        for key in ("id", "name", "title", "label", "item", "slug", "upc", "sku", "category"):
+            value = record.get(key)
+            if isinstance(value, (str, int, float)) and not isinstance(value, bool) and str(value):
+                out.add(str(value))
+        return out
+
+    def _origin_label_bound(self, paths: frozenset[str] | set[str], label: str) -> bool:
+        """Whether every compared operand is demonstrably about ``label``.
+
+        Strong evidence is exact equality in an identity/label field of the record containing the
+        operand.  For aggregates over several rows, the label must be common to every contributing
+        record.  When rows carry no identity fields (for example a category-specific listing), fall
+        back to the single source leaf's target context: an exact whole phrase in its task or the
+        normalized target spelling in its task/URL.  That fallback still binds left/right operands to
+        distinct source leaves, so swapping the two branch labels is refused.
+        """
+        canonical_paths = {self._canonical_origin_path(path) for path in paths if isinstance(path, str) and path}
+        if not canonical_paths:
+            return False
+        per_path_labels: list[set[str]] = []
+        roots = set()
+        for path in canonical_paths:
+            chain = self._origin_value_chain(path)
+            if chain is None:
+                return False
+            ancestors, root = chain
+            roots.add(root)
+            labels = set()
+            for record in ancestors:
+                labels.update(self._identity_texts(record))
+            per_path_labels.append(labels)
+        if per_path_labels and all(label in labels for labels in per_path_labels):
+            return True
+        if len(roots) != 1:
+            return False
+        root = next(iter(roots))
+        rec = self.values.get(root) or {}
+        trace = next((t for t in self.traces if t.action_id == root), None)
+        task = ""
+        start_url = str(rec.get("final_url") or "")
+        if trace is not None and isinstance(trace.action, dict):
+            task = str(trace.action.get("task") or "")
+            start_url = str(trace.action.get("start_url") or start_url)
+        if re.search(r"(?<!\w)" + re.escape(label) + r"(?!\w)", task):
+            return True
+        parts = re.findall(r"[a-z0-9]+", label.casefold())
+        if not parts:
+            return False
+        normalized_label = "-".join(parts)
+        haystack = "-".join(re.findall(r"[a-z0-9]+", (task + " " + start_url).casefold()))
+        return bool(normalized_label and re.search(r"(?<![a-z0-9])" + re.escape(normalized_label) + r"(?![a-z0-9])", haystack))
+
     def _compute_provenance(self, action: TriagerAction, resolved_inputs: dict[str, Any]) -> Any:
         """Per-output-path provenance of a compute result (see ``_ProvenanceEvaluator``).
 
@@ -3922,8 +4282,10 @@ class TriagerEngine:
             origins[name] = self._planner_input_origin_shape(raw_value)
         try:
             tree = ast.parse(action.expression or "", mode="eval")
-            evaluator = _ProvenanceEvaluator(names, resolved_inputs, goal_text=self._goal_text,
-                                             input_origins=origins)
+            evaluator = _ProvenanceEvaluator(
+                names, resolved_inputs, goal_text=self._goal_text, input_origins=origins,
+                label_binding=self._origin_label_bound, origin_canonicalizer=self._canonical_origin_path,
+            )
             return evaluator.shape(tree), self._expression_origin_shape(tree, origins, resolved_inputs)
         except Exception:  # noqa: BLE001 - unknown provenance fails closed
             return "U", None

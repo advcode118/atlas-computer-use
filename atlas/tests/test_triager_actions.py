@@ -5,7 +5,7 @@ from pathlib import Path
 
 import pytest
 
-from atlas import store
+from atlas import auth, store
 from atlas.contract import ExecutionReceipt
 from atlas.triager import actions_api
 from atlas.triager.engine import triage
@@ -270,34 +270,38 @@ def test_create_action_chain_is_saved_as_call_action_and_warm_plan_hits(isolated
             script = tmp_path / "created_for_replay.py"
             script.write_text("def run(page, params):\n    return params\n", encoding="utf-8")
             contract = {"task_kind": spec.task_kind, "effect_class": spec.effect_class, "start_url": spec.start_url}
-            key = store.save_shape(spec.site, "read the price for {item}", None, {"item": "chair"}, str(script),
+            site_key = auth.keyed(spec.site, spec.auth_state)
+            key = store.save_shape(site_key, "read the price for {item}", None, {"item": "chair"}, str(script),
                                    {"kind": "str"}, spec.task, step_contract=contract)
-            store.index_task(spec.site, spec.task, key, {"item": "chair"}, {"kind": "str", "_start_url": spec.start_url})
+            store.index_task(site_key, spec.task, key, {"item": "chair"}, {"kind": "str", "_start_url": spec.start_url})
         return receipt(spec, "created", calls=0.0)
 
     goal = "make a reusable price action and report its answer"
     create = {"actions": [
         {"type": "create_action", "id": "make", "site": "new.test", "start_url": "http://new.test/chair",
-         "task": "read the price for chair", "task_kind": "extract_value", "params": {"item": "chair"}},
+         "task": "read the price for chair", "task_kind": "extract_value", "params": {"item": "chair"},
+         "auth_state": "member"},
         {"type": "finish", "id": "done", "result": {"answer": "@make.output"}, "depends_on": ["make"], "sources": ["make"]},
     ]}
     from atlas.triager.engine import TriagerEngine
     from atlas.triager.models import GoalSpec
     engine = TriagerEngine(complete=planner([create]), solve_step=solve, registry=registry)
-    first = engine.run(GoalSpec(goal))
+    first = engine.run(GoalSpec(goal, granted_auth_states=["member"]))
     assert first.status == "completed", first.reason
     files = list((isolated_store / "plans").glob("*.json"))
     assert len(files) == 1
     payload = json.loads(files[0].read_text(encoding="utf-8"))
     stored = next(action for action in payload["actions"] if action["id"] == "make")
     assert stored["type"] == "call_action"
-    assert stored["action_id"].startswith("new.test:")
+    assert stored["action_id"].startswith("new.test#member:")
     assert stored["params"] == {"item": "chair"}
+    assert stored["auth_state"] == "member"
 
     def forbidden_planner(*args, **kwargs):
         raise AssertionError("warm create-action chain must replay without planner calls")
 
-    second = triage(goal, complete=forbidden_planner, solve_step=solve, registry=registry)
+    second = triage(goal, complete=forbidden_planner, solve_step=solve, registry=registry,
+                    granted_auth_states=["member"])
     assert second.status == "completed", second.reason
     assert second.result == {"answer": "created"}
     assert second.planner_calls == 0
@@ -350,3 +354,22 @@ def test_run_step_still_works(isolated_store):
     ]}
     result = triage("read", complete=planner([plan]), solve_step=lambda s, m, **kw: receipt(s, "ok"))
     assert result.status == "completed" and result.result == {"answer": "ok"}
+
+
+def test_leaf_identity_evidence_is_trusted_and_explicit_negative_does_not_fall_back(tmp_path):
+    from atlas.contract import StepSpec
+    from atlas.triager.engine import TriagerEngine
+
+    spec = StepSpec(id="leaf", task="open the detail page", site="one.test", start_url="http://one.test/detail")
+    base = receipt(spec, {"heading": "different text"})
+    base.final_url = "http://one.test/detail"
+    base.evidence = {"identity_bound": {"item": True}}
+    assert TriagerEngine._param_value_reflected("chair", base, "item") is True
+
+    negative = receipt(spec, {"heading": "chair"})
+    negative.evidence = {"identity_bound": {"item": False}}
+    assert TriagerEngine._param_value_reflected("chair", negative, "item") is False
+
+    fallback = receipt(spec, {"heading": "chair"})
+    fallback.evidence = {}
+    assert TriagerEngine._param_value_reflected("chair", fallback, "item") is True

@@ -365,23 +365,30 @@ def test_resume_metadata_store_reuse_and_summary_includes_prior_rows(tmp_path: P
     original_store_dir = first_lines[0]["store_dirs"]["opus"]
     assert first["store_dirs"]["opus"] == original_store_dir
 
-    second = runner.run_evaluation(parse_args(tmp_path, f"{SMALL_ID},{MEDIUM_ID}", resume=True))
-    assert second["rows_written_this_invocation"] == 1
+    second = runner.run_evaluation(parse_args(tmp_path, SMALL_ID, resume=True))
+    assert second["rows_written_this_invocation"] == 0
     assert len(seed_calls) == 1, "resume must reuse the original store rather than seeding a fresh one"
     assert second["store_dirs"]["opus"] == original_store_dir
 
     lines = read_jsonl(tmp_path / "results.jsonl")
     rows = [row for row in lines if "row_type" not in row]
     started = [row for row in lines if row.get("row_type") == runner.TASK_STARTED_ROW_TYPE]
-    assert len(lines) == 5
-    assert len(rows) == 2
-    assert [(row["task_id"], row["pass_index"]) for row in started] == [(SMALL_ID, 0), (MEDIUM_ID, 0)]
-    assert [row["task_id"] for row in rows] == [SMALL_ID, MEDIUM_ID]
+    assert len(lines) == 3
+    assert len(rows) == 1
+    assert [(row["task_id"], row["pass_index"]) for row in started] == [(SMALL_ID, 0)]
+    assert [row["task_id"] for row in rows] == [SMALL_ID]
     assert all(row["dry_run"] is True for row in rows)
     model_summary = second["models"]["opus"]
-    assert model_summary["tasks_completed"] == 2
-    assert model_summary["tasks_passed"] == 2
+    assert model_summary["tasks_completed"] == 1
+    assert model_summary["tasks_passed"] == 1
     assert model_summary["pass_rate"] == 1.0
+
+
+def test_resume_refuses_an_extended_selection(tmp_path: Path, monkeypatch):
+    install_fake_seed(monkeypatch)
+    runner.run_evaluation(parse_args(tmp_path, SMALL_ID))
+    with pytest.raises(RuntimeError, match="run metadata mismatch for selected_units"):
+        runner.run_evaluation(parse_args(tmp_path, f"{SMALL_ID},{MEDIUM_ID}", resume=True))
 
 
 def test_resume_refuses_dry_run_rows_for_live_score_and_missing_metadata(tmp_path: Path, monkeypatch):
@@ -999,8 +1006,8 @@ def test_resume_refuses_a_changed_execution_policy(tmp_path: Path, monkeypatch, 
         monkeypatch.setenv(name, first)
     else:
         monkeypatch.delenv(name)
-    resumed = runner.run_evaluation(parse_args(tmp_path, f"{SMALL_ID},{MEDIUM_ID}", resume=True))
-    assert resumed["rows_written_this_invocation"] == 1
+    resumed = runner.run_evaluation(parse_args(tmp_path, SMALL_ID, resume=True))
+    assert resumed["rows_written_this_invocation"] == 0
 
 
 def test_warm_repeat_rows_and_resume_skip_completed_pass_index(tmp_path: Path, monkeypatch):

@@ -290,7 +290,7 @@ def conditional_compute_plan(expression):
 
 
 def run_conditional(expression, goal):
-    outputs = {"read left": {"n": 1}, "read right": {"n": 2}}
+    outputs = {"read left": {"name": "Alpha", "n": 1}, "read right": {"name": "Beta", "n": 2}}
 
     def solve(spec, model, **kw):
         return make_receipt(spec, outputs[spec.task])

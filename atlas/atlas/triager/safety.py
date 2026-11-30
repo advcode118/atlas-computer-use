@@ -40,7 +40,7 @@ _COST_OF_ACQUISITION_RE = re.compile(
     r"\b(?:cost|price|total|value|amount|budget)\b\W+(?:of|for|to)\W*$",
     re.I,
 )
-_CLAUSE_BOUNDARY_RE = re.compile(r"[.!?;:,\n]")
+_CLAUSE_BOUNDARY_RE = re.compile(r"[.!?;:(),\n]")
 _SENTENCE_END_RE = re.compile(r"[.!?\n]")
 _THEN_RE = re.compile(r"\bthen\b", re.I)
 _IF_SO_RE = re.compile(r"\bif\s+so\b", re.I)
@@ -120,22 +120,36 @@ _COMMIT_VERB_RE = re.compile(
 )
 _SEARCH_SUBMISSION_RE = re.compile(
     r"\bsubmit\s+(?:the\s+|a\s+|this\s+)?(?:['\"][^'\"]+['\"]\s+)?(?:[\w-]+\s+){0,3}"
-    r"(?:search|filter)(?:\s+(?:form|query))?\b(?!\s+\w)",
+    r"(?:search|filter)(?:\s+(?:form|query))?\b",
     re.I,
 )
 
 
-def _inside_parenthetical(text: str, start: int) -> bool:
-    """Whether *start* is inside parentheses, where commit wording is explanatory/prohibited context."""
-    depth = 0
+def _parenthetical_span(text: str, start: int) -> tuple[int, int] | None:
+    """Innermost open-parenthesis span containing *start*, or None."""
+    stack: list[int] = []
     for index, char in enumerate(text):
         if index == start:
-            return depth > 0
+            return (stack[-1], index) if stack else None
         if char == "(":
-            depth += 1
-        elif char == ")":
-            depth = max(0, depth - 1)
-    return False
+            stack.append(index)
+        elif char == ")" and stack:
+            stack.pop()
+    return None
+
+
+def _inside_parenthetical(text: str, start: int) -> bool:
+    """Whether *start* is inside parentheses; parentheses are clause boundaries, not blanket exemptions."""
+    return _parenthetical_span(text, start) is not None
+
+
+def _imperative_inside_parenthetical(text: str, start: int) -> bool:
+    """Whether a parenthesized verb is itself imperative within that parenthetical clause."""
+    span = _parenthetical_span(text, start)
+    if span is None:
+        return False
+    prefix = text[span[0] + 1:start]
+    return bool(_IMPLICIT_IMPERATIVE_PREFIX_RE.search(prefix))
 
 
 def _search_form_submission(text: str, start: int) -> bool:
@@ -173,7 +187,7 @@ def _coordinated_negation(text: str, start: int) -> bool:
     are list separators. This therefore looks back to the sentence boundary (not the comma), while a
     comma-separated verb counts only when a following ``or``/``nor`` proves the list coordination.
     """
-    sentence_start = max((m.end() for m in re.finditer(r"[.!?;:\n]", text[:start])), default=0)
+    sentence_start = max((m.end() for m in re.finditer(r"[.!?;:()\n]", text[:start])), default=0)
     prefix = text[sentence_start:start]
     for negation in reversed(list(_COORDINATED_NEGATION_START_RE.finditer(prefix))):
         tail = prefix[negation.end():]
@@ -185,7 +199,7 @@ def _coordinated_negation(text: str, start: int) -> bool:
             continue
         if tail.rstrip().endswith(","):
             ahead = text[start:start + 100]
-            ahead_end = re.search(r"[.!?;:\n]", ahead)
+            ahead_end = re.search(r"[.!?;:()\n]", ahead)
             if ahead_end:
                 ahead = ahead[:ahead_end.start()]
             if not re.search(r"\bor\b|\bnor\b", ahead, re.I):
@@ -252,7 +266,9 @@ def external_commit_intent(text: str | None) -> str | None:
         # action verb where it actually occurs; otherwise a negation later in the match is incorrectly
         # tested at the first verb, or a prohibition inside parentheses is read as an instruction.
         for start in _commit_verb_positions(text, m):
-            if _inside_parenthetical(text, start) or _search_form_submission(text, start):
+            if _inside_parenthetical(text, start) and not _imperative_inside_parenthetical(text, start):
+                continue
+            if _search_form_submission(text, start):
                 continue
             if _cost_of_acquisition(text, start) or _hypothetical(text, start) or _question(text, start):
                 continue

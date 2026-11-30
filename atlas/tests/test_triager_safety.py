@@ -322,3 +322,22 @@ def test_implicit_object_imperative_is_an_external_commit(text):
 def test_implicit_object_non_imperative_wording_is_not_a_commit(text):
     assert external_commit_intent(text) is None, text
     assert classify_effect(text, "read_only") == "read_only"
+
+
+@pytest.mark.parametrize("text", [
+    "Review the draft (then send the email)",
+    "Review the draft (do not delete it) and send the email",
+])
+def test_parentheses_do_not_scope_negation_outward_or_hide_an_imperative_commit(text):
+    assert external_commit_intent(text) is not None
+    assert classify_effect(text, "read_only") == "external_commit"
+
+
+def test_search_form_submission_with_a_purpose_clause_is_read_only():
+    assert external_commit_intent("Submit the search form to find the price") is None
+    assert classify_effect("Submit the search form to find the price", "read_only") == "read_only"
+
+
+def test_negated_parenthesized_prohibition_does_not_negate_later_clause():
+    assert external_commit_intent("Review the draft (do not delete it) and send the email") is not None
+    assert external_commit_intent("submit the search (do not choose or purchase any item)") is None

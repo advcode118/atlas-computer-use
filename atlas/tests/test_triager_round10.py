@@ -312,3 +312,23 @@ def test_r11_same_second_prior_binding_is_not_action_created(isolated_store, tmp
     assert result.status == "completed"
     assert result.receipts[0]["reuse_tier"] == "fresh_read"
     assert "action" not in engine.values["make"]
+
+
+def test_r11_prior_binding_outside_bounded_catalog_is_not_action_created(isolated_store, tmp_path):
+    """The 21st shape may be invisible in the planner catalog, but it is still a prior binding."""
+    from atlas.contract import StepSpec
+    for index in range(20):
+        script = tmp_path / f"other-{index}.py"
+        script.write_text("def run(page, params):\n    return params\n", encoding="utf-8")
+        shape_key = store.save_shape("one.test", "read other {item}", None, {"item": str(index)}, str(script),
+                                     {"kind": "str"}, f"read other {index}")
+        store.index_task("one.test", f"read other {index}", shape_key, {"item": str(index)},
+                         {"kind": "str", "_start_url": "http://one.test/"})
+    spec = StepSpec(id="seed", task="read chair", site="one.test", start_url="http://one.test/chair")
+    seed_created_shape(spec, tmp_path)
+    engine = TriagerEngine(complete=planner([create_plan()]), solve_step=lambda s, m, **kw: receipt(s, "created"),
+                           registry=FakeRegistry())
+    result = engine.run(GoalSpec("make action"))
+    assert result.status == "completed"
+    assert result.receipts[0]["reuse_tier"] == "fresh_read"
+    assert "action" not in engine.values["make"]

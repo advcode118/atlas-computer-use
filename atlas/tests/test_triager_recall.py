@@ -346,3 +346,106 @@ def test_finish_true_without_evidence_remains_refused():
     result = triage("does the item exist?", complete=planner(plan), solve_step=solve, plan_reuse=False)
     assert result.status == "abstained"
     assert "literal or ungrounded" in (result.reason or "")
+
+
+def test_precision_swapped_winner_labels_are_refused():
+    plan = {"actions": [
+        leaf("page-a", "a"),
+        leaf("page-b", "b"),
+        compute("winner", '"Beta" if a > b else "Alpha"',
+                {"a": "@page-a.output.price", "b": "@page-b.output.price"}, ["page-a", "page-b"]),
+        finish({"winner": "@winner.output"}, ["winner"]),
+    ]}
+    result = run_plan(plan, {
+        "page-a": {"title": "Alpha", "price": 9},
+        "page-b": {"title": "Beta", "price": 2},
+    }, "compare Alpha and Beta and determine which is more expensive")
+    assert result.status == "abstained"
+
+
+def test_precision_negative_index_same_origin_is_not_a_comparison():
+    plan = {"actions": [
+        leaf("rows", "rows"),
+        compute("winner", '"Alpha" if a > b else "Beta"',
+                {"a": "@rows.output.0.price", "b": "@rows.output.-1.price"}, ["rows"]),
+        finish({"winner": "@winner.output"}, ["winner"]),
+    ]}
+    result = run_plan(plan, {
+        "rows": [{"title": "Alpha", "price": 9}],
+    }, "compare Alpha and Beta and determine which is more expensive")
+    assert result.status == "abstained"
+
+
+def test_recall_tea_and_black_tea_are_legitimate_when_each_is_record_bound():
+    plan = {"actions": [
+        leaf("tea", "tea"),
+        leaf("black-tea", "black-tea"),
+        compute("winner", '"Tea" if a > b else "Black Tea"',
+                {"a": "@tea.output.price", "b": "@black-tea.output.price"}, ["tea", "black-tea"]),
+        finish({"winner": "@winner.output"}, ["winner"]),
+    ]}
+    result = run_plan(plan, {
+        "tea": {"title": "Tea", "price": 8},
+        "black-tea": {"title": "Black Tea", "price": 3},
+    }, "compare Tea and Black Tea and determine which is more expensive")
+    assert result.status == "completed", result.reason
+    assert result.result == {"winner": "Tea"}
+
+
+def test_precision_compute_not_null_input_is_ungrounded():
+    plan = {"actions": [
+        leaf("page", "item"),
+        compute("stock", "not x", {"x": "@page.output.stock"}, ["page"]),
+        finish({"in_stock": "@stock.output"}, ["stock"]),
+    ]}
+    result = run_plan(plan, {"page": {"stock": None}}, "is the item in stock?")
+    assert result.status == "abstained"
+
+
+def test_precision_finish_null_and_false_cannot_contradict_cited_product_evidence():
+    plan = {"actions": [
+        leaf("product", "product"),
+        leaf("unrelated", "unrelated"),
+        finish({"found": False, "price": None}, ["product", "unrelated"]),
+    ]}
+
+    def solve(spec, model, **kwargs):
+        output = {"title": "Product A", "found": True, "price": 9} if spec.id == "product" else []
+        return receipt(spec, output)
+
+    result = triage("find Product A and report found and price", complete=planner(plan), solve_step=solve,
+                    plan_reuse=False)
+    assert result.status == "abstained"
+
+
+def test_recall_optional_sparse_row_field_can_be_selected():
+    plan = {"actions": [
+        leaf("rows", "rows"),
+        compute("upc", 'first(where(rows, "name", "==", "Beta"))["upc"]', {"rows": "@rows.output"}, ["rows"]),
+        finish({"upc": "@upc.output"}, ["upc"]),
+    ]}
+    result = run_plan(plan, {
+        "rows": [{"name": "Alpha", "price": 2}, {"name": "Beta", "price": 3, "upc": "u-2"}],
+    }, "read the rows and report Beta's optional upc")
+    assert result.status == "completed", result.reason
+    assert result.result == {"upc": "u-2"}
+
+
+def test_coverage_does_not_unwrap_related_subject_fields_and_same_url_values_are_progress():
+    from atlas.contract import StepSpec
+    from atlas.triager.engine import TriagerEngine
+
+    engine = TriagerEngine(complete=planner({"actions": []}), solve_step=lambda s, m, **k: receipt(s, None))
+    engine._reset_run_state(commit_approved=False)
+    engine._goal_text = "sum the monthly prices"
+    spec = StepSpec(id="months", task="read monthly prices", site="one.test", start_url="http://one.test/months")
+
+    related = receipt(spec, {"related": {"price": 2}})
+    assert engine._leaf_required_key_hits(spec, related.output) == set()
+
+    january = receipt(spec, [{"month": "January", "price": 2}])
+    february = receipt(spec, [{"month": "February", "price": 3}])
+    repeat = receipt(spec, [{"month": "February", "price": 3}])
+    assert engine._note_leaf_evidence(spec, january) is True
+    assert engine._note_leaf_evidence(spec, february) is True
+    assert engine._note_leaf_evidence(spec, repeat) is False

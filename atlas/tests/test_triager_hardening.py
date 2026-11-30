@@ -25,12 +25,16 @@ def read(i="read", task="read"):
 
 
 def label_plan(expression):
-    return {"actions":[read(),{"type":"compute","id":"calc","expression":expression,"inputs":{"x":"@read.output.x","y":"@read.output.y"}},{"type":"finish","id":"done","result":{"winner_category":"@calc"},"sources":["calc"]}]}
+    return {"actions":[
+        read("left","read Alpha"),read("right","read Beta"),
+        {"type":"compute","id":"calc","expression":expression,"inputs":{"x":"@left.output.n","y":"@right.output.n"}},
+        {"type":"finish","id":"done","result":{"winner_category":"@calc"},"sources":["calc"]}]}
 
 
 def test_goal_label_conditional_completes_and_leaf_held_spend_is_telemetry():
-    out={"x":2,"y":1}
-    result=triage("which wins, Alpha or Beta?",complete=planner([label_plan('"Alpha" if x > y else "Beta"')]),solve_step=lambda s,m,**k: receipt(s,out,{"usd_held":0.25}))
+    def solve(spec, model, **kwargs):
+        return receipt(spec, {"name": "Alpha" if spec.id == "left" else "Beta", "n": 2 if spec.id == "left" else 1}, {"usd_held":0.25} if spec.id == "left" else None)
+    result=triage("which wins, Alpha or Beta?",complete=planner([label_plan('"Alpha" if x > y else "Beta"')]),solve_step=solve)
     assert result.status=="completed" and result.result["winner_category"]=="Alpha"
     assert result.leaf_usd_held==0.25 and result.to_run_output()["leaf_usd_held"]==0.25
     assert "usd_held" not in result.receipts[0].get("evidence",{})
@@ -38,7 +42,7 @@ def test_goal_label_conditional_completes_and_leaf_held_spend_is_telemetry():
 
 def test_goal_label_ungrounded_or_bare_abstains():
     for expr in ('"Alpha" if 2 > 1 else "Beta"','"Alpha"','"Gamma" if x > y else "Beta"'):
-        r=triage("which wins, Alpha or Beta?",complete=planner([label_plan(expr),{"actions":[{"type":"abstain","id":"stop","result":None}]}]),solve_step=lambda s,m,**k: receipt(s,{"x":2,"y":1}))
+        r=triage("which wins, Alpha or Beta?",complete=planner([label_plan(expr),{"actions":[{"type":"abstain","id":"stop","result":None}]}]),solve_step=lambda s,m,**k: receipt(s,{"n":2}))
         assert r.status=="abstained", (expr,r.status,r.reason)
 
 
