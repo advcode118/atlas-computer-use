@@ -16,7 +16,7 @@ def _shape_hit():
         "key": "shape1",
         "slots": {"person": "alice"},
         "fixed": {},
-        "answer_sig": {"_final_url": ALICE_URL, "fix": {}},
+        "answer_sig": {"_final_url": ALICE_URL, "fix": {}, "_url_slot_map": {"person": {"path": [2]}}},
     }
 
 
@@ -296,7 +296,8 @@ SHOP = "https://shop.test"
 
 def _price_hit():
     return {"key": "price1", "slots": {"price": "£20"}, "fixed": {},
-            "answer_sig": {"_final_url": f"{SHOP}/books?max=20", "fix": {}}}
+            "answer_sig": {"_final_url": f"{SHOP}/books?max=20", "fix": {},
+                           "_url_slot_map": {"price": {"query": ["max"]}}}}
 
 
 def _price_res(url, title="Books"):
@@ -326,7 +327,7 @@ def test_numeric_slot_binds_only_to_the_mapped_url_parameter():
 
 
 def test_url_slot_binding_is_case_preserving_when_the_donor_was():
-    hit = {"key": "sku", "slots": {"sku": "AB"}, "fixed": {}, "answer_sig": {"_final_url": f"{SHOP}/sku/AB"}}
+    hit = {"key": "sku", "slots": {"sku": "AB"}, "fixed": {}, "answer_sig": {"_final_url": f"{SHOP}/sku/AB", "_url_slot_map": {"sku": {"path": [2]}}}}
     res = _price_res(f"{SHOP}/sku/cd", title="")
     assert sg.shape_target_refusal("Price of sku CD?", res, hit, {"sku": "CD"})
     res["final_url"] = f"{SHOP}/sku/CD"

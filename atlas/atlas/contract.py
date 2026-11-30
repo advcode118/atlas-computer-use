@@ -529,8 +529,20 @@ def normalized_output_schema(schema: dict | None) -> dict:
 
 
 def validate_output_keys(answer: Any, schema: dict | None) -> str | None:
-    """First missing/extra-key output-contract mismatch in a dict or list-of-dicts answer, or None."""
-    if not schema or not isinstance(answer, (dict, list)):
+    """First top-level-type/required/extra-key output-contract mismatch, or None."""
+    if not schema or not isinstance(schema, dict):
+        return None
+    declared = str(schema.get("type") or "").strip().casefold()
+    object_schema = declared == "object" or (not declared and ("required" in schema or "properties" in schema))
+    array_schema = declared == "array" or (not declared and any(k in schema for k in ("items", "min_items", "max_items")))
+    scalar_schema = declared in {"string", "number", "integer", "boolean", "str", "int", "float", "bool"}
+    if object_schema and not isinstance(answer, dict):
+        return f"output contract mismatch: answer must be an object, got {type(answer).__name__}"
+    if array_schema and not isinstance(answer, list):
+        return f"output contract mismatch: answer must be an array, got {type(answer).__name__}"
+    if scalar_schema and isinstance(answer, (dict, list)):
+        return f"output contract mismatch: answer must be a scalar, got {type(answer).__name__}"
+    if not isinstance(answer, (dict, list)):
         return None
     shape = normalized_output_schema(schema)
     if shape["error"]:
@@ -545,7 +557,7 @@ def validate_output_keys(answer: Any, schema: dict | None) -> str | None:
             continue
         where = "answer" if isinstance(answer, dict) else f"record {index}"
         missing = [name for name in required if name not in row]
-        extra = sorted(str(key) for key in row if key not in allowed) if shape["strict"] and allowed else []
+        extra = sorted(str(key) for key in row if key not in allowed) if shape["strict"] else []
         if not missing and not extra:
             continue
         parts = []
@@ -1283,18 +1295,19 @@ def _value_grounding_in_pages(text: str, evidence_pages: list[dict], downloads: 
                 context, f'value appeared in the title of earlier visited page {where}; excerpt "{excerpt}"')
 
         if url_claim:
-            attr_hit = any(_url_values_equal(text, raw, base) for raw in evidence["attrs_raw"])
+            attr_raw = next((raw for raw in evidence["attrs_raw"] if _url_values_equal(text, raw, base)), None)
             detail = next((item for item in evidence["attribute_details"]
                            if _url_values_equal(text, item["value"], base)), None)
         else:
-            attr_hit = folded in evidence["attrs"]
+            attr_raw = next((raw for raw in evidence["attrs_raw"] if fold_text(raw) == folded), None)
             detail = next((item for item in evidence["attribute_details"] if item["folded"] == folded), None)
-        if attr_hit:
+        if attr_raw is not None or detail is not None:
+            observed_attr = detail["value"] if detail else attr_raw
             if detail:
                 source = f'<{detail["tag"]} {detail["name"]}="{detail["value"]}">'
             else:
-                source = f'attribute value "{text}"'
-            _append_page_match(matches_out, evidence, detail["value"] if detail else str(text), "attribute")
+                source = f'attribute value "{observed_attr}"'
+            _append_page_match(matches_out, evidence, observed_attr, "attribute")
             return True, _grounding_note(context, f"{source} on page {where}")
 
         claimed_url = _resolved_url_key(text, evidence["url"] or None)
@@ -1767,12 +1780,31 @@ def answer_page_evidence_excerpts(answer: Any, run: dict, allowed_host: str | No
                                   run.get("page_snapshots"), bool(run.get("page_snapshots_truncated")),
                                   allowed_host=allowed_host)
     rows: list[dict] = []
+
+    def emitted_count() -> int:
+        """Rows that would actually be exported: final-page and duplicate matches never consume the cap."""
+        seen_keys: set[tuple[str, str]] = set()
+        final_key_now = final_url.split("#", 1)[0].rstrip("/")
+        count = 0
+        for row in rows:
+            url = row.get("url") or ""
+            excerpt = str(row.get("excerpt") or "")
+            if (not url or not excerpt or url.split("#", 1)[0].rstrip("/") == final_key_now
+                    or not _snapshot_url_allowed(url, final_url, allowed_host)):
+                continue
+            key = (url, excerpt)
+            if key in seen_keys:
+                continue
+            seen_keys.add(key)
+            count += 1
+        return count
+
     for value in _answer_scalar_texts(answer):
         parsed = _parse_numeric_value(value)
         _value_grounding_in_pages(value, pages, set(), set(), "receipt evidence", network_rows=[],
                                   parsed_number=parsed if parsed is not None else _PARSE_UNSET,
                                   raw_downloads=[], raw_quotes=[], matches_out=rows)
-        if len(rows) >= limit:
+        if emitted_count() >= limit:
             break
     out: list[dict] = []
     seen: set[tuple[str, str]] = set()

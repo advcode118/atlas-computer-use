@@ -1029,6 +1029,71 @@ def _fold_text(s):
     return " ".join(str(s or "").split()).casefold()
 
 
+def _visible_url_claim(value):
+    """Whether a scalar is a URL claim (same visible-text rule as contract.py, kept local for script isolation)."""
+    if not isinstance(value, str):
+        return False
+    text = value.strip()
+    if not text or any(ch.isspace() for ch in text):
+        return False
+    lower = text.lower()
+    if lower.startswith(("http://", "https://")) or text.startswith(("//", "/", "./", "../", "?", "#")):
+        return True
+    path = text.split("?", 1)[0].split("#", 1)[0]
+    if re.fullmatch(r"\d{1,4}(?:/\d{1,4}){1,3}", path):
+        return False
+    if re.search(r"\.(?:html?|php|aspx?|jsp|shtml|pdf)$", path, re.I):
+        return True
+    return "/" in text and bool(re.search(r"[A-Za-z%]", text))
+
+
+def _visible_url_tokens(text):
+    """Complete whitespace-delimited URL tokens in visible page text, case preserved and in page order."""
+    out = []
+    for raw in re.split(r"\s+", str(text or "")):
+        token = raw.strip("\"'`<>()[]{}").rstrip(".,;:!?").strip("\"'`<>()[]{}")
+        if token and _visible_url_claim(token):
+            out.append(token)
+    return out
+
+
+def _resolved_url_key(value, page_url):
+    """Resolved URL comparison key: scheme/host fold case; path, query and fragment never do."""
+    if not isinstance(value, str) or not _visible_url_claim(value):
+        return None
+    try:
+        resolved = urllib.parse.urljoin(str(page_url or ""), value.strip())
+        parts = urllib.parse.urlsplit(resolved)
+        port = parts.port
+    except (ValueError, TypeError):
+        return None
+    if parts.scheme not in ("http", "https") or not parts.hostname:
+        return None
+    scheme = parts.scheme.lower()
+    if port is None:
+        port = 443 if scheme == "https" else 80
+    path = parts.path or "/"
+    if len(path) > 1 and path.endswith("/"):
+        path = path.rstrip("/") or "/"
+    return scheme, parts.hostname.rstrip(".").lower(), port, path, parts.query, parts.fragment
+
+
+def _observed_url_token(claim, raw_text, page_url):
+    """The URL token exactly as the page displayed it when it is the claimed URL, else None."""
+    text = str(claim or "").strip()
+    tokens = _visible_url_tokens(raw_text)
+    for token in tokens:
+        if token == text:
+            return token
+    claimed = _resolved_url_key(text, page_url)
+    if claimed is None:
+        return None
+    for token in tokens:
+        if claimed == _resolved_url_key(token, page_url):
+            return token
+    return None
+
+
 def _netloc_of(value):
     v = str(value or "").strip().split("#", 1)[0]
     if "://" in v:
@@ -1270,6 +1335,12 @@ def _make_evidence_runtime(active_page, visit):
         body = d.get("text", "")
         text = ((heads + NL + body) if heads and body.strip() else (heads or body))[:200000]
         live_text = d.get("all_text") or text  # count the DOM once: headings are already part of document.body
+        url_claim = _visible_url_claim(quote)
+        observed_url = _observed_url_token(quote, live_text, url) if url_claim else None
+        if url_claim:
+            if observed_url is None:
+                raise ValueError("EVIDENCE_NOT_ON_PAGE")
+            quote = observed_url  # store the page's spelling, never the script's differently-cased/resolved spelling
         normalized = _fold_text(quote)
         page_text = _fold_text(live_text)
         matches = _quote_match_spans(normalized, page_text)

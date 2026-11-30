@@ -34,11 +34,17 @@ for line in sys.stdin:
                      (scenario == "crash_once" and attempt == 1) or
                      (scenario == "ok_then_crash" and attempt == 2))
         if crash_now:
-            print(json.dumps({"ok": False, "error": "Error: BrowserContext.new_page: Target crashed"}), flush=True)
+            print(json.dumps({"ok": True, "result": {"answer": None, "pid": pid, "requests": [],
+                                                     "error": "Error: BrowserContext.new_page: Target crashed"}}), flush=True)
             continue
+    if scenario == "post_crash_once" and attempt == 1:
+        print(json.dumps({"ok": True, "result": {"answer": None, "pid": pid,
+                                                 "requests": [["POST", "https://example.test/write", True]],
+                                                 "error": "Error: Page.evaluate: Target crashed"}}), flush=True)
+        continue
     if scenario == "disconnect_once" and attempt == 1:
         print(json.dumps({"ok": True, "result": {"answer": None, "error": None, "pid": pid,
-                                                 "browser_connected": False}}), flush=True)
+                                                 "browser_connected": False, "requests": []}}), flush=True)
         continue
     if scenario == "script_error":
         print(json.dumps({"ok": True, "result": {"answer": None, "error": "RuntimeError: ordinary failure",
@@ -138,15 +144,17 @@ def test_restart_cap_bounds_crash_retries(fake_worker_pool, crash_script, tmp_pa
     assert len({row[1] for row in seen}) == 4
 
 
-def test_worker_process_exit_retries_read_only_run(fake_worker_pool, crash_script, tmp_path):
+def test_worker_process_exit_is_not_retried_because_its_request_log_is_lost(fake_worker_pool, crash_script, tmp_path):
     params = params_for(tmp_path, "exit_once")
     result = runtime.run_script(crash_script, params=params, effect_class="read_only")
 
-    assert result["error"] is None
-    assert result["answer"]["attempt"] == 2
-    assert result["infra_restarts"] == 1
-    seen = attempts(tmp_path / "attempts.log")
-    assert len(seen) == 2 and seen[0][1] != seen[1][1]
+    assert result["answer"] is None
+    assert result["infra_error"] is True
+    assert result["requests_lost"] is True and result["requests_truncated"] is True
+    assert result["infra_restarts"] == 0
+    assert len(result.get("attempts") or []) == 1
+    assert result["attempts"][0]["requests"] is None
+    assert len(attempts(tmp_path / "attempts.log")) == 1
 
 
 def test_disconnected_browser_retries_read_only_run(fake_worker_pool, crash_script, tmp_path):
@@ -205,3 +213,22 @@ def test_ordinary_script_failure_is_not_restarted(fake_worker_pool, crash_script
 def test_browser_crash_signatures_are_infrastructure(error, kind):
     assert runtime._infra_crash_kind({"error": error}) == kind
     assert runtime._infra_crash_kind({"error": "AssertionError: ordinary script failure"}) is None
+
+def test_crash_after_a_post_is_never_retried_and_keeps_the_write_in_its_attempt_audit(fake_worker_pool, crash_script, tmp_path):
+    params = params_for(tmp_path, "post_crash_once")
+    result = runtime.run_script(crash_script, params=params, effect_class="read_only")
+
+    assert result["answer"] is None and result["infra_error"] is True
+    assert result["requests_truncated"] is True and result["request_audit_incomplete"] is True
+    assert len(attempts(tmp_path / "attempts.log")) == 1
+    assert result["attempts"][0]["requests"] == [["POST", "https://example.test/write", True]]
+    assert result["attempts"][0]["request_audit_incomplete"] is True
+
+
+def test_get_only_crash_retry_preserves_both_attempt_logs(fake_worker_pool, crash_script, tmp_path):
+    params = params_for(tmp_path, "crash_once")
+    result = runtime.run_script(crash_script, params=params, effect_class="read_only")
+
+    assert result["error"] is None and len(result.get("attempts") or []) == 2
+    assert result["attempts"][0]["infra_kind"] == "target_crashed"
+    assert result["attempts"][0]["requests"] == [] and result["attempts"][1]["requests"] is None

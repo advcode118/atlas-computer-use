@@ -418,8 +418,11 @@ def test_devin_retried_attempt_is_still_atif_audited(monkeypatch):
 
     class FlakyProcess(_FakeProcess):
         def communicate(self, input=None, timeout=None):
-            if len(made) == 1 and not self.killed:
+            self.calls = getattr(self, "calls", 0) + 1
+            if len(made) == 1 and self.calls == 1:
                 raise subprocess.TimeoutExpired(self.argv, timeout)
+            if len(made) == 1:
+                return "", ""  # the post-kill cleanup wait writes nothing
             Path(self.argv[self.argv.index("--export") + 1]).write_text(json.dumps(export), encoding="utf-8")
             return '{"ok": true}', ""
 
@@ -432,6 +435,59 @@ def test_devin_retried_attempt_is_still_atif_audited(monkeypatch):
     with pytest.raises(providers.ToolUseDetected, match="read") as raised:
         providers.complete("devin:swe-2-1-medium", "system", "user", timeout_s=30)
     assert len(made) == 2 and raised.value.attempts == 2
+
+
+def test_devin_first_timeout_export_with_tool_use_blocks_the_retry(monkeypatch):
+    monkeypatch.setattr(providers.shutil, "which", lambda name: f"/fake/{name}")
+    monkeypatch.setattr(providers, "_kill_process_tree", lambda proc: proc.kill())
+    bad = _ok_devin_export()
+    bad["steps"][1]["tool_calls"] = [{"function_name": "read", "arguments": {}}]
+    made = []
+
+    class FlakyProcess(_FakeProcess):
+        def communicate(self, input=None, timeout=None):
+            self.calls = getattr(self, "calls", 0) + 1
+            if len(made) == 1 and self.calls == 1:
+                Path(self.argv[self.argv.index("--export") + 1]).write_text(json.dumps(bad), encoding="utf-8")
+                raise subprocess.TimeoutExpired(self.argv, timeout)
+            return "", ""
+
+    def popen(argv, **kwargs):
+        proc = FlakyProcess(argv, **kwargs)
+        made.append(proc)
+        return proc
+
+    monkeypatch.setattr(providers.subprocess, "Popen", popen)
+    with pytest.raises(providers.ToolUseDetected, match="first attempt.*read"):
+        providers.complete("devin:swe-2-1-medium", "system", "user", timeout_s=30)
+    assert len(made) == 1
+
+
+def test_devin_timeout_retry_without_first_export_is_marked_unaudited(monkeypatch):
+    monkeypatch.setattr(providers.shutil, "which", lambda name: f"/fake/{name}")
+    monkeypatch.setattr(providers, "_kill_process_tree", lambda proc: proc.kill())
+    made = []
+
+    class FlakyProcess(_FakeProcess):
+        def communicate(self, input=None, timeout=None):
+            self.calls = getattr(self, "calls", 0) + 1
+            if len(made) == 1 and self.calls == 1:
+                raise subprocess.TimeoutExpired(self.argv, timeout)
+            if len(made) == 1:
+                return "", ""
+            Path(self.argv[self.argv.index("--export") + 1]).write_text(
+                json.dumps(_ok_devin_export()), encoding="utf-8")
+            return "", ""
+
+    def popen(argv, **kwargs):
+        proc = FlakyProcess(argv, **kwargs)
+        made.append(proc)
+        return proc
+
+    monkeypatch.setattr(providers.subprocess, "Popen", popen)
+    r = providers.complete("devin:swe-2-1-medium", "system", "user", timeout_s=30)
+    assert r.attempts == 2 and r.raw["first_attempt_unaudited"] is True
+    assert r.first_attempt_unaudited is True
 
 
 def test_devin_timeout_does_not_retry_without_enough_deadline(monkeypatch):

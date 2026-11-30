@@ -62,7 +62,9 @@ class Node:
     def __init__(self, tag, attrs, parent):
         self.tag, self.attrs, self.kids, self.parent = tag, attrs, [], parent
         style = (attrs.get("style") or "").replace(" ", "").lower()
-        self.hidden = "hidden" in attrs or "display:none" in style
+        aria = (attrs.get("aria-hidden") or "").strip().lower()
+        self.hidden = ("hidden" in attrs or aria in {"true", "1", "yes"}
+                       or "display:none" in style or "visibility:hidden" in style or "visibility:collapse" in style)
 
     @property
     def classes(self):
@@ -98,13 +100,22 @@ def parse(html: str) -> Node:
     return t.root
 
 
+def rendered(n) -> bool:
+    """Whether this node is inside a rendered subtree given the HTML's own evidence."""
+    while isinstance(n, Node):
+        if n.tag in SKIP or n.hidden:
+            return False
+        n = n.parent
+    return True
+
+
 def text_of(n, out=None) -> str:
     """innerText approximation: skip non-rendered and hidden subtrees, newline around block elements."""
     top = out is None
     out = [] if top else out
     if isinstance(n, str):
         out.append(n)
-    elif n.tag not in SKIP and not n.hidden:
+    elif rendered(n):
         if n.tag in BLOCK:
             out.append("\n")
         for k in n.kids:
@@ -112,6 +123,12 @@ def text_of(n, out=None) -> str:
         if n.tag in BLOCK:
             out.append("\n")
     return "".join(out) if top else ""
+
+
+def visibility_uncertain(root: Node) -> bool:
+    """External or embedded CSS can hide/show nodes in ways this static HTML parse cannot prove."""
+    return any(n.tag == "style" or (n.tag == "link" and "stylesheet" in (n.attrs.get("rel") or "").lower())
+               for n in walk(root))
 
 
 def norm(s: str) -> str:
@@ -127,16 +144,17 @@ def walk(n):
 
 def page_text(root: Node) -> str:
     """Headings first, then main || body, 200,000 chars (PAGE_TEXT_GRADE_CAP): what the browser path grades on."""
-    heads = [norm(text_of(n)) for n in walk(root) if n.tag in ("h1", "h2", "h3", "h4", "h5", "h6")]
+    heads = [norm(text_of(n)) for n in walk(root) if n.tag in ("h1", "h2", "h3", "h4", "h5", "h6") and rendered(n)]
     main = next((n for n in walk(root) if n.tag == "main"), None) or next((n for n in walk(root) if n.tag == "body"), root)
-    body = "\n".join(norm(l) for l in text_of(main).split("\n") if l.strip())
+    body = "\n".join(norm(line) for line in text_of(main).split("\n") if line.strip())
     heads = "\n".join(h for h in heads[:400] if h)
     return ((heads + "\n" + body) if heads and body else (heads or body))[:200000]
 
 
 def primary_heading(root: Node) -> str:
     """The only distinct heading at the top level present (same rule as rt.PAGE_TEXT_JS), else ""."""
-    levelled = [(int(n.tag[1]), norm(text_of(n))) for n in walk(root) if n.tag in ("h1", "h2", "h3", "h4", "h5", "h6")]
+    levelled = [(int(n.tag[1]), norm(text_of(n))) for n in walk(root)
+                 if n.tag in ("h1", "h2", "h3", "h4", "h5", "h6") and rendered(n)]
     levelled = [x for x in levelled if x[1]]
     if not levelled:
         return ""
@@ -155,7 +173,7 @@ def answer_around(full: str, ans, width: int = 3000) -> str:
 def page_full(root: Node) -> str:
     """The whole main || body text (Atlas's own grounding on long pages; graders read page_text)."""
     main = next((n for n in walk(root) if n.tag == "main"), None) or next((n for n in walk(root) if n.tag == "body"), root)
-    return "\n".join(norm(l) for l in text_of(main).split("\n") if l.strip())[:400000]
+    return "\n".join(norm(line) for line in text_of(main).split("\n") if line.strip())[:400000]
 
 
 def selector_for(n: Node) -> dict:
@@ -334,7 +352,7 @@ def _shape(ans: str) -> str:
 
 def extract(root: Node, entry: dict) -> tuple[str | None, int]:
     """(answer, hits): the whole text of the one selected element, or the one match of the context regex."""
-    got = select(root, entry["selector"])
+    got = [n for n in select(root, entry["selector"]) if rendered(n)]
     if not entry.get("context"):
         return (norm(text_of(got[0])) if len(got) == 1 else None), len(got)
     rx = re.compile(entry["context"])
@@ -348,7 +366,7 @@ def context_rule(root: Node, want: str, params: dict | None) -> tuple[dict, str]
     vals = [norm(str(v)) for v in (params or {}).values() if norm(str(v))]
     cands = []
     for n in walk(root):
-        if n.tag in SKIP or n.tag == "#root":
+        if n.tag == "#root" or not rendered(n):
             continue
         t = norm(text_of(n))
         if t.count(want) == 1 and len(t) <= 2000:
@@ -404,11 +422,13 @@ def build(code: str, final_url: str, answer: str, requests=None, params: dict | 
     if status != 200 or not html:
         return None, f"GET returned {status} / not HTML"
     root = parse(html)
+    if visibility_uncertain(root):
+        return None, "page visibility depends on CSS; use the browser path"
     want = norm(answer)
     if want.casefold() not in page_text(root).casefold():
         return None, "answer not in the GET page text (needs JS or the browser)"
     base = {"url": final_url, "final_url": url, "answer": answer, **({"hops": hops} if hops else {})}
-    hits = [n for n in walk(root) if n.tag not in SKIP and norm(text_of(n)) == want]
+    hits = [n for n in walk(root) if rendered(n) and norm(text_of(n)) == want]
     for n in sorted(hits, key=lambda n: -len(list(walk(n)))):  # outermost element with exactly this text
         sel = selector_for(n)
         got = select(root, sel)
@@ -441,8 +461,14 @@ def replay(entry: dict) -> dict:
         return {"answer": None, "error": f"fetch: {type(e).__name__}", "run_s": round(time.perf_counter() - t0, 3),
                 "visited_urls": visited, "requests": sent}
     root = parse(html) if html else None
+    if root and visibility_uncertain(root):
+        return {"answer": None, "final_url": url, "final_text": page_text(root),
+                "error": "page visibility depends on CSS; use the browser path",
+                "run_s": round(time.perf_counter() - t0, 3), "http": True,
+                "visited_urls": visited, "requests": sent}
     ans, hits = extract(root, entry) if root else (None, 0)
-    title = next((norm(text_of(n)) for n in walk(root) if n.tag == "title"), "") if root else ""
+    title = next((norm("".join(k for k in n.kids if isinstance(k, str)))
+                    for n in walk(root) if n.tag == "title"), "") if root else ""
     text = page_text(root) if root else ""
     primary = primary_heading(root) if root else ""
     around = answer_around(page_full(root), ans) if root and ans and len(text) >= 200000 else ""

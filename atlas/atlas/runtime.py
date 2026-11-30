@@ -191,6 +191,41 @@ def _read_only_retryable(effect_class: str | None, session_id: str | None) -> bo
     return session_id is None and str(effect_class or "read_only").strip().casefold() == "read_only"
 
 
+_READ_METHODS = {"GET", "HEAD", "OPTIONS"}
+
+
+def _request_log_copy(result: dict):
+    log = result.get("requests")
+    if not isinstance(log, (list, tuple)):
+        return None
+    return [list(req) if isinstance(req, (list, tuple)) else req for req in log]
+
+
+def _attempt_audit_entry(result: dict, kind: str | None = None) -> dict:
+    """The part of one worker attempt needed for the network audit, detached from the result dict."""
+    entry = {"error": result.get("error"), "requests": _request_log_copy(result),
+             "requests_lost": bool(result.get("requests_lost")),
+             "requests_truncated": bool(result.get("requests_truncated")),
+             "redirect_chain": list(result.get("redirect_chain") or [])}
+    if kind or result.get("infra_kind"):
+        entry["infra_kind"] = kind or result.get("infra_kind")
+    if result.get("request_audit_incomplete"):
+        entry["request_audit_incomplete"] = True
+    return entry
+
+
+def _crash_attempt_provably_read_only(result: dict) -> bool:
+    """True only when this crashed attempt's surviving request log proves no write was dispatched."""
+    log = result.get("requests")
+    if not isinstance(log, (list, tuple)) or result.get("requests_lost") or result.get("requests_truncated"):
+        return False
+    for req in log:
+        method = req[0] if isinstance(req, (list, tuple)) and req else req.get("method") if isinstance(req, dict) else None
+        if str(method or "").upper() not in _READ_METHODS:
+            return False
+    return True
+
+
 def _infra_error_message(result: dict) -> str:
     detail = str(result.get("error") or "").strip()
     if detail.startswith("INFRA_"):
@@ -560,6 +595,7 @@ def _run_script(path: str, timeout=90, params: dict | None = None, state: str | 
         restart_cap = _infra_restart_limit()
         infra_restarts = 0
         restart_credit = False
+        attempt_audit = []
         while True:
             res = WORKER.run(str(Path(path).resolve()), env, timeout, session_id=session_id,
                              session_identity=session_identity, report_restarts=True)
@@ -577,10 +613,25 @@ def _run_script(path: str, timeout=90, params: dict | None = None, state: str | 
                 res["infra_error"] = True
                 res.setdefault("infra_kind", kind)
                 res["error"] = _infra_error_message(res)
-                if retryable and infra_restarts < restart_cap:
+                attempt_audit.append(_attempt_audit_entry(res, kind))
+                # A crash after a possible write is not retryable: the retry would repeat the write and then
+                # erase the first attempt from the audit. Even a surviving POST log is incomplete here because
+                # the crash itself prevents proving what else the dying target dispatched.
+                provably_read_only = _crash_attempt_provably_read_only(res)
+                if retryable and provably_read_only and infra_restarts < restart_cap:
                     infra_restarts += 1
                     restart_credit = True
                     continue
+                if not provably_read_only:
+                    res["request_audit_incomplete"] = True
+                    res["requests_truncated"] = True  # fail closed: the crash makes the audit unverifiable
+                    attempt_audit[-1]["request_audit_incomplete"] = True
+                    attempt_audit[-1]["requests_truncated"] = True
+            if attempt_audit:
+                if kind is None:
+                    attempt_audit.append(_attempt_audit_entry(res))
+                # Every worker attempt stays represented, including repeated identical GET-only crashes.
+                res["attempts"] = list(attempt_audit)
             res["infra_restarts"] = infra_restarts
             res["wall_s"] = round(time.perf_counter() - t0, 2)
             res["warm"] = True

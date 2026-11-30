@@ -59,6 +59,7 @@ class LLMResponse:
     # requests that may have reached the provider (retries included) and worst-case dollars still held unreconciled
     attempts: int = 1
     usd_held: float = 0.0
+    first_attempt_unaudited: bool = False
 
 
 _PROVIDER_NAMES = {
@@ -980,6 +981,7 @@ def _complete_devin(spec: ModelSpec, system: str, prompt: str, json_schema: dict
         rc = stdout = stderr = None
         dt = 0.0
         export_file = None
+        first_attempt_unaudited = False
         for attempt in (1, 2):
             left = deadline - time.monotonic()
             if left <= 0:
@@ -999,6 +1001,20 @@ def _complete_devin(spec: ModelSpec, system: str, prompt: str, json_schema: dict
                 attempts = attempt
                 attempt_log.append({"attempt": attempt, "timeout_s": round(attempt_timeout, 3),
                                     "result": "timeout"})
+                if attempt == 1:
+                    # A timed-out attempt may already have written a partial export. Audit what exists before
+                    # deciding whether a retry is safe; tool use can never be overwritten by a clean retry.
+                    first_uses = []
+                    try:
+                        first_export = json.loads(export_file.read_text(encoding="utf-8"))
+                        first_uses = _atif_tool_uses(first_export)
+                    except (OSError, json.JSONDecodeError, TypeError):
+                        first_attempt_unaudited = True
+                    if first_uses:
+                        error = ToolUseDetected("devin CLI used tools in its first attempt before timing out: "
+                                                + "; ".join(first_uses[:5]))
+                        error.attempts = attempt
+                        raise error from e
                 left = deadline - time.monotonic()
                 if attempt == 1 and left >= _DEVIN_MIN_RETRY_REMAINING_S:
                     continue
@@ -1041,8 +1057,10 @@ def _complete_devin(spec: ModelSpec, system: str, prompt: str, json_schema: dict
             usd=_subscription_usd(billing_mode),
             tokens=_devin_export_tokens(export),
             raw={"export": export, "stderr": stderr[-1000:], "attempts_meta": attempt_log,
-                 "ask_mode": ask_mode, "process_model": process_model},
+                 "ask_mode": ask_mode, "process_model": process_model,
+                 **({"first_attempt_unaudited": True} if first_attempt_unaudited else {})},
             attempts=attempts,
+            first_attempt_unaudited=first_attempt_unaudited,
         )
 
 

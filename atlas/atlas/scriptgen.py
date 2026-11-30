@@ -1027,6 +1027,39 @@ def grounding(res: dict, site: str, spec: contract.StepSpec | None = None) -> st
     return postcondition_error()
 
 
+def _field_label_present(key: str, line: str) -> bool:
+    label = re.escape(" ".join(str(key or "").replace("_", " ").split()))
+    return bool(label and re.search(rf"(?<![\w']){label}(?![\w'])\s*(?:[:\-–—]|\bis\b|\s+)",
+                                    " ".join(str(line or "").split()), re.I))
+
+
+def _replacement_bound_to_field(value: str, key: str, page: str) -> bool:
+    """Conservative field-local grounding for a verifier replacement.
+
+    When the page exposes the field as a label/value line, the replacement must occur in that field's own
+    line (or the immediately following line for a stacked label/value layout). If the page has no such field
+    structure, the ordinary whole-page grounding result remains the recall-preserving fallback.
+    """
+    lines = [" ".join(line.split()) for line in str(page or "").splitlines() if line.strip()]
+    key_lines = [i for i, line in enumerate(lines) if _field_label_present(key, line)]
+    if not key_lines:
+        return True
+    folded = " ".join(str(value or "").split()).casefold()
+    for i in key_lines:
+        line = lines[i].casefold()
+        label = " ".join(str(key or "").replace("_", " ").split()).casefold()
+        m = re.search(rf"(?<![\w']){re.escape(label)}(?![\w'])\s*(?:[:\-–—]|\bis\b)?\s*(.*)$", line, re.I)
+        if m:
+            rest = m.group(1).strip()
+            if rest:
+                if folded and folded in rest:
+                    return True
+                continue  # an inline-labelled field ends at the line; the next line is another field
+            if i + 1 < len(lines) and folded and folded in lines[i + 1].casefold():
+                return True
+    return False
+
+
 def apply_quote(res: dict, vj: dict, schema: dict | None = None) -> str | None:
     """A passing verdict's verbatim quote becomes the answer (tighter than the script's return). Structured answers:
     each quoted field replaces its value only if the quote is itself grounded (page text or a recorded download).
@@ -1045,10 +1078,21 @@ def apply_quote(res: dict, vj: dict, schema: dict | None = None) -> str | None:
         q = vj.get("answer_fields")
         if isinstance(q, dict):
             page, dl, new = page_text(res), download_values(res), dict(ans)
+            controls = res.get("final_control_states") or res.get("control_states")
             for k, v in q.items():
                 v = str(v) if isinstance(v, (int, float)) and not isinstance(v, bool) else v
-                if k in new and isinstance(v, str) and v.strip() and _grounded(v.strip(), res, page, dl):
-                    new[k] = v.strip()
+                if not (k in new and isinstance(v, str) and v.strip() and _grounded(v.strip(), res, page, dl)):
+                    continue
+                replacement = v.strip()
+                token = contract.boolean_token_value(replacement)
+                if token is not None:
+                    # A yes/no/true/false replacement is evidence only for its OWN field: `Returns: yes`
+                    # can never rewrite `delivery` merely because both booleans appear on the page.
+                    if not contract.boolean_field_grounded(token, k, page, control_states=controls):
+                        return f"verifier replacement for field {k!r} is not bound to that field on the page"
+                elif not _replacement_bound_to_field(replacement, k, page):
+                    return f"verifier replacement for field {k!r} is not grounded to that field on the page"
+                new[k] = replacement
             res["answer"] = new
         if schema is not None:
             contract.coerce_records_schema_types(res["answer"], schema)
@@ -1209,9 +1253,21 @@ def slot_literals(code: str, params: dict | None, start_url: str | None = None) 
     CSS selectors are skipped ('.suit' for slot 'suit' is a page's class name, not the value) except the text inside
     a text selector (a:has-text('HDMI')); in a URL only the path and query count (not the site's own host name, and
     never the task's own constant start_url)."""
-    words = {w for v in (params or {}).values() for w in re.findall(r"[a-z0-9][a-z0-9+#-]*", str(v).casefold())
-             if len(w) >= 3 and w not in SLOT_STOP}
-    if not words:
+    values = [str(v).strip() for v in (params or {}).values() if str(v or "").strip()]
+    whole_value_pats = []
+    for value in values:
+        words = [part for part in value.split() if part]
+        if not words:
+            continue
+        forms = [" ".join(words)]
+        if len(words) > 1:
+            forms.extend(["-".join(words), "_".join(words)])
+        pats = []
+        for form in dict.fromkeys(forms):
+            inner = r"\s+".join(re.escape(part) for part in form.split()) if " " in form else re.escape(form)
+            pats.append(re.compile(rf"(?<!\w)(?:{inner})(?!\w)", re.I))
+        whole_value_pats.append((value.casefold(), pats))
+    if not whole_value_pats:
         return []
     has_start = isinstance(start_url, str) and bool(start_url.strip())
     tree = ast.parse(code)
@@ -1221,7 +1277,6 @@ def slot_literals(code: str, params: dict | None, start_url: str | None = None) 
         if not (isinstance(n, ast.Constant) and isinstance(n.value, str)) or id(n) in skip:
             continue
         v = n.value
-        exempt = set()
         if URL_LIT.fullmatch(v.strip()):
             if has_start and _matches_start_url(v, start_url):
                 continue
@@ -1230,13 +1285,15 @@ def slot_literals(code: str, params: dict | None, start_url: str | None = None) 
         elif _selectorish(v):
             texts = [g for m in SEL_TEXT.finditer(v) for g in m.groups() if g]
         else:
-            exempt = _exempt_word_table_tokens(v)
             texts = [v]
-        check_words = words - exempt
-        if not check_words:
-            continue
-        low = " ".join(texts).casefold()
-        if any(re.search(r"(?<![a-z0-9])" + re.escape(w) + r"(?![a-z0-9])", low) for w in check_words):
+        low = " ".join(texts)
+        # Only the whole slot VALUE as a complete token is hard-coded (including its URL slug spelling). A
+        # static prefix that shares one word with a multi-word slot (`doc-` for slot `doc 8`) is the site's
+        # URL pattern, not the task value, and remains reusable. Cardinal/ordinal lookup tables are page data,
+        # not a hard-coded instance of one slot value.
+        exempt = _exempt_word_table_tokens(v) if not URL_LIT.fullmatch(v.strip()) else set()
+        if any(folded_value not in exempt and any(pat.search(low) for pat in pats)
+               for folded_value, pats in whole_value_pats):
             hits.append(v)
     return hits
 
@@ -1497,15 +1554,22 @@ def _primary_heading(res: dict) -> str:
     return next((line.strip() for line in str(res.get("final_text") or "").splitlines() if line.strip()), "")
 
 
+def _search_results_heading(text: str) -> bool:
+    """A results-page heading is a query echo, not independent target identity."""
+    return bool(re.search(r"\bsearch results?\b", str(text or ""), re.I))
+
+
 def _main_target_text(res: dict) -> str:
-    """The target-identifying text Atlas can trust: the document title and the single primary heading only."""
+    """The target-identifying text Atlas can trust on detail pages: document title and single primary heading.
+    Search-results headings are excluded even when they echo the requested name: they say what was asked,
+    not which row the script actually read."""
     parts = []
     title = res.get("final_title")
     title = " ".join(title.split()) if isinstance(title, str) else ""
-    if title:
+    if title and not _search_results_heading(title):
         parts.append(title)
     heading = _primary_heading(res)
-    if heading:
+    if heading and not _search_results_heading(heading):
         parts.append(heading)
     return "\n".join(dict.fromkeys(parts))
 
@@ -1599,42 +1663,231 @@ def _url_value_match(value, component: str) -> str | None:
     return None
 
 
-def _url_slot_bindings(donor_value, donor_url) -> dict:
-    """{component position: match mode} where the donor's final URL carries the donor slot value."""
-    return {pos: mode for pos, raw in _url_components(donor_url)
-            if (mode := _url_value_match(donor_value, raw))}
+def _component_value_match(component, value) -> bool:
+    """Whole-component match with URL case preserved and numeric-unit equivalence handled by _url_value_match."""
+    return _url_value_match(value, component) == "exact"
+
+
+def _recorded_url_slot_map(hit: dict, key: str) -> dict:
+    """The persisted URL relationship for one slot, in a few backward-compatible spellings.
+
+    Canonical form: ``{"query": ["max"], "path": [2], "fragment": ["q"]}``. Legacy/test spellings such as
+    ``["query:max"]`` or ``{"max": "query"}`` are accepted read-only, but new shapes persist the canonical form.
+    """
+    mapping = hit.get("url_slot_map")
+    if not isinstance(mapping, dict):
+        mapping = (hit.get("answer_sig") or {}).get("_url_slot_map")
+    if not isinstance(mapping, dict):
+        return {}
+    entry = mapping.get(key)
+    out = {"query": [], "path": [], "fragment": [], "forms": {}}
+    if isinstance(entry, dict):
+        if isinstance(entry.get("forms"), dict):
+            out["forms"] = entry["forms"]
+        for component in out:
+            raw = entry.get(component) or entry.get(component + "s")
+            if isinstance(raw, (str, int)):
+                raw = [raw]
+            if isinstance(raw, (list, tuple)):
+                out[component] = list(raw)
+        # compact {"max": "query"} spelling
+        for name, component in entry.items():
+            if isinstance(component, str) and component in out and name not in out[component]:
+                out[component].append(name)
+    elif isinstance(entry, (list, tuple)):
+        for item in entry:
+            if isinstance(item, str) and ":" in item:
+                component, name = item.split(":", 1)
+                if component in out:
+                    out[component].append(name)
+    return out
+
+
+def _slot_form_variants(value) -> dict[str, str]:
+    """URL spellings a writer commonly derives from a slot, with case preserved for the raw form."""
+    text = " ".join(str(value or "").split())
+    parts = re.findall(r"[a-z0-9]+", text.casefold())
+    return {"raw": text, "dash": "-".join(parts), "underscore": "_".join(parts),
+            "compact": "".join(parts), "lower": text.casefold()}
+
+
+def _form_transform(value, form: str | None) -> str:
+    return _slot_form_variants(value).get(form or "raw", str(value or ""))
+
+
+def infer_url_slot_map(code: str, slots: dict, donor_url: str | None) -> dict:
+    """Infer URL slot relationships when the writer observably used a slot to construct/follow the URL.
+
+    Value equality in the donor URL alone is never a mapping. It becomes evidence only after the script source
+    shows the same ``params[...]`` value (or a variable derived from it) participating in URL construction or
+    navigation. Query mappings record the parameter name; path mappings record the segment index. When the donor
+    URL used a deterministic slug form (lower/dash/underscore/compact), that form is persisted too.
+    """
+    try:
+        parts = urllib.parse.urlsplit(str(donor_url or ""))
+    except ValueError:
+        return {}
+    if not parts.netloc:
+        return {}
+    query_rows = urllib.parse.parse_qsl(parts.query, keep_blank_values=True)
+    path_parts = [urllib.parse.unquote(x) for x in (parts.path or "").split("/")]
+    out = {}
+    source = str(code or "")
+    lines = source.splitlines()
+    for key, donor in (slots or {}).items():
+        donor_text = str(donor or "")
+        if not donor_text:
+            continue
+        key_pat = r"params\s*\[\s*(?P<q>['\"])" + re.escape(str(key)) + r"(?P=q)\s*\]"
+        direct_uses = [m.start() for m in re.finditer(key_pat, source)]
+        derived = set()
+        for line in lines:
+            m = re.search(r"\b([A-Za-z_]\w*)\s*=\s*.*" + key_pat, line)
+            if m:
+                derived.add(m.group(1))
+        urlish = False
+        explicit_query_names = []
+        used_lines = []
+        for pos in direct_uses:
+            line_start = source.rfind("\n", 0, pos) + 1
+            line_end = source.find("\n", pos)
+            line_end = len(source) if line_end < 0 else line_end
+            line = source[line_start:line_end]
+            if ("http" in line or "url" in line.casefold() or "goto" in line or "?" in line
+                    or ("+" in line and "/" in line) or ("{" in line and "}" in line and "/" in line)):
+                urlish = True
+                used_lines.append(line[:max(0, pos - line_start)])
+        if derived:
+            names = r"\b(?:" + "|".join(re.escape(x) for x in sorted(derived, key=len, reverse=True)) + r")\b"
+            for line in lines:
+                if ("goto" in line or "url" in line.casefold() or "http" in line) and re.search(names, line):
+                    urlish = True
+                    first = min((m.start() for m in re.finditer(names, line)), default=0)
+                    used_lines.append(line[:first])
+        for before in used_lines:
+            # In `?max=` + params["price"], the literal parameter name is the causal mapping even
+            # if an unrelated donor parameter happened to carry the same scalar value.
+            explicit_query_names.extend(re.findall(r"[?&]([A-Za-z_][\w-]*)=", before))
+        if not urlish:
+            continue
+        entry = {"query": [], "path": [], "fragment": []}
+        forms: dict[str, dict[str, str]] = {"query": {}, "path": {}, "fragment": {}}
+        variants = _slot_form_variants(donor_text)
+        q_hits = []
+        for name, raw in query_rows:
+            decoded = urllib.parse.unquote_plus(raw)
+            if _component_value_match(decoded, donor_text):
+                q_hits.append((name, "raw"))
+            else:
+                matches = [form for form, spelling in variants.items() if spelling and spelling == decoded]
+                q_hits.extend((name, form) for form in matches[:1])
+        explicit_names = list(dict.fromkeys(explicit_query_names))
+        explicit_hits = [(name, form) for name, form in q_hits if name in explicit_names]
+        if len({name for name, _form in explicit_hits}) == 1:
+            name, form = explicit_hits[0]
+            entry["query"] = [name]
+            if form != "raw":
+                forms["query"][name] = form
+        elif len({name for name, _form in q_hits}) == 1:
+            name, form = q_hits[0]
+            entry["query"] = [name]
+            if form != "raw":
+                forms["query"][name] = form
+        p_hits = []
+        for i, part in enumerate(path_parts):
+            if not part:
+                continue
+            if _component_value_match(part, donor_text):
+                p_hits.append((i, "raw"))
+            else:
+                matches = [form for form, spelling in variants.items() if spelling and spelling == part]
+                p_hits.extend((i, form) for form in matches[:1])
+        if len({i for i, _form in p_hits}) == 1 and not entry["query"]:
+            i, form = p_hits[0]
+            entry["path"] = [i]
+            if form != "raw":
+                forms["path"][str(i)] = form
+        if entry["query"] or entry["path"]:
+            nonempty_forms = {component: values for component, values in forms.items() if values}
+            if nonempty_forms:
+                entry["forms"] = nonempty_forms
+            out[str(key)] = entry
+    return out
 
 
 def _url_slot_reflected(value, url, bindings: dict) -> bool:
-    """The current value sits at EVERY URL position the shape maps to this slot (same case when the donor's was
-    case-exact). With no mapped position the URL is not identity evidence: `page_size=50` never proves `£50`."""
+    """The current value occupies the slot's recorded URL parameter/segment position(s).
+
+    Without a persisted mapping the URL is not identity evidence at all: value equality with an unrelated
+    parameter such as ``page_size=50`` is never a binding. Scheme/host are irrelevant here; comparison of
+    path/query/fragment values is case-preserving except for a transformation explicitly recorded when the
+    shape was created (for example the writer's lower-case dash slug).
+    """
     if not bindings:
         return False
-    current = dict(_url_components(url))
-    for pos, mode in bindings.items():
-        got = _url_value_match(value, current.get(pos, ""))
-        if got is None or (mode == "exact" and got != "exact"):
-            return False
-    return True
+    try:
+        parts = urllib.parse.urlsplit(str(url or ""))
+    except ValueError:
+        return False
+    forms = bindings.get("forms") if isinstance(bindings.get("forms"), dict) else {}
+
+    def matches(got: str, form: str | None) -> bool:
+        if form:
+            return got == _form_transform(value, form)
+        return _component_value_match(got, value)
+
+    checks = []
+    query = dict(urllib.parse.parse_qsl(parts.query, keep_blank_values=True))
+    query_forms = forms.get("query") if isinstance(forms.get("query"), dict) else {}
+    for name in bindings.get("query") or []:
+        if str(name) in query:
+            checks.append(matches(urllib.parse.unquote_plus(query[str(name)]), query_forms.get(str(name))))
+    path_parts = [urllib.parse.unquote(x) for x in (parts.path or "").split("/")]
+    path_forms = forms.get("path") if isinstance(forms.get("path"), dict) else {}
+    for index in bindings.get("path") or []:
+        try:
+            i = int(index)
+        except (TypeError, ValueError):
+            continue
+        if 0 <= i < len(path_parts):
+            checks.append(matches(path_parts[i], path_forms.get(str(i))))
+    fragment_query = dict(urllib.parse.parse_qsl(parts.fragment, keep_blank_values=True))
+    fragment_forms = forms.get("fragment") if isinstance(forms.get("fragment"), dict) else {}
+    for name in bindings.get("fragment") or []:
+        if str(name) in fragment_query:
+            checks.append(matches(urllib.parse.unquote_plus(fragment_query[str(name)]), fragment_forms.get(str(name))))
+    return bool(checks) and all(checks)
 
 
 def _target_reflected(value, res: dict, bindings: dict | None = None) -> bool:
-    """The current slot value must be at the final-URL position mapped to the slot, in the document title or
-    single primary heading, or in a list-of-records answer.
+    """The current slot value must be demonstrably bound to the target this run read.
 
-    Body text, secondary/sibling headings, link rows, network JSON and a scalar or dict answer are deliberately
-    not evidence here: a sidebar link, a second card heading or an echoed slot value otherwise makes a donor
-    page look like the requested target.
+    Detail pages may use the document title or single primary heading. Listing pages need row-local evidence:
+    the target token and the answer value must appear in the same line or blank-line-separated card. Body text,
+    sibling headings, link rows, network JSON and a scalar/dict answer by itself are never identity.
     """
     if _url_slot_reflected(value, res.get("final_url"), bindings or {}):
         return True
     haystack = "\n".join([_main_target_text(res), _record_answer_identity_text(res.get("answer"))])
-    return _target_text_reflected(value, haystack)
+    if _target_text_reflected(value, haystack):
+        return True
+    answer = res.get("answer")
+    if isinstance(answer, (str, int, float)) and not isinstance(answer, bool):
+        answer_text = str(answer)
+        text = str(res.get("full_text") or res.get("final_text") or "")
+        units = [line.strip() for line in text.splitlines() if line.strip()]
+        blocks = [block.strip() for block in re.split(r"\n\s*\n", text) if block.strip()]
+        if len(blocks) > 1:
+            units.extend(blocks)
+        for unit in units:
+            if len(unit) <= 1000 and _target_text_reflected(answer_text, unit) and _target_text_reflected(value, unit):
+                return True
+    return False
 
 
 def _url_target_reflected(value, url) -> bool:
     """Whether a URL carries this value as a whole path segment, query value or fragment."""
-    return bool(_url_slot_bindings(value, url))
+    return any(_url_value_match(value, component) == "exact" for _pos, component in _url_components(url))
 
 
 def shape_target_refusal(task_text: str, res: dict, hit: dict, params: dict,
@@ -1646,8 +1899,6 @@ def shape_target_refusal(task_text: str, res: dict, hit: dict, params: dict,
     """
     slots = hit.get("slots") or {}
     donor_final = (hit.get("answer_sig") or {}).get("_final_url")
-    # An indexed exact binding's own signature pairs with ITS params; a shape signature pairs with the slots.
-    url_donor = (hit.get("params") or {}) if hit.get("task_answer_sig") else slots
     required = []
     changed = []
     for key, donor in slots.items():
@@ -1662,7 +1913,7 @@ def shape_target_refusal(task_text: str, res: dict, hit: dict, params: dict,
                 return f"shape slot {key!r} value {str(current)[:80]!r} is not in the current task text"
             changed.append((key, donor, current))
     for key, _donor, current in required:
-        bindings = _url_slot_bindings(url_donor.get(key, _donor), donor_final) if donor_final else {}
+        bindings = _recorded_url_slot_map(hit, key)
         if not _target_reflected(current, res, bindings):
             return (f"shape run does not reflect current slot {key!r} value {str(current)[:80]!r} "
                     "in its mapped final URL position, title, primary heading, or answer records")
@@ -2776,23 +3027,39 @@ def _solve_script(task: dict, model: str, max_writes: int, verify_model: str | N
             out["errors"].append(msg)
 
     def note_request_audit(res: dict, log_lost: bool = False) -> None:
-        log = res.get("requests")
-        # An attempt with no request list (worker timeout or kill, crash, lost reply) may have navigated or written
-        # before it died. Its log is unknown, so the audit across attempts stays incomplete even after a repair.
-        truncated = (log_lost or not isinstance(log, (list, tuple)) or bool(res.get("requests_lost"))
-                     or bool(res.get("requests_truncated")))
-        for req in log if isinstance(log, (list, tuple)) else ():
-            if len(requests_all) >= request_audit_cap:
+        # runtime.py attaches every internal worker attempt when a crash/retry happened. Audit those attempts,
+        # not just the final result: a crashed POST followed by a clean GET must still be visible in the receipt.
+        raw_attempts = res.get("attempts")
+        attempts = [a for a in raw_attempts if isinstance(a, dict)] if isinstance(raw_attempts, (list, tuple)) else []
+        units = attempts or [res]
+        truncated = log_lost
+        if not attempts:
+            log = res.get("requests")
+            truncated = (truncated or not isinstance(log, (list, tuple)) or bool(res.get("requests_lost"))
+                         or bool(res.get("requests_truncated")) or bool(res.get("request_audit_incomplete")))
+        for unit in units:
+            log = unit.get("requests")
+            # An attempt with no request list (worker timeout or kill, crash, lost reply) may have navigated or
+            # written before it died. Its unknown log makes the audit incomplete even after a successful retry.
+            if (not isinstance(log, (list, tuple)) or bool(unit.get("requests_lost"))
+                    or bool(unit.get("requests_truncated")) or bool(unit.get("request_audit_incomplete"))):
                 truncated = True
-                break
-            requests_all.append(req)
-        chain = res.get("redirect_chain")
-        for hop in chain if isinstance(chain, (list, tuple)) else ():
-            if len(redirects_all) >= request_audit_cap:
-                truncated = True
-                break
-            redirects_all.append(hop)
+            for req in log if isinstance(log, (list, tuple)) else ():
+                if len(requests_all) >= request_audit_cap:
+                    truncated = True
+                    break
+                requests_all.append(req)
+        chains = [unit.get("redirect_chain") for unit in units] if attempts else [res.get("redirect_chain")]
+        for chain in chains:
+            for hop in chain if isinstance(chain, (list, tuple)) else ():
+                if len(redirects_all) >= request_audit_cap:
+                    truncated = True
+                    break
+                redirects_all.append(hop)
         out["requests_all"] = list(requests_all)
+        if attempts:
+            prior = out.get("run_attempts") if isinstance(out.get("run_attempts"), list) else []
+            out["run_attempts"] = prior + [dict(a) for a in attempts]
         if redirects_all:
             out["redirect_chain"] = list(redirects_all)
         if truncated:
@@ -3053,6 +3320,8 @@ def _solve_script(task: dict, model: str, max_writes: int, verify_model: str | N
                 if mode == "host":  # retargeted + verified: save it under the new host, alive across re-maps
                     sig = answer_contract_sig({**answer_sig(res["answer"]), "fix": answer_fix(raw, res["answer"])}, res)
                     sig["_final_url"] = res.get("final_url") or ""
+                    sig["_url_slot_map"] = ((entry.get("answer_sig") or {}).get("_url_slot_map")
+                                            or infer_url_slot_map(new_code, entry.get("slots") or params, sig["_final_url"]))
                     tmpl = final_template(m, res.get("final_url"))
                     k = store.save_shape(site, entry["shape"], tmpl, params, path, sig, task["task"],
                                          entry.get("fixed"), fingerprint=sorted(sk) if sk else None,
@@ -3357,6 +3626,7 @@ def _solve_script(task: dict, model: str, max_writes: int, verify_model: str | N
                     shape = fix_shape(" ".join(str(j.get("shape") or task["task"]).split()), fixed)[:240]
                     sig = answer_contract_sig({**answer_sig(res["answer"]), "fix": answer_fix(script_answer, res["answer"])}, res)
                     sig["_final_url"] = res.get("final_url") or ""
+                    sig["_url_slot_map"] = infer_url_slot_map(code, params, sig["_final_url"])
                     schema = spec.output_schema or {}
                     if spec.task_kind == "extract_records" and sig.get("records"):
                         if isinstance(schema.get("min_items"), int) and not isinstance(schema.get("min_items"), bool):

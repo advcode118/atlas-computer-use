@@ -284,7 +284,8 @@ class LocalWorld:
             donor_url = self.base + "/category/" + slug(slots["category"]) + ".html?max=" + maximum
         else:
             donor_url = self.base + "/book/" + slug(slots["title"]) + ".html"
-        sig = {**sg.answer_sig(answer), "_final_url": donor_url}
+        sig = {**sg.answer_sig(answer), "_final_url": donor_url,
+               "_url_slot_map": sg.infer_url_slot_map(code, slots, donor_url)}
         key = store.save_shape(self.site, shape, "page", slots, str(path), sig, example)
         self.shape_key = key
 

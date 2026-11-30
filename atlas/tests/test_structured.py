@@ -112,7 +112,7 @@ def test_structured_trim_per_field():
 
 
 @pytest.mark.parametrize("code,params,hit", [
-    ("def run(page, params):\n    ok = [w for w in ['hdmi'] if w]\n    return 1", {"query": "hdmi cable"}, ["hdmi"]),
+    ("def run(page, params):\n    ok = [w for w in ['hdmi'] if w]\n    return 1", {"query": "hdmi cable"}, []),
     ("def run(page, params):\n    page.get_by_text('London Kensington').click()\n    return 1",
      {"location": "London"}, ["London Kensington"]),
     ("def run(page, params):\n    goto(page, 'https://w.org/wiki/Ada_Lovelace')\n    return 1",
