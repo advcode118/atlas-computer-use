@@ -854,15 +854,19 @@ def network_json_scalars(network_json: Any, page_url: str | None) -> list[dict]:
     return rows
 
 
-def _network_json_row(text: str, rows: list[dict]) -> dict | None:
+def _network_json_row(text: str, rows: list[dict], page_url: str | None = None) -> dict | None:
     folded = fold_text(text)
     if not folded:
         return None
     parsed_number = _parse_numeric_value(text)
+    url_claim = parsed_number is None and _visible_url_claim(text)
     for row in rows:
         haystack = row.get("folded") or ""
         if parsed_number is not None:
             if _numeric_in_text(parsed_number, haystack):
+                return row
+        elif url_claim:
+            if _url_values_equal(text, row.get("text"), page_url):  # case-preserving path/query/fragment
                 return row
         elif folded == haystack:
             return row
@@ -871,7 +875,7 @@ def _network_json_row(text: str, rows: list[dict]) -> dict | None:
 
 def network_json_grounding(value: Any, network_json: Any, page_url: str | None) -> dict | None:
     """The first same-site JSON scalar grounding `value`, or None (cross-site captures never count)."""
-    return _network_json_row(str(value), network_json_scalars(network_json, page_url))
+    return _network_json_row(str(value), network_json_scalars(network_json, page_url), page_url)
 
 
 def _excerpt_around(text: Any, start: int, end: int, width: int = 70) -> str:
@@ -1044,6 +1048,7 @@ def _build_evidence_pages(page_text: Any, final_links: list | None, final_title:
                               "resolved": _resolved_url_key(href, url or None)})
         detail_rows = []
         attr_values = _folded_strings(attrs)
+        attrs_raw = _raw_strings(attrs)
         for item in details or []:
             parts = _attribute_detail_parts(item)
             if parts is None:
@@ -1051,10 +1056,11 @@ def _build_evidence_pages(page_text: Any, final_links: list | None, final_title:
             tag, name, value = parts
             detail_rows.append({"tag": tag, "name": name, "value": value, "folded": fold_text(value)})
             attr_values.add(fold_text(value))
+            attrs_raw.append(value)
         pages.append({
             "url": str(url or ""), "text": fold_text(text), "text_raw": str(text or ""),
             "title": fold_text(title), "title_raw": str(title or ""), "hrefs": hrefs,
-            "link_rows": link_rows, "attrs": attr_values, "attribute_details": detail_rows,
+            "link_rows": link_rows, "attrs": attr_values, "attrs_raw": attrs_raw, "attribute_details": detail_rows,
             "final": final,
         })
 
@@ -1075,18 +1081,51 @@ def _build_evidence_pages(page_text: Any, final_links: list | None, final_title:
     return pages
 
 
+def _url_values_equal(claim: str, raw: Any, base_url: str | None) -> bool:
+    """A URL claim equals one captured raw value: the same string, or the same resolved URL. Scheme and host
+    fold case; path, query and fragment never do, so `/sku/AB` evidence cannot ground `/sku/ab`."""
+    if not isinstance(raw, str):
+        return False
+    value = " ".join(raw.split())
+    text = claim.strip()
+    if not value:
+        return False
+    if value == text:
+        return True
+    claimed = _resolved_url_key(text, base_url)
+    return claimed is not None and claimed == _resolved_url_key(value, base_url)
+
+
+def _raw_strings(values: Any) -> list[str]:
+    if isinstance(values, str):
+        values = (values,)
+    if not isinstance(values, (list, tuple, set, frozenset)):
+        return []
+    return [value for value in values if isinstance(value, str) and value.strip()]
+
+
 def _value_grounding_in_pages(text: str, evidence_pages: list[dict], downloads: set[str], quotes: set[str],
                               context: str, network_rows: list[dict] | None = None,
-                              parsed_number: Any = _PARSE_UNSET) -> tuple[bool, str | None]:
-    """Ground one scalar and, when the verifier cannot see that source directly, explain it."""
+                              parsed_number: Any = _PARSE_UNSET, raw_downloads: Any = None,
+                              raw_quotes: Any = None) -> tuple[bool, str | None]:
+    """Ground one scalar and, when the verifier cannot see that source directly, explain it.
+
+    A URL claim is compared case-preserving against EVERY source (visible text, hrefs, attributes, input values,
+    titles, snapshots, JSON, downloads and evidence quotes). Folded-only download/quote sets never ground one;
+    callers pass their raw values as raw_downloads/raw_quotes."""
     folded = fold_text(text)
     if not folded:
         return False, None
     if parsed_number is _PARSE_UNSET:
         parsed_number = _parse_numeric_value(text)
-    if folded in downloads or folded in quotes:
-        return True, None
     url_claim = parsed_number is None and _visible_url_claim(text)
+    final_base = next((page["url"] for page in evidence_pages if page.get("final")), "") or None
+    if url_claim:
+        if any(_url_values_equal(text, raw, final_base)
+               for raw in _raw_strings(raw_downloads) + _raw_strings(raw_quotes)):
+            return True, None
+    elif folded in downloads or folded in quotes:
+        return True, None
 
     for evidence in evidence_pages:
         where = evidence["url"] or "the final page"
@@ -1108,15 +1147,24 @@ def _value_grounding_in_pages(text: str, evidence_pages: list[dict], downloads: 
                     context, f'value appeared in text on earlier visited page {where}; excerpt "{excerpt}"')
             return True, None
 
-        if folded == evidence["title"]:
+        base = evidence["url"] or None
+        title_hit = (_url_values_equal(text, evidence["title_raw"], base) if url_claim
+                     else folded == evidence["title"])
+        if title_hit:
             if evidence["final"]:
                 return True, None
             excerpt = _text_excerpt(evidence["title_raw"], text)
             return True, _grounding_note(
                 context, f'value appeared in the title of earlier visited page {where}; excerpt "{excerpt}"')
 
-        if folded in evidence["attrs"]:
+        if url_claim:
+            attr_hit = any(_url_values_equal(text, raw, base) for raw in evidence["attrs_raw"])
+            detail = next((item for item in evidence["attribute_details"]
+                           if _url_values_equal(text, item["value"], base)), None)
+        else:
+            attr_hit = folded in evidence["attrs"]
             detail = next((item for item in evidence["attribute_details"] if item["folded"] == folded), None)
+        if attr_hit:
             if detail:
                 source = f'<{detail["tag"]} {detail["name"]}="{detail["value"]}">'
             else:
@@ -1139,7 +1187,7 @@ def _value_grounding_in_pages(text: str, evidence_pages: list[dict], downloads: 
             return True, _grounding_note(
                 context, f'captured href "{link["href"]}" is the href of link text "{link_text}" on page {where}')
 
-    row = _network_json_row(text, network_rows or [])
+    row = _network_json_row(text, network_rows or [], final_base)
     if row is not None:
         if parsed_number is not None:
             excerpt = _numeric_excerpt(parsed_number, row["text"]) or str(row["value"])
@@ -1169,7 +1217,8 @@ def validate_value_grounding(value: Any, page_text_folded: str, final_links: lis
                              page_url: str | None = None, attribute_values: Any = None,
                              attribute_details: Any = None, page_snapshots: Any = None,
                              page_snapshots_truncated: bool = False, network_json: Any = None,
-                             allowed_host: str | None = None, context: str = "value") -> tuple[bool, str | None]:
+                             allowed_host: str | None = None, raw_download_vals: Any = None,
+                             raw_evidence_quotes: Any = None, context: str = "value") -> tuple[bool, str | None]:
     """Ground one scalar against the same captured evidence as record fields.
 
     Returns (grounded, verifier note). The note is present only for evidence the verifier does not see in the
@@ -1181,7 +1230,8 @@ def validate_value_grounding(value: Any, page_text_folded: str, final_links: lis
     downloads = {fold_text(value) for value in (download_vals or set()) if fold_text(value)}
     quotes = {fold_text(value) for value in (evidence_quotes or set()) if fold_text(value)}
     rows = network_json_scalars(network_json, page_url)
-    return _value_grounding_in_pages(str(value), pages, downloads, quotes, context, rows)
+    return _value_grounding_in_pages(str(value), pages, downloads, quotes, context, rows,
+                                     raw_downloads=raw_download_vals, raw_quotes=raw_evidence_quotes)
 
 
 def coerce_records_schema_types(records: Any, schema: dict | None) -> Any:
@@ -1237,52 +1287,6 @@ def _boolean_tokens(value: bool) -> tuple[str, ...]:
     return ("true", "yes") if value else ("false", "no")
 
 
-def _boolean_association_terms(record: dict, name: str) -> list[str]:
-    """Visible row anchors for a boolean control/token.
-
-    Other scalar row values are the row association. The field label is only a fallback for a single-field
-    row; otherwise a same-labelled control for a different row would look like evidence for this one.
-    """
-    terms = []
-    for other, value in record.items():
-        if other == name or isinstance(value, bool) or not isinstance(value, (str, int, float)):
-            continue
-        folded = fold_text(value)
-        if len(folded) >= 2:
-            terms.append(folded)
-    if not terms:
-        label = fold_text(re.sub(r"[_\-]+", " ", str(name)))
-        if len(label) >= 3:
-            terms.append(label)
-    return list(dict.fromkeys(terms))
-
-
-def _boolean_context(raw: str, start: int, end: int) -> str:
-    line_start = raw.rfind("\n", 0, start) + 1
-    line_end = raw.find("\n", end)
-    if line_end == -1:
-        line_end = len(raw)
-    segment = raw[line_start:line_end]
-    if len(segment) <= 240:
-        return segment
-    return raw[max(0, start - 120):min(len(raw), end + 120)]
-
-
-def _boolean_textually_grounded(value: bool, terms: list[str], evidence_pages: list[dict]) -> bool:
-    if not terms:
-        return False
-    pattern = re.compile(r"(?<!\w)(?:" + "|".join(_boolean_tokens(value)) + r")(?!\w)", re.IGNORECASE)
-    for page in evidence_pages:
-        raw = str(page.get("text_raw") or page.get("text") or "")
-        if not raw:
-            continue
-        for match in pattern.finditer(raw):
-            context = fold_text(_boolean_context(raw, match.start(), match.end()))
-            if any(term in context for term in terms):
-                return True
-    return False
-
-
 def _control_state_value(control: Any) -> bool | None:
     """Explicit checked/unchecked state from either a structured control capture or a state string."""
     if isinstance(control, dict):
@@ -1325,24 +1329,129 @@ def _control_association_text(control: Any) -> str:
     return ""
 
 
-def _boolean_control_grounded(value: bool, terms: list[str], control_states: Any) -> bool:
-    if not terms or not isinstance(control_states, (list, tuple)):
-        return False
+def _boolean_association_terms(record: dict, name: str) -> list[str]:
+    """Visible row anchors for a record's boolean field: the record's other scalar values."""
+    terms = []
+    for other, value in record.items():
+        if other == name or isinstance(value, bool) or not isinstance(value, (str, int, float)):
+            continue
+        folded = fold_text(value)
+        if len(folded) >= 2:
+            terms.append(folded)
+    return list(dict.fromkeys(terms))
+
+
+def _boolean_field_labels(name: Any) -> list[str]:
+    """Folded visible labels for a field name: `in_stock`/`inStock`/`in-stock` -> "in stock"."""
+    raw = re.sub(r"(?<=[a-z0-9])(?=[A-Z])", " ", str(name or ""))
+    label = fold_text(re.sub(r"[_\-]+", " ", raw))
+    return [label] if len(label) >= 2 else []
+
+
+_BOOLEAN_TOKEN_VALUES = {"true": True, "yes": True, "false": False, "no": False}
+_BOOLEAN_TOKEN_RE = r"(true|yes|false|no)"
+
+
+def _boolean_lines(raw: Any) -> list[str]:
+    text = _ZERO_WIDTH_RE.sub("", str(raw or "")).replace("\r\n", "\n").replace("\r", "\n")
+    return [line.casefold() for line in text.split("\n")]
+
+
+def _line_has_term(line: str, terms: list[str]) -> bool:
+    flat = fold_text(line)
+    return any(re.search(rf"(?<!\w){re.escape(term)}(?!\w)", flat) for term in terms)
+
+
+def _boolean_pair_values(label: str, lines: list[str], row_terms: list[str]) -> list[bool]:
+    """Values in label:value pairs (`Delivery: no`, `Delivery<TAB>no` from a row-header table cell, or a
+    definition list's `Delivery` line followed by `no`). Only separators may sit between label and token, so
+    `Delivery: no Returns: yes` binds `no` to Delivery and `yes` to Returns, never `yes` to Delivery."""
+    words = r"[ \t]+".join(re.escape(w) for w in label.split())
+    sep = r"[ \t]*[:=|]?[ \t]*"
+    pattern = re.compile(rf"(?<!\w){words}(?!\w){sep}(?:\n{sep})?{_BOOLEAN_TOKEN_RE}(?!\w)")
+    values = []
+    for i, line in enumerate(lines):
+        if row_terms and not _line_has_term(line, row_terms):
+            continue
+        window = line if i + 1 >= len(lines) or row_terms else line + "\n" + lines[i + 1]
+        for match in pattern.finditer(window):
+            if match.start() < len(line):
+                values.append(_BOOLEAN_TOKEN_VALUES[match.group(1)])
+    return values
+
+
+def _boolean_column_values(label: str, lines: list[str], row_terms: list[str]) -> list[bool]:
+    """Values in the cell under a table column header equal to the label (innerText separates cells with tabs).
+    With row terms, only the rows that carry the record's other values count."""
+    values = []
+    column = None
+    for line in lines:
+        cells = [fold_text(cell) for cell in line.split("\t")]
+        if len(cells) < 2:
+            column = None if not line.strip() else column
+            continue
+        if label in cells:
+            column = cells.index(label)
+            continue
+        if column is None or column >= len(cells) or cells[column] not in _BOOLEAN_TOKEN_VALUES:
+            continue
+        if row_terms and not _line_has_term(line, row_terms):
+            continue
+        values.append(_BOOLEAN_TOKEN_VALUES[cells[column]])
+    return values
+
+
+def _boolean_control_values(labels: list[str], row_terms: list[str], control_states: Any) -> list[bool]:
+    values = []
+    if not isinstance(control_states, (list, tuple)):
+        return values
     for control in list(control_states)[:200]:
         state = _control_state_value(control)
-        if state is None or state is not value:
+        if state is None:
             continue
         associated = _control_association_text(control)
-        if any(term in associated for term in terms):
-            return True
-    return False
+        if not any(re.search(rf"(?<!\w){re.escape(label)}(?!\w)", associated) for label in labels):
+            continue
+        if row_terms and not any(term in associated for term in row_terms):
+            continue
+        values.append(state)
+    return values
+
+
+def boolean_field_grounded(value: bool, name: Any, page_texts: Any, *, row_terms: list[str] | None = None,
+                           control_states: Any = None) -> bool:
+    """Whether a boolean is bound to ITS field: a token in the same label:value pair, row-header cell or
+    definition list entry as the field's label, a cell under the field's column header, or a control labelled
+    with the field. With row terms (a record's other values), only evidence in that record's row counts.
+    Any conflicting bound value for the same field rejects; an unbound yes/no elsewhere never grounds."""
+    if not isinstance(value, bool):
+        return False
+    labels = _boolean_field_labels(name)
+    if not labels:
+        return False
+    terms = list(row_terms or [])
+    if isinstance(page_texts, (str, bytes)) or not isinstance(page_texts, (list, tuple)):
+        page_texts = [page_texts]
+    found: list[bool] = []
+    for raw in page_texts:
+        lines = _boolean_lines(raw)
+        for label in labels:
+            found += _boolean_pair_values(label, lines, terms)
+            found += _boolean_column_values(label, lines, terms)
+    found += _boolean_control_values(labels, terms, control_states)
+    return bool(found) and all(v is value for v in found)
+
+
+def boolean_token_value(value: Any) -> bool | None:
+    """The boolean a standalone true/false/yes/no string stands for, else None."""
+    return _BOOLEAN_TOKEN_VALUES.get(fold_text(value)) if isinstance(value, str) else None
 
 
 def _boolean_value_grounded(value: bool, record: dict, name: str, evidence_pages: list[dict],
                             control_states: Any = None) -> bool:
-    terms = _boolean_association_terms(record, name)
-    return (_boolean_textually_grounded(value, terms, evidence_pages)
-            or _boolean_control_grounded(value, terms, control_states))
+    texts = [page.get("text_raw") or page.get("text") or "" for page in evidence_pages]
+    return boolean_field_grounded(value, name, texts, row_terms=_boolean_association_terms(record, name),
+                                  control_states=control_states)
 
 
 def validate_records_grounding(records: Any, page_text_folded: str, final_links: list | None = None,
@@ -1351,7 +1460,8 @@ def validate_records_grounding(records: Any, page_text_folded: str, final_links:
                                page_url: str | None = None, attribute_values: Any = None,
                                attribute_details: Any = None, page_snapshots: Any = None,
                                page_snapshots_truncated: bool = False, network_json: Any = None,
-                               allowed_host: str | None = None, notes_out: list[str] | None = None,
+                               allowed_host: str | None = None, raw_download_vals: Any = None,
+                               raw_evidence_quotes: Any = None, notes_out: list[str] | None = None,
                                control_states: Any = None) -> str | None:
     """Validate structured records and require every scalar field value to be grounded in captured page data.
 
@@ -1458,10 +1568,18 @@ def validate_records_grounding(records: Any, page_text_folded: str, final_links:
                     first_empty = name
                 continue
             non_empty += 1
+            token_value = boolean_token_value(text) if declared_type == "boolean" else None
+            if token_value is not None:
+                # A yes/no string for a boolean field is coerced to a bool: it must be bound to THIS field too.
+                if _boolean_value_grounded(token_value, record, name, evidence_pages, control_states):
+                    continue
+                return (f"record {index} field {name!r} value {text[:120]!r} is not grounded: no evidence binds "
+                        "it to the field's label, column or control")
             parsed_number = _parse_numeric_value(text)
             context = f"record {index} field {name!r}"
             grounded, note = _value_grounding_in_pages(
-                text, evidence_pages, downloads, quotes, context, network_rows, parsed_number)
+                text, evidence_pages, downloads, quotes, context, network_rows, parsed_number,
+                raw_downloads=raw_download_vals, raw_quotes=raw_evidence_quotes)
             if not grounded:
                 return f"record {index} field {name!r} value {text[:120]!r} is not grounded verbatim"
             _append_grounding_note(grounding_notes, note)

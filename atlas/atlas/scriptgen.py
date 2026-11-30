@@ -864,6 +864,17 @@ def computation_error(res: dict, site: str) -> str | None:
     return None
 
 
+def raw_download_values(res: dict) -> list[str]:
+    """download_values before case folding: URL/filename claims compare case-preserving (contract M5)."""
+    return [str(d[k]) for d in res.get("downloads") or [] if isinstance(d, dict)
+            for k in DOWNLOAD_KEYS if d.get(k) not in (None, "")]
+
+
+def raw_evidence_quotes(res: dict) -> list[str]:
+    return [e["quote"] for e in res.get("evidence") or []
+            if isinstance(e, dict) and isinstance(e.get("quote"), str) and e["quote"].strip()]
+
+
 def evidence_quotes(res: dict) -> set[str]:
     return {fold(e.get("quote")) for e in res.get("evidence") or []
             if isinstance(e, dict) and isinstance(e.get("quote"), str) and e["quote"].strip()}
@@ -880,6 +891,7 @@ def _grounded(v: str, res: dict, page: str, dl: set[str]) -> bool:
         v, page, context="verifier replacement", final_links=res.get("final_links"),
         final_title_folded=res.get("final_title") or "", download_vals=dl,
         evidence_quotes=evidence_quotes(res), page_url=page_url,
+        raw_download_vals=raw_download_values(res), raw_evidence_quotes=raw_evidence_quotes(res),
         attribute_values=res.get("final_attributes"), attribute_details=res.get("final_attribute_details"),
         page_snapshots=res.get("page_snapshots"), page_snapshots_truncated=bool(res.get("page_snapshots_truncated")),
         network_json=res.get("network_json"), allowed_host=urlparse(page_url or "").netloc)
@@ -937,6 +949,7 @@ def grounding(res: dict, site: str, spec: contract.StepSpec | None = None) -> st
     value_kwargs = dict(
         final_links=res.get("final_links"), final_title_folded=res.get("final_title") or "",
         download_vals=dl, evidence_quotes=quotes, schema=schema, page_url=res.get("final_url"),
+        raw_download_vals=raw_download_values(res), raw_evidence_quotes=raw_evidence_quotes(res),
         attribute_values=res.get("final_attributes"), attribute_details=res.get("final_attribute_details"),
         page_snapshots=res.get("page_snapshots"),
         page_snapshots_truncated=bool(res.get("page_snapshots_truncated")),
@@ -953,6 +966,7 @@ def grounding(res: dict, site: str, spec: contract.StepSpec | None = None) -> st
             attribute_details=res.get("final_attribute_details"), page_snapshots=res.get("page_snapshots"),
             page_snapshots_truncated=bool(res.get("page_snapshots_truncated")),
             network_json=res.get("network_json"), allowed_host=auth.split(site)[0], notes_out=notes,
+            raw_download_vals=raw_download_values(res), raw_evidence_quotes=raw_evidence_quotes(res),
             control_states=res.get("final_control_states") or res.get("control_states"))
         if why:
             return why
@@ -965,13 +979,17 @@ def grounding(res: dict, site: str, spec: contract.StepSpec | None = None) -> st
     if isinstance(ans, dict):
         field_types = contract.schema_field_types(schema)
         page = page_text(res)
+        controls = res.get("final_control_states") or res.get("control_states")
         for k, v in ans.items():
             if not isinstance(k, str) or not k.strip():
                 return "a structured answer field has no name"
-            if isinstance(v, bool):
-                if field_types.get(k) != "boolean" or not contract.boolean_literal_grounded(v, page):
-                    return (f"field {k!r} is a boolean without a schema declaration and a literal "
-                            "true/false/yes/no token on the page")
+            token_value = contract.boolean_token_value(v) if field_types.get(k) == "boolean" else None
+            if isinstance(v, bool) or token_value is not None:
+                # bound to THIS field: `Delivery: no` then `Returns: yes` never grounds {"delivery": true}
+                if field_types.get(k) != "boolean" or not contract.boolean_field_grounded(
+                        v if isinstance(v, bool) else token_value, k, page, control_states=controls):
+                    return (f"field {k!r} is a boolean without a schema declaration and a true/false/yes/no "
+                            "token bound to the field's label, column or control on the page")
                 continue
             if not isinstance(v, str) or not v.strip():
                 return f"field {k!r} is empty or not text ({type(v).__name__})"

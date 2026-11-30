@@ -54,6 +54,47 @@ def test_href_grounding_compares_the_url_resolved_against_its_page():
     assert grounded
 
 
+def test_url_claims_are_case_preserving_in_every_evidence_source():
+    page = "https://site.test/start"
+    sources = {
+        "visible text": {"page_text_folded": "Open /sku/AB now"},
+        "href": {"final_links": [["SKU", "https://site.test/sku/AB"]]},
+        "attribute": {"attribute_values": ["/sku/AB"]},
+        "attribute detail": {"attribute_details": [["a", "title", "/sku/AB"]]},
+        "input value": {"attribute_details": [["input", "value", "/sku/AB"]]},
+        "title": {"final_title_folded": "/sku/AB"},
+        "snapshot": {"page_snapshots": [{"url": "https://site.test/earlier", "title": "/sku/AB",
+                                         "text": "Open /sku/AB", "links": [["x", "/sku/AB"]],
+                                         "attributes": ["/sku/AB"]}]},
+        "json": {"network_json": [{"url": "https://site.test/api", "status": 200, "json": {"u": "/sku/AB"}}]},
+        "download": {"download_vals": {"/sku/ab"}, "raw_download_vals": ["/sku/AB"]},
+        "quote": {"evidence_quotes": {"/sku/ab"}, "raw_evidence_quotes": ["/sku/AB"]},
+    }
+    for name, kw in sources.items():
+        common = {"page_url": page, "allowed_host": "site.test", **kw}
+        assert value_grounded("/sku/AB", **common)[0], name
+        assert not value_grounded("/sku/ab", **common)[0], name
+        assert not value_grounded("https://site.test/sku/ab", **common)[0], name
+    # host case still folds
+    assert value_grounded("https://SITE.test/sku/AB", page_url=page, attribute_values=["/sku/AB"])[0]
+    # folded-only download/quote sets never ground a URL claim
+    assert not value_grounded("/sku/ab", page_url=page, download_vals={"/sku/ab"})[0]
+    assert not value_grounded("/sku/ab", page_url=page, evidence_quotes={"/sku/ab"})[0]
+    # record fields get the same rule
+    assert validate_records_grounding([{"u": "/sku/AB"}], "x", page_url=page, attribute_values=["/sku/AB"]) is None
+    why = validate_records_grounding([{"u": "/sku/ab"}], "x", page_url=page, attribute_values=["/sku/AB"])
+    assert why and "not grounded" in why
+
+
+def test_solver_input_value_url_claim_is_case_preserving():
+    res = {"answer": "/sku/ab", "final_url": "https://site.test/start", "final_text": "Form",
+           "final_inputs": [["SKU", "/sku/AB"]], "final_attributes": ["/sku/AB"],
+           "final_attribute_details": [["input", "value", "/sku/AB"]], "final_links": []}
+    assert sg.grounding(res, "site.test")
+    res["answer"] = "/sku/AB"
+    assert sg.grounding(res, "site.test") is None
+
+
 def test_verifier_answer_fields_are_coerced_and_validated_after_replacement():
     res = {"answer": {"rating": 4.5}, "final_text": "rating 4.5", "final_links": [], "downloads": []}
     vj = {"verdict": "pass", "answer_fields": {"rating": "4.5"}}
@@ -230,14 +271,46 @@ def test_boolean_object_fields_require_a_schema_and_literal_page_token():
     import atlas.contract as c
     spec = c.StepSpec.from_task({"task": "Is it in stock?",
                                  "output_schema": {"properties": {"in_stock": {"type": "boolean"}}}})
-    res = {"answer": {"in_stock": True}, "final_url": "https://site.test/", "final_text": "stock true",
+    res = {"answer": {"in_stock": True}, "final_url": "https://site.test/", "final_text": "In stock: true",
            "final_links": []}
     assert sg.grounding(res, "site.test", spec) is None
     res["final_text"] = "in stock"
     assert sg.grounding(res, "site.test", spec)
+    res["final_text"] = "stock true"  # a token not bound to the field's own label
+    assert sg.grounding(res, "site.test", spec)
     res["answer"] = {"in_stock": False}
-    res["final_text"] = "stock no"
+    res["final_text"] = "In stock\tno"
     assert sg.grounding(res, "site.test", spec) is None
+
+
+def test_boolean_object_field_is_bound_to_its_own_label_value_pair():
+    import atlas.contract as c
+    schema = {"properties": {"delivery": {"type": "boolean"}, "returns": {"type": "boolean"}}}
+    spec = c.StepSpec.from_task({"task": "Delivery?", "output_schema": schema})
+
+    def res(answer, text, **extra):
+        return {"answer": answer, "final_url": "https://site.test/", "final_text": text, "final_links": [], **extra}
+
+    # `yes` belongs to Returns, not Delivery
+    assert sg.grounding(res({"delivery": True}, "Delivery: no Returns: yes"), "site.test", spec)
+    assert sg.grounding(res({"delivery": "yes"}, "Delivery: no Returns: yes"), "site.test", spec)
+    assert sg.grounding(res({"delivery": False}, "Delivery: no Returns: yes"), "site.test", spec) is None
+    assert sg.grounding(res({"returns": True}, "Delivery: no Returns: yes"), "site.test", spec) is None
+    # definition list (label line, value line) and table column header
+    assert sg.grounding(res({"delivery": True}, "Delivery\nyes\nReturns\nno"), "site.test", spec) is None
+    assert sg.grounding(res({"returns": True}, "Delivery\nyes\nReturns\nno"), "site.test", spec)
+    table = "Item\tDelivery\tReturns\nWidget\tno\tyes"
+    assert sg.grounding(res({"delivery": False}, table), "site.test", spec) is None
+    assert sg.grounding(res({"delivery": True}, table), "site.test", spec)
+    # conflicting bound values reject
+    assert sg.grounding(res({"delivery": True}, "Delivery: yes\nDelivery: no"), "site.test", spec)
+    # an unbound token anywhere never grounds
+    assert sg.grounding(res({"delivery": True}, "Fast delivery. Yes, really."), "site.test", spec)
+    # a control labelled with the field
+    controls = [{"label": "Delivery", "checked": True}, {"label": "Returns", "checked": False}]
+    assert sg.grounding(res({"delivery": True}, "Options", final_control_states=controls), "site.test",
+                        spec) is None
+    assert sg.grounding(res({"returns": True}, "Options", final_control_states=controls), "site.test", spec)
 
 
 def test_unspecified_dollar_evidence_never_proves_a_specific_dollar_code():
@@ -287,4 +360,6 @@ def test_record_boolean_strings_require_standalone_evidence_tokens():
     schema = {"fields": ["applied"], "field_types": {"applied": "boolean"}}
     why = validate_records_grounding([{"applied": "no"}], "Nobody applied", schema=schema)
     assert why and "not grounded" in why
-    assert validate_records_grounding([{"applied": "no"}], "Applicants: no", schema=schema) is None
+    assert validate_records_grounding([{"applied": "no"}], "Applied: no", schema=schema) is None
+    why = validate_records_grounding([{"applied": "no"}], "Applicants: no", schema=schema)
+    assert why and "not grounded" in why

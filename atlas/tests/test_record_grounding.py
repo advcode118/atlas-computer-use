@@ -138,10 +138,16 @@ def test_numeric_values_never_match_inside_or_near_a_different_number(value, pag
 
 def test_boolean_value_is_accepted_only_with_row_associated_value_evidence():
     schema = {"fields": ["in_stock"], "properties": {"in_stock": {"type": "boolean"}}}
-    assert validate_records_grounding([{"name": "Alpha", "in_stock": True}], "Alpha yes", schema=schema) is None
-    assert validate_records_grounding([{"name": "Alpha", "in_stock": False}], "Alpha no", schema=schema) is None
+    assert validate_records_grounding([{"name": "Alpha", "in_stock": True}], "Alpha\tIn stock: yes",
+                                      schema=schema) is None
+    assert validate_records_grounding([{"name": "Alpha", "in_stock": False}], "Alpha - in stock: no",
+                                      schema=schema) is None
+    table = "Name\tDelivery\tIn stock\nAlpha\tno\tyes\nBeta\tyes\tno"
+    assert validate_records_grounding([{"name": "Alpha", "in_stock": True}], table, schema=schema) is None
+    assert validate_records_grounding([{"name": "Beta", "in_stock": False}], table, schema=schema) is None
 
-    for page in ("Alpha status unknown", "Beta yes\nAlpha unknown", "Alpha nobody applied"):
+    for page in ("Alpha status unknown", "Beta yes\nAlpha unknown", "Alpha nobody applied", "Alpha yes",
+                 "Alpha\tDelivery: no\tReturns: yes", table.replace("In stock", "Returns")):
         why = validate_records_grounding([{"name": "Alpha", "in_stock": True}], page, schema=schema)
         assert why and "boolean without evidence" in why
 
@@ -185,6 +191,9 @@ def test_solver_grounding_requires_native_boolean_row_value_evidence():
     assert why and "boolean without evidence" in why
 
     res = result_res([{"name": "Alpha", "in_stock": True}], final_text="Alpha yes", full_text="")
+    assert sg.grounding(res, "example.test", record_spec(schema))  # not bound to the in_stock field
+
+    res = result_res([{"name": "Alpha", "in_stock": True}], final_text="Alpha\tIn stock: yes", full_text="")
     assert sg.grounding(res, "example.test", record_spec(schema)) is None
 
 
