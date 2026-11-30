@@ -130,7 +130,7 @@ def _external_commit_blocked(effect_class: str | None, commit_approved: bool) ->
 
 def run_script(path: str, timeout=90, key: str | None = None, params: dict | None = None,
                session_id: str | None = None, effect_class: str | None = None,
-               commit_approved: bool = False) -> dict:
+               commit_approved: bool = False, deadline: float | None = None) -> dict:
     """key = map key ("<site>" or "<site>#<state>"): a signed-in state's cookies are handed to the script via a
     temporary file named in ATLAS_STORAGE_STATE (never written into the script). params = slot values for a
     parameterised script, passed as JSON in ATLAS_PARAMS. Safe to call from several threads (atlas/batch.py):
@@ -144,9 +144,9 @@ def run_script(path: str, timeout=90, key: str | None = None, params: dict | Non
         return _commit_blocked()
     with auth.state_file(key) if key else contextlib.nullcontext(os.environ.get("ATLAS_STORAGE_STATE")) as ss:
         if session_id is None and effect_class is None and not commit_approved:
-            return _run_script(path, timeout, params, ss)
+            return _run_script(path, timeout, params, ss, **({"deadline": deadline} if deadline is not None else {}))
         return _run_script(path, timeout, params, ss, session_id=session_id, effect_class=effect_class,
-                           commit_approved=commit_approved, auth_key=key)
+                           commit_approved=commit_approved, auth_key=key, **({"deadline": deadline} if deadline is not None else {}))
 
 
 WORKER_ENV = ("ATLAS_STORAGE_STATE", "ATLAS_SIMULATE", "ATLAS_BLOCK_MEDIA", "ATLAS_CONTACT", "ATLAS_COMMIT_GUARD",
@@ -242,6 +242,19 @@ def _infra_error_message(result: dict) -> str:
     return f"{prefix}: {detail}" if detail else prefix
 
 
+class _WorkerWaitTimedOut(Exception):
+    """The absolute script deadline expired before this worker attempt was dispatched."""
+
+
+def _deadline_remaining(deadline: float | None, timeout: float) -> float:
+    if deadline is None:
+        return float(timeout)
+    left = float(deadline) - time.monotonic()
+    if left <= 0:
+        raise _WorkerWaitTimedOut()
+    return max(0.001, min(float(timeout), left))
+
+
 class _Worker:
     """Client for atlas/worker.py (a warm Chromium in its own process). Killed and respawned on timeout/crash."""
 
@@ -253,14 +266,14 @@ class _Worker:
         self.dead = False
         self.generation = 0
 
-    def _start(self):
+    def _start(self, deadline: float | None = None):
         self.p = subprocess.Popen([sys.executable, "-I", self.script],
                                   stdin=subprocess.PIPE, stdout=subprocess.PIPE, stderr=subprocess.DEVNULL,
                                   text=True, encoding="utf-8", env={**os.environ, "PYTHONIOENCODING": "utf-8"})
         self.q = queue.Queue()
         threading.Thread(target=lambda p=self.p, q=self.q: [q.put(line_out) for line_out in p.stdout] + [q.put(None)],
                          daemon=True).start()
-        ready = self.q.get(timeout=60)
+        ready = self.q.get(timeout=_deadline_remaining(deadline, 60))
         if not ready or not json.loads(ready).get("ready"):
             raise RuntimeError("worker did not start")
         self.dead = False
@@ -274,7 +287,8 @@ class _Worker:
         self.p = None
 
     def run(self, path: str, env: dict, timeout: float, session_id: str | None = None,
-            session_identity: str | None = None, existing_session: bool = False) -> dict | None:
+            session_identity: str | None = None, existing_session: bool = False,
+            deadline: float | None = None) -> dict | None:
         """Result dict, or None when a stateless script must use the cold path."""
         with self.lock:
             if not self.p or self.p.poll() is not None:
@@ -283,7 +297,7 @@ class _Worker:
                             "error": f"SESSION_LOST: worker holding session {session_id!r} exited",
                             "session_alive": False}
                 try:
-                    self._start()
+                    self._start(deadline=deadline)
                 except Exception as e:  # noqa: BLE001 - no script request was written yet: provably zero dispatch
                     self.kill()
                     return {"answer": None, "error": f"INFRA_WORKER_START_FAILED: {type(e).__name__}: {str(e)[:240]}",
@@ -295,8 +309,12 @@ class _Worker:
             try:
                 self.p.stdin.write(json.dumps(request) + "\n")
                 self.p.stdin.flush()
-                line = self.q.get(timeout=timeout)
+                line = self.q.get(timeout=_deadline_remaining(deadline, timeout))
             # requests_lost: the script may have navigated or written before it died, but its request log is gone
+            except _WorkerWaitTimedOut:
+                self.kill()
+                return {"answer": None, "error": "TIMEOUT: leaf deadline exhausted", "requests_lost": True,
+                        "infra_error": True, "infra_kind": "worker_timeout"}
             except queue.Empty:
                 self.kill()
                 return {"answer": None, "error": f"TIMEOUT after {timeout}s", "requests_lost": True}
@@ -308,7 +326,12 @@ class _Worker:
                 self.kill()
                 return {"answer": None, "error": "worker crashed", "requests_lost": True,
                         "infra_error": True, "infra_kind": "worker_crashed"}
-            reply = json.loads(line)
+            try:
+                reply = json.loads(line)
+            except json.JSONDecodeError:
+                self.kill()
+                return {"answer": None, "error": "malformed worker reply", "requests_lost": True,
+                        "infra_error": True, "infra_kind": "worker_protocol_error"}
             if reply.get("cold"):
                 return None
             out = reply["result"] if reply.get("ok") else {"answer": None, "error": reply.get("error")}
@@ -375,11 +398,11 @@ class _Pool:
             return w
         return None
 
-    def take(self, pinned=None):
+    def take(self, pinned=None, deadline: float | None = None):
         with self.cond:
             if pinned is not None:
                 while pinned in self.busy:
-                    self.cond.wait()
+                    self.cond.wait(timeout=_deadline_remaining(deadline, 10 ** 6))
                 self.busy.add(pinned)
                 return pinned
             while True:
@@ -387,9 +410,9 @@ class _Pool:
                 if w is not None:
                     self.busy.add(w)
                     return w
-                self.cond.wait()
+                self.cond.wait(timeout=_deadline_remaining(deadline, 10 ** 6))
 
-    def _take_session(self, session_id: str, with_state: bool = False):
+    def _take_session(self, session_id: str, with_state: bool = False, deadline: float | None = None):
         def done(w, existing: bool):
             return (w, existing) if with_state else w
 
@@ -424,7 +447,7 @@ class _Pool:
                         self.session_workers[session_id] = w
                         self.session_generations[session_id] = getattr(w, "generation", 0)
                         return done(w, False)
-                self.cond.wait()
+                self.cond.wait(timeout=_deadline_remaining(deadline, 10 ** 6))
 
     def release(self, w) -> None:
         with self.cond:
@@ -484,11 +507,16 @@ class _Pool:
         return result
 
     def run(self, path: str, env: dict, timeout: float, session_id: str | None = None,
-            session_identity: str | None = None, report_restarts: bool = False) -> dict | None:
-        if session_id:
-            w, existing_session = self._take_session(session_id, with_state=True)
-        else:
-            w, existing_session = self.take(), False
+            session_identity: str | None = None, report_restarts: bool = False,
+            deadline: float | None = None) -> dict | None:
+        try:
+            if session_id:
+                w, existing_session = self._take_session(session_id, with_state=True, **({"deadline": deadline} if deadline is not None else {}))
+            else:
+                w, existing_session = self.take(**({"deadline": deadline} if deadline is not None else {})), False
+        except _WorkerWaitTimedOut:
+            return {"answer": None, "error": "TIMEOUT: deadline exhausted while waiting for a worker",
+                    "requests": [], "not_dispatched": True}
         if w is None:
             with self.cond:
                 dead = session_id in self.dead_sessions
@@ -512,14 +540,14 @@ class _Pool:
                             self.dead_sessions.add(session_id)
                         return self._session_lost(session_id)
                 result = w.run(path, env, timeout, session_id=session_id, session_identity=session_identity,
-                               existing_session=existing_session)
+                               existing_session=existing_session, deadline=deadline)
                 result = self._finish_run_result(w, result, generation, report_restarts)
                 if not existing_session and result is not None:
                     with self.cond:
                         if self.session_workers.get(session_id) is w and not self._dead(w):
                             self.session_generations[session_id] = getattr(w, "generation", 0)
                 return result
-            return self._finish_run_result(w, w.run(path, env, timeout), generation, report_restarts)
+            return self._finish_run_result(w, w.run(path, env, timeout, deadline=deadline), generation, report_restarts)
         finally:
             cur_gen = getattr(w, "generation", generation)
             restarted = bool(generation) and generation != cur_gen
@@ -588,10 +616,12 @@ def open_session(session_id: str | None = None) -> SessionHandle:
 
 def _run_script(path: str, timeout=90, params: dict | None = None, state: str | None = None,
                 session_id: str | None = None, effect_class: str | None = None,
-                commit_approved: bool = False, auth_key: str | None = None) -> dict:
+                commit_approved: bool = False, auth_key: str | None = None,
+                deadline: float | None = None) -> dict:
     if _external_commit_blocked(effect_class, commit_approved):
         return _commit_blocked()
     t0 = time.perf_counter()
+    deadline = float(deadline) if deadline is not None else time.monotonic() + float(timeout)
     if session_id and os.environ.get("ATLAS_WORKER", "1") != "1":
         return {"answer": None, "error": "persistent session_id requires ATLAS_WORKER=1"}
     effect_env = {}
@@ -611,7 +641,7 @@ def _run_script(path: str, timeout=90, params: dict | None = None, state: str | 
         attempt_audit = []
         while True:
             res = WORKER.run(str(Path(path).resolve()), env, timeout, session_id=session_id,
-                             session_identity=session_identity, report_restarts=True)
+                             session_identity=session_identity, report_restarts=True, deadline=deadline)
             if res is None:
                 break
             if res.pop("_worker_restarted", False):
@@ -656,7 +686,7 @@ def _run_script(path: str, timeout=90, params: dict | None = None, state: str | 
         env = {**os.environ, **effect_env, "PYTHONIOENCODING": "utf-8", "ATLAS_PARAMS": json.dumps(params or {}),
                "ATLAS_STORAGE_STATE": state or ""}
         p = subprocess.run([sys.executable, "-I", path], capture_output=True, text=True, encoding="utf-8",
-                           timeout=timeout, env=env)
+                           timeout=_deadline_remaining(deadline, timeout), env=env)
         # the LAST result line: rt prints it after the script has finished
         line = next((line_out for line_out in reversed(p.stdout.splitlines()) if line_out.startswith("ATLAS_RESULT ")), None)
         res = json.loads(line[len("ATLAS_RESULT "):]) if line else {"answer": None, "error": (p.stderr or "no result")[-400:]}

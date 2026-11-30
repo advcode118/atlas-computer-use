@@ -288,7 +288,8 @@ def observed_side_effects(res: dict | None) -> list[dict]:
         if method is None or url is None:
             continue
         method_text = str(method).upper()
-        if method_text not in _READ_METHODS and not request_is_telemetry(req):
+        if (method_text not in _READ_METHODS and not request_is_telemetry(req)
+                and not request_is_form_navigation(req)):
             out.append({"kind": "http_write", "method": method_text, "url": str(url)})
     for mutation in res.get("mutations") or []:
         if isinstance(mutation, dict):
@@ -1942,7 +1943,7 @@ def answer_page_evidence_excerpts(answer: Any, run: dict, allowed_host: str | No
     if not isinstance(run, dict) or answer in (None, "", []):
         return []
     final_url = str(run.get("final_url") or "")
-    page_text = "\n".join(part for part in (str(run.get("final_text") or ""), str(run.get("full_text") or "")) if part)
+    page_text = str(run.get("final_text") or "")[:FINAL_TEXT_EXPORT_CHARS]
     pages = _build_evidence_pages(page_text, run.get("final_links"), run.get("final_title") or "", final_url,
                                   run.get("final_attributes"), run.get("final_attribute_details"),
                                   run.get("page_snapshots"), bool(run.get("page_snapshots_truncated")),
@@ -1950,7 +1951,7 @@ def answer_page_evidence_excerpts(answer: Any, run: dict, allowed_host: str | No
     rows: list[dict] = []
 
     final_key_now = final_url.split("#", 1)[0].rstrip("/")
-    visible_folded = fold_text(page_text)
+    visible_folded = fold_text(str(run.get("final_text") or "")[:FINAL_TEXT_EXPORT_CHARS])
 
     def exportable_row(row: dict) -> bool:
         """Earlier-page rows always export; final-page rows export only evidence invisible in final_text."""
@@ -2023,25 +2024,35 @@ def schema_allows_empty_records(schema: dict | None) -> bool:
     return minimum is None or minimum == 0
 
 
-def zero_results_evidence(page_text: Any) -> bool:
-    """Visible evidence tied to the results/listing that the absence of records is correct.
+def _zero_results_line(line: str) -> bool:
+    line = " ".join(str(line or "").split())
+    if not line or not _ZERO_RESULTS_RE.search(line):
+        return False
+    folded = line.casefold()
+    if any(x in folded for x in ("cart", "basket", "stock", "left", "available", "sold", "wishlist", "related")):
+        return False
+    if re.search(r"\b(?:0\s+items?|no\s+items?)\b", folded) and not re.search(
+            r"\b(?:results?|search|listing|products?|records?|matches?)\b", folded):
+        return False
+    return True
 
-    Inventory/cart counts elsewhere on the page are not absence evidence. An item count only qualifies when the
-    same line is explicitly a result/listing count; generic no-results wording qualifies directly.
+
+def zero_results_evidence(page_text: Any, results_text: Any = None) -> bool:
+    """Visible absence evidence bound to the requested results region.
+
+    When the browser isolated a main results container, only that container counts: a "no results" empty state in
+    a related/recommendation panel never proves the requested result set is empty. Without a captured region the
+    line check remains the fallback for callers that have no DOM structure at all.
     """
-    for line in str(page_text or "").splitlines():
-        line = " ".join(line.split())
-        if not line or not _ZERO_RESULTS_RE.search(line):
-            continue
-        folded = line.casefold()
-        if any(x in folded for x in ("cart", "basket", "stock", "left", "available", "sold", "wishlist")):
-            continue
-        if re.search(r"\b(?:0\s+items?|no\s+items?)\b", folded) and not re.search(
-                r"\b(?:results?|search|listing|products?|records?|matches?)\b", folded):
-            continue
-        return True
-    return False
-
+    region = str(results_text or "")
+    if region.strip():
+        head = " ".join(region.split())[:160].casefold()
+        if any(x in head for x in ("related", "recommend", "recently viewed", "you may also", "sidebar")):
+            return False
+        return any(_zero_results_line(line) for line in region.splitlines()) or bool(_zero_results_line(region))
+    if results_text is not None:
+        return False
+    return any(_zero_results_line(line) for line in str(page_text or "").splitlines())
 
 def infer_output_type(output: Any) -> str:
     if isinstance(output, list):
@@ -2085,6 +2096,7 @@ def _merge_visited_urls(*values: Any, limit: int = 50) -> list[str]:
     return merged
 
 
+FINAL_TEXT_EXPORT_CHARS = 20000
 MAX_REQUEST_EVIDENCE = 200
 _MAX_REQUEST_EVIDENCE = MAX_REQUEST_EVIDENCE
 REQUEST_AUDIT_TRUNCATED = ("request audit truncated: more requests or redirects than the evidence cap were "
@@ -2126,6 +2138,11 @@ def request_is_telemetry(req: Any) -> bool:
     if isinstance(req, (list, tuple)) and len(req) >= 4:
         return not bool(req[3])
     return True
+
+
+def request_is_form_navigation(req: Any) -> bool:
+    """A runtime-classified benign POST form navigation: a reversible read, never an external write."""
+    return request_kind(req) == "form_navigation"
 
 
 def _normalised_requests(raw_log: Any) -> list[dict[str, str]]:
@@ -2385,7 +2402,7 @@ def receipt_from_solve(spec: StepSpec | dict, out: dict, site: str | None = None
         output_type=infer_output_type(output),
         final_url=view.get("final_url"),
         final_title=view.get("final_title"),
-        final_text=(str(view["final_text"])[:20000] if isinstance(view.get("final_text"), str) else None),
+        final_text=(str(view["final_text"])[:FINAL_TEXT_EXPORT_CHARS] if isinstance(view.get("final_text"), str) else None),
         final_template=view.get("final_template") or view.get("shape_template"),
         mapped=bool((out.get("automap") or {}).get("mapped") or out.get("mapped")),
         session_id=view.get("session_id") or step.session_id,

@@ -443,16 +443,23 @@ def _fake_claude(monkeypatch, tmp_path, events=None, error=None, run_kwargs=None
     monkeypatch.setattr(shutil, "which", lambda name: "/usr/bin/claude")
     seen = []
 
-    def run(cmd, **kw):
-        seen.append(cmd)
-        if run_kwargs is not None:
-            run_kwargs.append(kw)
-        if error is not None:
-            raise error
-        out = "\n".join(json.dumps(e) for e in (events if events is not None else _claude_stream()))
-        return subprocess.CompletedProcess(cmd, 0, stdout=out, stderr="")
+    class ClaudePopen:
+        def __init__(self, cmd, **kw):
+            self.cmd = cmd
+            self.returncode = 0
+            seen.append(cmd)
 
-    monkeypatch.setattr(subprocess, "run", run)
+        def communicate(self, input=None, timeout=None):
+            if run_kwargs is not None:
+                run_kwargs.append({"timeout": timeout})
+            if error is not None:
+                raise error
+            return "\n".join(json.dumps(e) for e in (events if events is not None else _claude_stream())), ""
+
+        def kill(self):
+            self.returncode = -9
+
+    monkeypatch.setattr(subprocess, "Popen", ClaudePopen)
     return seen
 
 

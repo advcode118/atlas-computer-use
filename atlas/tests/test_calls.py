@@ -311,14 +311,25 @@ def test_claude_cli_error_envelope_raises(monkeypatch, tmp_path):
 
     monkeypatch.setattr(llm, "_auth_ok", [{"authMethod": "oauth_token", "_checked_epoch": llm.time.time()}])
 
-    def fake(result, status):
+    def install_popen(result, status):
         env = {"type": "result", "result": result, "is_error": True, "api_error_status": status, "total_cost_usd": 0}
-        return lambda *a, **k: subprocess.CompletedProcess(a, 0, stdout=json.dumps(env), stderr="")
 
-    monkeypatch.setattr(subprocess, "run", fake("You've hit your 5-hour limit", 429))
+        class ErrorPopen:
+            def __init__(self, cmd, **kw):
+                self.returncode = 0
+
+            def communicate(self, input=None, timeout=None):
+                return json.dumps(env), ""
+
+            def kill(self):
+                pass
+
+        monkeypatch.setattr(subprocess, "Popen", ErrorPopen)
+
+    install_popen("You've hit your 5-hour limit", 429)
     with pytest.raises(llm.BudgetExceeded):
         llm.claude_call("claude-sonnet", "sys", "hi")
-    monkeypatch.setattr(subprocess, "run", fake("invalid x-api-key", 401))
+    install_popen("invalid x-api-key", 401)
     with pytest.raises(RuntimeError):
         llm.claude_call("claude-sonnet", "sys", "hi")
 
@@ -344,6 +355,20 @@ def _cli(monkeypatch, tmp_path, stream, auth=None):
         out = json.dumps(auth) if cmd[1:3] == ["auth", "status"] else "\n".join(json.dumps(e) for e in stream)
         return subprocess.CompletedProcess(cmd, 0, stdout=out, stderr="")
     monkeypatch.setattr(subprocess, "run", run)
+
+    class CliPopen:
+        def __init__(self, cmd, **kw):
+            self.cmd = cmd
+            self.returncode = 0
+            seen.append((cmd, kw.get("env")))
+
+        def communicate(self, input=None, timeout=None):
+            return "\n".join(json.dumps(e) for e in stream), ""
+
+        def kill(self):
+            self.returncode = -9
+
+    monkeypatch.setattr(subprocess, "Popen", CliPopen)
     return llm, seen
 
 
@@ -467,16 +492,20 @@ def test_claude_call_process_init_failure_retries_once_and_releases_nothing_extr
     monkeypatch.setattr(llm.time, "sleep", lambda _s: None)
     calls = []
 
-    def flaky(cmd, **kw):
-        if cmd[1:3] == ["auth", "status"]:
-            return subprocess.CompletedProcess(cmd, 0, stdout=json.dumps(
-                {"loggedIn": True, "authMethod": "oauth_token", "apiProvider": "firstParty"}), stderr="")
-        calls.append(cmd)
-        if len(calls) == 1:
-            return subprocess.CompletedProcess(cmd, 3221225794, stdout="", stderr="")
-        return subprocess.CompletedProcess(cmd, 0, stdout="\n".join(json.dumps(e) for e in STREAM), stderr="")
+    class FlakyPopen:
+        def __init__(self, cmd, **kw):
+            calls.append(cmd)
+            self.returncode = 3221225794 if len(calls) == 1 else 0
 
-    monkeypatch.setattr(subprocess, "run", flaky)
+        def communicate(self, input=None, timeout=None):
+            if self.returncode:
+                return "", ""
+            return "\n".join(json.dumps(e) for e in STREAM), ""
+
+        def kill(self):
+            pass
+
+    monkeypatch.setattr(subprocess, "Popen", FlakyPopen)
     out = llm.claude_call("claude-sonnet", "sys", "hi", timeout=30)
     assert out["json"] == {"a": 1}
     assert len(calls) == 2
@@ -494,14 +523,18 @@ def test_claude_call_process_init_failure_exhausted_is_infra_and_unreserved(monk
     monkeypatch.setattr(llm.time, "sleep", lambda _s: None)
     calls = []
 
-    def failing(cmd, **kw):
-        if cmd[1:3] == ["auth", "status"]:
-            return subprocess.CompletedProcess(cmd, 0, stdout=json.dumps(
-                {"loggedIn": True, "authMethod": "oauth_token", "apiProvider": "firstParty"}), stderr="")
-        calls.append(cmd)
-        return subprocess.CompletedProcess(cmd, 3221225794, stdout="", stderr="")
+    class FailingPopen:
+        def __init__(self, cmd, **kw):
+            calls.append(cmd)
+            self.returncode = 3221225794
 
-    monkeypatch.setattr(subprocess, "run", failing)
+        def communicate(self, input=None, timeout=None):
+            return "", ""
+
+        def kill(self):
+            pass
+
+    monkeypatch.setattr(subprocess, "Popen", FailingPopen)
     with pytest.raises(llm.ProviderUnavailable) as exc:
         llm.claude_call("claude-sonnet", "sys", "hi", timeout=30)
     assert len(calls) == 2

@@ -953,14 +953,42 @@ PAGE_TEXT_JS = r"""() => {
     links.push([clean(a.innerText || a.textContent || "").slice(0, 80), href]);
   }
   const rowTexts = [];
-  const rowSel = "tr, li, article, [class*='card'], [class*='result'], [class*='product'], [class*='item']";
+  const rowSel = "tr, li, article, [class*='card'], [class*='result'], [class*='product'], [class*='item'], [class*='row']";
+  const sharedClass = (a, b) => Array.from(a.classList || []).some((cls) => (b.classList || []).contains(cls));
+  const isRecordElement = (el) => {
+    const tag = el.tagName;
+    if (tag === "TR" || tag === "LI") return true;
+    // A repeated sibling structure is evidence that this element is one record. Merely having a class containing
+    // "result" (often the whole results container) is not.
+    if (!(el.classList || []).length || !el.parentElement) return false;
+    return Array.from(el.parentElement.children).some((sib) => sib !== el && sib.tagName === tag && sharedClass(el, sib));
+  };
   for (const el of document.querySelectorAll(rowSel)) {
     if (rowTexts.length >= 300) { captureTruncated = true; break; }
-    if (!vis(el)) continue;
-    // Leaf-most row/card elements only: a whole results container must not merge distinct rows into one identity unit.
-    if (Array.from(el.querySelectorAll(rowSel)).some((child) => clean(child.innerText || child.textContent || ""))) continue;
+    if (!vis(el) || !isRecordElement(el)) continue;
+    // Leaf-most record elements only: a whole results container must not merge distinct rows into one identity unit.
+    if (Array.from(el.querySelectorAll(rowSel)).some((child) => isRecordElement(child) && clean(child.innerText || child.textContent || ""))) continue;
     const text = clean(el.innerText || el.textContent || "").slice(0, 1000);
     if (text && !rowTexts.includes(text)) rowTexts.push(text);
+  }
+  let resultsText = "";
+  const scope = document.querySelector("main") || document.body;
+  const resultCandSel = "[class*='result'], [id*='result'], [class*='listing'], [id*='listing'], [class*='product-list'], [id*='product-list'], [class*='search-results'], [id*='search-results']";
+  const badRegion = /(?:related|recommend|recent|sidebar|secondary|upsell|cross[-_ ]?sell|you may also)/i;
+  const candidates = Array.from((scope || document).querySelectorAll(resultCandSel)).filter((el) => vis(el));
+  const scored = [];
+  for (const el of candidates) {
+    if (candidates.some((other) => other !== el && other.contains(el))) continue;
+    const label = [el.id || "", typeof el.className === "string" ? el.className : "", el.getAttribute("aria-label") || ""].join(" ");
+    let score = /(?:^|[\s_-])(?:search[-_ ]?)?results?(?:[-_ ]?(?:list|container|panel))?(?:[\s_-]|$)/i.test(label) ? 4 : 1;
+    if (/(?:listing|product[-_ ]?list)/i.test(label)) score += 2;
+    if (badRegion.test(label) || el.closest("aside, [class*='related'], [id*='related'], [class*='sidebar'], [id*='sidebar']")) score -= 10;
+    scored.push([score, candidates.indexOf(el), el]);
+  }
+  scored.sort((a, b) => b[0] - a[0] || a[1] - b[1]);
+  if (scored.length && scored[0][0] > 0) {
+    const el = scored[0][2];
+    resultsText = clean(el.innerText || el.textContent || "").slice(0, 20000);
   }
   return {
     text: raw.slice(0, 200000),
@@ -975,6 +1003,7 @@ PAGE_TEXT_JS = r"""() => {
     attribute_details: attributeDetails,
     links,
     row_texts: rowTexts,
+    results_text: resultsText,
     capture_truncated: captureTruncated
   };
 }"""
@@ -1165,7 +1194,7 @@ def _url_on_allowed_host(url):
 
 
 _TELEMETRY_WRITE_RX = re.compile(
-    r"(?i)(?:^|[/?&._=-])(?:collect|analytics?|beacon|telemetry|track(?:ing)?|pixel|metrics?|log|consent(?:[-_]?manager)?)"
+    r"(?i)(?:^|[/?&._=-])(?:collect|analytics?|beacon|telemetry|track(?:ing)?|pixel|metrics?|consent(?:[-_]?manager)?)"
     r"(?:[/?&._=-]|$)")
 _SESSION_OPERATION_RX = re.compile(
     r"(?i)(?:^|[/?&._=-])(?:add[-_]?to[-_]?)?(?:cart|basket|wishlist|favou?rites?|preferences?|filters?|sorting|compare|selection)"
@@ -1173,7 +1202,13 @@ _SESSION_OPERATION_RX = re.compile(
 _COMMIT_WRITE_RX = re.compile(
     r"(?i)(?:^|[/?&._=-])(?:checkout|check[-_]?out|orders?|purchase|payments?|pay|booking|bookings?|confirm|confirmation|reserve|reservation)"
     r"(?:[/?&._=-]|$)")
+_FORM_COMMIT_RX = re.compile(
+    r"(?i)(?:^|[\s/?&._=+:-])(?:purchase|payments?|pay|checkout|check[-_ ]?out|confirm(?:ation)?|"
+    r"place[-_ ]?order|delete|send|publish|subscribe|register|sign[-_ ]?in|log(?:in|[-_ ]?in))"
+    r"(?=$|[\s/?&._=+:-])")
 _READ_METHOD_NAMES = frozenset({"GET", "HEAD", "OPTIONS"})
+_ANALYTICS_PAYLOAD_MAX_CHARS = 2048
+_FORM_NAV_EVENT_MAX_AGE_S = 15.0
 
 
 def _request_post_text(request):
@@ -1195,11 +1230,126 @@ def _write_slot_values(env):
             if k not in harness and not str(k).startswith("__atlas_") and str(v).strip()]
 
 
-def _write_request_class(request, env):
+_ANALYTICS_EVENT_KEYS = frozenset({
+    "event", "event_name", "event_type", "eventtype", "events", "analytics_event", "metrics", "measurements",
+})
+_ANALYTICS_PAYLOAD_FORBIDDEN_RX = re.compile(
+    r"(?i)(?:pass(?:word)?|passwd|credential|secret|token|cc(?:ard)?|card(?:number)?|cvv|cvc|expiry|expiration|"
+    r"sku|cart|basket|order|checkout|payment|comment|message|email|username|user(?:name)?|quantity|price)")
+
+
+def _small_analytics_payload(body: str, content_type: str) -> bool:
+    """True only for a bounded JSON event payload, never for form fields or application-shaped data."""
+    text = str(body or "").strip()
+    if not text or len(text) > _ANALYTICS_PAYLOAD_MAX_CHARS:
+        return False
+    ctype = str(content_type or "").split(";", 1)[0].strip().casefold()
+    if ctype.startswith(("multipart/form-data", "application/x-www-form-urlencoded")):
+        return False
+    try:
+        data = json.loads(text)
+    except (TypeError, ValueError):
+        return False
+
+    def clean_keys(value) -> bool:
+        if isinstance(value, dict):
+            for key, child in value.items():
+                if _ANALYTICS_PAYLOAD_FORBIDDEN_RX.search(str(key)):
+                    return False
+                if not clean_keys(child):
+                    return False
+        elif isinstance(value, list):
+            return all(clean_keys(child) for child in value[:30])
+        return True
+
+    def event_shaped(row) -> bool:
+        if not isinstance(row, dict):
+            return False
+        keys = {str(k).strip().casefold() for k in row}
+        return bool(keys & _ANALYTICS_EVENT_KEYS)
+
+    if isinstance(data, dict):
+        shaped = event_shaped(data)
+        events = data.get("events")
+        if not shaped and isinstance(events, list) and events:
+            shaped = all(event_shaped(row) for row in events[:20])
+    elif isinstance(data, list):
+        shaped = bool(data) and len(data) <= 20 and all(event_shaped(row) for row in data)
+    else:
+        shaped = False
+    return shaped and clean_keys(data)
+
+
+def _main_frame_document_navigation(request) -> bool:
+    try:
+        if str(getattr(request, "resource_type", "") or "").casefold() != "document":
+            return False
+    except Exception:  # noqa: BLE001
+        return False
+    try:
+        navigation = bool(request.is_navigation_request())
+    except Exception:  # noqa: BLE001
+        navigation = bool(getattr(request, "navigation", False))
+    try:
+        frame = request.frame
+        parent = frame.parent_frame if frame is not None else None
+        main = parent is None
+    except Exception:  # noqa: BLE001
+        main = bool(getattr(request, "main_frame", True))
+    return navigation and main
+
+
+def _form_nav_url_key(url: str) -> str:
+    try:
+        parts = urllib.parse.urlsplit(str(url or ""))
+    except (TypeError, ValueError):
+        return ""
+    if parts.scheme not in ("http", "https") or not parts.netloc:
+        return ""
+    return urllib.parse.urlunsplit((parts.scheme, parts.netloc, parts.path or "/", parts.query, ""))
+
+
+def _safe_form_navigation(request, env, form_events) -> bool:
+    """A POST main-frame navigation provably came from a benign search/filter-style form."""
+    if str(env.get("ATLAS_EFFECT_CLASS") or "").strip().casefold() != "read_only":
+        return False
+    if not _main_frame_document_navigation(request):
+        return False
+    if not isinstance(form_events, (list, tuple)):
+        return False
+    wanted = _form_nav_url_key(getattr(request, "url", ""))
+    if not wanted:
+        return False
+    now = time.monotonic()
+    match = None
+    for event in reversed(list(form_events)):
+        if not isinstance(event, dict):
+            continue
+        try:
+            age = now - float(event.get("_received_at") or 0.0)
+        except (TypeError, ValueError):
+            continue
+        if age > _FORM_NAV_EVENT_MAX_AGE_S:
+            continue
+        if _form_nav_url_key(event.get("action")) == wanted:
+            match = event
+            break
+    if match is None or str(match.get("method") or "").upper() != "POST":
+        return False
+    if any(bool(match.get(flag)) for flag in ("password", "payment", "credential", "file_upload")):
+        return False
+    target = urllib.parse.urlsplit(wanted)
+    actionish = (target.path or "") + (("?" + target.query) if target.query else "")
+    label = str(match.get("submit_label") or "")
+    return not _FORM_COMMIT_RX.search(label + " " + actionish)
+
+
+def _write_request_class(request, env, form_events=None):
     """Classify one same-site non-read request for the approval guard.
 
-    Only provably passive endpoints are telemetry, and only named reversible session endpoints are free on a
-    session_write step. Everything else stays an accountable external write, so read_only remains fail-closed.
+    Only provably passive operations are telemetry, only named reversible session endpoints are free on a
+    session_write step, and only a positively matched benign form POST navigation is a reversible read.
+    Everything else stays an accountable external write, so unknown writes remain fail-closed.
     """
     method = str(getattr(request, "method", "GET") or "GET").upper()
     if method in _READ_METHOD_NAMES:
@@ -1207,8 +1357,7 @@ def _write_request_class(request, env):
     url = str(getattr(request, "url", "") or "")
     body = _request_post_text(request)
     sent = urllib.parse.unquote_plus(url + " " + body).casefold()
-    if any(value in sent for value in _write_slot_values(env)):
-        return "external_write"  # a request carrying task slot values is never passive telemetry
+    carries_slot = any(value in sent for value in _write_slot_values(env))
     try:
         resource_type = str(getattr(request, "resource_type", "") or "").casefold()
     except Exception:  # noqa: BLE001
@@ -1218,21 +1367,21 @@ def _write_request_class(request, env):
     effect = str(env.get("ATLAS_EFFECT_CLASS") or "").strip().casefold()
     if _COMMIT_WRITE_RX.search(pathish):
         return "external_commit"  # commit vocabulary always wins over a telemetry-looking suffix
-    telemetry = resource_type in {"ping", "beacon"} or bool(_TELEMETRY_WRITE_RX.search(pathish))
-    if telemetry:
-        try:
-            content_type = str((getattr(request, "headers", {}) or {}).get("content-type") or "").casefold()
-        except Exception:  # noqa: BLE001
-            content_type = ""
-        form_post = (content_type.startswith("multipart/form-data")
-                     or (content_type.startswith("application/x-www-form-urlencoded")
-                         and resource_type not in {"ping", "beacon"}))
-        if not form_post:
-            return "telemetry"
+    if _safe_form_navigation(request, env, form_events):
+        return "form_navigation"
     if effect == "session_write" and _SESSION_OPERATION_RX.search(pathish):
         return "session_operation"
+    if carries_slot:
+        return "external_write"  # a request carrying task slot values is never passive telemetry
+    try:
+        content_type = str((getattr(request, "headers", {}) or {}).get("content-type") or "").casefold()
+    except Exception:  # noqa: BLE001
+        content_type = ""
+    beacon_transport = resource_type in {"ping", "beacon"}
+    analytics_endpoint = bool(_TELEMETRY_WRITE_RX.search(pathish))
+    if beacon_transport or (analytics_endpoint and _small_analytics_payload(body, content_type)):
+        return "telemetry"
     return "external_write"
-
 
 NETWORK_JSON_MAX_RESPONSES = 60
 NETWORK_JSON_MAX_BODY_BYTES = 256 * 1024
@@ -1714,6 +1863,43 @@ COMMIT_GUARD_JS = r"""(() => {
 })();"""
 
 
+FORM_NAV_GUARD_JS = r"""(() => {
+  if (window.__atlasFormNavGuardInstalled) return;
+  window.__atlasFormNavGuardInstalled = true;
+  const clean = (s) => (s || "").replace(/\s+/g, " ").trim();
+  const credentialName = /(?:^|[^a-z])(?:user(?:name)?|login|email|pass(?:word)?|passwd|credential|otp|secret|token)(?:[^a-z]|$)/i;
+  const paymentName = /(?:card(?:number)?|ccnum|cc-number|cvc|cvv|expiry|expiration|iban|accountnumber)/i;
+  document.addEventListener("submit", (ev) => {
+    try {
+      const form = ev.target;
+      if (!form || form.tagName !== "FORM") return;
+      const method = clean(form.getAttribute("method") || "get").toLowerCase();
+      if (method !== "post") return;
+      const submitter = ev.submitter || form.querySelector("button:not([type=button]):not([type=reset]), input[type=submit], input[type=image]");
+      const submitLabel = clean(submitter ? (submitter.innerText || submitter.value || submitter.getAttribute("aria-label") || submitter.getAttribute("name") || "") : "").slice(0, 160);
+      let password = false, payment = false, credential = false, fileUpload = false;
+      for (const el of form.querySelectorAll("input, textarea, select")) {
+        const type = (el.getAttribute("type") || "").toLowerCase();
+        const ac = (el.getAttribute("autocomplete") || "").toLowerCase();
+        const name = [el.getAttribute("name"), el.id, el.getAttribute("aria-label"), el.getAttribute("placeholder")].filter(Boolean).join(" ");
+        if (type === "password" || ac.includes("password")) password = true;
+        if (type === "file") fileUpload = true;
+        if (ac.startsWith("cc-") || paymentName.test(name)) payment = true;
+        if (ac === "username" || ac === "email" || credentialName.test(name)) credential = true;
+      }
+      const data = {
+        action: form.action || location.href,
+        method: "POST",
+        enctype: form.enctype || "",
+        submit_label: submitLabel,
+        password, payment, credential, file_upload: fileUpload,
+      };
+      if (window.__atlasFormNavigation) window.__atlasFormNavigation(JSON.stringify(data));
+    } catch (_) {}
+  }, true);
+})();"""
+
+
 def run_in_browser(browser, run, session_ctx=None, session_page=None, keep_open=False):
     """One task in a fresh context of an open browser (used by main() and by the warm worker, atlas/worker.py)."""
     env = __import__("os").environ
@@ -1731,6 +1917,7 @@ def run_in_browser(browser, run, session_ctx=None, session_page=None, keep_open=
         ss = env.get("ATLAS_STORAGE_STATE")  # signed-in runs: cookies from a temp file
         ctx = browser.new_context(user_agent=UA, **({"storage_state": ss} if ss else {}))
     blocked = []
+    form_nav_events = []
     nav_listener = req_listener = network_listener = None
     snapshot_listeners = []
     try:
@@ -1784,9 +1971,9 @@ def run_in_browser(browser, run, session_ctx=None, session_page=None, keep_open=
                     if not write or not same_site or sink is None:
                         return route.fallback()
                     guard_env = getattr(context, "_atlas_write_budget_env", env) if context is not None else env
-                    write_class = _write_request_class(request, guard_env)
+                    write_class = _write_request_class(request, guard_env, form_events=getattr(context, "_atlas_form_nav_sink", None))
                     sink.setdefault("classes", []).append(write_class)
-                    if write_class in ("telemetry", "session_operation"):
+                    if write_class in ("telemetry", "session_operation", "form_navigation"):
                         return route.fallback()  # passive telemetry and reversible session state are not external commits
                     if sink["count"] >= int(sink.get("limit") or 0):
                         sink["over"] = True
@@ -1797,6 +1984,26 @@ def run_in_browser(browser, run, session_ctx=None, session_page=None, keep_open=
                 ctx._atlas_write_budget_route_installed = True
             ctx._atlas_write_budget_sink = write_budget
             ctx._atlas_write_budget_env = env
+        if not getattr(ctx, "_atlas_form_nav_guard_installed", False):
+            form_context_ref = __import__("weakref").ref(ctx)
+
+            def _form_navigation(payload):
+                context = form_context_ref()
+                sink = getattr(context, "_atlas_form_nav_sink", None) if context is not None else None
+                if sink is None:
+                    return
+                try:
+                    event = json.loads(str(payload or ""))
+                except (TypeError, ValueError):
+                    return
+                if isinstance(event, dict):
+                    event["_received_at"] = time.monotonic()
+                    sink.append(event)
+                    del sink[:-20]
+            ctx.expose_function("__atlasFormNavigation", _form_navigation)
+            ctx.add_init_script(FORM_NAV_GUARD_JS)
+            ctx._atlas_form_nav_guard_installed = True
+        ctx._atlas_form_nav_sink = form_nav_events
         if env.get("ATLAS_COMMIT_GUARD", "1") == "1":
             if not getattr(ctx, "_atlas_commit_guard_installed", False):
                 context_ref = __import__("weakref").ref(ctx)
@@ -1874,10 +2081,10 @@ def run_in_browser(browser, run, session_ctx=None, session_page=None, keep_open=
                     sent = urllib.parse.unquote_plus(r.url + " " + body).casefold() if write else ""
                     carries_slot = any(v in sent for v in vals)
                     if write:
-                        write_class = _write_request_class(r, env)
-                        if write_class == "telemetry":
+                        write_class = _write_request_class(r, env, form_events=form_nav_events)
+                        if write_class in ("telemetry", "form_navigation"):
                             reqs.append({"method": r.method, "url": r.url, "navigation": nav,
-                                         "sends_slot": carries_slot, "kind": "telemetry"})
+                                         "sends_slot": carries_slot, "kind": write_class})
                             return
                     reqs.append([r.method, r.url, nav, carries_slot])
             except Exception:  # noqa: BLE001
@@ -2289,6 +2496,8 @@ def run_in_browser(browser, run, session_ctx=None, session_page=None, keep_open=
             out["final_primary_heading"] = " ".join(str(d.get("primary_heading") or "").split())
             if d.get("row_texts"):
                 out["final_row_texts"] = d["row_texts"][:300]
+            if d.get("results_text"):
+                out["final_results_text"] = str(d["results_text"])[:20000]
             if d.get("inputs"):
                 out["final_inputs"] = d["inputs"]
             if d.get("attributes"):
@@ -2357,6 +2566,8 @@ def run_in_browser(browser, run, session_ctx=None, session_page=None, keep_open=
             ctx._atlas_blocked_sink = None
         if getattr(ctx, "_atlas_write_budget_sink", None) is write_budget:
             ctx._atlas_write_budget_sink = None
+        if getattr(ctx, "_atlas_form_nav_sink", None) is form_nav_events:
+            ctx._atlas_form_nav_sink = None
         if not persistent or not keep_open:
             ctx.close()
     out["session_alive"] = bool(persistent and keep_open and page is not None and not page.is_closed())

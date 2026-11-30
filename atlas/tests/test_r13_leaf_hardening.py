@@ -185,7 +185,7 @@ def test_approval_guard_beacon_session_write_and_second_commit(monkeypatch, tmp_
                                                             "__max_external_operations": allowance}))
             def run(page):
                 page.goto(base + "/", wait_until="domcontentloaded")
-                page.evaluate("url => fetch(url, {method: 'POST', body: 'x=1'}).catch(() => null)", base + post_path)
+                page.evaluate("url => fetch(url, {method: 'POST', body: JSON.stringify({event: 'collect', page: location.pathname})}).catch(() => null)", base + post_path)
                 page.wait_for_timeout(100)
                 return "done"
             with pw.sync_playwright() as p:

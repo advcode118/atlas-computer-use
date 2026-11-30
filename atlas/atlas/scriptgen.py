@@ -940,7 +940,7 @@ def grounding(res: dict, site: str, spec: contract.StepSpec | None = None) -> st
     verified_absence = bool(
         isinstance(ans, list) and not ans and spec is not None and spec.task_kind == "extract_records"
         and contract.schema_allows_empty_records(spec.output_schema)
-        and contract.zero_results_evidence(page_text(res)))
+        and contract.zero_results_evidence(page_text(res), res.get("final_results_text") if "final_results_text" in res else None))
     if verified_absence:
         res["verified_empty_results"] = True
     if isinstance(ans, list):
@@ -1722,7 +1722,16 @@ def _recorded_url_slot_map(hit: dict, key: str) -> dict:
     if not isinstance(mapping, dict):
         mapping = (hit.get("answer_sig") or {}).get("_url_slot_map")
     if not isinstance(mapping, dict):
-        return {}
+        # Entries saved before this provenance was persisted can still be interpreted exactly once from the
+        # verified script and donor URL. The AST inference is the same conservative evidence either way.
+        mapping = {}
+        donor_final = (hit.get("answer_sig") or {}).get("_final_url")
+        slots = hit.get("slots") if isinstance(hit.get("slots"), dict) else {}
+        if donor_final and key in slots and hit.get("path"):
+            try:
+                mapping = infer_url_slot_map(_code_of(hit.get("path")), {key: slots[key]}, donor_final)
+            except Exception:  # noqa: BLE001 - missing/unreadable old script: no inferred binding
+                mapping = {}
     entry = mapping.get(key)
     out = {"query": [], "path": [], "fragment": [], "forms": {}}
     if isinstance(entry, dict):
@@ -1769,6 +1778,151 @@ def _url_insertion_context(prefix: str) -> str | None:
     if slash >= 0:
         return "path"
     return None
+
+
+def _ast_slot_url_evidence(source: str, key: str) -> dict:
+    """Conservative AST evidence for the URL component that actually consumes ``params[key]``.
+
+    Text search cannot tell the variable ``branch`` from the literal query key ``&branch=``. This tracer follows
+    simple assignments/dataflow and inspects only expression nodes, so a literal key or a coincidentally equal
+    constant is never treated as slot consumption. It deliberately covers the common construction forms
+    (f-strings, ``+`` concatenation and urlencode dictionaries); anything unclear simply yields no evidence.
+    """
+    try:
+        tree = ast.parse(source or "")
+    except (SyntaxError, ValueError):
+        return {"consumed": False, "urlish": False, "query": [], "path": False}
+
+    def is_param_use(node) -> bool:
+        return (isinstance(node, ast.Subscript) and isinstance(node.value, ast.Name) and node.value.id == "params"
+                and isinstance(node.slice, ast.Constant) and node.slice.value == key)
+
+    def depends(node, names: set[str]) -> bool:
+        if is_param_use(node):
+            return True
+        if isinstance(node, ast.Name):
+            return node.id in names
+        return any(depends(child, names) for child in ast.iter_child_nodes(node))
+
+    def target_names(target) -> list[str]:
+        if isinstance(target, ast.Name):
+            return [target.id]
+        if isinstance(target, (ast.Tuple, ast.List)):
+            return [x.id for x in target.elts if isinstance(x, ast.Name)]
+        return []
+
+    dependent: set[str] = set()
+    consumed = False
+    for _ in range(12):
+        changed = False
+        for node in ast.walk(tree):
+            if is_param_use(node):
+                consumed = True
+            value = None
+            targets = []
+            if isinstance(node, ast.Assign):
+                value, targets = node.value, [name for t in node.targets for name in target_names(t)]
+            elif isinstance(node, ast.AnnAssign):
+                value, targets = node.value, target_names(node.target)
+            elif isinstance(node, ast.AugAssign):
+                value, targets = node.value, target_names(node.target)
+            if value is not None:
+                # Tuple unpacking is element-wise: ``branch, page_size = params["branch"], 20`` derives only
+                # branch. Treating the whole tuple as one value would falsely make page_size a slot donor.
+                precise_pairs = []
+                if (isinstance(node, ast.Assign) and len(node.targets) == 1
+                        and isinstance(node.targets[0], (ast.Tuple, ast.List))
+                        and isinstance(value, (ast.Tuple, ast.List))
+                        and len(node.targets[0].elts) == len(value.elts)):
+                    precise_pairs = [(target, item) for target, item in zip(node.targets[0].elts, value.elts)]
+                if precise_pairs:
+                    for target, item in precise_pairs:
+                        if depends(item, dependent):
+                            consumed = True
+                            for name in target_names(target):
+                                if name not in dependent:
+                                    dependent.add(name)
+                                    changed = True
+                elif depends(value, dependent):
+                    consumed = True
+                    for name in targets:
+                        if name not in dependent:
+                            dependent.add(name)
+                            changed = True
+        if not changed:
+            break
+
+    query_names: list[str] = []
+    path = False
+    urlish = False
+
+    def note_prefix(prefix: str) -> None:
+        nonlocal path, urlish
+        if not prefix:
+            return
+        context = _url_insertion_context(prefix)
+        if context == "query":
+            m = re.search(r"[?&]([A-Za-z_][\w-]*)=$", prefix)
+            if m:
+                urlish = True
+                query_names.append(m.group(1))
+        elif context == "path":
+            urlish = True
+            path = True
+
+    def scan_joined(node: ast.JoinedStr) -> None:
+        prefix = ""
+        for part in node.values:
+            if isinstance(part, ast.Constant) and isinstance(part.value, str):
+                prefix += part.value
+            elif isinstance(part, ast.FormattedValue):
+                if depends(part.value, dependent):
+                    note_prefix(prefix)
+                prefix = ""
+
+    def concat_parts(node):
+        if isinstance(node, ast.BinOp) and isinstance(node.op, ast.Add):
+            return concat_parts(node.left) + concat_parts(node.right)
+        return [node]
+
+    def scan_concat(node: ast.BinOp) -> None:
+        prefix = ""
+        for part in concat_parts(node):
+            if isinstance(part, ast.Constant) and isinstance(part.value, str):
+                prefix += part.value
+                continue
+            if depends(part, dependent):
+                note_prefix(prefix)
+            if not (isinstance(part, ast.Name) and part.id in dependent):
+                prefix = ""
+
+    for node in ast.walk(tree):
+        if isinstance(node, ast.JoinedStr):
+            scan_joined(node)
+        elif isinstance(node, ast.BinOp) and isinstance(node.op, ast.Add):
+            scan_concat(node)
+        elif isinstance(node, ast.Dict):
+            # urlencode({"branch": params[key]}) and dictionaries later passed to urlencode.
+            for k_node, v_node in zip(node.keys, node.values):
+                if isinstance(k_node, ast.Constant) and isinstance(k_node.value, str) and depends(v_node, dependent):
+                    urlish = True
+                    query_names.append(k_node.value)
+        elif isinstance(node, ast.Call) and len(node.args) >= 2:
+            # A slot filled into a named GET-form input is consumed by that form component and then serialized
+            # into the navigation URL. The donor URL still has to carry the same named value below, so POST
+            # forms or unrelated fields cannot acquire a binding by coincidence.
+            func = node.func
+            helper = func.attr if isinstance(func, ast.Attribute) else (func.id if isinstance(func, ast.Name) else "")
+            if helper in {"fill", "search_form"} and isinstance(node.args[0], ast.Constant):
+                selector = str(node.args[0].value or "")
+                value_node = node.args[1] if helper == "fill" else (node.args[2] if len(node.args) >= 3 else None)
+                match = re.search(r"name\s*=\s*['\"]?([A-Za-z_][\w-]*)", selector)
+                if match and value_node is not None and depends(value_node, dependent):
+                    urlish = True
+                    query_names.append(match.group(1))
+
+    return {"consumed": consumed, "urlish": urlish,
+            "query": list(dict.fromkeys(query_names)), "path": path}
 
 
 def infer_url_slot_map(code: str, slots: dict, donor_url: str | None) -> dict:
@@ -1827,6 +1981,15 @@ def infer_url_slot_map(code: str, slots: dict, donor_url: str | None) -> dict:
                     used_lines.append(before)
                     if _url_insertion_context(before) == "path":
                         explicit_path = True
+        ast_evidence = _ast_slot_url_evidence(source, key)
+        if ast_evidence.get("consumed"):
+            # AST evidence is authoritative about consumption: literals such as the text '&branch=' and unrelated
+            # constants on the same line are not uses. If the traced expression is absent, there is no URL mapping.
+            urlish = bool(ast_evidence.get("urlish"))
+            explicit_query_names = list(ast_evidence.get("query") or [])
+            explicit_path = bool(ast_evidence.get("path"))
+            used_lines = []
+
         # urlencode dictionary keys are construction evidence too, including when the dict is built separately.
         key_use = r"params\s*\[\s*['\"]" + re.escape(str(key)) + r"['\"]\s*\]"
         for m in re.finditer(r"urlencode\s*\([^)]*?['\"]([A-Za-z_][\w-]*)['\"]\s*:\s*(?:[^,)}]*?" + key_use + r")", source, re.S):
@@ -2155,6 +2318,9 @@ def reuse_check(res: dict, site: str, m: dict | None, entry: dict, exact: bool, 
     why = grounding(res, site, spec)
     if why:
         return why
+    if ((entry.get("answer_sig") or {}).get("exact_json_required")
+            and not _answer_has_exact_json_provenance(res, res.get("answer"))):
+        return "replayed observation lacks the verified exact JSON scalar evidence"
     want = entry.get("template")
     got = final_template(m, res.get("final_url"))
     if want and got != want:
@@ -2239,6 +2405,7 @@ def execute(path: Path, timeout: int = 90, key: str | None = None, params: dict 
         params["__max_external_operations"] = int(max_external_operations)
     leaf_deadline = _LEAF_DEADLINE.get(None)
     deadline_value = leaf_deadline() if callable(leaf_deadline) else leaf_deadline
+    run_kwargs = {}
     if deadline_value is not None:
         remaining = float(deadline_value) - time.monotonic()
         if remaining <= 0:
@@ -2246,8 +2413,9 @@ def execute(path: Path, timeout: int = 90, key: str | None = None, params: dict 
                     "final_url": "", "final_text": "", "full_text": "", "final_links": [], "requests": [],
                     "evidence": [], "downloads": [], "run_s": 0.0, "not_dispatched": True}
         timeout = max(0.001, min(float(timeout), remaining))
+        run_kwargs["deadline"] = float(deadline_value)
     return run_script(str(path), timeout=timeout, key=key, params=params, session_id=session_id,
-                      effect_class=effect_class, commit_approved=commit_approved)
+                      effect_class=effect_class, commit_approved=commit_approved, **run_kwargs)
 
 
 def _exact_output_keys(schema: dict | None) -> list[str]:
@@ -3202,7 +3370,8 @@ def solve_script(task: dict, model: str, max_writes: int = 3, verify_model: str 
             _attach_leaf_usage(e, out)
             spec_run = out.get("spec") if isinstance(out.get("spec"), dict) else {}
             if (not out.get("shots") and not out.get("last_run") and not out.get("requests_all")
-                    and not spec_run.get("run") and not out.get("automap") and not out.get("automap_started")):
+                    and not spec_run.get("run") and not out.get("automap") and not out.get("automap_started")
+                    and not out.get("browser_dispatch_started")):
                 e.atlas_not_dispatched = True
                 e.atlas_infra_kind = "model_call_before_dispatch"
         raise
@@ -3365,7 +3534,8 @@ def _solve_script(task: dict, model: str, max_writes: int, verify_model: str | N
                 if parts is None:
                     continue
                 method, url, nav = parts
-                if method in contract._READ_METHODS or contract.request_is_telemetry(req):
+                if (method in contract._READ_METHODS or contract.request_is_telemetry(req)
+                        or contract.request_is_form_navigation(req)):
                     continue
                 kind = str(req.get("kind") or "") if isinstance(req, dict) else ""
                 if kind == "http_write" or contract._same_site_url(url, res.get("final_url") or start):
@@ -3419,6 +3589,8 @@ def _solve_script(task: dict, model: str, max_writes: int, verify_model: str | N
             else:
                 mutation_executed[0] = True
         try:
+            if not repeat_blocked:
+                out["browser_dispatch_started"] = True  # before any worker/executor handoff; never pre-dispatch
             if repeat_blocked:
                 res = {"answer": None, "error": "MUTATION_REPEAT_BLOCKED: mutating step already executed a script",
                        "final_url": start or "", "final_text": "", "full_text": "", "final_links": [],
@@ -3871,6 +4043,7 @@ def _solve_script(task: dict, model: str, max_writes: int, verify_model: str | N
                                 run_kw = {"key": site, "params": gp}
                                 if max_external_operations is not None:
                                     run_kw["max_external_operations"] = max_external_operations
+                                out["browser_dispatch_started"] = True  # marked before the executor receives it
                                 f = _pool().submit(execute, Path(g["path"]), **run_kw)
                                 pending_runs.append(f)
                                 spec_run = (g["key"], gp, f)

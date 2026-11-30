@@ -5,6 +5,7 @@ allowance) would take total spend past the cap. Spend is written after every cal
 """
 from __future__ import annotations
 
+import contextlib
 import json
 import math
 import os
@@ -105,7 +106,7 @@ def windows_process_init_failure(returncode, stdout: str = "", stderr: str = "",
     except (TypeError, ValueError):
         return False
     unsigned = rc & 0xFFFFFFFF
-    return (unsigned in WINDOWS_PROCESS_INIT_FAILURES and not str(stdout or "").strip()
+    return (unsigned == 0xC0000142 and not str(stdout or "").strip()
             and not str(stderr or "").strip() and float(duration_s or 0.0) < 2.0)
 
 
@@ -765,23 +766,47 @@ def claude_call(model: str, system: str, user: str, *, tag: str = "", json_mode:
                                    attempts=0, usd_settled=0.0, usd_reserved=0.0)
             send_timeout = max(0.001, min(timeout, left))
         t0 = time.perf_counter()
-        sent = True  # after launch, a CLI failure can still mean subscription usage was consumed
+        sent = False  # true only once an OS process exists and the prompt may have reached the provider
         process_init_error = None
         p = None
         dt = 0.0
         for process_attempt in range(2):
             attempt_t0 = time.perf_counter()
+            current_deadline = _deadline_value(deadline)
+            attempt_timeout = send_timeout
+            if current_deadline is not None:
+                left_now = current_deadline - time.monotonic()
+                if left_now <= 0:
+                    err = CallTimedOut("claude call deadline reached before the prompt was sent",
+                                       attempts=0, usd_settled=0.0, usd_reserved=0.0)
+                    err._atlas_pre_send = True
+                    raise err
+                attempt_timeout = max(0.001, min(send_timeout, left_now))
+            proc = None
             try:
-                current_deadline = _deadline_value(deadline)
-                attempt_timeout = send_timeout
-                if current_deadline is not None:
-                    attempt_timeout = max(0.001, min(send_timeout, current_deadline - time.monotonic()))
-                p = subprocess.run(argv, input=prompt, capture_output=True, text=True, encoding="utf-8",
-                                   timeout=attempt_timeout, cwd=str(Path.home()), env=claude_env())
-                dt = time.perf_counter() - t0
+                proc = subprocess.Popen(argv, stdin=subprocess.PIPE, stdout=subprocess.PIPE,
+                                        stderr=subprocess.PIPE, text=True, encoding="utf-8",
+                                        cwd=str(Path.home()), env=claude_env())
             except OSError as e:
+                # Popen itself raised: the child never existed, so this is a proven creation failure.
                 process_init_error = e
             else:
+                sent = True  # after launch, I/O or CLI failure can still mean subscription usage was consumed
+                try:
+                    stdout, stderr = proc.communicate(input=prompt, timeout=attempt_timeout)
+                except subprocess.TimeoutExpired as e:
+                    with contextlib.suppress(Exception):
+                        proc.kill()
+                        proc.communicate(timeout=2)
+                    raise ProviderUnavailable(f"claude CLI timed out after {attempt_timeout:g}s") from e
+                except OSError as e:
+                    # This is post-launch I/O (for example a broken pipe), not a process-creation failure. Never
+                    # retry it as pre-send: part or all of the prompt may already have been consumed.
+                    with contextlib.suppress(Exception):
+                        proc.kill()
+                    raise ProviderUnavailable(f"claude CLI I/O failed after launch: {e}") from e
+                p = subprocess.CompletedProcess(argv, proc.returncode, stdout, stderr)
+                dt = time.perf_counter() - t0
                 process_init_error = None
                 attempt_dt = time.perf_counter() - attempt_t0
                 if not windows_process_init_failure(p.returncode, p.stdout, p.stderr, attempt_dt):
@@ -793,6 +818,12 @@ def claude_call(model: str, system: str, user: str, *, tag: str = "", json_mode:
             if process_attempt or left <= CLAUDE_PROCESS_INIT_RETRY_DELAY_S + 0.05:
                 break
             time.sleep(min(CLAUDE_PROCESS_INIT_RETRY_DELAY_S, max(0.0, left - 0.05)))
+            current_deadline = _deadline_value(deadline)
+            if current_deadline is not None and time.monotonic() >= current_deadline:
+                err = CallTimedOut("claude call deadline reached before the prompt was sent",
+                                   attempts=0, usd_settled=0.0, usd_reserved=0.0)
+                err._atlas_pre_send = True
+                raise err
         if process_init_error is not None:
             err = ProviderUnavailable(
                 f"claude CLI process initialization failed before the prompt was sent: {process_init_error}")
