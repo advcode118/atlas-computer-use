@@ -535,6 +535,16 @@ _NUMBER_TOKEN_RE = re.compile(rf"""
 (?![A-Za-z0-9_+-])(?![.,]\d)
 """, re.IGNORECASE | re.VERBOSE)
 
+# Scan form without a leading lookbehind: the left boundary is checked in `_iter_numeric_tokens` so a
+# symbol-led amount still counts when the DOM concatenates adjacent element text ("Alpha$8").
+_NUMBER_TOKEN_SCAN_RE = re.compile(rf"""
+(?:(?:(?P<sign_before_currency>[+-])\s*)?(?P<prefix_currency>{_CURRENCY_PATTERN})(?:\s*(?P<sign_after_currency>[+-]))?\s*
+ |(?P<sign_only>[+-])\s*)?
+(?P<number>{_NUMERIC_CORE})
+(?:\s*(?P<suffix_currency>{_CURRENCY_PATTERN}))?
+(?![A-Za-z0-9_+-])(?![.,]\d)
+""", re.IGNORECASE | re.VERBOSE)
+
 
 @dataclass(frozen=True)
 class _NumericValue:
@@ -635,8 +645,22 @@ def _parse_numeric_value(text: Any) -> _NumericValue | None:
     return None
 
 
+def _numeric_left_boundary_ok(match) -> bool:
+    """Complete-token left boundary; a currency symbol is itself a boundary after element-concatenated text."""
+    start = match.start()
+    if start == 0:
+        return True
+    previous = match.string[start - 1]
+    if not re.match(r"[A-Za-z0-9_+.,-]", previous):
+        return True
+    prefix = match.group("prefix_currency")
+    return bool(prefix in _CURRENCY_SYMBOLS and previous.isalpha())
+
+
 def _iter_numeric_tokens(text: Any):
-    for match in _NUMBER_TOKEN_RE.finditer(str(text or "")):
+    for match in _NUMBER_TOKEN_SCAN_RE.finditer(str(text or "")):
+        if not _numeric_left_boundary_ok(match):
+            continue
         parsed = _numeric_from_match(match)
         if parsed is not None:
             yield parsed, match.start(), match.end()
@@ -962,6 +986,43 @@ def _resolved_url_keys_match(claimed: tuple | None, captured: tuple | None) -> b
     return not claimed_fragment or claimed_fragment == captured_fragment
 
 
+
+def _path_parts(path: str) -> str:
+    path = path or "/"
+    return path.rstrip("/") or "/" if len(path) > 1 and path.endswith("/") else path
+
+
+def _root_relative_url_key(value: Any) -> tuple | None:
+    """Case-preserving path/query/fragment key for a root-relative URL claim."""
+    if not isinstance(value, str):
+        return None
+    text = value.strip()
+    if not text.startswith("/") or text.startswith("//"):
+        return None
+    try:
+        parts = urlsplit(text)
+    except ValueError:
+        return None
+    return _path_parts(parts.path), parts.query, parts.fragment
+
+
+def _captured_path_url_key(href: Any) -> tuple | None:
+    """Path/query/fragment of a captured href, whether the browser stored it absolute or root-relative."""
+    direct = _root_relative_url_key(href)
+    if direct is not None:
+        return direct
+    resolved = _resolved_url_key(href, None)
+    if resolved is None:
+        return None
+    return resolved[3], resolved[4], resolved[5]
+
+
+def _path_url_keys_match(claimed: tuple | None, captured: tuple | None) -> bool:
+    if claimed is None or captured is None or claimed[:2] != captured[:2]:
+        return False
+    return not claimed[2] or claimed[2] == captured[2]
+
+
 def _build_evidence_pages(page_text: Any, final_links: list | None, final_title: Any,
                           page_url: str | None, attribute_values: Any, attribute_details: Any,
                           page_snapshots: Any, page_snapshots_truncated: bool,
@@ -1065,6 +1126,14 @@ def _value_grounding_in_pages(text: str, evidence_pages: list[dict], downloads: 
         claimed_url = _resolved_url_key(text, evidence["url"] or None)
         link = next((row for row in evidence["link_rows"]
                      if _resolved_url_keys_match(claimed_url, row.get("resolved"))), None)
+        if link is None and claimed_url is None:
+            # Direct contract callers often have the captured absolute href but no page URL. A root-relative
+            # claim is still exactly evidenced by the same path/query on that captured link (case preserved).
+            # With page provenance the resolved comparison above is authoritative, so a same-path link on another
+            # host can never smuggle in through this fallback.
+            claimed_path = _root_relative_url_key(text)
+            link = next((row for row in evidence["link_rows"]
+                         if _path_url_keys_match(claimed_path, _captured_path_url_key(row.get("href")))), None)
         if link is not None:
             link_text = link["text"] or "(no visible link text)"
             return True, _grounding_note(

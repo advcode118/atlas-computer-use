@@ -2062,9 +2062,12 @@ def run_in_browser(browser, run, session_ctx=None, session_page=None, keep_open=
             # (scriptgen.observe_text).
             d = page.evaluate(PAGE_TEXT_JS)
             NL = chr(10)
-            heads = NL.join(" ".join(h.split()) for h in d.get("headings") or [] if h.strip())
+            heading_list = [" ".join(str(h).split()) for h in d.get("headings") or [] if str(h).strip()]
+            heads = NL.join(heading_list)
             body = d.get("text", "")
             out["final_text"] = ((heads + NL + body) if heads and body.strip() else (heads or body))[:200000]
+            if heading_list:
+                out["final_headings"] = heading_list[:24]
             if d.get("inputs"):
                 out["final_inputs"] = d["inputs"]
             if d.get("attributes"):

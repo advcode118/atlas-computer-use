@@ -214,6 +214,15 @@ class GuardError(Exception):
 
 
 ENTER = {"fill", "type", "press_sequentially", "insert_text", "press"}  # calls that put a value into a field
+CONTROL_CHANNEL_NAMES = {"browser", "browser_context", "APIRequestContext"}
+CONTROL_CHANNEL_ATTRS = {"request", "context", "unroute", "route_from_har", "browser", "browser_context",
+                         "expose_function", "expose_binding", "add_init_script", "set_extra_http_headers"}
+EVALUATE_CALLS = {"evaluate", "ev", "evaluate_handle", "eval_on_selector", "eval_on_selector_all"}
+CONTROL_CHANNEL_EVALUATE = tuple((name, re.compile(pattern, re.I)) for name, pattern in (
+    ("WebSocket", r"\bWebSocket\s*\("),
+    ("serviceWorker", r"\bserviceWorker\b"),
+    ("sendBeacon", r"\bsendBeacon\b"),
+))
 # Atlas never commits a booking, order or payment: a literal naming such a control, given to a call that finds,
 # clicks or scripts an element (or held in a variable), is rejected before the script runs ("check availability",
 # "add to cart", "search", a check-out DATE field are fine). rt's COMMIT_GUARD_JS also cancels such clicks at run time.
@@ -324,9 +333,24 @@ def guard(code: str, task_text: str = "") -> None:
             mods = [a.name.split(".")[0] for a in n.names] if isinstance(n, ast.Import) else [(n.module or "").split(".")[0]]
             if any(mo not in ALLOWED_IMPORTS for mo in mods):
                 raise GuardError(f"import not allowed: {mods}")
+        if isinstance(n, ast.Name) and n.id in CONTROL_CHANNEL_NAMES:
+            raise GuardError(f"unaudited network/browser-control channel not allowed: {n.id}")
         if isinstance(n, ast.Name) and (n.id in BANNED_NAMES or n.id in RT_PRIVATE
                                         or (n.id in RT_ENTRY and not isinstance(n.ctx, ast.Load))):
             raise GuardError(f"name not allowed: {n.id}")
+        if isinstance(n, ast.Attribute) and n.attr in CONTROL_CHANNEL_ATTRS:
+            raise GuardError(f"unaudited network/browser-control channel not allowed: {n.attr}")
+        if isinstance(n, ast.Call):
+            call = _call_name(n.func)
+            if (call in {"on", "add_listener"} and n.args and isinstance(n.args[0], ast.Constant)
+                    and str(n.args[0].value).casefold() == "websocket"):
+                raise GuardError("unaudited network/browser-control channel not allowed: websocket event")
+            if call in EVALUATE_CALLS:
+                constants = (c for c in ast.walk(n) if isinstance(c, ast.Constant) and isinstance(c.value, str))
+                for constant in constants:
+                    hit = next((name for name, pattern in CONTROL_CHANNEL_EVALUATE if pattern.search(constant.value)), None)
+                    if hit:
+                        raise GuardError("unaudited network/browser-control channel in evaluate string not allowed: " + hit)
         if isinstance(n, (ast.Global, ast.Nonlocal)):
             raise GuardError("global/nonlocal not allowed")
         if isinstance(n, (ast.Call, ast.Assign, ast.AnnAssign, ast.AugAssign, ast.NamedExpr)) and (
@@ -338,7 +362,7 @@ def guard(code: str, task_text: str = "") -> None:
                                      "stop on the availability / cart / review page and read it there")
         if isinstance(n, ast.Attribute) and n.attr.startswith("__"):
             raise GuardError(f"dunder attribute not allowed: {n.attr}")
-        if isinstance(n, ast.Attribute) and n.attr in ("new_page", "new_context", "set_input_files", "route", "expose_function"):
+        if isinstance(n, ast.Attribute) and n.attr in ("new_page", "new_context", "set_input_files", "route"):
             raise GuardError(f"page method not allowed: {n.attr}")
 
 
@@ -1474,6 +1498,34 @@ def _structured_answer_identity_text(answer) -> str:
     return "\n".join(dict.fromkeys(parts))
 
 
+def _numeric_target_reflected(value, text: str) -> bool:
+    """Complete-number target evidence in a URL/query/title.
+
+    Encoded forms often omit a currency unit (`max=50` for slot `£50`), so unitless evidence may support a
+    currency slot here. Explicit incompatible currency evidence never does; this affects only target identity,
+    never answer grounding.
+    """
+    wanted = contract._parse_numeric_value(str(value))
+    if wanted is None:
+        return False
+    for got, _start, _end in contract._iter_numeric_tokens(text):
+        if got.value != wanted.value:
+            continue
+        if wanted.currency is None and got.currency is not None:
+            continue
+        if (wanted.currency is not None and got.currency is not None
+                and not contract._currency_compatible(wanted.currency, got.currency)):
+            continue
+        return True
+    return False
+
+
+def _target_text_reflected(value, text: str) -> bool:
+    if _numeric_target_reflected(value, text):
+        return True
+    return any(_word_bounded_search(text, needle) for needle in _target_variants(value))
+
+
 def _target_reflected(value, res: dict) -> bool:
     """The current slot value must be visible in final-URL identity evidence, the main title/heading,
     or the structured record/field the answer was read from.
@@ -1487,7 +1539,11 @@ def _target_reflected(value, res: dict) -> bool:
         _main_target_text(res),
         _structured_answer_identity_text(res.get("answer")),
     ])
-    return any(_word_bounded_search(haystack, needle) for needle in _target_variants(value))
+    return _target_text_reflected(value, haystack)
+
+
+def _url_target_reflected(value, url) -> bool:
+    return _target_text_reflected(value, _final_url_identity_text(url))
 
 
 def shape_target_refusal(task_text: str, res: dict, hit: dict, params: dict,
@@ -1517,7 +1573,11 @@ def shape_target_refusal(task_text: str, res: dict, hit: dict, params: dict,
                     "in its final URL, main title/heading, or answer record")
     donor_final = (hit.get("answer_sig") or {}).get("_final_url")
     if changed and _same_url_value(res.get("final_url"), donor_final):
-        return "shape run ended on the donor target's final URL for different slot values"
+        # Equality is donor evidence only when the donor URL itself encoded a changed donor slot. Shared
+        # endpoints (the same search/detail URL for every value) may legitimately be reused when the trusted
+        # title/heading or answer record reflects the current value.
+        if any(_url_target_reflected(donor, donor_final) for _key, donor, _current in changed):
+            return "shape run ended on the donor target's final URL for different slot values"
     return None
 
 
