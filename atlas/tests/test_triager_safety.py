@@ -23,6 +23,30 @@ def test_external_commit_intent_obeys_negation_and_ignores_benign_wording():
 
 
 @pytest.mark.parametrize("text", [
+    "do not select or purchase any item",
+    "Do NOT select or purchase any item",
+    "don't add to cart or check out",
+    "never submit or send anything",
+    "do not add, submit or send the form",
+    "never select nor purchase any item",
+])
+def test_negation_distributes_over_coordinated_commit_verbs(text):
+    assert external_commit_intent(text) is None
+    assert classify_effect(text, "read_only") == "read_only"
+
+
+@pytest.mark.parametrize("text", [
+    "select and purchase the item",
+    "search, then book it",
+    "do not add, submit the form",
+    "do not select the item but purchase the service",
+])
+def test_coordinated_or_contrasted_positive_commit_controls_still_commit(text):
+    assert external_commit_intent(text) is not None
+    assert classify_effect(text, "read_only") == "external_commit"
+
+
+@pytest.mark.parametrize("text", [
     "Buy two notebooks.",
     "buy 3 pens",
     "Please buy two notebooks.",

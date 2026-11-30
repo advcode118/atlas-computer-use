@@ -378,6 +378,278 @@ def _shape_after_grounded_selection(shape: Any, selector_shape: Any) -> Any:
     return _shape_replace_goal_labels(shape, "G" if _shape_grounded(selector_shape) else "U")
 
 
+# An origin shape mirrors a value like a provenance shape does, but its leaves are sets of
+# receipt-origin paths. ``None`` means the origin cannot be established; an empty frozenset is a
+# planner constant with no receipt origin. Container keys/indices are structural, so a field in a
+# copied object never degenerates into the union of the whole object.
+def _flatten_origin_shape(shape: Any) -> set[str] | None:
+    if shape is None:
+        return None
+    if isinstance(shape, (set, frozenset)):
+        return set(shape)
+    if isinstance(shape, dict):
+        out: set[str] = set()
+        for child in shape.values():
+            flat = _flatten_origin_shape(child)
+            if flat is None:
+                return None
+            out.update(flat)
+        return out
+    if isinstance(shape, list):
+        out = set()
+        for child in shape:
+            flat = _flatten_origin_shape(child)
+            if flat is None:
+                return None
+            out.update(flat)
+        return out
+    return None
+
+
+def _merge_origin_shapes(shapes: list[Any]) -> frozenset[str] | None:
+    out: set[str] = set()
+    for shape in shapes:
+        flat = _flatten_origin_shape(shape)
+        if flat is None:
+            return None
+        out.update(flat)
+    return frozenset(out)
+
+
+def _origin_path(parts: list[Any]) -> str:
+    return ".".join(str(part) for part in parts)
+
+
+def _origin_shape_from_value(value: Any, parts: list[Any]) -> Any:
+    """Per-leaf receipt origins for a value rooted at *parts* in one receipt."""
+    if isinstance(value, dict):
+        return {str(key): _origin_shape_from_value(child, [*parts, str(key)]) for key, child in value.items()}
+    if isinstance(value, (list, tuple)):
+        return [_origin_shape_from_value(child, [*parts, index]) for index, child in enumerate(value)]
+    return frozenset({_origin_path(parts)})
+
+
+def _origin_shape_at(shape: Any, path: list[str]) -> Any:
+    """Select an origin sub-path; an opaque leaf is a conservative superset of its sub-paths."""
+    cur = shape
+    for part in path:
+        if isinstance(cur, dict):
+            if part not in cur:
+                return None
+            cur = cur[part]
+        elif isinstance(cur, list):
+            if not part.isdigit() or int(part) >= len(cur):
+                return None
+            cur = cur[int(part)]
+        elif isinstance(cur, (set, frozenset)):
+            return cur
+        else:
+            return None
+    return cur
+
+
+def _origin_elements(shape: Any, value: Any) -> list[Any]:
+    """Element origin shapes for a sequence, using the whole-sequence union only as a superset."""
+    if not isinstance(value, (list, tuple)):
+        return []
+    if isinstance(shape, list) and len(shape) == len(value):
+        return list(shape)
+    flat = _flatten_origin_shape(shape)
+    if flat is None:
+        return [None] * len(value)
+    return [frozenset(flat)] * len(value)
+
+
+def _matched_element_origin(shape: Any, values: Any, item: Any) -> frozenset[str] | None:
+    """Attribute one selected sequence item, merging only genuinely indistinguishable duplicates."""
+    elements = _origin_elements(shape, values)
+    if not elements:
+        return None
+    if isinstance(item, (dict, list, tuple)):
+        indexes = [i for i, value in enumerate(values) if value is item]
+        if not indexes:
+            indexes = [i for i, value in enumerate(values) if _same_value(value, item)]
+    else:
+        indexes = [i for i, value in enumerate(values) if _same_value(value, item)]
+    if not indexes:
+        return None
+    return _merge_origin_shapes([elements[i] for i in indexes])
+
+
+class _OriginEvaluator:
+    """Value-aware per-path origin interpretation of a compute expression.
+
+    Helper parameters such as filter literals and key paths are addressing/selection parameters:
+    they do not become origins of the selected record. When selection cannot be attributed, the
+    whole input union is used only when it is a proven superset; otherwise the result is unknown.
+    """
+
+    def __init__(self, input_origins: dict[str, Any], inputs: dict[str, Any]):
+        self.input_origins = input_origins
+        self.inputs = inputs
+
+    def _value(self, node: ast.AST) -> Any:
+        return evaluate(ast.unparse(node), self.inputs)
+
+    def shape(self, node: ast.AST) -> Any:
+        if isinstance(node, ast.Expression):
+            return self.shape(node.body)
+        if isinstance(node, ast.Constant):
+            return frozenset()
+        if isinstance(node, ast.Name):
+            return self.input_origins.get(node.id)
+        if isinstance(node, (ast.List, ast.Tuple)):
+            return [self.shape(child) for child in node.elts]
+        if isinstance(node, ast.Dict):
+            out: dict[str, Any] = {}
+            for key, child in zip(node.keys, node.values):
+                if not isinstance(key, ast.Constant):
+                    return None
+                out[str(key.value)] = self.shape(child)
+            return out
+        if isinstance(node, ast.IfExp):
+            try:
+                branch = node.body if self._value(node.test) else node.orelse
+            except Exception:  # noqa: BLE001 - unknown branch: use the conservative union
+                return _merge_origin_shapes([self.shape(node.body), self.shape(node.orelse)])
+            return self.shape(branch)
+        if isinstance(node, ast.BoolOp):
+            try:
+                for index, value_node in enumerate(node.values):
+                    truthy = bool(self._value(value_node))
+                    last = index == len(node.values) - 1
+                    if (last or (isinstance(node.op, ast.And) and not truthy)
+                            or (isinstance(node.op, ast.Or) and truthy)):
+                        return self.shape(value_node)
+            except Exception:  # noqa: BLE001
+                pass
+            return _merge_origin_shapes([self.shape(value) for value in node.values])
+        if isinstance(node, ast.Subscript):
+            base = self.shape(node.value)
+            try:
+                index = self._value(node.slice)
+            except Exception:  # noqa: BLE001
+                return None
+            if isinstance(index, bool) or not isinstance(index, (str, int, float)):
+                return None
+            if isinstance(base, dict):
+                return base.get(str(index))
+            if isinstance(base, list):
+                if not isinstance(index, int) or isinstance(index, bool):
+                    return None
+                try:
+                    return base[index]
+                except IndexError:
+                    return None
+            return base if isinstance(base, (set, frozenset)) else None
+        if isinstance(node, ast.Attribute):
+            base = self.shape(node.value)
+            if isinstance(base, dict):
+                return base.get(node.attr)
+            return base if isinstance(base, (set, frozenset)) else None
+        if isinstance(node, ast.Call):
+            return self._call_shape(node)
+        if isinstance(node, ast.BinOp):
+            left, right = self.shape(node.left), self.shape(node.right)
+            try:
+                left_value, right_value = self._value(node.left), self._value(node.right)
+            except Exception:  # noqa: BLE001
+                return _merge_origin_shapes([left, right])
+            sequences = (list, tuple)
+            if (isinstance(node.op, ast.Add) and isinstance(left_value, sequences)
+                    and isinstance(right_value, sequences)):
+                return _origin_elements(left, left_value) + _origin_elements(right, right_value)
+            return _merge_origin_shapes([left, right])
+        shapes = [self.shape(child) for child in ast.iter_child_nodes(node) if isinstance(child, ast.expr)]
+        return _merge_origin_shapes(shapes)
+
+    def _call_name(self, node: ast.Call) -> tuple[str, list[Any]]:
+        if isinstance(node.func, ast.Name):
+            return node.func.id, []
+        if isinstance(node.func, ast.Attribute) and node.func.attr == "join":
+            return "join", [self.shape(node.func.value)]
+        return "", [self.shape(node.func)]
+
+    def _call_shape(self, node: ast.Call) -> Any:
+        name, func_inputs = self._call_name(node)
+        args = list(node.args)
+        if name in ("first", "last") and args:
+            return self._index_selection_shape(node, name, args)
+        if name in ("min", "max", "sorted") and args:
+            return self._selection_shape(node, args)
+        if name == "where" and args:
+            return self._where_shape(node, args)
+        if name == "pluck" and len(args) >= 2:
+            return self._pluck_shape(node, args)
+        if name == "list" and args:
+            shape = self.shape(args[0])
+            try:
+                value = self._value(args[0])
+            except Exception:  # noqa: BLE001
+                value = None
+            if isinstance(shape, list) and isinstance(value, (list, tuple)) and len(shape) == len(value):
+                return list(shape)
+        shapes = [self.shape(arg) for arg in args]
+        shapes.extend(self.shape(keyword.value) for keyword in node.keywords)
+        shapes.extend(func_inputs)
+        return _merge_origin_shapes(shapes)
+
+    def _index_selection_shape(self, node: ast.Call, name: str, args: list[ast.expr]) -> Any:
+        seq_shape = self.shape(args[0])
+        try:
+            seq_value = self._value(args[0])
+            result = self._value(node)
+        except Exception:  # noqa: BLE001
+            return None
+        if not isinstance(seq_value, (list, tuple)):
+            return None
+        if seq_value:
+            elements = _origin_elements(seq_shape, seq_value)
+            index = 0 if name == "first" else len(seq_value) - 1
+            return elements[index] if index < len(elements) else None
+        if len(args) > 1:
+            return self.shape(args[1])
+        return frozenset() if result is None else None
+
+    def _selection_shape(self, node: ast.Call, args: list[ast.expr]) -> Any:
+        seq_shape = self.shape(args[0])
+        try:
+            seq_value = self._value(args[0])
+            result = self._value(node)
+        except Exception:  # noqa: BLE001
+            return None
+        if not isinstance(seq_value, (list, tuple)):
+            return None
+        if isinstance(result, list):
+            return [_matched_element_origin(seq_shape, seq_value, item) for item in result]
+        return _matched_element_origin(seq_shape, seq_value, result)
+
+    def _where_shape(self, node: ast.Call, args: list[ast.expr]) -> Any:
+        seq_shape = self.shape(args[0])
+        try:
+            seq_value = self._value(args[0])
+            result = self._value(node)
+        except Exception:  # noqa: BLE001
+            return None
+        if not isinstance(seq_value, (list, tuple)) or not isinstance(result, list):
+            return None
+        return [_matched_element_origin(seq_shape, seq_value, item) for item in result]
+
+    def _pluck_shape(self, node: ast.Call, args: list[ast.expr]) -> Any:
+        seq_shape = self.shape(args[0])
+        try:
+            seq_value = self._value(args[0])
+            key_path = self._value(args[1])
+            result = self._value(node)
+        except Exception:  # noqa: BLE001
+            return None
+        if not isinstance(seq_value, (list, tuple)) or not isinstance(result, list) or not isinstance(key_path, str):
+            return None
+        parts = key_path.split(".")
+        elements = _origin_elements(seq_shape, seq_value)
+        return [_origin_shape_at(element, parts) for element in elements]
+
+
 # Helpers whose result is one (or a reordering) of their input elements, and helpers whose result
 # aggregates or converts their first (data) argument. Other arguments are parameters (key, default,
 # ndigits, path, comparison value) and may be planner constants, but never ungrounded values.
@@ -389,7 +661,7 @@ class _ProvenanceEvaluator:
     """Conservative abstract interpretation of a compute expression over input provenance."""
 
     def __init__(self, names: dict[str, str], inputs: dict[str, Any], goal_text: str = "",
-                 input_origins: dict[str, frozenset[str] | None] | None = None):
+                 input_origins: dict[str, Any] | None = None):
         self.names = names
         self.inputs = inputs
         self.goal_text = goal_text or ""
@@ -539,38 +811,14 @@ class _ProvenanceEvaluator:
         return self._valid_label_comparison(node.test)
 
     def _source_paths(self, node: ast.AST) -> set[str] | None:
-        if isinstance(node, ast.Name):
-            origin = self.input_origins.get(node.id)
-            return None if origin is None else set(origin)
-        if isinstance(node, ast.Constant):
-            return set()
-        if isinstance(node, ast.Attribute):
-            base = self._source_paths(node.value)
-            if base is None:
-                return None
-            return {path + "." + node.attr for path in base}
-        if isinstance(node, ast.Subscript):
-            base = self._source_paths(node.value)
-            if base is None:
-                return None
-            try:
-                index = self._value(node.slice)
-            except Exception:  # noqa: BLE001
-                return None
-            if not isinstance(index, (str, int)) or isinstance(index, bool):
-                return None
-            return {path + "." + str(index) for path in base}
-        if isinstance(node, ast.Compare):
-            return None
-        paths: set[str] = set()
-        for child in ast.iter_child_nodes(node):
-            if not isinstance(child, ast.expr):
-                continue
-            child_paths = self._source_paths(child)
-            if child_paths is None:
-                return None
-            paths.update(child_paths)
-        return paths
+        """Flatten the value-aware per-path origins of one expression.
+
+        This deliberately uses the origin evaluator rather than appending attribute names to a
+        flattened container origin: a container's fields can have distinct origins, and helper
+        selection/filtering must preserve the selected element's own path.
+        """
+        shape = _OriginEvaluator(self.input_origins, self.inputs).shape(node)
+        return _flatten_origin_shape(shape)
 
     @staticmethod
     def _paths_overlap(left: set[str], right: set[str]) -> bool:
@@ -2335,6 +2583,7 @@ class TriagerEngine:
                 self._record_value_trace(action, status="ok", output=value, latency=time.perf_counter() - t0,
                                          grounded=grounded)
                 self.values[action.id]["provenance"] = provenance
+                self.values[action.id]["origin_shape"] = origin_shape
                 self.values[action.id]["origin_paths"] = origin_paths
                 return
             raise ResolutionError(f"unsupported non-run action {action.type!r}")
@@ -3312,24 +3561,47 @@ class TriagerEngine:
             return "unsupported", bad
         return "constant", bad
 
-    def _reference_origin_paths(self, token: str) -> set[str]:
-        """Original receipt-origin paths for a reference, transitively through compute aliases."""
+    def _reference_origin_shape(self, token: str) -> Any:
+        """Per-path receipt-origin shape for a reference, transitively through compute aliases."""
         parts = token.strip().lstrip("@").split(".")
         if not parts or not parts[0]:
-            return set()
-        if len(parts) > 1 and parts[1] in ("output", "result", "value"):
-            parts = [parts[0], *parts[2:]]
-        root_rec = self.values.get(parts[0]) or {}
+            return None
+        action_id = parts[0]
+        path = list(parts[1:])
+        if path and path[0] in ("output", "result", "value"):
+            path = path[1:]
+        root_rec = self.values.get(action_id) or {}
         if root_rec.get("receipt_origin"):
-            return {".".join([str(root_rec["receipt_origin"]), *parts[1:]])}
+            try:
+                value = self._resolve_reference(token)
+            except ResolutionError:
+                return None
+            return _origin_shape_from_value(value, [str(root_rec["receipt_origin"]), *path])
+        if "origin_shape" in root_rec:
+            return _origin_shape_at(root_rec.get("origin_shape"), path)
         origin_paths = root_rec.get("origin_paths")
         if isinstance(origin_paths, dict):
-            path = ".".join(parts[1:])
-            if path in origin_paths:
-                value = origin_paths[path]
-                return None if value is None else {str(x) for x in value if isinstance(x, str) and x}
+            key = ".".join(path)
+            if key in origin_paths:
+                value = origin_paths[key]
+                return None if value is None else frozenset(str(x) for x in value if isinstance(x, str) and x)
             return None
-        return set()
+        return frozenset()
+
+    def _reference_origin_paths(self, token: str) -> set[str] | None:
+        """Flattened original receipt-origin paths for a reference, or None when unknown."""
+        return _flatten_origin_shape(self._reference_origin_shape(token))
+
+    def _planner_input_origin_shape(self, value: Any) -> Any:
+        """Origin shape of a planner-supplied compute input, preserving literal container structure."""
+        token = self._reference_token(value)
+        if token is not None:
+            return self._reference_origin_shape(token)
+        if isinstance(value, dict):
+            return {str(key): self._planner_input_origin_shape(child) for key, child in value.items()}
+        if isinstance(value, (list, tuple)):
+            return [self._planner_input_origin_shape(child) for child in value]
+        return frozenset()
 
     @staticmethod
     def _flatten_origin_shape(shape: Any) -> set[str] | None:
@@ -3370,48 +3642,8 @@ class TriagerEngine:
         walk(shape, "")
         return out
 
-    def _expression_origin_shape(self, node: ast.AST, origins: dict[str, frozenset[str] | None]) -> Any:
-        if isinstance(node, ast.Expression):
-            return self._expression_origin_shape(node.body, origins)
-        if isinstance(node, ast.Constant):
-            return frozenset()
-        if isinstance(node, ast.Name):
-            return origins.get(node.id)
-        if isinstance(node, (ast.List, ast.Tuple)):
-            return [self._expression_origin_shape(child, origins) for child in node.elts]
-        if isinstance(node, ast.Dict):
-            result: dict[str, Any] = {}
-            for key, child in zip(node.keys, node.values):
-                if not isinstance(key, ast.Constant):
-                    return None
-                result[str(key.value)] = self._expression_origin_shape(child, origins)
-            return result
-        if isinstance(node, ast.Attribute):
-            base = self._expression_origin_shape(node.value, origins)
-            return base.get(node.attr) if isinstance(base, dict) else base
-        if isinstance(node, ast.Subscript):
-            base = self._expression_origin_shape(node.value, origins)
-            try:
-                index = evaluate(ast.unparse(node.slice), {})
-            except Exception:  # noqa: BLE001
-                return None
-            if isinstance(base, dict) and isinstance(index, (str, int, float)) and not isinstance(index, bool):
-                return base.get(str(index))
-            if isinstance(base, list) and isinstance(index, int) and not isinstance(index, bool):
-                try:
-                    return base[index]
-                except IndexError:
-                    return None
-            return base
-        merged: set[str] = set()
-        for child in ast.iter_child_nodes(node):
-            if not isinstance(child, ast.expr):
-                continue
-            flat = self._flatten_origin_shape(self._expression_origin_shape(child, origins))
-            if flat is None:
-                return None
-            merged.update(flat)
-        return frozenset(merged)
+    def _expression_origin_shape(self, node: ast.AST, origins: dict[str, Any], inputs: dict[str, Any]) -> Any:
+        return _OriginEvaluator(origins, inputs).shape(node)
 
     def _compute_provenance(self, action: TriagerAction, resolved_inputs: dict[str, Any]) -> Any:
         """Per-output-path provenance of a compute result (see ``_ProvenanceEvaluator``).
@@ -3426,23 +3658,18 @@ class TriagerEngine:
         if not used_names or not isinstance(action.inputs, dict):
             return "U", None
         names: dict[str, str] = {}
-        origins: dict[str, frozenset[str] | None] = {}
+        origins: dict[str, Any] = {}
         for name, raw_value in action.inputs.items():
             kind, _bad = self._provenance_detail(raw_value, f"$.{name}")
             if kind not in ("grounded", "constant"):
                 return "U", None
             names[name] = "G" if kind == "grounded" else "C"
-            token = self._reference_token(raw_value)
-            if token is None:
-                origins[name] = frozenset() if kind == "constant" else None
-            else:
-                paths = self._reference_origin_paths(token)
-                origins[name] = None if paths is None else frozenset(paths)
+            origins[name] = self._planner_input_origin_shape(raw_value)
         try:
             tree = ast.parse(action.expression or "", mode="eval")
             evaluator = _ProvenanceEvaluator(names, resolved_inputs, goal_text=self._goal_text,
                                              input_origins=origins)
-            return evaluator.shape(tree), self._expression_origin_shape(tree, origins)
+            return evaluator.shape(tree), self._expression_origin_shape(tree, origins, resolved_inputs)
         except Exception:  # noqa: BLE001 - unknown provenance fails closed
             return "U", None
 

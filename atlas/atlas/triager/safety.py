@@ -11,7 +11,7 @@ from ..contract import StepSpec
 # Domain-independent irreversible-action vocabulary.  The triager never relies on this list to decide
 # what is true on the web; it only decides when execution must pause for explicit commit approval.
 _COMMIT_PATTERNS = [
-    r"\b(?:purchase|purchasing|buy|buying)\b\s+(?:(?:a|an|the|this|that|these|those|it|now)\b|[£$€])",
+    r"\b(?:purchase|purchasing|buy|buying)\b\s+(?:(?:a|an|any|some|the|this|that|these|those|it|now)\b|[£$€])",
     # Imperative purchase at a clause start ("Buy two notebooks", "please buy ...", "then purchase ...").
     r"(?:^|(?<=[.!?;:,\n])|\b(?:and|then)\b)\s*(?:(?:please|kindly|and|then|now|also|just|so|go\s+and|"
     r"(?:could|can|would|will)\s+you)\s+)*(?:buy|purchase)\b\s+(?=[\w£$€])",
@@ -19,14 +19,14 @@ _COMMIT_PATTERNS = [
     r"\b(?:checkout|check\s+out)\b(?:\s+(?:now|the|this|my|our|using|with)\b)?",
     r"\b(?:pay|paying)\b\s+(?:(?:for|with|using|the|a|an)\b|[£$€])",
     r"\b(?:payment|charge|charging|billing)\b.{0,40}\b(?:submit|complete|confirm|finali[sz]e|now)\b",
-    r"\b(?:book|reserve)\s+(?:a|an|the|this|that|my|our)\b",
+    r"\b(?:book|reserve)\s+(?:a|an|the|this|that|it|one|my|our)\b",
     r"\b(?:complete|confirm|finali[sz]e|submit)\b.{0,50}\b(?:booking|order|purchase|payment|reservation)\b",
     r"\b(?:permanently|irreversibly)\b.{0,30}\b(?:delete|erase|remove|destroy)\b",
     r"\b(?:delete|erase|remove|destroy)\b.{0,60}\b(?:permanently|forever|irreversibly)\b",
     r"\b(?:delete|erase|destroy)\b.{0,40}\b(?:account|record|profile|data|file|document|post|comment|message|booking|reservation|order|subscription)\b",
     r"\bremove\b.{0,40}\b(?:account|record|profile|post|comment|message|booking|reservation|order|subscription)\b",
     r"\bcancel\b.{0,30}\b(?:subscription|membership|order|booking|reservation)\b",
-    r"\b(?:send|post|publish|submit)\b.{0,50}\b(?:message|email|comment|post|reply|review|form|application|registration|request|payment|order|listing)\b",
+    r"\b(?:send|post|publish|submit)\b.{0,50}\b(?:message|email|comment|post|reply|review|form|application|registration|request|payment|order|listing|anything|something)\b",
     r"\bsubmit\b(?:\s+it\b|\s+now\b)",
     r"\b(?:send|post|publish)\s+(?:it|them|this|that)\b(?!\s+(?:to\s+(?:me|us)|back)\b)",
     r"\b(?:transfer|wire|withdraw|deposit)\b.{0,50}\b(?:money|funds|payment|balance|ownership|tokens?|coins?)\b",
@@ -68,6 +68,17 @@ _CONDITION_EMBEDDED_RE = re.compile(
 _ADJACENT_NEGATION_RE = re.compile(
     r"\b(?:do\s+not|does\s+not|did\s+not|don'?t|must\s+not|should\s+not|never|not|without|avoid|avoiding|"
     r"refrain\s+from|instead\s+of|rather\s+than)(?:\W+(?:please|just|ever|yet|now|actually|go\s+and))*\W*$",
+    re.I,
+)
+# Explicit negation operators whose scope can continue across a same-clause verb coordination:
+# "do not select or purchase", "don't add, submit or send", "never submit nor send".
+_COORDINATED_NEGATION_START_RE = re.compile(
+    r"\b(?:do\s+not|does\s+not|did\s+not|don'?t|must\s+not|should\s+not|never)\b",
+    re.I,
+)
+_COORDINATION_AT_VERB_RE = re.compile(r"(?:\bor\b|\bnor\b)\s*$|,\s*$", re.I)
+_COORDINATION_BREAK_RE = re.compile(
+    r"\b(?:but|however|instead|rather|then|if|when|whenever|unless|because|since|although)\b",
     re.I,
 )
 # Hypothetical framing inside the same clause: "how much would it cost to buy", "what would happen if I send".
@@ -117,6 +128,34 @@ def _clause_prefix(text: str, start: int) -> str:
     return prefix[max(bounds):] if bounds else prefix
 
 
+def _coordinated_negation(text: str, start: int) -> bool:
+    """Whether a negation reaches this verb through an ``or``/``nor``/comma verb coordination.
+
+    Commas normally open a fresh clause for this classifier, but in "don't add, submit or send" they
+    are list separators. This therefore looks back to the sentence boundary (not the comma), while a
+    comma-separated verb counts only when a following ``or``/``nor`` proves the list coordination.
+    """
+    sentence_start = max((m.end() for m in re.finditer(r"[.!?;:\n]", text[:start])), default=0)
+    prefix = text[sentence_start:start]
+    for negation in reversed(list(_COORDINATED_NEGATION_START_RE.finditer(prefix))):
+        tail = prefix[negation.end():]
+        if not _COORDINATION_AT_VERB_RE.search(tail):
+            continue
+        if _COORDINATION_BREAK_RE.search(tail):
+            continue
+        if len(re.findall(r"\w+", tail)) > 14:
+            continue
+        if tail.rstrip().endswith(","):
+            ahead = text[start:start + 100]
+            ahead_end = re.search(r"[.!?;:\n]", ahead)
+            if ahead_end:
+                ahead = ahead[:ahead_end.start()]
+            if not re.search(r"\bor\b|\bnor\b", ahead, re.I):
+                continue
+        return True
+    return False
+
+
 def _negated(text: str, start: int) -> bool:
     prefix = _clause_prefix(text, start)
     if _CONDITION_OPEN_RE.search(prefix) or _CONDITION_EMBEDDED_RE.search(prefix):
@@ -125,7 +164,9 @@ def _negated(text: str, start: int) -> bool:
         # the condition ("if there are no errors submit ...", including an embedded "... and if ...")
         # never suppresses the consequent's verb.
         return bool(_ADJACENT_NEGATION_RE.search(prefix.strip()))
-    return bool(_NEGATION_RE.search(prefix[-48:].strip()))
+    plain = _NEGATION_RE.search(prefix[-48:].strip())
+    plain_negated = bool(plain) and not re.search(r"\b(?:but|however)\b", plain.group(0), re.I)
+    return plain_negated or _coordinated_negation(text, start)
 
 
 def _hypothetical(text: str, start: int) -> bool:
