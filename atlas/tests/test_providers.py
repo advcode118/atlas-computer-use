@@ -132,7 +132,7 @@ def test_claude_stream_json_subscription_verification_and_tmp_cwd(monkeypatch, t
     assert argv[argv.index("--output-format") + 1] == "stream-json"
     assert "--verbose" in argv and argv[argv.index("--tools") + 1] == ""
     assert kwargs["cwd"] != str(Path.home()) and "computeruseoptimisation" not in kwargs["cwd"]
-    assert "ANTHROPIC_API_KEY" not in kwargs["env"] and timeout == 7
+    assert "ANTHROPIC_API_KEY" not in kwargs["env"] and 0 < timeout <= 7
     log = json.loads((tmp_path / "claude-ledger.json").read_text())["log"][0]
     assert log["api_key_source"] == "none"
     assert log["utilization"] == {"five_hour": 0.2, "seven_day": 0.4}
@@ -746,11 +746,75 @@ def test_claude_failure_before_send_releases_and_after_send_holds_reservation(mo
         return 1, "", "boom", 0.01
 
     monkeypatch.setattr(providers, "_run_cli", failing_run_cli)
-    with pytest.raises(RuntimeError, match="boom"):
+    with pytest.raises(RuntimeError, match="boom") as raised:
         providers.complete("opus", "system", "user")
+    assert raised.value.attempts == 1
+    assert raised.value.usd_settled == 0.0
+    assert raised.value.usd_reserved == pytest.approx(0.5)
     ledger = json.loads((tmp_path / "claude-ledger.json").read_text())
     reservations = list(ledger["reservations"].values())
     assert ledger["usd"] == 0.0 and len(reservations) == 1
     assert reservations[0]["status"] == "unreconciled" and reservations[0]["usd"] == pytest.approx(0.5)
     with pytest.raises(llm.BudgetExceeded, match="spent/reserved"):
         providers.complete("opus", "system", "user")
+
+
+def test_claude_missing_total_cost_stays_unreconciled_in_provider_route(monkeypatch, tmp_path):
+    _isolate_llm(monkeypatch, tmp_path)
+    monkeypatch.setenv("ATLAS_CLAUDE_CALL_ALLOWANCE_USD", "0.50")
+    _patch_local_claude(monkeypatch)
+    events = [json.loads(line) for line in _claude_stream().splitlines()]
+    del events[1]["total_cost_usd"]
+    stdout = "\n".join(json.dumps(event) for event in events)
+    monkeypatch.setattr(providers, "_run_cli", lambda argv, **kwargs: (0, stdout, "", 0.01))
+
+    with pytest.raises(RuntimeError, match="total_cost_usd") as raised:
+        providers.complete("opus", "system", "user")
+    assert raised.value.attempts == 1
+    assert raised.value.usd_reserved == pytest.approx(0.5)
+    ledger = json.loads((tmp_path / "claude-ledger.json").read_text())
+    reservation = next(iter(ledger["reservations"].values()))
+    assert reservation["status"] == "unreconciled" and reservation["usd"] == pytest.approx(0.5)
+    assert ledger["calls"] == 0 and ledger["usd"] == 0.0
+
+
+def test_claude_provider_deadline_is_rechecked_after_auth_and_caps_the_prompt_timeout(monkeypatch, tmp_path):
+    _isolate_llm(monkeypatch, tmp_path)
+    _patch_local_claude(monkeypatch)
+    now = [100.0]
+
+    def slow_auth(exe, cwd):
+        now[0] += 8.0
+        return {}
+
+    timeouts = []
+    monkeypatch.setattr(providers, "_claude_subscription_status", slow_auth)
+    monkeypatch.setattr(providers.time, "monotonic", lambda: now[0])
+
+    def fake_run_cli(argv, **kwargs):
+        timeouts.append(kwargs["timeout_s"])
+        return 0, _claude_stream(), "", 0.01
+
+    monkeypatch.setattr(providers, "_run_cli", fake_run_cli)
+    response = providers.complete("opus", "system", "user", timeout_s=10)
+    assert response.json == {"ok": True}
+    assert timeouts == [pytest.approx(2.0)]
+
+
+def test_claude_provider_deadline_expiry_before_prompt_releases_the_reservation(monkeypatch, tmp_path):
+    _isolate_llm(monkeypatch, tmp_path)
+    _patch_local_claude(monkeypatch)
+    now = [100.0]
+
+    def slow_auth(exe, cwd):
+        now[0] += 11.0
+        return {}
+
+    monkeypatch.setattr(providers, "_claude_subscription_status", slow_auth)
+    monkeypatch.setattr(providers.time, "monotonic", lambda: now[0])
+    monkeypatch.setattr(providers, "_run_cli",
+                        lambda argv, **kwargs: pytest.fail("model CLI must not start after the deadline"))
+    with pytest.raises(llm.CallTimedOut, match="before the prompt"):
+        providers.complete("opus", "system", "user", timeout_s=10)
+    ledger = json.loads((tmp_path / "claude-ledger.json").read_text())
+    assert ledger["reservations"] == {}

@@ -694,7 +694,7 @@ def _mark_claude_unreconciled(reservation_id: str, reason: str) -> None:
 
 def _record_claude_call(model: str, envelope: dict[str, Any], wall_s: float,
                         reservation_id: str | None = None) -> float:
-    usd = float(envelope.get("total_cost_usd") or 0.0)
+    usd = llm.claude_cost_usd(envelope)
     api_s = (envelope.get("duration_api_ms") or 0) / 1000
     overhead = max(0.0, wall_s - api_s)
     used = sorted((envelope.get("modelUsage") or {}).keys()) or [model]
@@ -732,7 +732,9 @@ def _record_claude_call(model: str, envelope: dict[str, Any], wall_s: float,
 def _complete_claude(spec: ModelSpec, system: str, prompt: str, json_schema: dict | None,
                      timeout_s: float) -> LLMResponse:
     exe = _executable("claude")
+    deadline = time.monotonic() + timeout_s
     reservation_id: str | None = None
+    allowance = 0.0
     sent = False
     try:
         reservation_id, allowance = _reserve_claude_call(spec.model)
@@ -746,8 +748,13 @@ def _complete_claude(spec: ModelSpec, system: str, prompt: str, json_schema: dic
                 argv.extend(["--effort", spec.effort])
             if json_schema is not None:
                 argv.extend(["--json-schema", json.dumps(json_schema, separators=(",", ":"), ensure_ascii=False)])
+            left = deadline - time.monotonic()
+            if left <= 0:
+                raise llm.CallTimedOut("claude CLI deadline reached before the prompt was sent",
+                                       attempts=0, usd_settled=0.0, usd_reserved=0.0)
+            send_timeout = max(0.001, min(timeout_s, left))
             sent = True  # after this point a CLI failure can still mean subscription usage was consumed
-            rc, stdout, stderr, dt = _run_cli(argv, input_text=user_prompt, timeout_s=timeout_s,
+            rc, stdout, stderr, dt = _run_cli(argv, input_text=user_prompt, timeout_s=send_timeout,
                                               cwd=td, env=llm.claude_env(), label="claude CLI")
         if rc != 0:
             raise _cli_error("claude", stderr or stdout, returncode=rc)
@@ -789,6 +796,17 @@ def _complete_claude(spec: ModelSpec, system: str, prompt: str, json_schema: dic
         if reservation_id is not None:
             if sent:
                 _mark_claude_unreconciled(reservation_id, f"{type(e).__name__}: {str(e)[:240]}")
+                try:
+                    e.attempts = max(1, int(getattr(e, "attempts", 0) or 0))
+                except (TypeError, ValueError):
+                    e.attempts = 1
+                try:
+                    held = float(getattr(e, "usd_reserved", 0.0) or 0.0)
+                except (TypeError, ValueError):
+                    held = 0.0
+                e.usd_reserved = round(max(held, allowance), 6)
+                if not hasattr(e, "usd_settled"):
+                    e.usd_settled = 0.0
             else:
                 _release_claude_reservation(reservation_id)
         raise

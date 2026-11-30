@@ -289,11 +289,8 @@ def call(model: str, system: str, user: str, *, max_out: int = 6000, effort: str
     returned with ``usd`` set to that worst case and ``usage_unverified`` true, and it is never settled at $0.
     """
     if model.startswith("claude-"):
-        current_deadline = _deadline_value(deadline)
-        if current_deadline is not None:
-            timeout = max(0.001, min(timeout, current_deadline - time.monotonic()))
         return claude_call(model, system, user, tag=tag, json_mode=json_mode, timeout=timeout,
-                           json_schema=json_schema)
+                           json_schema=json_schema, deadline=deadline)
     if model not in PRICES:
         raise ValueError(f"unknown model {model}")
     body = {
@@ -696,13 +693,29 @@ def parse_stream(stdout: str) -> dict:
     return env
 
 
-def claude_call(model: str, system: str, user: str, *, tag: str = "", json_mode: bool = True, timeout: int = 300,
-                json_schema: dict | None = None) -> dict:
+def claude_cost_usd(envelope: dict) -> float:
+    """The Claude result's explicit API-equivalent cost; missing or invalid cost is never a $0 success."""
+    raw = envelope.get("total_cost_usd")
+    if raw is None or isinstance(raw, bool):
+        raise RuntimeError("claude CLI result is missing a valid total_cost_usd")
+    try:
+        usd = float(raw)
+    except (TypeError, ValueError):
+        raise RuntimeError("claude CLI result is missing a valid total_cost_usd") from None
+    if not math.isfinite(usd) or usd < 0:
+        raise RuntimeError("claude CLI result is missing a valid total_cost_usd")
+    return usd
+
+
+def claude_call(model: str, system: str, user: str, *, tag: str = "", json_mode: bool = True, timeout: float = 300,
+                json_schema: dict | None = None,
+                deadline: float | Callable[[], float | None] | None = None) -> dict:
     import shutil
     import subprocess
     if model not in CLAUDE_MODELS:
         raise ValueError(f"unknown model {model}")
     reservation_id = None
+    allowance = 0.0
     sent = False
     try:
         reservation_id, allowance = _reserve_claude_call(model, tag)
@@ -717,17 +730,24 @@ def claude_call(model: str, system: str, user: str, *, tag: str = "", json_mode:
                 "--max-budget-usd", allowance_text, "--system-prompt", system]
         if json_schema is not None:
             argv.extend(["--json-schema", json.dumps(json_schema, separators=(",", ":"))])
+        send_timeout = timeout
+        current_deadline = _deadline_value(deadline)
+        if current_deadline is not None:
+            left = current_deadline - time.monotonic()
+            if left <= 0:
+                raise CallTimedOut("claude call deadline reached before the prompt was sent",
+                                   attempts=0, usd_settled=0.0, usd_reserved=0.0)
+            send_timeout = max(0.001, min(timeout, left))
         t0 = time.perf_counter()
         sent = True  # after launch, a CLI failure can still mean subscription usage was consumed
         p = subprocess.run(argv, input=prompt, capture_output=True, text=True, encoding="utf-8",
-                           timeout=timeout, cwd=str(Path.home()), env=claude_env())
+                           timeout=send_timeout, cwd=str(Path.home()), env=claude_env())
         dt = time.perf_counter() - t0
         try:
             env = parse_stream(p.stdout)
         except Exception:
             raise RuntimeError(f"claude CLI failed: {(p.stderr or p.stdout)[-300:]}")
         text = env.get("result") or ""
-        usd = float(env.get("total_cost_usd") or 0.0)
         if env.get("is_error"):
             # The CLI reports API errors (usage limit, 429, auth) as a normal JSON envelope whose "result" is the
             # error text. Never hand that to callers as model output.
@@ -739,6 +759,7 @@ def claude_call(model: str, system: str, user: str, *, tag: str = "", json_mode:
         if key_source != "none":
             raise NotSubscription(
                 f"claude CLI did not confirm a subscription login (apiKeySource={key_source!r}); stopping")
+        usd = claude_cost_usd(env)
         used = sorted((env.get("modelUsage") or {}).keys()) or [env["_init"].get("model")]
         api_s = (env.get("duration_api_ms") or 0) / 1000
         overhead = max(0.0, dt - api_s)
@@ -774,6 +795,17 @@ def claude_call(model: str, system: str, user: str, *, tag: str = "", json_mode:
         if reservation_id is not None:
             if sent:
                 _mark_claude_unreconciled(reservation_id, f"{type(e).__name__}: {str(e)[:240]}")
+                try:
+                    e.attempts = max(1, int(getattr(e, "attempts", 0) or 0))
+                except (TypeError, ValueError):
+                    e.attempts = 1
+                try:
+                    held = float(getattr(e, "usd_reserved", 0.0) or 0.0)
+                except (TypeError, ValueError):
+                    held = 0.0
+                e.usd_reserved = round(max(held, allowance), 6)
+                if not hasattr(e, "usd_settled"):
+                    e.usd_settled = 0.0
             else:
                 _release_claude_reservation(reservation_id)
         raise

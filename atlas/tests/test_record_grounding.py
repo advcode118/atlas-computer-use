@@ -136,10 +136,24 @@ def test_numeric_values_never_match_inside_or_near_a_different_number(value, pag
     assert why and "not grounded verbatim" in why
 
 
-def test_boolean_value_is_accepted_only_for_a_boolean_schema_field():
+def test_boolean_value_is_accepted_only_with_row_associated_value_evidence():
     schema = {"fields": ["in_stock"], "properties": {"in_stock": {"type": "boolean"}}}
-    assert validate_records_grounding([{"in_stock": True}], "", schema=schema) is None
-    assert validate_records_grounding([{"in_stock": False}], "", schema=schema) is None
+    assert validate_records_grounding([{"name": "Alpha", "in_stock": True}], "Alpha yes", schema=schema) is None
+    assert validate_records_grounding([{"name": "Alpha", "in_stock": False}], "Alpha no", schema=schema) is None
+
+    for page in ("Status unknown", "Beta yes\nAlpha unknown", "Nobody applied"):
+        why = validate_records_grounding([{"name": "Alpha", "in_stock": True}], page, schema=schema)
+        assert why and "boolean without evidence" in why
+
+
+def test_boolean_value_can_use_a_captured_row_control_state():
+    schema = {"fields": ["in_stock"], "properties": {"in_stock": {"type": "boolean"}}}
+    record = [{"name": "Alpha", "in_stock": True}]
+    controls = [{"label": "Alpha in stock", "checked": True}]
+    assert validate_records_grounding(record, "", schema=schema, control_states=controls) is None
+    why = validate_records_grounding(record, "", schema=schema,
+                                     control_states=[{"label": "Beta in stock", "checked": True}])
+    assert why and "boolean without evidence" in why
 
 
 def test_boolean_value_is_rejected_without_a_boolean_schema_field():

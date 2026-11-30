@@ -221,3 +221,64 @@ def test_compiled_http_replay_rejects_wrong_person_and_accepts_requested_target(
     out = {"errors": []}
     got = sg._http_replay(task, "people.test", None, ix, out, lambda *a: None)
     assert got is not None and got["answer"] == "1980"
+
+
+def test_shared_directory_url_is_not_target_identity_but_the_answer_record_can_be():
+    hit = _shape_hit()
+    task_text = "When was alice born?"
+    res = _person_res("alice", "1970", final_url=f"{PEOPLE}/people")
+    res["final_title"] = "People directory"
+    res["final_text"] = "People directory\nAlice appears in a row and was born 1970"
+    assert sg.shape_target_refusal(task_text, res, hit, {"person": "alice"})
+
+    record_res = dict(res, answer={"person": "alice", "born": "1970"})
+    assert sg.shape_target_refusal(task_text, record_res, hit, {"person": "alice"}) is None
+
+
+def _index_alice_exact(site, key):
+    sig = {"_final_url": ALICE_URL, "fix": {}}
+    store.index_task(site, "When was alice born?", key, {"person": "alice"}, sig)
+
+
+def test_same_target_exact_replay_with_identity_stays_zero_call(monkeypatch, tmp_path):
+    site = _solver_world(monkeypatch, tmp_path)
+    key = _save_alice_shape(tmp_path, site)
+    _index_alice_exact(site, key)
+    monkeypatch.setattr(sg, "execute", lambda *a, **k: _person_res("alice", "1970"))
+
+    def no_model(*a, **k):
+        pytest.fail("same-target exact replay should not call the model")
+
+    monkeypatch.setattr(sg.llm, "call", no_model)
+    task = {"id": "alice-exact", "site": site, "start_url": ALICE_URL, "task": "When was alice born?"}
+    out = sg.solve_script(task, "model", reuse=True, legacy=False)
+    assert out["verified"] is True and out["reuse"] == "exact" and out["llm_calls"] == 0
+
+
+def test_wrong_person_exact_replay_falls_through_to_verifier_checked_reuse(monkeypatch, tmp_path):
+    site = _solver_world(monkeypatch, tmp_path)
+    key = _save_alice_shape(tmp_path, site)
+    _index_alice_exact(site, key)
+    runs = []
+
+    def execute(path, **kw):
+        runs.append(dict(kw.get("params") or {}))
+        return _person_res("bob", "1980") if len(runs) == 1 else _person_res("alice", "1970")
+
+    verifier_calls = []
+
+    def call(model, system, user, **kw):
+        assert system == sg.VERIFIER
+        verifier_calls.append(user)
+        payload = {"verdict": "pass", "answer_span": "1970", "reason": "ok", "next": ""}
+        return {"json": payload, "text": json.dumps(payload), "usd": 0.0, "latency_s": 0.0}
+
+    monkeypatch.setattr(sg, "execute", execute)
+    monkeypatch.setattr(sg.llm, "call", call)
+    task = {"id": "alice-exact", "site": site, "start_url": f"{PEOPLE}/people", "task": "When was alice born?"}
+    out = sg.solve_script(task, "model", reuse=True, legacy=False)
+
+    assert len(runs) == 2
+    assert out["reuse"] == "shape" and out["verified"] is True and out["answer"] == "1970"
+    assert len(verifier_calls) == 1 and out["llm_calls"] == 1
+    assert any("exact replay refused" in e and "does not reflect current slot" in e for e in out["errors"])

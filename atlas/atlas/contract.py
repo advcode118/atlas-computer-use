@@ -1164,21 +1164,130 @@ def coerce_records_schema_types(records: Any, schema: dict | None) -> Any:
     return records
 
 
+def _boolean_tokens(value: bool) -> tuple[str, ...]:
+    return ("true", "yes") if value else ("false", "no")
+
+
+def _boolean_association_terms(record: dict, name: str) -> list[str]:
+    """Visible row anchors for a boolean control/token: other scalar row values, plus the field label."""
+    terms = []
+    for other, value in record.items():
+        if other == name or isinstance(value, bool) or not isinstance(value, (str, int, float)):
+            continue
+        folded = fold_text(value)
+        if len(folded) >= 2:
+            terms.append(folded)
+    label = fold_text(re.sub(r"[_\-]+", " ", str(name)))
+    if len(label) >= 3:
+        terms.append(label)
+    return list(dict.fromkeys(terms))
+
+
+def _boolean_context(raw: str, start: int, end: int) -> str:
+    line_start = raw.rfind("\n", 0, start) + 1
+    line_end = raw.find("\n", end)
+    if line_end == -1:
+        line_end = len(raw)
+    segment = raw[line_start:line_end]
+    if len(segment) <= 240:
+        return segment
+    return raw[max(0, start - 120):min(len(raw), end + 120)]
+
+
+def _boolean_textually_grounded(value: bool, terms: list[str], evidence_pages: list[dict]) -> bool:
+    if not terms:
+        return False
+    pattern = re.compile(r"(?<!\w)(?:" + "|".join(_boolean_tokens(value)) + r")(?!\w)", re.IGNORECASE)
+    for page in evidence_pages:
+        raw = str(page.get("text_raw") or page.get("text") or "")
+        if not raw:
+            continue
+        for match in pattern.finditer(raw):
+            context = fold_text(_boolean_context(raw, match.start(), match.end()))
+            if any(term in context for term in terms):
+                return True
+    return False
+
+
+def _control_state_value(control: Any) -> bool | None:
+    """Explicit checked/unchecked state from either a structured control capture or a state string."""
+    if isinstance(control, dict):
+        for key in ("checked", "selected", "pressed"):
+            if isinstance(control.get(key), bool):
+                return control[key]
+        for key in ("aria-checked", "aria_checked", "ariaChecked", "aria-pressed", "aria_pressed", "state"):
+            token = fold_text(control.get(key))
+            if token in ("true", "checked", "on", "yes"):
+                return True
+            if token in ("false", "unchecked", "off", "no"):
+                return False
+    elif isinstance(control, (list, tuple)):
+        if len(control) > 10 and isinstance(control[10], bool):  # mutation-control capture: checked state
+            return control[10]
+        if len(control) > 7:  # aria-checked in the same capture shape
+            token = fold_text(control[7])
+            if token in ("true", "checked"):
+                return True
+            if token in ("false", "unchecked"):
+                return False
+    elif isinstance(control, str):
+        text = fold_text(control)
+        if re.search(r"(?<!\w)unchecked(?!\w)", text):
+            return False
+        if re.search(r"(?<!\w)checked(?!\w)", text):
+            return True
+    return None
+
+
+def _control_association_text(control: Any) -> str:
+    if isinstance(control, dict):
+        keys = ("label", "text", "name", "aria-label", "aria_label", "ariaLabel", "title", "value")
+        return fold_text(" ".join(str(control.get(key) or "") for key in keys))
+    if isinstance(control, (list, tuple)):
+        indexes = (3, 4, 11)  # visible text, aria-label and value in mutation-control captures
+        return fold_text(" ".join(str(control[index]) for index in indexes if len(control) > index))
+    if isinstance(control, str):
+        return fold_text(control)
+    return ""
+
+
+def _boolean_control_grounded(value: bool, terms: list[str], control_states: Any) -> bool:
+    if not terms or not isinstance(control_states, (list, tuple)):
+        return False
+    for control in list(control_states)[:200]:
+        state = _control_state_value(control)
+        if state is None or state is not value:
+            continue
+        associated = _control_association_text(control)
+        if any(term in associated for term in terms):
+            return True
+    return False
+
+
+def _boolean_value_grounded(value: bool, record: dict, name: str, evidence_pages: list[dict],
+                            control_states: Any = None) -> bool:
+    terms = _boolean_association_terms(record, name)
+    return (_boolean_textually_grounded(value, terms, evidence_pages)
+            or _boolean_control_grounded(value, terms, control_states))
+
+
 def validate_records_grounding(records: Any, page_text_folded: str, final_links: list | None = None,
                                final_title_folded: str = "", download_vals: set[str] | None = None,
                                evidence_quotes: set[str] | None = None, schema: dict | None = None,
                                page_url: str | None = None, attribute_values: Any = None,
                                attribute_details: Any = None, page_snapshots: Any = None,
                                page_snapshots_truncated: bool = False, network_json: Any = None,
-                               allowed_host: str | None = None, notes_out: list[str] | None = None) -> str | None:
+                               allowed_host: str | None = None, notes_out: list[str] | None = None,
+                               control_states: Any = None) -> str | None:
     """Validate structured records and require every scalar field value to be grounded in captured page data.
 
     Final-page text remains the baseline. Link titles/ARIA labels/alts/input values are exact-match evidence,
     relative URLs resolve against the page whose links are being checked, numeric fields compare as complete
     numeric tokens, untruncated snapshots cover earlier main-frame pages, and captured same-site JSON response
-    scalars are evidence from the site's own data. Boolean values are the sole ungrounded exception and only
-    when the schema declares that field boolean; the separate verifier must pass. When notes_out is supplied,
-    accepted values backed by evidence invisible in final page text get bounded verifier grounding notes.
+    scalars are evidence from the site's own data. A schema-declared boolean is accepted only with evidence
+    of its actual value: a standalone true/false/yes/no token in the row's immediate text context, or an explicit
+    checked/unchecked control state associated with that row. When notes_out is supplied, accepted values backed
+    by evidence invisible in final page text get bounded verifier grounding notes.
     """
     if notes_out is not None:
         notes_out.clear()
@@ -1254,8 +1363,11 @@ def validate_records_grounding(records: Any, page_text_folded: str, final_links:
             declared_type = field_types.get(name)
             if isinstance(value, bool):
                 if declared_type == "boolean":
-                    non_empty += 1
-                    continue
+                    if _boolean_value_grounded(value, record, name, evidence_pages, control_states):
+                        non_empty += 1
+                        continue
+                    return (f"record {index} field {name!r} is a boolean without evidence of its "
+                            "value associated with the row")
                 return (f"record {index} field {name!r} must be a non-empty string or number, "
                         f"got {type(value).__name__}")
             if isinstance(value, str):

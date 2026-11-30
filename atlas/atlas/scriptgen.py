@@ -928,7 +928,9 @@ def grounding(res: dict, site: str, spec: contract.StepSpec | None = None) -> st
             schema=schema, page_url=res.get("final_url"), attribute_values=res.get("final_attributes"),
             attribute_details=res.get("final_attribute_details"), page_snapshots=res.get("page_snapshots"),
             page_snapshots_truncated=bool(res.get("page_snapshots_truncated")),
-            network_json=res.get("network_json"), allowed_host=auth.split(site)[0], notes_out=notes)
+            network_json=res.get("network_json"), allowed_host=auth.split(site)[0], notes_out=notes,
+            control_states=(res.get("final_control_states") or res.get("control_states")
+                            or res.get("final_controls")))
         if why:
             return why
         remember_notes()
@@ -987,7 +989,7 @@ def apply_quote(res: dict, vj: dict, schema: dict | None = None) -> str | None:
     if isinstance(ans, dict):
         q = vj.get("answer_fields")
         if isinstance(q, dict):
-            page, dl, new = fold(page_text(res)), download_values(res), dict(ans)
+            page, dl, new = page_text(res), download_values(res), dict(ans)
             for k, v in q.items():
                 v = str(v) if isinstance(v, (int, float)) and not isinstance(v, bool) else v
                 if k in new and isinstance(v, str) and v.strip() and _grounded(v.strip(), res, page, dl):
@@ -999,7 +1001,7 @@ def apply_quote(res: dict, vj: dict, schema: dict | None = None) -> str | None:
         return None
     span = vj.get("answer_span")
     span = span.strip() if isinstance(span, str) else ""
-    page, dl = fold(page_text(res)), download_values(res)
+    page, dl = page_text(res), download_values(res)
     if span and _grounded(span, res, page, dl):
         res["answer"] = span
     return None
@@ -1415,7 +1417,7 @@ def _target_variants(value) -> list[str]:
     variants = [text]
     if len(parts) > 1:
         variants.extend(["-".join(parts), "_".join(parts)])
-    return list(dict.fromkeys(v for v in variants if len(v) >= 2))
+    return list(dict.fromkeys(v for v in variants if v))
 
 
 def _main_target_text(res: dict) -> str:
@@ -1439,39 +1441,81 @@ def _main_target_text(res: dict) -> str:
     return "\n".join(dict.fromkeys(parts))
 
 
-def _target_reflected(value, res: dict) -> bool:
-    """The current slot value must be visible in the final URL or the main title/heading evidence.
+def _final_url_identity_text(url) -> str:
+    """Path/query/fragment evidence from the final URL; never its shared scheme or host."""
+    text = str(url or "")
+    if not text:
+        return ""
+    try:
+        parsed = urllib.parse.urlparse(text)
+    except (TypeError, ValueError):
+        parsed = urllib.parse.urlparse("")
+    if parsed.scheme and parsed.netloc:
+        text = "\n".join(part for part in (parsed.path, parsed.query, parsed.fragment) if part)
+    return urllib.parse.unquote_plus(text)
 
-    Body text, link rows, network JSON and the returned answer are deliberately not evidence here: a sidebar
-    link or a copied wrong answer otherwise makes a donor page look like the requested target.
+
+def _structured_answer_identity_text(answer) -> str:
+    """String values in the record/field structure the answer was read from (never a bare scalar answer)."""
+    parts = []
+
+    def walk(node, *, nested=False):
+        if isinstance(node, str):
+            if nested and node.strip():
+                parts.append(node.strip())
+        elif isinstance(node, dict):
+            for value in node.values():
+                walk(value, nested=True)
+        elif isinstance(node, (list, tuple)):
+            for item in node:
+                if isinstance(item, (dict, list, tuple)):
+                    walk(item, nested=nested)
+
+    walk(answer)
+    return "\n".join(dict.fromkeys(parts))
+
+
+def _target_reflected(value, res: dict) -> bool:
+    """The current slot value must be visible in final-URL identity evidence, the main title/heading,
+    or the structured record/field the answer was read from.
+
+    Body text, link rows, network JSON and a bare scalar answer are deliberately not evidence here: a sidebar
+    link or a copied wrong answer otherwise makes a donor page look like the requested target. A shared host
+    or directory/listing URL alone is not identity either; only the path, query and fragment are considered.
     """
-    haystack = "\n".join([urllib.parse.unquote_plus(str(res.get("final_url") or "")), _main_target_text(res)])
+    haystack = "\n".join([
+        _final_url_identity_text(res.get("final_url")),
+        _main_target_text(res),
+        _structured_answer_identity_text(res.get("answer")),
+    ])
     return any(_word_bounded_search(haystack, needle) for needle in _target_variants(value))
 
 
 def shape_target_refusal(task_text: str, res: dict, hit: dict, params: dict,
                          start_url: str | None = None) -> str | None:
-    """Refuse a donor run that is not demonstrably bound to THIS task's slot values."""
+    """Refuse a replay that is not demonstrably bound to THIS task's slot values.
+
+    Exact reuse is not exempt: unchanged slots still need target evidence because a shared directory start URL
+    and correct answer form say nothing about which entity the replay actually read.
+    """
     slots = hit.get("slots") or {}
+    required = []
     changed = []
     for key, donor in slots.items():
         if key in (hit.get("fixed") or {}) or key not in params:
             continue
         current = params.get(key)
-        if fold(current) == fold(donor):
-            continue  # same target: exact and reworded reuse need no additional target proof
         if not str(current or "").strip():
             return f"shape slot {key!r} is empty for the current task"
-        if not any(_word_bounded_search(task_text, needle) for needle in _target_variants(current)):
-            return f"shape slot {key!r} value {str(current)[:80]!r} is not in the current task text"
-        changed.append((key, donor, current))
-    final_url = str(res.get("final_url") or "")
-    if changed and start_url and _matches_start_url(final_url, start_url):
-        return None  # the run ended on the explicitly requested target URL itself
-    for key, _donor, current in changed:
+        required.append((key, donor, current))
+        if fold(current) != fold(donor):
+            if not any(_word_bounded_search(task_text, needle) for needle in _target_variants(current)):
+                return f"shape slot {key!r} value {str(current)[:80]!r} is not in the current task text"
+            changed.append((key, donor, current))
+    for key, _donor, current in required:
         if not _target_reflected(current, res):
             return (f"shape run does not reflect current slot {key!r} value {str(current)[:80]!r} "
-                    "in its final URL or main title/heading")
+                    "in its final URL, main title/heading, or answer record")
     donor_final = (hit.get("answer_sig") or {}).get("_final_url")
     if changed and _same_url_value(res.get("final_url"), donor_final):
         return "shape run ended on the donor target's final URL for different slot values"
@@ -2411,8 +2455,30 @@ DIVERSE = ("\n\nYou are one of two writers working on this task at the same time
            "selector vs. visible text), take the way the other writer is LESS likely to pick.")
 
 
+def _usage_number(value) -> float:
+    try:
+        return float(value or 0.0)
+    except (TypeError, ValueError):
+        return 0.0
+
+
+def _attach_leaf_usage(exc: BaseException, out: dict) -> None:
+    """Preserve usage already accumulated in this leaf when the final exception is all the caller receives."""
+    if getattr(exc, "_atlas_leaf_usage_attached", False):
+        return
+    try:
+        exc.attempts = _usage_number(out.get("llm_calls")) + _usage_number(getattr(exc, "attempts", 0.0))
+        exc.usd_settled = round(_usage_number(out.get("usd")) + _usage_number(getattr(exc, "usd_settled", 0.0)), 6)
+        exc.usd_reserved = round(_usage_number(out.get("usd_held"))
+                                 + _usage_number(getattr(exc, "usd_reserved", 0.0)), 6)
+        exc._atlas_leaf_usage_attached = True
+    except (AttributeError, TypeError):
+        pass
+
+
 def solve_script(task: dict, model: str, max_writes: int = 3, verify_model: str | None = None, reuse: bool = False,
-                 legacy: bool = True, deadline: float | Callable[[], float] | None = None) -> dict:
+                 legacy: bool = True, deadline: float | Callable[[], float] | None = None,
+                 shape_id: str | None = None) -> dict:
     """reuse=True: exact repeat (0 calls) -> same shape (match + verify) -> write. legacy=False skips scripts saved
     before shapes existed (keyed by task text only). out["timing_s"] has seconds per phase.
 
@@ -2422,7 +2488,7 @@ def solve_script(task: dict, model: str, max_writes: int = 3, verify_model: str 
     box: dict = {}
     token = _LEAF_DEADLINE.set(deadline)
     try:
-        return _solve_script(task, model, max_writes, verify_model, reuse, legacy, box)
+        return _solve_script(task, model, max_writes, verify_model, reuse, legacy, box, shape_id=shape_id)
     except LeafDeadline as e:
         if "out" not in box:
             raise
@@ -2432,16 +2498,31 @@ def solve_script(task: dict, model: str, max_writes: int = 3, verify_model: str 
         if not out["verified"]:
             out["answer"] = None
         return box["done"]()
+    except BaseException as e:
+        if "out" in box:
+            _attach_leaf_usage(e, box["out"])
+        raise
     finally:
         _LEAF_DEADLINE.reset(token)
 
 
 def _solve_script(task: dict, model: str, max_writes: int, verify_model: str | None, reuse: bool, legacy: bool,
-                  box: dict) -> dict:
+                  box: dict, shape_id: str | None = None) -> dict:
     t0 = time.perf_counter()
     spec = contract.StepSpec.from_task(task)
     exact_contract_key = contract.output_contract_key(spec)
     exact_contract_kwargs = {"contract_key": exact_contract_key} if exact_contract_key else {}
+    shape_contract = {
+        "task_kind": spec.task_kind,
+        "effect_class": spec.effect_class,
+        "start_url": task.get("start_url") or "",
+    }
+    if spec.output_schema:
+        shape_contract["output_schema"] = spec.output_schema
+    if spec.postcondition:
+        shape_contract["postcondition"] = spec.postcondition
+    if spec.answer_format:
+        shape_contract["answer_format"] = spec.answer_format
     is_mutating = spec.effect_class != "read_only" or spec.task_kind == "mutate"
     side_effect_step = is_mutating
     stateful_step = bool(spec.session_id) or side_effect_step
@@ -2733,7 +2814,7 @@ def _solve_script(task: dict, model: str, max_writes: int, verify_model: str | N
                     k = store.save_shape(site, entry["shape"], tmpl, params, path, sig, task["task"],
                                          entry.get("fixed"), fingerprint=sorted(sk) if sk else None,
                                          live_verified=not m,
-                                         expected_map_version=(m or {}).get("version"))
+                                         expected_map_version=(m or {}).get("version"), step_contract=shape_contract)
                     if k is None:
                         out["errors"].append("shape not saved: the map changed while this task was being solved")
                         entry = None
@@ -2872,6 +2953,9 @@ def _solve_script(task: dict, model: str, max_writes: int, verify_model: str | N
                 out["errors"].append(f"cached script failed: {why}")
         t = time.perf_counter()
         shapes = [s for s in store.shapes_for(site) if Path(s["path"]).exists()]
+        if shape_id:
+            shapes = [s for s in shapes if s.get("key") == shape_id]
+            out["forced_shape"] = shape_id
         tick("reuse_lookup", t)
         out["shapes_seen"] = len(shapes)
         if shapes:
@@ -3035,7 +3119,7 @@ def _solve_script(task: dict, model: str, max_writes: int, verify_model: str | N
                     fp = drift.entry_fingerprint(code, start)  # entry page skeleton, for later preflight
                     k = store.save_shape(site, shape, tmpl, params, str(path), sig, task["task"], fixed,
                                          fingerprint=fp, live_verified=not m,
-                                         expected_map_version=(m or {}).get("version"))
+                                         expected_map_version=(m or {}).get("version"), step_contract=shape_contract)
                     tick("store", t)
                     out["shape_template"] = tmpl
                     entry = None
@@ -3218,7 +3302,8 @@ def _solve_script(task: dict, model: str, max_writes: int, verify_model: str | N
 def solve_step(spec: contract.StepSpec | dict, model: str, max_writes: int = 3,
                  verify_model: str | None = None, reuse: bool = True,
                  legacy: bool = False,
-                 deadline: float | Callable[[], float] | None = None) -> contract.ExecutionReceipt:
+                 deadline: float | Callable[[], float] | None = None,
+                 shape_id: str | None = None) -> contract.ExecutionReceipt:
     """Solve a Step/Skill Contract step and return its typed execution receipt.
 
     solve_script remains the plain-task API; this wrapper only normalizes the contract, forwards the
@@ -3228,5 +3313,5 @@ def solve_step(spec: contract.StepSpec | dict, model: str, max_writes: int = 3,
     spec = contract.StepSpec.from_task(spec)
     task_dict = spec.to_task_dict()
     out = solve_script(task_dict, model, max_writes=max_writes, verify_model=verify_model,
-                       reuse=reuse, legacy=legacy, deadline=deadline)
+                       reuse=reuse, legacy=legacy, deadline=deadline, shape_id=shape_id)
     return contract.receipt_from_solve(spec, out, site=site_of(task_dict))

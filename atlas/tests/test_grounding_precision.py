@@ -1,7 +1,9 @@
 """Regression tests for precision fixes in grounding, exact reuse, accounting and deadlines."""
 import time
 
-from atlas import scriptgen as sg, store
+import pytest
+
+from atlas import llm, scriptgen as sg, store
 from atlas.contract import (coerce_records_schema_types, receipt_from_solve, validate_records_grounding,
                             validate_value_grounding)
 from test_contract_requests import SITE, TwoAttemptWorld
@@ -131,6 +133,24 @@ def test_leaf_spend_counts_real_attempts_and_reports_held_reservations(monkeypat
     assert receipt.evidence["usd_held"] == 0.04
 
 
+def test_failed_leaf_exception_carries_usage_accumulated_before_the_failure(monkeypatch, tmp_path):
+    class FailingVerifierWorld(TwoAttemptWorld):
+        def call(self, model, system, user, **kw):
+            if system is sg.VERIFIER:
+                raise llm.CallTimedOut("verifier timed out", attempts=1, usd_settled=0.0, usd_reserved=0.12)
+            got = super().call(model, system, user, **kw)
+            got.update(usd=0.03, attempts=1)
+            return got
+
+    FailingVerifierWorld(monkeypatch, tmp_path, [{}])
+    task = {"id": "t", "site": SITE, "start_url": f"https://{SITE}/", "task": "What is the total?"}
+    with pytest.raises(llm.CallTimedOut) as raised:
+        sg.solve_script(task, "fake")
+    assert raised.value.attempts == 2
+    assert raised.value.usd_settled == 0.03
+    assert raised.value.usd_reserved == 0.12
+
+
 def test_leaf_deadline_accepts_a_float(monkeypatch, tmp_path):
     TwoAttemptWorld(monkeypatch, tmp_path, [{}])
     task = {"id": "t", "site": SITE, "start_url": f"https://{SITE}/", "task": "What is the total?"}
@@ -251,6 +271,16 @@ def test_verifier_url_replacement_cannot_clip_a_longer_displayed_url():
            "final_links": [], "downloads": []}
     sg.apply_quote(res, {"answer_span": "?p=2"})
     assert res["answer"] == "/list"
+
+
+def test_verifier_url_replacement_preserves_raw_path_query_and_fragment_case():
+    res = {"answer": "manual", "final_text": "See https://site.test/Docs?Tab=Manual#Install",
+           "final_url": "https://site.test/start", "final_links": [], "downloads": []}
+    sg.apply_quote(res, {"answer_span": "/docs?tab=manual#install"})
+    assert res["answer"] == "manual"
+
+    sg.apply_quote(res, {"answer_span": "/Docs?Tab=Manual#Install"})
+    assert res["answer"] == "/Docs?Tab=Manual#Install"
 
 
 def test_record_boolean_strings_require_standalone_evidence_tokens():

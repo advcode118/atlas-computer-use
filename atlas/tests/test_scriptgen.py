@@ -283,7 +283,7 @@ def test_zero_call_exact_replay_does_not_rewrite_a_newer_binding(monkeypatch, tm
 
     def execute(path, **kwargs):
         store.index_task(site, task_text, key, {"item": "B"}, {})  # a newer verified correction lands mid-replay
-        return {"answer": "£1", "final_url": "https://s.org/item", "final_text": "£1", "error": None}
+        return {"answer": "£1", "final_url": "https://s.org/item/A", "final_text": "£1", "error": None}
 
     monkeypatch.setattr(sg, "execute", execute)
     monkeypatch.setattr(sg, "reuse_check", lambda *args, **kwargs: None)
