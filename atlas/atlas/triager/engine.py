@@ -2,6 +2,7 @@
 from __future__ import annotations
 
 import ast
+import copy
 import inspect
 import json
 import re
@@ -18,7 +19,7 @@ from ..contract import ExecutionReceipt, StepSpec
 from .compute import ComputeError, evaluate
 from .models import (AUDIT_TRUNCATED_ERROR, TERMINAL_ACTIONS, GoalSpec, StepTrace, TriagerAction, TriagerResult,
                      receipt_public_dict, receipt_usd_held)
-from . import plan_cache
+from . import actions_api, plan_cache
 from .safety import (BudgetTracker, Budgets, commit_block_reason, default_start_url,
                      effective_effect_class, external_commit_intent, normalize_host,
                      parse_authority, validate_start_url)
@@ -47,16 +48,27 @@ Action types:
    or max_items. Make each step atomic. Use extract_records for tables/lists. Use mutate only for in-session changes. Use
    external_commit only for irreversible outside-world submission/payment/deletion/sending. Reuse the same session
    label only when later browser state genuinely depends on an earlier step. The context lists active session labels/ids.
-4. {"type":"compute","id":"calc-1","expression":"<safe expression>","inputs":{"name":"@step-1.output"},
+4. {"type":"call_action","id":"step-1","action_id":"<id from inspect_site>","params":{"<slot>":"<value>"},"depends_on":["step-0"]}
+   Call a verified stored action directly. Prefer this whenever a listed callable action fits. Params are the data
+   that vary between uses (never pagination arithmetic or filtering). Exact donor params are fastest; new params still
+   run the same verified script with full binding and verification. You may emit several independent call_actions in one turn.
+5. {"type":"create_action","id":"make-1","site":"<host>","start_url":"<optional url>","task":"<medium-grain data-returning browser task>",
+   "task_kind":"extract_value|extract_records|navigate|mutate","output_schema":{},"params":{"<slot>":"<verbatim value>"},
+   "depends_on":["step-0"]}
+   Create a reusable verified action when no listed action fits. Declare only words that genuinely vary and copy their
+   values verbatim from task/start_url. It first ensures the map, then writes and verifies the action. Prefer medium-grain
+   actions that return all needed records or all metadata fields for one page; never create micro-steps such as "click X"
+   or "read one cell". Arithmetic, filtering, ranking and comparison belong in compute, never inside an action.
+6. {"type":"compute","id":"calc-1","expression":"<safe expression>","inputs":{"name":"@step-1.output"},
    "depends_on":["step-1"]} — deterministic arithmetic/comparison/sorting over verified values. Supported functions:
    len, sum, min, max, sorted, round, abs, int, float, str, bool, list, pluck, where, first. For sorted/min/max/sum,
    key may be a field-path string; pluck(rows, "field") extracts a field list and where(rows, "field", "<", value) filters.
    extract_records output is a top-level list: reference it as @step.output, then index or aggregate its records in compute.
-5. {"type":"finish","id":"finish","result":<final JSON result>,"sources":["step-1","calc-1"]} — only when every web
+7. {"type":"finish","id":"finish","result":<final JSON result>,"sources":["step-1","calc-1"]} — only when every web
    fact in result is grounded in successful verified receipts or computes derived from them.
-6. {"type":"abstain","id":"abstain","result":{"found":false},"reason":"<why>"} — when evidence is missing, blocked,
+8. {"type":"abstain","id":"abstain","result":{"found":false},"reason":"<why>"} — when evidence is missing, blocked,
    external, or not found. Never invent a value.
-7. {"type":"request_approval","id":"approval","reason":"<what needs approval>"} — for an external commit when the
+9. {"type":"request_approval","id":"approval","reason":"<what needs approval>"} — for an external commit when the
    caller has not explicitly approved commits.
 
 References and dependencies:
@@ -67,12 +79,11 @@ References and dependencies:
 - A reference may only point to a successful earlier action. If it cannot resolve, the action will not execute.
 
 Planning rules:
-- Prefer existing maps/actions/script shapes when inspection shows them; map a host only when needed.
+- Prefer callable verified actions shown by inspect_site. Use call_action when one fits, create_action when no action fits but the capability is reusable, and run_step only for one-off leaf work. Map a host only when needed.
 - Batch work aggressively: emit every independent leaf step in the same turn. Use dependencies only when a later
   action genuinely needs an earlier output or browser state. Do not spend extra turns on independent reads.
 - Check "already_verified_facts" before planning a leaf. Never ask again for data already verified there.
-- A leaf should extract raw page data (extract_records, or extract_value with an output_schema of simple fields).
-  Do arithmetic, filtering, comparisons and ranking in a compute action, not by embedding them in the leaf task text.
+- A leaf/action should extract raw page data at medium grain: all needed records on a list page, or all needed metadata fields for one detail page. Do arithmetic, filtering, comparisons and ranking in a compute action, never inside an action.
 - Once compute over verified receipts is enough to answer, emit finish immediately in that same planning turn.
 - To name a winner or group label that appears in the goal, select it with compute over verified values (for example, "X" if a > b else "Y").
 - When a field is present only on some records, do not make it a required typed field on every record; extract the always-present fields and ask for the sparse marker as a separate list or an optional string field.
@@ -109,6 +120,8 @@ _REF_TEMPLATE_RE = re.compile(r"\{\{\s*@?([A-Za-z0-9_-]+(?:\.[A-Za-z0-9_\-]+)*)\
 _REF_EXACT_RE = re.compile(r"^@([A-Za-z0-9_-]+(?:\.[A-Za-z0-9_\-]+)*)$")
 _REF_FULL_TEMPLATE_RE = re.compile(r"^\{\{\s*@?([A-Za-z0-9_-]+(?:\.[A-Za-z0-9_\-]+)*)\s*\}\}$")
 _CLAUDE_LEAF_IDS = {"claude-opus-5-5": "claude-opus", "claude-sonnet-5-5": "claude-sonnet"}
+LEAF_ACTION_TYPES = frozenset({"run_step", "call_action", "create_action"})
+REPLAYABLE_ACTION_TYPES = frozenset({"inspect_site", "ensure_map", "run_step", "call_action", "compute"})
 _COMPUTE_INPUT_FUNCTIONS = {
     "len", "sum", "min", "max", "sorted", "round", "abs", "int", "float", "str", "bool", "list",
     "pluck", "where", "first",
@@ -465,6 +478,26 @@ class _ProvenanceEvaluator:
         ok = self._valid_goal_label_if(if_node) and _shape_grounded(test_shape)
         return _shape_replace_goal_labels(shape, "G" if ok else "U")
 
+    def _goal_candidate_labels(self) -> set[str]:
+        """Whole candidate phrases in explicit choice wording, when the goal states them.
+
+        A label such as "Alpha" is only a usable goal label when the goal's candidate is exactly
+        "Alpha"; it is not evidence when the candidates are longer phrases such as "Alpha Prime".
+        """
+        word = r"[A-Z][A-Za-z0-9_-]*"
+        phrase = rf"({word}(?:\s+{word}){{0,5}})"
+        out: set[str] = set()
+        patterns = (
+            rf"\b(?:choose|select|pick|compare|between)\s+{phrase}\s+(?:or|and)\s+{phrase}",
+            rf"\bwhich\s+\w+\s*,?\s+{phrase}\s+or\s+{phrase}",
+        )
+        for pattern in patterns:
+            for match in re.finditer(pattern, self.goal_text, flags=re.IGNORECASE):
+                for group in match.groups():
+                    if group:
+                        out.add(" ".join(str(group).split()).casefold())
+        return out
+
     def _valid_goal_label_if(self, node: ast.IfExp) -> bool:
         branches = [node.body, node.orelse]
         labels: list[str] = []
@@ -473,6 +506,9 @@ class _ProvenanceEvaluator:
                 return False
             labels.append(branch.value.strip())
         if len(set(labels)) != len(labels):
+            return False
+        candidates = self._goal_candidate_labels()
+        if candidates and any(label.casefold() not in candidates for label in labels):
             return False
         for label in labels:
             if not re.search(r"(?<!\w)" + re.escape(label) + r"(?!\w)", self.goal_text):
@@ -782,6 +818,14 @@ def normalize_receipt(value: Any, spec: StepSpec) -> ExecutionReceipt:
         receipt = ExecutionReceipt.from_dict(value)
     else:
         raise TypeError(f"solve_step returned {type(value).__name__}, expected ExecutionReceipt or dict")
+    # An adapter receipt must belong to the action that was dispatched. A mismatched one is failed:
+    # otherwise a leaf adapter could attach another step's verified evidence to this spec.
+    if receipt.task_id != spec.id:
+        errors = list(receipt.errors or [])
+        mismatch = f"receipt task_id {receipt.task_id!r} does not match dispatched action {spec.id!r}"
+        if mismatch not in errors:
+            errors.insert(0, mismatch)
+        receipt = dataclass_replace(receipt, status="failed", verified=False, output=None, output_type="none", errors=errors)
     # An incomplete request audit cannot show the step stayed within its effect class. The receipt is
     # failed and unverified everywhere downstream: published provenance, read reuse, write unlocks.
     if isinstance(receipt.evidence, dict) and receipt.evidence.get("requests_truncated"):
@@ -886,6 +930,10 @@ class TriagerEngine:
         self._plan_reuse_hit = False
         self._plan_reuse_fallback_reason: str | None = None
         self._plan_reuse_planner_calls_saved = 0
+        self._forced_action_shapes: dict[str, tuple[str, dict[str, str]]] = {}
+        self._create_action_ids: set[str] = set()
+        self._create_action_params: dict[str, dict[str, str]] = {}
+        self._receipt_origin_ids: dict[int, str] = {}
         # Every blocking worker call (leaf, reread, mapping) is tracked until its result is consumed,
         # so a deadline can join it and record what it did instead of abandoning a live thread.
         self._accepting = True
@@ -1078,7 +1126,7 @@ class TriagerEngine:
         fields = (
             "type", "id", "host", "site", "start_url", "task", "task_kind", "effect_class",
             "output_schema", "postcondition", "session", "auth_state", "stale", "allow_mutation_retry",
-            "depends_on", "sources", "expression", "inputs", "result", "reason",
+            "depends_on", "sources", "expression", "inputs", "params", "action_id", "map_site_key", "result", "reason",
         )
         for key in fields:
             if key not in action:
@@ -1117,9 +1165,23 @@ class TriagerEngine:
                     return trace
         return None
 
+    @staticmethod
+    def _receipt_write_or_audit_unsafe(receipt: dict[str, Any]) -> bool:
+        if not isinstance(receipt, dict):
+            return True
+        if receipt.get("audit_incomplete"):
+            return True
+        for effect in receipt.get("side_effects") or []:
+            if isinstance(effect, dict) and effect.get("kind") == "http_write":
+                return True
+        for req in receipt.get("requests") or []:
+            if isinstance(req, dict) and str(req.get("method") or "GET").upper() not in {"GET", "HEAD", "OPTIONS"}:
+                return True
+        return False
+
     def _run_contains_write_step(self) -> bool:
         for trace in self.traces:
-            if trace.action_type != "run_step" or not isinstance(trace.action, dict):
+            if trace.action_type not in LEAF_ACTION_TYPES or not isinstance(trace.action, dict):
                 continue
             action = trace.action
             receipt = trace.receipt if isinstance(trace.receipt, dict) else {}
@@ -1186,7 +1248,7 @@ class TriagerEngine:
             run_hosts: set[str] = set()
             for action_id in contributing:
                 trace = entries[action_id][1]
-                if trace.action_type != "run_step":
+                if trace.action_type not in LEAF_ACTION_TYPES:
                     continue
                 payload = self._canonical_action_payload(trace.action) or {}
                 for value in (trace.host, payload.get("site"), payload.get("host")):
@@ -1209,9 +1271,8 @@ class TriagerEngine:
             ordered_entries = sorted((entries[action_id] for action_id in contributing), key=lambda item: item[0])
             actions: list[dict[str, Any]] = []
             hosts: set[str] = set()
-            allowed_types = {"inspect_site", "ensure_map", "run_step", "compute"}
             for _index, trace in ordered_entries:
-                if trace.status != "ok" or trace.automatic or trace.action_type not in allowed_types:
+                if trace.status != "ok" or trace.automatic or trace.action_type not in REPLAYABLE_ACTION_TYPES:
                     return
                 payload = self._canonical_action_payload(trace.action)
                 if payload is None:
@@ -1220,22 +1281,32 @@ class TriagerEngine:
                     parsed = TriagerAction.from_dict(payload)
                 except (TypeError, ValueError):
                     return
-                if parsed.type == "run_step":
+                if parsed.type in LEAF_ACTION_TYPES:
                     rec = self.values.get(parsed.id) or {}
                     receipt = trace.receipt if isinstance(trace.receipt, dict) else {}
                     if rec.get("verified") is not True or receipt.get("verified") is not True:
                         return
                     if parsed.task_kind == "mutate" or parsed.effect_class != "read_only":
                         return
-                for value in (trace.host, parsed.site, parsed.host):
-                    if not value:
-                        continue
+                    if self._receipt_write_or_audit_unsafe(receipt):
+                        return
+                    payload["verified_output"] = copy.deepcopy(rec.get("output"))
                     try:
-                        hosts.add(canonical_site(str(value)))
+                        leaf_site = canonical_site(str(parsed.site or parsed.host or trace.host or ""))
+                        payload["map_site_key"] = auth.keyed(leaf_site, canonical_auth_state(parsed.auth_state))
+                        hosts.add(str(payload["map_site_key"]))
                     except ValueError:
-                        pass
+                        return
+                if parsed.type not in LEAF_ACTION_TYPES:
+                    for value in (trace.host, parsed.site, parsed.host):
+                        if not value:
+                            continue
+                        try:
+                            hosts.add(canonical_site(str(value)))
+                        except ValueError:
+                            pass
                 actions.append(payload)
-            if not any(payload.get("type") == "run_step" for payload in actions):
+            if not any(payload.get("type") in LEAF_ACTION_TYPES for payload in actions):
                 return
             map_versions = self._current_map_versions(hosts)
             plan_cache.save(
@@ -1258,9 +1329,9 @@ class TriagerEngine:
             if not isinstance(action, dict) or not isinstance(action.get("id"), str) or not action.get("id"):
                 return None
             typ = action.get("type")
-            if typ not in {"inspect_site", "ensure_map", "run_step", "compute"}:
+            if typ not in REPLAYABLE_ACTION_TYPES:
                 return None
-            if typ == "run_step" and (action.get("task_kind") == "mutate" or action.get("effect_class") != "read_only"):
+            if typ in LEAF_ACTION_TYPES and (action.get("task_kind") == "mutate" or action.get("effect_class") != "read_only"):
                 return None
         if finish.get("type") != "finish" or not isinstance(finish.get("id"), str) or not finish.get("id"):
             return None
@@ -1305,7 +1376,7 @@ class TriagerEngine:
                 raise PlanReplayError("cached plan action ids are missing or duplicated")
             ids.append(ident)
         id_map = {ident: f"planreplay{index}" for index, ident in enumerate(ids)}
-        reference_fields = ("host", "site", "start_url", "task", "output_schema", "postcondition", "inputs", "result")
+        reference_fields = ("host", "site", "start_url", "task", "output_schema", "postcondition", "inputs", "params", "result")
         rewritten: list[TriagerAction] = []
         for raw in raw_all:
             payload = json.loads(json.dumps(raw, ensure_ascii=False))
@@ -1329,7 +1400,7 @@ class TriagerEngine:
         rec = self.values.get(action.id)
         if not isinstance(rec, dict) or rec.get("status") != "ok":
             return False
-        if action.type == "run_step" and rec.get("verified") is not True:
+        if action.type in LEAF_ACTION_TYPES and rec.get("verified") is not True:
             return False
         if action.type == "compute" and rec.get("grounded") is not True:
             return False
@@ -1342,15 +1413,20 @@ class TriagerEngine:
         raw_actions, raw_finish, _versions = parts
         actions, finish = self._namespaced_plan_actions(raw_actions, raw_finish)
         for action in actions:
-            if action.type == "run_step" and (action.task_kind == "mutate" or action.effect_class != "read_only"):
+            if action.type in LEAF_ACTION_TYPES and (action.task_kind == "mutate" or action.effect_class != "read_only"):
                 raise PlanReplayError("cached plan contains a write step")
         self._planner_batch_work_ids = {action.id for action in actions}
         self._planner_batch_has_terminal = True
-        for action in actions:
-            if action.type == "run_step":
-                spec, error = self._prepare_run_spec(action)
+        missing_output = object()
+        for index, action in enumerate(actions):
+            if action.type in LEAF_ACTION_TYPES:
+                spec, error = self._prepare_leaf_spec(action)
                 if error:
                     self._record_simple_trace(action, "failed", error=error)
+                elif spec.task_kind == "mutate" or spec.effect_class != "read_only":
+                    raise PlanReplayError(
+                        f"replayed step {action.id} resolved to {spec.effect_class}/{spec.task_kind}, not read_only"
+                    )
                 else:
                     self._execute_prepared_run(action, spec, tracker)
             else:
@@ -1361,6 +1437,15 @@ class TriagerEngine:
                     f"replayed {action.type} {action.id} was not verified/ok "
                     f"(status {rec.get('status') or 'missing'})"
                 )
+            if action.type in LEAF_ACTION_TYPES:
+                expected = action.raw.get("verified_output", missing_output)
+                got = (self.values.get(action.id) or {}).get("output")
+                if expected is missing_output:
+                    raise PlanReplayError(f"cached leaf {action.id} has no verified output fingerprint")
+                if index + 1 < len(actions) and not _same_value(got, expected):
+                    raise PlanReplayError(
+                        f"replayed leaf {action.id} output changed; later cached steps may embed literals derived from it"
+                    )
         state = self._dependency_state(finish)
         if state != "ready":
             raise PlanReplayError(f"cached finish dependencies are not satisfied: {state}")
@@ -1368,6 +1453,32 @@ class TriagerEngine:
         if terminal.status != "completed":
             raise PlanReplayError(f"cached finish did not complete: {terminal.reason or terminal.status}")
         return terminal
+
+    def _replay_evidence_snapshot(self) -> tuple[dict[str, Any], set[str], int]:
+        """Snapshot answer-evidence state before a replay (never spend, budget or the public audit trail)."""
+        names = (
+            "values", "_read_receipt_cache", "_mutation_successes", "_write_locks",
+            "_grounded_compute_values", "_leaf_evidence_fingerprints", "_linked_hosts",
+            "_progress_counters", "_read_failure_fingerprints", "_action_failure_counts",
+        )
+        data: dict[str, Any] = {}
+        for name in names:
+            try:
+                data[name] = copy.deepcopy(getattr(self, name))
+            except Exception:  # noqa: BLE001
+                data[name] = getattr(self, name)
+        return data, set(self._sessions), len(self.traces)
+
+    def _discard_replay_evidence(self, snapshot: tuple[dict[str, Any], set[str], int]) -> None:
+        data, old_session_keys, trace_count = snapshot
+        for trace in self.traces[trace_count:]:
+            if isinstance(trace.action, dict):
+                trace.action["replay_discarded"] = True
+        for key in list(self._sessions):
+            if key not in old_session_keys:
+                self._close_session_list(self._sessions.pop(key))
+        for name, value in data.items():
+            setattr(self, name, value)
 
     def _attempt_plan_replay(self, tracker: BudgetTracker, started: float) -> TriagerResult | None:
         key = self._plan_reuse_key
@@ -1399,15 +1510,13 @@ class TriagerEngine:
             return None
 
         self._plan_reuse_attempted = True
-        read_failures_before = set(self._read_failure_fingerprints)
-        action_failures_before = dict(self._action_failure_counts)
+        evidence_snapshot = self._replay_evidence_snapshot()
         try:
             terminal = self._execute_replayed_plan(record, tracker)
         except DeadlineExceeded:
             raise
         except Exception as e:  # noqa: BLE001 - a failed replay falls back to ordinary planning in this run
-            self._read_failure_fingerprints = read_failures_before
-            self._action_failure_counts = action_failures_before
+            self._discard_replay_evidence(evidence_snapshot)
             reason = str(e)[:500] or type(e).__name__
             self._plan_reuse_status = "fallback"
             self._plan_reuse_fallback_reason = reason
@@ -1716,7 +1825,7 @@ class TriagerEngine:
         for action_id, rec in self.values.items():
             if len(verified_facts) >= 14:
                 break
-            if rec.get("type") == "run_step" and rec.get("status") == "ok" and rec.get("verified") is True:
+            if rec.get("type") in LEAF_ACTION_TYPES and rec.get("status") == "ok" and rec.get("verified") is True:
                 kind = "leaf"
             elif rec.get("type") == "compute" and rec.get("status") == "ok" and rec.get("grounded") is True:
                 kind = "compute"
@@ -1819,8 +1928,8 @@ class TriagerEngine:
         sequential: list[TriagerAction] = []
 
         for action in ready:
-            if action.type == "run_step":
-                spec, error = self._prepare_run_spec(action)
+            if action.type in LEAF_ACTION_TYPES:
+                spec, error = self._prepare_leaf_spec(action)
                 if error:
                     self._record_simple_trace(action, "failed", error=error)
                     continue
@@ -2057,6 +2166,116 @@ class TriagerEngine:
         except Exception as e:  # noqa: BLE001 - policy failures fail closed rather than executing
             return f"scope check failed closed: {type(e).__name__}: {str(e)[:200]}"
 
+    def _prepare_leaf_spec(self, action: TriagerAction) -> tuple[StepSpec | None, str | None]:
+        if action.type == "run_step":
+            return self._prepare_run_spec(action)
+        if action.type == "call_action":
+            return self._prepare_call_action_spec(action)
+        if action.type == "create_action":
+            return self._prepare_create_action_spec(action)
+        return None, f"unsupported leaf action {action.type!r}"
+
+    def _prepare_call_action_spec(self, action: TriagerAction) -> tuple[StepSpec | None, str | None]:
+        """Resolve a planner action id to its verified shape, then build a normal leaf StepSpec.
+
+        Resolution errors are planner-facing and happen before admission, so they consume no leaf.
+        """
+        try:
+            raw_action_id = self._resolve_refs(action.action_id)
+            if not isinstance(raw_action_id, str) or not raw_action_id.strip():
+                raise ResolutionError("call_action requires a non-empty action_id")
+            wanted_id = raw_action_id.strip()
+            split = actions_api.split_action_id(wanted_id)
+            if split is None:
+                raise ResolutionError("call_action action_id must have the form <site-key>:<shape-key>")
+            site_key, shape_key = split
+            host, key_state = auth.split(site_key)
+            key_state = canonical_auth_state(key_state)
+            requested_state = canonical_auth_state(action.auth_state)
+            if requested_state != key_state:
+                raise ResolutionError("call_action auth_state does not match the auth-qualified action_id")
+            raw_params = self._resolve_refs(action.params)
+            signature, valid = actions_api.find_action(site_key, wanted_id)
+            valid_payload = actions_api.compact_valid_actions(valid)
+            if signature is None or not signature.get("callable"):
+                raise ResolutionError(
+                    "unknown action_id " + wanted_id + " for " + site_key + "; valid callable actions: "
+                    + json.dumps(valid_payload, ensure_ascii=False, sort_keys=True)
+                )
+            if not isinstance(raw_params, dict):
+                raise ResolutionError("call_action params must resolve to an object; expected params: "
+                                      + ", ".join(signature.get("param_names") or []))
+            params, error = actions_api.validate_params(signature, raw_params)
+            if error:
+                raise ResolutionError(error + "; valid callable actions: "
+                                      + json.dumps(valid_payload, ensure_ascii=False, sort_keys=True))
+            donor = signature.get("example_params") or {}
+            task, error = actions_api.render_task_text(signature.get("example_task") or "", donor, params or {})
+            if error:
+                raise ResolutionError(error)
+            start_url = actions_api.render_start_url(signature.get("start_url_template"), donor, params or {})
+            contract = signature.get("output_contract") if isinstance(signature.get("output_contract"), dict) else {}
+            run_like = TriagerAction(
+                id=action.id, type="run_step", task=task, site=host, start_url=start_url,
+                task_kind=str(contract.get("task_kind") or signature.get("task_kind") or "extract_value"),
+                effect_class=str(contract.get("effect_class") or signature.get("effect_class") or "read_only"),
+                output_schema=copy.deepcopy(contract.get("output_schema")) if isinstance(contract.get("output_schema"), dict) else None,
+                postcondition=copy.deepcopy(contract.get("postcondition")) if isinstance(contract.get("postcondition"), dict) else None,
+                session=action.session, auth_state=key_state,
+                raw={"answer_format": contract.get("answer_format")} if isinstance(contract.get("answer_format"), str) else {},
+            )
+            spec, spec_error = self._prepare_run_spec(run_like)
+            if spec_error:
+                return None, spec_error
+            shape_rows = []
+            try:
+                shape_rows = store.shapes_for(site_key)
+            except Exception:  # noqa: BLE001 - the exact binding path can still run
+                shape_rows = []
+            row = next((s for s in shape_rows if s.get("key") == shape_key), {})
+            fixed = row.get("fixed") if isinstance(row.get("fixed"), dict) else {}
+            self._forced_action_shapes[action.id] = (shape_key, {**fixed, **(params or {})})
+            return spec, None
+        except (ResolutionError, ValueError, TypeError) as e:
+            self._forced_action_shapes.pop(action.id, None)
+            return None, str(e)
+
+    def _prepare_create_action_spec(self, action: TriagerAction) -> tuple[StepSpec | None, str | None]:
+        """Validate declared parameters verbatim against the resolved task/start URL.
+
+        The leaf then follows normal admission, grounding, writing, verification and contract checks.
+        """
+        try:
+            raw_params = self._resolve_refs(action.params)
+            if not isinstance(raw_params, dict) or not raw_params:
+                raise ResolutionError("create_action requires at least one declared param")
+            params: dict[str, str] = {}
+            for name, value in raw_params.items():
+                if not actions_api.validate_param_name(name):
+                    raise ResolutionError(f"invalid create_action param name {name!r}")
+                if value is None or isinstance(value, (bool, dict, list, tuple, set)):
+                    raise ResolutionError(f"create_action param {name!r} must be a scalar string/number")
+                text = str(value).strip()
+                if not text:
+                    raise ResolutionError(f"create_action param {name!r} must be non-empty")
+                params[str(name)] = text
+            run_like = dataclass_replace(action, type="run_step", action_id=None, params={})
+            spec, error = self._prepare_run_spec(run_like)
+            if error:
+                return None, error
+            haystack = (spec.task or "") + chr(10) + (spec.start_url or "")
+            absent = [name for name, value in params.items() if value not in haystack]
+            if absent:
+                raise ResolutionError(
+                    "declared param value(s) do not appear verbatim in task/start_url: " + ", ".join(sorted(absent))
+                )
+            self._create_action_params[action.id] = params
+            self._create_action_ids.add(action.id)
+            return spec, None
+        except (ResolutionError, ValueError, TypeError) as e:
+            self._create_action_params.pop(action.id, None)
+            return None, str(e)
+
     def _prepare_run_spec(self, action: TriagerAction) -> tuple[StepSpec | None, str | None]:
         try:
             task = self._resolve_refs(action.task)
@@ -2141,6 +2360,19 @@ class TriagerEngine:
     def _execute_prepared_run(self, action: TriagerAction, spec: StepSpec, tracker: BudgetTracker) -> None:
         if not self._admit_run(action, spec, tracker):
             return
+        if action.type == "create_action":
+            try:
+                mapped, map_info = self.registry.ensure_map(spec.site, spec.start_url, stale=False)
+            except Exception as e:  # noqa: BLE001 - mapping is an external boundary
+                self._record_simple_trace(action, "failed", host=spec.site,
+                                          error=f"ensure_map before create_action failed: {type(e).__name__}: {str(e)[:220]}")
+                return
+            if not mapped:
+                detail = (map_info or {}).get("external") or (map_info or {}).get("error") or "site could not be mapped"
+                status = "external" if (map_info or {}).get("external") else "failed"
+                self._record_simple_trace(action, status, host=spec.site,
+                                          error=f"ensure_map before create_action failed: {detail}")
+                return
         t0 = time.perf_counter()
         try:
             value = self._call_with_deadline(lambda: self._call_leaf(spec), f"leaf step {spec.id}", spec)
@@ -2189,7 +2421,7 @@ class TriagerEngine:
             self._record_simple_trace(action, "blocked_policy", error=scope_error, host=spec.site)
             return False
 
-        read_key = self._read_dedupe_key(spec)
+        read_key = self._read_dedupe_key(spec) if action.type != "create_action" else None
         if read_key:
             cached = self._read_receipt_cache.get(read_key)
             if cached is not None:
@@ -2264,8 +2496,13 @@ class TriagerEngine:
             if "max_time_s" in params:
                 timing["max_time_s"] = tracker.remaining_s()
         if extended:
+            forced = self._forced_action_shapes.get(spec.id)
+            kwargs = dict(timing)
+            if forced and (accepts_kwargs or "shape_id" in params):
+                kwargs["shape_id"] = forced[0]
+            reuse = spec.id not in self._create_action_ids
             return self.solve_step(spec, self.leaf_model_name, max_writes=self.max_writes, verify_model=None,
-                                   reuse=True, legacy=False, **timing)
+                                   reuse=reuse, legacy=False, **kwargs)
         return self.solve_step(spec, self.leaf_model_name, **timing)
 
     def _planner_pending_after(self, action: TriagerAction) -> bool:
@@ -2310,6 +2547,30 @@ class TriagerEngine:
                                            errors=[f"invalid leaf receipt: {type(e).__name__}: {e}"],
                                            evidence={"requests_lost": True})
         public = receipt_public_dict(receipt)
+        if action.type == "call_action":
+            if receipt.reuse_tier == "exact":
+                public["reuse_tier"] = "action_exact"
+            elif receipt.reuse_tier in {"shape", "intent", "patched"}:
+                public["reuse_tier"] = "action_shape"
+        leaf_output = receipt.output
+        if action.type == "create_action" and receipt.ok and receipt.verified:
+            public["reuse_tier"] = "action_created"
+            declared = self._create_action_params.get(action.id) or {}
+            store_key = auth.keyed(spec.site or "", spec.auth_state)
+            created_sig = None
+            try:
+                for shape in store.shapes_for(store_key):
+                    slots = shape.get("slots") if isinstance(shape.get("slots"), dict) else {}
+                    variable = {k: v for k, v in slots.items() if k not in (shape.get("fixed") or {})}
+                    if str(shape.get("example_task") or "").strip() == spec.task and sorted(variable) == sorted(declared):
+                        created_sig = actions_api.signature_from_shape(store_key, shape,
+                                                                       bindings=actions_api.shape_bindings(store_key))
+                        break
+            except Exception:  # noqa: BLE001 - the verified receipt remains first-class evidence
+                created_sig = None
+            if created_sig is not None:
+                leaf_output = {"action_id": created_sig.get("action_id"), "created_action": created_sig,
+                               "receipt_output": receipt.output}
         self.receipts.append(public)
         self.leaf_llm_calls += float(receipt.llm_calls or 0.0)
         self.leaf_usd += float(receipt.usd or 0.0)
@@ -2325,11 +2586,11 @@ class TriagerEngine:
         if distinct_evidence and tracker is not None:
             tracker.add_progress_credit(pending_work=self._planner_pending_after(action))
             self._sync_deadline()
-        self._record_value_trace(action, status=status, output=receipt.output, host=receipt.site or spec.site,
+        self._record_value_trace(action, status=status, output=leaf_output, host=receipt.site or spec.site,
                                  error=error, latency=latency, receipt=public, grounded=grounded,
                                  llm_calls=float(receipt.llm_calls or 0.0), usd=float(receipt.usd or 0.0))
 
-        read_key = self._read_dedupe_key(spec)
+        read_key = self._read_dedupe_key(spec) if action.type != "create_action" else None
         if read_key:
             if grounded:
                 self._read_receipt_cache[read_key] = {
@@ -2491,7 +2752,8 @@ class TriagerEngine:
     def _mutation_fingerprint(self, spec: StepSpec) -> str | None:
         if spec.task_kind != "mutate" and spec.effect_class == "read_only":
             return None
-        return json.dumps([spec.site or "", spec.start_url or "", spec.task_kind, spec.effect_class,
+        return json.dumps([auth.keyed(spec.site or "", spec.auth_state), spec.session_id or "",
+                           spec.start_url or "", spec.task_kind, spec.effect_class,
                            " ".join(spec.task.split()).casefold()], separators=(",", ":"))
 
     def _is_failed_mutation(self, spec: StepSpec, receipt: ExecutionReceipt) -> bool:
@@ -2787,6 +3049,9 @@ class TriagerEngine:
                 parts = token.strip().lstrip("@").split(".")
                 if len(parts) > 1 and parts[1] in ("output", "result", "value"):
                     parts = [parts[0], *parts[2:]]
+                root_rec = self.values.get(parts[0]) or {}
+                if root_rec.get("receipt_origin"):
+                    parts = [str(root_rec["receipt_origin"]), *parts[1:]]
                 origins[name] = frozenset({".".join(parts)})
         try:
             tree = ast.parse(action.expression or "", mode="eval")
@@ -2874,6 +3139,7 @@ class TriagerEngine:
         record = {"status": status, "output": output, "type": action.type,
                   "host": trace.host, "error": error, "grounded": bool(grounded and status == "ok")}
         if receipt:
+            record["receipt_origin"] = receipt.get("task_id") or _canonical_json([receipt.get("final_url"), receipt.get("output")])
             record.update({
                 "final_url": receipt.get("final_url"),
                 "verified": receipt.get("verified"),

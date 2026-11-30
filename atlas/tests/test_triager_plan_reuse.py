@@ -389,8 +389,8 @@ def test_runner_summary_counts_plan_reuse():
         {"run_output": {"metadata": {"plan_reuse": "miss"}}, "run_output_elapsed_s": 1.0},
         {"run_output": {"metadata": {"plan_reuse": "fallback"}}, "run_output_elapsed_s": 1.0},
     ]
-    assert runner.plan_reuse_counts(rows) == {"hit": 1, "miss": 1, "fallback": 1, "unknown": 0}
+    assert runner.plan_reuse_counts(rows) == {"hit": 1, "miss": 1, "fallback": 1, "disabled": 0, "interrupted": 0, "unknown": 0}
     stats = runner.pass_stats(rows)
-    assert stats["plan_reuse_counts"] == {"hit": 1, "miss": 1, "fallback": 1, "unknown": 0}
+    assert stats["plan_reuse_counts"] == {"hit": 1, "miss": 1, "fallback": 1, "disabled": 0, "interrupted": 0, "unknown": 0}
     row = {"dry_run": True, "triager_model": "m", "task_id": "t", "pass_index": 0, "plan_reuse": True}
     assert runner.resume_key(row) != runner.resume_key({**row, "plan_reuse": False})

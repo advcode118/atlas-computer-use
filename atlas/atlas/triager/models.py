@@ -13,6 +13,8 @@ ACTION_TYPES = (
     "inspect_site",
     "ensure_map",
     "run_step",
+    "call_action",
+    "create_action",
     "compute",
     "finish",
     "abstain",
@@ -102,6 +104,8 @@ class TriagerAction:
     site: str | None = None
     start_url: str | None = None
     task: str | None = None
+    action_id: str | None = None
+    params: dict[str, Any] = field(default_factory=dict)
     task_kind: str = "extract_value"
     effect_class: str = "read_only"
     output_schema: dict[str, Any] | None = None
@@ -139,6 +143,9 @@ class TriagerAction:
         inputs = data.get("inputs") or {}
         if not isinstance(inputs, dict):
             raise ValueError("compute inputs must be an object")
+        params = data.get("params") or {}
+        if not isinstance(params, dict):
+            raise ValueError("action params must be an object")
         ident = data.get("id") or data.get("name") or ""
         if ident is not None and not isinstance(ident, str):
             raise ValueError("action id must be a string")
@@ -149,6 +156,8 @@ class TriagerAction:
             site=_optional_str(data.get("site")),
             start_url=_optional_str(data.get("start_url")),
             task=_optional_str(data.get("task")),
+            action_id=_optional_str(data.get("action_id")),
+            params=dict(params),
             task_kind=_optional_str(data.get("task_kind")) or "extract_value",
             effect_class=_optional_str(data.get("effect_class")) or "read_only",
             output_schema=data.get("output_schema") if isinstance(data.get("output_schema"), dict) else None,

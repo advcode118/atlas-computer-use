@@ -6,6 +6,7 @@ from dataclasses import asdict, dataclass, field
 from typing import Any, Callable
 
 from .. import actions, automap, store
+from . import actions_api
 from .safety import default_start_url, normalize_host
 
 
@@ -21,6 +22,7 @@ class SiteReport:
     callable_actions_summary: list[str] = field(default_factory=list)
     verified_shapes_count: int = 0
     verified_shapes_summary: list[dict[str, Any]] = field(default_factory=list)
+    action_signatures: list[dict[str, Any]] = field(default_factory=list)
     indexed_tasks_count: int = 0
     stale: str | None = None
     error: str | None = None
@@ -34,10 +36,21 @@ class SiteReport:
         if not self.mapped:
             return f"{self.host}: unmapped"
         pieces = [f"{self.host}: mapped v{self.map_version}", f"{self.template_count} templates",
-                  f"{self.callable_actions_count} callable actions", f"{self.verified_shapes_count} verified shapes"]
+                  f"{self.callable_actions_count} map actions", f"{self.verified_shapes_count} verified shapes"]
         if self.stale:
             pieces.append(f"staleness={self.stale}")
-        return ", ".join(pieces)
+        lines = [", ".join(pieces)]
+        for sig in self.action_signatures[:8]:
+            params = ",".join(sig.get("param_names") or []) or "none"
+            output = sig.get("output") or {}
+            fields = ",".join((output.get("fields") or {}).keys()) or output.get("type") or "unknown"
+            verified = "verified" if sig.get("verified") else "unverified-template"
+            lines.append(
+                f"  action {sig.get('action_id')}: {sig.get('name')} | params[{params}] | "
+                f"output {output.get('type')} fields[{fields}] | {verified} "
+                f"uses={((sig.get('track_record') or {}).get('uses'))} fails={((sig.get('track_record') or {}).get('fails'))}"
+            )
+        return chr(10).join(lines)
 
 
 class SiteRegistry:
@@ -110,6 +123,10 @@ class SiteRegistry:
                 "uses": s.get("uses", 0),
                 "fails": s.get("fails", 0),
             })
+        try:
+            action_sigs = actions_api.action_signatures(host, catalog_entries=catalog)
+        except Exception:
+            action_sigs = []
         return SiteReport(
             host=host,
             mapped=True,
@@ -121,6 +138,7 @@ class SiteRegistry:
             callable_actions_summary=action_docs,
             verified_shapes_count=len(shapes),
             verified_shapes_summary=shape_summaries,
+            action_signatures=action_sigs,
             indexed_tasks_count=len(indexed),
         )
 

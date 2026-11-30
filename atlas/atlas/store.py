@@ -46,7 +46,7 @@ CREATE TABLE IF NOT EXISTS scripts(site TEXT, task_key TEXT, path TEXT, map_vers
 -- named slots for the details. A task is matched to a shape and its slots filled; the script runs with those values.
 CREATE TABLE IF NOT EXISTS shapes(site TEXT, shape_key TEXT, shape TEXT, template TEXT, slots_json TEXT, path TEXT,
   map_version INTEGER, answer_sig_json TEXT, example_task TEXT, verified_at TEXT, uses INTEGER DEFAULT 0,
-  fails INTEGER DEFAULT 0, PRIMARY KEY(site, shape_key));
+  fails INTEGER DEFAULT 0, step_contract_json TEXT, PRIMARY KEY(site, shape_key));
 -- Tasks already answered by a shape (exact text -> shape + slot values): an exact repeat needs no model call.
 -- HTTP replays compiled from a verified browser run of an indexed task (atlas/compiled.py).
 CREATE TABLE IF NOT EXISTS compiled(site TEXT, task_key TEXT, entry_json TEXT, map_version INTEGER, made_at TEXT,
@@ -83,7 +83,7 @@ CREATE TABLE IF NOT EXISTS scripts(site TEXT, task_key TEXT, path TEXT, map_vers
   code TEXT, task_text TEXT, PRIMARY KEY(site, task_key));
 CREATE TABLE IF NOT EXISTS shapes(site TEXT, shape_key TEXT, shape TEXT, template TEXT, slots_json TEXT, path TEXT,
   map_version INTEGER, answer_sig_json TEXT, example_task TEXT, verified_at TEXT, uses INTEGER DEFAULT 0,
-  fails INTEGER DEFAULT 0, fixed_json TEXT, code TEXT, fingerprint_json TEXT, PRIMARY KEY(site, shape_key));
+  fails INTEGER DEFAULT 0, fixed_json TEXT, code TEXT, fingerprint_json TEXT, step_contract_json TEXT, PRIMARY KEY(site, shape_key));
 CREATE TABLE IF NOT EXISTS compiled(site TEXT, task_key TEXT, entry_json TEXT, map_version INTEGER, made_at TEXT,
   uses INTEGER DEFAULT 0, canary_ok INTEGER DEFAULT 0, canary_fail INTEGER DEFAULT 0, disabled INTEGER DEFAULT 0,
   code_sha TEXT, shape_key TEXT, params_json TEXT, binding_sha TEXT, contract_key TEXT, PRIMARY KEY(site, task_key));
@@ -102,7 +102,7 @@ COLS = {t: tuple(v.split()) for t, v in {
     "action_fts": "site version action doc", "page_fts": "site url visited label doc",
     "scripts": "site task_key path map_version verified_at code task_text",
     "shapes": "site shape_key shape template slots_json path map_version answer_sig_json example_task verified_at "
-              "uses fails fixed_json code fingerprint_json",
+              "uses fails fixed_json code fingerprint_json step_contract_json",
     "compiled": "site task_key entry_json map_version made_at uses canary_ok canary_fail disabled code_sha "
               "shape_key params_json binding_sha contract_key",
     "task_index": "site task_key shape_key params_json map_version answer_sig_json verified_at code_sha task_text contract_key",
@@ -172,6 +172,7 @@ def _pg(url: str) -> PG:
                     c.execute("ALTER TABLE scripts ADD COLUMN IF NOT EXISTS task_text TEXT")
                     c.execute("ALTER TABLE task_index ADD COLUMN IF NOT EXISTS contract_key TEXT")
                     c.execute("ALTER TABLE compiled ADD COLUMN IF NOT EXISTS contract_key TEXT")
+                    c.execute("ALTER TABLE shapes ADD COLUMN IF NOT EXISTS step_contract_json TEXT")
                 _pg_ready.add(url)
     return c
 
@@ -190,7 +191,8 @@ def _sqlite(path: Path) -> sqlite3.Connection:
               "ALTER TABLE compiled ADD COLUMN binding_sha TEXT",
               # 29 Nov: exact reuse keys on the original task text; legacy normalized-key rows have no task_text
               "ALTER TABLE task_index ADD COLUMN task_text TEXT", "ALTER TABLE scripts ADD COLUMN task_text TEXT",
-              "ALTER TABLE task_index ADD COLUMN contract_key TEXT", "ALTER TABLE compiled ADD COLUMN contract_key TEXT"):
+              "ALTER TABLE task_index ADD COLUMN contract_key TEXT", "ALTER TABLE compiled ADD COLUMN contract_key TEXT",
+              "ALTER TABLE shapes ADD COLUMN step_contract_json TEXT"):
         try:
             c.execute(q)
         except sqlite3.OperationalError:
@@ -606,7 +608,8 @@ def shape_key(shape: str, template: str | None, slots) -> str:
 @_retry
 def save_shape(site: str, shape: str, template: str | None, slots: dict, path: str, answer_sig: dict,
                task_text: str, fixed: dict | None = None, fingerprint=None,
-               live_verified: bool = False, expected_map_version=_UNSET, expected_code_sha=_UNSET) -> str | None:
+               live_verified: bool = False, expected_map_version=_UNSET, expected_code_sha=_UNSET,
+               step_contract: dict | None = None) -> str | None:
     """A verified, parameterised script. slots = {name: example value from the task that verified it};
     fixed = slots the script reads but that are not reusable, always passed with these values.
     fingerprint = DOM skeleton tokens of the script's entry page (drift preflight). live_verified =
@@ -639,7 +642,8 @@ def save_shape(site: str, shape: str, template: str | None, slots: dict, path: s
                "answer_sig_json": json.dumps(answer_sig), "example_task": task_text,
                "verified_at": now(), "uses": 0, "fails": 0, "fixed_json": json.dumps(fixed or {}),
                "code": code,
-               "fingerprint_json": json.dumps(sorted(fingerprint)) if fingerprint else None}
+               "fingerprint_json": json.dumps(sorted(fingerprint)) if fingerprint else None,
+               "step_contract_json": json.dumps(step_contract or {}, sort_keys=True, ensure_ascii=False)}
         if first_insert:
             if not _insert_new(c, "shapes", row):
                 return None
@@ -654,13 +658,18 @@ def save_shape(site: str, shape: str, template: str | None, slots: dict, path: s
 
 
 _SHAPE_COLUMNS = ("s.shape_key, s.shape, s.template, s.slots_json, s.path, s.answer_sig_json, s.example_task, "
-                  "s.uses, s.fails, s.fixed_json, s.fingerprint_json")
+                  "s.uses, s.fails, s.fixed_json, s.fingerprint_json, s.verified_at, s.step_contract_json")
 
 
 def _shape_entry(r) -> dict:
+    try:
+        step_contract = json.loads(r[12] or "{}")
+    except (TypeError, ValueError):
+        step_contract = {}
     return {"key": r[0], "shape": r[1], "template": r[2], "slots": json.loads(r[3]), "path": r[4],
             "answer_sig": json.loads(r[5] or "{}"), "example_task": r[6], "uses": r[7], "fails": r[8],
-            "fixed": json.loads(r[9] or "{}"), "fingerprint": json.loads(r[10] or "null") or []}
+            "fixed": json.loads(r[9] or "{}"), "fingerprint": json.loads(r[10] or "null") or [],
+            "verified_at": r[11], "step_contract": step_contract if isinstance(step_contract, dict) else {}}
 
 
 def shapes_for(site: str) -> list[dict]:
@@ -783,6 +792,33 @@ def all_indexed() -> list[dict]:
                           "WHERE task_text=task_key").fetchall()  # legacy normalized-key rows are not exact
     return [{"site": r[0], "task_key": r[1], "shape_key": r[2], "params": json.loads(r[3] or "{}")}
             for r in rows]
+
+
+def shape_bindings(site: str) -> list[dict]:
+    """Indexed exact-task bindings for one site's shapes, newest first (action-signature metadata).
+
+    The rows are read-only metadata: params, the verified answer signature (including the donor
+    start URL when present), contract key and verification time.
+    """
+    rows = conn().execute(
+        "SELECT shape_key, task_key, params_json, answer_sig_json, verified_at, contract_key "
+        "FROM task_index WHERE site=? AND task_text=task_key ORDER BY verified_at DESC",
+        (site,),
+    ).fetchall()
+    out = []
+    for r in rows:
+        try:
+            params = json.loads(r[2] or "{}")
+        except (TypeError, ValueError):
+            params = {}
+        try:
+            sig = json.loads(r[3] or "{}")
+        except (TypeError, ValueError):
+            sig = {}
+        out.append({"shape_key": r[0], "task_key": r[1], "params": params if isinstance(params, dict) else {},
+                    "answer_sig": sig if isinstance(sig, dict) else {}, "verified_at": r[4],
+                    "contract_key": r[5] or ""})
+    return out
 
 
 @_retry

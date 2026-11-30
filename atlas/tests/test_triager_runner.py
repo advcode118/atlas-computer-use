@@ -266,7 +266,7 @@ def test_summary_splits_cold_and_warm_passes_with_reuse_tiers():
     assert passes["cold"]["model_calls"]["triager"] == 2.0
     assert passes["cold"]["model_calls"]["leaf"] == 3.0
     assert passes["cold"]["usd"]["total"] == pytest.approx(0.5)
-    assert passes["cold"]["reuse_tier_counts"] == {"exact": 2, "shape": 0, "patched": 0, "fresh": 1,
+    assert passes["cold"]["reuse_tier_counts"] == {"exact": 2, "shape": 0, "patched": 0, "action_exact": 0, "action_shape": 0, "action_created": 0, "fresh": 1,
                                                    "failed": 0, "unknown": 0}
 
     assert passes["warm"]["tasks"] == 2
@@ -275,7 +275,7 @@ def test_summary_splits_cold_and_warm_passes_with_reuse_tiers():
     assert passes["warm"]["wall_s"] == {"median": 25.0, "mean": 25.0, "p90": 30.0}
     assert passes["warm"]["model_calls"] == {"total": 16.0, "triager": 7.0, "leaf": 9.0}
     assert passes["warm"]["usd"] == {"total": 1.6, "triager": 0.7, "leaf": 0.9, "triager_unknown_cost_calls": 0}
-    assert passes["warm"]["reuse_tier_counts"] == {"exact": 0, "shape": 1, "patched": 1, "fresh": 0,
+    assert passes["warm"]["reuse_tier_counts"] == {"exact": 0, "shape": 1, "patched": 1, "action_exact": 0, "action_shape": 0, "action_created": 0, "fresh": 0,
                                                    "failed": 0, "unknown": 0}
     assert passes["by_index"]["1"]["tasks"] == 1
     assert passes["by_index"]["2"]["tasks"] == 1
@@ -1143,7 +1143,7 @@ def test_pass_breakdown_counts_failed_and_unknown_receipts_and_unknown_cost_call
         summary_row("small", True, 2.0, pass_index=1, triager_usd_unknown_calls=1, run_output={"receipts": []}),
     ]
     passes = runner.summarize_rows(rows, triager_model="m", leaf_model="leaf")["passes"]
-    assert passes["cold"]["reuse_tier_counts"] == {"exact": 0, "shape": 0, "patched": 0, "fresh": 2,
+    assert passes["cold"]["reuse_tier_counts"] == {"exact": 0, "shape": 0, "patched": 0, "action_exact": 0, "action_shape": 0, "action_created": 0, "fresh": 2,
                                                    "failed": 2, "unknown": 1}
     assert passes["cold"]["usd"]["triager_unknown_cost_calls"] == 2
     assert passes["warm"]["usd"]["triager_unknown_cost_calls"] == 1

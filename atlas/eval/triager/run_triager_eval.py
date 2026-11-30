@@ -73,6 +73,7 @@ ENV_KEYS = (
     "ATLAS_EXPORT",
     "ATLAS_EXPORT_PRIVATE",
     "ATLAS_SCRIPT_CACHE",
+    "ATLAS_PLAN_CACHE_DIR",
     "ATLAS_LEDGER",
     "ATLAS_CAP_USD",
     "ATLAS_CLAUDE_LEDGER",
@@ -695,6 +696,7 @@ def isolated_atlas_environment(
     os.environ["ATLAS_EXPORT"] = str(paths["export"])
     os.environ["ATLAS_EXPORT_PRIVATE"] = str(paths["export_private"])
     os.environ["ATLAS_SCRIPT_CACHE"] = str(paths["script_cache"])
+    os.environ["ATLAS_PLAN_CACHE_DIR"] = str(paths["plan_cache"])
     os.environ["ATLAS_LEDGER"] = str(ledger)
     os.environ["ATLAS_CAP_USD"] = str(cap_usd)
     os.environ["ATLAS_CLAUDE_LEDGER"] = str(claude_ledger)
@@ -778,12 +780,13 @@ def make_run_paths(root: str | Path) -> dict[str, Path]:
         "export": base / "maps-export",
         "export_private": base / "maps-private",
         "script_cache": base / "script-cache",
+        "plan_cache": base / "triager-plan-cache",
         "sites_auto": base / "sites_auto",
         "crawl_data": base / "crawl_data",
         "generated": base / "generated",
     }
     base.mkdir(parents=True, exist_ok=True)
-    for key in ("export", "export_private", "script_cache", "sites_auto", "crawl_data", "generated"):
+    for key in ("export", "export_private", "script_cache", "plan_cache", "sites_auto", "crawl_data", "generated"):
         paths[key].mkdir(parents=True, exist_ok=True)
     return paths
 
@@ -1462,6 +1465,8 @@ def build_run_metadata(
         "claude_ledger": str(Path(claude_ledger).expanduser().resolve()),
         "claude_cap_usd": float(claude_cap_usd),
         "store_dirs": {model: str(store_dirs[model]) for model in triager_models},
+        "plan_cache_dirs": {model: str(Path(store_dirs[model]) / "triager-plan-cache") for model in triager_models},
+        "plan_cache_env": "ATLAS_PLAN_CACHE_DIR",
         "execution_env": execution_env(environ),
     }
 
@@ -1683,12 +1688,12 @@ def execute_model_run(
 
 def plan_reuse_counts(rows: list[dict[str, Any]]) -> dict[str, int]:
     """Count goal-level plan replay outcomes recorded in TriagerResult metadata."""
-    counts = {"hit": 0, "miss": 0, "fallback": 0, "unknown": 0}
+    counts = {"hit": 0, "miss": 0, "fallback": 0, "disabled": 0, "interrupted": 0, "unknown": 0}
     for row in rows:
         run_output = row.get("run_output") if isinstance(row.get("run_output"), dict) else {}
         metadata = run_output.get("metadata") if isinstance(run_output.get("metadata"), dict) else {}
         value = str(metadata.get("plan_reuse") or "").strip().lower()
-        if value in ("hit", "miss", "fallback"):
+        if value in counts:
             counts[value] += 1
         else:
             counts["unknown"] += 1
@@ -1698,7 +1703,7 @@ def plan_reuse_counts(rows: list[dict[str, Any]]) -> dict[str, int]:
 def reuse_tier_counts(rows: list[dict[str, Any]]) -> dict[str, int]:
     """Count leaf receipts in exact/shape/patched/fresh buckets, plus failed (a receipt that did not succeed)
     and unknown (an unrecognised reuse tier).  Neither is ever counted as a fresh solve."""
-    counts = {"exact": 0, "shape": 0, "patched": 0, "fresh": 0, "failed": 0, "unknown": 0}
+    counts = {"exact": 0, "shape": 0, "patched": 0, "action_exact": 0, "action_shape": 0, "action_created": 0, "fresh": 0, "failed": 0, "unknown": 0}
     for row in rows:
         run_output = row.get("run_output") if isinstance(row.get("run_output"), dict) else {}
         receipts = run_output.get("receipts") if isinstance(run_output.get("receipts"), list) else []
@@ -1716,6 +1721,8 @@ def reuse_tier_counts(rows: list[dict[str, Any]]) -> dict[str, int]:
                 tier = "shape"
             elif raw == "patched":
                 tier = "patched"
+            elif raw in {"action_exact", "action_shape", "action_created"}:
+                tier = raw
             elif raw in {"fresh", "none"}:
                 tier = "fresh"
             else:
