@@ -1077,3 +1077,54 @@ def test_claude_provider_deadline_expiry_before_prompt_releases_the_reservation(
         providers.complete("opus", "system", "user", timeout_s=10)
     ledger = json.loads((tmp_path / "claude-ledger.json").read_text())
     assert ledger["reservations"] == {}
+
+
+def test_claude_process_init_failure_retries_once_and_then_succeeds(monkeypatch, tmp_path):
+    _isolate_llm(monkeypatch, tmp_path)
+    monkeypatch.setattr(providers.shutil, "which", lambda name: f"/fake/{name}")
+    monkeypatch.setattr(providers.time, "sleep", lambda _s: None)
+    cli_calls = []
+
+    class FlakyProcess(_FakeProcess):
+        def __init__(self, argv, **kwargs):
+            super().__init__(argv, **kwargs)
+            self.returncode = 0
+
+        def communicate(self, input=None, timeout=None):
+            super().communicate(input, timeout)
+            if self.argv[1:] == ["auth", "status"]:
+                return json.dumps({"loggedIn": True, "authMethod": "claude.ai", "apiProvider": "firstParty"}), ""
+            cli_calls.append(self.argv)
+            if len(cli_calls) == 1:
+                self.returncode = 3221225794
+                return "", ""
+            self.returncode = 0
+            return _claude_stream(), ""
+
+    monkeypatch.setattr(providers.subprocess, "Popen", FlakyProcess)
+    r = providers.complete("opus", "system", "user", timeout_s=30)
+    assert r.json == {"ok": True}
+    assert len(cli_calls) == 2
+    log = json.loads((tmp_path / "claude-ledger.json").read_text())["log"]
+    assert len(log) == 1 and "unreconciled" not in log[0]
+
+
+def test_claude_ordinary_cli_failure_does_not_retry(monkeypatch, tmp_path):
+    _isolate_llm(monkeypatch, tmp_path)
+    monkeypatch.setattr(providers.shutil, "which", lambda name: f"/fake/{name}")
+    monkeypatch.setattr(providers.time, "sleep", lambda _s: None)
+    cli_calls = []
+
+    class FailingProcess(_FakeProcess):
+        def communicate(self, input=None, timeout=None):
+            super().communicate(input, timeout)
+            if self.argv[1:] == ["auth", "status"]:
+                return json.dumps({"loggedIn": True, "authMethod": "claude.ai", "apiProvider": "firstParty"}), ""
+            cli_calls.append(self.argv)
+            self.returncode = 2
+            return "", "model error"
+
+    monkeypatch.setattr(providers.subprocess, "Popen", FailingProcess)
+    with pytest.raises(RuntimeError, match="exit code 2"):
+        providers.complete("opus", "system", "user", timeout_s=30)
+    assert len(cli_calls) == 1

@@ -116,7 +116,8 @@ def test_indexed_exact_binding_preserves_verified_url_slot_map(monkeypatch, tmp_
     assert key
     assert store.index_task("shop.test", "Open page 3", key, {"page": "3"}, {"kind": "str"})
     hit = store.indexed_task("shop.test", "Open page 3")
-    assert hit["task_answer_sig"]["_url_slot_map"] == mapping
+    assert hit["task_answer_sig"] == {"kind": "str"}  # the raw per-task signature stays publication-safe
+    assert hit["answer_sig"]["_url_slot_map"] == mapping  # merged metadata is execution-view only
     assert sg._recorded_url_slot_map(hit, "page")["query"] == ["page"]
 
 

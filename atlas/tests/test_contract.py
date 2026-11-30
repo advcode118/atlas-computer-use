@@ -504,7 +504,11 @@ def test_receipt_from_solve_populates_verified_output_and_run_metadata():
     assert receipt.side_effects == [
         {"kind": "http_write", "method": "POST", "url": "https://shop.example/cart"}]
     assert receipt.evidence["downloads"] == [{"filename": "spec.pdf"}]
-    assert receipt.evidence["evidence"] == [{"label": "title", "quote": "Alpha Widget"}]
+    assert receipt.evidence["evidence"] == [
+        {"label": "title", "quote": "Alpha Widget"},
+        {"label": "page excerpt", "quote": "Alpha Widget", "value": None,
+         "url": "https://shop.example/items/alpha"},
+    ]
     assert receipt.evidence["computation"] == {"op": "count", "computed_value": 1}
     assert receipt.reuse_tier == "shape"
     assert receipt.llm_calls == 1.5

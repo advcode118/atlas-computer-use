@@ -461,3 +461,24 @@ def test_slot_literals_allows_parameterized_url_prefix_but_not_a_whole_slot_lite
 def test_compact_schema_type_names_are_canonicalized():
     got = contract.schema_field_types({"stock_count": "int", "price": "float", "ok": "bool", "name": "str"})
     assert got == {"stock_count": "integer", "price": "number", "ok": "boolean", "name": "string"}
+
+
+def test_patch_failure_invokes_attempt_audit_stop_before_any_redispatch(monkeypatch, tmp_path):
+    sg, _calls, _run_fn, entry, task = _patch_env(monkeypatch, tmp_path)
+    monkeypatch.setattr(sg, "reuse_check", lambda *a, **k: "stale")
+    stopped = []
+
+    def unsafe_run(p, pa):
+        return {"answer": "wrong", "final_url": "https://dlang.org/", "final_text": "wrong",
+                "requests": [["POST", "https://dlang.org/write", False, False]]}
+
+    def attempt_stop(res):
+        stopped.append(res)
+        return True
+
+    errs = []
+    got = sg.patch_repair(task, "dlang.org", None, entry, {}, {}, "drift", "m", None,
+                          lambda r, ph: None, run_fn=unsafe_run, errors=errs, attempt_stop=attempt_stop)
+    assert got is None
+    assert stopped and stopped[0]["requests"][0][0] == "POST"
+    assert any("refusing redispatch" in e for e in errs)

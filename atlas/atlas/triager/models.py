@@ -358,7 +358,7 @@ def _request_entries(value: Any) -> list[Any]:
         if isinstance(item, str) and item:
             entry: Any = item
         elif isinstance(item, dict) and isinstance(item.get("url"), str):
-            entry = {k: item[k] for k in ("method", "url") if item.get(k) is not None}
+            entry = {k: item[k] for k in ("method", "url", "kind") if item.get(k) is not None}
         else:
             continue
         if entry not in out:

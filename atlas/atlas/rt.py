@@ -166,7 +166,7 @@ def ev(page, js, arg=None):
             if attempt == 2 or not re.search(r"context was destroyed|navigat|Target closed", str(e)):
                 raise
             try:
-                page.wait_for_load_state("domcontentloaded", timeout=10000)
+                page.wait_for_load_state("domcontentloaded", timeout=8000)
             except Exception:
                 pass
             page.wait_for_timeout(700)
@@ -189,7 +189,7 @@ def goto(page, url):
                 pass
 
     try:
-        page.goto(url, wait_until="domcontentloaded", timeout=30000)
+        page.goto(url, wait_until="domcontentloaded", timeout=15000)
         capture_snapshot()
     except Exception as e:  # noqa: BLE001
         # A search box that navigates while typing (autocomplete) can still be loading when the script jumps
@@ -197,10 +197,10 @@ def goto(page, url):
         if "interrupted by another navigation" not in str(e):
             raise
         try:
-            page.wait_for_load_state("domcontentloaded", timeout=10000)
+            page.wait_for_load_state("domcontentloaded", timeout=8000)
         except Exception:  # noqa: BLE001
             pass
-        page.goto(url, wait_until="domcontentloaded", timeout=30000)
+        page.goto(url, wait_until="domcontentloaded", timeout=15000)
         capture_snapshot()
 
 
@@ -249,8 +249,9 @@ def read_kv(page, selector, key=None):
     raise RuntimeError(f"KEY_MISSING: {key!r} not in {list(kv)[:15]}")
 
 
-def follow(page, link_sel, match, match_by="text", next_sel=None, max_pages=25):
+def follow(page, link_sel, match, match_by="text", next_sel=None, max_pages=8):
     """Open the link in a link group whose text/title matches; page through `next_sel` if not on this page."""
+    max_pages = min(int(max_pages or 1), 8)  # retry/pagination loops stay bounded inside one leaf deadline
     m = norm(match)
     for _ in range(max_pages):
         links = ev(page, LINKS_JS, [link_sel])
@@ -410,7 +411,7 @@ def fill_form(page, fields, values=None, submit_sel=None):
     if submit_sel:
         page.locator(submit_sel).first.click(timeout=10000)
         try:
-            page.wait_for_load_state("domcontentloaded", timeout=10000)
+            page.wait_for_load_state("domcontentloaded", timeout=8000)
         except Exception:
             pass
         page.wait_for_timeout(800)
@@ -951,6 +952,16 @@ PAGE_TEXT_JS = r"""() => {
     if (href.length > 1200) { captureTruncated = true; continue; }
     links.push([clean(a.innerText || a.textContent || "").slice(0, 80), href]);
   }
+  const rowTexts = [];
+  const rowSel = "tr, li, article, [class*='card'], [class*='result'], [class*='product'], [class*='item']";
+  for (const el of document.querySelectorAll(rowSel)) {
+    if (rowTexts.length >= 300) { captureTruncated = true; break; }
+    if (!vis(el)) continue;
+    // Leaf-most row/card elements only: a whole results container must not merge distinct rows into one identity unit.
+    if (Array.from(el.querySelectorAll(rowSel)).some((child) => clean(child.innerText || child.textContent || ""))) continue;
+    const text = clean(el.innerText || el.textContent || "").slice(0, 1000);
+    if (text && !rowTexts.includes(text)) rowTexts.push(text);
+  }
   return {
     text: raw.slice(0, 200000),
     all_text: all.slice(0, 200000),
@@ -963,6 +974,7 @@ PAGE_TEXT_JS = r"""() => {
     attributes,
     attribute_details: attributeDetails,
     links,
+    row_texts: rowTexts,
     capture_truncated: captureTruncated
   };
 }"""
@@ -1150,6 +1162,76 @@ def _url_on_allowed_host(url):
         return False
     allowed = _allowed_host()
     return bool(allowed) and _host_key(p.netloc) == _host_key(allowed)
+
+
+_TELEMETRY_WRITE_RX = re.compile(
+    r"(?i)(?:^|[/?&._=-])(?:collect|analytics?|beacon|telemetry|track(?:ing)?|pixel|metrics?|log|consent(?:[-_]?manager)?)"
+    r"(?:[/?&._=-]|$)")
+_SESSION_OPERATION_RX = re.compile(
+    r"(?i)(?:^|[/?&._=-])(?:add[-_]?to[-_]?)?(?:cart|basket|wishlist|favou?rites?|preferences?|filters?|sorting|compare|selection)"
+    r"(?:[/?&._=-]|$)")
+_COMMIT_WRITE_RX = re.compile(
+    r"(?i)(?:^|[/?&._=-])(?:checkout|check[-_]?out|orders?|purchase|payments?|pay|booking|bookings?|confirm|confirmation|reserve|reservation)"
+    r"(?:[/?&._=-]|$)")
+_READ_METHOD_NAMES = frozenset({"GET", "HEAD", "OPTIONS"})
+
+
+def _request_post_text(request):
+    try:
+        return str(getattr(request, "post_data", None) or "")
+    except Exception:  # noqa: BLE001 - unknown binary/undocumented body: fail closed below
+        return "\0"
+
+
+def _write_slot_values(env):
+    try:
+        params = json.loads(env.get("ATLAS_PARAMS") or "{}")
+    except Exception:  # noqa: BLE001
+        return []
+    if not isinstance(params, dict):
+        return []
+    harness = {"__atlas_allowed_host", "__max_external_operations"}
+    return [str(v).casefold() for k, v in params.items()
+            if k not in harness and not str(k).startswith("__atlas_") and str(v).strip()]
+
+
+def _write_request_class(request, env):
+    """Classify one same-site non-read request for the approval guard.
+
+    Only provably passive endpoints are telemetry, and only named reversible session endpoints are free on a
+    session_write step. Everything else stays an accountable external write, so read_only remains fail-closed.
+    """
+    method = str(getattr(request, "method", "GET") or "GET").upper()
+    if method in _READ_METHOD_NAMES:
+        return "read"
+    url = str(getattr(request, "url", "") or "")
+    body = _request_post_text(request)
+    sent = urllib.parse.unquote_plus(url + " " + body).casefold()
+    if any(value in sent for value in _write_slot_values(env)):
+        return "external_write"  # a request carrying task slot values is never passive telemetry
+    try:
+        resource_type = str(getattr(request, "resource_type", "") or "").casefold()
+    except Exception:  # noqa: BLE001
+        resource_type = ""
+    target = urllib.parse.urlsplit(url)
+    pathish = (target.path or "") + (("?" + target.query) if target.query else "")
+    effect = str(env.get("ATLAS_EFFECT_CLASS") or "").strip().casefold()
+    if _COMMIT_WRITE_RX.search(pathish):
+        return "external_commit"  # commit vocabulary always wins over a telemetry-looking suffix
+    telemetry = resource_type in {"ping", "beacon"} or bool(_TELEMETRY_WRITE_RX.search(pathish))
+    if telemetry:
+        try:
+            content_type = str((getattr(request, "headers", {}) or {}).get("content-type") or "").casefold()
+        except Exception:  # noqa: BLE001
+            content_type = ""
+        form_post = (content_type.startswith("multipart/form-data")
+                     or (content_type.startswith("application/x-www-form-urlencoded")
+                         and resource_type not in {"ping", "beacon"}))
+        if not form_post:
+            return "telemetry"
+    if effect == "session_write" and _SESSION_OPERATION_RX.search(pathish):
+        return "session_operation"
+    return "external_write"
 
 
 NETWORK_JSON_MAX_RESPONSES = 60
@@ -1701,6 +1783,11 @@ def run_in_browser(browser, run, session_ctx=None, session_page=None, keep_open=
                         same_site = urllib.parse.urlsplit(url).scheme in ("http", "https")
                     if not write or not same_site or sink is None:
                         return route.fallback()
+                    guard_env = getattr(context, "_atlas_write_budget_env", env) if context is not None else env
+                    write_class = _write_request_class(request, guard_env)
+                    sink.setdefault("classes", []).append(write_class)
+                    if write_class in ("telemetry", "session_operation"):
+                        return route.fallback()  # passive telemetry and reversible session state are not external commits
                     if sink["count"] >= int(sink.get("limit") or 0):
                         sink["over"] = True
                         return route.abort()
@@ -1709,6 +1796,7 @@ def run_in_browser(browser, run, session_ctx=None, session_page=None, keep_open=
                 ctx.route("**/*", _write_budget)
                 ctx._atlas_write_budget_route_installed = True
             ctx._atlas_write_budget_sink = write_budget
+            ctx._atlas_write_budget_env = env
         if env.get("ATLAS_COMMIT_GUARD", "1") == "1":
             if not getattr(ctx, "_atlas_commit_guard_installed", False):
                 context_ref = __import__("weakref").ref(ctx)
@@ -1767,11 +1855,10 @@ def run_in_browser(browser, run, session_ctx=None, session_page=None, keep_open=
         act_ms = int(env.get("ATLAS_ACTION_TIMEOUT_MS", "10000") or 0)
         if act_ms > 0:
             page.set_default_timeout(act_ms)
-            page.set_default_navigation_timeout(30000)
+            page.set_default_navigation_timeout(15000)
         # [method, url, main-frame navigation, sends a slot value]: read-only evidence for HTTP replay (compiled.py)
         reqs = out["requests"] = []
-        vals = [str(v).casefold() for k, v in json.loads(env.get("ATLAS_PARAMS") or "{}").items()
-                if k != "__atlas_allowed_host" and str(v).strip()]
+        vals = _write_slot_values(env)
 
         def _req(r):
             try:
@@ -1785,7 +1872,14 @@ def run_in_browser(browser, run, session_ctx=None, session_page=None, keep_open=
                     except Exception:  # noqa: BLE001 - binary body: count it as sending the value
                         body = "\0".join(vals)
                     sent = urllib.parse.unquote_plus(r.url + " " + body).casefold() if write else ""
-                    reqs.append([r.method, r.url, nav, any(v in sent for v in vals)])
+                    carries_slot = any(v in sent for v in vals)
+                    if write:
+                        write_class = _write_request_class(r, env)
+                        if write_class == "telemetry":
+                            reqs.append({"method": r.method, "url": r.url, "navigation": nav,
+                                         "sends_slot": carries_slot, "kind": "telemetry"})
+                            return
+                    reqs.append([r.method, r.url, nav, carries_slot])
             except Exception:  # noqa: BLE001
                 pass
         ctx.on("request", _req)
@@ -2193,6 +2287,8 @@ def run_in_browser(browser, run, session_ctx=None, session_page=None, keep_open=
                 out["final_headings"] = heading_list[:24]
             # Target identity uses only this single primary heading (scriptgen._primary_heading), never the list.
             out["final_primary_heading"] = " ".join(str(d.get("primary_heading") or "").split())
+            if d.get("row_texts"):
+                out["final_row_texts"] = d["row_texts"][:300]
             if d.get("inputs"):
                 out["final_inputs"] = d["inputs"]
             if d.get("attributes"):

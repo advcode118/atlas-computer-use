@@ -784,7 +784,7 @@ def indexed_task(site: str, task_text: str, contract_key: str = "") -> dict | No
     merged_sig = {**(sh.get("answer_sig") or {}), **task_sig} if (task_sig or sh.get("answer_sig")) else task_sig
     return {**sh, "path": path, "params": json.loads(params),
             # Preserve verifier-only shape metadata (notably _url_slot_map) when a task-level signature is indexed.
-            "answer_sig": merged_sig or sh["answer_sig"], "task_answer_sig": merged_sig,
+            "answer_sig": merged_sig or sh["answer_sig"], "task_answer_sig": task_sig or None,
             "shape_map_version": shape_mv, "shape_code_sha": _code_sha(code), "task_map_version": task_mv}
 
 

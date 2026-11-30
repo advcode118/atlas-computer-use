@@ -1717,7 +1717,8 @@ class TriagerEngine:
             if isinstance(effect, dict) and effect.get("kind") == "http_write":
                 return True
         for req in receipt.get("requests") or []:
-            if isinstance(req, dict) and str(req.get("method") or "GET").upper() not in {"GET", "HEAD", "OPTIONS"}:
+            if (isinstance(req, dict) and str(req.get("method") or "GET").upper() not in {"GET", "HEAD", "OPTIONS"}
+                    and str(req.get("kind") or "").casefold() != "telemetry"):
                 return True
         return False
 
@@ -2328,7 +2329,10 @@ class TriagerEngine:
                     usd_reserved = max(0.0, float(getattr(call_exception, "usd_reserved", 0.0) or 0.0))
                 except (TypeError, ValueError):
                     usd_settled = usd_reserved = 0.0
-            evidence = {"requests_lost": True}  # the leaf ran; its log is gone
+            not_dispatched = bool(call_exception is not None and getattr(call_exception, "atlas_not_dispatched", False))
+            evidence = ({"not_dispatched": True, "requests": [], "infra_error": True,
+                         "infra_kind": str(getattr(call_exception, "atlas_infra_kind", "model_call_before_dispatch"))}
+                        if not_dispatched else {"requests_lost": True})  # otherwise the leaf ran; its log is gone
             if usd_reserved:
                 evidence["usd_held"] = usd_reserved
             receipt = ExecutionReceipt(task_id=spec.id, site=spec.site or "", task_kind=spec.task_kind,
@@ -3440,7 +3444,10 @@ class TriagerEngine:
                     usd_reserved = max(0.0, float(getattr(call_exception, "usd_reserved", 0.0) or 0.0))
                 except (TypeError, ValueError):
                     usd_settled = usd_reserved = 0.0
-            evidence = {"requests_lost": True}  # the leaf ran; its log is gone
+            not_dispatched = bool(call_exception is not None and getattr(call_exception, "atlas_not_dispatched", False))
+            evidence = ({"not_dispatched": True, "requests": [], "infra_error": True,
+                         "infra_kind": str(getattr(call_exception, "atlas_infra_kind", "model_call_before_dispatch"))}
+                        if not_dispatched else {"requests_lost": True})  # otherwise the leaf ran; its log is gone
             if usd_reserved:
                 evidence["usd_held"] = usd_reserved
             receipt = ExecutionReceipt(task_id=spec.id, site=spec.site or "", task_kind=spec.task_kind,

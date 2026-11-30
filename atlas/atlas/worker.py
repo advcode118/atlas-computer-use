@@ -118,7 +118,8 @@ def _serve() -> None:
                 if not browser_connected:
                     proto.write(json.dumps({"ok": False,
                                             "error": "INFRA_BROWSER_DISCONNECTED: browser disconnected before run",
-                                            "browser_connected": False}) + "\n")
+                                            "browser_connected": False, "not_dispatched": True,
+                                            "requests": []}) + "\n")
                     proto.flush()
                     break
 

@@ -941,6 +941,8 @@ def grounding(res: dict, site: str, spec: contract.StepSpec | None = None) -> st
         isinstance(ans, list) and not ans and spec is not None and spec.task_kind == "extract_records"
         and contract.schema_allows_empty_records(spec.output_schema)
         and contract.zero_results_evidence(page_text(res)))
+    if verified_absence:
+        res["verified_empty_results"] = True
     if isinstance(ans, list):
         if spec is not None and spec.task_kind != "extract_records":
             return "list answer does not match the step contract task_kind"
@@ -1394,6 +1396,10 @@ def answer_contract_sig(sig: dict, res: dict) -> dict:
         out["computation_op"] = _canonical_computation_op(comp.get("op"))
     if res.get("evidence") or comp is not None:
         out["requires_evidence"] = True
+    if _answer_has_exact_json_provenance(res, res.get("answer")):
+        out["exact_json_required"] = True
+    if res.get("verified_empty_results"):
+        out["empty_results_verified"] = True
     return out
 
 
@@ -1492,6 +1498,8 @@ def apply_fix(ans, fix: dict, page: str):
 def sig_mismatch(sig: dict, ans, exact: bool) -> str | None:
     """None if the answer has the verified answer's form. exact = same task again (tight), else a new slot value."""
     if sig and sig.get("records"):
+        if isinstance(ans, list) and not ans and sig.get("empty_results_verified"):
+            return None  # a verified zero-results page may be exactly replayed as zero rows
         if not isinstance(ans, list) or not ans:
             return "answer kind changed: records vs verified non-record value"
         fields = sig.get("fields", [])
@@ -1829,6 +1837,9 @@ def infer_url_slot_map(code: str, slots: dict, donor_url: str | None) -> dict:
         for assign in dict_assign.finditer(source):
             if re.search(r"urlencode\s*\(\s*" + re.escape(assign.group(1)) + r"\s*\)", source):
                 explicit_query_names.append(assign.group(2))
+        for line in lines:
+            if re.search(key_use, line):
+                explicit_query_names.extend(re.findall(r"[?&]([A-Za-z_][\w-]*)=", line))
         for before in used_lines:
             # In `?max=` + params["price"], the literal parameter name is the causal mapping even
             # if an unrelated donor parameter happened to carry the same scalar value.
@@ -1848,11 +1859,14 @@ def infer_url_slot_map(code: str, slots: dict, donor_url: str | None) -> dict:
                 q_hits.extend((name, form) for form in matches[:1])
         explicit_names = list(dict.fromkeys(explicit_query_names))
         explicit_hits = [(name, form) for name, form in q_hits if name in explicit_names]
+        explicit_missing = bool(explicit_names) and not any(name in {n for n, _raw in query_rows} for n in explicit_names)
         if len({name for name, _form in explicit_hits}) == 1:
             name, form = explicit_hits[0]
             entry["query"] = [name]
             if form != "raw":
                 forms["query"][name] = form
+        elif explicit_missing:
+            pass  # an explicitly constructed key absent from the final URL is evidence of no mapping, not a value fallback
         elif len({name for name, _form in q_hits}) == 1:
             name, form = q_hits[0]
             entry["query"] = [name]
@@ -1882,6 +1896,10 @@ def infer_url_slot_map(code: str, slots: dict, donor_url: str | None) -> dict:
             entry["path"] = [i]
             if form != "raw":
                 forms["path"][str(i)] = form
+        final_query_names = {n for n, _raw in query_rows}
+        if explicit_names and not any(n in final_query_names for n in explicit_names):
+            entry["query"] = []
+            forms["query"] = {}
         if entry["query"] or entry["path"]:
             nonempty_forms = {component: values for component, values in forms.items() if values}
             if nonempty_forms:
@@ -1966,16 +1984,16 @@ def _target_identity_path(value, res: dict, bindings: dict | None = None) -> str
         return "url"
     if _target_text_reflected(value, _main_target_text(res)):
         return "heading"
-    if _target_text_reflected(value, _record_answer_identity_text(res.get("answer"))):
-        return "row"
     answer = res.get("answer")
     if isinstance(answer, (str, int, float)) and not isinstance(answer, bool):
         answer_text = str(answer)
-        text = str(res.get("full_text") or res.get("final_text") or "")
-        units = [line.strip() for line in text.splitlines() if line.strip()]
-        blocks = [block.strip() for block in re.split(r"\n\s*\n", text) if block.strip()]
-        if len(blocks) > 1:
-            units.extend(blocks)
+        captured = res.get("final_row_texts")
+        if isinstance(captured, list) and captured:
+            units = [" ".join(str(row).split()) for row in captured if str(row).strip()]
+        else:
+            text = str(res.get("full_text") or res.get("final_text") or "")
+            units = [line.strip() for line in text.splitlines() if line.strip()]
+        # Captured element rows/lines only: a blank-line text block is not a result row and cannot prove identity.
         for unit in units:
             if len(unit) <= 1000 and _target_text_reflected(answer_text, unit) and _target_text_reflected(value, unit):
                 return "row"
@@ -2221,6 +2239,15 @@ def execute(path: Path, timeout: int = 90, key: str | None = None, params: dict 
         params["__atlas_allowed_host"] = auth.split(key)[0]
     if max_external_operations is not None:
         params["__max_external_operations"] = int(max_external_operations)
+    leaf_deadline = _LEAF_DEADLINE.get(None)
+    deadline_value = leaf_deadline() if callable(leaf_deadline) else leaf_deadline
+    if deadline_value is not None:
+        remaining = float(deadline_value) - time.monotonic()
+        if remaining <= 0:
+            return {"answer": None, "error": "TIMEOUT: leaf deadline exhausted before script execution",
+                    "final_url": "", "final_text": "", "full_text": "", "final_links": [], "requests": [],
+                    "evidence": [], "downloads": [], "run_s": 0.0, "not_dispatched": True}
+        timeout = max(0.001, min(float(timeout), remaining))
     return run_script(str(path), timeout=timeout, key=key, params=params, session_id=session_id,
                       effect_class=effect_class, commit_approved=commit_approved)
 
@@ -2866,7 +2893,7 @@ def maybe_compile(site: str, task_text: str, path: str, res: dict, wait: bool = 
                   binding: dict | None = None, contract_key: str = "") -> None:
     """After a browser run that passed the reuse checks: try to compile an HTTP replay, off the task's clock."""
     if store.compiled_for(site, task_text, **({"contract_key": contract_key} if contract_key else {})) or not isinstance(res.get("answer"), str) or res.get("downloads") \
-            or res.get("evidence") or res.get("computation"):
+            or res.get("evidence") or res.get("computation") or _answer_has_exact_json_provenance(res, res.get("answer")):
         return  # HTTP replay cannot reproduce multi-page evidence capture or deterministic recomputation
 
     def work():
@@ -2885,7 +2912,8 @@ def maybe_compile(site: str, task_text: str, path: str, res: dict, wait: bool = 
         th.join()
 
 
-def _http_replay(task, site, m, ix, out, tick, spec: contract.StepSpec | None = None, audit=None):
+def _http_replay(task, site, m, ix, out, tick, spec: contract.StepSpec | None = None, audit=None,
+                 attempt_stop=None):
     contract_key = contract.output_contract_key(spec) if spec is not None else ""
     contract_kwargs = {"contract_key": contract_key} if contract_key else {}
     """Exact repeat over plain HTTP. Returns an accepted result, or None (browser path follows). Every
@@ -2894,6 +2922,8 @@ def _http_replay(task, site, m, ix, out, tick, spec: contract.StepSpec | None = 
         return None  # a plain HTTP replay has no browser side effect to check
     if contract_requires_evidence(ix.get("answer_sig") or {}):
         return None  # HTTP replay cannot reproduce live evidence capture or deterministic recomputation
+    if (ix.get("answer_sig") or {}).get("exact_json_required"):
+        return None  # HTML replay normalizes entities/whitespace and cannot reproduce exact JSON scalar text
     expected_sha = exact_binding_sha(ix)
     cx = store.compiled_for(site, task["task"], expected_binding_sha=expected_sha, **contract_kwargs)
     if not cx:
@@ -2906,6 +2936,9 @@ def _http_replay(task, site, m, ix, out, tick, spec: contract.StepSpec | None = 
     if audit is not None:
         audit(res)  # a refused replay's GETs stay in the step's audit when the browser path follows
     res["answer"] = clean_answer(res.get("answer"))
+    if attempt_stop is not None and attempt_stop(res):
+        out["errors"].append("http replay refused: unsafe/incomplete attempt audit; refusing browser redispatch")
+        return None
     forced = contract.forced_params_from(spec) if spec is not None else None
     identity_why = (forced_params_refusal(res, ix, ix.get("params") or {}, forced, start_url=task.get("start_url"))
                     if forced is not None else
@@ -3017,7 +3050,7 @@ def wait_background(timeout: float = 300) -> None:
 def patch_repair(task: dict, site: str, m: dict | None, entry: dict, params: dict, res: dict, why: str,
                  model: str, verify_model: str | None, spend, run_fn=None, errors: list | None = None,
                  label: str = "patch", shared: bool = True, spec: contract.StepSpec | None = None,
-                 audit_gate=None) -> tuple | None:
+                 audit_gate=None, attempt_stop=None) -> tuple | None:
     """ONE repair call on a refused replay: the PATCHER may replace, insert or prepend steps; the patched
     code goes through guard() and off-site checks like a write, then the same reuse checks and the verifier.
     On a verified run the saved script body is replaced (update_shape_script) — the script heals itself — but
@@ -3066,15 +3099,21 @@ def patch_repair(task: dict, site: str, m: dict | None, entry: dict, params: dic
             or reuse_check(res2, site, m, entry, exact=shared, verifier_next=True, spec=spec))
     if why2 is not None:
         errs.append(f"patched run: {why2}")
+        if attempt_stop is not None and attempt_stop(res2):
+            errs.append("refusing redispatch after unsafe/incomplete patched-attempt audit")
         return None
     vj = _verify(task, res2, verify_model or model, spend, {}, label)
     if vj.get("verdict") != "pass":
         errs.append(f"patched run: verifier: {vj.get('reason', 'fail')}")
+        if attempt_stop is not None and attempt_stop(res2):
+            errs.append("refusing redispatch after unsafe/incomplete patched-attempt audit")
         return None
     schema_bad = apply_quote(res2, vj, schema=(spec.output_schema if spec is not None else None))
     bad = schema_bad or verified_sig_check(entry, res2["answer"], exact=shared)
     if bad is not None:
         errs.append(f"patched run: {bad}")
+        if attempt_stop is not None and attempt_stop(res2):
+            errs.append("refusing redispatch after unsafe/incomplete patched-attempt audit")
         return None
     hard = hardcoded_values(code, new_code, params)
     if not shared:
@@ -3161,7 +3200,13 @@ def solve_script(task: dict, model: str, max_writes: int = 3, verify_model: str 
         return box["done"]()
     except BaseException as e:
         if "out" in box:
-            _attach_leaf_usage(e, box["out"])
+            out = box["out"]
+            _attach_leaf_usage(e, out)
+            spec_run = out.get("spec") if isinstance(out.get("spec"), dict) else {}
+            if (not out.get("shots") and not out.get("last_run") and not out.get("requests_all")
+                    and not spec_run.get("run") and not out.get("automap") and not out.get("automap_started")):
+                e.atlas_not_dispatched = True
+                e.atlas_infra_kind = "model_call_before_dispatch"
         raise
     finally:
         _LEAF_DEADLINE.reset(token)
@@ -3241,6 +3286,8 @@ def _solve_script(task: dict, model: str, max_writes: int, verify_model: str | N
         kind = str(res.get("infra_kind") or "unknown")
         out["infra_error"] = True
         out["infra_kind"] = kind
+        if res.get("not_dispatched") and isinstance(res.get("requests"), list) and not res.get("requests"):
+            out["not_dispatched"] = True
         try:
             restarts = int(res.get("infra_restarts") or 0)
         except (TypeError, ValueError):
@@ -3274,8 +3321,9 @@ def _solve_script(task: dict, model: str, max_writes: int, verify_model: str | N
             log = unit.get("requests")
             # An attempt with no request list (worker timeout or kill, crash, lost reply) may have navigated or
             # written before it died. Its unknown log makes the audit incomplete even after a successful retry.
-            if (not isinstance(log, (list, tuple)) or bool(unit.get("requests_lost"))
-                    or bool(unit.get("requests_truncated")) or bool(unit.get("request_audit_incomplete"))):
+            not_dispatched = bool(unit.get("not_dispatched")) and isinstance(log, (list, tuple)) and not log
+            if (not not_dispatched and (not isinstance(log, (list, tuple)) or bool(unit.get("requests_lost"))
+                    or bool(unit.get("requests_truncated")) or bool(unit.get("request_audit_incomplete")))):
                 truncated = True
             for req in log if isinstance(log, (list, tuple)) else ():
                 if len(requests_all) >= request_audit_cap:
@@ -3319,7 +3367,7 @@ def _solve_script(task: dict, model: str, max_writes: int, verify_model: str | N
                 if parts is None:
                     continue
                 method, url, nav = parts
-                if method in contract._READ_METHODS:
+                if method in contract._READ_METHODS or contract.request_is_telemetry(req):
                     continue
                 kind = str(req.get("kind") or "") if isinstance(req, dict) else ""
                 if kind == "http_write" or contract._same_site_url(url, res.get("final_url") or start):
@@ -3336,6 +3384,7 @@ def _solve_script(task: dict, model: str, max_writes: int, verify_model: str | N
             out["write_observed"] = True
         if problem not in out["errors"]:
             out["errors"].append(problem)
+        out["audit_hard_stop"] = problem
         return True
 
     def settle_pending(keep: Future | None = None) -> None:
@@ -3499,6 +3548,8 @@ def _solve_script(task: dict, model: str, max_writes: int, verify_model: str | N
                         base_sig["requires_evidence"] = True
                     if parent_sig.get("computation_op"):
                         base_sig["computation_op"] = parent_sig["computation_op"]
+                    if parent_sig.get("exact_json_required"):
+                        base_sig["exact_json_required"] = True
                 else:
                     base_sig = dict(parent_sig)
                 accepted_sig = answer_contract_sig(base_sig, res)
@@ -3522,8 +3573,10 @@ def _solve_script(task: dict, model: str, max_writes: int, verify_model: str | N
         patched[0] = True
         got = patch_repair(task, site, m, entry, params, res, why, model, verify_model, spend,
                            run_fn=lambda p, pa: run(p, pa), errors=out["errors"], shared=shared, spec=spec,
-                           audit_gate=audit_refusal)
+                           audit_gate=audit_refusal, attempt_stop=stop_for_attempt_audit)
         if not got:
+            if out.get("audit_hard_stop"):
+                return done()
             return None
         path, res2 = got
         out["scripts"].append(str(path))
@@ -3619,6 +3672,9 @@ def _solve_script(task: dict, model: str, max_writes: int, verify_model: str | N
             why = bad or f"verifier: {vj.get('reason', 'fail')}. Next: {vj.get('next', '')}"
         store.shape_used(site, entry["key"], False)
         out["errors"].append(f"intent {entry['key']} refused: {why}")
+        if stop_for_attempt_audit(res):
+            out["errors"].append("refusing repair or redispatch after unsafe/incomplete intent attempt audit")
+            return done()
         if mutation_no_retry:
             out["errors"].append("mutating step already executed in the browser; refusing replay repair or retry")
             return done()
@@ -3638,6 +3694,7 @@ def _solve_script(task: dict, model: str, max_writes: int, verify_model: str | N
                 return done()
         else:
             t = time.perf_counter()
+            out["automap_started"] = True  # if the map call escapes, browser dispatch is ambiguous
             m, info = automap.ensure_map(site, start)
             tick("automap", t)
             out["automap"] = info
@@ -3701,10 +3758,13 @@ def _solve_script(task: dict, model: str, max_writes: int, verify_model: str | N
                         ix = None
         if ix and Path(ix["path"]).exists():  # exact repeat: stored slot values, code checks only
             always_verify = (ix["answer_sig"].get("fix") or {}).get("verify_always")
-            hres = (_http_replay(task, site, m, ix, out, tick, spec=spec, audit=note_request_audit)
+            hres = (_http_replay(task, site, m, ix, out, tick, spec=spec, audit=note_request_audit,
+                                 attempt_stop=stop_for_attempt_audit)
                     if HTTP_ON() and not always_verify and not stateful_step else None)
             if hres is not None:
                 return accept(hres, "exact_http", ix, ix["params"], index=False)
+            if out.get("audit_hard_stop"):
+                return done()
             res = run(ix["path"], ix["params"])
             out["scripts"].append(ix["path"])
             identity_why = (forced_params_refusal(res, ix, ix.get("params") or {}, forced_params, start_url=start)
@@ -3764,6 +3824,9 @@ def _solve_script(task: dict, model: str, max_writes: int, verify_model: str | N
                     out.update(shots=1, reused=hit, answer=res["answer"], ok_run=True, verified=True, reuse="legacy")
                     return done()
                 out["errors"].append(f"cached script failed: {why}")
+                if stop_for_attempt_audit(res):
+                    out["errors"].append("refusing redispatch after unsafe/incomplete legacy replay audit")
+                    return done()
         t = time.perf_counter()
         shapes = [s for s in store.shapes_for(site) if Path(s["path"]).exists()]
         if shape_id:

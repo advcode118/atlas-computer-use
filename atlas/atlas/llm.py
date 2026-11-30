@@ -79,8 +79,34 @@ class _Lock:
 _lock = _Lock("LEDGER")
 
 
+class ProviderUnavailable(Exception):
+    """The model provider could not be reached or its local CLI never initialized."""
+
+
 class BudgetExceeded(RuntimeError):
     pass
+
+
+WINDOWS_PROCESS_INIT_FAILURES = frozenset({
+    0xC000007B,  # STATUS_INVALID_IMAGE_FORMAT
+    0xC0000135,  # STATUS_DLL_NOT_FOUND
+    0xC0000139,  # STATUS_ENTRYPOINT_NOT_FOUND
+    0xC0000142,  # STATUS_DLL_INIT_FAILED
+    0xC0000143,  # STATUS_MISSING_SYSTEMFILE
+    0xC0000145,  # STATUS_APP_INIT_FAILURE
+})
+CLAUDE_PROCESS_INIT_RETRY_DELAY_S = 3.0
+
+
+def windows_process_init_failure(returncode, stdout: str = "", stderr: str = "", duration_s: float = 0.0) -> bool:
+    """The narrow empty-output fast-fail signature of a Windows process that never reached user code."""
+    try:
+        rc = int(returncode)
+    except (TypeError, ValueError):
+        return False
+    unsigned = rc & 0xFFFFFFFF
+    return (unsigned in WINDOWS_PROCESS_INIT_FAILURES and not str(stdout or "").strip()
+            and not str(stderr or "").strip() and float(duration_s or 0.0) < 2.0)
 
 
 _QUOTA_CODES = ("project_spend_limit_exceeded", "insufficient_quota", "billing_hard_limit_reached")
@@ -740,8 +766,41 @@ def claude_call(model: str, system: str, user: str, *, tag: str = "", json_mode:
             send_timeout = max(0.001, min(timeout, left))
         t0 = time.perf_counter()
         sent = True  # after launch, a CLI failure can still mean subscription usage was consumed
-        p = subprocess.run(argv, input=prompt, capture_output=True, text=True, encoding="utf-8",
-                           timeout=send_timeout, cwd=str(Path.home()), env=claude_env())
+        process_init_error = None
+        p = None
+        dt = 0.0
+        for process_attempt in range(2):
+            attempt_t0 = time.perf_counter()
+            try:
+                current_deadline = _deadline_value(deadline)
+                attempt_timeout = send_timeout
+                if current_deadline is not None:
+                    attempt_timeout = max(0.001, min(send_timeout, current_deadline - time.monotonic()))
+                p = subprocess.run(argv, input=prompt, capture_output=True, text=True, encoding="utf-8",
+                                   timeout=attempt_timeout, cwd=str(Path.home()), env=claude_env())
+                dt = time.perf_counter() - t0
+            except OSError as e:
+                process_init_error = e
+            else:
+                process_init_error = None
+                attempt_dt = time.perf_counter() - attempt_t0
+                if not windows_process_init_failure(p.returncode, p.stdout, p.stderr, attempt_dt):
+                    break
+                process_init_error = RuntimeError(
+                    f"claude CLI process initialization failed with exit code {p.returncode}")
+            current_deadline = _deadline_value(deadline)
+            left = (current_deadline - time.monotonic()) if current_deadline is not None else timeout
+            if process_attempt or left <= CLAUDE_PROCESS_INIT_RETRY_DELAY_S + 0.05:
+                break
+            time.sleep(min(CLAUDE_PROCESS_INIT_RETRY_DELAY_S, max(0.0, left - 0.05)))
+        if process_init_error is not None:
+            err = ProviderUnavailable(
+                f"claude CLI process initialization failed before the prompt was sent: {process_init_error}")
+            err._atlas_pre_send = True
+            err.attempts = 0
+            err.usd_settled = 0.0
+            err.usd_reserved = 0.0
+            raise err
         dt = time.perf_counter() - t0
         try:
             env = parse_stream(p.stdout)
@@ -804,7 +863,7 @@ def claude_call(model: str, system: str, user: str, *, tag: str = "", json_mode:
         return out
     except BaseException as e:
         if reservation_id is not None:
-            if sent:
+            if sent and not getattr(e, "_atlas_pre_send", False):
                 _mark_claude_unreconciled(reservation_id, f"{type(e).__name__}: {str(e)[:240]}")
                 try:
                     e.attempts = max(1, int(getattr(e, "attempts", 0) or 0))

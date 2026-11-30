@@ -457,3 +457,53 @@ def test_claude_ledger_atomic_and_fails_closed_when_unreadable(monkeypatch, tmp_
     llm.CLAUDE_LEDGER.write_text('{"usd": 0.0, "ca')  # torn / corrupt file
     with pytest.raises(llm.BudgetExceeded):
         llm.claude_call("claude-sonnet", "sys", "hi")
+
+
+def test_claude_call_process_init_failure_retries_once_and_releases_nothing_extra(monkeypatch, tmp_path):
+    import json
+    import subprocess
+
+    llm, _seen = _cli(monkeypatch, tmp_path, STREAM)
+    monkeypatch.setattr(llm.time, "sleep", lambda _s: None)
+    calls = []
+
+    def flaky(cmd, **kw):
+        if cmd[1:3] == ["auth", "status"]:
+            return subprocess.CompletedProcess(cmd, 0, stdout=json.dumps(
+                {"loggedIn": True, "authMethod": "oauth_token", "apiProvider": "firstParty"}), stderr="")
+        calls.append(cmd)
+        if len(calls) == 1:
+            return subprocess.CompletedProcess(cmd, 3221225794, stdout="", stderr="")
+        return subprocess.CompletedProcess(cmd, 0, stdout="\n".join(json.dumps(e) for e in STREAM), stderr="")
+
+    monkeypatch.setattr(subprocess, "run", flaky)
+    out = llm.claude_call("claude-sonnet", "sys", "hi", timeout=30)
+    assert out["json"] == {"a": 1}
+    assert len(calls) == 2
+    ledger = json.loads(llm.CLAUDE_LEDGER.read_text())
+    assert len(ledger["log"]) == 1 and not ledger.get("unreconciled")
+
+
+def test_claude_call_process_init_failure_exhausted_is_infra_and_unreserved(monkeypatch, tmp_path):
+    import json
+    import subprocess
+
+    import pytest
+
+    llm, _seen = _cli(monkeypatch, tmp_path, STREAM)
+    monkeypatch.setattr(llm.time, "sleep", lambda _s: None)
+    calls = []
+
+    def failing(cmd, **kw):
+        if cmd[1:3] == ["auth", "status"]:
+            return subprocess.CompletedProcess(cmd, 0, stdout=json.dumps(
+                {"loggedIn": True, "authMethod": "oauth_token", "apiProvider": "firstParty"}), stderr="")
+        calls.append(cmd)
+        return subprocess.CompletedProcess(cmd, 3221225794, stdout="", stderr="")
+
+    monkeypatch.setattr(subprocess, "run", failing)
+    with pytest.raises(llm.ProviderUnavailable) as exc:
+        llm.claude_call("claude-sonnet", "sys", "hi", timeout=30)
+    assert len(calls) == 2
+    assert exc.value.attempts == 0 and exc.value.usd_reserved == 0.0
+    assert not llm.CLAUDE_LEDGER.exists() or not json.loads(llm.CLAUDE_LEDGER.read_text()).get("reservations")

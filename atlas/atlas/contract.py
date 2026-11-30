@@ -288,7 +288,7 @@ def observed_side_effects(res: dict | None) -> list[dict]:
         if method is None or url is None:
             continue
         method_text = str(method).upper()
-        if method_text not in _READ_METHODS:
+        if method_text not in _READ_METHODS and not request_is_telemetry(req):
             out.append({"kind": "http_write", "method": method_text, "url": str(url)})
     for mutation in res.get("mutations") or []:
         if isinstance(mutation, dict):
@@ -1949,18 +1949,28 @@ def answer_page_evidence_excerpts(answer: Any, run: dict, allowed_host: str | No
                                   allowed_host=allowed_host)
     rows: list[dict] = []
 
+    final_key_now = final_url.split("#", 1)[0].rstrip("/")
+    visible_folded = fold_text(page_text)
+
+    def exportable_row(row: dict) -> bool:
+        """Earlier-page rows always export; final-page rows export only evidence invisible in final_text."""
+        url = row.get("url") or ""
+        excerpt = str(row.get("excerpt") or "")
+        if not url or not excerpt:
+            return False
+        if url.split("#", 1)[0].rstrip("/") == final_key_now:
+            return (row.get("source") in {"attribute", "link", "title"}
+                    and fold_text(excerpt) not in visible_folded)
+        return _snapshot_url_allowed(url, final_url, allowed_host)
+
     def emitted_count() -> int:
-        """Rows that would actually be exported: final-page and duplicate matches never consume the cap."""
+        """Rows that would actually be exported: duplicates never consume the cap."""
         seen_keys: set[tuple[str, str]] = set()
-        final_key_now = final_url.split("#", 1)[0].rstrip("/")
         count = 0
         for row in rows:
-            url = row.get("url") or ""
-            excerpt = str(row.get("excerpt") or "")
-            if (not url or not excerpt or url.split("#", 1)[0].rstrip("/") == final_key_now
-                    or not _snapshot_url_allowed(url, final_url, allowed_host)):
+            if not exportable_row(row):
                 continue
-            key = (url, excerpt)
+            key = (row.get("url") or "", str(row.get("excerpt") or ""))
             if key in seen_keys:
                 continue
             seen_keys.add(key)
@@ -1976,14 +1986,12 @@ def answer_page_evidence_excerpts(answer: Any, run: dict, allowed_host: str | No
             break
     out: list[dict] = []
     seen: set[tuple[str, str]] = set()
-    final_key = final_url.split("#", 1)[0].rstrip("/")
     for row in rows:
         url = row.get("url") or ""
         excerpt = str(row.get("excerpt") or "")
-        # The final page is already exported as the receipt's bounded final_text/page_excerpt.  These entries
-        # exist specifically to make earlier visited pages visible to the grader too.
-        if (not url or not excerpt or url.split("#", 1)[0].rstrip("/") == final_key
-                or not _snapshot_url_allowed(url, final_url, allowed_host)):
+        # Visible final-page text is already exported as final_text/page_excerpt. Attribute/link/title evidence
+        # is not, so it gets its own bounded same-host observed-attribute row when truncation hid it.
+        if not exportable_row(row):
             continue
         key = (url, excerpt)
         if key in seen:
@@ -2016,8 +2024,23 @@ def schema_allows_empty_records(schema: dict | None) -> bool:
 
 
 def zero_results_evidence(page_text: Any) -> bool:
-    """Visible page evidence that the absence of records is itself the correct answer."""
-    return bool(_ZERO_RESULTS_RE.search(str(page_text or "")))
+    """Visible evidence tied to the results/listing that the absence of records is correct.
+
+    Inventory/cart counts elsewhere on the page are not absence evidence. An item count only qualifies when the
+    same line is explicitly a result/listing count; generic no-results wording qualifies directly.
+    """
+    for line in str(page_text or "").splitlines():
+        line = " ".join(line.split())
+        if not line or not _ZERO_RESULTS_RE.search(line):
+            continue
+        folded = line.casefold()
+        if any(x in folded for x in ("cart", "basket", "stock", "left", "available", "sold", "wishlist")):
+            continue
+        if re.search(r"\b(?:0\s+items?|no\s+items?)\b", folded) and not re.search(
+                r"\b(?:results?|search|listing|products?|records?|matches?)\b", folded):
+            continue
+        return True
+    return False
 
 
 def infer_output_type(output: Any) -> str:
@@ -2084,6 +2107,27 @@ def _raw_request_parts(req: Any) -> tuple[str, str, bool] | None:
     return str(method).upper(), str(url), navigation
 
 
+
+def request_kind(req: Any) -> str:
+    """Optional audited request class assigned by the browser runtime (never inferred from the URL alone)."""
+    if isinstance(req, dict):
+        return str(req.get("kind") or "").strip().casefold()
+    if isinstance(req, (list, tuple)) and len(req) >= 5:
+        return str(req[4] or "").strip().casefold()
+    return ""
+
+
+def request_is_telemetry(req: Any) -> bool:
+    """A runtime-classified passive telemetry write that provably carries no task slot value."""
+    if request_kind(req) != "telemetry":
+        return False
+    if isinstance(req, dict):
+        return not bool(req.get("sends_slot") or req.get("slot") or req.get("carries_slot"))
+    if isinstance(req, (list, tuple)) and len(req) >= 4:
+        return not bool(req[3])
+    return True
+
+
 def _normalised_requests(raw_log: Any) -> list[dict[str, str]]:
     if not isinstance(raw_log, (list, tuple)):
         return []
@@ -2093,7 +2137,11 @@ def _normalised_requests(raw_log: Any) -> list[dict[str, str]]:
         if parts is None:
             continue
         method, url, _navigation = parts
-        out.append({"method": method, "url": url})
+        row = {"method": method, "url": url}
+        kind = request_kind(req)
+        if kind:
+            row["kind"] = kind
+        out.append(row)
     return out
 
 
@@ -2239,6 +2287,9 @@ def receipt_from_solve(spec: StepSpec | dict, out: dict, site: str | None = None
     if out.get("infra_error"):
         evidence["infra_error"] = True
         evidence["infra_kind"] = str(out.get("infra_kind") or view.get("infra_kind") or "unknown")
+        if (out.get("not_dispatched") or view.get("not_dispatched")) and not _request_evidence(out)[0]:
+            evidence["not_dispatched"] = True
+            evidence["requests"] = []
         try:
             evidence["infra_restarts"] = int(out.get("infra_restarts") or view.get("infra_restarts") or 0)
         except (TypeError, ValueError):

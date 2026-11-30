@@ -25,8 +25,7 @@ from typing import Any
 from . import llm
 
 
-class ProviderUnavailable(Exception):
-    """The selected provider is missing, unauthenticated, rate-limited, or timed out."""
+ProviderUnavailable = llm.ProviderUnavailable
 
 
 class ToolUseDetected(ProviderUnavailable):
@@ -519,7 +518,13 @@ def _run_cli(argv: list[str], *, input_text: str | None = None, timeout_s: float
     try:
         proc = subprocess.Popen(argv, **kwargs)
     except FileNotFoundError as e:
-        raise ProviderUnavailable(f"{label} executable not found") from e
+        err = ProviderUnavailable(f"{label} executable not found")
+        err._atlas_pre_send = True
+        raise err from e
+    except OSError as e:
+        err = ProviderUnavailable(f"{label} process could not be created: {e}")
+        err._atlas_pre_send = True
+        raise err from e
     try:
         stdout, stderr = proc.communicate(input=input_text, timeout=timeout_s)
     except subprocess.TimeoutExpired as e:
@@ -529,7 +534,13 @@ def _run_cli(argv: list[str], *, input_text: str | None = None, timeout_s: float
         except subprocess.TimeoutExpired:
             pass
         raise _CliTimedOut(f"{label} timed out after {timeout_s:g}s") from e
-    return proc.returncode or 0, stdout or "", stderr or "", time.perf_counter() - t0
+    duration = time.perf_counter() - t0
+    if llm.windows_process_init_failure(proc.returncode, stdout, stderr, duration):
+        err = ProviderUnavailable(
+            f"{label} process initialization failed with exit code {proc.returncode}: no error output")
+        err._atlas_pre_send = True
+        raise err
+    return proc.returncode or 0, stdout or "", stderr or "", duration
 
 
 def _executable(name: str) -> str:
@@ -759,8 +770,21 @@ def _complete_claude(spec: ModelSpec, system: str, prompt: str, json_schema: dic
                                        attempts=0, usd_settled=0.0, usd_reserved=0.0)
             send_timeout = max(0.001, min(timeout_s, left))
             sent = True  # after this point a CLI failure can still mean subscription usage was consumed
-            rc, stdout, stderr, dt = _run_cli(argv, input_text=user_prompt, timeout_s=send_timeout,
-                                              cwd=td, env=llm.claude_env(), label="claude CLI")
+            t0 = time.perf_counter()
+            for process_attempt in range(2):
+                try:
+                    rc, stdout, stderr, attempt_dt = _run_cli(argv, input_text=user_prompt, timeout_s=send_timeout,
+                                                              cwd=td, env=llm.claude_env(), label="claude CLI")
+                    break
+                except ProviderUnavailable as e:
+                    if not getattr(e, "_atlas_pre_send", False):
+                        raise
+                    left = deadline - time.monotonic()
+                    if process_attempt or left <= llm.CLAUDE_PROCESS_INIT_RETRY_DELAY_S + 0.05:
+                        raise
+                    time.sleep(min(llm.CLAUDE_PROCESS_INIT_RETRY_DELAY_S, max(0.0, left - 0.05)))
+                    send_timeout = max(0.001, min(timeout_s, deadline - time.monotonic()))
+            dt = time.perf_counter() - t0
         if rc != 0:
             raise _cli_error("claude", stderr or stdout, returncode=rc)
         try:
@@ -811,7 +835,7 @@ def _complete_claude(spec: ModelSpec, system: str, prompt: str, json_schema: dic
         # release before model launch, hold unreconciled after it
     except BaseException as e:
         if reservation_id is not None:
-            if sent:
+            if sent and not getattr(e, "_atlas_pre_send", False):
                 _mark_claude_unreconciled(reservation_id, f"{type(e).__name__}: {str(e)[:240]}")
                 try:
                     e.attempts = max(1, int(getattr(e, "attempts", 0) or 0))

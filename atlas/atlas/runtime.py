@@ -211,6 +211,8 @@ def _attempt_audit_entry(result: dict, kind: str | None = None) -> dict:
         entry["infra_kind"] = kind or result.get("infra_kind")
     if result.get("request_audit_incomplete"):
         entry["request_audit_incomplete"] = True
+    if result.get("not_dispatched"):
+        entry["not_dispatched"] = True
     return entry
 
 
@@ -280,7 +282,13 @@ class _Worker:
                     return {"answer": None,
                             "error": f"SESSION_LOST: worker holding session {session_id!r} exited",
                             "session_alive": False}
-                self._start()
+                try:
+                    self._start()
+                except Exception as e:  # noqa: BLE001 - no script request was written yet: provably zero dispatch
+                    self.kill()
+                    return {"answer": None, "error": f"INFRA_WORKER_START_FAILED: {type(e).__name__}: {str(e)[:240]}",
+                            "requests": [], "not_dispatched": True,
+                            "infra_error": True, "infra_kind": "worker_start_failed"}
             request = {"path": path, "env": env, "session_id": session_id}
             if session_id:
                 request["session_identity"] = session_identity or ""
@@ -306,6 +314,11 @@ class _Worker:
             out = reply["result"] if reply.get("ok") else {"answer": None, "error": reply.get("error")}
             if "browser_connected" in reply:
                 out["browser_connected"] = reply["browser_connected"]
+            if reply.get("not_dispatched"):
+                out["not_dispatched"] = True
+                out.setdefault("requests", [])
+                out["infra_error"] = True
+                out.setdefault("infra_kind", "browser_disconnected_before_run")
             return out
 
     def close_session(self, session_id: str, timeout: float = 15.0) -> bool:
