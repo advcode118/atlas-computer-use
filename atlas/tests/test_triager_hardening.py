@@ -52,7 +52,7 @@ def test_progress_is_not_cut_by_fixed_small_counts_and_budget_metadata_records_c
     def endless(model,system,prompt,json_schema=None,timeout_s=180):
         i=int(prompt.count('"type": "run_step"'))+1
         return {"json":{"actions":[read(f"r{i}",f"read {i}")]},"text":"","usd":0.0,"latency_s":0.0}
-    r=triage("read",complete=endless,solve_step=lambda s,m,**k: receipt(s,1),max_time_s=3.5,hard_max_time_s=4.0,progress_credit_s=0.0)
+    r=triage("read",complete=endless,solve_step=lambda s,m,**k: receipt(s,f"value:{s.task}"),max_time_s=3.5,hard_max_time_s=4.0,progress_credit_s=0.0)
     assert len(r.receipts)>8
     assert r.metadata["budgets"]["sanity_max_turns"]==200
     assert r.metadata["budgets"]["sanity_max_actions"]==400

@@ -112,8 +112,7 @@ def test_planner_cannot_enable_leaf_mutation_retry_and_typeerror_does_not_retry_
     retry_plan = {"actions": [{"type": "run_step", "id": "mut", "task": "set a preference",
                                "site": "one.test", "start_url": "http://one.test/", "task_kind": "mutate",
                                "effect_class": "session_write", "allow_mutation_retry": True}]}
-    result = triage("change state", complete=planner([retry_plan]), solve_step=solve, max_turns=1,
-                    granted_hosts=["one.test"])
+    result = triage("change state", complete=planner([retry_plan]), solve_step=solve, granted_hosts=["one.test"])
     assert result.status == "abstained"
     assert result.reason == "no progress"
     assert [s.id for s in calls].count("mut") == 1

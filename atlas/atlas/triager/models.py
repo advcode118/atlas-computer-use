@@ -49,6 +49,10 @@ class GoalSpec:
     hard_max_time_s: float = 1500.0
     mapping_allowance_s: float = 300.0
     progress_credit_s: float = 45.0
+    sanity_max_turns: int = 200
+    sanity_max_actions: int = 400
+    plan_reuse: bool = True
+    approved_commit_count: int = 1
 
     def __post_init__(self) -> None:
         if not isinstance(self.goal, str) or not self.goal.strip():
@@ -60,6 +64,12 @@ class GoalSpec:
             raise TypeError("no_progress_turns must be an integer")
         if self.no_progress_turns < 1:
             raise ValueError("no_progress_turns must be at least 1")
+        for name in ("sanity_max_turns", "sanity_max_actions"):
+            value = getattr(self, name)
+            if isinstance(value, bool) or not isinstance(value, int):
+                raise TypeError(f"{name} must be an integer")
+            if value < 1:
+                raise ValueError(f"{name} must be at least 1")
         if self.granted_hosts is not None:
             if isinstance(self.granted_hosts, str) or not isinstance(self.granted_hosts, (list, tuple, frozenset, set)):
                 raise TypeError("granted_hosts must be a list of host strings or None")
@@ -67,6 +77,12 @@ class GoalSpec:
         if isinstance(self.granted_auth_states, str) or not isinstance(self.granted_auth_states, (list, tuple, frozenset, set)):
             raise TypeError("granted_auth_states must be a list of auth-state names")
         self.granted_auth_states = [str(x) for x in self.granted_auth_states]
+        if not isinstance(self.plan_reuse, bool):
+            raise TypeError("plan_reuse must be a bool")
+        if isinstance(self.approved_commit_count, bool) or not isinstance(self.approved_commit_count, int):
+            raise TypeError("approved_commit_count must be an integer")
+        if self.approved_commit_count < 1:
+            raise ValueError("approved_commit_count must be at least 1")
 
     def to_dict(self) -> dict[str, Any]:
         return asdict(self)
@@ -454,6 +470,9 @@ def receipt_public_dict(receipt: ExecutionReceipt) -> dict[str, Any]:
     quotes = _verifier_quotes(page_evidence)
     # Network/request data lives only in the dedicated safety fields, not in the raw contract copy.
     base["evidence"] = dict(page_evidence)
+    held = receipt_usd_held(receipt)
+    if held:
+        base["usd_held"] = held
     final_text = receipt.final_text or ""
     status, verified, errors = receipt.status, receipt.verified, list(receipt.errors or [])
     if evidence.get("requests_truncated"):
@@ -488,6 +507,7 @@ def receipt_public_dict(receipt: ExecutionReceipt) -> dict[str, Any]:
         "reuse_tier": receipt.reuse_tier,
         "llm_calls": receipt.llm_calls,
         "usd": receipt.usd,
+        "usd_held": held,
         "latency_s": receipt.latency_s,
         "errors": errors,
         "external": receipt.external,

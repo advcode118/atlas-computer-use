@@ -161,7 +161,7 @@ def test_verified_progress_extends_deadline_but_cache_reuse_does_not(clock):
 
     def solve(spec, model, **kwargs):
         clock.advance(20.0)
-        return receipt(spec, "x")
+        return receipt(spec, f"x:{spec.task}")
 
     result = triage(
         "read one.test",
@@ -210,7 +210,7 @@ def test_hard_cap_is_never_exceeded_with_repeated_progress(clock):
 
     def solve(spec, model, **kwargs):
         clock.advance(30.0)
-        return receipt(spec, "x")
+        return receipt(spec, f"x:{spec.task}")
 
     result = triage(
         "read one.test",

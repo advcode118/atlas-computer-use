@@ -230,7 +230,7 @@ def _compute_run(expression, result_value, output=None):
         {"type": "finish", "id": "done", "result": result_value, "sources": ["calc"]},
     ]}
     return triage("price", complete=planner([plan]),
-                  solve_step=lambda s, m, **k: receipt(s, output or {"price": 5}))
+                  solve_step=lambda s, m, **k: receipt(s, output or {"price": 5}), plan_reuse=False)
 
 
 def test_mixed_compute_record_grounds_only_the_receipt_derived_field():

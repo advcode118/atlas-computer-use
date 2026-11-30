@@ -201,7 +201,7 @@ def test_compute_action_failure_is_visible_and_blocks_dependents():
         {"type": "compute", "id": "bad", "expression": "__import__('os')", "inputs": {}},
         {"type": "compute", "id": "after", "expression": "1+1", "inputs": {}, "depends_on": ["bad"]},
     ]}
-    result = triage("compute", complete=planner([plan]), solve_step=lambda s, m, **k: receipt(s, 1), max_turns=1)
+    result = triage("compute", complete=planner([plan]), solve_step=lambda s, m, **k: receipt(s, 1))
     assert result.status == "abstained"
     assert result.reason == "no progress"
     statuses = {t["action_id"]: t["status"] for t in result.traces}

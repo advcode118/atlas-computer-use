@@ -15,3 +15,11 @@ def _no_site_probe(monkeypatch):
     siteprobe._CACHE.clear()
     monkeypatch.setattr(siteprobe, "probe", lambda url, timeout=10.0, fetch=None:
                         {"url": url, "status": 200, "title": "", "verdict": "ok", "error": ""})
+
+
+@pytest.fixture(autouse=True)
+def _isolated_atlas_store(tmp_path, monkeypatch):
+    """Offline tests never share script, map, or plan caches through the developer's default store."""
+    from atlas import store
+    monkeypatch.setattr(store, "DB", tmp_path / "atlas.db")
+    monkeypatch.setattr(store, "DB_URL", None)

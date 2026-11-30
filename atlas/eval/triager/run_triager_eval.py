@@ -63,7 +63,7 @@ METADATA_ROW_TYPE = "triager_eval_run_metadata"
 STORE_EVENT_ROW_TYPE = "triager_eval_store_seeded"
 # Journalled before each task runs; a started task with no finished row was interrupted mid-run.
 TASK_STARTED_ROW_TYPE = "task_started"
-METADATA_VERSION = 5
+METADATA_VERSION = 6
 HARNESS_PATHS = ("atlas/atlas", "atlas/eval/triager")
 # How long a task's own non-daemon worker threads may keep running after triage returns before the run aborts.
 WORKER_GRACE_S = 30.0
@@ -1058,6 +1058,7 @@ def make_row(
     leaf_model: str,
     dry_run: bool,
     pass_index: int = 0,
+    plan_reuse: bool = True,
     harness_error: BaseException | None = None,
 ) -> dict[str, Any]:
     grader_passed = bool(grade.get("passed"))
@@ -1091,6 +1092,7 @@ def make_row(
         "triager_model": triager_model,
         "leaf_model": leaf_model,
         "dry_run": dry_run,
+        "plan_reuse": bool(plan_reuse),
         "status": status,
         "passed": bool(grade.get("passed")) and not workers_outlived and not provider_unavailable,
         "harness_error": (
@@ -1224,6 +1226,7 @@ def execute_task(
     max_wall_s: float,
     hard_max_wall_s: float = 1500.0,
     no_progress_turns: int = 4,
+    plan_reuse: bool = True,
     worker_grace_s: float | None = None,
 ) -> tuple[Any, dict[str, Any], dict[str, Any], float, BaseException | None]:
     threads_before = set(threading.enumerate())
@@ -1248,6 +1251,8 @@ def execute_task(
         kwargs["hard_max_time_s"] = hard_max_wall_s
     elif accepts_keyword(triage_fn, "hard_max_wall_s"):
         kwargs["hard_max_wall_s"] = hard_max_wall_s
+    if accepts_keyword(triage_fn, "plan_reuse"):
+        kwargs["plan_reuse"] = bool(plan_reuse)
     try:
         result = triage_fn(task["goal"], **kwargs)
     except Exception as exc:  # noqa: BLE001 - every task crash becomes a failed row; the run continues
@@ -1302,13 +1307,14 @@ def row_pass_index(row: dict[str, Any]) -> int:
     return int(value)
 
 
-def resume_key(row: dict[str, Any]) -> tuple[bool, str, str, int]:
-    """Resume identity, including the dry-run bit as defense in depth behind metadata validation."""
+def resume_key(row: dict[str, Any]) -> tuple[bool, str, str, int, bool]:
+    """Resume identity, including execution-changing feature bits behind metadata validation."""
     return (
         bool(row.get("dry_run")),
         str(row.get("triager_model") or ""),
         str(row.get("task_id") or ""),
         row_pass_index(row),
+        bool(row.get("plan_reuse", True)),
     )
 
 
@@ -1427,6 +1433,7 @@ def build_run_metadata(
     cap_usd: float,
     claude_ledger: str | Path,
     claude_cap_usd: float,
+    plan_reuse: bool = True,
     environ: dict[str, str] | None = None,
 ) -> dict[str, Any]:
     """Exact run identity needed before a resume can trust prior rows or their store.
@@ -1449,6 +1456,7 @@ def build_run_metadata(
         "hard_max_wall_s": float(hard_max_wall_s),
         "no_progress_turns": int(no_progress_turns),
         "repeat": int(repeat),
+        "plan_reuse": bool(plan_reuse),
         "ledger": str(Path(ledger).expanduser().resolve()),
         "cap_usd": float(cap_usd),
         "claude_ledger": str(Path(claude_ledger).expanduser().resolve()),
@@ -1610,11 +1618,11 @@ def execute_model_run(
             solve = triage_fn or import_real_triage()
 
         for pass_index, task in execution_units:
-            key = (bool(args.dry_run), triager_model, task["id"], pass_index)
+            key = (bool(args.dry_run), triager_model, task["id"], pass_index, not args.no_plan_reuse)
             if args.resume and key in completed:
                 continue
             started_row = {"row_type": TASK_STARTED_ROW_TYPE, "dry_run": key[0], "triager_model": triager_model,
-                           "task_id": task["id"], "pass_index": pass_index,
+                           "task_id": task["id"], "pass_index": pass_index, "plan_reuse": key[4],
                            "started_at": datetime.now(timezone.utc).isoformat().replace("+00:00", "Z")}
             out_sink.write(json.dumps(started_row, ensure_ascii=False, separators=(",", ":")) + "\n")
             out_sink.flush()
@@ -1628,6 +1636,7 @@ def execute_model_run(
                 max_wall_s=args.max_wall_s,
                 hard_max_wall_s=args.hard_max_wall_s,
                 no_progress_turns=args.no_progress_turns,
+                plan_reuse=not args.no_plan_reuse,
             )
             row = make_row(
                 task,
@@ -1639,6 +1648,7 @@ def execute_model_run(
                 leaf_model=leaf_model,
                 dry_run=args.dry_run,
                 pass_index=pass_index,
+                plan_reuse=not args.no_plan_reuse,
                 harness_error=harness_error,
             )
             row["cold_ineligible"] = bool(pass_index == 0 and key in interrupted and not seed_store)
@@ -1669,6 +1679,20 @@ def execute_model_run(
                     f"after the drain for {triager_model}; isolated ledger/store left bound"
                 )
     return rows, seed_info
+
+
+def plan_reuse_counts(rows: list[dict[str, Any]]) -> dict[str, int]:
+    """Count goal-level plan replay outcomes recorded in TriagerResult metadata."""
+    counts = {"hit": 0, "miss": 0, "fallback": 0, "unknown": 0}
+    for row in rows:
+        run_output = row.get("run_output") if isinstance(row.get("run_output"), dict) else {}
+        metadata = run_output.get("metadata") if isinstance(run_output.get("metadata"), dict) else {}
+        value = str(metadata.get("plan_reuse") or "").strip().lower()
+        if value in ("hit", "miss", "fallback"):
+            counts[value] += 1
+        else:
+            counts["unknown"] += 1
+    return counts
 
 
 def reuse_tier_counts(rows: list[dict[str, Any]]) -> dict[str, int]:
@@ -1748,6 +1772,7 @@ def pass_stats(rows: list[dict[str, Any]]) -> dict[str, Any]:
             "triager_unknown_cost_calls": int(sum(_number(row.get("triager_usd_unknown_calls")) for row in rows)),
         },
         "reuse_tier_counts": reuse_tier_counts(timed),
+        "plan_reuse_counts": plan_reuse_counts(timed),
     }
 
 
@@ -1938,6 +1963,7 @@ def run_evaluation(args: argparse.Namespace, triage_fn: Callable[..., Any] | Non
         cap_usd=args.cap_usd,
         claude_ledger=args.claude_ledger,
         claude_cap_usd=args.claude_cap_usd,
+        plan_reuse=not args.no_plan_reuse,
     )
     store_events: list[dict[str, Any]] = []
     seed_plan = {triager_model: True for triager_model in triager_models}
@@ -1990,7 +2016,7 @@ def run_evaluation(args: argparse.Namespace, triage_fn: Callable[..., Any] | Non
     model_summaries: dict[str, Any] = {}
     for triager_model in triager_models:
         rows_for_model: list[dict[str, Any]] = []
-        seen_keys: set[tuple[bool, str, str]] = set()
+        seen_keys: set[tuple[bool, str, str, int, bool]] = set()
         for row in all_rows:
             key = resume_key(row)
             if key[1] != triager_model or row.get("task_id") not in selected_ids or key in seen_keys:
@@ -2027,6 +2053,7 @@ def run_evaluation(args: argparse.Namespace, triage_fn: Callable[..., Any] | Non
         "max_wall_s": args.max_wall_s,
         "hard_max_wall_s": args.hard_max_wall_s,
         "repeat": args.repeat,
+        "plan_reuse": not args.no_plan_reuse,
         "baseline_commit": BASELINE_COMMIT,
         "run_metadata": metadata,
         "resume": bool(args.resume),
@@ -2058,6 +2085,8 @@ def parser() -> argparse.ArgumentParser:
                     help="stop after this many consecutive planner turns without new progress (default: 4)")
     ap.add_argument("--repeat", type=int, default=0,
                     help="warm repeat passes over the selected tasks on the same isolated store (default: 0)")
+    ap.add_argument("--no-plan-reuse", action="store_true",
+                    help="disable goal-level verified plan replay (default: enabled)")
     ap.add_argument("--out", default="", help="results JSONL path (default: <work>/results.jsonl)")
     ap.add_argument("--summary", default="", help="summary JSON path (default: <out stem>.summary.json)")
     ap.add_argument("--resume", action="store_true", help="resume only when all run metadata matches exactly")
