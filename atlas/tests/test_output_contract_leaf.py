@@ -55,9 +55,11 @@ def test_wrong_leaf_output_key_is_repaired_with_precise_missing_and_extra_keys(m
 
     assert out["verified"] is True and out["answer"] == {"stock": True}
     assert len(calls["write"]) == 2 and len(calls["verify"]) == 1
+    assert 'Return exactly these keys: ["stock"] in the answer object' in calls["write"][0]
     repair_prompt = calls["write"][1]
     assert "missing required key(s) ['stock']" in repair_prompt
     assert "unexpected key(s) ['stock_available']" in repair_prompt
+    assert 'Return exactly these keys: ["stock"] in the answer object' in repair_prompt
 
 
 def test_wrong_leaf_output_key_is_never_accepted(monkeypatch):

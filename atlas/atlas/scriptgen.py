@@ -913,6 +913,7 @@ def grounding(res: dict, site: str, spec: contract.StepSpec | None = None) -> st
     are validated field-by-field against the page, links, downloads and evidence; contract postconditions are
     deterministic and fail closed."""
     res.pop("grounding_notes", None)
+    res.pop("json_exact_matches", None)
     if res.get("error"):
         return f"script error: {res['error']}"
     ans = res.get("answer")
@@ -934,6 +935,10 @@ def grounding(res: dict, site: str, spec: contract.StepSpec | None = None) -> st
     key_bad = contract.validate_output_keys(ans, schema)
     if key_bad:
         return key_bad
+    unicode_bad = contract.literal_unicode_escape_mismatch(
+        ans, page_text(res), network_json=res.get("network_json"), page_url=res.get("final_url"))
+    if unicode_bad:
+        return unicode_bad
     host = urlparse(res.get("final_url") or "").netloc
     if not host or rt_impl._host_key(host) != rt_impl._host_key(site):
         return f"ended off-site at {res.get('final_url')}"
@@ -957,6 +962,7 @@ def grounding(res: dict, site: str, spec: contract.StepSpec | None = None) -> st
         return postcondition_error()
     dl, quotes = download_values(res), evidence_quotes(res)
     notes: list[str] = []
+    json_matches: list[dict] = []
     value_kwargs = dict(
         final_links=res.get("final_links"), final_title_folded=res.get("final_title") or "",
         download_vals=dl, evidence_quotes=quotes, schema=schema, page_url=res.get("final_url"),
@@ -964,11 +970,14 @@ def grounding(res: dict, site: str, spec: contract.StepSpec | None = None) -> st
         attribute_values=res.get("final_attributes"), attribute_details=res.get("final_attribute_details"),
         page_snapshots=res.get("page_snapshots"),
         page_snapshots_truncated=bool(res.get("page_snapshots_truncated")),
-        network_json=res.get("network_json"), allowed_host=auth.split(site)[0])
+        network_json=res.get("network_json"), allowed_host=auth.split(site)[0],
+        json_matches_out=json_matches)
 
     def remember_notes() -> None:
         if notes:
             res["grounding_notes"] = list(notes)
+        if json_matches:
+            res["json_exact_matches"] = list(json_matches)
 
     if isinstance(ans, list):
         why = contract.validate_records_grounding(
@@ -978,7 +987,8 @@ def grounding(res: dict, site: str, spec: contract.StepSpec | None = None) -> st
             page_snapshots_truncated=bool(res.get("page_snapshots_truncated")),
             network_json=res.get("network_json"), allowed_host=auth.split(site)[0], notes_out=notes,
             raw_download_vals=raw_download_values(res), raw_evidence_quotes=raw_evidence_quotes(res),
-            control_states=res.get("final_control_states") or res.get("control_states"))
+            control_states=res.get("final_control_states") or res.get("control_states"),
+            json_matches_out=json_matches)
         if why:
             return why
         remember_notes()
@@ -1891,7 +1901,7 @@ def _url_target_reflected(value, url) -> bool:
 
 
 def shape_target_refusal(task_text: str, res: dict, hit: dict, params: dict,
-                         start_url: str | None = None) -> str | None:
+                         start_url: str | None = None, require_task_text: bool = True) -> str | None:
     """Refuse a replay that is not demonstrably bound to THIS task's slot values.
 
     Exact reuse is not exempt: unchanged slots still need target evidence because a shared directory start URL
@@ -1909,7 +1919,8 @@ def shape_target_refusal(task_text: str, res: dict, hit: dict, params: dict,
             return f"shape slot {key!r} is empty for the current task"
         required.append((key, donor, current))
         if fold(current) != fold(donor):
-            if not any(_word_bounded_search(task_text, needle) for needle in _target_variants(current)):
+            if require_task_text and not any(_word_bounded_search(task_text, needle)
+                                             for needle in _target_variants(current)):
                 return f"shape slot {key!r} value {str(current)[:80]!r} is not in the current task text"
             changed.append((key, donor, current))
     for key, _donor, current in required:
@@ -1923,6 +1934,84 @@ def shape_target_refusal(task_text: str, res: dict, hit: dict, params: dict,
         # title/heading or answer record reflects the current value.
         if any(_url_target_reflected(donor, donor_final) for _key, donor, _current in changed):
             return "shape run ended on the donor target's final URL for different slot values"
+    return None
+
+
+def forced_slot_params(hit: dict, forced_params: dict | None) -> tuple[dict | None, str | None]:
+    """The forced call-action values for a shape's variable slots, or why they cannot bind it.
+
+    Forced values are authoritative: a missing slot is a failure, never a cue to reuse the donor value recovered
+    from the example task text.  Values are returned exactly as the caller supplied them.
+    """
+    if not isinstance(forced_params, dict):
+        return None, "forced params are absent or not an object"
+    slots = hit.get("slots") if isinstance(hit.get("slots"), dict) else {}
+    fixed = hit.get("fixed") if isinstance(hit.get("fixed"), dict) else {}
+    unexpected = sorted(str(key) for key in forced_params if key not in slots and key not in fixed)
+    fixed_mismatch = sorted(str(key) for key, fixed_value in fixed.items()
+                            if key in forced_params and str(forced_params[key]) != str(fixed_value))
+    missing, invalid, params = [], [], {}
+    for key in slots:
+        if key in fixed:
+            continue
+        if key not in forced_params:
+            missing.append(str(key))
+            continue
+        value = forced_params[key]
+        if value is None or isinstance(value, (bool, dict, list, tuple, set)) or not str(value).strip():
+            invalid.append(str(key))
+            continue
+        params[key] = value
+    if unexpected or fixed_mismatch or missing or invalid:
+        parts = []
+        if unexpected:
+            parts.append("unexpected param(s) " + ", ".join(unexpected[:4]))
+        if fixed_mismatch:
+            parts.append("fixed slot value(s) differ " + ", ".join(fixed_mismatch[:4]))
+        if missing:
+            parts.append("missing slot(s) " + ", ".join(missing[:4]))
+        if invalid:
+            parts.append("invalid scalar slot value(s) " + ", ".join(invalid[:4]))
+        return None, "forced params cannot bind the forced shape: " + "; ".join(parts)
+    return params, None
+
+
+def _forced_requires_url_param(key: str, value) -> bool:
+    """Numeric and pagination identities are reliable only in their mapped URL parameter position."""
+    return "page" in str(key).casefold() or contract._parse_numeric_value(str(value)) is not None
+
+
+def forced_params_refusal(res: dict, hit: dict, params: dict, forced_params: dict,
+                          start_url: str | None = None) -> str | None:
+    """Fail a forced action run whose evidence is not demonstrably the forced target's evidence.
+
+    The task text may still be the donor text when a parameter substitutes only into the start URL, so forced
+    values are not required to appear there.  Text identities use the normal URL/title/listing-row checks;
+    numeric and page-like identities must occupy the slot's recorded URL parameter/segment.
+    """
+    slots = hit.get("slots") if isinstance(hit.get("slots"), dict) else {}
+    fixed = hit.get("fixed") if isinstance(hit.get("fixed"), dict) else {}
+    for key in slots:
+        if key in fixed:
+            continue
+        if key not in forced_params:
+            return f"forced param not reflected: slot {key!r} is missing from the forced params"
+        current = params.get(key)
+        forced = forced_params[key]
+        if str(current) != str(forced):
+            return (f"forced param not reflected: slot {key!r} ran with {str(current)[:80]!r} "
+                    f"instead of forced value {str(forced)[:80]!r}")
+        bindings = _recorded_url_slot_map(hit, key)
+        if _forced_requires_url_param(key, forced):
+            if not _url_slot_reflected(forced, res.get("final_url"), bindings):
+                return (f"forced param not reflected: numeric/page slot {key!r} value {str(forced)[:80]!r} "
+                        "is not in the final URL's mapped parameter")
+        elif not _target_reflected(forced, res, bindings):
+            return (f"forced param not reflected: slot {key!r} value {str(forced)[:80]!r} is absent from "
+                    "the final URL, page identity, and answer rows")
+    base = shape_target_refusal("", res, hit, params, start_url=start_url, require_task_text=False)
+    if base:
+        return "forced param not reflected: " + base
     return None
 
 
@@ -2029,9 +2118,24 @@ def execute(path: Path, timeout: int = 90, key: str | None = None, params: dict 
                       effect_class=effect_class, commit_approved=commit_approved)
 
 
+def _exact_output_keys(schema: dict | None) -> list[str]:
+    """The normalized required key order a writer must use for dict/record output."""
+    shape = contract.normalized_output_schema(schema)
+    if shape["required"]:
+        return list(shape["required"])
+    return list(shape["allowed"]) if shape["strict"] else []
+
+
+def _exact_keys_line(spec: contract.StepSpec) -> str:
+    keys = _exact_output_keys(spec.output_schema)
+    if not keys:
+        return ""
+    return "Return exactly these keys: " + json.dumps(keys, ensure_ascii=False)
+
+
 def _contract_prompt(spec: contract.StepSpec, verifier: bool = False) -> str:
     """Concise contract instructions appended only for typed non-default steps or persistent sessions."""
-    if spec.task_kind == "extract_value" and not spec.session_id:
+    if spec.task_kind == "extract_value" and not spec.session_id and not spec.output_schema:
         return ""
     lines = []
     if spec.session_id:
@@ -2066,6 +2170,11 @@ def _contract_prompt(spec: contract.StepSpec, verifier: bool = False) -> str:
         if not verifier:
             lines.append(
                 "For native <input type='date'> fields use .fill('YYYY-MM-DD') directly (not pick_date); prefer accessible role/label/placeholder locators and wait for the visible updated state before reading the return value.")
+    if not verifier:
+        exact_keys = _exact_keys_line(spec)
+        if exact_keys:
+            where = "in every record object" if spec.task_kind == "extract_records" else "in the answer object"
+            lines.append(f"{exact_keys} {where}; do not add, omit, rename or pluralize keys.")
     return "\n" + "\n".join(lines) if lines else ""
 
 
@@ -2614,7 +2723,7 @@ def compile_binding(entry: dict) -> dict:
             "sig_json": store.canonical_sig_json(sig)}
 
 
-def exact_forced_shape_mismatch(ix: dict, shape_id: str) -> str | None:
+def exact_forced_shape_mismatch(ix: dict, shape_id: str, forced_params: dict | None = None) -> str | None:
     """Why an indexed exact hit may not serve a forced shape_id (None = it may)."""
     if str(ix.get("key") or "") != str(shape_id):
         return f"indexed binding is shape {ix.get('key')!r}, not the forced shape {shape_id!r}"
@@ -2623,9 +2732,19 @@ def exact_forced_shape_mismatch(ix: dict, shape_id: str) -> str | None:
     params = ix.get("params")
     if not isinstance(params, dict):
         return "indexed binding has no params"
-    missing = sorted(k for k in (ix.get("slots") or {}) if k not in params and k not in (ix.get("fixed") or {}))
+    fixed = ix.get("fixed") or {}
+    slots = ix.get("slots") or {}
+    missing = sorted(k for k in slots if k not in params and k not in fixed)
     if missing:
         return f"indexed binding params miss the shape's slot(s) {missing[:3]}"
+    if forced_params is not None:
+        forced_missing = sorted(str(k) for k in slots if k not in fixed and k not in forced_params)
+        if forced_missing:
+            return f"forced params miss the shape's slot(s) {forced_missing[:3]}"
+        changed = sorted(str(k) for k in slots if k not in fixed and str(params.get(k)) != str(forced_params.get(k)))
+        if changed:
+            return (f"indexed binding params do not match forced params for slot(s) {changed[:3]}; "
+                    "donor exact reuse is not allowed")
     return None
 
 
@@ -2680,8 +2799,13 @@ def _http_replay(task, site, m, ix, out, tick, spec: contract.StepSpec | None = 
     if audit is not None:
         audit(res)  # a refused replay's GETs stay in the step's audit when the browser path follows
     res["answer"] = clean_answer(res.get("answer"))
+    forced = contract.forced_params_from(spec) if spec is not None else None
+    identity_why = (forced_params_refusal(res, ix, ix.get("params") or {}, forced, start_url=task.get("start_url"))
+                    if forced is not None else
+                    shape_target_refusal(task["task"], res, ix, ix.get("params") or {},
+                                         start_url=task.get("start_url")))
     why = (res.get("error")
-           or shape_target_refusal(task["task"], res, ix, ix.get("params") or {}, start_url=task.get("start_url"))
+           or identity_why
            or reuse_check(res, site, m, ix, exact=True, fixed=True, spec=spec))
     if why is None and (out.get("requests_truncated") or res.get("requests_truncated")):
         why = contract.REQUEST_AUDIT_TRUNCATED  # an incomplete audit is never credited or accepted
@@ -2940,6 +3064,7 @@ def _solve_script(task: dict, model: str, max_writes: int, verify_model: str | N
                   box: dict, shape_id: str | None = None) -> dict:
     t0 = time.perf_counter()
     spec = contract.StepSpec.from_task(task)
+    forced_params = contract.forced_params_from(spec)
     exact_contract_key = contract.output_contract_key(spec)
     exact_contract_kwargs = {"contract_key": exact_contract_key} if exact_contract_key else {}
     shape_contract = {
@@ -3405,7 +3530,7 @@ def _solve_script(task: dict, model: str, max_writes: int, verify_model: str | N
         if ix and shape_id:
             # A forced shape constrains exact reuse BEFORE the browser or HTTP lookup: the hit must be that shape,
             # bound to its current code, with params covering its slots (contract key and start URL below).
-            why_forced = exact_forced_shape_mismatch(ix, shape_id)
+            why_forced = exact_forced_shape_mismatch(ix, shape_id, forced_params)
             if why_forced:
                 out["errors"].append(f"exact replay skipped: {why_forced}")
                 ix = None
@@ -3429,7 +3554,10 @@ def _solve_script(task: dict, model: str, max_writes: int, verify_model: str | N
                 return accept(hres, "exact_http", ix, ix["params"], index=False)
             res = run(ix["path"], ix["params"])
             out["scripts"].append(ix["path"])
-            why = (shape_target_refusal(task["task"], res, ix, ix.get("params") or {}, start_url=start)
+            identity_why = (forced_params_refusal(res, ix, ix.get("params") or {}, forced_params, start_url=start)
+                            if shape_id and forced_params is not None else
+                            shape_target_refusal(task["task"], res, ix, ix.get("params") or {}, start_url=start))
+            why = (identity_why
                    or reuse_check(res, site, m, ix, exact=True, verifier_next=bool(always_verify), spec=spec))
             if why is None and always_verify:
                 vj = _verify(task, res, verify_model or model, spend, out, "exact")
@@ -3458,6 +3586,8 @@ def _solve_script(task: dict, model: str, max_writes: int, verify_model: str | N
                 return accept(res, "exact", ix, ix["params"], index=False)
             store.shape_used(site, ix["key"], False)
             out["errors"].append(f"exact replay refused: {why}")
+            if shape_id and forced_params is not None:
+                return done()
             if mutation_no_retry:
                 out["errors"].append("mutating step already executed in the browser; refusing replay repair or retry")
                 return done()
@@ -3486,37 +3616,52 @@ def _solve_script(task: dict, model: str, max_writes: int, verify_model: str | N
             out["forced_shape"] = shape_id
         tick("reuse_lookup", t)
         out["shapes_seen"] = len(shapes)
+        if shape_id and forced_params is not None and not shapes:
+            out["errors"].append(f"forced shape {shape_id!r} is unavailable; refusing unforced writer fallback")
+            return done()
         if shapes:
             t = time.perf_counter()
-            hit, params = template_fill(task["task"], shapes)  # same wording, other values: no model call
-            tick("template_match", t)
-            why, by = "same wording as the shape's example task", "template"
             spec_run = None
-            if not hit:
-                got = try_intent("site", shapes)  # reworded task, same slot values: no model call either
-                if got is not None:
-                    return got
-                pre = PREMATCHED.pop((site, fold(task["task"])), None) if MATCH_BATCH_ON() else None
-                if pre and (not pre["key"] or any(s["key"] == pre["key"] for s in shapes)):
-                    hit = next((s for s in shapes if s["key"] == pre["key"]), None)
-                    params, why, by = pre["params"], pre["reason"], "batch"
-                    out["usd"] += pre["usd"]  # this task's share of its site's batch match call
-                    out["llm_calls"] += round(1 / pre["n"], 3)
-                else:
-                    if SPEC_ON() and not stateful_step:  # overlap: start browser work (or the write) while the match call runs
-                        g, gp = spec_guess(task["task"], shapes)
-                        if g:
-                            gp = {**g.get("fixed", {}), **gp}
-                            f = _pool().submit(execute, Path(g["path"]), key=site, params=gp)
-                            pending_runs.append(f)
-                            spec_run = (g["key"], gp, f)
-                            out["spec"] = {"run": g["key"]}
-                        elif SPEC_WRITE_ON():
-                            write_ctx()
-                            spec_write = _pool().submit(write_call, "", ":spec")
-                            out["spec"] = {"write": True}
-                    hit, params, why = _match(task, shapes, model, spend)
-                    by = "model"
+            forced_binding_error = None
+            if shape_id and forced_params is not None:
+                hit = shapes[0]
+                params, forced_binding_error = forced_slot_params(hit, forced_params)
+                why, by = "forced call_action params", "forced"
+                tick("template_match", t)
+                if forced_binding_error:
+                    out["match"] = {"key": hit["key"], "params": forced_params, "reason": forced_binding_error,
+                                    "by": "forced"}
+                    out["errors"].append(forced_binding_error)
+                    return done()
+            else:
+                hit, params = template_fill(task["task"], shapes)  # same wording, other values: no model call
+                tick("template_match", t)
+                why, by = "same wording as the shape's example task", "template"
+                if not hit:
+                    got = try_intent("site", shapes)  # reworded task, same slot values: no model call either
+                    if got is not None:
+                        return got
+                    pre = PREMATCHED.pop((site, fold(task["task"])), None) if MATCH_BATCH_ON() else None
+                    if pre and (not pre["key"] or any(s["key"] == pre["key"] for s in shapes)):
+                        hit = next((s for s in shapes if s["key"] == pre["key"]), None)
+                        params, why, by = pre["params"], pre["reason"], "batch"
+                        out["usd"] += pre["usd"]  # this task's share of its site's batch match call
+                        out["llm_calls"] += round(1 / pre["n"], 3)
+                    else:
+                        if SPEC_ON() and not stateful_step:  # overlap browser work (or the write) with the match call
+                            g, gp = spec_guess(task["task"], shapes)
+                            if g:
+                                gp = {**g.get("fixed", {}), **gp}
+                                f = _pool().submit(execute, Path(g["path"]), key=site, params=gp)
+                                pending_runs.append(f)
+                                spec_run = (g["key"], gp, f)
+                                out["spec"] = {"run": g["key"]}
+                            elif SPEC_WRITE_ON():
+                                write_ctx()
+                                spec_write = _pool().submit(write_call, "", ":spec")
+                                out["spec"] = {"write": True}
+                        hit, params, why = _match(task, shapes, model, spend)
+                        by = "model"
             out["match"] = {"key": hit and hit["key"], "params": params, "reason": why, "by": by}
             if hit:
                 params = {**hit.get("fixed", {}), **params}
@@ -3528,7 +3673,10 @@ def _solve_script(task: dict, model: str, max_writes: int, verify_model: str | N
                 res = run(hit["path"], params, use)
                 out["scripts"].append(hit["path"])
                 raw = dict(res["answer"]) if isinstance(res.get("answer"), dict) else res.get("answer")
-                why = shape_target_refusal(task["task"], res, hit, params, start_url=start) or reuse_check(
+                identity_why = (forced_params_refusal(res, hit, params, forced_params, start_url=start)
+                                if shape_id and forced_params is not None else
+                                shape_target_refusal(task["task"], res, hit, params, start_url=start))
+                why = identity_why or reuse_check(
                     res, site, m, hit, exact=False, verifier_next=True, spec=spec)
                 if why is None:  # this slot value was never verified: the verifier checks this run
                     vj = _verify(task, res, verify_model or model, spend, out, "shape")
@@ -3544,6 +3692,8 @@ def _solve_script(task: dict, model: str, max_writes: int, verify_model: str | N
                     why = bad or f"verifier: {vj.get('reason', 'fail')}. Next: {vj.get('next', '')}"
                 store.shape_used(site, hit["key"], False)
                 out["errors"].append(f"shape {hit['key']} refused: {why}")
+                if shape_id and forced_params is not None:
+                    return done()
                 if mutation_no_retry:
                     out["errors"].append("mutating step already executed in the browser; refusing replay repair or retry")
                     return done()
@@ -3669,7 +3819,13 @@ def _solve_script(task: dict, model: str, max_writes: int, verify_model: str | N
             out["errors"].append(f"mutating step already executed in the browser; refusing retry{suffix}")
             return "stop", ""
         out["errors"].append(f"shot {shot}: {why}")
-        return "fail", (f"\n\nYour previous code:\n{code}\nIt did not finish the task: {why}\n"
+        contract_hint = ""
+        if "output contract mismatch" in str(why):
+            exact_keys = _exact_keys_line(spec)
+            if exact_keys:
+                where = "in every record object" if spec.task_kind == "extract_records" else "in the answer object"
+                contract_hint = f"\n{exact_keys} {where}."
+        return "fail", (f"\n\nYour previous code:\n{code}\nIt did not finish the task: {why}{contract_hint}\n"
                         f"What the script saw at the end:\n{observe_text(res, 4000)}\nWrite corrected code.")
 
     def check_fallback(res):

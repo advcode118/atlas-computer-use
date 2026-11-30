@@ -60,6 +60,34 @@ def fold_text(s: Any) -> str:
     return " ".join(text.replace("\u2212", "-").replace("\u2013", "-").split()).casefold()
 
 
+def forced_params_from(task: Any) -> dict | None:
+    """Best-effort forced call-action slot values carried by a spec or legacy task dict.
+
+    The triager initially passed these values out-of-band while StepSpec had no field for them.  Read the
+    canonical field first, then tolerate a dynamic ``params``/``metadata`` carrier used by that bridge.  A
+    ``params`` carrier is itself the slot-value dict; ``metadata`` must name ``forced_params`` explicitly.
+    """
+    if isinstance(task, dict):
+        direct = task.get("forced_params")
+        params = task.get("params")
+        metadata = task.get("metadata")
+    else:
+        direct = getattr(task, "forced_params", None)
+        params = getattr(task, "params", None)
+        metadata = getattr(task, "metadata", None)
+    if isinstance(direct, dict):
+        return dict(direct)
+    if isinstance(params, dict):
+        nested = params.get("forced_params")
+        if isinstance(nested, dict):
+            return dict(nested)
+        if params and all(isinstance(k, str) for k in params):
+            return dict(params)
+    if isinstance(metadata, dict) and isinstance(metadata.get("forced_params"), dict):
+        return dict(metadata["forced_params"])
+    return None
+
+
 @dataclass
 class StepSpec:
     task: str
@@ -75,6 +103,7 @@ class StepSpec:
     answer_format: str | None = None
     approved_commit: bool = False
     allow_mutation_retry: bool = False
+    forced_params: dict | None = None
 
     def __post_init__(self) -> None:
         if not isinstance(self.task, str):
@@ -85,6 +114,8 @@ class StepSpec:
             raise TypeError("output_schema must be a dict or None")
         if self.postcondition is not None and not isinstance(self.postcondition, dict):
             raise TypeError("postcondition must be a dict or None")
+        if self.forced_params is not None and not isinstance(self.forced_params, dict):
+            raise TypeError("forced_params must be a dict or None")
         for name in ("approved_commit", "allow_mutation_retry"):
             value = getattr(self, name)
             if value is None:
@@ -119,11 +150,12 @@ class StepSpec:
             answer_format=task.get("answer_format"),
             approved_commit=task.get("approved_commit", False),
             allow_mutation_retry=task.get("allow_mutation_retry", False),
+            forced_params=forced_params_from(task),
         )
 
     def to_task_dict(self) -> dict:
         """Legacy solver-shaped task dict with the contract keys explicit."""
-        return {
+        out = {
             "task": self.task,
             "site": self.site,
             "start_url": self.start_url,
@@ -138,6 +170,10 @@ class StepSpec:
             "approved_commit": self.approved_commit,
             "allow_mutation_retry": self.allow_mutation_retry,
         }
+        forced = forced_params_from(self)
+        if forced is not None:
+            out["forced_params"] = forced
+        return out
 
     def to_dict(self) -> dict:
         return asdict(self)
@@ -889,6 +925,14 @@ def _grounding_note(context: str, detail: str) -> str:
     return _clip_note(f"{context}: {detail}" if context else detail)
 
 
+def _grounding_note_verbatim(context: str, detail: str) -> str:
+    """Bounded note that preserves spaces inside explicit json.dumps value boundaries."""
+    note = f"{context}: {detail}" if context else detail
+    if len(note) > GROUNDING_NOTE_MAX_CHARS:
+        note = note[:GROUNDING_NOTE_MAX_CHARS - 3].rstrip() + "..."
+    return note
+
+
 def _append_grounding_note(notes: list[str], note: str | None) -> None:
     if note and note not in notes and len(notes) < GROUNDING_NOTE_MAX_ITEMS:
         notes.append(note)
@@ -1002,7 +1046,8 @@ def _network_json_row(text: str, rows: list[dict], page_url: str | None = None) 
         elif url_claim:
             if _url_values_equal(text, row.get("text"), page_url):  # case-preserving path/query/fragment
                 return row
-        elif folded == haystack:
+        elif isinstance(row.get("value"), str) and row.get("value") == text:
+            # JSON string grounding is byte-for-byte exact after parsing: case and trailing whitespace are data.
             return row
     return None
 
@@ -1010,6 +1055,74 @@ def _network_json_row(text: str, rows: list[dict], page_url: str | None = None) 
 def network_json_grounding(value: Any, network_json: Any, page_url: str | None) -> dict | None:
     """The first same-site JSON scalar grounding `value`, or None (cross-site captures never count)."""
     return _network_json_row(str(value), network_json_scalars(network_json, page_url), page_url)
+
+
+def _json_visible(value: Any) -> str:
+    """A JSON string/number spelling with explicit string boundaries for verifier notes."""
+    return json.dumps(value, ensure_ascii=False)
+
+
+def _append_json_exact_match(matches_out: list[dict] | None, row: dict, context: str) -> None:
+    """Record deterministic parsed-JSON provenance for an exact string scalar match."""
+    if matches_out is None or len(matches_out) >= PAGE_EVIDENCE_EXCERPT_MAX_ITEMS:
+        return
+    if not isinstance(row.get("value"), str):
+        return
+    entry = {"kind": "json_exact_match", "context": context, "url": row.get("url") or "",
+             "path": row.get("path") or "$", "value": row["value"]}
+    if entry not in matches_out:
+        matches_out.append(entry)
+
+
+_LITERAL_UNICODE_RE = re.compile(r"\\u([0-9a-fA-F]{4})")
+
+
+def decode_literal_unicode_escapes(text: str) -> str:
+    """Decode literal ``\\uXXXX`` text (including surrogate pairs) without touching other characters."""
+    raw = _LITERAL_UNICODE_RE.sub(lambda m: chr(int(m.group(1), 16)), str(text))
+    try:
+        return raw.encode("utf-16-le", "surrogatepass").decode("utf-16-le")
+    except UnicodeError:
+        return raw
+
+
+def _iter_answer_strings(answer: Any, path: str = "$"):
+    if isinstance(answer, str):
+        yield path, answer
+    elif isinstance(answer, dict):
+        for key, value in answer.items():
+            yield from _iter_answer_strings(value, _json_child_path(path, key))
+    elif isinstance(answer, (list, tuple)):
+        for index, value in enumerate(answer):
+            yield from _iter_answer_strings(value, f"{path}[{index}]")
+
+
+def literal_unicode_escape_mismatch(answer: Any, page_text: Any, network_json: Any = None,
+                                    page_url: str | None = None) -> str | None:
+    """Fail-closed message for literal ``\\uXXXX`` corruption when decoded evidence exists.
+
+    A genuine page value may itself contain backslash-u text.  This therefore refuses only when the fully
+    decoded answer string is demonstrably present in the captured page text or exactly in a same-site parsed
+    JSON string; the message names both spellings so a repair can copy the decoded value.
+    """
+    rows = network_json_scalars(network_json, page_url)
+    folded_page = fold_text(page_text)
+    for path, text in _iter_answer_strings(answer):
+        if not _LITERAL_UNICODE_RE.search(text):
+            continue
+        decoded = decode_literal_unicode_escapes(text)
+        if decoded == text:
+            continue
+        row = next((row for row in rows if isinstance(row.get("value"), str) and row["value"] == decoded), None)
+        if row is not None:
+            source = f"same-site JSON response {row['url']} at {row['path']}"
+        elif fold_text(decoded) and fold_text(decoded) in folded_page:
+            source = "captured page text"
+        else:
+            continue
+        return (f"unicode_escape_mismatch at {path}: answer string {_json_visible(text)} contains literal "
+                f"\\uXXXX text; decoded form {_json_visible(decoded)} is present in {source}")
+    return None
 
 
 def _excerpt_around(text: Any, start: int, end: int, width: int = 70) -> str:
@@ -1241,7 +1354,8 @@ def _raw_strings(values: Any) -> list[str]:
 def _value_grounding_in_pages(text: str, evidence_pages: list[dict], downloads: set[str], quotes: set[str],
                               context: str, network_rows: list[dict] | None = None,
                               parsed_number: Any = _PARSE_UNSET, raw_downloads: Any = None,
-                              raw_quotes: Any = None, matches_out: list[dict] | None = None) -> tuple[bool, str | None]:
+                              raw_quotes: Any = None, matches_out: list[dict] | None = None,
+                              json_matches_out: list[dict] | None = None) -> tuple[bool, str | None]:
     """Ground one scalar and, when the verifier cannot see that source directly, explain it.
 
     A URL claim is compared case-preserving against EVERY source (visible text, hrefs, attributes, input values,
@@ -1254,6 +1368,21 @@ def _value_grounding_in_pages(text: str, evidence_pages: list[dict], downloads: 
         parsed_number = _parse_numeric_value(text)
     url_claim = parsed_number is None and _visible_url_claim(text)
     final_base = next((page["url"] for page in evidence_pages if page.get("final")), "") or None
+
+    def exact_json_result(row: dict) -> tuple[bool, str | None]:
+        _append_json_exact_match(json_matches_out, row, context)
+        shown = _json_visible(row["value"])
+        return True, _grounding_note_verbatim(
+            context,
+            f'json_exact_match: answer value {shown} exactly equals the parsed JSON string at {row["path"]} '
+            f'in same-site JSON response {row["url"]}')
+
+    exact_json = next((row for row in (network_rows or [])
+                       if isinstance(row.get("value"), str) and row["value"] == text), None)
+    if exact_json is not None and " ".join(text.split()) != text:
+        # Rendered text collapses whitespace, so only the parsed JSON scalar can prove leading/trailing or
+        # repeated whitespace. Prefer that deterministic evidence over a whitespace-insensitive page match.
+        return exact_json_result(exact_json)
     if url_claim:
         if any(_url_values_equal(text, raw, final_base)
                for raw in _raw_strings(raw_downloads) + _raw_strings(raw_quotes)):
@@ -1329,6 +1458,8 @@ def _value_grounding_in_pages(text: str, evidence_pages: list[dict], downloads: 
 
     row = _network_json_row(text, network_rows or [], final_base)
     if row is not None:
+        if isinstance(row.get("value"), str) and row["value"] == text:
+            return exact_json_result(row)
         if parsed_number is not None:
             excerpt = _numeric_excerpt(parsed_number, row["text"]) or str(row["value"])
         else:
@@ -1358,7 +1489,8 @@ def validate_value_grounding(value: Any, page_text_folded: str, final_links: lis
                              attribute_details: Any = None, page_snapshots: Any = None,
                              page_snapshots_truncated: bool = False, network_json: Any = None,
                              allowed_host: str | None = None, raw_download_vals: Any = None,
-                             raw_evidence_quotes: Any = None, context: str = "value") -> tuple[bool, str | None]:
+                             raw_evidence_quotes: Any = None, context: str = "value",
+                             json_matches_out: list[dict] | None = None) -> tuple[bool, str | None]:
     """Ground one scalar against the same captured evidence as record fields.
 
     Returns (grounded, verifier note). The note is present only for evidence the verifier does not see in the
@@ -1371,7 +1503,8 @@ def validate_value_grounding(value: Any, page_text_folded: str, final_links: lis
     quotes = {fold_text(value) for value in (evidence_quotes or set()) if fold_text(value)}
     rows = network_json_scalars(network_json, page_url)
     return _value_grounding_in_pages(str(value), pages, downloads, quotes, context, rows,
-                                     raw_downloads=raw_download_vals, raw_quotes=raw_evidence_quotes)
+                                     raw_downloads=raw_download_vals, raw_quotes=raw_evidence_quotes,
+                                     json_matches_out=json_matches_out)
 
 
 def coerce_records_schema_types(records: Any, schema: dict | None) -> Any:
@@ -1602,7 +1735,8 @@ def validate_records_grounding(records: Any, page_text_folded: str, final_links:
                                page_snapshots_truncated: bool = False, network_json: Any = None,
                                allowed_host: str | None = None, raw_download_vals: Any = None,
                                raw_evidence_quotes: Any = None, notes_out: list[str] | None = None,
-                               control_states: Any = None) -> str | None:
+                               control_states: Any = None,
+                               json_matches_out: list[dict] | None = None) -> str | None:
     """Validate structured records and require every scalar field value to be grounded in captured page data.
 
     Final-page text remains the baseline. Link titles/ARIA labels/alts/input values are exact-match evidence,
@@ -1722,7 +1856,8 @@ def validate_records_grounding(records: Any, page_text_folded: str, final_links:
             context = f"record {index} field {name!r}"
             grounded, note = _value_grounding_in_pages(
                 text, evidence_pages, downloads, quotes, context, network_rows, parsed_number,
-                raw_downloads=raw_download_vals, raw_quotes=raw_evidence_quotes)
+                raw_downloads=raw_download_vals, raw_quotes=raw_evidence_quotes,
+                json_matches_out=json_matches_out)
             if not grounded:
                 return f"record {index} field {name!r} value {text[:120]!r} is not grounded verbatim"
             _append_grounding_note(grounding_notes, note)
@@ -2059,6 +2194,24 @@ def receipt_from_solve(spec: StepSpec | dict, out: dict, site: str | None = None
     if visited_urls:
         evidence["visited_urls"] = visited_urls
     if output is not None:
+        json_rows = view.get("json_exact_matches")
+        if isinstance(json_rows, (list, tuple)) and json_rows:
+            entries = list(evidence.get("evidence") or [])
+            seen_json = {(str(e.get("url") or ""), str(e.get("path") or ""), str(e.get("value") or ""))
+                         for e in entries if isinstance(e, dict) and e.get("label") == "json_exact_match"}
+            for row in json_rows:
+                if not isinstance(row, dict) or not isinstance(row.get("value"), str):
+                    continue
+                key = (str(row.get("url") or ""), str(row.get("path") or ""), row["value"])
+                if key in seen_json:
+                    continue
+                seen_json.add(key)
+                entries.append({"label": "json_exact_match", "quote": _json_visible(row["value"]),
+                                "value": row["value"], "url": key[0], "path": key[1] or "$"})
+                count = sum(1 for e in entries if isinstance(e, dict) and e.get("label") == "json_exact_match")
+                if count >= PAGE_EVIDENCE_EXCERPT_MAX_ITEMS:
+                    break
+            evidence["evidence"] = entries
         page_rows = answer_page_evidence_excerpts(output, view, allowed_host=site or step.site or view.get("final_url"))
         if page_rows:
             entries = list(evidence.get("evidence") or [])

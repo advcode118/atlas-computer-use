@@ -381,3 +381,127 @@ def test_wrong_person_exact_replay_falls_through_to_verifier_checked_reuse(monke
     assert out["reuse"] == "shape" and out["verified"] is True and out["answer"] == "1970"
     assert len(verifier_calls) == 1 and out["llm_calls"] == 1
     assert any("exact replay refused" in e and "does not reflect current slot" in e for e in out["errors"])
+
+
+HOCKEY = "https://people.test/forms/"
+TORONTO = "Toronto Maple Leafs"
+CHICAGO = "Chicago Blackhawks"
+
+
+def _team_url(team):
+    from urllib.parse import quote_plus
+    return f"{HOCKEY}?q={quote_plus(team)}&per_page=100"
+
+
+def _team_res(team, page=1):
+    return {"answer": [{"name": team, "wins": "10"}], "error": None,
+            "final_url": _team_url(team) + (f"&page={page}" if page else ""),
+            "final_title": f"{team} results", "final_primary_heading": f"{team} results",
+            "final_text": f"{team} results\n{team} 10", "full_text": f"{team} results\n{team} 10",
+            "final_links": [], "requests": [], "evidence": [], "downloads": [], "run_s": 0.01}
+
+
+def _save_team_shape(tmp_path, site):
+    script = tmp_path / "team_shape.py"
+    script.write_text("def run(page, params):\n    return [{'name': params['team'], 'wins': '10'}]\n",
+                      encoding="utf-8")
+    sig = {"_final_url": _team_url(TORONTO), "fix": {}, "records": True,
+           "fields": ["name", "wins"], "count": 1,
+           "_url_slot_map": {"team": {"query": ["q"]}}}
+    key = store.save_shape(site, "list results for {team}", None, {"team": TORONTO}, str(script), sig,
+                           f"List results for {TORONTO}", {"per_page": "100"})
+    assert key
+    return key
+
+
+def _forced_team_task(site):
+    schema = {"type": "array",
+              "items": {"type": "object", "required": ["name", "wins"],
+                        "properties": {"name": {"type": "string"}, "wins": {"type": "string"}},
+                        "additionalProperties": False}}
+    return {"id": "forced-team", "site": site, "start_url": _team_url(CHICAGO),
+            "task": f"List results for {TORONTO}", "task_kind": "extract_records", "output_schema": schema,
+            "forced_params": {"team": CHICAGO, "per_page": "100"}}
+
+
+def _verifier_only(monkeypatch, verifier_calls):
+    def call(model, system, user, **kw):
+        if system != sg.VERIFIER:
+            pytest.fail("forced shape reuse should not write or match with the model")
+        verifier_calls.append(user)
+        payload = {"verdict": "pass", "answer_span": "", "reason": "ok", "next": ""}
+        return {"json": payload, "text": json.dumps(payload), "usd": 0.0, "latency_s": 0.0}
+    monkeypatch.setattr(sg.llm, "call", call)
+
+
+def test_forced_team_params_never_accept_donor_rows_or_params(monkeypatch, tmp_path):
+    site = _solver_world(monkeypatch, tmp_path)
+    key = _save_team_shape(tmp_path, site)
+    store.index_task(site, f"List results for {TORONTO}", key, {"team": TORONTO},
+                     {"_final_url": _team_url(TORONTO), "fix": {}})
+    runs, verifier_calls = [], []
+
+    def execute(path, **kw):
+        runs.append(dict(kw.get("params") or {}))
+        return _team_res(TORONTO)
+
+    monkeypatch.setattr(sg, "execute", execute)
+    _verifier_only(monkeypatch, verifier_calls)
+    out = sg.solve_script(_forced_team_task(site), "model", reuse=True, legacy=False, shape_id=key)
+
+    assert runs == [{"team": CHICAGO, "per_page": "100"}]
+    assert out["verified"] is False and out["answer"] is None
+    assert verifier_calls == []
+    assert any("forced param not reflected" in e for e in out["errors"])
+    assert store.indexed_task(site, f"List results for {TORONTO}")["params"] == {"team": TORONTO}
+
+
+def test_correct_forced_team_substitution_is_used_and_verified(monkeypatch, tmp_path):
+    site = _solver_world(monkeypatch, tmp_path)
+    key = _save_team_shape(tmp_path, site)
+    runs, verifier_calls = [], []
+
+    def execute(path, **kw):
+        runs.append(dict(kw.get("params") or {}))
+        return _team_res(CHICAGO)
+
+    monkeypatch.setattr(sg, "execute", execute)
+    _verifier_only(monkeypatch, verifier_calls)
+    out = sg.solve_script(_forced_team_task(site), "model", reuse=True, legacy=False, shape_id=key)
+
+    assert runs == [{"team": CHICAGO, "per_page": "100"}]
+    assert out["verified"] is True and out["reuse"] == "shape"
+    assert out["params"] == {"team": CHICAGO, "per_page": "100"}
+    assert verifier_calls
+
+
+def test_forced_page_number_must_occupy_the_mapped_url_parameter(monkeypatch, tmp_path):
+    site = _solver_world(monkeypatch, tmp_path)
+    script = tmp_path / "page_shape.py"
+    script.write_text("def run(page, params):\n    return [{'title': 'row'}]\n", encoding="utf-8")
+    donor_url = f"{PEOPLE}/catalogue/page/2"
+    sig = {"_final_url": donor_url, "fix": {}, "records": True, "fields": ["title"], "count": 1,
+           "_url_slot_map": {"page_number": {"path": [3]}}}
+    key = store.save_shape(site, "list catalogue page {page_number}", None, {"page_number": "2"}, str(script), sig,
+                           "List catalogue page 2")
+    assert key
+    res = {"answer": [{"title": "page two row"}], "error": None, "final_url": donor_url,
+           "final_title": "Catalogue page 2", "final_primary_heading": "Catalogue page 2",
+           "final_text": "Catalogue page 2\npage two row", "full_text": "Catalogue page 2\npage two row",
+           "final_links": [], "requests": [], "evidence": [], "downloads": [], "run_s": 0.01}
+    runs = []
+
+    def execute(path, **kw):
+        runs.append(dict(kw.get("params") or {}))
+        return dict(res)
+
+    monkeypatch.setattr(sg, "execute", execute)
+    monkeypatch.setattr(sg.llm, "call", lambda *a, **k: pytest.fail("wrong page reached the verifier/writer"))
+    task = {"id": "forced-page", "site": site, "start_url": f"{PEOPLE}/catalogue/page/3",
+            "task": "List catalogue page 2", "forced_params": {"page_number": "3"}}
+    out = sg.solve_script(task, "model", reuse=True, legacy=False, shape_id=key)
+
+    assert runs == [{"page_number": "3"}]
+    assert out["verified"] is False and out["answer"] is None
+    assert any("forced param not reflected" in e and "mapped parameter" in e for e in out["errors"])
+    assert store.indexed_task(site, "List catalogue page 2") is None
