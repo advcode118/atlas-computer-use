@@ -68,6 +68,9 @@ class BudgetExceeded(RuntimeError):
     pass
 
 
+_QUOTA_CODES = ("project_spend_limit_exceeded", "insufficient_quota", "billing_hard_limit_reached")
+
+
 def _key() -> str:
     return KEY_FILE.read_text().strip()
 
@@ -125,6 +128,9 @@ def call(model: str, system: str, user: str, *, max_out: int = 6000, effort: str
             time.sleep(3 * (attempt + 1))
             continue
         latency = time.perf_counter() - t0
+        if r.status_code == 429 and any(code in r.text for code in _QUOTA_CODES):
+            # a provider-side spend or quota limit never clears on retry; stop the run instead of burning reservations
+            raise BudgetExceeded(f"OpenAI provider limit: HTTP 429: {r.text[:300]}")
         if r.status_code in (429, 500, 502, 503, 504):
             last_err = RuntimeError(f"HTTP {r.status_code}: {r.text[:300]}")
             time.sleep(5 * (attempt + 1))

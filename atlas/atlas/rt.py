@@ -46,6 +46,105 @@ LINKS_JS = r"""([sel]) => [...document.querySelectorAll(sel)].map((a) => ({
   href: a.href, text: (a.innerText || a.textContent || '').replace(/\s+/g, ' ').trim(), title: a.getAttribute('title') || '' }))"""
 
 
+# Script-action recorder. While a model script runs, every public Playwright call it makes outside
+# READ_ONLY_CALLS is listed in the run result's `script_calls` (clicks, hovers, typing, evaluate, screenshots,
+# request contexts, navigation incl. reloads). The receipt carries them as `script_actions`, so a grader can tell a
+# reread that only read from one that reloaded or re-clicked. Harness-owned reads suspend recording per greenlet.
+_EFFECT = __import__("threading").local()
+READ_ONLY_CALLS = frozenset("""
+locator get_by_role get_by_text get_by_label get_by_placeholder get_by_alt_text get_by_title get_by_test_id
+frame_locator content_frame owner nth first last filter and_ or_ all count inner_text inner_html text_content
+get_attribute input_value is_visible is_hidden is_enabled is_disabled is_checked is_editable bounding_box
+all_inner_texts all_text_contents wait_for wait_for_selector wait_for_timeout wait_for_load_state wait_for_url
+query_selector query_selector_all title content frames main_frame frame child_frames parent_frame name url
+is_detached is_closed viewport_size aria_snapshot cookies storage_state pages
+set_default_timeout set_default_navigation_timeout
+element_handle element_handles json_value as_element get_property get_properties scroll_into_view_if_needed
+""".split())
+# Read-only only on these classes (dispose on a Page or BrowserContext would not be).
+READ_ONLY_PAIRS = frozenset({"ElementHandle.wait_for_element_state", "ElementHandle.dispose", "JSHandle.dispose",
+                             "ElementHandle.owner_frame", "Locator.describe", "Locator.within"})
+# Route is not patched: the harness's own request routing calls route.fallback/continue_ during every run; a script
+# that installs a route is already recorded through Page.route / BrowserContext.route.
+_PATCHED_CLASSES = ("Page", "Frame", "Locator", "FrameLocator", "ElementHandle", "JSHandle", "Keyboard", "Mouse",
+                    "Touchscreen", "BrowserContext", "APIRequestContext", "Worker", "Clock", "Tracing")
+
+
+def _greenlet_key():
+    """Playwright's sync API runs event handlers in their own greenlets on the script's thread, interleaved with the
+    script whenever either waits on the browser, so suspension is tracked per greenlet, never per thread."""
+    try:
+        import greenlet
+        return id(greenlet.getcurrent())
+    except Exception:  # noqa: BLE001
+        return 0
+
+
+class _effect_suspended:
+    def __enter__(self):
+        susp = _EFFECT.__dict__.setdefault("susp", {})
+        self.key = _greenlet_key()
+        susp[self.key] = susp.get(self.key, 0) + 1
+
+    def __exit__(self, *exc):
+        susp = _EFFECT.__dict__.setdefault("susp", {})
+        left = susp.get(self.key, 1) - 1
+        if left > 0:
+            susp[self.key] = left
+        else:
+            susp.pop(self.key, None)
+        return False
+
+
+def _note_call(cls_name, name):
+    rec = getattr(_EFFECT, "rec", None)
+    if rec is None or name in READ_ONLY_CALLS or _EFFECT.__dict__.get("susp", {}).get(_greenlet_key()):
+        return
+    call = f"{cls_name}.{name}"
+    if call in READ_ONLY_PAIRS:
+        return
+    if call not in rec and len(rec) < 40:
+        rec.append(call)
+
+
+def _install_call_recorder():
+    if getattr(_install_call_recorder, "done", False):
+        return
+    try:
+        import functools
+        import inspect
+        from playwright import sync_api
+    except Exception:  # noqa: BLE001
+        return
+    for cls_name in _PATCHED_CLASSES:
+        cls = getattr(sync_api, cls_name, None)
+        if cls is None:
+            continue
+        for name, fn in list(vars(cls).items()):
+            if name.startswith("_") or not inspect.isfunction(fn):
+                continue
+
+            def wrap(fn=fn, name=name, cls_name=cls_name):
+                @functools.wraps(fn)
+                def inner(self, *args, **kwargs):
+                    _note_call(cls_name, name)
+                    return fn(self, *args, **kwargs)
+                return inner
+            setattr(cls, name, wrap())
+    _install_call_recorder.done = True
+
+
+def _trusted_read(fn):
+    """Harness read helpers run fixed read-only JS: their internal evaluate is not the script acting."""
+    import functools
+
+    @functools.wraps(fn)
+    def inner(*args, **kwargs):
+        with _effect_suspended():
+            return fn(*args, **kwargs)
+    return inner
+
+
 def ev(page, js, arg=None):
     """page.evaluate that survives a navigation in flight (SPAs, submit redirects): settle, then retry once."""
     for attempt in range(3):
@@ -82,6 +181,7 @@ def goto(page, url):
         page.goto(url, wait_until="domcontentloaded", timeout=30000)
 
 
+@_trusted_read
 def expect_page(page, regexes, label, base_host=None):
     """Fail loudly (PAGE_MISMATCH) if navigation landed on a page the map doesn't expect: a staleness signal."""
     path = urllib.parse.urlparse(page.url)
@@ -93,6 +193,7 @@ def expect_page(page, regexes, label, base_host=None):
         raise RuntimeError(f"PAGE_MISMATCH: expected {label}, got {page.url}")
 
 
+@_trusted_read
 def read_field(page, selector, attr="text"):
     v = ev(page, READ_JS, [selector, attr, None])
     if v is None:
@@ -100,6 +201,7 @@ def read_field(page, selector, attr="text"):
     return v
 
 
+@_trusted_read
 def read_list(page, item_selector, fields, limit=100):
     items = ev(page, LIST_JS, [item_selector, fields, limit])
     if not items:
@@ -107,6 +209,7 @@ def read_list(page, item_selector, fields, limit=100):
     return items
 
 
+@_trusted_read
 def read_kv(page, selector, key=None):
     kv = ev(page, KV_JS, [selector])
     if kv is None:
@@ -155,6 +258,7 @@ def follow(page, link_sel, match, match_by="text", next_sel=None, max_pages=25):
 
 
 def http_json(url, items_path=None, fields=None):
+    _note_call("rt", "http_json")  # a network request
     """No-browser tier: call the JSON endpoint the map found under the page."""
     # Non-browser requests identify themselves honestly (no browser UA); add contact info via ATLAS_CONTACT.
     contact = __import__("os").environ.get("ATLAS_CONTACT", "")
@@ -239,6 +343,7 @@ FIND_JS = r"""([phrase, scope]) => {
 }"""
 
 
+@_trusted_read
 def find_text(page, phrase):
     """Smallest block (table row, list item, definition, paragraph...) containing `phrase`. Returns the best one."""
     hits = ev(page, FIND_JS, [str(phrase), None])
@@ -247,6 +352,7 @@ def find_text(page, phrase):
     return hits[0]
 
 
+@_trusted_read
 def page_title(page):
     h = ev(page, "() => { const h = document.querySelector('h1'); return h ? (h.innerText || '').trim() : ''; }")
     return h or page.title()
@@ -627,6 +733,7 @@ def _sniff(head, ext, ctype):
 
 
 def download_file(page, link, max_bytes=None):
+    _note_call("rt", "download_file")  # a network request
     """Download the document a link ON THE CURRENT PAGE points to (an <a href>, e.g. a PDF on an assets/CDN host).
     GET only; public http(s) hosts only (every redirect hop is checked); at most 25 MB; into a per-run sandbox
     directory that Atlas deletes after the run. Returns metadata read from the bytes and headers:
@@ -723,15 +830,96 @@ ANSWER_AROUND_JS = r"""(ans) => {
 
 PAGE_TEXT_JS = r"""() => {
   const root = document.querySelector("main") || document.body;
-  const raw = root ? (root.innerText || root.textContent || "") : "";
-  const all = document.body ? (document.body.innerText || document.body.textContent || "") : "";
+  const clean = (s) => (s || "").replace(/\s+/g, " ").trim();
+  const vis = (el) => {
+    const r = el.getBoundingClientRect();
+    const cs = getComputedStyle(el);
+    return r.width > 0 && r.height > 0 && cs.visibility !== "hidden" && cs.display !== "none" && cs.contentVisibility !== "hidden";
+  };
+  const cvAuto = [];
+  for (const el of document.querySelectorAll("*")) {
+    if (getComputedStyle(el).contentVisibility === "auto") {
+      cvAuto.push([el, el.hasAttribute("style"), el.getAttribute("style")]);
+      el.style.setProperty("content-visibility", "visible", "important");
+    }
+  }
+  let raw = "", all = "", headings = [];
+  try {
+    raw = root ? (root.innerText || "") : "";
+    all = document.body ? (document.body.innerText || "") : "";
+    headings = Array.from(document.querySelectorAll("h1, h2, h3, h4, h5, h6"))
+      .filter(vis)
+      .slice(0, 400)
+      .map((node) => clean(node.innerText || "").slice(0, 160))
+      .filter(Boolean);
+  } finally {
+    for (const [el, hadAttr, prevAttr] of cvAuto) {
+      if (hadAttr) {
+        el.setAttribute("style", prevAttr || "");
+      } else {
+        el.removeAttribute("style");
+      }
+    }
+  }
+  const inputs = [];
+  for (const el of (root || document).querySelectorAll("input, textarea, select")) {
+    if (inputs.length >= 40) break;
+    const type = (el.getAttribute("type") || "").toLowerCase();
+    const ac = (el.getAttribute("autocomplete") || "").toLowerCase();
+    if (type === "password" || type === "hidden" || ac.includes("password") || !vis(el)) continue;
+    const val = el.tagName === "SELECT"
+      ? clean((el.options && el.selectedIndex >= 0 && el.options[el.selectedIndex].text) || el.value || "")
+      : clean(typeof el.value === "string" ? el.value : "");
+    if (!val) continue;
+    let label = clean(el.getAttribute("aria-label") || el.getAttribute("placeholder") || el.getAttribute("name") || "");
+    if (!label && el.id) {
+      const lbl = document.querySelector(`label[for="${CSS.escape(el.id)}"]`);
+      if (lbl) label = clean(lbl.innerText || lbl.textContent || "");
+    }
+    if (!label) {
+      const wrap = el.closest("label");
+      if (wrap) label = clean(wrap.innerText || wrap.textContent || "");
+    }
+    inputs.push([label.slice(0, 80) || el.tagName.toLowerCase(), val.slice(0, 200)]);
+  }
   return {
     text: raw.slice(0, 200000),
     all_text: all.slice(0, 200000),
-    headings: Array.from(document.querySelectorAll("h1, h2, h3, h4, h5, h6")).slice(0, 400).map((node) => {
-      return (node.innerText || node.textContent || "").replace(/\s+/g, " ").trim().slice(0, 160);
-    }).filter(Boolean)
+    headings,
+    inputs
   };
+}"""
+
+
+MUTATION_STATE_JS = r"""() => {
+  const root = document.querySelector("main") || document.body;
+  const clean = (s) => (s || "").replace(/\s+/g, " ").trim();
+  const vis = (el) => {
+    const cs = getComputedStyle(el);
+    if (cs.display === "none" || cs.visibility === "hidden") return false;
+    const r = el.getBoundingClientRect();
+    return r.width > 0 && r.height > 0;
+  };
+  const text = clean(root ? (root.innerText || root.textContent || "") : "").slice(0, 20000);
+  const sel = "button, input, select, textarea, [role=button], [role=switch], [role=tab], [role=checkbox], [role=radio]";
+  const controls = Array.from(document.querySelectorAll(sel))
+    .filter((el) => (el.getAttribute("type") || "").toLowerCase() !== "hidden" && vis(el))
+    .slice(0, 300)
+    .map((el, index) => [
+      index,
+      el.tagName.toLowerCase(),
+      el.getAttribute("type") || "",
+      clean(el.innerText || el.textContent || "").slice(0, 120),
+      el.getAttribute("aria-label") || "",
+      el.getAttribute("aria-expanded") || "",
+      el.getAttribute("aria-pressed") || "",
+      el.getAttribute("aria-checked") || "",
+      el.getAttribute("aria-selected") || "",
+      !!el.disabled,
+      !!el.checked,
+      typeof el.value === "string" ? el.value.slice(0, 200) : ""
+    ]);
+  return {text, controls};
 }"""
 
 
@@ -1133,7 +1321,7 @@ def _compute_operation(op, entries, *, unit="", precision=2):
     re-check; scripts reach it only through computed_answer(), which writes the runtime-owned audit record."""
     from fractions import Fraction
     op = {"mean": "avg"}.get(str(op or "").strip().lower(), str(op or "").strip().lower())
-    if op not in {"count", "sum", "avg", "min", "max", "diff", "compare"}:
+    if op not in {"count", "sum", "avg", "min", "max", "argmin", "argmax", "diff", "compare"}:
         raise ValueError(f"COMPUTATION_OP_INVALID: {op!r}")
     if not isinstance(unit, str) or unit.strip() not in UNIT_ALLOWLIST:
         raise ValueError("COMPUTATION_UNIT_INVALID")
@@ -1162,10 +1350,16 @@ def _compute_operation(op, entries, *, unit="", precision=2):
         raw = _decimal_text(mean)
         value = _format_decimal(mean, precision)
         return _with_unit(value, unit), raw
-    if op in ("min", "max"):
-        pos = (min if op == "min" else max)(range(len(items)), key=lambda i: (nums[i], -i if op == "max" else i))
+    if op in ("min", "max", "argmin", "argmax"):
+        minimizing = op in ("min", "argmin")
+        pos = (min if minimizing else max)(range(len(items)),
+                                           key=lambda i: (nums[i], i if minimizing else -i))
         item = items[pos]
         raw = _decimal_text(nums[pos])
+        if op in ("argmin", "argmax"):
+            if item.get("label_verified") is not True:
+                raise ValueError("COMPUTATION_LABEL_UNVERIFIED")
+            return item["label"], {"label": item["label"], "value": raw}
         value = _format_decimal(nums[pos], precision)
         value_text = _with_unit(value, unit)
         default = f"{item['label']}: {value_text}" if item.get("label_verified") is True else value_text
@@ -1241,32 +1435,70 @@ COMMIT_GUARD_JS = r"""(() => {
 })();"""
 
 
-def run_in_browser(browser, run):
+def run_in_browser(browser, run, session_ctx=None, session_page=None, keep_open=False):
     """One task in a fresh context of an open browser (used by main() and by the warm worker, atlas/worker.py)."""
     env = __import__("os").environ
     out = {"answer": None, "error": None, "final_url": None}
-    ss = env.get("ATLAS_STORAGE_STATE")  # signed-in runs: cookies from a temp file
-    ctx = browser.new_context(user_agent=UA, **({"storage_state": ss} if ss else {}))
+    persistent = session_ctx is not None and session_page is not None
+    page = session_page if persistent else None
+    if (str(env.get("ATLAS_EFFECT_CLASS") or "").strip().casefold() == "external_commit"
+            and env.get("ATLAS_COMMIT_APPROVED") != "1"):
+        out["error"] = "COMMIT_BLOCKED: external_commit requires explicit approval"
+        out["session_alive"] = bool(persistent and keep_open and page is not None and not page.is_closed())
+        return out
+    if persistent:
+        ctx = session_ctx
+    else:
+        ss = env.get("ATLAS_STORAGE_STATE")  # signed-in runs: cookies from a temp file
+        ctx = browser.new_context(user_agent=UA, **({"storage_state": ss} if ss else {}))
+    blocked = []
+    nav_listener = req_listener = None
     try:
-        if env.get("ATLAS_BLOCK_MEDIA", "1") == "1":  # on: replay_bench 20 Nov, 74/74 same answers
-            ctx.route("**/*", lambda route: route.abort() if route.request.resource_type in BLOCK_TYPES
-                      else route.fallback())
+        ctx._atlas_block_media = env.get("ATLAS_BLOCK_MEDIA", "1") == "1"
+        if ctx._atlas_block_media and not getattr(ctx, "_atlas_media_route_installed", False):
+            media_context_ref = __import__("weakref").ref(ctx)
+
+            def _media(route):
+                context = media_context_ref()
+                block = getattr(context, "_atlas_block_media", True) if context is not None else True
+                if block and route.request.resource_type in BLOCK_TYPES:
+                    return route.abort()
+                return route.fallback()
+            ctx.route("**/*", _media)  # on: replay_bench 20 Nov, 74/74 same answers
+            ctx._atlas_media_route_installed = True
         sim = [tuple(x.split("=", 1)) for x in env.get("ATLAS_SIMULATE", "").split(";") if "=" in x]
-        if sim:  # simulated redesign (demo only): rename class/id tokens in HTML documents
+        ctx._atlas_simulate = sim
+        if sim and not getattr(ctx, "_atlas_simulate_route_installed", False):
+            sim_context_ref = __import__("weakref").ref(ctx)
+
             def _h(route):
-                if route.request.resource_type != "document":
+                # simulated redesign (demo only): rename class/id tokens in HTML documents
+                context = sim_context_ref()
+                sim_now = getattr(context, "_atlas_simulate", []) if context is not None else []
+                if not sim_now or route.request.resource_type != "document":
                     return route.fallback()
                 resp = route.fetch()
                 body = resp.text()
-                for a, b in sim:
+                for a, b in sim_now:
                     body = re.sub(r"(?<=[\s\"'.#-])" + re.escape(a) + r"(?=[\s\"'])", b, body)
                 route.fulfill(response=resp, body=body)
             ctx.route("**/*", _h)
-        blocked = []
+            ctx._atlas_simulate_route_installed = True
         if env.get("ATLAS_COMMIT_GUARD", "1") == "1":
-            ctx.expose_function("__atlasCommitBlocked", lambda t: blocked.append(str(t)[:120]))
-            ctx.add_init_script(COMMIT_GUARD_JS)
-        page = ctx.new_page()
+            if not getattr(ctx, "_atlas_commit_guard_installed", False):
+                context_ref = __import__("weakref").ref(ctx)
+
+                def _commit_blocked(t):
+                    context = context_ref()
+                    sink = getattr(context, "_atlas_blocked_sink", None) if context is not None else None
+                    if sink is not None:
+                        sink.append(str(t)[:120])
+                ctx.expose_function("__atlasCommitBlocked", _commit_blocked)
+                ctx.add_init_script(COMMIT_GUARD_JS)
+                ctx._atlas_commit_guard_installed = True
+            ctx._atlas_blocked_sink = blocked
+        if page is None:
+            page = ctx.new_page()
         visit = {"value": 0}  # main-frame navigation count: occurrence budgets are per page visit
 
         def _nav(frame):
@@ -1274,6 +1506,7 @@ def run_in_browser(browser, run):
                 visit["value"] += 1
 
         page.on("framenavigated", _nav)
+        nav_listener = _nav
         evidence_record, evidence_compute, evidence_finish = _make_evidence_runtime(page, visit)
         # Model-written clicks/fills/waits default to Playwright's 30 s; a missing element then holds the whole
         # shot for 30 s before the repair can start. Navigation keeps 30 s (slow sites load, they don't vanish).
@@ -1300,18 +1533,65 @@ def run_in_browser(browser, run):
             except Exception:  # noqa: BLE001
                 pass
         ctx.on("request", _req)
+        req_listener = _req
         _dl_finish()  # a fresh, empty download sandbox per run
         run_globals = getattr(run, "__globals__", globals())
         missing = object()
         old_record = run_globals.get("record_evidence", missing)
         old_compute = run_globals.get("computed_answer", missing)
-        run_globals["record_evidence"] = evidence_record
+        run_globals["record_evidence"] = _trusted_read(evidence_record)  # fixed read of a visible quote
         run_globals["computed_answer"] = evidence_compute
+
+        def _cookie_snapshot():
+            return {(c["name"], c.get("domain", ""), c.get("path", "")): c.get("value") for c in ctx.cookies()}
+
+        def _http_page():
+            return page.url.startswith(("http://", "https://"))
+
+        before_cookies = None
+        before_storage = {"local": None, "session": None}
+        before_url = before_text = before_controls = None
+        initial_captured = {"done": False}
+
+        def _capture_page_baseline():
+            with _effect_suspended():  # harness-owned read, not the script acting
+                _capture_page_baseline_inner()
+
+        def _capture_page_baseline_inner():
+            nonlocal before_url, before_text, before_controls
+            if initial_captured["done"] or not _http_page():
+                return
+            try:
+                before_storage["local"] = page.evaluate("() => Object.entries(localStorage)")
+                before_storage["session"] = page.evaluate("() => Object.entries(sessionStorage)")
+            except Exception:  # noqa: BLE001
+                pass
+            try:
+                before_state = page.evaluate(MUTATION_STATE_JS) or {}
+                before_url = page.url
+                before_text = before_state.get("text")
+                before_controls = before_state.get("controls")
+                initial_captured["done"] = True
+            except Exception:  # noqa: BLE001
+                pass
+
+        try:
+            before_cookies = _cookie_snapshot()
+        except Exception:  # noqa: BLE001
+            pass
+        _capture_page_baseline()
+        page.on("domcontentloaded", _capture_page_baseline)
+        _install_call_recorder()
+        script_calls = _EFFECT.rec = []
         try:
             out["answer"] = run(page)
         except Exception as e:  # noqa: BLE001
             out["error"] = f"{type(e).__name__}: {str(e)[:400]}"
         finally:
+            _EFFECT.rec = None
+            out["script_calls"] = list(script_calls)
+            with __import__("contextlib").suppress(Exception):
+                page.remove_listener("domcontentloaded", _capture_page_baseline)
             if old_record is missing:
                 run_globals.pop("record_evidence", None)
             else:
@@ -1320,6 +1600,60 @@ def run_in_browser(browser, run):
                 run_globals.pop("computed_answer", None)
             else:
                 run_globals["computed_answer"] = old_compute
+
+            mutations = []
+            after_cookies = None
+            try:
+                after_cookies = _cookie_snapshot()
+            except Exception:  # noqa: BLE001
+                pass
+            if before_cookies is not None and after_cookies is not None:
+                changed_names = sorted({key[0] for key in set(before_cookies) | set(after_cookies)
+                                        if before_cookies.get(key) != after_cookies.get(key)})
+                if changed_names:
+                    mutations.append({"kind": "cookie_change", "names": changed_names})
+
+            def _storage_map(entries):
+                try:
+                    return {str(k): v for k, v in entries}
+                except Exception:  # noqa: BLE001
+                    return {}
+
+            after_storage = {"local": None, "session": None}
+            try:
+                if _http_page():
+                    after_storage["local"] = page.evaluate("() => Object.entries(localStorage)")
+                    after_storage["session"] = page.evaluate("() => Object.entries(sessionStorage)")
+            except Exception:  # noqa: BLE001
+                pass
+            for storage_key, scope in (("local", "localStorage"), ("session", "sessionStorage")):
+                before_entries = before_storage.get(storage_key)
+                after_entries = after_storage.get(storage_key)
+                if before_entries is None or after_entries is None:
+                    continue
+                before_map = _storage_map(before_entries)
+                after_map = _storage_map(after_entries)
+                changed_keys = sorted(str(key) for key in set(before_map) | set(after_map)
+                                      if before_map.get(key) != after_map.get(key))
+                if changed_keys:
+                    mutations.append({"kind": "storage_change", "scope": scope, "keys": changed_keys})
+
+            after_url = after_text = after_controls = None
+            try:
+                if _http_page():
+                    after_state = page.evaluate(MUTATION_STATE_JS) or {}
+                    after_url = page.url
+                    after_text = after_state.get("text")
+                    after_controls = after_state.get("controls")
+            except Exception:  # noqa: BLE001
+                pass
+
+            effect = str(env.get("ATLAS_EFFECT_CLASS") or "").strip().casefold()
+            if (effect in ("session_write", "external_commit") and before_url and after_url == before_url
+                    and after_text is not None and (after_text != before_text or after_controls != before_controls)):
+                mutations.append({"kind": "dom_change", "url": page.url})
+            if mutations:
+                out["mutations"] = mutations
             dls = _dl_finish()
             if dls:
                 out["downloads"] = dls
@@ -1338,10 +1672,23 @@ def run_in_browser(browser, run):
             heads = NL.join(" ".join(h.split()) for h in d.get("headings") or [] if h.strip())
             body = d.get("text", "")
             out["final_text"] = ((heads + NL + body) if heads and body.strip() else (heads or body))[:200000]
+            if d.get("inputs"):
+                out["final_inputs"] = d["inputs"]
             # Long pages: the answer can sit past the 200,000-char read. Keep the body text around it for Atlas's own
             # grounding (full_text). Graders keep using final_text, so grading is unchanged.
             ans = out.get("answer")
-            vals = [str(v).strip() for v in (ans.values() if isinstance(ans, dict) else [ans]) if v is not None]
+            if isinstance(ans, dict):
+                raw_vals = list(ans.values())
+            elif isinstance(ans, list):
+                raw_vals = []
+                for rec in ans:
+                    if isinstance(rec, dict):
+                        raw_vals.extend(v for v in rec.values() if isinstance(v, str))
+                    elif isinstance(rec, str):
+                        raw_vals.append(rec)
+            else:
+                raw_vals = [ans]
+            vals = [str(v).strip() for v in raw_vals if v is not None]
 
             def fold(x):
                 return " ".join(x.split()).casefold()
@@ -1363,6 +1710,16 @@ def run_in_browser(browser, run):
             out["error"] = (f"COMMIT_BLOCKED: Atlas never confirms, books, pays or checks out; the click on "
                             f"{blocked[0]!r} was cancelled. Stop on the availability / cart / review page.")
     finally:
-        ctx.close()
+        if nav_listener is not None:
+            with __import__("contextlib").suppress(Exception):
+                page.remove_listener("framenavigated", nav_listener)
+        if req_listener is not None:
+            with __import__("contextlib").suppress(Exception):
+                ctx.remove_listener("request", req_listener)
+        if getattr(ctx, "_atlas_blocked_sink", None) is blocked:
+            ctx._atlas_blocked_sink = None
+        if not persistent or not keep_open:
+            ctx.close()
+    out["session_alive"] = bool(persistent and keep_open and page is not None and not page.is_closed())
     return out
 # --- end helpers ---

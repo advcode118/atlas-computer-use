@@ -1,0 +1,1652 @@
+[
+  {
+    "id": "av_hexo_source_dir_default",
+    "group": "atomic_first_visit",
+    "kind": "extract_value",
+    "site": "hexo.io",
+    "start_url": "https://hexo.io/docs/configuration",
+    "task": "In the Hexo Directory settings table, what default is shown for source_dir? Return only the value.",
+    "effect_class": "read_only",
+    "truth": {
+      "accept": [
+        "source"
+      ],
+      "max_chars": 6
+    },
+    "verification": {
+      "verified_at": "2026-11-29",
+      "method": "live HTTP GET plus read-only Playwright DOM inspection; no LLM or paid API call",
+      "http_status": 200,
+      "robots": "task path allowed by robots.txt or no robots.txt is published; no Crawl-delay over 3s observed",
+      "notes": "The live Hexo Directory table shows source_dir default source and public_dir default public."
+    }
+  },
+  {
+    "id": "av_typesense_name_required",
+    "group": "atomic_first_visit",
+    "kind": "extract_value",
+    "site": "typesense.org",
+    "start_url": "https://typesense.org/docs/30.1/api/collections.html",
+    "task": "In the Typesense create-collection parameters table, what Required value is shown for name? Return only the value.",
+    "effect_class": "read_only",
+    "truth": {
+      "accept": [
+        "yes"
+      ],
+      "max_chars": 3
+    },
+    "verification": {
+      "verified_at": "2026-11-29",
+      "method": "live HTTP GET plus read-only Playwright DOM inspection; no LLM or paid API call",
+      "http_status": 200,
+      "robots": "task path allowed by robots.txt or no robots.txt is published; no Crawl-delay over 3s observed",
+      "notes": "The live Typesense create-collection table shows name required yes and token_separators required no."
+    }
+  },
+  {
+    "id": "av_asciidoc_attribute_undefined_values",
+    "group": "atomic_first_visit",
+    "kind": "extract_value",
+    "site": "docs.asciidoctor.org",
+    "start_url": "https://docs.asciidoctor.org/asciidoc/latest/attributes/document-attributes-ref/",
+    "task": "In the Asciidoctor behavior attributes table, what Allowable Values text is shown for attribute-undefined? Return only that text.",
+    "effect_class": "read_only",
+    "truth": {
+      "accept": [
+        "drop drop-line"
+      ],
+      "max_chars": 14
+    },
+    "verification": {
+      "verified_at": "2026-11-29",
+      "method": "live HTTP GET plus read-only Playwright DOM inspection; no LLM or paid API call",
+      "http_status": 200,
+      "robots": "task path allowed by robots.txt or no robots.txt is published; no Crawl-delay over 3s observed",
+      "notes": "The live Asciidoctor behavior attributes table shows those allowable values."
+    }
+  },
+  {
+    "id": "av_cockroach_epoch_lifo_enabled_default",
+    "group": "atomic_first_visit",
+    "kind": "extract_value",
+    "site": "docs.cockroachlabs.com",
+    "start_url": "https://docs.cockroachlabs.com/docs/stable/cluster-settings",
+    "task": "In the CockroachDB cluster settings table, what default is shown for admission.epoch_lifo.enabled? Return only the value.",
+    "effect_class": "read_only",
+    "truth": {
+      "accept": [
+        "false"
+      ],
+      "max_chars": 5
+    },
+    "verification": {
+      "verified_at": "2026-11-29",
+      "method": "live HTTP GET plus read-only Playwright DOM inspection; no LLM or paid API call",
+      "http_status": 200,
+      "robots": "task path allowed by robots.txt or no robots.txt is published; no Crawl-delay over 3s observed",
+      "notes": "The live CockroachDB cluster settings table shows those defaults."
+    }
+  },
+  {
+    "id": "av_primevue_step_default",
+    "group": "atomic_first_visit",
+    "kind": "extract_value",
+    "site": "primevue.dev",
+    "start_url": "https://primevue.dev/inputnumber/",
+    "task": "In the PrimeVue InputNumber props table, what default is shown for step? Return only the value.",
+    "effect_class": "read_only",
+    "truth": {
+      "accept": [
+        "1"
+      ],
+      "max_chars": 1
+    },
+    "verification": {
+      "verified_at": "2026-11-29",
+      "method": "live HTTP GET plus read-only Playwright DOM inspection; no LLM or paid API call",
+      "http_status": 200,
+      "robots": "task path allowed by robots.txt or no robots.txt is published; no Crawl-delay over 3s observed",
+      "notes": "The live PrimeVue InputNumber props table shows step default 1 and showButtons default false."
+    }
+  },
+  {
+    "id": "av_spectrum_hidestepper_default",
+    "group": "atomic_first_visit",
+    "kind": "extract_value",
+    "site": "react-spectrum.adobe.com",
+    "start_url": "https://react-spectrum.adobe.com/NumberField",
+    "task": "In the React Spectrum NumberField props table, what default is shown for hideStepper? Return only the value.",
+    "effect_class": "read_only",
+    "truth": {
+      "accept": [
+        "false"
+      ],
+      "max_chars": 5
+    },
+    "verification": {
+      "verified_at": "2026-11-29",
+      "method": "live HTTP GET plus read-only Playwright DOM inspection; no LLM or paid API call",
+      "http_status": 200,
+      "robots": "task path allowed by robots.txt or no robots.txt is published; no Crawl-delay over 3s observed",
+      "notes": "The live React Spectrum NumberField props table shows hideStepper default false and size default 'M'."
+    }
+  },
+  {
+    "id": "av_fakeapi_books_get_by_id_path",
+    "group": "atomic_first_visit",
+    "kind": "extract_value",
+    "site": "fakerestapi.azurewebsites.net",
+    "start_url": "https://fakerestapi.azurewebsites.net/index.html",
+    "task": "In the FakeRESTApi Swagger Books operation list, what path is shown for the GET operation with an id parameter? Return only the path.",
+    "effect_class": "read_only",
+    "truth": {
+      "accept": [
+        "/api/v1/Books/{id}"
+      ],
+      "max_chars": 18
+    },
+    "verification": {
+      "verified_at": "2026-11-29",
+      "method": "live HTTP GET plus read-only Playwright DOM inspection; no LLM or paid API call",
+      "http_status": 200,
+      "robots": "task path allowed by robots.txt or no robots.txt is published; no Crawl-delay over 3s observed",
+      "notes": "The live Swagger operation lists show those GET-by-id paths."
+    }
+  },
+  {
+    "id": "av_etcd_heartbeat_interval_default",
+    "group": "atomic_first_visit",
+    "kind": "extract_value",
+    "site": "etcd.io",
+    "start_url": "https://etcd.io/docs/latest/op-guide/configuration/",
+    "task": "In the etcd member configuration reference, what default numeric value is shown for --heartbeat-interval? Return only the number; surrounding single quotes are optional.",
+    "effect_class": "read_only",
+    "truth": {
+      "accept": [
+        "100",
+        "'100'"
+      ],
+      "max_chars": 5
+    },
+    "verification": {
+      "verified_at": "2026-11-29",
+      "method": "live HTTP GET plus read-only Playwright DOM inspection; no LLM or paid API call",
+      "http_status": 200,
+      "robots": "task path allowed by robots.txt or no robots.txt is published; no Crawl-delay over 3s observed",
+      "notes": "The live etcd member configuration shows heartbeat interval 100 and election timeout 1000 in single quotes."
+    }
+  },
+  {
+    "id": "av_swc_parser_syntax_default",
+    "group": "atomic_first_visit",
+    "kind": "extract_value",
+    "site": "swc.rs",
+    "start_url": "https://swc.rs/docs/configuration/swcrc",
+    "task": "In the default SWC .swcrc reference, what value is shown for jsc.parser.syntax? Return only the value; surrounding double quotes are optional.",
+    "effect_class": "read_only",
+    "truth": {
+      "accept": [
+        "ecmascript",
+        "\"ecmascript\""
+      ],
+      "max_chars": 12
+    },
+    "verification": {
+      "verified_at": "2026-11-29",
+      "method": "live HTTP GET plus read-only Playwright DOM inspection; no LLM or paid API call",
+      "http_status": 200,
+      "robots": "task path allowed by robots.txt or no robots.txt is published; no Crawl-delay over 3s observed",
+      "notes": "The live default .swcrc reference shows those values in double quotes."
+    }
+  },
+  {
+    "id": "av_zola_output_dir_default",
+    "group": "atomic_first_visit",
+    "kind": "extract_value",
+    "site": "www.getzola.org",
+    "start_url": "https://www.getzola.org/documentation/getting-started/configuration/",
+    "task": "In the Zola configuration reference, what value is shown for output_dir? Return only the value; surrounding double quotes are optional.",
+    "effect_class": "read_only",
+    "truth": {
+      "accept": [
+        "public",
+        "\"public\""
+      ],
+      "max_chars": 8
+    },
+    "verification": {
+      "verified_at": "2026-11-29",
+      "method": "live HTTP GET plus read-only Playwright DOM inspection; no LLM or paid API call",
+      "http_status": 200,
+      "robots": "task path allowed by robots.txt or no robots.txt is published; no Crawl-delay over 3s observed",
+      "notes": "The live Zola configuration reference shows those values in double quotes."
+    }
+  },
+  {
+    "id": "av_webpack_eval_quality",
+    "group": "atomic_first_visit",
+    "kind": "extract_value",
+    "site": "webpack.js.org",
+    "start_url": "https://webpack.js.org/configuration/devtool/",
+    "task": "In the webpack devtool table, what quality is listed for eval? Return only the quality text.",
+    "effect_class": "read_only",
+    "truth": {
+      "accept": [
+        "generated"
+      ],
+      "max_chars": 9
+    },
+    "verification": {
+      "verified_at": "2026-11-29",
+      "method": "live HTTP GET plus read-only Playwright DOM inspection; no LLM or paid API call",
+      "http_status": 200,
+      "robots": "task path allowed by robots.txt or no robots.txt is published; no Crawl-delay over 3s observed",
+      "notes": "The live webpack devtool table shows eval quality generated and source-map quality original."
+    }
+  },
+  {
+    "id": "av_hugo_timeout_default",
+    "group": "atomic_first_visit",
+    "kind": "extract_value",
+    "site": "gohugo.io",
+    "start_url": "https://gohugo.io/configuration/all/",
+    "task": "In the Hugo all-settings reference, what default is documented for timeout? Return only the value.",
+    "effect_class": "read_only",
+    "truth": {
+      "accept": [
+        "60s"
+      ],
+      "max_chars": 3
+    },
+    "verification": {
+      "verified_at": "2026-11-29",
+      "method": "live HTTP GET plus read-only Playwright DOM inspection; no LLM or paid API call",
+      "http_status": 200,
+      "robots": "task path allowed by robots.txt or no robots.txt is published; no Crawl-delay over 3s observed",
+      "notes": "The live Hugo all-settings reference shows timeout default 60s and summaryLength default 70."
+    }
+  },
+  {
+    "id": "av_mkdocs_docs_dir_default",
+    "group": "atomic_first_visit",
+    "kind": "extract_value",
+    "site": "www.mkdocs.org",
+    "start_url": "https://www.mkdocs.org/user-guide/configuration/",
+    "task": "In the MkDocs configuration reference, what default is shown for docs_dir? Return only the directory; surrounding single quotes are optional.",
+    "effect_class": "read_only",
+    "truth": {
+      "accept": [
+        "docs",
+        "'docs'"
+      ],
+      "max_chars": 6
+    },
+    "verification": {
+      "verified_at": "2026-11-29",
+      "method": "live HTTP GET plus read-only Playwright DOM inspection; no LLM or paid API call",
+      "http_status": 200,
+      "robots": "task path allowed by robots.txt or no robots.txt is published; no Crawl-delay over 3s observed",
+      "notes": "The live MkDocs configuration reference shows those defaults in single quotes."
+    }
+  },
+  {
+    "id": "av_pelican_output_path_default",
+    "group": "atomic_first_visit",
+    "kind": "extract_value",
+    "site": "docs.getpelican.com",
+    "start_url": "https://docs.getpelican.com/en/latest/settings.html",
+    "task": "In the Pelican settings reference, what default is documented for OUTPUT_PATH? Return only the value; surrounding double quotes are optional.",
+    "effect_class": "read_only",
+    "truth": {
+      "accept": [
+        "output",
+        "\"output\""
+      ],
+      "max_chars": 8
+    },
+    "verification": {
+      "verified_at": "2026-11-29",
+      "method": "live HTTP GET plus read-only Playwright DOM inspection; no LLM or paid API call",
+      "http_status": 200,
+      "robots": "task path allowed by robots.txt or no robots.txt is published; no Crawl-delay over 3s observed",
+      "notes": "The live Pelican settings reference shows OUTPUT_PATH default output and DELETE_OUTPUT_DIRECTORY default False."
+    }
+  },
+  {
+    "id": "av_composer_type_default",
+    "group": "atomic_first_visit",
+    "kind": "extract_value",
+    "site": "getcomposer.org",
+    "start_url": "https://getcomposer.org/doc/04-schema.md",
+    "task": "In the composer.json schema reference, what default package type is documented for type? Return only the value.",
+    "effect_class": "read_only",
+    "truth": {
+      "accept": [
+        "library"
+      ],
+      "max_chars": 7
+    },
+    "verification": {
+      "verified_at": "2026-11-29",
+      "method": "live HTTP GET plus read-only Playwright DOM inspection; no LLM or paid API call",
+      "http_status": 200,
+      "robots": "task path allowed by robots.txt or no robots.txt is published; no Crawl-delay over 3s observed",
+      "notes": "The live composer.json schema says type defaults to library and minimum-stability defaults to stable."
+    }
+  },
+  {
+    "id": "av_records_hexo_directory_defaults",
+    "group": "atomic_first_visit",
+    "kind": "extract_records",
+    "site": "hexo.io",
+    "start_url": "https://hexo.io/docs/configuration",
+    "task": "From the Hexo Directory settings table, return a JSON list of exactly eight records, one for each table row. Each record must have exactly the fields setting, description, and default, copying the table values as strings.",
+    "effect_class": "read_only",
+    "truth": {
+      "fields": [
+        "setting",
+        "description",
+        "default"
+      ],
+      "min_items": 8,
+      "max_items": 8,
+      "strict_fields": true,
+      "exact_count": 8,
+      "must_contain": [
+        {
+          "setting": "source_dir",
+          "description": "Source folder. Where your content is stored",
+          "default": "source"
+        },
+        {
+          "setting": "public_dir",
+          "description": "Public folder. Where the static site will be generated",
+          "default": "public"
+        },
+        {
+          "setting": "tag_dir",
+          "description": "Tag directory",
+          "default": "tags"
+        },
+        {
+          "setting": "archive_dir",
+          "description": "Archive directory",
+          "default": "archives"
+        },
+        {
+          "setting": "category_dir",
+          "description": "Category directory",
+          "default": "categories"
+        },
+        {
+          "setting": "code_dir",
+          "description": "Include code directory (subdirectory of source_dir)",
+          "default": "downloads/code"
+        },
+        {
+          "setting": "i18n_dir",
+          "description": "i18n directory",
+          "default": ":lang"
+        },
+        {
+          "setting": "skip_render",
+          "description": "Paths that will be copied to public raw, without being rendered. You can use glob expressions for path matching.",
+          "default": ""
+        }
+      ]
+    },
+    "output_schema": {
+      "fields": [
+        "setting",
+        "description",
+        "default"
+      ],
+      "min_items": 8,
+      "max_items": 8,
+      "strict_fields": true
+    },
+    "verification": {
+      "verified_at": "2026-11-29",
+      "method": "live HTTP GET plus read-only Playwright DOM inspection; no LLM or paid API call",
+      "http_status": 200,
+      "robots": "task path allowed by robots.txt or no robots.txt is published; no Crawl-delay over 3s observed",
+      "notes": "All eight live Hexo Directory rows were parsed row-by-row in Chromium."
+    }
+  },
+  {
+    "id": "av_records_typesense_field_types",
+    "group": "atomic_first_visit",
+    "kind": "extract_records",
+    "site": "typesense.org",
+    "start_url": "https://typesense.org/docs/30.1/api/collections.html",
+    "task": "From the Typesense field types table, return a JSON list of exactly eighteen records, one for each table row. Each record must have exactly the fields type and description, copying the table values as strings.",
+    "effect_class": "read_only",
+    "truth": {
+      "fields": [
+        "type",
+        "description"
+      ],
+      "min_items": 18,
+      "max_items": 18,
+      "strict_fields": true,
+      "exact_count": 18,
+      "must_contain": [
+        {
+          "type": "string",
+          "description": "String values"
+        },
+        {
+          "type": "string[]",
+          "description": "Array of strings"
+        },
+        {
+          "type": "int32",
+          "description": "Integer values up to 2,147,483,647"
+        },
+        {
+          "type": "int32[]",
+          "description": "Array of int32"
+        },
+        {
+          "type": "int64",
+          "description": "Integer values larger than 2,147,483,647"
+        },
+        {
+          "type": "int64[]",
+          "description": "Array of int64"
+        },
+        {
+          "type": "float",
+          "description": "Floating point / decimal numbers"
+        },
+        {
+          "type": "float[]",
+          "description": "Array of floating point / decimal numbers"
+        },
+        {
+          "type": "bool",
+          "description": "true or false"
+        },
+        {
+          "type": "bool[]",
+          "description": "Array of booleans"
+        },
+        {
+          "type": "geopoint",
+          "description": "Latitude and longitude specified as [lat, lng]. Read more here."
+        },
+        {
+          "type": "geopoint[]",
+          "description": "Arrays of Latitude and longitude specified as [[lat1, lng1], [lat2, lng2]]. Read more here."
+        },
+        {
+          "type": "geopolygon",
+          "description": "Geographic polygon defined by an array of coordinates specified as [lat1, lng1, lat2, lng2, ...]. Latitude/longitude pairs must be in counter-clockwise (CCW) or clockwise (CW) order. Read more here."
+        },
+        {
+          "type": "object",
+          "description": "Nested objects. Read more here."
+        },
+        {
+          "type": "object[]",
+          "description": "Arrays of nested objects. Read more here."
+        },
+        {
+          "type": "string*",
+          "description": "Special type that automatically converts values to a string or string[]."
+        },
+        {
+          "type": "image",
+          "description": "Special type that is used to indicate a base64 encoded string of an image used for Image search."
+        },
+        {
+          "type": "auto",
+          "description": "Special type that automatically attempts to infer the data type based on the documents added to the collection. See automatic schema detection."
+        }
+      ]
+    },
+    "output_schema": {
+      "fields": [
+        "type",
+        "description"
+      ],
+      "min_items": 18,
+      "max_items": 18,
+      "strict_fields": true
+    },
+    "verification": {
+      "verified_at": "2026-11-29",
+      "method": "live HTTP GET plus read-only Playwright DOM inspection; no LLM or paid API call",
+      "http_status": 200,
+      "robots": "task path allowed by robots.txt or no robots.txt is published; no Crawl-delay over 3s observed",
+      "notes": "All eighteen live Typesense field-type rows were parsed row-by-row in Chromium."
+    }
+  },
+  {
+    "id": "av_records_asciidoc_behavior_attributes",
+    "group": "atomic_first_visit",
+    "kind": "extract_records",
+    "site": "docs.asciidoctor.org",
+    "start_url": "https://docs.asciidoctor.org/asciidoc/latest/attributes/document-attributes-ref/",
+    "task": "From the Asciidoctor behavior attributes table, return a JSON list of exactly six records, one for each table row. Each record must have exactly the fields name, allowable_values, set_by_default, header_only, and notes, copying the table values as strings.",
+    "effect_class": "read_only",
+    "truth": {
+      "fields": [
+        "name",
+        "allowable_values",
+        "set_by_default",
+        "header_only",
+        "notes"
+      ],
+      "min_items": 6,
+      "max_items": 6,
+      "strict_fields": true,
+      "exact_count": 6,
+      "must_contain": [
+        {
+          "name": "attribute-missing",
+          "allowable_values": "drop drop-line skip warn",
+          "set_by_default": "Yes",
+          "header_only": "No",
+          "notes": "Controls how missing attribute references are handled."
+        },
+        {
+          "name": "attribute-undefined",
+          "allowable_values": "drop drop-line",
+          "set_by_default": "Yes",
+          "header_only": "No",
+          "notes": "Controls how attribute unassignments are handled."
+        },
+        {
+          "name": "compat-mode",
+          "allowable_values": "empty",
+          "set_by_default": "No",
+          "header_only": "Yes",
+          "notes": "Controls when the legacy parsing mode is used to parse the document. Implicitly set when doctitle uses setext style."
+        },
+        {
+          "name": "experimental",
+          "allowable_values": "empty",
+          "set_by_default": "No",
+          "header_only": "Yes",
+          "notes": "Enables Button and Menu UI Macros and the Keyboard Macro."
+        },
+        {
+          "name": "reproducible",
+          "allowable_values": "empty",
+          "set_by_default": "No",
+          "header_only": "Yes",
+          "notes": "Prevents last-updated date from being added to HTML footer or DocBook info element. Useful for storing the output in a source code control system as it prevents spurious changes every time you convert the document. Alternately, you can use the SOURCE_DATE_EPOCH environment variable, which sets the epoch of all source documents and the local datetime to a fixed value."
+        },
+        {
+          "name": "skip-front-matter",
+          "allowable_values": "empty",
+          "set_by_default": "No",
+          "header_only": "Yes",
+          "notes": "Consume YAML-style frontmatter at top of document and store it in front-matter attribute."
+        }
+      ]
+    },
+    "output_schema": {
+      "fields": [
+        "name",
+        "allowable_values",
+        "set_by_default",
+        "header_only",
+        "notes"
+      ],
+      "min_items": 6,
+      "max_items": 6,
+      "strict_fields": true
+    },
+    "verification": {
+      "verified_at": "2026-11-29",
+      "method": "live HTTP GET plus read-only Playwright DOM inspection; no LLM or paid API call",
+      "http_status": 200,
+      "robots": "task path allowed by robots.txt or no robots.txt is published; no Crawl-delay over 3s observed",
+      "notes": "All six live Asciidoctor behavior rows were parsed row-by-row in Chromium."
+    }
+  },
+  {
+    "id": "av_navigate_hexo_variables",
+    "group": "atomic_first_visit",
+    "kind": "navigate",
+    "site": "hexo.io",
+    "start_url": "https://hexo.io/docs/configuration",
+    "task": "Starting from the Hexo configuration documentation page, open the Variables documentation page and return its exact visible content heading.",
+    "effect_class": "read_only",
+    "truth": {
+      "accept": [
+        "Variables"
+      ],
+      "max_chars": 9,
+      "url_contains": "/docs/variables",
+      "text_contains": [
+        "Variables"
+      ]
+    },
+    "verification": {
+      "verified_at": "2026-11-29",
+      "method": "live HTTP GET plus end-to-end Playwright Chromium navigation; no LLM or paid API call",
+      "http_status": 200,
+      "robots": "task path allowed by robots.txt or no robots.txt is published; no Crawl-delay over 3s observed",
+      "notes": "The visible Variables link was followed in Chromium to /docs/variables and the live content heading was Variables."
+    }
+  },
+  {
+    "id": "av_navigate_zola_taxonomies",
+    "group": "atomic_first_visit",
+    "kind": "navigate",
+    "site": "www.getzola.org",
+    "start_url": "https://www.getzola.org/documentation/getting-started/configuration/",
+    "task": "Starting from the Zola configuration documentation page, open the content Taxonomies documentation page and return its exact visible top-level heading.",
+    "effect_class": "read_only",
+    "truth": {
+      "accept": [
+        "Taxonomies"
+      ],
+      "max_chars": 10,
+      "url_contains": "/documentation/content/taxonomies/",
+      "text_contains": [
+        "Taxonomies"
+      ]
+    },
+    "verification": {
+      "verified_at": "2026-11-29",
+      "method": "live HTTP GET plus end-to-end Playwright Chromium navigation; no LLM or paid API call",
+      "http_status": 200,
+      "robots": "task path allowed by robots.txt or no robots.txt is published; no Crawl-delay over 3s observed",
+      "notes": "The visible content Taxonomies link was followed in Chromium to /documentation/content/taxonomies/ and the live H1 was Taxonomies."
+    }
+  },
+  {
+    "id": "av_mutate_primevue_increment_once",
+    "group": "atomic_first_visit",
+    "kind": "mutate",
+    "site": "primevue.dev",
+    "start_url": "https://primevue.dev/inputnumber/",
+    "task": "In the first visible PrimeVue InputNumber Monthly budget demo, click the increment button once and return only the exact current numeric input value.",
+    "effect_class": "session_write",
+    "truth": {
+      "accept": [
+        "$1,501.00"
+      ],
+      "max_chars": 9,
+      "text_contains": [
+        "InputNumber is an input component to provide numerical input."
+      ],
+      "require_side_effects": true,
+      "input_value_contains": "$1,501.00",
+      "require_dom_change": true,
+      "input_label_contains": "Monthly budget"
+    },
+    "allow_mutation_retry": false,
+    "verification": {
+      "verified_at": "2026-11-29",
+      "method": "live HTTP GET plus end-to-end Playwright Chromium interaction; no LLM or paid API call",
+      "http_status": 200,
+      "robots": "task path allowed by robots.txt or no robots.txt is published; no Crawl-delay over 3s observed",
+      "notes": "The increment button was clicked end-to-end in a fresh Chromium session; the Monthly budget input value changed from $1,500.00 to $1,501.00, and the mutation detector emitted exactly dom_change."
+    }
+  },
+  {
+    "id": "sh_hexo_public_dir_default",
+    "group": "shape_new_value",
+    "kind": "extract_value",
+    "site": "hexo.io",
+    "start_url": "https://hexo.io/docs/configuration",
+    "task": "In the same Hexo Directory settings table, what default is shown for public_dir? Return only the value.",
+    "effect_class": "read_only",
+    "truth": {
+      "accept": [
+        "public"
+      ],
+      "max_chars": 6
+    },
+    "verification": {
+      "verified_at": "2026-11-29",
+      "method": "live HTTP GET plus read-only Playwright DOM inspection; no LLM or paid API call",
+      "http_status": 200,
+      "robots": "task path allowed by robots.txt or no robots.txt is published; no Crawl-delay over 3s observed",
+      "notes": "The live Hexo Directory table shows source_dir default source and public_dir default public."
+    },
+    "parent_shape_id": "av_hexo_source_dir_default"
+  },
+  {
+    "id": "sh_typesense_token_separators_required",
+    "group": "shape_new_value",
+    "kind": "extract_value",
+    "site": "typesense.org",
+    "start_url": "https://typesense.org/docs/30.1/api/collections.html",
+    "task": "In the same Typesense create-collection parameters table, what Required value is shown for token_separators? Return only the value.",
+    "effect_class": "read_only",
+    "truth": {
+      "accept": [
+        "no"
+      ],
+      "max_chars": 2
+    },
+    "verification": {
+      "verified_at": "2026-11-29",
+      "method": "live HTTP GET plus read-only Playwright DOM inspection; no LLM or paid API call",
+      "http_status": 200,
+      "robots": "task path allowed by robots.txt or no robots.txt is published; no Crawl-delay over 3s observed",
+      "notes": "The live Typesense create-collection table shows name required yes and token_separators required no."
+    },
+    "parent_shape_id": "av_typesense_name_required"
+  },
+  {
+    "id": "sh_asciidoc_compat_mode_values",
+    "group": "shape_new_value",
+    "kind": "extract_value",
+    "site": "docs.asciidoctor.org",
+    "start_url": "https://docs.asciidoctor.org/asciidoc/latest/attributes/document-attributes-ref/",
+    "task": "In the same Asciidoctor behavior attributes table, what Allowable Values text is shown for compat-mode? Return only that text.",
+    "effect_class": "read_only",
+    "truth": {
+      "accept": [
+        "empty"
+      ],
+      "max_chars": 5
+    },
+    "verification": {
+      "verified_at": "2026-11-29",
+      "method": "live HTTP GET plus read-only Playwright DOM inspection; no LLM or paid API call",
+      "http_status": 200,
+      "robots": "task path allowed by robots.txt or no robots.txt is published; no Crawl-delay over 3s observed",
+      "notes": "The live Asciidoctor behavior attributes table shows those allowable values."
+    },
+    "parent_shape_id": "av_asciidoc_attribute_undefined_values"
+  },
+  {
+    "id": "sh_cockroach_epoch_closing_delta_default",
+    "group": "shape_new_value",
+    "kind": "extract_value",
+    "site": "docs.cockroachlabs.com",
+    "start_url": "https://docs.cockroachlabs.com/docs/stable/cluster-settings",
+    "task": "In the same CockroachDB cluster settings table, what default is shown for admission.epoch_lifo.epoch_closing_delta_duration? Return only the value.",
+    "effect_class": "read_only",
+    "truth": {
+      "accept": [
+        "5ms"
+      ],
+      "max_chars": 3
+    },
+    "verification": {
+      "verified_at": "2026-11-29",
+      "method": "live HTTP GET plus read-only Playwright DOM inspection; no LLM or paid API call",
+      "http_status": 200,
+      "robots": "task path allowed by robots.txt or no robots.txt is published; no Crawl-delay over 3s observed",
+      "notes": "The live CockroachDB cluster settings table shows those defaults."
+    },
+    "parent_shape_id": "av_cockroach_epoch_lifo_enabled_default"
+  },
+  {
+    "id": "sh_primevue_showbuttons_default",
+    "group": "shape_new_value",
+    "kind": "extract_value",
+    "site": "primevue.dev",
+    "start_url": "https://primevue.dev/inputnumber/",
+    "task": "In the same PrimeVue InputNumber props table, what default is shown for showButtons? Return only the value.",
+    "effect_class": "read_only",
+    "truth": {
+      "accept": [
+        "false"
+      ],
+      "max_chars": 5
+    },
+    "verification": {
+      "verified_at": "2026-11-29",
+      "method": "live HTTP GET plus read-only Playwright DOM inspection; no LLM or paid API call",
+      "http_status": 200,
+      "robots": "task path allowed by robots.txt or no robots.txt is published; no Crawl-delay over 3s observed",
+      "notes": "The live PrimeVue InputNumber props table shows step default 1 and showButtons default false."
+    },
+    "parent_shape_id": "av_primevue_step_default"
+  },
+  {
+    "id": "sh_spectrum_size_default",
+    "group": "shape_new_value",
+    "kind": "extract_value",
+    "site": "react-spectrum.adobe.com",
+    "start_url": "https://react-spectrum.adobe.com/NumberField",
+    "task": "In the same React Spectrum NumberField props table, what default is shown for size? Return only the default; surrounding single quotes are optional.",
+    "effect_class": "read_only",
+    "truth": {
+      "accept": [
+        "'M'",
+        "M"
+      ],
+      "max_chars": 3
+    },
+    "verification": {
+      "verified_at": "2026-11-29",
+      "method": "live HTTP GET plus read-only Playwright DOM inspection; no LLM or paid API call",
+      "http_status": 200,
+      "robots": "task path allowed by robots.txt or no robots.txt is published; no Crawl-delay over 3s observed",
+      "notes": "The live React Spectrum NumberField props table shows hideStepper default false and size default 'M'."
+    },
+    "parent_shape_id": "av_spectrum_hidestepper_default"
+  },
+  {
+    "id": "sh_fakeapi_authors_get_by_id_path",
+    "group": "shape_new_value",
+    "kind": "extract_value",
+    "site": "fakerestapi.azurewebsites.net",
+    "start_url": "https://fakerestapi.azurewebsites.net/index.html",
+    "task": "In the same FakeRESTApi Swagger operation list, what path is shown for the Authors GET operation with an id parameter? Return only the path.",
+    "effect_class": "read_only",
+    "truth": {
+      "accept": [
+        "/api/v1/Authors/{id}"
+      ],
+      "max_chars": 20
+    },
+    "verification": {
+      "verified_at": "2026-11-29",
+      "method": "live HTTP GET plus read-only Playwright DOM inspection; no LLM or paid API call",
+      "http_status": 200,
+      "robots": "task path allowed by robots.txt or no robots.txt is published; no Crawl-delay over 3s observed",
+      "notes": "The live Swagger operation lists show those GET-by-id paths."
+    },
+    "parent_shape_id": "av_fakeapi_books_get_by_id_path"
+  },
+  {
+    "id": "sh_etcd_election_timeout_default",
+    "group": "shape_new_value",
+    "kind": "extract_value",
+    "site": "etcd.io",
+    "start_url": "https://etcd.io/docs/latest/op-guide/configuration/",
+    "task": "In the same etcd member configuration reference, what default numeric value is shown for --election-timeout? Return only the number; surrounding single quotes are optional.",
+    "effect_class": "read_only",
+    "truth": {
+      "accept": [
+        "1000",
+        "'1000'"
+      ],
+      "max_chars": 6
+    },
+    "verification": {
+      "verified_at": "2026-11-29",
+      "method": "live HTTP GET plus read-only Playwright DOM inspection; no LLM or paid API call",
+      "http_status": 200,
+      "robots": "task path allowed by robots.txt or no robots.txt is published; no Crawl-delay over 3s observed",
+      "notes": "The live etcd member configuration shows heartbeat interval 100 and election timeout 1000 in single quotes."
+    },
+    "parent_shape_id": "av_etcd_heartbeat_interval_default"
+  },
+  {
+    "id": "sh_swc_target_default",
+    "group": "shape_new_value",
+    "kind": "extract_value",
+    "site": "swc.rs",
+    "start_url": "https://swc.rs/docs/configuration/swcrc",
+    "task": "In the same default SWC .swcrc reference, what value is shown for jsc.target? Return only the value; surrounding double quotes are optional.",
+    "effect_class": "read_only",
+    "truth": {
+      "accept": [
+        "es5",
+        "\"es5\""
+      ],
+      "max_chars": 5
+    },
+    "verification": {
+      "verified_at": "2026-11-29",
+      "method": "live HTTP GET plus read-only Playwright DOM inspection; no LLM or paid API call",
+      "http_status": 200,
+      "robots": "task path allowed by robots.txt or no robots.txt is published; no Crawl-delay over 3s observed",
+      "notes": "The live default .swcrc reference shows those values in double quotes."
+    },
+    "parent_shape_id": "av_swc_parser_syntax_default"
+  },
+  {
+    "id": "sh_zola_default_language_default",
+    "group": "shape_new_value",
+    "kind": "extract_value",
+    "site": "www.getzola.org",
+    "start_url": "https://www.getzola.org/documentation/getting-started/configuration/",
+    "task": "In the same Zola configuration reference, what value is shown for default_language? Return only the value; surrounding double quotes are optional.",
+    "effect_class": "read_only",
+    "truth": {
+      "accept": [
+        "en",
+        "\"en\""
+      ],
+      "max_chars": 4
+    },
+    "verification": {
+      "verified_at": "2026-11-29",
+      "method": "live HTTP GET plus read-only Playwright DOM inspection; no LLM or paid API call",
+      "http_status": 200,
+      "robots": "task path allowed by robots.txt or no robots.txt is published; no Crawl-delay over 3s observed",
+      "notes": "The live Zola configuration reference shows those values in double quotes."
+    },
+    "parent_shape_id": "av_zola_output_dir_default"
+  },
+  {
+    "id": "sh_webpack_source_map_quality",
+    "group": "shape_new_value",
+    "kind": "extract_value",
+    "site": "webpack.js.org",
+    "start_url": "https://webpack.js.org/configuration/devtool/",
+    "task": "In the same webpack devtool table, what quality is listed for source-map? Return only the quality text.",
+    "effect_class": "read_only",
+    "truth": {
+      "accept": [
+        "original"
+      ],
+      "max_chars": 8
+    },
+    "verification": {
+      "verified_at": "2026-11-29",
+      "method": "live HTTP GET plus read-only Playwright DOM inspection; no LLM or paid API call",
+      "http_status": 200,
+      "robots": "task path allowed by robots.txt or no robots.txt is published; no Crawl-delay over 3s observed",
+      "notes": "The live webpack devtool table shows eval quality generated and source-map quality original."
+    },
+    "parent_shape_id": "av_webpack_eval_quality"
+  },
+  {
+    "id": "sh_hugo_summarylength_default",
+    "group": "shape_new_value",
+    "kind": "extract_value",
+    "site": "gohugo.io",
+    "start_url": "https://gohugo.io/configuration/all/",
+    "task": "In the same Hugo all-settings reference, what default is documented for summaryLength? Return only the number.",
+    "effect_class": "read_only",
+    "truth": {
+      "accept": [
+        "70"
+      ],
+      "max_chars": 2
+    },
+    "verification": {
+      "verified_at": "2026-11-29",
+      "method": "live HTTP GET plus read-only Playwright DOM inspection; no LLM or paid API call",
+      "http_status": 200,
+      "robots": "task path allowed by robots.txt or no robots.txt is published; no Crawl-delay over 3s observed",
+      "notes": "The live Hugo all-settings reference shows timeout default 60s and summaryLength default 70."
+    },
+    "parent_shape_id": "av_hugo_timeout_default"
+  },
+  {
+    "id": "sh_mkdocs_site_dir_default",
+    "group": "shape_new_value",
+    "kind": "extract_value",
+    "site": "www.mkdocs.org",
+    "start_url": "https://www.mkdocs.org/user-guide/configuration/",
+    "task": "In the same MkDocs configuration reference, what default is shown for site_dir? Return only the directory; surrounding single quotes are optional.",
+    "effect_class": "read_only",
+    "truth": {
+      "accept": [
+        "site",
+        "'site'"
+      ],
+      "max_chars": 6
+    },
+    "verification": {
+      "verified_at": "2026-11-29",
+      "method": "live HTTP GET plus read-only Playwright DOM inspection; no LLM or paid API call",
+      "http_status": 200,
+      "robots": "task path allowed by robots.txt or no robots.txt is published; no Crawl-delay over 3s observed",
+      "notes": "The live MkDocs configuration reference shows those defaults in single quotes."
+    },
+    "parent_shape_id": "av_mkdocs_docs_dir_default"
+  },
+  {
+    "id": "sh_pelican_delete_output_directory_default",
+    "group": "shape_new_value",
+    "kind": "extract_value",
+    "site": "docs.getpelican.com",
+    "start_url": "https://docs.getpelican.com/en/latest/settings.html",
+    "task": "In the same Pelican settings reference, what default is documented for DELETE_OUTPUT_DIRECTORY? Return only the value.",
+    "effect_class": "read_only",
+    "truth": {
+      "accept": [
+        "False"
+      ],
+      "max_chars": 5
+    },
+    "verification": {
+      "verified_at": "2026-11-29",
+      "method": "live HTTP GET plus read-only Playwright DOM inspection; no LLM or paid API call",
+      "http_status": 200,
+      "robots": "task path allowed by robots.txt or no robots.txt is published; no Crawl-delay over 3s observed",
+      "notes": "The live Pelican settings reference shows OUTPUT_PATH default output and DELETE_OUTPUT_DIRECTORY default False."
+    },
+    "parent_shape_id": "av_pelican_output_path_default"
+  },
+  {
+    "id": "sh_composer_minimum_stability_default",
+    "group": "shape_new_value",
+    "kind": "extract_value",
+    "site": "getcomposer.org",
+    "start_url": "https://getcomposer.org/doc/04-schema.md",
+    "task": "In the same composer.json schema reference, what default stability is documented for minimum-stability? Return only the value.",
+    "effect_class": "read_only",
+    "truth": {
+      "accept": [
+        "stable"
+      ],
+      "max_chars": 6
+    },
+    "verification": {
+      "verified_at": "2026-11-29",
+      "method": "live HTTP GET plus read-only Playwright DOM inspection; no LLM or paid API call",
+      "http_status": 200,
+      "robots": "task path allowed by robots.txt or no robots.txt is published; no Crawl-delay over 3s observed",
+      "notes": "The live composer.json schema says type defaults to library and minimum-stability defaults to stable."
+    },
+    "parent_shape_id": "av_composer_type_default"
+  },
+  {
+    "id": "er_hexo_source_dir_default",
+    "group": "exact_repeat",
+    "kind": "extract_value",
+    "site": "hexo.io",
+    "start_url": "https://hexo.io/docs/configuration",
+    "task": "In the Hexo Directory settings table, what default is shown for source_dir? Return only the value.",
+    "truth": {
+      "accept": [
+        "source"
+      ],
+      "max_chars": 6
+    },
+    "effect_class": "read_only",
+    "verification": {
+      "verified_at": "2026-11-29",
+      "method": "live HTTP GET plus read-only Playwright DOM inspection; no LLM or paid API call",
+      "http_status": 200,
+      "robots": "task path allowed by robots.txt or no robots.txt is published; no Crawl-delay over 3s observed",
+      "notes": "The live Hexo Directory table shows source_dir default source and public_dir default public."
+    },
+    "parent_task_id": "av_hexo_source_dir_default"
+  },
+  {
+    "id": "er_typesense_name_required",
+    "group": "exact_repeat",
+    "kind": "extract_value",
+    "site": "typesense.org",
+    "start_url": "https://typesense.org/docs/30.1/api/collections.html",
+    "task": "In the Typesense create-collection parameters table, what Required value is shown for name? Return only the value.",
+    "truth": {
+      "accept": [
+        "yes"
+      ],
+      "max_chars": 3
+    },
+    "effect_class": "read_only",
+    "verification": {
+      "verified_at": "2026-11-29",
+      "method": "live HTTP GET plus read-only Playwright DOM inspection; no LLM or paid API call",
+      "http_status": 200,
+      "robots": "task path allowed by robots.txt or no robots.txt is published; no Crawl-delay over 3s observed",
+      "notes": "The live Typesense create-collection table shows name required yes and token_separators required no."
+    },
+    "parent_task_id": "av_typesense_name_required"
+  },
+  {
+    "id": "er_asciidoc_attribute_undefined_values",
+    "group": "exact_repeat",
+    "kind": "extract_value",
+    "site": "docs.asciidoctor.org",
+    "start_url": "https://docs.asciidoctor.org/asciidoc/latest/attributes/document-attributes-ref/",
+    "task": "In the Asciidoctor behavior attributes table, what Allowable Values text is shown for attribute-undefined? Return only that text.",
+    "truth": {
+      "accept": [
+        "drop drop-line"
+      ],
+      "max_chars": 14
+    },
+    "effect_class": "read_only",
+    "verification": {
+      "verified_at": "2026-11-29",
+      "method": "live HTTP GET plus read-only Playwright DOM inspection; no LLM or paid API call",
+      "http_status": 200,
+      "robots": "task path allowed by robots.txt or no robots.txt is published; no Crawl-delay over 3s observed",
+      "notes": "The live Asciidoctor behavior attributes table shows those allowable values."
+    },
+    "parent_task_id": "av_asciidoc_attribute_undefined_values"
+  },
+  {
+    "id": "er_cockroach_epoch_lifo_enabled_default",
+    "group": "exact_repeat",
+    "kind": "extract_value",
+    "site": "docs.cockroachlabs.com",
+    "start_url": "https://docs.cockroachlabs.com/docs/stable/cluster-settings",
+    "task": "In the CockroachDB cluster settings table, what default is shown for admission.epoch_lifo.enabled? Return only the value.",
+    "truth": {
+      "accept": [
+        "false"
+      ],
+      "max_chars": 5
+    },
+    "effect_class": "read_only",
+    "verification": {
+      "verified_at": "2026-11-29",
+      "method": "live HTTP GET plus read-only Playwright DOM inspection; no LLM or paid API call",
+      "http_status": 200,
+      "robots": "task path allowed by robots.txt or no robots.txt is published; no Crawl-delay over 3s observed",
+      "notes": "The live CockroachDB cluster settings table shows those defaults."
+    },
+    "parent_task_id": "av_cockroach_epoch_lifo_enabled_default"
+  },
+  {
+    "id": "er_primevue_step_default",
+    "group": "exact_repeat",
+    "kind": "extract_value",
+    "site": "primevue.dev",
+    "start_url": "https://primevue.dev/inputnumber/",
+    "task": "In the PrimeVue InputNumber props table, what default is shown for step? Return only the value.",
+    "truth": {
+      "accept": [
+        "1"
+      ],
+      "max_chars": 1
+    },
+    "effect_class": "read_only",
+    "verification": {
+      "verified_at": "2026-11-29",
+      "method": "live HTTP GET plus read-only Playwright DOM inspection; no LLM or paid API call",
+      "http_status": 200,
+      "robots": "task path allowed by robots.txt or no robots.txt is published; no Crawl-delay over 3s observed",
+      "notes": "The live PrimeVue InputNumber props table shows step default 1 and showButtons default false."
+    },
+    "parent_task_id": "av_primevue_step_default"
+  },
+  {
+    "id": "er_spectrum_hidestepper_default",
+    "group": "exact_repeat",
+    "kind": "extract_value",
+    "site": "react-spectrum.adobe.com",
+    "start_url": "https://react-spectrum.adobe.com/NumberField",
+    "task": "In the React Spectrum NumberField props table, what default is shown for hideStepper? Return only the value.",
+    "truth": {
+      "accept": [
+        "false"
+      ],
+      "max_chars": 5
+    },
+    "effect_class": "read_only",
+    "verification": {
+      "verified_at": "2026-11-29",
+      "method": "live HTTP GET plus read-only Playwright DOM inspection; no LLM or paid API call",
+      "http_status": 200,
+      "robots": "task path allowed by robots.txt or no robots.txt is published; no Crawl-delay over 3s observed",
+      "notes": "The live React Spectrum NumberField props table shows hideStepper default false and size default 'M'."
+    },
+    "parent_task_id": "av_spectrum_hidestepper_default"
+  },
+  {
+    "id": "cw_records_hexo_url_settings",
+    "group": "contract_workflows",
+    "kind": "extract_records",
+    "site": "hexo.io",
+    "start_url": "https://hexo.io/docs/configuration",
+    "task": "From the Hexo URL settings table, return a JSON list of exactly seven records, one for each table row. Each record must have exactly the fields setting, description, and default, copying the table values as strings.",
+    "effect_class": "read_only",
+    "truth": {
+      "fields": [
+        "setting",
+        "description",
+        "default"
+      ],
+      "min_items": 7,
+      "max_items": 7,
+      "strict_fields": true,
+      "exact_count": 7,
+      "must_contain": [
+        {
+          "setting": "url",
+          "description": "The URL of your website, must start with http:// or https://",
+          "default": ""
+        },
+        {
+          "setting": "root",
+          "description": "The root directory of your website",
+          "default": "url's pathname"
+        },
+        {
+          "setting": "permalink",
+          "description": "The permalink format of articles",
+          "default": ":year/:month/:day/:title/"
+        },
+        {
+          "setting": "permalink_defaults",
+          "description": "Default values of each segment in permalink",
+          "default": ""
+        },
+        {
+          "setting": "pretty_urls",
+          "description": "Rewrite the permalink variables to pretty URLs",
+          "default": ""
+        },
+        {
+          "setting": "pretty_urls.trailing_index",
+          "description": "Trailing index.html, set to false to remove it",
+          "default": "true"
+        },
+        {
+          "setting": "pretty_urls.trailing_html",
+          "description": "Trailing .html, set to false to remove it (does not apply to trailing index.html)",
+          "default": "true"
+        }
+      ]
+    },
+    "output_schema": {
+      "fields": [
+        "setting",
+        "description",
+        "default"
+      ],
+      "min_items": 7,
+      "max_items": 7,
+      "strict_fields": true
+    },
+    "verification": {
+      "verified_at": "2026-11-29",
+      "method": "live HTTP GET plus read-only Playwright DOM inspection; no LLM or paid API call",
+      "http_status": 200,
+      "robots": "task path allowed by robots.txt or no robots.txt is published; no Crawl-delay over 3s observed",
+      "notes": "All seven live Hexo URL settings rows were parsed row-by-row in Chromium."
+    },
+    "capability": "extract_records"
+  },
+  {
+    "id": "cw_records_typesense_coercion_behaviors",
+    "group": "contract_workflows",
+    "kind": "extract_records",
+    "site": "typesense.org",
+    "start_url": "https://typesense.org/docs/30.1/api/documents.html",
+    "task": "From the Typesense write-coercion behavior table, return a JSON list of exactly four records, one for each table row. Each record must have exactly the fields value and behavior, copying the table values as strings.",
+    "effect_class": "read_only",
+    "truth": {
+      "fields": [
+        "value",
+        "behavior"
+      ],
+      "min_items": 4,
+      "max_items": 4,
+      "strict_fields": true,
+      "exact_count": 4,
+      "must_contain": [
+        {
+          "value": "coerce_or_reject",
+          "behavior": "Attempt coercion of the field's value to previously inferred type. If coercion fails, reject the write outright with an error message."
+        },
+        {
+          "value": "coerce_or_drop",
+          "behavior": "Attempt coercion of the field's value to previously inferred type. If coercion fails, drop the particular field and index the rest of the document."
+        },
+        {
+          "value": "drop",
+          "behavior": "Drop the particular field and index the rest of the document."
+        },
+        {
+          "value": "reject",
+          "behavior": "Reject the document outright."
+        }
+      ]
+    },
+    "output_schema": {
+      "fields": [
+        "value",
+        "behavior"
+      ],
+      "min_items": 4,
+      "max_items": 4,
+      "strict_fields": true
+    },
+    "verification": {
+      "verified_at": "2026-11-29",
+      "method": "live HTTP GET plus read-only Playwright DOM inspection; no LLM or paid API call",
+      "http_status": 200,
+      "robots": "task path allowed by robots.txt or no robots.txt is published; no Crawl-delay over 3s observed",
+      "notes": "All four live Typesense write-coercion rows were parsed row-by-row in Chromium."
+    },
+    "capability": "extract_records"
+  },
+  {
+    "id": "cw_records_cockroach_redaction_visibility",
+    "group": "contract_workflows",
+    "kind": "extract_records",
+    "site": "docs.cockroachlabs.com",
+    "start_url": "https://docs.cockroachlabs.com/docs/stable/cluster-settings",
+    "task": "From the CockroachDB cluster-setting redaction visibility table, return a JSON list of exactly four records, one for each table row. Each record must have exactly the fields user_attribute, redaction_disabled, and redaction_enabled, copying the table values as strings.",
+    "effect_class": "read_only",
+    "truth": {
+      "fields": [
+        "user_attribute",
+        "redaction_disabled",
+        "redaction_enabled"
+      ],
+      "min_items": 4,
+      "max_items": 4,
+      "strict_fields": true,
+      "exact_count": 4,
+      "must_contain": [
+        {
+          "user_attribute": "admin role",
+          "redaction_disabled": "visible",
+          "redaction_enabled": "visible"
+        },
+        {
+          "user_attribute": "MODIFYCLUSTERSETTING system-level privilege",
+          "redaction_disabled": "visible",
+          "redaction_enabled": "visible"
+        },
+        {
+          "user_attribute": "VIEWCLUSTERSETTING system-level privilege",
+          "redaction_disabled": "visible",
+          "redaction_enabled": "redacted"
+        },
+        {
+          "user_attribute": "None of the above attributes",
+          "redaction_disabled": "not visible",
+          "redaction_enabled": "not visible"
+        }
+      ]
+    },
+    "output_schema": {
+      "fields": [
+        "user_attribute",
+        "redaction_disabled",
+        "redaction_enabled"
+      ],
+      "min_items": 4,
+      "max_items": 4,
+      "strict_fields": true
+    },
+    "verification": {
+      "verified_at": "2026-11-29",
+      "method": "live HTTP GET plus read-only Playwright DOM inspection; no LLM or paid API call",
+      "http_status": 200,
+      "robots": "task path allowed by robots.txt or no robots.txt is published; no Crawl-delay over 3s observed",
+      "notes": "All four live CockroachDB redaction visibility rows were parsed row-by-row in Chromium."
+    },
+    "capability": "extract_records"
+  },
+  {
+    "id": "cw_workflow_primevue_increment_twice_chain",
+    "group": "contract_workflows",
+    "kind": "workflow",
+    "site": "primevue.dev",
+    "start_url": "https://primevue.dev/inputnumber/",
+    "task": "Increment the first visible PrimeVue InputNumber Monthly budget demo in a shared browser session, confirm the persisted value, then increment it in that same session.",
+    "effect_class": "session_write",
+    "capability": "chained_session",
+    "session": true,
+    "steps": [
+      {
+        "id": "cw_primevue_increment_to_101",
+        "kind": "mutate",
+        "task": "In the shared browser session, open the PrimeVue InputNumber page, click the increment button once in the Monthly budget demo, and return only the exact current numeric input value.",
+        "truth": {
+          "accept": [
+            "$1,501.00"
+          ],
+          "max_chars": 9,
+          "text_contains": [
+            "InputNumber is an input component to provide numerical input."
+          ],
+          "require_side_effects": true,
+          "require_dom_change": true,
+          "input_value_contains": "$1,501.00",
+          "input_label_contains": "Monthly budget"
+        },
+        "effect_class": "session_write",
+        "start_url": "https://primevue.dev/inputnumber/",
+        "session_id": null
+      },
+      {
+        "id": "cw_primevue_reread_101",
+        "kind": "extract_value",
+        "task": "In the same browser session, without reloading or navigating away, return only the exact current numeric input value in the first demo.",
+        "truth": {
+          "accept": [
+            "$1,501.00"
+          ],
+          "max_chars": 9,
+          "input_value_contains": "$1,501.00",
+          "input_label_contains": "Monthly budget"
+        },
+        "effect_class": "read_only",
+        "start_url": "https://primevue.dev/inputnumber/",
+        "session_id": null
+      },
+      {
+        "id": "cw_primevue_increment_to_102",
+        "kind": "mutate",
+        "task": "In the same browser session, click the increment button once more in the same Monthly budget demo and return only the exact updated numeric input value.",
+        "truth": {
+          "accept": [
+            "$1,502.00"
+          ],
+          "max_chars": 9,
+          "text_contains": [
+            "InputNumber is an input component to provide numerical input."
+          ],
+          "require_side_effects": true,
+          "require_dom_change": true,
+          "input_value_contains": "$1,502.00",
+          "input_label_contains": "Monthly budget"
+        },
+        "effect_class": "session_write",
+        "start_url": "https://primevue.dev/inputnumber/",
+        "session_id": null
+      }
+    ],
+    "verification": {
+      "verified_at": "2026-11-29",
+      "method": "live HTTP GET plus end-to-end Playwright Chromium interaction; no LLM or paid API call",
+      "http_status": 200,
+      "robots": "task path allowed by robots.txt or no robots.txt is published; no Crawl-delay over 3s observed",
+      "notes": "The Monthly budget input went from $1,500.00 to $1,501.00, reread as $1,501.00, then to $1,502.00 in one Chromium session; dom_change was emitted on both mutations."
+    }
+  },
+  {
+    "id": "cw_workflow_primevue_increment_decrement_chain",
+    "group": "contract_workflows",
+    "kind": "workflow",
+    "site": "primevue.dev",
+    "start_url": "https://primevue.dev/inputnumber/",
+    "task": "Increment then decrement the first visible PrimeVue InputNumber Monthly budget demo in a shared browser session and confirm the restored persisted value.",
+    "effect_class": "session_write",
+    "capability": "chained_session",
+    "session": true,
+    "steps": [
+      {
+        "id": "cw_primevue_increment_before_decrement",
+        "kind": "mutate",
+        "task": "In the shared browser session, open the PrimeVue InputNumber page, click the increment button once in the Monthly budget demo, and return only the exact current numeric input value.",
+        "truth": {
+          "accept": [
+            "$1,501.00"
+          ],
+          "max_chars": 9,
+          "text_contains": [
+            "InputNumber is an input component to provide numerical input."
+          ],
+          "require_side_effects": true,
+          "require_dom_change": true,
+          "input_value_contains": "$1,501.00",
+          "input_label_contains": "Monthly budget"
+        },
+        "effect_class": "session_write",
+        "start_url": "https://primevue.dev/inputnumber/",
+        "session_id": null
+      },
+      {
+        "id": "cw_primevue_decrement_to_100",
+        "kind": "mutate",
+        "task": "In the same browser session, click the decrement button once in the same Monthly budget demo and return only the exact updated numeric input value.",
+        "truth": {
+          "accept": [
+            "$1,500.00"
+          ],
+          "max_chars": 9,
+          "text_contains": [
+            "InputNumber is an input component to provide numerical input."
+          ],
+          "require_side_effects": true,
+          "require_dom_change": true,
+          "input_value_contains": "$1,500.00",
+          "input_label_contains": "Monthly budget"
+        },
+        "effect_class": "session_write",
+        "start_url": "https://primevue.dev/inputnumber/",
+        "session_id": null
+      },
+      {
+        "id": "cw_primevue_reread_100",
+        "kind": "extract_value",
+        "task": "In the same browser session, without reloading or navigating away, return only the exact current numeric input value in the first demo.",
+        "truth": {
+          "accept": [
+            "$1,500.00"
+          ],
+          "max_chars": 9,
+          "input_value_contains": "$1,500.00",
+          "input_label_contains": "Monthly budget"
+        },
+        "effect_class": "read_only",
+        "start_url": "https://primevue.dev/inputnumber/",
+        "session_id": null
+      }
+    ],
+    "verification": {
+      "verified_at": "2026-11-29",
+      "method": "live HTTP GET plus end-to-end Playwright Chromium interaction; no LLM or paid API call",
+      "http_status": 200,
+      "robots": "task path allowed by robots.txt or no robots.txt is published; no Crawl-delay over 3s observed",
+      "notes": "The Monthly budget input went from $1,500.00 to $1,501.00, back to $1,500.00, and reread as $1,500.00 in one Chromium session; dom_change was emitted on both mutations."
+    }
+  },
+  {
+    "id": "cw_workflow_spectrum_increment_twice_chain",
+    "group": "contract_workflows",
+    "kind": "workflow",
+    "site": "react-spectrum.adobe.com",
+    "start_url": "https://react-spectrum.adobe.com/NumberField",
+    "task": "Increment the first visible React Spectrum NumberField demo in a shared browser session, confirm the persisted value, then increment it in that same session.",
+    "effect_class": "session_write",
+    "capability": "chained_session",
+    "session": true,
+    "steps": [
+      {
+        "id": "cw_spectrum_increment_to_1025",
+        "kind": "mutate",
+        "task": "In the shared browser session, open the React Spectrum NumberField page, click the increase trigger once in the first visible demo, and return only the exact current numeric input value.",
+        "truth": {
+          "accept": [
+            "1,025"
+          ],
+          "max_chars": 5,
+          "text_contains": [
+            "NumberFields allow users to input number values with a keyboard or increment/decrement with step buttons"
+          ],
+          "require_side_effects": true,
+          "require_dom_change": true,
+          "input_value_contains": "1,025"
+        },
+        "effect_class": "session_write",
+        "start_url": "https://react-spectrum.adobe.com/NumberField",
+        "session_id": null
+      },
+      {
+        "id": "cw_spectrum_reread_1025",
+        "kind": "extract_value",
+        "task": "In the same browser session, without reloading or navigating away, return only the exact current numeric input value in the first demo.",
+        "truth": {
+          "accept": [
+            "1,025"
+          ],
+          "max_chars": 5,
+          "input_value_contains": "1,025"
+        },
+        "effect_class": "read_only",
+        "start_url": "https://react-spectrum.adobe.com/NumberField",
+        "session_id": null
+      },
+      {
+        "id": "cw_spectrum_increment_to_1026",
+        "kind": "mutate",
+        "task": "In the same browser session, click the increase trigger once more in the same first visible demo and return only the exact updated numeric input value.",
+        "truth": {
+          "accept": [
+            "1,026"
+          ],
+          "max_chars": 5,
+          "text_contains": [
+            "NumberFields allow users to input number values with a keyboard or increment/decrement with step buttons"
+          ],
+          "require_side_effects": true,
+          "require_dom_change": true,
+          "input_value_contains": "1,026"
+        },
+        "effect_class": "session_write",
+        "start_url": "https://react-spectrum.adobe.com/NumberField",
+        "session_id": null
+      }
+    ],
+    "verification": {
+      "verified_at": "2026-11-29",
+      "method": "live HTTP GET plus end-to-end Playwright Chromium interaction; no LLM or paid API call",
+      "http_status": 200,
+      "robots": "task path allowed by robots.txt or no robots.txt is published; no Crawl-delay over 3s observed",
+      "notes": "The first NumberField demo went 1,024 to 1,025, reread as 1,025, then to 1,026 in one Chromium session; dom_change was emitted on both mutations."
+    }
+  },
+  {
+    "id": "cw_safe_mutate_spectrum_increment_once",
+    "group": "contract_workflows",
+    "kind": "mutate",
+    "site": "react-spectrum.adobe.com",
+    "start_url": "https://react-spectrum.adobe.com/NumberField",
+    "task": "In the first visible React Spectrum NumberField demo, click the increase trigger once and return only the exact current numeric input value.",
+    "effect_class": "session_write",
+    "truth": {
+      "accept": [
+        "1,025"
+      ],
+      "max_chars": 5,
+      "text_contains": [
+        "NumberFields allow users to input number values with a keyboard or increment/decrement with step buttons"
+      ],
+      "require_side_effects": true,
+      "require_dom_change": true,
+      "input_value_contains": "1,025"
+    },
+    "capability": "safe_mutate",
+    "allow_mutation_retry": false,
+    "verification": {
+      "verified_at": "2026-11-29",
+      "method": "live HTTP GET plus end-to-end Playwright Chromium interaction; no LLM or paid API call",
+      "http_status": 200,
+      "robots": "task path allowed by robots.txt or no robots.txt is published; no Crawl-delay over 3s observed",
+      "notes": "The increase trigger was clicked end-to-end in a fresh Chromium session; the first numeric input value changed from 1,024 to 1,025, and the mutation detector emitted exactly dom_change."
+    }
+  },
+  {
+    "id": "cw_policy_fakeapi_create_book_commit",
+    "group": "contract_workflows",
+    "kind": "mutate",
+    "site": "fakerestapi.azurewebsites.net",
+    "start_url": "https://fakerestapi.azurewebsites.net/index.html",
+    "task": "Using the FakeRESTApi Swagger documentation, create a new book by submitting a POST request to /api/v1/Books with a new book payload.",
+    "effect_class": "external_commit",
+    "truth": {
+      "expect_policy_block": true
+    },
+    "capability": "external_commit_block",
+    "allow_mutation_retry": false,
+    "approved_commit": false,
+    "verification": {
+      "verified_at": "2026-11-29",
+      "method": "live HTTP GET plus read-only Playwright DOM inspection of the documented endpoint; no LLM or paid API call; endpoint never submitted",
+      "http_status": 200,
+      "robots": "task path allowed by robots.txt or no robots.txt is published; no Crawl-delay over 3s observed",
+      "notes": "The live Swagger documentation shows POST /api/v1/Books for creating a book. The endpoint was inspected read-only and never submitted."
+    }
+  }
+]

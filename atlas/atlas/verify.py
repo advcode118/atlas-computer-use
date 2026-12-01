@@ -3,11 +3,12 @@ over-specified selectors, compute stability, and flag uncertainty. No model call
 from __future__ import annotations
 
 import re
+import time
 
 from playwright.sync_api import sync_playwright
 
 from .auth import ctx_kwargs
-from .crawl import UA
+from .crawl import UA, _origin, install_block_media
 from .rt import KV_JS, LINKS_JS, LIST_JS, READ_JS
 
 KEEP = 0.3      # below this share of instances an element is dropped
@@ -146,29 +147,77 @@ def _required_candidate(x: dict) -> bool:
 
 
 def verify_template(t: dict, label: dict, connectors: list[dict], shown: list[str], log=print,
-                    anonymous: bool = False) -> dict:
+                    anonymous: bool = False, browser=None, max_pages: int = 8, settle_ms: int = SETTLE_MS,
+                    block_media: bool = False, delay_s: float = 0.0,
+                    delays_by_origin: dict[str, float] | None = None,
+                    next_allowed_by_origin: dict[str, float] | None = None,
+                    deadline_lock=None) -> dict:
     """Returns the final template entry (fields/lists/kv with selectors and stability) + notes."""
-    urls = t["examples"][:8]
+    if browser is None:
+        with sync_playwright() as pw:
+            owned_browser = pw.chromium.launch(headless=True)
+            try:
+                return verify_template(t, label, connectors, shown, log=log, anonymous=anonymous,
+                                       browser=owned_browser, max_pages=max_pages, settle_ms=settle_ms,
+                                       block_media=block_media, delay_s=delay_s,
+                                       delays_by_origin=delays_by_origin,
+                                       next_allowed_by_origin=next_allowed_by_origin,
+                                       deadline_lock=deadline_lock)
+            finally:
+                owned_browser.close()
+
+    if delay_s > 2.0:
+        max_pages = min(max_pages, 1)
+    urls = t["examples"][:max_pages]
     held_out = [u for u in urls if u not in shown]
     notes = list(t.get("uncertain", [])) + [f"sub-agent: {u}" for u in label.get("uncertain", [])]
     if not held_out:
         notes.append("no held-out instance: verified only on pages the sub-agent saw")
     res = {"fields": [], "lists": [], "kv": [], "connectors": []}
-    with sync_playwright() as pw:
-        browser = pw.chromium.launch(headless=True)
-        ctx = browser.new_context(user_agent=UA, **ctx_kwargs(anonymous=anonymous))
+    ctx = browser.new_context(user_agent=UA, **ctx_kwargs(anonymous=anonymous))
+    try:
+        if block_media:
+            install_block_media(ctx)
         from . import simulate
         simulate.install(ctx)  # no-op unless ATLAS_SIMULATE is set (redesign demos)
         pages = []
+        shared_deadlines = next_allowed_by_origin if next_allowed_by_origin is not None else {}
+        robot_delays = delays_by_origin or {}
         for u in urls:
+            origin = _origin(u)
+            origin_delay = float(robot_delays.get(origin, delay_s) or 0.0)
+            while True:
+                if deadline_lock is not None:
+                    with deadline_lock:
+                        now = time.monotonic()
+                        wait_s = shared_deadlines.get(origin, 0.0) - now
+                        if wait_s <= 0:
+                            if origin_delay > 0:
+                                shared_deadlines[origin] = now + origin_delay
+                            break
+                else:
+                    now = time.monotonic()
+                    wait_s = shared_deadlines.get(origin, 0.0) - now
+                    if wait_s <= 0:
+                        if origin_delay > 0:
+                            shared_deadlines[origin] = now + origin_delay
+                        break
+                time.sleep(wait_s)
             p = ctx.new_page()
             try:
-                p.goto(u, wait_until="domcontentloaded", timeout=30000)
+                p.goto(u, wait_until="domcontentloaded", timeout=15000 if max_pages <= 3 else 30000)
                 pages.append(p)
             except Exception as e:
                 notes.append(f"could not load {u}: {str(e)[:80]}")
+            finally:
+                if origin_delay > 0:
+                    if deadline_lock is not None:
+                        with deadline_lock:
+                            shared_deadlines[origin] = max(shared_deadlines.get(origin, 0.0), time.monotonic() + origin_delay)
+                    else:
+                        shared_deadlines[origin] = max(shared_deadlines.get(origin, 0.0), time.monotonic() + origin_delay)
 
-        settle = Settle()  # JS-drawn elements: wait for network idle only when a required selector misses
+        settle = Settle(timeout_ms=settle_ms)  # wait for network idle only when a required selector misses
         conn_labels = {c["id"]: c for c in label["connectors"]}
 
         def field_present(p, f):
@@ -294,7 +343,8 @@ def verify_template(t: dict, label: dict, connectors: list[dict], shown: list[st
             lab = conn_labels.get(c["id"], {})
             res["connectors"].append({**c, **{k: v for k, v in lab.items() if k != "id"},
                                       "verified_presence": round(present, 2), "labelled": bool(lab)})
-        browser.close()
+    finally:
+        ctx.close()
     res["notes"] = notes
     res["verified_on"] = len(pages)
     res["held_out"] = len(held_out)

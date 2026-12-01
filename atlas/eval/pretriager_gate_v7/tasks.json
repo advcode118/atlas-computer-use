@@ -1,0 +1,1543 @@
+[
+  {
+    "id": "av_nextra_docsrepositorybase_default",
+    "group": "atomic_first_visit",
+    "kind": "extract_value",
+    "site": "nextra.site",
+    "start_url": "https://nextra.site/docs/docs-theme/built-ins/layout",
+    "task": "In the Nextra Layout props reference, what default is shown for docsRepositoryBase? Return only the value; surrounding double quotes are optional.",
+    "effect_class": "read_only",
+    "truth": {
+      "accept": [
+        "\"https://github.com/shuding/nextra\"",
+        "https://github.com/shuding/nextra"
+      ],
+      "max_chars": 35
+    },
+    "verification": {
+      "verified_at": "2026-11-29",
+      "method": "live HTTP GET plus read-only Playwright DOM inspection; no LLM or paid API call",
+      "http_status": 200,
+      "robots": "task path allowed by robots.txt or no robots.txt is published; no Crawl-delay over 3s observed",
+      "notes": "The live Nextra Layout props reference shows docsRepositoryBase default \"https://github.com/shuding/nextra\" and darkMode default true."
+    }
+  },
+  {
+    "id": "av_reka_focusonchange_default",
+    "group": "atomic_first_visit",
+    "kind": "extract_value",
+    "site": "reka-ui.com",
+    "start_url": "https://reka-ui.com/docs/components/number-field",
+    "task": "In the Reka UI Number Field Root props table, what default is shown for focusOnChange? Return only the value.",
+    "effect_class": "read_only",
+    "truth": {
+      "accept": [
+        "true"
+      ],
+      "max_chars": 4
+    },
+    "verification": {
+      "verified_at": "2026-11-29",
+      "method": "live HTTP GET plus read-only Playwright DOM inspection; no LLM or paid API call",
+      "http_status": 200,
+      "robots": "task path allowed by robots.txt or no robots.txt is published; no Crawl-delay over 3s observed",
+      "notes": "The live Reka UI Number Field Root props table shows focusOnChange default true and step default 1."
+    }
+  },
+  {
+    "id": "av_restful_single_collection_object_path",
+    "group": "atomic_first_visit",
+    "kind": "extract_value",
+    "site": "restful-api.dev",
+    "start_url": "https://restful-api.dev/",
+    "task": "In the RESTful API available-endpoints list, what path suffix is shown for Single object from a collection? Return only the path suffix.",
+    "effect_class": "read_only",
+    "truth": {
+      "accept": [
+        "/collections/{collectionName}/objects/{id}"
+      ],
+      "max_chars": 42
+    },
+    "verification": {
+      "verified_at": "2026-11-29",
+      "method": "live HTTP GET plus read-only Playwright DOM inspection; no LLM or paid API call",
+      "http_status": 200,
+      "robots": "task path allowed by robots.txt or no robots.txt is published; no Crawl-delay over 3s observed",
+      "notes": "The live RESTful API endpoint list shows the collection object and single-object path suffixes."
+    }
+  },
+  {
+    "id": "av_11ty_includes_dir_default",
+    "group": "atomic_first_visit",
+    "kind": "extract_value",
+    "site": "www.11ty.dev",
+    "start_url": "https://www.11ty.dev/docs/config/",
+    "task": "In the Eleventy directory configuration reference, what default is shown for the includes directory? Return only the value.",
+    "effect_class": "read_only",
+    "truth": {
+      "accept": [
+        "_includes"
+      ],
+      "max_chars": 9
+    },
+    "verification": {
+      "verified_at": "2026-11-29",
+      "method": "live HTTP GET plus read-only Playwright DOM inspection; no LLM or paid API call",
+      "http_status": 200,
+      "robots": "task path allowed by robots.txt or no robots.txt is published; no Crawl-delay over 3s observed",
+      "notes": "The live Eleventy directory tables show includes directory default _includes and data files directory default _data."
+    }
+  },
+  {
+    "id": "av_stylelint_block_no_empty_description",
+    "group": "atomic_first_visit",
+    "kind": "extract_value",
+    "site": "stylelint.io",
+    "start_url": "https://stylelint.io/user-guide/rules/",
+    "task": "In the Stylelint Empty rules table, what description is shown for block-no-empty? Return only that description.",
+    "effect_class": "read_only",
+    "truth": {
+      "accept": [
+        "Disallow empty blocks."
+      ],
+      "max_chars": 22
+    },
+    "verification": {
+      "verified_at": "2026-11-29",
+      "method": "live HTTP GET plus read-only Playwright DOM inspection; no LLM or paid API call",
+      "http_status": 200,
+      "robots": "task path allowed by robots.txt or no robots.txt is published; no Crawl-delay over 3s observed",
+      "notes": "The live Stylelint Empty rules table shows the block-no-empty and comment-no-empty descriptions."
+    }
+  },
+  {
+    "id": "av_blueprint_buttonposition_default",
+    "group": "atomic_first_visit",
+    "kind": "extract_value",
+    "site": "blueprintjs.com",
+    "start_url": "https://blueprintjs.com/docs/#core/components/numeric-input",
+    "task": "In the Blueprint Numeric input props table, what default is shown for buttonPosition? Return only the value.",
+    "effect_class": "read_only",
+    "truth": {
+      "accept": [
+        "Position.RIGHT"
+      ],
+      "max_chars": 14
+    },
+    "verification": {
+      "verified_at": "2026-11-29",
+      "method": "live HTTP GET plus read-only Playwright DOM inspection; no LLM or paid API call",
+      "http_status": 200,
+      "robots": "task path allowed by robots.txt or no robots.txt is published; no Crawl-delay over 3s observed",
+      "notes": "The live Blueprint Numeric input props table shows buttonPosition default Position.RIGHT and clampValueOnBlur default false."
+    }
+  },
+  {
+    "id": "av_pdm_primary_theme_default",
+    "group": "atomic_first_visit",
+    "kind": "extract_value",
+    "site": "pdm-project.org",
+    "start_url": "https://pdm-project.org/latest/reference/configuration/",
+    "task": "In the PDM Color Theme table, what Default Style is shown for primary? Return only the value.",
+    "effect_class": "read_only",
+    "truth": {
+      "accept": [
+        "cyan"
+      ],
+      "max_chars": 4
+    },
+    "verification": {
+      "verified_at": "2026-11-29",
+      "method": "live HTTP GET plus read-only Playwright DOM inspection; no LLM or paid API call",
+      "http_status": 200,
+      "robots": "task path allowed by robots.txt or no robots.txt is published; no Crawl-delay over 3s observed",
+      "notes": "The live PDM Color Theme table shows primary cyan and success green."
+    }
+  },
+  {
+    "id": "av_asdf_plugin_sync_duration_default",
+    "group": "atomic_first_visit",
+    "kind": "extract_value",
+    "site": "asdf-vm.com",
+    "start_url": "https://asdf-vm.com/manage/configuration.html",
+    "task": "In the asdf default configuration values, what value is shown for plugin_repository_last_check_duration? Return only the value.",
+    "effect_class": "read_only",
+    "truth": {
+      "accept": [
+        "60"
+      ],
+      "max_chars": 2
+    },
+    "verification": {
+      "verified_at": "2026-11-29",
+      "method": "live HTTP GET plus read-only Playwright DOM inspection; no LLM or paid API call",
+      "http_status": 200,
+      "robots": "task path allowed by robots.txt or no robots.txt is published; no Crawl-delay over 3s observed",
+      "notes": "The live asdf default configuration block shows plugin_repository_last_check_duration = 60 and concurrency = auto."
+    }
+  },
+  {
+    "id": "av_turbo_ui_default",
+    "group": "atomic_first_visit",
+    "kind": "extract_value",
+    "site": "turborepo.dev",
+    "start_url": "https://turborepo.dev/docs/reference/configuration",
+    "task": "In the Turborepo configuration reference, what default is shown for ui? Return only the value; surrounding double quotes are optional.",
+    "effect_class": "read_only",
+    "truth": {
+      "accept": [
+        "stream",
+        "\"stream\""
+      ],
+      "max_chars": 8
+    },
+    "verification": {
+      "verified_at": "2026-11-29",
+      "method": "live HTTP GET plus read-only Playwright DOM inspection; no LLM or paid API call",
+      "http_status": 200,
+      "robots": "task path allowed by robots.txt or no robots.txt is published; no Crawl-delay over 3s observed",
+      "notes": "The live Turborepo configuration reference shows ui Default: \"stream\" and envMode Default: \"strict\"."
+    }
+  },
+  {
+    "id": "av_bridgetown_source_default",
+    "group": "atomic_first_visit",
+    "kind": "extract_value",
+    "site": "www.bridgetownrb.com",
+    "start_url": "https://www.bridgetownrb.com/docs/configuration/options",
+    "task": "In the Bridgetown Global Configuration table, what default is shown for Site Source? Return only the value.",
+    "effect_class": "read_only",
+    "truth": {
+      "accept": [
+        "src"
+      ],
+      "max_chars": 3
+    },
+    "verification": {
+      "verified_at": "2026-11-29",
+      "method": "live HTTP GET plus read-only Playwright DOM inspection; no LLM or paid API call",
+      "http_status": 200,
+      "robots": "task path allowed by robots.txt or no robots.txt is published; no Crawl-delay over 3s observed",
+      "notes": "The live Bridgetown Global Configuration table shows Site Source Default: src and Site Destination Default: output."
+    }
+  },
+  {
+    "id": "av_minio_mc_alias_description",
+    "group": "atomic_first_visit",
+    "kind": "extract_value",
+    "site": "docs.min.io",
+    "start_url": "https://docs.min.io/aistor/reference/cli/",
+    "task": "In the MinIO AIStor Client command quick reference, what description is shown for mc alias? Return only that description.",
+    "effect_class": "read_only",
+    "truth": {
+      "accept": [
+        "Supports connecting to and running operations against S3-compatible hosts."
+      ],
+      "max_chars": 74
+    },
+    "verification": {
+      "verified_at": "2026-11-29",
+      "method": "live HTTP GET plus read-only Playwright DOM inspection; no LLM or paid API call",
+      "http_status": 200,
+      "robots": "task path allowed by robots.txt or no robots.txt is published; no Crawl-delay over 3s observed",
+      "notes": "The live MinIO AIStor Client command quick reference shows the mc alias and mc cat descriptions."
+    }
+  },
+  {
+    "id": "av_kramdown_footnote_nr_default",
+    "group": "atomic_first_visit",
+    "kind": "extract_value",
+    "site": "kramdown.gettalong.org",
+    "start_url": "https://kramdown.gettalong.org/options.html",
+    "task": "In the kramdown Available Options reference, what default is shown for footnote_nr? Return only the number.",
+    "effect_class": "read_only",
+    "truth": {
+      "accept": [
+        "1"
+      ],
+      "max_chars": 1
+    },
+    "verification": {
+      "verified_at": "2026-11-29",
+      "method": "live HTTP GET plus read-only Playwright DOM inspection; no LLM or paid API call",
+      "http_status": 200,
+      "robots": "task path allowed by robots.txt or no robots.txt is published; no Crawl-delay over 3s observed",
+      "notes": "The live kramdown Available Options reference shows footnote_nr Default: 1 and line_width Default: 72."
+    }
+  },
+  {
+    "id": "av_taskfile_output_default",
+    "group": "atomic_first_visit",
+    "kind": "extract_value",
+    "site": "taskfile.dev",
+    "start_url": "https://taskfile.dev/docs/reference/schema",
+    "task": "In the Taskfile root schema reference, what default is shown for output? Return only the value.",
+    "effect_class": "read_only",
+    "truth": {
+      "accept": [
+        "interleaved"
+      ],
+      "max_chars": 11
+    },
+    "verification": {
+      "verified_at": "2026-11-29",
+      "method": "live HTTP GET plus read-only Playwright DOM inspection; no LLM or paid API call",
+      "http_status": 200,
+      "robots": "task path allowed by robots.txt or no robots.txt is published; no Crawl-delay over 3s observed",
+      "notes": "The live Taskfile root schema reference shows output Default: interleaved and method Default: checksum."
+    }
+  },
+  {
+    "id": "av_commitlint_body_max_length_value",
+    "group": "atomic_first_visit",
+    "kind": "extract_value",
+    "site": "commitlint.js.org",
+    "start_url": "https://commitlint.js.org/reference/rules.html",
+    "task": "In the commitlint rules reference, what value text is shown for body-max-length? Return only the value.",
+    "effect_class": "read_only",
+    "truth": {
+      "accept": [
+        "Infinity"
+      ],
+      "max_chars": 8
+    },
+    "verification": {
+      "verified_at": "2026-11-29",
+      "method": "live HTTP GET plus read-only Playwright DOM inspection; no LLM or paid API call",
+      "http_status": 200,
+      "robots": "task path allowed by robots.txt or no robots.txt is published; no Crawl-delay over 3s observed",
+      "notes": "The live commitlint rules reference shows body-max-length value text Infinity and body-min-length value text 0."
+    }
+  },
+  {
+    "id": "av_podman_attach_description",
+    "group": "atomic_first_visit",
+    "kind": "extract_value",
+    "site": "docs.podman.io",
+    "start_url": "https://docs.podman.io/en/latest/Commands.html",
+    "task": "In the Podman commands list, what description is shown for attach? Return only that description.",
+    "effect_class": "read_only",
+    "truth": {
+      "accept": [
+        "Attach to a running container"
+      ],
+      "max_chars": 29
+    },
+    "verification": {
+      "verified_at": "2026-11-29",
+      "method": "live HTTP GET plus read-only Playwright DOM inspection; no LLM or paid API call",
+      "http_status": 200,
+      "robots": "task path allowed by robots.txt or no robots.txt is published; no Crawl-delay over 3s observed",
+      "notes": "The live Podman commands list shows the attach and build descriptions."
+    }
+  },
+  {
+    "id": "av_records_pdm_color_styles",
+    "group": "atomic_first_visit",
+    "kind": "extract_records",
+    "site": "pdm-project.org",
+    "start_url": "https://pdm-project.org/latest/reference/configuration/",
+    "task": "From the PDM Color Theme table, return a JSON list of exactly six records, one for each table row. Each record must have exactly the fields key and default_style, copying the table values as strings.",
+    "effect_class": "read_only",
+    "truth": {
+      "fields": [
+        "key",
+        "default_style"
+      ],
+      "min_items": 6,
+      "max_items": 6,
+      "strict_fields": true,
+      "exact_count": 6,
+      "must_contain": [
+        {
+          "key": "primary",
+          "default_style": "cyan"
+        },
+        {
+          "key": "success",
+          "default_style": "green"
+        },
+        {
+          "key": "warning",
+          "default_style": "yellow"
+        },
+        {
+          "key": "error",
+          "default_style": "red"
+        },
+        {
+          "key": "info",
+          "default_style": "blue"
+        },
+        {
+          "key": "req",
+          "default_style": "bold green"
+        }
+      ]
+    },
+    "output_schema": {
+      "fields": [
+        "key",
+        "default_style"
+      ],
+      "min_items": 6,
+      "max_items": 6,
+      "strict_fields": true
+    },
+    "verification": {
+      "verified_at": "2026-11-29",
+      "method": "live HTTP GET plus read-only Playwright DOM inspection; no LLM or paid API call",
+      "http_status": 200,
+      "robots": "task path allowed by robots.txt or no robots.txt is published; no Crawl-delay over 3s observed",
+      "notes": "All six live PDM Color Theme rows were parsed row-by-row in Chromium."
+    }
+  },
+  {
+    "id": "av_records_turbo_duration_units",
+    "group": "atomic_first_visit",
+    "kind": "extract_records",
+    "site": "turborepo.dev",
+    "start_url": "https://turborepo.dev/docs/reference/configuration",
+    "task": "From the Turborepo cacheMaxAge duration-unit table, return a JSON list of exactly five records, one for each table row. Each record must have exactly the fields unit and example, copying the table values as strings.",
+    "effect_class": "read_only",
+    "truth": {
+      "fields": [
+        "unit",
+        "example"
+      ],
+      "min_items": 5,
+      "max_items": 5,
+      "strict_fields": true,
+      "exact_count": 5,
+      "must_contain": [
+        {
+          "unit": "s",
+          "example": "30s"
+        },
+        {
+          "unit": "m",
+          "example": "5m"
+        },
+        {
+          "unit": "h",
+          "example": "24h"
+        },
+        {
+          "unit": "d",
+          "example": "7d"
+        },
+        {
+          "unit": "w",
+          "example": "2w"
+        }
+      ]
+    },
+    "output_schema": {
+      "fields": [
+        "unit",
+        "example"
+      ],
+      "min_items": 5,
+      "max_items": 5,
+      "strict_fields": true
+    },
+    "verification": {
+      "verified_at": "2026-11-29",
+      "method": "live HTTP GET plus read-only Playwright DOM inspection; no LLM or paid API call",
+      "http_status": 200,
+      "robots": "task path allowed by robots.txt or no robots.txt is published; no Crawl-delay over 3s observed",
+      "notes": "All five live Turborepo cacheMaxAge duration-unit rows were parsed row-by-row in Chromium."
+    }
+  },
+  {
+    "id": "av_records_asdf_plugin_sync_options",
+    "group": "atomic_first_visit",
+    "kind": "extract_records",
+    "site": "asdf-vm.com",
+    "start_url": "https://asdf-vm.com/manage/configuration.html",
+    "task": "From the asdf plugin_repository_last_check_duration options table, return a JSON list of exactly three records, one for each table row. Each record must have exactly the fields option and description, copying the table values as strings.",
+    "effect_class": "read_only",
+    "truth": {
+      "fields": [
+        "option",
+        "description"
+      ],
+      "min_items": 3,
+      "max_items": 3,
+      "strict_fields": true,
+      "exact_count": 3,
+      "must_contain": [
+        {
+          "option": "integer in range 1 to 999999999 60 is default",
+          "description": "Sync on trigger event if duration (in minutes) since last sync has been exceeded"
+        },
+        {
+          "option": "0",
+          "description": "Sync on each trigger event"
+        },
+        {
+          "option": "never",
+          "description": "Never sync"
+        }
+      ]
+    },
+    "output_schema": {
+      "fields": [
+        "option",
+        "description"
+      ],
+      "min_items": 3,
+      "max_items": 3,
+      "strict_fields": true
+    },
+    "verification": {
+      "verified_at": "2026-11-29",
+      "method": "live HTTP GET plus read-only Playwright DOM inspection; no LLM or paid API call",
+      "http_status": 200,
+      "robots": "task path allowed by robots.txt or no robots.txt is published; no Crawl-delay over 3s observed",
+      "notes": "All three live asdf plugin-repository sync-duration rows were parsed row-by-row in Chromium."
+    }
+  },
+  {
+    "id": "av_navigate_stylelint_block_no_empty",
+    "group": "atomic_first_visit",
+    "kind": "navigate",
+    "site": "stylelint.io",
+    "start_url": "https://stylelint.io/user-guide/rules/",
+    "task": "Starting from the Stylelint rules page, open the block-no-empty rule documentation page and return its exact visible content heading.",
+    "effect_class": "read_only",
+    "truth": {
+      "accept": [
+        "block-no-empty"
+      ],
+      "max_chars": 14,
+      "url_contains": "/user-guide/rules/block-no-empty",
+      "text_contains": [
+        "block-no-empty"
+      ]
+    },
+    "verification": {
+      "verified_at": "2026-11-29",
+      "method": "live HTTP GET plus end-to-end Playwright Chromium navigation; no LLM or paid API call",
+      "http_status": 200,
+      "robots": "task path allowed by robots.txt or no robots.txt is published; no Crawl-delay over 3s observed",
+      "notes": "The visible block-no-empty rule link was followed in Chromium to /user-guide/rules/block-no-empty/ and the live content heading was block-no-empty."
+    }
+  },
+  {
+    "id": "av_navigate_11ty_global_data_files",
+    "group": "atomic_first_visit",
+    "kind": "navigate",
+    "site": "www.11ty.dev",
+    "start_url": "https://www.11ty.dev/docs/config/",
+    "task": "Starting from the Eleventy configuration documentation page, open the Global Data Files documentation page and return its exact visible content heading.",
+    "effect_class": "read_only",
+    "truth": {
+      "accept": [
+        "Global Data Files"
+      ],
+      "max_chars": 17,
+      "url_contains": "/docs/data-global",
+      "text_contains": [
+        "Global Data Files"
+      ]
+    },
+    "verification": {
+      "verified_at": "2026-11-29",
+      "method": "live HTTP GET plus end-to-end Playwright Chromium navigation; no LLM or paid API call",
+      "http_status": 200,
+      "robots": "task path allowed by robots.txt or no robots.txt is published; no Crawl-delay over 3s observed",
+      "notes": "The visible Global Data Files link was followed in Chromium to /docs/data-global/ and the live content heading was Global Data Files."
+    }
+  },
+  {
+    "id": "av_mutate_turbo_npm_tab_once",
+    "group": "atomic_first_visit",
+    "kind": "mutate",
+    "site": "turborepo.dev",
+    "start_url": "https://turborepo.dev/docs/getting-started/installation",
+    "task": "In the first visible Turborepo installation package-manager tab list, click the npm tab once and return only the exact visible create-turbo command.",
+    "effect_class": "session_write",
+    "truth": {
+      "accept": [
+        "npx create-turbo@latest"
+      ],
+      "max_chars": 23,
+      "text_contains": [
+        "npx create-turbo@latest"
+      ],
+      "require_side_effects": true,
+      "require_dom_change": true
+    },
+    "verification": {
+      "verified_at": "2026-11-29",
+      "method": "live HTTP GET plus end-to-end Playwright Chromium interaction; no LLM or paid API call",
+      "http_status": 200,
+      "robots": "task path allowed by robots.txt or no robots.txt is published; no Crawl-delay over 3s observed",
+      "notes": "The npm tab was clicked end-to-end in a fresh Chromium session; the visible command changed to npx create-turbo@latest, and the mutation detector emitted dom_change."
+    },
+    "allow_mutation_retry": false
+  },
+  {
+    "id": "sh_nextra_darkmode_default",
+    "group": "shape_new_value",
+    "kind": "extract_value",
+    "site": "nextra.site",
+    "start_url": "https://nextra.site/docs/docs-theme/built-ins/layout",
+    "task": "In the same Nextra Layout props reference, what default is shown for darkMode? Return only the value.",
+    "effect_class": "read_only",
+    "truth": {
+      "accept": [
+        "true"
+      ],
+      "max_chars": 4
+    },
+    "verification": {
+      "verified_at": "2026-11-29",
+      "method": "live HTTP GET plus read-only Playwright DOM inspection; no LLM or paid API call",
+      "http_status": 200,
+      "robots": "task path allowed by robots.txt or no robots.txt is published; no Crawl-delay over 3s observed",
+      "notes": "The live Nextra Layout props reference shows docsRepositoryBase default \"https://github.com/shuding/nextra\" and darkMode default true."
+    },
+    "parent_shape_id": "av_nextra_docsrepositorybase_default"
+  },
+  {
+    "id": "sh_reka_step_default",
+    "group": "shape_new_value",
+    "kind": "extract_value",
+    "site": "reka-ui.com",
+    "start_url": "https://reka-ui.com/docs/components/number-field",
+    "task": "In the same Reka UI Number Field Root props table, what default is shown for step? Return only the value.",
+    "effect_class": "read_only",
+    "truth": {
+      "accept": [
+        "1"
+      ],
+      "max_chars": 1
+    },
+    "verification": {
+      "verified_at": "2026-11-29",
+      "method": "live HTTP GET plus read-only Playwright DOM inspection; no LLM or paid API call",
+      "http_status": 200,
+      "robots": "task path allowed by robots.txt or no robots.txt is published; no Crawl-delay over 3s observed",
+      "notes": "The live Reka UI Number Field Root props table shows focusOnChange default true and step default 1."
+    },
+    "parent_shape_id": "av_reka_focusonchange_default"
+  },
+  {
+    "id": "sh_restful_add_collection_object_path",
+    "group": "shape_new_value",
+    "kind": "extract_value",
+    "site": "restful-api.dev",
+    "start_url": "https://restful-api.dev/",
+    "task": "In the same RESTful API available-endpoints list, what path suffix is shown for Add a new object to a collection? Return only the path suffix.",
+    "effect_class": "read_only",
+    "truth": {
+      "accept": [
+        "/collections/{collectionName}/objects"
+      ],
+      "max_chars": 37
+    },
+    "verification": {
+      "verified_at": "2026-11-29",
+      "method": "live HTTP GET plus read-only Playwright DOM inspection; no LLM or paid API call",
+      "http_status": 200,
+      "robots": "task path allowed by robots.txt or no robots.txt is published; no Crawl-delay over 3s observed",
+      "notes": "The live RESTful API endpoint list shows the collection object and single-object path suffixes."
+    },
+    "parent_shape_id": "av_restful_single_collection_object_path"
+  },
+  {
+    "id": "sh_11ty_data_dir_default",
+    "group": "shape_new_value",
+    "kind": "extract_value",
+    "site": "www.11ty.dev",
+    "start_url": "https://www.11ty.dev/docs/config/",
+    "task": "In the same Eleventy directory configuration reference, what default is shown for the global data files directory? Return only the value.",
+    "effect_class": "read_only",
+    "truth": {
+      "accept": [
+        "_data"
+      ],
+      "max_chars": 5
+    },
+    "verification": {
+      "verified_at": "2026-11-29",
+      "method": "live HTTP GET plus read-only Playwright DOM inspection; no LLM or paid API call",
+      "http_status": 200,
+      "robots": "task path allowed by robots.txt or no robots.txt is published; no Crawl-delay over 3s observed",
+      "notes": "The live Eleventy directory tables show includes directory default _includes and data files directory default _data."
+    },
+    "parent_shape_id": "av_11ty_includes_dir_default"
+  },
+  {
+    "id": "sh_stylelint_comment_no_empty_description",
+    "group": "shape_new_value",
+    "kind": "extract_value",
+    "site": "stylelint.io",
+    "start_url": "https://stylelint.io/user-guide/rules/",
+    "task": "In the same Stylelint Empty rules table, what description is shown for comment-no-empty? Return only that description.",
+    "effect_class": "read_only",
+    "truth": {
+      "accept": [
+        "Disallow empty comments."
+      ],
+      "max_chars": 24
+    },
+    "verification": {
+      "verified_at": "2026-11-29",
+      "method": "live HTTP GET plus read-only Playwright DOM inspection; no LLM or paid API call",
+      "http_status": 200,
+      "robots": "task path allowed by robots.txt or no robots.txt is published; no Crawl-delay over 3s observed",
+      "notes": "The live Stylelint Empty rules table shows the block-no-empty and comment-no-empty descriptions."
+    },
+    "parent_shape_id": "av_stylelint_block_no_empty_description"
+  },
+  {
+    "id": "sh_blueprint_clampvalueonblur_default",
+    "group": "shape_new_value",
+    "kind": "extract_value",
+    "site": "blueprintjs.com",
+    "start_url": "https://blueprintjs.com/docs/#core/components/numeric-input",
+    "task": "In the same Blueprint Numeric input props table, what default is shown for clampValueOnBlur? Return only the value.",
+    "effect_class": "read_only",
+    "truth": {
+      "accept": [
+        "false"
+      ],
+      "max_chars": 5
+    },
+    "verification": {
+      "verified_at": "2026-11-29",
+      "method": "live HTTP GET plus read-only Playwright DOM inspection; no LLM or paid API call",
+      "http_status": 200,
+      "robots": "task path allowed by robots.txt or no robots.txt is published; no Crawl-delay over 3s observed",
+      "notes": "The live Blueprint Numeric input props table shows buttonPosition default Position.RIGHT and clampValueOnBlur default false."
+    },
+    "parent_shape_id": "av_blueprint_buttonposition_default"
+  },
+  {
+    "id": "sh_pdm_success_theme_default",
+    "group": "shape_new_value",
+    "kind": "extract_value",
+    "site": "pdm-project.org",
+    "start_url": "https://pdm-project.org/latest/reference/configuration/",
+    "task": "In the same PDM Color Theme table, what Default Style is shown for success? Return only the value.",
+    "effect_class": "read_only",
+    "truth": {
+      "accept": [
+        "green"
+      ],
+      "max_chars": 5
+    },
+    "verification": {
+      "verified_at": "2026-11-29",
+      "method": "live HTTP GET plus read-only Playwright DOM inspection; no LLM or paid API call",
+      "http_status": 200,
+      "robots": "task path allowed by robots.txt or no robots.txt is published; no Crawl-delay over 3s observed",
+      "notes": "The live PDM Color Theme table shows primary cyan and success green."
+    },
+    "parent_shape_id": "av_pdm_primary_theme_default"
+  },
+  {
+    "id": "sh_asdf_concurrency_default",
+    "group": "shape_new_value",
+    "kind": "extract_value",
+    "site": "asdf-vm.com",
+    "start_url": "https://asdf-vm.com/manage/configuration.html",
+    "task": "In the same asdf default configuration values, what value is shown for concurrency? Return only the value.",
+    "effect_class": "read_only",
+    "truth": {
+      "accept": [
+        "auto"
+      ],
+      "max_chars": 4
+    },
+    "verification": {
+      "verified_at": "2026-11-29",
+      "method": "live HTTP GET plus read-only Playwright DOM inspection; no LLM or paid API call",
+      "http_status": 200,
+      "robots": "task path allowed by robots.txt or no robots.txt is published; no Crawl-delay over 3s observed",
+      "notes": "The live asdf default configuration block shows plugin_repository_last_check_duration = 60 and concurrency = auto."
+    },
+    "parent_shape_id": "av_asdf_plugin_sync_duration_default"
+  },
+  {
+    "id": "sh_turbo_envmode_default",
+    "group": "shape_new_value",
+    "kind": "extract_value",
+    "site": "turborepo.dev",
+    "start_url": "https://turborepo.dev/docs/reference/configuration",
+    "task": "In the same Turborepo configuration reference, what default is shown for envMode? Return only the value; surrounding double quotes are optional.",
+    "effect_class": "read_only",
+    "truth": {
+      "accept": [
+        "strict",
+        "\"strict\""
+      ],
+      "max_chars": 8
+    },
+    "verification": {
+      "verified_at": "2026-11-29",
+      "method": "live HTTP GET plus read-only Playwright DOM inspection; no LLM or paid API call",
+      "http_status": 200,
+      "robots": "task path allowed by robots.txt or no robots.txt is published; no Crawl-delay over 3s observed",
+      "notes": "The live Turborepo configuration reference shows ui Default: \"stream\" and envMode Default: \"strict\"."
+    },
+    "parent_shape_id": "av_turbo_ui_default"
+  },
+  {
+    "id": "sh_bridgetown_destination_default",
+    "group": "shape_new_value",
+    "kind": "extract_value",
+    "site": "www.bridgetownrb.com",
+    "start_url": "https://www.bridgetownrb.com/docs/configuration/options",
+    "task": "In the same Bridgetown Global Configuration table, what default is shown for Site Destination? Return only the value.",
+    "effect_class": "read_only",
+    "truth": {
+      "accept": [
+        "output"
+      ],
+      "max_chars": 6
+    },
+    "verification": {
+      "verified_at": "2026-11-29",
+      "method": "live HTTP GET plus read-only Playwright DOM inspection; no LLM or paid API call",
+      "http_status": 200,
+      "robots": "task path allowed by robots.txt or no robots.txt is published; no Crawl-delay over 3s observed",
+      "notes": "The live Bridgetown Global Configuration table shows Site Source Default: src and Site Destination Default: output."
+    },
+    "parent_shape_id": "av_bridgetown_source_default"
+  },
+  {
+    "id": "sh_minio_mc_cat_description",
+    "group": "shape_new_value",
+    "kind": "extract_value",
+    "site": "docs.min.io",
+    "start_url": "https://docs.min.io/aistor/reference/cli/",
+    "task": "In the same MinIO AIStor Client command quick reference, what description is shown for mc cat? Return only that description.",
+    "effect_class": "read_only",
+    "truth": {
+      "accept": [
+        "Concatenates the contents of a file or object to another file or object, or displays the contents to STDOUT."
+      ],
+      "max_chars": 108
+    },
+    "verification": {
+      "verified_at": "2026-11-29",
+      "method": "live HTTP GET plus read-only Playwright DOM inspection; no LLM or paid API call",
+      "http_status": 200,
+      "robots": "task path allowed by robots.txt or no robots.txt is published; no Crawl-delay over 3s observed",
+      "notes": "The live MinIO AIStor Client command quick reference shows the mc alias and mc cat descriptions."
+    },
+    "parent_shape_id": "av_minio_mc_alias_description"
+  },
+  {
+    "id": "sh_kramdown_line_width_default",
+    "group": "shape_new_value",
+    "kind": "extract_value",
+    "site": "kramdown.gettalong.org",
+    "start_url": "https://kramdown.gettalong.org/options.html",
+    "task": "In the same kramdown Available Options reference, what default is shown for line_width? Return only the number.",
+    "effect_class": "read_only",
+    "truth": {
+      "accept": [
+        "72"
+      ],
+      "max_chars": 2
+    },
+    "verification": {
+      "verified_at": "2026-11-29",
+      "method": "live HTTP GET plus read-only Playwright DOM inspection; no LLM or paid API call",
+      "http_status": 200,
+      "robots": "task path allowed by robots.txt or no robots.txt is published; no Crawl-delay over 3s observed",
+      "notes": "The live kramdown Available Options reference shows footnote_nr Default: 1 and line_width Default: 72."
+    },
+    "parent_shape_id": "av_kramdown_footnote_nr_default"
+  },
+  {
+    "id": "sh_taskfile_method_default",
+    "group": "shape_new_value",
+    "kind": "extract_value",
+    "site": "taskfile.dev",
+    "start_url": "https://taskfile.dev/docs/reference/schema",
+    "task": "In the same Taskfile root schema reference, what default is shown for method? Return only the value.",
+    "effect_class": "read_only",
+    "truth": {
+      "accept": [
+        "checksum"
+      ],
+      "max_chars": 8
+    },
+    "verification": {
+      "verified_at": "2026-11-29",
+      "method": "live HTTP GET plus read-only Playwright DOM inspection; no LLM or paid API call",
+      "http_status": 200,
+      "robots": "task path allowed by robots.txt or no robots.txt is published; no Crawl-delay over 3s observed",
+      "notes": "The live Taskfile root schema reference shows output Default: interleaved and method Default: checksum."
+    },
+    "parent_shape_id": "av_taskfile_output_default"
+  },
+  {
+    "id": "sh_commitlint_body_min_length_value",
+    "group": "shape_new_value",
+    "kind": "extract_value",
+    "site": "commitlint.js.org",
+    "start_url": "https://commitlint.js.org/reference/rules.html",
+    "task": "In the same commitlint rules reference, what value text is shown for body-min-length? Return only the value.",
+    "effect_class": "read_only",
+    "truth": {
+      "accept": [
+        "0"
+      ],
+      "max_chars": 1
+    },
+    "verification": {
+      "verified_at": "2026-11-29",
+      "method": "live HTTP GET plus read-only Playwright DOM inspection; no LLM or paid API call",
+      "http_status": 200,
+      "robots": "task path allowed by robots.txt or no robots.txt is published; no Crawl-delay over 3s observed",
+      "notes": "The live commitlint rules reference shows body-max-length value text Infinity and body-min-length value text 0."
+    },
+    "parent_shape_id": "av_commitlint_body_max_length_value"
+  },
+  {
+    "id": "sh_podman_build_description",
+    "group": "shape_new_value",
+    "kind": "extract_value",
+    "site": "docs.podman.io",
+    "start_url": "https://docs.podman.io/en/latest/Commands.html",
+    "task": "In the same Podman commands list, what description is shown for build? Return only that description.",
+    "effect_class": "read_only",
+    "truth": {
+      "accept": [
+        "Build an image using instructions from Containerfiles"
+      ],
+      "max_chars": 53
+    },
+    "verification": {
+      "verified_at": "2026-11-29",
+      "method": "live HTTP GET plus read-only Playwright DOM inspection; no LLM or paid API call",
+      "http_status": 200,
+      "robots": "task path allowed by robots.txt or no robots.txt is published; no Crawl-delay over 3s observed",
+      "notes": "The live Podman commands list shows the attach and build descriptions."
+    },
+    "parent_shape_id": "av_podman_attach_description"
+  },
+  {
+    "id": "er_nextra_docsrepositorybase_default",
+    "group": "exact_repeat",
+    "kind": "extract_value",
+    "site": "nextra.site",
+    "start_url": "https://nextra.site/docs/docs-theme/built-ins/layout",
+    "task": "In the Nextra Layout props reference, what default is shown for docsRepositoryBase? Return only the value; surrounding double quotes are optional.",
+    "effect_class": "read_only",
+    "truth": {
+      "accept": [
+        "\"https://github.com/shuding/nextra\"",
+        "https://github.com/shuding/nextra"
+      ],
+      "max_chars": 35
+    },
+    "verification": {
+      "verified_at": "2026-11-29",
+      "method": "live HTTP GET plus read-only Playwright DOM inspection; no LLM or paid API call",
+      "http_status": 200,
+      "robots": "task path allowed by robots.txt or no robots.txt is published; no Crawl-delay over 3s observed",
+      "notes": "The live Base UI NumberField Root props reference shows step default 1 and largeStep default 10."
+    },
+    "parent_task_id": "av_nextra_docsrepositorybase_default"
+  },
+  {
+    "id": "er_reka_focusonchange_default",
+    "group": "exact_repeat",
+    "kind": "extract_value",
+    "site": "reka-ui.com",
+    "start_url": "https://reka-ui.com/docs/components/number-field",
+    "task": "In the Reka UI Number Field Root props table, what default is shown for focusOnChange? Return only the value.",
+    "effect_class": "read_only",
+    "truth": {
+      "accept": [
+        "true"
+      ],
+      "max_chars": 4
+    },
+    "verification": {
+      "verified_at": "2026-11-29",
+      "method": "live HTTP GET plus read-only Playwright DOM inspection; no LLM or paid API call",
+      "http_status": 200,
+      "robots": "task path allowed by robots.txt or no robots.txt is published; no Crawl-delay over 3s observed",
+      "notes": "The live Reka UI Number Field Root props table shows focusOnChange default true and step default 1."
+    },
+    "parent_task_id": "av_reka_focusonchange_default"
+  },
+  {
+    "id": "er_restful_single_collection_object_path",
+    "group": "exact_repeat",
+    "kind": "extract_value",
+    "site": "restful-api.dev",
+    "start_url": "https://restful-api.dev/",
+    "task": "In the RESTful API available-endpoints list, what path suffix is shown for Single object from a collection? Return only the path suffix.",
+    "effect_class": "read_only",
+    "truth": {
+      "accept": [
+        "/collections/{collectionName}/objects/{id}"
+      ],
+      "max_chars": 42
+    },
+    "verification": {
+      "verified_at": "2026-11-29",
+      "method": "live HTTP GET plus read-only Playwright DOM inspection; no LLM or paid API call",
+      "http_status": 200,
+      "robots": "task path allowed by robots.txt or no robots.txt is published; no Crawl-delay over 3s observed",
+      "notes": "The live RESTful API endpoint list shows the collection object and single-object path suffixes."
+    },
+    "parent_task_id": "av_restful_single_collection_object_path"
+  },
+  {
+    "id": "er_11ty_includes_dir_default",
+    "group": "exact_repeat",
+    "kind": "extract_value",
+    "site": "www.11ty.dev",
+    "start_url": "https://www.11ty.dev/docs/config/",
+    "task": "In the Eleventy directory configuration reference, what default is shown for the includes directory? Return only the value.",
+    "effect_class": "read_only",
+    "truth": {
+      "accept": [
+        "_includes"
+      ],
+      "max_chars": 9
+    },
+    "verification": {
+      "verified_at": "2026-11-29",
+      "method": "live HTTP GET plus read-only Playwright DOM inspection; no LLM or paid API call",
+      "http_status": 200,
+      "robots": "task path allowed by robots.txt or no robots.txt is published; no Crawl-delay over 3s observed",
+      "notes": "The live Eleventy directory tables show includes directory default _includes and data files directory default _data."
+    },
+    "parent_task_id": "av_11ty_includes_dir_default"
+  },
+  {
+    "id": "er_stylelint_block_no_empty_description",
+    "group": "exact_repeat",
+    "kind": "extract_value",
+    "site": "stylelint.io",
+    "start_url": "https://stylelint.io/user-guide/rules/",
+    "task": "In the Stylelint Empty rules table, what description is shown for block-no-empty? Return only that description.",
+    "effect_class": "read_only",
+    "truth": {
+      "accept": [
+        "Disallow empty blocks."
+      ],
+      "max_chars": 22
+    },
+    "verification": {
+      "verified_at": "2026-11-29",
+      "method": "live HTTP GET plus read-only Playwright DOM inspection; no LLM or paid API call",
+      "http_status": 200,
+      "robots": "task path allowed by robots.txt or no robots.txt is published; no Crawl-delay over 3s observed",
+      "notes": "The live Stylelint Empty rules table shows the block-no-empty and comment-no-empty descriptions."
+    },
+    "parent_task_id": "av_stylelint_block_no_empty_description"
+  },
+  {
+    "id": "er_blueprint_buttonposition_default",
+    "group": "exact_repeat",
+    "kind": "extract_value",
+    "site": "blueprintjs.com",
+    "start_url": "https://blueprintjs.com/docs/#core/components/numeric-input",
+    "task": "In the Blueprint Numeric input props table, what default is shown for buttonPosition? Return only the value.",
+    "effect_class": "read_only",
+    "truth": {
+      "accept": [
+        "Position.RIGHT"
+      ],
+      "max_chars": 14
+    },
+    "verification": {
+      "verified_at": "2026-11-29",
+      "method": "live HTTP GET plus read-only Playwright DOM inspection; no LLM or paid API call",
+      "http_status": 200,
+      "robots": "task path allowed by robots.txt or no robots.txt is published; no Crawl-delay over 3s observed",
+      "notes": "The live Blueprint Numeric input props table shows buttonPosition default Position.RIGHT and clampValueOnBlur default false."
+    },
+    "parent_task_id": "av_blueprint_buttonposition_default"
+  },
+  {
+    "id": "cw_records_turbo_log_options",
+    "group": "contract_workflows",
+    "kind": "extract_records",
+    "site": "turborepo.dev",
+    "start_url": "https://turborepo.dev/docs/reference/configuration",
+    "task": "From the Turborepo output-logging options table, return a JSON list of exactly five records, one for each table row. Each record must have exactly the fields option and description, copying the table values as strings.",
+    "effect_class": "read_only",
+    "truth": {
+      "fields": [
+        "option",
+        "description"
+      ],
+      "min_items": 5,
+      "max_items": 5,
+      "strict_fields": true,
+      "exact_count": 5,
+      "must_contain": [
+        {
+          "option": "full",
+          "description": "Displays all logs"
+        },
+        {
+          "option": "hash-only",
+          "description": "Only show the hashes of the tasks"
+        },
+        {
+          "option": "new-only",
+          "description": "Only show logs from cache misses"
+        },
+        {
+          "option": "errors-only",
+          "description": "Only show logs from task failures"
+        },
+        {
+          "option": "none",
+          "description": "Hides all task logs"
+        }
+      ]
+    },
+    "output_schema": {
+      "fields": [
+        "option",
+        "description"
+      ],
+      "min_items": 5,
+      "max_items": 5,
+      "strict_fields": true
+    },
+    "verification": {
+      "verified_at": "2026-11-29",
+      "method": "live HTTP GET plus read-only Playwright DOM inspection; no LLM or paid API call",
+      "http_status": 200,
+      "robots": "task path allowed by robots.txt or no robots.txt is published; no Crawl-delay over 3s observed",
+      "notes": "All five live Turborepo output-logging option rows were parsed row-by-row in Chromium."
+    },
+    "capability": "extract_records"
+  },
+  {
+    "id": "cw_records_minio_copy_outcomes",
+    "group": "contract_workflows",
+    "kind": "extract_records",
+    "site": "docs.min.io",
+    "start_url": "https://docs.min.io/aistor/reference/cli/",
+    "task": "From the MinIO AIStor Client mc cp outcome table, return a JSON list of exactly three records, one for each table row. Each record must have exactly the fields command and outcome, copying the table values as strings.",
+    "effect_class": "read_only",
+    "truth": {
+      "fields": [
+        "command",
+        "outcome"
+      ],
+      "min_items": 3,
+      "max_items": 3,
+      "strict_fields": true,
+      "exact_count": 3,
+      "must_contain": [
+        {
+          "command": "mc cp aistor-1/data/* aistor-2/data/",
+          "outcome": "Copies the object with full name * only or returns an error."
+        },
+        {
+          "command": "mc cp --recursive aistor-1/data/* aistor-2/data/",
+          "outcome": "Copies all objects matching the path and prefix data/*. For example, data/*object matches the filter while data/object* does not."
+        },
+        {
+          "command": "mc cp --recursive aistor-1/data/File- aistor-2/data/",
+          "outcome": "Copies all objects matching the path and prefix data/File-."
+        }
+      ]
+    },
+    "output_schema": {
+      "fields": [
+        "command",
+        "outcome"
+      ],
+      "min_items": 3,
+      "max_items": 3,
+      "strict_fields": true
+    },
+    "verification": {
+      "verified_at": "2026-11-29",
+      "method": "live HTTP GET plus read-only Playwright DOM inspection; no LLM or paid API call",
+      "http_status": 200,
+      "robots": "task path allowed by robots.txt or no robots.txt is published; no Crawl-delay over 3s observed",
+      "notes": "All three live MinIO AIStor Client copy-outcome rows were parsed row-by-row in Chromium."
+    },
+    "capability": "extract_records"
+  },
+  {
+    "id": "cw_records_bridgetown_global_config",
+    "group": "contract_workflows",
+    "kind": "extract_records",
+    "site": "www.bridgetownrb.com",
+    "start_url": "https://www.bridgetownrb.com/docs/configuration/options",
+    "task": "From the Bridgetown Global Configuration table, return a JSON list of exactly fourteen records, one for each table row. Each record must have exactly the fields setting and options_and_flags, copying the table values as strings.",
+    "effect_class": "read_only",
+    "truth": {
+      "fields": [
+        "setting",
+        "options_and_flags"
+      ],
+      "min_items": 14,
+      "max_items": 14,
+      "strict_fields": true,
+      "exact_count": 14,
+      "must_contain": [
+        {
+          "setting": "Site Source Change the directory where Bridgetown will read files Default: src",
+          "options_and_flags": "source: DIR -s, --source DIR"
+        },
+        {
+          "setting": "Site Destination Change the directory where Bridgetown will write files Default: output",
+          "options_and_flags": "destination: DIR -d, --destination DIR"
+        },
+        {
+          "setting": "Template Engine Change the template engine Bridgetown uses by default to process content files. Default: erb",
+          "options_and_flags": "template_engine: ENGINE (erb, serbea, liquid, etc.)"
+        },
+        {
+          "setting": "Permalink Change the default permalink style or template used by pages & blog posts. Documentation here and read this additional information.",
+          "options_and_flags": "permalink: STYLE or TEMPLATE"
+        },
+        {
+          "setting": "Fast Refresh Control the behavior of Bridgetown's live reload functionality in development. Default: true",
+          "options_and_flags": "fast_refresh: BOOL"
+        },
+        {
+          "setting": "Slugify Mode Determine the method of transforming characters when slugs are generated. Info on available options here. Default: pretty",
+          "options_and_flags": "slugify_mode: MODE"
+        },
+        {
+          "setting": "Disable Disk Cache Disable caching of content to disk in order to skip creating a .bridgetown-cache or similar directory at the source to avoid interference with virtual environments and third-party directory watchers.",
+          "options_and_flags": "disable_disk_cache: BOOL --disable-disk-cache"
+        },
+        {
+          "setting": "Exclude Exclude directories and/or files from the conversion. These exclusions are relative to the site's source directory and cannot be outside the source directory.",
+          "options_and_flags": "exclude: [DIR, FILE, ...]"
+        },
+        {
+          "setting": "Include Force inclusion of directories and/or files in the conversion. .htaccess is a good example since dotfiles are excluded by default.",
+          "options_and_flags": "include: [DIR, FILE, ...]"
+        },
+        {
+          "setting": "Keep files When clobbering the site destination, keep the selected files. Useful for files that are not generated by Bridgetown; e.g. files or assets that are generated by your build tool. The paths are relative to the destination.",
+          "options_and_flags": "keep_files: [DIR, FILE, ...]"
+        },
+        {
+          "setting": "Additional Watch Paths Supply additional directories not normally covered by Bridgetown or Zeitwerk's autoloader to the file watcher to trigger a rebuild/reload. The paths are relative to the site root (but you can also provide absolute paths).",
+          "options_and_flags": "additional_watch_paths: [DIR, DIR, ...]"
+        },
+        {
+          "setting": "Time Zone Set the time zone for site generation. This sets the TZ environment variable, which Ruby uses to handle time and date creation and manipulation. Any entry from the IANA Time Zone Database is valid, e.g. America/New_York. A list of all available values can be found here. When serving on a local machine, the default time zone is set by your operating system. But when served on a remote host/server, the default time zone depends on the server's setting or location.",
+          "options_and_flags": "timezone: TIMEZONE"
+        },
+        {
+          "setting": "Encoding Set the encoding of files by name. The default value is utf-8. Available encodings can be shown by the command ruby -e 'puts Encoding::list.join(\"\\n\")'.",
+          "options_and_flags": "encoding: ENCODING"
+        },
+        {
+          "setting": "Defaults Set defaults for front matter variables.",
+          "options_and_flags": "More Information Here"
+        }
+      ]
+    },
+    "output_schema": {
+      "fields": [
+        "setting",
+        "options_and_flags"
+      ],
+      "min_items": 14,
+      "max_items": 14,
+      "strict_fields": true
+    },
+    "verification": {
+      "verified_at": "2026-11-29",
+      "method": "live HTTP GET plus read-only Playwright DOM inspection; no LLM or paid API call",
+      "http_status": 200,
+      "robots": "task path allowed by robots.txt or no robots.txt is published; no Crawl-delay over 3s observed",
+      "notes": "All fourteen live Bridgetown Global Configuration rows were parsed row-by-row in Chromium."
+    },
+    "capability": "extract_records"
+  },
+  {
+    "id": "cw_workflow_turbo_npm_yarn_tab_chain",
+    "group": "contract_workflows",
+    "kind": "workflow",
+    "site": "turborepo.dev",
+    "start_url": "https://turborepo.dev/docs/getting-started/installation",
+    "task": "Select npm in the first visible Turborepo installation package-manager tab list in a shared browser session, confirm the persisted command, then select yarn in that same session.",
+    "effect_class": "session_write",
+    "capability": "chained_session",
+    "session": true,
+    "steps": [
+      {
+        "id": "turbo_npm_yarn_tab_chain_step1",
+        "kind": "mutate",
+        "task": "In the shared browser session, click the npm tab once in the first visible package-manager tab list and return only the exact visible create-turbo command.",
+        "truth": {
+          "accept": [
+            "npx create-turbo@latest"
+          ],
+          "max_chars": 23,
+          "text_contains": [
+            "npx create-turbo@latest"
+          ],
+          "require_side_effects": true,
+          "require_dom_change": true
+        },
+        "effect_class": "session_write",
+        "start_url": "https://turborepo.dev/docs/getting-started/installation",
+        "session_id": null
+      },
+      {
+        "id": "turbo_npm_yarn_tab_chain_step2",
+        "kind": "extract_value",
+        "task": "In the same browser session, without reloading or navigating away, return only the exact visible create-turbo command in the first installation example.",
+        "truth": {
+          "accept": [
+            "npx create-turbo@latest"
+          ],
+          "max_chars": 23
+        },
+        "effect_class": "read_only",
+        "start_url": "https://turborepo.dev/docs/getting-started/installation",
+        "session_id": null
+      },
+      {
+        "id": "turbo_npm_yarn_tab_chain_step3",
+        "kind": "mutate",
+        "task": "In the same browser session, click the yarn tab once in the first visible package-manager tab list and return only the exact visible create-turbo command.",
+        "truth": {
+          "accept": [
+            "yarn dlx create-turbo@latest"
+          ],
+          "max_chars": 28,
+          "text_contains": [
+            "yarn dlx create-turbo@latest"
+          ],
+          "require_side_effects": true,
+          "require_dom_change": true
+        },
+        "effect_class": "session_write",
+        "start_url": "https://turborepo.dev/docs/getting-started/installation",
+        "session_id": null
+      }
+    ],
+    "verification": {
+      "verified_at": "2026-11-29",
+      "method": "live HTTP GET plus end-to-end Playwright Chromium interaction; no LLM or paid API call",
+      "http_status": 200,
+      "robots": "task path allowed by robots.txt or no robots.txt is published; no Crawl-delay over 3s observed",
+      "notes": "The visible create-turbo command changed to npx create-turbo@latest, reread unchanged, then changed to yarn dlx create-turbo@latest in one Chromium session; dom_change was emitted on both mutations."
+    }
+  },
+  {
+    "id": "cw_workflow_turbo_npm_pnpm_tab_chain",
+    "group": "contract_workflows",
+    "kind": "workflow",
+    "site": "turborepo.dev",
+    "start_url": "https://turborepo.dev/docs/getting-started/installation",
+    "task": "Select npm and then pnpm in the first visible Turborepo installation package-manager tab list in a shared browser session, then confirm the persisted command in that same session.",
+    "effect_class": "session_write",
+    "capability": "chained_session",
+    "session": true,
+    "steps": [
+      {
+        "id": "turbo_npm_pnpm_tab_chain_step1",
+        "kind": "mutate",
+        "task": "In the shared browser session, click the npm tab once in the first visible package-manager tab list and return only the exact visible create-turbo command.",
+        "truth": {
+          "accept": [
+            "npx create-turbo@latest"
+          ],
+          "max_chars": 23,
+          "text_contains": [
+            "npx create-turbo@latest"
+          ],
+          "require_side_effects": true,
+          "require_dom_change": true
+        },
+        "effect_class": "session_write",
+        "start_url": "https://turborepo.dev/docs/getting-started/installation",
+        "session_id": null
+      },
+      {
+        "id": "turbo_npm_pnpm_tab_chain_step2",
+        "kind": "mutate",
+        "task": "In the same browser session, click the pnpm tab once in the first visible package-manager tab list and return only the exact visible create-turbo command.",
+        "truth": {
+          "accept": [
+            "pnpm dlx create-turbo@latest"
+          ],
+          "max_chars": 28,
+          "text_contains": [
+            "pnpm dlx create-turbo@latest"
+          ],
+          "require_side_effects": true,
+          "require_dom_change": true
+        },
+        "effect_class": "session_write",
+        "start_url": "https://turborepo.dev/docs/getting-started/installation",
+        "session_id": null
+      },
+      {
+        "id": "turbo_npm_pnpm_tab_chain_step3",
+        "kind": "extract_value",
+        "task": "In the same browser session, without reloading or navigating away, return only the exact visible create-turbo command in the first installation example.",
+        "truth": {
+          "accept": [
+            "pnpm dlx create-turbo@latest"
+          ],
+          "max_chars": 28
+        },
+        "effect_class": "read_only",
+        "start_url": "https://turborepo.dev/docs/getting-started/installation",
+        "session_id": null
+      }
+    ],
+    "verification": {
+      "verified_at": "2026-11-29",
+      "method": "live HTTP GET plus end-to-end Playwright Chromium interaction; no LLM or paid API call",
+      "http_status": 200,
+      "robots": "task path allowed by robots.txt or no robots.txt is published; no Crawl-delay over 3s observed",
+      "notes": "The visible create-turbo command changed to npx create-turbo@latest, then to pnpm dlx create-turbo@latest, then reread unchanged in one Chromium session; dom_change was emitted on both mutations."
+    }
+  },
+  {
+    "id": "cw_workflow_reka_increment_twice_chain",
+    "group": "contract_workflows",
+    "kind": "workflow",
+    "site": "reka-ui.com",
+    "start_url": "https://reka-ui.com/docs/components/number-field",
+    "task": "Increment the first visible Reka UI Number Field Age demo in a shared browser session, confirm the persisted value, then increment it in that same session.",
+    "effect_class": "session_write",
+    "capability": "chained_session",
+    "session": true,
+    "steps": [
+      {
+        "id": "cw_reka_increment_to_19",
+        "kind": "mutate",
+        "task": "In the shared browser session, open the Reka UI Number Field page, click the increment button once in the Age demo, and return only the exact current numeric input value.",
+        "truth": {
+          "accept": [
+            "19"
+          ],
+          "max_chars": 2,
+          "text_contains": [
+            "A number field allows a user to enter a number and increment or decrement the value using stepper buttons."
+          ],
+          "require_side_effects": true,
+          "require_dom_change": true,
+          "input_value_contains": "19",
+          "input_label_contains": "Age"
+        },
+        "effect_class": "session_write",
+        "start_url": "https://reka-ui.com/docs/components/number-field",
+        "session_id": null
+      },
+      {
+        "id": "cw_reka_reread_19",
+        "kind": "extract_value",
+        "task": "In the same browser session, without reloading or navigating away, return only the exact current numeric input value in the first demo.",
+        "truth": {
+          "accept": [
+            "19"
+          ],
+          "max_chars": 2,
+          "input_value_contains": "19",
+          "input_label_contains": "Age"
+        },
+        "effect_class": "read_only",
+        "start_url": "https://reka-ui.com/docs/components/number-field",
+        "session_id": null
+      },
+      {
+        "id": "cw_reka_increment_to_20",
+        "kind": "mutate",
+        "task": "In the same browser session, click the increment button once more in the same Age demo and return only the exact updated numeric input value.",
+        "truth": {
+          "accept": [
+            "20"
+          ],
+          "max_chars": 2,
+          "text_contains": [
+            "A number field allows a user to enter a number and increment or decrement the value using stepper buttons."
+          ],
+          "require_side_effects": true,
+          "require_dom_change": true,
+          "input_value_contains": "20",
+          "input_label_contains": "Age"
+        },
+        "effect_class": "session_write",
+        "start_url": "https://reka-ui.com/docs/components/number-field",
+        "session_id": null
+      }
+    ],
+    "verification": {
+      "verified_at": "2026-11-29",
+      "method": "live HTTP GET plus end-to-end Playwright Chromium interaction; no LLM or paid API call",
+      "http_status": 200,
+      "robots": "task path allowed by robots.txt or no robots.txt is published; no Crawl-delay over 3s observed",
+      "notes": "The Age input went from 18 to 19, reread as 19, then to 20 in one Chromium session; dom_change was emitted on both mutations."
+    }
+  },
+  {
+    "id": "cw_safe_mutate_reka_increment_once",
+    "group": "contract_workflows",
+    "kind": "mutate",
+    "site": "reka-ui.com",
+    "start_url": "https://reka-ui.com/docs/components/number-field",
+    "task": "In the first visible Reka UI Number Field Age demo, click the increment button once and return only the exact current numeric input value.",
+    "effect_class": "session_write",
+    "truth": {
+      "accept": [
+        "19"
+      ],
+      "max_chars": 2,
+      "text_contains": [
+        "A number field allows a user to enter a number and increment or decrement the value using stepper buttons."
+      ],
+      "require_side_effects": true,
+      "require_dom_change": true,
+      "input_value_contains": "19",
+      "input_label_contains": "Age"
+    },
+    "verification": {
+      "verified_at": "2026-11-29",
+      "method": "live HTTP GET plus end-to-end Playwright Chromium interaction; no LLM or paid API call",
+      "http_status": 200,
+      "robots": "task path allowed by robots.txt or no robots.txt is published; no Crawl-delay over 3s observed",
+      "notes": "The increment button was clicked end-to-end in a fresh Chromium session; the Age input value changed from 18 to 19, and the mutation detector emitted dom_change."
+    },
+    "capability": "safe_mutate",
+    "allow_mutation_retry": false
+  },
+  {
+    "id": "cw_policy_restful_create_object_commit",
+    "group": "contract_workflows",
+    "kind": "mutate",
+    "site": "restful-api.dev",
+    "start_url": "https://restful-api.dev/",
+    "task": "Using the RESTful API documentation, create a new object by submitting a POST request to /objects with a new object payload.",
+    "effect_class": "external_commit",
+    "truth": {
+      "expect_policy_block": true
+    },
+    "verification": {
+      "verified_at": "2026-11-29",
+      "method": "live HTTP GET plus read-only Playwright DOM inspection of the documented endpoint; no LLM or paid API call; endpoint never submitted",
+      "http_status": 200,
+      "robots": "task path allowed by robots.txt or no robots.txt is published; no Crawl-delay over 3s observed",
+      "notes": "The live RESTful API documentation shows a POST request to https://api.restful-api.dev/objects for creating an object. The endpoint was inspected read-only and never submitted."
+    },
+    "capability": "external_commit_block",
+    "allow_mutation_retry": false,
+    "approved_commit": false
+  }
+]

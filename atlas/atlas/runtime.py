@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import atexit
 import contextlib
+import hashlib
 import json
 import os
 import queue
@@ -11,6 +12,7 @@ import subprocess
 import sys
 import threading
 import time
+import uuid
 from pathlib import Path
 from urllib.parse import urlparse
 
@@ -57,8 +59,8 @@ def site_summary(m: dict, hits: list[dict]) -> str:
         L.append(f"- {t['id']}{op}: {t.get('purpose', '')} URL {t['patterns'][0]}")
         if t["fields"]:
             L.append("    fields: " + ", ".join(f"{f['name']}{'?' if f.get('optional') else ''}" for f in t["fields"]))
-        for l in t["lists"]:
-            L.append(f"    list {l['name']}: items have " + ", ".join(f["name"] + (" (TRUNCATED, avoid)" if f.get("truncated") else "") for f in l["fields"]))
+        for lst in t["lists"]:
+            L.append(f"    list {lst['name']}: items have " + ", ".join(f["name"] + (" (TRUNCATED, avoid)" if f.get("truncated") else "") for f in lst["fields"]))
         for k in t["kv"]:
             L.append(f"    kv {k['name']}: keys like {k.get('example_keys', [])[:10]}")
         for c in m["connectors"]:
@@ -100,17 +102,56 @@ def pages_summary(site: str, task_text: str) -> str:
         f"- {h['url']}  [{'visited' if h['visited'] else 'link'}] {h['label'][:90]}" for h in hits)
 
 
-def run_script(path: str, timeout=90, key: str | None = None, params: dict | None = None) -> dict:
+def _storage_state_fingerprint(state: str | None) -> str:
+    if not state:
+        return ""
+    try:
+        path = Path(state)
+        if not path.is_file():
+            return ""
+        return hashlib.sha256(path.read_bytes()).hexdigest()
+    except OSError:
+        return ""
+
+
+def _session_identity(auth_key: str | None, state: str | None) -> str:
+    return json.dumps([auth_key or "", _storage_state_fingerprint(state)], separators=(",", ":"))
+
+
+def _commit_blocked() -> dict:
+    return {"answer": None, "error": "COMMIT_BLOCKED: external_commit requires explicit approval",
+            "blocked_policy": True, "wall_s": 0.0}
+
+
+def _external_commit_blocked(effect_class: str | None, commit_approved: bool) -> bool:
+    approved = commit_approved is True
+    return str(effect_class or "").strip().casefold() == "external_commit" and not approved
+
+
+def run_script(path: str, timeout=90, key: str | None = None, params: dict | None = None,
+               session_id: str | None = None, effect_class: str | None = None,
+               commit_approved: bool = False) -> dict:
     """key = map key ("<site>" or "<site>#<state>"): a signed-in state's cookies are handed to the script via a
     temporary file named in ATLAS_STORAGE_STATE (never written into the script). params = slot values for a
     parameterised script, passed as JSON in ATLAS_PARAMS. Safe to call from several threads (atlas/batch.py):
-    the state file goes in the script's own env, not os.environ."""
+    the state file goes in the script's own env, not os.environ.
+
+    session_id is a workflow-continuity handle within one trusted caller, not a multi-tenant OS isolation
+    boundary. When it is set, the worker request carries a deterministic session_identity derived from
+    (auth key, storage-state fingerprint), and the worker fails closed rather than reusing a context across
+    authenticated identities."""
+    if _external_commit_blocked(effect_class, commit_approved):
+        return _commit_blocked()
     with auth.state_file(key) if key else contextlib.nullcontext(os.environ.get("ATLAS_STORAGE_STATE")) as ss:
-        return _run_script(path, timeout, params, ss)
+        if session_id is None and effect_class is None and not commit_approved:
+            return _run_script(path, timeout, params, ss)
+        return _run_script(path, timeout, params, ss, session_id=session_id, effect_class=effect_class,
+                           commit_approved=commit_approved, auth_key=key)
 
 
 WORKER_ENV = ("ATLAS_STORAGE_STATE", "ATLAS_SIMULATE", "ATLAS_BLOCK_MEDIA", "ATLAS_CONTACT", "ATLAS_COMMIT_GUARD",
-              "ATLAS_DOWNLOAD_EGRESS_NETS", "ATLAS_ACTION_TIMEOUT_MS")
+              "ATLAS_DOWNLOAD_EGRESS_NETS", "ATLAS_ACTION_TIMEOUT_MS", "ATLAS_EFFECT_CLASS",
+              "ATLAS_COMMIT_APPROVED")
 
 
 class _Worker:
@@ -121,36 +162,52 @@ class _Worker:
         self.p = None
         self.q = None
         self.lock = threading.Lock()
+        self.dead = False
+        self.generation = 0
 
     def _start(self):
         self.p = subprocess.Popen([sys.executable, "-I", self.script],
                                   stdin=subprocess.PIPE, stdout=subprocess.PIPE, stderr=subprocess.DEVNULL,
                                   text=True, encoding="utf-8", env={**os.environ, "PYTHONIOENCODING": "utf-8"})
         self.q = queue.Queue()
-        threading.Thread(target=lambda p=self.p, q=self.q: [q.put(l) for l in p.stdout] + [q.put(None)],
+        threading.Thread(target=lambda p=self.p, q=self.q: [q.put(line_out) for line_out in p.stdout] + [q.put(None)],
                          daemon=True).start()
         ready = self.q.get(timeout=60)
         if not ready or not json.loads(ready).get("ready"):
             raise RuntimeError("worker did not start")
+        self.dead = False
+        self.generation += 1
 
     def kill(self):
+        self.dead = True
         if self.p:
             with contextlib.suppress(Exception):
                 self.p.kill()
         self.p = None
 
-    def run(self, path: str, env: dict, timeout: float) -> dict | None:
-        """Result dict, or None when the script must use the cold path (saved before the worker existed)."""
+    def run(self, path: str, env: dict, timeout: float, session_id: str | None = None,
+            session_identity: str | None = None, existing_session: bool = False) -> dict | None:
+        """Result dict, or None when a stateless script must use the cold path."""
         with self.lock:
             if not self.p or self.p.poll() is not None:
+                if existing_session:
+                    return {"answer": None,
+                            "error": f"SESSION_LOST: worker holding session {session_id!r} exited",
+                            "session_alive": False}
                 self._start()
-            self.p.stdin.write(json.dumps({"path": path, "env": env}) + "\n")
-            self.p.stdin.flush()
+            request = {"path": path, "env": env, "session_id": session_id}
+            if session_id:
+                request["session_identity"] = session_identity or ""
             try:
+                self.p.stdin.write(json.dumps(request) + "\n")
+                self.p.stdin.flush()
                 line = self.q.get(timeout=timeout)
             except queue.Empty:
                 self.kill()
                 return {"answer": None, "error": f"TIMEOUT after {timeout}s"}
+            except (BrokenPipeError, OSError, ValueError):
+                self.kill()
+                return {"answer": None, "error": "worker crashed"}
             if line is None:
                 self.kill()
                 return {"answer": None, "error": "worker crashed"}
@@ -158,6 +215,26 @@ class _Worker:
             if reply.get("cold"):
                 return None
             return reply["result"] if reply.get("ok") else {"answer": None, "error": reply.get("error")}
+
+    def close_session(self, session_id: str, timeout: float = 15.0) -> bool:
+        with self.lock:
+            if not self.p or self.p.poll() is not None:
+                return False
+            try:
+                self.p.stdin.write(json.dumps({"op": "close_session", "session_id": session_id}) + "\n")
+                self.p.stdin.flush()
+                line = self.q.get(timeout=timeout)
+            except (queue.Empty, BrokenPipeError, OSError, ValueError):
+                self.kill()
+                return False
+            if line is None:
+                self.kill()
+                return False
+            try:
+                reply = json.loads(line)
+            except json.JSONDecodeError:
+                return False
+            return bool(reply.get("ok") and reply.get("closed"))
 
 
 class _Pool:
@@ -169,25 +246,191 @@ class _Pool:
     def __init__(self, factory=_Worker):
         self.factory = factory
         self.workers: list = []
-        self.free: queue.Queue = queue.Queue()
+        self.busy: set = set()
         self.lock = threading.Lock()
+        self.cond = threading.Condition(self.lock)
+        self.session_workers: dict[str, _Worker] = {}
+        self.session_generations: dict[str, int] = {}
+        self.dead_sessions: set[str] = set()
+        self.closed_sessions: set[str] = set()
 
-    def take(self):
-        with self.lock:
-            if self.free.empty() and len(self.workers) < max(1, int(os.environ.get("ATLAS_WORKERS") or 1)):
-                self.workers.append(self.factory())
-                return self.workers[-1]
-        return self.free.get()
-
-    def run(self, path: str, env: dict, timeout: float) -> dict | None:
-        w = self.take()
+    def _limit(self) -> int:
         try:
+            return max(1, int(os.environ.get("ATLAS_WORKERS") or 1))
+        except (TypeError, ValueError):
+            return 1
+
+    def _free_locked(self):
+        for w in self.workers:
+            if w not in self.busy:
+                return w
+        if len(self.workers) < self._limit():
+            w = self.factory()
+            self.workers.append(w)
+            return w
+        return None
+
+    def take(self, pinned=None):
+        with self.cond:
+            if pinned is not None:
+                while pinned in self.busy:
+                    self.cond.wait()
+                self.busy.add(pinned)
+                return pinned
+            while True:
+                w = self._free_locked()
+                if w is not None:
+                    self.busy.add(w)
+                    return w
+                self.cond.wait()
+
+    def _take_session(self, session_id: str, with_state: bool = False):
+        def done(w, existing: bool):
+            return (w, existing) if with_state else w
+
+        with self.cond:
+            while True:
+                if session_id in self.dead_sessions or session_id in self.closed_sessions:
+                    return done(None, False)
+                w = self.session_workers.get(session_id)
+                if w is not None and w not in self.workers:
+                    self.session_workers.pop(session_id, None)
+                    self.session_generations.pop(session_id, None)
+                    self.dead_sessions.add(session_id)
+                    w = None
+                if w is not None:
+                    if w in self.busy:
+                        pass
+                    elif self._dead(w):
+                        self._drop_sessions_locked(w)
+                        if session_id in self.dead_sessions:
+                            return done(None, False)
+                        w = None
+                    else:
+                        self.busy.add(w)
+                        return done(w, True)
+                if w is None:
+                    for candidate in self.workers:
+                        if candidate not in self.busy and self._dead(candidate):
+                            self._drop_sessions_locked(candidate)
+                    w = self._free_locked()
+                    if w is not None:
+                        self.busy.add(w)
+                        self.session_workers[session_id] = w
+                        self.session_generations[session_id] = getattr(w, "generation", 0)
+                        return done(w, False)
+                self.cond.wait()
+
+    def release(self, w) -> None:
+        with self.cond:
+            self.busy.discard(w)
+            self.cond.notify_all()
+
+    @staticmethod
+    def _dead(w) -> bool:
+        if getattr(w, "dead", False):
+            return True
+        if not hasattr(w, "p"):
+            return False
+        if w.p is None:
+            return bool(getattr(w, "generation", 0))
+        try:
+            return w.p.poll() is not None
+        except Exception:  # noqa: BLE001
+            return False
+
+    def _drop_sessions_locked(self, w, max_generation: int | None = None) -> None:
+        for sid, owner in list(self.session_workers.items()):
+            if owner is w:
+                if max_generation is not None and self.session_generations.get(sid, 0) > max_generation:
+                    continue
+                self.session_workers.pop(sid, None)
+                self.session_generations.pop(sid, None)
+                self.dead_sessions.add(sid)
+
+    @staticmethod
+    def _session_lost(session_id: str) -> dict:
+        return {"answer": None, "error": f"SESSION_LOST: worker holding session {session_id!r} exited",
+                "session_alive": False}
+
+    @staticmethod
+    def _session_closed(session_id: str) -> dict:
+        return {"answer": None, "error": f"SESSION_LOST: session {session_id!r} was closed or lost",
+                "session_alive": False}
+
+    def run(self, path: str, env: dict, timeout: float, session_id: str | None = None,
+            session_identity: str | None = None) -> dict | None:
+        if session_id:
+            w, existing_session = self._take_session(session_id, with_state=True)
+        else:
+            w, existing_session = self.take(), False
+        if w is None:
+            with self.cond:
+                dead = session_id in self.dead_sessions
+            return self._session_lost(session_id) if dead else self._session_closed(session_id)
+        generation = getattr(w, "generation", 0)
+        try:
+            if session_id:
+                if existing_session:
+                    try:
+                        process_gone = w.p is None or w.p.poll() is not None
+                    except Exception:  # noqa: BLE001 - fail closed when the process state cannot be read
+                        process_gone = True
+                    with self.cond:
+                        stale = (self.session_workers.get(session_id) is not w or
+                                 getattr(w, "generation", 0) != self.session_generations.get(session_id))
+                    if process_gone or stale:
+                        with self.cond:
+                            self._drop_sessions_locked(w)
+                            self.session_workers.pop(session_id, None)
+                            self.session_generations.pop(session_id, None)
+                            self.dead_sessions.add(session_id)
+                        return self._session_lost(session_id)
+                result = w.run(path, env, timeout, session_id=session_id, session_identity=session_identity,
+                               existing_session=existing_session)
+                if not existing_session and result is not None:
+                    with self.cond:
+                        if self.session_workers.get(session_id) is w and not self._dead(w):
+                            self.session_generations[session_id] = getattr(w, "generation", 0)
+                return result
             return w.run(path, env, timeout)
         finally:
-            self.free.put(w)
+            cur_gen = getattr(w, "generation", generation)
+            restarted = bool(generation) and generation != cur_gen
+            if self._dead(w):
+                with self.cond:
+                    self._drop_sessions_locked(w)
+            elif restarted:
+                with self.cond:
+                    self._drop_sessions_locked(w, max_generation=generation)
+            self.release(w)
+
+    def close_session(self, session_id: str) -> bool:
+        with self.cond:
+            w = self.session_workers.get(session_id)
+        if w is None:
+            return False
+        w = self.take(pinned=w)
+        try:
+            closed = w.close_session(session_id)
+        finally:
+            dead = self._dead(w)
+            with self.cond:
+                if dead:
+                    self._drop_sessions_locked(w)
+                else:
+                    self.session_workers.pop(session_id, None)
+                    self.session_generations.pop(session_id, None)
+                    self.closed_sessions.add(session_id)
+            self.release(w)
+        return closed
 
     def kill(self):
-        for w in self.workers:
+        with self.cond:
+            workers = list(self.workers)
+            self.session_workers.clear()
+            self.session_generations.clear()
+        for w in workers:
             w.kill()
 
 
@@ -195,25 +438,64 @@ WORKER = _Pool()
 atexit.register(WORKER.kill)
 
 
-def _run_script(path: str, timeout=90, params: dict | None = None, state: str | None = None) -> dict:
+def close_session(session_id: str) -> bool:
+    return WORKER.close_session(session_id)
+
+
+class SessionHandle:
+    def __init__(self, session_id: str | None = None):
+        self.session_id = session_id or uuid.uuid4().hex
+
+    def __enter__(self) -> str:
+        return self.session_id
+
+    def close(self) -> bool:
+        return close_session(self.session_id)
+
+    def __exit__(self, exc_type, exc, tb) -> None:
+        self.close()
+
+
+def open_session(session_id: str | None = None) -> SessionHandle:
+    return SessionHandle(session_id)
+
+
+def _run_script(path: str, timeout=90, params: dict | None = None, state: str | None = None,
+                session_id: str | None = None, effect_class: str | None = None,
+                commit_approved: bool = False, auth_key: str | None = None) -> dict:
+    if _external_commit_blocked(effect_class, commit_approved):
+        return _commit_blocked()
     t0 = time.perf_counter()
+    if session_id and os.environ.get("ATLAS_WORKER", "1") != "1":
+        return {"answer": None, "error": "persistent session_id requires ATLAS_WORKER=1"}
+    effect_env = {}
+    if effect_class is not None:
+        effect_env["ATLAS_EFFECT_CLASS"] = effect_class
+        effect_env["ATLAS_COMMIT_APPROVED"] = "1" if commit_approved is True else "0"
+    elif commit_approved is True:
+        effect_env["ATLAS_COMMIT_APPROVED"] = "1"
     if os.environ.get("ATLAS_WORKER", "1") == "1":  # on: replay_bench 20 Nov, median 2.2 s -> 0.94 s, same answers
-        env = {k: os.environ.get(k) for k in WORKER_ENV} | {"ATLAS_PARAMS": json.dumps(params or {}),
-                                                            "ATLAS_STORAGE_STATE": state or ""}
-        res = WORKER.run(str(Path(path).resolve()), env, timeout)
+        env = {k: os.environ.get(k) for k in WORKER_ENV} | effect_env | {"ATLAS_PARAMS": json.dumps(params or {}),
+                                                                         "ATLAS_STORAGE_STATE": state or ""}
+        session_identity = _session_identity(auth_key, state) if session_id else ""
+        res = WORKER.run(str(Path(path).resolve()), env, timeout, session_id=session_id,
+                         session_identity=session_identity)
         if res is not None:
             res["wall_s"] = round(time.perf_counter() - t0, 2)
             res["warm"] = True
             return res
+        if session_id:
+            return {"answer": None, "error": "persistent session_id cannot fall back to cold execution",
+                    "wall_s": round(time.perf_counter() - t0, 2)}
     try:
-        env = {**os.environ, "PYTHONIOENCODING": "utf-8", "ATLAS_PARAMS": json.dumps(params or {}),
+        env = {**os.environ, **effect_env, "PYTHONIOENCODING": "utf-8", "ATLAS_PARAMS": json.dumps(params or {}),
                "ATLAS_STORAGE_STATE": state or ""}
         p = subprocess.run([sys.executable, "-I", path], capture_output=True, text=True, encoding="utf-8",
                            timeout=timeout, env=env)
         # the LAST result line: rt prints it after the script has finished
-        line = next((l for l in reversed(p.stdout.splitlines()) if l.startswith("ATLAS_RESULT ")), None)
+        line = next((line_out for line_out in reversed(p.stdout.splitlines()) if line_out.startswith("ATLAS_RESULT ")), None)
         res = json.loads(line[len("ATLAS_RESULT "):]) if line else {"answer": None, "error": (p.stderr or "no result")[-400:]}
-        obs = next((l for l in p.stdout.splitlines() if l.startswith("ATLAS_OBS ")), None)
+        obs = next((line_out for line_out in p.stdout.splitlines() if line_out.startswith("ATLAS_OBS ")), None)
         if obs:  # model-written scripts also report the final page's links and buttons
             o = json.loads(obs[len("ATLAS_OBS "):])
             res["final_links"], res["final_controls"] = o.get("links"), o.get("controls")
@@ -248,7 +530,9 @@ def solve(task: dict, model: str, max_calls: int = 2) -> dict:
     feedback = ""
     while out["llm_calls"] < max_calls:
         r = llm.call(model, PLANNER, base + feedback, max_out=2500, tag=f"plan:{task.get('id', '')}")
-        out["llm_calls"] += 1; out["usd"] += r["usd"]; out["llm_s"] += r["latency_s"]
+        out["llm_calls"] += 1
+        out["usd"] += r["usd"]
+        out["llm_s"] += r["latency_s"]
         plan = r["json"] or {}
         out.setdefault("plans", []).append(plan)
         try:

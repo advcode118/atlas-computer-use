@@ -14,6 +14,7 @@ auto-mapped (map that login state explicitly).
 """
 from __future__ import annotations
 
+import inspect
 import json
 import os
 import re
@@ -32,6 +33,45 @@ _FAILED: dict[tuple, tuple[float, dict]] = {}  # (site, sorted seeds) -> (when, 
 
 def ON() -> bool:
     return os.environ.get("ATLAS_AUTOMAP", "1") == "1"
+
+
+def FAST_ON() -> bool:
+    return os.environ.get("ATLAS_AUTOMAP_FAST", "1") == "1"
+
+
+def fast_crawl_config(cfg: dict) -> dict:
+    """A tight first-contact crawl derived from cfg. The saved site config itself is never mutated."""
+    fast = dict(cfg)
+    fast.update({
+        "max_pages": min(cfg.get("max_pages", 60), int(os.environ.get("ATLAS_FAST_MAX_PAGES", "3"))),
+        "per_shape": min(cfg.get("per_shape", 10), 2),
+        "crawl_budget_s": float(os.environ.get("ATLAS_FAST_CRAWL_BUDGET_S", "5.0")),
+        "min_pages": 1,
+        "delay_s": min(cfg.get("delay_s", 0.7), 0.15),
+        "settle_ms": 800,
+        "block_media": True,
+        "probe_terms": (cfg.get("probe_terms") or [])[:1],
+        "probe_typing_wait_ms": 700,
+        "probe_submit_wait_ms": 400,
+        "verify_max_pages": 1,
+        "verify_settle_ms": 900,
+        "verify_block_media": True,
+    })
+    return fast
+
+
+def _accepted_kwargs(fn, kwargs: dict) -> dict:
+    """Drop optional fast-mode kwargs a test double with the old fixed signature cannot accept."""
+    if not kwargs:
+        return kwargs
+    try:
+        params = inspect.signature(fn).parameters.values()
+    except (TypeError, ValueError):
+        return kwargs
+    params = list(params)
+    if any(p.kind == inspect.Parameter.VAR_KEYWORD for p in params):
+        return kwargs
+    return {k: v for k, v in kwargs.items() if any(p.name == k for p in params)}
 
 
 def retry_s() -> float:
@@ -129,8 +169,42 @@ def _crawl_block(site: str) -> str | None:
         f" on all {len(bad)} crawled page(s)"
 
 
-def ensure_map(site: str, start_url: str | None, mapper=None, log=lambda *a: None) -> tuple[dict | None, dict]:
-    """(active map or None, info). info: {"mapped": bool, "external": reason|None, "error": str|None, "cost": $}."""
+def _match_url_key(url: str) -> str:
+    p = urlparse(spa_url_key(url))
+    return p._replace(scheme=p.scheme.lower(), netloc=p.netloc.lower(), path=p.path or "/").geturl()
+
+
+def _crawl_has_ok_page(site: str, start_url: str | None = None) -> bool:
+    """True only when the crawl recorded a reachable HTTP-200 same-site page for the task's start URL."""
+    from .mapper import DATA
+    p = DATA / f"crawl_{site}.json"
+    if not p.exists():
+        return False
+    try:
+        crawl = json.loads(p.read_text(encoding="utf-8"))
+    except (OSError, json.JSONDecodeError):
+        return False
+    wanted = _match_url_key(start_url) if start_url else None
+    canonical = _canonical_site_seed(site)
+    for pg in crawl.get("pages") or []:
+        if pg.get("status") == 200 and siteprobe.verdict(pg.get("status"), pg.get("title") or "") == "ok":
+            final_url = pg.get("url") or ""
+            req_url = pg.get("requested_url") or ""
+            urls = [u for u in (req_url, final_url) if u]
+            if not urls or any(not same_host(u, canonical) for u in urls):
+                continue
+            if wanted and wanted not in {_match_url_key(u) for u in urls}:
+                continue
+            return True
+    return False
+
+
+def ensure_map(site: str, start_url: str | None, mapper=None, log=lambda *a: None,
+               allow_mutating_seed: bool = False) -> tuple[dict | None, dict]:
+    """(active map or None, info). info: {"mapped": bool, "external": reason|None, "error": str|None, "cost": $}.
+    start_url is probed and may be crawled before the task runs, so callers must pass only a URL they know is safe
+    to load read-only. A mutation-bearing URL must not be passed merely because loading it is the task's action;
+    allow_mutating_seed is an explicit escape hatch for callers that intentionally accept that side effect."""
     info = {"mapped": False, "external": None, "error": None, "cost": 0.0}
     m = store.get(site)
     if m or not ON() or not start_url:
@@ -161,9 +235,17 @@ def ensure_map(site: str, start_url: str | None, mapper=None, log=lambda *a: Non
         _prune_failed(now)
         hit = _FAILED.get(key)
         if hit and now - hit[0] < retry_s():  # same seeds failed a moment ago: do not crawl them again
-            return None, {**hit[1], "cost": 0.0, "cached": True, "error": (hit[1].get("error") or "automap failed") +
-                          f" (these {len(cfg['seeds'])} seed(s) failed {now - hit[0]:.0f} s ago; not re-crawled "
-                          "until ATLAS_AUTOMAP_RETRY_S passes or a task brings a new start URL)"}
+            cached = {**hit[1], "cost": 0.0, "cached": True, "error": (hit[1].get("error") or "automap failed") +
+                      f" (these {len(cfg['seeds'])} seed(s) failed {now - hit[0]:.0f} s ago; not re-crawled "
+                      "until ATLAS_AUTOMAP_RETRY_S passes or a task brings a new start URL)"}
+            if not cached.get("external") and (hit[1].get("error") or "").startswith("mapped, but no template"):
+                if _crawl_has_ok_page(site, start_url):
+                    cached["no_usable_templates"] = True
+                else:
+                    cached.pop("no_usable_templates", None)
+            else:
+                cached.pop("no_usable_templates", None)
+            return None, cached
         probe_url = (cfg.get("seeds") or [cfg.get("base_url")])[0]
         pre = siteprobe.probe(probe_url)
         why = siteprobe.external_reason(pre)
@@ -178,8 +260,11 @@ def ensure_map(site: str, start_url: str | None, mapper=None, log=lambda *a: Non
                 # which would break other tasks' model calls in a parallel batch.
                 from . import mapper as _mapper
                 from .nollm_map import MODEL_TAG, label_templates, site_actions
+                fast_kwargs = {"fast": FAST_ON()}
+                if FAST_ON():
+                    fast_kwargs["crawl_cfg"] = fast_crawl_config(cfg)
                 r = _mapper.map_site(site, model=MODEL_TAG, log=log, labeller=label_templates, actions=site_actions,
-                                     recrawl=True, anonymous=True)
+                                     recrawl=True, anonymous=True, **_accepted_kwargs(_mapper.map_site, fast_kwargs))
             else:
                 r = mapper(site)
             info["cost"] = r.get("cost", 0.0)
@@ -189,10 +274,14 @@ def ensure_map(site: str, start_url: str | None, mapper=None, log=lambda *a: Non
             return None, info
         m = store.get(site)
         info["mapped"] = bool(m)
+        if m and FAST_ON():
+            info["fast"] = True
         if not m:
             info["external"] = _crawl_block(site)
-            if not info["external"]:
+            if not info["external"] and not info["error"]:
                 info["error"] = "mapped, but no template had anything usable (map kept as candidate)"
+                if _crawl_has_ok_page(site, start_url):
+                    info["no_usable_templates"] = True
             _remember_failure(key, info)
         else:
             _forget_site_failures(site)
