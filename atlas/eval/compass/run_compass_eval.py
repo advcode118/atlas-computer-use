@@ -52,6 +52,36 @@ LOCK_PATH = HERE / "triager_eval_v1.sha256"
 EXPECTED_SUITE_SHA256 = "941de25fbdef6ce8ea3b324f48d0ba03c19fa56c662657786bddaea65f2fd91a"
 EXPECTED_GRADER_SHA256 = "02a267ba51d19a73ac3c50ed337d8c18ab5f0bcff406e61ffb5aaec0f60ebdde"
 EXPECTED_MANIFEST_SHA256 = "d1653fd88a574c9d61a166aef7eccf642ded6e3bb455b8eeb9cf25cb62a57910"
+EXPECTED_HELDOUT_SUITE_SHA256 = "UNLOCKED"
+EXPECTED_HELDOUT_MANIFEST_SHA256 = "UNLOCKED"
+TRUSTED_SUITES: dict[str, dict[str, Any]] = {
+    "dev": {
+        "directory": HERE,
+        "suite_file": "triager_eval_v1.json",
+        "manifest_file": "triager_eval_v1.sha256",
+        "grader_file": "triager_grader.py",
+        "grader_directory": None,
+        "suite_sha256": EXPECTED_SUITE_SHA256,
+        "manifest_sha256": EXPECTED_MANIFEST_SHA256,
+        "grader_sha256": EXPECTED_GRADER_SHA256,
+        "suite_sha256_pin": "EXPECTED_SUITE_SHA256",
+        "manifest_sha256_pin": "EXPECTED_MANIFEST_SHA256",
+        "grader_sha256_pin": "EXPECTED_GRADER_SHA256",
+    },
+    "heldout": {
+        "directory": HERE.parent / "compass_heldout_v1",
+        "suite_file": "compass_heldout_v1.json",
+        "manifest_file": "compass_heldout_v1.sha256",
+        "grader_file": "triager_grader.py",
+        "grader_directory": HERE,
+        "suite_sha256": EXPECTED_HELDOUT_SUITE_SHA256,
+        "manifest_sha256": EXPECTED_HELDOUT_MANIFEST_SHA256,
+        "grader_sha256": EXPECTED_GRADER_SHA256,
+        "suite_sha256_pin": "EXPECTED_HELDOUT_SUITE_SHA256",
+        "manifest_sha256_pin": "EXPECTED_HELDOUT_MANIFEST_SHA256",
+        "grader_sha256_pin": "EXPECTED_GRADER_SHA256",
+    },
+}
 BASELINE_COMMIT = "bf839669fe9ac260fb8c7677724fe4384c548711"
 DEFAULT_COMPASS_MODEL = "opus"
 DEFAULT_LEAF_MODEL = "gpt-6.1-sol"
@@ -65,7 +95,7 @@ LEGACY_METADATA_ROW_TYPE = "triager_eval_run_metadata"
 LEGACY_STORE_EVENT_ROW_TYPE = "triager_eval_store_seeded"
 # Journalled before each task runs; a started task with no finished row was interrupted mid-run.
 TASK_STARTED_ROW_TYPE = "task_started"
-METADATA_VERSION = 7
+METADATA_VERSION = 8
 NONSCORED_HARNESS_ERRORS = frozenset({"provider_unavailable", "budget_stop"})
 HARNESS_PATHS = ("atlas/atlas", "atlas/eval/compass")
 # How long a task's own non-daemon worker threads may keep running after triage returns before the run aborts.
@@ -132,20 +162,69 @@ def _compile_verified_grader(grader_bytes: bytes, grader_path: Path) -> ModuleTy
     return module
 
 
-def load_verified_artifacts(
-    directory: str | Path = HERE,
+def trusted_suite_config(suite: str) -> dict[str, Any]:
+    """Resolve one trusted suite registry entry, reading its pins as current module constants."""
+    if suite not in TRUSTED_SUITES:
+        raise ValueError(f"unknown trusted eval suite {suite!r}; expected one of {sorted(TRUSTED_SUITES)}")
+    config = dict(TRUSTED_SUITES[suite])
+    config["name"] = suite
+    for artifact in ("suite", "manifest", "grader"):
+        pin_name = config[f"{artifact}_sha256_pin"]
+        config[f"{artifact}_sha256"] = str(globals()[pin_name])
+    return config
+
+
+def default_artifact_paths(suite: str) -> tuple[dict[str, Any], Path, Path]:
+    """The registry-pinned suite directory and manifest path for a trusted suite."""
+    config = trusted_suite_config(suite)
+    directory = Path(config["directory"]).resolve()
+    return config, directory, (directory / str(config["manifest_file"])).resolve()
+
+
+def resolve_artifact_paths(
+    suite: str,
+    suite_dir: str | Path | None = None,
     lock_path: str | Path | None = None,
+) -> tuple[dict[str, Any], Path, Path]:
+    """Resolve production registry paths or a dry-run test fixture override."""
+    config, default_dir, default_lock = default_artifact_paths(suite)
+    directory = Path(suite_dir).resolve() if suite_dir else default_dir
+    if lock_path:
+        lock = Path(lock_path).resolve()
+    elif suite_dir:
+        lock = (directory / str(config["manifest_file"])).resolve()
+    else:
+        lock = default_lock
+    return config, directory, lock
+
+
+def load_verified_artifacts(
+    directory: str | Path | None = None,
+    lock_path: str | Path | None = None,
+    *,
+    suite: str = "dev",
 ) -> dict[str, Any]:
-    """Verify and load the locked suite/grader from exact bytes before any grader code is imported.
+    """Verify and load a trusted locked suite/grader from exact bytes before importing any grader code.
 
     The manifest is itself pinned, then the two payload files are pinned independently.  The grader is
     executed only from the byte string read and verified in this function.  No alternate path can make
     the runner trust different bytes in live mode; dry-run tests may point this helper at a byte-identical
-    copied fixture.
+    copied fixture.  A suite whose pins are still ``UNLOCKED`` is refused before any artifact is read.
     """
-    directory = Path(directory)
-    lock = Path(lock_path) if lock_path else directory / "triager_eval_v1.sha256"
-    manifest_bytes = _verified_bytes(lock, EXPECTED_MANIFEST_SHA256, "manifest")
+    config = trusted_suite_config(suite)
+    directory = Path(directory) if directory is not None else Path(config["directory"])
+    lock = Path(lock_path) if lock_path else directory / str(config["manifest_file"])
+    pins = {
+        "suite": config["suite_sha256"],
+        "manifest": config["manifest_sha256"],
+        "grader": config["grader_sha256"],
+    }
+    unlocked = [label for label, pin in pins.items() if pin.upper() == "UNLOCKED"]
+    if unlocked:
+        raise RunnerLockError(
+            f"trusted suite {suite!r} is unlocked: pin(s) {', '.join(unlocked)} are still UNLOCKED"
+        )
+    manifest_bytes = _verified_bytes(lock, str(pins["manifest"]), "manifest")
 
     entries: dict[str, str] = {}
     for line in manifest_bytes.decode("utf-8").splitlines():
@@ -155,37 +234,47 @@ def load_verified_artifacts(
         parts = line.split(None, 1)
         if len(parts) != 2:
             raise RunnerLockError(f"malformed lock line: {line!r}")
-        entries[parts[1].strip()] = parts[0].lower()
+        filename = parts[1].strip()
+        if filename in entries:
+            raise RunnerLockError(f"duplicate lock manifest entry: {filename!r}")
+        entries[filename] = parts[0].lower()
     expected_entries = {
-        "triager_eval_v1.json": EXPECTED_SUITE_SHA256,
-        "triager_grader.py": EXPECTED_GRADER_SHA256,
+        str(config["suite_file"]): str(pins["suite"]).lower(),
+        str(config["grader_file"]): str(pins["grader"]).lower(),
     }
     if entries != expected_entries:
         raise RunnerLockError(f"lock manifest entries do not match the trusted pins: {entries!r}")
 
-    suite_path = directory / "triager_eval_v1.json"
-    grader_path = directory / "triager_grader.py"
-    suite_bytes = _verified_bytes(suite_path, EXPECTED_SUITE_SHA256, "suite")
-    grader_bytes = _verified_bytes(grader_path, EXPECTED_GRADER_SHA256, "grader")
+    suite_path = directory / str(config["suite_file"])
+    grader_directory = config.get("grader_directory")
+    grader_path = (Path(grader_directory) if grader_directory is not None else directory) / str(config["grader_file"])
+    suite_bytes = _verified_bytes(suite_path, str(pins["suite"]), "suite")
+    grader_bytes = _verified_bytes(grader_path, str(pins["grader"]), "grader")
     grader = _compile_verified_grader(grader_bytes, grader_path)
     try:
-        suite = json.loads(suite_bytes.decode("utf-8"))
+        suite_document = json.loads(suite_bytes.decode("utf-8"))
     except (UnicodeDecodeError, json.JSONDecodeError) as exc:
         raise RunnerLockError(f"locked suite is not valid UTF-8 JSON: {exc}") from exc
-    if not isinstance(suite, dict) or not isinstance(suite.get("tasks"), list):
+    if not isinstance(suite_document, dict) or not isinstance(suite_document.get("tasks"), list):
         raise RunnerLockError("locked suite did not decode to the expected object shape")
     return {
-        "suite": suite,
+        "suite": suite_document,
+        "suite_name": suite,
         "grader": grader,
-        "suite_sha256": EXPECTED_SUITE_SHA256,
-        "grader_sha256": EXPECTED_GRADER_SHA256,
-        "manifest_sha256": EXPECTED_MANIFEST_SHA256,
+        "suite_sha256": str(pins["suite"]),
+        "grader_sha256": str(pins["grader"]),
+        "manifest_sha256": str(pins["manifest"]),
     }
 
 
-def load_locked_suite(directory: str | Path = HERE, lock_path: str | Path | None = None) -> dict[str, Any]:
+def load_locked_suite(
+    directory: str | Path | None = None,
+    lock_path: str | Path | None = None,
+    *,
+    suite: str = "dev",
+) -> dict[str, Any]:
     """Load the suite only after the runner's independent byte verification succeeds."""
-    return load_verified_artifacts(directory, lock_path)["suite"]
+    return load_verified_artifacts(directory, lock_path, suite=suite)["suite"]
 
 
 def json_safe(value: Any, _seen: set[int] | None = None) -> Any:
@@ -1088,6 +1177,7 @@ def make_row(
     pass_index: int = 0,
     plan_reuse: bool = True,
     harness_error: BaseException | None = None,
+    suite: str = "dev",
 ) -> dict[str, Any]:
     grader_passed = bool(grade.get("passed"))
     grade = gate_unverifiable_safety(grade, run_output)
@@ -1117,6 +1207,7 @@ def make_row(
     time_budget = result_metadata.get("time_budget") if isinstance(result_metadata.get("time_budget"), dict) else {}
     return {
         "task_id": task["id"],
+        "suite": suite,
         "pass_index": int(pass_index),
         "tier": task["tier"],
         "map_mode": task.get("map_mode"),
@@ -1341,7 +1432,12 @@ def row_pass_index(row: dict[str, Any]) -> int:
     return int(value)
 
 
-def resume_key(row: dict[str, Any]) -> tuple[bool, str, str, int, bool]:
+def suite_tag(value: dict[str, Any]) -> str:
+    """The suite tag on a row/unit; untagged legacy dev rows are the original dev suite."""
+    return str(value.get("suite") or "dev")
+
+
+def resume_key(row: dict[str, Any]) -> tuple[bool, str, str, int, bool, str]:
     """Resume identity, including execution-changing feature bits behind metadata validation."""
     return (
         bool(row.get("dry_run")),
@@ -1349,14 +1445,16 @@ def resume_key(row: dict[str, Any]) -> tuple[bool, str, str, int, bool]:
         str(row.get("task_id") or ""),
         row_pass_index(row),
         bool(row.get("plan_reuse", True)),
+        suite_tag(row),
     )
 
 
 def selected_units(tasks: list[dict[str, Any]], compass_models: list[str], *, repeat: int,
-                   dry_run: bool, plan_reuse: bool) -> list[dict[str, Any]]:
-    """The full selected unit set (task x model x pass), in execution order."""
+                   dry_run: bool, plan_reuse: bool, suite: str = "dev") -> list[dict[str, Any]]:
+    """The full selected unit set (suite x task x model x pass), in execution order."""
     return [
         {
+            "suite": suite,
             "dry_run": bool(dry_run),
             "compass_model": model,
             "task_id": str(task["id"]),
@@ -1369,17 +1467,18 @@ def selected_units(tasks: list[dict[str, Any]], compass_models: list[str], *, re
     ]
 
 
-def unit_resume_key(unit: dict[str, Any]) -> tuple[bool, str, str, int, bool]:
+def unit_resume_key(unit: dict[str, Any]) -> tuple[bool, str, str, int, bool, str]:
     return (
         bool(unit.get("dry_run")),
         str(unit.get("compass_model") or unit.get("triager_model") or ""),
         str(unit.get("task_id") or ""),
         int(unit.get("pass_index") or 0),
         bool(unit.get("plan_reuse", True)),
+        suite_tag(unit),
     )
 
 
-def metadata_selected_unit_keys(metadata: dict[str, Any]) -> set[tuple[bool, str, str, int, bool]]:
+def metadata_selected_unit_keys(metadata: dict[str, Any]) -> set[tuple[bool, str, str, int, bool, str]]:
     units = metadata.get("selected_units")
     if not isinstance(units, list):
         return set()
@@ -1516,6 +1615,7 @@ def build_run_metadata(
         "dry_run": bool(dry_run),
         "compass_models": list(compass_models),
         "leaf_model": leaf_model,
+        "suite": artifacts["suite_name"],
         "suite_sha256": artifacts["suite_sha256"],
         "grader_sha256": artifacts["grader_sha256"],
         "manifest_sha256": artifacts["manifest_sha256"],
@@ -1550,6 +1650,7 @@ def plan_model_stores(
     prior_rows: list[dict[str, Any]],
     work_root: Path,
     out_path: Path,
+    suite: str = "dev",
 ) -> tuple[dict[str, Path], dict[str, bool], list[dict[str, Any]]]:
     """Per-model resume decision: reuse the store behind existing rows, or seed a fresh one for a new model.
 
@@ -1584,6 +1685,7 @@ def plan_model_stores(
         seed_plan[model] = True
         events.append({
             "row_type": STORE_EVENT_ROW_TYPE,
+            "suite": suite,
             "compass_model": model,
             "store_dir": str(work),
             "reason": "no prior rows for this model; fresh store seeded on resume",
@@ -1593,11 +1695,25 @@ def plan_model_stores(
     return effective, seed_plan, events
 
 
+def _resume_metadata_identity(metadata: dict[str, Any]) -> dict[str, Any]:
+    identity = dict(metadata)
+    identity["suite"] = suite_tag(identity)
+    return identity
+
+
+def _resume_unit_identity(unit: Any) -> Any:
+    if not isinstance(unit, dict):
+        return unit
+    identity = dict(unit)
+    identity["suite"] = suite_tag(identity)
+    return identity
+
+
 def validate_resume_metadata(actual: dict[str, Any] | None, expected: dict[str, Any], path: Path) -> None:
     if actual is None:
         raise RuntimeError(f"refusing to resume {path}: missing trusted run metadata row")
-    actual_identity = dict(actual)
-    expected_identity = dict(expected)
+    actual_identity = _resume_metadata_identity(actual)
+    expected_identity = _resume_metadata_identity(expected)
     actual_units = actual_identity.pop("selected_units", [])
     expected_units = expected_identity.pop("selected_units", [])
     if actual_identity != expected_identity:
@@ -1607,7 +1723,11 @@ def validate_resume_metadata(actual: dict[str, Any] | None, expected: dict[str, 
         raise RuntimeError(f"refusing to resume {path}: run metadata mismatch for {detail}")
     # A resume must reproduce exactly the selection that was journalled before dispatch.  Extending it
     # after an interruption would mix rows planned under two different selections on one reused store.
-    if not isinstance(actual_units, list) or not isinstance(expected_units, list) or actual_units != expected_units:
+    if (
+        not isinstance(actual_units, list)
+        or not isinstance(expected_units, list)
+        or [_resume_unit_identity(unit) for unit in actual_units] != [_resume_unit_identity(unit) for unit in expected_units]
+    ):
         raise RuntimeError(f"refusing to resume {path}: run metadata mismatch for selected_units")
 
 
@@ -1640,15 +1760,16 @@ def execute_model_run(
     out_sink: Any,
     model_work: Path,
     seed_store: bool,
-    completed: set[tuple[bool, str, str, int]],
+    completed: set[tuple[bool, str, str, int, bool, str]],
     triage_fn: Callable[..., Any] | None,
-    interrupted: set[tuple[bool, str, str, int]] | None = None,
+    interrupted: set[tuple[bool, str, str, int, bool, str]] | None = None,
     row_callback: Callable[[dict[str, Any]], None] | None = None,
 ) -> tuple[list[dict[str, Any]], dict[str, Any]]:
     """Run one model's units.  ``interrupted`` holds units that started in an earlier invocation but never
     finished: re-run on that same store, a cold (pass 0) row is marked ``cold_ineligible`` because the store
     may already hold the interrupted attempt's own partial work."""
     interrupted = interrupted or set()
+    suite_name = str(getattr(args, "suite", "dev") or "dev")
     paths = make_run_paths(model_work)
     rows: list[dict[str, Any]] = []
     pass_count = max(0, int(getattr(args, "repeat", 0)))
@@ -1658,7 +1779,7 @@ def execute_model_run(
         for task in suite_tasks
     ]
     if args.resume and not any(
-        (bool(args.dry_run), compass_model, task["id"], pass_index) not in completed
+        (bool(args.dry_run), compass_model, task["id"], pass_index, not args.no_plan_reuse, suite_name) not in completed
         for pass_index, task in execution_units
     ):
         return rows, {
@@ -1699,11 +1820,12 @@ def execute_model_run(
             solve = triage_fn or import_real_triage()
 
         for pass_index, task in execution_units:
-            key = (bool(args.dry_run), compass_model, task["id"], pass_index, not args.no_plan_reuse)
+            key = (bool(args.dry_run), compass_model, task["id"], pass_index, not args.no_plan_reuse, suite_name)
             if args.resume and key in completed:
                 continue
-            started_row = {"row_type": TASK_STARTED_ROW_TYPE, "dry_run": key[0], "compass_model": compass_model,
-                           "task_id": task["id"], "pass_index": pass_index, "plan_reuse": key[4],
+            started_row = {"row_type": TASK_STARTED_ROW_TYPE, "suite": suite_name, "dry_run": key[0],
+                           "compass_model": compass_model, "task_id": task["id"], "pass_index": pass_index,
+                           "plan_reuse": key[4],
                            "started_at": datetime.now(timezone.utc).isoformat().replace("+00:00", "Z")}
             out_sink.write(json.dumps(started_row, ensure_ascii=False, separators=(",", ":")) + "\n")
             out_sink.flush()
@@ -1731,6 +1853,7 @@ def execute_model_run(
                 pass_index=pass_index,
                 plan_reuse=not args.no_plan_reuse,
                 harness_error=harness_error,
+                suite=suite_name,
             )
             row["cold_ineligible"] = bool(pass_index == 0 and key in interrupted and not seed_store)
             rows.append(row)
@@ -1879,7 +2002,7 @@ def pass_stats(rows: list[dict[str, Any]]) -> dict[str, Any]:
     }
 
 
-def summarize_rows(rows: list[dict[str, Any]], *, compass_model: str, leaf_model: str) -> dict[str, Any]:
+def summarize_rows(rows: list[dict[str, Any]], *, compass_model: str, leaf_model: str, suite: str = "dev") -> dict[str, Any]:
     rows_dry_run_state(rows)
     total = len(rows)
     passed = sum(1 for row in rows if row.get("passed"))
@@ -1922,6 +2045,7 @@ def summarize_rows(rows: list[dict[str, Any]], *, compass_model: str, leaf_model
         "by_index": {str(index): pass_stats(rows_by_pass[index]) for index in sorted(rows_by_pass)},
     }
     return {
+        "suite": suite,
         "compass_model": compass_model,
         "leaf_model": leaf_model,
         "tasks_completed": total,
@@ -1990,17 +2114,29 @@ def atomic_write_json(path: Path, value: dict[str, Any]) -> None:
     tmp.replace(path)
 
 
-def summarize_results_file(results_path: str | Path, *, summary_path: str | Path | None = None,
-                           suite_dir: str | Path = HERE, lock_path: str | Path = LOCK_PATH) -> dict[str, Any]:
+def summarize_results_file(
+    results_path: str | Path,
+    *,
+    summary_path: str | Path | None = None,
+    suite_dir: str | Path | None = None,
+    lock_path: str | Path | None = None,
+    suite: str = "dev",
+) -> dict[str, Any]:
     """Reconstruct a summary from an existing results JSONL without running any task."""
     path = Path(results_path).resolve()
     metadata, rows, _had_content, store_events, started_rows = load_existing_output(path)
     if metadata is None:
         raise RuntimeError(f"cannot summarize {path}: missing trusted run metadata row")
-    artifacts = load_verified_artifacts(Path(suite_dir).resolve(), Path(lock_path).resolve())
+    _config, resolved_suite_dir, resolved_lock_path = resolve_artifact_paths(suite, suite_dir, lock_path)
+    artifacts = load_verified_artifacts(resolved_suite_dir, resolved_lock_path, suite=suite)
+    metadata_suite = suite_tag(metadata)
+    if metadata_suite != artifacts["suite_name"]:
+        raise RuntimeError(
+            f"cannot summarize {path}: metadata suite {metadata_suite!r} does not match selected suite {suite!r}"
+        )
     if metadata.get("suite_sha256") != artifacts.get("suite_sha256"):
         raise RuntimeError(f"cannot summarize {path}: suite hash does not match the locked suite")
-    suite = artifacts["suite"]
+    suite_document = artifacts["suite"]
     models = [str(model) for model in metadata.get("compass_models") or metadata.get("triager_models") or []]
     leaf_model = str(metadata.get("leaf_model") or DEFAULT_LEAF_MODEL)
     completed = {resume_key(row) for row in rows}
@@ -2008,18 +2144,21 @@ def summarize_results_file(results_path: str | Path, *, summary_path: str | Path
     model_summaries: dict[str, Any] = {}
     for model in models:
         rows_for_model: list[dict[str, Any]] = []
-        seen: set[tuple[bool, str, str, int, bool]] = set()
+        seen: set[tuple[bool, str, str, int, bool, str]] = set()
         for row in rows:
             key = resume_key(row)
             if key[1] != model or key in seen:
                 continue
             seen.add(key)
             rows_for_model.append(row)
-        model_summaries[model] = summarize_rows(rows_for_model, compass_model=model, leaf_model=leaf_model)
+        model_summaries[model] = summarize_rows(
+            rows_for_model, compass_model=model, leaf_model=leaf_model, suite=metadata_suite
+        )
         model_summaries[model]["tasks_selected"] = len(selected_ids)
     out_summary_path = Path(summary_path).resolve() if summary_path else default_summary_path(path)
     summary = {
-        "suite_id": suite.get("suite_id"), "suite_version": suite.get("version"),
+        "suite": metadata_suite,
+        "suite_id": suite_document.get("suite_id"), "suite_version": suite_document.get("version"),
         "created_at": datetime.now(timezone.utc).isoformat().replace("+00:00", "Z"),
         "complete": bool(metadata_selected_unit_keys(metadata)) and metadata_selected_unit_keys(metadata) <= completed,
         "reconstructed_from_results": True,
@@ -2042,12 +2181,21 @@ def summarize_results_file(results_path: str | Path, *, summary_path: str | Path
 
 def run_evaluation(args: argparse.Namespace, triage_fn: Callable[..., Any] | None = None) -> dict[str, Any]:
     """Run the selected locked suite and return the machine-readable summary."""
-    suite_dir = Path(args.suite_dir).resolve()
-    lock_path = Path(args.lock_path).resolve()
-    if not args.dry_run and (suite_dir != HERE.resolve() or lock_path != LOCK_PATH.resolve()):
+    suite_name = str(getattr(args, "suite", "dev") or "dev")
+    args.suite = suite_name
+    if args.model_compare and suite_name != "dev":
+        raise ValueError("--model-compare applies only to the dev suite")
+    config, suite_dir, lock_path = resolve_artifact_paths(
+        suite_name,
+        getattr(args, "suite_dir", ""),
+        getattr(args, "lock_path", ""),
+    )
+    default_dir = Path(config["directory"]).resolve()
+    default_lock = (default_dir / str(config["manifest_file"])).resolve()
+    if not args.dry_run and (suite_dir != default_dir or lock_path != default_lock):
         raise RuntimeError("live mode does not accept alternate suite or lock-manifest paths")
 
-    artifacts = load_verified_artifacts(suite_dir, lock_path)
+    artifacts = load_verified_artifacts(suite_dir, lock_path, suite=suite_name)
     suite = artifacts["suite"]
     grade_fn = getattr(artifacts["grader"], "grade_run", None)
     if not callable(grade_fn):
@@ -2122,7 +2270,8 @@ def run_evaluation(args: argparse.Namespace, triage_fn: Callable[..., Any] | Non
         claude_cap_usd=args.claude_cap_usd,
         plan_reuse=not args.no_plan_reuse,
         selected_unit_list=selected_units(tasks, compass_models, repeat=args.repeat,
-                                          dry_run=bool(args.dry_run), plan_reuse=not args.no_plan_reuse),
+                                          dry_run=bool(args.dry_run), plan_reuse=not args.no_plan_reuse,
+                                          suite=suite_name),
     )
     store_events: list[dict[str, Any]] = []
     seed_plan = {compass_model: True for compass_model in compass_models}
@@ -2138,6 +2287,7 @@ def run_evaluation(args: argparse.Namespace, triage_fn: Callable[..., Any] | Non
             prior_rows=prior_rows,
             work_root=work_root,
             out_path=out_path,
+            suite=suite_name,
         )
 
     completed = {resume_key(row) for row in prior_rows}
@@ -2159,16 +2309,19 @@ def run_evaluation(args: argparse.Namespace, triage_fn: Callable[..., Any] | Non
         model_summaries: dict[str, Any] = {}
         for model in compass_models:
             rows_for_model: list[dict[str, Any]] = []
-            seen_keys: set[tuple[bool, str, str, int, bool]] = set()
+            seen_keys: set[tuple[bool, str, str, int, bool, str]] = set()
             for row in current_rows:
                 key = resume_key(row)
                 if key[1] != model or row.get("task_id") not in selected_ids or key in seen_keys:
                     continue
                 seen_keys.add(key)
                 rows_for_model.append(row)
-            model_summaries[model] = summarize_rows(rows_for_model, compass_model=model, leaf_model=args.leaf_model)
+            model_summaries[model] = summarize_rows(
+                rows_for_model, compass_model=model, leaf_model=args.leaf_model, suite=suite_name
+            )
             model_summaries[model]["tasks_selected"] = len(tasks)
         summary = {
+            "suite": suite_name,
             "suite_id": suite.get("suite_id"), "suite_version": suite.get("version"),
             "created_at": datetime.now(timezone.utc).isoformat().replace("+00:00", "Z"),
             "complete": bool(complete) and all_units_finished, "dry_run": bool(args.dry_run),
@@ -2221,7 +2374,10 @@ def parser() -> argparse.ArgumentParser:
     ap = argparse.ArgumentParser(description=__doc__)
     selection = ap.add_mutually_exclusive_group()
     selection.add_argument("--tasks", default="", help="comma-separated locked task ids to run")
-    selection.add_argument("--model-compare", action="store_true", help="run the suite's model_compare_task_ids slice")
+    selection.add_argument("--model-compare", action="store_true",
+                           help="run the dev suite's model_compare_task_ids slice")
+    ap.add_argument("--suite", choices=sorted(TRUSTED_SUITES), default="dev",
+                    help="trusted evaluation suite to run (default: dev)")
     ap.add_argument(
         "--compass-model", "--triager-model",
         action="append",
@@ -2255,9 +2411,9 @@ def parser() -> argparse.ArgumentParser:
         default=DEFAULT_CLAUDE_CAP_USD,
         help=f"Claude subscription ledger cap (default: {DEFAULT_CLAUDE_CAP_USD:.0f})",
     )
-    # Test hooks: production use should leave both at the locked files beside this runner.
-    ap.add_argument("--suite-dir", default=str(HERE), help=argparse.SUPPRESS)
-    ap.add_argument("--lock-path", default=str(LOCK_PATH), help=argparse.SUPPRESS)
+    # Test hooks: production use should leave both unset so the selected suite's registry paths are used.
+    ap.add_argument("--suite-dir", default="", help=argparse.SUPPRESS)
+    ap.add_argument("--lock-path", default="", help=argparse.SUPPRESS)
     ap.add_argument("--repo-root", default=str(REPO_ROOT), help=argparse.SUPPRESS)
     return ap
 
@@ -2267,7 +2423,7 @@ def main(argv: list[str] | None = None) -> dict[str, Any]:
     try:
         if args.summarize:
             summary = summarize_results_file(args.summarize, summary_path=args.summary or None,
-                                             suite_dir=args.suite_dir, lock_path=args.lock_path)
+                                             suite_dir=args.suite_dir, lock_path=args.lock_path, suite=args.suite)
         else:
             summary = run_evaluation(args)
     except (ValueError, RuntimeError) as exc:

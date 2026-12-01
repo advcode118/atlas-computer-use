@@ -14,6 +14,9 @@ from types import SimpleNamespace
 import pytest
 
 COMPASS_DIR = Path(__file__).resolve().parents[1] / "eval" / "compass"
+HELDOUT_DIR = Path(__file__).resolve().parents[1] / "eval" / "compass_heldout_v1"
+HELDOUT_SUITE_FILE = "compass_heldout_v1.json"
+HELDOUT_MANIFEST_FILE = "compass_heldout_v1.sha256"
 if str(COMPASS_DIR) not in sys.path:
     sys.path.insert(0, str(COMPASS_DIR))
 
@@ -37,6 +40,46 @@ FIXED_REVISION = {"commit": "0" * 40, "dirty": False, "dirty_sha256": None}
 def copy_locked_files(destination: Path) -> None:
     for name in ("triager_eval_v1.json", "triager_eval_v1.sha256", "triager_grader.py"):
         shutil.copy2(COMPASS_DIR / name, destination / name)
+
+
+def write_heldout_fixture(destination: Path, entries: list[tuple[str, str]] | None = None) -> dict:
+    """Copy the held-out suite and write a well-formed fixture manifest with real hashes."""
+    destination.mkdir(parents=True, exist_ok=True)
+    suite_path = destination / HELDOUT_SUITE_FILE
+    shutil.copy2(HELDOUT_DIR / HELDOUT_SUITE_FILE, suite_path)
+    suite_hash = runner.canonical_sha256_bytes(suite_path.read_bytes())
+    if entries is None:
+        entries = [
+            (suite_hash, HELDOUT_SUITE_FILE),
+            (runner.EXPECTED_GRADER_SHA256, "triager_grader.py"),
+        ]
+    manifest_path = destination / HELDOUT_MANIFEST_FILE
+    manifest_text = "".join(f"{digest}  {filename}\n" for digest, filename in entries)
+    manifest_path.write_bytes(manifest_text.encode("utf-8"))
+    return {
+        "suite_path": suite_path,
+        "manifest_path": manifest_path,
+        "suite_hash": suite_hash,
+        "manifest_hash": runner.canonical_sha256_bytes(manifest_path.read_bytes()),
+    }
+
+
+def pin_heldout_fixture(monkeypatch, fixture: dict) -> None:
+    monkeypatch.setattr(runner, "EXPECTED_HELDOUT_SUITE_SHA256", fixture["suite_hash"])
+    monkeypatch.setattr(runner, "EXPECTED_HELDOUT_MANIFEST_SHA256", fixture["manifest_hash"])
+
+
+def heldout_args(tmp_path: Path, fixture: dict, tasks: str, *, resume: bool = False):
+    return parse_args(
+        tmp_path,
+        tasks,
+        resume=resume,
+        extra=[
+            "--suite", "heldout",
+            "--suite-dir", str(fixture["suite_path"].parent),
+            "--lock-path", str(fixture["manifest_path"]),
+        ],
+    )
 
 
 def test_lock_check_uses_independent_pins_and_refuses_tampered_copy(tmp_path: Path):
@@ -68,6 +111,114 @@ def test_live_mode_rejects_alternate_suite_or_manifest_paths(tmp_path: Path):
     args.suite_dir = str(tmp_path / "elsewhere")
     with pytest.raises(RuntimeError, match="live mode does not accept alternate"):
         runner.run_evaluation(args)
+
+
+def test_heldout_suite_refuses_while_unlocked(tmp_path: Path, monkeypatch):
+    monkeypatch.setattr(runner, "EXPECTED_HELDOUT_SUITE_SHA256", "UNLOCKED")
+    monkeypatch.setattr(runner, "EXPECTED_HELDOUT_MANIFEST_SHA256", "UNLOCKED")
+    assert runner.TRUSTED_SUITES["heldout"]["suite_file"] == HELDOUT_SUITE_FILE
+    assert runner.TRUSTED_SUITES["heldout"]["manifest_file"] == HELDOUT_MANIFEST_FILE
+    with pytest.raises(runner.RunnerLockError, match="UNLOCKED"):
+        runner.load_verified_artifacts(suite="heldout")
+
+    args = parse_args(tmp_path, SMALL_ID, dry_run=False, extra=["--suite", "heldout"])
+    with pytest.raises(runner.RunnerLockError, match="UNLOCKED"):
+        runner.run_evaluation(args)
+
+
+def test_heldout_dry_run_with_fixture_pins_works_end_to_end(tmp_path: Path, monkeypatch):
+    install_fake_seed(monkeypatch)
+    fixture = write_heldout_fixture(tmp_path / "heldout-fixture")
+    pin_heldout_fixture(monkeypatch, fixture)
+    suite = json.loads(fixture["suite_path"].read_text(encoding="utf-8"))
+    task_id = suite["tasks"][0]["id"]
+
+    summary = runner.run_evaluation(heldout_args(tmp_path, fixture, task_id))
+
+    assert summary["suite"] == "heldout"
+    assert summary["suite_id"] == suite["suite_id"]
+    assert summary["run_metadata"]["suite"] == "heldout"
+    assert summary["run_metadata"]["suite_sha256"] == fixture["suite_hash"]
+    assert summary["run_metadata"]["manifest_sha256"] == fixture["manifest_hash"]
+    assert summary["run_metadata"]["grader_sha256"] == runner.EXPECTED_GRADER_SHA256
+    assert summary["run_metadata"]["selected_units"][0]["suite"] == "heldout"
+    assert summary["models"]["opus"]["suite"] == "heldout"
+    assert summary["models"]["opus"]["tasks_passed"] == 1
+    lines = read_jsonl(tmp_path / "results.jsonl")
+    assert lines[1]["row_type"] == runner.TASK_STARTED_ROW_TYPE
+    assert lines[1]["suite"] == "heldout"
+    rows = [row for row in lines if "row_type" not in row]
+    assert len(rows) == 1
+    assert rows[0]["suite"] == "heldout"
+    assert rows[0]["task_id"] == task_id
+
+
+def test_heldout_tampered_suite_is_refused(tmp_path: Path, monkeypatch):
+    fixture = write_heldout_fixture(tmp_path / "heldout-fixture")
+    pin_heldout_fixture(monkeypatch, fixture)
+    fixture["suite_path"].write_bytes(fixture["suite_path"].read_bytes() + b"\n")
+    with pytest.raises(runner.RunnerLockError, match="suite SHA-256 mismatch"):
+        runner.load_verified_artifacts(
+            fixture["suite_path"].parent,
+            fixture["manifest_path"],
+            suite="heldout",
+        )
+
+
+@pytest.mark.parametrize("kind", ["missing", "extra"])
+def test_heldout_manifest_with_missing_or_extra_file_is_refused(tmp_path: Path, monkeypatch, kind):
+    fixture_dir = tmp_path / "heldout-fixture"
+    good = write_heldout_fixture(fixture_dir)
+    entries = [
+        (good["suite_hash"], HELDOUT_SUITE_FILE),
+        (runner.EXPECTED_GRADER_SHA256, "triager_grader.py"),
+    ]
+    if kind == "missing":
+        entries = entries[:1]
+    else:
+        entries.append(("0" * 64, "unexpected.json"))
+    fixture = write_heldout_fixture(fixture_dir, entries=entries)
+    pin_heldout_fixture(monkeypatch, fixture)
+
+    with pytest.raises(runner.RunnerLockError, match="lock manifest entries"):
+        runner.load_verified_artifacts(
+            fixture["suite_path"].parent,
+            fixture["manifest_path"],
+            suite="heldout",
+        )
+
+
+def test_model_compare_applies_only_to_dev(tmp_path: Path):
+    args = parse_args(tmp_path, SMALL_ID, extra=["--suite", "heldout"])
+    args.tasks = ""
+    args.model_compare = True
+    with pytest.raises(ValueError, match="model-compare applies only to the dev suite"):
+        runner.run_evaluation(args)
+
+
+def test_dev_path_is_default_and_carries_dev_suite(tmp_path: Path, monkeypatch):
+    install_fake_seed(monkeypatch)
+    summary = runner.run_evaluation(parse_args(tmp_path, SMALL_ID))
+
+    assert summary["suite"] == "dev"
+    assert summary["suite_id"] == SUITE["suite_id"]
+    assert summary["run_metadata"]["suite"] == "dev"
+    assert summary["run_metadata"]["suite_sha256"] == runner.EXPECTED_SUITE_SHA256
+    assert summary["run_metadata"]["manifest_sha256"] == runner.EXPECTED_MANIFEST_SHA256
+    assert summary["models"]["opus"]["suite"] == "dev"
+    rows = [row for row in read_jsonl(tmp_path / "results.jsonl") if "row_type" not in row]
+    assert len(rows) == 1
+    assert rows[0]["suite"] == "dev"
+
+
+def test_resume_refuses_a_suite_mismatch(tmp_path: Path, monkeypatch):
+    install_fake_seed(monkeypatch)
+    runner.run_evaluation(parse_args(tmp_path, SMALL_ID))
+    fixture = write_heldout_fixture(tmp_path / "heldout-fixture")
+    pin_heldout_fixture(monkeypatch, fixture)
+
+    with pytest.raises(RuntimeError, match="run metadata mismatch for .*suite"):
+        runner.run_evaluation(heldout_args(tmp_path, fixture, "", resume=True))
 
 
 def git(repo: Path, *args: str) -> str:
