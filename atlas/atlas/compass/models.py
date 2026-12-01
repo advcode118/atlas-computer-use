@@ -460,31 +460,6 @@ def _verifier_quotes(evidence: dict[str, Any]) -> list[str]:
     return quotes
 
 
-def _identity_evidence(evidence: dict[str, Any]) -> dict[str, Any] | None:
-    """The leaf's structured target binding (token and record path), kept for replay identity checks only.
-
-    It is the harness binding recorded by the contract (``identity_bound`` plus token/path rows), never
-    page provenance, so it lives beside ``evidence`` rather than in it.
-    """
-    if evidence.get("identity_bound") is not True:
-        return None
-    rows: list[dict[str, str]] = []
-
-    def add(token: Any, path: Any) -> None:
-        if isinstance(token, bool) or not isinstance(token, (str, int, float)) or not isinstance(path, str):
-            return
-        row = {"target_token": str(token), "path": path}
-        if str(token).strip() and path.strip() and row not in rows:
-            rows.append(row)
-
-    for binding in evidence.get("identity_bindings") or []:
-        if isinstance(binding, dict):
-            add(binding.get("target_token"), binding.get("path"))
-    add(evidence.get("identity_target", evidence.get("target_token")),
-        evidence.get("identity_path", evidence.get("evidence_path")))
-    return {"bound": True, "bindings": rows} if rows else None
-
-
 def receipt_usd_held(receipt: ExecutionReceipt) -> float:
     """Unsettled worst-case leaf dollars recorded as receipt telemetry, never page evidence."""
     evidence = receipt.evidence if isinstance(receipt.evidence, dict) else {}
@@ -556,7 +531,6 @@ def receipt_public_dict(receipt: ExecutionReceipt) -> dict[str, Any]:
         "page_text_excerpt": final_text[:20000],
         "verifier_quote": " | ".join(quotes) or None,
         "evidence": page_evidence,
-        "identity_evidence": _identity_evidence(evidence),
         "side_effects": receipt.side_effects,
         "script_actions": receipt.script_actions,
         "script_opaque_calls": receipt.script_opaque_calls,

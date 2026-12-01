@@ -490,89 +490,6 @@ def test_replay_runs_independent_same_host_leaves_in_parallel_and_dependent_leaf
     assert by_task["dep"]["start"] >= max(by_task["a"]["end"], by_task["b"]["end"]) - 0.01
 
 
-def test_uncalled_create_action_is_saved_as_run_step_and_warm_replay_hits(isolated_store):
-    seen = []
-
-    def solve(spec, model, **kw):
-        seen.append((spec.id, spec.task, spec.start_url))
-        out = make_receipt(spec, "answer")
-        out.evidence = {"requests": [
-            {"method": "GET", "url": "http://example-shop.test/search/chair"},
-            {"method": "POST", "url": "http://example-shop.test/search", "kind": "form_navigation"},
-        ]}
-        return out
-
-    plan = {"actions": [
-        {"type": "create_action", "id": "make", "site": "example-shop.test",
-         "start_url": "http://example-shop.test/search/chair", "task": "read the results for chair",
-         "task_kind": "extract_records", "params": {"query": "chair"}},
-        {"type": "finish", "id": "done", "result": {"answer": "@make.output"},
-         "depends_on": ["make"], "sources": ["make"]},
-    ]}
-    goal = "Use example-shop.test to read chair results and report them"
-    registry = FakeRegistry()
-    first = triage(goal, complete=planner([plan]), solve_step=solve, registry=registry)
-    assert first.status == "completed", first.reason
-    assert first.metadata["plan_save"] == "saved"
-    files = cache_files(isolated_store)
-    assert len(files) == 1
-    payload = json.loads(files[0].read_text(encoding="utf-8"))
-    stored = next(action for action in payload["actions"] if action["id"] == "make")
-    assert stored["type"] == "run_step"
-    assert stored["task"] == "read the results for chair"
-    assert stored["task_kind"] == "extract_records"
-    assert stored["params"] == {"query": "chair"}
-    assert stored["fresh_read_replay"] is True
-    assert stored["verified_final_url"] == "http://example-shop.test/search/chair"
-    assert stored["verified_output"] == "answer"
-
-    def forbidden_planner(*args, **kwargs):
-        raise AssertionError("uncalled create_action chain must replay without planner calls")
-
-    second = triage(goal, complete=forbidden_planner, solve_step=solve, registry=registry)
-    assert second.status == "completed", second.reason
-    assert second.result == {"answer": "answer"}
-    assert second.planner_calls == 0
-    assert second.metadata["plan_reuse"] == "hit"
-    assert seen[-1][0].startswith("planreplay")
-    assert seen[-1][1:] == ("read the results for chair", "http://example-shop.test/search/chair")
-
-
-def test_skipped_first_finish_does_not_block_later_create_chain_plan_save(isolated_store):
-    def solve(spec, model, **kw):
-        return make_receipt(spec, "date answer")
-
-    create = {"type": "create_action", "id": "make", "site": "example-docs.test",
-              "start_url": "http://example-docs.test/item/8", "task": "read the date for item 8",
-              "task_kind": "extract_value", "params": {"item": "8"}}
-    first_turn = {"actions": [
-        create,
-        {"type": "finish", "id": "finish", "result": {"answer": "@make.output"},
-         "depends_on": ["missing", "make"], "sources": ["make"]},
-    ]}
-    second_turn = {"actions": [
-        {"type": "compute", "id": "calc", "expression": "x", "inputs": {"x": "@make.output"},
-         "depends_on": ["make"]},
-        {"type": "finish", "id": "finish-2", "result": {"answer": "@calc.output"},
-         "depends_on": ["calc"], "sources": ["calc"]},
-    ]}
-    goal = "Use example-docs.test to report the item date"
-    registry = FakeRegistry()
-    first = triage(goal, complete=planner([first_turn, second_turn]), solve_step=solve, registry=registry)
-    assert first.status == "completed", first.reason
-    assert any(t["action_id"] == "finish" and t["status"] == "skipped" for t in first.traces)
-    assert first.metadata["plan_save"] == "saved"
-
-    def forbidden_planner(*args, **kwargs):
-        raise AssertionError("later finish chain must replay without planner calls")
-
-    second = triage(goal, complete=forbidden_planner, solve_step=solve, registry=registry)
-    assert second.status == "completed", second.reason
-    assert second.result == {"answer": "date answer"}
-    assert second.planner_calls == 0
-    assert second.metadata["plan_reuse"] == "hit"
-
-
 def test_cross_site_fallback_after_failed_call_actions_saves_and_warm_hits(isolated_store):
     def solve(spec, model, **kw):
         value = 2 if "alpha" in spec.task else 3
@@ -672,128 +589,6 @@ def test_ungrounded_finish_is_never_cached(isolated_store):
     assert cache_files(isolated_store) == []
 
 
-def test_fresh_read_replay_target_mismatch_falls_back_to_planning(isolated_store):
-    registry = FakeRegistry()
-    seen = []
-
-    def solve(spec, model, **kw):
-        seen.append(spec.id)
-        out = make_receipt(spec, 11 if spec.id == "fresh" else 10)
-        if spec.id == "make":
-            out.final_url = "http://example-shop.test/items/17"
-        elif spec.id.startswith("planreplay"):
-            out.final_url = "http://example-shop.test/items/18"
-        else:
-            out.final_url = "http://example-shop.test/items/17"
-        return out
-
-    create_plan = {"actions": [
-        {"type": "create_action", "id": "make", "site": "example-shop.test",
-         "start_url": "http://example-shop.test/lookup/item-17", "task": "read the price for item 17",
-         "task_kind": "extract_value", "params": {"item": "17"}},
-        {"type": "finish", "id": "done", "result": {"answer": "@make.output"},
-         "depends_on": ["make"], "sources": ["make"]},
-    ]}
-    fallback_plan = {"actions": [
-        {"type": "run_step", "id": "fresh", "site": "example-shop.test",
-         "start_url": "http://example-shop.test/lookup/item-17", "task": "read the current price for item 17"},
-        {"type": "finish", "id": "done-fresh", "result": {"answer": "@fresh.output"},
-         "depends_on": ["fresh"], "sources": ["fresh"]},
-    ]}
-    complete = planner([create_plan, fallback_plan])
-    goal = "Use example-shop.test to report the current price for item 17"
-    first = triage(goal, complete=complete, solve_step=solve, registry=registry)
-    assert first.status == "completed", first.reason
-    assert first.metadata["plan_save"] == "saved"
-    payload = json.loads(cache_files(isolated_store)[0].read_text(encoding="utf-8"))
-    stored = next(action for action in payload["actions"] if action["id"] == "make")
-    assert stored["params"] == {"item": "17"}
-    assert stored["verified_final_url"] == "http://example-shop.test/items/17"
-
-    second = triage(goal, complete=complete, solve_step=solve, registry=registry)
-    assert second.status == "completed", second.reason
-    assert second.result == {"answer": 11}
-    assert second.planner_calls == 1
-    assert second.metadata["plan_reuse"] == "fallback"
-    assert "different target" in second.metadata["plan_reuse_fallback_reason"]
-    assert "fresh" in seen
-
-
-def test_converted_fresh_read_does_not_reuse_first_receipt_on_stable_hit(isolated_store):
-    registry = FakeRegistry()
-    calls = []
-
-    def solve(spec, model, **kw):
-        calls.append(spec.id)
-        return make_receipt(spec, 10)
-
-    cold_plan = {"actions": [
-        {"type": "run_step", "id": "first", "site": "example-shop.test",
-         "start_url": "http://example-shop.test/price", "task": "read the current price"},
-        {"type": "create_action", "id": "second", "site": "example-shop.test",
-         "start_url": "http://example-shop.test/price", "task": "read the current price",
-         "task_kind": "extract_value", "params": {"price_page": "price"}, "depends_on": ["first"]},
-        {"type": "finish", "id": "done", "result": {"latest": "@second.output"},
-         "depends_on": ["second"], "sources": ["first", "second"]},
-    ]}
-    goal = "Use example-shop.test to observe the stable price twice"
-    first_run = triage(goal, complete=planner([cold_plan]), solve_step=solve, registry=registry)
-    assert first_run.status == "completed", first_run.reason
-    assert first_run.metadata["plan_save"] == "saved"
-    calls.clear()
-
-    def forbidden_planner(*args, **kwargs):
-        raise AssertionError("stable repeated fresh read must replay without planner calls")
-
-    second_run = triage(goal, complete=forbidden_planner, solve_step=solve, registry=registry)
-    assert second_run.status == "completed", second_run.reason
-    assert second_run.result == {"latest": 10}
-    assert second_run.planner_calls == 0
-    assert second_run.metadata["plan_reuse"] == "hit"
-    assert calls == ["planreplay0", "planreplay1"]
-
-
-def test_converted_fresh_read_rereads_changed_value_and_falls_back(isolated_store):
-    registry = FakeRegistry()
-    warm = {"enabled": False}
-
-    def solve(spec, model, **kw):
-        if not warm["enabled"]:
-            return make_receipt(spec, 10)
-        if spec.id == "planreplay0":
-            return make_receipt(spec, 10)
-        return make_receipt(spec, 11)
-
-    cold_plan = {"actions": [
-        {"type": "run_step", "id": "first", "site": "example-shop.test",
-         "start_url": "http://example-shop.test/price", "task": "read the current price"},
-        {"type": "create_action", "id": "second", "site": "example-shop.test",
-         "start_url": "http://example-shop.test/price", "task": "read the current price",
-         "task_kind": "extract_value", "params": {"price_page": "price"}, "depends_on": ["first"]},
-        {"type": "finish", "id": "done", "result": {"latest": "@second.output"},
-         "depends_on": ["second"], "sources": ["first", "second"]},
-    ]}
-    fallback_plan = {"actions": [
-        {"type": "run_step", "id": "fresh", "site": "example-shop.test",
-         "start_url": "http://example-shop.test/price", "task": "read the newest current price"},
-        {"type": "finish", "id": "done-fresh", "result": {"latest": "@fresh.output"},
-         "depends_on": ["fresh"], "sources": ["fresh"]},
-    ]}
-    complete = planner([cold_plan, fallback_plan])
-    goal = "Use example-shop.test to observe the changing price twice"
-    first_run = triage(goal, complete=complete, solve_step=solve, registry=registry)
-    assert first_run.status == "completed", first_run.reason
-    assert first_run.metadata["plan_save"] == "saved"
-
-    warm["enabled"] = True
-    second_run = triage(goal, complete=complete, solve_step=solve, registry=registry)
-    assert second_run.status == "completed", second_run.reason
-    assert second_run.result == {"latest": 11}
-    assert second_run.planner_calls == 1
-    assert second_run.metadata["plan_reuse"] == "fallback"
-    assert "output changed" in second_run.metadata["plan_reuse_fallback_reason"]
-
-
 def test_tracker_exceptions_require_exact_collector_host_path_and_third_party_registrable_domain():
     page = "http://example-shop.test/"
     assert request_is_write_for_read_only(
@@ -839,143 +634,6 @@ def test_slot_carrying_tracker_post_stays_a_write_through_receipt_normalization(
     assert cache_files(isolated_store) == []
 
 
-ITEM_GOAL = "Use example-shop.test to report the current price for item 17"
-
-
-def item_create_plan(start_url="http://example-shop.test/lookup"):
-    return {"actions": [
-        {"type": "create_action", "id": "make", "site": "example-shop.test", "start_url": start_url,
-         "task": "read the price for item 17", "task_kind": "extract_value", "params": {"item": "17"}},
-        {"type": "finish", "id": "done", "result": {"answer": "@make.output"},
-         "depends_on": ["make"], "sources": ["make"]},
-    ]}
-
-
-def item_fallback_plan():
-    return {"actions": [
-        {"type": "run_step", "id": "fresh", "site": "example-shop.test",
-         "start_url": "http://example-shop.test/lookup", "task": "read the current price for item 17"},
-        {"type": "finish", "id": "done-fresh", "result": {"answer": "@fresh.output"},
-         "depends_on": ["fresh"], "sources": ["fresh"]},
-    ]}
-
-
-def bound(token, path):
-    return {"identity_bound": True, "identity_target": token, "identity_path": path,
-            "identity_bindings": [{"slot": "item", "target_token": token, "path": path}]}
-
-
-def item_receipt(spec, output, final_url, text, evidence=None):
-    out = make_receipt(spec, output)
-    out.final_url = final_url
-    out.final_text = text
-    out.evidence = dict(evidence or {})
-    return out
-
-
-def no_planner(*args, **kwargs):
-    raise AssertionError("a stable cached plan must replay without planner calls")
-
-
-def test_stable_get_item_page_replays_with_zero_planner_calls(isolated_store):
-    registry = FakeRegistry()
-
-    def solve(spec, model, **kw):
-        return item_receipt(spec, 10, "http://example-shop.test/items/17", "Item 17. Current price: 10")
-
-    first = triage(ITEM_GOAL, complete=planner([item_create_plan("http://example-shop.test/items/17")]),
-                   solve_step=solve, registry=registry)
-    assert first.metadata["plan_save"] == "saved", first.metadata
-
-    second = triage(ITEM_GOAL, complete=no_planner, solve_step=solve, registry=registry)
-    assert second.status == "completed", second.reason
-    assert second.result == {"answer": 10}
-    assert second.planner_calls == 0
-    assert second.metadata["plan_reuse"] == "hit"
-
-
-def test_get_item_url_that_only_contains_the_target_as_a_substring_falls_back(isolated_store):
-    """Astra R2 blocker 2: cold /items/17 -> 10; warm /items/117 -> 10 while item 17 is 11."""
-    registry = FakeRegistry()
-    warm = {"on": False}
-
-    def solve(spec, model, **kw):
-        if spec.id == "fresh":
-            return item_receipt(spec, 11, "http://example-shop.test/items/17", "Item 17. Current price: 11")
-        url = "http://example-shop.test/items/117" if warm["on"] else "http://example-shop.test/items/17"
-        return item_receipt(spec, 10, url, "Current price: 10")
-
-    complete = planner([item_create_plan("http://example-shop.test/items/17"), item_fallback_plan()])
-    first = triage(ITEM_GOAL, complete=complete, solve_step=solve, registry=registry)
-    assert first.metadata["plan_save"] == "saved", first.metadata
-
-    warm["on"] = True
-    second = triage(ITEM_GOAL, complete=complete, solve_step=solve, registry=registry)
-    assert second.status == "completed", second.reason
-    assert second.result == {"answer": 11}
-    assert second.metadata["plan_reuse"] == "fallback"
-    assert "different target" in second.metadata["plan_reuse_fallback_reason"]
-
-
-def test_stable_post_result_with_structured_binding_replays_with_zero_planner_calls(isolated_store):
-    """Astra R2 blocker 4: the leaf's binding of 17 at $.item.id must survive receipt normalization."""
-    registry = FakeRegistry()
-
-    def solve(spec, model, **kw):
-        out = item_receipt(spec, 10, "http://example-shop.test/result", "Item 17. Current price: 10",
-                           bound("17", "$.item.id"))
-        public = receipt_public_dict(out)
-        assert public["identity_evidence"] == {
-            "bound": True, "bindings": [{"target_token": "17", "path": "$.item.id"}]}
-        assert "identity_bound" not in public["evidence"]  # still not page provenance
-        return out
-
-    first = triage(ITEM_GOAL, complete=planner([item_create_plan()]), solve_step=solve, registry=registry)
-    assert first.metadata["plan_save"] == "saved", first.metadata
-    payload = json.loads(cache_files(isolated_store)[0].read_text(encoding="utf-8"))
-    stored = next(action for action in payload["actions"] if action["id"] == "make")
-    assert stored["verified_identity"]["bindings"] == [{"target_token": "17", "path": "$.item.id"}]
-
-    second = triage(ITEM_GOAL, complete=no_planner, solve_step=solve, registry=registry)
-    assert second.status == "completed", second.reason
-    assert second.result == {"answer": 10}
-    assert second.planner_calls == 0
-    assert second.metadata["plan_reuse"] == "hit"
-
-
-@pytest.mark.parametrize("warm_evidence", [
-    None,                                    # only a free page-text mention of item 17
-    bound("18", "$.item.id"),                # the record actually read is item 18
-    bound("17", "$.recently_viewed[0].id"),  # 17 is bound, but to the sidebar record
-], ids=["no-binding", "other-record", "other-path"])
-def test_post_result_sidebar_mention_of_target_falls_back(isolated_store, warm_evidence):
-    """Astra R2 blocker 1: warm /result shows item 18 at the unchanged price, with a sidebar mention of 17."""
-    registry = FakeRegistry()
-    warm = {"on": False}
-
-    def solve(spec, model, **kw):
-        if spec.id == "fresh":
-            return item_receipt(spec, 11, "http://example-shop.test/result", "Item 17. Current price: 11",
-                                bound("17", "$.item.id"))
-        if not warm["on"]:
-            return item_receipt(spec, 10, "http://example-shop.test/result", "Item 17. Current price: 10",
-                                bound("17", "$.item.id"))
-        return item_receipt(spec, 10, "http://example-shop.test/result",
-                            "Item 18. Current price: 10; Recently viewed: item 17", warm_evidence)
-
-    complete = planner([item_create_plan(), item_fallback_plan()])
-    first = triage(ITEM_GOAL, complete=complete, solve_step=solve, registry=registry)
-    assert first.metadata["plan_save"] == "saved", first.metadata
-
-    warm["on"] = True
-    second = triage(ITEM_GOAL, complete=complete, solve_step=solve, registry=registry)
-    assert second.status == "completed", second.reason
-    assert second.result == {"answer": 11}
-    assert second.planner_calls == 1
-    assert second.metadata["plan_reuse"] == "fallback"
-    assert "different target" in second.metadata["plan_reuse_fallback_reason"]
-
-
 def test_list_form_slot_carrying_post_stays_in_the_published_audit(isolated_store):
     """Astra R2 blocker 3: list-form capture rows are normalized like dict rows, sends_slot included."""
     tracker = "https://www.facebook.com/tr/"
@@ -997,4 +655,23 @@ def test_list_form_slot_carrying_post_stays_in_the_published_audit(isolated_stor
     result = triage("get slot-write answer", complete=planner([read_plan()]), solve_step=solve)
     assert result.status == "completed"
     assert result.metadata["plan_save"].startswith("ineligible:receipt_write_or_audit_unsafe")
+    assert cache_files(isolated_store) == []
+
+
+def test_uncalled_create_action_is_not_cached(isolated_store):
+    """A create_action that produced no callable action is not replayable; the chain is not cached."""
+    def solve(spec, model, **kw):
+        return make_receipt(spec, "answer")
+
+    plan = {"actions": [
+        {"type": "create_action", "id": "make", "site": "example-shop.test",
+         "start_url": "http://example-shop.test/search/chair", "task": "read the results for chair",
+         "task_kind": "extract_records", "params": {"query": "chair"}},
+        {"type": "finish", "id": "done", "result": {"answer": "@make.output"},
+         "depends_on": ["make"], "sources": ["make"]},
+    ]}
+    result = triage("Use example-shop.test to read chair results and report them", complete=planner([plan]),
+                    solve_step=solve, registry=FakeRegistry())
+    assert result.status == "completed", result.reason
+    assert result.metadata["plan_save"] == "ineligible:create_action_not_callable"
     assert cache_files(isolated_store) == []

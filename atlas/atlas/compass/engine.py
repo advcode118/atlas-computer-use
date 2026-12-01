@@ -12,7 +12,7 @@ from concurrent.futures import (FIRST_COMPLETED, Future, ThreadPoolExecutor, Tim
                                 wait)
 from dataclasses import replace as dataclass_replace
 from typing import Any, Callable
-from urllib.parse import parse_qsl, urlparse
+from urllib.parse import urlparse
 
 from .. import auth, llm, providers, runtime, scriptgen, store
 from ..contract import ExecutionReceipt, StepSpec, output_contract_key, request_is_write_for_read_only
@@ -2045,41 +2045,34 @@ class CompassEngine:
                     self._plan_save_ineligibility = "invalid_contributing_action"
                     return False
                 if parsed.type == "create_action":
-                    # The creation itself is a one-off write to the local capability store. Prefer
-                    # replaying the verified callable action it produced. When no new callable binding
-                    # appeared (the read may already have been reusable, or shape extraction may not have
-                    # parameterised it), the browser work that produced this evidence was still the
-                    # validated read-only leaf itself, so cache that equivalent run_step instead.
+                    # The creation itself is a one-off write to the local capability store.  What is
+                    # replayable is the verified callable action it produced, called with the params
+                    # declared for that creation.  Without this conversion every create_action chain is
+                    # mechanically uncacheable even when all browser work was read-only and verified.
                     rec_for_create = self.values.get(parsed.id) or {}
                     created = rec_for_create.get("action") if isinstance(rec_for_create.get("action"), dict) else {}
                     created_action_id = str(created.get("action_id") or "")
-                    if created_action_id:
-                        converted = {
-                            "type": "call_action",
-                            "id": parsed.id,
-                            "action_id": created_action_id,
-                            "params": copy.deepcopy(parsed.params or self._create_action_params.get(parsed.id) or {}),
-                            "task_kind": "extract_value",
-                            "effect_class": "read_only",
-                        }
-                        created_sig = created.get("signature") if isinstance(created.get("signature"), dict) else {}
-                        if isinstance(created_sig.get("param_aliases"), dict) and created_sig.get("param_aliases"):
-                            converted["param_aliases"] = copy.deepcopy(created_sig["param_aliases"])
-                            converted["fixed_params"] = copy.deepcopy(created_sig.get("fixed_params") or {})
-                        if parsed.auth_state:
-                            # The auth-qualified action_id alone is not enough: call_action validates that
-                            # its explicit auth_state agrees with that key before execution.
-                            converted["auth_state"] = parsed.auth_state
-                        if payload.get("depends_on"):
-                            converted["depends_on"] = list(payload.get("depends_on") or [])
-                    else:
-                        converted = copy.deepcopy(payload)
-                        converted["type"] = "run_step"
-                        converted.pop("action_id", None)
-                        # Params are not executable run_step inputs; they are the cold target identity
-                        # that replay must re-prove. This marker also preserves create_action's fresh-read
-                        # semantics so replay never collapses two intentional observations into one receipt.
-                        converted["fresh_read_replay"] = True
+                    if not created_action_id:
+                        self._plan_save_ineligibility = "create_action_not_callable"
+                        return False
+                    converted = {
+                        "type": "call_action",
+                        "id": parsed.id,
+                        "action_id": created_action_id,
+                        "params": copy.deepcopy(parsed.params or self._create_action_params.get(parsed.id) or {}),
+                        "task_kind": "extract_value",
+                        "effect_class": "read_only",
+                    }
+                    created_sig = created.get("signature") if isinstance(created.get("signature"), dict) else {}
+                    if isinstance(created_sig.get("param_aliases"), dict) and created_sig.get("param_aliases"):
+                        converted["param_aliases"] = copy.deepcopy(created_sig["param_aliases"])
+                        converted["fixed_params"] = copy.deepcopy(created_sig.get("fixed_params") or {})
+                    if parsed.auth_state:
+                        # The auth-qualified action_id alone is not enough: call_action validates that
+                        # its explicit auth_state agrees with that key before execution.
+                        converted["auth_state"] = parsed.auth_state
+                    if payload.get("depends_on"):
+                        converted["depends_on"] = list(payload.get("depends_on") or [])
                     payload = converted
                     try:
                         parsed = CompassAction.from_dict(payload)
@@ -2099,10 +2092,6 @@ class CompassEngine:
                         self._plan_save_ineligibility = "receipt_write_or_audit_unsafe"
                         return False
                     payload["verified_output"] = copy.deepcopy(rec.get("output"))
-                    if payload.get("fresh_read_replay") is True and isinstance(receipt.get("final_url"), str):
-                        payload["verified_final_url"] = receipt.get("final_url")
-                    if payload.get("fresh_read_replay") is True and isinstance(receipt.get("identity_evidence"), dict):
-                        payload["verified_identity"] = copy.deepcopy(receipt["identity_evidence"])
                     split = actions_api.split_action_id(parsed.action_id or "") if parsed.type == "call_action" else None
                     if split is not None:
                         payload["map_site_key"] = split[0]
@@ -2217,78 +2206,6 @@ class CompassEngine:
             rewritten.append(action)
         return rewritten[:-1], rewritten[-1]
 
-    @staticmethod
-    def _canonical_resolved_url(value: Any) -> str:
-        text = str(value or "").strip()
-        if not text:
-            return ""
-        try:
-            parts = urlparse(text)
-        except ValueError:
-            return text
-        query = sorted(parse_qsl(parts.query, keep_blank_values=True))
-        return _canonical_json([
-            parts.scheme.casefold(), parts.netloc.casefold(), parts.path or "/", query, parts.fragment,
-        ])
-
-    @classmethod
-    def _same_resolved_target_url(cls, expected: Any, actual: Any) -> bool:
-        expected_key = cls._canonical_resolved_url(expected)
-        return bool(expected_key) and expected_key == cls._canonical_resolved_url(actual)
-
-    @staticmethod
-    def _url_addresses_value(value: str, url: Any) -> bool:
-        """Whether a resolved URL carries the value as one whole path segment, query value or fragment."""
-        return any(scriptgen._url_value_match(value, component) is not None
-                   for _position, component in scriptgen._url_components(url))
-
-    @staticmethod
-    def _identity_paths(identity: Any) -> dict[str, set[str]]:
-        """{folded target token: record paths} from a published leaf identity binding (receipt_public_dict)."""
-        out: dict[str, set[str]] = {}
-        if not isinstance(identity, dict) or identity.get("bound") is not True:
-            return out
-        for row in identity.get("bindings") or []:
-            if isinstance(row, dict) and isinstance(row.get("target_token"), str) and isinstance(row.get("path"), str):
-                token = " ".join(row["target_token"].split()).casefold()
-                if token and row["path"]:
-                    out.setdefault(token, set()).add(row["path"])
-        return out
-
-    def _fresh_read_target_mismatch(self, action: CompassAction, public: dict[str, Any]) -> bool:
-        """Whether a converted create-action leaf cannot be proved to have read the cold target record.
-
-        A target the cold URL addressed (a GET item page) needs the exact same resolved URL. A target the
-        URL does not identify (for example a POST result page) needs the leaf's structured binding of that
-        token to the answer record, on the same path as cold. Free page-text mentions never count; any
-        doubt falls back to planning.
-        """
-        if action.type != "run_step" or action.raw.get("fresh_read_replay") is not True:
-            return False
-        try:
-            params = self._resolve_refs(action.params)
-        except Exception:  # noqa: BLE001 - unresolved target identity cannot be proved
-            return True
-        if not isinstance(params, dict) or not params:
-            return True
-        public = public if isinstance(public, dict) else {}
-        expected_url = action.raw.get("verified_final_url")
-        same_url = self._same_resolved_target_url(expected_url, public.get("final_url"))
-        cold_bound = self._identity_paths(action.raw.get("verified_identity"))
-        warm_bound = self._identity_paths(public.get("identity_evidence"))
-        for value in params.values():
-            if value is None or isinstance(value, (bool, dict, list, tuple, set)):
-                return True
-            text = str(value)
-            if self._url_addresses_value(text, expected_url):
-                if not same_url:
-                    return True
-                continue
-            token = " ".join(text.split()).casefold()
-            if not (cold_bound.get(token, set()) & warm_bound.get(token, set())):
-                return True
-        return False
-
     def _replay_action_ok(self, action: CompassAction) -> bool:
         rec = self.values.get(action.id)
         if not isinstance(rec, dict) or rec.get("status") != "ok":
@@ -2330,10 +2247,6 @@ class CompassEngine:
                     raise PlanReplayError(
                         f"replayed read-only leaf {action.id} observed a write side effect or an incomplete request audit",
                         action=action, spec=spec, receipt=public,
-                    )
-                if self._fresh_read_target_mismatch(action, public):
-                    raise PlanReplayError(
-                        f"replayed fresh-read leaf {action.id} resolved to a different target; falling back to planning"
                     )
             for action in ready:
                 if not self._replay_action_ok(action):
@@ -3479,10 +3392,6 @@ class CompassEngine:
             self._postprocess_leaf(action, spec, None, f"{type(e).__name__}: {str(e)[:240]}",
                                    time.perf_counter() - t0, tracker=tracker, call_exception=e)
 
-    @staticmethod
-    def _bypasses_read_dedupe(action: CompassAction) -> bool:
-        return action.type == "create_action" or action.raw.get("fresh_read_replay") is True
-
     def _admit_run(self, action: CompassAction, spec: StepSpec, tracker: BudgetTracker) -> bool:
         """The one admission gate every leaf passes before it is submitted, sequential or parallel.
 
@@ -3530,7 +3439,7 @@ class CompassEngine:
             self._record_simple_trace(action, "blocked_policy", error=scope_error, host=spec.site)
             return False
 
-        read_key = self._read_dedupe_key(spec) if not self._bypasses_read_dedupe(action) else None
+        read_key = self._read_dedupe_key(spec) if action.type != "create_action" else None
         if read_key:
             cached = self._read_receipt_cache.get(read_key)
             if cached is not None:
@@ -3849,7 +3758,7 @@ class CompassEngine:
             # @<create>.action rather than anywhere under @<create>.output.
             self.values[action.id]["action"] = create_metadata
 
-        read_key = self._read_dedupe_key(spec) if not self._bypasses_read_dedupe(action) else None
+        read_key = self._read_dedupe_key(spec) if action.type != "create_action" else None
         if read_key:
             if grounded:
                 self._read_receipt_cache[read_key] = {

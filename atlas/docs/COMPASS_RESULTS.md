@@ -53,3 +53,17 @@ offline recall tests (`atlas/tests/test_compass_recall.py`, `test_recall_regress
 round 14 are mostly constructed edge cases in the label/identity/absence heuristics and the static AST guard, which is
 not a runtime capability boundary. Two structural experiments (network effect guard, field/record-bound provenance)
 were reviewed DO_NOT_MERGE and left on their branches.
+
+## Follow-ups
+
+- **Fresh-read `create_action` plan caching.** A verified `create_action` that produced no callable action
+  (a fresh read) is not cached; `plan_save` reports `ineligible:create_action_not_callable`. PR #167 tried to
+  cache it as a read-only `run_step` with replay-time target checks, and that path was removed after Astra round 3
+  on 7adae16. Caching it safely needs a leaf-level record-identity contract: the leaf states which record
+  supplied the value, and Compass does not infer that from URLs or page text. The contract's acceptance tests are
+  Astra's five round-3 cases:
+  1. A target-mismatch fallback must not run before a sibling leaf's write audit.
+  2. The `row` and `donor_url` binding paths are not record bindings.
+  3. `?limit=20` does not address item 20.
+  4. Duplicate-query order is kept.
+  5. A stable hash-route page still replays (no recall loss).
