@@ -2322,17 +2322,26 @@ def _answer_contexts(res: dict) -> list[dict]:
     return out
 
 
+def _label_tokens(text) -> list[str]:
+    return re.findall(r"[a-z0-9]+", _slug_fold(text))
+
+
 def _context_slot_path(value, ctx: dict, answer_text: str) -> str | None:
-    """How one answer occurrence's own context names this slot value: its record row, its table column header
-    (a field/column selector slot), or one of its outline section headings (a section/entry selector slot)."""
+    """How one answer occurrence's own context names this slot value: its record row (whole-token containment,
+    the listing-row rule), or a column header / outline section heading that IS the value (same words, case,
+    marks and punctuation ignored). A heading or header that merely mentions the value ("Alice's reports") does
+    not name the entity the answer belongs to."""
     if _target_text_reflected(value, answer_text):
         # The answer itself spells the slot value: its occurrence in the row is not separate evidence.
         return None
     if ctx["row"] and _target_text_reflected(value, ctx["row"]):
         return "row"
-    if ctx["column"] and _target_text_reflected(value, ctx["column"]):
+    wanted = _label_tokens(value)
+    if not wanted:
+        return None
+    if ctx["column"] and _label_tokens(ctx["column"]) == wanted:
         return "column"
-    if any(_target_text_reflected(value, section) for section in ctx["sections"]):
+    if any(_label_tokens(section) == wanted for section in ctx["sections"]):
         return "section"
     return None
 

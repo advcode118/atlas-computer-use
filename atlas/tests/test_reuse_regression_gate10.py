@@ -235,6 +235,24 @@ def test_answer_that_spells_the_slot_is_not_its_own_row_identity():
                                    {"person": "Alice"}, start_url="https://d.test/")
 
 
+def test_heading_or_header_that_only_mentions_the_slot_does_not_bind_it():
+    def res(sections, column=""):
+        return {"answer": "1980", "final_url": "https://d.test/", "final_text": "Team\nBob 1980",
+                "final_title": "Team", "final_primary_heading": "Team",
+                "final_answer_contexts": {"answer": "1980", "contexts": [
+                    {"row": "Bob 1980", "column": column, "sections": sections}]}}
+    hit = _hit({"person": "Carol"}, "https://d.test/")
+    assert sg.shape_target_refusal("When was Alice born?", res(["Alice's reports", "Team"]), hit,
+                                   {"person": "Alice"}, start_url="https://d.test/")
+    assert sg.shape_target_refusal("When was Alice born?", res([], column="Born (Alice's team)"), hit,
+                                   {"person": "Alice"}, start_url="https://d.test/")
+    # Hash-link and zero-width decorations on a heading that IS the value still bind it.
+    assert sg.shape_target_refusal("When was Alice born?", res(["Alice#", "Team"]), hit, {"person": "Alice"},
+                                   start_url="https://d.test/") is None
+    assert sg.shape_target_refusal("When was Alice born?", res(["Alice​", "Team"]), hit, {"person": "Alice"},
+                                   start_url="https://d.test/") is None
+
+
 def test_compiled_replay_reports_the_same_answer_contexts():
     root = compiled.parse(OPTIONS.decode())
     cell = [n for n in compiled.walk(root) if n.tag == "td" and compiled.norm(compiled.text_of(n)) == "Boolean"][0]
