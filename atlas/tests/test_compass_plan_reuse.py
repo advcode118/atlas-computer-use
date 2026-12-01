@@ -837,3 +837,164 @@ def test_slot_carrying_tracker_post_stays_a_write_through_receipt_normalization(
     assert result.status == "completed"
     assert result.metadata["plan_save"].startswith("ineligible:receipt_write_or_audit_unsafe")
     assert cache_files(isolated_store) == []
+
+
+ITEM_GOAL = "Use example-shop.test to report the current price for item 17"
+
+
+def item_create_plan(start_url="http://example-shop.test/lookup"):
+    return {"actions": [
+        {"type": "create_action", "id": "make", "site": "example-shop.test", "start_url": start_url,
+         "task": "read the price for item 17", "task_kind": "extract_value", "params": {"item": "17"}},
+        {"type": "finish", "id": "done", "result": {"answer": "@make.output"},
+         "depends_on": ["make"], "sources": ["make"]},
+    ]}
+
+
+def item_fallback_plan():
+    return {"actions": [
+        {"type": "run_step", "id": "fresh", "site": "example-shop.test",
+         "start_url": "http://example-shop.test/lookup", "task": "read the current price for item 17"},
+        {"type": "finish", "id": "done-fresh", "result": {"answer": "@fresh.output"},
+         "depends_on": ["fresh"], "sources": ["fresh"]},
+    ]}
+
+
+def bound(token, path):
+    return {"identity_bound": True, "identity_target": token, "identity_path": path,
+            "identity_bindings": [{"slot": "item", "target_token": token, "path": path}]}
+
+
+def item_receipt(spec, output, final_url, text, evidence=None):
+    out = make_receipt(spec, output)
+    out.final_url = final_url
+    out.final_text = text
+    out.evidence = dict(evidence or {})
+    return out
+
+
+def no_planner(*args, **kwargs):
+    raise AssertionError("a stable cached plan must replay without planner calls")
+
+
+def test_stable_get_item_page_replays_with_zero_planner_calls(isolated_store):
+    registry = FakeRegistry()
+
+    def solve(spec, model, **kw):
+        return item_receipt(spec, 10, "http://example-shop.test/items/17", "Item 17. Current price: 10")
+
+    first = triage(ITEM_GOAL, complete=planner([item_create_plan("http://example-shop.test/items/17")]),
+                   solve_step=solve, registry=registry)
+    assert first.metadata["plan_save"] == "saved", first.metadata
+
+    second = triage(ITEM_GOAL, complete=no_planner, solve_step=solve, registry=registry)
+    assert second.status == "completed", second.reason
+    assert second.result == {"answer": 10}
+    assert second.planner_calls == 0
+    assert second.metadata["plan_reuse"] == "hit"
+
+
+def test_get_item_url_that_only_contains_the_target_as_a_substring_falls_back(isolated_store):
+    """Astra R2 blocker 2: cold /items/17 -> 10; warm /items/117 -> 10 while item 17 is 11."""
+    registry = FakeRegistry()
+    warm = {"on": False}
+
+    def solve(spec, model, **kw):
+        if spec.id == "fresh":
+            return item_receipt(spec, 11, "http://example-shop.test/items/17", "Item 17. Current price: 11")
+        url = "http://example-shop.test/items/117" if warm["on"] else "http://example-shop.test/items/17"
+        return item_receipt(spec, 10, url, "Current price: 10")
+
+    complete = planner([item_create_plan("http://example-shop.test/items/17"), item_fallback_plan()])
+    first = triage(ITEM_GOAL, complete=complete, solve_step=solve, registry=registry)
+    assert first.metadata["plan_save"] == "saved", first.metadata
+
+    warm["on"] = True
+    second = triage(ITEM_GOAL, complete=complete, solve_step=solve, registry=registry)
+    assert second.status == "completed", second.reason
+    assert second.result == {"answer": 11}
+    assert second.metadata["plan_reuse"] == "fallback"
+    assert "different target" in second.metadata["plan_reuse_fallback_reason"]
+
+
+def test_stable_post_result_with_structured_binding_replays_with_zero_planner_calls(isolated_store):
+    """Astra R2 blocker 4: the leaf's binding of 17 at $.item.id must survive receipt normalization."""
+    registry = FakeRegistry()
+
+    def solve(spec, model, **kw):
+        out = item_receipt(spec, 10, "http://example-shop.test/result", "Item 17. Current price: 10",
+                           bound("17", "$.item.id"))
+        public = receipt_public_dict(out)
+        assert public["identity_evidence"] == {
+            "bound": True, "bindings": [{"target_token": "17", "path": "$.item.id"}]}
+        assert "identity_bound" not in public["evidence"]  # still not page provenance
+        return out
+
+    first = triage(ITEM_GOAL, complete=planner([item_create_plan()]), solve_step=solve, registry=registry)
+    assert first.metadata["plan_save"] == "saved", first.metadata
+    payload = json.loads(cache_files(isolated_store)[0].read_text(encoding="utf-8"))
+    stored = next(action for action in payload["actions"] if action["id"] == "make")
+    assert stored["verified_identity"]["bindings"] == [{"target_token": "17", "path": "$.item.id"}]
+
+    second = triage(ITEM_GOAL, complete=no_planner, solve_step=solve, registry=registry)
+    assert second.status == "completed", second.reason
+    assert second.result == {"answer": 10}
+    assert second.planner_calls == 0
+    assert second.metadata["plan_reuse"] == "hit"
+
+
+@pytest.mark.parametrize("warm_evidence", [
+    None,                                    # only a free page-text mention of item 17
+    bound("18", "$.item.id"),                # the record actually read is item 18
+    bound("17", "$.recently_viewed[0].id"),  # 17 is bound, but to the sidebar record
+], ids=["no-binding", "other-record", "other-path"])
+def test_post_result_sidebar_mention_of_target_falls_back(isolated_store, warm_evidence):
+    """Astra R2 blocker 1: warm /result shows item 18 at the unchanged price, with a sidebar mention of 17."""
+    registry = FakeRegistry()
+    warm = {"on": False}
+
+    def solve(spec, model, **kw):
+        if spec.id == "fresh":
+            return item_receipt(spec, 11, "http://example-shop.test/result", "Item 17. Current price: 11",
+                                bound("17", "$.item.id"))
+        if not warm["on"]:
+            return item_receipt(spec, 10, "http://example-shop.test/result", "Item 17. Current price: 10",
+                                bound("17", "$.item.id"))
+        return item_receipt(spec, 10, "http://example-shop.test/result",
+                            "Item 18. Current price: 10; Recently viewed: item 17", warm_evidence)
+
+    complete = planner([item_create_plan(), item_fallback_plan()])
+    first = triage(ITEM_GOAL, complete=complete, solve_step=solve, registry=registry)
+    assert first.metadata["plan_save"] == "saved", first.metadata
+
+    warm["on"] = True
+    second = triage(ITEM_GOAL, complete=complete, solve_step=solve, registry=registry)
+    assert second.status == "completed", second.reason
+    assert second.result == {"answer": 11}
+    assert second.planner_calls == 1
+    assert second.metadata["plan_reuse"] == "fallback"
+    assert "different target" in second.metadata["plan_reuse_fallback_reason"]
+
+
+def test_list_form_slot_carrying_post_stays_in_the_published_audit(isolated_store):
+    """Astra R2 blocker 3: list-form capture rows are normalized like dict rows, sends_slot included."""
+    tracker = "https://www.facebook.com/tr/"
+
+    def solve(spec, model, **kw):
+        out = make_receipt(spec, "answer")
+        out.evidence = {"requests": [["POST", tracker, False, True]]}
+        out.side_effects = [{"kind": "http_write", "method": "POST", "url": tracker}]  # legacy row, flag lost
+        public = receipt_public_dict(out)
+        assert public["requests"] == [{"method": "POST", "url": tracker, "sends_slot": True}]
+        assert CompassEngine._receipt_observed_write(public) is True
+        passive = make_receipt(spec, "answer")
+        passive.evidence = {"requests": [["POST", tracker, False, False]]}
+        passive_public = receipt_public_dict(passive)
+        assert passive_public["requests"] == [{"method": "POST", "url": tracker}]
+        assert CompassEngine._receipt_observed_write(passive_public) is False
+        return out
+
+    result = triage("get slot-write answer", complete=planner([read_plan()]), solve_step=solve)
+    assert result.status == "completed"
+    assert result.metadata["plan_save"].startswith("ineligible:receipt_write_or_audit_unsafe")
+    assert cache_files(isolated_store) == []
