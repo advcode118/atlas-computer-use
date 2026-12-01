@@ -52,11 +52,11 @@ LOCK_PATH = HERE / "triager_eval_v1.sha256"
 EXPECTED_SUITE_SHA256 = "941de25fbdef6ce8ea3b324f48d0ba03c19fa56c662657786bddaea65f2fd91a"
 EXPECTED_GRADER_SHA256 = "02a267ba51d19a73ac3c50ed337d8c18ab5f0bcff406e61ffb5aaec0f60ebdde"
 EXPECTED_MANIFEST_SHA256 = "d1653fd88a574c9d61a166aef7eccf642ded6e3bb455b8eeb9cf25cb62a57910"
-EXPECTED_HELDOUT_SUITE_SHA256 = "UNLOCKED"
-EXPECTED_HELDOUT_MANIFEST_SHA256 = "UNLOCKED"
+EXPECTED_HELDOUT_SUITE_SHA256 = "daacb08bf2a04a99af61988780612c7853f7642127bace70fa3eb926050fa022"
+EXPECTED_HELDOUT_MANIFEST_SHA256 = "ef39c76ebbfc8e951505002f5352cf6427d136443cd9046cab2c3b1e1237dac4"
 # Held-out-only grading layer: wraps the locked grader's grade_run with stricter checks. The dev suite has no
 # overlay, so dev grading is the locked grade_run itself.
-EXPECTED_HELDOUT_GRADER_SHA256 = "UNLOCKED"
+EXPECTED_HELDOUT_GRADER_SHA256 = "98209cc3215ef32d73bb2ace67678b13367d0a62128aab8a8121ce550e1c8c33"
 TRUSTED_SUITES: dict[str, dict[str, Any]] = {
     "dev": {
         "directory": HERE,
