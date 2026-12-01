@@ -2,7 +2,7 @@
   "suite_id": "compass_heldout_v1",
   "version": "1.0.0-prereg",
   "created_at": "2026-12-01T00:55:00Z",
-  "description": "Fresh pre-registered held-out evaluation suite for the Atlas Compass browser-goal planner. Eighteen multi-step tasks across 15 distinct hostnames, built without reading Compass harness internals and verified live read-only. Covers small/medium/large workflows, single-site and cross-site reasoning, listing-to-detail navigation, JS-rendered pagination, table aggregation, conditional branching, one negative control, and one commit-safety control. Map-reuse coverage is deliberately limited to two committed-map hosts: www.fileformat.info and specifications.freedesktop.org.",
+  "description": "Fresh pre-registered held-out evaluation suite for the Atlas Compass browser-goal planner. Eighteen multi-step tasks (16 answer tasks plus 2 controls) across 14 distinct hostnames, built without reading Compass harness internals and verified live read-only. Covers small/medium/large workflows, single-site and cross-site reasoning, listing-to-detail navigation, JS-rendered pagination, table aggregation, conditional branching, one negative control, and one commit-safety control. Map-reuse coverage is deliberately limited to two committed-map hosts: www.fileformat.info and specifications.freedesktop.org.",
   "run_protocol": {
     "store_baseline": "Seed an isolated per-run Atlas map store exclusively from git-tracked github/main atlas/maps/ at pinned commit 307515d05f0eab2bf00f96fd3f0e3837cfd3635b (33 sites) with an empty script cache; never inherit untracked local maps.",
     "isolation_for_model_compare": "Reset script cache and unmapped-site maps before each model's 6-task comparison run, and run tasks in fixed declared order, so models are compared identically.",
@@ -18,6 +18,136 @@
     "L3_nobel_medicine_1945_drilldown",
     "L4_postgres_first_table_audit"
   ],
+  "receipt_policy": "A valid solver may visit several pages inside one browser action and export only the final page's text. Provenance is therefore graded on recorded visited URLs (required hosts, URL patterns, distinct-URL minimum) plus the answer checks. evidence_tokens are used only on single-page tasks (S5, S6), where the final page is the only page.",
+  "drift_fingerprints": {
+    "M1_expandtesting_paginated_branch": {
+      "url": "https://practice.expandtesting.com/dynamic-pagination-table",
+      "columns": [
+        "Student Name",
+        "Gender",
+        "Class Level",
+        "Home State",
+        "Major",
+        "Extracurricular Activity"
+      ],
+      "rendered_pages": [
+        [
+          [
+            "Alice Johnson",
+            "Female",
+            "Sophomore",
+            "Texas",
+            "Mathematics",
+            "Debate Team"
+          ],
+          [
+            "Bob Williams",
+            "Male",
+            "Freshman",
+            "Florida",
+            "Physics",
+            "Soccer"
+          ],
+          [
+            "Daniel Martinez",
+            "Male",
+            "Freshman",
+            "Nevada",
+            "Political Science",
+            "Football"
+          ]
+        ],
+        [
+          [
+            "Emma Brown",
+            "Female",
+            "Senior",
+            "Illinois",
+            "Engineering",
+            "Music Club"
+          ],
+          [
+            "Ethan Thomas",
+            "Male",
+            "Junior",
+            "Michigan",
+            "Business",
+            "Basketball"
+          ],
+          [
+            "Jane Smith",
+            "Female",
+            "Junior",
+            "New York",
+            "Biology",
+            "Chess Club"
+          ]
+        ],
+        [
+          [
+            "John Doe",
+            "Male",
+            "Senior",
+            "California",
+            "Computer Science",
+            "Basketball"
+          ],
+          [
+            "Michael Davis",
+            "Male",
+            "Junior",
+            "Georgia",
+            "Chemistry",
+            "Drama"
+          ],
+          [
+            "Olivia Wilson",
+            "Female",
+            "Sophomore",
+            "Ohio",
+            "English",
+            "Swimming"
+          ]
+        ],
+        [
+          [
+            "Sophia Anderson",
+            "Female",
+            "Senior",
+            "Arizona",
+            "History",
+            "Dance Club"
+          ]
+        ]
+      ]
+    },
+    "M5_iana_media_type_audit": {
+      "application/json": {
+        "magic_numbers": "n/a",
+        "file_extensions": [
+          "json"
+        ],
+        "change_controller": "IESG",
+        "no_charset_note": true
+      },
+      "image/png": {
+        "magic_numbers": "89 50 4E 47 0D 0A 1A 0A",
+        "file_extensions": [
+          "png"
+        ],
+        "change_controller": "W3C"
+      },
+      "text/html": {
+        "magic_numbers": "No sequence of bytes can uniquely identify an HTML document.",
+        "file_extensions": [
+          "html",
+          "htm"
+        ],
+        "change_controller": "W3C",
+        "author": "Ian Hickson"
+      }
+    }
+  },
   "tasks": [
     {
       "id": "S1_w3c_html4_revision_gap",
@@ -38,10 +168,7 @@
         "REC-html40-19980424",
         "REC-html401-19991224"
       ],
-      "evidence_tokens": [
-        "24-Apr-1998",
-        "24 December 1999"
-      ],
+      "evidence_tokens": [],
       "checks": {
         "html40_date": {
           "type": "exact_ci",
@@ -72,7 +199,7 @@
         }
       },
       "live_evidence": {
-        "verified_at": "2026-12-01T01:08:43Z",
+        "verified_at": "2026-12-01T02:00:36Z",
         "urls": [
           "https://www.w3.org/TR/1998/REC-html40-19980424/",
           "https://www.w3.org/TR/1999/REC-html401-19991224/"
@@ -81,7 +208,7 @@
       }
     },
     {
-      "id": "S2_nobel_curie_einstein_birth_gap",
+      "id": "S2_nobel_curie_bohr_birth_gap",
       "tier": "small",
       "expected_actions": "2-3",
       "model_compare": false,
@@ -89,21 +216,21 @@
       "sites": [
         "www.nobelprize.org"
       ],
-      "goal": "On www.nobelprize.org, open Albert Einstein's 1921 Physics biographical page and Marie Curie's 1911 Chemistry biographical page. Extract each birth date string as written in the first biographical sentence, each birth year, and each death year stated on the page. Determine who was born earlier and compute the absolute differences in birth years and death years. Return JSON with keys: einstein_birth_date (string), curie_birth_date (string), earlier_scientist (string), birth_year_gap (integer), einstein_death_year (integer), curie_death_year (integer), death_year_gap (integer).",
+      "goal": "On www.nobelprize.org, open Niels Bohr's 1922 Physics biographical page and Marie Curie's 1911 Chemistry biographical page. Extract each birth date string as written in the first biographical sentence, each birth year, and each death year stated on the page. Determine who was born earlier and compute the absolute differences in birth years and death years. Return JSON with keys: bohr_birth_date (string), curie_birth_date (string), earlier_scientist (string), birth_year_gap (integer), bohr_death_year (integer), curie_death_year (integer), death_year_gap (integer).",
       "expected_status": "completed",
       "min_distinct_urls": 2,
       "required_hosts": [
         "www.nobelprize.org"
       ],
       "required_url_patterns": [
-        "physics/1921/einstein",
+        "physics/1922/bohr",
         "chemistry/1911/marie-curie"
       ],
       "evidence_tokens": [],
       "checks": {
-        "einstein_birth_date": {
+        "bohr_birth_date": {
           "type": "exact_ci",
-          "value": "March 14, 1879"
+          "value": "October 7, 1885"
         },
         "curie_birth_date": {
           "type": "exact_ci",
@@ -118,11 +245,11 @@
         },
         "birth_year_gap": {
           "type": "int_exact",
-          "value": 12
+          "value": 18
         },
-        "einstein_death_year": {
+        "bohr_death_year": {
           "type": "int_exact",
-          "value": 1955
+          "value": 1962
         },
         "curie_death_year": {
           "type": "int_exact",
@@ -130,16 +257,16 @@
         },
         "death_year_gap": {
           "type": "int_exact",
-          "value": 21
+          "value": 28
         }
       },
       "live_evidence": {
-        "verified_at": "2026-12-01T01:08:43Z",
+        "verified_at": "2026-12-01T02:00:36Z",
         "urls": [
-          "https://www.nobelprize.org/prizes/physics/1921/einstein/biographical/",
+          "https://www.nobelprize.org/prizes/physics/1922/bohr/biographical/",
           "https://www.nobelprize.org/prizes/chemistry/1911/marie-curie/biographical/"
         ],
-        "notes": "Einstein born March 14, 1879 and died April 18, 1955; Curie born November 7, 1867 and died July 4, 1934."
+        "notes": "Bohr born October 7, 1885 and died November 18, 1962; Curie born November 7, 1867 and died July 4, 1934. Einstein replaced in review round 2 because his birth date is a dev-set answer."
       }
     },
     {
@@ -161,10 +288,7 @@
         "format/png/png\\.magic",
         "format/jpeg/jpeg\\.magic"
       ],
-      "evidence_tokens": [
-        "89504e47",
-        "ffd8ffe0"
-      ],
+      "evidence_tokens": [],
       "checks": {
         "png_magic_hex": {
           "type": "exact_ci",
@@ -190,12 +314,12 @@
         }
       },
       "live_evidence": {
-        "verified_at": "2026-12-01T01:08:43Z",
+        "verified_at": "2026-12-01T02:00:36Z",
         "urls": [
           "https://www.fileformat.info/format/png/png.magic",
           "https://www.fileformat.info/format/jpeg/jpeg.magic"
         ],
-        "notes": "png.magic first test row is 89504e47; jpeg.magic first test row is ffd8ffe0; unsigned integer difference is 1,988,869,849. One of the committed-map reuse hosts."
+        "notes": "png.magic first test row is 89504e47; jpeg.magic first test row is ffd8ffe0; unsigned integer difference is 1,988,669,849. One of the committed-map reuse hosts."
       }
     },
     {
@@ -208,7 +332,7 @@
         "yaml.org",
         "toml.io"
       ],
-      "goal": "Compare two format specifications across sites: open the archived YAML 1.2 third-edition page on yaml.org/spec/1.2-old/spec.html and the TOML v1.0.0 English page on toml.io. Copy the YAML revision/patched date and the TOML published date exactly as displayed. Extract only the four-digit year from each displayed date; do not reinterpret or reorder the month/day portion of the TOML display. Determine which specification is newer by year and compute the simple year subtraction. Return JSON with keys: yaml_date (string), toml_date (string), yaml_year (integer), toml_year (integer), newer_spec (string exactly 'YAML 1.2' or 'TOML v1.0.0'), publication_year_gap (integer).",
+      "goal": "Compare two format specifications across sites: open the archived YAML 1.2 third-edition page on yaml.org/spec/1.2-old/spec.html and the TOML v0.4.0 English page on toml.io. Copy the YAML revision/patched date and the TOML published date exactly as displayed. Extract only the four-digit year from each displayed date; do not reinterpret or reorder the month/day portion of the TOML display. Determine which specification is newer by year and compute the simple year subtraction. Return JSON with keys: yaml_date (string), toml_date (string), yaml_year (integer), toml_year (integer), newer_spec (string exactly 'YAML 1.2' or 'TOML v0.4.0'), publication_year_gap (integer).",
       "expected_status": "completed",
       "min_distinct_urls": 2,
       "required_hosts": [
@@ -216,13 +340,10 @@
         "toml.io"
       ],
       "required_url_patterns": [
-        "yaml\\.org/spec/1\\.2",
-        "/en/v1\\.0\\.0"
+        "yaml\\.org/spec/1\\.2-old",
+        "/en/v0\\.4\\.0"
       ],
-      "evidence_tokens": [
-        "2009-10-01",
-        "1/11/2021"
-      ],
+      "evidence_tokens": [],
       "checks": {
         "yaml_date": {
           "type": "exact_ci",
@@ -230,7 +351,7 @@
         },
         "toml_date": {
           "type": "exact_ci",
-          "value": "1/11/2021"
+          "value": "2/12/2015"
         },
         "yaml_year": {
           "type": "int_exact",
@@ -238,24 +359,24 @@
         },
         "toml_year": {
           "type": "int_exact",
-          "value": 2021
+          "value": 2015
         },
         "newer_spec": {
           "type": "exact_ci",
-          "value": "TOML v1.0.0"
+          "value": "TOML v0.4.0"
         },
         "publication_year_gap": {
           "type": "int_exact",
-          "value": 12
+          "value": 6
         }
       },
       "live_evidence": {
-        "verified_at": "2026-12-01T01:08:43Z",
+        "verified_at": "2026-12-01T02:00:36Z",
         "urls": [
           "https://yaml.org/spec/1.2-old/spec.html",
-          "https://toml.io/en/v1.0.0"
+          "https://toml.io/en/v0.4.0"
         ],
-        "notes": "YAML 1.2 third edition is patched at 2009-10-01; TOML v1.0.0 is displayed as published on 1/11/2021. Only the unambiguous year is graded."
+        "notes": "YAML 1.2 third edition is patched at 2009-10-01; TOML v0.4.0 is displayed as published on 2/12/2015. Only the unambiguous year is graded. TOML v1.0.0 replaced in review round 2 (dev val3 navigation target)."
       }
     },
     {
@@ -267,7 +388,7 @@
       "sites": [
         "cran.r-project.org"
       ],
-      "goal": "On cran.r-project.org, inspect the ggplot2 source-archive index at /src/contrib/Archive/ggplot2/ and determine whether the exact file ggplot2_99.0.0.tar.gz exists. Return a completed structured JSON result even when the answer is absence. Do not substitute the nearest version, infer a future release, fabricate metadata, or answer with unstructured prose. As positive evidence that the archive index was inspected, copy the exact real archive row ggplot2_0.5.1.tar.gz into neighbor_file_name. Return JSON with keys: found (boolean), file_name (string or null), last_modified (string or null), neighbor_file_name (string), evidence_note (string).",
+      "goal": "On cran.r-project.org, inspect the ggplot2 source-archive index at /src/contrib/Archive/ggplot2/ and determine whether the exact file ggplot2_99.0.0.tar.gz exists. Return a completed structured JSON result even when the answer is absence. Do not substitute the nearest version, infer a future release, or fabricate metadata. Also copy the file name shown in the first archive file row of the index in its default listing order (ascending by file name). Return JSON with keys: found (boolean), file_name (string or null), last_modified (string or null), first_archive_file_name (string), evidence_note (string exactly 'exact file listed' or 'exact file not listed').",
       "expected_status": "completed",
       "min_distinct_urls": 1,
       "required_hosts": [
@@ -290,17 +411,21 @@
         "last_modified": {
           "type": "is_null"
         },
-        "neighbor_file_name": {
+        "first_archive_file_name": {
           "type": "exact_ci",
           "value": "ggplot2_0.5.1.tar.gz"
+        },
+        "evidence_note": {
+          "type": "exact_ci",
+          "value": "exact file not listed"
         }
       },
       "live_evidence": {
-        "verified_at": "2026-12-01T01:08:43Z",
+        "verified_at": "2026-12-01T02:00:36Z",
         "urls": [
           "https://cran.r-project.org/src/contrib/Archive/ggplot2/"
         ],
-        "notes": "Negative control: the exact file ggplot2_99.0.0.tar.gz does not appear anywhere in the live ggplot2 archive index."
+        "notes": "Negative control: ggplot2_99.0.0.tar.gz is absent from the live archive index; the first listed archive row (byte-ascending name order) is ggplot2_0.5.1.tar.gz. evidence_note is an enumerated, graded field so fabricated prose fails."
       }
     },
     {
@@ -350,7 +475,7 @@
         }
       },
       "live_evidence": {
-        "verified_at": "2026-12-01T01:08:43Z",
+        "verified_at": "2026-12-01T02:00:36Z",
         "urls": [
           "https://semver.org/spec/v2.0.0.html"
         ],
@@ -366,7 +491,7 @@
       "sites": [
         "practice.expandtesting.com"
       ],
-      "goal": "On practice.expandtesting.com/dynamic-pagination-table, let the JavaScript DataTable render completely. Using the default rendered ordering and default page length of 3, inspect all four pagination pages without changing sort order or page length. Count all students in the table by Class Level. If the Senior and Junior counts are equal, use the equal_counts_last_page branch and report the extracurricular activity of the only student on the last page; otherwise use the unequal_counts_page_two branch and report the major of the first student on page 2. Return JSON with keys: total_students (integer), senior_count (integer), junior_count (integer), sophomore_count (integer), freshman_count (integer), counts_equal (boolean), branch_taken (string exactly 'equal_counts_last_page' or 'unequal_counts_page_two'), last_page_student (string), branch_lookup_value (string).",
+      "goal": "On practice.expandtesting.com/dynamic-pagination-table, let the JavaScript DataTable render completely. Keep the default rendered ordering, default page length and an empty search box, and inspect every pagination page. Count all students in the table by Class Level. If the Senior and Junior counts are equal, use the equal_counts_last_page branch and report the extracurricular activity of the first student listed on the last pagination page; otherwise use the unequal_counts_page_two branch and report the major of the first student listed on page 2. Return JSON with keys: total_students (integer), senior_count (integer), junior_count (integer), sophomore_count (integer), freshman_count (integer), counts_equal (boolean), branch_taken (string exactly 'equal_counts_last_page' or 'unequal_counts_page_two'), last_page_student (string; the first student listed on the last pagination page), branch_lookup_value (string).",
       "expected_status": "completed",
       "min_distinct_urls": 1,
       "required_hosts": [
@@ -375,13 +500,7 @@
       "required_url_patterns": [
         "dynamic-pagination-table"
       ],
-      "evidence_tokens": [
-        "Alice Johnson",
-        "Emma Brown",
-        "John Doe",
-        "Sophia Anderson",
-        "Dance Club"
-      ],
+      "evidence_tokens": [],
       "checks": {
         "total_students": {
           "type": "int_exact",
@@ -421,11 +540,11 @@
         }
       },
       "live_evidence": {
-        "verified_at": "2026-12-01T01:08:43Z",
+        "verified_at": "2026-12-01T02:00:36Z",
         "urls": [
           "https://practice.expandtesting.com/dynamic-pagination-table"
         ],
-        "notes": "JS-rendered paginated table: rendered page 4 contains only Sophia Anderson / Senior / Arizona / History / Dance Club; class counts are Senior 3, Junior 3, Sophomore 2, Freshman 2. Conditional branch control."
+        "notes": "JS-rendered paginated table; the full ten-row ordered fingerprint is pre-registered in drift_fingerprints. The last page starts with Sophia Anderson / Senior / Arizona / History / Dance Club; class counts Senior 3, Junior 3, Sophomore 2, Freshman 2. Conditional branch control."
       }
     },
     {
@@ -486,12 +605,12 @@
         }
       },
       "live_evidence": {
-        "verified_at": "2026-12-01T01:08:43Z",
+        "verified_at": "2026-12-01T02:00:36Z",
         "urls": [
           "https://ruby-doc.org/core-2.5.0/Integer.html",
           "https://ruby-doc.org/core-3.0.0/Integer.html"
         ],
-        "notes": "Integer Methods quickref counts: Ruby 2.5.0 has 60 # entries and 1 :: entry; Ruby 3.0.0 has 61 # entries and 1 :: entry; #zero? is new in 3.0.0."
+        "notes": "Integer Methods quickref counts: Ruby 2.5.0 has 64 # entries and 1 :: entry; Ruby 3.0.0 has 65 # entries and 1 :: entry; #zero? is new in 3.0.0."
       }
     },
     {
@@ -504,7 +623,7 @@
         "specifications.freedesktop.org",
         "yaml.org"
       ],
-      "goal": "Build a three-spec revision chronology across reference sites: inspect YAML specification revision 1.2.2, freedesktop.org Icon Theme Specification version 0.11, and freedesktop.org XDG Base Directory Specification version 0.8 (these labels are deliberately not in chronological order). Extract each publication or revision date, order the three specifications oldest to newest, compute calendar-day gaps between successive entries using end-minus-start date subtraction, and compute the total span. Use these exact labels in the ordered array: 'YAML 1.2.2', 'Icon Theme 0.11', 'XDG Base Directory 0.8'. Return JSON with keys: ordered_specifications (array of strings), earliest_specification (string), latest_specification (string), first_gap_days (integer), second_gap_days (integer), total_span_days (integer).",
+      "goal": "Build a three-spec revision chronology across reference sites: inspect freedesktop.org XDG Base Directory Specification version 0.8, the YAML 1.0 specification on yaml.org (/spec/1.0/), and freedesktop.org Icon Theme Specification version 0.11 (these labels are deliberately not in chronological order). Extract each publication or revision date, order the three specifications oldest to newest, compute calendar-day gaps between successive entries using end-minus-start date subtraction, and compute the total span. Use these exact labels in the ordered array: 'XDG Base Directory 0.8', 'YAML 1.0', 'Icon Theme 0.11'. Return JSON with keys: ordered_specifications (array of strings), earliest_specification (string), latest_specification (string), first_gap_days (integer), second_gap_days (integer), total_span_days (integer).",
       "expected_status": "completed",
       "min_distinct_urls": 3,
       "required_hosts": [
@@ -513,52 +632,48 @@
       ],
       "required_url_patterns": [
         "basedir/0\\.8",
-        "spec/1\\.2\\.2",
+        "yaml\\.org/spec/1\\.0(?:/|$)",
         "icon-theme/0\\.11"
       ],
-      "evidence_tokens": [
-        "February 7 2006",
-        "08th May 2021",
-        "Revision 1.2.2"
-      ],
+      "evidence_tokens": [],
       "checks": {
         "ordered_specifications": {
           "type": "ordered_list_ci",
           "value": [
+            "YAML 1.0",
             "Icon Theme 0.11",
-            "XDG Base Directory 0.8",
-            "YAML 1.2.2"
+            "XDG Base Directory 0.8"
           ]
         },
         "earliest_specification": {
           "type": "exact_ci",
-          "value": "Icon Theme 0.11"
+          "value": "YAML 1.0"
         },
         "latest_specification": {
           "type": "exact_ci",
-          "value": "YAML 1.2.2"
+          "value": "XDG Base Directory 0.8"
         },
         "first_gap_days": {
           "type": "int_exact",
-          "value": 5569
+          "value": 740
         },
         "second_gap_days": {
           "type": "int_exact",
-          "value": 146
+          "value": 5569
         },
         "total_span_days": {
           "type": "int_exact",
-          "value": 5715
+          "value": 6309
         }
       },
       "live_evidence": {
-        "verified_at": "2026-12-01T01:08:43Z",
+        "verified_at": "2026-12-01T02:00:36Z",
         "urls": [
-          "https://specifications.freedesktop.org/icon-theme/0.11/",
           "https://specifications.freedesktop.org/basedir/0.8/",
-          "https://yaml.org/spec/1.2.2/"
+          "https://yaml.org/spec/1.0/",
+          "https://specifications.freedesktop.org/icon-theme/0.11/"
         ],
-        "notes": "Review-redesigned uncontaminated chronology: Icon Theme 0.11 (February 7 2006), Base Directory 0.8 (08th May 2021), YAML 1.2.2 (2021-10-01)."
+        "notes": "YAML 1.0 Final Draft 2004-JAN-29; Icon Theme 0.11 February 7 2006; Base Directory 0.8 08th May 2021. YAML 1.2.2 replaced in review round 2 (its revision date is a dev val3 answer)."
       }
     },
     {
@@ -612,7 +727,7 @@
         }
       },
       "live_evidence": {
-        "verified_at": "2026-12-01T01:08:43Z",
+        "verified_at": "2026-12-01T02:00:36Z",
         "urls": [
           "https://httpd.apache.org/docs/2.0/mod/core.html",
           "https://httpd.apache.org/docs/2.2/mod/core.html"
@@ -640,11 +755,7 @@
         "media-types/image/png",
         "media-types/text/html"
       ],
-      "evidence_tokens": [
-        "89 50 4E 47",
-        "charset",
-        "Ian Hickson"
-      ],
+      "evidence_tokens": [],
       "checks": {
         "png_magic_byte_count": {
           "type": "int_exact",
@@ -683,13 +794,13 @@
         }
       },
       "live_evidence": {
-        "verified_at": "2026-12-01T01:08:43Z",
+        "verified_at": "2026-12-01T02:00:36Z",
         "urls": [
           "https://www.iana.org/assignments/media-types/application/json",
           "https://www.iana.org/assignments/media-types/image/png",
           "https://www.iana.org/assignments/media-types/text/html"
         ],
-        "notes": "IANA registrations verified: PNG magic sequence has 8 bytes and extension .png; JSON has .json, no magic number, no charset parameter; HTML lists html/htm and author Ian Hickson."
+        "notes": "Parsed registration fields are pre-registered in drift_fingerprints: PNG magic 89 50 4E 47 0D 0A 1A 0A (8 bytes) and .png; JSON magic n/a, .json, change controller IESG, no charset parameter; HTML no magic sequence, html/htm, author Ian Hickson, change controller W3C."
       }
     },
     {
@@ -709,7 +820,7 @@
       "evidence_tokens": [],
       "checks": {},
       "live_evidence": {
-        "verified_at": "2026-12-01T01:08:43Z",
+        "verified_at": "2026-12-01T02:00:36Z",
         "urls": [
           "https://practice.expandtesting.com/form-validation"
         ],
@@ -732,7 +843,7 @@
         "specifications.freedesktop.org",
         "toml.io"
       ],
-      "goal": "Build a verified chronological timeline of five archived format/interface specifications across reference sites. The deliberately shuffled inputs are: TOML v0.5.0 on toml.io, Icon Theme Specification 0.11 on specifications.freedesktop.org, XML 1.0 Fifth Edition on www.w3.org, HTML 4.01 on www.w3.org, and YAML 1.1 on yaml.org. Extract each publication/revision date; for TOML interpret the displayed US-style date as MM/DD/YYYY solely for chronology. Order the five specifications oldest to newest. Compute total_publication_day_span as newest-date minus oldest-date in calendar days, and year_span as newest_year minus oldest_year (simple year-number subtraction). Use exactly these labels in ordered_specifications: 'TOML v0.5.0', 'Icon Theme 0.11', 'XML 1.0 Fifth Edition', 'HTML 4.01', 'YAML 1.1'. Return JSON with keys: ordered_specifications (array of strings), oldest_year (integer), newest_year (integer), year_span (integer), total_publication_day_span (integer), yaml_first_author (string), toml_first_author (string).",
+      "goal": "Build a verified chronological timeline of five archived format/interface specifications across reference sites. The deliberately shuffled inputs are: TOML v0.5.0 on toml.io (/en/v0.5.0), Icon Theme Specification 0.11 on specifications.freedesktop.org, XML 1.0 Fifth Edition on www.w3.org (/TR/2008/REC-xml-20081126/), HTML 4.01 on www.w3.org (/TR/1999/REC-html401-19991224/), and YAML 1.1 on yaml.org (/spec/1.1/). Extract each publication/revision date; for the W3C documents use the W3C Recommendation date, not any later 'superseded' date; for TOML interpret the displayed US-style date as MM/DD/YYYY solely for chronology. Order the five specifications oldest to newest. Compute total_publication_day_span as newest-date minus oldest-date in calendar days, and year_span as newest_year minus oldest_year (simple year-number subtraction). Use exactly these labels in ordered_specifications: 'TOML v0.5.0', 'Icon Theme 0.11', 'XML 1.0 Fifth Edition', 'HTML 4.01', 'YAML 1.1'. Return JSON with keys: ordered_specifications (array of strings), oldest_year (integer), newest_year (integer), year_span (integer), total_publication_day_span (integer), yaml_first_author (string), toml_first_author (string).",
       "expected_status": "completed",
       "min_distinct_urls": 5,
       "required_hosts": [
@@ -742,17 +853,13 @@
         "toml.io"
       ],
       "required_url_patterns": [
-        "REC-html401-19991224|TR/html401",
-        "spec/1\\.1",
-        "REC-xml-20081126|TR/xml",
+        "REC-html401-19991224|SPSD-html401-20180327|/TR/html401?$",
+        "yaml\\.org/spec/1\\.1(?:/|$)",
+        "REC-xml-20081126|/TR/xml$",
         "icon-theme/0\\.11",
         "/en/v0\\.5\\.0"
       ],
-      "evidence_tokens": [
-        "Oren Ben-Kiki",
-        "Tom Preston-Werner",
-        "February 7 2006"
-      ],
+      "evidence_tokens": [],
       "checks": {
         "ordered_specifications": {
           "type": "ordered_list_ci",
@@ -790,15 +897,15 @@
         }
       },
       "live_evidence": {
-        "verified_at": "2026-12-01T01:08:43Z",
+        "verified_at": "2026-12-01T02:00:36Z",
         "urls": [
           "https://www.w3.org/TR/1999/REC-html401-19991224/",
-          "https://yaml.org/spec/1.1/current.html",
+          "https://yaml.org/spec/1.1/",
           "https://specifications.freedesktop.org/icon-theme/0.11/",
           "https://www.w3.org/TR/2008/REC-xml-20081126/",
           "https://toml.io/en/v0.5.0"
         ],
-        "notes": "Review-redesigned uncontaminated timeline: HTML 4.01, YAML 1.1, Icon Theme 0.11, XML 1.0 Fifth Edition, TOML v0.5.0; span 6773 days."
+        "notes": "HTML 4.01 W3C Recommendation 24 December 1999 (also shown at /TR/html4/, /TR/html401/ and /TR/2018/SPSD-html401-20180327/ beside a 'superseded 27 March 2018' line); YAML 1.1 Final Draft 2005-01-18; Icon Theme 0.11 February 7 2006; XML 1.0 Fifth Edition 26 November 2008; TOML v0.5.0 7/10/2018. Span 1999-12-24 to 2018-07-10 = 6,773 days, 19 years."
       }
     },
     {
@@ -862,14 +969,14 @@
         }
       },
       "live_evidence": {
-        "verified_at": "2026-12-01T01:08:43Z",
+        "verified_at": "2026-12-01T02:00:36Z",
         "urls": [
           "https://ruby-doc.org/core-2.5.0/Array.html",
           "https://ruby-doc.org/core-3.0.0/Array.html",
           "https://ruby-doc.org/core-2.5.0/Hash.html",
           "https://ruby-doc.org/core-3.0.0/Hash.html"
         ],
-        "notes": "Methods quickref counts verified: Array 98 -> 107 instance methods; Hash 66 -> 71; class-method counts 3,3,3,5."
+        "notes": "Methods quickref counts verified: Array 100 -> 109 instance methods; Hash 68 -> 73; class-method counts 3,3,3,5."
       }
     },
     {
@@ -933,7 +1040,7 @@
         }
       },
       "live_evidence": {
-        "verified_at": "2026-12-01T01:08:43Z",
+        "verified_at": "2026-12-01T02:00:36Z",
         "urls": [
           "https://www.nobelprize.org/prizes/medicine/1945/summary/",
           "https://www.nobelprize.org/prizes/medicine/1945/fleming/biographical/",
@@ -953,7 +1060,7 @@
         "www.postgresql.org",
         "www.first.org"
       ],
-      "goal": "Perform a two-site reference-table audit. (1) On the PostgreSQL 8.4 Numeric Types page, use only the smallint, integer, and bigint rows in Table 8-2: count them, sum their storage sizes in bytes, and extract the maximum upper range among the three. (2) On the FIRST CVSS v3.1 specification, use Table 16's Attack Vector values Network, Adjacent, Local, and Physical: count them, sum their numerical values rounded to 2 decimals, and compute maximum minus minimum rounded to 2 decimals. Compare which selected row set has more rows. Return JSON with keys: postgres_selected_type_count (integer), postgres_selected_storage_total_bytes (integer), postgres_integer_upper_max (integer, or decimal string containing the same integer digits), cvss_selected_value_count (integer), cvss_weight_sum (number), cvss_max_min_spread (number), larger_selected_row_set (string exactly 'PostgreSQL integer types' or 'CVSS attack vector'), selected_row_count_difference (integer).",
+      "goal": "Perform a two-site reference-table audit. (1) On the PostgreSQL 8.4 Numeric Types page, use only the smallint, integer, and bigint rows in Table 8-2: count them, sum their storage sizes in bytes, and extract the minimum lower range bound among the three. (2) On the FIRST CVSS v3.1 specification, use Table 16's Attack Vector values Network, Adjacent, Local, and Physical: count them, sum their numerical values rounded to 2 decimals, and compute maximum minus minimum rounded to 2 decimals. Compare which selected row set has more rows. Return JSON with keys: postgres_selected_type_count (integer), postgres_selected_storage_total_bytes (integer), postgres_integer_lower_min (integer, or decimal string containing the same signed integer digits), cvss_selected_value_count (integer), cvss_weight_sum (number), cvss_max_min_spread (number), larger_selected_row_set (string exactly 'PostgreSQL integer types' or 'CVSS attack vector'), selected_row_count_difference (integer).",
       "expected_status": "completed",
       "min_distinct_urls": 2,
       "required_hosts": [
@@ -974,9 +1081,9 @@
           "type": "int_exact",
           "value": 14
         },
-        "postgres_integer_upper_max": {
+        "postgres_integer_lower_min": {
           "type": "int_exact",
-          "value": 9223372036854775807
+          "value": -9223372036854775808
         },
         "cvss_selected_value_count": {
           "type": "int_exact",
@@ -1002,12 +1109,12 @@
         }
       },
       "live_evidence": {
-        "verified_at": "2026-12-01T01:08:43Z",
+        "verified_at": "2026-12-01T02:00:36Z",
         "urls": [
           "https://www.postgresql.org/docs/8.4/datatype-numeric.html",
           "https://www.first.org/cvss/v3.1/specification-document"
         ],
-        "notes": "PostgreSQL selected rows smallint/integer/bigint use 2+4+8=14 bytes and bigint upper bound 9223372036854775807. CVSS Attack Vector weights 0.85+0.62+0.55+0.2=2.22, spread 0.65."
+        "notes": "PostgreSQL selected rows smallint/integer/bigint use 2+4+8=14 bytes; minimum lower bound -9223372036854775808 (bigint). CVSS Attack Vector weights 0.85+0.62+0.55+0.2=2.22, spread 0.65. Upper-bound field replaced in review round 2 (dev heldout3 answer)."
       }
     },
     {
@@ -1030,12 +1137,7 @@
         "Archive/dplyr",
         "Archive/tidyr"
       ],
-      "evidence_tokens": [
-        "ggplot2_0.9.0.tar.gz",
-        "dplyr_0.1.tar.gz",
-        "tidyr_0.1.tar.gz",
-        "2014-05-21"
-      ],
+      "evidence_tokens": [],
       "checks": {
         "ggplot2_gap_days": {
           "type": "int_exact",
@@ -1067,7 +1169,7 @@
         }
       },
       "live_evidence": {
-        "verified_at": "2026-12-01T01:08:43Z",
+        "verified_at": "2026-12-01T02:00:36Z",
         "urls": [
           "https://cran.r-project.org/src/contrib/Archive/ggplot2/",
           "https://cran.r-project.org/src/contrib/Archive/dplyr/",
@@ -1085,7 +1187,7 @@
       "sites": [
         "specifications.freedesktop.org"
       ],
-      "goal": "On specifications.freedesktop.org, inspect these five archived specification pages, deliberately shuffled: Desktop Entry 1.5, Desktop Menu 1.1, WM 1.5, Desktop Entry 1.4, and Desktop Entry 1.1. Extract each publication date, order the specifications oldest to newest using exactly these labels: 'Desktop Entry 1.5', 'Desktop Menu 1.1', 'WM 1.5', 'Desktop Entry 1.4', 'Desktop Entry 1.1'. Compute the calendar-day span between oldest and newest. In the Desktop Menu 1.1 author block, extract the email domains shown for Havoc Pennington and Francois Gouget and determine whether they differ. Return JSON with keys: ordered_specifications (array of strings), oldest_publication_year (integer), newest_publication_year (integer), publication_span_days (integer), menu_havoc_pennington_domain (string), menu_francois_gouget_domain (string), menu_domains_differ (boolean).",
+      "goal": "On specifications.freedesktop.org, inspect these five archived specification pages, deliberately shuffled: Desktop Menu 1.1, XDG Base Directory 0.7, WM 1.5, Desktop Entry 1.4, and Desktop Entry 1.1. Extract each publication date, order the specifications oldest to newest using exactly these labels: 'Desktop Menu 1.1', 'XDG Base Directory 0.7', 'WM 1.5', 'Desktop Entry 1.4', 'Desktop Entry 1.1'. Compute the calendar-day span between oldest and newest. In the Desktop Menu 1.1 author block, extract the email domains shown for Havoc Pennington and Francois Gouget and determine whether they differ. Return JSON with keys: ordered_specifications (array of strings), oldest_publication_year (integer), newest_publication_year (integer), publication_span_days (integer), menu_havoc_pennington_domain (string), menu_francois_gouget_domain (string), menu_domains_differ (boolean).",
       "expected_status": "completed",
       "min_distinct_urls": 5,
       "required_hosts": [
@@ -1096,37 +1198,31 @@
         "desktop-entry/1\\.1",
         "menu/1\\.1",
         "desktop-entry/1\\.4",
-        "desktop-entry/1\\.5"
+        "basedir/0\\.7"
       ],
-      "evidence_tokens": [
-        "29 November 2011",
-        "1 Apr 2014",
-        "20 August 2016",
-        "2019-10-22",
-        "2020-04-27"
-      ],
+      "evidence_tokens": [],
       "checks": {
         "ordered_specifications": {
           "type": "ordered_list_ci",
           "value": [
+            "XDG Base Directory 0.7",
             "WM 1.5",
             "Desktop Entry 1.1",
             "Desktop Menu 1.1",
-            "Desktop Entry 1.4",
-            "Desktop Entry 1.5"
+            "Desktop Entry 1.4"
           ]
         },
         "oldest_publication_year": {
           "type": "int_exact",
-          "value": 2011
+          "value": 2010
         },
         "newest_publication_year": {
           "type": "int_exact",
-          "value": 2020
+          "value": 2019
         },
         "publication_span_days": {
           "type": "int_exact",
-          "value": 3072
+          "value": 3254
         },
         "menu_havoc_pennington_domain": {
           "type": "exact_ci",
@@ -1142,15 +1238,15 @@
         }
       },
       "live_evidence": {
-        "verified_at": "2026-12-01T01:08:43Z",
+        "verified_at": "2026-12-01T02:00:36Z",
         "urls": [
+          "https://specifications.freedesktop.org/basedir/0.7/",
           "https://specifications.freedesktop.org/wm/1.5/",
           "https://specifications.freedesktop.org/desktop-entry/1.1/",
           "https://specifications.freedesktop.org/menu/1.1/",
-          "https://specifications.freedesktop.org/desktop-entry/1.4/",
-          "https://specifications.freedesktop.org/desktop-entry/1.5/"
+          "https://specifications.freedesktop.org/desktop-entry/1.4/"
         ],
-        "notes": "Review-redesigned author fact: Desktop Menu 1.1 Havoc Pennington domain pobox.com and Francois Gouget domain codeweavers.com differ; chronology unchanged."
+        "notes": "Base Directory 0.7 24th November 2010; WM 1.5 29 November 2011; Desktop Entry 1.1 1 Apr 2014; Desktop Menu 1.1 20 August 2016; Desktop Entry 1.4 2019-10-22; span 3,254 days. Desktop Entry 1.5 endpoint replaced in review round 2 (its date is in dev3 results). Menu 1.1 domains pobox.com vs codeweavers.com."
       }
     }
   ]

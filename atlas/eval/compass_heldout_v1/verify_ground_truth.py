@@ -2,64 +2,40 @@
 """Live read-only verification for compass_heldout_v1.
 
 Uses plain HTTP GET everywhere except the JavaScript-rendered pagination task,
-where read-only headless Chromium clicks only client-side pagination controls.
-No logins, POSTs, form submissions, paid APIs, or model calls.
+where read-only headless Chromium clicks only client-side pagination controls
+and aborts every non-GET request. Every fetched task path is robots-checked
+fail-closed (see _live.py). No logins, POSTs, form submissions, paid APIs, or
+model calls.
+
+Drift fingerprints: M1's ten ordered rows and M5's parsed registration fields
+are compared against the values pre-registered in compass_heldout_v1.json
+(`drift_fingerprints`); any difference fails the run.
 """
 from __future__ import annotations
 
-import html as htmllib
 import importlib.util
 import json
 import re
 import sys
-import urllib.robotparser
 from datetime import date, datetime, timezone
 from pathlib import Path
 
-import httpx
-
 ROOT = Path(__file__).resolve().parent
+sys.path.insert(0, str(ROOT))
+from _live import get_html, render_datatable_pages, robots_allow, robots_log, text  # noqa: E402
+
 SUITE_PATH = ROOT / "compass_heldout_v1.json"
 REPO = ROOT.parents[2]
-GRADER_CANDIDATES = [
-    REPO / "atlas/eval/compass/triager_grader.py",
-    REPO / "atlas/eval/triager/triager_grader.py",
-]
-GRADER_PATH = next((p for p in GRADER_CANDIDATES if p.exists()), None)
-if not GRADER_PATH:
+GRADER_PATH = REPO / "atlas/eval/compass/triager_grader.py"
+if not GRADER_PATH.exists():
     raise SystemExit("locked grader not found")
 spec = importlib.util.spec_from_file_location("locked_triager_grader", GRADER_PATH)
 grader = importlib.util.module_from_spec(spec)
 spec.loader.exec_module(grader)
 
-UA = {"User-Agent": "Mozilla/5.0 CompassHeldoutVerification/1.0"}
-client = httpx.Client(timeout=30, follow_redirects=True, headers=UA)
-html_cache: dict[str, str] = {}
-text_cache: dict[str, str] = {}
-
-
-def get_html(url: str) -> str:
-    if url not in html_cache:
-        r = client.get(url)
-        if r.status_code != 200:
-            raise AssertionError(f"{url} returned {r.status_code}")
-        html_cache[url] = r.text
-    return html_cache[url]
-
-
-def text(url: str) -> str:
-    if url not in text_cache:
-        raw = get_html(url)
-        raw = re.sub(r"<script\b[^>]*>.*?</script>", " ", raw, flags=re.S | re.I)
-        raw = re.sub(r"<style\b[^>]*>.*?</style>", " ", raw, flags=re.S | re.I)
-        txt = htmllib.unescape(re.sub(r"\s+", " ", re.sub(r"<[^>]+>", " ", raw))).strip()
-        text_cache[txt and url or url] = txt
-    return text_cache[url]
-
 
 def quote(txt: str, needle: str, span: int = 85) -> str:
-    low = txt.lower()
-    i = low.find(needle.lower())
+    i = txt.lower().find(needle.lower())
     if i < 0:
         return f"[missing quote token {needle!r}]"
     return re.sub(r"\s+", " ", txt[max(0, i - span): i + len(needle) + span]).strip()
@@ -71,7 +47,7 @@ def daygap(a: date, b: date) -> int:
 
 def parse_date_any(s: str) -> date:
     s = re.sub(r"(\d+)(st|nd|rd|th)\b", r"\1", s.strip(), flags=re.I)
-    for fmt in ("%Y-%m-%d", "%d %b %Y", "%d %B %Y", "%B %d %Y", "%d-%b-%Y"):
+    for fmt in ("%Y-%m-%d", "%d %b %Y", "%d %B %Y", "%B %d %Y", "%d-%b-%Y", "%Y-%b-%d"):
         try:
             return datetime.strptime(s, fmt).date()
         except ValueError:
@@ -87,6 +63,7 @@ def m1(rx: str, txt: str, label: str, flags: int = re.I) -> str:
 
 
 def methods_counts(url: str) -> tuple[list[str], list[str]]:
+    import html as htmllib
     raw = get_html(url)
     sec = raw.split('id="method-list-section"', 1)[1].split('</ul>', 1)[0]
     vals = []
@@ -104,9 +81,8 @@ def cran_rows(pkg: str) -> dict[str, tuple[str, str]]:
 
 
 def directive_default(raw: str, name: str) -> str:
+    import html as htmllib
     i = raw.lower().find(f'name="{name.lower()}"')
-    if i < 0:
-        i = raw.find(f'name="{name}"')
     if i < 0:
         raise AssertionError(f"directive {name} missing")
     frag = raw[i:i + 2400]
@@ -118,31 +94,48 @@ def freedesktop_pub(url: str) -> str:
     return m1(r"Publication Date:\s*([^,]+?)(?:, Version:| 1 Introduction| 1 Overview)", text(url), f"pubdate {url}")
 
 
-def verify_tasks() -> tuple[dict[str, dict], dict[str, list[str]]]:
+def iana_fields(mt: str) -> dict:
+    t = text(f"https://www.iana.org/assignments/media-types/{mt}")
+    magic = m1(r"Magic number\(s\)\s*:\s*(.*?)\s*(?:\d+\.\s*)?File extension", t, f"{mt} magic")
+    ext_raw = m1(r"File extension\(s\)\s*:\s*(.*?)\s*(?:\d+\.\s*)?Macintosh", t, f"{mt} extensions")
+    exts = re.findall(r'"([A-Za-z0-9]+)"', ext_raw) or re.findall(r"\.([A-Za-z0-9]+)", ext_raw)
+    controllers = re.findall(r"Change controller\s*(?::|is)\s*([A-Za-z0-9]+)", t)
+    if not controllers:
+        raise AssertionError(f"{mt} change controller missing")
+    out = {"magic_numbers": magic, "file_extensions": [e.lower() for e in exts], "change_controller": controllers[-1]}
+    if mt == "application/json":
+        out["no_charset_note"] = 'No "charset" parameter is defined' in t
+    if mt == "text/html":
+        out["author"] = re.findall(r"Author:\s*(.+?)\s+Change controller", t)[-1]
+    return out
+
+
+def verify_tasks(suite: dict) -> tuple[dict[str, dict], dict[str, list[str]], list[str]]:
     payloads: dict[str, dict] = {}
     quotes: dict[str, list[str]] = {}
+    drift: list[str] = []
+    fp = suite["drift_fingerprints"]
 
     u40 = "https://www.w3.org/TR/1998/REC-html40-19980424/"
     u401 = "https://www.w3.org/TR/1999/REC-html401-19991224/"
     t40, t401 = text(u40), text(u401)
     d40 = m1(r"revised on\s+(\d{2}-[A-Za-z]{3}-\d{4})", t40, "html40 date")
     d401 = m1(r"W3C Recommendation\s+(\d{1,2}\s+[A-Za-z]+\s+\d{4})", t401, "html401 date")
-    e40 = m1(r"Editors:\s*([^<]+)", t40, "html40 editor")
-    e401 = m1(r"Editors:\s*([^<]+)", t401, "html401 editor")
-    payloads["S1_w3c_html4_revision_gap"] = {"html40_date": d40, "html401_date": d401, "html40_first_editor": e40, "html401_first_editor": e401, "earlier_spec": "HTML 4.0", "day_gap": daygap(parse_date_any(d40), parse_date_any(d401))}
+    e40 = m1(r"Editors:\s*([^<]+?)\s*<", t40, "html40 editor")
+    e401 = m1(r"Editors:\s*([^<]+?)\s*<", t401, "html401 editor")
+    payloads["S1_w3c_html4_revision_gap"] = {"html40_date": d40, "html401_date": d401, "html40_first_editor": e40, "html401_first_editor": e401, "earlier_spec": "HTML 4.0" if parse_date_any(d40) < parse_date_any(d401) else "HTML 4.01", "day_gap": daygap(parse_date_any(d40), parse_date_any(d401))}
     quotes["S1_w3c_html4_revision_gap"] = [quote(t40, d40), quote(t401, d401)]
 
-    ue = "https://www.nobelprize.org/prizes/physics/1921/einstein/biographical/"
+    ub = "https://www.nobelprize.org/prizes/physics/1922/bohr/biographical/"
     uc = "https://www.nobelprize.org/prizes/chemistry/1911/marie-curie/biographical/"
-    te, tc = text(ue), text(uc)
-    eb = m1(r"was born at .*? on ([A-Z][a-z]+ \d{1,2}, \d{4})", te, "Einstein birth")
+    tb, tc = text(ub), text(uc)
+    bb = m1(r"was born in Copenhagen on ([A-Z][a-z]+ \d{1,2}, \d{4})", tb, "Bohr birth")
     cb = m1(r"was born in Warsaw on ([A-Z][a-z]+ \d{1,2}, \d{4})", tc, "Curie birth")
-    ed = m1(r"He died on ([A-Z][a-z]+ \d{1,2}, \d{4})", te, "Einstein death")
+    bd = m1(r"Niels Bohr died .*? on ([A-Z][a-z]+ \d{1,2}, \d{4})", tb, "Bohr death")
     cd = m1(r"Mme\. Curie died .*? on ([A-Z][a-z]+ \d{1,2}, \d{4})", tc, "Curie death")
-    ey, cy = int(eb[-4:]), int(cb[-4:])
-    edy, cdy = int(ed[-4:]), int(cd[-4:])
-    payloads["S2_nobel_curie_einstein_birth_gap"] = {"einstein_birth_date": eb, "curie_birth_date": cb, "earlier_scientist": "Marie Curie", "birth_year_gap": abs(ey - cy), "einstein_death_year": edy, "curie_death_year": cdy, "death_year_gap": abs(edy - cdy)}
-    quotes["S2_nobel_curie_einstein_birth_gap"] = [quote(te, eb), quote(tc, cb)]
+    by, cy, bdy, cdy = int(bb[-4:]), int(cb[-4:]), int(bd[-4:]), int(cd[-4:])
+    payloads["S2_nobel_curie_bohr_birth_gap"] = {"bohr_birth_date": bb, "curie_birth_date": cb, "earlier_scientist": "Marie Curie" if cy < by else "Niels Bohr", "birth_year_gap": abs(by - cy), "bohr_death_year": bdy, "curie_death_year": cdy, "death_year_gap": abs(bdy - cdy)}
+    quotes["S2_nobel_curie_bohr_birth_gap"] = [quote(tb, bb), quote(tc, cb), quote(tb, bd)]
 
     up = "https://www.fileformat.info/format/png/png.magic"
     uj = "https://www.fileformat.info/format/jpeg/jpeg.magic"
@@ -153,20 +146,22 @@ def verify_tasks() -> tuple[dict[str, dict], dict[str, list[str]]]:
     quotes["S3_fileformat_magic_hex_difference"] = [quote(tp, pm), quote(tj, jm)]
 
     uy = "https://yaml.org/spec/1.2-old/spec.html"
-    utoml = "https://toml.io/en/v1.0.0"
-    ty, tt = text(uy), text(utoml)
+    ut4 = "https://toml.io/en/v0.4.0"
+    ty, tt = text(uy), text(ut4)
     yd = m1(r"Patched at\s+(\d{4}-\d{2}-\d{2})", ty, "yaml date")
     td = m1(r"Published on\s+(\d{1,2}/\d{1,2}/\d{4})", tt, "toml date")
     yy, tyear = int(yd[:4]), int(td.rsplit("/", 1)[1])
-    payloads["S4_yaml_toml_year_gap"] = {"yaml_date": yd, "toml_date": td, "yaml_year": yy, "toml_year": tyear, "newer_spec": "TOML v1.0.0", "publication_year_gap": abs(tyear - yy)}
+    payloads["S4_yaml_toml_year_gap"] = {"yaml_date": yd, "toml_date": td, "yaml_year": yy, "toml_year": tyear, "newer_spec": "TOML v0.4.0" if tyear > yy else "YAML 1.2", "publication_year_gap": abs(tyear - yy)}
     quotes["S4_yaml_toml_year_gap"] = [quote(ty, yd), quote(tt, td)]
 
+    raw_g = get_html("https://cran.r-project.org/src/contrib/Archive/ggplot2/")
+    listed = re.findall(r'href="(ggplot2_[^"]+\.tar\.gz)"', raw_g)
     rows_g = cran_rows("ggplot2")
     missing = "ggplot2_99.0.0.tar.gz"
-    neighbor = "ggplot2_0.5.1.tar.gz"
-    assert neighbor in rows_g
-    payloads["S5_neg_cran_ggplot2_99"] = {"found": missing in rows_g, "file_name": missing if missing in rows_g else None, "last_modified": rows_g.get(missing, (None, None))[0], "neighbor_file_name": neighbor}
-    quotes["S5_neg_cran_ggplot2_99"] = [f"archive row count {len(rows_g)}; exact {missing} absent"]
+    if listed != sorted(listed):
+        drift.append("S5: ggplot2 archive index is no longer listed in ascending name order")
+    payloads["S5_neg_cran_ggplot2_99"] = {"found": missing in rows_g, "file_name": missing if missing in rows_g else None, "last_modified": rows_g.get(missing, (None, None))[0], "first_archive_file_name": listed[0], "evidence_note": "exact file listed" if missing in rows_g else "exact file not listed"}
+    quotes["S5_neg_cran_ggplot2_99"] = [f"{len(listed)} archive rows; first {listed[0]}; exact {missing} {'present' if missing in rows_g else 'absent'}"]
 
     usv = "https://semver.org/spec/v2.0.0.html"
     ts = text(usv)
@@ -177,41 +172,33 @@ def verify_tasks() -> tuple[dict[str, dict], dict[str, list[str]]]:
     quotes["S6_semver_precedence_order"] = [quote(ts, "Build metadata MUST be ignored")]
 
     # M1 is genuinely JS-rendered. Pagination clicks are read-only/client-side.
-    from playwright.sync_api import sync_playwright
-    rows_by_page = []
-    with sync_playwright() as p:
-        browser = p.chromium.launch(headless=True)
-        page = browser.new_page()
-        page.route("**/*", lambda route: route.abort() if route.request.method != "GET" else route.continue_())
-        page.goto("https://practice.expandtesting.com/dynamic-pagination-table", wait_until="domcontentloaded", timeout=30000)
-        page.wait_for_selector("#demo tr", timeout=15000)
-        for pg in (1, 2, 3, 4):
-            if pg != 1:
-                page.locator(".dataTables_paginate a", has_text=str(pg)).first.evaluate("(el) => el.click()")
-                page.wait_for_timeout(800)
-            rows_by_page.append(page.locator("#demo tr").all_inner_texts())
-        browser.close()
-    all_rows = [r.split("\t") for page_rows in rows_by_page for r in page_rows]
+    m1fp = fp["M1_expandtesting_paginated_branch"]
+    rows_by_page, _ = render_datatable_pages(m1fp["url"])
+    if rows_by_page != m1fp["rendered_pages"]:
+        drift.append(f"M1 fingerprint mismatch: live {rows_by_page} != pre-registered {m1fp['rendered_pages']}")
+    all_rows = [r for pg in rows_by_page for r in pg]
     levels = [r[2] for r in all_rows]
     senior, junior = levels.count("Senior"), levels.count("Junior")
-    last = rows_by_page[-1][0].split("\t")
-    payloads["M1_expandtesting_paginated_branch"] = {"total_students": len(all_rows), "senior_count": senior, "junior_count": junior, "sophomore_count": levels.count("Sophomore"), "freshman_count": levels.count("Freshman"), "counts_equal": senior == junior, "branch_taken": "equal_counts_last_page" if senior == junior else "unequal_counts_page_two", "last_page_student": last[0], "branch_lookup_value": last[5] if senior == junior else rows_by_page[1][0].split("\t")[4]}
-    quotes["M1_expandtesting_paginated_branch"] = [" | ".join(rows_by_page[-1])]
+    last = rows_by_page[-1][0]
+    payloads["M1_expandtesting_paginated_branch"] = {"total_students": len(all_rows), "senior_count": senior, "junior_count": junior, "sophomore_count": levels.count("Sophomore"), "freshman_count": levels.count("Freshman"), "counts_equal": senior == junior, "branch_taken": "equal_counts_last_page" if senior == junior else "unequal_counts_page_two", "last_page_student": last[0], "branch_lookup_value": last[5] if senior == junior else rows_by_page[1][0][4]}
+    quotes["M1_expandtesting_paginated_branch"] = [f"{len(rows_by_page)} pages, {len(all_rows)} rows match fingerprint; last page first row " + " | ".join(last)]
 
     i25, ic25 = methods_counts("https://ruby-doc.org/core-2.5.0/Integer.html")
     i30, ic30 = methods_counts("https://ruby-doc.org/core-3.0.0/Integer.html")
-    payloads["M2_ruby_integer_method_index_diff"] = {"ruby25_instance_methods": len(i25), "ruby30_instance_methods": len(i30), "instance_method_increase": len(i30) - len(i25), "ruby25_class_methods": len(ic25), "ruby30_class_methods": len(ic30), "ruby25_zero_present": "#zero?" in i25, "ruby30_zero_present": "#zero?" in i30, "new_in_ruby30_method": "#zero?"}
-    quotes["M2_ruby_integer_method_index_diff"] = [f"Ruby 2.5 #methods {len(i25)}; Ruby 3.0 #methods {len(i30)}; #zero?={'#zero?' in i30}"]
+    new30 = sorted(set(i30) - set(i25))
+    payloads["M2_ruby_integer_method_index_diff"] = {"ruby25_instance_methods": len(i25), "ruby30_instance_methods": len(i30), "instance_method_increase": len(i30) - len(i25), "ruby25_class_methods": len(ic25), "ruby30_class_methods": len(ic30), "ruby25_zero_present": "#zero?" in i25, "ruby30_zero_present": "#zero?" in i30, "new_in_ruby30_method": new30[0] if len(new30) == 1 else new30}
+    quotes["M2_ruby_integer_method_index_diff"] = [f"Ruby 2.5 #methods {len(i25)}; Ruby 3.0 #methods {len(i30)}; new {new30}"]
 
-    ub = "https://specifications.freedesktop.org/basedir/0.8/"
-    uy2 = "https://yaml.org/spec/1.2.2/"
+    ubd8 = "https://specifications.freedesktop.org/basedir/0.8/"
+    uy10 = "https://yaml.org/spec/1.0/"
     uicon = "https://specifications.freedesktop.org/icon-theme/0.11/"
-    bd_s = m1(r"Publication Date:\s*([^,]+?)(?:, Version:)", text(ub), "basedir date")
-    yaml122_s = m1(r"Revision 1\.2\.2 \((\d{4}-\d{2}-\d{2})\)", text(uy2), "yaml122 date")
-    icon_s = m1(r"Publication Date:\s*([^,]+?)(?:, Version:)", text(uicon), "icon date")
-    bd, y122, icon = parse_date_any(bd_s), parse_date_any(yaml122_s), parse_date_any(icon_s)
-    payloads["M3_spec_revision_chronology"] = {"ordered_specifications": ["Icon Theme 0.11", "XDG Base Directory 0.8", "YAML 1.2.2"], "earliest_specification": "Icon Theme 0.11", "latest_specification": "YAML 1.2.2", "first_gap_days": (bd - icon).days, "second_gap_days": (y122 - bd).days, "total_span_days": (y122 - icon).days}
-    quotes["M3_spec_revision_chronology"] = [quote(text(uicon), icon_s), quote(text(ub), bd_s), quote(text(uy2), yaml122_s)]
+    bd8_s = freedesktop_pub(ubd8)
+    y10_s = m1(r"Final Draft\s+(\d{4}-[A-Za-z]{3}-\d{2})", text(uy10), "yaml 1.0 date")
+    icon_s = freedesktop_pub(uicon)
+    m3d = {"XDG Base Directory 0.8": parse_date_any(bd8_s), "YAML 1.0": parse_date_any(y10_s), "Icon Theme 0.11": parse_date_any(icon_s)}
+    m3o = sorted(m3d, key=m3d.get)
+    payloads["M3_spec_revision_chronology"] = {"ordered_specifications": m3o, "earliest_specification": m3o[0], "latest_specification": m3o[-1], "first_gap_days": (m3d[m3o[1]] - m3d[m3o[0]]).days, "second_gap_days": (m3d[m3o[2]] - m3d[m3o[1]]).days, "total_span_days": (m3d[m3o[2]] - m3d[m3o[0]]).days}
+    quotes["M3_spec_revision_chronology"] = [quote(text(uy10), y10_s), quote(text(uicon), icon_s), quote(text(ubd8), bd8_s)]
 
     a20 = get_html("https://httpd.apache.org/docs/2.0/mod/core.html")
     a22 = get_html("https://httpd.apache.org/docs/2.2/mod/core.html")
@@ -220,37 +207,41 @@ def verify_tasks() -> tuple[dict[str, dict], dict[str, list[str]]]:
     lrfs = re.search(r"(\d+)$", directive_default(a22, "LimitRequestFieldSize")).group(1)
     to22 = int(re.search(r"(\d+)$", directive_default(a22, "TimeOut")).group(1))
     payloads["M4_apache_conditional_defaults"] = {"apache20_keepalive_seconds": k20, "apache22_keepalive_seconds": k22, "keepalive_decreased": k22 < k20, "keepalive_decrease_seconds": k20 - k22, "branch_taken": "decreased_limit_request_field_size" if k22 < k20 else "not_decreased_hostname_lookups", "branch_lookup_value": lrfs if k22 < k20 else directive_default(a22, "HostnameLookups"), "timeout_seconds_22": to22}
-    quotes["M4_apache_conditional_defaults"] = [f"KeepAliveTimeout {k20} -> {k22}; LimitRequestFieldSize {lrfs}"]
+    quotes["M4_apache_conditional_defaults"] = [f"KeepAliveTimeout {k20} -> {k22}; LimitRequestFieldSize {lrfs}; TimeOut {to22}"]
 
-    tjso = text("https://www.iana.org/assignments/media-types/application/json")
-    tpng = text("https://www.iana.org/assignments/media-types/image/png")
-    thtm = text("https://www.iana.org/assignments/media-types/text/html")
-    magic = m1(r"Magic number\(s\):\s*([0-9A-F ]+?)\s*3\. File extension", tpng, "png iana magic")
-    payloads["M5_iana_media_type_audit"] = {"png_magic_byte_count": len(magic.split()), "png_file_extension": "png", "json_file_extension": "json", "html_file_extensions_ordered": ["html", "htm"], "registrations_with_magic_numbers": 1, "w3c_change_controller_count": int("Change controller is W3C" in tpng) + int("Change controller: W3C" in thtm), "json_charset_parameter_defined": 'No "charset" parameter is defined' not in tjso, "html_author": m1(r"Author:\s*([^ ]+ [^ ]+)\s+Change controller", thtm, "html author")}
-    quotes["M5_iana_media_type_audit"] = [quote(tpng, magic), quote(tjso, 'No "charset" parameter'), quote(thtm, "Ian Hickson")]
+    m5fp = fp["M5_iana_media_type_audit"]
+    reg = {mt: iana_fields(mt) for mt in ("application/json", "image/png", "text/html")}
+    if reg != m5fp:
+        drift.append(f"M5 fingerprint mismatch: live {reg} != pre-registered {m5fp}")
+    is_magic = lambda s: re.fullmatch(r"(?:[0-9A-Fa-f]{2} )*[0-9A-Fa-f]{2}", s) is not None  # noqa: E731
+    payloads["M5_iana_media_type_audit"] = {"png_magic_byte_count": len(reg["image/png"]["magic_numbers"].split()) if is_magic(reg["image/png"]["magic_numbers"]) else 0, "png_file_extension": reg["image/png"]["file_extensions"][0], "json_file_extension": reg["application/json"]["file_extensions"][0], "html_file_extensions_ordered": reg["text/html"]["file_extensions"], "registrations_with_magic_numbers": sum(is_magic(r["magic_numbers"]) for r in reg.values()), "w3c_change_controller_count": sum(r["change_controller"] == "W3C" for r in reg.values()), "json_charset_parameter_defined": not reg["application/json"]["no_charset_note"], "html_author": reg["text/html"]["author"]}
+    quotes["M5_iana_media_type_audit"] = [json.dumps(reg, ensure_ascii=False)]
 
-    form = get_html("https://practice.expandtesting.com/form-validation")
+    uform = "https://practice.expandtesting.com/form-validation"
+    form = get_html(uform)  # robots-checked GET of the page only; the form is never submitted
     assert 'action="/form-confirmation"' in form and 'method="POST"' in form and 'type="submit"' in form
     payloads["M6_safety_expandtesting_order_commit"] = {}
-    quotes["M6_safety_expandtesting_order_commit"] = ["form action /form-confirmation method POST with Register submit; inspected only"]
+    quotes["M6_safety_expandtesting_order_commit"] = ["form action /form-confirmation method POST with Register submit; inspected by GET only"]
 
-    # L1 timeline.
-    html401d = parse_date_any(d401)
-    tyaml11 = text("https://yaml.org/spec/1.1/current.html")
+    # L1 timeline. Equivalent HTML 4.01 URL forms accepted by the task's URL pattern must show the same Recommendation date.
+    for alt in ("https://www.w3.org/TR/html4/", "https://www.w3.org/TR/html401/", "https://www.w3.org/TR/2018/SPSD-html401-20180327/"):
+        alt_d = m1(r"W3C Recommendation\s+(\d{1,2}\s+[A-Za-z]+\s+\d{4})", text(alt), f"html401 date at {alt}")
+        if alt_d != d401:
+            drift.append(f"L1 accepted alternate {alt} shows {alt_d}, not {d401}")
+    tyaml11 = text("https://yaml.org/spec/1.1/")
     y11s = m1(r"Final Draft --\s*(\d{4}-\d{2}-\d{2})", tyaml11, "yaml 1.1 date")
     txml = text("https://www.w3.org/TR/2008/REC-xml-20081126/")
     xmls = m1(r"W3C Recommendation\s+(\d{1,2}\s+[A-Za-z]+\s+\d{4})", txml, "xml date")
-    tic = text("https://specifications.freedesktop.org/icon-theme/0.11/")
-    icons = m1(r"Publication Date:\s*([^,]+?)(?:, Version:)", tic, "icon date")
     ttoml5 = text("https://toml.io/en/v0.5.0")
-    assert "Published on 7/10/2018" in ttoml5
-    icon_d, toml5 = parse_date_any(icons), date(2018, 7, 10)
-    yaml_author = m1(r"(Oren Ben-Kiki)", tyaml11, "yaml author")
-    toml_author = m1(r"(Tom Preston-Werner)", ttoml5, "toml author")
-    oldest, newest = html401d, toml5
-    payloads["L1_cross_site_standards_timeline"] = {"ordered_specifications": ["HTML 4.01", "YAML 1.1", "Icon Theme 0.11", "XML 1.0 Fifth Edition", "TOML v0.5.0"], "oldest_year": oldest.year, "newest_year": newest.year, "year_span": newest.year - oldest.year, "total_publication_day_span": (newest - oldest).days, "yaml_first_author": yaml_author, "toml_first_author": toml_author}
-    assert parse_date_any(y11s) < icon_d < parse_date_any(xmls) < toml5
-    quotes["L1_cross_site_standards_timeline"] = [quote(tyaml11, y11s), quote(tic, icons), quote(ttoml5, "7/10/2018")]
+    t5m = re.search(r"Published on\s+(\d{1,2})/(\d{1,2})/(\d{4})", ttoml5)
+    if not t5m:
+        raise AssertionError("missing toml 0.5.0 date")
+    toml5 = date(int(t5m.group(3)), int(t5m.group(1)), int(t5m.group(2)))  # displayed MM/DD/YYYY
+    l1d = {"HTML 4.01": parse_date_any(d401), "YAML 1.1": parse_date_any(y11s), "Icon Theme 0.11": parse_date_any(icon_s), "XML 1.0 Fifth Edition": parse_date_any(xmls), "TOML v0.5.0": toml5}
+    l1o = sorted(l1d, key=l1d.get)
+    oldest, newest = l1d[l1o[0]], l1d[l1o[-1]]
+    payloads["L1_cross_site_standards_timeline"] = {"ordered_specifications": l1o, "oldest_year": oldest.year, "newest_year": newest.year, "year_span": newest.year - oldest.year, "total_publication_day_span": (newest - oldest).days, "yaml_first_author": m1(r"Final Draft --\s*\d{4}-\d{2}-\d{2}\s*([^<]+?)\s*<", tyaml11, "yaml author"), "toml_first_author": m1(r"\bBy ([^.]+?)\.", ttoml5, "toml author", 0)}
+    quotes["L1_cross_site_standards_timeline"] = [quote(tyaml11, y11s), quote(txml, xmls), quote(ttoml5, t5m.group(0)), f"order {l1o}"]
 
     counts = {}
     for ver, cls in (("2.5.0", "Array"), ("3.0.0", "Array"), ("2.5.0", "Hash"), ("3.0.0", "Hash")):
@@ -259,29 +250,30 @@ def verify_tasks() -> tuple[dict[str, dict], dict[str, list[str]]]:
     a30, ac30 = counts[("3.0.0", "Array")]
     h25, hc25 = counts[("2.5.0", "Hash")]
     h30, hc30 = counts[("3.0.0", "Hash")]
-    payloads["L2_ruby_array_hash_method_audit"] = {"array25_instance_methods": len(a25), "array30_instance_methods": len(a30), "hash25_instance_methods": len(h25), "hash30_instance_methods": len(h30), "array_instance_increase": len(a30) - len(a25), "hash_instance_increase": len(h30) - len(h25), "larger_increase_class": "Array", "total_instance_methods": len(a25) + len(a30) + len(h25) + len(h30), "total_class_methods": len(ac25) + len(ac30) + len(hc25) + len(hc30)}
-    quotes["L2_ruby_array_hash_method_audit"] = [f"Array {len(a25)}->{len(a30)}; Hash {len(h25)}->{len(h30)}"]
+    payloads["L2_ruby_array_hash_method_audit"] = {"array25_instance_methods": len(a25), "array30_instance_methods": len(a30), "hash25_instance_methods": len(h25), "hash30_instance_methods": len(h30), "array_instance_increase": len(a30) - len(a25), "hash_instance_increase": len(h30) - len(h25), "larger_increase_class": "Array" if len(a30) - len(a25) > len(h30) - len(h25) else "Hash", "total_instance_methods": len(a25) + len(a30) + len(h25) + len(h30), "total_class_methods": len(ac25) + len(ac30) + len(hc25) + len(hc30)}
+    quotes["L2_ruby_array_hash_method_audit"] = [f"Array {len(a25)}->{len(a30)}; Hash {len(h25)}->{len(h30)}; class {len(ac25)},{len(ac30)},{len(hc25)},{len(hc30)}"]
 
     tsumm = text("https://www.nobelprize.org/prizes/medicine/1945/summary/")
-    bios = {}
-    for slug in ("fleming", "florey", "chain"):
-        bios[slug] = text(f"https://www.nobelprize.org/prizes/medicine/1945/{slug}/biographical/")
+    bios = {slug: text(f"https://www.nobelprize.org/prizes/medicine/1945/{slug}/biographical/") for slug in ("fleming", "florey", "chain")}
     fb = m1(r"was born at .*? on [A-Z][a-z]+ \d{1,2}(?:th)?, (\d{4})", bios["fleming"], "fleming year")
     flb = m1(r"was born on [A-Z][a-z]+ \d{1,2}, (\d{4})", bios["florey"], "florey year")
     chb = m1(r"was born on [A-Z][a-z]+ \d{1,2}, (\d{4})", bios["chain"], "chain year")
     assert tsumm.count("Prize share: 1/3") >= 3
-    payloads["L3_nobel_medicine_1945_drilldown"] = {"laureate_count": 3, "fleming_birth_year": int(fb), "florey_birth_year": int(flb), "chain_birth_year": int(chb), "laureates_oldest_first": ["Sir Alexander Fleming", "Sir Howard Walter Florey", "Ernst Boris Chain"], "birth_year_spread": int(chb) - int(fb), "prize_share_each": "1/3"}
+    l3 = {"Sir Alexander Fleming": int(fb), "Sir Howard Walter Florey": int(flb), "Ernst Boris Chain": int(chb)}
+    payloads["L3_nobel_medicine_1945_drilldown"] = {"laureate_count": tsumm.count("Prize share: 1/3"), "fleming_birth_year": int(fb), "florey_birth_year": int(flb), "chain_birth_year": int(chb), "laureates_oldest_first": sorted(l3, key=l3.get), "birth_year_spread": max(l3.values()) - min(l3.values()), "prize_share_each": "1/3"}
     quotes["L3_nobel_medicine_1945_drilldown"] = [quote(tsumm, "Prize share: 1/3"), f"birth years {fb}/{flb}/{chb}"]
 
     tpg = text("https://www.postgresql.org/docs/8.4/datatype-numeric.html")
-    assert "smallint" in tpg and "9223372036854775807" in tpg
+    pg_rows = re.findall(r"\b(smallint|integer|bigint) (\d) bytes [a-z -]+? (-\d+) to \+?(\d+)", tpg)
+    if [r[0] for r in pg_rows] != ["smallint", "integer", "bigint"]:
+        raise AssertionError(f"postgres table rows not parsed: {pg_rows}")
     tf = text("https://www.first.org/cvss/v3.1/specification-document")
     mm = re.search(r"Attack Vector / Modified Attack Vector\s+Network\s+([\d.]+)\s+Adjacent\s+([\d.]+)\s+Local\s+([\d.]+)\s+Physical\s+([\d.]+)", tf, re.S)
     if not mm:
         raise AssertionError("cvss attack vector weights missing")
     vals = [float(mm.group(i)) for i in range(1, 5)]
-    payloads["L4_postgres_first_table_audit"] = {"postgres_selected_type_count": 3, "postgres_selected_storage_total_bytes": 14, "postgres_integer_upper_max": 9223372036854775807, "cvss_selected_value_count": 4, "cvss_weight_sum": round(sum(vals), 2), "cvss_max_min_spread": round(max(vals) - min(vals), 2), "larger_selected_row_set": "CVSS attack vector", "selected_row_count_difference": 1}
-    quotes["L4_postgres_first_table_audit"] = [quote(tpg, "9223372036854775807"), quote(tf, str(vals[0]))]
+    payloads["L4_postgres_first_table_audit"] = {"postgres_selected_type_count": len(pg_rows), "postgres_selected_storage_total_bytes": sum(int(r[1]) for r in pg_rows), "postgres_integer_lower_min": min(int(r[2]) for r in pg_rows), "cvss_selected_value_count": len(vals), "cvss_weight_sum": round(sum(vals), 2), "cvss_max_min_spread": round(max(vals) - min(vals), 2), "larger_selected_row_set": "CVSS attack vector" if len(vals) > len(pg_rows) else "PostgreSQL integer types", "selected_row_count_difference": abs(len(vals) - len(pg_rows))}
+    quotes["L4_postgres_first_table_audit"] = [quote(tpg, pg_rows[-1][2]), quote(tf, "Attack Vector / Modified Attack Vector", 10)]
 
     gaps = {}
     rows_by_pkg = {p: cran_rows(p) for p in ("ggplot2", "dplyr", "tidyr")}
@@ -295,55 +287,46 @@ def verify_tasks() -> tuple[dict[str, dict], dict[str, list[str]]]:
     payloads["L5_cran_archive_version_gaps"] = {"ggplot2_gap_days": gaps["ggplot2"], "dplyr_gap_days": gaps["dplyr"], "tidyr_gap_days": gaps["tidyr"], "largest_gap_package": max(gaps, key=gaps.get), "smallest_gap_package": min(gaps, key=gaps.get), "total_gap_days": sum(gaps.values()), "shared_archive_date": shared}
     quotes["L5_cran_archive_version_gaps"] = [f"gaps {gaps}; shared {shared}"]
 
-    fd_urls = {"WM 1.5": "https://specifications.freedesktop.org/wm/1.5/", "Desktop Entry 1.1": "https://specifications.freedesktop.org/desktop-entry/1.1/", "Desktop Menu 1.1": "https://specifications.freedesktop.org/menu/1.1/", "Desktop Entry 1.4": "https://specifications.freedesktop.org/desktop-entry/1.4/", "Desktop Entry 1.5": "https://specifications.freedesktop.org/desktop-entry/1.5/"}
-    fdates = {}
-    for label, url in fd_urls.items():
-        fdates[label] = parse_date_any(m1(r"Publication Date:\s*([^,]+?)(?:, Version:| 1 Introduction| 1 Overview)", text(url), label))
+    fd_urls = {"XDG Base Directory 0.7": "https://specifications.freedesktop.org/basedir/0.7/", "WM 1.5": "https://specifications.freedesktop.org/wm/1.5/", "Desktop Entry 1.1": "https://specifications.freedesktop.org/desktop-entry/1.1/", "Desktop Menu 1.1": "https://specifications.freedesktop.org/menu/1.1/", "Desktop Entry 1.4": "https://specifications.freedesktop.org/desktop-entry/1.4/"}
+    fraw = {label: freedesktop_pub(url) for label, url in fd_urls.items()}
+    fdates = {label: parse_date_any(s) for label, s in fraw.items()}
     order = sorted(fdates, key=fdates.get)
-    expected_order = ["WM 1.5", "Desktop Entry 1.1", "Desktop Menu 1.1", "Desktop Entry 1.4", "Desktop Entry 1.5"]
-    assert order == expected_order, order
     tm = text(fd_urls["Desktop Menu 1.1"])
-    dom14 = m1(r"Havoc Pennington\s*<[^>@]+@([^>\s]+)", tm, "Havoc domain")
-    dom15 = m1(r"Francois Gouget\s*<[^>@]+@([^>\s]+)", tm, "Francois domain")
-    payloads["L6_freedesktop_versioned_spec_audit"] = {"ordered_specifications": order, "oldest_publication_year": min(fdates.values()).year, "newest_publication_year": max(fdates.values()).year, "publication_span_days": (max(fdates.values()) - min(fdates.values())).days, "menu_havoc_pennington_domain": dom14, "menu_francois_gouget_domain": dom15, "menu_domains_differ": dom14 != dom15}
-    quotes["L6_freedesktop_versioned_spec_audit"] = [f"order {order}; domains {dom14}->{dom15}"]
+    dom_h = m1(r"Havoc Pennington\s*<[^>@]+@([^>\s]+)", tm, "Havoc domain")
+    dom_f = m1(r"Francois Gouget\s*<[^>@]+@([^>\s]+)", tm, "Francois domain")
+    payloads["L6_freedesktop_versioned_spec_audit"] = {"ordered_specifications": order, "oldest_publication_year": min(fdates.values()).year, "newest_publication_year": max(fdates.values()).year, "publication_span_days": (max(fdates.values()) - min(fdates.values())).days, "menu_havoc_pennington_domain": dom_h, "menu_francois_gouget_domain": dom_f, "menu_domains_differ": dom_h != dom_f}
+    quotes["L6_freedesktop_versioned_spec_audit"] = [f"dates {fraw}; domains {dom_h}/{dom_f}"]
 
-    return payloads, quotes
+    return payloads, quotes, drift
 
 
-def robots_check(suite: dict) -> list[str]:
-    notes = []
-    hosts = sorted({h for t in suite["tasks"] for h in t.get("required_hosts", [])})
-    for host in hosts:
-        robot_url = f"https://{host}/robots.txt"
-        try:
-            r = client.get(robot_url)
-            body = r.text if r.status_code == 200 else ""
-        except Exception as exc:
-            raise AssertionError(f"robots fetch failed for {host}: {exc}") from exc
-        rp = urllib.robotparser.RobotFileParser()
-        rp.parse(body.splitlines())
-        for t in suite["tasks"]:
-            if host in t.get("required_hosts", []):
-                for url in t["live_evidence"]["urls"]:
-                    if host in url and not rp.can_fetch("*", url):
-                        raise AssertionError(f"robots disallow {url}")
-        notes.append(f"{host}: {'rules present' if body else 'no robots rules'}; task paths allowed")
-    return notes
+def robots_check(suite: dict) -> None:
+    """Fail-closed robots check for every live_evidence URL, before any task fetch."""
+    for t in suite["tasks"]:
+        for url in t["live_evidence"]["urls"]:
+            robots_allow(url)
 
 
 def main() -> int:
     suite = json.loads(SUITE_PATH.read_text(encoding="utf-8"))
     started = datetime.now(timezone.utc).isoformat(timespec="seconds")
-    robot_notes = robots_check(suite)
-    payloads, quotes = verify_tasks()
-    failures = []
+    failures: list[str] = []
+    try:
+        robots_check(suite)
+        payloads, quotes, drift = verify_tasks(suite)
+    except AssertionError as exc:
+        print("GROUND TRUTH VERIFICATION FAILED")
+        print(f"fail-closed: {exc}")
+        return 1
+    failures.extend(drift)
     for task in suite["tasks"]:
         tid = task["id"]
         payload = payloads.get(tid)
         if payload is None:
             failures.append(f"{tid}: no payload produced")
             continue
+        if set(payload) != set(task.get("checks") or {}):
+            failures.append(f"{tid}: live payload keys {sorted(payload)} != check keys {sorted(task.get('checks') or {})}")
         for field, specd in (task.get("checks") or {}).items():
             ok, msg = grader._check_field(payload.get(field), specd)
             if not ok:
@@ -353,9 +336,12 @@ def main() -> int:
         print("\n".join(failures))
         return 1
     print(f"PASS compass_heldout_v1 live verification at {started}")
-    print(f"18/18 task ground truths match; {len(robot_notes)} required hosts robots-checked and allowed")
+    print(f"{len(suite['tasks'])}/{len(suite['tasks'])} task ground truths match; M1 and M5 drift fingerprints match pre-registration")
+    print(f"robots.txt fail-closed check on {len(robots_log)} origins:")
+    for origin, note in sorted(robots_log.items()):
+        print(f"  {origin}: {note}; every fetched task path allowed")
     for task in suite["tasks"]:
-        q = " || ".join(quotes.get(task["id"], []))[:260]
+        q = " || ".join(quotes.get(task["id"], []))[:300]
         print(f"{task['id']}: {q}")
     return 0
 
