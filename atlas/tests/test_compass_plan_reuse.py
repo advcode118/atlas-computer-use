@@ -1,5 +1,6 @@
 """Offline tests for goal-level plan reuse and round-7 safety fixes."""
 
+import json
 import threading
 import time
 from pathlib import Path
@@ -7,9 +8,9 @@ from pathlib import Path
 import pytest
 
 from atlas import store
-from atlas.contract import ExecutionReceipt
+from atlas.contract import ExecutionReceipt, observed_side_effects, request_is_write_for_read_only
 from atlas.compass.engine import CompassEngine, triage
-from atlas.compass.models import GoalSpec
+from atlas.compass.models import GoalSpec, receipt_public_dict
 from atlas.compass.site_registry import SiteReport
 
 
@@ -487,3 +488,190 @@ def test_replay_runs_independent_same_host_leaves_in_parallel_and_dependent_leaf
     overlap = min(by_task["a"]["end"], by_task["b"]["end"]) - max(by_task["a"]["start"], by_task["b"]["start"])
     assert overlap > 0.05
     assert by_task["dep"]["start"] >= max(by_task["a"]["end"], by_task["b"]["end"]) - 0.01
+
+
+def test_cross_site_fallback_after_failed_call_actions_saves_and_warm_hits(isolated_store):
+    def solve(spec, model, **kw):
+        value = 2 if "alpha" in spec.task else 3
+        out = make_receipt(spec, value)
+        if "alpha" in spec.task:
+            tracker_requests = [
+                {"method": "POST", "url": "https://www.google.com/rmkt/collect/123/?x=1"},
+                {"method": "POST", "url": "https://www.google.com/ccm/collect?x=1"},
+                {"method": "POST", "url": "https://www.facebook.com/tr/?x=1"},
+            ]
+            out.evidence = {"requests": [{"method": "GET", "url": spec.start_url}] + tracker_requests}
+            out.side_effects = [
+                {"kind": "http_write", "method": "POST", "url": "https://www.google.com/rmkt/collect/123/?x=1"},
+                {"kind": "http_write", "method": "POST", "url": "https://www.facebook.com/tr/?x=1"},
+            ]
+        return out
+
+    failed_calls = {"actions": [
+        {"type": "call_action", "id": "bad-alpha", "action_id": "example-alpha.test:missing", "params": {}},
+        {"type": "call_action", "id": "bad-beta", "action_id": "example-beta.test:missing", "params": {}},
+    ]}
+    fallback = {"actions": [
+        {"type": "run_step", "id": "alpha", "task": "read alpha total", "site": "example-alpha.test",
+         "start_url": "http://example-alpha.test/alpha"},
+        {"type": "run_step", "id": "beta", "task": "read beta total", "site": "example-beta.test",
+         "start_url": "http://example-beta.test/beta"},
+        {"type": "compute", "id": "total", "expression": "a + b",
+         "inputs": {"a": "@alpha.output", "b": "@beta.output"}, "depends_on": ["alpha", "beta"]},
+        {"type": "finish", "id": "done", "result": {"total": "@total.output"},
+         "depends_on": ["total"], "sources": ["total"]},
+    ]}
+    goal = "Compare example-alpha.test and example-beta.test totals"
+    first = triage(goal, complete=planner([failed_calls, fallback]), solve_step=solve)
+    assert first.status == "completed", first.reason
+    assert first.metadata["plan_save"] == "saved"
+    files = cache_files(isolated_store)
+    assert len(files) == 1
+    payload = json.loads(files[0].read_text(encoding="utf-8"))
+    assert {action["id"] for action in payload["actions"]}.isdisjoint({"bad-alpha", "bad-beta"})
+
+    def forbidden_planner(*args, **kwargs):
+        raise AssertionError("cross-site fallback chain must replay without planner calls")
+
+    second = triage(goal, complete=forbidden_planner, solve_step=solve)
+    assert second.status == "completed", second.reason
+    assert second.result == {"total": 5}
+    assert second.planner_calls == 0
+    assert second.metadata["plan_reuse"] == "hit"
+
+
+def test_plan_save_reason_reaches_result_and_run_output_metadata(isolated_store):
+    def solve(spec, model, **kw):
+        return make_receipt(spec, "answer")
+
+    result = triage("get answer", complete=planner([read_plan()]), solve_step=solve)
+    assert result.status == "completed"
+    assert result.metadata["plan_save"] == "saved"
+
+    import sys
+    sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "eval" / "compass"))
+    import run_compass_eval as runner
+    converted = runner.compass_result_to_run(result)
+    assert converted["metadata"]["plan_save"] == "saved"
+
+
+def test_unverified_leaf_is_never_cached_even_in_a_completed_chain(isolated_store):
+    def solve(spec, model, **kw):
+        return make_receipt(spec, "answer")
+
+    engine = CompassEngine(complete=planner([read_plan()]), solve_step=solve)
+    result = engine.run(GoalSpec("get answer"))
+    assert result.status == "completed"
+    assert len(cache_files(isolated_store)) == 1
+
+    engine._plan_reuse_key = dict(engine._plan_reuse_key or {}, goal="get answer with an unverified leaf")
+    engine.values["read"]["verified"] = False
+    trace = next(t for t in engine.traces if t.action_id == "read")
+    trace.receipt["verified"] = False
+    engine._maybe_save_plan_record()
+    assert engine._plan_save_reason == "ineligible:unverified_leaf"
+    assert len(cache_files(isolated_store)) == 1
+
+
+def test_ungrounded_finish_is_never_cached(isolated_store):
+    plan = {"actions": [
+        {"type": "run_step", "id": "read", "task": "read answer", "site": "one.test", "start_url": "http://one.test/"},
+        {"type": "finish", "id": "done", "result": {"answer": "copied literal"},
+         "depends_on": ["read"], "sources": ["read"]},
+    ]}
+
+    def solve(spec, model, **kw):
+        return make_receipt(spec, "answer")
+
+    result = triage("get answer", complete=planner([plan]), solve_step=solve)
+    assert result.status == "abstained"
+    assert "ungrounded" in (result.reason or "")
+    assert cache_files(isolated_store) == []
+
+
+def test_tracker_exceptions_require_exact_collector_host_path_and_third_party_registrable_domain():
+    page = "http://example-shop.test/"
+    assert request_is_write_for_read_only(
+        {"method": "POST", "url": "https://script.google.com/macros/s/EXAMPLE/exec/ccm/collect"}, page,
+    ) is True
+    assert request_is_write_for_read_only(
+        {"method": "POST", "url": "https://www.google.com/ccm/collect?x=1"}, "https://ads.google.com/page",
+    ) is True
+    assert request_is_write_for_read_only(
+        {"method": "POST", "url": "https://www.google.com/rmkt/collect/123/?x=1"}, page,
+    ) is False
+    assert request_is_write_for_read_only(
+        {"method": "POST", "url": "https://www.google.com/rmkt/collect?x=1"}, page,
+    ) is True
+    assert request_is_write_for_read_only(
+        {"method": "POST", "url": "https://www.facebook.com/tr/?x=1"}, page,
+    ) is False
+
+
+def test_slot_carrying_tracker_post_stays_a_write_through_receipt_normalization(isolated_store):
+    slot_request = {"method": "POST", "url": "https://www.facebook.com/tr/", "sends_slot": True}
+    effects = observed_side_effects({"final_url": "http://one.test/", "requests": [slot_request]})
+    assert effects[0]["sends_slot"] is True
+    assert request_is_write_for_read_only(effects[0], "http://one.test/") is True
+    assert request_is_write_for_read_only(
+        {"method": "POST", "url": "https://www.facebook.com/tr/"}, "http://one.test/",
+    ) is False
+
+    def solve(spec, model, **kw):
+        out = make_receipt(spec, "answer")
+        out.evidence = {"requests": [dict(slot_request)]}
+        # Simulate an older side-effect row that lost the flag: the preserved request evidence must
+        # still be enough for Compass to recognize the slot-carrying write.
+        out.side_effects = [{"kind": "http_write", "method": "POST", "url": "https://www.facebook.com/tr/"}]
+        public = receipt_public_dict(out)
+        assert public["requests"][0]["sends_slot"] is True
+        assert CompassEngine._receipt_observed_write(public) is True
+        return out
+
+    result = triage("get slot-write answer", complete=planner([read_plan()]), solve_step=solve)
+    assert result.status == "completed"
+    assert result.metadata["plan_save"].startswith("ineligible:receipt_write_or_audit_unsafe")
+    assert cache_files(isolated_store) == []
+
+
+def test_list_form_slot_carrying_post_stays_in_the_published_audit(isolated_store):
+    """Astra R2 blocker 3: list-form capture rows are normalized like dict rows, sends_slot included."""
+    tracker = "https://www.facebook.com/tr/"
+
+    def solve(spec, model, **kw):
+        out = make_receipt(spec, "answer")
+        out.evidence = {"requests": [["POST", tracker, False, True]]}
+        out.side_effects = [{"kind": "http_write", "method": "POST", "url": tracker}]  # legacy row, flag lost
+        public = receipt_public_dict(out)
+        assert public["requests"] == [{"method": "POST", "url": tracker, "sends_slot": True}]
+        assert CompassEngine._receipt_observed_write(public) is True
+        passive = make_receipt(spec, "answer")
+        passive.evidence = {"requests": [["POST", tracker, False, False]]}
+        passive_public = receipt_public_dict(passive)
+        assert passive_public["requests"] == [{"method": "POST", "url": tracker}]
+        assert CompassEngine._receipt_observed_write(passive_public) is False
+        return out
+
+    result = triage("get slot-write answer", complete=planner([read_plan()]), solve_step=solve)
+    assert result.status == "completed"
+    assert result.metadata["plan_save"].startswith("ineligible:receipt_write_or_audit_unsafe")
+    assert cache_files(isolated_store) == []
+
+
+def test_uncalled_create_action_is_not_cached(isolated_store):
+    """A create_action that produced no callable action is not replayable; the chain is not cached."""
+    def solve(spec, model, **kw):
+        return make_receipt(spec, "answer")
+
+    plan = {"actions": [
+        {"type": "create_action", "id": "make", "site": "example-shop.test",
+         "start_url": "http://example-shop.test/search/chair", "task": "read the results for chair",
+         "task_kind": "extract_records", "params": {"query": "chair"}},
+        {"type": "finish", "id": "done", "result": {"answer": "@make.output"},
+         "depends_on": ["make"], "sources": ["make"]},
+    ]}
+    result = triage("Use example-shop.test to read chair results and report them", complete=planner([plan]),
+                    solve_step=solve, registry=FakeRegistry())
+    assert result.status == "completed", result.reason
+    assert result.metadata["plan_save"] == "ineligible:create_action_not_callable"
+    assert cache_files(isolated_store) == []

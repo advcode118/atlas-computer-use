@@ -75,11 +75,11 @@ def test_write_observed_in_failed_attempt_stops_before_repair_but_stays_in_recei
     assert world.executed == 1 and not out["verified"] and out["answer"] is None
     assert any("write observed in failed attempt" in e for e in out["errors"])
     assert receipt.evidence["requests"] == [
-        {"method": "POST", "url": f"https://{SITE}/write"},
+        {"method": "POST", "url": f"https://{SITE}/write", "sends_slot": True},
         {"method": "GET", "url": f"https://{SITE}/hop"},
     ]
     assert receipt.evidence["write_observed"] is True
-    assert {"kind": "http_write", "method": "POST", "url": f"https://{SITE}/write"} in receipt.side_effects
+    assert {"kind": "http_write", "method": "POST", "url": f"https://{SITE}/write", "sends_slot": True} in receipt.side_effects
     assert "requests_truncated" not in receipt.evidence
 
 

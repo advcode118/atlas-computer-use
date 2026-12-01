@@ -362,7 +362,15 @@ def _request_entries(value: Any) -> list[Any]:
         if isinstance(item, str) and item:
             entry: Any = item
         elif isinstance(item, dict) and isinstance(item.get("url"), str):
-            entry = {k: item[k] for k in ("method", "url", "kind") if item.get(k) is not None}
+            entry = {k: item[k] for k in ("method", "url", "kind", "sends_slot", "slot", "carries_slot")
+                     if item.get(k) is not None}
+        elif isinstance(item, (list, tuple)) and len(item) >= 2 and isinstance(item[1], str) and item[1]:
+            # Browser capture rows: [method, url, navigation, sends_slot, kind].
+            entry = {"method": item[0], "url": item[1]}
+            if len(item) >= 4 and bool(item[3]):
+                entry["sends_slot"] = True
+            if len(item) >= 5 and item[4]:
+                entry["kind"] = item[4]
         else:
             continue
         if entry not in out:

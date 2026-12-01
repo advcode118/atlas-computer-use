@@ -2033,13 +2033,16 @@ class CompassEngine:
             for _index, trace in ordered_entries:
                 if (trace.status != "ok" or trace.automatic or
                         (trace.action_type not in REPLAYABLE_ACTION_TYPES and trace.action_type != "create_action")):
+                    self._plan_save_ineligibility = "contributing_action_not_replayable"
                     return False
                 payload = self._canonical_action_payload(trace.action)
                 if payload is None:
+                    self._plan_save_ineligibility = "malformed_contributing_action"
                     return False
                 try:
                     parsed = CompassAction.from_dict(payload)
                 except (TypeError, ValueError):
+                    self._plan_save_ineligibility = "invalid_contributing_action"
                     return False
                 if parsed.type == "create_action":
                     # The creation itself is a one-off write to the local capability store.  What is
@@ -2074,6 +2077,7 @@ class CompassEngine:
                     try:
                         parsed = CompassAction.from_dict(payload)
                     except (TypeError, ValueError):
+                        self._plan_save_ineligibility = "invalid_create_action_replay"
                         return False
                 if parsed.type in LEAF_ACTION_TYPES:
                     rec = self.values.get(parsed.id) or {}
@@ -2098,6 +2102,7 @@ class CompassEngine:
                             payload["map_site_key"] = auth.keyed(leaf_site, canonical_auth_state(parsed.auth_state))
                             hosts.add(str(payload["map_site_key"]))
                         except ValueError:
+                            self._plan_save_ineligibility = "invalid_leaf_site"
                             return False
                 if parsed.type not in LEAF_ACTION_TYPES:
                     for value in (trace.host, parsed.site, parsed.host):

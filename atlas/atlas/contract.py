@@ -289,7 +289,14 @@ def observed_side_effects(res: dict | None) -> list[dict]:
             continue
         method_text = str(method).upper()
         if method_text not in _READ_METHODS and request_is_write_for_read_only(req, res.get("final_url")):
-            out.append({"kind": "http_write", "method": method_text, "url": str(url)})
+            effect = {"kind": "http_write", "method": method_text, "url": str(url)}
+            if isinstance(req, dict):
+                for flag in ("sends_slot", "slot", "carries_slot"):
+                    if req.get(flag) is not None:
+                        effect[flag] = req.get(flag)
+            elif isinstance(req, (list, tuple)) and len(req) >= 4 and bool(req[3]):
+                effect["sends_slot"] = True
+            out.append(effect)
     for mutation in res.get("mutations") or []:
         if isinstance(mutation, dict):
             out.append(dict(mutation))
@@ -2153,6 +2160,15 @@ def _raw_request_parts(req: Any) -> tuple[str, str, bool] | None:
 
 
 
+def _request_sends_slot(req: Any) -> bool:
+    """Whether the browser capture marked a request as carrying a task slot value."""
+    if isinstance(req, dict):
+        return bool(req.get("sends_slot") or req.get("slot") or req.get("carries_slot"))
+    if isinstance(req, (list, tuple)) and len(req) >= 4:
+        return bool(req[3])
+    return False
+
+
 def request_kind(req: Any) -> str:
     """Optional audited request class assigned by the browser runtime (never inferred from the URL alone)."""
     if isinstance(req, dict):
@@ -2209,6 +2225,32 @@ def _host_is_or_under(host: str, suffix: str) -> bool:
     return bool(host and suffix) and (host == suffix or host.endswith("." + suffix))
 
 
+_EXACT_TRACKER_ENDPOINTS = {
+    # www. is canonicalized away before lookup; subdomains such as ads./script. are deliberately excluded.
+    "google.com": ("/ccm/collect", "/rmkt/collect/"),
+    "facebook.com": ("/tr", "/tr/"),
+}
+
+
+def _exact_tracker_endpoint(host: str, path: str) -> bool:
+    prefixes = _EXACT_TRACKER_ENDPOINTS.get(host)
+    if not prefixes:
+        return False
+    for prefix in prefixes:
+        if prefix.endswith("/"):
+            if path.startswith(prefix):
+                return True
+        elif path == prefix or path.startswith(prefix + "/"):
+            return True
+    return False
+
+
+def _registrable_domain(host: str) -> str:
+    parts = str(host or "").strip().rstrip(".").casefold().split(".")
+    two_level = {"co.uk", "ac.uk", "org.uk", "gov.uk", "com.au", "co.jp", "co.nz"}
+    return ".".join(parts[-3:]) if ".".join(parts[-2:]) in two_level else ".".join(parts[-2:])
+
+
 def _url_or_site_parts(value: Any):
     text = str(value or "").strip()
     if not text:
@@ -2238,9 +2280,7 @@ def request_is_passive_third_party_tracker(req: Any, page_or_site: Any = None) -
         method, url = req[0], req[1]
     if method is None or url is None or str(method).upper() in _READ_METHODS:
         return False
-    if isinstance(req, dict) and bool(req.get("sends_slot") or req.get("slot") or req.get("carries_slot")):
-        return False
-    if isinstance(req, (list, tuple)) and len(req) >= 4 and bool(req[3]):
+    if _request_sends_slot(req):
         return False
     try:
         target = urlsplit(str(url))
@@ -2249,10 +2289,15 @@ def request_is_passive_third_party_tracker(req: Any, page_or_site: Any = None) -
     if target.scheme not in ("http", "https") or not target.netloc:
         return False
     page = _url_or_site_parts(page_or_site)
-    if page is None or _host_key(target.netloc) == _host_key(page.netloc):
-        return False
     target_host = _host_key(target.netloc)[0]
+    if page is None:
+        return False
+    page_host = _host_key(page.netloc)[0]
+    if _registrable_domain(target_host) == _registrable_domain(page_host):
+        return False
     path = str(target.path or "/").casefold()
+    if _exact_tracker_endpoint(target_host, path):
+        return True
     for suffix, pattern in _PASSIVE_TRACKER_ENDPOINTS:
         if _host_is_or_under(target_host, suffix) and re.search(pattern, path, re.I):
             return True
@@ -2286,6 +2331,12 @@ def _normalised_requests(raw_log: Any) -> list[dict[str, str]]:
         kind = request_kind(req)
         if kind:
             row["kind"] = kind
+        if isinstance(req, dict):
+            for flag in ("sends_slot", "slot", "carries_slot"):
+                if req.get(flag) is not None:
+                    row[flag] = req.get(flag)
+        elif isinstance(req, (list, tuple)) and len(req) >= 4 and bool(req[3]):
+            row["sends_slot"] = True
         out.append(row)
     return out
 
