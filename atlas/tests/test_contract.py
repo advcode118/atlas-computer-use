@@ -203,7 +203,7 @@ def test_observed_side_effects_normalizes_write_requests_and_mutations():
         "mutations": [{"kind": "dom_write", "target": "#cart"}],
     }
     assert observed_side_effects(res) == [
-        {"kind": "http_write", "method": "POST", "url": "https://shop.example/cart"},
+        {"kind": "http_write", "method": "POST", "url": "https://shop.example/cart", "sends_slot": True},
         {"kind": "http_write", "method": "PUT", "url": "https://shop.example/api/item"},
         {"kind": "dom_write", "target": "#cart"},
     ]

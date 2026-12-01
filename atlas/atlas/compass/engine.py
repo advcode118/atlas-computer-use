@@ -12,7 +12,7 @@ from concurrent.futures import (FIRST_COMPLETED, Future, ThreadPoolExecutor, Tim
                                 wait)
 from dataclasses import replace as dataclass_replace
 from typing import Any, Callable
-from urllib.parse import urlparse
+from urllib.parse import parse_qsl, urlparse
 
 from .. import auth, llm, providers, runtime, scriptgen, store
 from ..contract import ExecutionReceipt, StepSpec, output_contract_key, request_is_write_for_read_only
@@ -2075,8 +2075,11 @@ class CompassEngine:
                     else:
                         converted = copy.deepcopy(payload)
                         converted["type"] = "run_step"
-                        converted.pop("params", None)
                         converted.pop("action_id", None)
+                        # Params are not executable run_step inputs; they are the cold target identity
+                        # that replay must re-prove. This marker also preserves create_action's fresh-read
+                        # semantics so replay never collapses two intentional observations into one receipt.
+                        converted["fresh_read_replay"] = True
                     payload = converted
                     try:
                         parsed = CompassAction.from_dict(payload)
@@ -2096,6 +2099,8 @@ class CompassEngine:
                         self._plan_save_ineligibility = "receipt_write_or_audit_unsafe"
                         return False
                     payload["verified_output"] = copy.deepcopy(rec.get("output"))
+                    if payload.get("fresh_read_replay") is True and isinstance(receipt.get("final_url"), str):
+                        payload["verified_final_url"] = receipt.get("final_url")
                     split = actions_api.split_action_id(parsed.action_id or "") if parsed.type == "call_action" else None
                     if split is not None:
                         payload["map_site_key"] = split[0]
@@ -2210,6 +2215,70 @@ class CompassEngine:
             rewritten.append(action)
         return rewritten[:-1], rewritten[-1]
 
+    @staticmethod
+    def _canonical_resolved_url(value: Any) -> str:
+        text = str(value or "").strip()
+        if not text:
+            return ""
+        try:
+            parts = urlparse(text)
+        except ValueError:
+            return text
+        query = sorted(parse_qsl(parts.query, keep_blank_values=True))
+        return _canonical_json([
+            parts.scheme.casefold(), parts.netloc.casefold(), parts.path or "/", query, parts.fragment,
+        ])
+
+    @classmethod
+    def _same_resolved_target_url(cls, expected: Any, actual: Any) -> bool:
+        expected_key = cls._canonical_resolved_url(expected)
+        return bool(expected_key) and expected_key == cls._canonical_resolved_url(actual)
+
+    @staticmethod
+    def _param_value_in_url(value: str, url: Any) -> bool:
+        text = str(url or "").casefold()
+        if not text:
+            return False
+        forms = {str(spelling) for _form, spelling in actions_api._url_form_pairs(value)}
+        forms.add(str(value))
+        return any(spelling.casefold() in text for spelling in forms if spelling)
+
+    def _fresh_read_target_mismatch(self, action: CompassAction, public: dict[str, Any]) -> bool:
+        """Whether a converted create-action leaf landed on a different target from cold replay evidence."""
+        if action.type != "run_step" or action.raw.get("fresh_read_replay") is not True:
+            return False
+        expected_url = action.raw.get("verified_final_url")
+        actual_url = public.get("final_url") if isinstance(public, dict) else None
+        same_url = self._same_resolved_target_url(expected_url, actual_url)
+        try:
+            params = self._resolve_refs(action.params)
+        except Exception:  # noqa: BLE001 - unresolved target identity cannot be proved
+            return True
+        if isinstance(params, dict) and params:
+            unreflected = []
+            expected_text = str(expected_url or "")
+            page_text = ""
+            if isinstance(public, dict):
+                page_text = "\n".join(
+                    str(public.get(key) or "") for key in ("final_title", "page_excerpt", "page_text_excerpt")
+                ).casefold()
+            for name, value in params.items():
+                if value is None or isinstance(value, (bool, dict, list, tuple, set)):
+                    unreflected.append(str(name))
+                    continue
+                text = str(value)
+                if self._param_value_in_url(text, expected_text):
+                    # When the cold resolved URL spelled the target, a different resolved URL must
+                    # spell the same target. Output text alone is too easy for a wrong page to echo.
+                    if not same_url and not self._param_value_in_url(text, actual_url):
+                        unreflected.append(str(name))
+                elif not (self._param_value_reflected(text, public, str(name)) or text.casefold() in page_text):
+                    # A generic unchanged URL (for example a POST-dependent results page) is not
+                    # target identity by itself; the verified page evidence must carry the value.
+                    unreflected.append(str(name))
+            return bool(unreflected)
+        return True
+
     def _replay_action_ok(self, action: CompassAction) -> bool:
         rec = self.values.get(action.id)
         if not isinstance(rec, dict) or rec.get("status") != "ok":
@@ -2251,6 +2320,10 @@ class CompassEngine:
                     raise PlanReplayError(
                         f"replayed read-only leaf {action.id} observed a write side effect or an incomplete request audit",
                         action=action, spec=spec, receipt=public,
+                    )
+                if self._fresh_read_target_mismatch(action, public):
+                    raise PlanReplayError(
+                        f"replayed fresh-read leaf {action.id} resolved to a different target; falling back to planning"
                     )
             for action in ready:
                 if not self._replay_action_ok(action):
@@ -3396,6 +3469,10 @@ class CompassEngine:
             self._postprocess_leaf(action, spec, None, f"{type(e).__name__}: {str(e)[:240]}",
                                    time.perf_counter() - t0, tracker=tracker, call_exception=e)
 
+    @staticmethod
+    def _bypasses_read_dedupe(action: CompassAction) -> bool:
+        return action.type == "create_action" or action.raw.get("fresh_read_replay") is True
+
     def _admit_run(self, action: CompassAction, spec: StepSpec, tracker: BudgetTracker) -> bool:
         """The one admission gate every leaf passes before it is submitted, sequential or parallel.
 
@@ -3443,7 +3520,7 @@ class CompassEngine:
             self._record_simple_trace(action, "blocked_policy", error=scope_error, host=spec.site)
             return False
 
-        read_key = self._read_dedupe_key(spec) if action.type != "create_action" else None
+        read_key = self._read_dedupe_key(spec) if not self._bypasses_read_dedupe(action) else None
         if read_key:
             cached = self._read_receipt_cache.get(read_key)
             if cached is not None:
@@ -3554,7 +3631,8 @@ class CompassEngine:
         ``target_identity`` are accepted as detail-carrying spellings of the same leaf assertion.
         An explicit false/empty entry is negative evidence, not an invitation to fall back.
         """
-        evidence = receipt.evidence if isinstance(receipt.evidence, dict) else {}
+        raw_evidence = receipt.get("evidence") if isinstance(receipt, dict) else receipt.evidence
+        evidence = raw_evidence if isinstance(raw_evidence, dict) else {}
         present = [key for key in ("identity_bound", "target_evidence", "target_identity") if key in evidence]
         if not present:
             return None
@@ -3615,11 +3693,13 @@ class CompassEngine:
             return evidence_verdict
         forms = {str(spelling) for _form, spelling in actions_api._url_form_pairs(value)}
         forms.add(str(value))
-        url = (receipt.final_url or "").casefold()
+        final_url = receipt.get("final_url") if isinstance(receipt, dict) else receipt.final_url
+        output = receipt.get("output") if isinstance(receipt, dict) else receipt.output
+        url = (final_url or "").casefold()
         try:
-            output_text = json.dumps(receipt.output, ensure_ascii=False, sort_keys=True, default=str).casefold()
+            output_text = json.dumps(output, ensure_ascii=False, sort_keys=True, default=str).casefold()
         except (TypeError, ValueError):
-            output_text = str(receipt.output).casefold()
+            output_text = str(output).casefold()
         return any(spelling.casefold() in url or spelling.casefold() in output_text for spelling in forms if spelling)
 
     def _invalidate_unreflected_call_action_params(self, action: CompassAction, receipt: ExecutionReceipt) -> None:
@@ -3762,7 +3842,7 @@ class CompassEngine:
             # @<create>.action rather than anywhere under @<create>.output.
             self.values[action.id]["action"] = create_metadata
 
-        read_key = self._read_dedupe_key(spec) if action.type != "create_action" else None
+        read_key = self._read_dedupe_key(spec) if not self._bypasses_read_dedupe(action) else None
         if read_key:
             if grounded:
                 self._read_receipt_cache[read_key] = {
