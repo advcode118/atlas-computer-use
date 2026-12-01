@@ -116,7 +116,8 @@ class World:
         time.sleep(0.05)
         ans = self.pages.get(title, "")
         return {"answer": ans or None, "final_url": "https://books.toscrape.com/catalogue/x/index.html",
-                "final_text": f"{title} {ans} In stock", "error": None if ans else "not found", "run_s": 0.05}
+                "final_text": f"{title} {ans} In stock", "error": None if ans else "not found", "run_s": 0.05,
+                "requests": []}
 
     def seed(self, shapes=SHAPES):
         for s in shapes:  # the script files only need to exist; the fake browser never reads them
@@ -188,7 +189,8 @@ def test_spec_run_is_thrown_away_when_the_matcher_disagrees(world, monkeypatch):
     got = sg.solve_script(world.task("What does the book 'Tipping the Velvet' cost, now that 'Sharp Objects' is sold out?"), "fake",
                           reuse=True)
     assert got["answer"] == "£53.74" and got["spec"]["run_used"] is False
-    assert [t for _, t in world.runs] == ["Sharp Objects", "Tipping the Velvet"]
+    # the discarded guess either ran first or was cancelled before it started; the matcher's value runs last
+    assert [t for _, t in world.runs] in (["Sharp Objects", "Tipping the Velvet"], ["Tipping the Velvet"])
 
 
 def test_spec_run_wasted_when_matcher_misses_then_write(world, monkeypatch):
@@ -307,16 +309,27 @@ def test_claude_cli_error_envelope_raises(monkeypatch, tmp_path):
     import shutil
     monkeypatch.setattr(shutil, "which", lambda name: "/usr/bin/claude")
 
-    monkeypatch.setattr(llm, "_auth_ok", [{"authMethod": "oauth_token"}])
+    monkeypatch.setattr(llm, "_auth_ok", [{"authMethod": "oauth_token", "_checked_epoch": llm.time.time()}])
 
-    def fake(result, status):
+    def install_popen(result, status):
         env = {"type": "result", "result": result, "is_error": True, "api_error_status": status, "total_cost_usd": 0}
-        return lambda *a, **k: subprocess.CompletedProcess(a, 0, stdout=json.dumps(env), stderr="")
 
-    monkeypatch.setattr(subprocess, "run", fake("You've hit your 5-hour limit", 429))
+        class ErrorPopen:
+            def __init__(self, cmd, **kw):
+                self.returncode = 0
+
+            def communicate(self, input=None, timeout=None):
+                return json.dumps(env), ""
+
+            def kill(self):
+                pass
+
+        monkeypatch.setattr(subprocess, "Popen", ErrorPopen)
+
+    install_popen("You've hit your 5-hour limit", 429)
     with pytest.raises(llm.BudgetExceeded):
         llm.claude_call("claude-sonnet", "sys", "hi")
-    monkeypatch.setattr(subprocess, "run", fake("invalid x-api-key", 401))
+    install_popen("invalid x-api-key", 401)
     with pytest.raises(RuntimeError):
         llm.claude_call("claude-sonnet", "sys", "hi")
 
@@ -342,6 +355,20 @@ def _cli(monkeypatch, tmp_path, stream, auth=None):
         out = json.dumps(auth) if cmd[1:3] == ["auth", "status"] else "\n".join(json.dumps(e) for e in stream)
         return subprocess.CompletedProcess(cmd, 0, stdout=out, stderr="")
     monkeypatch.setattr(subprocess, "run", run)
+
+    class CliPopen:
+        def __init__(self, cmd, **kw):
+            self.cmd = cmd
+            self.returncode = 0
+            seen.append((cmd, kw.get("env")))
+
+        def communicate(self, input=None, timeout=None):
+            return "\n".join(json.dumps(e) for e in stream), ""
+
+        def kill(self):
+            self.returncode = -9
+
+    monkeypatch.setattr(subprocess, "Popen", CliPopen)
     return llm, seen
 
 
@@ -403,12 +430,16 @@ def test_claude_call_caps_and_utilization_stop(monkeypatch, tmp_path):
 
 
 def test_claude_call_fails_closed_without_api_key_source(monkeypatch, tmp_path):
+    import json
+
     import pytest
     for init in ({k: v for k, v in STREAM[0].items() if k != "apiKeySource"}, {**STREAM[0], "apiKeySource": None}):
         llm, _ = _cli(monkeypatch, tmp_path, [init, STREAM[2]])
         with pytest.raises(llm.NotSubscription):
             llm.claude_call("claude-sonnet", "sys", "hi")
-        assert not (tmp_path / "led.json").exists()  # nothing recorded as a subscription call
+        led = json.loads((tmp_path / "led.json").read_text())  # no subscription call is settled
+        assert led.get("usd", 0.0) == 0.0 and led.get("calls", 0) == 0 and not led.get("log")
+        assert all(r.get("status") == "unreconciled" for r in led.get("reservations", {}).values())
     llm, _ = _cli(monkeypatch, tmp_path, [STREAM[2]])  # no init event at all
     with pytest.raises(llm.NotSubscription):
         llm.claude_call("claude-sonnet", "sys", "hi")
@@ -451,3 +482,61 @@ def test_claude_ledger_atomic_and_fails_closed_when_unreadable(monkeypatch, tmp_
     llm.CLAUDE_LEDGER.write_text('{"usd": 0.0, "ca')  # torn / corrupt file
     with pytest.raises(llm.BudgetExceeded):
         llm.claude_call("claude-sonnet", "sys", "hi")
+
+
+def test_claude_call_process_init_failure_retries_once_and_releases_nothing_extra(monkeypatch, tmp_path):
+    import json
+    import subprocess
+
+    llm, _seen = _cli(monkeypatch, tmp_path, STREAM)
+    monkeypatch.setattr(llm.time, "sleep", lambda _s: None)
+    calls = []
+
+    class FlakyPopen:
+        def __init__(self, cmd, **kw):
+            calls.append(cmd)
+            self.returncode = 3221225794 if len(calls) == 1 else 0
+
+        def communicate(self, input=None, timeout=None):
+            if self.returncode:
+                return "", ""
+            return "\n".join(json.dumps(e) for e in STREAM), ""
+
+        def kill(self):
+            pass
+
+    monkeypatch.setattr(subprocess, "Popen", FlakyPopen)
+    out = llm.claude_call("claude-sonnet", "sys", "hi", timeout=30)
+    assert out["json"] == {"a": 1}
+    assert len(calls) == 2
+    ledger = json.loads(llm.CLAUDE_LEDGER.read_text())
+    assert len(ledger["log"]) == 1 and not ledger.get("unreconciled")
+
+
+def test_claude_call_process_init_failure_exhausted_is_infra_and_unreserved(monkeypatch, tmp_path):
+    import json
+    import subprocess
+
+    import pytest
+
+    llm, _seen = _cli(monkeypatch, tmp_path, STREAM)
+    monkeypatch.setattr(llm.time, "sleep", lambda _s: None)
+    calls = []
+
+    class FailingPopen:
+        def __init__(self, cmd, **kw):
+            calls.append(cmd)
+            self.returncode = 3221225794
+
+        def communicate(self, input=None, timeout=None):
+            return "", ""
+
+        def kill(self):
+            pass
+
+    monkeypatch.setattr(subprocess, "Popen", FailingPopen)
+    with pytest.raises(llm.ProviderUnavailable) as exc:
+        llm.claude_call("claude-sonnet", "sys", "hi", timeout=30)
+    assert len(calls) == 2
+    assert exc.value.attempts == 0 and exc.value.usd_reserved == 0.0
+    assert not llm.CLAUDE_LEDGER.exists() or not json.loads(llm.CLAUDE_LEDGER.read_text()).get("reservations")

@@ -203,7 +203,7 @@ def test_observed_side_effects_normalizes_write_requests_and_mutations():
         "mutations": [{"kind": "dom_write", "target": "#cart"}],
     }
     assert observed_side_effects(res) == [
-        {"kind": "http_write", "method": "POST", "url": "https://shop.example/cart"},
+        {"kind": "http_write", "method": "POST", "url": "https://shop.example/cart", "sends_slot": True},
         {"kind": "http_write", "method": "PUT", "url": "https://shop.example/api/item"},
         {"kind": "dom_write", "target": "#cart"},
     ]
@@ -504,7 +504,11 @@ def test_receipt_from_solve_populates_verified_output_and_run_metadata():
     assert receipt.side_effects == [
         {"kind": "http_write", "method": "POST", "url": "https://shop.example/cart"}]
     assert receipt.evidence["downloads"] == [{"filename": "spec.pdf"}]
-    assert receipt.evidence["evidence"] == [{"label": "title", "quote": "Alpha Widget"}]
+    assert receipt.evidence["evidence"] == [
+        {"label": "title", "quote": "Alpha Widget"},
+        {"label": "page excerpt", "quote": "Alpha Widget", "value": None,
+         "url": "https://shop.example/items/alpha"},
+    ]
     assert receipt.evidence["computation"] == {"op": "count", "computed_value": 1}
     assert receipt.reuse_tier == "shape"
     assert receipt.llm_calls == 1.5

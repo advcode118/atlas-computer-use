@@ -91,6 +91,32 @@ def test_ensure_map_passes_fast_options_and_marks_an_active_fast_map(isolated, m
     assert saved["max_pages"] == 60 and "crawl_budget_s" not in saved
 
 
+def test_force_remaps_an_active_site_and_reuses_it_without_force(isolated, monkeypatch):
+    monkeypatch.setattr(store, "reindex", lambda *a: None)
+    calls = []
+
+    def fake_map_site(site, **kwargs):
+        calls.append(site)
+        return _activate_empty_map(site)
+
+    monkeypatch.setattr(mapper, "map_site", fake_map_site)
+    first, first_info = automap.ensure_map("force-refresh.test", "https://force-refresh.test/", log=QUIET)
+    assert first and first_info["mapped"]
+    first_version = first["version"]
+    assert calls == ["force-refresh.test"]
+
+    reused, reused_info = automap.ensure_map("force-refresh.test", "https://force-refresh.test/", log=QUIET)
+    assert reused and reused["version"] == first_version
+    assert calls == ["force-refresh.test"]
+
+    refreshed, info = automap.ensure_map("force-refresh.test", "https://force-refresh.test/", log=QUIET, force=True)
+    assert refreshed and refreshed["version"] > first_version
+    assert calls == ["force-refresh.test", "force-refresh.test"]
+    assert info["forced"] is True
+    assert info["previous_map_version"] == first_version
+    assert info["new_active_map"] is True
+
+
 def test_ensure_map_drops_fast_kwargs_for_a_legacy_fixed_signature_map_site(isolated, monkeypatch):
     monkeypatch.setenv("ATLAS_AUTOMAP_FAST", "1")
     calls = []

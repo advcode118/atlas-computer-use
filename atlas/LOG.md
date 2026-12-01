@@ -593,3 +593,21 @@ Rerun 26 Nov after merging main (#118–#127: page read 8,000 → 200,000 chars,
 navigation), same command and 76 shots: exec mean 3.02 → 2.57 s, median 1.47 → 1.46, p90 3.61 → 3.87, sum
 458.6 → 391.0 s (152 runs per config); 2 pairs hit a 30 s wait in `before`; 152/152 same answer and same
 success/fail. Both configs got slower than on 22 Nov (bigger page read, site speed); the gap held (−67.6 s).
+
+## 30 Nov — triager harness (development-set results)
+
+**BUILT: `atlas/atlas/triager/`.** A multi-step goal planner over verified Atlas leaf steps. It covers:
+- plan → execute → replan, with AST-restricted grounded compute
+- `call_action` / `create_action` over stored verified actions
+- goal-level verified plan replay
+- approval gates and single-shot writes
+- crash recovery
+- subscription-first providers (Claude/Devin/OpenAI)
+
+Locked 18-task dev eval `atlas/eval/triager/` (sha-pinned grader). Best full run, v5 at 2e19107 with the Opus planner and Sol leaf: cold 15/18, warm 16/18, 0 false accepts, median wall 101 s cold / 46 s warm. Fixes for the v5 misses (L4, M3 warm) were verified live at 3fef8a0. Details and caveats are in `docs/TRIAGER_RESULTS.md`.
+
+**LESSON:** fourteen reviewer rounds of fail-closed hardening repeatedly broke recall on tasks outside the compare slice. Every fix round now needs offline recall tests plus a live small-task smoke check.
+
+## 1 Dec — Compass rename
+
+The triager is now called Compass; the rename is terminology-only and does not change behaviour.

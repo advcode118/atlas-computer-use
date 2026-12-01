@@ -652,7 +652,10 @@ def seed_library(work: Path, server: FixtureServer, fake: FakeModel) -> dict:
         if vj.get("verdict") != "pass":
             raise AssertionError(f"baseline {shape} failed fixture verification: {vj}")
         sg.apply_quote(res, vj)
-        sig = {**sg.answer_sig(res["answer"]), "fix": sg.answer_fix(res["answer"], res["answer"])}
+        # Same donor final URL a production verified save records (scriptgen sets sig["_final_url"]): target identity
+        # binds slots only to the URL positions the donor URL carried them in.
+        sig = {**sg.answer_sig(res["answer"]), "fix": sg.answer_fix(res["answer"], res["answer"]),
+               "_final_url": res.get("final_url") or ""}
         template = sg.final_template(active, res.get("final_url"))
         fingerprint = drift.entry_fingerprint(sg._code_of(str(path)), server.base())
         key = store.save_shape(host, SHAPE_TEXT[shape], template, params, str(path), sig, task_text,

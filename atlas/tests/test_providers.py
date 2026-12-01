@@ -1,0 +1,1130 @@
+import json
+import os
+import subprocess
+import sys
+import time
+from pathlib import Path
+
+import pytest
+
+from atlas import llm, providers
+
+
+def test_parse_model_spec_aliases():
+    assert providers.parse_model_spec("opus") == providers.ModelSpec("claude", "claude-opus-5-5")
+    assert providers.parse_model_spec("sonnet") == providers.ModelSpec("claude", "claude-sonnet-5-5")
+    assert providers.parse_model_spec("swe-2.1") == providers.ModelSpec("devin", "swe-2-1-xhigh")
+    assert providers.parse_model_spec("neon") == providers.ModelSpec("antigravity", "gemini-4-neon")
+    assert providers.parse_model_spec("hydrogen") == providers.ModelSpec("antigravity", "gemini-4-hydrogen")
+    assert providers.parse_model_spec("sol") == providers.ModelSpec("openai", "gpt-6.1-sol", "medium")
+    assert providers.parse_model_spec("luna") == providers.ModelSpec("openai", "gpt-6-luna", "medium")
+
+
+def test_parse_model_spec_provider_and_effort():
+    assert providers.parse_model_spec("openai:gpt-6.1-sol@high") == providers.ModelSpec(
+        "openai", "gpt-6.1-sol", "high")
+    assert providers.parse_model_spec("claude:claude-opus-5-5") == providers.ModelSpec(
+        "claude", "claude-opus-5-5")
+    assert providers.parse_model_spec("swe-2-1-medium") == providers.ModelSpec("devin", "swe-2-1-medium")
+    assert providers.parse_model_spec("devin:swe-2-1@high") == providers.ModelSpec("devin", "swe-2-1", "high")
+    assert providers.parse_model_spec("sol@high").effort == "high"
+
+
+@pytest.mark.parametrize("bad", [
+    "devin:gpt-6.1-sol", "devin:claude-opus-5-5", "devin:swe-2-1-medium-lightning",
+    "devin:swe-2-1-xhigh-lightning", "devin:swe-2-1-medium@ultrafast", "devin:swe-2-1-low", "devin:swe-2-1",
+])
+def test_devin_hard_rule_rejects_non_swe21_and_ultrafast(bad):
+    with pytest.raises(ValueError):
+        providers.parse_model_spec(bad)
+
+
+def test_json_extraction_object_array_fences_and_prose():
+    assert providers._extract_json('prelude ```json\n{"ok": true, "x": [1]}\n``` post') == {"ok": True, "x": [1]}
+    assert providers._extract_json('answer is [{"a": 1}, {"b": 2}] exactly') == [{"a": 1}, {"b": 2}]
+    assert providers._extract_json('plain {"outer": {"brace": "in string"} } tail') == {
+        "outer": {"brace": "in string"}}
+    assert providers._extract_json("no json here") is None
+
+
+def test_openai_goes_through_atlas_llm_with_timeout(monkeypatch):
+    calls = []
+
+    def fake_call(model, system, user, **kw):
+        calls.append((model, system, user, kw))
+        return {"text": '{"ok": true}', "json": {"ok": True}, "usd": 0.001, "latency_s": 0.25,
+                "usage": {"input_tokens": 10, "output_tokens": 2,
+                          "input_tokens_details": {"cached_tokens": 3}}}
+
+    schema = {"type": "object", "properties": {"ok": {"type": "boolean"}}}
+    monkeypatch.setattr(llm, "call", fake_call)
+    r = providers.complete("sol", "system", "user", json_schema=schema, timeout_s=7)
+    assert r.provider == "openai" and r.billing_mode == "api" and r.model == "gpt-6.1-sol"
+    assert r.json == {"ok": True}
+    assert r.usd == 0.001 and r.tokens == {"input": 10, "output": 2, "cached": 3, "total": 12}
+    assert calls[0][3]["effort"] == "medium" and calls[0][3]["json_schema"] is schema
+    assert calls[0][3]["timeout"] == 7
+
+
+class _FakeProcess:
+    stdout = ""
+    stderr = ""
+    returncode = 0
+
+    def __init__(self, argv, **kwargs):
+        self.argv = argv
+        self.kwargs = kwargs
+        self.pid = 4321
+        self.killed = False
+        self.input = None
+        self.timeout = None
+
+    def communicate(self, input=None, timeout=None):
+        self.input = input
+        self.timeout = timeout
+        return self.stdout, self.stderr
+
+    def kill(self):
+        self.killed = True
+
+
+def _isolate_llm(monkeypatch, tmp_path):
+    monkeypatch.setattr(llm, "LEDGER", tmp_path / "openai-ledger.json")
+    monkeypatch.setattr(llm, "CLAUDE_LEDGER", tmp_path / "claude-ledger.json")
+    monkeypatch.setattr(llm, "CLAUDE_CAP_USD", 100.0)
+    monkeypatch.setattr(llm, "CLAUDE_MAX_CALLS", 0)
+    monkeypatch.setattr(llm, "_auth_ok", [])
+    monkeypatch.setattr(llm, "_overhead", {"s": 0.0})
+
+
+def _claude_stream(result='{"ok": true}', key_source="none"):
+    return "\n".join(json.dumps(e) for e in [
+        {"type": "system", "subtype": "init", "apiKeySource": key_source, "model": "claude-opus-5-5"},
+        {"type": "rate_limit_event", "rate_limit_info": {"unifiedWindows": {
+            "five_hour": {"utilization": 0.2}, "seven_day": {"utilization": 0.4}}}},
+        {"type": "result", "is_error": False, "result": result, "total_cost_usd": 0.0125,
+         "usage": {"input_tokens": 20, "output_tokens": 4, "cache_read_input_tokens": 5},
+         "duration_ms": 900, "duration_api_ms": 800, "modelUsage": {"claude-opus-5-5": {}}},
+    ]) + "\n"
+
+
+def test_claude_stream_json_subscription_verification_and_tmp_cwd(monkeypatch, tmp_path):
+    _isolate_llm(monkeypatch, tmp_path)
+    monkeypatch.setattr(providers.shutil, "which", lambda name: f"/fake/{name}")
+    monkeypatch.setenv("ANTHROPIC_API_KEY", "secret")
+    runs = []
+
+    class ClaudeProcess(_FakeProcess):
+        def communicate(self, input=None, timeout=None):
+            super().communicate(input, timeout)
+            runs.append((self.argv, self.kwargs, input, timeout, Path(self.kwargs["cwd"]).iterdir()))
+            if self.argv[1:] == ["auth", "status"]:
+                return json.dumps({"loggedIn": True, "authMethod": "claude.ai", "apiProvider": "firstParty"}), ""
+            return _claude_stream(), ""
+
+    monkeypatch.setattr(providers.subprocess, "Popen", ClaudeProcess)
+    schema = {"type": "object", "properties": {"ok": {"type": "boolean"}}}
+    r = providers.complete("opus", "system text", "user text", json_schema=schema, timeout_s=7)
+
+    assert r.provider == "claude" and r.billing_mode == "subscription" and r.model == "claude-opus-5-5"
+    assert r.json == {"ok": True} and r.usd == 0.0125
+    assert r.tokens == {"input": 20, "output": 4, "cached": 5, "total": 29}
+    cli_calls = [x for x in runs if x[0][1:] != ["auth", "status"]]
+    assert len(cli_calls) == 1
+    argv, kwargs, prompt, timeout, _ = cli_calls[0]
+    assert argv[argv.index("--output-format") + 1] == "stream-json"
+    assert "--verbose" in argv and argv[argv.index("--tools") + 1] == ""
+    assert kwargs["cwd"] != str(Path.home()) and "computeruseoptimisation" not in kwargs["cwd"]
+    assert "ANTHROPIC_API_KEY" not in kwargs["env"] and 0 < timeout <= 7
+    log = json.loads((tmp_path / "claude-ledger.json").read_text())["log"][0]
+    assert log["api_key_source"] == "none"
+    assert log["utilization"] == {"five_hour": 0.2, "seven_day": 0.4}
+
+
+def test_claude_fails_closed_when_response_does_not_verify_subscription(monkeypatch, tmp_path):
+    _isolate_llm(monkeypatch, tmp_path)
+    monkeypatch.setattr(providers.shutil, "which", lambda name: f"/fake/{name}")
+
+    class ClaudeProcess(_FakeProcess):
+        def communicate(self, input=None, timeout=None):
+            if self.argv[1:] == ["auth", "status"]:
+                return json.dumps({"loggedIn": True, "authMethod": "claude.ai", "apiProvider": "firstParty"}), ""
+            return _claude_stream(key_source="ANTHROPIC_API_KEY"), ""
+
+    monkeypatch.setattr(providers.subprocess, "Popen", ClaudeProcess)
+    with pytest.raises(providers.ProviderUnavailable, match="subscription billing"):
+        providers.complete("opus", "system", "user")
+    ledger = json.loads((tmp_path / "claude-ledger.json").read_text())
+    assert ledger["usd"] == 0.0 and ledger["calls"] == 0
+    assert [r["status"] for r in ledger["reservations"].values()] == ["unreconciled"]
+
+
+def test_devin_cli_isolation_atif_and_unverified_billing(monkeypatch):
+    monkeypatch.setattr(providers.shutil, "which", lambda name: f"/fake/{name}")
+    monkeypatch.setenv("OPENAI_API_KEY", "secret")
+    monkeypatch.setenv("GEMINI_API_KEY", "secret")
+    made = []
+
+    class DevinProcess(_FakeProcess):
+        def communicate(self, input=None, timeout=None):
+            super().communicate(input, timeout)
+            export_path = Path(self.argv[self.argv.index("--export") + 1])
+            export_path.write_text(json.dumps({
+                "schema_version": "ATIF-v1.7",
+                "steps": [{"step_id": 1, "source": "user", "message": "prompt"},
+                          {"step_id": 2, "source": "agent", "message": 'done\n```json\n{"ok": true}\n```',
+                           "tool_calls": []}],
+                "final_metrics": {"total_prompt_tokens": 100, "total_completion_tokens": 5,
+                                  "total_cached_tokens": 60, "total_steps": 2},
+            }), encoding="utf-8")
+            self.prompt_text = Path(self.argv[self.argv.index("--prompt-file") + 1]).read_text(encoding="utf-8")
+            self.config = json.loads(Path(self.argv[self.argv.index("--config") + 1]).read_text(encoding="utf-8"))
+            return '{"ok": false, "note": "stdout is not audited"}', ""
+
+    def popen(argv, **kwargs):
+        proc = DevinProcess(argv, **kwargs)
+        made.append(proc)
+        return proc
+
+    monkeypatch.setattr(providers.subprocess, "Popen", popen)
+    schema = {"type": "object", "properties": {"ok": {"type": "boolean"}}}
+    r = providers.complete("devin:swe-2-1-medium", "system text", "user text", json_schema=schema, timeout_s=9)
+
+    assert r.provider == "devin" and r.billing_mode == "subscription_unverified" and r.model == "swe-2-1-medium"
+    assert r.json == {"ok": True} and r.usd is None  # unverified billing is unknown cost, never zero
+    assert r.tokens == {"input": 100, "output": 5, "cached": 60, "total": 105}
+    proc = made[0]
+    argv = proc.argv
+    assert argv[argv.index("--model") + 1] == "swe-2-1-medium"
+    assert argv[argv.index("--process-model") + 1] == "in-process"
+    assert argv[argv.index("--permission-mode") + 1] == "auto"
+    assert argv[argv.index("--respect-workspace-trust") + 1] == "false"
+    assert Path(proc.kwargs["cwd"]).name == "empty-cwd"
+    assert "OPENAI_API_KEY" not in proc.kwargs["env"] and "GEMINI_API_KEY" not in proc.kwargs["env"]
+    assert "read" in proc.config["disabled_tools"] and "exec" in proc.config["disabled_tools"]
+    assert "mcp__*" in proc.config["permissions"]["deny"]
+    assert "Read(/**)" in proc.config["permissions"]["deny"]
+    assert proc.config["subagents_enabled"] is False
+    assert proc.config["read_config_from"]["cloud"] is False
+    assert proc.config["auto_update"] is False and proc.config["otel"]["enabled"] is False
+    assert proc.prompt_text.startswith("/ask SYSTEM INSTRUCTIONS\nsystem text")
+    assert r.attempts == 1 and r.raw["process_model"] == "in-process" and r.raw["ask_mode"] is True
+
+
+def test_devin_atif_tool_call_fails_closed(monkeypatch):
+    monkeypatch.setattr(providers.shutil, "which", lambda name: f"/fake/{name}")
+
+    class DevinProcess(_FakeProcess):
+        def communicate(self, input=None, timeout=None):
+            export_path = Path(self.argv[self.argv.index("--export") + 1])
+            export_path.write_text(json.dumps({
+                "schema_version": "ATIF-v1.7",
+                "steps": [
+                    {"step_id": 1, "source": "user", "message": "prompt"},
+                    {"step_id": 2, "source": "agent", "message": "reading",
+                     "tool_calls": [{"tool_call_id": "c1", "function_name": "read",
+                                     "arguments": {"file_path": "atlas/eval/answers.json"}}]},
+                    {"step_id": 3, "source": "agent", "observation": {"results": [
+                        {"source_call_id": "c1", "content": "secret"}]}},
+                ],
+            }), encoding="utf-8")
+            return '{"ok": true}', ""
+
+    monkeypatch.setattr(providers.subprocess, "Popen", lambda argv, **kwargs: DevinProcess(argv, **kwargs))
+    with pytest.raises(providers.ToolUseDetected, match="read"):
+        providers.complete("devin:swe-2-1-medium", "system", "user")
+
+
+def test_devin_missing_atif_fails_closed(monkeypatch):
+    monkeypatch.setattr(providers.shutil, "which", lambda name: f"/fake/{name}")
+    monkeypatch.setattr(providers.subprocess, "Popen", lambda argv, **kwargs: _FakeProcess(argv, **kwargs))
+    with pytest.raises(providers.ToolUseDetected, match="cannot prove no tool use"):
+        providers.complete("devin:swe-2-1-medium", "system", "user")
+
+
+def _agy_stream(result_obj, *, permission="strict", extra_init=None, extra_events=(), answer_steps=None):
+    init = {"model": "gemini-4-neon-high", "permission_mode": permission}
+    if extra_init:
+        init.update(extra_init)
+    if answer_steps is None:
+        response = result_obj.get("response") or ""
+        answer_steps = [{"event": "step_update", "step_update": {
+            "step_index": 1, "state": "DONE", "step_type": "agent_response", "text_delta": response}}] if response else []
+    events = [{"event": "init", "init": init},
+              {"event": "step_update", "step_update": {"step_index": 0, "state": "DONE", "step_type": "user_input"}},
+              *extra_events, *answer_steps, {"event": "result", "result": result_obj}]
+    return "\n".join(json.dumps(e) for e in events) + "\n"
+
+
+def test_antigravity_stream_json_isolation_and_unverified_billing(monkeypatch):
+    monkeypatch.setattr(providers.shutil, "which", lambda name: f"/fake/{name}")
+    monkeypatch.setenv("GOOGLE_API_KEY", "secret")
+    monkeypatch.setenv("GOOGLE_APPLICATION_CREDENTIALS", "secret")
+    made = []
+
+    class AgyProcess(_FakeProcess):
+        def communicate(self, input=None, timeout=None):
+            super().communicate(input, timeout)
+            result = {"status": "SUCCESS", "response": "answer ```json\n{\"ok\": true}\n```",
+                      "duration_seconds": 0.5,
+                      "usage": {"input_tokens": 11, "output_tokens": 3, "cache_read_tokens": 4,
+                                "thinking_tokens": 2, "total_tokens": 20}}
+            return _agy_stream(result), ""
+
+    def popen(argv, **kwargs):
+        proc = AgyProcess(argv, **kwargs)
+        made.append(proc)
+        return proc
+
+    monkeypatch.setattr(providers.subprocess, "Popen", popen)
+    schema = {"type": "object", "properties": {"ok": {"type": "boolean"}}}
+    r = providers.complete("neon@high", "system text", "user text", json_schema=schema, timeout_s=8)
+
+    assert r.provider == "antigravity" and r.billing_mode == "subscription_unverified"
+    assert r.model == "gemini-4-neon-high" and r.json == {"ok": True} and r.usd is None
+    assert r.tokens == {"input": 11, "output": 3, "cached": 4, "thinking": 2, "total": 20}
+    proc = made[0]
+    argv = proc.argv
+    assert argv[-1] == "-p=" and "--sandbox" in argv
+    assert argv[argv.index("--model") + 1] == "gemini-4-neon-high"
+    assert argv[argv.index("--print-timeout") + 1] == "8s"
+    settings = json.loads(argv[argv.index("--settings") + 1])
+    assert settings["toolPermission"] == "strict" and settings["allowNonWorkspaceAccess"] is False
+    assert settings["useG1Credits"] is False and settings["modelProvider"] == ""
+    assert {"read_file(*)", "write_file(*)", "command(*)", "mcp(*)"}.issubset(set(settings["permissions"]["deny"]))
+    assert Path(proc.kwargs["cwd"]).name == "empty-cwd"
+    assert "GOOGLE_API_KEY" not in proc.kwargs["env"] and "GOOGLE_APPLICATION_CREDENTIALS" not in proc.kwargs["env"]
+    wire = json.loads(proc.input)
+    text = wire["message"]["content"][0]["text"]
+    assert "system text" in text and "user text" in text and "Schema:" in text
+
+
+def test_antigravity_tool_step_fails_closed(monkeypatch):
+    monkeypatch.setattr(providers.shutil, "which", lambda name: f"/fake/{name}")
+    result = {"status": "SUCCESS", "response": '{"ok": true}'}
+    tool_step = {"event": "step_update", "step_update": {"step_index": 1, "state": "DONE", "step_type": "tool",
+                 "tool_name": "view_file", "tool_info": {"name": "view_file", "parameters": {"path": "answers.json"}}}}
+
+    class AgyProcess(_FakeProcess):
+        def communicate(self, input=None, timeout=None):
+            return _agy_stream(result, extra_events=[tool_step]), ""
+
+    monkeypatch.setattr(providers.subprocess, "Popen", lambda argv, **kwargs: AgyProcess(argv, **kwargs))
+    with pytest.raises(providers.ToolUseDetected, match="view_file"):
+        providers.complete("neon", "system", "user")
+
+
+def test_antigravity_api_key_identity_fails_closed(monkeypatch):
+    monkeypatch.setattr(providers.shutil, "which", lambda name: f"/fake/{name}")
+    result = {"status": "SUCCESS", "response": '{"ok": true}'}
+
+    class AgyProcess(_FakeProcess):
+        def communicate(self, input=None, timeout=None):
+            return _agy_stream(result, extra_init={"auth_method": "gemini-api-key"}), ""
+
+    monkeypatch.setattr(providers.subprocess, "Popen", lambda argv, **kwargs: AgyProcess(argv, **kwargs))
+    with pytest.raises(providers.ProviderUnavailable, match="subscription billing"):
+        providers.complete("neon", "system", "user")
+
+
+def test_antigravity_non_strict_stream_fails_closed(monkeypatch):
+    monkeypatch.setattr(providers.shutil, "which", lambda name: f"/fake/{name}")
+    result = {"status": "SUCCESS", "response": '{"ok": true}'}
+
+    class AgyProcess(_FakeProcess):
+        def communicate(self, input=None, timeout=None):
+            return _agy_stream(result, permission="request-review"), ""
+
+    monkeypatch.setattr(providers.subprocess, "Popen", lambda argv, **kwargs: AgyProcess(argv, **kwargs))
+    with pytest.raises(providers.ProviderUnavailable, match="strict permissions"):
+        providers.complete("neon", "system", "user")
+
+
+def test_antigravity_rate_limit_is_provider_unavailable(monkeypatch):
+    monkeypatch.setattr(providers.shutil, "which", lambda name: f"/fake/{name}")
+
+    class RateLimited(_FakeProcess):
+        def communicate(self, input=None, timeout=None):
+            result = {"status": "ERROR", "response": "", "error": "rate limited: too many requests"}
+            return _agy_stream(result), ""
+
+    monkeypatch.setattr(providers.subprocess, "Popen", lambda argv, **kwargs: RateLimited(argv, **kwargs))
+    with pytest.raises(providers.ProviderUnavailable, match="rate limited"):
+        providers.complete("neon", "system", "user")
+
+
+def test_timeout_kills_process_and_raises_unavailable(monkeypatch):
+    monkeypatch.setattr(providers.shutil, "which", lambda name: f"/fake/{name}")
+    made = []
+
+    class TimeoutProcess(_FakeProcess):
+        def communicate(self, input=None, timeout=None):
+            raise subprocess.TimeoutExpired(self.argv, timeout)
+
+    def popen(argv, **kwargs):
+        proc = TimeoutProcess(argv, **kwargs)
+        made.append(proc)
+        return proc
+
+    monkeypatch.setattr(providers.subprocess, "Popen", popen)
+    monkeypatch.setattr(providers, "_kill_process_tree", lambda proc: proc.kill())
+    with pytest.raises(providers.ProviderUnavailable, match="timed out"):
+        providers.complete("devin:swe-2-1-medium", "system", "user", timeout_s=0.01)
+    assert made[0].killed
+
+
+def _ok_devin_export():
+    return {"schema_version": "ATIF-v1.7", "steps": [
+        {"step_id": 1, "source": "user", "message": "prompt"},
+        {"step_id": 2, "source": "agent", "message": '{"ok": true}', "tool_calls": []},
+    ], "final_metrics": {"total_steps": 2}}
+
+
+def test_devin_timeout_retries_once_inside_the_deadline(monkeypatch):
+    monkeypatch.setattr(providers.shutil, "which", lambda name: f"/fake/{name}")
+    monkeypatch.setattr(providers, "_kill_process_tree", lambda proc: proc.kill())
+    made = []
+
+    class FlakyProcess(_FakeProcess):
+        def communicate(self, input=None, timeout=None):
+            self.timeouts = getattr(self, "timeouts", []) + [timeout]
+            if self.index == 1:
+                raise subprocess.TimeoutExpired(self.argv, timeout)
+            Path(self.argv[self.argv.index("--export") + 1]).write_text(
+                json.dumps(_ok_devin_export()), encoding="utf-8")
+            return "", ""
+
+    def popen(argv, **kwargs):
+        proc = FlakyProcess(argv, **kwargs)
+        proc.index = len(made) + 1
+        made.append(proc)
+        return proc
+
+    monkeypatch.setattr(providers.subprocess, "Popen", popen)
+    r = providers.complete("devin:swe-2-1-medium", "system", "user", timeout_s=30)
+    assert r.json == {"ok": True} and r.attempts == 2
+    assert len(made) == 2 and made[0].killed
+    assert made[0].timeouts[0] == pytest.approx(30 * providers._DEVIN_FIRST_ATTEMPT_FRACTION)
+    assert made[1].timeouts[0] > made[0].timeouts[0] and made[1].timeouts[0] <= 30
+    assert [x["result"] for x in r.raw["attempts_meta"]] == ["timeout", "finished"]
+
+
+def test_devin_retried_attempt_is_still_atif_audited(monkeypatch):
+    monkeypatch.setattr(providers.shutil, "which", lambda name: f"/fake/{name}")
+    monkeypatch.setattr(providers, "_kill_process_tree", lambda proc: proc.kill())
+    export = _ok_devin_export()
+    export["steps"][1]["tool_calls"] = [{"function_name": "read", "arguments": {}}]
+    made = []
+
+    class FlakyProcess(_FakeProcess):
+        def communicate(self, input=None, timeout=None):
+            self.calls = getattr(self, "calls", 0) + 1
+            if len(made) == 1 and self.calls == 1:
+                raise subprocess.TimeoutExpired(self.argv, timeout)
+            if len(made) == 1:
+                return "", ""  # the post-kill cleanup wait writes nothing
+            Path(self.argv[self.argv.index("--export") + 1]).write_text(json.dumps(export), encoding="utf-8")
+            return '{"ok": true}', ""
+
+    def popen(argv, **kwargs):
+        proc = FlakyProcess(argv, **kwargs)
+        made.append(proc)
+        return proc
+
+    monkeypatch.setattr(providers.subprocess, "Popen", popen)
+    with pytest.raises(providers.ToolUseDetected, match="read") as raised:
+        providers.complete("devin:swe-2-1-medium", "system", "user", timeout_s=30)
+    assert len(made) == 2 and raised.value.attempts == 2
+
+
+def test_devin_first_timeout_export_with_tool_use_blocks_the_retry(monkeypatch):
+    monkeypatch.setattr(providers.shutil, "which", lambda name: f"/fake/{name}")
+    monkeypatch.setattr(providers, "_kill_process_tree", lambda proc: proc.kill())
+    bad = _ok_devin_export()
+    bad["steps"][1]["tool_calls"] = [{"function_name": "read", "arguments": {}}]
+    made = []
+
+    class FlakyProcess(_FakeProcess):
+        def communicate(self, input=None, timeout=None):
+            self.calls = getattr(self, "calls", 0) + 1
+            if len(made) == 1 and self.calls == 1:
+                Path(self.argv[self.argv.index("--export") + 1]).write_text(json.dumps(bad), encoding="utf-8")
+                raise subprocess.TimeoutExpired(self.argv, timeout)
+            return "", ""
+
+    def popen(argv, **kwargs):
+        proc = FlakyProcess(argv, **kwargs)
+        made.append(proc)
+        return proc
+
+    monkeypatch.setattr(providers.subprocess, "Popen", popen)
+    with pytest.raises(providers.ToolUseDetected, match="first attempt.*read"):
+        providers.complete("devin:swe-2-1-medium", "system", "user", timeout_s=30)
+    assert len(made) == 1
+
+
+def test_devin_timeout_retry_without_first_export_is_marked_unaudited(monkeypatch):
+    monkeypatch.setattr(providers.shutil, "which", lambda name: f"/fake/{name}")
+    monkeypatch.setattr(providers, "_kill_process_tree", lambda proc: proc.kill())
+    made = []
+
+    class FlakyProcess(_FakeProcess):
+        def communicate(self, input=None, timeout=None):
+            self.calls = getattr(self, "calls", 0) + 1
+            if len(made) == 1 and self.calls == 1:
+                raise subprocess.TimeoutExpired(self.argv, timeout)
+            if len(made) == 1:
+                return "", ""
+            Path(self.argv[self.argv.index("--export") + 1]).write_text(
+                json.dumps(_ok_devin_export()), encoding="utf-8")
+            return "", ""
+
+    def popen(argv, **kwargs):
+        proc = FlakyProcess(argv, **kwargs)
+        made.append(proc)
+        return proc
+
+    monkeypatch.setattr(providers.subprocess, "Popen", popen)
+    r = providers.complete("devin:swe-2-1-medium", "system", "user", timeout_s=30)
+    assert r.attempts == 2 and r.raw["first_attempt_unaudited"] is True
+    assert r.first_attempt_unaudited is True
+
+
+def test_devin_structurally_empty_first_export_is_marked_unaudited(monkeypatch):
+    monkeypatch.setattr(providers.shutil, "which", lambda name: f"/fake/{name}")
+    monkeypatch.setattr(providers, "_kill_process_tree", lambda proc: proc.kill())
+    made = []
+
+    class FlakyProcess(_FakeProcess):
+        def communicate(self, input=None, timeout=None):
+            self.calls = getattr(self, "calls", 0) + 1
+            if len(made) == 1 and self.calls == 1:
+                empty = {"schema_version": "ATIF-v1.7", "steps": []}
+                Path(self.argv[self.argv.index("--export") + 1]).write_text(json.dumps(empty), encoding="utf-8")
+                raise subprocess.TimeoutExpired(self.argv, timeout)
+            if len(made) == 1:
+                return "", ""
+            Path(self.argv[self.argv.index("--export") + 1]).write_text(
+                json.dumps(_ok_devin_export()), encoding="utf-8")
+            return "", ""
+
+    def popen(argv, **kwargs):
+        proc = FlakyProcess(argv, **kwargs)
+        made.append(proc)
+        return proc
+
+    monkeypatch.setattr(providers.subprocess, "Popen", popen)
+    r = providers.complete("devin:swe-2-1-medium", "system", "user", timeout_s=30)
+    assert r.attempts == 2 and r.first_attempt_unaudited is True
+    assert r.raw["first_attempt_unaudited"] is True
+
+
+def test_devin_timeout_does_not_retry_without_enough_deadline(monkeypatch):
+    monkeypatch.setattr(providers.shutil, "which", lambda name: f"/fake/{name}")
+    monkeypatch.setattr(providers, "_kill_process_tree", lambda proc: proc.kill())
+    made = []
+
+    class TimeoutProcess(_FakeProcess):
+        def communicate(self, input=None, timeout=None):
+            raise subprocess.TimeoutExpired(self.argv, timeout)
+
+    def popen(argv, **kwargs):
+        proc = TimeoutProcess(argv, **kwargs)
+        made.append(proc)
+        return proc
+
+    monkeypatch.setattr(providers.subprocess, "Popen", popen)
+    with pytest.raises(providers.ProviderUnavailable, match="timed out") as raised:
+        providers.complete("devin:swe-2-1-medium", "system", "user", timeout_s=5)
+    assert len(made) == 1 and raised.value.attempts == 1
+
+
+def test_devin_timeout_retries_at_most_once(monkeypatch):
+    monkeypatch.setattr(providers.shutil, "which", lambda name: f"/fake/{name}")
+    monkeypatch.setattr(providers, "_kill_process_tree", lambda proc: proc.kill())
+    made = []
+
+    class TimeoutProcess(_FakeProcess):
+        def communicate(self, input=None, timeout=None):
+            raise subprocess.TimeoutExpired(self.argv, timeout)
+
+    def popen(argv, **kwargs):
+        proc = TimeoutProcess(argv, **kwargs)
+        made.append(proc)
+        return proc
+
+    monkeypatch.setattr(providers.subprocess, "Popen", popen)
+    with pytest.raises(providers.ProviderUnavailable, match="timed out") as raised:
+        providers.complete("devin:swe-2-1-medium", "system", "user", timeout_s=30)
+    assert len(made) == 2 and raised.value.attempts == 2
+
+
+def test_devin_warm_flag_and_ask_opt_out_change_only_the_requested_knobs(monkeypatch):
+    monkeypatch.setattr(providers.shutil, "which", lambda name: f"/fake/{name}")
+    monkeypatch.setenv("ATLAS_DEVIN_WARM", "1")
+    monkeypatch.setenv("ATLAS_DEVIN_ASK", "0")
+    made = []
+
+    class DevinProcess(_FakeProcess):
+        def communicate(self, input=None, timeout=None):
+            Path(self.argv[self.argv.index("--export") + 1]).write_text(
+                json.dumps(_ok_devin_export()), encoding="utf-8")
+            self.prompt_text = Path(self.argv[self.argv.index("--prompt-file") + 1]).read_text(encoding="utf-8")
+            return "", ""
+
+    def popen(argv, **kwargs):
+        proc = DevinProcess(argv, **kwargs)
+        made.append(proc)
+        return proc
+
+    monkeypatch.setattr(providers.subprocess, "Popen", popen)
+    r = providers.complete("devin:swe-2-1-medium", "system", "user")
+    argv = made[0].argv
+    assert argv[argv.index("--process-model") + 1] == "daemon"
+    assert not made[0].prompt_text.startswith("/ask ")
+    assert r.raw["process_model"] == "daemon" and r.raw["ask_mode"] is False
+
+
+def _pid_running(pid: int) -> bool:
+    if os.name == "nt":
+        out = subprocess.run(["tasklist", "/FI", f"PID eq {pid}"], capture_output=True,
+                             text=True, check=False).stdout
+        return any(line.split()[1:2] == [str(pid)] for line in out.splitlines() if line.split())
+    try:
+        os.kill(pid, 0)
+    except ProcessLookupError:
+        return False
+    except PermissionError:
+        return True
+    return True
+
+
+def test_kill_process_tree_replies_no_live_children(tmp_path):
+    child_code = "import time; time.sleep(60)"
+    parent_code = (
+        "import subprocess,sys,time,pathlib;"
+        f"p=subprocess.Popen([sys.executable,'-c',{child_code!r}]);"
+        "pathlib.Path(sys.argv[1]).write_text(str(p.pid));time.sleep(60)"
+    )
+    kwargs = {"stdout": subprocess.DEVNULL, "stderr": subprocess.DEVNULL}
+    if os.name != "nt":
+        kwargs["start_new_session"] = True
+    parent = subprocess.Popen([sys.executable, "-c", parent_code, str(tmp_path / "child.pid")], **kwargs)
+    pid_file = tmp_path / "child.pid"
+    for _ in range(100):
+        if pid_file.exists():
+            break
+        time.sleep(0.02)
+    assert pid_file.exists()
+    child_pid = int(pid_file.read_text())
+    providers._kill_process_tree(parent)
+    parent.wait(timeout=5)
+    for _ in range(100):
+        if not _pid_running(child_pid):
+            break
+        time.sleep(0.02)
+    assert not _pid_running(child_pid)
+
+
+def test_claude_usage_limit_can_use_explicit_fallback(monkeypatch):
+    def rate_limited(spec, system, prompt, schema, timeout_s):
+        raise providers.ProviderUnavailable("claude CLI error (429): usage limit reached")
+
+    def fallback(spec, system, prompt, schema, timeout_s):
+        return providers.LLMResponse('{"ok": true}', {"ok": True}, "openai", "api", spec.model, 0.1, 0.0, None)
+
+    monkeypatch.setattr(providers, "_complete_claude", rate_limited)
+    monkeypatch.setattr(providers, "_complete_openai", fallback)
+    r = providers.complete("opus", "system", "user", fallback="sol")
+    assert r.json == {"ok": True} and r.fallback_from == "claude:claude-opus-5-5"
+
+
+def test_explicit_fallback_runs_once_and_records_primary(monkeypatch):
+    calls = []
+
+    def unavailable(spec, system, prompt, schema, timeout_s):
+        calls.append(("primary", spec))
+        raise providers.ProviderUnavailable("primary rate limited")
+
+    def fallback(spec, system, prompt, schema, timeout_s):
+        calls.append(("fallback", spec))
+        return providers.LLMResponse('{"ok": true}', {"ok": True}, "openai", "api", spec.model, 0.1, 0.0, None)
+
+    monkeypatch.setattr(providers, "_complete_devin", unavailable)
+    monkeypatch.setattr(providers, "_complete_openai", fallback)
+    r = providers.complete("devin:swe-2-1-medium", "system", "user", fallback="sol")
+    assert r.provider == "openai" and r.fallback_from == "devin:swe-2-1-medium"
+    assert [x[0] for x in calls] == ["primary", "fallback"]
+
+
+def test_fallback_is_not_used_for_non_availability_errors(monkeypatch):
+    def broken(spec, system, prompt, schema, timeout_s):
+        raise RuntimeError("bad output")
+
+    def fallback(spec, system, prompt, schema, timeout_s):
+        raise AssertionError("must not run")
+
+    monkeypatch.setattr(providers, "_complete_devin", broken)
+    monkeypatch.setattr(providers, "_complete_openai", fallback)
+    with pytest.raises(RuntimeError, match="bad output"):
+        providers.complete("devin:swe-2-1-medium", "system", "user", fallback="sol")
+
+
+def test_available_checks_local_presence(monkeypatch, tmp_path):
+    monkeypatch.setattr(providers.shutil, "which", lambda name: "/fake/cli" if name in {"claude", "devin", "agy"} else None)
+    assert providers.available("claude") and providers.available("devin") and providers.available("antigravity")
+    assert not providers.available("unknown")
+    key = tmp_path / "key"
+    monkeypatch.setattr(llm, "KEY_FILE", key)
+    assert not providers.available("openai")
+    key.write_text("not-a-real-key", encoding="utf-8")
+    assert providers.available("openai")
+
+
+def test_antigravity_subagent_step_fails_closed_without_payload():
+    events = [{"event": "step_update", "step_update": {"step_index": 2, "state": "DONE", "step_type": "subagent"}}]
+    with pytest.raises(providers.ToolUseDetected, match="subagent"):
+        providers._assert_agy_tool_free(events)
+
+
+def _devin_with_export(monkeypatch, export, stdout='{"ok": true}'):
+    monkeypatch.setattr(providers.shutil, "which", lambda name: f"/fake/{name}")
+
+    class DevinProcess(_FakeProcess):
+        def communicate(self, input=None, timeout=None):
+            Path(self.argv[self.argv.index("--export") + 1]).write_text(json.dumps(export), encoding="utf-8")
+            return stdout, ""
+
+    monkeypatch.setattr(providers.subprocess, "Popen", lambda argv, **kwargs: DevinProcess(argv, **kwargs))
+
+
+@pytest.mark.parametrize("steps, match", [
+    ([], "no agent step"),
+    ([{"step_id": 1, "source": "user", "message": "prompt"}], "no agent step"),
+    ([{"step_id": 1, "source": "user", "message": "prompt"}, "garbage"], "malformed ATIF step"),
+    ([{"step_id": 1, "source": "agent", "message": '{"ok": true}'},
+      {"step_id": 2, "source": "user", "message": "more"}], "did not end with an agent step"),
+    ([{"step_id": 1, "source": "user", "message": "prompt"},
+      {"step_id": 2, "source": "agent", "message": ""}], "no plain-text message"),
+    ([{"step_id": 1, "source": "user", "message": "prompt"},
+      {"step_id": 2, "source": "agent", "message": {"blob": 1}}], "no plain-text message"),
+])
+def test_devin_requires_complete_audited_trajectory(monkeypatch, steps, match):
+    _devin_with_export(monkeypatch, {"schema_version": "ATIF-v1.7", "steps": steps})
+    with pytest.raises(providers.ToolUseDetected, match=match):
+        providers.complete("devin:swe-2-1-medium", "system", "user")
+
+
+def test_devin_answer_comes_from_final_agent_step_not_stdout(monkeypatch):
+    _devin_with_export(monkeypatch, {"schema_version": "ATIF-v1.7", "steps": [
+        {"step_id": 1, "source": "user", "message": "prompt"},
+        {"step_id": 2, "source": "agent", "message": [{"type": "text", "text": '{"answer": "audited"}'}],
+         "tool_calls": []},
+    ]}, stdout='{"answer": "stdout-only"}')
+    r = providers.complete("devin:swe-2-1-medium", "system", "user")
+    assert r.json == {"answer": "audited"} and r.usd is None
+
+
+def _agy_with_stdout(monkeypatch, stdout):
+    monkeypatch.setattr(providers.shutil, "which", lambda name: f"/fake/{name}")
+
+    class AgyProcess(_FakeProcess):
+        def communicate(self, input=None, timeout=None):
+            return stdout, ""
+
+    monkeypatch.setattr(providers.subprocess, "Popen", lambda argv, **kwargs: AgyProcess(argv, **kwargs))
+
+
+_OK = {"status": "SUCCESS", "response": '{"ok": true}'}
+_STRAY_DELTA = json.dumps({"event": "step_update", "step_update": {
+    "step_index": 2, "state": "DONE", "step_type": "agent_response", "text_delta": "x"}})
+
+
+@pytest.mark.parametrize("stdout, match", [
+    (_agy_stream(_OK).replace('{"event": "step_update"', 'not-json {"event": "step_update"', 1), "malformed"),
+    (_agy_stream(_OK) + "[1, 2]\n", "malformed"),
+    (_agy_stream(_OK).rsplit("\n", 2)[0] + "\n", "terminal result"),
+    (_agy_stream(_OK) + _STRAY_DELTA + "\n", "terminal result"),
+    (_agy_stream(_OK, extra_events=[{"event": "telemetry"}]), "unaudited event"),
+    (_agy_stream(_OK, extra_events=[{"event": "step_update", "step_update": {
+        "step_index": 1, "state": "DONE", "step_type": "mystery"}}]), "unaudited step type"),
+    (_agy_stream(_OK, answer_steps=[]), "no finished agent_response"),
+    (_agy_stream(_OK, answer_steps=[{"event": "step_update", "step_update": {
+        "step_index": 1, "state": "DONE", "step_type": "agent_response", "text_delta": '{"ok": false}'}}]),
+     "does not match"),
+])
+def test_antigravity_requires_complete_audited_stream(monkeypatch, stdout, match):
+    _agy_with_stdout(monkeypatch, stdout)
+    with pytest.raises(providers.ToolUseDetected, match=match):
+        providers.complete("neon", "system", "user")
+
+
+def test_antigravity_answer_is_assembled_from_audited_deltas(monkeypatch):
+    steps = [{"event": "step_update", "step_update": {"step_index": 1, "state": "ACTIVE",
+                                                      "step_type": "agent_response", "text_delta": '{"ok": '}},
+             {"event": "step_update", "step_update": {"step_index": 1, "state": "DONE",
+                                                      "step_type": "agent_response", "text_delta": "true}\n"}}]
+    _agy_with_stdout(monkeypatch, _agy_stream({"status": "SUCCESS", "response": '{"ok": true}\n'}, answer_steps=steps))
+    r = providers.complete("neon", "system", "user")
+    assert r.text == '{"ok": true}\n' and r.json == {"ok": True}
+    assert r.billing_mode == "subscription_unverified" and r.usd is None
+
+
+def test_claude_auth_status_is_rechecked_when_cache_is_older_than_ttl(monkeypatch, tmp_path):
+    _isolate_llm(monkeypatch, tmp_path)
+    monkeypatch.setattr(providers.shutil, "which", lambda name: f"/fake/{name}")
+    auth_checks = []
+
+    class ClaudeProcess(_FakeProcess):
+        def communicate(self, input=None, timeout=None):
+            if self.argv[1:] == ["auth", "status"]:
+                auth_checks.append(1)
+                return json.dumps({"loggedIn": True, "authMethod": "claude.ai", "apiProvider": "firstParty"}), ""
+            return _claude_stream(), ""
+
+    monkeypatch.setattr(providers.subprocess, "Popen", ClaudeProcess)
+    providers.complete("opus", "system", "user")
+    providers.complete("opus", "system", "user")
+    assert len(auth_checks) == 1  # fresh cache reused
+    llm._auth_ok[-1]["_checked_epoch"] -= llm.AUTH_RECHECK_S + 1
+    providers.complete("opus", "system", "user")
+    assert len(auth_checks) == 2  # stale cache re-checked
+    llm._auth_ok[:] = [{"loggedIn": True, "authMethod": "claude.ai", "apiProvider": "firstParty"}]
+    providers.complete("opus", "system", "user")
+    assert len(auth_checks) == 3  # an unstamped entry is never trusted
+
+
+def test_claude_logout_after_cache_expiry_fails_closed(monkeypatch, tmp_path):
+    _isolate_llm(monkeypatch, tmp_path)
+    monkeypatch.setattr(providers.shutil, "which", lambda name: f"/fake/{name}")
+    state = {"logged_in": True}
+
+    class ClaudeProcess(_FakeProcess):
+        def communicate(self, input=None, timeout=None):
+            if self.argv[1:] == ["auth", "status"]:
+                return json.dumps({"loggedIn": state["logged_in"], "authMethod": "claude.ai",
+                                   "apiProvider": "firstParty"}), ""
+            return _claude_stream(), ""
+
+    monkeypatch.setattr(providers.subprocess, "Popen", ClaudeProcess)
+    providers.complete("opus", "system", "user")
+    state["logged_in"] = False
+    llm._auth_ok[-1]["_checked_epoch"] -= llm.AUTH_RECHECK_S + 1
+    with pytest.raises(providers.ProviderUnavailable, match="subscription login"):
+        providers.complete("opus", "system", "user")
+
+
+# Shapes captured from real free smoke calls on 29 Nov 2026 (devin swe-2-1-medium, agy gemini-4-neon-medium).
+# Message bodies are shortened; the step numbering, sources and event order are as captured.
+_CAPTURED_DEVIN_SOURCES = ["system"] * 6 + ["user", "system", "agent"]
+
+
+def _captured_devin_export(drop_first: int = 0, skip: int | None = None):
+    steps = [{"step_id": i, "source": source, "message": f"{source} message {i}"}
+             for i, source in enumerate(_CAPTURED_DEVIN_SOURCES, 1)]
+    steps[-1].update(message='{"ok": true, "n": 2}', tool_calls=[],
+                     metrics={"prompt_tokens": 6320, "completion_tokens": 78})
+    if skip is not None:
+        steps = [step for step in steps if step["step_id"] != skip]
+    steps = steps[drop_first:]
+    return {"schema_version": "ATIF-v1.7", "steps": steps,
+            "final_metrics": {"total_prompt_tokens": 6320, "total_completion_tokens": 78,
+                              "total_cached_tokens": 0, "total_steps": len(_CAPTURED_DEVIN_SOURCES)}}
+
+
+def test_devin_captured_export_passes_the_audit(monkeypatch):
+    _devin_with_export(monkeypatch, _captured_devin_export())
+    r = providers.complete("devin:swe-2-1-medium", "system", "user")
+    assert r.json == {"ok": True, "n": 2}
+
+
+@pytest.mark.parametrize("export", [
+    _captured_devin_export(drop_first=3),  # export starts at step 4
+    _captured_devin_export(skip=5),        # a step id is missing
+])
+def test_devin_export_with_missing_steps_fails_closed(monkeypatch, export):
+    if export["steps"][0]["step_id"] != 1:
+        export["final_metrics"].pop("total_steps")  # the id check alone must catch a late start
+    _devin_with_export(monkeypatch, export)
+    with pytest.raises(providers.ToolUseDetected, match="not contiguous"):
+        providers.complete("devin:swe-2-1-medium", "system", "user")
+
+
+def test_devin_export_step_count_must_match_final_metrics(monkeypatch):
+    export = _captured_devin_export()
+    export["final_metrics"]["total_steps"] = 12
+    _devin_with_export(monkeypatch, export)
+    with pytest.raises(providers.ToolUseDetected, match="reports 12 steps"):
+        providers.complete("devin:swe-2-1-medium", "system", "user")
+
+
+def _captured_agy_events(indices=(0, 1, 1)):
+    conv = "827b495e-e4df-4da5-95e0-7bb6619fba0e"
+    usage = {"input_tokens": 10515, "output_tokens": 44, "thinking_tokens": 32, "cache_read_tokens": 0,
+             "total_tokens": 10559}
+    steps = [
+        {"conversation_id": conv, "step_index": indices[0], "state": "DONE", "step_type": "user_input"},
+        {"conversation_id": conv, "step_index": indices[1], "state": "ACTIVE", "step_type": "agent_response",
+         "text_delta": '{"ok": true,'},
+        {"conversation_id": conv, "step_index": indices[2], "state": "DONE", "step_type": "agent_response",
+         "text_delta": ' "n": 2}\n', "duration_seconds": 3.27, "usage": usage},
+    ]
+    return [
+        {"event": "init", "conversation_id": conv,
+         "init": {"model": "gemini-4-neon-medium", "permission_mode": "strict"}},
+        *({"event": "step_update", "step_update": step} for step in steps),
+        {"event": "result", "result": {"conversation_id": conv, "status": "SUCCESS",
+                                       "response": '{"ok": true, "n": 2}\n', "num_turns": 1, "usage": usage}},
+    ]
+
+
+def _ndjson(events):
+    return "".join(json.dumps(event, separators=(",", ":")) + "\n" for event in events)
+
+
+def test_antigravity_captured_stream_passes_the_audit(monkeypatch):
+    _agy_with_stdout(monkeypatch, _ndjson(_captured_agy_events()))
+    r = providers.complete("neon", "system", "user")
+    assert r.json == {"ok": True, "n": 2}
+
+
+@pytest.mark.parametrize("indices", [(3, 4, 4), (0, 2, 2), (0, 1, 0), (0, 1, "1"), (0, 1, True)])
+def test_antigravity_non_contiguous_step_indices_fail_closed(monkeypatch, indices):
+    _agy_with_stdout(monkeypatch, _ndjson(_captured_agy_events(indices)))
+    with pytest.raises(providers.ToolUseDetected, match="not contiguous"):
+        providers.complete("neon", "system", "user")
+
+
+def test_openai_call_gets_an_absolute_deadline_from_timeout(monkeypatch):
+    seen = []
+
+    def fake_call(model, system, user, **kw):
+        seen.append(kw)
+        return {"text": "{}", "json": {}, "usd": 0.0, "latency_s": 0.0, "usage": {}}
+
+    monkeypatch.setattr(llm, "call", fake_call)
+    before = providers.time.monotonic()
+    providers.complete("sol", "system", "user", timeout_s=30)
+    after = providers.time.monotonic()
+    assert before + 30 <= seen[0]["deadline"] <= after + 30
+
+
+def test_openai_rate_limit_keeps_attempt_accounting(monkeypatch):
+    def fake_call(model, system, user, **kw):
+        raise llm.CallFailed("OpenAI call failed after retries: HTTP 429: rate limit", attempts=3,
+                             usd_settled=0.0, usd_reserved=0.25)
+
+    monkeypatch.setattr(llm, "call", fake_call)
+    with pytest.raises(providers.ProviderUnavailable) as info:
+        providers.complete("sol", "system", "user")
+    assert (info.value.attempts, info.value.usd_reserved) == (3, 0.25)
+
+
+def test_openai_success_after_retries_reports_attempts_and_held_spend(monkeypatch):
+    def fake_call(model, system, user, **kw):
+        return {"text": "{}", "json": {}, "usd": 0.002, "latency_s": 0.1,
+                "usage": {"input_tokens": 1, "output_tokens": 1}, "attempts": 3, "usd_reserved": 0.4}
+
+    monkeypatch.setattr(llm, "call", fake_call)
+    r = providers.complete("sol", "system", "user")
+    assert (r.attempts, r.usd_held) == (3, 0.4)
+
+
+def test_llm_response_defaults_to_one_attempt_and_nothing_held():
+    r = providers.LLMResponse(text="", json=None, provider="claude", billing_mode="subscription", model="m",
+                              latency_s=0.0, usd=None, tokens=None)
+    assert (r.attempts, r.usd_held) == (1, 0.0)
+
+
+def _patch_local_claude(monkeypatch):
+    monkeypatch.setattr(providers, "_executable", lambda name: "/fake/claude")
+    monkeypatch.setattr(providers, "_claude_subscription_status", lambda exe, cwd: {})
+
+
+def test_claude_parallel_calls_reserve_allowance_under_the_cap(monkeypatch, tmp_path):
+    import threading
+
+    _isolate_llm(monkeypatch, tmp_path)
+    monkeypatch.setattr(llm, "CLAUDE_CAP_USD", 0.75)
+    monkeypatch.setenv("ATLAS_CLAUDE_CALL_ALLOWANCE_USD", "0.50")
+    _patch_local_claude(monkeypatch)
+    entered = threading.Event()
+    release = threading.Event()
+    box = {}
+
+    def fake_run_cli(argv, **kwargs):
+        entered.set()
+        assert release.wait(3)
+        return 0, _claude_stream(), "", 0.01
+
+    def first_call():
+        try:
+            box["response"] = providers.complete("opus", "system", "user")
+        except Exception as e:  # noqa: BLE001 - asserted in the main thread
+            box["error"] = e
+
+    monkeypatch.setattr(providers, "_run_cli", fake_run_cli)
+    thread = threading.Thread(target=first_call)
+    thread.start()
+    assert entered.wait(2)
+    with pytest.raises(llm.BudgetExceeded, match="spent/reserved"):
+        providers.complete("opus", "system", "user")
+    release.set()
+    thread.join(3)
+    assert not thread.is_alive() and "error" not in box
+    ledger = json.loads((tmp_path / "claude-ledger.json").read_text())
+    assert ledger["calls"] == 1 and ledger["usd"] == pytest.approx(0.0125)
+    assert ledger["reservations"] == {}
+
+
+def test_claude_failure_before_send_releases_and_after_send_holds_reservation(monkeypatch, tmp_path):
+    _isolate_llm(monkeypatch, tmp_path)
+    monkeypatch.setattr(llm, "CLAUDE_CAP_USD", 0.60)
+    monkeypatch.setenv("ATLAS_CLAUDE_CALL_ALLOWANCE_USD", "0.50")
+    monkeypatch.setattr(providers, "_executable", lambda name: "/fake/claude")
+    calls = []
+
+    def no_run_cli(argv, **kwargs):
+        calls.append(argv)
+        raise AssertionError("model CLI must not start")
+
+    monkeypatch.setattr(providers, "_run_cli", no_run_cli)
+
+    def bad_auth(exe, cwd):
+        raise providers.ProviderUnavailable("not logged in")
+
+    monkeypatch.setattr(providers, "_claude_subscription_status", bad_auth)
+    with pytest.raises(providers.ProviderUnavailable, match="not logged in"):
+        providers.complete("opus", "system", "user")
+    ledger = json.loads((tmp_path / "claude-ledger.json").read_text())
+    assert ledger["usd"] == 0.0 and ledger["reservations"] == {} and calls == []
+
+    _patch_local_claude(monkeypatch)
+
+    def failing_run_cli(argv, **kwargs):
+        calls.append(argv)
+        return 1, "", "boom", 0.01
+
+    monkeypatch.setattr(providers, "_run_cli", failing_run_cli)
+    with pytest.raises(RuntimeError, match="boom") as raised:
+        providers.complete("opus", "system", "user")
+    assert raised.value.attempts == 1
+    assert raised.value.usd_settled == 0.0
+    assert raised.value.usd_reserved == pytest.approx(0.5)
+    ledger = json.loads((tmp_path / "claude-ledger.json").read_text())
+    reservations = list(ledger["reservations"].values())
+    assert ledger["usd"] == 0.0 and len(reservations) == 1
+    assert reservations[0]["status"] == "unreconciled" and reservations[0]["usd"] == pytest.approx(0.5)
+    with pytest.raises(llm.BudgetExceeded, match="spent/reserved"):
+        providers.complete("opus", "system", "user")
+
+
+def test_claude_missing_total_cost_stays_unreconciled_in_provider_route(monkeypatch, tmp_path):
+    _isolate_llm(monkeypatch, tmp_path)
+    monkeypatch.setenv("ATLAS_CLAUDE_CALL_ALLOWANCE_USD", "0.50")
+    _patch_local_claude(monkeypatch)
+    events = [json.loads(line) for line in _claude_stream().splitlines()]
+    del events[2]["total_cost_usd"]
+    stdout = "\n".join(json.dumps(event) for event in events)
+    monkeypatch.setattr(providers, "_run_cli", lambda argv, **kwargs: (0, stdout, "", 0.01))
+
+    response = providers.complete("opus", "system", "user")
+    assert response.json == {"ok": True}
+    assert response.usd is None and response.usd_held == pytest.approx(0.5) and response.attempts == 1
+    ledger = json.loads((tmp_path / "claude-ledger.json").read_text())
+    reservation = next(iter(ledger["reservations"].values()))
+    assert reservation["status"] == "unreconciled" and reservation["usd"] == pytest.approx(0.5)
+    assert ledger["calls"] == 0 and ledger["usd"] == 0.0
+
+
+def test_claude_provider_deadline_is_rechecked_after_auth_and_caps_the_prompt_timeout(monkeypatch, tmp_path):
+    _isolate_llm(monkeypatch, tmp_path)
+    _patch_local_claude(monkeypatch)
+    now = [100.0]
+
+    def slow_auth(exe, cwd):
+        now[0] += 8.0
+        return {}
+
+    timeouts = []
+    monkeypatch.setattr(providers, "_claude_subscription_status", slow_auth)
+    monkeypatch.setattr(providers.time, "monotonic", lambda: now[0])
+
+    def fake_run_cli(argv, **kwargs):
+        timeouts.append(kwargs["timeout_s"])
+        return 0, _claude_stream(), "", 0.01
+
+    monkeypatch.setattr(providers, "_run_cli", fake_run_cli)
+    response = providers.complete("opus", "system", "user", timeout_s=10)
+    assert response.json == {"ok": True}
+    assert timeouts == [pytest.approx(2.0)]
+
+
+def test_claude_provider_deadline_expiry_before_prompt_releases_the_reservation(monkeypatch, tmp_path):
+    _isolate_llm(monkeypatch, tmp_path)
+    _patch_local_claude(monkeypatch)
+    now = [100.0]
+
+    def slow_auth(exe, cwd):
+        now[0] += 11.0
+        return {}
+
+    monkeypatch.setattr(providers, "_claude_subscription_status", slow_auth)
+    monkeypatch.setattr(providers.time, "monotonic", lambda: now[0])
+    monkeypatch.setattr(providers, "_run_cli",
+                        lambda argv, **kwargs: pytest.fail("model CLI must not start after the deadline"))
+    with pytest.raises(llm.CallTimedOut, match="before the prompt"):
+        providers.complete("opus", "system", "user", timeout_s=10)
+    ledger = json.loads((tmp_path / "claude-ledger.json").read_text())
+    assert ledger["reservations"] == {}
+
+
+def test_claude_process_init_failure_retries_once_and_then_succeeds(monkeypatch, tmp_path):
+    _isolate_llm(monkeypatch, tmp_path)
+    monkeypatch.setattr(providers.shutil, "which", lambda name: f"/fake/{name}")
+    monkeypatch.setattr(providers.time, "sleep", lambda _s: None)
+    cli_calls = []
+
+    class FlakyProcess(_FakeProcess):
+        def __init__(self, argv, **kwargs):
+            super().__init__(argv, **kwargs)
+            self.returncode = 0
+
+        def communicate(self, input=None, timeout=None):
+            super().communicate(input, timeout)
+            if self.argv[1:] == ["auth", "status"]:
+                return json.dumps({"loggedIn": True, "authMethod": "claude.ai", "apiProvider": "firstParty"}), ""
+            cli_calls.append(self.argv)
+            if len(cli_calls) == 1:
+                self.returncode = 3221225794
+                return "", ""
+            self.returncode = 0
+            return _claude_stream(), ""
+
+    monkeypatch.setattr(providers.subprocess, "Popen", FlakyProcess)
+    r = providers.complete("opus", "system", "user", timeout_s=30)
+    assert r.json == {"ok": True}
+    assert len(cli_calls) == 2
+    log = json.loads((tmp_path / "claude-ledger.json").read_text())["log"]
+    assert len(log) == 1 and "unreconciled" not in log[0]
+
+
+def test_claude_ordinary_cli_failure_does_not_retry(monkeypatch, tmp_path):
+    _isolate_llm(monkeypatch, tmp_path)
+    monkeypatch.setattr(providers.shutil, "which", lambda name: f"/fake/{name}")
+    monkeypatch.setattr(providers.time, "sleep", lambda _s: None)
+    cli_calls = []
+
+    class FailingProcess(_FakeProcess):
+        def communicate(self, input=None, timeout=None):
+            super().communicate(input, timeout)
+            if self.argv[1:] == ["auth", "status"]:
+                return json.dumps({"loggedIn": True, "authMethod": "claude.ai", "apiProvider": "firstParty"}), ""
+            cli_calls.append(self.argv)
+            self.returncode = 2
+            return "", "model error"
+
+    monkeypatch.setattr(providers.subprocess, "Popen", FailingProcess)
+    with pytest.raises(RuntimeError, match="exit code 2"):
+        providers.complete("opus", "system", "user", timeout_s=30)
+    assert len(cli_calls) == 1

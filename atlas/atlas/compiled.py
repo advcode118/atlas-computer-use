@@ -27,6 +27,7 @@ ATLAS_HTTP_WIDE=1 (default off) adds two rules, each with the same replay checks
 from __future__ import annotations
 
 import ast
+import contextvars
 import json
 import os
 import re
@@ -61,7 +62,10 @@ class Node:
     def __init__(self, tag, attrs, parent):
         self.tag, self.attrs, self.kids, self.parent = tag, attrs, [], parent
         style = (attrs.get("style") or "").replace(" ", "").lower()
-        self.hidden = "hidden" in attrs or "display:none" in style
+        aria = (attrs.get("aria-hidden") or "").strip().lower()
+        self.hidden = ("hidden" in attrs or aria in {"true", "1", "yes"}
+                       or (tag in {"dialog", "details"} and "open" not in attrs)
+                       or "display:none" in style or "visibility:hidden" in style or "visibility:collapse" in style)
 
     @property
     def classes(self):
@@ -97,13 +101,22 @@ def parse(html: str) -> Node:
     return t.root
 
 
+def rendered(n) -> bool:
+    """Whether this node is inside a rendered subtree given the HTML's own evidence."""
+    while isinstance(n, Node):
+        if n.tag in SKIP or n.hidden:
+            return False
+        n = n.parent
+    return True
+
+
 def text_of(n, out=None) -> str:
     """innerText approximation: skip non-rendered and hidden subtrees, newline around block elements."""
     top = out is None
     out = [] if top else out
     if isinstance(n, str):
         out.append(n)
-    elif n.tag not in SKIP and not n.hidden:
+    elif rendered(n):
         if n.tag in BLOCK:
             out.append("\n")
         for k in n.kids:
@@ -111,6 +124,12 @@ def text_of(n, out=None) -> str:
         if n.tag in BLOCK:
             out.append("\n")
     return "".join(out) if top else ""
+
+
+def visibility_uncertain(root: Node) -> bool:
+    """External or embedded CSS can hide/show nodes in ways this static HTML parse cannot prove."""
+    return any(n.tag == "style" or (n.tag == "link" and "stylesheet" in (n.attrs.get("rel") or "").lower())
+               for n in walk(root))
 
 
 def norm(s: str) -> str:
@@ -126,11 +145,23 @@ def walk(n):
 
 def page_text(root: Node) -> str:
     """Headings first, then main || body, 200,000 chars (PAGE_TEXT_GRADE_CAP): what the browser path grades on."""
-    heads = [norm(text_of(n)) for n in walk(root) if n.tag in ("h1", "h2", "h3", "h4", "h5", "h6")]
+    heads = [norm(text_of(n)) for n in walk(root) if n.tag in ("h1", "h2", "h3", "h4", "h5", "h6") and rendered(n)]
     main = next((n for n in walk(root) if n.tag == "main"), None) or next((n for n in walk(root) if n.tag == "body"), root)
-    body = "\n".join(norm(l) for l in text_of(main).split("\n") if l.strip())
+    body = "\n".join(norm(line) for line in text_of(main).split("\n") if line.strip())
     heads = "\n".join(h for h in heads[:400] if h)
     return ((heads + "\n" + body) if heads and body else (heads or body))[:200000]
+
+
+def primary_heading(root: Node) -> str:
+    """The only distinct heading at the top level present (same rule as rt.PAGE_TEXT_JS), else ""."""
+    levelled = [(int(n.tag[1]), norm(text_of(n))) for n in walk(root)
+                 if n.tag in ("h1", "h2", "h3", "h4", "h5", "h6") and rendered(n)]
+    levelled = [x for x in levelled if x[1]]
+    if not levelled:
+        return ""
+    top = min(level for level, _text in levelled)
+    tops = list(dict.fromkeys(text for level, text in levelled if level == top))
+    return tops[0] if len(tops) == 1 else ""
 
 
 def answer_around(full: str, ans, width: int = 3000) -> str:
@@ -143,7 +174,7 @@ def answer_around(full: str, ans, width: int = 3000) -> str:
 def page_full(root: Node) -> str:
     """The whole main || body text (Atlas's own grounding on long pages; graders read page_text)."""
     main = next((n for n in walk(root) if n.tag == "main"), None) or next((n for n in walk(root) if n.tag == "body"), root)
-    return "\n".join(norm(l) for l in text_of(main).split("\n") if l.strip())[:400000]
+    return "\n".join(norm(line) for line in text_of(main).split("\n") if line.strip())[:400000]
 
 
 def selector_for(n: Node) -> dict:
@@ -216,6 +247,30 @@ def _same_url(a: str, b: str) -> bool:
     return k(a) == k(b)
 
 
+def _nav_url(value) -> str:
+    try:
+        url = urllib.parse.urldefrag(str(value or ""))[0]
+        parts = urllib.parse.urlsplit(url)
+    except ValueError:
+        return ""
+    return url if parts.scheme in ("http", "https") and parts.netloc else ""
+
+
+def _append_visited(urls: list[str], value) -> None:
+    url = _nav_url(value)
+    if url and url not in urls and len(urls) < 50:
+        urls.append(url)
+
+
+def _finish_visited(urls: list[str], value) -> None:
+    url = _nav_url(value)
+    if not url or url in urls:
+        return
+    if len(urls) >= 50:
+        urls.pop()
+    urls.append(url)
+
+
 def links_to(root: Node, base: str, target: str) -> bool:
     return any(_same_url(urllib.parse.urljoin(base, n.attrs["href"]), target)
                for n in walk(root) if n.tag == "a" and n.attrs.get("href"))
@@ -250,11 +305,41 @@ def search_hop(code: str, requests, params: dict | None, final_url: str) -> tupl
     return hits[-1], "ok"
 
 
+class _Sends(list):
+    """URLs a replay's fetches actually put on the wire (each redirect hop is its own request)."""
+    observed = False  # set by the real fetch; a stand-in fetch (tests) that logs nothing counts as one GET
+
+
+_SEND_LOG: contextvars.ContextVar[_Sends | None] = contextvars.ContextVar("atlas_compiled_sends", default=None)
+_TRANSPORT: httpx.BaseTransport | None = None  # offline tests inject an httpx.MockTransport
+
+
 def fetch(url: str, timeout: float = 15.0) -> tuple[str, str, int]:
-    r = httpx.get(url, headers={"User-Agent": UA, "Accept-Language": "en-US,en;q=0.9"}, timeout=timeout,
-                  follow_redirects=True)
+    sends = _SEND_LOG.get()
+    if sends is not None:
+        sends.observed = True
+
+    def on_request(request: httpx.Request) -> None:  # runs for every request sent, redirect hops included
+        if sends is not None:
+            sends.append(str(request.url))
+
+    with httpx.Client(headers={"User-Agent": UA, "Accept-Language": "en-US,en;q=0.9"}, timeout=timeout,
+                      follow_redirects=True, transport=_TRANSPORT, event_hooks={"request": [on_request]}) as cl:
+        r = cl.get(url)
     ctype = r.headers.get("content-type", "")
     return (r.text if "html" in ctype else ""), str(r.url), r.status_code
+
+
+def _logged_fetch(url: str, requests: list) -> tuple[str, str, int]:
+    """fetch(url), appending each request it actually sent (incl. redirects and a send that then failed) to
+    requests as [method, url, main-frame nav, sends a slot value]. A fetch never reached logs nothing."""
+    sends = _Sends()
+    token = _SEND_LOG.set(sends)
+    try:
+        return fetch(url)
+    finally:
+        _SEND_LOG.reset(token)
+        requests.extend(["GET", u, True, False] for u in (sends if sends.observed else [url]))
 
 
 def _shape(ans: str) -> str:
@@ -268,12 +353,114 @@ def _shape(ans: str) -> str:
 
 def extract(root: Node, entry: dict) -> tuple[str | None, int]:
     """(answer, hits): the whole text of the one selected element, or the one match of the context regex."""
-    got = select(root, entry["selector"])
+    got = [n for n in select(root, entry["selector"]) if rendered(n)]
     if not entry.get("context"):
         return (norm(text_of(got[0])) if len(got) == 1 else None), len(got)
     rx = re.compile(entry["context"])
     hits = [m.group(1) for g in got for m in rx.finditer(norm(text_of(g)))]
     return (hits[0] if len(hits) == 1 else None), len(hits)
+
+
+def _closest(n, tags) -> Node | None:
+    while isinstance(n, Node) and n.tag != "#root":
+        if n.tag in tags:
+            return n
+        n = n.parent
+    return None
+
+
+def _kid_nodes(n: Node) -> list[Node]:
+    return [k for k in n.kids if isinstance(k, Node)]
+
+
+def _row_text(n: Node) -> str:
+    """Record text around ``n`` (same rule as rt.ANSWER_CONTEXT_JS): its table row, list item or dt/dd group."""
+    r = _closest(n, {"tr", "li", "dt", "dd"})
+    if r is None:
+        return ""
+    if r.tag in ("dt", "dd"):
+        sibs = _kid_nodes(r.parent)
+        i = sibs.index(r)
+        while r.tag == "dd" and i > 0 and sibs[i - 1].tag == "dd":
+            i -= 1
+        while i > 0 and sibs[i - 1].tag == "dt":
+            i -= 1
+        parts, seen_dd = [], False
+        for sib in sibs[i:]:
+            if sib.tag not in ("dt", "dd") or (sib.tag == "dt" and seen_dd):
+                break
+            seen_dd = seen_dd or sib.tag == "dd"
+            parts.append(norm(text_of(sib)))
+        text = " ".join(parts)
+    else:
+        text = norm(text_of(r))
+    return text if len(text) <= 1000 else ""
+
+
+def _column_header(n: Node) -> str:
+    cell = _closest(n, {"td", "th"})
+    table = _closest(cell, {"table"}) if cell is not None else None
+    tr = cell.parent if cell is not None else None
+    if table is None or tr is None or tr.tag != "tr":
+        return ""
+
+    def cells(row):
+        return [k for k in _kid_nodes(row) if k.tag in ("td", "th")]
+
+    def span(c):
+        try:
+            return max(1, int(c.attrs.get("colspan") or 1))
+        except ValueError:
+            return 1
+    rows = [x for x in walk(table) if x.tag == "tr" and _closest(x.parent, {"table"}) is table]
+    head_rows = [x for x in rows if _closest(x, {"thead"}) is not None]
+    head = head_rows[-1] if head_rows else (rows[0] if rows and cells(rows[0])
+                                            and all(c.tag == "th" for c in cells(rows[0])) else None)
+    if head is None or head is tr:
+        return ""
+    idx = 0
+    for c in cells(tr):
+        if c is cell:
+            break
+        idx += span(c)
+    j = 0
+    for c in cells(head):
+        if j <= idx < j + span(c):
+            return norm(text_of(c))[:200]
+        j += span(c)
+    return ""
+
+
+def answer_contexts(root: Node, node: Node) -> list[dict]:
+    """Row, column-header and outline-section context of the element the answer was read from (the same evidence
+    rt.ANSWER_CONTEXT_JS captures in the browser), for scriptgen's answer-local target identity."""
+    order = {id(x): i for i, x in enumerate(walk(root))}
+    scope = next((x for x in walk(root) if x.tag == "main"), None) or next((x for x in walk(root) if x.tag == "body"),
+                                                                            root)
+    heads = [x for x in walk(scope) if x.tag in ("h1", "h2", "h3", "h4", "h5", "h6") and rendered(x)
+             and _closest(x, {"nav", "aside"}) is None]
+    chain, level, at = [], 7, order.get(id(node), -1)
+    for h in reversed(heads):
+        if level <= 1:
+            break
+        inside = _closest(node, {h.tag}) is h
+        text = norm(text_of(h))[:200]
+        if inside or order.get(id(h), 1 << 60) >= at or not text:
+            continue
+        if int(h.tag[1]) < level:
+            chain.append(text)
+            level = int(h.tag[1])
+    return [{"row": _row_text(node), "column": _column_header(node), "sections": chain}]
+
+
+def answer_node(root: Node, entry: dict) -> Node | None:
+    """The single rendered element ``extract`` read the answer from, else None."""
+    got = [n for n in select(root, entry["selector"]) if rendered(n)]
+    if not entry.get("context"):
+        return got[0] if len(got) == 1 else None
+    rx = re.compile(entry["context"])
+    holders = [g for g in got for _m in rx.finditer(norm(text_of(g)))]
+    return holders[0] if len(holders) == 1 else None
 
 
 def context_rule(root: Node, want: str, params: dict | None) -> tuple[dict, str] | None:
@@ -282,7 +469,7 @@ def context_rule(root: Node, want: str, params: dict | None) -> tuple[dict, str]
     vals = [norm(str(v)) for v in (params or {}).values() if norm(str(v))]
     cands = []
     for n in walk(root):
-        if n.tag in SKIP or n.tag == "#root":
+        if n.tag == "#root" or not rendered(n):
             continue
         t = norm(text_of(n))
         if t.count(want) == 1 and len(t) <= 2000:
@@ -338,11 +525,13 @@ def build(code: str, final_url: str, answer: str, requests=None, params: dict | 
     if status != 200 or not html:
         return None, f"GET returned {status} / not HTML"
     root = parse(html)
+    if visibility_uncertain(root):
+        return None, "page visibility depends on CSS; use the browser path"
     want = norm(answer)
     if want.casefold() not in page_text(root).casefold():
         return None, "answer not in the GET page text (needs JS or the browser)"
     base = {"url": final_url, "final_url": url, "answer": answer, **({"hops": hops} if hops else {})}
-    hits = [n for n in walk(root) if n.tag not in SKIP and norm(text_of(n)) == want]
+    hits = [n for n in walk(root) if rendered(n) and norm(text_of(n)) == want]
     for n in sorted(hits, key=lambda n: -len(list(walk(n)))):  # outermost element with exactly this text
         sel = selector_for(n)
         got = select(root, sel)
@@ -357,27 +546,45 @@ def build(code: str, final_url: str, answer: str, requests=None, params: dict | 
 def replay(entry: dict) -> dict:
     """Same result shape as a browser run (answer, final_url, final_text, error, run_s)."""
     t0 = time.perf_counter()
+    visited = []
+    sent = []  # what this replay really sent, for the attempt audit (never the configured hops)
     if (entry.get("context") or entry.get("hops")) and not WIDE_ON():
-        return {"answer": None, "error": "compiled by a wide rule while ATLAS_HTTP_WIDE=0", "run_s": 0.0}
+        return {"answer": None, "error": "compiled by a wide rule while ATLAS_HTTP_WIDE=0", "run_s": 0.0,
+                "visited_urls": visited, "requests": sent}
     try:
         for hop in entry.get("hops") or []:  # the search results must still link the final page
-            html, url, status = fetch(hop)
+            html, url, status = _logged_fetch(hop, sent)
+            _append_visited(visited, url)
             if not html or not links_to(parse(html), url, entry["url"]):
                 return {"answer": None, "error": f"search hop no longer links the final page (status {status})",
-                        "run_s": round(time.perf_counter() - t0, 3)}
-        html, url, status = fetch(entry["url"])
+                        "run_s": round(time.perf_counter() - t0, 3), "visited_urls": visited, "requests": sent}
+        html, url, status = _logged_fetch(entry["url"], sent)
+        _finish_visited(visited, url)
     except Exception as e:  # noqa: BLE001
-        return {"answer": None, "error": f"fetch: {type(e).__name__}", "run_s": round(time.perf_counter() - t0, 3)}
+        return {"answer": None, "error": f"fetch: {type(e).__name__}", "run_s": round(time.perf_counter() - t0, 3),
+                "visited_urls": visited, "requests": sent}
     root = parse(html) if html else None
+    if root and visibility_uncertain(root):
+        return {"answer": None, "final_url": url, "final_text": page_text(root),
+                "error": "page visibility depends on CSS; use the browser path",
+                "run_s": round(time.perf_counter() - t0, 3), "http": True,
+                "visited_urls": visited, "requests": sent}
     ans, hits = extract(root, entry) if root else (None, 0)
-    title = next((norm(text_of(n)) for n in walk(root) if n.tag == "title"), "") if root else ""
+    title = next((norm("".join(k for k in n.kids if isinstance(k, str)))
+                    for n in walk(root) if n.tag == "title"), "") if root else ""
     text = page_text(root) if root else ""
+    primary = primary_heading(root) if root else ""
     around = answer_around(page_full(root), ans) if root and ans and len(text) >= 200000 else ""
+    holder = answer_node(root, entry) if root and ans else None
+    contexts = ({"final_answer_contexts": {"answer": ans, "contexts": answer_contexts(root, holder)}}
+                if holder is not None else {})
     return {"answer": ans, "final_url": url, "final_text": text, "final_title": title,
+            "final_primary_heading": primary,
             **({"full_text": around} if around else {}),
+            **contexts,
             "error": None if ans else f"selector matched {hits} {'pieces' if entry.get('context') else 'elements'} "
                                       f"(status {status})",
-            "run_s": round(time.perf_counter() - t0, 3), "http": True}
+            "run_s": round(time.perf_counter() - t0, 3), "http": True, "visited_urls": visited, "requests": sent}
 
 def same_answer(a, b) -> bool:
     return norm(str(a or "")).casefold() == norm(str(b or "")).casefold()

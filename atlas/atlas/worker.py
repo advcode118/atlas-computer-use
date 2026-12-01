@@ -111,6 +111,18 @@ def _serve() -> None:
                     proto.flush()
                     continue
 
+                try:
+                    browser_connected = browser.is_connected()
+                except Exception:  # noqa: BLE001
+                    browser_connected = False
+                if not browser_connected:
+                    proto.write(json.dumps({"ok": False,
+                                            "error": "INFRA_BROWSER_DISCONNECTED: browser disconnected before run",
+                                            "browser_connected": False, "not_dispatched": True,
+                                            "requests": []}) + "\n")
+                    proto.flush()
+                    break
+
                 t0 = time.perf_counter()
                 reply = {"ok": False}
                 saved = {}
@@ -191,9 +203,15 @@ def _serve() -> None:
                             os.environ[k] = v
                 if reply.get("ok"):
                     reply["result"]["run_s"] = round(time.perf_counter() - t0, 2)
+                try:
+                    browser_connected = browser.is_connected()
+                except Exception:  # noqa: BLE001
+                    browser_connected = False
+                if not browser_connected:
+                    reply["browser_connected"] = False
                 proto.write(json.dumps(reply) + "\n")
                 proto.flush()
-                if not browser.is_connected():
+                if not browser_connected:
                     break
         finally:
             for ctx, _page, _identity in sessions.values():

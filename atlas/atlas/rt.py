@@ -107,6 +107,16 @@ def _note_call(cls_name, name):
         rec.append(call)
 
 
+def _capture_after_script_call():
+    capture = getattr(_EFFECT, "snapshot_capture", None)
+    if capture is None or _EFFECT.__dict__.get("susp", {}).get(_greenlet_key()):
+        return
+    try:
+        capture()
+    except Exception:  # noqa: BLE001 - provenance capture must never break the script
+        pass
+
+
 def _install_call_recorder():
     if getattr(_install_call_recorder, "done", False):
         return
@@ -128,7 +138,9 @@ def _install_call_recorder():
                 @functools.wraps(fn)
                 def inner(self, *args, **kwargs):
                     _note_call(cls_name, name)
-                    return fn(self, *args, **kwargs)
+                    result = fn(self, *args, **kwargs)
+                    _capture_after_script_call()
+                    return result
                 return inner
             setattr(cls, name, wrap())
     _install_call_recorder.done = True
@@ -154,7 +166,7 @@ def ev(page, js, arg=None):
             if attempt == 2 or not re.search(r"context was destroyed|navigat|Target closed", str(e)):
                 raise
             try:
-                page.wait_for_load_state("domcontentloaded", timeout=10000)
+                page.wait_for_load_state("domcontentloaded", timeout=8000)
             except Exception:
                 pass
             page.wait_for_timeout(700)
@@ -167,18 +179,29 @@ def norm(s):
 def goto(page, url):
     if page.url.startswith("http") and not urllib.parse.urlparse(url).scheme:  # "/hamlet/" relative to the page
         url = urllib.parse.urljoin(page.url, url)
+
+    def capture_snapshot():
+        capture = getattr(page, "_atlas_capture_snapshot", None)
+        if callable(capture):
+            try:
+                capture()
+            except Exception:  # noqa: BLE001 - evidence capture must never break navigation
+                pass
+
     try:
-        page.goto(url, wait_until="domcontentloaded", timeout=30000)
+        page.goto(url, wait_until="domcontentloaded", timeout=15000)
+        capture_snapshot()
     except Exception as e:  # noqa: BLE001
         # A search box that navigates while typing (autocomplete) can still be loading when the script jumps
         # to a URL: let that navigation settle, then go where the script asked, once.
         if "interrupted by another navigation" not in str(e):
             raise
         try:
-            page.wait_for_load_state("domcontentloaded", timeout=10000)
+            page.wait_for_load_state("domcontentloaded", timeout=8000)
         except Exception:  # noqa: BLE001
             pass
-        page.goto(url, wait_until="domcontentloaded", timeout=30000)
+        page.goto(url, wait_until="domcontentloaded", timeout=15000)
+        capture_snapshot()
 
 
 @_trusted_read
@@ -226,8 +249,9 @@ def read_kv(page, selector, key=None):
     raise RuntimeError(f"KEY_MISSING: {key!r} not in {list(kv)[:15]}")
 
 
-def follow(page, link_sel, match, match_by="text", next_sel=None, max_pages=25):
+def follow(page, link_sel, match, match_by="text", next_sel=None, max_pages=8):
     """Open the link in a link group whose text/title matches; page through `next_sel` if not on this page."""
+    max_pages = min(int(max_pages or 1), 8)  # retry/pagination loops stay bounded inside one leaf deadline
     m = norm(match)
     for _ in range(max_pages):
         links = ev(page, LINKS_JS, [link_sel])
@@ -387,7 +411,7 @@ def fill_form(page, fields, values=None, submit_sel=None):
     if submit_sel:
         page.locator(submit_sel).first.click(timeout=10000)
         try:
-            page.wait_for_load_state("domcontentloaded", timeout=10000)
+            page.wait_for_load_state("domcontentloaded", timeout=8000)
         except Exception:
             pass
         page.wait_for_timeout(800)
@@ -828,6 +852,118 @@ ANSWER_AROUND_JS = r"""(ans) => {
 }"""
 
 
+# Target-identity evidence local to where a scalar answer sits on the final page (scriptgen._answer_context_identity):
+# for each deepest visible element holding the answer as a whole-word match, its record (table row, list item or
+# dt/dd group), its table column header, and its outline section headings (nearest preceding heading, then each
+# preceding heading of a strictly higher level). A value read from another row/column/section carries that row's,
+# column's or section's text, never the requested one.
+ANSWER_CONTEXT_JS = r"""(ans) => {
+  const root = document.querySelector("main") || document.body;
+  const clean = (s) => (s || "").replace(/\s+/g, " ").trim();
+  const want = clean(String(ans == null ? "" : ans));
+  if (!root || !want || want.length > 600) return [];
+  const esc = want.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+  const word = /[\p{L}\p{N}_]/u;
+  const rx = new RegExp((word.test(want[0]) ? "(?<![\\p{L}\\p{N}_])" : "") + esc
+    + (word.test(want[want.length - 1]) ? "(?![\\p{L}\\p{N}_])" : ""), "iu");
+  const vis = (el) => {
+    const r = el.getBoundingClientRect();
+    const cs = getComputedStyle(el);
+    return r.width > 0 && r.height > 0 && cs.visibility !== "hidden" && cs.display !== "none";
+  };
+  const skip = new Set(["SCRIPT", "STYLE", "NOSCRIPT", "TEMPLATE", "SVG"]);
+  const hit = new Set();
+  for (const el of root.querySelectorAll("*")) {
+    if (skip.has(el.tagName.toUpperCase()) || el.closest("script, style, noscript, template")) continue;
+    const t = el.textContent || "";
+    if (t.length < want.length || t.length > 20000) continue;
+    if (rx.test(clean(t))) hit.add(el);
+  }
+  const deepest = [];
+  for (const el of hit) {
+    if (Array.from(el.children).some((c) => hit.has(c)) || !vis(el)) continue;
+    deepest.push(el);
+    if (deepest.length >= 40) break;
+  }
+  const heads = [];
+  for (const h of root.querySelectorAll("h1, h2, h3, h4, h5, h6")) {
+    if (h.closest("nav, aside")) continue;
+    const text = clean(h.innerText || h.textContent || "");
+    if (text) heads.push([h, Number(h.tagName[1]), text.slice(0, 200)]);
+  }
+  const sections = (el) => {
+    const chain = [];
+    let level = 7;
+    for (let i = heads.length - 1; i >= 0 && level > 1; i--) {
+      const [h, lv, text] = heads[i];
+      if (h.contains(el) || !(h.compareDocumentPosition(el) & Node.DOCUMENT_POSITION_FOLLOWING)) continue;
+      if (lv < level) {
+        chain.push(text);
+        level = lv;
+      }
+    }
+    return chain;
+  };
+  const rowOf = (el) => {
+    const r = el.closest("tr, li, dt, dd");
+    if (!r || !root.contains(r)) return "";
+    let text = "";
+    if (r.tagName === "DT" || r.tagName === "DD") {
+      let s = r;
+      while (s.tagName === "DD" && s.previousElementSibling && s.previousElementSibling.tagName === "DD") s = s.previousElementSibling;
+      while (s.previousElementSibling && s.previousElementSibling.tagName === "DT") s = s.previousElementSibling;
+      const parts = [];
+      let seenDD = false;
+      for (let n = s; n && (n.tagName === "DT" || n.tagName === "DD"); n = n.nextElementSibling) {
+        if (n.tagName === "DT" && seenDD) break;
+        if (n.tagName === "DD") seenDD = true;
+        parts.push(clean(n.innerText || n.textContent || ""));
+      }
+      text = parts.join(" ");
+    } else {
+      text = clean(r.innerText || r.textContent || "");
+    }
+    return text.length <= 1000 ? text : "";
+  };
+  const columnOf = (el) => {
+    const cell = el.closest("td, th");
+    const table = cell && cell.closest("table");
+    const tr = cell && cell.parentElement;
+    if (!table || !tr || tr.tagName !== "TR") return "";
+    let idx = 0;
+    for (const c of tr.cells) {
+      if (c === cell) break;
+      idx += c.colSpan || 1;
+    }
+    let head = null;
+    if (table.tHead && table.tHead.rows.length) head = table.tHead.rows[table.tHead.rows.length - 1];
+    else {
+      const first = table.rows[0];
+      if (first && Array.from(first.cells).every((c) => c.tagName === "TH")) head = first;
+    }
+    if (!head || head === tr) return "";
+    let j = 0;
+    for (const c of head.cells) {
+      const span = c.colSpan || 1;
+      if (idx >= j && idx < j + span) return clean(c.innerText || c.textContent || "").slice(0, 200);
+      j += span;
+    }
+    return "";
+  };
+  const out = [];
+  const seen = new Set();
+  for (const el of deepest) {
+    const ctx = {row: rowOf(el), column: columnOf(el), sections: sections(el)};
+    const key = JSON.stringify(ctx);
+    if (!seen.has(key)) {
+      seen.add(key);
+      out.push(ctx);
+    }
+  }
+  return out;
+}"""
+
+
 PAGE_TEXT_JS = r"""() => {
   const root = document.querySelector("main") || document.body;
   const clean = (s) => (s || "").replace(/\s+/g, " ").trim();
@@ -843,15 +979,25 @@ PAGE_TEXT_JS = r"""() => {
       el.style.setProperty("content-visibility", "visible", "important");
     }
   }
-  let raw = "", all = "", headings = [];
+  let raw = "", all = "", headings = [], primaryHeading = "";
   try {
     raw = root ? (root.innerText || "") : "";
     all = document.body ? (document.body.innerText || "") : "";
-    headings = Array.from(document.querySelectorAll("h1, h2, h3, h4, h5, h6"))
-      .filter(vis)
+    const headingNodes = Array.from(document.querySelectorAll("h1, h2, h3, h4, h5, h6")).filter(vis);
+    headings = headingNodes
       .slice(0, 400)
       .map((node) => clean(node.innerText || "").slice(0, 160))
       .filter(Boolean);
+    // The single PRIMARY heading: the only distinct heading at the top level present (one h1, or no h1 and one
+    // h2, ...). Sibling headings at the top level (cards, directory sections) give none.
+    const levelled = headingNodes
+      .map((node) => [Number(node.tagName.slice(1)), clean(node.innerText || "").slice(0, 160)])
+      .filter((x) => x[1]);
+    if (levelled.length) {
+      const top = Math.min(...levelled.map((x) => x[0]));
+      const tops = Array.from(new Set(levelled.filter((x) => x[0] === top).map((x) => x[1])));
+      if (tops.length === 1) primaryHeading = tops[0];
+    }
   } finally {
     for (const [el, hadAttr, prevAttr] of cvAuto) {
       if (hadAttr) {
@@ -882,13 +1028,100 @@ PAGE_TEXT_JS = r"""() => {
     }
     inputs.push([label.slice(0, 80) || el.tagName.toLowerCase(), val.slice(0, 200)]);
   }
+  let captureTruncated = false;
+  const attributes = [];
+  const attributeDetails = [];
+  const attrSeen = new Set();
+  const attrDetailSeen = new Set();
+  for (const el of document.querySelectorAll("[title], [aria-label], [alt], [value], input, textarea, select")) {
+    if (attributes.length >= 400 || attributeDetails.length >= 400) { captureTruncated = true; break; }
+    const type = (el.getAttribute("type") || "").toLowerCase();
+    const ac = (el.getAttribute("autocomplete") || "").toLowerCase();
+    if (type === "password" || type === "hidden" || ac.includes("password") || !vis(el)) continue;
+    for (const name of ["title", "aria-label", "alt", "value"]) {
+      const rawAttr = name === "value" && "value" in el ? el.value : el.getAttribute(name);
+      const val = clean(typeof rawAttr === "string" ? rawAttr : "");
+      if (!val) continue;
+      if (val.length > 500) { captureTruncated = true; continue; }
+      if (!attrSeen.has(val)) {
+        attrSeen.add(val);
+        attributes.push(val);
+      }
+      const tag = el.tagName.toLowerCase();
+      const detailKey = tag + "\u0000" + name + "\u0000" + val;
+      if (!attrDetailSeen.has(detailKey)) {
+        attrDetailSeen.add(detailKey);
+        attributeDetails.push([tag, name, val]);
+      }
+    }
+  }
+  const links = [];
+  for (const a of document.querySelectorAll("a[href]")) {
+    if (links.length >= 300) { captureTruncated = true; break; }
+    if (!vis(a)) continue;
+    const href = a.href || a.getAttribute("href") || "";
+    if (!href) continue;
+    if (href.length > 1200) { captureTruncated = true; continue; }
+    links.push([clean(a.innerText || a.textContent || "").slice(0, 80), href]);
+  }
+  const rowTexts = [];
+  const rowSel = "tr, li, article, [class*='card'], [class*='result'], [class*='product'], [class*='item'], [class*='row']";
+  const sharedClass = (a, b) => Array.from(a.classList || []).some((cls) => (b.classList || []).contains(cls));
+  const isRecordElement = (el) => {
+    const tag = el.tagName;
+    if (tag === "TR" || tag === "LI") return true;
+    // A repeated sibling structure is evidence that this element is one record. Merely having a class containing
+    // "result" (often the whole results container) is not.
+    if (!(el.classList || []).length || !el.parentElement) return false;
+    return Array.from(el.parentElement.children).some((sib) => sib !== el && sib.tagName === tag && sharedClass(el, sib));
+  };
+  for (const el of document.querySelectorAll(rowSel)) {
+    if (rowTexts.length >= 300) { captureTruncated = true; break; }
+    if (!vis(el) || !isRecordElement(el)) continue;
+    // Leaf-most record elements only: a whole results container must not merge distinct rows into one identity unit.
+    if (Array.from(el.querySelectorAll(rowSel)).some((child) => isRecordElement(child) && clean(child.innerText || child.textContent || ""))) continue;
+    const text = clean(el.innerText || el.textContent || "").slice(0, 1000);
+    if (text && !rowTexts.includes(text)) rowTexts.push(text);
+  }
+  let resultsText = "";
+  const scope = document.querySelector("main") || document.body;
+  const resultCandSel = "[class*='result'], [id*='result'], [class*='listing'], [id*='listing'], [class*='product-list'], [id*='product-list'], [class*='search-results'], [id*='search-results']";
+  const badRegion = /(?:related|recommend|recent|sidebar|secondary|upsell|cross[-_ ]?sell|you may also)/i;
+  const candidates = Array.from((scope || document).querySelectorAll(resultCandSel)).filter((el) => vis(el));
+  const scored = [];
+  for (const el of candidates) {
+    if (candidates.some((other) => other !== el && other.contains(el))) continue;
+    const label = [el.id || "", typeof el.className === "string" ? el.className : "", el.getAttribute("aria-label") || ""].join(" ");
+    let score = /(?:^|[\s_-])(?:search[-_ ]?)?results?(?:[-_ ]?(?:list|container|panel))?(?:[\s_-]|$)/i.test(label) ? 4 : 1;
+    if (/(?:listing|product[-_ ]?list)/i.test(label)) score += 2;
+    if (badRegion.test(label) || el.closest("aside, [class*='related'], [id*='related'], [class*='sidebar'], [id*='sidebar']")) score -= 10;
+    scored.push([score, candidates.indexOf(el), el]);
+  }
+  scored.sort((a, b) => b[0] - a[0] || a[1] - b[1]);
+  if (scored.length && scored[0][0] > 0) {
+    const el = scored[0][2];
+    resultsText = clean(el.innerText || el.textContent || "").slice(0, 20000);
+  }
   return {
     text: raw.slice(0, 200000),
     all_text: all.slice(0, 200000),
+    text_length: raw.length,
+    all_text_length: all.length,
+    title: document.title || "",
     headings,
-    inputs
+    primary_heading: primaryHeading,
+    inputs,
+    attributes,
+    attribute_details: attributeDetails,
+    links,
+    row_texts: rowTexts,
+    results_text: resultsText,
+    capture_truncated: captureTruncated
   };
 }"""
+
+PAGE_SNAPSHOT_TEXT_CHARS = 50000
+PAGE_SNAPSHOT_TOTAL_CHARS = 2000000
 
 
 MUTATION_STATE_JS = r"""() => {
@@ -949,6 +1182,71 @@ def _fold_text(s):
     return " ".join(str(s or "").split()).casefold()
 
 
+def _visible_url_claim(value):
+    """Whether a scalar is a URL claim (same visible-text rule as contract.py, kept local for script isolation)."""
+    if not isinstance(value, str):
+        return False
+    text = value.strip()
+    if not text or any(ch.isspace() for ch in text):
+        return False
+    lower = text.lower()
+    if lower.startswith(("http://", "https://")) or text.startswith(("//", "/", "./", "../", "?", "#")):
+        return True
+    path = text.split("?", 1)[0].split("#", 1)[0]
+    if re.fullmatch(r"\d{1,4}(?:/\d{1,4}){1,3}", path):
+        return False
+    if re.search(r"\.(?:html?|php|aspx?|jsp|shtml|pdf)$", path, re.I):
+        return True
+    return "/" in text and bool(re.search(r"[A-Za-z%]", text))
+
+
+def _visible_url_tokens(text):
+    """Complete whitespace-delimited URL tokens in visible page text, case preserved and in page order."""
+    out = []
+    for raw in re.split(r"\s+", str(text or "")):
+        token = raw.strip("\"'`<>()[]{}").rstrip(".,;:!?").strip("\"'`<>()[]{}")
+        if token and _visible_url_claim(token):
+            out.append(token)
+    return out
+
+
+def _resolved_url_key(value, page_url):
+    """Resolved URL comparison key: scheme/host fold case; path, query and fragment never do."""
+    if not isinstance(value, str) or not _visible_url_claim(value):
+        return None
+    try:
+        resolved = urllib.parse.urljoin(str(page_url or ""), value.strip())
+        parts = urllib.parse.urlsplit(resolved)
+        port = parts.port
+    except (ValueError, TypeError):
+        return None
+    if parts.scheme not in ("http", "https") or not parts.hostname:
+        return None
+    scheme = parts.scheme.lower()
+    if port is None:
+        port = 443 if scheme == "https" else 80
+    path = parts.path or "/"
+    if len(path) > 1 and path.endswith("/"):
+        path = path.rstrip("/") or "/"
+    return scheme, parts.hostname.rstrip(".").lower(), port, path, parts.query, parts.fragment
+
+
+def _observed_url_token(claim, raw_text, page_url):
+    """The URL token exactly as the page displayed it when it is the claimed URL, else None."""
+    text = str(claim or "").strip()
+    tokens = _visible_url_tokens(raw_text)
+    for token in tokens:
+        if token == text:
+            return token
+    claimed = _resolved_url_key(text, page_url)
+    if claimed is None:
+        return None
+    for token in tokens:
+        if claimed == _resolved_url_key(token, page_url):
+            return token
+    return None
+
+
 def _netloc_of(value):
     v = str(value or "").strip().split("#", 1)[0]
     if "://" in v:
@@ -985,12 +1283,258 @@ def _allowed_host():
     return str(params.get("__atlas_allowed_host") or "").strip() if isinstance(params, dict) else ""
 
 
+def _external_write_allowance(env):
+    try:
+        params = json.loads(env.get("ATLAS_PARAMS") or "{}")
+    except Exception:  # noqa: BLE001
+        return None
+    if not isinstance(params, dict) or "__max_external_operations" not in params:
+        return None
+    try:
+        value = int(params.get("__max_external_operations"))
+    except (TypeError, ValueError):
+        return 0  # malformed allowance fails closed
+    return max(0, value)
+
+
 def _url_on_allowed_host(url):
     p = urllib.parse.urlsplit(str(url or ""))
     if p.scheme not in ("http", "https") or not p.netloc:
         return False
     allowed = _allowed_host()
     return bool(allowed) and _host_key(p.netloc) == _host_key(allowed)
+
+
+_TELEMETRY_WRITE_RX = re.compile(
+    r"(?i)(?:^|[/?&._=-])(?:collect|analytics?|beacon|telemetry|track(?:ing)?|pixel|metrics?|consent(?:[-_]?manager)?)"
+    r"(?:[/?&._=-]|$)")
+_SESSION_OPERATION_RX = re.compile(
+    r"(?i)(?:^|[/?&._=-])(?:add[-_]?to[-_]?)?(?:cart|basket|wishlist|favou?rites?|preferences?|filters?|sorting|compare|selection)"
+    r"(?:[/?&._=-]|$)")
+_COMMIT_WRITE_RX = re.compile(
+    r"(?i)(?:^|[/?&._=-])(?:checkout|check[-_]?out|orders?|purchase|payments?|pay|booking|bookings?|confirm|confirmation|reserve|reservation)"
+    r"(?:[/?&._=-]|$)")
+# Path words that are commit vocabulary only on their own: travel/booking sites routinely POST a read-only
+# availability SEARCH to e.g. /reserve.php. A positively identified benign search form may navigate there.
+_STRONG_COMMIT_WRITE_RX = re.compile(
+    r"(?i)(?:^|[/?&._=-])(?:checkout|check[-_]?out|orders?|purchase|payments?|pay|confirm|confirmation)"
+    r"(?:[/?&._=-]|$)")
+_SEARCH_SUBMIT_RX = re.compile(
+    r"(?i)^\s*(?:find|search|show|filter|look[-_ ]?up|browse|view|list|refine|apply\s+filters?|check\s+availability)\b")
+_FORM_COMMIT_RX = re.compile(
+    r"(?i)(?:^|[\s/?&._=+:-])(?:purchase|payments?|pay|checkout|check[-_ ]?out|confirm(?:ation)?|"
+    r"place[-_ ]?order|delete|send|publish|subscribe|register|sign[-_ ]?in|log(?:in|[-_ ]?in))"
+    r"(?=$|[\s/?&._=+:-])")
+_READ_METHOD_NAMES = frozenset({"GET", "HEAD", "OPTIONS"})
+_ANALYTICS_PAYLOAD_MAX_CHARS = 2048
+_FORM_NAV_EVENT_MAX_AGE_S = 15.0
+
+
+def _request_post_text(request):
+    try:
+        return str(getattr(request, "post_data", None) or "")
+    except Exception:  # noqa: BLE001 - unknown binary/undocumented body: fail closed below
+        return "\0"
+
+
+def _write_slot_values(env):
+    try:
+        params = json.loads(env.get("ATLAS_PARAMS") or "{}")
+    except Exception:  # noqa: BLE001
+        return []
+    if not isinstance(params, dict):
+        return []
+    harness = {"__atlas_allowed_host", "__max_external_operations"}
+    return [str(v).casefold() for k, v in params.items()
+            if k not in harness and not str(k).startswith("__atlas_") and str(v).strip()]
+
+
+_ANALYTICS_EVENT_KEYS = frozenset({
+    "event", "event_name", "event_type", "eventtype", "events", "analytics_event", "metrics", "measurements",
+})
+_ANALYTICS_PAYLOAD_FORBIDDEN_RX = re.compile(
+    r"(?i)(?:pass(?:word)?|passwd|credential|secret|token|cc(?:ard)?|card(?:number)?|cvv|cvc|expiry|expiration|"
+    r"sku|cart|basket|order|checkout|payment|comment|message|email|username|user(?:name)?|quantity|price)")
+
+
+def _small_analytics_payload(body: str, content_type: str) -> bool:
+    """True only for a bounded JSON event payload, never for form fields or application-shaped data."""
+    text = str(body or "").strip()
+    if not text or len(text) > _ANALYTICS_PAYLOAD_MAX_CHARS:
+        return False
+    ctype = str(content_type or "").split(";", 1)[0].strip().casefold()
+    if ctype.startswith(("multipart/form-data", "application/x-www-form-urlencoded")):
+        return False
+    try:
+        data = json.loads(text)
+    except (TypeError, ValueError):
+        return False
+
+    def clean_keys(value) -> bool:
+        if isinstance(value, dict):
+            for key, child in value.items():
+                if _ANALYTICS_PAYLOAD_FORBIDDEN_RX.search(str(key)):
+                    return False
+                if not clean_keys(child):
+                    return False
+        elif isinstance(value, list):
+            return all(clean_keys(child) for child in value[:30])
+        return True
+
+    def event_shaped(row) -> bool:
+        if not isinstance(row, dict):
+            return False
+        keys = {str(k).strip().casefold() for k in row}
+        return bool(keys & _ANALYTICS_EVENT_KEYS)
+
+    if isinstance(data, dict):
+        shaped = event_shaped(data)
+        events = data.get("events")
+        if not shaped and isinstance(events, list) and events:
+            shaped = all(event_shaped(row) for row in events[:20])
+    elif isinstance(data, list):
+        shaped = bool(data) and len(data) <= 20 and all(event_shaped(row) for row in data)
+    else:
+        shaped = False
+    return shaped and clean_keys(data)
+
+
+def _main_frame_document_navigation(request) -> bool:
+    try:
+        if str(getattr(request, "resource_type", "") or "").casefold() != "document":
+            return False
+    except Exception:  # noqa: BLE001
+        return False
+    try:
+        navigation = bool(request.is_navigation_request())
+    except Exception:  # noqa: BLE001
+        navigation = bool(getattr(request, "navigation", False))
+    try:
+        frame = request.frame
+        parent = frame.parent_frame if frame is not None else None
+        main = parent is None
+    except Exception:  # noqa: BLE001
+        main = bool(getattr(request, "main_frame", True))
+    return navigation and main
+
+
+def _form_nav_url_key(url: str) -> str:
+    try:
+        parts = urllib.parse.urlsplit(str(url or ""))
+    except (TypeError, ValueError):
+        return ""
+    if parts.scheme not in ("http", "https") or not parts.netloc:
+        return ""
+    return urllib.parse.urlunsplit((parts.scheme, parts.netloc, parts.path or "/", parts.query, ""))
+
+
+def _safe_form_navigation(request, env, form_events, require_search_label=False) -> bool:
+    """A POST main-frame navigation provably came from a benign search/filter-style form."""
+    if str(env.get("ATLAS_EFFECT_CLASS") or "").strip().casefold() != "read_only":
+        return False
+    if not _main_frame_document_navigation(request):
+        return False
+    if not isinstance(form_events, (list, tuple)):
+        return False
+    wanted = _form_nav_url_key(getattr(request, "url", ""))
+    if not wanted:
+        return False
+    now = time.monotonic()
+    match = None
+    for event in reversed(list(form_events)):
+        if not isinstance(event, dict):
+            continue
+        try:
+            age = now - float(event.get("_received_at") or 0.0)
+        except (TypeError, ValueError):
+            continue
+        if age > _FORM_NAV_EVENT_MAX_AGE_S:
+            continue
+        if _form_nav_url_key(event.get("action")) == wanted:
+            match = event
+            break
+    if match is None or str(match.get("method") or "").upper() != "POST":
+        return False
+    if any(bool(match.get(flag)) for flag in ("password", "payment", "credential", "file_upload")):
+        return False
+    target = urllib.parse.urlsplit(wanted)
+    actionish = (target.path or "") + (("?" + target.query) if target.query else "")
+    label = str(match.get("submit_label") or "")
+    if require_search_label and not _SEARCH_SUBMIT_RX.search(" ".join(label.split())):
+        return False
+    return not _FORM_COMMIT_RX.search(label + " " + actionish)
+
+
+def _write_request_class(request, env, form_events=None):
+    """Classify one same-site non-read request for the approval guard.
+
+    Only provably passive operations are telemetry, only named reversible session endpoints are free on a
+    session_write step, and only a positively matched benign form POST navigation is a reversible read.
+    Everything else stays an accountable external write, so unknown writes remain fail-closed.
+    """
+    method = str(getattr(request, "method", "GET") or "GET").upper()
+    if method in _READ_METHOD_NAMES:
+        return "read"
+    url = str(getattr(request, "url", "") or "")
+    body = _request_post_text(request)
+    sent = urllib.parse.unquote_plus(url + " " + body).casefold()
+    carries_slot = any(value in sent for value in _write_slot_values(env))
+    try:
+        resource_type = str(getattr(request, "resource_type", "") or "").casefold()
+    except Exception:  # noqa: BLE001
+        resource_type = ""
+    target = urllib.parse.urlsplit(url)
+    pathish = (target.path or "") + (("?" + target.query) if target.query else "")
+    effect = str(env.get("ATLAS_EFFECT_CLASS") or "").strip().casefold()
+    if _STRONG_COMMIT_WRITE_RX.search(pathish):
+        return "external_commit"  # commit vocabulary always wins over a telemetry-looking suffix
+    if _COMMIT_WRITE_RX.search(pathish):
+        # reserve/booking paths: only a read_only main-frame POST from a form whose submit control is
+        # positively a search ("Find Flights") and that has no password/payment/credential/file field.
+        if _safe_form_navigation(request, env, form_events, require_search_label=True):
+            return "form_navigation"
+        return "external_commit"
+    if _safe_form_navigation(request, env, form_events):
+        return "form_navigation"
+    if effect == "session_write" and _SESSION_OPERATION_RX.search(pathish):
+        return "session_operation"
+    if carries_slot:
+        return "external_write"  # a request carrying task slot values is never passive telemetry
+    try:
+        content_type = str((getattr(request, "headers", {}) or {}).get("content-type") or "").casefold()
+    except Exception:  # noqa: BLE001
+        content_type = ""
+    beacon_transport = resource_type in {"ping", "beacon"}
+    analytics_endpoint = bool(_TELEMETRY_WRITE_RX.search(pathish))
+    if beacon_transport or (analytics_endpoint and _small_analytics_payload(body, content_type)):
+        return "telemetry"
+    return "external_write"
+
+NETWORK_JSON_MAX_RESPONSES = 60
+NETWORK_JSON_MAX_BODY_BYTES = 256 * 1024
+NETWORK_JSON_MAX_TOTAL_BYTES = 2 * 1024 * 1024
+NETWORK_JSON_RESOURCE_TYPES = frozenset({"fetch", "xhr"})
+
+
+def _json_content_type(content_type):
+    base = str(content_type or "").split(";", 1)[0].strip().lower()
+    return base in ("application/json", "text/json") or base.endswith("+json")
+
+
+def _network_json_same_site(url, page_url):
+    """Same host[:port] as the allowed site when one is configured, otherwise as the page being read."""
+    if _url_on_allowed_host(url):
+        return True
+    try:
+        response = urllib.parse.urlsplit(str(url or ""))
+        page = urllib.parse.urlsplit(str(page_url or ""))
+    except Exception:  # noqa: BLE001
+        return False
+    if response.scheme not in ("http", "https") or not response.netloc:
+        return False
+    if page.scheme not in ("http", "https") or not page.netloc:
+        return False
+    return _host_key(response.netloc) == _host_key(page.netloc)
 
 
 def _login_url(url):
@@ -1069,6 +1613,11 @@ def _evidence_json_copy(value):
         return json.loads(json.dumps(value))  # detached: later script mutation cannot rewrite evidence
     except (TypeError, ValueError):
         raise ValueError("EVIDENCE_VALUE_NOT_JSON")
+
+
+def network_json(page, url_contains=None, action=None, timeout_ms=10000):
+    """Placeholder replaced by run_in_browser with the active run's closure-bound JSON capture lookup."""
+    raise RuntimeError("NETWORK_JSON_RUNTIME_INACTIVE")
 
 
 def record_evidence(page, label: str, quote: str, value=None):
@@ -1158,6 +1707,12 @@ def _make_evidence_runtime(active_page, visit):
         body = d.get("text", "")
         text = ((heads + NL + body) if heads and body.strip() else (heads or body))[:200000]
         live_text = d.get("all_text") or text  # count the DOM once: headings are already part of document.body
+        url_claim = _visible_url_claim(quote)
+        observed_url = _observed_url_token(quote, live_text, url) if url_claim else None
+        if url_claim:
+            if observed_url is None:
+                raise ValueError("EVIDENCE_NOT_ON_PAGE")
+            quote = observed_url  # store the page's spelling, never the script's differently-cased/resolved spelling
         normalized = _fold_text(quote)
         page_text = _fold_text(live_text)
         matches = _quote_match_spans(normalized, page_text)
@@ -1435,6 +1990,51 @@ COMMIT_GUARD_JS = r"""(() => {
 })();"""
 
 
+FORM_NAV_GUARD_JS = r"""(() => {
+  if (window.__atlasFormNavGuardInstalled) return;
+  window.__atlasFormNavGuardInstalled = true;
+  const clean = (s) => (s || "").replace(/\s+/g, " ").trim();
+  const credentialName = /(?:^|[^a-z])(?:user(?:name)?|login|email|pass(?:word)?|passwd|credential|otp|secret|token)(?:[^a-z]|$)/i;
+  const paymentName = /(?:card(?:number)?|ccnum|cc-number|cvc|cvv|expiry|expiration|iban|accountnumber)/i;
+  const report = (form, explicitSubmitter) => {
+    try {
+      if (!form || form.tagName !== "FORM") return;
+      const method = clean(form.getAttribute("method") || "get").toLowerCase();
+      if (method !== "post") return;
+      const submitter = explicitSubmitter || form.querySelector("button:not([type=button]):not([type=reset]), input[type=submit], input[type=image]");
+      const submitLabel = clean(submitter ? (submitter.innerText || submitter.value || submitter.getAttribute("aria-label") || submitter.getAttribute("name") || "") : "").slice(0, 160);
+      let password = false, payment = false, credential = false, fileUpload = false;
+      for (const el of form.querySelectorAll("input, textarea, select")) {
+        const type = (el.getAttribute("type") || "").toLowerCase();
+        const ac = (el.getAttribute("autocomplete") || "").toLowerCase();
+        const name = [el.getAttribute("name"), el.id, el.getAttribute("aria-label"), el.getAttribute("placeholder")].filter(Boolean).join(" ");
+        if (type === "password" || ac.includes("password")) password = true;
+        if (type === "file") fileUpload = true;
+        if (ac.startsWith("cc-") || paymentName.test(name)) payment = true;
+        if (ac === "username" || ac === "email" || credentialName.test(name)) credential = true;
+      }
+      const data = {
+        action: form.action || location.href,
+        method: "POST",
+        enctype: form.enctype || "",
+        submit_label: submitLabel,
+        password, payment, credential, file_upload: fileUpload,
+      };
+      if (window.__atlasFormNavigation) window.__atlasFormNavigation(JSON.stringify(data));
+    } catch (_) {}
+  };
+  document.addEventListener("submit", (ev) => report(ev.target, ev.submitter), true);
+  // form.submit() navigates without firing a submit event; report the same facts before it does.
+  try {
+    const nativeSubmit = HTMLFormElement.prototype.submit;
+    HTMLFormElement.prototype.submit = function () {
+      report(this, null);
+      return nativeSubmit.apply(this, arguments);
+    };
+  } catch (_) {}
+})();"""
+
+
 def run_in_browser(browser, run, session_ctx=None, session_page=None, keep_open=False):
     """One task in a fresh context of an open browser (used by main() and by the warm worker, atlas/worker.py)."""
     env = __import__("os").environ
@@ -1452,7 +2052,9 @@ def run_in_browser(browser, run, session_ctx=None, session_page=None, keep_open=
         ss = env.get("ATLAS_STORAGE_STATE")  # signed-in runs: cookies from a temp file
         ctx = browser.new_context(user_agent=UA, **({"storage_state": ss} if ss else {}))
     blocked = []
-    nav_listener = req_listener = None
+    form_nav_events = []
+    nav_listener = req_listener = network_listener = None
+    snapshot_listeners = []
     try:
         ctx._atlas_block_media = env.get("ATLAS_BLOCK_MEDIA", "1") == "1"
         if ctx._atlas_block_media and not getattr(ctx, "_atlas_media_route_installed", False):
@@ -1484,6 +2086,59 @@ def run_in_browser(browser, run, session_ctx=None, session_page=None, keep_open=
                 route.fulfill(response=resp, body=body)
             ctx.route("**/*", _h)
             ctx._atlas_simulate_route_installed = True
+        write_allowance = _external_write_allowance(env)
+        write_budget = {"count": 0, "over": False, "limit": write_allowance}
+        if write_allowance is not None:
+            if not getattr(ctx, "_atlas_write_budget_route_installed", False):
+                write_context_ref = __import__("weakref").ref(ctx)
+
+                def _write_budget(route):
+                    context = write_context_ref()
+                    sink = getattr(context, "_atlas_write_budget_sink", None) if context is not None else None
+                    request = route.request
+                    method = str(getattr(request, "method", "GET") or "GET").upper()
+                    write = method not in ("GET", "HEAD", "OPTIONS")
+                    url = str(getattr(request, "url", "") or "")
+                    same_site = _url_on_allowed_host(url)
+                    # Without an allowed host every non-GET HTTP(S) write is treated conservatively as in scope.
+                    if not same_site and not _allowed_host():
+                        same_site = urllib.parse.urlsplit(url).scheme in ("http", "https")
+                    if not write or not same_site or sink is None:
+                        return route.fallback()
+                    guard_env = getattr(context, "_atlas_write_budget_env", env) if context is not None else env
+                    write_class = _write_request_class(request, guard_env, form_events=getattr(context, "_atlas_form_nav_sink", None))
+                    sink.setdefault("classes", []).append(write_class)
+                    if write_class in ("telemetry", "session_operation", "form_navigation"):
+                        return route.fallback()  # passive telemetry and reversible session state are not external commits
+                    if sink["count"] >= int(sink.get("limit") or 0):
+                        sink["over"] = True
+                        return route.abort()
+                    sink["count"] += 1
+                    return route.fallback()
+                ctx.route("**/*", _write_budget)
+                ctx._atlas_write_budget_route_installed = True
+            ctx._atlas_write_budget_sink = write_budget
+            ctx._atlas_write_budget_env = env
+        if not getattr(ctx, "_atlas_form_nav_guard_installed", False):
+            form_context_ref = __import__("weakref").ref(ctx)
+
+            def _form_navigation(payload):
+                context = form_context_ref()
+                sink = getattr(context, "_atlas_form_nav_sink", None) if context is not None else None
+                if sink is None:
+                    return
+                try:
+                    event = json.loads(str(payload or ""))
+                except (TypeError, ValueError):
+                    return
+                if isinstance(event, dict):
+                    event["_received_at"] = time.monotonic()
+                    sink.append(event)
+                    del sink[:-20]
+            ctx.expose_function("__atlasFormNavigation", _form_navigation)
+            ctx.add_init_script(FORM_NAV_GUARD_JS)
+            ctx._atlas_form_nav_guard_installed = True
+        ctx._atlas_form_nav_sink = form_nav_events
         if env.get("ATLAS_COMMIT_GUARD", "1") == "1":
             if not getattr(ctx, "_atlas_commit_guard_installed", False):
                 context_ref = __import__("weakref").ref(ctx)
@@ -1500,10 +2155,39 @@ def run_in_browser(browser, run, session_ctx=None, session_page=None, keep_open=
         if page is None:
             page = ctx.new_page()
         visit = {"value": 0}  # main-frame navigation count: occurrence budgets are per page visit
+        visited_urls = []
+        visited_seen = set()
+
+        def _nav_url(value):
+            try:
+                url = urllib.parse.urldefrag(str(value or ""))[0]
+                parts = urllib.parse.urlsplit(url)
+            except Exception:  # noqa: BLE001 - provenance capture must never break the run
+                return ""
+            return url if parts.scheme in ("http", "https") and parts.netloc else ""
+
+        def _remember_url(value):
+            url = _nav_url(value)
+            if not url or url in visited_seen or len(visited_urls) >= 50:
+                return
+            visited_seen.add(url)
+            visited_urls.append(url)
+
+        def _finish_visited_urls():
+            final = _nav_url(page.url)
+            if final and final not in visited_seen:
+                if len(visited_urls) >= 50:
+                    visited_seen.discard(visited_urls.pop())
+                visited_seen.add(final)
+                visited_urls.append(final)
+            out["visited_urls"] = list(visited_urls)
+
+        _remember_url(page.url)
 
         def _nav(frame):
             if frame == page.main_frame:
                 visit["value"] += 1
+                _remember_url(frame.url)
 
         page.on("framenavigated", _nav)
         nav_listener = _nav
@@ -1513,40 +2197,286 @@ def run_in_browser(browser, run, session_ctx=None, session_page=None, keep_open=
         act_ms = int(env.get("ATLAS_ACTION_TIMEOUT_MS", "10000") or 0)
         if act_ms > 0:
             page.set_default_timeout(act_ms)
-            page.set_default_navigation_timeout(30000)
+            page.set_default_navigation_timeout(15000)
         # [method, url, main-frame navigation, sends a slot value]: read-only evidence for HTTP replay (compiled.py)
         reqs = out["requests"] = []
-        vals = [str(v).casefold() for k, v in json.loads(env.get("ATLAS_PARAMS") or "{}").items()
-                if k != "__atlas_allowed_host" and str(v).strip()]
+        vals = _write_slot_values(env)
 
         def _req(r):
             try:
                 nav = r.is_navigation_request() and r.frame.parent_frame is None
                 write = r.method not in ("GET", "HEAD", "OPTIONS")
-                if (nav or write) and len(reqs) < 300:
+                if (nav or write) and len(reqs) >= 300:
+                    out["requests_truncated"] = True  # the audit is incomplete; downstream treats it as unverifiable
+                elif nav or write:
                     try:
                         body = (r.post_data or "") if write else ""
                     except Exception:  # noqa: BLE001 - binary body: count it as sending the value
                         body = "\0".join(vals)
                     sent = urllib.parse.unquote_plus(r.url + " " + body).casefold() if write else ""
-                    reqs.append([r.method, r.url, nav, any(v in sent for v in vals)])
+                    carries_slot = any(v in sent for v in vals)
+                    if write:
+                        write_class = _write_request_class(r, env, form_events=form_nav_events)
+                        if write_class in ("telemetry", "form_navigation"):
+                            reqs.append({"method": r.method, "url": r.url, "navigation": nav,
+                                         "sends_slot": carries_slot, "kind": write_class})
+                            return
+                    reqs.append([r.method, r.url, nav, carries_slot])
             except Exception:  # noqa: BLE001
                 pass
         ctx.on("request", _req)
         req_listener = _req
+
+        network_entries = []
+        network_pending = []
+        network_seen = {}
+        network_state = {"total_bytes": 0, "truncated": False}
+
+        def _network_entry_result(entry):
+            if "json" in entry:
+                return json.loads(json.dumps(entry["json"]))  # detached: script edits never rewrite capture
+            return str(entry.get("text") or "")
+
+        def _capture_network_response(response):
+            """Store one bounded same-site fetch/XHR JSON body; never let capture break the script."""
+            try:
+                request = response.request
+                if request.resource_type not in NETWORK_JSON_RESOURCE_TYPES:
+                    return None
+                if not _json_content_type(response.headers.get("content-type")):
+                    return None
+                if not _network_json_same_site(response.url, page.url):
+                    return None
+                if len(network_entries) >= NETWORK_JSON_MAX_RESPONSES:
+                    network_state["truncated"] = True
+                    return None
+                raw = response.body() or b""
+                key = (response.url, int(response.status), len(raw), hash(raw))
+                if key in network_seen:
+                    return network_seen[key]
+                truncated = len(raw) > NETWORK_JSON_MAX_BODY_BYTES
+                stored = raw[:NETWORK_JSON_MAX_BODY_BYTES]
+                remaining = max(0, NETWORK_JSON_MAX_TOTAL_BYTES - network_state["total_bytes"])
+                if len(stored) > remaining:
+                    stored = stored[:remaining]
+                    truncated = True
+                text = stored.decode("utf-8", errors="replace")
+                entry = {"url": response.url, "status": int(response.status)}
+                if truncated:
+                    entry["text"] = text
+                    entry["truncated"] = True
+                    network_state["truncated"] = True
+                else:
+                    try:
+                        entry["json"] = json.loads(text)
+                    except (TypeError, ValueError):
+                        entry["text"] = text
+                network_entries.append(entry)
+                network_seen[key] = entry
+                network_state["total_bytes"] += len(stored)
+                return entry
+            except Exception:  # noqa: BLE001 - provenance capture must never break the run
+                return None
+
+        def _drain_network_pending():
+            while network_pending:
+                _capture_network_response(network_pending.pop(0))
+
+        def _network_request_finished(request):
+            """Queue completed JSON responses; bodies are read outside Playwright's event callback."""
+            try:
+                if request.resource_type not in NETWORK_JSON_RESOURCE_TYPES:
+                    return
+                response = request.response()
+                if response is None or not _json_content_type(response.headers.get("content-type")):
+                    return
+                if not _network_json_same_site(response.url, page.url):
+                    return
+                if len(network_pending) >= NETWORK_JSON_MAX_RESPONSES:
+                    network_state["truncated"] = True
+                else:
+                    network_pending.append(response)
+            except Exception:  # noqa: BLE001
+                pass
+
+        page.on("requestfinished", _network_request_finished)
+        network_listener = _network_request_finished
+
+        def _network_response_matches(response, url_contains):
+            try:
+                needle = str(url_contains or "").casefold()
+                return (response.request.resource_type in NETWORK_JSON_RESOURCE_TYPES
+                        and _json_content_type(response.headers.get("content-type"))
+                        and _network_json_same_site(response.url, page.url)
+                        and (not needle or needle in response.url.casefold()))
+            except Exception:  # noqa: BLE001
+                return False
+
+        def _network_response_result(response):
+            """Detached JSON/text data returned to the script; trusted evidence is captured only by the listener."""
+            try:
+                raw = response.body() or b""
+            except Exception as e:  # noqa: BLE001
+                raise RuntimeError(f"NETWORK_JSON: response body could not be read: {type(e).__name__}") from e
+            truncated = len(raw) > NETWORK_JSON_MAX_BODY_BYTES
+            text = raw[:NETWORK_JSON_MAX_BODY_BYTES].decode("utf-8", errors="replace")
+            if truncated:
+                return text
+            try:
+                return json.loads(text)
+            except (TypeError, ValueError):
+                return text
+
+        def _network_json_impl(active_page, url_contains=None, action=None, timeout_ms=10000):
+            """Return a same-site JSON body, optionally after running an action that triggers it."""
+            _note_call("rt", "network_json")  # a same-site read of the page's own fetched data
+            if active_page is not page:
+                raise ValueError("UNTRUSTED_PAGE_OBJECT")
+            if action is not None and not callable(action):
+                raise RuntimeError("NETWORK_JSON: action must be callable")
+            needle = str(url_contains or "").casefold()
+            if action is None:
+                _drain_network_pending()
+                for entry in reversed(network_entries):
+                    if not needle or needle in str(entry.get("url") or "").casefold():
+                        return _network_entry_result(entry)
+            # The wait is bound to the runtime-owned page, never to a caller-supplied stand-in.  The listener
+            # alone writes network_entries; this helper only returns the body it observed to the script.
+            with page.expect_response(
+                    lambda response: _network_response_matches(response, url_contains),
+                    timeout=timeout_ms) as waiting:
+                if action is not None:
+                    action()
+            return _network_response_result(waiting.value)
+
         _dl_finish()  # a fresh, empty download sandbox per run
         run_globals = getattr(run, "__globals__", globals())
         missing = object()
         old_record = run_globals.get("record_evidence", missing)
         old_compute = run_globals.get("computed_answer", missing)
+        old_network_json = run_globals.get("network_json", missing)
         run_globals["record_evidence"] = _trusted_read(evidence_record)  # fixed read of a visible quote
         run_globals["computed_answer"] = evidence_compute
+        run_globals["network_json"] = _network_json_impl
 
         def _cookie_snapshot():
             return {(c["name"], c.get("domain", ""), c.get("path", "")): c.get("value") for c in ctx.cookies()}
 
         def _http_page():
             return page.url.startswith(("http://", "https://"))
+
+        snapshots_by_url = {}
+        snapshot_sizes = {}
+        snapshot_total = {"chars": 0, "truncated": False}
+
+        def _snapshot_size(snap):
+            size = len(snap.get("url") or "") + len(snap.get("title") or "") + len(snap.get("text") or "")
+            size += sum(len(value) for value in snap.get("attributes") or [])
+            for detail in snap.get("attribute_details") or []:
+                if isinstance(detail, (list, tuple)):
+                    size += sum(len(str(part)) for part in detail[:3])
+            for link in snap.get("links") or []:
+                if isinstance(link, (list, tuple)) and len(link) >= 2:
+                    size += len(str(link[0])) + len(str(link[1]))
+                elif isinstance(link, str):
+                    size += len(link)
+            return size
+
+        def _read_page_snapshot():
+            if not _http_page():
+                return None
+            url = _nav_url(page.url)
+            if not url:
+                return None
+            try:
+                with _effect_suspended():  # harness-owned provenance capture, not the script acting
+                    data = page.evaluate(PAGE_TEXT_JS) or {}
+            except Exception:  # noqa: BLE001 - a page can disappear while a navigation event is being handled
+                return None
+            if not isinstance(data, dict):
+                return None
+            newline = chr(10)
+            headings = newline.join(" ".join(str(h).split()) for h in data.get("headings") or [] if str(h).strip())
+            body = str(data.get("text") or "")
+            text = ((headings + newline + body) if headings and body.strip() else (headings or body))
+            truncated = bool(data.get("capture_truncated"))
+            try:
+                raw_length = int(data.get("text_length") or len(body))
+            except (TypeError, ValueError):
+                raw_length = len(body)
+            if raw_length > len(body) or len(text) > PAGE_SNAPSHOT_TEXT_CHARS:
+                truncated = True
+            text = text[:PAGE_SNAPSHOT_TEXT_CHARS]
+            title = str(data.get("title") or "")
+            if len(title) > 500:
+                title = title[:500]
+                truncated = True
+            attributes = []
+            for value in data.get("attributes") or []:
+                if len(attributes) >= 400:
+                    truncated = True
+                    break
+                if isinstance(value, str) and value and len(value) <= 500:
+                    attributes.append(value)
+                else:
+                    truncated = True
+            attribute_details = []
+            for detail in data.get("attribute_details") or []:
+                if len(attribute_details) >= 400:
+                    truncated = True
+                    break
+                if (isinstance(detail, (list, tuple)) and len(detail) >= 3
+                        and all(isinstance(part, str) for part in detail[:3]) and len(detail[2]) <= 500):
+                    attribute_details.append([detail[0][:40], detail[1][:40], detail[2]])
+                else:
+                    truncated = True
+            links = []
+            for item in data.get("links") or []:
+                if len(links) >= 300:
+                    truncated = True
+                    break
+                if (isinstance(item, (list, tuple)) and len(item) >= 2 and isinstance(item[1], str)
+                        and len(item[1]) <= 1200):
+                    links.append([str(item[0])[:80], item[1]])
+                else:
+                    truncated = True
+            return {"url": url, "title": title, "text": text, "attributes": attributes,
+                    "attribute_details": attribute_details, "links": links, "truncated": truncated}
+
+        def _capture_page_snapshot(force=False):
+            url = _nav_url(page.url)
+            if not url:
+                return None
+            if not force and url in snapshots_by_url:
+                return snapshots_by_url[url]
+            snap = _read_page_snapshot()
+            if snap is None:
+                return None
+            size = _snapshot_size(snap)
+            old_size = snapshot_sizes.get(url, 0)
+            new_total = snapshot_total["chars"] - old_size + size
+            if len(snapshots_by_url) >= 50 and url not in snapshots_by_url or new_total > PAGE_SNAPSHOT_TOTAL_CHARS:
+                snapshot_total["truncated"] = True
+                return snapshots_by_url.get(url)
+            snapshots_by_url[url] = snap
+            snapshot_sizes[url] = size
+            snapshot_total["chars"] = new_total
+            return snap
+
+        def _snapshot_domcontentloaded():
+            _capture_page_snapshot()
+
+        def _snapshot_load():
+            _capture_page_snapshot(force=True)
+
+        page.on("domcontentloaded", _snapshot_domcontentloaded)
+        page.on("load", _snapshot_load)
+        snapshot_listeners.extend((("domcontentloaded", _snapshot_domcontentloaded), ("load", _snapshot_load)))
+        try:
+            page._atlas_capture_snapshot = lambda: _capture_page_snapshot(force=True)
+        except Exception:  # noqa: BLE001
+            pass
+        _capture_page_snapshot(force=True)  # persistent sessions can start already sitting on their evidence page
 
         before_cookies = None
         before_storage = {"local": None, "session": None}
@@ -1583,12 +2513,19 @@ def run_in_browser(browser, run, session_ctx=None, session_page=None, keep_open=
         page.on("domcontentloaded", _capture_page_baseline)
         _install_call_recorder()
         script_calls = _EFFECT.rec = []
+        old_capture = getattr(_EFFECT, "snapshot_capture", missing)
+        _EFFECT.snapshot_capture = lambda: _capture_page_snapshot()
         try:
             out["answer"] = run(page)
         except Exception as e:  # noqa: BLE001
             out["error"] = f"{type(e).__name__}: {str(e)[:400]}"
         finally:
             _EFFECT.rec = None
+            if old_capture is missing:
+                with __import__("contextlib").suppress(Exception):
+                    delattr(_EFFECT, "snapshot_capture")
+            else:
+                _EFFECT.snapshot_capture = old_capture
             out["script_calls"] = list(script_calls)
             with __import__("contextlib").suppress(Exception):
                 page.remove_listener("domcontentloaded", _capture_page_baseline)
@@ -1600,6 +2537,10 @@ def run_in_browser(browser, run, session_ctx=None, session_page=None, keep_open=
                 run_globals.pop("computed_answer", None)
             else:
                 run_globals["computed_answer"] = old_compute
+            if old_network_json is missing:
+                run_globals.pop("network_json", None)
+            else:
+                run_globals["network_json"] = old_network_json
 
             mutations = []
             after_cookies = None
@@ -1662,6 +2603,17 @@ def run_in_browser(browser, run, session_ctx=None, session_page=None, keep_open=
                 out["evidence"] = evidence
             if computation:
                 out["computation"] = computation
+            _drain_network_pending()
+            if network_entries:
+                out["network_json"] = json.loads(json.dumps(network_entries))
+            if network_state["truncated"]:
+                out["network_json_truncated"] = True
+        _capture_page_snapshot(force=True)
+        if snapshots_by_url:
+            out["page_snapshots"] = list(snapshots_by_url.values())
+        if snapshot_total["truncated"]:
+            out["page_snapshots_truncated"] = True
+        _finish_visited_urls()
         out["final_url"] = page.url
         try:
             # Same page read as the CU harness (headings first, then main||body innerText, 200,000 chars =
@@ -1669,11 +2621,26 @@ def run_in_browser(browser, run, session_ctx=None, session_page=None, keep_open=
             # (scriptgen.observe_text).
             d = page.evaluate(PAGE_TEXT_JS)
             NL = chr(10)
-            heads = NL.join(" ".join(h.split()) for h in d.get("headings") or [] if h.strip())
+            heading_list = [" ".join(str(h).split()) for h in d.get("headings") or [] if str(h).strip()]
+            heads = NL.join(heading_list)
             body = d.get("text", "")
             out["final_text"] = ((heads + NL + body) if heads and body.strip() else (heads or body))[:200000]
+            if heading_list:
+                out["final_headings"] = heading_list[:24]
+            # Target identity uses only this single primary heading (scriptgen._primary_heading), never the list.
+            out["final_primary_heading"] = " ".join(str(d.get("primary_heading") or "").split())
+            if d.get("row_texts"):
+                out["final_row_texts"] = d["row_texts"][:300]
+            if d.get("results_text"):
+                out["final_results_text"] = str(d["results_text"])[:20000]
             if d.get("inputs"):
                 out["final_inputs"] = d["inputs"]
+            if d.get("attributes"):
+                out["final_attributes"] = d["attributes"]
+            if d.get("attribute_details"):
+                out["final_attribute_details"] = d["attribute_details"]
+            if d.get("links"):
+                out["final_links"] = d["links"]
             # Long pages: the answer can sit past the 200,000-char read. Keep the body text around it for Atlas's own
             # grounding (full_text). Graders keep using final_text, so grading is unchanged.
             ans = out.get("answer")
@@ -1703,8 +2670,20 @@ def run_in_browser(browser, run, session_ctx=None, session_page=None, keep_open=
             out["final_title"] = page.title()
         except Exception:
             out["final_text"] = ""
+        ans = out.get("answer")
+        if isinstance(ans, (str, int, float)) and not isinstance(ans, bool) and str(ans).strip():
+            with __import__("contextlib").suppress(Exception):
+                contexts = page.evaluate(ANSWER_CONTEXT_JS, str(ans))
+                if isinstance(contexts, list) and contexts:
+                    out["final_answer_contexts"] = {"answer": str(ans), "contexts": contexts[:40]}
         with __import__("contextlib").suppress(Exception):
             page.evaluate("() => 0")  # a round trip, so a pending __atlasCommitBlocked callback has been delivered
+        if write_allowance is not None and write_budget.get("over"):
+            out["approval_overrun"] = True
+            out["external_write_count"] = int(write_budget.get("count") or 0)
+            out["answer"] = None
+            out["error"] = ("APPROVAL_OVERRUN: max_external_operations reached; "
+                            "further same-site external writes were aborted")
         if blocked:
             out["answer"] = None
             out["error"] = (f"COMMIT_BLOCKED: Atlas never confirms, books, pays or checks out; the click on "
@@ -1713,11 +2692,23 @@ def run_in_browser(browser, run, session_ctx=None, session_page=None, keep_open=
         if nav_listener is not None:
             with __import__("contextlib").suppress(Exception):
                 page.remove_listener("framenavigated", nav_listener)
+        for event_name, listener in snapshot_listeners:
+            with __import__("contextlib").suppress(Exception):
+                page.remove_listener(event_name, listener)
+        with __import__("contextlib").suppress(Exception):
+            delattr(page, "_atlas_capture_snapshot")
         if req_listener is not None:
             with __import__("contextlib").suppress(Exception):
                 ctx.remove_listener("request", req_listener)
+        if network_listener is not None:
+            with __import__("contextlib").suppress(Exception):
+                page.remove_listener("requestfinished", network_listener)
         if getattr(ctx, "_atlas_blocked_sink", None) is blocked:
             ctx._atlas_blocked_sink = None
+        if getattr(ctx, "_atlas_write_budget_sink", None) is write_budget:
+            ctx._atlas_write_budget_sink = None
+        if getattr(ctx, "_atlas_form_nav_sink", None) is form_nav_events:
+            ctx._atlas_form_nav_sink = None
         if not persistent or not keep_open:
             ctx.close()
     out["session_alive"] = bool(persistent and keep_open and page is not None and not page.is_closed())

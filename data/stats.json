@@ -188,7 +188,7 @@
     "replay_library": "atlas/eval/replay_lib.json",
     "workflow": ".github/workflows/nightly-replay.yml",
     "roadmap_not_built": [
-      "Model triager routing every task (retrieve / adapt / map+write / look / abstain)",
+      "Model compass routing every task (retrieve / adapt / map+write / look / abstain)",
       "Automatic self-improvement loop (today an engineer applies general fixes from escalation records)",
       "Vision: screenshots to the model",
       "Signed-in write actions with receipts",

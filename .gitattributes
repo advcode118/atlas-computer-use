@@ -1,0 +1,7 @@
+# Locked eval files must check out byte-identical to their pinned hashes on every platform.
+atlas/eval/compass/triager_eval_v1.json -text
+atlas/eval/compass/triager_grader.py -text
+atlas/eval/compass/triager_eval_v1.sha256 -text
+atlas/eval/compass_heldout_v1/compass_heldout_v1.json -text
+atlas/eval/compass_heldout_v1/heldout_grader.py -text
+atlas/eval/compass_heldout_v1/compass_heldout_v1.sha256 -text

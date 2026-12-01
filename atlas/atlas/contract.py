@@ -1,10 +1,14 @@
 """Typed step contracts, execution receipts, and deterministic leaf-run policy checks."""
 from __future__ import annotations
 
+import hashlib
+import json
+import math
 import re
 from dataclasses import asdict, dataclass, field, fields as dataclass_fields
+from decimal import Decimal, InvalidOperation
 from typing import Any
-from urllib.parse import urlsplit, urlunsplit
+from urllib.parse import urljoin, urlsplit, urlunsplit
 
 SCHEMA_VERSION = 1
 TASK_KINDS = ("extract_value", "extract_records", "navigate", "mutate")
@@ -56,6 +60,56 @@ def fold_text(s: Any) -> str:
     return " ".join(text.replace("\u2212", "-").replace("\u2013", "-").split()).casefold()
 
 
+def forced_params_from(task: Any) -> dict | None:
+    """Best-effort forced call-action slot values carried by a spec or legacy task dict.
+
+    The compass initially passed these values out-of-band while StepSpec had no field for them.  Read the
+    canonical field first, then tolerate a dynamic ``params``/``metadata`` carrier used by that bridge.  A
+    ``params`` carrier is itself the slot-value dict; ``metadata`` must name ``forced_params`` explicitly.
+    """
+    if isinstance(task, dict):
+        direct = task.get("forced_params")
+        params = task.get("params")
+        metadata = task.get("metadata")
+    else:
+        direct = getattr(task, "forced_params", None)
+        params = getattr(task, "params", None)
+        metadata = getattr(task, "metadata", None)
+    if isinstance(direct, dict):
+        return dict(direct)
+    if isinstance(params, dict):
+        nested = params.get("forced_params")
+        if isinstance(nested, dict):
+            return dict(nested)
+        if params and all(isinstance(k, str) for k in params):
+            return dict(params)
+    if isinstance(metadata, dict) and isinstance(metadata.get("forced_params"), dict):
+        return dict(metadata["forced_params"])
+    return None
+
+
+def max_external_operations_from(task: Any) -> int | None:
+    """Leaf-side irreversible-operation allowance carried as contract metadata.
+
+    The engine initially duck-types ``spec.max_external_operations``; some adapters instead carry
+    ``params["__max_external_operations"]``. Either spelling must survive the legacy task-dict bridge.
+    """
+    if isinstance(task, dict):
+        direct = task.get("max_external_operations")
+        params = task.get("params")
+    else:
+        direct = getattr(task, "max_external_operations", None)
+        params = getattr(task, "params", None)
+    value = direct
+    if value is None and isinstance(params, dict):
+        value = params.get("__max_external_operations")
+    if value is None:
+        return None
+    if isinstance(value, bool) or not isinstance(value, int) or value < 0:
+        raise TypeError("max_external_operations must be a non-negative integer or None")
+    return value
+
+
 @dataclass
 class StepSpec:
     task: str
@@ -71,6 +125,8 @@ class StepSpec:
     answer_format: str | None = None
     approved_commit: bool = False
     allow_mutation_retry: bool = False
+    forced_params: dict | None = None
+    max_external_operations: int | None = None
 
     def __post_init__(self) -> None:
         if not isinstance(self.task, str):
@@ -81,6 +137,9 @@ class StepSpec:
             raise TypeError("output_schema must be a dict or None")
         if self.postcondition is not None and not isinstance(self.postcondition, dict):
             raise TypeError("postcondition must be a dict or None")
+        if self.forced_params is not None and not isinstance(self.forced_params, dict):
+            raise TypeError("forced_params must be a dict or None")
+        self.max_external_operations = max_external_operations_from(self)
         for name in ("approved_commit", "allow_mutation_retry"):
             value = getattr(self, name)
             if value is None:
@@ -115,11 +174,13 @@ class StepSpec:
             answer_format=task.get("answer_format"),
             approved_commit=task.get("approved_commit", False),
             allow_mutation_retry=task.get("allow_mutation_retry", False),
+            forced_params=forced_params_from(task),
+            max_external_operations=max_external_operations_from(task),
         )
 
     def to_task_dict(self) -> dict:
         """Legacy solver-shaped task dict with the contract keys explicit."""
-        return {
+        out = {
             "task": self.task,
             "site": self.site,
             "start_url": self.start_url,
@@ -134,6 +195,13 @@ class StepSpec:
             "approved_commit": self.approved_commit,
             "allow_mutation_retry": self.allow_mutation_retry,
         }
+        forced = forced_params_from(self)
+        if forced is not None:
+            out["forced_params"] = forced
+        max_ops = max_external_operations_from(self)
+        if max_ops is not None:
+            out["max_external_operations"] = max_ops
+        return out
 
     def to_dict(self) -> dict:
         return asdict(self)
@@ -209,7 +277,9 @@ def observed_side_effects(res: dict | None) -> list[dict]:
     if not isinstance(res, dict):
         return []
     out: list[dict] = []
-    for req in res.get("requests") or []:
+    # requests_all is the solver's log across every attempt; prefer it so a repaired attempt's write still counts
+    log = res.get("requests_all") if isinstance(res.get("requests_all"), (list, tuple)) else res.get("requests")
+    for req in log or []:
         method = url = None
         if isinstance(req, (list, tuple)) and len(req) >= 2:
             method, url = req[0], req[1]
@@ -218,8 +288,15 @@ def observed_side_effects(res: dict | None) -> list[dict]:
         if method is None or url is None:
             continue
         method_text = str(method).upper()
-        if method_text not in _READ_METHODS:
-            out.append({"kind": "http_write", "method": method_text, "url": str(url)})
+        if method_text not in _READ_METHODS and request_is_write_for_read_only(req, res.get("final_url")):
+            effect = {"kind": "http_write", "method": method_text, "url": str(url)}
+            if isinstance(req, dict):
+                for flag in ("sends_slot", "slot", "carries_slot"):
+                    if req.get(flag) is not None:
+                        effect[flag] = req.get(flag)
+            elif isinstance(req, (list, tuple)) and len(req) >= 4 and bool(req[3]):
+                effect["sends_slot"] = True
+            out.append(effect)
     for mutation in res.get("mutations") or []:
         if isinstance(mutation, dict):
             out.append(dict(mutation))
@@ -339,29 +416,40 @@ def _canonical_href(href: str) -> str:
     return urlunsplit((parts.scheme, parts.netloc, path, parts.query, parts.fragment))
 
 
-def normalize_hrefs(final_links: list | None) -> set[str]:
-    """Folded hrefs in both absolute and path/query forms, with slash normalization."""
+def normalize_hrefs(final_links: list | None, page_url: str | None = None, include_path: bool = True) -> set[str]:
+    """Folded hrefs in absolute, page-resolved and optionally path/query forms, with slash normalization."""
     out: set[str] = set()
     for link in final_links or []:
         href = None
-        if isinstance(link, (list, tuple)) and len(link) >= 2:
+        if isinstance(link, str):
+            href = link
+        elif isinstance(link, (list, tuple)) and len(link) >= 2:
             href = link[1]
         elif isinstance(link, dict):
             href = link.get("href")
         if not isinstance(href, str) or not href.strip():
             continue
         folded = fold_text(href)
-        out.add(folded)
-        out.add(_canonical_href(folded))
-        try:
-            parts = urlsplit(folded)
-        except ValueError:
-            continue
-        if parts.scheme in ("http", "https") and parts.netloc:
-            path = parts.path or "/"
-            path_query = urlunsplit(("", "", path, parts.query, ""))
-            out.add(path_query)
-            out.add(_canonical_href(path_query))
+        candidates = [folded]
+        if page_url:
+            try:
+                resolved = fold_text(urljoin(str(page_url), folded))
+            except ValueError:
+                resolved = ""
+            if resolved and resolved not in candidates:
+                candidates.append(resolved)
+        for candidate in candidates:
+            out.add(candidate)
+            out.add(_canonical_href(candidate))
+            try:
+                parts = urlsplit(candidate)
+            except ValueError:
+                continue
+            if include_path and parts.scheme in ("http", "https") and parts.netloc:
+                path = parts.path or "/"
+                path_query = urlunsplit(("", "", path, parts.query, ""))
+                out.add(path_query)
+                out.add(_canonical_href(path_query))
     return out
 
 
@@ -390,10 +478,1351 @@ def _schema_fields(schema: dict) -> tuple[list[str] | None, str | None]:
     return fields, None
 
 
+def schema_field_types(schema: dict | None) -> dict[str, str]:
+    """Declared scalar types per record field.
+
+    The compass's compact schema may be ``{"stock_count": "int"}`` directly, or use ``field_types``/``types``;
+    JSON-schema-shaped callers may use ``properties`` either at the top level or under ``items``. Unknown or
+    malformed entries simply grant no type-based grounding exception.
+    """
+    if not isinstance(schema, dict):
+        return {}
+    out: dict[str, str] = {}
+    aliases = {"int": "integer", "float": "number", "double": "number", "decimal": "number",
+               "bool": "boolean", "str": "string"}
+    valid = {"string", "number", "integer", "boolean"}
+
+    def canonical(value: Any) -> str | None:
+        if isinstance(value, dict):
+            value = value.get("type")
+        if not isinstance(value, str):
+            return None
+        kind = aliases.get(value.strip().casefold(), value.strip().casefold())
+        return kind if kind in valid else None
+
+    def note(name: Any, value: Any, replace: bool = False) -> None:
+        kind = canonical(value)
+        if isinstance(name, str) and name.strip() and kind and (replace or name.strip() not in out):
+            out[name.strip()] = kind
+
+    for key in ("field_types", "types"):
+        raw = schema.get(key)
+        if isinstance(raw, dict):
+            for name, value in raw.items():
+                note(name, value, replace=True)
+    known = {"field_types", "types", "properties", "items", "fields", "strict_fields", "min_items", "max_items",
+             "required", "additionalProperties", "type"}
+    if schema and not (set(schema) & known):
+        compact = {name.strip(): kind for name, value in schema.items()
+                   if isinstance(name, str) and name.strip() and (kind := canonical(value))}
+        if len(compact) == len(schema):
+            out.update(compact)
+    containers = [schema]
+    if isinstance(schema.get("items"), dict):
+        containers.append(schema["items"])
+    for container in containers:
+        properties = container.get("properties")
+        if isinstance(properties, dict):
+            for name, value in properties.items():
+                note(name, value)
+    return out
+
+
+def normalized_output_schema(schema: dict | None) -> dict:
+    """Canonical key/type view of the compact and JSON-schema output-schema shapes.
+
+    Compact ``fields`` and JSON-schema ``required`` are required keys. ``strict_fields`` or
+    ``additionalProperties: false`` rejects keys outside the declared ``fields``/``properties`` set. A
+    whole-schema compact type map (``{"stock": "boolean"}``) is the shorthand for required fields of those
+    types; ``field_types`` inside a larger schema only supplies types unless the keys are declared separately.
+    """
+    shape = {"required": [], "allowed": [], "strict": False, "field_types": schema_field_types(schema),
+             "error": None}
+    if not isinstance(schema, dict) or not schema:
+        return shape
+    required: list[str] = []
+    allowed: list[str] = []
+    error = None
+
+    def note_allowed(value: Any) -> None:
+        if isinstance(value, str) and value.strip() and value.strip() not in allowed:
+            allowed.append(value.strip())
+
+    def note_required(value: Any) -> None:
+        if isinstance(value, str) and value.strip():
+            name = value.strip()
+            if name not in required:
+                required.append(name)
+            note_allowed(name)
+
+    def add_required(raw: Any, source: str) -> None:
+        nonlocal error
+        if raw is None:
+            return
+        if not isinstance(raw, (list, tuple)) or any(not isinstance(v, str) or not v.strip() for v in raw):
+            error = error or f"schema {source} must be a list of field names"
+            return
+        for value in raw:
+            note_required(value)
+
+    fields, fields_why = _schema_fields(schema)
+    if fields_why:
+        error = fields_why
+    for name in fields or []:
+        note_required(name)
+
+    containers = [("schema", schema)]
+    if isinstance(schema.get("items"), dict):
+        containers.append(("schema items", schema["items"]))
+    strict = bool(schema.get("strict_fields"))
+    for label, container in containers:
+        add_required(container.get("required"), f"{label} required")
+        properties = container.get("properties")
+        if isinstance(properties, dict):
+            for name in properties:
+                note_allowed(name)
+        if container.get("additionalProperties") is False or container.get("strict_fields") is True:
+            strict = True
+
+    for name in shape["field_types"]:
+        note_allowed(name)
+
+    known = {"field_types", "types", "properties", "items", "fields", "strict_fields", "min_items", "max_items",
+             "required", "additionalProperties", "type"}
+    if schema and not (set(schema) & known):
+        compact = shape["field_types"]
+        if len(compact) == len(schema):
+            for name in compact:
+                note_required(name)
+
+    shape.update(required=required, allowed=allowed, strict=strict, error=error)
+    return shape
+
+
+def validate_output_keys(answer: Any, schema: dict | None) -> str | None:
+    """First top-level-type/required/extra-key output-contract mismatch, or None."""
+    if not schema or not isinstance(schema, dict):
+        return None
+    declared = str(schema.get("type") or "").strip().casefold()
+    # Normalize before the scalar early return: compact object schemas are object contracts even when
+    # they omit the JSON-schema ``type: object`` key.
+    shape = normalized_output_schema(schema)
+    if shape["error"]:
+        return shape["error"]
+    array_schema = declared == "array" or (not declared and any(k in schema for k in ("items", "min_items", "max_items")))
+    compact_object = (not array_schema) and bool(shape["required"] or (shape["strict"] and shape["allowed"]))
+    scalar_schema = declared in {"string", "number", "integer", "boolean", "str", "int", "float", "bool"}
+    explicit_object = declared == "object" or (not declared and ("required" in schema or "properties" in schema))
+    if explicit_object and not isinstance(answer, dict):
+        return f"output contract mismatch: answer must be an object, got {type(answer).__name__}"
+    if compact_object and not isinstance(answer, (dict, list)):
+        return f"output contract mismatch: answer must be an object, got {type(answer).__name__}"
+    if array_schema and not isinstance(answer, list):
+        return f"output contract mismatch: answer must be an array, got {type(answer).__name__}"
+    if scalar_schema and isinstance(answer, (dict, list)):
+        return f"output contract mismatch: answer must be a scalar, got {type(answer).__name__}"
+    if not isinstance(answer, (dict, list)):
+        return None
+    required = shape["required"]
+    if not required and not shape["strict"]:
+        return None
+    rows = [answer] if isinstance(answer, dict) else answer
+    allowed = set(shape["allowed"])
+    for index, row in enumerate(rows):
+        if not isinstance(row, dict):
+            continue
+        where = "answer" if isinstance(answer, dict) else f"record {index}"
+        missing = [name for name in required if name not in row]
+        extra = sorted(str(key) for key in row if key not in allowed) if shape["strict"] else []
+        if not missing and not extra:
+            continue
+        parts = []
+        if missing:
+            parts.append(f"missing required key(s) {missing}")
+        if extra:
+            parts.append(f"unexpected key(s) {extra}")
+        return "output contract mismatch: " + where + " " + "; ".join(parts)
+    return None
+
+
+def validate_output_contract(answer: Any, schema: dict | None) -> str | None:
+    """Required/extra keys and declared scalar types for a dict or records answer, or None."""
+    return validate_output_keys(answer, schema) or validate_schema_types(answer, schema)
+
+
+def _contract_json_value(value: Any) -> Any:
+    """Deterministic JSON-shaped form of a contract value; unknown objects become type-tagged reprs."""
+    if value is None or isinstance(value, (str, bool, int)):
+        return value
+    if isinstance(value, float):
+        return value if math.isfinite(value) else {"type": "float", "repr": repr(value)}
+    if isinstance(value, dict):
+        return {str(k): _contract_json_value(value[k]) for k in sorted(value, key=lambda x: str(x))}
+    if isinstance(value, (list, tuple)):
+        return [_contract_json_value(item) for item in value]
+    return {"type": type(value).__name__, "repr": repr(value)}
+
+
+def output_contract_key(spec: StepSpec | dict) -> str:
+    """Stable fingerprint of the output contract portion of an exact persistent-reuse request.
+
+    The all-default contract is the empty key for compatibility with rows written by current callers.  Any
+    answer_format, output_schema, postcondition or non-default task_kind makes a distinct fingerprint.
+    """
+    step = StepSpec.from_task(spec)
+    parts = {"task_kind": step.task_kind, "answer_format": step.answer_format,
+             "output_schema": step.output_schema, "postcondition": step.postcondition}
+    if parts == {"task_kind": "extract_value", "answer_format": None, "output_schema": None, "postcondition": None}:
+        return ""
+    canonical = json.dumps(_contract_json_value(parts), sort_keys=True, separators=(",", ":"), ensure_ascii=False)
+    return hashlib.sha256(canonical.encode("utf-8")).hexdigest()
+
+
+def validate_schema_types(answer: Any, schema: dict | None) -> str | None:
+    """First declared scalar-type mismatch in a final dict/list answer, or None."""
+    types = schema_field_types(schema)
+    if not types or not isinstance(answer, (dict, list)):
+        return None
+    rows = [answer] if isinstance(answer, dict) else answer
+    for index, row in enumerate(rows):
+        if not isinstance(row, dict):
+            continue
+        where = "answer" if isinstance(answer, dict) else f"record {index}"
+        for name, kind in types.items():
+            if name not in row:
+                continue
+            value = row[name]
+            ok = ((kind == "string" and isinstance(value, str))
+                  or (kind == "boolean" and isinstance(value, bool))
+                  or (kind == "integer" and isinstance(value, int) and not isinstance(value, bool))
+                  or (kind == "number" and isinstance(value, (int, float)) and not isinstance(value, bool)
+                      and math.isfinite(value)))
+            if not ok:
+                return f"{where} field {name!r} is {type(value).__name__}, not schema type {kind}"
+    return None
+
+
+_CURRENCY_ISO = frozenset(
+    "AED AFN ALL AMD ANG AOA ARS AUD AWG AZN BAM BBD BDT BGN BHD BIF BMD BND BOB BRL BSD BTN BWP BYN BZD "
+    "CAD CDF CHE CHF CHW CLP CNY COP COU CRC CUC CUP CVE CZK DJF DKK DOP DZD EGP ERN ETB EUR FJD FKP GBP "
+    "GEL GHS GIP GMD GNF GTQ GYD HKD HNL HTG HUF IDR ILS INR IQD IRR ISK JMD JPY KES KGS KHR KMF KPW KRW "
+    "KWD KYD KZT LAK LBP LKR LRD LSL LYD MAD MDL MGA MKD MMK MNT MOP MRU MUR MVR MWK MXN MXV MYR MZN NAD "
+    "NGN NIO NOK NPR NZD OMR PAB PEN PGK PHP PKR PLN PYG QAR RON RSD RUB RWF SAR SBD SCR SDG SEK SGD SHP "
+    "SLE SLL SOS SRD SSP STN SVC SYP SZL THB TJS TMT TND TOP TRY TTD TWD TZS UAH UGX USD USN UYI UYU UYW "
+    "UZS VED VES VND VUV WST XAF XAG XAU XBA XBB XBC XBD XCD XDR XOF XPD XPF XPT XSU XTS XUA XXX YER ZAR "
+    "ZMW ZWL".split()
+)
+_CURRENCY_SYMBOLS = frozenset("$£€¥₹₽₩₪₺฿₫₦₴")
+_CURRENCY_PATTERN = (
+    "(?:" + "|".join(sorted((re.escape(c) for c in _CURRENCY_SYMBOLS), key=len, reverse=True))
+    + "|" + "|".join(sorted(_CURRENCY_ISO, reverse=True)) + ")"
+)
+_NUMERIC_CORE = r"(?:(?:\d{1,3}(?:,\d{3})+|\d+)(?:\.\d+)?|\.\d+)(?:[eE][+-]?\d+)?"
+# A complete currency-aware numeric scalar. The numeric part includes sign context, exponents and leading
+# decimal points; a following letter always makes the whole thing one malformed token rather than a shorter number.
+_NUMBER_TOKEN_RE = re.compile(rf"""
+(?<![A-Za-z0-9_+.,-])
+(?:(?:(?P<sign_before_currency>[+-])\s*)?(?P<prefix_currency>{_CURRENCY_PATTERN})(?:\s*(?P<sign_after_currency>[+-]))?\s*
+ |(?P<sign_only>[+-])\s*)?
+(?P<number>{_NUMERIC_CORE})
+(?:\s*(?P<suffix_currency>{_CURRENCY_PATTERN}))?
+(?![A-Za-z0-9_+-])(?![.,]\d)
+""", re.IGNORECASE | re.VERBOSE)
+
+# Scan form without a leading lookbehind: the left boundary is checked in `_iter_numeric_tokens` so a
+# symbol-led amount still counts when the DOM concatenates adjacent element text ("Alpha$8").
+_NUMBER_TOKEN_SCAN_RE = re.compile(rf"""
+(?:(?:(?P<sign_before_currency>[+-])\s*)?(?P<prefix_currency>{_CURRENCY_PATTERN})(?:\s*(?P<sign_after_currency>[+-]))?\s*
+ |(?P<sign_only>[+-])\s*)?
+(?P<number>{_NUMERIC_CORE})
+(?:\s*(?P<suffix_currency>{_CURRENCY_PATTERN}))?
+(?![A-Za-z0-9_+-])(?![.,]\d)
+""", re.IGNORECASE | re.VERBOSE)
+
+
+@dataclass(frozen=True)
+class _NumericValue:
+    value: Decimal
+    has_decimal_point: bool
+    currency: str | None = None
+
+
+_DOLLAR_UNSPECIFIED = "<dollar>"
+# ISO codes whose unit is a dollar. A bare "$" means only "some dollar currency": it is not evidence for USD in
+# particular, but it is compatible with an explicit dollar code nearby.
+_DOLLAR_ISO = frozenset(
+    "AUD BBD BMD BND BSD BZD CAD FJD GYD HKD JMD KYD LRD NAD NZD SBD SGD TTD TWD USD XCD ZWL".split()
+)
+
+
+def _canonical_currency(value: Any) -> str | None:
+    if not isinstance(value, str) or not value.strip():
+        return None
+    text = value.strip()
+    upper = text.upper()
+    if text == "$":
+        return _DOLLAR_UNSPECIFIED
+    aliases = {"£": "GBP", "€": "EUR", "¥": "JPY"}
+    if text in aliases:
+        return aliases[text]
+    return upper if upper in _CURRENCY_ISO else text
+
+
+def _currency_compatible(required: str | None, found: str | None) -> bool:
+    """Whether page evidence ``found`` may support the answer's currency ``required``.
+
+    Compatibility is directional: explicit dollar-code evidence may support a bare "$" answer, but a bare "$"
+    on the page never proves one particular dollar code (USD, CAD, ...) in the answer.
+    """
+    if required is None:
+        return True
+    if found is None:
+        return False
+    if required == found:
+        return True
+    return required == _DOLLAR_UNSPECIFIED and found in _DOLLAR_ISO
+
+
+def _leading_iso_before(match) -> str | None:
+    """An ISO code immediately beside a symbol-led numeric token (``CAD $12``)."""
+    before = match.string[:match.start()]
+    lead = re.search(r"(?<![A-Za-z0-9_])([A-Za-z]{3})\s+$", before)
+    if lead and lead.group(1).upper() in _CURRENCY_ISO:
+        return lead.group(1)
+    return None
+
+
+def _numeric_from_match(match, leading_iso: str | None = None) -> _NumericValue | None:
+    prefix = match.group("prefix_currency")
+    suffix = match.group("suffix_currency")
+    lead = leading_iso or _leading_iso_before(match)
+    markers = [x for x in (lead, prefix, suffix) if x]
+    iso_markers = [x for x in markers if x.upper() in _CURRENCY_ISO]
+    symbol_markers = [x for x in markers if x.upper() not in _CURRENCY_ISO]
+    if len(iso_markers) > 1 or len(symbol_markers) > 1 or len(markers) > 2:
+        return None  # one scalar carries at most one ISO code and one symbol
+    if iso_markers:
+        currency = iso_markers[0].upper()  # an explicit ISO code beside the number takes precedence
+    elif symbol_markers:
+        currency = _canonical_currency(symbol_markers[0])
+    else:
+        currency = None
+    signs = [x for x in (match.group("sign_before_currency"), match.group("sign_after_currency"),
+                         match.group("sign_only")) if x]
+    if len(signs) > 1:
+        return None
+    digits = match.group("number").replace(",", "")
+    negative = signs and signs[0] == "-"
+    try:
+        value = Decimal(("-" if negative else "") + digits)
+    except InvalidOperation:
+        return None
+    if not value.is_finite():
+        return None
+    mantissa = re.split(r"[eE]", digits, maxsplit=1)[0]
+    return _NumericValue(value, "." in mantissa, currency)
+
+
+def _parse_numeric_value(text: Any) -> _NumericValue | None:
+    """The complete numeric scalar in `text`, including sign, exponent/leading point and any currency."""
+    if isinstance(text, bool) or not isinstance(text, (str, int, float)):
+        return None
+    scalar = str(text).strip()
+    match = _NUMBER_TOKEN_RE.fullmatch(scalar)
+    if match:
+        return _numeric_from_match(match)
+    lead = re.fullmatch(r"([A-Za-z]{3})\s+(.+)", scalar, re.S)
+    if lead and lead.group(1).upper() in _CURRENCY_ISO:
+        nested = _NUMBER_TOKEN_RE.fullmatch(lead.group(2).strip())
+        if nested:
+            return _numeric_from_match(nested, leading_iso=lead.group(1))
+    return None
+
+
+def _numeric_left_boundary_ok(match) -> bool:
+    """Complete-token left boundary; a currency symbol is itself a boundary after element-concatenated text."""
+    start = match.start()
+    if start == 0:
+        return True
+    previous = match.string[start - 1]
+    if not re.match(r"[A-Za-z0-9_+.,-]", previous):
+        return True
+    prefix = match.group("prefix_currency")
+    return bool(prefix in _CURRENCY_SYMBOLS and previous.isalpha())
+
+
+def _iter_numeric_tokens(text: Any):
+    for match in _NUMBER_TOKEN_SCAN_RE.finditer(str(text or "")):
+        if not _numeric_left_boundary_ok(match):
+            continue
+        parsed = _numeric_from_match(match)
+        if parsed is not None:
+            yield parsed, match.start(), match.end()
+
+
+_MONTH_WORD = (r"(?:jan(?:uary)?|feb(?:ruary)?|mar(?:ch)?|apr(?:il)?|may|june?|july?|aug(?:ust)?|"
+               r"sep(?:t(?:ember)?)?|oct(?:ober)?|nov(?:ember)?|dec(?:ember)?)")
+# Compound date tokens whose hyphen/slash/dot separators hide a complete 4-digit year from the plain numeric scan
+# ("05-Jul-2001" scans as the negative number -2001; "2001-07-05" has no complete token at all).
+_DATE_YEAR_RES = (
+    re.compile(rf"(?<![A-Za-z0-9])\d{{1,2}}([-/. ]){_MONTH_WORD}\1(?P<year>\d{{4}})(?![A-Za-z0-9]|[.,]\d)", re.I),
+    re.compile(rf"(?<![A-Za-z0-9]){_MONTH_WORD}-(?P<year>\d{{4}})(?![A-Za-z0-9]|[.,]\d)", re.I),
+    re.compile(r"(?<![\w.,+-])(?P<year>\d{4})([-/.])\d{1,2}\2\d{1,2}(?![\w-]|[.,]\d)"),
+    re.compile(r"(?<![\w.,+-])\d{1,2}([-/.])\d{1,2}\1(?P<year>\d{4})(?![\w-]|[.,]\d)"),
+)
+
+
+def _iter_date_year_tokens(text: Any):
+    """Complete 4-digit year components of date tokens, as unsigned, currency-free integers."""
+    source = str(text or "")
+    for rx in _DATE_YEAR_RES:
+        for match in rx.finditer(source):
+            yield _NumericValue(Decimal(match.group("year")), False, None), match.start("year"), match.end("year")
+
+
+def _numeric_in_text(value: _NumericValue, text: str) -> bool:
+    """True when a complete numeric token in text is the same quantity with a compatible currency.
+
+    A plain integer may also be a complete year component of a date token on the page (``2001`` in
+    ``05-Jul-2001``); digit boundaries still apply, so ``200`` or ``001`` never match inside it."""
+    if any(got.value == value.value and _currency_compatible(value.currency, got.currency)
+           for got, _start, _end in _iter_numeric_tokens(text)):
+        return True
+    return _year_value(value) and any(got.value == value.value for got, _s, _e in _iter_date_year_tokens(text))
+
+
+def _year_value(value: _NumericValue) -> bool:
+    return (value.currency is None and not value.has_decimal_point and value.value == value.value.to_integral_value()
+            and 1000 <= value.value <= 2999)
+
+
+def _url_like(value: str) -> bool:
+    value = value.strip()
+    if not value or any(ch.isspace() for ch in value):
+        return False
+    if value.lower().startswith(("http://", "https://")) or value.startswith(("/", "./", "../", "?", "#")):
+        return True
+    path = value.split("?", 1)[0].split("#", 1)[0]
+    if re.search(r"\.(?:html?|php|aspx?|jsp|shtml|pdf)$", path):
+        return True
+    return "/" in value
+
+
+def _url_value_forms(value: str, page_url: str | None) -> set[str]:
+    if not _url_like(value):
+        return set()
+    absolute = value.lower().startswith(("http://", "https://")) or value.startswith("//")
+    return normalize_hrefs([["", value]], page_url, include_path=not absolute)
+
+
+def _visible_url_claim(value: Any) -> bool:
+    """Whether a scalar is a URL claim rather than ordinary slash-containing text.
+
+    This intentionally excludes plain dates such as 10/12/2026 while covering absolute URLs, root/relative URL
+    references, fragments, queries and path-like references. URL claims are never grounded as substrings of
+    longer displayed URLs.
+    """
+    if not isinstance(value, str) or not _url_like(value):
+        return False
+    text = value.strip()
+    lower = text.lower()
+    if lower.startswith(("http://", "https://")) or text.startswith(("//", "/", "./", "../", "?", "#")):
+        return True
+    path = text.split("?", 1)[0].split("#", 1)[0]
+    if re.fullmatch(r"\d{1,4}(?:/\d{1,4}){1,3}", path):
+        return False
+    if re.search(r"\.(?:html?|php|aspx?|jsp|shtml|pdf)$", path, re.I):
+        return True
+    return "/" in text and bool(re.search(r"[A-Za-z%]", text))
+
+
+def _visible_url_tokens(text: Any) -> list[str]:
+    """Complete whitespace-delimited URL tokens in visible text, preserving case.
+
+    A token is never cut apart: `#Manual` stays `#Manual` and `/list?p=20` stays `/list?p=20`, so a shorter
+    claim cannot match inside either one. Edge punctuation added by prose is ignored; a genuinely ambiguous
+    token simply fails closed.
+    """
+    out, seen = [], set()
+    for raw in re.split(r"\s+", str(text or "")):
+        token = raw.strip("\"'`<>()[]{}").rstrip(".,;:!?").strip("\"'`<>()[]{}")
+        if token and _visible_url_claim(token) and token not in seen:
+            seen.add(token)
+            out.append(token)
+    return out
+
+
+def _visible_url_text_match(claim: str, raw_text: Any, page_url: str | None) -> bool:
+    """Whether a URL claim exactly matches a complete visible URL token on this page.
+
+    Visible-text matching is stricter than captured-href matching: a fragment is part of the complete displayed
+    URL, never an incidental suffix. Resolution still lets a relative token and its absolute claim compare equal.
+    """
+    text = claim.strip()
+    tokens = _visible_url_tokens(raw_text)
+    if any(token == text for token in tokens):
+        return True
+    claimed = _resolved_url_key(claim, page_url)
+    if claimed is None:
+        return False
+    return any(claimed == _resolved_url_key(token, page_url) for token in tokens)
+
+
+GROUNDING_NOTE_MAX_ITEMS = 120
+GROUNDING_NOTE_MAX_CHARS = 200
+PAGE_EVIDENCE_EXCERPT_MAX_ITEMS = 40
+PAGE_EVIDENCE_EXCERPT_MAX_CHARS = 300
+_PARSE_UNSET = object()
+_JSON_MISSING = object()
+
+
+def _folded_strings(values: Any) -> set[str]:
+    if isinstance(values, str):
+        values = (values,)
+    if not isinstance(values, (list, tuple, set, frozenset)):
+        return set()
+    return {folded for value in values if isinstance(value, str) and (folded := fold_text(value))}
+
+
+def _clip_note(text: Any) -> str:
+    note = " ".join(str(text or "").split())
+    if len(note) > GROUNDING_NOTE_MAX_CHARS:
+        note = note[:GROUNDING_NOTE_MAX_CHARS - 3].rstrip() + "..."
+    return note
+
+
+def _grounding_note(context: str, detail: str) -> str:
+    return _clip_note(f"{context}: {detail}" if context else detail)
+
+
+def _grounding_note_verbatim(context: str, detail: str) -> str:
+    """Bounded note that preserves spaces inside explicit json.dumps value boundaries."""
+    note = f"{context}: {detail}" if context else detail
+    if len(note) > GROUNDING_NOTE_MAX_CHARS:
+        note = note[:GROUNDING_NOTE_MAX_CHARS - 3].rstrip() + "..."
+    return note
+
+
+def _append_grounding_note(notes: list[str], note: str | None) -> None:
+    if note and note not in notes and len(notes) < GROUNDING_NOTE_MAX_ITEMS:
+        notes.append(note)
+
+
+def _append_page_match(matches_out: list[dict] | None, page: dict, excerpt: Any, source: str) -> None:
+    """Record one harness-captured page excerpt for later receipt export (never model-authored text)."""
+    if matches_out is None:
+        return
+    text = " ".join(str(excerpt or "").split())
+    if not text:
+        return
+    if len(text) > PAGE_EVIDENCE_EXCERPT_MAX_CHARS:
+        text = text[:PAGE_EVIDENCE_EXCERPT_MAX_CHARS - 3].rstrip() + "..."
+    row = {"url": str(page.get("url") or ""), "excerpt": text, "source": source}
+    if row not in matches_out:
+        matches_out.append(row)
+
+
+def _host_key(value: Any) -> tuple[str, str]:
+    """(host without one leading www., explicit port), matching rt.py's same-site rule."""
+    text = str(value or "").strip().split("#", 1)[0]
+    netloc = urlsplit(text).netloc.lower() if "://" in text else text.split("/", 1)[0].lower()
+    netloc = netloc.rsplit("@", 1)[-1]
+    if netloc.startswith("[") and "]" in netloc:
+        host, rest = netloc[1:].split("]", 1)
+        port = rest[1:] if rest.startswith(":") else ""
+    elif ":" in netloc:
+        host, port = netloc.rsplit(":", 1)
+    else:
+        host, port = netloc, ""
+    host = host.rstrip(".")
+    if host.startswith("www."):
+        host = host[4:]
+    return host, port
+
+
+def _same_site_url(url: Any, page_url: Any) -> bool:
+    try:
+        response = urlsplit(str(url or ""))
+        page = urlsplit(str(page_url or ""))
+    except ValueError:
+        return False
+    if response.scheme not in ("http", "https") or not response.netloc:
+        return False
+    if page.scheme not in ("http", "https") or not page.netloc:
+        return False
+    return _host_key(response.netloc) == _host_key(page.netloc)
+
+
+def _json_child_path(path: str, key: Any) -> str:
+    if isinstance(key, int):
+        return f"{path}[{key}]"
+    key_text = str(key)
+    if re.fullmatch(r"[A-Za-z_][A-Za-z0-9_]*", key_text):
+        return f"{path}.{key_text}"
+    return f"{path}[{json.dumps(key_text, ensure_ascii=False)}]"
+
+
+def _flatten_json_scalars(value: Any, path: str, rows: list[dict], url: str,
+                          limit: int = 4000, depth: int = 0) -> None:
+    if len(rows) >= limit or depth > 10:
+        return
+    if isinstance(value, str) or (isinstance(value, (int, float)) and not isinstance(value, bool)):
+        text = str(value)
+        folded = fold_text(text)
+        if folded:
+            rows.append({"url": url, "path": path, "value": value, "text": text, "folded": folded})
+        return
+    if isinstance(value, dict):
+        for key, child in value.items():
+            _flatten_json_scalars(child, _json_child_path(path, key), rows, url, limit, depth + 1)
+    elif isinstance(value, (list, tuple)):
+        for index, child in enumerate(value):
+            _flatten_json_scalars(child, f"{path}[{index}]", rows, url, limit, depth + 1)
+
+
+def network_json_scalars(network_json: Any, page_url: str | None) -> list[dict]:
+    """Flattened scalar values from captured same-site JSON response bodies, with response provenance."""
+    if not isinstance(network_json, (list, tuple)) or not page_url:
+        return []
+    rows: list[dict] = []
+    for entry in network_json:
+        if not isinstance(entry, dict):
+            continue
+        url = entry.get("url")
+        if not isinstance(url, str) or not _same_site_url(url, page_url):
+            continue
+        data = entry.get("json", _JSON_MISSING)
+        if data is _JSON_MISSING and isinstance(entry.get("text"), str):
+            try:
+                data = json.loads(entry["text"])
+            except (TypeError, ValueError):
+                continue
+        if data is not _JSON_MISSING:
+            _flatten_json_scalars(data, "$", rows, url)
+    return rows
+
+
+def _network_json_row(text: str, rows: list[dict], page_url: str | None = None) -> dict | None:
+    folded = fold_text(text)
+    if not folded:
+        return None
+    parsed_number = _parse_numeric_value(text)
+    url_claim = parsed_number is None and _visible_url_claim(text)
+    for row in rows:
+        haystack = row.get("folded") or ""
+        if parsed_number is not None:
+            if _numeric_in_text(parsed_number, haystack):
+                return row
+        elif url_claim:
+            if _url_values_equal(text, row.get("text"), page_url):  # case-preserving path/query/fragment
+                return row
+        elif isinstance(row.get("value"), str) and row.get("value") == text:
+            # JSON string grounding is byte-for-byte exact after parsing: case and trailing whitespace are data.
+            return row
+    return None
+
+
+def network_json_grounding(value: Any, network_json: Any, page_url: str | None) -> dict | None:
+    """The first same-site JSON scalar grounding `value`, or None (cross-site captures never count)."""
+    return _network_json_row(str(value), network_json_scalars(network_json, page_url), page_url)
+
+
+def _json_visible(value: Any) -> str:
+    """A JSON string/number spelling with explicit string boundaries for verifier notes."""
+    return json.dumps(value, ensure_ascii=False)
+
+
+def _append_json_exact_match(matches_out: list[dict] | None, row: dict, context: str) -> None:
+    """Record deterministic parsed-JSON provenance for an exact string scalar match."""
+    if matches_out is None or len(matches_out) >= PAGE_EVIDENCE_EXCERPT_MAX_ITEMS:
+        return
+    if not isinstance(row.get("value"), str):
+        return
+    entry = {"kind": "json_exact_match", "context": context, "url": row.get("url") or "",
+             "path": row.get("path") or "$", "value": row["value"]}
+    if entry not in matches_out:
+        matches_out.append(entry)
+
+
+_LITERAL_UNICODE_RE = re.compile(r"\\u([0-9a-fA-F]{4})")
+
+
+def decode_literal_unicode_escapes(text: str) -> str:
+    """Decode literal ``\\uXXXX`` text (including surrogate pairs) without touching other characters."""
+    raw = _LITERAL_UNICODE_RE.sub(lambda m: chr(int(m.group(1), 16)), str(text))
+    try:
+        return raw.encode("utf-16-le", "surrogatepass").decode("utf-16-le")
+    except UnicodeError:
+        return raw
+
+
+def _iter_answer_strings(answer: Any, path: str = "$"):
+    if isinstance(answer, str):
+        yield path, answer
+    elif isinstance(answer, dict):
+        for key, value in answer.items():
+            yield from _iter_answer_strings(value, _json_child_path(path, key))
+    elif isinstance(answer, (list, tuple)):
+        for index, value in enumerate(answer):
+            yield from _iter_answer_strings(value, f"{path}[{index}]")
+
+
+def literal_unicode_escape_mismatch(answer: Any, page_text: Any, network_json: Any = None,
+                                    page_url: str | None = None) -> str | None:
+    """Fail-closed message for literal ``\\uXXXX`` corruption when decoded evidence exists.
+
+    A genuine page value may itself contain backslash-u text.  This therefore refuses only when the fully
+    decoded answer string is demonstrably present in the captured page text or exactly in a same-site parsed
+    JSON string; the message names both spellings so a repair can copy the decoded value.
+    """
+    rows = network_json_scalars(network_json, page_url)
+    folded_page = fold_text(page_text)
+    for path, text in _iter_answer_strings(answer):
+        if not _LITERAL_UNICODE_RE.search(text):
+            continue
+        decoded = decode_literal_unicode_escapes(text)
+        if decoded == text:
+            continue
+        row = next((row for row in rows if isinstance(row.get("value"), str) and row["value"] == decoded), None)
+        if row is not None:
+            source = f"same-site JSON response {row['url']} at {row['path']}"
+        elif fold_text(decoded) and fold_text(decoded) in folded_page:
+            source = "captured page text"
+        else:
+            continue
+        return (f"unicode_escape_mismatch at {path}: answer string {_json_visible(text)} contains literal "
+                f"\\uXXXX text; decoded form {_json_visible(decoded)} is present in {source}")
+    return None
+
+
+def _excerpt_around(text: Any, start: int, end: int, width: int = 70) -> str:
+    raw = str(text or "")
+    start = max(0, start - width)
+    end = min(len(raw), end + width)
+    snippet = " ".join(raw[start:end].split())
+    return ("..." if start else "") + snippet + ("..." if end < len(raw) else "")
+
+
+def _text_excerpt(text: Any, needle: Any) -> str:
+    raw = str(text or "")
+    needle_text = str(needle or "")
+    index = raw.casefold().find(needle_text.casefold()) if needle_text else -1
+    if index >= 0:
+        return _excerpt_around(raw, index, index + len(needle_text))
+    flat = " ".join(raw.split())
+    folded_needle = fold_text(needle_text)
+    index = flat.casefold().find(folded_needle) if folded_needle else -1
+    if index >= 0:
+        return _excerpt_around(flat, index, index + len(folded_needle))
+    return " ".join(raw.split())[:160]
+
+
+def _numeric_excerpt(value: _NumericValue, text: Any) -> str:
+    raw = str(text or "")
+    for source in (raw, fold_text(raw)):
+        for got, start, end in _iter_numeric_tokens(source):
+            if got.value == value.value and _currency_compatible(value.currency, got.currency):
+                return _excerpt_around(source, start, end)
+        if _year_value(value):
+            for got, start, end in _iter_date_year_tokens(source):
+                if got.value == value.value:
+                    return _excerpt_around(source, start, end)
+    return ""
+
+
+def _link_text_href(link: Any) -> tuple[str, str | None]:
+    if isinstance(link, str):
+        return "", link
+    if isinstance(link, (list, tuple)) and len(link) >= 2:
+        href = link[1] if isinstance(link[1], str) else None
+        return str(link[0] or ""), href
+    if isinstance(link, dict):
+        href = link.get("href")
+        return str(link.get("text") or link.get("label") or ""), href if isinstance(href, str) else None
+    return "", None
+
+
+def _attribute_detail_parts(item: Any) -> tuple[str, str, str] | None:
+    if isinstance(item, dict):
+        tag, name, value = item.get("tag"), item.get("name") or item.get("attribute"), item.get("value")
+    elif isinstance(item, (list, tuple)) and len(item) >= 3:
+        tag, name, value = item[0], item[1], item[2]
+    else:
+        return None
+    if not all(isinstance(part, str) for part in (tag, name, value)) or not value.strip():
+        return None
+    return tag.strip().lower() or "element", name.strip() or "attribute", value
+
+
+_LOGIN_PATH_RX = re.compile(r"(?i)(?:/(?:log-?in|sign[-_]?in|signin|login|auth|sso)(?:/|$|\?|\.)"
+                            r"|/sessions?/new(?:/|$|\?|\.))")
+
+
+def _snapshot_url_allowed(url: Any, page_url: str | None, allowed_host: str | None) -> bool:
+    """Whether an earlier page snapshot may ground evidence for this step."""
+    try:
+        parts = urlsplit(str(url or ""))
+    except ValueError:
+        return False
+    if parts.scheme not in ("http", "https") or not parts.netloc or _LOGIN_PATH_RX.search(parts.path):
+        return False
+    if allowed_host and str(allowed_host).strip():
+        return _host_key(parts.netloc) == _host_key(allowed_host)
+    try:
+        final = urlsplit(str(page_url or ""))
+    except ValueError:
+        return False
+    if final.scheme in ("http", "https") and final.netloc:
+        return _host_key(parts.netloc) == _host_key(final.netloc)
+    return True  # direct contract callers without page provenance keep the historical behavior
+
+
+def _resolved_url_key(value: Any, page_url: str | None) -> tuple | None:
+    """Canonical comparison key for a URL resolved against the page carrying its link.
+
+    Scheme and host fold case; path, query and fragment remain case-sensitive. Empty paths are the root path,
+    default ports are implicit, and trailing path slashes keep Atlas's established normalization.
+    """
+    if not isinstance(value, str) or not _url_like(value):
+        return None
+    try:
+        resolved = urljoin(str(page_url or ""), value.strip())
+        parts = urlsplit(resolved)
+        port = parts.port
+    except (ValueError, TypeError):
+        return None
+    if parts.scheme not in ("http", "https") or not parts.hostname:
+        return None
+    scheme = parts.scheme.lower()
+    if port is None:
+        port = 443 if scheme == "https" else 80
+    path = parts.path or "/"
+    if len(path) > 1 and path.endswith("/"):
+        path = path.rstrip("/") or "/"
+    return scheme, parts.hostname.rstrip(".").lower(), port, path, parts.query, parts.fragment
+
+
+def _resolved_url_keys_match(claimed: tuple | None, captured: tuple | None) -> bool:
+    """Compare resolved keys. A claimed fragment is exact; no claimed fragment ignores the href's fragment."""
+    if claimed is None or captured is None or claimed[:5] != captured[:5]:
+        return False
+    claimed_fragment = claimed[5] if len(claimed) > 5 else ""
+    captured_fragment = captured[5] if len(captured) > 5 else ""
+    return not claimed_fragment or claimed_fragment == captured_fragment
+
+
+
+def _path_parts(path: str) -> str:
+    path = path or "/"
+    return path.rstrip("/") or "/" if len(path) > 1 and path.endswith("/") else path
+
+
+def _root_relative_url_key(value: Any) -> tuple | None:
+    """Case-preserving path/query/fragment key for a root-relative URL claim."""
+    if not isinstance(value, str):
+        return None
+    text = value.strip()
+    if not text.startswith("/") or text.startswith("//"):
+        return None
+    try:
+        parts = urlsplit(text)
+    except ValueError:
+        return None
+    return _path_parts(parts.path), parts.query, parts.fragment
+
+
+def _captured_path_url_key(href: Any) -> tuple | None:
+    """Path/query/fragment of a captured href, whether the browser stored it absolute or root-relative."""
+    direct = _root_relative_url_key(href)
+    if direct is not None:
+        return direct
+    resolved = _resolved_url_key(href, None)
+    if resolved is None:
+        return None
+    return resolved[3], resolved[4], resolved[5]
+
+
+def _path_url_keys_match(claimed: tuple | None, captured: tuple | None) -> bool:
+    if claimed is None or captured is None or claimed[:2] != captured[:2]:
+        return False
+    return not claimed[2] or claimed[2] == captured[2]
+
+
+def _build_evidence_pages(page_text: Any, final_links: list | None, final_title: Any,
+                          page_url: str | None, attribute_values: Any, attribute_details: Any,
+                          page_snapshots: Any, page_snapshots_truncated: bool,
+                          allowed_host: str | None = None) -> list[dict]:
+    pages = []
+
+    def add_page(url: str, text: Any, title: Any, links: Any, attrs: Any, details: Any, final: bool) -> None:
+        link_rows = []
+        hrefs = set()
+        for link in links or []:
+            link_text, href = _link_text_href(link)
+            if not href:
+                continue
+            forms = normalize_hrefs([link], url or None)
+            if not forms:
+                continue
+            hrefs |= forms
+            link_rows.append({"text": link_text, "href": href, "forms": forms,
+                              "resolved": _resolved_url_key(href, url or None)})
+        detail_rows = []
+        attr_values = _folded_strings(attrs)
+        attrs_raw = _raw_strings(attrs)
+        for item in details or []:
+            parts = _attribute_detail_parts(item)
+            if parts is None:
+                continue
+            tag, name, value = parts
+            detail_rows.append({"tag": tag, "name": name, "value": value, "folded": fold_text(value)})
+            attr_values.add(fold_text(value))
+            attrs_raw.append(value)
+        pages.append({
+            "url": str(url or ""), "text": fold_text(text), "text_raw": str(text or ""),
+            "title": fold_text(title), "title_raw": str(title or ""), "hrefs": hrefs,
+            "link_rows": link_rows, "attrs": attr_values, "attrs_raw": attrs_raw, "attribute_details": detail_rows,
+            "final": final,
+        })
+
+    final_url = str(page_url or "")
+    add_page(final_url, page_text, final_title, final_links, attribute_values, attribute_details, True)
+    if not page_snapshots_truncated and isinstance(page_snapshots, (list, tuple)):
+        for snapshot in page_snapshots:
+            if (not isinstance(snapshot, dict) or snapshot.get("truncated")
+                    or not _snapshot_url_allowed(snapshot.get("url"), final_url, allowed_host)):
+                continue
+            attrs = (snapshot.get("attributes") if snapshot.get("attributes") is not None else
+                     snapshot.get("attrs", snapshot.get("attribute_values")))
+            details = (snapshot.get("attribute_details") if snapshot.get("attribute_details") is not None
+                       else snapshot.get("attr_details"))
+            links = snapshot.get("links") if snapshot.get("links") is not None else snapshot.get("hrefs")
+            add_page(str(snapshot.get("url") or ""), snapshot.get("text") or snapshot.get("page_text") or "",
+                     snapshot.get("title") or "", links, attrs, details, False)
+    return pages
+
+
+def _url_values_equal(claim: str, raw: Any, base_url: str | None) -> bool:
+    """A URL claim equals one captured raw value: the same string, or the same resolved URL. Scheme and host
+    fold case; path, query and fragment never do, so `/sku/AB` evidence cannot ground `/sku/ab`."""
+    if not isinstance(raw, str):
+        return False
+    value = " ".join(raw.split())
+    text = claim.strip()
+    if not value:
+        return False
+    if value == text:
+        return True
+    claimed = _resolved_url_key(text, base_url)
+    return claimed is not None and claimed == _resolved_url_key(value, base_url)
+
+
+def _raw_strings(values: Any) -> list[str]:
+    if isinstance(values, str):
+        values = (values,)
+    if not isinstance(values, (list, tuple, set, frozenset)):
+        return []
+    return [value for value in values if isinstance(value, str) and value.strip()]
+
+
+def _value_grounding_in_pages(text: str, evidence_pages: list[dict], downloads: set[str], quotes: set[str],
+                              context: str, network_rows: list[dict] | None = None,
+                              parsed_number: Any = _PARSE_UNSET, raw_downloads: Any = None,
+                              raw_quotes: Any = None, matches_out: list[dict] | None = None,
+                              json_matches_out: list[dict] | None = None) -> tuple[bool, str | None]:
+    """Ground one scalar and, when the verifier cannot see that source directly, explain it.
+
+    A URL claim is compared case-preserving against EVERY source (visible text, hrefs, attributes, input values,
+    titles, snapshots, JSON, downloads and evidence quotes). Folded-only download/quote sets never ground one;
+    callers pass their raw values as raw_downloads/raw_quotes."""
+    folded = fold_text(text)
+    if not folded:
+        return False, None
+    if parsed_number is _PARSE_UNSET:
+        parsed_number = _parse_numeric_value(text)
+    url_claim = parsed_number is None and _visible_url_claim(text)
+    final_base = next((page["url"] for page in evidence_pages if page.get("final")), "") or None
+
+    def exact_json_result(row: dict) -> tuple[bool, str | None]:
+        _append_json_exact_match(json_matches_out, row, context)
+        shown = _json_visible(row["value"])
+        return True, _grounding_note_verbatim(
+            context,
+            f'json_exact_match: answer value {shown} exactly equals the parsed JSON string at {row["path"]} '
+            f'in same-site JSON response {row["url"]}')
+
+    exact_json = next((row for row in (network_rows or [])
+                       if isinstance(row.get("value"), str) and row["value"] == text), None)
+    if exact_json is not None and " ".join(text.split()) != text:
+        # Rendered text collapses whitespace, so only the parsed JSON scalar can prove leading/trailing or
+        # repeated whitespace. Prefer that deterministic evidence over a whitespace-insensitive page match.
+        return exact_json_result(exact_json)
+    if url_claim:
+        if any(_url_values_equal(text, raw, final_base)
+               for raw in _raw_strings(raw_downloads) + _raw_strings(raw_quotes)):
+            return True, None
+    elif folded in downloads or folded in quotes:
+        return True, None
+
+    for evidence in evidence_pages:
+        where = evidence["url"] or "the final page"
+        if parsed_number is not None:
+            text_hit = _numeric_in_text(parsed_number, evidence["text"])
+        elif url_claim:
+            text_hit = _visible_url_text_match(text, evidence["text_raw"], evidence["url"] or None)
+        elif folded in ("true", "false", "yes", "no"):
+            text_hit = re.search(rf"(?<!\w){re.escape(folded)}(?!\w)", evidence["text"]) is not None
+        else:
+            text_hit = folded in evidence["text"]
+        if text_hit:
+            if parsed_number is not None:
+                excerpt = _numeric_excerpt(parsed_number, evidence["text_raw"]) or str(text)
+                _append_page_match(matches_out, evidence, excerpt, "text")
+                return True, _grounding_note(context, f'numeric value {text!r} matched "{excerpt}" on page {where}')
+            excerpt = _text_excerpt(evidence["text_raw"], text)
+            _append_page_match(matches_out, evidence, excerpt, "text")
+            if not evidence["final"]:
+                return True, _grounding_note(
+                    context, f'value appeared in text on earlier visited page {where}; excerpt "{excerpt}"')
+            return True, None
+
+        base = evidence["url"] or None
+        title_hit = (_url_values_equal(text, evidence["title_raw"], base) if url_claim
+                     else folded == evidence["title"])
+        if title_hit:
+            excerpt = _text_excerpt(evidence["title_raw"], text)
+            _append_page_match(matches_out, evidence, excerpt, "title")
+            if evidence["final"]:
+                return True, None
+            return True, _grounding_note(
+                context, f'value appeared in the title of earlier visited page {where}; excerpt "{excerpt}"')
+
+        if url_claim:
+            attr_raw = next((raw for raw in evidence["attrs_raw"] if _url_values_equal(text, raw, base)), None)
+            detail = next((item for item in evidence["attribute_details"]
+                           if _url_values_equal(text, item["value"], base)), None)
+        else:
+            attr_raw = next((raw for raw in evidence["attrs_raw"] if fold_text(raw) == folded), None)
+            detail = next((item for item in evidence["attribute_details"] if item["folded"] == folded), None)
+        if attr_raw is not None or detail is not None:
+            observed_attr = detail["value"] if detail else attr_raw
+            if detail:
+                source = f'<{detail["tag"]} {detail["name"]}="{detail["value"]}">'
+            else:
+                source = f'attribute value "{observed_attr}"'
+            _append_page_match(matches_out, evidence, observed_attr, "attribute")
+            return True, _grounding_note(context, f"{source} on page {where}")
+
+        claimed_url = _resolved_url_key(text, evidence["url"] or None)
+        link = next((row for row in evidence["link_rows"]
+                     if _resolved_url_keys_match(claimed_url, row.get("resolved"))), None)
+        if link is None and claimed_url is None:
+            # Direct contract callers often have the captured absolute href but no page URL. A root-relative
+            # claim is still exactly evidenced by the same path/query on that captured link (case preserved).
+            # With page provenance the resolved comparison above is authoritative, so a same-path link on another
+            # host can never smuggle in through this fallback.
+            claimed_path = _root_relative_url_key(text)
+            link = next((row for row in evidence["link_rows"]
+                         if _path_url_keys_match(claimed_path, _captured_path_url_key(row.get("href")))), None)
+        if link is not None:
+            link_text = link["text"] or "(no visible link text)"
+            _append_page_match(matches_out, evidence, f'{link_text} {link["href"]}', "link")
+            return True, _grounding_note(
+                context, f'captured href "{link["href"]}" is the href of link text "{link_text}" on page {where}')
+
+    row = _network_json_row(text, network_rows or [], final_base)
+    if row is not None:
+        if isinstance(row.get("value"), str) and row["value"] == text:
+            return exact_json_result(row)
+        if parsed_number is not None:
+            excerpt = _numeric_excerpt(parsed_number, row["text"]) or str(row["value"])
+        else:
+            excerpt = _text_excerpt(row["text"], text)
+        return True, _grounding_note(
+            context, f'value observed in same-site JSON response {row["url"]} at {row["path"]}; excerpt "{excerpt}"')
+    return False, None
+
+
+def boolean_literal_grounded(value: Any, page_text: Any) -> bool:
+    """Whether a JSON bool has a conservative literal token on the page.
+
+    Only the standalone literals true/false and yes/no count. Phrases such as "in stock" or "unavailable"
+    are domain-specific interpretations, not boolean literals, so they never ground a bool here.
+    """
+    if not isinstance(value, bool):
+        return False
+    tokens = ("true", "yes") if value else ("false", "no")
+    folded = fold_text(page_text)
+    return any(re.search(rf"(?<!\w){re.escape(token)}(?!\w)", folded) for token in tokens)
+
+
+def validate_value_grounding(value: Any, page_text_folded: str, final_links: list | None = None,
+                             final_title_folded: str = "", download_vals: set[str] | None = None,
+                             evidence_quotes: set[str] | None = None, schema: dict | None = None,
+                             page_url: str | None = None, attribute_values: Any = None,
+                             attribute_details: Any = None, page_snapshots: Any = None,
+                             page_snapshots_truncated: bool = False, network_json: Any = None,
+                             allowed_host: str | None = None, raw_download_vals: Any = None,
+                             raw_evidence_quotes: Any = None, context: str = "value",
+                             json_matches_out: list[dict] | None = None) -> tuple[bool, str | None]:
+    """Ground one scalar against the same captured evidence as record fields.
+
+    Returns (grounded, verifier note). The note is present only for evidence the verifier does not see in the
+    final page text itself (attributes, link hrefs, earlier pages, numeric formatting, or same-site JSON)."""
+    del schema  # scalar object fields use the caller's schema only for coercion, not for grounding shape
+    pages = _build_evidence_pages(page_text_folded, final_links, final_title_folded, page_url,
+                                  attribute_values, attribute_details, page_snapshots, page_snapshots_truncated,
+                                  allowed_host=allowed_host)
+    downloads = {fold_text(value) for value in (download_vals or set()) if fold_text(value)}
+    quotes = {fold_text(value) for value in (evidence_quotes or set()) if fold_text(value)}
+    rows = network_json_scalars(network_json, page_url)
+    return _value_grounding_in_pages(str(value), pages, downloads, quotes, context, rows,
+                                     raw_downloads=raw_download_vals, raw_quotes=raw_evidence_quotes,
+                                     json_matches_out=json_matches_out)
+
+
+def coerce_records_schema_types(records: Any, schema: dict | None) -> Any:
+    """Coerce grounded numeric strings to the schema's number/integer types, in place.
+
+    Works on a list of record dicts or on one object answer. Non-numeric strings, fractional values for integer
+    fields, and values that cannot be represented as finite JSON numbers are left unchanged so the verifier
+    still rejects the type mismatch.
+    """
+    types = schema_field_types(schema)
+    if isinstance(records, dict):
+        rows = [records]
+    elif isinstance(records, list):
+        rows = records
+    else:
+        return records
+    if not types:
+        return records
+    for record in rows:
+        if not isinstance(record, dict):
+            continue
+        for name, kind in types.items():
+            if not isinstance(record.get(name), str):
+                continue
+            if kind == "boolean":
+                token = fold_text(record[name])
+                if token in ("true", "yes"):
+                    record[name] = True
+                elif token in ("false", "no"):
+                    record[name] = False
+                continue
+            if kind not in {"number", "integer"}:
+                continue
+            parsed = _parse_numeric_value(record[name])
+            if parsed is None:
+                continue
+            value = parsed.value
+            integral = value == value.to_integral_value()
+            if kind == "integer":
+                if integral:
+                    record[name] = int(value)
+                continue
+            if integral:
+                record[name] = int(value)
+                continue
+            coerced = float(value)
+            if math.isfinite(coerced):
+                record[name] = coerced
+    return records
+
+
+def _boolean_tokens(value: bool) -> tuple[str, ...]:
+    return ("true", "yes") if value else ("false", "no")
+
+
+def _control_state_value(control: Any) -> bool | None:
+    """Explicit checked/unchecked state from either a structured control capture or a state string."""
+    if isinstance(control, dict):
+        for key in ("checked", "selected", "pressed"):
+            if isinstance(control.get(key), bool):
+                return control[key]
+        for key in ("aria-checked", "aria_checked", "ariaChecked", "aria-pressed", "aria_pressed", "state"):
+            token = fold_text(control.get(key))
+            if token in ("true", "checked", "on", "yes"):
+                return True
+            if token in ("false", "unchecked", "off", "no"):
+                return False
+    elif isinstance(control, (list, tuple)):
+        if len(control) > 10 and isinstance(control[10], bool):  # mutation-control capture: checked state
+            return control[10]
+        if len(control) > 7:  # aria-checked in the same capture shape
+            token = fold_text(control[7])
+            if token in ("true", "checked"):
+                return True
+            if token in ("false", "unchecked"):
+                return False
+    elif isinstance(control, str):
+        text = fold_text(control)
+        if re.search(r"(?<!\w)unchecked(?!\w)", text):
+            return False
+        if re.search(r"(?<!\w)checked(?!\w)", text):
+            return True
+    return None
+
+
+def _control_association_text(control: Any) -> str:
+    if isinstance(control, dict):
+        keys = ("label", "text", "name", "aria-label", "aria_label", "ariaLabel", "title", "value")
+        return fold_text(" ".join(str(control.get(key) or "") for key in keys))
+    if isinstance(control, (list, tuple)):
+        indexes = (3, 4, 11)  # visible text, aria-label and value in mutation-control captures
+        return fold_text(" ".join(str(control[index]) for index in indexes if len(control) > index))
+    if isinstance(control, str):
+        return fold_text(control)
+    return ""
+
+
+def _boolean_association_terms(record: dict, name: str) -> list[str]:
+    """Visible row anchors for a record's boolean field: the record's other scalar values."""
+    terms = []
+    for other, value in record.items():
+        if other == name or isinstance(value, bool) or not isinstance(value, (str, int, float)):
+            continue
+        folded = fold_text(value)
+        if len(folded) >= 2:
+            terms.append(folded)
+    return list(dict.fromkeys(terms))
+
+
+def _boolean_field_labels(name: Any) -> list[str]:
+    """Folded visible labels for a field name: `in_stock`/`inStock`/`in-stock` -> "in stock"."""
+    raw = re.sub(r"(?<=[a-z0-9])(?=[A-Z])", " ", str(name or ""))
+    label = fold_text(re.sub(r"[_\-]+", " ", raw))
+    return [label] if len(label) >= 2 else []
+
+
+_BOOLEAN_TOKEN_VALUES = {"true": True, "yes": True, "false": False, "no": False}
+_BOOLEAN_TOKEN_RE = r"(true|yes|false|no)"
+
+
+def _boolean_lines(raw: Any) -> list[str]:
+    text = _ZERO_WIDTH_RE.sub("", str(raw or "")).replace("\r\n", "\n").replace("\r", "\n")
+    return [line.casefold() for line in text.split("\n")]
+
+
+def _line_has_term(line: str, terms: list[str]) -> bool:
+    flat = fold_text(line)
+    return any(re.search(rf"(?<!\w){re.escape(term)}(?!\w)", flat) for term in terms)
+
+
+def _boolean_pair_values(label: str, lines: list[str], row_terms: list[str]) -> list[bool]:
+    """Values in label:value pairs (`Delivery: no`, `Delivery<TAB>no` from a row-header table cell, or a
+    definition list's `Delivery` line followed by `no`). Only separators may sit between label and token, so
+    `Delivery: no Returns: yes` binds `no` to Delivery and `yes` to Returns, never `yes` to Delivery."""
+    words = r"[ \t]+".join(re.escape(w) for w in label.split())
+    sep = r"[ \t]*[:=|]?[ \t]*"
+    pattern = re.compile(rf"(?<!\w){words}(?!\w){sep}(?:\n{sep})?{_BOOLEAN_TOKEN_RE}(?!\w)")
+    values = []
+    for i, line in enumerate(lines):
+        if row_terms and not _line_has_term(line, row_terms):
+            continue
+        window = line if i + 1 >= len(lines) or row_terms else line + "\n" + lines[i + 1]
+        for match in pattern.finditer(window):
+            if match.start() < len(line):
+                values.append(_BOOLEAN_TOKEN_VALUES[match.group(1)])
+    return values
+
+
+def _boolean_column_values(label: str, lines: list[str], row_terms: list[str]) -> list[bool]:
+    """Values in the cell under a table column header equal to the label (innerText separates cells with tabs).
+    With row terms, only the rows that carry the record's other values count."""
+    values = []
+    column = None
+    for line in lines:
+        cells = [fold_text(cell) for cell in line.split("\t")]
+        if len(cells) < 2:
+            column = None if not line.strip() else column
+            continue
+        if label in cells:
+            column = cells.index(label)
+            continue
+        if column is None or column >= len(cells) or cells[column] not in _BOOLEAN_TOKEN_VALUES:
+            continue
+        if row_terms and not _line_has_term(line, row_terms):
+            continue
+        values.append(_BOOLEAN_TOKEN_VALUES[cells[column]])
+    return values
+
+
+def _boolean_control_values(labels: list[str], row_terms: list[str], control_states: Any) -> list[bool]:
+    values = []
+    if not isinstance(control_states, (list, tuple)):
+        return values
+    for control in list(control_states)[:200]:
+        state = _control_state_value(control)
+        if state is None:
+            continue
+        associated = _control_association_text(control)
+        if not any(re.search(rf"(?<!\w){re.escape(label)}(?!\w)", associated) for label in labels):
+            continue
+        if row_terms and not any(term in associated for term in row_terms):
+            continue
+        values.append(state)
+    return values
+
+
+def boolean_field_grounded(value: bool, name: Any, page_texts: Any, *, row_terms: list[str] | None = None,
+                           control_states: Any = None) -> bool:
+    """Whether a boolean is bound to ITS field: a token in the same label:value pair, row-header cell or
+    definition list entry as the field's label, a cell under the field's column header, or a control labelled
+    with the field. With row terms (a record's other values), only evidence in that record's row counts.
+    Any conflicting bound value for the same field rejects; an unbound yes/no elsewhere never grounds."""
+    if not isinstance(value, bool):
+        return False
+    labels = _boolean_field_labels(name)
+    if not labels:
+        return False
+    terms = list(row_terms or [])
+    if isinstance(page_texts, (str, bytes)) or not isinstance(page_texts, (list, tuple)):
+        page_texts = [page_texts]
+    found: list[bool] = []
+    for raw in page_texts:
+        lines = _boolean_lines(raw)
+        for label in labels:
+            found += _boolean_pair_values(label, lines, terms)
+            found += _boolean_column_values(label, lines, terms)
+    found += _boolean_control_values(labels, terms, control_states)
+    return bool(found) and all(v is value for v in found)
+
+
+def boolean_token_value(value: Any) -> bool | None:
+    """The boolean a standalone true/false/yes/no string stands for, else None."""
+    return _BOOLEAN_TOKEN_VALUES.get(fold_text(value)) if isinstance(value, str) else None
+
+
+def _boolean_value_grounded(value: bool, record: dict, name: str, evidence_pages: list[dict],
+                            control_states: Any = None) -> bool:
+    texts = [page.get("text_raw") or page.get("text") or "" for page in evidence_pages]
+    return boolean_field_grounded(value, name, texts, row_terms=_boolean_association_terms(record, name),
+                                  control_states=control_states)
+
+
 def validate_records_grounding(records: Any, page_text_folded: str, final_links: list | None = None,
                                final_title_folded: str = "", download_vals: set[str] | None = None,
-                               evidence_quotes: set[str] | None = None, schema: dict | None = None) -> str | None:
-    """Validate structured records and require every scalar field value to be verbatim-grounded."""
+                               evidence_quotes: set[str] | None = None, schema: dict | None = None,
+                               page_url: str | None = None, attribute_values: Any = None,
+                               attribute_details: Any = None, page_snapshots: Any = None,
+                               page_snapshots_truncated: bool = False, network_json: Any = None,
+                               allowed_host: str | None = None, raw_download_vals: Any = None,
+                               raw_evidence_quotes: Any = None, notes_out: list[str] | None = None,
+                               control_states: Any = None,
+                               json_matches_out: list[dict] | None = None) -> str | None:
+    """Validate structured records and require every scalar field value to be grounded in captured page data.
+
+    Final-page text remains the baseline. Link titles/ARIA labels/alts/input values are exact-match evidence,
+    relative URLs resolve against the page whose links are being checked, numeric fields compare as complete
+    numeric tokens, untruncated snapshots cover earlier main-frame pages, and captured same-site JSON response
+    scalars are evidence from the site's own data. A schema-declared boolean is accepted only with evidence
+    of its actual value: a standalone true/false/yes/no token in the row's immediate text context, or an explicit
+    checked/unchecked control state associated with that row. When notes_out is supplied, accepted values backed
+    by evidence invisible in final page text get bounded verifier grounding notes.
+    """
+    if notes_out is not None:
+        notes_out.clear()
     if not isinstance(records, list):
         return "records must be a non-empty list"
     if not records:
@@ -405,25 +1834,32 @@ def validate_records_grounding(records: Any, page_text_folded: str, final_links:
 
     minimum = maximum = None
     required_fields: list[str] | None = None
+    allowed_fields: list[str] = []
     strict_fields = False
     if schema:
         minimum, maximum, why = _schema_bounds(schema)
         if why:
             return why
-        required_fields, why = _schema_fields(schema)
-        if why:
-            return why
-        strict_fields = bool(schema.get("strict_fields"))
+        output_shape = normalized_output_schema(schema)
+        if output_shape["error"]:
+            return output_shape["error"]
+        required_fields = output_shape["required"] or None
+        allowed_fields = output_shape["allowed"]
+        strict_fields = bool(output_shape["strict"])
     if minimum is not None and len(records) < minimum:
         return f"records contain {len(records)} items, fewer than schema min_items {minimum}"
     if maximum is not None and len(records) > maximum:
         return f"records contain {len(records)} items, more than schema max_items {maximum}"
 
-    page = fold_text(page_text_folded)
-    title = fold_text(final_title_folded)
-    hrefs = normalize_hrefs(final_links)
+    final_url = str(page_url or "")
+    evidence_pages = _build_evidence_pages(page_text_folded, final_links, final_title_folded, final_url,
+                                           attribute_values, attribute_details, page_snapshots,
+                                           page_snapshots_truncated, allowed_host=allowed_host)
     downloads = {fold_text(value) for value in (download_vals or set()) if fold_text(value)}
     quotes = {fold_text(value) for value in (evidence_quotes or set()) if fold_text(value)}
+    network_rows = network_json_scalars(network_json, final_url)
+    field_types = schema_field_types(schema)
+    grounding_notes: list[str] = []
 
     first_keys: set[str] | None = None
     for index, record in enumerate(records):
@@ -451,17 +1887,27 @@ def validate_records_grounding(records: Any, page_text_folded: str, final_links:
             for name in required_fields:
                 if name not in record:
                     return f"record {index} field {name!r} is required by the schema"
-            if strict_fields:
-                extra = sorted(keys - set(required_fields))
-                if extra:
-                    return f"record {index} field {extra[0]!r} is not allowed by strict_fields"
+        if strict_fields:
+            extra = sorted(keys - set(allowed_fields))
+            if extra:
+                return f"record {index} field {extra[0]!r} is not allowed by strict_fields"
 
         non_empty = 0
         first_empty = None
         for name, value in record.items():
+            declared_type = field_types.get(name)
+            if isinstance(value, bool):
+                if declared_type == "boolean":
+                    if _boolean_value_grounded(value, record, name, evidence_pages, control_states):
+                        non_empty += 1
+                        continue
+                    return (f"record {index} field {name!r} is a boolean without evidence of its "
+                            "value associated with the row")
+                return (f"record {index} field {name!r} must be a non-empty string or number, "
+                        f"got {type(value).__name__}")
             if isinstance(value, str):
                 text = value
-            elif isinstance(value, (int, float)) and not isinstance(value, bool):
+            elif isinstance(value, (int, float)):
                 text = str(value)
             else:
                 return (f"record {index} field {name!r} must be a non-empty string or number, "
@@ -473,17 +1919,180 @@ def validate_records_grounding(records: Any, page_text_folded: str, final_links:
                     first_empty = name
                 continue
             non_empty += 1
-            folded = fold_text(text)
-            is_url = folded.startswith(("http://", "https://", "/"))
-            href_value = _canonical_href(folded) if is_url else folded
-            grounded = (folded in page or folded == title or href_value in hrefs
-                        or folded in downloads or folded in quotes)
+            token_value = boolean_token_value(text) if declared_type == "boolean" else None
+            if token_value is not None:
+                # A yes/no string for a boolean field is coerced to a bool: it must be bound to THIS field too.
+                if _boolean_value_grounded(token_value, record, name, evidence_pages, control_states):
+                    continue
+                return (f"record {index} field {name!r} value {text[:120]!r} is not grounded: no evidence binds "
+                        "it to the field's label, column or control")
+            parsed_number = _parse_numeric_value(text)
+            context = f"record {index} field {name!r}"
+            grounded, note = _value_grounding_in_pages(
+                text, evidence_pages, downloads, quotes, context, network_rows, parsed_number,
+                raw_downloads=raw_download_vals, raw_quotes=raw_evidence_quotes,
+                json_matches_out=json_matches_out)
             if not grounded:
                 return f"record {index} field {name!r} value {text[:120]!r} is not grounded verbatim"
+            _append_grounding_note(grounding_notes, note)
         if non_empty == 0:
             return f"record {index} field {first_empty!r} is empty"
+    if notes_out is not None:
+        notes_out.extend(grounding_notes[:GROUNDING_NOTE_MAX_ITEMS])
     return None
 
+
+def _answer_scalar_texts(answer: Any) -> list[str]:
+    """Scalar answer values in traversal order, deduplicated by their exact JSON-ish text."""
+    out: list[str] = []
+
+    def add(value: Any) -> None:
+        if isinstance(value, bool):
+            text = "true" if value else "false"
+        elif isinstance(value, (int, float)) and not isinstance(value, bool) and math.isfinite(value):
+            text = str(value)
+        elif isinstance(value, str):
+            text = value.strip()
+        else:
+            return
+        if text and text not in out:
+            out.append(text)
+
+    def walk(value: Any) -> None:
+        if isinstance(value, dict):
+            for item in value.values():
+                walk(item)
+        elif isinstance(value, (list, tuple)):
+            for item in value:
+                walk(item)
+        else:
+            add(value)
+
+    walk(answer)
+    return out
+
+
+def answer_page_evidence_excerpts(answer: Any, run: dict, allowed_host: str | None = None,
+                                  limit: int = PAGE_EVIDENCE_EXCERPT_MAX_ITEMS) -> list[dict]:
+    """Bounded excerpts from captured pages that ground final answer values.
+
+    Only browser-captured final-page data and same-host page snapshots are scanned. Network JSON, downloads,
+    runtime evidence quotes and the model-authored answer itself are never evidence sources here; without a
+    same-host page match a value simply contributes no excerpt.
+    """
+    if not isinstance(run, dict) or answer in (None, "", []):
+        return []
+    final_url = str(run.get("final_url") or "")
+    page_text = str(run.get("final_text") or "")[:FINAL_TEXT_EXPORT_CHARS]
+    pages = _build_evidence_pages(page_text, run.get("final_links"), run.get("final_title") or "", final_url,
+                                  run.get("final_attributes"), run.get("final_attribute_details"),
+                                  run.get("page_snapshots"), bool(run.get("page_snapshots_truncated")),
+                                  allowed_host=allowed_host)
+    rows: list[dict] = []
+
+    final_key_now = final_url.split("#", 1)[0].rstrip("/")
+    visible_folded = fold_text(str(run.get("final_text") or "")[:FINAL_TEXT_EXPORT_CHARS])
+
+    def exportable_row(row: dict) -> bool:
+        """Earlier-page rows always export; final-page rows export only evidence invisible in final_text."""
+        url = row.get("url") or ""
+        excerpt = str(row.get("excerpt") or "")
+        if not url or not excerpt:
+            return False
+        if url.split("#", 1)[0].rstrip("/") == final_key_now:
+            return (row.get("source") in {"attribute", "link", "title"}
+                    and fold_text(excerpt) not in visible_folded)
+        return _snapshot_url_allowed(url, final_url, allowed_host)
+
+    def emitted_count() -> int:
+        """Rows that would actually be exported: duplicates never consume the cap."""
+        seen_keys: set[tuple[str, str]] = set()
+        count = 0
+        for row in rows:
+            if not exportable_row(row):
+                continue
+            key = (row.get("url") or "", str(row.get("excerpt") or ""))
+            if key in seen_keys:
+                continue
+            seen_keys.add(key)
+            count += 1
+        return count
+
+    for value in _answer_scalar_texts(answer):
+        parsed = _parse_numeric_value(value)
+        _value_grounding_in_pages(value, pages, set(), set(), "receipt evidence", network_rows=[],
+                                  parsed_number=parsed if parsed is not None else _PARSE_UNSET,
+                                  raw_downloads=[], raw_quotes=[], matches_out=rows)
+        if emitted_count() >= limit:
+            break
+    out: list[dict] = []
+    seen: set[tuple[str, str]] = set()
+    for row in rows:
+        url = row.get("url") or ""
+        excerpt = str(row.get("excerpt") or "")
+        # Visible final-page text is already exported as final_text/page_excerpt. Attribute/link/title evidence
+        # is not, so it gets its own bounded same-host observed-attribute row when truncation hid it.
+        if not exportable_row(row):
+            continue
+        key = (url, excerpt)
+        if key in seen:
+            continue
+        seen.add(key)
+        out.append({"url": url, "excerpt": excerpt, "source": row.get("source") or "page"})
+        if len(out) >= limit:
+            break
+    return out
+
+
+_ZERO_RESULTS_RE = re.compile(
+    r"(?:\b0\s+(?:results?|records?|items?|matches?|entries)\b"
+    r"|\bno\s+(?:matching\s+)?(?:results?|records?|items?|matches?|entries)\b"
+    r"|\bnothing\s+(?:found|matched)\b|\b0\s+found\b)",
+    re.I,
+)
+
+
+def schema_allows_empty_records(schema: dict | None) -> bool:
+    """Whether an array/records schema explicitly or implicitly permits zero rows."""
+    if not isinstance(schema, dict) or not schema:
+        return False
+    declared = str(schema.get("type") or "").strip().casefold()
+    array_schema = declared == "array" or "items" in schema or "min_items" in schema or "max_items" in schema
+    if not array_schema:
+        return False
+    minimum = schema.get("min_items")
+    return minimum is None or minimum == 0
+
+
+def _zero_results_line(line: str) -> bool:
+    line = " ".join(str(line or "").split())
+    if not line or not _ZERO_RESULTS_RE.search(line):
+        return False
+    folded = line.casefold()
+    if any(x in folded for x in ("cart", "basket", "stock", "left", "available", "sold", "wishlist", "related")):
+        return False
+    if re.search(r"\b(?:0\s+items?|no\s+items?)\b", folded) and not re.search(
+            r"\b(?:results?|search|listing|products?|records?|matches?)\b", folded):
+        return False
+    return True
+
+
+def zero_results_evidence(page_text: Any, results_text: Any = None) -> bool:
+    """Visible absence evidence bound to the requested results region.
+
+    When the browser isolated a main results container, only that container counts: a "no results" empty state in
+    a related/recommendation panel never proves the requested result set is empty. Without a captured region the
+    line check remains the fallback for callers that have no DOM structure at all.
+    """
+    region = str(results_text or "")
+    if region.strip():
+        head = " ".join(region.split())[:160].casefold()
+        if any(x in head for x in ("related", "recommend", "recently viewed", "you may also", "sidebar")):
+            return False
+        return any(_zero_results_line(line) for line in region.splitlines()) or bool(_zero_results_line(region))
+    if results_text is not None:
+        return False
+    return any(_zero_results_line(line) for line in str(page_text or "").splitlines())
 
 def infer_output_type(output: Any) -> str:
     if isinstance(output, list):
@@ -510,18 +2119,354 @@ def _error_list(value: Any) -> list[str]:
     return [str(value)]
 
 
+def _merge_visited_urls(*values: Any, limit: int = 50) -> list[str]:
+    merged: list[str] = []
+    for value in values:
+        if isinstance(value, str):
+            items = (value,)
+        elif isinstance(value, (list, tuple)):
+            items = value
+        else:
+            continue
+        for item in items:
+            if isinstance(item, str) and item and item not in merged:
+                if len(merged) >= limit:
+                    return merged
+                merged.append(item)
+    return merged
+
+
+FINAL_TEXT_EXPORT_CHARS = 20000
+MAX_REQUEST_EVIDENCE = 200
+_MAX_REQUEST_EVIDENCE = MAX_REQUEST_EVIDENCE
+REQUEST_AUDIT_TRUNCATED = ("request audit truncated: more requests or redirects than the evidence cap were "
+                           "observed, so this step's network side effects are unverifiable")
+_ATTEMPT_LIST_KEYS = ("attempts", "runs", "run_results", "tries")
+_AGGREGATE_REQUEST_KEYS = ("requests_all", "all_requests", "request_log")
+
+
+def _raw_request_parts(req: Any) -> tuple[str, str, bool] | None:
+    method = url = None
+    navigation = False
+    if isinstance(req, (list, tuple)) and len(req) >= 2:
+        method, url = req[0], req[1]
+        navigation = bool(req[2]) if len(req) >= 3 else False
+    elif isinstance(req, dict):
+        method, url = req.get("method"), req.get("url")
+        navigation = bool(req.get("navigation") or req.get("main_frame") or req.get("is_navigation") or req.get("nav"))
+    if method is None or url is None:
+        return None
+    return str(method).upper(), str(url), navigation
+
+
+
+def _request_sends_slot(req: Any) -> bool:
+    """Whether the browser capture marked a request as carrying a task slot value."""
+    if isinstance(req, dict):
+        return bool(req.get("sends_slot") or req.get("slot") or req.get("carries_slot"))
+    if isinstance(req, (list, tuple)) and len(req) >= 4:
+        return bool(req[3])
+    return False
+
+
+def request_kind(req: Any) -> str:
+    """Optional audited request class assigned by the browser runtime (never inferred from the URL alone)."""
+    if isinstance(req, dict):
+        return str(req.get("kind") or "").strip().casefold()
+    if isinstance(req, (list, tuple)) and len(req) >= 5:
+        return str(req[4] or "").strip().casefold()
+    return ""
+
+
+def request_is_telemetry(req: Any) -> bool:
+    """A runtime-classified passive telemetry write that provably carries no task slot value."""
+    if request_kind(req) != "telemetry":
+        return False
+    if isinstance(req, dict):
+        return not bool(req.get("sends_slot") or req.get("slot") or req.get("carries_slot"))
+    if isinstance(req, (list, tuple)) and len(req) >= 4:
+        return not bool(req[3])
+    return True
+
+
+def request_is_form_navigation(req: Any) -> bool:
+    """A runtime-classified benign POST form navigation: a reversible read, never an external write."""
+    return request_kind(req) == "form_navigation"
+
+
+def request_is_session_operation(req: Any) -> bool:
+    """A runtime-classified reversible browser-session operation, never a site content write."""
+    return request_kind(req) == "session_operation"
+
+
+def request_is_passive_classification(req: Any) -> bool:
+    """Positive capture classifications that are not writes for read-only evidence eligibility."""
+    return request_is_telemetry(req) or request_is_form_navigation(req) or request_is_session_operation(req)
+
+
+_PASSIVE_TRACKER_ENDPOINTS = (
+    ("termly.io", r"(?:^|/)api/v\d+/snippets/websites/[^/?#]+/statistics(?:[/?#]|$)|(?:^|/)(?:collect|consent|track)(?:[/?#]|$)"),
+    ("googlesyndication.com", r"(?:^|/)(?:ccm/collect|pagead/|collect)(?:[/?#]|$)"),
+    ("google-analytics.com", r"(?:^|/)(?:g/collect|mp/collect|collect)(?:[/?#]|$)"),
+    ("googletagmanager.com", r"(?:^|/)collect(?:[/?#]|$)"),
+    ("doubleclick.net", r"(?:^|/)(?:activity|collect|pixel)(?:[/?#]|$)"),
+    ("facebook.net", r"(?:^|/)tr(?:[/?#]|$)"),
+    ("clarity.ms", r"(?:^|/)collect(?:[/?#]|$)"),
+    ("hotjar.com", r"(?:^|/)(?:collect|api/v\d+/client)(?:[/?#]|$)"),
+    ("mixpanel.com", r"(?:^|/)(?:track|engage)(?:[/?#]|$)"),
+    ("segment.io", r"(?:^|/)v\d+/(?:track|page|screen)(?:[/?#]|$)"),
+    ("sentry.io", r"(?:^|/)api/\d+/envelope(?:[/?#]|$)"),
+)
+
+
+def _host_is_or_under(host: str, suffix: str) -> bool:
+    host = str(host or "").strip().rstrip(".").casefold()
+    suffix = str(suffix or "").strip().rstrip(".").casefold()
+    return bool(host and suffix) and (host == suffix or host.endswith("." + suffix))
+
+
+_EXACT_TRACKER_ENDPOINTS = {
+    # www. is canonicalized away before lookup; subdomains such as ads./script. are deliberately excluded.
+    "google.com": ("/ccm/collect", "/rmkt/collect/"),
+    "facebook.com": ("/tr", "/tr/"),
+}
+
+
+def _exact_tracker_endpoint(host: str, path: str) -> bool:
+    prefixes = _EXACT_TRACKER_ENDPOINTS.get(host)
+    if not prefixes:
+        return False
+    for prefix in prefixes:
+        if prefix.endswith("/"):
+            if path.startswith(prefix):
+                return True
+        elif path == prefix or path.startswith(prefix + "/"):
+            return True
+    return False
+
+
+def _registrable_domain(host: str) -> str:
+    parts = str(host or "").strip().rstrip(".").casefold().split(".")
+    two_level = {"co.uk", "ac.uk", "org.uk", "gov.uk", "com.au", "co.jp", "co.nz"}
+    return ".".join(parts[-3:]) if ".".join(parts[-2:]) in two_level else ".".join(parts[-2:])
+
+
+def _url_or_site_parts(value: Any):
+    text = str(value or "").strip()
+    if not text:
+        return None
+    if "://" not in text:
+        text = "https://" + text.split("#", 1)[0]
+    try:
+        parts = urlsplit(text)
+    except ValueError:
+        return None
+    if parts.scheme not in ("http", "https") or not parts.netloc:
+        return None
+    return parts
+
+
+def request_is_passive_third_party_tracker(req: Any, page_or_site: Any = None) -> bool:
+    """A positively identified passive consent/ad/analytics POST outside the target site.
+
+    This is intentionally narrower than "third-party POST": both the host and the endpoint shape
+    must identify a tracker/consent beacon, the request must be outside the page's site, and the
+    capture must not say it carries a task slot value. Unknown or unclassified writes stay writes.
+    """
+    method = url = None
+    if isinstance(req, dict):
+        method, url = req.get("method"), req.get("url")
+    elif isinstance(req, (list, tuple)) and len(req) >= 2:
+        method, url = req[0], req[1]
+    if method is None or url is None or str(method).upper() in _READ_METHODS:
+        return False
+    if _request_sends_slot(req):
+        return False
+    try:
+        target = urlsplit(str(url))
+    except ValueError:
+        return False
+    if target.scheme not in ("http", "https") or not target.netloc:
+        return False
+    page = _url_or_site_parts(page_or_site)
+    target_host = _host_key(target.netloc)[0]
+    if page is None:
+        return False
+    page_host = _host_key(page.netloc)[0]
+    if _registrable_domain(target_host) == _registrable_domain(page_host):
+        return False
+    path = str(target.path or "/").casefold()
+    if _exact_tracker_endpoint(target_host, path):
+        return True
+    for suffix, pattern in _PASSIVE_TRACKER_ENDPOINTS:
+        if _host_is_or_under(target_host, suffix) and re.search(pattern, path, re.I):
+            return True
+    return False
+
+
+def request_is_write_for_read_only(req: Any, page_or_site: Any = None) -> bool:
+    """Whether one captured non-read request is a write for read-only plan eligibility."""
+    method = None
+    if isinstance(req, dict):
+        method = req.get("method")
+    elif isinstance(req, (list, tuple)) and req:
+        method = req[0]
+    if method is None or str(method).upper() in _READ_METHODS:
+        return False
+    if request_is_passive_classification(req):
+        return False
+    return not request_is_passive_third_party_tracker(req, page_or_site)
+
+
+def _normalised_requests(raw_log: Any) -> list[dict[str, str]]:
+    if not isinstance(raw_log, (list, tuple)):
+        return []
+    out: list[dict[str, str]] = []
+    for req in raw_log:
+        parts = _raw_request_parts(req)
+        if parts is None:
+            continue
+        method, url, _navigation = parts
+        row = {"method": method, "url": url}
+        kind = request_kind(req)
+        if kind:
+            row["kind"] = kind
+        if isinstance(req, dict):
+            for flag in ("sends_slot", "slot", "carries_slot"):
+                if req.get(flag) is not None:
+                    row[flag] = req.get(flag)
+        elif isinstance(req, (list, tuple)) and len(req) >= 4 and bool(req[3]):
+            row["sends_slot"] = True
+        out.append(row)
+    return out
+
+
+def _attempt_outputs(out: dict) -> list[dict]:
+    """Best-effort chronological run dictionaries carried by a solve output."""
+    attempts: list[dict] = []
+    seen: set[int] = set()
+    for key in _ATTEMPT_LIST_KEYS:
+        value = out.get(key)
+        if not isinstance(value, (list, tuple)):
+            continue
+        for item in value:
+            if isinstance(item, dict) and id(item) not in seen:
+                seen.add(id(item))
+                attempts.append(item)
+    last_run = out.get("last_run")
+    if isinstance(last_run, dict) and id(last_run) not in seen:
+        seen.add(id(last_run))
+        attempts.append(last_run)
+    return attempts
+
+
+def _append_log_without_copy_overlap(merged: list[dict[str, str]], entries: list[dict[str, str]]) -> None:
+    # Some writers keep last_run as a copy of the final attempt.  Do not double-count that copy, while
+    # preserving duplicates that occur inside one real request log.
+    if entries and len(entries) <= len(merged) and merged[-len(entries):] == entries:
+        return
+    merged.extend(entries)
+
+
+def _request_logs(out: dict) -> list[list]:
+    for key in _AGGREGATE_REQUEST_KEYS:
+        aggregate = out.get(key)
+        if isinstance(aggregate, (list, tuple)) and aggregate:
+            return [aggregate]
+    logs = []
+    seen_logs: set[int] = set()
+    for attempt in _attempt_outputs(out):
+        raw = attempt.get("requests")
+        if isinstance(raw, (list, tuple)) and id(raw) not in seen_logs:
+            seen_logs.add(id(raw))
+            logs.append(raw)
+    raw = out.get("requests")
+    if isinstance(raw, (list, tuple)) and id(raw) not in seen_logs:
+        logs.append(raw)
+    return logs
+
+
+def _request_evidence(out: dict, limit: int = _MAX_REQUEST_EVIDENCE) -> tuple[list[dict[str, str]], bool]:
+    """Merged request evidence and whether it overflowed *limit* (overflow is never dropped silently)."""
+    merged: list[dict[str, str]] = []
+    for raw_log in _request_logs(out):
+        entries = _normalised_requests(raw_log)
+        if entries:
+            _append_log_without_copy_overlap(merged, entries)
+        if len(merged) > limit:
+            return merged[:limit], True
+    return merged, False
+
+
+def _chain_urls(value: Any) -> list[str]:
+    if isinstance(value, str):
+        return [value] if value else []
+    if not isinstance(value, (list, tuple)):
+        return []
+    urls: list[str] = []
+    for item in value:
+        url = None
+        if isinstance(item, str):
+            url = item
+        elif isinstance(item, dict):
+            url = item.get("url") or item.get("to") or item.get("final_url")
+        if isinstance(url, str) and url:
+            urls.append(url)
+    return urls
+
+
+def _explicit_redirect_chains(out: dict) -> list[list[str]]:
+    chains: list[list[str]] = []
+    top_level = _chain_urls(out.get("redirect_chain"))
+    if top_level:
+        chains.append(top_level)
+    for attempt in _attempt_outputs(out):
+        chain = _chain_urls(attempt.get("redirect_chain"))
+        if chain:
+            chains.append(chain)
+    return chains
+
+
+def _redirect_chain_evidence(out: dict, limit: int = _MAX_REQUEST_EVIDENCE) -> tuple[list[str], bool]:
+    merged: list[str] = []
+    for chain in _explicit_redirect_chains(out):
+        if chain and len(chain) <= len(merged) and merged[-len(chain):] == chain:
+            continue
+        merged.extend(chain)
+    if not merged:
+        # rt.py records each main-frame navigation request, including redirect hops that never become
+        # separate visited page URLs.  Keep that navigation chain as safety evidence without adding it
+        # to visited_urls (which remains page-navigation provenance).
+        for raw_log in _request_logs(out):
+            navigation_urls: list[str] = []
+            for req in raw_log:
+                parts = _raw_request_parts(req)
+                if parts is not None and parts[2]:
+                    navigation_urls.append(parts[1])
+            if navigation_urls and len(navigation_urls) <= len(merged) and merged[-len(navigation_urls):] == navigation_urls:
+                continue
+            merged.extend(navigation_urls)
+    return merged[:limit], len(merged) > limit
+
+
 def receipt_from_solve(spec: StepSpec | dict, out: dict, site: str | None = None) -> ExecutionReceipt:
     """Map a solve_script result into the canonical, fail-closed execution receipt."""
     if not isinstance(out, dict):
         raise TypeError(f"solve output must be a dict, got {type(out).__name__}")
     step = StepSpec.from_task(spec)
 
+    approval_overrun = bool(out.get("approval_overrun")
+                            or (isinstance(out.get("last_run"), dict) and out["last_run"].get("approval_overrun")))
     if out.get("blocked_policy"):
         status = "blocked_policy"
+    elif approval_overrun:
+        status = "failed"
     elif out.get("external"):
         status = "external"
     elif out.get("needs_sign_in"):
         status = "needs_sign_in"
+    elif out.get("infra_error"):
+        status = "failed"
     elif out.get("verified") and out.get("ok_run"):
         status = "ok"
     elif out.get("shots") or out.get("errors"):
@@ -535,6 +2480,93 @@ def receipt_from_solve(spec: StepSpec | dict, out: dict, site: str | None = None
     for key in ("downloads", "evidence", "computation", "final_inputs"):
         if view.get(key):
             evidence[key] = view[key]
+    if out.get("infra_error"):
+        evidence["infra_error"] = True
+        evidence["infra_kind"] = str(out.get("infra_kind") or view.get("infra_kind") or "unknown")
+        if (out.get("not_dispatched") or view.get("not_dispatched")) and not _request_evidence(out)[0]:
+            evidence["not_dispatched"] = True
+            evidence["requests"] = []
+        try:
+            evidence["infra_restarts"] = int(out.get("infra_restarts") or view.get("infra_restarts") or 0)
+        except (TypeError, ValueError):
+            evidence["infra_restarts"] = 0
+    try:
+        usd_held = float(out.get("usd_held") or 0.0)
+    except (TypeError, ValueError):
+        usd_held = 0.0
+    if math.isfinite(usd_held) and usd_held > 0:
+        evidence["usd_held"] = round(usd_held, 6)
+    last_run = out.get("last_run") if isinstance(out.get("last_run"), dict) else {}
+    existing_evidence = view.get("evidence") if isinstance(view.get("evidence"), dict) else {}
+    visited_urls = _merge_visited_urls(existing_evidence.get("visited_urls"), last_run.get("visited_urls"),
+                                       out.get("visited_urls"))
+    if visited_urls:
+        evidence["visited_urls"] = visited_urls
+    if output is not None:
+        json_rows = view.get("json_exact_matches")
+        if isinstance(json_rows, (list, tuple)) and json_rows:
+            entries = list(evidence.get("evidence") or [])
+            seen_json = {(str(e.get("url") or ""), str(e.get("path") or ""), str(e.get("value") or ""))
+                         for e in entries if isinstance(e, dict) and e.get("label") == "json_exact_match"}
+            for row in json_rows:
+                if not isinstance(row, dict) or not isinstance(row.get("value"), str):
+                    continue
+                key = (str(row.get("url") or ""), str(row.get("path") or ""), row["value"])
+                if key in seen_json:
+                    continue
+                seen_json.add(key)
+                entries.append({"label": "json_exact_match", "quote": _json_visible(row["value"]),
+                                "value": row["value"], "url": key[0], "path": key[1] or "$"})
+                count = sum(1 for e in entries if isinstance(e, dict) and e.get("label") == "json_exact_match")
+                if count >= PAGE_EVIDENCE_EXCERPT_MAX_ITEMS:
+                    break
+            evidence["evidence"] = entries
+        page_rows = answer_page_evidence_excerpts(output, view, allowed_host=site or step.site or view.get("final_url"))
+        if page_rows:
+            entries = list(evidence.get("evidence") or [])
+            seen_quotes = {(str(e.get("url") or ""), str(e.get("quote") or ""))
+                           for e in entries if isinstance(e, dict)}
+            for row in page_rows:
+                key = (row["url"], row["excerpt"])
+                if key in seen_quotes:
+                    continue
+                seen_quotes.add(key)
+                entries.append({"label": "page excerpt", "quote": row["excerpt"], "value": None, "url": row["url"]})
+            evidence["evidence"] = entries
+    requests, requests_overflow = _request_evidence(out)
+    if requests:
+        evidence["requests"] = requests
+    redirect_chain, redirects_overflow = _redirect_chain_evidence(out)
+    if redirect_chain:
+        evidence["redirect_chain"] = redirect_chain
+    errors = _error_list(out.get("errors"))
+    if out.get("infra_error") and not any("infrastructure failure" in e or "INFRA_" in e for e in errors):
+        detail = str(view.get("error") or "browser/worker infrastructure failure")
+        errors.insert(0, f"infrastructure failure ({evidence['infra_kind']}): {detail}")
+    if requests_overflow or redirects_overflow or out.get("requests_truncated") or last_run.get("requests_truncated"):
+        # Fail closed: downstream safety must treat an incomplete request audit as unverifiable, not as clean.
+        evidence["requests_truncated"] = True
+        errors.append(REQUEST_AUDIT_TRUNCATED)
+    if approval_overrun:
+        evidence["approval_overrun"] = True
+        overrun_error = "approval overrun: max_external_operations reached; further external writes were aborted"
+        if overrun_error not in errors:
+            errors.insert(0, overrun_error)
+    if bool(view.get("write_observed") or any(e.get("kind") == "http_write" for e in observed_side_effects(view))):
+        evidence["write_observed"] = True
+    identity = view.get("identity_evidence")
+    if out.get("verified") and out.get("ok_run") and isinstance(identity, dict) and identity.get("bound"):
+        bindings = identity.get("bindings") if isinstance(identity.get("bindings"), list) else []
+        first = next((b for b in bindings if isinstance(b, dict)), {})
+        token = str(identity.get("target_token") or first.get("target_token") or "")
+        path = str(identity.get("path") or first.get("path") or "")
+        evidence["identity_bound"] = True
+        evidence["identity_target"] = token
+        evidence["identity_path"] = path
+        evidence["target_token"] = token
+        evidence["evidence_path"] = path
+        if bindings:
+            evidence["identity_bindings"] = bindings
     timing = out.get("timing_s")
     external = out.get("external")
 
@@ -549,7 +2581,7 @@ def receipt_from_solve(spec: StepSpec | dict, out: dict, site: str | None = None
         output_type=infer_output_type(output),
         final_url=view.get("final_url"),
         final_title=view.get("final_title"),
-        final_text=(str(view["final_text"])[:20000] if isinstance(view.get("final_text"), str) else None),
+        final_text=(str(view["final_text"])[:FINAL_TEXT_EXPORT_CHARS] if isinstance(view.get("final_text"), str) else None),
         final_template=view.get("final_template") or view.get("shape_template"),
         mapped=bool((out.get("automap") or {}).get("mapped") or out.get("mapped")),
         session_id=view.get("session_id") or step.session_id,
@@ -563,6 +2595,6 @@ def receipt_from_solve(spec: StepSpec | dict, out: dict, site: str | None = None
         usd=float(out.get("usd") or 0.0),
         latency_s=float(out.get("latency_s") or 0.0),
         timing_s=dict(timing) if isinstance(timing, dict) else {},
-        errors=_error_list(out.get("errors")),
+        errors=errors,
         external=external if isinstance(external, str) else None,
     )

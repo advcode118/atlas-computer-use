@@ -114,7 +114,9 @@ def test_shape_store_cycle_is_tied_to_active_version(tmp_path, monkeypatch):
                          answer_sig("£47.82"), TASK)
     assert [s["key"] for s in store.shapes_for("s.org")] == [k]
     store.index_task("s.org", TASK, k, {"title": "Sharp Objects"}, answer_sig("£47.82"))
-    ix = store.indexed_task("s.org", "what does the book 'sharp objects'  cost?")
+    # exact reuse keys on the original text; a case/space variant is not an exact hit (it goes through shape reuse)
+    assert store.indexed_task("s.org", "what does the book 'sharp objects'  cost?") is None
+    ix = store.indexed_task("s.org", TASK)
     assert ix["params"] == {"title": "Sharp Objects"}
     assert open(ix["path"], encoding="utf-8").read() == script.read_text(encoding="utf-8")
     store.shape_used("s.org", k, True)
@@ -146,7 +148,7 @@ class Fake:
         title = (params or {}).get("title")
         ans, text = self.pages[title]
         return {"answer": ans, "final_url": "https://books.toscrape.com/catalogue/x/index.html", "final_text": text,
-                "error": None, "run_s": 0.5}
+                "error": None, "run_s": 0.5, "requests": []}
 
 
 def test_solve_script_exact_then_shape(tmp_path, monkeypatch):

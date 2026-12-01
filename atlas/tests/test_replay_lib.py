@@ -45,11 +45,13 @@ def _fixture(tmp_path, *, signed_in=False, live=False, code_in_db=True, commit_s
                                    "answer_sig_json": json.dumps({"kind": "text"}), "example_task": "title of x",
                                    "fixed_json": "{}", "code": CODE if code_in_db else None,
                                    "fingerprint_json": json.dumps(["div.a"])})
-        store.upsert(c, "task_index", {"site": s, "task_key": "title of sharp objects", "shape_key": "k1",
+        store.upsert(c, "task_index", {"site": s, "task_key": "title of sharp objects",
+                                       "task_text": "title of sharp objects", "shape_key": "k1",
                                        "params_json": json.dumps({"title": "Sharp Objects"}),
                                        "map_version": None if live else 1,
                                        "answer_sig_json": "{}", "verified_at": "t",
-                                       "code_sha": hashlib.sha256(CODE.encode("utf-8")).hexdigest()})
+                                       "code_sha": hashlib.sha256(CODE.encode("utf-8")).hexdigest(),
+                                       "contract_key": ""})
     c.commit()
     c.close()
     return db, atlas
@@ -125,7 +127,8 @@ def test_round_trip_reproduces_what_globe_reads(tmp_path, monkeypatch):
     assert store.all_indexed() == [{"site": SITE, "task_key": "title of sharp objects", "shape_key": "k1",
                                     "params": {"title": "Sharp Objects"}}]
     assert store.active_version(SITE) == 1 and store.get(SITE) == MAP
-    e = store.indexed_task(SITE, "Title of Sharp Objects")
+    assert store.indexed_task(SITE, "Title of Sharp Objects") is None  # exact reuse keeps case
+    e = store.indexed_task(SITE, "title of sharp objects")
     assert e["template"] == "book" and e["params"] == {"title": "Sharp Objects"}
     assert e["answer_sig"] == {"kind": "text"} and e["fingerprint"] == ["div.a"]
     assert Path(e["path"]).read_text(encoding="utf-8") == CODE
@@ -213,6 +216,33 @@ def test_import_of_legacy_lib_is_fail_closed_without_explicit_trust(tmp_path, mo
     row = store.conn().execute("SELECT map_version, code_sha FROM task_index WHERE site=? AND task_key=?",
                                (SITE, task)).fetchone()
     assert row == (None, hashlib.sha256(CODE.encode("utf-8")).hexdigest())
+
+
+def test_schema_1_lib_imports_shapes_but_no_exact_tasks(tmp_path, monkeypatch):
+    """A schema-1 bundle holds the old lowercased key, not the original task text: shapes only, even if trusted."""
+    db, atlas = _fixture(tmp_path)
+    out = tmp_path / "lib.json"
+    replay_lib.export(db, out, atlas=atlas)
+    lib = json.loads(out.read_text(encoding="utf-8"))
+    assert lib["schema_version"] == 3 and lib["tasks"][0]["task_text"] == "title of sharp objects"
+    lib["schema_version"] = 1
+    for task in lib["tasks"]:
+        task.pop("task_text")
+    old = tmp_path / "v1.json"
+    old.write_text(json.dumps(lib), encoding="utf-8")
+    got = replay_lib.import_(old, tmp_path / "v1.db", atlas=atlas, trust_legacy_tasks=True)
+    assert got["tasks"] == 0 and got["shapes"] == 1 and got["legacy_key_tasks_skipped"] == 1
+    _use_db(monkeypatch, tmp_path / "v1.db")
+    assert store.all_indexed() == [] and store.indexed_task(SITE, "title of sharp objects") is None
+    assert store.shapes_for(SITE)[0]["shape"] == "title of {title}"
+
+
+def test_export_keeps_shape_but_not_legacy_key_task(tmp_path):
+    db, atlas = _fixture(tmp_path)
+    with store.tx(store.connect(db)) as c:
+        c.execute("UPDATE task_index SET task_text=NULL")  # a row written before exact keys held task_text
+    got = replay_lib.export(db, tmp_path / "lib.json", atlas=atlas)
+    assert got["tasks"] == 0 and got["shapes"] == 1 and got["skipped"]["legacy_key_tasks"] == 1
 
 
 def test_import_refuses_tampering_and_existing_db(tmp_path):
@@ -304,3 +334,27 @@ def test_replay_lib_cli_reports_errors(tmp_path, capsys):
     assert replay_lib.main(["export", "--db", str(tmp_path / "missing.db"), "--out", str(tmp_path / "o.json")]) == 2
     assert "no library DB" in capsys.readouterr().err
     assert not (tmp_path / "o.json").exists()
+
+
+def test_round_trip_preserves_contract_key_and_unknown_contract_is_shape_only(tmp_path, monkeypatch):
+    db, atlas = _fixture(tmp_path)
+    out = tmp_path / "lib.json"
+    replay_lib.export(db, out, atlas=atlas)
+    lib = json.loads(out.read_text(encoding="utf-8"))
+    assert lib["tasks"][0]["contract_key"] == ""
+
+    imported = tmp_path / "imported.db"
+    replay_lib.import_(out, imported, atlas=atlas)
+    _use_db(monkeypatch, imported)
+    assert store.indexed_task(SITE, "title of sharp objects") is not None
+
+    for task in lib["tasks"]:
+        task["contract_key"] = None
+    unknown = tmp_path / "unknown.json"
+    unknown.write_text(json.dumps(lib), encoding="utf-8")
+    unknown_db = tmp_path / "unknown.db"
+    got = replay_lib.import_(unknown, unknown_db, atlas=atlas, trust_legacy_tasks=True)
+    assert got["tasks"] == 0 and got["unknown_contract_tasks_skipped"] == 1
+    _use_db(monkeypatch, unknown_db)
+    assert store.indexed_task(SITE, "title of sharp objects") is None
+    assert store.shapes_for(SITE)  # shape reuse survives; exact reuse does not

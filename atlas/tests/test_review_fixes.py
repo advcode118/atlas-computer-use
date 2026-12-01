@@ -84,7 +84,7 @@ def test_http_replay_answers_are_already_fixed():
     ("def run(page, params):\n    raise RuntimeError('no hdmi result')", {"q": "hdmi cable"}, []),
     ("def run(page, params):\n    return {'cable': read_field(page, 'h1')}", {"q": "hdmi cable"}, []),
     ("def run(page, params):\n    page.locator(\"a:has-text('HDMI')\").click()\n    return 1",
-     {"q": "hdmi cable"}, ["a:has-text('HDMI')"]),
+     {"q": "hdmi cable"}, []),
 ])
 def test_slot_literals_precision(code, params, hit):
     assert slot_literals(code, params) == hit

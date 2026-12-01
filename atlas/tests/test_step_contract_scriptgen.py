@@ -614,7 +614,12 @@ def test_reachable_untemplated_site_solves_mapless_and_reuses_live_shape(monkeyp
         "params": {"item": "Alpha"},
         "code": "def run(page, params):\n    return params['item']",
     }
-    calls, runs = install_writer_run(monkeypatch, [run_res()], writer_payloads=[writer])
+    # The second run models the requested target; shape replay now requires that identity evidence.
+    calls, runs = install_writer_run(
+        monkeypatch,
+        [run_res(), run_res(final_url="https://example.test/status/beta", final_title="Beta status",
+                            final_text="Beta status\nready on the page", full_text="Beta status\nready on the page")],
+        writer_payloads=[writer])
     monkeypatch.setenv("ATLAS_INTENT", "0")
     monkeypatch.setenv("ATLAS_HTTP", "0")
     monkeypatch.setattr(sg.store, "get", lambda site: None)
@@ -721,7 +726,8 @@ def test_legacy_replay_is_blocked_for_step_contracts(monkeypatch, tmp_path, extr
     install_writer_run(monkeypatch, [run_res()])
     hit = tmp_path / "legacy.py"
     hit.write_text("def run(page):\n    return 'ready'", encoding="utf-8")
-    monkeypatch.setattr(sg.store, "indexed_task", lambda site, text: None)
+    # Exact reuse lookups now pass the output-contract fingerprint for non-default step contracts.
+    monkeypatch.setattr(sg.store, "indexed_task", lambda site, text, **_: None)
     monkeypatch.setattr(sg.store, "verified_script", lambda site, text: str(hit))
     monkeypatch.setattr(sg.store, "shapes_for", lambda site: [])
     monkeypatch.setattr(sg.siteprobe, "probe", lambda url, **k: {
@@ -1263,8 +1269,9 @@ def test_shape_reuse_indexes_child_with_child_answer_signature(monkeypatch, tmp_
     c = sg.store.conn()
     c.execute("INSERT INTO active VALUES (?, 1, 'now', 'test')", ("example.test",))
     c.commit()
-    parent_url = '"https://github.com/shuding/nextra"'
-    page_body = f'docsRepositoryBase {parent_url} darkMode true'
+    # Strict URL grounding treats the URL as the value; surrounding display quotes are punctuation, not part of it.
+    parent_url = 'https://github.com/shuding/nextra'
+    page_body = f'docsRepositoryBase "{parent_url}" darkMode true'
     writer = {
         "shape": "default for {prop}",
         "params": {"prop": "docsRepositoryBase"},
@@ -1292,3 +1299,51 @@ def test_shape_reuse_indexes_child_with_child_answer_signature(monkeypatch, tmp_
     assert child_ix is not None
     assert sg.sig_mismatch(child_ix["answer_sig"], "true", exact=True) is None
     assert sg.sig_mismatch(child_ix["answer_sig"], parent_url, exact=True) is not None
+
+
+@pytest.mark.parametrize("body", [
+    "return page.request.get('https://example.test/api')",
+    "request = page.request\n    return request.get('https://example.test/api')",
+    "return page.context",
+    "return page.main_frame.context",
+    "return page.main_frame.page.context.request",
+    "frame = page.main_frame\n    return frame.page.context",
+    "loc = page.locator('h1')\n    return loc.page.request.get('https://example.test/api')",
+    "page.unroute('**/*')\n    return 'ready'",
+    "page.route_from_har('fixture.har')\n    return 'ready'",
+    "x = page\n    x.unroute('**/*')\n    return 'ready'",
+    "return page.browser",
+    "return page.browser_context",
+    "page.expose_function('atlasHook', lambda: None)\n    return 'ready'",
+    "page.expose_binding('atlasHook', lambda: None)\n    return 'ready'",
+    "page.on('websocket', lambda ws: None)\n    return 'ready'",
+    "return page.evaluate(\"() => new WebSocket('wss://example.test/socket')\")",
+    "return page.evaluate('() => navigator.serviceWorker.ready')",
+    "return page.evaluate(\"() => navigator.sendBeacon('/beacon')\")",
+    "page.add_init_script('window.atlasHook = true')\n    return 'ready'",
+    "page.set_extra_http_headers({'x-test': '1'})\n    return 'ready'",
+])
+def test_guard_rejects_unaudited_network_and_browser_channels(body):
+    code = "def run(page, params):\n    " + body
+    with pytest.raises(sg.GuardError, match="unaudited network/browser-control channel"):
+        sg.guard(code, "Read the status")
+
+
+@pytest.mark.parametrize("body", [
+    "browser = page.locator('.ua').inner_text()\n    return browser",
+    "browser_context = read_field(page, 'h1')\n    return browser_context",
+    "APIRequestContext = 'docs'\n    return APIRequestContext",
+    "for browser in ('Chrome', 'Firefox'):\n        pass\n    return browser",
+])
+def test_guard_accepts_ordinary_local_names_that_spell_a_capability(body):
+    sg.guard("def run(page, params):\n    " + body, "Which browser is listed?")
+
+
+def test_guard_still_accepts_ordinary_dom_read_click_fill_and_evaluate():
+    code = """def run(page, params):
+    page.fill('input[name=q]', params['query'])
+    page.click('button[type=submit]')
+    heading = page.evaluate("() => document.querySelector('h1')?.innerText || ''")
+    return page.locator('.result').inner_text() or heading
+"""
+    sg.guard(code, "Search for atmospheric and read the result")

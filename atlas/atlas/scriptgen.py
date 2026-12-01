@@ -26,6 +26,7 @@ from __future__ import annotations
 
 import ast
 import contextlib
+import contextvars
 import hashlib
 import json
 import os
@@ -35,6 +36,7 @@ import time
 import unicodedata
 import urllib.parse
 from collections import Counter
+from collections.abc import Callable
 from concurrent.futures import FIRST_COMPLETED, Future, ThreadPoolExecutor, wait
 from pathlib import Path
 from urllib.parse import urlparse
@@ -74,7 +76,8 @@ row/item/paragraph containing phrase; page_title(page); fill_form(page, {selecto
 choose(page, select_sel, option_text) picks the ENABLED option of a <select> (skips disabled placeholder options);
 type_and_pick(page, input_sel, text, pick=None) types into an autocomplete box and clicks the suggestion containing
 `pick` (default `text`); pick_date(page, input_sel, date_text) sets a datepicker behind a read-only input (opens
-it, pages to the month, clicks the day; date_text like "4 December 2026"); download_file(page, link_sel) downloads
+it, pages to the month, clicks the day; date_text like "4 December 2026"); network_json(page, url_contains=None,
+action=None) waits for or reuses a same-site fetch/XHR JSON response and returns its parsed body; download_file(page, link_sel) downloads
 the document an <a href> on the current page links to and returns {filename, extension, file_type, content_type,
 size_bytes, sha256} measured from the file (never goto() the file URL; return values as str, e.g.
 str(d["size_bytes"])); record_evidence(page, label, quote) verifies quote is live on the current allowed page and
@@ -106,6 +109,8 @@ Rules:
   price and the cart total), return a dict {"field_name": "value", ...}: snake_case names for what the task asks,
   each value a str copied verbatim from the final page (or from download_file's result). Every value is checked on
   its own; return the bare value, not its label ("1 December 2026", not "Closing date: 1 December 2026").
+  For records, return field values exactly as shown on the page or in its attributes, and resolve links to absolute URLs.
+  If a page loads its data dynamically (tabs, AJAX, infinite scroll), prefer network_json(...) to capture the JSON the page fetches rather than scraping a partially rendered DOM.
 - Never hard-code a slot value or any word of it (no ['hdmi'] keyword lists, no 'London Kensington' suggestion,
   no URL with the value in it): derive every task-specific word from params, e.g.
   words = params["query"].lower().split().
@@ -150,7 +155,8 @@ Return JSON {"verdict": "pass"|"fail", "answer_span": "...", "reason": "...", "n
   "Deterministic computation" section is shown, the computed answer need not appear on the final page; pass only if
   the numbered recorded evidence quotes are the correct inputs for the task and the formatted computation matches the
   answer. When "Recorded evidence" is shown without a computation, the answer may exactly match one of those quotes
-  even though it appeared on an earlier page.
+  even though it appeared on an earlier page. Values backed by a grounding note are observed in the page's attributes,
+  links, earlier visited pages, or same-site JSON responses even when absent from the visible page text.
 - answer_span: copy, character for character from the page text, exactly the requested value as written there,
   following the task's answer format (default: the bare value such as "1.8m", not a sentence; for "open page"
   tasks: the page's main heading). If the page states it more than once in different forms, pick the mention whose
@@ -207,7 +213,26 @@ class GuardError(Exception):
     pass
 
 
+class LeafInfraFailure(Exception):
+    """Terminal browser/worker infrastructure failure; never a script-quality signal."""
+
+    def __init__(self, result: dict):
+        super().__init__(str(result.get("error") or "infrastructure failure"))
+        self.result = result
+
+
 ENTER = {"fill", "type", "press_sequentially", "insert_text", "press"}  # calls that put a value into a field
+# Capabilities, not identifier spelling: these attributes are refused on ANY receiver (page.request, page.context,
+# frame.page.context, page.browser, x.unroute(...), ...). A bare local name such as `browser` is ordinary data: no
+# runtime global by that name exists in the script's module, and imports are limited to ALLOWED_IMPORTS.
+CONTROL_CHANNEL_ATTRS = {"request", "context", "unroute", "route_from_har", "browser", "browser_context",
+                         "expose_function", "expose_binding", "add_init_script", "set_extra_http_headers"}
+EVALUATE_CALLS = {"evaluate", "ev", "evaluate_handle", "eval_on_selector", "eval_on_selector_all"}
+CONTROL_CHANNEL_EVALUATE = tuple((name, re.compile(pattern, re.I)) for name, pattern in (
+    ("WebSocket", r"\bWebSocket\s*\("),
+    ("serviceWorker", r"\bserviceWorker\b"),
+    ("sendBeacon", r"\bsendBeacon\b"),
+))
 # Atlas never commits a booking, order or payment: a literal naming such a control, given to a call that finds,
 # clicks or scripts an element (or held in a variable), is rejected before the script runs ("check availability",
 # "add to cart", "search", a check-out DATE field are fine). rt's COMMIT_GUARD_JS also cancels such clicks at run time.
@@ -231,7 +256,9 @@ RT_PRIVATE = {"_DL_STATE", "_dl_finish", "_check_url", "_public_ip", "_resolve_p
               "_login_url", "_quote_match_spans", "_quote_occurrences", "_evidence_json_copy",
               "_make_evidence_runtime", "_parse_evidence_number",
               "_decimal_text", "_rounded_decimal", "_format_decimal", "_with_unit", "_operand_name",
-              "_compute_operation", "LOGIN_PATH_RX", "PASSWORD_VISIBLE_JS", "NUMERIC_RX", "UNIT_ALLOWLIST",
+              "_compute_operation", "_json_content_type", "_network_json_same_site", "NETWORK_JSON_MAX_RESPONSES",
+              "NETWORK_JSON_MAX_BODY_BYTES", "NETWORK_JSON_MAX_TOTAL_BYTES", "NETWORK_JSON_RESOURCE_TYPES",
+              "LOGIN_PATH_RX", "PASSWORD_VISIBLE_JS", "NUMERIC_RX", "UNIT_ALLOWLIST",
               "EVIDENCE_MAX_ITEMS", "EVIDENCE_MAX_LABEL_CHARS", "EVIDENCE_MAX_QUOTE_CHARS", "COMMIT_GUARD_JS",
               "_EFFECT", "_effect_suspended", "_note_call", "_install_call_recorder", "_trusted_read",
               "_greenlet_key", "READ_ONLY_CALLS", "READ_ONLY_PAIRS", "_PATCHED_CLASSES",
@@ -319,6 +346,19 @@ def guard(code: str, task_text: str = "") -> None:
         if isinstance(n, ast.Name) and (n.id in BANNED_NAMES or n.id in RT_PRIVATE
                                         or (n.id in RT_ENTRY and not isinstance(n.ctx, ast.Load))):
             raise GuardError(f"name not allowed: {n.id}")
+        if isinstance(n, ast.Attribute) and n.attr in CONTROL_CHANNEL_ATTRS:
+            raise GuardError(f"unaudited network/browser-control channel not allowed: {n.attr}")
+        if isinstance(n, ast.Call):
+            call = _call_name(n.func)
+            if (call in {"on", "add_listener"} and n.args and isinstance(n.args[0], ast.Constant)
+                    and str(n.args[0].value).casefold() == "websocket"):
+                raise GuardError("unaudited network/browser-control channel not allowed: websocket event")
+            if call in EVALUATE_CALLS:
+                constants = (c for c in ast.walk(n) if isinstance(c, ast.Constant) and isinstance(c.value, str))
+                for constant in constants:
+                    hit = next((name for name, pattern in CONTROL_CHANNEL_EVALUATE if pattern.search(constant.value)), None)
+                    if hit:
+                        raise GuardError("unaudited network/browser-control channel in evaluate string not allowed: " + hit)
         if isinstance(n, (ast.Global, ast.Nonlocal)):
             raise GuardError("global/nonlocal not allowed")
         if isinstance(n, (ast.Call, ast.Assign, ast.AnnAssign, ast.AugAssign, ast.NamedExpr)) and (
@@ -330,14 +370,14 @@ def guard(code: str, task_text: str = "") -> None:
                                      "stop on the availability / cart / review page and read it there")
         if isinstance(n, ast.Attribute) and n.attr.startswith("__"):
             raise GuardError(f"dunder attribute not allowed: {n.attr}")
-        if isinstance(n, ast.Attribute) and n.attr in ("new_page", "new_context", "set_input_files", "route", "expose_function"):
+        if isinstance(n, ast.Attribute) and n.attr in ("new_page", "new_context", "set_input_files", "route"):
             raise GuardError(f"page method not allowed: {n.attr}")
 
 
 # calls that only read, type, pick a date or record runtime evidence: their literals never name a control to commit with
 READ_CALLS = {"pick_date", "read_kv", "read_field", "read_list", "find_text", "fill", "type", "press_sequentially",
               "input_value", "get_attribute", "inner_text", "text_content", "get_by_label", "get_by_placeholder",
-              "page_title", "answer", "wait_for_timeout", "record_evidence", "computed_answer"}
+              "page_title", "answer", "wait_for_timeout", "record_evidence", "computed_answer", "network_json"}
 
 
 def _control_literals(node, top: bool):
@@ -725,6 +765,14 @@ def _evidence_text(res: dict) -> str:
     return out
 
 
+def _grounding_notes_text(res: dict) -> str:
+    notes = [str(note) for note in (res.get("grounding_notes") or [])[:120] if str(note).strip()]
+    if not notes:
+        return ""
+    return ("Grounding notes (Atlas matched these answer values in captured non-text or earlier-page evidence):\n"
+            + "\n".join(f"  - {note[:200]}" for note in notes) + "\n")
+
+
 def observe_text(res: dict, limit: int = 6000) -> str:
     links = "\n".join(f"  [{t}] {h}" for t, h in (res.get("final_links") or [])[:60])
     ctl = ", ".join(res.get("final_controls") or [])
@@ -732,7 +780,7 @@ def observe_text(res: dict, limit: int = 6000) -> str:
     inputs_block = ("Form input values:\n" + "\n".join(f"  {row}" for row in inputs) + "\n") if inputs else ""
     return (f"Final URL: {res.get('final_url')}\nTitle: {res.get('final_title')}\nError: {res.get('error')}\n"
             f"Answer returned: {_show(res.get('answer'))}\n{_evidence_text(res)}{_downloads_text(res)}"
-            f"{inputs_block}"
+            f"{_grounding_notes_text(res)}{inputs_block}"
             f"Links on the page:\n{links}\n"
             f"Buttons/tabs: {ctl}\n"
             f"Page text (headings first):\n{(res.get('final_text') or '')[:limit]}" + answer_window(res, limit))
@@ -824,6 +872,17 @@ def computation_error(res: dict, site: str) -> str | None:
     return None
 
 
+def raw_download_values(res: dict) -> list[str]:
+    """download_values before case folding: URL/filename claims compare case-preserving (contract M5)."""
+    return [str(d[k]) for d in res.get("downloads") or [] if isinstance(d, dict)
+            for k in DOWNLOAD_KEYS if d.get(k) not in (None, "")]
+
+
+def raw_evidence_quotes(res: dict) -> list[str]:
+    return [e["quote"] for e in res.get("evidence") or []
+            if isinstance(e, dict) and isinstance(e.get("quote"), str) and e["quote"].strip()]
+
+
 def evidence_quotes(res: dict) -> set[str]:
     return {fold(e.get("quote")) for e in res.get("evidence") or []
             if isinstance(e, dict) and isinstance(e.get("quote"), str) and e["quote"].strip()}
@@ -834,9 +893,73 @@ def _evidence_grounded(v: str, quotes: set[str]) -> bool:
 
 
 def _grounded(v: str, res: dict, page: str, dl: set[str]) -> bool:
-    f = fold(v)
-    hrefs = contract.normalize_hrefs(res.get("final_links"))
-    return f in page or f == fold(res.get("final_title")) or f in dl or f in hrefs
+    """Verifier replacement grounding, using the same complete-number and resolved-URL rules as the answer."""
+    page_url = res.get("final_url")
+    grounded, _note = contract.validate_value_grounding(
+        v, page, context="verifier replacement", final_links=res.get("final_links"),
+        final_title_folded=res.get("final_title") or "", download_vals=dl,
+        evidence_quotes=evidence_quotes(res), page_url=page_url,
+        raw_download_vals=raw_download_values(res), raw_evidence_quotes=raw_evidence_quotes(res),
+        attribute_values=res.get("final_attributes"), attribute_details=res.get("final_attribute_details"),
+        page_snapshots=res.get("page_snapshots"), page_snapshots_truncated=bool(res.get("page_snapshots_truncated")),
+        network_json=res.get("network_json"), allowed_host=urlparse(page_url or "").netloc)
+    return grounded
+
+
+def _restore_exact_json_scalar(res: dict) -> None:
+    """Undo display-oriented edge-whitespace cleanup only when the raw scalar is exact JSON evidence."""
+    raw = res.get("_raw_answer")
+    if not isinstance(raw, str) or raw == res.get("answer"):
+        return
+    row = contract.network_json_grounding(raw, res.get("network_json"), res.get("final_url"))
+    if isinstance(row, dict) and row.get("value") == raw:
+        res["answer"] = raw
+
+
+def _answer_has_exact_json_provenance(res: dict, value) -> bool:
+    return any(isinstance(row, dict) and row.get("context") == "answer" and row.get("value") == value
+               for row in (res.get("json_exact_matches") or []))
+
+
+MAX_LIST_FIELD_ITEMS = 50
+_JOIN_SPLIT = re.compile(r"\s*[,;]\s*|\s+(?:and|&)\s+")
+
+
+def _list_field_grounding_error(k: str, items: list, page: str, value_kwargs: dict, notes: list) -> str | None:
+    if not items or len(items) > MAX_LIST_FIELD_ITEMS:
+        return f"list field {k!r} needs 1-{MAX_LIST_FIELD_ITEMS} items, got {len(items)}"
+    for i, item in enumerate(items):
+        if isinstance(item, (int, float)) and not isinstance(item, bool):
+            item = str(item)
+        if not isinstance(item, str) or not item.strip():
+            return f"field {k!r} item {i} is empty or not text ({type(item).__name__})"
+        if len(re.findall(r"\w", item)) < 2:
+            return f"field {k!r} item {item[:40]!r} is too short to ground as a list element"
+        grounded, note = contract.validate_value_grounding(item, page, context=f"field {k!r} item {i}",
+                                                           **value_kwargs)
+        if not grounded:
+            return f"field {k!r} item {item[:120]!r} is not verbatim on the final page or in a recorded download"
+        if note and note not in notes and len(notes) < contract.GROUNDING_NOTE_MAX_ITEMS:
+            notes.append(note)
+    return None
+
+
+def _joined_parts_grounding(k: str, v: str, page: str, value_kwargs: dict) -> tuple[bool, str | None]:
+    """Whether a comma/semicolon/'and'-joined value is a list of parts that are each grounded separately.
+
+    Every part must be a non-trivial (2+ word characters) grounded value; a single ungrounded part fails it."""
+    parts = [p.strip() for p in _JOIN_SPLIT.split(str(v or "")) if p.strip()]
+    if len(parts) < 2 or len(parts) > MAX_LIST_FIELD_ITEMS:
+        return False, None
+    for part in parts:
+        if len(re.findall(r"\w", part)) < 2:
+            return False, None
+        grounded, _note = contract.validate_value_grounding(part, page, context=f"field {k!r} part",
+                                                            **value_kwargs)
+        if not grounded:
+            return False, None
+    return True, (f"field {k!r}: value is a joined list; each of its {len(parts)} separated parts is grounded "
+                  "on the page individually, not as one contiguous span")
 
 
 def grounding(res: dict, site: str, spec: contract.StepSpec | None = None) -> str | None:
@@ -845,23 +968,40 @@ def grounding(res: dict, site: str, spec: contract.StepSpec | None = None) -> st
     from a file the run downloaded). Runtime-verified evidence is an additional grounding path. Structured records
     are validated field-by-field against the page, links, downloads and evidence; contract postconditions are
     deterministic and fail closed."""
+    res.pop("grounding_notes", None)
+    res.pop("json_exact_matches", None)
     if res.get("error"):
         return f"script error: {res['error']}"
+    _restore_exact_json_scalar(res)
     ans = res.get("answer")
     if spec is not None and spec.task_kind == "extract_records" and not isinstance(ans, list):
         return "extract_records task must return a list of record dicts, got " + type(ans).__name__
     if spec is not None and spec.task_kind == "extract_value" and isinstance(ans, list):
         return "extract_value task must return a single value, not list"
+    verified_absence = bool(
+        isinstance(ans, list) and not ans and spec is not None and spec.task_kind == "extract_records"
+        and contract.schema_allows_empty_records(spec.output_schema)
+        and contract.zero_results_evidence(page_text(res), res.get("final_results_text") if "final_results_text" in res else None))
+    if verified_absence:
+        res["verified_empty_results"] = True
     if isinstance(ans, list):
         if spec is not None and spec.task_kind != "extract_records":
             return "list answer does not match the step contract task_kind"
-        if not ans:
+        if not ans and not verified_absence:
             return "empty answer"
     elif isinstance(ans, dict):
         if not ans or len(ans) > MAX_FIELDS:
             return f"structured answer needs 1-{MAX_FIELDS} fields, got {len(ans)}"
     elif ans in (None, "", "None", "[]") or not str(ans).strip():
         return "empty answer"
+    schema = spec.output_schema if spec else None
+    key_bad = contract.validate_output_keys(ans, schema)
+    if key_bad:
+        return key_bad
+    unicode_bad = contract.literal_unicode_escape_mismatch(
+        ans, page_text(res), network_json=res.get("network_json"), page_url=res.get("final_url"))
+    if unicode_bad:
+        return unicode_bad
     host = urlparse(res.get("final_url") or "").netloc
     if not host or rt_impl._host_key(host) != rt_impl._host_key(site):
         return f"ended off-site at {res.get('final_url')}"
@@ -883,53 +1023,174 @@ def grounding(res: dict, site: str, spec: contract.StepSpec | None = None) -> st
         if why:
             return why
         return postcondition_error()
-    page, dl, quotes = fold(page_text(res)), download_values(res), evidence_quotes(res)
+    dl, quotes = download_values(res), evidence_quotes(res)
+    notes: list[str] = []
+    json_matches: list[dict] = []
+    value_kwargs = dict(
+        final_links=res.get("final_links"), final_title_folded=res.get("final_title") or "",
+        download_vals=dl, evidence_quotes=quotes, schema=schema, page_url=res.get("final_url"),
+        raw_download_vals=raw_download_values(res), raw_evidence_quotes=raw_evidence_quotes(res),
+        attribute_values=res.get("final_attributes"), attribute_details=res.get("final_attribute_details"),
+        page_snapshots=res.get("page_snapshots"),
+        page_snapshots_truncated=bool(res.get("page_snapshots_truncated")),
+        network_json=res.get("network_json"), allowed_host=auth.split(site)[0],
+        json_matches_out=json_matches)
+
+    def remember_notes() -> None:
+        if notes:
+            res["grounding_notes"] = list(notes)
+        if json_matches:
+            res["json_exact_matches"] = list(json_matches)
+
     if isinstance(ans, list):
+        if verified_absence:
+            remember_notes()
+            return postcondition_error()
         why = contract.validate_records_grounding(
             ans, page_text(res), res.get("final_links"), res.get("final_title") or "", dl, quotes,
-            schema=(spec.output_schema if spec else None))
+            schema=schema, page_url=res.get("final_url"), attribute_values=res.get("final_attributes"),
+            attribute_details=res.get("final_attribute_details"), page_snapshots=res.get("page_snapshots"),
+            page_snapshots_truncated=bool(res.get("page_snapshots_truncated")),
+            network_json=res.get("network_json"), allowed_host=auth.split(site)[0], notes_out=notes,
+            raw_download_vals=raw_download_values(res), raw_evidence_quotes=raw_evidence_quotes(res),
+            control_states=res.get("final_control_states") or res.get("control_states"),
+            json_matches_out=json_matches)
         if why:
             return why
+        remember_notes()
+        contract.coerce_records_schema_types(ans, schema)  # the verifier sees the schema-declared JSON types
+        schema_bad = contract.validate_output_contract(ans, schema)
+        if schema_bad:
+            return schema_bad
         return postcondition_error()
     if isinstance(ans, dict):
+        field_types = contract.schema_field_types(schema)
+        page = page_text(res)
+        controls = res.get("final_control_states") or res.get("control_states")
         for k, v in ans.items():
             if not isinstance(k, str) or not k.strip():
                 return "a structured answer field has no name"
+            token_value = contract.boolean_token_value(v) if field_types.get(k) == "boolean" else None
+            if isinstance(v, bool) or token_value is not None:
+                # bound to THIS field: `Delivery: no` then `Returns: yes` never grounds {"delivery": true}
+                if field_types.get(k) != "boolean" or not contract.boolean_field_grounded(
+                        v if isinstance(v, bool) else token_value, k, page, control_states=controls):
+                    return (f"field {k!r} is a boolean without a schema declaration and a true/false/yes/no "
+                            "token bound to the field's label, column or control on the page")
+                continue
+            if isinstance(v, list):
+                # A list field (authors, tags): every element must itself be a grounded non-empty scalar.
+                why = _list_field_grounding_error(k, v, page, value_kwargs, notes)
+                if why:
+                    return why
+                continue
             if not isinstance(v, str) or not v.strip():
                 return f"field {k!r} is empty or not text ({type(v).__name__})"
-            if not _grounded(v, res, page, dl) and not _evidence_grounded(v, quotes):
+            grounded, note = contract.validate_value_grounding(
+                v, page, context=f"field {k!r}", **value_kwargs)
+            if not grounded:
+                # A joined list ("A, B, C") whose separately displayed parts are each grounded on the page.
+                grounded, note = _joined_parts_grounding(k, v, page, value_kwargs)
+            if not grounded:
                 suffix = ", in a recorded download, or in verified evidence" if quotes else " or in a recorded download"
                 return f"field {k!r} value {v[:120]!r} is not verbatim on the final page{suffix}"
+            if note and note not in notes and len(notes) < contract.GROUNDING_NOTE_MAX_ITEMS:
+                notes.append(note)
+        remember_notes()
+        contract.coerce_records_schema_types(ans, schema)  # object answers get the same declared JSON types
+        schema_bad = contract.validate_output_contract(ans, schema)
+        if schema_bad:
+            return schema_bad
         return postcondition_error()
-    if not _grounded(str(ans), res, page, dl) and not _evidence_grounded(str(ans), quotes):
+    grounded, note = contract.validate_value_grounding(str(ans), page_text(res), context="answer", **value_kwargs)
+    if not grounded:
         suffix = " or in verified evidence" if quotes else ""
         return f"answer {str(ans)[:120]!r} is not verbatim on the final page{suffix}"
+    if note:
+        notes.append(note)
+        remember_notes()
     return postcondition_error()
 
 
-def apply_quote(res: dict, vj: dict) -> None:
+def _field_label_present(key: str, line: str) -> bool:
+    label = re.escape(" ".join(str(key or "").replace("_", " ").split()))
+    return bool(label and re.search(rf"(?<![\w']){label}(?![\w'])\s*(?:[:\-–—]|\bis\b|\s+|$)",
+                                    " ".join(str(line or "").split()), re.I))
+
+
+def _replacement_bound_to_field(value: str, key: str, page: str) -> bool:
+    """Conservative field-local grounding for a verifier replacement.
+
+    When the page exposes the field as a label/value line, the replacement must occur in that field's own
+    line (or the immediately following line for a stacked label/value layout). If the page has no such field
+    structure, the ordinary whole-page grounding result remains the recall-preserving fallback.
+    """
+    lines = [" ".join(line.split()) for line in str(page or "").splitlines() if line.strip()]
+    key_lines = [i for i, line in enumerate(lines) if _field_label_present(key, line)]
+    if not key_lines:
+        return True
+    folded = " ".join(str(value or "").split()).casefold()
+    for i in key_lines:
+        line = lines[i].casefold()
+        label = " ".join(str(key or "").replace("_", " ").split()).casefold()
+        m = re.search(rf"(?<![\w']){re.escape(label)}(?![\w'])\s*(?:[:\-–—]|\bis\b)?\s*(.*)$", line, re.I)
+        if m:
+            rest = m.group(1).strip()
+            if rest:
+                if folded and folded in rest:
+                    return True
+                continue  # an inline-labelled field ends at the line; the next line is another field
+            if i + 1 < len(lines) and folded and folded in lines[i + 1].casefold():
+                return True
+    return False
+
+
+def apply_quote(res: dict, vj: dict, schema: dict | None = None) -> str | None:
     """A passing verdict's verbatim quote becomes the answer (tighter than the script's return). Structured answers:
-    each quoted field replaces its value only if the quote is itself grounded (page text or a recorded download)."""
+    each quoted field replaces its value only if the quote is itself grounded (page text or a recorded download).
+    The post-quote object is schema-coerced and type-validated before acceptance/indexing."""
     if res.get("computation") is not None:
-        return  # the deterministic computation, not a page quote, is the canonical answer
+        return None  # the deterministic computation, not a page quote, is the canonical answer
     ans = res.get("answer")
     if isinstance(ans, list):
-        return  # a record list is already the grounded answer; one scalar quote must not overwrite it
+        # A record list is already the grounded answer; one scalar quote must not overwrite it. Still re-check
+        # the post-coercion row types so no replay/replacement path can carry an invalid typed row forward.
+        if schema is not None:
+            contract.coerce_records_schema_types(ans, schema)
+            return contract.validate_output_contract(ans, schema)
+        return None
     if isinstance(ans, dict):
         q = vj.get("answer_fields")
         if isinstance(q, dict):
-            page, dl, new = fold(page_text(res)), download_values(res), dict(ans)
+            page, dl, new = page_text(res), download_values(res), dict(ans)
+            controls = res.get("final_control_states") or res.get("control_states")
             for k, v in q.items():
                 v = str(v) if isinstance(v, (int, float)) and not isinstance(v, bool) else v
-                if k in new and isinstance(v, str) and v.strip() and _grounded(v.strip(), res, page, dl):
-                    new[k] = v.strip()
+                if not (k in new and isinstance(v, str) and v.strip() and _grounded(v.strip(), res, page, dl)):
+                    continue
+                replacement = v.strip()
+                token = contract.boolean_token_value(replacement)
+                if token is not None:
+                    # A yes/no/true/false replacement is evidence only for its OWN field: `Returns: yes`
+                    # can never rewrite `delivery` merely because both booleans appear on the page.
+                    if not contract.boolean_field_grounded(token, k, page, control_states=controls):
+                        return f"verifier replacement for field {k!r} is not bound to that field on the page"
+                elif not _replacement_bound_to_field(replacement, k, page):
+                    return f"verifier replacement for field {k!r} is not grounded to that field on the page"
+                new[k] = replacement
             res["answer"] = new
-        return
+        if schema is not None:
+            contract.coerce_records_schema_types(res["answer"], schema)
+            return contract.validate_output_contract(res["answer"], schema)
+        return None
+    if _answer_has_exact_json_provenance(res, ans):
+        return None  # exact JSON whitespace/case is data; a display-trimmed verifier span must not rewrite it
     span = vj.get("answer_span")
     span = span.strip() if isinstance(span, str) else ""
-    page, dl = fold(page_text(res)), download_values(res)
+    page, dl = page_text(res), download_values(res)
     if span and _grounded(span, res, page, dl):
         res["answer"] = span
+    return None
 
 
 URL_LIT = re.compile(r"https?://[^\s'\"\)]+")
@@ -1072,26 +1333,74 @@ def _exempt_word_table_tokens(text: str) -> set[str]:
     return set()
 
 
-def slot_literals(code: str, params: dict | None, start_url: str | None = None) -> list[str]:
+def _field_label_vocabulary(tree, schema: dict | None = None) -> set[str]:
+    """Output field names (schema keys and dict-literal keys in the code) and their alphabetic words.
+
+    ``{'created': ...}`` / ``out['created']`` / ``row.get('Created:')`` name a schema field or a page label, not a
+    task value, even when the writer also exposes the label as a slot (``params['created_header'] == 'Created'``).
+    """
+    names: set[str] = set()
+    if isinstance(schema, dict):
+        names |= set(contract.schema_field_types(schema))
+        for container in (schema, schema.get("properties"), (schema.get("items") or {}) if isinstance(
+                schema.get("items"), dict) else None):
+            if isinstance(container, dict):
+                names |= {k for k in container if isinstance(k, str)}
+        names |= {k for k in schema.get("required") or [] if isinstance(k, str)}
+    for n in ast.walk(tree):
+        # Only the RETURNED object's keys are output field names; a lookup table's keys may be slot values.
+        if isinstance(n, ast.Return) and isinstance(n.value, ast.Dict):
+            names |= {k.value for k in n.value.keys if isinstance(k, ast.Constant) and isinstance(k.value, str)}
+    vocab: set[str] = set()
+    for name in names:
+        norm = _label_norm(name)
+        if not norm or len(norm) > 60:
+            continue
+        vocab.add(norm)
+        vocab |= {w for w in norm.split() if w.isalpha() and len(w) >= 4
+                  and w not in _ORDINAL_WORDS and w not in _CARDINAL_WORDS}  # 'first_author' never exempts 'first'
+    return vocab
+
+
+def _label_norm(text: str) -> str:
+    return " ".join(re.sub(r"[_\-:]+", " ", str(text or "")).casefold().split())
+
+
+def slot_literals(code: str, params: dict | None, start_url: str | None = None,
+                  schema: dict | None = None) -> list[str]:
     """String literals in a script that hard-code a word of a slot value the script also takes from params, e.g.
     ['hdmi'] while params['query'] == 'hdmi cable', or 'London Kensington' while params['location'] == 'London'.
     Such a script answers this task but silently keeps the old value when the shape is reused for another one.
     CSS selectors are skipped ('.suit' for slot 'suit' is a page's class name, not the value) except the text inside
     a text selector (a:has-text('HDMI')); in a URL only the path and query count (not the site's own host name, and
     never the task's own constant start_url)."""
-    words = {w for v in (params or {}).values() for w in re.findall(r"[a-z0-9][a-z0-9+#-]*", str(v).casefold())
-             if len(w) >= 3 and w not in SLOT_STOP}
-    if not words:
+    values = [str(v).strip() for v in (params or {}).values() if str(v or "").strip()]
+    whole_value_pats = []
+    for value in values:
+        words = [part for part in value.split() if part]
+        if not words:
+            continue
+        forms = [" ".join(words)]
+        if len(words) > 1:
+            forms.extend(["-".join(words), "_".join(words)])
+        pats = []
+        for form in dict.fromkeys(forms):
+            inner = r"\s+".join(re.escape(part) for part in form.split()) if " " in form else re.escape(form)
+            pats.append(re.compile(rf"(?<!\w)(?:{inner})(?!\w)", re.I))
+        whole_value_pats.append((value.casefold(), pats))
+    if not whole_value_pats:
         return []
     has_start = isinstance(start_url, str) and bool(start_url.strip())
     tree = ast.parse(code)
     skip = _slot_skip(tree)
+    labels = _field_label_vocabulary(tree, schema)
     hits = []
     for n in ast.walk(tree):
         if not (isinstance(n, ast.Constant) and isinstance(n.value, str)) or id(n) in skip:
             continue
         v = n.value
-        exempt = set()
+        if labels and _label_norm(v) in labels:
+            continue  # a schema field name / page label word, never a whole task value
         if URL_LIT.fullmatch(v.strip()):
             if has_start and _matches_start_url(v, start_url):
                 continue
@@ -1100,13 +1409,15 @@ def slot_literals(code: str, params: dict | None, start_url: str | None = None) 
         elif _selectorish(v):
             texts = [g for m in SEL_TEXT.finditer(v) for g in m.groups() if g]
         else:
-            exempt = _exempt_word_table_tokens(v)
             texts = [v]
-        check_words = words - exempt
-        if not check_words:
-            continue
-        low = " ".join(texts).casefold()
-        if any(re.search(r"(?<![a-z0-9])" + re.escape(w) + r"(?![a-z0-9])", low) for w in check_words):
+        low = " ".join(texts)
+        # Only the whole slot VALUE as a complete token is hard-coded (including its URL slug spelling). A
+        # static prefix that shares one word with a multi-word slot (`doc-` for slot `doc 8`) is the site's
+        # URL pattern, not the task value, and remains reusable. Cardinal/ordinal lookup tables are page data,
+        # not a hard-coded instance of one slot value.
+        exempt = _exempt_word_table_tokens(v) if not URL_LIT.fullmatch(v.strip()) else set()
+        if any(folded_value not in exempt and any(pat.search(low) for pat in pats)
+               for folded_value, pats in whole_value_pats):
             hits.append(v)
     return hits
 
@@ -1149,7 +1460,9 @@ def answer_sig(ans) -> dict:
         return {"records": True, "fields": sorted(ans[0].keys()) if ans and isinstance(ans[0], dict) else [],
                 "count": len(ans)}
     if isinstance(ans, dict):
-        return {"fields": {k: answer_sig(v) for k, v in ans.items()}}
+        return {"fields": {k: ({"scalar_list": True, "count": len(v)}
+                               if isinstance(v, list) and not any(isinstance(x, dict) for x in v) else answer_sig(v))
+                           for k, v in ans.items()}}
     a = " ".join(str(ans or "").split())
     kind = ("number" if re.fullmatch(r"[\d.,]+", a)
             else "bool" if a.casefold() in ("true", "false")
@@ -1172,6 +1485,10 @@ def answer_contract_sig(sig: dict, res: dict) -> dict:
         out["computation_op"] = _canonical_computation_op(comp.get("op"))
     if res.get("evidence") or comp is not None:
         out["requires_evidence"] = True
+    if _answer_has_exact_json_provenance(res, res.get("answer")):
+        out["exact_json_required"] = True
+    if res.get("verified_empty_results"):
+        out["empty_results_verified"] = True
     return out
 
 
@@ -1269,7 +1586,14 @@ def apply_fix(ans, fix: dict, page: str):
 
 def sig_mismatch(sig: dict, ans, exact: bool) -> str | None:
     """None if the answer has the verified answer's form. exact = same task again (tight), else a new slot value."""
+    if sig and sig.get("scalar_list"):
+        # A list-valued object field (authors, tags): a non-empty list of scalar text items, never records.
+        if not isinstance(ans, list) or not ans or any(isinstance(x, (dict, list)) for x in ans):
+            return "list field changed: verified a non-empty list of scalar items"
+        return None
     if sig and sig.get("records"):
+        if isinstance(ans, list) and not ans and sig.get("empty_results_verified"):
+            return None  # a verified zero-results page may be exactly replayed as zero rows
         if not isinstance(ans, list) or not ans:
             return "answer kind changed: records vs verified non-record value"
         fields = sig.get("fields", [])
@@ -1282,10 +1606,10 @@ def sig_mismatch(sig: dict, ans, exact: bool) -> str | None:
                 return f"record {index} fields changed: {sorted(row.keys())} vs verified {fields}"
         count = len(ans)
         min_count = sig.get("min_count")
-        if isinstance(min_count, int) and not isinstance(min_count, bool) and count < min_count:
+        if exact and isinstance(min_count, int) and not isinstance(min_count, bool) and count < min_count:
             return f"record count {count} is fewer than the verified minimum {min_count}"
         max_count = sig.get("max_count")
-        if isinstance(max_count, int) and not isinstance(max_count, bool) and count > max_count:
+        if exact and isinstance(max_count, int) and not isinstance(max_count, bool) and count > max_count:
             return f"record count {count} is more than the verified maximum {max_count}"
         verified_count = sig.get("count")
         if exact and isinstance(verified_count, int) and not isinstance(verified_count, bool) and verified_count > 0:
@@ -1330,6 +1654,1007 @@ def final_template(m: dict | None, url: str | None) -> str | None:
     return (classify(m, url) or {}).get("id") if m and url else None
 
 
+def _same_url_value(a: str | None, b: str | None) -> bool:
+    return bool(a and b) and str(a).rstrip("/") == str(b).rstrip("/")
+
+
+def _target_variants(value) -> list[str]:
+    text = " ".join(str(value or "").split())
+    if not text:
+        return []
+    parts = re.findall(r"[a-z0-9]+", text.casefold())
+    variants = [text]
+    if len(parts) > 1:
+        variants.extend(["-".join(parts), "_".join(parts)])
+    return list(dict.fromkeys(v for v in variants if v))
+
+
+def _primary_heading(res: dict) -> str:
+    """The page's single PRIMARY heading, or "" when the page has none or several.
+
+    Readers supply ``final_primary_heading`` (the only visible h1, or the only heading at the top level present).
+    Several sibling headings (cards, directory sections) are never identity: a shared page listing Bob and Alice
+    as separate headings would otherwise bind either name to whichever value the script read. Test doubles that
+    give only a structured heading list count it only when it holds exactly one heading; readers that give no
+    structured headings fall back to the first text line (headings are emitted first).
+    """
+    if "final_primary_heading" in res:
+        return " ".join(str(res.get("final_primary_heading") or "").split())
+    for key in ("main_heading", "final_heading"):
+        value = " ".join(str(res.get(key) or "").split())
+        if value:
+            return value
+    headings = res.get("final_headings") if res.get("final_headings") is not None else res.get("headings")
+    if isinstance(headings, (list, tuple)):
+        items = list(dict.fromkeys(" ".join(str(h).split()) for h in headings if str(h).strip()))
+        return items[0] if len(items) == 1 else ""
+    return next((line.strip() for line in str(res.get("final_text") or "").splitlines() if line.strip()), "")
+
+
+def _search_results_heading(text: str) -> bool:
+    """A results-page heading is a query echo, not independent target identity."""
+    return bool(re.search(r"\b(?:search results?|results?|matches|listings)\s+(?:for|of)\b|\bsearch results?\b",
+                          str(text or ""), re.I))
+
+
+def _main_target_text(res: dict) -> str:
+    """The target-identifying text Atlas can trust on detail pages: document title and single primary heading.
+    Search-results headings are excluded even when they echo the requested name: they say what was asked,
+    not which row the script actually read."""
+    parts = []
+    title = res.get("final_title")
+    title = " ".join(title.split()) if isinstance(title, str) else ""
+    if title and not _search_results_heading(title):
+        parts.append(title)
+    heading = _primary_heading(res)
+    if heading and not _search_results_heading(heading):
+        parts.append(heading)
+    return "\n".join(dict.fromkeys(parts))
+
+
+def _record_answer_identity_text(answer) -> str:
+    """String fields of a list-of-records answer. A scalar or single dict answer is never its own identity:
+    a script can echo the requested slot value into a dict next to another entity's value."""
+    if not isinstance(answer, (list, tuple)):
+        return ""
+    parts = []
+
+    def walk(node, *, nested=False):
+        if isinstance(node, str):
+            if nested and node.strip():
+                parts.append(node.strip())
+        elif isinstance(node, dict):
+            for value in node.values():
+                walk(value, nested=True)
+        elif isinstance(node, (list, tuple)):
+            for item in node:
+                if isinstance(item, (dict, list, tuple)):
+                    walk(item, nested=nested)
+
+    walk(answer)
+    return "\n".join(dict.fromkeys(parts))
+
+
+def _numeric_text_reflected(wanted, text: str) -> bool:
+    """A complete numeric token in title/heading text with the same value and unit: `£50` needs a compatible
+    currency token (never a bare `50` or `£50.99`), and a unitless slot needs a unitless token."""
+    for got, _start, _end in contract._iter_numeric_tokens(text):
+        if got.value != wanted.value:
+            continue
+        if wanted.currency is None:
+            if got.currency is None:
+                return True
+        elif contract._currency_compatible(wanted.currency, got.currency):
+            return True
+    return False
+
+
+def _target_text_reflected(value, text: str) -> bool:
+    """Title/heading/record evidence. A numeric slot is compared numerically only: a numeric mismatch is final."""
+    wanted = contract._parse_numeric_value(str(value))
+    if wanted is not None:
+        return _numeric_text_reflected(wanted, text)
+    return any(_word_bounded_search(text, needle) for needle in _target_variants(value))
+
+
+def _url_components(url) -> list[tuple[tuple, str]]:
+    """((kind, position), raw value) for each path segment, query parameter and the fragment of an absolute URL.
+    Values are percent-decoded but case-preserved; the shared scheme and host are never components."""
+    try:
+        parsed = urllib.parse.urlparse(str(url or ""))
+    except (TypeError, ValueError):
+        return []
+    if not (parsed.scheme and parsed.netloc):
+        return []
+    out = []
+    for i, seg in enumerate(s for s in parsed.path.split("/") if s):
+        out.append((("path", i), urllib.parse.unquote(seg)))
+    seen: dict = {}
+    for k, v in urllib.parse.parse_qsl(parsed.query, keep_blank_values=True):
+        n = seen[k] = seen.get(k, -1) + 1
+        out.append((("query", k, n), v))
+    if parsed.fragment:
+        out.append((("fragment",), urllib.parse.unquote(parsed.fragment)))
+    return out
+
+
+def _url_value_match(value, component: str) -> str | None:
+    """How a slot value matches one WHOLE URL component: "exact" (case-preserved), "folded" (slug/case variant
+    of a text value) or None. Numeric values compare numerically only; a unitless component may carry a currency
+    slot (`max=50` for `£50`) because the caller has already bound this component to the slot."""
+    comp = " ".join(str(component or "").split())
+    if not comp:
+        return None
+    wanted = contract._parse_numeric_value(str(value))
+    if wanted is not None:
+        got = contract._parse_numeric_value(comp)
+        if got is None or got.value != wanted.value:
+            return None
+        if got.currency is not None and not contract._currency_compatible(wanted.currency, got.currency):
+            return None
+        return "exact"
+    variants = _target_variants(value)
+    if comp in variants:
+        return "exact"
+    if comp.casefold() in {v.casefold() for v in variants}:
+        return "folded"
+    return None
+
+
+def _component_value_match(component, value) -> bool:
+    """Whole-component match with URL case preserved and numeric-unit equivalence handled by _url_value_match."""
+    return _url_value_match(value, component) == "exact"
+
+
+def _recorded_url_slot_map(hit: dict, key: str) -> dict:
+    """The persisted URL relationship for one slot, in a few backward-compatible spellings.
+
+    Canonical form: ``{"query": ["max"], "path": [2], "fragment": ["q"]}``. Legacy/test spellings such as
+    ``["query:max"]`` or ``{"max": "query"}`` are accepted read-only, but new shapes persist the canonical form.
+    """
+    mapping = hit.get("url_slot_map")
+    if not isinstance(mapping, dict):
+        mapping = (hit.get("answer_sig") or {}).get("_url_slot_map")
+    if not isinstance(mapping, dict):
+        # Entries saved before this provenance was persisted can still be interpreted exactly once from the
+        # verified script and donor URL. The AST inference is the same conservative evidence either way.
+        mapping = {}
+        donor_final = (hit.get("answer_sig") or {}).get("_final_url")
+        slots = hit.get("slots") if isinstance(hit.get("slots"), dict) else {}
+        if donor_final and key in slots and hit.get("path"):
+            try:
+                mapping = infer_url_slot_map(_code_of(hit.get("path")), {key: slots[key]}, donor_final)
+            except Exception:  # noqa: BLE001 - missing/unreadable old script: no inferred binding
+                mapping = {}
+    entry = mapping.get(key)
+    out = {"query": [], "path": [], "fragment": [], "forms": {}}
+    if isinstance(entry, dict):
+        if isinstance(entry.get("forms"), dict):
+            out["forms"] = entry["forms"]
+        for component in out:
+            raw = entry.get(component) or entry.get(component + "s")
+            if isinstance(raw, (str, int)):
+                raw = [raw]
+            if isinstance(raw, (list, tuple)):
+                out[component] = list(raw)
+        # compact {"max": "query"} spelling
+        for name, component in entry.items():
+            if isinstance(component, str) and component in out and name not in out[component]:
+                out[component].append(name)
+    elif isinstance(entry, (list, tuple)):
+        for item in entry:
+            if isinstance(item, str) and ":" in item:
+                component, name = item.split(":", 1)
+                if component in out:
+                    out[component].append(name)
+    return out
+
+
+def _slot_form_variants(value) -> dict[str, str]:
+    """URL spellings a writer commonly derives from a slot, with case preserved for the raw form."""
+    text = " ".join(str(value or "").split())
+    parts = re.findall(r"[a-z0-9]+", text.casefold())
+    return {"raw": text, "dash": "-".join(parts), "underscore": "_".join(parts),
+            "compact": "".join(parts), "lower": text.casefold()}
+
+
+def _form_transform(value, form: str | None) -> str:
+    return _slot_form_variants(value).get(form or "raw", str(value or ""))
+
+
+def _url_insertion_context(prefix: str) -> str | None:
+    """Component suggested by the literal immediately before a slot insertion in URL construction."""
+    text = str(prefix or "")
+    qpos = max(text.rfind("?"), text.rfind("&"))
+    slash = text.rfind("/")
+    if qpos > slash:
+        return "query"
+    if slash >= 0:
+        return "path"
+    return None
+
+
+def _ast_slot_url_evidence(source: str, key: str) -> dict:
+    """Conservative AST evidence for the URL component that actually consumes ``params[key]``.
+
+    Text search cannot tell the variable ``branch`` from the literal query key ``&branch=``. This tracer follows
+    simple assignments/dataflow and inspects only expression nodes, so a literal key or a coincidentally equal
+    constant is never treated as slot consumption. It deliberately covers the common construction forms
+    (f-strings, ``+`` concatenation and urlencode dictionaries); anything unclear simply yields no evidence.
+    """
+    try:
+        tree = ast.parse(source or "")
+    except (SyntaxError, ValueError):
+        return {"consumed": False, "urlish": False, "query": [], "path": False}
+
+    def is_param_use(node) -> bool:
+        return (isinstance(node, ast.Subscript) and isinstance(node.value, ast.Name) and node.value.id == "params"
+                and isinstance(node.slice, ast.Constant) and node.slice.value == key)
+
+    def depends(node, names: set[str]) -> bool:
+        if is_param_use(node):
+            return True
+        if isinstance(node, ast.Name):
+            return node.id in names
+        return any(depends(child, names) for child in ast.iter_child_nodes(node))
+
+    def target_names(target) -> list[str]:
+        if isinstance(target, ast.Name):
+            return [target.id]
+        if isinstance(target, (ast.Tuple, ast.List)):
+            return [x.id for x in target.elts if isinstance(x, ast.Name)]
+        return []
+
+    dependent: set[str] = set()
+    consumed = False
+    for _ in range(12):
+        changed = False
+        for node in ast.walk(tree):
+            if is_param_use(node):
+                consumed = True
+            value = None
+            targets = []
+            if isinstance(node, ast.Assign):
+                value, targets = node.value, [name for t in node.targets for name in target_names(t)]
+            elif isinstance(node, ast.AnnAssign):
+                value, targets = node.value, target_names(node.target)
+            elif isinstance(node, ast.AugAssign):
+                value, targets = node.value, target_names(node.target)
+            if value is not None:
+                # Tuple unpacking is element-wise: ``branch, page_size = params["branch"], 20`` derives only
+                # branch. Treating the whole tuple as one value would falsely make page_size a slot donor.
+                precise_pairs = []
+                if (isinstance(node, ast.Assign) and len(node.targets) == 1
+                        and isinstance(node.targets[0], (ast.Tuple, ast.List))
+                        and isinstance(value, (ast.Tuple, ast.List))
+                        and len(node.targets[0].elts) == len(value.elts)):
+                    precise_pairs = [(target, item) for target, item in zip(node.targets[0].elts, value.elts)]
+                if precise_pairs:
+                    for target, item in precise_pairs:
+                        if depends(item, dependent):
+                            consumed = True
+                            for name in target_names(target):
+                                if name not in dependent:
+                                    dependent.add(name)
+                                    changed = True
+                elif depends(value, dependent):
+                    consumed = True
+                    for name in targets:
+                        if name not in dependent:
+                            dependent.add(name)
+                            changed = True
+        if not changed:
+            break
+
+    query_names: list[str] = []
+    path = False
+    urlish = False
+
+    def note_prefix(prefix: str) -> None:
+        nonlocal path, urlish
+        if not prefix:
+            return
+        context = _url_insertion_context(prefix)
+        if context == "query":
+            m = re.search(r"[?&]([A-Za-z_][\w-]*)=$", prefix)
+            if m:
+                urlish = True
+                query_names.append(m.group(1))
+        elif context == "path":
+            urlish = True
+            path = True
+
+    def scan_joined(node: ast.JoinedStr) -> None:
+        prefix = ""
+        for part in node.values:
+            if isinstance(part, ast.Constant) and isinstance(part.value, str):
+                prefix += part.value
+            elif isinstance(part, ast.FormattedValue):
+                if depends(part.value, dependent):
+                    note_prefix(prefix)
+                prefix = ""
+
+    def concat_parts(node):
+        if isinstance(node, ast.BinOp) and isinstance(node.op, ast.Add):
+            return concat_parts(node.left) + concat_parts(node.right)
+        return [node]
+
+    def scan_concat(node: ast.BinOp) -> None:
+        prefix = ""
+        for part in concat_parts(node):
+            if isinstance(part, ast.Constant) and isinstance(part.value, str):
+                prefix += part.value
+                continue
+            if depends(part, dependent):
+                note_prefix(prefix)
+            if not (isinstance(part, ast.Name) and part.id in dependent):
+                prefix = ""
+
+    for node in ast.walk(tree):
+        if isinstance(node, ast.JoinedStr):
+            scan_joined(node)
+        elif isinstance(node, ast.BinOp) and isinstance(node.op, ast.Add):
+            scan_concat(node)
+        elif isinstance(node, ast.Dict):
+            # urlencode({"branch": params[key]}) and dictionaries later passed to urlencode.
+            for k_node, v_node in zip(node.keys, node.values):
+                if isinstance(k_node, ast.Constant) and isinstance(k_node.value, str) and depends(v_node, dependent):
+                    urlish = True
+                    query_names.append(k_node.value)
+        elif isinstance(node, ast.Call) and len(node.args) >= 2:
+            # A slot filled into a named GET-form input is consumed by that form component and then serialized
+            # into the navigation URL. The donor URL still has to carry the same named value below, so POST
+            # forms or unrelated fields cannot acquire a binding by coincidence.
+            func = node.func
+            helper = func.attr if isinstance(func, ast.Attribute) else (func.id if isinstance(func, ast.Name) else "")
+            if helper in {"fill", "search_form"} and isinstance(node.args[0], ast.Constant):
+                selector = str(node.args[0].value or "")
+                value_node = node.args[1] if helper == "fill" else (node.args[2] if len(node.args) >= 3 else None)
+                match = re.search(r"name\s*=\s*['\"]?([A-Za-z_][\w-]*)", selector)
+                if match and value_node is not None and depends(value_node, dependent):
+                    urlish = True
+                    query_names.append(match.group(1))
+
+    return {"consumed": consumed, "urlish": urlish,
+            "query": list(dict.fromkeys(query_names)), "path": path}
+
+
+def infer_url_slot_map(code: str, slots: dict, donor_url: str | None) -> dict:
+    """Infer URL slot relationships when the writer observably used a slot to construct/follow the URL.
+
+    Value equality in the donor URL alone is never a mapping. It becomes evidence only after the script source
+    shows the same ``params[...]`` value (or a variable derived from it) participating in URL construction or
+    navigation. Query mappings record the parameter name; path mappings record the segment index. When the donor
+    URL used a deterministic slug form (lower/dash/underscore/compact), that form is persisted too.
+    """
+    try:
+        parts = urllib.parse.urlsplit(str(donor_url or ""))
+    except ValueError:
+        return {}
+    if not parts.netloc:
+        return {}
+    query_rows = urllib.parse.parse_qsl(parts.query, keep_blank_values=True)
+    path_parts = [urllib.parse.unquote(x) for x in (parts.path or "").split("/")]
+    out = {}
+    source = str(code or "")
+    lines = source.splitlines()
+    for key, donor in (slots or {}).items():
+        donor_text = str(donor or "")
+        if not donor_text:
+            continue
+        key_pat = r"params\s*\[\s*(?P<q>['\"])" + re.escape(str(key)) + r"(?P=q)\s*\]"
+        direct_uses = [m.start() for m in re.finditer(key_pat, source)]
+        derived = set()
+        for line in lines:
+            m = re.search(r"\b([A-Za-z_]\w*)\s*=\s*.*" + key_pat, line)
+            if m:
+                derived.add(m.group(1))
+        urlish = False
+        explicit_query_names = []
+        explicit_path = False
+        used_lines = []
+        for pos in direct_uses:
+            line_start = source.rfind("\n", 0, pos) + 1
+            line_end = source.find("\n", pos)
+            line_end = len(source) if line_end < 0 else line_end
+            line = source[line_start:line_end]
+            if ("http" in line or "url" in line.casefold() or "goto" in line or "?" in line
+                    or ("+" in line and "/" in line) or ("{" in line and "}" in line and "/" in line)):
+                urlish = True
+                before = line[:max(0, pos - line_start)]
+                used_lines.append(before)
+                if _url_insertion_context(before) == "path":
+                    explicit_path = True
+        if derived:
+            names = r"\b(?:" + "|".join(re.escape(x) for x in sorted(derived, key=len, reverse=True)) + r")\b"
+            for line in lines:
+                if ("goto" in line or "url" in line.casefold() or "http" in line) and re.search(names, line):
+                    urlish = True
+                    first = min((m.start() for m in re.finditer(names, line)), default=0)
+                    before = line[:first]
+                    used_lines.append(before)
+                    if _url_insertion_context(before) == "path":
+                        explicit_path = True
+        ast_evidence = _ast_slot_url_evidence(source, key)
+        if ast_evidence.get("consumed"):
+            # AST evidence is authoritative about consumption: literals such as the text '&branch=' and unrelated
+            # constants on the same line are not uses. If the traced expression is absent, there is no URL mapping.
+            urlish = bool(ast_evidence.get("urlish"))
+            explicit_query_names = list(ast_evidence.get("query") or [])
+            explicit_path = bool(ast_evidence.get("path"))
+            used_lines = []
+
+        # urlencode dictionary keys are construction evidence too, including when the dict is built separately.
+        key_use = r"params\s*\[\s*['\"]" + re.escape(str(key)) + r"['\"]\s*\]"
+        for m in re.finditer(r"urlencode\s*\([^)]*?['\"]([A-Za-z_][\w-]*)['\"]\s*:\s*(?:[^,)}]*?" + key_use + r")", source, re.S):
+            explicit_query_names.append(m.group(1))
+        # A separately assigned query dict passed to urlencode carries the same construction evidence.
+        dict_assign = re.compile(
+            r"\b([A-Za-z_]\w*)\s*=\s*\{[^{}]*['\"]([A-Za-z_][\w-]*)['\"]\s*:\s*[^,}]*" + key_use, re.S)
+        for assign in dict_assign.finditer(source):
+            if re.search(r"urlencode\s*\(\s*" + re.escape(assign.group(1)) + r"\s*\)", source):
+                explicit_query_names.append(assign.group(2))
+        for line in lines:
+            if re.search(key_use, line):
+                explicit_query_names.extend(re.findall(r"[?&]([A-Za-z_][\w-]*)=", line))
+        for before in used_lines:
+            # In `?max=` + params["price"], the literal parameter name is the causal mapping even
+            # if an unrelated donor parameter happened to carry the same scalar value.
+            explicit_query_names.extend(re.findall(r"[?&]([A-Za-z_][\w-]*)=", before))
+        if not urlish:
+            continue
+        entry = {"query": [], "path": [], "fragment": []}
+        forms: dict[str, dict[str, str]] = {"query": {}, "path": {}, "fragment": {}}
+        variants = _slot_form_variants(donor_text)
+        q_hits = []
+        for name, raw in query_rows:
+            decoded = urllib.parse.unquote_plus(raw)
+            if _component_value_match(decoded, donor_text):
+                q_hits.append((name, "raw"))
+            else:
+                matches = [form for form, spelling in variants.items() if spelling and spelling == decoded]
+                q_hits.extend((name, form) for form in matches[:1])
+        explicit_names = list(dict.fromkeys(explicit_query_names))
+        explicit_hits = [(name, form) for name, form in q_hits if name in explicit_names]
+        donor_query_names = {n for n, _raw in query_rows}
+        explicit_missing = bool(explicit_names) and not any(n in donor_query_names for n in explicit_names)
+        if len({name for name, _form in explicit_hits}) == 1:
+            name, form = explicit_hits[0]
+            entry["query"] = [name]
+            if form != "raw":
+                forms["query"][name] = form
+        elif explicit_missing:
+            pass  # an explicitly constructed key absent from the final URL is evidence of no mapping, not a value fallback
+        elif len({name for name, _form in q_hits}) == 1:
+            name, form = q_hits[0]
+            entry["query"] = [name]
+            if form != "raw":
+                forms["query"][name] = form
+        p_hits = []
+        for i, part in enumerate(path_parts):
+            if not part:
+                continue
+            if _component_value_match(part, donor_text):
+                p_hits.append((i, "raw"))
+            else:
+                matches = [form for form, spelling in variants.items() if spelling and spelling == part]
+                p_hits.extend((i, form) for form in matches[:1])
+        ambiguous = False
+        if explicit_path:
+            # A slot interpolated into the path is not bound by a coincidental query parameter value.
+            entry["query"] = []
+            forms["query"] = {}
+        elif len({name for name, _form in q_hits}) == 1 and len({i for i, _form in p_hits}) == 1 and not explicit_names:
+            # Equal donor values in two components with no construction evidence are ambiguous: no binding.
+            entry["query"] = []
+            forms["query"] = {}
+            ambiguous = True
+        if not ambiguous and len({i for i, _form in p_hits}) == 1 and not entry["query"]:
+            i, form = p_hits[0]
+            entry["path"] = [i]
+            if form != "raw":
+                forms["path"][str(i)] = form
+        final_query_names = {n for n, _raw in query_rows}
+        if explicit_names and not any(n in final_query_names for n in explicit_names):
+            entry["query"] = []
+            forms["query"] = {}
+        if entry["query"] or entry["path"]:
+            nonempty_forms = {component: values for component, values in forms.items() if values}
+            if nonempty_forms:
+                entry["forms"] = nonempty_forms
+            out[str(key)] = entry
+    return out
+
+
+def url_slot_map_reason(code: str, slots: dict, donor_url: str | None, mapping: dict) -> str | None:
+    """Why ``infer_url_slot_map`` recorded no binding, per slot (None when a mapping exists or there are no slots).
+
+    Persisted as ``slot_map_reason`` so an empty ``_url_slot_map`` is observable instead of silent.
+    """
+    if mapping:
+        return None
+    if not slots:
+        return "no slots"
+    if not _url_components(donor_url):
+        return "no absolute final URL"
+    source = str(code or "")
+    reasons = []
+    for key, donor in slots.items():
+        donor_text = str(donor or "")
+        if not donor_text:
+            why = "empty donor value"
+        elif not re.search(r"params\s*\[\s*['\"]" + re.escape(str(key)) + r"['\"]\s*\]", source):
+            why = "script never reads params[{!r}] (literal or navigation-only target)".format(str(key))
+        else:
+            in_url = _url_target_reflected(donor_text, donor_url) or bool(_url_slug_positions(donor_text, donor_url))
+            if _ast_slot_url_evidence(source, str(key)).get("urlish"):
+                why = ("used in URL construction but the value has no unique final-URL component" if in_url else
+                       "used in URL construction but the value is absent from the final URL")
+            else:
+                why = ("value appears in the final URL but the script does not build the URL from it" if in_url
+                       else "not used in URL construction and absent from the final URL")
+        reasons.append(f"{key}: {why}")
+    return "; ".join(reasons)
+
+
+def _url_slot_reflected(value, url, bindings: dict) -> bool:
+    """The current value occupies the slot's recorded URL parameter/segment position(s).
+
+    Without a persisted mapping the URL is not identity evidence at all: value equality with an unrelated
+    parameter such as ``page_size=50`` is never a binding. Scheme/host are irrelevant here; comparison of
+    path/query/fragment values is case-preserving except for a transformation explicitly recorded when the
+    shape was created (for example the writer's lower-case dash slug).
+    """
+    if not bindings:
+        return False
+    try:
+        parts = urllib.parse.urlsplit(str(url or ""))
+    except ValueError:
+        return False
+    forms = bindings.get("forms") if isinstance(bindings.get("forms"), dict) else {}
+
+    def matches(got: str, form: str | None) -> bool:
+        if form:
+            return got == _form_transform(value, form)
+        return _component_value_match(got, value)
+
+    checks = []
+    query = dict(urllib.parse.parse_qsl(parts.query, keep_blank_values=True))
+    query_forms = forms.get("query") if isinstance(forms.get("query"), dict) else {}
+    for name in bindings.get("query") or []:
+        if str(name) in query:
+            checks.append(matches(urllib.parse.unquote_plus(query[str(name)]), query_forms.get(str(name))))
+    path_parts = [urllib.parse.unquote(x) for x in (parts.path or "").split("/")]
+    path_forms = forms.get("path") if isinstance(forms.get("path"), dict) else {}
+    for index in bindings.get("path") or []:
+        try:
+            i = int(index)
+        except (TypeError, ValueError):
+            continue
+        if 0 <= i < len(path_parts):
+            checks.append(matches(path_parts[i], path_forms.get(str(i))))
+    fragment_query = dict(urllib.parse.parse_qsl(parts.fragment, keep_blank_values=True))
+    fragment_forms = forms.get("fragment") if isinstance(forms.get("fragment"), dict) else {}
+    for name in bindings.get("fragment") or []:
+        if str(name) in fragment_query:
+            checks.append(matches(urllib.parse.unquote_plus(fragment_query[str(name)]), fragment_forms.get(str(name))))
+    return bool(checks) and all(checks)
+
+
+def _target_reflected(value, res: dict, bindings: dict | None = None) -> bool:
+    """The current slot value must be demonstrably bound to the target this run read.
+
+    Detail pages may use the document title or single primary heading. Listing pages need row-local evidence:
+    the target token and the answer value must appear in the same line or blank-line-separated card. Body text,
+    sibling headings, link rows, network JSON and a scalar/dict answer by itself are never identity.
+    """
+    if _url_slot_reflected(value, res.get("final_url"), bindings or {}):
+        return True
+    haystack = "\n".join([_main_target_text(res), _record_answer_identity_text(res.get("answer"))])
+    if _target_text_reflected(value, haystack):
+        return True
+    answer = res.get("answer")
+    if isinstance(answer, (str, int, float)) and not isinstance(answer, bool):
+        answer_text = str(answer)
+        text = str(res.get("full_text") or res.get("final_text") or "")
+        units = [line.strip() for line in text.splitlines() if line.strip()]
+        blocks = [block.strip() for block in re.split(r"\n\s*\n", text) if block.strip()]
+        if len(blocks) > 1:
+            units.extend(blocks)
+        for unit in units:
+            if len(unit) <= 1000 and _target_text_reflected(answer_text, unit) and _target_text_reflected(value, unit):
+                return True
+    return False
+
+
+def _target_identity_path(value, res: dict, bindings: dict | None = None, *, key=None, donor=None,
+                          donor_final=None, start_urls=()) -> str | None:
+    """Which evidence channel bound the target token: url, donor_url, url_slug, heading, or row.
+
+    ``donor``/``donor_final`` are the shape's verified donor slot value and final URL; ``start_urls`` the replay's
+    start URL(s). Without them only the mapped-URL, heading and row channels (plus legacy slug matching) apply.
+    """
+    if _url_slot_reflected(value, res.get("final_url"), bindings or {}):
+        return "url"
+    if _donor_final_identity(value, res, donor, donor_final, start_urls, key=key):
+        return "donor_url"
+    recorded = any((bindings or {}).get(component) for component in ("query", "path", "fragment"))
+    # A recorded URL binding is authoritative about where and how the slot is spelled; slug matching is only
+    # for slots with no recorded binding.
+    if not recorded and _url_slug_identity(value, res.get("final_url"), key=key, donor=donor,
+                                           donor_final=donor_final):
+        return "url_slug"
+    if _target_text_reflected(value, _main_target_text(res)):
+        return "heading"
+    answer = res.get("answer")
+    if isinstance(answer, (str, int, float)) and not isinstance(answer, bool):
+        answer_text = str(answer)
+        captured = res.get("final_row_texts")
+        units = ([" ".join(str(row).split()) for row in captured if str(row).strip()]
+                 if isinstance(captured, list) else [])
+        # Captured element rows/cards only: text lines and blank-line blocks are not result rows. If the
+        # browser did not capture the value and target in one row element, there is no zero-call row identity.
+        for unit in units:
+            if len(unit) <= 1000 and _target_text_reflected(answer_text, unit) and _target_text_reflected(value, unit):
+                return "row"
+    return None
+
+
+def _answer_contexts(res: dict) -> list[dict]:
+    """Answer-local DOM contexts (rt.ANSWER_CONTEXT_JS / compiled.answer_contexts), only while they still describe
+    the scalar answer being checked: a context captured for another answer text is never evidence."""
+    cap = res.get("final_answer_contexts")
+    answer = res.get("answer")
+    if (not isinstance(cap, dict) or not isinstance(answer, (str, int, float)) or isinstance(answer, bool)
+            or not isinstance(cap.get("contexts"), list)):
+        return []
+    if " ".join(str(cap.get("answer") or "").split()).casefold() != " ".join(str(answer).split()).casefold():
+        return []
+    out = []
+    for ctx in cap["contexts"][:40]:
+        if not isinstance(ctx, dict):
+            continue
+        row = " ".join(str(ctx.get("row") or "").split())
+        column = " ".join(str(ctx.get("column") or "").split())
+        sections = ctx.get("sections") if isinstance(ctx.get("sections"), list) else []
+        out.append({"row": row if len(row) <= 1000 else "", "column": column[:200],
+                    "sections": [" ".join(str(s).split())[:200] for s in sections[:6] if str(s).strip()]})
+    return out
+
+
+def _label_tokens(text) -> list[str]:
+    return re.findall(r"[a-z0-9]+", _slug_fold(text))
+
+
+def _context_slot_path(value, ctx: dict, answer_text: str) -> str | None:
+    """How one answer occurrence's own context names this slot value: its record row (whole-token containment,
+    the listing-row rule), or a column header / outline section heading that IS the value (same words, case,
+    marks and punctuation ignored). A heading or header that merely mentions the value ("Alice's reports") does
+    not name the entity the answer belongs to."""
+    if _target_text_reflected(value, answer_text):
+        # The answer itself spells the slot value: its occurrence in the row is not separate evidence.
+        return None
+    if ctx["row"] and _target_text_reflected(value, ctx["row"]):
+        return "row"
+    wanted = _label_tokens(value)
+    if not wanted:
+        return None
+    if ctx["column"] and _label_tokens(ctx["column"]) == wanted:
+        return "column"
+    if any(_label_tokens(section) == wanted for section in ctx["sections"]):
+        return "section"
+    return None
+
+
+def _answer_context_identity(values: list[tuple], res: dict) -> dict | None:
+    """{slot: path} when ONE occurrence of the answer on the final page has every given slot value in its own row,
+    column header or section headings; None otherwise. Joint binding: a value read from another entity's row,
+    another column or another section carries that row's, column's or section's text, not the requested one."""
+    if not values:
+        return {}
+    answer_text = " ".join(str(res.get("answer")).split())
+    for ctx in _answer_contexts(res):
+        paths = {}
+        for key, value in values:
+            path = _context_slot_path(value, ctx, answer_text)
+            if not path:
+                break
+            paths[key] = path
+        else:
+            return paths
+    return None
+
+
+def _bind_unresolved_slots(res: dict, found: list[tuple]) -> tuple | None:
+    """Record each slot's identity path from ``found`` = [(slot, value, path or None)].
+
+    Slots that no URL/heading/row channel bound may still be bound by the answer's own DOM context, but jointly:
+    one occurrence of the answer must carry every unbound slot AND every slot bound only by a captured row, so a
+    column/section selector and the row key describe the same answer cell. Returns (slot, value) of the first
+    slot left unbound (recording only the slots before it, as the per-slot check always did), else None.
+    """
+    unresolved = [(key, value) for key, value, path in found if not path]
+    if unresolved:
+        joint = [(key, value) for key, value, path in found if not path or path == "row"]
+        paths = _answer_context_identity(joint, res)
+        if paths is None:
+            for key, value, path in found:
+                if not path:
+                    return key, value
+                _note_identity_binding(res, key, value, path)
+        found = [(key, value, path or paths.get(key)) for key, value, path in found]
+    for key, value, path in found:
+        _note_identity_binding(res, key, value, path)
+    return None
+
+
+def _note_identity_binding(res: dict, key: str, value, path: str | None) -> None:
+    if not path or not isinstance(res, dict):
+        return
+    rows = res.get("identity_evidence", {}).get("bindings") if isinstance(res.get("identity_evidence"), dict) else []
+    rows = list(rows or [])
+    row = {"slot": str(key), "target_token": str(value), "path": path}
+    if row not in rows:
+        rows.append(row)
+    res["identity_evidence"] = {"bound": True, "target_token": str(value), "path": path, "bindings": rows}
+
+
+def _url_target_reflected(value, url) -> bool:
+    """Whether a URL carries this value as a whole path segment, query value or fragment."""
+    return any(_url_value_match(value, component) == "exact" for _pos, component in _url_components(url))
+
+
+def _canonical_final_url(url) -> str:
+    """Comparable final-URL identity: lower-case scheme/host, ordinary fragment dropped, trailing slash and
+    query-parameter order ignored. Path and query values keep their case."""
+    try:
+        parts = urllib.parse.urlsplit(spa_url_key(str(url or "")))
+        port = parts.port
+    except ValueError:
+        return ""
+    if not parts.netloc or not parts.hostname:
+        return ""
+    scheme = parts.scheme.lower()
+    host = parts.hostname.lower()
+    if port is not None and not ((scheme == "http" and port == 80) or (scheme == "https" and port == 443)):
+        host = f"{host}:{port}"
+    query = urllib.parse.urlencode(sorted(urllib.parse.parse_qsl(parts.query, keep_blank_values=True)))
+    return urllib.parse.urlunsplit((scheme, host, parts.path.rstrip("/") or "/", query, parts.fragment))
+
+
+def _strip_marks(text) -> str:
+    """Text with diacritics stripped, case preserved (Café -> Cafe)."""
+    decomposed = unicodedata.normalize("NFKD", str(text or ""))
+    return "".join(ch for ch in decomposed if not unicodedata.combining(ch))
+
+
+def _slug_fold(text) -> str:
+    """Case-folded text with diacritics stripped (Café -> cafe)."""
+    return _strip_marks(text).casefold()
+
+
+def _url_slug_positions(value, url) -> dict[tuple, tuple[str, frozenset]]:
+    """Whole path segments / query values of ``url`` that spell this TEXT value as a slug.
+
+    Returns {component position: (numeric-suffix separator "" | "-" | "_", case forms)}, where the case forms
+    are "exact" (the component keeps the value's letter case) and/or "folded" (the component is lower case).
+    A component matches when, case
+    folded and diacritics stripped, it equals the value's words joined by "-", "_" or " ", optionally followed
+    by "-<digits>" or "_<digits>" (``science-fiction_16``). Substrings of longer words never match ("Lap" is not
+    ``laptops``). Numeric values never match here: an unbound number in a URL (``page_size=50`` for £50) is not
+    identity evidence.
+    """
+    if contract._parse_numeric_value(str(value)) is not None:
+        return {}
+    words = re.findall(r"[a-z0-9]+", _slug_fold(value))
+    if not words or not any(re.search(r"[a-z]", w) for w in words):
+        return {}
+    pattern = re.compile("(?:" + "|".join(re.escape(sep.join(words)) for sep in ("-", "_", " "))
+                         + r")(?:([-_])\d+)?")
+    exact_words = re.findall(r"[A-Za-z0-9]+", _strip_marks(value))
+    out: dict[tuple, tuple[str, frozenset]] = {}
+    for pos, component in _url_components(url):
+        if pos[0] not in ("path", "query"):
+            continue
+        spaced = " ".join(_strip_marks(component).split())
+        m = pattern.fullmatch(spaced.casefold())
+        if m:
+            core = spaced[:m.start(1)] if m.group(1) else spaced
+            forms = set()
+            if core == core.lower():
+                forms.add("folded")
+            if re.findall(r"[A-Za-z0-9]+", core) == exact_words:
+                forms.add("exact")
+            out[pos] = (m.group(1) or "", frozenset(forms))
+    return out
+
+
+def _url_slug_identity(value, url, key=None, donor=None, donor_final=None) -> bool:
+    """Unbound slug evidence that the final URL names this slot value.
+
+    Without donor information (legacy callers) any whole-component slug match counts. With a donor, the match
+    must sit where the donor's verified final URL spelled the donor value, in the same suffix and case form
+    (a case-preserving ``/sku/AB`` donor never binds ``/sku/cd``): a changed
+    value must replace the donor's token (``/computers/laptops`` -> ``/computers/tablets``), so a parent segment
+    (``computers``) or a numbered sibling (``rocky-2`` for a donor ``rocky``) is not identity. When the donor URL
+    never carried the donor value, only an unchanged value with no recorded donor URL may use a plain segment.
+    """
+    if key is not None and "page" in str(key).casefold():
+        return False
+    found = _url_slug_positions(value, url)
+    if not found:
+        return False
+    if donor is None:
+        return True
+    donor_found = _url_slug_positions(donor, donor_final) if donor_final else {}
+    if not donor_found:
+        return fold(value) == fold(donor) and not donor_final and any(sep == "" for sep, _f in found.values())
+    for pos, (sep, forms) in found.items():
+        donor_sep, donor_forms = donor_found.get(pos, (None, frozenset()))
+        if donor_sep == sep and forms & donor_forms:
+            return True
+    return False
+
+
+def _first_page_slot(key, value) -> bool:
+    parsed = contract._parse_numeric_value(str(value))
+    return (key is not None and "page" in str(key).casefold() and parsed is not None
+            and parsed.currency is None and parsed.value == 1)
+
+
+def _donor_final_identity(value, res: dict, donor, donor_final, start_urls=(), key=None) -> bool:
+    """Exact replay with an UNCHANGED slot that reproduced the donor's verified, navigated-to final URL.
+
+    The donor run was verified on that page for the same value, so reaching the same canonical URL is the same
+    target. The final URL must differ from the replay's start URL: a page the script never left (a shared
+    listing/table start page) says nothing about which entity it read, so that case keeps the row/heading rules.
+    One exception: an unchanged FIRST-page slot (``page_number=1``) on the donor's own final URL is the start page
+    itself, which sites usually leave out of the URL; no click-pagination can have been skipped to reach it.
+    """
+    if donor is None or fold(value) != fold(donor):
+        return False
+    final = _canonical_final_url(res.get("final_url"))
+    if not final or final != _canonical_final_url(donor_final):
+        return False
+    if _first_page_slot(key, value):
+        return True
+    return not any(final == _canonical_final_url(start) for start in start_urls if start)
+
+
+def shape_target_refusal(task_text: str, res: dict, hit: dict, params: dict,
+                         start_url: str | None = None, require_task_text: bool = True) -> str | None:
+    """Refuse a replay that is not demonstrably bound to THIS task's slot values.
+
+    Exact reuse is not exempt: unchanged slots still need target evidence because a shared directory start URL
+    and correct answer form say nothing about which entity the replay actually read.
+    """
+    slots = hit.get("slots") or {}
+    donor_final = (hit.get("answer_sig") or {}).get("_final_url")
+    required = []
+    changed = []
+    for key, donor in slots.items():
+        if key in (hit.get("fixed") or {}) or key not in params:
+            continue
+        current = params.get(key)
+        if not str(current or "").strip():
+            return f"shape slot {key!r} is empty for the current task"
+        required.append((key, donor, current))
+        if fold(current) != fold(donor):
+            if require_task_text and not any(_word_bounded_search(task_text, needle)
+                                             for needle in _target_variants(current)):
+                return f"shape slot {key!r} value {str(current)[:80]!r} is not in the current task text"
+            changed.append((key, donor, current))
+    start_urls = (start_url, (hit.get("answer_sig") or {}).get("_start_url"))
+    found = []
+    for key, donor, current in required:
+        bindings = _recorded_url_slot_map(hit, key)
+        found.append((key, current, _target_identity_path(current, res, bindings, key=key, donor=donor,
+                                                          donor_final=donor_final, start_urls=start_urls)))
+    why = _bind_unresolved_slots(res, found)
+    if why:
+        key, current = why
+        return (f"shape run does not reflect current slot {key!r} value {str(current)[:80]!r} "
+                "in its mapped final URL position, title, primary heading, or answer records")
+    if changed and _same_url_value(res.get("final_url"), donor_final):
+        # Equality is donor evidence only when the donor URL itself encoded a changed donor slot. Shared
+        # endpoints (the same search/detail URL for every value) may legitimately be reused when the trusted
+        # title/heading or answer record reflects the current value.
+        if any(_url_target_reflected(donor, donor_final) or _url_slug_positions(donor, donor_final)
+               for _key, donor, _current in changed):
+            return "shape run ended on the donor target's final URL for different slot values"
+    return None
+
+
+def forced_slot_params(hit: dict, forced_params: dict | None) -> tuple[dict | None, str | None]:
+    """The forced call-action values for a shape's variable slots, or why they cannot bind it.
+
+    Forced values are authoritative: a missing slot is a failure, never a cue to reuse the donor value recovered
+    from the example task text.  Values are returned exactly as the caller supplied them.
+    """
+    if not isinstance(forced_params, dict):
+        return None, "forced params are absent or not an object"
+    slots = hit.get("slots") if isinstance(hit.get("slots"), dict) else {}
+    fixed = hit.get("fixed") if isinstance(hit.get("fixed"), dict) else {}
+    unexpected = sorted(str(key) for key in forced_params if key not in slots and key not in fixed)
+    fixed_mismatch = sorted(str(key) for key, fixed_value in fixed.items()
+                            if key in forced_params and str(forced_params[key]) != str(fixed_value))
+    missing, invalid, params = [], [], {}
+    for key in slots:
+        if key in fixed:
+            continue
+        if key not in forced_params:
+            missing.append(str(key))
+            continue
+        value = forced_params[key]
+        if value is None or isinstance(value, (bool, dict, list, tuple, set)) or not str(value).strip():
+            invalid.append(str(key))
+            continue
+        params[key] = value
+    if unexpected or fixed_mismatch or missing or invalid:
+        parts = []
+        if unexpected:
+            parts.append("unexpected param(s) " + ", ".join(unexpected[:4]))
+        if fixed_mismatch:
+            parts.append("fixed slot value(s) differ " + ", ".join(fixed_mismatch[:4]))
+        if missing:
+            parts.append("missing slot(s) " + ", ".join(missing[:4]))
+        if invalid:
+            parts.append("invalid scalar slot value(s) " + ", ".join(invalid[:4]))
+        return None, "forced params cannot bind the forced shape: " + "; ".join(parts)
+    return params, None
+
+
+def _forced_requires_url_param(key: str, value) -> bool:
+    """Numeric and pagination identities are reliable only in their mapped URL parameter position."""
+    return "page" in str(key).casefold() or contract._parse_numeric_value(str(value)) is not None
+
+
+def forced_params_refusal(res: dict, hit: dict, params: dict, forced_params: dict,
+                          start_url: str | None = None) -> str | None:
+    """Fail a forced action run whose evidence is not demonstrably the forced target's evidence.
+
+    The task text may still be the donor text when a parameter substitutes only into the start URL, so forced
+    values are not required to appear there.  Text identities use the normal URL/title/listing-row checks;
+    numeric and page-like identities must occupy the slot's recorded URL parameter/segment.
+    """
+    slots = hit.get("slots") if isinstance(hit.get("slots"), dict) else {}
+    fixed = hit.get("fixed") if isinstance(hit.get("fixed"), dict) else {}
+    found = []
+    for key in slots:
+        if key in fixed:
+            continue
+        if key not in forced_params:
+            return f"forced param not reflected: slot {key!r} is missing from the forced params"
+        current = params.get(key)
+        forced = forced_params[key]
+        if str(current) != str(forced):
+            return (f"forced param not reflected: slot {key!r} ran with {str(current)[:80]!r} "
+                    f"instead of forced value {str(forced)[:80]!r}")
+        bindings = _recorded_url_slot_map(hit, key)
+        donor_final = (hit.get("answer_sig") or {}).get("_final_url")
+        start_urls = (start_url, (hit.get("answer_sig") or {}).get("_start_url"))
+        if _forced_requires_url_param(key, forced):
+            if _url_slot_reflected(forced, res.get("final_url"), bindings):
+                _note_identity_binding(res, key, forced, "url")
+            elif _donor_final_identity(forced, res, slots.get(key), donor_final, start_urls, key=key):
+                _note_identity_binding(res, key, forced, "donor_url")
+            else:
+                return (f"forced param not reflected: numeric/page slot {key!r} value {str(forced)[:80]!r} "
+                        "is not in the final URL's mapped parameter")
+        else:
+            found.append((key, forced, _target_identity_path(forced, res, bindings, key=key, donor=slots.get(key),
+                                                             donor_final=donor_final, start_urls=start_urls)))
+    unbound = _bind_unresolved_slots(res, found)
+    if unbound:
+        key, forced = unbound
+        return (f"forced param not reflected: slot {key!r} value {str(forced)[:80]!r} is absent from "
+                "the final URL, page identity, and answer rows")
+    base = shape_target_refusal("", res, hit, params, start_url=start_url, require_task_text=False)
+    if base:
+        return "forced param not reflected: " + base
+    return None
+
+
 def reuse_check(res: dict, site: str, m: dict | None, entry: dict, exact: bool, verifier_next: bool = False,
                 fixed: bool = False, spec: contract.StepSpec | None = None) -> str | None:
     """Code checks for a script run WITHOUT a fresh write: grounding, same final page template, same answer form.
@@ -1350,6 +2675,9 @@ def reuse_check(res: dict, site: str, m: dict | None, entry: dict, exact: bool, 
     why = grounding(res, site, spec)
     if why:
         return why
+    if ((entry.get("answer_sig") or {}).get("exact_json_required")
+            and not _answer_has_exact_json_provenance(res, res.get("answer"))):
+        return "replayed observation lacks the verified exact JSON scalar evidence"
     want = entry.get("template")
     got = final_template(m, res.get("final_url"))
     if want and got != want:
@@ -1423,19 +2751,48 @@ def model_payload(source: str) -> str:
 
 def execute(path: Path, timeout: int = 90, key: str | None = None, params: dict | None = None,
             session_id: str | None = None, effect_class: str | None = None,
-            commit_approved: bool = False) -> dict:
+            commit_approved: bool = False, max_external_operations: int | None = None) -> dict:
     # rt.py is intentionally standalone, so the per-run site allowlist travels in the harness-owned ATLAS_PARAMS
     # channel. It is overlaid here (a writer-declared slot of the same name can never replace it) and is not part
     # of the shape's stored params.
+    params = dict(params or {})
     if key:
-        params = {**(params or {}), "__atlas_allowed_host": auth.split(key)[0]}
+        params["__atlas_allowed_host"] = auth.split(key)[0]
+    if max_external_operations is not None:
+        params["__max_external_operations"] = int(max_external_operations)
+    leaf_deadline = _LEAF_DEADLINE.get(None)
+    deadline_value = leaf_deadline() if callable(leaf_deadline) else leaf_deadline
+    run_kwargs = {}
+    if deadline_value is not None:
+        remaining = float(deadline_value) - time.monotonic()
+        if remaining <= 0:
+            return {"answer": None, "error": "TIMEOUT: leaf deadline exhausted before script execution",
+                    "final_url": "", "final_text": "", "full_text": "", "final_links": [], "requests": [],
+                    "evidence": [], "downloads": [], "run_s": 0.0, "not_dispatched": True}
+        timeout = max(0.001, min(float(timeout), remaining))
+        run_kwargs["deadline"] = float(deadline_value)
     return run_script(str(path), timeout=timeout, key=key, params=params, session_id=session_id,
-                      effect_class=effect_class, commit_approved=commit_approved)
+                      effect_class=effect_class, commit_approved=commit_approved, **run_kwargs)
+
+
+def _exact_output_keys(schema: dict | None) -> list[str]:
+    """The normalized required key order a writer must use for dict/record output."""
+    shape = contract.normalized_output_schema(schema)
+    if shape["required"]:
+        return list(shape["required"])
+    return list(shape["allowed"]) if shape["strict"] else []
+
+
+def _exact_keys_line(spec: contract.StepSpec) -> str:
+    keys = _exact_output_keys(spec.output_schema)
+    if not keys:
+        return ""
+    return "Return exactly these keys: " + json.dumps(keys, ensure_ascii=False)
 
 
 def _contract_prompt(spec: contract.StepSpec, verifier: bool = False) -> str:
     """Concise contract instructions appended only for typed non-default steps or persistent sessions."""
-    if spec.task_kind == "extract_value" and not spec.session_id:
+    if spec.task_kind == "extract_value" and not spec.session_id and not spec.output_schema:
         return ""
     lines = []
     if spec.session_id:
@@ -1470,18 +2827,56 @@ def _contract_prompt(spec: contract.StepSpec, verifier: bool = False) -> str:
         if not verifier:
             lines.append(
                 "For native <input type='date'> fields use .fill('YYYY-MM-DD') directly (not pick_date); prefer accessible role/label/placeholder locators and wait for the visible updated state before reading the return value.")
+    if not verifier:
+        exact_keys = _exact_keys_line(spec)
+        if exact_keys:
+            where = "in every record object" if spec.task_kind == "extract_records" else "in the answer object"
+            lines.append(f"{exact_keys} {where}; do not add, omit, rename or pluralize keys.")
     return "\n" + "\n".join(lines) if lines else ""
+
+
+class LeafDeadline(Exception):
+    """The caller's run deadline passed: start no new model call or script run (solve_script abstains)."""
+
+
+# Absolute time.monotonic() deadline of the solve_script on this thread, or a zero-arg callable returning
+# the caller's current absolute deadline (None = unbounded).  Callables are evaluated at every check so an
+# engine extension is visible to sibling leaves already running.
+_LEAF_DEADLINE: contextvars.ContextVar[float | Callable[[], float] | None] = contextvars.ContextVar(
+    "atlas_leaf_deadline", default=None)
+
+
+def _leaf_deadline_value() -> float | None:
+    deadline = _LEAF_DEADLINE.get()
+    return deadline() if callable(deadline) else deadline
+
+
+def _check_deadline(what: str) -> None:
+    deadline = _leaf_deadline_value()
+    if deadline is not None and time.monotonic() >= deadline:
+        raise LeafDeadline(f"deadline passed before {what}")
+
+
+def _llm(model: str, system: str, user: str, *, what: str, **kw) -> dict:
+    """llm.call that never starts past the leaf deadline and hands the live deadline reader to its retries."""
+    _check_deadline(what)
+    deadline = _LEAF_DEADLINE.get()
+    if deadline is not None:
+        kw["deadline"] = deadline  # only when set: keeps llm.call test doubles without a deadline kwarg working
+    return llm.call(model, system, user, **kw)
 
 
 def _verify(task: dict, res: dict, model: str, spend, out: dict, label: str) -> dict:
     """Verifier call(s) on a finished run; an unreadable verdict is asked again, never counted as a fail."""
     spec = contract.StepSpec.from_task(task)
-    vin = (f"Task: {task['task']}\n" + (f"Answer format: {task['answer_format']}\n" if task.get("answer_format") else "")
+    vin = (f"Task: {task['task']}\n"
+           + (f"Start URL: {task['start_url']}\n" if task.get("start_url") else "")
+           + (f"Answer format: {task['answer_format']}\n" if task.get("answer_format") else "")
            + _contract_prompt(spec, verifier=True) + "\n" + observe_text(res, limit=12000)
            + task_window(res, task["task"], 12000))
     vj = {}
     for _ in range(2):
-        v = llm.call(model, VERIFIER, vin, max_out=800, tag=f"verify:{task.get('id', '')}")
+        v = _llm(model, VERIFIER, vin, what="verify", max_out=800, tag=f"verify:{task.get('id', '')}")
         spend(v, "verify_llm")
         vj = v["json"] if isinstance(v["json"], dict) and v["json"].get("verdict") in ("pass", "fail") else {}
         if vj:
@@ -1513,9 +2908,10 @@ def verify_batch(items: list[tuple[dict, dict]], model: str, spend=None, limit: 
     if not items:
         return []
     body = "\n\n".join(f"=== Run {i} ===\nTask: {t['task']}\n" +
+                       (f"Start URL: {t['start_url']}\n" if t.get("start_url") else "") +
                        (f"Answer format: {t['answer_format']}\n" if t.get("answer_format") else "") +
                        observe_text(res, limit) for i, (t, res) in enumerate(items, 1))
-    r = llm.call(model, VERIFIER_BATCH, body, max_out=300 + 250 * len(items), tag=f"verify_batch:{len(items)}")
+    r = _llm(model, VERIFIER_BATCH, body, what="verify", max_out=300 + 250 * len(items), tag=f"verify_batch:{len(items)}")
     if spend:
         spend(r, "verify_llm")
     got = (r["json"] or {}).get("runs") if isinstance(r["json"], dict) else None
@@ -1842,8 +3238,8 @@ def _listing(shapes: list[dict]) -> str:
 
 def _match(task: dict, shapes: list[dict], model: str, spend) -> tuple[dict | None, dict, str]:
     """One small call: which saved shape answers this task, with which slot values. Checked in code."""
-    r = llm.call(model, MATCHER, f"New task: {task['task']}\n\nSaved scripts:\n{_listing(shapes)}", max_out=600,
-                 tag=f"match:{task.get('id', '')}")
+    r = _llm(model, MATCHER, f"New task: {task['task']}\n\nSaved scripts:\n{_listing(shapes)}", what="match",
+             max_out=600, tag=f"match:{task.get('id', '')}")
     spend(r, "match_llm")
     return _check_match(task, shapes, r["json"] if isinstance(r["json"], dict) else {})
 
@@ -1861,8 +3257,8 @@ def match_batch(tasks: list[dict], shapes: list[dict], model: str, spend=None) -
     if not tasks:
         return []
     body = "\n".join(f"{i}. {t['task']}" for i, t in enumerate(tasks, 1))
-    r = llm.call(model, MATCHER_BATCH, f"New tasks:\n{body}\n\nSaved scripts:\n{_listing(shapes)}",
-                 max_out=300 + 250 * len(tasks), tag=f"match_batch:{tasks[0].get('site', '')}:{len(tasks)}")
+    r = _llm(model, MATCHER_BATCH, f"New tasks:\n{body}\n\nSaved scripts:\n{_listing(shapes)}", what="match",
+             max_out=300 + 250 * len(tasks), tag=f"match_batch:{tasks[0].get('site', '')}:{len(tasks)}")
     if spend:
         spend(r, "match_llm")
     ms = (r["json"] or {}).get("matches") if isinstance(r["json"], dict) else None
@@ -1984,6 +3380,31 @@ def compile_binding(entry: dict) -> dict:
             "sig_json": store.canonical_sig_json(sig)}
 
 
+def exact_forced_shape_mismatch(ix: dict, shape_id: str, forced_params: dict | None = None) -> str | None:
+    """Why an indexed exact hit may not serve a forced shape_id (None = it may)."""
+    if str(ix.get("key") or "") != str(shape_id):
+        return f"indexed binding is shape {ix.get('key')!r}, not the forced shape {shape_id!r}"
+    if not ix.get("shape_code_sha"):
+        return "indexed binding has no verified code binding"
+    params = ix.get("params")
+    if not isinstance(params, dict):
+        return "indexed binding has no params"
+    fixed = ix.get("fixed") or {}
+    slots = ix.get("slots") or {}
+    missing = sorted(k for k in slots if k not in params and k not in fixed)
+    if missing:
+        return f"indexed binding params miss the shape's slot(s) {missing[:3]}"
+    if forced_params is not None:
+        forced_missing = sorted(str(k) for k in slots if k not in fixed and k not in forced_params)
+        if forced_missing:
+            return f"forced params miss the shape's slot(s) {forced_missing[:3]}"
+        changed = sorted(str(k) for k in slots if k not in fixed and str(params.get(k)) != str(forced_params.get(k)))
+        if changed:
+            return (f"indexed binding params do not match forced params for slot(s) {changed[:3]}; "
+                    "donor exact reuse is not allowed")
+    return None
+
+
 def exact_binding_sha(entry: dict) -> str:
     """The store digest of the indexed binding this replay started from."""
     b = compile_binding(entry)
@@ -1992,10 +3413,10 @@ def exact_binding_sha(entry: dict) -> str:
 
 def maybe_compile(site: str, task_text: str, path: str, res: dict, wait: bool = False,
                   params: dict | None = None, code_sha: str | None = None,
-                  binding: dict | None = None) -> None:
+                  binding: dict | None = None, contract_key: str = "") -> None:
     """After a browser run that passed the reuse checks: try to compile an HTTP replay, off the task's clock."""
-    if store.compiled_for(site, task_text) or not isinstance(res.get("answer"), str) or res.get("downloads") \
-            or res.get("evidence") or res.get("computation"):
+    if store.compiled_for(site, task_text, **({"contract_key": contract_key} if contract_key else {})) or not isinstance(res.get("answer"), str) or res.get("downloads") \
+            or res.get("evidence") or res.get("computation") or _answer_has_exact_json_provenance(res, res.get("answer")):
         return  # HTTP replay cannot reproduce multi-page evidence capture or deterministic recomputation
 
     def work():
@@ -2003,7 +3424,8 @@ def maybe_compile(site: str, task_text: str, path: str, res: dict, wait: bool = 
             entry, why = compiled.build(_code_of(path), res.get("final_url") or "", str(res.get("answer") or ""),
                                         requests=res.get("requests"), params=params)
             if entry:
-                store.save_compiled(site, task_text, entry, expected_code_sha=code_sha, expected_binding=binding)
+                store.save_compiled(site, task_text, entry, expected_code_sha=code_sha, expected_binding=binding,
+                                   **({"contract_key": contract_key} if contract_key else {}))
         except Exception:  # noqa: BLE001 - compiling is an optimisation; a failure leaves the browser path
             pass
     th = threading.Thread(target=work)
@@ -2013,29 +3435,50 @@ def maybe_compile(site: str, task_text: str, path: str, res: dict, wait: bool = 
         th.join()
 
 
-def _http_replay(task, site, m, ix, out, tick, spec: contract.StepSpec | None = None):
+def _http_replay(task, site, m, ix, out, tick, spec: contract.StepSpec | None = None, audit=None,
+                 attempt_stop=None):
+    contract_key = contract.output_contract_key(spec) if spec is not None else ""
+    contract_kwargs = {"contract_key": contract_key} if contract_key else {}
     """Exact repeat over plain HTTP. Returns an accepted result, or None (browser path follows). Every
     CANARY_EVERY-th use also runs the browser: out["canary"] is set and the caller compares the answers."""
     if spec is not None and (spec.postcondition or {}).get("require_side_effect"):
         return None  # a plain HTTP replay has no browser side effect to check
     if contract_requires_evidence(ix.get("answer_sig") or {}):
         return None  # HTTP replay cannot reproduce live evidence capture or deterministic recomputation
+    if (ix.get("answer_sig") or {}).get("exact_json_required"):
+        return None  # HTML replay normalizes entities/whitespace and cannot reproduce exact JSON scalar text
     expected_sha = exact_binding_sha(ix)
-    cx = store.compiled_for(site, task["task"], expected_binding_sha=expected_sha)
+    cx = store.compiled_for(site, task["task"], expected_binding_sha=expected_sha, **contract_kwargs)
     if not cx:
         return None
     t = time.perf_counter()
     res = compiled.replay(cx)
     tick("http", t)
+    # compiled.replay logs what it actually sent (redirect hops and failed sends included, unreached hops not). A
+    # result without that log (a crash or a stand-in) leaves the audit incomplete instead of guessing the GETs.
+    if audit is not None:
+        audit(res)  # a refused replay's GETs stay in the step's audit when the browser path follows
     res["answer"] = clean_answer(res.get("answer"))
-    why = res.get("error") or reuse_check(res, site, m, ix, exact=True, fixed=True, spec=spec)
+    if attempt_stop is not None and attempt_stop(res):
+        out["errors"].append("http replay refused: unsafe/incomplete attempt audit; refusing browser redispatch")
+        return None
+    forced = contract.forced_params_from(spec) if spec is not None else None
+    identity_why = (forced_params_refusal(res, ix, ix.get("params") or {}, forced, start_url=task.get("start_url"))
+                    if forced is not None else
+                    shape_target_refusal(task["task"], res, ix, ix.get("params") or {},
+                                         start_url=task.get("start_url")))
+    why = (res.get("error")
+           or identity_why
+           or reuse_check(res, site, m, ix, exact=True, fixed=True, spec=spec))
+    if why is None and (out.get("requests_truncated") or res.get("requests_truncated")):
+        why = contract.REQUEST_AUDIT_TRUNCATED  # an incomplete audit is never credited or accepted
     if why:
         out["errors"].append(f"http replay refused: {why}")
         return None
     if (cx["uses"] + 1) % compiled.CANARY_EVERY == 0:
         out["canary"], out["canary_answer"] = False, res["answer"]
         return None
-    store.compiled_used(site, task["task"], expected_binding_sha=expected_sha)
+    store.compiled_used(site, task["task"], expected_binding_sha=expected_sha, **contract_kwargs)
     out["last_run"] = res
     return res
 
@@ -2129,7 +3572,8 @@ def wait_background(timeout: float = 300) -> None:
 
 def patch_repair(task: dict, site: str, m: dict | None, entry: dict, params: dict, res: dict, why: str,
                  model: str, verify_model: str | None, spend, run_fn=None, errors: list | None = None,
-                 label: str = "patch", shared: bool = True, spec: contract.StepSpec | None = None) -> tuple | None:
+                 label: str = "patch", shared: bool = True, spec: contract.StepSpec | None = None,
+                 audit_gate=None, attempt_stop=None) -> tuple | None:
     """ONE repair call on a refused replay: the PATCHER may replace, insert or prepend steps; the patched
     code goes through guard() and off-site checks like a write, then the same reuse checks and the verifier.
     On a verified run the saved script body is replaced (update_shape_script) — the script heals itself — but
@@ -2150,10 +3594,10 @@ def patch_repair(task: dict, site: str, m: dict | None, entry: dict, params: dic
     except drift.PatchError as e:
         errs.append(f"patch: {e}")
         return None
-    r = llm.call(model, PATCHER,
-                 f"Task: {task['task']}\n\nScript steps:\n{steps}\n\nReplay failure: {why}\n\n"
-                 f"What it saw at the end:\n{observe_text(res, 3000)}",
-                 max_out=2500, tag=f"patch:{task.get('id', '')}")
+    r = _llm(model, PATCHER,
+             f"Task: {task['task']}\n\nScript steps:\n{steps}\n\nReplay failure: {why}\n\n"
+             f"What it saw at the end:\n{observe_text(res, 3000)}",
+             what="repair", max_out=2500, tag=f"patch:{task.get('id', '')}")
     spend(r, "patch_llm")
     j = r["json"] if isinstance(r["json"], dict) else {}
     edits = j.get("edits")
@@ -2171,20 +3615,28 @@ def patch_repair(task: dict, site: str, m: dict | None, entry: dict, params: dic
         return None
     path = write_file(site, task["task"], new_code, "patch")
     run = run_fn or (lambda p, pa: execute(Path(p), key=site, params=pa))
-    res2 = run(path, {**entry.get("fixed", {}), **params})
+    run_params = {**entry.get("fixed", {}), **params}
+    res2 = run(path, run_params)
     res2["answer"] = clean_answer(res2.get("answer"))
-    why2 = reuse_check(res2, site, m, entry, exact=shared, verifier_next=True, spec=spec)
+    why2 = (shape_target_refusal(task["task"], res2, entry, run_params, start_url=task.get("start_url"))
+            or reuse_check(res2, site, m, entry, exact=shared, verifier_next=True, spec=spec))
     if why2 is not None:
         errs.append(f"patched run: {why2}")
+        if attempt_stop is not None and attempt_stop(res2):
+            errs.append("refusing redispatch after unsafe/incomplete patched-attempt audit")
         return None
     vj = _verify(task, res2, verify_model or model, spend, {}, label)
     if vj.get("verdict") != "pass":
         errs.append(f"patched run: verifier: {vj.get('reason', 'fail')}")
+        if attempt_stop is not None and attempt_stop(res2):
+            errs.append("refusing redispatch after unsafe/incomplete patched-attempt audit")
         return None
-    apply_quote(res2, vj)
-    bad = verified_sig_check(entry, res2["answer"], exact=shared)
+    schema_bad = apply_quote(res2, vj, schema=(spec.output_schema if spec is not None else None))
+    bad = schema_bad or verified_sig_check(entry, res2["answer"], exact=shared)
     if bad is not None:
         errs.append(f"patched run: {bad}")
+        if attempt_stop is not None and attempt_stop(res2):
+            errs.append("refusing redispatch after unsafe/incomplete patched-attempt audit")
         return None
     hard = hardcoded_values(code, new_code, params)
     if not shared:
@@ -2197,6 +3649,10 @@ def patch_repair(task: dict, site: str, m: dict | None, entry: dict, params: dic
             expected["expected_code_sha"] = entry["shape_code_sha"]
         if "shape_map_version" in entry:
             expected["expected_map_version"] = entry["shape_map_version"]
+        gate_why = audit_gate() if audit_gate is not None else None
+        if gate_why:
+            errs.append(f"patched script not saved: {gate_why}")
+            return None
         if not store.update_shape_script(site, entry["key"], str(path), **expected):
             errs.append("patched run verified, but the shape changed before the patch could be saved")
     return path, res2
@@ -2218,12 +3674,87 @@ DIVERSE = ("\n\nYou are one of two writers working on this task at the same time
            "selector vs. visible text), take the way the other writer is LESS likely to pick.")
 
 
+def _usage_number(value) -> float:
+    try:
+        return float(value or 0.0)
+    except (TypeError, ValueError):
+        return 0.0
+
+
+def _attach_leaf_usage(exc: BaseException, out: dict) -> None:
+    """Preserve usage already accumulated in this leaf when the final exception is all the caller receives."""
+    if getattr(exc, "_atlas_leaf_usage_attached", False):
+        return
+    try:
+        exc.attempts = _usage_number(out.get("llm_calls")) + _usage_number(getattr(exc, "attempts", 0.0))
+        exc.usd_settled = round(_usage_number(out.get("usd")) + _usage_number(getattr(exc, "usd_settled", 0.0)), 6)
+        exc.usd_reserved = round(_usage_number(out.get("usd_held"))
+                                 + _usage_number(getattr(exc, "usd_reserved", 0.0)), 6)
+        exc._atlas_leaf_usage_attached = True
+    except (AttributeError, TypeError):
+        pass
+
+
 def solve_script(task: dict, model: str, max_writes: int = 3, verify_model: str | None = None, reuse: bool = False,
-                 legacy: bool = True) -> dict:
+                 legacy: bool = True, deadline: float | Callable[[], float] | None = None,
+                 shape_id: str | None = None) -> dict:
     """reuse=True: exact repeat (0 calls) -> same shape (match + verify) -> write. legacy=False skips scripts saved
-    before shapes existed (keyed by task text only). out["timing_s"] has seconds per phase."""
+    before shapes existed (keyed by task text only). out["timing_s"] has seconds per phase.
+
+    deadline: optional absolute time.monotonic() value. No write, repair, verify or match call and no new script run
+    starts after it; the step then abstains (out["deadline_expired"], the reason in out["errors"]). A call already in
+    flight gets the same deadline for its own retries."""
+    box: dict = {}
+    token = _LEAF_DEADLINE.set(deadline)
+    try:
+        return _solve_script(task, model, max_writes, verify_model, reuse, legacy, box, shape_id=shape_id)
+    except LeafInfraFailure:
+        if "out" not in box:
+            raise
+        return box["done"]()
+    except LeafDeadline as e:
+        if "out" not in box:
+            raise
+        out = box["out"]
+        out["deadline_expired"] = True
+        out["errors"].append(f"leaf {e}; abstaining")
+        if not out["verified"]:
+            out["answer"] = None
+        return box["done"]()
+    except BaseException as e:
+        if "out" in box:
+            out = box["out"]
+            _attach_leaf_usage(e, out)
+            spec_run = out.get("spec") if isinstance(out.get("spec"), dict) else {}
+            if (not out.get("shots") and not out.get("last_run") and not out.get("requests_all")
+                    and not spec_run.get("run") and not out.get("automap") and not out.get("automap_started")
+                    and not out.get("browser_dispatch_started")):
+                e.atlas_not_dispatched = True
+                e.atlas_infra_kind = "model_call_before_dispatch"
+        raise
+    finally:
+        _LEAF_DEADLINE.reset(token)
+
+
+def _solve_script(task: dict, model: str, max_writes: int, verify_model: str | None, reuse: bool, legacy: bool,
+                  box: dict, shape_id: str | None = None) -> dict:
     t0 = time.perf_counter()
     spec = contract.StepSpec.from_task(task)
+    max_external_operations = contract.max_external_operations_from(spec)
+    forced_params = contract.forced_params_from(spec)
+    exact_contract_key = contract.output_contract_key(spec)
+    exact_contract_kwargs = {"contract_key": exact_contract_key} if exact_contract_key else {}
+    shape_contract = {
+        "task_kind": spec.task_kind,
+        "effect_class": spec.effect_class,
+        "start_url": task.get("start_url") or "",
+    }
+    if spec.output_schema:
+        shape_contract["output_schema"] = spec.output_schema
+    if spec.postcondition:
+        shape_contract["postcondition"] = spec.postcondition
+    if spec.answer_format:
+        shape_contract["answer_format"] = spec.answer_format
     is_mutating = spec.effect_class != "read_only" or spec.task_kind == "mutate"
     side_effect_step = is_mutating
     stateful_step = bool(spec.session_id) or side_effect_step
@@ -2247,42 +3778,213 @@ def solve_script(task: dict, model: str, max_writes: int = 3, verify_model: str 
         timing[phase] = round(timing.get(phase, 0.0) + time.perf_counter() - since, 3)
 
     def spend(r, phase):
-        out["llm_calls"] += 1
+        attempts = r.get("attempts", 1)
+        if isinstance(attempts, bool) or not isinstance(attempts, (int, float)) or attempts < 1:
+            attempts = 1
+        out["llm_calls"] += int(attempts)
         out["usd"] += r["usd"]
+        try:
+            held = float(r.get("usd_reserved") or 0.0)
+        except (TypeError, ValueError):
+            held = 0.0
+        if held > 0:
+            out["usd_held"] = round(out.get("usd_held", 0.0) + held, 6)
         out["llm_s"] += r["latency_s"]
         timing[phase] = round(timing.get(phase, 0.0) + r["latency_s"], 3)
 
     pending_runs: list[Future] = []  # speculative browser runs; any other run waits for them (one browser at a time)
     mutation_executed = [False]
     script_calls_all: list[str] = []  # Playwright calls outside the read-only allowlist, across every attempt
+    # Request and redirect evidence across every attempt, so a write sent by an attempt that was later repaired
+    # still reaches the receipt.  Bounded; overflow marks the audit incomplete instead of dropping entries silently.
+    requests_all: list = []
+    redirects_all: list[str] = []
+    request_audit_cap = contract.MAX_REQUEST_EVIDENCE
+    infra_failure: list[dict] = []
+
+    def note_infra_failure(res: dict) -> None:
+        if not isinstance(res, dict) or not res.get("infra_error"):
+            return
+        if not infra_failure:
+            infra_failure.append(res)
+        kind = str(res.get("infra_kind") or "unknown")
+        out["infra_error"] = True
+        out["infra_kind"] = kind
+        if res.get("not_dispatched") and isinstance(res.get("requests"), list) and not res.get("requests"):
+            out["not_dispatched"] = True
+        try:
+            restarts = int(res.get("infra_restarts") or 0)
+        except (TypeError, ValueError):
+            restarts = 0
+        out["infra_restarts"] = max(int(out.get("infra_restarts") or 0), restarts)
+
+    def terminalize_infra_failure() -> None:
+        if not infra_failure:
+            return
+        res = infra_failure[0]
+        note_infra_failure(res)
+        kind = str(out.get("infra_kind") or "unknown")
+        detail = str(res.get("error") or "browser/worker infrastructure failure")
+        msg = f"infrastructure failure ({kind}): {detail}"
+        out.update(answer=None, ok_run=False, verified=False, reuse=None)
+        if msg not in out["errors"]:
+            out["errors"].append(msg)
+
+    def note_request_audit(res: dict, log_lost: bool = False) -> None:
+        # runtime.py attaches every internal worker attempt when a crash/retry happened. Audit those attempts,
+        # not just the final result: a crashed POST followed by a clean GET must still be visible in the receipt.
+        raw_attempts = res.get("attempts")
+        attempts = [a for a in raw_attempts if isinstance(a, dict)] if isinstance(raw_attempts, (list, tuple)) else []
+        units = attempts or [res]
+        truncated = log_lost
+        if not attempts:
+            log = res.get("requests")
+            truncated = (truncated or not isinstance(log, (list, tuple)) or bool(res.get("requests_lost"))
+                         or bool(res.get("requests_truncated")) or bool(res.get("request_audit_incomplete")))
+        for unit in units:
+            log = unit.get("requests")
+            # An attempt with no request list (worker timeout or kill, crash, lost reply) may have navigated or
+            # written before it died. Its unknown log makes the audit incomplete even after a successful retry.
+            not_dispatched = bool(unit.get("not_dispatched")) and isinstance(log, (list, tuple)) and not log
+            if (not not_dispatched and (not isinstance(log, (list, tuple)) or bool(unit.get("requests_lost"))
+                    or bool(unit.get("requests_truncated")) or bool(unit.get("request_audit_incomplete")))):
+                truncated = True
+            for req in log if isinstance(log, (list, tuple)) else ():
+                if len(requests_all) >= request_audit_cap:
+                    truncated = True
+                    break
+                requests_all.append(req)
+        chains = [unit.get("redirect_chain") for unit in units] if attempts else [res.get("redirect_chain")]
+        for chain in chains:
+            for hop in chain if isinstance(chain, (list, tuple)) else ():
+                if len(redirects_all) >= request_audit_cap:
+                    truncated = True
+                    break
+                redirects_all.append(hop)
+        out["requests_all"] = list(requests_all)
+        if attempts:
+            prior = out.get("run_attempts") if isinstance(out.get("run_attempts"), list) else []
+            out["run_attempts"] = prior + [dict(a) for a in attempts]
+        if redirects_all:
+            out["redirect_chain"] = list(redirects_all)
+        if truncated:
+            out["requests_truncated"] = True
+
+    def attempt_audit_problem(res: dict) -> str | None:
+        """Fail-closed redispatch audit for just this attempt (never a cumulative retry log).
+
+        A failed attempt that already reached the site with a non-GET write must not be repaired or replayed:
+        the repair itself can repeat the irreversible operation. An incomplete audit is treated the same way.
+        """
+        if not isinstance(res, dict):
+            return contract.REQUEST_AUDIT_TRUNCATED
+        raw_attempts = res.get("attempts")
+        units = ([a for a in raw_attempts if isinstance(a, dict)]
+                 if isinstance(raw_attempts, (list, tuple)) and raw_attempts else [res])
+        for unit in units:
+            log = unit.get("requests")
+            if (not isinstance(log, (list, tuple)) or unit.get("requests_lost") or unit.get("requests_truncated")
+                    or unit.get("request_audit_incomplete")):
+                return contract.REQUEST_AUDIT_TRUNCATED
+            for req in log:
+                parts = contract._raw_request_parts(req)
+                if parts is None:
+                    continue
+                method, url, nav = parts
+                if (method in contract._READ_METHODS or contract.request_is_telemetry(req)
+                        or contract.request_is_form_navigation(req)):
+                    continue
+                kind = str(req.get("kind") or "") if isinstance(req, dict) else ""
+                if kind == "http_write" or contract._same_site_url(url, res.get("final_url") or start):
+                    return "write observed in failed attempt; refusing to repair or redispatch"
+            # DOM/storage mutations are receipt evidence, but the redispatch stop is specifically for
+            # observed network writes (or an incomplete audit that cannot exclude them).
+        return None
+
+    def stop_for_attempt_audit(res: dict) -> bool:
+        problem = attempt_audit_problem(res)
+        if not problem:
+            return False
+        if problem.startswith("write observed"):
+            out["write_observed"] = True
+        if problem not in out["errors"]:
+            out["errors"].append(problem)
+        out["audit_hard_stop"] = problem
+        return True
+
+    def settle_pending(keep: Future | None = None) -> None:
+        """Wait for speculative runs nobody will use (one browser at a time). A run that started still touched the
+        site, so its request log joins the audit, or marks it incomplete; one cancelled before it started never ran."""
+        for f in pending_runs:
+            if f is keep or f.cancel():
+                continue
+            try:
+                spec_res = f.result()
+            except Exception:  # noqa: BLE001 - the discarded run's log is unknown
+                note_request_audit({}, log_lost=True)
+            else:
+                if isinstance(spec_res, dict):
+                    note_request_audit(spec_res)
+                    note_infra_failure(spec_res)
+                else:
+                    note_request_audit({})
+        pending_runs.clear()
 
     def run(path, params=None, fut=None):
+        if fut is None:
+            _check_deadline("a script run")  # a speculative run already started; waiting for it starts nothing
         t = time.perf_counter()
-        for f in pending_runs:
-            if f is not fut:
-                with contextlib.suppress(Exception):
-                    f.result()
-        pending_runs.clear()
-        if mutation_no_retry:
-            mutation_executed[0] = True
+        settle_pending(keep=fut)
+        if infra_failure:
+            raise LeafInfraFailure(infra_failure[0])
+        repeat_blocked = False
+        if is_mutating and fut is None:
+            # Admission is the last statement before browser execution: whatever happens after it (grounding,
+            # verifier, schema validation or repair), this solve never executes a second mutating script.
+            if mutation_executed[0]:
+                repeat_blocked = True
+            else:
+                mutation_executed[0] = True
         try:
-            if fut:
+            if not repeat_blocked:
+                out["browser_dispatch_started"] = True  # before any worker/executor handoff; never pre-dispatch
+            if repeat_blocked:
+                res = {"answer": None, "error": "MUTATION_REPEAT_BLOCKED: mutating step already executed a script",
+                       "final_url": start or "", "final_text": "", "full_text": "", "final_links": [],
+                       "requests": [], "evidence": [], "downloads": [], "run_s": 0.0,
+                       "mutation_repeat_blocked": True}
+            elif fut:
                 res = fut.result()
             elif spec.session_id or spec.effect_class != "read_only" or commit_approved:
                 res = execute(Path(path), key=site, params=params, session_id=spec.session_id,
-                              effect_class=spec.effect_class, commit_approved=commit_approved)
+                              effect_class=spec.effect_class, commit_approved=commit_approved,
+                              max_external_operations=max_external_operations)
+            elif max_external_operations is not None:
+                # The browser's write guard recognises benign POST search forms only on a declared read_only
+                # step, so the allowance must travel with its effect class (never an unset/unknown one).
+                res = execute(Path(path), key=site, params=params, effect_class=spec.effect_class,
+                              max_external_operations=max_external_operations)
             else:  # keep legacy execute(path, key=..., params=...) test doubles fully compatible
                 res = execute(Path(path), key=site, params=params)
         except Exception as e:
-            if not mutation_no_retry:
+            if not is_mutating:
+                note_request_audit({}, log_lost=True)
                 raise
             res = {"answer": None, "error": f"{type(e).__name__}: {e}", "final_url": start or "",
                    "final_text": "", "full_text": "", "final_links": [], "requests": [], "evidence": [],
                    "downloads": [], "run_s": 0.0}
+            note_request_audit(res, log_lost=True)  # the crashed run's request log is unknown
+        else:
+            note_request_audit(res)
+        note_infra_failure(res)
+        if infra_failure:
+            out["last_run"] = res
+            raise LeafInfraFailure(res)
         for call in res.get("script_calls") or []:  # every attempt's actions, not only the last attempt's
             if call not in script_calls_all:
                 script_calls_all.append(call)
         res["script_calls_all"] = list(script_calls_all)
+        res["_raw_answer"] = res.get("answer")
         res["answer"] = clean_answer(res.get("answer"))
         tick("exec", t)  # for a speculative run: only the time still spent waiting for it
         timing["browser_run"] = round(timing.get("browser_run", 0.0) + (res.get("run_s") or 0.0), 3)
@@ -2290,6 +3992,8 @@ def solve_script(task: dict, model: str, max_writes: int = 3, verify_model: str 
         return res
 
     def done():
+        settle_pending()  # a speculative run still in flight is part of this step's audit
+        terminalize_infra_failure()
         if not out["verified"] and out.get("last_run"):
             # Abstain: an unverified answer is never returned (the caller falls back), and graders see no answer.
             out["last_run"] = {**out["last_run"], "unverified_answer": out["last_run"].get("answer"), "answer": None,
@@ -2305,6 +4009,7 @@ def solve_script(task: dict, model: str, max_writes: int = 3, verify_model: str 
                                                        and not k.endswith("_bg")), 3)
         return out
 
+    box.update(out=out, done=done)
     policy_err = contract.check_policy(spec)
     if policy_err is not None:
         out["blocked_policy"] = True
@@ -2313,7 +4018,28 @@ def solve_script(task: dict, model: str, max_writes: int = 3, verify_model: str 
 
     _RAW_UNSET = object()
 
+    def audit_refusal() -> str | None:
+        """Finalize the step's request audit (speculative runs included) BEFORE anything is saved, indexed or
+        credited. An incomplete audit makes the step's network side effects unverifiable, so it is never
+        persisted as a verified script, shape, binding or compiled replay."""
+        settle_pending()
+        if (out.get("requests_truncated") or contract._request_evidence(out)[1]
+                or contract._redirect_chain_evidence(out)[1]):
+            return contract.REQUEST_AUDIT_TRUNCATED
+        return None
+
+    def refuse_unaudited(why: str) -> None:
+        out.update(answer=None, ok_run=False, verified=False, reuse=None)
+        out["requests_truncated"] = True
+        msg = f"not accepted or saved: {why}"
+        if msg not in out["errors"]:
+            out["errors"].append(msg)
+
     def accept(res, how, entry=None, params=None, finalize=True, index=True, raw_answer=_RAW_UNSET):
+        gate_why = audit_refusal()
+        if gate_why:
+            refuse_unaudited(gate_why)
+            return done() if finalize else out
         t = time.perf_counter()
         out.update(answer=res["answer"], ok_run=True, verified=True, reuse=how)
         if res.get("drift"):
@@ -2338,18 +4064,27 @@ def solve_script(task: dict, model: str, max_writes: int = 3, verify_model: str 
                     elif "fix" in parent_sig:
                         base_sig["fix"] = parent_sig["fix"]
                     if base_sig.get("records"):
-                        for bound_k in ("min_count", "max_count"):
-                            if bound_k in parent_sig:
-                                base_sig[bound_k] = parent_sig[bound_k]
+                        # Donor count bounds belong to the donor's exact task, not to a new target. This task's
+                        # exact row carries only ITS schema bounds (or no count bounds when it declares none).
+                        schema = spec.output_schema or {}
+                        for bound_k, schema_k in (("min_count", "min_items"), ("max_count", "max_items")):
+                            value = schema.get(schema_k)
+                            if isinstance(value, int) and not isinstance(value, bool):
+                                base_sig[bound_k] = value
+                            else:
+                                base_sig.pop(bound_k, None)
                     if parent_sig.get("requires_evidence"):
                         base_sig["requires_evidence"] = True
                     if parent_sig.get("computation_op"):
                         base_sig["computation_op"] = parent_sig["computation_op"]
+                    if parent_sig.get("exact_json_required"):
+                        base_sig["exact_json_required"] = True
                 else:
                     base_sig = dict(parent_sig)
                 accepted_sig = answer_contract_sig(base_sig, res)
                 accepted_sig["_start_url"] = start or ""
-                indexed = store.index_task(site, task["task"], entry["key"], params or {}, accepted_sig, **expected)
+                indexed = store.index_task(site, task["task"], entry["key"], params or {}, accepted_sig, **expected,
+                                        **exact_contract_kwargs)
                 if indexed is False:
                     out["errors"].append("not indexed: the shape changed while this task was being solved")
         tick("store", t)
@@ -2362,12 +4097,15 @@ def solve_script(task: dict, model: str, max_writes: int = 3, verify_model: str 
         """Fix 3: a refused replay gets ONE repair call whose edits may replace, insert or prepend steps
         in the saved script (a new cookie banner heals by prepending a dismissal). One call per task."""
         if (not drift.PATCH_ON() or patched[0] or not entry or not Path(entry["path"]).exists()
-                or (mutation_no_retry and mutation_executed[0])):
+                or (is_mutating and mutation_executed[0])):
             return None
         patched[0] = True
         got = patch_repair(task, site, m, entry, params, res, why, model, verify_model, spend,
-                           run_fn=lambda p, pa: run(p, pa), errors=out["errors"], shared=shared, spec=spec)
+                           run_fn=lambda p, pa: run(p, pa), errors=out["errors"], shared=shared, spec=spec,
+                           audit_gate=audit_refusal, attempt_stop=stop_for_attempt_audit)
         if not got:
+            if out.get("audit_hard_stop"):
+                return done()
             return None
         path, res2 = got
         out["scripts"].append(str(path))
@@ -2425,21 +4163,34 @@ def solve_script(task: dict, model: str, max_writes: int = 3, verify_model: str 
         res = run(path, params)
         out["scripts"].append(path)
         raw = res.get("answer")
-        why = reuse_check(res, site, m, entry, exact=(mode == "host"), verifier_next=True, spec=spec)
+        why = ((shape_target_refusal(task["task"], res, entry, params, start_url=start)
+                if mode != "host" else None)
+               or reuse_check(res, site, m, entry, exact=(mode == "host"), verifier_next=True, spec=spec))
         if why is None:
             vj = _verify(task, res, verify_model or model, spend, out, f"intent {mode}")
             bad = None
             if vj.get("verdict") == "pass":
-                apply_quote(res, vj)
-                bad = verified_sig_check(entry, res["answer"], exact=(mode == "host"))
+                bad = apply_quote(res, vj, schema=(spec.output_schema if spec is not None else None)) or verified_sig_check(
+                    entry, res["answer"], exact=(mode == "host"))
             if vj.get("verdict") == "pass" and bad is None:
+                gate_why = audit_refusal()
+                if gate_why:
+                    refuse_unaudited(gate_why)
+                    return done()
                 if mode == "host":  # retargeted + verified: save it under the new host, alive across re-maps
                     sig = answer_contract_sig({**answer_sig(res["answer"]), "fix": answer_fix(raw, res["answer"])}, res)
+                    sig["_final_url"] = res.get("final_url") or ""
+                    sig["_url_slot_map"] = ((entry.get("answer_sig") or {}).get("_url_slot_map")
+                                            or infer_url_slot_map(new_code, entry.get("slots") or params, sig["_final_url"]))
+                    reason = url_slot_map_reason(new_code, entry.get("slots") or params, sig["_final_url"],
+                                                 sig["_url_slot_map"])
+                    if reason:
+                        sig["slot_map_reason"] = reason
                     tmpl = final_template(m, res.get("final_url"))
                     k = store.save_shape(site, entry["shape"], tmpl, params, path, sig, task["task"],
                                          entry.get("fixed"), fingerprint=sorted(sk) if sk else None,
                                          live_verified=not m,
-                                         expected_map_version=(m or {}).get("version"))
+                                         expected_map_version=(m or {}).get("version"), step_contract=shape_contract)
                     if k is None:
                         out["errors"].append("shape not saved: the map changed while this task was being solved")
                         entry = None
@@ -2454,6 +4205,9 @@ def solve_script(task: dict, model: str, max_writes: int = 3, verify_model: str 
             why = bad or f"verifier: {vj.get('reason', 'fail')}. Next: {vj.get('next', '')}"
         store.shape_used(site, entry["key"], False)
         out["errors"].append(f"intent {entry['key']} refused: {why}")
+        if stop_for_attempt_audit(res):
+            out["errors"].append("refusing repair or redispatch after unsafe/incomplete intent attempt audit")
+            return done()
         if mutation_no_retry:
             out["errors"].append("mutating step already executed in the browser; refusing replay repair or retry")
             return done()
@@ -2461,7 +4215,7 @@ def solve_script(task: dict, model: str, max_writes: int = 3, verify_model: str 
 
     if not m:
         from . import automap
-        if reuse and not skip_reuse and automap.ON() and auth.split(site)[1] == auth.ANON:
+        if reuse and not skip_reuse and not shape_id and automap.ON() and auth.split(site)[1] == auth.ANON:
             got = try_intent("host")  # a moved domain may already have this task's script on the old host
             if got is not None:
                 return got
@@ -2473,6 +4227,7 @@ def solve_script(task: dict, model: str, max_writes: int = 3, verify_model: str 
                 return done()
         else:
             t = time.perf_counter()
+            out["automap_started"] = True  # if the map call escapes, browser dispatch is ambiguous
             m, info = automap.ensure_map(site, start)
             tick("automap", t)
             out["automap"] = info
@@ -2505,7 +4260,7 @@ def solve_script(task: dict, model: str, max_writes: int = 3, verify_model: str 
         return ctx_box[0]
 
     def write_call(extra: str = "", tag: str = ""):
-        return llm.call(model, WRITER, write_ctx() + extra, max_out=3000, tag=f"script:{task.get('id', '')}{tag}")
+        return _llm(model, WRITER, write_ctx() + extra, what="write", max_out=3000, tag=f"script:{task.get('id', '')}{tag}")
 
     feedback = ""
     spec_write: Future | None = None
@@ -2513,8 +4268,15 @@ def solve_script(task: dict, model: str, max_writes: int = 3, verify_model: str 
         reuse = False
     if reuse and (m or mapless_live):
         t = time.perf_counter()
-        ix = store.indexed_task(site, task["task"])
+        ix = store.indexed_task(site, task["task"], **exact_contract_kwargs)
         tick("reuse_lookup", t)
+        if ix and shape_id:
+            # A forced shape constrains exact reuse BEFORE the browser or HTTP lookup: the hit must be that shape,
+            # bound to its current code, with params covering its slots (contract key and start URL below).
+            why_forced = exact_forced_shape_mismatch(ix, shape_id, forced_params)
+            if why_forced:
+                out["errors"].append(f"exact replay skipped: {why_forced}")
+                ix = None
         if ix:
             stored_start = (ix.get("answer_sig") or {}).get("_start_url")
             if start:
@@ -2529,84 +4291,133 @@ def solve_script(task: dict, model: str, max_writes: int = 3, verify_model: str 
                         ix = None
         if ix and Path(ix["path"]).exists():  # exact repeat: stored slot values, code checks only
             always_verify = (ix["answer_sig"].get("fix") or {}).get("verify_always")
-            hres = (_http_replay(task, site, m, ix, out, tick, spec=spec)
+            hres = (_http_replay(task, site, m, ix, out, tick, spec=spec, audit=note_request_audit,
+                                 attempt_stop=stop_for_attempt_audit)
                     if HTTP_ON() and not always_verify and not stateful_step else None)
             if hres is not None:
                 return accept(hres, "exact_http", ix, ix["params"], index=False)
+            if out.get("audit_hard_stop"):
+                return done()
             res = run(ix["path"], ix["params"])
             out["scripts"].append(ix["path"])
-            why = reuse_check(res, site, m, ix, exact=True, verifier_next=bool(always_verify), spec=spec)
+            identity_why = (forced_params_refusal(res, ix, ix.get("params") or {}, forced_params, start_url=start)
+                            if shape_id and forced_params is not None else
+                            shape_target_refusal(task["task"], res, ix, ix.get("params") or {}, start_url=start))
+            why = (identity_why
+                   or reuse_check(res, site, m, ix, exact=True, verifier_next=bool(always_verify), spec=spec))
             if why is None and always_verify:
                 vj = _verify(task, res, verify_model or model, spend, out, "exact")
                 why = None if vj.get("verdict") == "pass" else f"verifier: {vj.get('reason', 'fail')}"
                 if why is None:
                     # As on a first write and a shape reuse: the verifier's verbatim quote is the answer. Without
                     # this an exact repeat returned the script's raw '1.8-metre' where the verified run gave '1.8m'.
-                    apply_quote(res, vj)
+                    schema_bad = apply_quote(res, vj, schema=(spec.output_schema if spec is not None else None))
+                    if schema_bad is not None:
+                        why = schema_bad
                 if why is None:
                     why = verified_sig_check(ix, res["answer"], exact=True)
             if why is None:
+                gate_why = audit_refusal()
+                if gate_why:
+                    refuse_unaudited(gate_why)
+                    return done()
                 if out.get("canary") is not None:  # the browser checked a compiled HTTP replay
                     agree = compiled.same_answer(out.pop("canary_answer"), res["answer"])
-                    store.compiled_used(site, task["task"], agree, expected_binding_sha=exact_binding_sha(ix))
+                    store.compiled_used(site, task["task"], agree, expected_binding_sha=exact_binding_sha(ix),
+                                        **exact_contract_kwargs)
                     out["canary"] = agree
                 elif HTTP_ON() and not always_verify and not stateful_step:
                     maybe_compile(site, task["task"], ix["path"], res, params=ix["params"],
-                                  code_sha=ix.get("shape_code_sha"), binding=compile_binding(ix))
+                                  code_sha=ix.get("shape_code_sha"), binding=compile_binding(ix), contract_key=exact_contract_key)
                 return accept(res, "exact", ix, ix["params"], index=False)
             store.shape_used(site, ix["key"], False)
             out["errors"].append(f"exact replay refused: {why}")
+            if stop_for_attempt_audit(res):
+                return done()
+            if shape_id and forced_params is not None:
+                return done()
             if mutation_no_retry:
                 out["errors"].append("mutating step already executed in the browser; refusing replay repair or retry")
                 return done()
             got = try_patch(ix, ix["params"], res, why)
             if got is not None:
                 return got
-        elif legacy and not skip_reuse and spec.task_kind == "extract_value" and not spec.postcondition:
+        elif (legacy and not shape_id and not exact_contract_key and not skip_reuse
+              and spec.task_kind == "extract_value" and not spec.postcondition):
             hit = store.verified_script(site, task["task"])
             if hit and Path(hit).exists():
                 res = run(hit)
                 out["scripts"].append(hit)
                 why = grounding(res, site, spec=spec)
                 if why is None:
+                    gate_why = audit_refusal()
+                    if gate_why:
+                        refuse_unaudited(gate_why)
+                        return done()
                     out.update(shots=1, reused=hit, answer=res["answer"], ok_run=True, verified=True, reuse="legacy")
                     return done()
                 out["errors"].append(f"cached script failed: {why}")
+                if stop_for_attempt_audit(res):
+                    out["errors"].append("refusing redispatch after unsafe/incomplete legacy replay audit")
+                    return done()
         t = time.perf_counter()
         shapes = [s for s in store.shapes_for(site) if Path(s["path"]).exists()]
+        if shape_id:
+            shapes = [s for s in shapes if s.get("key") == shape_id]
+            out["forced_shape"] = shape_id
         tick("reuse_lookup", t)
         out["shapes_seen"] = len(shapes)
+        if shape_id and forced_params is not None and not shapes:
+            out["errors"].append(f"forced shape {shape_id!r} is unavailable; refusing unforced writer fallback")
+            return done()
         if shapes:
             t = time.perf_counter()
-            hit, params = template_fill(task["task"], shapes)  # same wording, other values: no model call
-            tick("template_match", t)
-            why, by = "same wording as the shape's example task", "template"
             spec_run = None
-            if not hit:
-                got = try_intent("site", shapes)  # reworded task, same slot values: no model call either
-                if got is not None:
-                    return got
-                pre = PREMATCHED.pop((site, fold(task["task"])), None) if MATCH_BATCH_ON() else None
-                if pre and (not pre["key"] or any(s["key"] == pre["key"] for s in shapes)):
-                    hit = next((s for s in shapes if s["key"] == pre["key"]), None)
-                    params, why, by = pre["params"], pre["reason"], "batch"
-                    out["usd"] += pre["usd"]  # this task's share of its site's batch match call
-                    out["llm_calls"] += round(1 / pre["n"], 3)
-                else:
-                    if SPEC_ON() and not stateful_step:  # overlap: start browser work (or the write) while the match call runs
-                        g, gp = spec_guess(task["task"], shapes)
-                        if g:
-                            gp = {**g.get("fixed", {}), **gp}
-                            f = _pool().submit(execute, Path(g["path"]), key=site, params=gp)
-                            pending_runs.append(f)
-                            spec_run = (g["key"], gp, f)
-                            out["spec"] = {"run": g["key"]}
-                        elif SPEC_WRITE_ON():
-                            write_ctx()
-                            spec_write = _pool().submit(write_call, "", ":spec")
-                            out["spec"] = {"write": True}
-                    hit, params, why = _match(task, shapes, model, spend)
-                    by = "model"
+            forced_binding_error = None
+            if shape_id and forced_params is not None:
+                hit = shapes[0]
+                params, forced_binding_error = forced_slot_params(hit, forced_params)
+                why, by = "forced call_action params", "forced"
+                tick("template_match", t)
+                if forced_binding_error:
+                    out["match"] = {"key": hit["key"], "params": forced_params, "reason": forced_binding_error,
+                                    "by": "forced"}
+                    out["errors"].append(forced_binding_error)
+                    return done()
+            else:
+                hit, params = template_fill(task["task"], shapes)  # same wording, other values: no model call
+                tick("template_match", t)
+                why, by = "same wording as the shape's example task", "template"
+                if not hit:
+                    got = try_intent("site", shapes)  # reworded task, same slot values: no model call either
+                    if got is not None:
+                        return got
+                    pre = PREMATCHED.pop((site, fold(task["task"])), None) if MATCH_BATCH_ON() else None
+                    if pre and (not pre["key"] or any(s["key"] == pre["key"] for s in shapes)):
+                        hit = next((s for s in shapes if s["key"] == pre["key"]), None)
+                        params, why, by = pre["params"], pre["reason"], "batch"
+                        out["usd"] += pre["usd"]  # this task's share of its site's batch match call
+                        out["llm_calls"] += round(1 / pre["n"], 3)
+                    else:
+                        if SPEC_ON() and not stateful_step:  # overlap browser work (or the write) with the match call
+                            g, gp = spec_guess(task["task"], shapes)
+                            if g:
+                                gp = {**g.get("fixed", {}), **gp}
+                                run_kw = {"key": site, "params": gp}
+                                if max_external_operations is not None:
+                                    run_kw["max_external_operations"] = max_external_operations
+                                    run_kw["effect_class"] = spec.effect_class
+                                out["browser_dispatch_started"] = True  # marked before the executor receives it
+                                f = _pool().submit(execute, Path(g["path"]), **run_kw)
+                                pending_runs.append(f)
+                                spec_run = (g["key"], gp, f)
+                                out["spec"] = {"run": g["key"]}
+                            elif SPEC_WRITE_ON():
+                                write_ctx()
+                                spec_write = _pool().submit(write_call, "", ":spec")
+                                out["spec"] = {"write": True}
+                        hit, params, why = _match(task, shapes, model, spend)
+                        by = "model"
             out["match"] = {"key": hit and hit["key"], "params": params, "reason": why, "by": by}
             if hit:
                 params = {**hit.get("fixed", {}), **params}
@@ -2618,13 +4429,17 @@ def solve_script(task: dict, model: str, max_writes: int = 3, verify_model: str 
                 res = run(hit["path"], params, use)
                 out["scripts"].append(hit["path"])
                 raw = dict(res["answer"]) if isinstance(res.get("answer"), dict) else res.get("answer")
-                why = reuse_check(res, site, m, hit, exact=False, verifier_next=True, spec=spec)
+                identity_why = (forced_params_refusal(res, hit, params, forced_params, start_url=start)
+                                if shape_id and forced_params is not None else
+                                shape_target_refusal(task["task"], res, hit, params, start_url=start))
+                why = identity_why or reuse_check(
+                    res, site, m, hit, exact=False, verifier_next=True, spec=spec)
                 if why is None:  # this slot value was never verified: the verifier checks this run
                     vj = _verify(task, res, verify_model or model, spend, out, "shape")
                     bad = None
                     if vj.get("verdict") == "pass":
-                        apply_quote(res, vj)
-                        bad = verified_sig_check(hit, res["answer"], exact=False)
+                        bad = apply_quote(res, vj, schema=(spec.output_schema if spec is not None else None)) or verified_sig_check(
+                            hit, res["answer"], exact=False)
                     if vj.get("verdict") == "pass" and bad is None:
                         if spec_write is not None:
                             out["spec"]["write_used"] = False
@@ -2633,6 +4448,10 @@ def solve_script(task: dict, model: str, max_writes: int = 3, verify_model: str 
                     why = bad or f"verifier: {vj.get('reason', 'fail')}. Next: {vj.get('next', '')}"
                 store.shape_used(site, hit["key"], False)
                 out["errors"].append(f"shape {hit['key']} refused: {why}")
+                if stop_for_attempt_audit(res):
+                    return done()
+                if shape_id and forced_params is not None:
+                    return done()
                 if mutation_no_retry:
                     out["errors"].append("mutating step already executed in the browser; refusing replay repair or retry")
                     return done()
@@ -2656,7 +4475,7 @@ def solve_script(task: dict, model: str, max_writes: int = 3, verify_model: str 
             if off:
                 raise GuardError(f"URL(s) not on {site}: {off[:3]} (check the host spelling; stay on the site)")
             params, fixed = check_params(code, j.get("params"), task["task"])
-            hard = [] if skip_reuse else slot_literals(code, params, start_url=start)
+            hard = [] if skip_reuse else slot_literals(code, params, start_url=start, schema=spec.output_schema)
             if hard and not hard_warned[0]:
                 hard_warned[0] = True
                 raise GuardError(f"the code hard-codes slot words as literals {hard[:4]}; read every task-specific "
@@ -2680,9 +4499,10 @@ def solve_script(task: dict, model: str, max_writes: int = 3, verify_model: str 
                 out["needs_sign_in"] = True
             out["errors"].append("mutating step ended on a terminal signal; refusing retry")
             return "stop", ""
-        if mutation_no_retry and why is not None:
+        if is_mutating and mutation_executed[0] and why is not None:
             out["errors"].append(f"shot {shot}: {why}")
-            out["errors"].append("mutating step already executed in the browser; refusing retry (allow_mutation_retry=False)")
+            suffix = " (allow_mutation_retry=False)" if not spec.allow_mutation_retry else ""
+            out["errors"].append(f"mutating step already executed in the browser; refusing retry{suffix}")
             return "stop", ""
         if "SIGN_IN_REQUIRED" in str(res.get("error") or ""):
             out["errors"].append(f"shot {shot}: needs a signed-in state; map and run with auth_state (no repair)")
@@ -2694,59 +4514,85 @@ def solve_script(task: dict, model: str, max_writes: int = 3, verify_model: str 
                 out["errors"].append(f"shot {shot}: {why}; site check: {ext} (no repair)")
                 out["external"] = ext
                 return "stop", ""
+        if why is not None and stop_for_attempt_audit(res):
+            out["errors"].append(f"shot {shot}: {why}; refusing repair after unsafe/incomplete attempt audit")
+            return "stop", ""
         if why is None:
             script_answer = dict(res["answer"]) if isinstance(res["answer"], dict) else res["answer"]
             vj = _verify(task, res, verify_model or model, spend, out, f"shot {shot}")
             if vj.get("verdict") == "pass":
                 # The verifier's quote is the answer when it is verbatim on the page (tighter than what the script
                 # returned); otherwise keep the script's grounded answer.
-                apply_quote(res, vj)
-                if skip_reuse:
-                    return "accept", accept(res, None, None, {**fixed, **params}, finalize=finalize, index=False)
-                t = time.perf_counter()
-                shape = fix_shape(" ".join(str(j.get("shape") or task["task"]).split()), fixed)[:240]
-                sig = answer_contract_sig({**answer_sig(res["answer"]), "fix": answer_fix(script_answer, res["answer"])}, res)
-                schema = spec.output_schema or {}
-                if spec.task_kind == "extract_records" and sig.get("records"):
-                    if isinstance(schema.get("min_items"), int) and not isinstance(schema.get("min_items"), bool):
-                        sig["min_count"] = schema["min_items"]
-                    if isinstance(schema.get("max_items"), int) and not isinstance(schema.get("max_items"), bool):
-                        sig["max_count"] = schema["max_items"]
-                tmpl = final_template(m, res.get("final_url"))
-                existing = {
-                    s["key"]: s for s in (store.shapes_for(site) or [])
-                    if isinstance(s, dict) and s.get("key")
-                }
-                task_norm = " ".join(task["task"].lower().split())
-                base_shape = shape
-                attempt_n = 0
-                while True:
-                    prev = existing.get(store.shape_key(shape, tmpl, params))
-                    if not prev or " ".join(str(prev.get("example_task") or "").lower().split()) == task_norm:
-                        break
-                    attempt_n += 1
-                    salt = task_norm if attempt_n == 1 else f"{task_norm}#{attempt_n}"
-                    tag = hashlib.sha1(salt.encode("utf-8")).hexdigest()[:10]
-                    shape = f"{base_shape[:224]} [{tag}]"
-                fp = drift.entry_fingerprint(code, start)  # entry page skeleton, for later preflight
-                k = store.save_shape(site, shape, tmpl, params, str(path), sig, task["task"], fixed,
-                                     fingerprint=fp, live_verified=not m,
-                                     expected_map_version=(m or {}).get("version"))
-                tick("store", t)
-                out["shape_template"] = tmpl
-                entry = None
-                if k is None:
-                    out["errors"].append("shape not saved: the map changed while this task was being solved")
-                else:
-                    entry = {"key": k, "shape": shape, "answer_sig": sig, "shape_code_sha": _file_sha(path),
-                             "shape_map_version": (m or {}).get("version")}
-                return "accept", accept(res, None, entry, {**fixed, **params}, finalize=finalize)
+                schema_bad = apply_quote(res, vj, schema=(spec.output_schema if spec is not None else None))
+                if schema_bad is not None:
+                    vj = {**vj, "verdict": "fail", "reason": schema_bad}
+                if vj.get("verdict") == "pass":
+                    gate_why = audit_refusal()
+                    if gate_why:  # before save_shape: an unaudited write is never stored as a verified shape
+                        refuse_unaudited(gate_why)
+                        return "stop", ""
+                    if skip_reuse:
+                        return "accept", accept(res, None, None, {**fixed, **params}, finalize=finalize, index=False)
+                    t = time.perf_counter()
+                    shape = fix_shape(" ".join(str(j.get("shape") or task["task"]).split()), fixed)[:240]
+                    sig = answer_contract_sig({**answer_sig(res["answer"]), "fix": answer_fix(script_answer, res["answer"])}, res)
+                    sig["_final_url"] = res.get("final_url") or ""
+                    sig["_url_slot_map"] = infer_url_slot_map(code, params, sig["_final_url"])
+                    reason = url_slot_map_reason(code, params, sig["_final_url"], sig["_url_slot_map"])
+                    if reason:
+                        sig["slot_map_reason"] = reason
+                    schema = spec.output_schema or {}
+                    if spec.task_kind == "extract_records" and sig.get("records"):
+                        if isinstance(schema.get("min_items"), int) and not isinstance(schema.get("min_items"), bool):
+                            sig["min_count"] = schema["min_items"]
+                        if isinstance(schema.get("max_items"), int) and not isinstance(schema.get("max_items"), bool):
+                            sig["max_count"] = schema["max_items"]
+                    tmpl = final_template(m, res.get("final_url"))
+                    existing = {
+                        s["key"]: s for s in (store.shapes_for(site) or [])
+                        if isinstance(s, dict) and s.get("key")
+                    }
+                    task_norm = " ".join(task["task"].lower().split())
+                    base_shape = shape
+                    attempt_n = 0
+                    while True:
+                        prev = existing.get(store.shape_key(shape, tmpl, params))
+                        if not prev or " ".join(str(prev.get("example_task") or "").lower().split()) == task_norm:
+                            break
+                        attempt_n += 1
+                        salt = task_norm if attempt_n == 1 else f"{task_norm}#{attempt_n}"
+                        tag = hashlib.sha1(salt.encode("utf-8")).hexdigest()[:10]
+                        shape = f"{base_shape[:224]} [{tag}]"
+                    fp = drift.entry_fingerprint(code, start)  # entry page skeleton, for later preflight
+                    k = store.save_shape(site, shape, tmpl, params, str(path), sig, task["task"], fixed,
+                                         fingerprint=fp, live_verified=not m,
+                                         expected_map_version=(m or {}).get("version"), step_contract=shape_contract)
+                    tick("store", t)
+                    out["shape_template"] = tmpl
+                    entry = None
+                    if k is None:
+                        out["errors"].append("shape not saved: the map changed while this task was being solved")
+                    else:
+                        entry = {"key": k, "shape": shape, "answer_sig": sig, "shape_code_sha": _file_sha(path),
+                                 "shape_map_version": (m or {}).get("version")}
+                    return "accept", accept(res, None, entry, {**fixed, **params}, finalize=finalize)
             why = f"verifier: {vj.get('reason', 'fail')}. Next: {vj.get('next', '')}"
-        if mutation_no_retry:
-            out["errors"].append("mutating step already executed in the browser; refusing retry (allow_mutation_retry=False)")
+        if is_mutating and mutation_executed[0]:
+            out["errors"].append(f"shot {shot}: {why}")
+            suffix = " (allow_mutation_retry=False)" if not spec.allow_mutation_retry else ""
+            out["errors"].append(f"mutating step already executed in the browser; refusing retry{suffix}")
+            return "stop", ""
+        if stop_for_attempt_audit(res):
+            out["errors"].append(f"shot {shot}: {why}; refusing repair after unsafe/incomplete attempt audit")
             return "stop", ""
         out["errors"].append(f"shot {shot}: {why}")
-        return "fail", (f"\n\nYour previous code:\n{code}\nIt did not finish the task: {why}\n"
+        contract_hint = ""
+        if "output contract mismatch" in str(why):
+            exact_keys = _exact_keys_line(spec)
+            if exact_keys:
+                where = "in every record object" if spec.task_kind == "extract_records" else "in the answer object"
+                contract_hint = f"\n{exact_keys} {where}."
+        return "fail", (f"\n\nYour previous code:\n{code}\nIt did not finish the task: {why}{contract_hint}\n"
                         f"What the script saw at the end:\n{observe_text(res, 4000)}\nWrite corrected code.")
 
     def check_fallback(res):
@@ -2775,10 +4621,8 @@ def solve_script(task: dict, model: str, max_writes: int = 3, verify_model: str 
 
         from . import escalation, look
 
-        for f in pending_runs:
-            with contextlib.suppress(Exception):
-                f.result()
-        pending_runs.clear()
+        settle_pending()
+        _check_deadline("the look fallback")  # its navigator calls the model directly
         since = time.perf_counter()
         started_at = datetime.now(timezone.utc).isoformat()
         previous_calls = out["llm_calls"]
@@ -2819,16 +4663,23 @@ def solve_script(task: dict, model: str, max_writes: int = 3, verify_model: str 
                         if vj.get("verdict") == "pass":
                             span = vj.get("answer_span")
                             refined = None
+                            schema_bad = None
                             if isinstance(candidate["answer"], dict):  # per-field quotes, each grounded
                                 refined = {**candidate}
-                                apply_quote(refined, vj)
+                                schema_bad = apply_quote(refined, vj, schema=(spec.output_schema if spec is not None else None))
                             elif isinstance(span, str):
                                 refined = {**candidate, "answer": span.strip()}
-                            if refined is not None and check_fallback(refined) is None:
+                            if refined is not None and schema_bad is None and check_fallback(refined) is None:
                                 candidate = refined
-                            out.update(answer=candidate["answer"], ok_run=True, verified=True,
-                                       last_run=candidate, fallback_answer=True)
-                            rung, outcome = 3, "fallback_answer"
+                            if locals().get("schema_bad") is None:
+                                gate_why = audit_refusal()
+                                if gate_why:
+                                    refuse_unaudited(gate_why)
+                                    why = gate_why
+                                else:
+                                    out.update(answer=candidate["answer"], ok_run=True, verified=True,
+                                               last_run=candidate, fallback_answer=True)
+                                    rung, outcome = 3, "fallback_answer"
                         else:
                             why = f"verifier: {vj.get('reason', 'fail')}"
                     if why is not None:
@@ -2911,14 +4762,17 @@ def solve_script(task: dict, model: str, max_writes: int = 3, verify_model: str 
 
 def solve_step(spec: contract.StepSpec | dict, model: str, max_writes: int = 3,
                  verify_model: str | None = None, reuse: bool = True,
-                 legacy: bool = False) -> contract.ExecutionReceipt:
+                 legacy: bool = False,
+                 deadline: float | Callable[[], float] | None = None,
+                 shape_id: str | None = None) -> contract.ExecutionReceipt:
     """Solve a Step/Skill Contract step and return its typed execution receipt.
 
     solve_script remains the plain-task API; this wrapper only normalizes the contract, forwards the
-    same task dictionary, and maps the resulting run into an ExecutionReceipt.
+    same task dictionary, and maps the resulting run into an ExecutionReceipt. ``deadline`` (absolute
+    time.monotonic()) stops new model calls and script runs once passed; the receipt is then abstained.
     """
     spec = contract.StepSpec.from_task(spec)
     task_dict = spec.to_task_dict()
     out = solve_script(task_dict, model, max_writes=max_writes, verify_model=verify_model,
-                       reuse=reuse, legacy=legacy)
+                       reuse=reuse, legacy=legacy, deadline=deadline, shape_id=shape_id)
     return contract.receipt_from_solve(spec, out, site=site_of(task_dict))

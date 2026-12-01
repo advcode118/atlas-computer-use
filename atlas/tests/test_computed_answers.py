@@ -543,8 +543,10 @@ def test_shape_reuse_persists_accepted_computation_contract(tmp_path, monkeypatc
     url = computed_server.url + "/inventory"
 
     def fake_execute(path, key=None, params=None, timeout=90):
-        return {"answer": "1", "error": None, "final_url": url, "final_text": "inventory", "run_s": 0.1,
-                "evidence": [{"label": "cheap book", "quote": "Mystery of the Vale £10.00", "value": None,
+        # Shape replay now requires target-identity evidence: this fixture page is for Fantasy, not the donor section.
+        return {"answer": "1", "error": None, "final_url": url, "final_title": "Fantasy inventory",
+                "final_text": "Fantasy inventory\ninventory", "run_s": 0.1, "requests": [],
+                "evidence": [{"label": "cheap book", "quote": "Fantasy of the Vale £10.00", "value": None,
                               "url": url, "label_verified": True}],
                 "computation": {"op": "count", "evidence_indices": [0], "computed_value": 1,
                                 "formatted": "1", "unit": "", "precision": 2}}
