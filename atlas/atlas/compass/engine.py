@@ -2033,47 +2033,55 @@ class CompassEngine:
             for _index, trace in ordered_entries:
                 if (trace.status != "ok" or trace.automatic or
                         (trace.action_type not in REPLAYABLE_ACTION_TYPES and trace.action_type != "create_action")):
+                    self._plan_save_ineligibility = "contributing_action_not_replayable"
                     return False
                 payload = self._canonical_action_payload(trace.action)
                 if payload is None:
+                    self._plan_save_ineligibility = "malformed_contributing_action"
                     return False
                 try:
                     parsed = CompassAction.from_dict(payload)
                 except (TypeError, ValueError):
+                    self._plan_save_ineligibility = "invalid_contributing_action"
                     return False
                 if parsed.type == "create_action":
-                    # The creation itself is a one-off write to the local capability store.  What is
-                    # replayable is the verified callable action it produced, called with the params
-                    # declared for that creation.  Without this conversion every create_action chain is
-                    # mechanically uncacheable even when all browser work was read-only and verified.
+                    # The creation itself is a one-off write to the local capability store. Prefer
+                    # replaying the verified callable action it produced. When no new callable binding
+                    # appeared (the read may already have been reusable, or shape extraction may not have
+                    # parameterised it), the browser work that produced this evidence was still the
+                    # validated read-only leaf itself, so cache that equivalent run_step instead.
                     rec_for_create = self.values.get(parsed.id) or {}
                     created = rec_for_create.get("action") if isinstance(rec_for_create.get("action"), dict) else {}
                     created_action_id = str(created.get("action_id") or "")
-                    if not created_action_id:
-                        self._plan_save_ineligibility = "create_action_not_callable"
-                        return False
-                    converted = {
-                        "type": "call_action",
-                        "id": parsed.id,
-                        "action_id": created_action_id,
-                        "params": copy.deepcopy(parsed.params or self._create_action_params.get(parsed.id) or {}),
-                        "task_kind": "extract_value",
-                        "effect_class": "read_only",
-                    }
-                    created_sig = created.get("signature") if isinstance(created.get("signature"), dict) else {}
-                    if isinstance(created_sig.get("param_aliases"), dict) and created_sig.get("param_aliases"):
-                        converted["param_aliases"] = copy.deepcopy(created_sig["param_aliases"])
-                        converted["fixed_params"] = copy.deepcopy(created_sig.get("fixed_params") or {})
-                    if parsed.auth_state:
-                        # The auth-qualified action_id alone is not enough: call_action validates that
-                        # its explicit auth_state agrees with that key before execution.
-                        converted["auth_state"] = parsed.auth_state
-                    if payload.get("depends_on"):
-                        converted["depends_on"] = list(payload.get("depends_on") or [])
+                    if created_action_id:
+                        converted = {
+                            "type": "call_action",
+                            "id": parsed.id,
+                            "action_id": created_action_id,
+                            "params": copy.deepcopy(parsed.params or self._create_action_params.get(parsed.id) or {}),
+                            "task_kind": "extract_value",
+                            "effect_class": "read_only",
+                        }
+                        created_sig = created.get("signature") if isinstance(created.get("signature"), dict) else {}
+                        if isinstance(created_sig.get("param_aliases"), dict) and created_sig.get("param_aliases"):
+                            converted["param_aliases"] = copy.deepcopy(created_sig["param_aliases"])
+                            converted["fixed_params"] = copy.deepcopy(created_sig.get("fixed_params") or {})
+                        if parsed.auth_state:
+                            # The auth-qualified action_id alone is not enough: call_action validates that
+                            # its explicit auth_state agrees with that key before execution.
+                            converted["auth_state"] = parsed.auth_state
+                        if payload.get("depends_on"):
+                            converted["depends_on"] = list(payload.get("depends_on") or [])
+                    else:
+                        converted = copy.deepcopy(payload)
+                        converted["type"] = "run_step"
+                        converted.pop("params", None)
+                        converted.pop("action_id", None)
                     payload = converted
                     try:
                         parsed = CompassAction.from_dict(payload)
                     except (TypeError, ValueError):
+                        self._plan_save_ineligibility = "invalid_create_action_replay"
                         return False
                 if parsed.type in LEAF_ACTION_TYPES:
                     rec = self.values.get(parsed.id) or {}
@@ -2098,6 +2106,7 @@ class CompassEngine:
                             payload["map_site_key"] = auth.keyed(leaf_site, canonical_auth_state(parsed.auth_state))
                             hosts.add(str(payload["map_site_key"]))
                         except ValueError:
+                            self._plan_save_ineligibility = "invalid_leaf_site"
                             return False
                 if parsed.type not in LEAF_ACTION_TYPES:
                     for value in (trace.host, parsed.site, parsed.host):

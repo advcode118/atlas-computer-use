@@ -1,5 +1,6 @@
 """Offline tests for goal-level plan reuse and round-7 safety fixes."""
 
+import json
 import threading
 import time
 from pathlib import Path
@@ -487,3 +488,183 @@ def test_replay_runs_independent_same_host_leaves_in_parallel_and_dependent_leaf
     overlap = min(by_task["a"]["end"], by_task["b"]["end"]) - max(by_task["a"]["start"], by_task["b"]["start"])
     assert overlap > 0.05
     assert by_task["dep"]["start"] >= max(by_task["a"]["end"], by_task["b"]["end"]) - 0.01
+
+
+def test_uncalled_create_action_is_saved_as_run_step_and_warm_replay_hits(isolated_store):
+    seen = []
+
+    def solve(spec, model, **kw):
+        seen.append((spec.id, spec.task, spec.start_url))
+        out = make_receipt(spec, "answer")
+        out.evidence = {"requests": [
+            {"method": "GET", "url": "http://example-shop.test/search/chair"},
+            {"method": "POST", "url": "http://example-shop.test/search", "kind": "form_navigation"},
+        ]}
+        return out
+
+    plan = {"actions": [
+        {"type": "create_action", "id": "make", "site": "example-shop.test",
+         "start_url": "http://example-shop.test/search/chair", "task": "read the results for chair",
+         "task_kind": "extract_records", "params": {"query": "chair"}},
+        {"type": "finish", "id": "done", "result": {"answer": "@make.output"},
+         "depends_on": ["make"], "sources": ["make"]},
+    ]}
+    goal = "Use example-shop.test to read chair results and report them"
+    registry = FakeRegistry()
+    first = triage(goal, complete=planner([plan]), solve_step=solve, registry=registry)
+    assert first.status == "completed", first.reason
+    assert first.metadata["plan_save"] == "saved"
+    files = cache_files(isolated_store)
+    assert len(files) == 1
+    payload = json.loads(files[0].read_text(encoding="utf-8"))
+    stored = next(action for action in payload["actions"] if action["id"] == "make")
+    assert stored["type"] == "run_step"
+    assert stored["task"] == "read the results for chair"
+    assert stored["task_kind"] == "extract_records"
+    assert "params" not in stored
+    assert stored["verified_output"] == "answer"
+
+    def forbidden_planner(*args, **kwargs):
+        raise AssertionError("uncalled create_action chain must replay without planner calls")
+
+    second = triage(goal, complete=forbidden_planner, solve_step=solve, registry=registry)
+    assert second.status == "completed", second.reason
+    assert second.result == {"answer": "answer"}
+    assert second.planner_calls == 0
+    assert second.metadata["plan_reuse"] == "hit"
+    assert seen[-1][0].startswith("planreplay")
+    assert seen[-1][1:] == ("read the results for chair", "http://example-shop.test/search/chair")
+
+
+def test_skipped_first_finish_does_not_block_later_create_chain_plan_save(isolated_store):
+    def solve(spec, model, **kw):
+        return make_receipt(spec, "date answer")
+
+    create = {"type": "create_action", "id": "make", "site": "example-docs.test",
+              "start_url": "http://example-docs.test/item/8", "task": "read the date for item 8",
+              "task_kind": "extract_value", "params": {"item": "8"}}
+    first_turn = {"actions": [
+        create,
+        {"type": "finish", "id": "finish", "result": {"answer": "@make.output"},
+         "depends_on": ["missing", "make"], "sources": ["make"]},
+    ]}
+    second_turn = {"actions": [
+        {"type": "compute", "id": "calc", "expression": "x", "inputs": {"x": "@make.output"},
+         "depends_on": ["make"]},
+        {"type": "finish", "id": "finish-2", "result": {"answer": "@calc.output"},
+         "depends_on": ["calc"], "sources": ["calc"]},
+    ]}
+    goal = "Use example-docs.test to report the item date"
+    registry = FakeRegistry()
+    first = triage(goal, complete=planner([first_turn, second_turn]), solve_step=solve, registry=registry)
+    assert first.status == "completed", first.reason
+    assert any(t["action_id"] == "finish" and t["status"] == "skipped" for t in first.traces)
+    assert first.metadata["plan_save"] == "saved"
+
+    def forbidden_planner(*args, **kwargs):
+        raise AssertionError("later finish chain must replay without planner calls")
+
+    second = triage(goal, complete=forbidden_planner, solve_step=solve, registry=registry)
+    assert second.status == "completed", second.reason
+    assert second.result == {"answer": "date answer"}
+    assert second.planner_calls == 0
+    assert second.metadata["plan_reuse"] == "hit"
+
+
+def test_cross_site_fallback_after_failed_call_actions_saves_and_warm_hits(isolated_store):
+    def solve(spec, model, **kw):
+        value = 2 if "alpha" in spec.task else 3
+        out = make_receipt(spec, value)
+        if "alpha" in spec.task:
+            tracker_requests = [
+                {"method": "POST", "url": "https://www.google.com/rmkt/collect/123/?x=1"},
+                {"method": "POST", "url": "https://www.google.com/ccm/collect?x=1"},
+                {"method": "POST", "url": "https://www.facebook.com/tr/?x=1"},
+            ]
+            out.evidence = {"requests": [{"method": "GET", "url": spec.start_url}] + tracker_requests}
+            out.side_effects = [
+                {"kind": "http_write", "method": "POST", "url": "https://www.google.com/rmkt/collect/123/?x=1"},
+                {"kind": "http_write", "method": "POST", "url": "https://www.facebook.com/tr/?x=1"},
+            ]
+        return out
+
+    failed_calls = {"actions": [
+        {"type": "call_action", "id": "bad-alpha", "action_id": "example-alpha.test:missing", "params": {}},
+        {"type": "call_action", "id": "bad-beta", "action_id": "example-beta.test:missing", "params": {}},
+    ]}
+    fallback = {"actions": [
+        {"type": "run_step", "id": "alpha", "task": "read alpha total", "site": "example-alpha.test",
+         "start_url": "http://example-alpha.test/alpha"},
+        {"type": "run_step", "id": "beta", "task": "read beta total", "site": "example-beta.test",
+         "start_url": "http://example-beta.test/beta"},
+        {"type": "compute", "id": "total", "expression": "a + b",
+         "inputs": {"a": "@alpha.output", "b": "@beta.output"}, "depends_on": ["alpha", "beta"]},
+        {"type": "finish", "id": "done", "result": {"total": "@total.output"},
+         "depends_on": ["total"], "sources": ["total"]},
+    ]}
+    goal = "Compare example-alpha.test and example-beta.test totals"
+    first = triage(goal, complete=planner([failed_calls, fallback]), solve_step=solve)
+    assert first.status == "completed", first.reason
+    assert first.metadata["plan_save"] == "saved"
+    files = cache_files(isolated_store)
+    assert len(files) == 1
+    payload = json.loads(files[0].read_text(encoding="utf-8"))
+    assert {action["id"] for action in payload["actions"]}.isdisjoint({"bad-alpha", "bad-beta"})
+
+    def forbidden_planner(*args, **kwargs):
+        raise AssertionError("cross-site fallback chain must replay without planner calls")
+
+    second = triage(goal, complete=forbidden_planner, solve_step=solve)
+    assert second.status == "completed", second.reason
+    assert second.result == {"total": 5}
+    assert second.planner_calls == 0
+    assert second.metadata["plan_reuse"] == "hit"
+
+
+def test_plan_save_reason_reaches_result_and_run_output_metadata(isolated_store):
+    def solve(spec, model, **kw):
+        return make_receipt(spec, "answer")
+
+    result = triage("get answer", complete=planner([read_plan()]), solve_step=solve)
+    assert result.status == "completed"
+    assert result.metadata["plan_save"] == "saved"
+
+    import sys
+    sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "eval" / "compass"))
+    import run_compass_eval as runner
+    converted = runner.compass_result_to_run(result)
+    assert converted["metadata"]["plan_save"] == "saved"
+
+
+def test_unverified_leaf_is_never_cached_even_in_a_completed_chain(isolated_store):
+    def solve(spec, model, **kw):
+        return make_receipt(spec, "answer")
+
+    engine = CompassEngine(complete=planner([read_plan()]), solve_step=solve)
+    result = engine.run(GoalSpec("get answer"))
+    assert result.status == "completed"
+    assert len(cache_files(isolated_store)) == 1
+
+    engine._plan_reuse_key = dict(engine._plan_reuse_key or {}, goal="get answer with an unverified leaf")
+    engine.values["read"]["verified"] = False
+    trace = next(t for t in engine.traces if t.action_id == "read")
+    trace.receipt["verified"] = False
+    engine._maybe_save_plan_record()
+    assert engine._plan_save_reason == "ineligible:unverified_leaf"
+    assert len(cache_files(isolated_store)) == 1
+
+
+def test_ungrounded_finish_is_never_cached(isolated_store):
+    plan = {"actions": [
+        {"type": "run_step", "id": "read", "task": "read answer", "site": "one.test", "start_url": "http://one.test/"},
+        {"type": "finish", "id": "done", "result": {"answer": "copied literal"},
+         "depends_on": ["read"], "sources": ["read"]},
+    ]}
+
+    def solve(spec, model, **kw):
+        return make_receipt(spec, "answer")
+
+    result = triage("get answer", complete=planner([plan]), solve_step=solve)
+    assert result.status == "abstained"
+    assert "ungrounded" in (result.reason or "")
+    assert cache_files(isolated_store) == []

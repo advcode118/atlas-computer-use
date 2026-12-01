@@ -2191,9 +2191,11 @@ def request_is_passive_classification(req: Any) -> bool:
 _PASSIVE_TRACKER_ENDPOINTS = (
     ("termly.io", r"(?:^|/)api/v\d+/snippets/websites/[^/?#]+/statistics(?:[/?#]|$)|(?:^|/)(?:collect|consent|track)(?:[/?#]|$)"),
     ("googlesyndication.com", r"(?:^|/)(?:ccm/collect|pagead/|collect)(?:[/?#]|$)"),
+    ("google.com", r"(?:^|/)(?:ccm/collect|rmkt/collect)(?:[/?#]|$)"),
     ("google-analytics.com", r"(?:^|/)(?:g/collect|mp/collect|collect)(?:[/?#]|$)"),
     ("googletagmanager.com", r"(?:^|/)collect(?:[/?#]|$)"),
     ("doubleclick.net", r"(?:^|/)(?:activity|collect|pixel)(?:[/?#]|$)"),
+    ("facebook.com", r"(?:^|/)tr(?:[/?#]|$)"),
     ("facebook.net", r"(?:^|/)tr(?:[/?#]|$)"),
     ("clarity.ms", r"(?:^|/)collect(?:[/?#]|$)"),
     ("hotjar.com", r"(?:^|/)(?:collect|api/v\d+/client)(?:[/?#]|$)"),
