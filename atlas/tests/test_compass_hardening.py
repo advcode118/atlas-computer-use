@@ -1,5 +1,5 @@
 from atlas.contract import ExecutionReceipt
-from atlas.triager.engine import triage
+from atlas.compass.engine import triage
 
 
 def receipt(spec, output=None, evidence=None):

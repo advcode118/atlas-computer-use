@@ -2,7 +2,7 @@
 import json
 
 from atlas import contract
-from atlas.triager.models import receipt_public_dict
+from atlas.compass.models import receipt_public_dict
 
 
 def _snapshot(host, page, text):

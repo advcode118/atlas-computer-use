@@ -5,9 +5,9 @@ import time
 
 from atlas import runtime
 from atlas.contract import ExecutionReceipt
-from atlas.triager import GoalSpec, TriagerEngine, triage
-from atlas.triager.engine import canonical_site, goal_hosts
-from atlas.triager.models import receipt_public_dict
+from atlas.compass import GoalSpec, CompassEngine, triage
+from atlas.compass.engine import canonical_site, goal_hosts
+from atlas.compass.models import receipt_public_dict
 
 
 def receipt(spec, output=None, *, status="ok", verified=True, actions=None, errors=None, evidence=None,
@@ -154,7 +154,7 @@ def test_deadline_closes_sessions_then_joins_slow_leaf_and_records_late_receipt(
     plan = {"actions": [{"type": "run_step", "id": "mut", "task": "set the quantity to 2", "site": "shop.test",
                          "start_url": "http://shop.test/cart", "task_kind": "mutate",
                          "effect_class": "session_write", "session": "cart"}]}
-    engine = TriagerEngine(complete=planner([plan]), solve_step=slow_solve,
+    engine = CompassEngine(complete=planner([plan]), solve_step=slow_solve,
                            session_factory=lambda: "sid-1", close_session=lambda sid: closed.append(sid))
     result = engine.run(GoalSpec("change a cart value", max_time_s=0.05, granted_hosts=["shop.test"]))
     assert finished.is_set(), "run() returned while the leaf worker was still running"
@@ -171,7 +171,7 @@ def test_deadline_closes_sessions_then_joins_slow_leaf_and_records_late_receipt(
     out = result.to_run_output()
     assert out["late_receipts"] == result.late_receipts
     assert out["nav_log"] == [], "late work is never navigation provenance"
-    assert not [t for t in threading.enumerate() if t.name.startswith("atlas-triager") and t.is_alive()]
+    assert not [t for t in threading.enumerate() if t.name.startswith("atlas-compass") and t.is_alive()]
 
 
 def test_parallel_deadline_joins_every_worker():
@@ -197,7 +197,7 @@ def test_hard_grace_cap_is_reported_when_a_worker_outlives_it():
         return receipt(spec, {"v": 1})
 
     plan = {"actions": [read("a", "one.test")]}
-    engine = TriagerEngine(complete=planner([plan]), solve_step=slow_solve, late_join_grace_s=0.01)
+    engine = CompassEngine(complete=planner([plan]), solve_step=slow_solve, late_join_grace_s=0.01)
     result = engine.run(GoalSpec("read", max_time_s=0.05))
     assert result.status == "timeout"
     assert result.metadata.get("unjoined_workers") == 1
@@ -387,7 +387,7 @@ def test_goal_named_host_allows_writes_there_only_and_linked_hosts_are_read_only
 
 
 def test_failed_planner_call_still_counts_sent_attempts_and_spend():
-    from atlas.triager.engine import TriagerEngine
+    from atlas.compass.engine import CompassEngine
 
     class Sent(RuntimeError):
         attempts = 2
@@ -397,7 +397,7 @@ def test_failed_planner_call_still_counts_sent_attempts_and_spend():
     def complete(*_a, **_k):
         raise Sent("timed out after sending")
 
-    eng = TriagerEngine(triager_model="opus", leaf_model="gpt-6.1-sol", complete=complete,
+    eng = CompassEngine(compass_model="opus", leaf_model="gpt-6.1-sol", complete=complete,
                         solve_step=lambda *a, **k: None)
     res = eng.run("Report the title of the page at https://example.test/")
     assert res.planner_calls == 2

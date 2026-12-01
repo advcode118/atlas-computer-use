@@ -2,7 +2,8 @@ import threading
 import time
 
 from atlas.contract import ExecutionReceipt
-from atlas.triager.engine import triage
+from atlas.compass import run as compass_run
+from atlas.compass.engine import CompassEngine, triage
 
 
 def receipt(spec, output=None, *, status="ok", verified=True, url=None, text=None, actions=None, errors=None):
@@ -35,6 +36,21 @@ def planner(responses):
 
     complete.state = state
     return complete
+
+
+def test_legacy_triager_names_and_model_keyword_remain_compatible():
+    import atlas.triager as legacy  # noqa: PLC0415
+
+    assert legacy.TriagerEngine is CompassEngine
+    assert legacy.TriagerAction is not None
+    assert legacy.TriagerResult is not None
+    assert compass_run is triage
+    engine = CompassEngine(
+        triager_model="legacy-planner",
+        complete=lambda *args, **kwargs: None,
+        solve_step=lambda *args, **kwargs: None,
+    )
+    assert engine.compass_model == "legacy-planner"
 
 
 def test_plan_execute_compute_finish_in_one_dependency_batch():

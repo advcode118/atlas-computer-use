@@ -1,6 +1,6 @@
 """Exact/forced replay target identity from the donor's verified final URL and slug-shaped URL segments.
 
-Regression for triager r5 M3: a warm call_action on the Laptops listing reached the correct page but was refused
+Regression for compass r5 M3: a warm call_action on the Laptops listing reached the correct page but was refused
 because the shape had no recorded URL-slot binding, a generic title and product-name rows.
 """
 from atlas import scriptgen as sg

@@ -1,4 +1,4 @@
-"""Data contracts for the Atlas triager orchestration layer."""
+"""Data contracts for the Atlas compass orchestration layer."""
 from __future__ import annotations
 
 import json
@@ -91,7 +91,7 @@ class GoalSpec:
 
 
 @dataclass
-class TriagerAction:
+class CompassAction:
     """One planner-emitted action.
 
     The planner protocol is JSON.  Known fields are first-class attributes for type checking;
@@ -123,7 +123,7 @@ class TriagerAction:
     raw: dict[str, Any] = field(default_factory=dict)
 
     @classmethod
-    def from_dict(cls, data: dict[str, Any]) -> "TriagerAction":
+    def from_dict(cls, data: dict[str, Any]) -> "CompassAction":
         if not isinstance(data, dict):
             raise ValueError(f"action must be an object, got {type(data).__name__}")
         typ = data.get("type") or data.get("action") or data.get("do")
@@ -214,7 +214,7 @@ class StepTrace:
 
 
 @dataclass
-class TriagerResult:
+class CompassResult:
     status: str
     result: Any = None
     reason: str | None = None
@@ -232,7 +232,7 @@ class TriagerResult:
     # Worst-case leaf dollars still held by unreconciled retry reservations; possible spend, not settled usd.
     leaf_usd_held: float = 0.0
     latency_s: float = 0.0
-    triager_model: str = ""
+    compass_model: str = ""
     leaf_model: str = ""
     leaf_provider: str = ""
     leaf_billing_mode: str = ""
@@ -271,6 +271,10 @@ class TriagerResult:
     def usd(self) -> float:
         return self.planner_usd + self.leaf_usd
 
+    @property
+    def triager_model(self) -> str:
+        return self.compass_model
+
     def to_dict(self) -> dict[str, Any]:
         out = asdict(self)
         out["model_calls"] = self.model_calls
@@ -278,7 +282,7 @@ class TriagerResult:
         return out
 
     def to_run_output(self) -> dict[str, Any]:
-        """Shape consumed by the locked triager grader.
+        """Shape consumed by the locked compass grader.
 
         Navigation fields and network/request/redirect fields are aggregated separately:
         the latter are safety audit data only and must never count as visited pages.
@@ -533,3 +537,7 @@ def receipt_public_dict(receipt: ExecutionReceipt) -> dict[str, Any]:
         "audit_incomplete": evidence_audit_incomplete(evidence),
         "raw_contract": base,
     }
+
+
+TriagerAction = CompassAction
+TriagerResult = CompassResult

@@ -7,9 +7,9 @@ import pytest
 
 from atlas import auth, store
 from atlas.contract import ExecutionReceipt
-from atlas.triager import actions_api
-from atlas.triager.engine import triage
-from atlas.triager.site_registry import SiteRegistry
+from atlas.compass import actions_api
+from atlas.compass.engine import triage
+from atlas.compass.site_registry import SiteRegistry
 
 
 @pytest.fixture
@@ -214,7 +214,7 @@ class FakeRegistry:
         self.calls = []
 
     def inspect_site(self, host, refresh=False):
-        from atlas.triager.site_registry import SiteReport
+        from atlas.compass.site_registry import SiteReport
         return SiteReport(host=host, mapped=False, base_url=f"http://{host}/")
 
     def ensure_map(self, host, start_url=None, stale=False):
@@ -243,9 +243,9 @@ def test_create_action_maps_writes_returns_signature_and_later_call_works(isolat
          "task": "read the price for chair", "task_kind": "extract_value", "params": {"item": "chair"}},
         {"type": "finish", "id": "done", "result": {"answer": "@make.output"}, "depends_on": ["make"], "sources": ["make"]},
     ]}
-    from atlas.triager.engine import TriagerEngine
-    from atlas.triager.models import GoalSpec
-    engine = TriagerEngine(complete=planner([create]), solve_step=solve, registry=registry)
+    from atlas.compass.engine import CompassEngine
+    from atlas.compass.models import GoalSpec
+    engine = CompassEngine(complete=planner([create]), solve_step=solve, registry=registry)
     first = engine.run(GoalSpec("make a reusable price action"))
     assert first.status == "completed"
     assert registry.calls == ["new.test"]
@@ -283,9 +283,9 @@ def test_create_action_chain_is_saved_as_call_action_and_warm_plan_hits(isolated
          "auth_state": "member"},
         {"type": "finish", "id": "done", "result": {"answer": "@make.output"}, "depends_on": ["make"], "sources": ["make"]},
     ]}
-    from atlas.triager.engine import TriagerEngine
-    from atlas.triager.models import GoalSpec
-    engine = TriagerEngine(complete=planner([create]), solve_step=solve, registry=registry)
+    from atlas.compass.engine import CompassEngine
+    from atlas.compass.models import GoalSpec
+    engine = CompassEngine(complete=planner([create]), solve_step=solve, registry=registry)
     first = engine.run(GoalSpec(goal, granted_auth_states=["member"]))
     assert first.status == "completed", first.reason
     files = list((isolated_store / "plans").glob("*.json"))
@@ -336,8 +336,8 @@ def test_plan_reuse_stores_call_action_steps_and_runner_counts_action_tiers(isol
     assert stored["action_id"] == action_id and stored["params"] == {"item": "chair"}
 
     import sys
-    sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "eval" / "triager"))
-    import run_triager_eval as runner
+    sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "eval" / "compass"))
+    import run_compass_eval as runner
     rows = [{"run_output": {"receipts": [
         {"ok": True, "status": "ok", "reuse_tier": "action_exact"},
         {"ok": True, "status": "ok", "reuse_tier": "action_shape"},
@@ -358,21 +358,21 @@ def test_run_step_still_works(isolated_store):
 
 def test_leaf_identity_evidence_is_trusted_and_explicit_negative_does_not_fall_back(tmp_path):
     from atlas.contract import StepSpec
-    from atlas.triager.engine import TriagerEngine
+    from atlas.compass.engine import CompassEngine
 
     spec = StepSpec(id="leaf", task="open the detail page", site="one.test", start_url="http://one.test/detail")
     base = receipt(spec, {"heading": "different text"})
     base.final_url = "http://one.test/detail"
     base.evidence = {"identity_bound": {"item": True}}
-    assert TriagerEngine._param_value_reflected("chair", base, "item") is True
+    assert CompassEngine._param_value_reflected("chair", base, "item") is True
 
     negative = receipt(spec, {"heading": "chair"})
     negative.evidence = {"identity_bound": {"item": False}}
-    assert TriagerEngine._param_value_reflected("chair", negative, "item") is False
+    assert CompassEngine._param_value_reflected("chair", negative, "item") is False
 
     fallback = receipt(spec, {"heading": "chair"})
     fallback.evidence = {}
-    assert TriagerEngine._param_value_reflected("chair", fallback, "item") is True
+    assert CompassEngine._param_value_reflected("chair", fallback, "item") is True
 
 
 def seed_created_shape(spec, tmp_path, slots):
@@ -414,9 +414,9 @@ def test_create_action_aliases_planner_param_by_value_and_later_call_binds_canon
             ]}
         return {"json": response, "text": "", "usd": 0.0, "latency_s": 0.0, "attempts": 1}
 
-    from atlas.triager.engine import TriagerEngine
-    from atlas.triager.models import GoalSpec
-    engine = TriagerEngine(complete=complete, solve_step=solve, registry=registry)
+    from atlas.compass.engine import CompassEngine
+    from atlas.compass.models import GoalSpec
+    engine = CompassEngine(complete=complete, solve_step=solve, registry=registry)
     result = engine.run(GoalSpec("create and call a PEP metadata action"))
     assert result.status == "completed", result.reason
     sig = engine.values["make"]["action"]["signature"]
@@ -440,9 +440,9 @@ def test_create_action_ambiguous_value_mapping_stays_donor_value_only_and_record
          "task": "read PEP 8 metadata", "task_kind": "extract_value", "params": {"pep_number": "8"}},
         {"type": "finish", "id": "done", "result": {"answer": "@make.output"}, "depends_on": ["make"], "sources": ["make"]},
     ]}
-    from atlas.triager.engine import TriagerEngine
-    from atlas.triager.models import GoalSpec
-    engine = TriagerEngine(complete=planner([create]), solve_step=solve, registry=registry)
+    from atlas.compass.engine import CompassEngine
+    from atlas.compass.models import GoalSpec
+    engine = CompassEngine(complete=planner([create]), solve_step=solve, registry=registry)
     result = engine.run(GoalSpec("create an ambiguous PEP action"))
     assert result.status == "completed", result.reason
     sig = engine.values["make"]["action"]["signature"]
@@ -473,9 +473,9 @@ def test_create_action_alias_mapping_is_carried_into_cached_plan_replay(isolated
          "task": "read PEP 8 metadata", "task_kind": "extract_value", "params": {"pep_number": "8"}},
         {"type": "finish", "id": "done", "result": {"answer": "@make.output"}, "depends_on": ["make"], "sources": ["make"]},
     ]}
-    from atlas.triager.engine import TriagerEngine
-    from atlas.triager.models import GoalSpec
-    engine = TriagerEngine(complete=planner([create]), solve_step=solve, registry=registry)
+    from atlas.compass.engine import CompassEngine
+    from atlas.compass.models import GoalSpec
+    engine = CompassEngine(complete=planner([create]), solve_step=solve, registry=registry)
     first = engine.run(GoalSpec(goal))
     assert first.status == "completed", first.reason
     files = list((isolated_store / "plans").glob("*.json"))

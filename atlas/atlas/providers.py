@@ -1,6 +1,6 @@
-"""Provider routing for the Atlas triager.
+"""Provider routing for the Atlas compass.
 
-The triager uses one small response shape whether a model came through a
+The compass uses one small response shape whether a model came through a
 subscription CLI or through the hard-capped OpenAI API path in ``atlas.llm``.
 Only the providers implemented here are routable; in particular the Devin CLI
 is restricted to standard-speed SWE-2.1 models.

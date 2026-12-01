@@ -8,15 +8,15 @@ import pytest
 
 from atlas import auth, store
 from atlas.contract import ExecutionReceipt, output_contract_key
-from atlas.triager import GoalSpec, TriagerEngine, triage
-from atlas.triager.actions_api import build_slot_locations, render_task_text
-from atlas.triager.models import TriagerAction
-from atlas.triager.site_registry import SiteReport
+from atlas.compass import GoalSpec, CompassEngine, triage
+from atlas.compass.actions_api import build_slot_locations, render_task_text
+from atlas.compass.models import CompassAction
+from atlas.compass.site_registry import SiteReport
 
-TRIAGER_DIR = Path(__file__).resolve().parents[1] / "eval" / "triager"
-if str(TRIAGER_DIR) not in sys.path:
-    sys.path.insert(0, str(TRIAGER_DIR))
-import run_triager_eval as runner  # noqa: E402
+COMPASS_DIR = Path(__file__).resolve().parents[1] / "eval" / "compass"
+if str(COMPASS_DIR) not in sys.path:
+    sys.path.insert(0, str(COMPASS_DIR))
+import run_compass_eval as runner  # noqa: E402
 
 
 @pytest.fixture
@@ -111,24 +111,24 @@ def test_r10_unsafe_premise_prevents_plan_caching(isolated_store):
         return receipt(spec, spec.id, side_effects=write if spec.id == "premise" else None)
     result = triage("get answer", complete=planner(plans), solve_step=solve)
     assert result.status == "completed"
-    assert list((isolated_store / "triager-plan-cache").glob("*.json")) == []
+    assert list((isolated_store / "compass-plan-cache").glob("*.json")) == []
 
 
 def test_r10_adapter_empty_receipts_authoritative_and_discarded_never_reconstructed():
     class Result:
         receipts = []
         traces = [{"receipt": {"task_id": "t", "ok": True, "final_url": "u", "output": "x"}}]
-    out = runner.triager_result_to_run(Result())
+    out = runner.compass_result_to_run(Result())
     assert out["receipts"] == []
 
-    out = runner.triager_result_to_run({"receipts": [], "traces": Result.traces})
+    out = runner.compass_result_to_run({"receipts": [], "traces": Result.traces})
     assert out["receipts"] == []
 
     discarded = {"task_id": "t", "ok": True, "final_url": "u", "output": "x", "not_evidence": True,
                  "evidence_status": "discarded_not_evidence"}
-    out = runner.triager_result_to_run({"receipts": [discarded]})
+    out = runner.compass_result_to_run({"receipts": [discarded]})
     assert out["receipts"] == []
-    out = runner.triager_result_to_run({"traces": [{"receipt": discarded}]})
+    out = runner.compass_result_to_run({"traces": [{"receipt": discarded}]})
     assert out["receipts"] == []
 
 
@@ -188,7 +188,7 @@ def test_r10_new_typed_binding_is_action_created_through_contract_key(isolated_s
         seed_created_shape(spec, tmp_path, output_contract_key(spec))
         return receipt(spec, "created")
     plan = create_plan(output_schema={"type": "object", "field_types": {"answer": "string"}})
-    engine = TriagerEngine(complete=planner([plan]), solve_step=solve, registry=FakeRegistry())
+    engine = CompassEngine(complete=planner([plan]), solve_step=solve, registry=FakeRegistry())
     result = engine.run(GoalSpec("make typed action"))
     assert result.status == "completed"
     assert result.receipts[0]["reuse_tier"] == "action_created"
@@ -203,7 +203,7 @@ def test_r10_old_matching_binding_is_not_created_in_this_run(isolated_store, tmp
     conn.execute("UPDATE task_index SET verified_at=? WHERE site=?", ("2000-01-01 00:00:00", "one.test"))
     conn.execute("UPDATE shapes SET verified_at=? WHERE site=?", ("2000-01-01 00:00:00", "one.test"))
     conn.commit()
-    engine = TriagerEngine(complete=planner([create_plan()]), solve_step=lambda s, m, **kw: receipt(s, "created"),
+    engine = CompassEngine(complete=planner([create_plan()]), solve_step=lambda s, m, **kw: receipt(s, "created"),
                            registry=FakeRegistry())
     result = engine.run(GoalSpec("make action"))
     assert result.status == "completed"
@@ -213,8 +213,8 @@ def test_r10_old_matching_binding_is_not_created_in_this_run(isolated_store, tmp
 
 def test_r10_null_params_are_malformed_but_absent_params_default():
     with pytest.raises(ValueError, match="not null"):
-        TriagerAction.from_dict({"type": "run_step", "id": "x", "task": "t", "params": None})
-    action = TriagerAction.from_dict({"type": "run_step", "id": "x", "task": "t"})
+        CompassAction.from_dict({"type": "run_step", "id": "x", "task": "t", "params": None})
+    action = CompassAction.from_dict({"type": "run_step", "id": "x", "task": "t"})
     assert action.params == {}
 
 
@@ -232,23 +232,23 @@ def test_r10_explicit_inspect_and_ensure_use_auth_qualified_registry_key_and_gra
         {"type": "ensure_map", "id": "m", "host": "one.test", "auth_state": "member"},
         {"type": "abstain", "id": "stop", "result": None, "depends_on": ["i", "m"]},
     ]}
-    engine = TriagerEngine(complete=planner([plan]), solve_step=lambda s, m, **kw: receipt(s), registry=Registry())
+    engine = CompassEngine(complete=planner([plan]), solve_step=lambda s, m, **kw: receipt(s), registry=Registry())
     engine.run(GoalSpec("inspect", granted_auth_states=["member"]))
     assert ("inspect", "one.test#member") in calls
     assert ("ensure", "one.test#member") in calls
 
     calls.clear()
-    engine = TriagerEngine(complete=planner([plan]), solve_step=lambda s, m, **kw: receipt(s), registry=Registry())
+    engine = CompassEngine(complete=planner([plan]), solve_step=lambda s, m, **kw: receipt(s), registry=Registry())
     result = engine.run(GoalSpec("inspect"))
     assert calls == []
     assert any("not granted" in str(t.get("error")) for t in result.traces)
 
 
-def test_r10_pass_stats_and_reuse_counts_expose_triager_held_and_fresh_read():
-    row = {"passed": True, "wall_s": 1.0, "triager_usd_held": 0.7, "leaf_usd_held": 0.2,
+def test_r10_pass_stats_and_reuse_counts_expose_compass_held_and_fresh_read():
+    row = {"passed": True, "wall_s": 1.0, "compass_usd_held": 0.7, "leaf_usd_held": 0.2,
            "pass_index": 0, "run_output": {"receipts": [{"ok": True, "status": "ok", "reuse_tier": "fresh_read"}]}}
     stats = runner.pass_stats([row])
-    assert stats["usd"]["triager_held"] == 0.7
+    assert stats["usd"]["compass_held"] == 0.7
     assert stats["reuse_tier_counts"]["fresh_read"] == 1
     assert stats["reuse_tier_counts"]["unknown"] == 0
 
@@ -306,7 +306,7 @@ def test_r11_same_second_prior_binding_is_not_action_created(isolated_store, tmp
     conn.execute("UPDATE task_index SET verified_at=? WHERE site=?", (stamp, "one.test"))
     conn.execute("UPDATE shapes SET verified_at=? WHERE site=?", (stamp, "one.test"))
     conn.commit()
-    engine = TriagerEngine(complete=planner([create_plan()]), solve_step=lambda s, m, **kw: receipt(s, "created"),
+    engine = CompassEngine(complete=planner([create_plan()]), solve_step=lambda s, m, **kw: receipt(s, "created"),
                            registry=FakeRegistry())
     result = engine.run(GoalSpec("make action"))
     assert result.status == "completed"
@@ -326,7 +326,7 @@ def test_r11_prior_binding_outside_bounded_catalog_is_not_action_created(isolate
                          {"kind": "str", "_start_url": "http://one.test/"})
     spec = StepSpec(id="seed", task="read chair", site="one.test", start_url="http://one.test/chair")
     seed_created_shape(spec, tmp_path)
-    engine = TriagerEngine(complete=planner([create_plan()]), solve_step=lambda s, m, **kw: receipt(s, "created"),
+    engine = CompassEngine(complete=planner([create_plan()]), solve_step=lambda s, m, **kw: receipt(s, "created"),
                            registry=FakeRegistry())
     result = engine.run(GoalSpec("make action"))
     assert result.status == "completed"

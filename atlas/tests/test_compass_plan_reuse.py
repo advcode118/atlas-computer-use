@@ -8,9 +8,9 @@ import pytest
 
 from atlas import store
 from atlas.contract import ExecutionReceipt
-from atlas.triager.engine import TriagerEngine, triage
-from atlas.triager.models import GoalSpec
-from atlas.triager.site_registry import SiteReport
+from atlas.compass.engine import CompassEngine, triage
+from atlas.compass.models import GoalSpec
+from atlas.compass.site_registry import SiteReport
 
 
 @pytest.fixture
@@ -60,7 +60,7 @@ def read_plan(action_id="read", finish_id="done", task="read answer"):
 
 
 def cache_files(root):
-    cache_dir = Path(root) / "triager-plan-cache"
+    cache_dir = Path(root) / "compass-plan-cache"
     return sorted(cache_dir.glob("*.json")) if cache_dir.exists() else []
 
 
@@ -365,7 +365,7 @@ def test_newly_mapped_host_version_pairs_count_once_as_progress(isolated_store):
     def solve(spec, model, **kw):
         return make_receipt(spec, "answer")
 
-    engine = TriagerEngine(complete=planner([plan]), solve_step=solve, registry=registry)
+    engine = CompassEngine(complete=planner([plan]), solve_step=solve, registry=registry)
     result = engine.run(GoalSpec("map and read"))
     assert result.status == "completed"
     assert registry.calls == ["one.test", "one.test"]
@@ -384,8 +384,8 @@ def test_explicit_turn_and_step_overrides_become_sanity_ceilings(isolated_store)
 
 def test_runner_summary_counts_plan_reuse():
     import sys
-    sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "eval" / "triager"))
-    import run_triager_eval as runner
+    sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "eval" / "compass"))
+    import run_compass_eval as runner
 
     rows = [
         {"run_output": {"metadata": {"plan_reuse": "hit"}}, "run_output_elapsed_s": 1.0},
@@ -395,7 +395,7 @@ def test_runner_summary_counts_plan_reuse():
     assert runner.plan_reuse_counts(rows) == {"hit": 1, "miss": 1, "fallback": 1, "disabled": 0, "interrupted": 0, "unknown": 0}
     stats = runner.pass_stats(rows)
     assert stats["plan_reuse_counts"] == {"hit": 1, "miss": 1, "fallback": 1, "disabled": 0, "interrupted": 0, "unknown": 0}
-    row = {"dry_run": True, "triager_model": "m", "task_id": "t", "pass_index": 0, "plan_reuse": True}
+    row = {"dry_run": True, "compass_model": "m", "task_id": "t", "pass_index": 0, "plan_reuse": True}
     assert runner.resume_key(row) != runner.resume_key({**row, "plan_reuse": False})
 
 

@@ -1,28 +1,30 @@
-"""Command-line interface for the Atlas triager."""
+"""Command-line interface for Atlas Compass."""
 from __future__ import annotations
 
+import argparse
 import json
 import sys
 from pathlib import Path
 
 from .engine import triage
 
-DEFAULT_TRIAGER_MODEL = "claude:claude-opus-5-5"
+DEFAULT_COMPASS_MODEL = "claude:claude-opus-5-5"
 DEFAULT_LEAF_MODEL = "openai:gpt-6.1-sol@medium"
 
 
 def add_parser(subparsers):
-    """Register the ``triage`` subcommand on an argparse subparser collection."""
+    """Register the ``compass`` subcommand on an argparse subparser collection."""
     p = subparsers.add_parser(
-        "triage",
+        "compass",
         help="plan and execute a multi-step web goal through verified Atlas leaf steps",
     )
     p.add_argument("goal")
-    p.add_argument("--triager-model", default=DEFAULT_TRIAGER_MODEL,
-                   help=f"planner model spec (default: {DEFAULT_TRIAGER_MODEL})")
+    p.add_argument("--compass-model", default=None,
+                   help=f"planner model spec (default: {DEFAULT_COMPASS_MODEL})")
+    p.add_argument("--triager-model", dest="triager_model", default=None, help=argparse.SUPPRESS)
     p.add_argument("--leaf-model", default=DEFAULT_LEAF_MODEL,
                    help=f"leaf script/verifier model spec; OpenAI/Claude, medium effort (default: {DEFAULT_LEAF_MODEL})")
-    p.add_argument("--json-out", help="write the full TriagerResult JSON to this file")
+    p.add_argument("--json-out", help="write the full CompassResult JSON to this file")
     p.add_argument("--commit-approved", action="store_true",
                    help="explicitly approve external-commit steps for this run")
     p.add_argument("--max-turns", type=int, default=None,
@@ -47,6 +49,7 @@ def run(args) -> int:
     """Execute one parsed CLI triage request.  Returns a process exit code."""
     result = triage(
         args.goal,
+        compass_model=args.compass_model,
         triager_model=args.triager_model,
         leaf_model=args.leaf_model,
         commit_approved=args.commit_approved,

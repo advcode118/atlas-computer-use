@@ -3,9 +3,9 @@ import time
 import pytest
 
 from atlas.contract import ExecutionReceipt
-from atlas.triager import GoalSpec, TriagerEngine, triage
-from atlas.triager.models import receipt_public_dict
-from atlas.triager.site_registry import SiteReport
+from atlas.compass import GoalSpec, CompassEngine, triage
+from atlas.compass.models import receipt_public_dict
+from atlas.compass.site_registry import SiteReport
 
 
 def receipt(spec, output=None, *, status="ok", verified=True, actions=None, errors=None, evidence=None):
@@ -79,7 +79,7 @@ def test_reused_engine_resets_evidence_and_never_inherits_commit_approval():
         calls.append(spec)
         return receipt(spec, True)
 
-    engine = TriagerEngine(complete=planner([plan, plan]), solve_step=solve)
+    engine = CompassEngine(complete=planner([plan, plan]), solve_step=solve)
     first = engine.run(GoalSpec("submit the payment and complete the purchase", commit_approved=True,
                                 granted_hosts=["shop.test"]))
     assert first.status == "completed"
@@ -99,7 +99,7 @@ def test_commit_approved_requires_real_bool():
     with pytest.raises(TypeError):
         triage("x", commit_approved="false", complete=planner([{"actions": []}]), solve_step=None)
     with pytest.raises(TypeError):
-        TriagerEngine(commit_approved="false", complete=lambda *a, **k: None, solve_step=lambda *a, **k: None)
+        CompassEngine(commit_approved="false", complete=lambda *a, **k: None, solve_step=lambda *a, **k: None)
 
 
 def test_planner_cannot_enable_leaf_mutation_retry_and_typeerror_does_not_retry_leaf():
@@ -158,12 +158,12 @@ def test_failed_write_invalidates_batch_writes_and_unlocks_only_after_verified_r
 
 def test_leaf_provider_model_pair_is_validated_and_billing_recorded():
     with pytest.raises(ValueError):
-        TriagerEngine(leaf_model="claude:gpt-6.1-sol", complete=lambda *a, **k: None,
+        CompassEngine(leaf_model="claude:gpt-6.1-sol", complete=lambda *a, **k: None,
                       solve_step=lambda *a, **k: None)
     with pytest.raises(ValueError):
-        TriagerEngine(leaf_model="openai:not-a-priced-model", complete=lambda *a, **k: None,
+        CompassEngine(leaf_model="openai:not-a-priced-model", complete=lambda *a, **k: None,
                       solve_step=lambda *a, **k: None)
-    engine = TriagerEngine(leaf_model="claude:claude-opus-5-5", complete=lambda *a, **k: None,
+    engine = CompassEngine(leaf_model="claude:claude-opus-5-5", complete=lambda *a, **k: None,
                            solve_step=lambda *a, **k: None)
     assert engine.leaf_model_name == "claude-opus"
     assert engine.leaf_provider == "claude"

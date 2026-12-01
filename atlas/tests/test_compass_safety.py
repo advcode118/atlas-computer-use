@@ -1,7 +1,7 @@
 import pytest
 
 from atlas.contract import StepSpec
-from atlas.triager.safety import (Budgets, BudgetTracker, GrantedScope, check_scope, classify_effect,
+from atlas.compass.safety import (Budgets, BudgetTracker, GrantedScope, check_scope, classify_effect,
                                   commit_block_reason, default_start_url, effective_effect_class,
                                   external_commit_intent, host_matches, normalize_host, validate_start_url)
 

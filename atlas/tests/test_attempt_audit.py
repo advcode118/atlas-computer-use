@@ -24,7 +24,7 @@ def _world(monkeypatch, tmp_path, runs):
 def _assert_fail_closed(out, receipt):
     assert out["requests_truncated"] is True
     assert receipt.evidence["requests_truncated"] is True
-    assert contract.REQUEST_AUDIT_TRUNCATED in receipt.errors  # the triager turns this into failed, unverified
+    assert contract.REQUEST_AUDIT_TRUNCATED in receipt.errors  # the compass turns this into failed, unverified
 
 
 @pytest.mark.parametrize("lost", [

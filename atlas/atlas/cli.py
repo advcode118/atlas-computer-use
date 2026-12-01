@@ -5,25 +5,50 @@ import os
 import sys
 
 
-def main():
+def main(argv=None):
     sys.stdout.reconfigure(encoding="utf-8")
+    argv = list(sys.argv[1:] if argv is None else argv)
+    if argv and argv[0] == "triage":
+        argv[0] = "compass"
     ap = argparse.ArgumentParser(prog="atlas")
     sub = ap.add_subparsers(dest="cmd", required=True)
-    a = sub.add_parser("map"); a.add_argument("site"); a.add_argument("--model", default="gpt-6.1-sol"); a.add_argument("--recrawl", action="store_true")
+    a = sub.add_parser("map")
+    a.add_argument("site")
+    a.add_argument("--model", default="gpt-6.1-sol")
+    a.add_argument("--recrawl", action="store_true")
     a.add_argument("--no-model", action="store_true", help="label page kinds by code (nollm_map.py): $0 mapping")
     a.add_argument("--state", default="anon", help="login state: anon (default) or a signed-in state saved with `auth save`")
-    a = sub.add_parser("auth"); a.add_argument("action", choices=["save", "list"]); a.add_argument("site", nargs="?"); a.add_argument("state", nargs="?")
+    a = sub.add_parser("auth")
+    a.add_argument("action", choices=["save", "list"])
+    a.add_argument("site", nargs="?")
+    a.add_argument("state", nargs="?")
     a.add_argument("--url", help="login page to open (default: the site's home page)")
-    a = sub.add_parser("show"); a.add_argument("site"); a.add_argument("--version", type=int)
-    a = sub.add_parser("lookup"); a.add_argument("site"); a.add_argument("text"); a.add_argument("--url")
-    a = sub.add_parser("gen"); a.add_argument("site"); a.add_argument("task"); a.add_argument("--model", default="gpt-6-luna"); a.add_argument("--start-url")
-    a = sub.add_parser("stale"); a.add_argument("site"); a.add_argument("--simulate", default=""); a.add_argument("--heal", action="store_true"); a.add_argument("--model", default="gpt-6.1-sol")
-    a = sub.add_parser("versions"); a.add_argument("site")
-    a = sub.add_parser("rollback"); a.add_argument("site"); a.add_argument("version", type=int)
+    a = sub.add_parser("show")
+    a.add_argument("site")
+    a.add_argument("--version", type=int)
+    a = sub.add_parser("lookup")
+    a.add_argument("site")
+    a.add_argument("text")
+    a.add_argument("--url")
+    a = sub.add_parser("gen")
+    a.add_argument("site")
+    a.add_argument("task")
+    a.add_argument("--model", default="gpt-6-luna")
+    a.add_argument("--start-url")
+    a = sub.add_parser("stale")
+    a.add_argument("site")
+    a.add_argument("--simulate", default="")
+    a.add_argument("--heal", action="store_true")
+    a.add_argument("--model", default="gpt-6.1-sol")
+    a = sub.add_parser("versions")
+    a.add_argument("site")
+    a = sub.add_parser("rollback")
+    a.add_argument("site")
+    a.add_argument("version", type=int)
     a = sub.add_parser("spend")
-    from .triager.cli import add_parser as add_triage_parser
-    add_triage_parser(sub)
-    args = ap.parse_args()
+    from .compass.cli import add_parser as add_compass_parser
+    add_compass_parser(sub)
+    args = ap.parse_args(argv)
     from . import llm, lookup, store
     if args.cmd == "map":
         from .mapper import map_signed_in, map_site
@@ -48,8 +73,8 @@ def main():
             print(f"- {t['id']} [{t['n_instances']} pages] {t['patterns']}\n    {t.get('purpose', '')}")
             for f in t["fields"]:
                 print(f"    field {f['name']:<24} {f['selector']:<50} stability {f['stability']}{' optional' if f.get('optional') else ''}")
-            for l in t["lists"]:
-                print(f"    list  {l['name']:<24} {l['item_selector']:<50} stability {l['stability']} fields {[x['name'] for x in l['fields']]}")
+            for item in t["lists"]:
+                print(f"    list  {item['name']:<24} {item['item_selector']:<50} stability {item['stability']} fields {[x['name'] for x in item['fields']]}")
             for k in t["kv"]:
                 print(f"    kv    {k['name']:<24} {k['selector']:<50} stability {k['stability']}")
         for c in m["connectors"]:
@@ -83,6 +108,6 @@ def main():
         print(f"active → v{args.version}")
     elif args.cmd == "spend":
         print(json.dumps(llm.summary(), indent=1))
-    elif args.cmd == "triage":
-        from .triager.cli import run as run_triage
-        raise SystemExit(run_triage(args))
+    elif args.cmd == "compass":
+        from .compass.cli import run as run_compass
+        raise SystemExit(run_compass(args))

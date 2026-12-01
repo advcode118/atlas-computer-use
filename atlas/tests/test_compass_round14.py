@@ -1,7 +1,7 @@
-"""Offline regressions for round-14 triager engine findings."""
+"""Offline regressions for round-14 compass engine findings."""
 
 from atlas.contract import ExecutionReceipt, infer_output_type
-from atlas.triager import triage
+from atlas.compass import triage
 
 
 def receipt(spec, output):

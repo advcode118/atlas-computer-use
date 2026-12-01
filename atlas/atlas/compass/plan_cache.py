@@ -1,4 +1,4 @@
-"""Goal-level verified plan reuse cache for the Atlas triager.
+"""Goal-level verified plan reuse cache for the Atlas compass.
 
 The cache is an optimization only: lookup or write failures are treated as a miss and never
 make a triage run fail. Records live beside the active Atlas SQLite store so eval store isolation
@@ -17,7 +17,7 @@ from typing import Any
 from .. import store
 
 SCHEMA_VERSION = 1
-CACHE_DIRNAME = "triager-plan-cache"
+CACHE_DIRNAME = "compass-plan-cache"
 
 
 def _canonical_json(value: Any) -> str:
@@ -25,7 +25,7 @@ def _canonical_json(value: Any) -> str:
 
 
 def cache_root() -> Path:
-    """Directory holding triager plan records for the currently bound Atlas store."""
+    """Directory holding compass plan records for the currently bound Atlas store."""
     override = os.environ.get("ATLAS_PLAN_CACHE_DIR")
     if override:
         return Path(override).expanduser().resolve()

@@ -1,6 +1,6 @@
 import pytest
 
-from atlas.triager.compute import ComputeError, evaluate
+from atlas.compass.compute import ComputeError, evaluate
 
 
 def test_compute_arithmetic_comparison_and_field_access():

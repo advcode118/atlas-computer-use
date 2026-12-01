@@ -1,4 +1,4 @@
-"""Safe deterministic expression evaluation for triager compute actions.
+"""Safe deterministic expression evaluation for compass compute actions.
 
 This is intentionally a small calculator over JSON-like values, not a Python interpreter.  It supports
 arithmetic, comparisons, boolean logic, list/dict literals, indexing/key access, and a fixed set of aggregate

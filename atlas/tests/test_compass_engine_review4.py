@@ -6,9 +6,9 @@ import time
 import pytest
 
 from atlas.contract import ExecutionReceipt
-from atlas.triager import triage
-from atlas.triager.engine import canonical_site
-from atlas.triager.safety import GrantedScope, check_scope, normalize_host, validate_start_url
+from atlas.compass import triage
+from atlas.compass.engine import canonical_site
+from atlas.compass.safety import GrantedScope, check_scope, normalize_host, validate_start_url
 
 
 def receipt(spec, output=None, *, status="ok", verified=True, evidence=None):

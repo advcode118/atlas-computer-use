@@ -1,12 +1,12 @@
-"""Offline regressions for round-13 triager engine findings."""
+"""Offline regressions for round-13 compass engine findings."""
 
 import pytest
 
 from atlas import providers
 from atlas.contract import ExecutionReceipt, StepSpec, infer_output_type
-from atlas.triager import triage
-from atlas.triager.engine import TriagerEngine
-from atlas.triager.safety import classify_effect, external_commit_intent
+from atlas.compass import triage
+from atlas.compass.engine import CompassEngine
+from atlas.compass.safety import classify_effect, external_commit_intent
 
 
 def receipt(spec, output=None, *, status="ok", verified=True, errors=None):
@@ -303,7 +303,7 @@ def test_r13_compute_alias_cannot_launder_related_subject_price():
 
 
 def test_r13_same_url_equal_operand_values_count_as_distinct_subject_coverage():
-    engine = TriagerEngine(complete=planner({"actions": []}), solve_step=lambda s, m, **k: receipt(s, None))
+    engine = CompassEngine(complete=planner({"actions": []}), solve_step=lambda s, m, **k: receipt(s, None))
     engine._reset_run_state(commit_approved=False)
     engine._goal_text = "sum the monthly prices. Return JSON with keys: price (number)."
     def spec(action_id):
@@ -330,7 +330,7 @@ def test_r13_same_url_equal_operand_values_count_as_distinct_subject_coverage():
     assert note("changed-february", [{"month": "February", "price": 4}]) is False
 
 
-def test_r13_first_attempt_unaudited_is_kept_in_triager_provider_telemetry():
+def test_r13_first_attempt_unaudited_is_kept_in_compass_provider_telemetry():
     response = providers.LLMResponse(
         text="",
         json={"actions": [{"type": "abstain", "id": "stop", "result": None, "reason": "done"}]},

@@ -1,4 +1,4 @@
-# Atlas triager — results (development set)
+# Atlas Compass — results (development set)
 
 **Claim discipline.** `triager_eval_v1` (18 tasks, locked, sha-pinned grader) was inspected while the harness was
 built, so every number here is a **development-set** result, not a headline accuracy claim. A headline claim needs a
@@ -49,7 +49,7 @@ Gemini Neon/Hydrogen were not measured: the Antigravity quota was exhausted. Opu
 
 Astra 6.2 reviewed 14 rounds and never approved. Each round's findings narrowed, but several fail-closed fixes caused
 live recall regressions (S1/M1/S4/S5 at different points). These were caught by full live runs and fixed with
-offline recall tests (`atlas/tests/test_triager_recall.py`, `test_recall_regressions.py`). Remaining open items from
+offline recall tests (`atlas/tests/test_compass_recall.py`, `test_recall_regressions.py`). Remaining open items from
 round 14 are mostly constructed edge cases in the label/identity/absence heuristics and the static AST guard, which is
 not a runtime capability boundary. Two structural experiments (network effect guard, field/record-bound provenance)
 were reviewed DO_NOT_MERGE and left on their branches.

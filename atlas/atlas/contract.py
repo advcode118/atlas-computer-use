@@ -63,7 +63,7 @@ def fold_text(s: Any) -> str:
 def forced_params_from(task: Any) -> dict | None:
     """Best-effort forced call-action slot values carried by a spec or legacy task dict.
 
-    The triager initially passed these values out-of-band while StepSpec had no field for them.  Read the
+    The compass initially passed these values out-of-band while StepSpec had no field for them.  Read the
     canonical field first, then tolerate a dynamic ``params``/``metadata`` carrier used by that bridge.  A
     ``params`` carrier is itself the slot-value dict; ``metadata`` must name ``forced_params`` explicitly.
     """
@@ -474,7 +474,7 @@ def _schema_fields(schema: dict) -> tuple[list[str] | None, str | None]:
 def schema_field_types(schema: dict | None) -> dict[str, str]:
     """Declared scalar types per record field.
 
-    The triager's compact schema may be ``{"stock_count": "int"}`` directly, or use ``field_types``/``types``;
+    The compass's compact schema may be ``{"stock_count": "int"}`` directly, or use ``field_types``/``types``;
     JSON-schema-shaped callers may use ``properties`` either at the top level or under ``items``. Unknown or
     malformed entries simply grant no type-based grounding exception.
     """

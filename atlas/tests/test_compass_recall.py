@@ -8,9 +8,9 @@ selection no longer reaches finish.
 import json
 
 from atlas.contract import ExecutionReceipt, infer_output_type
-from atlas.triager import triage
-from atlas.triager.engine import TriagerEngine
-from atlas.triager.models import GoalSpec
+from atlas.compass import triage
+from atlas.compass.engine import CompassEngine
+from atlas.compass.models import GoalSpec
 
 
 def receipt(spec, output):
@@ -278,7 +278,7 @@ def test_same_url_reextraction_adding_a_missing_required_field_counts_as_progres
     def solve(spec, model, **kwargs):
         return receipt(spec, {"answer": 1} if spec.id == "r0" else {"other": 2})
 
-    engine = TriagerEngine(complete=planner(responses), solve_step=solve)
+    engine = CompassEngine(complete=planner(responses), solve_step=solve)
     result = engine.run(GoalSpec("read the page. Return JSON with keys: answer (number), other (number).", plan_reuse=False))
     assert result.status == "completed", result.reason
     assert result.result == {"answer": 1, "other": 2}
@@ -433,9 +433,9 @@ def test_recall_optional_sparse_row_field_can_be_selected():
 
 def test_coverage_does_not_unwrap_related_subject_fields_and_same_url_values_are_progress():
     from atlas.contract import StepSpec
-    from atlas.triager.engine import TriagerEngine
+    from atlas.compass.engine import CompassEngine
 
-    engine = TriagerEngine(complete=planner({"actions": []}), solve_step=lambda s, m, **k: receipt(s, None))
+    engine = CompassEngine(complete=planner({"actions": []}), solve_step=lambda s, m, **k: receipt(s, None))
     engine._reset_run_state(commit_approved=False)
     engine._goal_text = "sum the monthly prices"
     spec = StepSpec(id="months", task="read monthly prices", site="one.test", start_url="http://one.test/months")

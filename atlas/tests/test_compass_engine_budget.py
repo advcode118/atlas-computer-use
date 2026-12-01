@@ -1,4 +1,4 @@
-"""Offline tests for the triager's adaptive monotonic time budget."""
+"""Offline tests for the compass's adaptive monotonic time budget."""
 from __future__ import annotations
 
 import time
@@ -6,9 +6,9 @@ import time
 import pytest
 
 from atlas.contract import ExecutionReceipt
-from atlas.triager import triage
-from atlas.triager.engine import PLANNER_SYSTEM
-from atlas.triager.site_registry import SiteReport
+from atlas.compass import triage
+from atlas.compass.engine import PLANNER_SYSTEM
+from atlas.compass.site_registry import SiteReport
 
 
 class FakeClock:

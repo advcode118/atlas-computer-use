@@ -607,3 +607,7 @@ success/fail. Both configs got slower than on 22 Nov (bigger page read, site spe
 Locked 18-task dev eval `atlas/eval/triager/` (sha-pinned grader). Best full run, v5 at 2e19107 with the Opus planner and Sol leaf: cold 15/18, warm 16/18, 0 false accepts, median wall 101 s cold / 46 s warm. Fixes for the v5 misses (L4, M3 warm) were verified live at 3fef8a0. Details and caveats are in `docs/TRIAGER_RESULTS.md`.
 
 **LESSON:** fourteen reviewer rounds of fail-closed hardening repeatedly broke recall on tasks outside the compare slice. Every fix round now needs offline recall tests plus a live small-task smoke check.
+
+## 1 Dec — Compass rename
+
+The triager is now called Compass; the rename is terminology-only and does not change behaviour.

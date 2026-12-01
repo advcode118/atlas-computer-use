@@ -8,11 +8,11 @@ import pytest
 
 from atlas import auth, store
 from atlas.contract import ExecutionReceipt, StepSpec
-from atlas.triager import GoalSpec, TriagerEngine, triage
-from atlas.triager.actions_api import build_slot_locations, render_start_url_checked, render_task_text
-from atlas.triager.engine import normalize_receipt
-from atlas.triager.models import TriagerAction
-from atlas.triager.site_registry import SiteReport
+from atlas.compass import GoalSpec, CompassEngine, triage
+from atlas.compass.actions_api import build_slot_locations, render_start_url_checked, render_task_text
+from atlas.compass.engine import normalize_receipt
+from atlas.compass.models import CompassAction
+from atlas.compass.site_registry import SiteReport
 
 
 @pytest.fixture
@@ -82,7 +82,7 @@ def test_n1_action_metadata_is_not_answer_evidence(isolated_store, tmp_path):
          "task": "read chair", "params": {"item": "chair"}},
         finish("done", {"answer": "@make.action.signature.example_params.item"}, ["make"]),
     ]}
-    engine = TriagerEngine(complete=planner([plan]), solve_step=solve, registry=FakeRegistry())
+    engine = CompassEngine(complete=planner([plan]), solve_step=solve, registry=FakeRegistry())
     result = engine.run(GoalSpec("make action"))
     assert result.status == "abstained"
     assert "literal or ungrounded" in result.reason
@@ -96,7 +96,7 @@ def test_n5_no_exact_persisted_binding_is_fresh_read_without_action_metadata(iso
          "task": "read chair", "params": {"item": "chair"}},
         finish("done", {"answer": "@make.output"}, ["make"]),
     ]}
-    engine = TriagerEngine(complete=planner([plan]), solve_step=lambda s, m, **kw: receipt(s, "created"), registry=FakeRegistry())
+    engine = CompassEngine(complete=planner([plan]), solve_step=lambda s, m, **kw: receipt(s, "created"), registry=FakeRegistry())
     result = engine.run(GoalSpec("make action"))
     assert result.status == "completed"
     assert result.receipts[0]["reuse_tier"] == "fresh_read"
@@ -118,8 +118,8 @@ def test_n4_positional_substitution_and_ambiguous_invoice_slot():
 
 
 def test_n6_action_reference_fields_imply_dependencies():
-    engine = TriagerEngine(complete=planner([{"actions": []}]), solve_step=lambda s, m, **kw: receipt(s, "x"))
-    action = TriagerAction.from_dict({"type": "call_action", "id": "call", "action_id": "@lookup.output.aid",
+    engine = CompassEngine(complete=planner([{"actions": []}]), solve_step=lambda s, m, **kw: receipt(s, "x"))
+    action = CompassAction.from_dict({"type": "call_action", "id": "call", "action_id": "@lookup.output.aid",
                                       "params": {"item": "@read.output.item"}})
     assert engine._action_dependency_ids(action.to_dict()) == {"lookup", "read"}
 
@@ -173,7 +173,7 @@ def test_r2_premise_leaf_is_cached_and_rerun_on_replay(isolated_store):
         return receipt(spec, outputs.get(spec.id, "fresh"))
     first = triage("chairs", complete=planner([premise_plan, final_plan]), solve_step=solve)
     assert first.status == "completed"
-    cached = json.loads(next((isolated_store / "triager-plan-cache").glob("*.json")).read_text())
+    cached = json.loads(next((isolated_store / "compass-plan-cache").glob("*.json")).read_text())
     assert {a["id"] for a in cached["actions"]} == {"premise", "chair"}
 
     outputs["premise"] = "office-b"
@@ -261,12 +261,12 @@ def test_r9_compute_alias_origins_must_be_disjoint_and_partial_labels_fail():
 
 def test_r10_runner_model_summary_includes_leaf_held_usd():
     import sys
-    sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "eval" / "triager"))
-    import run_triager_eval as runner
-    row = {"passed": True, "wall_s": 1.0, "model_calls": 0, "triager_llm_calls": 0, "leaf_llm_calls": 0,
-           "usd": 0.1, "triager_usd": 0.0, "triager_usd_held": 0.0, "leaf_usd": 0.1, "leaf_usd_held": 0.04,
+    sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "eval" / "compass"))
+    import run_compass_eval as runner
+    row = {"passed": True, "wall_s": 1.0, "model_calls": 0, "compass_llm_calls": 0, "leaf_llm_calls": 0,
+           "usd": 0.1, "compass_usd": 0.0, "compass_usd_held": 0.0, "leaf_usd": 0.1, "leaf_usd_held": 0.04,
            "run_output": {"receipts": []}, "pass_index": 0, "dry_run": False}
-    summary = runner.summarize_rows([row], triager_model="m", leaf_model="leaf")
+    summary = runner.summarize_rows([row], compass_model="m", leaf_model="leaf")
     assert summary["usd"]["leaf_held"] == pytest.approx(0.04)
     assert summary["passes"]["cold"]["usd"]["leaf_held"] == pytest.approx(0.04)
 

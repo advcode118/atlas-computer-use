@@ -3,9 +3,9 @@ import pytest
 
 from atlas import providers
 from atlas.contract import ExecutionReceipt, StepSpec
-from atlas.triager import triage
-from atlas.triager.engine import TriagerEngine
-from atlas.triager.safety import Budgets, BudgetTracker
+from atlas.compass import triage
+from atlas.compass.engine import CompassEngine
+from atlas.compass.safety import Budgets, BudgetTracker
 
 
 def receipt(spec, output=None, *, status="ok", verified=True, errors=None, evidence=None):
@@ -87,7 +87,7 @@ def test_leaf_deadline_is_a_live_callable_refreshed_by_run_credit():
         seen["first"] = deadline() if callable(deadline) else None
         return receipt(spec, {"ok": True})
 
-    engine = TriagerEngine(complete=lambda *a, **k: None, solve_step=solve)
+    engine = CompassEngine(complete=lambda *a, **k: None, solve_step=solve)
     tracker = BudgetTracker(Budgets(max_time_s=20, hard_max_time_s=60))
     engine._budget_tracker = tracker
     spec = StepSpec(task="read", site="one.test", start_url="http://one.test/", id="read")

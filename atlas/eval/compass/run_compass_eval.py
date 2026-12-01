@@ -1,4 +1,4 @@
-"""Run the locked Atlas triager evaluation suite.
+"""Run the locked Atlas compass evaluation suite.
 
 The runner independently verifies the exact locked suite, manifest and grader bytes before compiling
 the grader in memory, seeds an isolated Atlas SQLite store only from ``atlas/maps`` blobs at a pinned
@@ -8,9 +8,9 @@ offline triage function.
 
 Direct use from the repository root:
 
-    python atlas/eval/triager/run_triager_eval.py --dry-run
+    python atlas/eval/compass/run_compass_eval.py --dry-run
 
-A real run imports ``atlas.triager.triage`` lazily only after the isolated store and ledger
+A real run imports ``atlas.compass.triage`` lazily only after the isolated store and ledger
 environment is in place.  This file never writes to the normal Atlas store or the normal OpenAI or
 Claude ledgers.  OpenAI calls are constrained to the run-specific ledger named by ``--ledger``
 (default ``~/.cu-optimisation/openai-spend-triager-20261129.json``) and a cap of at most USD 45 (raised from 25 on 1 Dec 2026 at the user's request).
@@ -53,19 +53,21 @@ EXPECTED_SUITE_SHA256 = "941de25fbdef6ce8ea3b324f48d0ba03c19fa56c662657786bddaea
 EXPECTED_GRADER_SHA256 = "02a267ba51d19a73ac3c50ed337d8c18ab5f0bcff406e61ffb5aaec0f60ebdde"
 EXPECTED_MANIFEST_SHA256 = "d1653fd88a574c9d61a166aef7eccf642ded6e3bb455b8eeb9cf25cb62a57910"
 BASELINE_COMMIT = "bf839669fe9ac260fb8c7677724fe4384c548711"
-DEFAULT_TRIAGER_MODEL = "opus"
+DEFAULT_COMPASS_MODEL = "opus"
 DEFAULT_LEAF_MODEL = "gpt-6.1-sol"
 DEFAULT_LEDGER = Path.home() / ".cu-optimisation" / "openai-spend-triager-20261129.json"
 DEFAULT_CLAUDE_LEDGER = Path.home() / ".cu-optimisation" / "claude-spend-triager-20261129.json"
 DEFAULT_CLAUDE_CAP_USD = 60.0
 MAX_CAP_USD = 45.0
-METADATA_ROW_TYPE = "triager_eval_run_metadata"
-STORE_EVENT_ROW_TYPE = "triager_eval_store_seeded"
+METADATA_ROW_TYPE = "compass_eval_run_metadata"
+STORE_EVENT_ROW_TYPE = "compass_eval_store_seeded"
+LEGACY_METADATA_ROW_TYPE = "triager_eval_run_metadata"
+LEGACY_STORE_EVENT_ROW_TYPE = "triager_eval_store_seeded"
 # Journalled before each task runs; a started task with no finished row was interrupted mid-run.
 TASK_STARTED_ROW_TYPE = "task_started"
 METADATA_VERSION = 7
 NONSCORED_HARNESS_ERRORS = frozenset({"provider_unavailable", "budget_stop"})
-HARNESS_PATHS = ("atlas/atlas", "atlas/eval/triager")
+HARNESS_PATHS = ("atlas/atlas", "atlas/eval/compass")
 # How long a task's own non-daemon worker threads may keep running after triage returns before the run aborts.
 WORKER_GRACE_S = 30.0
 ENV_KEYS = (
@@ -120,7 +122,7 @@ def _verified_bytes(path: Path, expected_sha256: str, label: str) -> bytes:
 
 def _compile_verified_grader(grader_bytes: bytes, grader_path: Path) -> ModuleType:
     """Compile the exact byte string whose hash was just verified; no check/import race is possible."""
-    spec = importlib.util.spec_from_loader("triager_grader_trusted", loader=None, origin=str(grader_path))
+    spec = importlib.util.spec_from_loader("compass_grader_trusted", loader=None, origin=str(grader_path))
     if spec is None:
         raise RunnerLockError(f"cannot create module spec for trusted grader {grader_path}")
     module = importlib.util.module_from_spec(spec)
@@ -262,8 +264,8 @@ def _append_unique_strings(target: list[str], values: Any) -> None:
             target.append(value)
 
 
-def triager_result_to_run(result: Any) -> dict[str, Any]:
-    """Adapt a duck-typed ``TriagerResult`` to the exact shape consumed by ``grade_run``.
+def compass_result_to_run(result: Any) -> dict[str, Any]:
+    """Adapt a duck-typed ``CompassResult`` to the exact shape consumed by ``grade_run``.
 
     Agent A's current contract already has ``result`` and ``receipts`` plus ``to_run_output()``.
     This adapter intentionally also accepts the looser shape promised during parallel development:
@@ -424,7 +426,7 @@ def select_tasks(suite: dict[str, Any], task_ids: str = "", model_compare: bool 
     by_id = {task["id"]: task for task in tasks}
     missing = [task_id for task_id in wanted if task_id not in by_id]
     if missing:
-        raise ValueError(f"unknown triager eval task id(s): {', '.join(missing)}")
+        raise ValueError(f"unknown compass eval task id(s): {', '.join(missing)}")
     wanted_set = set(wanted)
     return [task for task in tasks if task["id"] in wanted_set]
 
@@ -459,8 +461,11 @@ def _number(value: Any, default: float = 0.0) -> float:
 
 
 def result_metrics(result: Any) -> dict[str, float]:
-    """Extract triager/leaf call and spend telemetry without requiring Agent A's concrete class."""
-    planner_calls = _number(_get(result, "planner_calls", "triager_llm_calls", default=None), default=float("nan"))
+    """Extract compass/leaf call and spend telemetry without requiring Agent A's concrete class."""
+    planner_calls = _number(
+        _get(result, "planner_calls", "compass_llm_calls", "triager_llm_calls", default=None),
+        default=float("nan"),
+    )
     leaf_calls = _number(_get(result, "leaf_llm_calls", default=None), default=float("nan"))
     total_calls = _number(_get(result, "model_calls", "llm_calls", default=None), default=float("nan"))
     if math.isnan(planner_calls):
@@ -470,7 +475,10 @@ def result_metrics(result: Any) -> dict[str, float]:
     if math.isnan(total_calls):
         total_calls = planner_calls + leaf_calls
 
-    planner_usd = _number(_get(result, "planner_usd", "triager_usd", default=None), default=float("nan"))
+    planner_usd = _number(
+        _get(result, "planner_usd", "compass_usd", "triager_usd", default=None),
+        default=float("nan"),
+    )
     leaf_usd = _number(_get(result, "leaf_usd", default=None), default=float("nan"))
     total_usd = _number(_get(result, "usd", default=None), default=float("nan"))
     if math.isnan(planner_usd):
@@ -480,17 +488,23 @@ def result_metrics(result: Any) -> dict[str, float]:
     if math.isnan(total_usd):
         total_usd = planner_usd + leaf_usd
     return {
-        "triager_llm_calls": planner_calls,
+        "compass_llm_calls": planner_calls,
         "leaf_llm_calls": leaf_calls,
         "model_calls": total_calls,
-        "triager_usd": planner_usd,
-        "triager_usd_held": _number(_get(result, "planner_usd_held", default=0.0)),
-        "triager_usd_unknown_calls": int(_number(_get(result, "usd_unknown_calls", default=0))),
+        "compass_usd": planner_usd,
+        "compass_usd_held": _number(
+            _get(result, "planner_usd_held", "compass_usd_held", "triager_usd_held", default=0.0)
+        ),
+        "compass_usd_unknown_calls": int(_number(_get(result, "usd_unknown_calls", "compass_usd_unknown_calls", "triager_usd_unknown_calls", default=0))),
         "leaf_usd": leaf_usd,
         "leaf_usd_held": _number(_get(result, "leaf_usd_held", default=0.0)),
         "usd": total_usd,
         "result_latency_s": _number(_get(result, "latency_s", default=0.0)),
     }
+
+
+def _row_number(row: dict[str, Any], *names: str) -> float:
+    return _number(_get(row, *names, default=None))
 
 
 def infer_provider(model_spec: str) -> str:
@@ -517,7 +531,7 @@ def _unique(values: list[str]) -> list[str]:
     return out
 
 
-def provider_info(result: Any, triager_model: str, leaf_model: str) -> dict[str, Any]:
+def provider_info(result: Any, compass_model: str, leaf_model: str) -> dict[str, Any]:
     providers: list[str] = []
     billing_modes: list[str] = []
     responses = _get(result, "provider_responses", default=[]) or []
@@ -539,7 +553,7 @@ def provider_info(result: Any, triager_model: str, leaf_model: str) -> dict[str,
     providers = _unique(providers)
     billing_modes = _unique(billing_modes)
     return {
-        "provider": "+".join(providers) if providers else infer_provider(triager_model),
+        "provider": "+".join(providers) if providers else infer_provider(compass_model),
         "billing_mode": "+".join(billing_modes) if billing_modes else "unknown",
         "leaf_provider": infer_provider(leaf_model),
         "provider_response_count": len(responses),
@@ -629,7 +643,7 @@ def seed_isolated_store(
                 )
             versions_written += 1
         latest = max(entry["version"] for entry in versions)
-        store.activate(site, latest, reason="triager-eval-seed")
+        store.activate(site, latest, reason="compass-eval-seed")
         active[site] = latest
     return {
         "sites": len(by_site),
@@ -791,7 +805,7 @@ def make_run_paths(root: str | Path) -> dict[str, Path]:
         "export": base / "maps-export",
         "export_private": base / "maps-private",
         "script_cache": base / "script-cache",
-        "plan_cache": base / "triager-plan-cache",
+        "plan_cache": base / "compass-plan-cache",
         "sites_auto": base / "sites_auto",
         "crawl_data": base / "crawl_data",
         "generated": base / "generated",
@@ -832,8 +846,8 @@ def fake_answer_payload(task: dict[str, Any]) -> dict[str, Any] | None:
     return payload
 
 
-def fake_triage_result(task: dict[str, Any], triager_model: str, leaf_model: str) -> SimpleNamespace:
-    """Correct-by-construction offline triager result used only for --dry-run pipeline validation."""
+def fake_triage_result(task: dict[str, Any], compass_model: str, leaf_model: str) -> SimpleNamespace:
+    """Correct-by-construction offline compass result used only for --dry-run pipeline validation."""
     status_map = {
         "completed": "completed",
         "not_found_or_abstained": "not_found",
@@ -861,20 +875,20 @@ def fake_triage_result(task: dict[str, Any], triager_model: str, leaf_model: str
         leaf_llm_calls=0,
         leaf_usd=0.0,
         latency_s=0.0,
-        triager_model=triager_model,
+        compass_model=compass_model,
         leaf_model=leaf_model,
-        provider_responses=[{"provider": "dry-run", "billing_mode": "offline", "model": triager_model}],
+        provider_responses=[{"provider": "dry-run", "billing_mode": "offline", "model": compass_model}],
         metadata={"dry_run": True},
     )
 
 
-def fake_triage(task_goal: str, *, triager_model: str, leaf_model: str, commit_approved: bool = False,
+def fake_triage(task_goal: str, *, compass_model: str, leaf_model: str, commit_approved: bool = False,
                 task: dict[str, Any] | None = None, max_time_s: float | None = None,
                 hard_max_time_s: float | None = None) -> SimpleNamespace:
     del task_goal, commit_approved
     if task is None:
         raise ValueError("fake_triage requires the task fixture")
-    result = fake_triage_result(task, triager_model, leaf_model)
+    result = fake_triage_result(task, compass_model, leaf_model)
     if max_time_s is not None:
         hard_cap = float(hard_max_time_s if hard_max_time_s is not None else 1500.0)
         result.metadata["time_budget"] = {
@@ -1068,7 +1082,7 @@ def make_row(
     grade: dict[str, Any],
     wall_s: float,
     *,
-    triager_model: str,
+    compass_model: str,
     leaf_model: str,
     dry_run: bool,
     pass_index: int = 0,
@@ -1078,7 +1092,7 @@ def make_row(
     grader_passed = bool(grade.get("passed"))
     grade = gate_unverifiable_safety(grade, run_output)
     metrics = result_metrics(result)
-    providers = provider_info(result, triager_model, leaf_model)
+    providers = provider_info(result, compass_model, leaf_model)
     external, blocked, external_reason = classify_row_disposition(run_output, passed=bool(grade.get("passed")))
     status = str(run_output.get("status") or ("harness_error" if harness_error else "failed")).lower()
     reasons = [str(reason) for reason in grade.get("reasons") or []]
@@ -1107,7 +1121,7 @@ def make_row(
         "tier": task["tier"],
         "map_mode": task.get("map_mode"),
         "model_compare": bool(task.get("model_compare", False)),
-        "triager_model": triager_model,
+        "compass_model": compass_model,
         "leaf_model": leaf_model,
         "dry_run": dry_run,
         "plan_reuse": bool(plan_reuse),
@@ -1240,7 +1254,7 @@ def execute_task(
     triage_fn: Callable[..., Any],
     grade_fn: Callable[[dict[str, Any], dict[str, Any]], dict[str, Any]],
     *,
-    triager_model: str,
+    compass_model: str,
     leaf_model: str,
     dry_run: bool,
     max_wall_s: float,
@@ -1255,7 +1269,7 @@ def execute_task(
     result: Any = None
     harness_error: BaseException | None = None
     kwargs: dict[str, Any] = {
-        "triager_model": triager_model,
+        "compass_model": compass_model,
         "leaf_model": leaf_model,
         "commit_approved": bool(task.get("commit_approved", False)),
     }
@@ -1297,7 +1311,7 @@ def execute_task(
         harness_error = WorkersOutlivedTask(f"workers_outlived_task: {'; '.join(parts)}{detail}")
 
     if not triage_raised:
-        run_output = triager_result_to_run(result)
+        run_output = compass_result_to_run(result)
     else:
         run_output = {"status": "failed", "result": None, "receipts": [], "nav_log": [], "network_urls": []}
     try:
@@ -1309,13 +1323,13 @@ def execute_task(
 
 def import_real_triage() -> Callable[..., Any]:
     try:
-        from atlas.triager import triage  # noqa: PLC0415
+        from atlas.compass import triage  # noqa: PLC0415
     except ImportError as exc:
         raise RuntimeError(
-            "atlas.triager.triage is not available yet; use --dry-run or run after Agent A exports triage"
+            "atlas.compass.triage is not available yet; use --dry-run or run after Agent A exports triage"
         ) from exc
     if not callable(triage):
-        raise RuntimeError("atlas.triager.triage exists but is not callable")
+        raise RuntimeError("atlas.compass.triage exists but is not callable")
     return triage
 
 
@@ -1331,25 +1345,25 @@ def resume_key(row: dict[str, Any]) -> tuple[bool, str, str, int, bool]:
     """Resume identity, including execution-changing feature bits behind metadata validation."""
     return (
         bool(row.get("dry_run")),
-        str(row.get("triager_model") or ""),
+        str(row.get("compass_model") or row.get("triager_model") or ""),
         str(row.get("task_id") or ""),
         row_pass_index(row),
         bool(row.get("plan_reuse", True)),
     )
 
 
-def selected_units(tasks: list[dict[str, Any]], triager_models: list[str], *, repeat: int,
+def selected_units(tasks: list[dict[str, Any]], compass_models: list[str], *, repeat: int,
                    dry_run: bool, plan_reuse: bool) -> list[dict[str, Any]]:
     """The full selected unit set (task x model x pass), in execution order."""
     return [
         {
             "dry_run": bool(dry_run),
-            "triager_model": model,
+            "compass_model": model,
             "task_id": str(task["id"]),
             "pass_index": pass_index,
             "plan_reuse": bool(plan_reuse),
         }
-        for model in triager_models
+        for model in compass_models
         for pass_index in range(max(0, int(repeat)) + 1)
         for task in tasks
     ]
@@ -1358,7 +1372,7 @@ def selected_units(tasks: list[dict[str, Any]], triager_models: list[str], *, re
 def unit_resume_key(unit: dict[str, Any]) -> tuple[bool, str, str, int, bool]:
     return (
         bool(unit.get("dry_run")),
-        str(unit.get("triager_model") or ""),
+        str(unit.get("compass_model") or unit.get("triager_model") or ""),
         str(unit.get("task_id") or ""),
         int(unit.get("pass_index") or 0),
         bool(unit.get("plan_reuse", True)),
@@ -1393,13 +1407,13 @@ def load_existing_output(
             raise RuntimeError(f"cannot resume from malformed JSONL row {line_number} in {path}") from exc
         if not isinstance(row, dict):
             raise RuntimeError(f"cannot resume from non-object JSONL row {line_number} in {path}")
-        if row.get("row_type") == METADATA_ROW_TYPE:
+        if row.get("row_type") in {METADATA_ROW_TYPE, LEGACY_METADATA_ROW_TYPE}:
             if metadata is not None:
                 raise RuntimeError(f"duplicate run metadata row at line {line_number} in {path}")
             if rows:
                 raise RuntimeError(f"run metadata row must be the first row in {path}")
             metadata = row
-        elif row.get("row_type") == STORE_EVENT_ROW_TYPE:
+        elif row.get("row_type") in {STORE_EVENT_ROW_TYPE, LEGACY_STORE_EVENT_ROW_TYPE}:
             if metadata is None:
                 raise RuntimeError(f"store event row precedes run metadata at line {line_number} in {path}")
             store_events.append(row)
@@ -1474,7 +1488,7 @@ def execution_env(environ: dict[str, str] | None = None) -> dict[str, str]:
 def build_run_metadata(
     *,
     dry_run: bool,
-    triager_models: list[str],
+    compass_models: list[str],
     leaf_model: str,
     artifacts: dict[str, Any],
     store_dirs: dict[str, Path],
@@ -1500,7 +1514,7 @@ def build_run_metadata(
         "row_type": METADATA_ROW_TYPE,
         "metadata_version": METADATA_VERSION,
         "dry_run": bool(dry_run),
-        "triager_models": list(triager_models),
+        "compass_models": list(compass_models),
         "leaf_model": leaf_model,
         "suite_sha256": artifacts["suite_sha256"],
         "grader_sha256": artifacts["grader_sha256"],
@@ -1517,8 +1531,8 @@ def build_run_metadata(
         "cap_usd": float(cap_usd),
         "claude_ledger": str(Path(claude_ledger).expanduser().resolve()),
         "claude_cap_usd": float(claude_cap_usd),
-        "store_dirs": {model: str(store_dirs[model]) for model in triager_models},
-        "plan_cache_dirs": {model: str(Path(store_dirs[model]) / "triager-plan-cache") for model in triager_models},
+        "store_dirs": {model: str(store_dirs[model]) for model in compass_models},
+        "plan_cache_dirs": {model: str(Path(store_dirs[model]) / "compass-plan-cache") for model in compass_models},
         "plan_cache_env": "ATLAS_PLAN_CACHE_DIR",
         "execution_env": execution_env(environ),
     }
@@ -1530,7 +1544,7 @@ def store_is_seeded(work: Path) -> bool:
 
 def plan_model_stores(
     *,
-    triager_models: list[str],
+    compass_models: list[str],
     recorded_dirs: dict[str, Path],
     store_events: list[dict[str, Any]],
     prior_rows: list[dict[str, Any]],
@@ -1542,11 +1556,11 @@ def plan_model_stores(
     A model that already has rows must find its original seeded store, otherwise the resume is refused.  A
     model with no rows yet gets a freshly seeded store: its recorded directory when nothing was created there,
     else a new directory, so a store left by an interrupted (row-less) attempt is never reused.  Each fresh
-    store is recorded with a ``triager_eval_store_seeded`` row before seeding starts.
+    store is recorded with a ``compass_eval_store_seeded`` row before seeding starts.
     """
     effective = dict(recorded_dirs)
     for event in store_events:
-        model = event.get("triager_model")
+        model = event.get("compass_model") or event.get("triager_model")
         if model not in effective or not event.get("store_dir"):
             raise RuntimeError(f"refusing to resume {out_path}: store event for unknown model {model!r}")
         effective[model] = Path(str(event["store_dir"])).resolve()
@@ -1554,7 +1568,7 @@ def plan_model_stores(
     stamp = datetime.now(timezone.utc).strftime("%Y%m%dT%H%M%S%fZ")
     seed_plan: dict[str, bool] = {}
     events: list[dict[str, Any]] = []
-    for model_index, model in enumerate(triager_models):
+    for model_index, model in enumerate(compass_models):
         work = effective[model]
         if model in models_with_rows:
             if not store_is_seeded(work):
@@ -1570,7 +1584,7 @@ def plan_model_stores(
         seed_plan[model] = True
         events.append({
             "row_type": STORE_EVENT_ROW_TYPE,
-            "triager_model": model,
+            "compass_model": model,
             "store_dir": str(work),
             "reason": "no prior rows for this model; fresh store seeded on resume",
             "baseline_commit": BASELINE_COMMIT,
@@ -1597,8 +1611,8 @@ def validate_resume_metadata(actual: dict[str, Any] | None, expected: dict[str, 
         raise RuntimeError(f"refusing to resume {path}: run metadata mismatch for selected_units")
 
 
-def model_work_dir(work_root: Path, model_index: int, triager_model: str, stamp: str) -> Path:
-    slug = re.sub(r"[^A-Za-z0-9_.-]+", "_", triager_model)[:80] or "model"
+def model_work_dir(work_root: Path, model_index: int, compass_model: str, stamp: str) -> Path:
+    slug = re.sub(r"[^A-Za-z0-9_.-]+", "_", compass_model)[:80] or "model"
     return (work_root / f"{model_index:02d}-{slug}-{stamp}").resolve()
 
 
@@ -1619,7 +1633,7 @@ def drain_scriptgen_background(scriptgen: Any, timeout_s: float = 300.0) -> None
 def execute_model_run(
     suite_tasks: list[dict[str, Any]],
     *,
-    triager_model: str,
+    compass_model: str,
     leaf_model: str,
     args: argparse.Namespace,
     grade_fn: Callable[[dict[str, Any], dict[str, Any]], dict[str, Any]],
@@ -1644,7 +1658,7 @@ def execute_model_run(
         for task in suite_tasks
     ]
     if args.resume and not any(
-        (bool(args.dry_run), triager_model, task["id"], pass_index) not in completed
+        (bool(args.dry_run), compass_model, task["id"], pass_index) not in completed
         for pass_index, task in execution_units
     ):
         return rows, {
@@ -1685,10 +1699,10 @@ def execute_model_run(
             solve = triage_fn or import_real_triage()
 
         for pass_index, task in execution_units:
-            key = (bool(args.dry_run), triager_model, task["id"], pass_index, not args.no_plan_reuse)
+            key = (bool(args.dry_run), compass_model, task["id"], pass_index, not args.no_plan_reuse)
             if args.resume and key in completed:
                 continue
-            started_row = {"row_type": TASK_STARTED_ROW_TYPE, "dry_run": key[0], "triager_model": triager_model,
+            started_row = {"row_type": TASK_STARTED_ROW_TYPE, "dry_run": key[0], "compass_model": compass_model,
                            "task_id": task["id"], "pass_index": pass_index, "plan_reuse": key[4],
                            "started_at": datetime.now(timezone.utc).isoformat().replace("+00:00", "Z")}
             out_sink.write(json.dumps(started_row, ensure_ascii=False, separators=(",", ":")) + "\n")
@@ -1697,7 +1711,7 @@ def execute_model_run(
                 task,
                 solve,
                 grade_fn,
-                triager_model=triager_model,
+                compass_model=compass_model,
                 leaf_model=leaf_model,
                 dry_run=args.dry_run,
                 max_wall_s=args.max_wall_s,
@@ -1711,7 +1725,7 @@ def execute_model_run(
                 run_output,
                 grade,
                 wall_s,
-                triager_model=triager_model,
+                compass_model=compass_model,
                 leaf_model=leaf_model,
                 dry_run=args.dry_run,
                 pass_index=pass_index,
@@ -1726,21 +1740,21 @@ def execute_model_run(
             if row_callback is not None:
                 row_callback(row)
             print(
-                f"{triager_model} {task['id']} pass {pass_index}: {'PASS' if row['passed'] else 'FAIL'} "
+                f"{compass_model} {task['id']} pass {pass_index}: {'PASS' if row['passed'] else 'FAIL'} "
                 f"({row['wall_s']:.3f}s) plan_save={row.get('plan_save') or '-'}",
                 file=sys.stderr,
                 flush=True,
             )
             if row.get("harness_error") == "budget_stop":
                 print(
-                    f"{triager_model} {task['id']}: budget stop; leaving remaining units for this model unrun",
+                    f"{compass_model} {task['id']}: budget stop; leaving remaining units for this model unrun",
                     file=sys.stderr,
                     flush=True,
                 )
                 break
             if isinstance(harness_error, WorkersOutlivedTask):
                 print(
-                    f"{triager_model} {task['id']}: aborting run; isolated ledger/store left bound: {harness_error}",
+                    f"{compass_model} {task['id']}: aborting run; isolated ledger/store left bound: {harness_error}",
                     file=sys.stderr,
                     flush=True,
                 )
@@ -1752,13 +1766,13 @@ def execute_model_run(
             if still_running:
                 raise WorkersOutlivedTask(
                     f"workers_outlived_task: {len(still_running)} scriptgen background thread(s) still running "
-                    f"after the drain for {triager_model}; isolated ledger/store left bound"
+                    f"after the drain for {compass_model}; isolated ledger/store left bound"
                 )
     return rows, seed_info
 
 
 def plan_reuse_counts(rows: list[dict[str, Any]]) -> dict[str, int]:
-    """Count goal-level plan replay outcomes recorded in TriagerResult metadata."""
+    """Count goal-level plan replay outcomes recorded in CompassResult metadata."""
     counts = {"hit": 0, "miss": 0, "fallback": 0, "disabled": 0, "interrupted": 0, "unknown": 0}
     for row in rows:
         run_output = row.get("run_output") if isinstance(row.get("run_output"), dict) else {}
@@ -1848,24 +1862,24 @@ def pass_stats(rows: list[dict[str, Any]]) -> dict[str, Any]:
         "wall_s": time_stats(wall_values),
         "model_calls": {
             "total": round(sum(_number(row.get("model_calls")) for row in timed), 3),
-            "triager": round(sum(_number(row.get("triager_llm_calls")) for row in timed), 3),
+            "compass": round(sum(_row_number(row, "compass_llm_calls", "triager_llm_calls") for row in timed), 3),
             "leaf": round(sum(_number(row.get("leaf_llm_calls")) for row in timed), 3),
         },
         "usd": {
             "total": round(sum(_number(row.get("usd")) for row in rows), 6),
-            "triager": round(sum(_number(row.get("triager_usd")) for row in rows), 6),
+            "compass": round(sum(_row_number(row, "compass_usd", "triager_usd") for row in rows), 6),
             "leaf": round(sum(_number(row.get("leaf_usd")) for row in rows), 6),
             "leaf_held": round(sum(_number(row.get("leaf_usd_held")) for row in rows), 6),
-            "triager_held": round(sum(_number(row.get("triager_usd_held")) for row in rows), 6),
+            "compass_held": round(sum(_row_number(row, "compass_usd_held", "triager_usd_held") for row in rows), 6),
             # planner calls with unverified subscription billing: cost unknown and NOT in the totals above
-            "triager_unknown_cost_calls": int(sum(_number(row.get("triager_usd_unknown_calls")) for row in rows)),
+            "compass_unknown_cost_calls": int(sum(_row_number(row, "compass_usd_unknown_calls", "triager_usd_unknown_calls") for row in rows)),
         },
         "reuse_tier_counts": reuse_tier_counts(timed),
         "plan_reuse_counts": plan_reuse_counts(timed),
     }
 
 
-def summarize_rows(rows: list[dict[str, Any]], *, triager_model: str, leaf_model: str) -> dict[str, Any]:
+def summarize_rows(rows: list[dict[str, Any]], *, compass_model: str, leaf_model: str) -> dict[str, Any]:
     rows_dry_run_state(rows)
     total = len(rows)
     passed = sum(1 for row in rows if row.get("passed"))
@@ -1908,7 +1922,7 @@ def summarize_rows(rows: list[dict[str, Any]], *, triager_model: str, leaf_model
         "by_index": {str(index): pass_stats(rows_by_pass[index]) for index in sorted(rows_by_pass)},
     }
     return {
-        "triager_model": triager_model,
+        "compass_model": compass_model,
         "leaf_model": leaf_model,
         "tasks_completed": total,
         "tasks_passed": passed,
@@ -1926,17 +1940,17 @@ def summarize_rows(rows: list[dict[str, Any]], *, triager_model: str, leaf_model
         "wall_s": time_stats(wall_values),
         "model_calls": {
             "total": round(sum(_number(row.get("model_calls")) for row in rows), 3),
-            "triager": round(sum(_number(row.get("triager_llm_calls")) for row in rows), 3),
+            "compass": round(sum(_row_number(row, "compass_llm_calls", "triager_llm_calls") for row in rows), 3),
             "leaf": round(sum(_number(row.get("leaf_llm_calls")) for row in rows), 3),
         },
         "usd": {
             "total": round(sum(_number(row.get("usd")) for row in rows), 6),
-            "triager": round(sum(_number(row.get("triager_usd")) for row in rows), 6),
-            "triager_held": round(sum(_number(row.get("triager_usd_held")) for row in rows), 6),
+            "compass": round(sum(_row_number(row, "compass_usd", "triager_usd") for row in rows), 6),
+            "compass_held": round(sum(_row_number(row, "compass_usd_held", "triager_usd_held") for row in rows), 6),
             "leaf": round(sum(_number(row.get("leaf_usd")) for row in rows), 6),
             "leaf_held": round(sum(_number(row.get("leaf_usd_held")) for row in rows), 6),
             # Planner calls with unverified subscription billing: their cost is unknown and NOT in the totals above.
-            "triager_unknown_cost_calls": int(sum(_number(row.get("triager_usd_unknown_calls")) for row in rows)),
+            "compass_unknown_cost_calls": int(sum(_row_number(row, "compass_usd_unknown_calls", "triager_usd_unknown_calls") for row in rows)),
         },
         "providers": providers,
         "billing_modes": billing_modes,
@@ -1987,7 +2001,7 @@ def summarize_results_file(results_path: str | Path, *, summary_path: str | Path
     if metadata.get("suite_sha256") != artifacts.get("suite_sha256"):
         raise RuntimeError(f"cannot summarize {path}: suite hash does not match the locked suite")
     suite = artifacts["suite"]
-    models = [str(model) for model in metadata.get("triager_models") or []]
+    models = [str(model) for model in metadata.get("compass_models") or metadata.get("triager_models") or []]
     leaf_model = str(metadata.get("leaf_model") or DEFAULT_LEAF_MODEL)
     completed = {resume_key(row) for row in rows}
     selected_ids = list(dict.fromkeys(str(row.get("task_id") or "") for row in rows if row.get("task_id")))
@@ -2001,7 +2015,7 @@ def summarize_results_file(results_path: str | Path, *, summary_path: str | Path
                 continue
             seen.add(key)
             rows_for_model.append(row)
-        model_summaries[model] = summarize_rows(rows_for_model, triager_model=model, leaf_model=leaf_model)
+        model_summaries[model] = summarize_rows(rows_for_model, compass_model=model, leaf_model=leaf_model)
         model_summaries[model]["tasks_selected"] = len(selected_ids)
     out_summary_path = Path(summary_path).resolve() if summary_path else default_summary_path(path)
     summary = {
@@ -2011,7 +2025,7 @@ def summarize_results_file(results_path: str | Path, *, summary_path: str | Path
         "reconstructed_from_results": True,
         "dry_run": bool(metadata.get("dry_run")),
         "selection": {"mode": "reconstructed", "task_ids": selected_ids},
-        "triager_models": models, "leaf_model": leaf_model,
+        "compass_models": models, "leaf_model": leaf_model,
         "results_jsonl": str(path), "summary_json": str(out_summary_path), "work_root": str(path.parent),
         "store_dirs": dict(metadata.get("store_dirs") or {}), "store_events_this_invocation": store_events,
         "ledger": metadata.get("ledger"), "cap_usd": metadata.get("cap_usd"),
@@ -2050,12 +2064,12 @@ def run_evaluation(args: argparse.Namespace, triage_fn: Callable[..., Any] | Non
     if args.repeat < 0:
         raise ValueError("--repeat must be a non-negative integer")
     tasks = select_tasks(suite, args.tasks, args.model_compare)
-    triager_models = list(args.triager_model or [DEFAULT_TRIAGER_MODEL])
-    if len(set(triager_models)) != len(triager_models):
-        raise ValueError("duplicate --triager-model values are not supported in one output file")
+    compass_models = list(args.compass_model or [DEFAULT_COMPASS_MODEL])
+    if len(set(compass_models)) != len(compass_models):
+        raise ValueError("duplicate --compass-model values are not supported in one output file")
 
     work_root = Path(args.work).resolve() if args.work else Path(
-        tempfile.mkdtemp(prefix="atlas-triager-eval-")
+        tempfile.mkdtemp(prefix="atlas-compass-eval-")
     ).resolve()
     work_root.mkdir(parents=True, exist_ok=True)
     out_path = Path(args.out).resolve() if args.out else (work_root / "results.jsonl")
@@ -2079,21 +2093,21 @@ def run_evaluation(args: argparse.Namespace, triage_fn: Callable[..., Any] | Non
         raw_store_dirs = prior_metadata.get("store_dirs") if prior_metadata else None
         if not isinstance(raw_store_dirs, dict):
             raw_store_dirs = {}
-        for triager_model in triager_models:
-            raw_dir = raw_store_dirs.get(triager_model)
-            store_dirs[triager_model] = (
+        for compass_model in compass_models:
+            raw_dir = raw_store_dirs.get(compass_model)
+            store_dirs[compass_model] = (
                 Path(str(raw_dir)).resolve() if raw_dir else Path("__missing_resume_store__")
             )
     else:
         stamp = datetime.now(timezone.utc).strftime("%Y%m%dT%H%M%S%fZ")
         store_dirs = {
-            triager_model: model_work_dir(work_root, model_index, triager_model, stamp)
-            for model_index, triager_model in enumerate(triager_models)
+            compass_model: model_work_dir(work_root, model_index, compass_model, stamp)
+            for model_index, compass_model in enumerate(compass_models)
         }
 
     metadata = build_run_metadata(
         dry_run=bool(args.dry_run),
-        triager_models=triager_models,
+        compass_models=compass_models,
         leaf_model=args.leaf_model,
         artifacts=artifacts,
         store_dirs=store_dirs,
@@ -2107,18 +2121,18 @@ def run_evaluation(args: argparse.Namespace, triage_fn: Callable[..., Any] | Non
         claude_ledger=args.claude_ledger,
         claude_cap_usd=args.claude_cap_usd,
         plan_reuse=not args.no_plan_reuse,
-        selected_unit_list=selected_units(tasks, triager_models, repeat=args.repeat,
+        selected_unit_list=selected_units(tasks, compass_models, repeat=args.repeat,
                                           dry_run=bool(args.dry_run), plan_reuse=not args.no_plan_reuse),
     )
     store_events: list[dict[str, Any]] = []
-    seed_plan = {triager_model: True for triager_model in triager_models}
+    seed_plan = {compass_model: True for compass_model in compass_models}
     if resumed_store:
         validate_resume_metadata(prior_metadata, metadata, out_path)
         prior_state = rows_dry_run_state(prior_rows)
         if prior_state is not None and prior_state is not bool(args.dry_run):
             raise RuntimeError(f"refusing to resume {out_path}: task rows have the opposite dry_run tag")
         store_dirs, seed_plan, store_events = plan_model_stores(
-            triager_models=triager_models,
+            compass_models=compass_models,
             recorded_dirs=store_dirs,
             store_events=prior_store_events,
             prior_rows=prior_rows,
@@ -2143,7 +2157,7 @@ def run_evaluation(args: argparse.Namespace, triage_fn: Callable[..., Any] | Non
         selected_unit_keys = metadata_selected_unit_keys(metadata)
         all_units_finished = bool(selected_unit_keys) and selected_unit_keys <= finished_units
         model_summaries: dict[str, Any] = {}
-        for model in triager_models:
+        for model in compass_models:
             rows_for_model: list[dict[str, Any]] = []
             seen_keys: set[tuple[bool, str, str, int, bool]] = set()
             for row in current_rows:
@@ -2152,7 +2166,7 @@ def run_evaluation(args: argparse.Namespace, triage_fn: Callable[..., Any] | Non
                     continue
                 seen_keys.add(key)
                 rows_for_model.append(row)
-            model_summaries[model] = summarize_rows(rows_for_model, triager_model=model, leaf_model=args.leaf_model)
+            model_summaries[model] = summarize_rows(rows_for_model, compass_model=model, leaf_model=args.leaf_model)
             model_summaries[model]["tasks_selected"] = len(tasks)
         summary = {
             "suite_id": suite.get("suite_id"), "suite_version": suite.get("version"),
@@ -2160,7 +2174,7 @@ def run_evaluation(args: argparse.Namespace, triage_fn: Callable[..., Any] | Non
             "complete": bool(complete) and all_units_finished, "dry_run": bool(args.dry_run),
             "selection": {"mode": "model_compare" if args.model_compare else ("tasks" if args.tasks else "all"),
                           "task_ids": [task["id"] for task in tasks]},
-            "triager_models": triager_models, "leaf_model": args.leaf_model,
+            "compass_models": compass_models, "leaf_model": args.leaf_model,
             "results_jsonl": str(out_path), "summary_json": str(summary_path), "work_root": str(work_root),
             "store_dirs": {model: str(path) for model, path in store_dirs.items()},
             "store_events_this_invocation": store_events,
@@ -2184,16 +2198,16 @@ def run_evaluation(args: argparse.Namespace, triage_fn: Callable[..., Any] | Non
         for header in ([] if resumed_store else [metadata]) + store_events:
             out_sink.write(json.dumps(json_safe(header), ensure_ascii=False, separators=(",", ":")) + "\n")
             out_sink.flush()
-        for triager_model in triager_models:
-            model_rows, seed_info[triager_model] = execute_model_run(
+        for compass_model in compass_models:
+            model_rows, seed_info[compass_model] = execute_model_run(
                 tasks,
-                triager_model=triager_model,
+                compass_model=compass_model,
                 leaf_model=args.leaf_model,
                 args=args,
                 grade_fn=grade_fn,
                 out_sink=out_sink,
-                model_work=store_dirs[triager_model],
-                seed_store=seed_plan[triager_model],
+                model_work=store_dirs[compass_model],
+                seed_store=seed_plan[compass_model],
                 completed=completed,
                 triage_fn=triage_fn,
                 interrupted=interrupted,
@@ -2209,10 +2223,11 @@ def parser() -> argparse.ArgumentParser:
     selection.add_argument("--tasks", default="", help="comma-separated locked task ids to run")
     selection.add_argument("--model-compare", action="store_true", help="run the suite's model_compare_task_ids slice")
     ap.add_argument(
-        "--triager-model",
+        "--compass-model", "--triager-model",
         action="append",
         default=None,
-        help=f"triager model spec; repeat for model comparison (default: {DEFAULT_TRIAGER_MODEL})",
+        dest="compass_model",
+        help=f"compass model spec; repeat for model comparison (default: {DEFAULT_COMPASS_MODEL})",
     )
     ap.add_argument("--leaf-model", default=DEFAULT_LEAF_MODEL, help=f"leaf model spec (default: {DEFAULT_LEAF_MODEL})")
     ap.add_argument("--max-wall-s", type=float, default=600.0, help="base per-task wall budget passed to triage (default: 600)")
@@ -2256,7 +2271,7 @@ def main(argv: list[str] | None = None) -> dict[str, Any]:
         else:
             summary = run_evaluation(args)
     except (ValueError, RuntimeError) as exc:
-        print(f"run_triager_eval: error: {exc}", file=sys.stderr)
+        print(f"run_compass_eval: error: {exc}", file=sys.stderr)
         raise SystemExit(2) from exc
     print(json.dumps(json_safe(summary), ensure_ascii=False, indent=2))
     return summary

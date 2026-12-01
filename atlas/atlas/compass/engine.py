@@ -1,4 +1,4 @@
-"""Core Plan → Execute → Observe/Reason → Replan loop for the Atlas triager."""
+"""Core Plan → Execute → Observe/Reason → Replan loop for the Atlas compass."""
 from __future__ import annotations
 
 import ast
@@ -17,7 +17,7 @@ from urllib.parse import urlparse
 from .. import auth, llm, providers, runtime, scriptgen, store
 from ..contract import ExecutionReceipt, StepSpec, output_contract_key, request_is_write_for_read_only
 from .compute import ComputeError, evaluate
-from .models import (AUDIT_TRUNCATED_ERROR, TERMINAL_ACTIONS, GoalSpec, StepTrace, TriagerAction, TriagerResult,
+from .models import (AUDIT_TRUNCATED_ERROR, TERMINAL_ACTIONS, GoalSpec, StepTrace, CompassAction, CompassResult,
                      receipt_public_dict, receipt_usd_held)
 from . import actions_api, plan_cache
 from .safety import (BudgetTracker, Budgets, commit_block_reason, default_start_url,
@@ -28,7 +28,7 @@ from .site_registry import SiteRegistry
 from .safety import GrantedScope, check_scope, classify_effect
 
 
-PLANNER_SYSTEM = """You are the planning and reasoning stage of Atlas Triager.
+PLANNER_SYSTEM = """You are the planning and reasoning stage of Atlas Compass.
 Atlas executes browser leaf steps separately and returns verified execution receipts. You do not browse directly,
 do not write browser code, and never use parametric memory for facts that must come from the web.
 
@@ -133,6 +133,7 @@ _REF_FULL_TEMPLATE_RE = re.compile(r"^\{\{\s*@?([A-Za-z0-9_-]+(?:\.[A-Za-z0-9_\-
 _CLAUDE_LEAF_IDS = {"claude-opus-5-5": "claude-opus", "claude-sonnet-5-5": "claude-sonnet"}
 LEAF_ACTION_TYPES = frozenset({"run_step", "call_action", "create_action"})
 REPLAYABLE_ACTION_TYPES = frozenset({"inspect_site", "ensure_map", "run_step", "call_action", "compute"})
+DEFAULT_COMPASS_MODEL = "claude:claude-opus-5-5"
 _COMPUTE_INPUT_FUNCTIONS = {
     "len", "sum", "min", "max", "sorted", "round", "abs", "int", "float", "str", "bool", "list",
     "pluck", "where", "first",
@@ -142,6 +143,13 @@ _COMPUTE_INPUT_FUNCTIONS = {
 def _default_complete(spec, system: str, prompt: str, json_schema: dict | None = None, timeout_s: float = 180):
     from .. import providers
     return providers.complete(spec, system, prompt, json_schema=json_schema, timeout_s=timeout_s)
+
+
+def _resolve_compass_model(compass_model: Any, triager_model: Any = None) -> Any:
+    if compass_model is not None and triager_model is not None and compass_model != triager_model:
+        raise ValueError("compass_model and triager_model cannot name different models")
+    model = compass_model if compass_model is not None else triager_model
+    return DEFAULT_COMPASS_MODEL if model is None else model
 
 
 def _parse_leaf_model(model: Any) -> tuple[providers.ModelSpec, str, str, str]:
@@ -1490,8 +1498,8 @@ def normalize_receipt(value: Any, spec: StepSpec) -> ExecutionReceipt:
     return receipt
 
 
-class TriagerEngine:
-    """Provider- and leaf-injectable triager engine.
+class CompassEngine:
+    """Provider- and leaf-injectable compass engine.
 
     ``complete`` must implement the providers.complete interface.  ``solve_step`` defaults to
     ``atlas.scriptgen.solve_step`` but tests can substitute a synchronous fake.
@@ -1500,7 +1508,7 @@ class TriagerEngine:
     def __init__(
         self,
         *,
-        triager_model: Any = "claude:claude-opus-5-5",
+        compass_model: Any = None,
         leaf_model: Any = "openai:gpt-6.1-sol@medium",
         complete: Callable | None = None,
         solve_step: Callable | None = None,
@@ -1512,10 +1520,11 @@ class TriagerEngine:
         max_writes: int = 3,
         planner_timeout_s: float = 180.0,
         late_join_grace_s: float = _DEFAULT_LATE_JOIN_GRACE_S,
+        triager_model: Any = None,
     ):
         if not isinstance(commit_approved, bool):
             raise TypeError("commit_approved must be a bool")
-        self.triager_model = triager_model
+        self.compass_model = _resolve_compass_model(compass_model, triager_model)
         self.leaf_model = leaf_model
         self.leaf_spec, self.leaf_model_name, self.leaf_provider, self.leaf_billing_mode = _parse_leaf_model(leaf_model)
         self.complete = complete or _default_complete
@@ -1615,7 +1624,7 @@ class TriagerEngine:
 
     # ------------------------------------------------------------------ public
 
-    def run(self, goal: GoalSpec | str) -> TriagerResult:
+    def run(self, goal: GoalSpec | str) -> CompassResult:
         """Run one goal to a terminal result.
 
         Guarantee relied on by the runner: ``run`` returns only when no worker thread it started
@@ -1656,7 +1665,7 @@ class TriagerEngine:
             self._plan_reuse_status = "disabled"
         self._plan_reuse_key = self._plan_cache_key(spec)
         started = time.perf_counter()
-        result: TriagerResult | None = None
+        result: CompassResult | None = None
         try:
             commit_phrase = external_commit_intent(spec.goal)
             if commit_phrase and not spec.commit_approved:
@@ -1833,7 +1842,7 @@ class TriagerEngine:
 
     def _action_dependency_ids(self, payload: dict[str, Any]) -> set[str]:
         try:
-            action = TriagerAction.from_dict(payload)
+            action = CompassAction.from_dict(payload)
         except (TypeError, ValueError):
             return {str(dep) for dep in payload.get("depends_on") or [] if isinstance(dep, str)}
         deps = set(action.depends_on) | set(action.sources) | set(self._reference_dependencies(action))
@@ -2006,7 +2015,7 @@ class TriagerEngine:
                     continue
                 payload_probe = self._canonical_action_payload(premise_trace.action) or {}
                 try:
-                    parsed_probe = TriagerAction.from_dict(payload_probe)
+                    parsed_probe = CompassAction.from_dict(payload_probe)
                 except (TypeError, ValueError):
                     continue
                 if parsed_probe.task_kind == "mutate" or parsed_probe.effect_class != "read_only":
@@ -2029,7 +2038,7 @@ class TriagerEngine:
                 if payload is None:
                     return False
                 try:
-                    parsed = TriagerAction.from_dict(payload)
+                    parsed = CompassAction.from_dict(payload)
                 except (TypeError, ValueError):
                     return False
                 if parsed.type == "create_action":
@@ -2063,7 +2072,7 @@ class TriagerEngine:
                         converted["depends_on"] = list(payload.get("depends_on") or [])
                     payload = converted
                     try:
-                        parsed = TriagerAction.from_dict(payload)
+                        parsed = CompassAction.from_dict(payload)
                     except (TypeError, ValueError):
                         return False
                 if parsed.type in LEAF_ACTION_TYPES:
@@ -2163,7 +2172,7 @@ class TriagerEngine:
 
         return _REF_TEMPLATE_RE.sub(repl, value) if "{{" in value else value
 
-    def _namespaced_plan_actions(self, actions: list[dict[str, Any]], finish: dict[str, Any]) -> tuple[list[TriagerAction], TriagerAction]:
+    def _namespaced_plan_actions(self, actions: list[dict[str, Any]], finish: dict[str, Any]) -> tuple[list[CompassAction], CompassAction]:
         raw_all = list(actions) + [finish]
         ids: list[str] = []
         for raw in raw_all:
@@ -2173,7 +2182,7 @@ class TriagerEngine:
             ids.append(ident)
         id_map = {ident: f"planreplay{index}" for index, ident in enumerate(ids)}
         reference_fields = ("host", "site", "start_url", "task", "output_schema", "postcondition", "inputs", "params", "action_id", "result")
-        rewritten: list[TriagerAction] = []
+        rewritten: list[CompassAction] = []
         for raw in raw_all:
             payload = json.loads(json.dumps(raw, ensure_ascii=False))
             payload["id"] = id_map[payload["id"]]
@@ -2183,7 +2192,7 @@ class TriagerEngine:
                 if field in payload:
                     payload[field] = self._rewrite_cached_refs(payload[field], id_map)
             try:
-                action = TriagerAction.from_dict(payload)
+                action = CompassAction.from_dict(payload)
             except (TypeError, ValueError) as e:
                 raise PlanReplayError(f"cached plan action is invalid: {e}") from e
             for dep in self._reference_dependencies(action):
@@ -2192,7 +2201,7 @@ class TriagerEngine:
             rewritten.append(action)
         return rewritten[:-1], rewritten[-1]
 
-    def _replay_action_ok(self, action: TriagerAction) -> bool:
+    def _replay_action_ok(self, action: CompassAction) -> bool:
         rec = self.values.get(action.id)
         if not isinstance(rec, dict) or rec.get("status") != "ok":
             return False
@@ -2202,7 +2211,7 @@ class TriagerEngine:
             return False
         return True
 
-    def _execute_replayed_plan(self, record: dict[str, Any], tracker: BudgetTracker) -> TriagerResult:
+    def _execute_replayed_plan(self, record: dict[str, Any], tracker: BudgetTracker) -> CompassResult:
         parts = self._valid_cached_plan(record)
         if parts is None:
             raise PlanReplayError("cached plan record is malformed")
@@ -2295,7 +2304,7 @@ class TriagerEngine:
         for name, value in data.items():
             setattr(self, name, value)
 
-    def _attempt_plan_replay(self, tracker: BudgetTracker, started: float) -> TriagerResult | None:
+    def _attempt_plan_replay(self, tracker: BudgetTracker, started: float) -> CompassResult | None:
         key = self._plan_reuse_key
         if key is None:
             return None
@@ -2414,7 +2423,7 @@ class TriagerEngine:
             raise DeadlineExceeded(f"{self._timeout_reason()}; not accepting new work ({what})")
         self._require_time(what)
         if self._pool is None:
-            self._pool = ThreadPoolExecutor(max_workers=self.max_parallel, thread_name_prefix="atlas-triager")
+            self._pool = ThreadPoolExecutor(max_workers=self.max_parallel, thread_name_prefix="atlas-compass")
         future = self._pool.submit(fn)
         self._inflight[future] = {"what": what, "spec": spec, "t0": time.perf_counter()}
         if isinstance(spec, StepSpec):
@@ -2454,7 +2463,7 @@ class TriagerEngine:
         self._sessions.clear()
         # Closing a busy session can block on its page; do it beside the join, under the same cap.
         closer = threading.Thread(target=self._close_session_list, args=(sessions,),
-                                  name="atlas-triager-close", daemon=True)
+                                  name="atlas-compass-close", daemon=True)
         closer.start()
         unjoined = 0
         for future, info in list(self._inflight.items()):
@@ -2532,12 +2541,12 @@ class TriagerEngine:
 
     # ------------------------------------------------------------------ planner
 
-    def _plan(self, spec: GoalSpec) -> list[TriagerAction]:
+    def _plan(self, spec: GoalSpec) -> list[CompassAction]:
         prompt = self._planner_prompt(spec)
         remaining = self._require_time("planner call")
         timeout_s = max(0.001, min(self.planner_timeout_s, remaining))
         try:
-            response = self.complete(self.triager_model, PLANNER_SYSTEM, prompt, json_schema=None,
+            response = self.complete(self.compass_model, PLANNER_SYSTEM, prompt, json_schema=None,
                                      timeout_s=timeout_s)
         except Exception as e:
             # A failed call may still have sent (and been billed for) attempts: count them before giving up.
@@ -2570,11 +2579,11 @@ class TriagerEngine:
         if obj is None:
             raise PlannerError(f"planner returned no JSON object: {text[:240]!r}")
         raw_actions = self._extract_action_objects(obj)
-        actions: list[TriagerAction] = []
+        actions: list[CompassAction] = []
         errs: list[str] = []
         for i, raw in enumerate(raw_actions):
             try:
-                action = TriagerAction.from_dict(raw)
+                action = CompassAction.from_dict(raw)
                 for dep in self._reference_dependencies(action):
                     if dep != action.id and dep not in action.depends_on:
                         action.depends_on.append(dep)
@@ -2591,7 +2600,7 @@ class TriagerEngine:
             raise PlannerError("planner returned an empty action list")
         return actions
 
-    def _reference_dependencies(self, action: TriagerAction) -> list[str]:
+    def _reference_dependencies(self, action: CompassAction) -> list[str]:
         """Action ids referenced by templated fields; references imply data dependencies."""
         deps: list[str] = []
 
@@ -2761,7 +2770,7 @@ class TriagerEngine:
 
     # ------------------------------------------------------------------ batch execution
 
-    def _execute_batch(self, actions: list[TriagerAction], tracker: BudgetTracker) -> TriagerResult | None:
+    def _execute_batch(self, actions: list[CompassAction], tracker: BudgetTracker) -> CompassResult | None:
         terminal_actions = [a for a in actions if a.type in ("finish", "abstain", "request_approval")]
         work_actions = [a for a in actions if a.type not in ("finish", "abstain", "request_approval")]
         pending = list(work_actions)
@@ -2803,9 +2812,9 @@ class TriagerEngine:
             self._record_simple_trace(terminal, "skipped", error=f"terminal dependencies not satisfied: {state}")
         return None
 
-    def _ready_actions(self, pending: list[TriagerAction]) -> tuple[list[TriagerAction], list[tuple[TriagerAction, str]]]:
-        ready: list[TriagerAction] = []
-        blocked: list[tuple[TriagerAction, str]] = []
+    def _ready_actions(self, pending: list[CompassAction]) -> tuple[list[CompassAction], list[tuple[CompassAction, str]]]:
+        ready: list[CompassAction] = []
+        blocked: list[tuple[CompassAction, str]] = []
         for action in pending:
             state = self._dependency_state(action)
             if state == "ready":
@@ -2815,7 +2824,7 @@ class TriagerEngine:
         # Actions whose dependencies simply have not run yet are neither ready nor terminally blocked.
         return ready, blocked
 
-    def _dependency_state(self, action: TriagerAction) -> str:
+    def _dependency_state(self, action: CompassAction) -> str:
         missing = []
         failed = []
         for dep in action.depends_on:
@@ -2830,12 +2839,12 @@ class TriagerEngine:
             return "missing: " + ", ".join(missing)
         return "ready"
 
-    def _execute_ready(self, ready: list[TriagerAction], tracker: BudgetTracker,
+    def _execute_ready(self, ready: list[CompassAction], tracker: BudgetTracker,
                        *, allow_same_host_parallel: bool = False) -> dict[str, StepSpec]:
         prepared: dict[str, StepSpec] = {}
-        parallel: list[tuple[TriagerAction, StepSpec]] = []
+        parallel: list[tuple[CompassAction, StepSpec]] = []
         parallel_hosts: set[str] = set()
-        sequential: list[TriagerAction] = []
+        sequential: list[CompassAction] = []
 
         for action in ready:
             if action.type in LEAF_ACTION_TYPES:
@@ -2872,7 +2881,7 @@ class TriagerEngine:
                 action, spec = chunk[0]
                 self._execute_prepared_run(action, spec, tracker)
                 continue
-            runnable: list[tuple[TriagerAction, StepSpec]] = []
+            runnable: list[tuple[CompassAction, StepSpec]] = []
             for action, spec in chunk:
                 # Same admission gate as the sequential path: scope, auth state, effect, dedupe, budget.
                 if self._admit_run(action, spec, tracker):
@@ -2882,7 +2891,7 @@ class TriagerEngine:
             self._run_parallel_chunk(runnable, tracker)
         return prepared
 
-    def _run_parallel_chunk(self, runnable: list[tuple[TriagerAction, StepSpec]], tracker: BudgetTracker) -> None:
+    def _run_parallel_chunk(self, runnable: list[tuple[CompassAction, StepSpec]], tracker: BudgetTracker) -> None:
         """Run independent read leaves concurrently, consuming each as soon as it completes.
 
         Each verified receipt earns its progress credit immediately, and the remaining wait is then
@@ -2890,7 +2899,7 @@ class TriagerEngine:
         Receipts are taken in completion order; one that completed after the deadline in force at
         that point (credits from earlier completions included) is late: recorded, never evidence.
         """
-        futures: dict[Future, tuple[TriagerAction, StepSpec, float]] = {}
+        futures: dict[Future, tuple[CompassAction, StepSpec, float]] = {}
         finished_at: dict[Future, float] = {}
         lock = threading.Lock()
 
@@ -2944,7 +2953,7 @@ class TriagerEngine:
 
     # ------------------------------------------------------------------ individual actions
 
-    def _execute_non_run(self, action: TriagerAction, tracker: BudgetTracker) -> None:
+    def _execute_non_run(self, action: CompassAction, tracker: BudgetTracker) -> None:
         if not self._consume_step(tracker):
             self._record_simple_trace(action, "skipped", error="step budget exhausted before execution")
             return
@@ -3095,7 +3104,7 @@ class TriagerEngine:
         except Exception as e:  # noqa: BLE001 - policy failures fail closed rather than executing
             return f"scope check failed closed: {type(e).__name__}: {str(e)[:200]}"
 
-    def _prepare_leaf_spec(self, action: TriagerAction) -> tuple[StepSpec | None, str | None]:
+    def _prepare_leaf_spec(self, action: CompassAction) -> tuple[StepSpec | None, str | None]:
         if action.type == "run_step":
             return self._prepare_run_spec(action)
         if action.type == "call_action":
@@ -3104,7 +3113,7 @@ class TriagerEngine:
             return self._prepare_create_action_spec(action)
         return None, f"unsupported leaf action {action.type!r}"
 
-    def _prepare_call_action_spec(self, action: TriagerAction) -> tuple[StepSpec | None, str | None]:
+    def _prepare_call_action_spec(self, action: CompassAction) -> tuple[StepSpec | None, str | None]:
         """Resolve a planner action id to its verified shape, then build a normal leaf StepSpec.
 
         Resolution errors are planner-facing and happen before admission, so they consume no leaf.
@@ -3158,7 +3167,7 @@ class TriagerEngine:
             if consistency_error:
                 raise ResolutionError(consistency_error)
             contract = signature.get("output_contract") if isinstance(signature.get("output_contract"), dict) else {}
-            run_like = TriagerAction(
+            run_like = CompassAction(
                 id=action.id, type="run_step", task=task, site=host, start_url=start_url,
                 task_kind=str(contract.get("task_kind") or signature.get("task_kind") or "extract_value"),
                 effect_class=str(contract.get("effect_class") or signature.get("effect_class") or "read_only"),
@@ -3193,7 +3202,7 @@ class TriagerEngine:
             self._call_action_changed_params.pop(action.id, None)
             return None, str(e)
 
-    def _prepare_create_action_spec(self, action: TriagerAction) -> tuple[StepSpec | None, str | None]:
+    def _prepare_create_action_spec(self, action: CompassAction) -> tuple[StepSpec | None, str | None]:
         """Validate declared parameters verbatim against the resolved task/start URL.
 
         The leaf then follows normal admission, grounding, writing, verification and contract checks.
@@ -3229,7 +3238,7 @@ class TriagerEngine:
             self._create_action_params.pop(action.id, None)
             return None, str(e)
 
-    def _prepare_run_spec(self, action: TriagerAction) -> tuple[StepSpec | None, str | None]:
+    def _prepare_run_spec(self, action: CompassAction) -> tuple[StepSpec | None, str | None]:
         try:
             task = self._resolve_refs(action.task)
             if isinstance(task, (dict, list)):
@@ -3302,7 +3311,7 @@ class TriagerEngine:
                 auth_state=auth_state,
                 answer_format=answer_format,
                 approved_commit=self._commit_approved,
-                # The triager owns mutation replay policy. A planner can never opt a write back
+                # The compass owns mutation replay policy. A planner can never opt a write back
                 # into the leaf's internal retry path.
                 allow_mutation_retry=False,
             )
@@ -3342,7 +3351,7 @@ class TriagerEngine:
                 out.add(_canonical_json([row.get("shape_key"), row.get("task_key"), contract_key, normalized]))
         return out
 
-    def _execute_prepared_run(self, action: TriagerAction, spec: StepSpec, tracker: BudgetTracker) -> None:
+    def _execute_prepared_run(self, action: CompassAction, spec: StepSpec, tracker: BudgetTracker) -> None:
         if not self._admit_run(action, spec, tracker):
             return
         if action.type == "create_action":
@@ -3378,7 +3387,7 @@ class TriagerEngine:
             self._postprocess_leaf(action, spec, None, f"{type(e).__name__}: {str(e)[:240]}",
                                    time.perf_counter() - t0, tracker=tracker, call_exception=e)
 
-    def _admit_run(self, action: TriagerAction, spec: StepSpec, tracker: BudgetTracker) -> bool:
+    def _admit_run(self, action: CompassAction, spec: StepSpec, tracker: BudgetTracker) -> bool:
         """The one admission gate every leaf passes before it is submitted, sequential or parallel.
 
         Checks effect classification, caller scope (hosts, auth state, commit approval), verified-read
@@ -3521,7 +3530,7 @@ class TriagerEngine:
                                    reuse=reuse, legacy=False, **kwargs)
         return self.solve_step(spec, self.leaf_model_name, **timing)
 
-    def _planner_pending_after(self, action: TriagerAction) -> bool:
+    def _planner_pending_after(self, action: CompassAction) -> bool:
         """Whether planned non-terminal work remains after ``action``, or another planner turn is required."""
         remaining = set(self._planner_batch_work_ids)
         remaining.discard(action.id)
@@ -3604,7 +3613,7 @@ class TriagerEngine:
             output_text = str(receipt.output).casefold()
         return any(spelling.casefold() in url or spelling.casefold() in output_text for spelling in forms if spelling)
 
-    def _invalidate_unreflected_call_action_params(self, action: TriagerAction, receipt: ExecutionReceipt) -> None:
+    def _invalidate_unreflected_call_action_params(self, action: CompassAction, receipt: ExecutionReceipt) -> None:
         if action.type != "call_action" or not receipt.ok:
             return
         changed = self._call_action_changed_params.get(action.id) or {}
@@ -3617,7 +3626,7 @@ class TriagerEngine:
         receipt.output_type = "none"
         receipt.errors.insert(0, "call_action param not reflected: " + ", ".join(sorted(missing)))
 
-    def _postprocess_leaf(self, action: TriagerAction, spec: StepSpec, value: Any,
+    def _postprocess_leaf(self, action: CompassAction, spec: StepSpec, value: Any,
                           call_error: str | None, latency: float, tracker: BudgetTracker | None = None,
                           call_exception: BaseException | None = None) -> None:
         if call_error is not None:
@@ -3953,7 +3962,7 @@ class TriagerEngine:
             return False
         return receipt.status in ("failed", "abstained")
 
-    def _automatic_mutation_reread(self, action: TriagerAction, spec: StepSpec, receipt: ExecutionReceipt,
+    def _automatic_mutation_reread(self, action: CompassAction, spec: StepSpec, receipt: ExecutionReceipt,
                                    tracker: BudgetTracker | None = None) -> None:
         if tracker is not None and not self._consume_step(tracker):
             self.errors.append("step budget exhausted before automatic mutation reread")
@@ -3969,7 +3978,7 @@ class TriagerEngine:
                             session_id=spec.session_id, auth_state=spec.auth_state, approved_commit=False,
                             max_external_operations=0)
         t0 = time.perf_counter()
-        pseudo = TriagerAction(type="run_step", id=obs_id, host=spec.site, start_url=obs_spec.start_url,
+        pseudo = CompassAction(type="run_step", id=obs_id, host=spec.site, start_url=obs_spec.start_url,
                                task=obs_task, task_kind="extract_value", effect_class="read_only",
                                auth_state=spec.auth_state,
                                raw={"automatic": "mutation_reread", "observes": action.id})
@@ -4034,7 +4043,7 @@ class TriagerEngine:
             self._no_progress_streak += 1
         return self._no_progress_streak >= max(1, int(limit))
 
-    def _no_progress_result(self, started: float, spec: GoalSpec, repeated: TriagerAction | None = None) -> TriagerResult:
+    def _no_progress_result(self, started: float, spec: GoalSpec, repeated: CompassAction | None = None) -> CompassResult:
         metadata = {"no_progress": {
             "consecutive_turns": self._no_progress_streak,
             "no_progress_turns": spec.no_progress_turns,
@@ -4065,13 +4074,13 @@ class TriagerEngine:
             return _REF_TEMPLATE_RE.sub(repl, text)
         return value
 
-    def _action_fingerprint(self, action: TriagerAction) -> str:
+    def _action_fingerprint(self, action: CompassAction) -> str:
         payload = action.to_dict()
         for key in ("id", "depends_on", "raw"):
             payload.pop(key, None)
         return _canonical_json(self._normalized_action_param(payload))
 
-    def _repeated_failed_action(self, actions: list[TriagerAction]) -> TriagerAction | None:
+    def _repeated_failed_action(self, actions: list[CompassAction]) -> CompassAction | None:
         for action in actions:
             if action.type in TERMINAL_ACTIONS:
                 continue
@@ -4081,7 +4090,7 @@ class TriagerEngine:
 
     # ------------------------------------------------------------------ terminal actions
 
-    def _execute_terminal(self, action: TriagerAction) -> TriagerResult:
+    def _execute_terminal(self, action: CompassAction) -> CompassResult:
         if action.type == "request_approval":
             reason = action.reason or "external commit approval is required"
             self._record_simple_trace(action, "ok", output={"approval_required": True}, error=None)
@@ -4501,7 +4510,7 @@ class TriagerEngine:
         if isinstance(shape, dict):
             out: set[str] = set()
             for child in shape.values():
-                flat = TriagerEngine._flatten_origin_shape(child)
+                flat = CompassEngine._flatten_origin_shape(child)
                 if flat is None:
                     return None
                 out.update(flat)
@@ -4509,7 +4518,7 @@ class TriagerEngine:
         if isinstance(shape, list):
             out = set()
             for child in shape:
-                flat = TriagerEngine._flatten_origin_shape(child)
+                flat = CompassEngine._flatten_origin_shape(child)
                 if flat is None:
                     return None
                 out.update(flat)
@@ -4683,7 +4692,7 @@ class TriagerEngine:
             return label in matched and len(matched) == 1
         return bool(_label_core_spans(label, task) or _label_core_spans(label, url_path))
 
-    def _compute_provenance(self, action: TriagerAction, resolved_inputs: dict[str, Any]) -> Any:
+    def _compute_provenance(self, action: CompassAction, resolved_inputs: dict[str, Any]) -> Any:
         """Per-output-path provenance of a compute result (see ``_ProvenanceEvaluator``).
 
         Constants may appear as operands, but cannot be the whole evidence chain. Every supplied
@@ -4782,7 +4791,7 @@ class TriagerEngine:
                 raise ResolutionError(f"reference path {token!r} cannot access {part!r} on {type(cur).__name__}")
         return cur
 
-    def _record_value_trace(self, action: TriagerAction, *, status: str, output: Any = None,
+    def _record_value_trace(self, action: CompassAction, *, status: str, output: Any = None,
                             host: str | None = None, error: str | None = None, latency: float = 0.0,
                             receipt: dict | None = None, grounded: bool = False, reused: bool = False,
                             llm_calls: float = 0.0, usd: float = 0.0) -> None:
@@ -4809,13 +4818,13 @@ class TriagerEngine:
             key = self._action_fingerprint(action)
             self._action_failure_counts[key] = self._action_failure_counts.get(key, 0) + 1
 
-    def _record_simple_trace(self, action: TriagerAction, status: str, *, output: Any = None,
+    def _record_simple_trace(self, action: CompassAction, status: str, *, output: Any = None,
                              error: str | None = None, host: str | None = None, latency: float = 0.0) -> None:
         self._record_value_trace(action, status=status, output=output, host=host, error=error, latency=latency)
 
     def _make_result(self, *, status: str, result: Any = None, reason: str | None = None,
                      latency_s: float = 0.0, metadata: dict | None = None,
-                     errors: list[str] | None = None) -> TriagerResult:
+                     errors: list[str] | None = None) -> CompassResult:
         if self._approval_violation is not None and status == "completed":
             status = "failed"
             result = None
@@ -4834,7 +4843,7 @@ class TriagerEngine:
             merged_metadata["plan_reuse_fallback_reason"] = self._plan_reuse_fallback_reason
         if self._plan_save_reason:
             merged_metadata["plan_save"] = self._plan_save_reason
-        return TriagerResult(
+        return CompassResult(
             status=status,
             result=result,
             reason=reason,
@@ -4849,7 +4858,7 @@ class TriagerEngine:
             leaf_usd=round(self.leaf_usd, 6),
             leaf_usd_held=round(self.leaf_usd_held, 6),
             latency_s=latency_s,
-            triager_model=str(self.triager_model),
+            compass_model=str(self.compass_model),
             leaf_model=str(self.leaf_model),
             leaf_provider=self.leaf_provider,
             leaf_billing_mode=self.leaf_billing_mode,
@@ -4905,7 +4914,7 @@ class TriagerEngine:
         return candidate
 
 
-def triage(goal: str | GoalSpec, *, triager_model: Any = "claude:claude-opus-5-5",
+def triage(goal: str | GoalSpec, *, compass_model: Any = None, triager_model: Any = None,
            leaf_model: Any = "openai:gpt-6.1-sol@medium", commit_approved: bool = False,
            complete: Callable | None = None, solve_step: Callable | None = None,
            registry: SiteRegistry | None = None, max_turns: int | None = None, max_steps: int | None = None,
@@ -4913,7 +4922,7 @@ def triage(goal: str | GoalSpec, *, triager_model: Any = "claude:claude-opus-5-5
            mapping_allowance_s: float = 300.0, progress_credit_s: float = 45.0,
            max_parallel: int = 3, metadata: dict | None = None,
            granted_hosts: list[str] | None = None, granted_auth_states: list[str] | None = None,
-           plan_reuse: bool | None = None, approved_commit_count: int | None = None) -> TriagerResult:
+           plan_reuse: bool | None = None, approved_commit_count: int | None = None) -> CompassResult:
     """Programmatic triage API.
 
     ``complete`` and ``solve_step`` are injectable for offline tests; production defaults are the provider
@@ -4953,7 +4962,11 @@ def triage(goal: str | GoalSpec, *, triager_model: Any = "claude:claude-opus-5-5
             plan_reuse=True if plan_reuse is None else bool(plan_reuse),
             approved_commit_count=1 if approved_commit_count is None else approved_commit_count,
         )
-    engine = TriagerEngine(triager_model=triager_model, leaf_model=leaf_model, complete=complete,
-                           solve_step=solve_step, registry=registry, commit_approved=spec.commit_approved,
-                           max_parallel=max_parallel)
+    engine = CompassEngine(compass_model=compass_model, triager_model=triager_model, leaf_model=leaf_model,
+                           complete=complete, solve_step=solve_step, registry=registry,
+                           commit_approved=spec.commit_approved, max_parallel=max_parallel)
     return engine.run(spec)
+
+
+run = triage
+TriagerEngine = CompassEngine

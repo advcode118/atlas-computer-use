@@ -78,7 +78,7 @@ def test_mid_script_crash_still_not_not_dispatched():
 
 def scriptgen_attempt_audit_is_incomplete(res):
     # Direct contract invariant: lost post-dispatch logs remain incomplete.
-    return __import__("atlas.triager.models", fromlist=["evidence_audit_incomplete"]).evidence_audit_incomplete({"requests_lost": True}) and bool(res.get("requests_lost"))
+    return __import__("atlas.compass.models", fromlist=["evidence_audit_incomplete"]).evidence_audit_incomplete({"requests_lost": True}) and bool(res.get("requests_lost"))
 
 
 def test_final_page_attribute_evidence_exported_when_visible_text_truncated():
@@ -253,12 +253,12 @@ def test_not_dispatched_receipt_is_complete_zero_request_audit():
         status="failed", verified=False, output=None, output_type="none", final_url="https://example.test/",
         latency_s=0.1, errors=["model reset"], evidence={
             "not_dispatched": True, "requests": [], "infra_error": True, "infra_kind": "model_call_before_dispatch"})
-    from atlas.triager.models import public_receipt_audit_incomplete, receipt_public_dict
+    from atlas.compass.models import public_receipt_audit_incomplete, receipt_public_dict
     public = receipt_public_dict(receipt)
     assert public["requests"] == []
     assert public["audit_incomplete"] is False
     assert public_receipt_audit_incomplete(public) is False
-    from atlas.triager.engine import TriagerEngine
-    assert TriagerEngine._receipt_write_or_audit_unsafe(public) is False
+    from atlas.compass.engine import CompassEngine
+    assert CompassEngine._receipt_write_or_audit_unsafe(public) is False
     lost = dict(public, audit_incomplete=True)
-    assert TriagerEngine._receipt_write_or_audit_unsafe(lost) is True
+    assert CompassEngine._receipt_write_or_audit_unsafe(lost) is True

@@ -3,8 +3,8 @@ grader-visible evidence, read-cache key)."""
 import pytest
 
 from atlas.contract import ExecutionReceipt
-from atlas.triager import triage
-from atlas.triager.models import receipt_public_dict
+from atlas.compass import triage
+from atlas.compass.models import receipt_public_dict
 
 
 def receipt(spec, output=None, *, status="ok", verified=True, actions=None, errors=None, evidence=None):

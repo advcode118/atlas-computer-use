@@ -1,5 +1,5 @@
 from atlas import automap, store
-from atlas.triager.site_registry import SiteRegistry
+from atlas.compass.site_registry import SiteRegistry
 
 
 def _map(host="example.test", version=3):

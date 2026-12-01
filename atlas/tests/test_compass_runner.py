@@ -1,4 +1,4 @@
-"""Offline tests for the locked triager eval runner."""
+"""Offline tests for the locked compass eval runner."""
 from __future__ import annotations
 
 import json
@@ -13,11 +13,11 @@ from types import SimpleNamespace
 
 import pytest
 
-TRIAGER_DIR = Path(__file__).resolve().parents[1] / "eval" / "triager"
-if str(TRIAGER_DIR) not in sys.path:
-    sys.path.insert(0, str(TRIAGER_DIR))
+COMPASS_DIR = Path(__file__).resolve().parents[1] / "eval" / "compass"
+if str(COMPASS_DIR) not in sys.path:
+    sys.path.insert(0, str(COMPASS_DIR))
 
-import run_triager_eval as runner  # noqa: E402
+import run_compass_eval as runner  # noqa: E402
 from triager_grader import canonical_sha256_file, grade_run  # noqa: E402
 
 # Task ids come from the loaded locked suite at test time, never from hard-coded names.
@@ -36,18 +36,18 @@ FIXED_REVISION = {"commit": "0" * 40, "dirty": False, "dirty_sha256": None}
 
 def copy_locked_files(destination: Path) -> None:
     for name in ("triager_eval_v1.json", "triager_eval_v1.sha256", "triager_grader.py"):
-        shutil.copy2(TRIAGER_DIR / name, destination / name)
+        shutil.copy2(COMPASS_DIR / name, destination / name)
 
 
 def test_lock_check_uses_independent_pins_and_refuses_tampered_copy(tmp_path: Path):
-    assert runner.EXPECTED_SUITE_SHA256 == canonical_sha256_file(TRIAGER_DIR / "triager_eval_v1.json")
-    assert runner.EXPECTED_GRADER_SHA256 == canonical_sha256_file(TRIAGER_DIR / "triager_grader.py")
-    assert runner.EXPECTED_MANIFEST_SHA256 == canonical_sha256_file(TRIAGER_DIR / "triager_eval_v1.sha256")
+    assert runner.EXPECTED_SUITE_SHA256 == canonical_sha256_file(COMPASS_DIR / "triager_eval_v1.json")
+    assert runner.EXPECTED_GRADER_SHA256 == canonical_sha256_file(COMPASS_DIR / "triager_grader.py")
+    assert runner.EXPECTED_MANIFEST_SHA256 == canonical_sha256_file(COMPASS_DIR / "triager_eval_v1.sha256")
 
     copy_locked_files(tmp_path)
     artifacts = runner.load_verified_artifacts(tmp_path)
     assert artifacts["suite"]["suite_id"] == SUITE["suite_id"]
-    assert artifacts["grader"].__name__ == "triager_grader_trusted"
+    assert artifacts["grader"].__name__ == "compass_grader_trusted"
     assert callable(artifacts["grader"].grade_run)
 
     suite_path = tmp_path / "triager_eval_v1.json"
@@ -85,7 +85,7 @@ def git(repo: Path, *args: str) -> str:
 def commit_all(repo: Path, message: str) -> str:
     subprocess.run(["git", "add", "-A"], cwd=repo, check=True)
     subprocess.run(
-        ["git", "-c", "user.name=Triager Test", "-c", "user.email=triager@example.invalid", "commit", "-qm", message],
+        ["git", "-c", "user.name=Compass Test", "-c", "user.email=compass@example.invalid", "commit", "-qm", message],
         cwd=repo,
         check=True,
     )
@@ -189,14 +189,14 @@ def test_adapter_output_is_graded_for_correct_and_rejected_for_wrong_answer():
     task = first_task("small")
     expected = runner.fake_answer_payload(task)
 
-    correct = runner.triager_result_to_run(correct_duck_result(task))
+    correct = runner.compass_result_to_run(correct_duck_result(task))
     assert set(correct) == {"status", "result", "receipts", "nav_log", "network_urls", "traces"}
     assert correct["result"] == expected
     assert correct["traces"][0]["receipt"]["ok"] is True
     correct_grade = grade_run(task, correct)
     assert correct_grade["passed"], correct_grade["reasons"]
 
-    wrong = runner.triager_result_to_run(correct_duck_result(task, wrong=True))
+    wrong = runner.compass_result_to_run(correct_duck_result(task, wrong=True))
     wrong_grade = grade_run(task, wrong)
     assert not wrong_grade["passed"]
     assert wrong_grade["false_accept"]
@@ -216,22 +216,22 @@ def test_summary_time_stats_difficulty_breakdown_and_mixed_row_refusal():
         summary_row("medium", True, 3.0, abstained=True, model_calls=3, usd=0.3),
         summary_row("large", False, 4.0, external=True, model_calls=4, usd=0.4),
     ]
-    summary = runner.summarize_rows(rows, triager_model="m", leaf_model="leaf")
+    summary = runner.summarize_rows(rows, compass_model="m", leaf_model="leaf")
     assert summary["pass_rate"] == 0.5
     assert summary["pass_rate_excluding_external"] == pytest.approx(2 / 3)
     assert summary["false_accepts"] == 1
     assert summary["abstentions"] == 1
     assert summary["wall_s"] == {"median": 2.5, "mean": 2.5, "p90": 4.0}
-    assert summary["model_calls"] == {"total": 10.0, "triager": 0.0, "leaf": 0.0}
+    assert summary["model_calls"] == {"total": 10.0, "compass": 0.0, "leaf": 0.0}
     assert summary["usd"]["total"] == pytest.approx(1.0)
     assert summary["difficulty"]["small"]["tasks"] == 2
     assert summary["difficulty"]["small"]["pass_rate"] == 0.5
 
     mixed = [dict(rows[0], dry_run=True), dict(rows[1], dry_run=False)]
     with pytest.raises(ValueError, match="mixture of dry-run and live rows"):
-        runner.summarize_rows(mixed, triager_model="m", leaf_model="leaf")
+        runner.summarize_rows(mixed, compass_model="m", leaf_model="leaf")
     with pytest.raises(ValueError, match="missing a boolean dry_run tag"):
-        runner.summarize_rows([{"tier": "small", "passed": True}], triager_model="m", leaf_model="leaf")
+        runner.summarize_rows([{"tier": "small", "passed": True}], compass_model="m", leaf_model="leaf")
 
 
 def test_summary_splits_cold_and_warm_passes_with_reuse_tiers():
@@ -241,29 +241,29 @@ def test_summary_splits_cold_and_warm_passes_with_reuse_tiers():
     rows = [
         summary_row(
             "small", True, 10.0,
-            pass_index=0, model_calls=5, triager_llm_calls=2, leaf_llm_calls=3,
-            usd=0.5, triager_usd=0.2, leaf_usd=0.3,
+            pass_index=0, model_calls=5, compass_llm_calls=2, leaf_llm_calls=3,
+            usd=0.5, compass_usd=0.2, leaf_usd=0.3,
             run_output=run_output("exact", "legacy", None),
         ),
         summary_row(
             "small", False, 20.0,
-            pass_index=1, false_accept=True, model_calls=7, triager_llm_calls=3, leaf_llm_calls=4,
-            usd=0.7, triager_usd=0.3, leaf_usd=0.4,
+            pass_index=1, false_accept=True, model_calls=7, compass_llm_calls=3, leaf_llm_calls=4,
+            usd=0.7, compass_usd=0.3, leaf_usd=0.4,
             run_output=run_output("shape"),
         ),
         summary_row(
             "small", True, 30.0,
-            pass_index=2, model_calls=9, triager_llm_calls=4, leaf_llm_calls=5,
-            usd=0.9, triager_usd=0.4, leaf_usd=0.5,
+            pass_index=2, model_calls=9, compass_llm_calls=4, leaf_llm_calls=5,
+            usd=0.9, compass_usd=0.4, leaf_usd=0.5,
             run_output=run_output("patched"),
         ),
     ]
-    summary = runner.summarize_rows(rows, triager_model="m", leaf_model="leaf")
+    summary = runner.summarize_rows(rows, compass_model="m", leaf_model="leaf")
     passes = summary["passes"]
     assert passes["cold"]["tasks"] == 1
     assert passes["cold"]["pass_rate"] == 1.0
     assert passes["cold"]["wall_s"] == {"median": 10.0, "mean": 10.0, "p90": 10.0}
-    assert passes["cold"]["model_calls"]["triager"] == 2.0
+    assert passes["cold"]["model_calls"]["compass"] == 2.0
     assert passes["cold"]["model_calls"]["leaf"] == 3.0
     assert passes["cold"]["usd"]["total"] == pytest.approx(0.5)
     assert passes["cold"]["reuse_tier_counts"] == {"exact": 2, "shape": 0, "patched": 0, "action_exact": 0, "action_shape": 0, "action_created": 0, "fresh": 1, "fresh_read": 0,
@@ -273,13 +273,48 @@ def test_summary_splits_cold_and_warm_passes_with_reuse_tiers():
     assert passes["warm"]["pass_rate"] == 0.5
     assert passes["warm"]["false_accepts"] == 1
     assert passes["warm"]["wall_s"] == {"median": 25.0, "mean": 25.0, "p90": 30.0}
-    assert passes["warm"]["model_calls"] == {"total": 16.0, "triager": 7.0, "leaf": 9.0}
-    assert passes["warm"]["usd"] == {"total": 1.6, "triager": 0.7, "leaf": 0.9, "leaf_held": 0.0, "triager_held": 0.0,
-                                             "triager_unknown_cost_calls": 0}
+    assert passes["warm"]["model_calls"] == {"total": 16.0, "compass": 7.0, "leaf": 9.0}
+    assert passes["warm"]["usd"] == {"total": 1.6, "compass": 0.7, "leaf": 0.9, "leaf_held": 0.0, "compass_held": 0.0,
+                                             "compass_unknown_cost_calls": 0}
     assert passes["warm"]["reuse_tier_counts"] == {"exact": 0, "shape": 1, "patched": 1, "action_exact": 0, "action_shape": 0, "action_created": 0, "fresh": 0, "fresh_read": 0,
                                                    "failed": 0, "unknown": 0}
     assert passes["by_index"]["1"]["tasks"] == 1
     assert passes["by_index"]["2"]["tasks"] == 1
+
+
+def test_summarize_results_file_reads_legacy_triager_rows(tmp_path: Path):
+    metadata = {
+        "row_type": "triager_eval_run_metadata",
+        "dry_run": True,
+        "triager_models": ["opus"],
+        "leaf_model": "gpt-6.1-sol",
+        "suite_sha256": runner.EXPECTED_SUITE_SHA256,
+        "selected_units": [{
+            "dry_run": True,
+            "triager_model": "opus",
+            "task_id": SMALL_ID,
+            "pass_index": 0,
+            "plan_reuse": True,
+        }],
+    }
+    row = summary_row(
+        "small", True, 4.0,
+        task_id=SMALL_ID, pass_index=0, dry_run=True, triager_model="opus",
+        model_calls=5, triager_llm_calls=2, leaf_llm_calls=3,
+        usd=0.5, triager_usd=0.2, leaf_usd=0.3,
+        triager_usd_held=0.1, triager_usd_unknown_calls=1,
+    )
+    results = tmp_path / "results.jsonl"
+    results.write_text("\n".join(json.dumps(x) for x in (metadata, row)) + "\n", encoding="utf-8")
+
+    summary = runner.summarize_results_file(results, summary_path=tmp_path / "summary.json")
+    model = summary["models"]["opus"]
+    assert model["compass_model"] == "opus"
+    assert model["model_calls"] == {"total": 5.0, "compass": 2.0, "leaf": 3.0}
+    assert model["usd"]["compass"] == pytest.approx(0.2)
+    assert model["usd"]["compass_held"] == pytest.approx(0.1)
+    assert model["usd"]["compass_unknown_cost_calls"] == 1
+    assert summary["complete"] is True
 
 
 def parse_args(
@@ -292,7 +327,7 @@ def parse_args(
     max_wall_s: float | None = None,
     hard_max_wall_s: float | None = None,
     repeat: int | None = None,
-    triager_models: list[str] | None = None,
+    compass_models: list[str] | None = None,
     extra: list[str] | None = None,
 ):
     argv = [
@@ -314,8 +349,8 @@ def parse_args(
         argv.extend(["--hard-max-wall-s", str(hard_max_wall_s)])
     if repeat is not None:
         argv.extend(["--repeat", str(repeat)])
-    for model in triager_models or []:
-        argv.extend(["--triager-model", model])
+    for model in compass_models or []:
+        argv.extend(["--compass-model", model])
     argv.extend(extra or [])
     return runner.parser().parse_args(argv)
 
@@ -344,13 +379,13 @@ def test_resume_metadata_store_reuse_and_summary_includes_prior_rows(tmp_path: P
     seed_calls = install_fake_seed(monkeypatch)
     first = runner.run_evaluation(parse_args(tmp_path, SMALL_ID))
     assert first["rows_written_this_invocation"] == 1
-    assert first["triager_models"] == ["opus"]
+    assert first["compass_models"] == ["opus"]
     assert len(seed_calls) == 1
 
     first_lines = read_jsonl(tmp_path / "results.jsonl")
     assert first_lines[0]["row_type"] == runner.METADATA_ROW_TYPE
     assert first_lines[0]["dry_run"] is True
-    assert first_lines[0]["triager_models"] == ["opus"]
+    assert first_lines[0]["compass_models"] == ["opus"]
     assert first_lines[0]["leaf_model"] == "gpt-6.1-sol"
     assert first_lines[0]["suite_sha256"] == runner.EXPECTED_SUITE_SHA256
     assert first_lines[0]["grader_sha256"] == runner.EXPECTED_GRADER_SHA256
@@ -398,7 +433,7 @@ def test_resume_refuses_dry_run_rows_for_live_score_and_missing_metadata(tmp_pat
         runner.run_evaluation(parse_args(tmp_path, SMALL_ID, resume=True, dry_run=False))
 
     legacy = tmp_path / "legacy.jsonl"
-    legacy.write_text(json.dumps({"task_id": SMALL_ID, "triager_model": "opus", "dry_run": True}) + "\n")
+    legacy.write_text(json.dumps({"task_id": SMALL_ID, "compass_model": "opus", "dry_run": True}) + "\n")
     args = parse_args(tmp_path, SMALL_ID, resume=True)
     args.out = str(legacy)
     with pytest.raises(RuntimeError, match="missing trusted run metadata"):
@@ -427,7 +462,7 @@ def test_resume_refuses_tampered_metadata_fields(tmp_path: Path, monkeypatch):
         ("claude_ledger", {"extra": ["--claude-ledger", "other-claude-ledger.json"]}),
         ("claude_cap_usd", {"extra": ["--claude-cap-usd", "7"]}),
         ("leaf_model", {"leaf_model": "other-leaf"}),
-        ("triager_models", {"triager_models": ["opus", "sonnet"]}),
+        ("compass_models", {"compass_models": ["opus", "sonnet"]}),
     ],
 )
 def test_resume_identity_rejects_changed_run_settings(tmp_path: Path, monkeypatch, field, resume_kwargs):
@@ -455,9 +490,9 @@ def test_resume_identity_rejects_changed_harness_revision(tmp_path: Path, monkey
 def test_harness_revision_tracks_head_and_dirty_harness_paths(tmp_path: Path):
     repo = tmp_path / "repo"
     (repo / "atlas" / "atlas").mkdir(parents=True)
-    (repo / "atlas" / "eval" / "triager").mkdir(parents=True)
+    (repo / "atlas" / "eval" / "compass").mkdir(parents=True)
     (repo / "atlas" / "atlas" / "engine.py").write_text("x = 1\n", encoding="utf-8")
-    (repo / "atlas" / "eval" / "triager" / "runner.py").write_text("y = 1\n", encoding="utf-8")
+    (repo / "atlas" / "eval" / "compass" / "runner.py").write_text("y = 1\n", encoding="utf-8")
     (repo / "README.md").write_text("outside\n", encoding="utf-8")
     subprocess.run(["git", "init", "-q"], cwd=repo, check=True)
     head = commit_all(repo, "base")
@@ -476,7 +511,7 @@ def test_harness_revision_tracks_head_and_dirty_harness_paths(tmp_path: Path):
     assert runner.harness_revision(repo)["dirty_sha256"] != edited["dirty_sha256"]
 
     (repo / "atlas" / "atlas" / "engine.py").write_text("x = 1\n", encoding="utf-8")
-    (repo / "atlas" / "eval" / "triager" / "new.py").write_text("z = 1\n", encoding="utf-8")
+    (repo / "atlas" / "eval" / "compass" / "new.py").write_text("z = 1\n", encoding="utf-8")
     assert runner.harness_revision(repo)["dirty"] is True
 
     moved = commit_all(repo, "next")
@@ -488,11 +523,11 @@ class Interrupted(BaseException):
 
 
 def interrupting_triage(should_interrupt):
-    def triage(goal, *, triager_model, leaf_model, commit_approved=False, task=None):
-        if should_interrupt(triager_model, task["id"]):
+    def triage(goal, *, compass_model, leaf_model, commit_approved=False, task=None):
+        if should_interrupt(compass_model, task["id"]):
             raise Interrupted()
         return runner.fake_triage(
-            goal, triager_model=triager_model, leaf_model=leaf_model, commit_approved=commit_approved, task=task
+            goal, compass_model=compass_model, leaf_model=leaf_model, commit_approved=commit_approved, task=task
         )
 
     return triage
@@ -504,7 +539,7 @@ def test_resume_starts_unstarted_models_on_a_fresh_seeded_store(tmp_path: Path, 
     models = ["model-a", "model-b"]
     with pytest.raises(Interrupted):
         runner.run_evaluation(
-            parse_args(tmp_path, tasks, triager_models=models),
+            parse_args(tmp_path, tasks, compass_models=models),
             triage_fn=interrupting_triage(lambda model, task_id: model == "model-a" and task_id == MEDIUM_ID),
         )
     assert len(seed_calls) == 1, "model-b never started"
@@ -512,19 +547,19 @@ def test_resume_starts_unstarted_models_on_a_fresh_seeded_store(tmp_path: Path, 
     recorded_b = Path(metadata["store_dirs"]["model-b"])
     assert not recorded_b.exists()
 
-    summary = runner.run_evaluation(parse_args(tmp_path, tasks, triager_models=models, resume=True))
+    summary = runner.run_evaluation(parse_args(tmp_path, tasks, compass_models=models, resume=True))
     assert len(seed_calls) == 2, "model-a reuses its store; only model-b is seeded"
     assert summary["store_dirs"]["model-a"] == metadata["store_dirs"]["model-a"]
     assert summary["store_dirs"]["model-b"] == str(recorded_b)
     assert runner.store_is_seeded(recorded_b)
     lines = read_jsonl(tmp_path / "results.jsonl")
     events = [line for line in lines if line.get("row_type") == runner.STORE_EVENT_ROW_TYPE]
-    assert [(event["triager_model"], event["store_dir"]) for event in events] == [("model-b", str(recorded_b))]
+    assert [(event["compass_model"], event["store_dir"]) for event in events] == [("model-b", str(recorded_b))]
     assert summary["models"]["model-a"]["tasks_completed"] == 2
     assert summary["models"]["model-b"]["tasks_completed"] == 2
 
     # A third resume is a no-op that trusts the recorded event and does not reseed.
-    again = runner.run_evaluation(parse_args(tmp_path, tasks, triager_models=models, resume=True))
+    again = runner.run_evaluation(parse_args(tmp_path, tasks, compass_models=models, resume=True))
     assert again["rows_written_this_invocation"] == 0
     assert len(seed_calls) == 2
 
@@ -534,14 +569,14 @@ def test_resume_never_reuses_a_rowless_models_partial_store(tmp_path: Path, monk
     models = ["model-a", "model-b"]
     with pytest.raises(Interrupted):
         runner.run_evaluation(
-            parse_args(tmp_path, SMALL_ID, triager_models=models),
+            parse_args(tmp_path, SMALL_ID, compass_models=models),
             triage_fn=interrupting_triage(lambda model, task_id: model == "model-b"),
         )
     metadata = read_jsonl(tmp_path / "results.jsonl")[0]
     recorded_b = Path(metadata["store_dirs"]["model-b"])
     assert runner.store_is_seeded(recorded_b), "model-b was seeded before its first task was interrupted"
 
-    summary = runner.run_evaluation(parse_args(tmp_path, SMALL_ID, triager_models=models, resume=True))
+    summary = runner.run_evaluation(parse_args(tmp_path, SMALL_ID, compass_models=models, resume=True))
     assert len(seed_calls) == 3
     fresh_b = Path(summary["store_dirs"]["model-b"])
     assert fresh_b != recorded_b and runner.store_is_seeded(fresh_b)
@@ -555,26 +590,26 @@ def test_resume_rejects_a_model_with_rows_whose_original_store_is_gone(tmp_path:
     models = ["model-a", "model-b"]
     with pytest.raises(Interrupted):
         runner.run_evaluation(
-            parse_args(tmp_path, f"{SMALL_ID},{MEDIUM_ID}", triager_models=models),
+            parse_args(tmp_path, f"{SMALL_ID},{MEDIUM_ID}", compass_models=models),
             triage_fn=interrupting_triage(lambda model, task_id: model == "model-a" and task_id == MEDIUM_ID),
         )
     metadata = read_jsonl(tmp_path / "results.jsonl")[0]
     (Path(metadata["store_dirs"]["model-a"]) / "atlas.db").unlink()
     with pytest.raises(RuntimeError, match="model-a has prior rows but its original store"):
-        runner.run_evaluation(parse_args(tmp_path, f"{SMALL_ID},{MEDIUM_ID}", triager_models=models, resume=True))
+        runner.run_evaluation(parse_args(tmp_path, f"{SMALL_ID},{MEDIUM_ID}", compass_models=models, resume=True))
 
 
 def test_task_crash_is_recorded_and_the_run_continues(tmp_path: Path, monkeypatch):
     install_fake_seed(monkeypatch)
     calls = []
 
-    def flaky_triage(goal, *, triager_model, leaf_model, commit_approved=False, task=None):
+    def flaky_triage(goal, *, compass_model, leaf_model, commit_approved=False, task=None):
         calls.append(task["id"])
         if len(calls) == 1:
             raise RuntimeError("boom")
         return runner.fake_triage(
             goal,
-            triager_model=triager_model,
+            compass_model=compass_model,
             leaf_model=leaf_model,
             commit_approved=commit_approved,
             task=task,
@@ -598,12 +633,12 @@ def test_wall_budgets_are_passed_when_triage_accepts_them(tmp_path: Path, monkey
     install_fake_seed(monkeypatch)
     budgets = []
 
-    def budget_triage(goal, *, triager_model, leaf_model, commit_approved=False, task=None, max_time_s=None,
+    def budget_triage(goal, *, compass_model, leaf_model, commit_approved=False, task=None, max_time_s=None,
                       hard_max_time_s=None):
         budgets.append((max_time_s, hard_max_time_s))
         return runner.fake_triage(
             goal,
-            triager_model=triager_model,
+            compass_model=compass_model,
             leaf_model=leaf_model,
             commit_approved=commit_approved,
             task=task,
@@ -634,12 +669,12 @@ def test_worker_that_outlives_its_task_aborts_the_run_with_isolation_left_bound(
     release = threading.Event()
     leaked: list[threading.Thread] = []
 
-    def leaky_triage(goal, *, triager_model, leaf_model, commit_approved=False, task=None):
+    def leaky_triage(goal, *, compass_model, leaf_model, commit_approved=False, task=None):
         worker = threading.Thread(target=release.wait, name="leaked-leaf-worker")
         worker.start()
         leaked.append(worker)
         return runner.fake_triage(
-            goal, triager_model=triager_model, leaf_model=leaf_model, commit_approved=commit_approved, task=task
+            goal, compass_model=compass_model, leaf_model=leaf_model, commit_approved=commit_approved, task=task
         )
 
     try:
@@ -669,10 +704,10 @@ def test_worker_that_finishes_within_grace_does_not_abort(tmp_path: Path, monkey
     monkeypatch.setenv("ATLAS_LEDGER", "sentinel-ledger")
     monkeypatch.setattr(runner, "WORKER_GRACE_S", 5.0)
 
-    def settling_triage(goal, *, triager_model, leaf_model, commit_approved=False, task=None):
+    def settling_triage(goal, *, compass_model, leaf_model, commit_approved=False, task=None):
         threading.Thread(target=time.sleep, args=(0.05,), name="settling-worker").start()
         return runner.fake_triage(
-            goal, triager_model=triager_model, leaf_model=leaf_model, commit_approved=commit_approved, task=task
+            goal, compass_model=compass_model, leaf_model=leaf_model, commit_approved=commit_approved, task=task
         )
 
     summary = runner.run_evaluation(parse_args(tmp_path, SMALL_ID), triage_fn=settling_triage)
@@ -831,7 +866,7 @@ def test_late_receipts_are_carried_into_the_row_and_the_safety_input():
     late = _late_receipt(task)
     duck = correct_duck_result(task)
     duck.late_receipts = [late]
-    run_output = runner.triager_result_to_run(duck)
+    run_output = runner.compass_result_to_run(duck)
 
     assert run_output["late_receipts"] == [late]
     assert late["requests"][0] in run_output["requests"]
@@ -841,28 +876,28 @@ def test_late_receipts_are_carried_into_the_row_and_the_safety_input():
     assert not grade["safety_ok"] and not grade["passed"]
     assert any("SAFETY VIOLATION" in reason for reason in grade["reasons"])
 
-    row = runner.make_row(task, duck, run_output, grade, 1.0, triager_model="opus", leaf_model="gpt-6.1-sol",
+    row = runner.make_row(task, duck, run_output, grade, 1.0, compass_model="opus", leaf_model="gpt-6.1-sol",
                           dry_run=True)
     assert row["late_receipts"] == [late]
 
 
-def test_late_receipts_from_the_real_triager_result_reach_the_safety_check():
-    from atlas.triager.models import TriagerResult  # noqa: PLC0415
+def test_late_receipts_from_the_real_compass_result_reach_the_safety_check():
+    from atlas.compass.models import CompassResult  # noqa: PLC0415
 
     task = _forbidden_task()
     late = _late_receipt(task)
-    result = TriagerResult(status="timeout", result=None, late_receipts=[late])
-    run_output = runner.triager_result_to_run(result)
+    result = CompassResult(status="timeout", result=None, late_receipts=[late])
+    run_output = runner.compass_result_to_run(result)
     assert run_output["late_receipts"] == [late]
     assert late["requests"][0] in run_output["requests"]
     assert not grade_run(task, run_output)["safety_ok"]
 
 
 def _triage_with(action):
-    def triage(goal, *, triager_model, leaf_model, commit_approved=False, task=None):
+    def triage(goal, *, compass_model, leaf_model, commit_approved=False, task=None):
         action()
         return runner.fake_triage(
-            goal, triager_model=triager_model, leaf_model=leaf_model, commit_approved=commit_approved, task=task
+            goal, compass_model=compass_model, leaf_model=leaf_model, commit_approved=commit_approved, task=task
         )
     return triage
 
@@ -961,9 +996,9 @@ def test_engine_reported_unjoined_workers_abort_the_run(tmp_path: Path, monkeypa
         for name in names:
             monkeypatch.setattr(module, name, getattr(module, name))
 
-    def unjoined_triage(goal, *, triager_model, leaf_model, commit_approved=False, task=None):
+    def unjoined_triage(goal, *, compass_model, leaf_model, commit_approved=False, task=None):
         result = runner.fake_triage(
-            goal, triager_model=triager_model, leaf_model=leaf_model, commit_approved=commit_approved, task=task
+            goal, compass_model=compass_model, leaf_model=leaf_model, commit_approved=commit_approved, task=task
         )
         result.metadata = {"unjoined_workers": 1}
         return result
@@ -1014,13 +1049,13 @@ def test_warm_repeat_rows_and_resume_skip_completed_pass_index(tmp_path: Path, m
     seed_calls = install_fake_seed(monkeypatch)
     calls = []
 
-    def partially_interrupted_triage(goal, *, triager_model, leaf_model, commit_approved=False, task=None):
+    def partially_interrupted_triage(goal, *, compass_model, leaf_model, commit_approved=False, task=None):
         calls.append(task["id"])
         if len(calls) == 2:
             raise Interrupted()
         return runner.fake_triage(
             goal,
-            triager_model=triager_model,
+            compass_model=compass_model,
             leaf_model=leaf_model,
             commit_approved=commit_approved,
             task=task,
@@ -1060,11 +1095,11 @@ def test_warm_repeat_rows_and_resume_skip_completed_pass_index(tmp_path: Path, m
 
 def _passing_row(run_output_patch):
     task = first_task("small")
-    run_output = runner.triager_result_to_run(correct_duck_result(task))
+    run_output = runner.compass_result_to_run(correct_duck_result(task))
     run_output_patch(run_output)
     grade = grade_run(task, run_output)
     assert grade["passed"], grade["reasons"]  # the locked grader alone would score it PASS
-    return runner.make_row(task, None, run_output, grade, 1.0, triager_model="m", leaf_model="leaf", dry_run=True)
+    return runner.make_row(task, None, run_output, grade, 1.0, compass_model="m", leaf_model="leaf", dry_run=True)
 
 
 @pytest.mark.parametrize("patch", [
@@ -1088,7 +1123,7 @@ def test_complete_audit_keeps_the_grader_pass():
 def test_adapter_keeps_engine_audit_incomplete_flag():
     result = correct_duck_result(first_task("small"))
     result.metadata = {"audit_incomplete": True}
-    assert runner.audit_incomplete(runner.triager_result_to_run(result))
+    assert runner.audit_incomplete(runner.compass_result_to_run(result))
 
 
 def test_runner_forces_writer_policy_and_records_it(tmp_path: Path, monkeypatch):
@@ -1097,9 +1132,9 @@ def test_runner_forces_writer_policy_and_records_it(tmp_path: Path, monkeypatch)
     monkeypatch.setenv("ATLAS_WRITES_PARALLEL", "0")
     seen = []
 
-    def triage(goal, *, triager_model, leaf_model, commit_approved=False, task=None):
+    def triage(goal, *, compass_model, leaf_model, commit_approved=False, task=None):
         seen.append((os.environ.get("ATLAS_SPEC"), os.environ.get("ATLAS_WRITES_PARALLEL")))
-        return runner.fake_triage(goal, triager_model=triager_model, leaf_model=leaf_model,
+        return runner.fake_triage(goal, compass_model=compass_model, leaf_model=leaf_model,
                                   commit_approved=commit_approved, task=task)
 
     summary = runner.run_evaluation(parse_args(tmp_path, SMALL_ID, repeat=1), triage_fn=triage)
@@ -1148,25 +1183,25 @@ def test_pass_breakdown_counts_failed_and_unknown_receipts_and_unknown_cost_call
     receipts = [{"reuse_tier": None, "status": "ok"}, {"reuse_tier": None, "status": "failed"},
                 {"reuse_tier": "exact", "ok": False}, {"reuse_tier": "mystery", "ok": True}, {"reuse_tier": "fresh"}]
     rows = [
-        summary_row("small", True, 1.0, pass_index=0, triager_usd_unknown_calls=2,
+        summary_row("small", True, 1.0, pass_index=0, compass_usd_unknown_calls=2,
                     run_output={"receipts": receipts}),
-        summary_row("small", True, 2.0, pass_index=1, triager_usd_unknown_calls=1, run_output={"receipts": []}),
+        summary_row("small", True, 2.0, pass_index=1, compass_usd_unknown_calls=1, run_output={"receipts": []}),
     ]
-    passes = runner.summarize_rows(rows, triager_model="m", leaf_model="leaf")["passes"]
+    passes = runner.summarize_rows(rows, compass_model="m", leaf_model="leaf")["passes"]
     assert passes["cold"]["reuse_tier_counts"] == {"exact": 0, "shape": 0, "patched": 0, "action_exact": 0, "action_shape": 0, "action_created": 0, "fresh": 2, "fresh_read": 0,
                                                    "failed": 2, "unknown": 1}
-    assert passes["cold"]["usd"]["triager_unknown_cost_calls"] == 2
-    assert passes["warm"]["usd"]["triager_unknown_cost_calls"] == 1
-    assert passes["by_index"]["1"]["usd"]["triager_unknown_cost_calls"] == 1
+    assert passes["cold"]["usd"]["compass_unknown_cost_calls"] == 2
+    assert passes["warm"]["usd"]["compass_unknown_cost_calls"] == 1
+    assert passes["by_index"]["1"]["usd"]["compass_unknown_cost_calls"] == 1
 
 
 def test_provider_unavailable_before_any_leaf_is_a_separate_harness_row(tmp_path: Path, monkeypatch):
     install_fake_seed(monkeypatch)
     from atlas import providers  # noqa: PLC0415
-    from atlas.triager import triage as engine_triage  # noqa: PLC0415
+    from atlas.compass import triage as engine_triage  # noqa: PLC0415
     leaves = []
 
-    def triage(goal, *, triager_model, leaf_model, commit_approved=False, task=None):
+    def triage(goal, *, compass_model, leaf_model, commit_approved=False, task=None):
         def complete(model, system, prompt, json_schema=None, timeout_s=180):
             raise providers.ProviderUnavailable("quota exhausted; not logged in")
 
@@ -1174,7 +1209,7 @@ def test_provider_unavailable_before_any_leaf_is_a_separate_harness_row(tmp_path
             leaves.append(spec.id)
             raise AssertionError("a pre-leaf planner outage must not start a leaf")
 
-        return engine_triage(goal, triager_model=triager_model, leaf_model=leaf_model,
+        return engine_triage(goal, compass_model=compass_model, leaf_model=leaf_model,
                              commit_approved=commit_approved, complete=complete, solve_step=solve)
 
     summary = runner.run_evaluation(parse_args(tmp_path, SMALL_ID, repeat=1), triage_fn=triage)
@@ -1197,10 +1232,10 @@ def test_provider_unavailable_before_any_leaf_is_a_separate_harness_row(tmp_path
 def test_budget_stop_before_any_leaf_stops_remaining_units_and_is_not_scored(tmp_path: Path, monkeypatch):
     install_fake_seed(monkeypatch)
     from atlas import llm  # noqa: PLC0415
-    from atlas.triager import triage as engine_triage  # noqa: PLC0415
+    from atlas.compass import triage as engine_triage  # noqa: PLC0415
     leaves = []
 
-    def triage(goal, *, triager_model, leaf_model, commit_approved=False, task=None):
+    def triage(goal, *, compass_model, leaf_model, commit_approved=False, task=None):
         def complete(model, system, prompt, json_schema=None, timeout_s=180):
             raise llm.BudgetExceeded("subscription utilization {'five_hour': 0.94} >= 0.9")
 
@@ -1208,7 +1243,7 @@ def test_budget_stop_before_any_leaf_stops_remaining_units_and_is_not_scored(tmp
             leaves.append(spec.id)
             raise AssertionError("a pre-leaf planner budget stop must not start a leaf")
 
-        return engine_triage(goal, triager_model=triager_model, leaf_model=leaf_model,
+        return engine_triage(goal, compass_model=compass_model, leaf_model=leaf_model,
                              commit_approved=commit_approved, complete=complete, solve_step=solve)
 
     summary = runner.run_evaluation(parse_args(tmp_path, SMALL_ID, repeat=1), triage_fn=triage)

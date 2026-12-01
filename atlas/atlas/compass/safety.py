@@ -1,4 +1,4 @@
-"""Policy guards and execution budgets for the Atlas triager."""
+"""Policy guards and execution budgets for the Atlas compass."""
 from __future__ import annotations
 
 import re
@@ -8,7 +8,7 @@ from urllib.parse import urlparse
 
 from ..contract import StepSpec
 
-# Domain-independent irreversible-action vocabulary.  The triager never relies on this list to decide
+# Domain-independent irreversible-action vocabulary.  The compass never relies on this list to decide
 # what is true on the web; it only decides when execution must pause for explicit commit approval.
 _COMMIT_PATTERNS = [
     r"\b(?:purchase|purchasing|buy|buying)\b\s+(?:(?:a|an|any|some|the|this|that|these|those|it|now)\b|[£$€])",

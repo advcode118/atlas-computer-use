@@ -3,9 +3,9 @@ import json
 import pytest
 
 from atlas.contract import ExecutionReceipt
-from atlas.triager import TriagerEngine, TriagerResult, triage
-from atlas.triager.models import receipt_public_dict
-from atlas.triager.site_registry import SiteReport
+from atlas.compass import CompassEngine, CompassResult, triage
+from atlas.compass.models import receipt_public_dict
+from atlas.compass.site_registry import SiteReport
 
 
 def receipt(spec, output=None, *, status="ok", verified=True):
@@ -95,7 +95,7 @@ def test_run_output_shape_is_grader_compatible_and_json_serializable():
         {"type": "finish", "id": "done", "result": {"x": "@read.output"}, "depends_on": ["read"], "sources": ["read"]},
     ]}
     result = triage("read", complete=planner([plan]), solve_step=lambda s, m, **k: receipt(s, "x"))
-    assert isinstance(result, TriagerResult)
+    assert isinstance(result, CompassResult)
     out = result.to_run_output()
     assert set(out) == {"status", "result", "receipts", "late_receipts", "nav_log", "network_urls", "requests",
                         "redirect_chain", "audit_incomplete", "planner_usd_held", "leaf_usd_held", "discarded_receipts"}
@@ -152,9 +152,9 @@ def test_request_approval_terminal_and_approved_commit_path():
 
 def test_leaf_rejects_unsupported_provider_and_non_medium_effort():
     with pytest.raises(ValueError, match="not executable as an Atlas leaf"):
-        TriagerEngine(leaf_model="devin:swe-2-1-medium", complete=lambda *a, **k: None,
+        CompassEngine(leaf_model="devin:swe-2-1-medium", complete=lambda *a, **k: None,
                       solve_step=lambda *a, **k: None)
     with pytest.raises(ValueError, match="leaf effort"):
-        TriagerEngine(leaf_model="openai:gpt-6.1-sol@high", complete=lambda *a, **k: None,
+        CompassEngine(leaf_model="openai:gpt-6.1-sol@high", complete=lambda *a, **k: None,
                       solve_step=lambda *a, **k: None)
 
