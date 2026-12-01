@@ -13,7 +13,7 @@ Direct use from the repository root:
 A real run imports ``atlas.triager.triage`` lazily only after the isolated store and ledger
 environment is in place.  This file never writes to the normal Atlas store or the normal OpenAI or
 Claude ledgers.  OpenAI calls are constrained to the run-specific ledger named by ``--ledger``
-(default ``~/.cu-optimisation/openai-spend-triager-20261129.json``) and a cap of at most USD 25.
+(default ``~/.cu-optimisation/openai-spend-triager-20261129.json``) and a cap of at most USD 45 (raised from 25 on 1 Dec 2026 at the user's request).
 Claude subscription accounting uses the run-specific ``--claude-ledger``.
 """
 from __future__ import annotations
@@ -58,7 +58,7 @@ DEFAULT_LEAF_MODEL = "gpt-6.1-sol"
 DEFAULT_LEDGER = Path.home() / ".cu-optimisation" / "openai-spend-triager-20261129.json"
 DEFAULT_CLAUDE_LEDGER = Path.home() / ".cu-optimisation" / "claude-spend-triager-20261129.json"
 DEFAULT_CLAUDE_CAP_USD = 60.0
-MAX_CAP_USD = 25.0
+MAX_CAP_USD = 45.0
 METADATA_ROW_TYPE = "triager_eval_run_metadata"
 STORE_EVENT_ROW_TYPE = "triager_eval_store_seeded"
 # Journalled before each task runs; a started task with no finished row was interrupted mid-run.
@@ -2232,7 +2232,7 @@ def parser() -> argparse.ArgumentParser:
     ap.add_argument("--dry-run", action="store_true", help="use a fake offline triage function; no network or model calls")
     ap.add_argument("--work", default="", help="parent directory for isolated per-model stores (default: fresh temp dir)")
     ap.add_argument("--ledger", default=str(DEFAULT_LEDGER), help="run-specific OpenAI ledger path")
-    ap.add_argument("--cap-usd", type=float, default=MAX_CAP_USD, help="OpenAI run cap; must be in (0, 25]")
+    ap.add_argument("--cap-usd", type=float, default=MAX_CAP_USD, help="OpenAI run cap; must be in (0, 45]")
     ap.add_argument("--claude-ledger", default=str(DEFAULT_CLAUDE_LEDGER), help="run-specific Claude ledger path")
     ap.add_argument(
         "--claude-cap-usd",
