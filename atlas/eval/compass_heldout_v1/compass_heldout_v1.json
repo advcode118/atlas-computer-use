@@ -165,8 +165,8 @@
         "www.w3.org"
       ],
       "required_url_patterns": [
-        "^www\\.w3\\.org/TR/1998/REC\\-html40\\-19980424$",
-        "^www\\.w3\\.org/TR/1999/REC\\-html401\\-19991224$"
+        "^(?:www\\.w3\\.org/TR/1998/REC\\-html40\\-19980424|www\\.w3\\.org/TR/1998/REC\\-html40\\-19980424/cover\\.html)$",
+        "^(?:www\\.w3\\.org/TR/1999/REC\\-html401\\-19991224|www\\.w3\\.org/TR/1999/REC\\-html401\\-19991224/cover\\.html)$"
       ],
       "evidence_tokens": [],
       "checks": {
@@ -209,7 +209,15 @@
         "notes": "HTML 4.0 page shows W3C Recommendation, revised on 24-Apr-1998; HTML 4.01 page shows W3C Recommendation 24 December 1999; both list Dave Raggett first.",
         "rejected_urls": [
           "https://www.w3.org/TR/html40/"
-        ]
+        ],
+        "equivalent_urls": {
+          "https://www.w3.org/TR/1998/REC-html40-19980424/": [
+            "https://www.w3.org/TR/1998/REC-html40-19980424/cover.html"
+          ],
+          "https://www.w3.org/TR/1999/REC-html401-19991224/": [
+            "https://www.w3.org/TR/1999/REC-html401-19991224/cover.html"
+          ]
+        }
       }
     },
     {
@@ -935,7 +943,7 @@
         "toml.io"
       ],
       "required_url_patterns": [
-        "^(?:www\\.w3\\.org/TR/1999/REC\\-html401\\-19991224|www\\.w3\\.org/TR/html4|www\\.w3\\.org/TR/html401|www\\.w3\\.org/TR/html40|www\\.w3\\.org/TR/2018/SPSD\\-html401\\-20180327)$",
+        "^(?:www\\.w3\\.org/TR/1999/REC\\-html401\\-19991224|www\\.w3\\.org/TR/html4|www\\.w3\\.org/TR/html401|www\\.w3\\.org/TR/html40|www\\.w3\\.org/TR/2018/SPSD\\-html401\\-20180327|www\\.w3\\.org/TR/1999/REC\\-html401\\-19991224/cover\\.html)$",
         "^(?:yaml\\.org/spec/1\\.1|yaml\\.org/spec/1\\.1/index\\.html)$",
         "^(?:specifications\\.freedesktop\\.org/icon\\-theme/0\\.11|specifications\\.freedesktop\\.org/icon\\-theme/0\\.11/index\\.html|specifications\\.freedesktop\\.org/icon\\-theme\\-spec/0\\.11|specifications\\.freedesktop\\.org/icon\\-theme\\-spec/0\\.11/index\\.html)$",
         "^(?:www\\.w3\\.org/TR/2008/REC\\-xml\\-20081126|www\\.w3\\.org/TR/xml)$",
@@ -995,7 +1003,8 @@
             "https://www.w3.org/TR/html4/",
             "https://www.w3.org/TR/html401/",
             "https://www.w3.org/TR/html40/",
-            "https://www.w3.org/TR/2018/SPSD-html401-20180327/"
+            "https://www.w3.org/TR/2018/SPSD-html401-20180327/",
+            "https://www.w3.org/TR/1999/REC-html401-19991224/cover.html"
           ],
           "https://yaml.org/spec/1.1/": [
             "https://yaml.org/spec/1.1/index.html"
