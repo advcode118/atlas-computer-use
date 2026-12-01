@@ -361,6 +361,108 @@ def extract(root: Node, entry: dict) -> tuple[str | None, int]:
     return (hits[0] if len(hits) == 1 else None), len(hits)
 
 
+def _closest(n, tags) -> Node | None:
+    while isinstance(n, Node) and n.tag != "#root":
+        if n.tag in tags:
+            return n
+        n = n.parent
+    return None
+
+
+def _kid_nodes(n: Node) -> list[Node]:
+    return [k for k in n.kids if isinstance(k, Node)]
+
+
+def _row_text(n: Node) -> str:
+    """Record text around ``n`` (same rule as rt.ANSWER_CONTEXT_JS): its table row, list item or dt/dd group."""
+    r = _closest(n, {"tr", "li", "dt", "dd"})
+    if r is None:
+        return ""
+    if r.tag in ("dt", "dd"):
+        sibs = _kid_nodes(r.parent)
+        i = sibs.index(r)
+        while r.tag == "dd" and i > 0 and sibs[i - 1].tag == "dd":
+            i -= 1
+        while i > 0 and sibs[i - 1].tag == "dt":
+            i -= 1
+        parts, seen_dd = [], False
+        for sib in sibs[i:]:
+            if sib.tag not in ("dt", "dd") or (sib.tag == "dt" and seen_dd):
+                break
+            seen_dd = seen_dd or sib.tag == "dd"
+            parts.append(norm(text_of(sib)))
+        text = " ".join(parts)
+    else:
+        text = norm(text_of(r))
+    return text if len(text) <= 1000 else ""
+
+
+def _column_header(n: Node) -> str:
+    cell = _closest(n, {"td", "th"})
+    table = _closest(cell, {"table"}) if cell is not None else None
+    tr = cell.parent if cell is not None else None
+    if table is None or tr is None or tr.tag != "tr":
+        return ""
+
+    def cells(row):
+        return [k for k in _kid_nodes(row) if k.tag in ("td", "th")]
+
+    def span(c):
+        try:
+            return max(1, int(c.attrs.get("colspan") or 1))
+        except ValueError:
+            return 1
+    rows = [x for x in walk(table) if x.tag == "tr" and _closest(x.parent, {"table"}) is table]
+    head_rows = [x for x in rows if _closest(x, {"thead"}) is not None]
+    head = head_rows[-1] if head_rows else (rows[0] if rows and cells(rows[0])
+                                            and all(c.tag == "th" for c in cells(rows[0])) else None)
+    if head is None or head is tr:
+        return ""
+    idx = 0
+    for c in cells(tr):
+        if c is cell:
+            break
+        idx += span(c)
+    j = 0
+    for c in cells(head):
+        if j <= idx < j + span(c):
+            return norm(text_of(c))[:200]
+        j += span(c)
+    return ""
+
+
+def answer_contexts(root: Node, node: Node) -> list[dict]:
+    """Row, column-header and outline-section context of the element the answer was read from (the same evidence
+    rt.ANSWER_CONTEXT_JS captures in the browser), for scriptgen's answer-local target identity."""
+    order = {id(x): i for i, x in enumerate(walk(root))}
+    scope = next((x for x in walk(root) if x.tag == "main"), None) or next((x for x in walk(root) if x.tag == "body"),
+                                                                            root)
+    heads = [x for x in walk(scope) if x.tag in ("h1", "h2", "h3", "h4", "h5", "h6") and rendered(x)
+             and _closest(x, {"nav", "aside"}) is None]
+    chain, level, at = [], 7, order.get(id(node), -1)
+    for h in reversed(heads):
+        if level <= 1:
+            break
+        inside = _closest(node, {h.tag}) is h
+        text = norm(text_of(h))[:200]
+        if inside or order.get(id(h), 1 << 60) >= at or not text:
+            continue
+        if int(h.tag[1]) < level:
+            chain.append(text)
+            level = int(h.tag[1])
+    return [{"row": _row_text(node), "column": _column_header(node), "sections": chain}]
+
+
+def answer_node(root: Node, entry: dict) -> Node | None:
+    """The single rendered element ``extract`` read the answer from, else None."""
+    got = [n for n in select(root, entry["selector"]) if rendered(n)]
+    if not entry.get("context"):
+        return got[0] if len(got) == 1 else None
+    rx = re.compile(entry["context"])
+    holders = [g for g in got for _m in rx.finditer(norm(text_of(g)))]
+    return holders[0] if len(holders) == 1 else None
+
+
 def context_rule(root: Node, want: str, params: dict | None) -> tuple[dict, str] | None:
     """(selector, regex) for the smallest element holding the answer once, with the shortest literal context that
     picks it out alone across all elements the selector matches; None if there is none."""
@@ -473,9 +575,13 @@ def replay(entry: dict) -> dict:
     text = page_text(root) if root else ""
     primary = primary_heading(root) if root else ""
     around = answer_around(page_full(root), ans) if root and ans and len(text) >= 200000 else ""
+    holder = answer_node(root, entry) if root and ans else None
+    contexts = ({"final_answer_contexts": {"answer": ans, "contexts": answer_contexts(root, holder)}}
+                if holder is not None else {})
     return {"answer": ans, "final_url": url, "final_text": text, "final_title": title,
             "final_primary_heading": primary,
             **({"full_text": around} if around else {}),
+            **contexts,
             "error": None if ans else f"selector matched {hits} {'pieces' if entry.get('context') else 'elements'} "
                                       f"(status {status})",
             "run_s": round(time.perf_counter() - t0, 3), "http": True, "visited_urls": visited, "requests": sent}

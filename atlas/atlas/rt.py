@@ -852,6 +852,118 @@ ANSWER_AROUND_JS = r"""(ans) => {
 }"""
 
 
+# Target-identity evidence local to where a scalar answer sits on the final page (scriptgen._answer_context_identity):
+# for each deepest visible element holding the answer as a whole-word match, its record (table row, list item or
+# dt/dd group), its table column header, and its outline section headings (nearest preceding heading, then each
+# preceding heading of a strictly higher level). A value read from another row/column/section carries that row's,
+# column's or section's text, never the requested one.
+ANSWER_CONTEXT_JS = r"""(ans) => {
+  const root = document.querySelector("main") || document.body;
+  const clean = (s) => (s || "").replace(/\s+/g, " ").trim();
+  const want = clean(String(ans == null ? "" : ans));
+  if (!root || !want || want.length > 600) return [];
+  const esc = want.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+  const word = /[\p{L}\p{N}_]/u;
+  const rx = new RegExp((word.test(want[0]) ? "(?<![\\p{L}\\p{N}_])" : "") + esc
+    + (word.test(want[want.length - 1]) ? "(?![\\p{L}\\p{N}_])" : ""), "iu");
+  const vis = (el) => {
+    const r = el.getBoundingClientRect();
+    const cs = getComputedStyle(el);
+    return r.width > 0 && r.height > 0 && cs.visibility !== "hidden" && cs.display !== "none";
+  };
+  const skip = new Set(["SCRIPT", "STYLE", "NOSCRIPT", "TEMPLATE", "SVG"]);
+  const hit = new Set();
+  for (const el of root.querySelectorAll("*")) {
+    if (skip.has(el.tagName.toUpperCase()) || el.closest("script, style, noscript, template")) continue;
+    const t = el.textContent || "";
+    if (t.length < want.length || t.length > 20000) continue;
+    if (rx.test(clean(t))) hit.add(el);
+  }
+  const deepest = [];
+  for (const el of hit) {
+    if (Array.from(el.children).some((c) => hit.has(c)) || !vis(el)) continue;
+    deepest.push(el);
+    if (deepest.length >= 40) break;
+  }
+  const heads = [];
+  for (const h of root.querySelectorAll("h1, h2, h3, h4, h5, h6")) {
+    if (h.closest("nav, aside")) continue;
+    const text = clean(h.innerText || h.textContent || "");
+    if (text) heads.push([h, Number(h.tagName[1]), text.slice(0, 200)]);
+  }
+  const sections = (el) => {
+    const chain = [];
+    let level = 7;
+    for (let i = heads.length - 1; i >= 0 && level > 1; i--) {
+      const [h, lv, text] = heads[i];
+      if (h.contains(el) || !(h.compareDocumentPosition(el) & Node.DOCUMENT_POSITION_FOLLOWING)) continue;
+      if (lv < level) {
+        chain.push(text);
+        level = lv;
+      }
+    }
+    return chain;
+  };
+  const rowOf = (el) => {
+    const r = el.closest("tr, li, dt, dd");
+    if (!r || !root.contains(r)) return "";
+    let text = "";
+    if (r.tagName === "DT" || r.tagName === "DD") {
+      let s = r;
+      while (s.tagName === "DD" && s.previousElementSibling && s.previousElementSibling.tagName === "DD") s = s.previousElementSibling;
+      while (s.previousElementSibling && s.previousElementSibling.tagName === "DT") s = s.previousElementSibling;
+      const parts = [];
+      let seenDD = false;
+      for (let n = s; n && (n.tagName === "DT" || n.tagName === "DD"); n = n.nextElementSibling) {
+        if (n.tagName === "DT" && seenDD) break;
+        if (n.tagName === "DD") seenDD = true;
+        parts.push(clean(n.innerText || n.textContent || ""));
+      }
+      text = parts.join(" ");
+    } else {
+      text = clean(r.innerText || r.textContent || "");
+    }
+    return text.length <= 1000 ? text : "";
+  };
+  const columnOf = (el) => {
+    const cell = el.closest("td, th");
+    const table = cell && cell.closest("table");
+    const tr = cell && cell.parentElement;
+    if (!table || !tr || tr.tagName !== "TR") return "";
+    let idx = 0;
+    for (const c of tr.cells) {
+      if (c === cell) break;
+      idx += c.colSpan || 1;
+    }
+    let head = null;
+    if (table.tHead && table.tHead.rows.length) head = table.tHead.rows[table.tHead.rows.length - 1];
+    else {
+      const first = table.rows[0];
+      if (first && Array.from(first.cells).every((c) => c.tagName === "TH")) head = first;
+    }
+    if (!head || head === tr) return "";
+    let j = 0;
+    for (const c of head.cells) {
+      const span = c.colSpan || 1;
+      if (idx >= j && idx < j + span) return clean(c.innerText || c.textContent || "").slice(0, 200);
+      j += span;
+    }
+    return "";
+  };
+  const out = [];
+  const seen = new Set();
+  for (const el of deepest) {
+    const ctx = {row: rowOf(el), column: columnOf(el), sections: sections(el)};
+    const key = JSON.stringify(ctx);
+    if (!seen.has(key)) {
+      seen.add(key);
+      out.push(ctx);
+    }
+  }
+  return out;
+}"""
+
+
 PAGE_TEXT_JS = r"""() => {
   const root = document.querySelector("main") || document.body;
   const clean = (s) => (s || "").replace(/\s+/g, " ").trim();
@@ -2558,6 +2670,12 @@ def run_in_browser(browser, run, session_ctx=None, session_page=None, keep_open=
             out["final_title"] = page.title()
         except Exception:
             out["final_text"] = ""
+        ans = out.get("answer")
+        if isinstance(ans, (str, int, float)) and not isinstance(ans, bool) and str(ans).strip():
+            with __import__("contextlib").suppress(Exception):
+                contexts = page.evaluate(ANSWER_CONTEXT_JS, str(ans))
+                if isinstance(contexts, list) and contexts:
+                    out["final_answer_contexts"] = {"answer": str(ans), "contexts": contexts[:40]}
         with __import__("contextlib").suppress(Exception):
             page.evaluate("() => 0")  # a round trip, so a pending __atlasCommitBlocked callback has been delivered
         if write_allowance is not None and write_budget.get("over"):

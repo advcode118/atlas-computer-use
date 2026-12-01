@@ -2300,6 +2300,85 @@ def _target_identity_path(value, res: dict, bindings: dict | None = None, *, key
     return None
 
 
+def _answer_contexts(res: dict) -> list[dict]:
+    """Answer-local DOM contexts (rt.ANSWER_CONTEXT_JS / compiled.answer_contexts), only while they still describe
+    the scalar answer being checked: a context captured for another answer text is never evidence."""
+    cap = res.get("final_answer_contexts")
+    answer = res.get("answer")
+    if (not isinstance(cap, dict) or not isinstance(answer, (str, int, float)) or isinstance(answer, bool)
+            or not isinstance(cap.get("contexts"), list)):
+        return []
+    if " ".join(str(cap.get("answer") or "").split()).casefold() != " ".join(str(answer).split()).casefold():
+        return []
+    out = []
+    for ctx in cap["contexts"][:40]:
+        if not isinstance(ctx, dict):
+            continue
+        row = " ".join(str(ctx.get("row") or "").split())
+        column = " ".join(str(ctx.get("column") or "").split())
+        sections = ctx.get("sections") if isinstance(ctx.get("sections"), list) else []
+        out.append({"row": row if len(row) <= 1000 else "", "column": column[:200],
+                    "sections": [" ".join(str(s).split())[:200] for s in sections[:6] if str(s).strip()]})
+    return out
+
+
+def _context_slot_path(value, ctx: dict, answer_text: str) -> str | None:
+    """How one answer occurrence's own context names this slot value: its record row, its table column header
+    (a field/column selector slot), or one of its outline section headings (a section/entry selector slot)."""
+    if _target_text_reflected(value, answer_text):
+        # The answer itself spells the slot value: its occurrence in the row is not separate evidence.
+        return None
+    if ctx["row"] and _target_text_reflected(value, ctx["row"]):
+        return "row"
+    if ctx["column"] and _target_text_reflected(value, ctx["column"]):
+        return "column"
+    if any(_target_text_reflected(value, section) for section in ctx["sections"]):
+        return "section"
+    return None
+
+
+def _answer_context_identity(values: list[tuple], res: dict) -> dict | None:
+    """{slot: path} when ONE occurrence of the answer on the final page has every given slot value in its own row,
+    column header or section headings; None otherwise. Joint binding: a value read from another entity's row,
+    another column or another section carries that row's, column's or section's text, not the requested one."""
+    if not values:
+        return {}
+    answer_text = " ".join(str(res.get("answer")).split())
+    for ctx in _answer_contexts(res):
+        paths = {}
+        for key, value in values:
+            path = _context_slot_path(value, ctx, answer_text)
+            if not path:
+                break
+            paths[key] = path
+        else:
+            return paths
+    return None
+
+
+def _bind_unresolved_slots(res: dict, found: list[tuple]) -> tuple | None:
+    """Record each slot's identity path from ``found`` = [(slot, value, path or None)].
+
+    Slots that no URL/heading/row channel bound may still be bound by the answer's own DOM context, but jointly:
+    one occurrence of the answer must carry every unbound slot AND every slot bound only by a captured row, so a
+    column/section selector and the row key describe the same answer cell. Returns (slot, value) of the first
+    slot left unbound (recording only the slots before it, as the per-slot check always did), else None.
+    """
+    unresolved = [(key, value) for key, value, path in found if not path]
+    if unresolved:
+        joint = [(key, value) for key, value, path in found if not path or path == "row"]
+        paths = _answer_context_identity(joint, res)
+        if paths is None:
+            for key, value, path in found:
+                if not path:
+                    return key, value
+                _note_identity_binding(res, key, value, path)
+        found = [(key, value, path or paths.get(key)) for key, value, path in found]
+    for key, value, path in found:
+        _note_identity_binding(res, key, value, path)
+    return None
+
+
 def _note_identity_binding(res: dict, key: str, value, path: str | None) -> None:
     if not path or not isinstance(res, dict):
         return
@@ -2457,14 +2536,16 @@ def shape_target_refusal(task_text: str, res: dict, hit: dict, params: dict,
                 return f"shape slot {key!r} value {str(current)[:80]!r} is not in the current task text"
             changed.append((key, donor, current))
     start_urls = (start_url, (hit.get("answer_sig") or {}).get("_start_url"))
+    found = []
     for key, donor, current in required:
         bindings = _recorded_url_slot_map(hit, key)
-        identity_path = _target_identity_path(current, res, bindings, key=key, donor=donor,
-                                              donor_final=donor_final, start_urls=start_urls)
-        if not identity_path:
-            return (f"shape run does not reflect current slot {key!r} value {str(current)[:80]!r} "
-                    "in its mapped final URL position, title, primary heading, or answer records")
-        _note_identity_binding(res, key, current, identity_path)
+        found.append((key, current, _target_identity_path(current, res, bindings, key=key, donor=donor,
+                                                          donor_final=donor_final, start_urls=start_urls)))
+    why = _bind_unresolved_slots(res, found)
+    if why:
+        key, current = why
+        return (f"shape run does not reflect current slot {key!r} value {str(current)[:80]!r} "
+                "in its mapped final URL position, title, primary heading, or answer records")
     if changed and _same_url_value(res.get("final_url"), donor_final):
         # Equality is donor evidence only when the donor URL itself encoded a changed donor slot. Shared
         # endpoints (the same search/detail URL for every value) may legitimately be reused when the trusted
@@ -2529,6 +2610,7 @@ def forced_params_refusal(res: dict, hit: dict, params: dict, forced_params: dic
     """
     slots = hit.get("slots") if isinstance(hit.get("slots"), dict) else {}
     fixed = hit.get("fixed") if isinstance(hit.get("fixed"), dict) else {}
+    found = []
     for key in slots:
         if key in fixed:
             continue
@@ -2551,12 +2633,13 @@ def forced_params_refusal(res: dict, hit: dict, params: dict, forced_params: dic
                 return (f"forced param not reflected: numeric/page slot {key!r} value {str(forced)[:80]!r} "
                         "is not in the final URL's mapped parameter")
         else:
-            identity_path = _target_identity_path(forced, res, bindings, key=key, donor=slots.get(key),
-                                                  donor_final=donor_final, start_urls=start_urls)
-            if not identity_path:
-                return (f"forced param not reflected: slot {key!r} value {str(forced)[:80]!r} is absent from "
-                        "the final URL, page identity, and answer rows")
-            _note_identity_binding(res, key, forced, identity_path)
+            found.append((key, forced, _target_identity_path(forced, res, bindings, key=key, donor=slots.get(key),
+                                                             donor_final=donor_final, start_urls=start_urls)))
+    unbound = _bind_unresolved_slots(res, found)
+    if unbound:
+        key, forced = unbound
+        return (f"forced param not reflected: slot {key!r} value {str(forced)[:80]!r} is absent from "
+                "the final URL, page identity, and answer rows")
     base = shape_target_refusal("", res, hit, params, start_url=start_url, require_task_text=False)
     if base:
         return "forced param not reflected: " + base
