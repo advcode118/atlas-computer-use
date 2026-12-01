@@ -1,9 +1,10 @@
 #!/usr/bin/env python3
 """Whole-repo contamination scan for compass_heldout_v1 (offline, git grep only).
 
-Scans every git-tracked file outside this suite directory (eval results, bench/,
-generated/, maps/, docs/, tests/, product code ...) for answer facts AND the
-input facts answers are derived from:
+Scans every git-tracked file, and every untracked file git does not ignore (so a
+new test is scanned before it is committed), outside this suite directory: eval
+results, bench/, generated/, maps/, docs/, tests/ (no exclusion), product code
+... It looks for answer facts AND the input facts answers are derived from:
 
 1. Answer and source tokens: every check value and alias in
    compass_heldout_v1.json plus the source facts listed in SOURCE_FACTS (dates in
@@ -22,11 +23,14 @@ input facts answers are derived from:
 3. Encoded byte facts (ENCODED_BYTES): magic numbers are scanned as contiguous
    and spaced hex, \\x escapes, Python bytes literals with printable ASCII, and
    0x lists. This is the check that finds b"\\x89PNG\\r\\n\\x1a\\n" in atlas/atlas/rt.py.
+   ENCODED_TEXT adds fixed encodings that are not byte-aligned hex, such as the
+   base64 prefix of every gzip stream (H4sI = 1f 8b 08).
 4. Canaries (CANARIES): facts retired in review round 3 because they occur in the
    repo. Each must still be FOUND; if one is not, the scanner has lost
    sensitivity and the scan fails.
 
-Every hit of kinds 1-3 fails the scan.
+Every hit of kinds 1-3 fails the scan unless ALLOWLIST names that exact file and
+matched text, with the reason it is not the task fact.
 Exit 0 only when no answer or input fact is found and every canary is found.
 """
 from __future__ import annotations
@@ -105,6 +109,19 @@ INPUT_PAIRS: dict[str, list[tuple[str, str, str]]] = {
 }
 # Magic-number bytes scanned in every common encoding.
 ENCODED_BYTES: dict[str, list[bytes]] = {"S3": [bytes.fromhex("424d"), bytes.fromhex("1f8b")]}
+# Other fixed encodings (case-sensitive).
+ENCODED_TEXT: dict[str, list[tuple[str, str]]] = {"S3": [("H4sI", "base64 prefix of a gzip stream (1f 8b 08)")]}
+
+# Reviewed occurrences: (file, exact matched text, why it is not the task fact).
+_MIND2WEB_GZIP = "_branch_referrer=H4sIAAAAAAAAA32SyW7bMBCGn0a8BLW1WUsBokhjJ24Qp"
+_MIND2WEB_WHY = ("a base64 gzip blob in a Mind2Web training URL's tracking parameter. Gzip's magic bytes are common "
+                 "knowledge; S3's graded answer is a difference computed from the values fileformat.info displays, "
+                 "and this specimen states neither page's row nor the BMP value (review round 4: not a blocker)")
+ALLOWLIST: list[tuple[str, str, str]] = [
+    ("bench/ext_sources/mind2web-live_train_20240528.json", _MIND2WEB_GZIP, _MIND2WEB_WHY),
+    ("docs/results/ext_sample_20261116/candidates_extdev.jsonl", _MIND2WEB_GZIP, _MIND2WEB_WHY + "; copy of the same URL"),
+    ("docs/results/ext_sample_20261116/pool.jsonl", _MIND2WEB_GZIP, _MIND2WEB_WHY + "; copy of the same URL"),
+]
 
 # Facts retired in round 3 because they are in the repo: the scanner must still find each one.
 CANARIES = [
@@ -145,7 +162,7 @@ def tokens() -> tuple[dict[str, set[str]], set[str]]:
 
 
 def git_grep(args: list[str]) -> list[str]:
-    r = subprocess.run(["git", "grep", "-I", *args, "--", ".", f":!{SUITE_DIR}"], cwd=REPO, capture_output=True, text=True, encoding="utf-8", errors="replace")
+    r = subprocess.run(["git", "grep", "-I", "--untracked", *args, "--", ".", f":!{SUITE_DIR}"], cwd=REPO, capture_output=True, text=True, encoding="utf-8", errors="replace")
     if r.returncode not in (0, 1):
         raise SystemExit(f"git grep failed: {r.stderr}")
     return [ln for ln in r.stdout.splitlines() if ln]
@@ -170,6 +187,11 @@ def byte_forms(b: bytes) -> list[str]:
     if len(hx) >= 6:
         forms.add(hx)
     return sorted(f for f in forms if len(f) >= 6)
+
+
+def allowlisted(line: str) -> bool:
+    path, _, rest = line.partition(":")
+    return any(path == f and t in rest for f, t, _ in ALLOWLIST)
 
 
 def byte_hits(b: bytes) -> list[str]:
@@ -209,11 +231,20 @@ def main() -> int:
             n_pairs += 1
             for ln in pair_hits(label, value, flags):
                 hits.append(f"{key} input pair ({label} ~ {value}): {ln[:260]}")
+    n_allowed = 0
     for key, seqs in sorted(ENCODED_BYTES.items()):
         for b in seqs:
             n_bytes += 1
             for ln in byte_hits(b):
                 hits.append(f"{key} encoded bytes {b.hex()}: {ln[:260]}")
+    for key, forms in sorted(ENCODED_TEXT.items()):
+        for form, what in forms:
+            n_bytes += 1
+            for ln in git_grep(["-n", "-F", "-e", form]):
+                if allowlisted(ln):
+                    n_allowed += 1
+                else:
+                    hits.append(f"{key} encoded text {form!r} ({what}): {ln[:260]}")
     lost: list[str] = []
     for name, kind, spec in CANARIES:
         found = pair_hits(*spec) if kind == "pair" else byte_hits(spec)
@@ -223,7 +254,9 @@ def main() -> int:
             print(f"canary found ({len(found)} hit(s)): {name}: {found[0][:160]}")
     print(f"scanned {n_distinct} distinctive tokens (must have 0 hits), {n_generic} generic tokens "
           f"({n_generic_raw} raw coincidental windows checked against topic keywords), {n_pairs} labelled input-fact pairs "
-          f"(window {PAIR_WINDOW}) and {n_bytes} magic-byte sequences in every encoding, outside {SUITE_DIR}/")
+          f"(window {PAIR_WINDOW}) and {n_bytes} magic-byte sequences or fixed encodings, in tracked and untracked "
+          f"non-ignored files outside {SUITE_DIR}/")
+    print(f"{n_allowed} allowlisted occurrence(s) in {len(ALLOWLIST)} reviewed file(s): {ALLOWLIST[0][2]}")
     print(f"not scanned: {len(labels)} option labels supplied verbatim in the goals: {sorted(labels)}")
     if lost:
         print("SCANNER LOST SENSITIVITY: canaries not found: " + "; ".join(lost))

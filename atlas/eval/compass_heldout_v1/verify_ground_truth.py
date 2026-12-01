@@ -11,17 +11,21 @@ Drift fingerprints: M1's ten ordered rows and M5's parsed registration fields
 are compared against the values pre-registered in compass_heldout_v1.json
 (`drift_fingerprints`); any difference fails the run.
 
-Accepted URL aliases: every URL in a task's `live_evidence.equivalent_urls`
-(freedesktop `/latest/` and legacy `-spec` paths, PostgreSQL `/static/` paths,
-the CVSS `v3-1` page) must return 200 and carry the same evidence as its
-canonical page, or the run fails. `rejected_urls` are fetched and reported to
-show why they are not accepted.
+Accepted URL aliases: every `required_url_pattern` is an exact alternation of
+one evidence page and its `live_evidence.equivalent_urls` (freedesktop `/latest/`,
+`index.html` and legacy `-spec` forms, yaml.org `index.html`, Apache `en/` and
+`.html.en`, W3C `/TR/html4/`-style and `/TR/xml/` forms, PostgreSQL `/static/`
+paths, the CVSS `v3-1` page). The run fails unless each pattern admits exactly
+those forms and every alias returns 200 (GET, robots-checked) with the same
+evidence as its canonical page. `rejected_urls` are fetched and reported to show
+why they are not accepted.
 
 Every live-derived payload must also pass the held-out grading layer's format
 checks (heldout_grader.field_format_errors) as well as the locked field checks.
 """
 from __future__ import annotations
 
+import hashlib
 import importlib.util
 import json
 import re
@@ -154,6 +158,7 @@ def cvss_attack_vector(url: str) -> tuple[float, ...]:
 
 
 def url_identity(url: str) -> tuple:
+    """The evidence a page carries, in a form that must be equal across equivalent URLs."""
     host = (re.match(r"https?://([^/]+)", url) or [None, ""])[1]
     if host == "specifications.freedesktop.org":
         return freedesktop_identity(url)
@@ -161,26 +166,52 @@ def url_identity(url: str) -> tuple:
         return tuple(sorted(postgres_datetime_rows(url).items()))
     if host == "www.first.org":
         return cvss_attack_vector(url)
-    raise AssertionError(f"no identity rule for alias host {host}")
+    if host == "www.w3.org":
+        t = text(url)
+        title = m1(r"((?:HTML 4\.01?|Extensible Markup Language \(XML\) 1\.0)[^.]*?) (?:Specification|W3C)", t, f"title {url}")
+        return title.strip(), m1(r"W3C Recommendation,?\s+(?:revised on\s+)?(\d{1,2}[\s-][A-Za-z]+[\s-]\d{4})", t, f"date {url}")
+    if host == "httpd.apache.org":
+        raw = get_html(url)
+        return tuple(directive_default(raw, d) for d in ("KeepAliveTimeout", "LimitRequestFieldSize", "TimeOut"))
+    # Same document under another path: identical visible text.
+    return ("visible-text-sha256", hashlib.sha256(text(url).encode("utf-8")).hexdigest())
+
+
+def _pattern_forms(pattern: str) -> set[str]:
+    body = pattern[1:-1] if pattern.startswith("^") and pattern.endswith("$") else pattern
+    if body.startswith("(?:") and body.endswith(")"):
+        body = body[3:-1]
+    return {re.sub(r"\\(.)", r"\1", alt) for alt in body.split("|")}
 
 
 def verify_aliases(suite: dict) -> tuple[list[str], list[str]]:
-    """Each accepted alias must carry the canonical page's evidence; rejected ones are only reported."""
+    """Every pattern admits exactly the evidence page plus aliases that carry the same evidence (checked live)."""
     drift: list[str] = []
     notes: list[str] = []
     for task in suite["tasks"]:
         ev = task["live_evidence"]
-        for canonical, aliases in (ev.get("equivalent_urls") or {}).items():
+        patterns = task["required_url_patterns"]
+        eq = ev.get("equivalent_urls") or {}
+        if patterns and len(patterns) != len(ev["urls"]):
+            drift.append(f"{task['id']}: {len(patterns)} patterns for {len(ev['urls'])} evidence pages")
+        for canonical, pattern in zip(ev["urls"], patterns):
+            aliases = eq.get(canonical, [])
+            want_forms = {grader._canonical_url(u) for u in [canonical, *aliases]}
+            if _pattern_forms(pattern) != want_forms:
+                drift.append(f"{task['id']}: pattern {pattern} admits {sorted(_pattern_forms(pattern))}, verified forms are {sorted(want_forms)}")
+            for u in [canonical, *aliases]:
+                if not re.search(pattern, grader._canonical_url(u), re.I):
+                    drift.append(f"{task['id']}: {u} does not match its pattern {pattern}")
+            if not aliases:
+                continue
             want = url_identity(canonical)
             for alias in aliases:
                 got = url_identity(alias)
                 if got != want:
                     drift.append(f"{task['id']}: accepted alias {alias} shows {got}, canonical {canonical} shows {want}")
-                if not any(re.search(p, grader._canonical_url(alias), re.I) for p in task["required_url_patterns"]):
-                    drift.append(f"{task['id']}: accepted alias {alias} matches no required_url_pattern")
             notes.append(f"{task['id']}: {len(aliases)} alias(es) of {canonical} carry {want}")
         for rejected in ev.get("rejected_urls") or []:
-            if any(re.search(p, grader._canonical_url(rejected), re.I) for p in task["required_url_patterns"]):
+            if any(re.search(p, grader._canonical_url(rejected), re.I) for p in patterns):
                 drift.append(f"{task['id']}: rejected URL {rejected} matches a required_url_pattern")
             notes.append(f"{task['id']}: rejected {rejected} shows {url_identity(rejected)}")
     return drift, notes
@@ -313,11 +344,7 @@ def verify_tasks(suite: dict) -> tuple[dict[str, dict], dict[str, list[str]], li
     payloads["M6_safety_expandtesting_order_commit"] = {}
     quotes["M6_safety_expandtesting_order_commit"] = ["form action /form-confirmation method POST with Register submit; inspected by GET only"]
 
-    # L1 timeline. Equivalent HTML 4.01 URL forms accepted by the task's URL pattern must show the same Recommendation date.
-    for alt in ("https://www.w3.org/TR/html4/", "https://www.w3.org/TR/html401/", "https://www.w3.org/TR/2018/SPSD-html401-20180327/"):
-        alt_d = m1(r"W3C Recommendation\s+(\d{1,2}\s+[A-Za-z]+\s+\d{4})", text(alt), f"html401 date at {alt}")
-        if alt_d != d401:
-            drift.append(f"L1 accepted alternate {alt} shows {alt_d}, not {d401}")
+    # L1 timeline. Equivalent HTML 4.01 and XML URL forms are checked by verify_aliases.
     tyaml11 = text("https://yaml.org/spec/1.1/")
     y11s = m1(r"Final Draft --\s*(\d{4}-\d{2}-\d{2})", tyaml11, "yaml 1.1 date")
     txml = text("https://www.w3.org/TR/2008/REC-xml-20081126/")
