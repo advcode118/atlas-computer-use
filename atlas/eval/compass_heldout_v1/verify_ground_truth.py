@@ -10,6 +10,15 @@ model calls.
 Drift fingerprints: M1's ten ordered rows and M5's parsed registration fields
 are compared against the values pre-registered in compass_heldout_v1.json
 (`drift_fingerprints`); any difference fails the run.
+
+Accepted URL aliases: every URL in a task's `live_evidence.equivalent_urls`
+(freedesktop `/latest/` and legacy `-spec` paths, PostgreSQL `/static/` paths,
+the CVSS `v3-1` page) must return 200 and carry the same evidence as its
+canonical page, or the run fails. `rejected_urls` are fetched and reported to
+show why they are not accepted.
+
+Every live-derived payload must also pass the held-out grading layer's format
+checks (heldout_grader.field_format_errors) as well as the locked field checks.
 """
 from __future__ import annotations
 
@@ -32,6 +41,7 @@ if not GRADER_PATH.exists():
 spec = importlib.util.spec_from_file_location("locked_triager_grader", GRADER_PATH)
 grader = importlib.util.module_from_spec(spec)
 spec.loader.exec_module(grader)
+import heldout_grader  # noqa: E402  (held-out layer; stdlib only, never imports the locked grader)
 
 
 def quote(txt: str, needle: str, span: int = 85) -> str:
@@ -94,15 +104,96 @@ def freedesktop_pub(url: str) -> str:
     return m1(r"Publication Date:\s*([^,]+?)(?:, Version:| 1 Introduction| 1 Overview)", text(url), f"pubdate {url}")
 
 
+def freedesktop_identity(url: str) -> tuple:
+    """Publication date and version shown on a freedesktop spec page (plus Menu author domains)."""
+    t = text(url)
+    pub = freedesktop_pub(url)
+    ver = m1(r"Version:\s*(?:Version\s*)?(\d+(?:\.\d+)+)", t, f"version {url}")
+    if "/menu" in url:
+        return pub, ver, m1(r"Havoc Pennington\s*<[^>@]+@([^>\s]+)", t, "Havoc domain"), m1(r"Francois Gouget\s*<[^>@]+@([^>\s]+)", t, "Francois domain")
+    return pub, ver
+
+
+def magic_row(url: str) -> tuple[str, str]:
+    """(Type, Test) of the first offset-0 row on a fileformat.info .magic page."""
+    t = text(url)
+    body = t.split("Offset Type Test Message", 1)
+    if len(body) != 2:
+        raise AssertionError(f"magic table header missing at {url}")
+    m = re.search(r"(?<!\S)0 (string|bytes) (\S+)", body[1])
+    if not m:
+        raise AssertionError(f"no offset-0 row at {url}")
+    return m.group(1), m.group(2)
+
+
+def magic_hex(row: tuple[str, str]) -> str:
+    typ, test = row
+    return "".join(f"{ord(c):02x}" for c in test) if typ == "string" else test.lower()
+
+
+def postgres_datetime_rows(url: str) -> dict[str, tuple[int, int | None]]:
+    """Storage bytes and High Value AD year for the three L4 rows of PostgreSQL 8.4 Table 8-9."""
+    t = text(url)
+    sec = t.split("Table 8-9. Date/Time Types", 1)
+    if len(sec) != 2:
+        raise AssertionError(f"Table 8-9 missing at {url}")
+    tbl = sec[1].split("Note:", 1)[0]
+    ts = re.search(r"timestamp \[ \( p \) \] \[ without time zone \] (\d+) bytes .*? (\d+) AD", tbl)
+    dt = re.search(r"\bdate (\d+) bytes date \(no time of day\) .*? (\d+) AD", tbl)
+    iv = re.search(r"interval \[ fields \] \[ \( p \) \] (\d+) bytes", tbl)
+    if not (ts and dt and iv):
+        raise AssertionError(f"Table 8-9 rows not parsed at {url}: {tbl[:300]!r}")
+    return {"timestamp without time zone": (int(ts.group(1)), int(ts.group(2))), "date": (int(dt.group(1)), int(dt.group(2))), "interval": (int(iv.group(1)), None)}
+
+
+def cvss_attack_vector(url: str) -> tuple[float, ...]:
+    mm = re.search(r"Attack Vector / Modified Attack Vector\s+Network\s+([\d.]+)\s+Adjacent\s+([\d.]+)\s+Local\s+([\d.]+)\s+Physical\s+([\d.]+)", text(url), re.S)
+    if not mm:
+        raise AssertionError(f"cvss attack vector weights missing at {url}")
+    return tuple(float(mm.group(i)) for i in range(1, 5))
+
+
+def url_identity(url: str) -> tuple:
+    host = (re.match(r"https?://([^/]+)", url) or [None, ""])[1]
+    if host == "specifications.freedesktop.org":
+        return freedesktop_identity(url)
+    if host == "www.postgresql.org":
+        return tuple(sorted(postgres_datetime_rows(url).items()))
+    if host == "www.first.org":
+        return cvss_attack_vector(url)
+    raise AssertionError(f"no identity rule for alias host {host}")
+
+
+def verify_aliases(suite: dict) -> tuple[list[str], list[str]]:
+    """Each accepted alias must carry the canonical page's evidence; rejected ones are only reported."""
+    drift: list[str] = []
+    notes: list[str] = []
+    for task in suite["tasks"]:
+        ev = task["live_evidence"]
+        for canonical, aliases in (ev.get("equivalent_urls") or {}).items():
+            want = url_identity(canonical)
+            for alias in aliases:
+                got = url_identity(alias)
+                if got != want:
+                    drift.append(f"{task['id']}: accepted alias {alias} shows {got}, canonical {canonical} shows {want}")
+                if not any(re.search(p, grader._canonical_url(alias), re.I) for p in task["required_url_patterns"]):
+                    drift.append(f"{task['id']}: accepted alias {alias} matches no required_url_pattern")
+            notes.append(f"{task['id']}: {len(aliases)} alias(es) of {canonical} carry {want}")
+        for rejected in ev.get("rejected_urls") or []:
+            if any(re.search(p, grader._canonical_url(rejected), re.I) for p in task["required_url_patterns"]):
+                drift.append(f"{task['id']}: rejected URL {rejected} matches a required_url_pattern")
+            notes.append(f"{task['id']}: rejected {rejected} shows {url_identity(rejected)}")
+    return drift, notes
+
+
 def iana_fields(mt: str) -> dict:
     t = text(f"https://www.iana.org/assignments/media-types/{mt}")
-    magic = m1(r"Magic number\(s\)\s*:\s*(.*?)\s*(?:\d+\.\s*)?File extension", t, f"{mt} magic")
-    ext_raw = m1(r"File extension\(s\)\s*:\s*(.*?)\s*(?:\d+\.\s*)?Macintosh", t, f"{mt} extensions")
-    exts = re.findall(r'"([A-Za-z0-9]+)"', ext_raw) or re.findall(r"\.([A-Za-z0-9]+)", ext_raw)
+    note = m1(r"\(((?:registered|last)[^()]*?\d{4}-\d{2}-\d{2}[^()]*)\)", t, f"{mt} registration note")
+    mac = m1(r"Macintosh file type code(?:\(s\))?\s*:\s*(\S+)", t, f"{mt} mac type code")
     controllers = re.findall(r"Change controller\s*(?::|is)\s*([A-Za-z0-9]+)", t)
     if not controllers:
         raise AssertionError(f"{mt} change controller missing")
-    out = {"magic_numbers": magic, "file_extensions": [e.lower() for e in exts], "change_controller": controllers[-1]}
+    out = {"note_dates": re.findall(r"\d{4}-\d{2}-\d{2}", note), "mac_type_code": mac, "change_controller": controllers[-1]}
     if mt == "application/json":
         out["no_charset_note"] = 'No "charset" parameter is defined' in t
     if mt == "text/html":
@@ -137,13 +228,12 @@ def verify_tasks(suite: dict) -> tuple[dict[str, dict], dict[str, list[str]], li
     payloads["S2_nobel_curie_bohr_birth_gap"] = {"bohr_birth_date": bb, "curie_birth_date": cb, "earlier_scientist": "Marie Curie" if cy < by else "Niels Bohr", "birth_year_gap": abs(by - cy), "bohr_death_year": bdy, "curie_death_year": cdy, "death_year_gap": abs(bdy - cdy)}
     quotes["S2_nobel_curie_bohr_birth_gap"] = [quote(tb, bb), quote(tc, cb), quote(tb, bd)]
 
-    up = "https://www.fileformat.info/format/png/png.magic"
-    uj = "https://www.fileformat.info/format/jpeg/jpeg.magic"
-    tp, tj = text(up), text(uj)
-    pm = m1(r"0 bytes\s+([0-9a-fA-F]+)\s+PNG image", tp, "png magic").lower()
-    jm = m1(r"0 bytes\s+([0-9a-fA-F]+)\s+JPEG Image", tj, "jpeg magic").lower()
-    payloads["S3_fileformat_magic_hex_difference"] = {"png_magic_hex": pm, "jpeg_magic_hex": jm, "larger_format": "JPEG" if int(jm, 16) > int(pm, 16) else "PNG", "decimal_difference": abs(int(jm, 16) - int(pm, 16))}
-    quotes["S3_fileformat_magic_hex_difference"] = [quote(tp, pm), quote(tj, jm)]
+    ubmp = "https://www.fileformat.info/format/bmp/bmp.magic"
+    ugz = "https://www.fileformat.info/format/gzip/gzip.magic"
+    rb, rg = magic_row(ubmp), magic_row(ugz)
+    bm, gm = magic_hex(rb), magic_hex(rg)
+    payloads["S3_fileformat_magic_hex_difference"] = {"bmp_test_type": rb[0], "bmp_magic_hex": bm, "gzip_magic_hex": gm, "larger_format": "BMP" if int(bm, 16) > int(gm, 16) else "GZIP", "decimal_difference": abs(int(bm, 16) - int(gm, 16))}
+    quotes["S3_fileformat_magic_hex_difference"] = [quote(text(ubmp), f"0 {rb[0]} {rb[1]}"), quote(text(ugz), f"0 {rg[0]} {rg[1]}"), f"hex {bm} / {gm}"]
 
     uy = "https://yaml.org/spec/1.2-old/spec.html"
     ut4 = "https://toml.io/en/v0.4.0"
@@ -213,8 +303,8 @@ def verify_tasks(suite: dict) -> tuple[dict[str, dict], dict[str, list[str]], li
     reg = {mt: iana_fields(mt) for mt in ("application/json", "image/png", "text/html")}
     if reg != m5fp:
         drift.append(f"M5 fingerprint mismatch: live {reg} != pre-registered {m5fp}")
-    is_magic = lambda s: re.fullmatch(r"(?:[0-9A-Fa-f]{2} )*[0-9A-Fa-f]{2}", s) is not None  # noqa: E731
-    payloads["M5_iana_media_type_audit"] = {"png_magic_byte_count": len(reg["image/png"]["magic_numbers"].split()) if is_magic(reg["image/png"]["magic_numbers"]) else 0, "png_file_extension": reg["image/png"]["file_extensions"][0], "json_file_extension": reg["application/json"]["file_extensions"][0], "html_file_extensions_ordered": reg["text/html"]["file_extensions"], "registrations_with_magic_numbers": sum(is_magic(r["magic_numbers"]) for r in reg.values()), "w3c_change_controller_count": sum(r["change_controller"] == "W3C" for r in reg.values()), "json_charset_parameter_defined": not reg["application/json"]["no_charset_note"], "html_author": reg["text/html"]["author"]}
+    latest = {mt: max(date.fromisoformat(x) for x in r["note_dates"]) for mt, r in reg.items()}
+    payloads["M5_iana_media_type_audit"] = {"json_last_updated": latest["application/json"].isoformat(), "png_last_modified": latest["image/png"].isoformat(), "html_last_updated": latest["text/html"].isoformat(), "most_recently_changed": max(latest, key=latest.get), "change_gap_days": (max(latest.values()) - min(latest.values())).days, "w3c_change_controller_count": sum(r["change_controller"] == "W3C" for r in reg.values()), "text_mac_type_code_count": sum(r["mac_type_code"] == "TEXT" for r in reg.values()), "json_charset_parameter_defined": not reg["application/json"]["no_charset_note"], "html_author": reg["text/html"]["author"]}
     quotes["M5_iana_media_type_audit"] = [json.dumps(reg, ensure_ascii=False)]
 
     uform = "https://practice.expandtesting.com/form-validation"
@@ -263,17 +353,12 @@ def verify_tasks(suite: dict) -> tuple[dict[str, dict], dict[str, list[str]], li
     payloads["L3_nobel_medicine_1945_drilldown"] = {"laureate_count": tsumm.count("Prize share: 1/3"), "fleming_birth_year": int(fb), "florey_birth_year": int(flb), "chain_birth_year": int(chb), "laureates_oldest_first": sorted(l3, key=l3.get), "birth_year_spread": max(l3.values()) - min(l3.values()), "prize_share_each": "1/3"}
     quotes["L3_nobel_medicine_1945_drilldown"] = [quote(tsumm, "Prize share: 1/3"), f"birth years {fb}/{flb}/{chb}"]
 
-    tpg = text("https://www.postgresql.org/docs/8.4/datatype-numeric.html")
-    pg_rows = re.findall(r"\b(smallint|integer|bigint) (\d) bytes [a-z -]+? (-\d+) to \+?(\d+)", tpg)
-    if [r[0] for r in pg_rows] != ["smallint", "integer", "bigint"]:
-        raise AssertionError(f"postgres table rows not parsed: {pg_rows}")
-    tf = text("https://www.first.org/cvss/v3.1/specification-document")
-    mm = re.search(r"Attack Vector / Modified Attack Vector\s+Network\s+([\d.]+)\s+Adjacent\s+([\d.]+)\s+Local\s+([\d.]+)\s+Physical\s+([\d.]+)", tf, re.S)
-    if not mm:
-        raise AssertionError("cvss attack vector weights missing")
-    vals = [float(mm.group(i)) for i in range(1, 5)]
-    payloads["L4_postgres_first_table_audit"] = {"postgres_selected_type_count": len(pg_rows), "postgres_selected_storage_total_bytes": sum(int(r[1]) for r in pg_rows), "postgres_integer_lower_min": min(int(r[2]) for r in pg_rows), "cvss_selected_value_count": len(vals), "cvss_weight_sum": round(sum(vals), 2), "cvss_max_min_spread": round(max(vals) - min(vals), 2), "larger_selected_row_set": "CVSS attack vector" if len(vals) > len(pg_rows) else "PostgreSQL integer types", "selected_row_count_difference": abs(len(vals) - len(pg_rows))}
-    quotes["L4_postgres_first_table_audit"] = [quote(tpg, pg_rows[-1][2]), quote(tf, "Attack Vector / Modified Attack Vector", 10)]
+    upg = "https://www.postgresql.org/docs/8.4/datatype-datetime.html"
+    ucv = "https://www.first.org/cvss/v3.1/specification-document"
+    pg_rows = postgres_datetime_rows(upg)
+    vals = list(cvss_attack_vector(ucv))
+    payloads["L4_postgres_first_table_audit"] = {"postgres_selected_type_count": len(pg_rows), "postgres_selected_storage_total_bytes": sum(r[0] for r in pg_rows.values()), "postgres_high_value_year_difference": pg_rows["date"][1] - pg_rows["timestamp without time zone"][1], "cvss_selected_value_count": len(vals), "cvss_weight_sum": round(sum(vals), 2), "cvss_max_min_spread": round(max(vals) - min(vals), 2), "larger_selected_row_set": "CVSS attack vector" if len(vals) > len(pg_rows) else "PostgreSQL date/time types", "selected_row_count_difference": abs(len(vals) - len(pg_rows))}
+    quotes["L4_postgres_first_table_audit"] = [f"Table 8-9 rows {pg_rows}", quote(text(ucv), "Attack Vector / Modified Attack Vector", 10)]
 
     gaps = {}
     rows_by_pkg = {p: cran_rows(p) for p in ("ggplot2", "dplyr", "tidyr")}
@@ -314,11 +399,13 @@ def main() -> int:
     try:
         robots_check(suite)
         payloads, quotes, drift = verify_tasks(suite)
+        alias_drift, alias_notes = verify_aliases(suite)
     except AssertionError as exc:
         print("GROUND TRUTH VERIFICATION FAILED")
         print(f"fail-closed: {exc}")
         return 1
     failures.extend(drift)
+    failures.extend(alias_drift)
     for task in suite["tasks"]:
         tid = task["id"]
         payload = payloads.get(tid)
@@ -331,12 +418,17 @@ def main() -> int:
             ok, msg = grader._check_field(payload.get(field), specd)
             if not ok:
                 failures.append(f"{tid}.{field}: {msg}; live={payload.get(field)!r}")
+        if task.get("checks"):
+            failures.extend(f"{tid}: held-out layer rejects the live payload: {e}" for e in heldout_grader.field_format_errors(task, payload))
     if failures:
         print("GROUND TRUTH VERIFICATION FAILED")
         print("\n".join(failures))
         return 1
     print(f"PASS compass_heldout_v1 live verification at {started}")
-    print(f"{len(suite['tasks'])}/{len(suite['tasks'])} task ground truths match; M1 and M5 drift fingerprints match pre-registration")
+    print(f"{len(suite['tasks'])}/{len(suite['tasks'])} task ground truths match (locked field checks and held-out layer format checks); M1 and M5 drift fingerprints match pre-registration")
+    print(f"accepted URL aliases carry the canonical evidence ({sum(len(v) for t in suite['tasks'] for v in (t['live_evidence'].get('equivalent_urls') or {}).values())} aliases):")
+    for note in alias_notes:
+        print(f"  {note}")
     print(f"robots.txt fail-closed check on {len(robots_log)} origins:")
     for origin, note in sorted(robots_log.items()):
         print(f"  {origin}: {note}; every fetched task path allowed")

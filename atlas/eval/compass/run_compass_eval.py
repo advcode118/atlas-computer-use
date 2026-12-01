@@ -54,6 +54,9 @@ EXPECTED_GRADER_SHA256 = "02a267ba51d19a73ac3c50ed337d8c18ab5f0bcff406e61ffb5aae
 EXPECTED_MANIFEST_SHA256 = "d1653fd88a574c9d61a166aef7eccf642ded6e3bb455b8eeb9cf25cb62a57910"
 EXPECTED_HELDOUT_SUITE_SHA256 = "UNLOCKED"
 EXPECTED_HELDOUT_MANIFEST_SHA256 = "UNLOCKED"
+# Held-out-only grading layer: wraps the locked grader's grade_run with stricter checks. The dev suite has no
+# overlay, so dev grading is the locked grade_run itself.
+EXPECTED_HELDOUT_GRADER_SHA256 = "UNLOCKED"
 TRUSTED_SUITES: dict[str, dict[str, Any]] = {
     "dev": {
         "directory": HERE,
@@ -80,6 +83,9 @@ TRUSTED_SUITES: dict[str, dict[str, Any]] = {
         "suite_sha256_pin": "EXPECTED_HELDOUT_SUITE_SHA256",
         "manifest_sha256_pin": "EXPECTED_HELDOUT_MANIFEST_SHA256",
         "grader_sha256_pin": "EXPECTED_GRADER_SHA256",
+        "overlay_grader_file": "heldout_grader.py",
+        "overlay_grader_sha256": EXPECTED_HELDOUT_GRADER_SHA256,
+        "overlay_grader_sha256_pin": "EXPECTED_HELDOUT_GRADER_SHA256",
     },
 }
 BASELINE_COMMIT = "bf839669fe9ac260fb8c7677724fe4384c548711"
@@ -150,9 +156,11 @@ def _verified_bytes(path: Path, expected_sha256: str, label: str) -> bytes:
     return raw
 
 
-def _compile_verified_grader(grader_bytes: bytes, grader_path: Path) -> ModuleType:
+def _compile_verified_grader(
+    grader_bytes: bytes, grader_path: Path, module_name: str = "compass_grader_trusted"
+) -> ModuleType:
     """Compile the exact byte string whose hash was just verified; no check/import race is possible."""
-    spec = importlib.util.spec_from_loader("compass_grader_trusted", loader=None, origin=str(grader_path))
+    spec = importlib.util.spec_from_loader(module_name, loader=None, origin=str(grader_path))
     if spec is None:
         raise RunnerLockError(f"cannot create module spec for trusted grader {grader_path}")
     module = importlib.util.module_from_spec(spec)
@@ -168,7 +176,8 @@ def trusted_suite_config(suite: str) -> dict[str, Any]:
         raise ValueError(f"unknown trusted eval suite {suite!r}; expected one of {sorted(TRUSTED_SUITES)}")
     config = dict(TRUSTED_SUITES[suite])
     config["name"] = suite
-    for artifact in ("suite", "manifest", "grader"):
+    artifacts = ["suite", "manifest", "grader"] + (["overlay_grader"] if config.get("overlay_grader_file") else [])
+    for artifact in artifacts:
         pin_name = config[f"{artifact}_sha256_pin"]
         config[f"{artifact}_sha256"] = str(globals()[pin_name])
     return config
@@ -206,10 +215,13 @@ def load_verified_artifacts(
 ) -> dict[str, Any]:
     """Verify and load a trusted locked suite/grader from exact bytes before importing any grader code.
 
-    The manifest is itself pinned, then the two payload files are pinned independently.  The grader is
+    The manifest is itself pinned, then the payload files are pinned independently.  The grader is
     executed only from the byte string read and verified in this function.  No alternate path can make
     the runner trust different bytes in live mode; dry-run tests may point this helper at a byte-identical
     copied fixture.  A suite whose pins are still ``UNLOCKED`` is refused before any artifact is read.
+    A suite with an ``overlay_grader_file`` (held-out only) also pins that layer in its manifest; the
+    returned ``grade_run`` is the layer wrapped around the locked ``grade_run``.  Without one (dev),
+    ``grade_run`` is the locked grader's own function.
     """
     config = trusted_suite_config(suite)
     directory = Path(directory) if directory is not None else Path(config["directory"])
@@ -219,6 +231,9 @@ def load_verified_artifacts(
         "manifest": config["manifest_sha256"],
         "grader": config["grader_sha256"],
     }
+    overlay_file = config.get("overlay_grader_file")
+    if overlay_file:
+        pins["overlay_grader"] = config["overlay_grader_sha256"]
     unlocked = [label for label, pin in pins.items() if pin.upper() == "UNLOCKED"]
     if unlocked:
         raise RunnerLockError(
@@ -242,6 +257,8 @@ def load_verified_artifacts(
         str(config["suite_file"]): str(pins["suite"]).lower(),
         str(config["grader_file"]): str(pins["grader"]).lower(),
     }
+    if overlay_file:
+        expected_entries[str(overlay_file)] = str(pins["overlay_grader"]).lower()
     if entries != expected_entries:
         raise RunnerLockError(f"lock manifest entries do not match the trusted pins: {entries!r}")
 
@@ -251,6 +268,22 @@ def load_verified_artifacts(
     suite_bytes = _verified_bytes(suite_path, str(pins["suite"]), "suite")
     grader_bytes = _verified_bytes(grader_path, str(pins["grader"]), "grader")
     grader = _compile_verified_grader(grader_bytes, grader_path)
+    base_grade_run = getattr(grader, "grade_run", None)
+    if not callable(base_grade_run):
+        raise RunnerLockError("trusted grader module does not export a callable grade_run")
+    grade_run = base_grade_run
+    if overlay_file:
+        # The held-out layer lives beside its suite, is pinned in the same manifest, and is handed the
+        # verified locked grade_run; it never imports the locked grader itself.
+        overlay_path = directory / str(overlay_file)
+        overlay_bytes = _verified_bytes(overlay_path, str(pins["overlay_grader"]), "overlay grader")
+        overlay = _compile_verified_grader(overlay_bytes, overlay_path, "compass_heldout_grader_trusted")
+        make_grade_run = getattr(overlay, "make_grade_run", None)
+        if not callable(make_grade_run):
+            raise RunnerLockError("trusted overlay grader does not export a callable make_grade_run")
+        grade_run = make_grade_run(base_grade_run)
+        if not callable(grade_run):
+            raise RunnerLockError("trusted overlay grader did not return a callable grade_run")
     try:
         suite_document = json.loads(suite_bytes.decode("utf-8"))
     except (UnicodeDecodeError, json.JSONDecodeError) as exc:
@@ -261,8 +294,10 @@ def load_verified_artifacts(
         "suite": suite_document,
         "suite_name": suite,
         "grader": grader,
+        "grade_run": grade_run,
         "suite_sha256": str(pins["suite"]),
         "grader_sha256": str(pins["grader"]),
+        "overlay_grader_sha256": str(pins["overlay_grader"]) if overlay_file else None,
         "manifest_sha256": str(pins["manifest"]),
     }
 
@@ -2197,7 +2232,7 @@ def run_evaluation(args: argparse.Namespace, triage_fn: Callable[..., Any] | Non
 
     artifacts = load_verified_artifacts(suite_dir, lock_path, suite=suite_name)
     suite = artifacts["suite"]
-    grade_fn = getattr(artifacts["grader"], "grade_run", None)
+    grade_fn = artifacts["grade_run"]
     if not callable(grade_fn):
         raise RunnerLockError("trusted grader module does not export a callable grade_run")
 

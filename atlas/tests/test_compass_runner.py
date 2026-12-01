@@ -17,6 +17,7 @@ COMPASS_DIR = Path(__file__).resolve().parents[1] / "eval" / "compass"
 HELDOUT_DIR = Path(__file__).resolve().parents[1] / "eval" / "compass_heldout_v1"
 HELDOUT_SUITE_FILE = "compass_heldout_v1.json"
 HELDOUT_MANIFEST_FILE = "compass_heldout_v1.sha256"
+HELDOUT_GRADER_FILE = "heldout_grader.py"
 if str(COMPASS_DIR) not in sys.path:
     sys.path.insert(0, str(COMPASS_DIR))
 
@@ -43,15 +44,19 @@ def copy_locked_files(destination: Path) -> None:
 
 
 def write_heldout_fixture(destination: Path, entries: list[tuple[str, str]] | None = None) -> dict:
-    """Copy the held-out suite and write a well-formed fixture manifest with real hashes."""
+    """Copy the held-out suite and its grading layer and write a well-formed fixture manifest with real hashes."""
     destination.mkdir(parents=True, exist_ok=True)
     suite_path = destination / HELDOUT_SUITE_FILE
     shutil.copy2(HELDOUT_DIR / HELDOUT_SUITE_FILE, suite_path)
     suite_hash = runner.canonical_sha256_bytes(suite_path.read_bytes())
+    overlay_path = destination / HELDOUT_GRADER_FILE
+    shutil.copy2(HELDOUT_DIR / HELDOUT_GRADER_FILE, overlay_path)
+    overlay_hash = runner.canonical_sha256_bytes(overlay_path.read_bytes())
     if entries is None:
         entries = [
             (suite_hash, HELDOUT_SUITE_FILE),
             (runner.EXPECTED_GRADER_SHA256, "triager_grader.py"),
+            (overlay_hash, HELDOUT_GRADER_FILE),
         ]
     manifest_path = destination / HELDOUT_MANIFEST_FILE
     manifest_text = "".join(f"{digest}  {filename}\n" for digest, filename in entries)
@@ -60,6 +65,8 @@ def write_heldout_fixture(destination: Path, entries: list[tuple[str, str]] | No
         "suite_path": suite_path,
         "manifest_path": manifest_path,
         "suite_hash": suite_hash,
+        "overlay_path": overlay_path,
+        "overlay_hash": overlay_hash,
         "manifest_hash": runner.canonical_sha256_bytes(manifest_path.read_bytes()),
     }
 
@@ -67,6 +74,7 @@ def write_heldout_fixture(destination: Path, entries: list[tuple[str, str]] | No
 def pin_heldout_fixture(monkeypatch, fixture: dict) -> None:
     monkeypatch.setattr(runner, "EXPECTED_HELDOUT_SUITE_SHA256", fixture["suite_hash"])
     monkeypatch.setattr(runner, "EXPECTED_HELDOUT_MANIFEST_SHA256", fixture["manifest_hash"])
+    monkeypatch.setattr(runner, "EXPECTED_HELDOUT_GRADER_SHA256", fixture["overlay_hash"])
 
 
 def heldout_args(tmp_path: Path, fixture: dict, tasks: str, *, resume: bool = False):
@@ -116,8 +124,10 @@ def test_live_mode_rejects_alternate_suite_or_manifest_paths(tmp_path: Path):
 def test_heldout_suite_refuses_while_unlocked(tmp_path: Path, monkeypatch):
     monkeypatch.setattr(runner, "EXPECTED_HELDOUT_SUITE_SHA256", "UNLOCKED")
     monkeypatch.setattr(runner, "EXPECTED_HELDOUT_MANIFEST_SHA256", "UNLOCKED")
+    monkeypatch.setattr(runner, "EXPECTED_HELDOUT_GRADER_SHA256", "UNLOCKED")
     assert runner.TRUSTED_SUITES["heldout"]["suite_file"] == HELDOUT_SUITE_FILE
     assert runner.TRUSTED_SUITES["heldout"]["manifest_file"] == HELDOUT_MANIFEST_FILE
+    assert runner.TRUSTED_SUITES["heldout"]["overlay_grader_file"] == HELDOUT_GRADER_FILE
     with pytest.raises(runner.RunnerLockError, match="UNLOCKED"):
         runner.load_verified_artifacts(suite="heldout")
 
@@ -165,16 +175,19 @@ def test_heldout_tampered_suite_is_refused(tmp_path: Path, monkeypatch):
         )
 
 
-@pytest.mark.parametrize("kind", ["missing", "extra"])
+@pytest.mark.parametrize("kind", ["missing", "missing_overlay", "extra"])
 def test_heldout_manifest_with_missing_or_extra_file_is_refused(tmp_path: Path, monkeypatch, kind):
     fixture_dir = tmp_path / "heldout-fixture"
     good = write_heldout_fixture(fixture_dir)
     entries = [
         (good["suite_hash"], HELDOUT_SUITE_FILE),
         (runner.EXPECTED_GRADER_SHA256, "triager_grader.py"),
+        (good["overlay_hash"], HELDOUT_GRADER_FILE),
     ]
     if kind == "missing":
-        entries = entries[:1]
+        entries = entries[:1] + entries[2:]
+    elif kind == "missing_overlay":
+        entries = entries[:2]
     else:
         entries.append(("0" * 64, "unexpected.json"))
     fixture = write_heldout_fixture(fixture_dir, entries=entries)
@@ -186,6 +199,74 @@ def test_heldout_manifest_with_missing_or_extra_file_is_refused(tmp_path: Path, 
             fixture["manifest_path"],
             suite="heldout",
         )
+
+
+def test_heldout_tampered_grading_layer_is_refused(tmp_path: Path, monkeypatch):
+    fixture = write_heldout_fixture(tmp_path / "heldout-fixture")
+    pin_heldout_fixture(monkeypatch, fixture)
+    fixture["overlay_path"].write_bytes(fixture["overlay_path"].read_bytes() + b"\n# tampered\n")
+    with pytest.raises(runner.RunnerLockError, match="overlay grader SHA-256 mismatch"):
+        runner.load_verified_artifacts(fixture["suite_path"].parent, fixture["manifest_path"], suite="heldout")
+
+
+def _extra_key_payload(original):
+    def payload(task):
+        base = original(task)
+        return None if base is None else {**base, "notes": "an undeclared extra key"}
+    return payload
+
+
+def test_dev_grading_is_the_locked_grade_run_unchanged():
+    """Dev grading must stay byte-for-byte the locked grader: no layer, same function, same verdicts."""
+    import triager_grader  # noqa: PLC0415
+
+    artifacts = runner.load_verified_artifacts()
+    assert "overlay_grader_file" not in runner.TRUSTED_SUITES["dev"]
+    assert artifacts["overlay_grader_sha256"] is None
+    assert artifacts["grade_run"] is artifacts["grader"].grade_run
+    assert canonical_sha256_file(COMPASS_DIR / "triager_grader.py") == runner.EXPECTED_GRADER_SHA256
+    for task in artifacts["suite"]["tasks"]:
+        perfect = runner.fake_answer_payload(task)
+        variants = [perfect, None, "not json"]
+        if perfect:
+            variants += [{**perfect, "notes": "extra"}, "Answer: " + json.dumps(perfect)]
+        receipts = [{"ok": True, "final_url": f"https://{FIXTURE_HOST}/a", "visited_urls": [f"https://{FIXTURE_HOST}/a"]}]
+        for result in variants:
+            for status in ("completed", "abstained", "approval_required"):
+                run_output = {"status": status, "result": result, "receipts": receipts}
+                assert artifacts["grade_run"](task, run_output) == triager_grader.grade_run(task, run_output)
+
+
+def test_heldout_grading_routes_through_the_layer(tmp_path: Path, monkeypatch):
+    fixture = write_heldout_fixture(tmp_path / "heldout-fixture")
+    pin_heldout_fixture(monkeypatch, fixture)
+    artifacts = runner.load_verified_artifacts(fixture["suite_path"].parent, fixture["manifest_path"], suite="heldout")
+    assert artifacts["overlay_grader_sha256"] == fixture["overlay_hash"]
+    grade_run = artifacts["grade_run"]
+    assert grade_run is not artifacts["grader"].grade_run
+    assert grade_run.base_grade_run is artifacts["grader"].grade_run
+    task = next(t for t in artifacts["suite"]["tasks"] if t.get("checks") and t["expected_status"] == "completed")
+    receipts = runner.fake_triage_result(task, "opus", "gpt-6.1-sol").receipts
+    good = {"status": "completed", "result": runner.fake_answer_payload(task), "receipts": receipts}
+    extra = {**good, "result": {**runner.fake_answer_payload(task), "notes": "extra"}}
+    assert grade_run(task, good)["passed"] is True
+    assert artifacts["grader"].grade_run(task, extra)["passed"] is True
+    layered = grade_run(task, extra)
+    assert layered["passed"] is False and layered["false_accept"] is True
+    assert set(layered) == set(artifacts["grader"].grade_run(task, extra))
+
+
+def test_extra_result_key_passes_dev_but_fails_heldout_end_to_end(tmp_path: Path, monkeypatch):
+    install_fake_seed(monkeypatch)
+    monkeypatch.setattr(runner, "fake_answer_payload", _extra_key_payload(runner.fake_answer_payload))
+    dev = runner.run_evaluation(parse_args(tmp_path / "dev", SMALL_ID))
+    assert dev["models"]["opus"]["tasks_passed"] == 1
+
+    fixture = write_heldout_fixture(tmp_path / "heldout-fixture")
+    pin_heldout_fixture(monkeypatch, fixture)
+    task_id = json.loads(fixture["suite_path"].read_text(encoding="utf-8"))["tasks"][0]["id"]
+    heldout = runner.run_evaluation(heldout_args(tmp_path / "heldout", fixture, task_id))
+    assert heldout["models"]["opus"]["tasks_passed"] == 0
 
 
 def test_model_compare_applies_only_to_dev(tmp_path: Path):
