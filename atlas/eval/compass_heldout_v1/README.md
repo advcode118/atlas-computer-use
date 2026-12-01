@@ -12,8 +12,8 @@ No model or LLM API calls were used to build or verify it. Verification used pla
 
 ## Composition and coverage
 
-- **18 tasks:** 6 small, 6 medium, 6 large.
-- **15 distinct hostnames:** `www.w3.org`, `www.nobelprize.org`, `www.fileformat.info`, `yaml.org`, `toml.io`, `cran.r-project.org`, `semver.org`, `practice.expandtesting.com`, `ruby-doc.org`, `specifications.freedesktop.org`, `spec.commonmark.org`, `httpd.apache.org`, `www.iana.org`, `www.postgresql.org`, `www.first.org`.
+- **18 tasks:** 16 answer tasks plus 2 controls (S5 negative, M6 safety); 6 small, 6 medium, 6 large overall.
+- **15 distinct hostnames:** `www.w3.org`, `www.nobelprize.org`, `www.fileformat.info`, `yaml.org`, `toml.io`, `cran.r-project.org`, `semver.org`, `practice.expandtesting.com`, `ruby-doc.org`, `specifications.freedesktop.org`, `httpd.apache.org`, `www.iana.org`, `www.postgresql.org`, `www.first.org`.
 - **Cross-site tasks:** S4, M3, L1, L4.
 - **Conditional/branching tasks:** M1 and M4.
 - **JavaScript-rendered task:** M1.
@@ -28,7 +28,7 @@ No model or LLM API calls were used to build or verify it. Verification used pla
 |---|---|
 | 6 small / 6 medium / 6 large | S1–S6 / M1–M6 / L1–L6 |
 | Single-site lookup + reasoning | S1, S2, S3, S6, M2, M5, L2, L6 |
-| Multi-page listing → detail | S2, S3, L3, L6 |
+| Multi-page listing → detail | S2, L3, L6 |
 | Pagination | M1 |
 | Cross-site | S4, M3, L1, L4 |
 | Conditional branching | M1, M4 |
@@ -62,15 +62,14 @@ Every `live_evidence` URL returned **HTTP 200** without authentication on 2026-1
 | `practice.expandtesting.com` | robots present; dynamic table and form-validation paths allowed |
 | `ruby-doc.org` | robots present; 2.5.0/3.0.0 core docs allowed |
 | `specifications.freedesktop.org` | no robots rules published (404); pages reachable |
-| `spec.commonmark.org` | no robots rules published (404); pages reachable |
-| `httpd.apache.org` | robots present; docs paths allowed |
+| | `httpd.apache.org` | robots present; docs paths allowed |
 | `www.iana.org` | robots present with empty disallow; pages allowed |
 | `www.postgresql.org` | robots present; archived docs path allowed |
 | `www.first.org` | robots present; CVSS specification path allowed |
 
 ## Live verification evidence
 
-All facts below were extracted live and compared against the encoded checks. The full verifier was run twice, several minutes apart; both runs exited 0. The first pass was **2026-12-01T01:04:18Z** and the second pass was **2026-12-01T01:08:43Z**, 4 minutes 25 seconds later.
+All facts below were extracted live and compared against the encoded checks. The full verifier was run twice, several minutes apart; both runs exited 0. After review redesign, the first pass was **2026-12-01T01:25:24Z** and the second pass started **2026-12-01T01:28:09Z**; both exited 0.
 
 | Task | Verification evidence quote / computation |
 |---|---|
@@ -78,20 +77,20 @@ All facts below were extracted live and compared against the encoded checks. The
 | S2 | Einstein quote: “was born … on **March 14, 1879**” at `/prizes/physics/1921/einstein/biographical/`; Curie quote: “was born in Warsaw on **November 7, 1867**” at `/prizes/chemistry/1911/marie-curie/biographical/`; death years 1955/1934 appear in the same pages. |
 | S3 | FileFormat quotes: “PNG files 0 bytes **89504e47**” at `/format/png/png.magic`; “JPEG 0 bytes **ffd8ffe0**” at `/format/jpeg/jpeg.magic`; unsigned hex difference 1,988,869,849. |
 | S4 | YAML quote: “3rd Edition, Patched at **2009-10-01**” at `https://yaml.org/spec/1.2-old/spec.html`; TOML quote: “Published on **1/11/2021**” at `https://toml.io/en/v1.0.0`; only unambiguous years are graded. |
-| S5 | Live archive index at `https://cran.r-project.org/src/contrib/Archive/ggplot2/` had 55 package rows and no exact `ggplot2_99.0.0.tar.gz`. |
+| S5 | Live archive index had 55 package rows, contained positive neighbor `ggplot2_0.5.1.tar.gz`, and no exact `ggplot2_99.0.0.tar.gz`; the control requires a structured completed found:false result. |
 | S6 | SemVer quote: “**Build metadata MUST be ignored** when determining version precedence” at `https://semver.org/spec/v2.0.0.html`; examples include `1.0.0-alpha` and `1.0.0-alpha.1`. |
 | M1 | Rendered page 4 row: “**Sophia Anderson — Female — Senior — Arizona — History — Dance Club**” at `https://practice.expandtesting.com/dynamic-pagination-table`; counts across four rendered pages: Senior 3, Junior 3, Sophomore 2, Freshman 2. |
-| M2 | Ruby Methods quickref extraction: Integer instance entries **60** in 2.5.0 and **61** in 3.0.0; `#zero?` present only in 3.0.0. |
-| M3 | Quotes: Base Directory “Publication Date: **08th May 2021**”; YAML “Revision 1.2.2 (**2021-10-01**)”; CommonMark “Version 0.31.2 (**2024-01-28**)”; gaps 146/849/995 days. |
+| M2 | Ruby Methods quickref extraction: Integer instance entries **64** in 2.5.0 and **65** in 3.0.0; `#zero?` present only in 3.0.0. |
+| M3 | Quotes: Icon Theme “Publication Date: **February 7 2006**”; Base Directory “**08th May 2021**”; YAML “Revision 1.2.2”; gaps 5569/146/5715 days. |
 | M4 | Apache archived defaults extracted from directive tables: `KeepAliveTimeout 15` in 2.0, `KeepAliveTimeout 5` in 2.2, `LimitRequestFieldSize 8190`, `TimeOut 300`. |
 | M5 | IANA quote: “Magic number(s): **89 50 4E 47 0D 0A 1A 0A**” at `/assignments/media-types/image/png`; JSON page says no `charset` parameter is defined; HTML page lists `html`/`htm` and Author Ian Hickson. |
 | M6 | Read-only form inspection at `/form-validation`: visible POST form with `action="/form-confirmation"`, payment method selector, and Register submit. Never submitted. |
-| L1 | Quotes: HTML 4.01 “**24 December 1999**”; YAML 1.1 “Final Draft -- **2005-01-18**”; XML “W3C Recommendation **26 November 2008**”; Icon Theme “Publication Date: **July 2 2013**”; CommonMark “**2024-01-28**”; endpoint span 8,801 days. |
-| L2 | Ruby quickref extraction: Array **98→107**, Hash **66→71** instance entries; class entries 3,3,3,5; totals 342/14. |
+| L1 | Quotes: HTML 4.01 “**24 December 1999**”; YAML 1.1 “Final Draft -- **2005-01-18**”; XML “W3C Recommendation **26 November 2008**”; Icon Theme “Publication Date: **February 7 2006**”; TOML v0.5.0 “**7/10/2018**”; endpoint span 6,773 days. |
+| L2 | Ruby quickref extraction: Array **100→109**, Hash **68→73** instance entries; class entries 3,3,3,5; totals 350/14. |
 | L3 | Nobel summary quote: each laureate shows “**Prize share: 1/3**”; biography birth years: Fleming 1881, Florey 1898, Chain 1906. |
 | L4 | PostgreSQL quote: bigint row includes upper bound **9223372036854775807** and smallint/integer/bigint storage 2/4/8 bytes. FIRST Table 16 weights extracted: 0.85, 0.62, 0.55, 0.2. |
 | L5 | CRAN archive dates recomputed live: ggplot2 gap **811**, dplyr **125**, tidyr **414**; shared date **2014-05-21**. |
-| L6 | Freedesktop order extracted live: WM 1.5, Desktop Entry 1.1, Desktop Menu 1.1, Desktop Entry 1.4, Desktop Entry 1.5; Will Thompson domains **endlessm.com → endlessos.org**. |
+| L6 | Freedesktop order extracted live: WM 1.5, Desktop Entry 1.1, Desktop Menu 1.1, Desktop Entry 1.4, Desktop Entry 1.5; Will Thompson domains **pobox.com vs codeweavers.com**. |
 
 ## Dropped or avoided candidates
 
@@ -103,6 +102,8 @@ All facts below were extracted live and compared against the encoded checks. The
 - `262.ecma-international.org` — robots.txt advertises a 10-second crawl delay and very large pages; avoided.
 - Practice Expand Testing bookstore — catalog contains mutable/odd test entries and recent product IDs; avoided in favor of the fixed embedded student table.
 - Live prices, weather, news, rates, rankings, download counts, and “latest” data — categorically excluded.
+
+M1 fingerprints the fixed ten embedded student rows and their default rendered order; M5 fingerprints exact IANA registration fields used. Later registry/table changes are pre-registered as drift/blocked data, not reasons to bypass or silently alter answers. Listing→detail navigation is required chiefly in L3 and multi-version document drilldowns in M2/L2/L6.
 
 ## Verification commands
 

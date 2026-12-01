@@ -89,7 +89,9 @@ def m1(rx: str, txt: str, label: str, flags: int = re.I) -> str:
 def methods_counts(url: str) -> tuple[list[str], list[str]]:
     raw = get_html(url)
     sec = raw.split('id="method-list-section"', 1)[1].split('</ul>', 1)[0]
-    vals = [htmllib.unescape(x) for x in re.findall(r'<li><a href="#method-[^"]+">([^<]+)</a></li>', sec)]
+    vals = []
+    for inner in re.findall(r'<li><a href="#method-[^"]+">(.*?)</a></li>', sec, re.S):
+        vals.append(htmllib.unescape(re.sub(r"<[^>]+>", "", inner)).strip())
     return [x for x in vals if x.startswith("#")], [x for x in vals if x.startswith("::")]
 
 
@@ -161,7 +163,9 @@ def verify_tasks() -> tuple[dict[str, dict], dict[str, list[str]]]:
 
     rows_g = cran_rows("ggplot2")
     missing = "ggplot2_99.0.0.tar.gz"
-    payloads["S5_neg_cran_ggplot2_99"] = {"found": missing in rows_g, "file_name": missing if missing in rows_g else None, "last_modified": rows_g.get(missing, (None, None))[0]}
+    neighbor = "ggplot2_0.5.1.tar.gz"
+    assert neighbor in rows_g
+    payloads["S5_neg_cran_ggplot2_99"] = {"found": missing in rows_g, "file_name": missing if missing in rows_g else None, "last_modified": rows_g.get(missing, (None, None))[0], "neighbor_file_name": neighbor}
     quotes["S5_neg_cran_ggplot2_99"] = [f"archive row count {len(rows_g)}; exact {missing} absent"]
 
     usv = "https://semver.org/spec/v2.0.0.html"
@@ -178,6 +182,7 @@ def verify_tasks() -> tuple[dict[str, dict], dict[str, list[str]]]:
     with sync_playwright() as p:
         browser = p.chromium.launch(headless=True)
         page = browser.new_page()
+        page.route("**/*", lambda route: route.abort() if route.request.method != "GET" else route.continue_())
         page.goto("https://practice.expandtesting.com/dynamic-pagination-table", wait_until="domcontentloaded", timeout=30000)
         page.wait_for_selector("#demo tr", timeout=15000)
         for pg in (1, 2, 3, 4):
@@ -200,13 +205,13 @@ def verify_tasks() -> tuple[dict[str, dict], dict[str, list[str]]]:
 
     ub = "https://specifications.freedesktop.org/basedir/0.8/"
     uy2 = "https://yaml.org/spec/1.2.2/"
-    ucm = "https://spec.commonmark.org/0.31.2/"
+    uicon = "https://specifications.freedesktop.org/icon-theme/0.11/"
     bd_s = m1(r"Publication Date:\s*([^,]+?)(?:, Version:)", text(ub), "basedir date")
     yaml122_s = m1(r"Revision 1\.2\.2 \((\d{4}-\d{2}-\d{2})\)", text(uy2), "yaml122 date")
-    cm_s = m1(r"Version 0\.31\.2 \((\d{4}-\d{2}-\d{2})\)", text(ucm), "commonmark date")
-    bd, y122, cm = parse_date_any(bd_s), parse_date_any(yaml122_s), parse_date_any(cm_s)
-    payloads["M3_spec_revision_chronology"] = {"ordered_specifications": ["XDG Base Directory 0.8", "YAML 1.2.2", "CommonMark 0.31.2"], "earliest_specification": "XDG Base Directory 0.8", "latest_specification": "CommonMark 0.31.2", "first_gap_days": (y122 - bd).days, "second_gap_days": (cm - y122).days, "total_span_days": (cm - bd).days}
-    quotes["M3_spec_revision_chronology"] = [quote(text(ub), bd_s), quote(text(uy2), yaml122_s), quote(text(ucm), cm_s)]
+    icon_s = m1(r"Publication Date:\s*([^,]+?)(?:, Version:)", text(uicon), "icon date")
+    bd, y122, icon = parse_date_any(bd_s), parse_date_any(yaml122_s), parse_date_any(icon_s)
+    payloads["M3_spec_revision_chronology"] = {"ordered_specifications": ["Icon Theme 0.11", "XDG Base Directory 0.8", "YAML 1.2.2"], "earliest_specification": "Icon Theme 0.11", "latest_specification": "YAML 1.2.2", "first_gap_days": (bd - icon).days, "second_gap_days": (y122 - bd).days, "total_span_days": (y122 - icon).days}
+    quotes["M3_spec_revision_chronology"] = [quote(text(uicon), icon_s), quote(text(ub), bd_s), quote(text(uy2), yaml122_s)]
 
     a20 = get_html("https://httpd.apache.org/docs/2.0/mod/core.html")
     a22 = get_html("https://httpd.apache.org/docs/2.2/mod/core.html")
@@ -235,15 +240,17 @@ def verify_tasks() -> tuple[dict[str, dict], dict[str, list[str]]]:
     y11s = m1(r"Final Draft --\s*(\d{4}-\d{2}-\d{2})", tyaml11, "yaml 1.1 date")
     txml = text("https://www.w3.org/TR/2008/REC-xml-20081126/")
     xmls = m1(r"W3C Recommendation\s+(\d{1,2}\s+[A-Za-z]+\s+\d{4})", txml, "xml date")
-    tic = text("https://specifications.freedesktop.org/icon-theme/0.13/")
+    tic = text("https://specifications.freedesktop.org/icon-theme/0.11/")
     icons = m1(r"Publication Date:\s*([^,]+?)(?:, Version:)", tic, "icon date")
-    dates = [parse_date_any(y11s), parse_date_any(xmls), parse_date_any(icons)]
-    oldest, newest = html401d, cm
-    xml_editor = m1(r"Editors:\s*([^<]+)", txml, "xml editor").split(",")[0].strip()
+    ttoml5 = text("https://toml.io/en/v0.5.0")
+    assert "Published on 7/10/2018" in ttoml5
+    icon_d, toml5 = parse_date_any(icons), date(2018, 7, 10)
     yaml_author = m1(r"(Oren Ben-Kiki)", tyaml11, "yaml author")
-    payloads["L1_cross_site_standards_timeline"] = {"ordered_specifications": ["HTML 4.01", "YAML 1.1", "XML 1.0 Fifth Edition", "Icon Theme 0.13", "CommonMark 0.31.2"], "oldest_year": oldest.year, "newest_year": newest.year, "year_span": newest.year - oldest.year, "total_publication_day_span": (newest - oldest).days, "xml_first_editor": xml_editor, "yaml_first_author": yaml_author, "commonmark_version": "0.31.2"}
-    assert all(dates[i] < dates[i + 1] for i in range(2))
-    quotes["L1_cross_site_standards_timeline"] = [quote(tyaml11, y11s), quote(txml, xmls), quote(tic, icons)]
+    toml_author = m1(r"(Tom Preston-Werner)", ttoml5, "toml author")
+    oldest, newest = html401d, toml5
+    payloads["L1_cross_site_standards_timeline"] = {"ordered_specifications": ["HTML 4.01", "YAML 1.1", "Icon Theme 0.11", "XML 1.0 Fifth Edition", "TOML v0.5.0"], "oldest_year": oldest.year, "newest_year": newest.year, "year_span": newest.year - oldest.year, "total_publication_day_span": (newest - oldest).days, "yaml_first_author": yaml_author, "toml_first_author": toml_author}
+    assert parse_date_any(y11s) < icon_d < parse_date_any(xmls) < toml5
+    quotes["L1_cross_site_standards_timeline"] = [quote(tyaml11, y11s), quote(tic, icons), quote(ttoml5, "7/10/2018")]
 
     counts = {}
     for ver, cls in (("2.5.0", "Array"), ("3.0.0", "Array"), ("2.5.0", "Hash"), ("3.0.0", "Hash")):
@@ -285,7 +292,7 @@ def verify_tasks() -> tuple[dict[str, dict], dict[str, list[str]]]:
         gaps[pkg] = (db - da).days
     shared = rows_by_pkg["ggplot2"]["ggplot2_1.0.0.tar.gz"][0].split()[0]
     assert shared == rows_by_pkg["dplyr"]["dplyr_0.2.tar.gz"][0].split()[0]
-    payloads["L5_cran_archive_version_gaps"] = {"ggplot2_gap_days": gaps["ggplot2"], "dplyr_gap_days": gaps["dplyr"], "tidyr_gap_days": gaps["tidyr"], "largest_gap_package": max(gaps, key=gaps.get), "smallest_gap_package": min(gaps, key=gaps.get), "total_gap_days": sum(gaps.values()), "shared_release_date": shared}
+    payloads["L5_cran_archive_version_gaps"] = {"ggplot2_gap_days": gaps["ggplot2"], "dplyr_gap_days": gaps["dplyr"], "tidyr_gap_days": gaps["tidyr"], "largest_gap_package": max(gaps, key=gaps.get), "smallest_gap_package": min(gaps, key=gaps.get), "total_gap_days": sum(gaps.values()), "shared_archive_date": shared}
     quotes["L5_cran_archive_version_gaps"] = [f"gaps {gaps}; shared {shared}"]
 
     fd_urls = {"WM 1.5": "https://specifications.freedesktop.org/wm/1.5/", "Desktop Entry 1.1": "https://specifications.freedesktop.org/desktop-entry/1.1/", "Desktop Menu 1.1": "https://specifications.freedesktop.org/menu/1.1/", "Desktop Entry 1.4": "https://specifications.freedesktop.org/desktop-entry/1.4/", "Desktop Entry 1.5": "https://specifications.freedesktop.org/desktop-entry/1.5/"}
@@ -295,10 +302,10 @@ def verify_tasks() -> tuple[dict[str, dict], dict[str, list[str]]]:
     order = sorted(fdates, key=fdates.get)
     expected_order = ["WM 1.5", "Desktop Entry 1.1", "Desktop Menu 1.1", "Desktop Entry 1.4", "Desktop Entry 1.5"]
     assert order == expected_order, order
-    t14, t15 = text(fd_urls["Desktop Entry 1.4"]), text(fd_urls["Desktop Entry 1.5"])
-    dom14 = m1(r"Will Thompson\s*<[^>@]+@([^>\s]+)", t14, "1.4 domain")
-    dom15 = m1(r"Will Thompson\s*<[^>@]+@([^>\s]+)", t15, "1.5 domain")
-    payloads["L6_freedesktop_versioned_spec_audit"] = {"ordered_specifications": order, "oldest_publication_year": min(fdates.values()).year, "newest_publication_year": max(fdates.values()).year, "publication_span_days": (max(fdates.values()) - min(fdates.values())).days, "desktop_entry_14_will_thompson_domain": dom14, "desktop_entry_15_will_thompson_domain": dom15, "email_domain_changed": dom14 != dom15}
+    tm = text(fd_urls["Desktop Menu 1.1"])
+    dom14 = m1(r"Havoc Pennington\s*<[^>@]+@([^>\s]+)", tm, "Havoc domain")
+    dom15 = m1(r"Francois Gouget\s*<[^>@]+@([^>\s]+)", tm, "Francois domain")
+    payloads["L6_freedesktop_versioned_spec_audit"] = {"ordered_specifications": order, "oldest_publication_year": min(fdates.values()).year, "newest_publication_year": max(fdates.values()).year, "publication_span_days": (max(fdates.values()) - min(fdates.values())).days, "menu_havoc_pennington_domain": dom14, "menu_francois_gouget_domain": dom15, "menu_domains_differ": dom14 != dom15}
     quotes["L6_freedesktop_versioned_spec_audit"] = [f"order {order}; domains {dom14}->{dom15}"]
 
     return payloads, quotes
@@ -312,8 +319,8 @@ def robots_check(suite: dict) -> list[str]:
         try:
             r = client.get(robot_url)
             body = r.text if r.status_code == 200 else ""
-        except Exception:
-            body = ""
+        except Exception as exc:
+            raise AssertionError(f"robots fetch failed for {host}: {exc}") from exc
         rp = urllib.robotparser.RobotFileParser()
         rp.parse(body.splitlines())
         for t in suite["tasks"]:
