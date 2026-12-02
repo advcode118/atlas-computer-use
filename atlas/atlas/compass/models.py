@@ -55,6 +55,7 @@ class GoalSpec:
     sanity_max_actions: int = 400
     plan_reuse: bool = True
     approved_commit_count: int = 1
+    max_finish_repairs: int = 2
 
     def __post_init__(self) -> None:
         if not isinstance(self.goal, str) or not self.goal.strip():
@@ -85,6 +86,10 @@ class GoalSpec:
             raise TypeError("approved_commit_count must be an integer")
         if self.approved_commit_count < 1:
             raise ValueError("approved_commit_count must be at least 1")
+        if isinstance(self.max_finish_repairs, bool) or not isinstance(self.max_finish_repairs, int):
+            raise TypeError("max_finish_repairs must be an integer")
+        if self.max_finish_repairs < 0:
+            raise ValueError("max_finish_repairs must be at least 0")
 
     def to_dict(self) -> dict[str, Any]:
         return asdict(self)
@@ -208,6 +213,7 @@ class StepTrace:
     reused: bool = False
     llm_calls: float = 0.0
     usd: float = 0.0
+    diagnostic: dict[str, Any] | None = None
 
     def to_dict(self) -> dict[str, Any]:
         return asdict(self)

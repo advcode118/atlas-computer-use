@@ -30,6 +30,7 @@ The model-generated answer is never treated as provenance.
 """
 from __future__ import annotations
 
+from .diagnostics import Diagnostic
 from .engine import CompassEngine, TriagerEngine, run, triage
 from .models import CompassAction, CompassResult, GoalSpec, StepTrace, TriagerAction, TriagerResult, receipt_public_dict
 from .site_registry import SiteRegistry, SiteReport
@@ -38,6 +39,7 @@ __all__ = [
     "CompassAction",
     "CompassEngine",
     "CompassResult",
+    "Diagnostic",
     "GoalSpec",
     "SiteRegistry",
     "SiteReport",

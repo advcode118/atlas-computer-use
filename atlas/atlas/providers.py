@@ -68,6 +68,9 @@ _PROVIDER_NAMES = {
     "devin_cli": "devin",
     "antigravity": "antigravity",
     "agy": "antigravity",
+    "cursor": "cursor",
+    "cursor_cli": "cursor",
+    "cursor-agent": "cursor",
     "openai": "openai",
     "openai_api": "openai",
 }
@@ -85,10 +88,12 @@ _ALIASES = {
 CLAUDE_MODELS = frozenset({"claude-opus-5-5", "claude-sonnet-5-5"})
 DEVIN_MODELS = frozenset({"swe-2-1-medium", "swe-2-1-high", "swe-2-1-xhigh"})
 ANTIGRAVITY_MODELS = frozenset({"gemini-4-neon", "gemini-4-hydrogen"})
+CURSOR_MODELS = frozenset({"gemini-4-neon", "gemini-4-hydrogen"})
 OPENAI_MODELS = frozenset(llm.PRICES)
 _DEVIN_BASE_MODELS = frozenset({"swe-2-1", "swe-2.1"})
 _DEVIN_EFFORTS = frozenset({"medium", "high", "xhigh"})
 _ANTIGRAVITY_EFFORTS = frozenset({"low", "medium", "high", "xhigh"})
+_CURSOR_EFFORTS = frozenset({"low", "medium", "high", "xhigh"})
 
 
 def _canonical_provider(value: str) -> str:
@@ -136,6 +141,13 @@ def _antigravity_model_id(spec: ModelSpec) -> str:
     return f"{spec.model}-{effort}"
 
 
+def _cursor_model_id(spec: ModelSpec) -> str:
+    effort = (spec.effort or "medium").lower()
+    if effort not in _CURSOR_EFFORTS:
+        raise ValueError(f"unsupported cursor effort {spec.effort!r}")
+    return f"{spec.model}-{effort}"
+
+
 def _validate(spec: ModelSpec) -> None:
     if spec.provider == "devin":
         _devin_model_id(spec)
@@ -146,6 +158,10 @@ def _validate(spec: ModelSpec) -> None:
         if spec.model not in ANTIGRAVITY_MODELS:
             raise ValueError(f"antigravity backend supports only {sorted(ANTIGRAVITY_MODELS)}; got {spec.model!r}")
         _antigravity_model_id(spec)
+    elif spec.provider == "cursor":
+        if spec.model not in CURSOR_MODELS:
+            raise ValueError(f"cursor backend supports only {sorted(CURSOR_MODELS)}; got {spec.model!r}")
+        _cursor_model_id(spec)
     elif spec.provider == "openai":
         if spec.model not in OPENAI_MODELS:
             raise ValueError(f"openai backend does not know priced model {spec.model!r}")
@@ -235,20 +251,20 @@ def _token_counts(usage: Any, *, input_includes_cached: bool = True) -> dict[str
                 return int(value)
         return 0
 
-    inp = integer("input_tokens", "prompt_tokens", "total_prompt_tokens")
-    out = integer("output_tokens", "completion_tokens", "total_completion_tokens")
-    cached = integer("cached_tokens", "cache_read_tokens", "cache_read_input_tokens", "total_cached_tokens")
+    inp = integer("input_tokens", "prompt_tokens", "total_prompt_tokens", "inputTokens")
+    out = integer("output_tokens", "completion_tokens", "total_completion_tokens", "outputTokens")
+    cached = integer("cached_tokens", "cache_read_tokens", "cache_read_input_tokens", "total_cached_tokens", "cacheReadTokens")
     input_details = usage.get("input_tokens_details")
     if not cached and isinstance(input_details, dict):
         value = input_details.get("cached_tokens")
         cached = int(value) if isinstance(value, (int, float)) and not isinstance(value, bool) else 0
-    thinking = integer("thinking_tokens", "reasoning_tokens")
+    thinking = integer("thinking_tokens", "reasoning_tokens", "thinkingTokens")
     output_details = usage.get("output_tokens_details")
     if not thinking and isinstance(output_details, dict):
         value = output_details.get("reasoning_tokens")
         thinking = int(value) if isinstance(value, (int, float)) and not isinstance(value, bool) else 0
-    cache_creation = integer("cache_creation_input_tokens", "cache_creation_tokens")
-    total = integer("total_tokens") or inp + out + (0 if input_includes_cached else cached + cache_creation)
+    cache_creation = integer("cache_creation_input_tokens", "cache_creation_tokens", "cacheWriteTokens")
+    total = integer("total_tokens", "totalTokens") or inp + out + (0 if input_includes_cached else cached + cache_creation)
     if not any((inp, out, cached, cache_creation, thinking, total)):
         return None
     tokens = {"input": inp, "output": out, "cached": cached, "total": total}
@@ -1252,6 +1268,117 @@ def _complete_antigravity(spec: ModelSpec, system: str, prompt: str, json_schema
         )
 
 
+_CURSOR_EVENTS = frozenset({"system", "user", "assistant", "thinking", "result"})
+_CURSOR_ALLOWED_PARTS = frozenset({"text", "output_text", "thinking"})
+
+
+def _cursor_command() -> list[str]:
+    version_dir = (os.environ.get("ATLAS_CURSOR_VERSION_DIR") or "").strip()
+    if version_dir:
+        root = Path(version_dir)
+        node = root / ("node.exe" if os.name == "nt" else "node")
+        index = root / "index.js"
+        if not (node.exists() and index.exists()):
+            raise ProviderUnavailable(f"ATLAS_CURSOR_VERSION_DIR missing node/index.js: {root}")
+        return [str(node), str(index)]
+    exe = shutil.which("cursor-agent") or shutil.which("agent")
+    if exe:
+        return [exe]
+    raise ProviderUnavailable("cursor-agent CLI not found on PATH")
+
+
+def _cursor_audited_answer(events: list[dict[str, Any]]) -> tuple[dict[str, Any], dict[str, Any], str]:
+    """Validate a complete, tool-free Cursor stream-json trajectory and return (init, result, text)."""
+    if not events:
+        raise ToolUseDetected("cursor CLI emitted no stream-json events; cannot prove no tool use")
+    unknown = sorted({str(e.get("type")) for e in events if e.get("type") not in _CURSOR_EVENTS})
+    if unknown:
+        raise ToolUseDetected(f"cursor CLI emitted unaudited event types {unknown}")
+    init_events = [e for e in events if e.get("type") == "system" and e.get("subtype") == "init"]
+    if not init_events:
+        raise ProviderUnavailable("cursor CLI stream had no system init event; cannot verify subscription login")
+    init = init_events[0]
+    results = [e for e in events if e.get("type") == "result"]
+    if len(results) != 1 or events[-1] is not results[0]:
+        raise ToolUseDetected("cursor CLI stream did not end with one terminal result event")
+    texts: list[str] = []
+    for event in events:
+        if event.get("type") != "assistant":
+            continue
+        msg = event.get("message")
+        if not isinstance(msg, dict):
+            raise ToolUseDetected("cursor CLI assistant event had no message object")
+        if msg.get("tool_calls") or msg.get("toolCalls"):
+            raise ToolUseDetected("cursor CLI assistant message contained tool_calls")
+        content = msg.get("content")
+        if isinstance(content, str):
+            texts.append(content)
+            continue
+        if not isinstance(content, list):
+            raise ToolUseDetected("cursor CLI assistant content was not text or a part list")
+        for part in content:
+            if not isinstance(part, dict):
+                raise ToolUseDetected("cursor CLI assistant content had a non-object part")
+            ptype = part.get("type")
+            if ptype not in _CURSOR_ALLOWED_PARTS:
+                raise ToolUseDetected(f"cursor CLI assistant content emitted disallowed part type {ptype!r}")
+            if ptype in ("text", "output_text"):
+                val = part.get("text")
+                if not isinstance(val, str):
+                    raise ToolUseDetected("cursor CLI text part was not a string")
+                texts.append(val)
+    return init, results[0], "".join(texts)
+
+
+def _complete_cursor(spec: ModelSpec, system: str, prompt: str, json_schema: dict | None,
+                     timeout_s: float) -> LLMResponse:
+    cmd = _cursor_command()
+    cli_model = _cursor_model_id(spec)
+    combined = _combined_prompt(system, prompt, json_schema) + "\n"
+    with _workdir("atlas-cursor-") as td:
+        cwd = _empty_child(Path(td))
+        argv = [
+            *cmd, "-p", "--trust", "--model", cli_model, "--mode", "ask",
+            "--output-format", "stream-json", "--workspace", cwd,
+        ]
+        rc, stdout, stderr, dt = _run_cli(argv, input_text=combined, timeout_s=timeout_s,
+                                          cwd=cwd, env=_scrubbed_env(), label="cursor CLI")
+        try:
+            events = _parse_ndjson_events(stdout)
+        except _UnauditableStream as e:
+            if rc != 0:
+                raise _cli_error("cursor", stderr or stdout, returncode=rc) from e
+            raise ToolUseDetected(f"cursor CLI stream was malformed ({e}); cannot prove no tool use") from e
+        if rc != 0 and not events:
+            raise _cli_error("cursor", stderr or stdout, returncode=rc)
+        init, result, audited_text = _cursor_audited_answer(events)
+        if init.get("apiKeySource") != "login":
+            raise ProviderUnavailable(
+                f"cursor CLI did not confirm subscription login (apiKeySource={init.get('apiKeySource')!r})"
+            )
+        if rc != 0:
+            raise _cli_error("cursor", stderr or stdout, returncode=rc)
+        if result.get("is_error") or str(result.get("subtype") or "").lower() == "error":
+            detail = str(result.get("result") or result.get("error") or str(result)[:400])
+            raise _cli_error("cursor", detail)
+        reported = result.get("result")
+        if not audited_text.strip():
+            raise ToolUseDetected("cursor CLI stream had no assistant text; cannot audit the answer")
+        if not isinstance(reported, str) or reported.strip() != audited_text.strip():
+            raise ToolUseDetected("cursor CLI result text does not match the audited assistant message")
+        return LLMResponse(
+            text=audited_text.strip(),
+            json=_extract_json(audited_text),
+            provider="cursor",
+            billing_mode="subscription",
+            model=cli_model,
+            latency_s=round(dt, 3),
+            usd=0.0,
+            tokens=_token_counts(result.get("usage")),
+            raw=result,
+        )
+
+
 def available(provider: str) -> bool:
     """Lightweight local availability check: installed CLI, or an OpenAI key file."""
     try:
@@ -1263,6 +1390,12 @@ def available(provider: str) -> bool:
             return llm.KEY_FILE.exists() and bool(llm.KEY_FILE.read_text(encoding="utf-8").strip())
         except OSError:
             return False
+    if name == "cursor":
+        try:
+            _cursor_command()
+        except ProviderUnavailable:
+            return False
+        return True
     exe = {"claude": "claude", "devin": "devin", "antigravity": "agy"}.get(name)
     return bool(exe and shutil.which(exe))
 
@@ -1281,6 +1414,7 @@ def complete(spec: ModelSpec | str, system: str, prompt: str, json_schema: dict 
         "claude": _complete_claude,
         "devin": _complete_devin,
         "antigravity": _complete_antigravity,
+        "cursor": _complete_cursor,
     }
     try:
         return backends[parsed.provider](parsed, system, prompt, json_schema, timeout_s)

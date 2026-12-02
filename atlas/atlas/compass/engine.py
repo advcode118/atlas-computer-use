@@ -19,7 +19,7 @@ from ..contract import ExecutionReceipt, StepSpec, output_contract_key, request_
 from .compute import ComputeError, evaluate
 from .models import (AUDIT_TRUNCATED_ERROR, TERMINAL_ACTIONS, GoalSpec, StepTrace, CompassAction, CompassResult,
                      receipt_public_dict, receipt_usd_held)
-from . import actions_api, plan_cache
+from . import actions_api, diagnostics, plan_cache
 from .safety import (BudgetTracker, Budgets, commit_block_reason, default_start_url,
                      effective_effect_class, external_commit_intent, normalize_host,
                      parse_authority, validate_start_url)
@@ -1615,6 +1615,18 @@ class CompassEngine:
         self._create_action_prior_ids: dict[str, set[str]] = {}
         self._create_action_prior_bindings: dict[str, set[str]] = {}
         self._run_started_epoch = 0
+        self._finish_repair_attempts = 0
+        self._max_finish_repairs = 2
+        self._last_finish_refusal_reason: str | None = None
+        self._last_refused_finish_fp: str | None = None
+        self._finish_refusal_progress_mark = 0
+        self._diagnostic_counts: dict[str, int] = {}
+        self._unparameterisable_actions: set[str] = set()
+        self._resolved_call_action_ids: dict[str, str] = {}
+        self._readonly_retries_used = 0
+        self._readonly_retried_action_ids: set[str] = set()
+        self._planner_retries_used = 0
+        self._blocked_hosts: set[str] = set()
         # Every blocking worker call (leaf, reread, mapping) is tracked until its result is consumed,
         # so a deadline can join it and record what it did instead of abandoning a live thread.
         self._accepting = True
@@ -1644,6 +1656,7 @@ class CompassEngine:
             spec = GoalSpec(str(goal), commit_approved=self._default_commit_approved)
         self._close_sessions()
         self._reset_run_state(commit_approved=spec.commit_approved, approved_commit_count=spec.approved_commit_count)
+        self._max_finish_repairs = spec.max_finish_repairs
         self._run_started_epoch = int(time.time())
         self._goal_text = spec.goal
         budgets = Budgets(
@@ -1703,6 +1716,11 @@ class CompassEngine:
                 except Exception as e:  # noqa: BLE001 - provider/parse failure becomes a bounded run result
                     if self._time_expired():
                         raise DeadlineExceeded(self._timeout_reason()) from e
+                    if isinstance(e, (StopIteration, IndexError)) and self._last_finish_refusal_reason:
+                        result = self._make_result(status="abstained", result=None,
+                                                   reason=self._last_finish_refusal_reason,
+                                                   latency_s=time.perf_counter() - started)
+                        return result
                     if isinstance(e, PlannerError):
                         self._planner_parse_errors.append(str(e))
                         self.errors.append(str(e))
@@ -1852,7 +1870,7 @@ class CompassEngine:
     def _plan_trace_entries(self) -> dict[str, tuple[int, StepTrace]]:
         entries: dict[str, tuple[int, StepTrace]] = {}
         for index, trace in enumerate(self.traces):
-            if trace.action_id not in entries and isinstance(trace.action, dict):
+            if isinstance(trace.action, dict):
                 entries[trace.action_id] = (index, trace)
         return entries
 
@@ -1940,6 +1958,9 @@ class CompassEngine:
                 return False
             if self.planner_calls <= 0 or self._run_contains_write_step():
                 self._plan_save_ineligibility = "write_step_or_no_planner_call"
+                return False
+            if any(self._receipt_write_or_audit_unsafe(receipt) for receipt in self.receipts):
+                self._plan_save_ineligibility = "receipt_write_or_audit_unsafe"
                 return False
             finish_trace = self._completed_finish_trace()
             if finish_trace is None:
@@ -2270,9 +2291,10 @@ class CompassEngine:
         state = self._dependency_state(finish)
         if state != "ready":
             raise PlanReplayError(f"cached finish dependencies are not satisfied: {state}")
-        terminal = self._execute_terminal(finish)
-        if terminal.status != "completed":
-            raise PlanReplayError(f"cached finish did not complete: {terminal.reason or terminal.status}")
+        terminal = self._execute_terminal(finish, allow_finish_repair=False)
+        if terminal is None or terminal.status != "completed":
+            reason = terminal.reason if terminal is not None else self._last_finish_refusal_reason
+            raise PlanReplayError(f"cached finish did not complete: {reason or 'refused'}")
         return terminal
 
     def _replay_evidence_snapshot(self) -> tuple[dict[str, Any], set[str], int, int]:
@@ -2281,6 +2303,10 @@ class CompassEngine:
             "values", "_read_receipt_cache", "_mutation_successes", "_write_locks",
             "_grounded_compute_values", "_leaf_evidence_fingerprints", "_linked_hosts",
             "_progress_counters", "_read_failure_fingerprints", "_action_failure_counts",
+            "_finish_repair_attempts", "_last_finish_refusal_reason", "_last_refused_finish_fp",
+            "_finish_refusal_progress_mark", "_diagnostic_counts", "_unparameterisable_actions",
+            "_resolved_call_action_ids", "_readonly_retries_used", "_readonly_retried_action_ids",
+            "_blocked_hosts",
         )
         data: dict[str, Any] = {}
         for name in names:
@@ -2546,6 +2572,34 @@ class CompassEngine:
 
     # ------------------------------------------------------------------ planner
 
+    def _planner_retry_allowed(self, error: Exception, diag: Any) -> bool:
+        if isinstance(error, (llm.BudgetExceeded, llm.NotSubscription, providers.ToolUseDetected)):
+            return False
+        message = str(error).casefold()
+        nonretryable = (
+            "not logged in", "not authenticated", "authentication required", "authentication failed",
+            "auth required", "please log in", "login required", "unauthorized", "http 401", " 401",
+            "rate limit", "rate-limit", "rate_limit", "rate_limited", "ratelimit", "too many requests",
+            "http 429", " 429", "quota", "resource exhausted", "resource_exhausted", "usage limit",
+        )
+        if any(term in message for term in nonretryable):
+            return False
+        error_name = type(error).__name__.casefold()
+        retryable_timeout = (
+            isinstance(error, (llm.CallTimedOut, providers._CliTimedOut))
+            or "calltimedout" in error_name
+            or "clitimedout" in error_name
+        )
+        if not retryable_timeout:
+            return False
+        if not getattr(diag, "auto_retry_readonly", False) or self._planner_retries_used >= 1:
+            return False
+        try:
+            remaining = self._require_time("planner retry")
+        except DeadlineExceeded:
+            return False
+        return remaining >= 45.0
+
     def _plan(self, spec: GoalSpec) -> list[CompassAction]:
         prompt = self._planner_prompt(spec)
         remaining = self._require_time("planner call")
@@ -2562,6 +2616,10 @@ class CompassEngine:
             self.planner_usd_held += float(getattr(e, "usd_reserved", 0.0) or 0.0)
             if self._time_expired():
                 raise DeadlineExceeded(f"{self._timeout_reason()} during planner call") from e
+            diag = diagnostics.diagnose_planner_error(e)
+            if self._planner_retry_allowed(e, diag):
+                self._planner_retries_used += 1
+                return self._plan(spec)
             raise
         text, obj, meta = _response_parts(response)
         # Account for the call before the deadline check, so a late answer is never left out of the telemetry.
@@ -2594,7 +2652,12 @@ class CompassEngine:
                         action.depends_on.append(dep)
                 if not action.id:
                     action.id = self._fresh_action_id(action.type)
-                if action.id in self.values or any(a.id == action.id for a in actions):
+                existing = self.values.get(action.id)
+                finish_repair_retry = (
+                    action.type == "finish" and isinstance(existing, dict)
+                    and existing.get("type") == "finish" and existing.get("status") != "ok"
+                )
+                if (action.id in self.values and not finish_repair_retry) or any(a.id == action.id for a in actions):
                     raise ValueError(f"duplicate action id {action.id!r}")
                 actions.append(action)
             except ValueError as e:
@@ -2722,6 +2785,8 @@ class CompassEngine:
             }
             if trace.reused:
                 row["reused_verified_output"] = True
+            if trace.diagnostic:
+                row["diagnostic"] = _shrink(trace.diagnostic, max_items=12, max_chars=500)
             if trace.receipt:
                 row["receipt"] = {
                     "ok": trace.receipt.get("ok"),
@@ -2763,6 +2828,7 @@ class CompassEngine:
             "all_required_output_fields_covered": bool(coverage) and all(row["covered"] for row in coverage),
             "already_verified_facts": verified_facts,
             "observations_newest_last": observations,
+            "blocked_hosts": sorted(self._blocked_hosts),
             "sessions": {label: sid for label, (_handle, sid) in self._sessions.items()},
             "write_locks": {
                 key: ("verified reread seen; writes may resume next planning turn" if lock.get("reread_verified")
@@ -2772,6 +2838,72 @@ class CompassEngine:
             "planner_errors_to_correct": self._planner_parse_errors[-4:],
         }
         return json.dumps(ctx, ensure_ascii=False, indent=1)
+
+    def _diagnostic_host(self, host: Any) -> str | None:
+        if host is None:
+            return None
+        text = str(host).strip()
+        if not text:
+            return None
+        if auth.SEP in text:
+            text = auth.split(text)[0]
+        try:
+            return canonical_site(text)
+        except ValueError:
+            return normalize_host(text)
+
+    def _note_diagnostic(self, diag: Any, host: Any = None) -> dict[str, Any]:
+        self._diagnostic_counts[diag.failure_class] = self._diagnostic_counts.get(diag.failure_class, 0) + 1
+        if getattr(diag, "fast_fail_external", False):
+            normalized = self._diagnostic_host(host)
+            if normalized:
+                self._blocked_hosts.add(normalized)
+        return diagnostics.format_diagnostic_for_planner(diag)
+
+    def _diagnose_action_failure(self, action: CompassAction, error: str | None, *,
+                                 receipt: dict[str, Any] | None = None,
+                                 effect_class: str | None = None,
+                                 task_kind: str | None = None,
+                                 host: str | None = None) -> tuple[dict[str, Any], Any]:
+        action_id = action.action_id
+        if action.type == "call_action":
+            action_id = self._resolved_call_action_ids.get(action.id) or action.action_id
+        diag = diagnostics.diagnose_action_failure(
+            action.type,
+            error,
+            receipt=receipt,
+            effect_class=effect_class or action.effect_class or "read_only",
+            task_kind=task_kind or action.task_kind or "extract_value",
+            action_id=action_id,
+            host=host or action.host or action.site,
+        )
+        payload = self._note_diagnostic(diag, host or action.host or action.site)
+        if diag.failure_class == "unparameterisable_action":
+            for candidate in (action.action_id, action_id):
+                if isinstance(candidate, str) and candidate.strip():
+                    self._unparameterisable_actions.add(candidate.strip())
+        return payload, diag
+
+    def _failure_diagnostic(self, action: CompassAction, error: str | None, *,
+                            receipt: dict[str, Any] | None = None,
+                            effect_class: str | None = None,
+                            task_kind: str | None = None,
+                            host: str | None = None) -> tuple[dict[str, Any] | None, Any]:
+        if action.type not in {"run_step", "call_action", "create_action", "compute", "ensure_map"}:
+            return None, None
+        return self._diagnose_action_failure(action, error, receipt=receipt, effect_class=effect_class,
+                                             task_kind=task_kind, host=host)
+
+    def _record_diagnosed_failure(self, action: CompassAction, status: str = "failed", *,
+                                  error: str | None = None, host: str | None = None,
+                                  latency: float = 0.0,
+                                  effect_class: str | None = None,
+                                  task_kind: str | None = None,
+                                  receipt: dict[str, Any] | None = None) -> Any:
+        diagnostic, diag = self._failure_diagnostic(action, error, receipt=receipt, effect_class=effect_class,
+                                                    task_kind=task_kind, host=host)
+        self._record_simple_trace(action, status, error=error, host=host, latency=latency, diagnostic=diagnostic)
+        return diag
 
     # ------------------------------------------------------------------ batch execution
 
@@ -2855,7 +2987,10 @@ class CompassEngine:
             if action.type in LEAF_ACTION_TYPES:
                 spec, error = self._prepare_leaf_spec(action)
                 if error:
-                    self._record_simple_trace(action, "failed", error=error)
+                    self._record_diagnosed_failure(action, "failed", error=error,
+                                                   host=action.host or action.site,
+                                                   effect_class=action.effect_class,
+                                                   task_kind=action.task_kind)
                     continue
                 prepared[action.id] = spec
                 host_key = normalize_host(spec.site or spec.start_url) or spec.site or ""
@@ -3034,9 +3169,12 @@ class CompassEngine:
                     if pair not in self._successful_mappings:
                         self._successful_mappings.add(pair)
                         self._progress_counters["mapping"] += 1
+                diagnostic = None
+                if status != "ok":
+                    diagnostic, _diag = self._failure_diagnostic(action, error, host=str(host))
                 self._record_value_trace(action, status=status, output={"mapped": bool(m), **dict(info)},
                                          host=normalize_host(str(host)) or str(host), error=error,
-                                         latency=time.perf_counter() - t0)
+                                         latency=time.perf_counter() - t0, diagnostic=diagnostic)
                 return
             if action.type == "compute":
                 try:
@@ -3070,10 +3208,12 @@ class CompassEngine:
         except DeadlineExceeded:
             raise
         except (ResolutionError, ComputeError, ValueError, TypeError) as e:
-            self._record_simple_trace(action, "failed", error=str(e), latency=time.perf_counter() - t0)
+            self._record_diagnosed_failure(action, "failed", error=str(e), latency=time.perf_counter() - t0,
+                                           host=action.host or action.site)
         except Exception as e:  # noqa: BLE001 - inspection/mapping implementations are external boundaries
-            self._record_simple_trace(action, "failed", error=f"{type(e).__name__}: {str(e)[:240]}",
-                                      latency=time.perf_counter() - t0)
+            self._record_diagnosed_failure(action, "failed", error=f"{type(e).__name__}: {str(e)[:240]}",
+                                           latency=time.perf_counter() - t0,
+                                           host=action.host or action.site)
 
     def _classified_effect(self, task: str, declared: str | None, task_kind: str) -> str:
         """The stronger of the irreversible-text classifier and the task-kind/lexical gate (never downgrades)."""
@@ -3128,6 +3268,9 @@ class CompassEngine:
             if not isinstance(raw_action_id, str) or not raw_action_id.strip():
                 raise ResolutionError("call_action requires a non-empty action_id")
             wanted_id = raw_action_id.strip()
+            self._resolved_call_action_ids[action.id] = wanted_id
+            if wanted_id in self._unparameterisable_actions:
+                raise ResolutionError(f"call_action {wanted_id} is not parameterisable; use run_step instead")
             split = actions_api.split_action_id(wanted_id)
             if split is None:
                 raise ResolutionError("call_action action_id must have the form <site-key>:<shape-key>")
@@ -3373,14 +3516,16 @@ class CompassEngine:
             try:
                 mapped, map_info = self.registry.ensure_map(store_key, spec.start_url, stale=False)
             except Exception as e:  # noqa: BLE001 - mapping is an external boundary
-                self._record_simple_trace(action, "failed", host=spec.site,
-                                          error=f"ensure_map before create_action failed: {type(e).__name__}: {str(e)[:220]}")
+                self._record_diagnosed_failure(action, "failed", host=spec.site,
+                                               error=f"ensure_map before create_action failed: {type(e).__name__}: {str(e)[:220]}",
+                                               effect_class=spec.effect_class, task_kind=spec.task_kind)
                 return
             if not mapped:
                 detail = (map_info or {}).get("external") or (map_info or {}).get("error") or "site could not be mapped"
                 status = "external" if (map_info or {}).get("external") else "failed"
-                self._record_simple_trace(action, status, host=spec.site,
-                                          error=f"ensure_map before create_action failed: {detail}")
+                self._record_diagnosed_failure(action, status, host=spec.site,
+                                               error=f"ensure_map before create_action failed: {detail}",
+                                               effect_class=spec.effect_class, task_kind=spec.task_kind)
                 return
         t0 = time.perf_counter()
         try:
@@ -3631,6 +3776,29 @@ class CompassEngine:
         receipt.output_type = "none"
         receipt.errors.insert(0, "call_action param not reflected: " + ", ".join(sorted(missing)))
 
+    def _account_leaf_receipt(self, receipt: ExecutionReceipt, public: dict[str, Any]) -> None:
+        self.receipts.append(public)
+        self.leaf_llm_calls += float(receipt.llm_calls or 0.0)
+        self.leaf_usd += float(receipt.usd or 0.0)
+        self.leaf_usd_held += receipt_usd_held(receipt)
+
+    def _should_retry_readonly(self, action: CompassAction, spec: StepSpec, public: dict[str, Any], diag: Any) -> bool:
+        if action.type not in {"run_step", "call_action"}:
+            return False
+        if not getattr(diag, "auto_retry_readonly", False):
+            return False
+        if spec.effect_class != "read_only" or spec.task_kind == "mutate":
+            return False
+        if self._receipt_write_or_audit_unsafe(public):
+            return False
+        if action.id in self._readonly_retried_action_ids or self._readonly_retries_used >= 2:
+            return False
+        try:
+            remaining = self._require_time("read-only leaf retry")
+        except DeadlineExceeded:
+            return False
+        return remaining >= 30.0
+
     def _postprocess_leaf(self, action: CompassAction, spec: StepSpec, value: Any,
                           call_error: str | None, latency: float, tracker: BudgetTracker | None = None,
                           call_exception: BaseException | None = None) -> None:
@@ -3676,6 +3844,39 @@ class CompassEngine:
                 public["reuse_tier"] = "action_exact"
             elif receipt.reuse_tier in {"shape", "intent", "patched"}:
                 public["reuse_tier"] = "action_shape"
+        status = "ok" if receipt.ok else ("external" if receipt.status == "external" else "failed")
+        error = self._receipt_reason(receipt)
+        diagnostic_payload = None
+        diagnostic_failure_class = None
+        if not receipt.ok:
+            diagnostic_payload, diag = self._failure_diagnostic(
+                action, error, receipt=public, effect_class=spec.effect_class,
+                task_kind=spec.task_kind, host=receipt.site or spec.site,
+            )
+            diagnostic_failure_class = getattr(diag, "failure_class", None)
+            if self._should_retry_readonly(action, spec, public, diag):
+                self._account_leaf_receipt(receipt, public)
+                self._record_value_trace(
+                    action, status=status, output=receipt.output, host=receipt.site or spec.site,
+                    error=error, latency=latency, receipt=public, grounded=False,
+                    llm_calls=float(receipt.llm_calls or 0.0), usd=float(receipt.usd or 0.0),
+                    diagnostic=diagnostic_payload,
+                )
+                self._readonly_retries_used += 1
+                self._readonly_retried_action_ids.add(action.id)
+                retry_t0 = time.perf_counter()
+                try:
+                    retry_value = self._call_with_deadline(lambda: self._call_leaf(spec),
+                                                           f"read-only retry leaf step {spec.id}", spec)
+                except DeadlineExceeded:
+                    raise
+                except Exception as e:  # noqa: BLE001 - leaf exceptions are receipt failures
+                    self._postprocess_leaf(action, spec, None, f"{type(e).__name__}: {str(e)[:240]}",
+                                           time.perf_counter() - retry_t0, tracker=tracker, call_exception=e)
+                else:
+                    self._postprocess_leaf(action, spec, retry_value, None, time.perf_counter() - retry_t0,
+                                           tracker=tracker)
+                return
         leaf_output = receipt.output
         create_metadata: dict[str, Any] | None = None
         if action.type == "create_action" and receipt.ok and receipt.verified:
@@ -3735,13 +3936,8 @@ class CompassEngine:
                     "error": (f"approval violation: external_commit leaf {action.id!r} performed "
                               f"{operations} external operation(s), exceeding the {reserved} approved/reserved"),
                 }
-        self.receipts.append(public)
-        self.leaf_llm_calls += float(receipt.llm_calls or 0.0)
-        self.leaf_usd += float(receipt.usd or 0.0)
-        self.leaf_usd_held += receipt_usd_held(receipt)
+        self._account_leaf_receipt(receipt, public)
         self._note_linked_hosts(public)
-        status = "ok" if receipt.ok else ("external" if receipt.status == "external" else "failed")
-        error = self._receipt_reason(receipt)
         # normalize_receipt already failed any receipt whose request audit was truncated.
         grounded = bool(receipt.ok and receipt.output is not None)
         distinct_evidence = self._note_leaf_evidence(spec, receipt) if receipt.ok else False
@@ -3752,7 +3948,8 @@ class CompassEngine:
             self._sync_deadline()
         self._record_value_trace(action, status=status, output=leaf_output, host=receipt.site or spec.site,
                                  error=error, latency=latency, receipt=public, grounded=grounded,
-                                 llm_calls=float(receipt.llm_calls or 0.0), usd=float(receipt.usd or 0.0))
+                                 llm_calls=float(receipt.llm_calls or 0.0), usd=float(receipt.usd or 0.0),
+                                 diagnostic=diagnostic_payload)
         if create_metadata is not None and action.id in self.values:
             # Action ids/signatures are audit metadata, not answer evidence, and deliberately live at
             # @<create>.action rather than anywhere under @<create>.output.
@@ -3767,7 +3964,7 @@ class CompassEngine:
                     "host": receipt.site or spec.site,
                     "receipt": public,
                 }
-            elif status != "ok":
+            elif status != "ok" and diagnostic_failure_class != "unparameterisable_action":
                 self._read_failure_fingerprints.add(read_key)
 
         fingerprint = self._mutation_fingerprint(spec)
@@ -4055,7 +4252,8 @@ class CompassEngine:
         }}
         if repeated is not None:
             metadata["no_progress"]["repeated_action_type"] = repeated.type
-        return self._make_result(status="abstained", result=None, reason="no progress",
+        reason = self._last_finish_refusal_reason or "no progress"
+        return self._make_result(status="abstained", result=None, reason=reason,
                                  latency_s=time.perf_counter() - started, metadata=metadata)
 
     def _normalized_action_param(self, value: Any) -> Any:
@@ -4095,7 +4293,52 @@ class CompassEngine:
 
     # ------------------------------------------------------------------ terminal actions
 
-    def _execute_terminal(self, action: CompassAction) -> CompassResult:
+    def _available_finish_refs(self) -> list[str]:
+        refs: list[str] = []
+        for action_id, rec in reversed(list(self.values.items())):
+            if rec.get("status") != "ok":
+                continue
+            refs.append(f"@{action_id}.output")
+            if len(refs) >= 8:
+                break
+        return refs
+
+    def _finish_refusal(self, action: CompassAction, reason: str, kind: str, *,
+                        bad_paths: list[str] | None = None,
+                        bad_sources: list[str] | None = None,
+                        has_ok_leaf: bool = True,
+                        subject_mismatch: tuple[str, str, str] | None = None,
+                        allow_repair: bool = True) -> CompassResult | None:
+        diag = diagnostics.diagnose_finish_refusal(
+            kind,
+            reason,
+            bad_paths=bad_paths,
+            bad_sources=bad_sources,
+            available_refs=self._available_finish_refs(),
+            has_ok_leaf=has_ok_leaf,
+            subject_mismatch=subject_mismatch,
+        )
+        diagnostic = self._note_diagnostic(diag)
+        self._record_simple_trace(action, "failed", error=reason, diagnostic=diagnostic)
+        self._last_finish_refusal_reason = reason
+        previous_progress_mark = self._finish_refusal_progress_mark
+        fp = _canonical_json({"result": action.result, "sources": action.sources})
+        current_progress = self._progress_total()
+        repeated_identical = fp == self._last_refused_finish_fp and current_progress == previous_progress_mark
+        self._finish_refusal_progress_mark = current_progress
+        can_repair = (
+            allow_repair
+            and not repeated_identical
+            and self._finish_repair_attempts < self._max_finish_repairs
+            and not self._time_expired()
+        )
+        self._last_refused_finish_fp = fp
+        if can_repair:
+            self._finish_repair_attempts += 1
+            return None
+        return self._make_result(status="abstained", result=None, reason=reason)
+
+    def _execute_terminal(self, action: CompassAction, *, allow_finish_repair: bool = True) -> CompassResult | None:
         if action.type == "request_approval":
             reason = action.reason or "external commit approval is required"
             self._record_simple_trace(action, "ok", output={"approval_required": True}, error=None)
@@ -4108,37 +4351,39 @@ class CompassEngine:
             reason = action.reason or "evidence was unavailable, blocked, external, or insufficient"
             status = "not_found" if "not found" in reason.casefold() or (isinstance(result, dict) and result.get("found") is False) else "abstained"
             self._record_value_trace(action, status="ok", output=result)
+            if self._last_finish_refusal_reason and self._progress_total() == self._finish_refusal_progress_mark:
+                return self._make_result(status="abstained", result=None, reason=self._last_finish_refusal_reason)
             return self._make_result(status=status, result=result, reason=reason)
 
         # finish: resolve references, then require field-level provenance. A verified receipt
         # somewhere else in the run is not enough: each final value must structurally reference
         # verified leaf output or a compute derived from it.
         self._require_time("finish action")
+        ok_leaf = [r for r in self.receipts if r.get("ok") is True and r.get("verified") is True]
         try:
             result = self._resolve_refs(action.result)
         except ResolutionError as e:
             reason = f"finish result reference could not be resolved: {e}"
-            self._record_simple_trace(action, "failed", error=reason)
-            return self._make_result(status="abstained", result=None, reason=reason)
-        ok_leaf = [r for r in self.receipts if r.get("ok") is True and r.get("verified") is True]
+            return self._finish_refusal(action, reason, "resolution_error", has_ok_leaf=bool(ok_leaf),
+                                       allow_repair=allow_finish_repair)
         if not ok_leaf:
             reason = "finish refused: no successful verified leaf receipt grounds the answer"
-            self._record_simple_trace(action, "failed", error=reason)
-            return self._make_result(status="abstained", result=None, reason=reason)
+            return self._finish_refusal(action, reason, "no_ok_leaf", has_ok_leaf=False,
+                                        allow_repair=allow_finish_repair)
         provenance, bad_paths = self._provenance_detail(action.result, finish_sources=set(action.sources))
         if provenance != "grounded":
             detail = ", ".join(bad_paths[:6]) or "$"
             reason = ("finish refused: final result contains literal or ungrounded values at " + detail +
                       "; use references to verified leaf output or grounded compute results")
-            self._record_simple_trace(action, "failed", error=reason)
-            return self._make_result(status="abstained", result=None, reason=reason)
+            return self._finish_refusal(action, reason, "ungrounded_literal", bad_paths=bad_paths,
+                                        has_ok_leaf=bool(ok_leaf), allow_repair=allow_finish_repair)
         subject_mismatch = self._finish_subject_mismatch(action.result)
         if subject_mismatch is not None:
             result_path, reference_path, subject = subject_mismatch
             reason = (f"finish refused: final reference at {result_path} uses subject container {subject!r} "
                       f"in {reference_path!r}, which is not the requested subject")
-            self._record_simple_trace(action, "failed", error=reason)
-            return self._make_result(status="abstained", result=None, reason=reason)
+            return self._finish_refusal(action, reason, "subject_mismatch", subject_mismatch=subject_mismatch,
+                                        has_ok_leaf=bool(ok_leaf), allow_repair=allow_finish_repair)
         bad_sources = []
         for source in action.sources:
             rec = self.values.get(source)
@@ -4146,8 +4391,8 @@ class CompassEngine:
                 bad_sources.append(source)
         if bad_sources:
             reason = "finish sources are missing or unsuccessful: " + ", ".join(bad_sources)
-            self._record_simple_trace(action, "failed", error=reason)
-            return self._make_result(status="abstained", result=None, reason=reason)
+            return self._finish_refusal(action, reason, "bad_sources", bad_sources=bad_sources,
+                                        has_ok_leaf=bool(ok_leaf), allow_repair=allow_finish_repair)
         self._record_value_trace(action, status="ok", output=result, grounded=True)
         return self._make_result(status="completed", result=_jsonable(result), reason=action.reason)
 
@@ -4799,12 +5044,13 @@ class CompassEngine:
     def _record_value_trace(self, action: CompassAction, *, status: str, output: Any = None,
                             host: str | None = None, error: str | None = None, latency: float = 0.0,
                             receipt: dict | None = None, grounded: bool = False, reused: bool = False,
-                            llm_calls: float = 0.0, usd: float = 0.0) -> None:
+                            llm_calls: float = 0.0, usd: float = 0.0,
+                            diagnostic: dict[str, Any] | None = None) -> None:
         trace = StepTrace(action_id=action.id, action_type=action.type, status=status, latency_s=latency,
                           host=host or normalize_host(action.host or action.site or action.start_url),
                           action=action.to_dict(), receipt=receipt, output=output, error=error,
                           automatic=bool(action.raw.get("automatic")), turn_index=self._turn_index,
-                          reused=reused, llm_calls=llm_calls, usd=usd)
+                          reused=reused, llm_calls=llm_calls, usd=usd, diagnostic=diagnostic)
         self.traces.append(trace)
         self._planner_batch_work_ids.discard(action.id)
         record = {"status": status, "output": output, "type": action.type,
@@ -4824,8 +5070,10 @@ class CompassEngine:
             self._action_failure_counts[key] = self._action_failure_counts.get(key, 0) + 1
 
     def _record_simple_trace(self, action: CompassAction, status: str, *, output: Any = None,
-                             error: str | None = None, host: str | None = None, latency: float = 0.0) -> None:
-        self._record_value_trace(action, status=status, output=output, host=host, error=error, latency=latency)
+                             error: str | None = None, host: str | None = None, latency: float = 0.0,
+                             diagnostic: dict[str, Any] | None = None) -> None:
+        self._record_value_trace(action, status=status, output=output, host=host, error=error, latency=latency,
+                                 diagnostic=diagnostic)
 
     def _make_result(self, *, status: str, result: Any = None, reason: str | None = None,
                      latency_s: float = 0.0, metadata: dict | None = None,
@@ -4848,6 +5096,13 @@ class CompassEngine:
             merged_metadata["plan_reuse_fallback_reason"] = self._plan_reuse_fallback_reason
         if self._plan_save_reason:
             merged_metadata["plan_save"] = self._plan_save_reason
+        merged_metadata["diagnostics"] = {
+            "finish_repairs_used": int(self._finish_repair_attempts),
+            "readonly_retries_used": int(self._readonly_retries_used),
+            "planner_retries_used": int(self._planner_retries_used),
+            "blocked_hosts": sorted(self._blocked_hosts),
+            "classes": dict(sorted(self._diagnostic_counts.items())),
+        }
         return CompassResult(
             status=status,
             result=result,
@@ -4927,7 +5182,8 @@ def triage(goal: str | GoalSpec, *, compass_model: Any = None, triager_model: An
            mapping_allowance_s: float = 300.0, progress_credit_s: float = 45.0,
            max_parallel: int = 3, metadata: dict | None = None,
            granted_hosts: list[str] | None = None, granted_auth_states: list[str] | None = None,
-           plan_reuse: bool | None = None, approved_commit_count: int | None = None) -> CompassResult:
+           plan_reuse: bool | None = None, approved_commit_count: int | None = None,
+           max_finish_repairs: int | None = None) -> CompassResult:
     """Programmatic triage API.
 
     ``complete`` and ``solve_step`` are injectable for offline tests; production defaults are the provider
@@ -4949,6 +5205,8 @@ def triage(goal: str | GoalSpec, *, compass_model: Any = None, triager_model: An
             updates["plan_reuse"] = bool(plan_reuse)
         if approved_commit_count is not None:
             updates["approved_commit_count"] = approved_commit_count
+        if max_finish_repairs is not None:
+            updates["max_finish_repairs"] = max_finish_repairs
         if max_turns is not None:
             updates["sanity_max_turns"] = max_turns
         if max_steps is not None:
@@ -4966,6 +5224,7 @@ def triage(goal: str | GoalSpec, *, compass_model: Any = None, triager_model: An
             sanity_max_actions=400 if max_steps is None else max_steps,
             plan_reuse=True if plan_reuse is None else bool(plan_reuse),
             approved_commit_count=1 if approved_commit_count is None else approved_commit_count,
+            max_finish_repairs=2 if max_finish_repairs is None else max_finish_repairs,
         )
     engine = CompassEngine(compass_model=compass_model, triager_model=triager_model, leaf_model=leaf_model,
                            complete=complete, solve_step=solve_step, registry=registry,

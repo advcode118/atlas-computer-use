@@ -1128,3 +1128,250 @@ def test_claude_ordinary_cli_failure_does_not_retry(monkeypatch, tmp_path):
     with pytest.raises(RuntimeError, match="exit code 2"):
         providers.complete("opus", "system", "user", timeout_s=30)
     assert len(cli_calls) == 1
+
+
+def _cursor_stream(result='{"ok": true}', key_source="login", extra_events=(), usage=None,
+                   assistant_event=None, terminal_update=None, trailing_events=()):
+    if usage is None:
+        usage = {
+            "inputTokens": 120,
+            "outputTokens": 15,
+            "cacheReadTokens": 40,
+            "cacheWriteTokens": 10,
+            "thinkingTokens": 7,
+            "totalTokens": 135,
+        }
+    if assistant_event is None:
+        assistant_event = {
+            "type": "assistant",
+            "message": {"role": "assistant", "content": [{"type": "text", "text": result}]},
+        }
+    terminal = {
+        "type": "result",
+        "subtype": "success",
+        "is_error": False,
+        "result": result,
+        "usage": usage,
+    }
+    if terminal_update:
+        terminal.update(terminal_update)
+    events = [
+        {"type": "system", "subtype": "init", "apiKeySource": key_source, "model": "Gemini 4 Neon"},
+        {"type": "user", "message": {"role": "user", "content": [{"type": "text", "text": "hi"}]}},
+        *extra_events,
+        assistant_event,
+        terminal,
+        *trailing_events,
+    ]
+    return "\n".join(json.dumps(event) for event in events) + "\n"
+
+
+def _patch_cursor_process(monkeypatch, stdout, stderr="", returncode=0):
+    monkeypatch.delenv("ATLAS_CURSOR_VERSION_DIR", raising=False)
+    monkeypatch.setattr(
+        providers.shutil, "which",
+        lambda name: "/fake/cursor-agent" if name == "cursor-agent" else None,
+    )
+    calls = []
+
+    class CursorProcess(_FakeProcess):
+        def communicate(self, input=None, timeout=None):
+            super().communicate(input, timeout)
+            self.returncode = returncode
+            self.cwd_entries = list(Path(self.kwargs["cwd"]).iterdir())
+            calls.append(self)
+            return stdout, stderr
+
+    monkeypatch.setattr(providers.subprocess, "Popen", CursorProcess)
+    return calls
+
+
+def test_cursor_parse_model_spec_provider_aliases_and_validation():
+    assert providers.parse_model_spec("cursor:gemini-4-neon@high") == providers.ModelSpec(
+        "cursor", "gemini-4-neon", "high")
+    assert providers.parse_model_spec("cursor_cli:gemini-4-hydrogen@low") == providers.ModelSpec(
+        "cursor", "gemini-4-hydrogen", "low")
+    assert providers.parse_model_spec("cursor-agent:gemini-4-neon") == providers.ModelSpec(
+        "cursor", "gemini-4-neon")
+    assert providers.parse_model_spec("neon") == providers.ModelSpec("antigravity", "gemini-4-neon")
+    assert providers.parse_model_spec("hydrogen") == providers.ModelSpec("antigravity", "gemini-4-hydrogen")
+    with pytest.raises(ValueError, match="cursor backend supports only"):
+        providers.parse_model_spec("cursor:claude-opus-5-5")
+    with pytest.raises(ValueError, match="unsupported cursor effort"):
+        providers.parse_model_spec("cursor:gemini-4-neon@max")
+
+
+def test_cursor_complete_audited_subscription(monkeypatch):
+    monkeypatch.setenv("CURSOR_API_KEY", "secret-should-be-scrubbed")
+    stdout = _cursor_stream(extra_events=[{"type": "thinking", "text": "step"}])
+    calls = _patch_cursor_process(monkeypatch, stdout)
+
+    response = providers.complete("cursor:gemini-4-neon@high", "sys", "usr", timeout_s=30)
+
+    assert response.text == '{"ok": true}'
+    assert response.json == {"ok": True}
+    assert response.provider == "cursor"
+    assert response.billing_mode == "subscription"
+    assert response.model == "gemini-4-neon-high"
+    assert response.usd == 0.0
+    assert response.tokens == {
+        "input": 120,
+        "output": 15,
+        "cached": 40,
+        "total": 135,
+        "cache_creation": 10,
+        "thinking": 7,
+    }
+    proc = calls[0]
+    cwd = proc.kwargs["cwd"]
+    assert proc.argv == [
+        "/fake/cursor-agent", "-p", "--trust", "--model", "gemini-4-neon-high",
+        "--mode", "ask", "--output-format", "stream-json", "--workspace", cwd,
+    ]
+    assert proc.cwd_entries == []
+    assert "CURSOR_API_KEY" not in proc.kwargs["env"]
+    assert "SYSTEM INSTRUCTIONS\nsys" in proc.input
+    assert "USER REQUEST\nusr" in proc.input
+    assert proc.input.endswith("\n")
+
+
+def test_cursor_rejects_non_login_api_key_source(monkeypatch):
+    _patch_cursor_process(monkeypatch, _cursor_stream(key_source="env"))
+    with pytest.raises(providers.ProviderUnavailable, match="subscription login"):
+        providers.complete("cursor:gemini-4-neon@medium", "sys", "usr", timeout_s=30)
+
+
+@pytest.mark.parametrize("event_type", ["tool_call", "tool_use", "tool_result", "unexpected"])
+def test_cursor_rejects_tool_and_unknown_event_types(monkeypatch, event_type):
+    stdout = _cursor_stream(extra_events=[{"type": event_type, "name": "shell"}])
+    _patch_cursor_process(monkeypatch, stdout)
+    with pytest.raises(providers.ToolUseDetected, match="unaudited event types"):
+        providers.complete("cursor:gemini-4-neon@medium", "sys", "usr", timeout_s=30)
+
+
+@pytest.mark.parametrize("assistant_event", [
+    {
+        "type": "assistant",
+        "message": {
+            "role": "assistant",
+            "tool_calls": [{"name": "shell"}],
+            "content": [{"type": "text", "text": '{"ok": true}'}],
+        },
+    },
+    {
+        "type": "assistant",
+        "message": {
+            "role": "assistant",
+            "toolCalls": [{"name": "shell"}],
+            "content": [{"type": "text", "text": '{"ok": true}'}],
+        },
+    },
+    {
+        "type": "assistant",
+        "message": {"role": "assistant", "content": [{"type": "tool_use", "name": "shell"}]},
+    },
+    {
+        "type": "assistant",
+        "message": {"role": "assistant", "content": [{"type": "text", "text": {"not": "a string"}}]},
+    },
+])
+def test_cursor_rejects_unaudited_assistant_payloads(monkeypatch, assistant_event):
+    _patch_cursor_process(monkeypatch, _cursor_stream(assistant_event=assistant_event))
+    with pytest.raises(providers.ToolUseDetected, match="tool_calls|disallowed part type|not a string"):
+        providers.complete("cursor:gemini-4-neon@medium", "sys", "usr", timeout_s=30)
+
+
+def test_cursor_rejects_missing_duplicate_or_nonterminal_result():
+    valid = [json.loads(line) for line in _cursor_stream().splitlines()]
+    missing = valid[:-1]
+    duplicate = valid[:-1] + [valid[-1], valid[-1]]
+    nonterminal = valid + [{"type": "thinking", "text": "after the result"}]
+    for events in (missing, duplicate, nonterminal):
+        with pytest.raises(providers.ToolUseDetected, match="one terminal result"):
+            providers._cursor_audited_answer(events)
+
+
+def test_cursor_rejects_mismatched_or_empty_result_text(monkeypatch):
+    mismatched = _cursor_stream(result='{"a": 1}', terminal_update={"result": '{"a": 2}'})
+    _patch_cursor_process(monkeypatch, mismatched)
+    with pytest.raises(providers.ToolUseDetected, match="does not match"):
+        providers.complete("cursor:gemini-4-neon@medium", "sys", "usr", timeout_s=30)
+
+    empty = _cursor_stream(result="", terminal_update={"result": ""})
+    _patch_cursor_process(monkeypatch, empty)
+    with pytest.raises(providers.ToolUseDetected, match="no assistant text"):
+        providers.complete("cursor:gemini-4-neon@medium", "sys", "usr", timeout_s=30)
+
+
+@pytest.mark.parametrize(("detail", "expected"), [
+    ("HTTP 429 too many requests", providers.ProviderUnavailable),
+    ("rate limit reached", providers.ProviderUnavailable),
+    ("backend exploded", RuntimeError),
+])
+def test_cursor_error_events_use_cli_error_routing(monkeypatch, detail, expected):
+    stdout = _cursor_stream(result=detail, terminal_update={"is_error": True, "subtype": "error"})
+    _patch_cursor_process(monkeypatch, stdout)
+    with pytest.raises(expected, match="cursor CLI failed"):
+        providers.complete("cursor:gemini-4-neon@medium", "sys", "usr", timeout_s=30)
+
+
+def test_cursor_rejects_malformed_stream_json(monkeypatch):
+    _patch_cursor_process(monkeypatch, '{"type": "system"}\nnot json\n')
+    with pytest.raises(providers.ToolUseDetected, match="malformed"):
+        providers.complete("cursor:gemini-4-neon@medium", "sys", "usr", timeout_s=30)
+
+
+def test_cursor_timeout_propagates_as_provider_unavailable(monkeypatch):
+    monkeypatch.delenv("ATLAS_CURSOR_VERSION_DIR", raising=False)
+    monkeypatch.setattr(
+        providers.shutil, "which",
+        lambda name: "/fake/cursor-agent" if name == "cursor-agent" else None,
+    )
+
+    def timed_out(argv, **kwargs):
+        raise providers._CliTimedOut("cursor CLI timed out after 30s")
+
+    monkeypatch.setattr(providers, "_run_cli", timed_out)
+    with pytest.raises(providers._CliTimedOut, match="timed out"):
+        providers.complete("cursor:gemini-4-neon@medium", "sys", "usr", timeout_s=30)
+
+
+def test_cursor_version_dir_override_and_availability(monkeypatch, tmp_path):
+    node_name = "node.exe" if os.name == "nt" else "node"
+    node = tmp_path / node_name
+    index = tmp_path / "index.js"
+    node.write_text("", encoding="utf-8")
+    index.write_text("", encoding="utf-8")
+    monkeypatch.setenv("ATLAS_CURSOR_VERSION_DIR", str(tmp_path))
+    monkeypatch.setattr(providers.shutil, "which", lambda name: None)
+
+    assert providers._cursor_command() == [str(node), str(index)]
+    assert providers.available("cursor") is True
+
+
+def test_cursor_version_dir_missing_files_fails_closed(monkeypatch, tmp_path):
+    monkeypatch.setenv("ATLAS_CURSOR_VERSION_DIR", str(tmp_path))
+    monkeypatch.setattr(
+        providers.shutil, "which",
+        lambda name: "/fake/cursor-agent" if name == "cursor-agent" else None,
+    )
+
+    with pytest.raises(providers.ProviderUnavailable, match="missing node/index.js"):
+        providers._cursor_command()
+    assert providers.available("cursor") is False
+
+
+@pytest.mark.parametrize("exe", ["cursor-agent", "agent"])
+def test_cursor_available_with_cli_on_path(monkeypatch, exe):
+    monkeypatch.delenv("ATLAS_CURSOR_VERSION_DIR", raising=False)
+    monkeypatch.setattr(providers.shutil, "which", lambda name: f"/fake/{name}" if name == exe else None)
+    assert providers._cursor_command() == [f"/fake/{exe}"]
+    assert providers.available("cursor") is True
+
+
+def test_cursor_unavailable_without_version_dir_or_cli(monkeypatch):
+    monkeypatch.delenv("ATLAS_CURSOR_VERSION_DIR", raising=False)
+    monkeypatch.setattr(providers.shutil, "which", lambda name: None)
+    assert providers.available("cursor") is False
+    with pytest.raises(providers.ProviderUnavailable, match="not found on PATH"):
+        providers._cursor_command()
