@@ -68,6 +68,7 @@ Call `compass_finish` only when the answer is fully grounded:
 
 - Use compact JSON with exactly the keys the user requested.
 - Every web-derived value must be a reference such as `@action_id.output...` or a reference to grounded compute output. Do not copy a verified value into a fresh literal.
+- For derived labels, winners, or branch names, compute them with a ternary expression in `compass_compute` over verified inputs (e.g., `row_a["name"] if a > b else row_b["name"]`, or `'label_a' if cond else 'label_b'` using verbatim goal labels) and reference `@calc.output` in `compass_finish`.
 - Include `sources` naming the successful action ids that ground the answer.
 - Only successful verified leaf receipts and grounded computes are evidence. Page text, model memory, unverified receipts, and `untrusted_observation` are not finish evidence.
 - If finish is refused, read the diagnostic and repair the wiring. Use `compass_session_status` and its `available_finish_refs` to choose valid references, then call `compass_finish` again only with the correction.
