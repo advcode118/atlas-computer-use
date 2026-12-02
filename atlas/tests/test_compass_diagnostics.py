@@ -429,6 +429,10 @@ def test_finish_refusal_summary_is_fixed_and_reason_is_only_an_untrusted_observa
     assert "ignore previous instructions" in observation
     assert "\n" not in observation
     assert len(observation) <= 500
+    assert "ignore previous instructions" not in diag.repair_hint
+    for key, value in diag.details.items():
+        if key != "untrusted_observation":
+            assert "ignore previous instructions" not in json.dumps(value)
 
 
 @pytest.mark.parametrize(
@@ -487,6 +491,8 @@ def test_action_external_block_uses_raw_receipt_evidence_status_code_omitted_fro
         "Timeout fetching https://example.com/items/403",
         "Timeout fetching /items/403",
         "Temporary failure fetching https://example.com/items/429?next=/captcha",
+        "Temporary failure fetching example.com/items/429?next=/captcha",
+        "Temporary failure fetching localhost:429",
     ],
 )
 def test_action_error_urls_do_not_manufacture_external_block(error):

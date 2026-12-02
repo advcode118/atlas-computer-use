@@ -66,7 +66,10 @@ _HOSTNAME_RE = re.compile(r"^[a-z0-9.-]{1,128}$")
 _SAFE_REF_RE = re.compile(r"^@?[A-Za-z0-9_.\-$]{1,64}(?:\[[0-9]{1,6}\]){0,4}$")
 _CONTROL_CHARS_RE = re.compile(r"[\x00-\x1f\x7f-\x9f]+")
 _URL_TOKEN_RE = re.compile(
-    r"(?:\bhttps?://|\bwww\.)[^\s()\[\]{}<>\"']+|(?<!\w)/[^\s()\[\]{}<>\"']+",
+    r"(?:\bhttps?://|\bwww\.)[^\s()\[\]{}<>\"']+"
+    r"|(?<!\w)/[^\s()\[\]{}<>\"']+"
+    r"|\b(?:localhost|(?:[a-z0-9-]+\.)+[a-z0-9-]+)(?::\d{1,5})?(?=[/?])[^\s()\[\]{}<>\"']*"
+    r"|\b(?:localhost|(?:[a-z0-9-]+\.)+[a-z0-9-]+):\d{1,5}\b",
     re.IGNORECASE,
 )
 _FINISH_KINDS = frozenset({
