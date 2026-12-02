@@ -1,4 +1,4 @@
-from atlas import compiled, contract, store
+from atlas import compiled, contract, rt, store
 from atlas import scriptgen as sg
 from atlas.contract import receipt_from_solve
 
@@ -177,3 +177,31 @@ def test_empty_records_are_verified_absence_only_with_schema_and_zero_result_evi
     schema_min = {**schema, "min_items": 1}
     assert sg.grounding(dict(run), SITE, contract.StepSpec(task="List matching records", site=SITE,
                                                            task_kind="extract_records", output_schema=schema_min)) == "empty answer"
+
+
+def test_kv_js_reads_table_and_definition_list_key_value_structures():
+    from playwright.sync_api import sync_playwright
+
+    html = """
+    <table id="kv">
+      <tr><th>Header key</th><td>header value</td></tr>
+      <tr><td>Plain key</td><td>plain value</td></tr>
+      <tr><td>wide</td><td>ignored</td><td>third</td></tr>
+    </table>
+    <dl id="defs">
+      <dt>Direct key</dt><dd>direct value</dd>
+      <div><dt>Div key</dt><dd>div value</dd></div>
+      <li><dt>List key</dt><dd>list value</dd></li>
+      <section><dt>Section key</dt><dd>section value</dd></section>
+    </dl>
+    """
+    with sync_playwright() as pw:
+        browser = pw.chromium.launch(headless=True)
+        try:
+            page = browser.new_page()
+            page.set_content(html)
+            assert rt.read_kv(page, "#kv") == {"Header key": "header value", "Plain key": "plain value"}
+            assert rt.read_kv(page, "#defs") == {"Direct key": "direct value", "Div key": "div value",
+                                                 "List key": "list value", "Section key": "section value"}
+        finally:
+            browser.close()

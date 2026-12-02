@@ -5,6 +5,13 @@
   const txt = (el) => ((el && (el.innerText || el.textContent)) || '').replace(/\s+/g, ' ').trim();
   const cut = (s, n = MAXT) => (s.length > n ? s.slice(0, n) + '…' : s);
   const slug = (s) => ((s || '').toLowerCase().replace(/[^a-z0-9]+/g, '_').replace(/^_+|_+$/g, '').slice(0, 30));
+  const HIDDEN_VALUE_MAX = 120;
+  const SENSITIVE_HIDDEN = /csrf|xsrf|token|auth|secret|password|passwd|session|key|nonce|state|sig|jwt|cookie|email|user|account/i;
+  const hiddenEntry = (method, i) => {
+    const name = i.name || '';
+    if (!name || SENSITIVE_HIDDEN.test(name)) return null;
+    return method === 'get' && typeof i.value === 'string' && i.value.length <= HIDDEN_VALUE_MAX ? [name, i.value] : [name];
+  };
   const okClass = (c) => c && c.length < 40 && !/\d{4,}|^(active|selected|hover|focus|open|current|visible|hidden|js-)/i.test(c)
     && !/^[a-z]{1,3}-[A-Za-z0-9]{5,}$/.test(c);
   // Generated ids (e.g. Parsoid's mwAQ, mwDHw) differ per page: a short lowercase prefix + a short mixed-case tail.
@@ -257,17 +264,20 @@
     }
     return null;
   };
-  out.forms = formEls.map((f) => ({
-    sel: uniq(f), method: (f.getAttribute('method') || 'get').toLowerCase(), action: f.getAttribute('action') || '',
-    inputs: [...f.querySelectorAll('input, select, textarea')].filter((i) => i.type !== 'hidden').slice(0, 24).map((i) => ({
-      sel: uniq(i), visible: vis(i), name: i.name || '', id: i.id || '', type: i.type || i.tagName.toLowerCase(), placeholder: i.placeholder || '', aria: i.getAttribute('aria-label') || '',
-      label: cut(((i.labels && i.labels[0] && txt(i.labels[0])) || (i.closest('label') && txt(i.closest('label'))) || ''), 50),
-      value: (i.type !== 'password' && !(i.getAttribute('autocomplete') || '').toLowerCase().includes('password') && typeof i.value === 'string') ? cut(i.value, 40) : '',
-      options: i.tagName === 'SELECT' ? [...i.options].filter((o) => !(o.disabled && o.hidden)).slice(0, 15).map((o) => cut(o.text, 30) + (o.disabled ? ' (disabled)' : '')) : undefined,
-      readonly: !!i.readOnly, widget: widgetOf(i) })),
-    hidden: [...f.querySelectorAll('input[type=hidden]')].slice(0, 6).map((i) => [i.name, cut(i.value || '', 30)]),
-    ...((b) => ({ submit: b ? uniq(b) : null, submit_text: b ? cut(txt(b) || b.value || '', 30) : null }))(submitOf(f)),
-  }));
+  out.forms = formEls.map((f) => {
+    const method = (f.getAttribute('method') || 'get').toLowerCase();
+    return {
+      sel: uniq(f), method, action: f.getAttribute('action') || '',
+      inputs: [...f.querySelectorAll('input, select, textarea')].filter((i) => i.type !== 'hidden').slice(0, 24).map((i) => ({
+        sel: uniq(i), visible: vis(i), name: i.name || '', id: i.id || '', type: i.type || i.tagName.toLowerCase(), placeholder: i.placeholder || '', aria: i.getAttribute('aria-label') || '',
+        label: cut(((i.labels && i.labels[0] && txt(i.labels[0])) || (i.closest('label') && txt(i.closest('label'))) || ''), 50),
+        value: (i.type !== 'password' && !(i.getAttribute('autocomplete') || '').toLowerCase().includes('password') && typeof i.value === 'string') ? cut(i.value, 40) : '',
+        options: i.tagName === 'SELECT' ? [...i.options].filter((o) => !(o.disabled && o.hidden)).slice(0, 15).map((o) => cut(o.text, 30) + (o.disabled ? ' (disabled)' : '')) : undefined,
+        readonly: !!i.readOnly, widget: widgetOf(i) })),
+      hidden: [...f.querySelectorAll('input[type=hidden]')].map((i) => hiddenEntry(method, i)).filter(Boolean).slice(0, 12),
+      ...((b) => ({ submit: b ? uniq(b) : null, submit_text: b ? cut(txt(b) || b.value || '', 30) : null }))(submitOf(f)),
+    };
+  });
 
   // Link groups: links bucketed by a GENERAL container selector (same on every instance of a template),
   // e.g. "div.mw-category-group a" or "article.product_pod a". Used for connectors (no LLM).
@@ -303,8 +313,11 @@
   };
   const paginationHint = (a) => {
     const rel = (a.getAttribute('rel') || '').toLowerCase().split(/\s+/).filter(Boolean);
-    const aria = cut(a.getAttribute('aria-label') || a.getAttribute('title') || '', 60);
+    const ariaLabel = a.getAttribute('aria-label') || '';
+    const title = a.getAttribute('title') || '';
+    const aria = cut(ariaLabel || title, 60);
     const text = cut(txt(a), 40);
+    const cssString = (v) => (v || '').replace(/\\/g, '\\\\').replace(/"/g, '\\"');
     const words = (aria + ' ' + text).toLowerCase();
     let tokenText = ((a.id || '') + ' ' + (typeof a.className === 'string' ? a.className : ''));
     let p = a.parentElement;
@@ -322,8 +335,10 @@
     let suffix = '';
     if (rel.includes('next')) suffix = '[rel~=next]';
     else if (rel.includes('prev') || rel.includes('previous')) suffix = rel.includes('prev') ? '[rel~=prev]' : '[rel~=previous]';
-    else if (/next/i.test(aria)) suffix = '[aria-label*="next" i]';
-    else if (/prev/i.test(aria)) suffix = '[aria-label*="prev" i]';
+    else if (/next/i.test(ariaLabel)) suffix = `[aria-label="${cssString(ariaLabel)}"]`;
+    else if (/prev/i.test(ariaLabel)) suffix = `[aria-label="${cssString(ariaLabel)}"]`;
+    else if (/next/i.test(title)) suffix = `[title="${cssString(title)}"]`;
+    else if (/prev/i.test(title)) suffix = `[title="${cssString(title)}"]`;
     return { kind, rel: rel.join(' '), aria, text, numeric, pager, suffix };
   };
   out.pagination = [];
@@ -346,19 +361,21 @@
     if (!href || href.startsWith('javascript:') || samePageAnchor) continue;
     const pageHint = paginationHint(a);
     if (pageHint && out.pagination.length < 80) out.pagination.push({ href, ...pageHint });
-    const ext = artifactExt(href);
-    if (ext && !artifactSeen.has(href) && out.terminal_artifacts.length < 120) {
+    const download = a.hasAttribute('download');
+    const ext = artifactExt(href) || (download ? artifactExt(a.getAttribute('download') || '') : '');
+    if ((ext || download) && !artifactSeen.has(href) && out.terminal_artifacts.length < 120) {
       artifactSeen.add(href);
-      out.terminal_artifacts.push({ url: href, text: cut(txt(a) || a.getAttribute('title') || '', 80), extension: ext, ...adjacentMeta(a) });
+      out.terminal_artifacts.push({ url: href, text: cut(txt(a) || a.getAttribute('title') || '', 80), ext, ...adjacentMeta(a) });
     }
     let c = a.parentElement, cs = null;
     while (c && c !== document.body && !(cs = box(c))) c = c.parentElement;
     const linkSel = (cs || 'body') + ' ' + one(a);
-    const g = (lg[linkSel] = lg[linkSel] || { sel: linkSel, hrefs: [], texts: [], pagination: [] });
+    const g = (lg[linkSel] = lg[linkSel] || { sel: linkSel, hrefs: [], texts: [], pagination: [], downloads: [] });
     if (g.hrefs.length < 80) {
       g.hrefs.push(href);
       g.texts.push(cut(txt(a) || a.getAttribute('title') || '', 50));
       g.pagination.push(pageHint);
+      g.downloads.push(download);
     }
   }
   out.link_groups = Object.values(lg).filter((g) => count(g.sel) > 0).sort((a, b) => b.hrefs.length - a.hrefs.length).slice(0, 120);

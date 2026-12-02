@@ -28,6 +28,7 @@ import ast
 import contextlib
 import contextvars
 import hashlib
+import inspect
 import json
 import os
 import re
@@ -1077,6 +1078,82 @@ def _absence_target_matches(query: str, task: dict) -> bool:
     return any(q and (q in h or (len(h) >= 2 and h in q)) for h in haystacks if h)
 
 
+def _absence_observed_text(value) -> str:
+    """Normalize page/URL/form evidence into one comparable token stream.
+
+    URL encodings, slug separators and punctuation all disappear: "sharp-objects", "sharp+objects" and
+    "Sharp objects" are the same observation, while their order and token boundaries are preserved.
+    """
+    text = urllib.parse.unquote_plus(str(value or ""))
+    return " ".join(re.findall(r"[^\W_]+", text.casefold()))
+
+
+def _absence_request_url(req) -> str:
+    parts = contract._raw_request_parts(req)
+    return parts[1] if parts is not None else ""
+
+
+def _absence_observation_haystacks(res: dict) -> list[str]:
+    """Places where the browser/run itself can prove which target was searched or indexed.
+
+    The task text is deliberately absent: the verifier naming the task's target is not evidence that the
+    script actually searched for it.  URLs (final, visited and navigation requests), visible form values and
+    the final page's results/title identity are the admissible evidence.
+    """
+    out = []
+    for key in ("final_url", "final_results_text", "final_primary_heading", "final_title"):
+        if str(res.get(key) or "").strip():
+            out.append(str(res.get(key)))
+    for url in res.get("visited_urls") or []:
+        if str(url or "").strip():
+            out.append(str(url))
+    inputs = res.get("final_inputs")
+    if isinstance(inputs, (list, tuple)):
+        for row in inputs:
+            if isinstance(row, (list, tuple)):
+                out.extend(str(x) for x in row if str(x or "").strip())
+            elif str(row or "").strip():
+                out.append(str(row))
+    for req in res.get("requests") or []:
+        url = _absence_request_url(req)
+        if url:
+            out.append(url)
+    return out
+
+
+def _absence_target_observed(query: str, res: dict) -> bool:
+    """Whether the claimed absence target is bound to what the run observably searched or opened."""
+    q = _absence_observed_text(query)
+    q_tokens = tuple(q.split())
+    if len(q) < 2 or not q_tokens:
+        return False
+    for haystack in _absence_observation_haystacks(res):
+        h_tokens = tuple(_absence_observed_text(haystack).split())
+        if len(q_tokens) == 1 and q_tokens[0] in h_tokens:
+            return True
+        if any(h_tokens[i:i + len(q_tokens)] == q_tokens for i in range(len(h_tokens) - len(q_tokens) + 1)):
+            return True
+    return False
+
+
+def _absence_span_has_cue(span: str) -> bool:
+    """The quoted absence evidence itself must be a recognized zero-results state."""
+    return bool(str(span or "").strip() and contract.zero_results_evidence(span, None))
+
+
+def apply_quote_then_enforce_absence(task: dict, res: dict, vj: dict, site: str,
+                                     spec: contract.StepSpec | None) -> str | None:
+    """Apply verifier field/span replacement first, then gate the FINAL coerced answer for absence.
+
+    The order matters: schema coercion and verifier replacement are part of the answer that will be accepted,
+    so a false ``found``/``exists`` or an empty record list produced by that final transformation still needs
+    current structured verified-absence evidence.
+    """
+    schema_bad = apply_quote(res, vj, schema=(spec.output_schema if spec is not None else None))
+    absence_bad = enforce_verified_absence(task, res, vj, site, spec)
+    return absence_bad or schema_bad
+
+
 def validate_verified_absence(task: dict, res: dict, vj: dict, site: str,
                               spec: contract.StepSpec | None) -> tuple[str | None, dict | None]:
     """Machine-check a verifier's structured negative/empty-result claim before it can carry an accept."""
@@ -1103,6 +1180,11 @@ def validate_verified_absence(task: dict, res: dict, vj: dict, site: str,
     want = (site or "").split(":", 1)[0].lower()
     if not host or not (host == want or host.endswith("." + want)):
         return f"{failure}: final URL host does not match the task site", None
+    if not _absence_target_observed(query, res):
+        return (f"{failure}: absence query is not bound to an observed search URL, form input, "
+                "results heading, or final page identity", None)
+    if not _absence_span_has_cue(span):
+        return f"{failure}: evidence span itself is not a recognized zero-results state", None
     if spec is not None:
         post = contract.check_postcondition(spec, res)
         if post:
@@ -1111,11 +1193,16 @@ def validate_verified_absence(task: dict, res: dict, vj: dict, site: str,
     region = str(res.get("final_results_text") or "")
     if not text.strip() and not region.strip():
         return f"{failure}: blank page", None
-    if scope == "results_region":
-        if not region.strip() or span not in region:
+    if region.strip():
+        # Once the browser isolated a results region, it is the only admissible absence region for BOTH scopes.
+        # In particular, scope="exhaustive_index" cannot jump past a captured search-results panel and quote an
+        # unrelated empty state elsewhere in the page body.
+        if span not in region:
             return f"{failure}: evidence span is not verbatim in the captured results region", None
         if not contract.zero_results_evidence(text, region):
-            return f"{failure}: results region is not an explicit zero-results state", None
+            return f"{failure}: captured results region is not an explicit zero-results state", None
+    elif scope == "results_region":
+        return f"{failure}: no results region was captured", None
     else:
         if span not in text:
             return f"{failure}: evidence span is not verbatim in the captured page text", None
@@ -3585,19 +3672,125 @@ def exact_binding_sha(entry: dict) -> str:
     return store.binding_sha(b["shape_key"], b["params"], b["code_sha"], b["map_version"], b["sig_json"])
 
 
+def _anonymous_compile_identity(site: str, auth_state: str | None) -> bool:
+    """HTTP replay is only for provably anonymous, unauthenticated reads."""
+    if auth_state not in (None, "", auth.ANON):
+        return False
+    if not site or auth.split(site)[1] != auth.ANON:
+        return False
+    return "@" not in str(site)  # user@provider sign-in state names are never anonymous
+
+
+def _url_allowed_for_compile(url, allowed_hosts) -> bool:
+    if not url or not allowed_hosts:
+        return False
+    try:
+        got = rt_impl._host_key(str(url))
+    except Exception:  # noqa: BLE001 - a malformed URL is not compile evidence
+        return False
+    for host in allowed_hosts:
+        try:
+            if got == rt_impl._host_key(auth.split(str(host))[0]):
+                return True
+        except Exception:  # noqa: BLE001
+            continue
+    return False
+
+
+def _compile_write_observed(res: dict) -> bool:
+    """DOM/network evidence that this run performed a write, including write-looking GET navigations."""
+    raw_attempts = res.get("attempts")
+    units = ([a for a in raw_attempts if isinstance(a, dict)]
+             if isinstance(raw_attempts, (list, tuple)) and raw_attempts else [res])
+    for unit in units:
+        if unit.get("write_observed"):
+            return True
+        if contract.observed_side_effects(unit):
+            return True
+    return False
+
+
+def _compile_run_is_read_only(res: dict) -> bool:
+    """Whether this run's complete request evidence contains zero non-read requests."""
+    raw_attempts = res.get("attempts")
+    units = ([a for a in raw_attempts if isinstance(a, dict)]
+             if isinstance(raw_attempts, (list, tuple)) and raw_attempts else [res])
+    for unit in units:
+        log = unit.get("requests")
+        if not isinstance(log, (list, tuple)):
+            return False  # no complete audit means the zero-write precondition cannot be established
+        for req in log:
+            parts = contract._raw_request_parts(req)
+            if parts is None or parts[0] not in contract._READ_METHODS:
+                return False
+    return True
+
+
+def _compiled_entry_hosts_allowed(entry: dict, allowed_hosts) -> bool:
+    urls = [str(url) for url in [entry.get("url"), entry.get("final_url"), *(entry.get("hops") or [])]
+            if str(url or "").strip()]
+    return bool(urls) and all(_url_allowed_for_compile(url, allowed_hosts) for url in urls)
+
+
+def _compiled_for_shape_binding(site: str, hit: dict, donor_params: dict, contract_key: str):
+    """Shape-level compiled binding lookup across the store API's two defensive call shapes."""
+    lookup = getattr(store, "compiled_for_binding", None)
+    if not callable(lookup):
+        return None
+    try:
+        return lookup(site, hit["key"], donor_params, contract_key=contract_key)
+    except TypeError:
+        try:
+            return lookup(site, hit["key"], contract_key=contract_key,
+                          code_sha=hit.get("shape_code_sha"), map_version=hit.get("shape_map_version"))
+        except TypeError:
+            return None
+
+
+def _replay_compiled_entry(cx: dict, params: dict, site: str) -> dict:
+    """Call compiled.replay with allowed-host enforcement where the installed implementation accepts it."""
+    replay = compiled.replay
+    try:
+        sig = inspect.signature(replay)
+        takes_hosts = ("allowed_hosts" in sig.parameters
+                       or any(p.kind == inspect.Parameter.VAR_KEYWORD for p in sig.parameters.values()))
+    except (TypeError, ValueError):
+        takes_hosts = False
+    if takes_hosts:
+        return replay(cx, params=params, allowed_hosts=[site])
+    return replay(cx, params=params)
+
+
 def maybe_compile(site: str, task_text: str, path: str, res: dict, wait: bool = False,
                   params: dict | None = None, code_sha: str | None = None,
-                  binding: dict | None = None, contract_key: str = "") -> None:
-    """After a browser run that passed the reuse checks: try to compile an HTTP replay, off the task's clock."""
-    if store.compiled_for(site, task_text, **({"contract_key": contract_key} if contract_key else {})) or not isinstance(res.get("answer"), str) or res.get("downloads") \
-            or res.get("evidence") or res.get("computation") or _answer_has_exact_json_provenance(res, res.get("answer")):
+                  binding: dict | None = None, contract_key: str = "",
+                  allowed_hosts: list[str] | None = None, auth_state: str | None = None,
+                  effect_class: str | None = None, write_observed: bool = False,
+                  requests_truncated: bool = False) -> None:
+    """After a verified anonymous read-only browser run: try to compile HTTP replay off the task's clock.
+
+    Compilation is fail-closed: an authenticated/unknown identity, a non-read-only contract, any write or an
+    incomplete request audit leaves the task on the browser path.  Callers pass the step contract explicitly;
+    the answer-shape checks alone are not enough evidence that compilation is safe.
+    """
+    if (effect_class != "read_only" or not _anonymous_compile_identity(site, auth_state)
+            or write_observed or requests_truncated or _compile_write_observed(res) or res.get("requests_truncated")
+            or res.get("request_audit_incomplete") or res.get("requests_lost") or not _compile_run_is_read_only(res)):
+        return
+    hosts = list(allowed_hosts or [site])
+    if hosts and not _url_allowed_for_compile(res.get("final_url"), hosts):
+        return
+    if store.compiled_for(site, task_text, **({"contract_key": contract_key} if contract_key else {})) or not isinstance(res.get("answer"), str) or res.get("downloads")             or res.get("evidence") or res.get("computation") or _answer_has_exact_json_provenance(res, res.get("answer")):
         return  # HTTP replay cannot reproduce multi-page evidence capture or deterministic recomputation
 
     def work():
         try:
             entry, why = compiled.build(_code_of(path), res.get("final_url") or "", str(res.get("answer") or ""),
-                                        requests=res.get("requests"), params=params)
-            if entry:
+                                        requests=res.get("requests"), params=params,
+                                        site=site, allowed_hosts=hosts, auth_state=auth_state,
+                                        effect_class=effect_class, write_observed=write_observed,
+                                        requests_truncated=requests_truncated, require_navigation=True)
+            if entry and (not hosts or _compiled_entry_hosts_allowed(entry, hosts)):
                 store.save_compiled(site, task_text, entry, expected_code_sha=code_sha, expected_binding=binding,
                                    **({"contract_key": contract_key} if contract_key else {}))
         except Exception:  # noqa: BLE001 - compiling is an optimisation; a failure leaves the browser path
@@ -3607,7 +3800,6 @@ def maybe_compile(site: str, task_text: str, path: str, res: dict, wait: bool = 
     COMPILE_THREADS.append(th)
     if wait:
         th.join()
-
 
 def _http_replay(task, site, m, ix, out, tick, spec: contract.StepSpec | None = None, audit=None,
                  attempt_stop=None):
@@ -3646,6 +3838,8 @@ def _http_replay(task, site, m, ix, out, tick, spec: contract.StepSpec | None = 
            or reuse_check(res, site, m, ix, exact=True, fixed=True, spec=spec))
     if why is None and (out.get("requests_truncated") or res.get("requests_truncated")):
         why = contract.REQUEST_AUDIT_TRUNCATED  # an incomplete audit is never credited or accepted
+    if why is None and absence_candidate(res, spec):
+        why = "verified absence required: compiled HTTP replay cannot verify absence"
     if why:
         out["errors"].append(f"http replay refused: {why}")
         return None
@@ -3812,11 +4006,8 @@ def patch_repair(task: dict, site: str, m: dict | None, entry: dict, params: dic
         if attempt_stop is not None and attempt_stop(res2):
             errs.append("refusing redispatch after unsafe/incomplete patched-attempt audit")
         return None
-    absence_bad = enforce_verified_absence(task, res2, vj, site, spec)
-    if absence_bad:
-        vj = {**vj, "verdict": "fail", "reason": absence_bad}
-    schema_bad = None if absence_bad else apply_quote(res2, vj, schema=(spec.output_schema if spec is not None else None))
-    bad = absence_bad or schema_bad or verified_sig_check(entry, res2["answer"], exact=shared)
+    bad = (apply_quote_then_enforce_absence(task, res2, vj, site, spec)
+           or verified_sig_check(entry, res2["answer"], exact=shared))
     if bad is not None:
         errs.append(f"patched run: {bad}")
         if attempt_stop is not None and attempt_stop(res2):
@@ -4254,6 +4445,14 @@ def _solve_script(task: dict, model: str, max_writes: int, verify_model: str | N
         if msg not in out["errors"]:
             out["errors"].append(msg)
 
+    def compile_after_browser_run(path, res, params, code_sha, binding):
+        maybe_compile(site, task["task"], path, res, params=params or {}, code_sha=code_sha, binding=binding,
+                      contract_key=exact_contract_key, allowed_hosts=[site], auth_state=spec.auth_state,
+                      effect_class=spec.effect_class,
+                      write_observed=bool(out.get("write_observed") or res.get("write_observed")),
+                      requests_truncated=bool(out.get("requests_truncated") or res.get("requests_truncated")
+                                              or res.get("request_audit_incomplete") or res.get("requests_lost")))
+
     def accept(res, how, entry=None, params=None, finalize=True, index=True, raw_answer=_RAW_UNSET):
         gate_why = audit_refusal()
         if gate_why:
@@ -4309,9 +4508,8 @@ def _solve_script(task: dict, model: str, max_writes: int, verify_model: str | N
                 elif indexed and HTTP_ON() and entry.get("path"):
                     compile_entry = {**entry, "answer_sig": accepted_sig, "task_answer_sig": accepted_sig,
                                      "params": params or {}, "task_map_version": entry.get("shape_map_version")}
-                    maybe_compile(site, task["task"], entry["path"], res, params=params or {},
-                                  code_sha=entry.get("shape_code_sha"), binding=compile_binding(compile_entry),
-                                  contract_key=exact_contract_key)
+                    compile_after_browser_run(entry["path"], res, params or {}, entry.get("shape_code_sha"),
+                                              compile_binding(compile_entry))
         tick("store", t)
         return done() if finalize else out
 
@@ -4344,6 +4542,56 @@ def _solve_script(task: dict, model: str, max_writes: int, verify_model: str | N
             return accept(res2, "patched")
         patched_entry = {**entry, "shape_code_sha": _file_sha(path)}
         return accept(res2, "patched", patched_entry, {**entry.get("fixed", {}), **params})
+
+    def try_shape_http(hit, params):
+        """Verified shape reuse over a shape-level compiled HTTP binding.
+
+        Returns ("accept"/"stop", out), ("canary", metadata) when the browser must check this use, or
+        ("miss", None) for the ordinary browser path.  The HTTP result receives the same target-identity,
+        grounding/reuse, verifier and final-absence checks as the browser shape run.
+        """
+        step_contract = hit.get("step_contract") or {}
+        if (not HTTP_ON() or stateful_step or spec.effect_class != "read_only"
+                or step_contract.get("effect_class") != "read_only"
+                or not _anonymous_compile_identity(site, spec.auth_state)):
+            return "miss", None
+        donor_params = {**(hit.get("slots") or {}), **(hit.get("fixed") or {})}
+        cx = _compiled_for_shape_binding(site, hit, donor_params, exact_contract_key)
+        if not cx or not _compiled_entry_hosts_allowed(cx, [site]):
+            return "miss", None
+        t = time.perf_counter()
+        hres = _replay_compiled_entry(cx, params, site)
+        tick("http", t)
+        note_request_audit(hres)
+        hres["answer"] = clean_answer(hres.get("answer"))
+        if stop_for_attempt_audit(hres):
+            out["errors"].append("shape http replay refused: unsafe/incomplete attempt audit; refusing browser redispatch")
+            return "stop", done()
+        identity_why = (forced_params_refusal(hres, hit, params, forced_params, start_url=start)
+                        if shape_id and forced_params is not None else
+                        shape_target_refusal(task["task"], hres, hit, params, start_url=start))
+        why = (hres.get("error") or identity_why
+               or reuse_check(hres, site, m, hit, exact=False, verifier_next=True, fixed=True, spec=spec))
+        if why is None:
+            vj = _verify(task, hres, verify_model or model, spend, out, "shape http")
+            bad = None
+            if vj.get("verdict") == "pass":
+                bad = (apply_quote_then_enforce_absence(task, hres, vj, site, spec)
+                       or verified_sig_check(hit, hres["answer"], exact=False))
+            if vj.get("verdict") == "pass" and bad is None:
+                if (int(cx.get("uses") or 0) + 1) % compiled.CANARY_EVERY == 0:
+                    out["canary"], out["canary_answer"] = False, hres["answer"]
+                    return "canary", {"answer": hres["answer"], "binding_params": donor_params}
+                gate_why = audit_refusal()
+                if gate_why:
+                    refuse_unaudited(gate_why)
+                    return "stop", done()
+                store.compiled_binding_used(site, hit["key"], donor_params,
+                                            **({"contract_key": exact_contract_key} if exact_contract_key else {}))
+                return "accept", accept(hres, "shape_http", hit, params)
+            why = bad or f"verifier: {vj.get('reason', 'fail')}. Next: {vj.get('next', '')}"
+        out["errors"].append(f"shape http replay refused: {why}")
+        return "miss", None
 
     def try_intent(scope: str, shapes: list[dict] | None = None):
         """Fix 2: intent lookup with no match call. scope "site": a reworded task on this site; "host":
@@ -4402,9 +4650,8 @@ def _solve_script(task: dict, model: str, max_writes: int, verify_model: str | N
             vj = _verify(task, res, verify_model or model, spend, out, f"intent {mode}")
             bad = None
             if vj.get("verdict") == "pass":
-                absence_bad = enforce_verified_absence(task, res, vj, site, spec)
-                bad = absence_bad or apply_quote(res, vj, schema=(spec.output_schema if spec is not None else None)) or verified_sig_check(
-                    entry, res["answer"], exact=(mode == "host"))
+                bad = (apply_quote_then_enforce_absence(task, res, vj, site, spec)
+                       or verified_sig_check(entry, res["answer"], exact=(mode == "host")))
             if vj.get("verdict") == "pass" and bad is None:
                 gate_why = audit_refusal()
                 if gate_why:
@@ -4538,21 +4785,21 @@ def _solve_script(task: dict, model: str, max_writes: int, verify_model: str | N
             identity_why = (forced_params_refusal(res, ix, ix.get("params") or {}, forced_params, start_url=start)
                             if shape_id and forced_params is not None else
                             shape_target_refusal(task["task"], res, ix, ix.get("params") or {}, start_url=start))
+            verify_this_run = bool(always_verify) or absence_candidate(res, spec)
             why = (identity_why
-                   or reuse_check(res, site, m, ix, exact=True, verifier_next=bool(always_verify), spec=spec))
-            if why is None and always_verify:
+                   or reuse_check(res, site, m, ix, exact=True, verifier_next=verify_this_run, spec=spec))
+            if why is None and verify_this_run:
                 vj = _verify(task, res, verify_model or model, spend, out, "exact")
                 why = None if vj.get("verdict") == "pass" else f"verifier: {vj.get('reason', 'fail')}"
                 if why is None:
-                    why = enforce_verified_absence(task, res, vj, site, spec)
-                if why is None:
                     # As on a first write and a shape reuse: the verifier's verbatim quote is the answer. Without
                     # this an exact repeat returned the script's raw '1.8-metre' where the verified run gave '1.8m'.
-                    schema_bad = apply_quote(res, vj, schema=(spec.output_schema if spec is not None else None))
-                    if schema_bad is not None:
-                        why = schema_bad
+                    # Quote replacement and schema coercion happen before the FINAL answer's absence gate.
+                    why = apply_quote_then_enforce_absence(task, res, vj, site, spec)
                 if why is None:
                     why = verified_sig_check(ix, res["answer"], exact=True)
+            if why is None and absence_candidate(res, spec) and not verify_this_run:
+                why = "verified absence required: exact replay did not run a current verifier"
             if why is None:
                 gate_why = audit_refusal()
                 if gate_why:
@@ -4564,8 +4811,8 @@ def _solve_script(task: dict, model: str, max_writes: int, verify_model: str | N
                                         **exact_contract_kwargs)
                     out["canary"] = agree
                 elif HTTP_ON() and not always_verify and not stateful_step:
-                    maybe_compile(site, task["task"], ix["path"], res, params=ix["params"],
-                                  code_sha=ix.get("shape_code_sha"), binding=compile_binding(ix), contract_key=exact_contract_key)
+                    compile_after_browser_run(ix["path"], res, ix["params"], ix.get("shape_code_sha"),
+                                              compile_binding(ix))
                 return accept(res, "exact", ix, ix["params"], index=False)
             store.shape_used(site, ix["key"], False)
             out["errors"].append(f"exact replay refused: {why}")
@@ -4588,6 +4835,13 @@ def _solve_script(task: dict, model: str, max_writes: int, verify_model: str | N
                 if external_stop(res, "legacy replay"):
                     return done()
                 why = grounding(res, site, spec=spec)
+                if why is None and absence_candidate(res, spec):
+                    # A legacy exact hit otherwise runs with no verifier at all.  Negative/empty answers are the
+                    # exception: only current structured absence evidence from THIS replay may carry them.
+                    vj = _verify(task, res, verify_model or model, spend, out, "legacy")
+                    why = None if vj.get("verdict") == "pass" else f"verifier: {vj.get('reason', 'fail')}"
+                    if why is None:
+                        why = apply_quote_then_enforce_absence(task, res, vj, site, spec)
                 if why is None:
                     gate_why = audit_refusal()
                     if gate_why:
@@ -4660,6 +4914,10 @@ def _solve_script(task: dict, model: str, max_writes: int, verify_model: str | N
             out["match"] = {"key": hit and hit["key"], "params": params, "reason": why, "by": by}
             if hit:
                 params = {**hit.get("fixed", {}), **params}
+                shape_http = try_shape_http(hit, params)
+                if shape_http[0] in ("accept", "stop"):
+                    return shape_http[1]
+                shape_http_canary = shape_http[1] if shape_http[0] == "canary" else None
                 use = None
                 if spec_run:
                     same = spec_run[0] == hit["key"] and _norm_params(spec_run[1]) == _norm_params(params)
@@ -4679,10 +4937,15 @@ def _solve_script(task: dict, model: str, max_writes: int, verify_model: str | N
                     vj = _verify(task, res, verify_model or model, spend, out, "shape")
                     bad = None
                     if vj.get("verdict") == "pass":
-                        absence_bad = enforce_verified_absence(task, res, vj, site, spec)
-                        bad = absence_bad or apply_quote(res, vj, schema=(spec.output_schema if spec is not None else None)) or verified_sig_check(
-                            hit, res["answer"], exact=False)
+                        bad = (apply_quote_then_enforce_absence(task, res, vj, site, spec)
+                               or verified_sig_check(hit, res["answer"], exact=False))
                     if vj.get("verdict") == "pass" and bad is None:
+                        if shape_http_canary is not None:
+                            agree = compiled.same_answer(shape_http_canary["answer"], res["answer"])
+                            store.compiled_binding_used(site, hit["key"], shape_http_canary["binding_params"], agree,
+                                                        **({"contract_key": exact_contract_key} if exact_contract_key else {}))
+                            out["canary"] = agree
+                            out.pop("canary_answer", None)
                         if spec_write is not None:
                             out["spec"]["write_used"] = False
                             _charge_late(spec_write, out, spend)
@@ -4767,8 +5030,7 @@ def _solve_script(task: dict, model: str, max_writes: int, verify_model: str | N
             if vj.get("verdict") == "pass":
                 # The verifier's quote is the answer when it is verbatim on the page (tighter than what the script
                 # returned); otherwise keep the script's grounded answer.
-                absence_bad = enforce_verified_absence(task, res, vj, site, spec)
-                schema_bad = absence_bad or apply_quote(res, vj, schema=(spec.output_schema if spec is not None else None))
+                schema_bad = apply_quote_then_enforce_absence(task, res, vj, site, spec)
                 if schema_bad is not None:
                     vj = {**vj, "verdict": "fail", "reason": schema_bad}
                 if vj.get("verdict") == "pass":
@@ -4906,10 +5168,6 @@ def _solve_script(task: dict, model: str, max_writes: int, verify_model: str | N
                                                     for text, href in candidate["final_links"]]}
                         vj = _verify(task, evidence, verify_model or model, spend, out, "look fallback")
                         if vj.get("verdict") == "pass":
-                            absence_bad = enforce_verified_absence(task, candidate, vj, site, spec)
-                            if absence_bad:
-                                vj = {**vj, "verdict": "fail", "reason": absence_bad}
-                        if vj.get("verdict") == "pass":
                             span = vj.get("answer_span")
                             refined = None
                             schema_bad = None
@@ -4920,7 +5178,8 @@ def _solve_script(task: dict, model: str, max_writes: int, verify_model: str | N
                                 refined = {**candidate, "answer": span.strip()}
                             if refined is not None and schema_bad is None and check_fallback(refined) is None:
                                 candidate = refined
-                            if locals().get("schema_bad") is None:
+                            absence_bad = enforce_verified_absence(task, candidate, vj, site, spec)
+                            if locals().get("schema_bad") is None and absence_bad is None:
                                 gate_why = audit_refusal()
                                 if gate_why:
                                     refuse_unaudited(gate_why)
@@ -4931,6 +5190,9 @@ def _solve_script(task: dict, model: str, max_writes: int, verify_model: str | N
                                     rung, outcome = 3, "fallback_answer"
                         else:
                             why = f"verifier: {vj.get('reason', 'fail')}"
+                        if vj.get("verdict") == "pass" and why is None and (
+                                locals().get("schema_bad") is not None or locals().get("absence_bad") is not None):
+                            why = locals().get("absence_bad") or locals().get("schema_bad")
                     if why is not None:
                         out["errors"].append(f"look fallback: {why}")
             if nav.error:

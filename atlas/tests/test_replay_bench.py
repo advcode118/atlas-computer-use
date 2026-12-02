@@ -102,11 +102,12 @@ def test_arms_isolate_paths_and_compile_writes(bench, monkeypatch):
     def execute(path, **kwargs):
         assert path.is_relative_to(store.SCRIPT_CACHE)
         precompiled.append((store.DB.stem, os.environ["ATLAS_HTTP"], os.environ["ATLAS_HTTP_WIDE"]))
-        return {"answer": "fixture"}
+        return {"answer": "fixture", "final_url": bench.task["start_url"],
+                "requests": [["GET", bench.task["start_url"], True, False]]}
 
     def build(*args, wide=None, **kwargs):
         wide = os.environ["ATLAS_HTTP_WIDE"] == "1" if wide is None else wide
-        return {"wide": wide}, "ok"
+        return {"wide": wide, "url": bench.task["start_url"]}, "ok"
 
     class PendingCompile:
         def join(self):

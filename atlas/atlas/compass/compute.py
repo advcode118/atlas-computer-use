@@ -19,6 +19,7 @@ class ComputeError(ValueError):
 
 
 _MAX_ITEMS = 2000
+MAX_TOTAL_CELLS = 10_000
 _MAX_TEXT = 10000
 _MAX_INT_BITS = 4096
 _MAX_ABS_EXPONENT = 12
@@ -332,6 +333,8 @@ def _zip_values(*lists: Any) -> list[list[Any]]:
             width = len(seq)
         else:
             width = min(width, len(seq))
+    if len(sequences) * width > MAX_TOTAL_CELLS:
+        raise ComputeError("zip output exceeds total cell safety limit")
     out = []
     for row_index in range(width):
         row = []
@@ -345,6 +348,8 @@ def _enumerate_values(values: Any, start: Any = 0) -> list[list[Any]]:
     seq = _bounded_sequence(values, "enumerate")
     if not _plain_int(start):
         raise ComputeError("enumerate start must be an integer")
+    if len(seq) * 2 > MAX_TOTAL_CELLS:
+        raise ComputeError("enumerate output exceeds total cell safety limit")
     out = []
     index = start
     for value in seq:

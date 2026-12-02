@@ -37,7 +37,7 @@ _SECRET_KEY_RE = re.compile(
     re.I,
 )
 _SECRET_VALUE_RE = re.compile(
-    r"(?:bearer\s+[A-Za-z0-9._~+/=-]{12,}|sk-[A-Za-z0-9_-]{12,}|-----BEGIN [A-Z ]*PRIVATE KEY-----|"
+    r"(?:\bbearer\s+[A-Za-z0-9._~+/=-]+|\bsk-[A-Za-z0-9_-]+|-----BEGIN [A-Z ]*PRIVATE KEY-----|"
     r"ghp_[A-Za-z0-9_]{20,}|github_pat_[A-Za-z0-9_]{20,}|xox[baprs]-[A-Za-z0-9-]{10,}|"
     r"AKIA[0-9A-Z]{16}|eyJ[A-Za-z0-9_-]{10,}\.[A-Za-z0-9_-]{10,}\.[A-Za-z0-9_-]{10,})",
     re.I,
@@ -132,7 +132,8 @@ _SENSITIVE_QUERY_NAMES = {
     "token", "key", "apikey", "secret", "password", "passwd", "auth", "signature", "sig",
     "session", "accesstoken", "authorization", "cookie", "credential", "sessionid",
 }
-_QUERY_PAIR_RE = re.compile(r"([?&])([A-Za-z0-9_.\-]+)=([^&#\s]*)")
+_QUERY_PAIR_RE = re.compile(r"(^|[\s?&;,])([A-Za-z0-9_.\-]+)=([^\s&#]+)")
+_URL_USERINFO_RE = re.compile(r"\b([A-Za-z][A-Za-z0-9+.-]{1,31}://)([^\s/@]+)@")
 
 
 def _sensitive_name(name: Any) -> bool:
@@ -152,11 +153,26 @@ def _scrub_url_query_params(text: str) -> str:
     return _QUERY_PAIR_RE.sub(repl, text)
 
 
+def _redact_secret_text(text: str) -> str:
+    """Redact credentials and secret-shaped assignments embedded in otherwise unstructured text."""
+    redacted = _URL_USERINFO_RE.sub(r"\1[redacted]@", text)
+    return _scrub_url_query_params(redacted)
+
+
+def _safe_error_text(value: Any, *, max_chars: int | None = None) -> str:
+    text = str(value)
+    if _SECRET_VALUE_RE.search(text):
+        redacted = "[redacted]"
+    else:
+        redacted = _redact_secret_text(text)
+    return redacted if max_chars is None else redacted[:max_chars]
+
+
 def _safe_mapping_key(key: Any) -> str:
     text = str(key)
     if _SECRET_VALUE_RE.search(text):
         return "[redacted_key]"
-    return _scrub_url_query_params(text)[:256]
+    return _redact_secret_text(text)[:256]
 
 
 def _json_safe(value: Any, *, key: str = "", depth: int = 0, exact: bool = False) -> Any:
@@ -177,7 +193,7 @@ def _json_safe(value: Any, *, key: str = "", depth: int = 0, exact: bool = False
     if isinstance(value, str):
         if _SECRET_VALUE_RE.search(value):
             return "[redacted]"
-        value = _scrub_url_query_params(value)
+        value = _redact_secret_text(value)
         return value if exact or len(value) <= 1200 else value[:1200] + f"…<{len(value) - 1200} chars>"
     if depth >= (64 if exact else 8):
         return "…"
@@ -203,6 +219,9 @@ def _json_safe(value: Any, *, key: str = "", depth: int = 0, exact: bool = False
         return value
     except (TypeError, ValueError):
         fallback = repr(value)
+        if _SECRET_VALUE_RE.search(fallback):
+            return "[redacted]"
+        fallback = _redact_secret_text(fallback)
         return fallback if exact else fallback[:1200]
 
 
@@ -248,10 +267,12 @@ def _callable_actions_projection(reports: list[Any]) -> tuple[list[dict[str, Any
         signatures = report.get("action_signatures")
         if not isinstance(signatures, list):
             continue
-        total += len(signatures)
-        for signature in signatures:
-            if not isinstance(signature, dict):
-                continue
+        callable_signatures = [
+            signature for signature in signatures
+            if isinstance(signature, dict) and signature.get("verified") is True and signature.get("callable") is True
+        ]
+        total += len(callable_signatures)
+        for signature in callable_signatures:
             card = _callable_action_card(host, signature)
             if card is not None and len(cards) < MAX_CALLABLE_ACTION_CARDS:
                 cards.append(card)
@@ -261,6 +282,7 @@ def _callable_actions_projection(reports: list[Any]) -> tuple[list[dict[str, Any
 def _install_callable_actions_projection(untrusted: dict[str, Any], reports: list[Any]) -> None:
     cards, total = _callable_actions_projection(reports)
     untrusted["callable_actions"] = cards
+    untrusted["callable_action_count"] = total
     untrusted["callable_actions_total"] = total
     if total > len(cards):
         untrusted["callable_actions_truncated"] = True
@@ -390,16 +412,17 @@ class CompassSessionManager:
 
     @staticmethod
     def _error(code: str, message: str, **extra: Any) -> dict[str, Any]:
+        safe_message = _safe_error_text(message)
         payload = {
             "ok": False,
             "terminal": True,
             "status": code,
-            "error": message,
+            "error": safe_message,
             "error_code": code,
             "result": None,
             "result_trust": "untrusted_page_derived",
-            "untrusted_data": {"data_trust": "untrusted_page_derived", "raw_error": message},
-            "untrusted_observation": {"data_trust": "untrusted_page_derived", "raw_error": message},
+            "untrusted_data": {"data_trust": "untrusted_page_derived", "raw_error": safe_message},
+            "untrusted_observation": {"data_trust": "untrusted_page_derived", "raw_error": safe_message},
         }
         payload.update(extra)
         return _bounded_payload(payload)
@@ -533,6 +556,8 @@ class CompassSessionManager:
             extra = dict(extra)
             if "site_inventory" in extra:
                 untrusted["site_inventory"] = extra.pop("site_inventory")
+            if "site_inventory_deadline_exceeded" in extra:
+                untrusted["site_inventory_deadline_exceeded"] = bool(extra.pop("site_inventory_deadline_exceeded"))
             shaped.update(extra)
         if shaped.get("error") in (None, "") and isinstance(shaped.get("action"), dict):
             action_error = shaped["action"].get("error")
@@ -597,13 +622,18 @@ class CompassSessionManager:
             if isinstance(granted_hosts, str) or not isinstance(granted_hosts, (list, tuple)):
                 return None, [], "granted_hosts must be a list of host strings or null"
             try:
-                requested = [canonical_site(str(host)) for host in granted_hosts]
+                requested = []
+                for host in granted_hosts:
+                    canonical = canonical_site(str(host))
+                    if canonical not in requested:
+                        requested.append(canonical)
             except (TypeError, ValueError) as e:
                 return None, [], f"invalid granted host: {e}"
         else:
             requested = None
         if self.policy.allowed_hosts is None:
-            return requested, [], None
+            effective_requested = requested[:MAX_GOAL_HOSTS] if requested is not None else None
+            return effective_requested, [], None
         if requested is None:
             # Preserve Compass's least-privilege meaning: no explicit caller write grant. The
             # server cap is still enforced as an outer runtime envelope for every action.
@@ -616,7 +646,7 @@ class CompassSessionManager:
                     effective.append(host)
             else:
                 dropped.append(host)
-        return effective, dropped, None
+        return effective[:MAX_GOAL_HOSTS], dropped, None
 
     def _normalize_auth_states(self, granted_auth_states: Any) -> tuple[list[str] | None, str | None]:
         if granted_auth_states is None:
@@ -724,7 +754,7 @@ class CompassSessionManager:
         try:
             engine = self._engine_factory(self.policy.leaf_model)
         except Exception as e:  # noqa: BLE001 - construction is local but may validate dependencies
-            return self._error("server_error", f"could not construct Compass engine: {type(e).__name__}: {str(e)[:200]}")
+            return self._error("server_error", f"could not construct Compass engine: {type(e).__name__}: {_safe_error_text(e, max_chars=200)}")
 
         self._prune(for_capacity=True)
         with self._lock:
@@ -771,20 +801,31 @@ class CompassSessionManager:
                 with self._lock:
                     if self._sessions.get(session_id) is sess:
                         self._sessions.pop(session_id, None)
-            return self._error("start_failed", f"interactive session start failed: {type(e).__name__}: {str(e)[:200]}")
+            return self._error("start_failed", f"interactive session start failed: {type(e).__name__}: {_safe_error_text(e, max_chars=200)}")
 
         inventory: dict[str, Any] = {}
-        inventory_hosts = sorted(goal_hosts(goal))
+        inventory_hosts = sorted(goal_hosts(goal))[:MAX_GOAL_HOSTS]
         if not inventory_hosts and effective_hosts:
             # A goal often names a site indirectly.  Caller-granted hosts have already been
             # intersected with the server allowlist, so they are safe local inventory candidates.
-            inventory_hosts = sorted(effective_hosts)
+            inventory_hosts = sorted(effective_hosts)[:MAX_GOAL_HOSTS]
+        raw_deadline = getattr(engine, "_deadline", None)
+        if isinstance(raw_deadline, (int, float)) and not isinstance(raw_deadline, bool) and math.isfinite(float(raw_deadline)):
+            session_deadline = float(raw_deadline)
+        else:
+            session_deadline = time.monotonic() + wall
+        inventory_deadline_exceeded = False
         for host in ([] if payload.get("terminal") else inventory_hosts):
+            if time.monotonic() >= session_deadline:
+                inventory_deadline_exceeded = True
+                break
             try:
                 inventory[host] = engine.registry.inspect_site(host, refresh=True).to_dict()
             except Exception as e:  # noqa: BLE001 - inventory is diagnostic, never execution evidence
                 inventory[host] = {"host": host, "mapped": False, "error": f"inspection failed: {type(e).__name__}"}
         extra: dict[str, Any] = {"site_inventory": inventory}
+        if inventory_deadline_exceeded:
+            extra["site_inventory_deadline_exceeded"] = True
         if not payload.get("terminal"):
             extra["hint"] = ACTIVE_SESSION_ACTION_HINT
         return self._shape_payload(payload, sess, extra=extra)
@@ -823,7 +864,7 @@ class CompassSessionManager:
                     pass
             return self._error(
                 "session_error",
-                f"interactive action failed closed: {type(e).__name__}: {str(e)[:200]}",
+                f"interactive action failed closed: {type(e).__name__}: {_safe_error_text(e, max_chars=200)}",
                 session_id=sess.session_id,
             )
         return self._shape_payload(payload, sess)
@@ -848,7 +889,7 @@ class CompassSessionManager:
                     pass
             return self._error(
                 "session_error",
-                f"interactive status failed closed: {type(e).__name__}: {str(e)[:200]}",
+                f"interactive status failed closed: {type(e).__name__}: {_safe_error_text(e, max_chars=200)}",
                 session_id=sess.session_id,
             )
         return self._shape_payload(payload, sess)
@@ -862,7 +903,7 @@ class CompassSessionManager:
         except Exception as e:  # noqa: BLE001 - close must report failure rather than claim release
             return self._error(
                 "close_failed",
-                f"interactive session close failed: {type(e).__name__}: {str(e)[:200]}",
+                f"interactive session close failed: {type(e).__name__}: {_safe_error_text(e, max_chars=200)}",
                 session_id=sess.session_id,
             )
         return self._shape_payload(payload, sess)

@@ -11,22 +11,46 @@ import re
 import threading
 import time
 
-CHALLENGE = re.compile(r"(?i)just a moment|robot challenge|attention required|access denied|are you a robot|"
-                       r"checking your browser|verify you are human|captcha|ddos protection|request blocked")
+CANONICAL_CHALLENGE_TITLE = re.compile(
+    r"(?i)^\s*(?:just a moment\.{0,3}|attention required!?|verify you are human|access denied|"
+    r"are you a robot|checking your browser|robot challenge|request blocked)")
+TECHNICAL_CHALLENGE = re.compile(r"(?i)cf-challenge|challenges\.cloudflare\.com|g-recaptcha|h-captcha|turnstile")
+TECHNICAL_CHALLENGE_MARKUP = re.compile(
+    r"(?is)<[^>]*(?:cf-challenge|challenges\.cloudflare\.com|g-recaptcha|h-captcha|cf-turnstile|turnstile)[^>]*>")
+CHALLENGE_CORROBORATION = re.compile(
+    r"(?i)captcha|cloudflare|ddos protection|checking your browser|verify you are human|are you a robot|"
+    r"robot challenge|request blocked|cf-challenge|challenges\.cloudflare\.com|g-recaptcha|h-captcha|turnstile")
 _CACHE: dict[str, tuple[float, dict]] = {}
 _LOCK = threading.Lock()
 TTL_S = 120.0
 BODY_LIMIT = 20000
+INTERSTITIAL_LIMIT = 6000
+
+
+def _snippet(text: str, m) -> str:
+    start = max(0, m.start() - 35)
+    return " ".join(text[start:m.end() + 35].split())[:140]
 
 
 def _challenge_evidence(title: str = "", body: str = "") -> str:
-    """The bounded title/body marker that made this look like a challenge, or empty."""
-    for text in (title or "", (body or "")[:BODY_LIMIT]):
-        m = CHALLENGE.search(text)
-        if m:
-            start = max(0, m.start() - 35)
-            return " ".join(text[start:m.end() + 35].split())[:140]
-    return ""
+    """The corroborating interstitial evidence, never a lone prose mention in an ordinary page."""
+    bounded = (body or "")[:BODY_LIMIT]
+    if CANONICAL_CHALLENGE_TITLE.search(title or ""):
+        return " ".join((title or "").split())[:140]
+    m = TECHNICAL_CHALLENGE.search(bounded) or CHALLENGE_CORROBORATION.search(bounded)
+    return _snippet(bounded, m) if m else ""
+
+
+def _bot_challenge(status: int, title: str, body: str) -> bool:
+    """Conservative challenge detection: a canonical interstitial title corroborated by a non-200 status or
+    challenge markup/text, or technical challenge markup on a short/blocked response. Prose about CAPTCHA or
+    Cloudflare on a normal 200 help/article page is not a challenge."""
+    bounded = (body or "")[:BODY_LIMIT]
+    non_200 = status != 200
+    short_interstitial = len(bounded) <= INTERSTITIAL_LIMIT
+    if CANONICAL_CHALLENGE_TITLE.search(title or "") and (non_200 or CHALLENGE_CORROBORATION.search(bounded)):
+        return True
+    return bool(TECHNICAL_CHALLENGE_MARKUP.search(bounded) and (non_200 or short_interstitial))
 
 
 def verdict(status: int | None, title: str = "", error: str = "", body: str = "") -> str:
@@ -35,7 +59,7 @@ def verdict(status: int | None, title: str = "", error: str = "", body: str = ""
         return "unreachable" if error else "ok"
     if status >= 500:
         return "site_down"
-    if CHALLENGE.search(title or "") or CHALLENGE.search((body or "")[:BODY_LIMIT]):
+    if _bot_challenge(status, title or "", body or ""):
         return "bot_challenge"
     if status in (401, 403, 429):
         return "refused"  # may only refuse plain clients (a browser can still get in): not counted as external

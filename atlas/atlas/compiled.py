@@ -35,10 +35,13 @@ from __future__ import annotations
 
 import ast
 import contextvars
+import ipaddress
 import json
 import os
 import re
+import socket
 import time
+import unicodedata
 import urllib.parse
 from html.parser import HTMLParser
 
@@ -56,6 +59,8 @@ CANARY_EVERY = 10
 TYPE_CALLS = {"fill", "type", "press_sequentially", "insert_text", "search_form"}  # calls that send typed text
 SEARCH_CALLS = TYPE_CALLS | {"press", "select_option"}  # the only actions a GET search may use
 READ_METHODS = {"GET", "HEAD", "OPTIONS"}
+REDIRECT_STATUSES = {301, 302, 303, 307, 308}
+MAX_REDIRECT_HOPS = 5
 CONTEXT_K = (12, 24, 48, 72)  # literal context tried on each side of the answer, shortest first
 
 
@@ -294,12 +299,25 @@ def links_to(root: Node, base: str, target: str) -> bool:
 
 
 def write_refusal(requests, final_url: str) -> str | None:
-    """A non-GET request that sends a slot value (anywhere) or goes to the answer's host is a possible write.
-    Background beacons to other hosts that carry no slot value are not. Rows without the flag count as writes."""
-    host = urllib.parse.urlsplit(final_url).netloc.lower()
-    for m, u, nav, *sent in requests or []:
-        if m not in READ_METHODS and (not sent or sent[0] or urllib.parse.urlsplit(u).netloc.lower() == host):
-            return f"run sent a {m} request to {urllib.parse.urlsplit(u).netloc}"
+    """Any non-read HTTP request in the browser run makes static HTTP compilation ineligible.
+
+    The compact run log is [method, url, main-frame nav, sends-slot]; dict rows are the richer
+    equivalent. Unlike the older heuristic, even a third-party beacon is enough: compilation is a
+    zero-write proof, not a write-classification judgement.
+    """
+    del final_url  # host heuristics are intentionally no longer part of the zero-write proof
+    for row in requests or []:
+        if isinstance(row, dict):
+            method = str(row.get("method") or "").upper()
+            url = str(row.get("url") or "")
+        else:
+            try:
+                method, url = str(row[0]).upper(), str(row[1])
+            except (TypeError, IndexError):
+                return "run request log is malformed"
+        if method not in READ_METHODS:
+            host = urllib.parse.urlsplit(url).netloc or url
+            return f"run sent a {method} request to {host}"
     return None
 
 
@@ -336,55 +354,148 @@ def _value_as_form(value: str, form: str, component: str) -> str:
     return urllib.parse.quote(value, safe="") if re.search(r"[\s/?#%]", value) else value
 
 
+def _path_units(path: str) -> list[dict]:
+    """Raw path segments with their exact positions; decoding uses unquote, never unquote_plus."""
+    units = []
+    pos = 0
+    for index, raw in enumerate((path or "").split("/")):
+        start, end = pos, pos + len(raw)
+        units.append({"index": index, "raw": raw, "decoded": urllib.parse.unquote(raw),
+                      "start": start, "end": end})
+        pos = end + 1
+    return units
+
+
+def _query_units(query: str) -> list[dict]:
+    """Complete query parameter values in order, decoded with parse_qsl semantics.
+
+    Raw scanning only preserves positions and exact keys; the decoded key/value pair itself comes
+    from parse_qsl whenever possible. Empty ``&`` separators carry no pair and consume no value.
+    """
+    logical = iter(urllib.parse.parse_qsl(query or "", keep_blank_values=True))
+    units = []
+    pos = 0
+    for pair_index, pair in enumerate((query or "").split("&") if query else []):
+        start = pos
+        pos += len(pair) + 1
+        if pair == "":
+            continue
+        eq = pair.find("=")
+        raw_key = pair[:eq] if eq >= 0 else pair
+        raw_value = pair[eq + 1:] if eq >= 0 else ""
+        try:
+            key, value = next(logical)
+        except StopIteration:
+            key, value = urllib.parse.unquote_plus(raw_key), urllib.parse.unquote_plus(raw_value)
+        value_start = start + eq + 1 if eq >= 0 else start + len(pair)
+        units.append({"pair_index": pair_index, "key": key, "raw_key": raw_key, "value": value,
+                      "raw_value": raw_value, "raw_pair": pair, "has_equals": eq >= 0,
+                      "start": value_start, "end": start + len(pair)})
+    return units
+
+
+def _parsed_url_units(url: str):
+    parts = urllib.parse.urlsplit(str(url))
+    return parts, {"path": _path_units(parts.path or ""), "query": _query_units(parts.query or "")}
+
+
+def _match_unit_form(donor: str, raw: str, decoded: str, component: str) -> str | None:
+    """The donor spelling represented by one complete decoded path segment/query value, if any."""
+    donor = str(donor)
+    if not donor:
+        return None
+    if decoded == donor:
+        if raw == donor:
+            return "raw"
+        if component == "query" and "+" in raw:
+            return "quote_plus"
+        return "quote"
+    for form, spelling in _url_form_pairs(donor):
+        if form in {"raw", "quote", "quote_plus"}:
+            continue  # decoded==donor above is the only safe raw/encoded identity
+        if decoded == spelling or raw == spelling:
+            return form
+    return None
+
+
+def _unit_raw_and_decoded(unit: dict, component: str) -> tuple[str, str]:
+    if component == "path":
+        return str(unit.get("raw") or ""), str(unit.get("decoded") or "")
+    return str(unit.get("raw_value") or ""), str(unit.get("value") or "")
+
+
+def _unit_key(unit: dict, component: str):
+    return unit.get("index") if component == "path" else unit.get("pair_index")
+
+
+def _loc_for_unit(component: str, unit: dict, form: str) -> dict:
+    loc = {"component": component, "start": unit["start"], "end": unit["end"], "form": form}
+    if component == "path":
+        loc["index"] = unit["index"]
+    else:
+        loc.update({"key": unit.get("key") or "", "pair_index": unit["pair_index"]})
+    return loc
+
+
 def derive_url_slots(template: str | None, donor_params: dict | None) -> dict[str, list[dict]]:
-    """Unique positional donor-value spans in path/query/fragment; ambiguous slots get no positions."""
+    """Unique COMPLETE path-segment/query-value donor matches; ambiguous slots get no positions."""
     names = [str(k) for k in (donor_params or {})]
     out = {name: [] for name in names}
     if not template:
         return out
     try:
-        parts = urllib.parse.urlsplit(str(template))
+        _parts, units = _parsed_url_units(str(template))
     except ValueError:
         return out
-    components = {"path": parts.path or "", "query": parts.query or "", "fragment": parts.fragment or ""}
-    per_slot = {}
     for name in names:
         donor = str((donor_params or {}).get(name) or "")
-        per_component = {}
-        for component, text in components.items():
-            by_span = {}
-            for form, spelling in _url_form_pairs(donor):
-                for start, end in _exact_spans(text, spelling):
-                    by_span.setdefault((start, end), form)
-            per_component[component] = [] if len(by_span) != 1 else [
-                (next(iter(by_span))[0], next(iter(by_span))[1], next(iter(by_span.values())))]
-        per_slot[name] = per_component
-    for component in components:
-        occupants = [(name, span) for name in names for span in per_slot.get(name, {}).get(component, [])]
-        for i, (name, span) in enumerate(occupants):
-            for other, other_span in occupants[i + 1:]:
-                if name != other and span[0] < other_span[1] and other_span[0] < span[1]:
-                    per_slot[name][component] = per_slot[other][component] = []
-    for name in names:
-        out[name] = [{"component": component, "start": start, "end": end, "form": form}
-                     for component in ("path", "query", "fragment")
-                     for start, end, form in per_slot.get(name, {}).get(component, [])]
+        matches = []
+        for component in ("path", "query"):
+            for unit in units[component]:
+                raw, decoded = _unit_raw_and_decoded(unit, component)
+                if not raw:
+                    continue
+                form = _match_unit_form(donor, raw, decoded, component)
+                if form:
+                    matches.append(_loc_for_unit(component, unit, form))
+        # One donor value in two places may be coincidence rather than the same slot.  Fail closed;
+        # caller-supplied metadata can still explicitly cover multiple complete occurrences.
+        if len(matches) == 1:
+            out[name] = matches
     return out
 
 
 def _valid_url_locs(locs) -> list[dict]:
     valid = []
     for loc in locs or []:
-        if not isinstance(loc, dict) or loc.get("component") not in {"path", "query", "fragment"}:
+        if not isinstance(loc, dict) or loc.get("component") not in {"path", "query"}:
             return []
-        try:
-            start, end = int(loc.get("start")), int(loc.get("end"))
-        except (TypeError, ValueError):
-            return []
+        component = loc["component"]
         form = str(loc.get("form") or "raw")
-        if form not in {"raw", "quote", "quote_plus", "dash", "underscore", "compact"} or start < 0 or end <= start:
+        if form not in {"raw", "quote", "quote_plus", "dash", "underscore", "compact"}:
             return []
-        valid.append({"component": loc["component"], "start": start, "end": end, "form": form})
+        clean = {"component": component, "form": form}
+        for key in ("start", "end", "index", "pair_index"):
+            if key in loc:
+                try:
+                    clean[key] = int(loc.get(key))
+                except (TypeError, ValueError):
+                    return []
+                if clean[key] < 0:
+                    return []
+        if ("start" in clean) != ("end" in clean):
+            return []
+        if "start" in clean and clean["end"] <= clean["start"]:
+            return []
+        if component == "path" and "index" not in clean and "start" not in clean:
+            return []
+        if component == "query" and "pair_index" not in clean and "start" not in clean:
+            return []
+        if component == "query" and "key" in loc:
+            if not isinstance(loc.get("key"), str):
+                return []
+            clean["key"] = loc["key"]
+        valid.append(clean)
     return valid
 
 
@@ -393,71 +504,175 @@ def _url_components(url: str):
     return parts, {"path": parts.path or "", "query": parts.query or "", "fragment": parts.fragment or ""}
 
 
-def _slot_occurs_in_url(url: str, donor: str) -> bool:
-    if not donor:
+def _unit_matches_loc(unit: dict, loc: dict, component: str) -> bool:
+    if component == "path":
+        if "index" in loc and unit.get("index") != loc["index"]:
+            return False
+    else:
+        if "pair_index" in loc and unit.get("pair_index") != loc["pair_index"]:
+            return False
+        if "key" in loc and unit.get("key") != loc["key"]:
+            return False
+    if "start" in loc and (unit.get("start"), unit.get("end")) != (loc["start"], loc["end"]):
         return False
+    return True
+
+
+def _unit_for_loc(units: dict, loc: dict) -> dict | None:
+    component = loc["component"]
+    found = [unit for unit in units[component] if _unit_matches_loc(unit, loc, component)]
+    return found[0] if len(found) == 1 else None
+
+
+def _slot_units(url: str, donor: str) -> list[tuple[str, dict, str]]:
+    """All complete path/query units that represent ``donor`` in a known slot spelling."""
     try:
-        _parts, components = _url_components(url)
+        _parts, units = _parsed_url_units(url)
     except ValueError:
-        return False
-    return any(spelling in text for text in components.values() for _form, spelling in _url_form_pairs(donor))
+        return []
+    found = []
+    for component in ("path", "query"):
+        for unit in units[component]:
+            raw, decoded = _unit_raw_and_decoded(unit, component)
+            if not raw:
+                continue
+            form = _match_unit_form(donor, raw, decoded, component)
+            if form:
+                found.append((component, unit, form))
+    return found
+
+
+def _slot_occurs_in_url(url: str, donor: str) -> bool:
+    return bool(donor and _slot_units(url, donor))
 
 
 def _uncovered_slot_in_url(url: str, donor: str, locs) -> bool:
     try:
-        _parts, components = _url_components(url)
+        _parts, units = _parsed_url_units(url)
     except ValueError:
         return True
+    found = _slot_units(url, donor)
+    if not found:
+        return False
     valid = _valid_url_locs(locs)
-    by_component = {}
+    covered = set()
     for loc in valid:
-        by_component.setdefault(loc["component"], set()).add((loc["start"], loc["end"]))
-    for component, text in components.items():
-        covered = by_component.get(component, set())
-        for _form, spelling in _url_form_pairs(donor):
-            for span in _exact_spans(text, spelling):
-                if span not in covered:
-                    return True
-    return False
+        unit = _unit_for_loc(units, loc)
+        if unit is not None:
+            covered.add((loc["component"], _unit_key(unit, loc["component"])))
+    return any((component, _unit_key(unit, component)) not in covered for component, unit, _form in found)
+
+
+def _decode_layers(value: str, rounds: int = 4) -> list[str]:
+    """A value and its repeated percent-decodings, bounded against nested-encoding tricks."""
+    out = [str(value)]
+    cur = str(value)
+    for _ in range(rounds):
+        nxt = urllib.parse.unquote(cur)
+        if nxt == cur:
+            break
+        out.append(nxt)
+        cur = nxt
+    return out
+
+
+def _path_replacement_error(value: str, rendered: str) -> str | None:
+    forms = list(dict.fromkeys(_decode_layers(str(value)) + _decode_layers(str(rendered))))
+    if any(x in {".", ".."} for x in forms):
+        return "path slot value is a routing dot segment"
+    if any(ch in x for x in forms for ch in ("/", "\\", "?", "#")):
+        return "path slot value contains a routing-sensitive character"
+    if any("%2f" in x.casefold() or "%5c" in x.casefold() for x in forms):
+        return "path slot value contains an encoded path separator"
+    if any(unicodedata.category(ch) in {"Cc", "Cf"} for x in forms for ch in x):
+        return "path slot value contains a control character"
+    return None
+
+
+def _validate_rendered_url(template_parts, rendered_url: str) -> str | None:
+    try:
+        parts = urllib.parse.urlsplit(rendered_url)
+        if parts.scheme.lower() != template_parts.scheme.lower():
+            return "rendered URL scheme changed"
+        if parts.username is not None or parts.password is not None:
+            return "rendered URL contains userinfo"
+        if canonical_host_key(rendered_url) != canonical_host_key(urllib.parse.urlunsplit(template_parts)):
+            return "rendered URL host changed"
+        if any(unicodedata.category(ch) in {"Cc", "Cf"} for ch in (parts.path or "") + (parts.query or "")):
+            return "rendered URL contains a literal control character"
+        if any(urllib.parse.unquote(seg) in {".", ".."} for seg in (parts.path or "").split("/") if seg):
+            return "rendered URL path contains a routing dot segment"
+    except (ValueError, TypeError) as e:
+        return f"rendered URL is invalid: {e}"
+    return None
 
 
 def render_url_with_params(template: str, donor_params: dict, target_params: dict, url_slots: dict) -> tuple[str | None, str | None]:
-    """Positionally render one URL, never the scheme/host, with whitelisted per-component encodings."""
+    """Render COMPLETE path segments/query values, never scheme, host, parameter names or substrings."""
     try:
-        parts, components = _url_components(template)
+        parts, units = _parsed_url_units(template)
     except ValueError as e:
         return None, f"URL template is invalid: {e}"
-    replacements = {"path": [], "query": [], "fragment": []}
+    if not isinstance(target_params, dict):
+        return None, "target params must be an object"
+    replacements = {"path": {}, "query": {}}
     for name, old in (donor_params or {}).items():
-        old, new = str(old), str((target_params or {}).get(name, old))
+        if name not in target_params:
+            return None, f"slot {name!r} is missing from target params"
+        old = str(old)
+        new_value = target_params.get(name)
+        if new_value is None or isinstance(new_value, (dict, list, tuple, set, bool)):
+            return None, f"slot {name!r} target value is not scalar"
+        new = str(new_value)
+        if not new.strip():
+            return None, f"slot {name!r} target value is empty"
         if new == old:
             continue
         locs = _valid_url_locs((url_slots or {}).get(name))
         if not locs:
             if _slot_occurs_in_url(template, old):
-                return None, f"slot {name!r} has no valid recorded URL position"
+                return None, f"slot {name!r} has no valid recorded complete URL component"
             continue
         if _uncovered_slot_in_url(template, old, locs):
-            return None, f"slot {name!r} has an unrecorded occurrence in the URL"
-        expected_forms = dict(_url_form_pairs(old))
+            return None, f"slot {name!r} has an unrecorded complete occurrence in the URL"
         for loc in locs:
             component = loc["component"]
-            expected = expected_forms.get(loc["form"], old)
-            if components[component][loc["start"]:loc["end"]] != expected:
-                return None, f"slot {name!r} recorded URL span does not contain its donor value"
-            replacements[component].append((loc["start"], loc["end"], _value_as_form(new, loc["form"], component)))
-    rendered = {}
-    for component, text in components.items():
-        ordered = sorted(replacements[component], reverse=True)
-        for (start, end, _new), (next_start, next_end, _next) in zip(ordered, ordered[1:]):
-            if next_end > start:
-                return None, f"recorded URL substitution spans overlap in {component}"
-        out = text
-        for start, end, new in ordered:
-            out = out[:start] + new + out[end:]
-        rendered[component] = out
-    return urllib.parse.urlunsplit((parts.scheme, parts.netloc, rendered["path"], rendered["query"],
-                                    rendered["fragment"])), None
+            unit = _unit_for_loc(units, loc)
+            if unit is None:
+                return None, f"slot {name!r} recorded URL location is not a complete {component} component"
+            raw, decoded = _unit_raw_and_decoded(unit, component)
+            if _match_unit_form(old, raw, decoded, component) != loc["form"]:
+                return None, f"slot {name!r} recorded URL component does not contain its donor value"
+            rendered_value = _value_as_form(new, loc["form"], component)
+            if not rendered_value:
+                return None, f"slot {name!r} target value renders as an empty URL component"
+            if component == "path":
+                unsafe = _path_replacement_error(new, rendered_value)
+                if unsafe:
+                    return None, unsafe
+            key = _unit_key(unit, component)
+            if key in replacements[component]:
+                return None, f"recorded URL substitutions overlap in {component}"
+            replacements[component][key] = rendered_value
+
+    path_parts = (parts.path or "").split("/")
+    for index, value in replacements["path"].items():
+        if index >= len(path_parts):
+            return None, "recorded path segment index is outside the URL path"
+        path_parts[index] = value
+    query_pairs = (parts.query or "").split("&") if parts.query else []
+    for pair_index, value in replacements["query"].items():
+        if pair_index >= len(query_pairs):
+            return None, "recorded query pair index is outside the URL query"
+        pair = query_pairs[pair_index]
+        eq = pair.find("=")
+        query_pairs[pair_index] = (pair[:eq + 1] + value) if eq >= 0 else (pair + "=" + value)
+    rendered_url = urllib.parse.urlunsplit((parts.scheme, parts.netloc, "/".join(path_parts),
+                                            "&".join(query_pairs), parts.fragment))
+    invalid = _validate_rendered_url(parts, rendered_url)
+    if invalid:
+        return None, invalid
+    return rendered_url, None
 
 
 def _param_references(node) -> tuple[set[str], set[str]]:
@@ -541,16 +756,241 @@ def search_hop(code: str, requests, params: dict | None, final_url: str) -> tupl
     return hits[-1], "ok"
 
 
+class OutboundURLBlocked(Exception):
+    """A URL was rejected before any bytes were sent to it."""
+
+    def __init__(self, url: str, reason: str):
+        self.url = str(url or "")
+        self.reason = str(reason or "blocked")
+        super().__init__(f"{self.reason}: {self.url}")
+
+
+def canonical_host_key(value) -> str:
+    """Canonical ``host[:port]`` for an http(s) URL or a bare host authority.
+
+    Bare Atlas site keys may carry a login-state suffix (``host#state`` or the reviewer's
+    ``host@state`` spelling); the host key deliberately excludes that qualifier. Userinfo in a
+    real URL is never canonicalized away: it is invalid as an outbound target.
+    """
+    text = str(value or "").strip()
+    if not text:
+        raise ValueError("empty host")
+    scheme = None
+    if "://" in text:
+        try:
+            parts = urllib.parse.urlsplit(text)
+        except ValueError as e:
+            raise ValueError(f"invalid URL authority: {e}") from e
+        scheme = parts.scheme.lower()
+        if scheme not in ("http", "https"):
+            raise ValueError("URL scheme must be http or https")
+        if parts.username is not None or parts.password is not None:
+            raise ValueError("URL must not contain userinfo")
+    else:
+        bare = text.split("#", 1)[0].split("@", 1)[0].strip()
+        if not bare or any(ch in bare for ch in "/?"):
+            raise ValueError("site must be a bare host[:port] authority")
+        try:
+            parts = urllib.parse.urlsplit("//" + bare)
+        except ValueError as e:
+            raise ValueError(f"invalid host authority: {e}") from e
+    host = parts.hostname
+    if not host:
+        raise ValueError("URL has no host")
+    try:
+        port = parts.port
+    except ValueError as e:
+        raise ValueError(f"invalid port: {e}") from e
+    host = host.rstrip(".").lower()
+    if not host:
+        raise ValueError("URL has no host")
+    default = (scheme == "http" and port == 80) or (scheme == "https" and port == 443)
+    if port is None or default:
+        return host
+    return f"[{host}]:{port}" if ":" in host else f"{host}:{port}"
+
+
+def _split_host_key(key: str) -> tuple[str, str | None]:
+    if key.startswith("["):
+        end = key.find("]")
+        if end > 0:
+            host = key[1:end]
+            rest = key[end + 1:]
+            if rest.startswith(":") and rest[1:].isdigit():
+                return host, rest[1:]
+            return host, None
+    host, sep, port = key.rpartition(":")
+    if sep and host and port.isdigit() and ":" not in host:
+        return host, port
+    return key, None
+
+
+def _canonical_allow_pattern(value) -> str:
+    text = str(value or "").strip()
+    if text.startswith("*."):
+        return "*." + canonical_host_key(text[2:])
+    return canonical_host_key(text)
+
+
+def _allowed_host_patterns(site=None, allowed_hosts=None, fallback_url=None) -> list[str]:
+    if allowed_hosts is not None:
+        if isinstance(allowed_hosts, str):
+            raw = [allowed_hosts]
+        else:
+            try:
+                raw = list(allowed_hosts)
+            except TypeError as e:
+                raise ValueError("allowed_hosts must be an iterable of hosts") from e
+        if not raw:
+            raise ValueError("allowed_hosts is empty")
+        return [_canonical_allow_pattern(x) for x in raw]
+    base = site if site is not None else fallback_url
+    if base is None or not str(base).strip():
+        return []
+    return [canonical_host_key(base)]
+
+
+def _host_matches_pattern(key: str, pattern: str) -> bool:
+    host, port = _split_host_key(key)
+    if pattern.startswith("*."):
+        suffix = pattern[2:]
+        suffix_host, suffix_port = _split_host_key(suffix)
+        return port == suffix_port and host.endswith("." + suffix_host)
+    return key == pattern
+
+
+def _host_is_local_test(host: str) -> bool:
+    host = str(host or "").split("%", 1)[0].rstrip(".").lower()
+    if host == "localhost":
+        return True
+    try:
+        return ipaddress.ip_address(host).is_loopback
+    except ValueError:
+        return False
+
+
+def _public_ip(ip) -> bool:
+    return bool(ip.is_global and not ip.is_multicast and not ip.is_unspecified)
+
+
+def _ip_literal(host: str):
+    try:
+        return ipaddress.ip_address(str(host or "").split("%", 1)[0])
+    except ValueError:
+        return None
+
+
+def validate_outbound_url(url, *, site=None, allowed_hosts=None) -> str:
+    """Validate one outbound URL before a connection attempt and return its canonical host key.
+
+    The policy is fail-closed: only http(s), no userinfo, an exact canonical host match (or an
+    explicit ``*.`` wildcard in ``allowed_hosts``), and no non-public IP literal or resolution.
+    A loopback configured site is the only local-test exception, and only for a loopback target.
+    """
+    text = str(url or "")
+    try:
+        parts = urllib.parse.urlsplit(text)
+    except ValueError as e:
+        raise OutboundURLBlocked(text, f"invalid URL ({e})") from e
+    if parts.scheme.lower() not in ("http", "https"):
+        raise OutboundURLBlocked(text, "URL scheme is not http/https")
+    if parts.username is not None or parts.password is not None:
+        raise OutboundURLBlocked(text, "URL contains userinfo")
+    if not parts.hostname:
+        raise OutboundURLBlocked(text, "URL has no host")
+    try:
+        target_key = canonical_host_key(text)
+        patterns = _allowed_host_patterns(site=site, allowed_hosts=allowed_hosts, fallback_url=text)
+    except ValueError as e:
+        raise OutboundURLBlocked(text, f"invalid outbound host policy ({e})") from e
+    if not patterns or not any(_host_matches_pattern(target_key, p) for p in patterns):
+        raise OutboundURLBlocked(text, f"host {target_key!r} is outside the allowed site host set")
+
+    try:
+        configured_key = canonical_host_key(site if site is not None else text)
+        configured_host, _port = _split_host_key(configured_key)
+    except ValueError:
+        configured_host = ""
+    configured_local = _host_is_local_test(configured_host)
+    host, _target_port = _split_host_key(target_key)
+    ip = _ip_literal(host)
+    target_local = host.rstrip(".").lower() == "localhost" or bool(ip and ip.is_loopback)
+    if ip is not None:
+        if not _public_ip(ip) and not (configured_local and target_local):
+            raise OutboundURLBlocked(text, f"host {host!r} is a non-public IP address")
+        return target_key
+
+    try:
+        port = parts.port or (443 if parts.scheme.lower() == "https" else 80)
+    except ValueError as e:
+        raise OutboundURLBlocked(text, f"invalid port ({e})") from e
+    try:
+        infos = socket.getaddrinfo(host, port, type=socket.SOCK_STREAM)
+    except (OSError, UnicodeError) as e:
+        if _TRANSPORT is not None:
+            return target_key  # an injected offline transport never opens a real socket
+        raise OutboundURLBlocked(text, f"host {host!r} could not be resolved safely") from e
+    ips = []
+    for info in infos:
+        try:
+            ips.append(ipaddress.ip_address(str(info[4][0]).split("%", 1)[0]))
+        except (IndexError, TypeError, ValueError):
+            continue
+    if not ips:
+        if _TRANSPORT is not None:
+            return target_key
+        raise OutboundURLBlocked(text, f"host {host!r} resolved to no usable addresses")
+    if any(not _public_ip(ip) for ip in ips) and not (configured_local and target_local):
+        raise OutboundURLBlocked(text, f"host {host!r} resolves to a non-public IP address")
+    return target_key
+
+
+def structured_request_audit(rows) -> list[dict]:
+    """Dict form of the compact request rows, with sequence/redirect-hop order made explicit."""
+    out = []
+    for i, row in enumerate(rows or []):
+        if isinstance(row, dict):
+            method = row.get("method")
+            url = row.get("url")
+            nav = row.get("navigation", row.get("nav", row.get("main_frame_navigation", False)))
+            sends_slot = row.get("sends_slot", row.get("sends_slot_value", False))
+            extra = {k: row[k] for k in ("status", "kind") if k in row}
+        else:
+            try:
+                method, url, nav, *sent = row
+            except (TypeError, ValueError):
+                continue
+            sends_slot = bool(sent[0]) if sent else False
+            extra = {}
+        out.append({"sequence": i, "method": str(method or "").upper(), "url": str(url or ""),
+                    "navigation": bool(nav), "sends_slot": bool(sends_slot), **extra})
+    return out
+
+
 class _Sends(list):
     """URLs a replay's fetches actually put on the wire (each redirect hop is its own request)."""
     observed = False  # set by the real fetch; a stand-in fetch (tests) that logs nothing counts as one GET
 
+    def __init__(self):
+        super().__init__()
+        self.observed = False
+        self.responses = []
+
 
 _SEND_LOG: contextvars.ContextVar[_Sends | None] = contextvars.ContextVar("atlas_compiled_sends", default=None)
+_FETCH_POLICY: contextvars.ContextVar[dict | None] = contextvars.ContextVar("atlas_compiled_fetch_policy", default=None)
 _TRANSPORT: httpx.BaseTransport | None = None  # offline tests inject an httpx.MockTransport
 
 
-def fetch(url: str, timeout: float = 15.0) -> tuple[str, str, int]:
+def fetch(url: str, timeout: float = 15.0, *, site=None, allowed_hosts=None) -> tuple[str, str, int]:
+    """GET ``url`` with redirects handled manually, bounded, and authorized before every hop."""
+    policy = _FETCH_POLICY.get() or {}
+    if site is None:
+        site = policy.get("site")
+    if allowed_hosts is None:
+        allowed_hosts = policy.get("allowed_hosts")
+    if site is None:
+        site = str(url or "")  # pin the first configured/entry host; a redirect may never widen it
     sends = _SEND_LOG.get()
     if sends is not None:
         sends.observed = True
@@ -559,11 +999,26 @@ def fetch(url: str, timeout: float = 15.0) -> tuple[str, str, int]:
         if sends is not None:
             sends.append(str(request.url))
 
+    current = str(url or "")
+    hops = 0
     with httpx.Client(headers={"User-Agent": UA, "Accept-Language": "en-US,en;q=0.9"}, timeout=timeout,
-                      follow_redirects=True, transport=_TRANSPORT, event_hooks={"request": [on_request]}) as cl:
-        r = cl.get(url)
-    ctype = r.headers.get("content-type", "")
-    return (r.text if "html" in ctype else ""), str(r.url), r.status_code
+                      follow_redirects=False, transport=_TRANSPORT, event_hooks={"request": [on_request]}) as cl:
+        while True:
+            validate_outbound_url(current, site=site, allowed_hosts=allowed_hosts)
+            r = cl.get(current)
+            if sends is not None:
+                sends.responses.append({"url": current, "status": r.status_code})
+            location = r.headers.get("location") if r.status_code in REDIRECT_STATUSES else None
+            if location:
+                if hops >= MAX_REDIRECT_HOPS:
+                    raise OutboundURLBlocked(current, f"too many redirect hops (>{MAX_REDIRECT_HOPS})")
+                nxt = urllib.parse.urljoin(str(r.url) or current, location)
+                validate_outbound_url(nxt, site=site, allowed_hosts=allowed_hosts)  # before the next connection
+                hops += 1
+                current = nxt
+                continue
+            ctype = r.headers.get("content-type", "")
+            return (r.text if "html" in ctype else ""), str(r.url) or current, r.status_code
 
 
 def _logged_fetch(url: str, requests: list) -> tuple[str, str, int]:
@@ -576,7 +1031,6 @@ def _logged_fetch(url: str, requests: list) -> tuple[str, str, int]:
     finally:
         _SEND_LOG.reset(token)
         requests.extend(["GET", u, True, False] for u in (sends if sends.observed else [url]))
-
 
 def _shape(ans: str) -> str:
     """Regex of the answer's character runs: digits, letters, single spaces; other characters literally."""
@@ -807,72 +1261,296 @@ def _url_slot_metadata(final_url: str, hops: list[str], donor_params: dict, url_
     return url_slots, [derive_url_slots(h, donor_params) for h in hops]
 
 
-def build(code: str, final_url: str, answer: str, requests=None, params: dict | None = None,
-          wide: bool | None = None, url_slots: dict | None = None) -> tuple[dict | None, str]:
-    """Compile one verified run. Returns (entry, reason). requests = the run's [method, url, main-frame nav] log;
-    wide=None reads ATLAS_HTTP_WIDE."""
-    wide = WIDE_ON() if wide is None else wide
-    hops = []
-    if is_action_script(code):
-        if not wide:
-            return None, "script performs an action (fill/press/submit)"
-        if os.environ.get("ATLAS_STORAGE_STATE"):
-            return None, "signed-in run"
-        hop, why = search_hop(code, requests, params, final_url)
-        if not hop:
-            return None, why
-        if not _same_url(hop, final_url):
-            try:
-                html, url, status = fetch(hop)
-            except Exception as e:  # noqa: BLE001
-                return None, f"search fetch failed: {type(e).__name__}"
-            if status != 200 or not html or not links_to(parse(html), url, final_url):
-                return None, f"GET search results ({status}) do not link the final page"
-            hops = [hop]
-    if not norm(answer):
-        return None, "empty answer"
+def _request_row_parts(row):
+    if isinstance(row, dict):
+        status = row.get("status")
+        return (str(row.get("method") or "").upper(), str(row.get("url") or ""),
+                bool(row.get("navigation", row.get("nav", row.get("main_frame_navigation", False)))), status)
     try:
-        html, url, status = fetch(final_url)
-    except Exception as e:  # noqa: BLE001
-        return None, f"fetch failed: {type(e).__name__}"
-    if status != 200 or not html:
-        return None, f"GET returned {status} / not HTML"
-    root = parse(html)
-    if visibility_uncertain(root):
-        return None, "page visibility depends on CSS; use the browser path"
-    want = norm(answer)
-    if want.casefold() not in page_text(root).casefold():
-        return None, "answer not in the GET page text (needs JS or the browser)"
-    base = {"url": final_url, "final_url": url, "answer": answer, **({"hops": hops} if hops else {})}
-    donor_params = _clean_donor_params(params)
-    if donor_params:
-        final_slots, hop_slots = _url_slot_metadata(final_url, hops, donor_params, url_slots)
-        urls = [final_url] + list(hops)
-        url_dependent = {name for name, donor in donor_params.items()
-                         if any(_slot_occurs_in_url(u, donor) for u in urls)}
-        base.update({"params": donor_params, "url_slots": final_slots,
-                     "navigation_params": sorted(navigation_params(code, donor_params) | url_dependent)})
-        if hops:
-            base["hop_url_slots"] = hop_slots
-    hits = [n for n in walk(root) if rendered(n) and norm(text_of(n)) == want]
-    for n in sorted(hits, key=lambda n: -len(list(walk(n)))):  # outermost element with exactly this text
-        sel = selector_for(n)
-        got = select(root, sel)
-        if len(got) == 1 and norm(text_of(got[0])) == want:
-            return {**base, "selector": sel}, "ok"
-    cx = context_rule(root, want, params) if wide else None
-    if cx:
-        meta = getattr(cx, "meta", {}) or {}
-        return {**base, "selector": cx[0], "context": cx[1],
-                **({"context_template": meta, "context_params": meta.get("keyed_params") or []} if meta else {})}, "ok"
-    return None, "no element whose whole text is the answer, with a unique selector"
+        method, url, nav, *rest = row
+    except (TypeError, ValueError):
+        return None, "", False, None
+    status = rest[1] if len(rest) > 1 and isinstance(rest[1], int) else None
+    return str(method).upper(), str(url), bool(nav), status
+
+
+def _successful_get_navigation(requests, site=None, final_url=None) -> bool:
+    """Whether the run log contains an observed main-frame GET navigation to the configured site."""
+    if not isinstance(requests, (list, tuple)) or not requests:
+        return False
+    try:
+        wanted = canonical_host_key(site if site is not None else final_url)
+    except ValueError:
+        return False
+    for row in requests:
+        method, url, nav, status = _request_row_parts(row)
+        if method != "GET" or not nav or not url:
+            continue
+        try:
+            same_host = canonical_host_key(url) == wanted
+        except ValueError:
+            same_host = False
+        ok_status = status is None or (isinstance(status, int) and 200 <= status < 400)
+        if same_host and ok_status:
+            return True
+    return False
+
+
+def _auth_code_refusal(code: str) -> str | None:
+    try:
+        tree = ast.parse(code)
+    except SyntaxError:
+        return None
+    for node in ast.walk(tree):
+        if not isinstance(node, ast.Call):
+            continue
+        name = _call_name(node.func)
+        if name in {"add_cookies", "set_cookie", "storage_state"}:
+            return "script installs cookie/storage auth"
+        if name == "set_extra_http_headers":
+            return "script installs request headers (potential auth)"
+        for kw in node.keywords:
+            if kw.arg == "storage_state" and not (isinstance(kw.value, ast.Constant) and kw.value.value in (None, "")):
+                return "script installs cookie/storage auth"
+    return None
+
+
+def _site_auth_refusal(site) -> str | None:
+    if site is None or not str(site).strip():
+        return None
+    text = str(site).strip()
+    if "://" in text:
+        try:
+            parts = urllib.parse.urlsplit(text)
+        except ValueError:
+            return "site URL is invalid"
+        if parts.username is not None or parts.password is not None:
+            return "site URL carries userinfo"
+        text = parts.netloc
+    for sep in ("#", "@"):
+        if sep in text:
+            host, state = text.split(sep, 1)
+            if not host.strip():
+                return "site has no host"
+            return f"site is auth-qualified ({state.strip() or 'non-anonymous'})"
+    return None
+
+
+def _compile_eligibility_refusal(code: str, site, auth_state, effect_class, write_observed: bool,
+                                 requests_truncated: bool, requests) -> str | None:
+    if os.environ.get("ATLAS_STORAGE_STATE"):
+        return "signed-in run"
+    why = _site_auth_refusal(site)
+    if why:
+        return why
+    if auth_state is not None and str(auth_state).strip().casefold() not in {"", "anon"}:
+        return f"auth_state {auth_state!r} is not anonymous"
+    why = _auth_code_refusal(code)
+    if why:
+        return why
+    if effect_class is not None and str(effect_class).strip().casefold() != "read_only":
+        return f"effect_class {effect_class!r} is not read_only"
+    if write_observed:
+        return "browser run observed a write"
+    if requests_truncated:
+        return "browser run request log is truncated"
+    if requests is not None:
+        if not isinstance(requests, (list, tuple)):
+            return "run request log is malformed"
+        why = write_refusal(requests, "")
+        if why:
+            return why
+    return None
+
+
+def _status_ok(status) -> bool:
+    try:
+        return 200 <= int(status) < 300
+    except (TypeError, ValueError):
+        return False
+
+
+def _http_status_reason(status, url: str, what: str = "GET") -> str:
+    try:
+        code = int(status)
+    except (TypeError, ValueError):
+        code = 0
+    if 300 <= code < 400:
+        return f"{what} ended at redirect status {code} without an authorized 2xx destination"
+    return f"{what} returned HTTP {code}"
+
+
+def external_block_for_status(status, url: str) -> dict | None:
+    try:
+        code = int(status)
+    except (TypeError, ValueError):
+        return None
+    reasons = {401: "authentication required", 403: "forbidden", 429: "rate limited", 451: "unavailable for legal reasons"}
+    if code in reasons:
+        return {"source": "compiled_http", "kind": "http_status", "status": code, "url": str(url or ""),
+                "reason": f"HTTP {code}: {reasons[code]}"}
+    if 500 <= code <= 599:
+        return {"source": "compiled_http", "kind": "server_error", "status": code, "url": str(url or ""),
+                "reason": f"HTTP {code}: server error"}
+    return None
+
+
+def _fetch_error(e: BaseException) -> str:
+    text = str(e)
+    return f"{type(e).__name__}: {text}" if text else type(e).__name__
+
+
+def _extractor_agrees(root: Node, entry: dict, want: str) -> bool:
+    """Static extraction must independently reproduce the verified browser answer exactly once."""
+    try:
+        got, hits = extract(root, entry)
+    except Exception:  # noqa: BLE001 - a malformed candidate is simply not compileable
+        return False
+    return hits == 1 and norm(str(got or "")) == want
+
+
+def build(code: str, final_url: str, answer: str, requests=None, params: dict | None = None,
+          wide: bool | None = None, url_slots: dict | None = None, *, site=None, allowed_hosts=None,
+          auth_state=None, effect_class=None, write_observed: bool = False, requests_truncated: bool = False,
+          require_navigation: bool = False, audit: list | None = None) -> tuple[dict | None, str]:
+    """Compile one verified run. Returns (entry, reason).
+
+    ``build`` remains the low-level compatible compiler: absent optional evidence is not invented.  The
+    strict entry point is ``compile_one``/``maybe_compile``, which requires an observed successful GET
+    navigation. Whenever auth/effect/write/request evidence is supplied here it is enforced for every arm.
+    """
+    wide = WIDE_ON() if wide is None else wide
+    why = _compile_eligibility_refusal(code, site if site is not None else final_url, auth_state, effect_class,
+                                       write_observed, requests_truncated, requests)
+    if why:
+        return None, why
+    if (require_navigation or requests is not None) and not _successful_get_navigation(
+            requests, site=site, final_url=final_url):
+        return None, "no observed successful GET navigation to the site in the run request log"
+    try:
+        allowed_patterns = ([_canonical_allow_pattern(x) for x in
+                             ([allowed_hosts] if isinstance(allowed_hosts, str) else list(allowed_hosts))]
+                            if allowed_hosts is not None else None)
+    except (TypeError, ValueError) as e:
+        return None, f"invalid allowed_hosts policy: {e}"
+    try:
+        site_key = canonical_host_key(site if site is not None else final_url)
+    except ValueError:
+        site_key = None  # legacy tests use relative stand-ins with a fake fetch; real fetch still fails closed
+
+    compile_requests = audit if isinstance(audit, list) else []
+    token = _FETCH_POLICY.set({"site": site if site is not None else final_url,
+                               "allowed_hosts": allowed_hosts})
+    try:
+        hops = []
+        if is_action_script(code):
+            if not wide:
+                return None, "script performs an action (fill/press/submit)"
+            hop, why = search_hop(code, requests, params, final_url)
+            if not hop:
+                return None, why
+            if not _same_url(hop, final_url):
+                try:
+                    html, url, status = _logged_fetch(hop, compile_requests)
+                except Exception as e:  # noqa: BLE001
+                    return None, f"search fetch failed: {_fetch_error(e)}"
+                if not _status_ok(status):
+                    return None, _http_status_reason(status, url, "GET search results")
+                if not html or not links_to(parse(html), url, final_url):
+                    return None, f"GET search results ({status}) do not link the final page"
+                hops = [hop]
+        if not norm(answer):
+            return None, "empty answer"
+        try:
+            html, url, status = _logged_fetch(final_url, compile_requests)
+        except Exception as e:  # noqa: BLE001
+            return None, f"fetch failed: {_fetch_error(e)}"
+        if not _status_ok(status):
+            return None, _http_status_reason(status, url)
+        if not html:
+            return None, "GET returned a 2xx response without HTML"
+        root = parse(html)
+        if visibility_uncertain(root):
+            return None, "page visibility depends on CSS; use the browser path"
+        want = norm(answer)
+        if want.casefold() not in page_text(root).casefold():
+            return None, "answer not in the GET page text (needs JS or the browser)"
+        base = {"url": final_url, "final_url": url, "answer": answer, **({"hops": hops} if hops else {}),
+                "compile_requests": list(compile_requests),
+                "compile_request_audit": structured_request_audit(compile_requests)}
+        if site_key:
+            base["site"] = site_key
+        if allowed_patterns is not None:
+            base["allowed_hosts"] = allowed_patterns
+        donor_params = _clean_donor_params(params)
+        if donor_params:
+            final_slots, hop_slots = _url_slot_metadata(final_url, hops, donor_params, url_slots)
+            urls = [final_url] + list(hops)
+            url_dependent = {name for name, donor in donor_params.items()
+                             if any(_slot_occurs_in_url(u, donor) for u in urls)}
+            base.update({"params": donor_params, "url_slots": final_slots,
+                         "navigation_params": sorted(navigation_params(code, donor_params) | url_dependent)})
+            if hops:
+                base["hop_url_slots"] = hop_slots
+        hits = [n for n in walk(root) if rendered(n) and norm(text_of(n)) == want]
+        for n in sorted(hits, key=lambda n: -len(list(walk(n)))):  # outermost element with exactly this text
+            sel = selector_for(n)
+            got = select(root, sel)
+            if len(got) == 1 and norm(text_of(got[0])) == want:
+                entry = {**base, "selector": sel}
+                if _extractor_agrees(root, entry, want):
+                    return entry, "ok"
+        cx = context_rule(root, want, params) if wide else None
+        if cx:
+            meta = getattr(cx, "meta", {}) or {}
+            entry = {**base, "selector": cx[0], "context": cx[1],
+                     **({"context_template": meta, "context_params": meta.get("keyed_params") or []} if meta else {})}
+            if _extractor_agrees(root, entry, want):
+                return entry, "ok"
+        return None, "no element whose whole text is the answer, with a unique selector"
+    finally:
+        _FETCH_POLICY.reset(token)
+
+
+def compile_one(code: str, final_url: str, answer: str, requests=None, params: dict | None = None,
+                wide: bool | None = None, url_slots: dict | None = None, *, allowed_hosts=None, auth_state=None,
+                effect_class=None, write_observed: bool = False, requests_truncated: bool = False,
+                site=None, audit: list | None = None) -> tuple[dict | None, str]:
+    """Strict compilation entry point for all compiler arms.
+
+    Unlike legacy ``build`` with absent evidence, this never treats an empty or missing run log as a
+    successful GET search/navigation proof. Auth, effect, write and truncation evidence is fail-closed.
+    """
+    return build(code, final_url, answer, requests=requests, params=params, wide=wide, url_slots=url_slots,
+                 site=site, allowed_hosts=allowed_hosts, auth_state=auth_state, effect_class=effect_class,
+                 write_observed=write_observed, requests_truncated=requests_truncated,
+                 require_navigation=True, audit=audit)
+
+
+def maybe_compile(code: str, final_url: str, answer: str, requests=None, params: dict | None = None,
+                  wide: bool | None = None, url_slots: dict | None = None, *, allowed_hosts=None, auth_state=None,
+                  effect_class=None, write_observed: bool = False, requests_truncated: bool = False,
+                  site=None, audit: list | None = None) -> tuple[dict | None, str]:
+    """Alias for ``compile_one`` kept for compiler-arm callers that use the older name."""
+    return compile_one(code, final_url, answer, requests=requests, params=params, wide=wide, url_slots=url_slots,
+                       allowed_hosts=allowed_hosts, auth_state=auth_state, effect_class=effect_class,
+                       write_observed=write_observed, requests_truncated=requests_truncated,
+                       site=site, audit=audit)
+
+
+def _context_template_has_slot(template: dict, slot: str) -> bool:
+    if not isinstance(template, dict):
+        return False
+    return any(isinstance(part, dict) and part.get("slot") == slot
+               for side in ("left_parts", "right_parts") for part in template.get(side) or [])
 
 
 def prepare_replay_entry(entry: dict, params: dict | None = None) -> tuple[dict | None, str | None]:
     """Render a compiled donor binding for target params only when target identity is strong.
 
-    URL-dependent slots must all have valid recorded positions.  If the final URL is invariant, every changed
-    target slot must instead key the extraction context.  Any uncertainty returns a miss so the browser path runs.
+    A parameterized call must provide every donor slot with a non-empty scalar value.  For every changed
+    slot there must be explicit proof that the slot drives a complete URL path segment/query value or the
+    extraction context; otherwise replay fails closed so a donor answer cannot be returned for a new target.
     """
     out = json.loads(json.dumps(entry, ensure_ascii=False))
     donor = _clean_donor_params(out.get("params") if isinstance(out.get("params"), dict) else {})
@@ -884,12 +1562,18 @@ def prepare_replay_entry(entry: dict, params: dict | None = None) -> tuple[dict 
             return None, "compiled entry carries no donor parameter binding"
         if extra:
             return None, "parameterized replay params contain unknown slot(s): " + ",".join(extra)
-        target = dict(donor)
-        for name, value in params.items():
-            if name in donor:
-                if value is None or isinstance(value, (dict, list, tuple, set, bool)):
-                    return None, f"parameterized replay param {name!r} is not scalar"
-                target[name] = str(value)
+        missing = sorted(name for name in donor if name not in params)
+        if missing:
+            return None, "parameterized replay params are missing slot(s): " + ",".join(missing)
+        target = {}
+        for name in donor:
+            value = params.get(name)
+            if value is None or isinstance(value, (dict, list, tuple, set, bool)):
+                return None, f"parameterized replay param {name!r} is not scalar"
+            value = str(value)
+            if not value.strip():
+                return None, f"parameterized replay param {name!r} is empty"
+            target[name] = value
     else:
         return None, "parameterized replay params must be an object"
     changed = {name for name, value in target.items() if str(value) != str(donor.get(name, ""))}
@@ -900,18 +1584,29 @@ def prepare_replay_entry(entry: dict, params: dict | None = None) -> tuple[dict 
 
     final_slots = out.get("url_slots") if isinstance(out.get("url_slots"), dict) else {}
     hop_slots = out.get("hop_url_slots") if isinstance(out.get("hop_url_slots"), list) else []
-    nav = set(out.get("navigation_params") or [])
-    # URL evidence is part of navigation dependence even for older/manual entries without static metadata.
+
+    def has_position(slot):
+        if _valid_url_locs(final_slots.get(slot)):
+            return True
+        return any(_valid_url_locs((slots or {}).get(slot)) for slots in hop_slots if isinstance(slots, dict))
+
+    def context_keyed(slot):
+        return (slot in set(out.get("context_params") or [])
+                and _context_template_has_slot(out.get("context_template"), slot))
+
+    for slot in sorted(changed):
+        if not has_position(slot) and not context_keyed(slot):
+            return None, (f"parameterized replay target identity is not strong: changed slot {slot!r} is neither "
+                          "URL-bound nor extraction-context keyed")
+
+    nav = {str(x) for x in (out.get("navigation_params") or []) if str(x) in donor}
     urls = [str(out.get("url") or "")] + [str(u) for u in out.get("hops") or []]
     for name, value in donor.items():
-        if any(_slot_occurs_in_url(u, str(value)) for u in urls):
+        if any(_slot_occurs_in_url(u, str(value)) for u in urls) or has_position(name):
             nav.add(name)
-    if nav:
-        def has_position(slot):
-            if _valid_url_locs(final_slots.get(slot)):
-                return True
-            return any(_valid_url_locs((slots or {}).get(slot)) for slots in hop_slots if isinstance(slots, dict))
-        if not all(has_position(slot) for slot in nav):
+    changed_nav = nav & changed
+    if changed_nav:
+        if not all(has_position(slot) for slot in changed_nav):
             return None, "parameterized replay target identity is not strong: a navigation slot lacks a URL position"
         rendered_hops = []
         for index, hop in enumerate(out.get("hops") or []):
@@ -925,62 +1620,77 @@ def prepare_replay_entry(entry: dict, params: dict | None = None) -> tuple[dict 
             return None, "parameterized final URL render failed: " + error
         out["hops"] = rendered_hops
         out["url"] = rendered_url
-    else:
-        keyed = set(out.get("context_params") or [])
-        if not out.get("context_template") or not set(target) <= keyed:
-            return None, "parameterized replay target identity is not strong: extraction context is not slot-keyed"
     if out.get("context_template"):
         out["context"] = render_context_template(out["context_template"], target)
     out["params"] = target
     return out, None
 
 
-def replay(entry: dict, params: dict | None = None) -> dict:
+def replay(entry: dict, params: dict | None = None, *, allowed_hosts=None, site: str | None = None) -> dict:
     """Same result shape as a browser run (answer, final_url, final_text, error, run_s)."""
     t0 = time.perf_counter()
     visited = []
     sent = []  # what this replay really sent, for the attempt audit (never the configured hops)
+
+    def done(**kw):
+        return {"visited_urls": visited, "requests": sent, "request_audit": structured_request_audit(sent), **kw}
+
     if (entry.get("context") or entry.get("hops")) and not WIDE_ON():
-        return {"answer": None, "error": "compiled by a wide rule while ATLAS_HTTP_WIDE=0", "run_s": 0.0,
-                "visited_urls": visited, "requests": sent}
+        return done(answer=None, error="compiled by a wide rule while ATLAS_HTTP_WIDE=0", run_s=0.0)
     entry, prep_error = prepare_replay_entry(entry, params)
     if prep_error:
-        return {"answer": None, "error": prep_error + "; browser fallback", "run_s": 0.0,
-                "visited_urls": visited, "requests": sent}
+        return done(answer=None, error=prep_error + "; browser fallback", run_s=0.0)
+
+    def status_result(prefix: str, status, url: str):
+        block = external_block_for_status(status, url)
+        error = _http_status_reason(status, url, prefix) + "; browser fallback"
+        return done(answer=None, final_url=url, final_text="", error=error,
+                    **({"external_block": block} if block else {}),
+                    run_s=round(time.perf_counter() - t0, 3), http=True)
+
+    policy_hosts = allowed_hosts if allowed_hosts is not None else entry.get("allowed_hosts")
+    token = _FETCH_POLICY.set({"site": site or entry.get("site") or entry.get("url"),
+                               "allowed_hosts": policy_hosts})
     try:
-        for hop in entry.get("hops") or []:  # the search results must still link the final page
-            html, url, status = _logged_fetch(hop, sent)
-            _append_visited(visited, url)
-            if not html or not links_to(parse(html), url, entry["url"]):
-                return {"answer": None, "error": f"search hop no longer links the final page (status {status})",
-                        "run_s": round(time.perf_counter() - t0, 3), "visited_urls": visited, "requests": sent}
-        html, url, status = _logged_fetch(entry["url"], sent)
-        _finish_visited(visited, url)
-    except Exception as e:  # noqa: BLE001
-        return {"answer": None, "error": f"fetch: {type(e).__name__}", "run_s": round(time.perf_counter() - t0, 3),
-                "visited_urls": visited, "requests": sent}
-    root = parse(html) if html else None
-    if root and visibility_uncertain(root):
-        return {"answer": None, "final_url": url, "final_text": page_text(root),
-                "error": "page visibility depends on CSS; use the browser path",
-                "run_s": round(time.perf_counter() - t0, 3), "http": True,
-                "visited_urls": visited, "requests": sent}
-    ans, hits = extract(root, entry) if root else (None, 0)
-    title = next((norm("".join(k for k in n.kids if isinstance(k, str)))
-                    for n in walk(root) if n.tag == "title"), "") if root else ""
-    text = page_text(root) if root else ""
-    primary = primary_heading(root) if root else ""
-    around = answer_around(page_full(root), ans) if root and ans and len(text) >= 200000 else ""
-    holder = answer_node(root, entry) if root and ans else None
-    contexts = ({"final_answer_contexts": {"answer": ans, "contexts": answer_contexts(root, holder)}}
-                if holder is not None else {})
-    return {"answer": ans, "final_url": url, "final_text": text, "final_title": title,
-            "final_primary_heading": primary,
-            **({"full_text": around} if around else {}),
-            **contexts,
-            "error": None if ans else f"selector matched {hits} {'pieces' if entry.get('context') else 'elements'} "
-                                      f"(status {status})",
-            "run_s": round(time.perf_counter() - t0, 3), "http": True, "visited_urls": visited, "requests": sent}
+        try:
+            for hop in entry.get("hops") or []:  # the search results must still link the final page
+                html, url, status = _logged_fetch(hop, sent)
+                _append_visited(visited, url)
+                if not _status_ok(status):
+                    return status_result("search hop GET", status, url)
+                if not html or not links_to(parse(html), url, entry["url"]):
+                    return done(answer=None, error=f"search hop no longer links the final page (status {status})",
+                                run_s=round(time.perf_counter() - t0, 3), http=True)
+            html, url, status = _logged_fetch(entry["url"], sent)
+            _finish_visited(visited, url)
+        except Exception as e:  # noqa: BLE001
+            return done(answer=None, error=f"fetch: {_fetch_error(e)}", run_s=round(time.perf_counter() - t0, 3))
+        if not _status_ok(status):
+            return status_result("final GET", status, url)
+        root = parse(html) if html else None
+        if root and visibility_uncertain(root):
+            return done(answer=None, final_url=url, final_text=page_text(root),
+                        error="page visibility depends on CSS; use the browser path",
+                        run_s=round(time.perf_counter() - t0, 3), http=True)
+        ans, hits = extract(root, entry) if root else (None, 0)
+        title = next((norm("".join(k for k in n.kids if isinstance(k, str)))
+                      for n in walk(root) if n.tag == "title"), "") if root else ""
+        text = page_text(root) if root else ""
+        primary = primary_heading(root) if root else ""
+        around = answer_around(page_full(root), ans) if root and ans and len(text) >= 200000 else ""
+        holder = answer_node(root, entry) if root and ans else None
+        contexts = ({"final_answer_contexts": {"answer": ans, "contexts": answer_contexts(root, holder)}}
+                    if holder is not None else {})
+        return done(answer=ans, final_url=url, final_text=text, final_title=title,
+                    final_primary_heading=primary,
+                    **({"full_text": around} if around else {}),
+                    **contexts,
+                    error=None if ans else f"selector matched {hits} {'pieces' if entry.get('context') else 'elements'} "
+                                          f"(status {status})",
+                    run_s=round(time.perf_counter() - t0, 3), http=True)
+    finally:
+        _FETCH_POLICY.reset(token)
+
 
 def same_answer(a, b) -> bool:
     return norm(str(a or "")).casefold() == norm(str(b or "")).casefold()

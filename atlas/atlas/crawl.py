@@ -31,9 +31,11 @@ TERMINAL_EXT = re.compile(
 )
 
 
-def substitute_probe_term(url: str, term: str, slot: str = "query") -> tuple[str, bool]:
+def substitute_probe_term(url: str, term: str, slot: str = "query", input_name: str | None = None) -> tuple[str, bool]:
     """Replace a typed probe value only where it is a whole query value or an exact path segment.
-    Never substring-replace: a term inside a host, another word, or a longer value is not a slot."""
+    Never substring-replace: a term inside a host, another word, or a longer value is not a slot.
+    URL paths decode percent escapes only ('+' is literal there); when the probed input's name is
+    known, only that query parameter may become the slot, never another constant parameter."""
     if not term:
         return url, False
     try:
@@ -43,7 +45,7 @@ def substitute_probe_term(url: str, term: str, slot: str = "query") -> tuple[str
     changed = False
     segments = []
     for seg in p.path.split("/"):
-        if unquote(seg) == term or unquote_plus(seg) == term:
+        if unquote(seg) == term:
             segments.append("{" + slot + "}")
             changed = True
         else:
@@ -51,7 +53,8 @@ def substitute_probe_term(url: str, term: str, slot: str = "query") -> tuple[str
     query_parts = []
     for part in (p.query.split("&") if p.query else []):
         raw_key, sep, raw_value = part.partition("=")
-        if sep and unquote_plus(raw_value) == term:
+        key_matches = input_name is None or unquote_plus(raw_key) == input_name
+        if sep and key_matches and unquote_plus(raw_value) == term:
             query_parts.append(raw_key + "={" + slot + "}")
             changed = True
         else:
@@ -67,6 +70,80 @@ def terminal_artifact_url(url: str) -> bool:
         return bool(TERMINAL_EXT.search(urlparse(url).path))
     except ValueError:
         return False
+
+
+def _header(headers: dict | None, name: str) -> str:
+    for k, v in (headers or {}).items():
+        if str(k).lower() == name:
+            return str(v or "")
+    return ""
+
+
+def html_content_type(ctype: str) -> bool:
+    base = (ctype or "").split(";", 1)[0].strip().lower()
+    return base in ("text/html", "application/xhtml+xml") or base.endswith("+html")
+
+
+def response_is_terminal_artifact(headers: dict | None) -> bool:
+    """A document response that is an attachment or explicitly not HTML is a terminal artifact."""
+    cd = _header(headers, "content-disposition").lower()
+    ctype = _header(headers, "content-type")
+    return "attachment" in cd or bool(ctype and not html_content_type(ctype))
+
+
+def _disposition_filename(disposition: str) -> str:
+    if not disposition:
+        return ""
+    m = re.search(r"(?i)filename\*\s*=\s*(?:UTF-8'')?\"?([^\";]+)", disposition)
+    if m:
+        return unquote(m.group(1).strip())
+    m = re.search(r"(?i)filename\s*=\s*\"?([^\";]+)", disposition)
+    return m.group(1).strip() if m else ""
+
+
+def _artifact_ext(url: str, ctype: str = "", filename: str = "") -> str:
+    for candidate in (filename, urlparse(url).path):
+        m = TERMINAL_EXT.search(candidate or "")
+        if m:
+            return m.group(0).lstrip(".").lower()
+    return {
+        "application/pdf": "pdf", "application/zip": "zip", "text/csv": "csv",
+        "application/json": "json", "text/plain": "txt",
+    }.get((ctype or "").split(";", 1)[0].strip().lower(), "")
+
+
+def _human_size(raw: str) -> str:
+    try:
+        n = int(raw)
+    except (TypeError, ValueError):
+        return ""
+    value, unit = float(n), "B"
+    for unit in ("B", "KB", "MB", "GB", "TB"):
+        if value < 1024 or unit == "TB":
+            break
+        value /= 1024
+    return f"{value:.1f} {unit}" if unit != "B" else f"{n} B"
+
+
+def terminal_artifact_metadata(url: str, headers: dict | None = None, text: str = "") -> dict:
+    """Durable metadata for a download/terminal document; never treated as an HTML page."""
+    ctype = _header(headers, "content-type")
+    disposition = _header(headers, "content-disposition")
+    filename = _disposition_filename(disposition)
+    fallback = unquote((urlparse(url).path.rsplit("/", 1)[-1] or url)[:80])
+    out = {"url": url, "text": (text or filename or fallback)[:80],
+           "ext": _artifact_ext(url, ctype, filename)}
+    if filename:
+        out["filename"] = filename
+    if ctype:
+        out["content_type"] = ctype.split(";", 1)[0]
+    size = _human_size(_header(headers, "content-length"))
+    if size:
+        out["size"] = size
+    date = _header(headers, "last-modified")
+    if date:
+        out["date"] = date
+    return out
 
 
 def _timeout_ms(cap: int | float, deadline: float | None = None) -> int:
@@ -120,8 +197,7 @@ def choose_next_page(digest: dict) -> str | None:
     later = sorted(((n, h) for n, h in numeric if n > current), key=lambda x: x[0])
     if later:
         return later[0][1]["href"]
-    two = next((h for n, h in numeric if n == 2), None)
-    return (two or sorted(numeric, key=lambda x: x[0])[0][1])["href"]
+    return None  # forward-only: on the last page never wrap to page 2 or the smallest number
 
 
 def _accepted_kwargs(fn, kwargs: dict) -> dict:
@@ -208,7 +284,8 @@ class Recorder:
             req = resp.request
             ct = resp.headers.get("content-type", "")
             if req.resource_type == "document":
-                self.documents.append({"method": req.method, "url": resp.url, "status": resp.status})
+                self.documents.append({"method": req.method, "url": resp.url, "status": resp.status,
+                                       "ctype": ct.split(";")[0], "headers": dict(resp.headers)})
             if req.resource_type in ("xhr", "fetch") or "json" in ct:
                 self.items.append((req.method, resp.url, resp.status, ct, resp))
         except Exception:
@@ -234,17 +311,46 @@ class Recorder:
         return out
 
 
+def _terminal_visit_result(rec: Recorder, requested_url: str, document: dict, started: float) -> dict:
+    """Minimal crawl record for a document response that is a download/non-HTML artifact, not a page."""
+    url = document.get("url") or requested_url
+    headers = document.get("headers") or {}
+    ctype = _header(headers, "content-type") or document.get("ctype", "")
+    return {"url": url, "title": "", "lang": "", "skeleton": [], "forms": [], "link_groups": [],
+            "headings": [], "item_groups": [], "kv_tables": [], "text_leaves": [], "buttons": [],
+            "terminal_artifacts": [], "status": document.get("status"), "requested_url": requested_url,
+            "load_s": round(time.perf_counter() - started, 2), "network": rec.drain(),
+            "shape": shape(url), "terminal_artifact": terminal_artifact_metadata(url, headers),
+            "content_type": ctype.split(";", 1)[0] if ctype else ""}
+
+
 def visit(page, rec: Recorder, url: str, settle_ms: int = 4000, deadline: float | None = None) -> dict:
     t0 = time.perf_counter()
     if _deadline_exhausted(deadline):
         raise TimeoutError("mapping budget exhausted before page load")
-    resp = page.goto(url, wait_until="domcontentloaded", timeout=max(1, _timeout_ms(30000, deadline)))
+    try:
+        resp = page.goto(url, wait_until="domcontentloaded", timeout=max(1, _timeout_ms(30000, deadline)))
+    except Exception:
+        # Chromium may raise "Download is starting" for a Content-Disposition navigation. The document response
+        # has already been observed by Recorder; keep its metadata instead of treating the download as a page.
+        terminal = next((d for d in reversed(rec.drain_documents()) if response_is_terminal_artifact(d.get("headers"))), None)
+        if terminal is not None:
+            return _terminal_visit_result(rec, url, terminal, t0)
+        raise
+    headers = dict(resp.headers) if resp else {}
+    if resp and response_is_terminal_artifact(headers):
+        document = {"method": resp.request.method, "url": resp.url, "status": resp.status, "headers": headers,
+                    "ctype": _header(headers, "content-type").split(";", 1)[0]}
+        return _terminal_visit_result(rec, url, document, t0)
     try:
         page.wait_for_load_state("networkidle", timeout=max(1, _timeout_ms(settle_ms, deadline)))
     except Exception:
         pass
     d = page.evaluate(DIGEST_JS)
     d["status"] = resp.status if resp else None
+    ctype = _header(headers, "content-type")
+    if ctype:
+        d["content_type"] = ctype.split(";", 1)[0]
     d["requested_url"] = url
     d["load_s"] = round(time.perf_counter() - t0, 2)
     d["network"] = rec.drain()
@@ -254,12 +360,13 @@ def visit(page, rec: Recorder, url: str, settle_ms: int = 4000, deadline: float 
 
 def probe_forms(page, rec: Recorder, digest: dict, terms: list[str],
                 typing_wait_ms: int = 1800, submit_wait_ms: int = 800,
-                before_navigate=None, after_navigate=None, deadline: float | None = None) -> list[dict]:
+                before_navigate=None, after_navigate=None, deadline: float | None = None,
+                action_allowed=None, landing_allowed=None) -> list[dict]:
     """Type into GET search forms to see the requests fired under the page (autocomplete) and where submit lands.
     POST forms are never touched (mapping is read-only)."""
     probes = []
     for form in digest.get("forms", []):
-        if form["method"] != "get":
+        if (form.get("method") or "get").lower() != "get":
             continue
         # Only SEARCH-like inputs are probed (type=search, or named/labelled search/query/find). Typing into a
         # username or email field and pressing Enter would submit someone's form: mapping stays read-only.
@@ -276,7 +383,8 @@ def probe_forms(page, rec: Recorder, digest: dict, terms: list[str],
             probe = _probe_one(page, rec, digest, form, inp, term,
                                typing_wait_ms=typing_wait_ms, submit_wait_ms=submit_wait_ms,
                                before_navigate=before_navigate, after_navigate=after_navigate,
-                               deadline=deadline)
+                               deadline=deadline, action_allowed=action_allowed,
+                               landing_allowed=landing_allowed)
             if probe is None:
                 break
             probes.append(probe)
@@ -286,9 +394,20 @@ def probe_forms(page, rec: Recorder, digest: dict, terms: list[str],
     return probes
 
 
+def _final_document(documents: list[dict], landed_url: str) -> dict:
+    if not documents:
+        return {}
+    if landed_url:
+        wanted = landed_url.split("#", 1)[0]
+        exact = [d for d in documents if (d.get("url") or "").split("#", 1)[0] == wanted]
+        if exact:
+            return exact[-1]
+    return documents[-1]
+
+
 def _probe_one(page, rec, digest, form, inp, term, typing_wait_ms: int = 1800,
                 submit_wait_ms: int = 800, before_navigate=None, after_navigate=None,
-                deadline: float | None = None):
+                deadline: float | None = None, action_allowed=None, landing_allowed=None):
     def allowed(url):
         return before_navigate(url) if before_navigate is not None else True
 
@@ -320,6 +439,9 @@ def _probe_one(page, rec, digest, form, inp, term, typing_wait_ms: int = 1800,
 
     source_url = digest.get("url") or ""
     submit_url = urljoin(source_url, form.get("action") or source_url)
+    if ((form.get("method") or "get").lower() != "get" or not same_host(submit_url, source_url)
+            or (action_allowed is not None and not action_allowed(submit_url))):
+        return None
     if _deadline_exhausted(deadline) or not allowed(source_url):
         return None
     try:
@@ -352,14 +474,36 @@ def _probe_one(page, rec, digest, form, inp, term, typing_wait_ms: int = 1800,
             finish_navigation(submit_url)
         submit = rec.drain()
         submit_documents = rec.drain_documents()
+        try:
+            landed_url = page.url
+        except Exception:
+            landed_url = ""
+        landing_doc = _final_document(submit_documents, landed_url)
+        if not landed_url:
+            landed_url = landing_doc.get("url", "")
+        landing_headers = landing_doc.get("headers") or {}
+        landing_ctype = (landing_doc.get("ctype") or _header(landing_headers, "content-type").split(";", 1)[0])
+        landing_status = landing_doc.get("status")
+        landing_method = landing_doc.get("method")
+        landing_same_host = bool(landed_url and same_host(landed_url, source_url))
+        landing_html = bool(landing_ctype and html_content_type(landing_ctype))
+        landing_robots = landing_allowed(landed_url) if landing_allowed is not None and landed_url else None
+        landing_ok = bool(landing_method == "GET" and isinstance(landing_status, int)
+                          and 200 <= landing_status < 300 and landing_same_host and landing_html
+                          and landing_robots is not False)
         out = {**base_probe(), "focused_after_click": focused, "typing_requests": typing,
-               "typing_documents": typing_documents, "landed_url": page.url, "submit_requests": submit,
-               "submit_documents": submit_documents, "document_requests": typing_documents + submit_documents}
+               "typing_documents": typing_documents, "landed_url": landed_url, "submit_requests": submit,
+               "submit_documents": submit_documents, "document_requests": typing_documents + submit_documents,
+               "landing_status": landing_status, "landing_method": landing_method,
+               "landing_content_type": landing_ctype, "landing_same_host": landing_same_host,
+               "landing_in_scope": landing_same_host, "landing_html": landing_html,
+               "landing_robots_allowed": landing_robots, "landing_ok": landing_ok}
         if _deadline_exhausted(deadline):
             out["truncated"] = "budget"
         return out
     except Exception as e:
-        return {"form_sel": form["sel"], "input_sel": inp["sel"], "source_page": digest.get("url", ""),
+        return {"form_sel": form["sel"], "input_sel": inp["sel"], "input_name": inp.get("name", ""),
+                "source_page": digest.get("url", ""),
                 "form_action": form.get("action", ""), "term": term, "error": str(e)[:200]}
 
 
@@ -415,6 +559,7 @@ def crawl(site: str, cfg: dict, log=print, anonymous: bool = False, deadline: fl
     probe_submit_wait_ms = int(cfg.get("probe_submit_wait_ms", 800))
     queue = [canonical_url(u) for u in cfg["seeds"]]
     root_seed = queue[0] if queue else None
+    root_url = cfg.get("base_url") or root_seed or ""
     t0 = time.perf_counter()
     crawl_deadline = time.monotonic() + crawl_budget_s
     supplied_deadline = deadline
@@ -432,6 +577,8 @@ def crawl(site: str, cfg: dict, log=print, anonymous: bool = False, deadline: fl
     seen_urls, shape_n = set(), Counter()
     errors: list[dict] = []  # pages that failed to load (kept so "no map" can say why)
     pages, probes = [], []
+    terminal_artifacts: list[dict] = []
+    artifact_keys = set()
     blocks: list[dict] = []
     block_keys = set()
     budget_cut = False
@@ -454,6 +601,42 @@ def crawl(site: str, cfg: dict, log=print, anonymous: bool = False, deadline: fl
             return
         block_keys.add(key)
         blocks.append({"kind": kind, "url": url, "stage": stage, "evidence": evidence})
+
+    def _record_artifact(artifact: dict, source: str | None = None) -> None:
+        if not isinstance(artifact, dict) or not artifact.get("url"):
+            return
+        key = canonical_url(artifact["url"])
+        if key in artifact_keys or len(terminal_artifacts) >= 500:
+            return
+        artifact_keys.add(key)
+        item = dict(artifact)
+        if "ext" not in item and item.get("extension"):
+            item["ext"] = item.get("extension")
+        item.pop("extension", None)
+        if source:
+            item.setdefault("source", source)
+        terminal_artifacts.append(item)
+
+    def _in_crawl_scope(url: str) -> bool:
+        return bool(url and same_host(url, root_url or url) and allow.search(url) and not deny.search(url))
+
+    def _probe_action_allowed(action: str) -> bool:
+        if not action or not same_host(action, root_url or action):
+            _record_block("offsite_form_action", action, "form_probe", "form action is off the crawl site")
+            return False
+        if not robots.allowed(action):
+            _record_block("robots_disallowed", action, "form_probe", "robots.txt disallow rule")
+            return False
+        return True
+
+    def _probe_landing_allowed(url: str) -> bool:
+        if not url or not same_host(url, root_url or url):
+            _record_block("offsite_probe_landing", url, "probe_landing", "probe landing is off the crawl site")
+            return False
+        if not robots.allowed(url):
+            _record_block("robots_disallowed", url, "probe_landing", "robots.txt disallow rule")
+            return False
+        return True
 
     def _delay_for(url):
         origin = _origin(url)
@@ -559,18 +742,30 @@ def crawl(site: str, cfg: dict, log=print, anonymous: bool = False, deadline: fl
             if cfg.get("signed_in") and logged_out(page, requested=url):
                 # Never map signed-out pages under a signed-in key: the sign-in expired or the link logs out.
                 raise RuntimeError(f"SIGNED_OUT during signed-in crawl at {final} (sign in again, then re-map)")
+            if d.get("terminal_artifact"):
+                _record_artifact(d["terminal_artifact"], source=url)
+                log(f"  [artifact] {d['status']} {final[:100]} ({d.get('content_type') or 'non-html'})")
+                continue
             if final != url and final in seen_urls:
                 continue
             seen_urls.add(final)
             shape_n[d["shape"]] += 1
             pages.append(d)
+            for artifact in d.get("terminal_artifacts") or []:
+                _record_artifact(artifact, source=final)
             log(f"  [{len(pages):>2}] {d['status']} {d['load_s']:>4}s {final[:100]}")
             candidate_next = choose_next_page(d)
             candidate_next = canonical_url(candidate_next) if candidate_next else None
+            page_artifact_urls = {canonical_url(a.get("url", "")) for a in (d.get("terminal_artifacts") or []) if a.get("url")}
             for g in d["link_groups"]:
-                for h in g["hrefs"]:
+                downloads = g.get("downloads") or []
+                for hi, h in enumerate(g["hrefs"]):
                     h = canonical_url(h)
                     if not allow.search(h) or deny.search(h):
+                        continue
+                    if hi < len(downloads) and downloads[hi]:
+                        continue  # an explicit <a download> is metadata, never a crawlable HTML page
+                    if h in page_artifact_urls:
                         continue
                     if not robots.allowed(h):
                         _record_block("robots_disallowed", h, "discovered_link", "robots.txt disallow rule")
@@ -583,7 +778,12 @@ def crawl(site: str, cfg: dict, log=print, anonymous: bool = False, deadline: fl
                         priority_next = h
             forms = []
             for f in d.get("forms") or []:
+                if (f.get("method") or "get").lower() != "get":
+                    continue
                 action = urljoin(final, f.get("action") or final)
+                if not same_host(action, root_url or final):
+                    _record_block("offsite_form_action", action, "form_probe", "form action is off the crawl site")
+                    continue
                 if robots.allowed(action):
                     forms.append(f)
                 else:
@@ -594,8 +794,13 @@ def crawl(site: str, cfg: dict, log=print, anonymous: bool = False, deadline: fl
                                                               "submit_wait_ms": probe_submit_wait_ms,
                                                               "before_navigate": before_navigate,
                                                               "after_navigate": _mark_navigation,
-                                                              "deadline": end_deadline})
+                                                              "deadline": end_deadline,
+                                                              "action_allowed": _probe_action_allowed,
+                                                              "landing_allowed": _probe_landing_allowed})
                 probes = probe_forms(page, rec, {**d, "forms": forms}, cfg["probe_terms"], **probe_kwargs)
+                for pr in probes:
+                    if pr.get("landed_url") and not _in_crawl_scope(pr["landed_url"]):
+                        pr["landing_in_scope"] = False
                 if any(p.get("truncated") == "budget" for p in probes):
                     _mark_budget_cut()
                 for p in probes:
@@ -618,7 +823,6 @@ def crawl(site: str, cfg: dict, log=print, anonymous: bool = False, deadline: fl
                 log(f"  crawl-delay would exceed the crawl budget; stopping after {len(pages)} page(s)")
                 break
         # Where search lands is a page kind too (results page), even if the crawl's allow/deny rules exclude it.
-        root_url = cfg.get("base_url") or root_seed or ""
         for pr in probes:
             u = canonical_url(pr.get("landed_url") or "")
             if not u or u in seen_urls or not same_host(u, root_url):
@@ -640,19 +844,43 @@ def crawl(site: str, cfg: dict, log=print, anonymous: bool = False, deadline: fl
                 if d is None:
                     log(f"  crawl delay {_delay_for(u)[2]:.0f} s would exceed the budget before a probe landing; skipped")
                     break
-                d["via_probe"] = pr["term"]
-                template, substituted = substitute_probe_term(d.get("url") or u, pr.get("term", ""))
-                if substituted:
-                    d["result_url_template"] = template
-                    pr["result_url_template"] = template
-                pages.append(d)
                 seen_urls.add(u)
+                if d.get("terminal_artifact"):
+                    _record_artifact(d["terminal_artifact"], source=u)
+                    pr["landing_ok"] = False
+                    pr["landing_html"] = False
+                    pr["landing_in_scope"] = _in_crawl_scope(d.get("url") or u)
+                    log(f"  [probe artifact] {d['status']} {u[:100]}")
+                    continue
+                ctype = d.get("content_type") or ""
+                probe_html = bool(ctype and html_content_type(ctype))
+                probe_same_host = same_host(d.get("url") or u, root_url or u)
+                probe_in_scope = _in_crawl_scope(d.get("url") or u)
+                status = d.get("status")
+                pr.update({
+                    "landing_status": status, "landing_method": "GET",
+                    "landing_content_type": ctype, "landing_same_host": probe_same_host,
+                    "landing_in_scope": probe_in_scope, "landing_html": probe_html,
+                    "landing_robots_allowed": True,
+                    "landing_ok": bool(isinstance(status, int) and 200 <= status < 300
+                                       and probe_same_host and probe_in_scope and probe_html),
+                })
+                d["via_probe"] = pr["term"]
+                if pr["landing_ok"]:
+                    template, substituted = substitute_probe_term(d.get("url") or u, pr.get("term", ""),
+                                                                  input_name=pr.get("input_name") or None)
+                    if substituted:
+                        d["result_url_template"] = template
+                        pr["result_url_template"] = template
+                for artifact in d.get("terminal_artifacts") or []:
+                    _record_artifact(artifact, source=u)
+                pages.append(d)
                 log(f"  [probe] {d['status']} {u[:100]}")
             except Exception as e:
                 log(f"  ! probe landing {u}: {str(e)[:80]}")
         browser.close()
     out = {"site": site, "base_url": cfg.get("base_url"), "pages": pages, "probes": probes, "errors": errors,
-           "blocks": blocks,
+           "blocks": blocks, "terminal_artifacts": terminal_artifacts,
            "robot_delay_s": max(delays_by_origin.values(), default=0.0),
            "robot_delays_by_origin": dict(delays_by_origin),
            "last_navigation_monotonic": last_navigation_at,

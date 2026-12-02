@@ -1,5 +1,7 @@
 """Offline coverage for bounded compute helpers, diagnostics, interfaces and structured absence."""
 
+import ast
+
 import pytest
 
 from atlas import store
@@ -7,7 +9,8 @@ from atlas.contract import ExecutionReceipt, output_contract_key
 from atlas.compass import actions_api, triage
 from atlas.compass.compute import ComputeError, evaluate
 from atlas.compass.diagnostics import diagnose_action_failure
-from atlas.compass.engine import CompassEngine
+from atlas.compass import engine as compass_engine
+from atlas.compass.engine import CompassEngine, _OriginEvaluator, _ProvenanceEvaluator
 from atlas.compass.models import GoalSpec
 
 
@@ -92,6 +95,18 @@ def test_any_all_zip_enumerate_return_eager_json_values():
         evaluate('enumerate(["a"], start=True)', {})
 
 
+def test_zip_total_cell_budget_fails_closed_before_output_allocation():
+    rows = [[0] * 200 for _ in range(200)]
+    with pytest.raises(ComputeError, match="total cell"):
+        evaluate('zip(*rows)', {"rows": rows})
+
+    tree = ast.parse('zip(*rows)', mode="eval")
+    provenance = _ProvenanceEvaluator({"rows": "G"}, {"rows": rows}).shape(tree)
+    origin = _OriginEvaluator({"rows": frozenset({"read.output.rows"})}, {"rows": rows}).shape(tree)
+    assert provenance == "U"
+    assert origin is None
+
+
 def test_date_helpers_parse_iso_rfc_and_english_dates():
     assert evaluate('date_iso("2024-01-02")', {}) == "2024-01-02"
     assert evaluate('date_iso("2024-01-02T03:04:05Z")', {}) == "2024-01-02"
@@ -169,6 +184,58 @@ def test_constants_or_missing_get_defaults_do_not_become_page_evidence(expressio
     result = _compute_run(expression)
     assert result.status == "abstained"
     assert "ungrounded" in (result.reason or "")
+
+
+def _any_all_shapes(expression):
+    inputs = {"gt": True, "gf": False}
+    names = {"gt": "G", "gf": "G"}
+    origins = {
+        "gt": frozenset({"read.output.gt"}),
+        "gf": frozenset({"read.output.gf"}),
+    }
+    tree = ast.parse(expression, mode="eval")
+    return (
+        _ProvenanceEvaluator(names, inputs).shape(tree),
+        _OriginEvaluator(origins, inputs).shape(tree),
+    )
+
+
+@pytest.mark.parametrize("expression, grounded", [
+    ('any([True, gf])', False),
+    ('all([False, gt])', False),
+    ('any([gt, False])', True),
+    ('all([gf, True])', True),
+    ('any([])', False),
+    ('all([])', False),
+    ('all([gt, True])', False),
+    ('any([gf, False])', False),
+])
+def test_any_all_provenance_requires_a_decisive_grounded_witness(expression, grounded):
+    provenance, origin = _any_all_shapes(expression)
+    assert (provenance == "G") is grounded
+    assert bool(origin) is grounded
+
+
+def test_any_all_origin_positive_result_unions_grounded_witnesses_only():
+    inputs = {"gt": True, "other_gt": True, "gf": False}
+    origins = {
+        "gt": frozenset({"read.output.gt"}),
+        "other_gt": frozenset({"read.output.other_gt"}),
+        "gf": frozenset({"read.output.gf"}),
+    }
+    tree = ast.parse('any([gt, other_gt, gf, False])', mode="eval")
+    shape = _OriginEvaluator(origins, inputs).shape(tree)
+    assert shape == frozenset({"read.output.gt", "read.output.other_gt"})
+
+    tree = ast.parse('all([gf, gt, True])', mode="eval")
+    shape = _OriginEvaluator(origins, inputs).shape(tree)
+    assert shape == frozenset({"read.output.gf"})
+
+
+def test_engine_default_model_is_the_shared_compass_default():
+    from atlas import compass_defaults
+
+    assert compass_engine.DEFAULT_COMPASS_MODEL is compass_defaults.DEFAULT_COMPASS_MODEL
 
 
 # --------------------------------------------------------------------------- diagnostics
@@ -349,3 +416,35 @@ def test_ambiguous_create_action_interface_is_not_persisted(isolated_store, tmp_
     signature = engine.values["make"]["action"]["signature"]
     assert signature["donor_value_only"] is True
     assert "declared_params" not in signature
+
+
+def test_repeated_create_action_does_not_replace_verified_interface_with_new_aliases(isolated_store, tmp_path):
+    slots = {"pep": "8", "created_header": "Created", "author_header": "Author"}
+    created = []
+
+    def solve(spec, model, **kw):
+        key = seed_created_shape(spec, tmp_path, slots)
+        created.append((spec, key))
+        return receipt(spec, "created", evidence={"requests": [{"method": "GET", "url": spec.start_url}]})
+
+    def create_plan(param_name):
+        return {"actions": [
+            {"type": "create_action", "id": "make", "site": "pep.test", "start_url": "http://pep.test/8",
+             "task": "read PEP 8 metadata", "task_kind": "extract_value", "params": {param_name: "8"}},
+            {"type": "finish", "id": "done", "result": {"answer": "@make.output"}, "depends_on": ["make"], "sources": ["make"]},
+        ]}
+
+    first = CompassEngine(complete=single_plan_complete(create_plan("pep_number")), solve_step=solve, registry=FakeRegistry())
+    first_result = first.run(GoalSpec("create the first PEP metadata action"))
+    assert first_result.status == "completed", first_result.reason
+    spec, shape_key = created[0]
+    contract_key = output_contract_key(spec)
+    persisted = store.get_action_interface(spec.site, shape_key, contract_key)
+    assert persisted is not None and persisted["param_aliases"] == {"pep_number": "pep"}
+
+    second = CompassEngine(complete=single_plan_complete(create_plan("version")), solve_step=solve, registry=FakeRegistry())
+    second_result = second.run(GoalSpec("create the PEP metadata action again"))
+    assert second_result.status == "completed", second_result.reason
+    persisted = store.get_action_interface(spec.site, shape_key, contract_key)
+    assert persisted is not None and persisted["param_aliases"] == {"pep_number": "pep"}
+    assert "version" not in persisted.get("param_aliases", {})

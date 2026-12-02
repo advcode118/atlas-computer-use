@@ -6,7 +6,7 @@ from pathlib import Path
 
 import pytest
 
-from atlas import contract, rt
+from atlas import compiled, contract, rt, store
 from atlas import scriptgen as sg
 
 
@@ -189,6 +189,9 @@ def test_first_acceptance_invokes_maybe_compile_with_locked_binding(monkeypatch)
     assert args[0] == "example.test" and args[1] == task["task"]
     assert kw["binding"]["shape_key"] == "shape-key"
     assert kw["code_sha"] and kw["contract_key"] == contract.output_contract_key(contract.StepSpec.from_task(task))
+    assert kw["allowed_hosts"] == ["example.test"] and kw["auth_state"] is None
+    assert kw["effect_class"] == "read_only" and kw["write_observed"] is False
+    assert kw["requests_truncated"] is False
 
 
 def test_map_context_serializes_patterns_examples_forms_kv_and_honest_confidence(monkeypatch):
@@ -233,3 +236,203 @@ def test_sign_in_required_beats_401_external_block_in_solver_and_receipt(monkeyp
     assert len(calls["write"]) == 1 and calls["verify"] == []
     receipt = contract.receipt_from_solve(contract.StepSpec.from_task(task), out)
     assert receipt.status == "needs_sign_in"
+
+
+def test_absence_query_must_bind_to_observed_search_or_page_identity():
+    spec = absence_spec()
+    res = run_res(answer=[], final_url="https://example.test/search",
+                  final_results_text="No results found", final_text="No results found",
+                  full_text="No results found")
+    why, details = sg.validate_verified_absence({"task": "Does zzz exist?"}, res, absence_vj(),
+                                                "example.test", spec)
+    assert details is None and why and "not bound to an observed search" in why
+
+    res["final_inputs"] = [["search", "zzz"]]
+    why, details = sg.validate_verified_absence({"task": "Does zzz exist?"}, res, absence_vj(),
+                                                "example.test", spec)
+    assert why is None and details is not None
+
+
+def test_absence_span_itself_must_carry_zero_results_cue():
+    spec = absence_spec()
+    res = run_res(answer=[], final_results_text="Latest additions\nNo results found",
+                  final_text="Latest additions\nNo results found", full_text="Latest additions\nNo results found")
+    why, details = sg.validate_verified_absence(
+        {"task": "Does zzz exist?"}, res, absence_vj(span="Latest additions"), "example.test", spec)
+    assert details is None and why and "evidence span itself" in why
+
+
+def test_exhaustive_absence_cannot_escape_a_captured_results_region():
+    spec = absence_spec()
+    res = run_res(answer=[], final_results_text="Result panel",
+                  final_text="Result panel\nFooter empty state: no results found",
+                  full_text="Result panel\nFooter empty state: no results found")
+    vj = absence_vj(span="no results found", scope="exhaustive_index")
+    why, details = sg.validate_verified_absence({"task": "Does zzz exist?"}, res, vj, "example.test", spec)
+    assert details is None and why and "captured results region" in why
+
+    res.pop("final_results_text")
+    why, details = sg.validate_verified_absence({"task": "Does zzz exist?"}, res, vj, "example.test", spec)
+    assert why is None and details is not None
+
+
+def test_maybe_compile_requires_anonymous_read_only_complete_zero_write_run(monkeypatch):
+    builds = []
+    monkeypatch.setattr(store, "compiled_for", lambda *a, **k: None)
+    monkeypatch.setattr(compiled, "build", lambda *a, **k: builds.append((a, k)) or (None, "no compile"))
+    monkeypatch.setattr(sg, "_code_of", lambda path: "def run(page, params):\n    return 'ready'")
+    res = run_res(answer="ready", requests=[["GET", "https://example.test/search?q=zzz", True, False]])
+    base = {"allowed_hosts": ["example.test"], "auth_state": "anon", "effect_class": "read_only"}
+
+    sg.maybe_compile("example.test", "task", "unused.py", res, wait=True, **base)
+    assert len(builds) == 1
+
+    for override in ({"auth_state": "member"}, {"effect_class": "session_write"},
+                     {"write_observed": True}, {"requests_truncated": True}):
+        sg.maybe_compile("example.test", "task", "unused.py", res, wait=True, **{**base, **override})
+    assert len(builds) == 1
+
+    post = run_res(answer="ready", requests=[["POST", "https://example.test/search", True, False]])
+    sg.maybe_compile("example.test", "task", "unused.py", post, wait=True, **base)
+    missing_audit = run_res(answer="ready")
+    missing_audit.pop("requests")
+    sg.maybe_compile("example.test", "task", "unused.py", missing_audit, wait=True, **base)
+    offsite = run_res(answer="ready", final_url="https://other.test/search?q=zzz")
+    sg.maybe_compile("example.test", "task", "unused.py", offsite, wait=True, **base)
+    sg.maybe_compile("example.test#member", "task", "unused.py", res, wait=True,
+                     **{**base, "allowed_hosts": ["example.test#member"]})
+    assert len(builds) == 1
+
+
+def exact_absence_world(monkeypatch, tmp_path, verifier_payload):
+    site = "example.test"
+    start = "https://example.test/"
+    script = tmp_path / "exact.py"
+    script.write_text("def run(page, params):\n    return {'found': False}\n", encoding="utf-8")
+    answer = {"found": False}
+    sig = {**sg.answer_sig(answer), "fix": sg.answer_fix(answer, answer), "_start_url": start}
+    ix = {"key": "shape-key", "shape": "does {target} exist", "params": {}, "path": str(script),
+          "fixed": {}, "slots": {}, "template": None, "answer_sig": sig,
+          "shape_code_sha": "sha", "shape_map_version": 1, "task_map_version": 1}
+    mapped = {"site": site, "base_url": start, "version": 1, "templates": [], "pages": [], "links": [],
+              "connectors": [], "site_actions": []}
+    monkeypatch.setattr(store, "get", lambda _site: mapped)
+    monkeypatch.setattr(store, "indexed_task", lambda *a, **k: ix)
+    monkeypatch.setattr(store, "compiled_for", lambda *a, **k: None)
+    monkeypatch.setattr(store, "shape_used", lambda *a, **k: None)
+    monkeypatch.setattr(sg, "execute", lambda *a, **k: run_res(answer=dict(answer)))
+    calls = []
+
+    def fake_llm(model, system, user, **kw):
+        if system is sg.VERIFIER:
+            calls.append(user)
+            return payload(verifier_payload)
+        raise AssertionError(f"unexpected model call: {system}")
+
+    monkeypatch.setattr(sg.llm, "call", fake_llm)
+    monkeypatch.setenv("ATLAS_PATCH", "0")
+    task = {"task": "Does zzz exist?", "site": site, "start_url": start, "id": "exact-absence",
+            "output_schema": {"fields": ["found"], "types": {"found": "boolean"}}}
+    return task, calls
+
+
+def test_exact_replay_forces_current_verifier_for_false_found(monkeypatch, tmp_path):
+    task, calls = exact_absence_world(monkeypatch, tmp_path, absence_vj())
+    out = sg.solve_script(task, "model", reuse=True, legacy=False)
+    assert out["verified"] is True and out["reuse"] == "exact" and out["answer"] == {"found": False}
+    assert len(calls) == 1
+    assert out["last_run"]["verified_absence"]["query"] == "zzz"
+
+
+def test_exact_replay_refuses_unverified_false_found(monkeypatch, tmp_path):
+    task, calls = exact_absence_world(monkeypatch, tmp_path, {"verdict": "pass", "answer_fields": {}})
+    out = sg.solve_script(task, "model", max_writes=0, reuse=True, legacy=False)
+    assert len(calls) == 1
+    assert out["verified"] is False and out["answer"] is None
+    assert any("verified absence required" in e for e in out["errors"])
+
+
+def test_shape_level_compiled_http_reuse_through_solve_step(monkeypatch, tmp_path):
+    site = "shop.test"
+    donor_task = "What is the price of Sharp Objects?"
+    donor_params = {"title": "Sharp Objects"}
+    donor_url = "http://shop.test/book/sharp-objects"
+    target_url = "http://shop.test/book/dark-places"
+    donor_html = '<html><body><main><h1>Sharp Objects</h1><p class="price">A12345</p></main></body></html>'
+    target_html = '<html><body><main><h1>Dark Places</h1><p class="price">B23456</p></main></body></html>'
+
+    def fake_fetch(url, timeout=15.0):
+        html = {donor_url: donor_html, target_url: target_html}.get(url, "")
+        return html, url, 200 if html else 404
+
+    monkeypatch.setattr(compiled, "fetch", fake_fetch)
+    monkeypatch.setattr(store, "DB", tmp_path / "atlas.db")
+    monkeypatch.setattr(store, "DB_URL", None)
+    monkeypatch.setattr(store, "SCRIPT_CACHE", tmp_path / "scripts")
+    monkeypatch.setattr(sg, "OUT", tmp_path / "gen")
+    conn = store.conn()
+    conn.execute("INSERT OR REPLACE INTO active VALUES (?, ?, 'now', 'test')", (site, 1))
+    conn.commit()
+
+    script = tmp_path / "shape.py"
+    code = ("def run(page, params):\n"
+            "    slug = params['title'].lower().replace(' ', '-')\n"
+            "    goto(page, 'http://shop.test/book/' + slug)\n"
+            "    return read_field(page, 'p.price')\n")
+    script.write_text(code, encoding="utf-8")
+    shape_contract = {"task_kind": "extract_value", "effect_class": "read_only", "start_url": f"http://{site}/"}
+    sig = {**sg.answer_sig("A12345"), "_final_url": donor_url}
+    key = store.save_shape(site, "price of the book {title}", None, donor_params, str(script), sig,
+                           donor_task, step_contract=shape_contract)
+    assert key
+    assert store.index_task(site, donor_task, key, donor_params, sig)
+    entry, why = compiled.build(code, donor_url, "A12345", params=donor_params, wide=True)
+    assert why == "ok"
+    assert store.save_compiled(site, donor_task, entry) is True
+
+    monkeypatch.setattr(store, "get", lambda _site: {"site": site, "base_url": f"http://{site}/", "version": 1,
+                                                     "templates": [], "pages": [], "links": [],
+                                                     "connectors": [], "site_actions": []})
+    monkeypatch.setattr(sg, "maybe_compile", lambda *a, **k: None)
+    browser_calls = []
+
+    def no_browser(*a, **k):
+        browser_calls.append((a, k))
+        raise AssertionError("browser fallback should not run")
+
+    monkeypatch.setattr(sg, "execute", no_browser)
+    verify_calls = []
+
+    def fake_llm(model, system, user, **kw):
+        if system is sg.VERIFIER:
+            verify_calls.append(user)
+            answer = "B23456" if "B23456" in user else "A12345"
+            return payload({"verdict": "pass", "answer_span": answer, "reason": "grounded", "next": ""})
+        if system is sg.MATCHER:
+            return payload({"key": key, "params": {"title": "Sharp Objects"}, "reason": "reworded"})
+        raise AssertionError(f"unexpected model call: {system}")
+
+    monkeypatch.setattr(sg.llm, "call", fake_llm)
+
+    changed = contract.StepSpec(task="What is the price of Dark Places?", site=site,
+                                start_url=f"http://{site}/", id="shape-http-changed")
+    receipt = sg.solve_step(changed, "model", reuse=True)
+    assert receipt.status == "ok" and receipt.output == "B23456", receipt.errors
+    assert receipt.reuse_tier == "shape_http"
+    assert browser_calls == []
+
+    reworded = contract.StepSpec(task="Please tell me the cost for Sharp Objects.", site=site,
+                                 start_url=f"http://{site}/", id="shape-http-reworded")
+    receipt = sg.solve_step(reworded, "model", reuse=True)
+    assert receipt.status == "ok" and receipt.output == "A12345", receipt.errors
+    assert receipt.reuse_tier == "shape_http"
+    assert browser_calls == [] and len(verify_calls) == 2
+
+
+def test_external_block_uses_final_document_not_an_intermediate_recovery():
+    rows = [{"url": "https://example.test/blocked", "status": 403},
+            {"url": "https://example.test/final", "status": 200}]
+    assert rt.external_block_from_documents(rows) is None
+    assert rt.external_block_from_documents(rows, final_document=rows[-1]) is None
+    block = rt.external_block_from_documents(rows, final_document=rows[0])
+    assert block["status"] == 403 and block["kind"] == "http_status"

@@ -63,10 +63,26 @@ def test_action_interface_roundtrip_ambiguity_refusal_and_public_fingerprint(iso
     fp2 = store.public_action_fingerprint("one.test", "shape1", "sha", 3, schema2, "contract")
     assert fp1 == fp2 and len(fp1) == 64
     assert fp1 != store.public_action_fingerprint("one.test", "shape1", "sha", 4, schema1, "contract")
-    assert store.is_public_sync_candidate("one.test") is True
-    assert store.is_public_sync_candidate("one.test#anon") is True
-    assert store.is_public_sync_candidate("one.test#member") is False
-    assert store.is_public_sync_candidate("") is False
+    digest = "a" * 64
+    assert store.is_public_sync_candidate("one.test", effect_class="read_only", auth_state="anon",
+                                          code_sha=digest, verified=True) is True
+    assert store.is_public_sync_candidate("one.test") is False  # missing evidence is never eligible
+    assert store.is_public_sync_candidate("one.test", effect_class="read_only", auth_state="anon",
+                                          code_sha=digest, verified=True, private=True) is False
+    assert store.is_public_sync_candidate("one.test", effect_class="session_write", auth_state="anon",
+                                          code_sha=digest, verified=True) is False
+    assert store.is_public_sync_candidate("one.test", effect_class="read_only", auth_state="member",
+                                          code_sha=digest, verified=True) is False
+    assert store.is_public_sync_candidate("one.test", effect_class="read_only", auth_state="anon",
+                                          code_sha=digest, verified=False) is False
+    assert store.is_public_sync_candidate("one.test", effect_class="read_only", auth_state="anon",
+                                          code_sha="short", verified=True) is False
+    assert store.is_public_sync_candidate("one.test#anon", effect_class="read_only", auth_state="anon",
+                                          code_sha=digest, verified=True) is False
+    assert store.is_public_sync_candidate("one.test@anon", effect_class="read_only", auth_state="anon",
+                                          code_sha=digest, verified=True) is False
+    assert store.is_public_sync_candidate("", effect_class="read_only", auth_state="anon",
+                                          code_sha=digest, verified=True) is False
 
 
 def test_create_action_aliases_survive_signature_rebuild_and_rich_metadata(isolated_store, tmp_path):
@@ -74,6 +90,13 @@ def test_create_action_aliases_survive_signature_rebuild_and_rich_metadata(isola
     base = actions_api.action_signatures("one.test")[0]
     aliased = actions_api.apply_param_aliases(base, {"pep_number": "pep"}, {"created_header": "Created"})
     assert aliased["param_aliases"] == {"pep_number": "pep"}
+    assert store.save_action_interface("one.test", key, "", {
+        "param_aliases": aliased["param_aliases"],
+        "fixed_params": aliased["fixed_params"],
+        "canonical_params": aliased["canonical_params"],
+        "output_contract": aliased["output_contract"],
+        "output": aliased["output"],
+    }) is True
     assert store.get_action_interface("one.test", key, "") is not None
     stored_json = store.conn().execute(
         "SELECT interface_json FROM action_interfaces WHERE site='one.test' AND shape_key=?", (key,)).fetchone()[0]
@@ -106,7 +129,7 @@ def test_create_action_aliases_survive_signature_rebuild_and_rich_metadata(isola
     params, error = actions_api.validate_params(rebuilt, {"pep_number": "9"})
     assert error is None and params == {"pep": "9"}
     _params, error = actions_api.validate_params(rebuilt, {})
-    assert "call_example" in error and "canonical_params" in error and "slot_bindings" in error
+    assert error and "pep_number" in error
 
 
 def test_shape_template_mismatch_falls_back_only_to_unique_donor_occurrence():
@@ -214,6 +237,53 @@ def test_shape_replacement_and_exact_canary_invalidate_binding_rows(isolated_sto
     assert store.compiled_for_binding("one.test", key, params) is None
 
 
+def test_same_binding_sha_preserves_canary_quarantine_and_unrelated_sha_does_not_block(isolated_store, tmp_path):
+    key, sha, sig = seed_compiled_binding(tmp_path)
+    params = {"item": "chair"}
+    bound = store.binding_sha(key, params, sha, 1, sig)
+    assert store.compiled_used("one.test", "price of chair", True, expected_binding_sha=bound) is True
+    assert store.compiled_used("one.test", "price of chair", False, expected_binding_sha=bound) is True
+    assert store.compiled_for("one.test", "price of chair") is None
+
+    entry = {"url": "http://one.test/chair?new=1", "selector": {"id": None, "steps": []}, "answer": "10"}
+    assert store.save_compiled("one.test", "price of chair", entry) is True  # same immutable binding
+    assert store.compiled_for("one.test", "price of chair") is None
+    assert store.compiled_for_binding("one.test", key, params) is None
+    exact = store.conn().execute(
+        "SELECT uses, canary_ok, canary_fail, disabled FROM compiled WHERE site='one.test'").fetchone()
+    shared = store.conn().execute(
+        "SELECT uses, canary_ok, canary_fail, disabled FROM compiled_bindings WHERE site='one.test'").fetchone()
+    assert exact[1:] == (1, 1, 1) and shared[1:] == (1, 1, 1)
+    assert exact[3] == 1 and shared[3] == 1
+
+    # An unrelated shared binding row neither clears nor transfers its quarantine to the current exact binding.
+    conn = store.conn()
+    conn.execute("UPDATE compiled SET disabled=0 WHERE site='one.test'")
+    conn.execute("UPDATE compiled_bindings SET binding_sha=?, disabled=1 WHERE site='one.test'", ("0" * 64,))
+    conn.commit()
+    hit = store.compiled_for("one.test", "price of chair")
+    assert hit is not None and hit["uses"] >= 1
+    assert store.compiled_for_binding("one.test", key, params) is None
+
+    # When the artifact identity really changes, counters start again rather than carrying stale trust forward.
+    conn.execute("UPDATE compiled SET binding_sha=?, uses=7, canary_ok=6, canary_fail=5, disabled=1 WHERE site='one.test'",
+                 ("1" * 64,))
+    conn.commit()
+    assert store.save_compiled("one.test", "price of chair", entry) is True
+    exact = store.conn().execute(
+        "SELECT uses, canary_ok, canary_fail, disabled FROM compiled WHERE site='one.test'").fetchone()
+    assert exact == (0, 0, 0, 0)
+
+    # The shared shape-level row follows the same rule: same sha sticky, changed sha starts clean.
+    conn.execute("UPDATE compiled_bindings SET binding_sha=?, uses=9, canary_ok=8, canary_fail=7, disabled=1 WHERE site='one.test'",
+                 ("2" * 64,))
+    conn.commit()
+    assert store.save_compiled("one.test", "price of chair", entry) is True
+    shared = store.conn().execute(
+        "SELECT uses, canary_ok, canary_fail, disabled, binding_sha FROM compiled_bindings WHERE site='one.test'").fetchone()
+    assert shared[:4] == (0, 0, 0, 0) and shared[4] == bound
+
+
 HTML = '<html><body><main><h1>Book</h1><p class="price">A12345</p></main></body></html>'
 READ = "def run(page, params):\n    goto(page, 'http://shop.test/book/sharp-objects')\n    return read_field(page, 'p.price')"
 
@@ -252,13 +322,23 @@ def test_parameterized_replay_refuses_unrecorded_or_ambiguous_url_identity(monke
     assert why == "ok"
     broken = dict(entry, url_slots={"title": []})
     rendered, error = c.prepare_replay_entry(broken, {"title": "Dark Places"})
-    assert rendered is None and "navigation slot lacks a URL position" in error
+    assert rendered is None and "neither URL-bound nor extraction-context keyed" in error
 
     malformed = dict(entry, url_slots={"title": [{"component": "netloc", "start": 0, "end": 5, "form": "raw"}]})
     rendered, error = c.prepare_replay_entry(malformed, {"title": "Dark Places"})
     assert rendered is None and error
     result = c.replay(malformed, {"title": "Dark Places"})
     assert result["answer"] is None and "browser fallback" in result["error"]
+
+
+def test_parameterized_replay_requires_all_expected_nonempty_slot_keys(monkeypatch):
+    final = "http://shop.test/book/sharp-objects"
+    monkeypatch.setattr(c, "fetch", pages({final: HTML}))
+    entry, why = c.build(READ, final, "A12345", params={"title": "Sharp Objects"}, wide=True)
+    assert why == "ok"
+    for target in ({}, {"title": ""}, {"title": "   "}):
+        rendered, error = c.prepare_replay_entry(entry, target)
+        assert rendered is None and ("missing slot" in error or "empty" in error)
 
 
 def test_invariant_final_url_replay_requires_context_keyed_by_target_slot(monkeypatch):
@@ -273,12 +353,12 @@ def test_invariant_final_url_replay_requires_context_keyed_by_target_slot(monkey
 
     unkeyed = dict(entry, context_params=[])
     rendered, error = c.prepare_replay_entry(unkeyed, {"v": "0.29"})
-    assert rendered is None and "extraction context is not slot-keyed" in error
+    assert rendered is None and "neither URL-bound nor extraction-context keyed" in error
 
     multi = json.loads(json.dumps(entry))
     multi["params"] = {"v": "0.28", "column": "date"}
     rendered, error = c.prepare_replay_entry(multi, {"v": "0.29"})
-    assert rendered is None and "extraction context is not slot-keyed" in error
+    assert rendered is None and "missing slot(s): column" in error
 
 
 def test_intermediate_search_hop_and_final_url_render_together(monkeypatch):
@@ -310,7 +390,7 @@ def test_intermediate_search_hop_and_final_url_render_together(monkeypatch):
 
     broken = dict(entry, hop_url_slots=[{"package": []}])
     rendered, error = c.prepare_replay_entry(broken, {"package": "apache"})
-    assert rendered is None and "no valid recorded URL position" in error
+    assert rendered is None and "no valid recorded complete URL component" in error
 
 
 def test_direct_final_url_get_search_compiles_without_intermediate_hop(monkeypatch):

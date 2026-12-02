@@ -633,15 +633,24 @@ def public_action_fingerprint(host, shape_key, code_sha, map_version, canonical_
                                      ensure_ascii=False).encode("utf-8")).hexdigest()
 
 
-def is_public_sync_candidate(site_key) -> bool:
-    """Whether a site key is strictly anonymous and therefore eligible for future public synchronisation."""
-    key = str(site_key or "").strip()
-    if not key:
+def is_public_sync_candidate(site: str, *, effect_class: str | None = None, auth_state: str | None = None,
+                             code_sha: str | None = None, verified: bool = False, private: bool = False) -> bool:
+    """Whether one binding is eligible for future public synchronisation.
+
+    This is an affirmative evidence gate, not a host-shape heuristic: anonymous unqualified site,
+    read-only effect, explicit verification, non-private provenance and a substantial immutable code
+    digest must all be present. Missing or unknown evidence is ineligible.
+    """
+    key = str(site or "").strip()
+    if not key or any(ch in key for ch in ("@", "#", "/", "?", "\\")) or any(ch.isspace() for ch in key):
         return False
-    host, sep, state = key.partition("#")
-    if not host.strip():
+    if auth_state not in (None, "", "anon"):
         return False
-    return not sep or state == "anon"
+    if effect_class != "read_only":
+        return False
+    if verified is not True or private:
+        return False
+    return isinstance(code_sha, str) and len(code_sha.strip()) >= 16
 
 
 def _clean_action_interface(interface) -> dict | None:
@@ -897,8 +906,7 @@ def index_task(site: str, task_text: str, key: str, params: dict, answer_sig: di
         if (answer_sig or {}).get("requires_evidence") or (answer_sig or {}).get("computation_op"):
             # A stale plain-HTTP entry can never reproduce live evidence capture or deterministic recomputation.
             c.execute("UPDATE compiled SET disabled=1 WHERE site=? AND task_key=?", (site, task_key))
-            c.execute("UPDATE compiled_bindings SET disabled=1 WHERE site=? AND shape_key=? AND params_json=? "
-                      "AND contract_key=?", (site, key, params_json, contract_key))
+            c.execute("DELETE FROM compiled_bindings WHERE site=? AND task_key=?", (site, task_key))
     return True
 
 
@@ -1069,23 +1077,32 @@ def save_compiled(site: str, task_text: str, entry: dict, expected_code_sha: str
         if params:
             stored_entry.setdefault("params", params)
         entry_json = json.dumps(stored_entry, ensure_ascii=False)
+        prior_exact = c.execute("SELECT binding_sha, uses, canary_ok, canary_fail, disabled FROM compiled "
+                                "WHERE site=? AND task_key=?", (site, task_key)).fetchone()
+        exact_counts = {"uses": 0, "canary_ok": 0, "canary_fail": 0, "disabled": 0}
+        if prior_exact and prior_exact[0] == bound_sha:
+            exact_counts = {"uses": int(prior_exact[1] or 0), "canary_ok": int(prior_exact[2] or 0),
+                            "canary_fail": int(prior_exact[3] or 0), "disabled": int(prior_exact[4] or 0)}
         upsert(c, "compiled", {"site": site, "task_key": task_key,
                                "entry_json": entry_json,
                                "map_version": task_mv, "made_at": now(), "code_sha": task_sha,
                                "shape_key": task_shape, "params_json": params_json,
                                "binding_sha": bound_sha,
-                               "contract_key": contract_key})
+                               "contract_key": contract_key, **exact_counts})
         binding_row = {"site": site, "shape_key": task_shape, "params_json": params_json,
                        "contract_key": contract_key, "entry_json": entry_json, "map_version": task_mv,
                        "made_at": now(), "uses": 0, "canary_ok": 0, "canary_fail": 0, "disabled": 0,
                        "code_sha": task_sha, "answer_sig_json": sig_json, "binding_sha": bound_sha,
                        "task_key": task_key}
-        prior = c.execute("SELECT binding_sha FROM compiled_bindings WHERE site=? AND shape_key=? AND params_json=? "
-                          "AND contract_key=?", (site, task_shape, params_json, contract_key)).fetchone()
-        if not prior or prior[0] == bound_sha:
-            upsert(c, "compiled_bindings", binding_row)
-        # A conflicting answer signature under the same canonical key is never overwritten: exact replay remains
-        # available, while the older shape-level row continues to fail closed unless its own binding is current.
+        prior = c.execute("SELECT binding_sha, uses, canary_ok, canary_fail, disabled FROM compiled_bindings "
+                          "WHERE site=? AND shape_key=? AND params_json=? AND contract_key=?",
+                          (site, task_shape, params_json, contract_key)).fetchone()
+        if prior and prior[0] == bound_sha:
+            binding_row.update({"uses": int(prior[1] or 0), "canary_ok": int(prior[2] or 0),
+                                "canary_fail": int(prior[3] or 0), "disabled": int(prior[4] or 0)})
+        # Upsert the current artifact whether or not the prior binding differed: a changed binding starts with
+        # zeroed trust/canary state above, while the same binding keeps its sticky quarantine and counters.
+        upsert(c, "compiled_bindings", binding_row)
     return True
 
 
@@ -1123,7 +1140,8 @@ def compiled_for(site: str, task_text: str, expected_binding_sha: str | None = N
         return None
     params_json = canonical_params_json(_params_from_json(task_params))
     shared = c.execute("SELECT uses, disabled FROM compiled_bindings WHERE site=? AND shape_key=? AND params_json=? "
-                       "AND contract_key=?", (site, task_shape, params_json, contract_key)).fetchone()
+                       "AND contract_key=? AND binding_sha=?",
+                       (site, task_shape, params_json, contract_key, current_binding)).fetchone()
     if shared:
         if shared[1]:
             return None  # the same compiled artifact failed a shape-level canary
@@ -1210,15 +1228,14 @@ def compiled_used(site: str, task_text: str, canary: bool | None = None,
     with tx() as c:
         updated = c.execute(q, params).rowcount
         if updated == 1:
-            row = c.execute("SELECT shape_key, params_json FROM compiled WHERE site=? AND task_key=? "
+            row = c.execute("SELECT shape_key, params_json, binding_sha FROM compiled WHERE site=? AND task_key=? "
                             "AND contract_key=?", (site, _task_key(task_text), contract_key)).fetchone()
             if row:
                 bq = (f"UPDATE compiled_bindings SET {col} WHERE site=? AND shape_key=? AND params_json=? "
-                      "AND contract_key=?")
-                bparams = [site, row[0], row[1], contract_key]
-                if expected_binding_sha is not None:
-                    bq += " AND binding_sha=?"
-                    bparams.append(expected_binding_sha)
+                      "AND contract_key=? AND binding_sha=?")
+                bparams = [site, row[0], row[1], contract_key, row[2]]
+                if expected_binding_sha is not None and expected_binding_sha != row[2]:
+                    bparams[-1] = expected_binding_sha  # impossible after the exact update, but keep the pin explicit
                 c.execute(bq, bparams)
     return updated == 1
 

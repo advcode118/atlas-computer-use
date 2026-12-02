@@ -54,11 +54,31 @@ KV_JS = r"""([sel]) => {
   const t = document.querySelector(sel);
   if (!t) return null;
   const out = {};
-  const txt = (e) => (e.innerText || e.textContent || '').replace(/\s+/g, ' ').trim();
-  if (t.tagName === 'DL') { for (const dt of t.querySelectorAll(':scope > dt')) if (dt.nextElementSibling) out[txt(dt)] = txt(dt.nextElementSibling); return out; }
+  const txt = (e) => ((e && (e.innerText || e.textContent)) || '').replace(/\s+/g, ' ').trim();
+  const add = (k, v) => {
+    const key = txt(k), val = txt(v);
+    if (key && val && !(key in out)) out[key] = val;
+  };
+  if (t.tagName === 'DL') {
+    const pushPair = (dt, dd) => {
+      if (dt && dd && dt.tagName === 'DT' && dd.tagName === 'DD') add(dt, dd);
+    };
+    for (const child of t.children) {
+      if (child.tagName === 'DT') {
+        let dd = child.nextElementSibling;
+        while (dd && dd.tagName !== 'DD') dd = dd.nextElementSibling;
+        pushPair(child, dd);
+      } else {
+        pushPair(child.querySelector(':scope > dt'), child.querySelector(':scope > dd'));
+      }
+    }
+    return out;
+  }
   for (const tr of t.querySelectorAll('tr')) {
-    const th = tr.querySelector(':scope > th'), td = tr.querySelector(':scope > td');
-    if (th && td && txt(th) && !(txt(th) in out)) out[txt(th)] = txt(td);
+    const cells = [...tr.children].filter((c) => ['TD', 'TH'].includes(c.tagName));
+    const th = cells.find((c) => c.tagName === 'TH'), td = cells.find((c) => c.tagName === 'TD');
+    if (th && td) add(th, td);
+    else if (cells.length === 2 && cells.every((c) => c.tagName === 'TD')) add(cells[0], cells[1]);
   }
   return out;
 }"""
@@ -1226,28 +1246,27 @@ def _status_int(value):
     return status if 100 <= status <= 599 else None
 
 
-def external_block_from_documents(documents, title="", text=""):
-    """Deterministic external-block observation from browser main-frame document responses.
+def external_block_from_documents(documents, title="", text="", final_document=None):
+    """Deterministic external-block observation from the FINAL browser main-frame document response.
 
-    HTTP 401/403/429/451 and 5xx document responses are sufficient by themselves. Bot-challenge detection is
-    deliberately narrower: a canonical interstitial title, or Cloudflare/CAPTCHA technical markers paired with
-    the document's status/title. Arbitrary article prose merely mentioning those words never qualifies.
+    ``documents`` remains the bounded diagnostic history, but an intermediate 403/503 that the script navigated
+    past is not the run's final outcome.  Classification therefore inspects ``final_document`` (falling back to
+    the last history row for older callers).  Bot-challenge detection is deliberately narrower: a canonical
+    interstitial title, or Cloudflare/CAPTCHA technical markers paired with the document's status/title.
+    Arbitrary article prose merely mentioning those words never qualifies.
     """
     rows = [row for row in (documents or []) if isinstance(row, dict)]
-    for row in rows:
-        status = _status_int(row.get("status"))
-        url = str(row.get("url") or "")
-        if status in EXTERNAL_BLOCK_STATUSES:
-            return {"source": "browser_main_frame", "kind": "http_status", "status": status, "url": url,
-                    "reason": f"browser main-frame navigation received HTTP {status}"}
-        if status is not None and 500 <= status <= 599:
-            return {"source": "browser_main_frame", "kind": "server_error", "status": status, "url": url,
-                    "reason": f"browser main-frame navigation received HTTP {status}"}
-    if not rows:
+    last = final_document if isinstance(final_document, dict) else (rows[-1] if rows else None)
+    if last is None:
         return None
-    last = rows[-1]
     status = _status_int(last.get("status"))
     url = str(last.get("url") or "")
+    if status in EXTERNAL_BLOCK_STATUSES:
+        return {"source": "browser_main_frame", "kind": "http_status", "status": status, "url": url,
+                "reason": f"browser main-frame navigation received HTTP {status}"}
+    if status is not None and 500 <= status <= 599:
+        return {"source": "browser_main_frame", "kind": "server_error", "status": status, "url": url,
+                "reason": f"browser main-frame navigation received HTTP {status}"}
     clean_title = " ".join(str(title or "").split())
     clean_text = " ".join(str(text or "").split())[:20000]
     canonical_title = bool(_CHALLENGE_TITLE_RE.search(clean_title))
@@ -2326,6 +2345,7 @@ def run_in_browser(browser, run, session_ctx=None, session_page=None, keep_open=
         document_responses = []
         document_response_ids = set()
         document_responses_truncated = {"value": False}
+        final_document_response = {"value": None}
 
         def _record_document_response(response, force_navigation=False):
             """Bounded diagnostic log of main-frame document responses; separate from the request audit."""
@@ -2343,6 +2363,7 @@ def run_in_browser(browser, run, session_ctx=None, session_page=None, keep_open=
                 document_response_ids.add(key)
                 row = {"url": str(response.url or getattr(request, "url", "") or ""),
                        "status": _status_int(getattr(response, "status", None)) or 0}
+                final_document_response["value"] = dict(row)  # independent of the bounded diagnostic history
                 if len(document_responses) >= DOCUMENT_RESPONSE_LIMIT:
                     document_responses_truncated["value"] = True
                 else:
@@ -2841,8 +2862,11 @@ def run_in_browser(browser, run, session_ctx=None, session_page=None, keep_open=
             out["document_responses"] = [dict(row) for row in document_responses]
         if document_responses_truncated["value"]:
             out["document_responses_truncated"] = True
+        if final_document_response["value"]:
+            out["final_document_response"] = dict(final_document_response["value"])
         external_block = external_block_from_documents(
-            document_responses, title=out.get("final_title") or "", text=out.get("final_text") or "")
+            document_responses, title=out.get("final_title") or "", text=out.get("final_text") or "",
+            final_document=final_document_response["value"])
         if external_block:
             out["external_block"] = external_block
         ans = out.get("answer")

@@ -144,9 +144,14 @@ def _seen_fraction(x: dict) -> float | None:
     if isinstance(seen, str) and "/" in seen:
         try:
             k, n = seen.split("/", 1)
-            return int(k) / max(1, int(n))
+            k, n = int(k), int(n)
+            if n > 0 and 0 <= k <= n:
+                return k / n
         except (TypeError, ValueError):
-            return None
+            pass
+        return None
+    if isinstance(seen, (int, float)) and not isinstance(seen, bool) and 0 <= float(seen) <= 1:
+        return float(seen)
     return None
 
 
@@ -159,12 +164,66 @@ def _required_candidate(x: dict) -> bool:
     return frac is None or frac >= 1.0
 
 
+def crawl_evidence_only(t: dict, shown: list[str], max_pages: int = 8, fast: bool = False) -> bool:
+    """True when verification can honestly reuse the one crawled training instance instead of a browser reload."""
+    if not fast:
+        return False
+    all_examples = list(t.get("examples") or [])
+    urls = all_examples[:max_pages]
+    return len(all_examples) == 1 and len(urls) == 1 and urls[0] in shown
+
+
+def _evidence_digest(t: dict, shown: list[str], pages_by_url: dict | None) -> dict | None:
+    if not isinstance(pages_by_url, dict):
+        return None
+    for url in list(shown or []) + list(t.get("examples") or []):
+        digest = pages_by_url.get(url)
+        if isinstance(digest, dict):
+            return digest
+    return None
+
+
+def _observed_in_digest(kind: str, x: dict, digest: dict | None) -> bool:
+    """The exact selector must be present in the crawl digest evidence, not merely plausible or model-asserted."""
+    if not digest:
+        return False
+    if kind == "field":
+        sel = x.get("selector")
+        return bool(isinstance(sel, str) and sel.strip()
+                    and any(lf.get("sel") == sel for lf in digest.get("text_leaves") or []))
+    if kind == "kv":
+        sel = x.get("selector")
+        return bool(isinstance(sel, str) and sel.strip()
+                    and any(kv.get("sel") == sel for kv in digest.get("kv_tables") or []))
+    if kind == "list":
+        sel = x.get("item_selector")
+        if not isinstance(sel, str) or not sel.strip():
+            return False
+        groups = [g for g in (digest.get("item_groups") or []) + (digest.get("heading_groups") or [])
+                  if g.get("item_sel") == sel]
+        for group in groups:
+            available = {f.get("rel") for f in group.get("fields") or []}
+            if all(not f.get("rel") or f.get("rel") in available for f in x.get("fields") or []):
+                return True
+    return False
+
+
+def _digest_evidence_stability(kind: str, x: dict, digest: dict | None) -> tuple[float, str]:
+    frac = _seen_fraction(x)
+    if frac is None or frac <= 0:
+        return 0.0, "no positive digest seen count"
+    if not _observed_in_digest(kind, x, digest):
+        return 0.0, "selector is absent from the observed digest evidence"
+    return frac, ""
+
+
 def verify_template(t: dict, label: dict, connectors: list[dict], shown: list[str], log=print,
                     anonymous: bool = False, browser=None, max_pages: int = 8, settle_ms: int = SETTLE_MS,
                     block_media: bool = False, delay_s: float = 0.0,
                     delays_by_origin: dict[str, float] | None = None,
                     next_allowed_by_origin: dict[str, float] | None = None,
-                    deadline_lock=None, deadline: float | None = None, fast: bool = False) -> dict:
+                    deadline_lock=None, deadline: float | None = None, fast: bool = False,
+                    pages_by_url: dict | None = None) -> dict:
     """Returns the final template entry (fields/lists/kv with selectors and stability) + notes."""
     if delay_s > 2.0:
         max_pages = min(max_pages, 1)
@@ -177,48 +236,52 @@ def verify_template(t: dict, label: dict, connectors: list[dict], shown: list[st
     held_out = [u for u in urls if u not in shown]
     notes = list(t.get("uncertain", [])) + [f"sub-agent: {u}" for u in label.get("uncertain", [])]
     conn_labels = {c["id"]: c for c in label["connectors"]}
-    no_unseen_instance = not any(u not in shown for u in all_examples)
-    fast_crawl_evidence_only = fast and len(urls) == 1 and urls[0] in shown and no_unseen_instance
+    if _deadline_exhausted(deadline):
+        res = {"fields": [], "lists": [], "kv": [], "connectors": []}
+        res["notes"] = notes + ["verification skipped: end-to-end mapping budget exhausted"]
+        res["verified_on"] = 0
+        res["held_out"] = 0
+        res["truncated"] = "budget"
+        return res
+    fast_crawl_evidence_only = crawl_evidence_only(t, shown, max_pages=max_pages, fast=fast)
     if fast_crawl_evidence_only:
         notes.append("fast verification: only the training instance exists; reused crawl observations "
                      "instead of a redundant browser reload (no held-out verification)")
+        digest = _evidence_digest(t, shown, pages_by_url)
         res = {"fields": [], "lists": [], "kv": [], "connectors": []}
+
+        def evidence_entry(kind, x):
+            st, why = _digest_evidence_stability(kind, x, digest)
+            entry = {**x, "stability": round(st, 2), "optional": st < SOLID, "evidence_only": True}
+            if why:
+                entry["unverified"] = True
+                notes.append(f"{kind} {x.get('name') or x.get('item_selector') or x.get('selector')}: {why}; "
+                             "stability is 0.0 in crawl-evidence verification")
+            return entry
+
         for f in label["fields"]:
-            st = _seen_fraction(f)
-            st = 1.0 if st is None else st
-            if st >= KEEP:
-                res["fields"].append({**f, "stability": round(st, 2), "optional": st < SOLID})
+            res["fields"].append(evidence_entry("field", f))
         for lst in label["lists"]:
-            st = _seen_fraction(lst)
-            st = 1.0 if st is None else st
-            if st >= KEEP:
-                res["lists"].append({**lst, "stability": round(st, 2), "optional": st < SOLID})
+            res["lists"].append(evidence_entry("list", lst))
         for k in label["kv"]:
-            st = _seen_fraction(k)
-            st = 1.0 if st is None else st
-            if st >= KEEP:
-                res["kv"].append({**k, "stability": round(st, 2), "optional": st < SOLID})
+            res["kv"].append(evidence_entry("kv", k))
         for c in connectors:
             if c["from"] != t["id"]:
                 continue
             lab = conn_labels.get(c["id"], {})
             res["connectors"].append({**c, **{k: v for k, v in lab.items() if k != "id"},
-                                      "verified_presence": c.get("presence", 0.0), "labelled": bool(lab)})
+                                      "verified_presence": c.get("presence", 0.0), "labelled": bool(lab),
+                                      "evidence_only": True})
         res["notes"] = notes
         res["verified_on"] = 0
-        res["held_out"] = False
+        res["held_out"] = 0
         res["browser_verified"] = False
+        res["evidence_only"] = True
         res["verification"] = "crawl_evidence"
         return res
     if not held_out:
         notes.append("no held-out instance: verified only on pages the sub-agent saw")
     res = {"fields": [], "lists": [], "kv": [], "connectors": []}
-    if _deadline_exhausted(deadline):
-        res["notes"] = notes + ["verification skipped: end-to-end mapping budget exhausted"]
-        res["verified_on"] = 0
-        res["held_out"] = len(held_out)
-        res["truncated"] = "budget"
-        return res
     if browser is None:
         with sync_playwright() as pw:
             owned_browser = pw.chromium.launch(headless=True)
@@ -228,7 +291,8 @@ def verify_template(t: dict, label: dict, connectors: list[dict], shown: list[st
                                        block_media=block_media, delay_s=delay_s,
                                        delays_by_origin=delays_by_origin,
                                        next_allowed_by_origin=next_allowed_by_origin,
-                                       deadline_lock=deadline_lock, deadline=deadline, fast=fast)
+                                       deadline_lock=deadline_lock, deadline=deadline, fast=fast,
+                                       pages_by_url=pages_by_url)
             finally:
                 owned_browser.close()
     budget_stop = False
@@ -239,6 +303,7 @@ def verify_template(t: dict, label: dict, connectors: list[dict], shown: list[st
         from . import simulate
         simulate.install(ctx)  # no-op unless ATLAS_SIMULATE is set (redesign demos)
         pages = []
+        loaded_urls = []
         shared_deadlines = next_allowed_by_origin if next_allowed_by_origin is not None else {}
         robot_delays = delays_by_origin or {}
         for u in urls:
@@ -282,6 +347,7 @@ def verify_template(t: dict, label: dict, connectors: list[dict], shown: list[st
             try:
                 p.goto(u, wait_until="domcontentloaded", timeout=max(1, load_timeout))
                 pages.append(p)
+                loaded_urls.append(u)
             except Exception as e:
                 notes.append(f"could not load {u}: {str(e)[:80]}")
             finally:
@@ -421,7 +487,7 @@ def verify_template(t: dict, label: dict, connectors: list[dict], shown: list[st
         ctx.close()
     res["notes"] = notes
     res["verified_on"] = len(pages)
-    res["held_out"] = len(held_out)
+    res["held_out"] = sum(1 for u in loaded_urls if u not in shown)
     if budget_stop:
         res["truncated"] = "budget"
     return res

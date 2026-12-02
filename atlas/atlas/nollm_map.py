@@ -268,8 +268,9 @@ def site_actions(crawl: dict, templates, model=MODEL_TAG, log=print) -> dict:
             result_template = mapper.result_template_for_form(crawl, pg.get("url"), f.get("action"), f.get("sel"), boxes[0].get("sel"))
             if result_template:
                 action["result_url_template"] = result_template
-            if f.get("hidden"):
-                action["hidden_inputs"] = [list(x) for x in f.get("hidden") or []]
+            hidden = mapper.sanitize_hidden_inputs(f)
+            if hidden:
+                action["hidden_inputs"] = hidden
             acts.append(action)
     site_root = crawl.get("base_url") or crawl.get("site") or (first["url"] if first else "")
     seen = set()

@@ -10,13 +10,14 @@ import threading
 import time
 from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
-from urllib.parse import parse_qsl, unquote, unquote_plus, urljoin, urlsplit
+from urllib.parse import parse_qsl, unquote, urljoin, urlsplit
 
 from playwright.sync_api import sync_playwright
 
 from . import auth, agents, cluster, store
-from .crawl import _origin, crawl, substitute_probe_term
+from .crawl import _origin, crawl, html_content_type, substitute_probe_term
 from .sites import SITES, same_host, spa_url_key
+from .verify import verify_template as _REAL_VERIFY_TEMPLATE
 
 DATA = Path(__file__).resolve().parent.parent / "data"
 
@@ -47,7 +48,7 @@ def _term_in(term: str, url: str) -> bool:
         return False
     if any(value == term for _, value in parse_qsl(p.query, keep_blank_values=True)):
         return True
-    return any(unquote(segment) == term or unquote_plus(segment) == term for segment in p.path.split("/"))
+    return any(unquote(segment) == term for segment in p.path.split("/"))
 
 
 def _configured_site(crawl_data: dict, site: str | None = None) -> str:
@@ -128,6 +129,41 @@ def verified_action(a: dict, crawl_data: dict, site: str | None = None) -> str |
 def _slug(text: str, default: str = "x") -> str:
     value = re.sub(r"[^a-z0-9]+", "_", (text or "").lower()).strip("_")[:30]
     return value or default
+
+
+HIDDEN_VALUE_MAX = 120
+SENSITIVE_HIDDEN_PARTS = ("csrf", "xsrf", "token", "auth", "secret", "password", "passwd", "session", "key",
+                          "nonce", "state", "sig", "jwt", "cookie", "email", "user", "account")
+
+
+def sensitive_hidden_name(name: str) -> bool:
+    low = (name or "").casefold()
+    return any(part in low for part in SENSITIVE_HIDDEN_PARTS)
+
+
+def sanitize_hidden_inputs(form: dict) -> list[list[str]]:
+    """Defense-in-depth hidden-input gate. A value is copied only from a GET form, for a non-sensitive
+    name, and only when the complete constant fits the replay bound; otherwise the value is omitted."""
+    method = (form.get("method") or "get").lower()
+    out = []
+    for item in form.get("hidden") or []:
+        if isinstance(item, dict):
+            name, value, has_value = str(item.get("name") or ""), item.get("value"), "value" in item
+        else:
+            try:
+                parts = list(item)
+            except TypeError:
+                continue
+            name = str(parts[0] if parts else "")
+            value = parts[1] if len(parts) > 1 else None
+            has_value = len(parts) > 1
+        if not name or sensitive_hidden_name(name):
+            continue
+        if method == "get" and has_value and isinstance(value, str) and len(value) <= HIDDEN_VALUE_MAX:
+            out.append([name, value])
+        else:
+            out.append([name])
+    return out
 
 
 def url_param_metadata(t: dict) -> list[dict]:
@@ -219,15 +255,51 @@ def table_field_metadata(examples: list[str], pages_by_url: dict, item_selector:
     return out
 
 
+def _probe_landing_document(probe: dict) -> dict:
+    docs = list(probe.get("submit_documents") or []) or list(probe.get("document_requests") or [])
+    if not docs:
+        return {}
+    landed = (probe.get("landed_url") or "").split("#", 1)[0]
+    exact = [d for d in docs if (d.get("url") or "").split("#", 1)[0] == landed]
+    return exact[-1] if exact else docs[-1]
+
+
+def probe_landing_publishable(probe: dict, crawl_data: dict) -> bool:
+    """A form landing template may be published only from positive crawl evidence: same-site GET action and
+    landing, robots allowed, a 2xx HTML document. Absent or contradictory evidence is not evidence."""
+    if probe.get("error") or not probe.get("landed_url"):
+        return False
+    root = crawl_data.get("base_url") or _configured_site(crawl_data) or probe.get("source_page") or ""
+    source = probe.get("source_page") or ""
+    action = urljoin(source, probe.get("form_action", probe.get("action")) or source)
+    landed = probe.get("landed_url") or ""
+    if not root or not same_host(action, root) or not same_host(landed, root):
+        return False
+    if probe.get("landing_same_host") is not True or probe.get("landing_in_scope") is not True:
+        return False
+    if probe.get("landing_robots_allowed") is not True:
+        return False
+    if probe.get("landing_html") is False or probe.get("landing_ok") is False:
+        return False
+    doc = _probe_landing_document(probe)
+    method = probe.get("landing_method", doc.get("method"))
+    status = probe.get("landing_status", doc.get("status"))
+    ctype = probe.get("landing_content_type") or doc.get("ctype") or doc.get("content_type") or ""
+    html = probe.get("landing_html") is True or bool(ctype and html_content_type(ctype))
+    return bool(method == "GET" and isinstance(status, int) and 200 <= status < 300 and html)
+
+
 def probe_result_templates(crawl_data: dict) -> dict[tuple, str]:
-    """Exact probed-form key -> whole-value result URL template."""
+    """Exact probed-form key -> whole-value result URL template, only for verified in-scope HTML GET landings."""
     out = {}
     for probe in crawl_data.get("probes") or []:
+        if not probe_landing_publishable(probe, crawl_data):
+            continue
         landed = probe.get("landed_url") or ""
         term = probe.get("term") or ""
         template = probe.get("result_url_template")
         if not template and landed:
-            template, substituted = substitute_probe_term(landed, term)
+            template, substituted = substitute_probe_term(landed, term, input_name=probe.get("input_name") or None)
             if not substituted:
                 template = None
         key = _form_key(probe.get("source_page"), probe.get("form_action", probe.get("action")),
@@ -255,8 +327,9 @@ def enrich_site_actions(actions: list[dict], crawl_data: dict) -> list[dict]:
             action["result_url_template"] = template
         page = pages_by_url.get(action.get("source_page")) or {}
         for form in page.get("forms") or []:
-            if form.get("sel") == action.get("form_selector") and form.get("hidden"):
-                action.setdefault("hidden_inputs", [list(x) for x in form.get("hidden") or []])
+            hidden = sanitize_hidden_inputs(form)
+            if form.get("sel") == action.get("form_selector") and hidden:
+                action.setdefault("hidden_inputs", hidden)
                 break
     return actions
 
@@ -308,6 +381,22 @@ def _budget_skip_verify(t: dict) -> dict:
             "verified_on": 0, "held_out": 0, "truncated": "budget"}
 
 
+def _deadline_expired(deadline: float | None) -> bool:
+    return deadline is not None and time.monotonic() >= deadline
+
+
+def _budget_skip_labels(todo: list[dict]) -> dict:
+    note = "labelling skipped: end-to-end mapping budget exhausted"
+    return {t["id"]: {"label": {"name": t["id"], "purpose": "", "fields": [], "lists": [], "kv": [],
+                                "connectors": [], "url_params": [], "uncertain": [note]},
+                      "rejected": [], "usd": 0.0, "latency_s": 0.0} for t in todo}
+
+
+def _budget_skip_actions() -> dict:
+    return {"actions": [], "usd": 0.0,
+            "rejected": ["site action generation skipped: end-to-end mapping budget exhausted"]}
+
+
 def map_site(site: str, model: str = "gpt-6.1-sol", recrawl: bool = False, only: list[str] | None = None,
              parent: int | None = None, activate: bool = True, crawl_data: dict | None = None, log=print,
              labeller=None, actions=None, anonymous: bool = False, fast: bool = False,
@@ -355,9 +444,16 @@ def map_site(site: str, model: str = "gpt-6.1-sol", recrawl: bool = False, only:
     keep = [t for t in templates if t not in todo]
 
     t0 = time.perf_counter()
-    labels = labeller(todo, pages_by_url, connectors, model=model, log=log)
+    if _deadline_expired(end_deadline):
+        log("  mapping budget exhausted after crawl; skipping labelling, action generation and live verification")
+        labels = _budget_skip_labels(todo)
+    else:
+        labels = labeller(todo, pages_by_url, connectors, model=model, log=log)
     labels = enrich_labels(labels, todo, pages_by_url)
-    sa = actions(crawl_data, templates, model=model, log=log) if not only else {"actions": (old or {}).get("site_actions", []), "usd": 0, "rejected": []}
+    if _deadline_expired(end_deadline):
+        sa = _budget_skip_actions() if not only else {"actions": (old or {}).get("site_actions", []), "usd": 0, "rejected": []}
+    else:
+        sa = actions(crawl_data, templates, model=model, log=log) if not only else {"actions": (old or {}).get("site_actions", []), "usd": 0, "rejected": []}
     sa = {**sa, "actions": enrich_site_actions(list(sa.get("actions") or []), crawl_data)}
     t_label = time.perf_counter() - t0
 
@@ -401,6 +497,7 @@ def map_site(site: str, model: str = "gpt-6.1-sol", recrawl: bool = False, only:
             "next_allowed_by_origin": shared_deadlines,
             "deadline_lock": deadline_lock,
             "deadline": end_deadline,
+            "pages_by_url": pages_by_url,
         }
         if fast:
             extra = {**extra, **fast_verify, "next_allowed_by_origin": shared_deadlines, "deadline_lock": deadline_lock,
@@ -439,10 +536,16 @@ def map_site(site: str, model: str = "gpt-6.1-sol", recrawl: bool = False, only:
             return out
 
         if todo:
-            from .verify import verify_template as current_verify
+            from .verify import crawl_evidence_only, verify_template as current_verify
             accepts_browser = "browser" in _accepted_kwargs(current_verify, {"browser": object()})
-            if end_deadline is not None and time.monotonic() >= end_deadline:
-                verified = verify_all()  # no browser launch after the end-to-end budget is exhausted
+            expired = _deadline_expired(end_deadline)
+            real_verify = current_verify is _REAL_VERIFY_TEMPLATE
+            needs_live = not expired and any(
+                not (real_verify and crawl_evidence_only(template, _shown(template, pages_by_url),
+                                                         max_pages=fast_verify["max_pages"], fast=True))
+                for template in todo)
+            if expired or not needs_live:
+                verified = verify_all()  # deadline exhausted or every template can reuse crawl evidence: no Chromium
             elif accepts_browser:
                 with sync_playwright() as pw:
                     browser = pw.chromium.launch(headless=True)
@@ -473,6 +576,7 @@ def map_site(site: str, model: str = "gpt-6.1-sol", recrawl: bool = False, only:
                  "fields": v["fields"], "lists": v["lists"], "kv": v["kv"], "url_params": lab["url_params"],
                  "uncertain": v["notes"], "verified_on": v["verified_on"], "held_out": v["held_out"],
                  **({"truncated": v["truncated"]} if v.get("truncated") else {}),
+                 **{key: v[key] for key in ("evidence_only", "browser_verified", "verification") if key in v},
                  "labelled_by": model, "rejected": labels[t["id"]]["rejected"]}
         final.append(entry)
         notes += [f"{n}: {x}" for x in v["notes"]] + [f"{n}: rejected {x}" for x in labels[t["id"]]["rejected"]]
@@ -501,6 +605,7 @@ def map_site(site: str, model: str = "gpt-6.1-sol", recrawl: bool = False, only:
          "probes": [{"input": p.get("input_sel"), "landed": p.get("landed_url"),
                      "endpoints": [r["url"] for r in p.get("typing_requests", []) if "shape" in r]} for p in crawl_data.get("probes", [])]}
     m["pages"], m["links"] = page_index(crawl_data, cfg, final)
+    m["terminal_artifacts"] = terminal_artifact_index(crawl_data)
     assign_forms(m, pages_by_url, crawl_data)
     notes += [f"site action rejected: {x}" for x in sa["rejected"]]
     # Gate: some template must have something usable (an element or a connector), or the site must have a site
@@ -527,6 +632,40 @@ def map_site(site: str, model: str = "gpt-6.1-sol", recrawl: bool = False, only:
     return {"version": v, "map": m, "notes": notes, "cost": cost, "active": activate and ok}
 
 
+def clean_terminal_artifact(artifact: dict) -> dict | None:
+    if not isinstance(artifact, dict) or not artifact.get("url"):
+        return None
+    out = {"url": artifact["url"], "text": artifact.get("text") or "",
+           "ext": artifact.get("ext") or artifact.get("extension") or ""}
+    for key in ("date", "size", "filename", "content_type", "source"):
+        if artifact.get(key):
+            out[key] = artifact[key]
+    return out
+
+
+def terminal_artifact_index(crawl_data: dict) -> list[dict]:
+    """Deduplicated durable download/terminal-document metadata from page digests and document responses."""
+    out, seen = [], set()
+    candidates = []
+    for page in crawl_data.get("pages") or []:
+        for artifact in page.get("terminal_artifacts") or []:
+            candidates.append((artifact, page.get("url")))
+    for artifact in crawl_data.get("terminal_artifacts") or []:
+        candidates.append((artifact, artifact.get("source") if isinstance(artifact, dict) else None))
+    for artifact, fallback_source in candidates:
+        clean = clean_terminal_artifact(artifact)
+        if not clean:
+            continue
+        if fallback_source and "source" not in clean:
+            clean["source"] = fallback_source
+        key = spa_url_key(clean["url"])
+        if key in seen:
+            continue
+        seen.add(key)
+        out.append(clean)
+    return out[:500]
+
+
 def page_index(crawl_data, cfg, templates):
     """Instance-level index: every crawled page (title, h1, headings) and every in-site link seen (anchor texts),
     even pages never visited. This is what lets a nav task open a deep page in one shot."""
@@ -540,11 +679,14 @@ def page_index(crawl_data, cfg, templates):
             continue
         t = classify(m_stub, p["url"])
         controls = [c for c in (p.get("buttons") or [])[:24] if isinstance(c, dict)]
+        artifacts = [clean for a in (p.get("terminal_artifacts") or [])
+                     if (clean := clean_terminal_artifact(a))]
         pages.append({"url": p["url"], "title": p.get("title", "")[:120],
                       "h1": next((h["text"] for h in p.get("headings", []) if h["tag"] == "h1"), "")[:120],
                       "headings": [h["text"][:60] for h in p.get("headings", [])[:10]],
                       "template": t["id"] if t else None,
-                      **({"controls": controls} if controls else {})})
+                      **({"controls": controls} if controls else {}),
+                      **({"terminal_artifacts": artifacts} if artifacts else {})})
         seen.add(p["url"])
     links = {}
     for p in crawl_data["pages"]:
@@ -585,8 +727,9 @@ def template_forms(digest):
         if fields:
             form = {"id": f"F{i + 1}", "selector": f["sel"], "method": f["method"], "action": f["action"],
                     "fields": fields, "submit": f.get("submit"), "submit_text": f.get("submit_text")}
-            if f.get("hidden"):
-                form["hidden"] = [list(x) for x in f.get("hidden") or []]
+            hidden = sanitize_hidden_inputs(f)
+            if hidden:
+                form["hidden"] = hidden
             out.append(form)
     return out
 

@@ -16,7 +16,7 @@ from atlas import store
 from atlas.compass import CompassEngine
 from atlas.compass.mcp_server import create_mcp_server
 from atlas.compass import plan_cache
-from atlas.compass.mcp_session import CompassMCPPolicy, CompassSessionManager
+from atlas.compass.mcp_session import MAX_GOAL_HOSTS, CompassMCPPolicy, CompassSessionManager
 from atlas.compass.site_registry import SiteReport
 from atlas.contract import ExecutionReceipt, infer_output_type
 
@@ -833,6 +833,148 @@ def test_start_session_projects_action_cards_with_granted_host_fallback_and_hint
     assert len(inspect_cards) == 1
     assert inspect_cards[0]["action_id"] == "one.test:price-shape"
     assert "slot_locations" not in inspect_cards[0]
+
+
+def test_unverified_or_uncallable_mapped_templates_are_not_projected_as_actions(isolated_store):
+    signatures = [
+        {
+            "action_id": "one.test:unverified",
+            "site_key": "one.test",
+            "name": "Mapped but unverified",
+            "verified": False,
+            "callable": False,
+            "params": {},
+            "example_params": {},
+            "output": {},
+            "track_record": {},
+        },
+        {
+            "action_id": "one.test:verified-not-callable",
+            "site_key": "one.test",
+            "name": "Verified but not callable",
+            "verified": True,
+            "callable": False,
+            "params": {},
+            "example_params": {},
+            "output": {},
+            "track_record": {},
+        },
+        {
+            "action_id": "one.test:callable-not-verified",
+            "site_key": "one.test",
+            "name": "Callable but unverified",
+            "verified": False,
+            "callable": True,
+            "params": {},
+            "example_params": {},
+            "output": {},
+            "track_record": {},
+        },
+        {
+            "action_id": "one.test:verified-callable",
+            "site_key": "one.test",
+            "name": "Verified callable",
+            "verified": True,
+            "callable": True,
+            "params": {},
+            "example_params": {},
+            "output": {},
+            "track_record": {},
+        },
+    ]
+
+    class MixedRegistry(FakeRegistry):
+        def inspect_site(self, host, refresh=False):
+            return SiteReport(host=host, mapped=True, map_version=1, base_url="http://one.test/",
+                              action_signatures=[dict(sig) for sig in signatures])
+
+    state, factory = make_harness()
+    state["registry"] = MixedRegistry()
+    manager = manager_for(factory)
+    response = manager.start_session(goal="read the current price", granted_hosts=["one.test"])
+
+    cards = response["untrusted_data"]["callable_actions"]
+    assert [card["action_id"] for card in cards] == ["one.test:verified-callable"]
+    assert response["untrusted_data"]["callable_action_count"] == 1
+    assert response["untrusted_data"]["callable_actions_total"] == 1
+
+
+def test_hostless_goal_granted_hosts_are_deduped_and_capped_before_inventory(isolated_store):
+    unique_hosts = [f"h{index:02d}.test" for index in range(MAX_GOAL_HOSTS + 2)]
+    granted = unique_hosts + [unique_hosts[0], unique_hosts[1], "https://h00.test/"]
+    state, factory = make_harness()
+    manager = manager_for(factory)
+
+    response = manager.start_session(goal="read the current price", granted_hosts=granted)
+
+    assert response["ok"] is True
+    assert response["trusted"]["policy"]["effective_granted_hosts"] == unique_hosts[:MAX_GOAL_HOSTS]
+    inspected = state["registry"].inspected
+    assert len(inspected) == MAX_GOAL_HOSTS
+    assert len(set(inspected)) == MAX_GOAL_HOSTS
+    assert inspected == sorted(unique_hosts[:MAX_GOAL_HOSTS])
+    assert f"h{MAX_GOAL_HOSTS:02d}.test" not in inspected
+
+
+def test_inventory_refresh_stops_at_the_session_deadline(isolated_store, monkeypatch):
+    clock = [100.0]
+    monkeypatch.setattr(time, "monotonic", lambda: clock[0])
+
+    class SlowInventoryRegistry(FakeRegistry):
+        def inspect_site(self, host, refresh=False):
+            self.inspected.append(host)
+            clock[0] += 6.0
+            bare = host.split("#", 1)[0]
+            return SiteReport(host=host, mapped=False, base_url=f"http://{bare}/")
+
+    state, factory = make_harness()
+    state["registry"] = SlowInventoryRegistry()
+    manager = manager_for(factory)
+    hosts = [f"slow{index}.test" for index in range(4)]
+
+    response = manager.start_session(goal="read the current price", granted_hosts=hosts, max_time_s=10.0)
+
+    assert response["ok"] is True
+    assert len(state["registry"].inspected) == 2
+    assert len(response["untrusted_data"]["site_inventory"]) == 2
+    assert response["untrusted_data"]["site_inventory_deadline_exceeded"] is True
+
+
+def test_error_strings_redact_credentials_query_secrets_assignments_and_tokens(isolated_store):
+    query_secret = "abc123"
+    api_secret = "shhh"
+    password = "hunter2"
+    user_password = "passw0rd"
+    message = (
+        f"failed https://user:{user_password}@example.test/path?token={query_secret}"
+        f"&api_key={api_secret}&ok=1; password={password} token={query_secret}"
+    )
+
+    def broken_factory(leaf_model):
+        raise RuntimeError(message)
+
+    manager = manager_for(broken_factory)
+    response = manager.start_session(goal="read one.test price")
+    encoded = json.dumps(response, ensure_ascii=False)
+    for secret in (query_secret, api_secret, password, user_password):
+        assert secret not in encoded
+    assert "https://[redacted]@example.test" in encoded
+    assert "token=[redacted]" in encoded
+    assert "api_key=[redacted]" in encoded
+    assert "password=[redacted]" in encoded
+
+    bearer = "Bearer abc"
+    openai_key = "sk-test"
+
+    def token_factory(leaf_model):
+        raise RuntimeError(f"authorization failed with {bearer} and {openai_key}")
+
+    token_response = manager_for(token_factory).start_session(goal="read one.test price")
+    token_encoded = json.dumps(token_response, ensure_ascii=False)
+    assert bearer not in token_encoded
+    assert openai_key not in token_encoded
+    assert token_response["error"].endswith("RuntimeError: [redacted]")
+    assert token_response["untrusted_data"]["raw_error"].endswith("RuntimeError: [redacted]")
 
 
 def test_action_cards_are_bounded_and_reducer_omits_them_for_size(isolated_store):

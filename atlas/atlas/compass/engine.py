@@ -15,8 +15,9 @@ from typing import Any, Callable
 from urllib.parse import urlparse
 
 from .. import auth, llm, providers, runtime, scriptgen, store
+from ..compass_defaults import DEFAULT_COMPASS_MODEL
 from ..contract import ExecutionReceipt, StepSpec, output_contract_key, request_is_write_for_read_only
-from .compute import ComputeError, evaluate, _path_parts, _path_value_or_default
+from .compute import ComputeError, MAX_TOTAL_CELLS, evaluate, _path_parts, _path_value_or_default
 from .models import (AUDIT_TRUNCATED_ERROR, TERMINAL_ACTIONS, GoalSpec, StepTrace, CompassAction, CompassResult,
                      receipt_public_dict, receipt_usd_held)
 from . import actions_api, diagnostics, plan_cache
@@ -141,7 +142,6 @@ _REF_FULL_TEMPLATE_RE = re.compile(r"^\{\{\s*@?([A-Za-z0-9_-]+(?:\.[A-Za-z0-9_\-
 _CLAUDE_LEAF_IDS = {"claude-opus-5-5": "claude-opus", "claude-sonnet-5-5": "claude-sonnet"}
 LEAF_ACTION_TYPES = frozenset({"run_step", "call_action", "create_action"})
 REPLAYABLE_ACTION_TYPES = frozenset({"inspect_site", "ensure_map", "run_step", "call_action", "compute"})
-DEFAULT_COMPASS_MODEL = "claude:claude-opus-5-5"
 _COMPUTE_INPUT_FUNCTIONS = {
     "len", "sum", "min", "max", "sorted", "round", "abs", "int", "float", "str", "bool", "list",
     "pluck", "where", "first", "join", "get", "lower", "upper", "strip", "split", "any", "all",
@@ -610,6 +610,17 @@ def _shape_grounded(shape: Any) -> bool:
     return bool(leaves) and all(leaf == "G" for leaf in leaves)
 
 
+def _shape_leaf_state(shape: Any) -> str:
+    leaves = list(_shape_leaves(shape))
+    if not leaves:
+        return "C"
+    if all(leaf == "G" for leaf in leaves):
+        return "G"
+    if all(leaf == "C" for leaf in leaves):
+        return "C"
+    return "U"
+
+
 def _derive(shapes: list[Any]) -> str:
     """Arithmetic over operands: any ungrounded operand taints it; constants may be operands (``p * 100``)."""
     leaves = [leaf for shape in shapes for leaf in _shape_leaves(shape)]
@@ -730,6 +741,31 @@ def _origin_elements(shape: Any, value: Any) -> list[Any]:
     if flat is None:
         return [None] * len(value)
     return [frozenset(flat)] * len(value)
+
+
+def _origin_shape_state(shape: Any) -> str:
+    if isinstance(shape, (set, frozenset)):
+        return "G" if shape else "C"
+    if isinstance(shape, (dict, list)):
+        if not shape:
+            return "C"
+        children = shape.values() if isinstance(shape, dict) else shape
+        states = [_origin_shape_state(child) for child in children]
+        if all(state == "G" for state in states):
+            return "G"
+        if all(state == "C" for state in states):
+            return "C"
+    return "U"
+
+
+def _merge_grounded_origins(shapes: list[Any]) -> frozenset[str] | None:
+    out: set[str] = set()
+    for shape in shapes:
+        flat = _flatten_origin_shape(shape)
+        if flat is None:
+            return None
+        out.update(flat)
+    return frozenset(out)
 
 
 def _matched_element_origin(shape: Any, values: Any, item: Any) -> frozenset[str] | None:
@@ -855,6 +891,8 @@ class _OriginEvaluator:
             return self._pluck_shape(node, args)
         if name == "get" and args:
             return self._get_shape(node, args)
+        if name in ("any", "all") and args:
+            return self._any_all_shape(node, args)
         if name == "zip":
             return self._zip_shape(node)
         if name == "enumerate" and args:
@@ -954,6 +992,35 @@ class _OriginEvaluator:
             return frozenset()
         return self.shape(default_node)
 
+    def _any_all_shape(self, node: ast.Call, args: list[ast.expr]) -> Any:
+        if len(args) != 1 or node.keywords:
+            return None
+        try:
+            values = self._value(args[0])
+            result = self._value(node)
+        except Exception:  # noqa: BLE001
+            return None
+        if not isinstance(values, (list, tuple)) or not isinstance(result, bool):
+            return None
+        elements = _origin_elements(self.shape(args[0]), values)
+        if len(elements) != len(values):
+            return None
+        if not values:
+            return frozenset()
+        states = [_origin_shape_state(shape) for shape in elements]
+        truthy = [bool(value) for value in values]
+        name = node.func.id if isinstance(node.func, ast.Name) else ""
+        witnesses = [index for index, yes in enumerate(truthy) if yes] if result else [
+            index for index, yes in enumerate(truthy) if not yes]
+        if (name == "any" and result) or (name == "all" and not result):
+            grounded = [elements[index] for index in witnesses if states[index] == "G"]
+            if grounded:
+                return _merge_grounded_origins(grounded)
+            return frozenset() if all(state == "C" for state in states) else None
+        if all(state == "G" for state in states):
+            return _merge_grounded_origins(elements)
+        return frozenset() if all(state == "C" for state in states) else None
+
     def _zip_inputs(self, node: ast.Call) -> list[tuple[Any, Any]] | None:
         inputs: list[tuple[Any, Any]] = []
         for arg in node.args:
@@ -990,6 +1057,8 @@ class _OriginEvaluator:
                 return None
             sequences.append((value, _origin_elements(shape, value)))
         width = min(len(value) for value, _shapes in sequences)
+        if len(sequences) * width > MAX_TOTAL_CELLS:
+            return None
         out = []
         for index in range(width):
             row = []
@@ -1015,7 +1084,7 @@ class _OriginEvaluator:
             return None
         index_shape = self.shape(start_node) if start_node is not None else frozenset()
         elements = _origin_elements(self.shape(args[0]), values)
-        if len(elements) != len(result):
+        if len(elements) != len(result) or len(result) * 2 > MAX_TOTAL_CELLS:
             return None
         out = []
         for element in elements:
@@ -1409,6 +1478,8 @@ class _ProvenanceEvaluator:
         keywords = [value for _name, value in keyword_nodes]
         if name == "get" and args:
             return self._get_shape(node, args)
+        if name in ("any", "all") and args:
+            return self._any_all_shape(node, args)
         if name == "zip":
             return self._zip_shape(node)
         if name == "enumerate" and args:
@@ -1460,6 +1531,34 @@ class _ProvenanceEvaluator:
             return "C"
         return self.shape(default_node)
 
+    def _any_all_shape(self, node: ast.Call, args: list[ast.expr]) -> Any:
+        if len(args) != 1 or node.keywords:
+            return "U"
+        try:
+            values = self._value(args[0])
+            result = self._value(node)
+        except Exception:  # noqa: BLE001
+            return "U"
+        if not isinstance(values, (list, tuple)) or not isinstance(result, bool):
+            return "U"
+        elements = _element_shapes(self.shape(args[0]), values)
+        if len(elements) != len(values):
+            return "U"
+        if not values:
+            return "C"
+        states = [_shape_leaf_state(shape) for shape in elements]
+        truthy = [bool(value) for value in values]
+        name = node.func.id if isinstance(node.func, ast.Name) else ""
+        witnesses = [index for index, yes in enumerate(truthy) if yes] if result else [
+            index for index, yes in enumerate(truthy) if not yes]
+        if (name == "any" and result) or (name == "all" and not result):
+            if any(states[index] == "G" for index in witnesses):
+                return "G"
+            return "C" if all(state == "C" for state in states) else "U"
+        if all(state == "G" for state in states):
+            return "G"
+        return "C" if all(state == "C" for state in states) else "U"
+
     def _zip_inputs(self, node: ast.Call) -> list[tuple[Any, Any]] | None:
         inputs: list[tuple[Any, Any]] = []
         for arg in node.args:
@@ -1496,6 +1595,8 @@ class _ProvenanceEvaluator:
                 return "U"
             sequences.append((value, _element_shapes(shape, value)))
         width = min(len(value) for value, _shapes in sequences)
+        if len(sequences) * width > MAX_TOTAL_CELLS:
+            return "U"
         out = []
         for index in range(width):
             row = []
@@ -1521,7 +1622,7 @@ class _ProvenanceEvaluator:
         if not isinstance(values, (list, tuple)) or not isinstance(result, list):
             return "U"
         elements = _element_shapes(self.shape(args[0]), values)
-        if len(elements) != len(result):
+        if len(elements) != len(result) or len(result) * 2 > MAX_TOTAL_CELLS:
             return "U"
         index_shape = _derive([start_shape])
         out = []
@@ -4451,6 +4552,22 @@ class CompassEngine:
             return None, str(e)
 
     @staticmethod
+    def _create_action_shape_params(store_key: str, spec: StepSpec) -> dict[str, str]:
+        """Canonical exact binding params for this task when its shape already exists."""
+        try:
+            contract_key = output_contract_key(spec)
+            indexed = store.indexed_task(store_key, spec.task, contract_key)
+            shape_key = str((indexed or {}).get("shape_key") or (indexed or {}).get("key") or "")
+            shape = next((row for row in store.shapes_for(store_key) if str(row.get("key")) == shape_key), None) if shape_key else None
+            if not isinstance(shape, dict):
+                return {}
+            slots = shape.get("slots") if isinstance(shape.get("slots"), dict) else {}
+            fixed = shape.get("fixed") if isinstance(shape.get("fixed"), dict) else {}
+            return {str(k): str(v) for k, v in {**slots, **fixed}.items()}
+        except Exception:  # noqa: BLE001 - no readable prior shape means no proven prior binding
+            return {}
+
+    @staticmethod
     def _create_action_binding_snapshot(store_key: str, spec: StepSpec, params: dict[str, str]) -> set[str]:
         """Exact indexed-binding identities for this create, independent of the bounded action catalog.
 
@@ -4487,7 +4604,7 @@ class CompassEngine:
             except Exception:  # noqa: BLE001 - absence of a readable registry is treated as no prior actions
                 self._create_action_prior_ids[action.id] = set()
             self._create_action_prior_bindings[action.id] = self._create_action_binding_snapshot(
-                store_key, spec, self._create_action_params.get(action.id) or {}
+                store_key, spec, self._create_action_shape_params(store_key, spec)
             )
             try:
                 mapped, map_info, _map_duration, _map_cached = self._ensure_map_with_tracking(store_key, spec.start_url, stale=False)
@@ -5144,6 +5261,10 @@ class CompassEngine:
             store_key = auth.keyed(spec.site or "", spec.auth_state)
             created_sig = None
             interface_clean = False
+            pinned_sig = None
+            shape_key = ""
+            contract_key = ""
+            created = False
             try:
                 contract_key = output_contract_key(spec)
                 indexed = store.indexed_task(store_key, spec.task, contract_key)
@@ -5159,6 +5280,7 @@ class CompassEngine:
                         and str(shape.get("example_task") or "").strip() == spec.task):
                     base_sig = actions_api.signature_from_shape(store_key, shape, bindings=contract_bindings)
                     if base_sig is not None:
+                        pinned_sig = base_sig
                         aliases, fixed_constants, alias_error = actions_api.align_declared_params(variable, declared)
                         created_sig = actions_api.apply_param_aliases(
                             base_sig, aliases, fixed_constants, error=alias_error)
@@ -5168,10 +5290,10 @@ class CompassEngine:
                     # pre-dispatch snapshot.  Catalog rank/id visibility is not evidence: a shape outside
                     # the bounded planner catalog still exists and must not be counted as newly created.
                     prior_bindings = self._create_action_prior_bindings.get(action.id, set())
-                    binding_params = {str(k): str(v) for k, v in {**slots, **fixed}.items()}
+                    binding_params = self._create_action_shape_params(store_key, spec)
                     current_binding_keys = self._create_action_binding_snapshot(store_key, spec, binding_params)
-                    binding_created = bool(current_binding_keys - prior_bindings)
-                    if not binding_created:
+                    created = bool(current_binding_keys - prior_bindings)
+                    if not created:
                         created_sig = None
             except Exception:  # noqa: BLE001 - the verified receipt remains first-class evidence
                 created_sig = None
@@ -5182,7 +5304,12 @@ class CompassEngine:
                     created_sig["declared_params"] = copy.deepcopy(declared)
                 if created_action_key:
                     self._created_action_signatures[created_action_key] = copy.deepcopy(created_sig)
-                    if interface_clean:
+                    interface_valid = (
+                        interface_clean and created and receipt.ok and receipt.verified
+                        and isinstance(pinned_sig, dict)
+                        and actions_api.action_interface_matches_canonical(pinned_sig, created_sig)
+                    )
+                    if interface_valid:
                         save_interface = getattr(store, "save_action_interface", None)
                         if callable(save_interface):
                             try:

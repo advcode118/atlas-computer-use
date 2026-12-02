@@ -240,7 +240,8 @@ def _precompile(tasks: list[dict], wide: bool) -> dict:
                                 "wide": compiled.build(*args, requests=res.get("requests"),
                                                        params=ix["params"], wide=True)[1]}
             sg.maybe_compile(site, t["task"], ix["path"], res, wait=True, params=ix["params"],
-                             code_sha=ix.get("shape_code_sha"), binding=sg.compile_binding(ix))
+                             code_sha=ix.get("shape_code_sha"), binding=sg.compile_binding(ix),
+                             allowed_hosts=[site], effect_class="read_only")
             made += bool(store.compiled_for(site, t["task"]))
         elif wide:
             why[t["id"]] = {"narrow": "browser run failed the reuse checks", "wide": "browser run failed"}

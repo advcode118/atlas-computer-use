@@ -36,6 +36,7 @@ from concurrent.futures import thread as _cf_thread
 from contextlib import contextmanager
 from dataclasses import asdict, is_dataclass
 from datetime import datetime, timezone
+from fractions import Fraction
 from pathlib import Path
 from types import ModuleType, SimpleNamespace
 from typing import Any, Callable
@@ -47,6 +48,8 @@ if str(ATLAS_ROOT) not in sys.path:
     sys.path.insert(0, str(ATLAS_ROOT))
 if str(HERE) not in sys.path:
     sys.path.insert(0, str(HERE))
+
+from atlas.compass_defaults import DEFAULT_COMPASS_MODEL
 
 LOCK_PATH = HERE / "triager_eval_v1.sha256"
 EXPECTED_SUITE_SHA256 = "941de25fbdef6ce8ea3b324f48d0ba03c19fa56c662657786bddaea65f2fd91a"
@@ -89,7 +92,6 @@ TRUSTED_SUITES: dict[str, dict[str, Any]] = {
     },
 }
 BASELINE_COMMIT = "bf839669fe9ac260fb8c7677724fe4384c548711"
-DEFAULT_COMPASS_MODEL = "opus"
 DEFAULT_LEAF_MODEL = "gpt-6.1-sol"
 DEFAULT_LEDGER = Path.home() / ".cu-optimisation" / "openai-spend-triager-20261129.json"
 DEFAULT_CLAUDE_LEDGER = Path.home() / ".cu-optimisation" / "claude-spend-triager-20261129.json"
@@ -1961,7 +1963,8 @@ def execute_model_run(
                 suite=suite_name,
             )
             row["cold_ineligible"] = bool(pass_index == 0 and key in interrupted and not seed_store)
-            if early_gate and pass_index == 0 and not early_evaluated:
+            workers_outlived = isinstance(harness_error, WorkersOutlivedTask)
+            if early_gate and pass_index == 0 and not early_evaluated and not workers_outlived:
                 if early_stop_scored_cold_row(row):
                     early_scored_rows.append(row)
                 if len(early_scored_rows) >= early_threshold:
@@ -1982,14 +1985,23 @@ def execute_model_run(
             completed.add(key)
             out_sink.write(json.dumps(json_safe(row), ensure_ascii=False, separators=(",", ":")) + "\n")
             out_sink.flush()
-            if row_callback is not None:
-                row_callback(row)
-            print(
-                f"{compass_model} {task['id']} pass {pass_index}: {'PASS' if row['passed'] else 'FAIL'} "
-                f"({row['wall_s']:.3f}s) plan_save={row.get('plan_save') or '-'}",
-                file=sys.stderr,
-                flush=True,
-            )
+            try:
+                if row_callback is not None:
+                    row_callback(row)
+                print(
+                    f"{compass_model} {task['id']} pass {pass_index}: {'PASS' if row['passed'] else 'FAIL'} "
+                    f"({row['wall_s']:.3f}s) plan_save={row.get('plan_save') or '-'}",
+                    file=sys.stderr,
+                    flush=True,
+                )
+            finally:
+                if workers_outlived:
+                    print(
+                        f"{compass_model} {task['id']}: aborting run; isolated ledger/store left bound: {harness_error}",
+                        file=sys.stderr,
+                        flush=True,
+                    )
+                    raise harness_error
             if row.get("runner_status") == "early_stop":
                 print(
                     f"{compass_model} {task['id']}: early-stop gate failed; leaving remaining units for this model unrun",
@@ -2004,13 +2016,6 @@ def execute_model_run(
                     flush=True,
                 )
                 break
-            if isinstance(harness_error, WorkersOutlivedTask):
-                print(
-                    f"{compass_model} {task['id']}: aborting run; isolated ledger/store left bound: {harness_error}",
-                    file=sys.stderr,
-                    flush=True,
-                )
-                raise harness_error
         if not args.dry_run:
             scriptgen = modules["atlas.scriptgen"]
             drain_scriptgen_background(scriptgen)
@@ -2268,7 +2273,11 @@ def early_stop_enabled(args: argparse.Namespace) -> bool:
 
 
 def early_stop_threshold(task_count: int, after_frac: float) -> int:
-    return max(1, math.ceil(int(task_count) * float(after_frac)))
+    """Exact decimal ceiling for the one-time gate; binary float multiplication must not round 7 up to 8."""
+    fraction = Fraction(str(after_frac))
+    total = int(task_count)
+    exact_ceiling = (fraction.numerator * total + fraction.denominator - 1) // fraction.denominator
+    return max(1, exact_ceiling)
 
 
 def early_stop_scored_cold_row(row: dict[str, Any]) -> bool:
@@ -2282,6 +2291,7 @@ def early_stop_scored_cold_row(row: dict[str, Any]) -> bool:
         and not row.get("external")
         and not row.get("cold_ineligible")
         and row.get("harness_error") not in NONSCORED_HARNESS_ERRORS
+        and row.get("harness_error") != "workers_outlived_task"
     )
 
 
