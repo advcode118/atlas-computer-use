@@ -13,6 +13,8 @@ from atlas.compass import actions_api
 def receipt(spec, output=None, *, status="ok", verified=True, errors=None, evidence=None,
             effect_class=None, actions=None):
     value = output if status == "ok" else None
+    if evidence is None:
+        evidence = {"requests": [{"method": "GET", "url": spec.start_url}]}
     return ExecutionReceipt(
         task_id=spec.id,
         site=spec.site or "",
@@ -26,7 +28,7 @@ def receipt(spec, output=None, *, status="ok", verified=True, errors=None, evide
         final_text=str(output) if output is not None else "",
         session_id=spec.session_id,
         script_actions=list(actions or []),
-        evidence=dict(evidence or {}),
+        evidence=dict(evidence),
         errors=list(errors if errors is not None else ([] if status == "ok" else ["leaf failed"])),
     )
 
@@ -701,3 +703,189 @@ def test_available_finish_refs_only_active_verified_leaf_or_grounded_compute():
     engine.traces.append(StepTrace(action_id="leaf", action_type="run_step", status="ok",
                                    action={"type": "run_step", "replay_discarded": True}, output=None))
     assert "@leaf.output" not in engine._available_finish_refs()
+
+
+def test_typed_execution_receipt_missing_request_audit_never_allows_readonly_retry():
+    plan = {"actions": [leaf()]}
+    stop = {"actions": [{"type": "abstain", "id": "stop", "result": None}]}
+    calls = []
+
+    def solve(spec, model, **kwargs):
+        calls.append(spec.id)
+        return receipt(spec, status="failed", errors=["CallTimedOut: read operation timed out"], evidence={})
+
+    result = triage("read one.test and return the price", complete=planner([plan, stop]), solve_step=solve)
+
+    assert result.status == "abstained"
+    assert calls == ["read"]
+    assert result.metadata["diagnostics"]["readonly_retries_used"] == 0
+    assert result.metadata["leaf_audit"]["unclean_attempts"] == 1
+    assert result.metadata["leaf_audit"]["unclean"][0]["reason"] == "missing_request_audit"
+
+
+def test_typed_execution_receipt_explicit_empty_request_audit_can_save_plan(tmp_path, monkeypatch):
+    monkeypatch.setattr(store, "DB", tmp_path / "atlas.db")
+    monkeypatch.setattr(store, "DB_URL", None)
+    plan = {"actions": [leaf(), finish({"answer": "@read.output.price"}, ["read"])]}
+
+    def solve(spec, model, **kwargs):
+        return receipt(spec, {"price": 5}, evidence={"requests": []})
+
+    result = triage("read one.test and return the price", complete=planner([plan]), solve_step=solve)
+
+    assert result.status == "completed", result.reason
+    assert result.metadata["leaf_audit"]["unclean_attempts"] == 0
+    assert result.metadata["plan_save"] == "saved"
+
+
+def test_passive_browser_side_effect_without_request_audit_is_not_clean():
+    plan = {"actions": [leaf(), finish({"answer": "@read.output.price"}, ["read"])]}
+
+    def solve(spec, model, **kwargs):
+        out = receipt(spec, {"price": 5}, evidence={"cookie_change": True})
+        return out
+
+    engine = CompassEngine(complete=planner([plan]), solve_step=solve)
+    result = engine.run(GoalSpec("read one.test and return the price", plan_reuse=False))
+
+    assert result.status == "completed", result.reason
+    assert engine._leaf_attempt_audits[0]["clean"] is False
+    assert engine._leaf_attempt_audits[0]["reason"] == "missing_request_audit"
+
+
+def test_plan_replay_rejects_leaf_whose_physical_audit_is_unclean(tmp_path, monkeypatch):
+    monkeypatch.setattr(store, "DB", tmp_path / "atlas.db")
+    monkeypatch.setattr(store, "DB_URL", None)
+    goal = "get replay guarded answer"
+
+    def solve(spec, model, **kwargs):
+        if spec.id.startswith("planreplay"):
+            return receipt(spec, "answer", evidence={})
+        return receipt(spec, "answer")
+
+    first = triage(goal, complete=planner([{"actions": [
+        leaf(task="read answer"),
+        finish({"answer": "@read.output"}, ["read"]),
+    ]}]), solve_step=solve)
+    assert first.status == "completed", first.reason
+    assert first.metadata["plan_save"] == "saved"
+
+    def forbidden_planner(*args, **kwargs):
+        raise AssertionError("an unclean replay attempt must not become a cache hit or fall back to planning")
+
+    engine = CompassEngine(complete=forbidden_planner, solve_step=solve)
+    second = engine.run(GoalSpec(goal))
+
+    assert second.status == "failed"
+    assert second.result is None
+    assert second.metadata["plan_reuse"] == "failed"
+    assert "unexpected write side effect" in (second.reason or "")
+    assert engine._unsafe_replay_operation_keys
+    assert engine._leaf_attempt_audits[0]["clean"] is False
+
+
+def test_finish_null_is_contradicted_by_row_name_alias_when_id_is_present():
+    plan = {"actions": [
+        leaf("rows", "read Product A", "rows"),
+        finish({"price": None}, ["rows"]),
+    ]}
+
+    def solve(spec, model, **kwargs):
+        return receipt(spec, [{"id": 123, "name": "Product A", "price": 9}])
+
+    result = triage("find Product A and report price", complete=planner([plan]), solve_step=solve,
+                    plan_reuse=False, max_finish_repairs=0)
+
+    assert result.status == "abstained"
+    assert result.result is None
+    assert "literal or ungrounded" in (result.reason or "")
+
+
+def test_abstain_with_wrong_subject_price_payload_is_withheld_after_finish_refusal():
+    wrong_price = "@read.output.otherproduct.price"
+    first = {"actions": [leaf(), finish({"price": wrong_price}, ["read"])]}
+    escape = {"actions": [{"type": "abstain", "id": "stop", "result": {"price": wrong_price},
+                           "sources": ["read"], "reason": "insufficient evidence"}]}
+
+    def solve(spec, model, **kwargs):
+        return receipt(spec, {"otherproduct": {"price": 5}})
+
+    result = triage("find Product A and report price", complete=planner([first, escape]), solve_step=solve,
+                    plan_reuse=False)
+
+    assert result.status == "abstained"
+    assert result.result is None
+    assert "not the requested subject" in (result.reason or "")
+
+
+def test_abstain_null_not_found_without_verified_absence_evidence_is_withheld():
+    plan = {"actions": [{"type": "abstain", "id": "stop", "result": None, "reason": "Product A not found"}]}
+
+    result = triage("find Product A", complete=planner([plan]),
+                    solve_step=lambda spec, model, **kw: receipt(spec, []), plan_reuse=False)
+
+    assert result.status == "abstained"
+    assert result.result is None
+    assert "verified target-specific absence evidence" in (result.reason or "")
+
+
+def test_abstain_not_found_with_verified_absence_evidence_is_allowed():
+    search = {
+        "type": "run_step", "id": "search", "task": "search for Product A",
+        "site": "one.test", "start_url": "http://one.test/search",
+    }
+    plan = {"actions": [
+        search,
+        {"type": "abstain", "id": "stop", "result": {"found": False}, "sources": ["search"],
+         "depends_on": ["search"], "reason": "Product A not found"},
+    ]}
+
+    result = triage("find Product A", complete=planner([plan]),
+                    solve_step=lambda spec, model, **kw: receipt(spec, []), plan_reuse=False)
+
+    assert result.status == "not_found", result.reason
+    assert result.result == {"found": False}
+
+
+def test_planner_receives_remaining_physical_call_allowance_as_max_attempts():
+    seen = []
+    responses = [
+        {"actions": [leaf()]},
+        {"actions": [{"type": "abstain", "id": "stop", "result": None}]},
+    ]
+    state = {"i": 0}
+
+    def complete(model, system, prompt, json_schema=None, timeout_s=180, max_attempts=None):
+        seen.append(max_attempts)
+        response = responses[min(state["i"], len(responses) - 1)]
+        state["i"] += 1
+        return {"json": response, "text": "", "usd": 0.0, "latency_s": 0.0, "attempts": 1}
+
+    result = triage("read one.test and return the price", max_turns=5, complete=complete,
+                    solve_step=lambda spec, model, **kw: receipt(spec, {"price": 5}), plan_reuse=False)
+
+    assert result.status == "abstained"
+    assert seen == [5, 4]
+
+
+def test_pre_dispatch_evidence_with_recorded_post_is_still_deduped(tmp_path):
+    _key, action_id = seed_shape(tmp_path)
+    bad = {"actions": [{"type": "call_action", "id": "bad", "action_id": action_id, "params": {"item": "table"}}]}
+    stop = {"actions": [{"type": "abstain", "id": "stop", "result": None}]}
+
+    def solve(spec, model, **kwargs):
+        return receipt(
+            spec, status="failed", errors=["shape is not parameterisable for table"],
+            evidence={
+                "pre_dispatch": True,
+                "not_dispatched": True,
+                "requests": [{"method": "POST", "url": spec.start_url, "kind": "xhr"}],
+            },
+        )
+
+    engine = CompassEngine(complete=planner([bad, stop]), solve_step=solve)
+    result = engine.run(GoalSpec("get the table price", plan_reuse=False))
+
+    assert result.status == "abstained"
+    assert engine._leaf_attempt_audits[0]["clean"] is False
+    assert engine._read_failure_fingerprints

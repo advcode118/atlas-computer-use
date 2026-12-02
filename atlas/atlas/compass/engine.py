@@ -144,9 +144,22 @@ _COMPUTE_INPUT_FUNCTIONS = {
 }
 
 
-def _default_complete(spec, system: str, prompt: str, json_schema: dict | None = None, timeout_s: float = 180):
+def _callable_accepts_kwarg(func: Callable, name: str) -> bool:
+    """Whether a callable explicitly accepts a keyword, including through ``**kwargs``."""
+    try:
+        params = inspect.signature(func).parameters.values()
+    except (TypeError, ValueError):
+        return False
+    return any(param.name == name or param.kind == inspect.Parameter.VAR_KEYWORD for param in params)
+
+
+def _default_complete(spec, system: str, prompt: str, json_schema: dict | None = None, timeout_s: float = 180,
+                      max_attempts: int | None = None):
     from .. import providers
-    return providers.complete(spec, system, prompt, json_schema=json_schema, timeout_s=timeout_s)
+    kwargs = {}
+    if max_attempts is not None and _callable_accepts_kwarg(providers.complete, "max_attempts"):
+        kwargs["max_attempts"] = max_attempts
+    return providers.complete(spec, system, prompt, json_schema=json_schema, timeout_s=timeout_s, **kwargs)
 
 
 def _resolve_compass_model(compass_model: Any, triager_model: Any = None) -> Any:
@@ -288,17 +301,34 @@ def _field_keys_in_value(value: Any) -> set[str]:
     return out
 
 
-def _coverage_record_subject(row: dict[str, Any], index: int) -> str:
-    """Best structural subject label for one record; the row position is the fallback."""
+def _coverage_record_subjects(row: dict[str, Any], index: int) -> tuple[str, ...]:
+    """All structural identity aliases for one record; the row position is the fallback."""
+    aliases: list[str] = []
     for key in ("id", "name", "title", "label", "item", "slug", "upc", "sku", "category",
                 "period", "date", "year", "season", "month"):
         value = row.get(key)
         if isinstance(value, (str, int, float)) and not isinstance(value, bool) and str(value):
-            return f"{key}:{value}"
-    return f"#{index}"
+            alias = f"{key}:{value}"
+            if alias not in aliases:
+                aliases.append(alias)
+    return tuple(aliases) or (f"#{index}",)
 
 
-def _coverage_field_entries(value: Any) -> dict[str, set[tuple[str, str]]]:
+def _coverage_record_subject(row: dict[str, Any], index: int) -> str | tuple[str, ...]:
+    """A row's identity-alias set in one hashable subject token."""
+    aliases = _coverage_record_subjects(row, index)
+    return aliases[0] if len(aliases) == 1 else aliases
+
+
+def _coverage_subject_aliases(subject: Any) -> tuple[str, ...]:
+    if isinstance(subject, (tuple, frozenset)):
+        return tuple(str(alias) for alias in subject)
+    if isinstance(subject, list):
+        return tuple(str(alias) for alias in subject)
+    return (str(subject),) if subject is not None else ("",)
+
+
+def _coverage_field_entries(value: Any) -> dict[str, set[tuple[str | tuple[str, ...], str]]]:
     """Direct output-field coverage as ``field -> {(subject, canonical value)}``.
 
     Only top-level object fields, explicit target/result record fields, and direct fields of records
@@ -1589,7 +1619,7 @@ class CompassEngine:
         self._leaf_evidence_fingerprints: set[str] = set()
         self._verified_leaf_urls: set[str] = set()
         self._required_leaf_coverage: dict[str, set[str]] = {}
-        self._required_leaf_values: dict[str, set[tuple[str, str]]] = {}
+        self._required_leaf_values: dict[str, set[tuple[str | tuple[str, ...], str]]] = {}
         self._successful_mappings: set[tuple[str, Any]] = set()
         self._no_progress_streak = 0
         self._action_failure_counts: dict[str, int] = {}
@@ -1912,11 +1942,28 @@ class CompassEngine:
                 return True
         return False
 
+    @staticmethod
+    def _receipt_physical_audit_clean(receipt: dict[str, Any]) -> bool:
+        """The recorded verdict for the physical attempt, never a normalized request-list inference."""
+        if not isinstance(receipt, dict):
+            return False
+        audit = receipt.get("readonly_audit")
+        if isinstance(audit, dict):
+            return audit.get("clean") is True
+        if "raw_audit_clean" in receipt:
+            return receipt.get("raw_audit_clean") is True
+        return False
+
     @classmethod
     def _receipt_write_or_audit_unsafe(cls, receipt: dict[str, Any]) -> bool:
         if not isinstance(receipt, dict):
             return True
         return bool(receipt.get("audit_incomplete")) or cls._receipt_observed_write(receipt)
+
+    @classmethod
+    def _receipt_replay_write_or_audit_unsafe(cls, receipt: dict[str, Any]) -> bool:
+        """Replay admission is safe only when the physical attempt's own audit was clean."""
+        return not cls._receipt_physical_audit_clean(receipt) or cls._receipt_write_or_audit_unsafe(receipt)
 
     @staticmethod
     def _unsafe_operation_key(spec: StepSpec) -> str:
@@ -2282,7 +2329,7 @@ class CompassEngine:
                     continue
                 trace = next((t for t in reversed(self.traces) if t.action_id == action.id), None)
                 public = trace.receipt if trace is not None and isinstance(trace.receipt, dict) else {}
-                if self._receipt_write_or_audit_unsafe(public):
+                if self._receipt_replay_write_or_audit_unsafe(public):
                     raise PlanReplayError(
                         f"replayed read-only leaf {action.id} observed a write side effect or an incomplete request audit",
                         action=action, spec=spec, receipt=public,
@@ -2395,7 +2442,7 @@ class CompassEngine:
             reason = str(e)[:500] or type(e).__name__
             receipt = getattr(e, "receipt", {}) if isinstance(e, PlanReplayError) else {}
             spec = getattr(e, "spec", None) if isinstance(e, PlanReplayError) else None
-            if spec is not None and self._receipt_write_or_audit_unsafe(receipt):
+            if spec is not None and self._receipt_replay_write_or_audit_unsafe(receipt):
                 # The supposedly replayed read wrote, or its audit cannot prove that it did not. Its output
                 # is discarded, the physical operation is blocked forever in this run, and ordinary planning
                 # must not dispatch the same operation again.
@@ -2665,9 +2712,13 @@ class CompassEngine:
         prompt = self._planner_prompt(spec)
         remaining = self._require_time("planner call")
         timeout_s = max(0.001, min(self.planner_timeout_s, remaining))
+        remaining_attempts = max(1, int(spec.sanity_max_turns) - int(self._planner_attempts))
+        call_kwargs = {}
+        if _callable_accepts_kwarg(self.complete, "max_attempts"):
+            call_kwargs["max_attempts"] = remaining_attempts
         try:
             response = self.complete(self.compass_model, PLANNER_SYSTEM, prompt, json_schema=None,
-                                     timeout_s=timeout_s)
+                                     timeout_s=timeout_s, **call_kwargs)
         except Exception as e:
             # A failed call may still have sent (and been billed for) attempts: count them before giving up.
             # Settled dollars and still-unreconciled reservations are different kinds of usage; never blend them.
@@ -3932,12 +3983,6 @@ class CompassEngine:
         """Copy the pre-normalization receipt surface without letting later mutation rewrite it."""
         if isinstance(value, ExecutionReceipt):
             raw = value.to_dict()
-            evidence = raw.get("evidence")
-            if isinstance(evidence, dict) and "requests" not in evidence:
-                # A first-class receipt object is already the trusted leaf contract; unlike a dict
-                # adapter it does not go through from_dict key dropping. Its empty evidence is an
-                # empty audit, while any explicit malformed/unsafe request field is preserved below.
-                evidence["requests"] = []
         elif isinstance(value, dict):
             raw = value
         else:
@@ -3973,6 +4018,18 @@ class CompassEngine:
                     return True
         return False
 
+    @staticmethod
+    def _raw_receipt_has_mutation_signal(raw_receipt: dict[str, Any] | None) -> bool:
+        if not isinstance(raw_receipt, dict):
+            return False
+        evidence = raw_receipt.get("evidence") if isinstance(raw_receipt.get("evidence"), dict) else {}
+        sources = (raw_receipt, evidence) if evidence else (raw_receipt,)
+        mutation_keys = {
+            "script_actions", "mutations", "mutation", "side_effect", "side_effects",
+            "action_mutated", "mutated", "write_observed", "cookie_change", "storage_change",
+        }
+        return any(bool(source.get(key)) for source in sources for key in mutation_keys)
+
     def _raw_mutation_signal_only_passive(self, raw_receipt: dict[str, Any] | None, spec: StepSpec) -> bool:
         """Whether a mutation_signal verdict came only from passive browser/storage observations."""
         if not isinstance(raw_receipt, dict):
@@ -3994,31 +4051,93 @@ class CompassEngine:
                     return False
         return saw_passive_side_effect and not self._raw_receipt_has_readonly_write(raw_receipt, spec)
 
+    @staticmethod
+    def _raw_receipt_request_audit_complete(raw_receipt: dict[str, Any] | None) -> bool:
+        """Legacy-checker completeness preflight: an explicit, structurally valid request log.
+
+        Newer diagnostics versions own this validation inside ``is_receipt_audit_clean_readonly``.
+        This helper exists only so the pre-flag checker cannot report ``mutation_signal`` before it
+        has even looked at a missing or malformed request log and thereby mask the incomplete audit.
+        """
+        if not isinstance(raw_receipt, dict):
+            return False
+        evidence = raw_receipt.get("evidence") if isinstance(raw_receipt.get("evidence"), dict) else {}
+        sources = (raw_receipt, evidence) if evidence else (raw_receipt,)
+        incomplete_keys = {
+            "requests_truncated", "requests_lost", "request_audit_error", "requests_error",
+            "audit_incomplete", "request_audit_incomplete", "network_audit_incomplete", "network_audit_lost",
+        }
+        pre_dispatch = False
+        saw_explicit_audit = False
+        for source in sources:
+            if (source.get("dispatched") is False or source.get("pre_dispatch") is True
+                    or source.get("not_dispatched") is True):
+                pre_dispatch = True
+            if any(source.get(key) for key in incomplete_keys):
+                return False
+            if source.get("audit_complete") is False or source.get("request_audit_complete") is False:
+                return False
+        for source in sources:
+            if "requests" not in source:
+                continue
+            requests = source.get("requests")
+            if requests is None or not isinstance(requests, (list, tuple)):
+                return False
+            saw_explicit_audit = True
+            for entry in requests:
+                if isinstance(entry, dict):
+                    method, url = entry.get("method"), entry.get("url")
+                elif isinstance(entry, (list, tuple)) and len(entry) >= 2:
+                    method, url = entry[0], entry[1]
+                else:
+                    return False
+                if not isinstance(method, str) or not method.strip():
+                    return False
+                if not isinstance(url, str) or not url.strip():
+                    return False
+        return saw_explicit_audit or pre_dispatch
+
     def _audit_leaf_raw_receipt(self, raw_receipt: dict[str, Any] | None,
                                 action: CompassAction, spec: StepSpec) -> tuple[bool, str]:
         """One fail-closed read-only audit verdict for a physical leaf attempt."""
         checker = self._audit_checker()
         if checker is None:
             return False, "audit_checker_unavailable"
+        kwargs = {
+            "expected_effect": spec.effect_class,
+            "task_kind": spec.task_kind,
+            "action_type": action.type,
+            "require_leaf_action_type": action.type in {"run_step", "call_action"},
+        }
+        passive_delegated = _callable_accepts_kwarg(checker, "allow_passive_browser_side_effects")
+        if passive_delegated:
+            kwargs["allow_passive_browser_side_effects"] = True
         try:
-            verdict = checker(
-                raw_receipt,
-                expected_effect=spec.effect_class,
-                task_kind=spec.task_kind,
-                action_type=action.type,
-                require_leaf_action_type=action.type in {"run_step", "call_action"},
-            )
+            verdict = checker(raw_receipt, **kwargs)
         except Exception as e:  # noqa: BLE001 - audit errors fail closed
             return False, f"audit_checker_error:{type(e).__name__}"
         if not isinstance(verdict, (tuple, list)) or len(verdict) != 2:
             return False, "audit_checker_malformed_verdict"
         clean, reason = bool(verdict[0]), str(verdict[1] or ("clean_readonly" if verdict[0] else "audit_unclean"))
-        if not clean and reason == "unsafe_method" and not self._raw_receipt_has_readonly_write(raw_receipt, spec):
-            # The diagnostics contract is deliberately fail-closed on non-GET methods. Compass already
-            # distinguishes passive browser/consent beacons and passive form navigations from writes;
-            # keep that semantics here while preserving fail-closed treatment of unknown/same-site writes.
+        mutation_signalled = self._raw_receipt_has_mutation_signal(raw_receipt)
+        mutation_safe_for_passive_network = (
+            not mutation_signalled or self._raw_mutation_signal_only_passive(raw_receipt, spec)
+        )
+        if (not clean and reason == "unsafe_method"
+                and self._raw_receipt_request_audit_complete(raw_receipt)
+                and mutation_safe_for_passive_network
+                and not self._raw_receipt_has_readonly_write(raw_receipt, spec)):
+            # The shared checker is deliberately method-conservative. Compass's passive network
+            # classifier may downgrade only a complete request audit; a missing or malformed log
+            # can never be laundered into a clean passive beacon/form navigation.
             return True, "clean_readonly_passive_requests"
+        if passive_delegated:
+            return clean, reason
+        if not self._raw_receipt_request_audit_complete(raw_receipt):
+            return clean, reason
         if not clean and reason == "mutation_signal" and self._raw_mutation_signal_only_passive(raw_receipt, spec):
+            # Compatibility only for a pre-flag diagnostics checker. Current diagnostics owns
+            # passive browser-side-effect classification through allow_passive_browser_side_effects.
             return True, "clean_readonly_passive_browser_state"
         return clean, reason
 
@@ -4245,14 +4364,7 @@ class CompassEngine:
                     "receipt": public,
                 }
             elif status != "ok":
-                raw_evidence = raw_receipt.get("evidence") if isinstance(raw_receipt, dict) else {}
-                proven_pre_dispatch = bool(
-                    isinstance(raw_evidence, dict) and
-                    (raw_evidence.get("not_dispatched") or raw_evidence.get("pre_dispatch"))
-                )
-                audit_clean_exemption = diagnostic_failure_class == "unparameterisable_action" and (
-                    audit_clean or proven_pre_dispatch
-                )
+                audit_clean_exemption = diagnostic_failure_class == "unparameterisable_action" and audit_clean
                 if not audit_clean_exemption:
                     self._read_failure_fingerprints.add(read_key)
 
@@ -4306,7 +4418,7 @@ class CompassEngine:
         already_covered = self._covered_required_output_keys(required)
         new_required = required_hits - already_covered
         entries = _coverage_field_entries(receipt.output)
-        observed_pairs: dict[str, set[tuple[str, str]]] = {key: set() for key in required_hits}
+        observed_pairs: dict[str, set[tuple[str | tuple[str, ...], str]]] = {key: set() for key in required_hits}
         wanted = {_normalized_field_key(key): key for key in required_hits}
         for field, subject_values in entries.items():
             required_key = wanted.get(_normalized_field_key(field))
@@ -4651,20 +4763,40 @@ class CompassEngine:
             self._record_simple_trace(action, "ok", output={"approval_required": True}, error=None)
             return self._make_result(status="approval_required", result=None, reason=reason)
         if action.type == "abstain":
+            reason = action.reason or "evidence was unavailable, blocked, external, or insufficient"
             try:
                 result = self._resolve_refs(action.result)
-            except ResolutionError:
-                result = action.result
-            reason = action.reason or "evidence was unavailable, blocked, external, or insufficient"
-            status = "not_found" if "not found" in reason.casefold() or (isinstance(result, dict) and result.get("found") is False) else "abstained"
-            self._record_value_trace(action, status="ok", output=result)
-            if self._last_finish_refusal_reason and result is not None:
-                provenance, _bad = self._provenance_detail(action.result, finish_sources=set(action.sources))
+            except ResolutionError as e:
+                result = None
+                withhold_reason = f"abstain result withheld: payload reference could not be resolved: {e}"
+            else:
+                withhold_reason = None
+
+            absence_sources = set(action.sources)
+            wants_not_found = (
+                "not found" in reason.casefold()
+                or (isinstance(result, dict) and result.get("found") is False)
+            )
+            if withhold_reason is None and result is not None:
+                provenance, bad_paths = self._provenance_detail(action.result, finish_sources=absence_sources)
                 if provenance != "grounded":
-                    return self._make_result(
-                        status="abstained", result=None,
-                        reason="abstain result withheld: payload is ungrounded in active verified evidence",
-                    )
+                    detail = ", ".join(bad_paths[:6]) or "$"
+                    withhold_reason = ("abstain result withheld: payload is ungrounded in active verified evidence at "
+                                       + detail)
+                else:
+                    subject_mismatch = self._finish_subject_mismatch(action.result)
+                    if subject_mismatch is not None:
+                        result_path, reference_path, subject = subject_mismatch
+                        withhold_reason = (f"abstain result withheld: payload reference at {result_path} uses subject "
+                                           f"container {subject!r} in {reference_path!r}, which is not the requested subject")
+            if withhold_reason is None and wants_not_found and not self._target_specific_absence_evidence(absence_sources):
+                withhold_reason = "abstain result withheld: not_found requires verified target-specific absence evidence"
+
+            if withhold_reason is not None:
+                self._record_simple_trace(action, "failed", error=withhold_reason)
+                return self._make_result(status="abstained", result=None, reason=withhold_reason)
+            status = "not_found" if wants_not_found else "abstained"
+            self._record_value_trace(action, status="ok", output=result)
             return self._make_result(status=status, result=result, reason=reason)
 
         # finish: resolve references, then require field-level provenance. A verified receipt
@@ -4912,23 +5044,27 @@ class CompassEngine:
     def _literal_false_allowed(self, path: str, sources: frozenset[str] | set[str] | None = None) -> bool:
         return self._false_flag_key(path) and self._target_specific_absence_evidence(sources)
 
-    def _null_evidence_subject_relevant(self, subject: str, path: str, action: dict[str, Any], receipt: dict[str, Any]) -> bool:
-        """Whether one coverage subject can contradict a null at this finish path."""
-        if not subject or subject in _SUBJECT_STRUCTURAL_KEYS:
-            return True
-        subject_text = subject.split(":", 1)[1] if ":" in subject else subject
-        if subject_text and _subject_key_in_text(subject_text, path):
+    def _null_evidence_subject_relevant(self, subject: str | tuple[str, ...], path: str,
+                                        action: dict[str, Any], receipt: dict[str, Any]) -> bool:
+        """Whether any identity alias of one coverage subject can contradict a null here."""
+        aliases = _coverage_subject_aliases(subject)
+        if any(not alias or alias in _SUBJECT_STRUCTURAL_KEYS for alias in aliases):
             return True
         targets = self._finish_target_phrases()
-        if subject_text and any(
-            _subject_key_in_text(subject_text, target) or _subject_key_in_text(target, subject_text)
-            for target in targets
-        ):
-            return True
-        if subject.startswith("#") and len(targets) == 1:
-            target = next(iter(targets))
-            context = " ".join(str(x or "") for x in (action.get("task"), action.get("start_url"), receipt.get("final_url")))
-            return self._target_text_matches(target, context)
+        for alias in aliases:
+            subject_text = alias.split(":", 1)[1] if ":" in alias else alias
+            if subject_text and _subject_key_in_text(subject_text, path):
+                return True
+            if subject_text and any(
+                _subject_key_in_text(subject_text, target) or _subject_key_in_text(target, subject_text)
+                for target in targets
+            ):
+                return True
+            if alias.startswith("#") and len(targets) == 1:
+                target = next(iter(targets))
+                context = " ".join(str(x or "") for x in (action.get("task"), action.get("start_url"), receipt.get("final_url")))
+                if self._target_text_matches(target, context):
+                    return True
         return False
 
     def _literal_null_allowed(self, path: str, sources: frozenset[str] | set[str] | None = None) -> bool:

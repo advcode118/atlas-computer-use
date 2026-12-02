@@ -304,7 +304,8 @@ def _deadline_value(deadline: float | Callable[[], float | None] | None) -> floa
 
 def call(model: str, system: str, user: str, *, max_out: int = 6000, effort: str = "medium",
          tag: str = "", json_mode: bool = True, retries: int = 2, json_schema: dict | None = None,
-         timeout: float = 240, deadline: float | Callable[[], float | None] | None = None) -> dict:
+         timeout: float = 240, deadline: float | Callable[[], float | None] | None = None,
+         max_attempts: int | None = None) -> dict:
     """One Responses call. Returns {text, json, usd, latency_s, usage, model, status, attempts, usd_reserved}.
 
     ``deadline`` is an optional absolute ``time.monotonic()`` value.  No attempt, retry or backoff starts past
@@ -315,6 +316,12 @@ def call(model: str, system: str, user: str, *, max_out: int = 6000, effort: str
     A 200 without valid usage cannot be priced: its worst case stays reserved as ``unreconciled``, the reply is
     returned with ``usd`` set to that worst case and ``usage_unverified`` true, and it is never settled at $0.
     """
+    if max_attempts is not None:
+        if isinstance(max_attempts, bool) or not isinstance(max_attempts, int):
+            raise TypeError("max_attempts must be an integer")
+        if max_attempts < 1:
+            raise ValueError("max_attempts must be at least 1")
+        retries = min(retries, max_attempts - 1)
     if model.startswith("claude-"):
         return claude_call(model, system, user, tag=tag, json_mode=json_mode, timeout=timeout,
                            json_schema=json_schema, deadline=deadline)

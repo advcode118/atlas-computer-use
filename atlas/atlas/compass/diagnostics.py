@@ -25,14 +25,23 @@ _FORMAT_LIMIT = 899
 _SAFE_METHODS = frozenset({"GET", "HEAD", "OPTIONS"})
 _RETRYABLE_ACTION_TYPES = frozenset({"run_step", "call_action"})
 _EXTERNAL_STATUS_CODES = frozenset({403, 429, 451})
-_MUTATION_SIGNAL_KEYS = frozenset({
+_STRONG_MUTATION_SIGNAL_KEYS = frozenset({
     "action_mutated",
     "mutated",
+})
+_PASSIVE_BROWSER_SIDE_EFFECT_KEYS = frozenset({
     "cookie_change",
     "cookies_changed",
     "storage_change",
     "local_storage_change",
     "session_storage_change",
+})
+_PASSIVE_BROWSER_SIDE_EFFECT_KINDS = _PASSIVE_BROWSER_SIDE_EFFECT_KEYS | frozenset({
+    "cookie_read",
+    "cookies_read",
+    "storage_read",
+    "local_storage_read",
+    "session_storage_read",
 })
 _AUDIT_INCOMPLETE_KEYS = frozenset({
     "requests_lost",
@@ -109,19 +118,6 @@ _TIMEOUT_STRONG_NEEDLES = (
     "read operation timed out",
     "connection reset",
     "temporarily unavailable",
-)
-_NOT_FOUND_NEEDLES = (
-    "not found",
-    "no such",
-    "does not exist",
-    "doesn't exist",
-    "absent from the page",
-    "item is absent",
-    "entity absent",
-    "no matching",
-    "no results",
-    "0 results",
-    "zero results",
 )
 _BUDGET_EXHAUSTION_RE = re.compile(
     r"\b(?:time|run|wall(?:-|\s)?clock\s+)?budget\b[^.;\n]*\b(?:exhausted|exceeded|expired)\b",
@@ -236,11 +232,6 @@ class Diagnostic:
         }
 
 
-def _summary(reason: str | None, fallback: str) -> str:
-    text = _clean_untrusted_text(reason, _SUMMARY_LIMIT) if reason else fallback
-    return _clip(text or fallback, _SUMMARY_LIMIT)
-
-
 def _refs(values: list[str] | None, limit: int) -> list[str]:
     return _safe_tokens(values, limit)
 
@@ -264,17 +255,17 @@ def diagnose_finish_refusal(
             recoverable=True,
             auto_retry_readonly=False,
             fast_fail_external=False,
-            summary=_summary(reason, "finish refused: no successful verified leaf evidence"),
+            summary="finish refused: no successful verified leaf evidence",
             repair_hint=(
                 "Execute a verified leaf step and wait for a successful verified receipt before calling finish; "
                 "do not finish from memory or unverified evidence."
             ),
-            details={"kind": kind},
+            details=_with_untrusted_observation({"kind": kind}, reason),
         )
 
     paths = _refs(bad_paths, 6)
     refs = _refs(available_refs, 8)
-    details: dict[str, Any] = {"kind": kind}
+    details: dict[str, Any] = _with_untrusted_observation({"kind": kind}, reason)
     if bad_paths is not None:
         details["bad_paths"] = _safe_tokens(bad_paths, 12)
     if refs:
@@ -288,7 +279,7 @@ def diagnose_finish_refusal(
             recoverable=True,
             auto_retry_readonly=False,
             fast_fail_external=False,
-            summary=_summary(reason, "finish result contains literal or ungrounded values"),
+            summary="finish result contains literal or ungrounded values",
             repair_hint=(
                 f"Replace the raw literal value(s) at {path_text} with @<step>.output... references or a compute "
                 "action over verified leaf outputs. Available refs: "
@@ -304,7 +295,7 @@ def diagnose_finish_refusal(
             recoverable=True,
             auto_retry_readonly=False,
             fast_fail_external=False,
-            summary=_summary(reason, "finish result reference could not be resolved"),
+            summary="finish result reference could not be resolved",
             repair_hint=(
                 "Fix the @ref path in the finish result so it points at a successful verified leaf output or "
                 f"grounded compute result. Available refs: {refs_text}."
@@ -331,7 +322,7 @@ def diagnose_finish_refusal(
             recoverable=True,
             auto_retry_readonly=False,
             fast_fail_external=False,
-            summary=_summary(reason, "finish result references a receipt for the wrong subject"),
+            summary="finish result references a receipt for the wrong subject",
             repair_hint=(
                 "Reference the verified receipt for the requested subject instead of the mismatched subject "
                 f"container. result_path={result_path}, reference_path={reference_path}, subject={subject}."
@@ -348,7 +339,7 @@ def diagnose_finish_refusal(
         recoverable=True,
         auto_retry_readonly=False,
         fast_fail_external=False,
-        summary=_summary(reason, "finish sources are missing or unsuccessful"),
+        summary="finish sources are missing or unsuccessful",
         repair_hint=(
             f"Remove or replace invalid finish sources ({source_text}). Include only successful "
             '(status == "ok") action IDs in `sources`.'
@@ -432,6 +423,30 @@ def _request_audit_failure(sources: tuple[dict[str, Any], ...], *, require_prese
     return None
 
 
+def _passive_browser_side_effect(effect: Any) -> bool:
+    if not isinstance(effect, dict):
+        return False
+    kind = str(effect.get("kind") or "").strip().casefold().replace("-", "_").replace(" ", "_")
+    return kind in _PASSIVE_BROWSER_SIDE_EFFECT_KINDS
+
+
+def _browser_side_effect_signals(sources: tuple[dict[str, Any], ...]) -> tuple[bool, bool]:
+    saw_signal = False
+    for source in sources:
+        if any(source.get(key) for key in _PASSIVE_BROWSER_SIDE_EFFECT_KEYS):
+            saw_signal = True
+        for key in ("side_effects", "mutations"):
+            effects = source.get(key)
+            if not effects:
+                continue
+            saw_signal = True
+            if not isinstance(effects, (list, tuple)):
+                return True, False
+            if any(not _passive_browser_side_effect(effect) for effect in effects):
+                return True, False
+    return saw_signal, True
+
+
 def is_receipt_audit_clean_readonly(
     raw_receipt: dict[str, Any] | None,
     *,
@@ -439,6 +454,7 @@ def is_receipt_audit_clean_readonly(
     task_kind: str = "extract_value",
     action_type: str | None = None,
     require_leaf_action_type: bool = False,
+    allow_passive_browser_side_effects: bool = False,
 ) -> tuple[bool, str]:
     if require_leaf_action_type and action_type not in _RETRYABLE_ACTION_TYPES:
         return False, "non_leaf_action_type"
@@ -454,14 +470,17 @@ def is_receipt_audit_clean_readonly(
             if effect_key in source and source.get(effect_key) is not None:
                 if str(source.get(effect_key)).casefold() != "read_only":
                     return False, "effect_mismatch"
+        if source.get("effect_mismatch"):
+            return False, "effect_mismatch"
         if "task_kind" in source and str(source.get("task_kind")).casefold() == "mutate":
             return False, "mutating_task_kind"
 
-    for source in sources:
-        if source.get("script_actions") or source.get("side_effects"):
-            return False, "mutation_signal"
-        if any(source.get(key) for key in _MUTATION_SIGNAL_KEYS):
-            return False, "mutation_signal"
+    side_effect_signals, side_effects_all_passive = _browser_side_effect_signals(sources)
+    pre_dispatch = raw_receipt.get("dispatched") is False or raw_receipt.get("pre_dispatch") is True
+    require_request_audit = not pre_dispatch or (allow_passive_browser_side_effects and side_effect_signals)
+    request_failure = _request_audit_failure(sources, require_present=require_request_audit)
+    if request_failure is not None:
+        return False, request_failure
 
     for source in sources:
         if any(source.get(key) for key in _AUDIT_INCOMPLETE_KEYS):
@@ -469,10 +488,14 @@ def is_receipt_audit_clean_readonly(
         if source.get("audit_complete") is False or source.get("request_audit_complete") is False:
             return False, "audit_incomplete"
 
-    pre_dispatch = raw_receipt.get("dispatched") is False or raw_receipt.get("pre_dispatch") is True
-    request_failure = _request_audit_failure(sources, require_present=not pre_dispatch)
-    if request_failure is not None:
-        return False, request_failure
+    for source in sources:
+        if source.get("script_actions"):
+            return False, "mutation_signal"
+        if any(source.get(key) for key in _STRONG_MUTATION_SIGNAL_KEYS):
+            return False, "mutation_signal"
+
+    if side_effect_signals and (not allow_passive_browser_side_effects or not side_effects_all_passive):
+        return False, "mutation_signal"
     return True, "clean_readonly"
 
 
@@ -534,8 +557,9 @@ def _simple_absence_text(value: Any) -> bool:
 def _reason_confirms_target_absence(value: Any) -> bool:
     if not isinstance(value, str) or not value.strip():
         return False
-    normalized = _normalized_absence_text(value)
-    exact_reasons = {
+    return _normalized_absence_text(value) in {
+        "target absent",
+        "not found verified",
         "absence verified",
         "verified absent",
         "verified not found",
@@ -544,13 +568,6 @@ def _reason_confirms_target_absence(value: Any) -> bool:
         "target absent verified",
         "target absence verified",
     }
-    if normalized in exact_reasons:
-        return True
-    if _has_any(normalized, ("selector not found", "locator not found", "element not found")):
-        return False
-    verification_marker = any(marker in normalized for marker in ("verified", "verification", "confirmed"))
-    absence_marker = "absent" in normalized or _has_any(normalized, _NOT_FOUND_NEEDLES)
-    return verification_marker and absence_marker
 
 
 def _output_shows_target_absence(output: Any) -> bool:
@@ -559,7 +576,7 @@ def _output_shows_target_absence(output: Any) -> bool:
     if not isinstance(output, dict):
         return False
     status = _normalized_absence_text(output.get("status"))
-    if status in {"not found", "absent"}:
+    if status in {"not found", "absent", "target absent"}:
         return True
     if output.get("found") is False or output.get("exists") is False or output.get("present") is False:
         return True
@@ -567,15 +584,18 @@ def _output_shows_target_absence(output: Any) -> bool:
 
 
 def _verified_target_absence(receipt: dict[str, Any]) -> bool:
+    if receipt.get("verified") is not True:
+        return False
     evidence = receipt.get("evidence")
     sources = (receipt, evidence) if isinstance(evidence, dict) else (receipt,)
     for source in sources:
-        if any(source.get(key) is True for key in ("absence_verified", "target_absence_verified", "verified_absence")):
+        if any(
+            source.get(key) is True
+            for key in ("absence_verified", "target_absence_verified", "verified_absence", "target_absent")
+        ):
             return True
         if any(_reason_confirms_target_absence(source.get(key)) for key in ("reason", "absence_reason", "status_reason")):
             return True
-    if receipt.get("verified") is not True:
-        return False
     if _simple_absence_text(receipt.get("status")):
         return True
     if any(_simple_absence_text(source.get(key)) for source in sources for key in ("reason", "absence_reason", "status_reason")):
@@ -633,6 +653,7 @@ def diagnose_action_failure(
 ) -> Diagnostic:
     receipt_dict = receipt if isinstance(receipt, dict) else {}
     audit_receipt = receipt if raw_receipt is None else raw_receipt
+    structured_receipt = raw_receipt if isinstance(raw_receipt, dict) else receipt_dict
     retry_allowed = is_receipt_audit_clean_readonly(
         audit_receipt,
         expected_effect=effect_class,
@@ -653,7 +674,7 @@ def diagnose_action_failure(
     external_mentioned = _has_any(err, _EXTERNAL_NEEDLES) or robots_disallowed or any(
         _has_status_code(err, str(code)) for code in _EXTERNAL_STATUS_CODES
     )
-    if _structured_external_block(receipt_dict) or external_mentioned:
+    if _structured_external_block(structured_receipt) or external_mentioned:
         return Diagnostic(
             failure_class="external_block",
             recoverable=False,
@@ -731,7 +752,7 @@ def diagnose_action_failure(
             details=details,
         )
 
-    if _verified_target_absence(receipt_dict):
+    if _verified_target_absence(structured_receipt):
         return Diagnostic(
             failure_class="not_found",
             recoverable=False,

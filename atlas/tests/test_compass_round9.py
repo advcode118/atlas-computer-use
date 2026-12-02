@@ -33,6 +33,7 @@ def receipt(spec, output=None, *, side_effects=None):
         status="ok" if ok else "failed", verified=ok, output=output, output_type="dict" if isinstance(output, dict) else ("str" if ok else "none"),
         final_url=spec.start_url, final_text=str(output or ""), session_id=spec.session_id,
         side_effects=list(side_effects or []), errors=[] if ok else ["boom"],
+        evidence={"requests": [{"method": "GET", "url": spec.start_url or "http://one.test/"}]},
     )
 
 

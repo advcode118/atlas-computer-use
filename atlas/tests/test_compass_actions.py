@@ -27,6 +27,7 @@ def receipt(spec, output="answer", *, tier=None, calls=0.0, ok=True):
         output=output if ok else None, output_type="str" if ok else "none",
         final_url=spec.start_url, final_text=str(output or ""), reuse_tier=tier,
         llm_calls=calls, errors=[] if ok else ["boom"],
+        evidence={"requests": [{"method": "GET", "url": spec.start_url or "http://new.test/"}]},
     )
 
 

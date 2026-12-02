@@ -2536,6 +2536,14 @@ def receipt_from_solve(spec: StepSpec | dict, out: dict, site: str | None = None
     requests, requests_overflow = _request_evidence(out)
     if requests:
         evidence["requests"] = requests
+    elif _request_logs(out) and not (
+        out.get("requests_lost")
+        or out.get("requests_truncated")
+        or last_run.get("requests_truncated")
+        or out.get("request_audit_incomplete")
+        or last_run.get("request_audit_incomplete")
+    ):
+        evidence["requests"] = []
     redirect_chain, redirects_overflow = _redirect_chain_evidence(out)
     if redirect_chain:
         evidence["redirect_chain"] = redirect_chain

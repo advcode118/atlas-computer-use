@@ -124,7 +124,8 @@ ANTHROPIC_KEY_FILE = Path(
 ANTHROPIC_LEDGER = Path(
     os.environ.get("ATLAS_ANTHROPIC_LEDGER", Path.home() / ".cu-optimisation" / "anthropic-api-spend-atlas.json")
 )
-ANTHROPIC_CAP_USD = float(os.environ.get("ATLAS_ANTHROPIC_CAP_USD", "35.0"))
+DEFAULT_ANTHROPIC_CAP_USD = 35.0
+ANTHROPIC_CAP_USD = DEFAULT_ANTHROPIC_CAP_USD
 ANTHROPIC_DEFAULT_MAX_OUTPUT_TOKENS = 4096
 ANTHROPIC_MAX_OUTPUT_TOKENS = 128000
 _DEVIN_BASE_MODELS = frozenset({"swe-2-1", "swe-2.1"})
@@ -565,12 +566,31 @@ def _timeout_output_text(value: Any) -> str:
     return str(value)
 
 
+def _ensure_error_attempt_floor(error: Exception, attempts: int) -> Exception:
+    try:
+        current = int(getattr(error, "attempts", 0) or 0)
+    except (TypeError, ValueError):
+        current = 0
+    error.attempts = max(1, attempts, current)
+    return error
+
+
 def _mark_post_launch_error(error: Exception) -> Exception:
     """A post-launch CLI failure is one physical, unaudited attempt and must not be silently retried."""
-    error.attempts = 1
+    _ensure_error_attempt_floor(error, 1)
     error.unaudited = True
     error.retryable = False
     return error
+
+
+def _validated_max_attempts(max_attempts: int | None) -> int | None:
+    if max_attempts is None:
+        return None
+    if isinstance(max_attempts, bool) or not isinstance(max_attempts, int):
+        raise TypeError("max_attempts must be an integer")
+    if max_attempts < 1:
+        raise ValueError("max_attempts must be at least 1")
+    return max_attempts
 
 
 def _run_cli(argv: list[str], *, input_text: str | None = None, timeout_s: float = 180,
@@ -670,12 +690,15 @@ def _cli_error(provider: str, message: str, *, returncode: int | None = None) ->
 
 
 def _complete_openai(spec: ModelSpec, system: str, prompt: str, json_schema: dict | None,
-                     timeout_s: float) -> LLMResponse:
+                     timeout_s: float, *, max_attempts: int | None = None) -> LLMResponse:
     # The whole call, retries and backoff included, must finish within timeout_s.
     deadline = time.monotonic() + timeout_s
+    kwargs: dict[str, Any] = {}
+    if max_attempts is not None:
+        kwargs["max_attempts"] = max_attempts
     try:
         r = llm.call(spec.model, system, prompt, effort=spec.effort or "medium", json_schema=json_schema,
-                     timeout=timeout_s, deadline=deadline)
+                     timeout=timeout_s, deadline=deadline, **kwargs)
     except FileNotFoundError as e:
         raise ProviderUnavailable("openai API key file is missing") from e
     except llm.BudgetExceeded:
@@ -740,59 +763,120 @@ def _anthropic_key() -> str:
     raise ProviderUnavailable("anthropic API key file is empty")
 
 
+def _resolved_path_identity(path: Path) -> str:
+    try:
+        resolved = path.expanduser().resolve(strict=False)
+    except (OSError, RuntimeError):
+        resolved = path.expanduser().absolute()
+    return os.path.normcase(str(resolved))
+
+
+def _ledger_path_candidates(env_name: str, module_path: Path) -> list[Path]:
+    candidates = [Path(module_path).expanduser()]
+    raw = os.environ.get(env_name)
+    if raw is not None and raw.strip():
+        candidates.insert(0, Path(raw).expanduser())
+    return candidates
+
+
+def _reject_anthropic_ledger_path_collision(path: Path) -> None:
+    anthropic = _resolved_path_identity(path)
+    families = (
+        ("OpenAI", "ATLAS_LEDGER", Path(llm.LEDGER)),
+        ("Claude CLI", "ATLAS_CLAUDE_LEDGER", Path(llm.CLAUDE_LEDGER)),
+    )
+    for label, env_name, module_path in families:
+        for candidate in _ledger_path_candidates(env_name, module_path):
+            if _resolved_path_identity(candidate) == anthropic:
+                raise llm.BudgetExceeded(
+                    f"Anthropic API ledger path collides with the {label} spend ledger; refusing to run"
+                )
+
+
 def _anthropic_ledger_path() -> Path:
     if "ATLAS_ANTHROPIC_LEDGER" in os.environ:
         raw = os.environ["ATLAS_ANTHROPIC_LEDGER"]
         if not raw.strip():
             raise llm.BudgetExceeded("ATLAS_ANTHROPIC_LEDGER must not be empty")
-        return Path(raw).expanduser()
-    return Path(ANTHROPIC_LEDGER).expanduser()
+        path = Path(raw).expanduser()
+    else:
+        path = Path(ANTHROPIC_LEDGER).expanduser()
+    _reject_anthropic_ledger_path_collision(path)
+    return path
 
 
 def _anthropic_cap_usd() -> float:
-    raw = os.environ.get("ATLAS_ANTHROPIC_CAP_USD", ANTHROPIC_CAP_USD)
+    raw = os.environ.get("ATLAS_ANTHROPIC_CAP_USD")
+    if raw is None:
+        raw = ANTHROPIC_CAP_USD
     try:
         cap = float(raw)
     except (TypeError, ValueError) as e:
         raise llm.BudgetExceeded(f"ATLAS_ANTHROPIC_CAP_USD {raw!r} is not a number") from e
-    if not math.isfinite(cap) or cap < 0:
+    if isinstance(raw, bool) or not math.isfinite(cap) or cap < 0:
         raise llm.BudgetExceeded("ATLAS_ANTHROPIC_CAP_USD must be a finite non-negative number")
     return cap
 
 
 class _AnthropicLedgerLock:
-    """Cross-process + cross-thread lock for the Anthropic ledger, resolved when taken."""
+    """OS-owned cross-process + cross-thread lock for the Anthropic ledger, resolved when taken."""
 
     _t = threading.RLock()
+    wait_timeout_s = 10.0
+
+    @staticmethod
+    def _lock_fd(fd: int) -> None:
+        if os.name == "nt":
+            import msvcrt
+            os.lseek(fd, 0, os.SEEK_SET)
+            msvcrt.locking(fd, msvcrt.LK_NBLCK, 1)
+        else:
+            import fcntl
+            fcntl.flock(fd, fcntl.LOCK_EX | fcntl.LOCK_NB)
+
+    @staticmethod
+    def _unlock_fd(fd: int) -> None:
+        if os.name == "nt":
+            import msvcrt
+            os.lseek(fd, 0, os.SEEK_SET)
+            msvcrt.locking(fd, msvcrt.LK_UNLCK, 1)
+        else:
+            import fcntl
+            fcntl.flock(fd, fcntl.LOCK_UN)
 
     def __enter__(self):
         self._t.acquire()
+        self.fd = None
         try:
             ledger = _anthropic_ledger_path()
             ledger.parent.mkdir(parents=True, exist_ok=True)
             path = str(ledger) + ".lock"
-            t0 = time.time()
+            flags = os.O_CREAT | os.O_RDWR | getattr(os, "O_BINARY", 0)
+            self.fd = os.open(path, flags, 0o666)
+            deadline = time.monotonic() + self.wait_timeout_s
             while True:
                 try:
-                    self.fd = os.open(path, os.O_CREAT | os.O_EXCL | os.O_WRONLY)
+                    self._lock_fd(self.fd)
                     return self
-                except FileExistsError:
-                    try:
-                        if time.time() - os.path.getmtime(path) > 60:
-                            os.remove(path)
-                    except OSError:
-                        pass
-                    if time.time() - t0 > 120:
-                        raise TimeoutError("anthropic ledger lock")
+                except OSError as e:
+                    if time.monotonic() >= deadline:
+                        raise TimeoutError("anthropic ledger lock") from e
                     time.sleep(0.05)
         except BaseException:
+            if self.fd is not None:
+                os.close(self.fd)
+                self.fd = None
             self._t.release()
             raise
 
     def __exit__(self, *a):
         try:
-            os.close(self.fd)
-            os.remove(str(_anthropic_ledger_path()) + ".lock")
+            if self.fd is not None:
+                try:
+                    self._unlock_fd(self.fd)
+                finally:
+                    os.close(self.fd)
+                    self.fd = None
         finally:
             self._t.release()
 
@@ -800,23 +884,75 @@ class _AnthropicLedgerLock:
 _anthropic_lock = _AnthropicLedgerLock()
 
 
+_ANTHROPIC_LEDGER_PROVIDER = "anthropic_api"
+_ANTHROPIC_LEDGER_VERSION = 1
+
+
+def _anthropic_ledger_error(path: Path, detail: str) -> llm.BudgetExceeded:
+    return llm.BudgetExceeded(f"Anthropic API ledger {path} {detail}; refusing to run")
+
+
+def _anthropic_validated_usd(value: Any, path: Path, context: str) -> float:
+    if isinstance(value, bool) or not isinstance(value, (int, float)):
+        raise _anthropic_ledger_error(path, f"has a non-numeric usd in {context}")
+    amount = float(value)
+    if not math.isfinite(amount) or amount < 0:
+        raise _anthropic_ledger_error(path, f"has an invalid usd in {context}")
+    return amount
+
+
+def _validate_anthropic_ledger(led: dict[str, Any], path: Path) -> None:
+    if led.get("provider") != _ANTHROPIC_LEDGER_PROVIDER:
+        raise _anthropic_ledger_error(path, "has a missing or mismatched provider identity")
+    version = led.get("ledger_version")
+    if isinstance(version, bool) or version != _ANTHROPIC_LEDGER_VERSION:
+        raise _anthropic_ledger_error(path, "has a missing or unsupported ledger version")
+    if "log" in led or "usd" in led:
+        raise _anthropic_ledger_error(path, "looks like a Claude CLI ledger")
+    prices = led.get("prices")
+    if isinstance(prices, dict) and any(model in llm.PRICES for model in prices):
+        raise _anthropic_ledger_error(path, "looks like an OpenAI ledger")
+    _anthropic_validated_usd(led.get("cap_usd"), path, "cap_usd")
+    calls = led.get("calls", [])
+    if not isinstance(calls, list):
+        raise _anthropic_ledger_error(path, "has malformed calls")
+    for index, entry in enumerate(calls):
+        if not isinstance(entry, dict):
+            raise _anthropic_ledger_error(path, f"has a malformed calls entry {index}")
+        _anthropic_validated_usd(entry.get("usd"), path, f"calls entry {index}")
+    reservations = led.get("reservations", {})
+    if not isinstance(reservations, dict):
+        raise _anthropic_ledger_error(path, "has malformed reservations")
+    for reservation_id, entry in reservations.items():
+        if not isinstance(entry, dict):
+            raise _anthropic_ledger_error(path, f"has a malformed reservation {reservation_id}")
+        _anthropic_validated_usd(entry.get("usd"), path, f"reservation {reservation_id}")
+
+
+def _new_anthropic_ledger() -> dict[str, Any]:
+    return {
+        "provider": _ANTHROPIC_LEDGER_PROVIDER,
+        "ledger_version": _ANTHROPIC_LEDGER_VERSION,
+        "cap_usd": _anthropic_cap_usd(),
+        "prices": {model: dict(price) for model, price in ANTHROPIC_API_PRICES.items()},
+        "calls": [],
+        "reservations": {},
+    }
+
+
 def _read_anthropic_ledger() -> dict[str, Any]:
     path = _anthropic_ledger_path()
     try:
         led = json.loads(path.read_text(encoding="utf-8"))
     except FileNotFoundError:
-        return {
-            "cap_usd": _anthropic_cap_usd(),
-            "prices": {model: dict(price) for model, price in ANTHROPIC_API_PRICES.items()},
-            "calls": [],
-            "reservations": {},
-        }
+        return _new_anthropic_ledger()
     except Exception as e:
         raise llm.BudgetExceeded(
             f"Anthropic API ledger {path} unreadable ({type(e).__name__}); refusing to run"
         ) from e
     if not isinstance(led, dict):
-        raise llm.BudgetExceeded(f"Anthropic API ledger {path} is malformed; refusing to run")
+        raise _anthropic_ledger_error(path, "is malformed")
+    _validate_anthropic_ledger(led, path)
     return led
 
 
@@ -836,13 +972,27 @@ def _anthropic_reservation_map(led: dict[str, Any]) -> dict[str, Any]:
 
 
 def _anthropic_ledger_totals(led: dict[str, Any]) -> tuple[float, float]:
+    path = _anthropic_ledger_path()
     calls = led.setdefault("calls", [])
     if not isinstance(calls, list):
-        raise llm.BudgetExceeded(f"Anthropic API ledger {_anthropic_ledger_path()} has malformed calls")
-    spent_total = sum(float(c.get("usd") or 0.0) for c in calls if isinstance(c, dict))
-    reserved_total = sum(
-        float(r.get("usd") or 0.0) for r in _anthropic_reservation_map(led).values() if isinstance(r, dict)
-    )
+        raise _anthropic_ledger_error(path, "has malformed calls")
+    spent_amounts = []
+    for index, entry in enumerate(calls):
+        if not isinstance(entry, dict):
+            raise _anthropic_ledger_error(path, f"has a malformed calls entry {index}")
+        spent_amounts.append(_anthropic_validated_usd(entry.get("usd"), path, f"calls entry {index}"))
+    reserved_amounts = []
+    for reservation_id, entry in _anthropic_reservation_map(led).items():
+        if not isinstance(entry, dict):
+            raise _anthropic_ledger_error(path, f"has a malformed reservation {reservation_id}")
+        reserved_amounts.append(_anthropic_validated_usd(entry.get("usd"), path, f"reservation {reservation_id}"))
+    try:
+        spent_total = math.fsum(spent_amounts) if spent_amounts else 0.0
+        reserved_total = math.fsum(reserved_amounts) if reserved_amounts else 0.0
+    except (OverflowError, ValueError) as e:
+        raise _anthropic_ledger_error(path, "has a non-finite or negative total") from e
+    if not math.isfinite(spent_total) or spent_total < 0 or not math.isfinite(reserved_total) or reserved_total < 0:
+        raise _anthropic_ledger_error(path, "has a non-finite or negative total")
     return spent_total, reserved_total
 
 
@@ -853,6 +1003,8 @@ def _reserve_anthropic_call(model: str, worst: float, effort: str | None) -> str
         spent_total, reserved_total = _anthropic_ledger_totals(led)
         total = spent_total + reserved_total
         cap = _anthropic_cap_usd()
+        if not math.isfinite(total) or total < 0 or not math.isfinite(worst) or worst < 0:
+            raise llm.BudgetExceeded("Anthropic API ledger total or worst-case cost is invalid; refusing to run")
         if total + worst > cap:
             raise llm.BudgetExceeded(
                 f"Anthropic API ledger spent/reserved ${total:.4f}; worst case ${worst:.4f} would pass cap ${cap}"
@@ -870,10 +1022,23 @@ def _reserve_anthropic_call(model: str, worst: float, effort: str | None) -> str
     return reservation_id
 
 
+def _require_anthropic_reservation_state(
+    led: dict[str, Any], reservation_id: str, expected: str, action: str,
+) -> dict[str, Any]:
+    path = _anthropic_ledger_path()
+    reservation = _anthropic_reservation_map(led).get(reservation_id)
+    if not isinstance(reservation, dict):
+        raise _anthropic_ledger_error(path, f"cannot {action} a missing reservation")
+    if reservation.get("status") != expected:
+        raise _anthropic_ledger_error(path, f"cannot {action} a reservation that is not {expected}")
+    return reservation
+
+
 def _finish_anthropic_reservation(reservation_id: str, entry: dict[str, Any] | None) -> None:
     with _anthropic_lock:
         led = _read_anthropic_ledger()
-        _anthropic_reservation_map(led).pop(reservation_id, None)
+        _require_anthropic_reservation_state(led, reservation_id, "reserved", "settle or release")
+        _anthropic_reservation_map(led).pop(reservation_id)
         if entry is not None:
             led.setdefault("calls", []).append(entry)
         _write_anthropic_ledger(led)
@@ -882,12 +1047,11 @@ def _finish_anthropic_reservation(reservation_id: str, entry: dict[str, Any] | N
 def _mark_anthropic_unreconciled(reservation_id: str, reason: str) -> None:
     with _anthropic_lock:
         led = _read_anthropic_ledger()
-        reservation = _anthropic_reservation_map(led).get(reservation_id)
-        if isinstance(reservation, dict):
-            reservation["status"] = "unreconciled"
-            reservation["reason"] = reason[:300]
-            reservation["unreconciled_ts"] = time.strftime("%Y-%m-%dT%H:%M:%S")
-            _write_anthropic_ledger(led)
+        reservation = _require_anthropic_reservation_state(led, reservation_id, "reserved", "mark unreconciled")
+        reservation["status"] = "unreconciled"
+        reservation["reason"] = reason[:300]
+        reservation["unreconciled_ts"] = time.strftime("%Y-%m-%dT%H:%M:%S")
+        _write_anthropic_ledger(led)
 
 
 def reconcile_anthropic_reservation(reservation_id: str, actual_usd: float) -> None:
@@ -900,9 +1064,15 @@ def reconcile_anthropic_reservation(reservation_id: str, actual_usd: float) -> N
         raise ValueError("actual_usd must be a finite, non-negative number")
     with _anthropic_lock:
         led = _read_anthropic_ledger()
-        reservation = _anthropic_reservation_map(led).pop(reservation_id, None)
+        reservations = _anthropic_reservation_map(led)
+        reservation = reservations.get(reservation_id)
         if not isinstance(reservation, dict):
             raise KeyError(reservation_id)
+        if reservation.get("status") != "unreconciled":
+            raise _anthropic_ledger_error(
+                _anthropic_ledger_path(), "cannot reconcile a reservation that is not unreconciled"
+            )
+        reservations.pop(reservation_id)
         led.setdefault("calls", []).append({
             "ts": time.strftime("%Y-%m-%dT%H:%M:%S"),
             "provider": "anthropic",
@@ -920,8 +1090,22 @@ def _anthropic_api_url() -> str:
     return "https://api.anthropic.com/v1/messages"
 
 
+class _NoAnthropicRedirectHandler(urllib.request.HTTPRedirectHandler):
+    def redirect_request(self, req, fp, code, msg, headers, newurl):
+        error = ProviderUnavailable("Anthropic API redirect rejected")
+        error.attempts = 1
+        error.retryable = False
+        error.unaudited = True
+        error._atlas_post_send = True
+        raise error
+
+
+def _anthropic_opener() -> urllib.request.OpenerDirector:
+    return urllib.request.build_opener(_NoAnthropicRedirectHandler())
+
+
 def _anthropic_urlopen(request: urllib.request.Request, timeout_s: float):
-    return urllib.request.urlopen(request, timeout=timeout_s)
+    return _anthropic_opener().open(request, timeout=timeout_s)
 
 
 def _anthropic_bounded_max_output(value: int) -> int:
@@ -1067,11 +1251,65 @@ def _anthropic_tool_use_type(body: Any) -> str | None:
     return None
 
 
+_ANTHROPIC_STOP_REASONS = frozenset({
+    "end_turn", "max_tokens", "stop_sequence", "tool_use", "pause_turn", "refusal",
+})
+_ANTHROPIC_TOOL_BLOCK_LABELS = {
+    "tool_use": "tool_use",
+    "server_tool_use": "server_tool_use",
+    "mcp_tool_use": "mcp_tool_use",
+}
+
+
+def _anthropic_stop_reason_value(value: Any) -> str:
+    return value if isinstance(value, str) and value in _ANTHROPIC_STOP_REASONS else "other"
+
+
+def _anthropic_tool_use_error(block_type: Any) -> ToolUseDetected:
+    label = _ANTHROPIC_TOOL_BLOCK_LABELS.get(block_type, "tool_use")
+    return ToolUseDetected(
+        f"anthropic API response contained {label} despite the strictly tool-free request"
+    )
+
+
+def _anthropic_model_matches(returned: Any, requested: str) -> bool:
+    return isinstance(returned, str) and (
+        returned == requested or re.fullmatch(re.escape(requested) + r"-20\d+", returned) is not None
+    )
+
+
+def _validate_anthropic_envelope(body: dict[str, Any], requested_model: str) -> None:
+    if body.get("type") != "message":
+        raise RuntimeError("anthropic API response type was not 'message'")
+    if body.get("role") != "assistant":
+        raise RuntimeError("anthropic API response role was not 'assistant'")
+    if not _anthropic_model_matches(body.get("model"), requested_model):
+        raise RuntimeError("anthropic API response model did not match the requested model")
+    if body.get("stop_reason") == "tool_use":
+        raise _anthropic_tool_use_error("tool_use")
+
+
+def _anthropic_metadata_text(value: Any, key: str) -> str | None:
+    if not isinstance(value, str):
+        return None
+    scrubbed = _anthropic_scrub(value, key)
+    return scrubbed[:200] if scrubbed else None
+
+
+def _anthropic_raw_metadata(body: dict[str, Any], counts: dict[str, int], key: str) -> dict[str, Any]:
+    return {
+        "id": _anthropic_metadata_text(body.get("id"), key),
+        "model": _anthropic_metadata_text(body.get("model"), key),
+        "stop_reason": _anthropic_stop_reason_value(body.get("stop_reason")),
+        "usage": dict(counts),
+    }
+
+
 def _anthropic_message_text(body: Any) -> str:
     if not isinstance(body, dict):
         raise RuntimeError("anthropic API response was not a JSON object")
     if body.get("type") != "message":
-        raise RuntimeError(f"anthropic API response type was {body.get('type')!r}, not 'message'")
+        raise RuntimeError("anthropic API response type was not 'message'")
     content = body.get("content")
     if not isinstance(content, list):
         raise RuntimeError("anthropic API response content was not a list")
@@ -1080,10 +1318,8 @@ def _anthropic_message_text(body: Any) -> str:
         if not isinstance(block, dict):
             raise RuntimeError(f"anthropic API content block {index} was not an object")
         block_type = block.get("type")
-        if block_type in {"tool_use", "server_tool_use", "mcp_tool_use"}:
-            raise ToolUseDetected(
-                f"anthropic API response contained {block_type} despite the strictly tool-free request"
-            )
+        if block_type in _ANTHROPIC_TOOL_BLOCK_LABELS:
+            raise _anthropic_tool_use_error(block_type)
         if block_type == "text":
             text = block.get("text")
             if not isinstance(text, str):
@@ -1092,7 +1328,7 @@ def _anthropic_message_text(body: Any) -> str:
         elif block_type == "thinking":
             continue
         else:
-            raise RuntimeError(f"anthropic API response contained unsupported content block type {block_type!r}")
+            raise RuntimeError("anthropic API response contained an unsupported content block type")
     text = "".join(parts)
     if not text.strip():
         raise RuntimeError("anthropic API response contained no text")
@@ -1112,11 +1348,13 @@ def _complete_anthropic(
     timeout_s: float,
     *,
     max_output_tokens: int = ANTHROPIC_DEFAULT_MAX_OUTPUT_TOKENS,
+    max_attempts: int | None = None,
 ) -> LLMResponse:
-    del json_schema
+    del json_schema, max_attempts
     max_out = _anthropic_bounded_max_output(max_output_tokens)
     if not math.isfinite(timeout_s) or timeout_s <= 0:
         raise ValueError("timeout_s must be a finite positive number")
+    deadline = time.monotonic() + timeout_s
     key = _anthropic_key()
     payload = _anthropic_payload(spec, system, prompt, max_out)
     est_input = _anthropic_input_token_upper_bound(system, prompt)
@@ -1124,21 +1362,30 @@ def _complete_anthropic(
     reservation_id = _reserve_anthropic_call(spec.model, worst, spec.effort)
     sent = False
     try:
+        left = deadline - time.monotonic()
+        if left <= 0:
+            raise llm.CallTimedOut(
+                "anthropic API deadline reached before the request was sent",
+                attempts=0,
+                usd_settled=0.0,
+                usd_reserved=0.0,
+            )
+        send_timeout = max(0.001, min(timeout_s, left))
         request_body = json.dumps(payload, ensure_ascii=False, separators=(",", ":")).encode("utf-8")
         request = urllib.request.Request(
             _anthropic_api_url(),
             data=request_body,
             headers={
-                "x-api-key": key,
                 "anthropic-version": "2023-06-01",
                 "content-type": "application/json",
             },
             method="POST",
         )
+        request.add_unredirected_header("x-api-key", key)
         t0 = time.perf_counter()
         sent = True
         try:
-            response = _anthropic_urlopen(request, timeout_s)
+            response = _anthropic_urlopen(request, send_timeout)
             try:
                 status = int(response.getcode() or 0)
                 raw = response.read()
@@ -1146,6 +1393,26 @@ def _complete_anthropic(
                 close = getattr(response, "close", None)
                 if callable(close):
                     close()
+        except ProviderUnavailable as e:
+            if getattr(e, "_atlas_pre_send", False):
+                _finish_anthropic_reservation(reservation_id, None)
+                reservation_id = None
+                e.attempts = 0
+                e.usd_settled = 0.0
+                e.usd_reserved = 0.0
+                e.usd_held = 0.0
+                e.retryable = True
+            else:
+                detail = _anthropic_scrub(e, key)
+                _mark_anthropic_unreconciled(reservation_id, f"{type(e).__name__}: {detail[:240]}")
+                reservation_id = None
+                _ensure_error_attempt_floor(e, 1)
+                e.retryable = False
+                e.unaudited = True
+                e.usd_settled = 0.0
+                e.usd_reserved = worst
+                e.usd_held = worst
+            raise
         except urllib.error.HTTPError as e:
             status = int(e.code or 0)
             try:
@@ -1238,11 +1505,12 @@ def _complete_anthropic(
             _mark_anthropic_unreconciled(reservation_id, "success without valid usage")
             reservation_id = None
             tool_type = _anthropic_tool_use_type(body)
+            if body.get("stop_reason") == "tool_use" and tool_type is None:
+                tool_type = "tool_use"
             if tool_type is not None:
-                error = ToolUseDetected(
-                    f"anthropic API response contained {tool_type} despite the strictly tool-free request"
+                raise _anthropic_accounted_error(
+                    _anthropic_tool_use_error(tool_type), attempts=1, usd_held=worst, retryable=False
                 )
-                raise _anthropic_accounted_error(error, attempts=1, usd_held=worst, retryable=False)
             raise _anthropic_response_failure(
                 "anthropic API returned success without priceable usage; worst-case spend is held", worst
             )
@@ -1258,12 +1526,13 @@ def _complete_anthropic(
             "output_tokens": counts["output_tokens"],
             "usd": usd,
             "latency_s": round(latency, 3),
-            "stop_reason": body.get("stop_reason"),
+            "stop_reason": _anthropic_stop_reason_value(body.get("stop_reason")),
             "reservation_id": reservation_id,
         }
         _finish_anthropic_reservation(reservation_id, entry)
         reservation_id = None
         try:
+            _validate_anthropic_envelope(body, spec.model)
             text = _anthropic_message_text(body)
         except Exception as e:
             _anthropic_accounted_error(e, attempts=1, usd_settled=usd, usd_held=0.0, retryable=False)
@@ -1282,7 +1551,7 @@ def _complete_anthropic(
                 "cache_read": counts["cache_read_input_tokens"],
                 "output": counts["output_tokens"],
             },
-            raw=body,
+            raw=_anthropic_raw_metadata(body, counts, key),
             attempts=1,
             usd_held=0.0,
         )
@@ -1291,8 +1560,7 @@ def _complete_anthropic(
             if sent:
                 detail = _anthropic_scrub(e, key)
                 _mark_anthropic_unreconciled(reservation_id, f"{type(e).__name__}: {detail[:240]}")
-                if not hasattr(e, "attempts"):
-                    e.attempts = 1
+                _ensure_error_attempt_floor(e, 1)
                 if not hasattr(e, "usd_settled"):
                     e.usd_settled = 0.0
                 if not hasattr(e, "usd_reserved"):
@@ -1443,7 +1711,7 @@ def _record_claude_call(model: str, envelope: dict[str, Any], wall_s: float,
 
 
 def _complete_claude(spec: ModelSpec, system: str, prompt: str, json_schema: dict | None,
-                     timeout_s: float) -> LLMResponse:
+                     timeout_s: float, *, max_attempts: int | None = None) -> LLMResponse:
     exe = _executable("claude")
     deadline = time.monotonic() + timeout_s
     reservation_id: str | None = None
@@ -1483,7 +1751,10 @@ def _complete_claude(spec: ModelSpec, system: str, prompt: str, json_schema: dic
                     if not getattr(e, "_atlas_pre_send", False):
                         raise
                     left = deadline - time.monotonic()
-                    if process_attempt or left <= llm.CLAUDE_PROCESS_INIT_RETRY_DELAY_S + 0.05:
+                    retry_would_exceed = (
+                        max_attempts is not None and process_attempt + 2 > max_attempts
+                    )
+                    if process_attempt or retry_would_exceed or left <= llm.CLAUDE_PROCESS_INIT_RETRY_DELAY_S + 0.05:
                         raise
                     time.sleep(min(llm.CLAUDE_PROCESS_INIT_RETRY_DELAY_S, max(0.0, left - 0.05)))
                     send_timeout = max(0.001, min(timeout_s, deadline - time.monotonic()))
@@ -1698,7 +1969,7 @@ def _devin_first_attempt_timeout(timeout_s: float) -> float:
 
 
 def _complete_devin(spec: ModelSpec, system: str, prompt: str, json_schema: dict | None,
-                    timeout_s: float) -> LLMResponse:
+                    timeout_s: float, *, max_attempts: int | None = None) -> LLMResponse:
     model = _devin_model_id(spec)
     exe = _executable("devin")
     combined = _combined_prompt(system, prompt, json_schema)
@@ -1751,21 +2022,40 @@ def _complete_devin(spec: ModelSpec, system: str, prompt: str, json_schema: dict
                         first_uses = _atif_tool_uses(first_export)
                         if _atif_structurally_empty(first_export):
                             first_attempt_unaudited = True
+                        else:
+                            try:
+                                _assert_atif_tool_free(first_export)
+                            except (ToolUseDetected, TypeError, ValueError):
+                                first_attempt_unaudited = True
                     except (OSError, json.JSONDecodeError, TypeError):
                         first_attempt_unaudited = True
                     if first_uses:
                         error = ToolUseDetected("devin CLI used tools in its first attempt before timing out: "
                                                 + "; ".join(first_uses[:5]))
                         error.attempts = attempt
+                        error.unaudited = True
+                        error.retryable = False
+                        raise error from e
+                    if first_attempt_unaudited:
+                        error = ProviderUnavailable(
+                            "devin CLI first attempt timed out without an auditable export; refusing to retry"
+                        )
+                        error.attempts = attempt
+                        error.unaudited = True
+                        error.retryable = False
+                        error.first_attempt_unaudited = True
                         raise error from e
                 left = deadline - time.monotonic()
-                if attempt == 1 and left >= _DEVIN_MIN_RETRY_REMAINING_S:
+                retry_permitted = max_attempts is None or attempt + 1 <= max_attempts
+                if attempt == 1 and retry_permitted and left >= _DEVIN_MIN_RETRY_REMAINING_S:
                     continue
                 elapsed = time.perf_counter() - started
                 error = ProviderUnavailable(
                     f"devin CLI timed out after {elapsed:g}s across {attempts} attempt(s)"
                 )
                 error.attempts = attempts
+                error.unaudited = True
+                error.retryable = False
                 raise error from e
             attempts = attempt
             attempt_log.append({"attempt": attempt, "timeout_s": round(attempt_timeout, 3),
@@ -1788,7 +2078,7 @@ def _complete_devin(spec: ModelSpec, system: str, prompt: str, json_schema: dict
             text = _devin_audited_answer(export).strip()
             billing_mode = _subscription_billing_mode(export, "devin")
         except Exception as e:
-            e.attempts = attempts
+            _ensure_error_attempt_floor(e, attempts)
             raise
         return LLMResponse(
             text=text,
@@ -1891,7 +2181,8 @@ def _antigravity_settings() -> dict[str, Any]:
 
 
 def _complete_antigravity(spec: ModelSpec, system: str, prompt: str, json_schema: dict | None,
-                          timeout_s: float) -> LLMResponse:
+                          timeout_s: float, *, max_attempts: int | None = None) -> LLMResponse:
+    del max_attempts
     exe = _executable("agy")
     cli_model = _antigravity_model_id(spec)
     combined = _combined_prompt(system, prompt, json_schema)
@@ -2021,8 +2312,9 @@ def _verify_cursor_login(cmd: list[str], cwd: str, timeout_s: float) -> None:
     detail = " ".join(output.split())[-300:] or "no status output"
     if rc != 0:
         raise _cursor_preflight_failure(f"status exited with code {rc}: {detail}")
-    lowered = output.lower()
-    if "not logged in" in lowered or "logged in" not in lowered:
+    negative = re.search(r"(?:^|\b)(?:not\s+logged\s+in|no\s+logged\s+in|logged\s+out)(?:\b|$)", output, re.I)
+    affirmative = re.search(r"(?:^|\b)logged\s+in\s+as\s+\S+", output, re.I)
+    if negative or not affirmative:
         raise _cursor_preflight_failure(f"status did not confirm a subscription login: {detail}")
 
 
@@ -2083,10 +2375,21 @@ def _assert_cursor_event_auditable(event: Any, index: int) -> None:
     event_type = event.get("type")
     if not isinstance(event_type, str) or event_type not in _CURSOR_EVENTS:
         raise ToolUseDetected(f"cursor CLI emitted unaudited event type {event_type!r}")
+    message = event.get("message")
     if event_type in {"user", "assistant"} or "message" in event:
-        if not isinstance(event.get("message"), dict):
+        if not isinstance(message, dict):
             raise ToolUseDetected(f"cursor CLI {event_type} event {index} had no message object")
     _assert_cursor_payload_auditable(event)
+    if isinstance(message, dict):
+        if event_type not in {"user", "assistant"}:
+            raise ToolUseDetected("cursor CLI emitted a message object outside a user or assistant event")
+        role = message.get("role")
+        if role == "tool":
+            raise ToolUseDetected("cursor CLI emitted a tool message role")
+        if not isinstance(role, str) or role not in {"user", "assistant"}:
+            raise ToolUseDetected("cursor CLI emitted an unexpected message role")
+        if role != event_type:
+            raise ToolUseDetected("cursor CLI message role did not match its event type")
 
 
 def _cursor_content_texts(content: Any) -> list[str]:
@@ -2248,19 +2551,32 @@ def _claude_timeout_hard_error(timeout: _CliTimedOut) -> Exception | None:
 
 
 def _complete_cursor(spec: ModelSpec, system: str, prompt: str, json_schema: dict | None,
-                     timeout_s: float) -> LLMResponse:
+                     timeout_s: float, *, max_attempts: int | None = None) -> LLMResponse:
+    del max_attempts
+    if not math.isfinite(timeout_s) or timeout_s <= 0:
+        raise ValueError("timeout_s must be a finite positive number")
+    deadline = time.monotonic() + timeout_s
     cmd = _cursor_command()
     cli_model = _cursor_model_id(spec)
     combined = _combined_prompt(system, prompt, json_schema) + "\n"
     with _workdir("atlas-cursor-") as td:
         cwd = _empty_child(Path(td))
-        _verify_cursor_login(cmd, cwd, timeout_s)
+        preflight_left = deadline - time.monotonic()
+        if preflight_left <= 0:
+            raise llm.CallTimedOut("cursor CLI deadline reached before login preflight",
+                                   attempts=0, usd_settled=0.0, usd_reserved=0.0)
+        _verify_cursor_login(cmd, cwd, preflight_left)
         argv = [
             *cmd, "-p", "--trust", "--model", cli_model, "--mode", "ask",
             "--output-format", "stream-json", "--workspace", cwd,
         ]
+        left = deadline - time.monotonic()
+        if left <= 0:
+            raise llm.CallTimedOut("cursor CLI deadline reached before the prompt was sent",
+                                   attempts=0, usd_settled=0.0, usd_reserved=0.0)
+        send_timeout = max(0.001, min(timeout_s, left))
         try:
-            rc, stdout, stderr, dt = _run_cli(argv, input_text=combined, timeout_s=timeout_s,
+            rc, stdout, stderr, dt = _run_cli(argv, input_text=combined, timeout_s=send_timeout,
                                               cwd=cwd, env=_scrubbed_env(), label="cursor CLI")
         except _CliTimedOut as e:
             _mark_post_launch_error(e)
@@ -2269,21 +2585,25 @@ def _complete_cursor(spec: ModelSpec, system: str, prompt: str, json_schema: dic
                 raise hard_error from e
             raise
         try:
-            events = _parse_ndjson_events(stdout)
-        except _UnauditableStream as e:
+            try:
+                events = _parse_ndjson_events(stdout)
+            except _UnauditableStream as e:
+                if rc != 0:
+                    raise _cli_error("cursor", stderr or stdout, returncode=rc) from e
+                raise ToolUseDetected(f"cursor CLI stream was malformed ({e}); cannot prove no tool use") from e
+            if rc != 0 and not events:
+                raise _cli_error("cursor", stderr or stdout, returncode=rc)
+            _init, result, audited_text = _cursor_audited_answer(events)
             if rc != 0:
-                raise _cli_error("cursor", stderr or stdout, returncode=rc) from e
-            raise ToolUseDetected(f"cursor CLI stream was malformed ({e}); cannot prove no tool use") from e
-        if rc != 0 and not events:
-            raise _cli_error("cursor", stderr or stdout, returncode=rc)
-        _init, result, audited_text = _cursor_audited_answer(events)
-        if rc != 0:
-            raise _cli_error("cursor", stderr or stdout, returncode=rc)
-        reported = result.get("result")
-        if not audited_text.strip():
-            raise ToolUseDetected("cursor CLI stream had no assistant text; cannot audit the answer")
-        if not isinstance(reported, str) or reported.strip() != audited_text.strip():
-            raise ToolUseDetected("cursor CLI result text does not match the audited assistant message")
+                raise _cli_error("cursor", stderr or stdout, returncode=rc)
+            reported = result.get("result")
+            if not audited_text.strip():
+                raise ToolUseDetected("cursor CLI stream had no assistant text; cannot audit the answer")
+            if not isinstance(reported, str) or reported.strip() != audited_text.strip():
+                raise ToolUseDetected("cursor CLI result text does not match the audited assistant message")
+        except Exception as e:
+            _ensure_error_attempt_floor(e, 1)
+            raise
         return LLMResponse(
             text=audited_text.strip(),
             json=_extract_json(audited_text),
@@ -2294,6 +2614,7 @@ def _complete_cursor(spec: ModelSpec, system: str, prompt: str, json_schema: dic
             usd=0.0,
             tokens=_token_counts(result.get("usage")),
             raw=result,
+            attempts=1,
         )
 
 
@@ -2335,13 +2656,15 @@ def provider_available(spec: ModelSpec | str) -> bool:
 
 def complete(spec: ModelSpec | str, system: str, prompt: str, json_schema: dict | None = None,
              timeout_s: float = 180, fallback: str | None = None, *,
-             max_output_tokens: int = ANTHROPIC_DEFAULT_MAX_OUTPUT_TOKENS) -> LLMResponse:
+             max_output_tokens: int = ANTHROPIC_DEFAULT_MAX_OUTPUT_TOKENS,
+             max_attempts: int | None = None) -> LLMResponse:
     """Complete one prompt through the requested provider.
 
-    ``fallback`` is explicit and single-shot: only a primary ``ProviderUnavailable``
-    retries on the fallback spec, and the successful response records the primary
-    spec in ``fallback_from``.
+    ``fallback`` is explicit and single-shot: only a retryable, audited primary
+    ``ProviderUnavailable`` retries on the fallback spec, and the successful
+    response records the primary spec in ``fallback_from``.
     """
+    max_attempts = _validated_max_attempts(max_attempts)
     parsed = parse_model_spec(spec)
     backends = {
         "openai": _complete_openai,
@@ -2352,21 +2675,67 @@ def complete(spec: ModelSpec | str, system: str, prompt: str, json_schema: dict 
     }
 
     def run(parsed_spec: ModelSpec) -> LLMResponse:
+        kwargs: dict[str, Any] = {}
+        if max_attempts is not None:
+            kwargs["max_attempts"] = max_attempts
         if parsed_spec.provider == "anthropic":
             return _complete_anthropic(
-                parsed_spec, system, prompt, json_schema, timeout_s, max_output_tokens=max_output_tokens
+                parsed_spec, system, prompt, json_schema, timeout_s,
+                max_output_tokens=max_output_tokens, **kwargs
             )
-        return backends[parsed_spec.provider](parsed_spec, system, prompt, json_schema, timeout_s)
+        return backends[parsed_spec.provider](parsed_spec, system, prompt, json_schema, timeout_s, **kwargs)
 
+    primary_error = None
     try:
         return run(parsed)
-    except ProviderUnavailable:
-        if fallback is None:
+    except ToolUseDetected:
+        raise
+    except llm.BudgetExceeded:
+        raise
+    except ProviderUnavailable as e:
+        if (fallback is None or getattr(e, "unaudited", None) is True
+                or getattr(e, "retryable", None) is False):
             raise
+        primary_error = e
     fallback_spec = parse_model_spec(fallback)
     response = run(fallback_spec)
     response.fallback_from = _spec_text(parsed)
+    try:
+        primary_attempts = max(0, int(getattr(primary_error, "attempts", 0) or 0))
+    except (TypeError, ValueError):
+        primary_attempts = 0
+    settled_value = getattr(primary_error, "usd_settled", None)
+    if settled_value is None:
+        settled_value = getattr(primary_error, "usd", 0.0)
+    try:
+        primary_usd = float(settled_value or 0.0)
+    except (TypeError, ValueError):
+        primary_usd = 0.0
+    held_value = getattr(primary_error, "usd_reserved", None)
+    if held_value is None:
+        held_value = getattr(primary_error, "usd_held", 0.0)
+    try:
+        primary_usd_held = float(held_value or 0.0)
+    except (TypeError, ValueError):
+        primary_usd_held = 0.0
+    if primary_attempts:
+        fallback_attempts = int(response.attempts if response.attempts is not None else 1)
+        response.attempts = fallback_attempts + primary_attempts
+    if primary_usd:
+        response.usd = (float(response.usd or 0.0) + primary_usd) if response.usd is not None else primary_usd
+    if primary_usd_held:
+        response.usd_held = float(response.usd_held or 0.0) + primary_usd_held
     return response
+
+
+def call(spec: ModelSpec | str, system: str, prompt: str, json_schema: dict | None = None,
+         timeout_s: float = 180, fallback: str | None = None, *,
+         max_output_tokens: int = ANTHROPIC_DEFAULT_MAX_OUTPUT_TOKENS,
+         max_attempts: int | None = None) -> LLMResponse:
+    return complete(
+        spec, system, prompt, json_schema=json_schema, timeout_s=timeout_s, fallback=fallback,
+        max_output_tokens=max_output_tokens, max_attempts=max_attempts,
+    )
 
 
 __all__ = [
@@ -2376,6 +2745,7 @@ __all__ = [
     "ProviderUnavailable",
     "ToolUseDetected",
     "available",
+    "call",
     "complete",
     "parse_model_spec",
     "provider_available",
