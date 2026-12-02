@@ -362,6 +362,15 @@ def test_hyphenated_and_enumerated_field_names_are_not_commits(text):
     "Review the draft (please submit).",
     "Fill the form and then post.",
     "Post the comment on the thread.",
+    "Use the search form, then fill the order form and submit it.",
 ])
 def test_real_imperative_commits_still_gated_after_enumeration_fix(text):
     assert classify_effect(text, "read_only") == "external_commit"
+
+
+@pytest.mark.parametrize("text", [
+    "On the Hockey Teams page, use the search form to search for 'Toronto Maple Leafs' and submit it.",
+    "Enter 'widgets' into the filter form and submit the form to view matching rows.",
+])
+def test_search_form_backreference_submit_is_read_only(text):
+    assert classify_effect(text, "read_only") == "read_only"

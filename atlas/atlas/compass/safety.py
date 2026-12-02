@@ -123,6 +123,13 @@ _SEARCH_SUBMISSION_RE = re.compile(
     r"(?:search|filter)(?:\s+(?:form|query))?\b",
     re.I,
 )
+_SEARCH_PRONOUN_SUBMIT_RE = re.compile(r"\bsubmit\s+(?:it|the\s+form)\b", re.I)
+_SEARCH_ANTECEDENT_RE = re.compile(r"\b(?:search|filter)\s+(?:form|box|query|bar|input)\b", re.I)
+_NON_SEARCH_COMMIT_NOUN_RE = re.compile(
+    r"\b(?:order|booking|reservation|purchase|payment|checkout|account|registration|"
+    r"application|message|email|comment|post|reply|review|listing|transfer|wire|delete|cancel)\b",
+    re.I,
+)
 
 
 def _parenthetical_span(text: str, start: int) -> tuple[int, int] | None:
@@ -154,7 +161,13 @@ def _imperative_inside_parenthetical(text: str, start: int) -> bool:
 
 def _search_form_submission(text: str, start: int) -> bool:
     """Submitting a search/filter query is a read-only lookup, not an outside-world commit."""
-    return bool(_SEARCH_SUBMISSION_RE.match(text, start))
+    if _SEARCH_SUBMISSION_RE.match(text, start):
+        return True
+    if not _SEARCH_PRONOUN_SUBMIT_RE.match(text, start):
+        return False
+    sentence_start = max((m.end() for m in _SENTENCE_END_RE.finditer(text, 0, start)), default=0)
+    prefix = text[sentence_start:start]
+    return bool(_SEARCH_ANTECEDENT_RE.search(prefix)) and not _NON_SEARCH_COMMIT_NOUN_RE.search(prefix)
 
 
 def _commit_verb_positions(text: str, match: re.Match[str]) -> list[int]:

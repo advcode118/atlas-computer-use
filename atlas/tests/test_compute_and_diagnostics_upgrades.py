@@ -448,3 +448,49 @@ def test_repeated_create_action_does_not_replace_verified_interface_with_new_ali
     persisted = store.get_action_interface(spec.site, shape_key, contract_key)
     assert persisted is not None and persisted["param_aliases"] == {"pep_number": "pep"}
     assert "version" not in persisted.get("param_aliases", {})
+
+
+def test_rejected_planner_batch_does_not_poison_unused_action_ids(isolated_store):
+    turns = [
+        {"actions": [
+            {"type": "run_step", "id": "step-1", "site": "one.test", "start_url": "http://one.test/a",
+             "task": "read a", "task_kind": "extract_value"},
+            {"type": "compute", "id": "calc-1", "expression": "int(x) + 1",
+             "inputs": {"x": "@step-1.output"}, "depends_on": ["step-1"]},
+            {"type": "finish", "id": "done", "result": {"answer": "@calc-1.output"},
+             "depends_on": ["calc-1"], "sources": ["calc-1"]},
+        ]},
+        # Turn 2 accidentally reuses skipped id 'calc-1', so the entire batch is rejected.
+        # Its fresh id 'step-2' must NOT be poisoned into _used_action_ids.
+        {"actions": [
+            {"type": "run_step", "id": "step-2", "site": "one.test", "start_url": "http://one.test/b",
+             "task": "read b", "task_kind": "extract_value"},
+            {"type": "compute", "id": "calc-1", "expression": "int(x) + 1",
+             "inputs": {"x": "@step-2.output"}, "depends_on": ["step-2"]},
+        ]},
+        # Turn 3 fixes calc-1 -> calc-2 while keeping step-2 (which never executed).
+        {"actions": [
+            {"type": "run_step", "id": "step-2", "site": "one.test", "start_url": "http://one.test/b",
+             "task": "read b", "task_kind": "extract_value"},
+            {"type": "compute", "id": "calc-2", "expression": "int(x) + 1",
+             "inputs": {"x": "@step-2.output"}, "depends_on": ["step-2"]},
+            {"type": "finish", "id": "done", "result": {"answer": "@calc-2.output"},
+             "depends_on": ["calc-2"], "sources": ["calc-2"]},
+        ]},
+    ]
+    idx = {"n": 0}
+
+    def planner(model, system, prompt, **kw):
+        out = turns[min(idx["n"], len(turns) - 1)]
+        idx["n"] += 1
+        return {"json": out, "text": "", "usd": 0.0, "latency_s": 0.0}
+
+    def solve(spec, model, **kw):
+        if spec.id == "step-1":
+            return receipt(spec, None, ok=False, status="failed", errors=["transient fail"])
+        return receipt(spec, "41", evidence={"requests": [{"method": "GET", "url": spec.start_url}]})
+
+    engine = CompassEngine(complete=planner, solve_step=solve, registry=FakeRegistry())
+    result = engine.run(GoalSpec("read b and add 1"))
+    assert result.status == "completed", result.reason
+    assert result.result == {"answer": 42}

@@ -2577,6 +2577,7 @@ class CompassEngine:
         if policy_error:
             return self._interactive_rejection("blocked_policy", policy_error)
 
+        self._used_action_ids.add(action.id)
         tracker.start_turn()
         self._turn_index = tracker.turns
         self._unlock_writes_for_new_turn()
@@ -3557,8 +3558,9 @@ class CompassEngine:
         )
         if (((action.id in self._used_action_ids or action.id in self.values) and not finish_repair_retry)
                 or any(a.id == action.id for a in batch_actions)):
-            raise ValueError(f"duplicate action id {action.id!r}")
-        self._used_action_ids.add(action.id)
+            raise ValueError(
+                f"duplicate action id {action.id!r} (every new action must use a fresh id not used in earlier turns)"
+            )
         return action
 
     def _plan(self, spec: GoalSpec) -> list[CompassAction]:
@@ -3625,6 +3627,7 @@ class CompassEngine:
             raise PlannerError("invalid planner actions: " + "; ".join(errs))
         if not actions:
             raise PlannerError("planner returned an empty action list")
+        self._used_action_ids.update(action.id for action in actions)
         return actions
 
     def _reference_dependencies(self, action: CompassAction) -> list[str]:
