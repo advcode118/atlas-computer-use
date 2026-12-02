@@ -4025,7 +4025,7 @@ class CompassEngine:
         evidence = raw_receipt.get("evidence") if isinstance(raw_receipt.get("evidence"), dict) else {}
         sources = (raw_receipt, evidence) if evidence else (raw_receipt,)
         mutation_keys = {
-            "script_actions", "mutations", "mutation", "side_effect", "side_effects",
+            "mutations", "mutation", "side_effect", "side_effects",
             "action_mutated", "mutated", "write_observed", "cookie_change", "storage_change",
         }
         return any(bool(source.get(key)) for source in sources for key in mutation_keys)
@@ -4041,7 +4041,7 @@ class CompassEngine:
         }
         saw_passive_side_effect = False
         for source in (raw_receipt, evidence):
-            if source.get("script_actions") or source.get("mutations") or any(source.get(k) for k in mutation_keys):
+            if source.get("mutations") or any(source.get(k) for k in mutation_keys):
                 return False
             for effect in source.get("side_effects") or []:
                 if not isinstance(effect, dict):

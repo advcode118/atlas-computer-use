@@ -2207,7 +2207,7 @@ def request_is_passive_classification(req: Any) -> bool:
 _PASSIVE_TRACKER_ENDPOINTS = (
     ("termly.io", r"(?:^|/)api/v\d+/snippets/websites/[^/?#]+/statistics(?:[/?#]|$)|(?:^|/)(?:collect|consent|track)(?:[/?#]|$)"),
     ("googlesyndication.com", r"(?:^|/)(?:ccm/collect|pagead/|collect)(?:[/?#]|$)"),
-    ("google-analytics.com", r"(?:^|/)(?:g/collect|mp/collect|collect)(?:[/?#]|$)"),
+    ("google-analytics.com", r"(?:^|/)(?:g/collect|j/collect|mp/collect|collect)(?:[/?#]|$)"),
     ("googletagmanager.com", r"(?:^|/)collect(?:[/?#]|$)"),
     ("doubleclick.net", r"(?:^|/)(?:activity|collect|pixel)(?:[/?#]|$)"),
     ("facebook.net", r"(?:^|/)tr(?:[/?#]|$)"),
@@ -2266,6 +2266,33 @@ def _url_or_site_parts(value: Any):
     return parts
 
 
+def url_is_third_party_tracker(url: Any, page_or_site: Any = None) -> bool:
+    """Whether *url* matches a positively identified third-party ad/analytics/consent tracker endpoint
+    outside *page_or_site*'s registrable domain."""
+    if not isinstance(url, str) or not url.strip():
+        return False
+    try:
+        target = urlsplit(url)
+    except ValueError:
+        return False
+    if target.scheme not in ("http", "https") or not target.netloc:
+        return False
+    page = _url_or_site_parts(page_or_site)
+    if page is None:
+        return False
+    target_host = _host_key(target.netloc)[0]
+    page_host = _host_key(page.netloc)[0]
+    if _registrable_domain(target_host) == _registrable_domain(page_host):
+        return False
+    path = str(target.path or "/").casefold()
+    if _exact_tracker_endpoint(target_host, path):
+        return True
+    for suffix, pattern in _PASSIVE_TRACKER_ENDPOINTS:
+        if _host_is_or_under(target_host, suffix) and re.search(pattern, path, re.I):
+            return True
+    return False
+
+
 def request_is_passive_third_party_tracker(req: Any, page_or_site: Any = None) -> bool:
     """A positively identified passive consent/ad/analytics POST outside the target site.
 
@@ -2282,26 +2309,7 @@ def request_is_passive_third_party_tracker(req: Any, page_or_site: Any = None) -
         return False
     if _request_sends_slot(req):
         return False
-    try:
-        target = urlsplit(str(url))
-    except ValueError:
-        return False
-    if target.scheme not in ("http", "https") or not target.netloc:
-        return False
-    page = _url_or_site_parts(page_or_site)
-    target_host = _host_key(target.netloc)[0]
-    if page is None:
-        return False
-    page_host = _host_key(page.netloc)[0]
-    if _registrable_domain(target_host) == _registrable_domain(page_host):
-        return False
-    path = str(target.path or "/").casefold()
-    if _exact_tracker_endpoint(target_host, path):
-        return True
-    for suffix, pattern in _PASSIVE_TRACKER_ENDPOINTS:
-        if _host_is_or_under(target_host, suffix) and re.search(pattern, path, re.I):
-            return True
-    return False
+    return url_is_third_party_tracker(str(url), page_or_site)
 
 
 def request_is_write_for_read_only(req: Any, page_or_site: Any = None) -> bool:

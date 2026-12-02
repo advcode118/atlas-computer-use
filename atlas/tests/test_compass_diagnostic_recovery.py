@@ -943,3 +943,57 @@ def test_browsing_script_actions_with_clean_get_audit_saves_plan_but_failed_atte
     assert failed.status == "abstained"
     assert calls["fail"] == 1
     assert failed.metadata["diagnostics"]["readonly_retries_used"] == 0
+
+
+def test_form_navigation_with_browsing_script_actions_saves_plan_and_tracker_helper_stays_narrow(
+    tmp_path, monkeypatch
+):
+    """A verified read_only leaf with Page.goto/Locator.click + classified form_navigation POST saves to plan_cache,
+    while url_is_third_party_tracker matches known third-party trackers (incl. /j/collect) and rejects same-site/unknown."""
+    from atlas.contract import url_is_third_party_tracker
+
+    assert url_is_third_party_tracker(
+        "https://www.google-analytics.com/j/collect?v=1&dl=https%3A%2F%2Fscrapethissite.com",
+        "https://www.scrapethissite.com/pages/forms/",
+    )
+    assert url_is_third_party_tracker(
+        "https://pagead2.googlesyndication.com/ccm/collect?en=page_view",
+        "https://webscraper.io/test-sites/e-commerce/static",
+    )
+    assert url_is_third_party_tracker(
+        "https://www.facebook.com/tr/",
+        "https://www.scrapethissite.com/pages/ajax-javascript/",
+    )
+    assert not url_is_third_party_tracker(
+        "https://www.scrapethissite.com/collect",
+        "https://www.scrapethissite.com/pages/forms/",
+    )
+    assert not url_is_third_party_tracker(
+        "https://payments.example.org/charge",
+        "https://www.scrapethissite.com/pages/forms/",
+    )
+
+    monkeypatch.setenv("ATLAS_PLAN_CACHE_DIR", str(tmp_path / "plans"))
+
+    def solve(spec, model, **kw):
+        return receipt(
+            spec,
+            output={"flight": "43", "price": 200.98},
+            actions=["Page.goto", "Locator.click"],
+            evidence={
+                "requests": [
+                    {"method": "GET", "url": "https://flights.test/"},
+                    {"method": "POST", "url": "https://flights.test/reserve.php", "kind": "form_navigation", "sends_slot": True},
+                ]
+            },
+        )
+
+    plan = {"actions": [
+        {"type": "run_step", "id": "search", "site": "flights.test", "start_url": "https://flights.test/",
+         "task": "find cheapest flight"},
+        {"type": "finish", "id": "done", "result": {"price": "@search.output.price"},
+         "depends_on": ["search"], "sources": ["search"]},
+    ]}
+    first = CompassEngine(complete=planner([plan]), solve_step=solve).run(GoalSpec("find cheapest flight"))
+    assert first.status == "completed"
+    assert first.metadata.get("plan_save") == "saved"

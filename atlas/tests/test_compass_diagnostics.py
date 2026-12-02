@@ -980,3 +980,17 @@ def test_format_diagnostic_for_planner_handles_circular_and_nonserializable_deta
     encoded = json.dumps(payload)
     assert encoded
     assert serialized_size(payload) <= 899
+
+
+def test_ungrounded_literal_hint_teaches_compute_ternary_for_derived_labels():
+    diag = diagnose_finish_refusal(
+        "ungrounded_literal",
+        "final result contains literal or ungrounded values at $.branch_taken",
+        bad_paths=["$.branch_taken"],
+        available_refs=["@step-1.output", "@calc-1.output"],
+    )
+    assert diag.failure_class == "finish_wiring"
+    assert "ternary" in diag.repair_hint.casefold()
+    assert "compute" in diag.repair_hint.casefold()
+    assert "@calc.output" in diag.repair_hint
+    assert len(format_diagnostic_for_planner(diag)) <= 899

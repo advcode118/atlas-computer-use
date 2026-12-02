@@ -284,9 +284,10 @@ def diagnose_finish_refusal(
             fast_fail_external=False,
             summary="finish result contains literal or ungrounded values",
             repair_hint=(
-                f"Replace the raw literal value(s) at {path_text} with @<step>.output... references or a compute "
-                "action over verified leaf outputs. Available refs: "
-                f"{refs_text}."
+                f"Replace raw literal(s) at {path_text} with @<step>.output... refs or a compute action over "
+                "verified outputs. Derive conditional labels/winners/branches in compute via a ternary "
+                "(e.g. a['name'] if x > y else b['name'], or 'label_a' if cond else 'label_b' using verbatim "
+                f"goal labels) and reference @calc.output. Available refs: {refs_text}."
             ),
             details=details,
         )
