@@ -411,7 +411,7 @@ def template_diff(old: dict | None, new: dict) -> dict:
 def export_dir(site: str) -> Path:
     base = EXPORT_PRIVATE if "#" in site else EXPORT  # signed-in maps hold personal data: never in maps/
     safe_site = site.replace(":", "_") if os.name == "nt" else site
-    return base / safe_site
+    return base.joinpath(safe_site)
 
 
 @_retry(unique=True)
