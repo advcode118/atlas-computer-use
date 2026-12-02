@@ -109,6 +109,10 @@ class PlannerError(RuntimeError):
     """The planner response was missing or malformed."""
 
 
+class PlannerCallBudgetExceeded(RuntimeError):
+    """The run's physical planner-call budget is exhausted."""
+
+
 class ResolutionError(ValueError):
     """An action reference could not be resolved from successful prior values."""
 
@@ -425,6 +429,9 @@ _GOAL_DOMAIN_RE = re.compile(
 )
 _DEFAULT_LATE_JOIN_GRACE_S = 120.0
 _WRITE_EFFECTS = ("session_write", "external_commit")
+_PLANNER_FINAL_URL_MAX_CHARS = 500
+_PLANNER_CONTEXT_MAX_CHARS = 24000
+_MAX_BLOCKED_HOSTS = 32
 
 
 def canonical_site(value: Any) -> str:
@@ -1550,6 +1557,7 @@ class CompassEngine:
         self.provider_responses: list[dict[str, Any]] = []
         self.errors: list[str] = []
         self.planner_calls = 0
+        self._planner_attempts = 0
         self.planner_usd = 0.0
         self.planner_usd_held = 0.0
         self.usd_unknown_calls = 0
@@ -1621,8 +1629,11 @@ class CompassEngine:
         self._last_refused_finish_fp: str | None = None
         self._finish_refusal_progress_mark = 0
         self._diagnostic_counts: dict[str, int] = {}
-        self._unparameterisable_actions: set[str] = set()
+        self._unparameterisable_actions: set[tuple[str, str]] = set()
         self._resolved_call_action_ids: dict[str, str] = {}
+        self._call_action_resolved_params: dict[str, dict[str, Any]] = {}
+        self._leaf_attempt_audits: list[dict[str, Any]] = []
+        self._leaf_attempt_audit_seq = 0
         self._readonly_retries_used = 0
         self._readonly_retried_action_ids: set[str] = set()
         self._planner_retries_used = 0
@@ -1719,6 +1730,10 @@ class CompassEngine:
                     if isinstance(e, (StopIteration, IndexError)) and self._last_finish_refusal_reason:
                         result = self._make_result(status="abstained", result=None,
                                                    reason=self._last_finish_refusal_reason,
+                                                   latency_s=time.perf_counter() - started)
+                        return result
+                    if isinstance(e, PlannerCallBudgetExceeded):
+                        result = self._make_result(status="failed", result=None, reason=str(e),
                                                    latency_s=time.perf_counter() - started)
                         return result
                     if isinstance(e, PlannerError):
@@ -1961,6 +1976,9 @@ class CompassEngine:
                 return False
             if any(self._receipt_write_or_audit_unsafe(receipt) for receipt in self.receipts):
                 self._plan_save_ineligibility = "receipt_write_or_audit_unsafe"
+                return False
+            if any(not audit.get("clean") for audit in self._leaf_attempt_audits):
+                self._plan_save_ineligibility = "leaf_attempt_audit_unclean"
                 return False
             finish_trace = self._completed_finish_trace()
             if finish_trace is None:
@@ -2305,7 +2323,7 @@ class CompassEngine:
             "_progress_counters", "_read_failure_fingerprints", "_action_failure_counts",
             "_finish_repair_attempts", "_last_finish_refusal_reason", "_last_refused_finish_fp",
             "_finish_refusal_progress_mark", "_diagnostic_counts", "_unparameterisable_actions",
-            "_resolved_call_action_ids", "_readonly_retries_used", "_readonly_retried_action_ids",
+            "_resolved_call_action_ids",
             "_blocked_hosts",
         )
         data: dict[str, Any] = {}
@@ -2528,6 +2546,7 @@ class CompassEngine:
             return
         latency = time.perf_counter() - info["t0"]
         receipt = None
+        raw_receipt = self._raw_receipt_snapshot(value) if error is None else None
         if error is None:
             try:
                 receipt = normalize_receipt(value, spec)
@@ -2553,13 +2572,26 @@ class CompassEngine:
                         if not_dispatched else {"requests_lost": True})  # otherwise the leaf ran; its log is gone
             if usd_reserved:
                 evidence["usd_held"] = usd_reserved
+            raw_receipt = {
+                "task_id": spec.id, "site": spec.site or "", "task_kind": spec.task_kind,
+                "effect_class": spec.effect_class, "status": "failed", "verified": False,
+                "output": None, "output_type": "none", "final_url": spec.start_url,
+                "session_id": spec.session_id, "errors": [error or "failed"],
+                "llm_calls": float(attempts), "usd": usd_settled,
+                "evidence": copy.deepcopy(evidence),
+            }
             receipt = ExecutionReceipt(task_id=spec.id, site=spec.site or "", task_kind=spec.task_kind,
                                        effect_class=spec.effect_class, status="failed", verified=False,
                                        output=None, output_type="none", final_url=spec.start_url,
                                        session_id=spec.session_id, latency_s=latency, errors=[error or "failed"],
                                        llm_calls=float(attempts), usd=usd_settled, evidence=evidence)
+        pseudo = CompassAction(type="run_step", id=spec.id, task=spec.task, site=spec.site,
+                               task_kind=spec.task_kind, effect_class=spec.effect_class)
+        audit_clean, audit_reason = self._audit_leaf_raw_receipt(raw_receipt, pseudo, spec)
+        audit_record = self._record_leaf_attempt_audit(pseudo, spec, receipt, raw_receipt, audit_clean, audit_reason)
         public = receipt_public_dict(receipt)
         public["late"] = True
+        public["readonly_audit"] = {"clean": audit_clean, "reason": audit_reason, "attempt": audit_record["attempt"]}
         self.late_receipts.append(public)
         self.leaf_llm_calls += float(receipt.llm_calls or 0.0)
         self.leaf_usd += float(receipt.usd or 0.0)
@@ -2572,8 +2604,35 @@ class CompassEngine:
 
     # ------------------------------------------------------------------ planner
 
-    def _planner_retry_allowed(self, error: Exception, diag: Any) -> bool:
+    @staticmethod
+    def _planner_error_is_timeout(error: Exception) -> bool:
+        error_name = type(error).__name__.casefold()
+        return (
+            isinstance(error, (llm.CallTimedOut, providers._CliTimedOut))
+            or "calltimedout" in error_name
+            or "clitimedout" in error_name
+        )
+
+    @classmethod
+    def _planner_exception_attempts(cls, error: Exception) -> int:
+        """Physical provider attempts represented by a failed planner invocation.
+
+        Post-launch timeouts are always at least one physical attempt, even when the provider
+        exception omitted or zero-filled its attempts field. Pre-send failures may legitimately be zero.
+        """
+        timeout = cls._planner_error_is_timeout(error)
+        try:
+            raw = int(getattr(error, "attempts", 1 if timeout else 0) or (1 if timeout else 0))
+        except (TypeError, ValueError):
+            raw = 1 if timeout else 0
+        return max(1 if timeout else 0, raw)
+
+    def _planner_retry_allowed(self, error: Exception, diag: Any, spec: GoalSpec) -> bool:
         if isinstance(error, (llm.BudgetExceeded, llm.NotSubscription, providers.ToolUseDetected)):
+            return False
+        # Provider-owned audit metadata is authoritative: a post-launch CLI timeout whose output was
+        # not fully audited can never be silently retried, whatever the timeout classifier says.
+        if getattr(error, "unaudited", False) or getattr(error, "retryable", None) is False:
             return False
         message = str(error).casefold()
         nonretryable = (
@@ -2584,15 +2643,13 @@ class CompassEngine:
         )
         if any(term in message for term in nonretryable):
             return False
-        error_name = type(error).__name__.casefold()
-        retryable_timeout = (
-            isinstance(error, (llm.CallTimedOut, providers._CliTimedOut))
-            or "calltimedout" in error_name
-            or "clitimedout" in error_name
-        )
-        if not retryable_timeout:
+        if not self._planner_error_is_timeout(error):
             return False
         if not getattr(diag, "auto_retry_readonly", False) or self._planner_retries_used >= 1:
+            return False
+        # In the absence of a separate planner-call knob, sanity_max_turns is also the physical
+        # provider-call ceiling. A retry is new physical provider work, not a free part of the turn.
+        if self._planner_attempts >= spec.sanity_max_turns:
             return False
         try:
             remaining = self._require_time("planner retry")
@@ -2601,6 +2658,10 @@ class CompassEngine:
         return remaining >= 45.0
 
     def _plan(self, spec: GoalSpec) -> list[CompassAction]:
+        if self._planner_attempts >= spec.sanity_max_turns:
+            raise PlannerCallBudgetExceeded(
+                f"planner physical call budget exhausted ({self._planner_attempts}/{spec.sanity_max_turns})"
+            )
         prompt = self._planner_prompt(spec)
         remaining = self._require_time("planner call")
         timeout_s = max(0.001, min(self.planner_timeout_s, remaining))
@@ -2610,14 +2671,15 @@ class CompassEngine:
         except Exception as e:
             # A failed call may still have sent (and been billed for) attempts: count them before giving up.
             # Settled dollars and still-unreconciled reservations are different kinds of usage; never blend them.
-            sent = int(getattr(e, "attempts", 0) or 0)
+            sent = self._planner_exception_attempts(e)
             self.planner_calls += sent
+            self._planner_attempts += sent
             self.planner_usd += float(getattr(e, "usd_settled", 0.0) or 0.0)
             self.planner_usd_held += float(getattr(e, "usd_reserved", 0.0) or 0.0)
             if self._time_expired():
                 raise DeadlineExceeded(f"{self._timeout_reason()} during planner call") from e
             diag = diagnostics.diagnose_planner_error(e)
-            if self._planner_retry_allowed(e, diag):
+            if self._planner_retry_allowed(e, diag, spec):
                 self._planner_retries_used += 1
                 return self._plan(spec)
             raise
@@ -2625,9 +2687,11 @@ class CompassEngine:
         # Account for the call before the deadline check, so a late answer is never left out of the telemetry.
         # ``attempts`` includes retries that may have reached the provider behind one successful response.
         try:
-            self.planner_calls += max(1, int(meta.get("attempts") or 1))
+            successful_attempts = max(1, int(meta.get("attempts") or 1))
         except (TypeError, ValueError):
-            self.planner_calls += 1
+            successful_attempts = 1
+        self.planner_calls += successful_attempts
+        self._planner_attempts += successful_attempts
         try:
             if meta.get("usd") is None:
                 self.usd_unknown_calls += 1  # subscription route whose billing could not be verified
@@ -2769,6 +2833,65 @@ class CompassEngine:
             })
         return rows
 
+    @staticmethod
+    def _valid_blocked_host(value: Any) -> str | None:
+        if not isinstance(value, str):
+            return None
+        text = value.strip()
+        if not text or len(text) > 253 or "://" in text or "/" in text or "@" in text or auth.SEP in text:
+            return None
+        try:
+            return canonical_site(text)
+        except ValueError:
+            return None
+
+    def _blocked_hosts_bounded(self) -> list[str]:
+        out: list[str] = []
+        for value in sorted(self._blocked_hosts):
+            host = self._valid_blocked_host(value)
+            if host and host not in out:
+                out.append(host)
+            if len(out) >= _MAX_BLOCKED_HOSTS:
+                break
+        return out
+
+    @staticmethod
+    def _serialize_planner_context(ctx: dict[str, Any]) -> str:
+        """Serialize planner context under a hard size ceiling, preserving newest evidence first."""
+        observations = list(ctx.get("observations_newest_last") or [])
+        facts = list(ctx.get("already_verified_facts") or [])
+        for obs_count in (len(observations), 20, 12, 8, 4, 2, 1, 0):
+            if obs_count > len(observations):
+                continue
+            for fact_count in (len(facts), 8, 4, 2, 1, 0):
+                if fact_count > len(facts):
+                    continue
+                candidate = copy.deepcopy(ctx)
+                candidate["observations_newest_last"] = observations[-obs_count:] if obs_count else []
+                candidate["already_verified_facts"] = facts[-fact_count:] if fact_count else []
+                if obs_count != len(observations) or fact_count != len(facts):
+                    candidate["context_truncated"] = True
+                payload = json.dumps(candidate, ensure_ascii=False, indent=1)
+                if len(payload) <= _PLANNER_CONTEXT_MAX_CHARS:
+                    return payload
+        for goal_limit in (1200, 400, 120, 0):
+            fallback = {
+                "goal": str(ctx.get("goal") or "")[:goal_limit],
+                "commit_approved": bool(ctx.get("commit_approved")),
+                "budgets": ctx.get("budgets") or {},
+                "required_output_coverage": ctx.get("required_output_coverage") or [],
+                "all_required_output_fields_covered": bool(ctx.get("all_required_output_fields_covered")),
+                "already_verified_facts": [],
+                "observations_newest_last": [],
+                "blocked_hosts": list(ctx.get("blocked_hosts") or [])[:_MAX_BLOCKED_HOSTS],
+                "planner_errors_to_correct": list(ctx.get("planner_errors_to_correct") or [])[-2:],
+                "context_truncated": True,
+            }
+            payload = json.dumps(fallback, ensure_ascii=False, indent=1)
+            if len(payload) <= _PLANNER_CONTEXT_MAX_CHARS:
+                return payload
+        return json.dumps({"context_truncated": True, "observations_newest_last": [], "already_verified_facts": []})
+
     def _planner_prompt(self, spec: GoalSpec) -> str:
         observations = []
         for trace in self.traces[-30:]:
@@ -2792,7 +2915,7 @@ class CompassEngine:
                     "ok": trace.receipt.get("ok"),
                     "status": trace.receipt.get("status"),
                     "verified": trace.receipt.get("verified"),
-                    "final_url": trace.receipt.get("final_url"),
+                    "final_url": _clip_text(trace.receipt.get("final_url"), _PLANNER_FINAL_URL_MAX_CHARS),
                     "errors": [_clip_text(e, 900) for e in (trace.receipt.get("errors") or [])[:2]],
                     "script_actions": trace.receipt.get("script_actions") or [],
                 }
@@ -2812,7 +2935,7 @@ class CompassEngine:
                 "id": action_id,
                 "kind": kind,
                 "host": rec.get("host"),
-                "final_url": rec.get("final_url"),
+                "final_url": _clip_text(rec.get("final_url"), _PLANNER_FINAL_URL_MAX_CHARS),
                 "output_type": type(rec.get("output")).__name__,
                 "shape": _describe_output_shape(rec.get("output")),
                 "output": _shrink(rec.get("output"), max_items=10, max_chars=320),
@@ -2828,8 +2951,8 @@ class CompassEngine:
             "all_required_output_fields_covered": bool(coverage) and all(row["covered"] for row in coverage),
             "already_verified_facts": verified_facts,
             "observations_newest_last": observations,
-            "blocked_hosts": sorted(self._blocked_hosts),
-            "sessions": {label: sid for label, (_handle, sid) in self._sessions.items()},
+            "blocked_hosts": self._blocked_hosts_bounded(),
+            "sessions": {label: sid for label, (_handle, sid) in list(self._sessions.items())[:20]},
             "write_locks": {
                 key: ("verified reread seen; writes may resume next planning turn" if lock.get("reread_verified")
                       else "writes locked until a verified action-free read-only reread and a new planning turn")
@@ -2837,7 +2960,7 @@ class CompassEngine:
             },
             "planner_errors_to_correct": self._planner_parse_errors[-4:],
         }
-        return json.dumps(ctx, ensure_ascii=False, indent=1)
+        return self._serialize_planner_context(ctx)
 
     def _diagnostic_host(self, host: Any) -> str | None:
         if host is None:
@@ -2855,44 +2978,54 @@ class CompassEngine:
     def _note_diagnostic(self, diag: Any, host: Any = None) -> dict[str, Any]:
         self._diagnostic_counts[diag.failure_class] = self._diagnostic_counts.get(diag.failure_class, 0) + 1
         if getattr(diag, "fast_fail_external", False):
-            normalized = self._diagnostic_host(host)
-            if normalized:
+            normalized = self._valid_blocked_host(self._diagnostic_host(host))
+            if normalized and len(self._blocked_hosts) < _MAX_BLOCKED_HOSTS:
                 self._blocked_hosts.add(normalized)
         return diagnostics.format_diagnostic_for_planner(diag)
 
     def _diagnose_action_failure(self, action: CompassAction, error: str | None, *,
                                  receipt: dict[str, Any] | None = None,
+                                 raw_receipt: dict[str, Any] | None = None,
                                  effect_class: str | None = None,
                                  task_kind: str | None = None,
                                  host: str | None = None) -> tuple[dict[str, Any], Any]:
         action_id = action.action_id
         if action.type == "call_action":
             action_id = self._resolved_call_action_ids.get(action.id) or action.action_id
-        diag = diagnostics.diagnose_action_failure(
-            action.type,
-            error,
-            receipt=receipt,
-            effect_class=effect_class or action.effect_class or "read_only",
-            task_kind=task_kind or action.task_kind or "extract_value",
-            action_id=action_id,
-            host=host or action.host or action.site,
-        )
+        kwargs = {
+            "receipt": receipt,
+            "effect_class": effect_class or action.effect_class or "read_only",
+            "task_kind": task_kind or action.task_kind or "extract_value",
+            "action_id": action_id,
+            "host": host or action.host or action.site,
+        }
+        try:
+            if "raw_receipt" in inspect.signature(diagnostics.diagnose_action_failure).parameters:
+                kwargs["raw_receipt"] = raw_receipt
+        except (TypeError, ValueError):
+            kwargs["raw_receipt"] = raw_receipt
+        diag = diagnostics.diagnose_action_failure(action.type, error, **kwargs)
         payload = self._note_diagnostic(diag, host or action.host or action.site)
-        if diag.failure_class == "unparameterisable_action":
-            for candidate in (action.action_id, action_id):
-                if isinstance(candidate, str) and candidate.strip():
-                    self._unparameterisable_actions.add(candidate.strip())
+        if diag.failure_class == "unparameterisable_action" and isinstance(action_id, str) and action_id.strip():
+            self._unparameterisable_actions.add(
+                (action_id.strip(), self._canonical_call_action_binding(action))
+            )
         return payload, diag
+
+    def _canonical_call_action_binding(self, action: CompassAction) -> str:
+        params = self._call_action_resolved_params.get(action.id, action.params or {})
+        return _canonical_json(params or {})
 
     def _failure_diagnostic(self, action: CompassAction, error: str | None, *,
                             receipt: dict[str, Any] | None = None,
+                            raw_receipt: dict[str, Any] | None = None,
                             effect_class: str | None = None,
                             task_kind: str | None = None,
                             host: str | None = None) -> tuple[dict[str, Any] | None, Any]:
         if action.type not in {"run_step", "call_action", "create_action", "compute", "ensure_map"}:
             return None, None
-        return self._diagnose_action_failure(action, error, receipt=receipt, effect_class=effect_class,
-                                             task_kind=task_kind, host=host)
+        return self._diagnose_action_failure(action, error, receipt=receipt, raw_receipt=raw_receipt,
+                                             effect_class=effect_class, task_kind=task_kind, host=host)
 
     def _record_diagnosed_failure(self, action: CompassAction, status: str = "failed", *,
                                   error: str | None = None, host: str | None = None,
@@ -2946,7 +3079,14 @@ class CompassEngine:
             state = self._dependency_state(terminal)
             if state == "ready":
                 return self._execute_terminal(terminal)
-            self._record_simple_trace(terminal, "skipped", error=f"terminal dependencies not satisfied: {state}")
+            reason = f"terminal dependencies not satisfied: {state}"
+            if terminal.type == "finish":
+                refused = self._finish_refusal(terminal, "finish " + reason, "resolution_error",
+                                               has_ok_leaf=any(r.get("ok") is True and r.get("verified") is True for r in self.receipts))
+                if refused is not None:
+                    return refused
+            else:
+                self._record_simple_trace(terminal, "skipped", error=reason)
         return None
 
     def _ready_actions(self, pending: list[CompassAction]) -> tuple[list[CompassAction], list[tuple[CompassAction, str]]]:
@@ -3269,8 +3409,6 @@ class CompassEngine:
                 raise ResolutionError("call_action requires a non-empty action_id")
             wanted_id = raw_action_id.strip()
             self._resolved_call_action_ids[action.id] = wanted_id
-            if wanted_id in self._unparameterisable_actions:
-                raise ResolutionError(f"call_action {wanted_id} is not parameterisable; use run_step instead")
             split = actions_api.split_action_id(wanted_id)
             if split is None:
                 raise ResolutionError("call_action action_id must have the form <site-key>:<shape-key>")
@@ -3300,8 +3438,15 @@ class CompassEngine:
                                       + ", ".join(signature.get("param_names") or []))
             params, error = actions_api.validate_params(signature, raw_params)
             if error:
+                self._call_action_resolved_params[action.id] = dict(raw_params)
                 raise ResolutionError(error + "; valid callable actions: "
                                       + json.dumps(valid_payload, ensure_ascii=False, sort_keys=True))
+            self._call_action_resolved_params[action.id] = dict(params or {})
+            if (wanted_id, self._canonical_call_action_binding(action)) in self._unparameterisable_actions:
+                raise ResolutionError(
+                    f"call_action {wanted_id} is not parameterisable for this exact parameter binding; "
+                    "use run_step instead, or use a materially different binding"
+                )
             donor = signature.get("shape_example_params") or signature.get("example_params") or {}
             slot_locations = signature.get("slot_locations") if isinstance(signature.get("slot_locations"), dict) else None
             task, error = actions_api.render_task_text(signature.get("example_task") or "", donor, params or {}, slot_locations)
@@ -3782,8 +3927,124 @@ class CompassEngine:
         self.leaf_usd += float(receipt.usd or 0.0)
         self.leaf_usd_held += receipt_usd_held(receipt)
 
-    def _should_retry_readonly(self, action: CompassAction, spec: StepSpec, public: dict[str, Any], diag: Any) -> bool:
+    @staticmethod
+    def _raw_receipt_snapshot(value: Any) -> dict[str, Any] | None:
+        """Copy the pre-normalization receipt surface without letting later mutation rewrite it."""
+        if isinstance(value, ExecutionReceipt):
+            raw = value.to_dict()
+            evidence = raw.get("evidence")
+            if isinstance(evidence, dict) and "requests" not in evidence:
+                # A first-class receipt object is already the trusted leaf contract; unlike a dict
+                # adapter it does not go through from_dict key dropping. Its empty evidence is an
+                # empty audit, while any explicit malformed/unsafe request field is preserved below.
+                evidence["requests"] = []
+        elif isinstance(value, dict):
+            raw = value
+        else:
+            return None
+        try:
+            return copy.deepcopy(raw)
+        except Exception:  # noqa: BLE001 - a shallow dict copy is still pre-normalization evidence
+            return dict(raw)
+
+    @staticmethod
+    def _audit_checker():
+        return getattr(diagnostics, "is_receipt_audit_clean_readonly", None)
+
+    @staticmethod
+    def _raw_receipt_has_readonly_write(raw_receipt: dict[str, Any] | None, spec: StepSpec) -> bool:
+        """Apply Compass's existing passive-request semantics to a raw unsafe-method verdict."""
+        if not isinstance(raw_receipt, dict):
+            return True
+        evidence = raw_receipt.get("evidence") if isinstance(raw_receipt.get("evidence"), dict) else {}
+        page = spec.start_url or raw_receipt.get("final_url") or spec.site
+        for source in (raw_receipt, evidence):
+            requests = source.get("requests")
+            if not isinstance(requests, (list, tuple)):
+                continue
+            for req in requests:
+                if isinstance(req, dict):
+                    method = str(req.get("method") or "").upper()
+                elif isinstance(req, (list, tuple)) and req:
+                    method = str(req[0] or "").upper()
+                else:
+                    return True
+                if method and method not in {"GET", "HEAD", "OPTIONS"} and request_is_write_for_read_only(req, page):
+                    return True
+        return False
+
+    def _raw_mutation_signal_only_passive(self, raw_receipt: dict[str, Any] | None, spec: StepSpec) -> bool:
+        """Whether a mutation_signal verdict came only from passive browser/storage observations."""
+        if not isinstance(raw_receipt, dict):
+            return False
+        evidence = raw_receipt.get("evidence") if isinstance(raw_receipt.get("evidence"), dict) else {}
+        mutation_keys = {
+            "action_mutated", "mutated", "cookie_change", "cookies_changed", "storage_change",
+            "local_storage_change", "session_storage_change",
+        }
+        saw_passive_side_effect = False
+        for source in (raw_receipt, evidence):
+            if source.get("script_actions") or source.get("mutations") or any(source.get(k) for k in mutation_keys):
+                return False
+            for effect in source.get("side_effects") or []:
+                if not isinstance(effect, dict):
+                    return False
+                saw_passive_side_effect = True
+                if effect.get("kind") == "http_write" and request_is_write_for_read_only(effect, spec.start_url or spec.site):
+                    return False
+        return saw_passive_side_effect and not self._raw_receipt_has_readonly_write(raw_receipt, spec)
+
+    def _audit_leaf_raw_receipt(self, raw_receipt: dict[str, Any] | None,
+                                action: CompassAction, spec: StepSpec) -> tuple[bool, str]:
+        """One fail-closed read-only audit verdict for a physical leaf attempt."""
+        checker = self._audit_checker()
+        if checker is None:
+            return False, "audit_checker_unavailable"
+        try:
+            verdict = checker(
+                raw_receipt,
+                expected_effect=spec.effect_class,
+                task_kind=spec.task_kind,
+                action_type=action.type,
+                require_leaf_action_type=action.type in {"run_step", "call_action"},
+            )
+        except Exception as e:  # noqa: BLE001 - audit errors fail closed
+            return False, f"audit_checker_error:{type(e).__name__}"
+        if not isinstance(verdict, (tuple, list)) or len(verdict) != 2:
+            return False, "audit_checker_malformed_verdict"
+        clean, reason = bool(verdict[0]), str(verdict[1] or ("clean_readonly" if verdict[0] else "audit_unclean"))
+        if not clean and reason == "unsafe_method" and not self._raw_receipt_has_readonly_write(raw_receipt, spec):
+            # The diagnostics contract is deliberately fail-closed on non-GET methods. Compass already
+            # distinguishes passive browser/consent beacons and passive form navigations from writes;
+            # keep that semantics here while preserving fail-closed treatment of unknown/same-site writes.
+            return True, "clean_readonly_passive_requests"
+        if not clean and reason == "mutation_signal" and self._raw_mutation_signal_only_passive(raw_receipt, spec):
+            return True, "clean_readonly_passive_browser_state"
+        return clean, reason
+
+    def _record_leaf_attempt_audit(self, action: CompassAction, spec: StepSpec,
+                                   receipt: ExecutionReceipt, raw_receipt: dict[str, Any] | None,
+                                   clean: bool, reason: str) -> dict[str, Any]:
+        """Remember the physical-attempt audit outside all evidence/replay rollback."""
+        self._leaf_attempt_audit_seq += 1
+        record = {
+            "attempt": self._leaf_attempt_audit_seq,
+            "action_id": action.id,
+            "action_type": action.type,
+            "task_kind": spec.task_kind,
+            "effect_class": spec.effect_class,
+            "receipt_status": receipt.status,
+            "clean": bool(clean),
+            "reason": str(reason),
+        }
+        self._leaf_attempt_audits.append(record)
+        return record
+
+    def _should_retry_readonly(self, action: CompassAction, spec: StepSpec, public: dict[str, Any], diag: Any,
+                               *, audit_clean: bool) -> bool:
         if action.type not in {"run_step", "call_action"}:
+            return False
+        if not audit_clean:
             return False
         if not getattr(diag, "auto_retry_readonly", False):
             return False
@@ -3817,28 +4078,45 @@ class CompassEngine:
                 except (TypeError, ValueError):
                     usd_settled = usd_reserved = 0.0
             not_dispatched = bool(call_exception is not None and getattr(call_exception, "atlas_not_dispatched", False))
-            evidence = ({"not_dispatched": True, "requests": [], "infra_error": True,
+            evidence = ({"not_dispatched": True, "pre_dispatch": True, "requests": [], "infra_error": True,
                          "infra_kind": str(getattr(call_exception, "atlas_infra_kind", "model_call_before_dispatch"))}
                         if not_dispatched else {"requests_lost": True})  # otherwise the leaf ran; its log is gone
             if usd_reserved:
                 evidence["usd_held"] = usd_reserved
+            raw_receipt = {
+                "task_id": spec.id, "site": spec.site or "", "task_kind": spec.task_kind,
+                "effect_class": spec.effect_class, "status": "failed", "verified": False,
+                "output": None, "output_type": "none", "final_url": spec.start_url,
+                "session_id": spec.session_id, "errors": [call_error], "llm_calls": float(attempts),
+                "usd": usd_settled, "evidence": copy.deepcopy(evidence),
+            }
             receipt = ExecutionReceipt(task_id=spec.id, site=spec.site or "", task_kind=spec.task_kind,
                                        effect_class=spec.effect_class, status="failed", verified=False,
                                        output=None, output_type="none", final_url=spec.start_url,
                                        session_id=spec.session_id, latency_s=latency, errors=[call_error],
                                        llm_calls=float(attempts), usd=usd_settled, evidence=evidence)
         else:
+            raw_receipt = self._raw_receipt_snapshot(value)
             try:
                 receipt = normalize_receipt(value, spec)
             except Exception as e:  # noqa: BLE001
+                if raw_receipt is None:
+                    raw_receipt = {
+                        "task_id": spec.id, "site": spec.site or "", "task_kind": spec.task_kind,
+                        "effect_class": spec.effect_class, "status": "failed", "verified": False,
+                        "output": None, "output_type": "none", "evidence": {"requests_lost": True},
+                    }
                 receipt = ExecutionReceipt(task_id=spec.id, site=spec.site or "", task_kind=spec.task_kind,
                                            effect_class=spec.effect_class, status="failed", verified=False,
                                            output=None, output_type="none", final_url=spec.start_url,
                                            session_id=spec.session_id, latency_s=latency,
                                            errors=[f"invalid leaf receipt: {type(e).__name__}: {e}"],
                                            evidence={"requests_lost": True})
+        audit_clean, audit_reason = self._audit_leaf_raw_receipt(raw_receipt, action, spec)
+        audit_record = self._record_leaf_attempt_audit(action, spec, receipt, raw_receipt, audit_clean, audit_reason)
         self._invalidate_unreflected_call_action_params(action, receipt)
         public = receipt_public_dict(receipt)
+        public["readonly_audit"] = {"clean": audit_clean, "reason": audit_reason, "attempt": audit_record["attempt"]}
         if action.type == "call_action":
             if receipt.reuse_tier == "exact":
                 public["reuse_tier"] = "action_exact"
@@ -3850,11 +4128,13 @@ class CompassEngine:
         diagnostic_failure_class = None
         if not receipt.ok:
             diagnostic_payload, diag = self._failure_diagnostic(
-                action, error, receipt=public, effect_class=spec.effect_class,
+                action, error, receipt=public, raw_receipt=raw_receipt, effect_class=spec.effect_class,
                 task_kind=spec.task_kind, host=receipt.site or spec.site,
             )
             diagnostic_failure_class = getattr(diag, "failure_class", None)
-            if self._should_retry_readonly(action, spec, public, diag):
+            retry_wanted = self._should_retry_readonly(action, spec, public, diag, audit_clean=audit_clean)
+            retry_reserved = bool(retry_wanted and tracker is not None and self._consume_step(tracker))
+            if retry_wanted and retry_reserved:
                 self._account_leaf_receipt(receipt, public)
                 self._record_value_trace(
                     action, status=status, output=receipt.output, host=receipt.site or spec.site,
@@ -3964,8 +4244,17 @@ class CompassEngine:
                     "host": receipt.site or spec.site,
                     "receipt": public,
                 }
-            elif status != "ok" and diagnostic_failure_class != "unparameterisable_action":
-                self._read_failure_fingerprints.add(read_key)
+            elif status != "ok":
+                raw_evidence = raw_receipt.get("evidence") if isinstance(raw_receipt, dict) else {}
+                proven_pre_dispatch = bool(
+                    isinstance(raw_evidence, dict) and
+                    (raw_evidence.get("not_dispatched") or raw_evidence.get("pre_dispatch"))
+                )
+                audit_clean_exemption = diagnostic_failure_class == "unparameterisable_action" and (
+                    audit_clean or proven_pre_dispatch
+                )
+                if not audit_clean_exemption:
+                    self._read_failure_fingerprints.add(read_key)
 
         fingerprint = self._mutation_fingerprint(spec)
         if self._is_write_spec(spec):
@@ -4195,11 +4484,13 @@ class CompassEngine:
         try:
             value = self._call_with_deadline(lambda: self._call_leaf(obs_spec), f"mutation reread {obs_id}",
                                              obs_spec)
+            raw_obs_receipt = self._raw_receipt_snapshot(value)
             obs_receipt = normalize_receipt(value, obs_spec)
             error = None
         except DeadlineExceeded:
             raise
         except Exception as e:  # noqa: BLE001
+            raw_obs_receipt = None
             obs_receipt = ExecutionReceipt(task_id=obs_id, site=spec.site or "", task_kind="extract_value",
                                            effect_class="read_only", status="failed", verified=False,
                                            output=None, output_type="none", final_url=receipt.final_url or spec.start_url,
@@ -4207,7 +4498,11 @@ class CompassEngine:
                                            errors=[f"mutation reread failed: {type(e).__name__}: {str(e)[:200]}"],
                                            evidence={"requests_lost": True})  # the reread ran; its log is gone
             error = obs_receipt.errors[0]
+        audit_clean, audit_reason = self._audit_leaf_raw_receipt(raw_obs_receipt, pseudo, obs_spec)
+        audit_record = self._record_leaf_attempt_audit(pseudo, obs_spec, obs_receipt, raw_obs_receipt,
+                                                       audit_clean, audit_reason)
         public = receipt_public_dict(obs_receipt)
+        public["readonly_audit"] = {"clean": audit_clean, "reason": audit_reason, "attempt": audit_record["attempt"]}
         self.receipts.append(public)
         self.leaf_llm_calls += float(obs_receipt.llm_calls or 0.0)
         self.leaf_usd += float(obs_receipt.usd or 0.0)
@@ -4293,12 +4588,21 @@ class CompassEngine:
 
     # ------------------------------------------------------------------ terminal actions
 
+    def _has_active_trace(self, action_id: str) -> bool:
+        """Whether the newest trace for an id is active evidence rather than discarded replay output."""
+        traces = [trace for trace in self.traces if trace.action_id == action_id]
+        return bool(traces) and not self._trace_is_discarded(traces[-1])
+
     def _available_finish_refs(self) -> list[str]:
         refs: list[str] = []
         for action_id, rec in reversed(list(self.values.items())):
-            if rec.get("status") != "ok":
+            if rec.get("status") != "ok" or not self._has_active_trace(action_id):
                 continue
-            refs.append(f"@{action_id}.output")
+            typ = rec.get("type")
+            if typ in LEAF_ACTION_TYPES and rec.get("verified") is True:
+                refs.append(f"@{action_id}.output")
+            elif typ == "compute" and rec.get("grounded") is True:
+                refs.append(f"@{action_id}.output")
             if len(refs) >= 8:
                 break
         return refs
@@ -4322,7 +4626,10 @@ class CompassEngine:
         self._record_simple_trace(action, "failed", error=reason, diagnostic=diagnostic)
         self._last_finish_refusal_reason = reason
         previous_progress_mark = self._finish_refusal_progress_mark
-        fp = _canonical_json({"result": action.result, "sources": action.sources})
+        fp = _canonical_json({
+            "result": action.result,
+            "sources": sorted({str(source) for source in action.sources}),
+        })
         current_progress = self._progress_total()
         repeated_identical = fp == self._last_refused_finish_fp and current_progress == previous_progress_mark
         self._finish_refusal_progress_mark = current_progress
@@ -4351,8 +4658,13 @@ class CompassEngine:
             reason = action.reason or "evidence was unavailable, blocked, external, or insufficient"
             status = "not_found" if "not found" in reason.casefold() or (isinstance(result, dict) and result.get("found") is False) else "abstained"
             self._record_value_trace(action, status="ok", output=result)
-            if self._last_finish_refusal_reason and self._progress_total() == self._finish_refusal_progress_mark:
-                return self._make_result(status="abstained", result=None, reason=self._last_finish_refusal_reason)
+            if self._last_finish_refusal_reason and result is not None:
+                provenance, _bad = self._provenance_detail(action.result, finish_sources=set(action.sources))
+                if provenance != "grounded":
+                    return self._make_result(
+                        status="abstained", result=None,
+                        reason="abstain result withheld: payload is ungrounded in active verified evidence",
+                    )
             return self._make_result(status=status, result=result, reason=reason)
 
         # finish: resolve references, then require field-level provenance. A verified receipt
@@ -4474,20 +4786,46 @@ class CompassEngine:
                     return True
         return False
 
+    @staticmethod
+    def _trace_is_discarded(trace: StepTrace) -> bool:
+        action = trace.action if isinstance(trace.action, dict) else {}
+        receipt = trace.receipt if isinstance(trace.receipt, dict) else {}
+        return bool(
+            action.get("replay_discarded")
+            or receipt.get("not_evidence")
+            or receipt.get("evidence_status") == "discarded_not_evidence"
+        )
+
+    def _active_leaf_evidence(self, sources: frozenset[str] | set[str] | None = None) -> list[tuple[dict[str, Any], dict[str, Any]]]:
+        """Latest active verified leaf receipt per action id, never discarded replay evidence."""
+        wanted = set(sources) if sources is not None else None
+        latest: dict[str, tuple[dict[str, Any], dict[str, Any]]] = {}
+        order: list[str] = []
+        for trace in self.traces:
+            if wanted is not None and trace.action_id not in wanted:
+                continue
+            if self._trace_is_discarded(trace) or not isinstance(trace.action, dict):
+                continue
+            if trace.action.get("type") not in LEAF_ACTION_TYPES:
+                continue
+            if trace.action_id not in latest:
+                order.append(trace.action_id)
+            receipt = trace.receipt if isinstance(trace.receipt, dict) else {"output": trace.output}
+            latest[trace.action_id] = (trace.action, receipt)
+        if wanted is not None:
+            order = [source for source in sources if source in latest]
+        out = []
+        for action_id in order:
+            action, receipt = latest[action_id]
+            if receipt.get("ok") is True and receipt.get("verified") is True:
+                out.append((action, receipt))
+        return out
+
     def _cited_leaf_evidence(self, sources: frozenset[str] | set[str] | None) -> list[tuple[dict[str, Any], dict[str, Any]]]:
         """(leaf action, public receipt) pairs explicitly cited by finish."""
         if not sources:
             return []
-        out = []
-        for trace in self.traces:
-            if trace.action_id not in sources or not isinstance(trace.action, dict):
-                continue
-            if trace.action.get("type") not in {"run_step", "call_action", "create_action"}:
-                continue
-            receipt = trace.receipt if isinstance(trace.receipt, dict) else {"output": trace.output}
-            if receipt.get("ok") is True and receipt.get("verified") is True:
-                out.append((trace.action, receipt))
-        return out
+        return self._active_leaf_evidence(sources)
 
     @staticmethod
     def _target_text_matches(target: str, text: str) -> bool:
@@ -4574,16 +4912,41 @@ class CompassEngine:
     def _literal_false_allowed(self, path: str, sources: frozenset[str] | set[str] | None = None) -> bool:
         return self._false_flag_key(path) and self._target_specific_absence_evidence(sources)
 
+    def _null_evidence_subject_relevant(self, subject: str, path: str, action: dict[str, Any], receipt: dict[str, Any]) -> bool:
+        """Whether one coverage subject can contradict a null at this finish path."""
+        if not subject or subject in _SUBJECT_STRUCTURAL_KEYS:
+            return True
+        subject_text = subject.split(":", 1)[1] if ":" in subject else subject
+        if subject_text and _subject_key_in_text(subject_text, path):
+            return True
+        targets = self._finish_target_phrases()
+        if subject_text and any(
+            _subject_key_in_text(subject_text, target) or _subject_key_in_text(target, subject_text)
+            for target in targets
+        ):
+            return True
+        if subject.startswith("#") and len(targets) == 1:
+            target = next(iter(targets))
+            context = " ".join(str(x or "") for x in (action.get("task"), action.get("start_url"), receipt.get("final_url")))
+            return self._target_text_matches(target, context)
+        return False
+
     def _literal_null_allowed(self, path: str, sources: frozenset[str] | set[str] | None = None) -> bool:
-        """Null is not a claim; it must never contradict a cited grounded value for the same field."""
+        """Null is allowed only when no active verified leaf contradicts that field/subject.
+
+        All active leaf receipts are examined, not merely the citations the planner chose to list;
+        dropping a citation on repair cannot launder a contradiction. Unrelated row subjects do not
+        contradict the null, which preserves legitimate sparse/absence answers.
+        """
         final = path.rsplit(".", 1)[-1].split("[", 1)[0]
         wanted = _normalized_field_key(final)
-        for _action, receipt in self._cited_leaf_evidence(sources):
+        for action, receipt in self._active_leaf_evidence():
             for field, subject_values in _coverage_field_entries(receipt.get("output")).items():
                 if _normalized_field_key(field) != wanted:
                     continue
-                if any(value != "null" for _subject, value in subject_values):
-                    return False
+                for subject, value in subject_values:
+                    if value != "null" and self._null_evidence_subject_relevant(subject, path, action, receipt):
+                        return False
         return True
 
     @staticmethod
@@ -5096,11 +5459,21 @@ class CompassEngine:
             merged_metadata["plan_reuse_fallback_reason"] = self._plan_reuse_fallback_reason
         if self._plan_save_reason:
             merged_metadata["plan_save"] = self._plan_save_reason
+        unclean_audits = [dict(a) for a in self._leaf_attempt_audits if not a.get("clean")]
+        merged_metadata["planner_calls_physical"] = int(self._planner_attempts)
+        merged_metadata["planner_attempts"] = int(self._planner_attempts)
+        merged_metadata["leaf_audit"] = {
+            "attempts": len(self._leaf_attempt_audits),
+            "unclean_attempts": len(unclean_audits),
+            "unclean": unclean_audits[-8:],
+        }
         merged_metadata["diagnostics"] = {
             "finish_repairs_used": int(self._finish_repair_attempts),
             "readonly_retries_used": int(self._readonly_retries_used),
             "planner_retries_used": int(self._planner_retries_used),
-            "blocked_hosts": sorted(self._blocked_hosts),
+            "planner_calls_physical": int(self._planner_attempts),
+            "planner_attempts": int(self._planner_attempts),
+            "blocked_hosts": self._blocked_hosts_bounded(),
             "classes": dict(sorted(self._diagnostic_counts.items())),
         }
         return CompassResult(

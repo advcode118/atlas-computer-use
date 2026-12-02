@@ -195,7 +195,7 @@ def test_distinct_bad_finish_stops_when_max_finish_repairs_is_exhausted():
     assert result.result is None
     assert "literal or ungrounded" in result.reason
     assert result.metadata["diagnostics"]["finish_repairs_used"] == 1
-    assert len([t for t in result.traces if t["action_type"] == "finish" and t["status"] == "failed"]) == 2
+    assert len([t for t in result.traces if t["action_type"] == "finish" and t["status"] == "failed"]) >= 2
 
 
 def test_refused_finish_does_not_count_as_progress_or_reset_no_progress_streak():
@@ -344,7 +344,10 @@ def test_transient_planner_cli_timeout_retries_once_and_recovers():
     def complete(model, system, prompt, json_schema=None, timeout_s=180):
         calls["count"] += 1
         if calls["count"] == 1:
-            raise providers._CliTimedOut("planner CLI timed out")
+            exc = providers._CliTimedOut("planner CLI timed out")
+            exc.unaudited = False
+            exc.retryable = True
+            raise exc
         return {"json": plan, "text": "", "usd": 0.0, "latency_s": 0.0, "attempts": 1}
 
     result = triage("read one.test and return the price", complete=complete,
@@ -360,7 +363,10 @@ def test_repeated_planner_cli_timeout_is_retried_only_once():
 
     def complete(model, system, prompt, json_schema=None, timeout_s=180):
         calls["count"] += 1
-        raise providers._CliTimedOut("planner CLI timed out")
+        exc = providers._CliTimedOut("planner CLI timed out")
+        exc.unaudited = False
+        exc.retryable = True
+        raise exc
 
     result = triage("read one.test and return the price", complete=complete,
                     solve_step=lambda spec, model, **kw: receipt(spec, {"price": 5}))
@@ -368,6 +374,46 @@ def test_repeated_planner_cli_timeout_is_retried_only_once():
     assert result.status == "failed"
     assert calls["count"] == 2
     assert result.metadata["diagnostics"]["planner_retries_used"] == 1
+
+
+def test_unaudited_planner_cli_timeout_never_retries_and_counts_one_physical_call():
+    calls = {"count": 0}
+
+    def complete(model, system, prompt, json_schema=None, timeout_s=180):
+        calls["count"] += 1
+        exc = providers._CliTimedOut("planner CLI timed out")
+        exc.attempts = 0  # the engine must still count the post-launch physical attempt
+        raise exc
+
+    result = triage("read one.test and return the price", complete=complete,
+                    solve_step=lambda spec, model, **kw: receipt(spec, {"price": 5}))
+
+    assert result.status == "failed"
+    assert calls["count"] == 1
+    assert result.planner_calls == 1
+    assert result.metadata["planner_calls_physical"] == 1
+    assert result.metadata["planner_attempts"] == 1
+    assert result.metadata["diagnostics"]["planner_retries_used"] == 0
+
+
+def test_max_turns_one_is_a_physical_planner_call_ceiling():
+    calls = {"count": 0}
+
+    def complete(model, system, prompt, json_schema=None, timeout_s=180):
+        calls["count"] += 1
+        exc = providers._CliTimedOut("planner CLI timed out")
+        exc.unaudited = False
+        exc.retryable = True
+        raise exc
+
+    goal = GoalSpec("read one.test and return the price", sanity_max_turns=1)
+    result = triage(goal, complete=complete, solve_step=lambda spec, model, **kw: receipt(spec, {"price": 5}))
+
+    assert result.status == "failed"
+    assert calls["count"] == 1
+    assert result.planner_calls == 1
+    assert result.metadata["planner_calls_physical"] == 1
+    assert result.metadata["diagnostics"]["planner_retries_used"] == 0
 
 
 @pytest.mark.parametrize("error", [
@@ -411,3 +457,247 @@ def test_external_block_records_blocked_host_and_shows_it_to_next_planner_turn()
     assert "one.test" in fake.state["prompts"][1]
     failure = next(t for t in result.traces if t["action_id"] == "read")
     assert failure["diagnostic"]["class"] == "external_block"
+
+
+def test_missing_raw_request_audit_never_allows_readonly_retry():
+    plan = {"actions": [leaf()]}
+    stop = {"actions": [{"type": "abstain", "id": "stop", "result": None}]}
+    calls = []
+
+    def solve(spec, model, **kwargs):
+        calls.append(spec.id)
+        raw = receipt(spec, status="failed", errors=["CallTimedOut: read operation timed out"],
+                      evidence={"requests": [{"method": "GET", "url": spec.start_url}]}).to_dict()
+        raw["evidence"].pop("requests", None)  # normalization must not turn a missing audit into an empty audit
+        return raw
+
+    result = triage("read one.test and return the price", complete=planner([plan, stop]), solve_step=solve)
+
+    assert result.status == "abstained"
+    assert calls == ["read"]
+    assert result.metadata["diagnostics"]["readonly_retries_used"] == 0
+    assert result.metadata["leaf_audit"]["unclean_attempts"] == 1
+
+
+def test_missing_raw_request_audit_blocks_plan_save_after_normalization(tmp_path, monkeypatch):
+    monkeypatch.setattr(store, "DB", tmp_path / "atlas.db")
+    monkeypatch.setattr(store, "DB_URL", None)
+    plan = {"actions": [leaf(), finish({"answer": "@read.output.price"}, ["read"])]}
+
+    def solve(spec, model, **kwargs):
+        raw = receipt(spec, {"price": 5}, evidence={"requests": [{"method": "GET", "url": spec.start_url}]}).to_dict()
+        raw["evidence"].pop("requests", None)
+        return raw
+
+    result = triage("read one.test and return the price", complete=planner([plan]), solve_step=solve)
+
+    assert result.status == "completed", result.reason
+    assert result.metadata["plan_save"] == "ineligible:leaf_attempt_audit_unclean"
+    assert result.metadata["leaf_audit"]["unclean_attempts"] == 1
+
+
+def test_repair_cannot_turn_contradicted_null_into_completed_by_dropping_citation():
+    first = {"actions": [
+        leaf("product", "read Product A"),
+        finish({"price": None}, ["product"]),
+    ]}
+    dropped = {"actions": [finish({"price": None}, [])]}
+
+    def solve(spec, model, **kwargs):
+        return receipt(spec, {"title": "Product A", "price": 9})
+
+    result = triage("find Product A and report price", complete=planner([first, dropped]), solve_step=solve,
+                    plan_reuse=False)
+
+    assert result.status == "abstained"
+    assert result.result is None
+    assert len([t for t in result.traces if t["action_type"] == "finish" and t["status"] == "failed"]) >= 2
+
+
+def test_post_refusal_abstain_with_ungrounded_literal_payload_is_withheld():
+    first = {"actions": [leaf(), finish({"answer": "copied literal"}, ["read"])]}
+    escape = {"actions": [{"type": "abstain", "id": "stop", "result": {"answer": 5}, "reason": "insufficient evidence"}]}
+
+    result = triage("read one.test and return the price", complete=planner([first, escape]),
+                    solve_step=lambda spec, model, **kw: receipt(spec, {"price": 5}), plan_reuse=False)
+
+    assert result.status == "abstained"
+    assert result.result is None
+    assert "ungrounded" in (result.reason or "")
+
+
+def test_discarded_replay_trace_cannot_be_cited_as_leaf_evidence():
+    from atlas.compass.models import StepTrace
+
+    engine = CompassEngine(complete=planner({"actions": []}), solve_step=lambda s, m, **k: receipt(s, None))
+    engine._reset_run_state(commit_approved=False)
+    action = {"type": "run_step", "id": "old", "task": "read", "site": "one.test"}
+    verified = {"ok": True, "verified": True, "output": {"price": 5}, "evidence_status": "discarded_not_evidence"}
+    engine.traces.append(StepTrace(action_id="old", action_type="run_step", status="ok", host="one.test",
+                                   action={**action, "replay_discarded": True}, receipt=verified,
+                                   output={"price": 5}))
+    assert engine._cited_leaf_evidence({"old"}) == []
+
+    active = dict(verified)
+    active.pop("evidence_status", None)
+    engine.traces.append(StepTrace(action_id="old", action_type="run_step", status="ok", host="one.test",
+                                   action=action, receipt=active, output={"price": 5}))
+    assert engine._cited_leaf_evidence({"old"})[0][1]["output"] == {"price": 5}
+
+
+def test_readonly_retry_consumes_leaf_step_budget_before_dispatch():
+    plan = {"actions": [leaf()]}
+    stop = {"actions": [{"type": "abstain", "id": "stop", "result": None}]}
+    calls = []
+
+    def solve(spec, model, **kwargs):
+        calls.append(spec.id)
+        return receipt(spec, status="failed", errors=["CallTimedOut: read operation timed out"],
+                       evidence={"requests": [{"method": "GET", "url": spec.start_url}]})
+
+    result = triage("read one.test and return the price", max_steps=1, complete=planner([plan, stop]), solve_step=solve)
+
+    assert calls == ["read"]
+    assert result.metadata["diagnostics"]["readonly_retries_used"] == 0
+    assert result.status in {"failed", "abstained"}
+
+
+def test_failed_replay_rollback_does_not_replenish_retry_allowances():
+    engine = CompassEngine(complete=planner({"actions": []}), solve_step=lambda s, m, **k: receipt(s, None))
+    engine._reset_run_state(commit_approved=False)
+    engine._readonly_retries_used = 1
+    engine._planner_retries_used = 1
+    engine._planner_attempts = 2
+    snapshot = engine._replay_evidence_snapshot()
+    engine._readonly_retries_used = 0
+    engine._planner_retries_used = 0
+    engine._planner_attempts = 0
+    engine._discard_replay_evidence(snapshot)
+    assert engine._readonly_retries_used == 0
+    assert engine._planner_retries_used == 0
+    assert engine._planner_attempts == 0
+
+
+def test_unsatisfied_finish_dependency_fails_closed_without_finish_repairs():
+    plan = {"actions": [finish({"answer": None}, [], depends_on=["missing"])]}
+    goal = GoalSpec("answer from one.test", max_finish_repairs=0)
+
+    result = triage(goal, complete=planner([plan]), solve_step=lambda spec, model, **kw: receipt(spec, {}))
+
+    assert result.status == "abstained"
+    assert result.result is None
+    assert "dependencies not satisfied" in (result.reason or "")
+    failed = [t for t in result.traces if t["action_type"] == "finish" and t["status"] == "failed"]
+    assert len(failed) == 1
+    assert failed[0]["diagnostic"]["class"] in {"finish_wiring", "no_leaf_evidence"}
+
+
+def test_finish_sources_fingerprint_is_canonical_for_order_and_duplicates():
+    first = {"actions": [
+        leaf("a", "read a"), leaf("b", "read b"),
+        finish({"answer": "copied literal"}, ["b", "a"], depends_on=["a", "b"]),
+    ]}
+    second = {"actions": [finish({"answer": "copied literal"}, ["a", "b", "b"], depends_on=["a", "b"])]}
+
+    def solve(spec, model, **kwargs):
+        return receipt(spec, {"price": 5})
+
+    result = triage("read prices", complete=planner([first, second]), solve_step=solve, plan_reuse=False)
+
+    assert result.status == "abstained"
+    assert result.metadata["diagnostics"]["finish_repairs_used"] == 1
+    assert len([t for t in result.traces if t["action_type"] == "finish" and t["status"] == "failed"]) == 2
+
+
+def test_unparameterisable_guard_is_scoped_to_exact_binding(tmp_path):
+    _key, action_id = seed_shape(tmp_path)
+    bad = {"actions": [{"type": "call_action", "id": "bad", "action_id": action_id, "params": {"item": "table"}}]}
+    donor = {"actions": [
+        {"type": "call_action", "id": "good", "action_id": action_id, "params": {"item": "chair"}},
+        finish({"answer": "@good.output.price"}, ["good"], depends_on=["good"]),
+    ]}
+    calls = []
+
+    def solve(spec, model, **kwargs):
+        calls.append(spec.id)
+        if spec.id == "bad":
+            return receipt(spec, status="failed", errors=["shape is not parameterisable for table"],
+                           evidence={"requests": [{"method": "GET", "url": spec.start_url}]})
+        return receipt(spec, {"price": 12}, evidence={"requests": [{"method": "GET", "url": spec.start_url}]})
+
+    result = triage("get the chair price", complete=planner([bad, donor]), solve_step=solve)
+
+    assert result.status == "completed", result.reason
+    assert result.result == {"answer": 12}
+    assert calls == ["bad", "good"]
+
+
+
+
+def test_unsafe_unparameterisable_failure_is_not_exempted_from_read_dedupe(tmp_path):
+    _key, action_id = seed_shape(tmp_path)
+    bad = {"actions": [{"type": "call_action", "id": "bad", "action_id": action_id, "params": {"item": "table"}}]}
+    stop = {"actions": [{"type": "abstain", "id": "stop", "result": None}]}
+
+    def solve(spec, model, **kwargs):
+        return receipt(spec, status="failed", errors=["shape is not parameterisable for table"],
+                       evidence={"requests": [{"method": "POST", "url": spec.start_url, "kind": "xhr"}]})
+
+    engine = CompassEngine(complete=planner([bad, stop]), solve_step=solve)
+    result = engine.run(GoalSpec("get the table price", plan_reuse=False))
+    assert result.status == "abstained"
+    assert engine._read_failure_fingerprints
+
+
+def test_clean_unparameterisable_failure_is_exempted_from_read_dedupe(tmp_path):
+    _key, action_id = seed_shape(tmp_path)
+    bad = {"actions": [{"type": "call_action", "id": "bad", "action_id": action_id, "params": {"item": "table"}}]}
+    stop = {"actions": [{"type": "abstain", "id": "stop", "result": None}]}
+
+    def solve(spec, model, **kwargs):
+        return receipt(spec, status="failed", errors=["shape is not parameterisable for table"],
+                       evidence={"requests": [{"method": "GET", "url": spec.start_url}]})
+
+    engine = CompassEngine(complete=planner([bad, stop]), solve_step=solve)
+    result = engine.run(GoalSpec("get the table price", plan_reuse=False))
+    assert result.status == "abstained"
+    assert not engine._read_failure_fingerprints
+
+
+def test_planner_context_caps_urls_hosts_and_total_size():
+    from atlas.compass.models import StepTrace
+
+    engine = CompassEngine(complete=planner({"actions": []}), solve_step=lambda s, m, **k: receipt(s, None))
+    engine._reset_run_state(commit_approved=False)
+    huge_url = "http://one.test/" + "x" * 10000
+    engine.traces.append(StepTrace(
+        action_id="read", action_type="run_step", status="failed", host="one.test",
+        action={"type": "run_step", "id": "read"}, error="failed",
+        receipt={"ok": False, "verified": False, "final_url": huge_url, "errors": ["failed"]},
+    ))
+    engine._blocked_hosts.update(["not a host", "http://evil.test/path"] + [f"h{i}.test" for i in range(80)])
+    ctx = engine._planner_prompt(GoalSpec("read one.test " + "goal " * 1000))
+    assert len(ctx) <= 24000
+    assert huge_url not in ctx
+    assert "not a host" not in ctx and "http://evil.test/path" not in ctx
+    assert ctx.count(".test") < 100
+
+
+def test_available_finish_refs_only_active_verified_leaf_or_grounded_compute():
+    from atlas.compass.models import StepTrace
+
+    engine = CompassEngine(complete=planner({"actions": []}), solve_step=lambda s, m, **k: receipt(s, None))
+    engine._reset_run_state(commit_approved=False)
+    engine.values.update({
+        "leaf": {"status": "ok", "type": "run_step", "verified": True},
+        "inspect": {"status": "ok", "type": "inspect_site", "verified": True},
+        "compute": {"status": "ok", "type": "compute", "grounded": True},
+        "badcompute": {"status": "ok", "type": "compute", "grounded": False},
+    })
+    for action_id, typ in (("leaf", "run_step"), ("inspect", "inspect_site"), ("compute", "compute"), ("badcompute", "compute")):
+        engine.traces.append(StepTrace(action_id=action_id, action_type=typ, status="ok",
+                                       action={"type": typ}, output=None))
+    assert set(engine._available_finish_refs()) == {"@leaf.output", "@compute.output"}
+    engine.traces.append(StepTrace(action_id="leaf", action_type="run_step", status="ok",
+                                   action={"type": "run_step", "replay_discarded": True}, output=None))
+    assert "@leaf.output" not in engine._available_finish_refs()

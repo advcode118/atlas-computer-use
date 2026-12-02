@@ -357,6 +357,25 @@ def _url_entries(value: Any) -> list[str]:
     return out
 
 
+def _request_entry_complete(item: Any) -> bool:
+    if isinstance(item, str) and item:
+        return True
+    if isinstance(item, dict):
+        return isinstance(item.get("url"), str) and bool(item.get("url"))
+    return bool(isinstance(item, (list, tuple)) and len(item) >= 2 and isinstance(item[1], str) and item[1])
+
+
+def _request_entries_audit_complete(value: Any) -> bool:
+    """Whether an explicitly present request-audit surface is structurally inspectable."""
+    if value is None:
+        return True
+    if isinstance(value, str):
+        return True
+    if not isinstance(value, list):
+        return False
+    return all(_request_entry_complete(item) for item in value)
+
+
 def _request_entries(value: Any) -> list[Any]:
     """Preserve harness request entries (URL strings or method/url objects) for safety scanning."""
     if isinstance(value, str):
@@ -497,6 +516,7 @@ def receipt_public_dict(receipt: ExecutionReceipt) -> dict[str, Any]:
         visited = list(visited) + [receipt.final_url]
 
     requests = _request_entries(evidence.get("requests"))
+    request_audit_malformed = "requests" in evidence and not _request_entries_audit_complete(evidence.get("requests"))
     redirects = _url_entries(evidence.get("redirect_chain"))
     network: list[str] = []
     for url in _url_entries(evidence.get("network_urls")) + _url_entries(requests) + redirects:
@@ -548,7 +568,8 @@ def receipt_public_dict(receipt: ExecutionReceipt) -> dict[str, Any]:
         "errors": errors,
         "external": receipt.external,
         "session_id": receipt.session_id,
-        "audit_incomplete": evidence_audit_incomplete(evidence),
+        "audit_incomplete": evidence_audit_incomplete(evidence) or request_audit_malformed,
+        "request_audit_malformed": request_audit_malformed,
         "raw_contract": base,
     }
 

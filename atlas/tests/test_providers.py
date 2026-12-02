@@ -1,8 +1,10 @@
+import io
 import json
 import os
 import subprocess
 import sys
 import time
+import urllib.error
 from pathlib import Path
 
 import pytest
@@ -1166,19 +1168,35 @@ def _cursor_stream(result='{"ok": true}', key_source="login", extra_events=(), u
     return "\n".join(json.dumps(event) for event in events) + "\n"
 
 
-def _patch_cursor_process(monkeypatch, stdout, stderr="", returncode=0):
+def _cursor_events(**kwargs):
+    return [json.loads(line) for line in _cursor_stream(**kwargs).splitlines()]
+
+
+def _patch_cursor_process(monkeypatch, tmp_path, stdout, stderr="", returncode=0,
+                          status_output="logged in\n", status_stderr="", status_returncode=0):
     monkeypatch.delenv("ATLAS_CURSOR_VERSION_DIR", raising=False)
+    monkeypatch.delenv("ATLAS_CURSOR_BIN", raising=False)
+    exe = tmp_path / "cursor-agent"
+    exe.write_text("", encoding="utf-8")
     monkeypatch.setattr(
         providers.shutil, "which",
-        lambda name: "/fake/cursor-agent" if name == "cursor-agent" else None,
+        lambda name: str(exe) if name == "cursor-agent" else None,
     )
-    calls = []
+    class CursorCalls(list):
+        pass
+
+    calls = CursorCalls()
+    calls.status = []
 
     class CursorProcess(_FakeProcess):
         def communicate(self, input=None, timeout=None):
             super().communicate(input, timeout)
-            self.returncode = returncode
             self.cwd_entries = list(Path(self.kwargs["cwd"]).iterdir())
+            if self.argv[-1] == "status":
+                self.returncode = status_returncode
+                calls.status.append(self)
+                return status_output, status_stderr
+            self.returncode = returncode
             calls.append(self)
             return stdout, stderr
 
@@ -1201,10 +1219,11 @@ def test_cursor_parse_model_spec_provider_aliases_and_validation():
         providers.parse_model_spec("cursor:gemini-4-neon@max")
 
 
-def test_cursor_complete_audited_subscription(monkeypatch):
+def test_cursor_complete_audited_subscription(monkeypatch, tmp_path):
     monkeypatch.setenv("CURSOR_API_KEY", "secret-should-be-scrubbed")
+    monkeypatch.setenv("OPENAI_API_KEY", "openai-secret-should-be-scrubbed")
     stdout = _cursor_stream(extra_events=[{"type": "thinking", "text": "step"}])
-    calls = _patch_cursor_process(monkeypatch, stdout)
+    calls = _patch_cursor_process(monkeypatch, tmp_path, stdout)
 
     response = providers.complete("cursor:gemini-4-neon@high", "sys", "usr", timeout_s=30)
 
@@ -1225,27 +1244,60 @@ def test_cursor_complete_audited_subscription(monkeypatch):
     proc = calls[0]
     cwd = proc.kwargs["cwd"]
     assert proc.argv == [
-        "/fake/cursor-agent", "-p", "--trust", "--model", "gemini-4-neon-high",
+        str((tmp_path / "cursor-agent").resolve()), "-p", "--trust", "--model", "gemini-4-neon-high",
         "--mode", "ask", "--output-format", "stream-json", "--workspace", cwd,
     ]
     assert proc.cwd_entries == []
     assert "CURSOR_API_KEY" not in proc.kwargs["env"]
+    assert "OPENAI_API_KEY" not in proc.kwargs["env"]
     assert "SYSTEM INSTRUCTIONS\nsys" in proc.input
     assert "USER REQUEST\nusr" in proc.input
     assert proc.input.endswith("\n")
 
+    assert len(calls.status) == 1
+    status = calls.status[0]
+    assert status.argv == [str((tmp_path / "cursor-agent").resolve()), "status"]
+    assert status.kwargs["cwd"] == cwd
+    assert status.cwd_entries == []
+    assert "CURSOR_API_KEY" not in status.kwargs["env"]
+    assert "OPENAI_API_KEY" not in status.kwargs["env"]
+    assert status.kwargs["env"] == proc.kwargs["env"]
+    assert not Path(cwd).parent.exists()
 
-def test_cursor_rejects_non_login_api_key_source(monkeypatch):
-    _patch_cursor_process(monkeypatch, _cursor_stream(key_source="env"))
+
+@pytest.mark.parametrize(("status_output", "status_returncode"), [
+    ("not logged in\n", 0),
+    ("status unknown\n", 0),
+    ("logged in, but the backend rejected status\n", 1),
+])
+def test_cursor_preflight_failure_blocks_prompt_dispatch(
+    monkeypatch, tmp_path, status_output, status_returncode,
+):
+    calls = _patch_cursor_process(
+        monkeypatch, tmp_path, _cursor_stream(), status_output=status_output,
+        status_returncode=status_returncode,
+    )
+    with pytest.raises(providers.ProviderUnavailable, match="pre-flight login check failed") as raised:
+        providers.complete("cursor:gemini-4-neon@medium", "sys", "usr", timeout_s=30)
+    assert calls == []
+    assert len(calls.status) == 1
+    assert raised.value.attempts == 0
+    assert raised.value.retryable is False
+    status_cwd = Path(calls.status[0].kwargs["cwd"])
+    assert not status_cwd.parent.exists()
+
+
+def test_cursor_rejects_non_login_api_key_source(monkeypatch, tmp_path):
+    _patch_cursor_process(monkeypatch, tmp_path, _cursor_stream(key_source="env"))
     with pytest.raises(providers.ProviderUnavailable, match="subscription login"):
         providers.complete("cursor:gemini-4-neon@medium", "sys", "usr", timeout_s=30)
 
 
 @pytest.mark.parametrize("event_type", ["tool_call", "tool_use", "tool_result", "unexpected"])
-def test_cursor_rejects_tool_and_unknown_event_types(monkeypatch, event_type):
+def test_cursor_rejects_tool_and_unknown_event_types(monkeypatch, tmp_path, event_type):
     stdout = _cursor_stream(extra_events=[{"type": event_type, "name": "shell"}])
-    _patch_cursor_process(monkeypatch, stdout)
-    with pytest.raises(providers.ToolUseDetected, match="unaudited event types"):
+    _patch_cursor_process(monkeypatch, tmp_path, stdout)
+    with pytest.raises(providers.ToolUseDetected, match="unaudited event type"):
         providers.complete("cursor:gemini-4-neon@medium", "sys", "usr", timeout_s=30)
 
 
@@ -1275,14 +1327,17 @@ def test_cursor_rejects_tool_and_unknown_event_types(monkeypatch, event_type):
         "message": {"role": "assistant", "content": [{"type": "text", "text": {"not": "a string"}}]},
     },
 ])
-def test_cursor_rejects_unaudited_assistant_payloads(monkeypatch, assistant_event):
-    _patch_cursor_process(monkeypatch, _cursor_stream(assistant_event=assistant_event))
-    with pytest.raises(providers.ToolUseDetected, match="tool_calls|disallowed part type|not a string"):
+def test_cursor_rejects_unaudited_assistant_payloads(monkeypatch, tmp_path, assistant_event):
+    _patch_cursor_process(monkeypatch, tmp_path, _cursor_stream(assistant_event=assistant_event))
+    with pytest.raises(
+        providers.ToolUseDetected,
+        match="tool_calls|toolCalls|tool part type|disallowed part type|not a string",
+    ):
         providers.complete("cursor:gemini-4-neon@medium", "sys", "usr", timeout_s=30)
 
 
 def test_cursor_rejects_missing_duplicate_or_nonterminal_result():
-    valid = [json.loads(line) for line in _cursor_stream().splitlines()]
+    valid = _cursor_events()
     missing = valid[:-1]
     duplicate = valid[:-1] + [valid[-1], valid[-1]]
     nonterminal = valid + [{"type": "thinking", "text": "after the result"}]
@@ -1291,14 +1346,85 @@ def test_cursor_rejects_missing_duplicate_or_nonterminal_result():
             providers._cursor_audited_answer(events)
 
 
-def test_cursor_rejects_mismatched_or_empty_result_text(monkeypatch):
+def test_cursor_init_must_be_first_and_exactly_one():
+    valid = _cursor_events()
+    missing = valid[1:]
+    with pytest.raises(providers.ProviderUnavailable, match="no system init"):
+        providers._cursor_audited_answer(missing)
+
+    late = [valid[1], valid[0], *valid[2:]]
+    with pytest.raises(providers.ToolUseDetected, match="not the first stream event"):
+        providers._cursor_audited_answer(late)
+
+    duplicate = [valid[0], valid[0], *valid[1:]]
+    conflicting = [valid[0], dict(valid[0], apiKeySource="env"), *valid[1:]]
+    for events in (duplicate, conflicting):
+        with pytest.raises(providers.ToolUseDetected, match="exactly one system init"):
+            providers._cursor_audited_answer(events)
+
+
+@pytest.mark.parametrize(
+    "part_type",
+    ["tool_use", "tool_result", "tool_call", "function_call", "mystery", None, ["tool_use"]],
+)
+def test_cursor_rejects_tool_and_unknown_content_blocks_in_user_events(part_type):
+    events = _cursor_events()
+    events[1]["message"]["content"] = [{"type": part_type, "text": "payload"}]
+    with pytest.raises(providers.ToolUseDetected, match="tool part type|disallowed part type"):
+        providers._cursor_audited_answer(events)
+
+
+def test_cursor_rejects_tool_result_in_message_on_any_event_type():
+    events = _cursor_events()
+    events[0]["message"] = {
+        "role": "system",
+        "content": [{"type": "tool_result", "content": "observation"}],
+    }
+    with pytest.raises(providers.ToolUseDetected, match="tool_result"):
+        providers._cursor_audited_answer(events)
+
+
+def test_cursor_rejects_nested_content_blocks_anywhere_in_an_event():
+    events = _cursor_events()
+    events[-1]["metadata"] = {"nested": {"content": [{"type": "tool_result", "content": "observation"}]}}
+    with pytest.raises(providers.ToolUseDetected, match="tool_result"):
+        providers._cursor_audited_answer(events)
+
+
+@pytest.mark.parametrize("subtype", [None, "done", "SUCCESS"])
+def test_cursor_rejects_null_or_unknown_result_subtype_even_when_text_matches(subtype):
+    events = _cursor_events()
+    events[-1]["subtype"] = subtype
+    with pytest.raises(providers.ToolUseDetected, match="explicitly report success"):
+        providers._cursor_audited_answer(events)
+
+
+def test_cursor_rejects_missing_result_subtype_even_when_text_matches():
+    events = _cursor_events()
+    del events[-1]["subtype"]
+    with pytest.raises(providers.ToolUseDetected, match="explicitly report success"):
+        providers._cursor_audited_answer(events)
+
+
+@pytest.mark.parametrize("value", ["missing", None])
+def test_cursor_terminal_result_requires_explicit_false_is_error(value):
+    events = _cursor_events()
+    if value == "missing":
+        del events[-1]["is_error"]
+    else:
+        events[-1]["is_error"] = value
+    with pytest.raises(providers.ToolUseDetected, match="explicitly report success"):
+        providers._cursor_audited_answer(events)
+
+
+def test_cursor_rejects_mismatched_or_empty_result_text(monkeypatch, tmp_path):
     mismatched = _cursor_stream(result='{"a": 1}', terminal_update={"result": '{"a": 2}'})
-    _patch_cursor_process(monkeypatch, mismatched)
+    _patch_cursor_process(monkeypatch, tmp_path, mismatched)
     with pytest.raises(providers.ToolUseDetected, match="does not match"):
         providers.complete("cursor:gemini-4-neon@medium", "sys", "usr", timeout_s=30)
 
     empty = _cursor_stream(result="", terminal_update={"result": ""})
-    _patch_cursor_process(monkeypatch, empty)
+    _patch_cursor_process(monkeypatch, tmp_path, empty)
     with pytest.raises(providers.ToolUseDetected, match="no assistant text"):
         providers.complete("cursor:gemini-4-neon@medium", "sys", "usr", timeout_s=30)
 
@@ -1308,32 +1434,164 @@ def test_cursor_rejects_mismatched_or_empty_result_text(monkeypatch):
     ("rate limit reached", providers.ProviderUnavailable),
     ("backend exploded", RuntimeError),
 ])
-def test_cursor_error_events_use_cli_error_routing(monkeypatch, detail, expected):
+def test_cursor_error_events_use_cli_error_routing(monkeypatch, tmp_path, detail, expected):
     stdout = _cursor_stream(result=detail, terminal_update={"is_error": True, "subtype": "error"})
-    _patch_cursor_process(monkeypatch, stdout)
+    _patch_cursor_process(monkeypatch, tmp_path, stdout)
     with pytest.raises(expected, match="cursor CLI failed"):
         providers.complete("cursor:gemini-4-neon@medium", "sys", "usr", timeout_s=30)
 
 
-def test_cursor_rejects_malformed_stream_json(monkeypatch):
-    _patch_cursor_process(monkeypatch, '{"type": "system"}\nnot json\n')
+def test_cursor_rejects_malformed_stream_json(monkeypatch, tmp_path):
+    _patch_cursor_process(monkeypatch, tmp_path, '{"type": "system"}\nnot json\n')
     with pytest.raises(providers.ToolUseDetected, match="malformed"):
         providers.complete("cursor:gemini-4-neon@medium", "sys", "usr", timeout_s=30)
 
 
-def test_cursor_timeout_propagates_as_provider_unavailable(monkeypatch):
+def _patch_cursor_timeout(monkeypatch, partial_stdout="", partial_stderr=""):
     monkeypatch.delenv("ATLAS_CURSOR_VERSION_DIR", raising=False)
-    monkeypatch.setattr(
-        providers.shutil, "which",
-        lambda name: "/fake/cursor-agent" if name == "cursor-agent" else None,
-    )
+    monkeypatch.delenv("ATLAS_CURSOR_BIN", raising=False)
+    monkeypatch.setattr(providers, "_cursor_command", lambda: ["/fake/cursor-agent"])
+    runs = []
 
-    def timed_out(argv, **kwargs):
-        raise providers._CliTimedOut("cursor CLI timed out after 30s")
+    def fake_run_cli(argv, **kwargs):
+        runs.append((argv, kwargs))
+        if argv[-1] == "status":
+            return 0, "logged in\n", "", 0.01
+        error = providers._CliTimedOut("cursor CLI timed out after 30s")
+        error.stdout = partial_stdout
+        error.stderr = partial_stderr
+        raise error
 
-    monkeypatch.setattr(providers, "_run_cli", timed_out)
-    with pytest.raises(providers._CliTimedOut, match="timed out"):
+    monkeypatch.setattr(providers, "_run_cli", fake_run_cli)
+    return runs
+
+
+def _assert_post_launch_error(error):
+    assert error.attempts == 1
+    assert error.unaudited is True
+    assert error.retryable is False
+
+
+def test_cursor_timeout_propagates_as_provider_unavailable(monkeypatch):
+    runs = _patch_cursor_timeout(monkeypatch)
+    with pytest.raises(providers._CliTimedOut, match="timed out") as raised:
         providers.complete("cursor:gemini-4-neon@medium", "sys", "usr", timeout_s=30)
+    _assert_post_launch_error(raised.value)
+    prompt_runs = [x for x in runs if x[0][-1] != "status"]
+    assert len(prompt_runs) == 1
+    prompt_cwd = Path(prompt_runs[0][1]["cwd"])
+    assert not prompt_cwd.parent.exists()
+
+
+def test_cursor_timeout_partial_tool_use_is_a_hard_error(monkeypatch):
+    partial = _ndjson([
+        {"type": "system", "subtype": "init", "apiKeySource": "login"},
+        {"type": "user", "message": {"role": "user", "content": [{"type": "text", "text": "hi"}]}},
+        {"type": "assistant", "message": {"role": "assistant", "content": [
+            {"type": "tool_use", "name": "shell", "input": {"command": "cat answers"}},
+        ]}},
+    ]) + '{"type": "assistant"'
+    _patch_cursor_timeout(monkeypatch, partial_stdout=partial)
+    with pytest.raises(providers.ToolUseDetected, match="partial stream.*not tool-free") as raised:
+        providers.complete("cursor:gemini-4-neon@medium", "sys", "usr", timeout_s=30)
+    _assert_post_launch_error(raised.value)
+
+
+def test_cursor_timeout_partial_non_login_init_is_a_hard_error(monkeypatch):
+    partial = _ndjson([
+        {"type": "system", "subtype": "init", "apiKeySource": "CURSOR_API_KEY"},
+        {"type": "user", "message": {"role": "user", "content": [{"type": "text", "text": "hi"}]}},
+    ])
+    _patch_cursor_timeout(monkeypatch, partial_stdout=partial)
+    with pytest.raises(providers.ProviderUnavailable, match="non-login apiKeySource") as raised:
+        providers.complete("cursor:gemini-4-neon@medium", "sys", "usr", timeout_s=30)
+    _assert_post_launch_error(raised.value)
+
+
+@pytest.mark.parametrize("channel", ["event stdout", "plain stdout", "stderr"])
+def test_cursor_timeout_partial_auth_or_quota_error_is_not_hidden(monkeypatch, channel):
+    result_event = _ndjson([
+        {"type": "system", "subtype": "init", "apiKeySource": "login"},
+        {"type": "result", "subtype": "error", "is_error": True,
+         "result": "HTTP 429 quota exhausted"},
+    ])
+    partial_stdout = ""
+    partial_stderr = ""
+    if channel == "event stdout":
+        partial_stdout = result_event
+    elif channel == "plain stdout":
+        partial_stdout = "HTTP 429 quota exhausted\n"
+    else:
+        partial_stderr = "HTTP 429 quota exhausted"
+    _patch_cursor_timeout(monkeypatch, partial_stdout=partial_stdout, partial_stderr=partial_stderr)
+    with pytest.raises(providers.ProviderUnavailable, match="quota|429") as raised:
+        providers.complete("cursor:gemini-4-neon@medium", "sys", "usr", timeout_s=30)
+    _assert_post_launch_error(raised.value)
+
+
+def test_run_cli_timeout_preserves_partial_stdout_stderr_and_audit_flags(monkeypatch):
+    class TimeoutProcess(_FakeProcess):
+        def communicate(self, input=None, timeout=None):
+            self.communicate_calls = getattr(self, "communicate_calls", 0) + 1
+            if self.communicate_calls == 1:
+                raise subprocess.TimeoutExpired(
+                    self.argv, timeout, output=b"partial \xff", stderr=b"err \xff",
+                )
+            return "stdout", "stderr"
+
+    monkeypatch.setattr(providers.subprocess, "Popen", lambda argv, **kwargs: TimeoutProcess(argv, **kwargs))
+    monkeypatch.setattr(providers, "_kill_process_tree", lambda proc: proc.kill())
+    with pytest.raises(providers._CliTimedOut, match="timed out") as raised:
+        providers._run_cli(["fake-cli"], timeout_s=0.01, label="fake CLI")
+    error = raised.value
+    assert error.stdout == "partial �stdout"
+    assert error.stderr == "err �stderr"
+    assert error.partial_stdout == error.stdout
+    assert error.partial_stderr == error.stderr
+    _assert_post_launch_error(error)
+
+
+def test_claude_timeout_partial_tool_use_is_a_hard_error(monkeypatch, tmp_path):
+    _isolate_llm(monkeypatch, tmp_path)
+    _patch_local_claude(monkeypatch)
+    partial = _ndjson([
+        {"type": "system", "subtype": "init", "apiKeySource": "none"},
+        {"type": "assistant", "message": {"role": "assistant", "content": [
+            {"type": "tool_use", "name": "Read", "input": {"file_path": "answers"}},
+        ]}},
+    ])
+
+    def fake_run_cli(argv, **kwargs):
+        error = providers._CliTimedOut("claude CLI timed out after 30s")
+        error.stdout = partial
+        error.stderr = ""
+        raise error
+
+    monkeypatch.setattr(providers, "_run_cli", fake_run_cli)
+    with pytest.raises(providers.ToolUseDetected, match="partial stream.*tool use") as raised:
+        providers.complete("opus", "system", "user", timeout_s=30)
+    _assert_post_launch_error(raised.value)
+    ledger = json.loads((tmp_path / "claude-ledger.json").read_text())
+    assert [r["status"] for r in ledger["reservations"].values()] == ["unreconciled"]
+
+
+def test_claude_timeout_partial_api_key_source_is_a_hard_error(monkeypatch, tmp_path):
+    _isolate_llm(monkeypatch, tmp_path)
+    _patch_local_claude(monkeypatch)
+    partial = _ndjson([
+        {"type": "system", "subtype": "init", "apiKeySource": "ANTHROPIC_API_KEY"},
+    ])
+
+    def fake_run_cli(argv, **kwargs):
+        error = providers._CliTimedOut("claude CLI timed out after 30s")
+        error.stdout = partial
+        error.stderr = ""
+        raise error
+
+    monkeypatch.setattr(providers, "_run_cli", fake_run_cli)
+    with pytest.raises(providers.ProviderUnavailable, match="subscription billing") as raised:
+        providers.complete("opus", "system", "user", timeout_s=30)
+    _assert_post_launch_error(raised.value)
 
 
 def test_cursor_version_dir_override_and_availability(monkeypatch, tmp_path):
@@ -1343,35 +1601,605 @@ def test_cursor_version_dir_override_and_availability(monkeypatch, tmp_path):
     node.write_text("", encoding="utf-8")
     index.write_text("", encoding="utf-8")
     monkeypatch.setenv("ATLAS_CURSOR_VERSION_DIR", str(tmp_path))
+    monkeypatch.delenv("ATLAS_CURSOR_BIN", raising=False)
     monkeypatch.setattr(providers.shutil, "which", lambda name: None)
 
-    assert providers._cursor_command() == [str(node), str(index)]
+    assert providers._cursor_command() == [str(node.resolve()), str(index.resolve())]
     assert providers.available("cursor") is True
+
+
+def test_cursor_relative_version_dir_resolves_to_absolute_paths(monkeypatch, tmp_path):
+    node_name = "node.exe" if os.name == "nt" else "node"
+    root = tmp_path / "cursor-version"
+    root.mkdir()
+    node = root / node_name
+    index = root / "index.js"
+    node.write_text("", encoding="utf-8")
+    index.write_text("", encoding="utf-8")
+    monkeypatch.chdir(tmp_path)
+    monkeypatch.setenv("ATLAS_CURSOR_VERSION_DIR", "cursor-version")
+    monkeypatch.delenv("ATLAS_CURSOR_BIN", raising=False)
+
+    command = providers._cursor_command()
+    assert command == [str(node.resolve()), str(index.resolve())]
+    assert all(Path(part).is_absolute() for part in command)
 
 
 def test_cursor_version_dir_missing_files_fails_closed(monkeypatch, tmp_path):
     monkeypatch.setenv("ATLAS_CURSOR_VERSION_DIR", str(tmp_path))
-    monkeypatch.setattr(
-        providers.shutil, "which",
-        lambda name: "/fake/cursor-agent" if name == "cursor-agent" else None,
-    )
+    monkeypatch.delenv("ATLAS_CURSOR_BIN", raising=False)
+    monkeypatch.setattr(providers.shutil, "which", lambda name: None)
 
     with pytest.raises(providers.ProviderUnavailable, match="missing node/index.js"):
         providers._cursor_command()
     assert providers.available("cursor") is False
 
 
-@pytest.mark.parametrize("exe", ["cursor-agent", "agent"])
-def test_cursor_available_with_cli_on_path(monkeypatch, exe):
+def test_cursor_version_dir_rejects_a_directory_instead_of_node_file(monkeypatch, tmp_path):
+    node_name = "node.exe" if os.name == "nt" else "node"
+    (tmp_path / node_name).mkdir()
+    (tmp_path / "index.js").write_text("", encoding="utf-8")
+    monkeypatch.setenv("ATLAS_CURSOR_VERSION_DIR", str(tmp_path))
+    monkeypatch.delenv("ATLAS_CURSOR_BIN", raising=False)
+
+    with pytest.raises(providers.ProviderUnavailable, match="missing node/index.js"):
+        providers._cursor_command()
+    assert providers.available("cursor") is False
+
+
+def test_cursor_bin_override_must_resolve_to_a_file(monkeypatch, tmp_path):
     monkeypatch.delenv("ATLAS_CURSOR_VERSION_DIR", raising=False)
-    monkeypatch.setattr(providers.shutil, "which", lambda name: f"/fake/{name}" if name == exe else None)
-    assert providers._cursor_command() == [f"/fake/{exe}"]
+    monkeypatch.setenv("ATLAS_CURSOR_BIN", str(tmp_path))
+    with pytest.raises(providers.ProviderUnavailable, match="ATLAS_CURSOR_BIN.*not a file"):
+        providers._cursor_command()
+
+    exe = tmp_path / "cursor-agent.cmd"
+    exe.write_text("", encoding="utf-8")
+    monkeypatch.setenv("ATLAS_CURSOR_BIN", str(exe))
+    assert providers._cursor_command() == [str(exe.resolve())]
+
+
+@pytest.mark.parametrize("exe", ["cursor-agent", "cursor-agent.cmd", "cursor-agent.exe"])
+def test_cursor_available_with_known_cli_names_on_path(monkeypatch, tmp_path, exe):
+    monkeypatch.delenv("ATLAS_CURSOR_VERSION_DIR", raising=False)
+    monkeypatch.delenv("ATLAS_CURSOR_BIN", raising=False)
+    path = tmp_path / exe
+    path.write_text("", encoding="utf-8")
+    monkeypatch.setattr(providers.shutil, "which", lambda name: str(path) if name == exe else None)
+    assert providers._cursor_command() == [str(path.resolve())]
     assert providers.available("cursor") is True
+
+
+def test_cursor_path_discovery_rejects_a_directory(monkeypatch, tmp_path):
+    monkeypatch.delenv("ATLAS_CURSOR_VERSION_DIR", raising=False)
+    monkeypatch.delenv("ATLAS_CURSOR_BIN", raising=False)
+    directory = tmp_path / "cursor-agent"
+    directory.mkdir()
+    monkeypatch.setattr(
+        providers.shutil, "which",
+        lambda name: str(directory) if name == "cursor-agent" else None,
+    )
+    with pytest.raises(providers.ProviderUnavailable, match="not a file"):
+        providers._cursor_command()
+    assert providers.available("cursor") is False
+
+
+def test_cursor_does_not_use_the_generic_agent_fallback(monkeypatch, tmp_path):
+    monkeypatch.delenv("ATLAS_CURSOR_VERSION_DIR", raising=False)
+    monkeypatch.delenv("ATLAS_CURSOR_BIN", raising=False)
+    agent = tmp_path / "agent"
+    agent.write_text("", encoding="utf-8")
+    monkeypatch.setattr(providers.shutil, "which", lambda name: str(agent) if name == "agent" else None)
+    assert providers.available("cursor") is False
+    with pytest.raises(providers.ProviderUnavailable, match="not found on PATH"):
+        providers._cursor_command()
 
 
 def test_cursor_unavailable_without_version_dir_or_cli(monkeypatch):
     monkeypatch.delenv("ATLAS_CURSOR_VERSION_DIR", raising=False)
+    monkeypatch.delenv("ATLAS_CURSOR_BIN", raising=False)
     monkeypatch.setattr(providers.shutil, "which", lambda name: None)
     assert providers.available("cursor") is False
     with pytest.raises(providers.ProviderUnavailable, match="not found on PATH"):
         providers._cursor_command()
+
+
+def _isolate_anthropic(monkeypatch, tmp_path, key="anthropic-test-key"):
+    ledger = tmp_path / "anthropic-ledger.json"
+    monkeypatch.setattr(providers, "ANTHROPIC_LEDGER", ledger)
+    monkeypatch.setattr(providers, "ANTHROPIC_CAP_USD", 35.0)
+    monkeypatch.delenv("ATLAS_ANTHROPIC_LEDGER", raising=False)
+    monkeypatch.delenv("ATLAS_ANTHROPIC_CAP_USD", raising=False)
+    key_file = tmp_path / "anthropic.key"
+    if key is not None:
+        key_file.write_text(f"  {key}\n", encoding="utf-8")
+    monkeypatch.setenv("ATLAS_ANTHROPIC_KEY_FILE", str(key_file))
+    monkeypatch.delenv("ANTHROPIC_API_KEY", raising=False)
+    return key_file, ledger
+
+
+def _anthropic_usage(input_tokens=10, cache_write=0, cache_read=0, output_tokens=2):
+    return {
+        "input_tokens": input_tokens,
+        "cache_creation_input_tokens": cache_write,
+        "cache_read_input_tokens": cache_read,
+        "output_tokens": output_tokens,
+    }
+
+
+def _anthropic_body(text='{"ok": true}', usage=None, content=None, **updates):
+    if usage is None:
+        usage = _anthropic_usage()
+    if content is None:
+        content = [{"type": "text", "text": text}]
+    body = {"type": "message", "content": content, "usage": usage, "stop_reason": "end_turn"}
+    body.update(updates)
+    return body
+
+
+class _FakeAnthropicResponse:
+    def __init__(self, body, status=200):
+        self.status = status
+        self.body = json.dumps(body).encode("utf-8") if isinstance(body, dict) else body
+        self.closed = False
+
+    def getcode(self):
+        return self.status
+
+    def read(self):
+        return self.body
+
+    def close(self):
+        self.closed = True
+
+
+def _patch_anthropic_transport(monkeypatch, body=None, *, status=200, error=None):
+    calls = []
+
+    def fake_urlopen(request, timeout_s):
+        calls.append((request, timeout_s))
+        if error is not None:
+            raise error
+        return _FakeAnthropicResponse(body if body is not None else _anthropic_body(), status)
+
+    monkeypatch.setattr(providers, "_anthropic_urlopen", fake_urlopen)
+    return calls
+
+
+def _request_payload_and_headers(request):
+    payload = json.loads(request.data.decode("utf-8"))
+    headers = {name.lower(): value for name, value in request.header_items()}
+    return payload, headers
+
+
+def _assert_no_tool_keys(value):
+    if isinstance(value, dict):
+        assert "tools" not in value
+        assert "tool_choice" not in value
+        for child in value.values():
+            _assert_no_tool_keys(child)
+    elif isinstance(value, list):
+        for child in value:
+            _assert_no_tool_keys(child)
+
+
+def test_anthropic_parse_model_spec_provider_prefixes_aliases_and_haiku():
+    assert providers.parse_model_spec("anthropic:claude-opus-5-5") == providers.ModelSpec(
+        "anthropic", "claude-opus-5-5")
+    assert providers.parse_model_spec("anthropic_api:claude-sonnet-5-5@medium") == providers.ModelSpec(
+        "anthropic", "claude-sonnet-5-5", "medium")
+    assert providers.parse_model_spec("anthropic:claude-haiku-5-5@low") == providers.ModelSpec(
+        "anthropic", "claude-haiku-5-5", "low")
+    assert providers.parse_model_spec("opus-api") == providers.ModelSpec("anthropic", "claude-opus-5-5")
+    assert providers.parse_model_spec("sonnet-api") == providers.ModelSpec("anthropic", "claude-sonnet-5-5")
+    assert providers.parse_model_spec("opus") == providers.ModelSpec("claude", "claude-opus-5-5")
+    assert providers.parse_model_spec("sonnet") == providers.ModelSpec("claude", "claude-sonnet-5-5")
+
+
+@pytest.mark.parametrize("bad", [
+    "anthropic:gpt-6.1-sol",
+    "anthropic:claude-opus-4-6",
+    "anthropic:claude-opus-5-5@xhigh",
+    "anthropic:claude-sonnet-5-5@maximum",
+    "anthropic_api:claude-haiku-5-5@fast",
+])
+def test_anthropic_rejects_unknown_models_and_efforts(bad):
+    with pytest.raises(ValueError):
+        providers.parse_model_spec(bad)
+
+
+def test_anthropic_direct_model_spec_rejects_invalid_effort():
+    with pytest.raises(ValueError, match="unsupported anthropic effort"):
+        providers.parse_model_spec(providers.ModelSpec("anthropic", "claude-opus-5-5", "MEDIUM"))
+    assert providers.parse_model_spec(providers.ModelSpec("anthropic", "claude-opus-5-5", "high")).effort == "high"
+
+
+def test_anthropic_key_file_precedence_env_fallback_and_availability(monkeypatch, tmp_path):
+    key_file, _ = _isolate_anthropic(monkeypatch, tmp_path, key="file-key")
+    default_file = tmp_path / "default-anthropic.key"
+    default_file.write_text("default-key\n", encoding="utf-8")
+    monkeypatch.setattr(providers, "ANTHROPIC_KEY_FILE", default_file)
+    monkeypatch.setenv("ANTHROPIC_API_KEY", "env-key")
+
+    assert providers._anthropic_key() == "file-key"
+    assert providers.provider_available("anthropic:claude-opus-5-5") is True
+    assert providers.provider_available("sonnet-api") is True
+    assert providers.available("anthropic") is True
+    assert providers.provider_available("anthropic:not-a-model") is False
+
+    monkeypatch.delenv("ATLAS_ANTHROPIC_KEY_FILE")
+    assert providers._anthropic_key() == "default-key"
+    default_file.unlink()
+    assert providers._anthropic_key() == "env-key"
+
+    key_file.write_text(" \n\t", encoding="utf-8")
+    monkeypatch.setenv("ATLAS_ANTHROPIC_KEY_FILE", str(key_file))
+    assert providers.provider_available("anthropic:claude-opus-5-5") is False
+    assert providers.available("anthropic") is False
+    with pytest.raises(providers.ProviderUnavailable, match="empty"):
+        providers._anthropic_key()
+
+
+def test_anthropic_missing_key_fails_closed_before_http(monkeypatch, tmp_path):
+    _isolate_anthropic(monkeypatch, tmp_path, key=None)
+    calls = _patch_anthropic_transport(monkeypatch)
+    with pytest.raises(providers.ProviderUnavailable, match="key is missing"):
+        providers.complete("sonnet-api", "system", "prompt")
+    assert calls == []
+
+
+def test_anthropic_malformed_key_fails_closed_without_exposing_it(monkeypatch, tmp_path):
+    key_file, _ = _isolate_anthropic(monkeypatch, tmp_path, key=None)
+    key_file.write_text("first-line\nsecond-line", encoding="utf-8")
+    calls = _patch_anthropic_transport(monkeypatch)
+    with pytest.raises(providers.ProviderUnavailable, match="malformed") as raised:
+        providers.complete("sonnet-api", "system", "prompt")
+    assert "first-line" not in str(raised.value)
+    assert "second-line" not in str(raised.value)
+    assert providers.provider_available("sonnet-api") is False
+    assert calls == []
+
+
+def test_anthropic_payload_cache_control_headers_zero_tools_and_exact_accounting(monkeypatch, tmp_path):
+    key = "sk-ant-test-secret"
+    _, ledger = _isolate_anthropic(monkeypatch, tmp_path, key=key)
+    usage = _anthropic_usage(input_tokens=1000, cache_write=200, cache_read=300, output_tokens=20)
+    body = _anthropic_body(usage=usage)
+    calls = _patch_anthropic_transport(monkeypatch, body)
+
+    response = providers.complete(
+        "anthropic_api:claude-sonnet-5-5@medium",
+        "cache this system prompt",
+        "answer the user",
+        json_schema={"type": "object"},
+        timeout_s=7,
+        max_output_tokens=123,
+    )
+
+    assert len(calls) == 1
+    request, timeout_s = calls[0]
+    assert timeout_s == 7
+    assert request.full_url == "https://api.anthropic.com/v1/messages"
+    payload, headers = _request_payload_and_headers(request)
+    assert headers["x-api-key"] == key
+    assert headers["anthropic-version"] == "2023-06-01"
+    assert headers["content-type"] == "application/json"
+    assert key not in request.data.decode("utf-8")
+    assert payload["model"] == "claude-sonnet-5-5"
+    assert payload["max_tokens"] == 123
+    assert payload["messages"] == [{"role": "user", "content": "answer the user"}]
+    assert payload["system"] == [
+        {"type": "text", "text": "cache this system prompt", "cache_control": {"type": "ephemeral"}}
+    ]
+    assert payload["output_config"] == {"effort": "medium"}
+    _assert_no_tool_keys(payload)
+
+    expected_usd = (1000 * 2.0 + 200 * 2.5 + 300 * 0.10 + 20 * 10.0) / 1e6
+    assert isinstance(response, providers.ProviderResult)
+    assert response.text == '{"ok": true}'
+    assert response.json == {"ok": True}
+    assert response.provider == "anthropic"
+    assert response.billing_mode == "api"
+    assert response.model == "claude-sonnet-5-5"
+    assert response.usd == pytest.approx(expected_usd)
+    assert response.usd_held == 0.0
+    assert response.attempts == 1
+    assert response.tokens == {"input": 1000, "cache_write": 200, "cache_read": 300, "output": 20}
+
+    saved = json.loads(ledger.read_text(encoding="utf-8"))
+    assert saved["reservations"] == {}
+    assert len(saved["calls"]) == 1
+    call = saved["calls"][0]
+    assert call["usd"] == pytest.approx(expected_usd)
+    assert call["input_tokens"] == 1000
+    assert call["cache_write_tokens"] == 200
+    assert call["cache_read_tokens"] == 300
+    assert call["output_tokens"] == 20
+
+
+def test_anthropic_text_blocks_concatenate_and_thinking_is_ignored():
+    body = _anthropic_body(content=[
+        {"type": "thinking", "thinking": "hidden"},
+        {"type": "text", "text": "first"},
+        {"type": "text", "text": " second"},
+    ])
+    assert providers._anthropic_message_text(body) == "first second"
+
+
+@pytest.mark.parametrize("content", [
+    [{"type": "mystery", "text": "x"}],
+    [{"type": "text", "text": "   "}],
+    [{"type": "text", "text": {"not": "a string"}}],
+    ["not-a-dict"],
+])
+def test_anthropic_strict_response_content_validation_rejects_bad_blocks(content):
+    with pytest.raises(RuntimeError):
+        providers._anthropic_message_text(_anthropic_body(content=content))
+    with pytest.raises(RuntimeError):
+        providers._anthropic_message_text(_anthropic_body(type="not-message"))
+
+
+def test_anthropic_budget_cap_raises_before_http_and_does_not_create_reservation(monkeypatch, tmp_path):
+    _, ledger = _isolate_anthropic(monkeypatch, tmp_path)
+    monkeypatch.setattr(providers, "ANTHROPIC_CAP_USD", 0.000001)
+    calls = _patch_anthropic_transport(monkeypatch)
+
+    with pytest.raises(llm.BudgetExceeded, match="worst case.*would pass cap"):
+        providers.complete("opus-api", "system", "prompt")
+    assert calls == []
+    assert not ledger.exists()
+
+
+def test_anthropic_tool_use_is_rejected_after_actual_spend_is_reconciled(monkeypatch, tmp_path):
+    _, ledger = _isolate_anthropic(monkeypatch, tmp_path)
+    usage = _anthropic_usage(input_tokens=100, cache_write=20, cache_read=30, output_tokens=4)
+    body = _anthropic_body(
+        usage=usage,
+        content=[
+            {"type": "text", "text": "partial"},
+            {"type": "tool_use", "name": "shell", "input": {"command": "bad"}},
+        ],
+    )
+    calls = _patch_anthropic_transport(monkeypatch, body)
+
+    with pytest.raises(providers.ToolUseDetected, match="tool_use") as raised:
+        providers.complete("sonnet-api", "system", "prompt")
+    assert len(calls) == 1
+    expected_usd = (100 * 2.0 + 20 * 2.5 + 30 * 0.10 + 4 * 10.0) / 1e6
+    assert raised.value.usd_settled == pytest.approx(expected_usd)
+    assert raised.value.usd_held == 0.0
+    saved = json.loads(ledger.read_text(encoding="utf-8"))
+    assert saved["reservations"] == {}
+    assert len(saved["calls"]) == 1
+    assert saved["calls"][0]["usd"] == pytest.approx(expected_usd)
+
+
+def test_anthropic_timeout_holds_worst_case_and_raises_call_timed_out(monkeypatch, tmp_path):
+    key = "timeout-secret-key"
+    _, ledger = _isolate_anthropic(monkeypatch, tmp_path, key=key)
+    system = "system"
+    prompt = "prompt"
+    est_input = providers._anthropic_input_token_upper_bound(system, prompt)
+    worst = providers._anthropic_worst_cost("claude-opus-5-5", est_input, 4096)
+    monkeypatch.setattr(providers, "ANTHROPIC_CAP_USD", worst)
+    calls = _patch_anthropic_transport(monkeypatch, error=TimeoutError(f"timed out with {key}"))
+
+    with pytest.raises(llm.CallTimedOut, match="worst-case spend is held") as raised:
+        providers.complete("opus-api", system, prompt)
+    error = raised.value
+    assert error.attempts == 1
+    assert error.usd_held == pytest.approx(worst)
+    assert error.usd_reserved == pytest.approx(worst)
+    assert error.retryable is True
+    assert key not in str(error)
+    assert error.__cause__ is None
+    assert error.__suppress_context__ is True
+    assert len(calls) == 1
+
+    saved = json.loads(ledger.read_text(encoding="utf-8"))
+    assert saved["calls"] == []
+    reservation_items = list(saved["reservations"].items())
+    assert len(reservation_items) == 1
+    reservation_id, reservation = reservation_items[0]
+    assert reservation["status"] == "unreconciled"
+    assert reservation["usd"] == pytest.approx(worst)
+
+    with pytest.raises(llm.BudgetExceeded, match="spent/reserved"):
+        providers.complete("opus-api", system, prompt)
+    assert len(calls) == 1
+
+    providers.reconcile_anthropic_reservation(reservation_id, 0.001)
+    saved = json.loads(ledger.read_text(encoding="utf-8"))
+    assert saved["reservations"] == {}
+    assert saved["calls"][0]["status"] == "reconciled"
+    assert saved["calls"][0]["usd"] == pytest.approx(0.001)
+    assert saved["calls"][0]["reconciled_from"] == reservation_id
+
+
+def test_anthropic_unexpected_transport_error_is_scrubbed_and_held(monkeypatch, tmp_path):
+    key = "transport-secret-key"
+    _, ledger = _isolate_anthropic(monkeypatch, tmp_path, key=key)
+    _patch_anthropic_transport(monkeypatch, error=RuntimeError(f"boom with {key}"))
+
+    with pytest.raises(llm.CallFailed, match="transport failed") as raised:
+        providers.complete("sonnet-api", "system", "prompt")
+    error = raised.value
+    assert key not in str(error)
+    assert error.attempts == 1
+    assert error.usd_held > 0
+    assert error.retryable is False
+    saved = json.loads(ledger.read_text(encoding="utf-8"))
+    reservation = next(iter(saved["reservations"].values()))
+    assert reservation["status"] == "unreconciled"
+    assert key not in json.dumps(saved)
+
+
+def test_anthropic_definitive_pre_send_network_error_releases_reservation(monkeypatch, tmp_path):
+    _, ledger = _isolate_anthropic(monkeypatch, tmp_path)
+    network_error = urllib.error.URLError(ConnectionRefusedError("connection refused"))
+    _patch_anthropic_transport(monkeypatch, error=network_error)
+
+    with pytest.raises(providers.ProviderUnavailable, match="could not be reached") as raised:
+        providers.complete("sonnet-api", "system", "prompt")
+    assert raised.value.attempts == 0
+    assert raised.value.usd_held == 0.0
+    assert raised.value.retryable is True
+    saved = json.loads(ledger.read_text(encoding="utf-8"))
+    assert saved["calls"] == []
+    assert saved["reservations"] == {}
+
+
+@pytest.mark.parametrize("status", [400, 401, 403, 404])
+def test_anthropic_definitive_4xx_errors_release_reservation_and_never_expose_key(
+    monkeypatch, tmp_path, status,
+):
+    key = f"secret-key-{status}"
+    _, ledger = _isolate_anthropic(monkeypatch, tmp_path, key=key)
+    response_body = json.dumps({"error": {"message": f"echoes {key} back"}}).encode("utf-8")
+    http_error = urllib.error.HTTPError(
+        "https://api.anthropic.com/v1/messages", status, "auth failed", None, io.BytesIO(response_body)
+    )
+    calls = _patch_anthropic_transport(monkeypatch, error=http_error)
+
+    with pytest.raises(providers.ProviderUnavailable, match=f"HTTP {status}") as raised:
+        providers.complete("sonnet-api", "system", "prompt")
+    error = raised.value
+    assert error.status_code == status
+    assert error.retryable is False
+    assert key not in str(error)
+    assert error.__cause__ is None
+    assert error.__suppress_context__ is True
+    assert len(calls) == 1
+    saved = json.loads(ledger.read_text(encoding="utf-8"))
+    assert saved["calls"] == []
+    assert saved["reservations"] == {}
+
+
+def test_anthropic_429_is_rate_limited_and_releases_reservation(monkeypatch, tmp_path):
+    _, ledger = _isolate_anthropic(monkeypatch, tmp_path)
+    http_error = urllib.error.HTTPError(
+        "https://api.anthropic.com/v1/messages", 429, "rate limited", None, io.BytesIO(b"rate limited")
+    )
+    _patch_anthropic_transport(monkeypatch, error=http_error)
+
+    with pytest.raises(providers.ProviderUnavailable, match="HTTP 429") as raised:
+        providers.complete("sonnet-api", "system", "prompt")
+    assert raised.value.status_code == 429
+    assert raised.value.retryable is True
+    saved = json.loads(ledger.read_text(encoding="utf-8"))
+    assert saved["calls"] == []
+    assert saved["reservations"] == {}
+
+
+def test_anthropic_529_is_rate_limited_and_holds_the_unknown_charge(monkeypatch, tmp_path):
+    _, ledger = _isolate_anthropic(monkeypatch, tmp_path)
+    http_error = urllib.error.HTTPError(
+        "https://api.anthropic.com/v1/messages", 529, "overloaded", None, io.BytesIO(b"overloaded")
+    )
+    _patch_anthropic_transport(monkeypatch, error=http_error)
+
+    with pytest.raises(providers.ProviderUnavailable, match="HTTP 529") as raised:
+        providers.complete("sonnet-api", "system", "prompt")
+    assert raised.value.status_code == 529
+    assert raised.value.retryable is True
+    assert raised.value.usd_held > 0
+    saved = json.loads(ledger.read_text(encoding="utf-8"))
+    assert saved["calls"] == []
+    reservation = next(iter(saved["reservations"].values()))
+    assert reservation["status"] == "unreconciled"
+    assert reservation["usd"] == pytest.approx(raised.value.usd_held)
+
+
+def test_anthropic_tool_use_still_wins_when_usage_is_unpriceable(monkeypatch, tmp_path):
+    _, ledger = _isolate_anthropic(monkeypatch, tmp_path)
+    usage = _anthropic_usage()
+    del usage["output_tokens"]
+    body = _anthropic_body(
+        usage=usage,
+        content=[{"type": "server_tool_use", "name": "web_search", "input": {}}],
+    )
+    _patch_anthropic_transport(monkeypatch, body)
+
+    with pytest.raises(providers.ToolUseDetected, match="server_tool_use") as raised:
+        providers.complete("sonnet-api", "system", "prompt")
+    assert raised.value.usd_held > 0
+    saved = json.loads(ledger.read_text(encoding="utf-8"))
+    assert saved["calls"] == []
+    assert next(iter(saved["reservations"].values()))["status"] == "unreconciled"
+
+
+def test_anthropic_success_without_valid_usage_holds_worst_case(monkeypatch, tmp_path):
+    _, ledger = _isolate_anthropic(monkeypatch, tmp_path)
+    usage = _anthropic_usage()
+    del usage["output_tokens"]
+    _patch_anthropic_transport(monkeypatch, _anthropic_body(usage=usage))
+
+    with pytest.raises(RuntimeError, match="without priceable usage") as raised:
+        providers.complete("sonnet-api", "system", "prompt")
+    assert raised.value.attempts == 1
+    assert raised.value.usd_held > 0
+    saved = json.loads(ledger.read_text(encoding="utf-8"))
+    assert saved["calls"] == []
+    reservation = next(iter(saved["reservations"].values()))
+    assert reservation["status"] == "unreconciled"
+    assert reservation["usd"] == pytest.approx(raised.value.usd_held)
+
+
+def test_anthropic_parallel_reservations_are_atomic_under_the_cap(monkeypatch, tmp_path):
+    import threading
+
+    _, ledger = _isolate_anthropic(monkeypatch, tmp_path)
+    system = "system"
+    prompt = "prompt"
+    est_input = providers._anthropic_input_token_upper_bound(system, prompt)
+    worst = providers._anthropic_worst_cost("claude-sonnet-5-5", est_input, 4096)
+    monkeypatch.setattr(providers, "ANTHROPIC_CAP_USD", worst * 1.5)
+    entered = threading.Event()
+    release = threading.Event()
+    calls = []
+    box = {}
+
+    def fake_urlopen(request, timeout_s):
+        calls.append((request, timeout_s))
+        entered.set()
+        assert release.wait(3)
+        return _FakeAnthropicResponse(_anthropic_body())
+
+    def first_call():
+        try:
+            box["response"] = providers.complete("sonnet-api", system, prompt)
+        except BaseException as e:  # noqa: BLE001 - asserted in the main thread
+            box["error"] = e
+
+    monkeypatch.setattr(providers, "_anthropic_urlopen", fake_urlopen)
+    thread = threading.Thread(target=first_call)
+    thread.start()
+    assert entered.wait(2)
+    with pytest.raises(llm.BudgetExceeded, match="spent/reserved"):
+        providers.complete("sonnet-api", system, prompt)
+    assert len(calls) == 1
+    release.set()
+    thread.join(3)
+    assert not thread.is_alive()
+    assert "error" not in box
+    assert box["response"].provider == "anthropic"
+    saved = json.loads(ledger.read_text(encoding="utf-8"))
+    assert len(saved["calls"]) == 1
+    assert saved["reservations"] == {}
+
+
+@pytest.mark.parametrize("bad_max_output", [0, -1, True, "128", 128001])
+def test_anthropic_max_output_tokens_is_a_bounded_int(monkeypatch, tmp_path, bad_max_output):
+    _isolate_anthropic(monkeypatch, tmp_path)
+    calls = _patch_anthropic_transport(monkeypatch)
+    with pytest.raises(ValueError, match="max_output_tokens"):
+        providers.complete("sonnet-api", "system", "prompt", max_output_tokens=bad_max_output)
+    assert calls == []
+
+
+def test_anthropic_endpoint_is_not_controlled_by_arbitrary_environment(monkeypatch):
+    monkeypatch.setenv("ANTHROPIC_BASE_URL", "http://example.invalid/")
+    monkeypatch.setenv("ATLAS_ANTHROPIC_BASE_URL", "http://example.invalid/")
+    assert providers._anthropic_api_url() == "https://api.anthropic.com/v1/messages"
+    monkeypatch.setattr(providers, "_anthropic_api_url", lambda: "http://127.0.0.1:9/v1/messages")
+    assert providers._anthropic_api_url() == "http://127.0.0.1:9/v1/messages"

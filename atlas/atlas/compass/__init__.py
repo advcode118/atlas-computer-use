@@ -30,7 +30,7 @@ The model-generated answer is never treated as provenance.
 """
 from __future__ import annotations
 
-from .diagnostics import Diagnostic
+from .diagnostics import Diagnostic, is_receipt_audit_clean_readonly
 from .engine import CompassEngine, TriagerEngine, run, triage
 from .models import CompassAction, CompassResult, GoalSpec, StepTrace, TriagerAction, TriagerResult, receipt_public_dict
 from .site_registry import SiteRegistry, SiteReport
@@ -47,6 +47,7 @@ __all__ = [
     "TriagerAction",
     "TriagerEngine",
     "TriagerResult",
+    "is_receipt_audit_clean_readonly",
     "receipt_public_dict",
     "run",
     "triage",

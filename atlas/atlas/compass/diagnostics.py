@@ -24,6 +24,42 @@ _HINT_LIMIT = 500
 _FORMAT_LIMIT = 899
 _SAFE_METHODS = frozenset({"GET", "HEAD", "OPTIONS"})
 _RETRYABLE_ACTION_TYPES = frozenset({"run_step", "call_action"})
+_EXTERNAL_STATUS_CODES = frozenset({403, 429, 451})
+_MUTATION_SIGNAL_KEYS = frozenset({
+    "action_mutated",
+    "mutated",
+    "cookie_change",
+    "cookies_changed",
+    "storage_change",
+    "local_storage_change",
+    "session_storage_change",
+})
+_AUDIT_INCOMPLETE_KEYS = frozenset({
+    "requests_lost",
+    "requests_truncated",
+    "audit_incomplete",
+    "request_audit_incomplete",
+    "request_audit_error",
+    "requests_error",
+    "network_audit_incomplete",
+    "network_audit_lost",
+})
+_BLOCK_FLAG_KEYS = (
+    "blocked_reason",
+    "external_block",
+    "robots_disallowed",
+    "captcha_detected",
+)
+_STATUS_CODE_KEYS = ("http_status", "status_code")
+_UNTRUSTED_OBSERVATION_LIMIT = 500
+_IDENTIFIER_RE = re.compile(r"^[A-Za-z0-9_.\-$]{1,64}$")
+_HOSTNAME_RE = re.compile(r"^[a-z0-9.-]{1,128}$")
+_SAFE_REF_RE = re.compile(r"^@?[A-Za-z0-9_.\-$]{1,64}(?:\[[0-9]{1,6}\]){0,4}$")
+_CONTROL_CHARS_RE = re.compile(r"[\x00-\x1f\x7f-\x9f]+")
+_URL_TOKEN_RE = re.compile(
+    r"(?:\bhttps?://|\bwww\.)[^\s()\[\]{}<>\"']+|(?<!\w)/[^\s()\[\]{}<>\"']+",
+    re.IGNORECASE,
+)
 _FINISH_KINDS = frozenset({
     "resolution_error",
     "no_ok_leaf",
@@ -102,6 +138,51 @@ def _clip(text: Any, limit: int) -> str:
     return value[: limit - 3].rstrip() + "..."
 
 
+def _strip_control_chars(text: Any) -> str:
+    return _CONTROL_CHARS_RE.sub(" ", "" if text is None else str(text))
+
+
+def _clean_untrusted_text(text: Any, limit: int = _UNTRUSTED_OBSERVATION_LIMIT) -> str:
+    cleaned = " ".join(_strip_control_chars(text).split())
+    return _clip(cleaned, limit)
+
+
+def _safe_identifier(value: Any) -> str | None:
+    if value is None:
+        return None
+    text = str(value)
+    return text if _IDENTIFIER_RE.fullmatch(text) else None
+
+
+def _safe_hostname(value: Any) -> str | None:
+    if value is None:
+        return None
+    text = str(value)
+    return text if _HOSTNAME_RE.fullmatch(text) else None
+
+
+def _safe_ref_token(value: Any) -> str | None:
+    if value is None:
+        return None
+    text = str(value)
+    return text if _SAFE_REF_RE.fullmatch(text) else None
+
+
+def _safe_tokens(values: list[str] | None, limit: int) -> list[str]:
+    out: list[str] = []
+    for value in values or []:
+        safe = _safe_ref_token(value)
+        if safe is not None:
+            out.append(safe)
+        if len(out) >= limit:
+            break
+    return out
+
+
+def _strip_urls(text: str) -> str:
+    return _URL_TOKEN_RE.sub(" ", text)
+
+
 def _jsonable(value: Any, depth: int = 0) -> Any:
     if value is None or isinstance(value, (str, bool, int)):
         return value
@@ -156,12 +237,12 @@ class Diagnostic:
 
 
 def _summary(reason: str | None, fallback: str) -> str:
-    text = str(reason).strip() if reason else fallback
+    text = _clean_untrusted_text(reason, _SUMMARY_LIMIT) if reason else fallback
     return _clip(text or fallback, _SUMMARY_LIMIT)
 
 
 def _refs(values: list[str] | None, limit: int) -> list[str]:
-    return [str(value) for value in (values or [])[:limit]]
+    return _safe_tokens(values, limit)
 
 
 def diagnose_finish_refusal(
@@ -195,7 +276,7 @@ def diagnose_finish_refusal(
     refs = _refs(available_refs, 8)
     details: dict[str, Any] = {"kind": kind}
     if bad_paths is not None:
-        details["bad_paths"] = [str(path) for path in bad_paths]
+        details["bad_paths"] = _safe_tokens(bad_paths, 12)
     if refs:
         details["available_refs"] = refs
 
@@ -233,7 +314,10 @@ def diagnose_finish_refusal(
 
     if kind == "subject_mismatch":
         if subject_mismatch is not None:
-            result_path, reference_path, subject = (str(part) for part in subject_mismatch)
+            raw_result_path, raw_reference_path, raw_subject = subject_mismatch
+            result_path = _safe_ref_token(raw_result_path) or "invalid"
+            reference_path = _safe_ref_token(raw_reference_path) or "invalid"
+            subject = _safe_identifier(raw_subject) or "invalid"
         else:
             result_path = reference_path = subject = "unknown"
         subject_details = dict(details)
@@ -255,7 +339,7 @@ def diagnose_finish_refusal(
             details=subject_details,
         )
 
-    sources = [str(source) for source in (bad_sources or [])]
+    sources = _safe_tokens(bad_sources, 12)
     bad_details = dict(details)
     bad_details["bad_sources"] = sources
     source_text = ", ".join(sources) if sources else "none supplied"
@@ -273,37 +357,19 @@ def diagnose_finish_refusal(
     )
 
 
-def _add_errorish_text(parts: list[str], mapping: dict[str, Any]) -> None:
-    for key in ("error", "message", "reason"):
-        value = mapping.get(key)
-        if isinstance(value, str) and value:
-            parts.append(value)
-    errors = mapping.get("errors")
-    if isinstance(errors, (list, tuple)):
-        parts.extend(str(item) for item in errors[:12] if item is not None)
-    elif isinstance(errors, str) and errors:
-        parts.append(errors)
-
-
 def _error_text(error: str | None, receipt: dict[str, Any]) -> str:
     parts: list[str] = []
     if error is not None:
         parts.append(str(error))
-    _add_errorish_text(parts, receipt)
-    evidence = receipt.get("evidence")
-    if isinstance(evidence, dict):
-        _add_errorish_text(parts, evidence)
-    return " ".join(parts).casefold()
-
-
-def _receipt_blob(receipt: dict[str, Any]) -> str:
-    if not receipt:
-        return ""
-    try:
-        text = json.dumps(receipt, ensure_ascii=False, sort_keys=True, default=str)
-    except (TypeError, ValueError):
-        text = repr(receipt)
-    return text[:20000].casefold()
+    value = receipt.get("error")
+    if isinstance(value, str) and value:
+        parts.append(value)
+    errors = receipt.get("errors")
+    if isinstance(errors, (list, tuple)):
+        parts.extend(str(item)[:4000] for item in errors[:12] if item is not None)
+    elif isinstance(errors, str) and errors:
+        parts.append(errors[:4000])
+    return _strip_urls(" ".join(parts)).casefold()
 
 
 def _has_any(text: str, needles: tuple[str, ...]) -> bool:
@@ -326,21 +392,88 @@ def _has_timeout_signal(text: str) -> bool:
     return False
 
 
-def _requests_have_unsafe_method(requests: Any) -> bool:
-    if requests is None:
-        return False
-    if not isinstance(requests, (list, tuple)):
-        return True
-    for request in requests:
-        if isinstance(request, dict):
-            method = request.get("method")
-        elif isinstance(request, (list, tuple)) and request:
-            method = request[0]
-        else:
-            return True
-        if not isinstance(method, str) or method.strip().upper() not in _SAFE_METHODS:
-            return True
-    return False
+def _request_entry_failure(entry: Any) -> str | None:
+    if isinstance(entry, dict):
+        method = entry.get("method")
+        url = entry.get("url")
+    elif isinstance(entry, (list, tuple)):
+        if len(entry) < 2:
+            return "malformed_request"
+        method = entry[0]
+        url = entry[1]
+    else:
+        return "malformed_request"
+    if not isinstance(url, str) or not url.strip():
+        return "malformed_request"
+    if not isinstance(method, str):
+        return "malformed_request"
+    if method.strip().upper() not in _SAFE_METHODS:
+        return "unsafe_method"
+    return None
+
+
+def _request_audit_failure(sources: tuple[dict[str, Any], ...], *, require_present: bool) -> str | None:
+    saw_explicit_audit = False
+    for source in sources:
+        if "requests" not in source:
+            continue
+        requests = source.get("requests")
+        if requests is None:
+            return "missing_request_audit"
+        if not isinstance(requests, (list, tuple)):
+            return "malformed_request"
+        saw_explicit_audit = True
+        for entry in requests:
+            failure = _request_entry_failure(entry)
+            if failure is not None:
+                return failure
+    if require_present and not saw_explicit_audit:
+        return "missing_request_audit"
+    return None
+
+
+def is_receipt_audit_clean_readonly(
+    raw_receipt: dict[str, Any] | None,
+    *,
+    expected_effect: str = "read_only",
+    task_kind: str = "extract_value",
+    action_type: str | None = None,
+    require_leaf_action_type: bool = False,
+) -> tuple[bool, str]:
+    if require_leaf_action_type and action_type not in _RETRYABLE_ACTION_TYPES:
+        return False, "non_leaf_action_type"
+    if expected_effect != "read_only" or str(task_kind).casefold() == "mutate":
+        return False, "non_readonly_spec"
+    if not isinstance(raw_receipt, dict):
+        return False, "missing_raw_receipt"
+
+    evidence = raw_receipt.get("evidence")
+    sources = (raw_receipt, evidence) if isinstance(evidence, dict) else (raw_receipt,)
+    for source in sources:
+        for effect_key in ("effect_class", "effect"):
+            if effect_key in source and source.get(effect_key) is not None:
+                if str(source.get(effect_key)).casefold() != "read_only":
+                    return False, "effect_mismatch"
+        if "task_kind" in source and str(source.get("task_kind")).casefold() == "mutate":
+            return False, "mutating_task_kind"
+
+    for source in sources:
+        if source.get("script_actions") or source.get("side_effects"):
+            return False, "mutation_signal"
+        if any(source.get(key) for key in _MUTATION_SIGNAL_KEYS):
+            return False, "mutation_signal"
+
+    for source in sources:
+        if any(source.get(key) for key in _AUDIT_INCOMPLETE_KEYS):
+            return False, "audit_incomplete"
+        if source.get("audit_complete") is False or source.get("request_audit_complete") is False:
+            return False, "audit_incomplete"
+
+    pre_dispatch = raw_receipt.get("dispatched") is False or raw_receipt.get("pre_dispatch") is True
+    request_failure = _request_audit_failure(sources, require_present=not pre_dispatch)
+    if request_failure is not None:
+        return False, request_failure
+    return True, "clean_readonly"
 
 
 def _clean_readonly_retry_allowed(
@@ -349,28 +482,105 @@ def _clean_readonly_retry_allowed(
     effect_class: str,
     task_kind: str,
 ) -> bool:
-    if action_type not in _RETRYABLE_ACTION_TYPES:
+    return is_receipt_audit_clean_readonly(
+        receipt,
+        expected_effect=effect_class,
+        task_kind=task_kind,
+        action_type=action_type,
+        require_leaf_action_type=True,
+    )[0]
+
+
+def _structured_status_code(value: Any) -> int | None:
+    if isinstance(value, bool):
+        return None
+    if isinstance(value, int):
+        return value
+    if isinstance(value, float) and value.is_integer():
+        return int(value)
+    if isinstance(value, str) and re.fullmatch(r"\d{3}", value.strip()):
+        return int(value.strip())
+    return None
+
+
+def _structured_external_block(receipt: dict[str, Any]) -> bool:
+    evidence = receipt.get("evidence")
+    sources = (receipt, evidence) if isinstance(evidence, dict) else (receipt,)
+    if str(receipt.get("status") or "").casefold() == "external" or receipt.get("external") is True:
+        return True
+    for source in sources:
+        if any(source.get(key) for key in _BLOCK_FLAG_KEYS):
+            return True
+        for key in _STATUS_CODE_KEYS:
+            if _structured_status_code(source.get(key)) in _EXTERNAL_STATUS_CODES:
+                return True
+    return False
+
+
+def _normalized_absence_text(value: Any) -> str:
+    return " ".join(str(value or "").strip().casefold().replace("_", " ").replace("-", " ").split())
+
+
+def _simple_absence_text(value: Any) -> bool:
+    return _normalized_absence_text(value) in {
+        "not found",
+        "absent",
+        "target absent",
+        "item absent",
+        "entity absent",
+    }
+
+
+def _reason_confirms_target_absence(value: Any) -> bool:
+    if not isinstance(value, str) or not value.strip():
         return False
-    if effect_class != "read_only" or str(task_kind).casefold() == "mutate":
+    normalized = _normalized_absence_text(value)
+    exact_reasons = {
+        "absence verified",
+        "verified absent",
+        "verified not found",
+        "verified target absent",
+        "verified target absence",
+        "target absent verified",
+        "target absence verified",
+    }
+    if normalized in exact_reasons:
+        return True
+    if _has_any(normalized, ("selector not found", "locator not found", "element not found")):
         return False
-    evidence = receipt.get("evidence") if isinstance(receipt.get("evidence"), dict) else {}
-    for source in (receipt, evidence):
-        if source.get("script_actions"):
-            return False
-        if (
-            source.get("requests_lost")
-            or source.get("requests_truncated")
-            or source.get("audit_incomplete")
-            or source.get("request_audit_incomplete")
-            or source.get("request_audit_error")
-            or source.get("requests_error")
-        ):
-            return False
-    if _requests_have_unsafe_method(receipt.get("requests")):
+    verification_marker = any(marker in normalized for marker in ("verified", "verification", "confirmed"))
+    absence_marker = "absent" in normalized or _has_any(normalized, _NOT_FOUND_NEEDLES)
+    return verification_marker and absence_marker
+
+
+def _output_shows_target_absence(output: Any) -> bool:
+    if isinstance(output, (list, tuple)) and not output:
+        return True
+    if not isinstance(output, dict):
         return False
-    if _requests_have_unsafe_method(evidence.get("requests")):
+    status = _normalized_absence_text(output.get("status"))
+    if status in {"not found", "absent"}:
+        return True
+    if output.get("found") is False or output.get("exists") is False or output.get("present") is False:
+        return True
+    return any(isinstance(output.get(key), list) and not output[key] for key in ("records", "items", "results"))
+
+
+def _verified_target_absence(receipt: dict[str, Any]) -> bool:
+    evidence = receipt.get("evidence")
+    sources = (receipt, evidence) if isinstance(evidence, dict) else (receipt,)
+    for source in sources:
+        if any(source.get(key) is True for key in ("absence_verified", "target_absence_verified", "verified_absence")):
+            return True
+        if any(_reason_confirms_target_absence(source.get(key)) for key in ("reason", "absence_reason", "status_reason")):
+            return True
+    if receipt.get("verified") is not True:
         return False
-    return True
+    if _simple_absence_text(receipt.get("status")):
+        return True
+    if any(_simple_absence_text(source.get(key)) for source in sources for key in ("reason", "absence_reason", "status_reason")):
+        return True
+    return _output_shows_target_absence(receipt.get("output"))
 
 
 def _action_details(
@@ -378,18 +588,36 @@ def _action_details(
     action_id: str | None,
     host: str | None,
 ) -> dict[str, Any]:
-    details: dict[str, Any] = {"action_type": str(action_type)}
-    if action_id is not None:
-        details["action_id"] = str(action_id)
-    if host is not None:
-        details["host"] = str(host)
+    safe_action_type = _safe_identifier(action_type)
+    details: dict[str, Any] = {"action_type": safe_action_type or "invalid"}
+    safe_action_id = _safe_identifier(action_id)
+    safe_host = _safe_hostname(host)
+    if safe_action_id is not None:
+        details["action_id"] = safe_action_id
+    if safe_host is not None:
+        details["host"] = safe_host
     return details
 
 
-def _summary_with_error(prefix: str, error: str | None) -> str:
-    if error is None or not str(error).strip():
-        return prefix
-    return _clip(f"{prefix}: {str(error).strip()}", _SUMMARY_LIMIT)
+def _primary_error_observation(error: str | None, receipt: dict[str, Any]) -> Any:
+    if error is not None and str(error).strip():
+        return error
+    receipt_error = receipt.get("error")
+    if isinstance(receipt_error, str) and receipt_error.strip():
+        return receipt_error
+    errors = receipt.get("errors")
+    if isinstance(errors, (list, tuple)):
+        return next((item for item in errors if item is not None and str(item).strip()), None)
+    if isinstance(errors, str) and errors.strip():
+        return errors
+    return None
+
+
+def _with_untrusted_observation(details: dict[str, Any], observation: Any) -> dict[str, Any]:
+    cleaned = _clean_untrusted_text(observation)
+    if cleaned:
+        details["untrusted_observation"] = cleaned
+    return details
 
 
 def diagnose_action_failure(
@@ -397,32 +625,41 @@ def diagnose_action_failure(
     error: str | None,
     *,
     receipt: dict[str, Any] | None = None,
+    raw_receipt: dict[str, Any] | None = None,
     effect_class: str = "read_only",
     task_kind: str = "extract_value",
     action_id: str | None = None,
     host: str | None = None,
 ) -> Diagnostic:
     receipt_dict = receipt if isinstance(receipt, dict) else {}
-    retry_allowed = _clean_readonly_retry_allowed(action_type, receipt_dict, effect_class, task_kind)
+    audit_receipt = receipt if raw_receipt is None else raw_receipt
+    retry_allowed = is_receipt_audit_clean_readonly(
+        audit_receipt,
+        expected_effect=effect_class,
+        task_kind=task_kind,
+        action_type=action_type,
+        require_leaf_action_type=True,
+    )[0]
     err = _error_text(error, receipt_dict)
-    receipt_text = _receipt_blob(receipt_dict)
-    all_text = f"{err} {receipt_text}"
     status = str(receipt_dict.get("status") or "").casefold()
-    details = _action_details(action_type, action_id, host)
+    details = _with_untrusted_observation(
+        _action_details(action_type, action_id, host),
+        _primary_error_observation(error, receipt_dict),
+    )
 
-    robots_disallowed = "robots.txt" in all_text and any(
-        marker in all_text for marker in ("disallow", "blocked", "denied")
+    robots_disallowed = "robots.txt" in err and any(
+        marker in err for marker in ("disallow", "blocked", "denied")
     )
-    external_mentioned = _has_any(all_text, _EXTERNAL_NEEDLES) or robots_disallowed or any(
-        _has_status_code(all_text, code) for code in ("403", "429")
+    external_mentioned = _has_any(err, _EXTERNAL_NEEDLES) or robots_disallowed or any(
+        _has_status_code(err, str(code)) for code in _EXTERNAL_STATUS_CODES
     )
-    if status == "external" or receipt_dict.get("external") is True or external_mentioned:
+    if _structured_external_block(receipt_dict) or external_mentioned:
         return Diagnostic(
             failure_class="external_block",
             recoverable=False,
             auto_retry_readonly=False,
             fast_fail_external=True,
-            summary=_summary_with_error("action blocked by an external access control or bot-mitigation system", error),
+            summary="action blocked by an external access control or bot-mitigation system",
             repair_hint=(
                 "Stop this evidence path and report the external block; do not retry, bypass, or solve the "
                 "challenge. Use another allowed evidence path only if one is already available."
@@ -436,7 +673,7 @@ def diagnose_action_failure(
             recoverable=False,
             auto_retry_readonly=False,
             fast_fail_external=False,
-            summary=_summary_with_error("action requires authentication", error),
+            summary="action requires authentication",
             repair_hint=(
                 "Do not retry without explicit caller-granted authentication. Report that sign-in is required, "
                 "or use a granted authenticated state if one exists."
@@ -445,13 +682,14 @@ def diagnose_action_failure(
         )
 
     if action_type == "call_action" and _has_any(err, _UNPARAMETERISABLE_NEEDLES):
-        target = f"action_id {str(action_id)!r}" if action_id is not None else "the same action_id"
+        safe_action_id = _safe_identifier(action_id)
+        target = f"action_id {safe_action_id!r}" if safe_action_id is not None else "the same action_id"
         return Diagnostic(
             failure_class="unparameterisable_action",
             recoverable=True,
             auto_retry_readonly=False,
             fast_fail_external=False,
-            summary=_summary_with_error("stored action cannot be parameterised for this call", error),
+            summary="stored action cannot be parameterised for this call",
             repair_hint=(
                 f"Do NOT repeat call_action for {target}; fall back to run_step with an atomic task and explicit "
                 "output contract, or inspect available actions and choose a different verified action."
@@ -463,13 +701,15 @@ def diagnose_action_failure(
         output_details = dict(details)
         output = receipt_dict.get("output")
         if isinstance(output, dict):
-            output_details["observed_output_keys"] = [str(key) for key in output.keys()]
+            output_details["observed_output_keys"] = [
+                safe_key for key in output.keys() if (safe_key := _safe_identifier(key)) is not None
+            ]
         return Diagnostic(
             failure_class="output_contract_mismatch",
             recoverable=True,
             auto_retry_readonly=False,
             fast_fail_external=False,
-            summary=_summary_with_error("action output does not satisfy its contract", error),
+            summary="action output does not satisfy its contract",
             repair_hint=(
                 "Change the step output contract or the requested output shape so the returned object satisfies "
                 "it exactly, then execute a corrected step; do not repeat the identical action unchanged."
@@ -483,7 +723,7 @@ def diagnose_action_failure(
             recoverable=True,
             auto_retry_readonly=retry_allowed,
             fast_fail_external=False,
-            summary=_summary_with_error("action hit a transient timeout or temporary service failure", error),
+            summary="action hit a transient timeout or temporary service failure",
             repair_hint=(
                 "If the action is strictly read-only with a complete audit, one retry is allowed; otherwise "
                 "change the evidence path. Never auto-retry writes, unaudited requests, or non-read-only effects."
@@ -491,16 +731,30 @@ def diagnose_action_failure(
             details=details,
         )
 
-    if status == "not_found" or _has_any(err, _NOT_FOUND_NEEDLES):
+    if _verified_target_absence(receipt_dict):
         return Diagnostic(
             failure_class="not_found",
             recoverable=False,
             auto_retry_readonly=False,
             fast_fail_external=False,
-            summary=_summary_with_error("requested item was not found on the verified page", error),
+            summary="requested item was not found on the verified page",
             repair_hint=(
                 "Treat the item as absent on the verified page: abstain or report not_found cleanly rather than "
                 "guessing or repeating the same lookup."
+            ),
+            details=details,
+        )
+
+    if _has_any(err, ("selector not found", "locator not found", "element not found")):
+        return Diagnostic(
+            failure_class="unknown",
+            recoverable=True,
+            auto_retry_readonly=False,
+            fast_fail_external=False,
+            summary="lookup failed before target absence was verified",
+            repair_hint=(
+                "Do not report the target item absent from this unverified lookup failure; try another query "
+                "or evidence path, or verify the page state before reporting absence."
             ),
             details=details,
         )
@@ -510,7 +764,7 @@ def diagnose_action_failure(
         recoverable=True,
         auto_retry_readonly=False,
         fast_fail_external=False,
-        summary=_summary_with_error("action failed for an unclassified reason", error),
+        summary="action failed for an unclassified reason",
         repair_hint=(
             "Change approach rather than repeating the identical action; gather a smaller verified observation "
             "or abstain if no evidence path remains."
@@ -523,10 +777,17 @@ def _word_present(text: str, word: str) -> bool:
     return re.search(rf"\b{re.escape(word)}\b", text, re.IGNORECASE) is not None
 
 
+def _planner_error_details(error: Exception) -> dict[str, Any]:
+    class_name = type(error).__name__
+    details = {"error_type": _safe_identifier(class_name) or "Exception"}
+    return _with_untrusted_observation(details, str(error))
+
+
 def diagnose_planner_error(error: Exception) -> Diagnostic:
     message = str(error)
     class_name = type(error).__name__
     text = f"{class_name} {message}".casefold()
+    details = _planner_error_details(error)
 
     if (
         "budgetexceeded" in text
@@ -539,11 +800,11 @@ def diagnose_planner_error(error: Exception) -> Diagnostic:
             recoverable=False,
             auto_retry_readonly=False,
             fast_fail_external=False,
-            summary=_clip(f"planner budget or utilization cap stopped the run: {message}", _SUMMARY_LIMIT),
+            summary="planner budget or utilization cap stopped the run",
             repair_hint=(
                 "Do not retry the same planner call in this run; reduce scope or surface the budget stop to the caller."
             ),
-            details={"error_type": class_name},
+            details=details,
         )
 
     if "toolusedetected" in text or "tool use detected" in text:
@@ -552,9 +813,9 @@ def diagnose_planner_error(error: Exception) -> Diagnostic:
             recoverable=False,
             auto_retry_readonly=False,
             fast_fail_external=False,
-            summary=_clip(f"planner attempted disallowed tool use: {message}", _SUMMARY_LIMIT),
+            summary="planner attempted disallowed tool use",
             repair_hint="Do not retry tool use; require a plain structured planner response or stop the run.",
-            details={"error_type": class_name},
+            details=details,
         )
 
     if "plannererror" in text or "malformed json" in text or "invalid action schema" in text:
@@ -563,12 +824,12 @@ def diagnose_planner_error(error: Exception) -> Diagnostic:
             recoverable=True,
             auto_retry_readonly=False,
             fast_fail_external=False,
-            summary=_clip(f"planner emitted malformed JSON or an invalid action schema: {message}", _SUMMARY_LIMIT),
+            summary="planner emitted malformed JSON or an invalid action schema",
             repair_hint=(
                 "Ask the planner for exactly one valid JSON action object using the declared schema; do not execute "
                 "partially parsed actions."
             ),
-            details={"error_type": class_name},
+            details=details,
         )
 
     if "rate limit" in text or _has_status_code(text, "429"):
@@ -577,9 +838,9 @@ def diagnose_planner_error(error: Exception) -> Diagnostic:
             recoverable=False,
             auto_retry_readonly=False,
             fast_fail_external=True,
-            summary=_clip(f"planner provider rate limited the call: {message}", _SUMMARY_LIMIT),
+            summary="planner provider rate limited the call",
             repair_hint="Stop this run's planner path and report the external rate limit; do not retry immediately.",
-            details={"error_type": class_name},
+            details=details,
         )
 
     if (
@@ -594,26 +855,32 @@ def diagnose_planner_error(error: Exception) -> Diagnostic:
             recoverable=False,
             auto_retry_readonly=False,
             fast_fail_external=False,
-            summary=_clip(f"planner provider authentication or quota check failed: {message}", _SUMMARY_LIMIT),
+            summary="planner provider authentication or quota check failed",
             repair_hint=(
                 "Do not retry the planner call until valid authentication or quota is available; surface the "
                 "authentication requirement to the caller."
             ),
-            details={"error_type": class_name},
+            details=details,
         )
 
     if _has_timeout_signal(text):
+        unaudited_timeout = bool(getattr(error, "unaudited", False)) or getattr(error, "retryable", None) is False
+        timeout_details = dict(details)
+        if unaudited_timeout:
+            timeout_details["unaudited_timeout"] = True
         return Diagnostic(
             failure_class="transient_timeout",
-            recoverable=True,
-            auto_retry_readonly=True,
+            recoverable=not unaudited_timeout,
+            auto_retry_readonly=not unaudited_timeout,
             fast_fail_external=False,
-            summary=_clip(f"planner call hit a transient timeout or temporary service failure: {message}", _SUMMARY_LIMIT),
+            summary="planner call hit a transient timeout or temporary service failure",
             repair_hint=(
-                "Retry the planner call once with the same read-only planning request, or reduce the request size "
+                "Do not retry an unaudited planner timeout; surface the failure or start a fresh audited call."
+                if unaudited_timeout
+                else "Retry the planner call once with the same read-only planning request, or reduce the request size "
                 "if the timeout repeats."
             ),
-            details={"error_type": class_name},
+            details=timeout_details,
         )
 
     return Diagnostic(
@@ -621,18 +888,18 @@ def diagnose_planner_error(error: Exception) -> Diagnostic:
         recoverable=False,
         auto_retry_readonly=False,
         fast_fail_external=False,
-        summary=_clip(f"planner call failed for an unclassified reason: {message}", _SUMMARY_LIMIT),
+        summary="planner call failed for an unclassified reason",
         repair_hint=(
             "Do not repeat the identical planner call blindly; change the planning input or stop with an "
             "unclassified failure if no safer path remains."
         ),
-        details={"error_type": class_name},
+        details=details,
     )
 
 
 def _clip_json_strings(value: Any, limit: int) -> Any:
     if isinstance(value, str):
-        return _clip(value, limit)
+        return _clip(" ".join(_strip_control_chars(value).split()), limit)
     if isinstance(value, list):
         return [_clip_json_strings(item, limit) for item in value]
     if isinstance(value, dict):
@@ -645,52 +912,70 @@ def _planner_payload(
     summary: str,
     hint: str,
     details: dict[str, Any],
+    untrusted_observation: str = "",
 ) -> dict[str, Any]:
-    return {
+    payload: dict[str, Any] = {
         "class": diag.failure_class,
         "recoverable": diag.recoverable,
         "summary": summary,
         "hint": hint,
-        "details": details,
     }
+    if untrusted_observation:
+        payload["untrusted_observation"] = untrusted_observation
+    payload["details"] = details
+    return payload
 
 
 def _serialized_size(payload: dict[str, Any]) -> int:
     return len(json.dumps(payload, ensure_ascii=True))
 
 
+def _extract_untrusted_observation(details: dict[str, Any]) -> str:
+    parts: list[str] = []
+    for key in ("untrusted_observation", "raw_error", "error"):
+        if key not in details:
+            continue
+        cleaned = _clean_untrusted_text(details.pop(key))
+        if cleaned and cleaned not in parts:
+            parts.append(cleaned)
+    return _clip(" | ".join(parts), _UNTRUSTED_OBSERVATION_LIMIT)
+
+
 def format_diagnostic_for_planner(diag: Diagnostic) -> dict[str, Any]:
     raw_details = _jsonable(diag.details)
+    untrusted_observation = _extract_untrusted_observation(raw_details)
     detail_variants = [
         _clip_json_strings(raw_details, 240),
         _clip_json_strings(raw_details, 120),
         _clip_json_strings(raw_details, 60),
     ]
     text_variants = (
-        (300, 500),
-        (240, 360),
-        (180, 280),
-        (120, 200),
-        (80, 160),
-        (60, 120),
-        (40, 80),
+        (300, 500, 240),
+        (240, 360, 180),
+        (180, 280, 140),
+        (120, 200, 100),
+        (80, 160, 80),
+        (60, 120, 60),
+        (40, 80, 40),
     )
     for details in detail_variants:
-        for summary_limit, hint_limit in text_variants:
+        for summary_limit, hint_limit, observation_limit in text_variants:
             payload = _planner_payload(
                 diag,
-                _clip(diag.summary, summary_limit),
-                _clip(diag.repair_hint, hint_limit),
+                _clip(" ".join(_strip_control_chars(diag.summary).split()), summary_limit),
+                _clip(" ".join(_strip_control_chars(diag.repair_hint).split()), hint_limit),
                 details,
+                _clip(untrusted_observation, observation_limit),
             )
             if _serialized_size(payload) <= _FORMAT_LIMIT:
                 return payload
-    for summary_limit, hint_limit in text_variants:
+    for summary_limit, hint_limit, observation_limit in text_variants:
         payload = _planner_payload(
             diag,
-            _clip(diag.summary, summary_limit),
-            _clip(diag.repair_hint, hint_limit),
+            _clip(" ".join(_strip_control_chars(diag.summary).split()), summary_limit),
+            _clip(" ".join(_strip_control_chars(diag.repair_hint).split()), hint_limit),
             {},
+            _clip(untrusted_observation, observation_limit),
         )
         if _serialized_size(payload) <= _FORMAT_LIMIT:
             return payload
@@ -704,4 +989,5 @@ __all__ = [
     "diagnose_finish_refusal",
     "diagnose_planner_error",
     "format_diagnostic_for_planner",
+    "is_receipt_audit_clean_readonly",
 ]
