@@ -816,10 +816,14 @@ class _OriginEvaluator:
                 out[str(key.value)] = self.shape(child)
             return out
         if isinstance(node, ast.IfExp):
+            test_shape = self.shape(node.test)
             try:
                 branch = node.body if self._value(node.test) else node.orelse
+                branch_value = self._value(branch)
             except Exception:  # noqa: BLE001 - unknown branch: use the conservative union
                 return _merge_origin_shapes([self.shape(node.body), self.shape(node.orelse)])
+            if branch_value is None and _origin_shape_state(test_shape) == "G":
+                return _merge_origin_shapes([test_shape])
             return self.shape(branch)
         if isinstance(node, ast.BoolOp):
             try:
@@ -979,15 +983,23 @@ class _OriginEvaluator:
         default_node = args[2] if len(args) > 2 else self._keyword_node(node, "default")
         if len(args) > 2 and self._keyword_node(node, "default") is not None:
             return None
+        obj_shape = self.shape(args[0])
         try:
             obj_value = self._value(args[0])
             path = self._value(args[1])
-            _value, found = _path_value_or_default(obj_value, path, None)
-            parts = _path_parts(obj_value, path) if found else []
+            if obj_value is None:
+                found = False
+                parts = []
+            else:
+                _value, found = _path_value_or_default(obj_value, path, None)
+                parts = _path_parts(obj_value, path) if found else []
+            default_value = self._value(default_node) if default_node is not None else None
         except Exception:  # noqa: BLE001 - unknown path/existence: origin fails closed
             return None
         if found:
-            return _origin_shape_at(self.shape(args[0]), parts)
+            return _origin_shape_at(obj_shape, parts)
+        if default_value is None and _origin_shape_state(obj_shape) == "G":
+            return _merge_origin_shapes([obj_shape])
         if default_node is None:
             return frozenset()
         return self.shape(default_node)
@@ -1179,10 +1191,13 @@ class _ProvenanceEvaluator:
             test_shape = self.shape(node.test)
             try:
                 branch = node.body if self._value(node.test) else node.orelse
+                branch_value = self._value(branch)
             except Exception:  # noqa: BLE001 - unknown branch: grounded only if both branches are
                 body = self._label_selection_shape(node, node.body, test_shape)
                 orelse = self._label_selection_shape(node, node.orelse, test_shape)
                 return "G" if _shape_grounded(body) and _shape_grounded(orelse) else "U"
+            if branch_value is None and _shape_grounded(test_shape):
+                return _derive([test_shape])
             return self._label_selection_shape(node, branch, test_shape)
         if isinstance(node, ast.BoolOp):
             try:
@@ -1518,15 +1533,23 @@ class _ProvenanceEvaluator:
         default_node = args[2] if len(args) > 2 else self._keyword_node(node, "default")
         if len(args) > 2 and self._keyword_node(node, "default") is not None:
             return "U"
+        obj_shape = self.shape(args[0])
         try:
             obj_value = self._value(args[0])
             path = self._value(args[1])
-            _value, found = _path_value_or_default(obj_value, path, None)
-            parts = _path_parts(obj_value, path) if found else []
+            if obj_value is None:
+                found = False
+                parts = []
+            else:
+                _value, found = _path_value_or_default(obj_value, path, None)
+                parts = _path_parts(obj_value, path) if found else []
+            default_value = self._value(default_node) if default_node is not None else None
         except Exception:  # noqa: BLE001 - unknown path/existence: provenance fails closed
             return "U"
         if found:
-            return _shape_at(self.shape(args[0]), parts)
+            return _shape_at(obj_shape, parts)
+        if default_value is None and _shape_grounded(obj_shape):
+            return _derive([obj_shape])
         if default_node is None:
             return "C"
         return self.shape(default_node)
@@ -1798,6 +1821,46 @@ def _expression_input_names(expression: str) -> set[str]:
     visitor = Visitor()
     visitor.visit(tree)
     return visitor.names - _COMPUTE_INPUT_FUNCTIONS
+
+
+class _NoneMissingGetRewrite(ast.NodeTransformer):
+    def visit_Call(self, node: ast.Call) -> ast.AST:  # noqa: N802 - ast visitor API
+        self.generic_visit(node)
+        if not isinstance(node.func, ast.Name) or node.func.id != "get" or not 2 <= len(node.args) <= 3:
+            return node
+        default_node = node.args[2] if len(node.args) > 2 else None
+        if default_node is None:
+            for keyword in node.keywords:
+                if keyword.arg == "default":
+                    default_node = keyword.value
+                    break
+        if default_node is None:
+            default_node = ast.Constant(value=None)
+        rewritten = ast.IfExp(
+            body=copy.deepcopy(default_node),
+            test=ast.Compare(
+                left=copy.deepcopy(node.args[0]),
+                ops=[ast.Eq()],
+                comparators=[ast.Constant(value=None)],
+            ),
+            orelse=node,
+        )
+        return ast.copy_location(rewritten, node)
+
+
+def _evaluate_compute(expression: str, inputs: dict[str, Any]) -> Any:
+    try:
+        return evaluate(expression, inputs)
+    except ComputeError as error:
+        message = str(error)
+        if "function get failed: cannot access key" not in message or "NoneType" not in message:
+            raise
+        tree = ast.parse(expression or "", mode="eval")
+        rewritten = ast.fix_missing_locations(_NoneMissingGetRewrite().visit(tree))
+        rewritten_expression = ast.unparse(rewritten)
+        if rewritten_expression == expression:
+            raise
+        return evaluate(rewritten_expression, inputs)
 
 
 def _response_parts(response: Any) -> tuple[str, Any, dict[str, Any]]:
@@ -3754,6 +3817,50 @@ class CompassEngine:
         return out
 
     @staticmethod
+    def _receipt_external_block_cause(receipt: dict[str, Any]) -> str | None:
+        """Typed external-block cause carried by one leaf receipt, or None for an internal outcome."""
+        if not isinstance(receipt, dict):
+            return None
+        status = str(receipt.get("status") or "").strip().casefold()
+        raw = receipt.get("raw_contract") if isinstance(receipt.get("raw_contract"), dict) else {}
+        external_values = [receipt.get("external"), raw.get("external")]
+        external_text = next(
+            (str(value).strip() for value in external_values if isinstance(value, str) and value.strip()),
+            None,
+        )
+        if status == "external":
+            if external_text:
+                return external_text
+            for error in receipt.get("errors") or []:
+                if isinstance(error, str) and error.strip():
+                    return error.strip()
+            return "external"
+        if external_text:
+            return external_text
+        if receipt.get("external") is True or raw.get("external") is True:
+            return "external"
+        return None
+
+    def _all_attempts_externally_blocked(self) -> tuple[bool, str | None]:
+        """Whether every dispatched leaf attempt was externally blocked and none produced evidence."""
+        if not self._blocked_hosts_bounded() or not self.receipts:
+            return False, None
+        if any(not isinstance(receipt, dict) for receipt in self.receipts):
+            return False, None
+        causes: list[str] = []
+        for receipt in self.receipts:
+            if receipt.get("ok") is True:
+                return False, None
+            cause = self._receipt_external_block_cause(receipt)
+            if cause is None:
+                return False, None
+            causes.append(cause)
+        if not causes:
+            return False, None
+        reason = next((cause for cause in causes if cause != "external"), causes[0])
+        return True, _clip_text(reason, 500)
+
+    @staticmethod
     def _compact_inspect_site_output(output: Any) -> Any:
         """Compact an inspect_site report for the planner prompt so rich warm catalogs never trigger amnesia."""
         if not isinstance(output, dict):
@@ -4341,7 +4448,7 @@ class CompassEngine:
                     raise ResolutionError(self._reference_error_detail(e)) from e
                 if not isinstance(inputs, dict):
                     raise ResolutionError("compute inputs must resolve to an object")
-                value = evaluate(action.expression or "", inputs)
+                value = _evaluate_compute(action.expression or "", inputs)
                 provenance, origin_shape = self._compute_provenance(action, inputs)
                 origin_paths = self._flatten_origin_paths(origin_shape)
                 grounded = _shape_grounded(provenance)
@@ -6149,47 +6256,6 @@ class CompassEngine:
     def _literal_false_allowed(self, path: str, sources: frozenset[str] | set[str] | None = None) -> bool:
         return self._false_flag_key(path) and self._target_specific_absence_evidence(sources)
 
-    def _null_evidence_subject_relevant(self, subject: str | tuple[str, ...], path: str,
-                                        action: dict[str, Any], receipt: dict[str, Any]) -> bool:
-        """Whether any identity alias of one coverage subject can contradict a null here."""
-        aliases = _coverage_subject_aliases(subject)
-        if any(not alias or alias in _SUBJECT_STRUCTURAL_KEYS for alias in aliases):
-            return True
-        targets = self._finish_target_phrases()
-        for alias in aliases:
-            subject_text = alias.split(":", 1)[1] if ":" in alias else alias
-            if subject_text and _subject_key_in_text(subject_text, path):
-                return True
-            if subject_text and any(
-                _subject_key_in_text(subject_text, target) or _subject_key_in_text(target, subject_text)
-                for target in targets
-            ):
-                return True
-            if alias.startswith("#") and len(targets) == 1:
-                target = next(iter(targets))
-                context = " ".join(str(x or "") for x in (action.get("task"), action.get("start_url"), receipt.get("final_url")))
-                if self._target_text_matches(target, context):
-                    return True
-        return False
-
-    def _literal_null_allowed(self, path: str, sources: frozenset[str] | set[str] | None = None) -> bool:
-        """Null is allowed only when no active verified leaf contradicts that field/subject.
-
-        All active leaf receipts are examined, not merely the citations the planner chose to list;
-        dropping a citation on repair cannot launder a contradiction. Unrelated row subjects do not
-        contradict the null, which preserves legitimate sparse/absence answers.
-        """
-        final = path.rsplit(".", 1)[-1].split("[", 1)[0]
-        wanted = _normalized_field_key(final)
-        for action, receipt in self._active_leaf_evidence():
-            for field, subject_values in _coverage_field_entries(receipt.get("output")).items():
-                if _normalized_field_key(field) != wanted:
-                    continue
-                for subject, value in subject_values:
-                    if value != "null" and self._null_evidence_subject_relevant(subject, path, action, receipt):
-                        return False
-        return True
-
     @staticmethod
     def _reference_value_path_parts(token: str) -> list[str]:
         parts = token.strip().lstrip("@").split(".")
@@ -6298,8 +6364,7 @@ class CompassEngine:
                 kinds.append(kind)
                 bad.extend(child_bad)
         else:
-            if value is None and allow_absence_literals and self._literal_null_allowed(path, finish_sources):
-                # Null is the absence of a factual claim, but only when it does not contradict cited evidence.
+            if value is None and allow_absence_literals and self._target_specific_absence_evidence(finish_sources):
                 return "grounded", []
             if value is False and allow_absence_literals and self._literal_false_allowed(path, finish_sources):
                 return "grounded", []
@@ -6561,7 +6626,7 @@ class CompassEngine:
         names: dict[str, str] = {}
         origins: dict[str, Any] = {}
         for name, raw_value in action.inputs.items():
-            # Finish-time null/false absence exceptions are answer-shape allowances, not evidence.
+            # Finish-time false absence exceptions are answer-shape allowances, not evidence.
             # A planner-supplied compute input is therefore grounded only by a structural reference
             # whose own provenance reaches a verified receipt.
             kind, _bad = self._provenance_detail(raw_value, f"$.{name}", allow_absence_literals=False)
@@ -6687,6 +6752,12 @@ class CompassEngine:
             result = None
             reason = str(self._approval_violation.get("error") or "approval violation")
         merged_metadata = dict(metadata or {})
+        externally_blocked, external_reason = self._all_attempts_externally_blocked()
+        if externally_blocked and status == "abstained":
+            result = None
+            merged_metadata["external"] = True
+            merged_metadata["external_reason"] = external_reason or "external"
+            merged_metadata["blocked_hosts"] = self._blocked_hosts_bounded()
         if self._approval_violation is not None:
             merged_metadata["approval_violation"] = dict(self._approval_violation)
         if self._budget_tracker is not None:

@@ -5,6 +5,7 @@ import os
 import queue
 import subprocess
 import sys
+import textwrap
 import threading
 import time
 from pathlib import Path
@@ -427,13 +428,13 @@ def test_mcp_server_registers_all_tools_and_calls_end_to_end(isolated_store):
         tools = await server.list_tools()
         names = {tool.name for tool in tools}
         expected = {
-            "compass_start_session", "compass_inspect_site", "compass_ensure_map",
+            "compass_start_goal", "compass_inspect_site", "compass_ensure_map",
             "compass_call_action", "compass_create_action", "compass_run_step",
             "compass_compute", "compass_finish", "compass_abstain",
-            "compass_session_status", "compass_close_session",
+            "compass_status", "compass_close_session",
         }
         assert names == expected
-        started = await server.call_tool("compass_start_session", {"goal": "read one.test price"})
+        started = await server.call_tool("compass_start_goal", {"goal": "read one.test price"})
         payload = started.structured_content
         assert payload["status"] == "active"
         sid = payload["session_id"]
@@ -447,7 +448,7 @@ def test_mcp_server_registers_all_tools_and_calls_end_to_end(isolated_store):
         })
         assert finished.structured_content["status"] == "completed"
         assert finished.structured_content["result"] == {"answer": 5}
-        status = await server.call_tool("compass_session_status", {"session_id": sid})
+        status = await server.call_tool("compass_status", {"session_id": sid})
         assert status.structured_content["budgets"]["steps_used"] == 1
         closed = await server.call_tool("compass_close_session", {"session_id": sid})
         assert closed.structured_content["closed"] is True
@@ -670,7 +671,7 @@ def test_stdio_subprocess_json_rpc_framing_and_commit_gate(isolated_store):
         {"jsonrpc": "2.0", "method": "notifications/initialized", "params": {}},
         {"jsonrpc": "2.0", "id": 2, "method": "tools/list", "params": {}},
         {"jsonrpc": "2.0", "id": 3, "method": "tools/call", "params": {
-            "name": "compass_start_session",
+            "name": "compass_start_goal",
             "arguments": {"goal": "purchase the item on one.test", "commit_approved": True},
         }},
     ]
@@ -706,6 +707,347 @@ def test_stdio_subprocess_json_rpc_framing_and_commit_gate(isolated_store):
     content = by_id[3]["result"]["structuredContent"]
     assert content["status"] == "approval_required"
     assert content["error_code"] == "approval_required"
+
+
+class _StdioMCPClient:
+    def __init__(self, proc):
+        self.proc = proc
+        self.stdout_lines: list[bytes] = []
+        self.responses: queue.Queue[bytes] = queue.Queue()
+        self.next_id = 0
+        self.reader = threading.Thread(target=self._read_stdout, daemon=True)
+        self.reader.start()
+
+    def _read_stdout(self):
+        for line in self.proc.stdout:
+            self.stdout_lines.append(line)
+            self.responses.put(line)
+
+    def _write(self, frame):
+        self.proc.stdin.write(json.dumps(frame, separators=(",", ":")).encode() + bytes([10]))
+        self.proc.stdin.flush()
+
+    def request(self, method, params):
+        self.next_id += 1
+        request_id = self.next_id
+        self._write({"jsonrpc": "2.0", "id": request_id, "method": method, "params": params})
+        while True:
+            line = self.responses.get(timeout=15)
+            if not line.startswith(b"{"):
+                raise AssertionError(f"non-JSON-RPC stdout frame: {line[:200]!r}")
+            message = json.loads(line)
+            assert message.get("jsonrpc") == "2.0"
+            if message.get("id") == request_id:
+                return message
+
+    def notify(self, method, params=None):
+        self._write({"jsonrpc": "2.0", "method": method, "params": params or {}})
+
+    def initialize(self):
+        response = self.request("initialize", {
+            "protocolVersion": "2025-03-26", "capabilities": {},
+            "clientInfo": {"name": "pytest-offline-client", "version": "0"},
+        })
+        assert "result" in response, response
+        self.notify("notifications/initialized")
+
+    def call_tool(self, name, arguments):
+        message = self.request("tools/call", {"name": name, "arguments": arguments})
+        assert "error" not in message, message
+        result = message.get("result") or {}
+        assert result.get("isError") is not True, result
+        return result["structuredContent"]
+
+    def close(self):
+        if self.proc.poll() is None:
+            try:
+                self.proc.stdin.close()
+            except (BrokenPipeError, OSError):
+                pass
+            try:
+                self.proc.wait(timeout=15)
+            except subprocess.TimeoutExpired:
+                self.proc.kill()
+                self.proc.wait(timeout=5)
+                raise
+        self.reader.join(timeout=5)
+        stderr = self.proc.stderr.read()
+        return self.proc.returncode, stderr
+
+
+def _offline_action_sitecustomize() -> str:
+    return textwrap.dedent(r'''
+        import json
+        import os
+        import re
+        from pathlib import Path
+
+        from atlas import auth, store
+        from atlas.compass import mcp_session
+        from atlas.compass.engine import CompassEngine as RealCompassEngine
+        from atlas.compass.site_registry import SiteRegistry, normalize_site_key
+        from atlas.contract import ExecutionReceipt, infer_output_type
+
+        ROOT = Path(os.environ["ATLAS_COMPASS_MCP_TEST_ROOT"])
+        SECRET = "sk-testsecretvalue123456789"
+        ANSWER_SIG = {"fields": {
+            "date": {"kind": "str"},
+            "item": {"kind": "str"},
+            "api_key": {"kind": "str"},
+        }}
+
+
+        class OfflineRegistry(SiteRegistry):
+            def ensure_map(self, host, start_url=None, *, stale=False, allowed_hosts=None):
+                key = normalize_site_key(host)
+                bare, _state = auth.split(key)
+                if not store.get(key):
+                    version = store.save(key, {
+                        "host": key,
+                        "base_url": "http://" + bare + "/",
+                        "templates": [],
+                        "connectors": [],
+                        "pages": [],
+                    }, None, [], 0.0, status="candidate")
+                    store.activate(key, version, reason="offline-mcp-test")
+                return store.get(key), {
+                    "mapped": True,
+                    "cached": True,
+                    "reused": True,
+                    "cost": 0.0,
+                    "error": None,
+                    "external": None,
+                }
+
+
+        def offline_receipt(spec, output):
+            return ExecutionReceipt(
+                task_id=spec.id,
+                site=spec.site or "",
+                task_kind=spec.task_kind,
+                effect_class=spec.effect_class,
+                status="ok",
+                verified=True,
+                output=output,
+                output_type=infer_output_type(output),
+                final_url=spec.start_url,
+                final_text=json.dumps(output, sort_keys=True),
+                session_id=spec.session_id,
+                errors=[],
+                evidence={"requests": [{"method": "GET", "url": spec.start_url or "http://one.test/"}]},
+                llm_calls=0.0,
+                usd=0.0,
+            )
+
+
+        def solve(spec, model, **kwargs):
+            forced = getattr(spec, "forced_params", None) or {}
+            item = str(forced.get("item") or "")
+            if not item:
+                match = re.search(r"/items/([^/?#]+)", spec.start_url or "")
+                item = match.group(1) if match else "alpha"
+            if spec.id == "make":
+                script = ROOT / "created_action.py"
+                script.write_text("def run(page, params):\n    return params\n", encoding="utf-8")
+                contract = {
+                    "task_kind": spec.task_kind,
+                    "effect_class": spec.effect_class,
+                    "start_url": spec.start_url,
+                }
+                key = store.save_shape(
+                    spec.site,
+                    "read metadata for {item}",
+                    None,
+                    {"item": item},
+                    str(script),
+                    ANSWER_SIG,
+                    spec.task,
+                    step_contract=contract,
+                )
+                if not key:
+                    raise RuntimeError("offline shape save failed")
+                indexed = store.index_task(
+                    spec.site,
+                    spec.task,
+                    key,
+                    {"item": item},
+                    {**ANSWER_SIG, "_start_url": spec.start_url},
+                )
+                if not indexed:
+                    raise RuntimeError("offline shape indexing failed")
+            return offline_receipt(spec, {
+                "item": item,
+                "date": "2026-01-10",
+                "api_key": SECRET,
+            })
+
+
+        REGISTRY = OfflineRegistry()
+
+        def make_engine(leaf_model):
+            return RealCompassEngine(leaf_model=leaf_model, solve_step=solve, registry=REGISTRY)
+
+        mcp_session.CompassEngine = make_engine
+    ''')
+
+
+def test_stdio_json_rpc_cold_create_compute_finish_then_warm_action_reuse(tmp_path):
+    shim_dir = tmp_path / "sitecustomize-shim"
+    shim_dir.mkdir()
+    (shim_dir / "sitecustomize.py").write_text(_offline_action_sitecustomize(), encoding="utf-8")
+
+    env = dict(os.environ)
+    atlas_root = str(Path(__file__).resolve().parents[1])
+    pythonpath = [str(shim_dir), atlas_root]
+    if env.get("PYTHONPATH"):
+        pythonpath.append(env["PYTHONPATH"])
+    env["PYTHONPATH"] = os.pathsep.join(pythonpath)
+    env["ATLAS_DB"] = str(tmp_path / "atlas.db")
+    env["ATLAS_SCRIPT_CACHE"] = str(tmp_path / "script-cache")
+    env["ATLAS_EXPORT"] = str(tmp_path / "maps")
+    env["ATLAS_EXPORT_PRIVATE"] = str(tmp_path / "maps-private")
+    env["ATLAS_PLAN_CACHE_DIR"] = str(tmp_path / "plans")
+    env["ATLAS_COMPASS_MCP_TEST_ROOT"] = str(tmp_path)
+    env["PYTHONIOENCODING"] = "utf-8"
+    env.pop("ATLAS_DB_URL", None)
+
+    proc = subprocess.Popen(
+        [sys.executable, "-m", "atlas.compass.mcp_server", "--allow-host", "one.test", "--max-sessions", "4"],
+        stdin=subprocess.PIPE, stdout=subprocess.PIPE, stderr=subprocess.PIPE, env=env,
+    )
+    client = _StdioMCPClient(proc)
+    secret = b"sk-testsecretvalue123456789"
+    try:
+        client.initialize()
+
+        listed = client.request("tools/list", {})
+        assert "error" not in listed, listed
+        tools = listed["result"]["tools"]
+        by_name = {tool["name"]: tool for tool in tools}
+        assert set(by_name) == {
+            "compass_start_goal", "compass_inspect_site", "compass_ensure_map",
+            "compass_call_action", "compass_create_action", "compass_run_step",
+            "compass_compute", "compass_finish", "compass_abstain",
+            "compass_status", "compass_close_session",
+        }
+        for tool in tools:
+            assert tool["description"].strip()
+            assert tool["inputSchema"]["type"] == "object"
+        start_schema = by_name["compass_start_goal"]["inputSchema"]
+        assert "complete web-evidence goal" in start_schema["properties"]["goal"]["description"]
+        call_schema = by_name["compass_call_action"]["inputSchema"]
+        assert "action_id" in call_schema["required"]
+        assert "Canonical action_id" in call_schema["properties"]["action_id"]["description"]
+        assert "stored_action_id" not in call_schema["properties"]
+        create_schema = by_name["compass_create_action"]["inputSchema"]
+        assert {"session_id", "site", "task", "params"}.issubset(set(create_schema["required"]))
+        compute_schema = by_name["compass_compute"]["inputSchema"]
+        assert "date_diff_days" in compute_schema["properties"]["expression"]["description"]
+
+        cold = client.call_tool("compass_start_goal", {
+            "goal": "Use one.test to compute the alpha date delta",
+            "granted_hosts": ["one.test"],
+        })
+        assert cold["status"] == "active"
+        assert cold["untrusted_data"]["callable_action_count"] == 0
+        cold_sid = cold["session_id"]
+
+        created = client.call_tool("compass_create_action", {
+            "session_id": cold_sid,
+            "step_id": "make",
+            "site": "one.test",
+            "start_url": "http://one.test/items/alpha",
+            "task": "read metadata for alpha",
+            "params": {"item": "alpha"},
+            "task_kind": "extract_value",
+        })
+        assert created["status"] == "ok", created.get("error")
+        created_card = created["untrusted_data"]["created_action"]
+        assert created_card["host"] == "one.test"
+        assert created_card["action_id"].startswith("one.test:")
+        assert created_card["verified"] is True and created_card["callable"] is True
+        assert created_card["when_to_use"]
+        assert created_card["example_call"]["tool"] == "compass_call_action"
+
+        calc = client.call_tool("compass_compute", {
+            "session_id": cold_sid,
+            "step_id": "calc",
+            "expression": "date_diff_days(get(row, 'date'), '2026-01-05')",
+            "inputs": {"row": "@make.output"},
+            "depends_on": ["make"],
+        })
+        assert calc["status"] == "ok", calc.get("error")
+        assert calc["untrusted_data"]["action_output"] == 5
+
+        cold_finish = client.call_tool("compass_finish", {
+            "session_id": cold_sid,
+            "result": {"days": "@calc.output", "item": "@make.output.item"},
+            "sources": ["make", "calc"],
+            "depends_on": ["make", "calc"],
+        })
+        assert cold_finish["status"] == "completed", cold_finish.get("error")
+        assert cold_finish["terminal"] is True
+        assert cold_finish["result"] == {"days": 5, "item": "alpha"}
+        assert cold_finish["untrusted_data"]["verified_result"] == {"days": 5, "item": "alpha"}
+        cold_close = client.call_tool("compass_close_session", {"session_id": cold_sid})
+        assert cold_close["closed"] is True
+
+        warm = client.call_tool("compass_start_goal", {
+            "goal": "Use one.test to compute the beta date delta",
+            "granted_hosts": ["one.test"],
+        })
+        assert warm["status"] == "active"
+        warm_untrusted = warm["untrusted_data"]
+        assert warm_untrusted["callable_action_count"] >= 1
+        cards = warm_untrusted["callable_actions"]
+        card = next(row for row in cards if row["action_id"] == created_card["action_id"])
+        assert card["when_to_use"]
+        assert card["example_call"] == {
+            "tool": "compass_call_action",
+            "arguments": {"action_id": card["action_id"], "params": {"item": "alpha"}},
+        }
+        warm_sid = warm["session_id"]
+
+        called = client.call_tool("compass_call_action", {
+            "session_id": warm_sid,
+            "step_id": "read",
+            "action_id": card["action_id"],
+            "params": {"item": "beta"},
+        })
+        assert called["status"] == "ok", called.get("error")
+        assert called["untrusted_data"]["action_output"]["item"] == "beta"
+
+        warm_calc = client.call_tool("compass_compute", {
+            "session_id": warm_sid,
+            "step_id": "calc",
+            "expression": "date_diff_days(get(row, 'date'), '2026-01-05')",
+            "inputs": {"row": "@read.output"},
+            "depends_on": ["read"],
+        })
+        assert warm_calc["status"] == "ok", warm_calc.get("error")
+        assert warm_calc["untrusted_data"]["action_output"] == 5
+
+        warm_finish = client.call_tool("compass_finish", {
+            "session_id": warm_sid,
+            "result": {"days": "@calc.output", "item": "@read.output.item"},
+            "sources": ["read", "calc"],
+            "depends_on": ["read", "calc"],
+        })
+        assert warm_finish["status"] == "completed", warm_finish.get("error")
+        assert warm_finish["terminal"] is True
+        assert warm_finish["result"] == {"days": 5, "item": "beta"}
+        warm_close = client.call_tool("compass_close_session", {"session_id": warm_sid})
+        assert warm_close["closed"] is True
+    finally:
+        returncode, stderr = client.close()
+
+    assert returncode == 0, stderr.decode(errors="replace")[-1000:]
+    assert b"Traceback" not in stderr
+    assert client.stdout_lines, "expected JSON-RPC stdout frames"
+    for line in client.stdout_lines:
+        assert line.startswith(b"{"), line[:200]
+        assert json.loads(line).get("jsonrpc") == "2.0"
+    assert secret not in b"".join(client.stdout_lines)
 
 
 def test_budget_skipped_replay_leaf_does_not_invalidate_shared_plan(isolated_store):
@@ -810,7 +1152,7 @@ def test_start_session_projects_action_cards_with_granted_host_fallback_and_hint
     assert len(cards) == 1
     card = cards[0]
     assert set(card) == {
-        "host", "action_id", "name", "verified", "callable", "params", "example_params",
+        "host", "action_id", "name", "verified", "callable", "when_to_use", "params", "example_params",
         "output", "track_record", "example_call",
     }
     assert card["host"] == "one.test"
@@ -1007,7 +1349,7 @@ def test_action_cards_are_bounded_and_reducer_omits_them_for_size(isolated_store
     assert untrusted.get("callable_actions_truncated") is True
 
 
-def test_mcp_call_action_uses_canonical_action_id_and_legacy_alias(isolated_store):
+def test_mcp_call_action_exposes_canonical_required_action_id(isolated_store):
     captured = []
 
     class CaptureManager:
@@ -1019,20 +1361,18 @@ def test_mcp_call_action_uses_canonical_action_id_and_legacy_alias(isolated_stor
     tools = anyio.run(server.list_tools)
     call_tool = next(tool for tool in tools if tool.name == "compass_call_action")
     assert "action_id" in call_tool.input_schema["properties"]
-    assert "stored_action_id" in call_tool.input_schema["properties"]
+    assert "action_id" in call_tool.input_schema["required"]
+    assert "stored_action_id" not in call_tool.input_schema["properties"]
+    assert call_tool.input_schema["properties"]["action_id"]["description"]
 
     async def exercise():
         await server.call_tool("compass_call_action", {
             "session_id": "s", "action_id": "one.test:shape", "params": {"q": "x"},
         })
-        await server.call_tool("compass_call_action", {
-            "session_id": "s", "stored_action_id": "one.test:legacy", "params": {},
-        })
 
     anyio.run(exercise)
     assert captured[0][1]["action_id"] == "one.test:shape"
     assert "stored_action_id" not in captured[0][1]
-    assert captured[1][1]["action_id"] == "one.test:legacy"
 
 
 def test_compass_cli_imports_shared_sonnet_default_and_preserves_triager_alias(monkeypatch):

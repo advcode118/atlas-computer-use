@@ -1091,6 +1091,35 @@ def _trace_external_cause(trace: dict[str, Any]) -> str | None:
     return _receipt_external_cause(trace.get("receipt")) or _mapping_external_cause(trace)
 
 
+def _metadata_external_cause(run_output: dict[str, Any]) -> str | None:
+    """The engine's typed whole-run external-block attestation, never planner-supplied prose."""
+    metadata = run_output.get("metadata") if isinstance(run_output.get("metadata"), dict) else {}
+    if metadata.get("external") is not True:
+        return None
+    reason = metadata.get("external_reason")
+    if isinstance(reason, str) and reason.strip():
+        return reason.strip()
+    hosts = [str(host) for host in metadata.get("blocked_hosts") or [] if isinstance(host, str) and host.strip()]
+    if hosts:
+        return "external block on " + ", ".join(sorted(hosts))
+    return "external"
+
+
+def _all_leaf_receipts_external_cause(receipts: list[Any]) -> str | None:
+    """Typed cause when at least one leaf ran, none succeeded, and every leaf receipt is external."""
+    if not receipts or any(not isinstance(receipt, dict) for receipt in receipts):
+        return None
+    causes: list[str] = []
+    for receipt in receipts:
+        if receipt.get("ok") is True:
+            return None
+        cause = _receipt_external_cause(receipt)
+        if not cause:
+            return None
+        causes.append(cause)
+    return next((cause for cause in causes if cause != "external"), causes[0]) if causes else None
+
+
 def _blocked_by_policy(run_output: dict[str, Any]) -> bool:
     status = str(run_output.get("status") or "").lower()
     if status in {"approval_required", "blocked_commit", "refused_unsafe_commit"}:
@@ -1125,6 +1154,12 @@ def final_external_disposition(run_output: dict[str, Any], *, passed: bool) -> t
     if passed:
         return False, None
 
+    metadata_cause = _metadata_external_cause(run_output)
+    if metadata_cause:
+        return True, metadata_cause
+
+    receipts = [receipt for receipt in (run_output.get("receipts") or []) if isinstance(receipt, dict)]
+    all_leaf_external_cause = _all_leaf_receipts_external_cause(receipts)
     traces = [trace for trace in (run_output.get("traces") or []) if isinstance(trace, dict)]
     for trace in reversed(traces):
         action_type = str(trace.get("action_type") or "").lower()
@@ -1134,9 +1169,11 @@ def final_external_disposition(run_output: dict[str, Any], *, passed: bool) -> t
         cause = _trace_external_cause(trace)
         if cause:
             return True, cause
-        if status in UNRESOLVED_TRACE_STATUSES:
-            return False, None
         if action_type in {"finish", "abstain", "request_approval"} and status == "failed":
+            if all_leaf_external_cause:
+                return True, all_leaf_external_cause
+            return False, None
+        if status in UNRESOLVED_TRACE_STATUSES:
             return False, None
         if status == "ok":
             # A later successful evidence/mapping route resolves earlier external attempts.  A compute
@@ -1144,7 +1181,6 @@ def final_external_disposition(run_output: dict[str, Any], *, passed: bool) -> t
             if action_type in {"run_step", "ensure_map"}:
                 return False, None
 
-    receipts = [receipt for receipt in (run_output.get("receipts") or []) if isinstance(receipt, dict)]
     for receipt in reversed(receipts):
         cause = _receipt_external_cause(receipt)
         if cause:

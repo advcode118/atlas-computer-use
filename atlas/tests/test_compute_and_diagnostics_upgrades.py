@@ -42,6 +42,36 @@ def receipt(spec, output=None, *, evidence=None, status="ok", verified=True):
     )
 
 
+def external_receipt(spec, cause="bot_challenge: HTTP 403"):
+    return ExecutionReceipt(
+        task_id=spec.id,
+        site=spec.site or "",
+        task_kind=spec.task_kind,
+        effect_class=spec.effect_class,
+        status="external",
+        verified=False,
+        output=None,
+        output_type="none",
+        final_url=spec.start_url,
+        final_text="",
+        session_id=spec.session_id,
+        script_actions=[],
+        evidence={"external_status": 403},
+        errors=[cause],
+        external=cause,
+    )
+
+
+def sequence_planner(plans):
+    state = {"index": 0}
+
+    def complete(model, system, prompt, json_schema=None, timeout_s=180):
+        plan = plans[min(state["index"], len(plans) - 1)]
+        state["index"] += 1
+        return {"json": plan, "text": "", "usd": 0.0, "latency_s": 0.0, "attempts": 1}
+    return complete
+
+
 def single_plan_complete(plan):
     def complete(model, system, prompt, json_schema=None, timeout_s=180):
         return {"json": plan, "text": "", "usd": 0.0, "latency_s": 0.0, "attempts": 1}
@@ -146,7 +176,7 @@ def _compute_run(expression, output=None):
          "start_url": "http://one.test/"},
         {"type": "compute", "id": "calc", "expression": expression,
          "inputs": {"row": "@read.output"}},
-        {"type": "finish", "id": "done", "result": {"x": "@calc"}, "sources": ["calc"]},
+        {"type": "finish", "id": "done", "result": {"x": "@calc.output"}, "sources": ["calc"]},
     ]}
     return triage("prices", complete=single_plan_complete(plan),
                   solve_step=lambda s, m, **kw: receipt(s, output))
@@ -155,6 +185,7 @@ def _compute_run(expression, output=None):
 @pytest.mark.parametrize("expression, expected", [
     ('get(row, "price", None)', 5),
     ('get(row, "missing", row.price)', 5),
+    ('get(row, "missing", None)', None),
     ('lower(row.text)', " hello,world "),
     ('strip(row.text)', "Hello,World"),
     ('split(row.text, ",")[0]', " Hello"),
@@ -172,7 +203,6 @@ def test_grounded_inputs_make_new_compute_helpers_finishable(expression, expecte
 
 
 @pytest.mark.parametrize("expression", [
-    'get(row, "missing", None)',
     'date_diff_days("2024-01-03", "2024-01-01")',
     'int("ff", 16)',
     'any([False, False])',
@@ -230,6 +260,132 @@ def test_any_all_origin_positive_result_unions_grounded_witnesses_only():
     tree = ast.parse('all([gf, gt, True])', mode="eval")
     shape = _OriginEvaluator(origins, inputs).shape(tree)
     assert shape == frozenset({"read.output.gf"})
+
+
+def _absence_compute_run(expression, inputs, *, output=None):
+    leaf_output = {"rows": [], "query": "Product A"} if output is None else output
+    plan = {"actions": [
+        {"type": "run_step", "id": "search", "task": "search for Product A", "site": "one.test",
+         "start_url": "http://one.test/"},
+        {"type": "compute", "id": "calc", "expression": expression, "inputs": inputs,
+         "depends_on": ["search"]},
+        {"type": "finish", "id": "done", "result": {"found": False, "file_name": "@calc.output"},
+         "depends_on": ["calc"], "sources": ["search", "calc"]},
+    ]}
+    evidence = {"absence_verified": True, "absence_target": "Product A"}
+    return triage(
+        'Does "Product A" exist? Return JSON with keys: found (bool), file_name.',
+        complete=single_plan_complete(plan),
+        solve_step=lambda spec, model, **kw: receipt(spec, leaf_output, evidence=evidence),
+        plan_reuse=False,
+        max_finish_repairs=0,
+    )
+
+
+def test_conditional_absence_none_inherits_grounded_condition_and_finishes():
+    result = _absence_compute_run(
+        'matches[0]["file_name"] if len(matches) > 0 else None',
+        {"matches": "@search.output.rows"},
+    )
+    assert result.status == "completed", result.reason
+    assert result.result == {"found": False, "file_name": None}
+
+
+def test_missing_get_none_inherits_grounded_container_and_finishes():
+    result = _absence_compute_run(
+        'get(row, "file_name", None)',
+        {"row": "@search.output"},
+    )
+    assert result.status == "completed", result.reason
+    assert result.result == {"found": False, "file_name": None}
+
+
+def test_get_on_grounded_conditional_none_finishes():
+    result = _absence_compute_run(
+        'get(matches[0] if len(matches) > 0 else None, "file_name", None)',
+        {"matches": "@search.output.rows"},
+    )
+    assert result.status == "completed", result.reason
+    assert result.result == {"found": False, "file_name": None}
+
+
+def test_get_on_grounded_none_from_prior_compute_finishes():
+    plan = {"actions": [
+        {"type": "run_step", "id": "search", "task": "search for Product A", "site": "one.test",
+         "start_url": "http://one.test/"},
+        {"type": "compute", "id": "pick", "expression": 'matches[0] if len(matches) > 0 else None',
+         "inputs": {"matches": "@search.output.rows"}, "depends_on": ["search"]},
+        {"type": "compute", "id": "detail", "expression": 'get(row, "file_name", None)',
+         "inputs": {"row": "@pick.output"}, "depends_on": ["pick"]},
+        {"type": "finish", "id": "done", "result": {"found": False, "file_name": "@detail.output"},
+         "depends_on": ["detail"], "sources": ["search", "pick", "detail"]},
+    ]}
+    evidence = {"absence_verified": True, "absence_target": "Product A"}
+    result = triage(
+        'Does "Product A" exist? Return JSON with keys: found (bool), file_name.',
+        complete=single_plan_complete(plan),
+        solve_step=lambda spec, model, **kw: receipt(spec, {"rows": [], "query": "Product A"}, evidence=evidence),
+        plan_reuse=False,
+        max_finish_repairs=0,
+    )
+    assert result.status == "completed", result.reason
+    assert result.result == {"found": False, "file_name": None}
+
+
+@pytest.mark.parametrize("expression, inputs", [
+    ('matches[0]["file_name"] if len(matches) > 0 else "invented"', {"matches": "@search.output.rows"}),
+    ('get(row, "file_name", "invented")', {"row": "@search.output"}),
+])
+def test_non_none_literal_fallbacks_remain_ungrounded(expression, inputs):
+    result = _absence_compute_run(expression, inputs)
+    assert result.status == "abstained"
+    assert "ungrounded" in (result.reason or "")
+
+
+def test_bare_none_literal_in_finish_remains_ungrounded():
+    plan = {"actions": [
+        {"type": "run_step", "id": "search", "task": "list catalog products", "site": "one.test",
+         "start_url": "http://one.test/"},
+        {"type": "finish", "id": "done", "result": {"item": "@search.output[0].name", "file_name": None},
+         "depends_on": ["search"], "sources": ["search"]},
+    ]}
+    result = triage(
+        "List the catalog item and file_name.",
+        complete=single_plan_complete(plan),
+        solve_step=lambda spec, model, **kw: receipt(spec, [{"name": "Product B", "price": "10"}]),
+        plan_reuse=False,
+        max_finish_repairs=0,
+    )
+    assert result.status == "abstained"
+    assert "ungrounded" in (result.reason or "")
+    assert "$.file_name" in (result.reason or "")
+
+
+def test_absence_none_origin_follows_grounded_condition_and_container():
+    inputs = {"matches": [], "row": {}}
+    names = {"matches": "G", "row": "G"}
+    origins = {
+        "matches": frozenset({"search.output.rows"}),
+        "row": frozenset({"search.output"}),
+    }
+    conditional = ast.parse('matches[0]["file_name"] if len(matches) > 0 else None', mode="eval")
+    missing_get = ast.parse('get(row, "file_name", None)', mode="eval")
+    assert _ProvenanceEvaluator(names, inputs).shape(conditional) == "G"
+    assert _OriginEvaluator(origins, inputs).shape(conditional) == frozenset({"search.output.rows"})
+    assert _ProvenanceEvaluator(names, inputs).shape(missing_get) == "G"
+    assert _OriginEvaluator(origins, inputs).shape(missing_get) == frozenset({"search.output"})
+
+    constant_names = {"matches": "C", "row": "C"}
+    constant_origins = {"matches": frozenset(), "row": frozenset()}
+    assert _ProvenanceEvaluator(constant_names, inputs).shape(conditional) == "C"
+    assert not _OriginEvaluator(constant_origins, inputs).shape(conditional)
+    assert _ProvenanceEvaluator(constant_names, inputs).shape(missing_get) == "C"
+    assert not _OriginEvaluator(constant_origins, inputs).shape(missing_get)
+
+    false_fallback = ast.parse('matches[0]["file_name"] if len(matches) > 0 else False', mode="eval")
+    invented_get = ast.parse('get(row, "file_name", "invented")', mode="eval")
+    assert _ProvenanceEvaluator(names, inputs).shape(false_fallback) == "C"
+    assert _ProvenanceEvaluator(names, inputs).shape(invented_get) == "C"
 
 
 def test_engine_default_model_is_the_shared_compass_default():
@@ -314,6 +470,89 @@ def test_structured_absence_requires_true_verdict_and_matching_target(evidence):
     result = _absence_run(evidence)
     assert result.status == "abstained"
     assert "ungrounded" in (result.reason or "")
+
+
+# --------------------------------------------------------------------------- external-block propagation
+
+
+def _external_then_abstain_plan(payload):
+    return [
+        {"actions": [
+            {"type": "run_step", "id": "read", "task": "read the blocked page", "site": "one.test",
+             "start_url": "http://one.test/"},
+        ]},
+        {"actions": [
+            {"type": "abstain", "id": "stop", "result": payload, "reason": "the site is externally blocked"},
+        ]},
+    ]
+
+
+def test_external_block_survives_ungrounded_literal_abstain_payload():
+    result = triage(
+        "read the blocked page",
+        complete=sequence_planner(_external_then_abstain_plan({"found": False})),
+        solve_step=lambda spec, model, **kw: external_receipt(spec),
+        plan_reuse=False,
+    )
+    assert result.status == "abstained"
+    assert result.result is None
+    assert "withheld" in (result.reason or "")
+    assert result.metadata["external"] is True
+    assert "bot_challenge" in result.metadata["external_reason"]
+    assert "403" in result.metadata["external_reason"]
+    assert result.metadata["blocked_hosts"] == ["one.test"]
+    abstain_trace = next(trace for trace in result.traces if trace["action_type"] == "abstain")
+    assert abstain_trace["status"] == "failed"
+
+
+def test_external_block_survives_no_progress_abstention():
+    plan = {"actions": [
+        {"type": "run_step", "id": "read", "task": "read the blocked page", "site": "one.test",
+         "start_url": "http://one.test/"},
+    ]}
+    result = triage(
+        "read the blocked page",
+        complete=single_plan_complete(plan),
+        solve_step=lambda spec, model, **kw: external_receipt(spec),
+        no_progress_turns=1,
+        plan_reuse=False,
+    )
+    assert result.status == "abstained"
+    assert result.result is None
+    assert result.metadata["no_progress"]["consecutive_turns"] == 1
+    assert result.metadata["external"] is True
+    assert "bot_challenge" in result.metadata["external_reason"]
+    assert result.metadata["blocked_hosts"] == ["one.test"]
+
+
+def test_mixed_external_and_internal_leaf_failures_do_not_propagate_external_metadata():
+    plans = [
+        {"actions": [
+            {"type": "run_step", "id": "external", "task": "read the blocked page", "site": "one.test",
+             "start_url": "http://one.test/"},
+            {"type": "run_step", "id": "internal", "task": "read the mirror", "site": "two.test",
+             "start_url": "http://two.test/"},
+        ]},
+        {"actions": [
+            {"type": "abstain", "id": "stop", "result": {"found": False}, "reason": "no evidence"},
+        ]},
+    ]
+
+    def solve(spec, model, **kw):
+        if spec.id == "external":
+            return external_receipt(spec)
+        return receipt(spec, None, status="failed", verified=False)
+
+    result = triage(
+        "read the page",
+        complete=sequence_planner(plans),
+        solve_step=solve,
+        plan_reuse=False,
+    )
+    assert result.status == "abstained"
+    assert result.result is None
+    assert result.metadata.get("external") is not True
+    assert "external_reason" not in result.metadata
 
 
 # --------------------------------------------------------------------------- call/create action interfaces

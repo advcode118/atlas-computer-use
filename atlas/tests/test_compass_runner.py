@@ -1036,6 +1036,35 @@ def test_typed_sign_in_leaf_receipt_is_external():
     assert runner.final_external_disposition(receipts_only, passed=False) == (True, "needs_sign_in")
 
 
+def test_engine_external_metadata_is_typed_evidence_even_after_failed_abstain():
+    run_output = {
+        "status": "abstained",
+        "result": None,
+        "metadata": {
+            "external": True,
+            "external_reason": "bot_challenge: HTTP 403",
+            "blocked_hosts": ["blocked.test"],
+        },
+        "receipts": [],
+        "traces": [{"action_type": "abstain", "status": "failed", "error": "payload is ungrounded"}],
+    }
+    assert runner.final_external_disposition(run_output, passed=False) == (True, "bot_challenge: HTTP 403")
+
+
+def test_all_external_leaf_receipts_survive_failed_ungrounded_abstain_trace():
+    receipt = {"ok": False, "status": "external", "external": "bot_challenge: HTTP 403"}
+    run_output = {
+        "status": "abstained",
+        "result": None,
+        "receipts": [receipt],
+        "traces": [
+            {"action_type": "run_step", "status": "external", "receipt": receipt},
+            {"action_type": "abstain", "status": "failed", "error": "payload is ungrounded"},
+        ],
+    }
+    assert runner.final_external_disposition(run_output, passed=False) == (True, "bot_challenge: HTTP 403")
+
+
 @pytest.mark.parametrize(
     "run_output",
     [
@@ -1776,6 +1805,42 @@ def test_early_stop_gate_passes_once_and_run_continues(tmp_path: Path):
     assert all("early_stop" not in row for row in rows)
     assert summary["complete"] is True
     assert "status" not in summary
+    assert "early_stop_models" not in summary
+
+
+def test_externally_blocked_row_does_not_trip_early_stop_gate(tmp_path: Path):
+    def externally_blocked_then_correct(task_goal: str, *, compass_model: str, leaf_model: str,
+                                        commit_approved: bool = False, task: dict | None = None, **kwargs):
+        result = runner.fake_triage_result(task, compass_model, leaf_model)
+        if task["id"] != SMALL_ID:
+            return result
+        receipt = {"ok": False, "status": "external", "external": "bot_challenge: HTTP 403"}
+        result.status = "abstained"
+        result.result = None
+        result.receipts = [receipt]
+        result.traces = [
+            {"action_type": "run_step", "status": "external", "receipt": receipt},
+            {"action_type": "abstain", "status": "failed", "error": "abstain payload is ungrounded"},
+        ]
+        result.metadata.update({
+            "external": True,
+            "external_reason": "bot_challenge: HTTP 403",
+            "blocked_hosts": ["blocked.test"],
+        })
+        return result
+
+    extra = ["--early-stop-after-frac", "0.5", "--early-stop-min-pass-rate", "0.5"]
+    args = parse_args(tmp_path, f"{SMALL_ID},{MEDIUM_ID}", extra=extra)
+    summary = runner.run_evaluation(args, triage_fn=externally_blocked_then_correct)
+    rows = runner.load_existing_rows(tmp_path / "results.jsonl")
+    assert len(rows) == 2
+    by_id = {row["task_id"]: row for row in rows}
+    external_row = by_id[SMALL_ID]
+    assert external_row["external"] is True
+    assert external_row["external_reason"] == "bot_challenge: HTTP 403"
+    assert external_row["status"] == "abstained"
+    assert all("runner_status" not in row for row in rows)
+    assert summary["complete"] is True
     assert "early_stop_models" not in summary
 
 

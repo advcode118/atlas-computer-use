@@ -245,6 +245,7 @@ def _callable_action_card(host: str, signature: dict[str, Any]) -> dict[str, Any
         "name": signature.get("name") or "",
         "verified": bool(signature.get("verified")),
         "callable": bool(signature.get("callable")),
+        "when_to_use": signature.get("when_to_use") or "",
         "params": params,
         "example_params": example_params,
         "output": output,
@@ -286,6 +287,27 @@ def _install_callable_actions_projection(untrusted: dict[str, Any], reports: lis
     untrusted["callable_actions_total"] = total
     if total > len(cards):
         untrusted["callable_actions_truncated"] = True
+
+
+def _install_created_action_projection(untrusted: dict[str, Any], step_id: Any) -> None:
+    """Expose one newly verified action as the same compact card shape used by inventory."""
+    values = untrusted.get("values")
+    if not isinstance(values, dict) or not isinstance(step_id, str) or not step_id:
+        return
+    record = values.get(step_id)
+    if not isinstance(record, dict):
+        return
+    metadata = record.get("action")
+    if not isinstance(metadata, dict):
+        return
+    signature = metadata.get("signature")
+    if not isinstance(signature, dict):
+        return
+    if signature.get("verified") is not True or signature.get("callable") is not True:
+        return
+    card = _callable_action_card(str(signature.get("site_key") or ""), signature)
+    if card is not None:
+        untrusted["created_action"] = card
 
 
 def _response_too_large(payload: dict[str, Any], result_size: int) -> dict[str, Any]:
@@ -546,6 +568,8 @@ class CompassSessionManager:
         for key in ("receipts", "late_receipts", "discarded_receipts", "traces", "values"):
             if key in shaped:
                 untrusted[key] = shaped.pop(key)
+        if shaped.get("action_type") == "create_action":
+            _install_created_action_projection(untrusted, shaped.get("action_id"))
         action = shaped.get("action")
         if isinstance(action, dict):
             action = dict(action)
