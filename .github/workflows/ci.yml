@@ -64,7 +64,7 @@ jobs:
       - uses: actions/setup-node@v4
         with:
           node-version: "22"
-      - run: pip install -e '.[dev]' -r atlas/requirements-postgres.txt
+      - run: pip install -e '.[dev,mcp]' -r atlas/requirements-postgres.txt
       - run: python -m playwright install --with-deps chromium
       - run: ruff check .
       - run: pytest -q bench/test_harness.py tests
