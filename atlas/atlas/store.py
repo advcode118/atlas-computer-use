@@ -389,6 +389,12 @@ def template_diff(old: dict | None, new: dict) -> dict:
     return {"added": sorted(set(n) - set(o)), "removed": sorted(set(o) - set(n)), "changed": changed}
 
 
+def export_dir(site: str) -> Path:
+    base = EXPORT_PRIVATE if "#" in site else EXPORT  # signed-in maps hold personal data: never in maps/
+    safe_site = site.replace(":", "_") if os.name == "nt" else site
+    return base / safe_site
+
+
 @_retry(unique=True)
 def save(site: str, m: dict, parent: int | None, notes: list[str], cost: float, status="candidate") -> int:
     with tx() as c:
@@ -401,9 +407,9 @@ def save(site: str, m: dict, parent: int | None, notes: list[str], cost: float, 
                   (site, v, parent, status, now(), hashlib.sha256(body.encode()).hexdigest()[:12], body,
                    json.dumps(notes), json.dumps(diff), cost))
         _event(c, site, v, "saved", status)
-    out = EXPORT_PRIVATE if "#" in site else EXPORT  # signed-in maps hold personal data: never in maps/
-    out.joinpath(site).mkdir(parents=True, exist_ok=True)
-    out.joinpath(site, f"v{v}.json").write_text(json.dumps(m, indent=1), encoding="utf-8")
+    out = export_dir(site)
+    out.mkdir(parents=True, exist_ok=True)
+    (out / f"v{v}.json").write_text(json.dumps(m, indent=1), encoding="utf-8")
     return v
 
 
@@ -446,7 +452,7 @@ def save_look_candidate(site, prepare) -> int:
             c.execute("UPDATE versions SET sha=?, map_json=? WHERE site=? AND version=? AND status='candidate'",
                       (sha, body, site, v))
         _event(c, site, v, "look_discoveries", str(added))
-        out = (EXPORT_PRIVATE if "#" in site else EXPORT) / site
+        out = export_dir(site)
         out.mkdir(parents=True, exist_ok=True)
         temp = out / f"v{v}.json.tmp"
         temp.write_text(json.dumps(m, indent=1), encoding="utf-8")
