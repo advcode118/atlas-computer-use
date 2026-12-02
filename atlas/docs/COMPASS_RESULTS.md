@@ -45,6 +45,40 @@ A full 18-task confirmation on 3fef8a0 has not been run, for budget reasons.
 
 Gemini Neon/Hydrogen were not measured: the Antigravity quota was exhausted. Opus is the default planner.
 
+## Paid-API runs with failure diagnostics (`03cd883`, 2 Dec 2026)
+
+All runs below used **paid HTTP APIs only** (direct Anthropic Messages API with prompt caching and OpenAI Responses API; zero subscription CLI proxies), isolated stores seeded from the pinned baseline, and **0 Windows sleep events** (verified via Kernel-Power Event IDs 42/107).
+
+### Untouched locked held-out suite (`compass_heldout_v1`, 18 tasks — headline baseline)
+
+**Claim discipline.** `compass_heldout_v1` (18 tasks, locked SHA-256 `daacb08b...`, manifest `ef39c76e...`) was not inspected or tuned on prior to this run. All 18 tasks ran cold + warm (`--repeat 1`, 3 balanced 6-task shards) on frozen commit `03cd883` (`dirty: false`):
+
+| planner (paid API) | pass | passed | FA | ext | wall med / mean / p90 | model calls | total USD (planner / leaf) | plan hits | repaired passes |
+|---|---|---:|---:|---:|---:|---:|---:|---:|---:|
+| `anthropic:claude-opus-5-5` | cold | **5/18 (27.8%)** | 1 | 0 | `227.8 / 254.6 / 498.1 s` | 412 | `$8.15` (`$4.98 / $3.17`) | 0 (3 saved) | 1 (`L5`) |
+| `anthropic:claude-opus-5-5` | warm | **5/18 (27.8%)** | 2 | 0 | `125.7 / 162.1 / 435.8 s` | 343 | `$6.10` (`$3.47 / $2.64`) | 3 (`S4` 4.1 s, `S6` 34.4 s, `L5` 9.0 s) | 2 (`S2`, `L3`) |
+
+**Key held-out findings:**
+- Warm plan reuse delivered large speedups where plans were saved (`L5`: `433.9 s → 9.0 s`, `$1.525 → $0.028`, 48× faster / 54× cheaper; `S6`: `220.5 s → 34.4 s`; `S4`: `43.2 s → 4.1 s`).
+- `finish_repairs_used` fired 33 times across the 36 runs and rescued 3 passes (`L5` cold, `S2` and `L3` warm). The dominant remaining miss mode (6 tasks: `L4`, `M1`, `M4`, `S3`, `S5`, plus `M2`/`M3` dependency failures) was `ungrounded_literal` on derived branch/label fields where the planner re-emitted literal strings instead of computing the label with a `compute` action.
+
+### Full dev-18 rerun (`triager_eval_v1`, 18 tasks, development set)
+
+| planner (paid API) | pass | passed | FA | ext | wall med / mean / p90 | model calls | total USD (planner / leaf) | plan hits | repaired passes |
+|---|---|---:|---:|---:|---:|---:|---:|---:|---:|
+| `anthropic:claude-opus-5-5` | cold | **14/18 (77.8%)** | **0** | 0 | `101.4 / 196.5 / 538.6 s` | 392 | `$5.50` (`$2.77 / $2.74`) | 0 (8 saved) | 3 |
+| `anthropic:claude-opus-5-5` | warm | **15/18 (83.3%)** | **0** | 0 | **`32.3 / 73.7 / 201.5 s`** | 187 | `$2.55` (`$1.49 / $1.06`) | 6 (`S1` 2.4 s / `$0.000`, `M1` 7.4 s, `L5` 22.4 s) | 2 |
+
+### Paid-API model comparison (6-task `model_compare` dev slice, `03cd883`, cold / warm)
+
+| planner (paid API, `gpt-6.1-sol` leaves) | cold | warm | FA | cold med / mean / p90 | warm med / mean / p90 | planner USD (cold / warm) | total USD (12 runs) | repaired passes |
+|---|---:|---:|---:|---:|---:|---:|---:|---:|
+| **`anthropic:claude-sonnet-5-5`** | **6/6 (100%)** | **6/6 (100%)** | **0** | `204.2 / 339.7 / 829.8 s` | `106.0 / 185.8 / 589.5 s` | **`$0.58 / $0.39`** | **`$3.27`** | **4 cold + 3 warm** |
+| `openai:gpt-6.2-sol@medium` | 4/6 (67%) | 5/6 (83%) | **0** | `197.4 / 299.0 / 654.1 s` | `148.6 / 214.3 / 645.3 s` | `$1.26 / $0.94` | `$4.28` | 0 cold + 1 warm |
+| `anthropic:claude-opus-5-5` *(dev-18 slice)* | 4/6 (67%) | 4/6 (67%) | **0** | `222.0 / 323.7 / 825.6 s` | `53.8 / 107.9 / 444.0 s` | `$1.07 / $0.62` | `$3.66` | 0 cold + 1 warm |
+
+`claude-sonnet-5-5` over direct paid Anthropic API achieved **12/12 (100%) with 0 false accepts** at the lowest planner cost (`$0.97` across all 12 runs), with **7 of 12 passes** directly rescued by bounded `finish` repair (`diagnostics.py`).
+
 ## Known issues (open reviewer findings judged edge cases)
 
 Astra 6.2 reviewed 14 rounds and never approved. Each round's findings narrowed, but several fail-closed fixes caused

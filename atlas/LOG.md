@@ -611,3 +611,16 @@ Locked 18-task dev eval `atlas/eval/triager/` (sha-pinned grader). Best full run
 ## 1 Dec — Compass rename
 
 The triager is now called Compass; the rename is terminology-only and does not change behaviour.
+
+
+## 2 Dec — Compass diagnostics, paid Anthropic HTTP API, and first held-out baseline
+
+**BUILT (`atlas/compass-diagnostics`, `03cd883`):**
+- Added deterministic failure diagnostics and bounded recovery (`atlas/atlas/compass/diagnostics.py`, wired into `engine.py` and `models.py`): pre-normalization fail-closed read-only audit (`is_receipt_audit_clean_readonly`), bounded `finish` repair with canonical duplicate-finish stop and full-alias null-contradiction checks, grounded/verified-absence `abstain` checks, bounded read-only leaf retry (reserving step budget), and audited HTTP planner-timeout retry (never retrying unaudited post-launch CLI timeouts).
+- Added a ToS-compliant direct paid Anthropic HTTP API provider (`anthropic:claude-opus-5-5`, `anthropic:claude-sonnet-5-5`, `anthropic:claude-haiku-5-5`) with prompt caching, strict redirect/envelope/tool-free validation, and an OS-locked separate spend ledger (`ATLAS_ANTHROPIC_LEDGER`).
+- Hardened through two independent GPT-6.2 Astra review rounds; verified 1,121 offline Compass/provider tests green plus a live `S1` smoke check that caught `Page.goto`/`Locator.click` `script_actions` blocking read-only plan-save.
+
+**MEASURED (paid HTTP APIs only, `03cd883`, 0 Windows sleep events):**
+- Untouched locked `compass_heldout_v1` (18 tasks, `anthropic:claude-opus-5-5`): cold 5/18 (27.8%, 1 FA, median 227.8 s, `$8.15`), warm 5/18 (27.8%, 2 FA, median 125.7 s, `$6.10`, 3 plan hits including `L5` 433.9 s → 9.0 s).
+- `dev-18` (`anthropic:claude-opus-5-5`): cold 14/18 (77.8%, 0 FA, median 101.4 s, `$5.50`), warm 15/18 (83.3%, 0 FA, median 32.3 s, `$2.55`, 6 plan hits).
+- 6-task dev `--model-compare`: **`anthropic:claude-sonnet-5-5`** scored **6/6 cold and 6/6 warm (100%, 0 FA, `$0.97` planner spend, 7/12 passes rescued by finish repair)**, ahead of `openai:gpt-6.2-sol@medium` (4/6 cold, 5/6 warm, 0 FA, `$2.20` planner) and `anthropic:claude-opus-5-5` slice (4/6 cold, 4/6 warm, 0 FA, `$1.69` planner). Full details in `atlas/docs/COMPASS_RESULTS.md`.
