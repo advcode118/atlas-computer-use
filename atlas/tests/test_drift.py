@@ -117,9 +117,10 @@ class World:
         self._seed_n = getattr(self, "_seed_n", 0) + 1
         path = self.tmp / f"{self._seed_n}_{site.replace('.', '_')}.py"
         path.write_text("# --- end helpers ---\n" + (code or CODE) + "\n_OBS_JS = 'x'", encoding="utf-8")
+        sig = {**sg.answer_sig("£47.82"), "_start_url": f"https://{site}/"}
         key = store.save_shape(site, shape, "book", slots or {"title": "Sharp Objects"}, str(path),
-                               sg.answer_sig("£47.82"), task, fingerprint=fingerprint)
-        store.index_task(site, task, key, slots or {"title": "Sharp Objects"}, sg.answer_sig("£47.82"))
+                               sig, task, fingerprint=fingerprint)
+        store.index_task(site, task, key, slots or {"title": "Sharp Objects"}, sig)
         return key
 
     def task(self, text, site=None):
