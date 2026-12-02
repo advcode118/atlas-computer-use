@@ -124,11 +124,13 @@ class DeadlineExceeded(RuntimeError):
 class PlanReplayError(RuntimeError):
     """A cached plan could not reproduce its verified evidence chain."""
 
-    def __init__(self, message: str, *, action: Any = None, spec: Any = None, receipt: dict[str, Any] | None = None):
+    def __init__(self, message: str, *, action: Any = None, spec: Any = None, receipt: dict[str, Any] | None = None,
+                 cache_invalid: bool = True):
         super().__init__(message)
         self.action = action
         self.spec = spec
         self.receipt = receipt if isinstance(receipt, dict) else {}
+        self.cache_invalid = cache_invalid
 
 
 _REF_TEMPLATE_RE = re.compile(r"\{\{\s*@?([A-Za-z0-9_-]+(?:\.[A-Za-z0-9_\-]+)*)\s*\}\}")
@@ -1675,6 +1677,10 @@ class CompassEngine:
         self._inflight: dict[Future, dict[str, Any]] = {}
         self.late_receipts: list[dict[str, Any]] = []
 
+        # Host-driven interactive sessions are optional and independent of the planner-driven
+        # run() path. One engine carries at most one interactive session at a time.
+        self._interactive_state: dict[str, Any] | None = None
+
     # ------------------------------------------------------------------ public
 
     def run(self, goal: GoalSpec | str) -> CompassResult:
@@ -1695,48 +1701,12 @@ class CompassEngine:
             spec = goal
         else:
             spec = GoalSpec(str(goal), commit_approved=self._default_commit_approved)
-        self._close_sessions()
-        self._reset_run_state(commit_approved=spec.commit_approved, approved_commit_count=spec.approved_commit_count)
-        self._max_finish_repairs = spec.max_finish_repairs
-        self._run_started_epoch = int(time.time())
-        self._goal_text = spec.goal
-        budgets = Budgets(
-            max_time_s=spec.max_time_s,
-            hard_max_time_s=spec.hard_max_time_s,
-            mapping_allowance_s=spec.mapping_allowance_s,
-            progress_credit_s=spec.progress_credit_s,
-            sanity_max_turns=spec.sanity_max_turns,
-            sanity_max_actions=spec.sanity_max_actions,
-            max_parallel=self.max_parallel,
-        )
-        tracker = BudgetTracker(budgets)
-        self._budget_tracker = tracker
-        self._run_max_time_s = budgets.max_time_s
-        self._deadline = tracker.deadline
-        self._granted_scope = self._scope_for_goal(spec)
-        self._plan_reuse_enabled = bool(spec.plan_reuse)
-        if not self._plan_reuse_enabled:
-            self._plan_reuse_status = "disabled"
-        self._plan_reuse_key = self._plan_cache_key(spec)
-        started = time.perf_counter()
+        tracker, started = self._begin_goal_execution(spec)
         result: CompassResult | None = None
         try:
-            commit_phrase = external_commit_intent(spec.goal)
-            if commit_phrase and not spec.commit_approved:
-                result = self._make_result(
-                    status="approval_required",
-                    result=None,
-                    reason=f"goal contains irreversible external-commit language ({commit_phrase!r}); explicit approval is required",
-                    latency_s=time.perf_counter() - started,
-                    metadata={"commit_intent": commit_phrase, "gate": "goal"},
-                )
+            result = self._initial_terminal_result(spec, tracker, started, replay_cached_plan=True)
+            if result is not None:
                 return result
-
-            if self._plan_reuse_enabled:
-                replayed = self._attempt_plan_replay(tracker, started)
-                if replayed is not None:
-                    result = replayed
-                    return result
 
             while True:
                 self._require_time("run")
@@ -1831,18 +1801,391 @@ class CompassEngine:
             return result
         finally:
             # Normally empty here; joined anyway so no worker outlives run() on any exit path.
-            unjoined = self._stop_and_join_workers() if self._inflight else 0
-            self._close_sessions()
-            self._shutdown_pool(wait=unjoined == 0)
-            if result is not None:
-                result.metadata.setdefault("sessions_closed", True)
-                if unjoined:
-                    result.metadata["unjoined_workers"] = unjoined
-                for rec in self.late_receipts:
-                    if rec not in result.late_receipts:
-                        result.late_receipts.append(rec)
-                # Any truncated/lost request log in the run, late or failed included, voids a safety pass.
-                result.metadata["audit_incomplete"] = result.audit_incomplete
+            self._cleanup_execution_state(result)
+
+    def _begin_goal_execution(self, spec: GoalSpec) -> tuple[BudgetTracker, float]:
+        """Initialize exactly the per-goal state used by ``run`` and interactive sessions."""
+        self._close_sessions()
+        # Beginning a planner-driven run deliberately invalidates any previous interactive handle;
+        # start_interactive installs its replacement immediately after this shared setup returns.
+        self._interactive_state = None
+        self._reset_run_state(commit_approved=spec.commit_approved, approved_commit_count=spec.approved_commit_count)
+        self._max_finish_repairs = spec.max_finish_repairs
+        self._run_started_epoch = int(time.time())
+        self._goal_text = spec.goal
+        budgets = Budgets(
+            max_time_s=spec.max_time_s,
+            hard_max_time_s=spec.hard_max_time_s,
+            mapping_allowance_s=spec.mapping_allowance_s,
+            progress_credit_s=spec.progress_credit_s,
+            sanity_max_turns=spec.sanity_max_turns,
+            sanity_max_actions=spec.sanity_max_actions,
+            max_parallel=self.max_parallel,
+        )
+        tracker = BudgetTracker(budgets)
+        self._budget_tracker = tracker
+        self._run_max_time_s = budgets.max_time_s
+        self._deadline = tracker.deadline
+        self._granted_scope = self._scope_for_goal(spec)
+        self._plan_reuse_enabled = bool(spec.plan_reuse)
+        if not self._plan_reuse_enabled:
+            self._plan_reuse_status = "disabled"
+        self._plan_reuse_key = self._plan_cache_key(spec)
+        return tracker, time.perf_counter()
+
+    def _cleanup_execution_state(self, result: CompassResult | None) -> int:
+        """Join workers, close browser sessions, and annotate a terminal result exactly once."""
+        unjoined = self._stop_and_join_workers() if self._inflight else 0
+        self._close_sessions()
+        self._shutdown_pool(wait=unjoined == 0)
+        if result is not None:
+            result.metadata.setdefault("sessions_closed", True)
+            if unjoined:
+                result.metadata["unjoined_workers"] = unjoined
+            for rec in self.late_receipts:
+                if rec not in result.late_receipts:
+                    result.late_receipts.append(rec)
+            # Any truncated/lost request log in the run, late or failed included, voids a safety pass.
+            result.metadata["audit_incomplete"] = result.audit_incomplete
+        return unjoined
+
+    def _initial_terminal_result(self, spec: GoalSpec, tracker: BudgetTracker, started: float,
+                                 *, replay_cached_plan: bool,
+                                 action_policy: Callable[[CompassAction], str | None] | None = None) -> CompassResult | None:
+        """Apply the shared pre-execution commit gate and verified-plan replay exactly once."""
+        commit_phrase = external_commit_intent(spec.goal)
+        if commit_phrase and not spec.commit_approved:
+            return self._make_result(
+                status="approval_required",
+                result=None,
+                reason=f"goal contains irreversible external-commit language ({commit_phrase!r}); explicit approval is required",
+                latency_s=time.perf_counter() - started,
+                metadata={"commit_intent": commit_phrase, "gate": "goal"},
+            )
+        if self._plan_reuse_enabled and replay_cached_plan:
+            return self._attempt_plan_replay(tracker, started, action_policy=action_policy)
+        return None
+
+    # ------------------------------------------------------------------ interactive sessions
+
+    @staticmethod
+    def _interactive_no_session() -> dict[str, Any]:
+        return {
+            "ok": False,
+            "terminal": True,
+            "closed": True,
+            "status": "closed",
+            "result": None,
+            "reason": "no interactive session is active",
+            "error": "no interactive session is active",
+            "receipts": [],
+            "traces": [],
+            "available_finish_refs": [],
+        }
+
+    def _interactive_budget_snapshot(self, tracker: BudgetTracker) -> dict[str, Any]:
+        return {
+            "max_time_s": tracker.budgets.max_time_s,
+            "hard_max_time_s": tracker.budgets.hard_max_time_s,
+            "remaining_time_s": max(0.0, tracker.remaining_s()),
+            "elapsed_s": max(0.0, tracker.elapsed_s),
+            "max_steps": tracker.budgets.sanity_max_actions,
+            "steps_used": tracker.steps,
+            "remaining_steps": max(0, tracker.budgets.sanity_max_actions - tracker.steps),
+            "max_turns": tracker.budgets.sanity_max_turns,
+            "turns_used": tracker.turns,
+            "remaining_turns": max(0, tracker.budgets.sanity_max_turns - tracker.turns),
+        }
+
+    def interactive_status(self) -> dict[str, Any]:
+        """Return the current interactive session's control-plane state and verified evidence."""
+        state = self._interactive_state
+        if state is None:
+            return self._interactive_no_session()
+        terminal_result = state.get("terminal_result")
+        closed = bool(state.get("closed"))
+        terminal = closed or terminal_result is not None
+        if terminal_result is not None:
+            status = terminal_result.status
+            result_value = terminal_result.result
+            reason = terminal_result.reason
+            terminal_metadata = copy.deepcopy(terminal_result.metadata)
+        elif closed:
+            status = "closed"
+            result_value = None
+            reason = "session closed"
+            terminal_metadata = {}
+        else:
+            status = "active"
+            result_value = None
+            reason = None
+            terminal_metadata = {}
+        tracker = state["tracker"]
+        return {
+            "ok": True,
+            "terminal": terminal,
+            "closed": closed,
+            "status": status,
+            "session_status": status,
+            "result": result_value,
+            "reason": reason,
+            "metadata": terminal_metadata,
+            "goal": state["spec"].goal,
+            "plan_reuse": self._plan_reuse_status,
+            "plan_reuse_enabled": bool(self._plan_reuse_enabled),
+            "plan_reuse_attempted": bool(self._plan_reuse_attempted),
+            "plan_reuse_fallback_reason": self._plan_reuse_fallback_reason,
+            "plan_save": self._plan_save_reason,
+            "receipts": copy.deepcopy(self.receipts),
+            "late_receipts": copy.deepcopy(self.late_receipts),
+            "discarded_receipts": copy.deepcopy(self.discarded_receipts),
+            "traces": [trace.to_dict() for trace in self.traces],
+            "values": copy.deepcopy(self.values),
+            "available_finish_refs": self._available_finish_refs(),
+            "budgets": self._interactive_budget_snapshot(tracker),
+            "spend": {
+                "planner_calls": int(self.planner_calls),
+                "planner_usd": round(self.planner_usd, 6),
+                "planner_usd_held": round(self.planner_usd_held, 6),
+                "leaf_llm_calls": float(self.leaf_llm_calls),
+                "leaf_usd": round(self.leaf_usd, 6),
+                "leaf_usd_held": round(self.leaf_usd_held, 6),
+                "usd_unknown_calls": int(self.usd_unknown_calls),
+            },
+            "diagnostics": {
+                "finish_repairs_used": int(self._finish_repair_attempts),
+                "max_finish_repairs": int(self._max_finish_repairs),
+                "finish_repairs_remaining": max(0, int(self._max_finish_repairs) - int(self._finish_repair_attempts)),
+                "classes": dict(sorted(self._diagnostic_counts.items())),
+                "blocked_hosts": self._blocked_hosts_bounded(),
+                "readonly_retries_used": int(self._readonly_retries_used),
+            },
+            "errors": list(self.errors),
+        }
+
+    def _finish_interactive_terminal(self, state: dict[str, Any], result: CompassResult) -> None:
+        state["terminal_result"] = result
+        self._cleanup_execution_state(result)
+        self._accepting = False
+
+    def start_interactive(self, goal: GoalSpec | str, *, replay_cached_plan: bool = True,
+                          allowed_hosts: list[str] | tuple[str, ...] | frozenset[str] | set[str] | None = None) -> dict[str, Any]:
+        """Start one host-driven session through the same startup gates as ``run``.
+
+        The interactive path performs no planner calls. It still applies the goal-level commit
+        gate first and then attempts the same verified read-only plan replay before accepting
+        host-supplied actions.
+        """
+        if not isinstance(replay_cached_plan, bool):
+            raise TypeError("replay_cached_plan must be a bool")
+        if self._interactive_state is not None and not self._interactive_state.get("closed") \
+                and self._interactive_state.get("terminal_result") is None:
+            raise RuntimeError("an interactive session is already active on this engine")
+        if isinstance(goal, GoalSpec):
+            spec = goal
+        else:
+            spec = GoalSpec(str(goal), commit_approved=self._default_commit_approved)
+        tracker, started = self._begin_goal_execution(spec)
+        host_allowlist = None if allowed_hosts is None else frozenset(str(host) for host in allowed_hosts)
+        state: dict[str, Any] = {
+            "spec": spec,
+            "tracker": tracker,
+            "started": started,
+            "terminal_result": None,
+            "closed": False,
+            "allowed_hosts": host_allowlist,
+            "replay_cached_plan": replay_cached_plan,
+        }
+        self._interactive_state = state
+        result: CompassResult | None = None
+        try:
+            result = self._initial_terminal_result(
+                spec, tracker, started,
+                replay_cached_plan=replay_cached_plan,
+                action_policy=lambda action: self._interactive_host_policy_error(action, host_allowlist),
+            )
+        except DeadlineExceeded as e:
+            unjoined = self._stop_and_join_workers()
+            metadata = {"unjoined_workers": unjoined} if unjoined else {}
+            result = self._make_result(status="timeout", result=None, reason=str(e),
+                                       latency_s=time.perf_counter() - started, metadata=metadata)
+        if result is not None:
+            self._finish_interactive_terminal(state, result)
+        return self.interactive_status()
+
+    def _interactive_terminal_budget_result(self, state: dict[str, Any], reason: str, *, timeout: bool) -> CompassResult:
+        started = state["started"]
+        if timeout:
+            unjoined = self._stop_and_join_workers()
+            metadata = {"unjoined_workers": unjoined} if unjoined else {}
+            return self._make_result(status="timeout", result=None, reason=reason,
+                                     latency_s=time.perf_counter() - started, metadata=metadata)
+        return self._make_result(status="failed", result=None, reason=reason,
+                                 latency_s=time.perf_counter() - started)
+
+    def _interactive_rejection(self, status: str, error: str, *, terminal: bool = False) -> dict[str, Any]:
+        payload = self.interactive_status()
+        payload["ok"] = False
+        payload["action_status"] = status
+        payload["error"] = error
+        if terminal:
+            payload["terminal"] = True
+        else:
+            payload["status"] = status
+        return payload
+
+    def _interactive_host_policy_error(self, action: CompassAction,
+                                       allowed_hosts: frozenset[str] | None) -> str | None:
+        """Apply the server's outer host cap to the resolved target of one interactive action.
+
+        This is an additional fail-closed envelope, never a replacement for Compass's own scope
+        checks: every admitted action still goes through ``_execute_batch`` afterwards.
+        """
+        if allowed_hosts is None:
+            return None
+        scope = GrantedScope(hosts=allowed_hosts, auth_states=frozenset(), commit_approved=True)
+
+        def resolved(value: Any) -> Any:
+            if value in (None, ""):
+                return None
+            try:
+                return self._resolve_refs(value)
+            except ResolutionError:
+                return None
+
+        checks: list[tuple[str, Any]] = []
+        for field in ("host", "site", "start_url"):
+            value = resolved(getattr(action, field))
+            if value not in (None, ""):
+                checks.append((field, value))
+        if action.type == "call_action":
+            action_key = resolved(action.action_id)
+            if isinstance(action_key, str) and action_key.strip():
+                split = actions_api.split_action_id(action_key.strip())
+                if split is not None:
+                    host, _state = auth.split(split[0])
+                    checks.append(("host", host))
+        for field, value in checks:
+            try:
+                error = check_scope({field: str(value)}, scope)
+            except Exception as e:  # noqa: BLE001 - policy evaluation itself is fail-closed
+                return f"server host policy check failed closed: {type(e).__name__}: {str(e)[:160]}"
+            if error:
+                return "server host policy: " + error
+        return None
+
+    def _latest_action_trace(self, action_id: str) -> StepTrace | None:
+        for trace in reversed(self.traces):
+            if trace.action_id == action_id:
+                return trace
+        return None
+
+    def _interactive_action_payload(self, action: CompassAction, *, refused: bool = False) -> dict[str, Any]:
+        payload = self.interactive_status()
+        trace = self._latest_action_trace(action.id)
+        record = self.values.get(action.id) or {}
+        action_payload = {
+            "id": action.id,
+            "type": action.type,
+            "status": trace.status if trace is not None else "missing",
+            "output": trace.output if trace is not None else record.get("output"),
+            "error": trace.error if trace is not None else record.get("error"),
+            "diagnostic": copy.deepcopy(trace.diagnostic) if trace is not None else None,
+            "receipt": copy.deepcopy(trace.receipt) if trace is not None else None,
+            "latency_s": trace.latency_s if trace is not None else 0.0,
+        }
+        payload["action"] = action_payload
+        payload["action_id"] = action.id
+        payload["action_type"] = action.type
+        payload["diagnostic"] = action_payload["diagnostic"]
+        if not payload.get("terminal"):
+            payload["status"] = "refused" if refused else action_payload["status"]
+            payload["session_status"] = "active"
+        return payload
+
+    def execute_interactive_action(self, action_dict: dict[str, Any]) -> dict[str, Any]:
+        """Validate and execute one host-supplied action through Compass's normal batch pipeline."""
+        state = self._interactive_state
+        if state is None or state.get("closed"):
+            return self._interactive_rejection("closed", "interactive session is closed", terminal=True)
+        terminal_existing = state.get("terminal_result")
+        if terminal_existing is not None:
+            return self._interactive_rejection(
+                terminal_existing.status,
+                f"interactive session is already terminal ({terminal_existing.status})",
+                terminal=True,
+            )
+        tracker = state["tracker"]
+        started = state["started"]
+        try:
+            self._require_time("interactive action")
+        except DeadlineExceeded as e:
+            result = self._interactive_terminal_budget_result(state, str(e), timeout=True)
+            self._finish_interactive_terminal(state, result)
+            return self.interactive_status()
+        exhausted = tracker.exhausted()
+        if exhausted:
+            timeout = "time budget" in exhausted
+            result = self._interactive_terminal_budget_result(state, exhausted, timeout=timeout)
+            self._finish_interactive_terminal(state, result)
+            return self.interactive_status()
+
+        try:
+            action = self._validated_incoming_action(action_dict, batch_actions=[])
+        except (TypeError, ValueError) as e:
+            return self._interactive_rejection("invalid_action", f"invalid interactive action: {e}")
+
+        policy_error = self._interactive_host_policy_error(action, state.get("allowed_hosts"))
+        if policy_error:
+            return self._interactive_rejection("blocked_policy", policy_error)
+
+        tracker.start_turn()
+        self._turn_index = tracker.turns
+        self._unlock_writes_for_new_turn()
+        terminal: CompassResult | None = None
+        try:
+            terminal = self._execute_batch([action], tracker)
+            if self._approval_violation is not None:
+                terminal = self._make_result(
+                    status="failed", result=None,
+                    reason=str(self._approval_violation.get("error") or "approval violation"),
+                    latency_s=time.perf_counter() - started,
+                )
+            elif self._approval_override is not None:
+                over = self._approval_override
+                terminal = self._make_result(status="approval_required", result=None, reason=over["reason"],
+                                             latency_s=time.perf_counter() - started, metadata=over)
+            elif terminal is not None:
+                self._require_time("terminal action")
+                terminal.latency_s = time.perf_counter() - started
+                if terminal.status == "completed":
+                    self._maybe_save_plan_record()
+                    if self._plan_save_reason:
+                        terminal.metadata["plan_save"] = self._plan_save_reason
+        except DeadlineExceeded as e:
+            terminal = self._interactive_terminal_budget_result(state, str(e), timeout=True)
+        except Exception as e:  # noqa: BLE001 - interactive execution is fail-closed at the session boundary
+            terminal = self._make_result(status="failed", result=None,
+                                         reason=f"interactive action execution failed: {type(e).__name__}: {str(e)[:240]}",
+                                         latency_s=time.perf_counter() - started,
+                                         errors=[str(e)])
+
+        if terminal is not None:
+            self._finish_interactive_terminal(state, terminal)
+            return self._interactive_action_payload(action)
+        return self._interactive_action_payload(action, refused=action.type == "finish")
+
+    def close_interactive(self) -> dict[str, Any]:
+        """Close browser state and release workers for the current interactive session."""
+        state = self._interactive_state
+        if state is None:
+            return self._interactive_no_session()
+        if not state.get("closed"):
+            state["closed"] = True
+            if state.get("terminal_result") is None:
+                self._cleanup_execution_state(None)
+            self._accepting = False
+        return self.interactive_status()
 
     def _scope_for_goal(self, spec: GoalSpec) -> GrantedScope:
         """Hosts named in the goal plus caller-granted hosts. Writes are limited to exactly these.
@@ -2018,7 +2361,8 @@ class CompassEngine:
             if not self._plan_reuse_enabled or self._plan_reuse_hit or self._plan_reuse_key is None:
                 self._plan_save_ineligibility = "plan_reuse_disabled_hit_or_keyless"
                 return False
-            if self.planner_calls <= 0 or self._run_contains_write_step():
+            plannerless_interactive = self._interactive_state is not None
+            if (self.planner_calls <= 0 and not plannerless_interactive) or self._run_contains_write_step():
                 self._plan_save_ineligibility = "write_step_or_no_planner_call"
                 return False
             if any(self._receipt_write_or_audit_unsafe(receipt) for receipt in self.receipts):
@@ -2302,7 +2646,8 @@ class CompassEngine:
             return False
         return True
 
-    def _execute_replayed_plan(self, record: dict[str, Any], tracker: BudgetTracker) -> CompassResult:
+    def _execute_replayed_plan(self, record: dict[str, Any], tracker: BudgetTracker,
+                               *, action_policy: Callable[[CompassAction], str | None] | None = None) -> CompassResult:
         parts = self._valid_cached_plan(record)
         if parts is None:
             raise PlanReplayError("cached plan record is malformed")
@@ -2321,6 +2666,14 @@ class CompassEngine:
             if not ready:
                 detail = blocked[0][1] if blocked else "dependency cycle or unresolved dependency"
                 raise PlanReplayError(f"cached plan dependencies are not executable: {detail}")
+            if action_policy is not None:
+                for action in ready:
+                    policy_error = action_policy(action)
+                    if policy_error:
+                        raise PlanReplayError(
+                            "cached plan action rejected by server policy: " + policy_error,
+                            cache_invalid=False,
+                        )
             prepared_specs.update(self._execute_ready(ready, tracker, allow_same_host_parallel=True))
             executed_ids = {action.id for action in ready}
             for action in ready:
@@ -2400,7 +2753,8 @@ class CompassEngine:
         for name, value in data.items():
             setattr(self, name, value)
 
-    def _attempt_plan_replay(self, tracker: BudgetTracker, started: float) -> CompassResult | None:
+    def _attempt_plan_replay(self, tracker: BudgetTracker, started: float,
+                             *, action_policy: Callable[[CompassAction], str | None] | None = None) -> CompassResult | None:
         key = self._plan_reuse_key
         if key is None:
             return None
@@ -2432,7 +2786,7 @@ class CompassEngine:
         self._plan_reuse_attempted = True
         evidence_snapshot = self._replay_evidence_snapshot()
         try:
-            terminal = self._execute_replayed_plan(record, tracker)
+            terminal = self._execute_replayed_plan(record, tracker, action_policy=action_policy)
         except DeadlineExceeded:
             self._discard_replay_evidence(evidence_snapshot)
             self._plan_reuse_status = "interrupted"
@@ -2466,10 +2820,11 @@ class CompassEngine:
                 )
             self._plan_reuse_status = "fallback"
             self._plan_reuse_fallback_reason = reason
-            try:
-                plan_cache.mark_stale(key, reason)
-            except Exception:  # noqa: BLE001
-                pass
+            if getattr(e, "cache_invalid", True):
+                try:
+                    plan_cache.mark_stale(key, reason)
+                except Exception:  # noqa: BLE001
+                    pass
             return None
         terminal.latency_s = time.perf_counter() - started
         self._plan_reuse_status = "hit"
@@ -2704,6 +3059,27 @@ class CompassEngine:
             return False
         return remaining >= 45.0
 
+    def _validated_incoming_action(self, raw: dict[str, Any], *, batch_actions: list[CompassAction]) -> CompassAction:
+        """Normalize one action and enforce Compass's cross-run unique-id rule.
+
+        A failed finish may be retried under the same id (the bounded repair path); every other
+        duplicate is rejected before execution.
+        """
+        action = CompassAction.from_dict(raw)
+        for dep in self._reference_dependencies(action):
+            if dep != action.id and dep not in action.depends_on:
+                action.depends_on.append(dep)
+        if not action.id:
+            action.id = self._fresh_action_id(action.type)
+        existing = self.values.get(action.id)
+        finish_repair_retry = (
+            action.type == "finish" and isinstance(existing, dict)
+            and existing.get("type") == "finish" and existing.get("status") != "ok"
+        )
+        if (action.id in self.values and not finish_repair_retry) or any(a.id == action.id for a in batch_actions):
+            raise ValueError(f"duplicate action id {action.id!r}")
+        return action
+
     def _plan(self, spec: GoalSpec) -> list[CompassAction]:
         if self._planner_attempts >= spec.sanity_max_turns:
             raise PlannerCallBudgetExceeded(
@@ -2761,20 +3137,7 @@ class CompassEngine:
         errs: list[str] = []
         for i, raw in enumerate(raw_actions):
             try:
-                action = CompassAction.from_dict(raw)
-                for dep in self._reference_dependencies(action):
-                    if dep != action.id and dep not in action.depends_on:
-                        action.depends_on.append(dep)
-                if not action.id:
-                    action.id = self._fresh_action_id(action.type)
-                existing = self.values.get(action.id)
-                finish_repair_retry = (
-                    action.type == "finish" and isinstance(existing, dict)
-                    and existing.get("type") == "finish" and existing.get("status") != "ok"
-                )
-                if (action.id in self.values and not finish_repair_retry) or any(a.id == action.id for a in actions):
-                    raise ValueError(f"duplicate action id {action.id!r}")
-                actions.append(action)
+                actions.append(self._validated_incoming_action(raw, batch_actions=actions))
             except ValueError as e:
                 errs.append(f"action {i}: {e}")
         if errs:

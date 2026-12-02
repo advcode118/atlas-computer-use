@@ -48,6 +48,11 @@ def main(argv=None):
     a = sub.add_parser("spend")
     from .compass.cli import add_parser as add_compass_parser
     add_compass_parser(sub)
+    from .compass.mcp_session import add_policy_arguments
+    add_policy_arguments(sub.add_parser(
+        "compass-mcp",
+        help="run the hardened Compass interactive-session MCP server on stdio",
+    ))
     args = ap.parse_args(argv)
     from . import llm, lookup, store
     if args.cmd == "map":
@@ -111,3 +116,11 @@ def main(argv=None):
     elif args.cmd == "compass":
         from .compass.cli import run as run_compass
         raise SystemExit(run_compass(args))
+    elif args.cmd == "compass-mcp":
+        from .compass.mcp_server import policy_from_args, run_stdio_server
+        try:
+            policy = policy_from_args(args)
+        except (TypeError, ValueError) as e:
+            print(f"atlas compass-mcp: error: {e}", file=sys.stderr)
+            raise SystemExit(2) from e
+        raise SystemExit(run_stdio_server(policy))
