@@ -1,6 +1,10 @@
 """Offline tests for the hardened Compass MCP session manager and MCP tool surface."""
 
 import json
+import os
+import queue
+import subprocess
+import sys
 import threading
 import time
 from pathlib import Path
@@ -11,6 +15,7 @@ import pytest
 from atlas import store
 from atlas.compass import CompassEngine
 from atlas.compass.mcp_server import create_mcp_server
+from atlas.compass import plan_cache
 from atlas.compass.mcp_session import CompassMCPPolicy, CompassSessionManager
 from atlas.compass.site_registry import SiteReport
 from atlas.contract import ExecutionReceipt, infer_output_type
@@ -102,6 +107,16 @@ def finish(manager, session_id, result, sources=("read",), action_id="finish", d
 
 
 def cache_files(root):
+    cache_dir = Path(root) / "compass-plan-cache"
+    return sorted(cache_dir.rglob("*.json")) if cache_dir.exists() else []
+
+
+def interactive_cache_files(root):
+    cache_dir = Path(root) / "compass-plan-cache" / "interactive_mcp"
+    return sorted(cache_dir.glob("*.json")) if cache_dir.exists() else []
+
+
+def autonomous_cache_files(root):
     cache_dir = Path(root) / "compass-plan-cache"
     return sorted(cache_dir.glob("*.json")) if cache_dir.exists() else []
 
@@ -439,3 +454,317 @@ def test_mcp_server_registers_all_tools_and_calls_end_to_end(isolated_store):
         assert closed.structured_content["status"] == "completed"
 
     anyio.run(exercise)
+
+# ------------------------------ Astra R1 regression coverage ------------------------------
+
+
+def test_operator_allowlist_requires_exact_host_port_and_explicit_wildcard(isolated_store):
+    state, factory = make_harness()
+    exact = manager_for(factory, CompassMCPPolicy(allowed_hosts=("example.com:8443",), allow_commit_approval=True))
+    assert exact.start_session(goal="read example.com data")["error_code"] == "policy_violation"
+    assert exact.start_session(goal="read www.example.com:8443 data")["error_code"] == "policy_violation"
+    assert start(exact, "read http://example.com:8443 data")["status"] == "active"
+
+    wildcard = manager_for(factory, CompassMCPPolicy(allowed_hosts=("*.example.com",), allow_commit_approval=True))
+    assert start(wildcard, "read api.example.com data")["status"] == "active"
+    assert wildcard.start_session(goal="read example.com data")["error_code"] == "policy_violation"
+    assert wildcard.start_session(goal="read otherexample.com data")["error_code"] == "policy_violation"
+
+
+def test_operator_policy_discards_redirected_off_scope_receipt(isolated_store):
+    def redirected(spec, model, **kwargs):
+        rec = receipt(spec, {"price": 5}, evidence={
+            "requests": [{"method": "GET", "url": spec.start_url}],
+            "visited_urls": ["http://evil.example/"],
+            "redirect_chain": ["http://one.test/", "http://evil.example/"],
+        })
+        rec.final_url = "http://evil.example/"
+        return rec
+
+    state, factory = make_harness(solve_hook=redirected)
+    manager = manager_for(factory, CompassMCPPolicy(allowed_hosts=("one.test",), allow_commit_approval=True))
+    sid = start(manager, "read one.test price")["session_id"]
+    response = run_step(manager, sid)
+    assert response["status"] == "failed"
+    assert response["untrusted_observation"]["action_output"] is None
+    discarded = response["untrusted_data"]["discarded_receipts"]
+    assert discarded and "outside the operator allowed host scope" in discarded[-1]["discard_reason"]
+    assert "@read.output" not in (response.get("available_finish_refs") or [])
+
+
+def test_private_catalog_denial_is_precheck_uniform_and_nondisclosing(isolated_store):
+    state, factory = make_harness()
+    manager = manager_for(factory, CompassMCPPolicy(allowed_hosts=("one.test",), allow_commit_approval=True))
+    sid = start(manager, "read one.test price")["session_id"]
+    secret_action_id = "evil.test#member:private-action"
+    called = manager.execute_action(sid, {
+        "type": "call_action", "id": "call", "action_id": secret_action_id,
+        "params": {"secret_param": "value"},
+    })
+    assert called["status"] in {"blocked_policy", "failed"}
+    assert called["error"] == "private action catalog access denied by host/auth policy"
+    encoded = json.dumps(called)
+    assert "private-action" not in encoded and "secret_param" not in encoded
+    inspected = manager.execute_action(sid, {"type": "inspect_site", "id": "i", "host": "evil.test", "auth_state": "member"})
+    assert inspected["status"] == "blocked_policy"
+    assert inspected["error"] == "private action catalog access denied by host/auth policy"
+
+
+def test_interactive_plans_are_physically_namespaced_from_autonomous_cache(isolated_store):
+    state, factory = make_harness()
+    manager = manager_for(factory)
+    sid = start(manager)["session_id"]
+    assert run_step(manager, sid)["status"] == "ok"
+    assert finish(manager, sid, {"answer": "@read.output.price"})["plan_save"] == "saved"
+    interactive = interactive_cache_files(isolated_store)
+    assert len(interactive) == 1
+    assert autonomous_cache_files(isolated_store) == []
+    record = json.loads(interactive[0].read_text())
+    assert record["trust_domain"] == plan_cache.INTERACTIVE_MCP_TRUST_DOMAIN
+    assert plan_cache.load(record["key"], trust_domain=plan_cache.AUTONOMOUS_TRUST_DOMAIN) is None
+    assert plan_cache.load(record["key"], trust_domain=plan_cache.INTERACTIVE_MCP_TRUST_DOMAIN) is not None
+
+
+def test_physical_ensure_map_disqualifies_interactive_plan_save(isolated_store):
+    state, factory = make_harness()
+    manager = manager_for(factory)
+    sid = start(manager)["session_id"]
+    mapped = manager.execute_action(sid, {
+        "type": "ensure_map", "id": "map", "host": "one.test", "start_url": "http://one.test/",
+    })
+    assert mapped["status"] == "ok"
+    assert state["registry"].ensured
+    assert run_step(manager, sid)["status"] == "ok"
+    done = finish(manager, sid, {"answer": "@read.output.price"})
+    assert done["status"] == "completed"
+    assert done["plan_save"] == "ineligible:unaudited_physical_map"
+
+
+def test_verified_result_is_exact_and_oversize_result_is_explicit_error(isolated_store):
+    items = [{"i": i, "name": "item-%02d" % i} for i in range(33)]
+    state, factory = make_harness(output=items)
+    manager = manager_for(factory)
+    sid = start(manager)["session_id"]
+    assert run_step(manager, sid)["status"] == "ok"
+    done = finish(manager, sid, {"answer": "@read.output"})
+    assert done["status"] == "completed"
+    assert done["result"] == {"answer": items}
+    assert len(done["result"]["answer"]) == 33
+
+    large = "x" * (70 * 1024)
+    state, factory = make_harness(output=large)
+    manager = manager_for(factory)
+    sid = start(manager)["session_id"]
+    assert run_step(manager, sid)["status"] == "ok"
+    too_large = finish(manager, sid, {"answer": "@read.output"})
+    assert too_large["status"] == "response_too_large"
+    assert too_large["error_code"] == "result_exceeds_response_limit"
+    assert too_large["result"] is None
+    assert too_large["untrusted_data"]["verified_result_size_bytes"] > 64 * 1024
+
+
+def test_input_admission_caps_and_terminal_start_skips_inventory_refresh(isolated_store):
+    state, factory = make_harness()
+    manager = manager_for(factory)
+    assert manager.start_session(goal="x" * (8 * 1024 + 1))["error_code"] == "invalid_request"
+    assert manager.start_session(goal="read one.test", metadata={"blob": "x" * (9 * 1024)})["error_code"] == "invalid_request"
+    many_hosts = " ".join(f"h{i}.example.com" for i in range(17))
+    assert manager.start_session(goal="read " + many_hosts)["error_code"] == "invalid_request"
+
+    sid = start(manager)["session_id"]
+    assert run_step(manager, sid)["status"] == "ok"
+    assert finish(manager, sid, {"answer": "@read.output.price"})["status"] == "completed"
+    inspections_before = len(state["registry"].inspected)
+    warm = start(manager)
+    assert warm["status"] == "completed"
+    assert len(state["registry"].inspected) == inspections_before
+    action_error = manager.execute_action(sid, {"type": "run_step", "id": "big", "task": "x" * (33 * 1024)})
+    assert action_error["error_code"] in {"invalid_request", "session_closed"}
+
+
+def test_secret_query_params_keys_and_page_excerpts_are_redacted(isolated_store):
+    output = {
+        "url": "http://one.test/?token=abc123&ok=1&api_key=shhh",
+        "nested": {"session": "abc123"},
+        "page_excerpt": "raw page text that must not be returned",
+    }
+    state, factory = make_harness(output=output)
+    manager = manager_for(factory)
+    sid = start(manager)["session_id"]
+    assert run_step(manager, sid)["status"] == "ok"
+    encoded = json.dumps(manager.session_status(sid), ensure_ascii=False)
+    assert "abc123" not in encoded and "shhh" not in encoded
+    assert "token=[redacted]" in encoded and "api_key=[redacted]" in encoded
+    assert "raw page text" not in encoded
+
+
+def test_control_plane_separates_untrusted_page_data(isolated_store):
+    state, factory = make_harness(output={"price": 5})
+    manager = manager_for(factory)
+    sid = start(manager)["session_id"]
+    assert run_step(manager, sid)["status"] == "ok"
+    done = finish(manager, sid, {"answer": "@read.output.price"})
+    assert done["trusted"]["trust_domain"] == "server_control_plane"
+    for key in ("session_id", "status", "terminal", "error_code", "plan_reuse", "plan_save", "budgets", "hint", "available_finish_refs"):
+        assert key in done["trusted"]
+    assert done["untrusted_data"]["data_trust"] == "untrusted_page_derived"
+    assert done["untrusted_data"]["verified_result"] == {"answer": 5}
+    assert done["result_trust"] == "untrusted_page_derived"
+    assert "receipts" in done["untrusted_data"]
+
+
+def test_interactive_repeated_failure_and_no_progress_are_shared_with_run(isolated_store):
+    def failing(spec, model, **kwargs):
+        return receipt(spec, status="failed", verified=False)
+
+    state, factory = make_harness(solve_hook=failing)
+    manager = manager_for(factory)
+    sid = start(manager)["session_id"]
+    for index in range(2):
+        response = manager.execute_action(sid, {
+            "type": "run_step", "id": f"read{index}", "task": "read price", "site": "one.test",
+            "start_url": "http://one.test/",
+        })
+        assert response["status"] in {"failed", "skipped"}
+    calls_before = len(state["calls"])
+    third = manager.execute_action(sid, {
+        "type": "run_step", "id": "read2", "task": "read price", "site": "one.test",
+        "start_url": "http://one.test/",
+    })
+    assert third["terminal"] is True
+    assert third["status"] in {"failed", "abstained"}
+    assert "no progress" in (third.get("reason") or "")
+    assert len(state["calls"]) == calls_before
+
+
+def test_close_all_sets_shutdown_admission_gate(isolated_store):
+    state, factory = make_harness()
+    manager = manager_for(factory)
+    assert start(manager)["status"] == "active"
+    manager.close_all()
+    rejected = manager.start_session(goal="read one.test price")
+    assert rejected["error_code"] == "manager_shutting_down"
+
+
+def test_diagnostic_payloads_have_consistent_low_level_keys(isolated_store):
+    state, factory = make_harness()
+    manager = manager_for(factory)
+    sid = start(manager)["session_id"]
+    assert run_step(manager, sid)["status"] == "ok"
+    bad = finish(manager, sid, {"answer": "copied literal"})
+    diagnostic = bad["diagnostic"]
+    for key in ("failure_class", "hint", "recoverable", "auto_retry_readonly", "fast_fail_external", "untrusted_observation"):
+        assert key in diagnostic
+    assert diagnostic["failure_class"] == "finish_wiring"
+
+
+def test_stdio_subprocess_json_rpc_framing_and_commit_gate(isolated_store):
+    env = dict(os.environ)
+    atlas_root = str(Path(__file__).resolve().parents[1])
+    env["PYTHONPATH"] = atlas_root + os.pathsep + env.get("PYTHONPATH", "")
+    frames = [
+        {"jsonrpc": "2.0", "id": 1, "method": "initialize", "params": {
+            "protocolVersion": "2025-03-26", "capabilities": {},
+            "clientInfo": {"name": "pytest", "version": "0"},
+        }},
+        {"jsonrpc": "2.0", "method": "notifications/initialized", "params": {}},
+        {"jsonrpc": "2.0", "id": 2, "method": "tools/list", "params": {}},
+        {"jsonrpc": "2.0", "id": 3, "method": "tools/call", "params": {
+            "name": "compass_start_session",
+            "arguments": {"goal": "purchase the item on one.test", "commit_approved": True},
+        }},
+    ]
+    proc = subprocess.Popen(
+        [sys.executable, "-m", "atlas.compass.mcp_server"],
+        stdin=subprocess.PIPE, stdout=subprocess.PIPE, stderr=subprocess.PIPE, env=env,
+    )
+    lines: queue.Queue[bytes] = queue.Queue()
+
+    def reader():
+        for line in proc.stdout:
+            lines.put(line)
+
+    threading.Thread(target=reader, daemon=True).start()
+    responses = []
+    try:
+        for frame in frames:
+            proc.stdin.write(json.dumps(frame, separators=(",", ":")).encode() + bytes([10]))
+            proc.stdin.flush()
+            if "id" in frame:
+                line = lines.get(timeout=10)
+                assert line.startswith(b"{"), line[:200]
+                message = json.loads(line)
+                assert message.get("jsonrpc") == "2.0"
+                responses.append(message)
+    finally:
+        proc.stdin.close()
+        proc.wait(timeout=10)
+        stderr = proc.stderr.read()
+    assert proc.returncode in (0, 2), stderr.decode(errors="replace")[-500:]
+    by_id = {message.get("id"): message for message in responses if "id" in message}
+    assert len(by_id[2]["result"]["tools"]) == 11
+    content = by_id[3]["result"]["structuredContent"]
+    assert content["status"] == "approval_required"
+    assert content["error_code"] == "approval_required"
+
+
+def test_budget_skipped_replay_leaf_does_not_invalidate_shared_plan(isolated_store):
+    state, factory = make_harness()
+    manager = manager_for(factory)
+    sid = start(manager)["session_id"]
+    for action_id, task in (("r1", "read first price"), ("r2", "read second price")):
+        response = manager.execute_action(sid, {
+            "type": "run_step", "id": action_id, "task": task, "site": "one.test",
+            "start_url": "http://one.test/" + action_id,
+        })
+        assert response["status"] == "ok"
+    done = manager.execute_action(sid, {
+        "type": "finish", "id": "finish",
+        "result": {"a": "@r1.output.price", "b": "@r2.output.price"},
+        "sources": ["r1", "r2"], "depends_on": ["r1", "r2"],
+    })
+    assert done["plan_save"] == "saved"
+    cached = interactive_cache_files(isolated_store)
+    assert len(cached) == 1
+
+    warm = manager.start_session(goal="read one.test price", max_steps=1)
+    assert warm["status"] == "active"
+    assert warm["plan_reuse"] == "fallback"
+    assert "not verified/ok" in (warm.get("plan_reuse_fallback_reason") or "")
+    assert json.loads(cached[0].read_text())["status"] == "active"
+
+
+def test_replay_rollback_restores_action_state_but_reserves_lifetime_action_ids(isolated_store):
+    engine = CompassEngine(solve_step=lambda spec, model, **kw: receipt(spec, {"x": 1}), registry=FakeRegistry())
+    snapshot = engine._replay_evidence_snapshot()
+    engine._forced_action_shapes["replay"] = ("shape", {})
+    engine._call_action_resolved_params["replay"] = {"x": 1}
+    engine._used_action_ids.add("replay")
+    engine._discard_replay_evidence(snapshot)
+    assert "replay" not in engine._forced_action_shapes
+    assert "replay" not in engine._call_action_resolved_params
+    assert "replay" in engine._used_action_ids
+
+
+def test_ttl_prune_skips_busy_session_without_waiting_and_cleanup_deadline_is_single(isolated_store):
+    state, factory = make_harness()
+    manager = manager_for(factory, CompassMCPPolicy(session_ttl_s=0.01, allow_commit_approval=True))
+    sid = start(manager)["session_id"]
+    sess = manager._sessions[sid]
+    sess.last_used = manager._now() - 10.0
+    acquired = sess.lock.acquire(blocking=False)
+    assert acquired
+    started = time.perf_counter()
+    try:
+        manager._prune()
+    finally:
+        sess.lock.release()
+    assert time.perf_counter() - started < 0.5
+    assert sid in manager._sessions
+
+    engine = CompassEngine(solve_step=lambda spec, model, **kw: receipt(spec, {"x": 1}), registry=FakeRegistry())
+    engine._stop_and_join_workers()
+    first_deadline = engine._cleanup_deadline
+    time.sleep(0.01)
+    engine._stop_and_join_workers()
+    assert engine._cleanup_deadline == first_deadline

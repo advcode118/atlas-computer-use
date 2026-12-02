@@ -17,11 +17,16 @@ import weakref
 from dataclasses import dataclass
 from typing import Any, Callable
 
-from .engine import CompassEngine, _parse_leaf_model, canonical_auth_state, canonical_site, goal_hosts
+from .engine import (CompassEngine, _parse_leaf_model, canonical_auth_state, canonical_operator_host_pattern,
+                     canonical_site, goal_hosts, operator_host_allowed)
 from .models import GoalSpec
 from .safety import GrantedScope, check_scope
 
 MAX_PAYLOAD_BYTES = 64 * 1024
+MAX_GOAL_CHARS = 8 * 1024
+MAX_METADATA_BYTES = 8 * 1024
+MAX_TOOL_INPUT_BYTES = 32 * 1024
+MAX_GOAL_HOSTS = 16
 _SECRET_KEY_RE = re.compile(
     r"(?:api[\s_-]?key|access[\s_-]?key|secret|password|passwd|authorization|token|"
     r"bearer|cookie|credential|private[\s_-]?key|session[\s_-]?key)",
@@ -87,7 +92,7 @@ class CompassMCPPolicy:
                 raise TypeError("allowed_hosts must be a tuple of host strings or None")
             hosts = []
             for host in self.allowed_hosts:
-                canonical = canonical_site(str(host))
+                canonical = canonical_operator_host_pattern(str(host))
                 if canonical not in hosts:
                     hosts.append(canonical)
             object.__setattr__(self, "allowed_hosts", tuple(hosts))
@@ -117,10 +122,50 @@ class CompassMCPPolicy:
         }
 
 
-def _json_safe(value: Any, *, key: str = "", depth: int = 0) -> Any:
-    """Return bounded JSON-compatible data with secret-shaped keys/values redacted."""
-    if key and _SECRET_KEY_RE.search(key):
+_PAGE_EXCERPT_KEY_RE = re.compile(
+    r"^(?:page(?:_text)?_excerpt|final_text|full_text|raw_html|html|body_text|page_text)$", re.I)
+_SENSITIVE_QUERY_NAMES = {
+    "token", "key", "apikey", "secret", "password", "passwd", "auth", "signature", "sig",
+    "session", "accesstoken", "authorization", "cookie", "credential", "sessionid",
+}
+_QUERY_PAIR_RE = re.compile(r"([?&])([A-Za-z0-9_.\-]+)=([^&#\s]*)")
+
+
+def _sensitive_name(name: Any) -> bool:
+    normalized = re.sub(r"[^a-z0-9]", "", str(name).casefold())
+    return normalized in _SENSITIVE_QUERY_NAMES or any(
+        normalized.endswith(suffix)
+        for suffix in ("token", "apikey", "secret", "password", "passwd", "signature", "sessionid")
+    )
+
+
+def _scrub_url_query_params(text: str) -> str:
+    def repl(match: re.Match) -> str:
+        prefix, name, value = match.group(1), match.group(2), match.group(3)
+        if not _sensitive_name(name) or value in ("", "[redacted]"):
+            return match.group(0)
+        return prefix + name + "=[redacted]"
+    return _QUERY_PAIR_RE.sub(repl, text)
+
+
+def _safe_mapping_key(key: Any) -> str:
+    text = str(key)
+    if _SECRET_VALUE_RE.search(text):
+        return "[redacted_key]"
+    return _scrub_url_query_params(text)[:256]
+
+
+def _json_safe(value: Any, *, key: str = "", depth: int = 0, exact: bool = False) -> Any:
+    exact = exact or key in {"result", "verified_result"}
+    """Return JSON-compatible data with secrets redacted.
+
+    Exact mode is reserved for a verified terminal result: it never clips strings, truncates
+    lists, or elides dictionary entries. Bounded mode clips before response construction copies.
+    """
+    if key and key != "session_id" and (_SECRET_KEY_RE.search(key) or _sensitive_name(key)):
         return "[redacted]"
+    if key and _PAGE_EXCERPT_KEY_RE.match(key):
+        return "[page excerpt omitted]"
     if value is None or isinstance(value, bool) or isinstance(value, int):
         return value
     if isinstance(value, float):
@@ -128,70 +173,106 @@ def _json_safe(value: Any, *, key: str = "", depth: int = 0) -> Any:
     if isinstance(value, str):
         if _SECRET_VALUE_RE.search(value):
             return "[redacted]"
-        return value if len(value) <= 1200 else value[:1200] + f"…<{len(value) - 1200} chars>"
-    if depth >= 8:
+        value = _scrub_url_query_params(value)
+        return value if exact or len(value) <= 1200 else value[:1200] + f"…<{len(value) - 1200} chars>"
+    if depth >= (64 if exact else 8):
         return "…"
     if isinstance(value, dict):
         out: dict[str, Any] = {}
-        keys = list(value.keys())[:40]
+        keys = list(value.keys()) if exact else list(value.keys())[:40]
         for child_key in keys:
-            text_key = str(child_key)
-            out[text_key] = _json_safe(value[child_key], key=text_key, depth=depth + 1)
-        if len(value) > len(keys):
+            text_key = _safe_mapping_key(child_key)
+            out[text_key] = _json_safe(value[child_key], key=text_key, depth=depth + 1, exact=exact)
+        if not exact and len(value) > len(keys):
             out["…"] = f"{len(value) - len(keys)} more keys"
         return out
     if isinstance(value, (list, tuple)):
-        out = [_json_safe(item, depth=depth + 1) for item in list(value)[:32]]
-        if len(value) > 32:
+        items = list(value) if exact else list(value)[:32]
+        out = [_json_safe(item, depth=depth + 1, exact=exact) for item in items]
+        if not exact and len(value) > 32:
             out.append(f"…<{len(value) - 32} more items>")
         return out
     if isinstance(value, (set, frozenset)):
-        return _json_safe(sorted(value, key=repr), depth=depth + 1)
+        return _json_safe(sorted(value, key=repr), depth=depth + 1, exact=exact)
     try:
         json.dumps(value)
         return value
     except (TypeError, ValueError):
-        return repr(value)[:1200]
+        fallback = repr(value)
+        return fallback if exact else fallback[:1200]
+
+
+def _payload_bytes(payload: Any) -> int:
+    return len(json.dumps(payload, ensure_ascii=False, separators=(",", ":"), default=repr).encode("utf-8"))
+
+
+def _response_too_large(payload: dict[str, Any], result_size: int) -> dict[str, Any]:
+    return {
+        "ok": False,
+        "terminal": bool(payload.get("terminal", True)),
+        "closed": bool(payload.get("closed")),
+        "status": "response_too_large",
+        "session_status": "response_too_large",
+        "session_id": payload.get("session_id"),
+        "error": "verified result exceeds the MCP response byte limit; answer withheld rather than truncated",
+        "error_code": "result_exceeds_response_limit",
+        "result": None,
+        "result_trust": "untrusted_page_derived",
+        "payload_truncated": False,
+        "untrusted_data": {
+            "data_trust": "untrusted_page_derived",
+            "verified_result": None,
+            "verified_result_size_bytes": int(result_size),
+            "result_withheld": True,
+        },
+    }
 
 
 def _bounded_payload(payload: dict[str, Any]) -> dict[str, Any]:
     safe = _json_safe(payload)
-    text = json.dumps(safe, ensure_ascii=False, separators=(",", ":"), default=repr)
-    if len(text.encode("utf-8")) <= MAX_PAYLOAD_BYTES:
+    if _payload_bytes(safe) <= MAX_PAYLOAD_BYTES:
         return safe
     reduced = dict(safe)
-    untrusted = dict(reduced.get("untrusted_observation") or {})
+    untrusted = dict(reduced.get("untrusted_data") or reduced.get("untrusted_observation") or {})
+    if isinstance(reduced.get("untrusted_observation"), dict):
+        reduced["untrusted_observation"] = {"alias": "untrusted_data"}
     for key in ("traces", "values", "receipts", "late_receipts", "discarded_receipts"):
         value = untrusted.get(key)
         if isinstance(value, list):
             untrusted[key] = {"omitted_for_size": True, "count": len(value)}
         elif value is not None:
             untrusted[key] = {"omitted_for_size": True}
-    reduced["untrusted_observation"] = untrusted
+    reduced["untrusted_data"] = untrusted
     reduced["payload_truncated"] = True
-    text = json.dumps(reduced, ensure_ascii=False, separators=(",", ":"), default=repr)
-    if len(text.encode("utf-8")) <= MAX_PAYLOAD_BYTES:
+    if untrusted.get("verified_result") is not None and reduced.get("result") is not None:
+        # Drop only the duplicate compatibility projection; the exact verified answer stays canonical.
+        reduced["result"] = None
+        reduced["result_compatibility_omitted_for_size"] = True
+    if _payload_bytes(reduced) <= MAX_PAYLOAD_BYTES:
         return reduced
-    # Last-resort deterministic bound: keep control-plane fields and counts only.
+    result_value = untrusted.get("verified_result")
+    if result_value is not None:
+        return _response_too_large(reduced, _payload_bytes(result_value))
     return {
         "ok": bool(reduced.get("ok")),
         "terminal": bool(reduced.get("terminal")),
         "status": str(reduced.get("status") or "unknown"),
         "session_id": reduced.get("session_id"),
         "error": reduced.get("error"),
+        "error_code": reduced.get("error_code"),
         "payload_truncated": True,
-        "untrusted_observation": {"omitted_for_size": True},
+        "untrusted_data": {"data_trust": "untrusted_page_derived", "omitted_for_size": True},
     }
 
 
 def _host_within(host: str, allowed: tuple[str, ...]) -> bool:
+    """Exact operator-host matching; deliberately independent of Compass's same-site matcher."""
     try:
         canonical = canonical_site(host)
     except (TypeError, ValueError):
         return False
-    scope = GrantedScope(hosts=frozenset(allowed), auth_states=frozenset(), commit_approved=True)
     try:
-        return check_scope({"host": canonical}, scope) is None
+        return operator_host_allowed(canonical, allowed)
     except Exception:
         return False
 
@@ -207,6 +288,7 @@ class _ManagedSession:
         self.lock = threading.Lock()
         self.terminal = False
         self.closed = False
+        self.closing = False
 
 
 class CompassSessionManager:
@@ -224,6 +306,7 @@ class CompassSessionManager:
         self._now = now or time.monotonic
         self._lock = threading.RLock()
         self._sessions: dict[str, _ManagedSession] = {}
+        self._shutting_down = False
         self._sweep_stop = threading.Event()
         sweep_interval = min(60.0, max(0.05, self.policy.session_ttl_s / 4.0))
         self._sweeper = threading.Thread(
@@ -241,8 +324,7 @@ class CompassSessionManager:
             if manager is None:
                 return
             try:
-                with manager._lock:
-                    manager._prune_locked()
+                manager._prune()
             except Exception:  # noqa: BLE001 - a sweeper failure must never kill the MCP process
                 continue
 
@@ -255,38 +337,69 @@ class CompassSessionManager:
             "error": message,
             "error_code": code,
             "result": None,
-            "untrusted_observation": {},
+            "result_trust": "untrusted_page_derived",
+            "untrusted_data": {"data_trust": "untrusted_page_derived", "raw_error": message},
+            "untrusted_observation": {"data_trust": "untrusted_page_derived", "raw_error": message},
         }
         payload.update(extra)
         return _bounded_payload(payload)
 
-    def _prune_locked(self, *, for_capacity: bool = False) -> None:
+    def _collect_prune_candidates_locked(self, *, for_capacity: bool = False) -> list[_ManagedSession]:
+        """Select eviction candidates without ever waiting on a session lock under the manager lock."""
         now = self._now()
-        expired = [sid for sid, sess in self._sessions.items() if now - sess.last_used >= self.policy.session_ttl_s]
-        for sid in expired:
-            sess = self._sessions.get(sid)
-            if sess is None:
-                continue
-            with sess.lock:
-                # A concurrent action may have been in progress when the candidate was selected;
-                # its completion is activity and refreshes the idle deadline before eviction.
-                if self._now() - sess.last_used < self.policy.session_ttl_s:
-                    continue
-                sess.closed = True
-                sess.engine.close_interactive()
-                if self._sessions.get(sid) is sess:
-                    self._sessions.pop(sid, None)
+        candidates: list[_ManagedSession] = []
+
+        def try_select(sess: _ManagedSession) -> bool:
+            if sess.closing:
+                return False
+            if not sess.lock.acquire(blocking=False):
+                return False
+            try:
+                if sess.closing:
+                    return False
+                sess.closing = True
+                candidates.append(sess)
+                return True
+            finally:
+                sess.lock.release()
+
+        for sess in list(self._sessions.values()):
+            if now - sess.last_used >= self.policy.session_ttl_s:
+                try_select(sess)
         if for_capacity and len(self._sessions) >= self.policy.max_sessions:
-            terminal = [sid for sid, sess in self._sessions.items() if sess.terminal or sess.closed]
-            terminal.sort(key=lambda sid: self._sessions[sid].last_used)
-            for sid in terminal:
-                if len(self._sessions) < self.policy.max_sessions:
+            terminal = [sess for sess in self._sessions.values() if sess.terminal or sess.closed]
+            terminal.sort(key=lambda sess: sess.last_used)
+            for sess in terminal:
+                if len(self._sessions) - len(candidates) < self.policy.max_sessions:
                     break
-                sess = self._sessions.pop(sid, None)
-                if sess is not None:
-                    with sess.lock:
-                        sess.closed = True
+                try_select(sess)
+        return candidates
+
+    def _close_pruned_sessions(self, candidates: list[_ManagedSession]) -> None:
+        """Close selected sessions outside the manager lock, retaining capacity accounting while cleanup runs."""
+        for sess in candidates:
+            try:
+                with sess.lock:
+                    if not sess.closed:
                         sess.engine.close_interactive()
+                    sess.closed = True
+                    sess.terminal = True
+                    sess.closing = False
+            except Exception:  # noqa: BLE001 - eviction must fail closed and never kill the manager
+                with sess.lock:
+                    sess.closed = True
+                    sess.terminal = True
+                    sess.closing = False
+            finally:
+                with self._lock:
+                    if self._sessions.get(sess.session_id) is sess:
+                        self._sessions.pop(sess.session_id, None)
+
+    def _prune(self, *, for_capacity: bool = False) -> None:
+        with self._lock:
+            candidates = self._collect_prune_candidates_locked(for_capacity=for_capacity)
+        if candidates:
+            self._close_pruned_sessions(candidates)
 
     def _get(self, session_id: Any) -> _ManagedSession | None:
         if not isinstance(session_id, str) or not session_id:
@@ -313,9 +426,40 @@ class CompassSessionManager:
         return True
 
     @staticmethod
+    def _diagnostic_payload(value: Any) -> Any:
+        if not isinstance(value, dict):
+            return value
+        details = value.get("details") if isinstance(value.get("details"), dict) else {}
+        untrusted = value.get("untrusted_observation") or details.get("untrusted_observation") or details.get("raw_error") or ""
+        failure_class = value.get("failure_class") or value.get("class") or "unknown"
+        return {
+            "class": failure_class,
+            "failure_class": failure_class,
+            "hint": value.get("hint") or value.get("repair_hint") or "",
+            "recoverable": bool(value.get("recoverable")),
+            "auto_retry_readonly": bool(value.get("auto_retry_readonly")),
+            "fast_fail_external": bool(value.get("fast_fail_external")),
+            "untrusted_observation": untrusted,
+            "summary": value.get("summary") or "",
+            "details": details,
+        }
+
+    @classmethod
+    def _normalize_diagnostic_tree(cls, payload: dict[str, Any]) -> None:
+        if isinstance(payload.get("diagnostic"), dict):
+            payload["diagnostic"] = cls._diagnostic_payload(payload["diagnostic"])
+        action = payload.get("action")
+        if isinstance(action, dict) and isinstance(action.get("diagnostic"), dict):
+            action["diagnostic"] = cls._diagnostic_payload(action["diagnostic"])
+        for trace in payload.get("traces") or []:
+            if isinstance(trace, dict) and isinstance(trace.get("diagnostic"), dict):
+                trace["diagnostic"] = cls._diagnostic_payload(trace["diagnostic"])
+
+    @staticmethod
     def _shape_payload(payload: dict[str, Any], sess: _ManagedSession, *, extra: dict[str, Any] | None = None) -> dict[str, Any]:
         shaped = dict(payload)
-        untrusted: dict[str, Any] = {}
+        CompassSessionManager._normalize_diagnostic_tree(shaped)
+        untrusted: dict[str, Any] = {"data_trust": "untrusted_page_derived"}
         for key in ("receipts", "late_receipts", "discarded_receipts", "traces", "values"):
             if key in shaped:
                 untrusted[key] = shaped.pop(key)
@@ -325,16 +469,55 @@ class CompassSessionManager:
             untrusted["action_output"] = action.pop("output", None)
             untrusted["action_receipt"] = action.pop("receipt", None)
             shaped["action"] = action
+        if extra:
+            extra = dict(extra)
+            if "site_inventory" in extra:
+                untrusted["site_inventory"] = extra.pop("site_inventory")
+            shaped.update(extra)
+        if shaped.get("error") in (None, "") and isinstance(shaped.get("action"), dict):
+            action_error = shaped["action"].get("error")
+            if isinstance(action_error, str) and (
+                "private action catalog access denied by host/auth policy" in action_error
+                or action_error.startswith("server host policy:")
+            ):
+                shaped["error"] = action_error
+        if shaped.get("errors") is not None:
+            untrusted["raw_error"] = shaped.pop("errors")
+        elif shaped.get("error"):
+            untrusted["raw_error"] = shaped.get("error")
+        result = shaped.get("result")
+        if shaped.get("status") == "completed" and shaped.get("terminal"):
+            untrusted["verified_result"] = result
+        else:
+            untrusted["result"] = result
+        shaped["result_trust"] = "untrusted_page_derived"
+        shaped["untrusted_data"] = untrusted
+        # Backward-compatible alias for the original MCP spelling; both are explicitly untrusted.
         shaped["untrusted_observation"] = untrusted
         shaped["session_id"] = sess.session_id
+        error_code = shaped.get("error_code") or (None if shaped.get("ok", not shaped.get("error")) else shaped.get("status"))
+        if error_code is None and shaped.get("terminal") and shaped.get("status") not in {"completed", "not_found"}:
+            error_code = shaped.get("status")
+        shaped["error_code"] = error_code
+        hint = shaped.get("hint")
+        if not hint and error_code:
+            hint = "Correct the request or narrow the session scope; do not retry an unchanged denied action."
+        shaped.setdefault("hint", hint)
         shaped["trusted"] = {
-            "policy": sess.policy_snapshot,
+            "trust_domain": "server_control_plane",
+            "session_id": sess.session_id,
+            "status": shaped.get("status"),
+            "terminal": bool(shaped.get("terminal")),
+            "error_code": error_code,
+            "plan_reuse": shaped.get("plan_reuse"),
+            "plan_save": shaped.get("plan_save"),
             "budgets": shaped.get("budgets"),
-            "diagnostics": shaped.get("diagnostics"),
+            "hint": shaped.get("hint"),
             "available_finish_refs": shaped.get("available_finish_refs") or [],
+            "policy": sess.policy_snapshot,
+            "spend": shaped.get("spend"),
+            "diagnostics": shaped.get("diagnostics"),
         }
-        if extra:
-            shaped.update(extra)
         shaped.setdefault("ok", not bool(shaped.get("error")))
         return _bounded_payload(shaped)
 
@@ -400,6 +583,18 @@ class CompassSessionManager:
             if not isinstance(goal, str) or not goal.strip():
                 raise ValueError("goal must be a non-empty string")
             goal = goal.strip()
+            if len(goal) > MAX_GOAL_CHARS:
+                raise ValueError(f"goal exceeds {MAX_GOAL_CHARS} characters")
+            if len(goal_hosts(goal)) > MAX_GOAL_HOSTS:
+                raise ValueError(f"goal names more than {MAX_GOAL_HOSTS} hosts")
+            admission_payload = {
+                "goal": goal, "metadata": metadata, "max_steps": max_steps, "max_time_s": max_time_s,
+                "granted_hosts": granted_hosts, "granted_auth_states": granted_auth_states,
+            }
+            if _payload_bytes(admission_payload) > MAX_TOOL_INPUT_BYTES:
+                raise ValueError(f"tool input exceeds {MAX_TOOL_INPUT_BYTES} bytes")
+            if metadata is not None and _payload_bytes(metadata) > MAX_METADATA_BYTES:
+                raise ValueError(f"metadata exceeds {MAX_METADATA_BYTES} bytes")
             commit_requested = _bool(commit_approved, "commit_approved")
             plan_requested = _bool(plan_reuse, "plan_reuse")
             replay_requested = _bool(replay_cached_plan, "replay_cached_plan")
@@ -415,6 +610,9 @@ class CompassSessionManager:
         except (TypeError, ValueError) as e:
             return self._error("invalid_request", str(e))
 
+        with self._lock:
+            if self._shutting_down:
+                return self._error("manager_shutting_down", "session manager is shutting down")
         effective_hosts, dropped_hosts, host_error = self._normalize_hosts(granted_hosts)
         if host_error:
             return self._error("policy_violation", host_error)
@@ -457,9 +655,15 @@ class CompassSessionManager:
         except Exception as e:  # noqa: BLE001 - construction is local but may validate dependencies
             return self._error("server_error", f"could not construct Compass engine: {type(e).__name__}: {str(e)[:200]}")
 
+        self._prune(for_capacity=True)
         with self._lock:
-            self._prune_locked(for_capacity=True)
-            if len(self._sessions) >= self.policy.max_sessions:
+            if self._shutting_down or len(self._sessions) >= self.policy.max_sessions:
+                try:
+                    engine.close_interactive()
+                except Exception:  # noqa: BLE001 - admission failure must not leak or mask shutdown
+                    pass
+                if self._shutting_down:
+                    return self._error("manager_shutting_down", "session manager is shutting down")
                 return self._error("session_limit", f"maximum interactive sessions reached ({self.policy.max_sessions})")
             session_id = secrets.token_urlsafe(18)
             while session_id in self._sessions:
@@ -499,7 +703,7 @@ class CompassSessionManager:
             return self._error("start_failed", f"interactive session start failed: {type(e).__name__}: {str(e)[:200]}")
 
         inventory: dict[str, Any] = {}
-        for host in sorted(goal_hosts(goal)):
+        for host in ([] if payload.get("terminal") else sorted(goal_hosts(goal))):
             try:
                 inventory[host] = engine.registry.inspect_site(host, refresh=True).to_dict()
             except Exception as e:  # noqa: BLE001 - inventory is diagnostic, never execution evidence
@@ -507,6 +711,10 @@ class CompassSessionManager:
         return self._shape_payload(payload, sess, extra={"site_inventory": inventory})
 
     def execute_action(self, session_id: Any, action: dict[str, Any]) -> dict[str, Any]:
+        if not isinstance(action, dict):
+            return self._error("invalid_request", "action must be a JSON object")
+        if _payload_bytes(action) > MAX_TOOL_INPUT_BYTES:
+            return self._error("invalid_request", f"action input exceeds {MAX_TOOL_INPUT_BYTES} bytes")
         sess = self._get(session_id)
         if sess is None:
             return self._error("invalid_session", "unknown or expired session_id")
@@ -573,13 +781,14 @@ class CompassSessionManager:
         return self._shape_payload(payload, sess)
 
     def session_count(self) -> int:
+        self._prune()
         with self._lock:
-            self._prune_locked()
             return len(self._sessions)
 
     def close_all(self) -> None:
         self._sweep_stop.set()
         with self._lock:
+            self._shutting_down = True
             sessions = list(self._sessions.values())
             self._sessions.clear()
         for sess in sessions:

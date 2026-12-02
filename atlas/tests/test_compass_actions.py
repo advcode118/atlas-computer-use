@@ -220,7 +220,7 @@ class FakeRegistry:
 
     def ensure_map(self, host, start_url=None, stale=False):
         self.calls.append(host)
-        return {"site": host, "version": 1}, {"mapped": True, "cost": 0.0, "error": None, "external": None}
+        return {"site": host, "version": 1}, {"mapped": True, "cached": True, "cost": 0.0, "error": None, "external": None}
 
 
 def test_create_action_maps_writes_returns_signature_and_later_call_works(isolated_store, tmp_path):

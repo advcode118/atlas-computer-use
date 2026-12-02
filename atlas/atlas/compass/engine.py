@@ -501,6 +501,60 @@ def canonical_site(value: Any) -> str:
     return parsed_host if parsed_port is None else f"{parsed_host}:{parsed_port}"
 
 
+def canonical_operator_host_pattern(value: Any) -> str:
+    """Canonicalize one operator allowlist entry without Compass's site-equivalence rules.
+
+    MCP operator policy is deliberately stricter than Atlas's internal same-site matcher: hosts
+    match byte-for-byte after canonicalization, ports remain significant, ``www.`` is never
+    stripped, and subdomains are in scope only for an explicit ``*.example.com`` wildcard.
+    """
+    if not isinstance(value, str) or not value.strip():
+        raise ValueError("operator host allowlist entries must be non-empty strings")
+    text = value.strip()
+    if text.startswith("*."):
+        suffix = text[2:]
+        if "://" in suffix or "/" in suffix or auth.SEP in suffix or "@" in suffix:
+            raise ValueError(f"wildcard host {value!r} must be a bare *.<host>[:port] authority")
+        return "*." + canonical_site(suffix)
+    return canonical_site(text)
+
+
+def _split_canonical_host_port(value: str) -> tuple[str, str | None]:
+    host, sep, port = value.rpartition(":")
+    if sep and host and port.isdigit():
+        return host, port
+    return value, None
+
+
+def operator_host_allowed(value: Any, allowed_hosts: tuple[str, ...] | frozenset[str] | set[str] | list[str] | None) -> bool:
+    """Whether *value* is inside the exact MCP operator host envelope.
+
+    ``None`` means no operator envelope. Otherwise an exact canonical ``host[:port]`` entry matches
+    only itself; an explicit ``*.example.com[:port]`` entry matches descendant subdomains on the
+    same canonical port, never the apex unless the apex is also listed separately.
+    """
+    if allowed_hosts is None:
+        return True
+    try:
+        target = canonical_site(str(value))
+    except (TypeError, ValueError):
+        return False
+    target_host, target_port = _split_canonical_host_port(target)
+    for raw_pattern in allowed_hosts:
+        try:
+            pattern = canonical_operator_host_pattern(str(raw_pattern))
+        except (TypeError, ValueError):
+            continue
+        if pattern.startswith("*."):
+            suffix = pattern[2:]
+            suffix_host, suffix_port = _split_canonical_host_port(suffix)
+            if target_port == suffix_port and target_host.endswith("." + suffix_host):
+                return True
+        elif target == pattern:
+            return True
+    return False
+
+
 def canonical_auth_state(value: Any) -> str | None:
     """A planner-selected sign-in state name, or None for signed out. Never a site-key fragment."""
     if value is None:
@@ -1670,6 +1724,10 @@ class CompassEngine:
         self._readonly_retried_action_ids: set[str] = set()
         self._planner_retries_used = 0
         self._blocked_hosts: set[str] = set()
+        self._used_action_ids: set[str] = set()
+        self._unaudited_physical_map = False
+        self._cleanup_deadline: float | None = None
+        self._plan_trust_domain = plan_cache.AUTONOMOUS_TRUST_DOMAIN
         # Every blocking worker call (leaf, reread, mapping) is tracked until its result is consumed,
         # so a deadline can join it and record what it did instead of abandoning a live thread.
         self._accepting = True
@@ -1803,13 +1861,14 @@ class CompassEngine:
             # Normally empty here; joined anyway so no worker outlives run() on any exit path.
             self._cleanup_execution_state(result)
 
-    def _begin_goal_execution(self, spec: GoalSpec) -> tuple[BudgetTracker, float]:
+    def _begin_goal_execution(self, spec: GoalSpec, *, trust_domain: str = plan_cache.AUTONOMOUS_TRUST_DOMAIN) -> tuple[BudgetTracker, float]:
         """Initialize exactly the per-goal state used by ``run`` and interactive sessions."""
         self._close_sessions()
         # Beginning a planner-driven run deliberately invalidates any previous interactive handle;
         # start_interactive installs its replacement immediately after this shared setup returns.
         self._interactive_state = None
         self._reset_run_state(commit_approved=spec.commit_approved, approved_commit_count=spec.approved_commit_count)
+        self._plan_trust_domain = trust_domain
         self._max_finish_repairs = spec.max_finish_repairs
         self._run_started_epoch = int(time.time())
         self._goal_text = spec.goal
@@ -1909,7 +1968,7 @@ class CompassEngine:
             status = terminal_result.status
             result_value = terminal_result.result
             reason = terminal_result.reason
-            terminal_metadata = copy.deepcopy(terminal_result.metadata)
+            terminal_metadata = copy.deepcopy(dict(list(terminal_result.metadata.items())[:48]))
         elif closed:
             status = "closed"
             result_value = None
@@ -1936,11 +1995,11 @@ class CompassEngine:
             "plan_reuse_attempted": bool(self._plan_reuse_attempted),
             "plan_reuse_fallback_reason": self._plan_reuse_fallback_reason,
             "plan_save": self._plan_save_reason,
-            "receipts": copy.deepcopy(self.receipts),
-            "late_receipts": copy.deepcopy(self.late_receipts),
-            "discarded_receipts": copy.deepcopy(self.discarded_receipts),
-            "traces": [trace.to_dict() for trace in self.traces],
-            "values": copy.deepcopy(self.values),
+            "receipts": copy.deepcopy(list(self.receipts[-32:])),
+            "late_receipts": copy.deepcopy(list(self.late_receipts[-16:])),
+            "discarded_receipts": copy.deepcopy(list(self.discarded_receipts[-16:])),
+            "traces": [trace.to_dict() for trace in self.traces[-64:]],
+            "values": copy.deepcopy(dict(list(self.values.items())[-64:])),
             "available_finish_refs": self._available_finish_refs(),
             "budgets": self._interactive_budget_snapshot(tracker),
             "spend": {
@@ -1960,7 +2019,7 @@ class CompassEngine:
                 "blocked_hosts": self._blocked_hosts_bounded(),
                 "readonly_retries_used": int(self._readonly_retries_used),
             },
-            "errors": list(self.errors),
+            "errors": list(self.errors[-16:]),
         }
 
     def _finish_interactive_terminal(self, state: dict[str, Any], result: CompassResult) -> None:
@@ -1985,8 +2044,8 @@ class CompassEngine:
             spec = goal
         else:
             spec = GoalSpec(str(goal), commit_approved=self._default_commit_approved)
-        tracker, started = self._begin_goal_execution(spec)
-        host_allowlist = None if allowed_hosts is None else frozenset(str(host) for host in allowed_hosts)
+        tracker, started = self._begin_goal_execution(spec, trust_domain=plan_cache.INTERACTIVE_MCP_TRUST_DOMAIN)
+        host_allowlist = None if allowed_hosts is None else tuple(canonical_operator_host_pattern(str(host)) for host in allowed_hosts)
         state: dict[str, Any] = {
             "spec": spec,
             "tracker": tracker,
@@ -2034,16 +2093,44 @@ class CompassEngine:
             payload["status"] = status
         return payload
 
-    def _interactive_host_policy_error(self, action: CompassAction,
-                                       allowed_hosts: frozenset[str] | None) -> str | None:
-        """Apply the server's outer host cap to the resolved target of one interactive action.
+    def _active_operator_hosts(self) -> tuple[str, ...] | None:
+        state = self._interactive_state
+        if not isinstance(state, dict):
+            return None
+        hosts = state.get("allowed_hosts")
+        return None if hosts is None else tuple(hosts)
 
-        This is an additional fail-closed envelope, never a replacement for Compass's own scope
-        checks: every admitted action still goes through ``_execute_batch`` afterwards.
-        """
+    @staticmethod
+    def _operator_check_values(values: list[tuple[str, Any]], allowed_hosts: tuple[str, ...] | frozenset[str] | None) -> str | None:
         if allowed_hosts is None:
             return None
-        scope = GrantedScope(hosts=allowed_hosts, auth_states=frozenset(), commit_approved=True)
+        for field, value in values:
+            if value in (None, ""):
+                continue
+            try:
+                canonical = canonical_site(str(value))
+            except (TypeError, ValueError) as e:
+                return f"server host policy: invalid {field} host/URL ({e})"
+            if not operator_host_allowed(canonical, allowed_hosts):
+                return f"server host policy: {field} host {canonical!r} is outside the operator allowed host scope"
+        return None
+
+    def _operator_payload_error(self, payload: dict[str, Any]) -> str | None:
+        hosts = self._active_operator_hosts()
+        return self._operator_check_values([(field, payload.get(field)) for field in ("host", "site", "start_url")], hosts)
+
+    def _private_catalog_access_error(self, host: str, auth_state: str | None) -> str | None:
+        """Uniform pre-catalog authorization denial; never leaks action ids or parameter names."""
+        payload = {"host": host, "site": host, "auth_state": auth_state, "effect_class": "read_only"}
+        if self._operator_payload_error(payload) or self._check_action_scope(payload):
+            return "private action catalog access denied by host/auth policy"
+        return None
+
+    def _interactive_host_policy_error(self, action: CompassAction,
+                                       allowed_hosts: tuple[str, ...] | frozenset[str] | None) -> str | None:
+        """Apply the server's exact outer host cap to the resolved target of one interactive action."""
+        if allowed_hosts is None:
+            return None
 
         def resolved(value: Any) -> Any:
             if value in (None, ""):
@@ -2065,14 +2152,31 @@ class CompassEngine:
                 if split is not None:
                     host, _state = auth.split(split[0])
                     checks.append(("host", host))
-        for field, value in checks:
-            try:
-                error = check_scope({field: str(value)}, scope)
-            except Exception as e:  # noqa: BLE001 - policy evaluation itself is fail-closed
-                return f"server host policy check failed closed: {type(e).__name__}: {str(e)[:160]}"
-            if error:
-                return "server host policy: " + error
-        return None
+        try:
+            return self._operator_check_values(checks, allowed_hosts)
+        except Exception as e:  # noqa: BLE001 - policy evaluation itself is fail-closed
+            return f"server host policy check failed closed: {type(e).__name__}: {str(e)[:160]}"
+
+    def _receipt_operator_host_violation(self, public: dict[str, Any]) -> str | None:
+        """Fail closed when observed navigation or redirects crossed the exact MCP host envelope."""
+        hosts = self._active_operator_hosts()
+        if hosts is None:
+            return None
+        entries: list[tuple[str, Any]] = []
+        evidence = public.get("evidence") if isinstance(public.get("evidence"), dict) else {}
+        entries.append(("final_url", public.get("final_url")))
+        for url in list(public.get("visited_urls") or []) + list(evidence.get("visited_urls") or []):
+            entries.append(("visited_urls", url))
+        for url in list(public.get("redirect_chain") or []) + list(evidence.get("redirect_chain") or []):
+            entries.append(("redirect_chain", url))
+        return self._operator_check_values(entries, hosts)
+
+    def _discard_operator_crossing_receipt(self, public: dict[str, Any], violation: str) -> None:
+        discarded = copy.deepcopy(public)
+        discarded["not_evidence"] = True
+        discarded["evidence_status"] = "discarded_not_evidence"
+        discarded["discard_reason"] = violation
+        self.discarded_receipts.append(discarded)
 
     def _latest_action_trace(self, action_id: str) -> StepTrace | None:
         for trace in reversed(self.traces):
@@ -2136,6 +2240,10 @@ class CompassEngine:
             return self._interactive_rejection("invalid_action", f"invalid interactive action: {e}")
 
         policy_error = self._interactive_host_policy_error(action, state.get("allowed_hosts"))
+        if policy_error and action.type in {"call_action", "inspect_site"}:
+            # Catalog-facing authorization is deliberately uniform: host detail is allowed in the
+            # generic action path, but catalog denial must not confirm anything about private entries.
+            policy_error = "private action catalog access denied by host/auth policy"
         if policy_error:
             return self._interactive_rejection("blocked_policy", policy_error)
 
@@ -2143,6 +2251,13 @@ class CompassEngine:
         self._turn_index = tracker.turns
         self._unlock_writes_for_new_turn()
         terminal: CompassResult | None = None
+        repeated = self._repeated_failed_action([action])
+        if repeated is not None:
+            self._record_simple_trace(repeated, "skipped", error="identical action already failed twice; stopping for no progress")
+            terminal = self._no_progress_result(started, state["spec"], repeated=repeated)
+            self._finish_interactive_terminal(state, terminal)
+            return self._interactive_action_payload(action)
+        progress_before = self._progress_total()
         try:
             terminal = self._execute_batch([action], tracker)
             if self._approval_violation is not None:
@@ -2162,6 +2277,8 @@ class CompassEngine:
                     self._maybe_save_plan_record()
                     if self._plan_save_reason:
                         terminal.metadata["plan_save"] = self._plan_save_reason
+            elif self._note_turn_no_progress(progress_before, state["spec"].no_progress_turns):
+                terminal = self._no_progress_result(started, state["spec"])
         except DeadlineExceeded as e:
             terminal = self._interactive_terminal_budget_result(state, str(e), timeout=True)
         except Exception as e:  # noqa: BLE001 - interactive execution is fail-closed at the session boundary
@@ -2365,6 +2482,14 @@ class CompassEngine:
             if (self.planner_calls <= 0 and not plannerless_interactive) or self._run_contains_write_step():
                 self._plan_save_ineligibility = "write_step_or_no_planner_call"
                 return False
+            uncalled_create = any(
+                trace.action_type == "create_action"
+                and not ((self.values.get(trace.action_id) or {}).get("action") or {}).get("action_id")
+                for trace in self.traces
+            )
+            if self._unaudited_physical_map and not uncalled_create:
+                self._plan_save_ineligibility = "unaudited_physical_map"
+                return False
             if any(self._receipt_write_or_audit_unsafe(receipt) for receipt in self.receipts):
                 self._plan_save_ineligibility = "receipt_write_or_audit_unsafe"
                 return False
@@ -2553,6 +2678,7 @@ class CompassEngine:
                 finish=finish_payload,
                 map_versions=map_versions,
                 planner_calls=self.planner_calls,
+                trust_domain=self._plan_trust_domain,
             )
             return True
         except Exception:  # noqa: BLE001 - reuse persistence must never affect the completed run
@@ -2656,6 +2782,11 @@ class CompassEngine:
         for action in actions:
             if action.type in LEAF_ACTION_TYPES and (action.task_kind == "mutate" or action.effect_class != "read_only"):
                 raise PlanReplayError("cached plan contains a write step")
+        replay_ids = [action.id for action in actions] + [finish.id]
+        collisions = [ident for ident in replay_ids if ident in self._used_action_ids]
+        if collisions:
+            raise PlanReplayError("cached plan action id collides with this session lifetime", cache_invalid=False)
+        self._used_action_ids.update(replay_ids)
         self._planner_batch_work_ids = {action.id for action in actions}
         self._planner_batch_has_terminal = True
         missing_output = object()
@@ -2681,6 +2812,11 @@ class CompassEngine:
                 if action.type not in LEAF_ACTION_TYPES:
                     continue
                 trace = next((t for t in reversed(self.traces) if t.action_id == action.id), None)
+                trace_error = str((trace.error if trace is not None else "") or "")
+                budget_skipped = "step budget exhausted before execution" in trace_error or "time budget exhausted" in trace_error
+                if budget_skipped and not self._replay_action_ok(action):
+                    # Never dispatched: there is no physical attempt to audit, and this is not cache corruption.
+                    continue
                 public = trace.receipt if trace is not None and isinstance(trace.receipt, dict) else {}
                 if self._receipt_replay_write_or_audit_unsafe(public):
                     raise PlanReplayError(
@@ -2690,9 +2826,13 @@ class CompassEngine:
             for action in ready:
                 if not self._replay_action_ok(action):
                     rec = self.values.get(action.id) or {}
+                    trace = next((t for t in reversed(self.traces) if t.action_id == action.id), None)
+                    trace_error = str((trace.error if trace is not None else rec.get("error")) or "")
+                    budget_skip = "step budget exhausted before execution" in trace_error or "time budget exhausted" in trace_error
                     raise PlanReplayError(
                         f"replayed {action.type} {action.id} was not verified/ok "
-                        f"(status {rec.get('status') or 'missing'})"
+                        f"(status {rec.get('status') or 'missing'})",
+                        cache_invalid=not budget_skip,
                     )
             for action in ready:
                 if action.type not in LEAF_ACTION_TYPES:
@@ -2723,7 +2863,10 @@ class CompassEngine:
             "_progress_counters", "_read_failure_fingerprints", "_action_failure_counts",
             "_finish_repair_attempts", "_last_finish_refusal_reason", "_last_refused_finish_fp",
             "_finish_refusal_progress_mark", "_diagnostic_counts", "_unparameterisable_actions",
-            "_resolved_call_action_ids",
+            "_resolved_call_action_ids", "_call_action_resolved_params",
+            "_forced_action_shapes", "_call_action_changed_params", "_created_action_signatures",
+            "_create_action_ids", "_create_action_params", "_create_action_prior_ids",
+            "_create_action_prior_bindings",
             "_blocked_hosts",
         )
         data: dict[str, Any] = {}
@@ -2736,22 +2879,26 @@ class CompassEngine:
 
     def _discard_replay_evidence(self, snapshot: tuple[dict[str, Any], set[str], int, int]) -> None:
         data, old_session_keys, trace_count, receipt_count = snapshot
-        for trace in self.traces[trace_count:]:
-            if isinstance(trace.action, dict):
-                trace.action["replay_discarded"] = True
-        replay_receipts = self.receipts[receipt_count:]
-        del self.receipts[receipt_count:]
-        for receipt in replay_receipts:
-            if isinstance(receipt, dict):
-                receipt["not_evidence"] = True
-                receipt["evidence_status"] = "discarded_not_evidence"
-                receipt["discard_reason"] = "failed plan replay"
-                self.discarded_receipts.append(receipt)
-        for key in list(self._sessions):
-            if key not in old_session_keys:
-                self._close_session_list(self._sessions.pop(key))
-        for name, value in data.items():
-            setattr(self, name, value)
+        try:
+            for trace in self.traces[trace_count:]:
+                if isinstance(trace.action, dict):
+                    trace.action["replay_discarded"] = True
+            replay_receipts = self.receipts[receipt_count:]
+            del self.receipts[receipt_count:]
+            for receipt in replay_receipts:
+                if isinstance(receipt, dict):
+                    receipt["not_evidence"] = True
+                    receipt["evidence_status"] = "discarded_not_evidence"
+                    receipt["discard_reason"] = "failed plan replay"
+                    self.discarded_receipts.append(receipt)
+            for key in list(self._sessions):
+                if key not in old_session_keys:
+                    self._close_session_list([(key, self._sessions.pop(key))])
+        finally:
+            # Restoration is mandatory even if browser-session cleanup itself fails.  In particular
+            # forced shapes/resolved params from discarded replay actions must never leak into fallback.
+            for name, value in data.items():
+                setattr(self, name, value)
 
     def _attempt_plan_replay(self, tracker: BudgetTracker, started: float,
                              *, action_policy: Callable[[CompassAction], str | None] | None = None) -> CompassResult | None:
@@ -2759,7 +2906,7 @@ class CompassEngine:
         if key is None:
             return None
         try:
-            record = plan_cache.load(key)
+            record = plan_cache.load(key, trust_domain=self._plan_trust_domain)
         except Exception:  # noqa: BLE001 - reuse lookup must never block ordinary planning
             return None
         if record is None or record.get("status") != "active":
@@ -2768,7 +2915,7 @@ class CompassEngine:
         if parts is None:
             self._plan_reuse_status = "fallback"
             self._plan_reuse_fallback_reason = "cached plan record is malformed"
-            plan_cache.mark_stale(key, self._plan_reuse_fallback_reason)
+            plan_cache.mark_stale(key, self._plan_reuse_fallback_reason, trust_domain=self._plan_trust_domain)
             return None
         _actions, _finish, saved_versions = parts
         try:
@@ -2780,7 +2927,7 @@ class CompassEngine:
             reason = "map version changed for " + ", ".join(changed or sorted(saved_versions))
             self._plan_reuse_status = "fallback"
             self._plan_reuse_fallback_reason = reason
-            plan_cache.mark_stale(key, reason)
+            plan_cache.mark_stale(key, reason, trust_domain=self._plan_trust_domain)
             return None
 
         self._plan_reuse_attempted = True
@@ -2810,7 +2957,7 @@ class CompassEngine:
                 self._plan_reuse_status = "failed"
                 self._plan_reuse_fallback_reason = reason
                 try:
-                    plan_cache.mark_stale(key, reason)
+                    plan_cache.mark_stale(key, reason, trust_domain=self._plan_trust_domain)
                 except Exception:  # noqa: BLE001
                     pass
                 return self._make_result(
@@ -2822,7 +2969,7 @@ class CompassEngine:
             self._plan_reuse_fallback_reason = reason
             if getattr(e, "cache_invalid", True):
                 try:
-                    plan_cache.mark_stale(key, reason)
+                    plan_cache.mark_stale(key, reason, trust_domain=self._plan_trust_domain)
                 except Exception:  # noqa: BLE001
                     pass
             return None
@@ -2909,7 +3056,9 @@ class CompassEngine:
         number of workers still running when the grace cap expired.
         """
         self._accepting = False
-        grace_deadline = time.monotonic() + self.late_join_grace_s
+        if self._cleanup_deadline is None:
+            self._cleanup_deadline = time.monotonic() + self.late_join_grace_s
+        grace_deadline = self._cleanup_deadline
         sessions = list(self._sessions.items())
         self._sessions.clear()
         # Closing a busy session can block on its page; do it beside the join, under the same cap.
@@ -3076,8 +3225,10 @@ class CompassEngine:
             action.type == "finish" and isinstance(existing, dict)
             and existing.get("type") == "finish" and existing.get("status") != "ok"
         )
-        if (action.id in self.values and not finish_repair_retry) or any(a.id == action.id for a in batch_actions):
+        if (((action.id in self._used_action_ids or action.id in self.values) and not finish_repair_retry)
+                or any(a.id == action.id for a in batch_actions)):
             raise ValueError(f"duplicate action id {action.id!r}")
+        self._used_action_ids.add(action.id)
         return action
 
     def _plan(self, spec: GoalSpec) -> list[CompassAction]:
@@ -3647,6 +3798,33 @@ class CompassEngine:
 
     # ------------------------------------------------------------------ individual actions
 
+    def _ensure_map_with_tracking(self, keyed_host: str, start_url: str | None, *, stale: bool) -> tuple[Any, dict[str, Any], float, bool]:
+        """Call registry.ensure_map, pass an operator host envelope when supported, and remember physical mapping."""
+        cache_tokens: set[int] = set()
+        for cache_name in ("_ensure_cache", "_stale_refresh_cache"):
+            cache = getattr(self.registry, cache_name, None)
+            if isinstance(cache, dict):
+                cache_tokens.update(id(cached) for cached in cache.values())
+        kwargs: dict[str, Any] = {}
+        try:
+            params = inspect.signature(self.registry.ensure_map).parameters
+            accepts_kwargs = any(p.kind == inspect.Parameter.VAR_KEYWORD for p in params.values())
+        except (TypeError, ValueError):
+            params, accepts_kwargs = {}, False
+        operator_hosts = self._active_operator_hosts()
+        if operator_hosts is not None and (accepts_kwargs or "allowed_hosts" in params):
+            kwargs["allowed_hosts"] = tuple(operator_hosts)
+        t0 = time.monotonic()
+        try:
+            result = self.registry.ensure_map(keyed_host, start_url, stale=stale, **kwargs)
+        finally:
+            duration = time.monotonic() - t0
+        m, info = result
+        cache_hit = id(result) in cache_tokens or bool((info or {}).get("cached") or (info or {}).get("reused"))
+        if not cache_hit:
+            self._unaudited_physical_map = True
+        return m, info or {}, duration, cache_hit
+
     def _execute_non_run(self, action: CompassAction, tracker: BudgetTracker) -> None:
         if not self._consume_step(tracker):
             self._record_simple_trace(action, "skipped", error="step budget exhausted before execution")
@@ -3661,6 +3839,9 @@ class CompassEngine:
                 auth_state = canonical_auth_state(action.auth_state)
                 scope_payload = action.to_dict()
                 scope_payload.update({"host": bare_host, "site": bare_host, "auth_state": auth_state})
+                access_error = self._private_catalog_access_error(bare_host, auth_state)
+                if access_error:
+                    raise ResolutionError(access_error)
                 scope_error = self._check_action_scope(scope_payload)
                 if scope_error:
                     raise ResolutionError(scope_error)
@@ -3684,28 +3865,16 @@ class CompassEngine:
                 scope_payload = action.to_dict()
                 scope_payload.update({"host": str(host), "site": str(host), "start_url": start_url,
                                       "auth_state": auth_state})
+                operator_error = self._operator_payload_error(scope_payload)
+                if operator_error:
+                    raise ResolutionError(operator_error)
                 scope_error = self._check_action_scope(scope_payload)
                 if scope_error:
                     raise ResolutionError(scope_error)
                 keyed_host = auth.keyed(str(host), auth_state)
-                cache_tokens: set[int] = set()
-                for cache_name in ("_ensure_cache", "_stale_refresh_cache"):
-                    cache = getattr(self.registry, cache_name, None)
-                    if isinstance(cache, dict):
-                        cache_tokens.update(id(cached) for cached in cache.values())
-                mapping_duration = [0.0]
-
-                def ensure_mapping():
-                    inner_t0 = time.monotonic()
-                    try:
-                        return self.registry.ensure_map(keyed_host, start_url, stale=action.stale)
-                    finally:
-                        mapping_duration[0] = time.monotonic() - inner_t0
-
-                ensure_result = self._call_with_deadline(ensure_mapping, "ensure_map")
-                mapping_duration_s = mapping_duration[0]
-                m, info = ensure_result
-                cache_or_reuse_hit = id(ensure_result) in cache_tokens or bool(info.get("cached") or info.get("reused"))
+                ensure_result = self._call_with_deadline(
+                    lambda: self._ensure_map_with_tracking(keyed_host, start_url, stale=action.stale), "ensure_map")
+                m, info, mapping_duration_s, cache_or_reuse_hit = ensure_result
                 if m and info.get("mapped") is True and not cache_or_reuse_hit:
                     tracker.add_mapping_credit(mapping_duration_s)
                     self._sync_deadline()
@@ -3832,6 +4001,9 @@ class CompassEngine:
             requested_state = canonical_auth_state(action.auth_state)
             if requested_state != key_state:
                 raise ResolutionError("call_action auth_state does not match the auth-qualified action_id")
+            access_error = self._private_catalog_access_error(host, key_state)
+            if access_error:
+                raise ResolutionError(access_error)
             raw_params = self._resolve_refs(action.params)
             signature, valid = actions_api.find_action(site_key, wanted_id)
             created_override = self._created_action_signatures.get(wanted_id)
@@ -4029,6 +4201,9 @@ class CompassEngine:
             # reserved. Assigning the remaining balance here would let every leaf prepared in one
             # batch spend the whole balance independently.
             spec.max_external_operations = 0 if spec.effect_class != "external_commit" else None
+            operator_hosts = self._active_operator_hosts()
+            if operator_hosts is not None:
+                spec.operator_allowed_hosts = tuple(operator_hosts)
             return spec, None
         except (ResolutionError, ValueError, TypeError) as e:
             return None, str(e)
@@ -4073,7 +4248,7 @@ class CompassEngine:
                 store_key, spec, self._create_action_params.get(action.id) or {}
             )
             try:
-                mapped, map_info = self.registry.ensure_map(store_key, spec.start_url, stale=False)
+                mapped, map_info, _map_duration, _map_cached = self._ensure_map_with_tracking(store_key, spec.start_url, stale=False)
             except Exception as e:  # noqa: BLE001 - mapping is an external boundary
                 self._record_diagnosed_failure(action, "failed", host=spec.site,
                                                error=f"ensure_map before create_action failed: {type(e).__name__}: {str(e)[:220]}",
@@ -4134,6 +4309,10 @@ class CompassEngine:
         if unsafe_key in self._unsafe_replay_operation_keys:
             self._record_simple_trace(action, "blocked_policy", host=spec.site,
                                       error="operation observed causing a write during plan replay; it is never re-dispatched")
+            return False
+        operator_error = self._operator_payload_error(scope_payload)
+        if operator_error:
+            self._record_simple_trace(action, "blocked_policy", error=operator_error, host=spec.site)
             return False
         scope_error = self._check_action_scope(scope_payload)
         if scope_error:
@@ -4234,6 +4413,9 @@ class CompassEngine:
             kwargs = dict(timing)
             if forced and (accepts_kwargs or "shape_id" in params):
                 kwargs["shape_id"] = forced[0]
+            operator_hosts = self._active_operator_hosts()
+            if operator_hosts is not None and (accepts_kwargs or "allowed_hosts" in params):
+                kwargs["allowed_hosts"] = tuple(operator_hosts)
             reuse = spec.id not in self._create_action_ids
             return self.solve_step(spec, self.leaf_model_name, max_writes=self.max_writes, verify_model=None,
                                    reuse=reuse, legacy=False, **kwargs)
@@ -4608,6 +4790,22 @@ class CompassEngine:
                 public["reuse_tier"] = "action_exact"
             elif receipt.reuse_tier in {"shape", "intent", "patched"}:
                 public["reuse_tier"] = "action_shape"
+        operator_violation = self._receipt_operator_host_violation(public)
+        if operator_violation:
+            self._discard_operator_crossing_receipt(public, operator_violation)
+            receipt.status = "failed"
+            receipt.verified = False
+            receipt.output = None
+            receipt.output_type = "none"
+            receipt.final_url = None
+            receipt.final_text = ""
+            receipt.evidence = {}
+            if operator_violation not in receipt.errors:
+                receipt.errors.insert(0, operator_violation)
+            public = receipt_public_dict(receipt)
+            public["readonly_audit"] = {"clean": audit_clean, "reason": audit_reason, "attempt": audit_record["attempt"]}
+            public["operator_host_violation"] = operator_violation
+            public["evidence_status"] = "discarded_not_evidence"
         status = "ok" if receipt.ok else ("external" if receipt.status == "external" else "failed")
         error = self._receipt_reason(receipt)
         diagnostic_payload = None
@@ -6044,7 +6242,7 @@ class CompassEngine:
         self._action_serial += 1
         safe = re.sub(r"[^A-Za-z0-9_-]+", "-", prefix).strip("-") or "action"
         candidate = f"{safe}-{self._action_serial}"
-        while candidate in self.values:
+        while candidate in self.values or candidate in self._used_action_ids:
             self._action_serial += 1
             candidate = f"{safe}-{self._action_serial}"
         return candidate

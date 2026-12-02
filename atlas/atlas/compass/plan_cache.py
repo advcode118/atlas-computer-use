@@ -9,6 +9,7 @@ from __future__ import annotations
 import hashlib
 import json
 import os
+import re
 import tempfile
 import time
 from pathlib import Path
@@ -18,6 +19,24 @@ from .. import store
 
 SCHEMA_VERSION = 1
 CACHE_DIRNAME = "compass-plan-cache"
+AUTONOMOUS_TRUST_DOMAIN = "autonomous"
+INTERACTIVE_MCP_TRUST_DOMAIN = "interactive_mcp"
+_TRUST_DOMAIN_RE = re.compile(r"^[A-Za-z0-9][A-Za-z0-9_-]{0,63}$")
+
+
+def _canonical_trust_domain(trust_domain: str | None) -> str:
+    domain = AUTONOMOUS_TRUST_DOMAIN if trust_domain in (None, "") else str(trust_domain)
+    if not _TRUST_DOMAIN_RE.fullmatch(domain):
+        raise ValueError(f"invalid plan-cache trust domain {trust_domain!r}")
+    return domain
+
+
+def _root_for_domain(root: Path | None, trust_domain: str | None) -> Path:
+    base = root or cache_root()
+    domain = _canonical_trust_domain(trust_domain)
+    # The autonomous cache keeps its historical flat layout. Externally driven interactive
+    # sessions live in a physically separate namespace and can never be loaded by run().
+    return base if domain == AUTONOMOUS_TRUST_DOMAIN else base / domain
 
 
 def _canonical_json(value: Any) -> str:
@@ -64,8 +83,8 @@ def key_digest(key: dict[str, Any]) -> str:
     return hashlib.sha256(_canonical_json(key).encode("utf-8")).hexdigest()
 
 
-def path_for_key(key: dict[str, Any], root: Path | None = None) -> Path:
-    return (root or cache_root()) / f"{key_digest(key)}.json"
+def path_for_key(key: dict[str, Any], root: Path | None = None, *, trust_domain: str | None = None) -> Path:
+    return _root_for_domain(root, trust_domain) / f"{key_digest(key)}.json"
 
 
 def atomic_write_json(path: Path, payload: dict[str, Any]) -> None:
@@ -84,8 +103,9 @@ def atomic_write_json(path: Path, payload: dict[str, Any]) -> None:
         raise
 
 
-def load(key: dict[str, Any], root: Path | None = None) -> dict[str, Any] | None:
-    path = path_for_key(key, root)
+def load(key: dict[str, Any], root: Path | None = None, *, trust_domain: str | None = None) -> dict[str, Any] | None:
+    domain = _canonical_trust_domain(trust_domain)
+    path = path_for_key(key, root, trust_domain=domain)
     try:
         record = json.loads(path.read_text(encoding="utf-8"))
     except (OSError, UnicodeDecodeError, json.JSONDecodeError):
@@ -93,6 +113,8 @@ def load(key: dict[str, Any], root: Path | None = None) -> dict[str, Any] | None
     if not isinstance(record, dict) or record.get("schema_version") != SCHEMA_VERSION:
         return None
     if record.get("key") != key:
+        return None
+    if record.get("trust_domain", AUTONOMOUS_TRUST_DOMAIN) != domain:
         return None
     return record
 
@@ -105,7 +127,9 @@ def save(
     map_versions: dict[str, int | None],
     planner_calls: int,
     root: Path | None = None,
+    trust_domain: str | None = None,
 ) -> dict[str, Any]:
+    domain = _canonical_trust_domain(trust_domain)
     now = time.time()
     record = {
         "schema_version": SCHEMA_VERSION,
@@ -117,14 +141,16 @@ def save(
         "finish": finish,
         "map_versions": dict(sorted(map_versions.items())),
         "planner_calls": int(planner_calls),
+        "trust_domain": domain,
     }
-    atomic_write_json(path_for_key(key, root), record)
+    atomic_write_json(path_for_key(key, root, trust_domain=domain), record)
     return record
 
 
-def mark_stale(key: dict[str, Any], reason: str, root: Path | None = None) -> bool:
-    path = path_for_key(key, root)
-    record = load(key, root)
+def mark_stale(key: dict[str, Any], reason: str, root: Path | None = None, *, trust_domain: str | None = None) -> bool:
+    domain = _canonical_trust_domain(trust_domain)
+    path = path_for_key(key, root, trust_domain=domain)
+    record = load(key, root, trust_domain=domain)
     if record is None:
         return False
     record["status"] = "stale"
