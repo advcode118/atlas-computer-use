@@ -3754,24 +3754,102 @@ class CompassEngine:
         return out
 
     @staticmethod
+    def _compact_inspect_site_output(output: Any) -> Any:
+        """Compact an inspect_site report for the planner prompt so rich warm catalogs never trigger amnesia."""
+        if not isinstance(output, dict):
+            return _shrink(output)
+        compact: dict[str, Any] = {}
+        for key in ("host", "base_url", "mapped", "map_version", "stale", "stale_reason",
+                    "auth_state", "error", "page_count", "template_count", "shape_count"):
+            if key in output and output[key] is not None:
+                compact[key] = output[key]
+        templates = output.get("templates")
+        if isinstance(templates, list):
+            compact["templates"] = [
+                {k: t[k] for k in ("id", "name", "purpose", "patterns", "url_params") if isinstance(t, dict) and k in t}
+                for t in templates[:10]
+            ]
+            if len(templates) > 10:
+                compact["templates_truncated"] = len(templates) - 10
+        actions = output.get("actions")
+        if isinstance(actions, list):
+            cards = []
+            for act in actions:
+                if not isinstance(act, dict):
+                    continue
+                if act.get("callable") is False:
+                    continue
+                card: dict[str, Any] = {}
+                for k in ("action_id", "shape", "when_to_use", "task_kind", "effect_class",
+                          "callable", "verified", "uses", "call_example"):
+                    if k in act and act[k] is not None:
+                        card[k] = _clip_text(act[k], 180) if isinstance(act[k], str) else act[k]
+                params = act.get("params")
+                if isinstance(params, dict):
+                    card["params"] = {
+                        str(pk): {
+                            sk: pv[sk]
+                            for sk in ("type", "example", "parameterisable")
+                            if isinstance(pv, dict) and sk in pv
+                        }
+                        for pk, pv in list(params.items())[:8]
+                    }
+                cards.append(card)
+            compact["callable_action_count"] = len(cards)
+            compact["actions"] = cards[:12]
+            if len(cards) > 12:
+                compact["actions_truncated"] = len(cards) - 12
+        return _shrink(compact, max_items=16, max_chars=240)
+
+    @staticmethod
     def _serialize_planner_context(ctx: dict[str, Any]) -> str:
         """Serialize planner context under a hard size ceiling, preserving newest evidence first."""
         observations = list(ctx.get("observations_newest_last") or [])
         facts = list(ctx.get("already_verified_facts") or [])
-        for obs_count in (len(observations), 20, 12, 8, 4, 2, 1, 0):
-            if obs_count > len(observations):
+        for obs_count in (len(observations), 20, 12, 8, 4, 2, 1):
+            if obs_count > len(observations) or obs_count == 0:
                 continue
             for fact_count in (len(facts), 8, 4, 2, 1, 0):
                 if fact_count > len(facts):
                     continue
                 candidate = copy.deepcopy(ctx)
-                candidate["observations_newest_last"] = observations[-obs_count:] if obs_count else []
+                candidate["observations_newest_last"] = observations[-obs_count:]
                 candidate["already_verified_facts"] = facts[-fact_count:] if fact_count else []
                 if obs_count != len(observations) or fact_count != len(facts):
                     candidate["context_truncated"] = True
                 payload = json.dumps(candidate, ensure_ascii=False, indent=1)
                 if len(payload) <= _PLANNER_CONTEXT_MAX_CHARS:
                     return payload
+        # Never wipe observations to [] when individual observations are oversized: shrink each entry instead
+        # so the planner always sees which actions/inspect_site calls already ran and their statuses.
+        if observations:
+            for compact_obs in (
+                [{**{k: row.get(k) for k in ("id", "type", "status", "host") if row.get(k) is not None},
+                  "output": _shrink(row.get("output"), max_items=4, max_chars=140),
+                  **({"error": _clip_text(row.get("error"), 240)} if row.get("error") else {})}
+                 for row in observations[-6:]],
+                [{**{k: row.get(k) for k in ("id", "type", "status", "host") if row.get(k) is not None},
+                  "output_truncated": True,
+                  **({"error": _clip_text(row.get("error"), 180)} if row.get("error") else {})}
+                 for row in observations[-8:]],
+            ):
+                candidate = copy.deepcopy(ctx)
+                candidate["observations_newest_last"] = compact_obs
+                candidate["already_verified_facts"] = facts[-4:] if facts else []
+                candidate["context_truncated"] = True
+                payload = json.dumps(candidate, ensure_ascii=False, indent=1)
+                if len(payload) <= _PLANNER_CONTEXT_MAX_CHARS:
+                    return payload
+        for fact_count in (len(facts), 4, 1, 0):
+            if fact_count > len(facts):
+                continue
+            candidate = copy.deepcopy(ctx)
+            candidate["observations_newest_last"] = []
+            candidate["already_verified_facts"] = facts[-fact_count:] if fact_count else []
+            candidate["context_truncated"] = True
+            payload = json.dumps(candidate, ensure_ascii=False, indent=1)
+            if len(payload) <= _PLANNER_CONTEXT_MAX_CHARS:
+                return payload
         for goal_limit in (1200, 400, 120, 0):
             fallback = {
                 "goal": str(ctx.get("goal") or "")[:goal_limit],
@@ -3795,12 +3873,17 @@ class CompassEngine:
         for trace in self.traces[-30:]:
             if isinstance(trace.action, dict) and trace.action.get("replay_discarded"):
                 continue
+            out_view = (
+                self._compact_inspect_site_output(trace.output)
+                if trace.action_type == "inspect_site"
+                else _shrink(trace.output)
+            )
             row = {
                 "id": trace.action_id,
                 "type": trace.action_type,
                 "status": trace.status,
                 "host": trace.host,
-                "output": _shrink(trace.output),
+                "output": out_view,
                 # This is the leaf/provider reason verbatim apart from explicit truncation.
                 "error": _clip_text(trace.error, 1000),
             }

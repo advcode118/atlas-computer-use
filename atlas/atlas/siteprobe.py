@@ -14,6 +14,7 @@ import time
 CANONICAL_CHALLENGE_TITLE = re.compile(
     r"(?i)^\s*(?:just a moment\.{0,3}|attention required!?|verify you are human|access denied|"
     r"are you a robot|checking your browser|robot challenge|request blocked)")
+CHALLENGE = CANONICAL_CHALLENGE_TITLE  # backwards-compatible alias used by atlas.look
 TECHNICAL_CHALLENGE = re.compile(r"(?i)cf-challenge|challenges\.cloudflare\.com|g-recaptcha|h-captcha|turnstile")
 TECHNICAL_CHALLENGE_MARKUP = re.compile(
     r"(?is)<[^>]*(?:cf-challenge|challenges\.cloudflare\.com|g-recaptcha|h-captcha|cf-turnstile|turnstile)[^>]*>")

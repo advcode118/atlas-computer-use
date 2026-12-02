@@ -494,3 +494,31 @@ def test_rejected_planner_batch_does_not_poison_unused_action_ids(isolated_store
     result = engine.run(GoalSpec("read b and add 1"))
     assert result.status == "completed", result.reason
     assert result.result == {"answer": 42}
+
+
+def test_oversized_inspect_site_never_wipes_planner_observations():
+    import json  # noqa: PLC0415
+
+    huge_actions = [
+        {"action_id": f"books.test:shape-{i}", "shape": f"read category {i}", "callable": True, "verified": True,
+         "when_to_use": "read books " * 20, "slot_locations": {"huge": "x" * 2000},
+         "params": {"category": {"type": "str", "example": f"cat-{i}", "parameterisable": True}}}
+        for i in range(40)
+    ]
+    compact = CompassEngine._compact_inspect_site_output({
+        "host": "books.test", "mapped": True, "actions": huge_actions, "templates": [],
+    })
+    assert compact["callable_action_count"] == 40
+    assert len(compact["actions"]) == 12
+    assert "slot_locations" not in compact["actions"][0]
+
+    ctx = {
+        "goal": "find book",
+        "observations_newest_last": [{"id": "inspect-1", "type": "inspect_site", "status": "ok",
+                                      "host": "books.test", "output": {"blob": "x" * 40000}}],
+        "already_verified_facts": [],
+    }
+    serialized = CompassEngine._serialize_planner_context(ctx)
+    parsed = json.loads(serialized)
+    assert len(parsed["observations_newest_last"]) == 1
+    assert parsed["observations_newest_last"][0]["id"] == "inspect-1"
