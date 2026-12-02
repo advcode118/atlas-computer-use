@@ -455,6 +455,7 @@ def is_receipt_audit_clean_readonly(
     action_type: str | None = None,
     require_leaf_action_type: bool = False,
     allow_passive_browser_side_effects: bool = False,
+    allow_script_actions: bool = False,
 ) -> tuple[bool, str]:
     if require_leaf_action_type and action_type not in _RETRYABLE_ACTION_TYPES:
         return False, "non_leaf_action_type"
@@ -489,7 +490,7 @@ def is_receipt_audit_clean_readonly(
             return False, "audit_incomplete"
 
     for source in sources:
-        if source.get("script_actions"):
+        if not allow_script_actions and source.get("script_actions"):
             return False, "mutation_signal"
         if any(source.get(key) for key in _STRONG_MUTATION_SIGNAL_KEYS):
             return False, "mutation_signal"

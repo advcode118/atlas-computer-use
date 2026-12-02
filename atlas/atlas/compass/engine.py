@@ -4112,6 +4112,10 @@ class CompassEngine:
         passive_delegated = _callable_accepts_kwarg(checker, "allow_passive_browser_side_effects")
         if passive_delegated:
             kwargs["allow_passive_browser_side_effects"] = True
+        if _callable_accepts_kwarg(checker, "allow_script_actions"):
+            # Normal read-only browsing scripts call Page.goto / Locator.click while remaining
+            # 100% GET-only with zero mutations; auto-retry stays stricter via diagnose_action_failure.
+            kwargs["allow_script_actions"] = True
         try:
             verdict = checker(raw_receipt, **kwargs)
         except Exception as e:  # noqa: BLE001 - audit errors fail closed

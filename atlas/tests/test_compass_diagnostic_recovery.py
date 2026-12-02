@@ -889,3 +889,57 @@ def test_pre_dispatch_evidence_with_recorded_post_is_still_deduped(tmp_path):
     assert result.status == "abstained"
     assert engine._leaf_attempt_audits[0]["clean"] is False
     assert engine._read_failure_fingerprints
+
+
+def test_browsing_script_actions_with_clean_get_audit_saves_plan_but_failed_attempt_still_never_retries(
+    tmp_path, monkeypatch
+):
+    """Normal read-only browsing (Page.goto / Locator.click) with a complete GET-only audit saves to plan_cache,
+    while a failed leaf with script_actions still never auto-retries."""
+    monkeypatch.setenv("ATLAS_PLAN_CACHE_DIR", str(tmp_path / "plans"))
+
+    calls = {"ok": 0, "fail": 0}
+
+    def solve_ok(spec, model, **kw):
+        calls["ok"] += 1
+        return receipt(
+            spec,
+            output={"price": "51.77"},
+            actions=["Page.goto", "Locator.click"],
+            evidence={"requests": [{"method": "GET", "url": spec.start_url}]},
+        )
+
+    plan = {"actions": [
+        {"type": "run_step", "id": "read", "site": "books.test", "start_url": "http://books.test/book",
+         "task": "read book price"},
+        {"type": "finish", "id": "done", "result": {"price": "@read.output.price"},
+         "depends_on": ["read"], "sources": ["read"]},
+    ]}
+    first = CompassEngine(complete=planner([plan]), solve_step=solve_ok).run(GoalSpec("read book price"))
+    assert first.status == "completed"
+    assert first.metadata.get("plan_save") == "saved"
+    second = CompassEngine(complete=planner([]), solve_step=solve_ok).run(GoalSpec("read book price"))
+    assert second.status == "completed"
+    assert second.metadata.get("plan_reuse") == "hit"
+    assert second.planner_calls == 0
+
+    def solve_fail(spec, model, **kw):
+        calls["fail"] += 1
+        return receipt(
+            spec,
+            status="failed",
+            verified=False,
+            output=None,
+            actions=["Page.goto", "Locator.click"],
+            errors=["ReadTimeoutError: timed out"],
+            evidence={"requests": [{"method": "GET", "url": spec.start_url}]},
+        )
+
+    abstain = {"actions": [{"type": "abstain", "id": "stop", "reason": "timed out"}]}
+    failed = CompassEngine(
+        complete=planner([plan, abstain]),
+        solve_step=solve_fail,
+    ).run(GoalSpec("read book price with timeout", plan_reuse=False))
+    assert failed.status == "abstained"
+    assert calls["fail"] == 1
+    assert failed.metadata["diagnostics"]["readonly_retries_used"] == 0
