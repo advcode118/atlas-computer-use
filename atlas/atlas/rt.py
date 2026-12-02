@@ -2119,6 +2119,32 @@ def run_in_browser(browser, run, session_ctx=None, session_page=None, keep_open=
                 ctx._atlas_write_budget_route_installed = True
             ctx._atlas_write_budget_sink = write_budget
             ctx._atlas_write_budget_env = env
+        from .contract import url_is_third_party_tracker as _url_is_third_party_tracker  # noqa: PLC0415
+        tracker_site = _allowed_host() or env.get("ATLAS_START_URL") or ""
+        tracker_guard_active = (
+            str(env.get("ATLAS_EFFECT_CLASS") or "").strip().casefold() == "read_only"
+            and bool(tracker_site)
+        )
+        if not getattr(ctx, "_atlas_tracker_guard_installed", False):
+            tracker_ctx_ref = __import__("weakref").ref(ctx)
+
+            def _block_readonly_third_party_trackers(route):
+                context = tracker_ctx_ref()
+                state = getattr(context, "_atlas_tracker_guard_state", None) if context is not None else None
+                if not state or not state.get("active"):
+                    return route.fallback()
+                request = route.request
+                method = str(getattr(request, "method", "GET") or "GET").upper()
+                if method in ("GET", "HEAD", "OPTIONS"):
+                    return route.fallback()
+                url = str(getattr(request, "url", "") or "")
+                if _url_is_third_party_tracker(url, state.get("site")):
+                    return route.abort()
+                return route.fallback()
+
+            ctx.route("**/*", _block_readonly_third_party_trackers)
+            ctx._atlas_tracker_guard_installed = True
+        ctx._atlas_tracker_guard_state = {"active": tracker_guard_active, "site": tracker_site}
         if not getattr(ctx, "_atlas_form_nav_guard_installed", False):
             form_context_ref = __import__("weakref").ref(ctx)
 
@@ -2206,6 +2232,8 @@ def run_in_browser(browser, run, session_ctx=None, session_page=None, keep_open=
             try:
                 nav = r.is_navigation_request() and r.frame.parent_frame is None
                 write = r.method not in ("GET", "HEAD", "OPTIONS")
+                if tracker_guard_active and write and _url_is_third_party_tracker(r.url, tracker_site):
+                    return
                 if (nav or write) and len(reqs) >= 300:
                     out["requests_truncated"] = True  # the audit is incomplete; downstream treats it as unverifiable
                 elif nav or write:
