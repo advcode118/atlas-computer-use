@@ -2119,7 +2119,14 @@ def run_in_browser(browser, run, session_ctx=None, session_page=None, keep_open=
                 ctx._atlas_write_budget_route_installed = True
             ctx._atlas_write_budget_sink = write_budget
             ctx._atlas_write_budget_env = env
-        from .contract import url_is_third_party_tracker as _url_is_third_party_tracker  # noqa: PLC0415
+        try:
+            from .contract import url_is_third_party_tracker as _url_is_third_party_tracker  # noqa: PLC0415
+        except ImportError:
+            try:
+                from atlas.contract import url_is_third_party_tracker as _url_is_third_party_tracker  # noqa: PLC0415
+            except ImportError:
+                def _url_is_third_party_tracker(url, page_or_site=None):
+                    return False
         tracker_site = _allowed_host() or env.get("ATLAS_START_URL") or ""
         tracker_guard_active = (
             str(env.get("ATLAS_EFFECT_CLASS") or "").strip().casefold() == "read_only"
