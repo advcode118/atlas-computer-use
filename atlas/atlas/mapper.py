@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import inspect
 import json
+import os
 import re
 import threading
 import time
@@ -14,7 +15,7 @@ from urllib.parse import parse_qsl, unquote, unquote_plus, urljoin, urlsplit
 from playwright.sync_api import sync_playwright
 
 from . import auth, agents, cluster, store
-from .crawl import _origin, crawl
+from .crawl import _origin, crawl, substitute_probe_term
 from .sites import SITES, same_host, spa_url_key
 
 DATA = Path(__file__).resolve().parent.parent / "data"
@@ -124,21 +125,220 @@ def verified_action(a: dict, crawl_data: dict, site: str | None = None) -> str |
     return None
 
 
+def _slug(text: str, default: str = "x") -> str:
+    value = re.sub(r"[^a-z0-9]+", "_", (text or "").lower()).strip("_")[:30]
+    return value or default
+
+
+def url_param_metadata(t: dict) -> list[dict]:
+    """Deterministic, conservative metadata for every slot in a clustered URL pattern."""
+    patterns = t.get("patterns") or []
+    slots = sorted(set(re.findall(r"\{(\w+)\}", " ".join(patterns))))
+    if not slots:
+        return []
+    values: dict[str, list[str]] = {slot: [] for slot in slots}
+    locations: dict[str, str] = {}
+    query_keys: dict[str, str] = {}
+    for pattern in patterns:
+        for slot in slots:
+            token = "{" + slot + "}"
+            if slot not in locations and token in pattern:
+                locations[slot] = "query" if "?" in pattern[:pattern.index(token)] else "path"
+            if token in pattern:
+                qm = re.search(r"(?:[?&])([^&=]+)=" + re.escape(token), pattern)
+                if qm:
+                    query_keys[slot] = qm.group(1)
+    for url in t.get("examples") or []:
+        try:
+            match = cluster.match(t, url)
+        except Exception:
+            match = None
+        for slot in slots:
+            if match and match.get(slot):
+                values[slot].append(match[slot])
+            if locations.get(slot) == "query":
+                for key, value in parse_qsl(urlsplit(url).query, keep_blank_values=True):
+                    if key == query_keys.get(slot, slot) and value:
+                        values[slot].append(value)
+    out = []
+    for slot in slots:
+        vals = list(dict.fromkeys(v for v in values[slot] if v))
+        example = vals[0] if vals else ""
+        location = locations.get(slot, "path")
+        numeric = bool(vals) and all(v.isdigit() for v in vals)
+        slugish = bool(vals) and all(re.fullmatch(r"[a-z0-9]+(?:[ _-][a-z0-9]+)*", v) and re.search(r"[a-z]", v)
+                                     for v in vals)
+        typ = "numeric" if numeric else "slug" if slugish else "opaque"
+        transform = "none"
+        if vals and all("_" in v for v in vals):
+            transform = "spaces_to_underscores"
+        elif vals and all("-" in v for v in vals):
+            transform = "lowercase_hyphens"
+        derivable = bool(
+            typ == "slug" and vals and all(len(v) <= 80 and re.search(r"[ _-]", v) for v in vals)
+        )
+        out.append({
+            "slot": slot,
+            "location": location,
+            "type": typ,
+            "example": example,
+            "derivable": derivable,
+            "meaning": f"{location} {typ} value" + (f" (e.g. {example[:40]})" if example else ""),
+            "transform": transform,
+        })
+    return out
+
+
+def kv_example_keys(examples: list[str], pages_by_url: dict, selector: str) -> list[str]:
+    """Union row labels for a kv selector across crawled instances, in first-seen order."""
+    keys = []
+    for url in examples:
+        page = pages_by_url.get(url) or {}
+        for table in page.get("kv_tables") or []:
+            if table.get("sel") != selector:
+                continue
+            for row in table.get("rows") or []:
+                if row and row[0] and row[0] not in keys:
+                    keys.append(str(row[0])[:60])
+    return keys[:12]
+
+
+def table_field_metadata(examples: list[str], pages_by_url: dict, item_selector: str) -> dict[str, str]:
+    """rel selector -> deterministic header-slug name for columnar table fields in a digest."""
+    out = {}
+    for url in examples:
+        page = pages_by_url.get(url) or {}
+        for group in page.get("item_groups") or []:
+            if group.get("item_sel") != item_selector:
+                continue
+            for field in group.get("fields") or []:
+                rel = field.get("rel")
+                name = field.get("name") or _slug(field.get("header") or "", "")
+                if rel and name and rel not in out:
+                    out[rel] = name
+    return out
+
+
+def probe_result_templates(crawl_data: dict) -> dict[tuple, str]:
+    """Exact probed-form key -> whole-value result URL template."""
+    out = {}
+    for probe in crawl_data.get("probes") or []:
+        landed = probe.get("landed_url") or ""
+        term = probe.get("term") or ""
+        template = probe.get("result_url_template")
+        if not template and landed:
+            template, substituted = substitute_probe_term(landed, term)
+            if not substituted:
+                template = None
+        key = _form_key(probe.get("source_page"), probe.get("form_action", probe.get("action")),
+                        probe.get("form_sel"), probe.get("input_sel"))
+        if key and template:
+            out[key] = template
+    return out
+
+
+def result_template_for_form(crawl_data: dict, source_page: str | None, form_action: str | None,
+                             form_selector: str | None, input_selector: str | None) -> str | None:
+    key = _form_key(source_page, form_action, form_selector, input_selector)
+    return probe_result_templates(crawl_data).get(key) if key else None
+
+
+def enrich_site_actions(actions: list[dict], crawl_data: dict) -> list[dict]:
+    """Attach probe-derived result templates and hidden GET-form inputs to their exact form actions."""
+    pages_by_url = {p.get("url"): p for p in crawl_data.get("pages") or []}
+    for action in actions:
+        if action.get("kind") != "form":
+            continue
+        template = result_template_for_form(crawl_data, action.get("source_page"), action.get("form_action"),
+                                            action.get("form_selector"), action.get("input_selector"))
+        if template:
+            action["result_url_template"] = template
+        page = pages_by_url.get(action.get("source_page")) or {}
+        for form in page.get("forms") or []:
+            if form.get("sel") == action.get("form_selector") and form.get("hidden"):
+                action.setdefault("hidden_inputs", [list(x) for x in form.get("hidden") or []])
+                break
+    return actions
+
+
+def enrich_labels(labels: dict, templates: list[dict], pages_by_url: dict) -> dict:
+    """Deterministic map facts a model should not have to infer: URL slots, kv keys, table header names."""
+    for template in templates:
+        entry = labels.get(template["id"]) or {}
+        label = entry.get("label") or {}
+        deterministic = url_param_metadata(template)
+        existing = label.get("url_params") or []
+        if not existing:
+            label["url_params"] = deterministic
+        else:
+            by_slot = {x.get("slot"): x for x in existing if isinstance(x, dict)}
+            for meta in deterministic:
+                cur = by_slot.get(meta["slot"])
+                if cur is None:
+                    existing.append(meta)
+                    continue
+                for key in ("location", "type", "example"):
+                    cur.setdefault(key, meta[key])
+                cur.setdefault("derivable", meta["derivable"])
+                cur.setdefault("transform", meta["transform"])
+            label["url_params"] = existing
+        for kv in label.get("kv") or []:
+            if not kv.get("example_keys"):
+                kv["example_keys"] = kv_example_keys(template.get("examples") or [], pages_by_url, kv.get("selector") or "")
+        for lst in label.get("lists") or []:
+            metadata = table_field_metadata(template.get("examples") or [], pages_by_url, lst.get("item_selector") or "")
+            if not metadata:
+                continue
+            used = set()
+            for field in lst.get("fields") or []:
+                name = field.get("name") or "value"
+                if re.fullmatch(r"(?:td|th)(?:_\d+)?", name) and field.get("rel") in metadata:
+                    name = metadata[field["rel"]]
+                base, n = _slug(name, "value"), 2
+                while base in used:
+                    base, n = f"{_slug(name, 'value')}_{n}", n + 1
+                used.add(base)
+                field["name"] = base
+    return labels
+
+
+def _budget_skip_verify(t: dict) -> dict:
+    return {"fields": [], "lists": [], "kv": [], "connectors": [],
+            "notes": ["verification skipped: end-to-end mapping budget exhausted"],
+            "verified_on": 0, "held_out": 0, "truncated": "budget"}
+
+
 def map_site(site: str, model: str = "gpt-6.1-sol", recrawl: bool = False, only: list[str] | None = None,
              parent: int | None = None, activate: bool = True, crawl_data: dict | None = None, log=print,
              labeller=None, actions=None, anonymous: bool = False, fast: bool = False,
-             crawl_cfg: dict | None = None) -> dict:
+             crawl_cfg: dict | None = None, mapping_budget_s: float | None = None,
+             mapping_deadline: float | None = None) -> dict:
     """labeller/actions: swap the two model steps (default agents.label_templates / agents.site_actions), e.g. the
     code-only versions in nollm_map.py, which map a site with zero model calls."""
     labeller, actions = labeller or agents.label_templates, actions or agents.site_actions
     cfg = SITES[site]
     effective_crawl_cfg = crawl_cfg if crawl_cfg is not None else cfg
     t_start = time.perf_counter()
+    budget_s = mapping_budget_s
+    if budget_s is None:
+        budget_s = effective_crawl_cfg.get("mapping_budget_s")
+    if budget_s is None and os.environ.get("ATLAS_MAP_BUDGET_S"):
+        try:
+            budget_s = float(os.environ["ATLAS_MAP_BUDGET_S"])
+        except ValueError:
+            budget_s = None
+    end_deadline = mapping_deadline
+    if budget_s is not None:
+        budget_deadline = time.monotonic() + float(budget_s)
+        end_deadline = budget_deadline if end_deadline is None else min(end_deadline, budget_deadline)
+    crawl_run_cfg = dict(effective_crawl_cfg)
+    if end_deadline is not None:
+        crawl_run_cfg["deadline"] = end_deadline
     cpath = DATA / f"crawl_{site}.json"
     if crawl_data is None:
         if recrawl or not cpath.exists():
             log(f"crawl {site} …")
-            crawl_data = crawl(site, effective_crawl_cfg, log=log, anonymous=anonymous)
+            crawl_data = crawl(site, crawl_run_cfg, log=log, anonymous=anonymous)
             cpath.write_text(json.dumps(crawl_data), encoding="utf-8")
         else:
             crawl_data = json.loads(cpath.read_text(encoding="utf-8"))
@@ -156,7 +356,9 @@ def map_site(site: str, model: str = "gpt-6.1-sol", recrawl: bool = False, only:
 
     t0 = time.perf_counter()
     labels = labeller(todo, pages_by_url, connectors, model=model, log=log)
+    labels = enrich_labels(labels, todo, pages_by_url)
     sa = actions(crawl_data, templates, model=model, log=log) if not only else {"actions": (old or {}).get("site_actions", []), "usd": 0, "rejected": []}
+    sa = {**sa, "actions": enrich_site_actions(list(sa.get("actions") or []), crawl_data)}
     t_label = time.perf_counter() - t0
 
     t0 = time.perf_counter()
@@ -190,15 +392,19 @@ def map_site(site: str, model: str = "gpt-6.1-sol", recrawl: bool = False, only:
                     shared_deadlines[origin] = max(shared_deadlines.get(origin, 0.0), float(last_crawl_nav) + robot_delay_s)
 
     def ver(t, browser=None):
+        if end_deadline is not None and time.monotonic() >= end_deadline:
+            return t["id"], _budget_skip_verify(t)
         from .verify import verify_template
         extra = {
             "delay_s": robot_delay_s,
             "delays_by_origin": delays_by_origin,
             "next_allowed_by_origin": shared_deadlines,
             "deadline_lock": deadline_lock,
+            "deadline": end_deadline,
         }
         if fast:
-            extra = {**extra, **fast_verify, "next_allowed_by_origin": shared_deadlines, "deadline_lock": deadline_lock}
+            extra = {**extra, **fast_verify, "next_allowed_by_origin": shared_deadlines, "deadline_lock": deadline_lock,
+                     "fast": True}
             if browser is not None:
                 extra["browser"] = browser
         kwargs = _accepted_kwargs(verify_template, extra)
@@ -235,7 +441,9 @@ def map_site(site: str, model: str = "gpt-6.1-sol", recrawl: bool = False, only:
         if todo:
             from .verify import verify_template as current_verify
             accepts_browser = "browser" in _accepted_kwargs(current_verify, {"browser": object()})
-            if accepts_browser:
+            if end_deadline is not None and time.monotonic() >= end_deadline:
+                verified = verify_all()  # no browser launch after the end-to-end budget is exhausted
+            elif accepts_browser:
                 with sync_playwright() as pw:
                     browser = pw.chromium.launch(headless=True)
                     try:
@@ -264,6 +472,7 @@ def map_site(site: str, model: str = "gpt-6.1-sol", recrawl: bool = False, only:
                  "n_instances": t["n_instances"], "fingerprint": t["fingerprint"],
                  "fields": v["fields"], "lists": v["lists"], "kv": v["kv"], "url_params": lab["url_params"],
                  "uncertain": v["notes"], "verified_on": v["verified_on"], "held_out": v["held_out"],
+                 **({"truncated": v["truncated"]} if v.get("truncated") else {}),
                  "labelled_by": model, "rejected": labels[t["id"]]["rejected"]}
         final.append(entry)
         notes += [f"{n}: {x}" for x in v["notes"]] + [f"{n}: rejected {x}" for x in labels[t["id"]]["rejected"]]
@@ -292,7 +501,7 @@ def map_site(site: str, model: str = "gpt-6.1-sol", recrawl: bool = False, only:
          "probes": [{"input": p.get("input_sel"), "landed": p.get("landed_url"),
                      "endpoints": [r["url"] for r in p.get("typing_requests", []) if "shape" in r]} for p in crawl_data.get("probes", [])]}
     m["pages"], m["links"] = page_index(crawl_data, cfg, final)
-    assign_forms(m, pages_by_url)
+    assign_forms(m, pages_by_url, crawl_data)
     notes += [f"site action rejected: {x}" for x in sa["rejected"]]
     # Gate: some template must have something usable (an element or a connector), or the site must have a site
     # action the crawl verified (a search-first app whose entry point is its search form or JSON search).
@@ -374,15 +583,31 @@ def template_forms(digest):
             if inp.get("widget"):  # datepicker / typeahead / select with a disabled placeholder (digest.js widgetOf)
                 fields[k]["widget"] = inp["widget"]
         if fields:
-            out.append({"id": f"F{i + 1}", "selector": f["sel"], "method": f["method"], "action": f["action"],
-                        "fields": fields, "submit": f.get("submit"), "submit_text": f.get("submit_text")})
+            form = {"id": f"F{i + 1}", "selector": f["sel"], "method": f["method"], "action": f["action"],
+                    "fields": fields, "submit": f.get("submit"), "submit_text": f.get("submit_text")}
+            if f.get("hidden"):
+                form["hidden"] = [list(x) for x in f.get("hidden") or []]
+            out.append(form)
     return out
 
 
-def assign_forms(m, pages_by_url):
+def assign_forms(m, pages_by_url, crawl_data=None):
     """Forms per PAGE (pages of one template can carry different forms on small sites) and per template (union),
     with site-wide unique ids F1..Fn. Code only; forms are never submitted while mapping."""
     n, by_sig = 0, {}
+
+    def with_probe_metadata(f, digest):
+        if not crawl_data or not digest:
+            return f
+        raw = next((x for x in digest.get("forms") or [] if x.get("sel") == f.get("selector")), None)
+        if not raw:
+            return f
+        for inp in raw.get("inputs") or []:
+            template = result_template_for_form(crawl_data, digest.get("url"), raw.get("action"),
+                                                raw.get("sel"), inp.get("sel"))
+            if template:
+                return {**f, "result_url_template": template}
+        return f
 
     def ident(f):
         nonlocal n
@@ -393,12 +618,14 @@ def assign_forms(m, pages_by_url):
         return {**f, "id": by_sig[sig]}
 
     for p in m.get("pages", []):
-        p["forms"] = [ident(f) for f in template_forms(pages_by_url.get(p["url"]))]
+        digest = pages_by_url.get(p["url"])
+        p["forms"] = [ident(with_probe_metadata(f, digest)) for f in template_forms(digest)]
     for t in m["templates"]:
         seen, forms = set(), []
         for u in t["examples"]:
-            for f in template_forms(pages_by_url.get(u)):
-                f = ident(f)
+            digest = pages_by_url.get(u)
+            for f in template_forms(digest):
+                f = ident(with_probe_metadata(f, digest))
                 if f["id"] not in seen:
                     seen.add(f["id"])
                     forms.append(f)
@@ -414,7 +641,7 @@ def migrate_forms(site, log=print):
     m2 = copy.deepcopy(m)
     v0 = m2.pop("version")
     m2.pop("parent", None)
-    assign_forms(m2, pages_by_url)
+    assign_forms(m2, pages_by_url, crawl_data)
     m2["mapper"] = {**m2["mapper"], "migration": "per-page forms + global form ids (no model call)"}
     v = store.save(site, m2, v0, ["migration: per-page forms, global form ids"], 0.0)
     store.activate(site, v, reason="schema migration (forms)")

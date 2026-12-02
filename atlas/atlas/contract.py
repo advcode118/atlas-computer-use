@@ -2583,6 +2583,24 @@ def receipt_from_solve(spec: StepSpec | dict, out: dict, site: str | None = None
         evidence["evidence_path"] = path
         if bindings:
             evidence["identity_bindings"] = bindings
+    absence = view.get("verified_absence") if isinstance(view.get("verified_absence"), dict) else None
+    if absence is None and isinstance(out.get("verified_absence"), dict):
+        absence = out.get("verified_absence")
+    if absence and out.get("verified"):
+        evidence["absence_verified"] = True
+        evidence["absence_scope"] = absence.get("scope")
+        evidence["absence_quote"] = absence.get("evidence_span")
+        evidence["absence_target"] = absence.get("query")
+        evidence["absence_url"] = absence.get("url") or view.get("final_url")
+    external_block = out.get("external_block") if isinstance(out.get("external_block"), dict) else None
+    if external_block is None and isinstance(view.get("external_block"), dict):
+        external_block = view.get("external_block")
+    if external_block:
+        evidence["external_block"] = dict(external_block)
+        if external_block.get("status") is not None:
+            evidence["external_status"] = external_block.get("status")
+        if external_block.get("url"):
+            evidence["external_url"] = external_block.get("url")
     timing = out.get("timing_s")
     external = out.get("external")
 

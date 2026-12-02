@@ -20,13 +20,17 @@ from typing import Any, Callable
 from .engine import (CompassEngine, _parse_leaf_model, canonical_auth_state, canonical_operator_host_pattern,
                      canonical_site, goal_hosts, operator_host_allowed)
 from .models import GoalSpec
-from .safety import GrantedScope, check_scope
 
 MAX_PAYLOAD_BYTES = 64 * 1024
 MAX_GOAL_CHARS = 8 * 1024
 MAX_METADATA_BYTES = 8 * 1024
 MAX_TOOL_INPUT_BYTES = 32 * 1024
 MAX_GOAL_HOSTS = 16
+MAX_CALLABLE_ACTION_CARDS = 32
+ACTIVE_SESSION_ACTION_HINT = (
+    "Check untrusted_data.callable_actions first; when a verified callable action fits, "
+    "prefer compass_call_action with its action_id before compass_create_action or compass_run_step."
+)
 _SECRET_KEY_RE = re.compile(
     r"(?:api[\s_-]?key|access[\s_-]?key|secret|password|passwd|authorization|token|"
     r"bearer|cookie|credential|private[\s_-]?key|session[\s_-]?key)",
@@ -206,6 +210,62 @@ def _payload_bytes(payload: Any) -> int:
     return len(json.dumps(payload, ensure_ascii=False, separators=(",", ":"), default=repr).encode("utf-8"))
 
 
+def _callable_action_card(host: str, signature: dict[str, Any]) -> dict[str, Any] | None:
+    """Project one stored action signature into a compact host-agent action card."""
+    action_id = signature.get("action_id")
+    if not isinstance(action_id, str) or not action_id:
+        return None
+    params = signature.get("params") if isinstance(signature.get("params"), dict) else {}
+    example_params = signature.get("example_params") if isinstance(signature.get("example_params"), dict) else {}
+    output = signature.get("output") if isinstance(signature.get("output"), dict) else {}
+    track_record = signature.get("track_record") if isinstance(signature.get("track_record"), dict) else {}
+    card_host = str(signature.get("site_key") or host or "")
+    return {
+        "host": card_host,
+        "action_id": action_id,
+        "name": signature.get("name") or "",
+        "verified": bool(signature.get("verified")),
+        "callable": bool(signature.get("callable")),
+        "params": params,
+        "example_params": example_params,
+        "output": output,
+        "track_record": track_record,
+        "example_call": {
+            "tool": "compass_call_action",
+            "arguments": {"action_id": action_id, "params": example_params},
+        },
+    }
+
+
+def _callable_actions_projection(reports: list[Any]) -> tuple[list[dict[str, Any]], int]:
+    """Build the bounded callable-action card list from inspect-site report dictionaries."""
+    cards: list[dict[str, Any]] = []
+    total = 0
+    for report in reports:
+        if not isinstance(report, dict):
+            continue
+        host = str(report.get("host") or report.get("site_key") or "")
+        signatures = report.get("action_signatures")
+        if not isinstance(signatures, list):
+            continue
+        total += len(signatures)
+        for signature in signatures:
+            if not isinstance(signature, dict):
+                continue
+            card = _callable_action_card(host, signature)
+            if card is not None and len(cards) < MAX_CALLABLE_ACTION_CARDS:
+                cards.append(card)
+    return cards, total
+
+
+def _install_callable_actions_projection(untrusted: dict[str, Any], reports: list[Any]) -> None:
+    cards, total = _callable_actions_projection(reports)
+    untrusted["callable_actions"] = cards
+    untrusted["callable_actions_total"] = total
+    if total > len(cards):
+        untrusted["callable_actions_truncated"] = True
+
+
 def _response_too_large(payload: dict[str, Any], result_size: int) -> dict[str, Any]:
     return {
         "ok": False,
@@ -236,7 +296,7 @@ def _bounded_payload(payload: dict[str, Any]) -> dict[str, Any]:
     untrusted = dict(reduced.get("untrusted_data") or reduced.get("untrusted_observation") or {})
     if isinstance(reduced.get("untrusted_observation"), dict):
         reduced["untrusted_observation"] = {"alias": "untrusted_data"}
-    for key in ("traces", "values", "receipts", "late_receipts", "discarded_receipts"):
+    for key in ("traces", "values", "receipts", "late_receipts", "discarded_receipts", "callable_actions"):
         value = untrusted.get(key)
         if isinstance(value, list):
             untrusted[key] = {"omitted_for_size": True, "count": len(value)}
@@ -490,6 +550,17 @@ class CompassSessionManager:
             untrusted["verified_result"] = result
         else:
             untrusted["result"] = result
+        projection_reports: list[Any] = []
+        include_projection = False
+        inventory = untrusted.get("site_inventory")
+        if isinstance(inventory, dict):
+            include_projection = True
+            projection_reports.extend(inventory[host] for host in sorted(inventory))
+        if shaped.get("action_type") == "inspect_site":
+            include_projection = True
+            projection_reports.append(untrusted.get("action_output"))
+        if include_projection:
+            _install_callable_actions_projection(untrusted, projection_reports)
         shaped["result_trust"] = "untrusted_page_derived"
         shaped["untrusted_data"] = untrusted
         # Backward-compatible alias for the original MCP spelling; both are explicitly untrusted.
@@ -703,16 +774,32 @@ class CompassSessionManager:
             return self._error("start_failed", f"interactive session start failed: {type(e).__name__}: {str(e)[:200]}")
 
         inventory: dict[str, Any] = {}
-        for host in ([] if payload.get("terminal") else sorted(goal_hosts(goal))):
+        inventory_hosts = sorted(goal_hosts(goal))
+        if not inventory_hosts and effective_hosts:
+            # A goal often names a site indirectly.  Caller-granted hosts have already been
+            # intersected with the server allowlist, so they are safe local inventory candidates.
+            inventory_hosts = sorted(effective_hosts)
+        for host in ([] if payload.get("terminal") else inventory_hosts):
             try:
                 inventory[host] = engine.registry.inspect_site(host, refresh=True).to_dict()
             except Exception as e:  # noqa: BLE001 - inventory is diagnostic, never execution evidence
                 inventory[host] = {"host": host, "mapped": False, "error": f"inspection failed: {type(e).__name__}"}
-        return self._shape_payload(payload, sess, extra={"site_inventory": inventory})
+        extra: dict[str, Any] = {"site_inventory": inventory}
+        if not payload.get("terminal"):
+            extra["hint"] = ACTIVE_SESSION_ACTION_HINT
+        return self._shape_payload(payload, sess, extra=extra)
 
     def execute_action(self, session_id: Any, action: dict[str, Any]) -> dict[str, Any]:
         if not isinstance(action, dict):
             return self._error("invalid_request", "action must be a JSON object")
+        if action.get("type") == "call_action" and "stored_action_id" in action:
+            # ``action_id`` is canonical; keep the old wire spelling as a narrow compatibility alias.
+            action = dict(action)
+            legacy = action.pop("stored_action_id")
+            if action.get("action_id") is None:
+                action["action_id"] = legacy
+            elif action.get("action_id") != legacy:
+                return self._error("invalid_request", "action_id and stored_action_id disagree")
         if _payload_bytes(action) > MAX_TOOL_INPUT_BYTES:
             return self._error("invalid_request", f"action input exceeds {MAX_TOOL_INPUT_BYTES} bytes")
         sess = self._get(session_id)

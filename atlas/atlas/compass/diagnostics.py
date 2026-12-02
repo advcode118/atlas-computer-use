@@ -18,6 +18,7 @@ DIAGNOSIS_CLASSES = (
     "no_leaf_evidence",
     "unknown",
 )
+_EXTENDED_DIAGNOSIS_CLASSES = DIAGNOSIS_CLASSES + ("compute_expression",)
 
 _SUMMARY_LIMIT = 300
 _HINT_LIMIT = 500
@@ -212,7 +213,7 @@ class Diagnostic:
     details: dict[str, Any] = field(default_factory=dict)
 
     def __post_init__(self) -> None:
-        if self.failure_class not in DIAGNOSIS_CLASSES:
+        if self.failure_class not in _EXTENDED_DIAGNOSIS_CLASSES:
             raise ValueError(f"unknown failure_class {self.failure_class!r}")
         object.__setattr__(self, "summary", _clip(self.summary, _SUMMARY_LIMIT))
         object.__setattr__(self, "repair_hint", _clip(self.repair_hint, _HINT_LIMIT))
@@ -645,6 +646,32 @@ def _with_untrusted_observation(details: dict[str, Any], observation: Any) -> di
     return details
 
 
+def diagnose_compute_dependency_skip(
+    action_type: str,
+    action_id: str | None,
+    failed_compute_id: str | None,
+) -> Diagnostic:
+    """Diagnostic for work skipped because an upstream deterministic compute failed."""
+    details = _action_details(action_type, action_id, None)
+    safe_dependency = _safe_identifier(failed_compute_id)
+    if safe_dependency is not None:
+        details["failed_compute_id"] = safe_dependency
+    target = f"compute action {safe_dependency!r}" if safe_dependency is not None else "the failed compute action"
+    return Diagnostic(
+        failure_class="compute_expression",
+        recoverable=True,
+        auto_retry_readonly=False,
+        fast_fail_external=False,
+        summary="action skipped because an upstream compute dependency failed",
+        repair_hint=(
+            f"Do not reference the failed output of {target}. Repair the expression in a fresh compute "
+            "action with a new ID, make downstream actions depend on that replacement, and only then retry "
+            "this work with a fresh action ID."
+        ),
+        details=details,
+    )
+
+
 def diagnose_action_failure(
     action_type: str,
     error: str | None,
@@ -672,6 +699,24 @@ def diagnose_action_failure(
         _action_details(action_type, action_id, host),
         _primary_error_observation(error, receipt_dict),
     )
+
+    if action_type == "compute" and not _has_timeout_signal(err):
+        return Diagnostic(
+            failure_class="compute_expression",
+            recoverable=True,
+            auto_retry_readonly=False,
+            fast_fail_external=False,
+            summary="compute expression could not be evaluated safely",
+            repair_hint=(
+                "Use a fresh compute action ID; do not reference the failed compute output. Rewrite the "
+                "expression using only the supported functions len, sum, min, max, sorted, round, abs, int "
+                "(including int(s, base)), float, str, bool, list, pluck, where, first, join, get, lower, "
+                "upper, strip, split, any, all, zip, enumerate, date_iso, date_diff_days. For optional fields "
+                "write get(row, \"price\", None), not row.get(\"price\"); use field-path strings rather than "
+                "methods or comprehensions."
+            ),
+            details=details,
+        )
 
     robots_disallowed = "robots.txt" in err and any(
         marker in err for marker in ("disallow", "blocked", "denied")

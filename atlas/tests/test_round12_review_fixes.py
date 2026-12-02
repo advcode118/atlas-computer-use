@@ -145,15 +145,33 @@ def test_max_external_operations_reaches_runtime_params_and_receipt_fails_closed
 
 def test_empty_records_are_verified_absence_only_with_schema_and_zero_result_evidence(monkeypatch, tmp_path):
     run = {"answer": [], "final_text": "No matching records", "full_text": "No matching records",
+           "final_results_text": "No matching records",
            "requests": [["GET", f"https://{SITE}/total", True, False]]}
-    TwoAttemptWorld(monkeypatch, tmp_path, [run])
+    world = TwoAttemptWorld(monkeypatch, tmp_path, [run])
+    original_call = world.call
+
+    def absence_verifier(model, system, user, **kw):
+        if system is sg.VERIFIER:
+            payload = {"verdict": "pass", "answer_span": "", "reason": "zero results confirmed", "next": "",
+                       "absence": {"verified": True, "query": "matching records",
+                                   "evidence_span": "No matching records", "scope": "results_region"}}
+            return {"json": payload, "text": "", "usd": 0.0, "latency_s": 0.0}
+        return original_call(model, system, user, **kw)
+
+    monkeypatch.setattr(sg.llm, "call", absence_verifier)
     schema = {"type": "array", "items": {"type": "object", "properties": {"name": {"type": "string"}}}}
     spec = contract.StepSpec(task="List matching records", site=SITE, start_url=f"https://{SITE}/", id="empty",
                              task_kind="extract_records", output_schema=schema)
     receipt = sg.solve_step(spec, "fake")
     assert receipt.status == "ok" and receipt.output == [], receipt.errors
+    assert receipt.evidence.get("absence_verified") is True
 
-    no_evidence = dict(run, final_text="Results", full_text="Results")
+    # Without structured verifier absence evidence, empty records fail closed.
+    TwoAttemptWorld(monkeypatch, tmp_path, [run])
+    unverified = sg.solve_step(spec, "fake")
+    assert unverified.status == "abstained" and unverified.output is None
+
+    no_evidence = dict(run, final_text="Results", full_text="Results", final_results_text="Results")
     why = sg.grounding(no_evidence, SITE, spec)
     assert why == "empty answer"
     schema_min = {**schema, "min_items": 1}

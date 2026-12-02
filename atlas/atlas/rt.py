@@ -29,6 +29,27 @@ LIST_JS = r"""([itemSel, fields, limit]) => {
   });
 }"""
 
+RESULT_LIST_JS = r"""([itemSel, fields, resultsSel, limit]) => {
+  const val = (el, attr) => !el ? null : attr === 'text' ? (el.innerText || el.textContent || '').replace(/\s+/g, ' ').trim()
+    : attr === 'href' ? (el.href || el.getAttribute('href')) : attr === 'class' ? el.className : el.getAttribute(attr);
+  const fs = Array.isArray(fields) ? fields : Object.entries(fields || {}).map(([name, spec]) => {
+    const pair = Array.isArray(spec) ? spec : [null, spec];
+    return {name, rel: pair[0], attr: pair[1] || 'text'};
+  });
+  const landmark = document.querySelector('main, [role=main], #content, article') || document.body;
+  if (!landmark) return null;
+  let scope = document;
+  if (resultsSel) {
+    scope = document.querySelector(resultsSel);
+    if (!scope) return null;
+  }
+  return [...scope.querySelectorAll(itemSel)].slice(0, limit).map((it) => {
+    const o = {};
+    for (const f of fs) { const el = f.rel ? it.querySelector(f.rel) : it; o[f.name] = val(el, f.attr); }
+    return o;
+  });
+}"""
+
 KV_JS = r"""([sel]) => {
   const t = document.querySelector(sel);
   if (!t) return null;
@@ -176,6 +197,18 @@ def norm(s):
     return re.sub(r"[^a-z0-9]+", " ", str(s or "").lower()).strip()
 
 
+def _record_goto_response(page, response):
+    """Feed goto()'s own main-frame response into the run's bounded navigation diagnostic log."""
+    if response is None:
+        return
+    recorder = getattr(page, "_atlas_record_document_response", None)
+    if callable(recorder):
+        try:
+            recorder(response, True)
+        except Exception:  # noqa: BLE001 - diagnostics never break navigation
+            pass
+
+
 def goto(page, url):
     if page.url.startswith("http") and not urllib.parse.urlparse(url).scheme:  # "/hamlet/" relative to the page
         url = urllib.parse.urljoin(page.url, url)
@@ -189,8 +222,10 @@ def goto(page, url):
                 pass
 
     try:
-        page.goto(url, wait_until="domcontentloaded", timeout=15000)
+        response = page.goto(url, wait_until="domcontentloaded", timeout=15000)
+        _record_goto_response(page, response)
         capture_snapshot()
+        return response
     except Exception as e:  # noqa: BLE001
         # A search box that navigates while typing (autocomplete) can still be loading when the script jumps
         # to a URL: let that navigation settle, then go where the script asked, once.
@@ -200,8 +235,10 @@ def goto(page, url):
             page.wait_for_load_state("domcontentloaded", timeout=8000)
         except Exception:  # noqa: BLE001
             pass
-        page.goto(url, wait_until="domcontentloaded", timeout=15000)
+        response = page.goto(url, wait_until="domcontentloaded", timeout=15000)
+        _record_goto_response(page, response)
         capture_snapshot()
+        return response
 
 
 @_trusted_read
@@ -229,6 +266,20 @@ def read_list(page, item_selector, fields, limit=100):
     items = ev(page, LIST_JS, [item_selector, fields, limit])
     if not items:
         raise RuntimeError(f"SELECTOR_MISSING: list {item_selector}")
+    return items
+
+
+@_trusted_read
+def read_results_list(page, item_selector, fields, results_selector=None, limit=100):
+    """Read a results list while distinguishing a trusted empty result set from a missing container."""
+    try:
+        cap = max(0, min(int(limit or 100), 500))
+    except (TypeError, ValueError):
+        cap = 100
+    items = ev(page, RESULT_LIST_JS, [item_selector, fields, results_selector, cap])
+    if items is None:
+        missing = f"results container {results_selector}" if results_selector else "page body/main landmark"
+        raise RuntimeError(f"SELECTOR_MISSING: {missing}")
     return items
 
 
@@ -1158,6 +1209,56 @@ MUTATION_STATE_JS = r"""() => {
 
 BLOCK_TYPES = {"image", "media", "font"}  # never needed to read a page; CSS stays (innerText depends on it)
 
+EXTERNAL_BLOCK_STATUSES = frozenset({401, 403, 429, 451})
+DOCUMENT_RESPONSE_LIMIT = 50
+_CHALLENGE_TITLE_RE = re.compile(
+    r"^\s*(just a moment|attention required!|security check|verify you are human)\b", re.I)
+_CHALLENGE_TITLE_WORD_RE = re.compile(r"\b(?:cloudflare|captcha)\b", re.I)
+_CHALLENGE_TECHNICAL_RE = re.compile(
+    r"cf-(?:chl|challenge|ray|browser-verification)|challenge-platform|g-recaptcha|grecaptcha|hcaptcha", re.I)
+
+
+def _status_int(value):
+    try:
+        status = int(value)
+    except (TypeError, ValueError):
+        return None
+    return status if 100 <= status <= 599 else None
+
+
+def external_block_from_documents(documents, title="", text=""):
+    """Deterministic external-block observation from browser main-frame document responses.
+
+    HTTP 401/403/429/451 and 5xx document responses are sufficient by themselves. Bot-challenge detection is
+    deliberately narrower: a canonical interstitial title, or Cloudflare/CAPTCHA technical markers paired with
+    the document's status/title. Arbitrary article prose merely mentioning those words never qualifies.
+    """
+    rows = [row for row in (documents or []) if isinstance(row, dict)]
+    for row in rows:
+        status = _status_int(row.get("status"))
+        url = str(row.get("url") or "")
+        if status in EXTERNAL_BLOCK_STATUSES:
+            return {"source": "browser_main_frame", "kind": "http_status", "status": status, "url": url,
+                    "reason": f"browser main-frame navigation received HTTP {status}"}
+        if status is not None and 500 <= status <= 599:
+            return {"source": "browser_main_frame", "kind": "server_error", "status": status, "url": url,
+                    "reason": f"browser main-frame navigation received HTTP {status}"}
+    if not rows:
+        return None
+    last = rows[-1]
+    status = _status_int(last.get("status"))
+    url = str(last.get("url") or "")
+    clean_title = " ".join(str(title or "").split())
+    clean_text = " ".join(str(text or "").split())[:20000]
+    canonical_title = bool(_CHALLENGE_TITLE_RE.search(clean_title))
+    technical_marker = bool(_CHALLENGE_TECHNICAL_RE.search(clean_text))
+    captcha_title = bool(_CHALLENGE_TITLE_WORD_RE.search(clean_title))
+    if status is not None and ((canonical_title and (technical_marker or status < 500)) or (captcha_title and technical_marker)):
+        return {"source": "browser_main_frame", "kind": "bot_challenge", "status": status, "url": url,
+                "title": clean_title[:160],
+                "reason": "browser main-frame navigation ended on a canonical bot-challenge interstitial"}
+    return None
+
 
 # --- Runtime-verified evidence and deterministic computed answers -----------------------------------------
 # Model arithmetic is not evidence. A script may only quote text that was live on an allowed page at capture
@@ -2053,7 +2154,7 @@ def run_in_browser(browser, run, session_ctx=None, session_page=None, keep_open=
         ctx = browser.new_context(user_agent=UA, **({"storage_state": ss} if ss else {}))
     blocked = []
     form_nav_events = []
-    nav_listener = req_listener = network_listener = None
+    nav_listener = req_listener = network_listener = response_listener = None
     snapshot_listeners = []
     try:
         ctx._atlas_block_media = env.get("ATLAS_BLOCK_MEDIA", "1") == "1"
@@ -2119,7 +2220,11 @@ def run_in_browser(browser, run, session_ctx=None, session_page=None, keep_open=
                 ctx._atlas_write_budget_route_installed = True
             ctx._atlas_write_budget_sink = write_budget
             ctx._atlas_write_budget_env = env
-        from .contract import url_is_third_party_tracker as _url_is_third_party_tracker  # noqa: PLC0415
+        try:
+            from .contract import url_is_third_party_tracker as _url_is_third_party_tracker  # noqa: PLC0415
+        except ImportError:  # generated scripts inline this file as a top-level module
+            def _url_is_third_party_tracker(url, page_or_site=None):
+                return False
         tracker_site = _allowed_host() or env.get("ATLAS_START_URL") or ""
         tracker_guard_active = (
             str(env.get("ATLAS_EFFECT_CLASS") or "").strip().casefold() == "read_only"
@@ -2217,6 +2322,40 @@ def run_in_browser(browser, run, session_ctx=None, session_page=None, keep_open=
 
         page.on("framenavigated", _nav)
         nav_listener = _nav
+
+        document_responses = []
+        document_response_ids = set()
+        document_responses_truncated = {"value": False}
+
+        def _record_document_response(response, force_navigation=False):
+            """Bounded diagnostic log of main-frame document responses; separate from the request audit."""
+            try:
+                request = response.request
+                navigation = force_navigation
+                if not navigation:
+                    navigation = (request.resource_type == "document" and request.is_navigation_request()
+                                  and request.frame.parent_frame is None)
+                if not navigation:
+                    return
+                key = id(response)
+                if key in document_response_ids:
+                    return
+                document_response_ids.add(key)
+                row = {"url": str(response.url or getattr(request, "url", "") or ""),
+                       "status": _status_int(getattr(response, "status", None)) or 0}
+                if len(document_responses) >= DOCUMENT_RESPONSE_LIMIT:
+                    document_responses_truncated["value"] = True
+                else:
+                    document_responses.append(row)
+            except Exception:  # noqa: BLE001 - provenance capture must never break the run
+                pass
+
+        page.on("response", _record_document_response)
+        response_listener = _record_document_response
+        try:
+            page._atlas_record_document_response = _record_document_response
+        except Exception:  # noqa: BLE001
+            pass
         evidence_record, evidence_compute, evidence_finish = _make_evidence_runtime(page, visit)
         # Model-written clicks/fills/waits default to Playwright's 30 s; a missing element then holds the whole
         # shot for 30 s before the repair can start. Navigation keeps 30 s (slow sites load, they don't vanish).
@@ -2698,6 +2837,14 @@ def run_in_browser(browser, run, session_ctx=None, session_page=None, keep_open=
             out["final_title"] = page.title()
         except Exception:
             out["final_text"] = ""
+        if document_responses:
+            out["document_responses"] = [dict(row) for row in document_responses]
+        if document_responses_truncated["value"]:
+            out["document_responses_truncated"] = True
+        external_block = external_block_from_documents(
+            document_responses, title=out.get("final_title") or "", text=out.get("final_text") or "")
+        if external_block:
+            out["external_block"] = external_block
         ans = out.get("answer")
         if isinstance(ans, (str, int, float)) and not isinstance(ans, bool) and str(ans).strip():
             with __import__("contextlib").suppress(Exception):
@@ -2728,6 +2875,11 @@ def run_in_browser(browser, run, session_ctx=None, session_page=None, keep_open=
         if req_listener is not None:
             with __import__("contextlib").suppress(Exception):
                 ctx.remove_listener("request", req_listener)
+        if response_listener is not None:
+            with __import__("contextlib").suppress(Exception):
+                page.remove_listener("response", response_listener)
+        with __import__("contextlib").suppress(Exception):
+            delattr(page, "_atlas_record_document_response")
         if network_listener is not None:
             with __import__("contextlib").suppress(Exception):
                 page.remove_listener("requestfinished", network_listener)

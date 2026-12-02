@@ -232,18 +232,31 @@ def build_connectors(pages, templates) -> list[dict]:
     out = {}
     for t in templates:
         members = t["_members"]
-        stats = defaultdict(lambda: {"on": 0, "links": 0, "hits": Counter(), "texts": []})
+        stats = defaultdict(lambda: {"on": 0, "links": 0, "hits": Counter(), "texts": [],
+                                     "pagination": Counter(), "pagination_evidence": []})
         for k in members:
             for g in pages[k]["link_groups"]:
                 s = stats[g["sel"]]
                 s["on"] += 1
-                for h, txt in zip(g["hrefs"], g["texts"]):
+                hints = g.get("pagination") or []
+                for i, (h, txt) in enumerate(zip(g["hrefs"], g["texts"])):
+                    hint = hints[i] if i < len(hints) else None
+                    if isinstance(hint, str):
+                        hint = {"kind": hint}
                     tid, _ = classify(templates, h)
                     if tid:
                         s["links"] += 1
                         s["hits"][tid] += 1
                         if len(s["texts"]) < 4 and txt:
                             s["texts"].append(txt)
+                        if isinstance(hint, dict) and hint.get("kind"):
+                            s["pagination"][hint["kind"]] += 1
+                            if len(s["pagination_evidence"]) < 8:
+                                s["pagination_evidence"].append({
+                                    "kind": hint.get("kind"), "text": txt or hint.get("text") or "",
+                                    "rel": hint.get("rel") or "", "aria": hint.get("aria") or "",
+                                    "numeric": bool(hint.get("numeric")), "suffix": hint.get("suffix") or "",
+                                })
         for sel, s in stats.items():
             if not s["hits"]:
                 continue
@@ -255,6 +268,20 @@ def build_connectors(pages, templates) -> list[dict]:
             cand = {"from": t["id"], "to": to, "link_sel": sel, "share": round(share, 2),
                     "presence": round(presence, 2), "links_per_page": round(s["links"] / s["on"], 1),
                     "sample_texts": s["texts"]}
+            if to == t["id"] and s["pagination"]:
+                kinds = s["pagination"]
+                kind = "next" if kinds.get("next") else "page" if kinds.get("page") else next(iter(kinds))
+                evidence = sorted(s["pagination_evidence"],
+                                  key=lambda e: (e["kind"] != "next", not e["rel"], not e["aria"], e["text"]))[:4]
+                cand["pagination"] = {"kind": kind, "count": sum(kinds.values()), "evidence": evidence}
+                if kind in ("next", "page", "pager"):
+                    cand["pagination_kind"] = "next_page"
+                suffix = next((e["suffix"] for e in evidence if e.get("suffix") and kind == "next"), "")
+                if suffix and suffix not in cand["link_sel"]:
+                    cand["link_sel"] += suffix
+                next_texts = [e["text"] for e in evidence if e.get("text")]
+                if next_texts:
+                    cand["sample_texts"] = list(dict.fromkeys(next_texts + cand["sample_texts"]))[:4]
             score = presence * share * min(10, cand["links_per_page"])
             out.setdefault((t["id"], to), []).append((score, cand))
     # Keep up to 6 link groups per (from, to): listing→listing has "next page", the category menu, breadcrumbs...

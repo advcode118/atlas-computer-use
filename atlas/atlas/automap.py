@@ -46,6 +46,7 @@ def fast_crawl_config(cfg: dict) -> dict:
         "max_pages": min(cfg.get("max_pages", 60), int(os.environ.get("ATLAS_FAST_MAX_PAGES", "3"))),
         "per_shape": min(cfg.get("per_shape", 10), 2),
         "crawl_budget_s": float(os.environ.get("ATLAS_FAST_CRAWL_BUDGET_S", "5.0")),
+        "mapping_budget_s": float(os.environ.get("ATLAS_FAST_MAP_BUDGET_S", os.environ.get("ATLAS_AUTOMAP_BUDGET_S", "8.0"))),
         "min_pages": 1,
         "delay_s": min(cfg.get("delay_s", 0.7), 0.15),
         "settle_ms": 800,
@@ -169,6 +170,47 @@ def _crawl_block(site: str) -> str | None:
         f" on all {len(bad)} crawled page(s)"
 
 
+def _crawl_block_detail(site: str) -> dict | None:
+    """Structured external detail for the crawl-block cases reported by _crawl_block."""
+    from .mapper import DATA
+    p = DATA / f"crawl_{site}.json"
+    if not p.exists():
+        return None
+    try:
+        crawl = json.loads(p.read_text(encoding="utf-8"))
+    except (OSError, json.JSONDecodeError):
+        return None
+    pages = crawl.get("pages", [])
+    if not pages and crawl.get("errors"):
+        e = crawl["errors"][0]
+        return {"kind": "browser_blocked", "status": None, "url": e.get("url"), "stage": "crawl",
+                "evidence": e.get("error", "")[:200]}
+    bad = []
+    for pg in pages:
+        v = siteprobe.verdict(pg.get("status"), pg.get("title") or "")
+        if v == "ok":
+            return None
+        bad.append((v, pg))
+    if not bad:
+        return None
+    v, pg = bad[0]
+    return {"kind": "bot_challenge" if v == "refused" else v, "status": pg.get("status"),
+            "url": pg.get("url"), "stage": "crawl",
+            "evidence": ((pg.get("title") or "") + f" on all {len(bad)} crawled page(s)")[:200]}
+
+
+def _crawl_blocks(site: str) -> list[dict]:
+    from .mapper import DATA
+    p = DATA / f"crawl_{site}.json"
+    if not p.exists():
+        return []
+    try:
+        blocks = json.loads(p.read_text(encoding="utf-8")).get("blocks") or []
+    except (OSError, json.JSONDecodeError):
+        return []
+    return [b for b in blocks if isinstance(b, dict)]
+
+
 def _match_url_key(url: str) -> str:
     p = urlparse(spa_url_key(url))
     return p._replace(scheme=p.scheme.lower(), netloc=p.netloc.lower(), path=p.path or "/").geturl()
@@ -206,11 +248,12 @@ def ensure_map(site: str, start_url: str | None, mapper=None, log=lambda *a: Non
     to load read-only. A mutation-bearing URL must not be passed merely because loading it is the task's action;
     allow_mutating_seed is an explicit escape hatch for callers that intentionally accept that side effect.
     force=True attempts a fresh map even when an active map exists; callers use it only with staleness evidence."""
-    info = {"mapped": False, "external": None, "error": None, "cost": 0.0}
+    info = {"mapped": False, "external": None, "external_detail": None, "blocks": [], "error": None, "cost": 0.0}
     m = store.get(site)
     if (m and not force) or not ON() or not start_url:
         if not m:
             info["error"] = "no active map" + ("" if start_url else " and no start URL")
+        info["blocks"] = _crawl_blocks(site)
         return m, info
     if force:
         info["forced"] = True
@@ -223,6 +266,7 @@ def ensure_map(site: str, start_url: str | None, mapper=None, log=lambda *a: Non
     with lock:
         m = store.get(site)  # another task mapped (or force-remapped) it while this one waited
         if m and (not force or not isinstance(m, dict) or m.get("version") != info.get("previous_map_version")):
+            info["blocks"] = _crawl_blocks(site)
             return m, info
         from .sites import SITES, auto_config, register
         cfg = SITES.get(site)
@@ -255,6 +299,7 @@ def ensure_map(site: str, start_url: str | None, mapper=None, log=lambda *a: Non
         why = siteprobe.external_reason(pre)
         if why:  # down or challenged right now: do not crawl, do not cache a broken crawl
             info["external"] = why
+            info["external_detail"] = siteprobe.external_detail(pre, stage="pre_crawl")
             return None, info
         if changed:
             register(site, cfg)
@@ -267,6 +312,8 @@ def ensure_map(site: str, start_url: str | None, mapper=None, log=lambda *a: Non
                 fast_kwargs = {"fast": FAST_ON()}
                 if FAST_ON():
                     fast_kwargs["crawl_cfg"] = fast_crawl_config(cfg)
+                elif os.environ.get("ATLAS_AUTOMAP_BUDGET_S"):
+                    fast_kwargs["mapping_budget_s"] = float(os.environ["ATLAS_AUTOMAP_BUDGET_S"])
                 r = _mapper.map_site(site, model=MODEL_TAG, log=log, labeller=label_templates, actions=site_actions,
                                      recrawl=True, anonymous=True, **_accepted_kwargs(_mapper.map_site, fast_kwargs))
             else:
@@ -274,9 +321,11 @@ def ensure_map(site: str, start_url: str | None, mapper=None, log=lambda *a: Non
             info["cost"] = r.get("cost", 0.0)
         except Exception as e:  # noqa: BLE001 - a failed crawl leaves the task unanswered, never wrong
             info["error"] = f"mapping failed: {type(e).__name__}: {str(e)[:200]}"
+            info["blocks"] = _crawl_blocks(site)
             _remember_failure(key, info)
             return None, info
         m = store.get(site)
+        info["blocks"] = _crawl_blocks(site)
         info["mapped"] = bool(m)
         if force and isinstance(m, dict):
             info["new_active_map"] = m.get("version") != info.get("previous_map_version")
@@ -284,6 +333,7 @@ def ensure_map(site: str, start_url: str | None, mapper=None, log=lambda *a: Non
             info["fast"] = True
         if not m:
             info["external"] = _crawl_block(site)
+            info["external_detail"] = _crawl_block_detail(site)
             if not info["external"] and not info["error"]:
                 info["error"] = "mapped, but no template had anything usable (map kept as candidate)"
                 if _crawl_has_ok_page(site, start_url):

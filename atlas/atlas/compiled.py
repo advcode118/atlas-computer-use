@@ -12,7 +12,7 @@ Any miss returns None and the caller uses the browser. Every CANARY_EVERY-th rep
 compares; a mismatch disables the compiled row. The page text here is an innerText approximation (scripts, styles,
 hidden elements dropped), so the canary is what keeps it honest.
 
-ATLAS_HTTP_WIDE=1 (default off) adds two rules, each with the same replay checks and canary:
+The safe wide rules are on by default (ATLAS_HTTP_WIDE=0 opts out), each with the same replay checks and canary:
   * context: the answer is one exact piece of a short element's text. Stored: the element's selector and a regex of
     literal text on both sides (>= 12 chars, or the element's edge) around the answer's character shape; it must
     match exactly once across the selector's elements. When a task slot value is in that element, the context must
@@ -20,9 +20,16 @@ ATLAS_HTTP_WIDE=1 (default off) adds two rules, each with the same replay checks
   * search: the script's only action is ONE typed query (plus Enter / a select), the query went out in a GET URL,
     and the run (rt.run_in_browser logs requests) sent no non-GET request that carries a slot value or goes to
     the answer's host. Replay GETs that results URL, requires the final URL to be linked from it, then reads the
-    final page. Real forms (2+ typed values, fill_form, checks, uploads, keys other than Enter, actions in loops),
-    signed-in runs and action scripts without a request log stay on the browser. Scripts without actions are
-    judged as before (clicks and goto only pick the URL); the request log is not applied to them.
+    final page. When the final URL itself is that GET search URL, no intermediate hop is required. Real forms
+    (2+ typed values, fill_form, checks, uploads, keys other than Enter, actions in loops), signed-in runs and
+    action scripts without a request log stay on the browser. Scripts without actions are judged as before
+    (clicks and goto only pick the URL); the request log is not applied to them.
+
+Parameterized shape reuse stores the donor params plus positional URL spans at compile time. A target-parameter
+replay re-renders only path/query/fragment spans whose donor spelling and encoding were recorded; scheme and host
+are immutable. It is attempted only when every navigation-dependent slot has such a position, or the URL is
+invariant and the extraction context is keyed by every target slot value. Uncertainty or an extraction miss is a
+clean browser fallback, never a guessed answer.
 """
 from __future__ import annotations
 
@@ -53,7 +60,7 @@ CONTEXT_K = (12, 24, 48, 72)  # literal context tried on each side of the answer
 
 
 def WIDE_ON() -> bool:
-    return os.environ.get("ATLAS_HTTP_WIDE", "0") == "1"  # off until the bench shows identical answers
+    return os.environ.get("ATLAS_HTTP_WIDE", "1") != "0"  # safe rules are reusable across processes by default
 
 
 class Node:
@@ -209,13 +216,23 @@ def is_action_script(code: str) -> bool:
             name = f.attr if isinstance(f, ast.Attribute) else f.id if isinstance(f, ast.Name) else ""
             if name in ACTION_CALLS:
                 return True
-            if isinstance(f, ast.Attribute) and f.attr == "keyboard":
+            if isinstance(f, ast.Attribute) and (f.attr == "keyboard" or _is_raw_keyboard_call(f)):
                 return True
     return False
 
 
 def _call_name(f) -> str:
     return f.attr if isinstance(f, ast.Attribute) else f.id if isinstance(f, ast.Name) else ""
+
+
+def _is_raw_keyboard_call(f) -> bool:
+    """Whether a call target is anywhere below ``page.keyboard`` (including keyboard.press)."""
+    cur = f
+    while isinstance(cur, ast.Attribute):
+        if cur.attr == "keyboard":
+            return True
+        cur = cur.value
+    return False
 
 
 def search_refusal(code: str) -> str | None:
@@ -229,7 +246,7 @@ def search_refusal(code: str) -> str | None:
         if not isinstance(n, ast.Call):
             continue
         name = _call_name(n.func)
-        if isinstance(n.func, ast.Attribute) and n.func.attr == "keyboard":
+        if isinstance(n.func, ast.Attribute) and _is_raw_keyboard_call(n.func):
             return "raw keyboard call"
         if name in ACTION_CALLS and name not in SEARCH_CALLS:
             return f"action {name}"
@@ -286,6 +303,222 @@ def write_refusal(requests, final_url: str) -> str | None:
     return None
 
 
+def _exact_spans(text: str, needle: str) -> list[tuple[int, int]]:
+    if not text or not needle:
+        return []
+    return [(m.start(), m.start() + len(needle)) for m in re.finditer(r"(?=" + re.escape(needle) + r")", text)]
+
+
+def _url_form_pairs(value) -> list[tuple[str, str]]:
+    text = str(value)
+    parts = re.findall(r"[a-z0-9]+", text.casefold())
+    pairs = [("raw", text), ("quote", urllib.parse.quote(text, safe="")),
+             ("quote_plus", urllib.parse.quote_plus(text))]
+    if parts:
+        pairs += [("dash", "-".join(parts)), ("underscore", "_".join(parts)), ("compact", "".join(parts))]
+    return [(form, spelling) for form, spelling in pairs if spelling]
+
+
+def _value_as_form(value: str, form: str, component: str) -> str:
+    if form == "quote":
+        return urllib.parse.quote(value, safe="")
+    if form == "quote_plus":
+        return urllib.parse.quote_plus(value)
+    parts = re.findall(r"[a-z0-9]+", value.casefold())
+    if form == "dash":
+        return "-".join(parts)
+    if form == "underscore":
+        return "_".join(parts)
+    if form == "compact":
+        return "".join(parts)
+    if component == "query":
+        return urllib.parse.quote_plus(value) if re.search(r"[\s&#=+%]", value) else value
+    return urllib.parse.quote(value, safe="") if re.search(r"[\s/?#%]", value) else value
+
+
+def derive_url_slots(template: str | None, donor_params: dict | None) -> dict[str, list[dict]]:
+    """Unique positional donor-value spans in path/query/fragment; ambiguous slots get no positions."""
+    names = [str(k) for k in (donor_params or {})]
+    out = {name: [] for name in names}
+    if not template:
+        return out
+    try:
+        parts = urllib.parse.urlsplit(str(template))
+    except ValueError:
+        return out
+    components = {"path": parts.path or "", "query": parts.query or "", "fragment": parts.fragment or ""}
+    per_slot = {}
+    for name in names:
+        donor = str((donor_params or {}).get(name) or "")
+        per_component = {}
+        for component, text in components.items():
+            by_span = {}
+            for form, spelling in _url_form_pairs(donor):
+                for start, end in _exact_spans(text, spelling):
+                    by_span.setdefault((start, end), form)
+            per_component[component] = [] if len(by_span) != 1 else [
+                (next(iter(by_span))[0], next(iter(by_span))[1], next(iter(by_span.values())))]
+        per_slot[name] = per_component
+    for component in components:
+        occupants = [(name, span) for name in names for span in per_slot.get(name, {}).get(component, [])]
+        for i, (name, span) in enumerate(occupants):
+            for other, other_span in occupants[i + 1:]:
+                if name != other and span[0] < other_span[1] and other_span[0] < span[1]:
+                    per_slot[name][component] = per_slot[other][component] = []
+    for name in names:
+        out[name] = [{"component": component, "start": start, "end": end, "form": form}
+                     for component in ("path", "query", "fragment")
+                     for start, end, form in per_slot.get(name, {}).get(component, [])]
+    return out
+
+
+def _valid_url_locs(locs) -> list[dict]:
+    valid = []
+    for loc in locs or []:
+        if not isinstance(loc, dict) or loc.get("component") not in {"path", "query", "fragment"}:
+            return []
+        try:
+            start, end = int(loc.get("start")), int(loc.get("end"))
+        except (TypeError, ValueError):
+            return []
+        form = str(loc.get("form") or "raw")
+        if form not in {"raw", "quote", "quote_plus", "dash", "underscore", "compact"} or start < 0 or end <= start:
+            return []
+        valid.append({"component": loc["component"], "start": start, "end": end, "form": form})
+    return valid
+
+
+def _url_components(url: str):
+    parts = urllib.parse.urlsplit(str(url))
+    return parts, {"path": parts.path or "", "query": parts.query or "", "fragment": parts.fragment or ""}
+
+
+def _slot_occurs_in_url(url: str, donor: str) -> bool:
+    if not donor:
+        return False
+    try:
+        _parts, components = _url_components(url)
+    except ValueError:
+        return False
+    return any(spelling in text for text in components.values() for _form, spelling in _url_form_pairs(donor))
+
+
+def _uncovered_slot_in_url(url: str, donor: str, locs) -> bool:
+    try:
+        _parts, components = _url_components(url)
+    except ValueError:
+        return True
+    valid = _valid_url_locs(locs)
+    by_component = {}
+    for loc in valid:
+        by_component.setdefault(loc["component"], set()).add((loc["start"], loc["end"]))
+    for component, text in components.items():
+        covered = by_component.get(component, set())
+        for _form, spelling in _url_form_pairs(donor):
+            for span in _exact_spans(text, spelling):
+                if span not in covered:
+                    return True
+    return False
+
+
+def render_url_with_params(template: str, donor_params: dict, target_params: dict, url_slots: dict) -> tuple[str | None, str | None]:
+    """Positionally render one URL, never the scheme/host, with whitelisted per-component encodings."""
+    try:
+        parts, components = _url_components(template)
+    except ValueError as e:
+        return None, f"URL template is invalid: {e}"
+    replacements = {"path": [], "query": [], "fragment": []}
+    for name, old in (donor_params or {}).items():
+        old, new = str(old), str((target_params or {}).get(name, old))
+        if new == old:
+            continue
+        locs = _valid_url_locs((url_slots or {}).get(name))
+        if not locs:
+            if _slot_occurs_in_url(template, old):
+                return None, f"slot {name!r} has no valid recorded URL position"
+            continue
+        if _uncovered_slot_in_url(template, old, locs):
+            return None, f"slot {name!r} has an unrecorded occurrence in the URL"
+        expected_forms = dict(_url_form_pairs(old))
+        for loc in locs:
+            component = loc["component"]
+            expected = expected_forms.get(loc["form"], old)
+            if components[component][loc["start"]:loc["end"]] != expected:
+                return None, f"slot {name!r} recorded URL span does not contain its donor value"
+            replacements[component].append((loc["start"], loc["end"], _value_as_form(new, loc["form"], component)))
+    rendered = {}
+    for component, text in components.items():
+        ordered = sorted(replacements[component], reverse=True)
+        for (start, end, _new), (next_start, next_end, _next) in zip(ordered, ordered[1:]):
+            if next_end > start:
+                return None, f"recorded URL substitution spans overlap in {component}"
+        out = text
+        for start, end, new in ordered:
+            out = out[:start] + new + out[end:]
+        rendered[component] = out
+    return urllib.parse.urlunsplit((parts.scheme, parts.netloc, rendered["path"], rendered["query"],
+                                    rendered["fragment"])), None
+
+
+def _param_references(node) -> tuple[set[str], set[str]]:
+    slots, names = set(), set()
+    for n in ast.walk(node):
+        if isinstance(n, ast.Subscript) and isinstance(n.value, ast.Name) and n.value.id == "params":
+            key = n.slice
+            if isinstance(key, ast.Constant) and isinstance(key.value, str):
+                slots.add(key.value)
+        elif isinstance(n, ast.Call) and isinstance(n.func, ast.Attribute) and n.func.attr == "get":
+            if isinstance(n.func.value, ast.Name) and n.func.value.id == "params" and n.args:
+                key = n.args[0]
+                if isinstance(key, ast.Constant) and isinstance(key.value, str):
+                    slots.add(key.value)
+        elif isinstance(n, ast.Name) and n.id != "params":
+            names.add(n.id)
+    return slots, names
+
+
+def navigation_params(code: str, params: dict | None) -> set[str]:
+    """Conservative static approximation of slots that influence navigation or browser actions."""
+    try:
+        tree = ast.parse(code)
+    except SyntaxError:
+        return set((params or {}).keys())
+    var_deps = {}
+    for _round in range(6):
+        changed = False
+        for n in ast.walk(tree):
+            if not isinstance(n, (ast.Assign, ast.AnnAssign)):
+                continue
+            value = getattr(n, "value", None)
+            if value is None:
+                continue
+            slots, names = _param_references(value)
+            deps = set(slots)
+            for name in names:
+                deps.update(var_deps.get(name, set()))
+            targets = n.targets if isinstance(n, ast.Assign) else [n.target]
+            for target in targets:
+                if isinstance(target, ast.Name) and var_deps.get(target.id) != deps:
+                    var_deps[target.id] = deps
+                    changed = True
+        if not changed:
+            break
+    nav_calls = {"goto", "click", "fill", "type", "press", "press_sequentially", "insert_text", "check", "uncheck",
+                 "select_option", "fill_form", "search_form", "get_by_role", "get_by_text", "get_by_label",
+                 "get_by_placeholder", "locator", "tap", "dispatch_event"}
+    out = set()
+    for n in ast.walk(tree):
+        if not isinstance(n, ast.Call):
+            continue
+        if _call_name(n.func) not in nav_calls and not (isinstance(n.func, ast.Attribute) and _is_raw_keyboard_call(n.func)):
+            continue
+        slots, names = _param_references(n)
+        out.update(slots)
+        for name in names:
+            out.update(var_deps.get(name, set()))
+    return out & set((params or {}).keys())
+
+
 def search_hop(code: str, requests, params: dict | None, final_url: str) -> tuple[str | None, str]:
     """(results URL, "ok") if the run was a read-only GET search with one typed query, else (None, why)."""
     why = search_refusal(code)
@@ -297,6 +530,9 @@ def search_hop(code: str, requests, params: dict | None, final_url: str) -> tupl
     if why:
         return None, why
     vals = [str(v).casefold() for v in (params or {}).values() if str(v).strip()]
+    final_query = urllib.parse.unquote_plus(urllib.parse.urlsplit(final_url).query).casefold()
+    if vals and any(v in final_query for v in vals):
+        return final_url, "ok"  # the final GET is itself the search-results URL; no intermediate hop is required
     navs = [u for m, u, nav, *_ in requests if nav and not _same_url(u, final_url)]
     hits = [u for u in navs
             if any(v in urllib.parse.unquote_plus(urllib.parse.urlsplit(u).query).casefold() for v in vals)]
@@ -463,9 +699,56 @@ def answer_node(root: Node, entry: dict) -> Node | None:
     return holders[0] if len(holders) == 1 else None
 
 
+class _ContextRule(tuple):
+    def __new__(cls, selector, regex, meta):
+        obj = super().__new__(cls, (selector, regex))
+        obj.meta = meta
+        return obj
+
+
+def _context_parts(text: str, params: dict | None) -> tuple[list[dict], list[str]]:
+    """Literal/slot parts for one context side; only unique non-overlapping donor occurrences are keyed."""
+    occupants = []
+    for name, value in (params or {}).items():
+        value = norm(str(value))
+        found = _exact_spans(text, value)
+        if len(found) == 1:
+            occupants.append((found[0][0], found[0][1], str(name)))
+    occupants.sort()
+    for (start, end, _n), (next_start, _end2, _n2) in zip(occupants, occupants[1:]):
+        if next_start < end:
+            return [{"text": text}], []
+    parts, pos, keyed = [], 0, []
+    for start, end, name in occupants:
+        if start > pos:
+            parts.append({"text": text[pos:start]})
+        parts.append({"slot": name})
+        keyed.append(name)
+        pos = end
+    if pos < len(text):
+        parts.append({"text": text[pos:]})
+    return parts or [{"text": ""}], sorted(set(keyed))
+
+
+def render_context_template(template: dict, params: dict) -> str:
+    def side(parts):
+        out = []
+        for part in parts or []:
+            if "slot" in part:
+                out.append(norm(str((params or {}).get(part["slot"], ""))))
+            else:
+                out.append(str(part.get("text") or ""))
+        return "".join(out)
+    left, right = side(template.get("left_parts")), side(template.get("right_parts"))
+    return (("^" if template.get("left_anchor") else "") + re.escape(left) + "(" + str(template.get("answer_shape") or "")
+            + ")" + re.escape(right) + ("$" if template.get("right_anchor") else ""))
+
+
 def context_rule(root: Node, want: str, params: dict | None) -> tuple[dict, str] | None:
     """(selector, regex) for the smallest element holding the answer once, with the shortest literal context that
     picks it out alone across all elements the selector matches; None if there is none."""
+    if len(norm(want)) < 3 and not any(ch.isdigit() for ch in norm(want)):
+        return None  # tiny alphabetic pieces are too shape-generic outside a whole element
     vals = [norm(str(v)) for v in (params or {}).values() if norm(str(v))]
     cands = []
     for n in walk(root):
@@ -491,12 +774,41 @@ def context_rule(root: Node, want: str, params: dict | None) -> tuple[dict, str]
             rx = (("^" if i <= k else "") + re.escape(left) + "(" + _shape(want) + ")" + re.escape(right)
                   + ("$" if j + k >= len(t) else ""))
             if extract(root, {"selector": sel, "context": rx}) == (want, 1):
-                return sel, rx
+                left_parts, left_keyed = _context_parts(left, params)
+                right_parts, right_keyed = _context_parts(right, params)
+                meta = {"left_parts": left_parts, "right_parts": right_parts, "answer_shape": _shape(want),
+                        "left_anchor": i <= k, "right_anchor": j + k >= len(t),
+                        "keyed_params": sorted(set(left_keyed + right_keyed))}
+                return _ContextRule(sel, rx, meta)
     return None
 
 
+def _clean_donor_params(params: dict | None) -> dict[str, str]:
+    out = {}
+    for name, value in (params or {}).items():
+        if isinstance(name, str) and value is not None and not isinstance(value, (dict, list, tuple, set, bool)):
+            out[name] = str(value)
+    return dict(sorted(out.items()))
+
+
+def _url_slot_metadata(final_url: str, hops: list[str], donor_params: dict, url_slots) -> tuple[dict, list[dict]]:
+    """Normalize caller-whitelisted URL slots, or derive positional spans from the verified donor URLs."""
+    if url_slots is None:
+        return derive_url_slots(final_url, donor_params), [derive_url_slots(h, donor_params) for h in hops]
+    if not isinstance(url_slots, dict):
+        return {name: [] for name in donor_params}, [derive_url_slots(h, donor_params) for h in hops]
+    if any(key in url_slots for key in ("final", "url", "hops", "hop_url_slots")):
+        final = url_slots.get("final", url_slots.get("url", {}))
+        hop_slots = url_slots.get("hops", url_slots.get("hop_url_slots", []))
+        if not isinstance(hop_slots, list):
+            hop_slots = []
+        return (final if isinstance(final, dict) else {},
+                [x if isinstance(x, dict) else {} for x in hop_slots])
+    return url_slots, [derive_url_slots(h, donor_params) for h in hops]
+
+
 def build(code: str, final_url: str, answer: str, requests=None, params: dict | None = None,
-          wide: bool | None = None) -> tuple[dict | None, str]:
+          wide: bool | None = None, url_slots: dict | None = None) -> tuple[dict | None, str]:
     """Compile one verified run. Returns (entry, reason). requests = the run's [method, url, main-frame nav] log;
     wide=None reads ATLAS_HTTP_WIDE."""
     wide = WIDE_ON() if wide is None else wide
@@ -509,13 +821,14 @@ def build(code: str, final_url: str, answer: str, requests=None, params: dict | 
         hop, why = search_hop(code, requests, params, final_url)
         if not hop:
             return None, why
-        try:
-            html, url, status = fetch(hop)
-        except Exception as e:  # noqa: BLE001
-            return None, f"search fetch failed: {type(e).__name__}"
-        if status != 200 or not html or not links_to(parse(html), url, final_url):
-            return None, f"GET search results ({status}) do not link the final page"
-        hops = [hop]
+        if not _same_url(hop, final_url):
+            try:
+                html, url, status = fetch(hop)
+            except Exception as e:  # noqa: BLE001
+                return None, f"search fetch failed: {type(e).__name__}"
+            if status != 200 or not html or not links_to(parse(html), url, final_url):
+                return None, f"GET search results ({status}) do not link the final page"
+            hops = [hop]
     if not norm(answer):
         return None, "empty answer"
     try:
@@ -531,6 +844,16 @@ def build(code: str, final_url: str, answer: str, requests=None, params: dict | 
     if want.casefold() not in page_text(root).casefold():
         return None, "answer not in the GET page text (needs JS or the browser)"
     base = {"url": final_url, "final_url": url, "answer": answer, **({"hops": hops} if hops else {})}
+    donor_params = _clean_donor_params(params)
+    if donor_params:
+        final_slots, hop_slots = _url_slot_metadata(final_url, hops, donor_params, url_slots)
+        urls = [final_url] + list(hops)
+        url_dependent = {name for name, donor in donor_params.items()
+                         if any(_slot_occurs_in_url(u, donor) for u in urls)}
+        base.update({"params": donor_params, "url_slots": final_slots,
+                     "navigation_params": sorted(navigation_params(code, donor_params) | url_dependent)})
+        if hops:
+            base["hop_url_slots"] = hop_slots
     hits = [n for n in walk(root) if rendered(n) and norm(text_of(n)) == want]
     for n in sorted(hits, key=lambda n: -len(list(walk(n)))):  # outermost element with exactly this text
         sel = selector_for(n)
@@ -539,17 +862,90 @@ def build(code: str, final_url: str, answer: str, requests=None, params: dict | 
             return {**base, "selector": sel}, "ok"
     cx = context_rule(root, want, params) if wide else None
     if cx:
-        return {**base, "selector": cx[0], "context": cx[1]}, "ok"
+        meta = getattr(cx, "meta", {}) or {}
+        return {**base, "selector": cx[0], "context": cx[1],
+                **({"context_template": meta, "context_params": meta.get("keyed_params") or []} if meta else {})}, "ok"
     return None, "no element whose whole text is the answer, with a unique selector"
 
 
-def replay(entry: dict) -> dict:
+def prepare_replay_entry(entry: dict, params: dict | None = None) -> tuple[dict | None, str | None]:
+    """Render a compiled donor binding for target params only when target identity is strong.
+
+    URL-dependent slots must all have valid recorded positions.  If the final URL is invariant, every changed
+    target slot must instead key the extraction context.  Any uncertainty returns a miss so the browser path runs.
+    """
+    out = json.loads(json.dumps(entry, ensure_ascii=False))
+    donor = _clean_donor_params(out.get("params") if isinstance(out.get("params"), dict) else {})
+    if params is None:
+        target = dict(donor)
+    elif isinstance(params, dict):
+        extra = sorted(str(k) for k in params if k not in donor)
+        if extra and not donor:
+            return None, "compiled entry carries no donor parameter binding"
+        if extra:
+            return None, "parameterized replay params contain unknown slot(s): " + ",".join(extra)
+        target = dict(donor)
+        for name, value in params.items():
+            if name in donor:
+                if value is None or isinstance(value, (dict, list, tuple, set, bool)):
+                    return None, f"parameterized replay param {name!r} is not scalar"
+                target[name] = str(value)
+    else:
+        return None, "parameterized replay params must be an object"
+    changed = {name for name, value in target.items() if str(value) != str(donor.get(name, ""))}
+    if not donor or not changed:
+        if out.get("context_template"):
+            out["context"] = render_context_template(out["context_template"], target)
+        return out, None
+
+    final_slots = out.get("url_slots") if isinstance(out.get("url_slots"), dict) else {}
+    hop_slots = out.get("hop_url_slots") if isinstance(out.get("hop_url_slots"), list) else []
+    nav = set(out.get("navigation_params") or [])
+    # URL evidence is part of navigation dependence even for older/manual entries without static metadata.
+    urls = [str(out.get("url") or "")] + [str(u) for u in out.get("hops") or []]
+    for name, value in donor.items():
+        if any(_slot_occurs_in_url(u, str(value)) for u in urls):
+            nav.add(name)
+    if nav:
+        def has_position(slot):
+            if _valid_url_locs(final_slots.get(slot)):
+                return True
+            return any(_valid_url_locs((slots or {}).get(slot)) for slots in hop_slots if isinstance(slots, dict))
+        if not all(has_position(slot) for slot in nav):
+            return None, "parameterized replay target identity is not strong: a navigation slot lacks a URL position"
+        rendered_hops = []
+        for index, hop in enumerate(out.get("hops") or []):
+            slots = hop_slots[index] if index < len(hop_slots) and isinstance(hop_slots[index], dict) else {}
+            rendered, error = render_url_with_params(hop, donor, target, slots)
+            if error:
+                return None, "parameterized hop URL render failed: " + error
+            rendered_hops.append(rendered)
+        rendered_url, error = render_url_with_params(str(out.get("url") or ""), donor, target, final_slots)
+        if error:
+            return None, "parameterized final URL render failed: " + error
+        out["hops"] = rendered_hops
+        out["url"] = rendered_url
+    else:
+        keyed = set(out.get("context_params") or [])
+        if not out.get("context_template") or not set(target) <= keyed:
+            return None, "parameterized replay target identity is not strong: extraction context is not slot-keyed"
+    if out.get("context_template"):
+        out["context"] = render_context_template(out["context_template"], target)
+    out["params"] = target
+    return out, None
+
+
+def replay(entry: dict, params: dict | None = None) -> dict:
     """Same result shape as a browser run (answer, final_url, final_text, error, run_s)."""
     t0 = time.perf_counter()
     visited = []
     sent = []  # what this replay really sent, for the attempt audit (never the configured hops)
     if (entry.get("context") or entry.get("hops")) and not WIDE_ON():
         return {"answer": None, "error": "compiled by a wide rule while ATLAS_HTTP_WIDE=0", "run_s": 0.0,
+                "visited_urls": visited, "requests": sent}
+    entry, prep_error = prepare_replay_entry(entry, params)
+    if prep_error:
+        return {"answer": None, "error": prep_error + "; browser fallback", "run_s": 0.0,
                 "visited_urls": visited, "requests": sent}
     try:
         for hop in entry.get("hops") or []:  # the search results must still link the final page

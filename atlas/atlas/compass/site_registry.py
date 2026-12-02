@@ -1,6 +1,7 @@
 """Read-only inspection and first-contact mapping cache for Atlas site capabilities."""
 from __future__ import annotations
 
+import json
 import time
 from dataclasses import asdict, dataclass, field
 from typing import Any, Callable
@@ -52,10 +53,19 @@ class SiteReport:
             output = sig.get("output") or {}
             fields = ",".join((output.get("fields") or {}).keys()) or output.get("type") or "unknown"
             verified = "verified" if sig.get("verified") else "unverified-template"
+            fixed = ",".join(sorted((sig.get("fixed_params") or {}).keys())) or "none"
+            canonical = ",".join(sorted((sig.get("canonical_params") or {}).keys())) or "none"
+            call = json.dumps(sig.get("call_example") or {}, ensure_ascii=False, sort_keys=True,
+                              separators=(",", ":"))[:180]
+            bindings = ",".join(
+                f"{name}:{'fixed' if (detail or {}).get('fixed') else (detail or {}).get('substitution', 'none')}"
+                for name, detail in sorted((sig.get("slot_bindings") or {}).items()) if isinstance(detail, dict)
+            ) or "none"
             lines.append(
                 f"  action {sig.get('action_id')}: {sig.get('name')} | params[{params}] | "
-                f"output {output.get('type')} fields[{fields}] | {verified} "
-                f"uses={((sig.get('track_record') or {}).get('uses'))} fails={((sig.get('track_record') or {}).get('fails'))}"
+                f"canonical[{canonical}] fixed[{fixed}] binds[{bindings}] | output {output.get('type')} fields[{fields}] | {verified} "
+                f"uses={((sig.get('track_record') or {}).get('uses'))} fails={((sig.get('track_record') or {}).get('fails'))} "
+                f"| call {call}"
             )
         return chr(10).join(lines)
 

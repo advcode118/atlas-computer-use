@@ -1,0 +1,351 @@
+"""Offline coverage for bounded compute helpers, diagnostics, interfaces and structured absence."""
+
+import pytest
+
+from atlas import store
+from atlas.contract import ExecutionReceipt, output_contract_key
+from atlas.compass import actions_api, triage
+from atlas.compass.compute import ComputeError, evaluate
+from atlas.compass.diagnostics import diagnose_action_failure
+from atlas.compass.engine import CompassEngine
+from atlas.compass.models import GoalSpec
+
+
+@pytest.fixture
+def isolated_store(tmp_path, monkeypatch):
+    monkeypatch.setattr(store, "DB", tmp_path / "atlas.db")
+    monkeypatch.setattr(store, "DB_URL", None)
+    monkeypatch.setenv("ATLAS_PLAN_CACHE_DIR", str(tmp_path / "plans"))
+    return tmp_path
+
+
+def receipt(spec, output=None, *, evidence=None, status="ok", verified=True):
+    ok = status == "ok" and verified
+    return ExecutionReceipt(
+        task_id=spec.id,
+        site=spec.site or "",
+        task_kind=spec.task_kind,
+        effect_class=spec.effect_class,
+        status=status,
+        verified=verified,
+        output=output if ok else None,
+        output_type="dict" if isinstance(output, dict) else ("str" if isinstance(output, str) else "none"),
+        final_url=spec.start_url,
+        final_text=str(output or ""),
+        session_id=spec.session_id,
+        script_actions=[],
+        evidence=dict(evidence or {}),
+        errors=[] if ok else ["leaf abstained"],
+    )
+
+
+def single_plan_complete(plan):
+    def complete(model, system, prompt, json_schema=None, timeout_s=180):
+        return {"json": plan, "text": "", "usd": 0.0, "latency_s": 0.0, "attempts": 1}
+    return complete
+
+
+# --------------------------------------------------------------------------- bounded compute helpers
+
+
+def test_get_reads_existing_nested_paths_and_defaults_only_when_missing():
+    row = {"price": 3, "none": None, "items": [{"name": "a"}, {"name": "b"}]}
+    assert evaluate('get(row, "price", None)', {"row": row}) == 3
+    assert evaluate('get(row, "none", "fallback")', {"row": row}) is None
+    assert evaluate('get(row, "missing", "fallback")', {"row": row}) == "fallback"
+    assert evaluate('get(row, "items.1.name")', {"row": row}) == "b"
+    assert evaluate('get(row, "items.9.name", "fallback")', {"row": row}) == "fallback"
+    assert evaluate('get(row, "items.-1.name")', {"row": row}) == "b"
+    with pytest.raises(ComputeError):
+        evaluate('get(row, "price.name", "fallback")', {"row": row})
+    with pytest.raises(ComputeError):
+        evaluate('get(row, "__class__", "fallback")', {"row": row})
+
+
+def test_string_helpers_and_split_are_bounded():
+    assert evaluate('lower(" AbC ")', {}) == " abc "
+    assert evaluate('upper(" AbC ")', {}) == " ABC "
+    assert evaluate('strip("  AbC\t")', {}) == "AbC"
+    assert evaluate('split("a,b,,c", ",")', {}) == ["a", "b", "", "c"]
+    assert evaluate('split("  a  b\tc  ")', {}) == ["a", "b", "c"]
+    with pytest.raises(ComputeError):
+        evaluate('split(text, ",")', {"text": "x," * 2000})
+    with pytest.raises(ComputeError):
+        evaluate('lower(1)', {})
+
+
+def test_any_all_zip_enumerate_return_eager_json_values():
+    assert evaluate('any([False, 0, "x"])', {}) is True
+    assert evaluate('all([True, 1, "x"])', {}) is True
+    assert evaluate('any([])', {}) is False
+    assert evaluate('all([])', {}) is True
+    zipped = evaluate('zip([1, 2, 3], ["a", "b"])', {})
+    assert zipped == [[1, "a"], [2, "b"]]
+    assert all(isinstance(row, list) for row in zipped)
+    assert evaluate('zip(*lists)', {"lists": [[1, 2], ["a", "b"], [True, False]]}) == [[1, "a", True], [2, "b", False]]
+    assert evaluate('enumerate(["a", "b"], start=4)', {}) == [[4, "a"], [5, "b"]]
+    with pytest.raises(ComputeError):
+        evaluate('zip(values)', {"values": [list(range(2001))]})
+    with pytest.raises(ComputeError):
+        evaluate('enumerate(values)', {"values": list(range(2001))})
+    with pytest.raises(ComputeError):
+        evaluate('enumerate(["a"], start=True)', {})
+
+
+def test_date_helpers_parse_iso_rfc_and_english_dates():
+    assert evaluate('date_iso("2024-01-02")', {}) == "2024-01-02"
+    assert evaluate('date_iso("2024-01-02T03:04:05Z")', {}) == "2024-01-02"
+    assert evaluate('date_iso("Tue, 02 Jan 2024 03:04:05 GMT")', {}) == "2024-01-02"
+    assert evaluate('date_iso("January 2, 2024")', {}) == "2024-01-02"
+    assert evaluate('date_iso("2 Jan 2024")', {}) == "2024-01-02"
+    assert evaluate('date_diff_days("2024-01-03", "January 1, 2024")', {}) == 2
+    assert evaluate('date_diff_days("2024-01-01", "2024-01-03")', {}) == -2
+    with pytest.raises(ComputeError):
+        evaluate('date_iso("not a date")', {})
+
+
+def test_base_aware_int_is_bounded():
+    assert evaluate('int("ff", 16)', {}) == 255
+    assert evaluate('int("101", 2)', {}) == 5
+    assert evaluate('int("0xff", 16)', {}) == 255
+    with pytest.raises(ComputeError):
+        evaluate('int("f" * 1100, 16)', {})
+    with pytest.raises(ComputeError):
+        evaluate('int("9" * 1300, 10)', {})
+
+
+# --------------------------------------------------------------------------- provenance synchronization
+
+
+def _compute_run(expression, output=None):
+    output = output or {
+        "price": 5,
+        "items": [1, 2],
+        "text": " Hello,World ",
+        "date": "2024-01-03",
+        "flag": True,
+        "hex": "ff",
+    }
+    plan = {"actions": [
+        {"type": "run_step", "id": "read", "task": "read the prices", "site": "one.test",
+         "start_url": "http://one.test/"},
+        {"type": "compute", "id": "calc", "expression": expression,
+         "inputs": {"row": "@read.output"}},
+        {"type": "finish", "id": "done", "result": {"x": "@calc"}, "sources": ["calc"]},
+    ]}
+    return triage("prices", complete=single_plan_complete(plan),
+                  solve_step=lambda s, m, **kw: receipt(s, output))
+
+
+@pytest.mark.parametrize("expression, expected", [
+    ('get(row, "price", None)', 5),
+    ('get(row, "missing", row.price)', 5),
+    ('lower(row.text)', " hello,world "),
+    ('strip(row.text)', "Hello,World"),
+    ('split(row.text, ",")[0]', " Hello"),
+    ('date_diff_days(row.date, "2024-01-01")', 2),
+    ('int(row.hex, 16)', 255),
+    ('any([False, row.flag])', True),
+    ('zip(row.items, [3, 4])[0][0]', 1),
+    ('enumerate(row.items)[0][1]', 1),
+    ('zip(*[row.items, row.items])[1][1]', 2),
+])
+def test_grounded_inputs_make_new_compute_helpers_finishable(expression, expected):
+    result = _compute_run(expression)
+    assert result.status == "completed", result.reason
+    assert result.result == {"x": expected}
+
+
+@pytest.mark.parametrize("expression", [
+    'get(row, "missing", None)',
+    'date_diff_days("2024-01-03", "2024-01-01")',
+    'int("ff", 16)',
+    'any([False, False])',
+    'zip(row.items, [3, 4])[0][1]',
+    'enumerate(row.items)[0][0]',
+    'split("a,b", ",")[1]',
+])
+def test_constants_or_missing_get_defaults_do_not_become_page_evidence(expression):
+    result = _compute_run(expression)
+    assert result.status == "abstained"
+    assert "ungrounded" in (result.reason or "")
+
+
+# --------------------------------------------------------------------------- diagnostics
+
+
+def test_compute_failure_diagnosis_is_guided_and_raw_error_is_untrusted_only():
+    raw = "ComputeError: untrusted boom marker; row.get is not allowed"
+    diag = diagnose_action_failure("compute", raw, action_id="calc-1")
+    assert diag.failure_class == "compute_expression"
+    assert diag.recoverable is True
+    assert diag.auto_retry_readonly is False
+    assert "get(row, \"price\", None)" in diag.repair_hint
+    assert "fresh compute action ID" in diag.repair_hint
+    for helper in ("zip", "enumerate", "date_diff_days", "join", "int"):
+        assert helper in diag.repair_hint
+    assert "untrusted boom marker" not in diag.summary
+    assert "untrusted boom marker" not in diag.repair_hint
+    assert diag.details["untrusted_observation"] == raw
+    assert "untrusted boom marker" not in str({k: v for k, v in diag.details.items() if k != "untrusted_observation"})
+
+    data_shaped = diagnose_action_failure("compute", "ComputeError: access denied while evaluating input")
+    assert data_shaped.failure_class == "compute_expression"
+    timeout = diagnose_action_failure("compute", "timed out", receipt={"status": "failed"})
+    assert timeout.failure_class == "transient_timeout"
+
+
+def test_failed_compute_dependency_gets_skip_diagnostic():
+    bad_plan = {"actions": [
+        {"type": "compute", "id": "calc", "expression": "missing + 1", "inputs": {}},
+        {"type": "run_step", "id": "read", "task": "read evidence", "site": "one.test", "depends_on": ["calc"]},
+        {"type": "finish", "id": "done", "result": {"x": "@read.output"}, "depends_on": ["read"], "sources": ["read"]},
+    ]}
+    stop = {"actions": [{"type": "abstain", "id": "stop", "result": {}, "reason": "done"}]}
+    state = {"i": 0}
+
+    def complete(model, system, prompt, json_schema=None, timeout_s=180):
+        response = bad_plan if state["i"] == 0 else stop
+        state["i"] += 1
+        return {"json": response, "text": "", "usd": 0.0, "latency_s": 0.0, "attempts": 1}
+
+    result = triage("evidence", complete=complete, solve_step=lambda s, m, **kw: receipt(s, "x"))
+    skipped = next(t for t in result.traces if t["action_id"] == "read")
+    assert skipped["status"] == "skipped"
+    diagnostic = skipped["diagnostic"]
+    assert diagnostic["class"] == "compute_expression"
+    assert diagnostic["details"]["failed_compute_id"] == "calc"
+    assert "fresh compute action with a new ID" in diagnostic["hint"]
+    assert "Do not reference" in diagnostic["hint"]
+
+
+# --------------------------------------------------------------------------- structured absence
+
+
+def _absence_run(evidence):
+    plan = {"actions": [
+        {"type": "run_step", "id": "search", "task": "search the catalog", "site": "one.test",
+         "start_url": "http://one.test/"},
+        {"type": "finish", "id": "done", "result": {"found": False}, "depends_on": ["search"], "sources": ["search"]},
+    ]}
+    return triage('Does "Product A" exist?', complete=single_plan_complete(plan),
+                  solve_step=lambda s, m, **kw: receipt(s, {"records": []}, evidence=evidence))
+
+
+def test_structured_absence_verified_with_matching_target_allows_false():
+    result = _absence_run({"absence_verified": True, "absence_target": "Product A"})
+    assert result.status == "completed"
+    assert result.result == {"found": False}
+
+
+@pytest.mark.parametrize("evidence", [
+    {"absence_verified": True, "absence_target": "Product B"},
+    {"absence_verified": False, "absence_target": "Product A"},
+    {"absence_verified": True},
+])
+def test_structured_absence_requires_true_verdict_and_matching_target(evidence):
+    result = _absence_run(evidence)
+    assert result.status == "abstained"
+    assert "ungrounded" in (result.reason or "")
+
+
+# --------------------------------------------------------------------------- call/create action interfaces
+
+
+def test_identity_bindings_are_per_slot_and_global_identity_does_not_vouch_for_other_params():
+    from atlas.contract import StepSpec
+
+    spec = StepSpec(id="leaf", task="open detail", site="one.test", start_url="http://one.test/detail")
+    base = receipt(spec, {"heading": "chair"})
+    base.evidence = {"identity_bindings": [{"slot": "item", "target_token": "chair", "path": "h1"}]}
+    assert CompassEngine._param_value_reflected("chair", base, "item") is True
+    assert CompassEngine._param_value_reflected("chair", base, "other") is False
+
+    wrong_slot = receipt(spec, {"heading": "chair"})
+    wrong_slot.evidence = {"identity_bindings": [{"slot": "other", "target_token": "chair", "path": "h1"}]}
+    assert CompassEngine._param_value_reflected("chair", wrong_slot, "item") is False
+
+    global_wrong = receipt(spec, {"heading": "table"})
+    global_wrong.evidence = {"identity_bound": True, "identity_target": "chair"}
+    assert CompassEngine._param_value_reflected("table", global_wrong, "item") is False
+
+    global_match = receipt(spec, {})
+    global_match.evidence = {"identity_bound": True, "identity_target": "chair"}
+    assert CompassEngine._param_value_reflected("chair", global_match, "item") is True
+
+    titled = receipt(spec, {})
+    titled.final_title = "Red Chair - Example Shop"
+    assert CompassEngine._param_value_reflected("Red Chair", titled, "item") is True
+
+
+class FakeRegistry:
+    def inspect_site(self, host, refresh=False):
+        from atlas.compass.site_registry import SiteReport
+        return SiteReport(host=host, mapped=False, base_url=f"http://{host}/")
+
+    def ensure_map(self, host, start_url=None, stale=False):
+        return {"site": host, "version": 1}, {"mapped": True, "cached": True, "cost": 0.0, "error": None, "external": None}
+
+
+def seed_created_shape(spec, tmp_path, slots):
+    script = tmp_path / ("created_" + spec.id.replace("-", "_") + ".py")
+    script.write_text("def run(page, params):\n    return params\n", encoding="utf-8")
+    contract = {"task_kind": spec.task_kind, "effect_class": spec.effect_class, "start_url": spec.start_url}
+    key = store.save_shape(spec.site, "read PEP {pep} metadata", None, slots, str(script),
+                           {"kind": "str"}, spec.task, step_contract=contract)
+    store.index_task(spec.site, spec.task, key, dict(slots), {"kind": "str", "_start_url": spec.start_url})
+    return key
+
+
+def test_create_action_persists_unambiguous_declared_param_interface(isolated_store, tmp_path):
+    slots = {"pep": "8", "created_header": "Created", "author_header": "Author"}
+    created = []
+
+    def solve(spec, model, **kw):
+        key = seed_created_shape(spec, tmp_path, slots)
+        created.append((spec, key))
+        return receipt(spec, "created", evidence={"requests": [{"method": "GET", "url": spec.start_url}]})
+
+    create = {"actions": [
+        {"type": "create_action", "id": "make", "site": "pep.test", "start_url": "http://pep.test/8",
+         "task": "read PEP 8 metadata", "task_kind": "extract_value", "params": {"pep_number": "8"}},
+        {"type": "finish", "id": "done", "result": {"answer": "@make.output"}, "depends_on": ["make"], "sources": ["make"]},
+    ]}
+    engine = CompassEngine(complete=single_plan_complete(create), solve_step=solve, registry=FakeRegistry())
+    result = engine.run(GoalSpec("create a reusable PEP metadata action"))
+    assert result.status == "completed", result.reason
+    spec, shape_key = created[0]
+    contract_key = output_contract_key(spec)
+    persisted = store.get_action_interface(spec.site, shape_key, contract_key)
+    assert persisted is not None
+    assert persisted["param_aliases"] == {"pep_number": "pep"}
+    assert persisted["fixed_params"] == {"author_header": "Author", "created_header": "Created"}
+    signature = engine.values["make"]["action"]["signature"]
+    assert signature["declared_params"] == {"pep_number": "8"}
+    assert signature["param_aliases"] == {"pep_number": "pep"}
+    aid = actions_api.action_id_for(spec.site, shape_key)
+    assert engine._created_action_signatures[aid]["declared_params"] == {"pep_number": "8"}
+
+
+def test_ambiguous_create_action_interface_is_not_persisted(isolated_store, tmp_path):
+    slots = {"pep": "8", "alternate_pep": "8", "created_header": "Created"}
+    created = []
+
+    def solve(spec, model, **kw):
+        key = seed_created_shape(spec, tmp_path, slots)
+        created.append((spec, key))
+        return receipt(spec, "created", evidence={"requests": [{"method": "GET", "url": spec.start_url}]})
+
+    create = {"actions": [
+        {"type": "create_action", "id": "make", "site": "pep.test", "start_url": "http://pep.test/8",
+         "task": "read PEP 8 metadata", "task_kind": "extract_value", "params": {"pep_number": "8"}},
+        {"type": "finish", "id": "done", "result": {"answer": "@make.output"}, "depends_on": ["make"], "sources": ["make"]},
+    ]}
+    engine = CompassEngine(complete=single_plan_complete(create), solve_step=solve, registry=FakeRegistry())
+    result = engine.run(GoalSpec("create an ambiguous PEP metadata action"))
+    assert result.status == "completed", result.reason
+    spec, shape_key = created[0]
+    assert store.get_action_interface(spec.site, shape_key, output_contract_key(spec)) is None
+    signature = engine.values["make"]["action"]["signature"]
+    assert signature["donor_value_only"] is True
+    assert "declared_params" not in signature

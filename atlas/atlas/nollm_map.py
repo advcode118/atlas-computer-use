@@ -13,9 +13,10 @@ import re
 import sys
 import time
 from pathlib import Path
-from urllib.parse import parse_qsl, unquote, unquote_plus, urlparse, urlsplit, urlunparse, urlunsplit
+from urllib.parse import parse_qsl, unquote, urlparse, urlunparse
 
 from . import agents, llm, mapper, store
+from .crawl import substitute_probe_term
 from .sites import same_host
 
 MODEL_TAG = "none (deterministic)"
@@ -59,7 +60,8 @@ def label_template(t: dict, pages_by_url: dict, connectors: list[dict]) -> dict:
     _, cands = agents.build_chunk(t, pages_by_url, connectors)
     inst = [pages_by_url[u] for u in t["examples"] if u in pages_by_url]
     titles = [p.get("title", "") for p in inst if p.get("title")]
-    out = {"name": t["id"], "fields": [], "lists": [], "kv": [], "connectors": [], "url_params": [], "uncertain": [],
+    out = {"name": t["id"], "fields": [], "lists": [], "kv": [], "connectors": [],
+           "url_params": mapper.url_param_metadata(t), "uncertain": [],
            "purpose": f"{t['n_instances']} page(s) like " + " / ".join(f"'{x[:50]}'" for x in titles[:2])}
     used = set()
     leaves = sorted((c for c in cands.values() if c["kind"] == "leaf"), key=lambda c: -_frac(c["seen"]))
@@ -72,8 +74,10 @@ def label_template(t: dict, pages_by_url: dict, connectors: list[dict]) -> dict:
     groups.sort(key=lambda ic: (-_frac(ic[1]["seen"]), -(ic[1].get("count") or 0)))
     for gid, c in groups[:MAX_LISTS]:
         fused, fields = set(), []
+        semantic_names = mapper.table_field_metadata(t.get("examples") or [], pages_by_url, c["sel"])
         for fc in (x for x in cands.values() if x["kind"] == "field" and x.get("group") == gid):
-            nm = _unique(_name_of(fc["rel"]) if fc["rel"] else "text", fused)
+            base = semantic_names.get(fc["rel"]) or (_name_of(fc["rel"]) if fc["rel"] else "text")
+            nm = _unique(base, fused)
             fields.append({"name": nm, "rel": fc["rel"], "attr": "text"})
             if fc["rel"] and re.match(r"^a\b|.* a[.#\w-]*$", fc["rel"]):
                 fields.append({"name": _unique(nm + "_url", fused), "rel": fc["rel"], "attr": "href"})
@@ -83,11 +87,16 @@ def label_template(t: dict, pages_by_url: dict, connectors: list[dict]) -> dict:
                              "description": "", "fields": fields[:7], "seen": c["seen"]})
     for c in [c for c in cands.values() if c["kind"] == "kv"][:MAX_KV]:
         out["kv"].append({"name": _unique(_name_of(c["sel"]) + "_table", used), "selector": c["sel"], "description": "",
-                          "example_keys": [], "seen": c["seen"]})
+                          "example_keys": mapper.kv_example_keys(t.get("examples") or [], pages_by_url, c["sel"]),
+                          "seen": c["seen"]})
     cused = set()
     for cn in (c for c in connectors if c["from"] == t["id"]):
-        out["connectors"].append({"id": cn["id"], "name": _unique("to_" + _slug(cn["to"]), cused), "description": "",
-                                  "role": "navigate", "match_by": "text"})
+        next_page = (cn.get("pagination_kind") == "next_page" or (cn.get("pagination") or {}).get("kind") in ("next", "page", "pager")) \
+            and cn.get("to") == t["id"]
+        role = "next_page" if next_page else "navigate"
+        base_name = "next_page" if next_page else "to_" + _slug(cn["to"])
+        out["connectors"].append({"id": cn["id"], "name": _unique(base_name, cused), "description": "",
+                                  "role": role, "match_by": "text"})
     return out
 
 
@@ -195,30 +204,8 @@ def _rendered(sample, pg: dict) -> bool:
 
 
 def _substitute_probe_term(url: str, term: str) -> tuple[str, bool]:
-    """Replace the probe term with {query} only where it is a whole query value or an exact path segment.
-    urlsplit keeps scheme and netloc immutable, so a probe term appearing in the hostname can never corrupt it."""
-    if not term:
-        return url, False
-    p = urlsplit(url)
-    changed = False
-    segments = []
-    for seg in p.path.split("/"):
-        if unquote(seg) == term:
-            segments.append("{query}")
-            changed = True
-        else:
-            segments.append(seg)
-    query_parts = []
-    for part in (p.query.split("&") if p.query else []):
-        raw_key, sep, raw_value = part.partition("=")
-        if sep and unquote_plus(raw_value) == term:
-            query_parts.append(raw_key + "={query}")
-            changed = True
-        else:
-            query_parts.append(part)
-    if not changed:
-        return url, False
-    return urlunsplit((p.scheme, p.netloc, "/".join(segments), "&".join(query_parts), p.fragment)), True
+    """Compatibility wrapper for the shared whole-query-value / exact-path-segment substitution."""
+    return substitute_probe_term(url, term)
 
 
 def _page_json_action(r: dict, pg: dict, site_root: str, seen: set, used: set) -> dict | None:
@@ -273,11 +260,17 @@ def site_actions(crawl: dict, templates, model=MODEL_TAG, log=print) -> dict:
             if key in form_seen:
                 continue
             form_seen.add(key)
-            acts.append({"name": _unique("search", used), "kind": "form", "description": f"GET form to {f['action'] or 'this page'}",
-                         "form_selector": f["sel"], "input_selector": boxes[0]["sel"],
-                         "source_page": pg.get("url", ""), "form_action": f.get("action") or "",
-                         "params": [{"name": boxes[0].get("name") or "query", "description": "search text"}],
-                         "lands_on": f["action"] or ""})
+            action = {"name": _unique("search", used), "kind": "form", "description": f"GET form to {f['action'] or 'this page'}",
+                      "form_selector": f["sel"], "input_selector": boxes[0]["sel"],
+                      "source_page": pg.get("url", ""), "form_action": f.get("action") or "",
+                      "params": [{"name": boxes[0].get("name") or "query", "description": "search text"}],
+                      "lands_on": f["action"] or ""}
+            result_template = mapper.result_template_for_form(crawl, pg.get("url"), f.get("action"), f.get("sel"), boxes[0].get("sel"))
+            if result_template:
+                action["result_url_template"] = result_template
+            if f.get("hidden"):
+                action["hidden_inputs"] = [list(x) for x in f.get("hidden") or []]
+            acts.append(action)
     site_root = crawl.get("base_url") or crawl.get("site") or (first["url"] if first else "")
     seen = set()
     for p in crawl.get("probes", []):

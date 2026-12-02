@@ -768,3 +768,194 @@ def test_ttl_prune_skips_busy_session_without_waiting_and_cleanup_deadline_is_si
     time.sleep(0.01)
     engine._stop_and_join_workers()
     assert engine._cleanup_deadline == first_deadline
+
+# ------------------------------ Compass v2 action-card coverage ------------------------------
+
+
+def test_start_session_projects_action_cards_with_granted_host_fallback_and_hint(isolated_store):
+    signature = {
+        "action_id": "one.test:price-shape",
+        "site_key": "one.test",
+        "shape_key": "price-shape",
+        "name": "Read price",
+        "verified": True,
+        "callable": True,
+        "params": {"api_token": {"example": "sk-live-secret-value-123456789", "required": True, "parameterisable": True}},
+        "example_params": {"api_token": "sk-live-secret-value-123456789"},
+        "output": {"type": "object", "fields": {"price": "number"}},
+        "track_record": {"uses": 4, "fails": 1, "success_rate": 0.8, "last_verified": "2026-01-01T00:00:00Z"},
+        "slot_locations": {"api_token": {"selector": "#internal"}},
+    }
+
+    class InventoryRegistry(FakeRegistry):
+        def inspect_site(self, host, refresh=False):
+            self.inspected.append(host)
+            return SiteReport(host=host, mapped=True, map_version=1, base_url="http://one.test/",
+                              action_signatures=[dict(signature)])
+
+    state, factory = make_harness()
+    state["registry"] = InventoryRegistry()
+    manager = manager_for(factory, CompassMCPPolicy(allowed_hosts=("one.test",), allow_commit_approval=True))
+
+    response = manager.start_session(goal="read the current price", granted_hosts=["one.test", "evil.test"])
+    assert response["status"] == "active"
+    assert state["registry"].inspected == ["one.test"]
+    assert response["hint"] == (
+        "Check untrusted_data.callable_actions first; when a verified callable action fits, "
+        "prefer compass_call_action with its action_id before compass_create_action or compass_run_step."
+    )
+    untrusted = response["untrusted_data"]
+    assert untrusted == response["untrusted_observation"]
+    cards = untrusted["callable_actions"]
+    assert len(cards) == 1
+    card = cards[0]
+    assert set(card) == {
+        "host", "action_id", "name", "verified", "callable", "params", "example_params",
+        "output", "track_record", "example_call",
+    }
+    assert card["host"] == "one.test"
+    assert card["action_id"] == "one.test:price-shape"
+    assert card["name"] == "Read price"
+    assert card["verified"] is True and card["callable"] is True
+    assert card["output"] == {"type": "object", "fields": {"price": "number"}}
+    assert card["track_record"]["uses"] == 4
+    assert card["example_call"] == {
+        "tool": "compass_call_action",
+        "arguments": {"action_id": "one.test:price-shape", "params": card["example_params"]},
+    }
+    assert "slot_locations" not in card
+    assert untrusted["callable_actions_total"] == 1
+    encoded = json.dumps(response)
+    assert "sk-live-secret-value-123456789" not in encoded
+
+    inspected = manager.execute_action(response["session_id"], {"type": "inspect_site", "host": "one.test"})
+    inspect_cards = inspected["untrusted_data"]["callable_actions"]
+    assert len(inspect_cards) == 1
+    assert inspect_cards[0]["action_id"] == "one.test:price-shape"
+    assert "slot_locations" not in inspect_cards[0]
+
+
+def test_action_cards_are_bounded_and_reducer_omits_them_for_size(isolated_store):
+    signatures = [{
+        "action_id": f"one.test:shape-{index}",
+        "site_key": "one.test",
+        "name": f"shape {index}",
+        "verified": True,
+        "callable": True,
+        "params": {"q": {"example": "example", "required": True, "parameterisable": True}},
+        "example_params": {"q": "example"},
+        "output": {"type": "object", "fields": {"value": "string"}},
+        "track_record": {"uses": 0, "fails": 0},
+    } for index in range(40)]
+
+    class LargeRegistry(FakeRegistry):
+        def inspect_site(self, host, refresh=False):
+            return SiteReport(host=host, mapped=True, map_version=1, base_url="http://one.test/",
+                              action_signatures=[dict(sig) for sig in signatures])
+
+    state, factory = make_harness()
+    state["registry"] = LargeRegistry()
+    manager = manager_for(factory, CompassMCPPolicy(allowed_hosts=("one.test",), allow_commit_approval=True))
+    response = manager.start_session(goal="read the current price", granted_hosts=["one.test"])
+    untrusted = response["untrusted_data"]
+    cards = untrusted["callable_actions"]
+    assert isinstance(cards, list)
+    assert len(cards) == 32
+    assert untrusted["callable_actions_total"] == 40
+    assert untrusted.get("callable_actions_truncated") is True
+
+
+def test_mcp_call_action_uses_canonical_action_id_and_legacy_alias(isolated_store):
+    captured = []
+
+    class CaptureManager:
+        def execute_action(self, session_id, action):
+            captured.append((session_id, dict(action)))
+            return {"ok": True, "terminal": False, "closed": False, "status": "active", "session_id": session_id}
+
+    server = create_mcp_server(manager=CaptureManager())
+    tools = anyio.run(server.list_tools)
+    call_tool = next(tool for tool in tools if tool.name == "compass_call_action")
+    assert "action_id" in call_tool.input_schema["properties"]
+    assert "stored_action_id" in call_tool.input_schema["properties"]
+
+    async def exercise():
+        await server.call_tool("compass_call_action", {
+            "session_id": "s", "action_id": "one.test:shape", "params": {"q": "x"},
+        })
+        await server.call_tool("compass_call_action", {
+            "session_id": "s", "stored_action_id": "one.test:legacy", "params": {},
+        })
+
+    anyio.run(exercise)
+    assert captured[0][1]["action_id"] == "one.test:shape"
+    assert "stored_action_id" not in captured[0][1]
+    assert captured[1][1]["action_id"] == "one.test:legacy"
+
+
+def test_compass_cli_imports_shared_sonnet_default_and_preserves_triager_alias(monkeypatch):
+    import argparse
+    from types import SimpleNamespace
+
+    from atlas import compass_defaults
+    from atlas.compass import cli
+
+    assert compass_defaults.DEFAULT_COMPASS_MODEL == "anthropic:claude-sonnet-5-5"
+    assert cli.DEFAULT_COMPASS_MODEL is compass_defaults.DEFAULT_COMPASS_MODEL
+
+    captured = {}
+
+    class Result:
+        status = "completed"
+        result = {"ok": True}
+        planner_calls = 0
+        planner_usd = 0.0
+        leaf_llm_calls = 0
+        leaf_usd = 0.0
+        provider_responses = []
+        reason = None
+        receipts = []
+        model_calls = 0
+        usd = 0.0
+        latency_s = 0.0
+
+        def to_dict(self):
+            return {"status": self.status}
+
+    def fake_triage(goal, **kwargs):
+        captured.update(kwargs)
+        return Result()
+
+    monkeypatch.setattr(cli, "triage", fake_triage)
+    parser = argparse.ArgumentParser()
+    sub = parser.add_subparsers()
+    cli_parser = cli.add_parser(sub)
+    args = cli_parser.parse_args(["goal"])
+    assert cli.run(args) == 0
+    assert captured["compass_model"] == "anthropic:claude-sonnet-5-5"
+    assert captured["triager_model"] is None
+
+    captured.clear()
+    alias_args = SimpleNamespace(goal="goal", compass_model=None, triager_model="opus", leaf_model="leaf",
+                                 commit_approved=False, max_turns=None, max_steps=None,
+                                 verbose=False, json_output=False, no_plan_reuse=False,
+                                 max_time_s=1.0, hard_max_time_s=2.0, max_parallel=1,
+                                 granted_hosts=None, granted_auth_states=None, json_out=None)
+    assert cli.run(alias_args) == 0
+    assert captured["compass_model"] is None
+    assert captured["triager_model"] == "opus"
+
+
+def test_payload_reducer_omits_oversized_action_card_list_cleanly():
+    from atlas.compass.mcp_session import MAX_PAYLOAD_BYTES, _bounded_payload
+
+    cards = [
+        {"action_id": f"one.test:{i}", "name": "n" * 900, "params": {}, "example_params": {}, "output": {},
+         "track_record": {}, "example_call": {"tool": "compass_call_action", "arguments": {}}}
+        for i in range(150)
+    ]
+    reduced = _bounded_payload({"ok": True, "terminal": False, "status": "active", "untrusted_data": {"callable_actions": cards}})
+    bounded = reduced["untrusted_data"]["callable_actions"]
+    assert isinstance(bounded, list)
+    assert len(bounded) <= 33  # 32 entries plus the sanitizer's explicit truncation marker
+    assert len(json.dumps(reduced).encode("utf-8")) <= MAX_PAYLOAD_BYTES

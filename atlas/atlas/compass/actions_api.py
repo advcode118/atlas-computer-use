@@ -102,6 +102,86 @@ def _short_name(shape: dict[str, Any]) -> str:
     return (text[:92] + "…") if len(text) > 93 else (text or "verified browser action")
 
 
+def _normalized_text(text: Any) -> str:
+    return " ".join(str(text or "").split())
+
+
+def _when_to_use(shape_text: Any, task_kind: str, effect_class: str) -> str:
+    shape_text = _normalized_text(shape_text) or "the stored donor task pattern"
+    return f"Use when the task matches {shape_text!r} and needs a {task_kind} ({effect_class}) browser action."
+
+
+def _call_example(action_id: str, params: dict[str, Any]) -> dict[str, Any]:
+    return {"type": "call_action", "action_id": action_id,
+            "params": dict(sorted((params or {}).items()))}
+
+
+def _substitution_mode(location: dict[str, Any]) -> str:
+    task = isinstance((location or {}).get("task"), dict)
+    url = bool((location or {}).get("url"))
+    if task and url:
+        return "task+url"
+    if task:
+        return "task"
+    if url:
+        return "url"
+    return "none"
+
+
+def _slot_bindings(variable_params: dict[str, Any], fixed_params: dict[str, Any],
+                   slot_locations: dict[str, Any]) -> dict[str, dict[str, Any]]:
+    """Compact per-slot binding facts a planner can use to repair a bad call."""
+    out: dict[str, dict[str, Any]] = {}
+    for name in sorted(variable_params or {}):
+        location = slot_locations.get(name) if isinstance(slot_locations.get(name), dict) else {}
+        parameterisable = bool(location.get("parameterisable"))
+        out[str(name)] = {
+            "canonical_param": str(name),
+            "planner_param": str(name),
+            "substitution": _substitution_mode(location),
+            "fixed": False,
+            "parameterisable": parameterisable,
+            "reason": location.get("reason"),
+        }
+    for name in sorted(fixed_params or {}):
+        out[str(name)] = {
+            "canonical_param": str(name),
+            "planner_param": str(name),
+            "substitution": "none",
+            "fixed": True,
+            "parameterisable": False,
+            "reason": "fixed constant",
+        }
+    return out
+
+
+def _compact_slot_bindings(bindings: dict[str, Any]) -> dict[str, dict[str, Any]]:
+    out: dict[str, dict[str, Any]] = {}
+    for name, detail in sorted((bindings or {}).items()):
+        if not isinstance(detail, dict):
+            continue
+        out[str(name)] = {
+            "canonical_param": detail.get("canonical_param", name),
+            "planner_param": detail.get("planner_param", name),
+            "substitution": detail.get("substitution", "none"),
+            "fixed": bool(detail.get("fixed")),
+            "parameterisable": bool(detail.get("parameterisable")),
+        }
+    return out
+
+
+def _planner_hint(signature: dict[str, Any]) -> str:
+    hint = {
+        "action_id": signature.get("action_id"),
+        "call_example": signature.get("call_example"),
+        "canonical_params": sorted((signature.get("canonical_params") or {}).keys())
+        if isinstance(signature.get("canonical_params"), dict) else signature.get("canonical_params"),
+        "fixed_params": signature.get("fixed_params") or {},
+        "slot_bindings": _compact_slot_bindings(signature.get("slot_bindings") or {}),
+    }
+    return "; action hint: " + json.dumps(hint, ensure_ascii=False, sort_keys=True, separators=(",", ":"))
+
+
 def _verified_ts(value: Any) -> float:
     if not isinstance(value, str) or not value:
         return 0.0
@@ -181,20 +261,25 @@ def _task_slot_locations(example_task: str, donor_params: dict[str, Any],
     spans: dict[str, tuple[int, int] | None] = {}
     problems: dict[str, str] = {}
     declared = _shape_template_task_spans(text, str(shape_template or ""), donor_params) if shape_template is not None else None
+    use_declared_template = shape_template is not None and declared is not None
     for name in names:
         value = str((donor_params or {}).get(name) or "")
-        if shape_template is not None:
-            if declared and name in declared:
-                spans[name] = declared[name]
-            else:
-                spans[name] = None
+        if use_declared_template:
+            spans[name] = declared.get(name) if declared else None
             continue
+        # Semantic shape strings are not guaranteed to be exact task templates (case, punctuation and filler
+        # wording can differ).  When they do not full-match, the safe fallback is still the strict positional
+        # rule: one unique non-overlapping donor occurrence, never a repeated or ambiguous substring.
         found = _exact_spans(text, value)
         if len(found) == 1:
             spans[name] = found[0]
         elif len(found) > 1:
             spans[name] = None
-            problems[name] = "donor value appears more than once in the task template"
+            problems[name] = (
+                "no exact declared substitution span: donor value appears more than once in the task template"
+                if shape_template is not None else
+                "donor value appears more than once in the task template"
+            )
         else:
             spans[name] = None
     for i, name in enumerate(names):
@@ -325,8 +410,10 @@ def build_slot_locations(example_task: str, start_url: str | None, donor_params:
         url_locs = url_locations.get(key, {}).get("locations") or []
         if task_location is None and not url_locs:
             problems.append("donor value has no unambiguous substitution location in task or start_url")
+        donor_text = str((donor_params or {}).get(key) or "")
         out[key] = {
             "task": task_location,
+            "task_occurs": bool(donor_text and donor_text in str(example_task or "")),
             "url": url_locs,
             "parameterisable": not problems,
             "reason": "; ".join(problems) or None,
@@ -373,8 +460,15 @@ def signature_from_shape(site_key: str, shape: dict[str, Any], *, bindings: list
             params[name]["fixed_reason"] = location["reason"]
     uses = int(shape.get("uses") or 0)
     fails = int(shape.get("fails") or 0)
-    return {
-        "action_id": action_id_for(site_key, str(shape["key"])),
+    action_id = action_id_for(site_key, str(shape["key"]))
+    example_params = {name: detail["example"] for name, detail in params.items()}
+    output = output_descriptor(answer_sig, step_contract)
+    output_contract = {k: v for k, v in step_contract.items() if k != "start_url"}
+    contract_key = str(binding.get("contract_key") or "")
+    fixed_params = dict(sorted((fixed or {}).items()))
+    canonical_params = dict(sorted(donor_params.items()))
+    sig = {
+        "action_id": action_id,
         "shape_key": str(shape["key"]),
         "site_key": site_key,
         "name": _short_name(shape),
@@ -384,13 +478,19 @@ def signature_from_shape(site_key: str, shape: dict[str, Any], *, bindings: list
         "callable": True,
         "params": params,
         "param_names": sorted(params),
-        "example_params": {name: detail["example"] for name, detail in params.items()},
+        "example_params": example_params,
+        "canonical_params": canonical_params,
+        "fixed_params": fixed_params,
+        "slot_bindings": _slot_bindings(donor_params, fixed_params, slot_locations),
+        "when_to_use": _when_to_use(shape.get("shape"), step_contract["task_kind"], step_contract["effect_class"]),
+        "call_example": _call_example(action_id, example_params),
+        "contract_key": contract_key,
         "slot_locations": slot_locations,
         "start_url_template": step_contract.get("start_url"),
         "task_kind": step_contract["task_kind"],
         "effect_class": step_contract["effect_class"],
-        "output": output_descriptor(answer_sig, step_contract),
-        "output_contract": {k: v for k, v in step_contract.items() if k != "start_url"},
+        "output": output,
+        "output_contract": output_contract,
         "template": shape.get("template"),
         "track_record": {
             "uses": uses,
@@ -399,6 +499,12 @@ def signature_from_shape(site_key: str, shape: dict[str, Any], *, bindings: list
             "last_verified": shape.get("verified_at"),
         },
     }
+    if store.is_public_sync_candidate(site_key):
+        canonical_schema = step_contract.get("output_schema") if isinstance(step_contract.get("output_schema"), dict) else output
+        sig["public_fingerprint"] = store.public_action_fingerprint(
+            str(site_key).partition("#")[0], str(shape["key"]), shape.get("shape_code_sha"),
+            shape.get("shape_map_version"), canonical_schema, contract_key)
+    return sig
 
 
 def _catalog_signature(site_key: str, item: dict[str, Any]) -> dict[str, Any] | None:
@@ -435,6 +541,53 @@ def _catalog_signature(site_key: str, item: dict[str, Any]) -> dict[str, Any] | 
     }
 
 
+def _action_interface_payload(signature: dict[str, Any]) -> dict[str, Any] | None:
+    """The narrow, unambiguous interface worth persisting for create_action."""
+    if not isinstance(signature, dict) or signature.get("donor_value_only") or signature.get("param_alias_error"):
+        return None
+    aliases = signature.get("param_aliases")
+    if not isinstance(aliases, dict) or not aliases:
+        return None
+    return {
+        "param_aliases": dict(sorted((str(k), str(v)) for k, v in aliases.items())),
+        "fixed_params": dict(sorted((signature.get("fixed_params") or {}).items())),
+        "canonical_params": sorted((signature.get("canonical_params") or {}).keys()),
+        "output_contract": signature.get("output_contract") or {},
+        "output": signature.get("output") or {},
+    }
+
+
+def persist_action_interface(signature: dict[str, Any]) -> bool:
+    """Best-effort persistence of a verified create_action interface; poisoning/malformed rows fail closed."""
+    payload = _action_interface_payload(signature)
+    if payload is None:
+        return False
+    try:
+        key = str(signature.get("contract_key") or "")
+        site = str(signature.get("site_key") or "")
+        shape_key = str(signature.get("shape_key") or "")
+        existing = store.get_action_interface(site, shape_key, key)
+        if existing and all(existing.get(field) == payload.get(field) for field in payload):
+            return True
+        return bool(store.save_action_interface(site, shape_key, key, payload))
+    except Exception:  # noqa: BLE001 - interface persistence must never make a verified action uncalled-for
+        return False
+
+
+def with_persisted_action_interface(site_key: str, signature: dict[str, Any] | None) -> dict[str, Any] | None:
+    """Apply the durable create_action interface, if one exists, to a canonical shape signature."""
+    if not isinstance(signature, dict) or not signature.get("shape_key"):
+        return signature
+    try:
+        interface = store.get_action_interface(site_key, str(signature.get("shape_key") or ""),
+                                               str(signature.get("contract_key") or ""))
+    except Exception:  # noqa: BLE001 - inspection stays available if the local store schema is old
+        return signature
+    if not isinstance(interface, dict):
+        return signature
+    return apply_param_aliases(signature, interface.get("param_aliases"), interface.get("fixed_params"))
+
+
 def build_action_signatures(site_key: str, *, shapes: list[dict[str, Any]] | None = None,
                             catalog_entries: list[dict[str, Any]] | None = None,
                             bindings: list[dict[str, Any]] | None = None,
@@ -445,6 +598,7 @@ def build_action_signatures(site_key: str, *, shapes: list[dict[str, Any]] | Non
     out: list[dict[str, Any]] = []
     for shape in rows:
         sig = signature_from_shape(site_key, shape, bindings=bindings)
+        sig = with_persisted_action_interface(site_key, sig)
         if sig is not None:
             out.append(sig)
         if len(out) >= max(1, int(limit)):
@@ -485,11 +639,19 @@ def find_action(site_key: str, action_id: str, *, limit: int = MAX_ACTIONS_PER_H
 
 
 def compact_valid_actions(signatures: list[dict[str, Any]]) -> list[dict[str, Any]]:
-    return [
-        {"action_id": s.get("action_id"), "params": sorted((s.get("params") or {}).keys()),
-         "verified": bool(s.get("verified")), "callable": bool(s.get("callable"))}
-        for s in signatures[:MAX_ACTIONS_PER_HOST]
-    ]
+    compact = []
+    for s in signatures[:MAX_ACTIONS_PER_HOST]:
+        row = {"action_id": s.get("action_id"), "params": sorted((s.get("params") or {}).keys()),
+               "verified": bool(s.get("verified")), "callable": bool(s.get("callable")),
+               "when_to_use": s.get("when_to_use"), "call_example": s.get("call_example"),
+               "canonical_params": sorted((s.get("canonical_params") or {}).keys())
+               if isinstance(s.get("canonical_params"), dict) else s.get("canonical_params"),
+               "fixed_params": s.get("fixed_params") or {},
+               "slot_bindings": _compact_slot_bindings(s.get("slot_bindings") or {})}
+        if s.get("public_fingerprint"):
+            row["public_fingerprint"] = s["public_fingerprint"]
+        compact.append(row)
+    return compact
 
 
 def validate_param_name(name: Any) -> bool:
@@ -532,22 +694,34 @@ def apply_param_aliases(signature: dict[str, Any], aliases: dict[str, str] | Non
                         fixed_constants: dict[str, Any] | None, *, error: str | None = None) -> dict[str, Any]:
     """Return a signature callable under planner-declared aliases, or donor-only when ambiguous."""
     out = json.loads(json.dumps(signature, ensure_ascii=False, default=str))
-    canonical_params = dict(out.get("params") or {})
+    canonical_details = dict(out.get("params") or {})
     out["shape_example_params"] = dict(out.get("example_params") or {})
+    normalized_aliases = {str(k): str(v) for k, v in (aliases or {}).items()}
+    if not error and out.get("param_aliases") == normalized_aliases:
+        merged = {**(out.get("fixed_params") or {}), **(fixed_constants or {})}
+        out["fixed_params"] = merged
+        persist_action_interface(out)
+        return out
     if error:
         out["donor_value_only"] = True
         out["param_alias_error"] = error
-        for detail in canonical_params.values():
+        for detail in canonical_details.values():
             if isinstance(detail, dict):
                 detail["parameterisable"] = False
                 detail["fixed_reason"] = error
+        for detail in (out.get("slot_bindings") or {}).values():
+            if isinstance(detail, dict):
+                detail["parameterisable"] = False
+                detail["reason"] = error
         return out
-    aliases = {str(k): str(v) for k, v in (aliases or {}).items()}
+    aliases = normalized_aliases
     fixed_constants = {str(k): v for k, v in (fixed_constants or {}).items()}
+    base_fixed = {str(k): v for k, v in (out.get("fixed_params") or {}).items()}
+    merged_fixed = {**base_fixed, **fixed_constants}
     aliased_params: dict[str, Any] = {}
     example_params: dict[str, Any] = {}
     for planner_name, slot in sorted(aliases.items()):
-        detail = canonical_params.get(slot)
+        detail = canonical_details.get(slot)
         if not isinstance(detail, dict):
             continue
         copied = dict(detail)
@@ -558,9 +732,23 @@ def apply_param_aliases(signature: dict[str, Any], aliases: dict[str, str] | Non
     out["param_names"] = sorted(aliased_params)
     out["example_params"] = example_params
     out["param_aliases"] = aliases
-    out["fixed_params"] = fixed_constants
-    if fixed_constants:
-        out["fixed_constant_params"] = sorted(fixed_constants)
+    out["fixed_params"] = merged_fixed
+    if merged_fixed:
+        out["fixed_constant_params"] = sorted(merged_fixed)
+    inverse = {slot: planner for planner, slot in aliases.items()}
+    bindings = out.get("slot_bindings") if isinstance(out.get("slot_bindings"), dict) else {}
+    for canonical, detail in bindings.items():
+        if not isinstance(detail, dict):
+            continue
+        detail["planner_param"] = inverse.get(canonical, canonical)
+        if canonical in merged_fixed:
+            detail["fixed"] = True
+            detail["parameterisable"] = False
+            detail["substitution"] = "none"
+            detail["reason"] = detail.get("reason") or "fixed constant"
+    if isinstance(out.get("call_example"), dict):
+        out["call_example"] = {**out["call_example"], "params": dict(sorted(example_params.items()))}
+    persist_action_interface(out)
     return out
 
 
@@ -568,7 +756,7 @@ def validate_params(signature: dict[str, Any], params: dict[str, Any]) -> tuple[
     """Require exactly the shape's variable slots and normalize scalar values for script params."""
     expected = sorted((signature.get("params") or {}).keys())
     if not isinstance(params, dict):
-        return None, "params must be an object; expected params: " + ", ".join(expected)
+        return None, "params must be an object; expected params: " + ", ".join(expected) + _planner_hint(signature)
     missing = [name for name in expected if name not in params]
     extra = [str(name) for name in params if name not in expected]
     if missing or extra:
@@ -578,22 +766,23 @@ def validate_params(signature: dict[str, Any], params: dict[str, Any]) -> tuple[
         if extra:
             bits.append("unexpected: " + ", ".join(extra))
         return None, ("params do not match action signature (" + "; ".join(bits) + "); expected params: "
-                      + ", ".join(expected))
+                      + ", ".join(expected) + _planner_hint(signature))
     out: dict[str, str] = {}
     details = signature.get("params") or {}
     aliases = signature.get("param_aliases") if isinstance(signature.get("param_aliases"), dict) else {}
     for name in expected:
         value = params.get(name)
         if value is None or isinstance(value, (bool, dict, list, tuple, set)):
-            return None, f"param {name!r} must be a non-empty scalar string/number"
+            return None, f"param {name!r} must be a non-empty scalar string/number" + _planner_hint(signature)
         text = str(value).strip()
         if not text:
-            return None, f"param {name!r} must be non-empty"
+            return None, f"param {name!r} must be non-empty" + _planner_hint(signature)
         detail = details.get(name) if isinstance(details.get(name), dict) else {}
         donor = str(detail.get("example") or "")
         if detail.get("parameterisable") is False and text != donor:
             reason = detail.get("fixed_reason") or "its donor position is ambiguous"
-            return None, f"param {name!r} is not parameterisable ({reason}); use the donor value {donor!r}"
+            return None, (f"param {name!r} is not parameterisable ({reason}); use the donor value {donor!r}"
+                          + _planner_hint(signature))
         canonical = str(aliases.get(name) or name)
         out[canonical] = text
     return out, None
@@ -674,10 +863,36 @@ def render_start_url_checked(template: str | None, donor_params: dict[str, Any],
     return urlunsplit((parts.scheme, parts.netloc, rendered["path"], rendered["query"], rendered["fragment"])), None
 
 
+def _valid_url_substitution_locations(info: dict[str, Any]) -> tuple[list[dict[str, Any]], bool]:
+    """Whitelisted positional URL spans: path/query/fragment only, known form, positive integer span."""
+    forms = {"raw", "quote", "quote_plus", "dash", "underscore", "compact"}
+    valid: list[dict[str, Any]] = []
+    malformed = False
+    for loc in (info or {}).get("url") or []:
+        if not isinstance(loc, dict) or loc.get("component") not in {"path", "query", "fragment"}:
+            malformed = True
+            continue
+        try:
+            start, end = int(loc.get("start")), int(loc.get("end"))
+        except (TypeError, ValueError):
+            malformed = True
+            continue
+        form = str(loc.get("form") or "raw")
+        if form not in forms or start < 0 or end <= start:
+            malformed = True
+            continue
+        valid.append({"component": loc["component"], "start": start, "end": end, "form": form})
+    return valid, malformed
+
+
 def validate_rendered_substitutions(donor_params: dict[str, Any], params: dict[str, str],
                                     slot_locations: dict[str, Any] | None,
                                     rendered_task: str | None, rendered_url: str | None) -> str | None:
-    """Post-render consistency check: every declared donor span now carries the new value."""
+    """Post-render consistency check: every declared donor span now carries the new value.
+
+    A URL-only slot is allowed only when the donor value is absent from the donor task text (so no stale donor
+    target remains there) and the URL substitution used a valid recorded positional span/form.
+    """
     locations = slot_locations if isinstance(slot_locations, dict) else {}
     for name, old in (donor_params or {}).items():
         name = str(name)
@@ -686,17 +901,22 @@ def validate_rendered_substitutions(donor_params: dict[str, Any], params: dict[s
             continue
         new = str(params[name])
         info = locations.get(name) if isinstance(locations.get(name), dict) else {}
-        if not isinstance(info.get("task"), dict):
-            return (f"call_action param {name!r} cannot be bound safely: the changed value has no "
-                    "task-text substitution span; use create_action or run_step instead")
-        if not rendered_task or new not in rendered_task:
+        url_locs, malformed_urls = _valid_url_substitution_locations(info)
+        if malformed_urls:
+            return f"call_action param {name!r} has a malformed recorded URL substitution span"
+        has_task_span = isinstance(info.get("task"), dict)
+        if not has_task_span:
+            donor_occurs = info.get("task_occurs")
+            if donor_occurs is None:
+                donor_occurs = bool(old and rendered_task and old in rendered_task)
+            url_only_ok = not donor_occurs and bool(url_locs) and bool(rendered_url)
+            if not url_only_ok:
+                return (f"call_action param {name!r} cannot be bound safely: the changed value has no "
+                        "task-text substitution span; use create_action or run_step instead")
+        if has_task_span and (not rendered_task or new not in rendered_task):
             return f"rendered task text does not contain substituted param {name!r} at its declared span"
-        for loc in info.get("url") or []:
-            if not isinstance(loc, dict):
-                continue
-            form = str(loc.get("form") or "raw")
-            component = str(loc.get("component") or "path")
-            expected = _value_as_form(new, form, component)
+        for loc in url_locs:
+            expected = _value_as_form(new, str(loc.get("form") or "raw"), str(loc.get("component") or "path"))
             if not rendered_url or expected not in rendered_url:
                 return f"rendered start_url does not contain substituted param {name!r} at its declared span"
     return None

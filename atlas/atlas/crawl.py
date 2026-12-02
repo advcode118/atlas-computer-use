@@ -8,7 +8,7 @@ import re
 import time
 from collections import Counter
 from pathlib import Path
-from urllib.parse import urljoin, urlparse, parse_qsl, unquote
+from urllib.parse import urljoin, urlparse, parse_qsl, unquote, unquote_plus, urlsplit, urlunsplit
 from urllib.robotparser import RobotFileParser
 
 from playwright.sync_api import sync_playwright
@@ -25,6 +25,103 @@ LOCALE = re.compile(r"^[a-z]{2}(?:[-_][A-Za-z]{2,4})?$")
 CRAWL_BUDGET_S = float(os.environ.get("ATLAS_CRAWL_BUDGET_S", "60"))  # wall time, then map what we have
 CRAWL_MIN_PAGES = 6
 BLOCK_TYPES = {"image", "media", "font"}
+TERMINAL_EXT = re.compile(
+    r"\.(?:pdf|zip|tar|gz|tgz|bz2|xz|7z|rar|csv|tsv|xls|xlsx|doc|docx|ppt|pptx|mp3|mp4|avi|mov|iso|dmg|exe|msi)$",
+    re.I,
+)
+
+
+def substitute_probe_term(url: str, term: str, slot: str = "query") -> tuple[str, bool]:
+    """Replace a typed probe value only where it is a whole query value or an exact path segment.
+    Never substring-replace: a term inside a host, another word, or a longer value is not a slot."""
+    if not term:
+        return url, False
+    try:
+        p = urlsplit(url)
+    except ValueError:
+        return url, False
+    changed = False
+    segments = []
+    for seg in p.path.split("/"):
+        if unquote(seg) == term or unquote_plus(seg) == term:
+            segments.append("{" + slot + "}")
+            changed = True
+        else:
+            segments.append(seg)
+    query_parts = []
+    for part in (p.query.split("&") if p.query else []):
+        raw_key, sep, raw_value = part.partition("=")
+        if sep and unquote_plus(raw_value) == term:
+            query_parts.append(raw_key + "={" + slot + "}")
+            changed = True
+        else:
+            query_parts.append(part)
+    if not changed:
+        return url, False
+    return urlunsplit((p.scheme, p.netloc, "/".join(segments), "&".join(query_parts), p.fragment)), True
+
+
+def terminal_artifact_url(url: str) -> bool:
+    """True for non-HTML file downloads: indexed as metadata, never crawled as pages."""
+    try:
+        return bool(TERMINAL_EXT.search(urlparse(url).path))
+    except ValueError:
+        return False
+
+
+def _timeout_ms(cap: int | float, deadline: float | None = None) -> int:
+    """A millisecond timeout capped by an absolute monotonic deadline."""
+    if deadline is None:
+        return int(cap)
+    remaining = max(0.0, deadline - time.monotonic()) * 1000
+    return max(0, int(min(cap, remaining)))
+
+
+def _deadline_exhausted(deadline: float | None) -> bool:
+    return deadline is not None and time.monotonic() >= deadline
+
+
+def choose_next_page(digest: dict) -> str | None:
+    """At most one likely next-page href from a digest's generic pagination hints.
+
+    rel/aria/text next links beat numeric pager links. For a numeric-only pager, prefer the
+    smallest number above the current page number when that can be inferred, otherwise "2".
+    """
+    hints = [h for h in (digest.get("pagination") or []) if isinstance(h, dict) and h.get("href")]
+    if not hints:
+        return None
+    strong = [h for h in hints if h.get("kind") == "next"]
+    if strong:
+        strong.sort(key=lambda h: (0 if h.get("rel") else 1 if h.get("aria") else 2, len(h.get("text") or "")))
+        return strong[0]["href"]
+    numeric = []
+    for h in hints:
+        try:
+            numeric.append((int(h.get("text") or ""), h))
+        except (TypeError, ValueError):
+            pass
+    if not numeric:
+        return None
+    current = 1
+    parsed = urlparse(digest.get("url") or "")
+    for key, value in parse_qsl(parsed.query):
+        if key.lower() in ("page", "p", "pg", "page_num", "pagenum") and value.isdigit():
+            current = int(value)
+            break
+    else:
+        numbers = [int(x) for x in re.findall(r"(?:^|/)(?:page|p)/(\d+)(?:/|$)", parsed.path)]
+        if numbers:
+            current = numbers[-1]
+    current_url = (digest.get("url") or "").split("#")[0]
+    for n, h in numeric:
+        if (h.get("href") or "").split("#")[0] == current_url:
+            current = n
+            break
+    later = sorted(((n, h) for n, h in numeric if n > current), key=lambda x: x[0])
+    if later:
+        return later[0][1]["href"]
+    two = next((h for n, h in numeric if n == 2), None)
+    return (two or sorted(numeric, key=lambda x: x[0])[0][1])["href"]
 
 
 def _accepted_kwargs(fn, kwargs: dict) -> dict:
@@ -137,11 +234,13 @@ class Recorder:
         return out
 
 
-def visit(page, rec: Recorder, url: str, settle_ms: int = 4000) -> dict:
+def visit(page, rec: Recorder, url: str, settle_ms: int = 4000, deadline: float | None = None) -> dict:
     t0 = time.perf_counter()
-    resp = page.goto(url, wait_until="domcontentloaded", timeout=30000)
+    if _deadline_exhausted(deadline):
+        raise TimeoutError("mapping budget exhausted before page load")
+    resp = page.goto(url, wait_until="domcontentloaded", timeout=max(1, _timeout_ms(30000, deadline)))
     try:
-        page.wait_for_load_state("networkidle", timeout=settle_ms)
+        page.wait_for_load_state("networkidle", timeout=max(1, _timeout_ms(settle_ms, deadline)))
     except Exception:
         pass
     d = page.evaluate(DIGEST_JS)
@@ -155,7 +254,7 @@ def visit(page, rec: Recorder, url: str, settle_ms: int = 4000) -> dict:
 
 def probe_forms(page, rec: Recorder, digest: dict, terms: list[str],
                 typing_wait_ms: int = 1800, submit_wait_ms: int = 800,
-                before_navigate=None, after_navigate=None) -> list[dict]:
+                before_navigate=None, after_navigate=None, deadline: float | None = None) -> list[dict]:
     """Type into GET search forms to see the requests fired under the page (autocomplete) and where submit lands.
     POST forms are never touched (mapping is read-only)."""
     probes = []
@@ -172,18 +271,24 @@ def probe_forms(page, rec: Recorder, digest: dict, terms: list[str],
             continue
         inp = text_inputs[0]
         for term in terms:
+            if _deadline_exhausted(deadline):
+                break
             probe = _probe_one(page, rec, digest, form, inp, term,
                                typing_wait_ms=typing_wait_ms, submit_wait_ms=submit_wait_ms,
-                               before_navigate=before_navigate, after_navigate=after_navigate)
+                               before_navigate=before_navigate, after_navigate=after_navigate,
+                               deadline=deadline)
             if probe is None:
                 break
             probes.append(probe)
+            if probe.get("truncated") == "budget":
+                break
         break  # one search form is enough
     return probes
 
 
 def _probe_one(page, rec, digest, form, inp, term, typing_wait_ms: int = 1800,
-                submit_wait_ms: int = 800, before_navigate=None, after_navigate=None):
+                submit_wait_ms: int = 800, before_navigate=None, after_navigate=None,
+                deadline: float | None = None):
     def allowed(url):
         return before_navigate(url) if before_navigate is not None else True
 
@@ -200,39 +305,59 @@ def _probe_one(page, rec, digest, form, inp, term, typing_wait_ms: int = 1800,
         if landed and _origin(landed) != _origin(target):
             navigated(landed)
 
+    def cap(ms):
+        return max(0, _timeout_ms(ms, deadline))
+
+    def wait(ms):
+        ms = cap(ms)
+        if ms > 0:
+            page.wait_for_timeout(ms)
+
+    def base_probe():
+        return {"form_sel": form["sel"], "input_sel": inp["sel"], "input_name": inp.get("name", ""),
+                "source_page": digest.get("url", ""), "form_action": form.get("action", ""),
+                "action": form.get("action", ""), "term": term}
+
     source_url = digest.get("url") or ""
     submit_url = urljoin(source_url, form.get("action") or source_url)
-    if not allowed(source_url):
+    if _deadline_exhausted(deadline) or not allowed(source_url):
         return None
     try:
         try:
-            page.goto(digest["url"], wait_until="domcontentloaded", timeout=30000)
+            page.goto(digest["url"], wait_until="domcontentloaded", timeout=max(1, cap(30000)))
         finally:
             finish_navigation(source_url)
         rec.drain()
         rec.drain_documents()
-        page.click(inp["sel"], timeout=5000)
-        page.wait_for_timeout(600)  # some sites swap the input for a widget on focus; type into whatever has focus
+        page.click(inp["sel"], timeout=max(1, cap(5000)))
+        wait(600)  # some sites swap the input for a widget on focus; type into whatever has focus
         page.keyboard.type(term, delay=90)
-        page.wait_for_timeout(typing_wait_ms)
+        wait(typing_wait_ms)
         typing = rec.drain()
         typing_documents = rec.drain_documents()
         focused = page.evaluate(r"() => { const a = document.activeElement; return a ? a.tagName.toLowerCase() + (a.id ? '#' + a.id : '') + (a.className && typeof a.className === 'string' ? '.' + a.className.trim().split(/\s+/).join('.') : '') : null; }")
+        if _deadline_exhausted(deadline):
+            return {**base_probe(), "focused_after_click": focused, "typing_requests": typing,
+                    "typing_documents": typing_documents, "submit_requests": [], "submit_documents": [],
+                    "document_requests": typing_documents, "truncated": "budget"}
         if not allowed(submit_url):
             return None
         try:
             page.keyboard.press("Enter")
-            page.wait_for_load_state("domcontentloaded", timeout=15000)
-            page.wait_for_timeout(submit_wait_ms)
+            load_timeout = cap(15000)
+            if load_timeout > 0:
+                page.wait_for_load_state("domcontentloaded", timeout=max(1, load_timeout))
+            wait(submit_wait_ms)
         finally:
             finish_navigation(submit_url)
         submit = rec.drain()
         submit_documents = rec.drain_documents()
-        return {"form_sel": form["sel"], "input_sel": inp["sel"], "input_name": inp["name"],
-                "source_page": digest["url"], "form_action": form["action"],
-                "action": form["action"], "term": term, "focused_after_click": focused, "typing_requests": typing,
-                "typing_documents": typing_documents, "landed_url": page.url, "submit_requests": submit,
-                "submit_documents": submit_documents, "document_requests": typing_documents + submit_documents}
+        out = {**base_probe(), "focused_after_click": focused, "typing_requests": typing,
+               "typing_documents": typing_documents, "landed_url": page.url, "submit_requests": submit,
+               "submit_documents": submit_documents, "document_requests": typing_documents + submit_documents}
+        if _deadline_exhausted(deadline):
+            out["truncated"] = "budget"
+        return out
     except Exception as e:
         return {"form_sel": form["sel"], "input_sel": inp["sel"], "source_page": digest.get("url", ""),
                 "form_action": form.get("action", ""), "term": term, "error": str(e)[:200]}
@@ -242,9 +367,10 @@ class Robots:
     """robots.txt per host: Disallow rules for appended seeds, discovered links and form probes, and Crawl-delay.
     The first seed (the task's own start URL) is always loaded; an unreadable robots.txt allows all."""
 
-    def __init__(self, log=print):
+    def __init__(self, log=print, deadline: float | None = None):
         self._by_host: dict[str, RobotFileParser | None] = {}
         self.log = log
+        self.deadline = deadline
 
     def _get(self, url: str) -> RobotFileParser | None:
         p = urlparse(url)
@@ -253,8 +379,11 @@ class Robots:
             import urllib.request
             rp = RobotFileParser()
             try:
+                if _deadline_exhausted(self.deadline):
+                    raise TimeoutError("mapping budget exhausted before robots.txt fetch")
                 req = urllib.request.Request(host + "/robots.txt", headers={"User-Agent": UA})
-                with urllib.request.urlopen(req, timeout=10) as r:
+                timeout = max(0.1, min(10.0, (self.deadline - time.monotonic()) if self.deadline is not None else 10.0))
+                with urllib.request.urlopen(req, timeout=timeout) as r:
                     rp.parse(r.read().decode("utf-8", "replace").splitlines())
             except Exception:
                 rp = None
@@ -275,7 +404,7 @@ class Robots:
             return 0.0
 
 
-def crawl(site: str, cfg: dict, log=print, anonymous: bool = False) -> dict:
+def crawl(site: str, cfg: dict, log=print, anonymous: bool = False, deadline: float | None = None) -> dict:
     allow, deny = re.compile(cfg["allow"]), re.compile(cfg["deny"])
     max_pages, per_shape = cfg["max_pages"], cfg["per_shape"]
     crawl_budget_s = float(cfg.get("crawl_budget_s", CRAWL_BUDGET_S))
@@ -286,7 +415,15 @@ def crawl(site: str, cfg: dict, log=print, anonymous: bool = False) -> dict:
     probe_submit_wait_ms = int(cfg.get("probe_submit_wait_ms", 800))
     queue = [canonical_url(u) for u in cfg["seeds"]]
     root_seed = queue[0] if queue else None
-    robots = Robots(log)
+    t0 = time.perf_counter()
+    crawl_deadline = time.monotonic() + crawl_budget_s
+    supplied_deadline = deadline
+    for key in ("deadline", "mapping_deadline"):
+        value = cfg.get(key)
+        if isinstance(value, (int, float)):
+            supplied_deadline = float(value) if supplied_deadline is None else min(float(supplied_deadline), float(value))
+    end_deadline = min(crawl_deadline, supplied_deadline) if supplied_deadline is not None else crawl_deadline
+    robots = Robots(log, deadline=end_deadline)
     configured_delay = float(cfg.get("delay_s", 1.0))
     seed_robot_delay = max((robots.delay(u) for u in queue), default=0.0)
     if seed_robot_delay > 2:  # honour Crawl-delay; keep the crawl to about 5 minutes by mapping fewer pages
@@ -295,14 +432,28 @@ def crawl(site: str, cfg: dict, log=print, anonymous: bool = False) -> dict:
     seen_urls, shape_n = set(), Counter()
     errors: list[dict] = []  # pages that failed to load (kept so "no map" can say why)
     pages, probes = [], []
-    t0 = time.perf_counter()
+    blocks: list[dict] = []
+    block_keys = set()
+    budget_cut = False
+    priority_next = None
     next_allowed_by_origin: dict[str, float] = {}
     delays_by_origin: dict[str, float] = {}
     last_navigation_by_origin: dict[str, float] = {}
     last_navigation_at = None
 
     def _budget_left():
-        return max(0.0, crawl_budget_s - (time.perf_counter() - t0))
+        return max(0.0, end_deadline - time.monotonic())
+
+    def _mark_budget_cut():
+        nonlocal budget_cut
+        budget_cut = True
+
+    def _record_block(kind: str, url: str, stage: str, evidence: str) -> None:
+        key = (kind, url, stage)
+        if key in block_keys or len(blocks) >= 200:
+            return
+        block_keys.add(key)
+        blocks.append({"kind": kind, "url": url, "stage": stage, "evidence": evidence})
 
     def _delay_for(url):
         origin = _origin(url)
@@ -311,16 +462,18 @@ def crawl(site: str, cfg: dict, log=print, anonymous: bool = False) -> dict:
         return origin, robot_delay, max(configured_delay, robot_delay)
 
     def _respect_delay(url, budget_left):
-        origin, robot_delay, origin_delay = _delay_for(url)
+        origin, _, origin_delay = _delay_for(url)
         if origin_delay <= 0:
-            return True
+            return budget_left > 0
         wait_s = next_allowed_by_origin.get(origin, 0.0) - time.monotonic()
         if wait_s <= 0:
-            return True
-        if robot_delay > 0 and min_pages == 1 and wait_s > budget_left and len(pages) >= min_pages:
+            return budget_left > 0
+        if wait_s > budget_left:
+            # Never shorten robots.txt or configured crawl-delay: skip the navigation instead.
+            _mark_budget_cut()
             return False
         time.sleep(wait_s)
-        return True
+        return _budget_left() > 0
 
     def _mark_navigation(url):
         nonlocal last_navigation_at
@@ -332,6 +485,9 @@ def crawl(site: str, cfg: dict, log=print, anonymous: bool = False) -> dict:
             next_allowed_by_origin[origin] = at + origin_delay
 
     def before_navigate(url):
+        if _budget_left() <= 0:
+            _mark_budget_cut()
+            return False
         return _respect_delay(url, _budget_left())
 
     def visit_throttled(page, rec, url):
@@ -339,8 +495,14 @@ def crawl(site: str, cfg: dict, log=print, anonymous: bool = False) -> dict:
             return None
         d = None
         try:
-            d = visit(page, rec, url, **_accepted_kwargs(visit, {"settle_ms": settle_ms}))
-            return d
+            try:
+                d = visit(page, rec, url, **_accepted_kwargs(visit, {"settle_ms": settle_ms, "deadline": end_deadline}))
+                return d
+            except TimeoutError as e:
+                if "budget" not in str(e).lower():
+                    raise
+                _mark_budget_cut()
+                return None
         finally:
             _mark_navigation(url)
             final_url = (d or {}).get("url")
@@ -359,8 +521,9 @@ def crawl(site: str, cfg: dict, log=print, anonymous: bool = False) -> dict:
             return c
 
         while queue and len(pages) < max_pages:
-            if time.perf_counter() - t0 >= crawl_budget_s and len(pages) >= min_pages:
-                log(f"  crawl budget {crawl_budget_s:.0f} s reached at {len(pages)} pages")
+            if _budget_left() <= 0:
+                _mark_budget_cut()
+                log(f"  crawl budget reached at {len(pages)} pages")
                 break
             # Fresh context per page: session state (e.g. "recently viewed" strips) must not leak into the map.
             if ctx:
@@ -368,11 +531,14 @@ def crawl(site: str, cfg: dict, log=print, anonymous: bool = False) -> dict:
             ctx = new_context()
             page = ctx.new_page()
             rec = Recorder(page)
-            # Prefer the URL whose shape we've seen least: spreads the crawl over page kinds.
-            queue.sort(key=lambda u: shape_n[shape(u)])
+            # Prefer the single next-page candidate, then the URL whose shape we've seen least.
+            queue.sort(key=lambda u: (0 if priority_next and u == priority_next else 1, shape_n[shape(u)]))
             url = canonical_url(queue.pop(0))
+            if priority_next == url:
+                priority_next = None
             if url != root_seed and not robots.allowed(url):
                 log(f"  robots.txt disallows seed {url[:100]}; skipped")
+                _record_block("robots_disallowed", url, "crawl_seed", "robots.txt disallow rule")
                 continue
             if url in seen_urls or shape_n[shape(url)] >= per_shape:
                 continue
@@ -384,7 +550,10 @@ def crawl(site: str, cfg: dict, log=print, anonymous: bool = False) -> dict:
                 errors.append({"url": url, "error": str(e).splitlines()[0][:200]})
                 continue
             if d is None:
-                log(f"  crawl-delay {_delay_for(url)[2]:.0f} s would exceed the {crawl_budget_s:.0f} s budget; skipped")
+                if budget_cut:
+                    log(f"  crawl budget is exhausted before {url[:100]}; skipped")
+                else:
+                    log(f"  crawl-delay {_delay_for(url)[2]:.0f} s would exceed the budget; skipped")
                 continue
             final = canonical_url(d["url"])
             if cfg.get("signed_in") and logged_out(page, requested=url):
@@ -396,27 +565,47 @@ def crawl(site: str, cfg: dict, log=print, anonymous: bool = False) -> dict:
             shape_n[d["shape"]] += 1
             pages.append(d)
             log(f"  [{len(pages):>2}] {d['status']} {d['load_s']:>4}s {final[:100]}")
+            candidate_next = choose_next_page(d)
+            candidate_next = canonical_url(candidate_next) if candidate_next else None
             for g in d["link_groups"]:
                 for h in g["hrefs"]:
                     h = canonical_url(h)
-                    if allow.search(h) and not deny.search(h) and h not in seen_urls and h not in queue \
-                            and robots.allowed(h):
+                    if not allow.search(h) or deny.search(h):
+                        continue
+                    if not robots.allowed(h):
+                        _record_block("robots_disallowed", h, "discovered_link", "robots.txt disallow rule")
+                        continue
+                    if terminal_artifact_url(h):
+                        continue  # digest.terminal_artifacts has the metadata; do not download it as a page
+                    if h not in seen_urls and h not in queue:
                         queue.append(h)
-            forms = [f for f in d.get("forms") or [] if robots.allowed(urljoin(final, f.get("action") or final))]
-            probe_budget_open = time.perf_counter() - t0 < crawl_budget_s * 0.75 or min_pages > 1
+                    if candidate_next == h and priority_next is None and h not in seen_urls:
+                        priority_next = h
+            forms = []
+            for f in d.get("forms") or []:
+                action = urljoin(final, f.get("action") or final)
+                if robots.allowed(action):
+                    forms.append(f)
+                else:
+                    _record_block("robots_disallowed", action, "form_probe", "robots.txt disallow rule")
+            probe_budget_open = _budget_left() > 0 and (time.perf_counter() - t0 < crawl_budget_s * 0.75 or min_pages > 1)
             if cfg.get("probe_terms") and not probes and forms and probe_budget_open:
                 probe_kwargs = _accepted_kwargs(probe_forms, {"typing_wait_ms": probe_typing_wait_ms,
                                                               "submit_wait_ms": probe_submit_wait_ms,
                                                               "before_navigate": before_navigate,
-                                                              "after_navigate": _mark_navigation})
+                                                              "after_navigate": _mark_navigation,
+                                                              "deadline": end_deadline})
                 probes = probe_forms(page, rec, {**d, "forms": forms}, cfg["probe_terms"], **probe_kwargs)
+                if any(p.get("truncated") == "budget" for p in probes):
+                    _mark_budget_cut()
                 for p in probes:
                     log(f"  probe {p.get('input_sel')}: {len(p.get('typing_requests', []))} requests while typing, landed {p.get('landed_url', p.get('error'))}")
-            elapsed = time.perf_counter() - t0
-            budget_reached = elapsed >= crawl_budget_s and len(pages) >= min_pages
+            budget_reached = _budget_left() <= 0
+            if budget_reached:
+                _mark_budget_cut()
             if len(pages) >= max_pages or not queue or budget_reached:
                 if budget_reached:
-                    log(f"  crawl budget {crawl_budget_s:.0f} s reached at {len(pages)} pages")
+                    log(f"  crawl budget reached at {len(pages)} pages")
                 break
             pending_waits = []
             for next_url in queue:
@@ -424,38 +613,51 @@ def crawl(site: str, cfg: dict, log=print, anonymous: bool = False) -> dict:
                     continue
                 next_origin, _, _ = _delay_for(next_url)
                 pending_waits.append(max(0.0, next_allowed_by_origin.get(next_origin, 0.0) - time.monotonic()))
-            if pending_waits and len(pages) >= min_pages and min(pending_waits) > _budget_left():
-                log(f"  crawl-delay would exceed the {crawl_budget_s:.0f} s budget; "
-                    f"stopping after {len(pages)} page(s)")
+            if pending_waits and min(pending_waits) > _budget_left():
+                _mark_budget_cut()
+                log(f"  crawl-delay would exceed the crawl budget; stopping after {len(pages)} page(s)")
                 break
         # Where search lands is a page kind too (results page), even if the crawl's allow/deny rules exclude it.
         root_url = cfg.get("base_url") or root_seed or ""
         for pr in probes:
             u = canonical_url(pr.get("landed_url") or "")
-            if u and u not in seen_urls and same_host(u, root_url) and robots.allowed(u):
-                if time.perf_counter() - t0 >= crawl_budget_s and len(pages) >= min_pages:
-                    log(f"  crawl budget {crawl_budget_s:.0f} s reached before a probe landing; skipped")
+            if not u or u in seen_urls or not same_host(u, root_url):
+                continue
+            if not robots.allowed(u):
+                _record_block("robots_disallowed", u, "probe_landing", "robots.txt disallow rule")
+                continue
+            if _budget_left() <= 0:
+                _mark_budget_cut()
+                log("  crawl budget reached before a probe landing; skipped")
+                break
+            if ctx:
+                ctx.close()
+            ctx = new_context()
+            page = ctx.new_page()
+            rec = Recorder(page)
+            try:
+                d = visit_throttled(page, rec, u)
+                if d is None:
+                    log(f"  crawl delay {_delay_for(u)[2]:.0f} s would exceed the budget before a probe landing; skipped")
                     break
-                if ctx:
-                    ctx.close()
-                ctx = new_context()
-                page = ctx.new_page()
-                rec = Recorder(page)
-                try:
-                    d = visit_throttled(page, rec, u)
-                    if d is None:
-                        log(f"  crawl delay {_delay_for(u)[2]:.0f} s would exceed the budget before a probe landing; skipped")
-                        break
-                    d["via_probe"] = pr["term"]
-                    pages.append(d)
-                    seen_urls.add(u)
-                    log(f"  [probe] {d['status']} {u[:100]}")
-                except Exception as e:
-                    log(f"  ! probe landing {u}: {str(e)[:80]}")
+                d["via_probe"] = pr["term"]
+                template, substituted = substitute_probe_term(d.get("url") or u, pr.get("term", ""))
+                if substituted:
+                    d["result_url_template"] = template
+                    pr["result_url_template"] = template
+                pages.append(d)
+                seen_urls.add(u)
+                log(f"  [probe] {d['status']} {u[:100]}")
+            except Exception as e:
+                log(f"  ! probe landing {u}: {str(e)[:80]}")
         browser.close()
-    return {"site": site, "base_url": cfg.get("base_url"), "pages": pages, "probes": probes, "errors": errors,
-            "robot_delay_s": max(delays_by_origin.values(), default=0.0),
-            "robot_delays_by_origin": dict(delays_by_origin),
-            "last_navigation_monotonic": last_navigation_at,
-            "last_navigation_by_origin": dict(last_navigation_by_origin),
-            "crawl_s": round(time.perf_counter() - t0, 1)}
+    out = {"site": site, "base_url": cfg.get("base_url"), "pages": pages, "probes": probes, "errors": errors,
+           "blocks": blocks,
+           "robot_delay_s": max(delays_by_origin.values(), default=0.0),
+           "robot_delays_by_origin": dict(delays_by_origin),
+           "last_navigation_monotonic": last_navigation_at,
+           "last_navigation_by_origin": dict(last_navigation_by_origin),
+           "crawl_s": round(time.perf_counter() - t0, 1)}
+    if budget_cut:
+        out["truncated"] = "budget"
+    return out

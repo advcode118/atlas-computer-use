@@ -52,6 +52,14 @@ CREATE TABLE IF NOT EXISTS shapes(site TEXT, shape_key TEXT, shape TEXT, templat
 CREATE TABLE IF NOT EXISTS compiled(site TEXT, task_key TEXT, entry_json TEXT, map_version INTEGER, made_at TEXT,
   uses INTEGER DEFAULT 0, canary_ok INTEGER DEFAULT 0, canary_fail INTEGER DEFAULT 0, disabled INTEGER DEFAULT 0,
   code_sha TEXT, shape_key TEXT, params_json TEXT, binding_sha TEXT, contract_key TEXT, PRIMARY KEY(site, task_key));
+-- Shape-level HTTP replay bindings: the canonical zero-call identity is independent of one exact task wording.
+CREATE TABLE IF NOT EXISTS compiled_bindings(site TEXT, shape_key TEXT, params_json TEXT, contract_key TEXT,
+  entry_json TEXT, map_version INTEGER, made_at TEXT, uses INTEGER DEFAULT 0, canary_ok INTEGER DEFAULT 0,
+  canary_fail INTEGER DEFAULT 0, disabled INTEGER DEFAULT 0, code_sha TEXT, answer_sig_json TEXT, binding_sha TEXT,
+  task_key TEXT, PRIMARY KEY(site, shape_key, params_json, contract_key));
+-- Planner-facing create_action interfaces (aliases and constants), keyed independently of process lifetime.
+CREATE TABLE IF NOT EXISTS action_interfaces(site TEXT, shape_key TEXT, contract_key TEXT, interface_json TEXT,
+  updated_at TEXT, PRIMARY KEY(site, shape_key, contract_key));
 CREATE TABLE IF NOT EXISTS task_index(site TEXT, task_key TEXT, shape_key TEXT, params_json TEXT, map_version INTEGER,
   answer_sig_json TEXT, verified_at TEXT, code_sha TEXT, task_text TEXT, contract_key TEXT, PRIMARY KEY(site, task_key));
 -- Bench / eval result rows (one JSON row per task result), so runs can land in the shared DB, not only in JSONL.
@@ -87,6 +95,12 @@ CREATE TABLE IF NOT EXISTS shapes(site TEXT, shape_key TEXT, shape TEXT, templat
 CREATE TABLE IF NOT EXISTS compiled(site TEXT, task_key TEXT, entry_json TEXT, map_version INTEGER, made_at TEXT,
   uses INTEGER DEFAULT 0, canary_ok INTEGER DEFAULT 0, canary_fail INTEGER DEFAULT 0, disabled INTEGER DEFAULT 0,
   code_sha TEXT, shape_key TEXT, params_json TEXT, binding_sha TEXT, contract_key TEXT, PRIMARY KEY(site, task_key));
+CREATE TABLE IF NOT EXISTS compiled_bindings(site TEXT, shape_key TEXT, params_json TEXT, contract_key TEXT,
+  entry_json TEXT, map_version INTEGER, made_at TEXT, uses INTEGER DEFAULT 0, canary_ok INTEGER DEFAULT 0,
+  canary_fail INTEGER DEFAULT 0, disabled INTEGER DEFAULT 0, code_sha TEXT, answer_sig_json TEXT, binding_sha TEXT,
+  task_key TEXT, PRIMARY KEY(site, shape_key, params_json, contract_key));
+CREATE TABLE IF NOT EXISTS action_interfaces(site TEXT, shape_key TEXT, contract_key TEXT, interface_json TEXT,
+  updated_at TEXT, PRIMARY KEY(site, shape_key, contract_key));
 CREATE TABLE IF NOT EXISTS task_index(site TEXT, task_key TEXT, shape_key TEXT, params_json TEXT, map_version INTEGER,
   answer_sig_json TEXT, verified_at TEXT, code_sha TEXT, task_text TEXT, contract_key TEXT, PRIMARY KEY(site, task_key));
 CREATE TABLE IF NOT EXISTS runs(id BIGINT GENERATED ALWAYS AS IDENTITY PRIMARY KEY, tag TEXT, ts TEXT, task_id TEXT,
@@ -95,7 +109,9 @@ CREATE INDEX IF NOT EXISTS runs_tag ON runs(tag);
 """
 # Primary keys and columns of the tables (upserts reset unlisted columns to their defaults, like INSERT OR REPLACE).
 KEYS = {"versions": ("site", "version"), "active": ("site",), "scripts": ("site", "task_key"),
-        "shapes": ("site", "shape_key"), "compiled": ("site", "task_key"), "task_index": ("site", "task_key")}
+        "shapes": ("site", "shape_key"), "compiled": ("site", "task_key"),
+        "compiled_bindings": ("site", "shape_key", "params_json", "contract_key"),
+        "action_interfaces": ("site", "shape_key", "contract_key"), "task_index": ("site", "task_key")}
 COLS = {t: tuple(v.split()) for t, v in {
     "versions": "site version parent status created_at sha map_json notes_json diff_json cost_usd",
     "active": "site version changed_at reason", "events": "ts site version event detail",
@@ -105,6 +121,9 @@ COLS = {t: tuple(v.split()) for t, v in {
               "uses fails fixed_json code fingerprint_json step_contract_json",
     "compiled": "site task_key entry_json map_version made_at uses canary_ok canary_fail disabled code_sha "
               "shape_key params_json binding_sha contract_key",
+    "compiled_bindings": "site shape_key params_json contract_key entry_json map_version made_at uses canary_ok "
+              "canary_fail disabled code_sha answer_sig_json binding_sha task_key",
+    "action_interfaces": "site shape_key contract_key interface_json updated_at",
     "task_index": "site task_key shape_key params_json map_version answer_sig_json verified_at code_sha task_text contract_key",
     "runs": "tag ts task_id row_json"}.items()}
 
@@ -580,6 +599,124 @@ def binding_sha(shape_key: str | None, params, code_sha: str | None, map_version
     return hashlib.sha256(body.encode("utf-8")).hexdigest()
 
 
+def _json_roundtrip(value):
+    """A deterministic JSON-safe copy, or None when the value cannot be represented exactly."""
+    try:
+        return json.loads(json.dumps(value, sort_keys=True, ensure_ascii=False, separators=(",", ":")))
+    except (TypeError, ValueError, RecursionError):
+        return None
+
+
+def public_action_fingerprint(host, shape_key, code_sha, map_version, canonical_schema, contract_key) -> str:
+    """Deterministic public identity of one anonymous verified action.
+
+    The fingerprint is pure local schema hygiene for a future shared action database: it contains no donor task,
+    donor parameter value, page text, or credential-qualified host state.  No network sync is built here.
+    """
+    def schema_shape(value):
+        if isinstance(value, dict):
+            return {str(k): schema_shape(value[k]) for k in sorted(value, key=str)}
+        if isinstance(value, list):
+            # output-schema field lists are a set of names; ordered data rows keep their order
+            return sorted((str(x) for x in value)) if all(isinstance(x, (str, int, float)) for x in value) else [
+                schema_shape(x) for x in value]
+        return value
+    body = {
+        "host": str(host or "").strip().lower().partition("#")[0],
+        "shape_key": str(shape_key or ""),
+        "code_sha": str(code_sha or ""),
+        "map_version": map_version if isinstance(map_version, int) and not isinstance(map_version, bool) else None,
+        "canonical_schema": canonical_sig_json(schema_shape(canonical_schema)),
+        "contract_key": str(contract_key or ""),
+    }
+    return hashlib.sha256(json.dumps(body, sort_keys=True, separators=(",", ":"),
+                                     ensure_ascii=False).encode("utf-8")).hexdigest()
+
+
+def is_public_sync_candidate(site_key) -> bool:
+    """Whether a site key is strictly anonymous and therefore eligible for future public synchronisation."""
+    key = str(site_key or "").strip()
+    if not key:
+        return False
+    host, sep, state = key.partition("#")
+    if not host.strip():
+        return False
+    return not sep or state == "anon"
+
+
+def _clean_action_interface(interface) -> dict | None:
+    """The persistable planner-facing interface, with ambiguous donor-value mappings fail-closed."""
+    if not isinstance(interface, dict):
+        return None
+    if interface.get("donor_value_only") or interface.get("param_alias_error") or interface.get("ambiguous"):
+        return None
+    aliases = interface.get("param_aliases")
+    if not isinstance(aliases, dict) or not aliases:
+        return None
+    clean_aliases = {}
+    for planner, canonical in aliases.items():
+        if not isinstance(planner, str) or not isinstance(canonical, str) or not planner.strip() or not canonical.strip():
+            return None
+        clean_aliases[planner] = canonical
+    if len(set(clean_aliases.values())) != len(clean_aliases):
+        return None  # contested canonical slots are exactly the ambiguous mappings we must not persist
+    fixed = interface.get("fixed_params", interface.get("fixed_constants", {}))
+    if not isinstance(fixed, dict) or any(not isinstance(k, str) or not k for k in fixed):
+        return None
+    output_contract = interface.get("output_contract") if isinstance(interface.get("output_contract"), dict) else {}
+    output = interface.get("output") if isinstance(interface.get("output"), dict) else {}
+    canonical_params = interface.get("canonical_params", [])
+    if not isinstance(canonical_params, (dict, list)):
+        canonical_params = []
+    if isinstance(canonical_params, dict):
+        donor_values = [str(v) for v in canonical_params.values() if str(v)]
+        if len(set(donor_values)) != len(donor_values):
+            return None  # equal donor examples cannot be aliased back to one unambiguous slot mapping
+    clean = {
+        "version": 1,
+        "param_aliases": dict(sorted(clean_aliases.items())),
+        "fixed_params": _json_roundtrip(dict(sorted(fixed.items()))),
+        "canonical_params": _json_roundtrip(canonical_params),
+        "output_contract": _json_roundtrip(output_contract),
+        "output": _json_roundtrip(output),
+    }
+    if (clean["fixed_params"] is None or clean["canonical_params"] is None
+            or clean["output_contract"] is None or clean["output"] is None):
+        return None
+    return clean
+
+
+@_retry
+def save_action_interface(site: str, shape_key: str, contract_key: str, interface: dict) -> bool:
+    """Persist one unambiguous create_action planner interface; invalid or ambiguous input is refused."""
+    clean = _clean_action_interface(interface)
+    if clean is None or not str(site or "").strip() or not str(shape_key or "").strip():
+        return False
+    with tx() as c:
+        upsert(c, "action_interfaces", {
+            "site": str(site), "shape_key": str(shape_key), "contract_key": str(contract_key or ""),
+            "interface_json": json.dumps(clean, sort_keys=True, separators=(",", ":"), ensure_ascii=False),
+            "updated_at": now(),
+        })
+    return True
+
+
+def get_action_interface(site: str, shape_key: str, contract_key: str = "") -> dict | None:
+    """The persisted unambiguous planner interface for one shape/contract, or None."""
+    row = conn().execute(
+        "SELECT interface_json FROM action_interfaces WHERE site=? AND shape_key=? AND contract_key=?",
+        (str(site or ""), str(shape_key or ""), str(contract_key or "")),
+    ).fetchone()
+    if not row:
+        return None
+    try:
+        parsed = json.loads(row[0] or "{}")
+    except (TypeError, ValueError):
+        return None
+    clean = _clean_action_interface(parsed)
+    return clean if clean is not None else None
+
+
 @_retry
 def save_verified_script(site: str, task_text: str, path: str) -> None:
     """A model-written script that passed grounding + verification; the same task can re-run it with no model call."""
@@ -652,8 +789,10 @@ def save_shape(site: str, shape: str, template: str | None, slots: dict, path: s
         if old and (old[0] != code or old[1] != mv):
             c.execute("DELETE FROM compiled WHERE site=? AND task_key IN "
                       "(SELECT task_key FROM task_index WHERE site=? AND shape_key=?)", (site, site, k))
+            c.execute("DELETE FROM compiled_bindings WHERE site=? AND shape_key=?", (site, k))
         if (answer_sig or {}).get("requires_evidence") or (answer_sig or {}).get("computation_op"):
             c.execute("UPDATE compiled SET disabled=1 WHERE site=? AND task_key=?", (site, _task_key(task_text)))
+            c.execute("UPDATE compiled_bindings SET disabled=1 WHERE site=? AND shape_key=?", (site, k))
     return k
 
 
@@ -758,6 +897,8 @@ def index_task(site: str, task_text: str, key: str, params: dict, answer_sig: di
         if (answer_sig or {}).get("requires_evidence") or (answer_sig or {}).get("computation_op"):
             # A stale plain-HTTP entry can never reproduce live evidence capture or deterministic recomputation.
             c.execute("UPDATE compiled SET disabled=1 WHERE site=? AND task_key=?", (site, task_key))
+            c.execute("UPDATE compiled_bindings SET disabled=1 WHERE site=? AND shape_key=? AND params_json=? "
+                      "AND contract_key=?", (site, key, params_json, contract_key))
     return True
 
 
@@ -857,6 +998,7 @@ def update_shape_script(site: str, key: str, path: str, expected_code_sha=_UNSET
         if old_code != code:
             c.execute("DELETE FROM compiled WHERE site=? AND task_key IN "
                       "(SELECT task_key FROM task_index WHERE site=? AND shape_key=?)", (site, site, key))
+            c.execute("DELETE FROM compiled_bindings WHERE site=? AND shape_key=?", (site, key))
         _event(c, site, None, "script_patched", json.dumps({"shape": key, "path": path}))
     return True
 
@@ -919,13 +1061,31 @@ def save_compiled(site: str, task_text: str, entry: dict, expected_code_sha: str
                     or task_sha != exp_sha or task_mv != exp_mv
                     or canonical_sig_json(task_sig) != canonical_sig_json(exp_sig)):
                 return False
-        params_json = canonical_params_json(_params_from_json(params_json))
+        params = _params_from_json(params_json)
+        params_json = canonical_params_json(params)
+        sig_json = canonical_sig_json(task_sig)
+        bound_sha = binding_sha(task_shape, params_json, task_sha, task_mv, sig_json)
+        stored_entry = dict(entry)
+        if params:
+            stored_entry.setdefault("params", params)
+        entry_json = json.dumps(stored_entry, ensure_ascii=False)
         upsert(c, "compiled", {"site": site, "task_key": task_key,
-                               "entry_json": json.dumps(entry, ensure_ascii=False),
+                               "entry_json": entry_json,
                                "map_version": task_mv, "made_at": now(), "code_sha": task_sha,
                                "shape_key": task_shape, "params_json": params_json,
-                               "binding_sha": binding_sha(task_shape, params_json, task_sha, task_mv, task_sig),
+                               "binding_sha": bound_sha,
                                "contract_key": contract_key})
+        binding_row = {"site": site, "shape_key": task_shape, "params_json": params_json,
+                       "contract_key": contract_key, "entry_json": entry_json, "map_version": task_mv,
+                       "made_at": now(), "uses": 0, "canary_ok": 0, "canary_fail": 0, "disabled": 0,
+                       "code_sha": task_sha, "answer_sig_json": sig_json, "binding_sha": bound_sha,
+                       "task_key": task_key}
+        prior = c.execute("SELECT binding_sha FROM compiled_bindings WHERE site=? AND shape_key=? AND params_json=? "
+                          "AND contract_key=?", (site, task_shape, params_json, contract_key)).fetchone()
+        if not prior or prior[0] == bound_sha:
+            upsert(c, "compiled_bindings", binding_row)
+        # A conflicting answer signature under the same canonical key is never overwritten: exact replay remains
+        # available, while the older shape-level row continues to fail closed unless its own binding is current.
     return True
 
 
@@ -961,7 +1121,78 @@ def compiled_for(site: str, task_text: str, expected_binding_sha: str | None = N
         return None
     if not _index_binding_valid(shape_mv, code, task_mv, task_sha, active_mv):
         return None
+    params_json = canonical_params_json(_params_from_json(task_params))
+    shared = c.execute("SELECT uses, disabled FROM compiled_bindings WHERE site=? AND shape_key=? AND params_json=? "
+                       "AND contract_key=?", (site, task_shape, params_json, contract_key)).fetchone()
+    if shared:
+        if shared[1]:
+            return None  # the same compiled artifact failed a shape-level canary
+        uses = max(int(uses or 0), int(shared[0] or 0))
     return {**json.loads(entry_json), "uses": uses}
+
+
+def compiled_for_binding(site: str, shape_key: str, params: dict, contract_key: str = "",
+                         expected_binding_sha: str | None = None) -> dict | None:
+    """An enabled shape-level HTTP replay for the canonical ``(site, shape, params, contract)`` binding.
+
+    The exact ``(site, task_key)`` lookup remains the primary exact-repeat path.  This lookup is for cross-task
+    reuse of the same verified slot values and fails closed unless at least one current indexed task still carries
+    the same shape key, canonical params, script hash, map version, answer-signature digest and binding sha.
+    """
+    params_json = canonical_params_json(params)
+    c = conn()
+    x = c.execute("SELECT x.entry_json, x.uses, x.code_sha, x.params_json, x.binding_sha, x.map_version, "
+                  "x.answer_sig_json, s.code, s.map_version, a.version "
+                  "FROM compiled_bindings x JOIN shapes s ON s.site=x.site AND s.shape_key=x.shape_key "
+                  "LEFT JOIN active a ON a.site=x.site "
+                  "WHERE x.site=? AND x.shape_key=? AND x.params_json=? AND x.contract_key=? AND x.disabled=0",
+                  (site, shape_key, params_json, contract_key)).fetchone()
+    if not x:
+        return None
+    (entry_json, uses, compiled_sha, compiled_params, compiled_binding, compiled_mv, compiled_sig,
+     code, shape_mv, active_mv) = x
+    if compiled_sha is None or canonical_params_json(_params_from_json(compiled_params)) != params_json:
+        return None
+    task_rows = c.execute("SELECT code_sha, map_version, answer_sig_json FROM task_index "
+                          "WHERE site=? AND shape_key=? AND params_json=? AND contract_key=? AND task_text=task_key",
+                          (site, shape_key, params_json, contract_key)).fetchall()
+    for task_sha, task_mv, task_sig in task_rows:
+        if task_sha is None or compiled_sha != task_sha or compiled_mv != task_mv:
+            continue
+        if canonical_sig_json(compiled_sig) != canonical_sig_json(task_sig):
+            continue
+        current_binding = binding_sha(shape_key, params_json, task_sha, task_mv, task_sig)
+        if compiled_binding != current_binding:
+            continue
+        if expected_binding_sha is not None and current_binding != expected_binding_sha:
+            continue
+        if not _index_binding_valid(shape_mv, code, task_mv, task_sha, active_mv):
+            continue
+        return {**json.loads(entry_json), "uses": uses}
+    return None
+
+
+@_retry
+def compiled_binding_used(site: str, shape_key: str, params: dict, canary: bool | None = None,
+                          expected_binding_sha: str | None = None, contract_key: str = "") -> bool:
+    """Account for one shape-level replay use, with the same pinned-binding and canary semantics as exact use."""
+    col = {None: "uses = uses + 1", True: "uses = uses + 1, canary_ok = canary_ok + 1",
+           False: "canary_fail = canary_fail + 1, disabled = 1"}[canary]
+    q = (f"UPDATE compiled_bindings SET {col} WHERE site=? AND shape_key=? AND params_json=? "
+         "AND contract_key=?")
+    sql_params = [site, shape_key, canonical_params_json(params), contract_key]
+    if expected_binding_sha is not None:
+        q += " AND binding_sha=?"
+        sql_params.append(expected_binding_sha)
+    with tx() as c:
+        updated = c.execute(q, sql_params).rowcount
+    return updated == 1
+
+
+def compiled_used_binding(site: str, shape_key: str, params: dict, canary: bool | None = None,
+                          expected_binding_sha: str | None = None, contract_key: str = "") -> bool:
+    """Alias for callers that naturally read exact-use naming left-to-right."""
+    return compiled_binding_used(site, shape_key, params, canary, expected_binding_sha, contract_key)
 
 
 @_retry
@@ -978,6 +1209,17 @@ def compiled_used(site: str, task_text: str, canary: bool | None = None,
         params.append(expected_binding_sha)
     with tx() as c:
         updated = c.execute(q, params).rowcount
+        if updated == 1:
+            row = c.execute("SELECT shape_key, params_json FROM compiled WHERE site=? AND task_key=? "
+                            "AND contract_key=?", (site, _task_key(task_text), contract_key)).fetchone()
+            if row:
+                bq = (f"UPDATE compiled_bindings SET {col} WHERE site=? AND shape_key=? AND params_json=? "
+                      "AND contract_key=?")
+                bparams = [site, row[0], row[1], contract_key]
+                if expected_binding_sha is not None:
+                    bq += " AND binding_sha=?"
+                    bparams.append(expected_binding_sha)
+                c.execute(bq, bparams)
     return updated == 1
 
 

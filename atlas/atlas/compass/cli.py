@@ -6,9 +6,9 @@ import json
 import sys
 from pathlib import Path
 
+from ..compass_defaults import DEFAULT_COMPASS_MODEL
 from .engine import triage
 
-DEFAULT_COMPASS_MODEL = "claude:claude-opus-5-5"
 DEFAULT_LEAF_MODEL = "openai:gpt-6.1-sol@medium"
 
 
@@ -47,9 +47,12 @@ def add_parser(subparsers):
 
 def run(args) -> int:
     """Execute one parsed CLI triage request.  Returns a process exit code."""
+    compass_model = args.compass_model
+    if compass_model is None and args.triager_model is None:
+        compass_model = DEFAULT_COMPASS_MODEL
     result = triage(
         args.goal,
-        compass_model=args.compass_model,
+        compass_model=compass_model,
         triager_model=args.triager_model,
         leaf_model=args.leaf_model,
         commit_approved=args.commit_approved,

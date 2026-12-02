@@ -79,14 +79,26 @@ def create_mcp_server(
         return manager.execute_action(session_id, _action(
             "ensure_map", step_id, host=host, start_url=start_url, stale=stale, auth_state=auth_state))
 
-    def compass_call_action(session_id: str, stored_action_id: str,
+    def compass_call_action(session_id: str, action_id: str | None = None,
                             params: dict[str, Any] | None = None,
                             depends_on: list[str] | None = None,
                             auth_state: str | None = None,
                             session: str | None = None,
-                            step_id: str | None = None) -> dict[str, Any]:
+                            step_id: str | None = None,
+                            stored_action_id: str | None = None) -> dict[str, Any]:
+        """Call a verified stored action by its canonical ``action_id``.
+
+        ``stored_action_id`` remains accepted as a backward-compatible alias for older hosts.
+        Use the ``action_id`` and ``params`` shape shown by ``untrusted_data.callable_actions``.
+        """
+        if action_id is None:
+            action_id = stored_action_id
+        elif stored_action_id is not None and stored_action_id != action_id:
+            raise ValueError("action_id and stored_action_id disagree")
+        if action_id is None:
+            raise ValueError("action_id is required")
         return manager.execute_action(session_id, _action(
-            "call_action", step_id, action_id=stored_action_id, params=params or {},
+            "call_action", step_id, action_id=action_id, params=params or {},
             depends_on=depends_on, auth_state=auth_state, session=session))
 
     def compass_create_action(session_id: str, site: str, task: str,
@@ -148,13 +160,13 @@ def create_mcp_server(
 
     tools = [
         (compass_start_session, "compass_start_session",
-         "Start a fail-closed Compass session; server policy clamps hosts/auth/commit approval, then the goal gate and warm verified-plan replay run."),
+         "Start a fail-closed Compass session; on active sessions check untrusted_data.callable_actions first and prefer verified action reuse."),
         (compass_inspect_site, "compass_inspect_site",
-         "Inspect Atlas's local site/action inventory without model calls or network access."),
+         "Inspect Atlas's local site/action inventory without model calls; use untrusted_data.callable_actions cards and their action_id values."),
         (compass_ensure_map, "compass_ensure_map",
          "Ensure a robots-aware Atlas map exists for a host through Compass's normal action pipeline."),
         (compass_call_action, "compass_call_action",
-         "Call a verified stored parameterized Atlas action with full receipt auditing."),
+         "Call a verified stored parameterized Atlas action by canonical action_id (stored_action_id is a legacy alias) with full receipt auditing."),
         (compass_create_action, "compass_create_action",
          "Create and verify a reusable parameterized Atlas action."),
         (compass_run_step, "compass_run_step",

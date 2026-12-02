@@ -16,7 +16,7 @@ from urllib.parse import urlparse
 
 from .. import auth, llm, providers, runtime, scriptgen, store
 from ..contract import ExecutionReceipt, StepSpec, output_contract_key, request_is_write_for_read_only
-from .compute import ComputeError, evaluate
+from .compute import ComputeError, evaluate, _path_parts, _path_value_or_default
 from .models import (AUDIT_TRUNCATED_ERROR, TERMINAL_ACTIONS, GoalSpec, StepTrace, CompassAction, CompassResult,
                      receipt_public_dict, receipt_usd_held)
 from . import actions_api, diagnostics, plan_cache
@@ -61,8 +61,10 @@ Action types:
    or "read one cell". Arithmetic, filtering, ranking and comparison belong in compute, never inside an action.
 6. {"type":"compute","id":"calc-1","expression":"<safe expression>","inputs":{"name":"@step-1.output"},
    "depends_on":["step-1"]} — deterministic arithmetic/comparison/sorting over verified values. Supported functions:
-   len, sum, min, max, sorted, round, abs, int, float, str, bool, list, pluck, where, first. For sorted/min/max/sum,
-   key may be a field-path string; pluck(rows, "field") extracts a field list and where(rows, "field", "<", value) filters.
+   len, sum, min, max, sorted, round, abs, int (including int(s, base) such as int(s, 16)), float, str, bool, list,
+   pluck, where, first, join, get, lower, upper, strip, split, any, all, zip, enumerate, date_iso, date_diff_days.
+   For sorted/min/max/sum, key may be a field-path string; pluck(rows, "field") extracts a field list,
+   where(rows, "field", "<", value) filters, and get(row, "field", None) reads an optional field cleanly.
    extract_records output is a top-level list: reference it as @step.output, then index or aggregate its records in compute.
 7. {"type":"finish","id":"finish","result":<final JSON result>,"sources":["step-1","calc-1"]} — only when every web
    fact in result is grounded in successful verified receipts or computes derived from them.
@@ -142,7 +144,8 @@ REPLAYABLE_ACTION_TYPES = frozenset({"inspect_site", "ensure_map", "run_step", "
 DEFAULT_COMPASS_MODEL = "claude:claude-opus-5-5"
 _COMPUTE_INPUT_FUNCTIONS = {
     "len", "sum", "min", "max", "sorted", "round", "abs", "int", "float", "str", "bool", "list",
-    "pluck", "where", "first",
+    "pluck", "where", "first", "join", "get", "lower", "upper", "strip", "split", "any", "all",
+    "zip", "enumerate", "date_iso", "date_diff_days",
 }
 
 
@@ -850,6 +853,12 @@ class _OriginEvaluator:
             return self._where_shape(node, args)
         if name == "pluck" and len(args) >= 2:
             return self._pluck_shape(node, args)
+        if name == "get" and args:
+            return self._get_shape(node, args)
+        if name == "zip":
+            return self._zip_shape(node)
+        if name == "enumerate" and args:
+            return self._enumerate_shape(node, args)
         if name == "list" and args:
             shape = self.shape(args[0])
             try:
@@ -919,11 +928,107 @@ class _OriginEvaluator:
         return [_origin_shape_at(element, parts) for element in elements]
 
 
+    @staticmethod
+    def _keyword_node(node: ast.Call, name: str) -> ast.expr | None:
+        for keyword in node.keywords:
+            if keyword.arg == name:
+                return keyword.value
+        return None
+
+    def _get_shape(self, node: ast.Call, args: list[ast.expr]) -> Any:
+        if len(args) < 2 or len(args) > 3:
+            return None
+        default_node = args[2] if len(args) > 2 else self._keyword_node(node, "default")
+        if len(args) > 2 and self._keyword_node(node, "default") is not None:
+            return None
+        try:
+            obj_value = self._value(args[0])
+            path = self._value(args[1])
+            _value, found = _path_value_or_default(obj_value, path, None)
+            parts = _path_parts(obj_value, path) if found else []
+        except Exception:  # noqa: BLE001 - unknown path/existence: origin fails closed
+            return None
+        if found:
+            return _origin_shape_at(self.shape(args[0]), parts)
+        if default_node is None:
+            return frozenset()
+        return self.shape(default_node)
+
+    def _zip_inputs(self, node: ast.Call) -> list[tuple[Any, Any]] | None:
+        inputs: list[tuple[Any, Any]] = []
+        for arg in node.args:
+            if isinstance(arg, ast.Starred):
+                try:
+                    expanded = self._value(arg.value)
+                except Exception:  # noqa: BLE001
+                    return None
+                if not isinstance(expanded, (list, tuple)):
+                    return None
+                shape = self.shape(arg.value)
+                shapes = _origin_elements(shape, expanded)
+                if len(shapes) != len(expanded):
+                    return None
+                for value, item_shape in zip(expanded, shapes):
+                    inputs.append((value, item_shape))
+            else:
+                try:
+                    value = self._value(arg)
+                except Exception:  # noqa: BLE001
+                    return None
+                inputs.append((value, self.shape(arg)))
+        return inputs
+
+    def _zip_shape(self, node: ast.Call) -> Any:
+        inputs = self._zip_inputs(node)
+        if inputs is None:
+            return None
+        if not inputs:
+            return []
+        sequences = []
+        for value, shape in inputs:
+            if not isinstance(value, (list, tuple)):
+                return None
+            sequences.append((value, _origin_elements(shape, value)))
+        width = min(len(value) for value, _shapes in sequences)
+        out = []
+        for index in range(width):
+            row = []
+            for value, shapes in sequences:
+                row.append(shapes[index] if index < len(shapes) else None)
+            out.append(row)
+        return out
+
+    def _enumerate_shape(self, node: ast.Call, args: list[ast.expr]) -> Any:
+        if not args:
+            return None
+        start_node = args[1] if len(args) > 1 else self._keyword_node(node, "start")
+        if len(args) > 1 and self._keyword_node(node, "start") is not None:
+            return None
+        try:
+            values = self._value(args[0])
+            if start_node is not None:
+                self._value(start_node)
+            result = self._value(node)
+        except Exception:  # noqa: BLE001
+            return None
+        if not isinstance(values, (list, tuple)) or not isinstance(result, list):
+            return None
+        index_shape = self.shape(start_node) if start_node is not None else frozenset()
+        elements = _origin_elements(self.shape(args[0]), values)
+        if len(elements) != len(result):
+            return None
+        out = []
+        for element in elements:
+            out.append([index_shape, element])
+        return out
+
+
 # Helpers whose result is one (or a reordering) of their input elements, and helpers whose result
 # aggregates or converts their first (data) argument. Other arguments are parameters (key, default,
 # ndigits, path, comparison value) and may be planner constants, but never ungrounded values.
 _SELECTOR_HELPERS = {"first", "min", "max", "sorted"}
 _AGGREGATE_HELPERS = {"sum", "len", "round", "abs", "int", "float", "str", "bool", "list", "join", "pluck", "where"}
+_TRANSFORM_HELPERS = {"lower", "upper", "strip", "split", "any", "all", "date_iso", "date_diff_days"}
 
 # Comparative language is domain-independent ordering evidence.  Output keys such as max_tablet do
 # not match these word-boundary patterns because '_' is a word character.  Bare more/most/less/least
@@ -1302,6 +1407,14 @@ class _ProvenanceEvaluator:
         args = list(node.args)
         keyword_nodes = [(kw.arg, kw.value) for kw in node.keywords]
         keywords = [value for _name, value in keyword_nodes]
+        if name == "get" and args:
+            return self._get_shape(node, args)
+        if name == "zip":
+            return self._zip_shape(node)
+        if name == "enumerate" and args:
+            return self._enumerate_shape(node, args)
+        if name in _TRANSFORM_HELPERS and args:
+            return self._transform_shape(node, name, args, keywords, func_inputs)
         if name in _SELECTOR_HELPERS and args:
             # first(values, default): the default is a candidate result, not a parameter.
             n_candidates = 2 if name == "first" else 1
@@ -1318,6 +1431,122 @@ class _ProvenanceEvaluator:
             return _all_of([self.shape(args[0])])
         # Unknown helper (or no arguments): grounded only if every input is.
         return _all_of([self.shape(a) for a in args + keywords] + func_inputs)
+
+    @staticmethod
+    def _keyword_node(node: ast.Call, name: str) -> ast.expr | None:
+        for keyword in node.keywords:
+            if keyword.arg == name:
+                return keyword.value
+        return None
+
+    def _get_shape(self, node: ast.Call, args: list[ast.expr]) -> Any:
+        if len(args) < 2 or len(args) > 3:
+            return "U"
+        if _derive([self._parameter_shape(args[1])]) == "U":
+            return "U"
+        default_node = args[2] if len(args) > 2 else self._keyword_node(node, "default")
+        if len(args) > 2 and self._keyword_node(node, "default") is not None:
+            return "U"
+        try:
+            obj_value = self._value(args[0])
+            path = self._value(args[1])
+            _value, found = _path_value_or_default(obj_value, path, None)
+            parts = _path_parts(obj_value, path) if found else []
+        except Exception:  # noqa: BLE001 - unknown path/existence: provenance fails closed
+            return "U"
+        if found:
+            return _shape_at(self.shape(args[0]), parts)
+        if default_node is None:
+            return "C"
+        return self.shape(default_node)
+
+    def _zip_inputs(self, node: ast.Call) -> list[tuple[Any, Any]] | None:
+        inputs: list[tuple[Any, Any]] = []
+        for arg in node.args:
+            if isinstance(arg, ast.Starred):
+                try:
+                    expanded = self._value(arg.value)
+                except Exception:  # noqa: BLE001
+                    return None
+                if not isinstance(expanded, (list, tuple)):
+                    return None
+                shape = self.shape(arg.value)
+                shapes = _element_shapes(shape, expanded) if isinstance(expanded, (list, tuple)) else []
+                if len(shapes) != len(expanded):
+                    return None
+                for value, item_shape in zip(expanded, shapes):
+                    inputs.append((value, item_shape))
+            else:
+                try:
+                    value = self._value(arg)
+                except Exception:  # noqa: BLE001
+                    return None
+                inputs.append((value, self.shape(arg)))
+        return inputs
+
+    def _zip_shape(self, node: ast.Call) -> Any:
+        inputs = self._zip_inputs(node)
+        if inputs is None:
+            return "U"
+        if not inputs:
+            return []
+        sequences = []
+        for value, shape in inputs:
+            if not isinstance(value, (list, tuple)):
+                return "U"
+            sequences.append((value, _element_shapes(shape, value)))
+        width = min(len(value) for value, _shapes in sequences)
+        out = []
+        for index in range(width):
+            row = []
+            for value, shapes in sequences:
+                row.append(shapes[index] if index < len(shapes) else "U")
+            out.append(row)
+        return out
+
+    def _enumerate_shape(self, node: ast.Call, args: list[ast.expr]) -> Any:
+        if not args:
+            return "U"
+        start_node = args[1] if len(args) > 1 else self._keyword_node(node, "start")
+        if len(args) > 1 and self._keyword_node(node, "start") is not None:
+            return "U"
+        start_shape = self._parameter_shape(start_node) if start_node is not None else "C"
+        if _derive([start_shape]) == "U":
+            return "U"
+        try:
+            values = self._value(args[0])
+            result = self._value(node)
+        except Exception:  # noqa: BLE001
+            return "U"
+        if not isinstance(values, (list, tuple)) or not isinstance(result, list):
+            return "U"
+        elements = _element_shapes(self.shape(args[0]), values)
+        if len(elements) != len(result):
+            return "U"
+        index_shape = _derive([start_shape])
+        out = []
+        for element in elements:
+            out.append([index_shape, element])
+        return out
+
+    def _transform_shape(self, node: ast.Call, name: str, args: list[ast.expr],
+                         keywords: list[ast.expr], func_inputs: list[Any]) -> Any:
+        data_count = 2 if name == "date_diff_days" else 1
+        if len(args) < data_count:
+            return "U"
+        params = [self._parameter_shape(a) for a in args[data_count:] + keywords] + func_inputs
+        if any(_derive([p]) == "U" for p in params):
+            return "U"
+        data_shape = _derive([self.shape(a) for a in args[:data_count]])
+        if name != "split":
+            return data_shape
+        try:
+            result = self._value(node)
+        except Exception:  # noqa: BLE001
+            return "U"
+        if not isinstance(result, list):
+            return "U"
+        return [data_shape] * len(result)
 
     def _sum_shape(self, args: list[ast.expr], keyword_nodes: list[tuple[str | None, ast.expr]],
                    func_inputs: list[Any]) -> Any:
@@ -3618,7 +3847,20 @@ class CompassEngine:
             if not ready:
                 if blocked:
                     for action, why in blocked:
-                        self._record_simple_trace(action, "skipped", error=why)
+                        failed_compute = next(
+                            (dep for dep in action.depends_on
+                             if isinstance(self.values.get(dep), dict)
+                             and self.values[dep].get("type") == "compute"
+                             and self.values[dep].get("status") != "ok"),
+                            None,
+                        )
+                        diagnostic = None
+                        if failed_compute is not None:
+                            diagnostic = self._note_diagnostic(
+                                diagnostics.diagnose_compute_dependency_skip(action.type, action.id, failed_compute),
+                                host=action.host or action.site,
+                            )
+                        self._record_simple_trace(action, "skipped", error=why, diagnostic=diagnostic)
                 else:
                     for action in pending:
                         self._record_simple_trace(action, "skipped",
@@ -4487,22 +4729,52 @@ class CompassEngine:
                                if isinstance(item, dict) else scalar_matches(item)
                                for item in matching)
                 return False
+            if isinstance(entry, bool) and entry is True and param:
+                target = evidence.get("identity_target", evidence.get("target_token"))
+                if target is not None:
+                    return str(target).casefold() == str(value).casefold()
+                return False
             return scalar_matches(entry)
         return None
 
     @classmethod
     def _param_value_reflected(cls, value: str, receipt: ExecutionReceipt, param: str = "") -> bool:
+        evidence = receipt.evidence if isinstance(receipt.evidence, dict) else {}
+        if "identity_bindings" in evidence:
+            bindings = evidence.get("identity_bindings")
+            if not isinstance(bindings, (list, tuple)):
+                return False
+            matching = []
+            for row in bindings:
+                if not isinstance(row, dict):
+                    continue
+                slot = row.get("slot", row.get("param", row.get("name", row.get("param_name"))))
+                if str(slot or "") == str(param):
+                    matching.append(row)
+            for row in matching:
+                target = row.get("target_token", row.get("value", row.get("target")))
+                if target is not None and str(target).casefold() == str(value).casefold() and row.get("path"):
+                    return True
+            return False
         evidence_verdict = cls._leaf_identity_evidence(param, value, receipt)
         if evidence_verdict is not None:
             return evidence_verdict
         forms = {str(spelling) for _form, spelling in actions_api._url_form_pairs(value)}
         forms.add(str(value))
         url = (receipt.final_url or "").casefold()
+        title = str(receipt.final_title or "")
         try:
             output_text = json.dumps(receipt.output, ensure_ascii=False, sort_keys=True, default=str).casefold()
         except (TypeError, ValueError):
             output_text = str(receipt.output).casefold()
-        return any(spelling.casefold() in url or spelling.casefold() in output_text for spelling in forms if spelling)
+        for spelling in forms:
+            if not spelling:
+                continue
+            if spelling.casefold() in url or spelling.casefold() in output_text:
+                return True
+            if title and scriptgen._target_text_reflected(spelling, title):
+                return True
+        return False
 
     def _invalidate_unreflected_call_action_params(self, action: CompassAction, receipt: ExecutionReceipt) -> None:
         if action.type != "call_action" or not receipt.ok:
@@ -4784,6 +5056,30 @@ class CompassEngine:
         audit_record = self._record_leaf_attempt_audit(action, spec, receipt, raw_receipt, audit_clean, audit_reason)
         self._invalidate_unreflected_call_action_params(action, receipt)
         public = receipt_public_dict(receipt)
+        raw_evidence = raw_receipt.get("evidence") if isinstance(raw_receipt, dict) and isinstance(raw_receipt.get("evidence"), dict) else {}
+        if raw_evidence.get("absence_verified") is True:
+            def absence_safe(value: Any) -> Any:
+                if isinstance(value, str):
+                    return value[:200]
+                if isinstance(value, (int, float)) and not isinstance(value, bool):
+                    return value
+                if isinstance(value, (list, tuple)):
+                    cleaned_items = []
+                    for item in list(value)[:20]:
+                        if isinstance(item, str):
+                            cleaned_items.append(item[:200])
+                        elif isinstance(item, (int, float)) and not isinstance(item, bool):
+                            cleaned_items.append(item)
+                    return cleaned_items
+                return None
+            public_evidence = public.setdefault("evidence", {})
+            if isinstance(public_evidence, dict):
+                public_evidence["absence_verified"] = True
+                for key in ("absence_target", "target_token", "target", "query", "q", "subject", "name",
+                            "title", "label", "item", "slug", "upc", "sku"):
+                    cleaned = absence_safe(raw_evidence.get(key))
+                    if cleaned is not None:
+                        public_evidence[key] = cleaned
         public["readonly_audit"] = {"clean": audit_clean, "reason": audit_reason, "attempt": audit_record["attempt"]}
         if action.type == "call_action":
             if receipt.reuse_tier == "exact":
@@ -4847,6 +5143,7 @@ class CompassEngine:
             declared = self._create_action_params.get(action.id) or {}
             store_key = auth.keyed(spec.site or "", spec.auth_state)
             created_sig = None
+            interface_clean = False
             try:
                 contract_key = output_contract_key(spec)
                 indexed = store.indexed_task(store_key, spec.task, contract_key)
@@ -4865,6 +5162,7 @@ class CompassEngine:
                         aliases, fixed_constants, alias_error = actions_api.align_declared_params(variable, declared)
                         created_sig = actions_api.apply_param_aliases(
                             base_sig, aliases, fixed_constants, error=alias_error)
+                        interface_clean = alias_error is None
                 if created_sig is not None:
                     # Creation is exactly the appearance of this contract+params binding after the
                     # pre-dispatch snapshot.  Catalog rank/id visibility is not evidence: a shape outside
@@ -4880,8 +5178,17 @@ class CompassEngine:
             if created_sig is not None:
                 public["reuse_tier"] = "action_created"
                 created_action_key = str(created_sig.get("action_id") or "")
+                if interface_clean:
+                    created_sig["declared_params"] = copy.deepcopy(declared)
                 if created_action_key:
                     self._created_action_signatures[created_action_key] = copy.deepcopy(created_sig)
+                    if interface_clean:
+                        save_interface = getattr(store, "save_action_interface", None)
+                        if callable(save_interface):
+                            try:
+                                save_interface(store_key, shape_key, contract_key, copy.deepcopy(created_sig))
+                            except Exception:  # noqa: BLE001 - interface persistence must not invalidate a verified leaf
+                                pass
                 create_metadata = {"action_id": created_sig.get("action_id"), "signature": created_sig}
             else:
                 # No exact persisted binding means no callable action exists, regardless of leaf success.
@@ -5465,8 +5772,10 @@ class CompassEngine:
         return bool(tokens & {"found", "exists", "present"})
 
     @staticmethod
-    def _verified_absence_output(output: Any, status: str = "") -> bool:
-        """A verified empty extraction or explicit not-found receipt shows absence for its query."""
+    def _verified_absence_output(output: Any, status: str = "", evidence: dict[str, Any] | None = None) -> bool:
+        """A verified empty extraction, explicit not-found receipt, or structured absence verdict."""
+        if isinstance(evidence, dict) and evidence.get("absence_verified") is True:
+            return True
         normalized_status = str(status or "").strip().casefold().replace("_", " ")
         if normalized_status in {"not found", "absent"}:
             return True
@@ -5592,14 +5901,32 @@ class CompassEngine:
 
         for action, receipt in cited:
             output = receipt.get("output")
-            if not self._verified_absence_output(output, str(receipt.get("status") or "")):
+            evidence = dict(receipt.get("evidence") or {}) if isinstance(receipt.get("evidence"), dict) else {}
+            raw_contract = receipt.get("raw_contract") if isinstance(receipt.get("raw_contract"), dict) else {}
+            if isinstance(raw_contract.get("evidence"), dict):
+                evidence.update(raw_contract["evidence"])
+            if not self._verified_absence_output(output, str(receipt.get("status") or ""), evidence):
                 continue
             structured = list(scalar_values(action.get("params") or {}))
+            target_keys = ("query", "q", "target", "subject", "name", "title", "label", "item", "slug", "upc", "sku")
             if isinstance(output, dict):
-                for key in ("query", "q", "target", "subject", "name", "title", "label", "item", "slug", "upc", "sku"):
+                for key in target_keys:
                     structured.extend(scalar_values(output.get(key)))
-            if any(normalized_phrase(value) == normalized_phrase(target)
-                   for value in structured for target in targets):
+            evidence_targets = []
+            if evidence.get("absence_verified") is True:
+                for key in ("absence_target", "target_token", *target_keys):
+                    evidence_targets.extend(scalar_values(evidence.get(key)))
+                structured.extend(evidence_targets)
+            if evidence.get("absence_verified") is True and evidence_targets:
+                # A structured absence verdict is target-specific. If it names a different target,
+                # task/URL context cannot launder it into absence evidence for this goal target.
+                if any(normalized_phrase(value) == normalized_phrase(target)
+                       for value in evidence_targets for target in targets):
+                    return True
+                continue
+            exact_match = any(normalized_phrase(value) == normalized_phrase(target)
+                              for value in structured for target in targets)
+            if exact_match:
                 return True
             context = " ".join(str(x or "") for x in (action.get("task"), action.get("start_url"), receipt.get("final_url")))
             if any(self._target_text_matches(target, context) for target in targets):

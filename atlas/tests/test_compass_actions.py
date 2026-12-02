@@ -127,21 +127,36 @@ def seed_url_only_shape(tmp_path, host="one.test", item="chair"):
     return key, actions_api.action_id_for(host, key)
 
 
-def test_call_action_refuses_changed_param_without_task_substitution_span(isolated_store, tmp_path):
+def test_call_action_allows_clean_url_only_slot_and_refuses_unbound_slot(isolated_store, tmp_path):
     _key, action_id = seed_url_only_shape(tmp_path)
-    calls = []
-    stop = {"actions": [{"type": "abstain", "id": "stop", "result": None}]}
+    seen = []
 
     def solve(spec, model, **kw):
-        calls.append(spec.id)
-        return receipt(spec)
+        seen.append((spec.task, spec.start_url))
+        return receipt(spec, "rows for table", tier="shape", calls=1.0)
 
-    result = triage("get table rows", complete=planner([call_plan(action_id, {"item": "table"}), stop]), solve_step=solve)
+    ok = triage("get table rows", complete=planner([call_plan(action_id, {"item": "table"})]), solve_step=solve)
+    assert ok.status == "completed"
+    assert seen == [("read the search results", "http://one.test/search?q=table")]
+
+    # A slot with neither a task span nor a URL span still fails closed.
+    script = tmp_path / "unbound_shape.py"
+    script.write_text("def run(page, params):\n    return params\n", encoding="utf-8")
+    contract = {"task_kind": "extract_records", "effect_class": "read_only", "start_url": "http://one.test/search"}
+    bad_key = store.save_shape("one.test", "read the page", None, {"item": "chair"}, str(script), {"kind": "str"},
+                               "read the page", step_contract=contract)
+    store.index_task("one.test", "read the page", bad_key, {"item": "chair"}, {"kind": "str", "_start_url": contract["start_url"]})
+    bad_id = actions_api.action_id_for("one.test", bad_key)
+    calls = []
+    stop = {"actions": [{"type": "abstain", "id": "stop", "result": None}]}
+    result = triage("get unbound table rows", complete=planner([call_plan(bad_id, {"item": "table"}), stop]),
+                    solve_step=lambda spec, model, **kw: (calls.append(spec.id), receipt(spec))[1])
     assert result.status == "abstained"
     assert calls == []
     errors = " ".join(str(t.get("error")) for t in result.traces)
-    assert "cannot be bound safely" in errors
-    assert "create_action or run_step" in errors
+    assert "not parameterisable" in errors
+    assert "no unambiguous substitution location in task or start_url" in errors
+    assert "use the donor value 'chair'" in errors
 
 
 def test_call_action_receipt_is_failed_when_changed_param_is_not_reflected(isolated_store, tmp_path):

@@ -9,6 +9,8 @@ from __future__ import annotations
 import ast
 import math
 import operator
+from datetime import date, datetime
+from email.utils import parsedate_to_datetime
 from typing import Any
 
 
@@ -104,27 +106,53 @@ def _bounded_sequence(values: Any, caller: str) -> list | tuple:
     return values
 
 
-def _path_value(value: Any, path: str) -> Any:
+class _PathMissing(ComputeError):
+    """A syntactically valid object/list path does not exist."""
+
+
+def _path_parts(value: Any, path: str) -> list[str]:
+    """Canonical parts for one safe path, raising only for invalid/nonexistent traversal."""
+    parts = []
     cur = value
     for part in str(path).split("."):
         if part == "" or part.startswith("_"):
             raise ComputeError(f"invalid key path {path!r}")
         if isinstance(cur, dict):
             if part not in cur:
-                raise ComputeError(f"missing key {part!r} in {path!r}")
+                raise _PathMissing(f"missing key {part!r} in {path!r}")
+            parts.append(part)
             cur = cur[part]
         elif isinstance(cur, (list, tuple)):
             try:
                 idx = int(part)
             except ValueError as e:
                 raise ComputeError(f"list key {part!r} in {path!r} is not an index") from e
-            try:
-                cur = cur[idx]
-            except IndexError as e:
-                raise ComputeError(f"index {idx} out of range in {path!r}") from e
+            canonical = idx + len(cur) if idx < 0 else idx
+            if canonical < 0 or canonical >= len(cur):
+                raise _PathMissing(f"index {idx} out of range in {path!r}")
+            parts.append(str(canonical))
+            cur = cur[idx]
         else:
             raise ComputeError(f"cannot access key {part!r} on {type(cur).__name__}")
+    return parts
+
+
+def _path_value(value: Any, path: str) -> Any:
+    cur = value
+    for part in _path_parts(value, path):
+        if isinstance(cur, dict):
+            cur = cur[part]
+        else:
+            cur = cur[int(part)]
     return cur
+
+
+def _path_value_or_default(value: Any, path: str, default: Any = None) -> tuple[Any, bool]:
+    """Return ``(value, True)`` for an existing path, or ``(default, False)`` when it is absent."""
+    try:
+        return _path_value(value, path), True
+    except _PathMissing:
+        return default, False
 
 
 def _key_function(path: Any):
@@ -222,6 +250,156 @@ def join(values, sep=""):
     return sep.join(values)
 
 
+
+def _text_value(value: Any, caller: str) -> str:
+    if not isinstance(value, str):
+        raise ComputeError(f"{caller} expects a string")
+    if len(value) > _MAX_TEXT:
+        raise ComputeError(f"{caller} input exceeds safety size limit")
+    return value
+
+
+def get(obj: Any, path: str, default: Any = None) -> Any:
+    """Read a bounded field path, returning ``default`` only for a missing key or index."""
+    if not isinstance(path, str):
+        raise ComputeError("get path must be a field path string")
+    value, _found = _path_value_or_default(obj, path, default)
+    return _check_size(value)
+
+
+def lower(x: Any) -> str:
+    return _check_size(_text_value(x, "lower").lower())
+
+
+def upper(x: Any) -> str:
+    return _check_size(_text_value(x, "upper").upper())
+
+
+def strip(x: Any) -> str:
+    return _check_size(_text_value(x, "strip").strip())
+
+
+def _whitespace_word_count(text: str) -> int:
+    count = 0
+    in_space = True
+    for char in text:
+        if char.isspace():
+            in_space = True
+        elif in_space:
+            count += 1
+            in_space = False
+    return count
+
+
+def split(x: Any, sep: Any = None) -> list[str]:
+    text = _text_value(x, "split")
+    if sep is None:
+        predicted = _whitespace_word_count(text)
+    else:
+        if not isinstance(sep, str) or not sep:
+            raise ComputeError("split separator must be a non-empty string")
+        if len(sep) > _MAX_TEXT:
+            raise ComputeError("split separator exceeds safety size limit")
+        predicted = text.count(sep) + 1
+    if predicted > _MAX_ITEMS:
+        raise ComputeError("split output exceeds safety size limit")
+    return _check_size(text.split(sep))
+
+
+def _any(values: Any) -> bool:
+    values = _bounded_sequence(values, "any")
+    for value in values:
+        if value:
+            return True
+    return False
+
+
+def _all(values: Any) -> bool:
+    values = _bounded_sequence(values, "all")
+    for value in values:
+        if not value:
+            return False
+    return True
+
+
+def _zip_values(*lists: Any) -> list[list[Any]]:
+    sequences = []
+    width = 0
+    for index, values in enumerate(lists):
+        seq = _bounded_sequence(values, "zip")
+        sequences.append(seq)
+        if index == 0:
+            width = len(seq)
+        else:
+            width = min(width, len(seq))
+    out = []
+    for row_index in range(width):
+        row = []
+        for seq in sequences:
+            row.append(seq[row_index])
+        out.append(row)
+    return _check_size(out)
+
+
+def _enumerate_values(values: Any, start: Any = 0) -> list[list[Any]]:
+    seq = _bounded_sequence(values, "enumerate")
+    if not _plain_int(start):
+        raise ComputeError("enumerate start must be an integer")
+    out = []
+    index = start
+    for value in seq:
+        out.append([index, value])
+        index += 1
+    return _check_size(out)
+
+
+def _date_value(text: Any) -> date:
+    if not isinstance(text, str):
+        raise ComputeError("date value must be a string")
+    if len(text) > _MAX_TEXT:
+        raise ComputeError("date value exceeds safety size limit")
+    cleaned = " ".join(text.strip().split())
+    if not cleaned:
+        raise ComputeError("date value is empty")
+    if len(cleaned) == 10:
+        try:
+            return date.fromisoformat(cleaned)
+        except ValueError:
+            pass
+    iso_text = cleaned
+    if iso_text.endswith(("Z", "z")):
+        iso_text = iso_text[:-1] + "+00:00"
+    try:
+        return datetime.fromisoformat(iso_text).date()
+    except ValueError:
+        pass
+    try:
+        parsed = parsedate_to_datetime(cleaned)
+    except (TypeError, ValueError):
+        parsed = None
+    if parsed is not None:
+        return parsed.date()
+    formats = (
+        "%B %d, %Y", "%b %d, %Y",
+        "%d %B %Y", "%d %b %Y",
+        "%B %d %Y", "%b %d %Y",
+    )
+    for fmt in formats:
+        try:
+            return datetime.strptime(cleaned, fmt).date()
+        except ValueError:
+            pass
+    raise ComputeError(f"date value {cleaned[:80]!r} is not a supported ISO/RFC/English date")
+
+
+def date_iso(text: Any) -> str:
+    return _date_value(text).isoformat()
+
+
+def date_diff_days(a: Any, b: Any) -> int:
+    return _check_size((_date_value(a) - _date_value(b)).days)
+
+
 _FUNCTIONS = {
     "len": len,
     "sum": _sum,
@@ -239,6 +417,17 @@ _FUNCTIONS = {
     "where": where,
     "first": first,
     "join": join,
+    "get": get,
+    "lower": lower,
+    "upper": upper,
+    "strip": strip,
+    "split": split,
+    "any": _any,
+    "all": _all,
+    "zip": _zip_values,
+    "enumerate": _enumerate_values,
+    "date_iso": date_iso,
+    "date_diff_days": date_diff_days,
 }
 
 
@@ -612,10 +801,25 @@ class _Evaluator:
             fn = _FUNCTIONS.get(node.func.id)
             if fn is None:
                 raise ComputeError(f"function {node.func.id!r} is not allowed")
-            args = [self.eval(a) for a in node.args]
+            args = []
+            for arg_node in node.args:
+                if isinstance(arg_node, ast.Starred):
+                    if node.func.id != "zip":
+                        raise ComputeError("starred arguments are allowed only for zip")
+                    expanded = self.eval(arg_node.value)
+                    if not isinstance(expanded, (list, tuple)):
+                        raise ComputeError("zip starred argument must be a list")
+                    if len(expanded) > _MAX_ITEMS:
+                        raise ComputeError("zip starred input exceeds safety size limit")
+                    for item in expanded:
+                        args.append(item)
+                    if len(args) > _MAX_ITEMS:
+                        raise ComputeError("zip input exceeds safety size limit")
+                else:
+                    args.append(self.eval(arg_node))
             kwargs = {}
             for kw in node.keywords:
-                if kw.arg is None or kw.arg not in ("key", "reverse", "start", "ndigits", "sep"):
+                if kw.arg is None or kw.arg not in ("key", "reverse", "start", "ndigits", "sep", "default"):
                     raise ComputeError(f"keyword {kw.arg!r} is not allowed")
                 kwargs[kw.arg] = self.eval(kw.value)
             if fn is round:
@@ -630,8 +834,20 @@ class _Evaluator:
             if fn is str and args and _str_bound(args[0]) > _MAX_TEXT:
                 raise ComputeError("string conversion exceeds safety size limit")
             if fn is int and args and isinstance(args[0], str):
+                base = args[1] if len(args) > 1 else 10
+                if not _plain_int(base):
+                    raise ComputeError("integer conversion base must be an integer")
                 digits = args[0].strip().lstrip("+-")
-                if digits.isdigit() and int(len(digits) * 3.321928094887362) + 2 > _MAX_INT_BITS:
+                if digits[:2].casefold() in {"0x", "0o", "0b"}:
+                    digits = digits[2:]
+                digits = digits.replace("_", "").lstrip("0") or "0"
+                if base == 0:
+                    bits_per_digit = 4.0
+                elif 2 <= base <= 36:
+                    bits_per_digit = math.log2(base)
+                else:
+                    bits_per_digit = 0.0
+                if bits_per_digit and int(len(digits) * bits_per_digit) + 2 > _MAX_INT_BITS:
                     raise ComputeError("integer conversion exceeds safety bit-length limit")
             try:
                 return _check_size(fn(*args, **kwargs))

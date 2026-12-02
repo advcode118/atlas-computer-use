@@ -33,19 +33,22 @@ def pages(by_url):
     return fetch
 
 
-def test_wide_is_off_by_default(monkeypatch):
+def test_wide_is_on_by_default_and_respects_explicit_opt_out(monkeypatch):
     monkeypatch.delenv("ATLAS_HTTP_WIDE", raising=False)
     monkeypatch.setattr(c, "fetch", pages({"u": SPEC}))
-    assert not c.WIDE_ON()
+    assert c.WIDE_ON()
     entry, why = c.build(READ, "u", "2017-08-01", params={"v": "0.28"})
-    assert entry is None and "whole text" in why
+    assert entry is not None and why == "ok"
+
+    # Explicitly setting ATLAS_HTTP_WIDE=0 disables wide compilation and blocks serving wide rows.
+    monkeypatch.setenv("ATLAS_HTTP_WIDE", "0")
+    assert not c.WIDE_ON()
+    entry_off, why_off = c.build(READ, "u", "2017-08-01", params={"v": "0.28"})
+    assert entry_off is None and "whole text" in why_off
     monkeypatch.setattr(c, "fetch", pages({SEARCH_URL: RESULTS, FINAL: DETAILS}))
-    entry, why = c.build(SEARCH, FINAL, "nginx 1.30.7-1", requests=LOG, params={"package": "nginx"})
-    assert entry is None and "action" in why
-    # a row compiled by a wide rule is not served once the switch is off again
+    entry_s, why_s = c.build(SEARCH, FINAL, "nginx 1.30.7-1", requests=LOG, params={"package": "nginx"})
+    assert entry_s is None and "action" in why_s
     monkeypatch.setattr(c, "fetch", pages({"u": SPEC}))
-    entry, why = c.build(READ, "u", "2017-08-01", params={"v": "0.28"}, wide=True)
-    assert why == "ok"
     r = c.replay(entry)
     assert r["answer"] is None and "ATLAS_HTTP_WIDE=0" in r["error"]
 
