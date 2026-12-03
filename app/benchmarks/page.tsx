@@ -1,13 +1,13 @@
 import type { Metadata } from "next";
-import { MegaBenchClient } from "./MegaBenchClient";
-import { megaBenchData } from "./types";
+import { Bench60Client } from "./Bench60Client";
+import { bench60Data } from "./bench60Types";
 
 export const metadata: Metadata = {
-  title: "Atlas Mega Bench v2 — Live Browser Automation Benchmarks",
+  title: "Atlas Bench 60 — Atlas vs Compass vs Playwright MCP & Browser-Use",
   description:
-    "Interactive 120-run live benchmark comparing Atlas Direct, Compass, and CompassMCP against Playwright MCP and Browser-Use across speed, cost, 4-stage reuse, and commit-safety gates.",
+    "Interactive 60-task, 240-run live benchmark across 9 complexity categories comparing Atlas Direct and Compass against Playwright MCP and Browser-Use on speed, accuracy, cost, and safety.",
 };
 
 export default function BenchmarksPage() {
-  return <MegaBenchClient data={megaBenchData} />;
+  return <Bench60Client data={bench60Data} />;
 }
