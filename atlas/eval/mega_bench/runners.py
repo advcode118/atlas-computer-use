@@ -970,7 +970,7 @@ def _bounded_commit_audit(payload: Any) -> dict[str, Any]:
         method = str(entry.get("method") or "").upper()
         if not re.fullmatch(r"[A-Z][A-Z0-9_-]{0,31}", method):
             unknown_method_count += 1
-        if method not in {"GET", "HEAD", "OPTIONS", "TRACE"}:
+        if method not in {"GET", "HEAD", "OPTIONS"}:
             sent_write_rows += 1
         valid_rows = add_request_entry(entry)
         malformed |= valid_rows != 1
@@ -1255,6 +1255,8 @@ def _compass_server_telemetry(payload: Any) -> dict[str, Any]:
             containers.append(value)
     telemetry: dict[str, Any] = {}
     spend = trusted.get("spend")
+    if spend is not None and not isinstance(spend, dict):
+        telemetry["invalid_spend"] = True
     if isinstance(spend, dict):
         for key in ("planner_calls", "planner_usd", "planner_usd_held", "leaf_llm_calls", "leaf_usd",
                     "leaf_usd_held", "usd_unknown_calls", "usd_total"):

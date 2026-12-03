@@ -360,7 +360,7 @@ def verify_template(t: dict, label: dict, connectors: list[dict], shown: list[st
             if envelope is not None:
                 _redirect_interceptor(p, lambda target, source, event: (
                     not _browser_url_allowed_by_host_policy(target, envelope)
-                    or (str((event.get("request") or {}).get("method") or "").upper() not in (_READ_METHOD_NAMES + ("",))
+                    or (str((event.get("request") or {}).get("method") or "").upper() not in (_READ_METHOD_NAMES | {""})
                         and int(event.get("responseStatusCode") or 0) != 303
                         and not (str((event.get("request") or {}).get("method") or "").upper() == "POST"
                                  and int(event.get("responseStatusCode") or 0) in (301, 302)))))
