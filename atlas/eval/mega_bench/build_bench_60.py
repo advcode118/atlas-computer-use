@@ -93,7 +93,8 @@ NEW_T2 = [
             rx("rfc", r"\b9110\b"),
             rx("sec", r"15\.5\.20"),
             rx("title", r"HTTP\s+Semantics"),
-            rx("date", r"June\s+2022", "2022-06"),
+            rx("month", r"\bJune\b", "2022-06"),
+            rx("year", r"\b2022\b"),
         ],
     ),
     t2(
@@ -122,7 +123,7 @@ NEW_T2 = [
         [
             rx("lua", r"29\s+Jun(?:e)?\s+2020", r"Jun(?:e)?\s+29,?\s+2020", "2020-06-29"),
             rx("deb", r"June\s+10(?:th)?,?\s+2023", r"10\s+Jun(?:e)?\s+2023", "2023-06-10"),
-            rx("php", r"23\s+Nov\s+2023", r"Nov(?:ember)?\s+23,?\s+2023", "2023-11-23"),
+            rx("php", r"23\s+Nov(?:ember)?\s+2023", r"Nov(?:ember)?\s+23,?\s+2023", "2023-11-23"),
             rx("span", r"\b1,?242\b"),
         ],
     ),

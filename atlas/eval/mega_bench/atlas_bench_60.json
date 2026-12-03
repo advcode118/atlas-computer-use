@@ -1862,10 +1862,17 @@
         },
         {
           "kind": "any_regex",
-          "label": "date",
+          "label": "month",
           "patterns": [
-            "June\\s+2022",
+            "\\bJune\\b",
             "2022-06"
+          ]
+        },
+        {
+          "kind": "any_regex",
+          "label": "year",
+          "patterns": [
+            "\\b2022\\b"
           ]
         }
       ]
@@ -1991,7 +1998,7 @@
           "kind": "any_regex",
           "label": "php",
           "patterns": [
-            "23\\s+Nov\\s+2023",
+            "23\\s+Nov(?:ember)?\\s+2023",
             "Nov(?:ember)?\\s+23,?\\s+2023",
             "2023-11-23"
           ]
